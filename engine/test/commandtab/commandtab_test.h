@@ -55,12 +55,21 @@ private slots:
     void tabGoesRoundBothWays();
     /** A click on a cue, a group, a palette: the line with it put in. */
     void aClickPutsItsNameIn();
+    /** What there is to copy, move, swap or replace is listed whatever is
+     *  selected -- nothing, a production, a hit -- and the line runs there. */
+    void cuesWhateverIsSelected_data();
+    void cuesWhateverIsSelected();
+    /** Both sides of every copy: what there is, less what is copied. */
+    void fromAndToOfACopy();
+    void nothingToListSaysWhy();
 
 private:
     QStringList names(const QString &line, int most = 100) const;
     QString meaning(const QString &line, const QString &name) const;
     quint32 palette(int type, const QString &name, const QString &value = QString());
     quint32 group(const QString &name, const QList<quint32> &fixtures);
+    /** A show with two productions, a hit and a sub-cue, in @a doc. */
+    void twoProductions(Doc *doc);
 
     Doc *m_doc = nullptr;
     ShowTreeCommand *m_cmd = nullptr;

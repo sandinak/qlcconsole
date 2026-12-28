@@ -316,6 +316,31 @@ void CommandList_Test::itSaysWhenNothingFits()
     QVERIFY(!m_completer->isOpen());
 }
 
+/* The owner's: `copy cue ` and Tab, with no cue selected, put "to" in the line
+   and listed nothing. */
+void CommandList_Test::cuesWithNothingSelected()
+{
+    ShowTreeController *st = m_doc->showTree();
+    for (const char *number : { "1.0.2", "1.0.3" })
+        st->addCueNumbered(m_ctx.list, number, "Chorus");
+    m_ctx = ShowTreeCommand::Context();
+    type("copy cue ");
+    key(Qt::Key_Tab);
+    QVERIFY(m_completer->isOpen());
+    QCOMPARE(rows(), QStringList({ "1.0.1", "1.0.2", "1.0.3" }));
+    QVERIFY2(m_completer->note().contains("“01-Opener”"), qPrintable(m_completer->note()));
+    QCOMPARE(m_line->text(), QString("copy cue "));
+    key(Qt::Key_Tab);
+    QCOMPARE(m_line->text(), QString("copy cue 1.0.1"));
+    // The one copied isn't a place to copy it to.
+    type(" to ");
+    QCOMPARE(rows(), QStringList({ "1.0.2", "1.0.3" }));
+    // Nothing to list is no whole command: what is missing.
+    m_line->setText("copy layer ");
+    QVERIFY(rows().isEmpty());
+    QVERIFY2(m_completer->note().contains("Select a cue first"), qPrintable(m_completer->note()));
+}
+
 void CommandList_Test::theLineKeepsTheKeyboard()
 {
     type("Tru");

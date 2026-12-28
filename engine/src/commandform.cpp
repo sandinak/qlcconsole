@@ -233,6 +233,17 @@ CommandForm::CommandForm(const QString &syntax, const QString &word, const QStri
         else if (starts(more.at(k)))
             m_forms << more.at(k);
     }
+    for (const Node &form : std::as_const(m_forms))
+        for (int k = 1; k < form.parts.count(); ++k)
+            wordsIn(form.parts.at(k), &m_words);
+}
+
+void CommandForm::wordsIn(const Node &n, QSet<QString> *out)
+{
+    if (n.kind == Node::Word && n.text != QLatin1String(","))
+        out->insert(n.text.toLower());
+    for (const Node &part : n.parts)
+        wordsIn(part, out);
 }
 
 QString CommandForm::text(const Node &n)
@@ -275,6 +286,7 @@ struct CommandForm::Walk
     const QString &s;
     const SlotReader &fits;
     const LooksReader &looks;
+    const QSet<QString> &words;         // the forms' own
     Next *next;
     bool reads = false;                 // something may come at the end, or nothing needs to
     QHash<QString, Slot> known;
@@ -383,6 +395,11 @@ struct CommandForm::Walk
         auto known = this->known.constFind(slot);
         if (known == this->known.constEnd())
             known = this->known.insert(slot, fits(slot));
+        // move cue 1.0.1 …: the word says what it is.
+        i = spaces(i);
+        if (!known->lead.isEmpty() && i < s.length()
+            && s.mid(i, wordEnd(i) - i).compare(known->lead, Qt::CaseInsensitive) == 0)
+            i = wordEnd(i);
         for (;;)
         {
             i = spaces(i);
@@ -415,6 +432,9 @@ struct CommandForm::Walk
             return { close < 0 ? int(s.length()) : close + 1 };
         }
         const bool text = slot.startsWith(QLatin1Char('"')) || slot.contains(QLatin1String("name"));
+        // A word of the command isn't a new name: `copy cue` is no hit called cue.
+        if (known->listed && !text && words.contains(s.mid(i, wordEnd(i) - i).toLower()))
+            return out;
         const bool digits = !text && (!slot.at(0).isLetter() || slot.contains(QLatin1Char(':'))
                                       || QStringList({ "cue", "seconds", "s", "times", "number", "n" }).contains(slot));
         for (;;)
@@ -456,7 +476,7 @@ struct CommandForm::Walk
 
 bool CommandForm::read(const QString &head, const SlotReader &fits, const LooksReader &looks, Next *next) const
 {
-    Walk w { head, fits, looks, next, false, {} };
+    Walk w { head, fits, looks, m_words, next, false, {} };
     const int start = w.spaces(0);
     const int at = w.wordEnd(start);
     // An alias stands for the word, unless a form of its own starts with it.

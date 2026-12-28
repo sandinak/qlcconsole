@@ -733,7 +733,7 @@ void ShowTreeCopy_Test::tabOffersWhatFits()
     st->addCueList(m_ctx.production, "Act 2");
     st->addProduction("Spring");
     // This cue's own layers first, then the kinds of thing.
-    QCOMPARE(next("copy"), QStringList({ "Towers", "Steps", "cue", "layer", "list", "production", "song", "times", "hit" }));
+    QCOMPARE(next("copy"), QStringList({ "Towers", "Steps", "cue", "layer", "list", "production", "song", "times", "hit", "to" }));
     QVERIFY(m_cmd->offer("copy ", m_ctx).typeIn.isEmpty());         // what is copied is there
     // After a layer: some of its looks, where to, where from.
     QStringList n = next("copy Towers");
@@ -744,19 +744,20 @@ void ShowTreeCopy_Test::tabOffersWhatFits()
     QCOMPARE(next("copy Cyc from 2"), QStringList({ "to", "anyway" }));
     // Where: cues, and the other lights; a cue only goes to cues.
     n = next("copy Towers to");
-    QVERIFY(n.contains("1") && n.contains("2") && n.contains("Steps") && n.contains("Cyc") && !n.contains("Towers"));
-    QCOMPARE(next("copy layer Towers to"), QStringList({ "1", "2" }));
-    QCOMPARE(next("copy cue 1 to"), QStringList({ "1", "2" }));
+    QVERIFY(!n.contains("1") && n.contains("2") && n.contains("Steps") && n.contains("Cyc") && !n.contains("Towers"));
+    QCOMPARE(next("copy layer Towers to"), QStringList({ "2" }));
+    QCOMPARE(next("copy cue 1 to"), QStringList({ "2" }));
     QCOMPARE(next("copy cue 1").first(), QString("to"));
     QCOMPARE(next("copy cue 1 to 2"), QStringList({ "thru", "anyway" }));
     QCOMPARE(next("copy cue 1 to 1 thru"), QStringList({ "2" }));
-    // Lists and productions by name, the one that is copied last.
-    QCOMPARE(next("copy list"), QStringList({ "to", "Act 1", "Act 2" }));
+    // Lists and productions by name, not onto the one that is copied; to, for
+    // the one selected, last.
+    QCOMPARE(next("copy list"), QStringList({ "Act 1", "Act 2", "to" }));
     QCOMPARE(next("copy list Act 1"), QStringList({ "to" }));
-    QCOMPARE(next("copy list Act 1 to"), QStringList({ "production", "Act 2", "Act 1" }));
+    QCOMPARE(next("copy list Act 1 to"), QStringList({ "production", "Act 2" }));
     QCOMPARE(m_cmd->offer("copy list Act 1 to ", m_ctx).typeIn, QString("a new name"));
-    QCOMPARE(next("copy list Act 1 to production"), QStringList({ "Fall", "Spring", "anyway" }));
-    QCOMPARE(next("copy production Fall to"), QStringList({ "Spring", "Fall" }));
+    QCOMPARE(next("copy list Act 1 to production"), QStringList({ "Spring" }));
+    QCOMPARE(next("copy production Fall to"), QStringList({ "Spring" }));
     // replace: what the list uses first, then with, then the others of its kind.
     QCOMPARE(next("replace"), QStringList({ "Blue", "Full", "Red", "Half", "Navy" }));
     QCOMPARE(next("replace Blue"), QStringList({ "with" }));
@@ -1155,26 +1156,26 @@ void ShowTreeCopy_Test::tabOffersTheSecondRound()
     QVERIFY(st->setSectionName(m_ctx.list, st->sections(m_ctx.list).at(0), "Opener"));
     QVERIFY(st->setSectionName(m_ctx.list, st->sections(m_ctx.list).at(1), "Finale"));
     st->addHit(HitScope::Cue, m_ctx.cue, "Stab");
-    QCOMPARE(next("copy song"), QStringList({ "to", "Opener", "Finale" }));
+    QCOMPARE(next("copy song"), QStringList({ "Opener", "Finale", "to" }));
     QCOMPARE(next("copy song Opener"), QStringList({ "to" }));
-    QCOMPARE(next("copy song Opener to"), QStringList({ "list", "Finale", "Opener" }));
-    QCOMPARE(next("copy song Opener to list").first(), QString("Act 1"));
+    QCOMPARE(next("copy song Opener to"), QStringList({ "list", "Finale" }));
+    QCOMPARE(next("copy song Opener to list"), QStringList());         // it is in the only one
     QCOMPARE(next("copy song Opener to Finale"), QStringList({ "anyway" }));
-    QCOMPARE(next("copy times"), QStringList({ "to", "1.0.1", "2.0.1" }));
-    QCOMPARE(next("copy times 1.0.1 to"), QStringList({ "1.0.1", "2.0.1" }));
+    QCOMPARE(next("copy times"), QStringList({ "1.0.1", "2.0.1", "to" }));
+    QCOMPARE(next("copy times 1.0.1 to"), QStringList({ "2.0.1" }));
     QVERIFY(next("copy").contains("Stab") && next("copy hit").contains("Stab"));
     QVERIFY(next("copy Stab to").contains("2.0.1") && next("copy hit Stab to").contains("2.0.1"));
     QVERIFY(next("move").contains("layer"));
     QCOMPARE(next("move layer"), QStringList({ "Towers" }));
-    QCOMPARE(next("move layer Towers to"), QStringList({ "1.0.1", "2.0.1" }));
+    QCOMPARE(next("move layer Towers to"), QStringList({ "2.0.1" }));
     QVERIFY(next("swap").contains("Towers") && next("swap").contains("2.0.1"));
-    QCOMPARE(next("swap 1.0.1"), QStringList({ "1.0.1", "2.0.1" }));
+    QCOMPARE(next("swap 1.0.1"), QStringList({ "2.0.1", "with" }));
     QCOMPARE(next("swap 1.0.1 2.0.1"), QStringList());
     QStringList n = next("swap Towers");
     QVERIFY(n.contains("Steps") && n.contains("with") && !n.contains("Towers"));
     n = next("swap Towers Steps");
     QVERIFY(n.contains("list") && n.contains("1.0.1") && n.contains("2.0.1"));
-    QCOMPARE(next("dup"), QStringList({ "cue" }));
+    QCOMPARE(next("dup"), QStringList({ "cue", "to" }));
     QCOMPARE(next("dup cue 1.0.1"), QStringList({ "to" }));
 }
 

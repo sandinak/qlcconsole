@@ -535,6 +535,8 @@ QString CommandClicks::wanted() const
         what << tr("a cue list");
     if (place)
         what << tr("a place on the stage");
+    if (what.isEmpty() && !o.note.isEmpty())
+        return tr("%1 Esc stops.").arg(o.note);
     if (what.isEmpty())
         return o.typeIn.isEmpty() ? tr("Nothing more to click for this one. Enter runs it, Esc stops.")
                                   : tr("This needs %1, typed. Esc stops.").arg(o.typeIn);

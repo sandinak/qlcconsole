@@ -22,6 +22,7 @@
 
 #include <QStringList>
 #include <QList>
+#include <QSet>
 #include <functional>
 
 #include "qlcengine_export.h"
@@ -59,6 +60,7 @@ public:
         QStringList names;      //!< the show's own that fit
         bool listed = false;    //!< names are known for it (there may be none)
         bool free = true;       //!< something that isn't in names reads too
+        QString lead;           //!< a word that may stand before it (move cue 1.0.1 …)
     };
     /** What may come next. */
     struct Next
@@ -99,10 +101,13 @@ private:
     struct Walk;
     /** @a n as it is written. */
     static QString text(const Node &n);
+    /** The words in @a n, into @a out. */
+    static void wordsIn(const Node &n, QSet<QString> *out);
 
     QString m_word;
     QStringList m_aliases;
     QList<Node> m_forms;            //!< each a Row that starts with a Word
+    QSet<QString> m_words;          //!< every word of them, but the first
     QStringList m_valueWords;
 };
 

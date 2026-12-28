@@ -364,6 +364,10 @@ public:
         /** What can be typed that no list has ("a level, 0 to 100"); empty:
          *  nothing. */
         QString typeIn;
+        /** Nothing is listed, though something has to be named here: why
+         *  ("Select a cue first: it is one of its layers."). Else, with no
+         *  cue list selected, the one whose cues these are. */
+        QString note;
         /** The word the line is at; null: none. */
         const Word *word = nullptr;
         /** How the line goes on: the word's syntax, less the ways to say it
@@ -523,6 +527,9 @@ private:
      *  command meant for that cue? */
     bool readsAsCommand(const QString &name) const;
     Result runParsed(const QString &line, const Context &context);
+    /** @a context for @a line: with no cue list selected, a line that says
+     *  a cue by its number is in the list it is read in (listOfNumbers()). */
+    Context inNumbers(const QString &line, const Context &context) const;
     /** Edit distance where swapping two neighbours ("recrod") costs one. */
     static int typoDistance(const QString &a, const QString &b);
     /** The line's words (a quoted name is one word, quotes kept off). */
@@ -543,6 +550,9 @@ private:
     /** What may stand where @a line is, or in place of its last word. */
     QList<Offer> offersIn(const QString &line, const Context &context, const Names &show) const;
     static QString typeIn(const Place &place, const Reading &reading);
+    static QString nothingFor(const Reading &reading, const Place &place);
+    /** The cue lists `copy list` takes: no hits, no sub-cues. */
+    QStringList copiedLists(const Context &context) const;
     /** What candidates() finds, with what each name is. */
     bool read(const QString &head, const Context &context, Reading *out) const;
     /** candidates() for a line of looks; from character @a from on it is
@@ -658,6 +668,28 @@ private:
      *  in @a said. */
     QString runHitFolder(const QString &rest, quint32 section, const QStringList &folders, QString *said);
     Result runLook(const QString &line, const Context &context);
+    /** The list a cue's number is read in: the one selected; from a hit or
+     *  its folder, its cue's (else the main one); none selected: the
+     *  production's main list -- no production either: the list that runs,
+     *  else the first with cues. */
+    quint32 listOfNumbers(const Context &context) const;
+    /** The cue a bare "H1" is of, and in @a listId listOfNumbers(). */
+    quint32 hitCueOf(const Context &context, quint32 *listId) const;
+    /** The production selected; none: the one listOfNumbers()'s list is in. */
+    quint32 productionIn(const Context &context) const;
+    /** @a line names a cue there is, by its number (a name in quotes isn't one). */
+    bool namesACue(const QString &line, const ShowTree::CueList &list) const;
+    /** A cue by its number, as cueRange() finds it. */
+    struct Numbered
+    {
+        QString number;
+        const ShowTree::CueList *list;
+        int index;              //!< in that list
+        int main;               //!< the main list's cue it is, or is a sub-cue of
+    };
+    /** Every cue a number can name (listOfNumbers()): the main list's in order,
+     *  each with its sub-cues after it. */
+    QList<Numbered> numberedCues(const Context &context) const;
     QStringList cueNumbers(const Context &context) const;
     /** `<cue> [thru <cue>] [, <cue>…]` (@a rest) for @a verb: the cues named
      *  -- in @a list, its main list, or a sub-cue of it -- in list order,

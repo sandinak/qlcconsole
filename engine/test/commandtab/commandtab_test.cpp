@@ -480,4 +480,268 @@ void CommandTab_Test::aClickPutsItsNameIn()
     QCOMPARE(m_cmd->placed("record ", Cmd::CueChoice, m_chorus, m_ctx), QString());
 }
 
+/* Two productions, so which one a line is for isn't plain: "Fall" with the
+   list "Act 1" (cues 1 to 4, Towers and Steps on the first, a sub-cue under
+   2, a hit on 3) and "Act 2", and "Spring" with one of its own. */
+void CommandTab_Test::twoProductions(Doc *doc)
+{
+    auto lights = [doc](const char *name, quint32 address) {
+        Fixture *f = new Fixture(doc);
+        f->setName(QString("%1 par").arg(name));
+        f->setChannels(1);
+        f->setAddress(address);
+        doc->addFixture(f);
+        FixtureGroup *g = new FixtureGroup(doc);
+        g->setName(name);
+        doc->addFixtureGroup(g);
+        g->assignFixture(f->id());
+    };
+    lights("Towers", 0);
+    lights("Steps", 1);
+    lights("Cyc", 2);
+    for (const char *name : { "Low", "High" })
+    {
+        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer, doc);
+        p->setName(name);
+        p->setValue(QVariant(name[0] == 'L' ? 40 : 200));
+        doc->addPalette(p);
+    }
+    ShowTreeController *st = doc->showTree();
+    const quint32 fall = st->addProduction("Fall"), spring = st->addProduction("Spring");
+    const quint32 act = st->addCueList(fall, "Act 1", ListMode::Tracking);
+    st->addCueList(fall, "Act 2", ListMode::Tracking);
+    st->addCueNumbered(st->addCueList(spring, "Overture", ListMode::Tracking), "7", "Lonely");
+    QList<quint32> cues;
+    for (const char *number : { "1", "2", "3", "4" })
+        cues << st->addCueNumbered(act, number, QString("Cue %1").arg(number));
+    ShowTreeCommand cmd(doc, st);
+    Cmd::Context on;
+    on.production = fall;
+    on.list = act;
+    on.cue = cues.at(0);
+    for (const char *line : { "Towers dimmer Low", "Steps dimmer High" })
+        QVERIFY2(cmd.run(line, on).ok, line);
+    QVERIFY(st->addSubCue(cues.at(1), "Under") != invalidId());
+    QVERIFY(st->addHit(HitScope::Cue, cues.at(2), "Stab") != invalidId());
+}
+
+void CommandTab_Test::cuesWhateverIsSelected_data()
+{
+    // The head Tab is pressed on; the cues it lists first, in order; a whole
+    // line that begins so.
+    QTest::addColumn<QString>("head");
+    QTest::addColumn<QString>("first");
+    QTest::addColumn<QString>("line");
+
+    QTest::newRow("copy, from") << "copy cue " << "1 2" << "copy cue 1 to 4 anyway";
+    QTest::newRow("copy, to") << "copy cue 1 to " << "2" << "copy cue 1 to 4 anyway";
+    QTest::newRow("copy, to a cue said so") << "copy cue 1 to cue " << "2" << "copy cue 1 to cue 4 anyway";
+    QTest::newRow("copy, to several") << "copy cue 1 to 2 thru " << "3" << "copy cue 1 to 2 thru 4 anyway";
+    QTest::newRow("copy, times from") << "copy times " << "1 2" << "copy times 1 to 4 anyway";
+    QTest::newRow("copy, times to") << "copy times 1 to " << "2" << "copy times 1 to 4 anyway";
+    QTest::newRow("copy, a layer from") << "copy layer Towers from " << "1 2" << "copy layer Towers from 1 to 4 anyway";
+    QTest::newRow("copy, a layer to") << "copy layer Towers from 1 to " << "2" << "copy layer Towers from 1 to 4 anyway";
+    QTest::newRow("dup") << "dup cue " << "1 2" << "dup cue 1 to 4 anyway";
+    QTest::newRow("dup, to") << "dup cue 1 to " << "2" << "dup cue 1 to 4 anyway";
+    QTest::newRow("move") << "move cue " << "1 2" << "move cue 1 after 4";
+    QTest::newRow("move, where") << "move 1 after " << "2" << "move 1 after 4";
+    QTest::newRow("move, where said so") << "move cue 1 before cue " << "2" << "move cue 1 before cue 4";
+    QTest::newRow("swap") << "swap cue " << "1 2" << "swap cue 1 4";
+    QTest::newRow("swap, two") << "swap 1 " << "2" << "swap 1 4";
+    QTest::newRow("swap, with") << "swap 1 with " << "2" << "swap 1 with 4";
+    QTest::newRow("swap, groups in") << "swap Towers Steps " << "1 2" << "swap Towers Steps 1";
+    QTest::newRow("replace") << "replace Low with High " << "1 2" << "replace Low with High 1";
+    QTest::newRow("delete") << "delete cue " << "1 2" << "delete cue 4";
+    QTest::newRow("select") << "cue " << "1 2" << "cue 4";
+}
+
+/* The owner's: `copy cue ` and Tab gave "to", and no cue. With nothing
+   selected, a production or a hit, no list was read; "cue" was taken for a
+   hit called so, and "to" for what follows its name. */
+void CommandTab_Test::cuesWhateverIsSelected()
+{
+    QFETCH(QString, head);
+    QFETCH(QString, first);
+    QFETCH(QString, line);
+    for (const char *selected : { "nothing", "production", "list", "cue", "sub-cue", "hit", "hits" })
+    {
+        Doc doc(this);
+        twoProductions(&doc);
+        ShowTreeController *st = doc.showTree();
+        const Production fall = st->productions().first();
+        const quint32 act = fall.mainCueList();
+        const quint32 hit = st->allHits().value(0, invalidId());
+        const CueList list = *st->cueList(act);
+        const QString what = selected;
+        Cmd::Context on;
+        if (what != "nothing")
+            on.production = fall.id;
+        if (what == "list" || what == "cue")
+            on.list = act;
+        if (what == "cue")
+            on.cue = list.cues.first().id;
+        if (what == "sub-cue")
+        {
+            on.list = st->subCueList(list.cues.at(1).id);
+            on.cue = st->cueList(on.list)->cues.first().id;
+        }
+        if (what == "hit" || what == "hits")
+            on.list = st->looksSection(fall.id);
+        if (what == "hit")
+            on.cue = hit;
+        ShowTreeCommand cmd(&doc, st);
+        const QString at = QString("%1, with %2 selected: ").arg(head, what);
+
+        // Every cue there is, near the top; nothing that can't stand here.
+        const Cmd::Offer o = cmd.offer(head, on);
+        QStringList cues, all;
+        for (const Cmd::Choice &c : o.choices)
+        {
+            all << c.name;
+            if (c.kind == Cmd::CueChoice)
+                cues << c.name;
+        }
+        // "to", for the cue selected: behind the cues to name.
+        const bool one = what == "cue" || what == "sub-cue" || what == "hit";
+        QVERIFY2(!all.contains("to") || (one && all.last() == "to"), qPrintable(at + all.join(' ')));
+        QStringList want = first.split(' ') + QStringList({ "3", "4" });
+        want.removeDuplicates();
+        for (const QString &cue : std::as_const(want))
+            QVERIFY2(cues.contains(cue), qPrintable(at + cue + " isn't in " + all.join(' ')));
+        QVERIFY2(!cues.contains("7"), qPrintable(at + "another production's cue"));
+        if (what == "nothing" || what == "production" || what == "list")
+            QVERIFY2(cues.mid(0, first.split(' ').count()) == first.split(' '), qPrintable(at + cues.join(' ')));
+        QVERIFY2(all.indexOf(cues.first()) < 4, qPrintable(at + "behind " + all.first()));
+        // Which list they are of is said when none is selected.
+        QCOMPARE(o.note, what == "nothing" || what == "production" ? QString("Cues of “Act 1”.") : QString());
+
+        // And the whole line runs from there.
+        const Cmd::Result r = cmd.run(line, on);
+        QVERIFY2(r.ok, qPrintable(QString("%1, with %2 selected: %3").arg(line, what, r.message)));
+    }
+}
+
+void CommandTab_Test::fromAndToOfACopy()
+{
+    Doc doc(this);
+    twoProductions(&doc);
+    ShowTreeController *st = doc.showTree();
+    const Production fall = st->productions().first();
+    const quint32 act = fall.mainCueList();
+    QVERIFY(st->setNumbering(fall.id, Numbering::ShowPartIteration));
+    ShowTreeCommand cmd(&doc, st);
+    Cmd::Context on;
+    on.production = fall.id;
+    on.list = act;
+    on.cue = st->cueList(act)->cues.first().id;
+    auto names = [&](const char *head) {
+        QStringList out;
+        for (const Cmd::Choice &c : cmd.offer(head, on).choices)
+            out << c.name;
+        return out;
+    };
+    // Cue lists: the ones that can be copied, no hits, no sub-cues.
+    QCOMPARE(names("copy list "), QStringList({ "Act 1", "Act 2", "Overture", "to" }));
+    QCOMPARE(names("copy list \"Act 1\" to "), QStringList({ "production", "Act 2", "Overture" }));
+    QCOMPARE(cmd.offer("copy list \"Act 1\" to ", on).typeIn, QString("a new name"));
+    // Into a production there is, not the one it is in.
+    QCOMPARE(names("copy list \"Act 1\" to production "), QStringList({ "Spring" }));
+    QCOMPARE(cmd.offer("copy list \"Act 1\" to production ", on).typeIn, QString());
+    QCOMPARE(names("copy production "), QStringList({ "Fall", "Spring", "to" }));
+    QCOMPARE(names("copy production Fall to "), QStringList({ "Spring" }));
+    // Hits: onto a cue first, or onto another hit.
+    const QString stab = names("copy hit ").value(0);
+    QVERIFY2(ShowTreeController::isHitCode(stab), qPrintable(stab));
+    QVERIFY(names("copy hit ").contains("Stab"));
+    const Cmd::Offer onto = cmd.offer("copy hit Stab to ", on);
+    QVERIFY(!onto.choices.isEmpty());
+    QCOMPARE(onto.choices.first().kind, Cmd::CueChoice);
+    QCOMPARE(onto.typeIn, QString());
+    // Layers: the cue's own; onto a cue before every group there is.
+    QCOMPARE(names("copy layer "), QStringList({ "Towers", "Steps" }));
+    QCOMPARE(names("move layer "), QStringList({ "Towers", "Steps" }));
+    const QString next = st->cueNumber(*st->cueList(act), 1);
+    QCOMPARE(names("copy layer Towers to ").value(0), next);
+    QCOMPARE(names("copy Towers to ").value(0), next);
+    QVERIFY(names("copy Towers to ").contains("Steps") && !names("copy Towers to ").contains("Stab"));
+    QCOMPARE(names("copy Towers dimmer ").value(0), QString("to"));
+    QVERIFY(!names("copy Towers dimmer ").contains("dimmer"));
+    QCOMPARE(names("move layer Towers to ").value(0), next);
+    // swap: the cue's layers, then the cues, then the other lights.
+    QCOMPARE(names("swap ").mid(0, 2), QStringList({ "Towers", "Steps" }));
+    QVERIFY(names("swap ").indexOf(next) < names("swap ").indexOf("Cyc"));
+    QCOMPARE(names("swap Towers ").value(0), QString("Steps"));
+    // What is selected needs no name: each kind goes on with to, and leaves
+    // out what is copied. (Tab read none of these but `copy to`.)
+    QVERIFY(names("copy ").contains("to"));
+    for (const char *head : { "copy to ", "copy cue to ", "copy times to ", "dup to ", "dup cue to ", "move after ",
+                              "move cue after ", "move cue before " })
+        QVERIFY2(names(head).value(0) == next, qPrintable(QString("%1: %2").arg(head, names(head).join(' '))));
+    QCOMPARE(names("copy list to "), QStringList({ "production", "Act 2", "Overture" }));
+    QCOMPARE(names("copy list to production "), QStringList({ "Spring" }));
+    QCOMPARE(names("copy production to "), QStringList({ "Spring" }));
+    QCOMPARE(cmd.offer("copy list to ", on).typeIn, QString("a new name"));
+    // Only while there is one: no layer is selected, nor a hit.
+    QVERIFY(!names("copy layer ").contains("to") && !names("copy hit ").contains("to"));
+    QVERIFY(!names("move layer ").contains("to") && !names("copy ").contains("dimmer"));
+    on.layer = st->cue(on.cue)->layers.first().id;
+    QVERIFY(names("copy layer ").contains("to") && names("move layer ").contains("to"));
+    QVERIFY(names("copy ").contains("dimmer") && !names("copy ").contains("colour"));
+    QCOMPARE(names("copy layer to ").value(0), next);
+    QCOMPARE(names("copy dimmer to ").value(0), next);
+    // Songs.
+    on.layer = invalidId();
+    QCOMPARE(names("copy song "), QStringList({ "to" }));           // no name yet, but the cue is in one
+    QVERIFY(st->setSectionName(act, st->sections(act).first(), "Opener"));
+    QCOMPARE(names("copy song "), QStringList({ "Opener", "to" }));
+    QCOMPARE(names("copy song to "), QStringList({ "list" }));
+    QCOMPARE(names("copy song to list "), QStringList({ "Act 2", "Overture" }));
+    // And they run.
+    for (const char *line : { "copy cue to 4 anyway", "copy times to 3", "dup to 4 anyway", "move cue after 2", "copy song to Finale",
+                              "copy list to \"Act 2\" anyway", "copy production to Spring anyway" })
+    {
+        Doc other(this);
+        twoProductions(&other);
+        ShowTreeCommand run(&other, other.showTree());
+        Cmd::Context sel;
+        sel.production = other.showTree()->productions().first().id;
+        sel.list = other.showTree()->mainList(sel.production);
+        sel.cue = other.showTree()->cueList(sel.list)->cues.first().id;
+        QVERIFY(other.showTree()->setNumbering(sel.production, Numbering::ShowPartIteration));
+        const Cmd::Result r = run.run(line, sel);
+        QVERIFY2(r.ok, qPrintable(QString("%1: %2").arg(line, r.message)));
+    }
+}
+
+/* An empty list isn't "the whole command": it says what is missing. */
+void CommandTab_Test::nothingToListSaysWhy()
+{
+    Doc doc(this);
+    twoProductions(&doc);
+    ShowTreeController *st = doc.showTree();
+    ShowTreeCommand cmd(&doc, st);
+    Cmd::Context none;
+    QCOMPARE(cmd.offer("copy layer ", none).note, QString("Select a cue first: it is a layer of that one."));
+    Cmd::Context on;
+    on.production = st->productions().first().id;
+    on.list = st->mainList(on.production);
+    on.cue = st->cueList(on.list)->cues.last().id;
+    QCOMPARE(cmd.offer("move layer ", on).note, QString("The selected cue has no layer of its own."));
+    QCOMPARE(cmd.offer("copy song ", on).note, QString("No song has a name yet."));
+    // A number that isn't a cue's names no list to run in.
+    for (const char *line : { "renumber level from 1 step 2", "renumber song from 1", "Towers dimmer 4", "fade 4", "fade in 3 out 4",
+                              "hold 4", "follow 4", "timecode 0:00:01:00", "cue 9", "delete 9" })
+    {
+        const Cmd::Result r = cmd.run(line, none);
+        QVERIFY2(!r.ok, qPrintable(QString("%1: %2").arg(line, r.message)));
+    }
+    // A line that is whole says nothing of the kind.
+    QCOMPARE(cmd.offer("undo ", on).note, QString());
+
+    Doc empty(this);
+    ShowTreeCommand first(&empty, empty.showTree());
+    QCOMPARE(first.offer("copy cue ", none).note, QString("There is no other cue yet."));
+    QVERIFY(!first.run("copy cue 1 to 2", none).ok);
+}
+
 QTEST_GUILESS_MAIN(CommandTab_Test)
