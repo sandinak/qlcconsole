@@ -75,7 +75,8 @@ network** of their own is better, and the audience should never be on it:
 - Before the audience comes in, walk each phone to where its spotter stands
   and try a hold there.
 
-For whoever runs the network:
+A drawing of the crew's Wi-Fi beside the rig:
+[where Wi-Fi fits](/hardware/stage-networks/#where-wi-fi-fits). For whoever runs the network:
 [Setting up a crew network](../../../docs/features/show-control.md#setting-up-a-crew-network).
 
 ## Crew calls on the same phones

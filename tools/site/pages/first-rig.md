@@ -155,7 +155,8 @@ More in [Troubleshooting](../../../docs/features/troubleshooting.md).
 - **Learn to light a song:** [the course](/course/) starts with no rig at all.
 - **More pars:** carry on down the same line, to about 32 lights or 512
   channels, whichever comes first.
-- **Lights with an IP address, or more than one line:**
-  [Art-Net and sACN nodes](/features/art-net-nodes/).
+- **Lights in several places, or more than one line:**
+  [Stage networks](/hardware/stage-networks/).
+- **Lights with an IP address:** [Art-Net and sACN nodes](/features/art-net-nodes/).
 - **LED strings and props:** [WLED](/features/wled/).
 - **Real faders and a GO key:** [which board for which job](/features/which-board/).

@@ -10,6 +10,9 @@ Art-Net and E1.31 outputs already drive nodes from any maker. qlcconsole
 keeps them and adds the jobs around a node: setting up a new one,
 watching it during the show, and keeping show traffic on the rig network.
 
+Where do nodes, switches and Wi-Fi go? [Stage networks](/hardware/stage-networks/)
+has a drawing for each size of show.
+
 ## Tested here
 
 The nodes on our own rigs, running a real show or the bench.
