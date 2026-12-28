@@ -828,7 +828,15 @@ void SystemTuning_Test::aShowPastRealtimeSaysItRunsStandard()
         QDir().mkpath(shots);
         page.grab().save(shots + QStringLiteral("/performance-1024.png"));
     }
-    QVERIFY(note->isVisibleTo(&page));
+    /* Under the choice it is about. Where the system offers none (Windows),
+       the box is away with both, and no show there runs in Real-time. */
+    const QComboBox *threads = page.findChild<QComboBox *>(QStringLiteral("tuningUniverseThreads"));
+    const QWidget *box = page.findChild<QWidget *>(QStringLiteral("tuningOutput"));
+    QVERIFY(threads != nullptr && box != nullptr);
+    const bool choice = threads->count() > 1;
+    QCOMPARE(box->isVisibleTo(&page), choice);
+    QCOMPARE(threads->isVisibleTo(&page), choice);
+    QCOMPARE(note->isVisibleTo(&page), choice);
     QCOMPARE(note->text(), QStringLiteral("This show runs as Standard: it has 1024 universes, and this "
                                           "computer runs up to 905 in Real-time."));
     QList<SystemTuning::Item> items = SystemTuning::check(p);
