@@ -25,7 +25,7 @@ for any other. Keep an inventory, labels and a patch list of what you have.
 ## DMX out
 
 One cable or a whole network? [Stage networks](/hardware/stage-networks/) draws
-a small, a medium and a large show, and where Wi-Fi fits.
+a small, a medium and a large show, and where wireless DMX and Wi-Fi fit.
 
 <div class="qc-conn qc-hw" markdown="1">
 <section markdown="1">

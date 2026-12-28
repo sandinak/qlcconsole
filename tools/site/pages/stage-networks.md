@@ -69,19 +69,24 @@ One network cable carries every universe, and a
 1. **Plug the computer and every node into the switch.**
 2. **Give each one a fixed address**, as in the picture, and write it on a
    label. The mask is `255.255.255.0` on all of them. You set a node's on
-   its own buttons, or [from the app](/features/art-net-nodes/#a-new-node-out-of-the-box).
-3. **Connections** tab: press **Rescan** and the nodes appear. Tick **By
-   universe**, pick a few universes, right-click ▸ **Patch 2 Selected
-   Universes to…** and choose a node. Each universe then goes to that node
-   alone.
-4. **Settings ▸ General ▸ Network**: set **This show's rig networks** to
+   its own buttons. [The app can too](/features/art-net-nodes/#a-new-node-out-of-the-box),
+   but we've only tested that on a simulated node.
+3. **Find the nodes.** In the **Connections** tab, press **Rescan** and they
+   appear.
+4. **Make a universe for every DMX line,** six here. Tick **By universe** and
+   **Show unused universes**, then right-click ▸ **Add Universe** until you
+   have them all.
+5. **Patch each node.** Pick its two universes, right-click ▸ **Patch 2 Selected
+   Universes to…**, then choose Art-Net, your network port, the node and its
+   first port. They then go to that node alone.
+6. **Settings ▸ General ▸ Network**: set **This show's rig networks** to
    `172.18.2.0/24`. The app then sends DMX on that network only, whatever
    else the computer joins.
 
 #### Make it bigger
 
-- **Another place:** one more node on the switch, with the next address.
-  Nothing else changes.
+- **Another place:** one more node on the switch, with the next address and
+  universes of its own. The rest stays as it is.
 - **One cable up the truss:** some nodes take their power from the network
   cable, given a PoE switch. The Pknight CR041R we use is one, by its maker's
   specification.
@@ -95,7 +100,7 @@ Start at the computer and work outward.
 | You see | Look at |
 |---|---|
 | No light on the switch's port | That cable, or the power at its far end |
-| The node isn't in **Connections** | **Rescan**. Still missing? It's [on another network](../../../docs/features/connections.md#setting-up-a-new-art-net-node) |
+| The node isn't in **Connections** | **Rescan**. Still missing? Check its power. It may be [on another network](../../../docs/features/connections.md#setting-up-a-new-art-net-node) |
 | The footer says the node *stopped answering* | Its power, then its network cable |
 | The footer says *DMX output short* | The DMX line on that port |
 | The node answers, but its lights are dark | The universe number. Art-Net counts from 0 and sACN from 1, so Universe 1 starts out as Art-Net 0 |
@@ -121,7 +126,7 @@ Art-Net.
   rig and crew apart on the same cables (VLANs). Turn off **Energy Efficient
   Ethernet**.
 - **Send Art-Net to each node's own address.** It's what choosing a node in
-  Connections does. sACN multicast needs more set-up: **IGMP snooping** and a
+  Connections does. sACN multicast needs both **IGMP snooping** and a
   **querier** on the switches, or it goes to every port.
 - **More than 328 ft between switches?** Use fibre.
 
@@ -165,7 +170,8 @@ as long as no other group nearby is using it. If one is, agree on the colours.
 3. **Set every receiver to the same colour.** They all carry the same 512
    channels.
 4. **Write the colour on tape** on each one. The light shows that colour only
-   until there's signal. Then it blinks green.
+   until there's signal. Then a receiver blinks green. A transmitter may
+   blink red.
 5. **Put each receiver high up,** where it can see the transmitter, and a
    terminator on the last light after it.
 
@@ -195,7 +201,7 @@ Where you can, leave a DMX cable ready to plug in instead.
 
 ## Where Wi-Fi fits
 
-![Two networks on one computer. By cable, the rig switch at 172.18.2.x feeds the nodes and a rig Wi-Fi for a tablet and WLED props. By another cable, a crew Wi-Fi at 10.20.0.x serves the spotters' and the crew's phones. The house Wi-Fi is on its own: keep off it](../assets/stage-wifi.png)
+![Two networks on one computer. By cable, the rig switch at 172.18.2.x feeds the nodes and a rig Wi-Fi for a tablet and WLED props. By another cable, a crew Wi-Fi at 10.20.0.x serves the spotters' and the crew's phones. The house Wi-Fi is on its own, and not for the show](../assets/stage-wifi.png)
 
 **Art-Net and sACN go by cable. People go by Wi-Fi.** Wi-Fi never checks that a broadcast
 arrived, sACN multicast included, and a full house of phones shares the same air.
@@ -212,14 +218,15 @@ The jobs below send little, and send it again if it's lost.
 1. **Give the crew a small Wi-Fi router of their own,** with no internet. Cable
    one of its LAN ports to a second network port on the computer (a USB
    adapter will do), or join it with the computer's own Wi-Fi.
-2. **Use different numbers from the rig,** such as `10.20.0.x`. Fix the
-   computer's address there, because the printed QR codes hold it.
+2. **Use different numbers from the rig.** Set the router's own address to
+   `10.20.0.1`, say, and give the computer a fixed one, such as `10.20.0.10`.
+   The printed QR codes hold the computer's address.
 3. **File ▸ Show Settings ▸ Crew**: pick it as the **Phones' network**. Phones
    on it get the spotter and crew pages only.
 4. **Walk each phone** to where its person will stand, and try it there.
 5. **A rig Wi-Fi** is another small router, one of its LAN ports to the rig
-   switch. Let it hand out addresses from `172.18.2.100` up, clear of the
-   computer and the nodes.
+   switch. Set its own address to `172.18.2.2`, and let it hand out addresses
+   from `172.18.2.100` up, clear of the computer and the nodes.
 
 On a USB DMX rig the crew Wi-Fi is the only network you need. In full:
 [Setting up a crew network](../../../docs/features/show-control.md#setting-up-a-crew-network).

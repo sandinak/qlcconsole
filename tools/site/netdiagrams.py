@@ -178,7 +178,7 @@ def wifi():
     d.line("wifi", (660, 260), (660, 320))
     d.box(580, 320, 160, 90, "Crew's\nphones")
     # the house, left alone
-    d.box(400, 470, 340, 90, "House Wi-Fi", "audience: keep off it", EDGE, "6 6")
+    d.box(400, 470, 340, 90, "House Wi-Fi", "not for the show", EDGE, "6 6")
     d.text(W / 2, 622, "Blue: network cable.  Dashed green: Wi-Fi.")
     d.text(W / 2, 658, "DMX is only on the cable")
     return d
