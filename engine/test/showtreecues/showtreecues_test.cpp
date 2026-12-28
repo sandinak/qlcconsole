@@ -693,8 +693,15 @@ void ShowTreeCues_Test::bringAndStartHereTyped()
     QCOMPARE(inside("1"), QString("Towers: Full | Steps: Full"));
     QCOMPARE(plays("3"), before);
     QCOMPARE(st->undoDepth(), depth + 1);
-    QCOMPARE(st->cue(m_ctx.cue)->layers.first().id, run("bring Steps").layer == invalidId()
-                                                         ? invalidId() : st->cue(m_ctx.cue)->layers.first().id);
+    // On its own line, never inside a comparison: C++ doesn't say which half
+    // of one runs first. The layer it brought is the one picked.
+    const ShowTreeCommand::Result steps = run("bring Steps");
+    QVERIFY2(steps.ok, qPrintable(steps.message));
+    const Layer *brought = at("3")->layer(steps.layer);
+    QVERIFY(brought != nullptr);
+    QCOMPARE(st->targetLabel(brought->target), QString("Steps"));
+    QCOMPARE(at("3")->layers.count(), 2);
+    QCOMPARE(plays("3"), before);
     QVERIFY(st->undo());
     QVERIFY(st->undo());
     // Start Here Instead: the cues before no longer have it, said.
