@@ -133,7 +133,7 @@ QString attributeOf(const QString &key)
     if (kind == QLatin1String("Dimmer"))
         return KeyDimmer;
     if (kind == QLatin1String("Beam"))
-        return KeyBeam;
+        return key;                     // any of zoom, focus, frost, iris
     return QString();
 }
 }
@@ -232,23 +232,56 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
     const int total = int(fixtures.count());
     QString count = heads > total ? tr("%1 fixtures, %2 heads").arg(total).arg(heads)
                                   : total == 1 ? tr("1 fixture") : tr("%1 fixtures").arg(total);
+    QString on = names.join(QStringLiteral(" + "));
     if (!misses.isEmpty())
     {
-        Target missed;
-        missed.fixtures = misses;
-        const QString what = spins ? tr("no free rotation")
-                             : attr == KeyPosition ? tr("no pan/tilt")
-                             : attr == KeyColour ? tr("no colour")
-                             : attr == KeyBeam ? tr("no beam") : tr("no %1").arg(keyLabel(attr).toLower());
-        if (fixed)
-            count = onlyMovers ? tr("%1 of %2 fixtures (%3 can point: caught, not catching)")
-                                 .arg(total - misses.count()).arg(total).arg(st->targetLabel(missed))
-                               : tr("%1 of %2 fixtures (not %3)")
-                                 .arg(total - misses.count()).arg(total).arg(st->targetLabel(missed));
+        Target whole;
+        for (const Target &t : targets)
+        {
+            whole.sets << t.sets;
+            whole.groups << t.groups;
+            whole.fixtures << t.fixtures;
+        }
+        QList<quint32> runs;
+        for (quint32 f : fixtures)
+            if (!misses.contains(f))
+                runs << f;
+        const bool one = misses.count() == 1;
+        QString who = st->partLabel(whole, misses);
+        if (who.isEmpty())
+            who = one ? tr("the other one") : tr("the other %1").arg(misses.count());
+        const QString some = runs.isEmpty() ? QString() : st->partLabel(whole, runs);
+        /* A movement on lights that can't move: they stay in the look, so
+           say that, not only what they lack. Only where moving is all it
+           does; one that also fades or colours them still does that. */
+        QString what;
+        if (fixed)      // Catch: what can point is what it catches
+            what = (onlyMovers ? tr("%1 can point: caught, not catching") : tr("not %1")).arg(who);
+        else if (attr == KeyPosition && !spins && !runs.isEmpty())
+        {
+            bool moveOnly = true;
+            for (const QString &type : fixtureTypes)
+                for (const char *also : { "rgb", "rgbw", "color", "colorwheel", "dimmer", "strobe", "matrix" })
+                    moveOnly = moveOnly && type.compare(QLatin1String(also), Qt::CaseInsensitive) != 0;
+            what = moveOnly ? (one ? tr("%1 holds still and keeps the colour and level")
+                                   : tr("%1 hold still and keep the colour and level")).arg(who)
+                            : (one ? tr("%1 holds still") : tr("%1 hold still")).arg(who);
+        }
         else
-            count = tr("%1 of %2 fixtures (%3 %4 %5)")
-                    .arg(total - misses.count()).arg(total)
-                    .arg(st->targetLabel(missed), misses.count() == 1 ? tr("has") : tr("have"), what);
+            what = QStringLiteral("%1 %2 %3").arg(who, one ? tr("has") : tr("have"),
+                                                  spins ? tr("no free rotation")
+                                                  : attr == KeyPosition ? tr("no pan/tilt")
+                                                  : attr == KeyColour ? tr("no colour")
+                                                  : isEffectKey(attr) ? tr("no beam")
+                                                                      : tr("no %1").arg(keyLabel(attr).toLower()));
+        if (some.isEmpty())
+            count = tr("%1 of %2 fixtures (%3)").arg(runs.count()).arg(total).arg(what);
+        else
+        {
+            on = some;
+            count = runs.count() == 1 ? tr("1 fixture (%1)").arg(what)
+                                      : tr("%1 fixtures (%2)").arg(runs.count()).arg(what);
+        }
     }
     // Catch goes by the plot: a light with no place on it stays as if nothing came near.
     if (fixed && doc->monitorProperties() != nullptr)
@@ -262,7 +295,7 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
                      ? tr(" · %1 is not on the plot, so it never catches").arg(st->targetLabel(loose))
                      : tr(" · %1 are not on the plot, so they never catch").arg(st->targetLabel(loose));
     }
-    return QStringLiteral("%1 · %2").arg(names.join(QStringLiteral(" + ")), count);
+    return QStringLiteral("%1 · %2").arg(on, count);
 }
 
 /** A row for the layer's Aim target, by its effect's own words (@p r's

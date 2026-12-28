@@ -541,8 +541,8 @@ own strobe can't count, and with **At the end: Hold** they end dark. When
 the effect goes, a light's own strobe stops at once, without passing through
 other speeds.
 
-*Strobe* replaces *Native Strobe* and the *Strobe* preset in the lists.
-Looks that already use those still play.
+*Strobe* replaces *Native Strobe*, the *Strobe* preset and the Strobe
+palette in the lists. Looks that already use those still play.
 
 On a wash with no dimmer channel, a **Spotlight Chase** with no colour of
 its own brightens and dims the colour already on each light: everything

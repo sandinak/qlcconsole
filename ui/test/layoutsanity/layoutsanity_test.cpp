@@ -1510,6 +1510,11 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
         t.groups << doc->fixtureGroups().first()->id();
     else
         t.fixtures = someFixtures(doc);
+    // A row is there only for what a light in the layer can do: one with a
+    // gobo, a zoom and the rest is needed to see them all.
+    for (const FixtureGroup *g : doc->fixtureGroups())
+        if (g->name() == QLatin1String("AT-Spots") && !t.groups.contains(g->id()))
+            t.groups << g->id();
     const quint32 layer = st->addLayer(cue, t);
     QVERIFY(layer != ShowTree::invalidId());
     for (const quint32 pid : { paletteOf(doc, QLCPalette::Color), paletteOf(doc, QLCPalette::Dimmer),

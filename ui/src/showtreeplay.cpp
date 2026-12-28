@@ -169,11 +169,13 @@ public:
         if (below != m_below)
         {
             m_below = below;
+            const bool kindShown = !m_kind->isHidden();
             (below ? static_cast<QLayout *>(line) : m_grid)->removeWidget(m_kind);
             if (below)
                 m_grid->addWidget(m_kind, 1, 0, 1, 2);
             else
                 line->insertWidget(line->indexOf(m_name) + 1, m_kind);
+            m_kind->setVisible(kindShown);
             m_placed = false;       // the rows under it move
         }
         line->setStretchFactor(m_name, qMax(1, nameWidth));
@@ -189,6 +191,7 @@ public:
             return;
         m_placed = true;
         m_wrapped = wrap;
+        const bool shown = !m_preview->isHidden();
         m_grid->removeWidget(m_tail);
         const int row1 = below ? 2 : 1;
         if (split != m_split || beside != m_beside || split)
@@ -202,6 +205,9 @@ public:
                 row->insertWidget(row->indexOf(m_after), m_preview);
             m_split = split;
             m_beside = beside;
+            // A widget that changes parent is hidden until the next events:
+            // the two buttons blinked out as a page was first shown.
+            m_preview->setVisible(shown);
         }
         /* On a line of its own it starts at the left edge, under EDITING: at
            the right, with nothing before it, it looked out of place (owner,

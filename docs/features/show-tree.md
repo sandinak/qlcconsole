@@ -9,7 +9,7 @@ as cues. Everything is in one tree:
 
 - A **layer** is a group (or several groups, a group set, or some
   fixtures) and the looks it plays in that cue, one per attribute: Colour,
-  Dimmer, Position, Gobo, Zoom, Focus / Frost / Iris, Shutter and effects.
+  Dimmer, Position, Gobo, Zoom, Focus / Frost / Iris, and effects.
   Each look is a palette. A layer can have **child layers** on part of it.
 - A **cue list** can be **Tracking**, where a cue carries on whatever it
   doesn't change, as on an Eos or MA. It can also be **Non-tracking**, where
@@ -796,7 +796,8 @@ several — and the page edits them **together**:
   part-ticked when some are; a click releases them all (and, when all
   already are, carries them all);
 - each attribute row shows the value they **share** (grey when it comes
-  from elsewhere) or *mixed*; *applies to N of M* adds them up;
+  from elsewhere) or *mixed*; *8 of 12 lights* adds up the ones that have
+  that attribute, and what none of them has is one line, as on one layer;
 - whatever you set there — a palette dropped on the page, **⋯ → Set to**,
   **Level…**, **Colour…**, **None**, **Clear**, Spread / Grouping / Cross —
   goes on **every** selected layer, in one undo step;
@@ -948,8 +949,25 @@ don't run into what follows:
 | Position | arrows | Formation, Spread, Grouping and Cross indented under it when it aims at a line ([Line aims](#line-aims)) |
 | Gobo | gobo | |
 | Beam | a beam | A title row of its own; Zoom and Focus / Frost / Iris indented under it, each resolving on its own |
-| Shutter | iris | Shutter and strobe |
 | *kind* effect | script | One section per effect kind (Colour effect, Position effect…), plus an **Effect** row to add one; indented under each, what it runs on and each of its settings ([Effects](#effects)) |
+
+**Only what these lights can do has a row.** What none of them has is one
+grey line at the end: *"These lights have no pan, tilt, gobo or zoom."* Add
+one light that has it and the row is there. A value set anyway, or tracked in
+from an earlier cue, keeps its row, so you can see it and clear it.
+
+**Lights that don't move** (pars, profiles) say where they point in place of
+a position to set: *"Fixed: all 4 point centre stage. Show on the Plot"*. The
+link picks them on the plot, where they are hung and aimed. A target set on
+them for an effect to go by (where a spread starts) says *used by the
+effect*: clear it and the effect loses it.
+
+**There is no Shutter row.** A shutter opens by itself on a light given a
+level ([Auto-open shutters](other-improvements.md#auto-open-shutters)), and
+strobing is an effect, for any light: on the **Effect** row, **⋯ ▸ Design a
+New Effect…**, then **Strobe** ([Strobe](effects.md#dimmer)). To close a
+shutter on purpose, drop a **Shutter** palette on the layer; it then has its
+row, as every shutter value an older show holds does.
 
 Over the rows, right under **Play** and **Solo**, the **This cue:** strip
 holds what the layer does in this cue: **Release** (hover it for what it
@@ -961,9 +979,10 @@ Each row shows its value, where it comes from, and four controls:
   and italic and says where: *"Blue — from cue 1.0.0 Preshow"* (a cue look),
   *"Intensity 45% — tracked from 1.0.0 Preshow"*, *"… — included from …"*,
   *"… — base, from …"*. A row with nothing on it shows —.
-- **applies to N of M** appears when only some of the layer's fixtures have
-  that attribute (or, for a gobo by name, that gobo). The rest ignore the
-  look; hover to see which ones.
+- **Spots only** (or *all but F1-Leds*, or *8 of 12 lights*) appears when only some of the layer's
+  lights have that attribute (or, for a gobo by name, that gobo). The rest
+  ignore the look; hover to see which ones. Under Position it says where
+  those that can't move point: *"Front Pars are fixed: centre stage."*
 - **✎** opens the value's palette in the **Look Editor** at the bottom of the
   tab (the Build tab's, see
   [The inline Look Editor](build.md#the-inline-look-editor)). A
@@ -1187,9 +1206,9 @@ effect is its own: `Steps effect Sinelon colour Red`.
 **Under the effect's row, what it does here**, indented as a line aim's
 Spread and Grouping are under Position:
 
-- **Runs on**: the groups it drives and how many fixtures — *"Towers · 2 of
-  4 fixtures (Pars have no pan/tilt)"* when some of them can't run it. An
-  effect on the cue names every layer it runs across.
+- **Runs on**: the groups it drives and how many fixtures — *"Towers ·
+  2 fixtures (Pars hold still and keep the colour and level)"* when some of
+  them can't run it. An effect on the cue names every layer it runs across.
 - **Moves**: what changes on stage (Position, Colour, Intensity, Beam).
 - **Colours** (a colour effect): its own colours, else the layer's Colour
   it plays in.
@@ -2926,7 +2945,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `convert` · `convert apply` | **Convert to Tracking**: what would change, in the help pane; then do it |
 | `tidy` | **Tidy Repeats** on the selected list: it plays as before |
 | `replay` | **Replay** of the selected cue, layer or hit |
-| `palette colour "Amber 2" #ffb000` · `palette dimmer "Half" 50 in "Levels"` | A **new palette** of that type (colour, dimmer, position, aim, beam, gobo, zoom, shutter, strobe, effect), valued and filed if you say so; it opens in the Look Editor |
+| `palette colour "Amber 2" #ffb000` · `palette dimmer "Half" 50 in "Levels"` | A **new palette** of that type (colour, dimmer, position, aim, beam, gobo, zoom, shutter, effect), valued and filed if you say so; it opens in the Look Editor |
 | `palette Amber rename "Amber 3"` · `move "01-Song"` · `move none` · `dup` · `edit` | Rename, file in a folder (or none), duplicate, open in the Look Editor |
 | `palette Amber delete` · `delete anyway` | Delete: refused while something uses it (it says what), unless `anyway` — then every use is cleared with it (Undo puts them back) |
 | `palette folder "01-Song"` · `rename "02-Song"` · `delete` | A palette folder: new, renamed, deleted (what is in it moves up) |
@@ -3177,7 +3196,7 @@ operation is one undo step on the tab's [Undo](#undo).
 
 - **+ Palette** (beside the filter, or right-click a palette folder →
   **New Palette ▸**): pick the type — Colour, Dimmer, Pan/Tilt, Aim, Beam,
-  Gobo, Zoom, Shutter, Strobe, Effect. It is made in the folder selected in
+  Gobo, Zoom, Shutter, Effect. It is made in the folder selected in
   the Library (else where the show keeps that type), selected, and opened
   in the Look Editor under the page.
 - **Rename**: **F2** on a palette (or right-click → Rename) renames it in

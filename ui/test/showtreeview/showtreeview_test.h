@@ -67,6 +67,9 @@ private slots:
     void groupsDroppedOnALayerJoinIt();
     void aPaletteOnTheCueIsACueLookAndTheHintSaysWhatItReaches();
     void layerRowsShowOwnAndInheritedValues();
+    void whatNoLightHasFoldsAndWhatIsSetStays();
+    void fixedLightsSayWhereTheyPoint();
+    void noStrobePaletteToMake();
     void aHazardsCueAndLayerNameItsSpotters();
     void beamRowsSayWhatTheyApplyTo();
     void goboLooksMatchByNamePerType();

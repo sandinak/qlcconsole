@@ -2847,11 +2847,9 @@ void ProgrammingManager::slotPaletteTreeMenu(const QPoint &pos)
         { QT_TR_NOOP("New Gobo"),       QLCPalette::Gobo,
           QT_TR_NOOP("A gobo wheel selection.") },
         { QT_TR_NOOP("New Shutter"),    QLCPalette::Shutter,
-          QT_TR_NOOP("Shutter/strobe open-close state.") },
-        { QT_TR_NOOP("New Strobe"),     QLCPalette::Strobe,
-          QT_TR_NOOP("Strobe rate.") },
+          QT_TR_NOOP("A light's shutter, open or closed.") },
         { QT_TR_NOOP("New Effect"),     QLCPalette::Effect,
-          QT_TR_NOOP("A scripted/reactive effect (audio, MIDI, time-based).") },
+          QT_TR_NOOP("A scripted/reactive effect (audio, MIDI, time-based). Strobing is one: Strobe.") },
         { QT_TR_NOOP("New Formation"),  QLCPalette::Formation,
           QT_TR_NOOP("A line aim's Spread, Grouping and Cross (any of them), stacked with any Aim "
                      "palette: one \"Pairs crossed\" works on every line.") },
