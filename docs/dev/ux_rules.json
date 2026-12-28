@@ -2,8 +2,8 @@
   {
     "id": "UX-01",
     "theme": "Units & numbers",
-    "title": "Every length follows Settings ▸ Units",
-    "rule": "Every length a person reads or types (field, label, tooltip, menu, report, CSV, web page, voice) is in the unit chosen in Settings ▸ Units, feet and inches by default.",
+    "title": "Every length follows Settings ▸ Appearance ▸ Units",
+    "rule": "Every length a person reads or types (field, label, tooltip, menu, report, CSV, web page, voice) is in the unit chosen in Settings ▸ Appearance ▸ Units, feet and inches by default.",
     "check": "test:units_test",
     "checks": [
       "test:units_test::noUnitWrittenIntoAString",
@@ -20,7 +20,7 @@
     },
     "patterns": {
       "scope": "ui_text",
-      "when": "Settings ▸ Units = feet and inches (the default)",
+      "when": "Settings ▸ Appearance ▸ Units = feet and inches (the default)",
       "forbid_regex": "\\((?:metres|meters|mm|cm|m|ft)\\)|\\b[Mm]etres?\\b|(?:^|\\s)\\d+(?:\\.\\d+)?\\s?m\\b(?!/)"
     }
   },

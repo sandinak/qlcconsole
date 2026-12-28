@@ -576,8 +576,8 @@ A controller's page holds:
   emergency stop. Picking the controller never starts it; **Stop Test**,
   picking another line, or closing the window ends it.
 
-The Controller Test window and the **Game controllers** group in Settings
-▸ Advanced are gone; this page is where they were. In Connections,
+The Controller Test window and the **Game controllers** group that Settings
+had are gone; this page is where they were. In Connections,
 right-click a controller under a universe's input and choose **Set Up in
 Control Surfaces…** to come here with its test on.
 

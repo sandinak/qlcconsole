@@ -52,9 +52,9 @@ Main check: 61 tests, 23 review, 6 walker, 3 manual. 61 of 93 enforced.
 
 ## Units & numbers
 
-### UX-01 Every length follows Settings ▸ Units
+### UX-01 Every length follows Settings ▸ Appearance ▸ Units
 
-Every length a person reads or types (field, label, tooltip, menu, report, CSV, web page, voice) is in the unit chosen in Settings ▸ Units, feet and inches by default.
+Every length a person reads or types (field, label, tooltip, menu, report, CSV, web page, voice) is in the unit chosen in Settings ▸ Appearance ▸ Units, feet and inches by default.
 
 - **Why:** 2026-11-06: Set Mounting Height… asked "Height above the floor (metres):" on a feet show, after the same field was fixed on 2026-10-27 (Q174). About 55 call sites keyed off the grid unit; he: "we keep finding places where it exists". 2026-11-07: the walker once checked flow F-08 step 3 ("Set Mounting Height… (0 mm)") against the unit the shard started in; F-08 step 1 switches Units to Millimetres, so "0 mm" was right. The walker now records the unit in force at each screen.
 - **Check:** `units_test::noUnitWrittenIntoAString`, `units_test::textFollowsThePreference`, `units_test::dialogsFollowThePreference`, `menuwords_test::noLengthIsMetresOnly`, `walker` (enforced)

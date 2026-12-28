@@ -295,7 +295,7 @@ This section covers 0.4.5 through 0.4.12.
   head. The D-pad opens and closes the beam while it plays. See [How big:
   framing and the iris](stage-targets.md#how-big-framing-and-the-iris).
 - **Speed on the stage, and a fine stick.** **Top Speed** is how fast the
-  subject moves at full stick, in Settings ▸ Units (a brisk walk by
+  subject moves at full stick, in Settings ▸ Appearance ▸ Units (a brisk walk by
   default). **Fine Stick** adds the right stick at a share of it, and
   **Response Curve** keeps the centre fine. **D-pad Up / Down** step the
   speed while it plays; the footer's Follow chip says so. The spot moves
@@ -412,7 +412,7 @@ This section covers 0.4.5 through 0.4.12.
 
 ### The rig and the plot
 
-- **Every length follows Settings ▸ Units**, feet and inches by default.
+- **Every length follows Settings ▸ Appearance ▸ Units**, feet and inches by default.
   Fields take fractions, decimals or another unit (`3/8"`, `12' 6"`),
   and every label, report and focus call does the same.
 - **Aiming.** An Aim at an Area covers the area; each arm of a multi-arm

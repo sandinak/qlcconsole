@@ -22,6 +22,8 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDirIterator>
+#include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -505,6 +507,123 @@ void SettingsWindow_Test::everyPageHasItsHelp()
                                                      .replace(QLatin1String("&amp;"), QLatin1String("&"))) == want;
         QVERIFY2(found, qPrintable(w->objectName() + QStringLiteral(": ") + topic));
     }
+}
+
+/** The texts of a file, one paragraph, list item or table row (or one tr()
+ *  text) each, and the line each starts on: bold marks away, wrapped lines
+ *  joined */
+static QList<QPair<int, QString>> texts(const QString &path)
+{
+    QList<QPair<int, QString>> out;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return out;
+    const QString all = QString::fromUtf8(f.readAll());
+    const bool code = path.endsWith(QLatin1String(".cpp"));
+    static const QRegularExpression call(QStringLiteral("\\btrn?\\(\\s*((?:\"(?:[^\"\\\\]|\\\\.)*\"\\s*)+)"));
+    static const QRegularExpression piece(QStringLiteral("\"((?:[^\"\\\\]|\\\\.)*)\""));
+    static const QRegularExpression paragraph(QStringLiteral(
+        "[^\\n]*\\S[^\\n]*(?:\\n(?!\\s*(?:[-|>#]|\\d+\\.) )[^\\n]*\\S[^\\n]*)*"));
+    QRegularExpressionMatchIterator it = (code ? call : paragraph).globalMatch(all);
+    int line = 1, from = 0;
+    while (it.hasNext())
+    {
+        const QRegularExpressionMatch m = it.next();
+        line += QStringView(all).mid(from, m.capturedStart() - from).count(QLatin1Char('\n'));
+        from = m.capturedStart();
+        QString text = m.captured(0);
+        if (code)
+        {
+            text.clear();
+            QRegularExpressionMatchIterator p = piece.globalMatch(m.captured(1));
+            while (p.hasNext())
+                text += p.next().captured(1);
+        }
+        out << qMakePair(line, text.remove(QLatin1Char('*')).replace(QLatin1String("&amp;"), QLatin1String("&"))
+                                   .simplified());
+    }
+    return out;
+}
+
+void SettingsWindow_Test::everyPlaceNamedInSettingsIsThere()
+{
+    // Every page by its title, with what there is to read on it.
+    AppSettings dlg(m_app);
+    QHash<QString, QStringList> pages;
+    auto plain = [](QString s) {
+        s.replace(QLatin1String("&&"), QChar(1)).remove(QLatin1Char('&')).replace(QChar(1), QLatin1Char('&'));
+        return s.trimmed();
+    };
+    for (const QString &id : dlg.pageIds())
+    {
+        QStringList &on = pages[dlg.pageTitle(id)];
+        for (const QGroupBox *w : dlg.page(id)->findChildren<QGroupBox *>())
+            on << plain(w->title());
+        for (const QLabel *w : dlg.page(id)->findChildren<QLabel *>())
+            on << plain(w->text());
+        for (const QAbstractButton *w : dlg.page(id)->findChildren<QAbstractButton *>())
+            on << plain(w->text());
+        on.removeAll(QString());
+    }
+    if (!dlg.pageIds().contains(QStringLiteral("ai")))
+        pages.insert(QStringLiteral("AI Assist"), QStringList());
+
+    /* Not this window's: macOS's and Windows' own settings, the Virtual
+       Console's, a look's Fade Settings ▸ button, Claude's and Companion's.
+       Show Settings and Preferences are no windows any more (File ▸ Show
+       Settings… opens this one at the show's pages). */
+    static const QRegularExpression place(QStringLiteral(
+        "(\\w+ |Console \\x{25B8} )?\\b(Settings|Preferences)\\x{2026}? \\x{25B8} "
+        "(.*?)(?=$|(?:\\w+ |Console \\x{25B8} )?\\b(?:Settings|Preferences)\\x{2026}? \\x{25B8})"));
+    static const QStringList others = { QStringLiteral("System "), QStringLiteral("Windows "), QStringLiteral("Fade "),
+                                        QStringLiteral("Console \u25B8 ") };
+    static const QStringList foreign = { QStringLiteral("System \u25B8 Power"), QStringLiteral("Windows Update"),
+                                         QStringLiteral("Developer \u25B8 Edit Config"),
+                                         QStringLiteral("Developer modules path") };
+    auto starts = [](const QString &text, const QStringList &with) {
+        for (const QString &w : with)
+            if (text.startsWith(w))
+                return w;
+        return QString();
+    };
+    QStringList byLength = pages.keys();
+    std::sort(byLength.begin(), byLength.end(), [](const QString &a, const QString &b) { return a.size() > b.size(); });
+
+    QStringList bad;
+    int named = 0;
+    const QString repo = QStringLiteral(REPO_DIR);
+    for (const char *root : { "/ui/src", "/engine/src", "/docs/features", "/docs/course" })
+    {
+        QDirIterator it(repo + QLatin1String(root), { QStringLiteral("*.cpp"), QStringLiteral("*.md") },
+                        QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext())
+        {
+            const QString path = it.next();
+            for (const QPair<int, QString> &t : texts(path))
+            {
+                QRegularExpressionMatchIterator p = place.globalMatch(t.second);
+                while (p.hasNext())
+                {
+                    const QRegularExpressionMatch m = p.next();
+                    const QString rest = m.captured(3);
+                    if (others.contains(m.captured(1)) || !starts(rest, foreign).isEmpty())
+                        continue;
+                    ++named;
+                    const QString page = starts(rest, byLength);
+                    bool there = m.captured(2) == QLatin1String("Settings") && m.captured(1) != QLatin1String("Show ")
+                                 && !page.isEmpty();
+                    const QString then = rest.mid(page.size());
+                    if (there && then.startsWith(QLatin1String(" \u25B8 ")) && !pages.value(page).isEmpty())
+                        there = !starts(then.mid(3), pages.value(page)).isEmpty();
+                    if (!there)
+                        bad << QStringLiteral("%1:%2  %3").arg(path.mid(repo.size() + 1)).arg(t.first)
+                                   .arg((m.captured(1) + m.captured(2) + QStringLiteral(" \u25B8 ") + rest).left(90));
+                }
+            }
+        }
+    }
+    QVERIFY2(named > 200, qPrintable(QString::number(named)));
+    QVERIFY2(bad.isEmpty(), qPrintable(QStringLiteral("\nnot a place in Settings:\n  ") + bad.join(QStringLiteral("\n  "))));
 }
 
 /*****************************************************************************

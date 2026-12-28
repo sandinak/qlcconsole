@@ -47,6 +47,9 @@ private slots:
     void theShowsPagesAreReadOnlyInOperate();
     void settingsOpensOverARunningShow();
     void everyPageHasItsHelp();
+    /** "Settings ▸ Network ▸ Phones join", in a message, the help or a
+     *  lesson, is a page the window has and something on it. */
+    void everyPlaceNamedInSettingsIsThere();
     void thePictureSaysWhereEverythingGoes();
     void thePictureSaysWhatIsHeldAndAllowsIt();
     void typingIsNeverPulledAway();
