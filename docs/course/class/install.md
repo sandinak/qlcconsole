@@ -35,6 +35,8 @@ and take **qlcconsole 0.6.0**, or a newer release that isn't marked
     it: use another computer.
 - **Linux:** make the file runnable (right-click → Properties → *Allow
   executing*, or `chmod +x qlcconsole-*.AppImage`), then double-click it.
+  Ubuntu 22.04 or later and Fedora; RHEL, Rocky and Alma 9 or later from
+  version 0.7.
 - **Chromebook:** only with the Linux development environment on *and*
   an Intel or AMD chip; then follow the Linux steps in **Linux files**.
   Otherwise the browser does Lessons 0.1 to 1.1 on its own, and part of
