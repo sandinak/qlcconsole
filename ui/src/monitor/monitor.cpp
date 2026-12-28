@@ -799,7 +799,12 @@ void Monitor::initGraphicsView()
     }
     m_blockingBar->setVisible(false);
     gcLayout->addWidget(m_blockingBar);
-    gcLayout->addWidget(viewArea);
+    /* The plot takes what is left and asks for nothing: a graphics view's
+       preferred height is its whole scene, and beside that the layout squeezed
+       every other row to its least -- the footer's controls under their own
+       scroll bar. */
+    viewArea->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+    gcLayout->addWidget(viewArea, 1);
 
     // Layers side panel, docked on the LEFT (first splitter pane) as most apps
     // put their layers/objects panel. Hideable via the toolbar toggle.
@@ -1139,6 +1144,13 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
         pal.setColor(QPalette::Window, QColor(34, 34, 34));
         footer->setPalette(pal);
     }
+    // Its labels, readable on the dark bar: a light theme's own text is black.
+    const QString onDark = QStringLiteral("QLabel { color: #dcdcdc; }");
+    auto label = [footer, onDark](const QString &text) {
+        QLabel *l = new QLabel(text, footer);
+        l->setStyleSheet(onDark);
+        return l;
+    };
     QHBoxLayout *fl = new QHBoxLayout(footer);
     fl->setContentsMargins(6, 2, 6, 2);
     fl->setSpacing(6);
@@ -1572,7 +1584,7 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
     refreshRecordMoves();
 
     // ---- Overlay + View, RIGHT-justified ----  the single source of state.
-    fl->addWidget(new QLabel(tr("Overlay:")));
+    fl->addWidget(label(tr("Overlay:")));
     m_overlayCombo = new QComboBox(footer);
     m_overlayCombo->setObjectName(QStringLiteral("studioOverlay"));
     m_overlayCombo->addItem(tr("Normal"),     ViewNormal);
@@ -1598,11 +1610,21 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
             [this]() { applyShowFeatures(); });
     applyShowFeatures();
     addSep();
-    fl->addWidget(new QLabel(tr("View:")));
+    // One piece, so a narrow plot can put it on the readout's line instead
+    // (fitFooterReadout()).
+    m_footerView = new QWidget(footer);
+    m_footerView->setObjectName(QStringLiteral("plotFooterView"));
+    m_footerView->setPalette(footer->palette());
+    QHBoxLayout *vl = new QHBoxLayout(m_footerView);
+    vl->setContentsMargins(0, 0, 0, 0);
+    vl->setSpacing(6);
+    m_footerViewAt = fl->count();
+    fl->addWidget(m_footerView);
+    vl->addWidget(label(tr("View:")));
     m_povCombo->setToolTip(tr("Point of view — click to cycle, arrow for the full list"));
     m_povCombo->setProperty("cycleOnClick", true);
     m_povCombo->installEventFilter(this);       // click the box to cycle
-    fl->addWidget(m_povCombo);
+    vl->addWidget(m_povCombo);
 
     /* Turn the plot in quarter steps -- beside the point-of-view control,
        because it is the same kind of setting: how you are LOOKING at the rig,
@@ -1614,7 +1636,8 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
     plotRotBtn->setObjectName(QStringLiteral("plotRotate"));
     plotRotBtn->setToolTip(tr("Turn the plot 90° clockwise. A view setting "
                               "only — nothing in the workspace moves."));
-    fl->addWidget(plotRotBtn);
+    vl->addWidget(plotRotBtn);
+    vl->addStretch();       // on the readout's line: together at the left
 
     /* No overview button here: it lives in the main View menu (View > Rig
        Overview), because it is a window onto the whole show rather than a
@@ -1685,7 +1708,7 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
     });
 
     // Live coordinate readout, right-aligned.
-    m_readoutLabel = new QLabel(tr("—"));
+    m_readoutLabel = label(tr("—"));
     m_readoutLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     QFont rf = m_readoutLabel->font();
     rf.setStyleHint(QFont::Monospace);
@@ -1733,6 +1756,9 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
     frl->setVerticalSpacing(0);
     m_footerBar = new ShrinkableBar(footer, footRow);
     frl->addWidget(m_footerBar, 0, 0);
+    m_footerViewBar = new ShrinkableBar(nullptr, footRow);  // empty while View is in the row
+    m_footerViewBar->setPalette(footer->palette());
+    m_footerViewBar->hide();
     frl->setColumnStretch(0, 1);
     frl->addWidget(m_readoutLabel, 0, 1);
     m_footerRow = footRow;
@@ -1777,24 +1803,57 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
 void Monitor::fitFooterReadout()
 {
     if (m_footerRow == nullptr || m_footerBar == nullptr || m_readoutLabel == nullptr
-        || m_footerBar->widget() == nullptr)
+        || m_footerView == nullptr || m_footerBar->widget() == nullptr)
         return;
     QGridLayout *g = qobject_cast<QGridLayout *>(m_footerRow->layout());
-    if (g == nullptr)
+    QHBoxLayout *row = qobject_cast<QHBoxLayout *>(m_footerBar->widget()->layout());
+    if (g == nullptr || row == nullptr)
         return;
+    const bool viewBelow = m_footerViewBar->widget() == m_footerView;
+    const int room = m_footerRow->width() - g->contentsMargins().left() - g->contentsMargins().right();
+    int whole = m_footerBar->widget()->minimumSizeHint().width();
+    if (viewBelow)
+        whole += row->spacing() + m_footerView->minimumSizeHint().width()
+                 - row->contentsMargins().left() - row->contentsMargins().right();
     // Beside the controls when they all fit whole, else on its own line.
-    const int room = m_footerRow->width() - g->contentsMargins().left() - g->contentsMargins().right()
-                   - g->horizontalSpacing() - m_footerBar->widget()->minimumSizeHint().width();
-    const bool beside = room >= m_readoutLabel->width();
-    int row = 0, col = 0, rs = 0, cs = 0;
+    const bool beside = room - g->horizontalSpacing() - whole >= m_readoutLabel->width();
+    // The controls don't fit even so: View and the turn button go down
+    // beside the readout, where scrolling hid them.
+    const bool below = !beside && whole > room;
+    if (below != viewBelow)
+    {
+        if (below)
+        {
+            row->removeWidget(m_footerView);
+            m_footerView->layout()->setContentsMargins(row->contentsMargins());
+            m_footerViewBar->setWidget(m_footerView);
+            g->addWidget(m_footerViewBar, 1, 0);
+        }
+        else
+        {
+            m_footerViewBar->takeWidget();
+            g->removeWidget(m_footerViewBar);
+            m_footerView->layout()->setContentsMargins(0, 0, 0, 0);
+            row->insertWidget(m_footerViewAt, m_footerView);
+        }
+        m_footerView->show();
+        m_footerViewBar->setVisible(below);
+    }
     const int at = g->indexOf(m_readoutLabel);
+    int atRow = 0, col = 0, rs = 0, cs = 0;
     if (at >= 0)
-        g->getItemPosition(at, &row, &col, &rs, &cs);
-    if (at >= 0 && beside == (row == 0))
+        g->getItemPosition(at, &atRow, &col, &rs, &cs);
+    const int wantCol = beside || below ? 1 : 0;
+    if (at >= 0 && beside == (atRow == 0) && col == wantCol)
         return;
     g->removeWidget(m_readoutLabel);
+    // The whole width is the controls' when the readout isn't beside them.
+    g->removeWidget(m_footerBar);
+    g->addWidget(m_footerBar, 0, 0, 1, beside ? 1 : 2);
     if (beside)
         g->addWidget(m_readoutLabel, 0, 1);
+    else if (below)
+        g->addWidget(m_readoutLabel, 1, 1);
     else
         g->addWidget(m_readoutLabel, 1, 0, 1, 2, Qt::AlignRight);
 }

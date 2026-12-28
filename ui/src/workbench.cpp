@@ -186,6 +186,7 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
     col->addWidget(m_rows, 1);
     buildAddBar(column);
     m_split->addWidget(column);
+    column->installEventFilter(this);   // its floor moves: fitDesigner() again
 
     // --- The editor pane ---
     buildEditorPane();
@@ -1780,9 +1781,10 @@ void Workbench::showPage(Page page)
    spare the column stays at its floor and the designer takes the rest. The
    layers come back with anything else.
 
-   Asked again on every resize and show while the designer is the pane (the
-   first answer comes before the first layout, when the split is ~100 px), and
-   it changes the column only when the answer changes.
+   Asked again on every resize and show while the designer is the pane, and
+   whenever the column lays itself out: the first answer comes before that, when
+   the split is ~100 px or the column's floor reads ~250 px of its real ~480
+   (the designer then kept what was left, ~470 px, its effects' names cut).
 
    The split this makes is never the person's: setSizes() does not emit
    splitterMoved, so SplitterHandles::remember() does not save it. A drag
@@ -1815,8 +1817,6 @@ void Workbench::fitDesigner()
     const int total = m_split->width();
     const int columnFloor = column->minimumSizeHint().width();
     const bool away = m_benchPane || total - columnFloor < kDesignerWants;
-    if (away == column->isHidden() && !away)
-        return;                 // already as asked, the column shown
     if (away)
     {
         if (!column->isHidden())
@@ -1825,7 +1825,7 @@ void Workbench::fitDesigner()
     }
     // Room for both: the column at its floor, unless the person has dragged.
     column->setVisible(true);
-    if (!m_designDragged)
+    if (!m_designDragged && m_split->sizes().value(0) != columnFloor)
         m_split->setSizes({ columnFloor, qMax(1, total - columnFloor) });
 }
 
@@ -3003,6 +3003,21 @@ void Workbench::resizeEvent(QResizeEvent *ev)
     QWidget::resizeEvent(ev);
     if (m_designing)
         fitDesigner();
+}
+
+bool Workbench::eventFilter(QObject *watched, QEvent *ev)
+{
+    // After the layout this event asks for, not in the middle of it.
+    if (m_designing && !m_refitQueued && ev->type() == QEvent::LayoutRequest && watched == m_split->widget(0))
+    {
+        m_refitQueued = true;
+        QTimer::singleShot(0, this, [this]() {
+            m_refitQueued = false;
+            if (m_designing)
+                fitDesigner();
+        });
+    }
+    return QWidget::eventFilter(watched, ev);
 }
 
 void Workbench::showEvent(QShowEvent *ev)

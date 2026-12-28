@@ -405,7 +405,9 @@ Groups, with every light where it was, and an older version still opens them.
 The **Overlay** box on the Lighting Studio plot's footer — **Normal**,
 **Power**, **DMX**, **Network**, **Owner** or **Stage only** — colours the
 plot by what you are checking (distinct from the rig view's
-beam/footprint overlays). Two of them in detail:
+beam/footprint overlays). In a narrow window the footer's **View** box moves
+down beside the position readout, so all of it stays in sight. Two of the
+overlays in detail:
 
 - **DMX lens** — colours every fixture by its DMX universe, so fixtures
   sharing a colour share a physical DMX run, and flags overlapping address

@@ -466,6 +466,20 @@ QList<quint32> EffectDesigner::savedTryOnGroups(Doc *doc)
     return out;
 }
 
+/* Kept or saved, the pane stays open on the effect it made: letting go of the
+   draft left an empty pane with every button greyed. A moment later, once the
+   host has put it on its layer and the draft's preview is gone. */
+static void stayOnWhatWasKept(EffectDesigner *ed, Doc *doc)
+{
+    QObject::connect(ed, &EffectDesigner::effectChosen, ed, [ed, doc](quint32 pid, const QList<quint32> &own) {
+        QTimer::singleShot(0, ed, [ed, doc, pid, own]() {
+            const QLCPalette *p = doc->palette(pid);
+            if (ed->draftId() == QLCPalette::invalidId() && p != nullptr && p->type() == QLCPalette::Effect)
+                ed->setEffect(pid, own);
+        });
+    });
+}
+
 void EffectDesigner::plugIntoWorkbench()
 {
     Workbench::setEffectPaneFactory([](Workbench *wb, const Workbench::EffectRequest &req, QWidget *parent)
@@ -476,6 +490,7 @@ void EffectDesigner::plugIntoWorkbench()
         // In the pane there is no Cancel: the Workbench's ↩ (and Esc) leaves,
         // asking first when the effect hasn't been kept.
         ed->setCancelVisible(false);
+        stayOnWhatWasKept(ed, wb->doc());
         QPointer<Workbench> bench = wb;
         if (req.cueId != ShowTree::invalidId())
         {
@@ -1827,9 +1842,11 @@ bool EffectLayerHost::apply(quint32 paletteId, const QList<quint32> &own)
     any |= set(look);
     st->endBatch(any);
     m_applied = m_applied || any;
-    // The next keep edits what this one left (a one-off edited in place).
+    // The next keep edits what this one left (a one-off edited in place), as
+    // from its row: given another kind it is replaced, never listed twice.
     if (any)
     {
+        m_replacesOtherKind = true;
         m_previous = look;
         m_previousOwn = true;
     }
