@@ -47,18 +47,23 @@
 class ShrinkableBar final : public QScrollArea
 {
 public:
+    /** @a bar null: empty until setWidget(). */
     explicit ShrinkableBar(QWidget *bar, QWidget *parent = nullptr)
         : QScrollArea(parent)
     {
-        setWidget(bar);
+        if (bar != nullptr)
+            setWidget(bar);
         setWidgetResizable(true);
         setFrameShape(QFrame::NoFrame);
         setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
         setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-        setBackgroundRole(bar->backgroundRole());
-        setAutoFillBackground(bar->autoFillBackground());
-        setPalette(bar->palette());
+        if (bar != nullptr)
+        {
+            setBackgroundRole(bar->backgroundRole());
+            setAutoFillBackground(bar->autoFillBackground());
+            setPalette(bar->palette());
+        }
         /* The scroll bar comes and goes as the row's content changes too (a
            notice shown, a combo's text), not only on a resize: the bar's
            height follows it, or the row is squashed under the scroll bar. */

@@ -1732,20 +1732,41 @@ void Monitor_Test::hoveringThePlotKeepsItStill()
 /* UX-34: at the smallest supported window (1024x640) the footer's View
    combo, the turn button and the pointer readout are each whole and none
    covers another: the readout takes a line of its own when the row has no
-   room for it beside them. Wide, it sits beside them on the one line. */
+   room for it beside them. Wide, it sits beside them on the one line. With both
+   side panels open that window leaves the plot ~560 px, less than the controls
+   themselves: View and the turn button go down to the readout's line, and
+   nothing scrolls or is cut. */
 void Monitor_Test::theFooterReadoutNeverCoversTheViewControls()
 {
-    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+    // The last one was narrow first: made wide again, it is one line again.
+    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080), QSize(558, 500), QSize(1921, 1080) })
     {
         QScopedPointer<Doc> docOwner(new Doc(this));
         QWidget parent;
         Monitor mon(&parent, docOwner.data());
-        parent.resize(sz);
-        mon.resize(sz);
+        const bool narrow = sz.width() == 558;
+        auto plotWide = [&](const QSize &to) {
+            // The plot itself this wide, whatever panels are beside it.
+            parent.resize(to);
+            mon.resize(to);
+            for (int i = 0; i < 5; ++i)
+                QApplication::processEvents();
+            // (The splitter shares each change out, so a few goes.)
+            for (int go = 0; narrow && go < 12 && mon.m_footerRow->width() != to.width(); ++go)
+            {
+                mon.resize(mon.width() + to.width() - mon.m_footerRow->width(), to.height());
+                parent.resize(mon.size());
+                for (int i = 0; i < 5; ++i)
+                    QApplication::processEvents();
+            }
+        };
+        plotWide(sz);
         parent.show();
         QVERIFY(QTest::qWaitForWindowExposed(&parent));
-        for (int i = 0; i < 5; ++i)
-            QApplication::processEvents();
+        plotWide(sz.width() == 1921 ? QSize(640, 500) : sz);
+        plotWide(sz);
+        if (narrow)
+            QVERIFY2(qAbs(mon.m_footerRow->width() - 558) <= 2, qPrintable(QString::number(mon.m_footerRow->width())));
         QLabel *readout = mon.m_readoutLabel;
         QComboBox *view = mon.m_povCombo;
         QToolButton *turn = mon.findChild<QToolButton *>(QStringLiteral("plotRotate"));
@@ -1756,7 +1777,10 @@ void Monitor_Test::theFooterReadoutNeverCoversTheViewControls()
         QApplication::processEvents();
 
         auto onWindow = [&parent](QWidget *w) { return QRect(w->mapTo(&parent, QPoint(0, 0)), w->size()); };
-        const QRect vp = onWindow(mon.m_footerBar->viewport());
+        // The bar the View combo is in: the footer's, or the readout line's.
+        ShrinkableBar *viewBar = mon.m_footerBar->isAncestorOf(view) ? mon.m_footerBar : mon.m_footerViewBar;
+        QCOMPARE(viewBar == mon.m_footerViewBar, narrow);
+        const QRect vp = onWindow(viewBar->viewport());
         const QRect r = onWindow(readout), v = onWindow(view), t = onWindow(turn);
         const QString where = QString("%1x%2: view %3 turn %4 readout %5 bar viewport %6")
             .arg(sz.width()).arg(sz.height())
@@ -1766,6 +1790,26 @@ void Monitor_Test::theFooterReadoutNeverCoversTheViewControls()
             .arg(QString("%1,%2 %3x%4").arg(vp.x()).arg(vp.y()).arg(vp.width()).arg(vp.height()));
         // Whole: on the window, inside the bar's visible part, at their full size.
         QVERIFY2(vp.contains(v) && vp.contains(t), qPrintable(where));
+        // Nothing to scroll, and no row squashed under a scroll bar.
+        for (ShrinkableBar *bar : { mon.m_footerBar, mon.m_footerViewBar })
+            if (bar->isVisible())
+            {
+                QCOMPARE(bar->horizontalScrollBar()->maximum(), 0);
+                QVERIFY2(bar->viewport()->height() >= bar->widget()->sizeHint().height(), qPrintable(where));
+            }
+        // Readable on the dark bar whatever the theme.
+        QVERIFY(readout->palette().color(QPalette::WindowText).lightness() > 180);
+        if (narrow)
+        {
+            // A notice too long for the row: it scrolls, the row still whole.
+            mon.showNotice(QString("A long notice that only scrolling can show ").repeated(3));
+            for (int i = 0; i < 5; ++i)
+                QApplication::processEvents();
+            QVERIFY(mon.m_footerBar->horizontalScrollBar()->maximum() > 0);
+            QVERIFY2(mon.m_footerBar->viewport()->height() >= mon.m_footerBar->widget()->sizeHint().height(),
+                     qPrintable(QStringLiteral("row %1 px in %2").arg(mon.m_footerBar->widget()->sizeHint().height())
+                                    .arg(mon.m_footerBar->viewport()->height())));
+        }
         QVERIFY2(QRect(QPoint(0, 0), parent.size()).contains(r), qPrintable(where));
         QVERIFY2(view->width() >= view->minimumSizeHint().width(), qPrintable(where));
         QVERIFY2(turn->width() >= turn->sizeHint().width(), qPrintable(where));
@@ -28971,7 +29015,10 @@ void Monitor_Test::clickingAGroupMemberAgainPicksItOut()
         rig.gv->setItemGroupId(it, gid);
         items << it;
     }
-    QCoreApplication::processEvents();
+    // The footer under the plot finds its height over a few layout passes, and
+    // the plot moves a pixel with it: measured once that is done.
+    for (int i = 0; i < 5; ++i)
+        QCoreApplication::processEvents();
     MonitorFixtureItem *item = items[1];
     rig.gv->centerOn(item);
     const QPoint at = rig.gv->mapFromScene(item->sceneBoundingRect().center());
