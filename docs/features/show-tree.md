@@ -1423,8 +1423,8 @@ A Position that is **stored** pan and tilt (a PanTilt look such as
 *UST-0*, not an aim at a target) is shown the same way. Under the layer's
 Position row:
 
-- **One line** says where the beams go: *"UST-0 · lands DS centre, 2
-  heads off stage"*. A beam that lands near a stage target is named for it
+- **One line** says where the beams go: *"Lands DS centre, 2 heads off
+  stage"*. A beam that lands near a stage target is named for it
   (*"≈ Announcer"*, *"≈ Line 1"*); otherwise by the stage area (US / CS /
   DS, left / centre / right, stage left on the right of the plan), or *off
   stage*, *into the audience* or *into the air*.
@@ -1432,6 +1432,7 @@ Position row:
   outline, its targets, each light where it hangs and its beam to where it
   lands, one colour per group. A beam that misses the stage is dashed and
   ends in a hollow ring. **⤢** opens it in a window, as for a line aim.
+  With nothing to draw, the line says so and there is no plan.
 - It is worked out from the DMX the way the rig view reads it (the fine
   channel too, and an indexed-pan head's pointing band), with the rig's
   mounting, pan zero, invert and calibration, so it shows what the rig

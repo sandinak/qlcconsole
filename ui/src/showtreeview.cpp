@@ -8493,19 +8493,34 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
                 LinePlanView *planView = new LinePlanView(m_doc, m_rowsHost);
                 planView->setObjectName("stLinePlan");
                 planView->setPositions(heads, pals);
-                QLabel *lands = new QLabel(m_rowsHost);
+                // Nothing to draw: one line says so, not an empty plan over
+                // the rows below.
+                const bool nothing = planView->beams().isEmpty();
+                // The value is named on the row above: only where it lands.
+                QString where = nothing ? tr("No light here has a stored pan or tilt to show.")
+                                        : planView->formation().landingSummary();
+                if (!where.isEmpty())
+                    where[0] = where.at(0).toUpper();
+                QLabel *lands = new QLabel(where, m_rowsHost);
                 lands->setObjectName("stPositionLanding");
                 lands->setWordWrap(true);
                 lands->setTextFormat(Qt::PlainText);
-                lands->setText(QStringLiteral("%1 \u00b7 %2").arg(text, planView->formation().landingSummary()));
                 lands->setToolTip(tr("Where these lights' stored pan and tilt put their beams, worked "
                                      "out from the DMX as the rig view does: on the stage, at a target, "
                                      "off stage, into the audience or into the air."));
                 m_rows->addWidget(lands, row, 1, 1, 4);
                 ++row;
-                m_rows->addWidget(planView, row, 1, 1, 4);
-                ++row;
-                connect(planView, &LinePlanView::popOutRequested, this, &ShowTreeView::openLinePlanWindow);
+                if (nothing)
+                {
+                    AppUtil::setThemedText(lands);
+                    delete planView;
+                }
+                else
+                {
+                    m_rows->addWidget(planView, row, 1, 1, 4);
+                    ++row;
+                    connect(planView, &LinePlanView::popOutRequested, this, &ShowTreeView::openLinePlanWindow);
+                }
                 if (m_planWindow != nullptr)
                 {
                     m_planWindow->setPositions(heads, pals);
