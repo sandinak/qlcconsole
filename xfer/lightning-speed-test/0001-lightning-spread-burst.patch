@@ -1,0 +1,379 @@
+From 929e5c523a27ad1a4e2b73cea1142ebaeae58692 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 00:06:46 +0000
+Subject: [PATCH] Lightning Spread's burst costs half as much script; its speed
+ test holds on a busy machine
+
+SpreadEffects_Test::theStepBarsTickCost went over its limit (twice Fire
+Spread) now and then: on Windows CI on 2026-12-24 (train/next-run, script
+5.0 ms against 1.86) and 2026-12-27 (PR 226, tick 10.6 ms against 4.66),
+and on Linux with the nightly perf job beside it.
+
+Why: the burst really cost about twice Fire Spread, so the limit sat on
+it. Every tick worked out every strike of every head, though most heads
+most of the time wait to be hit, are dark between two strikes or are out.
+What such a head shows, and until when, is now kept; time going back
+starts that over. Old and new script gave the same answers in 60 random
+set-ups, 1.2 million heads, with time stepped, jumped and taken back.
+
+The test read the least of five long rounds of each effect, so one effect
+could get a quiet moment and the next a busy one. They now take turns, a
+few ticks each, playing on; each turn is a ratio to the Fire Spread turn
+before it, and the middle ratio counts. The limit stays at 2 x (the
+0.5 ms on top is gone).
+
+6,144 heads, Release, Linux (Xeon 2.6 GHz), new way of timing, against
+Fire Spread in the same run:
+
+                        burst script          burst tick
+  before, quiet         9.0 ms  2.2-2.3 x     16.0 ms  1.9-2.0 x
+  before, 2 loops/core                2.4-2.5 x              1.9-2.0 x
+  after, quiet          4.3 ms  1.1 x         10.7 ms  1.35-1.4 x
+  after, 2 loops/core                 1.1-1.2 x              1.4-1.45 x
+
+(The old way of timing, quiet: script 7.0 -> 4.0 ms, tick 12.9 -> 9.9.)
+So the test now fails every time on the script as it was, and leaves
+about 40% on the script as it is. Debug: 1.1 x and 1.2 x.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hxCro9r2EbEDptLx4d
+---
+ CHANGELOG.md                                  |   1 +
+ docs/dev/TEST_MAP.md                          |   1 +
+ .../test/spreadeffects/spreadeffects_test.cpp | 146 +++++++++++++-----
+ .../test/spreadeffects/spreadeffects_test.h   |   4 +
+ resources/effectscripts/lightning-spread.js   |  45 +++++-
+ 5 files changed, 152 insertions(+), 45 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 10244b12..981cf52c 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -18,6 +18,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ - **0.7: a PIN no longer holds the show in Operate** (his report 2026-12-25: "this latest build won't come out of operate", "it was locked on a pin", "should not be default"): setting a PIN, for the spotters' phones say, also made going back to Design ask for it. **Going back to Design asks for the PIN** (File ▸ Show Settings) is now off until you tick it, and shows already saved with a PIN open with it off. When it is on, the prompt says so and where to turn it off. The web page's Design / Operate toggle still asks for the show's PIN. `AppViews_Test::aPinAloneNeverHoldsTheShowInOperate`.
+ 
+ ### Changed
++- **0.7: Lightning Spread's burst takes less of the computer**: on 6,144 pixels its script takes 4.0 ms a tick where it took 7.0, and it looks exactly the same. What a light shows between its strikes is kept, not worked out again every tick.
+ - **Tab strips are centred everywhere** (the owner's ask, 2026-12-23: "those tabs should be centered .. consistent so they're not mistaken as buttons"): the effect designer's categories and Shape | Timing, the Show Tree's cue page, Control Surfaces, and every window with tabs, on a Mac, Windows and Linux alike. A strip with more tabs than fit takes the whole width and scrolls. `EffectDesigner_Test::tabStripsAreCentred`.
+ - **0.7: BLIND is said only while Blind is on** (the owner's report 2026-12-25: "says editing in blind .. but not in blind mode?"). The Show Tree's badge read EDITING · BLIND any time the console was in Operate. With Blind off it now says **NOT ON STAGE**, **SCREENS ONLY** or, for the live cue, **SHOWS ON NEXT GO**, in grey; the Workbench's line and band do the same, and its *Back to Blind* is **Take Off Stage**. The value picker's **Everywhere** says *changes the stage now* when the live cue plays that palette: it always did, without saying so. `ShowTreeView_Test::blindIsSaidOnlyWhileBlindIsOn`, `::whatAnEditInOperateReaches`.
+ - **0.7: on a board's drawing, keys that do something stand out from free ones** (the owner's note 2026-12-25: "buttons you can't read it doesn't look like they're used"): in Control Surfaces a used key is a solid, bright-edged cap with its job in white, a free one is hollow with a thin outline. The board's own keys are no longer dashed grey, and a board that isn't plugged in is drawn as bright as one that is.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 7588299f..9c483833 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -2019,6 +2019,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M1243 | Fire Spread casts over what's there (Q259) | A cue under two RGB washes lights them green; Fire Spread over them from the first: on the wire the wash the fire hasn't reached keeps the cue's green value for value, the reached one burns | **SpreadEffects_Test::fireSpreadCastsOverWhatIsThere** | none | covered | high | |
+ | M1244 | Fire Spread holds as it ends (Q259) | Runs Once, Hold, Length auto: the run lasts until the fire has reached every head (not the generic 8 s), every wash burns and the frame holds frame for frame; on the wire held, then 0 after each of the cue released, GO to a cue without the effect, Stop all and the emergency stop | **SpreadEffects_Test::fireSpreadHoldsAsItEndsUntilLetGo** | none | covered | high | effect.endsWhenDone |
+ | M1322 | Lightning Spread: one burst | Heads hit in order of distance from the Aim target (a clean ring: head i at i/5 of a 1 s Burst Time), at full the tick each is hit; each flickers out with at least one re-strike (a jump up in one tick after falling below 0.3), nothing written after its Flicker Out and state.done only then; the same seed the same burst, another another; a cold white with no colour, the look's colour with one | **SpreadEffects_Test::lightningSpreadBurstsOutAndFlickersOut** | none | covered | high | A new effect: the tests name it, so they cannot run on the code before it |
++| Mnew | Lightning Spread: a burst is the same however time runs | 24 heads of four kinds (par, pixel, dimmer, relay), 4 strikes: tick by tick for 3.5 s, back to the middle, a jump ahead, back again and a second round; at every moment every head says what a run asked for that moment alone says (what is kept between strikes never shows) | **SpreadEffects_Test::lightningSpreadBurstIsTheSameHoweverTimeRuns** | none | covered | high | |
+ | M1323 | Lightning Spread ends at rest | Runs Once (Hold, Length auto): near wash lit at once, far one at 1 s, nothing written by 2.1 s and runDone, held at rest at 3, 10, 60 s; Loop: one burst, then nothing written to 20 s, never done | **SpreadEffects_Test::lightningSpreadOneBurstEndsAtRest** | none | covered | high | |
+ | M1324 | Lightning Spread: static generator | 10 s at 10 ms, Reach 50%: the centre head lit every tick and its glow jagged (over 100 changes), heads inside the reach flicker some of the time, heads beyond it never written; never done | **SpreadEffects_Test::lightningSpreadStaticGeneratorStaysInItsReach** | none | covered | high | Not seen on a real rig |
+ | M1378 | Lightning Spread strikes white-hot | One par on the point, a red look, Strike White-Hot: white (255,255,255) at full; between 32% and 50% blue above red and green (the edge); below 8% red above blue and green (dying in the colour); a colour wheel keeps the look's red slot at every lit level; Look's Colour keeps the old red strike | **SpreadEffects_Test::lightningSpreadStrikesWhiteHotWithABlueEdge** | none | covered | high | Fails on the code before it (a red strike at full) |
+diff --git a/engine/test/spreadeffects/spreadeffects_test.cpp b/engine/test/spreadeffects/spreadeffects_test.cpp
+index 61354f20..15172d7d 100644
+--- a/engine/test/spreadeffects/spreadeffects_test.cpp
++++ b/engine/test/spreadeffects/spreadeffects_test.cpp
+@@ -20,6 +20,7 @@
+ #include <QDir>
+ #include <QFile>
+ #include <QTextStream>
++#include <algorithm>
+ #include <cmath>
+ #include <ctime>
+ #include <functional>
+@@ -1493,6 +1494,57 @@ void SpreadEffects_Test::lightningSpreadBurstsOutAndFlickersOut()
+     }
+ }
+ 
++void SpreadEffects_Test::lightningSpreadBurstIsTheSameHoweverTimeRuns()
++{
++    EffectScript ls;
++    QVERIFY(ls.load(kScripts + "lightning-spread.js"));
++
++    // Every kind of head it tells apart, 0 to 5 m from the point.
++    const QList<QVariantMap> kinds = { { { "hasRGB", true }, { "hasDimmer", true } },
++                                       { { "hasRGB", true }, { "heads", 64 } },
++                                       { { "hasDimmer", true }, { "headRGB", false } },
++                                       { { "switches", true }, { "hasDimmer", true } } };
++    QList<QVariantMap> rig;
++    for (int i = 0; i < 24; ++i)
++    {
++        QVariantMap head = kinds.at(i % kinds.size());
++        head.insert("fromTarget", i * 5.0 / 23);
++        rig << head;
++    }
++    // _placesBuilt, as the host says it: the heads stand still, keep what goes with that.
++    const QVariantMap inputs = { { "_fromTargetFar", 5.0 }, { "_placesBuilt", 1 } };
++    const QVariantMap set = { { "mode", 0 }, { "spreadTime", 1.0 }, { "edge", 0.4 }, { "decay", 2.0 },
++                              { "strikes", 4 }, { "seed", 7 } };
++    const QList<QColor> look = { QColor(255, 40, 0) };
++
++    // On tick by tick, a jump ahead, back to the middle, and round again.
++    QList<double> times;
++    for (int k = 0; k <= 175; ++k)
++        times << k * 0.02;
++    times << 0.5 << 0.52 << 2.4 << 2.42 << 1.1 << 1.12;
++    for (int k = 0; k <= 60; ++k)
++        times << k * 0.05;
++
++    ScriptRun kept(ls, rig, inputs, set, look);
++    int dark = 0, litHeads = 0, nothing = 0;
++    for (double t : std::as_const(times))
++    {
++        const QList<QVariantMap> f = kept.at(t);
++        const QList<QVariantMap> alone = ScriptRun(ls, rig, inputs, set, look).at(t);
++        for (int h = 0; h < rig.size(); ++h)
++        {
++            QVERIFY2(f.at(h) == alone.at(h), qPrintable(QString("head %1 at %2 s: level %3, alone %4").arg(h).arg(t)
++                                                            .arg(levelOf(f.at(h))).arg(levelOf(alone.at(h)))));
++            const double lv = levelOf(f.at(h));
++            ++(lv < 0 ? nothing : lv > 0 ? litHeads : dark);
++        }
++    }
++    // It went through all it keeps: not hit or out, dark between strikes.
++    QVERIFY(nothing > 500);
++    QVERIFY(dark > 500);
++    QVERIFY(litHeads > 500);
++}
++
+ void SpreadEffects_Test::lightningSpreadStrikesWhiteHotWithABlueEdge()
+ {
+     EffectScript ls;
+@@ -1884,11 +1936,12 @@ void SpreadEffects_Test::theStepBarsTickCost()
+         qint64 fromMs = 0;
+         QJSValue fixtures, inputs, palettes, params, state, data;
+     };
+-    // The whole host tick, per tick, over @p n ticks from the rig's clock.
+-    auto timeTick = [](Rig &r, int n) {
++    // The whole host tick, per tick, over @p n ticks, @p from ticks into the
++    // rig's clock.
++    auto timeTick = [](Rig &r, int n, int from = 0) {
+         QElapsedTimer t;
+         t.start();
+-        for (int i = 1; i <= n; ++i)
++        for (int i = from + 1; i <= from + n; ++i)
+         {
+             r.inst->setOffStageClock(r.fromMs + i * 20);
+             r.inst->runTick();
+@@ -1896,10 +1949,10 @@ void SpreadEffects_Test::theStepBarsTickCost()
+         return double(t.nsecsElapsed()) / 1e6 / n;
+     };
+     // The script alone, per tick, over the same ticks.
+-    auto timeScript = [](Rig &r, int n) {
++    auto timeScript = [](Rig &r, int n, int from = 0) {
+         QElapsedTimer t;
+         t.start();
+-        for (int i = 1; i <= n; ++i)
++        for (int i = from + 1; i <= from + n; ++i)
+         {
+             r.inputs.setProperty("_time", double(r.fromMs + i * 20) / 1000.0);
+             r.inst->m_script.callTick(r.fixtures, r.inputs, r.palettes, r.params, r.state, r.data);
+@@ -2003,45 +2056,56 @@ void SpreadEffects_Test::theStepBarsTickCost()
+     // Lightning Spread (bursting or generating) and Mirror Ball cost no
+     // more than twice what Fire Spread does as it spreads, its script or
+     // the whole tick.
+-    /* The comparison. One timing of each, taken once, is at the mercy of
+-       whatever else a shared runner does in those milliseconds (Windows CI
+-       read Lightning at 4.65 ms against Fire's 1.98 ms, twice, on a script
+-       that costs about the same). So each is timed again in rounds that go
+-       Fire, Lightning burst, Lightning generator, Fire ... -- a slow patch
+-       hits all three -- over the very same ticks (the scripts are seeded
+-       hashes of the clock, so a round does the same work as the last), and
+-       the least of the rounds is read: that is the cost with the machine
+-       out of the way, and a script that really costs more than twice
+-       Fire's costs more in every round. */
+-    const int rounds = 5;
+-    struct Best { double scriptMs = 1e9, tickMs = 1e9; };
+-    Best fireBest, burstBest, genBest, ballBest;
+-    const std::shared_ptr<Rig> order[] = { fireRig, burstRig, genRig, ballRig };
+-    Best *bests[] = { &fireBest, &burstBest, &genBest, &ballBest };
++    /* The comparison. What else the machine does lands on whichever is being
++       timed: read as the least of five long rounds each, Lightning came out
++       at 2.3 to 2.7 times Fire's now and then, on Windows CI and with
++       another job beside it on Linux. So they take turns, a few ticks each,
++       playing on from where they were. Each turn is read against the Fire
++       Spread turn just before it, as loaded as it was, and the middle one
++       of all those ratios counts. */
++    const int slice = qMax(1, ticks / 5), rounds = 5 * ticks / slice;
++    const struct { const char *what; Rig *rig; } others[] = { { "Lightning Spread, bursting", burstRig.get() },
++                                                              { "Lightning Spread, generator", genRig.get() },
++                                                              { "Mirror Ball, turning", ballRig.get() } };
++    QVector<double> fireScript, fireTick, script[3], tick[3], scriptRatio[3], tickRatio[3];
+     for (int round = 0; round < rounds; ++round)
+-        for (int k = 0; k < 4; ++k)
++    {
++        const int from = ticks + round * slice;     // past the ticks timed above
++        fireScript << timeScript(*fireRig, slice, from);
++        for (int k = 0; k < 3; ++k)
+         {
+-            bests[k]->scriptMs = qMin(bests[k]->scriptMs, timeScript(*order[k], ticks));
+-            bests[k]->tickMs = qMin(bests[k]->tickMs, timeTick(*order[k], ticks));
++            script[k] << timeScript(*others[k].rig, slice, from);
++            scriptRatio[k] << script[k].last() / fireScript.last();
+         }
+-    qInfo().noquote() << QString("least of %1 interleaved rounds: Fire Spread script %2 ms tick %3 ms;"
+-                                 " Lightning bursting script %4 ms tick %5 ms; generator script %6 ms tick %7 ms;"
+-                                 " Mirror Ball script %8 ms tick %9 ms")
+-                             .arg(rounds).arg(fireBest.scriptMs, 0, 'f', 2).arg(fireBest.tickMs, 0, 'f', 2)
+-                             .arg(burstBest.scriptMs, 0, 'f', 2).arg(burstBest.tickMs, 0, 'f', 2)
+-                             .arg(genBest.scriptMs, 0, 'f', 2).arg(genBest.tickMs, 0, 'f', 2)
+-                             .arg(ballBest.scriptMs, 0, 'f', 2).arg(ballBest.tickMs, 0, 'f', 2);
+-    const struct { const char *what; Best b; } lightning[] = { { "Lightning Spread, bursting", burstBest },
+-                                                              { "Lightning Spread, generator", genBest },
+-                                                              { "Mirror Ball, turning", ballBest } };
+-    for (const auto &l : lightning)
+-    {
+-        QVERIFY2(l.b.scriptMs <= 2.0 * fireBest.scriptMs + 0.5,
+-                 qPrintable(QString("%1: script %2 ms, Fire Spread's %3 ms (least of %4 rounds)")
+-                                .arg(l.what).arg(l.b.scriptMs).arg(fireBest.scriptMs).arg(rounds)));
+-        QVERIFY2(l.b.tickMs <= 2.0 * fireBest.tickMs + 0.5,
+-                 qPrintable(QString("%1: tick %2 ms, Fire Spread's %3 ms (least of %4 rounds)")
+-                                .arg(l.what).arg(l.b.tickMs).arg(fireBest.tickMs).arg(rounds)));
++        fireTick << timeTick(*fireRig, slice, from);
++        for (int k = 0; k < 3; ++k)
++        {
++            tick[k] << timeTick(*others[k].rig, slice, from);
++            tickRatio[k] << tick[k].last() / fireTick.last();
++        }
++    }
++    auto middle = [](QVector<double> v) {
++        std::sort(v.begin(), v.end());
++        return v.at(v.size() / 2);
++    };
++    QStringList ratios{ QString("%1 turns of %2 ticks, the middle one: Fire Spread script %3 ms, tick %4 ms")
++                            .arg(rounds).arg(slice).arg(middle(fireScript), 0, 'f', 2).arg(middle(fireTick), 0, 'f', 2) };
++    for (int k = 0; k < 3; ++k)
++        ratios << QString("%1 script %2 ms (%3 x), tick %4 ms (%5 x)").arg(others[k].what)
++                      .arg(middle(script[k]), 0, 'f', 2).arg(middle(scriptRatio[k]), 0, 'f', 2)
++                      .arg(middle(tick[k]), 0, 'f', 2).arg(middle(tickRatio[k]), 0, 'f', 2);
++    const QString said = ratios.join("; ");
++    qInfo().noquote() << said;
++    /* Read on 2026-12-27 (Release, Linux), quiet and with two busy loops a
++       core alike: Lightning's burst 1.1 to 1.2 x in its script and 1.35 to
++       1.45 x in its tick, Mirror Ball 1.0 and 1.25 x, the generator under
++       1.1 x. Twice leaves room for another machine and still catches the
++       burst as it was before it kept what a head shows between its strikes:
++       2.2 to 2.5 x. */
++    for (int k = 0; k < 3; ++k)
++    {
++        QVERIFY2(middle(scriptRatio[k]) <= 2.0, qPrintable(QString("%1's script: %2").arg(others[k].what, said)));
++        QVERIFY2(middle(tickRatio[k]) <= 2.0, qPrintable(QString("%1's tick: %2").arg(others[k].what, said)));
+     }
+     // The numbers, brought back from the pool (check-all.sh --shots).
+     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+diff --git a/engine/test/spreadeffects/spreadeffects_test.h b/engine/test/spreadeffects/spreadeffects_test.h
+index e5c7a99f..6465a035 100644
+--- a/engine/test/spreadeffects/spreadeffects_test.h
++++ b/engine/test/spreadeffects/spreadeffects_test.h
+@@ -101,6 +101,10 @@ private slots:
+      *  then every head is at rest (nothing written) and state.done; the
+      *  same seed gives the same burst, another seed another. */
+     void lightningSpreadBurstsOutAndFlickersOut();
++    /** What a burst keeps of each head from tick to tick never shows: a
++     *  run stepped on, jumped ahead and taken back says at every moment
++     *  what a run asked for that moment alone does. */
++    void lightningSpreadBurstIsTheSameHoweverTimeRuns();
+     /** Run Once (At the end: Hold, Length auto) a burst ends when the last
+      *  head has flickered out and holds that rest; on Loop it bursts once
+      *  and stays at rest. */
+diff --git a/resources/effectscripts/lightning-spread.js b/resources/effectscripts/lightning-spread.js
+index 0e7dcc78..514d3d69 100644
+--- a/resources/effectscripts/lightning-spread.js
++++ b/resources/effectscripts/lightning-spread.js
+@@ -115,6 +115,7 @@
+     var CORE_STEP = 1 / 25;     // the core's glow jumps this often (jagged, not a sine)
+     var CORE_SHARE = 0.2;       // the core: the nearest fifth of the Reach
+     var GONE = 6.3;             // e^-6.3 is under half a DMX step: a strike that far gone shows nothing
++    var SOON = 1e-6;            // a moment that near is worked out, not kept: rounding
+     var MAX_ARCS = 128;         // arcs alive at once, at most (Rate 20, Crawl 3)
+     var ARC_FIELDS = 8;
+ 
+@@ -211,7 +212,8 @@
+        full, the rest at uneven gaps and weaker, some heads with fewer (a
+        seeded hash a head). Kept until the heads, Flicker Out, Strikes or
+        the seed change: s (when, after the head is hit), a (how bright),
+-       tau (how fast it dies), K a head. */
++       tau (how fast it dies), K a head. And how long each head's answer
++       stays what it is (until, rest: burst()'s to fill in). */
+     function strikes(A, decay, K, seed, state) {
+         var S = state ? state._strikes : undefined;
+         if (S !== undefined && S.places === A && S.decay === decay && S.K === K && S.seed === seed)
+@@ -242,7 +244,8 @@
+                     end[i] = gone[j + g];
+             }
+         }
+-        S = { places: A, decay: decay, K: K, seed: seed, s: s, a: a, tau: tau, gone: gone, end: end };
++        S = { places: A, decay: decay, K: K, seed: seed, s: s, a: a, tau: tau, gone: gone, end: end,
++              t: Infinity, until: new Float64Array(n), rest: new Int8Array(n) };
+         if (state)
+             state._strikes = S;
+         return S;
+@@ -264,29 +267,63 @@
+         if (state)
+             state._none = none;
+         var tailFrom = decay * (1 - TAIL);
+-        var out = new Array(n);
++        /* Most heads most of the time wait to be hit, are between two
++           strikes or are out, and stay so for seconds: what each shows till
++           then (its kind when dark, -1 for nothing) and when that ends are
++           kept, and only the others are worked out. Time gone back (a new
++           round, a scrub) starts that over. */
++        var until = S.until, rest = S.rest;
++        if (t < S.t)
++            until.fill(-Infinity);
++        S.t = t;
++        var out = new Array(n), dark = none, darkOf = -1;
+         for (var i = 0; i < n; i++) {
++            if (t < until[i]) {
++                var was = rest[i];
++                if (was < 0) {
++                    out[i] = none;
++                } else {
++                    if (was !== darkOf) {
++                        dark = shown(L, H, c, was, 0);
++                        darkOf = was;
++                    }
++                    out[i] = dark;
++                }
++                continue;
++            }
+             var age = t - at[i];
+             var kd = kind[i];
+             if (kd < 0 || age < 0 || age >= decay) {
+                 out[i] = none;                  // not hit yet, or out: what is under it
++                rest[i] = -1;
++                until[i] = kd < 0 || age >= decay ? Infinity : at[i] - SOON;
+                 continue;
+             }
+             var lv = 0, j = i * K;
+             if (age >= ee[i]) {
+                 out[i] = shown(L, H, c, kd, 0); // every strike has died away: dark till it is out
++                rest[i] = kd;
++                until[i] = at[i] + decay - SOON;
+                 continue;
+             }
++            var alive = false, next = decay;
+             for (var k = 0; k < K; k++) {
+                 var since = age - ss[j + k];
+-                if (since < 0)
++                if (since < 0) {
++                    next = ss[j + k];
+                     break;                      // the strikes are in time order
++                }
+                 if (age >= gg[j + k])
+                     continue;                   // this one has died away
++                alive = true;
+                 var v = aa[j + k] * Math.exp(-since / tt[j + k]);
+                 if (v > lv)
+                     lv = v;
+             }
++            if (!alive) {
++                rest[i] = kd;                   // dark till its next strike
++                until[i] = at[i] + Math.min(next, decay) - SOON;
++            }
+             if (age > tailFrom)
+                 lv *= (decay - age) / (decay - tailFrom);
+             out[i] = shown(L, H, c, kd, (clamp(lv, 0, 1) * inten * 255 + 0.5) | 0);
+-- 
+2.43.0
+
