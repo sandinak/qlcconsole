@@ -89,9 +89,9 @@ and **1.0.2 Chorus**. Click each cue and watch the Rig Overview.
 
 ## Part 3: let it type for you
 
-1. Type `Tru` and press **Tab**. Every group starting *Tru* is listed
-   beside the line, and the part they share is filled in. Press **Tab**
-   again to step through them.
+1. Type `Tru` and press **Tab**. A list opens over the line with every
+   group starting *Tru*, and the part they share is filled in. Press
+   **Tab** again to step through them. **Esc** closes the list.
 
    ![Tab lists the groups](../../images/lesson-2-8/tab.png)
 

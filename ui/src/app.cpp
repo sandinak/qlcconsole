@@ -81,6 +81,8 @@
 #include "itemicons.h"
 #include "functionmanager.h"
 #include "programmingmanager.h"
+#include "workbenchcommand.h"
+#include "commandclicks.h"
 #include <QScreen>
 #include "loadbreakdown.h"
 #include "programmerstrip.h"
@@ -1187,6 +1189,42 @@ void App::init()
                 return EffectRowsBoard::effectName(doc, cueId, layerId);
             };
             bt->setEditHandler(h);
+            /* A command half typed, in the tree or in Build: SEL and the jog
+               go into its line (UX-92, CommandClicks). */
+            auto typing = [t, buildTab]() -> CommandClicks * {
+                if (!t.isNull() && t->commandClicks()->isActive())
+                    return t->commandClicks();
+                BuildCommandBar *bar = buildTab.isNull() ? nullptr : buildTab->commandBar();
+                return bar != nullptr && bar->clicks()->isActive() ? bar->clicks() : nullptr;
+            };
+            auto ways = [buildTab](const CommandClicks *clicks, const BoardTransport::StripItem &item) {
+                // A row of the Workbench that is no cue's: a scene, an effect.
+                const Workbench *bench = item.row < 0 || buildTab.isNull() ? nullptr : buildTab->workbench();
+                if (bench == nullptr || bench->stack() == nullptr)
+                    return clicks->stripWays(item);
+                return clicks->functionWays(bench->stack()->layers().value(item.row).functionId);
+            };
+            BoardTransport::TypingHandler typed;
+            typed.active = [typing]() { return typing() != nullptr; };
+            typed.fits = [typing, ways](const BoardTransport::StripItem &item) {
+                const CommandClicks *clicks = typing();
+                return clicks != nullptr && clicks->fits(ways(clicks, item));
+            };
+            typed.put = [typing, ways](const BoardTransport::StripItem &item) {
+                CommandClicks *clicks = typing();
+                if (clicks == nullptr)
+                    return QString();
+                clicks->put(ways(clicks, item));
+                return clicks->said();
+            };
+            typed.step = [typing](int steps) {
+                if (CommandClicks *clicks = typing())
+                    clicks->step(steps);
+            };
+            bt->setTypingHandler(typed);
+            connect(tree->commandClicks(), &CommandClicks::changed, bt, &BoardTransport::typingChanged);
+            if (!buildTab.isNull() && buildTab->commandBar() != nullptr)
+                connect(buildTab->commandBar()->clicks(), &CommandClicks::changed, bt, &BoardTransport::typingChanged);
         }
         w = tree;
     }

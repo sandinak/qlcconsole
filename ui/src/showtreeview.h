@@ -70,6 +70,7 @@ class QMimeData;
 class QTimer;
 class QCheckBox;
 class QFormLayout;
+class SeveralCuesPage;
 class QTextBrowser;
 class QLabel;
 class QFrame;
@@ -376,18 +377,19 @@ public:
     struct LayerMenuPlace
     {
         std::function<void()> open;         ///< Open in Workbench
-        std::function<void()> cut, copy, paste, duplicate;
+        std::function<void()> cut, copy, paste;
+        std::function<void()> duplicate;    ///< the layer's cue (one layer on a group in a cue)
         std::function<void()> remove;       ///< Delete Layer
-        /** How many layers are selected (cut, copy, duplicate and delete act
-         *  on all of them): above 1, the one-layer items are left out and
+        /** How many layers are selected (cut, copy and delete act on all of
+         *  them): above 1, the one-layer items are left out and
          *  the labels say how many. */
         int count = 1;
         /** Several carried-in (grey) rows selected, (cue, target): Release
          *  After This Cue and Untrack From This Cue act on all of them. */
         QList<QPair<quint32, ShowTree::Target>> carried;
         /** Own layers selected, (cue, layer): with @a carried they are a
-         *  mixed selection when both are there. Cut, copy, duplicate and
-         *  delete act on these only. */
+         *  mixed selection when both are there. Cut, copy and delete act on
+         *  these only. */
         QList<QPair<quint32, quint32>> ownRefs;
     };
     /** A layer's own menu (the canon's kind block), the same in the tree and
@@ -1095,11 +1097,33 @@ public:
      *  the keyboard, as : in the tree does. */
     void focusCommandLine();
     bool isCommandLineVisible() const;
+    /** By the command line: "<did>. Or type: <line>", the line a link that
+     *  puts it there. Empty: nothing. */
+    void showTyped(const QString &line, const QString &did = QString());
+    /** The line showTyped() shows now; empty: none. */
+    QString typedLine() const { return m_typedLine; }
     /** Run a command as if typed and Enter pressed: true when it ran. */
     bool runCommand(const QString &line);
+    /** A line asked before it replaces something ("Replace 1.0.5
+     *  Chorus?…"): the next one answers it (y, n), Esc is a no. */
+    bool isCommandAsking() const;
+    /** Copy Colour to Cues… on a look's menu: what `copy Towers colour to
+     *  <cues>` does -- the same line, the same question before it replaces
+     *  one, the same undo step. @a layerIds of cue @a cueId (none: the
+     *  cue's own looks), look @a key. False: not done (@a why; empty:
+     *  answered no). */
+    bool copyLookTo(quint32 cueId, const QList<quint32> &layerIds, const QString &key, const QString &cues,
+                    QString *why = nullptr);
+    /** Asks for the cues, in the docked picker. @a cues and @a error: typed
+     *  before, and why it didn't do. */
+    void copyLookToCues(quint32 cueId, const QList<quint32> &layerIds, const QString &key,
+                        const QString &cues = QString(), const QString &error = QString());
     /** Where a typed command line runs: the selected production, list,
      *  cue and layers. */
     ShowTreeCommand::Context commandContext();
+    /** Clicks, and a board's SELECT and jog, into a half-typed command
+     *  (UX-92, showtreeclicks.cpp). */
+    class CommandClicks *commandClicks() const { return m_clicks; }
     /** What the line under the command line says now. */
     QString commandMessage() const;
     QLineEdit *commandLine() const { return m_command; }
@@ -1125,7 +1149,7 @@ public:
     /** ⌘D and the cue's Duplicate (F4): in a list where the copy would
      *  track, one cue that sets values offers + Cue instead -- a new cue
      *  after it plays the same and still follows later edits to it, where
-     *  a copy sets every value again ("= tracked"). The setting (Settings
+     *  a copy sets every value again ("= tracked"). On a layer, its cue. The setting (Settings
      *  ▸ Show Tree) or "Don't ask again" answers for it. Anything else:
      *  duplicateSelection(). */
     bool duplicateOrAddCue();
@@ -1458,6 +1482,9 @@ private:
     void updateInspector();
     void updateButtons();
     void showCuePage(const ShowTree::CueList &list, int index);
+    /** The cues to show on one page: two or more selected, all cues or all
+     *  hits, the current one among them; else none. */
+    QList<quint32> cuesForOnePage() const;
     void showLayerPage(const ShowTree::CueList &list, int index, const ShowTree::Layer *own,
                        const ShowTree::ResolvedLayer *resolved);
     /** Several layers selected: one page editing them together. */
@@ -1477,6 +1504,12 @@ private:
      *  for the palette set there (ContextMenus::palette) */
     void fillAttributeMenu(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                            const ShowTree::Target &rowTarget, const QString &key);
+    /** Copy Colour to Cues… on a look row (copyLookToCues()). Greyed with the
+     *  reason where the look isn't set; \a source: the cue it comes from. */
+    void addCopyLook(ContextMenu &menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                     const QString &key, const QString &source = QString());
+    /** The command line, waiting for a y or n (or not). */
+    void showCommandAsking();
     /** The look row's Delete, at the bottom of its menu: takes @p key out of
      *  the layer (or of every selected one). Greyed with the reason when it
      *  isn't set there; @p source: the cue it comes from, if any. */
@@ -1600,7 +1633,10 @@ private:
     void boardReplay();
     /** Replay the cue selected, or only its layer @a layerId; docked, in
      *  the Workbench. */
-    void replayPicked(bool layerOnly);
+    /** @a reason: why there was nothing to replay goes there, not in a tooltip. */
+    void replayPicked(bool layerOnly, QString *reason = nullptr);
+    /** `replay` typed: why not ("" ok). */
+    QString replayTyped(bool layerOnly);
     void pageSoloToggled(bool on);
     /** Solo armed on cue @a m_soloCue: the selected layer of it plays
      *  alone (ShowTreeController::setPreviewSolo); left with the cue. */
@@ -1737,6 +1773,8 @@ private:
     QComboBox *m_listBase;
     QLabel *m_listInfo;
     QWidget *m_cuePage;
+    /** Several cues (or hits) selected: one page for all of them. */
+    SeveralCuesPage *m_several = nullptr;
     QLineEdit *m_cueNumber;
     QLineEdit *m_cueName;
     NoteEdit *m_cueNote;
@@ -1966,6 +2004,23 @@ private:
     bool m_commandMsgError = false;
     QTimer *m_commandMsgTimer = nullptr;
     void clearCommandError();
+    /** UX-92: after a change made with the mouse, a key or a board, the line
+     *  that would have made it stands by the command line ("Or type: skip
+     *  1.0.5 thru 1.0.8", a link that puts it in), while the line is open. */
+    void noteEdit(const QList<ShowTree::Production> &before);
+    /** Drop it: the tree changed again, or a line was run. */
+    void clearTyped();
+    /** The line for the edit just made, where the tree doesn't say it: a
+     *  renumbering changes many numbers and is one word. */
+    void saySelected(const QString &line);
+    /** " from 10 step 10": what differs from @a first and 1. */
+    static QString renumberWords(int first, int start, int step);
+    QList<ShowTree::Production> m_typedBefore;
+    bool m_typedPending = false;
+    QString m_typedSaid;                    //!< saySelected()'s, till it is shown
+    bool m_inCommand = false;
+    QString m_typedLine;
+    QString m_typedText;                    //!< as it stands there
     QTextBrowser *m_commandHelp = nullptr;
     QLabel *m_commandSyntax = nullptr;
     QToolButton *m_commandSyntaxButton = nullptr;
@@ -1974,7 +2029,13 @@ private:
     class OperationRegistry *m_operations = nullptr;
     /** AI Assist in the command line (null without QLC_AI_ASSIST). */
     class AiCommandLine *m_ai = nullptr;
+    /** Tab in the command line, and the list of choices it opens over it. */
+    class CommandCompleter *m_completer = nullptr;
+    /** Clicks in the tree and the Library into a half-typed command. */
+    class CommandClicks *m_clicks = nullptr;
+    void setupCommandClicks();
     QStringList m_commandHistory;
+    QString m_commandPlaceholder;       //!< the line's own, behind "y or n" while it asks
     RecordAsker m_recordAsker;
     Confirm m_confirm;
     DuplicateAsker m_duplicateAsker;
@@ -1993,7 +2054,8 @@ private:
     QLabel *m_bridgeText = nullptr;
     bool m_bridgeDismissed = false;
     QPushButton *m_listRestore = nullptr;
-    bool confirm(const QString &title, const QString &text, const QString &details = QString());
+    bool confirm(const QString &title, const QString &text, const QString &details = QString(),
+                 const QString &yes = QString());
     /** The reuse line's text for a layer (own, in cue @a cueId) or a cue. */
     QString reuseLine(quint32 cueId, quint32 layerId) const;
     void reuseLinkActivated(const QString &link);
@@ -2047,6 +2109,16 @@ private:
     QPushButton *m_listTidy = nullptr;
     QPushButton *m_listDetach = nullptr;
     QPushButton *m_listScript = nullptr;   // the calling script, from the list's page
+    /** @a cues selected in the tree, the first the current one. */
+    void selectCues(const QList<quint32> &cues);
+    /** Run @a line with @a cues selected, whatever is, and leave the
+     *  selection be: the page for several cues' way (UX-92). */
+    bool runForCues(const QString &line, const QList<quint32> &cues);
+    /** What a line came to, on the command line's message. */
+    void showResult(const ShowTreeCommand::Result &result);
+    /** `dup` typed (@a line) where ⌘D asks: duplicateOrAddCue(), said on the
+     *  command line. */
+    bool runDuplicate(const QString &line);
     /** A line that failed (@a r): the spell-check's correction goes in the
      *  line, else the assistant is asked (*sent). True: handled. */
     bool oneLineFallback(const QString &line, const ShowTreeCommand::Context &ctx, ShowTreeCommand::Result *r,

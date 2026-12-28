@@ -21,6 +21,7 @@
 #include <QSignalSpy>
 #include <QScopeGuard>
 #include <QTabWidget>
+#include <QLineEdit>
 #include <QTemporaryDir>
 #include <QDialog>
 #include <QMessageBox>
@@ -64,6 +65,8 @@
 #include "function.h"
 #include "surfacepages.h"
 #include "fixturegroup.h"
+#include "workbenchcommand.h"
+#include "commandclicks.h"
 #include "workbench.h"
 #include "scene.h"
 #include "doc.h"
@@ -1160,6 +1163,47 @@ int main(int argc, char **argv)
     pm->m_workbench->load(Function::invalidId());
     doc->deleteFunction(s->id());
     doc->deleteFixtureGroup(g->id());
+    settle();
+}
+
+void PmjSim_Test::selectPutsALightInAHalfTypedCommand()
+{
+    Doc *doc = m_app->doc();
+    doc->setMode(Doc::Design);
+    const quint32 light = doc->fixtures().first()->id();
+    Scene *s = new Scene(doc);
+    s->setName(QStringLiteral("One light"));
+    doc->addFunction(s);
+    s->addFixture(light);
+    ProgrammingManager *pm = m_app->findChild<ProgrammingManager *>();
+    QVERIFY(pm != nullptr);
+    for (QTabWidget *tabs : m_app->findChildren<QTabWidget *>())
+        for (int i = 0; i < tabs->count(); ++i)
+            if (tabs->widget(i) == pm || tabs->widget(i)->isAncestorOf(pm))
+                tabs->setCurrentIndex(i);
+    pm->m_workbench->load(s->id());
+    settle();
+    doc->setProgrammerSelection({});
+
+    QLineEdit *line = pm->commandBar()->line();
+    line->setFocus();
+    QTest::keyClicks(line, QStringLiteral("di"));
+    QTRY_VERIFY(pm->commandBar()->clicks()->isActive());
+    QVERIFY(m_pmj->tap(QStringLiteral("1")));
+    settle();
+    QCOMPARE(line->text(), QStringLiteral("Dimmer 1 "));
+    QVERIFY(doc->programmerSelection().isEmpty());
+
+    // Nothing typed: it selects the light.
+    line->clear();
+    QVERIFY(m_pmj->tap(QStringLiteral("1")));
+    settle();
+    QCOMPARE(line->text(), QString());
+    QCOMPARE(doc->programmerSelection(), QList<quint32>({ light }));
+
+    doc->setProgrammerSelection({});
+    pm->m_workbench->load(Function::invalidId());
+    doc->deleteFunction(s->id());
     settle();
 }
 

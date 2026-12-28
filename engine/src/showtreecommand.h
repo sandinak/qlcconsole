@@ -28,9 +28,12 @@
 #include "qlcengine_export.h"
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
+#include "commandform.h"
 
 class Doc;
+class Function;
 class FixtureGroup;
+class QLCPalette;
 
 /** @addtogroup engine Engine
  * @{
@@ -77,6 +80,16 @@ class FixtureGroup;
  *   reusable ["name"]            Make reusable: the selected layer (else cue)
  *   use BackStage                a reusable layer in the cue / a reusable cue after it
  *   unlink                       Unlink here: a plain copy of its own
+ *   copy [cue 1.0.2] to 1.0.5    one thing onto another: a cue, a layer
+ *   copy layer Towers to 1.0.5 thru 1.0.8        (from 1.0.2: another cue's),
+ *   copy Towers colour to 1.0.5  some of its looks,
+ *   copy Towers to Steps         one group like another,
+ *   copy list "Act 1" to "Act 2" · copy production "Fall" to "Spring"
+ *                                what isn't there is made; what is there is
+ *                                replaced, asked first (Result::question: y
+ *                                or n is the next line; `anyway` at the end
+ *                                doesn't ask). Without a `to`: for paste
+ *   replace Blue with Navy [<cues> | list]       a palette in every look there
  *   detach · detach list         a layer to a plain scene; the list to a plain chaser
  *   convert · convert apply      Convert to tracking: the plan, then do it
  *   palette colour "Amber 2" #ffb000 [in "01-Song"]   a new palette (R2)
@@ -146,6 +159,11 @@ public:
          *  a command starting with an attribute (`colour Blue`, `dimmer 45`)
          *  or `release on|off` acts on all of them. */
         QList<QPair<quint32, quint32>> layers;
+        /** The cues (or hits) selected in the tree, in tree order: a command
+         *  that names none (`skip`, `fade 3`, `delete`, `copy`, `dup`…) acts on
+         *  all of them, as the right-click menu does. Counts only while the
+         *  selected cue (@a cue) is one of them. */
+        QList<quint32> cues;
         /** The Library's Recent palettes, newest first: a typed value
          *  reuses one of these before any other (after In this cue list). */
         QList<quint32> recentPalettes;
@@ -178,6 +196,14 @@ public:
         /** Nothing ran: a name typed without quotes could be more than a
          *  name. The message has the line to type; no spell-check, no AI. */
         bool needsQuotes = false;
+        /** Not ok, nothing run: the line would replace something, and this
+         *  is what it asks ("Replace 1.0.5 Chorus? It has 4 layers…"; also
+         *  the message). `y` as the next line does it, `n` or any other
+         *  line leaves it; the line with `anyway` at its end doesn't ask. */
+        QString question;
+        /** The line only answered the question before it (y, n): not a line
+         *  to recall. */
+        bool answer = false;
         /** The line's word is hidden at the show's level (the UI's gate):
          *  the registry key. The message says so; nothing ran. */
         QString levelKey;
@@ -189,8 +215,47 @@ public:
      *  command."). The engine knows no levels; the UI installs this. */
     typedef std::function<QString(const QString &word, QString *sentence)> LevelGate;
     static void setLevelGate(const LevelGate &gate);
+    /** Is @a word hidden at the show's level (setLevelGate())? */
+    static bool levelHides(const QString &word);
 
     Result run(const QString &line, const Context &context);
+    /** A line asked its question (Result::question) and has no answer yet. */
+    bool isAsking() const { return !m_asked.line.isEmpty(); }
+    /** The question goes: the line it was about is not run. */
+    void dropQuestion() { m_asked = Asked(); }
+
+    /** The words that name layer @a layerId of cue @a cueId in a line typed
+     *  with that cue selected ("Towers", "Towers Steps", "Haze"); empty:
+     *  none do. For a menu to run the line a person could have typed. */
+    QString layerWords(quint32 cueId, quint32 layerId) const;
+    /** The attribute word that names a look's @a key ("colour"; empty: none). */
+    static QString attributeWord(const QString &key);
+
+    // The line that would have done it, for what the mouse did (UX-92), in
+    // showtreecommandtyped.cpp. Each is empty where no line would do just
+    // the same.
+    /** Groups, group sets, Stage Groups and fixtures as one layer's names. */
+    QString typedTarget(const ShowTree::Target &target) const;
+    /** "dimmer Half", "gobo none", "effect Sinelon colour Red fade 2" */
+    QString typedLook(const ShowTree::Look &look) const;
+    /** "colour Blue": the palette as a line sets it. */
+    QString typedPalette(quint32 paletteId) const;
+    /** A look's own fade, delay and curve: "fade 2 delay 1", "fade cue" */
+    static QString typedTiming(const ShowTree::Look &look);
+    /** What of it differs from @a was's. */
+    static QString typedTiming(const ShowTree::Look &now, const ShowTree::Look &was);
+    /** "smooth": a FadeShape as `curve` takes it. */
+    static QString typedCurve(int shape);
+    /** "1.0.5 thru 1.0.8, 1.1.0" */
+    QString typedCues(const QList<quint32> &cues) const;
+    /** The line that makes the change from @a before (the tree before an
+     *  undo step, ShowTreeController::edited()) to the tree as it is, typed
+     *  with @a context selected: "skip 1.0.5 thru 1.0.8", "Towers dimmer
+     *  Half", "move 1.0.3 after 1.0.7". Empty where no one line says all of
+     *  it. In showtreecommandchange.cpp. */
+    QString typedChange(const QList<ShowTree::Production> &before, const Context &context) const;
+    /** A name as a line takes it, in quotes where it needs them among @a known. */
+    static QString typedName(const QString &name, const QStringList &known = QStringList());
 
     /** The one command line's spell-check (no AI, nothing run): @a line with
      *  its misspelt words put right -- a word of the grammar, a cue number's
@@ -243,21 +308,106 @@ public:
      *  Build answers "Show Tree only" to these. */
     static bool showTreeOnlyWord(const QString &word);
 
+    /** What a choice is: its icon in the list, and what a click in the tree
+     *  can put in the line (placed()). */
+    enum ChoiceKind
+    {
+        WordChoice,         //!< a word of the command line
+        AttributeChoice,    //!< colour, dimmer…
+        CueChoice,
+        HitChoice,
+        LayerChoice,        //!< a layer of the selected cue: its name, or its groups
+        GroupChoice,
+        StageGroupChoice,
+        FixtureChoice,
+        PaletteChoice,
+        FunctionChoice,
+        ReusableChoice,
+        ListChoice,
+        ProductionChoice,
+        SongChoice,
+        FolderChoice,
+        PlaceChoice,        //!< a stage target, a mark
+        ValueChoice         //!< a slot of a colour ring
+    };
+    /** One thing that may stand where the line is being typed. */
+    struct Choice
+    {
+        ChoiceKind kind = WordChoice;
+        QString name;       //!< as it is matched and shown
+        QString text;       //!< as it goes in the line (quoted where it must be)
+        /** A few words on it: a cue's name, what a layer plays, "now Blue". */
+        QString meaning;
+        quint32 id = 0xFFFFFFFF;
+        QString lights;     //!< a layer's (ShowTree::Target::signature())
+        /** Of the selected cue: a layer it has, a palette on the layer now. */
+        bool here = false;
+        bool set = false;   //!< a group set, not a group: @a id is the set's
+
+        /** The same thing: by its number, or, where it has none, its name. */
+        bool isSame(const Choice &other) const;
+    };
+    struct Word;
+    /** What Tab has for a line, likeliest first. */
+    struct Offer
+    {
+        QString head;           //!< the line before the word being typed
+        QString partial;        //!< that word so far
+        bool quoted = false;    //!< begun with a quote
+        /** Names that begin with what is typed, then those that have it
+         *  further in ("wash": Truss wash); with neither, a slip of a key
+         *  away. Within each: the selected cue's own first, then what was
+         *  picked lately or is used in the list, then the rest by name. */
+        QList<Choice> choices;
+        int begin = 0;          //!< how many of them begin with what is typed
+        bool sure = false;      //!< the first is plainly the one meant of several
+        /** What can be typed that no list has ("a level, 0 to 100"); empty:
+         *  nothing. */
+        QString typeIn;
+        /** The word the line is at; null: none. */
+        const Word *word = nullptr;
+        /** How the line goes on: the word's syntax, less the ways to say it
+         *  that what is typed already rules out. */
+        QString syntax;
+        bool reads = false;     //!< the head is one the line takes
+
+        /** The line with choice @a index in it. */
+        QString with(int index) const;
+        /** One choice only fits: Tab puts it in whole, with a space. */
+        bool one() const;
+    };
+    /** What may come next in @a line for the show and the selection:
+     *  candidates(), less what can't be there (a layer the cue hasn't, a
+     *  word the level hides), ranked, each with what it means. */
+    Offer offer(const QString &line, const Context &context) const;
+    /** @a line with item @a id of @a kind put in -- after what is typed, or
+     *  in place of the word half typed -- as a click on it in the tree or
+     *  the Library means it. Empty: it can't stand there. */
+    QString placed(const QString &line, ChoiceKind kind, quint32 id, const Context &context) const;
+    QString placed(const QString &line, const Choice &what, const Context &context) const;
+    /** All that placed() could put in @a line: what a click can say there.
+     *  @a reads (when given): the line, or the line less its last word, is
+     *  one the grammar takes. */
+    QList<Choice> placeable(const QString &line, const Context &context, bool *reads = nullptr) const;
+
     /** Tab: @a line with its last word completed as far as it is the same
-     *  in every word that fits there (keywords, cue numbers, cue lists,
-     *  groups and their folder paths, fixtures, palettes of the attribute
-     *  before, functions, cue modes, record choices); @a options lists them
-     *  (up to ten). A name with spaces completes as it can be typed; one
-     *  begun with a quote is closed. */
+     *  in every word that begins so (or whole, when one only fits);
+     *  @a options lists what fits (up to ten). A name with spaces completes
+     *  as it can be typed; one begun with a quote is closed. */
     QString complete(const QString &line, const Context &context, QStringList *options = nullptr) const;
     /** Tab pressed in the command line: complete() the first time; pressed
      *  again on what it gave, the next of several matches in turn (and
-     *  round). @a options: every match; @a current: the one shown (-1: the
-     *  common part). */
+     *  round; @a step -1, ⇧Tab: the one before). @a options: every match;
+     *  @a current: the one shown (-1: the common part). */
     QString tab(const QString &line, const Context &context, QStringList *options = nullptr,
-                int *current = nullptr);
-    /** The words that may come after @a head (a whole number of words) --
-     *  for the tests; false when @a head doesn't parse. */
+                int *current = nullptr, int step = 1);
+    /** The list was closed: the next Tab starts afresh. */
+    void endTab() { m_tabCycles = false; }
+    /** What tab() offered last: the list over the line shows it. */
+    const Offer &tabOffer() const { return m_tab; }
+    /** The words that may come after @a head (a whole number of words);
+     *  false when @a head doesn't parse. What a command takes is read from
+     *  its row in words() (CommandForm); a line of looks, from the show. */
     bool candidates(const QString &head, const Context &context, QStringList *out) const;
 
     /** The one-line grammar for the hint under the command line. */
@@ -272,7 +422,7 @@ public:
         QStringList aliases;
         QString group;          //!< navigate, build, looks, tracking, record, undo, help
         bool attribute = false; //!< after a target: an attribute word
-        QString syntax;         //!< optional parts in [ ], alternatives with |
+        QString syntax;         //!< as CommandForm says: Tab reads it
         QString what;
         QStringList examples;   //!< each a whole command that parses
         QStringList related;
@@ -321,7 +471,36 @@ public:
     typedef std::function<bool(quint32 listId, const QString &folder, quint32 hitId, QString *message)> VcPageMaker;
     void setVcPageMaker(const VcPageMaker &maker) { m_vcPageMaker = maker; }
 
+    /** An effect's own settings (Speed, Size, Direction…) by the names its
+     *  rows show: `Steps effect speed 2`, `palette Sinelon speed 2`. They are
+     *  the script's, shown and read as the rows do, so the view's
+     *  (EffectTyped). Each set() returns why not ("" ok), @a said what the
+     *  setting is now ("Speed 2"). Without them, no setting is typed. */
+    struct EffectSettings
+    {
+        /** The settings of effect palette @a palette that can be typed. */
+        std::function<QStringList(quint32 palette)> names;
+        /** What setting @a name can be, when it is a list ("left", "right"). */
+        std::function<QStringList(quint32 palette, const QString &name)> values;
+        /** In the cue, on the layer: this cue's own from then on. @a made:
+         *  the one-off palettes this line has made so far. */
+        std::function<QString(quint32 cue, quint32 layer, const QString &key, const QString &name,
+                              const QString &value, QSet<quint32> *made, QString *said)> set;
+        /** On the palette, for every cue that plays it. */
+        std::function<QString(quint32 palette, const QString &name, const QString &value, QString *said)> setEverywhere;
+        /** The settings @a now has and @a was hasn't, as typed ("speed 2 size
+         *  40"); empty: they differ in what can't be. */
+        std::function<QString(quint32 was, quint32 now)> typed;
+        /** The palette of the show that @a palette came from, else itself. */
+        std::function<quint32(quint32 palette)> source;
+    };
+    void setEffectSettings(const EffectSettings &settings) { m_effectSettings = settings; }
+
 public:
+    /** `replay`: the view's own Replay, of the row selected (@a layerOnly: the
+     *  layer alone); returns why not ("" ok). Without it, the engine's. */
+    void setReplayer(const std::function<QString(bool layerOnly)> &replayer) { m_replayer = replayer; }
+
     /** A group made per head type is named "<fixtures> · <type>" ("Mover ·
      *  Ring"): its type alone ("Ring") names it too, when one group only
      *  ends so and nothing else is called that. Short name (lower case) ->
@@ -344,18 +523,91 @@ private:
      *  command meant for that cue? */
     bool readsAsCommand(const QString &name) const;
     Result runParsed(const QString &line, const Context &context);
-    /** What Tab would do with @a line: the text before the word, the
-     *  matches (sorted), and whether the word was begun with a quote. */
-    struct Completion
-    {
-        QString head;
-        QString partial;
-        QStringList matches;
-        bool quoted = false;
-    };
-    Completion completion(const QString &line, const Context &context) const;
+    /** Edit distance where swapping two neighbours ("recrod") costs one. */
+    static int typoDistance(const QString &a, const QString &b);
+    /** The line's words (a quoted name is one word, quotes kept off). */
+    static QStringList lineWords(const QString &line);
+    /** The longest of @a names at @a at in @a text (as a line reads it);
+     *  @a at is moved past it. Empty: none. */
+    static QString nameAt(const QString &text, int *at, const QStringList &names);
+
+    // Tab (showtreecompletion.cpp).
+    struct Place;
+    struct Names;
+    struct Reading;
+    enum Match { Begins, Anywhere, Slips };
+    Names namesFor(const Context &context) const;
+    Place placeOf(const QString &head, const Context &context, const Names &show, const Reading &reading) const;
+    Offer offerAt(const QString &head, const QString &partial, const Context &context, const Names &show,
+                  Match match) const;
+    /** What may stand where @a line is, or in place of its last word. */
+    QList<Offer> offersIn(const QString &line, const Context &context, const Names &show) const;
+    static QString typeIn(const Place &place, const Reading &reading);
+    /** What candidates() finds, with what each name is. */
+    bool read(const QString &head, const Context &context, Reading *out) const;
+    /** candidates() for a line of looks; from character @a from on it is
+     *  attributes and values only (`cue look …`; -1: groups first). */
+    bool looksNext(const QString &head, const Context &context, QStringList *out, int from = -1) const;
+    /** What of the show fits a <slot> of a command's form. */
+    CommandForm::Slot fitting(const QString &slot, const Context &context, ChoiceKind *kind) const;
+    static const CommandForm &form(const Word *word);
+    static QString completed(const Offer &offer, const QString &line);
+    ShowTree::Target targetOf(const QStringList &typed, const Names &names) const;
+    QString layerText(const ShowTree::Target &target, const QString &name) const;
+    QString layerWords(const ShowTree::ResolvedLayer &layer) const;
+    QString lookWords(const ShowTree::Look &look) const;
+    QString nameWords(ChoiceKind kind, const QString &name, const Context &context, const Names &show, quint32 *id) const;
+    const Function *functionNamed(const QString &name, const Names &show) const;
     /** A match as it goes in the line: quoted when it must be. */
     static QString typed(const QString &name, bool quoted);
+
+    /** `copy … to …` (showtreecommandcopy.cpp): one thing, as the line
+     *  names it, and what it goes onto. */
+    struct Onto
+    {
+        enum Kind
+        {
+            Cues,           //!< cue @a cue onto @a cues, and as new cues @a numbers
+            Layers,         //!< @a layers of @a cue into @a cues
+            Looks,          //!< looks @a keys of @a layers (none: the cue's own) in @a cues
+            Groups,         //!< looks @a keys (empty: all) of a layer of @a cue on @a targets in cue @a cues
+            Times,          //!< only the times of cue @a cue on @a cues
+            Hits,           //!< hit @a cue as a hit of cues @a cues too
+            Songs,          //!< song @a song of @a list onto @a over, else as @a name in list @a onto
+            List,           //!< cue list @a list onto @a onto, else into @a production as @a name
+            Productions     //!< production @a production onto @a onto, else a new one @a name
+        };
+        Kind kind = Cues;
+        quint32 cue = 0xFFFFFFFF;
+        QList<quint32> layers;
+        QStringList keys;
+        QList<quint32> cues;
+        QStringList numbers;
+        quint32 numbersIn = 0xFFFFFFFF;     //!< the list the new cues go in
+        QList<ShowTree::Target> targets;
+        quint32 list = 0xFFFFFFFF;
+        quint32 production = 0xFFFFFFFF;
+        quint32 onto = 0xFFFFFFFF;
+        QString name;
+        ShowTree::Section song, over;
+        bool move = false;                  //!< the layers leave @a cue
+    };
+    /** The songs of list @a listId called @a name (its name, "2", or as its
+     *  row reads); null: the one selected. The selected one, of several alike. */
+    QList<ShowTree::Section> songsCalled(quint32 listId, const QString &name, const Context &context) const;
+    /** What @a onto would replace, as a question; empty: nothing. */
+    QString ontoQuestion(const Onto &onto) const;
+    /** Does it: @a res gets its message, @a ctx where it leaves the
+     *  selection. Returns why not ("" ok). */
+    QString ontoDo(const Onto &onto, Result *res, Context *ctx);
+    /** What the copy of cue @a from as cue @a to doesn't have of it: its
+     *  sub-cues and hits, and layers that only track into it. */
+    QString ontoLeft(quint32 from, quint32 to) const;
+    QString cueWords(quint32 cueId) const;
+    QString cuesWords(const QList<quint32> &cues) const;
+    QString layersWords(quint32 cueId, const QList<quint32> &layers) const;
+    /** "Colour and Dimmer": the kinds of @a looks (those of @a keys). */
+    static QString looksWords(const QList<ShowTree::Look> &looks, const QStringList &keys = QStringList());
 
     QStringList groupNames() const;
     QStringList setNames() const;
@@ -401,13 +653,98 @@ private:
     Result runPalette(const QString &line, const Context &context);
     /** A hit by its number, @a code: selects @a hit (invalid: says there is none); @a rest renames it. */
     Result runHitCode(const QString &rest, const QString &code, quint32 hit, const Context &context);
+    /** `hit folder` + @a rest, in hits section @a section (its @a folders):
+     *  makes, renames or deletes one. What was wrong, or "" and what it did
+     *  in @a said. */
+    QString runHitFolder(const QString &rest, quint32 section, const QStringList &folders, QString *said);
     Result runLook(const QString &line, const Context &context);
     QStringList cueNumbers(const Context &context) const;
     /** `<cue> [thru <cue>] [, <cue>…]` (@a rest) for @a verb: the cues named
      *  -- in @a list, its main list, or a sub-cue of it -- in list order,
-     *  else the selected one. Returns why not ("" ok). */
+     *  else the selected ones (selectedCues()). Returns why not ("" ok). */
     QString cueRange(const QString &verb, const QString &rest, const ShowTree::CueList *list,
                      const Context &ctx, QList<quint32> *cues) const;
+    /** @a line starts with a group's (set's, fixture's) name, though its first
+     *  word could be an attribute ("Dim 2 colour Blue"). */
+    bool startsWithTarget(const QString &line) const;
+    /** The cues a command that names none acts on: every one selected in the
+     *  tree, else the selected cue. */
+    static QList<quint32> selectedCues(const Context &ctx);
+    /** The layers it acts on: every one selected, else the selected layer. */
+    static QList<QPair<quint32, quint32>> selectedLayers(const Context &ctx);
+
+    // Several cues at once and `update`: showtreecommandcues.cpp
+    /** `cue <cue> thru <cue> [, <cue>…] …` (@a line): what follows, done in
+     *  each of those cues; nothing follows: they are selected
+     *  (Result::context.cues). False: not such a line, @a res untouched. */
+    bool runOnCues(const QString &line, const Context &context, Result *res);
+    /** Do @a one in each of @a cues, with @a ctx on that cue. A cue that
+     *  plays the same without it (it tracks it from the one before) is left
+     *  as it was. @a said: where it was set and where it tracks on to.
+     *  Returns why not ("" ok). */
+    QString onEachCue(const QList<quint32> &cues, Context *ctx, const std::function<QString()> &one, QString *said);
+    /** Would onEachCue() leave one of @a cues of @a list as it was, making
+     *  them what they are in @a now? */
+    bool oneTracksItAlready(ShowTree::CueList list, const ShowTree::CueList &now, const QList<quint32> &cues) const;
+    /** For Tab: @a head is `cue <cue> thru <cue> [, <cue>…]` and what is typed
+     *  of the command after it, in @a rest as a line of its own, with
+     *  @a on those cues. False: it isn't, or the cues aren't all there yet. */
+    bool afterCues(const QString &head, const Context &context, QString *rest, Context *on) const;
+    /** The words that may follow the cues @a head names. */
+    QStringList wordsAfterCues(const QString &head) const;
+    /** "1.0.5 thru 1.0.8, 1.1.0" */
+    QString cueRunText(const QList<quint32> &cues) const;
+    /** `update`: @a look on @a targets, in the cue whose value the selected
+     *  cue plays (its own label added to @a where). Returns why not. */
+    QString updateValue(const Context &ctx, const QList<ShowTree::Target> &targets, const ShowTree::Look &look,
+                        QStringList *where);
+
+    // The cue page's settings and the layer menu's actions: showtreecommandpage.cpp
+    /** words()' rows for them. */
+    static QList<Word> pageWords();
+    static bool isPageWord(const QString &word);
+    /** One that runPageSetting() runs (not the layers' own: bring, starthere,
+     *  split, merge; nor replay). */
+    static bool isPageSetting(const QString &word);
+    /** For Tab after `palette <effect> …`: @a palette is the effect, and the
+     *  setting whose value comes next (empty: a setting does). */
+    QString effectSettingAt(const QString &head, quint32 *palette) const;
+    /** @a word, with @a rest of the line after it. @a said: what it did.
+     *  Returns why not ("" ok). */
+    QString runPageSetting(const QString &word, QString rest, const ShowTree::CueList *list, const Context &ctx,
+                           QString *said);
+    /** `call <station> …` (@a rest). */
+    QString runCall(QString rest, const ShowTree::CueList *list, const Context &ctx, QString *said);
+    QStringList blockingNames() const;
+    /** The settings of effect palette @a palette that can follow an effect. */
+    QStringList effectSettingNames(quint32 palette) const;
+    /** Those of the effects playing in the selected cue. */
+    QStringList effectSettingsIn(const Context &context) const;
+    QStringList stationNames() const;
+    /** attributeKey()'s other way: "colour" for a colour look's key. */
+    static QString typedAttribute(const QString &key);
+    /** "dimmer 45", "colour #33aa55": a palette by its value alone. */
+    static QString typedValue(const QLCPalette *palette, const QString &key);
+    static QString typedTextColour(const QString &hex);
+    struct CueWords;
+    /** typedChange()'s parts. Each makes on its @a made what it could say;
+     *  empty (or false): no line says it. @a selected: typed on the
+     *  selected cue only. */
+    QString typedLooks(const QList<ShowTree::Look> &was, const QList<ShowTree::Look> &now,
+                       QList<ShowTree::Look> *made) const;
+    QString typedLayers(const ShowTree::Cue &was, const ShowTree::Cue &now, const Context &context,
+                        QList<ShowTree::Layer> *made, bool *selected) const;
+    bool typedCue(const ShowTree::CueList &list, const ShowTree::Cue &was, const ShowTree::Cue &now,
+                  const Context &context, ShowTree::Cue *made, QList<CueWords> *said) const;
+    QString typedCall(const QList<ShowTree::CrewCall> &was, const QList<ShowTree::CrewCall> &now) const;
+    bool typedSong(const ShowTree::CueList &was, const ShowTree::CueList &now, const QList<quint32> &added,
+                   const Context &context, ShowTree::CueList *made, QString *line) const;
+    QString typedNewCues(const ShowTree::CueList &was, const ShowTree::CueList &now, const QList<quint32> &added) const;
+    bool typedMove(const QList<ShowTree::Production> &before, const ShowTree::CueList &was,
+                   const ShowTree::CueList &now, ShowTree::CueList *made, QString *line) const;
+    /** `curve <word>`; NoCurve: not one. @a look: "cue" too, the look's own. */
+    static constexpr int NoCurve = -2;
+    static int curveShape(const QString &word, bool look);
     /** Reusable layers and cues by name: what `use` takes. */
     QStringList reusableNames() const;
     static QStringList keywords();
@@ -421,12 +758,25 @@ private:
     ShowTreeController *m_st;
     RecordChooser m_recordChooser;
     VcPageMaker m_vcPageMaker;
+    EffectSettings m_effectSettings;
+    std::function<QString(bool)> m_replayer;
 
+    // The line that asked before it replaces something, waiting for y or n.
+    struct Asked
+    {
+        QString line;
+        Context context;
+        QString question;
+    };
+    Asked m_asked;
+    QString m_answered;     // the question a `y` answered, while its line runs
+
+    /** targetNames() while Tab reads one line from several starts. */
+    mutable const QStringList *m_targets = nullptr;
     // Tab pressed again: the next match.
+    Offer m_tab;
     QString m_tabLast;
-    QString m_tabHead;
-    QStringList m_tabMatches;
-    bool m_tabQuoted = false;
+    bool m_tabCycles = false;
     int m_tabIndex = -1;
 };
 

@@ -173,6 +173,8 @@ private slots:
     void tidyRepeatsFromTheListPage();
     void duplicateInATrackingListOffersAddCue();
     void trackedRepeatsShots();
+    void duplicateOnALayerIsItsCue();
+    void cuesSelectedTakeTheTypedLine();
     void layerPageFitsAShortScreen();
     void theCallingScriptIsOnTheListPage();
 
@@ -259,6 +261,8 @@ private slots:
      *  button, remembered. */
     void commandSyntaxFoldsAwayAndIsRemembered();
     void commandLineAsksTheRegistry();
+    void aCopyOverSomethingAsksInTheLine();
+    void copyLookToCuesFromTheMenu();
     void oneCommandLineSpellChecksAndHintsAtAi();
     void oneCommandLineTypoOrLanguage();
     void liveOllamaTypoOrLanguage();
@@ -372,6 +376,7 @@ private slots:
     void anEffectSettingGoesEverywhereWhenAsked();
     void anEffectSliderPlaysLiveAndKeepsOnLetGo();
     void anEffectForkFoldsBackIntoItsPalette();
+    void anEffectsSettingsTyped();
     void aReusedEffectIsNamedByEffectAndGroup();
     void aFireSpreadShowsItsColoursAndWhereItStarts();
     void aCatchSaysWhoItCatchesAndWhatItRunsOn();

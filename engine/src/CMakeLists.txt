@@ -55,7 +55,7 @@ add_library(${module_name} SHARED
     layerrides.cpp layerrides.h
     grandmasterpickup.h
     encoderbank.cpp encoderbank.h
-    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp boardtransportmoves.cpp boardtransportmeters.cpp
+    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp boardtransportmoves.cpp boardtransportmeters.cpp boardtransporttyping.cpp
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
     hitbuttons.cpp hitbuttons.h
@@ -110,6 +110,13 @@ add_library(${module_name} SHARED
     speedmasters.cpp speedmasters.h
     showcontrol.cpp showcontrol.h
     showtreecommand.cpp showtreecommand.h
+    showtreecommandcopy.cpp
+    showtreecommandcues.cpp
+    showtreecompletion.cpp
+    commandform.cpp commandform.h
+    showtreecommandpage.cpp
+    showtreecommandtyped.cpp
+    showtreecommandchange.cpp
     showtreecontroller.cpp showtreecontroller.h
     showtreereplay.cpp
     showtreebridge.cpp

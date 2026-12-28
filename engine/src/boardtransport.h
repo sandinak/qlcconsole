@@ -164,6 +164,42 @@ public:
     };
     void setEditHandler(const EditHandler &handler);
     void clearEditHandler() { setEditHandler(EditHandler()); }
+
+    /** What a strip's SEL stands for in a command: one of these. */
+    struct StripItem
+    {
+        quint32 group = 0xFFFFFFFF;     ///< Cues: the group it masters
+        quint32 cue = 0xFFFFFFFF;       ///< Show Tree, Build: its layer's cue...
+        quint32 layer = 0xFFFFFFFF;     ///< ...and the layer
+        quint32 hit = 0xFFFFFFFF;       ///< a hit of the cue
+        quint32 light = 0xFFFFFFFF;     ///< inside a layer: a light
+        int row = -1;                   ///< Build: a layer of what the Workbench has open, no cue's
+
+        bool isEmpty() const;
+    };
+    StripItem stripItem(quint32 universe, int strip) const;
+
+    /** A command half typed in the window (UX-92, boardtransporttyping.cpp):
+     *  while there is one, SEL puts what its strip is in that line, and Show
+     *  Tree mode's jog steps the cue in it. Only those: a fader, MUTE, SOLO,
+     *  GO, STOP and every other key keep their job. */
+    struct TypingHandler
+    {
+        std::function<bool()> active;
+        /** It can go in the line next: its SEL is lit. */
+        std::function<bool(const StripItem &)> fits;
+        /** Put in; what to say of it ("Copy Towers", "This needs a cue"). */
+        std::function<QString(const StripItem &)> put;
+        /** The jog: @a steps cues on. */
+        std::function<void(int steps)> step;
+    };
+    void setTypingHandler(const TypingHandler &handler);
+    bool isTyping() const { return m_typing.active && m_typing.active(); }
+    /** @a item into the half-typed line, said for @a board ("X-Touch").
+     *  False: no command is half typed, or it is nothing. */
+    bool typeItem(const StripItem &item, const QString &board, QString *line = nullptr);
+    /** The half-typed line changed, began or ended: SEL's lamps follow. */
+    void typingChanged();
     /** The cue Show Tree mode edits: the Show Tree's selection (invalid: none). */
     quint32 editCue() const;
     /** The layers of editCue() in the Show Tree's order (each once). */
@@ -604,6 +640,9 @@ private:
     void pressLayerStrip(quint32 universe, const SurfaceLayout &l, quint32 channel);
     bool pressEditKey(quint32 universe, const SurfaceLayout &l, quint32 channel);
     void jogCues(quint32 universe, const SurfaceLayout &l, int steps);
+    /** A strip's SEL while a command is half typed: into its line. False:
+     *  none is, or the strip has nothing a line names. */
+    bool typeStrip(quint32 universe, const SurfaceLayout &l, int strip);
     QStringList layerNames(quint32 universe, QStringList *levels) const;
     void layerMotors(quint32 universe);
     SurfaceLamps::State editLamp(quint32 universe, quint32 channel) const;
@@ -793,6 +832,8 @@ private:
     QSet<quint32> m_lampsSwept;
     TimelineHandler m_timeline;
     EditHandler m_edit;
+    TypingHandler m_typing;
+    bool m_wasTyping = false;
     BuildHandler m_build;
     mutable QList<BuildLayer> m_buildLayers;    ///< buildLayers(), until buildChanged()
     mutable bool m_buildCached = false;

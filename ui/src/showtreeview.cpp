@@ -41,6 +41,7 @@
 #include <QGridLayout>
 #include <QFormLayout>
 #include <QDataStream>
+#include <QScopedValueRollback>
 #include <QScrollArea>
 #include <QPushButton>
 #include <QComboBox>
@@ -114,9 +115,11 @@
 #include "linespread.h"
 #include "effectdesigner.h"
 #include "effectrows.h"
+#include "effecttyped.h"
 #include "effectparamslider.h"
 #include "effectorigin.h"
 #include "lengthspinbox.h"
+#include "severalcuespage.h"
 #include "speedspinbox.h"
 #include "focuscallcue.h"
 #include "refinepanel.h"
@@ -134,6 +137,8 @@
 #include "previewkeep.h"
 #include "editkeys.h"
 #include "changejournal.h"
+#include "commandclicks.h"
+#include "commandcompleter.h"
 #include "contextmenus.h"
 #include "rigmenus.h"
 #include "creategroupsdialog.h"
@@ -2315,6 +2320,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     m_commander->setVcPageMaker([this](quint32 listId, const QString &folder, quint32 hitId, QString *message) {
         return makeVcPage(listId, folder, message, hitPlaceFor(hitId));
     });
+    m_commander->setEffectSettings(EffectTyped::settings(m_doc));
+    m_commander->setReplayer([this](bool layerOnly) { return replayTyped(layerOnly); });
     // Every line goes through the Operation Registry (docs/design/AI_ASSIST.md
     // section 4): its questions, else the grammar above, unchanged.
     m_operations = new OperationRegistry(m_doc, m_commander);
@@ -2349,8 +2356,9 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         h->addWidget(lbl);
         m_command = new QLineEdit(m_commandBar);
         m_command->setObjectName("stCommand");
-        m_command->setPlaceholderText(tr("Type a command (: from the tree) — e.g. Towers colour Blue dimmer 45"));
-        m_command->setToolTip(tr("Type what you'd say. Tab completes every word (again: the next match), "
+        m_commandPlaceholder = tr("Type a command (: from the tree) — e.g. Towers colour Blue dimmer 45");
+        m_command->setPlaceholderText(m_commandPlaceholder);
+        m_command->setToolTip(tr("Type what you'd say. Tab lists what can come next and completes the word, "
                                  "Enter runs, ↑ recalls, Esc goes back to the tree. Every command is one "
                                  "undo step. From the tree, : jumps here."));
         // Never takes the keyboard on its own: a click, or : in the tree.
@@ -2395,8 +2403,18 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                 selectNode(r.context.cue);
             else if (r.context.list != invalidId())
                 selectNode(r.context.list);
+            // Its own words stand there, not a line for what it did.
+            m_typedPending = false;
         });
 #endif
+        // "Or type: skip 1.0.5": in the line, to change and run again.
+        connect(m_commandMsg, &QLabel::linkActivated, this, [this](const QString &link) {
+            if (!link.startsWith(QLatin1String("typed:")))
+                return;
+            m_command->setText(link.mid(6));
+            m_command->setFocus();
+            m_command->end(false);
+        });
         h->addWidget(m_commandMsg);
         v->addLayout(h);
         m_commandSyntax = new QLabel(ShowTreeCommand::grammar(), m_commandBar);
@@ -2409,6 +2427,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_commandSyntaxButton->setChecked(syntax);
         connect(m_commandSyntaxButton, &QToolButton::toggled, this, &ShowTreeView::setCommandSyntaxShown);
     }
+    m_completer = new CommandCompleter(m_doc, m_command, m_commander, [this]() { return commandContext(); }, this);
     connect(m_command, &QLineEdit::returnPressed, this, &ShowTreeView::slotCommandEntered);
 
     connect(m_newProduction, &QToolButton::clicked, this, &ShowTreeView::slotNewProduction);
@@ -3641,6 +3660,9 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         connect(m_cueMode, QOverload<int>::of(&QComboBox::activated), this, &ShowTreeView::slotCueEdited);
     }
     m_pages->addWidget(m_cuePage);
+    m_several = new SeveralCuesPage(m_doc, m_commander, m_pages);
+    connect(m_several, &SeveralCuesPage::commandPicked, this, &ShowTreeView::runForCues);
+    m_pages->addWidget(m_several);
 
     // A layer: one row per attribute
     DropPage *layerPage = new DropPage(this, m_pages);
@@ -3975,6 +3997,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     // Whatever resolves were kept are of the tree as it was: first to go.
     connect(m_st, &ShowTreeController::changed, this, [this]() { m_buildResolved.clear(); });
     connect(m_st, &ShowTreeController::changed, this, &ShowTreeView::slotTreeChanged);
+    connect(m_st, &ShowTreeController::edited, this, &ShowTreeView::noteEdit);
+    connect(m_st, &ShowTreeController::changed, this, &ShowTreeView::clearTyped);
     connect(m_st, &ShowTreeController::sectionNumberClash, this, [this](const QStringList &keys) {
         m_hint->setText(tr("Two songs now share the number %1: one song's section is hidden until you renumber "
                            "it (nothing is lost). Renumber one song's cues to tell them apart.")
@@ -4189,6 +4213,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         reload();
     });
 
+    setupCommandClicks();
     mirrorFormTips(m_listForm);
     mirrorFormTips(m_cueForm);
     reload();
@@ -4219,6 +4244,8 @@ ShowTreeView::~ShowTreeView()
     if (s_instance == this)
         s_instance = nullptr;
     delete m_operations;
+    delete m_completer;                 // they ask the commander
+    delete m_clicks;
     delete m_commander;
 }
 
@@ -5896,6 +5923,62 @@ void ShowTreeView::clearCommandError()
     m_commandMsg->setPalette(pal);
 }
 
+void ShowTreeView::noteEdit(const QList<ShowTree::Production> &before)
+{
+    // A typed line says itself what it did.
+    if (m_inCommand || m_typedPending || !isCommandLineVisible())
+        return;
+    m_typedPending = true;
+    m_typedBefore = before;
+    // Once it is all done: what it made may still be selected.
+    QTimer::singleShot(0, this, [this]() {
+        const QList<Production> was = m_typedBefore;
+        m_typedBefore.clear();
+        if (!m_typedPending)
+            return;
+        m_typedPending = false;
+        if (isCommandLineVisible())
+            showTyped(m_typedSaid.isEmpty() ? m_commander->typedChange(was, commandContext()) : m_typedSaid);
+        m_typedSaid.clear();
+    });
+}
+
+void ShowTreeView::saySelected(const QString &line)
+{
+    // Only the edit just made: with none, or typed, there is no line to come.
+    if (m_typedPending)
+        m_typedSaid = line;
+}
+
+QString ShowTreeView::renumberWords(int first, int start, int step)
+{
+    return (start == first ? QString() : QStringLiteral(" from %1").arg(start))
+           + (step == 1 ? QString() : QStringLiteral(" step %1").arg(step));
+}
+
+void ShowTreeView::showTyped(const QString &line, const QString &did)
+{
+    // Not a word this level (or this show) leaves out.
+    if (line.isEmpty() || ShowTreeCommand::levelHides(line.section(QLatin1Char(' '), 0, 0))
+        || (line.startsWith(QLatin1String("blocking ")) && !ShowFeatures::isOn(ShowFeatures::Blocking)))
+        return;
+    clearCommandError();
+    const QString link = QStringLiteral("<a href=\"typed:%1\">%1</a>").arg(line.toHtmlEscaped());
+    m_typedText = did.isEmpty() ? tr("Or type: %1").arg(link) : tr("%1. Or type: %2").arg(did.toHtmlEscaped(), link);
+    m_commandMsg->setText(m_typedText);
+    m_typedLine = line;
+}
+
+void ShowTreeView::clearTyped()
+{
+    if (m_typedLine.isEmpty())
+        return;
+    m_typedLine.clear();
+    // Not what has been said there since.
+    if (m_commandMsg->text() == m_typedText)
+        m_commandMsg->clear();
+}
+
 void ShowTreeView::slotTreeSelectionChanged()
 {
     if (m_reloading)
@@ -5940,13 +6023,8 @@ void ShowTreeView::slotTreeSelectionChanged()
         const QString placeholder = holds.isEmpty()
                 ? tr("Type a command (: from the tree) — e.g. Towers colour Blue dimmer 45, or help")
                 : holds;
-#ifdef QLC_AI_ASSIST
-        // AI Assist's hint ("or ask in plain words") stays on the end.
-        if (m_ai != nullptr)
-            m_ai->setBasePlaceholder(placeholder);
-        else
-#endif
-            m_command->setPlaceholderText(placeholder);
+        m_commandPlaceholder = placeholder;
+        showCommandAsking();
     }
     selectLayersLights();
     updateInspector();
@@ -6410,6 +6488,8 @@ void ShowTreeView::syncCueFollow()
 
 bool ShowTreeView::commitPendingCueEdits()
 {
+    if (m_several != nullptr && !m_inspectorUpdating)
+        m_several->commit();
     if (m_committingTimes || m_inspectorUpdating || m_pageCue == invalidId())
         return false;
     // What is typed and not yet read as a value counts too.
@@ -6612,6 +6692,13 @@ void ShowTreeView::updateInspector()
     if (kind == MoveNode)
     {
         showMovePage(cueId, m_tree->currentItem()->data(0, TargetRole).toUInt());
+    }
+    else if (kind == CueNode && cuesForOnePage().count() > 1)
+    {
+        // Several cues selected: one page for all of them.
+        m_several->setSimple(m_cueStudent);
+        m_several->setCues(cuesForOnePage());
+        m_pages->setCurrentWidget(m_several);
     }
     else if (kind == CueNode)
     {
@@ -9219,6 +9306,141 @@ void ShowTreeView::addSaveAsFormation(QMenu *m, quint32 cueId, quint32 layerId, 
     });
 }
 
+/****************************************************************************
+ * Copy Colour to Cues…: `copy Towers colour to 1.0.5 thru 1.0.8`, by mouse
+ ****************************************************************************/
+
+void ShowTreeView::addCopyLook(ContextMenu &menu, quint32 cueId, quint32 layerId, const Target &target,
+                               const QString &key, const QString &source)
+{
+    const Cue *c = m_st->cue(cueId);
+    if (c == nullptr || ShowTreeCommand::attributeWord(key).isEmpty())
+        return;
+    // Every selected layer of this cue that has it; the cue's own looks.
+    QList<quint32> layers;
+    bool set = false;
+    if (layerId == invalidId())
+        set = target.isEmpty() && c->look(key) != nullptr;
+    else
+        for (const QPair<quint32, quint32> &ref : isMulti(cueId, layerId)
+                                                      ? m_multi : QList<QPair<quint32, quint32>>({ qMakePair(cueId, layerId) }))
+            if (const Layer *l = ref.first == cueId ? c->layer(ref.second) : nullptr)
+                if (l->look(key) != nullptr)
+                {
+                    layers << l->id;
+                    set = true;
+                }
+    QAction *a = menu.add(ContextMenu::Edit, tr("Copy %1 to Cues…").arg(menuItemCase(keyLabel(key))), [this, cueId, layers, key]() {
+        copyLookToCues(cueId, layers, key);
+    }, QStringLiteral("stCopyLookTo"));
+    if (a == nullptr)
+        return;
+    a->setProperty(ContextMenu::placeOwnProperty(), true);  // this row's, not the palette's menu
+    a->setEnabled(set);
+    a->setToolTip(set ? tr("Sets this %1 in other cues too. It asks before it replaces one.").arg(keyLabel(key))
+                  : source.isEmpty() ? tr("It isn't set here, so there is nothing to copy")
+                                     : tr("It is set in cue %1, not here. Copy it from there.").arg(source));
+}
+
+void ShowTreeView::copyLookToCues(quint32 cueId, const QList<quint32> &layerIds, const QString &key,
+                                  const QString &cues, const QString &error)
+{
+    const Cue *c = m_st->cue(cueId);
+    const CueList *list = m_st->listOfCue(cueId);
+    if (c == nullptr || list == nullptr)
+        return;
+    QStringList on;
+    for (quint32 id : layerIds)
+        if (const Layer *l = c->layer(id))
+            on << (l->name.isEmpty() ? m_st->targetLabel(l->target) : l->name);
+    QWidget *box = new QWidget;
+    QVBoxLayout *v = new QVBoxLayout(box);
+    v->setContentsMargins(0, 0, 0, 0);
+    QLineEdit *line = new QLineEdit(cues, box);
+    line->setObjectName("stPickerCues");
+    line->setPlaceholderText(tr("Cue numbers, as 1.0.5 thru 1.0.8, 2.1"));
+    line->setAccessibleName(tr("Cues to copy it to"));
+    v->addWidget(line);
+    QLabel *why = new QLabel(error, box);
+    why->setObjectName("stPickerCuesWhy");
+    why->setWordWrap(true);
+    why->setVisible(!error.isEmpty());
+    why->setStyleSheet(StateColours::textStyle(StateColours::Warn));
+    v->addWidget(why);
+    openDockedPicker(on.isEmpty() ? tr("Copy the cue look %1 to").arg(keyLabel(key))
+                                  : tr("Copy %1 on %2 to").arg(keyLabel(key), on.join(QStringLiteral(", "))),
+                     box, line, [this, cueId, layerIds, key, line]() {
+        const QString to = line->text().trimmed();
+        QString no;
+        // It didn't do: the cues typed come back, with why.
+        if (!copyLookTo(cueId, layerIds, key, to, &no) && !no.isEmpty())
+            copyLookToCues(cueId, layerIds, key, to, no);
+    });
+}
+
+bool ShowTreeView::copyLookTo(quint32 cueId, const QList<quint32> &layerIds, const QString &key, const QString &cues,
+                              QString *why)
+{
+    QString no;
+    if (why == nullptr)
+        why = &no;
+    why->clear();
+    const CueList *list = m_st->listOfCue(cueId);
+    if (list == nullptr)
+        return false;
+    // As typed with this cue, and these layers, selected.
+    ShowTreeCommand::Context ctx = commandContext();
+    m_st->cueList(list->id, &ctx.production);
+    ctx.list = list->id;
+    ctx.cue = cueId;
+    ctx.section.clear();
+    ctx.layer = layerIds.value(0, invalidId());
+    ctx.layers.clear();
+    ctx.cues.clear();
+    QStringList words;
+    for (quint32 id : layerIds)
+    {
+        ctx.layers << qMakePair(cueId, id);
+        words << m_commander->layerWords(cueId, id);
+    }
+    if (words.contains(QString()))
+        words = { };                    // no words name one of them: those selected
+    const QString what = layerIds.isEmpty() ? QStringLiteral("cue look") : words.join(QStringLiteral(", "));
+    const QString said = QStringList({ QStringLiteral("copy"), what, ShowTreeCommand::attributeWord(key),
+                                       QStringLiteral("to"), cues.simplified() })
+                             .join(QLatin1Char(' ')).simplified();
+    static const QRegularExpression numbers(QStringLiteral("^(cue )?[\\dH][\\dH., ]*( thru [\\dH., ]+)*$"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    if (!numbers.match(cues.simplified()).hasMatch())
+    {
+        *why = tr("Type the cues by number: 1.0.5 thru 1.0.8, 2.1");
+        return false;
+    }
+    const QScopedValueRollback<bool> typing(m_inCommand, true);
+    clearTyped();
+    ShowTreeCommand::Result r = m_operations->runLine(said, ctx);
+    if (!r.question.isEmpty())
+    {
+        // The line's own question, and what a y there does.
+        m_commander->dropQuestion();
+        showCommandAsking();
+        if (!confirm(tr("Copy %1 to Cues").arg(menuItemCase(keyLabel(key))), r.question, QString(), tr("Replace")))
+            return false;
+        r = m_operations->runLine(said + QStringLiteral(" anyway"), ctx);
+    }
+    if (!r.ok)
+    {
+        *why = r.message;
+        return false;
+    }
+    // The line for what the mouse did, as after any menu action (UX-92).
+    if (isCommandLineVisible())
+        showTyped(said, r.message);
+    else
+        m_hint->setText(r.message);
+    return true;
+}
+
 /* What is set on a look row goes with a Delete that says what it takes and
    from where ("no delete effect", 2026-12-24): last in its menu, above the
    palette's own Delete Palette…, which takes it from the whole show. The same
@@ -9299,6 +9521,7 @@ void ShowTreeView::lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, co
         if (!onlyKey.isEmpty())
         {
             ContextMenu cm(menu);
+            addCopyLook(cm, cueId, layerId, target, onlyKey);
             addDeleteLook(cm, cueId, layerId, onlyKey);
             cm.finish();
         }
@@ -9637,7 +9860,10 @@ void ShowTreeView::fillAttributeMenu(QMenu *out, quint32 cueId, quint32 layerId,
     ContextMenu::fileAsPlace(&menu);
     ContextMenu cm(&menu);
     if (key != QLatin1String("Effect."))
+    {
+        addCopyLook(cm, cueId, layerId, target, key, source);
         addDeleteLook(cm, cueId, layerId, key, source);
+    }
     if (!rowTarget.isEmpty() && key != QLatin1String("Effect."))
         if (const CueList *list = m_st->listOfCue(cueId))
         {
@@ -12068,7 +12294,10 @@ bool ShowTreeView::renumberLevel(quint32 cueId, int start, int step, bool ask)
     QString why;
     const bool ok = m_st->renumberLevel(cueId, start, step, &why);
     if (ok)
+    {
         selectNode(cueId);
+        saySelected(QStringLiteral("renumber level") + renumberWords(1, start, step));
+    }
     else if (ask && !why.isEmpty())
         QMessageBox::information(this, tr("Renumber this level"), why);
     else if (!why.isEmpty())
@@ -12392,6 +12621,24 @@ QList<QPair<quint32, quint32>> ShowTreeView::selectedLayerRefs() const
     return out;
 }
 
+QList<quint32> ShowTreeView::cuesForOnePage() const
+{
+    QList<quint32> out;
+    int hits = 0;
+    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+        if ((*it)->isSelected() && (*it)->data(0, KindRole).toInt() == CueNode)
+        {
+            const quint32 id = (*it)->data(0, IdRole).toUInt();
+            const CueList *list = m_st->listOfCue(id);
+            if (list == nullptr)
+                continue;
+            out << id;
+            hits += list->looks ? 1 : 0;
+        }
+    const bool oneKind = hits == 0 || hits == out.count();
+    return oneKind && out.contains(currentCueId()) ? out : QList<quint32>();
+}
+
 bool ShowTreeView::setReleaseOnSelected(bool release)
 {
     const QList<QPair<quint32, quint32>> refs = selectedLayerRefs();
@@ -12642,8 +12889,7 @@ void ShowTreeView::fillLayerMenu(ContextMenu &menu, quint32 cueId, quint32 layer
             paste->setEnabled(!m_commander->clipboard.isEmpty());
         }
         if (place.duplicate)
-            menu.add(ContextMenu::Edit, tr("Duplicate %1 Layers").arg(n), place.duplicate,
-                     QStringLiteral("stDuplicateLayer"))
+            menu.add(ContextMenu::Edit, tr("Duplicate the Cue"), place.duplicate, QStringLiteral("stDuplicateLayer"))
                 ->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
         if (place.remove)
             menu.add(ContextMenu::Remove, tr("Delete %1 Layers").arg(n), place.remove, QStringLiteral("stDeleteLayer"))
@@ -13033,7 +13279,7 @@ void ShowTreeView::fillLayerMenu(ContextMenu &menu, quint32 cueId, quint32 layer
             paste->setEnabled(!m_commander->clipboard.isEmpty());
         }
         if (place.duplicate)
-            menu.add(ContextMenu::Edit, tr("Duplicate"), place.duplicate, QStringLiteral("stDuplicateLayer"))
+            menu.add(ContextMenu::Edit, tr("Duplicate the Cue"), place.duplicate, QStringLiteral("stDuplicateLayer"))
                 ->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
         const QString name = own->name;
         menu.add(ContextMenu::Edit, tr("Rename…"), [this, layerId, name]() {
@@ -13236,7 +13482,7 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
             place.cut = [this]() { cutSelection(); };
             place.copy = [this]() { copySelection(); };
             place.paste = [this]() { pasteClipboard(); };
-            place.duplicate = [this]() { duplicateSelection(); };
+            place.duplicate = [this]() { duplicateOrAddCue(); };
             place.remove = [this]() { slotDelete(); };
         }
         fillLayerMenu(menu, cueId, kind == LayerNode ? id : invalidId(), tracked, place);
@@ -13462,7 +13708,10 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         if (hit && single && m_st->hitScope(cueId, &hitCue) == HitScope::Cue)
         {
             QAction *tidy = menu.add(ContextMenu::Organise, tr("Renumber Hits"),
-                                     [this, hitCue]() { m_st->renumberHits(hitCue); }, QStringLiteral("stRenumberHits"));
+                                     [this, hitCue]() {
+                                         if (m_st->renumberHits(hitCue))
+                                             saySelected(QStringLiteral("renumber hits"));
+                                     }, QStringLiteral("stRenumberHits"));
             int next = 1;
             bool tidied = true;
             for (quint32 h : m_st->hitsAt(HitScope::Cue, hitCue))
@@ -14072,13 +14321,15 @@ QStringList ShowTreeView::alsoIn(quint32 functionId, quint32 cueId) const
  * Reusable layers and cues; Detach a list; Convert to tracking (P4)
  ****************************************************************************/
 
-bool ShowTreeView::confirm(const QString &title, const QString &text, const QString &details)
+bool ShowTreeView::confirm(const QString &title, const QString &text, const QString &details, const QString &yes)
 {
     if (m_confirm)
         return m_confirm(title, text, details);
     QMessageBox box(QMessageBox::Question, title, text, QMessageBox::Ok | QMessageBox::Cancel, this);
     if (!details.isEmpty())
         box.setInformativeText(details);
+    if (!yes.isEmpty())
+        box.button(QMessageBox::Ok)->setText(yes);
     return box.exec() == QMessageBox::Ok;
 }
 
@@ -17303,7 +17554,9 @@ bool ShowTreeView::duplicateWouldRestate(quint32 cueId) const
 bool ShowTreeView::duplicateOrAddCue()
 {
     const QList<quint32> cues = selectedCues();
-    const quint32 cueId = cues.count() == 1 && currentKind() == CueNode ? cues.first() : invalidId();
+    const bool layer = currentKind() == LayerNode || currentKind() == TrackedLayerNode;
+    const quint32 cueId = layer ? currentCueId()
+                                : cues.count() == 1 && currentKind() == CueNode ? cues.first() : invalidId();
     if (cueId == invalidId() || !duplicateWouldRestate(cueId))
         return duplicateSelection();
     const CueList *list = m_st->listOfCue(cueId);
@@ -17366,6 +17619,19 @@ bool ShowTreeView::duplicateOrAddCue()
 
 bool ShowTreeView::duplicateSelection()
 {
+    // From a layer, its cue: a cue has one layer on a group, so there is
+    // nowhere in it for a copy of the layer.
+    if (currentKind() == LayerNode || currentKind() == TrackedLayerNode)
+    {
+        const quint32 cueId = currentCueId();
+        const QList<quint32> made = m_st->pasteCues({ cueId }, cueId);
+        if (made.isEmpty())
+            return false;
+        selectNode(made.last());
+        const CueList *list = m_st->listOfCue(made.last());
+        m_hint->setText(tr("Duplicated as %1").arg(m_st->cueLabel(*list, list->indexOf(made.last()))));
+        return true;
+    }
     const ShowTreeCommand::Clipboard keep = m_commander->clipboard;
     const bool ok = copySelection() && pasteClipboard();
     m_commander->clipboard = keep;          // ⌘D leaves what ⌘C took
@@ -17396,12 +17662,17 @@ ShowTreeCommand::Context ShowTreeView::commandContext()
     if (currentKind() == SectionNode)
         ctx.section = m_tree->currentItem()->data(0, SectionRole).toString();
     ctx.layers = selectedLayerRefs();
+    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+        if ((*it)->isSelected() && (*it)->data(0, KindRole).toInt() == CueNode)
+            ctx.cues << (*it)->data(0, IdRole).toUInt();
     ctx.recentPalettes = recentPalettes();
     return ctx;
 }
 
 bool ShowTreeView::runCommand(const QString &line)
 {
+    const QScopedValueRollback<bool> typing(m_inCommand, true);
+    clearTyped();
     const ShowTreeCommand::Context ctx = commandContext();
 
 #ifdef QLC_AI_ASSIST
@@ -17411,10 +17682,35 @@ bool ShowTreeView::runCommand(const QString &line)
         if (m_commandHistory.isEmpty() || m_commandHistory.last() != line)
             m_commandHistory << line;
         m_historyAt = -1;
+        m_commander->dropQuestion();
+        showCommandAsking();
         return true;
     }
 #endif
-    ShowTreeCommand::Result r = m_operations->runLine(line, ctx);
+    // A part of the show that is off says so, as its hidden row can't.
+    const bool off = !ShowFeatures::isOn(ShowFeatures::Blocking)
+                     && line.trimmed().section(QLatin1Char(' '), 0, 0).compare(QLatin1String("blocking"), Qt::CaseInsensitive) == 0;
+    ShowTreeCommand::Result r;
+    if (off)
+        r.message = tr("Blocking is off for this show. Turn it on in View ▸ Workspace ▸ Tabs & Features….");
+    else
+        r = m_operations->runLine(line, ctx);
+    showCommandAsking();
+    if (!r.question.isEmpty())
+    {
+        // Nothing ran: it would replace something. The next line is the
+        // answer (slotCommandEntered() empties this one).
+        m_suggestedFrom.clear();
+        clearCommandError();
+        m_commandMsg->setText(tr("%1 Type y to replace it, n to leave it.").arg(r.question));
+        QPalette pal = m_commandMsg->palette();
+        pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
+        m_commandMsg->setPalette(pal);
+        if (!r.answer && (m_commandHistory.isEmpty() || m_commandHistory.last() != line))
+            m_commandHistory << line;
+        m_historyAt = -1;
+        return false;
+    }
     // One line (docs/design/AI_ASSIST.md section 7): a line that isn't a
     // command is spell-checked here first, then (AI Assist on, Design) asked
     // of the assistant with the parser's error. Neither runs anything.
@@ -17425,7 +17721,7 @@ bool ShowTreeView::runCommand(const QString &line)
         ShowLevel::instance()->offer(r.levelKey, r.message);
         return false;
     }
-    if (!r.ok && r.help.isEmpty() && !r.needsQuotes)
+    if (!off && !r.ok && r.help.isEmpty() && !r.needsQuotes && !r.answer)
     {
         bool sent = false;
         if (oneLineFallback(line, ctx, &r, &sent))
@@ -17437,7 +17733,7 @@ bool ShowTreeView::runCommand(const QString &line)
         }
     }
     m_suggestedFrom.clear();
-    m_commandMsg->setText(r.message);
+    showResult(r);
     // A palette made or named for editing: in the Look Editor, and shown
     // in the Library (R2).
     if (r.ok && r.editPalette != QLCPalette::invalidId() && m_doc->palette(r.editPalette) != nullptr)
@@ -17451,6 +17747,57 @@ bool ShowTreeView::runCommand(const QString &line)
         m_commandHelp->setHtml(r.help);
         m_commandHelp->show();
     }
+    if (!r.ok)
+        return false;
+
+    if (!r.answer && (m_commandHistory.isEmpty() || m_commandHistory.last() != line))
+        m_commandHistory << line;
+    m_historyAt = -1;
+    // W3: `wb`: the cue (and its layer) in the Workbench, docked here.
+    if (r.openWorkbench)
+        return openInWorkbench(r.context.cue, r.layer);
+    // Where the command leaves the selection: its layer, cue or list (or,
+    // acting on the layers selected, as it was).
+    if (r.keepSelection)
+        return true;
+    if (r.context.cues.count() > 1)
+    {
+        // cue 1.0.5 thru 1.0.8: every one of them.
+        selectCues(r.context.cues);
+        return true;
+    }
+    if (r.layer != invalidId() && r.context.cue != invalidId())
+        selectNode(r.layer, r.context.cue);
+    else if (r.context.cue != invalidId())
+        selectNode(r.context.cue);
+    else if (r.context.list != invalidId())
+        selectNode(r.context.list);
+    else if (r.context.production != invalidId() && r.context.production != ctx.production)
+        selectNode(r.context.production);
+    return true;
+}
+
+bool ShowTreeView::isCommandAsking() const
+{
+    return m_commander->isAsking();
+}
+
+void ShowTreeView::showCommandAsking()
+{
+    if (m_commander->isAsking())
+        m_command->setPlaceholderText(tr("y or n"));
+#ifdef QLC_AI_ASSIST
+    // AI Assist's hint ("or ask in plain words") stays on the end.
+    else if (m_ai != nullptr)
+        m_ai->setBasePlaceholder(m_commandPlaceholder);
+#endif
+    else
+        m_command->setPlaceholderText(m_commandPlaceholder);
+}
+
+void ShowTreeView::showResult(const ShowTreeCommand::Result &r)
+{
+    m_commandMsg->setText(r.message);
     QPalette pal = m_commandMsg->palette();
     pal.setColor(QPalette::WindowText, r.ok ? palette().color(QPalette::WindowText) : QColor(Qt::red));
     m_commandMsg->setPalette(pal);
@@ -17461,26 +17808,67 @@ bool ShowTreeView::runCommand(const QString &line)
         if (!r.ok)
             m_commandMsgTimer->start();
     }
+}
+
+bool ShowTreeView::runForCues(const QString &line, const QList<quint32> &cues)
+{
+    const CueList *list = cues.isEmpty() ? nullptr : m_st->listOfCue(cues.first());
+    if (list == nullptr)
+        return false;
+    const QScopedValueRollback<bool> typing(m_inCommand, true);
+    clearTyped();
+    ShowTreeCommand::Context ctx = commandContext();
+    ctx.list = list->id;
+    ctx.cue = cues.first();
+    ctx.cues = cues;
+    ctx.layer = invalidId();
+    ctx.layers.clear();
+    const ShowTreeCommand::Result r = m_operations->runLine(line, ctx);
+    showResult(r);
+    m_several->say(r.ok ? QString() : r.message);
     if (!r.ok)
         return false;
-
     if (m_commandHistory.isEmpty() || m_commandHistory.last() != line)
         m_commandHistory << line;
     m_historyAt = -1;
-    // W3: `wb`: the cue (and its layer) in the Workbench, docked here.
-    if (r.openWorkbench)
-        return openInWorkbench(r.context.cue, r.layer);
-    // Where the command leaves the selection: its layer, cue or list (or,
-    // acting on the layers selected, as it was).
-    if (r.keepSelection)
-        return true;
-    if (r.layer != invalidId() && r.context.cue != invalidId())
-        selectNode(r.layer, r.context.cue);
-    else if (r.context.cue != invalidId())
-        selectNode(r.context.cue);
-    else if (r.context.list != invalidId())
-        selectNode(r.context.list);
+    if (isCommandLineVisible())
+        showTyped(line, r.message);
     return true;
+}
+
+void ShowTreeView::selectCues(const QList<quint32> &cues)
+{
+    if (cues.isEmpty() || !selectNode(cues.first()))
+        return;
+    for (quint32 id : cues)
+        if (QTreeWidgetItem *item = findItem(id, invalidId()))
+            item->setSelected(true);
+}
+
+bool ShowTreeView::runDuplicate(const QString &line)
+{
+    const QScopedValueRollback<bool> typing(m_inCommand, true);
+    clearTyped();
+    m_commander->dropQuestion();        // a copy's before it: another line leaves it
+    showCommandAsking();
+    const quint32 cueId = currentCueId();
+    const bool made = duplicateOrAddCue();
+    const quint32 now = currentCueId();
+    if (made && (m_commandHistory.isEmpty() || m_commandHistory.last() != line))
+        m_commandHistory << line;
+    m_historyAt = -1;
+    const CueList *list = m_st->listOfCue(now);
+    m_commandMsg->setText(!made || now == cueId || list == nullptr
+                              ? tr("Not duplicated: nothing changed.")
+                              : QStringLiteral("✓ %1").arg(tr("%1 after %2").arg(m_st->cueLabel(*list, list->indexOf(now)),
+                                                                                 m_st->cueNumber(*list, list->indexOf(cueId)))));
+    QPalette pal = m_commandMsg->palette();
+    pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
+    m_commandMsg->setPalette(pal);
+    m_commandMsgError = false;
+    if (m_commandMsgTimer != nullptr)
+        m_commandMsgTimer->stop();
+    return made;
 }
 
 bool ShowTreeView::oneLineFallback(const QString &line, const ShowTreeCommand::Context &ctx,
@@ -17540,7 +17928,11 @@ bool ShowTreeView::oneLineFallback(const QString &line, const ShowTreeCommand::C
 
 void ShowTreeView::slotCommandEntered()
 {
-    if (runCommand(m_command->text()))
+    // dup: ⌘D's, with its question in a tracking list (+ Cue or a copy).
+    const QString line = m_command->text();
+    const bool asks = line.trimmed().compare(QLatin1String("dup"), Qt::CaseInsensitive) == 0
+                      && selectedCues().count() < 2 && duplicateWouldRestate(currentCueId());
+    if ((asks ? runDuplicate(line) : runCommand(line)) || m_commander->isAsking())
         m_command->clear();
 }
 
@@ -17622,29 +18014,18 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
         // ? typed first: the syntax shows (the ? stays: Return runs help).
         if (ke->text() == QLatin1String("?") && m_command->text().trimmed().isEmpty())
             setCommandSyntaxShown(true);
-        if (ke->key() == Qt::Key_Tab)
+        // Tab, and the list it opens over the line (↑ ↓ Esc while it is there).
+        // While a copy waits for its y or n, the question stays in sight.
+        const bool asking = m_commander->isAsking();
+        if (asking && m_command->text().isEmpty() && (ke->key() == Qt::Key_Tab || ke->key() == Qt::Key_Backtab))
+            return true;
+        if (m_completer->keyPress(ke))
         {
-            // Tab completes the word instead of moving focus; again, the
-            // next of several matches.
-            ShowTreeCommand::Context ctx;
-            for (QTreeWidgetItem *item = m_tree->currentItem(); item != nullptr; item = item->parent())
-                if (item->data(0, KindRole).toInt() == ProductionNode)
-                    ctx.production = item->data(0, IdRole).toUInt();
-            ctx.list = currentListId();
-            ctx.cue = currentCueId();
-            QStringList options;
-            int current = -1;
-            m_command->setText(m_commander->tab(m_command->text(), ctx, &options, &current));
-            QStringList shown;
-            const int from = current < 10 ? 0 : current - 9;
-            for (int i = from; i < options.count() && shown.count() < 10; ++i)
-                shown << (i == current ? QStringLiteral("[%1]").arg(options.at(i)) : options.at(i));
-            if (options.count() > from + shown.count())
-                shown << tr("+%1 more").arg(options.count() - from - shown.count());
-            m_commandMsg->setText(options.count() > 1 ? shown.join(QStringLiteral(" · ")) : QString());
-            QPalette pal = m_commandMsg->palette();
-            pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
-            m_commandMsg->setPalette(pal);
+            if (!asking)
+            {
+                clearCommandError();
+                m_commandMsg->clear();
+            }
             return true;
         }
         if (ke->key() == Qt::Key_Escape)
@@ -17662,6 +18043,13 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
             if (m_ai != nullptr && m_ai->cancel())
                 return true;
 #endif
+            // A copy that asked first: Esc is a no.
+            if (m_commander->isAsking())
+            {
+                m_command->clear();
+                runCommand(QStringLiteral("n"));
+                return true;
+            }
             // The help first, then back to the tree.
             if (m_commandHelp->isVisible())
                 m_commandHelp->hide();

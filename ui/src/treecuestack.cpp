@@ -941,7 +941,7 @@ void TreeCueStack::fillLayerMenu(QMenu *out, int layer)
         place.cut = inTree(&ShowTreeView::cutSelection);
         place.copy = inTree(&ShowTreeView::copySelection);
         place.paste = inTree(&ShowTreeView::pasteClipboard);
-        place.duplicate = inTree(&ShowTreeView::duplicateSelection);
+        place.duplicate = inTree(&ShowTreeView::duplicateOrAddCue);
         place.remove = [this, layer]() { removeLayers({ layer }); };
     }
     m_view->fillLayerMenu(menu, m_cue, lid, lid == ShowTree::invalidId() ? t : Target(), place);

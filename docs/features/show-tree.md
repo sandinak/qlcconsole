@@ -2006,7 +2006,9 @@ keeps your answer; **Settings** (⌘,) → **General** → **Show Tree** →
 **Duplicate in a tracking list** changes it (Ask, + Cue or Duplicate).
 It isn't asked where a new cue would play differently (after a Cue-only
 cue, or one that releases a layer), in a Non-tracking list, for hits,
-sub-cues or several cues, and typed `dup` never asks.
+sub-cues or several cues. Typed `dup` asks the same way. On a **layer**,
+Duplicate, ⌘D and `dup` duplicate its cue: a cue has one layer on a group,
+so there is nowhere in it for a second one.
 
 **What a copy shares.** Duplicate, Copy / Paste (cues, layers, hits, lists,
 productions) and Unlink here give the copy its *own* one-off values (a
@@ -2054,6 +2056,66 @@ tree's right-click menu (**Cut**, **Copy**, **Paste After This layer** /
 same groups, so they track as any cue's own do; includes come only within the
 same list. One undo step per paste. In the command line and the page's
 fields, ⌘C and ⌘V copy text as usual.
+
+**Copying one thing onto another.** Typed, one line says from where and to
+where, and nothing has to be selected first:
+
+- **`copy cue 1.0.2 to 1.0.5`** gives 1.0.5 the layers, looks and times of
+  1.0.2. It keeps its own number, name, notes and place. `to 1.0.5 thru
+  1.0.8` or `to 1.0.5, 2.1` does several. If no cue has the number yet, the
+  copy becomes a new cue there, with the name.
+- **`copy layer Towers to 1.0.5`** puts the selected cue's Towers layer in
+  that cue (`from 1.0.2` takes it from another one).
+- **`copy Towers colour to 1.0.5 thru 1.0.8`** copies one look only, or
+  several: `copy Towers colour dimmer to …`.
+- **`copy Towers to Steps`** makes Steps look like Towers in the selected
+  cue.
+- **`copy list "Act 1" to "Act 2"`** and **`copy production "Fall" to
+  "Spring"`** copy the whole thing with everything in it. A name nothing has
+  yet makes a new one. `copy list "Act 1" to production "Spring"` puts a copy
+  of the list there.
+- **`copy song "Opener" to "Finale"`** puts the cues of one song in place of
+  another's, numbered in it. Finale keeps its number, its name and its start
+  time. A name no song has makes a new song at the end, and `to list "Act 2"`
+  copies the song into another cue list.
+- **`copy 1.1.2.H1 to 1.1.4`** (or `copy hit "Stab" to 1.1.4`) gives another
+  cue the same hit. Onto a hit (`to 1.1.4.H1`) it takes that one's place.
+- **`copy times 1.0.2 to 1.0.5 thru 1.0.8`** copies only how the cue goes: its
+  fades, their curve and its hold. The looks stay.
+
+When what you copy onto already has something in it, the line **asks first**
+and says what would go: *Replace 1.0.5 Verse? It has 3 layers. It keeps its
+number and name.* Type
+**`y`** to replace it, or **`n`** (or Esc) to leave it. Typing any other
+command leaves it too. A line that ends in **`anyway`** doesn't ask. Each is
+one undo step.
+
+By mouse, right-click a look of a layer → **Copy Colour to Cues…** (or
+Dimmer, Aim, …) and give the cue numbers. It asks the same question, and the
+line under the tree shows what you could have typed.
+
+**Replacing a palette.** **`replace Blue with Navy 1.0.1 thru 1.0.9`** puts
+Navy wherever those cues use Blue. `replace Blue with Navy` does the selected
+cue and `replace Blue with Navy list` the whole cue list. The palettes
+themselves don't change. The line says how many looks it changed.
+
+**Moving and trading places.** **`move layer Towers to 1.0.5`** takes the layer
+out of the selected cue and puts it in that one (or on other lights: `move
+layer Towers to Steps`). It asks first, as a copy does, when it would take
+another's place.
+
+**`swap 1.0.2 1.0.5`** makes two cues trade places. Each goes where the other
+was with its name, looks, times, notes, sub-cues and hits. The numbers, the
+song names and the times on the clock stay where they are. **`swap Towers
+Steps`** makes two groups trade looks in the selected cue; put cue numbers or
+`list` at the end to do it in those cues or in the whole cue list. When a name
+has several words, say `with` between the two: `swap Towers with Back to
+Front`. Nothing is lost in a swap, so it doesn't ask.
+
+**With several cues selected**, `replace` and `swap Towers Steps` do all of
+them, and `copy Towers from 1.0.2` puts the layer in each. With two selected,
+`swap` alone makes them trade places. A copy that leaves out where it is from
+(`copy to 1.0.5`) needs one cue selected, and says so.
 
 **Dragging a layer.** Press on a layer row and drag it: onto a **cue**, a
 sub-cue or a **hit** row it joins that cue, at the end; onto another **layer
@@ -2713,6 +2775,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 - **Getting to it.** It never takes the keyboard by itself: click it, or
   press **:** in the tree. **Esc** goes back to the tree.
 - **Running a command.** **Enter** runs it. **↑ ↓** recall earlier commands.
+- **Tab shows what can come next** and completes the word
+  ([Tab completion](#tab-completion)).
 - **The syntax, when you want it.** The lines that sum up the words are
   folded away. Show them with the **?** button beside the line, with **?**
   typed first in the line, or with **F1** while the line has the
@@ -2742,11 +2806,24 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   work.
 - **Where it acts.** A command acts on the cue (and cue list) selected in
   the tree, and leaves the selection on what it made or touched.
+- **Several cues at once.** Select them in the tree, or name them first:
+  `cue 1.0.5 thru 1.0.8`. The words then act on every one of them, as the
+  right-click menu does, in one undo step ([below](#several-cues-at-once)).
+- **It shows the line for what the mouse did.** Skip three cues from the
+  right-click menu and the line says *Or type: skip 1.0.5 thru 1.0.7*; drag a
+  cue, set a fade on its page or drop a palette on a layer, and it says the
+  words for that. Click them to put them in the line, to run again or change.
+  It says nothing when no single line does all of it, and nothing about what
+  you typed yourself.
+- **Click what you'd type next.** While a command is half typed, a click
+  puts a name in it ([below](#clicks-into-a-half-typed-command)).
 
 | Type | Does |
 |---|---|
 | `production "Corporate Gig"` | Selects that production, or makes it |
 | `production "Corporate Gig" current` · `production current` · `production none` | Makes it (or the selected one) the **current production**, or none |
+| `production rename "Spring Gala"` · `production "Fall" rename "Spring"` | The selected production's name, or that one's |
+| `numbering show.part.iteration` · `numbering hundreds` · `numbering free` · `numbering none` | The production's **Numbering**: how its cues are numbered, and so its songs |
 | `main` | Makes the selected list its production's main list |
 | `list "01-Opener"` | Selects that cue list, or makes a new **Tracking** one in the selected production |
 | `cue 1.0.1 "Verse"` | Selects cue 1.0.1, or makes it in number order. Renames it if the name differs |
@@ -2771,10 +2848,12 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `renumber 0.0.3 to 0.0.5` · `renumber to 0.0.5` | Gives a cue (none named: the selected one) another number, and its place in the list. A number another cue has is refused |
 | `move 0.0.3 after 0.0.7` · `move 0.0.3 thru 0.0.5 before 1.0.1` · `move after 0.0.7` | Moves cues as a drag does: numbered to fit where they land |
 | `renumber song` · `renumber song from 10 step 5` | **Renumber Song**: the selected song (its row, or a cue in it) from 1 by 1, or as you say |
+| `renumber level` · `renumber level from 10 step 5` · `renumber hits` | **Renumber This Level**: the cues at the selected cue's level, the same way; the selected cue's hits **H1**, **H2**, **H3** in order |
 | `cue 4.2` | Selects sub-cue 4.2 (when no main cue has that number) |
 | `inline` | The selected sub-cue becomes a main cue of the list, right after its cue; the sub-cues after it stay ([Sub-cue ↔ main cue](#sub-cue--main-cue)) |
 | `sub of` · `sub of 4` | The selected cue becomes the last sub-cue of the cue before it, or of cue 4 |
 | `track` · `block` · `cueonly` · `default` | Sets the selected cue's mode (`default` = List default). Also works after `cue …`: `cue + "Out" block` |
+| `track list` · `block list` | The cue list's own **Mode**: Tracking, or Non-tracking (each cue plays on its own) |
 | `base` | Makes the selected cue the base cue |
 | `Towers colour Blue dimmer 45` | The cue's layer on Towers (made if needed; a grey one is brought in), then its looks |
 | `Towers USTs dimmer 100` | **One** layer on both, as a drop of both does |
@@ -2782,26 +2861,38 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `Towers, USTs dimmer 100` | A layer **each**, as an ⌥-drop does |
 | `Movers/Front/Spots colour Red` | A group by its folder path |
 | `T1-CW colour Red` | A fixture by name works as a group does |
-| `cue look colour Red` | A cue look |
+| `cue look colour Red` · `colour Red` | A cue look. The short one works while a cue's row is selected (with layers selected it sets them) |
+| `cue 1.0.5 thru 1.0.8` · `cue 1.0.5, 1.0.7` | Selects those cues, for the lines that follow |
+| `cue 1.0.5 thru 1.0.8 Towers dimmer 50` · `cue 1.0.5 thru 1.0.8 fade 3` | Does what follows in each of those cues, and leaves the selection where it was ([Several cues at once](#several-cues-at-once)) |
+| `update Towers dimmer 50` · `update dimmer 50` | **Update Cue**: changes the value in the cue that set it, not in this one, and says which cue that was. The short one is for the layer selected |
 | `Steps effect Sinelon colour Red` | An effect, and its own colour |
+| `Steps effect speed 2` · `Steps effect Sinelon speed 2 size 40` | An effect's settings, by the names on its rows, for this cue only (it becomes the cue's own). `default` puts one back. A rate can be typed as the time one cycle takes: `speed 2s` |
+| `palette Sinelon speed 2 runs once` | The same on the effect's palette: every cue that plays it, and it says which. `runs loop`, `once` or a number |
 | `Towers gobo none` (or `off`) | None: off here |
 | `Towers gobo clear` | Clear: inherit again (`effect none` / `clear` covers every effect there) |
 | `Steps colour #33aa55` | Reuses the palette that plays exactly that, else makes one ([how](#values-you-pick-or-type)) |
 | `Steps dimmer 45` (or `45%`) | The same for a level, 0–100 |
 | `function Haze look, House lights` | Functions played as they are, a layer each |
 | `release Towers` · `release Haze look` | Turns Release on, or off again, on the layer of those groups, or on the ▣ layer playing that function |
+| `bring Towers` · `starthere Towers` | On a layer the cue carries in (a grey row): **Bring Into This Cue**, or **Start Here Instead**, which says the cues that no longer have it |
+| `split` · `split Towers USTs` · `merge` · `merge Towers, USTs` | **Split Layer** (one per group) and **Merge Layers**: the layers selected, or the ones named |
 | `add USTs` · `add USTs to Towers` | Puts a group, set or fixture **into a layer** the cue has: the selected one, or the one on the groups after `to`. Its looks stay |
 | `remove USTs` · `remove USTs from Towers USTs` | Takes it out again; the layer's last group stays (`delete layer` takes the layer) |
-| `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layer (else the selected cue), always the selected cue, or the cues named. As ⌫ does, it doesn't ask: Undo brings them back |
+| `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As ⌫ does, it doesn't ask: Undo brings them back |
 | `delete layer` · `delete layer Towers` · `delete layer Towers, Haze look` | Deletes the selected layer, or the selected cue's layers on those groups or playing that function |
 | `note Wait for the bow` · `note 0.0.3 "Wait for the bow"` · `note ""` | The cue's **note**, in place of the one it has; `""` takes it away. A cue named needs the text in quotes |
+| `note list "Keep it dark"` · `note song "Cold open"` | The selected cue list's **Notes**, or its song's |
 | `target Announcer to DSC` · `target Announcer to Podium` · `to home` · `to off stage` | The selected cue moves that [stage target](#target-moves) there, to a stage area or a mark of the show, and it stays until a cue moves it again. The line says how many cues change |
 | `needswork` · `needswork 0.0.3 thru 0.0.5` · `needswork off` | Marks cues **Needs work**, or clears it |
+| `blocking Apron number` · `blocking default` · `blocking track` | The selected cue's **Blocking**: one of the show's, Default, or the cue before's. Cues can be named after it, as after every setting below: `blocking Apron number 0.0.3 thru 0.0.5` |
+| `fast` · `fast off` · `mix` · `mix off` · `venuefocus` · `venuefocus off` · `anchor` · `anchor off` | The cue page's ticks: **Fast: Next GO Never Held**, **Overlapping layers mix**, **Make this a venue focus cue**, a timecode **Anchor** |
+| `call House standby "House to half" go "House half"` · `call House none` | What that [crew station](show-control.md#crew-calls) is told at the cue. The part you don't type stays as it was |
 | `include 0.0.3` | Includes that cue; again, takes it out |
 | `skip 0.0.3` · `skip 0.0.3 thru 0.0.5` · `skip 0.0.3, 0.0.7` · `skip` | **Skips** those cues (none named: the selected one); [Skipping cues](#skipping-cues) |
 | `unskip 0.0.3` · `unskip 0.0.3 thru 0.0.5` · `unskip` | Puts them back: GO plays them again |
 | `timeline play from "Song 1"` · `timeline play "Main Show" from 1:23` · `timeline stop` · `timeline jump Finale` · `timeline none` | What the selected cue does to the Show timeline as it goes on: plays it (from a marker, song or time), stops it, or jumps to a marker and plays on; `none` takes it away ([Cues on the Show timeline](shows.md#cues-on-the-show-timeline)) |
 | `timeline follow` · `timeline follow off` | The selected list follows the Show timeline's playhead (Follow timecode, from the Show timeline), or stops following |
+| `timecode follow` · `timecode follow off` | The selected list follows the incoming timecode (**Follow timecode**), or stops following |
 | `mib on list` · `mib off list` · `mib show list` · `mib` | The list's **Move in black**: on or off whatever the show says, or the show's again; alone, says what it is ([Move in black](#move-in-black)) |
 | `nomib 0.0.3` · `nomib 0.0.3 thru 0.0.5` · `allowmib 0.0.3` | **Don't move in black into** those cues (none named: the selected one); `allowmib` takes it away |
 | `record` | Record as new cue, as the button does (your setting, or it asks) |
@@ -2813,23 +2904,70 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `Towers aim DS-Edge spread 0 group pairs cross mirror` | A line aim and its settings |
 | `cue look spread +5` | The cue's Spread: reaches the layers aiming at a line |
 | `name "Hero"` · `name ""` | Names the selected layer (else the cue); "" = automatic |
-| `copy` · `copy cue 1.0.2` · `copy layer Towers` · `paste` | Copy and paste, as ⌘C / ⌘V |
+| `copy` · `copy cue 1.0.2` · `copy layer Towers` · `paste` | Copy and paste, as ⌘C / ⌘V: every cue selected, else every layer |
+| `cut` | Cuts the selected layers, as ⌘X: `paste` moves them into the selected cue |
+| `copy cue 1.0.2 to 1.0.5` · `copy cue 1.0.2 to 1.0.5 thru 1.0.8` | [Copies that cue onto another](#record-and-duplicate): its layers, looks and times. A number no cue has makes a new cue. It asks before it replaces anything: `y` or `n` |
+| `copy layer Towers to 1.0.5` · `copy layer Towers from 1.0.2 to 1.0.5 thru 1.0.8` | A layer into other cues, from the selected cue or the one after `from` |
+| `copy Towers colour to 1.0.5 thru 1.0.8` · `copy cue look colour to 1.0.5` | One look only (or several), into other cues |
+| `copy Towers to Steps` | Steps looks like Towers in the selected cue |
+| `copy list "Act 1" to "Act 2"` · `copy list "Act 1" to production "Spring"` · `copy production "Fall" to "Spring"` | A whole cue list or production onto another, or to a new name |
+| `copy song "Opener" to "Finale"` · `copy song "Opener" to list "Act 2"` | A song's cues in place of another's, as a new song (a name no song has), or into another cue list |
+| `copy 1.1.2.H1 to 1.1.4` · `copy hit "Stab" to 1.1.4 thru 1.1.6` · `copy 1.1.2.H1 to 1.1.4.H1` | A hit, to other cues or onto another hit |
+| `copy times 1.0.2 to 1.0.5 thru 1.0.8` | Only the cue's fades, their curve and its hold |
+| `move layer Towers to 1.0.5` | The layer goes from the selected cue into that one. It asks before it takes another's place |
+| `swap 1.0.2 1.0.5` · `swap` | [Two cues trade places](#record-and-duplicate); the numbers stay. Alone: the two selected |
+| `swap Towers Steps` · `swap Towers Steps 1.0.1 thru 1.0.9` · `swap Towers Steps list` | Two groups trade looks: in the selected cue, in those cues, or in the whole list |
+| `… anyway` · `y` · `n` | Doesn't ask · answers what the line asked: replace it, or leave it as it is |
+| `replace Blue with Navy` · `replace Blue with Navy 1.0.1 thru 1.0.9` · `replace Blue with Navy list` | Another palette wherever this one is used: in the selected cue, in those cues, or in the whole list |
 | `reusable` · `reusable "Back Wash"` | **Make reusable**: the selected layer (else the cue), named as given |
 | `use Back Wash` | A use of that reusable: a layer in the selected cue, or (a reusable cue) a cue after it |
 | `unlink` | **Unlink Here**: the selected layer (else cue) keeps what it is, as its own |
 | `detach` · `detach list` | The selected layer to a plain scene; the selected list to a plain chaser |
 | `convert` · `convert apply` | **Convert to Tracking**: what would change, in the help pane; then do it |
+| `tidy` | **Tidy Repeats** on the selected list: it plays as before |
+| `replay` | **Replay** of the selected cue, layer or hit |
 | `palette colour "Amber 2" #ffb000` · `palette dimmer "Half" 50 in "Levels"` | A **new palette** of that type (colour, dimmer, position, aim, beam, gobo, zoom, shutter, strobe, effect), valued and filed if you say so; it opens in the Look Editor |
 | `palette Amber rename "Amber 3"` · `move "01-Song"` · `move none` · `dup` · `edit` | Rename, file in a folder (or none), duplicate, open in the Look Editor |
 | `palette Amber delete` · `delete anyway` | Delete: refused while something uses it (it says what), unless `anyway` — then every use is cleared with it (Undo puts them back) |
 | `palette folder "01-Song"` · `rename "02-Song"` · `delete` | A palette folder: new, renamed, deleted (what is in it moves up) |
+| `hit folder "Stings"` · `rename "Big Stings"` · `delete` | A folder of hits, the same way; `hit "Stab" in "Stings"` files a hit in it |
 | `hit "Stab"` · `hit "Stab" in "Stings"` · `hit "Slam" for cue 2.3` · `hit "Slam" for list` | Selects that **hit** of the production, or makes it (and the Hits section); `in` files it. `for cue 2.3` makes it a hit for that cue (it may fire only while that cue is live; the cue must exist in the selected list, else the line says so), `for list` one for the selected list; neither takes a folder. Then set its layers as on a cue (`look` still works) |
+| `override` · `override off` · `subgo` · `subgo off` | The selected hits: **Override**, and whether **Sub GO** fires them in turn |
 | `1.1.2.H1` · `hit 1.1.2.H1` · `hit H1` | Selects a **cue's hit by its number** in the selected list; **H1** alone is the selected cue's (with none selected, the cue on stage's). A number that isn't there says so and makes nothing. It works where a cue number does: `1.1.2.H1 rename Ahhh`, `note 1.1.2.H1 "on the breath"`, `delete H2`, `renumber 1.1.2.H3 to H1` |
 | `vcpage` | **Make VC Page** for the hits where the selected hit lives, or its folder (else the production's own hits) |
 | `adopt "Old Busk"` | **Adopt as a Hit**: a scene becomes a hit |
 | `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)) |
-| `dup` · `undo` · `redo` | As Duplicate (⌘D), Undo and Redo (one history with the palettes, [Undo](#undo)) |
+| `dup` · `undo` · `redo` | As Duplicate (⌘D) of every cue selected, Undo and Redo (one history with the palettes, [Undo](#undo)) |
 | `help` · `help spread` · `?` | The language, with examples (see below) |
+
+### Several cues at once
+
+Select cues in the tree (⇧-click, ⌘-click), or type `cue 1.0.5 thru 1.0.8`
+(`cue 1.0.5, 1.0.7` for cues apart), and the next lines act on all of them:
+`fade 3`, `hold 4`, `curve smooth`, `track`, `block`, `cueonly`, `skip`,
+`delete`, `copy`, `dup`, `nomib`, `needswork`, `textcolour red`. They stay
+selected for the line after. The same words work right after the cues, with
+nothing selected first: `cue 1.0.5 thru 1.0.8 skip`.
+
+**One look in all of them:** `cue 1.0.5 thru 1.0.8 Towers dimmer 50` sets the
+Towers' level in each, as if you had typed it cue by cue. In a tracking list
+it is set only where it has to be: the first cue sets it, a cue that had its
+own value for it is changed, and the others track it, so a later change to
+the first cue still reaches them. The line says which cues set it, and when
+the value tracks on into the cue after the last.
+
+A word that is one cue's by nature (`note`, `renumber`, `name`, `timecode`,
+`record`) says so and changes nothing.
+
+**With the mouse:** with several cues selected, the page beside the tree is
+for all of them. It has their **fades** and curve, what the next cue waits
+for (**GO**, or **Auto-follow after** a time), **Mode**, **Skip** and
+**Don't move in black into them**. A field reads *mixed* where the cues
+don't agree, and leaves them alone until you set it. **One look** at the
+bottom puts a look on a group in every one of them: pick the group, the
+attribute and the look, then **Set in All 4**. Each change is the line you
+could have typed, which the command line then shows, and one undo step.
+Several hits selected have a page too, with their fades and Hold.
 
 **Names** are the Library's (groups, fixtures, palettes, functions), matched
 whole and ignoring case; the longest name that fits wins. A name with spaces
@@ -2843,6 +2981,35 @@ with another name or holds a `,` or `+`.
 `frost` and `iris` (all Focus / Frost / Iris); `strobe` (Shutter); `fx`
 (effect); `fn` (function); `grouping`; `cue-only`; `cue new`; `pal`
 (palette); and `layer` before a group.
+
+### Clicks into a half-typed command
+
+Type `skip ` and click a cue in the tree: the line reads `skip 1.0.3`. While
+the line has text and the keyboard is in it, a click names a thing instead of
+selecting it, so the cue you are editing stays selected and stays on stage.
+With nothing typed, every click does what it always did.
+
+| Click | In the line |
+|---|---|
+| A cue, a hit, a song, a cue list, a production | Its number or name |
+| A layer, in the tree | The layer, else its groups, else its cue: whichever the command can take |
+| A group, light, palette, function, reusable, target or blocking, in the Library | Its name. A palette after a group brings its own word: `Towers`, then a click on Blue, is `Towers colour Blue` |
+| Another one straight after | Takes the first one's place |
+| **⇧-click** another cue | `thru` it. An earlier cue starts the run instead |
+| **⌘-click** another cue (Ctrl on Windows and Linux) | `, ` and that one too |
+
+The line's ground is tinted while clicks go in it, and what can't go there
+next is faint. Clicked all the same, it says what the command needs: *This
+needs a cue. Esc stops.* **Enter** runs the line; **Esc**, or a click
+anywhere but the tree and the Library, and clicks select again. A drag, a
+double-click, a right-click and the arrows that open a row work as ever.
+
+A board does it too: a strip's **SELECT** puts its layer, hit, light or group
+in the line, and the X-Touch's jog steps the cue number
+([Control surfaces](control-surfaces.md#select-and-the-jog-in-a-typed-command)).
+The command bar in Build takes clicks on its palettes, effects, groups and
+lights the same way. All of it is for Design: in Operate a click never waits
+for a line.
 
 ### Help
 
@@ -2860,52 +3027,48 @@ command line reads, so it is always right. The table above is a summary.
 
 ### Tab completion
 
-**Tab** completes the word you are typing, from what the line takes there:
+Press **Tab** and a list opens over the line with everything that can come
+next, likeliest first. It stays with the line as you type, until you run it,
+empty it or press **Esc**.
 
-| After | Tab offers |
+![Tab's list over the command line](../images/command-tab.png)
+
+- **Only what fits is there.** After groups, the attributes; after `colour`,
+  colours; after `include`, the cues; after `release` or `delete layer`,
+  the layers this cue has. Each says what it is: a palette's
+  colour, a cue's name and song, what a layer plays now.
+- **Likeliest first:** the selected cue's own layers, the palettes you picked
+  lately, those used in this cue list, then the rest by name. Cues start at
+  the selected one.
+- **Any part of a name finds it:** `wash` finds *Truss Wash*, `cue scream` the
+  cues of that song. A letter wrong finds it too, when nothing else fits.
+- **Under the choices** it says what you can type that no list has (a level, a
+  gel, seconds), and how the command goes on: optional parts in [ ],
+  alternatives with |.
+
+| Key | In the list |
 |---|---|
-| nothing yet | the command words, groups (also by folder path) and fixtures |
-| a group or fixture | more groups, or the attributes |
-| an attribute | that kind's palettes (an effect's for `effect`), and `none`, `off`, `clear` |
-| `cue` | `look`, `+` and the list's cue numbers |
-| `cue` and a number | the cue modes and `base` |
-| `include` | the list's cue numbers |
-| `fade`, `hold` and a time · `track`, `block`, `cueonly`, `default` | the list's cue numbers, `thru` |
-| `timecode` · `called` | `none` (`at`); after the time, the cue numbers |
-| `delete` | `cue`, `layer`, the cue numbers; after `layer`, groups and functions |
-| `add` · `remove` | groups and fixtures, then `to` · `from` and the layer's |
-| `renumber` · `move` | `song`, `to` and the cue numbers · the cue numbers, `before`, `after` |
-| `target` | the stage targets, `to`, then the marks, the stage areas, `home` and `off stage` |
-| `needswork` | `off` and the cue numbers |
-| `list` | the cue lists (the selected production's first) |
-| `production` | `current`, `none` and the productions; after a name, `current` |
-| `sub` (and a name) | `follow`, `subgo`, `subend` |
-| `function` | the functions |
-| `release` | groups and fixtures, and the functions of ▣ layers |
-| `record` | `selected`, `running`, `lit` |
-| `set "name"` | groups |
-| `section` · `list` | `rename` and the songs or cue lists there are; after one, `rename` |
-| `aim` | stage targets and Aim palettes |
-| `spread` · `group` · `cross` | their values (−5…+5; each, pairs…; swap, mirror) |
-| groups, then `in` | the parent's groups |
-| `copy` | `cue`, `layer`, then cue numbers or groups |
-| `use` | the reusable layers and cues |
-| `convert` · `detach` | `apply` · `list` |
-| `palette` | the palette types, the palettes, `folder` |
-| `palette` and a palette | `rename`, `move`, `dup`, `delete`, `edit`; after `move`, the folders and `none` |
-| `palette folder` | the palette folders, then `rename`, `delete` |
-| `hit` (or `look`) | the production's hits; after a name, `in` and the hit folders |
-| `adopt` | the functions |
-| `help` | every word |
+| **Tab** | Completes the word as far as it is sure. Pressed again, puts the next choice in the line |
+| **⇧Tab** | The one before |
+| **↑ ↓** | Move through the choices. **Tab** then takes the one marked and goes on to the next word |
+| Click | Takes that one |
+| **Space** | Goes on to the next word |
+| **Enter** | Runs the line as it stands |
+| **Esc** | Closes the list and puts back what you typed |
 
-- **One match:** Tab puts it in, with a space after it.
-- **Several matches:** Tab completes the part they share and shows them
-  beside the line (ten at a time, the current one in [brackets]). **Tab
-  again** puts in the next one, round and round. With nothing typed yet,
-  Tab only lists them, and Tab again steps through.
-- **Names with spaces** complete as one word (`AT W` → `AT W ALL`).
+- **When only one fits,** Tab puts it in whole and the list shows what comes
+  after it. So `tow` Tab `col` Tab `bl` Tab types *Towers colour Blue*.
+- **The line is what runs.** Nothing in the list happens by itself: a choice
+  goes in the line, and Enter runs the line.
+- **In the middle of a line** Tab completes the word the cursor is in and
+  leaves the rest alone.
+- **A line may start with an attribute** (`colour`, `dimmer`) while layers are
+  selected, and Tab knows it.
 - **Quotes.** A name you begin with a quote is closed for you. A name with a
   `,` or `+` in it is put in quotes.
+- With the list closed, **↑ ↓** recall earlier commands.
+
+Every word the line knows completes this way, in Build's command bar too.
 
 In the command line, ⌘Z undoes your typing. Type `undo` to undo the tree
 (or the last palette change).
@@ -4263,7 +4426,7 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | **:** (in the tree) | To the command line |
 | **Esc** (in the command line) | Close the help, then back to the tree |
 | **?** first, or **F1** (in the command line) | Show the syntax lines (F1 again, or the **?** button: hide them) |
-| **Tab** (in the command line) | Complete the word; again, the next match |
+| **Tab** / **⇧Tab** (in the command line) | List what can come next and complete the word; again, the next / the one before ([Tab completion](#tab-completion)) |
 | ↑ / ↓ (in the command line) | Earlier / later commands |
 | Enter (in the command line) | Run it |
 | ⌘Z / ⇧⌘Z | Undo / Redo the last change, to the tree or a palette (in the command line: type `undo`) |

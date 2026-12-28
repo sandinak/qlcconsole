@@ -492,16 +492,30 @@ public:
      *  @a nameAsIs (a paste into another production), as it was when the
      *  name is free there. One undo step; the new list's id, or invalid.
      *  Decided (can change): a use of a reusable layer or cue keeps using
-     *  the SAME reusable -- it is shared, not deep-copied. */
-    quint32 pasteCueList(quint32 listId, quint32 toProductionId, bool nameAsIs);
+     *  the SAME reusable -- it is shared, not deep-copied. @a name: called
+     *  that instead (a name no list there has). */
+    quint32 pasteCueList(quint32 listId, quint32 toProductionId, bool nameAsIs, const QString &name = QString());
     /** Duplicate: pasteCueList() into the list's own production. */
     quint32 duplicateCueList(quint32 listId);
     /** A deep copy of production @a productionId (every list, its Looks
      *  section and hits, running order, script, numbering), "<name> (copy)",
      *  not current. One undo step; its id, or invalid. Used for both
      *  Duplicate and Paste. Songs off (songPlaces()): a song's hit is copied
-     *  as a hit of its list, counted in @a songHits. */
-    quint32 pasteProduction(quint32 productionId, int *songHits = nullptr);
+     *  as a hit of its list, counted in @a songHits. @a name: called that
+     *  instead (a name no production has). */
+    quint32 pasteProduction(quint32 productionId, int *songHits = nullptr, const QString &name = QString());
+    /** A copy of cue list @a listId in place of what cue list @a toListId
+     *  has: its cues, sub-cues, songs and calling script. The list keeps its
+     *  name, its note and its place, and plays from the same chaser, so what
+     *  plays it (GO, a Virtual Console cue list, the timeline) plays the
+     *  copy. Its cues' own hits go to the new cue of the same number, else up
+     *  to the production. One undo step. False (@a why): a list that is
+     *  running is not written over. */
+    bool copyCueListOnto(quint32 listId, quint32 toListId, QString *why = nullptr);
+    /** The same for production @a toProductionId, which keeps its name and,
+     *  if it is the current one, stays so. Its main list plays the copy's
+     *  main list, a list or hit of a name both have plays the copy's. */
+    bool copyProductionOnto(quint32 productionId, quint32 toProductionId, QString *why = nullptr);
     /** A copy of reusable cue @a reusableId in the library, "<name> (copy)"
      *  (its layers' own reusables stay shared). One undo step. Duplicate and
      *  Paste both. */
@@ -535,6 +549,9 @@ public:
     /** Move and renumber them so (one undo step, "Move cue"). A Looks
      *  section's looks just move: they have no numbers to keep in order. */
     bool moveCues(const QList<quint32> &cueIds, quint32 anchorCueId, bool after, QString *why = nullptr);
+    /** The same on @a productions, not the show's: what such a move gives. */
+    static bool moveCuesIn(QList<ShowTree::Production> &productions, const QList<quint32> &cueIds,
+                           quint32 anchorCueId, bool after);
 
     struct Renumbered
     {
@@ -1197,6 +1214,64 @@ public:
      *  The layers pasted (or set). */
     QList<quint32> pasteLayers(const QList<QPair<quint32, quint32>> &layers, quint32 toCueId,
                                quint32 afterLayerId = 0xFFFFFFFF);
+    /************************************************************************
+     * One thing onto another (typed `copy … to …`, `replace … with …`). Each
+     * is one undo step and never asks: what would be written over is asked
+     * about by who calls it (ShowTreeCommand, for the line and the menus).
+     ************************************************************************/
+    /** A copy of cue @a cueId (as duplicateCue()) as cue @a number of list
+     *  @a listId, in number order. Invalid: the number is taken, or a hit. */
+    quint32 copyCueToNumber(quint32 cueId, quint32 listId, const QString &number);
+    /** What cue @a cueId puts on stage and its times, in place of what cues
+     *  @a toCueIds have: layers, cue looks, includes (of the same list),
+     *  mode, fades, hold, blocking and how its hazards may fire. Each keeps
+     *  its number, name, note and colour, what calls it (link, timecode,
+     *  crew calls, timeline), its sub-cues and its hits. A hit onto a hit:
+     *  the same, with its hold and whether it overrides; where it lives and
+     *  its button stay. */
+    bool copyCueOnto(quint32 cueId, const QList<quint32> &toCueIds);
+    /** The layer of cue @a toCueId that a copy of layer @a layerId of cue
+     *  @a cueId takes the place of: the one on the same groups, under the
+     *  layer on the same parent's groups. Invalid: none. */
+    quint32 layerInPlaceOf(quint32 cueId, quint32 layerId, quint32 toCueId) const;
+    /** Copies of layers @a layerIds of cue @a cueId, with their child
+     *  layers, in each of cues @a toCueIds: in the place of
+     *  layerInPlaceOf() and what was under it, else at the end. The layers
+     *  there (empty: nothing copied). */
+    QList<quint32> copyLayersOnto(quint32 cueId, const QList<quint32> &layerIds, const QList<quint32> &toCueIds);
+    /** Looks of layer @a layerId of cue @a cueId (invalid: the cue's own
+     *  looks) -- those of @a keys (KeyEffectPrefix: every effect), or all of
+     *  them when empty -- set on the same layer of each of cues @a toCueIds,
+     *  or on its layers on @a targets when given; a layer a cue doesn't have
+     *  is made. What else those layers set stays, unless @a keys is empty. */
+    bool copyLooksOnto(quint32 cueId, quint32 layerId, const QStringList &keys, const QList<quint32> &toCueIds,
+                       const QList<ShowTree::Target> &targets = QList<ShowTree::Target>());
+    /** The times of cue @a cueId -- both fades and their curve, its hold (a
+     *  sub-cue: how it goes on) -- on cues @a toCueIds, and nothing else. */
+    bool copyTimesOnto(quint32 cueId, const QList<quint32> &toCueIds);
+    /** Song @a song of list @a listId copied to list @a toListId: every cue
+     *  with its sub-cues, numbered into the song's place there. In place of
+     *  the cues of song @a over (which keeps its number, name, start and
+     *  note), or with @a over empty as a new last song called @a name.
+     *  Cues timed from the song's start are timed from the other's; other
+     *  timecode and called times are the original's and are left out, as
+     *  are its hits. The song's first cue; invalid: @a why says. */
+    quint32 copySong(quint32 listId, const ShowTree::Section &song, quint32 toListId, const ShowTree::Section &over,
+                     const QString &name, QString *why = nullptr);
+    /** Cues @a a and @a b of one list trade places: each is all the other
+     *  was -- its name, note, colour, layers, times, sub-cues and hits --
+     *  where the other was. The numbers stay, with what belongs to the
+     *  place: link and loop, timecode, called time, the running order. */
+    bool swapCues(quint32 a, quint32 b, QString *why = nullptr);
+    /** In cues @a cueIds, every layer on @a a is on @a b and the other way
+     *  round. How many cues changed. */
+    int swapTargets(const QList<quint32> &cueIds, const ShowTree::Target &a, const ShowTree::Target &b);
+    /** Whether look @a look is one of @a keys, as copyLooksOnto() reads them. */
+    static bool isLookOf(const ShowTree::Look &look, const QStringList &keys);
+    /** Palette @a to in place of palettes @a from in every look of cues
+     *  @a cueIds (layers, cue looks and effects' own colours). How many looks
+     *  changed, and in @a cues how many cues. */
+    int replacePalettes(const QList<quint32> &cueIds, const QSet<quint32> &from, quint32 to, int *cues = nullptr);
     /** @a afterLayerId of pasteLayers / moveLayers: before the cue's first
      *  layer (an invalid id: at the end). */
     static const quint32 layerFirst = 0xFFFFFFFE;
@@ -2170,6 +2245,8 @@ private:
     /** A new one-off as @a paletteId is (an effect's bound one-offs copied
      *  too), recorded in @a made (original -> copy). */
     quint32 cloneOneOff(quint32 paletteId, QHash<quint32, quint32> &made);
+    /** New ids for copied layers, their parents following. */
+    void freshLayerIds(QList<ShowTree::Layer> &layers);
     Function *plainCopy(quint32 fid, QList<quint32> *made, int depth);
 
     QSet<quint32> m_generatedScenes;
@@ -3035,6 +3112,10 @@ private slots:
 signals:
     /** The tree changed (an edit, undo, load). */
     void changed();
+    /** One undo step was made (not an undo or a redo of one), from @a before:
+     *  after changed(). What a line would have said it is read from the two
+     *  (ShowTreeCommand::typedChange()). */
+    void edited(const QList<ShowTree::Production> &before);
 
 private:
     void loadState(QXmlStreamReader &root, bool snapshot);

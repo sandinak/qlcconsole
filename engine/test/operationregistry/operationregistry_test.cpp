@@ -90,10 +90,10 @@ void OperationRegistry_Test::catalogIsWhole()
             QVERIFY(ShowTreeCommand::word(op.cliWord) == nullptr);
             continue;
         }
-        if (!op.readOnly && (op.name == QLatin1String("set_group_master") || op.name == QLatin1String("set_hit_override")
-                             || op.name == QLatin1String("ripple_timecode") || op.name == QLatin1String("stretch_section")))
+        if (!op.readOnly && (op.name == QLatin1String("set_group_master") || op.name == QLatin1String("ripple_timecode")
+                             || op.name == QLatin1String("stretch_section")))
         {
-            // 0.4 leftovers: the playing words (`master Backs 50`, `override`);
+            // 0.4 leftovers: the playing word (`master Backs 50`);
             // Q198: the timecode words (`ripple +2.5 at 3.1`, `stretch Chorus 2 to 0:42`)
             QVERIFY(op.parse && !op.cliWord.isEmpty() && op.cliHelp.startsWith(op.cliWord));
             QVERIFY(op.schema.value("additionalProperties") == QJsonValue(false));
@@ -164,8 +164,6 @@ void OperationRegistry_Test::cliRoundTrip_data()
     QTest::newRow("summary") << "show_summary" << QJsonObject();
     QTest::newRow("master") << "set_group_master" << QJsonObject { { "group", "Backs" }, { "level", 50 } };
     QTest::newRow("master quoted") << "set_group_master" << QJsonObject { { "group", "Front Wash" }, { "level", 0 } };
-    QTest::newRow("override") << "set_hit_override" << QJsonObject();
-    QTest::newRow("override off") << "set_hit_override" << QJsonObject { { "on", false } };
     QTest::newRow("ripple") << "ripple_timecode" << QJsonObject { { "seconds", 2.5 }, { "cue", "3.1" } };
     QTest::newRow("ripple back") << "ripple_timecode" << QJsonObject { { "seconds", -1.5 } };
     QTest::newRow("stretch") << "stretch_section" << QJsonObject { { "section", "Chorus 2" }, { "seconds", 42.0 } };
@@ -592,6 +590,8 @@ void OperationRegistry_Test::changeRenders_data()
     QTest::newRow("name") << "rename_selected" << QJsonObject { { "name", "Hero" } } << "name \"Hero\"";
     QTest::newRow("name auto") << "rename_selected" << QJsonObject { { "name", "" } } << "name \"\"";
     QTest::newRow("dup") << "duplicate_cue" << QJsonObject() << "dup";
+    QTest::newRow("override") << "set_hit_override" << QJsonObject() << "override";
+    QTest::newRow("override off") << "set_hit_override" << QJsonObject { { "on", false } } << "override off";
     QTest::newRow("include") << "include_cue" << QJsonObject { { "number", "0.0.3" } } << "include 0.0.3";
     QTest::newRow("set") << "make_group_set" << QJsonObject { { "name", "Towers" }, { "groups", QJsonArray { "SL", "SR" } } }
                          << "set \"Towers\" SL SR";
@@ -1121,7 +1121,8 @@ void OperationRegistry_Test::overrideWordMakesTheSelectedHitAnOverride()
     const quint32 hit = st->addHit(ShowTree::HitScope::Production, ctx.production, "Blackout");
     QVERIFY(st->isLook(hit));
     QVERIFY(!st->isOverrideHit(hit));
-    ctx.cue = hit;
+    ctx.cue = hit;                       // selected, as the tree has it
+    ctx.list = st->looksSection(ctx.production);
     ShowTreeCommand cmd(m_doc, st);
     R reg(m_doc, &cmd);
     ShowTreeCommand::Result r = reg.runLine("override", ctx);
@@ -1150,18 +1151,20 @@ void OperationRegistry_Test::overrideWordRefusals()
 {
     ShowTreeCommand::Context ctx = smallShow();
     ShowTreeController *st = m_doc->showTree();
-    R reg(m_doc);
+    ShowTreeCommand cmd(m_doc, st);
+    R reg(m_doc, &cmd);
     // a cue of a cue list is not a hit
     ShowTreeCommand::Result r = reg.runLine("override", ctx);
     QVERIFY(!r.ok);
-    QVERIFY2(r.message.contains("Select a hit"), qPrintable(r.message));
-    ctx.cue = 0xFFFFFFFF;
-    QVERIFY(!reg.runLine("override", ctx).ok);
+    QVERIFY2(r.message.contains("override is for hits: select one"), qPrintable(r.message));
     r = reg.runLine("override maybe", ctx);
     QVERIFY(!r.ok);
-    QVERIFY(r.message.startsWith("override:"));
+    QVERIFY2(r.message.contains("maybe"), qPrintable(r.message));
+    ctx.cue = 0xFFFFFFFF;
+    QVERIFY(!reg.runLine("override", ctx).ok);
     // not in Operate: editing is locked
     ctx.cue = st->addHit(ShowTree::HitScope::Production, ctx.production, "Blackout");
+    ctx.list = st->looksSection(ctx.production);
     m_doc->setMode(Doc::Operate);
     r = reg.runLine("override", ctx);
     QVERIFY(!r.ok);

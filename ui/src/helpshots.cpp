@@ -32,6 +32,7 @@
 #include <QListWidget>
 #include <QCheckBox>
 #include <QDockWidget>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -2401,9 +2402,9 @@ QList<HelpShots::Shot> HelpShots::shots()
        with a cue in its Workbench, Build ▸ Effects with its right-click
        menu over the designer, and the bench's Make a layer menu. */
     auto treeProduction = std::make_shared<quint32>(ShowTree::invalidId());
-    list << Shot{ QStringLiteral("show-tree-workbench"), [=]() {
-        Frame f;
-        window();
+    /* Setup lights the Pars; Announcer adds the Movers, the Pars tracking.
+       Selected: the Movers' layer in Announcer. False: not that demo show. */
+    auto danceShow = [=](quint32 *cue, quint32 *layer) {
         ShowTreeController *st = doc->showTree();
         ShowTreeView *view = app->findChild<ShowTreeView *>();
         QLCPalette *cyan = palette(QStringLiteral("Cyan"));
@@ -2420,14 +2421,13 @@ QList<HelpShots::Shot> HelpShots::shots()
         }
         if (view == nullptr || cyan == nullptr || white == nullptr || full == nullptr
             || aim == nullptr || pars == nullptr || movers == nullptr)
-            return f;
+            return false;
         auto look = [](const QString &key, quint32 paletteId) {
             ShowTree::Look l;
             l.key = key;
             l.palettes << paletteId;
             return l;
         };
-        // Setup lights the Pars; Announcer adds the Movers, the Pars tracking.
         const quint32 prod = st->addProduction(QStringLiteral("Dance Show"));
         *treeProduction = prod;
         const quint32 cueList = st->addCueList(prod, QStringLiteral("Main"));
@@ -2446,7 +2446,17 @@ QList<HelpShots::Shot> HelpShots::shots()
         st->setLayerLook(announcer, ml, look(ShowTree::KeyPosition, aim->id()));
         showTab(view);
         view->selectNode(announcer);
-        view->openInWorkbench(announcer, ml);
+        *cue = announcer;
+        *layer = ml;
+        return true;
+    };
+    list << Shot{ QStringLiteral("show-tree-workbench"), [=]() {
+        Frame f;
+        window();
+        quint32 cue = 0, layer = 0;
+        if (!danceShow(&cue, &layer))
+            return f;
+        app->findChild<ShowTreeView *>()->openInWorkbench(cue, layer);
         settle();
         doc->resetModified();       // the footer as for a saved show
         settle();
@@ -2455,6 +2465,39 @@ QList<HelpShots::Shot> HelpShots::shots()
     }, [=]() {
         if (ShowTreeView *view = app->findChild<ShowTreeView *>())
             view->closeWorkbench();
+        doc->showTree()->removeProduction(*treeProduction);
+        doc->resetModified();
+        settle();
+    } };
+
+    // Tab in the command line: the list over it, its second choice marked.
+    list << Shot{ QStringLiteral("command-tab"), [=]() {
+        Frame f;
+        window();
+        quint32 cue = 0, layer = 0;
+        if (!danceShow(&cue, &layer))
+            return f;
+        settle();
+        QLineEdit *line = app->findChild<ShowTreeView *>()->commandLine();
+        line->setFocus();
+        line->setText(QStringLiteral("Movers colour "));
+        for (Qt::Key key : { Qt::Key_Tab, Qt::Key_Down, Qt::Key_Down })
+        {
+            QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+            QCoreApplication::sendEvent(line, &press);
+        }
+        settle();
+        QWidget *popup = app->findChild<QWidget *>(QStringLiteral("commandList"));
+        if (popup == nullptr || popup->isHidden())
+            return f;
+        f.grab = app;
+        f.crop = QRect(popup->mapTo(app, QPoint(0, 0)), popup->size())
+                     .united(QRect(line->mapTo(app, QPoint(0, 0)), line->size()))
+                     .adjusted(-80, -40, 40, 10).intersected(app->rect());
+        return f;
+    }, [=]() {
+        if (ShowTreeView *view = app->findChild<ShowTreeView *>())
+            view->commandLine()->clear();
         doc->showTree()->removeProduction(*treeProduction);
         doc->resetModified();
         settle();

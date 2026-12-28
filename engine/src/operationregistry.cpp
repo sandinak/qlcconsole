@@ -1312,24 +1312,7 @@ void appendLiveOperations(QList<OperationRegistry::Operation> &ops)
         op.schema = strictSchema({ { QStringLiteral("on"), QJsonObject { { QStringLiteral("type"), QStringLiteral("boolean") },
                                                                           { QStringLiteral("description"), R::tr("false: a plain hit again") } } } });
         op.readOnly = false;
-        op.cliWord = QStringLiteral("override");
-        op.cliHelp = QStringLiteral("override [on|off]");
-        op.parse = [](const QStringList &words, QJsonObject *out, QString *why) {
-            if (words.count() > 1)
-            {
-                *why = R::tr("override [on|off]");
-                return false;
-            }
-            if (words.isEmpty() || words.first().compare(QLatin1String("on"), Qt::CaseInsensitive) == 0)
-                return true;
-            if (words.first().compare(QLatin1String("off"), Qt::CaseInsensitive) == 0)
-            {
-                out->insert(QStringLiteral("on"), false);
-                return true;
-            }
-            *why = R::tr("override [on|off]");
-            return false;
-        };
+        // Typed, it is the grammar's: `override [off] [<hit>…]` (showtreecommandpage.cpp).
         op.validate = [](Doc *doc, const QJsonObject &) {
             return doc->showTree() == nullptr ? R::tr("The show has no Show Tree") : QString();
         };
