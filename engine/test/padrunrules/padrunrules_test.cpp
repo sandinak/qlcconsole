@@ -1131,7 +1131,10 @@ void PadRunRules_Test::everyOrderOfTheFour()
                                      .arg(order[0]).arg(order[1]).arg(order[2]).arg(order[3]);
             if (armedFirst)
                 arm(true);
-            run->setArmChordMs(chordMs);
+            /* No arm time can run out between two presses on a busy machine
+               (it did on CI's Mac: LB and RB alone past 12 ms do arm). Once
+               all four are down, the short one shows a chord left running. */
+            run->setArmChordMs(60000);
             const int s0 = stops(), g0 = goes();
             QSignalSpy fired(run, &PadRun::hitFired);
             QSignalSpy armed(run, &PadRun::armedChanged);
@@ -1140,6 +1143,9 @@ void PadRunRules_Test::everyOrderOfTheFour()
                 hold(ch, true);
                 QTest::qWait(2);
             }
+            QTRY_VERIFY2(stops() == s0 + 1, qPrintable(what));
+            QVERIFY2(!run->isArmChordPending(), qPrintable(what + ": the arm chord still runs"));
+            run->setArmChordMs(chordMs);
             QTest::qWait(30);
             QVERIFY2(stops() == s0 + 1, qPrintable(what));
             QVERIFY2(goes() == g0, qPrintable(what));
