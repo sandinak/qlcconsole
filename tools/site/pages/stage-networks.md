@@ -164,8 +164,8 @@ as long as no other group nearby is using it. If one is, agree on the colours.
    purple, cyan or white.
 3. **Set every receiver to the same colour.** They all carry the same 512
    channels.
-4. **Write the colour on tape** on each one. Once they're working, the
-   transmitter flashes red and the receivers flash green, whatever you chose.
+4. **Write the colour on tape** on each one. The light shows that colour only
+   until there's signal. Then it blinks green.
 5. **Put each receiver high up,** where it can see the transmitter, and a
    terminator on the last light after it.
 
@@ -186,7 +186,7 @@ link drops, your stop may never reach them.
 | You see | Look at |
 |---|---|
 | The lights do another show, or flicker between two | Another transmitter on your colour. Pick a free one, and change every unit |
-| A receiver's light is steady | It hears nothing. Is it on the transmitter's colour, and does the transmitter have power and DMX? |
+| A receiver stays on its colour, with no green blink | It has no signal. Is it on the transmitter's colour, and does the transmitter have power and DMX? |
 | It drops out | Move it nearer, or higher. People and scenery block it |
 | It was fine until the house filled | Phones and Wi-Fi share its 2.4 GHz air. Put your crew Wi-Fi on 5 GHz |
 | It dies partway through the night | The receiver's battery, if it has one |
