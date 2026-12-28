@@ -1,0 +1,48 @@
+diff --git a/ui/src/effectrows.h b/ui/src/effectrows.h
+index 8f3c7f67..4d1e2654 100644
+--- a/ui/src/effectrows.h
++++ b/ui/src/effectrows.h
+@@ -95,9 +95,9 @@ public:
+      *  4 fixtures", or "Spots · 8 fixtures (Front Pars hold still and keep
+      *  the colour and level)" where only some can. With
+      *  @p fixtureTypes "freerotate" (Free Spin) the rest are those with no
+-     *  free rotation; with "fixed" (Catch), those that can point: "4 of 6
+-     *  fixtures (Spots can point: caught, not catching)", and the ones the
+-     *  plot has no place for, which never catch. */
++     *  free rotation; with "fixed" (Catch), those that can point: "Pars ·
++     *  4 fixtures (Spots can point: caught, not catching)", and the ones
++     *  the plot has no place for, which never catch. */
+     static QString runsOnText(Doc *doc, const QString &key, const QList<ShowTree::Target> &targets,
+                               const QStringList &fixtureTypes = QStringList());
+ 
+diff --git a/ui/test/showtreeview/showtreeview_test.cpp b/ui/test/showtreeview/showtreeview_test.cpp
+index cb275c86..662e8d92 100644
+--- a/ui/test/showtreeview/showtreeview_test.cpp
++++ b/ui/test/showtreeview/showtreeview_test.cpp
+@@ -16948,8 +16948,7 @@ void ShowTreeView_Test::aCatchSaysWhoItCatchesAndWhatItRunsOn()
+     const QString key = st->keyForPalette(fx->id());
+     QVERIFY(view.selectNode(l1, c1));
+     QString runsOn = EffectRows::runsOnText(m_doc, key, { t }, QStringList("fixed"));
+-    QVERIFY2(runsOn.contains("2 of 3 fixtures") && runsOn.contains("Spot can point: caught, not catching"),
+-             qPrintable(runsOn));
++    QVERIFY2(runsOn.startsWith("Pars · 2 fixtures (Spot can point: caught, not catching)"), qPrintable(runsOn));
+     // It goes by the plot: said of a light that has no place there.
+     QVERIFY2(runsOn.contains("not on the plot"), qPrintable(runsOn));
+     for (quint32 f : pars->fixtureList())
+@@ -16974,6 +16973,16 @@ void ShowTreeView_Test::aCatchSaysWhoItCatchesAndWhatItRunsOn()
+     QVERIFY(view.selectNode(c1));
+     QVERIFY(view.selectNode(l1, c1));
+     QCOMPARE(rowFor(view.attributeRows(), "Person"), QString("Person | Singer | "));
++
++    // The person is the layer's Aim: pars alone don't move to it, and the row
++    // says the effect uses it, so nobody clears it for having "no position".
++    QVERIFY(st->removeFixtureFromLayer(c1, l1, spot->id()));
++    QVERIFY(view.selectNode(c1));
++    QVERIFY(view.selectNode(l1, c1));
++    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
++    const QLabel *reach = view.findChild<QLabel *>("stReach:" + KeyPosition);
++    QVERIFY(reach != nullptr);
++    QCOMPARE(reach->text(), QString("used by the effect"));
+ }
+ 
+ /* Review fixes (F8): an undo pressed while a slider's move still settles
