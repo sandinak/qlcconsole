@@ -2,7 +2,7 @@
 /*
  * Plugin Name: qlcconsole course feedback
  * Description: End-of-section feedback for the qlcconsole course: 0-5 stars and an optional comment, with the lesson filled in from the course page's link. Stores no IP address, browser or name. Shortcode: [qlc_course_feedback]. Entries: Course feedback in the admin menu (CSV export there).
- * Version: 1.0
+ * Version: 1.1
  *
  * Source: tools/site/wp/qlc-course-feedback.php in the qlcconsole repo; deployed as a must-use plugin.
  * The course's student pages link here as <page>?lesson=<id>&stars=<0-5>.
@@ -188,6 +188,17 @@ add_filter('wp_robots', function ($robots) {
         $robots['noindex'] = true;
     return $robots;
 });
+
+// And off the sitemap: a page listed there and marked noindex is an error in
+// Google's Search Console.
+add_filter('wp_sitemaps_posts_query_args', function ($args, $post_type) {
+    if ($post_type !== 'page')
+        return $args;
+    $forms = get_posts(['post_type' => 'page', 'post_status' => 'publish', 's' => '[qlc_course_feedback',
+                        'numberposts' => -1, 'fields' => 'ids']);
+    $args['post__not_in'] = array_merge($args['post__not_in'] ?? [], $forms);
+    return $args;
+}, 10, 2);
 
 // Admin list: lesson and stars columns, filter by lesson, CSV export.
 add_filter('manage_' . QLC_FB_TYPE . '_posts_columns', function ($cols) {

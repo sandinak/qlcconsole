@@ -193,7 +193,7 @@ the link (`/course-feedback/?lesson=1-1&stars=4`). It stores no IP address,
 browser or name; entries are private posts under **Course feedback** in the
 WordPress admin, with **Download all as CSV** there. The page
 `course-feedback` holds the shortcode `[qlc_course_feedback]` and is kept
-out of search engines. Spam: a trap field, a signed time stamp (a person
+out of search engines and off the sitemap. Spam: a trap field, a signed time stamp (a person
 takes 3 s or more) and a site-wide cap of 200 an hour.
 
 Deploy (after `php -l` on the server):
