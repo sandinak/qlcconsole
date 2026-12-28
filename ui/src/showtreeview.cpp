@@ -17850,7 +17850,7 @@ bool ShowTreeView::runCommand(const QString &line)
                      && line.trimmed().section(QLatin1Char(' '), 0, 0).compare(QLatin1String("blocking"), Qt::CaseInsensitive) == 0;
     ShowTreeCommand::Result r;
     if (off)
-        r.message = tr("Blocking is off for this show. Turn it on in View ▸ Workspace ▸ Tabs & Features….");
+        r.message = tr("Blocking is off for this show. View ▸ Workspace ▸ Custom… turns it on.");
     else
         r = m_operations->runLine(line, ctx);
     showCommandAsking();
