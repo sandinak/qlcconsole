@@ -126,6 +126,7 @@ bool EffectScript::load(const QString &path)
     m_wantsFloorPlace = false;
     m_mirrorPairsParam.clear();
     m_wantsFloorFollow = false;
+    m_wantsCaught = false;
     m_wantsCueTime = false;
     m_endsWhenDone = false;
     m_hostSpreadParam.clear();
@@ -287,6 +288,7 @@ bool EffectScript::parseMeta()
     m_wantsFloorPlace = m_script.property("floorPlace").toBool();
     m_mirrorPairsParam = jsText(m_script.property("mirrorPairs"));
     m_wantsFloorFollow = m_script.property("floorFollow").toBool();
+    m_wantsCaught = m_script.property("catches").toBool();
     m_wantsCueTime = m_script.property("cueTime").toBool();
     m_endsWhenDone = m_script.property("endsWhenDone").toBool();
 

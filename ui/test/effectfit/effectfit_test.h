@@ -39,6 +39,8 @@ private slots:
     void aMixedSetRunsOnSome();
     /** No fixtures known: everything fits. */
     void freeSpinRunsOnHeadsThatFreeRotate();
+    void catchRunsOnLightsThatCannotPoint();
+    void catchPreviewsABeamSweepingPast();
     void noTargetsListsEverything();
     /** A non-WLED look finds no WLED effect by name until "Show All Effects". */
     void searchHidesWhatDoesNotFit();

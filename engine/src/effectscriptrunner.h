@@ -37,6 +37,8 @@
 #include "effectinstance.h"   // EffectInstance::DmxWrite is held by value below
 #include "effectscriptcache.h"
 #include "effectpresetcache.h"
+#include "showclock.h"
+#include "stagebeams.h"
 #include "genericfader.h"
 
 class Doc;
@@ -71,6 +73,15 @@ public:
 
     // DMXSource
     void writeDMX(MasterTimer *timer, QList<Universe*> universes) override;
+
+    /** How many moving beams have been worked out for the effects that react
+     *  to them (StageBeams): none while no Catch plays. */
+    quint64 beamsWorkedOut() const { return m_stageBeams.workedOut(); }
+
+    /** A scene with an effect is about to write its first frame: what the
+     *  stage looked like before it, kept for an effect that reacts to beams
+     *  (StageBeams::keep()). MasterTimer thread. */
+    void keepStage(const QList<Universe *> &universes) { m_stageBeams.keep(universes, ShowClock::nowMs()); }
 
     /** STOP ALL: every effect ends now, one already fading out with its look
      *  too, with no fade. Main thread. */
@@ -297,6 +308,10 @@ private:
     /** hasOneShot(): whether a script runs once by itself, by its path. */
     mutable QHash<QString, bool> m_oneShotScripts;
     EffectPresetCache m_presetCache;
+
+    /** Where the moving lights' beams are, for the effects that react to
+     *  them (Catch): worked out once a tick, only when one asks. */
+    StageBeams m_stageBeams;
 
     QTimer m_tickTimer;
     static std::function<bool()> s_watchedProbe;
