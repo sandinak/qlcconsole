@@ -212,16 +212,17 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "a cue list its new name: the one named, else the one selected.",
             { "list \"01-Opener\"", "list rename \"01-Finale\"" }, { "cd", "cue", "section", "name" });
         add("cd", "navigate", "cd [<path>]",
-            "Goes to a place in the tree, as in a folder: a production, a cue list, a song. The prompt says where the "
-            "line is (/production/list/song), and a click in the tree moves it too. In a song, numbers are "
+            "Goes to a place in the tree, as in a folder: a production, a cue list, a song, a cue by its number, a "
+            "layer of it. The prompt says where the line is (/production/list/song/cue): what is selected, so a click "
+            "in the tree moves it too. In a song, numbers are "
             "that song's: in song 1, cue 2.3 is 1.2.3, and cue 3 the one that ends in 3 (when only one does). A whole "
             "number, 1.2.3, is the same cue from anywhere, and new cues go in the song. cd .. goes one up, cd / to the "
             "top, cd - back to where the last cd left from, cd alone to the production's main list. A name that isn't "
             "there is looked for further up, so cd and another song's name goes to that song. .. and /… alone are cd too.",
             { "cd ..", "cd /", "cd" }, { "ls", "pwd", "production", "list", "section" });
         add("ls", "navigate", "ls [<path>]",
-            "Lists what is where the line is: cue lists, songs, cues and their hits. Click one to have its line. Or "
-            "what is in the place named; nothing is selected.",
+            "Lists what is where the line is: cue lists, songs, cues and their hits, a cue's layers and what they play. "
+            "Click one to have its line. Or what is in the place named; nothing is selected.",
             { "ls", "ls ..", "ls /" }, { "cd", "pwd" });
         add("pwd", "navigate", "pwd", "Says where the line is, whole: the prompt cuts a long one short.", { "pwd" }, { "cd", "ls" });
         add("cue", "navigate", "cue <cue> [\"name\"] [track|block|cueonly|default] [base] | "

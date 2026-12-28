@@ -28,7 +28,7 @@ class CommandPrompt;
 class ShowTreeController;
 
 /* The prompt before the Show Tree's command line: the production, the cue
-   list and the song it is in, which are the ones selected in the tree.
+   list, the song and the cue it is in, which are the ones selected in the tree.
    What cd, ls and a short cue number do is engine/test/commandpath's. */
 class CommandPrompt_Test final : public QObject
 {
@@ -41,6 +41,10 @@ private slots:
 
     void itSaysWhatIsSelected();
     void aClickInTheTreeMovesIt();
+    /** Down to the layer; several rows at once. */
+    void layersHitsAndSeveralCues();
+    /** "Or type: …" and the prompt after a mouse action. */
+    void theMouseAndItsLineAgree();
     void cdSelectsTheRow();
     void whatIsDoneThereStaysThere();
     void aNewNameShowsAtOnce();
@@ -52,7 +56,7 @@ private slots:
 private:
     /** The row of @a kind that reads @a name. */
     QTreeWidgetItem *row(int kind, const QString &name) const;
-    void click(QTreeWidgetItem *item);
+    void click(QTreeWidgetItem *item, Qt::KeyboardModifiers mods = Qt::NoModifier);
     /** The line, typed and entered; what it said. */
     QString run(const QString &line);
     /** What the prompt reads, and the kind of row that is selected. */

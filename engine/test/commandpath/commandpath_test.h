@@ -26,8 +26,8 @@
 
 class Doc;
 
-/** Where the command line is: the path of its production, cue list and song,
- *  cd, ls and pwd, and cue numbers read in the song. */
+/** Where the command line is: the path of its production, cue list, song, cue
+ *  and layer, cd, ls and pwd, and cue numbers read in the song. */
 class CommandPath_Test final : public QObject
 {
     Q_OBJECT
@@ -39,6 +39,11 @@ private slots:
     /** The path is the selection's: a row's own place, a cue's song, a hit's
      *  cue. */
     void thePathIsWhatIsSelected();
+    /** Down to the layer; and several cues or layers at once. */
+    void layersAndSeveralRows();
+    /** cd takes all the path shows: a cue by its number, as cue reads it. */
+    void cdGoesToACue_data();
+    void cdGoesToACue();
     void cdGoesThere_data();
     void cdGoesThere();
     /** A name that isn't there changes nothing, and says what was meant. */
@@ -53,6 +58,8 @@ private slots:
     /** What a typed delete takes: a cue of the song on the prompt, or
      *  nothing. */
     void aDeleteStaysInItsSong();
+    /** "Or type: …" after a mouse action, typed at the prompt it leaves. */
+    void theLineShownIsReadThere();
     void newCuesGoInTheSong();
     /** thru: the second number is of the same part as the first. */
     void aRangeInASong();
@@ -81,6 +88,10 @@ private:
     /** The number of the cue selected; empty: none. */
     QString cueHere() const;
     quint32 cueOf(const QString &number) const;
+    /** A new layer of cue @a number on @a group. */
+    quint32 layerOn(const QString &number, const QString &group, const QString &name = QString());
+    /** The place alone, with no cue. */
+    QString placeHere() const { return m_cmd->path(m_cmd->dirOf(m_ctx).place()); }
     QStringList numbers() const;
     /** What Tab lists, and what it makes of the line. */
     QStringList names(const QString &line) const;

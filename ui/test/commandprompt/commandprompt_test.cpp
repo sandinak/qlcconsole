@@ -108,13 +108,13 @@ QTreeWidgetItem *CommandPrompt_Test::row(int kind, const QString &name) const
     return nullptr;
 }
 
-void CommandPrompt_Test::click(QTreeWidgetItem *item)
+void CommandPrompt_Test::click(QTreeWidgetItem *item, Qt::KeyboardModifiers mods)
 {
     QVERIFY(item != nullptr);
     for (QTreeWidgetItem *p = item->parent(); p != nullptr; p = p->parent())
         p->setExpanded(true);
     m_view->tree()->scrollToItem(item);
-    QTest::mouseClick(m_view->tree()->viewport(), Qt::LeftButton, Qt::NoModifier,
+    QTest::mouseClick(m_view->tree()->viewport(), Qt::LeftButton, mods,
                       m_view->tree()->visualItemRect(item).center());
 }
 
@@ -151,9 +151,9 @@ void CommandPrompt_Test::itSaysWhatIsSelected()
     QVERIFY(m_view->selectNode(m_set1));
     QCOMPARE(prompt(), QString("/Fall/Set 1 $"));
     QVERIFY(m_view->selectNode(cue("1.0.2")));
-    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller $"));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller/1.0.2 $"));
     QVERIFY(m_view->selectNode(cue("2.0.1")));
-    QCOMPARE(prompt(), QString("/Fall/Set 1/Smooth Criminal $"));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Smooth Criminal/2.0.1 $"));
     // It stands before the line, on the same row.
     const QLineEdit *line = m_view->commandLine();
     QCOMPARE(m_prompt->parentWidget(), line->parentWidget());
@@ -168,8 +168,12 @@ void CommandPrompt_Test::aClickInTheTreeMovesIt()
     // The line, and what it makes, are there too.
     QVERIFY(run("cue 3").contains("1.0.3"));
     QCOMPARE(m_view->currentId(), cue("1.0.3"));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller/1.0.3 $"));
     click(row(ShowTreeView::CueNode, "Lean"));
-    QCOMPARE(prompt(), QString("/Fall/Set 1/Smooth Criminal $"));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Smooth Criminal/2.0.1 $"));
+    // Short numbers are that song's from its cue too, and + goes after it.
+    QVERIFY(run("cue 2").contains("2.0.2"));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Smooth Criminal/2.0.2 $"));
     click(row(ShowTreeView::ListNode, "Set 2"));
     QCOMPARE(prompt(), QString("/Fall/Set 2 $"));
     click(row(ShowTreeView::ProductionNode, "Fall"));
@@ -177,6 +181,88 @@ void CommandPrompt_Test::aClickInTheTreeMovesIt()
     m_view->tree()->setCurrentItem(nullptr);
     m_view->tree()->clearSelection();
     QCOMPARE(prompt(), QString("/ $"));
+}
+
+void CommandPrompt_Test::layersHitsAndSeveralCues()
+{
+    Target towers;
+    towers.groups << m_doc->fixtureGroups().first()->id();
+    const QString group = m_doc->fixtureGroups().first()->name();
+    QVERIFY(m_st->addLayer(cue("1.0.2"), towers) != invalidId());
+    QVERIFY(m_st->addHit(HitScope::Cue, cue("1.0.3"), "Scream") != invalidId());
+    QVERIFY(m_st->addHit(HitScope::List, m_set1, "Clap") != invalidId());
+    QTRY_VERIFY(row(ShowTreeView::LayerNode, group) != nullptr);
+    const QString thriller = "/Fall/Set 1/Thriller";
+
+    click(row(ShowTreeView::LayerNode, group));
+    QCOMPARE(prompt(), thriller + "/1.0.2/" + group + " $");
+    run("cd ..");
+    QCOMPARE(prompt(), thriller + "/1.0.2 $");
+    QCOMPARE(m_view->currentId(), cue("1.0.2"));
+    run("cd " + group);
+    QCOMPARE(prompt(), thriller + "/1.0.2/" + group + " $");
+    QCOMPARE(kind(), int(ShowTreeView::LayerNode));
+    // Carried in, the next cue's row for it is no layer of that cue: what a
+    // line acts on there is the cue.
+    click(row(ShowTreeView::TrackedLayerNode, group));
+    QCOMPARE(prompt(), thriller + "/1.0.3 $");
+
+    click(row(ShowTreeView::CueNode, "Scream"));
+    QCOMPARE(prompt(), thriller + "/1.0.3.H1 $");
+    click(row(ShowTreeView::CueNode, "Clap"));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Clap $"));
+
+    // Several: all of them, and what is typed next is on all of them.
+    click(row(ShowTreeView::CueNode, "Door opens"));
+    click(row(ShowTreeView::CueNode, "Chorus"), Qt::ControlModifier);
+    QCOMPARE(prompt(), thriller + "/1.0.1, 1.0.3 $");
+    click(row(ShowTreeView::CueNode, "Zombies rise"), Qt::ControlModifier);
+    QCOMPARE(prompt(), thriller + "/1.0.1 thru 1.0.3 $");
+    run("skip");
+    for (const char *n : { "1.0.1", "1.0.2", "1.0.3" })
+        QVERIFY(m_st->cue(cue(n))->skip);
+    QCOMPARE(prompt(), thriller + "/1.0.1 thru 1.0.3 $");
+    // Of two songs: the list has them both.
+    click(row(ShowTreeView::CueNode, "Lean"), Qt::ControlModifier);
+    QCOMPARE(prompt(), QString("/Fall/Set 1/1.0.1 thru 1.0.3, 2.0.1 $"));
+    run("cd ..");
+    QCOMPARE(kind(), int(ShowTreeView::ListNode));
+    run("cd -");
+    QCOMPARE(m_view->tree()->selectedItems().count(), 4);
+    QCOMPARE(prompt(), QString("/Fall/Set 1/1.0.1 thru 1.0.3, 2.0.1 $"));
+}
+
+void CommandPrompt_Test::theMouseAndItsLineAgree()
+{
+    // After what the mouse does, the prompt is the row selected and the line
+    // shown, run there, does the same.
+    auto rowNumber = [this]() {
+        const CueList *l = m_st->listOfCue(m_view->currentCueId());
+        return l == nullptr ? QString() : m_st->cueNumber(*l, l->indexOf(m_view->currentCueId()));
+    };
+    auto same = [&]() { return prompt() == "/Fall/Set 1/" + QString(rowNumber().startsWith('2') ? "Smooth Criminal/" : "Thriller/")
+                                               + rowNumber() + " $"; };
+    click(row(ShowTreeView::CueNode, "Zombies rise"));
+    const quint32 zombies = cue("1.0.2");
+    m_st->setCuesSkipped({ zombies }, true);
+    QTRY_COMPARE(m_view->typedLine(), QString("skip 1.0.2"));
+    QVERIFY2(same(), qPrintable(prompt()));
+    QVERIFY(m_st->undoShared());
+    QVERIFY(!m_st->cue(zombies)->skip);
+    run("skip 1.0.2");
+    QVERIFY(m_st->cue(zombies)->skip);
+    // Duplicated and deleted: the row it leaves selected.
+    QVERIFY(m_view->duplicateOrAddCue());
+    QVERIFY(rowNumber() != "1.0.2");
+    QVERIFY2(same(), qPrintable(prompt()));
+    click(row(ShowTreeView::CueNode, "Lean"));
+    m_st->removeCue(cue("2.0.1"));
+    QTRY_VERIFY2(rowNumber().isEmpty() ? !prompt().contains("2.0.1") : same(), qPrintable(prompt()));
+    // Moved to the other song: its row has another number, and so has it.
+    QVERIFY(m_view->selectNode(zombies));
+    run("move 1.0.2 after 2.0.2");
+    QVERIFY2(rowNumber().startsWith("2."), qPrintable(rowNumber()));
+    QVERIFY2(same(), qPrintable(prompt()));
 }
 
 void CommandPrompt_Test::cdSelectsTheRow()
@@ -198,6 +284,11 @@ void CommandPrompt_Test::cdSelectsTheRow()
     QCOMPARE(prompt(), QString("/Fall/Set 1 $"));
     run("cd ../Set 2/Encore");
     QCOMPARE(prompt(), QString("/Fall/Set 2/Encore $"));
+    run("cd /Fall/Set 1/1.0.2");
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller/1.0.2 $"));
+    QCOMPARE(m_view->currentId(), cue("1.0.2"));
+    run("cd ../4");
+    QCOMPARE(m_view->currentId(), cue("1.0.4"));
     run("cd /");
     QCOMPARE(prompt(), QString("/ $"));
     QCOMPARE(kind(), -1);
@@ -227,7 +318,7 @@ void CommandPrompt_Test::whatIsDoneThereStaysThere()
     run("cue + Ghoul walk");
     const CueList *list = m_st->cueList(m_set1);
     QCOMPARE(list->indexOf(m_view->currentId()), list->indexOf(cue("1.0.4")) + 1);
-    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller $"));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller/1.0.5 $"));
 }
 
 void CommandPrompt_Test::aNewNameShowsAtOnce()
@@ -269,6 +360,12 @@ void CommandPrompt_Test::theLineKeepsItsRoom()
     QVERIFY2(read.last().startsWith(QStringLiteral("…/S")), qPrintable(read.last()));
     QCOMPARE(prompt->path(), QString("/Fall/Set 1/Smooth Criminal"));    // whole, pointed at
     QVERIFY(prompt->toolTip().contains("/Fall/Set 1/Smooth Criminal"));
+    // In a cue, that is the last to go.
+    prompt->setPath({ "Fall", "Set 1", "Smooth Criminal", "2.0.1" });
+    bar.resize(260, 40);
+    QCoreApplication::processEvents();
+    QCOMPARE(prompt->text(), QStringLiteral("…/2.0.1 $"));
+    prompt->setPath({ "Fall", "Set 1", "Smooth Criminal" });
     bar.resize(1200, 40);
     QCoreApplication::processEvents();
     QCOMPARE(prompt->text(), whole);
@@ -301,16 +398,24 @@ void CommandPrompt_Test::aRowClickedIntoACd()
     // After a path, in it.
     QTest::keyClicks(line, "ls /Fall/Set 1/");
     QVERIFY(!m_view->commandClicks()->isFaint(m_view->tree(), row(ShowTreeView::SectionNode, "Preshow")));
-    QVERIFY(m_view->commandClicks()->isFaint(m_view->tree(), row(ShowTreeView::CueNode, "Lean")));
     click(row(ShowTreeView::SectionNode, "Preshow"));
     QCOMPARE(line->text(), QString("ls /Fall/Set 1/Preshow "));
-    // A cue is no place: it says what is, and nothing moves.
+    // One of another song isn't in this one: it says what is, and nothing moves.
+    line->clear();
+    QTest::keyClicks(line, "ls /Fall/Set 1/Thriller/");
+    QVERIFY(m_view->commandClicks()->isFaint(m_view->tree(), row(ShowTreeView::CueNode, "Lean")));
+    QVERIFY(!m_view->commandClicks()->isFaint(m_view->tree(), row(ShowTreeView::CueNode, "Chorus")));
+    click(row(ShowTreeView::CueNode, "Lean"));
+    QCOMPARE(line->text(), QString("ls /Fall/Set 1/Thriller/"));
+    QCOMPARE(m_view->commandMessage(), QString("This needs a cue. Esc stops."));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller $"));
+    // Alone, any cue of the list.
     line->clear();
     QTest::keyClicks(line, "cd ");
     click(row(ShowTreeView::CueNode, "Lean"));
-    QCOMPARE(line->text(), QString("cd "));
-    QCOMPARE(m_view->commandMessage(), QString("This needs a production, a cue list or a song. Esc stops."));
-    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller $"));
+    QCOMPARE(line->text(), QString("cd 2.0.1 "));
+    QTest::keyClick(line, Qt::Key_Return);
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Smooth Criminal/2.0.1 $"));
 }
 
 /* For the eye (check-all.sh --shots). */
@@ -328,6 +433,11 @@ void CommandPrompt_Test::shots()
         (*it)->setExpanded(true);
     run("cd /Fall/Set 1/Thriller");
     shot("path-song.png");
+    click(row(ShowTreeView::CueNode, "Zombies rise"));
+    m_st->setCuesSkipped({ cue("1.0.2") }, true);       // as the menu does
+    shot("path-cue.png");
+    QVERIFY(m_st->undoShared());
+    run("cd ..");
     QTest::keyClicks(m_view->commandLine(), "cue ");
     QTest::keyClick(m_view->commandLine(), Qt::Key_Tab);
     shot("path-tab-cues.png");

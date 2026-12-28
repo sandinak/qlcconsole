@@ -2798,10 +2798,10 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   `hit Cut in the dark` and `cue 2 colour Blue` ask for quotes. Quotes always
   work.
 - **Where it acts.** The prompt before the line says where you are, as a
-  shell's does: `/Fall/Set 1/Thriller $`. That is what is selected in the
-  tree, always, and a command acts there ([Where the line
-  is](#where-the-line-is-production-set-song)). It leaves the selection on
-  what it made or touched.
+  shell's does: `/Fall/Set 1/Thriller/1.0.2 $`. That is what is selected
+  in the tree, always, and a command acts on it ([Where the line
+  is](#where-the-line-is)). It leaves the selection on what it made or
+  touched.
 - **Several cues at once.** Select them in the tree, or name them first:
   `cue 1.0.5 thru 1.0.8`. The words then act on every one of them, as the
   right-click menu does, in one undo step ([below](#several-cues-at-once)).
@@ -2816,8 +2816,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 
 | Type | Does |
 |---|---|
-| `cd Fall/Set 1/Thriller` · `cd thriller` · `cd 1` · `cd ..` · `cd /` · `cd -` · `cd` | Goes to a production, a cue list or a song, by its path, its name or a song's number; one up; to the top; back where you were; to the main list ([Where the line is](#where-the-line-is-production-set-song)) |
-| `ls` · `ls ..` · `pwd` | What is there: its songs, its cues; click one to go to it. `pwd` says the whole path |
+| `cd Fall/Set 1/Thriller` · `cd thriller` · `cd 1.0.2` · `cd Towers` · `cd ..` · `cd /` · `cd -` · `cd` | Goes to a production, a cue list, a song, a cue or its layer, by its path, its name or its number; one up; to the top; back where you were; to the main list ([Where the line is](#where-the-line-is)) |
+| `ls` · `ls ..` · `pwd` | What is there: its songs, its cues, a cue's layers; click one to go to it. `pwd` says the whole path |
 | `production "Corporate Gig"` | Selects that production, or makes it |
 | `production "Corporate Gig" current` · `production current` · `production none` | Makes it (or the selected one) the **current production**, or none |
 | `production rename "Spring Gala"` · `production "Fall" rename "Spring"` | The selected production's name, or that one's |
@@ -2938,35 +2938,48 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `dup` · `undo` · `redo` | As Duplicate (⌘D) of every cue selected, Undo and Redo (one history with the palettes, [Undo](#undo)) |
 | `help` · `help spread` · `?` | The language, with examples (see below) |
 
-### Where the line is: production, set, song
+### Where the line is
 
 The prompt before the line is a path, as in a Unix shell: the **production**,
-the **set** (a cue list) and the **song** you are in.
+the **set** (a cue list), the **song** and the **cue** you are in.
 
 ```
-/Fall/Set 1/Thriller $ cue 3
+/Fall/Set 1/Thriller/1.0.2 $ fade 3
 ```
 
 **The path and the tree are one thing.** The prompt shows what is selected:
-click a song, or a cue in it, and the prompt says so; type `cd` and the tree
-selects that row. So a command, `delete` too, acts where the prompt says;
-only a cue's whole number reaches further.
+click a row and the prompt says it; type `cd` and the tree selects that row.
+So a command, `delete` too, acts on what the prompt ends in; only a cue you
+name by its number is another.
+
+| Selected | The prompt ends in |
+|---|---|
+| A song, a cue list, a production | `/Thriller`, `/Set 1`, `/Fall` |
+| A cue, a sub-cue | `/Thriller/1.0.2`, `/Thriller/1.0.2.1` |
+| A cue's layer | `/1.0.2/Towers`. A grey row is no layer of that cue yet: `/1.0.2` |
+| A hit | Where it fires: `/Thriller/1.0.2.H1`, `/Set 1/Clap`, `/Hits/Blackout` |
+| Several cues | `/Thriller/1.0.2 thru 1.0.4`, `/1.0.2, 1.0.7`, or `/9 cues`. Of two songs: `/Set 1/1.0.2, 2.0.1` |
+| Several layers | `/1.0.2/2 layers`; the same one in two cues: `/1.0.2, 1.0.3/Towers` |
 
 | Type | Goes |
 |---|---|
 | `cd Fall/Set 1/Thriller` | Down to that song. No quotes needed for spaces; capitals don't matter |
 | `cd Thriller` | To it from anywhere, if only one place has that name. If two have, it says both paths and stays where it is |
-| `cd 1` | In a list: to its song 1 |
-| `cd ..` · `cd ../Set 2` · `..` | One up; one up and down again |
+| `cd 1` | In a list: to its song 1. In a song, or a cue of it: to that song's cue 1, as `cue 1` does (no such cue: to song 1) |
+| `cd 1.0.2` · `cd 2 thru 4` | To that cue, or those |
+| `cd Towers` · `cd H1` | In a cue: to its layer on the Towers, to its hit |
+| `cd ..` · `cd ../..` · `..` | One up, from a cue to its song; two up |
 | `cd /` · `cd /Fall` | To the top; from the top down |
 | `cd` | To the production's main list |
-| `cd -` | Back where the last `cd` or `song` left from |
-| `song Thriller` · `song 1` | To that song of the list you are in |
+| `cd -` | Back where the last `cd` or `song` left from, the same cues selected |
+| `song Thriller` · `song 1` | To that song of the list you are in, from anywhere in it |
 
 `ls` lists what is there with links to click (the sets of a production, the
-songs of a set, the cues of a song), `ls Set 2` what is in there, and `pwd`
-says the whole path. After `cd ` and `ls `, **Tab** lists the places, one
-level at a time. A name with a `/` in it works as it is: `cd AC/DC`.
+songs of a set, the cues of a song, a cue's layers and what each plays),
+`ls Set 2` what is in there, and `pwd` says the whole path. After `cd ` and
+`ls `, **Tab** lists the places, one level at a time, then the cues and
+layers near; a click on a row puts it in. A name with a `/` in it works as it
+is: `cd AC/DC`.
 
 **A cue's short number means this song's.** In Thriller, song 1:
 
@@ -2983,11 +2996,11 @@ by itself. This is for lists numbered *song.part.cue*, and for **Hundreds**
 (in song 1, `cue 5` is 105). In a list of whole numbers, `cue 7` is cue 7
 wherever you are.
 
-**What is new goes there.** In a song, `cue + "Bow"` with no cue selected adds
-at the end of that song, and `cue 9` makes **1.0.9** (a song with several
+**What is new goes there.** `cue + "Bow"` goes after the cue on the prompt;
+with the song there, at the end of that song. In a song `cue 9` makes **1.0.9** (a song with several
 parts asks which: `cue 2.9`). Tab lists the song's own cues first.
 
-A long path is shortened from the front (`…/Thriller $`) so that the line
+A long path is shortened from the front (`…/1.0.2 $`) so that the line
 keeps its room; point at it for all of it. `set` is another word: it makes a
 **fixture group** (`set "Towers" SL SR`), never a place.
 

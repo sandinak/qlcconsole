@@ -72,31 +72,6 @@ static bool isPlain(const QString &text)
     return !text.isEmpty() && text == text.simplified() && !text.contains(QLatin1Char('"'));
 }
 
-/** The cues as a line names them, in the list as it was. */
-static QString numbersIn(const ShowTreeController *st, const CueList &list, const QList<quint32> &cues)
-{
-    QList<int> at;
-    for (quint32 id : cues)
-        at << list.indexOf(id);
-    std::sort(at.begin(), at.end());
-    if (at.isEmpty() || at.first() < 0)
-        return QString();
-    auto number = [&](int k) { return list.looks ? st->hitCode(list.cues.at(k).id) : st->cueNumber(list, k); };
-    QStringList parts;
-    for (int i = 0; i < at.count();)
-    {
-        int n = 1;
-        while (!list.looks && i + n < at.count() && at.at(i + n) == at.at(i) + n)
-            ++n;
-        const QString from = number(at.at(i));
-        if (from.isEmpty())
-            return QString();
-        parts << (n > 2 ? QStringLiteral("%1 thru %2").arg(from, number(at.at(i + n - 1))) : from);
-        i += n > 2 ? n : 1;
-    }
-    return parts.join(QStringLiteral(", "));
-}
-
 static QByteArray textOf(QList<Production> productions)
 {
     QByteArray xml;
@@ -509,7 +484,7 @@ bool ShowTreeCommand::typedCue(const CueList &list, const Cue &was, const Cue &n
     {
         made->link = now.link;
         made->loop = now.loop;
-        const QString to = numbersIn(m_st, list, { now.link });
+        const QString to = numbersOf(list, { now.link });
         add(now.isLoop() ? CueWords::Whole : CueWords::Selected,
             now.link == invalidId() ? (was.isLoop() ? QStringLiteral("loop off") : QStringLiteral("link off"))
             : to.isEmpty() ? QString()
@@ -595,7 +570,7 @@ bool ShowTreeCommand::typedCue(const CueList &list, const Cue &was, const Cue &n
             other.removeOne(id);
         const bool one = other.count() == 1 && more.count() == less.count() + 1
                          && (now.includes.count() < was.includes.count() || now.includes.last() == other.first());
-        const QString number = one ? numbersIn(m_st, list, other) : QString();
+        const QString number = one ? numbersOf(list, other) : QString();
         add(CueWords::Selected, number.isEmpty() ? QString() : QStringLiteral("include ") + number);
     }
     if (was.looks != now.looks)
@@ -789,9 +764,9 @@ bool ShowTreeCommand::typedMove(const QList<Production> &before, const CueList &
                     if (same)
                     {
                         *line = QStringLiteral("move %1 %2 %3")
-                                    .arg(numbersIn(m_st, was, renamed),
+                                    .arg(numbersOf(was, renamed),
                                          after ? QStringLiteral("after") : QStringLiteral("before"),
-                                         numbersIn(m_st, was, { now.cues.at(anchor).id }));
+                                         numbersOf(was, { now.cues.at(anchor).id }));
                         return true;
                     }
                 }
@@ -799,7 +774,7 @@ bool ShowTreeCommand::typedMove(const QList<Production> &before, const CueList &
     // One cue's number typed, or dragged where only its number says it.
     if (renamed.count() != 1 || now.isSubCues() || now.cue(renamed.first())->number.isEmpty())
         return false;
-    *line = QStringLiteral("renumber %1 to %2").arg(numbersIn(m_st, was, renamed), now.cue(renamed.first())->number);
+    *line = QStringLiteral("renumber %1 to %2").arg(numbersOf(was, renamed), now.cue(renamed.first())->number);
     return true;
 }
 
@@ -975,7 +950,7 @@ QString ShowTreeCommand::typedChange(const QList<Production> &before, const Cont
                 }
                 // A hit's number went with it: its name isn't enough.
                 if (!named.isEmpty()
-                    && (o->looks || !one(QStringLiteral("delete ") + numbersIn(m_st, *o, named))))
+                    && (o->looks || !one(QStringLiteral("delete ") + numbersOf(*o, named))))
                     return QString();
             }
             QString song;           // made, renamed, its note
@@ -1027,7 +1002,7 @@ QString ShowTreeCommand::typedChange(const QList<Production> &before, const Cont
         QList<quint32> these = cues;
         std::sort(these.begin(), these.end());
         const bool isSelected = these == selected;
-        const QString numbers = numbersIn(m_st, *in, cues);
+        const QString numbers = numbersOf(*in, cues);
         // A hit that is no cue's has none: said where it is the one selected.
         if (numbers.isEmpty() && !(isSelected && (w.where == CueWords::Before || w.where == CueWords::Selected)))
             return QString();

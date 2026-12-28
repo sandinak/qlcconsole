@@ -5907,6 +5907,18 @@ bool ShowTreeView::selectNode(quint32 id, quint32 cueId)
 
 void ShowTreeView::selectPlace(const ShowTreeCommand::Context &context)
 {
+    // Its layers, else its cues.
+    if (context.layer != invalidId() && selectNode(context.layer, context.cue))
+    {
+        for (const QPair<quint32, quint32> &l : context.layers)
+            if (QTreeWidgetItem *item = findItem(l.second, l.first))
+                item->setSelected(true);
+        return;
+    }
+    if (context.cues.count() > 1)
+        selectCues(context.cues);
+    if (context.cue != invalidId() && (context.cues.count() > 1 || selectNode(context.cue)))
+        return;
     if (!context.section.isEmpty())
         for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
             if ((*it)->data(0, KindRole).toInt() == SectionNode && (*it)->data(0, IdRole).toUInt() == context.list
@@ -17710,17 +17722,28 @@ ShowTreeCommand::Context ShowTreeView::placeContext() const
     ctx.cue = currentCueId();
     if (currentKind() == SectionNode)
         ctx.section = m_tree->currentItem()->data(0, SectionRole).toString();
+    ctx.layer = currentKind() == LayerNode ? currentId() : invalidId();
+    // Several rows in the tree's order; one needs no look through the tree.
+    const QList<QTreeWidgetItem *> rows = m_tree->selectedItems();
+    auto add = [&ctx](const QTreeWidgetItem *item) {
+        const int kind = item->data(0, KindRole).toInt();
+        const quint32 id = item->data(0, IdRole).toUInt();
+        if (kind == CueNode)
+            ctx.cues << id;
+        else if (kind == LayerNode)
+            ctx.layers << qMakePair(item->data(0, CueRole).toUInt(), id);
+    };
+    if (rows.count() == 1)
+        add(rows.first());
+    else if (!rows.isEmpty())
+        for (QTreeWidgetItemIterator it(m_tree, QTreeWidgetItemIterator::Selected); *it; ++it)
+            add(*it);
     return ctx;
 }
 
 ShowTreeCommand::Context ShowTreeView::commandContext()
 {
     ShowTreeCommand::Context ctx = placeContext();
-    ctx.layer = currentKind() == LayerNode ? currentId() : invalidId();
-    ctx.layers = selectedLayerRefs();
-    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
-        if ((*it)->isSelected() && (*it)->data(0, KindRole).toInt() == CueNode)
-            ctx.cues << (*it)->data(0, IdRole).toUInt();
     ctx.recentPalettes = recentPalettes();
     return ctx;
 }

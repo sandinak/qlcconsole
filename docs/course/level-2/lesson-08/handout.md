@@ -25,8 +25,8 @@ do with the mouse, and every line is one step that `undo` takes back.
 | Finish a word | **Tab**; **Tab** again for the next match |
 | Last lines again | **↑** and **↓** |
 | A typo | The line puts it right and asks *Did you mean…?*: **Return** runs it, **Esc** gives your typing back |
-| Where you are | The words before the line: `/Spring Show/01-Everybody Scream/1 $`, production, cue list, song |
-| Go somewhere | `cd` and a name; `cd ..` one up; `ls` lists what is there |
+| Where you are | The words before the line: `/Spring Show/01-Everybody Scream/1/1.0.2 $`, production, cue list, song, cue |
+| Go somewhere | `cd` and a name or a number; `cd ..` one up; `ls` lists what is there |
 | Take a line back | `undo` (`redo` puts it back) |
 
 ## Building

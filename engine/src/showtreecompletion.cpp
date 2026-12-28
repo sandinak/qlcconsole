@@ -92,6 +92,7 @@ struct ShowTreeCommand::Names
     QHash<QString, Light> light;        //!< by lower-case name
     bool haveCue = false;
     ResolvedCue cue;                    //!< the selected cue as it plays
+    bool everyCue = false;              //!< cd, ls: any cue of the list, for a click
 
     mutable QHash<QString, Reading> readings;
     mutable QHash<QString, const Function *> functions;     //!< by lower-case name, once asked for
@@ -1138,33 +1139,76 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
     if (wantPath)
     {
         int order = 0;
-        for (const PathName &way : pathsFrom(partial, dirOf(context)))
+        const Dir from = dirOf(context);
+        const QString begun = partial.mid(partial.lastIndexOf(QLatin1Char('/')) + 1);
+        // Where Enter goes with what is typed: that one first.
+        Dir enter;
+        const bool enters = !partial.isEmpty() && match != Slips && findDir(partial, from, &enter, nullptr);
+        const Numbering counts = m_st->listNumbering(from.list);
+        const int most = m_st->cueList(from.list) == nullptr ? 0 : numberParts(*m_st->cueList(from.list));
+        for (const PathName &way : pathsFrom(partial, from, show.everyCue))
         {
             Choice c;
             c.name = way.name;
             c.text = way.more && way.name != QLatin1String("/") ? way.name + QLatin1Char('/') : way.name;
             // /Fall/Set 1/ and Tab: Thriller, the rest is in the line.
             const int typedTo = int(partial.lastIndexOf(QLatin1Char('/'))) + 1;
-            if (!way.above && typedTo > 0 && way.name.length() == typedTo + dirName(way.dir).length())
-                c.shown = dirName(way.dir);
-            c.kind = !way.dir.song.isEmpty() ? SongChoice : way.dir.list != invalidId() ? ListChoice
-                     : way.dir.isTop() ? WordChoice : ProductionChoice;
+            if (!way.above && typedTo > 0 && way.name.length() == typedTo + way.last.length())
+                c.shown = way.last;
+            const Dir &d = way.dir;
+            const bool song = d.cues.isEmpty() && !d.song.isEmpty();
             if (way.above)
                 c.kind = WordChoice;                // a click means the row, not the way up
-            else if (way.dir.song.isEmpty())
-                c.id = way.dir.list != invalidId() ? way.dir.list : way.dir.production;
-            const bool numbered = !way.dir.song.isEmpty() && !way.dir.song.startsWith(QLatin1Char('#'));
+            else if (!d.layers.isEmpty())
+            {
+                c.kind = LayerChoice;
+                c.id = d.layers.first().second;
+            }
+            else if (!d.cues.isEmpty())
+            {
+                c.kind = m_st->isLook(d.cues.first()) ? HitChoice : CueChoice;
+                c.id = d.cues.first();
+            }
+            else if (song)
+                c.kind = SongChoice;
+            else
+            {
+                c.kind = d.list != invalidId() ? ListChoice : ProductionChoice;
+                c.id = d.list != invalidId() ? d.list : d.production;
+            }
+            const bool numbered = song && !d.song.startsWith(QLatin1Char('#'));
+            // By a number: cd 2, a cue's as a line takes it there, or a song's.
+            const bool here = enters && enter == d && !way.above;
+            bool number = here, whole = false;
+            if (isCueNumber(begun) && match != Slips && !way.above)
+            {
+                QStringList numbers;
+                if (c.kind == CueChoice && d.song == from.song && !from.song.isEmpty())
+                    numbers = shortNumbers(way.last, d.song, counts, most);
+                else if (numbered && begun == partial)
+                    numbers << d.song;
+                for (const QString &n : std::as_const(numbers))
+                {
+                    number = number || n.startsWith(begun);
+                    whole = whole || n == begun;
+                }
+                numberTyped = numberTyped || here;
+            }
+            const int fit = number ? 0 : fits(c.name);
+            if (fit < 0 || have.contains(c.name.toLower()))
+                continue;
+            have.insert(c.name.toLower());
             QStringList say;
             if (way.above)
-                say << (way.dir.isTop() ? tr("the top") : dirName(way.dir));
-            else if (numbered && dirName(way.dir) != way.dir.song)
-                say << tr("song %1").arg(way.dir.song);
-            say << dirWords(way.dir);
+                say << (d.isTop() ? tr("the top") : dirName(d));
+            else if (numbered && way.last != d.song)
+                say << tr("song %1").arg(d.song);
+            say << dirWords(d);
             c.meaning = say.join(QStringLiteral(" · "));
-            // By a song's number: cd 2.
-            const bool number = numbered && !partial.isEmpty() && match != Slips && way.dir.song.startsWith(partial);
-            numberTyped = numberTyped || (number && way.dir.song == partial);
-            put(c, number && way.dir.song == partial ? 0 : 1, order++, number ? 0 : -1);
+            whole = whole || c.name.compare(partial, Qt::CaseInsensitive) == 0;
+            // In a song a number is a cue's before it is a song's.
+            const int rank = here ? 0 : whole ? (song && !from.song.isEmpty() && isCueNumber(begun) ? 2 : 1) : 3;
+            rows << Row { c, fit, rank, order++ };
         }
     }
 
@@ -1590,6 +1634,25 @@ QString ShowTreeCommand::nameWords(ChoiceKind kind, const QString &name, const C
     return QString();
 }
 
+ShowTreeCommand::Offer ShowTreeCommand::offerPath(const QString &line, int from, const QString &word, const Context &context,
+                                                  const Names &show) const
+{
+    const ShowTreeController::ReadCache once(m_st);
+    const QString typedPath = pathTyped(line.mid(from), dirOf(context));
+    const QString head = word + QLatin1Char(' ');
+    Offer o;
+    for (Match match : { Begins, Anywhere, Slips })
+        if (o.choices.isEmpty())
+            o = offerAt(head, typedPath, context, show, match);
+    if (o.begin > 0 && !typedPath.isEmpty())
+        o = offerAt(head, typedPath, context, show, Anywhere);
+    // `..` and `/Fall` stay as they were typed, with no word before them.
+    o.head = line.left(from);
+    if (line.left(from).trimmed().compare(word, Qt::CaseInsensitive) == 0)
+        o.head = line.left(from) + QLatin1Char(' ');
+    return o;
+}
+
 ShowTreeCommand::Offer ShowTreeCommand::offer(const QString &line, const Context &context) const
 {
     const Names show = namesFor(context);
@@ -1600,21 +1663,7 @@ ShowTreeCommand::Offer ShowTreeCommand::offer(const QString &line, const Context
     const int from = context.build != nullptr ? -1 : pathStart(line, &pathWord);
     if (from >= 0 && pathWord != QLatin1String("pwd") && line.mid(from).trimmed() != QLatin1String("-")
         && from < line.length())
-    {
-        const QString typedPath = pathTyped(line.mid(from), dirOf(context));
-        const QString head = pathWord + QLatin1Char(' ');
-        Offer o;
-        for (Match match : { Begins, Anywhere, Slips })
-            if (o.choices.isEmpty())
-                o = offerAt(head, typedPath, context, show, match);
-        if (o.begin > 0 && !typedPath.isEmpty())
-            o = offerAt(head, typedPath, context, show, Anywhere);
-        // `..` and `/Fall` stay as they were typed, with no word before them.
-        o.head = line.left(from);
-        if (line.left(from).trimmed().compare(pathWord, Qt::CaseInsensitive) == 0)
-            o.head = line.left(from) + QLatin1Char(' ');
-        return o;
-    }
+        return offerPath(line, from, pathWord, context, show);
 
     // A name begun with a quote: everything after it is the word.
     if (line.count(QLatin1Char('"')) % 2 == 1)
@@ -1811,7 +1860,9 @@ QList<ShowTreeCommand::Offer> ShowTreeCommand::offersIn(const QString &line, con
     if (from >= 0 && word != QLatin1String("pwd"))
     {
         const QString upTo = line.left(from + int(line.mid(from).lastIndexOf(QLatin1Char('/'))) + 1);
-        out << offer(upTo.endsWith(QLatin1Char('/')) ? upTo : upTo.trimmed() + QLatin1Char(' '), context);
+        Names any = show;
+        any.everyCue = true;
+        out << offerPath(upTo.endsWith(QLatin1Char('/')) ? upTo : upTo.trimmed() + QLatin1Char(' '), from, word, context, any);
         return out;
     }
     for (const QString &head : placesIn(line))

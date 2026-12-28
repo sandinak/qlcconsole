@@ -88,18 +88,21 @@ Check: the same three cues as Lesson 1.1, **1.0.0 Pose**, **1.0.1 Verse**
 and **1.0.2 Chorus**. Click each cue and watch the Rig Overview.
 
 **Where you are.** Look at the words before the line:
-`/Spring Show/01-Everybody Scream/1 $`. That is where the selected cue is:
-the production, the cue list and the song (song 1; it has no name yet).
-Click another row and it follows. Now move it by typing:
+`/Spring Show/01-Everybody Scream/1/1.0.2/Steps $`. That is what is
+selected: the production, the cue list, the song (song 1; it has no name
+yet), the cue and the layer you just made. A line acts on what it ends in.
+(No room for all of it? The front is cut short: point at it.) Click the
+Verse and it ends in `1.0.1`. Click the Chorus's **Steps** row again, then
+move by typing:
 
 ```
 cd ..
-cd 1
+cd ..
 cue 2
 ```
 
-- `cd ..` goes one up, to the cue list. `cd 1` goes down to song 1 (a
-  song's name works too). `ls` lists what is there.
+- `cd ..` goes one up: from the layer to its cue, then to the song. `cd`
+  and a name or a number goes down, and `ls` lists what is there.
 - In song 1, `cue 2` is enough for **1.0.2**: the Chorus is selected again.
 
 ## Part 3: let it type for you

@@ -42,9 +42,9 @@ void CommandPrompt::setPath(const QStringList &names)
         return;
     m_names = names;
     const QString where = names.isEmpty() ? tr("the top of the tree: nothing is selected") : path();
-    setToolTip(tr("Where the command line is: %1\n\nIt follows what is selected in the tree. cd goes to a production, "
-                  "a cue list or a song by its name, cd .. one up; ls lists what is there. In a song, cue 3 is "
-                  "that song's.").arg(where));
+    setToolTip(tr("Where the command line is: %1\n\nIt is what is selected in the tree: a click moves it, down to a cue "
+                  "and its layer. cd goes to a production, a cue list, a song or a layer by its name and to a cue by "
+                  "its number, cd .. one up; ls lists what is there. In a song, cue 3 is that song's.").arg(where));
     setAccessibleName(tr("The command line is in %1").arg(where));
     fit();
 }
