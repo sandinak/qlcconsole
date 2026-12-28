@@ -466,9 +466,11 @@ QList<quint32> EffectDesigner::savedTryOnGroups(Doc *doc)
     return out;
 }
 
-/* Kept or saved, the pane stays open on the effect it made: letting go of the
-   draft left an empty pane with every button greyed. A moment later, once the
-   host has put it on its layer and the draft's preview is gone. */
+/* On a layer, kept or saved, the pane stays open on the effect it made: letting
+   go of the draft left an empty pane with every button greyed. A moment later,
+   once the host has put it on its layer and the draft's preview is gone. Not
+   for the bench: Save opens the effect's name to type in the Library, and
+   another draft in the show would close it. */
 static void stayOnWhatWasKept(EffectDesigner *ed, Doc *doc)
 {
     QObject::connect(ed, &EffectDesigner::effectChosen, ed, [ed, doc](quint32 pid, const QList<quint32> &own) {
@@ -490,7 +492,6 @@ void EffectDesigner::plugIntoWorkbench()
         // In the pane there is no Cancel: the Workbench's ↩ (and Esc) leaves,
         // asking first when the effect hasn't been kept.
         ed->setCancelVisible(false);
-        stayOnWhatWasKept(ed, wb->doc());
         QPointer<Workbench> bench = wb;
         if (req.cueId != ShowTree::invalidId())
         {
@@ -499,6 +500,7 @@ void EffectDesigner::plugIntoWorkbench()
                Workbench's own preview -- so In Context / Solo here is the
                cue's Solo, not a second one. */
             ed->setObjectName(QStringLiteral("workbenchLayerDesigner"));
+            stayOnWhatWasKept(ed, wb->doc());
             new EffectLayerHost(wb->doc(), ed, req.cueId, req.layerId, req.target, req.key, ed);
             ed->setSolo(wb->isSolo());
             connect(ed, &EffectDesigner::soloChanged, wb, [bench](bool solo) {
