@@ -17,10 +17,13 @@
   limitations under the License.
 */
 
+#include <QRegularExpression>
+#include <QXmlStreamWriter>
 #include <QtTest>
 
 #include "showtreecontroller.h"
 #include "fixturegroup.h"
+#include "qlcpalette.h"
 #include "fixture.h"
 #include "doc.h"
 
@@ -46,6 +49,10 @@ void CommandPath_Test::init()
         m_doc->addFixtureGroup(g);
         g->assignFixture(f->id());
     }
+    QLCPalette *blue = new QLCPalette(QLCPalette::Color, m_doc);
+    blue->setName("Blue");
+    blue->setValue(QLCPalette::colorToString(QColor(Qt::blue), QColor(Qt::black)));
+    m_doc->addPalette(blue);
     m_st = m_doc->showTree();
     m_cmd = new ShowTreeCommand(m_doc, m_st);
     m_ctx = Cmd::Context();
@@ -894,6 +901,197 @@ void CommandPath_Test::buildHasNoPath()
         QVERIFY2(!m_cmd->run(line, m_ctx).ok, line);
     QVERIFY(m_cmd->run("cd Fall", m_ctx).message.contains("Show Tree only"));
     QVERIFY(!names("").contains("cd"));
+}
+
+/* copy to … copies what the prompt ends in; copy 1.2.3 to … that cue, from
+   anywhere: onto a cue, or as a new one at the end of a song or a list. */
+void CommandPath_Test::copyFromWhereItIs_data()
+{
+    QTest::addColumn<QString>("where");
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("says");          // its start; "?…": it asks
+    QTest::addColumn<QString>("then");          // the path after it
+
+    const QString thriller = "/Fall/Set 1/Thriller", cue = thriller + "/1.0.2", hit = cue + ".H1", layer = cue + "/Towers";
+    // The cue the prompt is in.
+    QTest::newRow("a cue, onto a cue") << cue << "copy to 1.2.5" << "?Replace 1.2.5? It has 1 layer." << "";
+    QTest::newRow("a cue, its short number") << cue << "copy to 2.5" << "?Replace 1.2.5?" << "";
+    QTest::newRow("a cue, to a new number") << cue << "copy to 1.2.9" << "copied 1.0.2 as new cue 1.2.9" << thriller + "/1.2.9";
+    QTest::newRow("a cue, to a song") << cue << "copy to AC/DC" << "copied 1.0.2 as new cue 2.0.8 in AC/DC"
+                                      << "/Fall/Set 1/AC/DC/2.0.8";
+    QTest::newRow("a cue, to its own song") << cue << "copy to .." << "copied 1.0.2 as new cue 1.2.6 in Thriller" << thriller + "/1.2.6";
+    QTest::newRow("a cue, to a list") << cue << "copy to Set 2" << "copied 1.0.2 as new cue 1.0.2 in /Fall/Set 2"
+                                      << "/Fall/Set 2/Encore/1.0.2";
+    QTest::newRow("a cue, to a list, said") << cue << "copy to list \"Set 2\"" << "copied 1.0.2 as new cue 1.0.2 in /Fall/Set 2"
+                                            << "/Fall/Set 2/Encore/1.0.2";
+    QTest::newRow("a cue, to an empty list") << cue << "copy to Empty" << "copied 1.0.2 as new cue 0.0.1 in /Fall/Empty"
+                                             << "/Fall/Empty/0/0.0.1";
+    QTest::newRow("dup is the same") << cue << "dup to Preshow" << "copied 1.0.2 as new cue 0.0.3 in Preshow" << "/Fall/Set 1/Preshow/0.0.3";
+    // Its layer, its hit.
+    QTest::newRow("a layer, to a cue") << layer << "copy to 1.1.3" << "copied Towers to 1.1.3" << layer;
+    QTest::newRow("a layer, to a cue by name") << layer << "copy to Chorus" << "?Replace Towers in 2.0.7 Chorus?" << "";
+    QTest::newRow("a layer, to a song") << layer << "copy to AC/DC" << "A layer goes in a cue" << "";
+    QTest::newRow("a layer, moved to a cue by name") << layer << "move layer to Bow" << "No lights and no cue are called" << "";
+    QTest::newRow("a hit, to a cue") << hit << "copy to 1.2.5" << "copied 1.0.2.H1 Boom as 1.2.5.H1 Boom" << thriller + "/1.2.5.H1";
+    QTest::newRow("a hit, to a song") << hit << "copy to AC/DC" << "copied 1.0.2.H1 Boom to AC/DC" << "/Fall/Set 1/AC/DC/Boom";
+    QTest::newRow("a hit, to a list") << hit << "copy to Set 2" << "copied 1.0.2.H1 Boom to /Fall/Set 2" << "/Fall/Set 2/Boom";
+    QTest::newRow("a hit, to a production") << hit << "copy to Fall" << "copied 1.0.2.H1 Boom to /Fall" << "/Fall/Hits/Boom";
+    // The song it is in: that, not its whole cue list.
+    QTest::newRow("a song, onto a song") << thriller << "copy to AC/DC" << "?Replace the song 2 — AC/DC? It has 2 cues." << "";
+    QTest::newRow("a song, by the other's number") << thriller << "copy to 2" << "?Replace the song 2 — AC/DC?" << "";
+    QTest::newRow("a song, to a new one") << thriller << "copy to Finale" << "copied the song 1 — Thriller as new song 4 — Finale"
+                                          << "/Fall/Set 1/Finale/4.0.1";
+    QTest::newRow("a song, to a list") << thriller << "copy to Set 2" << "copied the song 1 — Thriller as new song 2 — Thriller in Set 2"
+                                       << "/Fall/Set 2/Thriller/2.0.1";
+    QTest::newRow("a song, to a path") << thriller << "copy to /Spring/Songs" << "copied the song 1 — Thriller as new song 2 — Thriller in Songs"
+                                       << "/Spring/Songs/Thriller/2.0.1";
+    QTest::newRow("a song, to a production") << thriller << "copy to /Spring" << "A song goes onto a song, or into a cue list." << "";
+    // The list, the production.
+    QTest::newRow("a list, onto a list") << "/Fall/Set 1" << "copy to Set 2" << "?Replace the cue list Set 2?" << "";
+    QTest::newRow("a list, into a production") << "/Fall/Set 1" << "copy to Spring" << "copied the cue list Set 1 into Spring as Set 1"
+                                               << "/Spring/Set 1";
+    QTest::newRow("a list, to a new one") << "/Fall/Set 1" << "copy to Set 9" << "copied the cue list Set 1 as new list Set 9" << "/Fall/Set 9";
+    QTest::newRow("a production") << "/Fall" << "copy to Winter" << "copied the production Fall as new production Winter" << "/Winter";
+    QTest::newRow("a production, by its path") << "/Fall" << "copy to /Spring" << "?Replace the production Spring?" << "";
+
+    // From anywhere else, by its number.
+    for (const char *from : { "/Fall/Set 1", "/Fall/Set 1/AC/DC/2.0.1", "/Fall", "/" })
+    {
+        const QByteArray in = QByteArray(" in ") + from;
+        QTest::newRow("a song" + in) << from << "copy 1.2.3 to Thriller" << "copied 1.2.3 as new cue 1.2.6 in Thriller" << thriller + "/1.2.6";
+        QTest::newRow("a list" + in) << from << "copy 1.2.3 to Set 2" << "copied 1.2.3 as new cue 1.0.2 in /Fall/Set 2"
+                                     << "/Fall/Set 2/Encore/1.0.2";
+        QTest::newRow("a number" + in) << from << "copy 1.2.3 to 2.0.9" << "copied 1.2.3 as new cue 2.0.9" << "/Fall/Set 1/AC/DC/2.0.9";
+        QTest::newRow("a name" + in) << from << "copy 1.2.3 to Chorus" << "?Replace 2.0.7 Chorus? It has 1 layer." << "";
+    }
+    QTest::newRow("cue, said") << "/Fall/Set 1" << "copy cue 1.2.3 to cue Chorus" << "?Replace 2.0.7 Chorus?" << "";
+    QTest::newRow("a path to it") << "/Fall/Set 2/Encore" << "copy /Fall/Set 1/Thriller/1.2.3 to 1.0.9" << "copied 1.2.3 as new cue 1.0.9"
+                                  << "/Fall/Set 2/Encore/1.0.9";
+    QTest::newRow("a path from it") << "/Fall/Set 1" << "copy 1.2.3 to /Fall/Set 2/Encore/1.0.1" << "copied 1.2.3 onto 1.0.1 Bow"
+                                    << "/Fall/Set 2/Encore/1.0.1";
+    QTest::newRow("a song by its name") << "/Fall/Set 1" << "copy Thriller to Finale" << "copied the song 1 — Thriller as new song 4 — Finale"
+                                        << "/Fall/Set 1/Finale/4.0.1";
+    QTest::newRow("a song by its path") << "/Spring" << "copy /Fall/Set 1/Thriller to Songs"
+                                        << "copied the song 1 — Thriller as new song 2 — Thriller in Songs" << "/Spring/Songs/Thriller/2.0.1";
+    QTest::newRow("several, to a song") << "/Fall/Set 1" << "copy 1.0.1 thru 1.1.3 to AC/DC"
+                                        << "copied 3 cues (1.0.1, 1.0.2, 1.1.3) as new cues 2.0.8 thru 2.0.10 in AC/DC" << "/Fall/Set 1";
+    QTest::newRow("several, selected") << thriller + "/1.0.1 thru 1.1.3" << "copy to Preshow"
+                                       << "copied 3 cues (1.0.1, 1.0.2, 1.1.3) as new cues 0.0.3 thru 0.0.5 in Preshow"
+                                       << thriller + "/1.0.1 thru 1.1.3";
+    QTest::newRow("several, onto one") << thriller + "/1.0.1 thru 1.1.3" << "copy to 2.0.9" << "3 cues are selected" << "";
+    QTest::newRow("its times") << "/Fall/Set 1" << "copy times 1.2.3 to AC/DC" << "Times go to cues" << "";
+
+    // A name that fits several things: which. One that fits nothing.
+    QTest::newRow("two songs") << "/Fall/Set 1" << "copy 1.2.3 to Encore"
+                               << "There are 2 called “Encore”: type /Fall/Set 2/Encore or /Spring/Songs/Encore." << "";
+    QTest::newRow("two cues") << "/Fall/Set 1" << "copy 1.2.3 to Verse" << "There are 2 called “Verse”: type 1.0.1 or 2.0.1." << "";
+    QTest::newRow("this song's first") << "/Fall/Set 1/AC/DC" << "copy 1.2.3 to Verse" << "copied 1.2.3 onto 2.0.1 Verse"
+                                       << "/Fall/Set 1/AC/DC/2.0.1";
+    QTest::newRow("a song and a cue") << "/Fall/Set 1" << "copy 1.2.3 to Preshow" << "There are 2 called “Preshow”: type /Fall/Set 1/Preshow or 3.0.1." << "";
+    QTest::newRow("a song and a cue, said") << "/Fall/Set 1" << "copy 1.2.3 to song Preshow" << "copied 1.2.3 as new cue 0.0.3 in Preshow"
+                                            << "/Fall/Set 1/Preshow/0.0.3";
+    QTest::newRow("a slip") << "/Fall/Set 1" << "copy 1.2.3 to Thrillr" << "Nothing is called “Thrillr”. Did you mean Thriller?" << "";
+    QTest::newRow("a production, for a cue") << "/Fall/Set 1" << "copy 1.2.3 to Spring"
+                                             << "Spring is a production: say which of its cue lists, to /Spring/Songs." << "";
+    QTest::newRow("lights") << "/Fall/Set 1" << "copy 1.2.3 to Towers" << "Towers is lights" << "";
+    QTest::newRow("no such song") << "/Fall/Set 1" << "copy 1.2.3 to song Nope" << "No song “Nope” in Set 1." << "";
+    QTest::newRow("nothing there") << "/Fall/Set 1" << "copy 1.2.3 to /Fall/Set 2/Nope" << "Nothing in /Fall/Set 2 is called “Nope”." << "";
+    QTest::newRow("nothing at all") << "/Fall/Set 1" << "copy 1.2.3 to bar"
+                                    << "?No cue, song or cue list is called “bar”. Make it a new cue, a copy of 1.2.3 right after it?" << "";
+}
+
+void CommandPath_Test::copyFromWhereItIs()
+{
+    QFETCH(QString, where);
+    QFETCH(QString, line);
+    QFETCH(QString, says);
+    QFETCH(QString, then);
+    auto name = [this](const char *number, const char *name) { return m_st->renameNode(cueOf(number), name); };
+    QVERIFY(name("2.0.7", "Chorus") && name("1.0.1", "Verse") && name("2.0.1", "Verse"));
+    if (line.contains("Preshow") && line.startsWith("copy 1.2.3"))
+        QVERIFY(name("3.0.1", "Preshow"));
+    const quint32 colour = m_doc->palettes().isEmpty() ? QLCPalette::invalidId() : m_doc->palettes().first()->id();
+    QVERIFY(colour != QLCPalette::invalidId());
+    for (const char *n : { "1.0.2", "1.2.3", "1.2.5", "2.0.7" })
+    {
+        const quint32 layer = layerOn(n, "Towers");
+        Look look = m_st->lookForPalette(colour);
+        if (cueOf(n) == cueOf("2.0.7"))
+            look.none = true;                   // another than what comes
+        QVERIFY(m_st->setLayerLook(cueOf(n), layer, look));
+    }
+    m_st->addHit(HitScope::Cue, cueOf("1.0.2"), "Boom");
+    m_st->addCueList(m_fall, "Empty", ListMode::Tracking);
+    at(where);
+    auto tree = [this]() {
+        QString xml;
+        QXmlStreamWriter out(&xml);
+        m_st->saveXML(&out);
+        return xml.remove(QRegularExpression("NextId=\"\\d+\""));     // counts on through an undo
+    };
+    const QString before = tree();
+    const Cmd::Result r = go(line);
+    const bool asks = says.startsWith('?');
+    const QString said = QString(r.message).remove("✓ ");
+    QVERIFY2(said.startsWith(asks ? says.mid(1) : says), qPrintable(r.message));
+    QCOMPARE(!r.question.isEmpty(), asks);
+    QCOMPARE(r.ok, !then.isEmpty());
+    if (r.ok)
+    {
+        QCOMPARE(here(), then);
+        QVERIFY(tree() != before);
+        QVERIFY(m_st->undo());                  // one step
+    }
+    QCOMPARE(tree(), before);
+}
+
+/* copy 1.2.3 to bar, nothing of that name: a slip leaves no stray cue. */
+void CommandPath_Test::aCopyWithANewNameAsks()
+{
+    at("/Fall/Set 2");
+    const int cues = int(m_st->cueList(m_set1)->cues.count());
+    at("/Fall/Set 1");
+    QVERIFY(!go("copy 1.2.3 to bar").question.isEmpty());
+    QVERIFY(go("n").ok);
+    QCOMPARE(m_st->cueList(m_set1)->cues.count(), cues);
+    QVERIFY(!go("copy 1.2.3 to bar").question.isEmpty());
+    const Cmd::Result r = go("y");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(m_st->cueList(m_set1)->cues.count(), cues + 1);
+    QCOMPARE(m_st->cue(m_ctx.cue)->name, QString("bar"));
+    QCOMPARE(here(), QString("/Fall/Set 1/Thriller/1.2.4"));
+    QVERIFY(m_st->undo());                      // copied and named: one step
+    QCOMPARE(m_st->cueList(m_set1)->cues.count(), cues);
+    // copy 1.2.3 alone is for paste, as copy cue 1.2.3 is.
+    at("/Fall/Set 1");
+    QVERIFY(go("copy 1.2.3").ok);
+    QVERIFY(go("cd 2.0.7").ok && go("paste").ok);
+    QCOMPARE(here(), QString("/Fall/Set 1/AC/DC/2.0.8"));
+}
+
+/* Tab after copy … to: the kinds of thing that take it. */
+void CommandPath_Test::tabWhereACopyGoes()
+{
+    layerOn("1.0.2", "Towers");
+    at("/Fall/Set 1");
+    QCOMPARE(names("copy to "), QStringList({ "Set 2", "Songs", "Spring" }));
+    QStringList to = names("copy 1.2.3 to ");
+    QCOMPARE(to.first(), QString("0.0.1"));
+    QVERIFY(!to.contains("1.2.3") && !to.contains("Set 1") && !to.contains("Spring"));
+    QVERIFY(to.contains("Thriller") && to.contains("Set 2"));
+    QCOMPARE(names("copy 1.2.3 to T"), QStringList({ "Thriller" }));
+    QCOMPARE(completed("copy 1.2.3 to Set"), QString("copy 1.2.3 to Set 2 "));
+    at("/Fall/Set 1/Thriller/1.0.2");
+    to = names("copy to ");
+    QCOMPARE(to.first(), QString("1.1.3"));
+    QVERIFY(to.contains("AC/DC") && to.contains("Set 2") && !to.contains("Set 1"));
+    at("/Fall/Set 1/Thriller/1.0.2/Towers");
+    to = names("copy to ");
+    QVERIFY(to.contains("1.1.3") && !to.contains("AC/DC") && !to.contains("Set 2"));
+    at("/Fall/Set 1/Thriller");
+    QCOMPARE(names("copy to "), QStringList({ "Preshow", "AC/DC", "Set 2", "Songs" }));
+    at("/Fall");
+    QCOMPARE(names("copy to "), QStringList({ "Spring" }));
 }
 
 QTEST_GUILESS_MAIN(CommandPath_Test)

@@ -585,8 +585,11 @@ bool ShowTreeCommand::cuesNumbered(const QString &typed, const Dir &from, Dir *d
     return false;
 }
 
-bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QString *why, QString *fix) const
+bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QString *why, QString *fix,
+                              bool *nothing) const
 {
+    if (nothing != nullptr)
+        *nothing = false;
     // A cue's hit is its H1 too, in that cue.
     bool inCue = false;
     const std::function<QStringList(const Dir &)> names = [this, &inCue](const Dir &d) {
@@ -704,6 +707,8 @@ bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QS
         else
         {
             const Dir in = at;
+            if (nothing != nullptr)
+                *nothing = true;
             say = in.isTop() ? tr("Nothing is called “%1”. ls lists what there is.").arg(name)
                              : tr("Nothing in %1 is called “%2”. ls lists what there is.").arg(this->path(in), name);
             if (fix != nullptr)

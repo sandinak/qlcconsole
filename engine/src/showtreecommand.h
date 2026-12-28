@@ -284,7 +284,8 @@ public:
      *  cue is named by its number, as `cue` reads it there.
      *  False: none, or several; @a why says so, and @a fix (when given) is the
      *  path that was probably meant. */
-    bool findDir(const QString &path, const Dir &from, Dir *dir, QString *why, QString *fix = nullptr) const;
+    bool findDir(const QString &path, const Dir &from, Dir *dir, QString *why, QString *fix = nullptr,
+                 bool *nothing = nullptr) const;
 
     /** The words that name layer @a layerId of cue @a cueId in a line typed
      *  with that cue selected ("Towers", "Towers Steps", "Haze"); empty:
@@ -650,6 +651,8 @@ private:
             Groups,         //!< looks @a keys (empty: all) of a layer of @a cue on @a targets in cue @a cues
             Times,          //!< only the times of cue @a cue on @a cues
             Hits,           //!< hit @a cue as a hit of cues @a cues too
+            Into,           //!< cues (or hits) @a cues as new ones at the end of @a place, a song or a list
+            Named,          //!< cue @a cue as a new cue @a name after it
             Songs,          //!< song @a song of @a list onto @a over, else as @a name in list @a onto
             List,           //!< cue list @a list onto @a onto, else into @a production as @a name
             Productions     //!< production @a production onto @a onto, else a new one @a name
@@ -667,6 +670,7 @@ private:
         quint32 onto = 0xFFFFFFFF;
         QString name;
         ShowTree::Section song, over;
+        Dir place;
         bool move = false;                  //!< the layers leave @a cue
     };
     // showtreecommandpath.cpp
@@ -743,6 +747,11 @@ private:
     /** The songs of list @a listId called @a name (its name, "2", or as its
      *  row reads); null: the one selected. The selected one, of several alike. */
     QList<ShowTree::Section> songsCalled(quint32 listId, const QString &name, const Context &context) const;
+    /** What `copy … to` @a typed names, when it isn't cue numbers: what `cd`
+     *  finds by it from there (a song, a list, a path), or a cue by its name,
+     *  those of the song first; `song …`, `list …`, `cue …` say which. Returns
+     *  why not: more than one fits, or @a nothing does. */
+    QString placeCalled(const QString &typed, const Context &context, Dir *to, bool *nothing) const;
     /** What @a onto would replace, as a question; empty: nothing. */
     QString ontoQuestion(const Onto &onto) const;
     /** Does it: @a res gets its message, @a ctx where it leaves the

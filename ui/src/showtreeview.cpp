@@ -17779,7 +17779,7 @@ bool ShowTreeView::runCommand(const QString &line)
         // answer (slotCommandEntered() empties this one).
         m_suggestedFrom.clear();
         clearCommandError();
-        m_commandMsg->setText(tr("%1 Type y to replace it, n to leave it.").arg(r.question));
+        m_commandMsg->setText(tr("%1 Type y to do it, n to leave it.").arg(r.question));
         QPalette pal = m_commandMsg->palette();
         pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
         m_commandMsg->setPalette(pal);

@@ -733,7 +733,8 @@ void ShowTreeCopy_Test::tabOffersWhatFits()
     st->addCueList(m_ctx.production, "Act 2");
     st->addProduction("Spring");
     // This cue's own layers first, then the kinds of thing.
-    QCOMPARE(next("copy"), QStringList({ "Towers", "Steps", "cue", "layer", "list", "production", "song", "times", "hit", "to" }));
+    QCOMPARE(next("copy"), QStringList({ "Towers", "Steps", "cue", "layer", "list", "production", "song", "times", "hit", "to",
+                                             "1", "2" }));
     QVERIFY(m_cmd->offer("copy ", m_ctx).typeIn.isEmpty());         // what is copied is there
     // After a layer: some of its looks, where to, where from.
     QStringList n = next("copy Towers");
@@ -742,11 +743,11 @@ void ShowTreeCopy_Test::tabOffersWhatFits()
     QVERIFY(next("copy Towers colour").contains("to"));
     QCOMPARE(next("copy Towers from"), QStringList({ "1", "2" }));
     QCOMPARE(next("copy Cyc from 2"), QStringList({ "to", "anyway" }));
-    // Where: cues, and the other lights; a cue only goes to cues.
+    // Where: cues, and the other lights; a cue to another cue, or into a list.
     n = next("copy Towers to");
     QVERIFY(!n.contains("1") && n.contains("2") && n.contains("Steps") && n.contains("Cyc") && !n.contains("Towers"));
     QCOMPARE(next("copy layer Towers to"), QStringList({ "2" }));
-    QCOMPARE(next("copy cue 1 to"), QStringList({ "2" }));
+    QCOMPARE(next("copy cue 1 to"), QStringList({ "2", "Act 2" }));
     QCOMPARE(next("copy cue 1").first(), QString("to"));
     QCOMPARE(next("copy cue 1 to 2"), QStringList({ "thru", "anyway" }));
     QCOMPARE(next("copy cue 1 to 1 thru"), QStringList({ "2" }));

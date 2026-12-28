@@ -419,6 +419,53 @@ void CommandPrompt_Test::aRowClickedIntoACd()
 }
 
 /* For the eye (check-all.sh --shots). */
+void CommandPrompt_Test::aCopyFromTheRowClicked()
+{
+    const int lists = m_st->production(m_fall)->lists.count();
+    auto cuesOf = [this](const QString &song) {
+        for (const Section &s : m_st->sections(m_set1))
+            if (s.name == song)
+                return s.last - s.first + 1;
+        return 0;
+    };
+
+    // A song's row: that song, not the whole cue list it is in.
+    click(row(ShowTreeView::SectionNode, "Thriller"));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller>"));
+    run("copy to Finale");
+    QCOMPARE(m_st->production(m_fall)->lists.count(), lists);
+    QCOMPARE(cuesOf("Finale"), 4);
+
+    // A cue's row: a new cue at the end of the song it names.
+    click(row(ShowTreeView::CueNode, "Zombies rise"));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller/1.0.2>"));
+    const int cues = cuesOf("Smooth Criminal");
+    run("copy to Smooth Criminal");
+    QCOMPARE(cuesOf("Smooth Criminal"), cues + 1);
+    QCOMPARE(m_st->cue(cue("2.0.3"))->name, QString("Zombies rise"));
+
+    // From somewhere else, the place clicked into the half-typed line.
+    run("cd /");
+    m_view->commandLine()->setFocus();
+    QTest::keyClicks(m_view->commandLine(), "copy 1.0.3 to ");
+    click(row(ShowTreeView::SectionNode, "Smooth Criminal"));
+    QCOMPARE(prompt(), QString("/>"));
+    QVERIFY2(m_view->commandLine()->text().startsWith("copy 1.0.3 to "), qPrintable(m_view->commandLine()->text()));
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Return);
+    QVERIFY2(cuesOf("Smooth Criminal") == cues + 2, qPrintable(m_view->commandMessage()));
+    QCOMPARE(m_st->cue(cue("2.0.4"))->name, QString("Chorus"));
+
+    // Nothing is called that: asked, and y makes it.
+    const QString asked = run("copy 1.0.2 to Bow out");
+    QVERIFY2(asked.contains("Make it a new cue") && asked.endsWith("Type y to do it, n to leave it."), qPrintable(asked));
+    run("n");
+    QCOMPARE(cuesOf("Thriller"), 4);
+    run("copy 1.0.2 to Bow out");
+    run("y");
+    QCOMPARE(cuesOf("Thriller"), 5);
+    QCOMPARE(m_st->cue(m_view->currentCueId())->name, QString("Bow out"));
+}
+
 void CommandPrompt_Test::shots()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -448,6 +495,16 @@ void CommandPrompt_Test::shots()
     QTest::keyClick(m_view->commandLine(), Qt::Key_Escape);
     run("ls");
     shot("path-ls.png");
+    // A copy from here, where it can go, and what a new name asks.
+    run("cd /Fall/Set 1/Thriller");
+    m_view->commandLine()->setText("copy to ");
+    m_view->commandLine()->setFocus();
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Tab);
+    shot("path-copy-to.png");
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Escape);
+    run("copy 1.0.2 to bar");
+    shot("path-copy-asks.png");
+    run("n");
     run("cd /Fall/Set 1/Smooth Criminal");
     m_view->resize(820, 700);
     shot("path-narrow.png");

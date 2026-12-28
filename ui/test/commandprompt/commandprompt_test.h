@@ -51,6 +51,8 @@ private slots:
     void theLineKeepsItsRoom();
     void itIsReadOut();
     void aRowClickedIntoACd();
+    /** "copy to X" copies the row clicked; a row clicked is where a copy goes. */
+    void aCopyFromTheRowClicked();
     void shots();
 
 private:

@@ -76,6 +76,10 @@ private slots:
     void tabListsPlaces();
     void tabListsTheSongsCuesFirst();
     void buildHasNoPath();
+    void copyFromWhereItIs_data();
+    void copyFromWhereItIs();
+    void aCopyWithANewNameAsks();
+    void tabWhereACopyGoes();
 
 private:
     using Cmd = ShowTreeCommand;

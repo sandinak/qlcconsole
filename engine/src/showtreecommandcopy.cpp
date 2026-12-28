@@ -212,6 +212,116 @@ QList<Section> ShowTreeCommand::songsCalled(quint32 listId, const QString &name,
     return out;
 }
 
+QString ShowTreeCommand::placeCalled(const QString &typed, const Context &context, Dir *to, bool *nothing) const
+{
+    *nothing = false;
+    auto bare = [](const QString &text) {
+        const QString t = text.trimmed();
+        const bool quoted = t.length() > 1 && t.startsWith(QLatin1Char('"'))
+                            && t.indexOf(QLatin1Char('"'), 1) == t.length() - 1;
+        return quoted ? t.mid(1, t.length() - 2).trimmed() : t;
+    };
+    const Dir here = dirOf(context);
+    const CueList *list = m_st->cueList(listOfNumbers(context));
+    if (list != nullptr && list->isSubCues())
+        list = m_st->listOfCue(list->subOf);
+    // The cues of that name: this song's, else this list's.
+    auto cuesCalled = [&](const QString &name) {
+        QList<Dir> all, ours;
+        for (const Numbered &n : name.isEmpty() ? QList<Numbered>() : numberedCues(context))
+        {
+            const Cue &c = n.list->cues.at(n.index);
+            if (c.name.compare(name, Qt::CaseInsensitive) != 0)
+                continue;
+            all << dirOfCue(c.id);
+            if (!here.song.isEmpty() && all.last().place() == here.place())
+                ours << all.last();
+        }
+        return ours.isEmpty() ? all : ours;
+    };
+    // One: that. Several: how to type each.
+    auto oneOf = [&](const QList<Dir> &found, const QString &name) -> QString {
+        *to = found.first();
+        if (found.count() == 1)
+            return QString();
+        QStringList ways;
+        for (const Dir &d : found)
+        {
+            const CueList *in = d.cues.isEmpty() ? nullptr : m_st->listOfCue(d.cues.first());
+            const QString way = in == nullptr || in->looks ? path(d) : numbersOf(*in, d.cues);
+            if (!ways.contains(way))
+                ways << way;
+        }
+        const int most = 4;
+        const bool more = ways.count() > most;
+        return (more ? tr("There are %1 called “%2”: type %3…") : tr("There are %1 called “%2”: type %3."))
+                   .arg(ways.count()).arg(name, ways.mid(0, most).join(tr(" or ")));
+    };
+
+    // song Finale, list "Act 2", cue Chorus: which kind is said.
+    const QString kind = typed.section(QLatin1Char(' '), 0, 0).toLower();
+    const QString rest = bare(typed.mid(kind.length()));
+    QString none;
+    QList<Dir> found;
+    if (rest.isEmpty() && QStringList({ "song", "section", "list", "production", "cue" }).contains(kind))
+        return tr("copy … to %1 \"name\"").arg(kind);
+    if (kind == QLatin1String("song") || kind == QLatin1String("section"))
+    {
+        none = list == nullptr ? tr("No song “%1”.").arg(rest) : tr("No song “%1” in %2.").arg(rest, list->name);
+        quint32 production = invalidId();
+        if (list != nullptr && !rest.isEmpty() && m_st->cueList(list->id, &production) != nullptr)
+            for (const Section &s : songsCalled(list->id, rest, context))
+                found << Dir { production, list->id, sectionId(s) };
+    }
+    else if (kind == QLatin1String("list"))
+    {
+        none = tr("No cue list “%1”.").arg(rest);
+        QList<Dir> ours;
+        for (const Production &p : m_st->productions())
+            for (const CueList &l : p.lists)
+                if (!l.looks && !l.isSubCues() && l.name.compare(rest, Qt::CaseInsensitive) == 0)
+                    (p.id == here.production ? ours : found) << Dir { p.id, l.id };
+        if (!ours.isEmpty())
+            found = ours;
+    }
+    else if (kind == QLatin1String("production"))
+    {
+        none = tr("No production “%1”.").arg(rest);
+        for (const Production &p : m_st->productions())
+            if (p.name.compare(rest, Qt::CaseInsensitive) == 0)
+                found << Dir { p.id };
+    }
+    else if (kind == QLatin1String("cue"))
+    {
+        none = tr("No cue “%1”.").arg(rest);
+        found = cuesCalled(rest);
+    }
+    if (!found.isEmpty())
+        return oneOf(found, rest);
+
+    // Any of them, as cd reads it; `..` is up from where the prompt is.
+    const QString name = bare(typed);
+    Dir dir;
+    QString why, fix;
+    bool gone = false;
+    const bool there = findDir(name, name.startsWith(QLatin1String("..")) ? here : here.place(), &dir, &why, &fix, &gone);
+    if (!there && !gone)
+        return why;                         // more than one: which
+    if (there)
+        found << dir;
+    for (const Dir &d : cuesCalled(name))
+        if (!found.contains(d))
+            found << d;
+    if (!found.isEmpty())
+        return oneOf(found, name);
+    if (!none.isEmpty())
+        return none;
+    if (!fix.isEmpty())
+        return tr("Nothing is called “%1”. Did you mean %2?").arg(name, fix);
+    *nothing = !name.contains(QLatin1Char('/'));
+    return *nothing ? tr("Nothing is called “%1”.").arg(name) : why;
+}
+
 /****************************************************************************
  * What would be replaced
  ****************************************************************************/
@@ -229,8 +339,13 @@ QString ShowTreeCommand::ontoQuestion(const Onto &o) const
                                    : QLatin1Char(' ') + tr("%1 is on stage now.").arg(cueWords(on.first()));
     };
 
-    if (o.kind == Onto::Hits)
-        return QString();                   // one hit more: nothing goes
+    if (o.kind == Onto::Hits || o.kind == Onto::Into)
+        return QString();                   // one more: nothing goes
+
+    // Nothing goes, but a slip of a name would leave a cue nobody wanted.
+    if (o.kind == Onto::Named)
+        return tr("No cue, song or cue list is called “%1”. Make it a new cue, a copy of %2 right after it?")
+            .arg(o.name, cueWords(o.cue));
 
     if (o.kind == Onto::Times)
     {
@@ -564,6 +679,63 @@ QString ShowTreeCommand::ontoDo(const Onto &o, Result *res, Context *ctx)
             ctx->list = m_st->listOfCue(ctx->cue)->id;
             ctx->layer = invalidId();
         }
+        return QString();
+    }
+    case Onto::Into:
+    {
+        const QString from = cuesWords(o.cues);
+        const bool hits = m_st->isLook(o.cues.value(0, invalidId()));
+        QList<quint32> made;
+        Section song;
+        sectionOf(o.place, &song);
+        if (!hits)
+            made = m_st->copyCuesInto(o.cues, o.place.list, song);
+        else if (o.place.list == invalidId() || m_st->isLooks(o.place.list))
+            made = m_st->copyHitsTo(o.cues, HitScope::Production, o.place.production);
+        else if (o.place.song.isEmpty())
+            made = m_st->copyHitsTo(o.cues, HitScope::List, o.place.list);
+        else
+            made = m_st->copyHitsTo(o.cues, HitScope::Section, o.place.list, o.place.song);
+        if (made.isEmpty())
+            return tr("Couldn't copy %1 to %2.").arg(from, path(o.place));
+        const CueList *in = m_st->listOfCue(made.first());
+        // Its name; the whole path when that is another list.
+        const QString where = o.place.list == dirOfCue(o.cues.first()).list && !o.place.song.isEmpty() ? dirName(o.place)
+                                                                                                       : path(o.place);
+        if (hits)
+            res->message = tr("copied %1 to %2").arg(from, where);
+        else
+            res->message = (made.count() == 1 ? tr("copied %1 as new cue %2 in %3") : tr("copied %1 as new cues %2 in %3"))
+                               .arg(from, numbersOf(*in, made), where);
+        const QString left = made.count() == 1 && !hits ? ontoLeft(o.cues.first(), made.first()) : QString();
+        if (!left.isEmpty())
+            res->message += QStringLiteral(" — ") + left;
+        // As with a number: one copy is where the work goes on; several: stay.
+        res->keepSelection = made.count() != 1;
+        if (made.count() == 1)
+        {
+            ctx->production = o.place.production;
+            ctx->list = in->id;
+            ctx->section.clear();
+            ctx->cue = made.first();
+            ctx->layer = invalidId();
+        }
+        return QString();
+    }
+    case Onto::Named:
+    {
+        const QString from = cueWords(o.cue);
+        const quint32 made = m_st->duplicateCue(o.cue);
+        if (made == invalidId())
+            return tr("Couldn't copy %1.").arg(from);
+        m_st->renameNode(made, o.name);
+        res->message = tr("copied %1 as new cue %2").arg(from, cueWords(made));
+        const QString left = ontoLeft(o.cue, made);
+        if (!left.isEmpty())
+            res->message += QStringLiteral(" — ") + left;
+        ctx->cue = made;
+        ctx->list = m_st->listOfCue(made)->id;
+        ctx->layer = invalidId();
         return QString();
     }
     case Onto::Songs:

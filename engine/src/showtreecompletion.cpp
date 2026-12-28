@@ -1133,6 +1133,38 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
         return on.isEmpty() ? QString() : on.first().name;
     };
 
+    // copy … to: what it is a copy of, and the kinds of thing that takes it. A
+    // song and a cue list take cues; a layer goes to cues, and to lights.
+    const int toAt = int(p.tokens.indexOf(QLatin1String("to")));
+    QString copyOf;
+    if ((p.first == QLatin1String("copy") || p.first == QLatin1String("dup")) && toAt > 0)
+    {
+        const QString said = p.tokens.value(1);
+        copyOf = copied.contains(said) ? said
+                 : isCueNumber(said) ? QStringLiteral("cue")
+                 : ShowTreeController::isHitCode(said) ? QStringLiteral("hit")
+                 : toAt > 1 || layerIsOn ? QStringLiteral("layer")
+                 : m_st->cue(context.cue) != nullptr ? (m_st->isLook(context.cue) ? QStringLiteral("hit") : QStringLiteral("cue"))
+                 : m_st->cueList(context.list) == nullptr ? QStringLiteral("production")
+                 : !context.section.isEmpty() ? QStringLiteral("song") : QStringLiteral("list");
+    }
+    auto takesIt = [&](ChoiceKind kind) {
+        if (copyOf.isEmpty() || p.last != QLatin1String("to"))
+            return true;                // to list …: said
+        const QString to = kind == CueChoice ? QStringLiteral("cue") : kind == SongChoice ? QStringLiteral("song")
+                           : kind == ListChoice ? QStringLiteral("list")
+                           : kind == ProductionChoice ? QStringLiteral("production") : QString();
+        if (to.isEmpty() || to == copyOf)
+            return true;
+        if (copyOf == QLatin1String("cue") || copyOf == QLatin1String("hit"))
+            return to != QLatin1String("production");
+        if (copyOf == QLatin1String("layer") || copyOf == QLatin1String("times"))
+            return to == QLatin1String("cue");
+        // Of what the prompt ends in: a song into a list, a list into a production.
+        return toAt == 1 && ((copyOf == QLatin1String("song") && to == QLatin1String("list"))
+                             || (copyOf == QLatin1String("list") && to == QLatin1String("production")));
+    };
+
     // cd, ls: the places from here, as pathsFrom() has them.
     bool numberTyped = false;
     const bool wantPath = reading.places.contains(QLatin1String("path"));
@@ -1271,6 +1303,8 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
         {
             const int i = cueAt.value(n);
             const Numbered &at = numbered.at(i);
+            if (!takesIt(CueChoice))
+                continue;
             if (thruFrom >= 0 && (i <= thruFrom || at.list != numbered.at(thruFrom).list))
                 continue;               // thru goes on to a later cue
             if (at.list->isSubCues() && at.list != list && !subsToo.contains(p.first))
@@ -1302,8 +1336,10 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
             if (c.here)
                 say << tr("selected");
             c.meaning = say.join(QStringLiteral(" · "));
-            // swap, and where a copy goes: before every light there is.
-            put(c, swaps || (p.first == QLatin1String("copy") && p.tokens.contains(QLatin1String("to"))) ? 2 : 5,
+            // swap, and where a copy goes: before every light there is. copy
+            // alone: last, a number that is begun finds them.
+            const bool copies = p.first == QLatin1String("copy");
+            put(c, swaps || (copies && p.tokens.contains(QLatin1String("to"))) ? 2 : copies && p.tokens.count() == 1 ? 9 : 5,
                 (ofSong.isEmpty() || ours ? 0 : 2 * cues) + (i >= firstCue ? i - firstCue : cues + i), as);
             continue;
         }
@@ -1325,7 +1361,7 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
             // Doesn't ask: last, behind every place it can go.
             // swap 1.0.1 with 1.0.5: it needn't be said between two cues.
             put(c, n == QLatin1String("anyway") || (n == QLatin1String("with") && wantCues && cueAt.contains(p.last))
-                       || (goesOn && !ofKind.isEmpty()) ? 8
+                       || (goesOn && (!ofKind.isEmpty() || (unnamed && p.first == QLatin1String("copy")))) ? 8
                    : n == QLatin1String("to") && p.first == QLatin1String("copy") && !unnamed ? 0
                    : p.cueLayers || reading.places.contains(QLatin1String("type")) ? 2 : 1, given);
             continue;
@@ -1335,6 +1371,8 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
         if (kind != reading.kinds.constEnd() && (!p.cueLayers || kind.value() == HitChoice))
         {
             c.kind = kind.value();
+            if (!takesIt(c.kind))
+                continue;
             c.meaning = c.kind != PlaceChoice ? nameWords(c.kind, n, context, show, &c.id)
                         : reading.places.contains(QLatin1String("marker")) ? tr("a marker")
                         : reading.places.contains(QLatin1String("station")) ? tr("a crew station")
@@ -1347,6 +1385,9 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
             const bool sayNone = from.count(QLatin1Char(' ')) == 0
                                  || (from.count(QLatin1Char(' ')) == 1 && copied.contains(from.section(QLatin1Char(' '), 1).toLower()));
             auto isNamed = [&](const QString &name, ChoiceKind of) {
+                const bool cueOf = copyOf == QLatin1String("cue") || copyOf == QLatin1String("hit");
+                if (copies && cueOf)            // a cue: not to the list it is in
+                    return of == ListChoice && mainList != nullptr && mainList->name.compare(name, Qt::CaseInsensitive) == 0;
                 if (copies && sayNone)
                     return selectedName(of).compare(name, Qt::CaseInsensitive) == 0;
                 if (!copies)

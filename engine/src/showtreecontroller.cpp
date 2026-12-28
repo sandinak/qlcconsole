@@ -2280,9 +2280,25 @@ QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint
     if (songHits != nullptr)
         *songHits = 0;
     const CueList *dest = listOfCue(afterCueId);
+    return dest == nullptr ? QList<quint32>() : pasteCuesAfter(cueIds, dest->id, afterCueId, false, songHits);
+}
+
+QList<quint32> ShowTreeController::copyCuesInto(const QList<quint32> &cueIds, quint32 listId, const Section &song)
+{
+    const CueList *dest = cueList(listId);
+    if (dest == nullptr || dest->looks || song.last >= dest->cues.count())
+        return {};
+    const int last = song.first < 0 ? int(dest->cues.count()) - 1 : song.last;
+    return pasteCuesAfter(cueIds, listId, last < 0 ? invalidId() : dest->cues.at(last).id, true, nullptr);
+}
+
+QList<quint32> ShowTreeController::pasteCuesAfter(const QList<quint32> &cueIds, quint32 destId, quint32 afterCueId,
+                                                  bool inSong, int *songHits)
+{
+    const CueList *dest = cueList(destId);
     if (dest == nullptr || cueIds.isEmpty())
         return {};
-    const quint32 destId = dest->id;
+    const Numbering scheme = listNumbering(destId);
     // Copies made up front (ids from the counter); numbered in the edit,
     // one after the other.
     QHash<quint32, quint32> copiedAs;
@@ -2325,11 +2341,12 @@ QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint
         if (l == nullptr)
             return false;
         int at = l->indexOf(afterCueId);
-        if (at < 0)
+        if (at < 0 && !l->cues.isEmpty())
             return false;
         for (Cue c : copies)
         {
-            c.number = numberForInsert(*l, at, takenNumbers(ps, *l));
+            const QStringList taken = takenNumbers(ps, *l);
+            c.number = inSong ? numberForInsertIn(*l, scheme, at, taken) : numberForInsert(*l, at, taken);
             if (c.number.isEmpty())
                 return false;
             // An include of a cue that isn't there, or would loop: dropped.

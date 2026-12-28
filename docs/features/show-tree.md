@@ -2048,7 +2048,25 @@ same list. One undo step per paste. In the command line and the page's
 fields, ⌘C and ⌘V copy text as usual.
 
 **Copying one thing onto another.** Typed, one line says from where and to
-where, and nothing has to be selected first:
+where:
+
+- **`copy to 1.0.5`** copies what the [prompt](#where-the-line-is) ends in: the
+  cue, the layer, the hit, the song, the cue list or the production you are in.
+- **`copy 1.2.3 to bar`** copies that cue from anywhere, with nothing selected
+  first. The word `cue` can stay or go.
+
+**Where it can go** is a number or a name, or a path as in the prompt (`copy
+1.2.3 to ../Finale`). Capitals and quotes don't matter:
+
+| `bar` is | The cue |
+|---|---|
+| a song, or a cue list | becomes a new cue at the end of it, numbered there. Nothing is replaced, so it doesn't ask |
+| a cue | goes onto that one, which keeps its number and name. It asks first if there is something in it |
+| the name of more than one | The line says what each is, with what to type (*There are 2 called “Encore”: type /Fall/Set 2/Encore or /Spring/Songs/Encore.*). Nothing runs. `to song Encore`, `to list Encore` and `to cue Encore` say which kind too |
+| nothing yet | It asks: `y` makes a new cue called *bar*, a copy of 1.2.3 right after it. Close to a name there is, it says that one instead |
+
+A layer goes into a cue by its name in the same way, a song into a cue list,
+and a hit to a song, a cue list or a production fires from there.
 
 - **`copy cue 1.0.2 to 1.0.5`** gives 1.0.5 the layers, looks and times of
   1.0.2. It keeps its own number, name, notes and place. `to 1.0.5 thru
@@ -2065,7 +2083,8 @@ where, and nothing has to be selected first:
   yet makes a new one. `copy list "Act 1" to production "Spring"` puts a copy
   of the list there.
 - **`copy song "Opener" to "Finale"`** puts the cues of one song in place of
-  another's, numbered in it. Finale keeps its number, its name and its start
+  another's, numbered in it (`copy to Finale` in that song does the same).
+  Finale keeps its number, its name and its start
   time. A name no song has makes a new song at the end, and `to list "Act 2"`
   copies the song into another cue list.
 - **`copy 1.1.2.H1 to 1.1.4`** (or `copy hit "Stab" to 1.1.4`) gives another
@@ -2904,6 +2923,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `name "Hero"` · `name ""` | Names the selected layer (else the cue); "" = automatic |
 | `copy` · `copy cue 1.0.2` · `copy layer Towers` · `paste` | Copy and paste, as ⌘C / ⌘V: every cue selected, else every layer |
 | `cut` | Cuts the selected layers, as ⌘X: `paste` moves them into the selected cue |
+| `copy to 1.0.5` · `copy to "Finale"` | Copies what the prompt ends in: the cue, layer, hit, song, cue list or production you are in |
+| `copy 1.0.2 to "Finale"` · `copy 1.0.2 thru 1.0.4 to "Act 2"` | From anywhere, as new cues at the end of that [song or cue list](#record-and-duplicate). A cue's name works too, and it asks before it replaces that one |
 | `copy cue 1.0.2 to 1.0.5` · `copy cue 1.0.2 to 1.0.5 thru 1.0.8` | [Copies that cue onto another](#record-and-duplicate): its layers, looks and times. A number no cue has makes a new cue. It asks before it replaces anything: `y` or `n` |
 | `copy layer Towers to 1.0.5` · `copy layer Towers from 1.0.2 to 1.0.5 thru 1.0.8` | A layer into other cues, from the selected cue or the one after `from` |
 | `copy Towers colour to 1.0.5 thru 1.0.8` · `copy cue look colour to 1.0.5` | One look only (or several), into other cues |
@@ -2995,6 +3016,11 @@ the cue elsewhere that you may have meant: it never reaches into another song
 by itself. This is for lists numbered *song.part.cue*, and for **Hundreds**
 (in song 1, `cue 5` is 105). In a list of whole numbers, `cue 7` is cue 7
 wherever you are.
+
+**A copy starts from there.** `copy to 1.0.5` copies what the prompt ends in,
+and in a song `copy to Finale` copies that song. From anywhere else, say which:
+`copy 1.2.3 to Finale` ([Copying one thing onto
+another](#record-and-duplicate)).
 
 **What is new goes there.** `cue + "Bow"` goes after the cue on the prompt;
 with the song there, at the end of that song. In a song `cue 9` makes **1.0.9** (a song with several
@@ -3113,6 +3139,8 @@ empty it or press **Esc**.
 - **What is selected needs no name:** `copy to`, `copy times to`, `copy list
   to`, `copy song to`, `move after`. Tab offers `to` for it last, after the
   ones you can name.
+- **After `copy … to`** come the cues, then the songs and cue lists it can go
+  into.
 - **Any part of a name finds it:** `wash` finds *Truss Wash*, `cue scream` the
   cues of that song. A letter wrong finds it too, when nothing else fits.
 - **Under the choices** it says what you can type that no list has (a level, a
