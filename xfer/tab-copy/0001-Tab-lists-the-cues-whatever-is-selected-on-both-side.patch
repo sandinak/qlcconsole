@@ -1,0 +1,1435 @@
+From a7c78361d817f5537c8d5f06dc0dc424472d0498 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 20:16:24 +0000
+Subject: [PATCH] Tab lists the cues whatever is selected, on both sides of to
+
+`copy cue ` and Tab offered only "to" unless a cue or its list was
+selected: completion read cue numbers in the selected list alone, and
+"cue" was taken for a hit of that name. Cues are now those of the list a
+number is read in (the selected one; from a hit its cue's; else the
+production's main list), sub-cues among them, and a line that names one
+runs there with nothing selected.
+
+After to, with, before and after, the thing copied, moved or swapped is
+left out, for cues, layers, songs, hits, lists and productions. What is
+selected needs no name (copy times to, copy list to, move cue after), and
+Tab goes on with it, last. swap has the cues before the lights and takes
+"with" between two; "cue" may stand before any cue number. A list with
+nothing in it says why.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hxdrhuThgnZ9xNcNCG
+---
+ CHANGELOG.md                                  |   1 +
+ docs/dev/TEST_MAP.md                          |   3 +-
+ docs/features/show-tree.md                    |   9 +
+ engine/src/commandform.cpp                    |  22 +-
+ engine/src/commandform.h                      |   5 +
+ engine/src/showtreecommand.cpp                | 209 ++++++++++++--
+ engine/src/showtreecommand.h                  |  32 +++
+ engine/src/showtreecommandcues.cpp            |   2 +-
+ engine/src/showtreecompletion.cpp             | 196 +++++++++++--
+ engine/test/commandtab/commandtab_test.cpp    | 264 ++++++++++++++++++
+ engine/test/commandtab/commandtab_test.h      |   9 +
+ .../test/showtreecopy/showtreecopy_test.cpp   |  35 +--
+ ui/src/commandclicks.cpp                      |   2 +
+ ui/src/commandcompleter.cpp                   |   2 +
+ ui/test/commandlist/commandlist_test.cpp      |  25 ++
+ ui/test/commandlist/commandlist_test.h        |   1 +
+ 16 files changed, 744 insertions(+), 73 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 6f2cf37f..35448cd0 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -46,6 +46,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ - **0.7: Blocking can be switched off for a show** (the owner's ask 2026-12-27: "probably should be a global on/off somewhence .. if someone doesnt' need it it doesn't need to appear"): it is a feature in **View ▸ Workspace ▸ Tabs & Features…**, off in a new show and on in one that already uses it. Off, it is nowhere to be seen; a cue that names a blocking still plays it. `AppViews_Test::aNewShowStartsWithoutBlocking`, `ShowTreeView_Test::blockingOffIsAwayButStillPlays`.
+ - **0.7: drag a cue's layers into order on its page**, as in the tree: a line shows where the layer lands, ⌥ copies it. `ShowTreeView_Test::theCuePagesLayersAreReorderedByDragging`.
+ - **0.7: Tab on the command line lists what can come next** (owner's ask 2026-12-27: "tab complete will need to be fairly intelligent and useful for cli to really become awesome"): press **Tab** and a list opens over the line, in the Show Tree and in Build, with only what fits there, likeliest first (the cue's own layers, the palettes picked lately, cues from the selected one on), each with its icon and what it means: a palette's colour, a cue's name and song, what a layer plays now. It stays with the line as you type; **Tab** and **⇧Tab** step through it, **↑ ↓** mark one and **Tab** takes it, a click takes one, **Esc** puts back what you typed, and **Enter** always runs the line as it stands. Any part of a name finds it (`wash` finds *Truss Wash*, `cue scream` that song's cues) and so does one with a slip; under the choices it says what else can be typed and how the command goes on. `colour …` with layers selected completes too, which it never did. What a command takes is read from the text `help` shows for it, so a new command completes by itself, and a test fails when one doesn't; about 700 lines written for one command each are gone. On a big show a Tab took 145 ms (up to 377) and now takes 7 (up to 17), in a debug build. `CommandTab_Test` (engine/test/commandtab), `CommandList_Test` (ui/test/commandlist); help in [Show Tree](docs/features/show-tree.md#tab-completion).
++- **0.7: Tab lists the cues whatever is selected** (the owner's report 2026-12-28: "when I copy cue {tab} I get no expansion for existing cues"): `copy cue ` and Tab offered only *to* unless a cue or its list was selected. Now every cue is there with nothing, a production or a hit selected too, sub-cues among them, after `copy`, `copy times`, `copy layer … from`, `move`, `dup`, `swap`, `replace … with …`, `delete` and `cue`, before and after `to`, and the line runs from there. After `to` or `with` the one being copied, moved or swapped is left out, for lists, productions, songs and hits as well; `swap ` has the cues before the lights; what is selected needs no name, and Tab goes on with it too (`copy times to`, `copy list to`, `copy song to`, `move cue after`); `swap 1.0.1 with 1.0.5` and `move cue 1.0.1 after cue 1.0.5` are read. A list with nothing in it says why. `CommandTab_Test::cuesWhateverIsSelected`, `::fromAndToOfACopy`. [Tab completion](docs/features/show-tree.md#tab-completion).
+ - **0.7: What Wins, on the Help menu** (asked 2026-12-23: "document .. precedence thru the entire workflow .. that's a good thing to learn"): one page, [What wins](docs/features/what-wins.md), with one chart: the Simple Desk at the top, then Park and the focus tools, override hits and effects, the cues, and what is left over; what the Grand Master, Blackout, Blind and STOP ALL do to the winner; and what may reach a light, a curtain, a laser, a flame or a cannon in Design, Rehearsal and Operate. **Why is this on?** links to it, and Lesson 3.9 has the short version. `Precedence_Test` plays every source against every other on one light and holds the page to it.
+ - **0.7: another app on the X-Touch is named in the footer, and the board comes back when it quits** (his ask 2026-12-23: Logic Pro opened and closed "impacted the xtouch .. we should flag in the footer"): the yellow surfaces chip names the app (*⚠ X-Touch · Logic Pro*), where only its tooltip did. When Logic really connects to the board, not only runs, a line says so. When it quits, the board's lights, names and motor faders are sent again by themselves (it was **Send to Board Again** by hand). Help: control-surfaces.md "A DAW on the same computer". `SurfaceSim_Test::anotherAppTakingTheXTouchIsSeenAndUndone`, `::anUnknownAppOnTheXTouchIsSaidOnce`, `InputDeviceNotices_Test::anotherAppOnABoardIsSaid`, `SurfaceMap_Test::aDawRunningTurnsTheChipYellow`.
+ - **0.7: something locked on the plot still opens, with Edit Anyway** (his ask 2026-12-23: "even if locked .. I can select it .. and the editor should open"): a click selects a thing on a locked layer (or a locked light) and a double-click opens its editor, where before both went through it to what was under. The editor greys its position, turn and size (for a light, only where it hangs), says above **OK** what holds it (its own lock, its layer's by name, or the whole plot's), and **Edit Anyway…** asks, then frees them in that window only; every lock stays as it was. The same for trusses, booms, stands, towers, decks, scenery, hangers, images, targets, stage lines and Fixture Properties. Dragging on the plot is held as before. Fixture Properties, and every editor under a layer's or the plot's lock, used to change a locked thing without a word. Help: lighting-studio.md "Locks". `Monitor_Test::aLockedThingIsPickedAndOpens`, `::aLockedEditorSaysSoAndEditsAnyway`, `::aLockedLightAndStageLineEditAnyway`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 7ca700b4..8a8aaed6 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3561,7 +3561,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Right-click ▸ Copy Colour to Cues… | The cue numbers typed in the strip; the line's question, Replace or Cancel; the line you could have typed is shown after; a wrong number brings the strip back with why; greyed where the look isn't set | **ShowTreeView_Test::copyLookToCuesFromTheMenu** (ui/test/showtreeview) | none | covered | high | - |
+ | Mnew | Typed: a song, a hit, only the times onto another | A song's cues take another's place, numbered in it, which keeps its number, name and start (times on the clock move with it, links stay inside, hits stay at their number); a new name makes a song at the end; into another list; a hit to other cues or onto a hit; the fades and hold alone; each asks before it replaces, one undo step | **ShowTreeCopy_Test::aSongOntoAnother, ::aSongAsANewOne, ::aSongIntoAnotherList, ::aHitToAnotherCue, ::aHitOntoAHit, ::onlyTheTimes, ::dupWithAToIsCopy** (engine/test/showtreecopy) | none | covered | high | - |
+ | Mnew | Typed: swap two cues or two groups, move a layer | Two cues trade all they hold (sub-cues, hits, notes, who includes them) while numbers, song names and times on the clock stay; two groups trade looks in a cue, some cues or the list; a layer moved is gone from where it was; one undo step | **ShowTreeCopy_Test::twoCuesSwapped, ::twoSongHeadsSwappedLeaveTheSongs, ::twoGroupsSwapped, ::aLayerMovedToAnotherCue, ::severalCuesSelected** (engine/test/showtreecopy) | none | covered | high | - |
+-| Mnew | Tab in a copy, replace, swap or move | The cue's own layers first, then what can be copied; only the places that kind can go, the one copied last; the other palettes of the same kind after `with`; `anyway` last | **ShowTreeCopy_Test::tabOffersWhatFits, ::tabOffersTheSecondRound** (engine/test/showtreecopy), **CommandTab_Test::everyCommandCompletes** (engine/test/commandtab) | none | covered | med | - |
++| Mnew | Tab in a copy, replace, swap or move | The cue's own layers first, then what can be copied; only the places that kind can go, never the one copied; `to` for what is selected, last; the other palettes of the same kind after `with`; `anyway` last | **ShowTreeCopy_Test::tabOffersWhatFits, ::tabOffersTheSecondRound** (engine/test/showtreecopy), **CommandTab_Test::everyCommandCompletes** (engine/test/commandtab) | none | covered | med | - |
+ | Mnew | The cue page in rows, whole at every size | Cue, Fades, Cueing, Blocking, Links, Layers and Cue looks at 1024, 1280 and 1920 wide, at Student, Standard and Advanced: every field shown is whole inside the page, with its name, in one order, no sideways scroll; `cue-rows-*.png` with QLC_SHOT_DIR | **ShowTreeView_Test::theCuePageFitsWholeAtEverySizeAndLevel** (ui/test/showtreeview); **FieldRow_Test** (ui/test/fieldrow): fieldsWrapWholeAndInOrder and eleven more on the row itself | macOS's wider fields | covered | high | owner 2026-12-27 |
+ | Mnew | Advanced is teal, with a mouseover | Text colour, Curve, Then, Sub GO, Links and More Cue Settings: the name teal in every theme, the control not; the tooltip starts "Advanced:"; the accessible name says it; Classic: plain | **ShowTreeView_Test::theCuePageSaysWhatIsAdvanced**, **FieldRow_Test::anAdvancedNameIsTealInEveryTheme**, **::anAdvancedNameIsPlainInClassic**, **StateColours_Test** | none | covered | medium | owner 2026-12-27 |
+ | Mnew | A drag lights up what it lands on | Groups, palettes over a cue's or a layer's row in the tree light that row and no other; a refused one lights nothing; dragged cues show a line where they go | **ShowTreeView_Test::aDragLightsUpWhatItLandsOn** (ui/test/showtreeview) | a real drag on a Mac | covered | medium | owner 2026-12-27 |
+@@ -3576,6 +3576,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Duplicate on a layer is its cue | The menu, ⌘D and typed dup make the same cue; + Cue is offered by all three in a tracking list | **ShowTreeView_Test::duplicateOnALayerIsItsCue**, **::duplicateInATrackingListOffersAddCue** (ui/test/showtreeview) | none | covered | medium | UX-92 |
+ | Mnew | Tab offers what the command takes there, likeliest first | A form of `help`'s text read for what may come next, alternative by alternative; every example of every word in the table walked, each part offered or typed; the cue's own layers first, attributes after lights with what they are now, recent palettes first, cues from the selected one on with their names, `colour …` for the layers selected; a name by any word in it or a slip away; Tab round both ways; an item clicked put in the line, and nothing where it can't stand | **CommandTab_Test** (engine/test/commandtab), **ShowTree_Test::commandLineCompletesEveryWord** (engine/test/showtree) | none | covered | high | A word added to `ShowTreeCommand::words()` with no form Tab can read fails `everyCommandCompletes` |
+ | Mnew | The list Tab opens over a command line | Nothing until Tab; over the line, in the window, with icon, meaning, what else can be typed and how the command goes on; follows the line, typed or set; Tab, ⇧Tab, ↑ ↓, Tab on the one marked, a click, Esc, Enter; a word in the middle; what it says when nothing fits; the keyboard stays in the line; under a line at the window's top | **CommandList_Test** (ui/test/commandlist), **ShowTreeView_Test::theCommandLine** (ui/test/showtreeview) | none | covered | medium | The look on macOS is by eye |
++| Mnew | Tab lists the show's cues whatever is selected | With nothing, a production, a list, a cue, a sub-cue, a hit or the hits selected, every cue of the main list after `copy cue`, `copy times`, `copy layer … from`, `dup`, `move … after`, `swap … with`, `replace … with …`, `delete` and `cue`, on the from and the to side, and the whole line runs from there; never the one being copied, moved or swapped; the selected cue, list, song, production or layer without its name (`copy times to`, `move cue after`); lists, productions, songs, hits and layers on both sides; which list the cues are of, and why when nothing can be listed | **CommandTab_Test::cuesWhateverIsSelected, ::fromAndToOfACopy, ::nothingToListSaysWhy** (engine/test/commandtab), **CommandList_Test::cuesWithNothingSelected** (ui/test/commandlist) | none | covered | high | A slot added to a command that lists cues only while one is selected fails it |
+ | Mnew | Cue page settings, typed | blocking, fast, mix, venuefocus, anchor on the cues selected or named, one undo step, off again, "already so" said; what a hit, a sub-cue or a show without any can't have is said; crew calls keep the part not typed; override and Sub GO on hits | **ShowTreeCues_Test::pageSettingsTyped**, **::pageSettingsSayWhatTheyCannotDo**, **::crewCallsTyped**, **::hitSettingsTyped**, **::tabOffersThePageSettings** (engine/test/showtreecues) | none | covered | high | UX-92 |
+ | Mnew | List, song, production and hit folder settings, typed | The list's Mode and timecode, its note and its song's, the production's name and numbering, each one undo step, "already" said; a cue's note that begins "list" stays a note; a level and a cue's hits renumbered; a hit folder made, renamed, deleted with its hits moved up; a hit called "folder one" is still that hit | **ShowTreeCues_Test::listAndProductionSettingsTyped**, **::levelsAndHitsRenumberedTyped**, **::hitFoldersTyped**, **::whatTheMouseDidToSongsAndHits** (engine/test/showtreecues) | none | covered | medium | UX-92 |
+ | Mnew | Layer menu, typed | bring and starthere play as before and say which cues lost it; split and merge by name or selection; cut then paste moves; tidy plays as before; replay changes nothing | **ShowTreeCues_Test::bringAndStartHereTyped**, **::splitAndMergeTyped**, **::cutTidyAndReplayTyped** (engine/test/showtreecues) | none | covered | high | UX-92 |
+diff --git a/docs/features/show-tree.md b/docs/features/show-tree.md
+index 0ac50141..dd9eb21f 100644
+--- a/docs/features/show-tree.md
++++ b/docs/features/show-tree.md
+@@ -3029,6 +3029,15 @@ empty it or press **Esc**.
+ - **Likeliest first:** the selected cue's own layers, the palettes you picked
+   lately, those used in this cue list, then the rest by name. Cues start at
+   the selected one.
++- **Cues are there whatever is selected.** With no cue list selected they are
++  the production's main list's, and the list says so (*Cues of “Act 1”.*). The
++  line runs in that list too, so `copy cue 1.0.1 to 1.0.5` needs nothing
++  selected first.
++- **After `to` or `with`** come only the things that can go there, never the
++  one you are copying, moving or swapping.
++- **What is selected needs no name:** `copy to`, `copy times to`, `copy list
++  to`, `copy song to`, `move after`. Tab offers `to` for it last, after the
++  ones you can name.
+ - **Any part of a name finds it:** `wash` finds *Truss Wash*, `cue scream` the
+   cues of that song. A letter wrong finds it too, when nothing else fits.
+ - **Under the choices** it says what you can type that no list has (a level, a
+diff --git a/engine/src/commandform.cpp b/engine/src/commandform.cpp
+index 1492ce4c..8db07724 100644
+--- a/engine/src/commandform.cpp
++++ b/engine/src/commandform.cpp
+@@ -233,6 +233,17 @@ CommandForm::CommandForm(const QString &syntax, const QString &word, const QStri
+         else if (starts(more.at(k)))
+             m_forms << more.at(k);
+     }
++    for (const Node &form : std::as_const(m_forms))
++        for (int k = 1; k < form.parts.count(); ++k)
++            wordsIn(form.parts.at(k), &m_words);
++}
++
++void CommandForm::wordsIn(const Node &n, QSet<QString> *out)
++{
++    if (n.kind == Node::Word && n.text != QLatin1String(","))
++        out->insert(n.text.toLower());
++    for (const Node &part : n.parts)
++        wordsIn(part, out);
+ }
+ 
+ QString CommandForm::text(const Node &n)
+@@ -275,6 +286,7 @@ struct CommandForm::Walk
+     const QString &s;
+     const SlotReader &fits;
+     const LooksReader &looks;
++    const QSet<QString> &words;         // the forms' own
+     Next *next;
+     bool reads = false;                 // something may come at the end, or nothing needs to
+     QHash<QString, Slot> known;
+@@ -383,6 +395,11 @@ struct CommandForm::Walk
+         auto known = this->known.constFind(slot);
+         if (known == this->known.constEnd())
+             known = this->known.insert(slot, fits(slot));
++        // move cue 1.0.1 …: the word says what it is.
++        i = spaces(i);
++        if (!known->lead.isEmpty() && i < s.length()
++            && s.mid(i, wordEnd(i) - i).compare(known->lead, Qt::CaseInsensitive) == 0)
++            i = wordEnd(i);
+         for (;;)
+         {
+             i = spaces(i);
+@@ -415,6 +432,9 @@ struct CommandForm::Walk
+             return { close < 0 ? int(s.length()) : close + 1 };
+         }
+         const bool text = slot.startsWith(QLatin1Char('"')) || slot.contains(QLatin1String("name"));
++        // A word of the command isn't a new name: `copy cue` is no hit called cue.
++        if (known->listed && !text && words.contains(s.mid(i, wordEnd(i) - i).toLower()))
++            return out;
+         const bool digits = !text && (!slot.at(0).isLetter() || slot.contains(QLatin1Char(':'))
+                                       || QStringList({ "cue", "seconds", "s", "times", "number", "n" }).contains(slot));
+         for (;;)
+@@ -456,7 +476,7 @@ struct CommandForm::Walk
+ 
+ bool CommandForm::read(const QString &head, const SlotReader &fits, const LooksReader &looks, Next *next) const
+ {
+-    Walk w { head, fits, looks, next, false, {} };
++    Walk w { head, fits, looks, m_words, next, false, {} };
+     const int start = w.spaces(0);
+     const int at = w.wordEnd(start);
+     // An alias stands for the word, unless a form of its own starts with it.
+diff --git a/engine/src/commandform.h b/engine/src/commandform.h
+index 4959e591..0d40b62f 100644
+--- a/engine/src/commandform.h
++++ b/engine/src/commandform.h
+@@ -22,6 +22,7 @@
+ 
+ #include <QStringList>
+ #include <QList>
++#include <QSet>
+ #include <functional>
+ 
+ #include "qlcengine_export.h"
+@@ -59,6 +60,7 @@ public:
+         QStringList names;      //!< the show's own that fit
+         bool listed = false;    //!< names are known for it (there may be none)
+         bool free = true;       //!< something that isn't in names reads too
++        QString lead;           //!< a word that may stand before it (move cue 1.0.1 …)
+     };
+     /** What may come next. */
+     struct Next
+@@ -99,10 +101,13 @@ private:
+     struct Walk;
+     /** @a n as it is written. */
+     static QString text(const Node &n);
++    /** The words in @a n, into @a out. */
++    static void wordsIn(const Node &n, QSet<QString> *out);
+ 
+     QString m_word;
+     QStringList m_aliases;
+     QList<Node> m_forms;            //!< each a Row that starts with a Word
++    QSet<QString> m_words;          //!< every word of them, but the first
+     QStringList m_valueWords;
+ };
+ 
+diff --git a/engine/src/showtreecommand.cpp b/engine/src/showtreecommand.cpp
+index 744f692a..6d20d5bc 100644
+--- a/engine/src/showtreecommand.cpp
++++ b/engine/src/showtreecommand.cpp
+@@ -232,17 +232,17 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
+             { "renumber to 1.0.5", "renumber 0.0.3 to 0.0.5", "renumber song", "renumber song from 10 step 10",
+               "renumber level", "renumber hits" },
+             { "move", "cue", "section" });
+-        add("move", "navigate", "move [<cue> [thru <cue>] [, <cue>…]] before|after <cue> | move layer <layer> to <cue> [anyway]",
++        add("move", "navigate", "move [cue] [<cue> [thru <cue>] [, <cue>…]] before|after <cue> | move layer [<layer>] to <cue> [anyway]",
+             "Moves the selected cue (or the cues named) before or after another cue of the list, as a drag in the "
+             "tree does: the cues moved are numbered to fit, no other cue is renumbered. move layer takes a layer out of "
+             "the selected cue and puts it in another; it asks before it takes the place of one there.",
+             { "move after 0.0.3", "move 1.0.1 before 0.0.3", "move layer Towers to 1.0.5" }, { "renumber", "copy", "swap" });
+-        add("swap", "navigate", "swap [<cue> <cue>] | swap <groups> <groups> [<cue> [thru <cue>]] | swap <groups> <groups> list | "
++        add("swap", "navigate", "swap [<cue> [with] <cue>] | swap <groups> <groups> [<cue> [thru <cue>]] | swap <groups> <groups> list | "
+                                 "swap <groups> with <groups>",
+             "Two cues trade places: each goes where the other was with its name, layers, times, sub-cues and hits, and "
+             "the numbers stay; swap alone does it with the two cues selected. Two groups trade looks in the cues "
+             "selected, the cues named or the whole list. Nothing is lost, so it doesn't ask.",
+-            { "swap 1.0.1 1.0.5", "swap Towers Steps", "swap Towers Steps list" }, { "move", "copy", "replace" });
++            { "swap 1.0.1 1.0.5", "swap 1.0.1 with 1.0.5", "swap Towers Steps", "swap Towers Steps list" }, { "move", "copy", "replace" });
+         // build
+         add("layer", "build", "[layer] <groups> [, <groups>…] [in <parent>] <attribute> <value>…",
+             "The selected cue's layer on those groups (made if needed; a grey carried-in one is brought "
+@@ -430,19 +430,20 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
+             "Record as new cue: what is on stage frozen into a new Block cue after the selected one -- "
+             "the selected cue, the list's running cue, or everything lit (your setting, or it asks).",
+             { "record", "record running" }, { "dup", "copy" });
+-        add("dup", "record", "dup | dup cue <cue> to <cue> [anyway]",
++        add("dup", "record", "dup | dup cue [<cue>] to <cue> [anyway] | dup to <cue> [anyway]",
+             "Duplicates the selected cue right after it, or every cue selected (numbered for you), as ⌘D. "
+             "In a tracking list it may offer + Cue instead, which starts from what the cue plays. With a to, "
+             "it is copy … to ….",
+             { "dup" }, { "copy", "paste" });
+         add("copy", "record",
+-            "copy cue <cue> to <cue> [thru <cue>] [anyway] | copy [layer] <layer> to <cue> [thru <cue>] [anyway] | "
++            "copy cue [<cue>] to <cue> [thru <cue>] [anyway] | copy [layer] <layer> to <cue> [thru <cue>] [anyway] | "
+             "copy [layer] <groups> from <cue> [to <cue> [thru <cue>]] [anyway] | "
+-            "copy <layer> <attribute>… to <cue> [thru <cue>] [anyway] | copy <layer> to <groups> [anyway] | "
+-            "copy list <list> to <list> [anyway] | copy list <list> to production <production> [anyway] | "
+-            "copy production <production> to <production> [anyway] | copy song <song> to <song> [anyway] | "
+-            "copy song <song> to list <list> [anyway] | copy times <cue> to <cue> [thru <cue>] [anyway] | "
++            "copy [<layer>] <attribute>… to <cue> [thru <cue>] [anyway] | copy <layer> to <groups> [anyway] | "
++            "copy list [<list>] to <list> [anyway] | copy list [<list>] to production <production> [anyway] | "
++            "copy production [<production>] to <production> [anyway] | copy song [<song>] to <song> [anyway] | "
++            "copy song [<song>] to list <list> [anyway] | copy times [<cue>] to <cue> [thru <cue>] [anyway] | "
+             "copy [hit] <hit> to <cue> [thru <cue>] | copy [hit] <hit> to <hit> [anyway] | "
++            "copy [layer | hit] to <cue> [thru <cue>] [anyway] | "
+             "copy cue <cue>… | copy layer <layer> [, <layer>…] | copy",
+             "Copies one thing onto another: a cue onto a cue, a layer into other cues (or as another group in "
+             "this cue), some of its looks, only a cue's times, a hit, a song, a cue list, a production. What isn't there yet is made; what is "
+@@ -450,7 +451,7 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
+             "needs no name: copy to 1.0.5. Without a to: takes what is selected, every cue or layer of it (or cues "
+             "by number, or the selected cue's layer on those groups) for paste, as ⌘C in the tree does.",
+             { "copy cue 1.0.1 to 1.0.5", "copy layer Towers to 1.0.5 thru 1.0.8", "copy Towers colour to 1.0.5",
+-              "copy Towers to Steps", "copy layer Towers from 1.0.1 to 1.0.5", "copy list \"01-Opener\" to \"02-Finale\"",
++              "copy Towers to Steps", "copy to 1.0.5", "copy layer Towers from 1.0.1 to 1.0.5", "copy list \"01-Opener\" to \"02-Finale\"",
+               "copy production \"Corporate Gig\" to \"Spring Gig\"", "copy song \"Opener\" to \"Finale\"", "copy times 1.0.1 to 1.0.5",
+               "copy", "copy cue 1.0.1" },
+             { "paste", "dup", "replace", "move", "swap" });
+@@ -1135,7 +1136,7 @@ QStringList ShowTreeCommand::paletteFolders() const
+ QStringList ShowTreeCommand::lookNames(const Context &context) const
+ {
+     QStringList out;
+-    const CueList *l = m_st->cueList(m_st->looksSection(context.production));
++    const CueList *l = m_st->cueList(m_st->looksSection(productionIn(context)));
+     if (l != nullptr)
+         for (const Cue &c : l->cues)
+             if (!c.name.isEmpty() && !out.contains(c.name, Qt::CaseInsensitive))
+@@ -1143,6 +1144,30 @@ QStringList ShowTreeCommand::lookNames(const Context &context) const
+     return out;
+ }
+ 
++/** With no cue list selected, the one a cue number is read in: the
++    production's main list (else its first with cues); no production either:
++    the list that runs, else the first with cues. */
++static quint32 listWithout(const ShowTreeController *st, quint32 production)
++{
++    auto of = [](const Production &p) {
++        quint32 id = invalidId();
++        for (const CueList &l : p.lists)
++            if (!l.looks && !l.isSubCues() && !l.cues.isEmpty() && (id == invalidId() || l.id == p.mainCueList()))
++                id = l.id;
++        return id;
++    };
++    if (const Production *p = st->production(production))
++        return of(*p);
++    for (const Production &p : st->productions())
++        for (const CueList &l : p.lists)
++            if (!l.looks && !l.isSubCues() && st->runningCue(l.id) != invalidId())
++                return l.id;
++    for (const Production &p : st->productions())
++        if (of(p) != invalidId())
++            return of(p);
++    return invalidId();
++}
++
+ /** The cue whose hits a bare "H1" means: the selected cue, a selected hit's,
+     else the one on stage; and in @a listId the list a cue number is read in. */
+ static quint32 hitCueOf(const ShowTreeController *st, const ShowTreeCommand::Context &context, quint32 *listId)
+@@ -1151,6 +1176,8 @@ static quint32 hitCueOf(const ShowTreeController *st, const ShowTreeCommand::Con
+     *listId = context.list;
+     if (st->isLooks(*listId))
+         *listId = st->mainList(context.production);
++    if (st->cueList(*listId) == nullptr)
++        *listId = listWithout(st, context.production);
+     if (cue != invalidId() && st->isLook(cue))
+     {
+         quint32 at = invalidId();
+@@ -1166,17 +1193,33 @@ static quint32 hitCueOf(const ShowTreeController *st, const ShowTreeCommand::Con
+     return cue;
+ }
+ 
++quint32 ShowTreeCommand::hitCueOf(const Context &context, quint32 *listId) const
++{
++    return ::hitCueOf(m_st, context, listId);
++}
++
+ quint32 ShowTreeCommand::hitOfCode(const QString &code, const Context &context) const
+ {
+     quint32 listId = invalidId();
+-    const quint32 cue = hitCueOf(m_st, context, &listId);
++    const quint32 cue = hitCueOf(context, &listId);
+     return m_st->hitOfCode(code, listId, cue);
+ }
+ 
++QStringList ShowTreeCommand::copiedLists(const Context &context) const
++{
++    QStringList out;
++    for (const QString &name : listNames(context))
++        for (const Production &p : m_st->productions())
++            for (const CueList &l : p.lists)
++                if (!l.looks && !l.isSubCues() && l.name == name && !out.contains(name))
++                    out << name;
++    return out;
++}
++
+ QStringList ShowTreeCommand::hitCodes(const Context &context) const
+ {
+     quint32 listId = invalidId();
+-    const quint32 here = hitCueOf(m_st, context, &listId);
++    const quint32 here = hitCueOf(context, &listId);
+     QStringList out;
+     if (here != invalidId())
+         for (quint32 h : m_st->hitsAt(HitScope::Cue, here))
+@@ -1235,17 +1278,91 @@ QStringList ShowTreeCommand::paletteTypeWords()
+              "formation" };
+ }
+ 
++quint32 ShowTreeCommand::productionIn(const Context &context) const
++{
++    quint32 id = context.production;
++    if (m_st->production(id) == nullptr)
++        m_st->cueList(listOfNumbers(context), &id);
++    return id;
++}
++
++quint32 ShowTreeCommand::listOfNumbers(const Context &context) const
++{
++    quint32 id = invalidId();
++    hitCueOf(context, &id);
++    return id;
++}
++
++QList<ShowTreeCommand::Numbered> ShowTreeCommand::numberedCues(const Context &context) const
++{
++    QList<Numbered> out;
++    const CueList *list = m_st->cueList(listOfNumbers(context));
++    const CueList *main = list != nullptr && list->isSubCues() ? m_st->listOfCue(list->subOf) : list;
++    if (main == nullptr)
++        return out;
++    // As cueRange() finds a number: the selected list's cue, the main
++    // list's, a sub-cue of another.
++    auto numbers = [this](const CueList *l) {
++        QStringList of;
++        for (int i = 0; i < l->cues.count(); ++i)
++            of << m_st->cueNumber(*l, i);
++        return of;
++    };
++    const QStringList mains = numbers(main), subs = list == main ? QStringList() : numbers(list);
++    const QSet<QString> first(subs.begin(), subs.end());
++    QSet<QString> taken(mains.begin(), mains.end());
++    taken += first;
++    for (int i = 0; i < mains.count(); ++i)
++    {
++        if (!first.contains(mains.at(i)))
++            out << Numbered { mains.at(i), main, i, i };
++        const CueList *under = m_st->cueList(m_st->subCueList(main->cues.at(i).id));
++        if (under == nullptr)
++            continue;
++        const QStringList of = numbers(under);
++        for (int k = 0; k < of.count(); ++k)
++            if (under == list || !taken.contains(of.at(k)))
++            {
++                taken.insert(of.at(k));
++                out << Numbered { of.at(k), under, k, i };
++            }
++    }
++    return out;
++}
++
+ QStringList ShowTreeCommand::cueNumbers(const Context &context) const
+ {
+     QStringList out;
+-    const CueList *list = m_st->cueList(context.list);
+-    if (list == nullptr)
+-        return out;
+-    for (int i = 0; i < list->cues.count(); ++i)
+-        out << (list->cues.at(i).number.isEmpty() ? QString::number(i + 1) : list->cues.at(i).number);
++    for (const Numbered &n : numberedCues(context))
++        out << n.number;
+     return out;
+ }
+ 
++bool ShowTreeCommand::namesACue(const QString &line, const CueList &list) const
++{
++    static const QRegularExpression quoted(QStringLiteral("\"[^\"]*\"?"));
++    QString bare = line;
++    bare.replace(quoted, QStringLiteral(" ")).replace(QLatin1Char(','), QLatin1Char(' '));
++    Context in;
++    in.list = list.id;
++    const QStringList numbers = cueNumbers(in);
++    const QStringList tokens = bare.split(QLatin1Char(' '), Qt::SkipEmptyParts);
++    return std::any_of(tokens.begin(), tokens.end(), [&numbers](const QString &t) {
++        return isCueNumber(t) && std::any_of(numbers.begin(), numbers.end(), [&t](const QString &n) {
++            return compareCueNumbers(n, t) == 0;
++        });
++    });
++}
++
++/** Token @a at is the word cue before a number: `move cue 1.0.1 after …`
++ *  says what it is. */
++static bool saysCue(const QStringList &tokens, int at)
++{
++    const QString next = tokens.value(at + 1);
++    return tokens.at(at).compare(QLatin1String("cue"), Qt::CaseInsensitive) == 0
++           && (isCueNumber(next) || ShowTreeController::isHitCode(next));
++}
++
+ QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, const CueList *list,
+                                   const Context &ctx, QList<quint32> *cues) const
+ {
+@@ -1255,6 +1372,10 @@ QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, cons
+     // A cue by number: in the selected list, its main list (from a
+     // sub-cue), or a sub-cue of it ("4.2").
+     const CueList *main = list->isSubCues() ? m_st->listOfCue(list->subOf) : list;
++    // From a hit: the cues of the list it is for, before the hits' own places.
++    if (list->looks)
++        if (const CueList *cues = m_st->cueList(listOfNumbers(ctx)))
++            main = cues->isSubCues() ? m_st->listOfCue(cues->subOf) : cues;
+     auto find = [&](const QString &num, const CueList **in) -> int {
+         if (ShowTreeController::isHitCode(num))
+         {
+@@ -1262,7 +1383,7 @@ QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, cons
+             *in = hit == invalidId() ? nullptr : m_st->listOfCue(hit);
+             return *in == nullptr ? -1 : (*in)->indexOf(hit);
+         }
+-        for (const CueList *l : { list, main })
++        for (const CueList *l : { list->looks ? main : list, list->looks ? list : main })
+         {
+             if (l == nullptr)
+                 continue;
+@@ -1288,7 +1409,7 @@ QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, cons
+     for (int t = 0; t < tokens.count(); ++t)
+     {
+         const QString &tok = tokens.at(t);
+-        if (tok == QLatin1String(","))
++        if (tok == QLatin1String(",") || saysCue(tokens, t))
+             continue;
+         const CueList *in = nullptr;
+         const int from = find(tok, &in);
+@@ -1700,9 +1821,9 @@ static bool readsAsCues(const QString &text)
+     QString spaced = text;
+     spaced.replace(QLatin1Char(','), QLatin1Char(' '));
+     const QStringList tokens = spaced.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+-    for (const QString &t : tokens)
+-        if (!isCueNumber(t) && !ShowTreeController::isHitCode(t)
+-            && t.compare(QLatin1String("thru"), Qt::CaseInsensitive) != 0)
++    for (int i = 0; i < tokens.count(); ++i)
++        if (!isCueNumber(tokens.at(i)) && !ShowTreeController::isHitCode(tokens.at(i))
++            && tokens.at(i).compare(QLatin1String("thru"), Qt::CaseInsensitive) != 0 && !saysCue(tokens, i))
+             return false;
+     return !tokens.isEmpty();
+ }
+@@ -1739,7 +1860,7 @@ ShowTreeCommand::Result ShowTreeCommand::run(const QString &line, const Context
+         }
+     }
+ 
+-    Result res = runParsed(line, context);
++    Result res = runParsed(line, inNumbers(line, context));
+     if (res.ok)
+         return res;
+     if (!res.question.isEmpty())
+@@ -1759,6 +1880,33 @@ ShowTreeCommand::Result ShowTreeCommand::run(const QString &line, const Context
+     return res;
+ }
+ 
++ShowTreeCommand::Context ShowTreeCommand::inNumbers(const QString &line, const Context &context) const
++{
++    // copy cue 1.0.1 to 1.0.5, with nothing selected: the numbers say where.
++    const CueList *here = m_st->cueList(context.list);
++    if (context.build != nullptr || (here != nullptr && !here->looks))
++        return context;
++    const QStringList words = line.toLower().simplified().split(QLatin1Char(' '));
++    const QString first = words.first(), second = words.value(1);
++    // renumber level from 10 step 5: the whole list, of the one selected.
++    if (first == QLatin1String("renumber") && (second == QLatin1String("song") || second == QLatin1String("level")))
++        return context;
++    // Those that take a name, or a number that isn't a cue's; a hit
++    // selected stays where it is but for the cue it says.
++    static const QStringList names { "list", "production", "section", "main", "hit", "look", "name", "rename", "set",
++                                     "palette", "pal", "numbering", "help" };
++    if (here == nullptr ? names.contains(first) : first != QLatin1String("cue"))
++        return context;
++    quint32 production = invalidId();
++    const CueList *in = m_st->cueList(listOfNumbers(context), &production);
++    if (in == nullptr || !namesACue(line, *in))
++        return context;
++    Context out = context;
++    out.list = in->id;
++    out.production = production;
++    return out;
++}
++
+ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Context &context)
+ {
+     Result res;
+@@ -3257,7 +3405,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+         // Cues and layers: numbers are read in the selected list (a hit
+         // selected: the list its cue is in).
+         quint32 listId = invalidId();
+-        hitCueOf(m_st, ctx, &listId);
++        hitCueOf(ctx, &listId);
+         const CueList *in = m_st->cueList(listId);
+         if (in == nullptr)
+             return tr("Select a cue list first (or: list \"name\").");
+@@ -3322,7 +3470,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+                 {
+                     quint32 p = invalidId();
+                     m_st->cueList(m_st->listOfCue(h)->id, &p);
+-                    if (p != ctx.production || m_st->cue(h)->name.compare(name, Qt::CaseInsensitive) != 0)
++                    if (p != productionIn(ctx) || m_st->cue(h)->name.compare(name, Qt::CaseInsensitive) != 0)
+                         continue;
+                     called << h;
+                     quint32 at = invalidId();
+@@ -3631,7 +3779,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+         if (error.isEmpty())
+         {
+             quint32 listId = invalidId();
+-            hitCueOf(m_st, ctx, &listId);
++            hitCueOf(ctx, &listId);
+             const CueList *in = m_st->cueList(listId);
+             QString rest = r.src.mid(r.i).trimmed();
+             r.i = int(r.src.length());
+@@ -3682,7 +3830,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+         r.i = int(r.src.length());
+         const QString usage = tr("swap 1.0.2 1.0.5 | swap Towers Steps [<cue> [thru <cue>] | list]");
+         quint32 listId = invalidId();
+-        hitCueOf(m_st, ctx, &listId);
++        hitCueOf(ctx, &listId);
+         const CueList *in = m_st->cueList(listId);
+         QStringList tokens = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+         auto between = [](const QString &w) {
+@@ -3690,6 +3838,9 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+                    || w.compare(QLatin1String("and"), Qt::CaseInsensitive) == 0;
+         };
+         QStringList two = tokens;
++        for (int k = int(two.count()) - 2; k >= 0; --k)
++            if (saysCue(two, k))
++                two.removeAt(k);
+         if (two.count() == 3 && between(two.at(1)))
+             two.removeAt(1);
+         const bool selected = tokens.isEmpty() && selectedCues(ctx).count() == 2;
+@@ -4436,7 +4587,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+         r.word();
+         const QString rest = r.src.mid(r.i).trimmed();
+         r.i = int(r.src.length());
+-        static const QRegularExpression form(QStringLiteral("^(.*?)\\b(before|after)\\s+(\\S+)$"),
++        static const QRegularExpression form(QStringLiteral("^(?:cue\\b)?(.*?)\\b(before|after)\\s+(?:cue\\s+)?(\\S+)$"),
+                                              QRegularExpression::CaseInsensitiveOption);
+         const QRegularExpressionMatch m = form.match(rest);
+         QList<quint32> cues, anchor;
+diff --git a/engine/src/showtreecommand.h b/engine/src/showtreecommand.h
+index 26000ee9..239b97d0 100644
+--- a/engine/src/showtreecommand.h
++++ b/engine/src/showtreecommand.h
+@@ -364,6 +364,10 @@ public:
+         /** What can be typed that no list has ("a level, 0 to 100"); empty:
+          *  nothing. */
+         QString typeIn;
++        /** Nothing is listed, though something has to be named here: why
++         *  ("Select a cue first: it is one of its layers."). Else, with no
++         *  cue list selected, the one whose cues these are. */
++        QString note;
+         /** The word the line is at; null: none. */
+         const Word *word = nullptr;
+         /** How the line goes on: the word's syntax, less the ways to say it
+@@ -523,6 +527,9 @@ private:
+      *  command meant for that cue? */
+     bool readsAsCommand(const QString &name) const;
+     Result runParsed(const QString &line, const Context &context);
++    /** @a context for @a line: with no cue list selected, a line that says
++     *  a cue by its number is in the list it is read in (listOfNumbers()). */
++    Context inNumbers(const QString &line, const Context &context) const;
+     /** Edit distance where swapping two neighbours ("recrod") costs one. */
+     static int typoDistance(const QString &a, const QString &b);
+     /** The line's words (a quoted name is one word, quotes kept off). */
+@@ -543,6 +550,9 @@ private:
+     /** What may stand where @a line is, or in place of its last word. */
+     QList<Offer> offersIn(const QString &line, const Context &context, const Names &show) const;
+     static QString typeIn(const Place &place, const Reading &reading);
++    static QString nothingFor(const Reading &reading, const Place &place);
++    /** The cue lists `copy list` takes: no hits, no sub-cues. */
++    QStringList copiedLists(const Context &context) const;
+     /** What candidates() finds, with what each name is. */
+     bool read(const QString &head, const Context &context, Reading *out) const;
+     /** candidates() for a line of looks; from character @a from on it is
+@@ -658,6 +668,28 @@ private:
+      *  in @a said. */
+     QString runHitFolder(const QString &rest, quint32 section, const QStringList &folders, QString *said);
+     Result runLook(const QString &line, const Context &context);
++    /** The list a cue's number is read in: the one selected; from a hit or
++     *  its folder, its cue's (else the main one); none selected: the
++     *  production's main list -- no production either: the list that runs,
++     *  else the first with cues. */
++    quint32 listOfNumbers(const Context &context) const;
++    /** The cue a bare "H1" is of, and in @a listId listOfNumbers(). */
++    quint32 hitCueOf(const Context &context, quint32 *listId) const;
++    /** The production selected; none: the one listOfNumbers()'s list is in. */
++    quint32 productionIn(const Context &context) const;
++    /** @a line names a cue there is, by its number (a name in quotes isn't one). */
++    bool namesACue(const QString &line, const ShowTree::CueList &list) const;
++    /** A cue by its number, as cueRange() finds it. */
++    struct Numbered
++    {
++        QString number;
++        const ShowTree::CueList *list;
++        int index;              //!< in that list
++        int main;               //!< the main list's cue it is, or is a sub-cue of
++    };
++    /** Every cue a number can name (listOfNumbers()): the main list's in order,
++     *  each with its sub-cues after it. */
++    QList<Numbered> numberedCues(const Context &context) const;
+     QStringList cueNumbers(const Context &context) const;
+     /** `<cue> [thru <cue>] [, <cue>…]` (@a rest) for @a verb: the cues named
+      *  -- in @a list, its main list, or a sub-cue of it -- in list order,
+diff --git a/engine/src/showtreecommandcues.cpp b/engine/src/showtreecommandcues.cpp
+index c0aa2ef7..8d925bb9 100644
+--- a/engine/src/showtreecommandcues.cpp
++++ b/engine/src/showtreecommandcues.cpp
+@@ -93,7 +93,7 @@ bool ShowTreeCommand::afterCues(const QString &head, const Context &context, QSt
+         return false;
+     *on = context;
+     on->cues.clear();
+-    if (const CueList *list = m_st->cueList(context.list))
++    if (const CueList *list = m_st->cueList(listOfNumbers(context)))
+         cueRange(QStringLiteral("cue"), m.captured(1), list, context, &on->cues);
+     on->layer = invalidId();
+     on->layers.clear();
+diff --git a/engine/src/showtreecompletion.cpp b/engine/src/showtreecompletion.cpp
+index aa1f5324..308abbe6 100644
+--- a/engine/src/showtreecompletion.cpp
++++ b/engine/src/showtreecompletion.cpp
+@@ -253,6 +253,14 @@ static QString smallWordMeaning(const QString &command, const QString &word)
+     return text == nullptr ? QString() : tr(text);
+ }
+ 
++/** `copy list A to …` may make one: what is copied is there, and so is what
++ *  it goes into (`to production …`, `copy song … to list …`). */
++static bool copiesToNew(const QString &place, const QStringList &tokens)
++{
++    return place != QLatin1String("hit") && tokens.contains(QLatin1String("to"))
++           && (tokens.last() != place || tokens.value(1) == place);
++}
++
+ /** What can be typed at @a p that no list has: a level, seconds, a name. */
+ QString ShowTreeCommand::typeIn(const Place &p, const Reading &reading)
+ {
+@@ -283,8 +291,8 @@ QString ShowTreeCommand::typeIn(const Place &p, const Reading &reading)
+             s = tr("0 to 100");
+         else if (place == QLatin1String("marker") || place == QLatin1String("show"))
+             s = tr("a marker, or a time (1:23)");
+-        else if (madeByName(place) && (p.tokens.contains(QLatin1String("to")) || p.first != QLatin1String("copy")))
+-            s = tr("a new name");           // what is copied is there; where it goes may not be
++        else if (madeByName(place) && (p.first != QLatin1String("copy") || copiesToNew(place, p.tokens)))
++            s = tr("a new name");
+         else if (!fitsShow(place))
+             s = place;
+         if (!s.isEmpty() && !say.contains(s))
+@@ -312,6 +320,25 @@ static bool madeByName(const QString &slot)
+     return made.contains(slot);
+ }
+ 
++/** Why nothing is listed where something has to be named. */
++QString ShowTreeCommand::nothingFor(const Reading &reading, const Place &p)
++{
++    auto needs = [&reading](const char *slot) { return reading.places.contains(QLatin1String(slot)); };
++    if (needs("layer"))
++        return p.haveCue ? tr("The selected cue has no layer of its own.") : tr("Select a cue first: it is a layer of that one.");
++    if (needs("cue"))
++        return tr("There is no other cue yet.");
++    if (needs("hit"))
++        return tr("There are no hits yet.");
++    if (needs("song"))
++        return tr("No song has a name yet.");
++    if (needs("list"))
++        return tr("There is no cue list yet.");
++    if (needs("production"))
++        return tr("There is no production yet.");
++    return tr("There is nothing to name here yet.");
++}
++
+ /** Slots the show has names for: ShowTreeCommand::fitting() lists them. */
+ static bool fitsShow(const QString &slot)
+ {
+@@ -390,6 +417,8 @@ CommandForm::Slot ShowTreeCommand::fitting(const QString &slot, const Context &c
+     {
+         *kind = SongChoice;
+         const CueList *l = m_st->cueList(context.list);
++        if (l == nullptr || l->looks)
++            l = m_st->cueList(listOfNumbers(context));
+         if (l != nullptr && l->isSubCues())
+             l = m_st->listOfCue(l->subOf);
+         if (l != nullptr)
+@@ -516,6 +545,16 @@ bool ShowTreeCommand::read(const QString &head, const Context &context, Reading
+             else if (!setting.isEmpty() && m_effectSettings.values)
+                 s.names = m_effectSettings.values(effect, setting);
+         }
++        // move cue 1.0.1 after …: said, though it needn't be.
++        static const QStringList cueSaid { "copy", "dup", "move", "swap", "replace", "delete", "skip", "unskip" };
++        if (name == QLatin1String("cue") && cueSaid.contains(w->word))
++            s.lead = QStringLiteral("cue");
++        // Hits and sub-cues are lists of the tree's own: no list to copy.
++        if (name == QLatin1String("list") && w->word == QLatin1String("copy"))
++            s.names = copiedLists(context);
++        // A hit is copied, or copied onto: there already, both.
++        if (name == QLatin1String("hit") && w->word == QLatin1String("copy"))
++            s.free = false;
+         slot.insert(name, s);
+         kindOf.insert(name, kind);
+         return s;
+@@ -872,7 +911,9 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
+     const bool bare = p.tokens.isEmpty();
+     const bool carried = p.first == QLatin1String("untrack") || p.first == QLatin1String("bring")
+                          || p.first == QLatin1String("starthere");
+-    if (p.lights && p.haveCue && p.key.isEmpty() && (bare || p.cueLayers || p.joined || p.last == QLatin1String("layer"))
++    const bool swaps = p.first == QLatin1String("swap");
++    if (p.lights && p.haveCue && p.key.isEmpty()
++        && (bare || p.cueLayers || p.joined || swaps || p.last == QLatin1String("layer"))
+         && p.first != QLatin1String("set") && !(p.first == QLatin1String("add") && !p.cueLayers))
+     {
+         int order = 0;
+@@ -884,8 +925,8 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
+             // untrack, bring, starthere: only what is carried in.
+             if (carried && l.own)
+                 continue;
+-            // copy, delete, add, remove: a layer of the cue's own.
+-            if (p.cueLayers && !l.own && !carried && p.first != QLatin1String("release"))
++            // copy, delete, add, remove, swap: a layer of the cue's own.
++            if ((p.cueLayers || swaps) && !l.own && !carried && p.first != QLatin1String("release"))
+                 continue;
+             Choice c;
+             c.kind = LayerChoice;
+@@ -916,7 +957,7 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
+     }
+ 
+     // --- What the grammar takes here.
+-    const CueList *list = m_st->cueList(context.list);
++    const CueList *list = m_st->cueList(listOfNumbers(context));
+     QSet<QString> attributes;
+     for (const QString &a : attributeWords())
+         attributes.insert(a);
+@@ -930,6 +971,10 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
+     const ResolvedLayer *now = nullptr;
+     if (p.haveCue && !p.target.isEmpty())
+         now = show.cue.layer(p.target);
++    else if (p.haveCue && p.first == QLatin1String("copy") && p.tokens.count() == 1)
++        // copy colour to …: a look of the layer selected.
++        if (const Layer *on = m_st->cue(context.cue)->layer(context.layer != invalidId() ? context.layer : context.layers.value(0).second))
++            now = show.cue.layer(on->target);
+     QSet<quint32> playing, inList;
+     if (!p.key.isEmpty() || p.first == QLatin1String("palette") || p.first == QLatin1String("pal")
+         || p.first == QLatin1String("replace"))
+@@ -996,16 +1041,71 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
+             put(c, inList.contains(pal->id()) ? 3 : 4);
+     };
+ 
+-    // Cues: the selected one and those after it, then the ones before.
+-    const int cues = list == nullptr ? 0 : int(list->cues.count());
+-    int firstCue = list == nullptr ? 0 : qMax(0, list->indexOf(context.cue));
+-    int thruFrom = -1;
++    // Cues: the selected one and those after it, then the ones before; each
++    // with its sub-cues, where the word takes one.
++    static const QStringList subsToo { "cue", "copy", "dup", "delete", "swap", "skip", "unskip", "replace", "fade", "hold",
++                                       "note" };
++    const bool wantCues = reading.places.contains(QLatin1String("cue"));
++    const QList<Numbered> numbered = wantCues ? numberedCues(context) : QList<Numbered>();
++    const int cues = int(numbered.count());
++    quint32 onList = invalidId();
++    const quint32 here = hitCueOf(context, &onList);
++    int firstCue = 0;
+     QHash<QString, int> cueAt;
+     for (int i = 0; i < cues; ++i)
+-        cueAt.insert(list->cues.at(i).number.isEmpty() ? QString::number(i + 1) : list->cues.at(i).number, i);
+-    if (p.last == QLatin1String("thru"))
+-        thruFrom = cueAt.value(p.tokens.value(p.tokens.count() - 2), -1);
+-    const QList<Section> songs = cues > 0 ? m_st->sections(list->id) : QList<Section>();
++    {
++        cueAt.insert(numbered.at(i).number, i);
++        if (numbered.at(i).list->cues.at(numbered.at(i).index).id == here)
++            firstCue = i;
++    }
++    const int thruFrom = p.last == QLatin1String("thru") ? cueAt.value(p.tokens.value(p.tokens.count() - 2), -1) : -1;
++    const CueList *mainList = list != nullptr && list->isSubCues() ? m_st->listOfCue(list->subOf) : list;
++    const QList<Section> songs = cues > 0 && mainList != nullptr ? m_st->sections(mainList->id) : QList<Section>();
++    // Not onto itself: the cues named already, else the one selected.
++    QSet<quint32> notThese;
++    if (cues > 0 && QStringList({ "copy", "dup", "swap", "move" }).contains(p.first))
++    {
++        for (const QString &t : p.tokens)
++            if (cueAt.contains(t))
++            {
++                const Numbered &n = numbered.at(cueAt.value(t));
++                notThese.insert(n.list->cues.at(n.index).id);
++            }
++        const bool goes = p.tokens.contains(QLatin1String("to")) || p.last == QLatin1String("before")
++                          || p.last == QLatin1String("after");
++        const bool ofCue = p.tokens.value(1) != QLatin1String("hit") && !ShowTreeController::isHitCode(p.tokens.value(1))
++                           && !m_st->isLook(context.cue);
++        if (goes && ofCue && notThese.isEmpty())
++        {
++            notThese.insert(context.cue);
++            if (p.first == QLatin1String("move"))
++                notThese += QSet<quint32>(context.cues.begin(), context.cues.end());
++        }
++    }
++
++    // copy times to …, move cue after …: what is selected needs no name.
++    // Those words come only while there is one, behind those to name.
++    static const QStringList copied { "cue", "times", "layer", "hit", "list", "song", "production" };
++    const QString ofKind = p.tokens.count() == 2 && copied.contains(p.last) ? p.last : QString();
++    const bool unnamed = (p.tokens.count() == 1 || !ofKind.isEmpty())
++                         && QStringList({ "copy", "dup", "move" }).contains(p.first);
++    const bool layerIsOn = context.layer != invalidId() || !context.layers.isEmpty();
++    const bool isThere = ofKind == QLatin1String("layer") ? layerIsOn
++                         : ofKind == QLatin1String("hit") ? m_st->isLook(context.cue)
++                         : ofKind == QLatin1String("list") ? mainList != nullptr && m_st->cueList(context.list) == list
++                         : ofKind == QLatin1String("production") ? m_st->production(context.production) != nullptr
++                         : ofKind == QLatin1String("song") ? list != nullptr && !songsCalled(list->id, QString(), context).isEmpty()
++                         : m_st->cue(context.cue) != nullptr && (p.first != QLatin1String("move") || !m_st->isLook(context.cue));
++    // The name of what a copy that names nothing is of.
++    auto selectedName = [&](ChoiceKind kind) -> QString {
++        if (kind == ProductionChoice)
++            return m_st->production(context.production) == nullptr ? QString() : m_st->production(context.production)->name;
++        if (kind == ListChoice)
++            return mainList == nullptr || m_st->cueList(context.list) == nullptr ? QString() : mainList->name;
++        const QList<Section> on = kind == SongChoice && mainList != nullptr ? songsCalled(mainList->id, QString(), context)
++                                                                             : QList<Section>();
++        return on.isEmpty() ? QString() : on.first().name;
++    };
+ 
+     static const QStringList everyday { "cue", "record", "copy", "paste", "fade", "hold", "release", "delete", "move",
+                                         "track", "block", "cueonly", "name", "undo", "help" };
+@@ -1063,9 +1163,14 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
+         if (aCue)
+         {
+             const int i = cueAt.value(n);
+-            if (thruFrom >= 0 && i <= thruFrom)
++            const Numbered &at = numbered.at(i);
++            if (thruFrom >= 0 && (i <= thruFrom || at.list != numbered.at(thruFrom).list))
+                 continue;               // thru goes on to a later cue
+-            const Cue &cue = list->cues.at(i);
++            if (at.list->isSubCues() && at.list != list && !subsToo.contains(p.first))
++                continue;
++            const Cue &cue = at.list->cues.at(at.index);
++            if (notThese.contains(cue.id))
++                continue;
+             // By its number from the front, or by its name or its song's
+             // (`cue verse`); "1" is not the 1 inside 0.0.10.
+             int as = n.startsWith(partial) ? 0 : -1;
+@@ -1076,7 +1181,7 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
+             if (!cue.name.isEmpty())
+                 say << cue.name;
+             for (const Section &s : songs)
+-                if (i >= s.first && i <= s.last && !s.name.isEmpty())
++                if (at.main >= s.first && at.main <= s.last && !s.name.isEmpty())
+                     say << s.name;
+             if (as < 0 && match == Anywhere && partial.length() >= 2 && fit(say.join(QLatin1Char(' '))) >= 0)
+                 as = 2;
+@@ -1085,7 +1190,8 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
+             if (c.here)
+                 say << tr("selected");
+             c.meaning = say.join(QStringLiteral(" · "));
+-            put(c, 5, i >= firstCue ? i - firstCue : cues + i, as);
++            // swap, and where a copy goes: before every light there is.
++            put(c, swaps || (p.first == QLatin1String("copy") && p.tokens.contains(QLatin1String("to"))) ? 2 : 5, i >= firstCue ? i - firstCue : cues + i, as);
+             continue;
+         }
+ 
+@@ -1096,12 +1202,18 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
+                 continue;               // 3 thru 5 goes no further
+             if (p.first == QLatin1String("release") && context.layers.isEmpty())
+                 continue;               // on, off: for the layers selected
++            const bool goesOn = n == QLatin1String("to") || n == QLatin1String("before") || n == QLatin1String("after");
++            if (unnamed && goesOn && !isThere)
++                continue;
+             c.meaning = smallWordMeaning(p.first, n);
+             if (c.meaning.isEmpty() && word(n) != nullptr)
+                 c.meaning = firstClause(word(n)->what);
+             // After what there is to name, where that is a few things.
+             // Doesn't ask: last, behind every place it can go.
+-            put(c, n == QLatin1String("anyway") ? 8
++            // swap 1.0.1 with 1.0.5: it needn't be said between two cues.
++            put(c, n == QLatin1String("anyway") || (n == QLatin1String("with") && wantCues && cueAt.contains(p.last))
++                       || (goesOn && !ofKind.isEmpty()) ? 8
++                   : n == QLatin1String("to") && p.first == QLatin1String("copy") && !unnamed ? 0
+                    : p.cueLayers || reading.places.contains(QLatin1String("type")) ? 2 : 1, given);
+             continue;
+         }
+@@ -1114,11 +1226,34 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
+                         : reading.places.contains(QLatin1String("marker")) ? tr("a marker")
+                         : reading.places.contains(QLatin1String("station")) ? tr("a crew station")
+                         : reading.places.contains(QLatin1String("blocking")) ? tr("a blocking") : tr("on the stage");
+-            // In the show's own order; the one named already (copy list A
+-            // to …) behind the others.
+-            const bool named = (QLatin1Char(' ') + head.toLower().remove(QLatin1Char('"')) + QLatin1Char(' '))
+-                                   .contains(QLatin1Char(' ') + low + QLatin1Char(' '));
+-            put(c, named ? 7 : p.cueLayers ? 3 : 2, given);
++            // In the show's own order; not the one that is copied, nor what
++            // it is in already.
++            const bool copies = p.first == QLatin1String("copy") && p.tokens.contains(QLatin1String("to"));
++            const QString said = QLatin1Char(' ') + head.simplified().remove(QLatin1Char('"')) + QLatin1Char(' ');
++            const QString from = said.left(said.lastIndexOf(QLatin1String(" to "), -1, Qt::CaseInsensitive)).trimmed();
++            const bool sayNone = from.count(QLatin1Char(' ')) == 0
++                                 || (from.count(QLatin1Char(' ')) == 1 && copied.contains(from.section(QLatin1Char(' '), 1).toLower()));
++            auto isNamed = [&](const QString &name, ChoiceKind of) {
++                if (copies && sayNone)
++                    return selectedName(of).compare(name, Qt::CaseInsensitive) == 0;
++                if (!copies)
++                    return said.contains(QLatin1Char(' ') + name + QLatin1Char(' '), Qt::CaseInsensitive);
++                return from.section(QLatin1Char(' '), 1).compare(name, Qt::CaseInsensitive) == 0
++                       || from.section(QLatin1Char(' '), 2).compare(name, Qt::CaseInsensitive) == 0;
++            };
++            bool named = isNamed(n, c.kind);
++            if (copies && c.kind == ListChoice && p.tokens.value(1) == QLatin1String("song"))
++                named = mainList != nullptr && mainList->name.compare(n, Qt::CaseInsensitive) == 0;
++            else if (copies && c.kind == ProductionChoice && p.tokens.value(1) == QLatin1String("list"))
++            {
++                const Production *in = m_st->production(c.id);
++                named = in != nullptr && std::any_of(in->lists.begin(), in->lists.end(), [&](const CueList &l) {
++                    return !l.looks && !l.isSubCues() && isNamed(l.name, ListChoice);
++                });
++            }
++            if (copies && named)
++                continue;
++            put(c, named ? 7 : p.cueLayers || copies ? 3 : 2, given);
+             continue;
+         }
+         if (reading.places.contains(QLatin1String("word")))
+@@ -1138,6 +1273,8 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
+         if (lower && attributes.contains(n) && (!bare || !lightNames.contains(n)))
+         {
+             const QString key = attributeKey(n);
++            if (p.first == QLatin1String("copy") && p.tokens.contains(n))
++                continue;               // copy Towers colour …: that one is copied
+             c.kind = AttributeChoice;
+             const int at = int(usual.indexOf(n));
+             int rank = bare ? 0 : p.used.contains(n) ? 6 : 1;
+@@ -1152,6 +1289,12 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
+                 for (auto it = now->values.constBegin(); it != now->values.constEnd() && value.isEmpty(); ++it)
+                     if (it.key() == key || (key == KeyEffectPrefix && isEffectKey(it.key())))
+                         value = lookWords(it.value().look);
++            if (unnamed && p.first == QLatin1String("copy"))
++            {
++                if (!layerIsOn || value.isEmpty())
++                    continue;
++                rank = 4;
++            }
+             c.meaning = value.isEmpty() ? smallWordMeaning(QString(), n) : tr("now %1").arg(value);
+             if (isLineParamKey(key))
+             {
+@@ -1281,6 +1424,11 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
+             ++offer.begin;
+         offer.choices << r.c;
+     }
++    if (partial.isEmpty() && rows.isEmpty() && offer.typeIn.isEmpty() && !reading.places.isEmpty())
++        offer.note = nothingFor(reading, p);
++    else if (m_st->cueList(context.list) == nullptr && list != nullptr
++             && std::any_of(rows.begin(), rows.end(), [](const Row &r) { return r.c.kind == CueChoice; }))
++        offer.note = tr("Cues of “%1”.").arg(list->name);
+     // "Towers c": colour, not a group that happens to begin with a c; "colour
+     // bl": the palette Blue, not a ring's Blue/Purple.
+     if (offer.begin > 1 && !partial.isEmpty())
+diff --git a/engine/test/commandtab/commandtab_test.cpp b/engine/test/commandtab/commandtab_test.cpp
+index 77413079..54615ab1 100644
+--- a/engine/test/commandtab/commandtab_test.cpp
++++ b/engine/test/commandtab/commandtab_test.cpp
+@@ -480,4 +480,268 @@ void CommandTab_Test::aClickPutsItsNameIn()
+     QCOMPARE(m_cmd->placed("record ", Cmd::CueChoice, m_chorus, m_ctx), QString());
+ }
+ 
++/* Two productions, so which one a line is for isn't plain: "Fall" with the
++   list "Act 1" (cues 1 to 4, Towers and Steps on the first, a sub-cue under
++   2, a hit on 3) and "Act 2", and "Spring" with one of its own. */
++void CommandTab_Test::twoProductions(Doc *doc)
++{
++    auto lights = [doc](const char *name, quint32 address) {
++        Fixture *f = new Fixture(doc);
++        f->setName(QString("%1 par").arg(name));
++        f->setChannels(1);
++        f->setAddress(address);
++        doc->addFixture(f);
++        FixtureGroup *g = new FixtureGroup(doc);
++        g->setName(name);
++        doc->addFixtureGroup(g);
++        g->assignFixture(f->id());
++    };
++    lights("Towers", 0);
++    lights("Steps", 1);
++    lights("Cyc", 2);
++    for (const char *name : { "Low", "High" })
++    {
++        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer, doc);
++        p->setName(name);
++        p->setValue(QVariant(name[0] == 'L' ? 40 : 200));
++        doc->addPalette(p);
++    }
++    ShowTreeController *st = doc->showTree();
++    const quint32 fall = st->addProduction("Fall"), spring = st->addProduction("Spring");
++    const quint32 act = st->addCueList(fall, "Act 1", ListMode::Tracking);
++    st->addCueList(fall, "Act 2", ListMode::Tracking);
++    st->addCueNumbered(st->addCueList(spring, "Overture", ListMode::Tracking), "7", "Lonely");
++    QList<quint32> cues;
++    for (const char *number : { "1", "2", "3", "4" })
++        cues << st->addCueNumbered(act, number, QString("Cue %1").arg(number));
++    ShowTreeCommand cmd(doc, st);
++    Cmd::Context on;
++    on.production = fall;
++    on.list = act;
++    on.cue = cues.at(0);
++    for (const char *line : { "Towers dimmer Low", "Steps dimmer High" })
++        QVERIFY2(cmd.run(line, on).ok, line);
++    QVERIFY(st->addSubCue(cues.at(1), "Under") != invalidId());
++    QVERIFY(st->addHit(HitScope::Cue, cues.at(2), "Stab") != invalidId());
++}
++
++void CommandTab_Test::cuesWhateverIsSelected_data()
++{
++    // The head Tab is pressed on; the cues it lists first, in order; a whole
++    // line that begins so.
++    QTest::addColumn<QString>("head");
++    QTest::addColumn<QString>("first");
++    QTest::addColumn<QString>("line");
++
++    QTest::newRow("copy, from") << "copy cue " << "1 2" << "copy cue 1 to 4 anyway";
++    QTest::newRow("copy, to") << "copy cue 1 to " << "2" << "copy cue 1 to 4 anyway";
++    QTest::newRow("copy, to a cue said so") << "copy cue 1 to cue " << "2" << "copy cue 1 to cue 4 anyway";
++    QTest::newRow("copy, to several") << "copy cue 1 to 2 thru " << "3" << "copy cue 1 to 2 thru 4 anyway";
++    QTest::newRow("copy, times from") << "copy times " << "1 2" << "copy times 1 to 4 anyway";
++    QTest::newRow("copy, times to") << "copy times 1 to " << "2" << "copy times 1 to 4 anyway";
++    QTest::newRow("copy, a layer from") << "copy layer Towers from " << "1 2" << "copy layer Towers from 1 to 4 anyway";
++    QTest::newRow("copy, a layer to") << "copy layer Towers from 1 to " << "2" << "copy layer Towers from 1 to 4 anyway";
++    QTest::newRow("dup") << "dup cue " << "1 2" << "dup cue 1 to 4 anyway";
++    QTest::newRow("dup, to") << "dup cue 1 to " << "2" << "dup cue 1 to 4 anyway";
++    QTest::newRow("move") << "move cue " << "1 2" << "move cue 1 after 4";
++    QTest::newRow("move, where") << "move 1 after " << "2" << "move 1 after 4";
++    QTest::newRow("move, where said so") << "move cue 1 before cue " << "2" << "move cue 1 before cue 4";
++    QTest::newRow("swap") << "swap cue " << "1 2" << "swap cue 1 4";
++    QTest::newRow("swap, two") << "swap 1 " << "2" << "swap 1 4";
++    QTest::newRow("swap, with") << "swap 1 with " << "2" << "swap 1 with 4";
++    QTest::newRow("swap, groups in") << "swap Towers Steps " << "1 2" << "swap Towers Steps 1";
++    QTest::newRow("replace") << "replace Low with High " << "1 2" << "replace Low with High 1";
++    QTest::newRow("delete") << "delete cue " << "1 2" << "delete cue 4";
++    QTest::newRow("select") << "cue " << "1 2" << "cue 4";
++}
++
++/* The owner's: `copy cue ` and Tab gave "to", and no cue. With nothing
++   selected, a production or a hit, no list was read; "cue" was taken for a
++   hit called so, and "to" for what follows its name. */
++void CommandTab_Test::cuesWhateverIsSelected()
++{
++    QFETCH(QString, head);
++    QFETCH(QString, first);
++    QFETCH(QString, line);
++    for (const char *selected : { "nothing", "production", "list", "cue", "sub-cue", "hit", "hits" })
++    {
++        Doc doc(this);
++        twoProductions(&doc);
++        ShowTreeController *st = doc.showTree();
++        const Production fall = st->productions().first();
++        const quint32 act = fall.mainCueList();
++        const quint32 hit = st->allHits().value(0, invalidId());
++        const CueList list = *st->cueList(act);
++        const QString what = selected;
++        Cmd::Context on;
++        if (what != "nothing")
++            on.production = fall.id;
++        if (what == "list" || what == "cue")
++            on.list = act;
++        if (what == "cue")
++            on.cue = list.cues.first().id;
++        if (what == "sub-cue")
++        {
++            on.list = st->subCueList(list.cues.at(1).id);
++            on.cue = st->cueList(on.list)->cues.first().id;
++        }
++        if (what == "hit" || what == "hits")
++            on.list = st->looksSection(fall.id);
++        if (what == "hit")
++            on.cue = hit;
++        ShowTreeCommand cmd(&doc, st);
++        const QString at = QString("%1, with %2 selected: ").arg(head, what);
++
++        // Every cue there is, near the top; nothing that can't stand here.
++        const Cmd::Offer o = cmd.offer(head, on);
++        QStringList cues, all;
++        for (const Cmd::Choice &c : o.choices)
++        {
++            all << c.name;
++            if (c.kind == Cmd::CueChoice)
++                cues << c.name;
++        }
++        // "to", for the cue selected: behind the cues to name.
++        const bool one = what == "cue" || what == "sub-cue" || what == "hit";
++        QVERIFY2(!all.contains("to") || (one && all.last() == "to"), qPrintable(at + all.join(' ')));
++        QStringList want = first.split(' ') + QStringList({ "3", "4" });
++        want.removeDuplicates();
++        for (const QString &cue : std::as_const(want))
++            QVERIFY2(cues.contains(cue), qPrintable(at + cue + " isn't in " + all.join(' ')));
++        QVERIFY2(!cues.contains("7"), qPrintable(at + "another production's cue"));
++        if (what == "nothing" || what == "production" || what == "list")
++            QVERIFY2(cues.mid(0, first.split(' ').count()) == first.split(' '), qPrintable(at + cues.join(' ')));
++        QVERIFY2(all.indexOf(cues.first()) < 4, qPrintable(at + "behind " + all.first()));
++        // Which list they are of is said when none is selected.
++        QCOMPARE(o.note, what == "nothing" || what == "production" ? QString("Cues of “Act 1”.") : QString());
++
++        // And the whole line runs from there.
++        const Cmd::Result r = cmd.run(line, on);
++        QVERIFY2(r.ok, qPrintable(QString("%1, with %2 selected: %3").arg(line, what, r.message)));
++    }
++}
++
++void CommandTab_Test::fromAndToOfACopy()
++{
++    Doc doc(this);
++    twoProductions(&doc);
++    ShowTreeController *st = doc.showTree();
++    const Production fall = st->productions().first();
++    const quint32 act = fall.mainCueList();
++    QVERIFY(st->setNumbering(fall.id, Numbering::ShowPartIteration));
++    ShowTreeCommand cmd(&doc, st);
++    Cmd::Context on;
++    on.production = fall.id;
++    on.list = act;
++    on.cue = st->cueList(act)->cues.first().id;
++    auto names = [&](const char *head) {
++        QStringList out;
++        for (const Cmd::Choice &c : cmd.offer(head, on).choices)
++            out << c.name;
++        return out;
++    };
++    // Cue lists: the ones that can be copied, no hits, no sub-cues.
++    QCOMPARE(names("copy list "), QStringList({ "Act 1", "Act 2", "Overture", "to" }));
++    QCOMPARE(names("copy list \"Act 1\" to "), QStringList({ "production", "Act 2", "Overture" }));
++    QCOMPARE(cmd.offer("copy list \"Act 1\" to ", on).typeIn, QString("a new name"));
++    // Into a production there is, not the one it is in.
++    QCOMPARE(names("copy list \"Act 1\" to production "), QStringList({ "Spring" }));
++    QCOMPARE(cmd.offer("copy list \"Act 1\" to production ", on).typeIn, QString());
++    QCOMPARE(names("copy production "), QStringList({ "Fall", "Spring", "to" }));
++    QCOMPARE(names("copy production Fall to "), QStringList({ "Spring" }));
++    // Hits: onto a cue first, or onto another hit.
++    const QString stab = names("copy hit ").value(0);
++    QVERIFY2(ShowTreeController::isHitCode(stab), qPrintable(stab));
++    QVERIFY(names("copy hit ").contains("Stab"));
++    const Cmd::Offer onto = cmd.offer("copy hit Stab to ", on);
++    QVERIFY(!onto.choices.isEmpty());
++    QCOMPARE(onto.choices.first().kind, Cmd::CueChoice);
++    QCOMPARE(onto.typeIn, QString());
++    // Layers: the cue's own; onto a cue before every group there is.
++    QCOMPARE(names("copy layer "), QStringList({ "Towers", "Steps" }));
++    QCOMPARE(names("move layer "), QStringList({ "Towers", "Steps" }));
++    const QString next = st->cueNumber(*st->cueList(act), 1);
++    QCOMPARE(names("copy layer Towers to ").value(0), next);
++    QCOMPARE(names("copy Towers to ").value(0), next);
++    QVERIFY(names("copy Towers to ").contains("Steps") && !names("copy Towers to ").contains("Stab"));
++    QCOMPARE(names("copy Towers dimmer ").value(0), QString("to"));
++    QVERIFY(!names("copy Towers dimmer ").contains("dimmer"));
++    QCOMPARE(names("move layer Towers to ").value(0), next);
++    // swap: the cue's layers, then the cues, then the other lights.
++    QCOMPARE(names("swap ").mid(0, 2), QStringList({ "Towers", "Steps" }));
++    QVERIFY(names("swap ").indexOf(next) < names("swap ").indexOf("Cyc"));
++    QCOMPARE(names("swap Towers ").value(0), QString("Steps"));
++    // What is selected needs no name: each kind goes on with to, and leaves
++    // out what is copied. (Tab read none of these but `copy to`.)
++    QVERIFY(names("copy ").contains("to"));
++    for (const char *head : { "copy to ", "copy cue to ", "copy times to ", "dup to ", "dup cue to ", "move after ",
++                              "move cue after ", "move cue before " })
++        QVERIFY2(names(head).value(0) == next, qPrintable(QString("%1: %2").arg(head, names(head).join(' '))));
++    QCOMPARE(names("copy list to "), QStringList({ "production", "Act 2", "Overture" }));
++    QCOMPARE(names("copy list to production "), QStringList({ "Spring" }));
++    QCOMPARE(names("copy production to "), QStringList({ "Spring" }));
++    QCOMPARE(cmd.offer("copy list to ", on).typeIn, QString("a new name"));
++    // Only while there is one: no layer is selected, nor a hit.
++    QVERIFY(!names("copy layer ").contains("to") && !names("copy hit ").contains("to"));
++    QVERIFY(!names("move layer ").contains("to") && !names("copy ").contains("dimmer"));
++    on.layer = st->cue(on.cue)->layers.first().id;
++    QVERIFY(names("copy layer ").contains("to") && names("move layer ").contains("to"));
++    QVERIFY(names("copy ").contains("dimmer") && !names("copy ").contains("colour"));
++    QCOMPARE(names("copy layer to ").value(0), next);
++    QCOMPARE(names("copy dimmer to ").value(0), next);
++    // Songs.
++    on.layer = invalidId();
++    QCOMPARE(names("copy song "), QStringList({ "to" }));           // no name yet, but the cue is in one
++    QVERIFY(st->setSectionName(act, st->sections(act).first(), "Opener"));
++    QCOMPARE(names("copy song "), QStringList({ "Opener", "to" }));
++    QCOMPARE(names("copy song to "), QStringList({ "list" }));
++    QCOMPARE(names("copy song to list "), QStringList({ "Act 2", "Overture" }));
++    // And they run.
++    for (const char *line : { "copy cue to 4 anyway", "copy times to 3", "dup to 4 anyway", "move cue after 2", "copy song to Finale",
++                              "copy list to \"Act 2\" anyway", "copy production to Spring anyway" })
++    {
++        Doc other(this);
++        twoProductions(&other);
++        ShowTreeCommand run(&other, other.showTree());
++        Cmd::Context sel;
++        sel.production = other.showTree()->productions().first().id;
++        sel.list = other.showTree()->mainList(sel.production);
++        sel.cue = other.showTree()->cueList(sel.list)->cues.first().id;
++        QVERIFY(other.showTree()->setNumbering(sel.production, Numbering::ShowPartIteration));
++        const Cmd::Result r = run.run(line, sel);
++        QVERIFY2(r.ok, qPrintable(QString("%1: %2").arg(line, r.message)));
++    }
++}
++
++/* An empty list isn't "the whole command": it says what is missing. */
++void CommandTab_Test::nothingToListSaysWhy()
++{
++    Doc doc(this);
++    twoProductions(&doc);
++    ShowTreeController *st = doc.showTree();
++    ShowTreeCommand cmd(&doc, st);
++    Cmd::Context none;
++    QCOMPARE(cmd.offer("copy layer ", none).note, QString("Select a cue first: it is a layer of that one."));
++    Cmd::Context on;
++    on.production = st->productions().first().id;
++    on.list = st->mainList(on.production);
++    on.cue = st->cueList(on.list)->cues.last().id;
++    QCOMPARE(cmd.offer("move layer ", on).note, QString("The selected cue has no layer of its own."));
++    QCOMPARE(cmd.offer("copy song ", on).note, QString("No song has a name yet."));
++    // A number that isn't a cue's names no list to run in.
++    for (const char *line : { "renumber level from 1 step 2", "renumber song from 1", "Towers dimmer 4", "fade 4", "fade in 3 out 4",
++                              "hold 4", "follow 4", "timecode 0:00:01:00", "cue 9", "delete 9" })
++    {
++        const Cmd::Result r = cmd.run(line, none);
++        QVERIFY2(!r.ok, qPrintable(QString("%1: %2").arg(line, r.message)));
++    }
++    // A line that is whole says nothing of the kind.
++    QCOMPARE(cmd.offer("undo ", on).note, QString());
++
++    Doc empty(this);
++    ShowTreeCommand first(&empty, empty.showTree());
++    QCOMPARE(first.offer("copy cue ", none).note, QString("There is no other cue yet."));
++    QVERIFY(!first.run("copy cue 1 to 2", none).ok);
++}
++
+ QTEST_GUILESS_MAIN(CommandTab_Test)
+diff --git a/engine/test/commandtab/commandtab_test.h b/engine/test/commandtab/commandtab_test.h
+index 895720bb..d393bb56 100644
+--- a/engine/test/commandtab/commandtab_test.h
++++ b/engine/test/commandtab/commandtab_test.h
+@@ -55,12 +55,21 @@ private slots:
+     void tabGoesRoundBothWays();
+     /** A click on a cue, a group, a palette: the line with it put in. */
+     void aClickPutsItsNameIn();
++    /** What there is to copy, move, swap or replace is listed whatever is
++     *  selected -- nothing, a production, a hit -- and the line runs there. */
++    void cuesWhateverIsSelected_data();
++    void cuesWhateverIsSelected();
++    /** Both sides of every copy: what there is, less what is copied. */
++    void fromAndToOfACopy();
++    void nothingToListSaysWhy();
+ 
+ private:
+     QStringList names(const QString &line, int most = 100) const;
+     QString meaning(const QString &line, const QString &name) const;
+     quint32 palette(int type, const QString &name, const QString &value = QString());
+     quint32 group(const QString &name, const QList<quint32> &fixtures);
++    /** A show with two productions, a hit and a sub-cue, in @a doc. */
++    void twoProductions(Doc *doc);
+ 
+     Doc *m_doc = nullptr;
+     ShowTreeCommand *m_cmd = nullptr;
+diff --git a/engine/test/showtreecopy/showtreecopy_test.cpp b/engine/test/showtreecopy/showtreecopy_test.cpp
+index 53779b9b..214661bc 100644
+--- a/engine/test/showtreecopy/showtreecopy_test.cpp
++++ b/engine/test/showtreecopy/showtreecopy_test.cpp
+@@ -733,7 +733,7 @@ void ShowTreeCopy_Test::tabOffersWhatFits()
+     st->addCueList(m_ctx.production, "Act 2");
+     st->addProduction("Spring");
+     // This cue's own layers first, then the kinds of thing.
+-    QCOMPARE(next("copy"), QStringList({ "Towers", "Steps", "cue", "layer", "list", "production", "song", "times", "hit" }));
++    QCOMPARE(next("copy"), QStringList({ "Towers", "Steps", "cue", "layer", "list", "production", "song", "times", "hit", "to" }));
+     QVERIFY(m_cmd->offer("copy ", m_ctx).typeIn.isEmpty());         // what is copied is there
+     // After a layer: some of its looks, where to, where from.
+     QStringList n = next("copy Towers");
+@@ -744,19 +744,20 @@ void ShowTreeCopy_Test::tabOffersWhatFits()
+     QCOMPARE(next("copy Cyc from 2"), QStringList({ "to", "anyway" }));
+     // Where: cues, and the other lights; a cue only goes to cues.
+     n = next("copy Towers to");
+-    QVERIFY(n.contains("1") && n.contains("2") && n.contains("Steps") && n.contains("Cyc") && !n.contains("Towers"));
+-    QCOMPARE(next("copy layer Towers to"), QStringList({ "1", "2" }));
+-    QCOMPARE(next("copy cue 1 to"), QStringList({ "1", "2" }));
++    QVERIFY(!n.contains("1") && n.contains("2") && n.contains("Steps") && n.contains("Cyc") && !n.contains("Towers"));
++    QCOMPARE(next("copy layer Towers to"), QStringList({ "2" }));
++    QCOMPARE(next("copy cue 1 to"), QStringList({ "2" }));
+     QCOMPARE(next("copy cue 1").first(), QString("to"));
+     QCOMPARE(next("copy cue 1 to 2"), QStringList({ "thru", "anyway" }));
+     QCOMPARE(next("copy cue 1 to 1 thru"), QStringList({ "2" }));
+-    // Lists and productions by name, the one that is copied last.
+-    QCOMPARE(next("copy list"), QStringList({ "to", "Act 1", "Act 2" }));
++    // Lists and productions by name, not onto the one that is copied; to, for
++    // the one selected, last.
++    QCOMPARE(next("copy list"), QStringList({ "Act 1", "Act 2", "to" }));
+     QCOMPARE(next("copy list Act 1"), QStringList({ "to" }));
+-    QCOMPARE(next("copy list Act 1 to"), QStringList({ "production", "Act 2", "Act 1" }));
++    QCOMPARE(next("copy list Act 1 to"), QStringList({ "production", "Act 2" }));
+     QCOMPARE(m_cmd->offer("copy list Act 1 to ", m_ctx).typeIn, QString("a new name"));
+-    QCOMPARE(next("copy list Act 1 to production"), QStringList({ "Fall", "Spring", "anyway" }));
+-    QCOMPARE(next("copy production Fall to"), QStringList({ "Spring", "Fall" }));
++    QCOMPARE(next("copy list Act 1 to production"), QStringList({ "Spring" }));
++    QCOMPARE(next("copy production Fall to"), QStringList({ "Spring" }));
+     // replace: what the list uses first, then with, then the others of its kind.
+     QCOMPARE(next("replace"), QStringList({ "Blue", "Full", "Red", "Half", "Navy" }));
+     QCOMPARE(next("replace Blue"), QStringList({ "with" }));
+@@ -1155,26 +1156,26 @@ void ShowTreeCopy_Test::tabOffersTheSecondRound()
+     QVERIFY(st->setSectionName(m_ctx.list, st->sections(m_ctx.list).at(0), "Opener"));
+     QVERIFY(st->setSectionName(m_ctx.list, st->sections(m_ctx.list).at(1), "Finale"));
+     st->addHit(HitScope::Cue, m_ctx.cue, "Stab");
+-    QCOMPARE(next("copy song"), QStringList({ "to", "Opener", "Finale" }));
++    QCOMPARE(next("copy song"), QStringList({ "Opener", "Finale", "to" }));
+     QCOMPARE(next("copy song Opener"), QStringList({ "to" }));
+-    QCOMPARE(next("copy song Opener to"), QStringList({ "list", "Finale", "Opener" }));
+-    QCOMPARE(next("copy song Opener to list").first(), QString("Act 1"));
++    QCOMPARE(next("copy song Opener to"), QStringList({ "list", "Finale" }));
++    QCOMPARE(next("copy song Opener to list"), QStringList());         // it is in the only one
+     QCOMPARE(next("copy song Opener to Finale"), QStringList({ "anyway" }));
+-    QCOMPARE(next("copy times"), QStringList({ "to", "1.0.1", "2.0.1" }));
+-    QCOMPARE(next("copy times 1.0.1 to"), QStringList({ "1.0.1", "2.0.1" }));
++    QCOMPARE(next("copy times"), QStringList({ "1.0.1", "2.0.1", "to" }));
++    QCOMPARE(next("copy times 1.0.1 to"), QStringList({ "2.0.1" }));
+     QVERIFY(next("copy").contains("Stab") && next("copy hit").contains("Stab"));
+     QVERIFY(next("copy Stab to").contains("2.0.1") && next("copy hit Stab to").contains("2.0.1"));
+     QVERIFY(next("move").contains("layer"));
+     QCOMPARE(next("move layer"), QStringList({ "Towers" }));
+-    QCOMPARE(next("move layer Towers to"), QStringList({ "1.0.1", "2.0.1" }));
++    QCOMPARE(next("move layer Towers to"), QStringList({ "2.0.1" }));
+     QVERIFY(next("swap").contains("Towers") && next("swap").contains("2.0.1"));
+-    QCOMPARE(next("swap 1.0.1"), QStringList({ "1.0.1", "2.0.1" }));
++    QCOMPARE(next("swap 1.0.1"), QStringList({ "2.0.1", "with" }));
+     QCOMPARE(next("swap 1.0.1 2.0.1"), QStringList());
+     QStringList n = next("swap Towers");
+     QVERIFY(n.contains("Steps") && n.contains("with") && !n.contains("Towers"));
+     n = next("swap Towers Steps");
+     QVERIFY(n.contains("list") && n.contains("1.0.1") && n.contains("2.0.1"));
+-    QCOMPARE(next("dup"), QStringList({ "cue" }));
++    QCOMPARE(next("dup"), QStringList({ "cue", "to" }));
+     QCOMPARE(next("dup cue 1.0.1"), QStringList({ "to" }));
+ }
+ 
+diff --git a/ui/src/commandclicks.cpp b/ui/src/commandclicks.cpp
+index 74117a14..7005a091 100644
+--- a/ui/src/commandclicks.cpp
++++ b/ui/src/commandclicks.cpp
+@@ -535,6 +535,8 @@ QString CommandClicks::wanted() const
+         what << tr("a cue list");
+     if (place)
+         what << tr("a place on the stage");
++    if (what.isEmpty() && !o.note.isEmpty())
++        return tr("%1 Esc stops.").arg(o.note);
+     if (what.isEmpty())
+         return o.typeIn.isEmpty() ? tr("Nothing more to click for this one. Enter runs it, Esc stops.")
+                                   : tr("This needs %1, typed. Esc stops.").arg(o.typeIn);
+diff --git a/ui/src/commandcompleter.cpp b/ui/src/commandcompleter.cpp
+index 99542e37..d25cf089 100644
+--- a/ui/src/commandcompleter.cpp
++++ b/ui/src/commandcompleter.cpp
+@@ -365,6 +365,8 @@ void CommandCompleter::show(int current)
+     else if (count == 0 && !m_offer.partial.isEmpty()
+              && !m_commander->candidates(text + QLatin1Char(' '), m_context(), &after))
+         say << tr("Nothing fits “%1” here.").arg(m_offer.partial);
++    else if (!m_offer.note.isEmpty())
++        say << m_offer.note;
+     else if (count == 0 && m_offer.partial.isEmpty() && m_offer.typeIn.isEmpty())
+         say << tr("That is the whole command: Enter runs it.");
+     if (!m_offer.typeIn.isEmpty())
+diff --git a/ui/test/commandlist/commandlist_test.cpp b/ui/test/commandlist/commandlist_test.cpp
+index 319e23f8..09f3ce61 100644
+--- a/ui/test/commandlist/commandlist_test.cpp
++++ b/ui/test/commandlist/commandlist_test.cpp
+@@ -316,6 +316,31 @@ void CommandList_Test::itSaysWhenNothingFits()
+     QVERIFY(!m_completer->isOpen());
+ }
+ 
++/* The owner's: `copy cue ` and Tab, with no cue selected, put "to" in the line
++   and listed nothing. */
++void CommandList_Test::cuesWithNothingSelected()
++{
++    ShowTreeController *st = m_doc->showTree();
++    for (const char *number : { "1.0.2", "1.0.3" })
++        st->addCueNumbered(m_ctx.list, number, "Chorus");
++    m_ctx = ShowTreeCommand::Context();
++    type("copy cue ");
++    key(Qt::Key_Tab);
++    QVERIFY(m_completer->isOpen());
++    QCOMPARE(rows(), QStringList({ "1.0.1", "1.0.2", "1.0.3" }));
++    QVERIFY2(m_completer->note().contains("“01-Opener”"), qPrintable(m_completer->note()));
++    QCOMPARE(m_line->text(), QString("copy cue "));
++    key(Qt::Key_Tab);
++    QCOMPARE(m_line->text(), QString("copy cue 1.0.1"));
++    // The one copied isn't a place to copy it to.
++    type(" to ");
++    QCOMPARE(rows(), QStringList({ "1.0.2", "1.0.3" }));
++    // Nothing to list is no whole command: what is missing.
++    m_line->setText("copy layer ");
++    QVERIFY(rows().isEmpty());
++    QVERIFY2(m_completer->note().contains("Select a cue first"), qPrintable(m_completer->note()));
++}
++
+ void CommandList_Test::theLineKeepsTheKeyboard()
+ {
+     type("Tru");
+diff --git a/ui/test/commandlist/commandlist_test.h b/ui/test/commandlist/commandlist_test.h
+index dd05706a..d8a1f9c8 100644
+--- a/ui/test/commandlist/commandlist_test.h
++++ b/ui/test/commandlist/commandlist_test.h
+@@ -50,6 +50,7 @@ private slots:
+     void aClickPutsOneIn();
+     void aWordInTheMiddle();
+     void itSaysWhenNothingFits();
++    void cuesWithNothingSelected();
+     void theLineKeepsTheKeyboard();
+     void goesUnderALineAtTheTop();
+ 
+-- 
+2.43.0
+
