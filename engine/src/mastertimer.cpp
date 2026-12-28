@@ -157,6 +157,21 @@ void MasterTimer::start()
     d_ptr->start();
 }
 
+void MasterTimer::setHandDriven(bool on)
+{
+    Q_ASSERT(d_ptr != NULL);
+    if (on)
+        d_ptr->stop();
+    else
+        start();
+}
+
+void MasterTimer::handTick()
+{
+    if (!running())
+        timerTick(true);
+}
+
 bool MasterTimer::running() const
 {
     return d_ptr != NULL && d_ptr->isRunning();
