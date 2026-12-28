@@ -179,8 +179,8 @@ public:
      *      held -- refused, the cue does not advance -- until the cue that
      *      GO started has visibly begun (Q328, "the guard follows the
      *      cue"): the list's runner has started it AND goBegunMs() (250 ms)
-     *      have passed; never longer than goGuardMs() (Settings ▸ General
-     *      ▸ Show Controls, "Double-GO guard", 1.0 s by default; 0 turns
+     *      have passed; never longer than goGuardMs() (Settings ▸ Running,
+     *      "Double-GO guard", 1.0 s by default; 0 turns
      *      it off). decided: a cue with a wait before its fade has begun
      *      when its wait starts, not when its fade does, so a delayed cue
      *      never holds GO for its whole delay. A cue marked Fast

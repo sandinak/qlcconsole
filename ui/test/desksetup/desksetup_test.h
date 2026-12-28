@@ -69,7 +69,7 @@ private slots:
      *  computer's keys -- no spotter table -- and its button opens the
      *  show's Hazards tab. Shots of the Desk Set-Up window. */
     void deskSetUpKeepsOnlyThisComputersKeys();
-    /** Show Settings ▸ Hazards: spotters added and renamed in the list,
+    /** Settings ▸ Hazards: spotters added and renamed in the list,
      *  each hazard's spotters as chips (said in words, never colour alone),
      *  the cues and whom they need, a hazard left with nobody said to
      *  never fire; nothing applied until OK, then the show's lists. In
@@ -82,17 +82,17 @@ private slots:
      *  applied; Print All makes one sheet; a new QR is pending until
      *  applied; the PIN cannot be taken off while phones are on. */
     void thePhonePathIsOneTick();
-    /** Crew calls (docs/design/CREW_CALLS.md): Show Settings ▸ Crew names
+    /** Crew calls (docs/design/CREW_CALLS.md): Settings ▸ Crew & Phones names
      *  the show's stations (Add, Rename, Remove, New QR), shows a station's
      *  QR only once applied, starts web access with the first station,
      *  says when the show has no PIN, and is read-only in Operate. */
     void theCrewTabNamesStationsAndShowsTheirQrs();
-    /** Show Settings ▸ Crew ▸ Phones' network: this computer's interfaces
+    /** Settings ▸ Network ▸ Phones join: this computer's interfaces
      *  with address and subnet, Automatic first (as before); a pick is
      *  pending until applied, then the crew's and the spotters' QRs use its
      *  address; the Hazards tab says where it is set (no second control);
      *  the network gone: said plainly on both tabs, and no QR. */
-    void thePhonesNetworkIsPickedOnTheCrewTab();
+    void theCrewAndHazardsPagesUseThePhonesNetwork();
     /** Show Settings' OK is all or nothing: a spotter plan the keeper
      *  refuses (here, one edited before another change) leaves the PIN set
      *  in the same window unapplied -- a PIN change lets every phone go. */
@@ -121,7 +121,7 @@ private slots:
     /** QLC_SHOT_DIR: the Crew and Hazards tabs with a station and a spotter
      *  just added, at 1024x640, 1280x800 and 1470x956 */
     void phoneTabsShots();
-    /** Show Settings ▸ Hazards has no list of hazard types (the definition
+    /** Settings ▸ Hazards has no list of hazard types (the definition
      *  says it). An older show's row still counts and is said on its
      *  hazard's row, its distance in Settings ▸ Units; the page's OK leaves
      *  it, and moved onto its fixture the row says the same. */

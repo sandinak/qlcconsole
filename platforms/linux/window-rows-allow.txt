@@ -53,7 +53,6 @@ PerformersDialog                 not yet walked
 PositionTool                     not yet walked
 PowerMeasureDialog               deep
 PowerProfileDialog               not yet walked
-PreferencesDialog                not yet walked
 RiserFaceEditor                  deep
 RoleFillDialog                   deep
 ScriptCuesDialog                 not yet walked

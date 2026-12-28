@@ -392,7 +392,7 @@ void P1mScreen_Test::labelsFollowStateAndRenameRateLimited()
     QVERIFY(cm->putSpottersOn(0, nullptr));
     QTRY_COMPARE(screen.label(16).first, QStringLiteral("Ana"));
 
-    // A rename (Show Settings ▸ Hazards): the panel says the new name.
+    // A rename (Settings ▸ Hazards): the panel says the new name.
     OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
     plan.people[0].name = QStringLiteral("Anna B");
     QVERIFY(k->setSpotterPlan(plan));

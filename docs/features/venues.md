@@ -279,7 +279,7 @@ changed.
 
 The venue page (**Rig and Universes…**) has a **Room** box:
 
-- what the room is lined up on and how far it is moved, in Settings ▸
+- what the room is lined up on and how far it is moved, in Settings ▸ Appearance ▸
   Units ("The room stands 10' 0" toward stage right and 6' 9" upstage
   of where its file has it"); a venue made before this says **Not lined
   up with this show**;
@@ -316,7 +316,7 @@ these five say whether the room is ready; each names the steps that do it.
    **Room** says **Lined up** on the room's centre line and its upstage
    drape (steps 11 and 12). Measure where your drape hangs against the
    room's and type the distance in **Drape downstage of … by**; it is
-   shown and typed in Settings ▸ Units (feet and inches by default).
+   shown and typed in Settings ▸ Appearance ▸ Units (feet and inches by default).
 2. **The house roles are filled.** **Roles** ▸ **Fill Roles…**: House
    Lights, Stage Wash Front, Stage Wash Top and Work each list lights, and
    **Flash** shows they are the right ones; a role the room has none of
@@ -434,7 +434,7 @@ Each role's row lists the room's lights suggested for it and why:
 2. a moving light is left for you to add by hand;
 3. a CYC (its model) is Cyc;
 4. otherwise where it hangs, with the room lined up: more than 3 ft (in
-   your **Settings ▸ Units**) downstage of the curtain line is Stage
+   your **Settings ▸ Appearance ▸ Units**) downstage of the curtain line is Stage
    Wash Front; over the stage and above 10 ft is Stage Wash Top; lower
    is Side.
 

@@ -2177,7 +2177,7 @@ QString VenueCorrections::startPractice(const QList<quint32> &fids, quint32 seed
     if (!m_doc->teachingSettings()->enabled())
     {
         if (why != nullptr)
-            *why = tr("This isn't a Teaching show: turn Teaching mode on in File \342\226\270 Show Settings.");
+            *why = tr("This isn't a Teaching show: turn Teaching mode on in Settings \342\226\270 Teaching.");
         return QString();
     }
     if (filePath().isEmpty())

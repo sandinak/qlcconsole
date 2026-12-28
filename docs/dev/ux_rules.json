@@ -1085,7 +1085,7 @@
     "id": "UX-54",
     "theme": "Safety in Operate",
     "title": "Remote GO is off until the show allows it",
-    "rule": "A GO from the phone or web page is refused until Show Settings allow remote GO, and the Operate PIN still applies.",
+    "rule": "A GO from the phone or web page is refused until the show allows it (Settings ▸ Crew & Phones), and the Operate PIN still applies.",
     "check": "test:appviews_test::aWebGoIsRefusedUntilTheShowAllowsIt",
     "checks": [
       "test:appviews_test::aWebGoIsRefusedUntilTheShowAllowsIt",
@@ -1641,11 +1641,12 @@
     "id": "UX-91",
     "theme": "Consistency across views",
     "title": "Advanced is teal, and says why",
-    "rule": "The name of a setting that only the Advanced level shows unfolded is teal, its value and control are not, and its mouseover starts \"Advanced:\" and says what it is for; no tags or badges.",
+    "rule": "The name of a setting that only the Advanced level shows unfolded is teal, its value and control are not, and its mouseover starts \"Advanced:\" and says what it is for; where a whole box is Advanced, its heading is, once. No tags or badges.",
     "check": "test:showtreeview_test::theCuePageSaysWhatIsAdvanced",
     "checks": [
       "test:showtreeview_test::theCuePageSaysWhatIsAdvanced",
       "test:fieldrow_test::anAdvancedNameIsTealInEveryTheme",
+      "test:settingswindow_test::whatIsAdvancedSaysSo",
       "review"
     ],
     "enforced": true,

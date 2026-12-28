@@ -87,7 +87,7 @@ is arithmetic from the plot's numbers.
 | **Mounting & Masking ▸ Mount on ▸ Boom** is greyed | No boom yet | "Add the boom first." |
 | The par points the wrong way | Face is the side of the mount, not the target | "Face says which way it throws: Stage left throws toward stage left." |
 | They can't drag the boom | A lock | "Read the status line: layer, or the object's own?" |
-| A length reads in metres | Settings ▸ Units | "The fields follow Settings ▸ Units: set feet and inches." |
+| A length reads in metres | Settings ▸ Appearance ▸ Units | "The fields follow Settings ▸ Appearance ▸ Units: set feet and inches." |
 
 ## 4. Check for understanding (while circulating)
 

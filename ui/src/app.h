@@ -221,13 +221,13 @@ public:
     /** A show saved without a view: Classic for an old QLC+ show (no Show
      *  Tree, not saved by qlcconsole), else qlcconsole. */
     WorkspaceView defaultViewForLoadedShow() const;
-    /** Settings ▸ General, "Start new shows in the Classic view": this
+    /** Settings ▸ Starting & Saving, "Start new shows in the Classic view": this
      *  computer's, off by default. File ▸ New and the app's start use it;
      *  an opened show keeps its own view. */
     static QString newShowsClassicSettingKey();
     static bool newShowsClassic();
     static void setNewShowsClassic(bool on);
-    /** Settings ▸ General, "Open the Last Show at Start": this computer's
+    /** Settings ▸ Starting & Saving, "Open the Last Show at Start": this computer's
      *  (workspace/reopenLastShow), off by default. */
     static QString reopenLastShowSettingKey();
     static bool reopenLastShow();
@@ -347,14 +347,14 @@ public:
     void armHeldNotice();
     void expireHeldNotice(bool force = false);
     /** The double-GO guard's window, ms, this computer's (Settings ▸
-     *  General ▸ Show Controls): ShowControl::defaultGoGuardMs() unless
-     *  set; 0 is off. setGoGuardMs() keeps it and hands it to the show's
-     *  ShowControl (its rules at ShowControl::run()). */
+     *  Running): ShowControl::defaultGoGuardMs() unless set; 0 is off.
+     *  setGoGuardMs() keeps it and hands it to the show's ShowControl (its
+     *  rules at ShowControl::run()). */
     static QString goGuardSettingKey();
     static int goGuardMs();
     void setGoGuardMs(int ms);
     /** The Blackout key guard (board Q369), this computer's (Settings ▸
-     *  General ▸ Show Controls): BlackoutKeyGuard::defaultMode() unless
+     *  Control Surfaces): BlackoutKeyGuard::defaultMode() unless
      *  set. setBlackoutKeyGuard() keeps it and hands it to the show's
      *  guard (ControlMap::blackoutGuard()). */
     static QString blackoutKeyGuardSettingKey();
@@ -373,8 +373,13 @@ public:
     bool requestLevel(int level);
     /** View ▸ Workspace's view items: setWorkspaceView(), except Classic
      *  in a show at the Student level, which asks the PIN in Teaching
-     *  (Q344) and then shows QLC+'s tabs in full for this session. */
+     *  (Q344) and then shows QLC+'s tabs in full for this session. The
+     *  other two put the show's own tabs and features away, with Back to
+     *  Custom in the notice line. */
     void chooseWorkspaceView(WorkspaceView view);
+    /** Custom… is the ticked item: the show has tabs of its own, or a
+     *  feature off, and the view isn't Classic (which shows neither). */
+    bool workspaceIsCustom() const;
     /** The tabs the level hides now (Build, Functions, Simple Desk and the
      *  Timeline at Student), by label. */
     QStringList levelHiddenTabs() const;
@@ -407,8 +412,15 @@ private:
     /** Run and Connections can't be hidden (Q262). */
     static bool tabIsRequired(const QString &label);
     void closeOpenedTab(int index);
-    /** View ▸ Workspace ▸ Tabs & Features… (Q262, Q293). */
-    void slotChooseTabs();
+    /** The show has tabs of its own or a feature off, whatever the view. */
+    bool showHasOwnWorkspace() const;
+    /** The Tabs & Features window (Q262, Q293). False when it was cancelled,
+     *  or put the defaults back. */
+    bool slotChooseTabs();
+    /** The show's own tabs and features, put away by picking a stock view
+     *  (from @p view), until the show is custom again or another is opened. */
+    void putCustomAway(WorkspaceView view);
+    void bringCustomBack();
     /** The level (ShowLevel) put on the window: the tabs, the bound menu
      *  items and their More lines, the Window menu's More Tabs line, the
      *  level items and the footer chip. Run on every level change. */
@@ -442,7 +454,8 @@ private:
     void dropResumeNotice();
     QString m_resumeNotice;                 //!< its words while it may show
 public:
-    /** The show's own tab set, empty for the view's default (View ▸ Tabs…). */
+    /** The show's own tab set, empty for the view's default (View ▸
+     *  Workspace ▸ Custom…). */
     QStringList customTabs() const;
     void setCustomTabs(const QStringList &tabs, bool markModified = true);
 private:
@@ -595,7 +608,7 @@ public:
     void fitFooterNow() { fitStatusBar(); }
 
     /** Tips (docs/design/TIPS.md): the footer's tip chip, and View ▸ Tips,
-     *  this computer's switch (the same as Settings ▸ General ▸ Tips). */
+     *  this computer's switch (the same as Settings ▸ Appearance ▸ Tips). */
     class TipChip *tipChip() const { return m_tipChip; }
     QAction *viewTipsAction() const { return m_viewTipsAction; }
     /** Wire the tips' triggers and Show Me, once the tabs and menus exist. */
@@ -688,8 +701,13 @@ public:
     /** Open Connections ▸ Devices at its Show control & sync rows. */
     void showShowControlSettings();
 
-    /** Open Settings at the show's rig networks (the rig network footer
-     *  chip's click). */
+    /** Settings (⌘,) on page @p page (AppSettings::pageIds()); empty: the
+     *  page last looked at. Waited for in Design; in Operate it opens beside
+     *  the console, never over the GO, and is returned. */
+    class AppSettings *openSettings(const QString &page = QString(), QWidget *parent = nullptr);
+
+    /** Open Settings at the network picture, or at the show's networks when
+     *  it has none (the rig network footer chip's click). */
     void showRigNetworkSettings();
 
     /** The QSettings key of "Only transmit on rig networks" (default on) */
@@ -879,15 +897,27 @@ public:
      *  save the open one first (false on Cancel, or when it can't be read).
      *  Save asks for a name, so the template itself is never written. */
     bool newFromTemplate(const QString &resource);
-    /** File ▸ Show Settings, on @p page (ShowSettingsDialog::Page: 0
-     *  General, 1 Hazards). Design only, except the Hazards tab, which
-     *  opens read-only in Operate. */
-    void openShowSettings(int page = 0);
+    /** The show's Hazards & Crew window at @p page (ShowSettingsDialog::
+     *  Page): who watches what, the crew's stations and their phones, taken
+     *  whole on OK. Read-only, beside the console, in Operate. */
+    void openShowSettings(int page, QWidget *parent = nullptr);
 public:
+    /** Make Student Handout…: asks for its options, writes it and says where
+     *  it is. */
+    void makeStudentHandout(QWidget *parent);
+    /** The tabs of the window now, in order, by the names on them. */
+    QStringList tabsShown() const;
+    /** View ▸ Workspace ▸ Custom…: slotChooseTabs(), on the show's own set
+     *  even after a stock view was picked over it. */
+    void chooseCustomWorkspace();
+    /** This show's features off (ShowFeatures), saved with it. Venues off
+     *  with one applied asks first; false when that was cancelled. */
+    bool setFeaturesOff(const QSet<int> &off, QWidget *parent);
+    /** Put the show back to the state Make Student Handout wrote into it. */
+    void resetToHandout();
     /** Make Student Handout: write a copy of the show for students (Teaching
      *  on, the PIN, practice venues left out). The open show, its file name
      *  and its settings are untouched. False, with @p why, on failure. */
-    void resetToHandout();
     bool writeStudentHandout(const struct HandoutOptions &options, QString *why = nullptr);
     /** The Teaching chip, tool-tip and the title: what the show's Teaching
      *  settings say (docs/features/teaching.md). */
@@ -1146,7 +1176,7 @@ public slots:
     void slotDetachContext(int index);
 
     /** Shift-click on a tab breaks the view out into its own window
-     *  (Settings ▸ Appearance ▸ Window, remembered). A plain double-click no longer does: it
+     *  (Settings ▸ Appearance, remembered). A plain double-click no longer does: it
      *  tore views off the tab bar by accident. */
     bool shiftClickBreaksOut() const;
     /** A tab's right-click menu (Open in Its Own Window). */
@@ -1157,9 +1187,17 @@ private:
     void openContextWindow(QWidget *context, const QString &tabLabel);
     QList<QWidget *> m_parkedContexts;      ///< views with no tab (parkContext())
     bool m_functionsWindowShown = false;    ///< setFunctionsWindowShown()
-    QStringList m_customTabs;               ///< View ▸ Tabs…: the show's own set (empty: the view's)
+    QStringList m_customTabs;               ///< the show's own set (empty: the view's)
+    struct PutAwayCustom
+    {
+        bool valid = false;
+        WorkspaceView view = ConsoleView;
+        QStringList tabs;
+        QSet<int> off;
+    };
+    PutAwayCustom m_putAwayCustom;          ///< putCustomAway()
     QStringList m_openTabs;                 ///< opened on demand, closable (Simple Desk)
-    QAction *m_chooseTabsAction = nullptr;
+    QAction *m_chooseTabsAction = nullptr;  ///< View ▸ Workspace ▸ Custom…
     QAction *m_venueAction = nullptr;       ///< View ▸ Venue… (hidden with Venues off)
 public slots:
     void slotReattachContext();
@@ -1171,7 +1209,6 @@ public slots:
 
     void slotRecentFileClicked(QAction *recent);
 
-    void slotAppSettings();
 
 public:
     /** Update checks and installs (nullptr without a GUI). */
@@ -1235,9 +1272,11 @@ private:
     QAction* m_cueSubBackAction = nullptr;
     QAction* m_dumpDmxAction;
     QAction* m_liveEditAction;
-    /** File ▸ New from Template and File ▸ Show Settings: Design only */
+    /** File ▸ New from Template: Design only; File ▸ Show Settings… */
     QMenu *m_fileTemplatesMenu = nullptr;
     QAction *m_fileShowSettingsAction = nullptr;
+    /** The Settings page last looked at: ⌘, opens there again */
+    QString m_settingsPage;
     /** File ▸ Upgrade This Show… and its check, run a moment after a change */
     QAction *m_fileUpgradeAction = nullptr;
     QTimer *m_upgradeCheck = nullptr;
@@ -1302,7 +1341,7 @@ public:
     void reloadRecentFiles();
 
     /** QLC+ 4's settings (LegacySettings): offered once, at the first start
-     *  that finds any; Settings ▸ General offers them again */
+     *  that finds any; Settings ▸ Starting & Saving offers them again */
     void offerQlcPlusSettings();
 
     /**

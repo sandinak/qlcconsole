@@ -309,7 +309,7 @@ QWidget *heldPlot(App *)
 quint32 g_truss = 0, g_tower = 0, g_deck = 0, g_pipe = 0, g_house = 0;
 QString g_venue;
 
-/** Show Settings ▸ Hazards (modal, as in Design), then @p button there, with
+/** Settings ▸ Hazards (modal, as in Design), then @p button there, with
  *  a spotter whose phone can pair: phones on, a PIN, an address. */
 void openFromHazards(App *a, const char *button)
 {
@@ -342,10 +342,11 @@ QList<Row> windows()
 
     // ---- The main window: menus and the status bar ----
     list << row("AboutBox", QStringLiteral("About"), [](App *a) { a->slotHelpAbout(); })
-         << row("AppSettings", QStringLiteral("Settings"), [](App *a) { a->slotAppSettings(); })
+         << row("AppSettings", QStringLiteral("Settings"), [](App *a) { a->openSettings(); })
          << row("AppSettings", QStringLiteral("Settings, rig network"), [](App *a) { a->showRigNetworkSettings(); })
-         << row("ShowSettingsDialog", QStringLiteral("Show Settings"), [](App *a) { a->openShowSettings(); })
-         // Show Settings ▸ Hazards ▸ QR on a spotter's row: over Show Settings, which is modal.
+         << row("ShowSettingsDialog", QStringLiteral("Hazards & Crew"),
+                [](App *a) { a->openShowSettings(ShowSettingsDialog::Crew); })
+         // Hazards & Crew ▸ Hazards ▸ QR on a spotter's row: over Hazards & Crew, which is modal.
          << row("hazardsettingspage.cpp#QR", QStringLiteral("Spotter QR"),
                 [](App *a) { openFromHazards(a, "hazardSpotterQr"); })
          // Fixture Properties ▸ Hazard limits ▸ Edit Limits…, on a flame jet (a Burst).
@@ -360,10 +361,10 @@ QList<Row> windows()
                 d.exec();
                 fx->setBehaviourSetting(was);
             })
-         // Show Settings ▸ Hazards ▸ Print Sheets…: over Show Settings too.
+         // Hazards & Crew ▸ Hazards ▸ Print Sheets…: over it too.
          << row("PhoneSheetDialog", QStringLiteral("Print Sheets"),
                 [](App *a) { openFromHazards(a, "hazardPrintQr"); })
-         // Settings ▸ General ▸ Tips ▸ All Tips… (AppSettings opens it over itself).
+         // Settings ▸ Appearance ▸ Tips ▸ All Tips… (AppSettings opens it over itself).
          << row("TipsDialog", QStringLiteral("All Tips"), [](App *a) {
                 TipsDialog *d = new TipsDialog(a);
                 d->setAttribute(Qt::WA_DeleteOnClose);

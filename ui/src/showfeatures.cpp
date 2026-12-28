@@ -57,8 +57,19 @@ void ShowFeatures::setOn(Feature f, bool on)
 
 void ShowFeatures::reset()
 {
-    m_startsOff.clear();
-    setOffSet(QSet<int>());
+    start(QSet<int>(), QSet<int>());
+}
+
+/* Told of when only what the show starts without moves, too: that is what
+   makes a workspace Custom, and a Settings row off its default. */
+void ShowFeatures::start(const QSet<int> &without, const QSet<int> &off)
+{
+    const bool moved = m_startsOff != without;
+    m_startsOff = without;
+    if (m_off != off)
+        setOffSet(off);
+    else if (moved)
+        emit changed();
 }
 
 QSet<int> ShowFeatures::startsOff(Doc *doc)
@@ -68,8 +79,8 @@ QSet<int> ShowFeatures::startsOff(Doc *doc)
 
 void ShowFeatures::restoreDefaults(Doc *doc)
 {
-    m_startsOff = startsOff(doc);
-    setOffSet(m_startsOff);
+    const QSet<int> without = startsOff(doc);
+    start(without, without);
 }
 
 void ShowFeatures::setOffSet(const QSet<int> &off)
@@ -187,15 +198,14 @@ QString ShowFeatures::onAttribute(Doc *doc) const
 
 void ShowFeatures::setFromAttributes(const QString &off, const QString &on)
 {
-    m_startsOff.clear();
     m_saidOn = fromAttribute(on);
-    setOffSet(fromAttribute(off));
+    start(QSet<int>(), fromAttribute(off));
 }
 
 void ShowFeatures::loaded(Doc *doc)
 {
-    m_startsOff = startsOff(doc);
-    const QSet<int> off = QSet<int>(m_off).unite(QSet<int>(m_startsOff).subtract(m_saidOn));
+    const QSet<int> without = startsOff(doc);
+    const QSet<int> off = QSet<int>(m_off).unite(QSet<int>(without).subtract(m_saidOn));
     m_saidOn.clear();
-    setOffSet(off);
+    start(without, off);
 }

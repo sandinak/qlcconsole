@@ -256,7 +256,7 @@ void MasterTimerPrivate::run()
         setTimerThreadRealtime(nsTickTime, sched, schedText);
     else
     {
-        // Turned off on this computer (Settings ▸ Advanced ▸ Engine).
+        // Turned off on this computer (Settings ▸ Performance ▸ Engine).
         sched = MasterTimer::SchedulingOff;
         schedText = QStringLiteral("normal priority (real-time turned off in Settings)");
     }

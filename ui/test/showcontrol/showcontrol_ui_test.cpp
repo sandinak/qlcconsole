@@ -704,34 +704,29 @@ void ShowControlUi_Test::theRowsInConnectionsDevices()
 }
 
 /* No server here (that's the webaccess library's, WebAccess_Test): the box
-   edits the show's setting, and shows the state the server reports. */
-void ShowControlUi_Test::theWebAccessBoxEditsTheShow()
+   says how web access stands, as the server reports it. It is turned on and
+   off in Settings ▸ Network (settingswindow_test), one button away. */
+void ShowControlUi_Test::theWebAccessBoxSaysHowItStands()
 {
     ShowWebAccess *web = m_doc->webAccess();
     ShowControlSyncPage page(m_doc);
-    QCheckBox *on = page.findChild<QCheckBox *>("scWebEnabled");
-    QSpinBox *port = page.findChild<QSpinBox *>("scWebPort");
-    QCheckBox *network = page.findChild<QCheckBox *>("scWebNetwork");
-    QCheckBox *login = page.findChild<QCheckBox *>("scWebLogin");
+    QPushButton *settings = page.findChild<QPushButton *>("scWebSettings");
     QLabel *where = page.findChild<QLabel *>("scWebWhere");
     QLabel *status = page.findChild<QLabel *>("scWebStatus");
-    QVERIFY(on && port && network && login && where && status);
-    QVERIFY(!on->isChecked());
-    QCOMPARE(port->value(), 9999);
+    QVERIFY(settings && where && status);
+    // One switch each: no copy of the settings here.
+    QVERIFY(page.findChild<QWidget *>("scWebEnabled") == nullptr);
+    QSignalSpy asked(&page, &ShowControlSyncPage::settingsRequested);
+    settings->click();
+    QCOMPARE(asked.count(), 1);
+    QCOMPARE(asked.first().first().toString(), QStringLiteral("network"));
     QCOMPARE(status->text(), QString("Off"));
     QVERIFY2(where->text().contains("http://127.0.0.1:9999/") && where->text().contains("this computer only"),
              qPrintable(where->text()));
 
-    m_doc->resetModified();
-    on->setChecked(true);
-    port->setValue(8200);
-    network->setChecked(true);
-    login->setChecked(true);
-    QVERIFY(web->isEnabled());
-    QCOMPARE(web->port(), 8200);
-    QVERIFY(web->network());
-    QVERIFY(web->login());
-    QVERIFY(m_doc->isModified());
+    web->setEnabled(true);
+    web->setPort(8200);
+    web->setNetwork(true);
     QVERIFY2(where->text().contains("http://127.0.0.1:8200/") && !where->text().contains("this computer only"),
              qPrintable(where->text()));
 
@@ -754,7 +749,7 @@ void ShowControlUi_Test::theWebAccessBoxEditsTheShow()
         // The status as it comes next (an unchanged one is not sent again).
         web->setStatus(ShowWebAccess::Off, QString());
         web->setStatus(ShowWebAccess::Running, QStringLiteral("http://<this computer's address>:8200/"));
-        QVERIFY2(status->text().contains("phone pages too") && status->text().contains("Show network when there"),
+        QVERIFY2(status->text().contains("phone pages too") && status->text().contains("Settings ▸ Network"),
                  qPrintable(status->text()));
         plan = k->spotterPlan();
         plan.phones = false;
@@ -771,11 +766,9 @@ void ShowControlUi_Test::theWebAccessBoxEditsTheShow()
 
     // Another show opened: the box follows it.
     m_doc->clearContents();
-    QVERIFY(!on->isChecked());
-    QCOMPARE(port->value(), 9999);
-    QVERIFY(!network->isChecked());
-    QVERIFY(!login->isChecked());
     web->setStatus(ShowWebAccess::Off, QString());
+    QCOMPARE(status->text(), QString("Off"));
+    QVERIFY2(where->text().contains("http://127.0.0.1:9999/"), qPrintable(where->text()));
 }
 
 QTEST_MAIN(ShowControlUi_Test)
@@ -998,13 +991,12 @@ void ShowControlUi_Test::theWebBoxShowsTheRunPageAsAQrCode()
     ShowWebAccess *web = m_doc->webAccess();
     ShowControlSyncPage page(m_doc);
     QLabel *qr = page.findChild<QLabel *>("scWebQr");
-    QCheckBox *network = page.findChild<QCheckBox *>("scWebNetwork");
     QLabel *where = page.findChild<QLabel *>("scWebWhere");
-    QVERIFY(qr && network && where);
+    QVERIFY(qr && where);
     QVERIFY(qr->isHidden());                         // this computer only: no use to a phone
 
     web->setPort(8200);
-    network->setChecked(true);
+    web->setNetwork(true);
     // The show's first usable address (no loopback, link-local, VPN or /32).
     const QString address = web->usableAddresses().value(0);
     if (address.isEmpty())
@@ -1022,8 +1014,7 @@ void ShowControlUi_Test::theWebBoxShowsTheRunPageAsAQrCode()
              QrEncoder::image(url, 4).convertToFormat(QImage::Format_RGB32));
     // The address the QR uses is picked among the usable ones, kept with the show.
     QComboBox *pick = page.findChild<QComboBox *>("scWebPhone");
-    QComboBox *reach = page.findChild<QComboBox *>("scWebReach");
-    QVERIFY(pick && reach);
+    QVERIFY(pick);
     QStringList items;
     for (int i = 0; i < pick->count(); ++i)
         items << pick->itemText(i);
@@ -1036,23 +1027,10 @@ void ShowControlUi_Test::theWebBoxShowsTheRunPageAsAQrCode()
         QCOMPARE(web->phoneAddress(), items.at(1));
         QCOMPARE(qr->property("qrUrl").toString(), QStringLiteral("http://%1:8200/run").arg(items.at(1)));
     }
-    // All networks or the show network only, beside "Reachable".
-    QVERIFY(reach->isEnabled());
-    reach->setCurrentIndex(reach->findData(int(ShowWebAccess::ShowNetworkOnly)));
-    emit reach->activated(reach->currentIndex());
-    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkOnly);
-    // The third: the show network when there, else every network for testing (board Q437).
-    const int autoAt = reach->findData(int(ShowWebAccess::ShowNetworkWhenThere));
-    QVERIFY(autoAt >= 0);
-    QCOMPARE(reach->itemText(autoAt), QStringLiteral("Show network when there, else all (testing)"));
-    reach->setCurrentIndex(autoAt);
-    emit reach->activated(autoAt);
-    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkWhenThere);
     web->setReach(ShowWebAccess::AllNetworks);
     web->setPhoneAddress(QString());
-    network->setChecked(false);
+    web->setNetwork(false);
     QVERIFY(qr->isHidden());
-    QVERIFY(!reach->isEnabled());
 }
 
 /* QLab out is the show's own setting: the boxes edit it, it marks the show

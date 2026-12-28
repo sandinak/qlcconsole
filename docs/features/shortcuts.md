@@ -11,8 +11,8 @@ On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is
 | ⇧⌘N | **New show** (File ▸ New), on every tab. It asks before it closes the show that is open, a saved one too |
 | ⌘O / ⌘S | Open / Save workspace |
 | ⇧⌘S | Save As (Ctrl+Shift+S on Windows and Linux too) |
-| ⌘, | **Settings…** (autosave, appearance, …): in the qlcconsole menu on a Mac, File elsewhere |
-| ⇧⌘, | **Show Settings…** (File ▸ Show Settings…): what is saved with this show, such as opening in Operate, the PIN, Teaching, Hazards and Crew. Design only, like the menu item |
+| ⌘, | **[Settings…](settings.md)**: in the qlcconsole menu on a Mac, File elsewhere |
+| ⇧⌘, | **Show Settings…** (File ▸ Show Settings…): Settings at what is saved with this show, such as opening in Operate, the PIN, Teaching, Hazards and Crew. In Operate, to read |
 | ⌘F12 | Switch between **Design** and **Operate** |
 | **Esc** | **Back out** of an editor to what was showing before: a palette opened from a list, a group's layout, the effect bench, a ▣ layer, the Workbench docked in the Show Tree, the Show Tree's Look Editor. What you changed stays changed. In a rename or another inline edit, Esc cancels just that edit; in a dialog it closes the dialog. Plain Esc stops nothing |
 | ⌘⇧Esc on a Mac; **Ctrl+Shift+Backspace** on Windows and Linux | **Stop ALL Functions**: ALL OFF, as the desk's stop and the pad's (its arrow: fade 1/5/10/30 s and stop). Never greyed. Not Ctrl+Shift+Esc on Windows: that opens the Task Manager |

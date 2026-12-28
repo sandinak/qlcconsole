@@ -101,7 +101,7 @@ li .c{display:block;font-size:15px;color:var(--dim)}
 <div id="hint"></div>
 <button id="ack" type="button" disabled>No standby</button>
 </div>
-<div id="lock"><p id="lockwhy">Give the crew PIN to see your calls. (If the console has none set, it must set one first: Show Settings, Crew tab.)</p>
+<div id="lock"><p id="lockwhy">Give the crew PIN to see your calls. (If the console has none set, it must set one first: Settings &#9656; Crew &amp; Phones &#9656; Edit&hellip;)</p>
 <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
 <div class="err" id="pinerr"></div><button id="pinok" type="button">Unlock</button></div>
 <script>
@@ -156,7 +156,7 @@ function draw(){
  $('lock').className=locked?'show':'';
  $('scan').textContent=locked?'Give the crew PIN to see your calls.':
   badPair?'This QR is not valid for this show now. Ask the console for your station\u2019s QR again.':
-  'Scan your station\u2019s QR code: the console shows one for each crew station (Show Settings, Crew tab).';
+  'Scan your station\u2019s QR code: the console shows one for each crew station (Settings \u25b8 Crew & Phones \u25b8 Edit\u2026).';
  if(!open){label();return}
  var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c;
  $('text').textContent=c===''?'Wait for your standby.':(st.text||'');

@@ -25,6 +25,7 @@
 #include <functional>
 
 #include "phonesheet.h"
+#include "phonewifi.h"
 #include "qlcui_export.h"
 
 class QLineEdit;
@@ -47,12 +48,15 @@ struct PhoneSheetPage
     QString address;    //!< in words: "http://172.18.2.10:9999/spotter"
     QString link;       //!< what the QR says (with the pairing secret)
     QString pin;        //!< the crew PIN; empty: a line to write it on
+    PhoneWifi wifi;     //!< the Wi-Fi to join first; unset: a line to write it on
 };
 
 /**
  * The page a phone user is handed: their QR and PIN, what they do, and
  * the cues to watch for, on as many Letter pages as the cues need. The
- * pairing secret is in the QR only, never in the words.
+ * pairing secret is in the QR only, never in the words. With the Wi-Fi's
+ * name known (PhoneWifi), its code is beside theirs, the two numbered in
+ * the order they are scanned; its password is in the code only too.
  */
 class QLC_UI_EXPORT PhoneSheetPrint final
 {
@@ -73,7 +77,7 @@ public:
 };
 
 /**
- * Print Sheets… (File ▸ Show Settings, the Crew and Hazards tabs): who
+ * Print Sheets… (Hazards & Crew, both tabs): who
  * gets a sheet, what each of them does in the operator's words (kept with
  * the show), and the crew PIN to print. The PIN is kept hashed, so it is
  * typed here unless it was set in this window. The show's own PIN is never
@@ -107,6 +111,8 @@ public:
     QTableWidget *table() const { return m_table; }
     QLineEdit *pinEdit() const { return m_pin; }
     QLabel *pinNote() const { return m_pinNote; }
+    /** Which Wi-Fi is on the sheets, or that there is none */
+    QLabel *wifiNote() const { return m_wifiNote; }
     QPushButton *printButton() const { return m_print; }
     QPushButton *codesButton() const { return m_codes; }
 
@@ -116,6 +122,8 @@ private:
 private:
     Doc *m_doc;
     QList<PhoneSheetPage> m_pages;
+    PhoneWifi m_wifi;
+    QLabel *m_wifiNote = nullptr;
     std::function<QString()> m_pinSetter;
     Choice m_choice = Nothing;
     QTableWidget *m_table = nullptr;

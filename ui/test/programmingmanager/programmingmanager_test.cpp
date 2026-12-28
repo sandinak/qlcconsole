@@ -2092,7 +2092,7 @@ void ProgrammingManager_Test::thePowerChipSaysWhatItsFigureIsMadeOf()
     QVERIFY(spy.last().at(3).toString().startsWith("Estimated load: "));
 }
 
-/* Power Estimate off for the show (View ▸ Workspace ▸ Tabs & Features…):
+/* Power Estimate off for the show (View ▸ Workspace ▸ Custom…):
    hidden and not worked out either (the owner, 2026-12-27: "does that
    completely disable the related engines?"). On again: at once. */
 void ProgrammingManager_Test::powerEstimateOffStopsEstimating()

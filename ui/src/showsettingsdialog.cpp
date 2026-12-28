@@ -22,7 +22,6 @@
 #include <QFileDialog>
 #include <QDir>
 #include <QFormLayout>
-#include <QGroupBox>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPushButton>
@@ -33,7 +32,6 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QScreen>
-#include <QTabBar>
 #include <QTabWidget>
 #include <QScrollArea>
 #include <QShortcut>
@@ -48,7 +46,6 @@
 #include "showtreecontroller.h"
 #include "showlevel.h"
 #include "teachingsettings.h"
-#include "teachingtips.h"
 #include "showoperate.h"
 #include "doc.h"
 
@@ -65,137 +62,13 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     , m_doc(doc)
 {
     setObjectName(QStringLiteral("showSettingsDialog"));
-    setWindowTitle(tr("Show Settings"));
-    setProperty("helpTopic", QStringLiteral("getting-started.md#show-settings"));
-
-    ShowOperate *op = m_doc->operateSettings();
-    TeachingSettings *teach = m_doc->teachingSettings();
-    m_newPinHash = op->pinHash();
+    setWindowTitle(tr("Hazards & Crew"));
+    m_newPinHash = m_doc->operateSettings()->pinHash();
 
     QVBoxLayout *outer = new QVBoxLayout(this);
     m_tabs = new QTabWidget(this);
     m_tabs->setObjectName(QStringLiteral("showSettingsTabs"));
     outer->addWidget(m_tabs, 1);
-    QWidget *general = new QWidget();
-    general->setObjectName(QStringLiteral("showSettingsGeneral"));
-    QVBoxLayout *root = new QVBoxLayout(general);
-
-    QGroupBox *box = new QGroupBox(tr("Operate"), this);
-    QVBoxLayout *vl = new QVBoxLayout(box);
-    m_openInOperate = new QCheckBox(tr("Open this show in Operate"), box);
-    m_openInOperate->setObjectName(QStringLiteral("showSettingsOpenInOperate"));
-    m_openInOperate->setToolTip(tr("Opening the show goes straight to Operate, as the -p "
-                                   "command-line option does, so the show is ready to run."));
-    TeachingTips::attach(m_doc, m_openInOperate, m_openInOperate->toolTip(), { QStringLiteral("operate") });
-    m_openInOperate->setChecked(op->openInOperate());
-    vl->addWidget(m_openInOperate);
-    m_lockDesign = new QCheckBox(tr("Going back to Design asks for the PIN"), box);
-    m_lockDesign->setObjectName(QStringLiteral("showSettingsLockDesign"));
-    m_lockDesign->setToolTip(tr("Off unless you tick it. With a PIN set, the show then stays in Operate "
-                                "until the PIN is given, and Live Edit is off. Phones and Teaching mode "
-                                "ask for the PIN either way."));
-    TeachingTips::attach(m_doc, m_lockDesign, m_lockDesign->toolTip(),
-                         { QStringLiteral("design"), QStringLiteral("operate") });
-    m_lockDesign->setChecked(op->lockDesignSetting());
-    vl->addWidget(m_lockDesign);
-    m_remoteGo = new QCheckBox(tr("Allow GO from the phone Run page"), box);
-    m_remoteGo->setObjectName(QStringLiteral("showSettingsRemoteGo"));
-    m_remoteGo->setToolTip(tr("Web access serves a Run page (address/run) with GO, Back and Stop for a "
-                              "phone or tablet. Off by default. With a PIN set, the page asks for it "
-                              "once per session. Companion (a Stream Deck) uses the same commands and "
-                              "follows this switch too; only its ALL OFF works with it off."));
-    m_remoteGo->setChecked(op->remoteGo());
-    vl->addWidget(m_remoteGo);
-    root->addWidget(box);
-
-    QGroupBox *tbox = new QGroupBox(tr("Teaching"), this);
-    QVBoxLayout *tl = new QVBoxLayout(tbox);
-    m_teaching = new QCheckBox(tr("Teaching mode"), tbox);
-    m_teaching->setObjectName(QStringLiteral("showSettingsTeaching"));
-    m_teaching->setToolTip(tr("A show handed to students: the scramble practice is on, real network "
-                              "output is held, and running the show says it is a teaching show."));
-    m_teaching->setChecked(teach->enabled());
-    tl->addWidget(m_teaching);
-    m_allowOutput = new QCheckBox(tr("Let real output through (instructor)"), tbox);
-    m_allowOutput->setObjectName(QStringLiteral("showSettingsAllowOutput"));
-    m_allowOutput->setToolTip(tr("Teaching mode holds Art-Net, sACN and other network output so a "
-                                 "student copy cannot reach the school network. Tick this to send it."));
-    m_allowOutput->setChecked(teach->allowOutput());
-    tl->addWidget(m_allowOutput);
-    m_allowShowControl = new QCheckBox(tr("Let show control out (QLab / OSC / MSC) through (instructor)"), tbox);
-    m_allowShowControl->setObjectName(QStringLiteral("showSettingsAllowShowControl"));
-    m_allowShowControl->setToolTip(tr("Teaching mode holds the cue triggers a GO sends to QLab, OSC and MSC, "
-                                      "so a student copy cannot fire a real show. Tick this to send them."));
-    m_allowShowControl->setChecked(teach->allowShowControl());
-    tl->addWidget(m_allowShowControl);
-    m_holdBlindControl = new QCheckBox(tr("Hold show control out while Blind is on (instructor)"), tbox);
-    m_holdBlindControl->setObjectName(QStringLiteral("showSettingsHoldBlindControl"));
-    m_holdBlindControl->setToolTip(tr("Off: a GO sends its show control out in Blind too, as in any show. "
-                                      "On: nothing is sent while Blind is on."));
-    m_holdBlindControl->setChecked(teach->holdShowControlInBlind());
-    tl->addWidget(m_holdBlindControl);
-    m_tipsForStudents = new QCheckBox(tr("Tips for students, even where the computer has them off (instructor)"), tbox);
-    m_tipsForStudents->setObjectName(QStringLiteral("showSettingsTipsForStudents"));
-    m_tipsForStudents->setToolTip(tr("Tips in the footer show in this show on any computer, and a student "
-                                     "can't turn them off. Each class's copy gets its tips fresh."));
-    m_tipsForStudents->setChecked(teach->tipsForStudents());
-    tl->addWidget(m_tipsForStudents);
-    QFormLayout *lf = new QFormLayout();
-    m_lesson = new QLineEdit(teach->lesson(), tbox);
-    m_lesson->setObjectName(QStringLiteral("showSettingsLesson"));
-    m_lesson->setPlaceholderText(tr("3.6"));
-    lf->addRow(tr("Lesson:"), m_lesson);
-    m_link = new QLineEdit(teach->link(), tbox);
-    m_link->setObjectName(QStringLiteral("showSettingsLink"));
-    m_link->setPlaceholderText(tr("Page of the lesson handout (a web address)"));
-    lf->addRow(tr("Handout link:"), m_link);
-    tl->addLayout(lf);
-    m_handout = new QPushButton(tr("Make Student Handout…"), tbox);
-    m_handout->setObjectName(QStringLiteral("showSettingsHandout"));
-    m_handout->setToolTip(tr("Save a copy of this show for students, with Teaching mode on. "
-                             "This show is left as it is."));
-    connect(m_handout, &QPushButton::clicked, this, &ShowSettingsDialog::slotHandout);
-    tl->addWidget(m_handout);
-    m_reset = new QPushButton(tr("Reset to Handout…"), tbox);
-    m_reset->setObjectName(QStringLiteral("showSettingsReset"));
-    m_reset->setToolTip(tr("Put this show back to the way Make Student Handout wrote it: the "
-                           "students' changes go. Asks for the PIN when there is one. Only a show "
-                           "made as a handout carries that state."));
-    connect(m_reset, &QPushButton::clicked, this, &ShowSettingsDialog::slotReset);
-    tl->addWidget(m_reset);
-    root->addWidget(tbox);
-
-    QGroupBox *pbox = new QGroupBox(tr("PIN"), this);
-    QVBoxLayout *pl = new QVBoxLayout(pbox);
-    QHBoxLayout *pinRow = new QHBoxLayout();
-    m_pinText = new QLabel(pbox);
-    m_pinText->setObjectName(QStringLiteral("showSettingsPinText"));
-    m_pinText->setWordWrap(true);
-    pinRow->addWidget(m_pinText, 1);
-    m_setPin = new QPushButton(pbox);
-    m_setPin->setObjectName(QStringLiteral("showSettingsSetPin"));
-    connect(m_setPin, &QPushButton::clicked, this, &ShowSettingsDialog::slotSetPin);
-    pinRow->addWidget(m_setPin);
-    m_removePin = new QPushButton(tr("Remove PIN"), pbox);
-    m_removePin->setObjectName(QStringLiteral("showSettingsRemovePin"));
-    m_removePin->setToolTip(tr("Take the PIN off the show. Greyed while the show has no PIN."));
-    connect(m_removePin, &QPushButton::clicked, this, &ShowSettingsDialog::slotRemovePin);
-    pinRow->addWidget(m_removePin);
-    pl->addLayout(pinRow);
-
-    QLabel *note = new QLabel(tr("One PIN for the show. It keeps curious hands off: phones ask for it, "
-                                 "and so does turning Teaching mode off, letting real output through or "
-                                 "unlocking the show's connections and fixtures. Going back to Design "
-                                 "from Operate asks for it only if that is ticked above. It is not a lock "
-                                 "against someone who can edit the show file. Keep a copy without "
-                                 "the PIN."), pbox);
-    note->setWordWrap(true);
-    QFont tiny = note->font();
-    tiny.setPointSizeF(tiny.pointSizeF() * 0.9);
-    note->setFont(tiny);
-    pl->addWidget(note);
-    root->addWidget(pbox);
-    root->addStretch(1);
     /* Each tab scrolls when the screen is short (a 1024x640 laptop): the
        dialog never grows past it. */
     auto scrolled = [this](QWidget *page, const QString &name) {
@@ -207,8 +80,6 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
         area->setWidget(page);
         return area;
     };
-    m_tabs->addTab(scrolled(general, QStringLiteral("showSettingsGeneralScroll")), tr("General"));
-
     /* Hazard workflow H1 (board Q406 A): the show's spotters and who holds
        each hazard, in one place, per show. */
     m_hazards = new HazardSettingsPage(m_doc);
@@ -245,16 +116,11 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     {
         m_hazards->setReadOnly(true);
         m_crew->setReadOnly(true);
-        m_tabs->setTabEnabled(0, false);
-        if (page == General)
-            page = Hazards;
     }
     m_tabs->setCurrentIndex(int(page));
     auto topic = [this]() {
-        const int at = m_tabs->currentIndex();
-        setProperty("helpTopic", at == 2   ? QStringLiteral("show-control.md#crew-calls")
-                                 : at == 1 ? QStringLiteral("fixture-manager.md#spotters")
-                                           : QStringLiteral("getting-started.md#show-settings"));
+        setProperty("helpTopic", m_tabs->currentIndex() == Crew ? QStringLiteral("show-control.md#crew-calls")
+                                                                : QStringLiteral("fixture-manager.md#spotters"));
     };
     connect(m_tabs, &QTabWidget::currentChanged, this, topic);
     topic();
@@ -280,9 +146,6 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     connect(btns, &QDialogButtonBox::rejected, this, &ShowSettingsDialog::reject);
     outer->addWidget(btns);
 
-    connect(m_teaching, &QCheckBox::toggled, this, &ShowSettingsDialog::updateEnabled);
-    updatePinText();
-    updateEnabled();
     fitToScreen();
 }
 
@@ -335,6 +198,11 @@ void ShowSettingsDialog::setTestMode(bool on)
         testAnswers().clear();
 }
 
+bool ShowSettingsDialog::testMode()
+{
+    return s_testMode;
+}
+
 QString &ShowSettingsDialog::lastRefusal()
 {
     static QString why;
@@ -345,28 +213,6 @@ QStringList &ShowSettingsDialog::testAnswers()
 {
     static QStringList answers;
     return answers;
-}
-
-void ShowSettingsDialog::updatePinText()
-{
-    const bool has = !m_newPinHash.isEmpty();
-    m_pinText->setText(has ? tr("A PIN is set.") : tr("No PIN: anyone can change these settings."));
-    m_setPin->setText(has ? tr("Change PIN…") : tr("Set PIN…"));
-    m_removePin->setEnabled(has);
-    if (m_lockDesign != nullptr)
-        m_lockDesign->setEnabled(has);
-}
-
-void ShowSettingsDialog::updateEnabled()
-{
-    m_allowOutput->setEnabled(m_teaching->isChecked());
-    m_allowShowControl->setEnabled(m_teaching->isChecked());
-    m_holdBlindControl->setEnabled(m_teaching->isChecked());
-    m_tipsForStudents->setEnabled(m_teaching->isChecked());
-    m_lesson->setEnabled(m_teaching->isChecked());
-    m_link->setEnabled(m_teaching->isChecked());
-    m_reset->setEnabled(m_doc->teachingSettings()->enabled()
-                        && m_doc->teachingSettings()->hasHandoutSnapshot());
 }
 
 bool ShowSettingsDialog::changePin()
@@ -399,7 +245,6 @@ void ShowSettingsDialog::setPinNow(const QString &hash)
         m_pinsSetHere << hash;
     }
     m_newPinHash = op->pinHash();
-    updatePinText();
     m_hazards->pinChanged();
     QPointer<ShowSettingsDialog> self(this);
     Doc *doc = m_doc;
@@ -416,35 +261,9 @@ void ShowSettingsDialog::setPinNow(const QString &hash)
         if (self)
         {
             self->m_newPinHash = o->pinHash();
-            self->updatePinText();
             self->m_hazards->pinChanged();
         }
     }, true);
-}
-
-void ShowSettingsDialog::slotSetPin()
-{
-    changePin();
-}
-
-void ShowSettingsDialog::slotRemovePin()
-{
-    /* The phones need a PIN: it stays while they are on. */
-    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    if (m_hazards != nullptr && (m_hazards->phones() || (k != nullptr && k->spotterPhones())))
-    {
-        const QString why = tr("Spotters use their phones needs a PIN: untick it on the Hazards tab first.");
-        if (s_testMode)
-            lastRefusal() = why;
-        else
-            QMessageBox::warning(this, tr("Show Settings"), why);
-        return;
-    }
-    const QString current = m_doc->operateSettings()->pinHash();
-    if (!current.isEmpty() && !m_pinsSetHere.contains(current)
-        && !askForPin(this, current, tr("Enter the current PIN to remove it.")))
-        return;
-    setPinNow(QString());
 }
 
 void ShowSettingsDialog::addStep(const QString &what, const std::function<void()> &undo, bool phones)
@@ -473,7 +292,7 @@ bool ShowSettingsDialog::undoLastStep()
         st.undo();
     // Said on the tab in front: ⌘Z is never silent about what it took back.
     const QString said = tr("Undone: %1.").arg(st.what);
-    if (m_tabs->currentIndex() == 2)
+    if (m_tabs->currentIndex() == Crew)
         m_crew->notify(said);
     else
         m_hazards->notify(said);
@@ -547,10 +366,15 @@ QString ShowSettingsDialog::printQrCodes()
     QString why = noQrReason();
     if (!why.isEmpty())
         return why;
-    const QList<PhoneQrSheet::Card> cards = qrCards();
+    QList<PhoneQrSheet::Card> cards = qrCards();
+    const int phones = int(cards.size());
+    // The Wi-Fi's code first, when its name is known: one for everybody.
+    const PhoneWifi wifi = PhoneWifi::on(PhoneWifi::networkOf(m_doc->webAccess()));
+    if (wifi.isSet())
+        cards.prepend(PhoneQrSheet::Card{ tr("Wi-Fi: %1").arg(wifi.name), tr("Join this first"), wifi.code() });
     if (!PhoneQrSheet::print(cards, this, &why))
         return why;
-    return tr("Printed %n QR code(s).", "", int(cards.size()));
+    return tr("Printed %n QR code(s).", "", phones);
 }
 
 QList<PhoneSheetPage> ShowSettingsDialog::sheetPages() const
@@ -568,7 +392,8 @@ QList<PhoneSheetPage> ShowSettingsDialog::sheetPages() const
             continue;
         out << PhoneSheetPage{ s, shows.join(QStringLiteral(", ")),
                                crew ? m_crew->crewAddress() : m_hazards->spotterAddress(),
-                               crew ? m_crew->stationLink(s.id) : m_hazards->spotterLink(s.id), QString() };
+                               crew ? m_crew->stationLink(s.id) : m_hazards->spotterLink(s.id), QString(),
+                               PhoneWifi() };
     }
     return out;
 }
@@ -655,37 +480,18 @@ void ShowSettingsDialog::reject()
     }
     if (phones)
         if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
-            k->letGoOfPhones(tr("Show Settings was cancelled"));
+            k->letGoOfPhones(tr("Hazards & Crew was cancelled"));
     QDialog::reject();
 }
 
 bool ShowSettingsDialog::applyAll()
 {
     ShowOperate *op = m_doc->operateSettings();
-    TeachingSettings *teach = m_doc->teachingSettings();
 
-    /* Opened while the show ran: only the Hazards tab, to read -- it
-       applies nothing, even if the show went back to Design meanwhile. */
+    /* Opened while the show ran: to read -- it applies nothing, even if the
+       show went back to Design meanwhile. */
     if (m_readOnly)
         return true;
-
-    /* Turning Teaching off, or letting real output through, asks for the
-       show's PIN (the stored one, not one just set in this dialog). */
-    const bool off = teach->enabled() && !m_teaching->isChecked();
-    const bool on = m_teaching->isChecked();
-    const bool lets = on && !teach->allowOutput() && m_allowOutput->isChecked();
-    // Loosening a flag asks too (holding more does not): show control let
-    // through, or sent in Blind again.
-    const bool letsControl = on && ((!teach->allowShowControl() && m_allowShowControl->isChecked())
-                                    || (teach->holdShowControlInBlind() && !m_holdBlindControl->isChecked()));
-    // Tips for students is the instructor's either way.
-    const bool tipsChange = on && teach->tipsForStudents() != m_tipsForStudents->isChecked();
-    if ((off || lets || letsControl || tipsChange) && op->hasPin()
-        && !askForPin(this, op->pinHash(),
-                      off ? tr("Enter the PIN to turn Teaching mode off.")
-                          : lets ? tr("Enter the PIN to let real output through.")
-                                 : tr("Enter the PIN to change what Teaching holds.")))
-        return false;
 
     /* The spotters (H1), before anything else is set: a change of who holds what disarms every
        hazard (OutputRuleKeeper::setSpotterPlan()); refused, it is said and
@@ -699,10 +505,10 @@ bool ShowSettingsDialog::applyAll()
            one taken off while the phones stay on is refused. */
         if (m_hazards->plan().phones && m_newPinHash.isEmpty())
         {
-            m_tabs->setCurrentIndex(1);
+            m_tabs->setCurrentIndex(Hazards);
             why = tr("Spotters use their phones needs a PIN: set one first. Without it no phone can hold.");
             if (!s_testMode)
-                QMessageBox::warning(this, tr("Show Settings"), why);
+                QMessageBox::warning(this, tr("Hazards & Crew"), why);
             else
                 lastRefusal() = why;
             return false;
@@ -725,9 +531,9 @@ bool ShowSettingsDialog::applyAll()
                 else
                     op->setPinHash(oldPinHash);
             }
-            m_tabs->setCurrentIndex(1);
+            m_tabs->setCurrentIndex(Hazards);
             if (!s_testMode)
-                QMessageBox::warning(this, tr("Show Settings"), why);
+                QMessageBox::warning(this, tr("Hazards & Crew"), why);
             else
                 lastRefusal() = why;
             return false;
@@ -736,26 +542,6 @@ bool ShowSettingsDialog::applyAll()
         m_hazards->applyStartsAs();
     }
 
-    /* Turning Teaching on sets the show to the Student level (Q341): the
-       PIN then opens the others. */
-    const bool turningOn = !teach->enabled() && m_teaching->isChecked();
-    teach->setEnabled(m_teaching->isChecked());
-    if (turningOn)
-        ShowLevel::instance()->setLevel(ShowLevel::Student);
-    /* Turning it off: the level on screen (a PIN-unlocked session pick
-       included) becomes the show's, so Save writes what the window shows. */
-    else if (off)
-        ShowLevel::instance()->setLevel(ShowLevel::instance()->chosenLevel());
-    teach->setAllowOutput(m_teaching->isChecked() && m_allowOutput->isChecked());
-    teach->setAllowShowControl(m_teaching->isChecked() && m_allowShowControl->isChecked());
-    teach->setHoldShowControlInBlind(m_teaching->isChecked() && m_holdBlindControl->isChecked());
-    teach->setTipsForStudents(m_teaching->isChecked() && m_tipsForStudents->isChecked());
-    if (m_teaching->isChecked())
-        teach->setLesson(m_lesson->text().trimmed(), m_link->text().trimmed());
-
-    op->setOpenInOperate(m_openInOperate->isChecked());
-    op->setLockDesign(m_lockDesign->isChecked());
-    op->setRemoteGo(m_remoteGo->isChecked());
     if (m_newPinHash != op->pinHash())
     {
         if (m_newPinHash.isEmpty())
@@ -779,29 +565,126 @@ HandoutOptions &ShowSettingsDialog::testHandout()
     return options;
 }
 
-void ShowSettingsDialog::slotHandout()
+bool ShowSettingsDialog::changeShowPin(Doc *doc, QWidget *parent, QStringList *setHere)
 {
-    // The handout is made from the settings as they are now.
-    accept();
-    if (result() == QDialog::Accepted)
-        m_handoutRequested = true;
+    ShowOperate *op = doc->operateSettings();
+    const QString current = op->pinHash();
+    if (!current.isEmpty() && !(setHere != nullptr && setHere->contains(current))
+        && !askForPin(parent, current, tr("Enter the current PIN to change it.")))
+        return false;
+    const QString pin = askNewPin(parent);
+    if (pin.isEmpty())
+        return false;
+    op->setPinHash(ShowPin::hash(pin));
+    if (setHere != nullptr)
+        *setHere << op->pinHash();
+    return true;
 }
 
-void ShowSettingsDialog::slotReset()
+bool ShowSettingsDialog::removeShowPin(Doc *doc, QWidget *parent, const QStringList &setHere, QString *why)
 {
-    ShowOperate *op = m_doc->operateSettings();
+    ShowOperate *op = doc->operateSettings();
+    /* The phones need a PIN: it stays while they are on. */
+    const OutputRuleKeeper *k = doc->outputRuleKeeper();
+    if (k != nullptr && k->spotterPhones())
+    {
+        if (why != nullptr)
+            *why = tr("Spotters use their phones needs a PIN: untick it first (Settings ▸ Hazards ▸ Edit…).");
+        return false;
+    }
+    const QString current = op->pinHash();
+    if (current.isEmpty())
+        return false;
+    if (!setHere.contains(current) && !askForPin(parent, current, tr("Enter the current PIN to remove it.")))
+        return false;
+    op->setPin(QString());
+    return true;
+}
+
+bool ShowSettingsDialog::setTeachingFlag(Doc *doc, QWidget *parent, TeachingFlag flag, bool on)
+{
+    ShowOperate *op = doc->operateSettings();
+    TeachingSettings *teach = doc->teachingSettings();
+    bool was = false;
+    // What the PIN is asked for; loosening a hold asks, holding more does not.
+    QString why;
+    switch (flag)
+    {
+        case TeachingFlag::TeachingOn:
+            was = teach->enabled();
+            if (!on)
+                why = tr("Enter the PIN to turn Teaching mode off.");
+            break;
+        case TeachingFlag::AllowOutput:
+            was = teach->allowOutput();
+            if (on)
+                why = tr("Enter the PIN to let real output through.");
+            break;
+        case TeachingFlag::AllowShowControl:
+            was = teach->allowShowControl();
+            if (on)
+                why = tr("Enter the PIN to change what Teaching holds.");
+            break;
+        case TeachingFlag::HoldInBlind:
+            was = teach->holdShowControlInBlind();
+            if (!on)
+                why = tr("Enter the PIN to change what Teaching holds.");
+            break;
+        case TeachingFlag::TipsForStudents:
+            // The instructor's either way.
+            was = teach->tipsForStudents();
+            why = tr("Enter the PIN to change what Teaching holds.");
+            break;
+    }
+    if (on == was || (flag != TeachingFlag::TeachingOn && !teach->enabled()))
+        return false;
+    if (!why.isEmpty() && op->hasPin() && !askForPin(parent, op->pinHash(), why))
+        return false;
+    switch (flag)
+    {
+        case TeachingFlag::TeachingOn:
+            teach->setEnabled(on);
+            /* On sets the show to the Student level (Q341): the PIN then
+               opens the others. Off: the level on screen (a PIN-unlocked
+               session pick included) becomes the show's, so Save writes what
+               the window shows. */
+            ShowLevel::instance()->setLevel(on ? ShowLevel::Student : ShowLevel::instance()->chosenLevel());
+            if (!on)
+            {
+                teach->setAllowOutput(false);
+                teach->setAllowShowControl(false);
+                teach->setHoldShowControlInBlind(false);
+                teach->setTipsForStudents(false);
+            }
+            break;
+        case TeachingFlag::AllowOutput:
+            teach->setAllowOutput(on);
+            break;
+        case TeachingFlag::AllowShowControl:
+            teach->setAllowShowControl(on);
+            break;
+        case TeachingFlag::HoldInBlind:
+            teach->setHoldShowControlInBlind(on);
+            break;
+        case TeachingFlag::TipsForStudents:
+            teach->setTipsForStudents(on);
+            break;
+    }
+    return true;
+}
+
+bool ShowSettingsDialog::confirmResetToHandout(Doc *doc, QWidget *parent)
+{
+    const ShowOperate *op = doc->operateSettings();
     if (op->hasPin()
-        && !askForPin(this, op->pinHash(), tr("Enter the PIN to put the show back to its handout.")))
-        return;
-    if (!s_testMode
-        && QMessageBox::question(this, tr("Reset to Handout"),
-                tr("Put this show back to the way the handout was made? Everything changed since "
-                   "then is replaced: the patch, looks, cues and the Virtual Console. The file on "
-                   "disk is not touched until you save."),
-                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
-        return;
-    m_resetRequested = true;
-    reject();
+        && !askForPin(parent, op->pinHash(), tr("Enter the PIN to put the show back to its handout.")))
+        return false;
+    return s_testMode
+        || QMessageBox::question(parent, tr("Reset to Handout"),
+               tr("Put this show back to the way the handout was made? Everything changed since "
+                  "then is replaced: the patch, looks, cues and the Virtual Console. The file on "
+                  "disk is not touched until you save."),
+               QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes;
 }
 
 int &ShowSettingsDialog::patchQuestions()

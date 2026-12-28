@@ -25,7 +25,7 @@
 #include <functional>
 
 /**
- * Wrong PINs from the crew network (Show Settings ▸ Crew ▸ Phones' network):
+ * Wrong PINs from the crew network (Settings ▸ Network ▸ Phones join):
  * a count of its own, never the console's (WebAccessRun) nor the show
  * network's crew pages' (WebAccessCrew), so the crew network can neither
  * lock those out nor add its guesses to theirs.

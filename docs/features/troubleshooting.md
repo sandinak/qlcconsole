@@ -138,7 +138,7 @@ sACN, OSC and WLED output is held — kept, and nothing sent — rather than
 put on whatever network it is on. The footer names the show's networks and
 where this computer is connected. Join the show network and it resumes by
 itself; if it *is* on the show network, click the footer and check the
-show's rig networks in **Settings ▸ General ▸ Network**. See
+show's rig networks in **Settings ▸ Show Network**. See
 [Only transmit on the rig network](connections.md#only-transmit-on-the-rig-network).
 
 **A new Art-Net node doesn't show up, or shows amber "set its IP".** It's
@@ -158,7 +158,7 @@ it.** It has [output rules](fixture-manager.md#output-rules) — a house or
 work light, a power relay (an Eos import sets them on its special
 circuits). Its icon carries a small amber badge; right-click it →
 **Output Rules…** to see or change them. A relay that comes on by itself
-is **On when not in use**: when it does is **Settings ▸ Advanced ▸
+is **On when not in use**: when it does is **Settings ▸
 Output**.
 
 **A colour/effect on a group lights fixtures outside it.** A look on a
@@ -271,7 +271,7 @@ keeps the copy as *Show*.qlcc.autosave-*date-time*: to look at it later,
 over the show's own name.
 
 **The laptop crashed mid-show.** Start qlcconsole again and open the
-same show (**Open the Last Show at Start** opens it for you; if it asks
+same show (**Open the last show** in Settings opens it for you; if it asks
 **Recover the autosave from** *time*?, **Recover**). Nothing plays while it
 starts. Switch to **Operate** and look at the **Run** tab: *The show was at
 cue 2.3.1 (Main) when it stopped. Load it?* **Load as Standby** puts that
@@ -443,8 +443,8 @@ and the app was started with **-w** alone (look, don't touch), or the
 request came from a page on another site.
 
 **The footer says a script did not run a program.** A Script's
-`systemcommand` line is skipped unless **Settings ▸ Advanced ▸ Allow
-scripts to run programs** is on, and always for a show loaded over web
+`systemcommand` line is skipped unless **Settings ▸ Updates & Security ▸ Let
+scripts run programs on this computer** is on, and always for a show loaded over web
 access. Turn it on only for shows you trust. A Script inside what Build or
 the Show Tree previews never runs: preview plays looks, not scripts; run
 it from the Virtual Console or a cue.

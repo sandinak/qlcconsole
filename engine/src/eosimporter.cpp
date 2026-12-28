@@ -550,8 +550,8 @@ bool EosImporter::build(const EosShowData &data, Doc *doc, const EosFixtureMappe
                     result.warnings << QObject::tr("Output rules, GM exempt ($$Options X) × %1: %2.").arg(gmOnly)
                                        .arg(EosCircuit::rulesText(EosCircuit::Normal, true));
                 if (result.circuitCount(EosCircuit::Relay) > 0)
-                    result.warnings << QObject::tr("Relays come on when you switch to Operate; Settings ▸ Advanced ▸ "
-                                                   "Output (saved with the show) can make it when the show opens.");
+                    result.warnings << QObject::tr("Relays come on when you switch to Operate; Settings ▸ Output "
+                                                   "(saved with the show) can make it when the show opens.");
             }
         }
     }

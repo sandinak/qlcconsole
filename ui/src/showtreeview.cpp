@@ -3251,13 +3251,13 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                        "it tracks into), held or not, until its next standby call."));
         f->addRow(tr("Burst limit"), m_cueBurstLimit);
         /* Hazard workflow H1: whom this cue needs -- every spotter on the
-           lists of the hazards it fires -- said, not typed (Show Settings ▸
+           lists of the hazards it fires -- said, not typed (Settings ▸
            Hazards gives each hazard its spotters). */
         m_cueSpotters = new QLabel(inner);
         m_cueSpotters->setObjectName("stCueSpotters");
         m_cueSpotters->setWordWrap(true);
         m_cueSpotters->setToolTip(tr("Every spotter on the lists of the hazards this cue fires must hold (arm) "
-                                     "them. Given per hazard in Show Settings ▸ Hazards."));
+                                     "them. Given per hazard in Settings ▸ Hazards."));
         f->addRow(tr("Needs"), m_cueSpotters);
         connect(m_cueBurstLimit, &QDoubleSpinBox::editingFinished, this, [this]() {
             if (m_inspectorUpdating || m_pageCue == invalidId())
@@ -4026,7 +4026,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         connect(m_doc->controlMap(), &ControlMap::bindingsChanged, this, &ShowTreeView::updateHitButtons);
     connect(m_doc->showControl(), &ShowControl::wentToStart, this, &ShowTreeView::listWentToStart);
     connect(m_doc, &Doc::modeChanged, this, &ShowTreeView::updatePageRig);
-    // Settings ▸ Show Tree ▸ Preview in Design: where a pick plays to start
+    // Settings ▸ Editing ▸ A cue you pick in Design plays: where a pick plays to start
     // with ("auto" follows the run from the live timer).
     if (previewWhereSetting() != QLatin1String("auto"))
         m_screensOnly = previewWhereSetting() == QLatin1String("screens");
@@ -17729,7 +17729,7 @@ bool ShowTreeView::duplicateOrAddCue()
             QPushButton *copy = box.addButton(tr("Duplicate"), QMessageBox::DestructiveRole);
             box.addButton(QMessageBox::Cancel);
             box.setDefaultButton(add);
-            QCheckBox *remember = new QCheckBox(tr("Don't ask again (Settings ▸ General ▸ Show Tree changes it)"),
+            QCheckBox *remember = new QCheckBox(tr("Don't ask again (Settings ▸ Editing changes it)"),
                                                 &box);
             remember->setObjectName("stDuplicateDontAsk");
             box.setCheckBox(remember);

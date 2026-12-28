@@ -108,8 +108,8 @@ by hand, and which fixture type and mode it was. It also holds the room's
 
 **Still at the venue?** It is asked only when the venue isn't clear. When you
 open a show whose applied venue was last changed more than 20 hours ago:
-with **Venues** turned off for the show (View ▸ Workspace ▸ Tabs &
-Features…) nothing is asked; with only one venue on file, that one is used;
+with **Venues** turned off for the show (View ▸ Workspace ▸
+Custom…) nothing is asked; with only one venue on file, that one is used;
 with several, the one whose room output this network reaches is used, and
 the status bar says so. Otherwise the laptop asks "Still at Lincoln HS?" in
 a window that stays in front of every other and opens on the main window's
@@ -391,8 +391,8 @@ when the light was focused again since you opened the menu.
 
 ## Practice: scramble and focus back
 
-For the classroom, and only in a [Teaching mode](teaching.md) show (File ▸
-Show Settings…): without it the scramble is not offered. A **scramble** knocks every moving head in the focus
+For the classroom, and only in a [Teaching mode](teaching.md) show
+(Settings ▸ Teaching): without it the scramble is not offered. A **scramble** knocks every moving head in the focus
 calls off its target by a random amount of pan and tilt. You focus them
 back, call by call, as you would in a new room, and you are scored on how
 many degrees off each light ends up, how long it takes and how many saves

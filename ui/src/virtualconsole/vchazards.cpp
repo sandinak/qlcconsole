@@ -106,7 +106,7 @@ void VCHazards::editProperties()
 {
     QMessageBox::information(this, tr("Hazards"),
                              tr("Nothing to set here: it always shows every hazard and every spotter in the show. "
-                                "Who spots which hazard is in File ▸ Show Settings ▸ Hazards."));
+                                "Who spots which hazard is in Settings ▸ Hazards."));
 }
 
 bool VCHazards::loadXML(QXmlStreamReader &root)

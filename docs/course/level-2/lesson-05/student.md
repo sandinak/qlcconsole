@@ -104,7 +104,7 @@ don't want a second look for the same light; you want the target to move.
 one.
 
 A new show starts without it, so turn it on first: **View ▸ Workspace ▸
-Tabs & Features…**, tick **Blocking**, **OK**.
+Custom…**, tick **Blocking**, **OK**.
 
 1. Open the Lighting Studio (⇧⌘3) and its **Blocking ▾** button: it says
    which blocking the plot shows. **Default** is where the targets stand

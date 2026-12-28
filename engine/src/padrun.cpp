@@ -148,7 +148,7 @@ void PadRun::hookShowControl()
            anywhere): in Operate the walk follows the cue that runs. */
         connect(st, &ShowTreeController::hitArmingChanged, this, &PadRun::queueFollow);
     }
-    // A hit button given another job (Show Settings).
+    // A hit button given another job (Control Surfaces).
     if (m_doc != nullptr && m_doc->hitButtons() != nullptr)
         connect(m_doc->hitButtons(), &HitButtons::changed, this, &PadRun::syncHit, Qt::UniqueConnection);
     ShowControl *sc = m_doc != nullptr ? m_doc->showControl() : nullptr;
@@ -438,7 +438,7 @@ bool PadRun::handle(quint32 universe, GamepadRole::Role role, uchar value)
         refuse(FireHit, tr("{LT} is for cues and {RT} for hits: let one go."));
         return true;
     }
-    // A button set to nothing (Show Settings), RT held: nothing, never a cue's refusal.
+    // A button set to nothing (Control Surfaces), RT held: nothing, never a cue's refusal.
     if (rtFace && hitJob == HitButtons::Nothing)
         return true;
 

@@ -288,7 +288,7 @@ shows.
   **STAGE: ● LIVE 1.0.8 Verse (Main)** line; click it to select that cue.
   **Screens only** (Design) keeps the stage as it is: a cue you pick shows
   in the rig views and Play puts it on stage. Where it starts is
-  **Settings** (⌘,) → **General** → **Show Tree** → **Preview in Design**:
+  **Settings** (⌘,) ▸ **Editing** ▸ **A cue you pick in Design plays**:
   **On stage** (the default), **Screens only**, or **Screens only while a
   list runs**, which switches by itself: Screens only as soon as a cue
   list runs for real, On stage again when none does. A click on the bar
@@ -1213,7 +1213,7 @@ Spread and Grouping are under Position:
 - **Colours** (a colour effect): its own colours, else the layer's Colour
   it plays in.
 - **Each setting** (speed, size, direction, lengths in the units of
-  Settings ▸ Units…) with its value and where it comes from: plain when it
+  Settings ▸ Appearance ▸ Units…) with its value and where it comes from: plain when it
   is this cue's own; grey and italic with *"from Effect “Chase”"* (the
   effect palette), *"the “Fire” preset's"*, *"the script's default"*, and
   *"tracked from 1.0.1"* when the effect is carried in. **Runs** says Loop,
@@ -1838,7 +1838,7 @@ A cue's **Blocking** says where the stage targets stand from that cue on
 rank downstage, and every look aimed at them follows, with no second look.
 
 - **Turn it on first.** A new show starts without it: tick **Blocking** in
-  **View ▸ Workspace ▸ Tabs & Features…** ([Features](getting-started.md#features)).
+  **View ▸ Workspace ▸ Custom…** ([Features](getting-started.md#features)).
   A show that already uses blocking opens with it on. Turned off, its row,
   menus and badges are put away; a cue that has a blocking keeps it and
   plays it.
@@ -2007,7 +2007,7 @@ Record just records it. When they differ, it **asks**. In Design the dialog
 starts on the selected cue; in Operate, on the running cue. Tick **Don't ask
 again** to make your answer the default.
 
-The defaults live in **Settings** (⌘,) → **General** → **Show Tree**. There is one for
+The defaults live in **Settings** (⌘,) ▸ **Editing**. There is one for
 Design and one for Operate, each set to Ask or one of the three.
 A default that names something not on stage (the running cue, with nothing
 running) asks instead. Typing `record selected`, `record running` or
@@ -2021,7 +2021,7 @@ offering **+ Cue (tracks)**: a new cue after it already plays the same,
 and a later change to the cue still reaches it. A copy sets every value
 again (*= tracked*), so such a change stops at the copy. Pick **+ Cue
 (tracks)** (the default; Return) or **Duplicate**. **Don't ask again**
-keeps your answer; **Settings** (⌘,) → **General** → **Show Tree** →
+keeps your answer; **Settings** (⌘,) ▸ **Editing** ▸
 **Duplicate in a tracking list** changes it (Ask, + Cue or Duplicate).
 It isn't asked where a new cue would play differently (after a Cue-only
 cue, or one that releases a layer), in a Non-tracking list, for hits,

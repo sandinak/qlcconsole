@@ -145,6 +145,8 @@ InputOutputManager::InputOutputManager(QWidget* parent, Doc* doc)
     });
     connect(m_showControlPage, &ShowControlSyncPage::virtualConsoleRequested,
             this, &InputOutputManager::virtualConsoleRequested);
+    connect(m_showControlPage, &ShowControlSyncPage::settingsRequested,
+            this, &InputOutputManager::settingsRequested);
     connect(m_showControlPage, &ShowControlSyncPage::patchFeedbackRequested, this, [this](quint32 universe) {
         m_ioTabs->setCurrentWidget(m_devicesTree);
         m_devicesTree->clearShowControlSelection();

@@ -58,12 +58,16 @@ public:
      *  setting that sits behind a page's More row below Advanced. */
     static QString foldedTip(const QString &what);
 
+    /** The colour, in the theme there is now; @p enabled false: the same
+     *  half way into the page, so a control that can't be used doesn't look
+     *  like one that can. */
+    static QColor ink(bool enabled = true);
+
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     explicit AdvancedMark(QWidget *name);
-    static QColor ink();
     void apply();
 
     QWidget *m_name;

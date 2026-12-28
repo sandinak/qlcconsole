@@ -1608,7 +1608,7 @@ void CueRunner::buildFullLayout()
     head->addWidget(m_padRunBtn);
     refreshPadRun();
     /* Phone GO (board Q441): the show's "Allow GO from the phone Run page"
-       (File ▸ Show Settings, greyed in Operate), here in both modes. On in
+       (Settings ▸ Crew & Phones, greyed in Operate), here in both modes. On in
        Operate asks the show's PIN; off never asks. */
     m_phoneGoBtn = new QToolButton(this);
     m_phoneGoBtn->setObjectName(QStringLiteral("crPhoneGo"));
@@ -1773,7 +1773,7 @@ void CueRunner::buildFullLayout()
                                            "border-radius: 6px; padding: 4px 10px; }"));
     m_goHeld->setToolTip(tr("Two GOs a moment apart on one cue list: the first plays, the second is held. "
                             "Behind? Keep pressing GO: the third press and each one after it go through "
-                            "(Settings ▸ General ▸ Show Controls, Double-GO guard)."));
+                            "(Settings ▸ Running ▸ Double-GO guard)."));
     m_goHeld->hide();
     msg->addWidget(m_goHeld, 1);
     connect(m_doc->showControl(), &ShowControl::commandHeld, this, &CueRunner::refreshGoHeld);
@@ -3069,7 +3069,7 @@ void CueRunner::refreshPhoneGo()
                         : tr("On: any phone that opens the Run page (web access, address/run) can GO, Back and "
                              "Stop: the show has no PIN. Click to turn it off."))
         : tr("Off: the phone Run page (web access, address/run) follows the show but can't GO. Click to allow "
-             "it%1. Saved with the show (File ▸ Show Settings).")
+             "it%1. Saved with the show (Settings ▸ Crew & Phones).")
               .arg(op->hasPin() ? tr(" (in Operate, the show's PIN first)") : QString()));
 }
 

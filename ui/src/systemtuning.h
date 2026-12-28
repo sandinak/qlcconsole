@@ -143,6 +143,8 @@ public:
         /* Where the DMX goes */
         QStringList wirelessAddresses;  ///< this computer's on Wi-Fi
         QStringList dmxAddresses;       ///< the patched network outputs' own
+        /** One of those is on a network Wi-Fi is on too: DMX can move to it */
+        bool wirelessSharesDmxNetwork = false;
         int networkOutputs = 0;         ///< patched Art-Net / sACN outputs
         QStringList outputProblems;     ///< what those report as failing
         int failingOutputs = 0;
@@ -219,7 +221,7 @@ public:
     static QString universeThreadsText(Universe::ThreadPriority priority);
 
     /** The engine's diagnostics, as plain text to paste in a report
-     *  (Settings ▸ Advanced ▸ Engine ▸ Copy Engine Diagnostics): its frame
+     *  (Settings ▸ Performance ▸ Engine ▸ Copy Engine Diagnostics): its frame
      *  rate, the timer thread's scheduling, a frame's compute, late and
      *  dropped frames, the universe threads and each universe's outputs. */
     static QString engineDiagnostics(Doc *doc);
@@ -233,7 +235,7 @@ public:
     /** The App's, or null */
     static SystemTuning *instance();
 
-    /** Settings changed (Settings ▸ Performance OK): hold / let go and
+    /** Settings changed (Settings ▸ Performance): hold / let go and
      *  update Show Status for the current mode. */
     void apply();
 

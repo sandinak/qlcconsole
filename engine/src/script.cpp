@@ -870,7 +870,7 @@ QString Script::handleSystemCommand(const QList<QStringList> &tokens)
         programArgs << tokens[i][1];
 
     /* A show is data: running a program off this computer is the operator's
-       choice (Preferences > Allow scripts to run programs, off by default),
+       choice (Settings ▸ Updates & Security, off by default),
        and never for a show that came in over web access. */
     Doc *doc = qobject_cast<Doc*>(parent());
     QString refusal;
@@ -879,7 +879,7 @@ QString Script::handleSystemCommand(const QList<QStringList> &tokens)
                      "and its scripts never run programs.").arg(name(), programName);
     else if (programsAllowed() == false)
         refusal = tr("Script \"%1\" did not run %2: running programs is off "
-                     "(Preferences > Advanced > Allow scripts to run programs).").arg(name(), programName);
+                     "(Settings ▸ Updates & Security ▸ Let scripts run programs on this computer).").arg(name(), programName);
     if (refusal.isEmpty() == false)
     {
         if (doc != NULL)

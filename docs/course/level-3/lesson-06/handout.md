@@ -181,8 +181,7 @@ controller?** Every step gives the keys too.
 
 The scramble is a classroom feature, and `lesson-3-6-start.qlcc` has it
 on. If **Focus ▾** has no **Practice (scramble)…**, the show you opened is
-not that one: open **File ▸ Show Settings…**, tick **Teaching mode**, and
-press **OK**.
+not that one: open **Settings ▸ Teaching** and tick **Teaching mode**.
 
 17. Click **Focus ▾**, then **Practice (scramble)…**. The dialog says
     what a scramble does. Choose **Easy: 1–3° off** (not the default,

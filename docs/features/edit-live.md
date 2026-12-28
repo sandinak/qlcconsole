@@ -15,7 +15,7 @@ nothing else.
   pages is patched). A click turns it on.
 
 Anyone at this computer can turn it on, but a show with a PIN
-(**File ▸ Show Settings**) asks for it first. While it is on, the footer
+(**Settings ▸ Operate & PIN**) asks for it first. While it is on, the footer
 chip is red, **EDIT LIVE**, with the number of trims, and it never hides.
 Edit Live is a **Standard** level tool (**View ▸ Workspace**): in a
 Student show, a Teaching show included, the switch and the chip are greyed

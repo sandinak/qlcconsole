@@ -49,7 +49,7 @@ class Doc;
  *
  *  - It reads the show and changes nothing in it.
  *  - Shown once on a computer, after the switch (App::switchFromClassic());
- *    Done and Skip both count as seen. Settings ▸ General ▸ Show Tips Again
+ *    Done and Skip both count as seen. Settings ▸ Appearance ▸ Show Tips Again
  *    and the Help's "Coming from QLC+ 4" page bring it back.
  *  - Done goes back to the tab it started from; Skip, and being put away,
  *    stay on the tab in front.

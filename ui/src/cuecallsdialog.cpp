@@ -86,7 +86,7 @@ CueCallsDialog::CueCallsDialog(Doc *doc, quint32 cueId, QWidget *parent)
         }
     }
 
-    m_none = new QLabel(tr("This show has no crew station yet. Name them in Show Settings ▸ Crew (House, Fly "
+    m_none = new QLabel(tr("This show has no crew station yet. Name them in Settings ▸ Crew & Phones (House, Fly "
                            "rail, Spot 1…), then come back to give this cue its calls."), this);
     m_none->setObjectName(QStringLiteral("cueCallsNone"));
     m_none->setWordWrap(true);
@@ -118,7 +118,7 @@ CueCallsDialog::CueCallsDialog(Doc *doc, quint32 cueId, QWidget *parent)
     QDialogButtonBox *btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     QPushButton *stationsBtn = btns->addButton(tr("Crew Stations…"), QDialogButtonBox::ActionRole);
     stationsBtn->setObjectName(QStringLiteral("cueCallsStations"));
-    stationsBtn->setToolTip(tr("Name the show's crew stations and show their phones' QRs (Show Settings ▸ Crew)."));
+    stationsBtn->setToolTip(tr("Name the show's crew stations and show their phones' QRs (Settings ▸ Crew & Phones)."));
     connect(stationsBtn, &QPushButton::clicked, this, [this]() {
         reject();
         ShowSettingsDialog::openPage(m_doc, parentWidget(), ShowSettingsDialog::Crew);

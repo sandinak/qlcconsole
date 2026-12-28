@@ -596,7 +596,7 @@ sideways:
 
 To see the scroll bars all the time, not only while scrolling, turn on
 **Settings ▸ Appearance ▸ Always show scroll bars** ([Appearance
-settings](other-improvements.md#appearance-settings)).
+settings](settings.md#appearance)).
 
 Most of what the Function Manager did is also here in Build:
 

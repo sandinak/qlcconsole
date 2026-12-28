@@ -62,11 +62,16 @@ QString AdvancedMark::foldedTip(const QString &what)
     return tr("Advanced: %1. Folded at Standard (View ▸ Workspace).").arg(what);
 }
 
-QColor AdvancedMark::ink()
+QColor AdvancedMark::ink(bool enabled)
 {
     /* Against the theme just set, not the name's own palette: on a tab not
        shown yet that is still the last theme's (dark teal on dark). */
-    return StateColours::text(StateColours::Advanced);
+    const QColor on = StateColours::text(StateColours::Advanced);
+    if (enabled)
+        return on;
+    const QColor page = QApplication::palette().color(QPalette::Window);
+    return QColor::fromRgbF((on.redF() + page.redF()) / 2, (on.greenF() + page.greenF()) / 2,
+                            (on.blueF() + page.blueF()) / 2);
 }
 
 void AdvancedMark::apply()
@@ -79,11 +84,7 @@ void AdvancedMark::apply()
     if (ShowLevel::instance()->applies())
     {
         QPalette pal;
-        // Greyed: the same teal, half way into the page, so a control that
-        // can't be used doesn't look like one that can.
-        const QColor on = ink(), page = QApplication::palette().color(QPalette::Window);
-        const QColor off = QColor::fromRgbF((on.redF() + page.redF()) / 2, (on.greenF() + page.greenF()) / 2,
-                                            (on.blueF() + page.blueF()) / 2);
+        const QColor on = ink(), off = ink(false);
         for (QPalette::ColorRole role : { QPalette::WindowText, QPalette::Text, QPalette::ButtonText })
         {
             pal.setColor(role, on);

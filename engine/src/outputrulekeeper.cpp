@@ -3556,7 +3556,7 @@ QString OutputRuleKeeper::spotterPlanProblem(const SpotterPlan &plan, bool withP
     /* Phones need a PIN (board Q410 A): a spotter list on phones with no
        PIN is refused, not just warned. */
     if (next.phones && !withPin)
-        return tr("Spotters use their phones needs a PIN: set one in Show Settings first.");
+        return tr("Spotters use their phones needs a PIN: set one in Settings ▸ Operate & PIN first.");
     /* Refused only when it adds spotters past the most a show has: a show
        loaded with more (re-review R2) can always be brought back down. */
     if (next.people.size() > kMaxSpotters && next.people.size() > m_plan.people.size())
@@ -3566,7 +3566,7 @@ QString OutputRuleKeeper::spotterPlanProblem(const SpotterPlan &plan, bool withP
 
 bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
 {
-    // Every refusal before anything changes (Show Settings asks the same first).
+    // Every refusal before anything changes (Hazards & Crew asks the same first).
     const QString bad = spotterPlanProblem(plan, m_doc->operateSettings() != nullptr
                                                      && m_doc->operateSettings()->hasPin());
     if (!bad.isEmpty())
@@ -4228,7 +4228,7 @@ bool OutputRuleKeeper::keepRowProtections(const Fixture *fx, const HazardType &r
     if (copiesOnly)
         logHazard(tr("%1's stored venue copies keep what its type's row gave them: %2").arg(name, kept.join(QStringLiteral(", "))));
     else
-        logHazard(tr("%1 keeps what its type's row gave it: %2 (now its own; Show Settings ▸ Hazards says it on its "
+        logHazard(tr("%1 keeps what its type's row gave it: %2 (now its own; Settings ▸ Hazards says it on its "
                      "row)").arg(name, kept.join(QStringLiteral(", "))));
     return true;
 }

@@ -838,7 +838,7 @@ their house lights, relays and subs.
   **Appearance** tab in Settings, out of the View menu; your choices carry
   over. **View** is now only what you look at: **Workspace**, **Address
   Tool**, **Rig Overview…** and **Quick Focus…**. See
-  [Appearance settings](other-improvements.md#appearance-settings).
+  [Appearance settings](settings.md#appearance).
 - **File ▸ Import is a menu of file types**: **QLC+ / qlcconsole
   Workspace**, **ETC Eos Show (ASCII .asc)** and **QLC+ Fixtures List
   (.qxfl)**, each with a file dialog for that kind, then **Any Supported

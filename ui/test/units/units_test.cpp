@@ -703,7 +703,7 @@ void Units_Test::dialogsFollowThePreference()
         { QStringLiteral("Fill with People"), true, {}, [props, &rig]() -> QWidget * {
               return new PerformersDialog(props, { rig.platformId }); } },
         { QStringLiteral("Add RGB Panel"), true, {}, [doc]() -> QWidget * { return new AddRGBPanel(nullptr, doc); } },
-        // A hazard's clearance, said on its row (Show Settings ▸ Hazards).
+        // A hazard's clearance, said on its row (Settings ▸ Hazards).
         { QStringLiteral("Show Settings Hazards"), false, {}, [doc]() -> QWidget * {
               QLCFixtureDef *def = new QLCFixtureDef();
               def->setManufacturer(QStringLiteral("Test"));

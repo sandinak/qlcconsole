@@ -38,7 +38,7 @@ class QLabel;
  * provider, endpoint, model, API key (cloud providers; kept in the
  * keychain), what is sent, the timeout and Test connection -- with a plain
  * note whenever the show's context would leave this computer. One page of
- * the app's Settings dialog; apply() on OK.
+ * Settings, which calls apply() as each thing on it is changed.
  */
 class AiSettingsPage : public QWidget
 {
@@ -51,6 +51,9 @@ public:
     AiSettings settings() const;
     /** Save them (and the key, to the keychain); AI Assist rereads them. */
     void apply();
+    /** Everything as it is before anyone sets it (off), on the page; a key
+     *  in the keychain stays. */
+    void restoreDefaults();
 
 private slots:
     void slotProviderChanged();

@@ -27,7 +27,10 @@ add_library(${module_name}
     dmxmonitorwindow.cpp dmxmonitorwindow.h
     addrgbpanel.cpp addrgbpanel.h addrgbpanel.ui
     app.cpp app.h
-    appsettings.cpp appsettings.h
+    appsettings.cpp appsettings.h appsettingspages.cpp
+    networkpicture.cpp networkpicture.h
+    phonewifi.cpp phonewifi.h
+    settingspage.cpp settingspage.h settingssidebar.cpp settingssidebar.h
     appsignals.cpp
     signalwatcher.cpp signalwatcher.h
     controllertestpanel.cpp controllertestpanel.h
@@ -203,7 +206,6 @@ add_library(${module_name}
     pmjoverlay.cpp pmjoverlay.h
     pmjlamplogdialog.cpp pmjlamplogdialog.h
     positiontool.cpp positiontool.h positiontool.ui
-    preferencesdialog.cpp preferencesdialog.h
     rdmmanager.cpp rdmmanager.h rdmmanager.ui
     rdmsession.cpp rdmsession.h
     rdmdevicesdialog.cpp rdmdevicesdialog.h

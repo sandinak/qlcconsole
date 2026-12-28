@@ -14,7 +14,7 @@ and the PIN opens the others (below).
 
 ## Turn it on
 
-**File ▸ Show Settings…**, then **Teaching mode**. While it is on:
+**Settings ▸ Teaching ▸ Teaching mode**. While it is on:
 
 - A blue **TEACHING** chip sits in the footer in every view, and the window
   title ends in "(Teaching)". Click the chip for a menu: what Teaching
@@ -45,7 +45,7 @@ and the PIN opens the others (below).
 - The **focus report** of a Teaching show says "Teaching show", the lesson, and
   whether a PIN was set, above the practice score.
 
-**Let real output through (instructor)** in the same dialog opens the held
+**Let real output through (instructor)** on the same page opens the held
 outputs again (network and hardware). Use it on the teacher's own show when a lesson does run lights.
 
 **Lesson** and **Handout link** are optional. A link adds "Lesson 3.6 handout"
@@ -53,7 +53,7 @@ to the chip's menu.
 
 ## Instructor settings
 
-Show Settings ▸ Teaching holds three things back from a student copy, and can
+**Settings ▸ Teaching** holds three things back from a student copy, and can
 turn tips on for students. Each is
 the instructor's to change, and each is saved with the show behind the same
 PIN (the next section).
@@ -89,7 +89,7 @@ defaults (everything held, Blind sends).
 
 ## The PIN
 
-A show has one PIN (Show Settings, [Show settings](getting-started.md#show-settings)).
+A show has one PIN ([Settings ▸ Operate & PIN](settings.md#operate--pin)).
 With a PIN set, **turning Teaching mode off**, **letting real output
 through** and letting show control through (or sending it in Blind again) ask for it. A wrong PIN leaves things as they were.
 
@@ -152,7 +152,7 @@ Operate is a lesson in itself (Level 1, lesson 5), so a Teaching show goes to
 Operate without a dialog. You get:
 
 - A line above the tabs: "This show is in Teaching mode. Practice features are
-  on and real output is held…", with a **Show Settings…** button. Once for each
+  on and real output is held…", with a **Teaching Settings…** button. Once for each
   time the show is opened.
 - An entry in the footer's **Not ready** list: "Teaching mode is on". It clears
   when the show goes back to Design or Teaching is turned off.
@@ -224,14 +224,14 @@ tick **Plain words** to get the same. See
 In a Teaching show, hover a term and its tooltip ends with a one-line
 definition: the Show Tree's **S T R M F** column heads, the Run tab's cue
 list heads and its GO, Sub GO and Back buttons, and the Operate settings in
-Show Settings. (Shift+F1, What's This, shows the same on a touch screen.)
+Settings. (Shift+F1, What's This, shows the same on a touch screen.)
 All definitions come from one list (`TeachingGlossary`), worded from the
 course glossary (docs/course/GLOSSARY.md) and cut to a line. A show that is
 not Teaching has the plain tooltips.
 
 ## Make Student Handout
 
-**File ▸ Show Settings… ▸ Make Student Handout…** saves a copy for students.
+**Settings ▸ Teaching ▸ Make Student Handout…** saves a copy for students.
 Your open show, its file name and its settings are left as they are.
 
 The copy is always a `.qlcc`, so its fixture definitions travel with it, and:
@@ -258,7 +258,7 @@ files.
 
 A student copy keeps, inside the file, the show exactly as Make Student
 Handout wrote it (the whole show, deflated; the file grows by about a tenth).
-**File ▸ Show Settings… ▸ Teaching ▸ Reset to Handout…** puts the open show
+**Settings ▸ Teaching ▸ Reset to Handout…** puts the open show
 back to that: patch, looks, cues, Virtual Console, settings. It asks for the
 PIN when the show has one, then asks once more, because the students' work is
 replaced. The file on disk is not touched until you save; the show is marked

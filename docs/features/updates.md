@@ -44,9 +44,9 @@ If one of these is true when you quit, the update is left for the next quit.
 
 From the final rehearsals to the last performance you want the same
 qlcconsole every night: no new version, even between shows. Set a hold
-(a show lockout) in **Settings → General → Software Update**:
+(a show lockout) in **Settings ▸ Updates & Security**:
 
-**Hold updates for a show, from** *date* **to** *date*
+**Hold updates for a show**, **From** *date* **to** *date*
 
 Between those dates, both days included:
 
@@ -65,10 +65,10 @@ the show computer, and on any spare you might swap in.
 
 ## Settings
 
-The **Software Update** group in **Settings → General** belongs to this computer, not
+**Settings ▸ Updates & Security ▸ Software Update** belongs to this computer, not
 to the show:
 
-- **Check for updates (at launch, and once a night when not in Operate)** turns checking on or off.
+- **Check for updates** turns checking on or off: at launch, and once a night when not in Operate.
 - **Channel**: **Stable**, or **Beta (stable releases too)**: the beta
   builds published ahead of a release, and every stable release as well.
   A build starts on the channel of its own release. If GitHub marks that
@@ -78,7 +78,7 @@ to the show:
   first. When it is on, an update is downloaded and checked in the
   background as soon as it is found. The chip then says it will install
   when you quit, and it does.
-- **Hold updates for a show, from … to …**: nothing is looked for,
+- **Hold updates for a show**, **From** … **to** …: nothing is looked for,
   downloaded or installed between the two dates
   ([Hold updates for a show](#hold-updates-for-a-show)).
 

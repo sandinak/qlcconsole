@@ -31,7 +31,7 @@ class QTreeWidget;
  */
 
 /**
- * Settings ▸ General ▸ Tips ▸ All Tips… (docs/design/TIPS.md): every tip
+ * Settings ▸ Appearance ▸ Tips ▸ All Tips… (docs/design/TIPS.md): every tip
  * (Tips::rows()) on a row of its own, to read them all at once (a teacher
  * preparing a class) and to turn one on or off. Each row: its box (ticked:
  * the tip may show), its sentence, the levels it is for, whether it has

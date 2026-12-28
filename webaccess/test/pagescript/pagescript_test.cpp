@@ -408,7 +408,7 @@ void PageScript_Test::nothingIsSentWhileRemoteGoIsOff()
     for (const char *id : { "go", "back", "stop", "hold", "blind", "solo", "solonext" })
         QVERIFY2(!enabled(QLatin1String(id)), id);
     QVERIFY(!shown(QStringLiteral("rigrow")));
-    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("off in Show Settings")));
+    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("GO from the phone is off")));
     // Not by the pad either.
     armPad();
     QVERIFY(shown(QStringLiteral("armed")));
@@ -1162,7 +1162,7 @@ void PageScript_Test::arrowKeysNudgeAndTypingDoesNot()
     focusState(activeFocus(QJsonObject{ { "remote", false } }));
     js(QStringLiteral("__key('keydown','ArrowLeft');__key('keydown','Enter');__key('keyup','Enter')"));
     QCOMPARE(sent(), QStringList());
-    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("off in Show Settings")));
+    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("Remote control is off")));
 }
 
 void PageScript_Test::focusShowsBlindAndTeaching()

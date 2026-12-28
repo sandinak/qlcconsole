@@ -495,7 +495,7 @@ void EosImporter_Test::specialCircuits()
                         "Master, On when not in use."), qPrintable(w));
     QVERIFY2(w.contains("Output rules, Work × 2: Ignore Blackout, Ignore the Grand Master."), qPrintable(w));
     QVERIFY2(w.contains("Output rules, GM exempt ($$Options X) × 1: Ignore the Grand Master."), qPrintable(w));
-    QVERIFY2(w.contains("Settings ▸ Advanced ▸ Output"), qPrintable(w));
+    QVERIFY2(w.contains("Settings ▸ Output"), qPrintable(w));
     QVERIFY(!w.contains("aren't in this build"));
 
     // Each fixture's rules.

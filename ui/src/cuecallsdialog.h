@@ -36,7 +36,7 @@ class Doc;
  * A cue's crew calls (docs/design/CREW_CALLS.md): a row per crew station
  * of the show, its standby words and its GO words; a row left empty is no
  * call. OK sets them as one undo step (ShowTreeController::setCueCalls()).
- * With no station yet it says so and opens Show Settings ▸ Crew.
+ * With no station yet it says so and opens Settings ▸ Crew & Phones.
  */
 class QLC_UI_EXPORT CueCallsDialog final : public QDialog
 {

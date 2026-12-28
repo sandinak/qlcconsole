@@ -263,7 +263,7 @@
     return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
   }
 
-  // Auto-open shutters, as the app does by default (Settings → Advanced):
+  // Auto-open shutters, as the app does by default (Settings ▸ Output):
   // a light given a level opens a shutter that rests closed. A Shutter
   // palette on the layer still sets the shutter itself.
   var AUTO_OPEN = true;

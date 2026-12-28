@@ -206,7 +206,7 @@ class QXmlStreamWriter;
  *      the stop has stopped.
  *
  * When OnAtOpen fixtures come on is the show's setting (saved with it,
- * Settings > Output): when you switch to Operate (the default, the safer
+ * Settings ▸ Output): when you switch to Operate (the default, the safer
  * one) or as soon as the show is open. Blackout-exempt fixtures also hold
  * through Blind (defaultBlindHoldsExempt(); board Q44).
  */
@@ -601,7 +601,7 @@ public:
 
     /* Hazard workflow H1 (board Q406-Q412; docs/design/HAZARD_WORKFLOW.md):
      * the show's spotters are named people with stable ids, edited in
-     * Show Settings ▸ Hazards. The Board operator is a built-in spotter
+     * Settings ▸ Hazards. The Board operator is a built-in spotter
      * (kBoardOperator) whose hold is this computer's Hazard hold key and
      * whose arm is its Hazard arm key; every other spotter holds and arms
      * from their phone. Each hazard has a LIST of spotters, and fires only
@@ -633,7 +633,7 @@ public:
         QString token;
         bool operator==(const Spotter &o) const { return id == o.id && name == o.name && token == o.token; }
     };
-    /** Everything about who spots what, as one value: what Show Settings
+    /** Everything about who spots what, as one value: what Hazards & Crew
      *  edits and applies on OK (setSpotterPlan()). */
     struct SpotterPlan
     {
@@ -757,7 +757,7 @@ public:
     /** Which edit of the rows this is: setHazardTypes() refuses rows
      *  copied before a later change */
     quint64 hazardTypesGeneration() const { return m_typesGen; }
-    /** Apply @p types (Show Settings' OK), copied at @p generation. False
+    /** Apply @p types (Hazards & Crew's OK), copied at @p generation. False
      *  (nothing changed), with @p why: a stale copy, a kind that is not a
      *  hazard, a limit or clearance out of range (never clamped: a typed
      *  safety value is taken as typed or refused), a type twice. A change
@@ -886,7 +886,7 @@ public:
      *  or the words an older build is given (safety re-review S5, S1).
      *  @p except: the spotter being renamed. */
     static QString spotterNameProblem(const SpotterPlan &plan, const QString &name, quint32 except = kNoSpotter);
-    /** Apply @p plan (Show Settings' OK). A rename alone keeps every hold;
+    /** Apply @p plan (Hazards & Crew's OK). A rename alone keeps every hold;
      *  anything else that changes who holds what -- a list, a spotter
      *  added or removed -- disarms every hazard, and a hold still down
      *  counts only once let go of and pressed again. False (nothing
@@ -895,7 +895,7 @@ public:
      *  with more can always be brought down). Main thread. */
     bool setSpotterPlan(const SpotterPlan &plan, QString *why = nullptr);
     /** Why setSpotterPlan() would refuse @p plan (empty: it would not),
-     *  were the show's PIN set (@p withPin) or not. Show Settings asks
+     *  were the show's PIN set (@p withPin) or not. Hazards & Crew asks
      *  before it changes the PIN, so its OK is all or nothing. */
     QString spotterPlanProblem(const SpotterPlan &plan, bool withPin) const;
     /** A token is exactly 32 lowercase hex digits */

@@ -220,7 +220,7 @@ FocusCallsDialog::FocusCallsDialog(Doc *doc, QWidget *parent)
         }
         accept();
     });
-    // Only in a Teaching show (File, Show Settings).
+    // Only in a Teaching show (Settings ▸ Teaching).
     m_practice->setVisible(m_doc->teachingSettings()->enabled());
     reportRow->addWidget(m_practice);
     vl->addLayout(reportRow);

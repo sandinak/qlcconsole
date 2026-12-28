@@ -231,7 +231,7 @@ bool BoardTransport::speedInput(quint32 universe, const SurfaceLayout &l, quint3
         {
             if (iom == nullptr || iom->beatGeneratorType() == InputOutputMap::Disabled)
             {
-                emit said(tr("%1: the beat clock is off (Settings ▸ Beats): nothing to tap.").arg(board));
+                emit said(tr("%1: the beat clock is off (Beat On, on the Show Tree's programmer strip): nothing to tap.").arg(board));
                 return true;
             }
             if (isListening())
@@ -296,7 +296,7 @@ bool BoardTransport::speedInput(quint32 universe, const SurfaceLayout &l, quint3
         note(universe, listen ? tr("Listen on: the main clock follows the audio input's beat")
                               : tr("Listen off: the main clock keeps its own beat"));
         emit said(listen ? tr("%1: listening: the main clock follows the beat on the audio input "
-                              "(Settings ▸ Audio picks it). REC %2 again stops.").arg(board).arg(rec + 1)
+                              "(Connections picks it, under Audio). REC %2 again stops.").arg(board).arg(rec + 1)
                          : tr("%1: not listening: the main clock keeps its own beat (SEL %2 taps it).")
                                .arg(board).arg(rec + 1));
         lampKeys(universe);
