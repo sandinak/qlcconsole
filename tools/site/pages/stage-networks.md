@@ -76,9 +76,10 @@ One network cable carries every universe, and a
 4. **Make a universe for every DMX line,** six here. Tick **By universe** and
    **Show unused universes**, then right-click ▸ **Add Universe** until you
    have them all.
-5. **Patch each node.** Pick its two universes, right-click ▸ **Patch 2 Selected
-   Universes to…**, then choose Art-Net, your network port, the node and its
-   first port. They then go to that node alone.
+5. **Patch each node.** Ctrl-click its two universes (⌘-click on a Mac),
+   right-click ▸ **Patch 2 Selected Universes to…**, then choose **ArtNet**,
+   your network port, the node and its first port. They then go to that node
+   alone.
 6. **Settings ▸ General ▸ Network**: set **This show's rig networks** to
    `172.18.2.0/24`. The app then sends DMX on that network only, whatever
    else the computer joins.
@@ -218,9 +219,10 @@ The jobs below send little, and send it again if it's lost.
 1. **Give the crew a small Wi-Fi router of their own,** with no internet. Cable
    one of its LAN ports to a second network port on the computer (a USB
    adapter will do), or join it with the computer's own Wi-Fi.
-2. **Use different numbers from the rig.** Set the router's own address to
-   `10.20.0.1`, say, and give the computer a fixed one, such as `10.20.0.10`.
-   The printed QR codes hold the computer's address.
+2. **Use different numbers from the rig.** Give the computer a fixed address,
+   such as `10.20.0.1`, and set the router's own to `10.20.0.2`. Let it hand
+   out addresses from `10.20.0.100` up. The printed QR codes hold the
+   computer's address.
 3. **File ▸ Show Settings ▸ Crew**: pick it as the **Phones' network**. Phones
    on it get the spotter and crew pages only.
 4. **Walk each phone** to where its person will stand, and try it there.
