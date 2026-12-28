@@ -1827,7 +1827,13 @@ void ContextMenus_Test::aLightsMenuStartsWithWhatItIs()
 
     /* Right-click @p fid in the rig view; @p look gets the menu as it is open. */
     auto open = [&](const std::function<void(QMenu *)> &look) {
-        return popupCheck([&]() { emit view->canvasContextMenu(view->mapToGlobal(QPoint(60, 40)), fid); },
+        /* The pointer is where a right-click leaves it, at the menu's corner:
+           Qt closes any menu clicked within a few pixels of where the pointer
+           was as it opened, and an earlier test may have left it anywhere. */
+        const QPoint at(view->mapToGlobal(QPoint(60, 40)));
+        QTest::mouseMove(view->window()->windowHandle(), view->window()->mapFromGlobal(at));
+        QCoreApplication::processEvents();
+        return popupCheck([&]() { emit view->canvasContextMenu(at, fid); },
                           nullptr, nullptr, look);
     };
     auto facts = [&]() { return FixtureCard::facts(m_doc, { fid }); };
