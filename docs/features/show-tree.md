@@ -3381,8 +3381,8 @@ called them looks; they open as they were.)
   hit colours the lights the cue has up. A light the cue has out stays dark,
   one with no dimmer of its own (an RGB bar) too.
 - **It has a button already.** H1 to H4 are on RT + A, B, X and Y of the game
-  controller and on the X-Touch's MARKER, NUDGE, CYCLE and DROP; the MaizeDMX
-  and the nanoKONTROL2 have more. They stay put: see [Hit
+  controller and on the X-Touch's MARKER, NUDGE, CYCLE and DROP; the MaizeDMX,
+  the PMJ and the nanoKONTROL2 have more. They stay put: see [Hit
   buttons](show-control.md#hit-buttons).
 - **Its key works for the cue you see.** In Design a hit's key is on while
   its cue is, picked in the Show Tree, in the Run tab or from a board.

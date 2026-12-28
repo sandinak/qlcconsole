@@ -7368,6 +7368,7 @@ void SurfaceMap_Test::defaultLayoutShots_data()
     QTest::addColumn<QString>("type");
     QTest::newRow("x-touch") << QStringLiteral("X-Touch INT") << QStringLiteral("Behringer X-Touch");
     QTest::newRow("maizedmx") << QStringLiteral("USB2.0-MIDI") << QStringLiteral("MaizeDMX Playback Controller");
+    QTest::newRow("pmj") << QStringLiteral("OpenDeck") << QStringLiteral("PMJ Black 1");
 }
 
 void SurfaceMap_Test::defaultLayoutShots()

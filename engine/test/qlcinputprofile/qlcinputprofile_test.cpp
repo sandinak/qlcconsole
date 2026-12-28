@@ -496,13 +496,13 @@ void QLCInputProfile_Test::pmjBlack1RolesAreItsOldTable()
             QCOMPARE(ich->name(), QString(r.name));
             QCOMPARE(ich->role(), QString(r.role));
         }
-        // The strips: Select / Load N, Up = Reset N; the Down row is free
+        // The strips: Select / Load N, Up = Reset N, Down = the cue's hit N
         for (int n = 1; n <= 10; ++n)
         {
             QCOMPARE(prof->channel(32933 + n)->role(), QString("Select %1").arg(n));
             QCOMPARE(prof->channel(32920 + n)->role(), QString("Load %1").arg(n));
             QCOMPARE(prof->channel(32907 + n)->role(), QString("Reset %1").arg(n));
-            QVERIFY(prof->channel(32896 + n)->role().isEmpty());
+            QCOMPARE(prof->channel(32896 + n)->role(), QString("Hit %1").arg(n));
             QCOMPARE(prof->channel(32768 + n)->faderFact(), FaderFact::Absolute);
         }
         QVERIFY(prof->roleProblems().isEmpty());
