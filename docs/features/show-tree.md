@@ -3032,6 +3032,15 @@ empty it or press **Esc**.
 - **Likeliest first:** the selected cue's own layers, the palettes you picked
   lately, those used in this cue list, then the rest by name. Cues start at
   the selected one.
+- **Cues are there whatever is selected.** With no cue list selected they are
+  the production's main list's, and the list says so (*Cues of “Act 1”.*). The
+  line runs in that list too, so `copy cue 1.0.1 to 1.0.5` needs nothing
+  selected first.
+- **After `to` or `with`** come only the things that can go there, never the
+  one you are copying, moving or swapping.
+- **What is selected needs no name:** `copy to`, `copy times to`, `copy list
+  to`, `copy song to`, `move after`. Tab offers `to` for it last, after the
+  ones you can name.
 - **Any part of a name finds it:** `wash` finds *Truss Wash*, `cue scream` the
   cues of that song. A letter wrong finds it too, when nothing else fits.
 - **Under the choices** it says what you can type that no list has (a level, a

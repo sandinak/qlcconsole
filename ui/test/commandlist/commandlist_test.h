@@ -50,6 +50,7 @@ private slots:
     void aClickPutsOneIn();
     void aWordInTheMiddle();
     void itSaysWhenNothingFits();
+    void cuesWithNothingSelected();
     void theLineKeepsTheKeyboard();
     void goesUnderALineAtTheTop();
 

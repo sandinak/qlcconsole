@@ -365,6 +365,8 @@ void CommandCompleter::show(int current)
     else if (count == 0 && !m_offer.partial.isEmpty()
              && !m_commander->candidates(text + QLatin1Char(' '), m_context(), &after))
         say << tr("Nothing fits “%1” here.").arg(m_offer.partial);
+    else if (!m_offer.note.isEmpty())
+        say << m_offer.note;
     else if (count == 0 && m_offer.partial.isEmpty() && m_offer.typeIn.isEmpty())
         say << tr("That is the whole command: Enter runs it.");
     if (!m_offer.typeIn.isEmpty())
