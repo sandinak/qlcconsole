@@ -1,0 +1,46 @@
+From a8b4d13e2bf164feeaba3676cf816c6c11560fc6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 04:28:38 +0000
+Subject: [PATCH] Tests: the four-key stop test doesn't race the arm time
+
+everyOrderOfTheFour gave 12 ms between LB + RB and the triggers. On a slow
+machine (GitHub's Mac, 2026-12-28) the triggers came later, so the pad armed,
+as it should, and the test failed. No arm time can run out between the
+presses now; the short one is set once the stop has come, and shows a chord
+left running.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwBHGQcALXGFuQsEdG
+---
+ engine/test/padrunrules/padrunrules_test.cpp | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/engine/test/padrunrules/padrunrules_test.cpp b/engine/test/padrunrules/padrunrules_test.cpp
+index 2afd78fb..de8fc2b6 100644
+--- a/engine/test/padrunrules/padrunrules_test.cpp
++++ b/engine/test/padrunrules/padrunrules_test.cpp
+@@ -1131,7 +1131,10 @@ void PadRunRules_Test::everyOrderOfTheFour()
+                                      .arg(order[0]).arg(order[1]).arg(order[2]).arg(order[3]);
+             if (armedFirst)
+                 arm(true);
+-            run->setArmChordMs(chordMs);
++            /* No arm time can run out between two presses on a busy machine
++               (it did on CI's Mac: LB and RB alone past 12 ms do arm). Once
++               all four are down, the short one shows a chord left running. */
++            run->setArmChordMs(60000);
+             const int s0 = stops(), g0 = goes();
+             QSignalSpy fired(run, &PadRun::hitFired);
+             QSignalSpy armed(run, &PadRun::armedChanged);
+@@ -1140,6 +1143,9 @@ void PadRunRules_Test::everyOrderOfTheFour()
+                 hold(ch, true);
+                 QTest::qWait(2);
+             }
++            QTRY_VERIFY2(stops() == s0 + 1, qPrintable(what));
++            QVERIFY2(!run->isArmChordPending(), qPrintable(what + ": the arm chord still runs"));
++            run->setArmChordMs(chordMs);
+             QTest::qWait(30);
+             QVERIFY2(stops() == s0 + 1, qPrintable(what));
+             QVERIFY2(goes() == g0, qPrintable(what));
+-- 
+2.43.0
+
