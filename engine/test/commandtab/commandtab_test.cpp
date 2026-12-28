@@ -744,4 +744,47 @@ void CommandTab_Test::nothingToListSaysWhy()
     QVERIFY(!first.run("copy cue 1 to 2", none).ok);
 }
 
+/* `delete 3` with no cue selected: none is after it, either. The first cue
+   was, and the next line typed would have changed it. */
+void CommandTab_Test::aDeleteLeavesNoCueSelected()
+{
+    for (const char *selected : { "nothing", "production", "list" })
+        for (const char *line : { "delete 3", "delete cue 3", "delete 1", "delete 3 thru 4", "delete 1 thru 4", "delete 2.1" })
+        {
+            Doc doc(this);
+            twoProductions(&doc);
+            ShowTreeController *st = doc.showTree();
+            ShowTreeCommand cmd(&doc, st);
+            Cmd::Context on;
+            if (QString(selected) != "nothing")
+                on.production = st->productions().first().id;
+            if (QString(selected) == "list")
+                on.list = st->mainList(on.production);
+            const QString at = QString("%1, with %2 selected: ").arg(line, selected);
+            const Cmd::Result r = cmd.run(line, on);
+            QVERIFY2(r.ok, qPrintable(at + r.message));
+            QVERIFY2(r.keepSelection, qPrintable(at + "the selection goes elsewhere"));
+            QVERIFY2(r.context.cue == invalidId(), qPrintable(at + "a cue is selected"));
+            // A line for the cue selected has none to change.
+            QVERIFY2(!cmd.run("fade 9", r.context).ok, qPrintable(at + "fade 9"));
+        }
+
+    // The cue selected goes: the next one, as ever. Another goes: it stays.
+    Doc doc(this);
+    twoProductions(&doc);
+    ShowTreeController *st = doc.showTree();
+    ShowTreeCommand cmd(&doc, st);
+    Cmd::Context on;
+    on.production = st->productions().first().id;
+    on.list = st->mainList(on.production);
+    const QList<Cue> cues = st->cueList(on.list)->cues;
+    on.cue = cues.at(1).id;
+    Cmd::Result r = cmd.run("delete 1", on);
+    QVERIFY(r.ok && r.keepSelection);
+    QCOMPARE(r.context.cue, cues.at(1).id);
+    r = cmd.run("delete 2", on);
+    QVERIFY(r.ok && !r.keepSelection);
+    QCOMPARE(r.context.cue, cues.at(2).id);
+}
+
 QTEST_GUILESS_MAIN(CommandTab_Test)

@@ -4395,8 +4395,8 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         {
             res.message = res.message.isEmpty() ? tr("deleted %1").arg(cuesText(cues))
                                                 : res.message + QStringLiteral(", ") + cuesText(cues);
-            // The selection stays; its own cue going, the next one left (else
-            // the one before) -- a sub-cue's cue when all of its go.
+            // The selection stays, no cue as well; its own cue going, the next
+            // one left (else the one before) -- a sub-cue's cue when all of its go.
             QList<quint32> order;
             int at = -1;
             const quint32 upCue = list->isSubCues() ? list->subOf : invalidId();
@@ -4421,7 +4421,8 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                         return ids.at(k);
                 return invalidId();
             };
-            const bool stays = at >= 0 && !cues.contains(ctx.cue) && !cues.contains(upCue);
+            const bool stays = ctx.cue == invalidId() ? m_st->cueList(ctx.list) != nullptr
+                                                      : at >= 0 && !cues.contains(ctx.cue) && !cues.contains(upCue);
             if (!stays)
             {
                 quint32 to = cues.contains(upCue) ? invalidId() : left(order, at);

@@ -688,6 +688,28 @@ void TypeOrClick_Test::theJogStepsTheCue()
     QVERIFY(!clicks->step(1));
 }
 
+/* A cue deleted by its number with none selected: none is after it, so the
+   next line has no cue to change. */
+void TypeOrClick_Test::aDeleteWithNoCueSelected()
+{
+    QTreeWidget *tree = m_view->tree();
+    for (int row = 0; row < 2; ++row)
+    {
+        // Nothing at all, then the cue list's own row.
+        tree->clearSelection();
+        tree->setCurrentItem(nullptr);
+        if (row == 1)
+            QVERIFY(m_view->selectNode(m_list));
+        const quint32 before = m_view->currentId();
+        const int cues = int(m_st->cueList(m_list)->cues.count());
+        QVERIFY2(m_view->runCommand(row == 0 ? "delete 1.0.4" : "delete cue 1.0.5"), qPrintable(said()));
+        QCOMPARE(int(m_st->cueList(m_list)->cues.count()), cues - 1);
+        QCOMPARE(m_view->currentId(), before);
+        QVERIFY(!m_view->runCommand("fade 9"));
+        QCOMPARE(fadeIns({ "1.0.1", "1.0.2", "1.0.3" }), QString("0 0 4"));
+    }
+}
+
 void TypeOrClick_Test::aStripsSelectGoesIn()
 {
     CommandClicks *clicks = m_view->commandClicks();

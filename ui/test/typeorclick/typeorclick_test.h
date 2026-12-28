@@ -67,6 +67,7 @@ private slots:
     void whatDoesNotFitSaysWhatDoes();
     void dragsAndDoubleClicksAreAsTheyWere();
     void theJogStepsTheCue();
+    void aDeleteWithNoCueSelected();
     void aStripsSelectGoesIn();
     void notInOperate();
     void inBuildToo();
