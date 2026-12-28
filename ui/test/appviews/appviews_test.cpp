@@ -1308,6 +1308,39 @@ void AppViews_Test::theRigOverviewOpensWithoutTakingYouToTheStudio()
     QTRY_VERIFY(dock.isNull());
 }
 
+void AppViews_Test::anOpenCrewCallsWindowIsInTheMenuOnce()
+{
+    const auto inMenu = [this]() {
+        m_app->listOpenWindows();
+        QStringList out;
+        foreach (QAction *a, m_app->m_windowMenu->actions())
+            if (a->text().contains(QLatin1String("Crew Calls")))
+                out << a->objectName();
+        return out;
+    };
+    m_app->show();
+    const QStringList own { QStringLiteral("windowCrewCalls") };
+    QCOMPARE(inMenu(), own);
+    QAction *calls = nullptr;
+    foreach (QAction *a, m_app->m_windowMenu->actions())
+        if (a->objectName() == own.first())
+            calls = a;
+    QVERIFY(calls != nullptr);
+    calls->trigger();
+    QPointer<CrewCallsWindow> w = m_app->findChild<CrewCallsWindow *>();
+    QVERIFY(w != nullptr);
+    QVERIFY(w->isVisible());
+    QCOMPARE(inMenu(), own);
+    w->showMinimized();
+    QCOMPARE(inMenu(), own);
+    calls->trigger();
+    QVERIFY(!w->isMinimized());
+    QVERIFY(w->isVisible());
+    w->close();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCOMPARE(inMenu(), own);
+}
+
 void AppViews_Test::theWindowMenuOpensCrewCalls()
 {
     QMenu *windowMenu = m_app->menuBar()->findChild<QMenu *>("windowMenu");

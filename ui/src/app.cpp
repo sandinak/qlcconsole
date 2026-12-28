@@ -9397,11 +9397,12 @@ void App::listOpenWindows()
     };
 
     /* Not the main window, nor what has an item of its own above: a tab in
-       its own window, and the Rig Overview. */
+       its own window, the Rig Overview and Crew Calls. */
     const Monitor *plot = Monitor::instance();
     QList<QWidget *> windows;
     foreach (QWidget *w, QApplication::topLevelWidgets())
         if (w != this && isListedWindow(w) && qobject_cast<DetachedContext *>(w) == nullptr
+            && qobject_cast<CrewCallsWindow *>(w) == nullptr
             && (plot == nullptr || w != plot->stageOverviewWindow()))
             windows << w;
     std::sort(windows.begin(), windows.end(), [](const QWidget *a, const QWidget *b) {

@@ -19,7 +19,8 @@ tab, or its own window when it has been broken out (right-click a tab →
 Window**),
 which the menu marks "in its own window". **Put Back in Main Window**
 returns one, **Put All Back in Main Window** all of them; **Minimize** (⌘M)
-as usual. **Rig Overview…** (⇧⌘R) is here too, and under it **every other
+as usual. **Rig Overview…** (⇧⌘R) and **Crew Calls…** (every cue's calls
+to the crew) are here too, and under them **every other
 window that is open**: Control Surfaces, the DMX Monitor, the help, a
 dialog left open behind the main window. The one in front is ticked;
 choosing one brings it forward, also when it is minimized. The Fixture
