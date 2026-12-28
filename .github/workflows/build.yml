@@ -329,8 +329,10 @@ jobs:
           sudo apt-get install -y -q --reinstall xvfb xkb-data x11-xkb-utils > /dev/null
           sudo apt-get install -y -q x11-utils imagemagick > /dev/null
           mkdir -p distro-check
+          # Pinned: a new release of theirs must not turn this red by itself.
+          # Move them on at each of our releases (docs/dev/RELEASE.md).
           pids=()
-          images=(rockylinux/rockylinux:9 rockylinux/rockylinux:10 fedora:latest ubuntu:22.04 ubuntu:24.04)
+          images=(rockylinux/rockylinux:9.9 rockylinux/rockylinux:10.3 fedora:45 ubuntu:22.04 ubuntu:24.04)
           for i in "${images[@]}"; do
             n="${i//[\/:]/-}"
             platforms/linux/distro-check.sh "$i" qlcconsole-*.AppImage "distro-check/$n" --rev "${GIT_REV}" \

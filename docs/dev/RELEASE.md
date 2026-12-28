@@ -522,7 +522,8 @@ them; the two halves of that pair must come from the same version.
 `platforms/linux/distro-check.sh <image> <AppImage> <out dir>` runs the check
 in a container of another system with only a desktop's base libraries, then
 opens Sample.qxw in a real window there. CI's `build-v4` job does that on
-every run. By hand, the real test is a machine with none of the
+every run. The systems are pinned to a version there; move them to the
+newest Fedora, Rocky and Ubuntu when preparing a release. By hand, the real test is a machine with none of the
 build's libraries: a clean Ubuntu 22.04 (and 24.04) with only that base
 system installed -- no Qt, no FFmpeg, no libftdi/FFTW/libmad. On the Linux
 build host these are minbase debootstrap chroots, `/srv/clean-jammy` and

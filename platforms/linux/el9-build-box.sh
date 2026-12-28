@@ -14,7 +14,7 @@
 # The environment variables in PASS go in with every command. Needs docker.
 set -euo pipefail
 
-IMAGE="${EL9_IMAGE:-almalinux:9}"
+IMAGE="${EL9_IMAGE:-almalinux:9.9}"
 BOX="${EL9_BOX:-qlc-el9}"
 PASS="QTDIR QMAKE CC CXX CCACHE_DIR INSTALL_ROOT QLC_TEST_JOBS QLC_SLOW_BUILD QTEST_FUNCTION_TIMEOUT"
 
