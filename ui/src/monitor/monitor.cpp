@@ -1811,10 +1811,16 @@ void Monitor::fitFooterReadout()
         return;
     const bool viewBelow = m_footerViewBar->widget() == m_footerView;
     const int room = m_footerRow->width() - g->contentsMargins().left() - g->contentsMargins().right();
-    int whole = m_footerBar->widget()->minimumSizeHint().width();
-    if (viewBelow)
-        whole += row->spacing() + m_footerView->minimumSizeHint().width()
-                 - row->contentsMargins().left() - row->contentsMargins().right();
+    // The row's width with View in it. With View below that is a sum, and a
+    // style may lay the real row out wider: m_footerViewMore, measured as View
+    // went down. Without it View "fitted" again, came back and didn't, each
+    // move changing the row's height and so asking again, without end.
+    auto rest = [this, row]() {
+        return m_footerBar->widget()->minimumSizeHint().width() + row->spacing()
+               + m_footerView->minimumSizeHint().width()
+               - row->contentsMargins().left() - row->contentsMargins().right();
+    };
+    const int whole = viewBelow ? rest() + m_footerViewMore : m_footerBar->widget()->minimumSizeHint().width();
     // Beside the controls when they all fit whole, else on its own line.
     const bool beside = room - g->horizontalSpacing() - whole >= m_readoutLabel->width();
     // The controls don't fit even so: View and the turn button go down
@@ -1828,6 +1834,8 @@ void Monitor::fitFooterReadout()
             m_footerView->layout()->setContentsMargins(row->contentsMargins());
             m_footerViewBar->setWidget(m_footerView);
             g->addWidget(m_footerViewBar, 1, 0);
+            m_footerView->show();
+            m_footerViewMore = qMax(0, whole - rest());
         }
         else
         {
