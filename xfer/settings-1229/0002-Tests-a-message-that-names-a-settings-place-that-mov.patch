@@ -1,0 +1,60 @@
+From 47312e46886d7a1f5fe6a084959bf8dcd8829680 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 14:28:46 +0000
+Subject: [PATCH 2/2] Tests: a message that names a settings place that moved
+ fails
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+noTextNamesATabThatWasRenamed also refuses "Show Settings ▸", "Settings ▸
+General" or "Advanced" and "Workspace ▸ Tabs & Features": PR 232's command
+line named two of them once merged with PR 223, and nothing said so. File ▸
+Show Settings… and macOS's own System Settings ▸ General stay allowed.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwVzuPpB6S5Ya4wZyZ
+---
+ docs/dev/TEST_MAP.md                 |  2 +-
+ ui/test/menuwords/menuwords_test.cpp | 10 ++++++++--
+ 2 files changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index e3db1d7b1..351891f15 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3513,7 +3513,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M3356 | Effects in the Looks column | A layer's, a tracked and a cue's row name the effect that runs; it shortens to fx before the colour's name or the level goes | **ShowTreeView_Test::theLooksColumnShowsEffects** | none | covered | low | |
+ | M3357 | Effect descriptions and tab names | Every bundled effect's name, description and notes are what JavaScript makes of them (apostrophes, pieces joined by +); the Sound & MIDI tab shows its & | **EffectFit_Test::everyEffectSaysItsWholeDescription**, **aTabNamedWithAnAmpersandShowsIt** | none | covered | low | |
+ | M3358 | Rehearsal in the footer and the lock bar | A cue put on stage in Rehearsal is named by the stage chip (one only picked is not on), not in Operate; with nothing playing it reads "nothing on"; a rename shows; the patch lock says Rehearsal on the bar and tooltips, readable under a style sheet | **AppViews_Test::theFooterSaysWhatLightsTheStage**, **FixtureManager_Test::operateLocksTheFixturesTab** | none | covered | high | |
+-| M3359 | Tabs named as they are | No tr() text in ui/src or engine/src sends you to the Fixture Manager, the Shows tab or Inputs/Outputs; the narrow tab bar says Timeline (Shows in Classic) | **MenuWords_Test::noTextNamesATabThatWasRenamed**, **AppViews_Test::aNarrowWindowKeepsTheTabsNames** | none | covered | low | |
++| M3359 | Tabs named as they are | No tr() text in ui/src or engine/src sends you to the Fixture Manager, the Shows tab, Inputs/Outputs, a Show Settings page, Settings ▸ General or Advanced, or View ▸ Workspace ▸ Tabs & Features…; the narrow tab bar says Timeline (Shows in Classic) | **MenuWords_Test::noTextNamesATabThatWasRenamed**, **AppViews_Test::aNarrowWindowKeepsTheTabsNames** | none | covered | low | |
+ | M3360 | Messages that say what to do | A paste with no room; + Layer on a folder; the venue menu unsaved; the empty Show Tree without Upgrade | **ShowManager_Test::aPasteWithNoRoomSaysWhatToDo**, **ShowTreeView_Test::theEmptyPagesSayWhatCanBeDone**, **VenueRigUi_Test::anUnsavedShowSaysWhyVenuesAreGreyed** | none | covered | low | |
+ | M3379 | The footer follows an output set on Devices | A fixture on universe 1, only universe 2 with an output: *no output* is up; patched from the Devices tree it goes, unpatched it is back, no fixture touched | **AppViews_Test::anOutputGivenInConnectionsClearsTheFooter** (ui/test/appviews) | covered | none | high | |
+ | M3380 | A picker sets what it shows when there is none yet | A layer with no level or colour: Level… Apply at its 100%, Colour… Apply at its white set them in one step; Cancel sets nothing; applying a value already set files nothing | **ShowTreeView_Test::aPickerSetsWhatItShowsWhenThereIsNoneYet** (ui/test/showtreeview) | covered | none | high | |
+diff --git a/ui/test/menuwords/menuwords_test.cpp b/ui/test/menuwords/menuwords_test.cpp
+index 6e3fee88f..2d6775615 100644
+--- a/ui/test/menuwords/menuwords_test.cpp
++++ b/ui/test/menuwords/menuwords_test.cpp
+@@ -415,10 +415,16 @@ void MenuWords_Test::noTextNamesATabThatWasRenamed()
+ {
+     /* The tabs read Fixtures, Timeline and Connections; the class names and
+        QLC+'s words got into messages ("Patch it in the Fixture Manager").
+-       Whole tr() texts, their lines joined: half of these broke there. */
++       Whole tr() texts, their lines joined: half of these broke there.
++       Nor a page Settings no longer has: one window took Show Settings' tabs
++       and the General and Advanced ones (File ▸ Show Settings… still opens
++       it; macOS has a System Settings ▸ General of its own), and View ▸
++       Workspace ▸ Custom… took Tabs & Features…'s place. */
+     static const QRegularExpression call(QStringLiteral("\\btrn?\\(\\s*((?:\"(?:[^\"\\\\]|\\\\.)*\"\\s*)+)"));
+     static const QRegularExpression piece(QStringLiteral("\"((?:[^\"\\\\]|\\\\.)*)\""));
+-    static const QRegularExpression old(QStringLiteral("Fixture Manager|\\bShows tab|\\bin Inputs/Outputs"));
++    static const QRegularExpression old(QStringLiteral(
++        "Fixture Manager|\\bShows tab|\\bin Inputs/Outputs|Show Settings \\x{25B8}"
++        "|(?<!System )Settings \\x{25B8} (General|Advanced)\\b|\\bWorkspace \\x{25B8} Tabs & Features"));
+     QStringList bad;
+     int read = 0;
+     for (const QString &root : { QStringLiteral(UI_SRC_DIR), QStringLiteral(UI_SRC_DIR "/../../engine/src") })
+-- 
+2.43.0
+

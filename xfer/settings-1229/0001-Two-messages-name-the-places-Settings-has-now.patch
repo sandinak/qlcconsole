@@ -1,0 +1,48 @@
+From a283b9d6baf7e3361420f25ddb92ea115b69f599 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 14:28:45 +0000
+Subject: [PATCH 1/2] Two messages name the places Settings has now
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+"blocking" typed with Blocking off pointed at View ▸ Workspace ▸ Tabs &
+Features…, which is Custom… since PR 223; the desk panel's hazard line said
+Show Settings ▸ Hazards, a page of the one Settings window now.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwVzuPpB6S5Ya4wZyZ
+---
+ ui/src/desksetuppanel.cpp | 2 +-
+ ui/src/showtreeview.cpp   | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/ui/src/desksetuppanel.cpp b/ui/src/desksetuppanel.cpp
+index 1197bd832..f62ed7c34 100644
+--- a/ui/src/desksetuppanel.cpp
++++ b/ui/src/desksetuppanel.cpp
+@@ -157,7 +157,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
+                                                   "hold, arm, kill and lockout: never GO's, Back's, a STOP's or each other's "
+                                                   "control, never a computer key; Hold and Arm only on a "
+                                                   "plugged-in device, not the network. Lost (unplugged), every "
+-                                                  "hazard is disarmed. Who spots what is the show's: Show "
++                                                  "hazard is disarmed. Who spots what is the show's: "
+                                                   "Settings ▸ Hazards.").toHtmlEscaped()),
+                                       host);
+             m_hazardHead->setObjectName(QStringLiteral("deskHazardHead"));
+diff --git a/ui/src/showtreeview.cpp b/ui/src/showtreeview.cpp
+index 77be97bcd..be44d4298 100644
+--- a/ui/src/showtreeview.cpp
++++ b/ui/src/showtreeview.cpp
+@@ -17701,7 +17701,7 @@ bool ShowTreeView::runCommand(const QString &line)
+                      && line.trimmed().section(QLatin1Char(' '), 0, 0).compare(QLatin1String("blocking"), Qt::CaseInsensitive) == 0;
+     ShowTreeCommand::Result r;
+     if (off)
+-        r.message = tr("Blocking is off for this show. Turn it on in View ▸ Workspace ▸ Tabs & Features….");
++        r.message = tr("Blocking is off for this show. View ▸ Workspace ▸ Custom… turns it on.");
+     else
+         r = m_operations->runLine(line, ctx);
+     showCommandAsking();
+-- 
+2.43.0
+
