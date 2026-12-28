@@ -3870,6 +3870,11 @@ void Monitor::toggleStageOverview()
     showStageOverview();
 }
 
+const QWidget *Monitor::stageOverviewWindow() const
+{
+    return m_overviewDlg;
+}
+
 StructureStudioView *Monitor::stageOverviewView(bool open)
 {
     if (m_overviewView == NULL && open)

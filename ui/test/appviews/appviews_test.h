@@ -56,6 +56,12 @@ private slots:
     /** "every time I open the rig view .. the studio tab comes up": the Rig
      *  Overview is a window of its own; opening it leaves the tab alone. */
     void theWindowMenuFindsAndPutsBackBrokenOutViews();
+    /** "when we open a sub window .. that should be listed under windows?":
+     *  each window open now has an item that brings it forward; a tab's
+     *  window and the Rig Overview, which have one already, get no second. */
+    void theWindowMenuListsEveryOpenWindow();
+    /** And what the Fixture Editor, a program of its own, has open. */
+    void theWindowMenuListsTheFixtureEditorsDefinitions();
     /** "change the tab -> window from double click to shift click and/or
      *  enable/disable that feature via a toggle on window". */
     void shiftClickBreaksATabOutDoubleClickDoesNot();

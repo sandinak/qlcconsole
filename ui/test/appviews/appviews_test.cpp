@@ -74,6 +74,10 @@
 #include "showtreecontroller.h"
 #include <QtMath>
 #include "appviews_test.h"
+#include "fixtureeditorlink.h"
+#include "windowlistserver.h"
+#include <QMutex>
+#include <QThread>
 #include "venuemenu.h"
 #include "controlmappanel.h"
 #include "controllearndialog.h"
@@ -429,6 +433,178 @@ void AppViews_Test::theWindowMenuFindsAndPutsBackBrokenOutViews()
     m_app->reattachAllContexts();
     QVERIFY(m_app->detachedContexts().isEmpty());
     QCOMPARE(tabs->count(), views);
+}
+
+static QStringList openWindowItems(App *app)
+{
+    app->listOpenWindows();
+    // As the menu has them, not as the app's own list does.
+    QStringList out;
+    foreach (QAction *a, app->m_windowMenu->actions())
+        if (a->objectName() == QLatin1String("windowOpen"))
+            out << a->text();
+    return out;
+}
+
+void AppViews_Test::theWindowMenuListsEveryOpenWindow()
+{
+    m_app->show();
+    const QStringList before = openWindowItems(m_app);
+    QCOMPARE(m_app->m_windowOpenSeparator->isVisible(), !before.isEmpty());
+
+    // One of each kind the app opens, and what is no window to look for.
+    m_app->slotDmxMonitor();
+    QDialog dialog(m_app);
+    dialog.setWindowTitle(QStringLiteral("Lights & Sound[*]"));
+    dialog.show();
+    QWidget panel(m_app, Qt::Tool);
+    panel.setWindowTitle(QStringLiteral("A Panel"));
+    panel.show();
+    QWidget unnamed(m_app, Qt::Tool);
+    unnamed.show();
+    QWidget closed(m_app, Qt::Window);
+    closed.setWindowTitle(QStringLiteral("Not Open"));
+    QMenu popup(m_app);
+    popup.setWindowTitle(QStringLiteral("A Menu"));
+    popup.addAction(QStringLiteral("x"));
+    popup.popup(QPoint(0, 0));
+
+    QStringList now = openWindowItems(m_app);
+    popup.close();
+    foreach (const QString &was, before)
+        now.removeOne(was);
+    QCOMPARE(now, QStringList({ "A Panel", "DMX Monitor", "Lights && Sound" }));
+    QVERIFY(m_app->m_windowOpenSeparator->isVisible());
+
+    // Below the Rig Overview, above Put Back in Main Window.
+    const QList<QAction *> items = m_app->m_windowMenu->actions();
+    QVERIFY(items.indexOf(m_app->m_windowOpen.first()) > items.indexOf(m_app->m_rigOverviewAction));
+    QVERIFY(items.indexOf(m_app->m_windowOpen.last()) < items.indexOf(m_app->m_windowDockMenu->menuAction()));
+
+    // The item brings its window forward, out of the Dock too, and the one in
+    // front is ticked.
+    const auto item = [this](const QString &text) {
+        foreach (QAction *a, m_app->m_windowOpen)
+            if (a->text() == text)
+                return a;
+        return static_cast<QAction *>(nullptr);
+    };
+    QWidget *dmx = m_app->m_dmxMonitor;
+    QVERIFY(dmx != nullptr);
+    dmx->showMinimized();
+    QVERIFY(dmx->isMinimized());
+    openWindowItems(m_app);
+    QVERIFY2(item("DMX Monitor") != nullptr, "minimized, a window is still open");
+    item("DMX Monitor")->trigger();
+    QVERIFY(!dmx->isMinimized());
+    QTRY_VERIFY(dmx->isActiveWindow());
+    openWindowItems(m_app);
+    QVERIFY(item("DMX Monitor")->isChecked());
+    QVERIFY(!item("A Panel")->isChecked());
+    item("A Panel")->trigger();
+    QTRY_VERIFY(panel.isActiveWindow());
+
+    /* A tab in its own window, and the Rig Overview, have their items above:
+       not listed twice. */
+    m_app->slotDetachContext(1);
+    const QString label = m_app->detachedContexts().value(0);
+    Monitor::instance()->showStageOverview();
+    QVERIFY(Monitor::instance()->stageOverviewWindow()->isVisible());
+    now = openWindowItems(m_app);
+    foreach (const QString &was, before)
+        now.removeOne(was);
+    QCOMPARE(now, QStringList({ "A Panel", "DMX Monitor", "Lights && Sound" }));
+    Monitor::instance()->toggleStageOverview();
+    reattach(m_app, label);
+
+    // Closed, they go; picking one that closed while the menu was open is safe.
+    QAction *stale = item("Lights && Sound");
+    dialog.close();
+    panel.close();
+    dmx->close();
+    unnamed.close();
+    stale->trigger();
+    QVERIFY(!dialog.isVisible());
+    foreach (DetachedContext *dw, m_app->findChildren<DetachedContext *>())
+        dw->close();
+    foreach (QWidget *w, QApplication::topLevelWidgets())
+        if (w->windowTitle() == QLatin1String("Rig Overview"))
+            w->close();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCOMPARE(openWindowItems(m_app), before);
+}
+
+void AppViews_Test::theWindowMenuListsTheFixtureEditorsDefinitions()
+{
+    /* The editor's end runs on a thread of its own here, as it is a program
+       of its own there: the menu waits for its answer. */
+    QString name = QStringLiteral("qlc-appviews-%1").arg(QCoreApplication::applicationPid());
+#ifndef Q_OS_WIN
+    // A short absolute path: the gate gives each test a long TMPDIR, too
+    // long for a Unix socket.
+    name.prepend(QStringLiteral("/tmp/"));
+#endif
+    FixtureEditorLink::setServerName(name);
+    auto realAgain = qScopeGuard([]() { FixtureEditorLink::setServerName(QString()); });
+
+    const QStringList without = openWindowItems(m_app);     // nobody answers
+    QVERIFY(without.filter("Fixture Editor").isEmpty());
+
+    QMutex lock;
+    WindowListServer::List open;
+    QList<int> shown;
+    QThread thread;
+    QObject there;
+    there.moveToThread(&thread);
+    thread.start();
+    WindowListServer *server = nullptr;
+    bool listening = false;
+    QMetaObject::invokeMethod(&there, [&]() {
+        server = new WindowListServer([&]() { QMutexLocker l(&lock); return open; },
+                                      [&](int id) { QMutexLocker l(&lock); shown << id; });
+        listening = server->listen(name);
+    }, Qt::BlockingQueuedConnection);
+    auto stop = qScopeGuard([&]() {
+        QMetaObject::invokeMethod(&there, [&]() { delete server; }, Qt::BlockingQueuedConnection);
+        thread.quit();
+        thread.wait();
+    });
+    QVERIFY(listening);
+    const auto shownNow = [&]() { QMutexLocker l(&lock); return shown; };
+    const auto editorItems = [this]() {
+        openWindowItems(m_app);
+        QList<QAction *> out;
+        foreach (QAction *a, m_app->m_windowOpen)
+            if (a->text().startsWith("Fixture Editor"))
+                out << a;
+        return out;
+    };
+
+    // Open with nothing in it: itself.
+    QList<QAction *> items = editorItems();
+    QCOMPARE(items.size(), 1);
+    QCOMPARE(items.at(0)->text(), QString("Fixture Editor"));
+    items.at(0)->trigger();
+    QTRY_COMPARE(shownNow(), QList<int>({ 0 }));
+
+    // A line for each definition, by name; picked, that one is asked for.
+    {
+        QMutexLocker l(&lock);
+        open << qMakePair(4, QStringLiteral("Chauvet Hurricane")) << qMakePair(7, QStringLiteral("Martin MAC & Co"));
+    }
+    items = editorItems();
+    QCOMPARE(items.size(), 2);
+    QCOMPARE(items.at(0)->text(), QStringLiteral("Fixture Editor — Chauvet Hurricane"));
+    QCOMPARE(items.at(1)->text(), QStringLiteral("Fixture Editor — Martin MAC && Co"));
+    items.at(1)->trigger();
+    QTRY_COMPARE(shownNow(), QList<int>({ 0, 7 }));
+
+    // Gone (quit, or crashed): no line, and no wait.
+    QMetaObject::invokeMethod(&there, [&]() { delete server; server = nullptr; }, Qt::BlockingQueuedConnection);
+    QElapsedTimer clock;
+    clock.start();
+    QVERIFY(editorItems().isEmpty());
+    QVERIFY2(clock.elapsed() < 150, qPrintable(QString::number(clock.elapsed())));
 }
 
 /* Functions has no tab ("I keep hitting it by mistake instead of

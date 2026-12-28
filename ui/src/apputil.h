@@ -102,8 +102,10 @@ namespace AppUtil
      * matched no installed desktop file at all. The window icon is built from
      * the hicolor PNGs at every size, not one 96px picture scaled about.
      *
-     * macOS is left alone: setting an application-wide icon there replaces
-     * the bundle's .icns in the Dock.
+     * On macOS an application-wide icon replaces the bundle's .icns in the
+     * Dock and the app switcher, so only a program that ships a Dock picture
+     * (":/dockicon/<name>.png") sets one: the Fixture Editor, which lives in
+     * qlcconsole.app and otherwise looked like a second qlcconsole.
      */
     void setApplicationIdentity(const QString &name);
 

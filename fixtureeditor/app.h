@@ -22,6 +22,8 @@
 
 #include <QMainWindow>
 #include <QDir>
+#include <QList>
+#include <QPair>
 
 class QLCFixtureDef;
 class QLCChannel;
@@ -55,6 +57,12 @@ public:
      * @param path The file path to open
      */
     void loadFixtureDefinition(const QString& path);
+
+    /** Every definition open here, for qlcconsole's Window menu: an id that
+     *  stays its own while it is open, and "Manufacturer Model". */
+    QList<QPair<int, QString>> openDefinitions() const;
+    /** In front, on the definition with @p id (0, or closed since: as it is). */
+    void showDefinition(int id);
 
     /** Opened by qlcconsole for one file (--close-when-done): quit once no
      *  fixture is open any more -- its window closed, or its repair

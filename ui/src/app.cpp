@@ -108,6 +108,7 @@
 #include "inputpatch.h"
 #include "virtualconsole.h"
 #include "fixturemanager.h"
+#include "fixtureeditorlink.h"
 #include "dmxdumpfactory.h"
 #include "showmanager.h"
 #include "show.h"
@@ -4755,7 +4756,12 @@ void App::initMenuBar()
     /* Effects live in Build ▸ Effects (Q68); no Window item for them, which
        only jumped to that tab (Q97). */
     EffectDesigner::plugIntoWorkbench();
-    windowMenu->addSeparator();
+    /* Then every other window that is open, between these two lines
+       (listOpenWindows()): "when we open a sub window .. that should be
+       listed under windows?" */
+    m_windowOpenSeparator = windowMenu->addSeparator();
+    m_windowOpenSeparator->setVisible(false);
+    m_windowOpenEnd = windowMenu->addSeparator();
     m_windowDockMenu = windowMenu->addMenu(tr("Put Back in Main Window"));
     m_windowDockAll = windowMenu->addAction(tr("Put All Back in Main Window"));
     connect(m_windowDockAll, &QAction::triggered, this, &App::reattachAllContexts);
@@ -4779,6 +4785,7 @@ void App::initMenuBar()
             w->showMinimized();
     });
     connect(windowMenu, &QMenu::aboutToShow, this, &App::updateWindowMenu);
+    connect(windowMenu, &QMenu::aboutToShow, this, &App::listOpenWindows);
     updateWindowJumps();
     updateWindowMenu();
 
@@ -9233,6 +9240,80 @@ void App::updateWindowMenu()
                                                   : tr("Move %1 to Its Own Window").arg(label));
         m_windowBreakOut->setEnabled(idx >= 0 || focusedPane() != nullptr);
     }
+}
+
+/** Whether @p w is a window someone opened and may be looking for: on the
+ *  screen (or minimized), with a name, and no menu, tooltip or overlay. */
+static bool isListedWindow(const QWidget *w)
+{
+    switch (w->windowType())
+    {
+        case Qt::Window:
+        case Qt::Dialog:
+        case Qt::Tool:
+            return w->isVisible() && !w->windowTitle().isEmpty()
+                   && !w->testAttribute(Qt::WA_DontShowOnScreen);
+        default:
+            return false;
+    }
+}
+
+void App::listOpenWindows()
+{
+    if (m_windowMenu == nullptr || m_windowOpenEnd == nullptr)
+        return;
+    qDeleteAll(m_windowOpen);
+    m_windowOpen.clear();
+
+    const auto add = [this](const QString &title) {
+        // A name is a name: no "[*]", and an "&" in it is not a shortcut.
+        QString text = title;
+        text.remove(QStringLiteral("[*]"));
+        text = fontMetrics().elidedText(text.trimmed(), Qt::ElideMiddle, 420);
+        QAction *a = new QAction(text.replace(QLatin1Char('&'), QStringLiteral("&&")), this);
+        a->setObjectName(QStringLiteral("windowOpen"));
+        m_windowMenu->insertAction(m_windowOpenEnd, a);
+        m_windowOpen << a;
+        return a;
+    };
+
+    /* Not the main window, nor what has an item of its own above: a tab in
+       its own window, and the Rig Overview. */
+    const Monitor *plot = Monitor::instance();
+    QList<QWidget *> windows;
+    foreach (QWidget *w, QApplication::topLevelWidgets())
+        if (w != this && isListedWindow(w) && qobject_cast<DetachedContext *>(w) == nullptr
+            && (plot == nullptr || w != plot->stageOverviewWindow()))
+            windows << w;
+    std::sort(windows.begin(), windows.end(), [](const QWidget *a, const QWidget *b) {
+        return a->windowTitle().localeAwareCompare(b->windowTitle()) < 0;
+    });
+    foreach (QWidget *w, windows)
+    {
+        QAction *a = add(w->windowTitle());
+        a->setCheckable(true);
+        a->setChecked(w->isActiveWindow());
+        QPointer<QWidget> window(w);
+        connect(a, &QAction::triggered, this, [window]() {
+            if (window.isNull() || !window->isVisible())
+                return;     // closed while the menu was open
+            window->setWindowState(window->windowState() & ~Qt::WindowMinimized);
+            window->show();
+            window->raise();
+            window->activateWindow();
+        });
+    }
+
+    /* The Fixture Editor: another program, so it says what it has open. */
+    const FixtureEditorLink::State editor = FixtureEditorLink::ask();
+    if (editor.running && editor.open.isEmpty())
+        connect(add(tr("Fixture Editor")), &QAction::triggered, this,
+                [editor]() { FixtureEditorLink::show(editor, 0); });
+    for (const FixtureEditorLink::Definition &def : editor.open)
+        connect(add(tr("Fixture Editor — %1").arg(def.name)), &QAction::triggered, this,
+                [editor, def]() { FixtureEditorLink::show(editor, def.id); });
+
+    m_windowOpenSeparator->setVisible(!m_windowOpen.isEmpty());
 }
 
 #define SETTINGS_SHIFT_CLICK_BREAKS_OUT "workspace/shiftClickBreaksOut"

@@ -487,6 +487,8 @@ public:
     /** ⇧⌘R: open it -- or, when it is the window in front, close it. Open
      *  behind others, it is brought forward rather than shut unseen. */
     void toggleStageOverview();
+    /** The Rig Overview's window; null while it is closed. */
+    const QWidget *stageOverviewWindow() const;
     /** Rig Overview saved views (named cameras, saved with the show). */
     /** The patch problems the DMX overlay outlines: fixture -> (colour, what). */
     QHash<quint32, QPair<QColor, QString> > patchProblems() const;

@@ -535,6 +535,12 @@ QString QLCFixtureEditor::fileName() const
     return m_fileName;
 }
 
+QString QLCFixtureEditor::definitionName() const
+{
+    const QString name = QString("%1 %2").arg(m_fixtureDef->manufacturer(), m_fixtureDef->model()).trimmed();
+    return name.isEmpty() ? tr("New Fixture") : name;
+}
+
 bool QLCFixtureEditor::modified() const
 {
     return m_modified;
