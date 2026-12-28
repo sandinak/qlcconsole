@@ -58,7 +58,17 @@ void ShowTreeView::addMoveRows(QTreeWidgetItem *cueItem, quint32 cueId, const QB
         {
             it->setText(SetsCol, QStringLiteral("\u25cf"));
             it->setTextAlignment(SetsCol, Qt::AlignCenter);
-            tip = tr("A target this cue moves: %1. The cues after it follow, until one moves it again.").arg(what);
+            tip = tr("A target this cue moves: %1. The cues after it follow, until one moves it again.").arg(what)
+                  + QLatin1Char('\n') + followersText(cueId, m.target);
+            // A move that matters to lighting has a beam and says whose; one
+            // that only changes the stage says so, quietly.
+            const QStringList who = m_st->targetFollowers(cueId, m.target);
+            if (!who.isEmpty())
+                it->setIcon(InfoCol, ItemIcons::beamIcon());
+            it->setText(LooksCol, who.isEmpty() ? tr("no lights follow") : who.join(QStringLiteral(", ")));
+            it->setToolTip(LooksCol, followersText(cueId, m.target));
+            if (who.isEmpty())
+                it->setForeground(LooksCol, grey);
         }
         else
         {
@@ -222,9 +232,10 @@ QWidget *ShowTreeView::makeMovePage(QWidget *parent)
             m_tree->setCurrentItem(item);
     });
     connect(m_doc, &Doc::modeChanged, m_movePage, [this]() {
-        m_moveText->setText(moveText(m_moveView->cueId(), m_moveView->picked()));
+        if (m_moveView->cueId() != invalidId())
+            m_moveText->setText(moveText(m_moveView->cueId(), m_moveView->picked()) + QLatin1Char(' ')
+                                + followersText(m_moveView->cueId(), m_moveView->picked()).toHtmlEscaped());
         m_moveTo->setEnabled(m_moveView->canDrag());
-        m_layerTracksText->setText(moveText(m_layerTracks->cueId(), m_layerTracks->picked()));
     });
     return m_movePage;
 }
@@ -267,7 +278,7 @@ void ShowTreeView::showMovePage(quint32 cueId, quint32 targetId)
 {
     const StageTarget *t = m_doc->monitorProperties()->stageTarget(targetId);
     m_moveTitle->setText(tr("%1 in cue %2").arg(t != nullptr ? t->name() : QString(), m_st->cueTitle(cueId)));
-    m_moveText->setText(moveText(cueId, targetId));
+    m_moveText->setText(moveText(cueId, targetId) + QLatin1Char(' ') + followersText(cueId, targetId).toHtmlEscaped());
     m_moveView->setMove(cueId, targetId);
     m_moveTo->setText(t == nullptr ? QString()
                                    : m_st->targetMoveText(
@@ -276,25 +287,38 @@ void ShowTreeView::showMovePage(quint32 cueId, quint32 targetId)
     m_pages->setCurrentWidget(m_movePage);
 }
 
-void ShowTreeView::showLayerTracks(quint32 cueId, quint32 layerId)
+void ShowTreeView::showLayerMoves(quint32 cueId, quint32 layerId)
 {
-    quint32 pick = invalidId();
-    // Nothing moved here is what most cues are, and quick to know.
-    const QList<ShowTreeController::TargetMove> moves =
-        layerId == invalidId() ? QList<ShowTreeController::TargetMove>() : m_st->cueTargetMoves(cueId);
-    if (!moves.isEmpty())
+    QStringList lines;
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    const QSet<quint32> subjects = mp == nullptr || layerId == invalidId() ? QSet<quint32>()
+                                                                          : m_st->targetsFollowedBy(cueId, layerId);
+    if (!subjects.isEmpty())
     {
-        const QSet<quint32> aims = m_st->targetsAimedAt(cueId, layerId);
-        // The one picked before while it still applies, else the first.
-        for (const ShowTreeController::TargetMove &m : moves)
-            if (aims.contains(m.target) && (pick == invalidId() || m.target == m_layerTracks->picked()))
-                pick = m.target;
+        // As recorded: a board's fader or a drag may be trying it elsewhere.
+        BlockingScope recorded(MonitorProperties::defaultBlocking());
+        for (const ShowTreeController::TargetMove &m : m_st->cueTargetMoves(cueId))
+        {
+            const StageTarget *t = mp->stageTarget(m.target);
+            // A move tracked in: it is there already, nothing swings here.
+            if (t == nullptr || !m.own || !subjects.contains(m.target))
+                continue;
+            lines << tr("On %1, going to %2 in this cue.")
+                         .arg(QStringLiteral("<a href=\"move:%1:%2\">%3</a>")
+                                  .arg(cueId).arg(m.target).arg(t->name().toHtmlEscaped()),
+                              m_st->targetPlaceText(m.target, ShowTreeController::targetState(t, m.blocking))
+                                  .toHtmlEscaped());
+        }
     }
-    const bool on = pick != invalidId();
-    m_layerTracks->setVisible(on);
-    m_layerTracksText->setVisible(on);
-    m_layerTracks->setMove(on ? cueId : invalidId(), pick);
-    m_layerTracksText->setText(on ? moveText(cueId, pick) : QString());
+    m_layerMoves->setVisible(!lines.isEmpty());
+    m_layerMoves->setText(lines.join(QStringLiteral("<br>")));
+}
+
+QString ShowTreeView::followersText(quint32 cueId, quint32 targetId) const
+{
+    const QStringList who = m_st->targetFollowers(cueId, targetId);
+    return who.isEmpty() ? tr("No light in this cue follows it: only the stage changes.")
+                         : tr("Lights that follow it in this cue: %1.").arg(who.join(QStringLiteral(", ")));
 }
 
 void ShowTreeView::goToMove(const QString &link)
