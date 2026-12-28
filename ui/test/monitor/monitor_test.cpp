@@ -4006,7 +4006,7 @@ void Monitor_Test::theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt()
     rig.parent.show();
     QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
     const quint32 firstId = rig.fxi->id(), otherId = other->id();
-    const QPointF firstPos = rig.item->pos();
+    const QVector3D firstPlace = props->fixturePosition(firstId, 0, 0);
     const int undoBefore = rig.gv->m_moveUndo.size();
 
     auto editorTitle = []() {
@@ -4078,13 +4078,26 @@ void Monitor_Test::theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt()
         if (qFuzzyCompare(rig.gv->viewScale(), z0)) { why = "the plot did not zoom"; return; }
         rig.gv->resetViewZoom();            // and back, so the other fixture is in view
         // Touching: a drag on the fixture, a Delete, a double click, move nothing.
+        // (Where the light is on the plot, taken now: a plot still finding its
+        // size as the window opens refits every light, which is no drag.)
+        for (int i = 0; i < 5; ++i)
+            QApplication::processEvents();
+        const QPointF firstPos = rig.item->pos();
+        const QSize plotSize = rig.gv->size();
         const QPoint at = rig.gv->mapFromScene(rig.item->iconCentreScene());
         QTest::mousePress(rig.gv->viewport(), Qt::LeftButton, Qt::NoModifier, at);
         QTest::mouseMove(rig.gv->viewport(), at + QPoint(80, 40));
         QTest::mouseRelease(rig.gv->viewport(), Qt::LeftButton, Qt::NoModifier, at + QPoint(80, 40));
         rig.item->setSelected(true);
         QTest::keyClick(rig.gv->viewport(), Qt::Key_Delete);
-        if (rig.item->pos() != firstPos) { why = "the fixture was dragged"; return; }
+        const QVector3D place = props->fixturePosition(firstId, 0, 0);
+        if (place != firstPlace || (rig.gv->size() == plotSize && rig.item->pos() != firstPos))
+        {
+            why = QStringLiteral("the fixture was dragged: %1,%2 mm to %3,%4; %5,%6 px to %7,%8")
+                      .arg(firstPlace.x()).arg(firstPlace.y()).arg(place.x()).arg(place.y())
+                      .arg(firstPos.x()).arg(firstPos.y()).arg(rig.item->pos().x()).arg(rig.item->pos().y());
+            return;
+        }
         if (!rig.gv->m_fixtures.contains(firstId)) { why = "the fixture was deleted"; return; }
         step1Ok = true;
         QTimer::singleShot(200, step2);
