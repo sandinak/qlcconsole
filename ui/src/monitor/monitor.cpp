@@ -1145,7 +1145,7 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
         footer->setPalette(pal);
     }
     // Its labels, readable on the dark bar: a light theme's own text is black.
-    const QString onDark = QStringLiteral("QLabel { color: #dcdcdc; }");
+    const QString onDark = QStringLiteral("QLabel { color: #dcdcdc; }");  // colour-ok: the bar is dark in every theme
     auto label = [footer, onDark](const QString &text) {
         QLabel *l = new QLabel(text, footer);
         l->setStyleSheet(onDark);
