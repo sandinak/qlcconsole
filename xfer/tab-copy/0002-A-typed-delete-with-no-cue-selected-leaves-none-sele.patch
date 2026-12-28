@@ -1,0 +1,186 @@
+From 9013468cb52440d4ad06699b4fa46e27156f24e2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 20:30:58 +0000
+Subject: [PATCH] A typed delete with no cue selected leaves none selected
+
+`delete 3` with nothing, a production or the cue list's own row selected
+moved the selection to the list's first cue: "the next one left" was
+counted from no cue. The next line typed then changed that cue. The
+selection stays as it was; with the deleted cue selected it still goes to
+the next one.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hxdrhuThgnZ9xNcNCG
+---
+ CHANGELOG.md                               |  2 +-
+ docs/dev/TEST_MAP.md                       |  2 +-
+ engine/src/showtreecommand.cpp             |  7 ++--
+ engine/test/commandtab/commandtab_test.cpp | 43 ++++++++++++++++++++++
+ engine/test/commandtab/commandtab_test.h   |  1 +
+ ui/test/typeorclick/typeorclick_test.cpp   | 22 +++++++++++
+ ui/test/typeorclick/typeorclick_test.h     |  1 +
+ 7 files changed, 73 insertions(+), 5 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 35448cd0..a0ddb210 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -46,7 +46,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ - **0.7: Blocking can be switched off for a show** (the owner's ask 2026-12-27: "probably should be a global on/off somewhence .. if someone doesnt' need it it doesn't need to appear"): it is a feature in **View ▸ Workspace ▸ Tabs & Features…**, off in a new show and on in one that already uses it. Off, it is nowhere to be seen; a cue that names a blocking still plays it. `AppViews_Test::aNewShowStartsWithoutBlocking`, `ShowTreeView_Test::blockingOffIsAwayButStillPlays`.
+ - **0.7: drag a cue's layers into order on its page**, as in the tree: a line shows where the layer lands, ⌥ copies it. `ShowTreeView_Test::theCuePagesLayersAreReorderedByDragging`.
+ - **0.7: Tab on the command line lists what can come next** (owner's ask 2026-12-27: "tab complete will need to be fairly intelligent and useful for cli to really become awesome"): press **Tab** and a list opens over the line, in the Show Tree and in Build, with only what fits there, likeliest first (the cue's own layers, the palettes picked lately, cues from the selected one on), each with its icon and what it means: a palette's colour, a cue's name and song, what a layer plays now. It stays with the line as you type; **Tab** and **⇧Tab** step through it, **↑ ↓** mark one and **Tab** takes it, a click takes one, **Esc** puts back what you typed, and **Enter** always runs the line as it stands. Any part of a name finds it (`wash` finds *Truss Wash*, `cue scream` that song's cues) and so does one with a slip; under the choices it says what else can be typed and how the command goes on. `colour …` with layers selected completes too, which it never did. What a command takes is read from the text `help` shows for it, so a new command completes by itself, and a test fails when one doesn't; about 700 lines written for one command each are gone. On a big show a Tab took 145 ms (up to 377) and now takes 7 (up to 17), in a debug build. `CommandTab_Test` (engine/test/commandtab), `CommandList_Test` (ui/test/commandlist); help in [Show Tree](docs/features/show-tree.md#tab-completion).
+-- **0.7: Tab lists the cues whatever is selected** (the owner's report 2026-12-28: "when I copy cue {tab} I get no expansion for existing cues"): `copy cue ` and Tab offered only *to* unless a cue or its list was selected. Now every cue is there with nothing, a production or a hit selected too, sub-cues among them, after `copy`, `copy times`, `copy layer … from`, `move`, `dup`, `swap`, `replace … with …`, `delete` and `cue`, before and after `to`, and the line runs from there. After `to` or `with` the one being copied, moved or swapped is left out, for lists, productions, songs and hits as well; `swap ` has the cues before the lights; what is selected needs no name, and Tab goes on with it too (`copy times to`, `copy list to`, `copy song to`, `move cue after`); `swap 1.0.1 with 1.0.5` and `move cue 1.0.1 after cue 1.0.5` are read. A list with nothing in it says why. `CommandTab_Test::cuesWhateverIsSelected`, `::fromAndToOfACopy`. [Tab completion](docs/features/show-tree.md#tab-completion).
++- **0.7: Tab lists the cues whatever is selected** (the owner's report 2026-12-28: "when I copy cue {tab} I get no expansion for existing cues"): `copy cue ` and Tab offered only *to* unless a cue or its list was selected. Now every cue is there with nothing, a production or a hit selected too, sub-cues among them, after `copy`, `copy times`, `copy layer … from`, `move`, `dup`, `swap`, `replace … with …`, `delete` and `cue`, before and after `to`, and the line runs from there. After `to` or `with` the one being copied, moved or swapped is left out, for lists, productions, songs and hits as well; `swap ` has the cues before the lights; what is selected needs no name, and Tab goes on with it too (`copy times to`, `copy list to`, `copy song to`, `move cue after`); `swap 1.0.1 with 1.0.5` and `move cue 1.0.1 after cue 1.0.5` are read. A list with nothing in it says why. A cue deleted by its number with no cue selected leaves none selected (the first cue was, and the next line typed changed it). `CommandTab_Test::cuesWhateverIsSelected`, `::fromAndToOfACopy`. [Tab completion](docs/features/show-tree.md#tab-completion).
+ - **0.7: What Wins, on the Help menu** (asked 2026-12-23: "document .. precedence thru the entire workflow .. that's a good thing to learn"): one page, [What wins](docs/features/what-wins.md), with one chart: the Simple Desk at the top, then Park and the focus tools, override hits and effects, the cues, and what is left over; what the Grand Master, Blackout, Blind and STOP ALL do to the winner; and what may reach a light, a curtain, a laser, a flame or a cannon in Design, Rehearsal and Operate. **Why is this on?** links to it, and Lesson 3.9 has the short version. `Precedence_Test` plays every source against every other on one light and holds the page to it.
+ - **0.7: another app on the X-Touch is named in the footer, and the board comes back when it quits** (his ask 2026-12-23: Logic Pro opened and closed "impacted the xtouch .. we should flag in the footer"): the yellow surfaces chip names the app (*⚠ X-Touch · Logic Pro*), where only its tooltip did. When Logic really connects to the board, not only runs, a line says so. When it quits, the board's lights, names and motor faders are sent again by themselves (it was **Send to Board Again** by hand). Help: control-surfaces.md "A DAW on the same computer". `SurfaceSim_Test::anotherAppTakingTheXTouchIsSeenAndUndone`, `::anUnknownAppOnTheXTouchIsSaidOnce`, `InputDeviceNotices_Test::anotherAppOnABoardIsSaid`, `SurfaceMap_Test::aDawRunningTurnsTheChipYellow`.
+ - **0.7: something locked on the plot still opens, with Edit Anyway** (his ask 2026-12-23: "even if locked .. I can select it .. and the editor should open"): a click selects a thing on a locked layer (or a locked light) and a double-click opens its editor, where before both went through it to what was under. The editor greys its position, turn and size (for a light, only where it hangs), says above **OK** what holds it (its own lock, its layer's by name, or the whole plot's), and **Edit Anyway…** asks, then frees them in that window only; every lock stays as it was. The same for trusses, booms, stands, towers, decks, scenery, hangers, images, targets, stage lines and Fixture Properties. Dragging on the plot is held as before. Fixture Properties, and every editor under a layer's or the plot's lock, used to change a locked thing without a word. Help: lighting-studio.md "Locks". `Monitor_Test::aLockedThingIsPickedAndOpens`, `::aLockedEditorSaysSoAndEditsAnyway`, `::aLockedLightAndStageLineEditAnyway`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 8a8aaed6..b940abf8 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3576,7 +3576,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Duplicate on a layer is its cue | The menu, ⌘D and typed dup make the same cue; + Cue is offered by all three in a tracking list | **ShowTreeView_Test::duplicateOnALayerIsItsCue**, **::duplicateInATrackingListOffersAddCue** (ui/test/showtreeview) | none | covered | medium | UX-92 |
+ | Mnew | Tab offers what the command takes there, likeliest first | A form of `help`'s text read for what may come next, alternative by alternative; every example of every word in the table walked, each part offered or typed; the cue's own layers first, attributes after lights with what they are now, recent palettes first, cues from the selected one on with their names, `colour …` for the layers selected; a name by any word in it or a slip away; Tab round both ways; an item clicked put in the line, and nothing where it can't stand | **CommandTab_Test** (engine/test/commandtab), **ShowTree_Test::commandLineCompletesEveryWord** (engine/test/showtree) | none | covered | high | A word added to `ShowTreeCommand::words()` with no form Tab can read fails `everyCommandCompletes` |
+ | Mnew | The list Tab opens over a command line | Nothing until Tab; over the line, in the window, with icon, meaning, what else can be typed and how the command goes on; follows the line, typed or set; Tab, ⇧Tab, ↑ ↓, Tab on the one marked, a click, Esc, Enter; a word in the middle; what it says when nothing fits; the keyboard stays in the line; under a line at the window's top | **CommandList_Test** (ui/test/commandlist), **ShowTreeView_Test::theCommandLine** (ui/test/showtreeview) | none | covered | medium | The look on macOS is by eye |
+-| Mnew | Tab lists the show's cues whatever is selected | With nothing, a production, a list, a cue, a sub-cue, a hit or the hits selected, every cue of the main list after `copy cue`, `copy times`, `copy layer … from`, `dup`, `move … after`, `swap … with`, `replace … with …`, `delete` and `cue`, on the from and the to side, and the whole line runs from there; never the one being copied, moved or swapped; the selected cue, list, song, production or layer without its name (`copy times to`, `move cue after`); lists, productions, songs, hits and layers on both sides; which list the cues are of, and why when nothing can be listed | **CommandTab_Test::cuesWhateverIsSelected, ::fromAndToOfACopy, ::nothingToListSaysWhy** (engine/test/commandtab), **CommandList_Test::cuesWithNothingSelected** (ui/test/commandlist) | none | covered | high | A slot added to a command that lists cues only while one is selected fails it |
++| Mnew | Tab lists the show's cues whatever is selected | With nothing, a production, a list, a cue, a sub-cue, a hit or the hits selected, every cue of the main list after `copy cue`, `copy times`, `copy layer … from`, `dup`, `move … after`, `swap … with`, `replace … with …`, `delete` and `cue`, on the from and the to side, and the whole line runs from there; never the one being copied, moved or swapped; the selected cue, list, song, production or layer without its name (`copy times to`, `move cue after`); lists, productions, songs, hits and layers on both sides; which list the cues are of, and why when nothing can be listed; a cue deleted so leaves no cue selected | **CommandTab_Test::cuesWhateverIsSelected, ::fromAndToOfACopy, ::nothingToListSaysWhy, ::aDeleteLeavesNoCueSelected** (engine/test/commandtab), **CommandList_Test::cuesWithNothingSelected** (ui/test/commandlist), **TypeOrClick_Test::aDeleteWithNoCueSelected** (ui/test/typeorclick) | none | covered | high | A slot added to a command that lists cues only while one is selected fails it |
+ | Mnew | Cue page settings, typed | blocking, fast, mix, venuefocus, anchor on the cues selected or named, one undo step, off again, "already so" said; what a hit, a sub-cue or a show without any can't have is said; crew calls keep the part not typed; override and Sub GO on hits | **ShowTreeCues_Test::pageSettingsTyped**, **::pageSettingsSayWhatTheyCannotDo**, **::crewCallsTyped**, **::hitSettingsTyped**, **::tabOffersThePageSettings** (engine/test/showtreecues) | none | covered | high | UX-92 |
+ | Mnew | List, song, production and hit folder settings, typed | The list's Mode and timecode, its note and its song's, the production's name and numbering, each one undo step, "already" said; a cue's note that begins "list" stays a note; a level and a cue's hits renumbered; a hit folder made, renamed, deleted with its hits moved up; a hit called "folder one" is still that hit | **ShowTreeCues_Test::listAndProductionSettingsTyped**, **::levelsAndHitsRenumberedTyped**, **::hitFoldersTyped**, **::whatTheMouseDidToSongsAndHits** (engine/test/showtreecues) | none | covered | medium | UX-92 |
+ | Mnew | Layer menu, typed | bring and starthere play as before and say which cues lost it; split and merge by name or selection; cut then paste moves; tidy plays as before; replay changes nothing | **ShowTreeCues_Test::bringAndStartHereTyped**, **::splitAndMergeTyped**, **::cutTidyAndReplayTyped** (engine/test/showtreecues) | none | covered | high | UX-92 |
+diff --git a/engine/src/showtreecommand.cpp b/engine/src/showtreecommand.cpp
+index 6d20d5bc..db816efe 100644
+--- a/engine/src/showtreecommand.cpp
++++ b/engine/src/showtreecommand.cpp
+@@ -4396,8 +4396,8 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+         {
+             res.message = res.message.isEmpty() ? tr("deleted %1").arg(cuesText(cues))
+                                                 : res.message + QStringLiteral(", ") + cuesText(cues);
+-            // The selection stays; its own cue going, the next one left (else
+-            // the one before) -- a sub-cue's cue when all of its go.
++            // The selection stays, no cue as well; its own cue going, the next
++            // one left (else the one before) -- a sub-cue's cue when all of its go.
+             QList<quint32> order;
+             int at = -1;
+             const quint32 upCue = list->isSubCues() ? list->subOf : invalidId();
+@@ -4422,7 +4422,8 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+                         return ids.at(k);
+                 return invalidId();
+             };
+-            const bool stays = at >= 0 && !cues.contains(ctx.cue) && !cues.contains(upCue);
++            const bool stays = ctx.cue == invalidId() ? m_st->cueList(ctx.list) != nullptr
++                                                      : at >= 0 && !cues.contains(ctx.cue) && !cues.contains(upCue);
+             if (!stays)
+             {
+                 quint32 to = cues.contains(upCue) ? invalidId() : left(order, at);
+diff --git a/engine/test/commandtab/commandtab_test.cpp b/engine/test/commandtab/commandtab_test.cpp
+index 54615ab1..d8094d5e 100644
+--- a/engine/test/commandtab/commandtab_test.cpp
++++ b/engine/test/commandtab/commandtab_test.cpp
+@@ -744,4 +744,47 @@ void CommandTab_Test::nothingToListSaysWhy()
+     QVERIFY(!first.run("copy cue 1 to 2", none).ok);
+ }
+ 
++/* `delete 3` with no cue selected: none is after it, either. The first cue
++   was, and the next line typed would have changed it. */
++void CommandTab_Test::aDeleteLeavesNoCueSelected()
++{
++    for (const char *selected : { "nothing", "production", "list" })
++        for (const char *line : { "delete 3", "delete cue 3", "delete 1", "delete 3 thru 4", "delete 1 thru 4", "delete 2.1" })
++        {
++            Doc doc(this);
++            twoProductions(&doc);
++            ShowTreeController *st = doc.showTree();
++            ShowTreeCommand cmd(&doc, st);
++            Cmd::Context on;
++            if (QString(selected) != "nothing")
++                on.production = st->productions().first().id;
++            if (QString(selected) == "list")
++                on.list = st->mainList(on.production);
++            const QString at = QString("%1, with %2 selected: ").arg(line, selected);
++            const Cmd::Result r = cmd.run(line, on);
++            QVERIFY2(r.ok, qPrintable(at + r.message));
++            QVERIFY2(r.keepSelection, qPrintable(at + "the selection goes elsewhere"));
++            QVERIFY2(r.context.cue == invalidId(), qPrintable(at + "a cue is selected"));
++            // A line for the cue selected has none to change.
++            QVERIFY2(!cmd.run("fade 9", r.context).ok, qPrintable(at + "fade 9"));
++        }
++
++    // The cue selected goes: the next one, as ever. Another goes: it stays.
++    Doc doc(this);
++    twoProductions(&doc);
++    ShowTreeController *st = doc.showTree();
++    ShowTreeCommand cmd(&doc, st);
++    Cmd::Context on;
++    on.production = st->productions().first().id;
++    on.list = st->mainList(on.production);
++    const QList<Cue> cues = st->cueList(on.list)->cues;
++    on.cue = cues.at(1).id;
++    Cmd::Result r = cmd.run("delete 1", on);
++    QVERIFY(r.ok && r.keepSelection);
++    QCOMPARE(r.context.cue, cues.at(1).id);
++    r = cmd.run("delete 2", on);
++    QVERIFY(r.ok && !r.keepSelection);
++    QCOMPARE(r.context.cue, cues.at(2).id);
++}
++
+ QTEST_GUILESS_MAIN(CommandTab_Test)
+diff --git a/engine/test/commandtab/commandtab_test.h b/engine/test/commandtab/commandtab_test.h
+index d393bb56..2d251a08 100644
+--- a/engine/test/commandtab/commandtab_test.h
++++ b/engine/test/commandtab/commandtab_test.h
+@@ -62,6 +62,7 @@ private slots:
+     /** Both sides of every copy: what there is, less what is copied. */
+     void fromAndToOfACopy();
+     void nothingToListSaysWhy();
++    void aDeleteLeavesNoCueSelected();
+ 
+ private:
+     QStringList names(const QString &line, int most = 100) const;
+diff --git a/ui/test/typeorclick/typeorclick_test.cpp b/ui/test/typeorclick/typeorclick_test.cpp
+index 0765b7d2..3fe28628 100644
+--- a/ui/test/typeorclick/typeorclick_test.cpp
++++ b/ui/test/typeorclick/typeorclick_test.cpp
+@@ -688,6 +688,28 @@ void TypeOrClick_Test::theJogStepsTheCue()
+     QVERIFY(!clicks->step(1));
+ }
+ 
++/* A cue deleted by its number with none selected: none is after it, so the
++   next line has no cue to change. */
++void TypeOrClick_Test::aDeleteWithNoCueSelected()
++{
++    QTreeWidget *tree = m_view->tree();
++    for (int row = 0; row < 2; ++row)
++    {
++        // Nothing at all, then the cue list's own row.
++        tree->clearSelection();
++        tree->setCurrentItem(nullptr);
++        if (row == 1)
++            QVERIFY(m_view->selectNode(m_list));
++        const quint32 before = m_view->currentId();
++        const int cues = int(m_st->cueList(m_list)->cues.count());
++        QVERIFY2(m_view->runCommand(row == 0 ? "delete 1.0.4" : "delete cue 1.0.5"), qPrintable(said()));
++        QCOMPARE(int(m_st->cueList(m_list)->cues.count()), cues - 1);
++        QCOMPARE(m_view->currentId(), before);
++        QVERIFY(!m_view->runCommand("fade 9"));
++        QCOMPARE(fadeIns({ "1.0.1", "1.0.2", "1.0.3" }), QString("0 0 4"));
++    }
++}
++
+ void TypeOrClick_Test::aStripsSelectGoesIn()
+ {
+     CommandClicks *clicks = m_view->commandClicks();
+diff --git a/ui/test/typeorclick/typeorclick_test.h b/ui/test/typeorclick/typeorclick_test.h
+index ede917f7..d78a8c0a 100644
+--- a/ui/test/typeorclick/typeorclick_test.h
++++ b/ui/test/typeorclick/typeorclick_test.h
+@@ -67,6 +67,7 @@ private slots:
+     void whatDoesNotFitSaysWhatDoes();
+     void dragsAndDoubleClicksAreAsTheyWere();
+     void theJogStepsTheCue();
++    void aDeleteWithNoCueSelected();
+     void aStripsSelectGoesIn();
+     void notInOperate();
+     void inBuildToo();
+-- 
+2.43.0
+
