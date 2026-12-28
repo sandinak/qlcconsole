@@ -96,7 +96,8 @@ def norm_app(s):
     """An app string as the user reads it."""
     s = s.replace("\\u2026", "…").replace("\\342\\200\\246", "…").replace("...", "…")
     s = s.replace("\\n", " ").replace('\\"', '"').replace("\\\\", "\\")
-    s = s.replace("&&", "\0").replace("&", "").replace("\0", "&")
+    # An & before a space is itself ("Crew & Phones"), not an accelerator.
+    s = re.sub(r"&(?=\S)", "", s.replace("&&", "\0")).replace("\0", "&")
     s = s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
     return re.sub(r"\s+", " ", s).strip()
 

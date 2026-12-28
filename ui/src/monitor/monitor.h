@@ -406,11 +406,14 @@ public:
      *  fixture that's still flashing cancels it early. No-op for an invalid id. */
     void locateFixture(quint32 fxId);
 
-    /** Locate appearance, shared with the Preferences page that sets it.
-     *  Read at flash time so a change applies to the next Locate. */
+    /** Locate appearance (Settings ▸ Editing). Read at flash time so a
+     *  change applies to the next Locate. */
     static QColor locateColor();
     static int    locateIntensity();
     static int    locateFlashes();
+    static void   setLocateColor(const QColor &color);
+    static void   setLocateIntensity(int level);
+    static void   setLocateFlashes(int count);
 
     /** Flash every fixture in @p ids at once -- a group Locate. Public for the
      *  same reason locateFixture() is: Fixtures & Groups and the studio canvas

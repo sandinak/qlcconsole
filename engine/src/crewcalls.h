@@ -48,7 +48,7 @@ struct CrewStation
     bool operator==(const CrewStation &o) const { return id == o.id && name == o.name && token == o.token; }
 };
 
-/** The show's stations, as Show Settings ▸ Crew edits them (applied on OK,
+/** The show's stations, as Settings ▸ Crew & Phones edits them (applied on OK,
  *  CrewCalls::setPlan()). */
 /** The most stations a show has */
 enum { kMaxCrewStations = 24 };
@@ -182,7 +182,7 @@ public:
     void loadXML(QXmlStreamReader &root);
 
 signals:
-    /** The stations changed (Show Settings, a load) */
+    /** The stations changed (Hazards & Crew, a load) */
     void stationsChanged();
     /** A phone came or went, a station stood by */
     void liveChanged();

@@ -96,6 +96,8 @@ public:
 signals:
     /** Control surfaces ▸ Virtual console widgets ▸ Set up…: show the tab. */
     void virtualConsoleRequested();
+    /** Settings, on @p page (AppSettings::pageIds()) */
+    void settingsRequested(const QString &page);
     /** setUpSurface() or patchFeedback() sent the person to Connections: show its tab. */
     void connectionsRequested();
 

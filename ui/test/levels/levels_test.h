@@ -103,7 +103,7 @@ private slots:
     /** Advanced adds no tab and no menu entry: its own rows are greyed
      *  boxes in Settings (and the follow-ups' switch points). */
     void advancedAddsOnlyInsideSettingsAndHelp();
-    /** Settings ▸ Advanced ▸ Engine (Q343): greyed at Standard and never
+    /** Settings ▸ Performance ▸ Engine (Q343): greyed at Standard and never
      *  written there; at Advanced its frame rate and priority are saved for
      *  the next start; a rate that is not a whole number of ms is snapped;
      *  the diagnostics say the frame rate and the universes. */

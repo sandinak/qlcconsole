@@ -501,9 +501,9 @@ void GoGuardUi_Test::pictures()
 
     AppSettings dlg(m_app);
     dlg.show();
-    dlg.resize(dlg.sizeHint());
+    dlg.showPage(QStringLiteral("running"));
     settle(150);
-    QVERIFY(dlg.grab().save(dir + QStringLiteral("/goguard-settings-general.png")));
+    QVERIFY(dlg.grab().save(dir + QStringLiteral("/goguard-settings-running.png")));
 }
 
 int main(int argc, char **argv)

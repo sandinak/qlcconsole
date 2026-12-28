@@ -40,6 +40,7 @@
 #include "showcontrol.h"
 #include "qlcpalette.h"
 #include "chaser.h"
+#include "chaserstep.h"
 #include "track.h"
 #include "show.h"
 #include "scene.h"
@@ -293,6 +294,95 @@ void LastLookEffect_Test::aShowTreeCueTakesItsLightsFromTheHold()
     QCOMPARE(uni->preGMValue(41), uchar(200));      // not in this cue: still held
 
     cues->stop(FunctionParent::master());
+    frames(4);
+    m_doc->setMode(Doc::Design);
+}
+
+/* A timeline whose scenes hold no levels of their own, only looks on groups
+   (all the Show Tree and Build make), straight on a track or inside a cue
+   list. It held nothing: the stage went dark at its end. */
+void LastLookEffect_Test::aTimelineOfGroupLooksHoldsItsLastLook_data()
+{
+    QTest::addColumn<bool>("inCueList");
+    QTest::newRow("on a track") << false;
+    QTest::newRow("in a cue list") << true;
+}
+
+void LastLookEffect_Test::aTimelineOfGroupLooksHoldsItsLastLook()
+{
+    QFETCH(bool, inCueList);
+    QList<Fixture *> lights;
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *f = new Fixture(m_doc);
+        f->setChannels(1);
+        f->setAddress(quint32(40 + i));
+        m_doc->addFixture(f);
+        lights << f;
+    }
+    // On a thread of its own, as in the app.
+    auto frames = [this](int n) {
+        for (int i = 0; i < n; ++i)
+        {
+            std::thread timer([this]() { m_doc->masterTimer()->timerTick(); });
+            timer.join();
+            QCoreApplication::processEvents();
+            m_doc->inputOutputMap()->universes().at(0)->processFaders();
+        }
+    };
+    Universe *uni = m_doc->inputOutputMap()->universes().at(0);
+
+    // A look on a group of the first light, and one on the second by itself.
+    FixtureGroup *group = new FixtureGroup(m_doc);
+    m_doc->addFixtureGroup(group);
+    group->assignFixture(lights.at(0)->id());
+    QLCPalette *dim = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    dim->setValue(200);
+    m_doc->addPalette(dim);
+    Scene *look = new Scene(m_doc);
+    look->addFixtureGroup(group->id());
+    look->addFixture(lights.at(1)->id());
+    look->addPalette(dim->id());
+    m_doc->addFunction(look);
+    QVERIFY(look->values().isEmpty());
+
+    quint32 playedId = look->id();
+    if (inCueList)
+    {
+        Chaser *list = new Chaser(m_doc);
+        list->addStep(ChaserStep(look->id()));
+        list->setDuration(Function::infiniteSpeed());
+        m_doc->addFunction(list);
+        playedId = list->id();
+    }
+    Show *show = new Show(m_doc);
+    m_doc->addFunction(show);
+    Track *track = new Track();
+    show->addTrack(track);
+    ShowFunction *item = track->createShowFunction(playedId);
+    item->setStartTime(0);
+    item->setDuration(60000);
+
+    m_doc->setLastLookEnabled(true);
+    m_doc->setMode(Doc::Operate);
+    show->start(m_doc->masterTimer(), FunctionParent::master());
+    frames(6);
+    QCOMPARE(int(uni->preGMValue(40)), 200);
+    QCOMPARE(int(uni->preGMValue(41)), 200);
+    show->stop(FunctionParent::master());
+    frames(4);
+    QVERIFY(m_doc->lastLook()->isActive());
+    QCOMPARE(int(uni->preGMValue(40)), 200);        // held
+    QCOMPARE(int(uni->preGMValue(41)), 200);
+    QCOMPARE(int(uni->preGMValue(42)), 0);          // not in the timeline
+
+    // Started again it lets go of its own end: nothing plays yet, so dark.
+    item->setStartTime(30000);
+    show->start(m_doc->masterTimer(), FunctionParent::master());
+    frames(4);
+    QVERIFY(!m_doc->lastLook()->isActive());
+    QCOMPARE(int(uni->preGMValue(40)), 0);
+    show->stop(FunctionParent::master());
     frames(4);
     m_doc->setMode(Doc::Design);
 }

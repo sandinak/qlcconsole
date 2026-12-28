@@ -57,7 +57,7 @@ UpdateInstaller::~UpdateInstaller()
 bool UpdateInstaller::safeToInstall(const Doc *doc, QString *why)
 {
     // The show hold first: whatever the show is doing, no update goes in
-    // while it is being finalised and run (Settings > Software Update).
+    // while it is being finalised and run (Settings ▸ Updates & Security).
     QString reason = UpdateChecker::holdReason();
     if (reason.isEmpty() && doc != nullptr)
     {

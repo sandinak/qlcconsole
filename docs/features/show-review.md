@@ -2,7 +2,7 @@
 
 > Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
 
-Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Units**.
+Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Appearance ▸ Units**.
 
 Show Review reads the show and lists what is likely wrong with its
 **design**, each with the place to fix it: two fixtures on the same
@@ -311,7 +311,7 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   while every spotter on its list holds (arms) it
   ([Spotters](fixture-manager.md#spotters)). Errors: a hazard with **no
   spotter** on its list, or one whose spotter has no hold (past the 15th,
-  or gone) — a double-click opens **Show Settings ▸ Hazards**; and a hazard whose
+  or gone) — a double-click opens **Settings ▸ Hazards ▸ Edit…**; and a hazard whose
   list has the **Board operator** while no **Hazard hold** (a Burst) or
   **Hazard arm** (a Running one) is set on this computer — a double-click opens
   **Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards**. An error too: a Hazard hold,

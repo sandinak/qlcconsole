@@ -373,7 +373,7 @@ QString ShowTreeView::hazardBadge(const QList<quint32> &hazards, QString *tip) c
         if (list.isEmpty())
         {
             nobody = true;
-            tips << tr("%1 has no spotter, so it never fires. Give it one in File ▸ Show Settings ▸ Hazards.").arg(hazard);
+            tips << tr("%1 has no spotter, so it never fires. Give it one in Settings ▸ Hazards.").arg(hazard);
             continue;
         }
         for (quint32 s : list)

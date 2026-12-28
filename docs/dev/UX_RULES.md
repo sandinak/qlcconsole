@@ -590,7 +590,7 @@ A controller dropping out or coming back is announced, and warnings, refusals, "
 
 ### UX-54 Remote GO is off until the show allows it
 
-A GO from the phone or web page is refused until Show Settings allow remote GO, and the Operate PIN still applies.
+A GO from the phone or web page is refused until the show allows it (Settings ▸ Crew & Phones), and the Operate PIN still applies.
 
 - **Why:** 2026-11-03 (Q204).
 - **Check:** `appviews_test::aWebGoIsRefusedUntilTheShowAllowsIt`, `appviews_test::aPinKeepsTheShowInOperate` (enforced)
@@ -1187,10 +1187,10 @@ Buttons that wrap to a line of their own start at the left edge, under what they
 
 ### UX-91 Advanced is teal, and says why
 
-The name of a setting that only the Advanced level shows unfolded is teal, its value and control are not, and its mouseover starts "Advanced:" and says what it is for; no tags or badges.
+The name of a setting that only the Advanced level shows unfolded is teal, its value and control are not, and its mouseover starts "Advanced:" and says what it is for; where a whole box is Advanced, its heading is, once. No tags or badges.
 
 - **Why:** 2026-12-27: "we should note what is advanced in the view somehow so it's clear to the user at least on first pass.. also how does a user know what advanced unlocks .. can we have a mouseover?", then of an ADV tag: "adv seems a bit much .. can we use color to denote ?"
-- **Check:** `showtreeview_test::theCuePageSaysWhatIsAdvanced`, `fieldrow_test::anAdvancedNameIsTealInEveryTheme`, `review` (enforced)
+- **Check:** `showtreeview_test::theCuePageSaysWhatIsAdvanced`, `fieldrow_test::anAdvancedNameIsTealInEveryTheme`, `settingswindow_test::whatIsAdvancedSaysSo`, `review` (enforced)
 - **Right:** `Then, in teal; mouseover "Advanced: jump to another cue, or loop back to an earlier one. Folded at Standard (View ▸ Workspace)."`
 - **Wrong:** `Then [ADV]`
 

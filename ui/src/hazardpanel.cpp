@@ -343,7 +343,7 @@ HazardPanel::HazardPanel(Doc *doc, Place place, QWidget *parent)
         connect(firing, &QMenu::aboutToShow, this, [this, firing]() { fillFiringMenu(firing); });
         m_firing->setMenu(firing);
         top->addWidget(m_firing);
-        /* Who spots what is the show's (Show Settings ▸ Hazards); the keys
+        /* Who spots what is the show's (Settings ▸ Hazards); the keys
            are this computer's (Control Surfaces ▸ All Surfaces). */
         m_setUp = new QToolButton(this);
         m_setUp->setObjectName(QStringLiteral("crHazardSetUp"));
@@ -355,7 +355,7 @@ HazardPanel::HazardPanel(Doc *doc, Place place, QWidget *parent)
             ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Hazards);
         });
         people->setObjectName(QStringLiteral("crHazardSpotters"));
-        people->setToolTip(tr("Who must hold each hazard: the show's spotters, in Show Settings ▸ Hazards."));
+        people->setToolTip(tr("Who must hold each hazard: the show's spotters, in Settings ▸ Hazards."));
         m_keys = menu->addAction(tr("Hazard Buttons…"), this, [this]() {
             ControlSurfacesWindow::open(m_doc, this, ControlSurfacesWindow::HazardsTab);
         });

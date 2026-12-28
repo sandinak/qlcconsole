@@ -32,7 +32,7 @@ class Doc;
 
 /**
  * What one phone user does in the show, for the page they are handed
- * (Show Settings ▸ Crew or Hazards ▸ Print Sheets…): a spotter's
+ * (Settings ▸ Crew & Phones ▸ Edit… ▸ Print Sheets…): a spotter's
  * hazards and the cues that fire them, or a crew station's calls. Worked
  * out from the show when asked for; only the words of job() are stored
  * (CrewCalls::setJob()).

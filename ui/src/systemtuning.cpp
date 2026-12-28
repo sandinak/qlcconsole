@@ -231,7 +231,7 @@ QList<SystemTuning::Item> SystemTuning::check(const Probe &p)
                 it.status = CanImprove;
                 it.important = true;
                 it.state = tr("turned off on this computer");
-                it.howTo = tr("Settings ▸ Advanced ▸ Engine ▸ Output thread priority: Real-time "
+                it.howTo = tr("Settings ▸ Performance ▸ Engine ▸ Output thread priority: Real-time "
                               "(Advanced level), then start the app again.");
             break;
             case MasterTimer::SchedulingRefused:

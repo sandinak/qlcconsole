@@ -73,7 +73,7 @@ places on the stage, show beams in 3D and print a plot.
 
 1. **Lighting Studio** ▸ **Add**: the stage, then trusses, towers, pipes or
    stands where they are in the room ([Stage structures](lighting-studio.md#stage-structures)).
-   Lengths follow **Settings ▸ Units**.
+   Lengths follow **Settings ▸ Appearance ▸ Units**.
 2. Drag fixtures from the **Inventory** panel onto a truss or tower: they
    mount where you drop them. Set **Orientation** (upright or hung) for
    anything that pans or tilts ([Mounting a fixture](lighting-studio.md#mounting-a-fixture)).
@@ -227,13 +227,13 @@ curtain.
 Why: students learn fastest on a real show they can't break, and that
 can't reach the school's real lights by accident.
 
-1. Open the show for the lesson. **File ▸ Show Settings… ▸ Teaching mode**:
+1. Open the show for the lesson. **Settings ▸ Teaching ▸ Teaching mode**:
    real output is held and the patch asks before it changes
    ([Turn it on](teaching.md#turn-it-on)).
 2. Set a PIN, so only you can turn it off ([The PIN](teaching.md#the-pin)).
 3. Choose the **Level** students see (Student shows the least)
    ([Levels](getting-started.md#levels)).
-4. **File ▸ Show Settings… ▸ Make Student Handout…** saves the copy to hand
+4. **Settings ▸ Teaching ▸ Make Student Handout…** saves the copy to hand
    out; your own show is not changed ([Make Student Handout](teaching.md#make-student-handout)).
 5. After class, **Reset to Handout** puts a student's copy back
    ([Reset to Handout](teaching.md#reset-to-handout)).

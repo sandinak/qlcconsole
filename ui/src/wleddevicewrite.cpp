@@ -81,7 +81,7 @@ QString WledDeviceWrite::heldReason(const Doc *doc, const QString &ip)
     const QHostAddress host(hostOf(ip));
     if (host.isLoopback() || hostOf(ip) == QLatin1String("localhost"))
         return QString();
-    return tr("Teaching mode holds real output (File \342\226\270 Show Settings allows it)");
+    return tr("Teaching mode holds real output (Settings \342\226\270 Teaching allows it)");
 }
 
 QString WledDeviceWrite::deviceName(const QString &ip)

@@ -487,7 +487,7 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             // Anyone on the network: worth a look, never green.
             l.state = Check;
             l.text = tr("On, and the show has no PIN: any phone that opens the Run page can GO. Set a PIN in "
-                        "File ▸ Show Settings (Design), or turn phone GO off.");
+                        "Settings ▸ Operate & PIN (Design), or turn phone GO off.");
             l.fixLabel = tr("Turn Phone GO Off");
             l.fix = [doc](QWidget *parent) { ShowSettingsDialog::setPhoneGo(doc, parent, false); };
         }

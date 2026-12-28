@@ -183,7 +183,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     pl->addWidget(m_phonesNote);
     m_setPin = new QPushButton(tr("Set PIN…"), people);
     m_setPin->setObjectName(QStringLiteral("hazardPhonesSetPin"));
-    m_setPin->setToolTip(tr("The show's PIN (also in the General tab): a phone asks for it before it can hold, "
+    m_setPin->setToolTip(tr("The show's PIN (also in Settings ▸ Operate & PIN): a phone asks for it before it can hold, "
                             "arm or kill."));
     m_addressPick = new QComboBox(people);
     m_addressPick->setObjectName(QStringLiteral("hazardPhonesAddressPick"));
@@ -638,7 +638,7 @@ void HazardSettingsPage::refreshPhones()
     const QString address = spotterAddress();
 
     /* The address picker: only when this computer has more than one, and the phones' network is
-       Automatic (a crew network set on the Crew tab decides the address). */
+       Automatic (one picked in Settings ▸ Network decides the address). */
     const QStringList usable = web != nullptr ? web->usableAddresses() : QStringList();
     const bool crewNet = web != nullptr && !web->crewNetwork().isEmpty();
     m_addressPick->clear();
@@ -662,8 +662,8 @@ void HazardSettingsPage::refreshPhones()
         else if (web->state() == ShowWebAccess::Failed)
             webLine = tr("<b>Web access did not start:</b> %1").arg(web->message().toHtmlEscaped());
         else if (!web->isEnabled() || !web->network())
-            webLine = tr("Web access: off, so no phone reaches its page. Start it in Connections ▸ Devices ▸ "
-                         "Web access, or untick and tick this again.");
+            webLine = tr("Web access: off, so no phone reaches its page. Start it in Settings ▸ Network, or untick and "
+                         "tick this again.");
         else if (web->reach() == ShowWebAccess::ShowNetworkOnly)
             webLine = tr("Web access: on, reachable from the show network only.");
         else
@@ -671,16 +671,16 @@ void HazardSettingsPage::refreshPhones()
         lines << webLine;
         lines << (pin ? tr("PIN: set; a phone asks for it before it can hold.")
                       : tr("<b>PIN: none.</b> No phone can hold until one is set."));
-        // The phones' network: set on the Crew tab, said here (one control, one place).
+        // The phones' network: set in Settings, said here (one control, one place).
         if (crewNet && web->crewNetworkUnusable())
             lines << QStringLiteral("<span style=\"%1\">%2</span>")
                          .arg(QString::fromLatin1(kRed),
-                              tr("%1 Set on the Crew tab (Phones' network).")
+                              tr("%1 Set in Settings ▸ Network (Phones join).")
                                   .arg(web->crewNetworkSentence().toHtmlEscaped()));
         else if (crewNet)
-            lines << tr("%1 Set on the Crew tab.").arg(web->crewNetworkSentence().toHtmlEscaped());
+            lines << tr("%1 Set in Settings ▸ Network.").arg(web->crewNetworkSentence().toHtmlEscaped());
         else
-            lines << tr("Phones' network: Automatic (the show network, else all); set on the Crew tab.");
+            lines << tr("Phones join: Automatic (the show network, else all); set in Settings ▸ Network.");
         if (web != nullptr && !address.isEmpty() && web->phoneHostOffShowNetwork())
             lines << QStringLiteral("<span style=\"%1\">%2</span>")
                          .arg(QString::fromLatin1(kRed),

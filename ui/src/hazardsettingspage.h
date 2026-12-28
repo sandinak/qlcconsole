@@ -48,14 +48,14 @@ class Doc;
  */
 
 /**
- * File ▸ Show Settings ▸ Hazards (hazard workflow H1, board Q406): the one
+ * Settings ▸ Hazards (hazard workflow H1, board Q406): the one
  * place a show's spotters are named and given their hazards. The spotters
  * list (the built-in Board operator, who holds with this computer's keys,
  * and the people who hold from their phones: add, rename, remove, each with
  * the hazards they watch, given or taken there too), each
  * hazard's spotters as chips (every one ticked must hold it), and the cues
  * that fire hazards with whom each needs. What a phone needs works at
- * once, each its own step (setStepSink(): Show Settings' Cancel and its
+ * once, each its own step (setStepSink(): Hazards & Crew's Cancel and its
  * Undo take it back): Add (the spotter's QR drawn there and then), the
  * Spotters use their phones tick (web access started if it is off) and New
  * QR. Rename, Remove and the chips edit a copy that Show
@@ -69,15 +69,15 @@ public:
     explicit HazardSettingsPage(Doc *doc, QWidget *parent = nullptr);
 
     /** Where a change that works at once is recorded, with what takes it
-     *  back: Show Settings' Cancel and Undo. Without one (the page alone)
+     *  back: Hazards & Crew's Cancel and Undo. Without one (the page alone)
      *  nothing is recorded. */
     using StepSink = std::function<void(const QString &what, const std::function<void()> &undo)>;
     void setStepSink(const StepSink &sink) { m_sink = sink; }
-    /** Print Sheets…: what runs it (Show Settings, with both tabs' phones).
+    /** Print Sheets…: what runs it (Hazards & Crew, with both tabs' phones).
      *  It answers what to say on the page (empty: printed or cancelled).
      *  Without one the button is hidden. */
     void setPrinter(const std::function<QString()> &print);
-    /** A line on the page's message line (Show Settings' Undo says what it took back) */
+    /** A line on the page's message line (Hazards & Crew's Undo says what it took back) */
     void notify(const QString &text) { say(text); }
 
     /** Hazard workflow H2 (board Q410 A): "Spotters use their phones".
@@ -89,7 +89,7 @@ public:
     bool setPhones(bool on);
     bool phones() const { return m_plan.phones; }
     /** How the page finds out whether the show has a PIN, and asks for
-     *  one (Show Settings' own Set PIN: true when it ended up with one).
+     *  one (Hazards & Crew's own Set PIN: true when it ended up with one).
      *  Without them, the show's own PIN is read and none is asked. */
     void setPinProvider(const std::function<bool()> &hasPin, const std::function<bool()> &askPin);
     /** The show's PIN changed (set, changed, removed) */

@@ -21,23 +21,39 @@
 #define APPSETTINGS_H
 
 #include <QDialog>
+#include <QList>
+#include <QStringList>
 
-class QCheckBox;
-class QComboBox;
 class QDateEdit;
-class QDoubleSpinBox;
-class QSpinBox;
-class QLineEdit;
 class QLabel;
+class QLineEdit;
 class QPushButton;
-class QDialogButtonBox;
-class QTabWidget;
+class QScrollArea;
+class QVBoxLayout;
+class SettingsPage;
+class SettingsSidebar;
+class SystemTuningPage;
 class App;
 
 /** @addtogroup ui UI
  * @{
  */
 
+/**
+ * Settings: one window (the owner, 2026-12-27). Its pages are in three
+ * groups by where a setting is kept, never by who asked for it:
+ *
+ * - qlcconsole: how this person likes the app, in every show;
+ * - This Computer: what this machine is and is allowed, whatever the show
+ *   (headed by the computer's name);
+ * - This Show: saved in the show and going where it goes (headed by the
+ *   show's file). Read-only while the show runs in Operate, but for its
+ *   networks: that is where held output is let go.
+ *
+ * Each setting is in one place. A change applies as it is made; one off its
+ * default is marked (SettingsPage), counted beside its page and gathered by
+ * Changed Only. The search looks through every page.
+ */
 class AppSettings : public QDialog
 {
     Q_OBJECT
@@ -46,103 +62,139 @@ public:
     AppSettings(App *app, QWidget *parent = nullptr);
     ~AppSettings();
 
-    /** Put the cursor in the show's rig networks (the footer chip's click) */
-    void focusRigNetworks();
+    /** The pages, in the sidebar's order (alphabetical under each heading):
+     *  "ai", "appearance", "editing", "running", "starting", then
+     *  "surfaces", "network", "performance", "updates", then "crew",
+     *  "hazards", "operate", "output", "shownetwork", "tabs", "teaching" */
+    QStringList pageIds() const;
+    /** Page @a id's rows, or null */
+    SettingsPage *page(const QString &id) const;
+    QString pageTitle(const QString &id) const;
+    /** Open it on @a id; an unknown one leaves it as it is */
+    void showPage(const QString &id);
+    /** The page in front; empty while a search or Changed Only is on */
+    QString currentPage() const;
+    /** The page a search was started from, or the one in front */
+    QString lastPage() const { return m_lastPage; }
 
-    /** Open on the Advanced tab */
-    void showAdvanced();
+    /** Search every page (the box at the top); empty ends it */
+    void search(const QString &words);
+    /** Only what is off its default, from every page */
+    void showChangedOnly(bool on);
+    /** How many settings are off their defaults */
+    int changedCount() const;
 
-    /** Open on the Performance tab (SystemTuningPage) */
-    void showPerformance();
+    SettingsSidebar *sidebar() const { return m_sidebar; }
 
-protected slots:
-    void accept() override;
+public slots:
+    /** What is typed and not yet taken is taken, whichever way it closes */
+    void done(int result) override;
+
+protected:
+    void keyPressEvent(QKeyEvent *e) override;
 
 private slots:
-    /** Check the rig networks as typed; OK only while they parse */
-    void validateRigNetworks();
-    /** "Transmit anyway, this session" -- confirmed, never saved -- or,
-     *  while that is in force, turn the check back on */
-    void slotTransmitAnyway();
-    /** Settings ▸ General ▸ QLC+ 4: bring QLC+ 4's settings over (asks) */
-    void slotBringOverQlcPlus();
+    /** Every page from the settings again, and what the show or the mode
+     *  changes: the headings, what is read-only */
+    void refresh();
+    void updateChanged();
+    void updateView();
+
+private:
+    struct PageEntry
+    {
+        QString id;
+        QString title;
+        QString group;
+        SettingsPage *page = nullptr;
+        /** The page under its title */
+        QWidget *frame = nullptr;
+        QLabel *line = nullptr;
+    };
+
+    /** The window: the sidebar, the search, the pages, Close */
+    void buildFrame();
+    void addGroup(const QString &id, const QString &title);
+    SettingsPage *addPage(const QString &id, const QString &title, SettingsPage *page = nullptr);
+    /** The groups and their pages into the sidebar and the window */
+    void layOutPages();
+    /** Opens as large as its pages like, never larger than the screen */
+    void fitToScreen();
+
+    void buildAppearance();
+    void buildStarting();
+    void buildEditing();
+    void buildRunning();
+    void buildAi();
+    void buildPerformance();
+    void buildNetwork();
+    /** Its Web Pages section: on or off, the network phones join and its
+     *  Wi-Fi, who gets every page */
+    void buildWebPages(SettingsPage *page);
+    void buildSurfaces();
+    void buildUpdates();
+    void buildOperate();
+    void buildOutput();
+    void buildShowNetwork();
+    void buildHazards();
+    void buildCrew();
+    void buildTeaching();
+    void buildTabs();
+    void bindLevels();
+
+    /** The networks as typed: what is wrong is said under them */
+    bool validateRigNetworks();
+    /** ...and, while they parse, the show's */
+    void applyRigNetworks();
+    /** Send wherever this computer is, asked first and never saved -- or,
+     *  while that is in force, check the network again */
+    void transmitAnyway();
+    void updateTransmitAnywayButton();
+    /** Output held on a network the show hasn't got: add it, asked first */
+    void allowDmxHere();
+    void updateAllowHereButton();
+    /** The network the show's QR codes send phones to (empty: Automatic) */
+    void setPhonesNetwork(const QString &network);
+    /** Unticking "Only send on the show's network" while output is held
+     *  starts it: asked first */
+    void setTransmitGate(bool on);
+    /** Bring QLC+ 4's settings over (asks) */
+    void bringOverQlcPlus();
+    void applyUpdateHold();
+    /** Take what is typed and not yet taken, on every page */
+    void commitPages();
 
 private:
     App *m_app;
-    QTabWidget *m_tabs = nullptr;
-    QWidget *m_advancedPage = nullptr;
-    /** Settings ▸ Performance (a SystemTuningPage) */
-    QWidget *m_performancePage = nullptr;
-    /** Settings ▸ AI Assist (an AiSettingsPage; null without QLC_AI_ASSIST) */
-    QWidget *m_aiPage = nullptr;
-    // Advanced: the show's auto-open shutters (ShutterAutoOpen)
-    QCheckBox *m_autoOpenCheck = nullptr;
-    class QComboBox *m_onAtOpenCombo = nullptr;
-    // Advanced: Scripts -- "Allow scripts to run programs" (Script)
-    QCheckBox *m_allowProgramsCheck = nullptr;
+    QString m_group;                ///< the group addPage() adds to
+    QList<QPair<QString, QString> > m_groups;       ///< id, heading
+    QList<PageEntry> m_pages;
+    SettingsSidebar *m_sidebar = nullptr;
+    QLineEdit *m_search = nullptr;
+    QPushButton *m_changedOnly = nullptr;
+    QScrollArea *m_scroll = nullptr;
+    QVBoxLayout *m_pageLayout = nullptr;
+    QLabel *m_nothing = nullptr;    ///< a search that finds nothing says so
+    /** The page to go back to when a search ends */
+    QString m_lastPage;
+    /** PINs set since this window opened: not asked for again here */
+    QStringList m_pinsSetHere;
+    /** Another show is taking this one's place: what is typed is dropped */
+    bool m_showGone = false;
 
-    // Autosave widgets
-    QCheckBox *m_newShowsClassicCheck = nullptr;
-    QCheckBox *m_reopenLastCheck = nullptr;
-    QCheckBox *m_tipsCheck = nullptr;
-    QCheckBox *m_autosaveEnabledCheck;
-    QSpinBox  *m_autosaveIntervalSpin;
-
-    // Appearance: theme, toolbar style (tab label mode), footer chips and
-    // the speed masters' beat -- this computer's (was the View menu)
-    QComboBox *m_themeCombo = nullptr;
-    QComboBox *m_tabLabelModeCombo = nullptr;
-    QComboBox *m_beatStyleCombo = nullptr;
-    QComboBox *m_beatWhenCombo = nullptr;
-    QCheckBox *m_scrollBarsCheck = nullptr;
-    QCheckBox *m_menuSectionsCheck = nullptr;
-    QCheckBox *m_shiftClickCheck = nullptr;
-    QCheckBox *m_clickSoundCheck = nullptr;
-    QSpinBox *m_clickVolumeSpin = nullptr;
-    // Show controls: top bar or status bar (App::ShowControlsPlacement)
-    QComboBox *m_showControlsCombo;
-    /** The double-GO guard's window, seconds (0: off); App::setGoGuardMs() */
-    QDoubleSpinBox *m_goGuardSpin = nullptr;
-    QComboBox *m_blackoutGuardCombo = nullptr;
-    QComboBox *m_scriptEditorCombo;
-    /** Settings ▸ Advanced ▸ Engine (Advanced level, board Q343) */
-    QComboBox *m_frameRateCombo = nullptr;
-    QComboBox *m_timerPriorityCombo = nullptr;
-
-    // Show Tree: Record as new cue, when the choices differ
-    QComboBox *m_recordDesignCombo;
-    QComboBox *m_recordPerformCombo;
-    QComboBox *m_duplicateCombo;
-    QComboBox *m_previewWhereCombo;
-    // Auto move-in-black: the show's (ProgrammerController), saved with it
-    // Measurement units (MeasurementUnits::preferredLength)
-    QComboBox *m_unitsCombo;
-
-    // Network: the show's rig networks and the transmit gate
-    QLineEdit *m_rigNetworksEdit;
-    QLabel *m_rigNetworksError;
-    QCheckBox *m_rigOnlyCheck;
-    QCheckBox *m_wledMaxBriCheck;
-    QPushButton *m_transmitAnywayButton;
-
-    // Software Update (UpdateChecker): this machine's, not the show's
-    QCheckBox *m_updateCheck = nullptr;
-    QComboBox *m_updateChannel = nullptr;
-    QCheckBox *m_updateAuto = nullptr;
-    // The show hold: no update looked for, downloaded or installed between two dates
-    QCheckBox *m_updateHold = nullptr;
+    SystemTuningPage *m_performance = nullptr;
+    QLineEdit *m_rigNetworksEdit = nullptr;
+    /** The networks' text as last read or taken: anything else is being typed */
+    QString m_rigNetworksTaken;
+    QLabel *m_rigNetworksError = nullptr;
+    QPushButton *m_transmitAnywayButton = nullptr;
+    QPushButton *m_allowHereButton = nullptr;
+    QLabel *m_printAgain = nullptr;
+    QLabel *m_wifiWarning = nullptr;
     QDateEdit *m_updateHoldFrom = nullptr;
     QDateEdit *m_updateHoldUntil = nullptr;
-    QDialogButtonBox *m_buttonBox;
-    void updateTransmitAnywayButton();
-
-    // General: QLC+ 4's settings (LegacySettings), shown when it has any
-    QLabel *m_qlcPlusLabel = nullptr;
-    QPushButton *m_qlcPlusButton = nullptr;
-    void updateQlcPlusGroup();
 };
 
 /** @} */
 
-#endif // APPSETTINGS_H
-
+#endif

@@ -1486,7 +1486,7 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
     if (!alone.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
             tr("NO SPOTTER on %1: it never fires, in any mode. Tick who must clear it in "
-               "Show Settings ▸ Hazards.").arg(alone.join(QStringLiteral(", "))),
+               "Settings ▸ Hazards.").arg(alone.join(QStringLiteral(", "))),
             fixtureKeys(aloneIds), QByteArray("nospotter"), QStringLiteral("hazards"), variantIds(aloneIds));
     /* Per mode (the owner, 2026-12-23: dry or live "per modes ... and have
        alerts as needed"): the show's own settings, whatever mode it is in. */
@@ -1538,41 +1538,41 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
         };
         say(ReviewFinding::Blocker,
             tr("DRY RUN in Operate on %1: its cues go and the audience never sees it. Set it to Live in "
-               "Show Settings ▸ Hazards.").arg(dry.join(QStringLiteral(", "))), dryIds, QByteArray("drylive"));
+               "Settings ▸ Hazards.").arg(dry.join(QStringLiteral(", "))), dryIds, QByteArray("drylive"));
         say(ReviewFinding::Blocker,
             tr("NO SPOTTER in Rehearsal on %1: it never fires there. Tick who clears it, or use the same list as "
-               "Operate, in Show Settings ▸ Hazards.").arg(noRehearsal.join(QStringLiteral(", "))),
+               "Operate, in Settings ▸ Hazards.").arg(noRehearsal.join(QStringLiteral(", "))),
             noRehearsalIds, QByteArray("nospotterrehearsal"));
         say(ReviewFinding::Blocker,
             tr("%1 needs a laser safety officer, and in Rehearsal only the Board operator is on its list: it never "
-               "fires there. Add the LSO in Show Settings ▸ Hazards.").arg(lsoRehearsal.join(QStringLiteral(", "))),
+               "fires there. Add the LSO in Settings ▸ Hazards.").arg(lsoRehearsal.join(QStringLiteral(", "))),
             lsoRehearsalIds, QByteArray("nolsorehearsal"));
         say(ReviewFinding::Warning,
             tr("Fewer people clear these in Rehearsal than in Operate: %1. Check that is what you want in "
-               "Show Settings ▸ Hazards.").arg(fewer.join(QStringLiteral(", "))), fewerIds, QByteArray("fewer"));
+               "Settings ▸ Hazards.").arg(fewer.join(QStringLiteral(", "))), fewerIds, QByteArray("fewer"));
         say(ReviewFinding::Warning,
             tr("FIRES FOR REAL in Rehearsal: %1. Each run of its cue uses some up. Set it to Dry for Rehearsal in "
-               "Show Settings ▸ Hazards, or accept this.").arg(real.join(QStringLiteral(", "))), realIds,
+               "Settings ▸ Hazards, or accept this.").arg(real.join(QStringLiteral(", "))), realIds,
             QByteArray("realrehearsal"));
     }
     if (!lso.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
             tr("Cues fire %1, whose type needs a laser safety officer, but only the Board operator is on its "
-               "list: it never fires. Add the LSO to its spotters in Show Settings ▸ Hazards.")
+               "list: it never fires. Add the LSO to its spotters in Settings ▸ Hazards.")
                 .arg(lso.join(QStringLiteral(", "))),
             fixtureKeys(lsoIds), QByteArray("nolso"), QStringLiteral("hazards"), variantIds(lsoIds));
     if (!keep.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
             tr("Cues fire %1, set to Must Hold with the Board operator among its spotters, but no Hazard hold is "
                "set on this computer: they never fire. Set Hazard hold in Control ▸ Control Surfaces… ▸ Hazards, "
-               "or make it Arm Once in Show Settings ▸ Hazards.")
+               "or make it Arm Once in Settings ▸ Hazards.")
                 .arg(keep.join(QStringLiteral(", "))),
             fixtureKeys(keepIds), QByteArray("keephold"), QStringLiteral("hazardkeys"), variantIds(keepIds));
     if (!burst.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
             tr("Cues fire %1 (a Burst hazard) with the Board operator among its spotters, but no Hazard hold "
                "is set on this computer: they never fire. Set Hazard hold in Control ▸ Control Surfaces… ▸ Hazards, or "
-               "give it other spotters in Show Settings ▸ Hazards.")
+               "give it other spotters in Settings ▸ Hazards.")
                 .arg(burst.join(QStringLiteral(", "))),
             fixtureKeys(burstIds), QByteArray("hold"), QStringLiteral("hazardkeys"), variantIds(burstIds));
     /* Set, but nobody can press it: it looked done (the owner, 2026-12-22:
@@ -1604,14 +1604,14 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
             tr("Cues fire %1 (a Running hazard) with the Board operator among its spotters, but no Hazard arm "
                "is set on this computer: they never fire. Set Hazard arm in Control ▸ Control Surfaces… ▸ Hazards, or "
-               "give it other spotters in Show Settings ▸ Hazards.")
+               "give it other spotters in Settings ▸ Hazards.")
                 .arg(running.join(QStringLiteral(", "))),
             fixtureKeys(runningIds), QByteArray("arm"), QStringLiteral("hazardkeys"), variantIds(runningIds));
     if (!unheld.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
             tr("Cues fire %1, but that spotter has no hold: a show has at most %2 spotters (the first %2 "
                "in the list), or the spotter is gone, so it never fires. Remove a spotter or change its "
-               "spotters in Show Settings ▸ Hazards.")
+               "spotters in Settings ▸ Hazards.")
                 .arg(unheld.join(QStringLiteral(", "))).arg(OutputRuleKeeper::kMaxSpotters),
             fixtureKeys(unheldIds), QByteArray("nohold"), QStringLiteral("hazards"), variantIds(unheldIds));
     /* Spotters' phones with no show PIN: anyone on the show Wi-Fi who opens
@@ -1619,7 +1619,7 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
     if (!phoned.isEmpty() && (ctx.doc()->operateSettings() == nullptr || !ctx.doc()->operateSettings()->hasPin()))
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
             tr("%1 held from a spotter's phone, but the show has no PIN: anyone on the show Wi-Fi who "
-               "opens the spotter page could hold it. Give the show a PIN (Show Settings).")
+               "opens the spotter page could hold it. Give the show a PIN (Settings ▸ Operate & PIN).")
                 .arg(phoned.join(QStringLiteral(", "))),
             fixtureKeys(phonedIds), QByteArray("phonepin"), QStringLiteral("hazards"), variantIds(phonedIds));
     /* H2 (board Q410): "Spotters use their phones" is on, so the phones must
@@ -1630,7 +1630,7 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
         if (op == nullptr || !op->hasPin())
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
                 tr("Spotters use their phones, but the show has no PIN: no phone can hold, arm or kill. Set "
-                   "a PIN in Show Settings."),
+                   "a PIN in Settings ▸ Operate & PIN."),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesnopin"), QStringLiteral("hazards"));
         const ShowWebAccess *web = ctx.doc()->webAccess();
         if (web != nullptr && web->isEnabled() && web->network() && web->state() != ShowWebAccess::Failed
@@ -1639,17 +1639,15 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                 web->crewNetworkMissing()
                     ? tr("Spotters use their phones, but the crew network %1 is not on this computer: no phone can "
                          "reach the spotter page. Connect this computer's crew interface, or pick another network in "
-                         "Show Settings ▸ Crew ▸ Phones' network.").arg(web->crewNetwork())
+                         "Settings ▸ Network ▸ Phones join.").arg(web->crewNetwork())
                     : tr("Spotters use their phones, but the crew network %1 overlaps the show network %2, so it is not "
-                         "used and no phone gets a QR. Pick another network in Show Settings ▸ Crew ▸ Phones' "
-                         "network.").arg(web->crewNetwork(), web->crewNetworkConflict()),
+                         "used and no phone gets a QR. Pick another network in Settings ▸ Network ▸ Phones join.").arg(web->crewNetwork(), web->crewNetworkConflict()),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesnoaddress"), QStringLiteral("hazards"));
         else if (web != nullptr && web->isEnabled() && web->network()
             && (web->state() == ShowWebAccess::Failed || web->phoneBaseUrl().isEmpty()))
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
                 tr("Spotters use their phones, but web access %1: no phone can reach the spotter page. Join "
-                   "this computer to the show network, or see Connections ▸ Devices ▸ Show control & sync ▸ "
-                   "Web access.")
+                   "this computer to the show network, or see Settings ▸ Network.")
                     .arg(web->state() == ShowWebAccess::Failed ? tr("did not start") : tr("has no address a phone can reach")),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesnoaddress"), QStringLiteral("hazards"));
         else if (web != nullptr && web->isEnabled() && web->network() && web->crewNetwork().isEmpty()
@@ -1657,14 +1655,14 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
                 tr("No show network is known (a USB-DMX or sACN-only rig, or Art-Net not set up): the spotters' "
                    "QRs point at %1, this computer's default route, which may be the house network. Make sure "
-                   "phones reach it only on the show's own network, or set the rig networks in Connections ▸ "
-                   "Devices.").arg(web->phoneHost()),
+                   "phones reach it only on the show's own network, or set the show's networks in Settings ▸ "
+                   "Show Network.").arg(web->phoneHost()),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesnoshownet"), QStringLiteral("hazards"));
         else if (web != nullptr && web->isEnabled() && web->network() && web->phoneHostOffShowNetwork())
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
                 tr("The spotters' QRs point at %1, which is not on the show network (%2): a phone there sends "
                    "the page and the PIN over plain http on another network. Pick the show network's address "
-                   "in Show Settings ▸ Hazards.")
+                   "in Settings ▸ Hazards.")
                     .arg(web->phoneHost(), web->showNetworks().join(QStringLiteral(", "))),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesoffnetwork"), QStringLiteral("hazards"));
         if (keeper->qrRotationUnsaved())
@@ -1675,8 +1673,8 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
         if (web == nullptr || !web->isEnabled() || !web->network())
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
                 tr("Spotters use their phones, but web access is off or reachable from this computer only: "
-                   "no phone can reach the spotter page. Apply it again in Show Settings ▸ Hazards, or turn "
-                   "web access on in Connections ▸ Devices."),
+                   "no phone can reach the spotter page. Apply it again in Settings ▸ Hazards, or turn "
+                   "web access on in Settings ▸ Network."),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesweb"), QStringLiteral("hazards"));
     }
     /* H3: a hazard's kept protections in a venue's stored copy not yet

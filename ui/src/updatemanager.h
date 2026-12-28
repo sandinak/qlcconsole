@@ -52,7 +52,7 @@ class Doc;
  * from the dialog -- and never while the show is running
  * (UpdateInstaller::safeToInstall()).
  *
- * The show hold (Settings > Software Update, UpdateChecker::isHeld()):
+ * The show hold (Settings ▸ Updates & Security, UpdateChecker::isHeld()):
  * between its dates no background check, no download and no install; an
  * update found by hand or staged before the hold waits, and the chip says
  * until when.

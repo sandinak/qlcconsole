@@ -58,7 +58,7 @@ the patch isn't tempted to fix a cue there, and every greyed item says
 which level it is at and how to get there (View ▸ Workspace). With
 Teaching on, the instructor's PIN is what opens Standard or Advanced, and
 only until the show is closed: the student copy always reopens at its own
-level. **File ▸ Show Settings… ▸ Make Student Handout…** has a **Level**
+level. **Settings ▸ Teaching ▸ Make Student Handout…** has a **Level**
 box (Student by default) for a handout of a Standard lesson.
 
 ## Teaching mode
@@ -68,8 +68,8 @@ mode off**, except Lesson 3.6's start file, the one lesson whose text needs
 it (decided, can change). Every other lesson's text says nothing about it,
 and Teaching's patch question would stand in front of the lessons that
 patch (the Eos import in 3.10); a teacher who wants the GO log and the
-glossary popovers in every lesson ticks it in **File ▸ Show Settings…**.
-To hand a class a copy that has it, use **File ▸ Show Settings… ▸ Make
+glossary popovers in every lesson ticks it in **Settings ▸ Teaching**.
+To hand a class a copy that has it, use **Settings ▸ Teaching ▸ Make
 Student Handout…**: Teaching on, real network output held, an optional PIN
 (so a student cannot untick it by accident), and the practice answer key
 left out of the venue file. Keep your own master without it. The footer

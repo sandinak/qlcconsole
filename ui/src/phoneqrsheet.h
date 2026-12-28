@@ -36,7 +36,7 @@ class QWidget;
  */
 
 /**
- * Print Sheets… ▸ QR Codes Only… (File ▸ Show Settings, the Crew and
+ * Print Sheets… ▸ QR Codes Only… (Settings ▸ Crew & Phones ▸ Edit…, the Crew and
  * Hazards tabs; PhoneSheetDialog has the page for each person): one
  * printable sheet with every phone's QR in the show -- each crew station's
  * and, with Spotters use their phones on, each spotter's -- labelled with
@@ -55,8 +55,10 @@ public:
         QString label;
         /** In words, under the code: "http://172.18.2.10:9999/crew" */
         QString address;
-        /** What the code says (the address with the pairing secret) */
+        /** What the code says (the address with the pairing secret, or
+         *  PhoneWifi::code() on the card that joins the Wi-Fi) */
         QString link;
+        bool joinsWifi() const { return link.startsWith(QLatin1String("WIFI:")); }
     };
 
     /** The most cards on one page */

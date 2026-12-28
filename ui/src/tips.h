@@ -48,7 +48,7 @@ class Doc;
  * itself: it calls trigger(id) where the thing happens, and trigger()
  * alone decides, in this order (whyNot() says which check held it):
  *
- *  1. tips are on (this computer's View ▸ Tips / Settings ▸ General ▸
+ *  1. tips are on (this computer's View ▸ Tips / Settings ▸ Appearance ▸
  *     Tips, or a Teaching show's Tips for students), the tip is not
  *     turned off and not seen;
  *  2. the show is in Design: not Operate, no cue list running, no

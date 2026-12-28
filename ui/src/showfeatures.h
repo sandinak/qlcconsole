@@ -30,7 +30,7 @@ class Doc;
 
 /**
  * The open show's features, each on or off (board Q293): View ▸ Workspace ▸
- * Tabs & Features…, saved with the show beside its tab choice (Q262).
+ * Custom…, saved with the show beside its tab choice (Q262).
  *
  * A feature that is off is HIDDEN, never stopped: its menu items, footer
  * chip and pages go away, the show keeps its data, and switching it back
@@ -80,6 +80,8 @@ public:
     void restoreDefaults(Doc *doc);
     /** Every switch is where the show started it. */
     bool isDefault() const { return m_off == m_startsOff; }
+    /** Whether the open show started with @p f on: its switch's default. */
+    bool startedOn(Feature f) const { return !m_startsOff.contains(int(f)); }
     QSet<int> offSet() const { return m_off; }
     void setOffSet(const QSet<int> &off);
 
@@ -112,6 +114,7 @@ public:
 private:
     static QSet<int> fromAttribute(const QString &attr);
     static QString toAttribute(const QSet<int> &features);
+    void start(const QSet<int> &without, const QSet<int> &off);
 
     QSet<int> m_off;
     QSet<int> m_startsOff;      //!< what the open show started without

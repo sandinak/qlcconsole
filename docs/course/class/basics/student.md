@@ -46,7 +46,7 @@ app: true
 - **The tabs** are along the bottom (**6**): Connections, Fixtures, Lighting Studio, Show Tree,
   Virtual Console and Run. Click one, or use **Window** and its shortcut.
   Some lessons in Level 3 add Build, Timeline and others.
-  Simple Desk opens from **Window** when you need it; **View ▸ Workspace ▸ Tabs & Features…** changes the set.
+  Simple Desk opens from **Window** when you need it; **View ▸ Workspace ▸ Custom…** changes the set.
 - **The footer**, under the tabs, says whether your work is saved (bottom
   right) and reads *No outputs: preview only* in class: the course shows
   aren't connected to real lights.
@@ -59,14 +59,15 @@ programmer wants the Show Tree and Lighting Studio close together. The set
 and its order are yours to choose, and they are saved **with the show**, so
 the next person who opens it sees the same tabs.
 
-1. **View ▸ Workspace ▸ Tabs & Features…**
+1. **View ▸ Workspace ▸ Custom…** opens the **Tabs & Features** window.
 2. Click a tab's row to show or hide it. Drag a row to put it where you
    want it.
 3. **OK**.
 
 **Connections** is always first, so a dead output is the first thing you
 see, and **Run** is always last. Their rows say *always first* and *always
-last*, and you can't drag them. **Restore Defaults** puts the view's own tabs back. A tab you hid is
+last*, and you can't drag them. **Restore Defaults** puts the view's own tabs back. In **View ▸ Workspace**,
+**Custom…** is ticked while the tabs are your own. A tab you hid is
 still in the **Window** menu.
 
 ## Opening a show

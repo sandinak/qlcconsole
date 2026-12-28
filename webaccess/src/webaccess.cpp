@@ -104,7 +104,7 @@ void WebAccess::slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp)
     if (!authenticateRequest(req, resp, user))
         return;
 
-    /* A page from the crew network (Show Settings ▸ Crew ▸ Phones' network) gets the
+    /* A page from the crew network (Settings ▸ Network ▸ Phones join) gets the
        crew and spotter pages only (and their socket, whose messages are checked in
        slotHandleWebSocketRequest()): the Virtual Console, the Run page and the rest
        stay where web access's reach puts them. */

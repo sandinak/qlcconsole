@@ -13,7 +13,7 @@ With blocking, looks keep aiming at the same targets and the targets move
 per cue, so one look ("Front Rank warm") works wherever the people stand.
 
 Since 2026-12-27 it is a feature of the show, off in a new one (View ▸
-Workspace ▸ Tabs & Features…): off, nothing here is shown, and a cue that
+Workspace ▸ Custom…): off, nothing here is shown, and a cue that
 names a blocking still plays it
 ([CUE_PAGE_ROWS.md](CUE_PAGE_ROWS.md#blocking-on-or-off)).
 

@@ -1,0 +1,914 @@
+/*
+  qlcconsole
+  settingswindow_test.cpp
+
+  Copyright (c) qlcconsole contributors
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#include <QtTest>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QScopeGuard>
+#include <QSettings>
+#include <QSpinBox>
+#include <QSysInfo>
+#include <QTextDocument>
+#include <QScrollArea>
+#include <QToolButton>
+#include <QPainter>
+#include <QXmlStreamReader>
+
+#include "settingswindow_test.h"
+
+#include "../../../engine/test/common/stdprelude.h"
+#define private public
+#define protected public
+#include "app.h"
+#include "appsettings.h"
+#include "fieldrow.h"
+#include "helpbrowser.h"
+#undef protected
+#undef private
+#include "inputoutputmap.h"
+#include "iopluginstub.h"
+#include "ioplugincache.h"
+#include "monitorproperties.h"
+#include "networkpicture.h"
+#include "networkroute.h"
+#include "networktopology.h"
+#include "phonesheetdialog.h"
+#include "qlcfile.h"
+#include "phonewifi.h"
+#include "settingspage.h"
+#include "settingssidebar.h"
+#include "showfeatures.h"
+#include "showlevel.h"
+#include "showwebaccess.h"
+#include "doc.h"
+
+typedef NetworkRoute::LocalAddress LA;
+
+/** This computer's networks, for as long as it lives */
+class Networks
+{
+public:
+    explicit Networks(const QList<LA> &list) { set(list); }
+    ~Networks() { NetworkRoute::setResolverForTest(nullptr, nullptr); }
+    static LA one(const char *iface, const char *ip, int prefix)
+    {
+        LA a;
+        a.iface = QLatin1String(iface);
+        a.ip = QHostAddress(QLatin1String(ip));
+        a.prefix = prefix;
+        return a;
+    }
+    void set(const QList<LA> &list)
+    {
+        NetworkRoute::setResolverForTest([list]() { return list; }, [list](const QHostAddress &to) {
+            for (const LA &a : list)
+                if (to.isInSubnet(a.ip, a.prefix))
+                    return a.ip;
+            return QHostAddress();
+        });
+    }
+};
+
+/** The Art-Net plugin, played by the engine's stub: nothing is ever sent */
+static IOPluginStub *artNetStub(App *app, const QStringList &lines)
+{
+    IOPluginCache *cache = app->doc()->ioPluginCache();
+    if (cache->plugin(QStringLiteral("I/O Plugin Stub")) == nullptr && cache->plugin(QStringLiteral("ArtNet")) == nullptr)
+    {
+        QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
+        dir.setFilter(QDir::Files);
+        dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+        cache->load(dir);
+    }
+    QLCIOPlugin *found = cache->plugin(QStringLiteral("I/O Plugin Stub"));
+    IOPluginStub *stub = static_cast<IOPluginStub *>(found != nullptr ? found
+                                                                      : cache->plugin(QStringLiteral("ArtNet")));
+    if (stub == nullptr)
+        return nullptr;
+    stub->m_nameOverride = QStringLiteral("ArtNet");
+    stub->m_lineNames = lines;
+    return stub;
+}
+
+/** Universes patched as a show's file has them */
+static bool patch(App *app, const QString &outputs)
+{
+    QXmlStreamReader xml(QStringLiteral("<InputOutputMap>\n%1\n</InputOutputMap>\n").arg(outputs));
+    xml.readNextStartElement();
+    return app->doc()->inputOutputMap()->loadXML(xml);
+}
+
+static QString universe(int id, const QString &uid, const QString &network)
+{
+    return QStringLiteral("<Universe Name=\"U%1\" ID=\"%2\"><Output Plugin=\"ArtNet\" UID=\"%3\" Line=\"0\" "
+                          "Network=\"%4\"/></Universe>").arg(id + 1).arg(id).arg(uid, network);
+}
+
+/** Every page of Settings as a picture, for the eye (QLC_SHOT_DIR) */
+static void shoot(QWidget *w, const QString &name)
+{
+    const QByteArray env = qgetenv("QLC_SHOT_DIR");
+    if (env.isEmpty())
+        return;
+    const QDir out(QString::fromLocal8Bit(env));
+    QDir().mkpath(out.absolutePath());
+    QCoreApplication::processEvents();
+    if (w->width() < 1000)
+        w->resize(1060, w->height());
+    QCoreApplication::processEvents();
+    QVERIFY(w->grab().save(out.absoluteFilePath(name + QStringLiteral(".png"))));
+}
+
+/** Answer the next message box, and keep what it asked */
+static void answerBox(QMessageBox::StandardButton with, QString *asked = nullptr)
+{
+    QTimer::singleShot(50, qApp, [with, asked]() {
+        QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        QVERIFY2(box != nullptr, "nothing was asked");
+        if (asked != nullptr)
+            *asked = box->text();
+        QAbstractButton *b = box->button(with);
+        QVERIFY(b != nullptr);
+        b->click();
+    });
+}
+
+static QStringList titles(const AppSettings &dlg, const QStringList &ids)
+{
+    QStringList out;
+    for (const QString &id : ids)
+        out << dlg.pageTitle(id);
+    return out;
+}
+
+void SettingsWindow_Test::initTestCase()
+{
+    QVERIFY(m_dir.isValid());
+    QSettings().clear();
+    m_app = new App();
+    m_app->init();
+    m_app->resize(1280, 800);
+    m_app->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_app));
+}
+
+void SettingsWindow_Test::cleanupTestCase()
+{
+    m_app->doc()->resetModified();
+    delete m_app;
+    m_app = nullptr;
+}
+
+void SettingsWindow_Test::init()
+{
+    m_app->clearDocument();
+    ShowLevel::instance()->setLevel(ShowLevel::Advanced);
+    m_app->doc()->resetModified();
+}
+
+void SettingsWindow_Test::thePagesAreInThreeGroupsByName()
+{
+    AppSettings dlg(m_app);
+    QStringList ids = dlg.pageIds();
+    const bool ai = ids.removeOne(QStringLiteral("ai"));
+    QCOMPARE(ids, QStringList({ "appearance", "editing", "running", "starting",
+                                "surfaces", "network", "performance", "updates",
+                                "crew", "hazards", "operate", "output", "shownetwork", "tabs", "teaching" }));
+    // Alphabetical under each heading, as they read.
+    for (const QStringList &group : { ids.mid(0, 4), ids.mid(4, 4), ids.mid(8) })
+    {
+        QStringList sorted = titles(dlg, group);
+        std::sort(sorted.begin(), sorted.end(),
+                  [](const QString &a, const QString &b) { return QString::localeAwareCompare(a, b) < 0; });
+        QCOMPARE(titles(dlg, group), sorted);
+    }
+    QCOMPARE(titles(dlg, ids.mid(4, 4)), QStringList({ "Control Surfaces", "Network", "Performance",
+                                                       "Updates & Security" }));
+    if (ai)
+        QCOMPARE(dlg.pageIds().first(), QStringLiteral("ai"));
+    // Each opens from the sidebar, and only it shows.
+    for (const QString &id : dlg.pageIds())
+    {
+        dlg.showPage(id);
+        QCOMPARE(dlg.currentPage(), id);
+        QCOMPARE(dlg.sidebar()->currentPage(), id);
+        for (const QString &other : dlg.pageIds())
+            QCOMPARE(dlg.page(other)->parentWidget()->isHidden(), other != id);
+    }
+}
+
+void SettingsWindow_Test::theHeadingsNameTheShowAndTheComputer()
+{
+    {
+        AppSettings dlg(m_app);
+        QCOMPARE(dlg.sidebar()->headingLine(QStringLiteral("show")), QStringLiteral("New show, not saved yet"));
+        const QString host = QSysInfo::machineHostName().section(QLatin1Char('.'), 0, 0);
+        if (!host.isEmpty())
+            QCOMPARE(dlg.sidebar()->headingLine(QStringLiteral("computer")), host);
+    }
+    const QString file = m_dir.filePath(QStringLiteral("Spring Musical.qlcc"));
+    QCOMPARE(m_app->saveXML(file), QFile::NoError);
+    AppSettings dlg(m_app);
+    QCOMPARE(dlg.sidebar()->headingLine(QStringLiteral("show")), QStringLiteral("Spring Musical.qlcc"));
+    QCOMPARE(dlg.sidebar()->headingTip(QStringLiteral("show")), QDir::toNativeSeparators(file));
+}
+
+void SettingsWindow_Test::aChangeAppliesAtOnceAndIsMarked()
+{
+    App::setReopenLastShow(false);
+    AppSettings dlg(m_app);
+    dlg.show();
+    SettingsPage *page = dlg.page(QStringLiteral("starting"));
+    dlg.showPage(QStringLiteral("starting"));
+    QCheckBox *box = page->findChild<QCheckBox *>(QStringLiteral("settingsReopenLastShow"));
+    QVERIFY(box != nullptr);
+    QToolButton *back = page->backButton(box);
+    QVERIFY(back != nullptr);
+    QVERIFY(back->isHidden());
+    const int before = dlg.changedCount(), here = page->changedCount();
+    box->click();
+    QVERIFY(App::reopenLastShow());             // now, with no OK
+    QVERIFY(!back->isHidden());
+    QVERIFY2(back->toolTip().contains(QStringLiteral("The default is: off")), qPrintable(back->toolTip()));
+    QCOMPARE(dlg.changedCount(), before + 1);
+    QCOMPARE(dlg.sidebar()->changedOf(QStringLiteral("starting")), here + 1);
+    back->click();
+    QVERIFY(!App::reopenLastShow());
+    QVERIFY(!box->isChecked());
+    QVERIFY(back->isHidden());
+    QCOMPARE(dlg.changedCount(), before);
+}
+
+void SettingsWindow_Test::theSearchFindsARowOnAnyPage()
+{
+    AppSettings dlg(m_app);
+    dlg.show();
+    const struct { const char *words; const char *page; const char *control; } finds[] = {
+        { "tips", "appearance", "settingsShowTips" },
+        { "units", "appearance", "settingsUnitsCombo" },
+        { "rig network", "shownetwork", "settingsRigNetworks" },
+        { "web port", "network", "settingsWebPort" },
+        { "ssid", "network", "settingsWifiName" },
+        { "locate", "editing", "" },
+        { "PIN", "operate", "" },
+    };
+    for (const auto &f : finds)
+    {
+        dlg.search(QLatin1String(f.words));
+        const SettingsPage *page = dlg.page(QLatin1String(f.page));
+        QVERIFY2(!page->parentWidget()->isHidden(), f.words);
+        if (*f.control != 0)
+        {
+            const QWidget *w = page->findChild<QWidget *>(QLatin1String(f.control));
+            QVERIFY2(w != nullptr, f.control);
+            QVERIFY2(w->isVisibleTo(&dlg), f.words);
+        }
+        QVERIFY(dlg.currentPage().isEmpty());
+    }
+    dlg.search(QStringLiteral("no such thing"));
+    QLabel *nothing = dlg.findChild<QLabel *>(QStringLiteral("settingsNothingFound"));
+    QVERIFY(nothing->isVisible());
+    // Esc ends the search first, then closes.
+    dlg.showPage(QStringLiteral("editing"));
+    dlg.search(QStringLiteral("tips"));
+    QTest::keyClick(&dlg, Qt::Key_Escape);
+    QVERIFY(dlg.isVisible());
+    QCOMPARE(dlg.currentPage(), QStringLiteral("editing"));
+    QTest::keyClick(&dlg, Qt::Key_Escape);
+    QVERIFY(!dlg.isVisible());
+}
+
+void SettingsWindow_Test::changedOnlyGathersWhatIsOffItsDefault()
+{
+    App::setReopenLastShow(true);
+    auto off = qScopeGuard([]() { App::setReopenLastShow(false); });
+    m_app->doc()->webAccess()->setLogin(true);
+    AppSettings dlg(m_app);
+    dlg.show();
+    dlg.showChangedOnly(true);
+    const QWidget *reopen = dlg.findChild<QWidget *>(QStringLiteral("settingsReopenLastShow"));
+    const QWidget *classic = dlg.findChild<QWidget *>(QStringLiteral("settingsNewShowsClassic"));
+    const QWidget *login = dlg.findChild<QWidget *>(QStringLiteral("settingsWebLogin"));
+    QVERIFY(reopen->isVisibleTo(&dlg));
+    QVERIFY(login->isVisibleTo(&dlg));
+    QVERIFY(!classic->isVisibleTo(&dlg));
+}
+
+/** Whether @a box's name is drawn in @a ink; @a rows: any of it below the name */
+static bool drawnIn(QGroupBox *box, const QColor &ink, bool rows)
+{
+    const QImage img = box->grab().toImage().convertToFormat(QImage::Format_RGB32);
+    const int split = qRound(box->fontMetrics().height() * 1.4 * img.devicePixelRatio());
+    for (int y = rows ? split : 0; y < (rows ? img.height() : split); ++y)
+        for (int x = 0; x < img.width(); ++x)
+        {
+            const QColor c = img.pixelColor(x, y);
+            if (qAbs(c.red() - ink.red()) + qAbs(c.green() - ink.green()) + qAbs(c.blue() - ink.blue()) < 24)
+                return true;
+        }
+    return false;
+}
+
+/* UX-91: a box that only the Advanced level opens has its name in teal, once
+   for all it holds, and says what it is for; and only what is Advanced's is
+   in one (Universe threads is Standard's, Q343). */
+void SettingsWindow_Test::whatIsAdvancedSaysSo()
+{
+    const int was = m_app->theme();
+    auto back = qScopeGuard([this, was]() {
+        m_app->setTheme(was);
+        m_app->setWorkspaceView(App::ConsoleView);
+        ShowLevel::instance()->setLevel(ShowLevel::Advanced);
+    });
+    AppSettings dlg(m_app);
+    dlg.show();
+    const struct { const char *box; const char *page; } boxes[] = {
+        { "settingsEngine", "performance" }, { "settingsEffects", "editing" }, { "settingsScripts", "updates" } };
+    QStringList advanced;
+    for (const SettingsSection *s : dlg.findChildren<SettingsSection *>())
+        if (s->isAdvanced())
+            advanced << s->objectName();
+    QCOMPARE(QSet<QString>(advanced.begin(), advanced.end()).size(), int(std::size(boxes)));
+
+    SettingsSection *plain = dlg.findChild<SettingsSection *>(QStringLiteral("tuningOperate"));
+    QVERIFY(plain != nullptr);
+    for (int theme : { int(App::ThemeDefault), int(App::ThemeVSCodeDark), int(App::ThemeRedShift) })
+    {
+        m_app->setTheme(theme);
+        const QColor teal = AdvancedMark::ink();
+        for (const auto &b : boxes)
+        {
+            dlg.showPage(QLatin1String(b.page));
+            SettingsSection *box = dlg.findChild<SettingsSection *>(QLatin1String(b.box));
+            QVERIFY2(box != nullptr && box->isAdvanced(), b.box);
+            QVERIFY2(box->toolTip().startsWith(QStringLiteral("Advanced: ")), qPrintable(box->toolTip()));
+            QVERIFY2(box->accessibleName().endsWith(QStringLiteral(", Advanced")), b.box);
+            QVERIFY2(drawnIn(box, teal, false), qPrintable(QString("%1, theme %2").arg(b.box).arg(theme)));
+            QVERIFY2(!drawnIn(box, teal, true), qPrintable(QString("%1, theme %2").arg(b.box).arg(theme)));
+        }
+        dlg.showPage(QStringLiteral("performance"));
+        QVERIFY(!drawnIn(plain, teal, false));
+        shoot(&dlg, QStringLiteral("performance-advanced-%1").arg(theme));
+    }
+
+    // Standard: the three are greyed and name the level; nothing else on the page is.
+    ShowLevel::instance()->setLevel(ShowLevel::Standard);
+    for (const auto &b : boxes)
+    {
+        const SettingsSection *box = dlg.findChild<SettingsSection *>(QLatin1String(b.box));
+        QVERIFY2(!box->isEnabled() && box->toolTip().contains(QStringLiteral("Advanced level")), b.box);
+    }
+    const QWidget *threads = dlg.findChild<QWidget *>(QStringLiteral("tuningUniverseThreads"));
+    QVERIFY(threads != nullptr);
+    QVERIFY(threads->parentWidget()->isEnabledTo(&dlg));
+    QVERIFY(plain->isEnabledTo(&dlg));
+    shoot(&dlg, QStringLiteral("performance-standard"));
+    // Classic QLC+ has no levels: a plain name.
+    ShowLevel::instance()->setLevel(ShowLevel::Advanced);
+    m_app->setTheme(was);
+    m_app->setWorkspaceView(App::ClassicView);
+    QVERIFY(!drawnIn(dlg.findChild<SettingsSection *>(QStringLiteral("settingsEngine")), AdvancedMark::ink(), false));
+}
+
+/* The one feature that starts off, unless the show uses it: ↺ goes by that. */
+void SettingsWindow_Test::blockingIsMarkedAgainstHowTheShowStarts()
+{
+    const struct { bool uses; const char *says; } shows[] = { { false, "The default is: off" },
+                                                              { true, "The default is: on" } };
+    for (const auto &s : shows)
+    {
+        m_app->clearDocument();
+        if (s.uses)
+        {
+            ShowFeatures::instance()->setOn(ShowFeatures::Blocking, true);
+            QVERIFY(m_app->doc()->monitorProperties()->addBlockingSet(QStringLiteral("Apron number")) != 0);
+            const QString file = m_dir.filePath(QStringLiteral("blocking.qlcc"));
+            QCOMPARE(m_app->saveXML(file), QFile::NoError);
+            m_app->clearDocument();
+            QCOMPARE(m_app->loadXML(file), QFile::NoError);
+        }
+        AppSettings dlg(m_app);
+        dlg.show();
+        dlg.showPage(QStringLiteral("tabs"));
+        SettingsPage *page = dlg.page(QStringLiteral("tabs"));
+        QCheckBox *box = page->findChild<QCheckBox *>(QStringLiteral("settingsFeatureBlocking"));
+        QVERIFY(box != nullptr);
+        QToolButton *back = page->backButton(box);
+        QCOMPARE(box->isChecked(), s.uses);
+        QVERIFY(back->isHidden());
+        QCOMPARE(page->changedCount(), 0);
+        box->click();
+        QCOMPARE(ShowFeatures::isOn(ShowFeatures::Blocking), !s.uses);
+        QVERIFY(!back->isHidden());
+        QVERIFY2(back->toolTip().contains(QLatin1String(s.says)), qPrintable(back->toolTip()));
+        QCOMPARE(page->changedCount(), 1);
+        back->click();
+        QCOMPARE(ShowFeatures::isOn(ShowFeatures::Blocking), s.uses);
+        QCOMPARE(box->isChecked(), s.uses);
+        QVERIFY(back->isHidden());
+        m_app->doc()->resetModified();
+    }
+}
+
+void SettingsWindow_Test::theShowsPagesAreReadOnlyInOperate()
+{
+    AppSettings dlg(m_app);
+    dlg.show();
+    QVERIFY(!dlg.page(QStringLiteral("output"))->isReadOnly());
+    m_app->doc()->setMode(Doc::Operate);
+    auto design = qScopeGuard([this]() { m_app->doc()->setMode(Doc::Design); });
+    for (const QString &id : { QStringLiteral("operate"), QStringLiteral("output"), QStringLiteral("hazards"),
+                               QStringLiteral("crew"), QStringLiteral("teaching"), QStringLiteral("tabs") })
+        QVERIFY2(dlg.page(id)->isReadOnly(), qPrintable(id));
+    // Its networks stay: adding the one it is on lets held output go.
+    QVERIFY(!dlg.page(QStringLiteral("shownetwork"))->isReadOnly());
+    QVERIFY(!dlg.page(QStringLiteral("appearance"))->isReadOnly());
+    QCheckBox *open = dlg.findChild<QCheckBox *>(QStringLiteral("settingsAutoOpenShutters"));
+    QVERIFY(!open->isEnabled());
+    // What only opens a window to read stays.
+    QVERIFY(dlg.findChild<QPushButton *>(QStringLiteral("settingsEditHazards"))->isEnabled());
+}
+
+void SettingsWindow_Test::settingsOpensOverARunningShow()
+{
+    m_app->doc()->setMode(Doc::Operate);
+    auto design = qScopeGuard([this]() { m_app->doc()->setMode(Doc::Design); });
+    AppSettings *dlg = m_app->openSettings(QStringLiteral("network"));
+    QVERIFY(dlg != nullptr);
+    QVERIFY(dlg->isVisible());
+    QVERIFY(!dlg->isModal());                   // GO is never behind it
+    QCOMPARE(m_app->openSettings(QStringLiteral("updates")), dlg);      // one window
+    QCOMPARE(dlg->currentPage(), QStringLiteral("updates"));
+    // The footer's rig network chip: the picture, or the show's networks when it has none.
+    QLabel *chip = m_app->findChild<QLabel *>(QStringLiteral("footerRigNetwork"));
+    QVERIFY(chip != nullptr);
+    InputOutputMap *io = m_app->doc()->inputOutputMap();
+    const QStringList had = io->rigNetworks();
+    auto back = qScopeGuard([io, had]() { io->setRigNetworks(had); });
+    io->setRigNetworks({ QStringLiteral("10.0.1.0/24") });
+    QTest::mousePress(chip, Qt::LeftButton);
+    QCOMPARE(dlg->currentPage(), QStringLiteral("network"));
+    io->setRigNetworks({});
+    QTest::mousePress(chip, Qt::LeftButton);
+    QCOMPARE(dlg->currentPage(), QStringLiteral("shownetwork"));
+    QPointer<AppSettings> gone(dlg);
+    dlg->close();
+    QTRY_VERIFY(gone.isNull());
+}
+
+void SettingsWindow_Test::everyPageHasItsHelp()
+{
+    AppSettings dlg(m_app);
+    for (const QString &id : dlg.pageIds())
+    {
+        const QString topic = dlg.page(id)->property("helpTopic").toString();
+        QVERIFY2(!topic.isEmpty(), qPrintable(id));
+        dlg.showPage(id);
+        QCOMPARE(dlg.property("helpTopic").toString(), topic);
+    }
+
+    // Each page's and each box's topic is a heading the help has.
+    for (const QWidget *w : dlg.findChildren<QWidget *>())
+    {
+        const QString topic = w->property("helpTopic").toString();
+        if (topic.isEmpty())
+            continue;
+        QFile help(QStringLiteral(":/help/") + topic.section(QLatin1Char('#'), 0, 0));
+        QVERIFY2(help.open(QIODevice::ReadOnly), qPrintable(topic));
+        const QString want = topic.section(QLatin1Char('#'), 1);
+        bool found = want.isEmpty();
+        for (const QString &line : QString::fromUtf8(help.readAll()).split(QLatin1Char('\n')))
+            if (!found && line.startsWith(QLatin1Char('#')))
+                found = HelpBrowser::headingSlug(line.section(QLatin1Char(' '), 1)
+                                                     .replace(QLatin1String("&amp;"), QLatin1String("&"))) == want;
+        QVERIFY2(found, qPrintable(w->objectName() + QStringLiteral(": ") + topic));
+    }
+}
+
+/*****************************************************************************
+ * The network page
+ *****************************************************************************/
+
+void SettingsWindow_Test::thePictureSaysWhereEverythingGoes()
+{
+    Networks here({ Networks::one("en0", "10.0.1.20", 24), Networks::one("en1", "192.168.40.7", 24) });
+    IOPluginStub *stub = artNetStub(m_app, { QStringLiteral("10.0.1.20") });
+    QVERIFY(stub != nullptr);
+    InputOutputMap *ioMap = m_app->doc()->inputOutputMap();
+    QString xml;
+    for (int u = 0; u < 5; ++u)
+        xml += universe(u, QStringLiteral("10.0.1.20"), QStringLiteral("10.0.1.0/24"));
+    QVERIFY(patch(m_app, xml));
+    ioMap->setRigNetworks({ QStringLiteral("10.0.1.0/24") });
+    NetworkTopology *nodes = m_app->doc()->networkTopology();
+    NetworkNode node;
+    node.name = QStringLiteral("Front truss node");
+    node.ipHint = QStringLiteral("10.0.1.51");
+    for (quint32 u = 0; u < 4; ++u)
+    {
+        NetworkPort port;
+        port.universe = u;
+        node.ports << port;
+    }
+    nodes->nodes() << node;
+    ShowWebAccess *web = m_app->doc()->webAccess();
+    web->setEnabled(true);
+    web->setNetwork(true);
+    web->setReach(ShowWebAccess::ShowNetworkOnly);
+    QVERIFY(web->setCrewNetwork(QStringLiteral("192.168.40.0/24")));
+
+    const NetworkPicture::Model m = NetworkPicture::read(m_app->doc());
+    const QString words = NetworkPicture::inWords(m).join(QLatin1Char('\n'));
+    QCOMPARE(m.cards.size(), 2);
+    QCOMPARE(m.flows.size(), 2);
+    QCOMPARE(m.flows.at(0).title, QStringLiteral("Universes 1 to 4"));
+    QCOMPARE(m.flows.at(0).how, QStringLiteral("Art-Net"));
+    QCOMPARE(m.flows.at(0).to, QStringLiteral("Front truss node"));
+    QCOMPARE(m.flows.at(0).toHow, QStringLiteral("10.0.1.51"));
+    QCOMPARE(m.flows.at(0).state, NetworkPicture::Sending);
+    QCOMPARE(m.flows.at(1).title, QStringLiteral("Universe 5"));
+    QCOMPARE(m.flows.at(1).to, QStringLiteral("Art-Net nodes"));
+    QCOMPARE(m.flows.at(1).toHow, QStringLiteral("Any on 10.0.1.0/24"));
+    QCOMPARE(m.cards.at(0).address, QStringLiteral("10.0.1.20"));
+    QCOMPARE(m.cards.at(0).whose, QStringLiteral("The show's network"));
+    QCOMPARE(m.cards.at(0).dmx, NetworkPicture::Sending);
+    QVERIFY2(m.cards.at(0).web.contains(QStringLiteral("every page")), qPrintable(words));
+    QVERIFY(!m.cards.at(0).join);
+    QCOMPARE(m.cards.at(1).dmx, NetworkPicture::Nothing);
+    QVERIFY2(m.cards.at(1).web.contains(QStringLiteral("crew and spotters")), qPrintable(words));
+    QVERIFY(m.cards.at(1).join);
+    QVERIFY(m.note.isEmpty());
+
+    AppSettings dlg(m_app);
+    dlg.show();
+    dlg.showPage(QStringLiteral("network"));
+    const NetworkPicture *picture = dlg.findChild<NetworkPicture *>();
+    QVERIFY(picture != nullptr && picture->isVisible());
+    QVERIFY(picture->accessibleDescription().contains(QStringLiteral("Phones join here")));
+    QVERIFY(dlg.findChild<QPushButton *>(QStringLiteral("settingsAllowDmxHere"))->isHidden()
+            || !dlg.findChild<QPushButton *>(QStringLiteral("settingsAllowDmxHere"))->isVisible());
+    shoot(&dlg, QStringLiteral("network-home"));
+
+    QCOMPARE(NetworkPicture::universesText({ 5 }), QStringLiteral("Universe 5"));
+    QCOMPARE(NetworkPicture::universesText({ 7, 6 }), QStringLiteral("Universes 6 and 7"));
+    QCOMPARE(NetworkPicture::universesText({ 1, 2, 3, 4, 9, 11, 12 }), QStringLiteral("Universes 1 to 4, 9, 11 and 12"));
+    nodes->reset();
+}
+
+void SettingsWindow_Test::thePictureSaysWhatIsHeldAndAllowsIt()
+{
+    // At school: the show is patched to its Wi-Fi, which is not the show's.
+    Networks here({ Networks::one("en1", "10.4.12.7", 16) });
+    QVERIFY(artNetStub(m_app, { QStringLiteral("10.4.12.7") }) != nullptr);
+    InputOutputMap *ioMap = m_app->doc()->inputOutputMap();
+    ioMap->setTransmitGateEnabled(true);
+    QVERIFY(patch(m_app, universe(0, QStringLiteral("10.4.12.7"), QStringLiteral("10.4.0.0/16"))));
+    ioMap->setRigNetworks({ QStringLiteral("10.0.1.0/24") });
+    QTRY_COMPARE(ioMap->transmitGateStatus().held, 1);
+    const NetworkPicture::Model m = NetworkPicture::read(m_app->doc());
+    QCOMPARE(m.flows.size(), 1);
+    QCOMPARE(m.flows.at(0).state, NetworkPicture::Held);
+    QVERIFY(!m.flows.at(0).why.isEmpty());
+    QCOMPARE(m.cards.at(0).dmx, NetworkPicture::Held);
+    QCOMPARE(m.cards.at(0).whose, QStringLiteral("Another network, not the show's"));
+
+    AppSettings dlg(m_app);
+    dlg.show();
+    dlg.showPage(QStringLiteral("network"));
+    QPushButton *allow = dlg.findChild<QPushButton *>(QStringLiteral("settingsAllowDmxHere"));
+    QVERIFY(allow != nullptr && allow->isVisible());
+    QCOMPARE(allow->text(), QStringLiteral("Allow DMX on 10.4.0.0/16…"));
+    shoot(&dlg, QStringLiteral("network-held"));
+    m_app->doc()->resetModified();
+    answerBox(QMessageBox::No);
+    allow->click();
+    QCOMPARE(ioMap->rigNetworks(), QStringList({ QStringLiteral("10.0.1.0/24") }));
+    QString asked;
+    answerBox(QMessageBox::Yes, &asked);
+    allow->click();
+    QVERIFY2(asked.contains(QStringLiteral("10.4.0.0/16")), qPrintable(asked));
+    QCOMPARE(ioMap->rigNetworks(), QStringList({ QStringLiteral("10.0.1.0/24"), QStringLiteral("10.4.0.0/16") }));
+    QVERIFY(m_app->doc()->isModified());
+    QTRY_VERIFY(!allow->isVisible());
+    QTRY_COMPARE(dlg.findChild<NetworkPicture *>()->model().flows.at(0).state, NetworkPicture::Sending);
+    // Show Network's field has it too, and closing never writes back the list it had before.
+    QCOMPARE(dlg.findChild<QLineEdit *>(QStringLiteral("settingsRigNetworks"))->text(),
+             QStringLiteral("10.0.1.0/24, 10.4.0.0/16"));
+    dlg.accept();
+    QCOMPARE(ioMap->rigNetworks(), QStringList({ QStringLiteral("10.0.1.0/24"), QStringLiteral("10.4.0.0/16") }));
+    QCOMPARE(ioMap->transmitGateStatus().held, 0);
+}
+
+void SettingsWindow_Test::typingIsNeverPulledAway()
+{
+    // Half a port typed as a phone connects (the page reads itself again): the digits stay.
+    AppSettings dlg(m_app);
+    dlg.show();
+    dlg.activateWindow();
+    dlg.showPage(QStringLiteral("network"));
+    ShowWebAccess *web = m_app->doc()->webAccess();
+    QSpinBox *port = dlg.findChild<QSpinBox *>(QStringLiteral("settingsWebPort"));
+    QVERIFY(port != nullptr);
+    port->setFocus();
+    QTRY_VERIFY(port->hasFocus());
+    port->selectAll();
+    QTest::keyClicks(port, QStringLiteral("80"));
+    web->setRunClients(web->runClients() + 1);
+    QCOMPARE(port->text(), QStringLiteral("80"));
+    QCOMPARE(web->port(), int(ShowWebAccess::DefaultPort));
+    QTest::keyClicks(port, QStringLiteral("90"));
+    QTest::keyClick(port, Qt::Key_Return);
+    QCOMPARE(web->port(), 8090);
+    // Read again once it is taken: a port set elsewhere shows.
+    web->setPort(8123);
+    QCOMPARE(port->value(), 8123);
+    // The show's networks: the same, and what was being typed is taken on closing.
+    InputOutputMap *ioMap = m_app->doc()->inputOutputMap();
+    dlg.showPage(QStringLiteral("shownetwork"));
+    QLineEdit *nets = dlg.findChild<QLineEdit *>(QStringLiteral("settingsRigNetworks"));
+    nets->setFocus();
+    nets->selectAll();
+    QTest::keyClicks(nets, QStringLiteral("10.9.0.0/16"));
+    dlg.refresh();
+    QCOMPARE(nets->text(), QStringLiteral("10.9.0.0/16"));
+    dlg.accept();
+    QCOMPARE(ioMap->rigNetworks(), QStringList({ QStringLiteral("10.9.0.0/16") }));
+    web->setRunClients(0);
+}
+
+void SettingsWindow_Test::thePictureSaysWhatHasNoWayOut()
+{
+    // The cable is out: only the house Wi-Fi is here.
+    Networks here({ Networks::one("en1", "192.168.40.7", 24) });
+    QVERIFY(artNetStub(m_app, { QStringLiteral("192.168.40.7") }) != nullptr);
+    QVERIFY(patch(m_app, universe(0, QStringLiteral("10.0.1.20"), QStringLiteral("10.0.1.0/24"))));
+    m_app->doc()->inputOutputMap()->setRigNetworks({ QStringLiteral("10.0.1.0/24") });
+    ShowWebAccess *web = m_app->doc()->webAccess();
+    web->setEnabled(true);
+    web->setNetwork(true);
+    QVERIFY(web->setCrewNetwork(QStringLiteral("10.20.0.0/24")));       // nor is the phones'
+    const NetworkPicture::Model m = NetworkPicture::read(m_app->doc());
+    QCOMPARE(m.flows.size(), 1);
+    QCOMPARE(m.flows.at(0).state, NetworkPicture::NoWay);
+    QVERIFY2(m.flows.at(0).why.contains(QStringLiteral("10.0.1.0/24")), qPrintable(m.flows.at(0).why));
+    const NetworkPicture::Card &missing = m.cards.at(m.flows.at(0).card);
+    QVERIFY(!missing.here);
+    QCOMPARE(missing.title, QStringLiteral("Not connected"));
+    QVERIFY2(m.note.contains(QStringLiteral("10.20.0.0/24")), qPrintable(m.note));
+    AppSettings dlg(m_app);
+    dlg.show();
+    dlg.showPage(QStringLiteral("network"));
+    // Letting the house Wi-Fi in would send nothing: its universe is the missing network's.
+    QVERIFY(!dlg.findChild<QPushButton *>(QStringLiteral("settingsAllowDmxHere"))->isVisible());
+    shoot(&dlg, QStringLiteral("network-cable-out"));
+}
+
+void SettingsWindow_Test::phonesJoinOneNetwork()
+{
+    Networks here({ Networks::one("en0", "10.0.1.20", 24), Networks::one("en1", "192.168.40.7", 24) });
+    m_app->doc()->inputOutputMap()->setRigNetworks({ QStringLiteral("10.0.1.0/24") });
+    ShowWebAccess *web = m_app->doc()->webAccess();
+    web->setEnabled(true);
+    web->setNetwork(true);
+    web->setReach(ShowWebAccess::ShowNetworkWhenThere);
+    AppSettings dlg(m_app);
+    dlg.show();
+    dlg.showPage(QStringLiteral("network"));
+    SettingsPage *page = dlg.page(QStringLiteral("network"));
+    QComboBox *join = page->findChild<QComboBox *>(QStringLiteral("settingsPhonesJoin"));
+    QVERIFY(join != nullptr);
+    QCOMPARE(join->currentText(), QStringLiteral("Automatic (the show's network)"));
+    QCOMPARE(web->qrHost(), QStringLiteral("10.0.1.20"));
+    // The show's own is Automatic's: picked by itself, phones there would lose the console's pages.
+    const int show = join->findData(QStringLiteral("10.0.1.0/24"));
+    QVERIFY(show > 0);
+    QVERIFY(!(join->model()->flags(join->model()->index(show, 0)) & Qt::ItemIsEnabled));
+    const int house = join->findData(QStringLiteral("192.168.40.0/24"));
+    QVERIFY(house > 0);
+    QVERIFY(join->model()->flags(join->model()->index(house, 0)) & Qt::ItemIsEnabled);
+    m_app->doc()->resetModified();
+    join->setCurrentIndex(house);
+    emit join->activated(house);
+    QCOMPARE(web->crewNetwork(), QStringLiteral("192.168.40.0/24"));
+    QCOMPARE(web->qrHost(), QStringLiteral("192.168.40.7"));
+    QVERIFY(m_app->doc()->isModified());
+    QVERIFY(page->backButton(join) != nullptr && !page->backButton(join)->isHidden());
+    // Gone from this computer: kept, and said.
+    here.set({ Networks::one("en0", "10.0.1.20", 24) });
+    page->refresh();
+    QCOMPARE(join->currentText(), QStringLiteral("192.168.40.0/24, not on this computer"));
+    page->backButton(join)->click();
+    QVERIFY(web->crewNetwork().isEmpty());
+
+    // Where every page opens: one choice for what were two.
+    QComboBox *reach = page->findChild<QComboBox *>(QStringLiteral("settingsWebReach"));
+    QCOMPARE(reach->currentText(), QStringLiteral("The show's network, else all"));
+    reach->setCurrentIndex(0);
+    QVERIFY(!web->network());
+    reach->setCurrentIndex(1);
+    QVERIFY(web->network());
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkOnly);
+    QSpinBox *port = page->findChild<QSpinBox *>(QStringLiteral("settingsWebPort"));
+    port->setValue(8200);
+    QCOMPARE(web->port(), 8200);
+}
+
+void SettingsWindow_Test::theWifiIsKeptOnThisComputer()
+{
+    Networks here({ Networks::one("en0", "10.0.1.20", 24), Networks::one("en1", "192.168.40.7", 24) });
+    m_app->doc()->inputOutputMap()->setRigNetworks({ QStringLiteral("10.0.1.0/24") });
+    ShowWebAccess *web = m_app->doc()->webAccess();
+    web->setEnabled(true);
+    web->setNetwork(true);
+    web->setReach(ShowWebAccess::ShowNetworkOnly);
+    QVERIFY(web->setCrewNetwork(QStringLiteral("192.168.40.0/24")));
+    auto forget = qScopeGuard([]() {
+        PhoneWifi::keep(QStringLiteral("192.168.40.0/24"), PhoneWifi());
+        PhoneWifi::keep(QStringLiteral("10.0.1.0/24"), PhoneWifi());
+    });
+    {
+        AppSettings dlg(m_app);
+        dlg.show();
+        dlg.showPage(QStringLiteral("network"));
+        SettingsPage *page = dlg.page(QStringLiteral("network"));
+        QLineEdit *name = page->findChild<QLineEdit *>(QStringLiteral("settingsWifiName"));
+        QLineEdit *password = page->findChild<QLineEdit *>(QStringLiteral("settingsWifiPassword"));
+        QLabel *warning = page->findChild<QLabel *>(QStringLiteral("settingsWifiWarning"));
+        QVERIFY(name && password && warning);
+        QVERIFY(!password->isEnabled());        // of which Wi-Fi?
+        name->setText(QStringLiteral("House Wi-Fi"));
+        emit name->editingFinished();
+        QVERIFY(password->isEnabled());
+        password->setText(QStringLiteral("short"));
+        emit password->editingFinished();
+        QVERIFY2(warning->text().contains(QStringLiteral("8 to 63")), qPrintable(warning->text()));
+        password->setText(QStringLiteral("light;show:1"));
+        emit password->editingFinished();
+        QVERIFY(!warning->isVisible());
+        shoot(&dlg, QStringLiteral("network-wifi"));
+    }
+    const PhoneWifi w = PhoneWifi::on(QStringLiteral("192.168.40.0/24"));
+    QCOMPARE(w.name, QStringLiteral("House Wi-Fi"));
+    // The picture calls it by that name, on its card and where the phones join.
+    {
+        const NetworkPicture::Model m = NetworkPicture::read(m_app->doc());
+        bool found = false;
+        for (const NetworkPicture::Card &card : m.cards)
+        {
+            if (card.network != QStringLiteral("192.168.40.0/24"))
+                continue;
+            found = true;
+            QCOMPARE(card.wifi, QStringLiteral("House Wi-Fi"));
+            QVERIFY2(card.whose.startsWith(QStringLiteral("House Wi-Fi, ")), qPrintable(card.whose));
+        }
+        QVERIFY(found);
+    }
+    QCOMPARE(w.password, QStringLiteral("light;show:1"));
+    QCOMPARE(w.code(), QStringLiteral("WIFI:T:WPA;S:House Wi-Fi;P:light\\;show\\:1;;"));
+    QCOMPARE(PhoneWifi::networkOf(web), QStringLiteral("192.168.40.0/24"));
+    QVERIFY(!PhoneWifi::on(QStringLiteral("10.0.1.0/24")).isSet());     // another network's is its own
+
+    // Never in the show: it is copied, and handed to students.
+    const QString file = m_dir.filePath(QStringLiteral("wifi.qlcc"));
+    QCOMPARE(m_app->saveXML(file), QFile::NoError);
+    QFile f(file);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray xml = f.readAll();
+    QVERIFY(!xml.contains("House Wi-Fi"));
+    QVERIFY(!xml.contains("light;show"));
+
+    // On the lights' own network it says so.
+    QVERIFY(web->setCrewNetwork(QString()));
+    PhoneWifi rig;
+    rig.name = QStringLiteral("Rig");
+    PhoneWifi::keep(QStringLiteral("10.0.1.0/24"), rig);
+    QCOMPARE(rig.code(), QStringLiteral("WIFI:T:nopass;S:Rig;;"));
+    AppSettings dlg(m_app);
+    QVERIFY(dlg.findChild<QLabel *>(QStringLiteral("settingsWifiWarning"))->text()
+                .contains(QStringLiteral("The lights are on this network too")));
+}
+
+void SettingsWindow_Test::theSheetsCarryTheWifisCode()
+{
+    PhoneSheetPage page;
+    page.sheet.name = QStringLiteral("Alex");
+    page.sheet.role = PhoneSheet::Spotter;
+    page.address = QStringLiteral("http://192.168.40.7:9999/spotter");
+    page.link = page.address + QStringLiteral("?k=secret");
+    page.pin = QStringLiteral("2468");
+    {
+        const std::unique_ptr<QTextDocument> doc(PhoneSheetPrint::document(page));
+        const QString text = doc->toPlainText();
+        QVERIFY2(text.contains(QStringLiteral("Join the show's Wi-Fi: ____")), qPrintable(text));
+        QVERIFY(!text.contains(QStringLiteral("code 2")));
+    }
+    page.wifi.name = QStringLiteral("House Wi-Fi");
+    page.wifi.password = QStringLiteral("lightshow1");
+    const std::unique_ptr<QTextDocument> doc(PhoneSheetPrint::document(page));
+    const QString text = doc->toPlainText();
+    QVERIFY2(text.contains(QStringLiteral("Scan code 1")) && text.contains(QStringLiteral("House Wi-Fi")),
+             qPrintable(text));
+    QVERIFY(text.contains(QStringLiteral("Scan code 2")));
+    QVERIFY(!text.contains(QStringLiteral("lightshow1")));     // in the code only
+    QVERIFY(!doc->resource(QTextDocument::ImageResource, QUrl(QStringLiteral("wifi"))).isNull());
+    QCOMPARE(PhoneSheetPrint::pageCount(page), 1);
+    QImage sheet(PhoneSheetPrint::kWidth * 2, (PhoneSheetPrint::kHeight + PhoneSheetPrint::kFooter) * 2,
+                 QImage::Format_RGB32);
+    sheet.fill(Qt::white);
+    QPainter painter(&sheet);
+    PhoneSheetPrint::paint(&painter, sheet.rect(), page, 0);
+    painter.end();
+    const QByteArray env = qgetenv("QLC_SHOT_DIR");
+    if (!env.isEmpty())
+        QVERIFY(sheet.save(QDir(QString::fromLocal8Bit(env)).absoluteFilePath(QStringLiteral("phone-sheet.png"))));
+    // A password no Wi-Fi has: its name in words, and no dead code.
+    page.wifi.password = QStringLiteral("short");
+    const std::unique_ptr<QTextDocument> plain(PhoneSheetPrint::document(page));
+    QVERIFY(plain->toPlainText().contains(QStringLiteral("Join the Wi-Fi: House Wi-Fi")));
+    QVERIFY(plain->resource(QTextDocument::ImageResource, QUrl(QStringLiteral("wifi"))).isNull());
+}
+
+void SettingsWindow_Test::everyPageFits()
+{
+    AppSettings dlg(m_app);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    QWidget *host = dlg.findChild<QWidget *>(QStringLiteral("settingsHost"));
+    QScrollArea *scroll = dlg.findChild<QScrollArea *>(QStringLiteral("settingsScroll"));
+    QVERIFY(host != nullptr && scroll != nullptr);
+    // The smallest main window the app is checked at, and a roomy one.
+    for (const QSize &size : { QSize(984, 580), QSize(1060, 760) })
+    {
+        dlg.resize(size);
+        for (const QString &id : dlg.pageIds())
+        {
+            dlg.showPage(id);
+            QCoreApplication::processEvents();
+            QVERIFY2(host->width() <= scroll->viewport()->width(),
+                     qPrintable(QStringLiteral("%1 at %2: %3 in %4").arg(id).arg(size.width()).arg(host->width())
+                                    .arg(scroll->viewport()->width())));
+            if (size.width() != 984)
+            {
+                dlg.resize(size.width(), qMax(size.height(), host->sizeHint().height() + 130));
+                shoot(&dlg, QStringLiteral("page-%1").arg(id));
+                dlg.resize(size);
+            }
+        }
+    }
+    dlg.showChangedOnly(true);
+    shoot(&dlg, QStringLiteral("changed-only"));
+
+    // The Network page, light (the help's picture) and in the two darkest themes, for the eye.
+    if (qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+        return;
+    const int was = m_app->theme();
+    auto back = qScopeGuard([this, was]() { m_app->setTheme(was); });
+    Networks here({ Networks::one("en0", "10.0.1.20", 24), Networks::one("en1", "192.168.40.7", 24) });
+    QVERIFY(artNetStub(m_app, { QStringLiteral("10.0.1.20") }) != nullptr);
+    QVERIFY(patch(m_app, universe(0, QStringLiteral("10.0.1.20"), QStringLiteral("10.0.1.0/24"))));
+    m_app->doc()->inputOutputMap()->setRigNetworks({ QStringLiteral("10.0.1.0/24") });
+    m_app->doc()->webAccess()->setEnabled(true);
+    m_app->doc()->webAccess()->setNetwork(true);
+    PhoneWifi crew;
+    crew.name = QStringLiteral("Crew Wi-Fi");
+    crew.password = QStringLiteral("not a real one");
+    PhoneWifi::keep(QStringLiteral("192.168.40.0/24"), crew);
+    auto forget = qScopeGuard([]() { PhoneWifi::keep(QStringLiteral("192.168.40.0/24"), PhoneWifi()); });
+    m_app->doc()->webAccess()->setCrewNetwork(QStringLiteral("192.168.40.0/24"));
+    // As it looks in the app, where a server answers.
+    m_app->doc()->webAccess()->setStatus(ShowWebAccess::Running, QStringLiteral("http://10.0.1.20:9999/"));
+    auto off = qScopeGuard([this]() { m_app->doc()->webAccess()->setStatus(ShowWebAccess::Off, QString()); });
+    dlg.showChangedOnly(false);
+    dlg.showPage(QStringLiteral("network"));
+    for (const auto &theme : { qMakePair(was, "light"), qMakePair(int(App::ThemeVSCodeDark), "dark"),
+                               qMakePair(int(App::ThemeRedShift), "red") })
+    {
+        m_app->setTheme(theme.first);
+        QCoreApplication::processEvents();
+        shoot(&dlg, QStringLiteral("network-%1").arg(QLatin1String(theme.second)));
+    }
+}
+
+QTEST_MAIN(SettingsWindow_Test)

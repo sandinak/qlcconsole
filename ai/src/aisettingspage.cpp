@@ -213,11 +213,7 @@ void AiSettingsPage::updateMcpNote()
     QString text = tr("Set the tool up with the command <code>%1</code> -- for Claude Code: "
                       "<code>claude mcp add qlcconsole -- %1</code>.")
                        .arg(McpServer::clientCommand().toHtmlEscaped());
-    const McpServer *mcp = McpServer::instance();
-    const AiSettings saved = AiSettings::load();
-    if (saved.enabled != s.enabled || saved.mcpEnabled != s.mcpEnabled)
-        text += QLatin1Char(' ') + tr("Opens when you press OK.").toHtmlEscaped();
-    else if (mcp != nullptr)
+    if (const McpServer *mcp = McpServer::instance())
         text += QLatin1Char(' ') + mcp->statusText().toHtmlEscaped();
     m_mcpNote->setText(text);
 }
@@ -248,4 +244,19 @@ void AiSettingsPage::apply()
     m_keyEdited = false;
     if (AiAssist *ai = AiAssist::instance())
         ai->settingsChanged();
+    updateMcpNote();
+}
+
+void AiSettingsPage::restoreDefaults()
+{
+    const AiSettings s;
+    m_mcpChanges->setChecked(s.mcpChanges);
+    m_mcp->setChecked(s.mcpEnabled);
+    m_provider->setCurrentIndex(qMax(0, m_provider->findData(s.provider)));
+    m_endpoint->setText(s.endpoint);
+    m_model->setEditText(s.model);
+    m_context->setCurrentIndex(qMax(0, m_context->findData(s.sendShowContext)));
+    m_timeout->setValue(s.timeoutSec);
+    m_enabled->setChecked(s.enabled);
+    apply();
 }

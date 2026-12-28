@@ -25,7 +25,6 @@
 #include "qlcui_export.h"
 
 class QListWidget;
-class QComboBox;
 class QLineEdit;
 class QPushButton;
 class QLabel;
@@ -36,15 +35,15 @@ class Doc;
  */
 
 /**
- * File ▸ Show Settings ▸ Crew (docs/design/CREW_CALLS.md): the show's crew
+ * Settings ▸ Crew & Phones (docs/design/CREW_CALLS.md): the show's crew
  * stations -- House, Fly rail, Spot 1 -- each with the QR that pairs its
  * phone to the /crew page, which shows the station's calls (standby, GO)
  * and a "Standing by" button. Add, Rename, Remove, New QR; the state of
  * web access and the PIN the phones need. What a phone needs works at once,
- * each its own step (setStepSink(): Show Settings' Cancel and its Undo take
+ * each its own step (setStepSink(): Hazards & Crew's Cancel and its Undo take
  * it back): Add (its QR drawn there and then, web access started if it is
  * off), New QR, Set Crew PIN… and Remove Crew PIN. Rename and Remove edit a
- * copy that Show Settings' OK (or Apply) applies (CrewCalls::setPlan()).
+ * copy that Hazards & Crew's OK (or Apply) applies (CrewCalls::setPlan()).
  */
 class QLC_UI_EXPORT CrewSettingsPage final : public QWidget
 {
@@ -54,18 +53,18 @@ public:
     explicit CrewSettingsPage(Doc *doc, QWidget *parent = nullptr);
 
     /** Where a change that works at once is recorded, with what takes it
-     *  back: Show Settings' Cancel and Undo. Without one (the page alone)
+     *  back: Hazards & Crew's Cancel and Undo. Without one (the page alone)
      *  nothing is recorded. */
     using StepSink = std::function<void(const QString &what, const std::function<void()> &undo)>;
     void setStepSink(const StepSink &sink) { m_sink = sink; }
     /** The crew PIN when it was set in this window (it is kept hashed, so
      *  one set before is not known): the phone sheets print it */
     QString pinSetHere() const { return m_pinHere; }
-    /** Print Sheets…: what runs it (Show Settings, with both tabs' phones).
+    /** Print Sheets…: what runs it (Hazards & Crew, with both tabs' phones).
      *  It answers what to say on the page (empty: printed or cancelled).
      *  Without one the button is hidden. */
     void setPrinter(const std::function<QString()> &print);
-    /** A line on the page's message line (Show Settings' Undo says what it took back) */
+    /** A line on the page's message line (Hazards & Crew's Undo says what it took back) */
     void notify(const QString &text) { say(text); }
     QPushButton *printButton() const { return m_print; }
 
@@ -76,16 +75,10 @@ public:
     QPushButton *removePinButton() const { return m_removePin; }
 
     CrewCalls::Plan plan() const { return m_plan; }
-    /** The page holds a Rename, a Remove or a Phones' network the show does not have yet */
-    bool changed() const { return m_plan != m_opened || m_network != m_networkOpened; }
-
-    /** Phones' network: the subnet the crew's and spotters' phones are on
-     *  ("10.20.0.0/24"; empty: Automatic), picked from this computer's
-     *  interfaces and applied with the rest (ShowWebAccess::setCrewNetwork()) */
-    QString phonesNetwork() const { return m_network; }
-    bool setPhonesNetwork(const QString &cidr);
-    QComboBox *networkPicker() const { return m_networkPick; }
-    /** Apply: a Rename, a Remove or the Phones' network into the show */
+    /** The page holds a Rename or a Remove the show does not have yet. The
+     *  network phones join is Settings ▸ Network's; this page says it. */
+    bool changed() const { return m_plan != m_opened; }
+    /** Apply: a Rename or a Remove into the show */
     void apply();
     void reload();
     void setReadOnly(bool readOnly);
@@ -111,9 +104,6 @@ public:
 
 private:
     void rebuildList();
-    /** The Phones' network picker: Automatic, this computer's interfaces,
-     *  and the show's network when this computer is not on it */
-    void rebuildNetworks();
     void refreshStatus();
     void updateButtons();
     void showQr();
@@ -148,9 +138,6 @@ private:
     QLabel *m_qrCaption = nullptr;
     QLabel *m_message = nullptr;
     QLabel *m_readOnlyLine = nullptr;
-    QComboBox *m_networkPick = nullptr;
-    QString m_network;
-    QString m_networkOpened;
 };
 
 /** @} */

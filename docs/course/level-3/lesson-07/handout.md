@@ -84,8 +84,7 @@ Switch roles after each fixture.
    when not in use**, then **OK**.
 
    ![The Output Rules dialog for Stage Power](../../images/lesson-3-7/output-rules.png)
-8. Open **Settings** (⌘,) → **Advanced**. Under **Output (saved with this
-   show)**, read **"On when not in use" fixtures come on:** — leave it at
+8. Open **Settings** (⌘,) ▸ **Output**, under this show's name, and read **"On when not in use" fixtures come on:** — leave it at
    **When you switch to Operate**, and close Settings.
 
    Stage Power is now off while you build, and on by itself from the

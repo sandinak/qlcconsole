@@ -150,7 +150,7 @@ computer, and bring it back in **View ▸ Footer**; the chips that report a safe
 | **Venue** | The venue applied and its corrections | [The venue chip](venues.md#the-venue-chip) |
 | **Teaching**; **STUDENT** (*always*) | A Teaching show; the Student level | [Teaching mode](teaching.md), [Levels](getting-started.md#levels) |
 | **Review** | Show Review's findings; a click opens the panel | [Show Review](show-review.md#the-review-chip-and-the-panel) |
-| **Rig network** | Output is held to the show's rig networks, and whether one is missing; a click sets them | [Only transmit on the rig network](connections.md#only-transmit-on-the-rig-network) |
+| **Rig network** | Output is held to the show's rig networks, and whether one is missing; a click opens the picture of what goes where, or sets them when there are none | [Only transmit on the rig network](connections.md#only-transmit-on-the-rig-network) |
 | **Lasers held** and the other output-rule chips | A Show-only fixture is held, and why (*Design*, *Blind*) | [Design and Operate](getting-started.md#design-and-operate) |
 | **Hazards** (*always*) | A hazard (flame, CO₂, haze) is armed or held | [Hazards and arming](fixture-manager.md#hazards-and-arming) |
 | **Update** | A new version is ready; it installs when you quit, never during a show | [Software updates](updates.md#what-you-see) |
@@ -515,62 +515,7 @@ panel's footer names the fixtures being held back. A fixture with a maximum
 but no readings isn't limited, and says so. The live and full-load
 estimates use the readings (and the cap) wherever a fixture has them.
 
-## Advanced settings
-
-**Settings** has three tabs. **General** holds what everyone sets: autosave,
-where the show controls go,
-units, the Show Tree's Record choices, the rig network and software
-updates. (The show's [move in black](show-tree.md#move-in-black) is the
-Show Tree's **MIB** button, not a setting here.) **Appearance** holds how the window looks
-([below](#appearance-settings)). **Advanced** holds settings for experienced
-users and the show's output behaviour:
-
-- **Output (saved with this show)**: **Auto-open shutters when a light is
-  given a level** (below), and when **"On when not in use" fixtures come
-  on**: **When you switch to Operate** or **When the show opens** (see
-  [Output rules](fixture-manager.md#output-rules)).
-- **Effects**: which editor opens an effect script (the in-app editor, or
-  your computer's editor for .js files). It used to be on the one Settings
-  page.
-- **Scripts (this computer)**: **Allow scripts to run programs**, off
-  unless you turn it on. A Script's `systemcommand` line starts a program
-  on this computer; with this off the line is skipped and the footer says
-  which script asked for which program. A show loaded over
-  [web access](#web-access) never runs programs, even with this on. Turn
-  it on only for shows you trust: a show's script can run anything you
-  can. See [Security](troubleshooting.md#security).
-
-### Appearance settings
-
-**Settings ▸ Appearance** is how the window looks, on this computer (not
-saved with the show). It used to be in the View menu; the choices you made
-there carry over.
-
-- **Window**: the **Theme** (Default, Tan, Blue, QLC+ Original, Red Shift,
-  VS Code Dark) and the **Toolbar style** of the tabs, the top bar and
-  every tab's tools: **Automatic** (the default), **Icons and text**,
-  **Icons only** (tooltips name them) or **Text only**. Automatic fits the
-  tabs to the window: full names when they fit, then short names (I/O,
-  Studio, Tree, Console, Desk), then icons alone. It re-measures when you
-  resize, switch the Workspace view, or put a tab in its own window, and
-  Run always stays on the bar. A tab's tooltip always has its full name.
-- **Footer**: how the speed masters show their beat (**Speed master beat**: Blink, Bar across
-  each beat or No beat; **Show the beat**: Always, or Only while something
-  on it plays). See [Speed masters](effects.md#speed-masters). Which chips
-  the footer shows is chosen in **View ▸ Footer**
-  ([The footer, chip by chip](#the-footer-chip-by-chip)).
-- **Always show scroll bars**: draw every scroll bar all the time. macOS
-  normally shows them only while you scroll (when **System Settings ▸
-  Appearance ▸ Show scroll bars** is *Automatically* or *When scrolling*),
-  which hides that a long list or a row of sliders goes on past the edge.
-  On Windows and Linux they are always shown and this changes nothing. A
-  scene's slider row also scrolls sideways with **Shift + wheel** or a drag
-  on the space between the sliders ([The scene
-  editor](build.md#the-scene-editor)).
-
-They apply when you press **OK**.
-
-### Auto-open shutters
+## Auto-open shutters
 
 A moving spot has a **shutter**: a blade that blocks the beam. Many spots
 rest with it **closed**. The AT-Spots in the classroom show and
@@ -578,7 +523,8 @@ DanceHysteria (American DJ Focus Spot Three Z) are like this: their shutter
 channel sits at 0, *Off*. Before auto-open, a look of White at Full left
 them dark until a **Shutter → Open** look was added too.
 
-With **Auto-open shutters** on, qlcconsole works like a lighting console's
+With **Settings ▸ Output ▸ Open the shutter when a light is given a level** on
+(auto-open), qlcconsole works like a lighting console's
 "auto open":
 
 - A light **given a level** (a dimmer, or a colour on a light with no
@@ -611,8 +557,8 @@ With **Auto-open shutters** on, qlcconsole works like a lighting console's
 
 It is **on** for new shows and for shows qlcconsole saved before it
 existed. It is **off** for a show saved by QLC+ 4.x, so an old show opened
-here sends the same DMX it sends in QLC+; turn it on in Settings ▸ Advanced
-if you want it. It is **saved with the show**, not with this computer,
+here sends the same DMX it sends in QLC+; turn it on in **Settings ▸
+Output** if you want it. It is **saved with the show**, not with this computer,
 because it changes what the rig does: a show programmed with it on looks
 the same on any computer.
 Turn it off when a show wants every shutter to be programmed by hand, as
@@ -658,28 +604,27 @@ qlcconsole -o show.qlcc -wa --web-bind 0.0.0.0    # tablets on the network, with
   browser on this computer or on a logged-in tablet, is refused: the
   console only takes commands from its own pages.
 - A show loaded through the web page never runs programs from its
-  scripts (see **Allow scripts to run programs** in
-  [Advanced settings](#advanced-settings)).
+  scripts (see **Let scripts run programs on this computer** in
+  [Settings](settings.md#updates--security)).
 
 Web access has no encryption (plain http): use it on the show network,
 not on a network shared with the public.
 
 ### Web access saved with the show
 
-A show can start web access itself whenever it opens: **Connections ▸
-Devices ▸ Show control &amp; sync ▸ Web access**.
+A show can start web access itself whenever it opens: **Settings ▸
+Network ▸ Web Pages** ([Settings](settings.md#network)). The picture at the
+top of that page shows which networks the pages are on.
 
-- **Start web access with this show, on port** turns it on, on port
+- **Start web pages with this show** turns it on, on **Port**
   **9999** unless you pick another. It starts at once, and from then on
   every time this show opens. Saved with the show.
-- **Reachable from other devices on the network**: off, a browser on this
-  computer only (as **-w**); on, tablets and phones on the network, with
-  the choice beside it: **All networks** (every network this computer is
-  on, as **--web-bind 0.0.0.0**) or **Show network only** (only this
-  computer's address on the show network — the rig network of
-  **Connections ▸ Devices** — and this computer itself; with no address
-  there it does not start, and **Status** says why) or **Show network when
-  there, else all (testing)**: the show network only whenever this
+- **Every page opens on** says who can reach it. **This computer only**
+  (as **-w**); **The show's network only** (this computer's address on one
+  of the networks of **Settings ▸ Show Network**, and this computer itself;
+  with no address there it does not start, and **Now** says why); **Every
+  network** this computer is on (as **--web-bind 0.0.0.0**); or **The show's
+  network, else all**: the show network only whenever this
   computer has an address on it, every network only while it has none
   (testing at home, away from the rig). It follows the computer's networks
   as they come and go, every two seconds, without restarting: plug into
@@ -690,39 +635,40 @@ Devices ▸ Show control &amp; sync ▸ Web access**.
   setting, a show opened) waits until two looks running still want it,
   so a blip of the show network's cable never opens it to every network,
   and never while a spotter's phone holds or arms, or did in the last 30
-  seconds (their Wi-Fi may have gone with the show network): **Status**
+  seconds (their Wi-Fi may have gone with the show network): **Now**
   says why it stays. On the show network's address it serves pages only
   to devices on the show network and this computer itself; a page from
   any other network is refused even if it finds a way to that address.
   Turning web access off (or a restart) lets go of every phone's hold
   and arm at once.
   A start that failed (the port held) is tried again every few seconds,
-  and **Status** says so.
+  and **Now** says so.
   This is what **Spotters use their phones** and a crew station turn on; a
-  show set to **Show network only** keeps it. A show with phones on that
-  was saved on **All networks** (built at home) opens on this choice
-  instead, and **Apply** on the Hazards or Crew tab moves it back if it
+  show set to **The show's network only** keeps it. A show with phones on that
+  was saved on **Every network** (built at home) opens on this choice
+  instead, and **Apply** in the Hazards & Crew window moves it back if it
   was changed; the footer says *Phones are on: web access now answers
-  only on the show network when there.* **Status** reads
+  only on the show network when there.* The Hazards & Crew window reads
   *Reachable from the show network only (172.18.2.0/24)* or *No show
   network: reachable from every network, for testing*, and the footer says
   so once each time it falls back while phones are on. Saved with the
-  show; an older build opens such a show on **All networks**: a crew-only
+  show; an older build opens such a show on every network: a crew-only
   show (no spotters on phones) opens in 0.5.x, where web access then
-  listens on every network. Picking **All networks** by hand while phones
-  are on is allowed (until the next Apply on Hazards or Crew), and
-  **Status** says that the phone pages are then reachable from every
+  listens on every network. Picking **Every network** by hand while phones
+  are on is allowed (until the next Apply on Hazards or Crew), and the
+  window says that the phone pages are then reachable from every
   network.
-- **What counts as the show network**: the rig networks set in
-  **Connections ▸ Devices**, or, when none is set, the networks the show's
+- **What counts as the show network**: the networks in
+  **Settings ▸ Show Network**, or, when none is set, the networks the show's
   patches use, a WLED found on the Wi-Fi included. When the show has a rig
   network, set it there so the Wi-Fi is never taken for it. With several
   addresses on the show network, web access listens on the one picked for
   the phones, else the first.
-- **Users log in**: everyone logs in with an account, as with **-wa**
+- **People log in**: everyone logs in with an account, as with **-wa**
   (see *Setting up users* above). Turn it on with the network: without it,
   other devices can look but change nothing.
-- **Open:** lists the address to type in a browser, one per network when
+- **Open:**, in **Connections ▸ Devices ▸ Show control &amp; sync ▸ Web
+  access**, lists the address to type in a browser, one per network when
   it is reachable from the network — only addresses a phone can use (never
   127.0.0.1, a 169.254 address, a VPN or a point-to-point /32), the show
   network first, then the one the default route leaves by. The QR code
@@ -758,18 +704,18 @@ pedal or QLab shows up on the phone too.
 
 To open it on a phone:
 
-1. In **Connections ▸ Devices ▸ Show control &amp; sync ▸ Web access**, tick
-   **Start web access with this show** and **Reachable from other devices
-   on the network** (or start with **--web-bind 0.0.0.0**). Phone and
-   computer must be on the same network.
-2. Point the phone's camera at the **QR code** beside **Open:**: it is the
+1. In **Settings ▸ Network**, tick **Start web pages with this show** and set
+   **Every page opens on** to **The show's network only** (or start with
+   **--web-bind 0.0.0.0**). Phone and computer must be on the same network.
+2. In **Connections ▸ Devices ▸ Show control &amp; sync ▸ Web access**, point
+   the phone's camera at the **QR code** beside **Open:**: it is the
    **/run** address of the first network address (it shows only when the
    page is reachable from the network). Or read an address under
    **Open:** (there is one per network), add **/run**, and type it into
    the phone's browser. Either way, add it to the phone's home screen once.
-3. In **File ▸ Show Settings…** tick **Allow GO from the phone Run page**,
+3. In **Settings ▸ Crew & Phones** tick **Allow GO from the phone Run page**,
    or press **Phone GO** in the Run tab's header (pressed in while on) (it works in Operate
-   too, where Show Settings is greyed: there it asks the show's PIN first,
+   too, where this show's settings are greyed: there it asks the show's PIN first,
    when the show has one), or **Allow Phone GO** on the Before the House
    Opens page. **This is off in every show** until you do: the page then
    shows the cues but its buttons stay grey and say so.
@@ -778,7 +724,7 @@ How it keeps the show safe:
 
 - **Off by default, per show.** The setting is saved with the show. A
   student handout never carries it.
-- **A PIN, once per session.** When the show has a PIN (Show Settings), the
+- **A PIN, once per session.** When the show has a PIN (Settings ▸ Operate & PIN), the
   page asks for it before any button works, then remembers it until the
   browser tab is closed. Five wrong tries in a row lock the PIN prompt for
   30 seconds. Another phone asks for itself.

@@ -110,7 +110,7 @@ A cue that goes early or late is as wrong as the wrong colour.
 | Stop reads **Press Again** | The first press of Stop in Operate | "Press it again: two presses, so a stray click can't end the show." |
 
 **For the real show:** a show with a PIN and **Going back to Design asks for
-the PIN** ticked (**File → Show Settings**; before 0.7 a PIN ticks it) stays
+the PIN** ticked (**Settings ▸ Operate & PIN**; before 0.7 a PIN ticks it) stays
 in Operate until someone types the PIN, and can open straight into
 Operate. That keeps a running performance safe from a curious click at the
 desk. Leave it off in class, so groups can go back to Design.
@@ -149,7 +149,7 @@ because once the SM's script or QLab has the numbers, nobody renumbers.
 that. It lists every number that changes before you press OK; *Start* is
 where the count begins (Start 1 makes 1.0.0 into 1.0.1).
 
-**Other departments on phones** (Show Settings ▸ Crew; help: *Crew calls*
+**Other departments on phones** (Settings ▸ Crew & Phones ▸ Edit…; help: *Crew calls*
 in Show control): name a station **House**, give cue 1.0.1 a call (Notes
 tab, **Calls…**: *House to half* / *House out*), and let a third student
 take it on a phone. The board op watches the Run tab's **Calls** column go

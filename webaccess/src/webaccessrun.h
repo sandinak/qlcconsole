@@ -39,7 +39,7 @@ class Doc;
  * It keeps no state of its own: the state is read off ShowControl, the
  * Show Tree and the list's chaser, and every command goes through
  * ShowControl::run() with ShowControl::RouteWeb (docs/design/RUN_COMMANDS.md),
- * never by stepping the chaser. "Allow remote GO" (Show Settings) and the
+ * never by stepping the chaser. "Allow GO from the phone Run page" (Settings ▸ Crew & Phones) and the
  * show's PIN are checked here as well as in App::runCommand(), so the page
  * is just as safe without the App (a test, the engine alone).
  *
@@ -77,7 +77,7 @@ public:
      *  {"do":"arm","label":..}, "a": {"do":"go",..}, ...} (PadRun::actionFor()). */
     static QJsonObject padMap();
 
-    /** Remote GO is on in Show Settings. */
+    /** GO from phones is on in Settings ▸ Crew & Phones. */
     bool remoteAllowed() const;
     /** The show has a PIN the page asks for once per session. */
     bool pinRequired() const;

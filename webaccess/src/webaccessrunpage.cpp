@@ -159,7 +159,7 @@ function paint(st,unlocked,sendFn){
   $('walk').style.display=walk?'block':'none';
   if(!walk)return;
   $('walkcue').textContent='Walking cue '+(walk.num||'')+(walk.name?' '+walk.name:'');
-  $('notehint').textContent=!st.pin?'Set a show PIN (File \u25b8 Show Settings\u2026) to send notes.'
+  $('notehint').textContent=!st.pin?'Set a show PIN (Settings \u25b8 Operate & PIN) to send notes.'
     :!unlocked?'Enter the show\'s PIN to send notes.':'';
   $('note').disabled=!ok;$('notesend').disabled=!ok||busy!==null}
 function post(){
@@ -232,7 +232,7 @@ function paint(){
   masters(ok);
   $('dot').className=ws&&ws.readyState===1&&!lost()?'on':'';
   if(lost())msg(NOLINK);else if($('msg').textContent===NOLINK)msg('');
-  var off='GO from the phone is off in Show Settings.';
+  var off='GO from the phone is off in Settings \u25b8 Crew & Phones.';
   if(st.remote===false)msg(off);
   else if($('msg').textContent===off)msg('');
   /* A second GO held by the double-GO guard, from anywhere: the console's words (st.goHeld). */
@@ -392,7 +392,7 @@ function stopAck(answer){
   if(!stopSending)return;
   if(answer==='ok'){stopDone();return}
   if(answer==='needpin'){unlocked=false;askPin('')}
-  stopNotDone('STOP NOT SENT',answer==='refused'?'Stop not sent: GO from the phone is off on the laptop (Show Settings).'
+  stopNotDone('STOP NOT SENT',answer==='refused'?'Stop not sent: GO from the phone is off on the laptop (Settings \u25b8 Crew & Phones).'
     :answer==='needpin'?'Stop not sent: enter the PIN'
     :'Stop not done: the console refused it. Stop from the laptop.')}
 /* Why the page may not send the emergency stop, in plain words; empty when
@@ -401,7 +401,7 @@ function stopAck(answer){
    st.stopNeedsRemote false), never the PIN (Q323, st.stopNeedsPin false);
    the server checks the same rules, and its ack is what shows. */
 function stopRefusal(){
-  if(st.stopNeedsRemote===true&&!st.remote)return 'Stop not sent: GO from the phone is off on the laptop (Show Settings).';
+  if(st.stopNeedsRemote===true&&!st.remote)return 'Stop not sent: GO from the phone is off on the laptop (Settings \u25b8 Crew & Phones).';
   if(st.stopNeedsPin!==false&&st.pin&&!unlocked){askPin('');return 'Stop not sent: enter the PIN'}
   return ''}
 /* The hit buttons (RT held), in the console's words (st.hit: PadRun's one

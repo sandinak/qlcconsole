@@ -42,8 +42,8 @@ class Doc;
  * a second) toggles Blackout, let go sooner it does nothing, and the
  * footer says which (arming(), said()). Not guarded, a press toggles it.
  *
- * When it is guarded is this computer's choice (Settings ▸ General ▸ Show
- * Controls, "Blackout key guard"; the App keeps it and hands it here):
+ * When it is guarded is this computer's choice (Settings ▸ Control
+ * Surfaces, "Blackout key guard"; the App keeps it and hands it here):
  * in Operate only (the default: a show running is never blacked out by a
  * brush, and building in Design a key just works), always, or never.
  *

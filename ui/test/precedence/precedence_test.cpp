@@ -386,9 +386,14 @@ QList<Precedence_Test::Source> Precedence_Test::sources()
             st->setHitsOverride({ hit }, true);
         out << Source { over ? "Override hit" : "Hit", [=, this](int d, int p) {
             setPal(hd, hp, d, p);
+            /* Held, as with its key down: let go, a hit with no Hold ends by
+               itself after 200 ms, which is inside the twelve ticks of a pair
+               (it did now and then on a busy machine). */
+            st->holdHit(hit, QStringLiteral("test"));
             if (Function *c = m_doc->function(st->cue(hit)->collection))
                 c->start(timer, FunctionParent::master());
         }, [=, this]() {
+            st->letHit(hit, QStringLiteral("test"));
             if (Function *c = m_doc->function(st->cue(hit)->collection))
                 c->stop(FunctionParent::master());
         }, double(over ? Universe::HitOverride : Universe::Auto), over };

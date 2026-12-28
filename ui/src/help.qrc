@@ -22,6 +22,7 @@
     <file alias="help/coming-from-qlc4.md">../../docs/features/coming-from-qlc4.md</file>
     <file alias="help/coming-from-eos.md">../../docs/features/coming-from-eos.md</file>
     <file alias="help/show-tree.md">../../docs/features/show-tree.md</file>
+    <file alias="help/settings.md">../../docs/features/settings.md</file>
     <file alias="help/shortcuts.md">../../docs/features/shortcuts.md</file>
     <file alias="help/shows.md">../../docs/features/shows.md</file>
     <file alias="help/show-control.md">../../docs/features/show-control.md</file>
@@ -37,6 +38,7 @@
     <file alias="help/windows-lab.md">../../docs/features/windows-lab.md</file>
     <file alias="help/whats-new.md">../../docs/features/whats-new.md</file>
     <file alias="help/EFFECTSCRIPT_API.md">../../docs/dev/EFFECTSCRIPT_API.md</file>
+    <file alias="images/settings-window.png">../../docs/images/settings-window.png</file>
     <file alias="images/what-wins.png">../../docs/images/what-wins.png</file>
     <file alias="images/board-apc40-mkii.png">../../docs/images/board-apc40-mkii.png</file>
     <file alias="images/board-apc64.png">../../docs/images/board-apc64.png</file>

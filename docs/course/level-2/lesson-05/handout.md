@@ -172,7 +172,7 @@ Cross without the line, so the same fan works on any line.
    changed with it, and why is that the point of a palette?
 
 **Blocking and props (optional).** Turn it on first: **View ▸ Workspace ▸
-Tabs & Features…**, tick **Blocking**. Blocking is a named set of stage target
+Custom…**, tick **Blocking**. Blocking is a named set of stage target
 places that a cue picks: the cue page's **Blocking** row, and the Lighting
 Studio's **Blocking ▾** to see and move one. Who holds a **Staff** or
 **Candle** is part of it: right-click the prop ▸ **Held By** ▸ a person,
