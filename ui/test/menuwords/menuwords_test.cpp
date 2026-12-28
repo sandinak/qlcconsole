@@ -415,10 +415,16 @@ void MenuWords_Test::noTextNamesATabThatWasRenamed()
 {
     /* The tabs read Fixtures, Timeline and Connections; the class names and
        QLC+'s words got into messages ("Patch it in the Fixture Manager").
-       Whole tr() texts, their lines joined: half of these broke there. */
+       Whole tr() texts, their lines joined: half of these broke there.
+       Nor a page Settings no longer has: one window took Show Settings' tabs
+       and the General and Advanced ones (File ▸ Show Settings… still opens
+       it; macOS has a System Settings ▸ General of its own), and View ▸
+       Workspace ▸ Custom… took Tabs & Features…'s place. */
     static const QRegularExpression call(QStringLiteral("\\btrn?\\(\\s*((?:\"(?:[^\"\\\\]|\\\\.)*\"\\s*)+)"));
     static const QRegularExpression piece(QStringLiteral("\"((?:[^\"\\\\]|\\\\.)*)\""));
-    static const QRegularExpression old(QStringLiteral("Fixture Manager|\\bShows tab|\\bin Inputs/Outputs"));
+    static const QRegularExpression old(QStringLiteral(
+        "Fixture Manager|\\bShows tab|\\bin Inputs/Outputs|Show Settings \\x{25B8}"
+        "|(?<!System )Settings \\x{25B8} (General|Advanced)\\b|\\bWorkspace \\x{25B8} Tabs & Features"));
     QStringList bad;
     int read = 0;
     for (const QString &root : { QStringLiteral(UI_SRC_DIR), QStringLiteral(UI_SRC_DIR "/../../engine/src") })
