@@ -37,7 +37,6 @@
 #include <QMap>
 
 #include "crewcallswindow.h"
-#include "crewsettingspage.h"
 #include "showsettingsdialog.h"
 #include "showtreecontroller.h"
 #include "stagemachines.h"
@@ -327,8 +326,8 @@ CrewCallsWindow::CrewCallsWindow(Doc *doc, QWidget *parent)
         ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Crew);
     });
     connect(m_manager, &QPushButton::clicked, this, [this]() {
-        if (ShowSettingsDialog *d = ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Crew))
-            d->crewPage()->pickStageManager();
+        // As a page: the app's opener has no window to give back.
+        ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::StageManager);
     });
     connect(close, &QPushButton::clicked, this, &QDialog::close);
 

@@ -117,7 +117,9 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
         m_hazards->setReadOnly(true);
         m_crew->setReadOnly(true);
     }
-    m_tabs->setCurrentIndex(int(page));
+    m_tabs->setCurrentIndex(page == Hazards ? Hazards : Crew);
+    if (page == StageManager)
+        m_crew->pickStageManager();
     auto topic = [this]() {
         setProperty("helpTopic", m_tabs->currentIndex() == Crew ? QStringLiteral("show-control.md#crew-calls")
                                                                 : QStringLiteral("fixture-manager.md#spotters"));
