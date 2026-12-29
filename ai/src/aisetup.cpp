@@ -18,12 +18,15 @@
 #include <QDesktopServices>
 #include <QGuiApplication>
 #include <QStandardPaths>
+#include <QNetworkProxy>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QClipboard>
 #include <QFileInfo>
 #include <QDir>
+#include <QHostAddress>
+#include <QTcpSocket>
 #include <QUrl>
 
 #include "aisetup.h"
@@ -58,6 +61,47 @@ QString host(const AiSettings &s)
     const QString h = QUrl(s.endpoint).host();
     return h.isEmpty() ? s.endpoint : h;
 }
+
+/** On the reply: the socket error watchRefusal() met. */
+const char *kRefused = "aiRefused";
+}
+
+void AiSetup::watchRefusal(QNetworkReply *reply)
+{
+    const QUrl url = reply->url();
+    const QHostAddress address(url.host());
+    if (!address.isLoopback() && !address.isPrivateUse())
+        return;                     // a name, or far away: a proxy may be between
+    QTcpSocket *socket = new QTcpSocket(reply);     // goes with the reply
+    socket->setProxy(QNetworkProxy::NoProxy);
+    QObject::connect(socket, &QTcpSocket::connected, socket, &QTcpSocket::abort);
+    QObject::connect(socket, &QTcpSocket::errorOccurred, reply, [reply](QAbstractSocket::SocketError error) {
+        if (error != QAbstractSocket::ConnectionRefusedError || reply->isFinished())
+            return;
+        reply->setProperty(kRefused, true);
+        // Queued: what finished() leads to may delete the reply, and the
+        // socket whose signal this is with it.
+        QMetaObject::invokeMethod(reply, &QNetworkReply::abort, Qt::QueuedConnection);
+    });
+    socket->connectToHost(address, quint16(url.port(url.scheme() == QLatin1String("https") ? 443 : 80)));
+}
+
+QNetworkReply::NetworkError AiSetup::replyError(const QNetworkReply *reply)
+{
+    const QNetworkReply::NetworkError error = reply->error();
+    if (error == QNetworkReply::NoError || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid())
+        return error;
+    if (reply->property(kRefused).toBool()
+        || (error == QNetworkReply::UnknownNetworkError
+            && reply->errorString().contains(QLatin1String("refused"), Qt::CaseInsensitive)))
+        return QNetworkReply::ConnectionRefusedError;
+    return error;
+}
+
+QString AiSetup::replyErrorText(const QNetworkReply *reply)
+{
+    return replyError(reply) == QNetworkReply::ConnectionRefusedError ? tr("Connection refused")
+                                                                       : reply->errorString();
 }
 
 AiSetup::State AiSetup::fromReply(const AiSettings &settings, QNetworkReply::NetworkError error, int http,

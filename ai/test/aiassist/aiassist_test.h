@@ -59,6 +59,7 @@ private slots:
     void invalidArgumentsGoBackToTheModel();
     void providerDownGreysTheEntry();
     void setupStates();
+    void aRefusalIsToldAsOne();
     void lineShowsWhatIsMissing();
     void claudeWithoutAKey();
     void testConnectionListsModels();

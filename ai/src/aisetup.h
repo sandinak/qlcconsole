@@ -58,6 +58,14 @@ public:
      *  for a failure that isn't about the setup (a slow answer). */
     static State fromReply(const AiSettings &settings, QNetworkReply::NetworkError error, int http,
                            const QByteArray &body);
+    /** Beside @a reply, a plain connection to the same server when it is on
+     *  this computer or this network: refused, the reply ends at once and
+     *  replyError() says so. Qt 6.9.3 on a Mac doesn't: a GET waits for its
+     *  timeout, a POST ends with UnknownNetworkError. */
+    static void watchRefusal(QNetworkReply *reply);
+    /** The reply's error, a refused connection told as one. */
+    static QNetworkReply::NetworkError replyError(const QNetworkReply *reply);
+    static QString replyErrorText(const QNetworkReply *reply);
     /** What the server's list of models means: Unknown when @a body
      *  holds no list. */
     static State fromModels(const AiSettings &settings, const QByteArray &body, const QStringList &models);
