@@ -908,6 +908,8 @@ static void followLinks(const QList<Production> &before, QList<Production> &afte
 bool ShowTreeController::edit(const QString &label,
                               const std::function<bool(QList<Production> &)> &change)
 {
+    const QHash<quint32, quint32> movesFrom = std::exchange(m_movesFrom, {});
+    m_layerNotesTo.clear();
     if (m_batchDepth > 0)
     {
         // Part of a command: applied now, baked and recorded once at the end.
@@ -925,9 +927,16 @@ bool ShowTreeController::edit(const QString &label,
         resolveAllTimecodes(work);
         syncReusables(m_productions, work);
         ownOneOffs(work, &m_productions, &layersBefore, &cuesBefore);
+        followLayerNotes(work);
         syncCueNotes(work);             // Q212: a cue's note is its first entry
+        const std::function<void(bool)> sets = keepTargetMoves(work, movesFrom);
         const QList<Production> oldTree = m_productions;
         m_productions = work;
+        if (sets)
+        {
+            m_batchGroups << sets;
+            sets(false);
+        }
         followCueLabels(oldTree);
         m_batchChanged = true;
         return true;
@@ -953,16 +962,23 @@ bool ShowTreeController::edit(const QString &label,
     // unlink): that place's own copy, in this same step (fix/042).
     ownOneOffs(work, &m_productions, &layersBefore, &cuesBefore);
     const int notesBefore = m_notes.count();
+    const bool notesMoved = followLayerNotes(work);
     syncCueNotes(work);                 // Q212: a cue's note is its first entry
+    const std::function<void(bool)> sets = keepTargetMoves(work, movesFrom);
     const QList<Production> oldTree = m_productions;
     m_productions = work;
     followCueLabels(oldTree);
     pushUndo(label, before);
+    if (sets)
+    {
+        attachToLastStep(sets, true);   // the sets are there before a cue needs them
+        sets(false);
+    }
 
     bake();
     m_doc->setModified();
     emit changed();
-    if (notesBefore != m_notes.count())
+    if (notesMoved || notesBefore != m_notes.count())
         emit notesChanged();
     flushClashes();
     emit edited(oldTree);
@@ -1110,6 +1126,19 @@ quint32 ShowTreeController::addCueList(quint32 productionId, const QString &name
     return ok ? id : invalidId();
 }
 
+void ShowTreeController::takeFadesBefore(CueList &list, int at)
+{
+    // A show is mostly one fade, and typing it again for every cue was the
+    // cost (workflow evaluation F9). Hits and sub-cues keep their own.
+    if (list.looks || list.isSubCues() || at < 1 || at >= list.cues.count())
+        return;
+    const Cue &before = list.cues.at(at - 1);
+    Cue &c = list.cues[at];
+    c.fadeIn = before.fadeIn;
+    c.fadeOut = before.fadeOut;
+    c.fadeShape = before.fadeShape;
+}
+
 quint32 ShowTreeController::addCue(quint32 listId, int afterIndex, const QString &name)
 {
     const quint32 id = newId();
@@ -1126,17 +1155,9 @@ quint32 ShowTreeController::addCue(quint32 listId, int afterIndex, const QString
             if (p.list(listId) != nullptr)
                 scheme = p.numbering;
         c.number = numberForInsertIn(*l, scheme, afterIndex, takenNumbers(ps, *l));
-        // A new cue takes the fades of the cue it follows: a show is mostly
-        // one fade, and typing it again for every cue was the cost
-        // (workflow evaluation F9). Hits and sub-cues keep their own.
-        if (!l->looks && !l->isSubCues() && afterIndex >= 0 && afterIndex < l->cues.count())
-        {
-            c.fadeIn = l->cues.at(afterIndex).fadeIn;
-            c.fadeOut = l->cues.at(afterIndex).fadeOut;
-            c.fadeShape = l->cues.at(afterIndex).fadeShape;
-        }
         const int at = qBound(0, afterIndex + 1, int(l->cues.count()));
         l->cues.insert(at, c);
+        takeFadesBefore(*l, at);
         return true;
     });
     return ok ? id : invalidId();
@@ -2240,9 +2261,39 @@ quint32 ShowTreeController::addCueNumbered(quint32 listId, const QString &number
         c.number = num;
         c.name = name;
         insertByNumber(*l, c);
+        takeFadesBefore(*l, l->indexOf(id));
         return true;
     });
     return ok ? id : invalidId();
+}
+
+/** @a c is a copy: what calls the original stays the original's. Its time
+ *  (two cues at one time: only the later goes) and what it does to the
+ *  Timeline (GO on the copy would start the song again). */
+static void leaveItsTime(Cue &c)
+{
+    c.timecode = -1;
+    c.tcFromSection = false;
+    c.tcOffset = 0;
+    c.tcAnchor = false;
+    c.calledAt = -1;
+    c.timelineAction = TimelineAction::None;
+    c.timelineShow = invalidId();
+    c.timelineAt.clear();
+}
+
+QList<quint32> ShowTreeController::cuesToCopy(const QList<quint32> &cueIds) const
+{
+    QList<quint32> out;
+    for (quint32 id : cueIds)
+    {
+        const CueList *l = listOfCue(id);
+        const quint32 of = l == nullptr ? invalidId() : l->isSubCues() ? l->subOf
+                         : l->looks && l->cue(id)->scope == HitScope::Cue ? l->cue(id)->scopeOf : invalidId();
+        if (of == invalidId() || !cueIds.contains(of))
+            out << id;
+    }
+    return out;
 }
 
 quint32 ShowTreeController::duplicateCue(quint32 cueId, bool *songHit)
@@ -2262,9 +2313,11 @@ quint32 ShowTreeController::duplicateCue(quint32 cueId, bool *songHit)
     copy.hitNo = 0;                         // the next number at its cue
     copy.link = invalidId();                // the original goes on from there; the copy to its next
     copy.loop = Cue::LoopNone;
+    leaveItsTime(copy);
     copy.number = numberForInsert(*have, at, takenNumbers(m_productions, *have));
     freshLayerIds(copy.layers);
     const quint32 listId = have->id;
+    m_movesFrom.insert(copy.id, cueId);
     const bool ok = edit(have->looks ? tr("Duplicate hit") : tr("Duplicate cue"), [&](QList<Production> &ps) {
         CueList *l = listIn(ps, listId);
         if (l == nullptr)
@@ -2314,6 +2367,7 @@ QList<quint32> ShowTreeController::pasteCuesInto(const QList<quint32> &cueIds, q
         copy.collection = invalidId();
         copy.hitButton = 0;
         copy.hitNo = 0;                 // the next number at its cue
+        leaveItsTime(copy);
         if (from->id != destId)
             copy.includes.clear();          // a cue of another list
         copiedAs.insert(src->id, copy.id);
@@ -2336,6 +2390,8 @@ QList<quint32> ShowTreeController::pasteCuesInto(const QList<quint32> &cueIds, q
     const QString step = dest->looks ? (copies.count() == 1 ? tr("Paste hit") : tr("Paste %1 hits").arg(copies.count()))
                          : copies.count() == 1 ? tr("Paste cue") : tr("Paste %1 cues").arg(copies.count());
     const bool ok = keepingStandby(anchorCueId, [&]() {
+        for (auto it = copiedAs.constBegin(); it != copiedAs.constEnd(); ++it)
+            m_movesFrom.insert(it.value(), it.key());
         return edit(step, [&](QList<Production> &ps) {
             CueList *l = listIn(ps, destId);
             if (l == nullptr)
@@ -2470,9 +2526,11 @@ quint32 ShowTreeController::copyCueToNumber(quint32 cueId, quint32 listId, const
     copy.collection = invalidId();
     copy.link = invalidId();
     copy.loop = Cue::LoopNone;
+    leaveItsTime(copy);
     const QList<quint32> wanted = from->id == listId ? copy.includes : QList<quint32>();
     copy.includes.clear();
     freshLayerIds(copy.layers);
+    m_movesFrom.insert(copy.id, cueId);
     const bool ok = edit(tr("Copy cue"), [&](QList<Production> &ps) {
         CueList *l = listIn(ps, listId);
         if (l == nullptr)
@@ -2494,6 +2552,8 @@ bool ShowTreeController::copyCueOnto(quint32 cueId, const QList<quint32> &toCueI
     const Cue src = *from->cue(cueId);
     const quint32 fromId = from->id;
     const bool fromSub = from->isSubCues(), hit = from->looks;
+    for (quint32 id : toCueIds)
+        m_movesFrom.insert(id, cueId);
     return edit(hit ? tr("Copy hit") : tr("Copy cue"), [&](QList<Production> &ps) {
         bool any = false;
         for (quint32 id : toCueIds)
@@ -2561,7 +2621,7 @@ quint32 ShowTreeController::layerInPlaceOf(quint32 cueId, quint32 layerId, quint
 }
 
 QList<quint32> ShowTreeController::copyLayersOnto(quint32 cueId, const QList<quint32> &layerIds,
-                                                  const QList<quint32> &toCueIds)
+                                                  const QList<quint32> &toCueIds, QHash<quint32, quint32> *copiedAs)
 {
     const Cue *have = cue(cueId);
     if (have == nullptr)
@@ -2657,6 +2717,8 @@ QList<quint32> ShowTreeController::copyLayersOnto(quint32 cueId, const QList<qui
                 for (const Layer &l : std::as_const(copies))
                     c->layers.insert(at++, l);
                 made << ids.value(root);
+                if (copiedAs != nullptr)
+                    copiedAs->insert(ids);
             }
         }
         return !made.isEmpty();
@@ -2790,6 +2852,7 @@ bool ShowTreeController::swapCues(quint32 a, quint32 b, QString *why)
         }
     const quint32 listId = in->id;
     auto other = [a, b](quint32 id) { return id == a ? b : id == b ? a : id; };
+    m_movesFrom = { { a, b }, { b, a } };
     return edit(tr("Swap cues"), [&](QList<Production> &ps) {
         CueList *l = listIn(ps, listId);
         Cue *one = l == nullptr ? nullptr : l->cue(a);
@@ -3012,6 +3075,7 @@ QList<quint32> ShowTreeController::moveLayers(const QList<QPair<quint32, quint32
                     same->setLook(look);
                 same->release = l.release;
                 merged.insert(l.id, same->id);
+                m_layerNotesTo.insert(l.id, same->id);
                 made << same->id;
                 continue;
             }
@@ -3523,7 +3587,8 @@ bool ShowTreeController::splitLayer(quint32 cueId, quint32 layerId, QList<quint3
 }
 
 bool ShowTreeController::mergeChange(quint32 cueId, const QList<quint32> &layerIds, bool keepFirst, QString *label,
-                                     std::function<bool(QList<Production> &, QString *)> *change, QString *why) const
+                                     std::function<bool(QList<Production> &, QString *)> *change, QString *why,
+                                     QHash<quint32, quint32> *into) const
 {
     auto refuse = [why](const QString &text) {
         if (why != nullptr)
@@ -3643,7 +3708,10 @@ bool ShowTreeController::mergeChange(quint32 cueId, const QList<quint32> &layerI
 
         // Put @a m in place of layers @a ids of @a cue: at the first one, or
         // where the one merged into is.
-        auto replace = [keepFirst](Cue &cue, const QList<quint32> &ids, const Layer &m) {
+        auto replace = [keepFirst, into](Cue &cue, const QList<quint32> &ids, const Layer &m) {
+            for (quint32 id : ids)
+                if (into != nullptr && id != m.id)
+                    into->insert(id, m.id);
             int first = -1;
             for (int i = cue.layers.count() - 1; i >= 0; --i)
                 if (ids.contains(cue.layers.at(i).id))
@@ -3748,9 +3816,14 @@ quint32 ShowTreeController::mergeAs(quint32 cueId, const QList<quint32> &layerId
 {
     QString label, refusal;
     std::function<bool(QList<Production> &, QString *)> change;
-    if (!mergeChange(cueId, layerIds, keepFirst, &label, &change, why))
+    QHash<quint32, quint32> into;
+    if (!mergeChange(cueId, layerIds, keepFirst, &label, &change, why, &into))
         return invalidId();
-    if (!edit(label, [&](QList<Production> &ps) { return change(ps, &refusal); }))
+    if (!edit(label, [&](QList<Production> &ps) {
+            const bool ok = change(ps, &refusal);
+            m_layerNotesTo = into;              // a note on one of them: on the one there is now
+            return ok;
+        }))
     {
         if (why != nullptr)
             *why = refusal.isEmpty() ? tr("Nothing to merge.") : refusal;
@@ -9065,6 +9138,7 @@ void ShowTreeController::reset()
     m_productions.clear();
     releaseStopHold();
     m_upCue = invalidId();          // the next show gives its ids out again
+    m_saidMoves.clear();
     stopPreview();
     m_sweepTimer->stop();     // nothing of the old show is left to sweep
     m_groupBakeTimer->stop();

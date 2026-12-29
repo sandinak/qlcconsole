@@ -287,6 +287,13 @@ public:
     /** Do copies of @a cues (@a verb: paste, dup) after @a anchor need others
      *  to make room? */
     bool needsRoom(const QString &verb, const QList<quint32> &cues, quint32 anchor, Room *room) const;
+    /** What a copy of @a cues doesn't take: "not its 2 sub-cues, its hit and
+     *  its timecode"; empty when all of it goes. @a onto: in place of cues
+     *  there, which keep their own time and Timeline action, as their name. */
+    QString leftBehind(const QList<quint32> &cues, bool onto = false) const;
+    /** ... and the copy @a madeId of cue list @a listId: "it doesn't follow
+     *  timecode, Main does". */
+    QString leftTimecode(quint32 listId, quint32 madeId) const;
     /** "1.3.2", "1.3.2 and 1.3.3", "1.3.2 thru 1.3.6": neighbours. */
     static QString runOf(const QStringList &numbers);
     /** "1.3.2 becomes 1.3.4", "1.3.2 thru 1.3.9 become 1.3.4 thru 1.3.11 (8
@@ -865,9 +872,9 @@ private:
     /** Does it: @a res gets its message, @a ctx where it leaves the
      *  selection. Returns why not ("" ok). */
     QString ontoDo(const Onto &onto, Result *res, Context *ctx);
-    /** What the copy of cue @a from as cue @a to doesn't have of it: its
-     *  sub-cues and hits, and layers that only track into it. */
-    QString ontoLeft(quint32 from, quint32 to) const;
+    /** What the copy of cue @a from as cue @a to doesn't have of it:
+     *  leftBehind(), and layers that only track into it. */
+    QString ontoLeft(quint32 from, quint32 to, bool onto = false) const;
     QString cueWords(quint32 cueId) const;
     QString cuesWords(const QList<quint32> &cues) const;
     QString layersWords(quint32 cueId, const QList<quint32> &layers) const;

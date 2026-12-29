@@ -1586,7 +1586,8 @@ Block cue), and every cue that includes one of those.
 cue waits for you. **Auto-follow after N s**: the next cue plays by itself
 N seconds after this one has faded in, as a chaser step does (0: at once).
 The tree marks an auto-follow **↧ N s** in its flags column. A new cue
-takes the **fades** of the cue it follows (not its follow). Typed: `fade 3`,
+takes the **fades** of the cue it follows (not its follow), however you make
+it: **+ Cue**, `cue 1.0.9 "Verse"`, a new song or the calling script. Typed: `fade 3`,
 `fade in 1 out 3`, `hold 4` or `follow 4`, `follow go`.
 
 **Link: go on to another cue.** After a cue the list plays the next one,
@@ -2073,6 +2074,23 @@ for its new cue, and renumbering or renaming a cue renames its one-offs in
 the same undo step. Names in a show saved before this stay as they are until
 that cue is edited.
 
+**What a copied cue leaves behind.** A copy has the cue's layers, looks,
+fades, note and crew calls. These stay with the original, and the line says
+so when there are any (*not its 2 sub-cues, its hit and its timecode*):
+
+- its **sub-cues** and its **hits**. Copy the whole song, list or production
+  to bring its sub-cues along, and a production for its hits too.
+- its **timecode**, and what it does to the **Timeline**. With two cues at one
+  time only one would go, and **GO** on the copy would start the song again.
+- its **link** to another cue, and its loop unless all of the loop is copied.
+
+A cue that [moves a target](#target-moves) brings that move and no other: the
+other targets stay where the cues around the copy have them. The same goes for
+a cue you move, and after one you delete.
+
+With a cue open in the tree, a run you select has its hits and sub-cues
+selected too. They go with their cue, and are not copied as cues of their own.
+
 **Duplicate and paste a cue list, a production or a reusable cue.** The
 same **Copy**, **Paste** and **Duplicate** (**⌘C**, **⌘V**, **⌘D**) work on
 a cue list's row, a production's row and a reusable cue in the Library. A
@@ -2082,7 +2100,9 @@ copy never changes the original. **Duplicate** puts "Name (copy)" beside it;
 **Paste** puts a copied list into the selected production (a production
 other than its own keeps the name), a copied production at the top level
 ("Name (copy)", never made current), and a reusable cue in the Library. Each
-is one undo step. A copied list that uses a reusable layer or cue keeps
+is one undo step. A list copied beside its original doesn't follow timecode
+(its cues keep their times): both would go at each time. Tick **Follow
+timecode** on the one that should. A copied list that uses a reusable layer or cue keeps
 using the *same* one: the reusable is shared, not copied, so editing it
 still changes every use. A production's Hits section is copied with the
 production, not with a single list.
@@ -2100,7 +2120,8 @@ them, into another cue, a sub-cue, a hit or a cue of another list, or, in the
 same cue, to a new place in its order. The paste is one undo step and empties
 the clipboard. Several selected layers go together, with their child layers.
 A moved or pasted layer keeps its looks and, when it is a use of a reusable
-layer, stays that same reusable (the hint says so). A hit's layers have no
+layer, stays that same reusable (the hint says so). A note on a layer goes with
+it when it moves. A hit's layers have no
 Release, so a layer coming into a hit has it turned off. A layer that
 carried on from an earlier cue starts fresh in another cue. Also in the
 tree's right-click menu (**Cut**, **Copy**, **Paste After This layer** /

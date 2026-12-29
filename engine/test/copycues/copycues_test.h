@@ -58,6 +58,13 @@ private slots:
     void theQuestionIsAskedAgainIfItChanged();
     /** In Operate: the question about room, or none; never a second one. */
     void inOperateItAsksOnce();
+    /** 0.7 review: what a copy takes along, and what it says it doesn't. */
+    void aNewCueByItsNumberFades();
+    void aCopyLeavesTheTimeAndTheTimeline();
+    void whatIsLeftBehindIsSaid();
+    void aCueWithItsOwnRowsIsOneCue();
+    void aCopiedListDoesNotFollowTimecodeToo();
+    void aLayersNoteGoesWithIt();
     void aDashIsThru_data();
     void aDashIsThru();
     void aDashInANameStays();

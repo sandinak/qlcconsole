@@ -687,6 +687,217 @@ void CopyCues_Test::inOperateItAsksOnce()
     m_doc->setMode(Doc::Design);
 }
 
+/* + Cue took the fades of the cue before it; a cue typed by its number, a new
+   song's first cue and one from the script snapped. */
+void CopyCues_Test::aNewCueByItsNumberFades()
+{
+    ShowTreeController *st = m_doc->showTree();
+    select({ "Bravo" });
+    QVERIFY(run("fade 3 out 4").ok);
+    Cue bravo = *st->cue(id("Bravo"));
+    bravo.fadeShape = 1;
+    QVERIFY(st->setCue(bravo));
+    auto fades = [&](const QString &name) {
+        const Cue *c = st->cue(id(name));
+        return c == nullptr ? QString("none") : QString("%1/%2/%3").arg(c->fadeIn).arg(c->fadeOut).arg(c->fadeShape);
+    };
+    QCOMPARE(fades("Bravo"), QString("3000/4000/1"));
+    QVERIFY(run("cue 1.2.2.5 \"Typed\"").ok);
+    QCOMPARE(fades("Typed"), QString("3000/4000/1"));
+    QVERIFY(run("cue 1.2.9 \"After Charlie\"").ok);
+    QCOMPARE(fades("After Charlie"), QString("0/0/0"));     // as Charlie: a snap
+    QVERIFY(run("cue 0.0.1 \"First\"").ok);
+    QCOMPARE(fades("First"), QString("0/0/0"));
+    // A new song at the end, after the last cue there is.
+    Cue last = *st->cue(id("Foxtrot"));
+    last.fadeIn = 5000;
+    QVERIFY(st->setCue(last));
+    const quint32 song = st->addSection(m_list, "Third");
+    QVERIFY(song != invalidId());
+    QCOMPARE(st->cue(song)->fadeIn, 5000u);
+    // One undo step, as before.
+    QVERIFY(st->undo());
+    QVERIFY(st->cue(song) == nullptr);
+}
+
+/* Alpha goes at 10 s and plays the timeline. A copy that did too would take
+   its place on the timecode and start the song again. */
+void CopyCues_Test::aCopyLeavesTheTimeAndTheTimeline()
+{
+    ShowTreeController *st = m_doc->showTree();
+    Cue c = *st->cue(id("Alpha"));
+    c.timecode = 10000;
+    c.tcAnchor = true;
+    c.calledAt = 7000;
+    c.timelineAction = TimelineAction::Play;
+    c.timelineAt = "Verse";
+    c.colour = "#ff0000";
+    QVERIFY(st->setCue(c));
+    auto free = [&](quint32 made) {
+        const Cue *n = st->cue(made);
+        return n != nullptr && n->timecode == -1 && !n->tcAnchor && !n->tcFromSection && n->calledAt == -1
+               && n->timelineAction == TimelineAction::None && n->timelineAt.isEmpty() && n->colour == "#ff0000";
+    };
+    const quint32 alpha = id("Alpha");
+    QVERIFY(free(st->duplicateCue(alpha)));
+    QVERIFY(free(st->pasteCues({ alpha }, id("Echo")).value(0)));
+    QVERIFY(free(st->copyCueToNumber(alpha, m_list, "1.3.9")));
+    QVERIFY(free(st->copyCuesInto({ alpha }, st->listOfCue(id("Golf"))->id).value(0)));
+    // Onto a cue that is there: that one keeps what calls it.
+    c = *st->cue(id("Delta"));
+    c.timecode = 20000;
+    QVERIFY(st->setCue(c));
+    QVERIFY(st->copyCueOnto(alpha, { id("Delta") }));
+    QCOMPARE(st->cue(id("Delta"))->timecode, 20000);
+    QVERIFY(st->cue(id("Delta"))->timelineAction == TimelineAction::None);
+    // The original has all of it still.
+    QCOMPARE(st->cue(alpha)->timecode, 10000);
+    QVERIFY(st->cue(alpha)->timelineAction == TimelineAction::Play);
+
+    const ShowTreeCommand::Result r = run("copy 1.2.1 to 2.0.7");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY2(r.message.contains("not its timecode and what it does to the Timeline"), qPrintable(r.message));
+    // A copied song doesn't play the original's timeline either.
+    const ShowTreeCommand::Result s = run("copy song 1 to \"Again\"");
+    QVERIFY2(s.ok, qPrintable(s.message));
+    QVERIFY2(s.message.contains("not what it does to the Timeline"), qPrintable(s.message));
+    for (const Cue &q : st->cueList(m_list)->cues)
+        QVERIFY(q.id == alpha || q.timelineAction == TimelineAction::None);
+}
+
+/* Sub-cues and hits stay with the original: every way to copy says so. */
+void CopyCues_Test::whatIsLeftBehindIsSaid()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 alpha = id("Alpha"), bravo = id("Bravo");
+    QVERIFY(st->addSubCue(alpha, "One") != invalidId());
+    QVERIFY(st->addSubCue(alpha, "Two") != invalidId());
+    QVERIFY(st->addSubCue(bravo, "Three") != invalidId());
+    QVERIFY(st->addHit(HitScope::Cue, alpha, "Clap") != invalidId());
+    const QString one = "not its 2 sub-cues and its hit", both = "not their 3 sub-cues and their hit";
+    auto says = [&](const QString &line, const QString &what) {
+        const ShowTreeCommand::Result r = run(line);
+        if (!r.ok || !r.message.contains(what))
+            return QString("%1: %2").arg(line, r.message);
+        return m_doc->showTree()->undo() ? QString() : line + ": nothing to undo";
+    };
+    QCOMPARE(says("copy 1.2.1 after 1.3.2", one), QString());
+    QCOMPARE(says("copy 1.2.1 to 1.3.7", one), QString());
+    QCOMPARE(says("copy 1.2.1 to 1.3.1 1.3.2 anyway", one), QString());
+    QCOMPARE(says("copy 1.2.1 thru 1.2.2 after 1.3.2", both), QString());
+    QCOMPARE(says("copy 1.2.1 thru 1.2.2 to 1.3.5", both), QString());
+    QCOMPARE(says("copy 1.2.1 thru 1.2.2 to \"Set 2\"", both), QString());
+    select({ "Alpha" });
+    QCOMPARE(says("dup points", one), QString());
+    select({ "Alpha", "Bravo" });
+    QCOMPARE(says("dup points", both), QString());
+    select({ "Alpha", "Bravo" });
+    QVERIFY(run("copy").ok);
+    select({ "Echo" });
+    QCOMPARE(says("paste", both), QString());
+    // Moved, nothing stays behind; and a cue with nothing says nothing.
+    const ShowTreeCommand::Result moved = run("move 1.2.1 after 1.3.2");
+    QVERIFY(moved.ok && !moved.message.contains("not it"));
+    QVERIFY(!run("copy 1.3.1 after 1.3.2 anyway").message.contains("not it"));
+}
+
+/* A run picked in the tree with one of its cues open has that cue's hit and
+   sub-cues picked too. Copied, they were three cues GO played. */
+void CopyCues_Test::aCueWithItsOwnRowsIsOneCue()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 alpha = id("Alpha");
+    const quint32 sub = st->addSubCue(alpha, "One");
+    const quint32 hit = st->addHit(HitScope::Cue, alpha, "Clap");
+    QCOMPARE(st->cuesToCopy({ alpha, sub, hit, id("Bravo") }), (QList<quint32> { alpha, id("Bravo") }));
+    // By themselves they were picked on purpose.
+    QCOMPARE(st->cuesToCopy({ sub }), QList<quint32> { sub });
+    QCOMPARE(st->cuesToCopy({ hit, id("Bravo") }), (QList<quint32> { hit, id("Bravo") }));
+
+    const int was = int(st->cueList(m_list)->cues.count());
+    for (const char *line : { "dup points", "copy after 1.3.2", "copy to 1.3.7" })
+    {
+        select({ "Alpha", "One", "Clap", "Bravo" });
+        const ShowTreeCommand::Result r = run(line);
+        QVERIFY2(r.ok, qPrintable(r.message));
+        QCOMPARE(int(st->cueList(m_list)->cues.count()), was + 2);
+        QVERIFY(st->undo());
+    }
+    select({ "Alpha", "One", "Clap" });
+    QVERIFY(run("copy").ok);
+    select({ "Echo" });
+    QVERIFY(run("paste").ok);
+    QCOMPARE(int(st->cueList(m_list)->cues.count()), was + 1);
+    // Moved, the cue takes them along, as ever.
+    select({ "Alpha", "One", "Clap" });
+    const ShowTreeCommand::Result r = run("move after 2.0.1");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cueList(st->subCueList(alpha))->cues.count(), 1);
+}
+
+void CopyCues_Test::aCopiedListDoesNotFollowTimecodeToo()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setListFollowTimecode(m_list, true));
+    const quint32 made = st->duplicateCueList(m_list);
+    QVERIFY(st->cueList(m_list)->followTimecode);
+    QVERIFY(!st->cueList(made)->followTimecode);
+    const ShowTreeCommand::Result r = run("copy list \"Set 1\" to \"Try Out\"");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY2(r.message.contains("it doesn't follow timecode, Set 1 does"), qPrintable(r.message));
+    // In another production only one of them runs: it follows there.
+    const quint32 spring = st->addProduction("Spring", Numbering::ShowPartIteration);
+    QVERIFY(st->cueList(st->pasteCueList(m_list, spring, true))->followTimecode);
+}
+
+/* A note put on a layer went "(deleted)", and the next save dropped it, when
+   the layer moved to another cue. */
+void CopyCues_Test::aLayersNoteGoesWithIt()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 alpha = id("Alpha"), bravo = id("Bravo"), delta = id("Delta");
+    const quint32 layer = st->cue(alpha)->layers.first().id;
+    const quint32 note = st->addNote(NoteKind::Layer, layer, "Gel is torn", NoteView(), alpha);
+    QVERIFY(note != invalidId());
+    auto on = [&]() { return st->noteTargetLabel(*st->note(note)); };
+    QCOMPARE(on(), QString("Layer Towers (cue 1.2.1 Alpha)"));
+
+    QCOMPARE(st->moveLayers({ { alpha, layer } }, bravo).size(), 1);
+    QCOMPARE(on(), QString("Layer Towers (cue 1.2.2 Bravo)"));
+    QVERIFY(st->undo());
+    QCOMPARE(on(), QString("Layer Towers (cue 1.2.1 Alpha)"));
+    QVERIFY(st->redo());
+    QCOMPARE(on(), QString("Layer Towers (cue 1.2.2 Bravo)"));
+
+    // Typed; onto the layer on the same lights there; the cues swapped.
+    ShowTreeCommand::Result r = run("move layer Towers from 1.2.2 to 1.3.1");
+    if (!r.ok)
+    {
+        m_ctx.cue = bravo;
+        r = run("move layer Towers to 1.3.1");
+    }
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(on(), QString("Layer Towers (cue 1.3.1 Delta)"));
+    m_ctx.cue = alpha;
+    m_ctx.layer = invalidId();
+    QVERIFY(run("Towers dimmer Half").ok);
+    QCOMPARE(st->moveLayers({ { delta, st->note(note)->target } }, alpha).size(), 1);
+    QCOMPARE(on(), QString("Layer Towers (cue 1.2.1 Alpha)"));
+    QVERIFY(st->swapCues(alpha, bravo));
+    QCOMPARE(on(), QString("Layer Towers (cue 1.2.2 Alpha)"));
+    // Two layers made one: the note is on that one.
+    m_ctx.cue = st->note(note)->cue;
+    QVERIFY(run("Cyc dimmer Half").ok);
+    const Cue *c = st->cue(m_ctx.cue);
+    QCOMPARE(c->layers.count(), 2);
+    QString why;
+    const quint32 cyc = c->layers.at(1).id, towers = c->layers.at(0).id;
+    const quint32 merged = st->mergeLayers(m_ctx.cue, { cyc, towers }, &why);
+    QVERIFY2(merged != invalidId(), qPrintable(why));
+    QCOMPARE(st->note(note)->target, merged);
+    QVERIFY(st->cue(st->note(note)->cue)->layer(merged) != nullptr);
+}
+
 void CopyCues_Test::aDashIsThru_data()
 {
     QTest::addColumn<QString>("typed");

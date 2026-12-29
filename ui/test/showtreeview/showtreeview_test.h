@@ -166,6 +166,8 @@ private slots:
     void planPopOutWindow();
     void thePopOutStripNamesItsLights();
     void copyPasteAndHelp();
+    /** ⌘C, ⌘V and ⌘D of a cue with sub-cues, a hit and a time (0.7 review). */
+    void copiesInTheTreeSayWhatStaysBehind();
     void libraryTreeEditorAndAddingWithoutDragging();
     void aSplitSavedWhileDockedDoesNotHideThePage();
     void namedLayersShowWhatTheyHold();

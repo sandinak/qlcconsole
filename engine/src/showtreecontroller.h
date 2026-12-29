@@ -498,6 +498,10 @@ public:
      *  the SAME reusable -- it is shared, not deep-copied. @a name: called
      *  that instead (a name no list there has). */
     quint32 pasteCueList(quint32 listId, quint32 toProductionId, bool nameAsIs, const QString &name = QString());
+    /** Whether the copy @a madeId of list @a listId doesn't follow timecode
+     *  though the original does: in one production both would take a GO at
+     *  each time. Its cues keep their times. */
+    bool leftTimecode(quint32 listId, quint32 madeId) const;
     /** Duplicate: pasteCueList() into the list's own production. */
     quint32 duplicateCueList(quint32 listId);
     /** A deep copy of production @a productionId (every list, its Looks
@@ -1232,8 +1236,14 @@ public:
     /** A new cue numbered @a number (D23 is not asked: the number is
      *  given), put in number order. Invalid when the number is taken. */
     quint32 addCueNumbered(quint32 listId, const QString &number, const QString &name);
+    /** Of cues @a cueIds, those to copy: a hit or a sub-cue whose cue is
+     *  among them isn't copied as a cue of its own (a run picked in the
+     *  tree with one of them open picks those rows too). */
+    QList<quint32> cuesToCopy(const QList<quint32> &cueIds) const;
     /** A copy of cue @a cueId after it (its own layers, looks, mode,
-     *  includes and timing; never the base), numbered per D23. Songs off
+     *  includes and fades; never the base), numbered per D23. As every copy
+     *  of a cue: not its timecode, what it does to the Timeline or its
+     *  link, which are the original's. Songs off
      *  (songPlaces()): a song's hit is copied as a hit of its list, and
      *  @a songHit says so. */
     quint32 duplicateCue(quint32 cueId, bool *songHit = nullptr);
@@ -1283,8 +1293,10 @@ public:
     /** Copies of layers @a layerIds of cue @a cueId, with their child
      *  layers, in each of cues @a toCueIds: in the place of
      *  layerInPlaceOf() and what was under it, else at the end. The layers
-     *  there (empty: nothing copied). */
-    QList<quint32> copyLayersOnto(quint32 cueId, const QList<quint32> &layerIds, const QList<quint32> &toCueIds);
+     *  there (empty: nothing copied); @a copiedAs: each layer and its copy
+     *  (in the last cue). */
+    QList<quint32> copyLayersOnto(quint32 cueId, const QList<quint32> &layerIds, const QList<quint32> &toCueIds,
+                                  QHash<quint32, quint32> *copiedAs = nullptr);
     /** Looks of layer @a layerId of cue @a cueId (invalid: the cue's own
      *  looks) -- those of @a keys (KeyEffectPrefix: every effect), or all of
      *  them when empty -- set on the same layer of each of cues @a toCueIds,
@@ -2087,6 +2099,25 @@ public:
 private:
     /** The blocking each cue of the show plays with, hits left out. */
     QHash<quint32, quint32> allCueBlockings() const;
+    /** Part of edit(): @a work has its cues in another order, or copies
+     *  (@a from: cue -> the cue whose moves it has now). Each cue keeps the
+     *  target moves that are its own and no others (BLOCKING.md, "Moves in a
+     *  cue"). What that did to the blocking sets, as a step of its own; empty
+     *  when nothing. */
+    std::function<void(bool undone)> keepTargetMoves(QList<ShowTree::Production> &work,
+                                                     const QHash<quint32, quint32> &from);
+    /** ... @a from of the next edit(). */
+    QHash<quint32, quint32> m_movesFrom;
+    /** Part of edit(): the notes on a layer go where it went, another cue or
+     *  the layer it was merged into (m_layerNotesTo). True when one did. */
+    bool followLayerNotes(const QList<ShowTree::Production> &work);
+    /** Set inside an edit(): a layer that is gone -> the one that has what it set. */
+    QHash<quint32, quint32> m_layerNotesTo;
+    /** New cue @a at of @a list takes the fades of the cue before it. */
+    static void takeFadesBefore(ShowTree::CueList &list, int at);
+    /** A cue's own moves to where the target stood already (a copy beside its
+     *  cue): the set alone can't tell them from what tracks. Not saved. */
+    QHash<quint32, QHash<quint32, StageTarget::Blocked>> m_saidMoves;
     struct Snapshot
     {
         QString label;
@@ -3254,6 +3285,9 @@ public:
     /** Whether a note's item is still there (a deleted cue's notes are kept
      *  for its undo, and not saved). */
     bool noteTargetExists(const ShowTree::Note &note) const;
+    /** The notes on layers go to the ones copied from them (@a to: layer ->
+     *  copy), when the layers themselves are about to go. Part of a batch. */
+    void moveLayerNotes(const QHash<quint32, quint32> &to);
     /** Plain-text notes on a show (list) or one of its song sections: the
      *  first entry of the Notes pane, kept in step both ways, one undo
      *  step. Empty text clears it. */
@@ -3337,10 +3371,12 @@ private:
 
 private:
     /** The merges above: what the change does to the tree, with its undo
-     *  label. @a keepFirst: the first layer's place and name. False: refused
-     *  before it was tried. */
+     *  label. @a keepFirst: the first layer's place and name. @a into: each
+     *  layer that goes and the one it went into, once the change has run.
+     *  False: refused before it was tried. */
     bool mergeChange(quint32 cueId, const QList<quint32> &layerIds, bool keepFirst, QString *label,
-                     std::function<bool(QList<ShowTree::Production> &, QString *)> *change, QString *why) const;
+                     std::function<bool(QList<ShowTree::Production> &, QString *)> *change, QString *why,
+                     QHash<quint32, quint32> *into = nullptr) const;
     quint32 mergeAs(quint32 cueId, const QList<quint32> &layerIds, bool keepFirst, QString *why);
     Doc *m_doc;
     /** listTimecodeArm() */

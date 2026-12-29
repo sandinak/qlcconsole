@@ -6363,7 +6363,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             if (ctx.cues.isEmpty())
                 clip.layers = selectedLayers(ctx);
             if (clip.layers.isEmpty())
-                clip.cues = selectedCues(ctx);
+                clip.cues = m_st->cuesToCopy(selectedCues(ctx));
             res.keepSelection = true;
         }
         else if (named.isEmpty() || readsAsCues(dashAsThru(named, true)))

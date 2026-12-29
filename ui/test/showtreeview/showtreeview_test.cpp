@@ -15978,6 +15978,60 @@ void ShowTreeView_Test::duplicateGivesTheCopyItsOwnOneOffValues()
     QCOMPARE(st->cue(c1)->layer(l1)->look(KeyColour)->palettes.first(), red);
 }
 
+/* 0.7 review: a copy in the tree said "Pasted 1 cue" and no more; and with
+   the cue open and its rows in the run picked, its hit and sub-cues were
+   pasted as cues GO plays. */
+void ShowTreeView_Test::copiesInTheTreeSayWhatStaysBehind()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 one = st->addCue(list, -1, "One"), two = st->addCue(list, 0, "Two");
+    const quint32 s1 = st->addSubCue(one, "Sub one"), s2 = st->addSubCue(one, "Sub two");
+    const quint32 hit = st->addHit(HitScope::Cue, one, "Clap");
+    Cue timed = *st->cue(one);
+    timed.timecode = 10000;
+    QVERIFY(st->setCue(timed));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setRoomAsker([](const ShowTreeCommand::Room &) { return ShowTreeView::RoomMake; });
+    QLabel *hint = view.findChild<QLabel *>("stDropHint");
+    QVERIFY(hint != nullptr);
+    auto cues = [&]() { return int(st->cueList(list)->cues.count()); };
+    const QString left = "not its 2 sub-cues, its hit and its timecode";
+
+    QVERIFY(view.selectNode(one));
+    QVERIFY(view.duplicateSelection());
+    QCOMPARE(cues(), 3);
+    QVERIFY2(hint->text().contains(left), qPrintable(hint->text()));
+    QVERIFY(st->undo());
+
+    // The run from cue one, opened, to cue two.
+    view.tree()->expandAll();
+    QVERIFY(view.selectNode(one));
+    for (quint32 id : { s1, s2, hit, two })
+    {
+        QTreeWidgetItem *row = rowOf(view.tree(), id);
+        QVERIFY(row != nullptr);
+        row->setSelected(true);
+    }
+    QCOMPARE(view.tree()->selectedItems().count(), 5);
+    QVERIFY(view.copySelection());
+    QVERIFY2(hint->text().contains("Copied 2 cue(s)"), qPrintable(hint->text()));
+    QVERIFY(view.selectNode(two));
+    QVERIFY(view.pasteClipboard());
+    QCOMPARE(cues(), 4);
+    QVERIFY2(hint->text().contains("not their 2 sub-cues, their hit and their timecode"), qPrintable(hint->text()));
+
+    // A list that follows timecode, copied beside itself.
+    QVERIFY(st->setListFollowTimecode(list, true));
+    QVERIFY(view.selectNode(list));
+    QVERIFY(view.duplicateSelection());
+    QVERIFY2(hint->text().contains("it doesn't follow timecode, L does"), qPrintable(hint->text()));
+}
+
 /* UX-69: a copy is a copy. Detach to Plain Scene (the layer's right-click)
    copies what the layer plays now, the colour tracked in from cue 1 too:
    the plain scene plays its own copy of that one-off, so editing either

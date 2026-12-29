@@ -1020,6 +1020,154 @@ void Blocking_Test::sendingHomeAndDeletingAMove()
     QCOMPARE(m.annX(), (QList<int>{ 2, 5, 5, 5, 5, 2, 2 }));
 }
 
+/* Ann goes to 5 in cue 2 and Bob to 9 in cue 4. A set holds them both, so
+   cue 4's has Ann at 5 as well: taken elsewhere it must bring only Bob. */
+void Blocking_Test::aCueTakesOnlyItsOwnMovesAlong_data()
+{
+    QTest::addColumn<QString>("what");
+    QTest::addColumn<QString>("then");                  // cue by cue: Ann's x, Bob's x
+    QTest::addColumn<int>("sets");
+    QTest::newRow("paste Ann's cue at the end") << "paste 1 4" << "2,6 5,6 5,6 5,9 5,9 5,9" << 3;
+    QTest::newRow("paste Bob's cue at the start") << "paste 3 0" << "2,6 2,9 5,9 5,9 5,9 5,9" << 3;
+    QTest::newRow("duplicate Ann's cue") << "dup 1" << "2,6 5,6 5,6 5,6 5,9 5,9" << 2;
+    QTest::newRow("Ann's cue to a number") << "number 1" << "2,6 5,6 5,6 5,9 5,9 5,9" << 3;
+    QTest::newRow("Ann's cue onto the last") << "onto 1 4" << "2,6 5,6 5,6 5,9 5,9" << 3;
+    QTest::newRow("Bob's cue onto the first") << "onto 3 0" << "2,9 5,9 5,9 5,9 5,9" << 3;
+    QTest::newRow("Bob's cue to the start") << "move 3 0" << "2,9 2,9 5,9 5,9 5,9" << 2;
+    QTest::newRow("Ann's cue to the end") << "move 1 4" << "2,6 2,6 2,9 2,9 5,9" << 2;
+    QTest::newRow("Ann's cue by a new number") << "renumber 1" << "2,6 2,6 2,9 2,9 5,9" << 2;
+    QTest::newRow("swap the two") << "swap 1 3" << "2,6 2,9 2,9 5,9 5,9" << 2;
+    QTest::newRow("delete Ann's cue") << "delete 1" << "2,6 2,6 2,9 2,9" << 2;
+    QTest::newRow("delete Bob's cue") << "delete 3" << "2,6 5,6 5,6 5,6" << 2;
+    QTest::newRow("a cue between that moves nobody") << "delete 2" << "2,6 5,6 5,9 5,9" << 2;
+    QTest::newRow("Ann's cue a sub-cue of the first") << "sub 1" << "2,6 2,6 2,9 2,9" << 2;
+}
+
+void Blocking_Test::aCueTakesOnlyItsOwnMovesAlong()
+{
+    QFETCH(QString, what);
+    QFETCH(QString, then);
+    QFETCH(int, sets);
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    QList<quint32> c;
+    for (int i = 0; i < 5; ++i)
+        c << st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    StageTarget *ann = mp->addStageTarget(), *bob = mp->addStageTarget();
+    ann->setPosition(QVector3D(2, 3, 0));
+    bob->setPosition(QVector3D(6, 3, 0));
+    QVERIFY(st->recordTargetMoves(c[1], { { ann->id(), Moves::by(3, 0) } }));
+    QVERIFY(st->recordTargetMoves(c[3], { { bob->id(), Moves::by(3, 0) } }));
+    auto all = [&]() {
+        QStringList out;
+        for (const Cue &q : st->cueList(list)->cues)
+        {
+            const quint32 b = st->cueBlocking(q.id);
+            out << QString("%1,%2").arg(qRound(ann->positionIn(b).x())).arg(qRound(bob->positionIn(b).x()));
+        }
+        return out.join(' ');
+    };
+    const QString was = all();
+    QCOMPARE(was, QString("2,6 5,6 5,6 5,9 5,9"));
+
+    const QString verb = what.section(' ', 0, 0);
+    const quint32 one = c.value(what.section(' ', 1, 1).toInt()), two = c.value(what.section(' ', 2, 2).toInt());
+    const int depth = st->undoDepth();
+    if (verb == "paste")
+        QCOMPARE(st->pasteCues({ one }, two).size(), 1);
+    else if (verb == "dup")
+        QVERIFY(st->duplicateCue(one) != ShowTree::invalidId());
+    else if (verb == "number")
+        QVERIFY(st->copyCueToNumber(one, list, "9") != ShowTree::invalidId());
+    else if (verb == "onto")
+        QVERIFY(st->copyCueOnto(one, { two }));
+    else if (verb == "move")
+        QVERIFY(st->moveCues({ one }, two, two == c[4]));
+    else if (verb == "renumber")
+    {
+        Cue q = *st->cue(one);
+        q.number = "9";
+        QVERIFY(st->setCue(q));
+    }
+    else if (verb == "swap")
+        QVERIFY(st->swapCues(one, two));
+    else if (verb == "delete")
+        QVERIFY(st->removeCue(one));
+    else if (verb == "sub")
+        QVERIFY(st->makeSubCues({ one }));
+    QCOMPARE(all(), then);
+    QCOMPARE(mp->blockingSets().size(), sets);
+    QCOMPARE(st->undoDepth(), depth + 1);
+
+    // One step: the places come back with the cues, and go again.
+    QVERIFY(st->undo());
+    QCOMPARE(all(), was);
+    QCOMPARE(mp->blockingSets().size(), 2);
+    QVERIFY(st->redo());
+    QCOMPARE(all(), then);
+    QCOMPARE(mp->blockingSets().size(), sets);
+}
+
+/* A set given to cues by its name, and Default given on purpose, say where
+   everyone is: that goes along whole. */
+void Blocking_Test::aSetNamedByCuesStaysWhole()
+{
+    Moves m(m_doc);
+    const quint32 post = m.mp->addBlockingSet("Post Announcer");
+    m.ann->setBlocked(post, Moves::by(-2, 0));
+    m.bob->setBlocked(post, Moves::by(1, 0));
+    QVERIFY(m.st->setCuesBlocking({ m.c[0], m.c[2] }, post));
+    QVERIFY(m.st->setCuesBlocking({ m.c[3] }, 0));
+    QCOMPARE(m.annX(), (QList<int>{ 0, 0, 0, 0, 0, 2, 2 }));
+    // The first of the two gone: the second still names it.
+    QVERIFY(m.st->removeCue(m.c[0]));
+    QCOMPARE(m.st->cueOwnBlocking(m.c[2]), post);
+    QCOMPARE(m.ann->positionIn(m.st->cueBlocking(m.c[1])).x(), 2.0f);
+    QCOMPARE(m.ann->positionIn(m.st->cueBlocking(m.c[2])).x(), 0.0f);
+    QCOMPARE(m.bob->positionIn(m.st->cueBlocking(m.c[2])).x(), 7.0f);
+    QVERIFY(m.st->undo());
+    // Default, moved up: everyone goes home there.
+    QVERIFY(m.st->moveCues({ m.c[3] }, m.c[1], false));
+    QCOMPARE(m.st->cueOwnBlocking(m.c[3]), quint32(0));
+    QCOMPARE(m.annX(), (QList<int>{ 0, 2, 0, 0, 0, 2, 0 }));
+    QCOMPARE(m.mp->blockingSets().size(), 1);
+}
+
+/* Duplicated beside its cue, a move says nothing new there. Dragged on from
+   there, it is still that cue's move, and still the only one. */
+void Blocking_Test::aMoveSaidAgainIsNotLost()
+{
+    Moves m(m_doc);
+    QVERIFY(m.st->recordTargetMoves(m.c[0], { { m.bob->id(), Moves::by(1, 0) } }));
+    QVERIFY(m.st->recordTargetMoves(m.c[2], { { m.ann->id(), Moves::by(3, 0) } }));
+    QVERIFY(m.st->recordTargetMoves(m.c[4], { { m.ann->id(), StageTarget::Blocked() }, { m.bob->id(), StageTarget::Blocked() } }));
+    const quint32 copy = m.st->duplicateCue(m.c[2]);
+    QVERIFY(copy != ShowTree::invalidId());
+    QCOMPARE(m.at(m.ann, copy).x(), 5.0f);
+    QVERIFY(m.st->moveCues({ copy }, m.c[4], true));
+    QCOMPARE(m.at(m.ann, m.c[4]).x(), 2.0f);
+    QCOMPARE(m.at(m.ann, copy).x(), 5.0f);              // Ann, as copied
+    QCOMPARE(m.at(m.bob, copy).x(), 6.0f);              // Bob stays home: not that cue's
+}
+
+/* A set on stage in Operate is not changed under it: the cue has another at
+   its next GO. */
+void Blocking_Test::inOperateWhatIsOnStageStays()
+{
+    Moves m(m_doc);
+    QVERIFY(m.st->recordTargetMoves(m.c[1], { { m.ann->id(), Moves::by(3, 0) } }));
+    QVERIFY(m.st->recordTargetMoves(m.c[3], { { m.bob->id(), Moves::by(3, 0) } }));
+    const quint32 live = m.st->cueBlocking(m.c[3]);
+    m_doc->setMode(Doc::Operate);
+    m.mp->setLiveBlocking(live);
+    QVERIFY(m.st->removeCue(m.c[1]));
+    QCOMPARE(m.mp->liveBlocking(), live);
+    QCOMPARE(m.ann->positionIn(live).x(), 5.0f);
+    QCOMPARE(m.at(m.ann, m.c[3]).x(), 2.0f);
+    QCOMPARE(m.at(m.bob, m.c[3]).x(), 9.0f);
+}
+
 void Blocking_Test::movingTheHomeLeavesRecordedPlaces()
 {
     Moves m(m_doc);

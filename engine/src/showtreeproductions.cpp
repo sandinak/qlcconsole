@@ -337,6 +337,9 @@ quint32 ShowTreeController::pasteCueList(quint32 listId, quint32 toProductionId,
                 copies.first().name = name;
             else if (!nameAsIs || taken.contains(copies.first().name))
                 copies.first().name = copyName(src->name, taken);
+            // Beside its original: not both of them on every timed cue.
+            if (toProductionId == fromProduction)
+                copies.first().followTimecode = false;
             for (const CueList &l : copies)
                 p.lists << l;
             return true;
@@ -344,6 +347,12 @@ quint32 ShowTreeController::pasteCueList(quint32 listId, quint32 toProductionId,
         return false;
     });
     return ok ? newListId : invalidId();
+}
+
+bool ShowTreeController::leftTimecode(quint32 listId, quint32 madeId) const
+{
+    const CueList *from = cueList(listId), *made = cueList(madeId);
+    return from != nullptr && made != nullptr && from->followTimecode && !made->followTimecode;
 }
 
 quint32 ShowTreeController::duplicateCueList(quint32 listId)
@@ -437,6 +446,12 @@ bool ShowTreeController::copyCueListOnto(quint32 listId, quint32 toListId, QStri
     keepPlace(copies.first(), *dst);
     copies.first().name = dst->name;
     copies.first().note = dst->note;
+    // In one production only one of the two goes by the timecode (pasteCueList()).
+    if (fromProduction == toProduction)
+    {
+        copies.first().followTimecode = dst->followTimecode && !src->followTimecode;
+        copies.first().timecodeClock = dst->timecodeClock;
+    }
     // A hit living at a cue that goes: at the new cue of its number.
     QHash<quint32, quint32> now;
     for (int i = 0; i < dst->cues.count(); ++i)
@@ -534,6 +549,10 @@ quint32 ShowTreeController::copySong(quint32 listId, const Section &song, quint3
             c.loop = Cue::LoopNone;
         }
         c.calledAt = -1;
+        // Nor does GO on it play the original's timeline again.
+        c.timelineAction = TimelineAction::None;
+        c.timelineShow = invalidId();
+        c.timelineAt.clear();
         // Its time counts from the song's start, wherever that song starts.
         if (was.timecode >= 0 && onto && over.start >= 0 && (was.tcFromSection || song.start >= 0))
         {
@@ -557,6 +576,8 @@ quint32 ShowTreeController::copySong(quint32 listId, const Section &song, quint3
             head = h;
     const Numbering was = listNumbering(listId);
     const quint32 firstId = main.cues.first().id;
+    for (auto it = map.cues.constBegin(); it != map.cues.constEnd(); ++it)
+        m_movesFrom.insert(it.value(), it.key());
     const bool ok = edit(tr("Copy song"), [&](QList<Production> &ps) {
         for (Production &p : ps)
         {
