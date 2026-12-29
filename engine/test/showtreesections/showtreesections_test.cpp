@@ -547,7 +547,7 @@ void ShowTreeSections_Test::renumberSongTidiesEachPart()
         to << r.to;
     QCOMPARE(to, QStringList({ "1.0.1", "1.0.2", QString(untidy.at(4)).replace("1.0.5.", "1.0.2."),
                                QString(untidy.at(5)).replace("1.0.5.", "1.0.2."), "1.0.3", "1.0.3.5",
-                               "1.2.1", "1.2.1.1", "1.2.2" }));
+                               "1.2.1", "1.2.1.S1", "1.2.2" }));
     QCOMPARE(numbersIn(st, list), untidy);                  // a plan changes nothing
 
     // Whole numbers: each part 1, 2, 3…; the count-in, the setup and the
@@ -555,12 +555,12 @@ void ShowTreeSections_Test::renumberSongTidiesEachPart()
     plan = st->renumberSongPlan(list, song, 1, 1, true, &why);
     QCOMPARE(plan.count(), 9);
     QCOMPARE(plan.at(7).cue, hit);
-    QCOMPARE(plan.at(7).from, QString("1.2.3.1"));
-    QCOMPARE(plan.at(7).to, QString("1.2.1.1"));
+    QCOMPARE(plan.at(7).from, QString("1.2.3.S1"));
+    QCOMPARE(plan.at(7).to, QString("1.2.1.S1"));
     QVERIFY(st->renumberSong(list, song));
     QCOMPARE(numbersIn(st, list), QStringList({ "0.0.1", "1", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6",
                                                 "1.2.1", "1.2.2", "2.0.4" }));
-    QCOMPARE(st->cueNumber(*st->cueList(st->subCueList(bridge)), 0), QString("1.2.1.1"));
+    QCOMPARE(st->cueNumber(*st->cueList(st->subCueList(bridge)), 0), QString("1.2.1.S1"));
     QCOMPARE(st->cue(fog)->number, QString("1.0.6"));
     QCOMPARE(st->undoText(), QString("Renumber song"));
     // The songs are as they were: none changed song.

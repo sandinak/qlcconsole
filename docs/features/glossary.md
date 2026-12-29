@@ -110,7 +110,7 @@ app's.
 | **Move in black (MIB)** | Turning a light to its next place while it is dark, so the audience never sees it swing. [Move in black](show-tree.md#move-in-black) |
 | **Fade / hold / follow** | How long a change takes / how long a cue waits before the next plays by itself / a cue that plays by itself. |
 | **Delay / fade curve** | How long one look waits after GO before it fades / whether a fade runs straight, or starts or ends gently. [Fade curves and delays](show-tree.md#fade-curves-and-delays) |
-| **Sub-cue** | A cue inside a cue (1.0.2.1) for stomps and stings within a section; **Sub GO** steps them. [Sub-cues](show-tree.md#sub-cues) |
+| **Sub-cue** | A cue inside a cue (1.0.2.S1) for stomps and stings within a section; **Sub GO** steps them. [Sub-cues](show-tree.md#sub-cues) |
 | **Hit** | A look kept ready to fire by hand over the running list, for busking; where it lives is when it can fire. [Hits](show-tree.md#hits-busking) |
 | **What wins** | Which of two things asking for one light you see. [What wins](what-wins.md) |
 | **Override hit** | A hit that wins over everything on its lights, brightness too. |

@@ -180,7 +180,7 @@ void CommandPath_Test::thePathIsWhatIsSelected()
     // A sub-cue has its cue's number in its own.
     QVERIFY(go("sub \"Hit\"").ok);
     QVERIFY(m_st->isSubCue(m_ctx.cue));
-    QCOMPARE(here(), QString("/Fall/Set 1/AC/DC/2.0.1.1"));
+    QCOMPARE(here(), QString("/Fall/Set 1/AC/DC/2.0.1.S1"));
 
     // A hit: where it fires.
     const quint32 cues = m_st->addHit(HitScope::Cue, cueOf("1.0.2"), "Boom");
@@ -301,7 +301,10 @@ void CommandPath_Test::cdGoesToACue_data()
     QTest::newRow("up from a layer") << towers << "cd .." << cue;
     QTest::newRow("up from a cue") << cue << "cd .." << thriller;
     QTest::newRow("two up from a cue") << cue << "../.." << set1;
-    QTest::newRow("a sub-cue") << cue << "cd 1.0.2.1" << thriller + "/1.0.2.1";
+    QTest::newRow("a sub-cue") << cue << "cd 1.0.2.S1" << thriller + "/1.0.2.S1";
+    QTest::newRow("a sub-cue, in small letters") << cue << "cd 1.0.2.s1" << thriller + "/1.0.2.S1";
+    QTest::newRow("a sub-cue, as it was typed before") << cue << "cd 1.0.2.1" << thriller + "/1.0.2.S1";
+    QTest::newRow("a sub-cue, by a short number") << thriller << "cd 0.2.S1" << thriller + "/1.0.2.S1";
     QTest::newRow("a hit of the cue") << cue << "cd H1" << thriller + "/1.0.2.H1";
     QTest::newRow("a hit, down a path") << set1 << "cd Thriller/1.0.2/H1" << thriller + "/1.0.2.H1";
     QTest::newRow("a hit, by its number") << acdc << "cd 1.0.2.H1" << thriller + "/1.0.2.H1";
@@ -320,7 +323,7 @@ void CommandPath_Test::cdGoesToACue_data()
     QTest::newRow("a cue, by its name, down a path") << "/" << "cd Fall/Set 1/Thriller/Chorus" << thriller + "/1.1.3";
     QTest::newRow("in quotes") << set1 << "cd \"Big Finish\"" << acdc + "/2.0.1";
     QTest::newRow("and on, to its layer") << set1 << "cd Verse/Towers" << towers;
-    QTest::newRow("a sub-cue, by its name") << thriller << "cd turn" << thriller + "/1.0.2.1";
+    QTest::newRow("a sub-cue, by its name") << thriller << "cd turn" << thriller + "/1.0.2.S1";
     QTest::newRow("the song, not a cue called that") << thriller << "cd Preshow" << "/Fall/Set 1/Preshow";
     QTest::newRow("that cue, down a path") << set1 << "cd Thriller/Preshow" << thriller + "/1.2.5";
     QTest::newRow("home") << towers << "cd" << set1;
@@ -513,7 +516,7 @@ void CommandPath_Test::lsListsAndSelectsNothing()
     QVERIFY(r.ok && r.keepSelection && !r.wentTo);
     QCOMPARE(r.message, QString("/Fall/Set 1/Thriller/1.0.2: 1 layer · 1 sub-cue · 1 hit"));
     QVERIFY2(r.help.contains(">Towers<") && r.help.contains("Cyc — sets nothing yet · from 1.0.1"), qPrintable(r.help));
-    QVERIFY2(r.help.contains(">1.0.2.1<") && r.help.contains(">1.0.2.H1<") && r.help.contains("Turn"), qPrintable(r.help));
+    QVERIFY2(r.help.contains(">1.0.2.S1<") && r.help.contains(">1.0.2.H1<") && r.help.contains("Turn"), qPrintable(r.help));
     QCOMPARE(cueHere(), QString("1.0.2"));
 
     r = go("ls ..");

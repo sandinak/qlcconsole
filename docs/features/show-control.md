@@ -833,14 +833,14 @@ GO still goes on to cue 5.
   it would. If cue 4 has a hold of its own, it follows on to 5 when that
   runs out. A chase set to **GO on the beat** holds a Sub GO for the beat
   too.
-- **Numbering.** A sub-cue is its cue's number, a dot, and its place in the
-  chase — 4.1, 4.2… (grey, in the editor) — unless the step has a cue
+- **Numbering.** A sub-cue is its cue's number, a dot, an S and its place
+  in the chase — 4.S1, 4.S2… (grey, in the editor) — unless the step has a cue
   number of its own in that chase, which it keeps.
 - **Where you see them.** The Virtual Console cue list shows the same
   nesting, with the sub-cue playing highlighted under its cue; a cue list
   with a Sub GO step gets **Sub GO** and **Sub Back** buttons, and clicking
   a sub-cue plays it (its cue first, if that isn't the one playing). The
-  footer reads **Sub: 4.2 · Next: 5** while sub-cues are left, or
+  footer reads **Sub: 4.S2 · Next: 5** while sub-cues are left, or
   **Sub: (end of 4)**; its menu has Sub GO and Sub Back.
 - **Keys.** **Sub GO** is ⌥⌘↩ and **Sub Back** ⌥⌘⇧↩ (Ctrl+Alt+Enter and
   Ctrl+Alt+Shift+Enter), in every window, on the main cue list — beside GO
@@ -858,18 +858,19 @@ One level only: a sub-cue's own chase steps run on their own timing.
 
 ### Sub-cues from QLab
 
-- **By number.** `/cue/4.2/go`, `/go 4.2` and MSC GO 4.2 play sub-cue 4.2
-  — cue 4 first, if another cue is playing or the list is stopped. A main
-  cue numbered "4.2" of its own wins; otherwise "4.2" is sub-cue 2 of cue
-  4, or a sub-cue whose own number is 4.2.
+- **By number.** `/cue/4.2/go`, `/go 4.2` and MSC GO 4.2 play sub-cue
+  4.S2 — cue 4 first, if another cue is playing or the list is stopped. A
+  main cue numbered "4.2" of its own wins; otherwise "4.2" is sub-cue 4.S2.
+  Digits and dots are all MSC can send. `/go 4.S2` works too, and is only
+  the sub-cue. What this console sends out has the plain number, 4.2.
 - **Sub GO and Sub Back** over OSC: `/subgo` and `/subback` (send them from
   a QLab Network cue). They step the cue playing, as ⌥⌘↩ does; an
   argument is ignored. MSC has no Sub GO command — send a numbered GO
   (GO 4.2) instead.
 - **LOAD 4.2** (`/cue/4.2/load`, MSC LOAD) puts the sub-cue on standby:
-  **Next:** in the footer and in the cue list shows it — "Next: 4.2 —
+  **Next:** in the footer and in the cue list shows it — "Next: 4.S2 —
   Wash" — and the next GO plays it. The Run tab loads a sub-cue too.
-- **STOP 4.2** stops the list only when 4.2 is the sub-cue playing.
+- **STOP 4.2** stops the list only when 4.S2 is the sub-cue playing.
 - When Sub GO can't, **Connections → Devices → Show control & sync** says why:
   "cue 1 has no sub-cues on Sub GO", "end of 4", "4 is at its first
   sub-cue".
@@ -946,7 +947,7 @@ it by. A recovered autosave of the show counts as the show: open it with
 | `/cue/12.5/start`, `/cue/12.5/go` | GO cue 12.5 |
 | `/cue/12.5/load`, `/load 12.5` | LOAD cue 12.5 |
 | `/cue/12.5/stop` | STOP, if cue 12.5 is playing |
-| `/go 4.2`, `/cue/4.2/go` | GO sub-cue 4.2 (cue 4 first if need be) |
+| `/go 4.2`, `/cue/4.2/go` | GO sub-cue 4.S2 (cue 4 first if need be) |
 | `/subgo`, `/subback` | Sub GO, Sub Back in the cue playing |
 | `/stop`, `/pause`, `/resume`, `/reset`, `/back` | as named |
 | `/subgo`, `/subback` | SUB GO / SUB BACK |

@@ -74,7 +74,7 @@ static const QStringList &severalCuesWords()
 /** A cue's number, or a hit's. */
 static QString oneCue()
 {
-    return QStringLiteral("(?:\\d+(?:\\.\\d+)*(?:\\.h\\d+)?|h\\d+)");
+    return QStringLiteral("(?:%1(?:\\.h\\d+)?|h\\d+)").arg(cueCodePattern());
 }
 
 /** `cue <cue> thru <cue> [, <cue>…]` and what follows. */

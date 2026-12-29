@@ -2156,7 +2156,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                        "after the selected one — the selected cue, the list's running cue "
                                        "or everything lit. When they differ it asks, or does what "
                                        "Settings → Show Tree says."), "stRecord");
-    m_newSubCue = offBar(tr("+ Sub-cue"), tr("A sub-cue of the selected cue (4.1, 4.2…): Sub GO (⌥⌘↩) steps "
+    m_newSubCue = offBar(tr("+ Sub-cue"), tr("A sub-cue of the selected cue (4.S1, 4.S2…): Sub GO (⌥⌘↩) steps "
                                              "through them while GO goes on to the next cue. It starts from what "
                                              "is on stage before it; its changes are cue-only."), "stNewSubCue");
     connect(m_newSubCue, &QToolButton::clicked, this, [this]() { newSubCue(); });
@@ -3562,9 +3562,9 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             m_subEnd = new QComboBox(inner);
             m_subEnd->setObjectName("stSubCueEnd");
             m_subEnd->addItem(tr("Stop"), 0);
-            m_subEnd->addItem(tr("Loop to .1"), 1);
+            m_subEnd->addItem(tr("Loop to S1"), 1);
             m_subEnd->setToolTip(tr("At the last sub-cue, Sub GO does nothing (Stop) or goes to the first "
-                                    "sub-cue again (Loop to .1). GO still goes to the next cue."));
+                                    "sub-cue again (Loop to S1). GO still goes to the next cue."));
             f->addRow(tr("At the end"), m_subEnd);
             connect(m_subEnd, QOverload<int>::of(&QComboBox::activated), this, [this]() {
                 if (m_inspectorUpdating || m_pageCue == invalidId())
@@ -4529,9 +4529,9 @@ bool ShowTreeView::startRename()
 
 int ShowTreeView::wordsStart(const QString &name)
 {
-    // A leading number ("1.2.0 ", "2.5 ", "01-02.03-"): digits and the
+    // A leading number ("1.2.0 ", "2.S5 ", "01-02.03-"): digits and the
     // dots, dashes and spaces between them, then the words.
-    static const QRegularExpression re(QStringLiteral("^((?>\\d+(?:[.\\-]\\d+)*)[ .\\-]+)(?=\\S)"));
+    static const QRegularExpression re(QStringLiteral("^((?>\\d+(?:[.\\-][Ss]?\\d+)*)[ .\\-]+)(?=\\S)"));
     const QRegularExpressionMatch m = re.match(name);
     return m.hasMatch() ? int(m.capturedLength(1)) : 0;
 }
@@ -4610,8 +4610,9 @@ bool ShowTreeView::renameCue(quint32 cueId, const QString &number, const QString
         return false;
     Cue cue = *c;
     // An unnumbered cue left at its position's number stays unnumbered.
-    if (!(c->number.isEmpty() && number == QString::number(l->indexOf(cueId) + 1)))
-        cue.number = number;
+    const QString own = m_st->ownNumber(cueId, number);
+    if (!(c->number.isEmpty() && own == QString::number(l->indexOf(cueId) + 1)))
+        cue.number = own;
     cue.name = name;
     QString why;
     const bool same = cue.number == c->number && cue.name == c->name;
@@ -5677,7 +5678,7 @@ void ShowTreeView::buildTree()
                 if (!list.looks)
                     addMoveRows(ci, cue.id, grey);
 
-                // Its sub-cues (§3C): 4.1, 4.2... with Sub GO / auto badges.
+                // Its sub-cues (§3C): 4.S1, 4.S2... with Sub GO / auto badges.
                 if (!list.isSubCues() && !list.looks)
                     if (const CueList *subs = m_st->cueList(m_st->subCueList(cue.id)))
                     {
@@ -10241,7 +10242,7 @@ void ShowTreeView::slotCueEdited()
     if (c == nullptr)
         return;
     Cue cue = *c;
-    cue.number = m_cueNumber->text().trimmed();
+    cue.number = m_st->ownNumber(cue.id, m_cueNumber->text());
     cue.name = m_cueName->text();
     cue.note = m_cueNote->text();
     cue.mode = CueMode(m_cueMode->currentData().toInt());

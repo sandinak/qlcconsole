@@ -72,7 +72,7 @@ static bool derived(Numbering numbering)
 
 QString ShowTree::sectionKey(Numbering numbering, const QString &number)
 {
-    if (!derived(numbering) || !isCueNumber(number))
+    if (!derived(numbering) || !isCueCode(number))
         return QString();
     bool ok = false;
     const qlonglong first = number.section(QLatin1Char('.'), 0, 0).toLongLong(&ok);

@@ -641,18 +641,18 @@ void ShowTree_Test::aRenumberedCueMovesToItsPlace()
     QVERIFY(!st->checkCueNumber(c1, "", &why));
     QVERIFY(st->checkCueNumber(c1, "3.5"));                 // its own
 
-    // A sub-cue's derived number is taken too: 4.1 is sub-cue 1 of cue 4.
+    // A sub-cue's derived number is taken too: 4.1 is sub-cue 4.S1.
     const quint32 sub = st->addSubCue(c4, "Hit");
     QVERIFY(sub != ShowTree::invalidId());
     QVERIFY(!st->checkCueNumber(c1, "4.1", &why));
-    QVERIFY(why.contains("sub-cue of cue 4 Four"));
+    QVERIFY(why.contains("sub-cue 4.S1 of cue 4 Four"));
     // ... and its own sub-cue (4.1) can't land on a cue's number: as 3,
     // its sub-cue would be 3.1 -- with a cue 3.1 there, refused.
     Cue three = *st->cue(c3);
     three.number = "3.1";
     QVERIFY(st->setCue(three));
     QVERIFY(!st->checkCueNumber(c4, "3", &why));
-    QCOMPARE(why, QString("Its sub-cue would be 3.1, cue 3.1 Three's number."));
+    QCOMPARE(why, QString("Its sub-cue would be 3.S1, and cue 3.1 Three is there: other gear sends 3.1 for both."));
     QVERIFY(st->undo());
 
     // One undo step each way.
@@ -771,6 +771,65 @@ void ShowTree_Test::aDraggedCueIsNumberedBetweenItsNeighbours()
     QCOMPARE(st->moveNumbers({ o3 }, o1, true), QStringList({ "1.0.5" }));
 }
 
+/* Sub-cues are numbered 4.S1, never taken for a cue 4.1: shown under their
+   cue, typed with or without the S, and saved as every version reads them. */
+void ShowTree_Test::subCuesAreNumberedWithAnS()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    QList<quint32> c;
+    for (int i = 0; i < 5; ++i)
+        c << st->addCue(listId, i - 1, QString("Cue %1").arg(i + 1));
+    const quint32 s1 = st->addSubCue(c[3], "Hit");
+    const quint32 s2 = st->addSubCue(c[3], "Down");
+    const CueList *subs = st->cueList(st->subCueList(c[3]));
+    QCOMPARE(st->cueNumber(*subs, 0), QString("4.S1"));
+    QCOMPARE(st->cueLabel(*subs, 1), QString("4.S2 Down"));
+    // Each under its own cue, before the next.
+    QCOMPARE(st->cuesWithSubCues(*st->cueList(listId)), QList<quint32>({ c[0], c[1], c[2], c[3], s1, s2, c[4] }));
+
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->productions().first().id;
+    ctx.list = listId;
+    ctx.cue = c[0];
+    for (const char *line : { "cue 4.S2", "cue 4.s2", "cue 4.2" })
+    {
+        const ShowTreeCommand::Result r = cmd.run(line, ctx);
+        QVERIFY2(r.ok, qPrintable(r.message));
+        QCOMPARE(r.context.cue, s2);
+    }
+    // One that isn't there is no new cue.
+    int cues = int(st->cueList(listId)->cues.count());
+    ShowTreeCommand::Result r = cmd.run("cue 4.S7", ctx);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("4.S7"), qPrintable(r.message));
+    QCOMPARE(int(st->cueList(listId)->cues.count()), cues);
+    // Renumbered by its whole number, with the S or without, or its own part.
+    for (const char *line : { "renumber 4.S2 to 4.S5", "renumber 4.S5 to 4.6", "renumber 4.6 to S7", "renumber 4.S7 to 8" })
+    {
+        r = cmd.run(line, ctx);
+        QVERIFY2(r.ok, qPrintable(QString("%1: %2").arg(line, r.message)));
+    }
+    QCOMPARE(st->cue(s2)->number, QString("8"));
+    QCOMPARE(st->cueNumber(*st->cueList(st->subCueList(c[3])), 1), QString("4.S8"));
+
+    // Tab: the S number, for what is typed either way.
+    QStringList options;
+    QVERIFY(cmd.candidates("cue ", ctx, &options));
+    QVERIFY(options.contains("4.S1"));
+    QVERIFY(!options.contains("4.1"));
+    QCOMPARE(cmd.complete("cue 4.s1", ctx), QString("cue 4.S1 "));
+    QCOMPARE(cmd.complete("cue 4.1", ctx), QString("cue 4.S1 "));
+
+    // Saved as 0.6 and other gear have it, and read back the same.
+    const Chaser *inner = qobject_cast<const Chaser *>(m_doc->function(st->cueList(st->subCueList(c[3]))->chaser));
+    QVERIFY(inner != nullptr);
+    QCOMPARE(inner->steps().last().cueNumber, QString("4.8"));
+    const Chaser *outer = qobject_cast<const Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QCOMPARE(outer->subCue(3, 1), QString("4.S8"));
+}
+
 void ShowTree_Test::renumberThisLevel()
 {
     ShowTreeController *st = m_doc->showTree();
@@ -798,12 +857,12 @@ void ShowTree_Test::renumberThisLevel()
     QCOMPARE(plan.at(2).to, QString("1.0.2.5"));
     QCOMPARE(plan.at(0).from, QString("1.0.0"));
     QCOMPARE(plan.at(0).to, QString("1.0.1"));
-    QCOMPARE(plan.last().from, QString("1.0.4.1"));
-    QCOMPARE(plan.last().to, QString("1.0.3.1"));
+    QCOMPARE(plan.last().from, QString("1.0.4.S1"));
+    QCOMPARE(plan.last().to, QString("1.0.3.S1"));
     QCOMPARE(plan.last().cue, sub);
     QVERIFY(st->renumberLevel(b, 1, 1));
     QCOMPARE(numbersIn(st, listId), QStringList({ "1.0.1", "1.0.2", "1.0.2.5", "1.0.3" }));
-    QCOMPARE(st->cueNumber(*st->cueList(st->subCueList(d)), 0), QString("1.0.3.1"));
+    QCOMPARE(st->cueNumber(*st->cueList(st->subCueList(d)), 0), QString("1.0.3.S1"));
     const Chaser *chaser = qobject_cast<const Chaser *>(m_doc->function(st->cueList(listId)->chaser));
     QCOMPARE(chaser->stepCue(3), QString("1.0.3"));
     QCOMPARE(st->undoText(), QString("Renumber this level"));

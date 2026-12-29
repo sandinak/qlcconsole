@@ -514,7 +514,7 @@ QString ShowTreeController::hitCode(quint32 hitId) const
 /** "1.1.2.H1": the cue ("1.1.2", empty for a bare "H1") and the number. */
 static const QRegularExpression &hitCodeForm()
 {
-    static const QRegularExpression re(QStringLiteral("^(?:(\\d+(?:\\.\\d+)*)\\.)?H([1-9]\\d{0,5})$"),
+    static const QRegularExpression re(QStringLiteral("^(?:(%1)\\.)?H([1-9]\\d{0,5})$").arg(cueCodePattern()),
                                        QRegularExpression::CaseInsensitiveOption);
     return re;
 }
@@ -539,14 +539,14 @@ quint32 ShowTreeController::hitOfCode(const QString &code, quint32 listId, quint
             return invalidId();
         for (int i = 0; i < main->cues.count() && cueId == invalidId(); ++i)
         {
-            if (compareCueNumbers(cueNumber(*main, i), number) == 0)
+            if (answersTo(cueNumber(*main, i), number))
                 cueId = main->cues.at(i).id;
         }
-        // No cue has it: a sub-cue ("4.2").
+        // No cue has it: a sub-cue ("4.S2", or "4.2").
         for (int i = 0; i < main->cues.count() && cueId == invalidId(); ++i)
             if (const CueList *subs = cueList(subCueList(main->cues.at(i).id)))
                 for (int k = 0; k < subs->cues.count() && cueId == invalidId(); ++k)
-                    if (compareCueNumbers(cueNumber(*subs, k), number) == 0)
+                    if (answersTo(cueNumber(*subs, k), number))
                         cueId = subs->cues.at(k).id;
     }
     if (cueId == invalidId())

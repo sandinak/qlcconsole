@@ -1888,7 +1888,7 @@ private:
     void revertCueTimes();
     QWidget *m_cueAdvanceRow = nullptr;
     QLabel *m_cueSubCues = nullptr;
-    /** 0.7: a cue's sub-cues "At the end" -- Stop / Loop to .1 -- on the
+    /** 0.7: a cue's sub-cues "At the end" -- Stop / Loop to S1 -- on the
      *  cue's page and each sub-cue's, beside Advance. */
     QComboBox *m_subEnd = nullptr;
 public:

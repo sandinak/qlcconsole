@@ -307,7 +307,7 @@ VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
     hbox->addWidget(m_nextButton);
 
     /* Sub-cues (docs/design/SUBCUES_DESIGN.md): shown when a step is a chase held as
-       sub-cues -- Sub GO steps through 4.1, 4.2... while GO goes to 5. */
+       sub-cues -- Sub GO steps through 4.S1, 4.S2... while GO goes to 5. */
     m_subBackButton = new QToolButton(this);
     m_subBackButton->setObjectName(QStringLiteral("cueListSubBack"));
     m_subBackButton->setText(tr("Sub Back"));
@@ -323,7 +323,7 @@ VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
     m_subGoButton->setText(tr("Sub GO"));
     m_subGoButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_subGoButton->setFixedHeight(32);
-    m_subGoButton->setToolTip(tr("The next sub-cue of the cue playing (4.1, 4.2...); "
+    m_subGoButton->setToolTip(tr("The next sub-cue of the cue playing (4.S1, 4.S2...); "
                                  "GO goes on to the next cue"));
     m_subGoButton->setVisible(false);
     connect(m_subGoButton, &QToolButton::clicked, this, &VCCueList::slotSubGo);
@@ -669,7 +669,7 @@ void VCCueList::updateStepList()
                 item->setText(COL_DURATION, QString());
         }
 
-        /* A chase step: its steps under it as sub-cues (4.1, 4.2...),
+        /* A chase step: its steps under it as sub-cues (4.S1, 4.S2...),
            read-only; a Sub GO one open, so they're in sight. */
         const int stepIndex = index - 1;
         if (ch->subCueChase(stepIndex) != NULL)
@@ -754,7 +754,7 @@ void VCCueList::updateStandby()
         text = tr("Next: (end of the list)");
     else
     {
-        // A sub-cue a show controller LOADed (LOAD 4.2): its number, and
+        // A sub-cue a show controller LOADed (LOAD 4.S2): its number, and
         // its own step's name and note.
         loadedSub = next == m_doc->showControl()->loadedStep(ch->id())
                     ? m_doc->showControl()->standbySubCue(ch) : -1;

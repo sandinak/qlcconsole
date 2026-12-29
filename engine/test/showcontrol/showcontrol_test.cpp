@@ -915,7 +915,7 @@ void ShowControl_Test::aSubCueIsFoundByNumber()
     Chaser *inner = nullptr;
     Chaser *list = makeSubCueList(&inner);
     QCOMPARE(ShowControl::cueName(list, 1, -1), QString("2"));
-    QCOMPARE(ShowControl::cueName(list, 1, 1), QString("2.2"));
+    QCOMPARE(ShowControl::cueName(list, 1, 1), QString("2.S2"));
 
     int step = -1, sub = -1;
     QVERIFY(list->findCueOrSubCue("2.2", &step, &sub));
@@ -937,7 +937,7 @@ void ShowControl_Test::aSubCueIsFoundByNumber()
     QVERIFY(list->findCueOrSubCue("2.75", &step, &sub));
     QCOMPARE(step, 1);
     QCOMPARE(sub, 2);
-    QCOMPARE(ShowControl::cueName(list, 1, 2), QString("2.75"));
+    QCOMPARE(ShowControl::cueName(list, 1, 2), QString("2.S75"));
 }
 
 void ShowControl_Test::goASubCueByNumberPlaysItsCueFirst()
@@ -956,7 +956,7 @@ void ShowControl_Test::goASubCueByNumberPlaysItsCueFirst()
     QCOMPARE(list->currentStepIndex(), 1);
     QCOMPARE(list->currentSubCueIndex(), 1);
     QVERIFY(inner->isSubCueHeld());
-    QVERIFY(said.last().at(0).toString().startsWith("GO cue 2.2"));
+    QVERIFY(said.last().at(0).toString().startsWith("GO cue 2.S2"));
 
     // Its cue playing: just the sub-cue.
     QVERIFY(sc->execute({ ShowControl::Go, "2.3", QString() }));
@@ -1058,7 +1058,7 @@ void ShowControl_Test::oscSubGoAndSubBackStepTheCuePlaying()
     QCOMPARE(sc->handleOsc(osc("/subgo")), 1);
     tick();
     QCOMPARE(list->currentSubCueIndex(), 1);
-    QVERIFY(said.last().at(0).toString().startsWith("SUB GO cue 2.2"));
+    QVERIFY(said.last().at(0).toString().startsWith("SUB GO cue 2.S2"));
     QCOMPARE(from.last().at(0).value<ShowControl::Source>(), ShowControl::Osc);
 
     QCOMPARE(sc->handleOsc(osc("/subgo")), 1);
@@ -1143,7 +1143,7 @@ void ShowControl_Test::loadASubCuePutsItOnStandby()
 
     // GO from stopped: cue 2, at that sub-cue; standby used up.
     QCOMPARE(sc->handleOsc(osc("/go")), 1);
-    QVERIFY(said.last().at(0).toString().startsWith("GO cue 2.3"));
+    QVERIFY(said.last().at(0).toString().startsWith("GO cue 2.S3"));
     tick();
     QCOMPARE(list->currentStepIndex(), 1);
     QCOMPARE(list->currentSubCueIndex(), 2);
@@ -1530,6 +1530,39 @@ void ShowControl_Test::aGoSendsOscAndMscWithTheCueNumber()
         m_doc->masterTimer()->timerTick();
     QVERIFY(sc->execute(ShowControl::Request()));       // the next: 12.5
     QCOMPARE(got.at(1).data, QByteArray::fromHex("f07f03020101" "31322e35" "f7"));
+    stopAll();
+}
+
+/* A sub-cue is shown as 2.S2; other gear is sent 2.2, as ever (an MSC cue
+   number is digits and dots), and may send either. */
+void ShowControl_Test::otherGearKeepsTheOldSubCueNumbers()
+{
+    Chaser *list = makeSubCueList();
+    ShowControl *sc = m_doc->showControl();
+    QList<ShowControl::OutMessage> got;
+    sc->setOutSender([&got](const ShowControl::OutMessage &m) { got << m; return true; });
+    ShowControl::OutSettings o;
+    o.oscEnabled = true;
+    o.oscHost = "127.0.0.1";
+    o.mscEnabled = true;
+    o.mscOutput = "IAC Driver Bus 1";
+    o.mscDevice = 3;
+    sc->setOutSettings(o);
+    QVERIFY(sc->execute({ ShowControl::Go, "2.S2", QString() }));
+    for (int i = 0; i < 3; ++i)
+        m_doc->masterTimer()->timerTick();
+    QCOMPARE(list->currentStepIndex(), 1);
+    QCOMPARE(list->currentSubCueIndex(), 1);
+    QCOMPARE(got.count(), 2);
+    QVERIFY2(got.at(0).data.startsWith("/cue/2.2/start"), got.at(0).data.constData());
+    QCOMPARE(got.at(1).data, QByteArray::fromHex("f07f03020101" "322e32" "f7"));
+
+    QCOMPARE(sc->handleOsc(osc("/cue/2.3/go")), 1);
+    m_doc->masterTimer()->timerTick();
+    QCOMPARE(list->currentSubCueIndex(), 2);
+    QCOMPARE(sc->handleOsc(osc("/cue/2.S1/go")), 1);
+    m_doc->masterTimer()->timerTick();
+    QCOMPARE(list->currentSubCueIndex(), 0);
     stopAll();
 }
 

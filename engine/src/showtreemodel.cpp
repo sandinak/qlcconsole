@@ -476,7 +476,7 @@ CueMode effectiveMode(const CueList &list, const Cue &cue)
     // A busking look never tracks (P-D5): what it has is all it plays.
     if (list.looks)
         return CueMode::Block;
-    // A sub-cue starts from the one before it, 4.1 from cue 4 (D25).
+    // A sub-cue starts from the one before it, 4.S1 from cue 4 (D25).
     if (list.isSubCues())
         return CueMode::Track;
     if (cue.mode != CueMode::ListDefault)
@@ -1152,8 +1152,11 @@ bool stageDiffers(const CueList &before, const CueList &after, quint32 *cueId, Q
 static QList<double> numberParts(const QString &number)
 {
     QList<double> parts;
-    for (const QString &p : number.split(QLatin1Char('.')))
+    for (QString p : number.split(QLatin1Char('.')))
     {
+        // A sub-cue's "S11" is its 11.
+        if (p.startsWith(QLatin1Char('S'), Qt::CaseInsensitive))
+            p.remove(0, 1);
         bool ok = false;
         const double d = p.toDouble(&ok);
         parts << (ok ? d : 0.0);
@@ -1191,12 +1194,75 @@ QString cueNumberAt(const CueList &list, int index, const QString &parentNumber)
     if (index < 0 || index >= list.cues.count())
         return QString();
     const QString n = numberAt(list, index);
-    return list.isSubCues() && !parentNumber.isEmpty() ? parentNumber + QLatin1Char('.') + n : n;
+    return list.isSubCues() && !parentNumber.isEmpty() ? subCueNumber(parentNumber, n) : n;
+}
+
+QString subCueNumber(const QString &parentNumber, const QString &own)
+{
+    return parentNumber + QStringLiteral(".S") + own;
+}
+
+QString cueCodePattern()
+{
+    return QStringLiteral("\\d+(?:\\.\\d+)*(?:\\.[Ss]\\d+(?:\\.\\d+)*)?");
+}
+
+bool isCueCode(const QString &text)
+{
+    static const QRegularExpression re(QStringLiteral("^(?:%1)$").arg(cueCodePattern()));
+    return re.match(text).hasMatch();
+}
+
+/** Where the 'S' of sub-cue @a text is ("4.S2": 2); -1: it says none. */
+static int subCueMark(const QString &text)
+{
+    return isCueCode(text) ? int(text.indexOf(QLatin1Char('S'), 0, Qt::CaseInsensitive)) : -1;
+}
+
+bool isSubCueCode(const QString &text)
+{
+    return subCueMark(text) >= 0;
+}
+
+QString cueOfSubCue(const QString &text)
+{
+    const int at = subCueMark(text);
+    return at < 0 ? QString() : text.left(at - 1);
+}
+
+QString subCueOwnPart(const QString &parent, const QString &typed)
+{
+    const QString t = typed.trimmed();
+    if (subCueMark(QStringLiteral("0.") + t) == 2)
+        return t.mid(1);                                // S5
+    if (isSubCueCode(t) && compareNumbers(cueOfSubCue(t), parent) == 0)
+        return t.mid(subCueMark(t) + 1);                // 4.S5
+    if (isCueNumber(t) && !parent.isEmpty() && t.startsWith(parent + QLatin1Char('.')))
+        return t.mid(parent.length() + 1);              // 4.5
+    return t;
+}
+
+QString plainCueNumber(const QString &text)
+{
+    const int at = subCueMark(text);
+    return at < 0 ? text : text.left(at) + text.mid(at + 1);
+}
+
+bool answersTo(const QString &shown, const QString &typed)
+{
+    const int as = subCueMark(typed);
+    if (as < 0)
+        return compareNumbers(shown, typed) == 0;
+    // Said to be a sub-cue: that one of that cue, never a point cue.
+    const int at = subCueMark(shown);
+    return at >= 0 && compareNumbers(shown.left(at - 1), typed.left(as - 1)) == 0
+           && compareNumbers(shown.mid(at + 1), typed.mid(as + 1)) == 0;
 }
 
 int indexOfNumber(const CueList &list, const QString &number)
 {
-    if (number.trimmed().isEmpty())
+    // A list's own numbers are digits and dots: "4.S2" is none of them.
+    if (number.trimmed().isEmpty() || isSubCueCode(number.trimmed()))
         return -1;
     for (int i = 0; i < list.cues.count(); ++i)
         if (compareNumbers(numberAt(list, i), number.trimmed()) == 0)
@@ -1302,7 +1368,7 @@ QString numberBetween(const QString &prev, const QString &next, const QStringLis
 
 QString numberForInsert(const CueList &list, int afterIndex, const QStringList &taken)
 {
-    // Sub-cues are numbered under their cue: 1, 2... (4.1, 4.2).
+    // Sub-cues are numbered under their cue: 1, 2... (4.S1, 4.S2).
     if (list.cues.isEmpty() && list.isSubCues())
         return QStringLiteral("1");
     if (list.cues.isEmpty())
@@ -1334,7 +1400,7 @@ QString numberForInsert(const CueList &list, int afterIndex, const QStringList &
 
 bool splitNumberedName(const QString &text, QString *number, QString *name)
 {
-    static const QRegularExpression re(QStringLiteral("^\\s*(\\d+(?:\\.\\d+)*)\\s*(?:[-–—:]\\s*|\\s+|$)(.*)$"));
+    static const QRegularExpression re(QStringLiteral("^\\s*(%1)\\s*(?:[-–—:]\\s*|\\s+|$)(.*)$").arg(cueCodePattern()));
     QRegularExpressionMatch m = re.match(text);
     if (!m.hasMatch())
         return false;
