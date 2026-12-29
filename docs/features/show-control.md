@@ -1346,10 +1346,10 @@ What each line under **Next** says:
 
 As on the Run tab, a missing answer never holds GO.
 
-- **Keep the screen on.** On the iPad: **Settings ▸ Display & Brightness ▸
-  Auto-Lock ▸ Never** while you call. The page can't do that for you. If
-  **Never** is grey or missing, turn off Low Power Mode; a school's managed
-  iPad may not allow it.
+- **Keep the screen on.** In the iPad's own Settings app, under **Display &
+  Brightness ▸ Auto-Lock**, pick **Never** while you call. The page can't do
+  that for you. If **Never** is grey or missing, turn off Low Power Mode; a
+  school's managed iPad may not allow it.
 - **NO LINK, THIS MAY BE OLD** in red, with the rest greyed: it has not heard
   from the console for a second and a half. It comes back by itself when the
   Wi-Fi does. Call from the paper meanwhile.
