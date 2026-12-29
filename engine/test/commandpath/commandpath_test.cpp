@@ -1731,8 +1731,11 @@ void CommandPath_Test::aNumberThatEndsACommand()
 {
     QVERIFY(m_st->addSubCue(cueOf("1.0.2"), "Turn") != invalidId());
     at("/Fall/Set 1/Thriller");
+    // Read as the command, not taken as the cue's name (a link to a sub-cue is
+    // refused, which is the command's answer).
     Cmd::Result r = go("cue 1.1.3 link 1.0.2.S1");
-    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY2(!r.ok && r.message.contains("links or loops"), qPrintable(r.message));
+    QCOMPARE(m_st->cue(cueOf("1.1.3"))->name, QString());
     r = go("cue 1.1.3 fade 3/5");
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(m_st->cue(cueOf("1.1.3"))->name, QString());
@@ -1740,7 +1743,7 @@ void CommandPath_Test::aNumberThatEndsACommand()
     // The sub-cue takes one too, and keeps its name.
     r = go("cue 1.0.2.S1 fade 2/4");
     QVERIFY2(r.ok, qPrintable(r.message));
-    const Cue *turn = m_st->cue(cueOf("1.0.2.S1"));
+    const Cue *turn = m_st->cue(m_ctx.cue);
     QVERIFY(turn != nullptr);
     QCOMPARE(turn->name, QString("Turn"));
     QCOMPARE(turn->fadeIn, uint(2000));
