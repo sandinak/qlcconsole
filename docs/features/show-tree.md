@@ -3290,6 +3290,9 @@ it back. `undo` and `redo` typed do the same.
   a cue), **Unlink Here**, a reusable renamed or deleted, **Detach to plain
   scene**, **Detach to Plain Chaser**, **Convert to Tracking** and an
   import. Up to 200 steps.
+- **You keep your place.** Undo a copy or a new cue, and the cue you had
+  selected before it is selected again; undo a new layer, and its cue is. A
+  cue deleted with **⌫** comes back selected.
 - Undo puts the tree back and rebuilds the scenes, collections and chaser
   from it, including the chaser's playback settings and any one-off values.
   Undoing a Detach removes the plain scene it made; Redo brings it back as

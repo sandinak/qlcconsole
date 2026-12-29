@@ -2113,6 +2113,20 @@ private:
     QHash<quint32, QString> m_effectSignatures;
     /** The last cue picked: a selection restored to it is no new pick. */
     quint32 m_lastPickedCue = 0xFFFFFFFF;
+    /** The cues selected (a layer's: its cue), each once, the latest last:
+     *  where an undo that takes the selected one away goes back to. */
+    QList<quint32> m_selectedBefore;
+    /** What an undo finds, for selectAfterUndo(). */
+    struct BeforeUndo
+    {
+        bool selected = false;      //!< a cue, or a row in one
+        bool lastGone = false;      //!< the cue selected last was deleted
+    };
+    BeforeUndo beforeUndo() const;
+    /** The row selected went with an undo (a copy, a new layer): the cue it
+     *  was in, or the one selected before it, is selected again. So is a
+     *  deleted cue the undo brought back. False: nothing to do. */
+    bool selectAfterUndo(const BeforeUndo &before);
     /** The tree's selection moved while docked: the Workbench follows. */
     void workbenchFollowTree();
     QList<quint32> alsoSelectedLayers(quint32 cueId, quint32 current) const;

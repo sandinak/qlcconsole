@@ -30,6 +30,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QtTest>
+#include <functional>
 
 #include "programmingmanager.h"
 #include "workbenchcommand.h"
@@ -859,6 +860,64 @@ void TypeOrClick_Test::undoInTheEmptyLineIsTheShows()
     QTest::keyClick(line, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
     QVERIFY(m_doc->showTree()->cue(gone) == nullptr);
     QVERIFY2(build.commandBar()->message().startsWith("Redid: "), qPrintable(build.commandBar()->message()));
+}
+
+void TypeOrClick_Test::anUndoGoesBackToTheCueBefore()
+{
+    QLineEdit *command = m_view->commandLine();
+    auto undoKey = [command]() { QTest::keyClick(command, Qt::Key_Z, Qt::ControlModifier); };
+    auto undoTyped = [this, command]() {
+        type("undo");
+        QTest::keyClick(command, Qt::Key_Return);
+    };
+    auto undoButton = [this]() { m_view->slotUndo(); };
+    const QList<std::function<void()>> ways = { undoKey, undoTyped, undoButton };
+    for (const std::function<void()> &undo : ways)
+    {
+        // A copy is selected as it is made; undone, the one it was made from.
+        select({ "1.0.4" });
+        select({ "1.0.2" });
+        type("copy to 1.0.9");
+        QTest::keyClick(command, Qt::Key_Return);
+        QVERIFY2(cue("1.0.9") != ShowTree::invalidId(), qPrintable(said()));
+        QCOMPARE(m_view->currentCueId(), cue("1.0.9"));
+        undo();
+        QCOMPARE(cue("1.0.9"), ShowTree::invalidId());
+        QCOMPARE(m_view->currentCueId(), cue("1.0.2"));
+        // So the line typed again, put right, has a cue to copy.
+        type("copy to 1.0.8");
+        QTest::keyClick(command, Qt::Key_Return);
+        QVERIFY2(cue("1.0.8") != ShowTree::invalidId(), qPrintable(said()));
+        undo();
+
+        // A new layer: its cue.
+        select({ "1.0.3" });
+        type("Cyc colour Blue");
+        QTest::keyClick(command, Qt::Key_Return);
+        QCOMPARE(m_st->cue(cue("1.0.3"))->layers.count(), 1);
+        undo();
+        QCOMPARE(m_st->cue(cue("1.0.3"))->layers.count(), 0);
+        QCOMPARE(m_view->currentCueId(), cue("1.0.3"));
+
+        // A cue deleted with ⌫, which leaves none selected: back, and selected.
+        select({ "1.0.5" });
+        const quint32 deleted = cue("1.0.5");
+        m_view->slotDelete();
+        QVERIFY(m_st->cue(deleted) == nullptr);
+        QCOMPARE(m_view->currentCueId(), ShowTree::invalidId());
+        command->setFocus();
+        command->setText(QString());
+        undo();
+        QVERIFY(m_st->cue(deleted) != nullptr);
+        QCOMPARE(m_view->currentCueId(), deleted);
+    }
+    // Nothing was selected, by choice: nothing is.
+    select({ "1.0.1" });
+    type("name \"Preset\"");
+    QTest::keyClick(command, Qt::Key_Return);
+    m_view->tree()->setCurrentItem(nullptr);
+    m_view->slotUndo();
+    QCOMPARE(m_view->currentCueId(), ShowTree::invalidId());
 }
 
 void TypeOrClick_Test::viAndWhatEscIsForOnTheScreen()
