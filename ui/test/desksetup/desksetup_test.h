@@ -113,6 +113,9 @@ private slots:
     /** Print Sheets… ▸ QR Codes Only… (both tabs): one sheet with every crew station and
      *  spotter, labelled with role and name, the address in words, never
      *  a token; no reachable address says so and prints nothing */
+    /** Hazards & Crew ▸ Crew: the stage manager's view has a row and a QR
+     *  of its own, no station's */
+    void theStageManagersQrIsWithTheCrews();
     void onePrintedSheetHoldsEveryPhone();
     /** Print Sheets…: a page for each phone user with their QR, the crew
      *  PIN (never the show's), their job (kept with the show, one step) and

@@ -39,6 +39,8 @@ namespace
 {
 const char *kRed = "color: #c62828; font-weight: bold;";
 const char *kAmber = "color: #b26a00; font-weight: bold;";
+/** The stage manager's row, which has no station's id */
+constexpr int kStageManagerRole = Qt::UserRole + 1;
 }
 
 CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
@@ -434,6 +436,36 @@ QString CrewSettingsPage::crewAddress() const
     return base.isEmpty() ? QString() : base + QStringLiteral("/crew");
 }
 
+QString CrewSettingsPage::callsAddress() const
+{
+    const ShowWebAccess *web = m_doc->webAccess();
+    const QString base = web != nullptr ? web->phoneBaseUrl() : QString();
+    return base.isEmpty() ? QString() : base + QStringLiteral("/calls");
+}
+
+QString CrewSettingsPage::callsLink() const
+{
+    // The show's id is made with its first station: without one, the address alone.
+    const QString address = callsAddress(), show = m_plan.showId;
+    return address.isEmpty() || show.isEmpty()
+               ? address
+               : QStringLiteral("%1?w=%2").arg(address, QString::fromLatin1(QUrl::toPercentEncoding(show)));
+}
+
+bool CrewSettingsPage::stageManagerPicked() const
+{
+    return m_list->currentItem() != nullptr && m_list->currentItem()->data(kStageManagerRole).toBool();
+}
+
+void CrewSettingsPage::pickStageManager()
+{
+    for (int i = 0; i < m_list->count(); ++i)
+        if (m_list->item(i)->data(kStageManagerRole).toBool())
+            m_list->setCurrentRow(i);
+    m_list->scrollToItem(m_list->currentItem());
+    m_list->setFocus();
+}
+
 QString CrewSettingsPage::stationLink(quint32 id) const
 {
     const int i = m_plan.indexOf(id);
@@ -457,6 +489,7 @@ void CrewSettingsPage::rebuildList()
 {
     const quint32 current = m_list->currentItem() != nullptr ? m_list->currentItem()->data(Qt::UserRole).toUInt()
                                                               : 0;
+    const bool manager = stageManagerPicked();
     const bool was = m_updating;
     m_updating = true;
     m_list->clear();
@@ -477,6 +510,18 @@ void CrewSettingsPage::rebuildList()
         item->setFlags(Qt::NoItemFlags);
         item->setData(Qt::UserRole, 0u);
     }
+    // Who calls them all: not a station, so the last row, and the one picked only when asked for.
+    QListWidgetItem *sm = new QListWidgetItem(
+        tr("%1 — %2").arg(tr("Stage manager, sees every call"),
+                          crew != nullptr && crew->hasPhone(CrewCalls::kStageManager) ? tr("phone: connected")
+                                                                                       : tr("phone: none")), m_list);
+    sm->setData(Qt::UserRole, 0u);
+    sm->setData(kStageManagerRole, true);
+    sm->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+    sm->setToolTip(tr("Every call and cue as it comes up, and who is standing by, on the stage manager's phone or "
+                      "iPad. It only looks: it plays nothing and answers for nobody."));
+    if (manager || m_plan.stations.isEmpty())
+        m_list->setCurrentItem(sm);
     else if (m_list->currentItem() == nullptr)
         m_list->setCurrentRow(0);
     m_updating = was;
@@ -559,7 +604,12 @@ void CrewSettingsPage::showQr()
     const QListWidgetItem *item = m_list->currentItem();
     const quint32 id = item != nullptr ? item->data(Qt::UserRole).toUInt() : 0;
     const int i = m_plan.indexOf(id);
-    const QString link = qrLive(id) ? stationLink(id) : QString();
+    const bool manager = stageManagerPicked();
+    const ShowWebAccess *web = m_doc->webAccess();
+    const bool webOn = web != nullptr && web->isEnabled() && web->network();
+    const bool live = manager || qrLive(id);
+    const QString name = manager ? tr("Stage manager") : i < 0 ? QString() : m_plan.stations.at(i).name;
+    const QString link = !live ? QString() : !manager ? stationLink(id) : webOn ? callsLink() : QString();
     const QWidget *top = window();
     const int scale = top != nullptr && top->height() < 700 ? 3 : 4;
     const QImage qr = link.isEmpty() ? QImage() : QrEncoder::image(link, scale);
@@ -568,21 +618,20 @@ void CrewSettingsPage::showQr()
         m_qr->clear();
         m_qr->setMinimumSize(0, 0);
         m_qrCaption->setTextFormat(Qt::PlainText);
-        const ShowWebAccess *web = m_doc->webAccess();
-        const bool webOn = web != nullptr && web->isEnabled() && web->network();
-        m_qrCaption->setText(i < 0 || !qrLive(id) ? QString()
+        m_qrCaption->setText(!live ? QString()
                              // Never a QR for an address the phones cannot reach.
                              : web != nullptr && web->crewNetworkUnusable() ? web->crewNoQrReason()
-                             : !webOn ? tr("Start web access to show %1's QR.").arg(m_plan.stations.at(i).name)
+                             : !webOn && manager ? tr("Start web access to show the stage manager's QR.")
+                             : !webOn ? tr("Start web access to show %1's QR.").arg(name)
                                       : tr("No address a phone can reach: join this computer to the show "
                                            "network."));
         m_qrCaption->setMaximumWidth(QWIDGETSIZE_MAX);
         return;
     }
     m_qr->setPixmap(QPixmap::fromImage(qr));
-    m_qr->setAccessibleDescription(tr("%1: opens %2").arg(m_plan.stations.at(i).name, crewAddress()));
+    const QString address = manager ? callsAddress() : crewAddress();
+    m_qr->setAccessibleDescription(tr("%1: opens %2").arg(name, address));
     m_qrCaption->setTextFormat(Qt::RichText);
-    m_qrCaption->setText(QStringLiteral("%1<br>%2").arg(m_plan.stations.at(i).name.toHtmlEscaped(),
-                                                         crewAddress().toHtmlEscaped()));
+    m_qrCaption->setText(QStringLiteral("%1<br>%2").arg(name.toHtmlEscaped(), address.toHtmlEscaped()));
     m_qrCaption->setMaximumWidth(qr.width());
 }

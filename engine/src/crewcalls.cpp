@@ -162,7 +162,7 @@ void CrewCalls::setPlan(const Plan &plan)
         it = m_plan.indexOf(it.key()) < 0 ? m_acks.erase(it) : std::next(it);
     QSet<quint32> phones;
     for (quint32 id : std::as_const(m_phones))
-        if (m_plan.indexOf(id) >= 0)
+        if (id == kStageManager || m_plan.indexOf(id) >= 0)
             phones.insert(id);
     m_phones = phones;
     m_doc->setModified();
@@ -252,41 +252,61 @@ static Chaser *playedList(Doc *doc, quint32 *listId, int *from)
     return ch;
 }
 
-QList<CrewCalls::Upcoming> CrewCalls::upcoming(quint32 id, int max) const
+void CrewCalls::walkAhead(const std::function<bool(quint32 cueId, const QList<ShowTree::CrewCall> &calls)> &take) const
 {
-    QList<Upcoming> out;
     quint32 lid = 0xFFFFFFFF;
     int from = 0;
     Chaser *ch = playedList(m_doc, &lid, &from);
-    if (ch == nullptr || max <= 0 || m_plan.indexOf(id) < 0)
-        return out;
-    ShowTreeController *st = m_doc->showTree();
-    const ShowTree::CueList *list = st->cueList(lid);
-    const QList<int> ahead = ch->stepsAhead(qMax(0, from));     // links and loops followed
-    const QHash<int, StageMachines::HandMoves> moves = m_doc->stageMachines()->handMovesAhead(ch, ahead);
-    for (int step : ahead)
+    if (ch == nullptr)
+        return;
+    const ShowTreeController *st = m_doc->showTree();
+    const QList<int> steps = ch->stepsAhead(qMax(0, from));     // links and loops followed
+    const QHash<int, StageMachines::HandMoves> moves = m_doc->stageMachines()->handMovesAhead(ch, steps);
+    for (int step : steps)
     {
-        if (out.size() >= max)
-            break;
         const ChaserStep *cs = ch->stepAt(step);
         if (cs != nullptr && cs->skip)
             continue;
         const quint32 cueId = st->cueOfStep(lid, step);
         const ShowTree::Cue *cue = st->cue(cueId);
-        if (cue == nullptr || cue->skip)
-            continue;
-        for (const ShowTree::CrewCall &c : withMoves(cue->calls, moves.value(step)))
+        if (cue != nullptr && !cue->skip && !take(cueId, withMoves(cue->calls, moves.value(step))))
+            return;
+    }
+}
+
+QList<CrewCalls::Ahead> CrewCalls::ahead(int max) const
+{
+    QList<Ahead> out;
+    if (max != 0)
+        walkAhead([&out, max](quint32 cueId, const QList<ShowTree::CrewCall> &calls) {
+            out << Ahead { cueId, calls };
+            return max < 0 || out.size() < max;
+        });
+    return out;
+}
+
+QList<CrewCalls::Upcoming> CrewCalls::upcoming(quint32 id, int max) const
+{
+    QList<Upcoming> out;
+    if (max <= 0 || m_plan.indexOf(id) < 0)
+        return out;
+    const ShowTreeController *st = m_doc->showTree();
+    walkAhead([&](quint32 cueId, const QList<ShowTree::CrewCall> &calls) {
+        for (const ShowTree::CrewCall &c : calls)
             if (c.station == id)
             {
+                const ShowTree::CueList *list = st->listOfCue(cueId);
+                const int at = list->indexOf(cueId);
                 Upcoming u;
                 u.cueId = cueId;
-                u.number = st->cueNumber(*list, list->indexOf(cueId));
-                u.name = cue->name;
+                u.number = st->cueNumber(*list, at);
+                u.name = list->cues.at(at).name;
                 u.standby = c.standby;
                 u.go = c.go;
                 out << u;
             }
-    }
+        return out.size() < max;
+    });
     return out;
 }
 

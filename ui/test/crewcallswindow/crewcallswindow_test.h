@@ -44,6 +44,9 @@ private slots:
     void tabGoesFromWordsToWords();
     void aHandMovedMachinesCallsShow();
     void operateOnlyShows();
+    /** Stage Manager's View… opens Hazards & Crew at the QR of theirs, in
+     *  Operate too */
+    void theStageManagersViewIsAButtonAway();
     void anEmptyShowSaysWhatToDo();
     void editsElsewhereShowAndTheCellStays();
     void theCuePageOpensItAtItsCue();

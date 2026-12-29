@@ -196,6 +196,7 @@ private:
     QMenu *m_addMenu;
     QPushButton *m_remove;
     QPushButton *m_crew;
+    QPushButton *m_manager;
 
     quint32 m_list = ShowTree::invalidId();
     QList<Row> m_rows;

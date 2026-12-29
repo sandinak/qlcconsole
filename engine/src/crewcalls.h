@@ -23,6 +23,7 @@
 #include <QList>
 #include <QHash>
 #include <QSet>
+#include <functional>
 
 #include "qlcengine_export.h"
 #include "stagemachines.h"
@@ -146,6 +147,18 @@ public:
         QString standby;
         QString go;
     };
+    /** A cue still to come, and who is called for it */
+    struct Ahead
+    {
+        quint32 cueId = 0xFFFFFFFF;
+        QList<ShowTree::CrewCall> calls;
+    };
+    /** The cues still to come in the list GO plays (the Run tab's pick, else
+     *  the main list), in the Run's order from the one GO plays next,
+     *  skipped ones left out, each with its calls and what its machinery
+     *  moved by a person asks for from where everything is now. At most
+     *  @p max (negative: every one). */
+    QList<Ahead> ahead(int max = -1) const;
     /** Station @p id's calls on the cues still to come in the list GO
      *  plays (the Run tab's pick, else the main list), in the Run's order,
      *  from the cue GO plays next; skipped cues left out. At most @p max. */
@@ -171,6 +184,9 @@ public:
     /*********************************************************************
      * Live (never saved)
      *********************************************************************/
+    /** In setPhones() and hasPhone(), the stage manager's view: it is no
+     *  station (their ids begin at 1), and nothing is called for it */
+    static constexpr quint32 kStageManager = 0;
     /** The stations with a phone answering now (set by the web page) */
     void setPhones(const QSet<quint32> &ids);
     bool hasPhone(quint32 id) const { return m_phones.contains(id); }
@@ -198,6 +214,10 @@ private:
     /** @p typed with what @p moves ask for */
     static QList<ShowTree::CrewCall> withMoves(QList<ShowTree::CrewCall> typed,
                                                const StageMachines::HandMoves &moves);
+    /** The cues still to come in the list GO plays, one by one into @p take
+     *  with their calls, until it has enough (false): a long list is not read
+     *  to its end for a phone's next four calls, asked for four times a second */
+    void walkAhead(const std::function<bool(quint32 cueId, const QList<ShowTree::CrewCall> &calls)> &take) const;
 
     Doc *m_doc;
     Plan m_plan;

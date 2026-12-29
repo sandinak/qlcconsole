@@ -122,6 +122,41 @@ the Run tab has the same Done. The serial is the call's own, so a late Done
 never lands on a newer call. Until then the curtain is "called open", never
 "open"; GO does not wait. Live only, like the acks.
 
+### The stage manager's view (`/calls`, 0.7)
+
+The owner, 2026-12-28: "would be useful for the SM to have a visual set of
+calls and cues as they come up .. like a phone interface or ipad interface";
+built as drawn (his pick the same day). `WebAccessCalls`
+(webaccess/src/webaccesscalls.{h,cpp}, the page in webaccesscallspage.cpp)
+says what is on, next and coming; `WebAccessCrew` decides who may see it and
+when, as for a station's phone. Choices:
+
+- *It only looks.* The page sends who it is, the PIN and its heartbeat. No GO:
+  the operator's hand is on that, and a tablet passed around backstage is no
+  place for it. No answering for a station either: a **Standing by** the stage
+  manager could press would no longer mean that the station did.
+- *The crew PIN, and no secret of its own.* What it shows is what the crew's
+  phones show, all of them together. So the QR is `/calls?w=<show id>`, the
+  address works typed, nothing new is saved in the show, and a lost card means
+  a new PIN. The show id only makes it a known page to the PIN count (§3).
+- *One line an answer, in words.* `st` picks the colour, the word says it: no
+  meaning is in the colour alone. A station with no phone is waited for like
+  any other (*call it on headset*): nobody has said they are ready.
+- *Hazards with the calls*, by spotter: the stage manager waits for them too.
+  The words are the Run tab's (`WebAccessCalls::hazardRow()`).
+- *Two messages.* `CREW|state|` as the show runs; `CREW|book|` (the script and
+  every cue) when a page opens and once the show has been left alone 700 ms
+  after a change, because it reads every cue.
+- *How long the cue has been on* comes as an age in ms, counted on by the page:
+  the tablet's clock is not the console's.
+- An iPad on its side has the script or every cue beside the calls; upright,
+  under them; a phone has the calls alone.
+
+Messages: `QLC+CREW|calls|<show id>` (empty: typed by hand) in place of
+`pair`; replies `CREW|state|{calls:true, on, next, later, …}` and
+`CREW|book|{script, cues}`, both in webaccesscalls.h. Their presence is
+`CrewCalls::hasPhone(kStageManager)`.
+
 ## 4. The console
 
 - **Show Settings ▸ Crew** (a tab of the dialog the spotters live in; no
@@ -129,7 +164,9 @@ never lands on a newer call. Until then the curtain is "called open", never
   connected / no phone*), Add / Rename / Remove / New QR, the selected
   station's QR and the address it opens, **Set Crew PIN…** / **Remove Crew
   PIN**, and status lines (web access, crew PIN, show network). **Start web access**
-  when it is off. Read-only in Operate (the QRs still show).
+  when it is off. Read-only in Operate (the QRs still show). The last row is
+  the stage manager's view: not a station, so its QR is all it has. The Crew
+  Calls window's **Stage Manager's View…** opens the tab there.
 - **Window ▸ Crew Calls…** (`ui/src/crewcallswindow.{h,cpp}`, 0.7; the
   owner, 2026-12-28: "we should have a window or menu item for calls if we're
   gonna manage them.. having that buried in the cue stack makes it really

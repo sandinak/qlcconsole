@@ -37,6 +37,7 @@
 #include <QMap>
 
 #include "crewcallswindow.h"
+#include "crewsettingspage.h"
 #include "showsettingsdialog.h"
 #include "showtreecontroller.h"
 #include "stagemachines.h"
@@ -271,12 +272,18 @@ CrewCallsWindow::CrewCallsWindow(Doc *doc, QWidget *parent)
     m_crew->setAutoDefault(false);
     m_crew->setToolTip(tr("Name the show's crew stations (House, Fly rail, Spot 1…) and show the QR each one's "
                           "phone scans."));
+    m_manager = new QPushButton(tr("Stage Manager's View…"), this);
+    m_manager->setObjectName(QStringLiteral("crewCallsManager"));
+    m_manager->setAutoDefault(false);
+    m_manager->setToolTip(tr("The QR that shows these calls and cues as they come up, and who is standing by, on "
+                             "the stage manager's phone or iPad."));
     QPushButton *close = new QPushButton(tr("Close"), this);
     close->setObjectName(QStringLiteral("crewCallsClose"));
     close->setAutoDefault(false);
     line->addWidget(m_add);
     line->addWidget(m_remove);
     line->addWidget(m_crew);
+    line->addWidget(m_manager);
     line->addStretch(1);
     line->addWidget(close);
     root->addLayout(line);
@@ -318,6 +325,10 @@ CrewCallsWindow::CrewCallsWindow(Doc *doc, QWidget *parent)
     connect(m_remove, &QPushButton::clicked, this, &CrewCallsWindow::removeSelected);
     connect(m_crew, &QPushButton::clicked, this, [this]() {
         ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Crew);
+    });
+    connect(m_manager, &QPushButton::clicked, this, [this]() {
+        if (ShowSettingsDialog *d = ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Crew))
+            d->crewPage()->pickStageManager();
     });
     connect(close, &QPushButton::clicked, this, &QDialog::close);
 

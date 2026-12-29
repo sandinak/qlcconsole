@@ -21,6 +21,7 @@
 #include <chrono>
 
 #include "webaccesscrew.h"
+#include "webaccesscalls.h"
 #include "outputrulekeeper.h"
 #include "showtreecontroller.h"
 #include "showcontrol.h"
@@ -55,6 +56,7 @@ void WebAccessCrew::setGoShowMs(int ms)
 WebAccessCrew::WebAccessCrew(Doc *doc, QObject *parent)
     : QObject(parent)
     , m_doc(doc)
+    , m_calls(new WebAccessCalls(doc, this))
 {
     m_timer.setInterval(250);
     connect(&m_timer, &QTimer::timeout, this, &WebAccessCrew::poll);
@@ -62,7 +64,12 @@ WebAccessCrew::WebAccessCrew(Doc *doc, QObject *parent)
         connect(sc, &ShowControl::commandHandled, this, &WebAccessCrew::poll);
     connect(m_doc->stageMachines(), &StageMachines::handCallsChanged, this, &WebAccessCrew::poll);
     if (ShowTreeController *st = m_doc->showTree())
+    {
         connect(st, &ShowTreeController::changed, this, &WebAccessCrew::poll);
+        // A cue that comes by itself too: how long it has been on counts from here.
+        connect(st, &ShowTreeController::hitArmingChanged, this, &WebAccessCrew::poll);
+    }
+    connect(m_calls, &WebAccessCalls::stale, this, &WebAccessCrew::poll);
     if (CrewCalls *crew = m_doc->crewCalls())
     {
         /* The crew PIN changed (set, changed, removed): no page keeps the
@@ -75,6 +82,7 @@ WebAccessCrew::WebAccessCrew(Doc *doc, QObject *parent)
                 m_pinHash = now;
                 m_unlocked.clear();
                 m_last.clear();
+                m_bookSent.clear();
             }
         });
         connect(crew, &CrewCalls::stationsChanged, this, &WebAccessCrew::poll);
@@ -147,6 +155,8 @@ void WebAccessCrew::removeClient(const void *client)
     m_unlocked.remove(client);
     m_heard.remove(client);
     m_last.remove(client);
+    m_callers.remove(client);
+    m_bookSent.remove(client);
     if (m_clients.isEmpty())
         m_timer.stop();
     poll();
@@ -192,6 +202,7 @@ WebAccessCrew::Result WebAccessCrew::pair(const void *client, const QString &sho
     if (!m_clients.contains(client))
         addClient(client);
     m_heard.insert(client, monoMs());
+    m_callers.remove(client);
     const CrewCalls *crew = m_doc->crewCalls();
     if (crew == nullptr || !crew->pairMatches(showId, id, token))
     {
@@ -204,6 +215,17 @@ WebAccessCrew::Result WebAccessCrew::pair(const void *client, const QString &sho
     m_last.remove(client);
     poll();
     return Done;
+}
+
+void WebAccessCrew::watchCalls(const void *client, const QString &showId)
+{
+    if (!m_clients.contains(client))
+        addClient(client);
+    m_pairOf.remove(client);
+    m_callers.insert(client, showId);
+    m_last.remove(client);
+    m_bookSent.remove(client);
+    poll();
 }
 
 void WebAccessCrew::beat(const void *client)
@@ -286,9 +308,10 @@ void WebAccessCrew::publishPresence()
     QSet<quint32> here;
     for (const void *c : std::as_const(m_clients))
     {
-        const quint32 id = stationOf(c);
+        const bool caller = m_callers.contains(c);
+        const quint32 id = caller ? CrewCalls::kStageManager : stationOf(c);
         // A page without the PIN sees nothing: it is no phone for its station yet.
-        if (id != 0 && !locked(c) && now - m_heard.value(c, 0) <= qint64(PresenceMs))
+        if ((caller || id != 0) && !locked(c) && now - m_heard.value(c, 0) <= qint64(PresenceMs))
             here.insert(id);
     }
     crew->setPhones(here);
@@ -331,10 +354,25 @@ void WebAccessCrew::pollOnce()
     publishPresence();
     for (const void *c : std::as_const(m_clients))
     {
-        const QByteArray now = stateJson(c);
+        const bool caller = m_callers.contains(c) && !locked(c);
+        if (caller)
+        {
+            const QByteArray &book = m_calls->book();
+            if (m_bookSent.value(c, -1) != m_calls->bookRevision())
+            {
+                m_bookSent.insert(c, m_calls->bookRevision());
+                emit bookChanged(c, book);
+            }
+        }
+        QByteArray now = stateJson(c);
         if (m_last.value(c) == now)
             continue;
         m_last.insert(c, now);
+        /* How long the cue has been on goes along, for the page to count on
+           from; on its own it is no news. */
+        if (caller)
+            now.replace(0, 1, QByteArrayLiteral("{\"age\":") + QByteArray::number(monoMs() - m_onSince)
+                                  + QByteArrayLiteral(","));
         emit stateChanged(c, now);
     }
 }
@@ -351,6 +389,8 @@ QByteArray WebAccessCrew::stateJson(const void *client) const
         o[QStringLiteral("locked")] = true;
         return QJsonDocument(o).toJson(QJsonDocument::Compact);
     }
+    if (m_callers.contains(client))
+        return QJsonDocument(m_calls->state()).toJson(QJsonDocument::Compact);
     o[QStringLiteral("api")] = 1;
     o[QStringLiteral("mode")] = m_doc->mode() == Doc::Operate ? QStringLiteral("LIVE") : QStringLiteral("DESIGN");
     o[QStringLiteral("beat")] = int(OutputRuleKeeper::kSpotterBeatMs);
@@ -418,6 +458,10 @@ QByteArray WebAccessCrew::stateJson(const void *client) const
 
 QString WebAccessCrew::pairingKey(const void *client) const
 {
+    // The stage manager's QR: this show's id, a secret only its cards have.
+    const QString show = m_callers.value(client);
+    if (!show.isEmpty() && m_doc->crewCalls() != nullptr && show == m_doc->crewCalls()->showId())
+        return show + QStringLiteral("|calls");
     const auto it = m_pairOf.constFind(client);
     if (it == m_pairOf.constEnd() || it->token.isEmpty())
         return QString();

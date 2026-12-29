@@ -84,6 +84,14 @@ El.prototype.querySelector = function (sel) {
     var all = this.querySelectorAll(sel);
     return all.length ? all[0] : null;
 };
+/* A layout of a sort: every element 40 high under the one before it, in a
+   400 high window (what the stage manager's script scrolls by). */
+El.prototype.offsetHeight = 40;
+El.prototype.clientHeight = 400;
+El.prototype.scrollTop = 0;
+Object.defineProperty(El.prototype, 'offsetTop', {
+    get: function () { return this.parentNode ? 40 * this.parentNode.childNodes.indexOf(this) : 0; }
+});
 /** Everything the person reads in it: its own text and its children's. */
 El.prototype.text = function () {
     var t = this.textContent;
