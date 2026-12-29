@@ -911,6 +911,23 @@ void TypeOrClick_Test::anUndoGoesBackToTheCueBefore()
         QVERIFY(m_st->cue(deleted) != nullptr);
         QCOMPARE(m_view->currentCueId(), deleted);
     }
+    // Stopped after the copy: the undo moves the selection, the stage stays off.
+    for (const std::function<void()> &undo : ways)
+    {
+        select({ "1.0.2" });
+        type("copy to 1.0.9");
+        QTest::keyClick(command, Qt::Key_Return);
+        QCOMPARE(m_view->currentCueId(), cue("1.0.9"));
+        QCOMPARE(m_st->previewedCue(), cue("1.0.9"));
+        m_st->holdForStop();
+        QVERIFY(m_st->stopHeld());
+        undo();
+        QCOMPARE(m_view->currentCueId(), cue("1.0.2"));
+        QVERIFY(m_st->stopHeld());
+        // Nothing of the cue's comes on.
+        for (const Function *f : m_doc->functions())
+            QVERIFY2(!f->isRunning(), qPrintable(f->name()));
+    }
     // Nothing was selected, by choice: nothing is.
     select({ "1.0.1" });
     type("name \"Preset\"");
