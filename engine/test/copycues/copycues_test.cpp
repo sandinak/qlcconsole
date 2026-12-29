@@ -654,6 +654,39 @@ void CopyCues_Test::theQuestionIsAskedAgainIfItChanged()
     QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.2 Alpha, 1.3.3 Echo, 1.3.4 New"));
 }
 
+/* Deleting asks in Operate, whatever it is; putting cues in asks what it asks
+   in Design, once, and `anyway` and `points` answer that. */
+void CopyCues_Test::inOperateItAsksOnce()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(run("copy 1.2.1").ok);
+    m_doc->setMode(Doc::Operate);
+    const QString before = cues();
+    for (const QString &line : { QStringLiteral("copy 1.2.1"), QStringLiteral("dup 1.2.1"), QStringLiteral("paste"),
+                                 QStringLiteral("move 1.2.1") })
+    {
+        // Room: none asked.
+        ShowTreeCommand::Result r = run(line + " after 1.3.2");
+        QVERIFY2(r.ok && r.question.isEmpty(), qPrintable(line + ": " + r.message));
+        QVERIFY(st->undoShared());
+        // None: one question, and y is all it takes.
+        r = run(line + " after 1.3.1");
+        QVERIFY2(r.either && r.question.contains("1.3.2 becomes 1.3.3"), qPrintable(line + ": " + r.message));
+        r = run("y");
+        QVERIFY2(r.ok && r.question.isEmpty() && !m_cmd->isAsking(), qPrintable(line + ": " + r.message));
+        QVERIFY(cues("1.3.").endsWith("1.3.3 Echo"));
+        QVERIFY(st->undoShared());
+        for (const char *end : { " after 1.3.1 anyway", " after 1.3.1 points" })
+        {
+            r = run(line + end);
+            QVERIFY2(r.ok && r.question.isEmpty(), qPrintable(line + end + ": " + r.message));
+            QVERIFY(st->undoShared());
+        }
+        QCOMPARE(cues(), before);
+    }
+    m_doc->setMode(Doc::Design);
+}
+
 void CopyCues_Test::aDashIsThru_data()
 {
     QTest::addColumn<QString>("typed");
