@@ -4055,7 +4055,7 @@ void App::initActions()
         m_doc->showControl()->run({ ShowControl::Back, QString(), QString() }, ShowControl::RouteKey);
     });
     /* ...and its Sub GO / Sub Back (docs/design/SUBCUES_DESIGN.md): through the sub-cues
-       of the cue playing, 4.1, 4.2..., while GO goes on to 5. ⌥⌘↩ / ⌥⌘⇧↩
+       of the cue playing, 4.S1, 4.S2..., while GO goes on to 5. ⌥⌘↩ / ⌥⌘⇧↩
        on macOS (Qt's CTRL is ⌘ there). */
     m_cueSubGoAction = new QAction(tr("Sub GO (Main Cue List)"), this);
     m_cueSubGoAction->setShortcut(cueSubGoShortcut());
@@ -13827,7 +13827,7 @@ void App::slotUpdateStandby()
     }
     QString text = standbyNextText(sc, list);
     // The cue playing has sub-cues on Sub GO: what Sub GO plays first
-    // ("Sub: 4.2 · Next: 5"), or that there are none left in it.
+    // ("Sub: 4.S2 · Next: 5"), or that there are none left in it.
     const QString sub = standbySubCueText(list);
     if (!sub.isEmpty())
         text = sub + QStringLiteral(" \u00b7 ") + text;

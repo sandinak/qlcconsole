@@ -475,8 +475,8 @@ void CopyCues_Test::aPointCueFollowsItsCue()
     QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.1.1 Alpha, 1.3.1.5 Point, 1.3.2 Echo, 1.3.2.5 Later"));
 }
 
-/* A cue's sub-cues answer to 1.3.1.1, 1.3.1.2…: no copy takes one of those,
-   and they go with their cue. */
+/* Other gear calls a cue's sub-cues 1.3.1.1, 1.3.1.2…: no copy takes one of
+   those, and they go with their cue. */
 void CopyCues_Test::pointsLeaveSubCuesTheirNumbers()
 {
     ShowTreeController *st = m_doc->showTree();
@@ -499,6 +499,46 @@ void CopyCues_Test::pointsLeaveSubCuesTheirNumbers()
     QVERIFY(run("copy 1.2.1 after 1.3.1 anyway").ok);
     QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.2 Alpha, 1.3.3 Echo"));
     QCOMPARE(int(st->cueList(st->subCueList(id("Echo")))->cues.count()), 1);
+}
+
+void CopyCues_Test::subCuesByTheirS()
+{
+    ShowTreeController *st = m_doc->showTree();
+    for (const char *name : { "Hop", "Skip", "Jump" })
+        QVERIFY(st->addSubCue(id("Delta"), name) != invalidId());
+    st->clearUndo();
+    auto subs = [&]() {
+        QStringList out;
+        const CueList *l = st->cueList(st->subCueList(id("Delta")));
+        for (int i = 0; i < l->cues.count(); ++i)
+            out << st->cueNumber(*l, i) + QLatin1Char(' ') + l->cues.at(i).name;
+        return out.join(QStringLiteral(", "));
+    };
+    const QString before = subs();
+    QCOMPARE(before, QString("1.3.1.S1 Hop, 1.3.1.S2 Skip, 1.3.1.S3 Jump"));
+
+    // Out of their cue, a run by a dash too: cues of the list.
+    QVERIFY(run("copy 1.3.1.S1-1.3.1.S2 after 1.2.3").ok);
+    QCOMPARE(cues("1.2."), QString("1.2.1 Alpha, 1.2.2 Bravo, 1.2.3 Charlie, 1.2.4 Hop, 1.2.5 Skip"));
+    QCOMPARE(subs(), before);
+    QVERIFY(st->undoShared());
+
+    // In between: the same question, their numbers in it with the S.
+    ShowTreeCommand::Result r = run("copy 1.2.1 after 1.3.1.S1");
+    QCOMPARE(r.question, QString("Make room after 1.3.1.S1? y: 1.3.1.S2 becomes 1.3.1.S3, 1.3.1.S3 becomes 1.3.1.S4, and the "
+                                 "copy is 1.3.1.S2. n: the copy is 1.3.1.S1.5, and no other cue changes."));
+    QVERIFY(run("y").ok);
+    QCOMPARE(subs(), QString("1.3.1.S1 Hop, 1.3.1.S2 Alpha, 1.3.1.S3 Skip, 1.3.1.S4 Jump"));
+    QVERIFY(st->undoShared());
+    QVERIFY(run("move 1.3.1.S3 before 1.3.1.S1 anyway").ok);
+    QCOMPARE(subs(), QString("1.3.1.S1 Jump, 1.3.1.S2 Hop, 1.3.1.S3 Skip"));
+    QVERIFY(st->undoShared());
+    QCOMPARE(subs(), before);
+    QCOMPARE(st->undoDepth(), 0);
+
+    QCOMPARE(run("copy 1.2.1 after 1.3.1.S9").message, QString("There is no cue 1.3.1.S9 to put them after."));
+    select({ "Alpha" });
+    QCOMPARE(next("copy 1.3.1.S1-1.3.1.S"), QStringList({ "1.3.1.S2", "1.3.1.S3" }));
 }
 
 /* What names a cue follows it to its new number: a link, a hit, a note, and

@@ -1685,12 +1685,12 @@ private slots:
     void slotUpdateHealthFooter();
 
 public:
-    /** The footer's sub-cue part for @a list (docs/design/SUBCUES_DESIGN.md): "Sub: 4.2"
+    /** The footer's sub-cue part for @a list (docs/design/SUBCUES_DESIGN.md): "Sub: 4.S2"
      *  (what Sub GO plays), "Sub: (end of 4)", or empty when the cue playing
      *  has no sub-cues on Sub GO. */
     static QString standbySubCueText(const Chaser *list);
     /** The footer's "Next:" part for @a list: what GO plays -- a LOADed
-     *  sub-cue as its number and its own name ("Next: 4.2 — Wash"), a cue
+     *  sub-cue as its number and its own name ("Next: 4.S2 — Wash"), a cue
      *  as its number and its function's ("Next: 5 — Blackout") -- or
      *  "Next: (end of <list>)". */
     static QString standbyNextText(const ShowControl *sc, const Chaser *list);

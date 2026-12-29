@@ -12,7 +12,7 @@ files: [lesson-2-7-start.qlcc]
 app: true
 words:
   - term: Sub-cue
-    means: "A cue inside a cue (1.0.2.1, 1.0.2.2…) for hits within a section. What it changes doesn't pass on."
+    means: "A cue inside a cue (1.0.2.S1, 1.0.2.S2…) for hits within a section. What it changes doesn't pass on."
   - term: Sub GO
     means: "Steps to the next sub-cue of the cue playing (⌥⌘↩). GO still goes to the next cue."
   - term: Auto-follow
@@ -31,8 +31,8 @@ pass on (cue-only, [Lesson 2.1](../2-1/)).
 | Cue | When | Advance | Lights |
 |---|---|---|---|
 | 1.0.2 Chorus | The chorus starts | **GO** | the chorus as it is |
-| 1.0.2.1 Stomp | The stomp | **Sub GO** | **Lanterns**: White, Full |
-| 1.0.2.2 Stomp Out | 0.5 s later | **Auto-follow** | **Lanterns**: Out |
+| 1.0.2.S1 Stomp | The stomp | **Sub GO** | **Lanterns**: White, Full |
+| 1.0.2.S2 Stomp Out | 0.5 s later | **Auto-follow** | **Lanterns**: Out |
 
 Why is the stomp a Sub GO, and its end automatic?
 
@@ -78,7 +78,7 @@ changes (GO becomes Sub GO).
 - Every cue still lights the same, it is one undo step, and a MIDI or OSC
   control learned on a cue still plays it.
 
-Try it: select **1.0.2.1 Stomp** and **1.0.2.2 Stomp Out**, press **⌘[**,
+Try it: select **1.0.2.S1 Stomp** and **1.0.2.S2 Stomp Out**, press **⌘[**,
 then **⌘Z**.
 
 **Stuck?** Wrong place: a sub-cue goes under the selected cue; undo and

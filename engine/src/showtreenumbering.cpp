@@ -21,7 +21,7 @@
    numbering"). A cue list's order is always its cues' number order:
 
    - a typed number moves the cue to its place (a number taken -- by a cue
-     of the list or a sub-cue's derived 4.1 -- is refused);
+     of the list, or 4.1 with a sub-cue 4.S1 there -- is refused);
    - cues put in at a place -- copied, pasted, duplicated, moved -- take the
      numbers right after the cue before them. Where those are taken it is one
      of two (InsertNumbers): point cues by D23's rule (numberBetween(), the
@@ -93,7 +93,7 @@ const CueList *parentOf(const QList<Production> &ps, const CueList &subs, QStrin
     return nullptr;
 }
 
-/** As show control knows cue @a index of @a list: "4", or "4.1". */
+/** Cue @a index of @a list as it is shown: "4", or "4.S1". */
 QString fullNumber(const QList<Production> &ps, const CueList &list, int index)
 {
     QString up;
@@ -149,11 +149,12 @@ bool checkNumber(const QList<Production> &ps, const CueList &list, quint32 cueId
         // Its full number (4.1) mustn't be a cue's of its cue's list.
         QString up;
         const CueList *main = parentOf(ps, list, &up);
-        const QString full = up + QLatin1Char('.') + number;
+        const QString full = subCueNumber(up, number);
         const int hit = main == nullptr ? -1 : numberedAs(*main, full);
         if (hit >= 0)
-            return say(why, ShowTreeController::tr("Sub-cue %1 would be cue %2's number: show control "
-                                                   "would fire the cue.").arg(full, cueText(main->cues.at(hit), full)));
+            return say(why, ShowTreeController::tr("Sub-cue %1 can't be, with cue %2 there: other gear sends %3 "
+                                                   "for both, and would fire the cue.")
+                            .arg(full, cueText(main->cues.at(hit), cueNumberAt(*main, hit)), plainCueNumber(full)));
         return true;
     }
     for (int i = 0; i < list.cues.count(); ++i)
@@ -161,17 +162,19 @@ bool checkNumber(const QList<Production> &ps, const CueList &list, quint32 cueId
         const Cue &c = list.cues.at(i);
         if (c.id == cueId)
             continue;
-        if (derivedNumbers(ps, c.id, cueNumberAt(list, i)).contains(number))
-            return say(why, ShowTreeController::tr("%1 is a sub-cue of cue %2: a cue numbered so would "
-                                                   "hide it from show control.")
-                            .arg(number, cueText(c, cueNumberAt(list, i))));
+        for (const QString &d : derivedNumbers(ps, c.id, cueNumberAt(list, i)))
+            if (compareCueNumbers(d, number) == 0)
+                return say(why, ShowTreeController::tr("%1 is kept for sub-cue %2 of cue %3: other gear sends it "
+                                                       "for that one, and would fire this cue instead.")
+                                .arg(number, d, cueText(c, cueNumberAt(list, i))));
     }
     for (const QString &d : derivedNumbers(ps, cueId, number))
     {
         const int hit = numberedAs(list, d, cueId);
         if (hit >= 0)
-            return say(why, ShowTreeController::tr("Its sub-cue would be %1, cue %2's number.")
-                            .arg(d, cueText(list.cues.at(hit), d)));
+            return say(why, ShowTreeController::tr("Its sub-cue would be %1, and cue %2 is there: other gear sends %3 "
+                                                   "for both.")
+                            .arg(d, cueText(list.cues.at(hit), cueNumberAt(list, hit)), plainCueNumber(d)));
     }
     return true;
 }
@@ -494,8 +497,8 @@ bool putIn(const QList<Production> &ps, CueList *l, const Block &block, ShowTree
         const QString next = block.at < l->cues.count() ? numbered.cues.at(block.at).number : C::tr("the end");
         return say(why, C::tr("No number fits between %1 and %2: Renumber this level… to make room first.").arg(prev, next));
     }
-    // A moved cue's sub-cues (4.1...) mustn't land on a cue's number, nor a
-    // sub-cue's full number on one of its cue's list.
+    // A moved cue's sub-cues (4.S1...) mustn't answer to a cue's 4.1, nor a
+    // sub-cue to one of its cue's list.
     CueList with = withBlock(make ? room : numbered, block, numbers);
     QString up;
     const CueList *main = l->isSubCues() ? parentOf(ps, *l, &up) : nullptr;
@@ -504,14 +507,16 @@ bool putIn(const QList<Production> &ps, CueList *l, const Block &block, ShowTree
         const QStringList derived = l->isSubCues() ? QStringList() : derivedNumbers(ps, block.cues.at(i).id, numbers.at(i));
         for (const QString &d : derived)
             if (numberedAs(with, d) >= 0)
-                return say(why, C::tr("Its sub-cue would be %1, a number in use: Renumber this level… first.").arg(d));
-        if (main != nullptr && numberedAs(*main, up + QLatin1Char('.') + numbers.at(i)) >= 0)
-            return say(why, C::tr("Sub-cue %1.%2 would be a cue's number: Renumber this level… first.")
-                            .arg(up, numbers.at(i)));
+                return say(why, C::tr("Its sub-cue would be %1, and %2 is in use: Renumber this level… first.")
+                                .arg(d, plainCueNumber(d)));
+        const QString sub = subCueNumber(up, numbers.at(i));
+        if (main != nullptr && numberedAs(*main, sub) >= 0)
+            return say(why, C::tr("Sub-cue %1 can't be, with a cue %2 there: Renumber this level… first.")
+                            .arg(sub, plainCueNumber(sub)));
     }
     if (done != nullptr)
     {
-        auto full = [&](const QString &n) { return up.isEmpty() ? n : up + QLatin1Char('.') + n; };
+        auto full = [&](const QString &n) { return up.isEmpty() ? n : subCueNumber(up, n); };
         *done = C::Insertion();
         for (const QString &n : numbers)
             done->numbers << full(n);
@@ -613,8 +618,9 @@ bool checkAndPlan(const QList<Production> &ps, const CueList &l, const QStringLi
         if (!l.isSubCues())
             for (const QString &d : derivedNumbers(ps, l.cues.at(i).id, l.cues.at(i).number))
                 if (numberedAs(l, d) >= 0)
-                    return say(why, ShowTreeController::tr("Sub-cue %1 would be a cue's number: "
-                                                           "renumber with another start or step.").arg(d));
+                    return say(why, ShowTreeController::tr("Sub-cue %1 can't be, with a cue %2 there: "
+                                                           "renumber with another start or step.")
+                                    .arg(d, plainCueNumber(d)));
     }
     if (wasInOrder && !inOrder(l))
         return say(why, song ? ShowTreeController::tr("That would put this song out of order with the cues around "
@@ -858,7 +864,7 @@ bool ShowTreeController::setCue(const Cue &cue, QString *why)
     const Cue *now = this->cue(cue.id);
     if (now == nullptr)
         return false;
-    const QString number = cue.number.trimmed();
+    const QString number = ownNumber(cue.id, cue.number);
     const bool renumber = number != now->number;
     QString err;
     auto op = [&]() {
@@ -896,7 +902,14 @@ bool ShowTreeController::checkCueNumber(quint32 cueId, const QString &number, QS
         return say(why, tr("No such cue."));
     if (l->looks)
         return true;
-    return checkNumber(ps, *l, cueId, number.trimmed(), why);
+    return checkNumber(ps, *l, cueId, ownNumber(cueId, number), why);
+}
+
+QString ShowTreeController::ownNumber(quint32 cueId, const QString &typed) const
+{
+    const CueList *l = listOfCue(cueId);
+    const CueList *up = l != nullptr && l->isSubCues() ? listOfCue(l->subOf) : nullptr;
+    return up == nullptr ? typed.trimmed() : subCueOwnPart(cueNumber(*up, up->indexOf(l->subOf)), typed);
 }
 
 QStringList ShowTreeController::moveNumbers(const QList<quint32> &cueIds, quint32 anchorCueId, bool after,

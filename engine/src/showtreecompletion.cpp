@@ -1084,7 +1084,16 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
             firstCue = i;
     // The cue a number typed before means here ("3 thru" in a song).
     auto cueTyped = [&](const QString &t) {
-        return cueAt.value(t, !isCueNumber(t) || mainList == nullptr ? -1 : cueAt.value(numberHere(t, *mainList, context, nullptr), -1));
+        if (!isCueCode(t))
+            return -1;
+        const QString full = mainList == nullptr ? t : numberHere(t, *mainList, context, nullptr);
+        for (const QString &n : { t.toUpper(), full })
+            if (cueAt.contains(n))
+                return cueAt.value(n);
+        for (int i = 0; i < cues && !full.isEmpty(); ++i)       // 4.1, with no such cue: 4.S1
+            if (numbered.at(i).list->isSubCues() && answersTo(numbered.at(i).number, full))
+                return i;
+        return -1;
     };
     const int thruFrom = p.last == QLatin1String("thru") ? cueTyped(p.tokens.value(p.tokens.count() - 2)) : -1;
     // Not onto itself: the cues named already, else the one selected.
@@ -1161,7 +1170,7 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
     {
         const QString said = p.tokens.value(1);
         copyOf = copied.contains(said) ? said
-                 : isCueNumber(said) ? QStringLiteral("cue")
+                 : isCueCode(said) ? QStringLiteral("cue")
                  : ShowTreeController::isHitCode(said) ? QStringLiteral("hit")
                  : toAt > 1 || layerIsOn ? QStringLiteral("layer")
                  : m_st->cue(context.cue) != nullptr ? (m_st->isLook(context.cue) ? QStringLiteral("hit") : QStringLiteral("cue"))
@@ -1338,7 +1347,9 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
                 continue;
             // By its number from the front, or by its name or its song's
             // (`cue verse`); "1" is not the 1 inside 0.0.10.
-            int as = n.startsWith(partial) ? 0 : -1;
+            // A sub-cue's old form, 1.0.2.1, finds 1.0.2.S1.
+            int as = n.startsWith(partial, Qt::CaseInsensitive) ? 0
+                     : at.list->isSubCues() && plainCueNumber(n).startsWith(partial) ? 1 : -1;
             // In song 1, 2.3 is 1.2.3.
             const bool ours = ofSong.contains(at.main);
             if (as < 0 && ours && !at.list->isSubCues() && !partial.isEmpty())

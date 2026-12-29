@@ -215,9 +215,12 @@ void FixtureGroupUsage::rebuild() const
                         label = cue.name.isEmpty() ? tr("Look %1").arg(ci + 1) : cue.name;
                     else
                     {
-                        const QString number = cue.number.isEmpty() ? ShowTree::cueNumberAt(list, ci) : cue.number;
-                        label = cue.name.isEmpty() ? tr("%1 · %2").arg(list.name, number)
-                                                   : tr("%1 · %2 %3").arg(list.name, number, cue.name);
+                        // A sub-cue: in its cue's list, by its whole number.
+                        const QString number = st->cueNumber(list, ci);
+                        const ShowTree::CueList *up = list.isSubCues() ? st->listOfCue(list.subOf) : nullptr;
+                        const QString in = up == nullptr ? list.name : up->name;
+                        label = cue.name.isEmpty() ? tr("%1 · %2").arg(in, number)
+                                                   : tr("%1 · %2 %3").arg(in, number, cue.name);
                     }
                     QHash<quint32, QString> byLayer;    // group -> layers it is on in this cue
                     for (const ShowTree::Layer &layer : cue.layers)

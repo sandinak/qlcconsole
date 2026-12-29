@@ -8341,10 +8341,10 @@ void ShowTreeView_Test::theProductionSwitcherAndPage()
     QCOMPARE(sw->currentIndex(), 0);
 }
 
-/* P6 (§3C): a cue's sub-cues sit under it in the tree (↳ 2.1 · with GO,
+/* P6 (§3C): a cue's sub-cues sit under it in the tree (↳ 2.S1 · with GO,
    Sub GO, auto 0.5s), each a cue page of its own with Advance instead of a
    mode; + Sub-cue (header, context menu, the cue page's link) is one undo
-   step each; what tracks from a sub-cue says "from sub-cue 2.1"; Design
+   step each; what tracks from a sub-cue says "from sub-cue 2.S1"; Design
    previews the selected sub-cue's full state. */
 /* A hit has its own icon -- a bolt -- on its row and on the Hits rows over
    it: not a layer's (what it lights), not a cue's or a sub-cue's. */
@@ -8489,10 +8489,10 @@ void ShowTreeView_Test::subCuesInTheTree()
     QVERIFY(st->redo());
     QVERIFY(view.selectNode(s1));
     QCOMPARE(view.currentKind(), ShowTreeView::CueNode);
-    // Its row: under cue 1, "↳ 1.1", on Sub GO (0.7: GO plays cue 1 itself).
+    // Its row: under cue 1, "↳ 1.S1", on Sub GO (0.7: GO plays cue 1 itself).
     QTreeWidgetItem *row = view.tree()->currentItem();
     QCOMPARE(row->parent()->data(0, ShowTreeView::IdRole).toUInt(), c1);
-    QVERIFY(row->text(0).startsWith(QString::fromUtf8("↳ 1.1")));
+    QVERIFY(row->text(0).startsWith(QString::fromUtf8("↳ 1.S1")));
     QVERIFY2(row->text(1).contains("Sub GO") && !row->text(1).contains("with GO"), qPrintable(row->text(1)));
 
     // Another from the selected sub-cue: after it.
@@ -8519,12 +8519,12 @@ void ShowTreeView_Test::subCuesInTheTree()
     QCOMPARE(st->undoText(), QString("Auto-follow"));
     QTreeWidgetItem *r2 = view.tree()->currentItem();
     QVERIFY(r2->text(1).contains("auto 0.5s"));
-    // What 1.2 carries from 1.1: "from sub-cue 1.1"; from cue 1: tracked.
+    // What 1.S2 carries from 1.S1: "from sub-cue 1.S1"; from cue 1: tracked.
     bool fromSub = false, fromCue = false;
     for (int i = 0; i < r2->childCount(); ++i)
     {
-        fromSub = fromSub || (r2->child(i)->text(1) == QString("↳ 1.1")
-                              && r2->child(i)->toolTip(1).contains("from sub-cue 1.1"));
+        fromSub = fromSub || (r2->child(i)->text(1) == QString("↳ 1.S1")
+                              && r2->child(i)->toolTip(1).contains("from sub-cue 1.S1"));
         fromCue = fromCue || (r2->child(i)->text(1) == QString("1")
                               && r2->child(i)->toolTip(1).contains("tracked from 1 One"));
     }
@@ -8537,7 +8537,7 @@ void ShowTreeView_Test::subCuesInTheTree()
     QLabel *line = view.findChild<QLabel *>("stCueSubCues");
     QVERIFY(clickCueTabOf(&view, line));
     QVERIFY(line->isVisibleTo(&view));
-    QVERIFY(line->text().contains("1.1"));
+    QVERIFY(line->text().contains("1.S1"));
     QVERIFY(view.selectNode(s2));
     view.findChild<QToolButton *>("stNewCue")->click();
     const quint32 made = view.currentId();

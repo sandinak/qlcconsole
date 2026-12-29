@@ -48,6 +48,8 @@ private slots:
     void beforeTheFirstOfASong();
     void aPointCueFollowsItsCue();
     void pointsLeaveSubCuesTheirNumbers();
+    /** 1.3.1.S1: copied out, put in between, moved among its own. */
+    void subCuesByTheirS();
     void whatPointsAtThemFollows();
     void moveMakesRoomToo();
     void aMoveInOnePlaceTradesNumbers();

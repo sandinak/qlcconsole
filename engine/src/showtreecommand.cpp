@@ -129,10 +129,10 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "is current.",
             { "main" }, { "production", "list" });
         add("sub", "subcues", "sub [+] [\"name\"] [follow <seconds> | subgo] | sub of [<cue>]",
-            "A new sub-cue of the selected cue (after the selected sub-cue): 4.1, 4.2... It starts from "
-            "what is on stage before it (4.1 from cue 4); its changes are cue-only (cue 5 starts from cue "
+            "A new sub-cue of the selected cue (after the selected sub-cue): 4.S1, 4.S2... It starts from "
+            "what is on stage before it (4.S1 from cue 4); its changes are cue-only (cue 5 starts from cue "
             "4's own state). Sub GO plays it, or follow <seconds> makes it go on by itself that long after "
-            "the one before has faded in. GO plays cue 4's own look by itself; Sub GO then steps 4.1, 4.2... "
+            "the one before has faded in. GO plays cue 4's own look by itself; Sub GO then steps 4.S1, 4.S2... "
             "sub of makes the selected cue the last "
             "sub-cue of the cue before it (or of cue <number>), every cue playing as before.",
             { "sub \"Hit\"", "sub + \"Sweep\" follow 0.5", "sub \"Strobe\" subgo" },
@@ -153,7 +153,7 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             { "subgo" }, { "follow", "sub", "subend" });
         add("subend", "subcues", "subend stop | subend loop",
             "At the end of the selected cue's sub-cues (or the selected sub-cue's cue): stop -- Sub GO at "
-            "the last does nothing (the default) -- or loop -- Sub GO at the last goes to .1 again.",
+            "the last does nothing (the default) -- or loop -- Sub GO at the last goes to S1 again.",
             { "subend loop", "subend stop" }, { "subgo", "follow", "sub" });
         add("hold", "timing", "hold <seconds> | hold go -- then [<cue> [thru <cue>]] [, <cue>…]",
             "The selected cue's hold: the next cue plays by itself <seconds> after this one has faded "
@@ -1392,9 +1392,9 @@ bool ShowTreeCommand::namesACue(const QString &line, const CueList &list, const 
     const QStringList tokens = bare.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     return std::any_of(tokens.begin(), tokens.end(), [&](const QString &t) {
         // One of several, or of another song: a cue, though not which.
-        const QString number = isCueNumber(t) ? numberHere(t, list, context, nullptr) : QString();
-        return isCueNumber(t) && (number.isEmpty() || std::any_of(numbers.begin(), numbers.end(), [&number](const QString &n) {
-            return compareCueNumbers(n, number) == 0;
+        const QString number = isCueCode(t) ? numberHere(t, list, context, nullptr) : QString();
+        return isCueCode(t) && (number.isEmpty() || std::any_of(numbers.begin(), numbers.end(), [&number](const QString &n) {
+            return answersTo(n, number);
         }));
     });
 }
@@ -1405,7 +1405,7 @@ static bool saysCue(const QStringList &tokens, int at)
 {
     const QString next = tokens.value(at + 1);
     return tokens.at(at).compare(QLatin1String("cue"), Qt::CaseInsensitive) == 0
-           && (isCueNumber(next) || ShowTreeController::isHitCode(next));
+           && (isCueCode(next) || ShowTreeController::isHitCode(next));
 }
 
 QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, const CueList *list,
@@ -1415,7 +1415,7 @@ QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, cons
     spaced.replace(QLatin1Char(','), QStringLiteral(" , "));
     const QStringList tokens = spaced.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     // A cue by number: in the selected list, its main list (from a
-    // sub-cue), or a sub-cue of it ("4.2").
+    // sub-cue), or a sub-cue of it ("4.S2", or "4.2" with no cue 4.2).
     const CueList *main = list->isSubCues() ? m_st->listOfCue(list->subOf) : list;
     // From a hit: the cues of the list it is for, before the hits' own places.
     if (list->looks)
@@ -1438,7 +1438,7 @@ QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, cons
             if (l == nullptr)
                 continue;
             for (int k = 0; k < l->cues.count(); ++k)
-                if (compareCueNumbers(m_st->cueNumber(*l, k), num) == 0)
+                if (answersTo(m_st->cueNumber(*l, k), num))
                 {
                     *in = l;
                     return k;
@@ -1449,7 +1449,7 @@ QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, cons
                 for (const CueList &sl : p.lists)
                     if (sl.isSubCues() && main->indexOf(sl.subOf) >= 0)
                         for (int k = 0; k < sl.cues.count(); ++k)
-                            if (compareCueNumbers(m_st->cueNumber(sl, k), num) == 0)
+                            if (answersTo(m_st->cueNumber(sl, k), num))
                             {
                                 *in = &sl;
                                 return k;
@@ -1838,7 +1838,7 @@ bool ShowTreeCommand::readsAsCommand(const QString &name) const
                 return true;
         return false;
     }
-    static const QRegularExpression number(QStringLiteral("^\\d+(\\.\\d+)*$"));
+    static const QRegularExpression number(QStringLiteral("^%1$").arg(cueCodePattern()));
     if (QStringList({ "fade", "curve", "delay", "hold", "follow", "link", "loop", "skip", "unskip", "include", "thru" }).contains(first)
         && number.match(rest.section(QLatin1Char(' '), -1)).hasMatch())
         return true;
@@ -1893,7 +1893,7 @@ bool ShowTreeCommand::readsAsCues(const QString &text)
     spaced.replace(QLatin1Char(','), QLatin1Char(' '));
     const QStringList tokens = spaced.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     for (int i = 0; i < tokens.count(); ++i)
-        if (!isCueNumber(tokens.at(i)) && !ShowTreeController::isHitCode(tokens.at(i))
+        if (!isCueCode(tokens.at(i)) && !ShowTreeController::isHitCode(tokens.at(i))
             && tokens.at(i).compare(QLatin1String("thru"), Qt::CaseInsensitive) != 0 && !saysCue(tokens, i))
             return false;
     return !tokens.isEmpty();
@@ -4864,7 +4864,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         {
             QString rest = r.src.mid(r.i).trimmed();
             r.i = int(r.src.length());
-            static const QRegularExpression form(QStringLiteral("^(?:(\\d+(?:\\.\\d+)*(?:\\.H\\d+)?|H\\d+)\\s+)?to\\s+(\\S+)$"),
+            static const QRegularExpression form(QStringLiteral("^(?:(%1(?:\\.H\\d+)?|H\\d+)\\s+)?to\\s+(\\S+)$").arg(cueCodePattern()),
                                                  QRegularExpression::CaseInsensitiveOption);
             const QRegularExpressionMatch m = form.match(rest);
             QList<quint32> cues;
@@ -4901,7 +4901,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 Cue cue = *m_st->cue(cues.first());
                 const QString was = cueText(cue.id);
                 cue.number = m.captured(2);
-                // Sub-cue 4.2 keeps only its own part, 2.
+                // Sub-cue 4.S2 keeps only its own part, 2 (to 4.S5, 4.5 or 5).
                 const CueList *in = m_st->listOfCue(cue.id);
                 const quint32 inId = in->id;
                 QString why;
@@ -4911,12 +4911,8 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                     const QString to = numberHere(cue.number, *in, ctx, &why, true, cue.id);
                     cue.number = to.isEmpty() ? cue.number : to;
                 }
-                if (const CueList *up = in->isSubCues() ? m_st->listOfCue(in->subOf) : nullptr)
-                {
-                    const QString lead = m_st->cueNumber(*up, up->indexOf(in->subOf)) + QLatin1Char('.');
-                    if (cue.number.startsWith(lead))
-                        cue.number = cue.number.mid(lead.length());
-                }
+                else
+                    cue.number = m_st->ownNumber(cue.id, cue.number);
                 if (!why.isEmpty())
                     error = why;
                 else if (cue.number == m_st->cue(cue.id)->number)
@@ -4944,7 +4940,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         r.word();
         const QString rest = r.src.mid(r.i).trimmed();
         r.i = int(r.src.length());
-        static const QRegularExpression form(QStringLiteral("^(\\d+(?:\\.\\d+)*(?:\\.[Hh]\\d+)?|[Hh]\\d+)\\s+\"(.*)\"$"));
+        static const QRegularExpression form(QStringLiteral("^(%1(?:\\.[Hh]\\d+)?|[Hh]\\d+)\\s+\"(.*)\"$").arg(cueCodePattern()));
         const QRegularExpressionMatch m = form.match(rest);
         // note list "text" | note song "text": the list's own, or its song's.
         static const QRegularExpression ofList(QStringLiteral("^(list|song)\\s+\"(.*)\"$"),
@@ -4955,7 +4951,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             text = text.mid(1, text.length() - 2);
         QList<quint32> cues;
         // note 2 dancers enter, with a cue 2: its note, or this one's?
-        static const QRegularExpression maybe(QStringLiteral("^(\\d+(?:\\.\\d+)*(?:\\.[Hh]\\d+)?|[Hh]\\d+)\\s+([^\"].*)$"));
+        static const QRegularExpression maybe(QStringLiteral("^(%1(?:\\.[Hh]\\d+)?|[Hh]\\d+)\\s+([^\"].*)$").arg(cueCodePattern()));
         const QRegularExpressionMatch two = maybe.match(rest);
         if (two.hasMatch() && cueRange(w0, two.captured(1), list, ctx, &cues).isEmpty())
         {
@@ -5398,7 +5394,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         QString w1 = r.peek().toLower();
         if (w1 != QLatin1String("look"))
             ctx.cues.clear();       // it names its cue
-        static const QRegularExpression number(QStringLiteral("^\\d+(\\.\\d+)*$"));
+        static const QRegularExpression number(QStringLiteral("^%1$").arg(cueCodePattern()));
         if (w1 == QLatin1String("look"))
         {
             r.word();
@@ -5447,7 +5443,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             const QString given = w1;
             w1 = numberHere(w1, *list, ctx, &why, !renames);
             int idx = indexOfNumber(*list, w1);
-            // A sub-cue by its number ("4.2"), when no cue has it (P6).
+            // A sub-cue by its number ("4.S2", or "4.2" when no cue has it).
             quint32 subId = invalidId(), subList = invalidId();
             {
                 const CueList *main = list;
@@ -5460,7 +5456,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                         for (const CueList &s : p.lists)
                             if (s.isSubCues() && main->indexOf(s.subOf) >= 0)
                                 for (int k = 0; k < s.cues.count(); ++k)
-                                    if (compareCueNumbers(m_st->cueNumber(s, k), w1) == 0)
+                                    if (answersTo(m_st->cueNumber(s, k), w1))
                                     {
                                         subId = s.cues.at(k).id;
                                         subList = s.id;
@@ -5484,6 +5480,8 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 if (!nm.isNull() && nm != m_st->cue(subId)->name)
                     m_st->renameNode(subId, nm);
             }
+            else if (idx < 0 && isSubCueCode(w1))
+                error = tr("No sub-cue %1 in this list. On its cue, sub \"name\" makes one.").arg(w1);
             else if (idx < 0)
                 ctx.cue = m_st->addCueNumbered(ctx.list, w1, nm);
             else
@@ -7035,7 +7033,7 @@ ShowTreeCommand::Result ShowTreeCommand::runLook(const QString &line, const Cont
                     return fail(why);
                 for (const CueList *l : { list, main })
                     for (int k = 0; l != nullptr && place == invalidId() && k < l->cues.count(); ++k)
-                        if (compareCueNumbers(m_st->cueNumber(*l, k), number) == 0)
+                        if (answersTo(m_st->cueNumber(*l, k), number))
                             place = l->cues.at(k).id;
                 if (place == invalidId())
                     return fail(tr("No cue %1 in %2: a hit for a cue needs the cue to exist.")

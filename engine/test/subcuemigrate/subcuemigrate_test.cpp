@@ -17,7 +17,9 @@
   limitations under the License.
 */
 
+#include <QRegularExpression>
 #include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 #include <QTemporaryDir>
 #include <QFileInfo>
 #include <QtTest>
@@ -165,7 +167,7 @@ void SubCueMigrate_Test::theOlderFixtureOpensAndPlaysAsBefore()
     QVERIFY(point->firstWithGo);
     QCOMPARE(point->cues.count(), 2);
     QVERIFY(st->subCuesFirstWithGo(105));
-    QVERIFY2(noteText(st, 31).startsWith("Older show: 1.1.5.5.1 plays with GO"), qPrintable(noteText(st, 31)));
+    QVERIFY2(noteText(st, 31).startsWith("Older show: 1.1.5.5.S1 plays with GO"), qPrintable(noteText(st, 31)));
     QVERIFY2(noteText(st, 31).contains("hits of its own"), qPrintable(noteText(st, 31)));
 
     // Chorus In (1.2.3): Chorus Sting folded in -- its Full Red is the cue's
@@ -179,7 +181,7 @@ void SubCueMigrate_Test::theOlderFixtureOpensAndPlaysAsBefore()
     QVERIFY(st->cue(39) == nullptr);
     QCOMPARE(layerPalettes(st->cue(32), QStringLiteral("Dimmer")), QList<quint32>({ 0 }));
     QCOMPARE(layerPalettes(st->cue(32), QStringLiteral("Colour")), QList<quint32>({ 10 }));
-    QVERIFY2(noteText(st, 32).contains("1.2.3.1 Chorus Sting played with GO"), qPrintable(noteText(st, 32)));
+    QVERIFY2(noteText(st, 32).contains("1.2.3.S1 Chorus Sting played with GO"), qPrintable(noteText(st, 32)));
 
     // Each press plays the cue it did before 0.7.
     const CueList *songs = st->cueList(28);
@@ -219,6 +221,20 @@ void SubCueMigrate_Test::theOlderFixtureOpensAndPlaysAsBefore()
     outer->subGo();                             // the end: Stop
     tick();
     QCOMPARE(onStage(), 44u);
+
+    // Shown as 1.1.2.S1; saved with the plain numbers 0.6 and older shows have.
+    QCOMPARE(outer->subCue(0, 0).count(QLatin1Char('S')), 1);
+    QString saved;
+    QXmlStreamWriter out(&saved);
+    QVERIFY(m_doc->saveXML(&out));
+    static const QRegularExpression numbered(QStringLiteral("<Step [^>]*\\bCue=\"([^\"]*)\""));
+    int steps = 0;
+    for (auto it = numbered.globalMatch(saved); it.hasNext(); ++steps)
+    {
+        const QString number = it.next().captured(1);
+        QVERIFY2(number.isEmpty() || isCueNumber(number), qPrintable(number));
+    }
+    QVERIFY(steps > 0);
 
     // Opening wrote nothing: the file stays as it was until saved.
     QFile f(copy);

@@ -74,7 +74,7 @@ static const QStringList &severalCuesWords()
 /** A cue's number, or a hit's. */
 static QString oneCue()
 {
-    return QStringLiteral("(?:\\d+(?:\\.\\d+)*(?:\\.h\\d+)?|h\\d+)");
+    return QStringLiteral("(?:%1(?:\\.h\\d+)?|h\\d+)").arg(cueCodePattern());
 }
 
 /** The dash of "1.2.1-1.2.4": macOS makes a long one of two, or of one with
@@ -88,7 +88,7 @@ QString ShowTreeCommand::dashAsThru(const QString &cues, bool open)
 {
     static const QRegularExpression re(QStringLiteral("(?<![^\\s,])(%1)%2(%1)(?![^\\s,])").arg(oneCue(), dash()),
                                        QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression begun(QStringLiteral("(?<![^\\s,])(%1)%2([\\d.]*)$").arg(oneCue(), dash()),
+    static const QRegularExpression begun(QStringLiteral("(?<![^\\s,])(%1)%2([\\d.]*(?:\\.s\\d*)?)$").arg(oneCue(), dash()),
                                           QRegularExpression::CaseInsensitiveOption);
     QString out = cues;
     out.replace(re, QStringLiteral("\\1 thru \\2"));

@@ -1566,11 +1566,12 @@ void HazardSettingsPage::rebuildCues()
         for (const ShowTree::Production &p : st->productions())
             for (const ShowTree::CueList &l : p.lists)
             {
-                if (l.looks)
+                if (l.looks || l.isSubCues())
                     continue;
-                for (int i = 0; i < l.cues.size(); ++i)
+                for (quint32 cueId : st->cuesWithSubCues(l))
                 {
-                    const QHash<quint32, QByteArray> levels = st->cueLevels(l.cues.at(i).id, hazardSet);
+                    const ShowTree::CueList *of = st->listOfCue(cueId);
+                    const QHash<quint32, QByteArray> levels = st->cueLevels(cueId, hazardSet);
                     QStringList fires;
                     QList<quint32> need;
                     bool never = false;
@@ -1596,12 +1597,12 @@ void HazardSettingsPage::rebuildCues()
                     for (const OutputRuleKeeper::Spotter &sp : std::as_const(m_plan.people))
                         if (need.contains(sp.id))
                             ordered << sp.id;
-                    QString text = tr("%1 — %2 — needs %3").arg(st->cueLabel(l, i), fires.join(QStringLiteral(", ")),
+                    QString text = tr("%1 — %2 — needs %3").arg(st->cueLabel(*of, of->indexOf(cueId)), fires.join(QStringLiteral(", ")),
                                                                 ordered.isEmpty() ? tr("nobody") : namesOf(ordered));
                     if (never)
                         text += tr(" (one never fires: no spotter)");
                     QListWidgetItem *item = new QListWidgetItem(text, m_cues);
-                    item->setData(Qt::UserRole, l.cues.at(i).id);
+                    item->setData(Qt::UserRole, cueId);
                 }
             }
         for (quint32 fid : hazards)

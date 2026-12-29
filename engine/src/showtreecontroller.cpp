@@ -7231,7 +7231,8 @@ void ShowTreeController::bake()
                     ChaserStep step(coll->id(), cue.fadeIn, hold, cue.fadeOut);
                     step.duration = nextFollows ? cue.fadeIn + hold : hold;
                     step.note = cue.note;
-                    step.cueNumber = number;
+                    // As every version and other gear reads it: 4.1, not 4.S1.
+                    step.cueNumber = plainCueNumber(number);
                     step.fadeShape = cue.fadeShape;
                     step.skip = cue.skip;
                     steps << step;
@@ -8248,7 +8249,7 @@ bool ShowTreeController::buildImport(quint32 chaserId, CueList *listOut, ImportR
         }
         else if (splitNumberedName(fname, &number, &name))
         {
-            cue.number = number;
+            cue.number = plainCueNumber(number);
             cue.name = name;
         }
         else
