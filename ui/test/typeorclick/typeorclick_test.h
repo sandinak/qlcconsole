@@ -74,6 +74,7 @@ private slots:
 
     void aShellsKeysInBothLines();
     void undoInTheEmptyLineIsTheShows();
+    void anUndoGoesBackToTheCueBefore();
     void viAndWhatEscIsForOnTheScreen();
 
 private:
