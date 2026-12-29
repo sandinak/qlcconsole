@@ -1377,6 +1377,14 @@ public:
      *  following cues they track into are merged there too. Returns the
      *  merged layer (invalid: refused). */
     quint32 mergeLayers(quint32 cueId, const QList<quint32> &layerIds, QString *why = nullptr);
+    /** Merge @a layerIds into layer @a into of the same cue (a drag onto its
+     *  row): as mergeLayers(), but the merged layer keeps @a into's place and
+     *  name. */
+    quint32 mergeLayersInto(quint32 cueId, quint32 into, const QList<quint32> &layerIds, QString *why = nullptr);
+    /** Whether mergeLayersInto() would do it; @a why it wouldn't. Changes
+     *  nothing. */
+    bool canMergeLayersInto(quint32 cueId, quint32 into, const QList<quint32> &layerIds,
+                            QString *why = nullptr) const;
     /** What a person reads for a stage unit ("g:12" -> the group's name). */
     QString unitLabel(const QString &unit) const;
 
@@ -3287,6 +3295,12 @@ private:
     QHash<QString, QByteArray> m_noteImages;
 
 private:
+    /** The merges above: what the change does to the tree, with its undo
+     *  label. @a keepFirst: the first layer's place and name. False: refused
+     *  before it was tried. */
+    bool mergeChange(quint32 cueId, const QList<quint32> &layerIds, bool keepFirst, QString *label,
+                     std::function<bool(QList<ShowTree::Production> &, QString *)> *change, QString *why) const;
+    quint32 mergeAs(quint32 cueId, const QList<quint32> &layerIds, bool keepFirst, QString *why);
     Doc *m_doc;
     /** listTimecodeArm() */
     QHash<quint32, quint32> m_tcArm;

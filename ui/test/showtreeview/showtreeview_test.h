@@ -405,6 +405,7 @@ private slots:
     void notesAreAlongTheBottomOfEveryTab();
     void trackedInTakesOnlyTheRoomItNeeds();
     void theCuePagesLayersAreReorderedByDragging();
+    void aLayerDroppedOntoALayerMerges();
     void aDragLightsUpWhatItLandsOn();
     void blockingOffIsAwayButStillPlays();
     void theBarsButtonsStartAtTheLeftOnALineOfTheirOwn();

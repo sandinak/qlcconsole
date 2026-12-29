@@ -1202,16 +1202,32 @@ public:
     /** Move (or, @a copy, copy) @a refs into the cue, one undo step; the
      *  layers now there are selected. */
     bool dropLayers(const QList<LayerRef> &refs, quint32 cueId, quint32 after, bool copy, bool stayOnCue = false);
+    /** What dropping @a refs onto the row of layer @a onto (invalid: a layer
+     *  carried in) of cue @a cueId would do, in words: they merge into it.
+     *  @a refused: it can't, and the words say why. Empty: not a merge (a
+     *  copy, layers of another cue, itself): the drop puts them beside it. */
+    QString layerMergeHint(const QList<LayerRef> &refs, quint32 cueId, quint32 onto, bool copy, bool *refused) const;
+    /** Merge them into it: one undo step, the merged layer selected. */
+    bool dropLayersOnto(const QList<LayerRef> &refs, quint32 cueId, quint32 onto, bool stayOnCue = false);
+    /** Say why a layer was let go where it can't merge: at the pointer and in
+     *  the line under the tree, which the end of the drag has emptied. */
+    void sayMergeRefused(const QString &why);
     /** What dragging the selected rows would carry (the caller owns it;
      *  null: nothing draggable) -- for tests. */
     QMimeData *selectionDragMime() const;
     /** The drop indicator a layer drag is showing in the tree's viewport
      *  (a line between rows, or a frame round a cue); null: none. */
     QRect dropIndicator() const;
+    /** The cue page's layer row a drag would land on (lit); -1: none. */
+    int cueLayerDropRow() const;
 private:
     mutable int m_resolveScope = 0;
     mutable QHash<quint32, QList<ShowTree::ResolvedCue>> m_buildResolved;
     void selectLayers(quint32 cueId, const QList<quint32> &layers);
+    /** layerMergeHint()'s last answer: a drag asks at every move, and it takes
+     *  trying the merge on the whole list. Forgotten when the show changes. */
+    struct MergeTried { quint32 cue = 0; QList<quint32> ids; bool ok = false; QString why; };
+    mutable MergeTried m_mergeTried;
     QString layerNote(int count, quint32 cueId, bool copied) const;
 public:
 

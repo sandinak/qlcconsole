@@ -7326,6 +7326,68 @@ void ShowTree_Test::mergeLayersKeepsTracking()
     Q_UNUSED(c2)
 }
 
+/* A layer dragged onto another (the owner, 2026-12-29: "dropping in a layer
+   didn't hilight or combine them"): the merged layer stays where the one
+   dropped on was, with its name, and asking first changes nothing. */
+void ShowTree_Test::mergingIntoALayerKeepsItsPlaceAndName()
+{
+    FixtureGroup *a = group("A", { m_fixtures[0] });
+    FixtureGroup *b = group("B", { m_fixtures[1] });
+    FixtureGroup *c = group("C", { m_fixtures[2] });
+    const quint32 full = dimmer(255, "Full");
+    const quint32 half = dimmer(127, "Half");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 la = st->addLayer(c1, groupTarget(a->id()));
+    const quint32 lb = st->addLayer(c1, groupTarget(b->id()));
+    const quint32 lc = st->addLayer(c1, groupTarget(c->id()));
+    for (quint32 l : { la, lc })
+        QVERIFY(st->setLayerLook(c1, l, st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c1, lb, st->lookForPalette(half)));
+    QVERIFY(st->edit("name", [&](QList<Production> &ps) {
+        for (Layer &l : ps.first().lists.first().cues.first().layers)
+            if (l.id == lc)
+                l.name = "Wash";
+        return true;
+    }));
+    st->clearUndo();
+    const CueList before = *st->cueList(listId);
+
+    // Asked: yes, and nothing is changed by asking.
+    QString why;
+    QVERIFY2(st->canMergeLayersInto(c1, lc, { la }, &why), qPrintable(why));
+    QCOMPARE(st->cue(c1)->layers.count(), 3);
+    QVERIFY(!st->canUndo());
+
+    // A into C, past B: C's place, id and name; one undo step.
+    QCOMPARE(st->mergeLayersInto(c1, lc, { la }, &why), lc);
+    QCOMPARE(st->cue(c1)->layers.count(), 2);
+    QCOMPARE(st->cue(c1)->layers.first().id, lb);
+    QCOMPARE(st->cue(c1)->layers.last().id, lc);
+    QCOMPARE(st->cue(c1)->layers.last().name, QString("Wash"));
+    QCOMPARE(st->cue(c1)->layers.last().target, groupsTarget({ c->id(), a->id() }));
+    QVERIFY(!stageDiffers(before, *st->cueList(listId)));
+    QCOMPARE(st->undoSteps().count(), 1);
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c1)->layers.count(), 3);
+
+    // C into A, upwards: A's place.
+    QCOMPARE(st->mergeLayersInto(c1, la, { lc }, &why), la);
+    QCOMPARE(st->cue(c1)->layers.first().id, la);
+    QCOMPARE(st->cue(c1)->layers.last().id, lb);
+    QVERIFY(st->undo());
+    st->clearUndo();
+
+    // They disagree: refused either way, with the same reason, no undo step.
+    QString said;
+    QVERIFY(!st->canMergeLayersInto(c1, lb, { la }, &why));
+    QVERIFY2(why.contains("Full") && why.contains("Half"), qPrintable(why));
+    QCOMPARE(st->mergeLayersInto(c1, lb, { la }, &said), invalidId());
+    QCOMPARE(said, why);
+    QVERIFY(!st->canUndo());
+}
+
 /* A value typed (or picked) reuses the palette that plays exactly it: one in
    this cue list first, then a recent one, then any -- so editing that
    palette adjusts every cue that uses it. */
