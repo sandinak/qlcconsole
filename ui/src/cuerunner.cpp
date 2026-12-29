@@ -1773,7 +1773,7 @@ void CueRunner::buildFullLayout()
                                            "border-radius: 6px; padding: 4px 10px; }"));
     m_goHeld->setToolTip(tr("Two GOs a moment apart on one cue list: the first plays, the second is held. "
                             "Behind? Keep pressing GO: the third press and each one after it go through "
-                            "(Settings ▸ Running ▸ Double-GO guard)."));
+                            "(Settings ▸ This Show ▸ Double-GO guard)."));
     m_goHeld->hide();
     msg->addWidget(m_goHeld, 1);
     connect(m_doc->showControl(), &ShowControl::commandHeld, this, &CueRunner::refreshGoHeld);

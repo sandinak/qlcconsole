@@ -221,13 +221,13 @@ public:
     /** A show saved without a view: Classic for an old QLC+ show (no Show
      *  Tree, not saved by qlcconsole), else qlcconsole. */
     WorkspaceView defaultViewForLoadedShow() const;
-    /** Settings ▸ Starting & Saving, "Start new shows in the Classic view": this
+    /** Settings ▸ qlcconsole, "Start new shows in the Classic view": this
      *  computer's, off by default. File ▸ New and the app's start use it;
      *  an opened show keeps its own view. */
     static QString newShowsClassicSettingKey();
     static bool newShowsClassic();
     static void setNewShowsClassic(bool on);
-    /** Settings ▸ Starting & Saving, "Open the Last Show at Start": this computer's
+    /** Settings ▸ qlcconsole, "Open the Last Show at Start": this computer's
      *  (workspace/reopenLastShow), off by default. */
     static QString reopenLastShowSettingKey();
     static bool reopenLastShow();
@@ -346,13 +346,12 @@ public:
     void showHeldNotice(const QString &text);
     void armHeldNotice();
     void expireHeldNotice(bool force = false);
-    /** The double-GO guard's window, ms, this computer's (Settings ▸
-     *  Running): ShowControl::defaultGoGuardMs() unless set; 0 is off.
-     *  setGoGuardMs() keeps it and hands it to the show's ShowControl (its
-     *  rules at ShowControl::run()). */
+    /** The double-GO guard's window, ms, as it was kept on this computer
+     *  before a show kept its own (Settings ▸ This Show; the rules at
+     *  ShowControl::run()): ShowControl::defaultGoGuardMs() unless set, 0
+     *  is off. Read for a show that has none, and never written. */
     static QString goGuardSettingKey();
     static int goGuardMs();
-    void setGoGuardMs(int ms);
     /** The Blackout key guard (board Q369), this computer's (Settings ▸
      *  Control Surfaces): BlackoutKeyGuard::defaultMode() unless
      *  set. setBlackoutKeyGuard() keeps it and hands it to the show's
@@ -710,8 +709,11 @@ public:
      *  it has none (the rig network footer chip's click). */
     void showRigNetworkSettings();
 
-    /** The QSettings key of "Only transmit on rig networks" (default on) */
-    static QString rigNetworkGateSettingKey();
+    /** The QSettings key of the connections this computer sends no DMX on
+     *  (InputOutputMap::setConnectionsOff()): their names, none by default */
+    static QString connectionsOffSettingKey();
+    /** Keep them, and hold or let go what is sent there */
+    void setConnectionsOff(const QStringList &interfaces);
 
     /** The rig network footer chip's text for @a st, and whether it is the
      *  red kind (@a alarm) -- empty when there is nothing to say. */
@@ -1341,7 +1343,7 @@ public:
     void reloadRecentFiles();
 
     /** QLC+ 4's settings (LegacySettings): offered once, at the first start
-     *  that finds any; Settings ▸ Starting & Saving offers them again */
+     *  that finds any; Settings ▸ qlcconsole offers them again */
     void offerQlcPlusSettings();
 
     /**

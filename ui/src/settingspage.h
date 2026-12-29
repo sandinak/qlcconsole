@@ -60,11 +60,18 @@ public:
     void setAdvanced(const QString &what);
     bool isAdvanced() const { return m_advanced; }
 
+    /** The one picked in the list on the left: outlined, so it is found on
+     *  a page that is all in view already */
+    void setPicked(bool on);
+    bool isPicked() const { return m_picked; }
+
 protected:
     void initStyleOption(QStyleOptionGroupBox *option) const override;
+    void paintEvent(QPaintEvent *event) override;
 
 private:
     bool m_advanced = false;
+    bool m_picked = false;
 };
 
 /**
@@ -151,6 +158,9 @@ public:
     void commit();
     /** Read again whether each is off its default; emits changedCountChanged() */
     void updateMarks();
+    /** Its sections that have something in them on this computer, from the
+     *  top; one a search has hidden is still one of them */
+    QList<SettingsSection *> sections() const;
     /** How many settings here are off their defaults */
     int changedCount() const;
     /** Show only the rows with every word of @a words (in the label, the
@@ -172,13 +182,15 @@ public:
 
 signals:
     void changedCountChanged();
+    /** One of sections() came or went */
+    void sectionsChanged();
 
 private:
     struct Row
     {
         QWidget *box = nullptr;
         QWidget *control = nullptr;
-        QGroupBox *section = nullptr;
+        SettingsSection *section = nullptr;
         QToolButton *back = nullptr;
         /** Where a ↺ would be, in a row that has none */
         QWidget *gap = nullptr;

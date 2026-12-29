@@ -278,7 +278,7 @@ QLC+ splits into an **engine** (no UI) and a Qt widgets **ui** layer.
 
 ### Conventions
 
-- **Every measurement follows Settings ▸ Units. No exceptions.** Any length a
+- **Every measurement follows Settings ▸ Appearance ▸ Units. No exceptions.** Any length a
   person reads or types (heights, distances, sizes, offsets, throws, trims,
   in any dialog, field, label, tooltip, menu text, report, CSV, web page or
   voice line) is shown and parsed through `MeasurementUnits` in

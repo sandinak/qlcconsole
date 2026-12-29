@@ -122,6 +122,28 @@ void SettingsSection::setAdvanced(const QString &what)
     update();
 }
 
+void SettingsSection::setPicked(bool on)
+{
+    if (m_picked == on)
+        return;
+    m_picked = on;
+    update();
+}
+
+void SettingsSection::paintEvent(QPaintEvent *event)
+{
+    QGroupBox::paintEvent(event);
+    if (!m_picked)
+        return;
+    QStyleOptionGroupBox option;
+    initStyleOption(&option);
+    const QRect frame = style()->subControlRect(QStyle::CC_GroupBox, &option, QStyle::SC_GroupBoxFrame, this);
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(palette().color(QPalette::Active, QPalette::Highlight), 2));
+    p.drawRoundedRect(QRectF(frame).adjusted(1, 1, -1, -1), 4, 4);
+}
+
 /* Its title only: a palette set on the box would colour every row in it. */
 void SettingsSection::initStyleOption(QStyleOptionGroupBox *option) const
 {
@@ -506,6 +528,15 @@ void SettingsPage::updateMarks()
     emit changedCountChanged();
 }
 
+QList<SettingsSection *> SettingsPage::sections() const
+{
+    QList<SettingsSection *> out;
+    for (const Row &row : m_rows)
+        if (row.available && !row.note && !out.contains(row.section))
+            out << row.section;
+    return out;
+}
+
 int SettingsPage::changedCount() const
 {
     int n = 0;
@@ -520,7 +551,7 @@ int SettingsPage::filter(const QString &title, const QString &words, bool change
     const QStringList wanted = words.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     const bool all = wanted.isEmpty() && !changedOnly;
     int shown = 0;
-    QSet<QGroupBox *> sections;
+    QSet<QGroupBox *> found;
     for (const Row &row : std::as_const(m_rows))
     {
         bool match = all || (!row.note && (!changedOnly || (row.changed && row.changed())));
@@ -533,11 +564,11 @@ int SettingsPage::filter(const QString &title, const QString &words, bool change
         if (match)
         {
             shown++;
-            sections << row.section;
+            found << row.section;
         }
     }
     for (const Row &row : std::as_const(m_rows))
-        row.section->setVisible(sections.contains(row.section));
+        row.section->setVisible(found.contains(row.section));
     updateLines();
     return shown;
 }
@@ -547,6 +578,7 @@ void SettingsPage::setAvailable(QWidget *control, bool on)
     Row *row = rowOf(control);
     if (row == nullptr || row->available == on)
         return;
+    const qsizetype before = sections().size();
     row->available = on;
     row->box->setVisible(on);
     bool any = false;
@@ -554,6 +586,8 @@ void SettingsPage::setAvailable(QWidget *control, bool on)
         any = any || (r.section == row->section && r.available && !r.note);
     row->section->setVisible(any);
     updateLines();
+    if (sections().size() != before)
+        emit sectionsChanged();
 }
 
 void SettingsPage::updateLines()

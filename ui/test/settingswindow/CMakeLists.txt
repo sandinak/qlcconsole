@@ -28,4 +28,6 @@ target_link_libraries(${module_name} PRIVATE
 
 target_compile_definitions(${module_name} PRIVATE
     COURSE_SHOW="${CMAKE_SOURCE_DIR}/docs/course/shows/lesson-1-4-finish.qlcc"
+    # It reads the messages, the help and the lessons for the places they name.
+    REPO_DIR="${CMAKE_SOURCE_DIR}"
 )

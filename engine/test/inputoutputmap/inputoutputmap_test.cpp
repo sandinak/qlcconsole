@@ -2551,13 +2551,6 @@ void InputOutputMap_Test::rigNetworkLivePatchAndSettingsHoldAndRelease()
     QVERIFY(stub->m_openOutputs.isEmpty());
     QVERIFY(iom.outputPatch(0, 0)->isHeld());
 
-    // The check switched off on this machine
-    iom.setTransmitGateEnabled(false);
-    QCOMPARE(stub->m_openOutputs, QList<quint32>() << 1);
-    QCOMPARE(int(iom.transmitGateStatus().state), int(InputOutputMap::TransmitGateStatus::Off));
-    iom.setTransmitGateEnabled(true);
-    QVERIFY(iom.outputPatch(0, 0)->isHeld());
-
     // A patch made by hand while the gate is on: kept, never opened
     QVERIFY(iom.setOutputPatch(0, "ArtNet", QString(), 1, false, 1));
     QVERIFY(stub->m_openOutputs.isEmpty());
@@ -2567,6 +2560,74 @@ void InputOutputMap_Test::rigNetworkLivePatchAndSettingsHoldAndRelease()
     iom.resetUniverses();
     QCOMPARE(iom.rigNetworks(), QStringList() << "172.18.0.0/20");
     QVERIFY(iom.outputPatch(0, 0)->isHeld());
+}
+
+/* Send DMX off for a connection of this computer (the owner, 2026-12-28):
+   nothing is sent there, whichever network it is on, and a patch goes out by
+   the other connection to its network when there is one. */
+void InputOutputMap_Test::aConnectionThatIsOffSendsNothing()
+{
+    // The show's network twice: the cable (en5) and the Wi-Fi (en0).
+    auto one = [](const char *iface, const char *ip, int prefix) {
+        NetworkRoute::LocalAddress a;
+        a.iface = iface;
+        a.ip = QHostAddress(ip);
+        a.prefix = prefix;
+        return a;
+    };
+    QList<NetworkRoute::LocalAddress> here = { one("en0", "172.18.2.40", 24) };
+    NetworkRoute::setResolverForTest([&here]() { return here; },
+                                     [&here](const QHostAddress &) { return here.first().ip; });
+    auto back = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    IOPluginStub *stub = namedStub(m_doc, "ArtNet", QStringList() << "172.18.2.40" << "172.18.2.41");
+    stub->m_openOutputs.clear();
+    InputOutputMap iom(m_doc, 1);
+    QSignalSpy said(&iom, &InputOutputMap::transmitGateChanged);
+
+    // No rig networks: a show like that sends anywhere, but not where it is off.
+    QVERIFY(iom.setOutputPatch(0, "ArtNet", QString(), 0));
+    QCOMPARE(stub->m_openOutputs, QList<quint32>() << 0);
+    iom.setConnectionsOff(QStringList() << "en0" << "en0" << "");
+    QCOMPARE(iom.connectionsOff(), QStringList() << "en0");
+    QVERIFY(said.count() > 0);
+    QVERIFY(stub->m_openOutputs.isEmpty());
+    OutputPatch *op = iom.outputPatch(0, 0);
+    QVERIFY(op->isHeld() && op->heldByConnection());
+    QVERIFY2(op->heldReason().contains("Send DMX is off for en0"), qPrintable(op->heldReason()));
+    QVERIFY(!iom.maySendFrom(QHostAddress("172.18.2.40")));
+    QVERIFY(iom.maySendFrom(QHostAddress("172.18.2.41")));
+    InputOutputMap::TransmitGateStatus st = iom.transmitGateStatus();
+    QCOMPARE(int(st.state), int(InputOutputMap::TransmitGateStatus::Held));
+    QCOMPARE(st.heldByConnection, 1);
+    // The plugins hold what a patch can't see (a poll, a reply): all but loopback.
+    QCOMPARE(stub->transmitNetworks(), QStringList() << "127.0.0.0/8");
+
+    // On the show's network too; and "Transmit anyway" is about networks, not this.
+    iom.setRigNetworks(QStringList() << "172.18.0.0/20");
+    QVERIFY(iom.outputPatch(0, 0)->heldByConnection());
+    iom.setTransmitOverride(true);
+    QVERIFY(iom.outputPatch(0, 0)->heldByConnection());
+    QCOMPARE(int(iom.transmitGateStatus().state), int(InputOutputMap::TransmitGateStatus::Held));
+    iom.setTransmitOverride(false);
+
+    // The cable goes in: the same network, and it goes out there.
+    here << one("en5", "172.18.2.41", 24);
+    QVERIFY(QMetaObject::invokeMethod(&iom, "slotRetryOfflinePatches"));
+    QCOMPARE(stub->m_openOutputs, QList<quint32>() << 1);
+    QVERIFY(iom.outputPatch(0, 0)->isPatched());
+    QCOMPARE(stub->transmitNetworks(), QStringList() << "127.0.0.0/8" << "172.18.2.41/32");
+    QCOMPARE(int(iom.transmitGateStatus().state), int(InputOutputMap::TransmitGateStatus::Clear));
+
+    // Patched by hand onto the one that is off: kept, never opened.
+    QVERIFY(iom.setOutputPatch(0, "ArtNet", QString(), 0, false, 1));
+    QCOMPARE(stub->m_openOutputs, QList<quint32>() << 1);
+    QVERIFY(iom.outputPatch(0, 1)->heldByConnection());
+
+    // On again: as if it had never been off.
+    iom.setConnectionsOff(QStringList());
+    QVERIFY(iom.outputPatch(0, 1)->isPatched());
+    QCOMPARE(stub->transmitNetworks(), QStringList() << "172.18.0.0/20");
+    QVERIFY(iom.maySendFrom(QHostAddress("172.18.2.40")));
 }
 
 /* Review 10: "Transmit anyway" lifted the rig-network check and the show
@@ -2621,10 +2682,10 @@ void InputOutputMap_Test::everyRigCheckHoldsWithTheClosingFrameFirst()
     schoolLaptop();
     IOPluginStub *stub = namedStub(m_doc, "ArtNet", QStringList() << "127.0.0.1" << "10.4.12.7");
     const int Laser = 14;
-    enum Trigger { OverrideEnds, GateSwitchedOn, NetworksSet, TeachingOn };
+    enum Trigger { OverrideEnds, ConnectionOff, NetworksSet, TeachingOn };
     const QList<QPair<Trigger, const char *> > triggers = {
         { OverrideEnds, "Transmit anyway ended" },
-        { GateSwitchedOn, "the rig check switched on" },
+        { ConnectionOff, "its connection turned off" },
         { NetworksSet, "the rig networks set" },
         { TeachingOn, "Teaching holds real output" },
     };
@@ -2648,10 +2709,7 @@ void InputOutputMap_Test::everyRigCheckHoldsWithTheClosingFrameFirst()
                     iom.setRigNetworks(QStringList() << "172.18.0.0/20");
                     iom.setTransmitOverride(true);
                 break;
-                case GateSwitchedOn:
-                    iom.setTransmitGateEnabled(false);
-                    iom.setRigNetworks(QStringList() << "172.18.0.0/20");
-                break;
+                case ConnectionOff:
                 case NetworksSet:
                 case TeachingOn:
                 break;
@@ -2664,14 +2722,14 @@ void InputOutputMap_Test::everyRigCheckHoldsWithTheClosingFrameFirst()
             switch (t.first)
             {
                 case OverrideEnds: iom.setTransmitOverride(false); break;
-                case GateSwitchedOn: iom.setTransmitGateEnabled(true); break;
+                case ConnectionOff: iom.setConnectionsOff(QStringList() << "en0"); break;
                 case NetworksSet: iom.setRigNetworks(QStringList() << "172.18.0.0/20"); break;
                 case TeachingOn: iom.setTeachingHold(true); break;
             }
             held = iom.outputPatch(0, 0) != nullptr && iom.outputPatch(0, 0)->isHeld();
             last = uchar(stub->m_universe.at(512 + Laser));
             iom.setTeachingHold(false);
-            iom.setTransmitGateEnabled(true);
+            iom.setConnectionsOff(QStringList());
             iom.setRigNetworks(QStringList());
         }
         stub->m_holdLikeNetwork = false;
@@ -4427,10 +4485,16 @@ void InputOutputMap_Test::rigNetworkDecisionRefreshedOnChangeAndTick()
     iom.setTransmitOverride(false);
     QCOMPARE(stub->m_gateAllowed.value("10.4.12.7", true), false);
 
-    // The setting switched off on this machine
-    iom.setTransmitGateEnabled(false);
+    // The connection off, on this machine, on a network of the show's: not
+    // allowed, and loopback still is.
+    iom.setRigNetworks(QStringList() << "10.4.0.0/16");
     QCOMPARE(stub->m_gateAllowed.value("10.4.12.7", false), true);
-    iom.setTransmitGateEnabled(true);
+    iom.setConnectionsOff(QStringList() << "en0");
+    QCOMPARE(stub->m_gateAllowed.value("10.4.12.7", true), false);
+    QCOMPARE(stub->m_gateAllowed.value("127.0.0.1", false), true);
+    iom.setConnectionsOff(QStringList());
+    QCOMPARE(stub->m_gateAllowed.value("10.4.12.7", false), true);
+    iom.setRigNetworks(QStringList() << "172.18.0.0/20");
     QCOMPARE(stub->m_gateAllowed.value("10.4.12.7", true), false);
 
     // The tick, with nothing changed: still asked, and the answer kept

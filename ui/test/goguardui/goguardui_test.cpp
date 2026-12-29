@@ -25,6 +25,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <QScopeGuard>
 #include <QToolButton>
 #include <QStatusBar>
 #include <QTabWidget>
@@ -301,6 +302,15 @@ void GoGuardUi_Test::backIsHeldTheStopNever()
 void GoGuardUi_Test::theSettingChangesTheWindow()
 {
     ShowControl *sc = m_app->doc()->showControl();
+    // The show's: to read in Operate, to change in Design.
+    {
+        AppSettings dlg(m_app);
+        QDoubleSpinBox *spin = dlg.findChild<QDoubleSpinBox *>(QStringLiteral("settingsGoGuard"));
+        QVERIFY(spin != nullptr && !spin->isEnabled());
+        dlg.reject();
+    }
+    m_app->doc()->setMode(Doc::Design);
+    auto operate = qScopeGuard([this]() { m_app->doc()->setMode(Doc::Operate); });
     {
         AppSettings dlg(m_app);
         QDoubleSpinBox *spin = dlg.findChild<QDoubleSpinBox *>(QStringLiteral("settingsGoGuard"));
@@ -310,7 +320,9 @@ void GoGuardUi_Test::theSettingChangesTheWindow()
         dlg.accept();
     }
     QCOMPARE(sc->goGuardMs(), 2500);
-    QCOMPARE(QSettings().value(App::goGuardSettingKey()).toInt(), 2500);
+    // The show's, not this computer's (the owner, 2026-12-28).
+    QVERIFY(m_app->doc()->isModified());
+    QVERIFY(!QSettings().contains(App::goGuardSettingKey()));
     {
         AppSettings dlg(m_app);
         QDoubleSpinBox *spin = dlg.findChild<QDoubleSpinBox *>(QStringLiteral("settingsGoGuard"));
@@ -321,6 +333,7 @@ void GoGuardUi_Test::theSettingChangesTheWindow()
     }
     QCOMPARE(sc->goGuardMs(), 0);
     // Off: two GOs a moment apart both play.
+    m_app->doc()->setMode(Doc::Operate);
     Doc *doc = m_app->doc();
     sc->setGuardClock([this]() { return m_now; });
     Chaser *list = qobject_cast<Chaser *>(doc->function(doc->showTree()->cueList(m_list)->chaser));
@@ -333,7 +346,7 @@ void GoGuardUi_Test::theSettingChangesTheWindow()
     m_app->m_cueGoAction->trigger();
     QTRY_VERIFY_WITH_TIMEOUT(list->currentStepIndex() == 1, 3000);
     doc->masterTimer()->stopAllFunctions();
-    m_app->setGoGuardMs(ShowControl::defaultGoGuardMs());
+    sc->setShowGoGuardMs(ShowControl::defaultGoGuardMs());
     QCOMPARE(sc->goGuardMs(), 1000);
 }
 
@@ -501,9 +514,9 @@ void GoGuardUi_Test::pictures()
 
     AppSettings dlg(m_app);
     dlg.show();
-    dlg.showPage(QStringLiteral("running"));
+    dlg.showPage(QStringLiteral("show"));
     settle(150);
-    QVERIFY(dlg.grab().save(dir + QStringLiteral("/goguard-settings-running.png")));
+    QVERIFY(dlg.grab().save(dir + QStringLiteral("/goguard-settings-show.png")));
 }
 
 int main(int argc, char **argv)

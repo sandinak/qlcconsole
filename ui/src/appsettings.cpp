@@ -39,6 +39,7 @@
 #include "settingssidebar.h"
 #include "systemtuningpage.h"
 #include "showoperate.h"
+#include "treefold.h"
 #include "outputrulekeeper.h"
 #include "teachingsettings.h"
 #include "inputoutputmap.h"
@@ -66,17 +67,18 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     buildFrame();
 
     addGroup(KApp, tr("qlcconsole"));
+    buildApp();
     buildAppearance();
-    buildStarting();
     buildEditing();
-    buildRunning();
     buildAi();
     addGroup(KComputer, tr("This Computer"));
+    buildComputer();
     buildPerformance();
     buildNetwork();
     buildSurfaces();
     buildUpdates();
     addGroup(KShow, tr("This Show"));
+    buildShow();
     buildOperate();
     buildOutput();
     buildShowNetwork();
@@ -87,8 +89,9 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     layOutPages();
 
     bindLevels();
+    updateSections();
     refresh();
-    showPage(QStringLiteral("appearance"));
+    showPage(KApp);
 
     /* A page also changes from outside: a phone, a board, the Run tab. */
     Doc *doc = m_app->doc();
@@ -134,8 +137,13 @@ void AppSettings::buildFrame()
     m_changedOnly->setAutoDefault(false);
     m_changedOnly->setToolTip(tr("Every setting that is off its default, from every page. For this show's "
                                  "settings the default is how a new show starts."));
-    left->addWidget(m_changedOnly, 0, Qt::AlignLeft);
     m_sidebar = new SettingsSidebar(this);
+    QHBoxLayout *over = new QHBoxLayout();
+    over->addWidget(m_changedOnly);
+    over->addStretch(1);
+    over->addWidget(new TreeFoldButtons(m_sidebar, this, [this]() { m_sidebar->unfoldAll(); },
+                                        [this]() { m_sidebar->foldAll(); }));
+    left->addLayout(over);
     left->addWidget(m_sidebar, 1);
 
     QWidget *host = new QWidget(this);
@@ -179,23 +187,31 @@ void AppSettings::addGroup(const QString &id, const QString &title)
 {
     m_group = id;
     m_groups << qMakePair(id, title);
+    addPage(id, title);
 }
 
 void AppSettings::layOutPages()
 {
-    /* Alphabetical under each heading, in the language it is read in (the
+    /* Alphabetical under each top, in the language it is read in (the
        owner, 2026-12-27). */
     QList<PageEntry> sorted;
     for (const auto &g : std::as_const(m_groups))
     {
         QList<PageEntry> here;
+        PageEntry top;
         for (const PageEntry &e : std::as_const(m_pages))
-            if (e.group == g.first)
+        {
+            if (e.id == g.first)
+                top = e;
+            else if (e.group == g.first)
                 here << e;
+        }
         std::stable_sort(here.begin(), here.end(), [](const PageEntry &a, const PageEntry &b) {
             return QString::localeAwareCompare(a.title, b.title) < 0;
         });
         m_sidebar->addHeading(g.first, g.second);
+        m_pageLayout->addWidget(top.frame);
+        sorted << top;
         for (const PageEntry &e : std::as_const(here))
         {
             m_sidebar->addPage(e.id, e.title);
@@ -237,6 +253,7 @@ SettingsPage *AppSettings::addPage(const QString &id, const QString &title, Sett
     col->addWidget(e.page);
     m_pages << e;
     connect(e.page, &SettingsPage::changedCountChanged, this, &AppSettings::updateChanged);
+    connect(e.page, &SettingsPage::sectionsChanged, this, &AppSettings::updateSections);
     return e.page;
 }
 
@@ -277,18 +294,57 @@ QString AppSettings::pageTitle(const QString &id) const
     return QString();
 }
 
-void AppSettings::showPage(const QString &id)
+void AppSettings::showPage(const QString &id, const QString &section)
 {
     if (page(id) == nullptr)
         return;
+    const bool another = id != currentPage();
     m_lastPage = id;
+    m_section = section;
     {
         const QSignalBlocker search(m_search), changed(m_changedOnly), pages(m_sidebar);
         m_search->clear();
         m_changedOnly->setChecked(false);
-        m_sidebar->setCurrentPage(id);
+        m_sidebar->setCurrentPage(id, section);
     }
-    updateView();
+    // A section of the page in front is scrolled to from where it is.
+    if (another || section.isEmpty())
+        updateView();
+    showPickedSection();
+}
+
+void AppSettings::showPickedSection()
+{
+    SettingsSection *picked = nullptr;
+    for (const PageEntry &e : std::as_const(m_pages))
+        for (SettingsSection *s : e.page->findChildren<SettingsSection *>())
+        {
+            const bool on = !m_section.isEmpty() && s->objectName() == m_section && e.id == currentPage();
+            s->setPicked(on);
+            if (on)
+                picked = s;
+        }
+    if (picked == nullptr)
+        return;
+    // The page's rows have their places before it is scrolled to one.
+    QWidget *host = m_scroll->widget();
+    for (QWidget *w = picked; w != nullptr && w != host; w = w->parentWidget())
+        if (w->parentWidget() != nullptr && w->parentWidget()->layout() != nullptr)
+            w->parentWidget()->layout()->activate();
+    host->layout()->activate();
+    host->adjustSize();
+    m_scroll->verticalScrollBar()->setValue(picked->mapTo(host, QPoint(0, 0)).y() - 6);
+}
+
+void AppSettings::updateSections()
+{
+    for (const PageEntry &e : std::as_const(m_pages))
+    {
+        QList<SettingsSidebar::Section> list;
+        for (const SettingsSection *s : e.page->sections())
+            list << SettingsSidebar::Section{ s->objectName(), s->title(), s->isAdvanced() };
+        m_sidebar->setSections(e.id, list);
+    }
 }
 
 QString AppSettings::currentPage() const
@@ -330,8 +386,10 @@ void AppSettings::updateView()
     {
         // A search is of every page: none is the one in front.
         const QSignalBlocker blocker(m_sidebar);
-        m_sidebar->setCurrentPage(one ? m_lastPage : QString());
+        m_sidebar->setCurrentPage(one ? m_lastPage : QString(), m_section);
     }
+    if (!one)
+        showPickedSection();            // no box is picked in a search
     m_nothing->setVisible(!one && found == 0);
     m_nothing->setText(words.isEmpty() ? tr("Every setting is at its default.")
                                        : tr("No setting matches “%1”.").arg(words));

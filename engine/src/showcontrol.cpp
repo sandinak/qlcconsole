@@ -43,6 +43,7 @@
 #include "controlmap.h"
 
 #define KXMLQLCShowControlMainCueList QStringLiteral("MainCueList")
+#define KXMLQLCShowControlGoGuard QStringLiteral("GoGuard")
 #define KXMLQLCShowControlOut QStringLiteral("Out")
 
 ShowControl::ShowControl(Doc *doc, QObject *parent)
@@ -474,18 +475,42 @@ bool ShowControl::admitDirect(quint32 chaserId, Command command, Route route)
 int ShowControl::goGuardMs() const
 {
     QMutexLocker lock(&m_guardMutex);
-    return m_goGuardMs;
+    return guardMs();
 }
 
 void ShowControl::setGoGuardMs(int ms)
 {
     QMutexLocker lock(&m_guardMutex);
     m_goGuardMs = qBound(0, ms, maxGoGuardMs());
-    if (m_goGuardMs == 0)
-    {
-        m_guardMarks.clear();
-        m_goPresses.clear();
-    }
+    guardChanged();
+}
+
+void ShowControl::setShowGoGuardMs(int ms)
+{
+    QMutexLocker lock(&m_guardMutex);
+    m_showGoGuardMs = qBound(0, ms, maxGoGuardMs());
+    m_goGuardFromComputer = false;
+    guardChanged();
+}
+
+void ShowControl::setGoGuardFromComputer(bool on)
+{
+    QMutexLocker lock(&m_guardMutex);
+    m_goGuardFromComputer = on;
+}
+
+bool ShowControl::goGuardFromComputer() const
+{
+    QMutexLocker lock(&m_guardMutex);
+    return m_goGuardFromComputer;
+}
+
+void ShowControl::guardChanged()
+{
+    if (guardMs() > 0)
+        return;
+    m_guardMarks.clear();
+    m_goPresses.clear();
 }
 
 void ShowControl::setGuardClock(const GuardClock &clock)
@@ -555,7 +580,7 @@ bool ShowControl::holds(const Request &request, Route route, QString *text, quin
     {
         QMutexLocker lock(&m_guardMutex);
         // A GO is counted even with no window open (rule 7).
-        if (m_goGuardMs <= 0 || (m_guardMarks.isEmpty() && request.command != Go))
+        if (guardMs() <= 0 || (m_guardMarks.isEmpty() && request.command != Go))
             return false;
     }
     // Rule 4: the list it is for, as execute() finds it.
@@ -606,7 +631,7 @@ bool ShowControl::holds(const Request &request, Route route, QString *text, quin
         return true;
     }
     // Capped at the setting, whatever the pair (rules 1 and 3).
-    if (ago < 0 || ago >= m_goGuardMs)
+    if (ago < 0 || ago >= guardMs())
         return false;
     QString starting;
     if (request.command == Go && it->command == Go)
@@ -656,7 +681,7 @@ void ShowControl::markTaken(quint32 chaserId, Command command, int step, int fro
         m_heldText.clear();
         return;
     }
-    if (!isGuarded(command) || route == RouteTimecode || m_goGuardMs <= 0 || chaserId == UINT_MAX)
+    if (!isGuarded(command) || route == RouteTimecode || guardMs() <= 0 || chaserId == UINT_MAX)
         return;
     // Rule 7: a Back or a Stop ends anyone's catching up.
     if (command != Go)
@@ -1524,8 +1549,10 @@ void ShowControl::reset()
     m_stoppedAt.clear();
     m_workAt.clear();
     m_out = OutSettings();
-    // Another show: no window carries over (the window itself is Settings').
+    // Another show: no window carries over, nor how long this one's is.
     QMutexLocker lock(&m_guardMutex);
+    m_showGoGuardMs = -1;
+    m_goGuardFromComputer = false;
     m_guardMarks.clear();
     m_heldAt = -1;
     m_heldText.clear();
@@ -1672,6 +1699,9 @@ bool ShowControl::loadXML(QXmlStreamReader &root)
     bool ok = false;
     const quint32 id = root.attributes().value(KXMLQLCShowControlMainCueList).toString().toUInt(&ok);
     m_mainCueList = ok ? id : UINT_MAX;
+    const int guard = root.attributes().value(KXMLQLCShowControlGoGuard).toString().toInt(&ok);
+    if (ok)
+        setShowGoGuardMs(guard);
     OutSettings out;
     while (root.readNextStartElement())
     {
@@ -1701,11 +1731,19 @@ bool ShowControl::loadXML(QXmlStreamReader &root)
 
 bool ShowControl::saveXML(QXmlStreamWriter *doc) const
 {
-    if (m_mainCueList == UINT_MAX && m_out == OutSettings())
+    int guard = -1;
+    {
+        QMutexLocker lock(&m_guardMutex);
+        if (m_showGoGuardMs >= 0 || (m_goGuardMs >= 0 && !m_goGuardFromComputer))
+            guard = guardMs();
+    }
+    if (m_mainCueList == UINT_MAX && m_out == OutSettings() && guard < 0)
         return true;
     doc->writeStartElement(KXMLQLCShowControl);
     if (m_mainCueList != UINT_MAX)
         doc->writeAttribute(KXMLQLCShowControlMainCueList, QString::number(m_mainCueList));
+    if (guard >= 0)
+        doc->writeAttribute(KXMLQLCShowControlGoGuard, QString::number(guard));
     if (!(m_out == OutSettings()))
     {
         doc->writeStartElement(KXMLQLCShowControlOut);

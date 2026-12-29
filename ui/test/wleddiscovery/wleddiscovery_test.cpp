@@ -367,7 +367,6 @@ void WledDiscovery_Test::onlyRigNetworksAreAskedWhileTheGateHolds()
     WledDiscovery found(m_doc);
     QVERIFY(found.mayAskFrom(QHostAddress("10.4.12.7")));          // no rig networks: anywhere
     m_doc->inputOutputMap()->setRigNetworks({ "172.18.2.0/24" });
-    m_doc->inputOutputMap()->setTransmitGateEnabled(true);
     QVERIFY(m_doc->inputOutputMap()->transmitGateActive());
     QVERIFY(found.mayAskFrom(QHostAddress("172.18.2.101")));
     QVERIFY(!found.mayAskFrom(QHostAddress("10.4.12.7")));        // the school's network

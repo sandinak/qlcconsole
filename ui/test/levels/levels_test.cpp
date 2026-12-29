@@ -1411,7 +1411,7 @@ void Levels_Test::theL3RowsGreyAndSayTheirLevel()
         QVERIFY(dlg.findChild<QWidget *>(QStringLiteral("settingsUnitsCombo"))->isEnabled());
         // The web pages are Connections' level, wherever they are set.
         QVERIFY(!dlg.findChild<QWidget *>(QStringLiteral("settingsWebPages"))->isEnabled());
-        QVERIFY(dlg.findChild<QWidget *>(QStringLiteral("settingsRigNetworkOnly"))->isEnabled());
+        QVERIFY(dlg.findChild<QWidget *>(QStringLiteral("settingsSendOn"))->isEnabled());
     }
 
     // The footer's and Show Review's fixes: a hidden place says its level.

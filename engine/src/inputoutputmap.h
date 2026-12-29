@@ -21,6 +21,7 @@
 #define INPUTOUTPUTMAP_H
 
 #include <QSharedPointer>
+#include <QHostAddress>
 #include "qlcengine_export.h"
 #include <QObject>
 #include <QSet>
@@ -879,6 +880,12 @@ public:
      * discovery polls. They keep the decision cached per line or device and
      * work it out again when the list changes and on the retry tick, so the
      * send path only reads a flag.
+     *
+     * One more thing holds output (the owner, 2026-12-28: "just enable
+     * output per computer interface and then set the network in the
+     * showfile"): a connection of this computer that sends no DMX
+     * (connectionsOff()), whatever network it is on and whether or not the
+     * show has rig networks.
      */
     QStringList rigNetworks() const;
 
@@ -890,18 +897,27 @@ public:
      *  Network values of its network patches (open, held, offline). */
     QStringList suggestedRigNetworks() const;
 
-    /** "Only transmit on rig networks" (a preference of this machine,
-     *  default on). Re-applies the gate. */
-    bool transmitGateEnabled() const;
-    void setTransmitGateEnabled(bool enable);
+    /** The connections (interfaces, "en1") this computer sends no DMX on: a
+     *  preference of this machine, none by default. Kept by name, for the
+     *  address there comes and goes. Re-applies the gate. */
+    QStringList connectionsOff() const;
+    void setConnectionsOff(const QStringList &interfaces);
 
-    /** "Transmit anyway, this session": lifts the gate until the app quits
-     *  or another show is opened. Never saved. */
+    /** May something be sent from local address @p local: its connection
+     *  sends DMX, and it is on a rig network while those are checked */
+    bool maySendFrom(const QHostAddress &local) const;
+
+    /** "Transmit anyway, this session": lifts the check of the networks (not
+     *  a connection that is off) until the app quits or another show is
+     *  opened. Never saved. */
     bool transmitOverride() const;
     void setTransmitOverride(bool override);
 
-    /** Enabled, not overridden, and the show has rig networks */
+    /** Something may be held: the show has rig networks and that check
+     *  isn't lifted, a connection is off, or Teaching holds */
     bool transmitGateActive() const;
+    /** The rig network check alone is on (rig networks set, not lifted) */
+    bool rigGateActive() const;
 
     /** Why a patch on @p lineName with @p params may not transmit right now,
      *  or empty when it may (or is not network output at all). */
@@ -916,13 +932,13 @@ public:
             Clear,          //!< nothing to say: no network output, or all allowed
             NotSet,         //!< network output, but the show has no rig networks
             Held,           //!< network output is being held
-            Off,            //!< the check is switched off on this machine
             Overridden      //!< "Transmit anyway, this session"
         };
         State state = Clear;
         bool teaching = false;         //!< Teaching mode is holding real output
         bool rehearsal = false;        //!< ...because a rehearsal runs (Rehearse), not the show's Teaching
         int held = 0;                   //!< network output patches held
+        int heldByConnection = 0;       //!< ...of them, on a connection that is off
         int networkOutputs = 0;         //!< network output patches in all
         QStringList networks;           //!< the rig networks
         QStringList connected;          //!< "en0 10.4.12.7", this machine's own
@@ -955,12 +971,16 @@ signals:
     void transmitGateChanged();
 
 private:
-    /** The rig network check alone is on (rig networks set, not lifted) */
-    bool rigGateActive() const;
+    /** transmitHoldReason(), and in @p byConnection whether it is for a
+     *  connection that is off */
+    QString transmitHold(const QString &lineName, const QMap<QString, QVariant> &params,
+                         const QLCIOPlugin *plugin, bool *byConnection) const;
+    /** Which addresses the connections that are off have now */
+    void readAddressesOff();
     /** Hold output patch @p index of @p universe (open or not) */
     void holdOutputPatch(quint32 universe, int index, QLCIOPlugin *plugin,
                          const QString &uid, quint32 savedLine,
-                         const QString &network, const QString &reason);
+                         const QString &network, const QString &reason, bool byConnection);
     /** Push the effective network list into every loaded plugin, and have
      *  each work its cached per-line decisions out again */
     void pushTransmitNetworks();
@@ -979,7 +999,8 @@ private:
     void noteTransmitGateStatus();
 
     QStringList m_rigNetworks;
-    bool m_transmitGateEnabled = true;
+    QStringList m_connectionsOff;
+    QList<QHostAddress> m_addressesOff;
     /** Either of the two below (what the gate reads) */
     bool m_teachingHold = false;
     bool m_teachingShowHold = false;

@@ -1020,11 +1020,13 @@ bool InputOutputMap::patchOutput(quint32 universe, const QString &pluginName,
             if (NetworkRoute::isAddressIdentity(lineName) == false && index < uni->outputPatchesCount()
                 && uni->outputPatch(index) != NULL)
                 lineParams = uni->outputPatch(index)->getPluginParameters();
-            const QString reason = transmitHoldReason(lineName, lineParams, plugin);
+            readAddressesOff();
+            bool byConnection = false;
+            const QString reason = transmitHold(lineName, lineParams, plugin, &byConnection);
             if (reason.isEmpty() == false && lineName.isEmpty() == false)
             {
                 holdOutputPatch(universe, index, plugin, lineName, output,
-                                NetworkRoute::networkForLine(lineName), reason);
+                                NetworkRoute::networkForLine(lineName), reason, byConnection);
                 for (auto it = params.constBegin(); it != params.constEnd(); ++it)
                     if (OutputPatch *hop = m_universeArray.at(universe)->outputPatch(index))
                         hop->setPluginParameter(it.key(), it.value());
@@ -1340,8 +1342,9 @@ void InputOutputMap::loadPatch(quint32 universe, const Universe::OfflinePatch &p
         case Universe::OutputPatchTag:
         {
             const int index = uni->outputPatchesCount();
+            bool byConnection = false;
             const QString holdReason = line < 0 ? QString()
-                    : transmitHoldReason(plugin->outputs().value(line), patch.params, plugin);
+                    : transmitHold(plugin->outputs().value(line), patch.params, plugin, &byConnection);
             if (line < 0)
             {
                 QMutexLocker locker(&m_universeMutex);
@@ -1359,12 +1362,12 @@ void InputOutputMap::loadPatch(quint32 universe, const Universe::OfflinePatch &p
             }
             else if (holdReason.isEmpty() == false)
             {
-                /* It resolves, but not to a rig network: keep it exactly as
-                   saved (identity, line, network), unopened. */
+                /* It resolves, but not to somewhere it may be sent: keep it
+                   exactly as saved (identity, line, network), unopened. */
                 QMutexLocker locker(&m_universeMutex);
                 holdOutputPatch(universe, index, plugin,
                                 hasIdentity ? patch.uid : plugin->outputs().value(line),
-                                patch.line, patch.network, holdReason);
+                                patch.line, patch.network, holdReason, byConnection);
             }
             else
             {
@@ -1516,11 +1519,12 @@ int InputOutputMap::retryOfflinePatches()
                     op->setHeldReason(why);
                     continue;
                 }
+                bool byConnection = false;
                 const QString reason = plugin == NULL ? QString()
-                        : transmitHoldReason(plugin->outputs().value(line), params, plugin);
+                        : transmitHold(plugin->outputs().value(line), params, plugin, &byConnection);
                 if (reason.isEmpty() == false)
                 {
-                    op->setHeldReason(reason);
+                    op->setHeldReason(reason, byConnection);
                     continue;
                 }
                 qDebug() << "[IOMAP] universe" << i + 1 << "output" << op->outputName()
@@ -1763,17 +1767,39 @@ QStringList InputOutputMap::suggestedRigNetworks() const
     return out;
 }
 
-bool InputOutputMap::transmitGateEnabled() const
+QStringList InputOutputMap::connectionsOff() const
 {
-    return m_transmitGateEnabled;
+    return m_connectionsOff;
 }
 
-void InputOutputMap::setTransmitGateEnabled(bool enable)
+void InputOutputMap::setConnectionsOff(const QStringList &interfaces)
 {
-    if (enable == m_transmitGateEnabled)
+    QStringList list = interfaces;
+    list.removeAll(QString());
+    list.removeDuplicates();
+    list.sort();
+    if (list == m_connectionsOff)
         return;
-    m_transmitGateEnabled = enable;
+    qDebug() << "[IOMAP] connections that send no DMX:" << list;
+    m_connectionsOff = list;
     reapplyTransmitGate();
+}
+
+void InputOutputMap::readAddressesOff()
+{
+    m_addressesOff.clear();
+    if (m_connectionsOff.isEmpty())
+        return;
+    foreach (const NetworkRoute::LocalAddress &la, NetworkRoute::localAddresses())
+        if (la.ip.isLoopback() == false && m_connectionsOff.contains(la.iface))
+            m_addressesOff << la.ip;
+}
+
+bool InputOutputMap::maySendFrom(const QHostAddress &local) const
+{
+    if (m_addressesOff.contains(local))
+        return false;
+    return (rigGateActive() || m_teachingHold) == false || RigNetwork::contains(m_rigNetworks, local);
 }
 
 bool InputOutputMap::transmitOverride() const
@@ -1792,12 +1818,12 @@ void InputOutputMap::setTransmitOverride(bool override)
 
 bool InputOutputMap::rigGateActive() const
 {
-    return m_transmitGateEnabled && m_transmitOverride == false && m_rigNetworks.isEmpty() == false;
+    return m_transmitOverride == false && m_rigNetworks.isEmpty() == false;
 }
 
 bool InputOutputMap::transmitGateActive() const
 {
-    return rigGateActive() || m_teachingHold;
+    return rigGateActive() || m_teachingHold || m_connectionsOff.isEmpty() == false;
 }
 
 void InputOutputMap::setTeachingHold(bool hold)
@@ -1866,6 +1892,14 @@ QString InputOutputMap::transmitHoldReason(const QString &lineName,
                                            const QMap<QString, QVariant> &params,
                                            const QLCIOPlugin *plugin) const
 {
+    bool byConnection = false;
+    return transmitHold(lineName, params, plugin, &byConnection);
+}
+
+QString InputOutputMap::transmitHold(const QString &lineName, const QMap<QString, QVariant> &params,
+                                     const QLCIOPlugin *plugin, bool *byConnection) const
+{
+    *byConnection = false;
     if (transmitGateActive() == false)
         return QString();
 
@@ -1876,15 +1910,25 @@ QString InputOutputMap::transmitHoldReason(const QString &lineName,
         return m_teachingShowHold
             ? tr("Teaching mode holds real output (Settings \342\226\270 Teaching allows it)")
             : tr("Rehearse holds real output until the rehearsal ends");
-    if (rigGateActive() == false)
+    const bool networks = rigGateActive();
+    if (networks == false && m_connectionsOff.isEmpty())
         return QString();
+    auto connectionOff = [this, byConnection](const QHostAddress &from) {
+        if (m_addressesOff.contains(from) == false)
+            return QString();
+        *byConnection = true;
+        return tr("Send DMX is off for %1 on this computer").arg(NetworkRoute::describeLine(from.toString()));
+    };
 
     /* A line named after a local address (Art-Net, E1.31, OSC): it sends
        from that address. */
     if (NetworkRoute::isAddressIdentity(lineName))
     {
         const QHostAddress ip(lineName.trimmed());
-        if (ip.isLoopback() || RigNetwork::contains(m_rigNetworks, ip))
+        const QString off = connectionOff(ip);
+        if (off.isEmpty() == false)
+            return off;
+        if (networks == false || ip.isLoopback() || RigNetwork::contains(m_rigNetworks, ip))
             return QString();
         return tr("%1 is not on the rig network").arg(NetworkRoute::describeLine(lineName));
     }
@@ -1896,14 +1940,19 @@ QString InputOutputMap::transmitHoldReason(const QString &lineName,
     {
         const QHostAddress ip(target);
         if (ip.isNull() || ip.protocol() != QAbstractSocket::IPv4Protocol)
-            return tr("%1 is a name, not an address: it cannot be checked "
-                      "against the rig network").arg(target);
+            return networks ? tr("%1 is a name, not an address: it cannot be checked "
+                                 "against the rig network").arg(target)
+                            : tr("%1 is a name, not an address: it cannot be checked which connection "
+                                 "it goes out on").arg(target);
         if (ip.isLoopback())
             continue;
         const QHostAddress src = NetworkRoute::sourceFor(ip);
         if (src.isNull())
             return tr("nothing on this machine reaches %1").arg(target);
-        if (src.isLoopback() == false && RigNetwork::contains(m_rigNetworks, src) == false)
+        const QString off = connectionOff(src);
+        if (off.isEmpty() == false)
+            return off;
+        if (networks && src.isLoopback() == false && RigNetwork::contains(m_rigNetworks, src) == false)
             return tr("%1 would be reached through %2, not on the rig network")
                     .arg(target, NetworkRoute::describeLine(src.toString()));
     }
@@ -1912,14 +1961,14 @@ QString InputOutputMap::transmitHoldReason(const QString &lineName,
 
 void InputOutputMap::holdOutputPatch(quint32 universe, int index, QLCIOPlugin *plugin,
                                      const QString &uid, quint32 savedLine,
-                                     const QString &network, const QString &reason)
+                                     const QString &network, const QString &reason, bool byConnection)
 {
     // The caller holds m_universeMutex.
     Universe *uni = m_universeArray.at(universe);
     if (uni->setOutputPatchPending(plugin, uid, index, savedLine, network) == false)
         return;
     if (OutputPatch *op = uni->outputPatch(index))
-        op->setHeldReason(reason);
+        op->setHeldReason(reason, byConnection);
     qWarning() << "[IOMAP] universe" << universe + 1 << "output held, nothing sent:" << reason;
 }
 
@@ -1932,7 +1981,20 @@ void InputOutputMap::pushTransmitNetworks()
        otherwise (the reconnect tick, a line reopened) they are asked to
        look again, which catches an address or route that moved (DHCP,
        VPN, Wi-Fi) without the networks changing. */
-    const QStringList effective = rigGateActive() ? m_rigNetworks : QStringList();
+    QStringList effective = rigGateActive() ? m_rigNetworks : QStringList();
+    if (m_connectionsOff.isEmpty() == false)
+    {
+        /* Two connections may be on one network, and one of them off: the
+           addresses themselves, each a network of one. Loopback is always
+           allowed; in the list, a computer with nothing else left is held
+           rather than free. */
+        QStringList from(QStringLiteral("127.0.0.0/8"));
+        foreach (const NetworkRoute::LocalAddress &la, NetworkRoute::localAddresses())
+            if (la.ip.isLoopback() == false && m_addressesOff.contains(la.ip) == false
+                && (effective.isEmpty() || RigNetwork::contains(effective, la.ip)))
+                from << la.ip.toString() + QStringLiteral("/32");
+        effective = from;
+    }
     foreach (QLCIOPlugin *plugin, m_doc->ioPluginCache()->plugins())
         if (plugin != NULL && plugin->setTransmitNetworks(effective) == false)
             plugin->refreshTransmitGate();
@@ -1944,6 +2006,7 @@ int InputOutputMap::applyTransmitGate()
        its closing frame (OutputPatch::closeLine()) -- and only then are
        the plugins told the networks: a plugin's own transmit hold (Art-Net,
        E1.31, WLED) would drop that frame, and the node keep the laser on. */
+    readAddressesOff();
     const bool active = transmitGateActive();
     int held = 0;
     IODeferral io;      // closing frames and closes after the claim
@@ -1969,13 +2032,14 @@ int InputOutputMap::applyTransmitGate()
             const QString lineName = op->outputName();
             const QMap<QString, QVariant> params = NetworkRoute::isAddressIdentity(lineName)
                     ? QMap<QString, QVariant>() : op->getPluginParameters();
-            const QString reason = transmitHoldReason(lineName, params, op->plugin());
+            bool byConnection = false;
+            const QString reason = transmitHold(lineName, params, op->plugin(), &byConnection);
             if (reason.isEmpty())
                 continue;
 
             QMutexLocker locker(&m_universeMutex);
             holdOutputPatch(u, o, op->plugin(), lineName, op->output(),
-                            NetworkRoute::networkForLine(lineName), reason);
+                            NetworkRoute::networkForLine(lineName), reason, byConnection);
             held++;
         }
     }
@@ -2039,6 +2103,7 @@ InputOutputMap::TransmitGateStatus InputOutputMap::transmitGateStatus() const
             if (op->isHeld())
             {
                 st.held++;
+                st.heldByConnection += op->heldByConnection() ? 1 : 0;
                 st.reasons << tr("Universe %1 (%2): %3").arg(u + 1).arg(uni->name(), op->heldReason());
             }
         }
@@ -2048,8 +2113,8 @@ InputOutputMap::TransmitGateStatus InputOutputMap::transmitGateStatus() const
         st.state = TransmitGateStatus::Clear;
     else if (m_teachingHold && st.held > 0)
         st.state = TransmitGateStatus::Held;
-    else if (m_transmitGateEnabled == false)
-        st.state = TransmitGateStatus::Off;
+    else if (st.heldByConnection > 0)
+        st.state = TransmitGateStatus::Held;        // "Transmit anyway" doesn't let these out
     else if (m_transmitOverride)
         st.state = TransmitGateStatus::Overridden;
     else if (m_rigNetworks.isEmpty())

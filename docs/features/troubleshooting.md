@@ -138,7 +138,9 @@ sACN, OSC and WLED output is held — kept, and nothing sent — rather than
 put on whatever network it is on. The footer names the show's networks and
 where this computer is connected. Join the show network and it resumes by
 itself; if it *is* on the show network, click the footer and check the
-show's rig networks in **Settings ▸ Show Network**. See
+show's rig networks in **Settings ▸ Show Network**. If the footer says **"Send
+DMX is off for its connection"**, turn that connection back on in **Settings ▸
+Network ▸ Send DMX on**. See
 [Only transmit on the rig network](connections.md#only-transmit-on-the-rig-network).
 
 **A new Art-Net node doesn't show up, or shows amber "set its IP".** It's

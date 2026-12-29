@@ -635,7 +635,7 @@ App::~App()
 
 void App::startup(const QString &cliWorkspaceFile)
 {
-    // -o always wins; else the last show, if Settings ▸ Starting & Saving asks for it
+    // -o always wins; else the last show, if Settings ▸ qlcconsole asks for it
     // (never under the offscreen/minimal test platforms; Shift skips it).
     QString lastNotFound;
     const QString platform = QGuiApplication::platformName();
@@ -1535,10 +1535,9 @@ void App::init()
 
     m_videoProvider = new VideoProvider(m_doc, this);
 
-    // The rig network transmit gate is this machine's choice: on unless
-    // turned off in Settings. (The networks themselves come with the show.)
-    m_doc->inputOutputMap()->setTransmitGateEnabled(
-            QSettings().value(rigNetworkGateSettingKey(), true).toBool());
+    // Which of its connections send DMX is this machine's choice: every one
+    // unless turned off in Settings. (The networks come with the show.)
+    m_doc->inputOutputMap()->setConnectionsOff(QSettings().value(connectionsOffSettingKey()).toStringList());
 
     // Initialize status bar
     initStatusBar();
@@ -2867,8 +2866,9 @@ void App::updateOutputReadiness()
         summaryParts << tr("%1 universe%2 patched to a line this machine doesn't have")
                             .arg(rangeCount).arg(rangeCount == 1 ? QString() : "s");
     if (heldUniverses.isEmpty() == false)
-        summaryParts << tr("%n universe(s) held — not on the rig network", "",
-                           heldUniverses.count());
+        summaryParts << (m_doc->inputOutputMap()->transmitGateStatus().heldByConnection > 0
+            ? tr("%n universe(s) held — Send DMX is off for its connection", "", heldUniverses.count())
+            : tr("%n universe(s) held — not on the rig network", "", heldUniverses.count()));
 
     // Registered into ShowStatus rather than written straight to the footer
     // -- see showstatus.h. items carries the per-universe breakdown as an
@@ -4015,7 +4015,7 @@ void App::initActions()
                                          [this]() { return m_controlBlindAction != NULL && m_controlBlindAction->isChecked(); });
     connect(m_controlBlindAction, &QAction::toggled, m_doc->controlMap(), &ControlMap::refreshLamps);
     /* The double-GO guard (board Q233; its rules at ShowControl::run()):
-       this computer's window, from Settings ▸ Appearance. A
+       this computer's window, for a show that doesn't say its own. A
        hold shows on the footer's Next chip at once, not at the next poll. */
     m_doc->showControl()->setGoGuardMs(goGuardMs());
     /* The Blackout key guard (board Q369): every board key's Blackout held
@@ -5081,7 +5081,7 @@ void App::offerQlcPlusSettings()
 
     const QString question = tr("QLC+ 4's settings are on this computer:\n%1\n\n"
         "Bring them over to qlcconsole? QLC+ itself is not changed, and a setting "
-        "qlcconsole already has is kept. You can do this later in Settings ▸ Starting & Saving.")
+        "qlcconsole already has is kept. You can do this later in Settings ▸ qlcconsole.")
         .arg(LegacySettings::describe(plan));
     const bool yes = (m_startupWindow != NULL)
             ? m_startupWindow->askYesNo(question)
@@ -5352,6 +5352,9 @@ bool App::newFromTemplate(const QString &resource)
     if (ShowLevel::instance()->level() == ShowLevel::Student
         && (m_doc->teachingSettings() == nullptr || !m_doc->teachingSettings()->enabled()))
         ShowLevel::instance()->setLevel(ShowLevel::Standard);
+
+    // A new show like any other: it keeps its own double-GO guard when saved.
+    m_doc->showControl()->setGoGuardFromComputer(false);
 
     /* Untitled: Save asks where, and no venue file goes beside the copy. */
     setFileName(QString());
@@ -8933,13 +8936,6 @@ int App::goGuardMs()
 {
     return qBound(0, QSettings().value(goGuardSettingKey(), ShowControl::defaultGoGuardMs()).toInt(),
                   ShowControl::maxGoGuardMs());
-}
-
-void App::setGoGuardMs(int ms)
-{
-    QSettings().setValue(goGuardSettingKey(), qBound(0, ms, ShowControl::maxGoGuardMs()));
-    if (m_doc != nullptr)
-        m_doc->showControl()->setGoGuardMs(goGuardMs());
 }
 
 void App::showHeldNotice(const QString &text)
@@ -14707,9 +14703,19 @@ void App::updateStatusBar()
     }
 }
 
-QString App::rigNetworkGateSettingKey()
+QString App::connectionsOffSettingKey()
 {
-    return QStringLiteral("network/onlyTransmitOnRigNetworks");
+    return QStringLiteral("network/connectionsWithoutDmx");
+}
+
+void App::setConnectionsOff(const QStringList &interfaces)
+{
+    InputOutputMap *ioMap = m_doc->inputOutputMap();
+    ioMap->setConnectionsOff(interfaces);
+    if (ioMap->connectionsOff().isEmpty())
+        QSettings().remove(connectionsOffSettingKey());
+    else
+        QSettings().setValue(connectionsOffSettingKey(), ioMap->connectionsOff());
 }
 
 QString App::rigNetworkFooterText(const InputOutputMap::TransmitGateStatus &st, bool *alarm)
@@ -14730,6 +14736,9 @@ QString App::rigNetworkFooterText(const InputOutputMap::TransmitGateStatus &st, 
             if (st.teaching)
                 return tr("Output held — Teaching mode holds real output (Settings ▸ Teaching). "
                           "%1 of %2 network outputs.").arg(st.held).arg(st.networkOutputs);
+            if (st.heldByConnection >= st.held)
+                return tr("Output held — Send DMX is off for its connection (Settings ▸ Network). "
+                          "%1 of %2 network outputs.").arg(st.held).arg(st.networkOutputs);
             if (st.held >= st.networkOutputs)
                 return tr("Output held — not on the rig network (%1). Connected: %2")
                         .arg(nets, connected);
@@ -14740,8 +14749,6 @@ QString App::rigNetworkFooterText(const InputOutputMap::TransmitGateStatus &st, 
                       "this machine is on. Set it");
         case S::Overridden:
             return tr("Transmitting anyway — rig network check lifted for this session");
-        case S::Off:
-            return tr("Rig network check off — network output goes out on any network");
         case S::Clear:
         default:
             return QString();
@@ -14767,7 +14774,8 @@ void App::updateRigNetworkFooter()
     QStringList tip = st.reasons;
     if (tip.isEmpty() == false)
         tip << QString();
-    tip << tr("Click to set the show's rig networks.");
+    tip << (st.heldByConnection > 0 ? tr("Click for the connections this computer sends DMX on.")
+                                    : tr("Click to set the show's rig networks."));
     m_statusRigNetLabel->setToolTip(tip.join("\n"));
     m_statusRigNetLabel->show();
 }
@@ -15393,8 +15401,10 @@ void App::showTeachingMenu()
 void App::showRigNetworkSettings()
 {
     // Held, or let out anyway: the picture says where, and has the way out. None set yet: where they go.
-    openSettings(m_doc->inputOutputMap()->rigNetworks().isEmpty() ? QStringLiteral("shownetwork")
-                                                                  : QStringLiteral("network"));
+    const InputOutputMap *ioMap = m_doc->inputOutputMap();
+    const bool byConnection = ioMap->transmitGateStatus().heldByConnection > 0;
+    openSettings(ioMap->rigNetworks().isEmpty() && !byConnection ? QStringLiteral("shownetwork")
+                                                                : QStringLiteral("network"));
 }
 
 void App::showStatusDetails()

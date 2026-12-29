@@ -6,18 +6,23 @@ Every setting is in one window: **Settings…** (**⌘,**), in the qlcconsole
 menu on a Mac and the File menu elsewhere. **File ▸ Show Settings…**
 (**⇧⌘,**) opens the same window at this show's own pages.
 
-![The Settings window at its Network page: the pages on the left under qlcconsole, This Computer and This Show; on the right, a picture of what goes where](../images/settings-window.png)
+![The Settings window at its Network page: a tree on the left with qlcconsole, This Computer and This Show; on the right, the networks this computer is on and what goes out on each](../images/settings-window.png)
 
 ## Whose setting is it?
 
-The pages on the left are under three headings, A to Z in each. The heading
-says who the setting belongs to:
+The tree on the left has three tops. Each says who its settings belong to:
 
-| Heading | What is under it | Where it is kept |
+| Top | What is in it | Where it is kept |
 |---|---|---|
 | **qlcconsole** | How you like the app, in every show | On this computer |
 | **This Computer**, with its name | What this computer is and may do, whatever show is open | On this computer. It never travels with a show |
 | **This Show**, with its file's name | What this show needs, on any computer | In the show file |
+
+A top is a page too: click it for the settings that belong to the whole of
+it. Its other pages are under it, A to Z, and a page's parts are under the
+page (Performance has System Check, During Operate, DMX Output and Engine).
+Click a part to go straight to it. **⊞** and **⊟** above the tree unfold and
+fold all of it, and one you folded by hand stays folded.
 
 No setting is in two places. A new show that isn't saved yet has its own
 pages too: they are saved with it.
@@ -49,6 +54,15 @@ Changes apply as you make them: there is no OK or Cancel. The few that could
 send light somewhere new, or that need the PIN, ask first.
 
 ## qlcconsole
+
+On its own page:
+
+- **When the App Starts**: **Open the last show**, and **Start new shows in
+  the Classic view** ([Coming from QLC+ 4](coming-from-qlc4.md)).
+- **Autosave**: **Keep a recovery copy**, and how often, from 1 to 60 minutes
+  ([Starting the app](getting-started.md#starting-the-app)).
+- **QLC+ 4**: copy its recent shows and preferences into qlcconsole. It is
+  only there when this computer has some.
 
 ### Appearance
 
@@ -93,26 +107,14 @@ How the window looks.
 - **Effect script editor** (Advanced): the app's own, or your computer's
   editor for .js files.
 
-### Running
-
-- **Double-GO guard**: how long a second GO on the same list is held
-  ([Two GOs at once](show-control.md#two-gos-at-once)).
-- **Timeline Click**: whether the click on the beat makes a sound, and how
-  loud ([Shows](shows.md)).
-
-### Starting & Saving
-
-- **Open the last show** when the app starts, and **Start new shows in the
-  Classic view** ([Coming from QLC+ 4](coming-from-qlc4.md)).
-- **Keep a recovery copy**, and how often, from 1 to 60 minutes
-  ([Starting the app](getting-started.md#starting-the-app)).
-- **QLC+ 4**: copy its recent shows and preferences into qlcconsole.
-
 ### AI Assist
 
 Off until you turn it on ([AI Assist](ai-assist.md)).
 
 ## This Computer
+
+On its own page is **Timeline Click**: whether the click on the beat makes a
+sound, and how loud ([Shows](shows.md)).
 
 ### Control Surfaces
 
@@ -121,24 +123,38 @@ and a button to the [Control Surfaces](control-surfaces.md) window.
 
 ### Network
 
-**What Goes Where** draws this computer's network as it is now, and follows
-it as cables and Wi-Fi come and go. The universes are on the left, this
-computer's connections in the middle, and the nodes and phones on the right.
-Each connection says its address, whose network it is and what the lights do
-there:
+**Networks** draws the networks this computer is on now, and follows them as
+cables and Wi-Fi come and go. Each network has a card with whose it is, the
+connection and address this computer has there, and a row for each thing that
+uses it:
 
 | The line | What it means |
 |---|---|
 | Green | DMX is being sent |
-| Amber and broken | DMX is held: this is not one of the show's networks |
+| Amber and broken | DMX is held: this is not one of the show's networks, or its connection is off below |
 | Red, ending in a cross | DMX has no way out: the show's network isn't here, or its interface isn't working |
-| Thin and gray | Web pages, for phones and tablets |
+| Thin and gray | No DMX goes out here |
 
-The words are in the picture too, so it reads without the colors. Point at a
-connection for more.
+The words are on the card too, so it reads without the colors. **Click a
+row** to go to the setting that decides it, and point at it for more: which
+universes, and why. What is at the other end of the cable (the nodes, WLEDs
+and boards) is in [Connections](connections.md), not here.
 
 **Allow DMX on …** is there while output is held on a network you are on. It
 adds that network to the show's, after asking.
+
+**Sending DMX** says where DMX may go out, in two halves:
+
+- **Send DMX on** has a tick for each connection of this computer: its
+  Ethernet, its Wi-Fi (a VPN isn't one). All are on at first. Turn the Wi-Fi off and no show
+  opened here ever puts DMX on it. It is kept on this computer.
+- **The show's networks** are the show's own list, in
+  [Show Network](#show-network), and are saved with it.
+
+DMX goes out on a connection that is ticked here **and** is on one of the
+show's networks. **Send Anyway…** lets it out on any network until qlcconsole
+quits, but never on a connection that is off
+([Only transmit on the rig network](connections.md#only-transmit-on-the-rig-network)).
 
 **Web Pages** are the pages for phones and tablets: crew, spotters, Run, and
 the Virtual Console.
@@ -165,11 +181,6 @@ the Virtual Console.
 The web pages are the one part of this page that is saved with the show, by
 network, so another computer at the same place serves them the same way.
 
-**Sending DMX**: **Only send on the show's network** (on) keeps the show's
-output off a school's or a venue office's network. **Send Anyway…** lets it
-out until qlcconsole quits
-([Only transmit on the rig network](connections.md#only-transmit-on-the-rig-network)).
-
 ### Performance
 
 What to change on this computer for steady DMX, and why each one matters: point at a line for the reason
@@ -185,6 +196,11 @@ computer** is off, and is best left off
 ([Security](troubleshooting.md#security)).
 
 ## This Show
+
+On its own page is the **Double-GO guard**: how long a second GO on the same
+list is held ([Two GOs at once](show-control.md#two-gos-at-once)). It is
+saved with the show, so GO feels the same on every computer. A show saved
+before 0.7 has none, and uses the one this computer had until you change it.
 
 ### Crew & Phones
 
@@ -229,7 +245,8 @@ without the PIN, in case it's forgotten.
 
 ### Show Network
 
-The networks this show's DMX belongs on. A show patched for another network
+The networks this show's DMX belongs on: which of a computer's connections may
+send at all is that computer's, in [Network](#network). A show patched for another network
 still opens and edits here; its output waits until this computer is on one of
 them, or you add the one you are on
 ([Only transmit on the rig network](connections.md#only-transmit-on-the-rig-network)).

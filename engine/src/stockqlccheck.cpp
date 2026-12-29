@@ -243,6 +243,16 @@ QStringList StockQlcCheck::losses(QIODevice *device)
                     xml.skipCurrentElement();
                     continue;
                 }
+                /* Every new show has its double-GO guard here, for GOs QLC+ 4
+                   has none of: nothing is missed without it. */
+                if (tag == QLatin1String("ShowControl") && !xml.attributes().hasAttribute(QLatin1String("MainCueList")))
+                {
+                    QHash<QString, int> inControl;
+                    tally(xml, &inControl);
+                    if (inControl.count() > 1)
+                        out.add(QStringLiteral("ShowTree"), 0);
+                    continue;
+                }
                 // One kind under two tags
                 if (tag == QLatin1String("ShowControl"))
                     tag = QStringLiteral("ShowTree");

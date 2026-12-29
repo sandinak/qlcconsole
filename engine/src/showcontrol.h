@@ -179,7 +179,7 @@ public:
      *      held -- refused, the cue does not advance -- until the cue that
      *      GO started has visibly begun (Q328, "the guard follows the
      *      cue"): the list's runner has started it AND goBegunMs() (250 ms)
-     *      have passed; never longer than goGuardMs() (Settings ▸ Running,
+     *      have passed; never longer than goGuardMs() (Settings ▸ This Show,
      *      "Double-GO guard", 1.0 s by default; 0 turns
      *      it off). decided: a cue with a wait before its fade has begun
      *      when its wait starts, not when its fade does, so a delayed cue
@@ -300,10 +300,21 @@ public:
     static constexpr int catchUpGapMs() { return 500; }
     /** Rule 7: a repeat sooner than this, ms, is a bounce, not a press. */
     static constexpr int pressMs() { return 50; }
-    /** The window, ms; 0: off. Off in the engine alone: the console sets
-     *  it from Settings (App, "showcontrol/goGuardMs"). */
+    /** The window, ms; 0: off. The show's own (Settings ▸ This Show, saved
+     *  with it), or this computer's for a show that has none. */
     int goGuardMs() const;
+    /** This computer's window, from before a show kept its own: the console
+     *  sets it (App, "showcontrol/goGuardMs"). None, and off, in the engine
+     *  alone. */
     void setGoGuardMs(int ms);
+    /** The show's own window: it holds a second GO the same way on every
+     *  computer that opens it. */
+    void setShowGoGuardMs(int ms);
+    /** A show read from a file that says none (one saved before 0.7) takes
+     *  the computer's, and keeps saying none until it is changed. A new
+     *  show says what it has when it is saved. Until reset(). */
+    void setGoGuardFromComputer(bool on);
+    bool goGuardFromComputer() const;
     /** GO, Back, Sub GO, Sub Back and Stop: held and timed (rule 3). */
     static bool isGuarded(Command command)
     {
@@ -370,7 +381,12 @@ private:
         bool held = false;      ///< one of them was held by rule 1
     };
     mutable QMutex m_guardMutex;            ///< a command may arrive on a plugin's thread
-    int m_goGuardMs = 0;
+    int m_goGuardMs = -1;                   ///< this computer's, ms (-1: none said)
+    int m_showGoGuardMs = -1;               ///< the show's (-1: it has none)
+    bool m_goGuardFromComputer = false;
+    /** goGuardMs(), with the lock held */
+    int guardMs() const { return qMax(0, m_showGoGuardMs >= 0 ? m_showGoGuardMs : m_goGuardMs); }
+    void guardChanged();
     QHash<quint32, GuardMark> m_guardMarks; ///< cue list -> the last command carried out
     QHash<quint32, QHash<int, GoPresses>> m_goPresses;  ///< cue list -> route -> its presses
     QString m_heldText;

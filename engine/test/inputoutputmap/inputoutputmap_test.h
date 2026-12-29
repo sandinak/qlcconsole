@@ -121,6 +121,7 @@ private slots:
      *  queue of every frame since; a frame made on it is never followed by
      *  an older one. */
     void aHeldUpGuiThreadGetsEachUniversesNewestFrame();
+    void aConnectionThatIsOffSendsNothing();
     void review10_rigGateBackOnSendsTheClosingFrame();
     void everyRigCheckHoldsWithTheClosingFrameFirst();
     void review11_unplugReplugOneOfTwoComesBackOnItsOwnDevice();

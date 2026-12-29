@@ -8,13 +8,26 @@ what to change.
 
 ## Settings ▸ Performance
 
+**System Check** lists what helps the timer on this computer and what could
+get in the way, one line each:
+
+- **OK**: set up for steady output.
+- **Can improve**: select it to see why, and the command or the steps.
+  **Copy** puts the command on the clipboard to paste into a terminal.
+- **Not available**: this computer doesn't have it, or a virtual machine's
+  host decides it.
+- **Worth knowing**: nothing to detect, just good to know.
+
+An item marked **●** is important: the footer says so during Operate.
+**Check Again** looks again after you change something.
+
 **During Operate** has the settings the app applies itself:
 
 | Setting | What it does | Default |
 |---|---|---|
 | **Run at full speed** | macOS: no App Nap and no idle sleep. Windows: no power throttling (EcoQoS) and no idle sleep. Only while the show is in Operate. | On |
 | **Keep the display awake** | The screen doesn't sleep or lock when idle either, while in Operate. Needs **Run at full speed**. | On |
-| **Say in Show Status…** | The footer warns during Operate when an item marked ● below is off. | On |
+| **Say in Show Status…** | The footer warns during Operate when an item the check marks ● is off. | On |
 
 **DMX Output ▸ Universe threads** says how the system runs the threads
 that compute and send each universe: **Standard** (ordinary threads),
@@ -28,18 +41,6 @@ DMX timer. The limit depends on the Mac's performance cores: 905 universes
 with 10 of them at 50 frames a second, 430 with 4. A line under the box says
 when a show is past it. Starting the app with `QLC_UNIVERSE_SCHED=standard`, `qos`
 or `rt` overrides it for that run, and the box says so.
-
-**This computer** lists what helps the timer, one line each:
-
-- **OK**: set up for steady output.
-- **Can improve**: select it to see why, and the command or the steps.
-  **Copy** puts the command on the clipboard to paste into a terminal.
-- **Not available**: this computer doesn't have it, or a virtual machine's
-  host decides it.
-- **Worth knowing**: nothing to detect, just good to know.
-
-An item marked **●** is important: the footer says so during Operate.
-**Check Again** looks again after you change something.
 
 The app never changes a system setting that needs an administrator, and
 never asks for a password. Those are yours to do, with the command shown.

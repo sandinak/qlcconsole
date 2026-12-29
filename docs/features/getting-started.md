@@ -64,7 +64,7 @@ qlcconsole -f -o show.qlcc          # full screen, as QLC+ 4's -f ("-f resize" f
 qlcconsole -h                       # every option
 ```
 
-To start on the show you had open last, tick **Settings ▸ Starting & Saving ▸ Open
+To start on the show you had open last, tick **Settings ▸ qlcconsole ▸ Open
 the last show** (this computer's, off at first). It opens the top
 of **File ▸ Open Recent**; a show named with **-o** is opened instead.
 Hold **Shift** while the app starts to skip it once, for a show that will
@@ -121,7 +121,7 @@ tablet and setting up users.
   changes, its recovery copy. **Save As** to another folder copies the
   pictures there with the new show.
 - **Autosave** writes a recovery copy every 5 minutes while there are
-  unsaved changes (**Settings ▸ Starting & Saving ▸ Autosave**: on or off, 1 to 60
+  unsaved changes (**Settings ▸ qlcconsole ▸ Autosave**: on or off, 1 to 60
   minutes); the footer reads **● Unsaved changes**, then **Autosaved** and
   the time. For a show never saved, the next launch offers to **recover
   the unsaved work**. For a saved show the copy is *Show*.qlcc.autosave
@@ -570,7 +570,7 @@ marks the show changed, but it isn't an undo step. QLC+ ignores it when it
 opens the file. A show saved without a view opens in **Classic QLC+** if
 it is an old QLC+ show with no Show Tree, and in **qlcconsole** otherwise.
 A new show, and the first launch, start in **qlcconsole** — or in
-**Classic QLC+** with **Settings ▸ Starting & Saving ▸ Start new shows in the
+**Classic QLC+** with **Settings ▸ qlcconsole ▸ Start new shows in the
 Classic view** ticked (this computer's setting, off at first; a show you
 open keeps its own view). **View ▸ Workspace** is the one place to change
 a show's view.

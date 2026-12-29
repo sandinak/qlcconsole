@@ -20,7 +20,7 @@
 #ifndef SETTINGSSIDEBAR_H
 #define SETTINGSSIDEBAR_H
 
-#include <QListWidget>
+#include <QTreeWidget>
 
 #include "qlcui_export.h"
 
@@ -29,20 +29,34 @@
  */
 
 /**
- * The list down the left of Settings (AppSettings): the pages under three
- * headings that say where a setting is kept -- qlcconsole, This Computer,
- * This Show -- each page with its picture and, when something on it is off
- * its default, how many ("2 changed").
+ * The tree down the left of Settings (AppSettings). Its three tops say where
+ * a setting is kept -- qlcconsole, This Computer, This Show -- and are pages
+ * too: what belongs to the whole of it is there. Under each are its pages,
+ * each with its picture; when something on one is off its default, how many
+ * ("2 changed"). A page of more than one section has them under it, in the
+ * page's own order; the one in front is unfolded, and folds again as another
+ * is picked unless it was unfolded by hand.
  */
-class QLC_UI_EXPORT SettingsSidebar final : public QListWidget
+class QLC_UI_EXPORT SettingsSidebar final : public QTreeWidget
 {
     Q_OBJECT
 
 public:
+    /** One section of a page: the box's objectName, its title, and whether
+     *  it is an Advanced one (named in teal, as on the page) */
+    struct Section
+    {
+        QString name;
+        QString title;
+        bool advanced = false;
+        bool operator==(const Section &o) const
+        { return name == o.name && title == o.title && advanced == o.advanced; }
+    };
+
     explicit SettingsSidebar(QWidget *parent = nullptr);
 
-    /** A heading, with a quieter line under it (the computer's name, the
-     *  show's file) and its mouse-over. Never picked. */
+    /** A top, with a quieter line under it (the computer's name, the show's
+     *  file) and its mouse-over: page @a id. The pages added next are its. */
     void addHeading(const QString &id, const QString &title);
     void setHeadingLine(const QString &id, const QString &line, const QString &tip);
     QString headingLine(const QString &id) const;
@@ -52,10 +66,22 @@ public:
     void addPage(const QString &id, const QString &title);
     void setChanged(const QString &id, int count);
     int changedOf(const QString &id) const;
+    /** The sections under page @a id: a page's only one is the page, and
+     *  isn't said again; a top's are above its pages */
+    void setSections(const QString &id, const QList<Section> &sections);
+    /** The sections' names under page @a id, from the top */
+    QStringList sectionsOf(const QString &id) const;
 
-    /** The picked page's id; empty with none (a search is on) */
+    /** The picked page's id, or the one the picked section is on; empty
+     *  with none (a search is on) */
     QString currentPage() const;
-    void setCurrentPage(const QString &id);
+    /** The picked section's name; empty with a page itself picked */
+    QString currentSection() const;
+    void setCurrentPage(const QString &id, const QString &section = QString());
+
+    /** Every page's sections in view, or none (the ⊞ ⊟ over the list) */
+    void unfoldAll();
+    void foldAll();
 
     /** The line pictures, drawn in @a ink; a null pixmap for no such page */
     static QPixmap picture(const QString &id, int size, qreal ratio, const QColor &ink);
@@ -63,10 +89,24 @@ public:
     QSize sizeHint() const override;
 
 signals:
-    void pageChosen(const QString &id);
+    /** Picked by hand: a page, or a @a section of it */
+    void pageChosen(const QString &id, const QString &section);
+
+protected:
+    void drawRow(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+    void drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const override;
 
 private:
-    QListWidgetItem *itemOf(const QString &id) const;
+    QTreeWidgetItem *itemOf(const QString &id) const;
+    static QList<QTreeWidgetItem *> sectionItems(const QTreeWidgetItem *page);
+    /** Unfold the page in front, and fold the one it takes over from */
+    void unfold(QTreeWidgetItem *page);
+    /** A picked section folded away: its page is the picked row */
+    void pickPageOfHidden();
+
+private:
+    /** The page unfolded because it is in front, not by hand */
+    QString m_unfolded;
 };
 
 /** @} */
