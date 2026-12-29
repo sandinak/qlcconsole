@@ -72,6 +72,9 @@ private slots:
     void notInOperate();
     void inBuildToo();
 
+    void aShellsKeysInBothLines();
+    void viAndWhatEscIsForOnTheScreen();
+
 private:
     /** The row of @a kind and @a id; a layer's or a Library row's as well. */
     QTreeWidgetItem *row(QTreeWidget *tree, int kind, quint32 id) const;

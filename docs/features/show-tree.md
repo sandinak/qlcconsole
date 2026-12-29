@@ -2796,6 +2796,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 - **Getting to it.** It never takes the keyboard by itself: click it, or
   press **:** in the tree. **Esc** goes back to the tree.
 - **Running a command.** **Enter** runs it. **↑ ↓** recall earlier commands.
+- **Clearing it.** **⌃U** clears the line (on a Mac; elsewhere once you pick
+  it), **⌃Y** puts it back ([Editing the line](#editing-the-line)).
 - **Tab shows what can come next** and completes the word
   ([Tab completion](#tab-completion)).
 - **The syntax, when you want it.** The lines that sum up the words are
@@ -3099,6 +3101,58 @@ empty it or press **Esc**.
 - With the list closed, **↑ ↓** recall earlier commands.
 
 Every word the line knows completes this way, in Build's command bar too.
+
+### Editing the line
+
+**↑ ↓** bring back the commands you ran, and what you were typing comes back
+too: go **↑** with a line half typed, and **↓** past the last one has it
+again.
+
+The rest is your choice, in **Settings ▸ Editing ▸ Command Line**. It is the
+same for this line and Build's:
+
+- **Standard**: the keys any text field has on your computer. What Windows
+  and Linux start with, because Ctrl+A and Ctrl+W have other jobs there.
+- **Emacs**: the keys of a terminal. What a Mac starts with.
+- **vi**: for hands that know it. You start each line typing; **Esc** makes
+  letters into commands.
+
+| Emacs keys (in vi too) | |
+|---|---|
+| **⌃A** / **⌃E** | To the start / the end of the line |
+| **⌃B** / **⌃F** | Back / on one character |
+| **⌃U** | Clear the line |
+| **⌃K** | Cut to the end |
+| **⌃W** | Cut the word before the cursor (`1.0.5` is one word) |
+| **⌃Y** | Put back what was cut. Several cuts in a row come back together |
+| **⌃H** / **⌃D** | Delete the character before / after the cursor |
+| **⌃T** | Swap the two characters around the cursor |
+| **⌃P** / **⌃N** | As ↑ / ↓, in Tab's list too |
+| **⌃R** | Find an earlier command with what you typed in it. Again: the one before |
+
+⌃C clears the line too on a Mac. On Windows and Linux Ctrl+C, V, X and Z stay
+copy, paste, cut and undo. Cut words don't go to the clipboard, so what you
+copied is still there to paste.
+
+| vi, after Esc | |
+|---|---|
+| `h` `l` `w` `b` `e` `W` `B` `E` `0` `^` `$` | Move. A number first repeats: `3w` |
+| `f` `t` `F` `T` and a character, `;` `,` | To that character, and again |
+| `i` `a` `I` `A` | Type here, after, at the start, at the end |
+| `d` `c` `y` and a move | Cut, change, copy: `dw`, `cW`, `y$`. `dd`, `cc`, `yy`: the whole line |
+| `diw` `ci"` | The word the cursor is in; what is between the quotes |
+| `x` `X` `s` `S` `C` `D` `r` `~` | As in vi |
+| `p` `P` | Put back what was cut, after / before |
+| `u` `.` | Undo; the last change again |
+| `k` `j` | Earlier / later commands |
+
+- **vi: normal** or **vi: insert** beside the line says where you are, and a
+  block marks the cursor in normal mode.
+- **Esc** with Tab's list open closes the list, keeps the line as it reads and
+  goes to normal mode. **Tab** in normal mode completes the word you are on.
+- **Esc** again, in normal mode, does what it does without vi: closes the
+  help, then back to the tree. Where the screen offers Esc for something (*Did
+  you mean …?*, a copy waiting for y or n), it does that first.
 
 In the command line, ⌘Z undoes your typing. Type `undo` to undo the tree
 (or the last palette change).

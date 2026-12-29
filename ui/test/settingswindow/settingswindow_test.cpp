@@ -43,6 +43,7 @@
 #define protected public
 #include "app.h"
 #include "appsettings.h"
+#include "commandkeys.h"
 #include "fieldrow.h"
 #include "helpbrowser.h"
 #undef protected
@@ -272,6 +273,7 @@ void SettingsWindow_Test::theSearchFindsARowOnAnyPage()
         { "web port", "network", "settingsWebPort" },
         { "ssid", "network", "settingsWifiName" },
         { "locate", "editing", "" },
+        { "vim", "editing", "settingsCommandKeys" },
         { "PIN", "operate", "" },
     };
     for (const auto &f : finds)
@@ -393,6 +395,32 @@ void SettingsWindow_Test::whatIsAdvancedSaysSo()
 }
 
 /* The one feature that starts off, unless the show uses it: ↺ goes by that. */
+void SettingsWindow_Test::theCommandLinesKeys()
+{
+    CommandKeys::setStyle(CommandKeys::defaultStyle());
+    const auto back = qScopeGuard([]() { CommandKeys::setStyle(CommandKeys::defaultStyle()); });
+    AppSettings dlg(m_app);
+    dlg.show();
+    dlg.showPage(QStringLiteral("editing"));
+    SettingsPage *page = dlg.page(QStringLiteral("editing"));
+    QComboBox *keys = page->findChild<QComboBox *>(QStringLiteral("settingsCommandKeys"));
+    QVERIFY(keys != nullptr);
+    // What this computer starts with is no change.
+    QCOMPARE(keys->currentText(), CommandKeys::control() == Qt::MetaModifier ? QString("Emacs") : QString("Standard"));
+    QVERIFY(page->backButton(keys)->isHidden());
+    keys->setCurrentIndex(keys->findText(QStringLiteral("vi")));
+    QCOMPARE(CommandKeys::style(), CommandKeys::Vi);
+    // In the command lines that are open, now.
+    const QList<QLabel *> modes = m_app->findChildren<QLabel *>(QStringLiteral("commandKeysMode"));
+    QVERIFY(modes.count() >= 2);
+    for (const QLabel *mode : modes)
+        QVERIFY(!mode->isHidden());
+    page->backButton(keys)->click();
+    QCOMPARE(CommandKeys::style(), CommandKeys::defaultStyle());
+    for (const QLabel *mode : modes)
+        QVERIFY(mode->isHidden());
+}
+
 void SettingsWindow_Test::blockingIsMarkedAgainstHowTheShowStarts()
 {
     const struct { bool uses; const char *says; } shows[] = { { false, "The default is: off" },

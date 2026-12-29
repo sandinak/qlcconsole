@@ -205,7 +205,8 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | **Esc** (anywhere else in the tab) | The Workbench docked: back out a level, then **↩ Show Tree**. Otherwise the Look Editor under the page closes (**↩ Back** on it does the same). Nothing to back out of: the tree (or the Library) lets go of its selection |
 | **Tab** / **⇧Tab** (in the command line) | List what can come next and complete the word; again, the next / the one before ([Tab completion](show-tree.md#tab-completion)) |
 | `help` / `?` (in the command line) | Every word, or `help <word>` with examples |
-| ↑ / ↓ (in the command line) | Earlier / later commands |
+| ↑ / ↓ (in the command line) | Earlier / later commands; a half-typed line comes back with ↓ |
+| **⌃U**, **⌃A** / **⌃E**, **⌃W**, **⌃Y**, **⌃R**… (in the command line) | A terminal's keys: clear, start / end, cut a word, put back, find an earlier command. On from the start on a Mac; elsewhere, and for **vi**, pick them in Settings ▸ Editing ([Editing the line](show-tree.md#editing-the-line)) |
 | ⌘Z / ⇧⌘Z | Undo / Redo in the tree (in the command line ⌘Z undoes typing: type `undo`) |
 | **⌘R** (Show Tree) | Replay the cue selected from the end of the cue before |
 | **⌘/** (in the tree) | Skip the selected cues, or put them back |

@@ -2042,10 +2042,11 @@ private:
     class AiCommandLine *m_ai = nullptr;
     /** Tab in the command line, and the list of choices it opens over it. */
     class CommandCompleter *m_completer = nullptr;
+    /** The lines run before, and the keys that edit this one as a shell's do. */
+    class CommandKeys *m_keys = nullptr;
     /** Clicks in the tree and the Library into a half-typed command. */
     class CommandClicks *m_clicks = nullptr;
     void setupCommandClicks();
-    QStringList m_commandHistory;
     QString m_commandPlaceholder;       //!< the line's own, behind "y or n" while it asks
     RecordAsker m_recordAsker;
     Confirm m_confirm;
@@ -2134,7 +2135,6 @@ private:
      *  line, else the assistant is asked (*sent). True: handled. */
     bool oneLineFallback(const QString &line, const ShowTreeCommand::Context &ctx, ShowTreeCommand::Result *r,
                          bool *sent);
-    int m_historyAt = -1;
     /** The one line's spell-check: what was typed, and what the line holds
      *  in its place (Esc puts it back). */
     QString m_suggestedFrom;

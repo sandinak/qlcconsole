@@ -11,6 +11,7 @@ include(../../engine/test/common/surfacesim/surfacesim.cmake)
 
 add_subdirectory(aboutbox)
 add_subdirectory(clinodisplay)
+add_subdirectory(commandkeys)
 add_subdirectory(commandlist)
 add_subdirectory(typeorclick)
 add_subdirectory(addfixture)
