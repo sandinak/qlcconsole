@@ -18073,6 +18073,10 @@ bool ShowTreeView::runCommand(const QString &line)
         return false;
 
     m_keys->ran(line, !r.answer);
+    // W3: `wb`: the cue (and its layer) in the Workbench, docked here.
+    if (r.openWorkbench)
+        return openInWorkbench(r.context.cue, r.layer);
+    // open, close: the row they went to, and what is below it.
     if (r.fold != ShowTreeCommand::Result::AsItIs)
     {
         if (r.wentTo)
@@ -18080,9 +18084,6 @@ bool ShowTreeView::runCommand(const QString &line)
         foldPlace(r);
         return true;
     }
-    // W3: `wb`: the cue (and its layer) in the Workbench, docked here.
-    if (r.openWorkbench)
-        return openInWorkbench(r.context.cue, r.layer);
     // Where the command leaves the selection: its layer, cue or list (or,
     // acting on the layers selected, as it was).
     if (r.keepSelection)
