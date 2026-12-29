@@ -6229,6 +6229,11 @@ void ShowTreeView::slotTreeSelectionChanged()
     if (m_needsWorkOnly && noteNeedsWorkSelection())
         applyTreeSearch();
     clearCommandError();
+#ifdef QLC_AI_ASSIST
+    // An answer of AI Assist's was about where they were.
+    if (m_ai != nullptr)
+        m_ai->selectionMoved();
+#endif
     updatePrompt();
     // What is selected arms its computer keys in Design (the Control Map):
     // a list, a cue (a layer's row: its cue), a hit.
@@ -18330,6 +18335,11 @@ bool ShowTreeView::runCommand(const QString &line)
         }
     }
     m_suggestedFrom.clear();
+#ifdef QLC_AI_ASSIST
+    // A command ran: AI Assist's last answer has done its job.
+    if (r.ok && m_ai != nullptr)
+        m_ai->movedOn();
+#endif
     showResult(r);
     // A palette made or named for editing: in the Look Editor, and shown
     // in the Library (R2).
@@ -18672,7 +18682,13 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
                 return true;
             // The help first, then back to the tree.
             if (m_commandHelp->isVisible())
+            {
+#ifdef QLC_AI_ASSIST
+                if (m_ai != nullptr)
+                    m_ai->closeAnswer();    // and what the message says of it
+#endif
                 m_commandHelp->hide();
+            }
             else
                 m_tree->setFocus(Qt::ShortcutFocusReason);
             return true;

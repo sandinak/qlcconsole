@@ -12419,6 +12419,69 @@ void ShowTreeView_Test::oneCommandLineSpellChecksAndHintsAtAi()
     QVERIFY(!view.commandLine()->placeholderText().contains("AI Assist"));
 }
 
+/* The owner, 2026-12-29: "all the error from the ai work didn't go away".
+   An answer in words goes with the next command that runs, with another
+   selection, with Esc; one that fails leaves it to be read. */
+void ShowTreeView_Test::anAiAnswerGoesWhenYouMoveOn()
+{
+#ifndef QLC_AI_ASSIST
+    QSKIP("built without AI Assist");
+#else
+    HeldModel model;
+    model.replies << QByteArray("{\"choices\":[{\"message\":{\"role\":\"assistant\","
+                                "\"content\":\"I need more information.\"}}]}");
+    QSettings().setValue(QStringLiteral("ai/enabled"), true);
+    QSettings().setValue(QStringLiteral("ai/provider"), QStringLiteral("ollama"));
+    QSettings().setValue(QStringLiteral("ai/endpoint"), model.endpoint());
+    QSettings().setValue(QStringLiteral("ai/model"), QStringLiteral("test-model"));
+    AiAssist ai(m_doc);
+    ai.settingsChanged();
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName("Towers");
+    m_doc->addFixtureGroup(g);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 one = st->addCue(list, -1, "One");
+    const quint32 two = st->addCue(list, 0, "Two");
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(one));
+    QLineEdit *line = view.commandLine();
+    auto answer = [&view]() {
+        for (QTextBrowser *b : view.findChildren<QTextBrowser *>())
+            if (b->isVisible() && b->toPlainText().contains("I need more information."))
+                return true;
+        return false;
+    };
+    auto ask = [&]() {
+        view.runCommand("? make all the washes in this cue blue");
+        return QTest::qWaitFor(answer, 5000);
+    };
+
+    QVERIFY(ask());
+    QVERIFY(!view.runCommand("Towers dimmer"));          // it didn't run
+    QVERIFY(ask());
+    QVERIFY(view.runCommand("Towers dimmer 50"));
+    QVERIFY(!answer());
+    QVERIFY(!view.commandMessage().contains("AI Assist"));
+
+    QVERIFY(view.selectNode(one));
+    QVERIFY(ask());
+    QVERIFY(view.selectNode(two));
+    QTRY_VERIFY(!answer());
+    QVERIFY2(!view.commandMessage().contains("AI Assist"), qPrintable(view.commandMessage()));
+
+    QVERIFY(ask());
+    line->setFocus();
+    QTest::keyClick(line, Qt::Key_Escape);
+    QVERIFY(!answer());
+    QVERIFY2(!view.commandMessage().contains("AI Assist"), qPrintable(view.commandMessage()));
+#endif
+}
+
 /* 0.4.1: a failed line is a typo or plain words (ShowTreeCommand::
    classifyFailure()), not both in turn: a typo gets "Did you mean" and asks
    no one; plain words -- also a line that starts as a command and goes on

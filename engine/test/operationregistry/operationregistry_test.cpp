@@ -29,6 +29,10 @@
 #include "operationregistry_test.h"
 #include "fadeshape.h"
 #include "operationregistry.h"
+#include "qlcfixturemode.h"
+#include "qlcfixturedef.h"
+#include "qlcchannel.h"
+#include "lightkind.h"
 #include "showtreecontroller.h"
 #include "showtreecommand.h"
 #include "fixturegroup.h"
@@ -123,7 +127,7 @@ void OperationRegistry_Test::catalogIsWhole()
     }
     for (const char *n : { "command", "list_fixtures", "list_groups", "list_functions", "describe_function",
                            "list_cues", "find_conflicts", "find_unused_functions", "find_problems", "show_summary",
-                           "read_config", "preview_config_import" })
+                           "read_config", "preview_config_import", "describe_cue" })
         QVERIFY2(names.contains(QLatin1String(n)), n);
     for (const char *n : { "make_cue", "add_cue", "make_cue_list", "set_look", "set_cue_look", "set_intensity",
                            "set_cue_mode", "release_layer", "skip_cues", "unskip_cues", "record_cue",
@@ -156,6 +160,8 @@ void OperationRegistry_Test::cliRoundTrip_data()
     QTest::newRow("describe") << "describe_function" << QJsonObject { { "function", "Big Look" } };
     QTest::newRow("cues") << "list_cues" << QJsonObject();
     QTest::newRow("cues production") << "list_cues" << QJsonObject { { "production", "Act One" } };
+    QTest::newRow("lights") << "describe_cue" << QJsonObject();
+    QTest::newRow("lights cue") << "describe_cue" << QJsonObject { { "cue", "1.0.2" } };
     QTest::newRow("why") << "why_on" << QJsonObject { { "fixture", "Spot 3" } };
     QTest::newRow("conflicts") << "find_conflicts" << QJsonObject();
     QTest::newRow("unused") << "find_unused_functions" << QJsonObject();
@@ -237,6 +243,7 @@ void OperationRegistry_Test::listGroups()
     QVERIFY(r.ok);
     QVERIFY2(r.text.contains("Stage/Left/Towers"), qPrintable(r.text));
     QVERIFY(r.text.contains("1 fixture"));
+    QVERIFY2(r.text.endsWith("1 dimmer"), qPrintable(r.text));       // and what they are
 }
 
 void OperationRegistry_Test::listFunctions()
@@ -404,6 +411,146 @@ void OperationRegistry_Test::listCues()
     QVERIFY(r.ok);
     r = reg.run("list_cues", QJsonObject { { "production", "Act Two" } });
     QVERIFY(!r.ok);
+}
+
+Fixture *OperationRegistry_Test::light(int type, const QString &name, const QList<QPair<int, int>> &channels)
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Test"));
+    def->setModel(name);
+    def->setType(QLCFixtureDef::FixtureType(type));
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("All"));
+    for (int i = 0; i < channels.count(); ++i)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QStringLiteral("ch%1").arg(i));
+        if (channels.at(i).second >= 0)
+            ch->setPreset(QLCChannel::Preset(channels.at(i).second));
+        ch->setGroup(QLCChannel::Group(channels.at(i).first));
+        def->addChannel(ch);
+        mode->insertChannel(ch, i);
+    }
+    def->addMode(mode);
+    Fixture *fx = new Fixture(m_doc);
+    fx->setFixtureDefinition(def, mode);
+    fx->setName(name);
+    fx->setUniverse(0);
+    fx->setAddress(100 + m_doc->fixturesCount() * 10);
+    return m_doc->addFixture(fx) ? fx : nullptr;
+}
+
+/* What a person means by a wash, a spot, a beam: from the name, the Stage
+   Look, the definition. */
+void OperationRegistry_Test::kindsOfLight()
+{
+    QCOMPARE(LightKind::named("F-T Washes"), LightKind::Wash);
+    QCOMPARE(LightKind::named("washes_SL"), LightKind::Wash);
+    QCOMPARE(LightKind::named("AT-Spots"), LightKind::Spot);
+    QCOMPARE(LightKind::named("Beam 2"), LightKind::Beam);
+    QCOMPARE(LightKind::named("Wall Washer Light Bar"), LightKind::Other);
+    QCOMPARE(LightKind::named("Spotlight Row"), LightKind::Other);
+    QCOMPARE(LightKind::named("Spots and Washes"), LightKind::Other);
+
+    const QPair<int, int> pan { QLCChannel::Pan, -1 }, red { QLCChannel::Intensity, QLCChannel::IntensityRed },
+        gobo { QLCChannel::Gobo, -1 }, zoom { QLCChannel::Beam, QLCChannel::BeamZoomSmallBig };
+    QCOMPARE(LightKind::of(light(QLCFixtureDef::ColorChanger, "Par", { red })), LightKind::Wash);
+    QCOMPARE(LightKind::of(light(QLCFixtureDef::MovingHead, "Mover A", { pan, red })), LightKind::Wash);
+    QCOMPARE(LightKind::of(light(QLCFixtureDef::MovingHead, "Mover B", { pan, gobo, red, zoom })), LightKind::Spot);
+    QCOMPARE(LightKind::of(light(QLCFixtureDef::MovingHead, "Two Arm Beam", { pan, red })), LightKind::Beam);
+    QCOMPARE(LightKind::of(light(QLCFixtureDef::MovingHead, "Mover C", { pan })), LightKind::MovingHead);
+    QCOMPARE(LightKind::of(light(QLCFixtureDef::LEDBarPixels, "Bar", { red })), LightKind::Bar);
+    QCOMPARE(LightKind::of(light(QLCFixtureDef::Laser, "Starry", { pan, red })), LightKind::Laser);
+    QCOMPARE(LightKind::of(light(QLCFixtureDef::Hazer, "Haze", { red })), LightKind::Other);
+    // Its colours without presets, as a definition made by hand has them.
+    Fixture *own = light(QLCFixtureDef::MovingHead, "36LED Mover", { pan, { QLCChannel::Intensity, -1 } });
+    QCOMPARE(LightKind::of(own), LightKind::MovingHead);
+    own->fixtureDef()->channels().at(1)->setColour(QLCChannel::Red);
+    QCOMPARE(LightKind::of(own), LightKind::Wash);
+    // The LD's own word for it wins.
+    Fixture *f = light(QLCFixtureDef::ColorChanger, "Par 2", { red });
+    f->setStageLook(Fixture::EllipsoidalLook);
+    QCOMPARE(LightKind::of(f), LightKind::Spot);
+    QCOMPARE(LightKind::of(nullptr), LightKind::Other);
+}
+
+/* describe_cue: "the washes in this cue" by name, by what the lights are,
+   and in a mixed layer; a tracked layer too; never the spots. What it names
+   is what the command line takes. */
+void OperationRegistry_Test::describeCue()
+{
+    const QPair<int, int> pan { QLCChannel::Pan, -1 }, red { QLCChannel::Intensity, QLCChannel::IntensityRed },
+        gobo { QLCChannel::Gobo, -1 };
+    auto group = [this](const QString &name, const QList<Fixture *> &fixtures) {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(name);
+        m_doc->addFixtureGroup(g);
+        for (Fixture *fx : fixtures)
+            g->assignFixture(fx->id());
+    };
+    R reg(m_doc);
+    QVERIFY(!reg.run("describe_cue", QJsonObject()).ok);
+    ShowTreeCommand::Context ctx = smallShow();
+    group("Truss", { light(QLCFixtureDef::LEDBarPixels, "Panel", { red }) });
+    group("AT-ALL", { light(QLCFixtureDef::MovingHead, "Mover", { pan, red }) });
+    group("Front Spots", { light(QLCFixtureDef::MovingHead, "Profile", { pan, gobo }) });
+    group("Side Pairs", { light(QLCFixtureDef::ColorChanger, "Par L", { red }),
+                   light(QLCFixtureDef::MovingHead, "Profile R", { pan, gobo }) });
+    ShowTreeCommand cmd(m_doc, m_doc->showTree());
+    auto run = [&](const QString &line) {
+        const ShowTreeCommand::Result r = cmd.run(line, ctx);
+        if (!r.ok)
+            qWarning() << line << r.message;
+        else
+        {
+            ctx = r.context;
+            ctx.layer = r.layer;
+        }
+        return r.ok;
+    };
+    R::Result r = reg.run("describe_cue", QJsonObject(), ctx);
+    QVERIFY(r.ok);
+    QCOMPARE(r.text, QStringLiteral("Nothing is lit in this cue."));
+
+    QVERIFY(run("Truss dimmer 100") && run("name \"Washes\""));
+    QVERIFY(run("AT-ALL dimmer 80"));
+    QVERIFY(run("\"Front Spots\" dimmer 60"));
+    QVERIFY(run("\"Side Pairs\" dimmer 40"));
+    r = reg.run("describe_cue", QJsonObject(), ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY2(r.message.contains("Verse"), qPrintable(r.message));
+    QStringList lines = r.text.split('\n');
+    QVERIFY2(lines.contains("The washes (3 in all): \"Washes\", \"AT-ALL\", \"Par L\""), qPrintable(r.text));
+    QVERIFY2(lines.contains("The spots (2 in all): \"Front Spots\", \"Profile R\""), qPrintable(r.text));
+    QVERIFY2(r.text.contains("\"Washes\" (Truss) · 1 LED bar · Dimmer 100%"), qPrintable(r.text));
+    QVERIFY(!r.text.contains("carried in"));
+
+    // Its layers carried into the next cue: named by their groups there,
+    // for the layer called Washes is cue 1's.
+    r = reg.run("describe_cue", QJsonObject { { "cue", "2" } }, ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY2(r.text.contains("The washes (3 in all): \"Truss\", \"AT-ALL\", \"Par L\""), qPrintable(r.text));
+    QVERIFY2(r.text.contains("carried in from cue 1"), qPrintable(r.text));
+    QVERIFY(!reg.run("describe_cue", QJsonObject { { "cue", "77" } }, ctx).ok);
+
+    // "lights" is an everyday word: only a cue's number makes it this one's.
+    QJsonObject none;
+    QString why;
+    QCOMPARE(reg.resolveLine("lights up on the towers please", &none, &why), QStringLiteral("command"));
+    QCOMPARE(reg.resolveLine("lights 2", &none, &why), QStringLiteral("describe_cue"));
+
+    // The names work as targets, as a plan runs them: the washes change, no layer is added, the
+    // spots stay.
+    ShowTreeController *st = m_doc->showTree();
+    const int layers = st->cue(ctx.cue)->layers.count();
+    const R::Result set = R(m_doc, &cmd).run("set_look",
+        QJsonObject { { "targets", QJsonArray { "Washes", "AT-ALL" } }, { "each", true },
+                      { "looks", QJsonArray { QJsonObject { { "attribute", "dimmer" }, { "value", 25 } } } } }, ctx);
+    QVERIFY2(set.ok, qPrintable(set.message));
+    QCOMPARE(st->cue(ctx.cue)->layers.count(), layers);
+    r = reg.run("describe_cue", QJsonObject(), ctx);
+    QCOMPARE(r.text.count("Dimmer 25%"), 2);
+    QVERIFY(r.text.contains("Dimmer 60%"));
 }
 
 void OperationRegistry_Test::whyOn()

@@ -159,6 +159,11 @@ The answer appears in the pane above the line, with **Asked the console:**
 and the commands it used (`conflicts`, `fixtures Spot`). Click one to put
 it in the line: next time you can type it and skip the model.
 
+An answer goes away by itself once you move on: with the next command that
+runs, or when you select something else. **Close** beside the question, or
+**Esc** in the line, takes it away at once. A change waiting for your yes
+never goes by itself.
+
 `?` alone, and `?` with one word of the command line (`? spread`), are
 still the command line's own help.
 
@@ -166,9 +171,38 @@ If the model can't be reached (Ollama not running, the wrong address), the
 line shows the command line's own error and what is missing, and the pane
 has [the steps to put it right](#when-something-is-missing). Then ask again.
 
+## This cue, the washes, the spots
+
+**This cue** is the one you have selected: AI Assist is told which it is
+and what is in it, so you needn't say its number.
+
+**The washes**, **the spots**, **the beams** are kinds of light. Which of
+the cue's layers they are is read from:
+
+1. what you called them: a layer or a fixture group with *wash*, *spot* or
+   *beam* in its name;
+2. a fixture's **Stage Look**, where you have set one;
+3. its definition: a PAR is a wash; a moving head with a gobo, a prism or
+   an iris is a spot, and one that only mixes colour or zooms is a wash.
+
+Type `lights` to see what it goes by for the selected cue, or `lights 1.0.2`
+for another:
+
+```
+The washes (14 in all): "Washes", "AT-W-ALL"
+The spots (4 in all): "Front Spots"
+Layers:
+  "Washes" (Truss) · 8 LED bars · Colour Blue, Dimmer Base
+  ...
+```
+
+If it takes a layer for the wrong kind, name the layer or its group for
+what it is (*Front Washes*), or set the fixtures' Stage Look.
+
 ## Changes: proposed, then applied by you
 
-Ask for a change the same way: `? cue 3 towers blue at 50`. The model
+Ask for a change the same way: `? cue 3 towers blue at 50`, or
+`? make all the washes in this cue blue`. The model
 can't change anything itself. Its proposal appears in the pane above the
 line as a checklist, each step the command-line text that does it and a
 sentence saying what it does:
@@ -180,6 +214,9 @@ sentence saying what it does:
 | ☑ | `Towers dimmer 50` | Towers at 50% |
 
 **Apply · Discard**
+
+The heading says which cue it changes: *Proposed changes to cue 1.0.2
+Verse*.
 
 - **Enter** (on the empty line) or **Apply** makes the ticked steps, in
   order, as **one undo step** named *AI Assist: …*. Undo (⌘Z, or type
@@ -234,10 +271,11 @@ These are command-line words too. Each one changes nothing:
 | Type | Answers |
 |---|---|
 | `fixtures [text]` | The fixtures: name, definition and mode, universe and addresses. |
-| `groups` | The fixture groups, with their folder and size. |
+| `groups` | The fixture groups, with their folder, size and what kind of light they are. |
 | `functions [type] [text]` | Scenes, chasers, EFX, collections... by folder. |
 | `describe <function>` | One function: what is in it and what uses it. |
 | `cues [production]` | The cue sheet: every cue in running order. |
+| `lights [<cue>]` | What a cue lights, the selected one when you name none: which layers are the washes, the spots, the beams..., then each layer and its looks. |
 | `why <fixture>` | What is setting that fixture right now (see *Why is this on?* in [Troubleshooting](troubleshooting.md)). |
 | `conflicts` | Fixtures on the same channels, or past the end of the universe (Show Review's PAT-01 and PAT-02). |
 | `unused` | Functions nothing plays: no chaser, collection, cue, Virtual Console widget or start-up uses them. |

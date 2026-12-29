@@ -45,6 +45,8 @@ private slots:
     void findUnusedFunctions();
     void findProblems();
     void listCues();
+    void kindsOfLight();
+    void describeCue();
     void whyOn();
     void showSummary();
     void commandLineGoesThroughTheRegistry();
@@ -78,6 +80,8 @@ private slots:
 
 private:
     Fixture *dimmer(const QString &name, quint32 address, quint32 channels = 4);
+    /** A fixture of a definition of its own: channel group, preset (-1: none). */
+    Fixture *light(int type, const QString &name, const QList<QPair<int, int>> &channels);
     /** Towers (2 dimmers), Steps (1), production "P" with list "Song" and
      *  cues 1 and 2; the selection on cue 1. */
     ShowTreeCommand::Context smallShow();
