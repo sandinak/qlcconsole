@@ -131,9 +131,9 @@ StructureStudioView::StructureStudioView(Doc *doc, Kind kind, quint32 id, QWidge
     connect(this, &StructureStudioView::fixturesSelected, this, [this](const QList<quint32> &ids) {
         m_writingSelection = true;
         if (Monitor *mon = Monitor::instance())
-            mon->pickFixtures(ids);
+            mon->pickFixtures(ids, true);
         else
-            m_doc->setProgrammerSelection(ids);
+            m_doc->programmer()->setProgrammerSelection(ids, ProgrammerController::PickedInRigView);
         m_writingSelection = false;
         // Q201: a group but for one or two (or one stray) -- offered here.
         if (m_selectionHint == nullptr)
@@ -187,7 +187,15 @@ StructureStudioView::StructureStudioView(Doc *doc, Kind kind, quint32 id, QWidge
        and a full re-resolve for each would be dozens of rebuilds for one
        visible change. */
     // Fixture names are drawn beside them: a rename shows at once.
-    connect(m_doc, &Doc::fixtureChanged, this, [this](quint32) { update(); });
+    auto renamed = [this]() {
+        m_pickNamesStale = true;
+        update();
+    };
+    connect(m_doc, &Doc::fixtureChanged, this, renamed);
+    // And a group's name, beside the lights picked.
+    connect(m_doc, &Doc::fixtureGroupAdded, this, renamed);
+    connect(m_doc, &Doc::fixtureGroupRemoved, this, renamed);
+    connect(m_doc, &Doc::fixtureGroupChanged, this, renamed);
     // Auto fixtures drawn as their closest look, or not: classified per
     // frame already, so a repaint is all it takes.
     if (m_doc->monitorProperties() != nullptr)
@@ -287,6 +295,7 @@ void StructureStudioView::followProgrammerSelection()
 void StructureStudioView::setHighlight(const QList<quint32> &ids)
 {
     m_highlight = QSet<quint32>(ids.begin(), ids.end());
+    m_pickNamesStale = true;
     update();
 }
 
@@ -3369,6 +3378,7 @@ void StructureStudioView::flushOps(QPainter &p) const
         }
         std::stable_sort(m_labelOrder.begin(), m_labelOrder.end(),
                          [&labels](int a, int b) { return labels.at(a)->depth > labels.at(b)->depth; });
+        drawPickMarks(p);       // its names choose their places before all others
         for (int i : std::as_const(m_labelOrder))
             if (labels.at(i)->name)
                 selected << SelectedName{ labels.at(i)->poly.boundingRect(), labels.at(i)->text };
@@ -3667,7 +3677,7 @@ QColor StructureStudioView::overlapAwareEdgeColor(quint32 fid, const QColor &bas
        bright at Dim and above; below it a quieter light grey, so a whole
        selected rig in a Blackout is findable without being a bright line
        drawing of itself. */
-    if (fid == m_dragFid || (!blackout && m_highlight.contains(fid)))
+    if (fid == m_dragFid || (!blackout && tinted(fid)))
     {
         const double k = qBound(0.0, m_ambient / kRoomColourFull, 1.0);
         const QColor soft = selectionGrey();
@@ -9490,11 +9500,14 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
     MonitorProperties *props = m_doc->monitorProperties();
     Fixture *fx = m_doc->fixture(fid);
     const QPointF c = w2s(fixtureCentre(fid));
-    const bool hi = m_highlight.contains(fid);
+    const bool hi = tinted(fid);
     /* The selection's edge is drawn from Dim up; in a Blackout there is none
        (a drag keeps its own, dragBelowDim). */
     const bool hiEdge = hi && m_ambient >= kRoomColourFull;
     const bool drag = (fid == m_dragFid);
+    // Its name is written by the hazards, or beside its mark (drawPickMarks()).
+    const bool named = hazardNamed(fid)
+                       || (picksMarked() && m_highlight.contains(fid) && m_pickNames.namesAlone(fid));
     /* Below Dim a dragged body is not lit in the drag's amber
        (selectionFill()); in the flat views its outline says it is the one
        being dragged, as a selection's does. */
@@ -10260,7 +10273,7 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
         if (fx != nullptr)
         {
             p.setPen(QColor(210, 214, 220));
-            if ((nameEveryone || hi) && !hazardNamed(fid))
+            if ((nameEveryone || hi) && !named)
                 drawFixtureName(p, QPointF(r.right() + 4, c.y() - 6), fx->name(), hi ? r : QRectF());
         }
         return;
@@ -10643,7 +10656,7 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
     if (fx != nullptr)
     {
         p.setPen(QColor(210, 214, 220));
-        if ((nameEveryone || hi) && !hazardNamed(fid))
+        if ((nameEveryone || hi) && !named)
         {
             // The box it is drawn in, end to end.
             const double half = traits.kind == FixtureSilhouette::Mover
@@ -10671,6 +10684,7 @@ void StructureStudioView::drawFixtureName(QPainter &p, const QPointF &at, const 
 
 void StructureStudioView::flushFixtureNames(QPainter &p) const
 {
+    drawPickMarks(p);
     // What is selected chooses first, and is over the rest.
     const QVector<SelectedName> selected = placeSelectedNames(m_pendingSelected);
     m_pendingSelected.clear();
@@ -10704,7 +10718,8 @@ QFont StructureStudioView::selectedNameFont() const
     static const double kMost = 1.6;    // zoomed all the way in
     QFont f = QApplication::font();
     f.setBold(true);
-    const double size = m_highlight.size() <= kFewNames ? 1.25 : m_highlight.size() <= kManyNames ? 1.0 : 0.85;
+    const double size = picksMarked() || m_highlight.size() <= kFewNames ? 1.25
+                        : m_highlight.size() <= kManyNames ? 1.0 : 0.85;
     const double zoom = qBound(1.0, std::sqrt(m_scale / qMax(1.0, m_fitScale)), kMost);
     f.setPixelSize(qMax(9, qRound(QFontInfo(f).pixelSize() * size * zoom)));
     return f;
@@ -10760,6 +10775,46 @@ StructureStudioView::placeSelectedNames(const QVector<SelectedName> &names) cons
     return placed;
 }
 
+QPolygonF StructureStudioView::pickedBody(quint32 fid) const
+{
+    QPolygonF body;
+    if (m_plane != Angled)
+    {
+        for (const QPolygonF &part : fixtureDrawnShape(fid).toSubpathPolygons())
+            body << part;
+        return body;
+    }
+    /* Its own box, not the head as it is aimed: the outline stays still while
+       an effect moves the head. */
+    QVector3D corner[8];
+    fixtureBoxCorners(fid, classifyFixture(m_doc->fixture(fid)), corner);
+    for (const QVector3D &w : corner)
+        body << w2s(w);
+    return body;
+}
+
+void StructureStudioView::drawPickMarks(QPainter &p) const
+{
+    if (m_highlight.isEmpty() || !picksMarked())
+        return;
+    const QRectF view(rect());
+    QHash<quint32, QRectF> at;
+    for (quint32 fid : mountedFixtures())
+    {
+        if (!m_highlight.contains(fid))
+            continue;
+        const QPolygonF body = pickedBody(fid);
+        if (!body.boundingRect().intersects(view))
+            continue;
+        PickMark::drawOutline(p, body);
+        at.insert(fid, body.boundingRect());
+    }
+    QVector<SelectedName> names;
+    for (const PickNames::Plate &plate : m_pickNames.plates(at))
+        names << SelectedName{ plate.around, plate.text, true };
+    paintSelectedNames(p, placeSelectedNames(names));
+}
+
 void StructureStudioView::paintSelectedNames(QPainter &p, const QVector<SelectedName> &placed) const
 {
     if (placed.isEmpty())
@@ -10767,11 +10822,16 @@ void StructureStudioView::paintSelectedNames(QPainter &p, const QVector<Selected
     p.save();
     p.setFont(selectedNameFont());
     p.setRenderHint(QPainter::Antialiasing);
-    const bool many = m_highlight.size() > kManyNames;
+    // One name for the lot isn't a wall of them, however many there are.
+    const bool marked = picksMarked();
+    const bool many = !marked && m_highlight.size() > kManyNames;
+    QColor edge = marked ? PickMark::line() : selectionInk(150);
+    if (marked)
+        edge.setAlpha(170);
     for (const SelectedName &n : placed)
     {
         m_nameLabels << n.body;                    // what is written, where
-        p.setPen(many ? QPen(Qt::NoPen) : QPen(selectionInk(150), 1.0));
+        p.setPen(many ? QPen(Qt::NoPen) : QPen(edge, 1.0));
         p.setBrush(QColor(18, 20, 26, many ? 170 : 225));
         p.drawRoundedRect(n.body, 3, 3);
         p.setPen(QColor(238, 240, 244));
@@ -12389,6 +12449,14 @@ void StructureStudioView::paintEvent(QPaintEvent *)
     m_nameLabels.clear();
     m_nameTaken.clear();
     m_nameCandidates.clear();
+    if (m_pickNamesStale && picksMarked())
+    {
+        // Before the lights are drawn (across the cores): they ask who is named.
+        QList<quint32> ids(m_highlight.begin(), m_highlight.end());
+        std::sort(ids.begin(), ids.end());
+        m_pickNames.set(m_doc, ids);
+        m_pickNamesStale = false;
+    }
     /* The frame budget. While values change fast (one value-driven frame
        close on another) the rig is drawn without supersampling -- a third of
        the work -- and one full-quality frame follows once they have stopped.
@@ -13864,7 +13932,7 @@ void StructureStudioView::drawHazards(QPainter &p) const
             Fixture *fx = m_doc->fixture(fid);
             if (fx == nullptr || hazards.contains(fid) || !fixtureShown(fid))
                 continue;
-            if (m_highlight.contains(fid))
+            if (tinted(fid) || (picksMarked() && m_highlight.contains(fid) && m_pickNames.namesAlone(fid)))
                 continue;                       // named already, larger
             const QPointF c = w2s(fixtureCentre(fid));
             const QRectF r(c.x() + 12, c.y() - 16, 8.0 * fx->name().size() + 6, 16);

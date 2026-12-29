@@ -539,7 +539,13 @@ QList<quint32> ProgrammerController::programmerSelection() const
     return m_programmerSelection;
 }
 
-void ProgrammerController::setProgrammerSelection(const QList<quint32>& fixtureIds)
+ProgrammerController::PickPlace ProgrammerController::pickPlace() const
+{
+    QMutexLocker locker(&m_stateMutex);
+    return m_pickPlace;
+}
+
+void ProgrammerController::setProgrammerSelection(const QList<quint32>& fixtureIds, PickPlace place)
 {
     QList<quint32> deduped;
     QSet<quint32> seen;
@@ -553,10 +559,14 @@ void ProgrammerController::setProgrammerSelection(const QList<quint32>& fixtureI
 
     {
         QMutexLocker locker(&m_stateMutex);
-        if (deduped == m_programmerSelection)
+        if (deduped.isEmpty())
+            place = PickedElsewhere;
+        // What follows a pick sets the same lights again: still picked there.
+        if (deduped == m_programmerSelection && (place == PickedElsewhere || place == m_pickPlace))
             return;
         m_programmerSelection = deduped;
         m_programmerSelectionLookup = seen;
+        m_pickPlace = place;
     }
     emit programmerSelectionChanged();
 }
@@ -572,6 +582,7 @@ void ProgrammerController::addToProgrammerSelection(const QList<quint32>& fixtur
                 continue;
             m_programmerSelection.append(fid);
             m_programmerSelectionLookup.insert(fid);
+            m_pickPlace = PickedElsewhere;
             changed = true;
         }
     }
@@ -590,6 +601,7 @@ void ProgrammerController::removeFromProgrammerSelection(const QList<quint32>& f
                 continue;
             m_programmerSelection.removeAll(fid);
             m_programmerSelectionLookup.remove(fid);
+            m_pickPlace = PickedElsewhere;
             changed = true;
         }
     }
@@ -614,6 +626,7 @@ void ProgrammerController::toggleInProgrammerSelection(const QList<quint32>& fix
                 m_programmerSelection.append(fid);
                 m_programmerSelectionLookup.insert(fid);
             }
+            m_pickPlace = PickedElsewhere;
             changed = true;
         }
     }
@@ -629,6 +642,7 @@ void ProgrammerController::clearProgrammerSelection()
             return;
         m_programmerSelection.clear();
         m_programmerSelectionLookup.clear();
+        m_pickPlace = PickedElsewhere;
     }
     emit programmerSelectionChanged();
 }

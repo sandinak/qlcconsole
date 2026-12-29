@@ -14106,6 +14106,7 @@ void ShowTreeView_Test::highlightFollowsTheLayerPicked()
     pc->setProgrammerSelection(b->fixtureList());   // picked on the plot
     QVERIFY(view.selectNode(la, c1));
     QCOMPARE(pc->programmerSelection(), a->fixtureList());
+    QCOMPARE(int(pc->pickPlace()), int(ProgrammerController::PickedInTree));
 
     // Highlight left on moves with it.
     pc->setHighlightActive(true);
