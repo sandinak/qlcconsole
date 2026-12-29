@@ -2853,6 +2853,13 @@ void Universe::setChannelCapability(ushort channel, QLCChannel::Group group, Cha
         }
     }
 
+    /* An intensity where something else was (a light's mode changed, or
+       another light patched there): Blackout sent on what that one was last
+       set to -- a pan at 200, a dimmer lit at 200. (A Show-only channel's
+       is its safe value.) */
+    if ((uchar(m_channelsMask->at(channel)) & (HTP | ShowOnlyOutput)) == HTP)
+        (*m_blackoutValues)[channel] = 0;
+
     // qDebug() << Q_FUNC_INFO << "Channel:" << channel << "mask:" << QString::number(m_channelsMask->at(channel), 16);
     if (channel >= m_totalChannels)
     {

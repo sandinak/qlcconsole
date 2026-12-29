@@ -26,6 +26,8 @@
 #include <QXmlStreamWriter>
 
 class Doc;
+class Fixture;
+class QLCFixtureDef;
 class Doc_Test final : public QObject
 {
     Q_OBJECT
@@ -37,6 +39,18 @@ private slots:
 
     void patchedFinePairScalesAsOneValue();
     void adjacentFixturesAreNotAPair();
+    /** A mode change that moves a light's dimmer: Blackout and the Grand
+     *  Master hold it where it is now, at once, and not the channel it was
+     *  on. The 16-bit pair of the old mode is gone, a channel that stayed
+     *  what it was keeps its level, one that is new starts at its default. */
+    void aModeChangeStaysUnderTheMasters();
+    /** The same for a light given a new address in Fixture Properties. */
+    void aNewAddressStaysUnderTheMasters();
+    /** ... and after Remap Fixtures (replaceFixtures()). */
+    void remappedFixturesStayUnderTheMasters();
+    /** Another light's channels are left alone, even while a light passes
+     *  over them (its universe set before its address). */
+    void aLightPassingOverAnotherLeavesItAlone();
 
     void normalizeComponentPath();
     void denormalizeComponentPath();
@@ -90,6 +104,13 @@ private slots:
     void newAndOpenForgetTheStartupFunction();
 
 private:
+    /** A light whose dimmer is on another channel in each mode, its
+     *  definition in the doc's cache. */
+    QLCFixtureDef *twoModeDef();
+    Fixture *addTwoMode(const QString &mode, quint32 universe, quint32 address);
+    /** What goes out at @p address of @p universe when @p value is written there. */
+    int outAt(int universe, int address, int value);
+
     void createFixtureNode(QXmlStreamWriter &doc, quint32 id, quint32 address, quint32 channels,
                            const QString &universe = QStringLiteral("3"));
     void createFixtureGroupNode(QXmlStreamWriter &doc, quint32 id);
