@@ -100,6 +100,7 @@ RESTART_CLEAR = 0.15              # of RAM: still lost more than this after it, 
 IDLE_S = 30 * 60                  # nobody at the keyboard this long
 NOTE = "- **Pool note: "          # a report on /you, not an ask
 MEM_AHEAD_S = 6 * 3600            # warn this long before the swap limit
+MEM_NEAR = 2 / 3                  # of a memory line, however slow: a restart in the next days
 PREFIX = "- **Pool: "
 CAFF = "org.qlcconsole.caffeinate"
 LIB = REPO + "/platforms/macos/"
@@ -314,11 +315,13 @@ def check_memory(macs, seen, now, auto=()):
             h = []                  # it was restarted
         hist[name] = h = h + [[now, m["swap"], lost(m)]]
         span = now - h[0][0]
-        ahead = []
+        ahead, near = [], []
         for i, v, limit in ((1, m["swap"], ram * SWAP_PART), (2, lost(m), ram * m.get("leakpct", 0) / 100)):
             rate = (v - h[0][i]) / span if span >= 1800 else 0
             if limit and rate > 0 and v > limit / 3 and v + rate * MEM_AHEAD_S > limit:
                 ahead.append(((limit - v) / rate / 3600, rate * 3600 / 1024))
+            if limit and v > limit * MEM_NEAR:
+                near.append((v / limit, "swap" if i == 1 else "lost memory", v, limit))
         cared = name in auto and m.get("uc", 0) >= UC_MB
         why = over(m)
         if why:
@@ -327,6 +330,13 @@ def check_memory(macs, seen, now, auto=()):
             hours, rate = min(ahead)
             found["memory:" + name] = (True, f"{name} runs low on memory in about {max(1, round(hours))} h",
                                        f"It grows {rate:.1f} GB an hour; then no gate goes there. {holder(m)}.")
+        elif near and not cared:
+            _, what, v, limit = max(near)
+            back = ("It comes back by itself." if name in RESTARTABLE
+                    else "After a restart someone may have to log in or unlock it.")
+            found["memory:" + name] = (True, f"restart {name} in the next few days",
+                                       f"Its {what} is {v / 1024:.1f} GB; at {limit / 1024:.0f} GB no gate goes there. "
+                                       f"{holder(m)}. {back}")
         elif m.get("uc", 0) >= UC_MB and not cared:
             found["memory:" + name] = (True, f"macOS is leaking memory on {name}", holder(m) + ".")
         else:
@@ -930,7 +940,12 @@ def self_test():
     ok(check_uc({"brm2": dict(brm2, uc=6)}, s) == {}, "until it runs again")
     s = {}
     calm = {"ram": 36864, "swap": 0, "leak": 20000, "uc": 8, "leakpct": 75, "big": []}
-    ok(check_memory({"x": calm}, s, 0) == {}, "a lot lost, not growing: fine")
+    ok(check_memory({"x": dict(calm, leak=15000)}, {}, 0) == {}, "half its limit lost, not growing: fine")
+    f = check_memory({"x": calm}, s, 0)["memory:x"]
+    ok("in the next few days" in f[1] and "lost memory is 19.5 GB; at 27 GB" in f[2] and "unlock" in f[2],
+       "two thirds of it, however slow: a restart in the next days, and who may have to be there")
+    ok("by itself" in check_memory({"newaudio": calm}, {}, 0)["memory:newaudio"][2], "...not for one that comes back alone")
+    ok("swap is 12.7 GB; at 18 GB" in check_memory({"x": dict(calm, leak=0, swap=13000)}, {}, 0)["memory:x"][2], "swap the same")
     ok("in about 4 h" in check_memory({"x": dict(calm, leak=21500)}, s, 3600)["memory:x"][1], "1.5 GB an hour: warned ahead")
     ok(check_memory({"x": dict(calm, leak=4000)}, s, 7200) == {} and len(s["mem"]["x"]) == 1, "a restart starts it again")
 
