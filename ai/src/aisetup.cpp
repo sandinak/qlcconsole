@@ -74,14 +74,24 @@ void AiSetup::watchRefusal(QNetworkReply *reply)
         return;                     // a name, or far away: a proxy may be between
     QTcpSocket *socket = new QTcpSocket(reply);     // goes with the reply
     socket->setProxy(QNetworkProxy::NoProxy);
-    QObject::connect(socket, &QTcpSocket::connected, socket, &QTcpSocket::abort);
-    QObject::connect(socket, &QTcpSocket::errorOccurred, reply, [reply](QAbstractSocket::SocketError error) {
-        if (error != QAbstractSocket::ConnectionRefusedError || reply->isFinished())
+    const auto refused = [reply]() {
+        if (reply->isFinished())
             return;
         reply->setProperty(kRefused, true);
         // Queued: what finished() leads to may delete the reply, and the
         // socket whose signal this is with it.
         QMetaObject::invokeMethod(reply, &QNetworkReply::abort, Qt::QueuedConnection);
+    };
+    QObject::connect(socket, &QTcpSocket::connected, reply, [socket, refused]() {
+        // Qt 6.9.3 on a Mac says connected() for a refused connection too:
+        // then there is nobody at the other end.
+        if (socket->peerAddress().isNull())
+            refused();
+        socket->abort();
+    });
+    QObject::connect(socket, &QTcpSocket::errorOccurred, reply, [refused](QAbstractSocket::SocketError error) {
+        if (error == QAbstractSocket::ConnectionRefusedError)
+            refused();
     });
     socket->connectToHost(address, quint16(url.port(url.scheme() == QLatin1String("https") ? 443 : 80)));
 }
