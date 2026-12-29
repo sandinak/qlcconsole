@@ -18290,10 +18290,26 @@ void ShowTreeView_Test::theCuePageFitsWholeAtEverySizeAndLevel()
                     view.showCueTab(ShowTreeView::CueEditTab);
                     view.setCueMoreOpen(open);
                     /* A row that wraps says so once it has its width, and the
-                       page is laid out again: judge it when that has run, not
-                       however far a busy machine got in 20 ms. */
+                       notes under the page then take their height: each is a
+                       pass of its own. Judge the page when a pass moves no
+                       row, not however far a busy machine got in 20 ms. */
+                    const auto rowsNow = [&]() {
+                        QList<QRect> at;
+                        for (const FieldRow *row : view.m_cuePage->findChildren<FieldRow *>())
+                            if (row->isVisibleTo(&view))
+                                at << QRect(row->mapTo(scroll->widget(), QPoint(0, 0)), row->size());
+                        return at;
+                    };
                     QTest::qWait(20);
-                    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+                    QList<QRect> was;
+                    for (int still = 0, i = 0; still < 3 && i < 200; ++i)
+                    {
+                        QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+                        const QList<QRect> now = rowsNow();
+                        still = now == was ? still + 1 : 0;
+                        was = now;
+                        QTest::qWait(1);
+                    }
                     const QString at = QString("%1%2, %3, %4 wide: ").arg(l.value(), open ? " with More open" : "",
                                                                          cue == hit ? "a hit" : "a cue")
                                            .arg(size.width());
