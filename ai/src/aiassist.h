@@ -223,8 +223,8 @@ private slots:
 
 private:
     /** @a call as the steps to propose: several targets that each have a
-     *  layer of their own in the selected cue keep it, unless the call says
-     *  one layer or each (a model leaves that out, and one new layer over
+     *  layer of their own in the selected cue keep it, unless the question
+     *  asks for one layer (a model doesn't say each, and one new layer over
      *  the washes is not "make the washes blue"). */
     QList<Step> onTheirLayers(const AiToolCall &call) const;
 

@@ -589,7 +589,13 @@ QList<AiAssist::Step> AiAssist::onTheirLayers(const AiToolCall &call) const
     };
     const QList<Step> asIs { step(call.name, call.args) };
     const bool intensity = call.name == QLatin1String("set_intensity");
-    if ((!intensity && call.name != QLatin1String("set_look")) || call.args.contains(QLatin1String("each")))
+    if ((!intensity && call.name != QLatin1String("set_look")) || call.args.value(QLatin1String("each")).toBool())
+        return asIs;
+    // "As one layer" is the operator's to say: a model sends each: false
+    // with nobody having asked for it.
+    static const QRegularExpression oneLayer(QStringLiteral("\\b(one|same|single) layer|\\btogether\\b|\\b(join|merge|combine)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    if (m_answer.question.contains(oneLayer))
         return asIs;
     // After a step that may go to another cue, the selected one says nothing.
     for (const Step &s : m_answer.proposal)

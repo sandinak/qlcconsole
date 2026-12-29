@@ -1247,16 +1247,23 @@ void AiAssist_Test::thisCueAndItsWashes()
     QVERIFY(b.cl->applyProposal());
     QCOMPARE(st->cue(ctx.cue)->layers.count(), 2);
     QVERIFY(st->undoShared());
-    // A level too; and "as one layer" is taken at its word.
+    // A level too, and "each": false that nobody asked for.
     propose(m_server, toolsReply({ { "set_intensity", QJsonObject { { "targets", QJsonArray { "Washes", "Steps" } }, { "level", 30 } } },
-                                   { "set_look", QJsonObject { { "targets", QJsonArray { "Towers", "Steps" } }, { "each", false },
+                                   { "set_look", QJsonObject { { "targets", QJsonArray { "Washes", "Steps" } }, { "each", false },
                                                                { "looks", QJsonArray { look("colour", "Blue") } } } } }));
     answered.clear();
     QVERIFY(b.cl->handle("? both at 30", ctx) && answered.wait(5000));
     two = answered.first().first().value<AiAssist::Answer>();
     QCOMPARE(two.proposal.count(), 2);
     QCOMPARE(two.proposal.at(0).command, QStringLiteral("Washes, Steps dimmer 30"));
-    QCOMPARE(two.proposal.at(1).command, QStringLiteral("Towers Steps colour Blue"));
+    QCOMPARE(two.proposal.at(1).command, QStringLiteral("Washes, Steps colour Blue"));
+    // Asked for one layer: one layer.
+    propose(m_server, toolReply("set_look", QJsonObject { { "targets", QJsonArray { "Towers", "Steps" } },
+                                                          { "looks", QJsonArray { look("colour", "Blue") } } }));
+    answered.clear();
+    QVERIFY(b.cl->handle("? towers and steps blue as one layer", ctx) && answered.wait(5000));
+    two = answered.first().first().value<AiAssist::Answer>();
+    QCOMPARE(two.proposal.first().command, QStringLiteral("Towers Steps colour Blue"));
     m_ai->discard();
 
     // "Send nothing of the show" sends none of it.
