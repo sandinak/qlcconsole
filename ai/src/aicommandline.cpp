@@ -20,6 +20,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QAction>
+#include <QEvent>
 #include <QTimer>
 #include <QLabel>
 #include <QIcon>
@@ -64,8 +65,32 @@ AiCommandLine::AiCommandLine(QLineEdit *line, QTextBrowser *pane, QLabel *messag
                 cancel();
             else if (s.startsWith(QLatin1String("ai:toggle:")))
                 toggleStep(s.mid(10).toInt());
+            else if (s == QLatin1String("ai:settings"))
+            {
+                if (AiAssist *ai = assist())
+                    ai->openSettings();
+            }
+            else if (AiSetup::followLink(s) && s.startsWith(QLatin1String("ai:copy:")))
+                setMessage(tr("Copied: paste it in a terminal"), false);
         });
+    line->installEventFilter(this);
     update();
+}
+
+bool AiCommandLine::eventFilter(QObject *obj, QEvent *event)
+{
+    if (obj == m_line.data() && (event->type() == QEvent::Show || event->type() == QEvent::FocusIn))
+        if (AiAssist *ai = assist())
+            ai->checkSetup();
+    return QObject::eventFilter(obj, event);
+}
+
+void AiCommandLine::showSetup(const QString &question, const QString &steps)
+{
+    if (m_pane.isNull() || steps.isEmpty())
+        return;
+    m_pane->setHtml(QStringLiteral("<p><b>? %1</b></p>").arg(question.toHtmlEscaped()) + steps + fixLink(m_answerFix));
+    m_pane->show();
 }
 
 AiAssist *AiCommandLine::assist()
@@ -98,8 +123,9 @@ void AiCommandLine::update()
         return;
     AiAssist *ai = assist();
     const bool on = ai != nullptr && ai->isAvailable();
-    // The indicator: the line says it takes plain words too.
-    m_line->setPlaceholderText(!on ? m_placeholder
+    // The indicator: the line says it takes plain words too, unless the
+    // model is known not to be there.
+    m_line->setPlaceholderText(!on || AiSetup::isMissing(ai->setupState()) ? m_placeholder
                                : m_plainWords ? tr("%1 · or ask in plain words (AI Assist)").arg(m_placeholder)
                                               : tr("%1 · ? asks AI Assist").arg(m_placeholder));
 }
@@ -152,6 +178,9 @@ bool AiCommandLine::askNow(const QString &question, const ShowTreeCommand::Conte
     if (!ai->ask(question, selection, why, parserError))
     {
         s_asker = before;
+        m_answerFix.clear();
+        if (AiSetup::isMissing(ai->setupState()) && ai->isAvailable())
+            showSetup(question, ai->setupSteps());
         return false;
     }
     return true;
@@ -506,7 +535,9 @@ void AiCommandLine::showAnswer(const AiAssist::Answer &answer)
         html += QStringLiteral("<p>%1 %2</p>").arg(tr("Refused (not a read-only question of the console):"),
                                                    answer.rejected.join(QStringLiteral(", ")).toHtmlEscaped());
     html += fixLink(m_answerFix);
-    if (!m_pane.isNull())
+    if (!answer.setupSteps.isEmpty())
+        showSetup(answer.question, answer.setupSteps);
+    else if (!m_pane.isNull())
     {
         m_pane->setHtml(html);
         m_pane->show();

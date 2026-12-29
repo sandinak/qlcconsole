@@ -58,6 +58,9 @@ private slots:
     void refusesAnythingButAReadOnlyOperation();
     void invalidArgumentsGoBackToTheModel();
     void providerDownGreysTheEntry();
+    void setupStates();
+    void lineShowsWhatIsMissing();
+    void claudeWithoutAKey();
     void testConnectionListsModels();
     void testFromUnsavedPage();
     void testAgainstASilentServer();

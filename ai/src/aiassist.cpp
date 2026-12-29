@@ -174,6 +174,7 @@ AiAssist::AiAssist(Doc *doc, QObject *parent)
 {
     qRegisterMetaType<AiAssist::Answer>();
     qRegisterMetaType<AiAssist::Step>();
+    qRegisterMetaType<AiSetup::State>();
     m_settings = AiSettings::load();
     m_operate = doc->mode() == Doc::Operate;
     connect(doc, &Doc::modeChanged, this, &AiAssist::slotModeChanged);
@@ -221,12 +222,69 @@ void AiAssist::settingsChanged()
     const bool wasEnabled = m_settings.enabled;
     m_settings = now;
     m_unreachable.clear();
+    m_setup = AiSetup::Unknown;
+    m_models.clear();
+    m_checked.invalidate();
     if (wasEnabled && !now.enabled)
     {
         // Off: nothing kept, nothing sent.
         abortAll();
     }
     emit availabilityChanged();
+}
+
+void AiAssist::setSetup(AiSetup::State state)
+{
+    if (state == m_setup)
+        return;
+    m_setup = state;
+    emit availabilityChanged();
+}
+
+void AiAssist::checkSetup()
+{
+    if (!isAvailable() || m_doc->mode() == Doc::Operate || m_reply != nullptr || m_checkReply != nullptr)
+        return;
+    if (m_checked.isValid() && m_checked.elapsed() < 1000)
+        return;
+    m_checked.start();
+    if (m_settings.provider == QLatin1String("anthropic"))
+    {
+        if (AiKeychain::read(m_settings.provider).isEmpty())
+            setSetup(AiSetup::NoKey);
+        else if (m_setup == AiSetup::NoKey)
+            setSetup(AiSetup::Unknown);
+        return;
+    }
+    if (m_settings.sendsOffMachine() || !checkGuard("checkSetup"))
+        return;
+    std::shared_ptr<AiProvider> p(
+        AiProvider::create(m_settings, m_settings.provider == QLatin1String("ollama")
+                                           ? QString() : AiKeychain::read(m_settings.provider)).release());
+    QNetworkRequest req = p->modelsRequest();
+    req.setTransferTimeout(5000);
+    QNetworkReply *r = network()->get(req);
+    AiResources::track(r, QStringLiteral("setup check"));
+    m_checkReply = r;
+    const AiSettings asked = m_settings;
+    connect(r, &QNetworkReply::finished, this, [this, r, p, asked]() {
+        r->deleteLater();
+        if (r != m_checkReply)
+            return;
+        m_checkReply = nullptr;
+        if (asked != m_settings)
+            return;                         // about what it was set to before
+        const QByteArray body = r->readAll();
+        AiSetup::State state = AiSetup::fromReply(asked, r->error(),
+                                                  r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), body);
+        if (state == AiSetup::Ready)
+        {
+            QString error;
+            m_models = p->parseModels(body, &error);
+            state = AiSetup::fromModels(asked, body, m_models);
+        }
+        setSetup(state);
+    });
 }
 
 int AiAssist::guardViolations()
@@ -339,7 +397,12 @@ bool AiAssist::ask(const QString &question, const ShowTreeCommand::Context &sele
     if (m_settings.provider == QLatin1String("anthropic") || m_settings.provider == QLatin1String("openai-compatible"))
         key = AiKeychain::read(m_settings.provider);
     if (m_settings.provider == QLatin1String("anthropic") && key.isEmpty())
-        return refuse(tr("No API key for Anthropic (Settings ▸ AI Assist)"));
+    {
+        setSetup(AiSetup::NoKey);
+        return refuse(tr("No API key for Claude (Settings ▸ AI Assist)"));
+    }
+    if (m_setup == AiSetup::NoKey)
+        setSetup(AiSetup::Unknown);
     m_provider = AiProvider::create(m_settings, key);
     m_selection = selection;
     m_system = systemPrompt(selection);
@@ -403,9 +466,19 @@ void AiAssist::handleReply()
             m_unreachable = tr("Can't reach %1: %2").arg(m_settings.endpoint, why);
             emit availabilityChanged();
         }
+        const AiSetup::State setup = AiSetup::fromReply(m_settings, r->error(),
+            r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), body);
+        if (AiSetup::isMissing(setup))
+        {
+            // Not a riddle: what is missing, and the steps to put it right.
+            setSetup(setup);
+            why = AiSetup::summary(setup, m_settings);
+            m_answer.setupSteps = setupSteps();
+        }
         finish(false, why);
         return;
     }
+    setSetup(AiSetup::Ready);
     if (!m_unreachable.isEmpty())
     {
         m_unreachable.clear();
@@ -455,6 +528,7 @@ void AiAssist::handleReply()
     said.role = AiMessage::Assistant;
     said.text = turn.text;
     said.calls = turn.calls;
+    said.raw = turn.raw;
     OperationRegistry reg(m_doc);
 
     if (!changes.isEmpty())
@@ -731,9 +805,11 @@ bool AiAssist::testConnection(const AiSettings &settings, const QString &apiKey)
         r->deleteLater();
         QString error;
         QStringList models;
+        const QByteArray body = r->readAll();
+        AiSetup::State setup = AiSetup::fromReply(settings, r->error(),
+            r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), body);
         if (r->error() != QNetworkReply::NoError)
         {
-            const QByteArray body = r->readAll();
             p->parseModels(body, &error);
             if (m_testTimedOut || r->error() == QNetworkReply::TimeoutError)
                 error = tr("no answer within %1 s").arg(qMax(1, capMs / 1000));
@@ -743,7 +819,10 @@ bool AiAssist::testConnection(const AiSettings &settings, const QString &apiKey)
                 error = r->errorString();
         }
         else
-            models = p->parseModels(r->readAll(), &error);
+        {
+            models = p->parseModels(body, &error);
+            setup = AiSetup::fromModels(settings, body, models);
+        }
         const bool ok = error.isEmpty();
         if (settings.endpoint == m_settings.endpoint && settings.provider == m_settings.provider)
         {
@@ -759,7 +838,14 @@ bool AiAssist::testConnection(const AiSettings &settings, const QString &apiKey)
             msg = tr("Connected (%n model(s)); \"%1\" isn't one of them", "", models.count()).arg(settings.model);
         else
             msg = tr("Connected: %n model(s)", "", models.count());
-        emit connectionTested(ok, models, msg);
+        // The saved settings: what the command lines say follows too.
+        if (settings == m_settings)
+        {
+            if (ok)
+                m_models = models;
+            setSetup(setup);
+        }
+        emit connectionTested(ok, models, msg, setup);
     });
     return true;
 }
@@ -787,7 +873,14 @@ void AiAssist::abortAll()
         if (m_testTimer != nullptr)
             m_testTimer->stop();
         // The page must hear back, or its Test button stays grey.
-        emit connectionTested(false, QStringList(), tr("Test cancelled."));
+        emit connectionTested(false, QStringList(), tr("Test cancelled."), AiSetup::Unknown);
+    }
+    if (m_checkReply != nullptr)
+    {
+        QNetworkReply *r = m_checkReply;
+        m_checkReply = nullptr;
+        r->disconnect(this);
+        r->abort();
     }
     // The replies are the manager's children: they go with it, now.
     delete m_nam;

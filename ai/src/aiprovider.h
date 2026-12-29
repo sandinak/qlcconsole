@@ -20,6 +20,7 @@
 
 #include <QNetworkRequest>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QStringList>
 #include <QByteArray>
 #include <QString>
@@ -49,6 +50,9 @@ struct AiMessage
     QList<AiToolCall> calls;        //!< Assistant: what it asked for
     QString toolCallId;             //!< Tool: the call it answers
     QString toolName;
+    /** Assistant: the reply's content as the server sent it (Anthropic),
+     *  to send back unchanged: its thinking blocks go with its calls. */
+    QJsonArray raw;
 };
 
 /** What the model said back. */
@@ -58,6 +62,7 @@ struct AiTurn
     QString error;                  //!< !ok: why (the server's message)
     QString text;
     QList<AiToolCall> calls;
+    QJsonArray raw;                 //!< the content as sent (AiMessage::raw)
 };
 
 /** A tool offered to the model (an operation's name, what it does, its

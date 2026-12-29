@@ -26,6 +26,9 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTextBrowser>
+#include <QGuiApplication>
+#include <QClipboard>
+#include <QFocusEvent>
 #include <QToolButton>
 #include <QAction>
 #include <QHBoxLayout>
@@ -229,6 +232,24 @@ AiSettings ollamaAt(const QString &endpoint)
     s.endpoint = endpoint;
     return s;
 }
+
+struct Bar
+{
+    QWidget bar;
+    QHBoxLayout *row;
+    QLineEdit *line;
+    QTextBrowser pane;
+    QLabel *msg;
+    std::unique_ptr<AiCommandLine> cl;
+    Bar()
+    {
+        row = new QHBoxLayout(&bar);
+        line = new QLineEdit(&bar);
+        row->addWidget(line);
+        msg = new QLabel(&bar);
+        cl.reset(new AiCommandLine(line, &pane, msg, nullptr));
+    }
+};
 }
 
 /****************************************************************************
@@ -472,6 +493,23 @@ void AiAssist_Test::anthropicParse()
     QCOMPARE(t.text, QStringLiteral("Checking."));
     QCOMPARE(t.calls.count(), 1);
     QCOMPARE(t.calls.first().args.value("function").toString(), QStringLiteral("Song"));
+
+    // A reply with thinking goes back as it came, blocks in order.
+    const AiTurn thought = p->parseChat("{\"content\":[{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"sig\"},"
+                                        "{\"type\":\"tool_use\",\"id\":\"tu_1\",\"name\":\"show_summary\",\"input\":{}}],"
+                                        "\"stop_reason\":\"tool_use\"}");
+    QVERIFY(thought.ok);
+    AiMessage said;
+    said.role = AiMessage::Assistant;
+    said.calls = thought.calls;
+    said.raw = thought.raw;
+    const QJsonArray msgs = QJsonDocument::fromJson(p->chatBody("s", { said }, QList<AiTool>())).object()
+                                .value("messages").toArray();
+    QCOMPARE(msgs.first().toObject().value("content").toArray(), thought.raw);
+    // Cut off or declined: said, and no half call taken.
+    QVERIFY(!p->parseChat("{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"set_look\",\"input\":{}}],"
+                          "\"stop_reason\":\"max_tokens\"}").ok);
+    QVERIFY(!p->parseChat("{\"content\":[],\"stop_reason\":\"refusal\"}").ok);
     QVERIFY(!p->parseChat("{\"type\":\"error\",\"error\":{\"message\":\"bad key\"}}").ok);
 }
 
@@ -585,7 +623,7 @@ void AiAssist_Test::settingsPage()
     provider->setCurrentIndex(provider->findData("anthropic"));
     QCOMPARE(endpoint->text(), QStringLiteral("https://api.anthropic.com"));   // followed the provider
     QVERIFY(!key->isHidden());
-    QVERIFY(note->text().contains("leave this one"));
+    QVERIFY(note->text().contains("leave this computer"));
     endpoint->setText("http://my.server:9000");
     provider->setCurrentIndex(provider->findData("ollama"));
     QCOMPARE(endpoint->text(), QStringLiteral("http://my.server:9000"));      // typed: kept
@@ -713,8 +751,8 @@ void AiAssist_Test::providerDownGreysTheEntry()
     QVERIFY(m_ai->unreachableReason().contains(QString::number(port)));
     QVERIFY(avail.count() >= 1);
 
-    // The command line keeps saying it takes plain words: a down provider
-    // doesn't take that away (a retry is one Enter).
+    // The command line stops saying it takes plain words while the model is
+    // known not to be there (a line of them still asks: a retry is one Enter).
     QWidget bar;
     QHBoxLayout *row = new QHBoxLayout(&bar);
     QLineEdit *line = new QLineEdit(&bar);
@@ -722,12 +760,205 @@ void AiAssist_Test::providerDownGreysTheEntry()
     QTextBrowser pane;
     QLabel msg(&bar);
     AiCommandLine cl(line, &pane, &msg, &bar);
-    QVERIFY(line->placeholderText().contains("AI Assist"));
-    // Back up: a good connection test lifts it.
+    QVERIFY(!line->placeholderText().contains("AI Assist"));
+    // Set to another server: not known to be missing.
     s.endpoint = m_server->endpoint();
     s.save();
     m_ai->settingsChanged();
     QVERIFY(line->placeholderText().contains("AI Assist"));
+}
+
+/* What is missing is told apart, each with its steps: from what the server
+   answered and whether Ollama is on this computer. */
+void AiAssist_Test::setupStates()
+{
+    AiSettings s;
+    s.enabled = true;
+    const auto refused = QNetworkReply::ConnectionRefusedError;
+    AiSetup::setInstalledProbe([]() { return false; });
+    QCOMPARE(AiSetup::fromReply(s, refused, 0, QByteArray()), AiSetup::NotInstalled);
+    AiSetup::setInstalledProbe([]() { return true; });
+    QCOMPARE(AiSetup::fromReply(s, refused, 0, QByteArray()), AiSetup::NotRunning);
+    AiSettings remote = s;
+    remote.endpoint = "http://10.1.2.3:11434";
+    QCOMPARE(AiSetup::fromReply(remote, refused, 0, QByteArray()), AiSetup::NoServer);
+    // Slow, or closed on us: nothing to set up.
+    QCOMPARE(AiSetup::fromReply(s, QNetworkReply::OperationCanceledError, 0, QByteArray()), AiSetup::Unknown);
+    QCOMPARE(AiSetup::fromReply(s, QNetworkReply::RemoteHostClosedError, 0, QByteArray()), AiSetup::Unknown);
+    QCOMPARE(AiSetup::fromReply(s, QNetworkReply::ContentNotFoundError, 404,
+                                "{\"error\":{\"message\":\"model \\\"x\\\" not found, try pulling it first\"}}"),
+             AiSetup::ModelMissing);
+    QCOMPARE(AiSetup::fromReply(s, QNetworkReply::ContentNotFoundError, 404, "404 page not found"), AiSetup::Unknown);
+    QCOMPARE(AiSetup::fromReply(s, QNetworkReply::AuthenticationRequiredError, 401, QByteArray()), AiSetup::KeyRefused);
+
+    const QByteArray list = "{\"models\":[{\"name\":\"llama3:latest\"}]}";
+    s.model = "llama3";
+    QCOMPARE(AiSetup::fromModels(s, list, { "llama3:latest" }), AiSetup::Ready);
+    s.model = "other";
+    QCOMPARE(AiSetup::fromModels(s, list, { "llama3:latest" }), AiSetup::ModelMissing);
+    QCOMPARE(AiSetup::fromModels(s, "{}", QStringList()), AiSetup::Unknown);
+
+    // Each says what it is and what to do.
+    const auto steps = [](AiSetup::State st, const AiSettings &set) { return AiSetup::steps(st, set, { "llama3:latest" }, false); };
+    QVERIFY(steps(AiSetup::NotInstalled, s).contains("https://ollama.com/download"));
+    QVERIFY(steps(AiSetup::NotInstalled, s).contains("ollama pull other"));
+    QVERIFY(!steps(AiSetup::NotRunning, s).contains("ollama.com/download"));
+    QVERIFY(steps(AiSetup::ModelMissing, s).contains("llama3:latest"));
+    QVERIFY(steps(AiSetup::ModelMissing, s).contains("ollama pull other"));
+    QVERIFY(steps(AiSetup::NoServer, remote).contains("10.1.2.3"));
+    AiSettings claude;
+    claude.provider = "anthropic";
+    QVERIFY(steps(AiSetup::NoKey, claude).contains("platform.claude.com/keys"));
+    QVERIFY(steps(AiSetup::NoKey, claude).contains("platform.claude.com/spending/billing"));
+    QVERIFY(steps(AiSetup::Ready, s).isEmpty());
+    QVERIFY(steps(AiSetup::Unknown, s).isEmpty());
+    // The page has no link to itself.
+    QVERIFY(steps(AiSetup::NotInstalled, s).contains("ai:settings"));
+    QVERIFY(!AiSetup::steps(AiSetup::NotInstalled, s, QStringList(), true).contains("ai:settings"));
+    // The link that copies the command.
+    QVERIFY(AiSetup::followLink("ai:copy:ollama%20pull%20other"));
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("ollama pull other"));
+    QVERIFY(!AiSetup::followLink("ai:settings"));
+    AiSetup::setInstalledProbe(nullptr);
+
+    // QLC_SHOT_DIR: each case as the pane shows it.
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        s = AiSettings();
+        s.enabled = true;
+        const QList<QPair<QString, QString>> cases {
+            { "1-not-installed", AiSetup::steps(AiSetup::NotInstalled, s, QStringList(), false) },
+            { "2-not-running", AiSetup::steps(AiSetup::NotRunning, s, QStringList(), false) },
+            { "3-model-missing", AiSetup::steps(AiSetup::ModelMissing, s, { "llama3:latest" }, false) },
+            { "4-no-server", AiSetup::steps(AiSetup::NoServer, remote, QStringList(), false) },
+            { "5-claude-no-key", AiSetup::steps(AiSetup::NoKey, claude, QStringList(), false) } };
+        for (const auto &c : cases)
+        {
+            QTextBrowser pane;
+            pane.resize(900, 210);
+            pane.setHtml("<p><b>? make the towers blue for the chorus</b></p>" + c.second);
+            pane.show();
+            QTest::qWait(30);
+            pane.grab().save(shots + "/pane-" + c.first + ".png");
+        }
+    }
+}
+
+/* The line looks as it is gone to: Ollama not there, no hint; plain words
+   get the steps in the pane; there again, the hint is back. Nothing about
+   the show goes with the look, and a model elsewhere isn't looked for. */
+void AiAssist_Test::lineShowsWhatIsMissing()
+{
+    QTcpServer probe;
+    QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = probe.serverPort();
+    probe.close();
+    AiSetup::setInstalledProbe([]() { return true; });
+    AiSettings s = ollamaAt(QStringLiteral("http://127.0.0.1:%1").arg(port));
+    s.save();
+    m_ai->settingsChanged();
+    Bar b;
+    const ShowTreeCommand::Context ctx = smallShow();
+    QVERIFY(b.line->placeholderText().contains("AI Assist"));      // not known yet
+    QFocusEvent in(QEvent::FocusIn);
+    QCoreApplication::sendEvent(b.line, &in);
+    QTRY_COMPARE_WITH_TIMEOUT(m_ai->setupState(), AiSetup::NotRunning, 5000);
+    QVERIFY(!b.line->placeholderText().contains("AI Assist"));
+
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    QVERIFY(b.cl->fallback("make the towers blue", "Don't know “make”.", ctx));
+    QVERIFY(answered.wait(5000));
+    QVERIFY2(b.pane.toPlainText().contains("Ollama isn't running"), qPrintable(b.pane.toPlainText()));
+    QVERIFY(b.pane.toPlainText().contains("Ask again"));
+    QVERIFY2(b.msg->text().contains("Ollama isn't running"), qPrintable(b.msg->text()));
+    QSignalSpy settings(m_ai, &AiAssist::settingsRequested);
+    emit b.pane.anchorClicked(QUrl("ai:settings"));
+    QCOMPARE(settings.count(), 1);
+
+    // There, without the model; then with it.
+    enable();
+    m_server->queueJson("/api/tags", "{\"models\":[{\"name\":\"llama3:latest\"}]}");
+    QCoreApplication::sendEvent(b.line, &in);
+    QTRY_COMPARE_WITH_TIMEOUT(m_ai->setupState(), AiSetup::ModelMissing, 5000);
+    QVERIFY(m_ai->setupSteps().contains("llama3:latest"));
+    QVERIFY(!b.line->placeholderText().contains("AI Assist"));
+    m_server->clearQueue();
+    m_server->queueJson("/api/tags", "{\"models\":[{\"name\":\"qwen3.6:35b-a3b-mtp-q4_K_M\"}]}");
+    QTest::qWait(1100);                                 // once a second at most
+    QCoreApplication::sendEvent(b.line, &in);
+    QTRY_COMPARE_WITH_TIMEOUT(m_ai->setupState(), AiSetup::Ready, 5000);
+    QVERIFY(b.line->placeholderText().contains("AI Assist"));
+    for (const FakeModelServer::Request &r : m_server->requests)
+        QVERIFY(r.path == "/api/tags" && r.body.isEmpty());
+
+    // Off, in Operate, or a model elsewhere: nobody is asked.
+    const int before = m_server->count("/api/tags");
+    m_doc->setMode(Doc::Operate);
+    QTest::qWait(1100);
+    QCoreApplication::sendEvent(b.line, &in);
+    m_doc->setMode(Doc::Design);
+    enable(false);
+    QCoreApplication::sendEvent(b.line, &in);
+    s.endpoint = "http://model.invalid:11434";
+    s.save();
+    m_ai->settingsChanged();
+    QCoreApplication::sendEvent(b.line, &in);
+    QTest::qWait(100);
+    QCOMPARE(m_server->count("/api/tags"), before);
+    QCOMPARE(m_ai->setupState(), AiSetup::Unknown);
+    AiSetup::setInstalledProbe(nullptr);
+}
+
+/* Claude with no key: the line and the page give the steps to one; the
+   model follows the provider; a list that comes in never changes the model
+   that is set. */
+void AiAssist_Test::claudeWithoutAKey()
+{
+    enable(true, "anthropic");
+    Bar b;
+    const ShowTreeCommand::Context ctx = smallShow();
+    QString note;
+    QVERIFY(!b.cl->fallback("make the towers blue", "Don't know “make”.", ctx, &note));
+    QVERIFY2(note.contains("API key"), qPrintable(note));
+    QVERIFY(b.pane.toHtml().contains("platform.claude.com/keys"));
+    QCOMPARE(m_server->requests.count(), 0);
+
+    enable();
+    m_server->queueJson("/api/tags", "{\"models\":[{\"name\":\"llama3:latest\"},{\"name\":\"zeta\"}]}");
+    AiSettingsPage page;
+    QComboBox *provider = page.findChild<QComboBox *>("aiProvider");
+    QComboBox *model = page.findChild<QComboBox *>("aiModel");
+    QLabel *steps = page.findChild<QLabel *>("aiSetupSteps");
+    QVERIFY(provider && model && steps);
+    QVERIFY(steps->isHidden());
+    QSignalSpy picked(model, &QComboBox::currentIndexChanged);
+    page.show();                                        // looks by itself
+    QTRY_VERIFY_WITH_TIMEOUT(!steps->isHidden(), 5000);
+    QVERIFY2(steps->text().contains("ollama pull " + kModel), qPrintable(steps->text()));
+    QCOMPARE(model->count(), 2);
+    QCOMPARE(model->currentText(), kModel);
+    QCOMPARE(picked.count(), 0);
+    if (!qEnvironmentVariable("QLC_SHOT_DIR").isEmpty())
+    {
+        page.resize(760, 760);
+        QTest::qWait(50);
+        page.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + "/settings-model-missing.png");
+    }
+    provider->setCurrentIndex(provider->findData("anthropic"));
+    QCOMPARE(model->currentText(), QStringLiteral("claude-opus-5-6"));
+    QVERIFY(steps->text().contains("platform.claude.com/keys"));
+    QVERIFY(!steps->isHidden());
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        page.resize(760, 760);
+        QTest::qWait(50);
+        page.grab().save(shots + "/settings-claude-no-key.png");
+    }
+    provider->setCurrentIndex(provider->findData("ollama"));
+    QCOMPARE(model->currentText(), kModel);
 }
 
 void AiAssist_Test::testConnectionListsModels()
@@ -1098,24 +1329,6 @@ void propose(FakeModelServer *server, const QByteArray &reply, const QString &te
     server->queueJson(kChat, reply);
     server->queueJson(kChat, textReply(text));
 }
-
-struct Bar
-{
-    QWidget bar;
-    QHBoxLayout *row;
-    QLineEdit *line;
-    QTextBrowser pane;
-    QLabel *msg;
-    std::unique_ptr<AiCommandLine> cl;
-    Bar()
-    {
-        row = new QHBoxLayout(&bar);
-        line = new QLineEdit(&bar);
-        row->addWidget(line);
-        msg = new QLabel(&bar);
-        cl.reset(new AiCommandLine(line, &pane, msg, nullptr));
-    }
-};
 }
 
 void AiAssist_Test::proposalShowsAppliesAndUndoesInOneStep()
