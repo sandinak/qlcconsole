@@ -254,7 +254,7 @@ void CommandCompleter::take(int row)
         return;
     if (m_current < 0)
         m_before = typed();
-    setLine(m_offer.with(row) + QLatin1Char(' '));
+    setLine(m_offer.whole(row));
     m_line->setFocus(Qt::OtherFocusReason);
     follow();
 }
@@ -332,7 +332,7 @@ void CommandCompleter::show(int current)
     for (int i = 0; i < qMin(count, kMostRows); ++i)
     {
         const ShowTreeCommand::Choice &c = m_offer.choices.at(i);
-        QTreeWidgetItem *item = new QTreeWidgetItem({ c.name, c.meaning });
+        QTreeWidgetItem *item = new QTreeWidgetItem({ c.shown.isEmpty() ? c.name : c.shown, c.meaning });
         item->setFont(0, bold);
         item->setIcon(0, icon(c));
         icons |= !item->icon(0).isNull();

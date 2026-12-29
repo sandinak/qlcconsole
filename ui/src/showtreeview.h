@@ -1121,6 +1121,9 @@ public:
     /** Where a typed command line runs: the selected production, list,
      *  cue and layers. */
     ShowTreeCommand::Context commandContext();
+    /** Select the row of the place @a context is in: its song's, else its
+     *  cue list's, else its production's; at the top, none. */
+    void selectPlace(const ShowTreeCommand::Context &context);
     /** Clicks, and a board's SELECT and jog, into a half-typed command
      *  (UX-92, showtreeclicks.cpp). */
     class CommandClicks *commandClicks() const { return m_clicks; }
@@ -2010,6 +2013,11 @@ private:
     std::function<void()> m_pickerApply;
     std::function<void()> m_pickerCancel;  //!< a live preview's way back (not on Apply)
     QLineEdit *m_command = nullptr;
+    /** Before the line: the production, cue list and song it is in. */
+    class CommandPrompt *m_prompt = nullptr;
+    /** The part of commandContext() that says where the line is. */
+    ShowTreeCommand::Context placeContext() const;
+    void updatePrompt();
     QLabel *m_commandMsg = nullptr;
     /** A command error stands until the next selection, command or this timer (F12). */
     bool m_commandMsgError = false;

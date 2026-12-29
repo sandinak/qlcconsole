@@ -79,7 +79,7 @@ sheet without touching the mouse; time it against the mouse version.
 
 `CourseShow_Test::lessonTypingTheShow` (ui/test/courseshow) types every
 line of the student page on the start file, checks the tree after Part 2
-and at the end, the Tab, typo, ↑ and undo steps of Part 3, the fades, the
+and at the end, the words before the line, the Tab, typo, ↑ and undo steps of Part 3, the fades, the
 hold, Block, the Release, one palette for each typed value, and the hit.
 With `COURSE_SHOTS` it takes the pictures in `images/lesson-2-8/`. The
 lines are in `kTypingParts` there: change the page and the test together.

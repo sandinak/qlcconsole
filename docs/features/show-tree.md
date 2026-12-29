@@ -2079,7 +2079,25 @@ same list. One undo step per paste. In the command line and the page's
 fields, ⌘C and ⌘V copy text as usual.
 
 **Copying one thing onto another.** Typed, one line says from where and to
-where, and nothing has to be selected first:
+where:
+
+- **`copy to 1.0.5`** copies what the [prompt](#where-the-line-is) ends in: the
+  cue, the layer, the hit, the song, the cue list or the production you are in.
+- **`copy 1.2.3 to bar`** copies that cue from anywhere, with nothing selected
+  first. The word `cue` can stay or go.
+
+**Where it can go** is a number or a name, or a path as in the prompt (`copy
+1.2.3 to ../Finale`). Capitals and quotes don't matter:
+
+| `bar` is | The cue |
+|---|---|
+| a song, or a cue list | becomes a new cue at the end of it, numbered there. Nothing is replaced, so it doesn't ask |
+| a cue | goes onto that one, which keeps its number and name. It asks first if there is something in it |
+| the name of more than one | The line says what each is, with what to type (*There are 2 called “Encore”: type /Fall/Set 2/Encore or /Spring/Songs/Encore.*). Nothing runs. `to song Encore`, `to list Encore` and `to cue Encore` say which kind too |
+| nothing yet | It asks: `y` makes a new cue called *bar*, a copy of 1.2.3 right after it. Close to a name there is, it says that one instead |
+
+A layer goes into a cue by its name in the same way, a song into a cue list,
+and a hit to a song, a cue list or a production fires from there.
 
 - **`copy cue 1.0.2 to 1.0.5`** gives 1.0.5 the layers, looks and times of
   1.0.2. It keeps its own number, name, notes and place. `to 1.0.5 thru
@@ -2096,7 +2114,8 @@ where, and nothing has to be selected first:
   yet makes a new one. `copy list "Act 1" to production "Spring"` puts a copy
   of the list there.
 - **`copy song "Opener" to "Finale"`** puts the cues of one song in place of
-  another's, numbered in it. Finale keeps its number, its name and its start
+  another's, numbered in it (`copy to Finale` in that song does the same).
+  Finale keeps its number, its name and its start
   time. A name no song has makes a new song at the end, and `to list "Act 2"`
   copies the song into another cue list.
 - **`copy 1.1.2.H1 to 1.1.4`** (or `copy hit "Stab" to 1.1.4`) gives another
@@ -2796,8 +2815,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 - **Getting to it.** It never takes the keyboard by itself: click it, or
   press **:** in the tree. **Esc** goes back to the tree.
 - **Running a command.** **Enter** runs it. **↑ ↓** recall earlier commands.
-- **Clearing it.** **⌃U** clears the line (on a Mac; elsewhere once you pick
-  it), **⌃Y** puts it back ([Editing the line](#editing-the-line)).
+- **Clearing it.** **Ctrl+U** clears the line and **Ctrl+Y** puts it back: on
+  from the start on a Mac, elsewhere once you pick it
+  ([Editing the line](#editing-the-line)).
 - **Tab shows what can come next** and completes the word
   ([Tab completion](#tab-completion)).
 - **The syntax, when you want it.** The lines that sum up the words are
@@ -2827,8 +2847,11 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   than a name, nothing runs and the line says how to type it: `cue 2 dup`,
   `hit Cut in the dark` and `cue 2 colour Blue` ask for quotes. Quotes always
   work.
-- **Where it acts.** A command acts on the cue (and cue list) selected in
-  the tree, and leaves the selection on what it made or touched.
+- **Where it acts.** The prompt before the line says where you are, as a
+  shell's does: `/Fall/Set 1/Thriller/1.0.2>`. That is what is selected
+  in the tree, always, and a command acts on it ([Where the line
+  is](#where-the-line-is)). It leaves the selection on what it made or
+  touched.
 - **Several cues at once.** Select them in the tree, or name them first:
   `cue 1.0.5 thru 1.0.8`. The words then act on every one of them, as the
   right-click menu does, in one undo step ([below](#several-cues-at-once)).
@@ -2843,6 +2866,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 
 | Type | Does |
 |---|---|
+| `cd Fall/Set 1/Thriller` · `cd thriller` · `cd 1.0.2` · `cd Towers` · `cd ..` · `cd /` · `cd -` · `cd` | Goes to a production, a cue list, a song, a cue or its layer, by its path, its name or its number; one up; to the top; back where you were; to the main list ([Where the line is](#where-the-line-is)) |
+| `ls` · `ls ..` · `pwd` | What is there: its songs, its cues, a cue's layers; click one to go to it. `pwd` says the whole path |
 | `production "Corporate Gig"` | Selects that production, or makes it |
 | `production "Corporate Gig" current` · `production current` · `production none` | Makes it (or the selected one) the **current production**, or none |
 | `production rename "Spring Gala"` · `production "Fall" rename "Spring"` | The selected production's name, or that one's |
@@ -2863,7 +2888,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `fade 3 0.0.3 thru 0.0.5` · `hold 4 0.0.3, 0.0.7` · `curve smooth 0.0.3 thru 0.0.5` · `block 0.0.3 thru 0.0.5` | The same (and `track`, `cueonly`, `default`) for the **cues named**, not the selected one, in one undo step |
 | `timecode 00:01:23:10` · `timecode 00:01:23:10 0.0.3` · `timecode none` | **At timecode** of the selected cue, or the cue named; it plays when the list follows timecode (the line says so if it doesn't) |
 | `called at 1:02.5` · `called at 1:02.5 0.0.3` · `called none` | **Called at**: when Rehearse calls that cue's GO |
-| `section "Everybody Scream"` | A new song section at the end of the list (+ Section); sets Show.Part.Iteration first if the show has no scheme |
+| `song "Everybody Scream"` (or `section`) · `song 2` | Goes to that song of the list, by its name or its number. A name it hasn't makes a new song at the end of the list (+ Section); sets Show.Part.Iteration first if the show has no scheme |
 | `section rename "New name"` · `section "Everybody Scream" rename "Scream"` | **Renames a song**: the one selected (its row, or a cue in it), or the one named |
 | `list rename "New name"` · `list "01-Opener" rename "01-Finale"` | Renames the selected cue list, or the one named (when each song is a list of its own) |
 | `rename "New name"` (or `name`) | Renames what is selected: the layer, else the cue, else the song or cue list whose row it is |
@@ -2929,6 +2954,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `name "Hero"` · `name ""` | Names the selected layer (else the cue); "" = automatic |
 | `copy` · `copy cue 1.0.2` · `copy layer Towers` · `paste` | Copy and paste, as ⌘C / ⌘V: every cue selected, else every layer |
 | `cut` | Cuts the selected layers, as ⌘X: `paste` moves them into the selected cue |
+| `copy to 1.0.5` · `copy to "Finale"` | Copies what the prompt ends in: the cue, layer, hit, song, cue list or production you are in |
+| `copy 1.0.2 to "Finale"` · `copy 1.0.2 thru 1.0.4 to "Act 2"` | From anywhere, as new cues at the end of that [song or cue list](#record-and-duplicate). A cue's name works too, and it asks before it replaces that one |
 | `copy cue 1.0.2 to 1.0.5` · `copy cue 1.0.2 to 1.0.5 thru 1.0.8` | [Copies that cue onto another](#record-and-duplicate): its layers, looks and times. A number no cue has makes a new cue. It asks before it replaces anything: `y` or `n` |
 | `copy layer Towers to 1.0.5` · `copy layer Towers from 1.0.2 to 1.0.5 thru 1.0.8` | A layer into other cues, from the selected cue or the one after `from` |
 | `copy Towers colour to 1.0.5 thru 1.0.8` · `copy cue look colour to 1.0.5` | One look only (or several), into other cues |
@@ -2962,6 +2989,77 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)) |
 | `dup` · `undo` · `redo` | As Duplicate (⌘D) of every cue selected, Undo and Redo (one history with the palettes, [Undo](#undo)) |
 | `help` · `help spread` · `?` | The language, with examples (see below) |
+
+### Where the line is
+
+The prompt before the line is a path, as in a Unix shell: the **production**,
+the **set** (a cue list), the **song** and the **cue** you are in.
+
+```
+/Fall/Set 1/Thriller/1.0.2> fade 3
+```
+
+**The path and the tree are one thing.** The prompt shows what is selected:
+click a row and the prompt says it; type `cd` and the tree selects that row.
+So a command, `delete` too, acts on what the prompt ends in; only a cue you
+name by its number is another.
+
+| Selected | The prompt ends in |
+|---|---|
+| A song, a cue list, a production | `/Thriller`, `/Set 1`, `/Fall` |
+| A cue, a sub-cue | `/Thriller/1.0.2`, `/Thriller/1.0.2.1` |
+| A cue's layer | `/1.0.2/Towers`. A grey row is no layer of that cue yet: `/1.0.2` |
+| A hit | Where it fires: `/Thriller/1.0.2.H1`, `/Set 1/Clap`, `/Hits/Blackout` |
+| Several cues | `/Thriller/1.0.2 thru 1.0.4`, `/1.0.2, 1.0.7`, or `/9 cues`. Of two songs: `/Set 1/1.0.2, 2.0.1` |
+| Several layers | `/1.0.2/2 layers`; the same one in two cues: `/1.0.2, 1.0.3/Towers` |
+
+| Type | Goes |
+|---|---|
+| `cd Fall/Set 1/Thriller` | Down to that song. No quotes needed for spaces; capitals don't matter |
+| `cd Thriller` | To it from anywhere, if only one place has that name. If two have, it says both paths and stays where it is |
+| `cd 1` | In a list: to its song 1. In a song, or a cue of it: to that song's cue 1, as `cue 1` does (no such cue: to song 1) |
+| `cd 1.0.2` · `cd 2 thru 4` | To that cue, or those |
+| `cd Towers` · `cd H1` | In a cue: to its layer on the Towers, to its hit |
+| `cd ..` · `cd ../..` · `..` | One up, from a cue to its song; two up |
+| `cd /` · `cd /Fall` | To the top; from the top down |
+| `cd` | To the production's main list |
+| `cd -` | Back where the last `cd` or `song` left from, the same cues selected |
+| `song Thriller` · `song 1` | To that song of the list you are in, from anywhere in it |
+
+`ls` lists what is there with links to click (the sets of a production, the
+songs of a set, the cues of a song, a cue's layers and what each plays),
+`ls Set 2` what is in there, and `pwd` says the whole path. After `cd ` and
+`ls `, **Tab** lists the places, one level at a time, then the cues and
+layers near; a click on a row puts it in. A name with a `/` in it works as it
+is: `cd AC/DC`.
+
+**A cue's short number means this song's.** In Thriller, song 1:
+
+| Type | Means |
+|---|---|
+| `cue 2.3` | **1.2.3** |
+| `cue 3` | the only cue of the song that ends in 3. If 1.1.3 and 1.2.3 both do, nothing runs and the line says both |
+| `cue 1.0.5`, `cue 2.0.1` | A whole number is itself, from anywhere |
+| `delete 2 thru 4` · `copy cue 2 to 5` · `skip 3` | The same, wherever a cue's number goes |
+
+A short number the song doesn't have is refused, with the whole number of
+the cue elsewhere that you may have meant: it never reaches into another song
+by itself. This is for lists numbered *song.part.cue*, and for **Hundreds**
+(in song 1, `cue 5` is 105). In a list of whole numbers, `cue 7` is cue 7
+wherever you are.
+
+**A copy starts from there.** `copy to 1.0.5` copies what the prompt ends in,
+and in a song `copy to Finale` copies that song. From anywhere else, say which:
+`copy 1.2.3 to Finale` ([Copying one thing onto
+another](#record-and-duplicate)).
+
+**What is new goes there.** `cue + "Bow"` goes after the cue on the prompt;
+with the song there, at the end of that song. In a song `cue 9` makes **1.0.9** (a song with several
+parts asks which: `cue 2.9`). Tab lists the song's own cues first.
+
+A long path is shortened from the front (`…/1.0.2>`) so that the line
+keeps its room; point at it for all of it. `set` is another word: it makes a
+**fixture group** (`set "Towers" SL SR`), never a place.
 
 ### Several cues at once
 
@@ -3072,6 +3170,8 @@ empty it or press **Esc**.
 - **What is selected needs no name:** `copy to`, `copy times to`, `copy list
   to`, `copy song to`, `move after`. Tab offers `to` for it last, after the
   ones you can name.
+- **After `copy … to`** come the cues, then the songs and cue lists it can go
+  into.
 - **Any part of a name finds it:** `wash` finds *Truss Wash*, `cue scream` the
   cues of that song. A letter wrong finds it too, when nothing else fits.
 - **Under the choices** it says what you can type that no list has (a level, a
@@ -3117,21 +3217,23 @@ same for this line and Build's:
 - **vi**: for hands that know it. You start each line typing; **Esc** makes
   letters into commands.
 
+Ctrl here is the Ctrl key on a Mac too, not ⌘.
+
 | Emacs keys (in vi too) | |
 |---|---|
-| **⌃A** / **⌃E** | To the start / the end of the line |
-| **⌃B** / **⌃F** | Back / on one character |
-| **⌃U** | Clear the line |
-| **⌃K** | Cut to the end |
-| **⌃W** | Cut the word before the cursor (`1.0.5` is one word) |
-| **⌃Y** | Put back what was cut. Several cuts in a row come back together |
-| **⌃H** / **⌃D** | Delete the character before / after the cursor |
-| **⌃T** | Swap the two characters around the cursor |
-| **⌃P** / **⌃N** | As ↑ / ↓, in Tab's list too |
-| **⌃R** | Find an earlier command with what you typed in it. Again: the one before |
+| **Ctrl+A** / **Ctrl+E** | To the start / the end of the line |
+| **Ctrl+B** / **Ctrl+F** | Back / on one character |
+| **Ctrl+U** | Clear the line |
+| **Ctrl+K** | Cut to the end |
+| **Ctrl+W** | Cut the word before the cursor (`1.0.5` is one word) |
+| **Ctrl+Y** | Put back what was cut. Several cuts in a row come back together |
+| **Ctrl+H** / **Ctrl+D** | Delete the character before / after the cursor |
+| **Ctrl+T** | Swap the two characters around the cursor |
+| **Ctrl+P** / **Ctrl+N** | As ↑ / ↓, in Tab's list too |
+| **Ctrl+R** | Find an earlier command with what you typed in it. Again: the one before |
 
-⌃C clears the line too on a Mac. On Windows and Linux Ctrl+C, V, X and Z stay
-copy, paste, cut and undo. Cut words don't go to the clipboard, so what you
+On a Mac, Ctrl+C clears the line too. On Windows and Linux Ctrl+C, V, X and Z
+stay copy, paste, cut and undo. Cut words don't go to the clipboard, so what you
 copied is still there to paste.
 
 | vi, after Esc | |

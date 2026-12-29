@@ -1207,6 +1207,11 @@ public:
      *  Songs off (songPlaces()): a song's hit is pasted as a hit of its
      *  list, counted in @a songHits. */
     QList<quint32> pasteCues(const QList<quint32> &cueIds, quint32 afterCueId, int *songHits = nullptr);
+    /** Copies of cues @a cueIds, as pasteCues() makes them, at the end of
+     *  song @a song of list @a listId, numbered in that song; of the list
+     *  when @a song is none (first < 0). The new cue ids. */
+    QList<quint32> copyCuesInto(const QList<quint32> &cueIds, quint32 listId,
+                                const ShowTree::Section &song = ShowTree::Section());
     /** Paste copies of layers (cue, layer pairs) into cue @a toCueId: one
      *  undo step. A layer on a target the cue already has sets its looks
      *  there instead (one layer per target). A child keeps its parent when
@@ -2251,6 +2256,10 @@ private:
     quint32 cloneOneOff(quint32 paletteId, QHash<quint32, quint32> &made);
     /** New ids for copied layers, their parents following. */
     void freshLayerIds(QList<ShowTree::Layer> &layers);
+    /** pasteCues() into list @a destId after @a afterCueId (invalid: into an
+     *  empty list); @a inSong: numbered to stay in the song of the cue before. */
+    QList<quint32> pasteCuesAfter(const QList<quint32> &cueIds, quint32 destId, quint32 afterCueId, bool inSong,
+                                  int *songHits);
     Function *plainCopy(quint32 fid, QList<quint32> *made, int depth);
 
     QSet<quint32> m_generatedScenes;
