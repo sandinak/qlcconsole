@@ -5656,7 +5656,7 @@ static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &s
         box->setText(sb.name);
         QTest::keyClick(box, Qt::Key_Return);
         settle(50);
-        const QString label = QStringLiteral("1.0.2.%1 %2").arg(i + 1).arg(sb.name);
+        const QString label = QStringLiteral("1.0.2.S%1 %2").arg(i + 1).arg(sb.name);
         if (!sb.group.isEmpty())
         {
             const QString said = dropGroupOnPage(doc, view, sb.group);
