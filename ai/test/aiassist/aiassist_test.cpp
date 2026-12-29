@@ -779,9 +779,9 @@ void AiAssist_Test::setupStates()
     QCOMPARE(AiSetup::fromReply(s, refused, 0, QByteArray()), AiSetup::NotInstalled);
     AiSetup::setInstalledProbe([]() { return true; });
     QCOMPARE(AiSetup::fromReply(s, refused, 0, QByteArray()), AiSetup::NotRunning);
-    AiSettings far = s;
-    far.endpoint = "http://10.1.2.3:11434";
-    QCOMPARE(AiSetup::fromReply(far, refused, 0, QByteArray()), AiSetup::NoServer);
+    AiSettings remote = s;
+    remote.endpoint = "http://10.1.2.3:11434";
+    QCOMPARE(AiSetup::fromReply(remote, refused, 0, QByteArray()), AiSetup::NoServer);
     // Slow, or closed on us: nothing to set up.
     QCOMPARE(AiSetup::fromReply(s, QNetworkReply::OperationCanceledError, 0, QByteArray()), AiSetup::Unknown);
     QCOMPARE(AiSetup::fromReply(s, QNetworkReply::RemoteHostClosedError, 0, QByteArray()), AiSetup::Unknown);
@@ -805,7 +805,7 @@ void AiAssist_Test::setupStates()
     QVERIFY(!steps(AiSetup::NotRunning, s).contains("ollama.com/download"));
     QVERIFY(steps(AiSetup::ModelMissing, s).contains("llama3:latest"));
     QVERIFY(steps(AiSetup::ModelMissing, s).contains("ollama pull other"));
-    QVERIFY(steps(AiSetup::NoServer, far).contains("10.1.2.3"));
+    QVERIFY(steps(AiSetup::NoServer, remote).contains("10.1.2.3"));
     AiSettings claude;
     claude.provider = "anthropic";
     QVERIFY(steps(AiSetup::NoKey, claude).contains("platform.claude.com/keys"));
@@ -832,7 +832,7 @@ void AiAssist_Test::setupStates()
             { "1-not-installed", AiSetup::steps(AiSetup::NotInstalled, s, QStringList(), false) },
             { "2-not-running", AiSetup::steps(AiSetup::NotRunning, s, QStringList(), false) },
             { "3-model-missing", AiSetup::steps(AiSetup::ModelMissing, s, { "llama3:latest" }, false) },
-            { "4-no-server", AiSetup::steps(AiSetup::NoServer, far, QStringList(), false) },
+            { "4-no-server", AiSetup::steps(AiSetup::NoServer, remote, QStringList(), false) },
             { "5-claude-no-key", AiSetup::steps(AiSetup::NoKey, claude, QStringList(), false) } };
         for (const auto &c : cases)
         {
