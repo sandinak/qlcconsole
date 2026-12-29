@@ -127,6 +127,7 @@
 #include "focuscallsdialog.h"
 #include "focusmenu.h"
 #include "showtreeview.h"
+#include "layersfold.h"
 #include "morefold.h"
 #include "rehearsal.h"
 #include "cuelistclip.h"
@@ -1342,8 +1343,8 @@ public:
         setAcceptDrops(true);
     }
     void setHint(QLabel *hint) { m_hint = hint; }
-    /** Rows with a line above them: an area starts there. */
-    QList<QWidget *> ruleAbove;
+    /** Rows that belong together: a line above the first of them shown. */
+    QList<QWidget *> ruled;
 
     quint32 cue = ShowTree::invalidId();
     quint32 layer = ShowTree::invalidId();
@@ -1442,10 +1443,14 @@ protected:
     }
 
 private:
-    /* One faint line across the page between two areas, half way up the gap. */
+    /* One faint line across the page between two groups, half way up the gap. */
     void paintRules(QPainter *p) const
     {
-        if (ruleAbove.isEmpty() || layout() == nullptr)
+        const QWidget *first = nullptr;
+        for (const QWidget *w : ruled)
+            if (w->isVisibleTo(this) && (first == nullptr || w->y() < first->y()))
+                first = w;
+        if (first == nullptr || layout() == nullptr)
             return;
         // The page's own rectangle: the layout's is still the last one while a
         // page that just got narrower is painted.
@@ -1454,9 +1459,7 @@ private:
         const int up = form != nullptr ? (form->verticalSpacing() + 1) / 2 : layout()->spacing() / 2;
         QColor line = palette().color(QPalette::WindowText);
         line.setAlpha(38);
-        for (const QWidget *w : ruleAbove)
-            if (w->isVisibleTo(this))
-                p->fillRect(in.left(), w->y() - up, in.width(), 1, line);
+        p->fillRect(in.left(), first->y() - up, in.width(), 1, line);
     }
 
     ShowTreeView *m_view;
@@ -1991,12 +1994,22 @@ public:
     void fit()
     {
         const int w = m_label->width();
-        if (w > 0 && m_label->wordWrap() && m_label->heightForWidth(w) != m_label->minimumHeight())
-            m_label->setMinimumHeight(m_label->heightForWidth(w));
+        if (w <= 0 || !m_label->wordWrap() || m_fitting)
+            return;
+        /* Asked without the height it was given last: a label never answers
+           with less than its own minimum, so it only ever grew (Tracked in
+           kept the height of the narrowest page it had been on). */
+        m_fitting = true;
+        const int was = m_label->minimumHeight();
+        m_label->setMinimumHeight(0);
+        const int need = m_label->heightForWidth(w);
+        m_label->setMinimumHeight(need >= 0 ? need : was);
+        m_fitting = false;
     }
 
 private:
     QLabel *m_label;
+    bool m_fitting = false;
 };
 
 /* A form row's label is its own widget: it wears its field's tip, so the
@@ -2989,8 +3002,13 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_cueNumber->setObjectName("stCueNumber");
         m_cueName = new QLineEdit(inner);
         m_cueName->setObjectName("stCueName");
-        m_cueNote = new NoteEdit(inner);
+        // Its own line of the notes under the page, on every tab (setupNotes()).
+        m_cueNoteRow = new QWidget(this);
+        m_cueNoteRow->setObjectName("stCueNoteRow");
+        m_cueNoteRow->hide();
+        m_cueNote = new NoteEdit(m_cueNoteRow);
         m_cueNote->setObjectName("stCueNote");
+        m_cueNote->setAcceptDrops(false);
         m_cueNote->setHelpTip(tr("It opens up while you type: Return applies it, Shift+Return "
                                  "starts a new line, Esc puts it back."));
         m_cueMode = new QComboBox(inner);
@@ -3034,7 +3052,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             focus->setParent(cb.row->parentWidget());
             cb.row->insertWidget(0, focus);
         }
-        /* The cue page's many rows go in tabs (Edit | Tracking | Timing | Notes),
+        /* The cue page's many rows go in tabs (Edit | Tracking | Timing),
            wherever it shows: the tree's own inspector and the Workbench docked
            in the tree alike (Branson, build 4910: "no tabs at all" on the
            tree's page). One tab with content: no bar, every row shows. */
@@ -3044,8 +3062,9 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_cueTabBar->setDrawBase(true);
         for (int t = 0; t < CueTabCount; ++t)
             m_cueTabBar->addTab(cueTabName(CueTab(t)));
-        m_cueTabBar->setToolTip(tr("Edit: number, name, layers. Tracking: what carries in, mode, base, includes. "
-                                   "Timing: fades, hold, timecode. Notes: the note and what needs work."));
+        m_cueTabBar->setToolTip(tr("Edit: number, name, when the next one goes, fades. Tracking: what carries in, "
+                                   "mode, base, includes. Timing: skip, timecode, move in black. The notes stay "
+                                   "under all of them."));
         m_cueTabBar->hide();
         f->addRow(m_cueTabBar);
         AppUtil::centreTabStrip(f, m_cueTabBar);
@@ -3057,8 +3076,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         });
         // The Edit tab's areas come first; their fields go on them once all
         // of them are made (layOutCueAreas()).
-        inner->ruleAbove << addCueAreas(inner);
-        f->addRow(tr("Note"), m_cueNote);
+        addCueAreas(inner);
+        inner->ruled << m_cueBlockingRow;
         m_cueColour = new QToolButton(inner);
         m_cueColour->setObjectName("stCueColour");
         m_cueColour->setPopupMode(QToolButton::InstantPopup);
@@ -3276,11 +3295,9 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         });
         /* Crew calls (docs/design/CREW_CALLS.md): which stations this cue
            calls, and Calls… to give them their standby and GO words. */
-        m_cueCallsRow = new QWidget(inner);
+        m_cueCallsRow = new FieldRow(inner);
         m_cueCallsRow->setObjectName("stCueCallsRow");
         {
-            QHBoxLayout *cr = new QHBoxLayout(m_cueCallsRow);
-            cr->setContentsMargins(0, 0, 0, 0);
             m_cueCalls = new QLabel(m_cueCallsRow);
             m_cueCalls->setObjectName("stCueCalls");
             m_cueCalls->setWordWrap(true);
@@ -3288,65 +3305,55 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             m_cueCalls->setToolTip(tr("The crew stations this cue calls: their phones show the standby as it comes "
                                       "up and the GO when it fires. A call never holds GO."));
             QPushButton *edit = new QPushButton(tr("Calls…"), m_cueCallsRow);
+            m_cueCallsEdit = edit;
             edit->setObjectName("stCueCallsEdit");
             edit->setToolTip(tr("Give crew stations (House, Fly rail, Spot 1…) a standby and a GO for this cue. Every "
                                 "cue's calls are in one table: Window ▸ Crew Calls."));
-            cr->addWidget(m_cueCalls, 1);
-            cr->addWidget(edit);
+            m_cueCallsRow->add(QString(), m_cueCalls);
+            m_cueCallsRow->add(QString(), edit);
             connect(edit, &QPushButton::clicked, this, [this]() {
                 if (m_pageCue == invalidId())
                     return;
                 CrewCallsWindow::open(m_doc, this, m_pageCue);
             });
         }
-        f->addRow(tr("Calls"), m_cueCallsRow);
         m_cueNoMib = new QCheckBox(tr("Don't move in black into this cue"), inner);
         m_cueNoMib->setObjectName("stCueNoMib");
         m_cueNoMib->setToolTip(tr("No head moves in black into this cue, whatever the list and show say. Use it "
                                   "when the move itself must be seen."));
         f->addRow(QString(), m_cueNoMib);
-        /* A focus-call cue (docs/design/FOCUS_REFINE_DESIGN.md section 7): GO arms the
-           show's focus calls; the controller's Start begins them. */
-        m_cueFocusCall = new QCheckBox(tr("Make this a venue focus cue"), inner);
-        m_cueFocusCall->setObjectName("stCueFocusCall");
-        m_cueFocusCall->setToolTip(venueFocusCueTip());
-        f->addRow(QString(), m_cueFocusCall);
-        connect(m_cueFocusCall, &QCheckBox::toggled, this, [this](bool on) {
-            if (m_inspectorUpdating || m_pageCue == invalidId())
-                return;
-            m_st->setCuesFocusCall({ m_pageCue }, on);
-        });
         /* Needs work (Q192): a mark for later, usually set from the stage
            while walking the show with the pad (hold Y). */
-        m_cueNeedsWork = new QCheckBox(tr("Needs work"), inner);
+        m_cueNeedsWork = new QCheckBox(tr("Needs work"), m_cueNoteRow);
         m_cueNeedsWork->setObjectName("stCueNeedsWork");
         m_cueNeedsWork->setToolTip(tr("A mark for later; nothing plays differently. Say what is wrong in the "
                                       "cue's note."));
-        f->addRow(QString(), m_cueNeedsWork);
+        {
+            QHBoxLayout *h = new QHBoxLayout(m_cueNoteRow);
+            h->setContentsMargins(0, 0, 0, 0);
+            FieldLabel *name = new FieldLabel(tr("Cue note"), m_cueNoteRow);
+            name->follow(m_cueNote);
+            // Level with the note's first line, however many it opens to.
+            for (QWidget *w : { static_cast<QWidget *>(name), static_cast<QWidget *>(m_cueNeedsWork) })
+                w->setFixedHeight(m_cueNote->minimumSizeHint().height());
+            h->addWidget(name, 0, Qt::AlignTop);
+            h->addWidget(m_cueNote, 1, Qt::AlignTop);
+            h->addWidget(m_cueNeedsWork, 0, Qt::AlignTop);
+        }
         connect(m_cueNeedsWork, &QCheckBox::toggled, this, [this](bool on) {
             if (m_inspectorUpdating || m_pageCue == invalidId())
                 return;
             m_st->setCuesNeedsWork({ m_pageCue }, on);
         });
+        /* A focus-call cue (docs/design/FOCUS_REFINE_DESIGN.md section 7): GO arms the
+           show's focus calls; the controller's Start begins them. Focus ▾ in
+           the header makes it one; this line is there while it is. */
         m_cueFocusState = new QLabel(inner);
         m_cueFocusState->setObjectName("stCueFocusState");
-        m_cueFocusState->setStyleSheet(QStringLiteral("color: #d08a1c; font-weight: bold;"));
-        f->addRow(QString(), m_cueFocusState);
+        m_cueFocusState->setWordWrap(true);
         m_cueRowWanted.insert(m_cueFocusState, false);
-        m_cueForm->setRowVisible(m_cueFocusState, false);
         if (FocusCallCue *fcc = m_doc->programmer()->focusCallCue())
             connect(fcc, &FocusCallCue::stateChanged, this, &ShowTreeView::refreshFocusCallState);
-        /* Focus this cue (docs/design/FOCUS_REFINE_DESIGN.md): this cue's own values
-           from the stage, with the controller. */
-        QPushButton *refine = new QPushButton(tr("Focus This Cue\342\200\246"), inner);
-        refine->setObjectName("stCueRefine");
-        m_cueRefine = refine;
-        refine->setToolTip(FocusMenu::focusCueTip(m_doc));
-        connect(refine, &QPushButton::clicked, this, [this]() {
-            if (currentCueId() != invalidId())
-                RefinePanel::open(m_doc, window(), currentCueId());
-        });
-        f->addRow(QString(), refine);
         connect(m_cueNoMib, &QCheckBox::toggled, this, &ShowTreeView::slotCueNoMibToggled);
         // Cues at a timecode: when its list follows timecode, the cue goes on at this time.
         m_cueTcRow = new QWidget(inner);
@@ -3571,6 +3578,14 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             QVBoxLayout *v = new QVBoxLayout(box);
             v->setContentsMargins(0, 0, 0, 0);
             v->setSpacing(4);
+            // The tree beside the page has them already: one line, that opens.
+            m_cueLayersFold = new LayersFold(QStringLiteral("page"), box);
+            m_cueLayersFold->setObjectName("stCueLayersFold");
+            m_cueLayersFold->setToolTip(tr("The layers are in the tree beside this page. Open the line for every "
+                                           "one in the order they play, what each sets, and the cue a tracked "
+                                           "one comes from."));
+            v->addWidget(m_cueLayersFold, 0, Qt::AlignLeft);
+            connect(m_cueLayersFold, &QToolButton::toggled, this, &ShowTreeView::showCueLayers);
             CueLayerList *rows = new CueLayerList(this, inner, box);
             rows->setObjectName("stCueLayers");
             rows->setToolTip(tr("Click a layer to open it, or drag it up or down: where two set the same thing on "
@@ -3589,7 +3604,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             box->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
             AppUtil::setThemedText(m_cueNoLayers);
             f->addRow(FieldLabel::heading(tr("Layers"), inner), box);
-            inner->ruleAbove << box;
+            inner->ruled << box;
             connect(m_cueLayers, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
                 if (item->data(KindRole).toInt() == LayerNode)
                     selectNode(item->data(IdRole).toUInt(), m_pageCue);
@@ -3622,7 +3637,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             });
             h->addWidget(line, 0, Qt::AlignTop);
             f->addRow(FieldLabel::heading(tr("Cue looks"), inner), row);
-            inner->ruleAbove << row;
+            inner->ruled << row;
         }
         // What tracks in, value by value: the details the tree keeps to a
         // count (⤳ 3) and a tooltip.
@@ -4204,8 +4219,6 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                             static_cast<QWidget *>(m_prodTimecode), static_cast<QWidget *>(m_listTcClock),
                             m_cueTlRow, static_cast<QWidget *>(m_cueCalledAt) })
             lv->bind(w, QStringLiteral("showtree.timecode"));
-        for (QWidget *w : { static_cast<QWidget *>(m_cueFocusCall), static_cast<QWidget *>(m_cueRefine) })
-            lv->bind(w, QStringLiteral("showtree.focuscue"));
         for (QWidget *w : { static_cast<QWidget *>(m_listConvert), static_cast<QWidget *>(m_listDetach) })
             lv->bind(w, QStringLiteral("showtree.reuse"));
         // Redesign B: the cue page's Student form.
@@ -6892,7 +6905,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                             static_cast<QWidget *>(m_cueBase), m_cueIncludes->parentWidget(),
                             static_cast<QWidget *>(m_cueFollowRow), static_cast<QWidget *>(m_cueNext),
                             static_cast<QWidget *>(m_cueTracked), static_cast<QWidget *>(m_cueSkip),
-                            static_cast<QWidget *>(m_cueNoMib), static_cast<QWidget *>(m_cueFocusCall) })
+                            static_cast<QWidget *>(m_cueNoMib) })
             setCueRow(w, cueRows);
         setCueRow(m_cueBlockingRow, cueRows && ShowFeatures::isOn(ShowFeatures::Blocking));
         setCueRow(m_cueTcRow, cueRows && !list.isSubCues());
@@ -7104,14 +7117,6 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         QSignalBlocker block(m_cueNeedsWork);
         m_cueNeedsWork->setChecked(cue.needsWork);
     }
-    {
-        QSignalBlocker block(m_cueFocusCall);
-        m_cueFocusCall->setChecked(cue.focusCall);
-        // No calls to run: greyed with why -- but one ticked can always be unticked.
-        FocusMenu::setAvailable(m_cueFocusCall, cue.focusCall ? QString() : FocusMenu::venueFocusCueBlocked(m_doc),
-                                venueFocusCueTip());
-    }
-    FocusMenu::setAvailable(m_cueRefine, FocusMenu::focusCueBlocked(m_doc), FocusMenu::focusCueTip(m_doc));
     refreshFocusCallState();
     m_cueReuse->setText(reuseLine(cue.id, invalidId()));
 
@@ -7212,16 +7217,8 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                                    "to set it.").arg(name.trimmed())
                               : tr("Carried into this cue: a drop here sets it in this cue"));
     }
-    if (rows->count() == 0)
-    {
-        rows->hide();
-    }
-    else
-    {
-        rows->fitHeight();
-        rows->show();
-    }
-    m_cueNoLayers->setVisible(rows->count() == 0);
+    m_cueLayersFold->setCounts(LayersFold::countsOf(int(cue.layers.size()), resolved.at(index)));
+    showCueLayers();
     m_cueNext->setText(nextCueText());
     {
         QString tracked = cueTrackedText();
@@ -7238,8 +7235,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         int carried = 0;
         for (const ResolvedLayer &rl : resolved.at(index).layers)
             carried += rl.own ? 0 : 1;
-        updateCueTabTitles(carried, cue.timecode >= 0,
-                           !cue.note.trimmed().isEmpty() || cue.needsWork || cue.focusCall);
+        updateCueTabTitles(carried, cue.timecode >= 0);
     }
     /* The depth plan (D2): the Tune it rows this cue sets, away from their
        default, are marked (Timing ●'s convention) and are what More Cue
@@ -7253,6 +7249,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
     markCueRowSet(m_hitOverride, list.looks && cue.override);
     markCueRowSet(m_cueSubGoRow, m_cueRowWanted.value(m_cueSubGoRow, true));
     markCueRowSet(m_cueControls, m_cueRowWanted.value(m_cueControls, true));
+    markCueRowSet(m_cueCallsRow, !m_st->cueCalls(cue.id).isEmpty());
     markCueRowSet(m_cueSkip, cue.skip);
     markCueRowSet(m_cueFast, cue.fast);
     markCueRowSet(m_cueThenRow, cue.link != invalidId());
@@ -7262,6 +7259,21 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
     markCueRowSet(m_cueSpotterResume, cue.spotterResume);
     applyCueTabs();
     m_pages->setCurrentWidget(m_cuePage);
+    syncCueNoteRow();
+}
+
+void ShowTreeView::showCueLayers()
+{
+    CueLayerList *rows = static_cast<CueLayerList *>(m_cueLayers);
+    const bool any = rows->count() > 0;
+    const bool open = any && m_cueLayersFold->isOpen();
+    if (open)
+        rows->fitHeight();
+    rows->setVisible(open);
+    m_cueLayersFold->setVisible(any);
+    m_cueNoLayers->setVisible(!any);
+    // The Workbench docked over the cue has the line, and its rows, itself.
+    setCueRow(m_cueLayers->parentWidget(), !any || !isWorkbenchDocked());
 }
 
 void ShowTreeView::markCueRowSet(QWidget *row, bool set)
@@ -7336,7 +7348,6 @@ QString ShowTreeView::cueTabName(CueTab t)
     case CueEditTab: return tr("Edit");
     case CueTrackingTab: return tr("Tracking");
     case CueTimingTab: return tr("Timing");
-    case CueNotesTab: return tr("Notes");
     default: break;
     }
     return QString();
@@ -7351,17 +7362,16 @@ void ShowTreeView::registerCueTabs()
             m_cueRowTab.insert(w, int(t));
     };
     put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueCurve, m_cueHold, m_cueFollowRow, m_cueThenRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_hitLearn, m_cueSubGoRow, m_cueControls, m_cueReuse, m_hitOverride,
-          m_cueLooks->parentWidget(), m_cueLayers->parentWidget(), m_cueBlockingRow }, CueEditTab);
+          m_cueLooks->parentWidget(), m_cueLayers->parentWidget(), m_cueBlockingRow, m_cueCallsRow, m_cueFocusState }, CueEditTab);
     put({ m_cueMode, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
     put({ m_cueAdvanceRow, m_cueSubCues, m_subEnd, m_cueTcRow, m_cueCalledAt, m_cueTlRow, m_cueNoMib, m_cueSkip,
           m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters }, CueTimingTab);
-    put({ m_cueNote, m_cueNeedsWork, m_cueCallsRow, m_cueFocusCall, m_cueFocusState, m_cueRefine }, CueNotesTab);
     put({ m_cueMore, m_cueMoreLevel }, CueEditTab);
     m_cueRowTabBase = m_cueRowTab;
     // What Student keeps behind More Cue Settings: not a lesson's, and
     // Timing's rows (the tab folds; its fades are on Edit already).
-    m_cueFoldRows = { m_cueCurve, m_cueThenRow, m_cueColour, m_cueSubGoRow, m_cueControls, m_cueReuse, m_cueBlockingRow,
+    m_cueFoldRows = { m_cueCurve, m_cueThenRow, m_cueCallsRow, m_cueColour, m_cueSubGoRow, m_cueControls, m_cueReuse, m_cueBlockingRow,
                       m_hitOverride, m_cueAdvanceRow, m_cueSubCues, m_subEnd, m_cueTcRow, m_cueCalledAt, m_cueTlRow, m_cueNoMib,
                       m_cueSkip, m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters };
     m_cueFoldRows.remove(nullptr);
@@ -7391,6 +7401,9 @@ void ShowTreeView::applyStudentCuePage()
                 it.value() = CueEditTab;
     QSignalBlocker block(m_cueMore);
     m_cueMore->setChecked(s_cueMoreOpen);
+    // A first lesson drops on these rows: open until someone folds them.
+    m_cueLayersFold->restore(student);
+    showCueLayers();
     applyCueTabs();
 }
 
@@ -7410,6 +7423,10 @@ bool ShowTreeView::foldsOnEdit(QWidget *w) const
     // Blocking is a feature the person turned on (Tabs & Features): on, it
     // is there to use at Standard too.
     if (w == m_cueBlockingRow && !m_cueStudent)
+        return false;
+    // Whom a cue calls is looked for often enough to be in sight, but not
+    // while learning what a cue is.
+    if (w == m_cueCallsRow && !m_cueStudent)
         return false;
     // A Tune it row folds where it sits on Edit: at Standard, Timing's rows
     // stay on their own tab, open.
@@ -7550,7 +7567,7 @@ void ShowTreeView::applyCueTabs()
     updateCueMore();
 }
 
-void ShowTreeView::updateCueTabTitles(int tracked, bool timing, bool notes)
+void ShowTreeView::updateCueTabTitles(int tracked, bool timing)
 {
     if (m_cueTabBar == nullptr)
         return;
@@ -7558,8 +7575,6 @@ void ShowTreeView::updateCueTabTitles(int tracked, bool timing, bool notes)
                                                         : cueTabName(CueTrackingTab));
     m_cueTabBar->setTabText(CueTimingTab, timing ? tr("%1 ●").arg(cueTabName(CueTimingTab))
                                                   : cueTabName(CueTimingTab));
-    m_cueTabBar->setTabText(CueNotesTab, notes ? tr("%1 ●").arg(cueTabName(CueNotesTab))
-                                                : cueTabName(CueNotesTab));
 }
 
 void ShowTreeView::showCueTab(CueTab tab)
@@ -10405,7 +10420,15 @@ void ShowTreeView::refreshFocusCallState()
         m_cueFocusState->setText(tr("Venue focus: name the venue on the laptop"));
     else if (mine && fcc->state() == FocusCallCue::Running)
         m_cueFocusState->setText(m_doc->programmer()->padText(tr("Venue focus running: {Menu} ends it and goes on")));
-    setCueRow(m_cueFocusState, mine && fcc->state() != FocusCallCue::Idle);
+    const bool on = mine && fcc->state() != FocusCallCue::Idle;
+    const Cue *cue = m_pageCue != invalidId() ? m_st->cue(m_pageCue) : nullptr;
+    const bool venueCue = cue != nullptr && cue->focusCall;
+    if (!on && venueCue)
+        m_cueFocusState->setText(tr("A venue focus cue: GO on it begins the show's focus calls (Focus ▾ changes it)."));
+    const QString sheet = on ? QStringLiteral("color: #d08a1c; font-weight: bold;") : QString();
+    if (m_cueFocusState->styleSheet() != sheet)
+        m_cueFocusState->setStyleSheet(sheet);
+    setCueRow(m_cueFocusState, on || venueCue);
 }
 
 void ShowTreeView::slotCueNoMibToggled(bool on)

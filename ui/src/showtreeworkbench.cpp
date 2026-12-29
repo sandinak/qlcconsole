@@ -33,7 +33,9 @@
  * line strip.
  */
 
+#include <algorithm>
 #include <QStackedWidget>
+#include <QVBoxLayout>
 #include <QTreeWidget>
 #include <QSplitter>
 #include <QLabel>
@@ -45,6 +47,7 @@
 #include "monitor/monitor.h"
 #include "lookeditor.h"
 #include "effectdesigner.h"
+#include "shownotespane.h"
 #include "paletteops.h"
 #include "qlcpalette.h"
 #include "workbench.h"
@@ -65,7 +68,11 @@ struct ShowTreeView::WorkbenchDock
     bool docked = false;
     quint32 cue = 0xFFFFFFFF;
     QList<int> sizes;                   //!< the splitter as it was
+    bool dragged = false;               //!< a handle moved while docked: the widths are the person's
     bool inspectorLent = false;
+    /** What is lent: the page with the notes under it, as in the tree. */
+    QPointer<QWidget> page;
+    QList<int> pageSizes;               //!< the page and the notes, in the tree's column
     bool syncing = false;               //!< the tree and the Workbench selecting each other
     QList<QMetaObject::Connection> wiring;
     // Left with the tab (docked): put back as it was on the way in.
@@ -151,7 +158,10 @@ void ShowTreeView::answerOpenInWorkbench()
             for (int s : sizes)
                 total += s;
             if (total > 0 && sizes.size() >= 4)
-                split->setSizes({ total * 17 / 100, total * 23 / 100, 0, total * 60 / 100 });
+            {
+                m_wb->dragged = false;
+                fitDock();
+            }
         }
     }
     bench->show();
@@ -187,14 +197,10 @@ bool ShowTreeView::dockWorkbench()
     vsplit->hide();
     split->addWidget(bench);
     bench->show();
-    {
-        const QList<int> was = m_wb->sizes;
-        int total = 0;
-        for (int s : was)
-            total += s;
-        if (total > 0 && was.size() >= 3)
-            split->setSizes({ total * 17 / 100, total * 23 / 100, 0, total * 60 / 100 });
-    }
+    m_wb->dragged = false;
+    fitDock();
+    m_wb->wiring << connect(split, &QSplitter::splitterMoved, this, [this]() { m_wb->dragged = true; });
+    m_wb->wiring << connect(bench, &Workbench::roomWanted, this, &ShowTreeView::fitDock);
     bench->setReturnTo(tr("Show Tree"), [this]() {
         // After the click is done with the button.
         QTimer::singleShot(0, this, [this]() { closeWorkbench(); });
@@ -244,6 +250,35 @@ bool ShowTreeView::dockWorkbench()
             b->selectRow(r);
         });
     return true;
+}
+
+/* Library | Tree | Workbench. With its rows folded, on a page the tree shows
+   too, the Workbench stands exactly where that page did: the tree keeps its
+   width and nothing jumps. With rows, a designer or a function's editor in it
+   (Workbench::wantsRoom()), or where the page's own share is too little for
+   its fields, it takes the larger part. */
+void ShowTreeView::fitDock()
+{
+    const int kPageWants = 560;
+    QSplitter *split = mainSplitter(this);
+    if (split == nullptr || !isWorkbenchDocked() || m_wb->dragged)
+        return;
+    const QList<int> was = m_wb->sizes;
+    int total = 0;
+    for (int s : split->sizes())
+        total += s;
+    if (total <= 0 || was.size() < 3)
+        return;
+    int before = 0;
+    for (int s : was)
+        before += s;
+    const int page = before > 0 ? int(qint64(was.at(2)) * total / before) : 0;
+    const int library = before > 0 ? int(qint64(was.at(0)) * total / before) : 0;
+    QList<int> want = { total * 17 / 100, total * 23 / 100, 0, total * 60 / 100 };
+    if (page >= kPageWants && !m_wb->bench->wantsRoom())
+        want = { library, total - library - page, 0, page };
+    if (split->sizes() != want)
+        split->setSizes(want);
 }
 
 /* The other layers of cue @a cueId selected in the tree beside @a current. */
@@ -386,6 +421,7 @@ bool ShowTreeView::closeWorkbench()
         vsplit->show();
     if (split != nullptr && !m_wb->sizes.isEmpty())
         split->setSizes(m_wb->sizes);
+    showCueLayers();        // the page has the line itself again
 
     if (!m_wb->suspended && cueId != invalidId())
     {
@@ -592,6 +628,19 @@ void ShowTreeView::workbenchFollowTree()
     }
     else if (cueId != m_wb->cue)
         openInWorkbench(cueId);
+    else if (kind == CueNode && m_wb->bench->rowsFolded()
+             && (m_wb->bench->rows()->currentItem() != nullptr || m_wb->bench->lentPane() == nullptr))
+    {
+        /* The rows are out of sight, so the tree says what is picked: the
+           cue itself, not still the layer before it (Solo would play that
+           one, and nothing would show which). */
+        m_wb->syncing = true;
+        m_wb->bench->rows()->setCurrentItem(nullptr);
+        m_wb->bench->rows()->clearSelection();
+        m_wb->bench->refreshEditor();
+        m_wb->syncing = false;
+        updateInspector();
+    }
 }
 
 QWidget *ShowTreeView::lendInspector(quint32 cueId, quint32 layerId, const QString &signature,
@@ -604,7 +653,24 @@ QWidget *ShowTreeView::lendInspector(quint32 cueId, quint32 layerId, const QStri
     selectAlsoForWorkbench(cueId, alsoLayers);
     updateInspector();
     m_wb->inspectorLent = true;
-    return m_pages;
+    if (m_wb->page.isNull())
+    {
+        m_wb->page = new QWidget(this);
+        m_wb->page->setObjectName(QStringLiteral("stLentPage"));
+        QVBoxLayout *v = new QVBoxLayout(m_wb->page);
+        v->setContentsMargins(0, 0, 0, 0);
+    }
+    if (m_pages->parentWidget() != m_wb->page)
+    {
+        if (QSplitter *vsplit = pageSplitter(this))
+            m_wb->pageSizes = vsplit->sizes();
+        QVBoxLayout *v = static_cast<QVBoxLayout *>(m_wb->page->layout());
+        v->addWidget(m_pages, 1);
+        v->addWidget(m_notesPane);
+        m_pages->show();
+        m_notesPane->show();
+    }
+    return m_wb->page;
 }
 
 void ShowTreeView::takeBackInspector()
@@ -615,7 +681,17 @@ void ShowTreeView::takeBackInspector()
     if (QSplitter *vsplit = pageSplitter(this))
     {
         vsplit->insertWidget(0, m_pages);
+        vsplit->addWidget(m_notesPane);
         m_pages->show();
+        m_notesPane->show();
+        if (m_wb->pageSizes.size() == vsplit->count()
+            && std::any_of(m_wb->pageSizes.cbegin(), m_wb->pageSizes.cend(), [](int s) { return s > 0; }))
+            vsplit->setSizes(m_wb->pageSizes);
+    }
+    if (!m_wb->page.isNull())
+    {
+        m_wb->page->hide();
+        m_wb->page->setParent(this);
     }
 }
 

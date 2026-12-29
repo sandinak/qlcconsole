@@ -136,6 +136,8 @@
 #include "valuenudge.h"
 #include "statecolours.h"
 #include "showtreeview.h"
+#include "layersfold.h"
+#include "shownotespane.h"
 #include "showfeatures.h"
 #include "fieldrow.h"
 #include "showlevel.h"
@@ -193,6 +195,9 @@ using namespace ShowTree;
 void ShowTreeView_Test::init()
 {
     ShowTreeView::forgetCueTab();     // each test starts on Edit, whatever the last left
+    // ...with the layers folded to their line, as on a computer that never opened it.
+    QSettings().remove("showtree/layersOpen/page");
+    QSettings().remove("showtree/layersOpen/workbench");
     m_doc = new Doc(this);
     m_fixtures.clear();
     for (int i = 0; i < 6; ++i)
@@ -1347,7 +1352,7 @@ void ShowTreeView_Test::cueFieldsEditTheCue()
     QVERIFY(QTest::qWaitForWindowActive(&view));
     NoteEdit *note = view.findChild<NoteEdit *>("stCueNote");
     QVERIFY(note != nullptr);
-    QVERIFY(clickCueTabOf(&view, note));     // the note is on Notes
+    QVERIFY(note->isVisibleTo(&view));       // along the bottom, whichever tab is up
     const int closed = note->height();
     note->setFocus(Qt::MouseFocusReason);
     QVERIFY(note->isExpanded());
@@ -2899,8 +2904,12 @@ void ShowTreeView_Test::dropsOnTheCuePage()
     QVERIFY(!view.cueLayerList()->isVisible());
 
     // Cue Two: Towers carried in, a grey row of its own, and no such line.
+    // The rows are behind the one line of them, opened here.
     QVERIFY(view.selectNode(c2));
     QVERIFY(!none->isVisible());
+    QVERIFY(!view.cueLayerList()->isVisible());
+    QVERIFY(clickCueTabOf(&view, view.cueLayerList()));
+    QVERIFY(view.cueLayerList()->isVisible());
     QCOMPARE(view.cueLayerItems(), QStringList({ "⤳ Towers   Blue · tracked from 1 One" }));
 
     // Two groups on the page: ONE layer, the hint says so, the cue stays.
@@ -3051,6 +3060,7 @@ void ShowTreeView_Test::refusedDropsSayWhy()
     // it and after the drop; no second Towers layer appears.
     QVERIFY(view.selectNode(c1));
     QListWidget *rows = view.cueLayerList();
+    QVERIFY(clickCueTabOf(&view, rows));
     QPoint onTowers(-1, -1);
     for (int i = 0; i < rows->count(); ++i)
         if (rows->item(i)->text().contains("Towers"))
@@ -11130,7 +11140,6 @@ void ShowTreeView_Test::needsWorkInTheTree()
     // The cue page's Needs work: one undo step, flagged on the row with the note.
     QVERIFY(view.selectNode(c1));
     QCheckBox *nw = view.findChild<QCheckBox *>("stCueNeedsWork");
-    QVERIFY(clickCueTabOf(&view, nw));
     QVERIFY(nw != nullptr && nw->isVisibleTo(&view));
     QVERIFY(!nw->isChecked());
     nw->setChecked(true);
@@ -18175,7 +18184,7 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
     QCOMPARE(more->text(), QStringLiteral("More Cue Settings ▸"));
     QVERIFY(!colour->isVisibleTo(&view));
     QVERIFY(!skip->isVisibleTo(&view));
-    // Timing is folded into Edit: its tab is gone, Edit · Tracking · Notes.
+    // Timing is folded into Edit: its tab is gone, Edit · Tracking.
     QVERIFY(!tabs->isTabVisible(ShowTreeView::CueTimingTab));
     QCOMPARE(view.cueTabOf(skip), int(ShowTreeView::CueEditTab));
     // Open: they're there, each in its own row; greyed ones say which level
@@ -18290,8 +18299,8 @@ void ShowTreeView_Test::theCuePageFitsWholeAtEverySizeAndLevel()
                                            .arg(size.width());
                     QVERIFY2(scroll->horizontalScrollBar()->maximum() == 0, qPrintable(at + "it scrolls sideways"));
                     QList<QRect> areas;
-                    for (const char *name : { "stCueAreaCue", "stCueAreaFades", "stCueAreaCueing",
-                                              "stCueAreaBlocking", "stCueAreaLinks" })
+                    for (const char *name : { "stCueAreaCue", "stCueAreaCueing", "stCueAreaFades",
+                                              "stCueAreaLinks", "stCueAreaBlocking" })
                     {
                         const FieldRow *row = view.findChild<FieldRow *>(name);
                         QVERIFY2(row != nullptr, name);
@@ -18393,6 +18402,279 @@ void ShowTreeView_Test::theCuePageSaysWhatIsAdvanced()
     QVERIFY2(more->toolTip().startsWith("Advanced: "), qPrintable(more->toolTip()));
 }
 
+/* What belongs together is together (0.7, the owner, 2026-12-28: "things that
+   should be together together.. like cue and cueing"): which cue it is, what
+   happens at it and whom it calls, then how it gets there, then who fires it;
+   what it plays comes after, under one faint line. */
+void ShowTreeView_Test::theCuePageKeepsLikeWithLike()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 c = st->addCue(st->addCueList(st->addProduction("P"), "L", ListMode::Tracking), -1, "One");
+    QVERIFY(st->setTargetLook(c, groupTarget(towers->id()), st->lookForPalette(dimmer(255, "Full"))));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c));
+    QCoreApplication::processEvents();
+
+    QWidget *page = view.findChild<QWidget *>("stCuePage");
+    QVERIFY(page != nullptr);
+    int above = -1;
+    for (const char *name : { "stCueAreaCue", "stCueAreaCueing", "stCueAreaFades", "stCueMore", "stCueAreaBlocking",
+                              "stCueLayersFold", "stCueLooks" })
+    {
+        QWidget *w = view.findChild<QWidget *>(name);
+        QVERIFY2(w != nullptr, name);
+        QVERIFY2(w->isVisibleTo(&view), name);
+        const int y = w->mapTo(&view, QPoint()).y();
+        QVERIFY2(y > above, name);
+        above = y;
+    }
+    // Whom it calls is with what happens at it.
+    FieldRow *cueing = view.findChild<FieldRow *>("stCueAreaCueing");
+    QWidget *calls = view.findChild<QWidget *>("stCueCallsRow");
+    QVERIFY(cueing != nullptr && calls != nullptr);
+    QVERIFY(cueing->fields().contains(calls));
+    QVERIFY(calls->isVisibleTo(&view));
+    QVERIFY(view.findChild<QPushButton *>("stCueCallsEdit")->isVisibleTo(&view));
+    QCOMPARE(view.cueTabOf(calls), int(ShowTreeView::CueEditTab));
+
+    // One line across, between how it runs and what it plays.
+    QWidget *blocking = view.findChild<QWidget *>("stCueAreaBlocking");
+    QWidget *lines = blocking->parentWidget();
+    const QImage shot = lines->grab().toImage().convertToFormat(QImage::Format_RGB32);
+    const qreal dpr = shot.devicePixelRatio();
+    const int inset = lines->layout()->contentsMargins().left();
+    QList<int> across;
+    for (int y = 1; y < shot.height() - 1; ++y)
+    {
+        const QRgb here = shot.pixel(int(inset * dpr) + 1, y);
+        if (here == shot.pixel(int(inset * dpr) + 1, y - 1))
+            continue;
+        bool whole = true;
+        for (int x = int(inset * dpr) + 1; whole && x < int((lines->width() - inset - 1) * dpr); ++x)
+            whole = shot.pixel(x, y) == here;
+        if (whole && here != lines->palette().color(QPalette::Window).rgb())
+            across << int(y / dpr);
+    }
+    QVERIFY2(across.count() == 1, qPrintable(QString::number(across.count())));
+    QVERIFY(across.first() < blocking->y());
+    QVERIFY(across.first() > view.findChild<QWidget *>("stCueMore")->geometry().bottom());
+}
+
+/* The tree beside the page has every layer (0.7, the owner, 2026-12-28: "why
+   do we list layers .. it's literally in the show tree next to it?"): the
+   page says how many and where from on one line, which opens the list and
+   stays as it was left. At Student it starts open: the list spells out each
+   layer's values, which is how the lessons read a cue. */
+void ShowTreeView_Test::theCuePagesLayersAreOneLine()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    FixtureGroup *usts = group("USTs", 2, 2);
+    FixtureGroup *floor = group("Floor", 4, 1);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("P");
+    const quint32 list = st->addCueList(prod, "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 bare = st->addCue(st->addCueList(prod, "Bare"), -1, "Nothing");
+    const quint32 full = dimmer(255, "Full");
+    QVERIFY(st->setTargetLook(c1, groupTarget(towers->id()), st->lookForPalette(full)));
+    QVERIFY(st->setTargetLook(c1, groupTarget(usts->id()), st->lookForPalette(full)));
+    QVERIFY(st->setTargetLook(c2, groupTarget(floor->id()), st->lookForPalette(full)));
+
+    ShowLevel *level = ShowLevel::instance();
+    auto back = qScopeGuard([level]() {
+        level->setLevel(ShowLevel::Standard);
+        level->apply();
+        QSettings().remove("showtree/layersOpen/page");
+        ShowTreeView::forgetCueTab();
+    });
+    level->setLevel(ShowLevel::Standard);
+    level->apply();
+    {
+        ShowTreeView view(nullptr, m_doc);
+        view.resize(1400, 900);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        LayersFold *line = view.findChild<LayersFold *>("stCueLayersFold");
+        QVERIFY(line != nullptr);
+        QVERIFY(view.selectNode(c1));
+        QTRY_VERIFY(line->isVisible());
+        QCOMPARE(line->text(), QString("2 layers here ▸"));
+        QVERIFY(!view.cueLayerList()->isVisible());
+        QVERIFY(view.selectNode(c2));
+        QCOMPARE(line->text(), QString("1 layer here, 2 tracked in ▸"));
+        QCOMPARE(line->accessibleName(), QString("Layers, folded: 1 layer here, 2 tracked in"));
+        // The rows it stands for are kept: what a drop or the tree asks of them holds.
+        QCOMPARE(view.cueLayerItems().count(), 3);
+        // Nothing in it at all: the one grey line, and no fold over nothing.
+        QVERIFY(view.selectNode(bare));
+        QVERIFY(!line->isVisible());
+        QVERIFY(view.findChild<QLabel *>("stCueNoLayers")->isVisible());
+
+        QVERIFY(view.selectNode(c2));
+        QTest::mouseClick(line, Qt::LeftButton);
+        QTRY_VERIFY(view.cueLayerList()->isVisible());
+        QCOMPARE(line->text(), QString("1 layer here, 2 tracked in ▾"));
+        QCOMPARE(line->accessibleName(), QString("Layers, open: 1 layer here, 2 tracked in"));
+        QVERIFY(view.selectNode(c1));
+        QVERIFY(view.cueLayerList()->isVisible());
+    }
+    {
+        // The next time the app is started: as it was left.
+        ShowTreeView view(nullptr, m_doc);
+        view.resize(1400, 900);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(view.selectNode(c1));
+        QTRY_VERIFY(view.cueLayerList()->isVisible());
+    }
+    QSettings().remove("showtree/layersOpen/page");
+    level->setLevel(ShowLevel::Student);
+    level->apply();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c1));
+    QTRY_VERIFY(view.cueLayerList()->isVisible());
+    // A click at Student counts as anybody's.
+    QTest::mouseClick(view.findChild<LayersFold *>("stCueLayersFold"), Qt::LeftButton);
+    QTRY_VERIFY(!view.cueLayerList()->isVisible());
+    level->setLevel(ShowLevel::Advanced);
+    level->apply();
+    QCoreApplication::processEvents();
+    QVERIFY(!view.cueLayerList()->isVisible());
+}
+
+/* The words of the line: what is there and only that. */
+void ShowTreeView_Test::theLayersLineCountsWhereTheyComeFrom()
+{
+    ShowTree::ResolvedCue cue;
+    auto layer = [&cue](bool own, ShowTree::Origin origin) {
+        ShowTree::ResolvedLayer l;
+        l.own = own;
+        l.origin = origin;
+        cue.layers << l;
+    };
+    QCOMPARE(LayersFold::textOf(LayersFold::countsOf(0, cue)), QString("No layers yet"));
+    layer(true, ShowTree::Origin::Own);
+    // Its own come from the cue: one that lights nothing yet is a row in the tree too.
+    QCOMPARE(LayersFold::textOf(LayersFold::countsOf(3, cue)), QString("3 layers here"));
+    layer(false, ShowTree::Origin::Tracked);
+    layer(false, ShowTree::Origin::Tracked);
+    QCOMPARE(LayersFold::textOf(LayersFold::countsOf(1, cue)), QString("1 layer here, 2 tracked in"));
+    layer(false, ShowTree::Origin::Included);
+    layer(false, ShowTree::Origin::Base);
+    QCOMPARE(LayersFold::textOf(LayersFold::countsOf(1, cue)),
+             QString("1 layer here, 2 tracked in, 1 included, 1 from the base cue"));
+    QCOMPARE(LayersFold::textOf(LayersFold::countsOf(0, cue)),
+             QString("2 tracked in, 1 included, 1 from the base cue"));
+}
+
+/* Notes are along the bottom of the page on every tab (0.7, the owner: "we can
+   keep notes in the bottom across all tabs"): the cue's own note and Needs
+   work with the notes left on it, once each, and no tab for them. */
+void ShowTreeView_Test::notesAreAlongTheBottomOfEveryTab()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    ShowTree::Cue noted = *st->cue(c1);
+    noted.note = "Movers up slowly";
+    QVERIFY(st->setCue(noted));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c1));
+
+    QTabBar *tabs = view.findChild<QTabBar *>("stCueTabs");
+    QVERIFY(tabs != nullptr);
+    QStringList words;
+    for (int i = 0; i < tabs->count(); ++i)
+        words << tabs->tabText(i).section(QStringLiteral(" · "), 0, 0);
+    QCOMPARE(words, QStringList({ "Edit", "Tracking", "Timing" }));
+    QScrollArea *page = qobject_cast<QScrollArea *>(view.m_cuePage);
+    QVERIFY(page != nullptr);
+    for (int t = 0; t < ShowTreeView::CueTabCount; ++t)
+    {
+        QTest::mouseClick(tabs, Qt::LeftButton, Qt::NoModifier, tabs->tabRect(t).center());
+        QCOMPARE(int(view.cueTab()), t);
+        for (const char *name : { "stCueNote", "stCueNeedsWork", "stNoteInput", "stNoteAdd" })
+        {
+            QWidget *w = view.findChild<QWidget *>(name);
+            QVERIFY2(w != nullptr, name);
+            QVERIFY2(w->isVisible() && !w->visibleRegion().isEmpty(), name);
+            QVERIFY2(w->mapTo(&view, QPoint()).y() >= page->mapTo(&view, QPoint(0, page->height())).y(), name);
+        }
+        QCOMPARE(view.findChild<NoteEdit *>("stCueNote")->text(), QString("Movers up slowly"));
+    }
+    // The cue's own note is that field, not an entry in the list as well.
+    ShowNotesPane *pane = view.notesPane();
+    QVERIFY(pane->shownNotes().isEmpty());
+    QVERIFY(pane->addNote("Half reads hot") != invalidId());
+    QCOMPARE(pane->shownNotes().count(), 1);
+
+    // Typed on the Timing tab, it is the cue's note.
+    NoteEdit *note = view.findChild<NoteEdit *>("stCueNote");
+    QVERIFY(view.selectNode(c2));
+    QCOMPARE(note->text(), QString());
+    note->setFocus(Qt::MouseFocusReason);
+    QTest::keyClicks(note, "Wait for the curtain");
+    QTest::keyClick(note, Qt::Key_Return);
+    QCOMPARE(st->cue(c2)->note, QString("Wait for the curtain"));
+
+    // A list has no such field: only its notes.
+    QVERIFY(view.selectNode(list));
+    QVERIFY(!note->isVisible());
+    QVERIFY(view.findChild<QWidget *>("stNoteInput")->isVisible());
+}
+
+/* Tracked in takes the room its words need and no more: it kept the height it
+   had when the page was narrow (or its words many), which left a hole down
+   the middle of the Tracking tab. */
+void ShowTreeView_Test::trackedInTakesOnlyTheRoomItNeeds()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "The very first cue, with a name that has to wrap");
+    const quint32 full = dimmer(255, "Full");
+    for (int i = 0; i < 6; ++i)
+        QVERIFY(st->setTargetLook(c1, groupTarget(group(QString("Group number %1 of the rig").arg(i), i, 1)->id()),
+                                  st->lookForPalette(full)));
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1024, 640);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c2));
+    view.showCueTab(ShowTreeView::CueTrackingTab);
+    QLabel *tracked = view.findChild<QLabel *>("stCueTracked");
+    QVERIFY(tracked != nullptr);
+    QTRY_VERIFY(tracked->isVisible() && tracked->height() > 0);
+    QTest::qWait(50);
+    const int narrow = tracked->height();
+    view.resize(1920, 1000);
+    QTest::qWait(50);
+    // What a label of these words needs at this width, asked of a fresh one.
+    QLabel fresh;
+    fresh.setFont(tracked->font());
+    fresh.setTextFormat(tracked->textFormat());
+    fresh.setWordWrap(true);
+    fresh.setMargin(tracked->margin());
+    fresh.setIndent(tracked->indent());
+    fresh.setText(tracked->text());
+    const int need = fresh.heightForWidth(tracked->width());
+    QVERIFY2(need < narrow, qPrintable(QString("%1 wide needs %2, narrow had %3").arg(tracked->width()).arg(need).arg(narrow)));
+    QTRY_VERIFY2(tracked->height() <= need + 2, qPrintable(QString("%1 tall, needs %2").arg(tracked->height()).arg(need)));
+    QVERIFY(tracked->height() >= need);
+}
+
 /* The cue page's Layers list is put in order by dragging, as the tree is
    (the owner, 2026-12-27: "did we solve the reordering part of the layers"):
    a line says where it lands, the cue stays open, one undo step; let go where
@@ -18419,6 +18701,7 @@ void ShowTreeView_Test::theCuePagesLayersAreReorderedByDragging()
     QVERIFY(QTest::qWaitForWindowExposed(&view));
     QVERIFY(view.selectNode(c2));
     QListWidget *rows = view.cueLayerList();
+    QVERIFY(clickCueTabOf(&view, rows));
     QLabel *hint = view.findChild<QLabel *>("stDropHint");
     auto rowRect = [rows](const QString &start) {
         for (int i = 0; i < rows->count(); ++i)

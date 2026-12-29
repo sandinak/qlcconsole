@@ -430,11 +430,11 @@ Put the focus at the top of a pre-show cue list, so the list and the focus
 are one checklist:
 
 1. Make a cue for it (its looks are the preset: work light, or the first
-   call's lights parked at their point) and tick **Make this a venue
-   focus cue** on its cue page (or choose it from the **Focus ▾** menu in
-   the cue page's header, or in the Workbench's header). The F column
-   says **focus**. It is greyed, saying why, until the show has focus
-   calls.
+   call's lights parked at their point) and choose **Make This a Venue
+   Focus Cue** from the **Focus ▾** menu in the cue page's header, or in
+   the Workbench's. The F column says **focus**, and the cue's page says
+   it is one. The menu line is greyed, saying why, until the show has
+   focus calls.
 2. **GO** onto it in Operate. The cue's looks play and the focus calls are
    **armed**: nothing moves yet. The laptop says a line that depends on the
    pad's role, and the cue page, the Run tab and the footer say **Venue

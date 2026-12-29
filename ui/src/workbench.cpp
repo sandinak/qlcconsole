@@ -64,6 +64,8 @@
 #include "showtreeview.h"
 #include "effectdesigner.h"
 #include "treecuestack.h"
+#include "flowlayout.h"
+#include "layersfold.h"
 #include "refinepanel.h"
 #include "focusmenu.h"
 #include "undogesture.h"
@@ -146,13 +148,20 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
     // ⌘I ("Why is this on?") opens on what is picked here.
     connect(this, &Workbench::fixturesSelected, this,
             [](const QList<quint32> &ids) { WhyOnPanel::noteSelection(ids); });
-    QHBoxLayout *root = new QHBoxLayout(this);
+    QVBoxLayout *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(3);
+    m_foldedHead = new QWidget(this);
+    m_foldedHead->setObjectName(QStringLiteral("workbenchFoldedHead"));
+    QVBoxLayout *foldedHead = new QVBoxLayout(m_foldedHead);
+    foldedHead->setContentsMargins(0, 0, 0, 0);
+    m_foldedHead->hide();
+    root->addWidget(m_foldedHead);
     m_split = new QSplitter(Qt::Horizontal, this);
     m_split->setObjectName(QStringLiteral("workbenchSplitter"));
     // A handle stops at a pane's minimum: never snaps a pane shut.
     m_split->setChildrenCollapsible(false);
-    root->addWidget(m_split);
+    root->addWidget(m_split, 1);
 
     // --- The middle column: header, layers, add bar ---
     QWidget *column = new QWidget(m_split);
@@ -439,15 +448,21 @@ QSize Workbench::minimumSizeHint() const
     QSize s = QWidget::minimumSizeHint();
     if (m_split == nullptr)
         return s;
+    // Folded: the header stands over the page, and no rows beside it.
+    int above = 0;
+    if (m_rowsFolded && !m_foldedHead->isHidden())
+        above = m_foldedHead->sizeHint().height() + layout()->spacing();
     for (int i = 0; i < m_split->count(); ++i)
     {
         QWidget *pane = m_split->widget(i);
+        if (m_rowsFolded && pane->isHidden())
+            continue;
         if (QStackedWidget *stack = qobject_cast<QStackedWidget *>(pane))
             if (stack->currentWidget() != nullptr)
                 pane = stack->currentWidget();
         const int w = qMax(pane->minimumSizeHint().width(), m_split->widget(i)->minimumSizeHint().width());
         if (pane->layout() != nullptr && w > 0)
-            s.setHeight(qMax(s.height(), pane->layout()->totalMinimumHeightForWidth(w)));
+            s.setHeight(qMax(s.height(), above + pane->layout()->totalMinimumHeightForWidth(w)));
     }
     return s;
 }
@@ -471,6 +486,7 @@ void Workbench::buildHeader(QWidget *column)
     connect(StateColours::instance(), &StateColours::changed, this, [this]() { updateHeader(); });
 
     QHBoxLayout *crumbRow = new QHBoxLayout;
+    m_crumbRow = crumbRow;
     m_backBtn = new QToolButton(head);
     m_backBtn->setObjectName(QStringLiteral("workbenchBack"));
     m_backBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -484,6 +500,7 @@ void Workbench::buildHeader(QWidget *column)
     m_headerLayout->addLayout(crumbRow);
 
     QHBoxLayout *titleRow = new QHBoxLayout;
+    m_titleRow = titleRow;
     m_title = new QLabel(head);
     m_title->setObjectName(QStringLiteral("workbenchTitle"));
     m_title->setStyleSheet(QStringLiteral("QLabel { font-size: 15pt; font-weight: bold; }"));
@@ -607,6 +624,21 @@ void Workbench::buildHeader(QWidget *column)
     rigRow->addWidget(m_soloBtn);
     m_headerLayout->addLayout(rigRow);
 
+    // Beside the tree, that has them: the cue's layers as one line. + Scene
+    // and + Effect are on it while it is closed (updateRowsFold()).
+    m_layersBar = new QWidget(head);
+    m_layersBar->setObjectName(QStringLiteral("workbenchLayersBar"));
+    FlowLayout *layersLine = new FlowLayout(m_layersBar, 0, 4, 4);
+    m_layersFold = new LayersFold(QStringLiteral("workbench"), m_layersBar);
+    m_layersFold->setObjectName(QStringLiteral("workbenchLayersFold"));
+    m_layersFold->setToolTip(tr("The layers are in the tree beside this. Open the line for the Workbench's own "
+                                "rows: every value under its layer, and the order they play in."));
+    m_layersFold->hide();
+    connect(m_layersFold, &QToolButton::toggled, this, &Workbench::updateHeader);
+    layersLine->addWidget(m_layersFold);
+    m_layersBar->hide();
+    m_headerLayout->addWidget(m_layersBar);
+
     // UX-61: a look built here becomes a cue in the Show Tree: a button as
     // the others in this column (it was a link, until bench D8), with the
     // same words and the same doing as a scene's right-click menu.
@@ -622,7 +654,90 @@ void Workbench::buildHeader(QWidget *column)
     });
     m_headerLayout->addWidget(m_recordPointer, 0, Qt::AlignLeft);
 
+    m_header = head;
     col->addWidget(head);
+}
+
+/* Two rows instead of five: what the page under it says (the name in the
+   band, the times, the note) isn't said twice. */
+void Workbench::layOutHeader(bool compact)
+{
+    m_headerLayout->removeWidget(m_dockBand);
+    m_crumbRow->removeWidget(m_dockBand);
+    for (QWidget *w : { static_cast<QWidget *>(m_kind), static_cast<QWidget *>(m_refineBtn) })
+    {
+        m_titleRow->removeWidget(w);
+        m_crumbRow->removeWidget(w);
+        (compact ? m_crumbRow : m_titleRow)->addWidget(w);
+    }
+    if (compact)
+        m_crumbRow->insertWidget(m_crumbRow->indexOf(m_backBtn) + 1, m_dockBand, 1);
+    else
+        m_headerLayout->insertWidget(0, m_dockBand);
+    // A long name is cut short there, never a wider window.
+    m_dockBand->setSizePolicy(compact ? QSizePolicy::Ignored : QSizePolicy::Preferred, QSizePolicy::Preferred);
+    m_crumb->setVisible(!compact);
+    m_title->setVisible(!compact);
+}
+
+void Workbench::updateRowsFold()
+{
+    const TreeCueStack *cue = m_returnTo ? qobject_cast<const TreeCueStack *>(m_stack) : nullptr;
+    if (cue != nullptr)
+        m_layersFold->setCounts(cue->layerCounts());
+    // A cue with none: its page says where they come from.
+    m_layersFold->setVisible(cue != nullptr && (m_layersFold->counts().all() > 0 || m_layersFold->isOpen()));
+    m_layersBar->setVisible(cue != nullptr);
+    const bool fold = cue != nullptr && !m_layersFold->isOpen();
+    if (fold != m_rowsFolded)
+    {
+        m_rowsFolded = fold;
+        QWidget *column = m_split->widget(0);
+        const bool inRows = column->isAncestorOf(QApplication::focusWidget());
+        layOutHeader(fold);
+        if (fold)
+            m_foldedHead->layout()->addWidget(m_header);
+        else
+            qobject_cast<QVBoxLayout *>(column->layout())->insertWidget(0, m_header);
+        // Adding goes on without the rows: the two that do are on the line.
+        for (QToolButton *b : { m_addEffectBtn, m_addSceneBtn })
+        {
+            if (fold)
+                m_addBarLayout->removeWidget(b);
+            else
+                m_layersBar->layout()->removeWidget(b);
+        }
+        if (fold)
+            for (QToolButton *b : { m_addSceneBtn, m_addEffectBtn })
+                m_layersBar->layout()->addWidget(b);
+        else
+            for (QToolButton *b : { m_addEffectBtn, m_addSceneBtn })
+                m_addBarLayout->insertWidget(0, b);
+        // What is selected in them, and a board's strips, go on as before.
+        m_rows->keepUpBeside(fold ? this : nullptr);
+        fitDesigner();
+        if (inRows && fold)
+            m_layersFold->setFocus(Qt::OtherFocusReason);
+        emit roomWanted();
+    }
+    // updateHeader() has just said all of it; two rows have no room for that.
+    m_dockBand->setToolTip(m_rowsFolded ? m_info->text() : QString());
+    if (m_rowsFolded)
+        m_info->setText(cue->flagLines().join(QLatin1Char('\n')));
+    m_info->setVisible(!m_rowsFolded || !m_info->text().isEmpty());
+}
+
+bool Workbench::wantsRoom() const
+{
+    return !m_rowsFolded || m_designing || (m_page->currentWidget() == m_functionPage && m_lentPane.isNull());
+}
+
+void Workbench::focusRows()
+{
+    if (m_rowsFolded)
+        m_layersFold->setFocus(Qt::OtherFocusReason);
+    else
+        m_rows->setFocus(Qt::OtherFocusReason);
 }
 
 void Workbench::buildAddBar(QWidget *column)
@@ -633,6 +748,7 @@ void Workbench::buildAddBar(QWidget *column)
     QHBoxLayout *hl = new QHBoxLayout(bar);
     hl->setContentsMargins(0, 0, 0, 0);
     hl->setSpacing(4);
+    m_addBarLayout = hl;
 
     m_addSceneBtn = new QToolButton(bar);
     m_addSceneBtn->setObjectName(QStringLiteral("workbenchAddScene"));
@@ -1020,7 +1136,7 @@ bool Workbench::backOut()
     if (m_paletteDetour && currentPage() == LookPage)
     {
         slotRowsSelectionChanged();
-        m_rows->setFocus(Qt::OtherFocusReason);
+        focusRows();
         return true;
     }
     // A group's layout: its ← Back.
@@ -1028,7 +1144,7 @@ bool Workbench::backOut()
         && !m_groupBackButton->isHidden())
     {
         m_groupBackButton->click();
-        m_rows->setFocus(Qt::OtherFocusReason);
+        focusRows();
         return true;
     }
     /* The effect designer in the editor pane: left as clicking away leaves
@@ -1066,7 +1182,7 @@ bool Workbench::backOut()
         {
             slotRowsSelectionChanged();
         }
-        m_rows->setFocus(Qt::OtherFocusReason);
+        focusRows();
         return true;
     }
     return goBack();
@@ -1160,7 +1276,9 @@ void Workbench::selectLayer(int index)
 {
     /* The rows were out of sight while a designer had the width: they catch
        up on show (a hidden outline only marks itself stale). */
-    if (m_split->widget(0)->isHidden())
+    if (m_rowsFolded)
+        m_rows->catchUp();
+    else if (m_split->widget(0)->isHidden())
         m_split->widget(0)->show();
     QTreeWidgetItem *it = m_rows->layerItem(index);
     if (it == nullptr)
@@ -1258,6 +1376,7 @@ void Workbench::updateHeader()
         m_kind->hide();
         m_info->setText(tr("Click a scene, collection or chaser on the left. Its layers come up here, "
                            "the selected row's editor on the right."));
+        updateRowsFold();
         return;
     }
     const QString where = m_stack->where();
@@ -1280,6 +1399,7 @@ void Workbench::updateHeader()
         m_lockedBanner = ShowTreeView::lockedBanner(m_info->parentWidget(), m_doc, loadedFunction());
         m_headerLayout->addWidget(m_lockedBanner);
     }
+    updateRowsFold();
     updateOnRig();
 }
 
@@ -1769,6 +1889,7 @@ void Workbench::showPage(Page page)
     m_page->setEnabled(m_stack == nullptr
                        || m_doc->showTree()->originalFor(loadedFunction()) == Function::invalidId());
     fitDesigner();
+    emit roomWanted();
     // The console's channels are drawn when it shows (a switch from one
     // fixture to another fires no showEvent).
     if (page == TargetPage && !m_fixtureScroll->isHidden())
@@ -1799,10 +1920,11 @@ void Workbench::fitDesigner()
     QWidget *column = m_split->widget(0);
     if (!designing)
     {
-        column->setVisible(true);       // as every page but the designer's has always done
+        column->setVisible(!m_rowsFolded);
+        m_foldedHead->setVisible(m_rowsFolded);
         if (m_designing)
         {
-            if (!m_designDragged && m_splitBeforeDesign.value(0) + m_splitBeforeDesign.value(1) > 200)
+            if (!m_rowsFolded && !m_designDragged && m_splitBeforeDesign.value(0) + m_splitBeforeDesign.value(1) > 200)
                 m_split->setSizes(m_splitBeforeDesign);
             m_splitBeforeDesign.clear();
             m_designDragged = false;
@@ -1817,6 +1939,16 @@ void Workbench::fitDesigner()
         m_designFloor = kLayersWant;
         m_splitBeforeDesign = m_split->sizes();
     }
+    if (m_rowsFolded)
+    {
+        // No column to share with: the header stays while the designer,
+        // at the height it asks for, leaves room for it.
+        column->setVisible(false);
+        m_foldedHead->setVisible(!m_benchPane && height() - m_foldedHead->sizeHint().height()
+                                                     >= m_effectPane->sizeHint().height());
+        return;
+    }
+    m_foldedHead->setVisible(false);
     const int total = m_split->width();
     m_designFloor = qMax(m_designFloor, column->minimumSizeHint().width());
     const int columnFloor = m_designFloor;
@@ -3029,6 +3161,8 @@ void Workbench::showEvent(QShowEvent *ev)
     QWidget::showEvent(ev);
     if (m_designing)
         fitDesigner();
+    if (m_rowsFolded)
+        m_rows->catchUp();      // put off while the tab was away
     startPreview();
     startOperate();
     scheduleEncoderRings();

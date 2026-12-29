@@ -1793,7 +1793,8 @@ void FocusCallsUi_Test::focusEntriesElsewhereSayWhy()
     m_doc->programmer()->focusCalls()->setCalls({});
     QVERIFY(!venue->isEnabled());
 
-    // The Show Tree cue page: Focus in its header, the tick box renamed.
+    // The Show Tree cue page: Focus in its header has both ways to focus, and
+    // they are nowhere else on the page (0.7: once is enough).
     ShowTreeController *st = m_doc->showTree();
     const quint32 list = st->addCueList(st->addProduction("Spring"), "Main");
     const quint32 cue = st->addCue(list, -1, "Top");
@@ -1802,10 +1803,11 @@ void FocusCallsUi_Test::focusEntriesElsewhereSayWhy()
     QToolButton *focus = view.findChild<QToolButton *>("stCueFocusMenu");
     QVERIFY(focus != nullptr);
     QCOMPARE(focus->text(), QString("Focus"));
-    QCheckBox *tick = view.findChild<QCheckBox *>("stCueFocusCall");
-    QCOMPARE(tick->text(), QString("Make this a venue focus cue"));
-    QVERIFY(!tick->isEnabled());     // no calls for it to run
-    QVERIFY(tick->toolTip().startsWith("No focus calls yet"));
+    QVERIFY(view.findChild<QCheckBox *>("stCueFocusCall") == nullptr);
+    QVERIFY(view.findChild<QWidget *>("stCueRefine") == nullptr);
+    // The page says it is one, once it is.
+    QLabel *said = view.findChild<QLabel *>("stCueFocusState");
+    QVERIFY(said != nullptr && !said->isVisibleTo(&view));
     QMenu *m = focus->menu();
     emit m->aboutToShow();
     QStringList texts;
@@ -1814,7 +1816,9 @@ void FocusCallsUi_Test::focusEntriesElsewhereSayWhy()
             texts << a->text();
     QCOMPARE(texts, QStringList({ "Focus This Cue\342\200\246", "Make This a Venue Focus Cue", "Venue Focus\342\200\246" }));
     QVERIFY(menuAction(m, "stCueFocusThis")->isEnabled());
-    QVERIFY(!menuAction(m, "stCueFocusVenueCue")->isEnabled());
+    QVERIFY(!menuAction(m, "stCueFocusVenueCue")->isEnabled());     // no calls for it to run
+    QVERIFY2(menuAction(m, "stCueFocusVenueCue")->toolTip().startsWith("No focus calls yet"),
+             qPrintable(menuAction(m, "stCueFocusVenueCue")->toolTip()));
     QVERIFY(!menuAction(m, "stCueVenueFocus")->isEnabled());
     // With calls: it can be made the venue focus cue from the header.
     m_doc->programmer()->focusCalls()->setCalls({ call });
@@ -1823,6 +1827,8 @@ void FocusCallsUi_Test::focusEntriesElsewhereSayWhy()
     QVERIFY(make->isEnabled() && !make->isChecked());
     make->trigger();
     QVERIFY(st->cue(cue)->focusCall);
+    QTRY_VERIFY(said->isVisibleTo(&view));
+    QVERIFY2(said->text().startsWith("A venue focus cue"), qPrintable(said->text()));
     QCOMPARE(st->undoText(), QString("Make cue a venue focus cue"));
 
     // No lights in the show: Focus this cue says why.

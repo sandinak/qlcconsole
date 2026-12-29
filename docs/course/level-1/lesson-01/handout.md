@@ -117,7 +117,8 @@ later), and **(6)** the tabs.
    - While you drag, the note in the top bar, just left of **Stop All**,
      reads *"a new layer on TrussC-RGB in 1.0.0 Pose"*. It tells you
      where a drop will land, so read it before you let go.
-   - *You should see:* a **TrussC-RGB** row under Layers.
+   - *You should see:* a **TrussC-RGB** row under Layers. (If it only says
+     *1 layer here ▸*, click that line to open the list.)
 
 ![Dragging a group onto the cue](../../images/lesson-1-1/drop-group.png)
 

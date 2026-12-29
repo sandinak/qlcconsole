@@ -189,7 +189,7 @@ Messages: `QLC+CREW|calls|<show id>` (empty: typed by hand) in place of
     station**.
   - Read-only while the show runs (`Doc::isLocked()`); Rehearsal edits. It
     has no live state: who stood by is the Run tab's.
-- **The cue page** (Show Tree): a **Calls** row, *House, Fly rail* or
+- **The cue page** (Show Tree): **Calls** in the **Cueing** row (Edit tab), *House, Fly rail* or
   *none*, and **Calls…**: the same window, at that cue.
 - **The Run tab**: a **Calls** column (shown when the show has stations).
   Each cue lists its stations; on the NEXT cue each says *✓* (standing by),

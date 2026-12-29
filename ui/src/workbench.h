@@ -314,7 +314,19 @@ public:
     /** The line that says the rows selected cannot be edited together (empty: hidden). */
     QString selectionNote() const;
 
+    /** Docked beside the Show Tree on one of its cues, whose layers are in
+     *  the tree already: the rows and what goes with them (the hint, + Scene,
+     *  ▲ ▼...) are away behind one line, "4 layers here, 4 tracked in ▸",
+     *  under a header two rows high, and the page has the width. */
+    bool rowsFolded() const { return m_rowsFolded; }
+    class LayersFold *layersFold() const { return m_layersFold; }
+    /** What shows needs more than a page's width: the rows beside it, an
+     *  effect being designed, a function's own editor. */
+    bool wantsRoom() const;
+
 signals:
+    /** wantsRoom() may have changed. */
+    void roomWanted();
     /** What a board's Build mode shows changed: what is loaded, its
      *  layers, the row selected. */
     void boardStateChanged();
@@ -387,6 +399,11 @@ private:
     /** The header, the add bar and the overview, as the stack now is. */
     void updateHeader();
     void updateDockBand();
+    /** The rows folded or not, as what is loaded, where, and the line say. */
+    void updateRowsFold();
+    void layOutHeader(bool compact);
+    /** The keyboard to the rows (folded: to the line they are behind). */
+    void focusRows();
     void updateAddBar();
     void updateOverview();
     void updateScenePage();
@@ -480,6 +497,14 @@ private:
     QToolButton *m_playBtn = nullptr;
     QWidget *m_lockedBanner = nullptr;
     class QVBoxLayout *m_headerLayout = nullptr;
+    QWidget *m_header = nullptr;
+    class QHBoxLayout *m_crumbRow = nullptr;
+    class QHBoxLayout *m_titleRow = nullptr;
+    class LayersFold *m_layersFold = nullptr;
+    QWidget *m_layersBar = nullptr;     //!< its line; + Scene and + Effect too while the rows are folded
+    class QHBoxLayout *m_addBarLayout = nullptr;
+    QWidget *m_foldedHead = nullptr;    //!< over the page: the header while the rows are folded
+    bool m_rowsFolded = false;
 
     // Rows + add bar
     ProgrammingOutline *m_rows = nullptr;

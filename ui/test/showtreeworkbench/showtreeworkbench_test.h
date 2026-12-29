@@ -115,6 +115,10 @@ private slots:
      *  1920x1080: lists the pane's controls; QLC_SHOT_DIR also shoots it. */
     void aBusyCourseCueAtThreeSizes();
     void theCuePageIsTabbedInTheWorkbench();
+    /** Beside the tree the layers are one line ("1 layer here, 1 tracked
+     *  in"), the bench in the page's place; opened, the rows as before. */
+    void theLayersAreOneLineBesideTheTree();
+    void theFoldedWorkbenchFollowsTheTreesPick();
     void openingSeveralSelectedLayersEditsThemAll();
     void aCountThatChangesOffScreenFitsItsTab();
     void theTrackedListWrapsAtASmallSize();

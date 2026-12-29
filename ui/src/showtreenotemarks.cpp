@@ -26,6 +26,7 @@
 #include <QApplication>
 #include <QPainter>
 #include <QTreeWidgetItemIterator>
+#include <QStackedWidget>
 #include <QTreeWidget>
 #include <QSplitter>
 
@@ -170,6 +171,8 @@ void ShowTreeView::setupNotes(QSplitter *pageSplit)
     pageSplit->addWidget(m_notesPane);
     pageSplit->setStretchFactor(pageSplit->indexOf(m_notesPane), 2);
     m_library->setItemDelegate(new LibraryNoteDelegate(m_library));
+    m_notesPane->setCueRow(m_cueNoteRow);
+    connect(m_pages, &QStackedWidget::currentChanged, this, &ShowTreeView::syncCueNoteRow);
     m_notesPane->selectCue = [this](quint32 cueId) { selectNode(cueId); };
     connect(m_notesPane, &ShowNotesPane::allNotesRequested, this, [this]() { showAllNotes(); });
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, [this]() { syncNotesPane(false); });
@@ -199,6 +202,7 @@ void ShowTreeView::syncNotesPane(bool fromLibrary)
         if (item != nullptr && item->isSelected() && m_st != nullptr
             && libraryNoteItem(m_st, m_doc, item, &kind, &target))
             m_notesPane->setItem(kind, target);
+        syncCueNoteRow();
         return;
     }
     QTreeWidgetItem *item = m_tree->currentItem();
@@ -208,6 +212,18 @@ void ShowTreeView::syncNotesPane(bool fromLibrary)
         m_notesPane->setItem(kind, target, cue);
     else if (!m_reloading)
         m_notesPane->clearItem();
+    syncCueNoteRow();
+}
+
+/* The cue's own note is a field of the cue's page: there while the pane is on
+   that cue. Anything else's notes (a layer's, a palette's), or several cues
+   together, have none. */
+void ShowTreeView::syncCueNoteRow()
+{
+    if (m_notesPane == nullptr)
+        return;
+    m_notesPane->showCueRow(m_pageCue != invalidId() && m_pages->currentWidget() == m_cuePage
+                            && m_notesPane->itemKind() == NoteKind::Cue && m_notesPane->itemTarget() == m_pageCue);
 }
 
 void ShowTreeView::applyNoteMarks()

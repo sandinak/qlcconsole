@@ -814,7 +814,7 @@ QList<Screen> screens()
             })
          << tab(QStringLiteral("Show Tree"), [](App *app, QWidget *) {
                 // Notes: a note on one cue, then a cue with none (the walker's
-                // UX-34: "No notes yet" drawn under the note just taken down).
+                // UX-34: the note just taken down still drawn).
                 ShowTreeController *st = docOf(app)->showTree();
                 QList<quint32> cues;
                 for (const ShowTree::Production &p : st->productions())
@@ -1679,19 +1679,18 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
                                                          .arg(where, link.name())));
             }
 
-            // Notes, none: the header, the one "No notes yet" line, the add box.
+            // Notes, none: the header, then the add box, and no hole between.
             ShowNotesPane *notes = view->notesPane();
             QLabel *nTitle = notes->findChild<QLabel *>(QStringLiteral("stNotesTitle"));
-            QLabel *nEmpty = notes->findChild<QLabel *>(QStringLiteral("stNotesEmpty"));
             QWidget *nInput = notes->findChild<QWidget *>(QStringLiteral("stNoteInput"));
-            QVERIFY(nTitle != nullptr && nEmpty != nullptr && nInput != nullptr);
-            QVERIFY2(nEmpty->isVisible(), qPrintable(where + ": no \"No notes yet\" line"));
+            QVERIFY(nTitle != nullptr && nInput != nullptr);
+            QVERIFY2(nInput->isVisible(), qPrintable(where + ": nowhere to add a note"));
             const int top = nTitle->mapTo(notes, QPoint(0, nTitle->height())).y();
             const int box = nInput->mapTo(notes, QPoint()).y();
             const int line = notes->fontMetrics().lineSpacing();
-            const int gap = box - top - nEmpty->height();
+            const int gap = box - top;
             QVERIFY2(gap <= line, qPrintable(QStringLiteral("%1: %2 px between the notes' header and the add box "
-                                                            "past the \"No notes yet\" line (a line is %3)")
+                                                            "(a line is %3)")
                                                  .arg(where).arg(gap).arg(line)));
 
             // His screen and up: the rows through the effect without scrolling.

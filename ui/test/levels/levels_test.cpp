@@ -1220,7 +1220,7 @@ void Levels_Test::theL2RowsGreyAndSayTheirLevel()
     for (QWidget *w : std::initializer_list<QWidget *>{
              view->findChild<QWidget *>(QStringLiteral("stOpenWorkbench")), view->m_listMib, view->m_cueNoMib, view->m_moveInBlack,
              view->m_cueMix, view->m_cueColour, view->m_cueTcRow, view->m_listFollowTc, view->m_prodTimecode,
-             view->m_cueFocusCall, view->m_cueRefine, view->m_listConvert, view->m_listDetach })
+             view->m_listConvert, view->m_listDetach })
         treeRows.append(w);
     for (QWidget *w : treeRows)
         QVERIFY(w != nullptr);
@@ -1910,8 +1910,20 @@ void Levels_Test::everyLessonOpensAtItsLevelAndItsStepsAreReachable()
     QCOMPARE(ShowLevel::instance()->chosenLevel(), ShowLevel::Standard);
     QVERIFY(view->m_cueTcRow->isEnabled());
     QVERIFY(view->m_listFollowTc->isEnabled());
-    QVERIFY(view->m_cueRefine->isEnabledTo(view));
-    QVERIFY(view->m_cueFocusCall->isEnabledTo(view));
+    {
+        // Both in the cue page's Focus menu.
+        const QList<ShowTree::CueList> lists = m_app->doc()->showTree()->productions().first().lists;
+        QVERIFY(!lists.isEmpty() && !lists.first().cues.isEmpty());
+        QVERIFY(view->selectNode(lists.first().cues.first().id));
+        QMenu focus;
+        view->fillCueFocusMenu(&focus);
+        for (const char *name : { "stCueFocusThis", "stCueFocusVenueCue" })
+        {
+            const QAction *a = focus.findChild<QAction *>(name);
+            QVERIFY2(a != nullptr, name);
+            QVERIFY2(!a->toolTip().contains(QStringLiteral("Standard level")), qPrintable(a->toolTip()));
+        }
+    }
     QVERIFY(ShowLevel::shown(QStringLiteral("studio.venues")));
     // And Level 0-2's Show Tree work is untouched at Student.
     QCOMPARE(m_app->loadXML(QStringLiteral(COURSE_DIR "/shows/lesson-2-5-start.qlcc")), QFile::NoError);

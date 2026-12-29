@@ -59,6 +59,8 @@
 #include "onview.h"
 #include "workbench.h"
 #include "workbenchstack.h"
+#include "layersfold.h"
+#include "shownotespane.h"
 #include "lookeditor.h"
 #undef protected
 #undef private
@@ -214,6 +216,10 @@ void ShowTreeWorkbench_Test::init()
     // The course show loads at Student; a test that fails before it can say so must
     // not leave the next one at Student too (the level is the registry on Windows).
     ShowLevel::instance()->setLevel(ShowLevel::Standard);
+    // These tests look at the Workbench's own rows, which are behind one line
+    // in the Show Tree (0.7): opened here, folded again by the tests of that.
+    QSettings().setValue("showtree/layersOpen/workbench", true);
+    QSettings().remove("showtree/layersOpen/page");
     m_doc = new Doc(this);
     m_fixtures.clear();
     for (int i = 0; i < 6; ++i)
@@ -269,7 +275,7 @@ void ShowTreeWorkbench_Test::openShowsTheCue()
     QCOMPARE(stack->kindText(), QString("Cue"));
     QCOMPARE(bench->m_title->text(), QString("2 Two"));
     QVERIFY2(bench->m_crumb->text().contains("P › L"), qPrintable(bench->m_crumb->text()));
-    QVERIFY2(bench->m_info->text().contains("1 own layer(s) · 1 carried in"), qPrintable(bench->m_info->text()));
+    QCOMPARE(bench->layersFold()->text(), QString("1 layer here, 1 tracked in ▾"));
     QVERIFY(bench->m_backBtn->isVisible());
     QCOMPARE(bench->m_backBtn->text(), QString("↩ Show Tree"));
 
@@ -684,8 +690,11 @@ void ShowTreeWorkbench_Test::editorPane()
     QVERIFY(inspector != nullptr);
 
     // Nothing selected: the cue's own page (number, mode, fades...).
-    QCOMPARE(bench->lentPane(), static_cast<QWidget *>(inspector));
+    QVERIFY(bench->lentPane() != nullptr && bench->lentPane()->isAncestorOf(inspector));
     QVERIFY(bench->isAncestorOf(inspector));
+    // Its notes come along, under it.
+    QVERIFY(bench->lentPane()->isAncestorOf(view.notesPane()));
+    QVERIFY(view.notesPane()->isVisible());
     QCOMPARE(inspector->currentWidget(), view.m_cuePage);
     QVERIFY(inspector->isVisible());
 
@@ -3699,6 +3708,21 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
         QTest::qWait(300);
         Workbench *bench = view->dockedWorkbench();
         QVERIFY(bench != nullptr);
+        // Beside the tree the layers are one line: the page has the width.
+        bench->layersFold()->setOpen(false);
+        QTest::qWait(150);
+        QVERIFY(bench->layersFold()->isVisible());
+        QVERIFY(!bench->rows()->isVisible());
+        QWidget *cuePage = view->findChild<QWidget *>("stInspector");
+        QVERIFY(cuePage != nullptr && cuePage->isVisible());
+        QVERIFY2(cuePage->width() > bench->width() * 9 / 10,
+                 qPrintable(QStringLiteral("the page has %1 of %2").arg(cuePage->width()).arg(bench->width())));
+        if (!shots.isEmpty())
+            QVERIFY(app->grab().save(QDir(shots).filePath(
+                QStringLiteral("cue-workbench-folded-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+        // Opened, as a click on it does.
+        bench->layersFold()->setOpen(true);
+        QTest::qWait(150);
         bench->rows()->expandAll();
         QStringList seen;
         for (QWidget *c : bench->findChildren<QWidget *>())
@@ -3744,7 +3768,7 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
     qInfo().noquote() << "[WBPANE] app deleted";
 }
 
-/* Tab the cue page in the docked Workbench (Edit | Tracking | Timing | Notes):
+/* Tab the cue page in the docked Workbench (Edit | Tracking | Timing):
    header and layer rows stay put, every control the page had is one tab click
    away -- found by its objectName -- and the tree's own page shows them all. */
 void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
@@ -3806,14 +3830,16 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
     QVERIFY(!tabs->isAncestorOf(bench->rows()) && !bench->rows()->isAncestorOf(tabs));
 
     const QMap<ShowTreeView::CueTab, QStringList> byTab = {
-        { ShowTreeView::CueEditTab, { "stCueNumber", "stCueName", "stCueColour", "stCueLayers", "stCueFadeIn", "stCueFadeOut",
-                                      "stCueCurve", "stCueFollowRow", "stCueBlocking" } },
+        { ShowTreeView::CueEditTab, { "stCueNumber", "stCueName", "stCueColour", "stCueFadeIn", "stCueFadeOut",
+                                      "stCueCurve", "stCueFollowRow", "stCueCallsEdit", "stCueBlocking" } },
         { ShowTreeView::CueTrackingTab, { "stCueMode", "stCueBase", "stCueMix", "stCueIncludes",
                                           "stIncludeAdd", "stCueTracked" } },
         { ShowTreeView::CueTimingTab, { "stCueTimecode", "stCueSkip",
                                         "stCueFast", "stCueNoMib" } },
-        { ShowTreeView::CueNotesTab, { "stCueNote", "stCueNeedsWork", "stCueFocusCall", "stCueRefine" } },
     };
+    // Along the bottom of every tab (0.7, the owner: "we can keep notes in the
+    // bottom across all tabs").
+    const QStringList always = { "stCueNote", "stCueNeedsWork", "stNoteInput", "stNoteAdd" };
     // Edit's Tune it rows (text colour, blocking) are behind More Cue
     // Settings at Standard (the depth plan, D1): opened, as a person would.
     view.setCueMoreOpen(true);
@@ -3830,6 +3856,13 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
             QVERIFY2(w != nullptr, qPrintable(name));
             QVERIFY2(w->isVisibleTo(&view), qPrintable(name + " not shown on its tab"));
         }
+        for (const QString &name : always)
+        {
+            QWidget *w = view.findChild<QWidget *>(name);
+            QVERIFY2(w != nullptr, qPrintable(name));
+            QVERIFY2(w->isVisibleTo(&view), qPrintable(name + " is not under this tab"));
+            QVERIFY2(w->mapTo(&view, QPoint()).y() > tabs->mapTo(&view, QPoint(0, tabs->height())).y(), qPrintable(name));
+        }
         // ...and what the other tabs hold is not.
         for (auto other = byTab.cbegin(); other != byTab.cend(); ++other)
             if (other.key() != it.key())
@@ -3842,13 +3875,12 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
     // What needs a look says so in its tab: the carried-in layers count.
     QVERIFY2(tabs->tabText(int(ShowTreeView::CueTrackingTab)).contains(QStringLiteral("Tracking · ")),
              qPrintable(tabs->tabText(int(ShowTreeView::CueTrackingTab))));
-    // Needs work puts a mark on Notes.
-    view.showCueTab(ShowTreeView::CueNotesTab);
-    QCOMPARE(tabs->tabText(int(ShowTreeView::CueNotesTab)), QStringLiteral("Notes"));
+    // No tab for the notes: they are under all three, Needs work with them.
+    QCOMPARE(tabs->count(), int(ShowTreeView::CueTabCount));
+    QCheckBox *needsWork = view.findChild<QCheckBox *>("stCueNeedsWork");
+    QVERIFY(needsWork != nullptr && !needsWork->isChecked());
     QVERIFY(m_doc->showTree()->setCuesNeedsWork({ s.c2 }, true));
-    QTest::qWait(50);
-    QVERIFY2(tabs->tabText(int(ShowTreeView::CueNotesTab)).contains(QStringLiteral("●")),
-             qPrintable(tabs->tabText(int(ShowTreeView::CueNotesTab))));
+    QTRY_VERIFY(needsWork->isChecked());
 
     // The last tab is remembered, for the session: close, open again.
     view.showCueTab(ShowTreeView::CueTimingTab);
@@ -3864,6 +3896,116 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
     QVERIFY(view.selectNode(s.c1));
     QVERIFY(view.findChild<QWidget *>("stCueSkip")->isVisibleTo(&view));
     view.showCueTab(ShowTreeView::CueEditTab);     // leave the next test its default
+}
+
+/* Beside the Show Tree a Workbench on a cue does not list its layers again
+   (0.7, the owner, 2026-12-28: "why do we list layers .. it's literally in the
+   show tree next to it?"): one line says how many and where from, the bench
+   takes the page's place and width, and a click on the line has the rows as
+   before, remembered. */
+void ShowTreeWorkbench_Test::theLayersAreOneLineBesideTheTree()
+{
+    QSettings().remove("showtree/layersOpen/workbench");      // a computer that never opened it
+    const Show s = SHOW();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1440, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(s.c2));
+    QCoreApplication::processEvents();
+    QStackedWidget *pages = view.findChild<QStackedWidget *>("stInspector");
+    QVERIFY(pages != nullptr);
+    const int pageLeft = pages->mapTo(&view, QPoint()).x();
+    const int treeWidth = view.m_tree->width();
+
+    QVERIFY(view.openInWorkbench(s.c2));
+    Workbench *bench = view.dockedWorkbench();
+    QVERIFY(bench != nullptr);
+    LayersFold *line = bench->layersFold();
+    QTRY_VERIFY(line->isVisible());
+    QVERIFY(!line->isOpen());
+    QCOMPARE(line->text(), QString("1 layer here, 1 tracked in ▸"));
+    QCOMPARE(line->accessibleName(), QString("Layers, folded: 1 layer here, 1 tracked in"));
+    QVERIFY(bench->rowsFolded());
+    QVERIFY(!bench->rows()->isVisible());
+    // Where the page stood, as wide, and the tree keeps its width.
+    QCoreApplication::processEvents();
+    QCOMPARE(view.m_tree->width(), treeWidth);
+    QVERIFY2(qAbs(pages->mapTo(&view, QPoint()).x() - pageLeft) <= 8,
+             qPrintable(QString("the page went from %1 to %2").arg(pageLeft).arg(pages->mapTo(&view, QPoint()).x())));
+    // ↩ Show Tree and what it is open on are still said.
+    QVERIFY(bench->m_backBtn->isVisible());
+    QVERIFY2(bench->m_dockBand->text().contains("2 Two"), qPrintable(bench->m_dockBand->text()));
+    // Adding is not listing: + Scene and + Effect are on the line meanwhile.
+    QToolButton *addEffect = bench->findChild<QToolButton *>("workbenchAddEffect");
+    QToolButton *addScene = bench->findChild<QToolButton *>("workbenchAddScene");
+    QVERIFY(addEffect->isVisible() && addScene->isVisible());
+    QVERIFY(addEffect->isEnabled());
+    QCOMPARE(addEffect->mapTo(bench, QPoint()).y(), line->mapTo(bench, QPoint()).y());
+    QVERIFY(addScene->mapTo(bench, QPoint()).x() > line->mapTo(bench, QPoint(line->width() - 1, 0)).x());
+    // The page's own list is not a second place for them.
+    QVERIFY(!view.cueLayerList()->isVisibleTo(&view));
+    QVERIFY(!view.findChild<QWidget *>("stCueLayersFold")->isVisibleTo(&view));
+
+    // Hidden, the rows still follow the cue: a layer more, counted.
+    Target floor;
+    floor.fixtures << m_fixtures[4];
+    QVERIFY(m_doc->showTree()->addLayer(s.c2, floor) != invalidId());
+    QTRY_COMPARE(line->text(), QString("2 layers here, 1 tracked in ▸"));
+    QTRY_COMPARE(bench->rows()->topLevelItemCount(), 3);
+
+    // One click has the rows, as before; the next cue and the next Workbench
+    // open the same way.
+    QTest::mouseClick(line, Qt::LeftButton);
+    QTRY_VERIFY(bench->rows()->isVisible());
+    QVERIFY(!bench->rowsFolded());
+    QCOMPARE(line->text(), QString("2 layers here, 1 tracked in ▾"));
+    QVERIFY(QSettings().value("showtree/layersOpen/workbench").toBool());
+    QVERIFY(bench->rows()->layerItem(layerNamed(bench->stack(), "USTs")) != nullptr);
+    // ...and back under the rows, first on their bar, in the same order.
+    QWidget *bar = bench->findChild<QWidget *>("workbenchAddBar");
+    QVERIFY(bar->isAncestorOf(addScene) && bar->isAncestorOf(addEffect));
+    QCoreApplication::processEvents();
+    QVERIFY(addScene->x() < addEffect->x());
+    QVERIFY(addEffect->x() < bench->findChild<QToolButton *>("workbenchUp")->x());
+    QTest::mouseClick(line, Qt::LeftButton);
+    QTRY_VERIFY(!bench->rows()->isVisible());
+    QVERIFY(view.openInWorkbench(s.c1));
+    QTRY_COMPARE(line->text(), QString("2 layers here ▸"));
+    QVERIFY(!bench->rows()->isVisible());
+
+    // Closed, everything is back where it was.
+    QVERIFY(view.closeWorkbench());
+    QCoreApplication::processEvents();
+    QCOMPARE(view.m_tree->width(), treeWidth);
+    QVERIFY(view.findChild<QWidget *>("stCueLayersFold")->isVisibleTo(&view));
+}
+
+/* With the rows folded the tree is where a layer is picked: Solo and the pane
+   follow the tree, and picking the cue lets the layer go again (else Solo
+   plays a layer nobody sees selected). */
+void ShowTreeWorkbench_Test::theFoldedWorkbenchFollowsTheTreesPick()
+{
+    QSettings().remove("showtree/layersOpen/workbench");
+    const Show s = SHOW();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1440, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.openInWorkbench(s.c1));
+    Workbench *bench = view.dockedWorkbench();
+    QVERIFY(bench != nullptr && bench->rowsFolded());
+
+    QVERIFY(view.selectNode(s.towersLayer1, s.c1));
+    QTRY_COMPARE(bench->selectedLayer(), layerNamed(bench->stack(), "Towers"));
+    QStackedWidget *pages = view.findChild<QStackedWidget *>("stInspector");
+    QCOMPARE(pages->currentWidget(), view.m_layerPage);
+    QVERIFY(pages->isVisible());
+
+    QVERIFY(view.selectNode(s.c1));
+    QTRY_COMPARE(bench->selectedLayer(), -1);
+    QVERIFY(pages->isVisible());
+    QVERIFY(view.findChild<QWidget *>("stCueNumber")->isVisibleTo(&view));
 }
 
 /* The Tracking tab's count changes while the tabs are off screen (the list's

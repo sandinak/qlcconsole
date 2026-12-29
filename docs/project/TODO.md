@@ -64,8 +64,9 @@ docs/design/DEPTH_PLAN.md, on next):
 | Show files move between desks and venues; boards known by USB ID | PR #55 | built; pool `--strict` not run |
 | Test orientation: aim level at centre stage | PR #54 | `--strict` pending |
 | A printed sheet for each phone user, and the crew PIN for spotters (owner, 12-24) | `claude/project-thread-bm4c82` | built, after PR #141; pool `--strict` not run |
-| The cue Edit page in rows, Blocking on or off per show, Advanced in teal, curves drawn (owner, 12-27; docs/design/CUE_PAGE_ROWS.md) | PR #222 | built; pool `--strict` not run |
-| The layer page: a row no light in the layer can do folds into one line, Position on fixed lights says where they point, "Spots only" on a mixed layer, no Shutter row (UX-87, UX-93; owner, 12-27; docs/design/LAYER_PAGE_ROWS.md) | PR #222 | built; pool `--strict` not run |
+| The cue Edit page in rows, Blocking on or off per show, Advanced in teal, curves drawn (owner, 12-27; docs/design/CUE_PAGE_ROWS.md) | PR #222 | on `next` since Dec 28 |
+| The layer page: a row no light in the layer can do folds into one line, Position on fixed lights says where they point, "Spots only" on a mixed layer, no Shutter row (UX-87, UX-93; owner, 12-27; docs/design/LAYER_PAGE_ROWS.md) | PR #222 | on `next` since Dec 28 (the Dec 29 train) |
+| The cue page's second round: layers one line beside the tree that has them, on the page and in the docked Workbench; Cue and Cueing together, with Calls; notes under every tab (UX-94; owner, 12-28; docs/design/CUE_PAGE_ROWS.md) | the PR after #222 | built; pool `--strict` not run |
 | Operate stays on the current tab, no jump to Run (owner, 12-21) | its own thread | being built |
 | Depth plan D3 to D6 (depth rows, the seven-control budget, a command per Tune setting, next-depth tips, walker click budgets) | after G2, depth-plan thread | not started |
 

@@ -1283,8 +1283,9 @@ The window stays open beside your work, and follows it. Each change is one
 undo step (⌘Z works in it), and the calls are saved with the show (an older
 build opens the show without them). In **Operate** it only shows the calls;
 [Rehearsal mode](getting-started.md#rehearsal-mode) leaves them open to change. From one cue, the
-**Calls…** button on its page in the Show Tree (**Calls** row) opens the
-same window at that cue.
+**Calls…** button on its page in the Show Tree (**Edit** tab, **Cueing**
+row; at Student behind **More Cue Settings**) opens the same window at that
+cue.
 
 **On the phone.** The operator scans the station's QR: the page (`/crew`)
 asks for the PIN once, then shows
