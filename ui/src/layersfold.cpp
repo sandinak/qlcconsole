@@ -82,8 +82,13 @@ void LayersFold::setOpen(bool open)
 
 void LayersFold::restore(bool open)
 {
+    peek(QSettings().value(settingsKey(), open).toBool());
+}
+
+void LayersFold::peek(bool open)
+{
     const QSignalBlocker block(this);
-    setChecked(QSettings().value(settingsKey(), open).toBool());
+    setChecked(open);
     updateText();
 }
 

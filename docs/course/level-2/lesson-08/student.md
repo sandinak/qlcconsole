@@ -103,6 +103,8 @@ cue 2
 
 - `cd ..` goes one up: from the layer to its cue, then to the song. `cd`
   and a name or a number goes down, and `ls` lists what is there.
+- `.` (or `open`) opens it in the tree: on a cue, its layers. `close` shuts
+  it.
 - In song 1, `cue 2` is enough for **1.0.2**: the Chorus is selected again.
 
 ## Part 3: let it type for you

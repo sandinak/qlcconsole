@@ -218,6 +218,11 @@ public:
         /** `cd`: select the rows of @a context: its layers, else its cues,
          *  else its song, its list, its production (none: nothing selected). */
         bool wentTo = false;
+        /** `open`, `close`: the rows of @a foldAt are opened, so that what is
+         *  below them shows, or closed (at the top: every production's). The
+         *  view's to do, once it is where @a wentTo says. */
+        enum Fold { AsItIs, Opened, Closed } fold = AsItIs;
+        Dir foldAt = Dir();
         /** A palette to open in the Look Editor (`palette … edit`, a new
          *  palette); invalid: none. */
         quint32 editPalette = 0xFFFFFFFF;
@@ -700,13 +705,18 @@ private:
      *  anywhere: "1.0.2 thru 1.0.4, 1.0.7"; hits by theirs, "1.0.2.H1". Empty:
      *  one of them has none. */
     QString numbersOf(const ShowTree::CueList &list, const QList<quint32> &cues) const;
-    /** `cd`, `ls`, `pwd` (and `..` or `/…` alone). False: not one of them. */
+    /** `cd`, `ls`, `pwd`, `open`, `close` (and `..`, `/…` or `.` alone).
+     *  False: not one of them. */
     bool runPath(const QString &line, const Context &context, Result *res);
+    /** `open` or `close` of @a to, typed at @a here. */
+    void runFold(bool open, const Dir &here, Dir to, const Context &context, Result *res);
+    /** What opening @a dir shows; empty: nothing is below it. */
+    QString belowWords(const Dir &dir) const;
     /** `ls`: what is in @a dir, each a link that puts its line in. */
     QString listing(const Dir &dir, const Context &context) const;
-    /** Where the path of a cd or ls line begins, and its @a word; -1: another
-     *  command. */
-    static int pathStart(const QString &line, QString *word);
+    /** Where the path of a cd, ls, open or close line begins, and its @a
+     *  word; -1: another command. */
+    int pathStart(const QString &line, QString *word) const;
     /** The cd or ls line that was probably meant by @a line; empty: none. */
     QString pathFix(const QString &line, const Context &context) const;
     /** A place or a row as `cd` takes it, for Tab. */

@@ -18,6 +18,7 @@
 */
 
 #include <QTreeWidgetItemIterator>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QLineEdit>
 #include <QLabel>
@@ -466,6 +467,89 @@ void CommandPrompt_Test::aCopyFromTheRowClicked()
     QCOMPARE(m_st->cue(m_view->currentCueId())->name, QString("Bow out"));
 }
 
+void CommandPrompt_Test::openShowsWhatIsBelow()
+{
+    // Everything folded, as ⊟ and a click on each arrow leave it.
+    for (QTreeWidgetItemIterator it(m_view->tree()); *it; ++it)
+        (*it)->setExpanded(false);
+    QTreeWidgetItem *fall = row(ShowTreeView::ProductionNode, "Fall");
+    QTreeWidgetItem *set = row(ShowTreeView::ListNode, "Set 1");
+    QTreeWidgetItem *song = row(ShowTreeView::SectionNode, "Thriller");
+    m_view->tree()->setCurrentItem(fall);
+    QCOMPARE(prompt(), QString("/Fall>"));
+
+    // One level at a time, the line where it was.
+    run(".");
+    QVERIFY(fall->isExpanded() && !set->isExpanded());
+    QCOMPARE(prompt(), QString("/Fall>"));
+    QVERIFY(m_view->commandLine()->text().isEmpty());
+    QVERIFY2(m_view->commandMessage().startsWith("opened Fall: "), qPrintable(m_view->commandMessage()));
+    run("open Set 1");
+    QVERIFY(set->isExpanded() && !song->isExpanded());
+    QCOMPARE(prompt(), QString("/Fall/Set 1>"));
+    run(". Thriller");
+    QVERIFY(song->isExpanded());
+    QVERIFY(!row(ShowTreeView::SectionNode, "Smooth Criminal")->isExpanded());
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller>"));
+
+    // Open and shut stay so when the tree is made again.
+    QVERIFY(m_st->renameNode(cue("1.0.1"), "Doors"));
+    QTRY_VERIFY(row(ShowTreeView::CueNode, "Doors") != nullptr);
+    QVERIFY(row(ShowTreeView::SectionNode, "Thriller")->isExpanded());
+    QVERIFY(!row(ShowTreeView::SectionNode, "Smooth Criminal")->isExpanded());
+
+    // Closed from inside: the row that hides the cue is the one selected.
+    run("cd 1.0.2");
+    run("close Thriller");
+    QVERIFY(!row(ShowTreeView::SectionNode, "Thriller")->isExpanded());
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller>"));
+    QCOMPARE(m_view->tree()->selectedItems().count(), 1);
+    // Another from outside: nothing moves.
+    run(". Smooth Criminal");
+    run("cd Thriller");
+    run("close Smooth Criminal");
+    QVERIFY(!row(ShowTreeView::SectionNode, "Smooth Criminal")->isExpanded());
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller>"));
+    run("close /");
+    QVERIFY(!row(ShowTreeView::ProductionNode, "Fall")->isExpanded());
+    QCOMPARE(prompt(), QString("/>"));
+}
+
+void CommandPrompt_Test::openShowsACuesLayers()
+{
+    for (const char *line : { "cd 1.0.2", "Towers dimmer 50", "Cyc dimmer 40", "cd 2.0.1", "Towers dimmer 20" })
+        run(line);
+    m_st->addHit(HitScope::Cue, cue("1.0.2"), "Boom");
+    QToolButton *line = m_view->findChild<QToolButton *>("stCueLayersFold");
+    QWidget *list = m_view->findChild<QWidget *>("stCueLayers");
+    QVERIFY(line != nullptr && list != nullptr);
+    row(ShowTreeView::CueNode, "Zombies rise")->setExpanded(false);
+    run("cd 1.0.2");
+    line->setChecked(false);                                    // folded, as it was left
+    QVERIFY(list->isHidden());
+
+    run(".");
+    QVERIFY(row(ShowTreeView::CueNode, "Zombies rise")->isExpanded());
+    QCOMPARE(row(ShowTreeView::CueNode, "Zombies rise")->childCount(), 3);
+    QVERIFY(line->isChecked() && !list->isHidden());
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller/1.0.2>"));
+    // Down into it and back up: open still. The next cue's page is as it was left.
+    run("cd Towers");
+    run("cd ..");
+    QVERIFY(line->isChecked() && !list->isHidden());
+    run("cd 2.0.1");
+    QVERIFY(!line->isChecked() && list->isHidden());
+    // From another cue, by its number; close from one of its layers.
+    run("open 1.0.2");
+    QCOMPARE(m_view->currentCueId(), cue("1.0.2"));
+    QVERIFY(line->isChecked() && !list->isHidden());
+    run("cd Towers");
+    run("close");
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller/1.0.2>"));
+    QVERIFY(!row(ShowTreeView::CueNode, "Zombies rise")->isExpanded());
+    QVERIFY(!line->isChecked() && list->isHidden());
+}
+
 void CommandPrompt_Test::shots()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -505,6 +589,11 @@ void CommandPrompt_Test::shots()
     run("copy 1.0.2 to bar");
     shot("path-copy-asks.png");
     run("n");
+    // A cue's layers, opened with a dot.
+    for (const char *line : { "cd 1.0.2", "Towers dimmer 50", "Cyc colour Blue dimmer 40", "cd 1.0.3", "Towers dimmer 20",
+                              "cd ..", "close 1.0.2", "cd 1.0.2", "." })
+        run(line);
+    shot("path-open.png");
     run("cd /Fall/Set 1/Smooth Criminal");
     m_view->resize(820, 700);
     shot("path-narrow.png");

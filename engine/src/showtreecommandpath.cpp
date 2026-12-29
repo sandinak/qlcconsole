@@ -754,10 +754,10 @@ bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QS
 }
 
 /****************************************************************************
- * cd, ls, pwd
+ * cd, ls, pwd, open, close
  ****************************************************************************/
 
-int ShowTreeCommand::pathStart(const QString &line, QString *word)
+int ShowTreeCommand::pathStart(const QString &line, QString *word) const
 {
     int i = 0;
     while (i < line.length() && line.at(i) == QLatin1Char(' '))
@@ -769,7 +769,15 @@ int ShowTreeCommand::pathStart(const QString &line, QString *word)
         *word = QStringLiteral("cd");
         return i;
     }
-    for (const char *w : { "cd", "ls", "pwd" })
+    // `.` is where the line is: alone it opens that, `. 1.0.2` opens that
+    // cue, and `./Towers` goes there. (A number never begins with one.)
+    if (rest.startsWith(QLatin1Char('.')))
+    {
+        const bool path = rest.startsWith(QLatin1String("./"));
+        *word = path ? QStringLiteral("cd") : QStringLiteral("open");
+        return path ? i : rest.length() == 1 || rest.at(1) == QLatin1Char(' ') ? i + 1 : -1;
+    }
+    for (const char *w : { "cd", "ls", "pwd", "open", "close" })
     {
         const int n = int(qstrlen(w));
         if (rest.left(n).compare(QLatin1String(w), Qt::CaseInsensitive) != 0)
@@ -779,6 +787,13 @@ int ShowTreeCommand::pathStart(const QString &line, QString *word)
         if (after.isEmpty() || after.startsWith(QLatin1Char(' ')) || after.startsWith(QLatin1Char('/'))
             || after.startsWith(QLatin1String("..")))
         {
+            // Lights called "Close Wash" are those lights: close takes a
+            // place, and they are none.
+            if (n > 3 && after.startsWith(QLatin1Char(' ')))
+                for (const QString &lights : targetNames())
+                    if (lights.length() > n + 1 && rest.startsWith(lights, Qt::CaseInsensitive)
+                        && (rest.length() == lights.length() || rest.at(lights.length()) == QLatin1Char(' ')))
+                        return -1;
             *word = QLatin1String(w);
             return i + n;
         }
@@ -1012,6 +1027,14 @@ bool ShowTreeCommand::runPath(const QString &line, const Context &context, Resul
         return true;
     }
 
+    if (word == QLatin1String("open") || word == QLatin1String("close"))
+    {
+        Dir at = here;
+        if (typed.isEmpty() || findDir(typed, here, &at, &res->message))
+            runFold(word == QLatin1String("open"), here, at, context, res);
+        return true;
+    }
+
     const bool lists = word == QLatin1String("ls");
     if (lists)                      // ls -l, from habit: it is long already
         while (typed.startsWith(QLatin1Char('-')))
@@ -1063,6 +1086,82 @@ bool ShowTreeCommand::runPath(const QString &line, const Context &context, Resul
     res->message = to.isTop() ? QStringLiteral("/: %1").arg(dirWords(to))
                               : QStringLiteral("%1: %2").arg(dirName(to), dirWords(to));
     return true;
+}
+
+QString ShowTreeCommand::belowWords(const Dir &dir) const
+{
+    if (dir.layers.count() == 1)
+    {
+        // A child layer's row is under its parent's.
+        const Cue *c = m_st->cue(dir.layers.first().first);
+        const auto in = [&dir](const Layer &l) { return l.parent == dir.layers.first().second; };
+        const int n = c == nullptr ? 0 : int(std::count_if(c->layers.begin(), c->layers.end(), in));
+        return n == 0 ? QString() : counted(n, tr("1 child layer"), tr("%1 child layers"));
+    }
+    if (!dir.layers.isEmpty())
+        return QString();
+    if (dir.cues.count() == 1)
+    {
+        // Its own layers and those carried in (grey), its sub-cues and hits.
+        ResolvedCue cue;
+        const Cue *c = m_st->cue(dir.cues.first());
+        if (c == nullptr)
+            return QString();
+        int carried = 0;
+        if (m_st->resolvedCue(c->id, &cue))
+            carried = int(std::count_if(cue.layers.begin(), cue.layers.end(), [](const ResolvedLayer &l) { return !l.own; }));
+        const bool more = m_st->cueList(m_st->subCueList(c->id)) != nullptr || !m_st->hitsAt(HitScope::Cue, c->id).isEmpty();
+        if (c->layers.isEmpty() && carried == 0 && !more)
+            return QString();
+        QString say = dirWords(dir);
+        if (carried > 0)
+            say += QStringLiteral(" · ") + tr("%1 carried in").arg(carried);
+        return say;
+    }
+    return dir.cues.isEmpty() && dirsIn(dir).isEmpty() && rowsIn(dir).isEmpty() ? QString() : dirWords(dir);
+}
+
+void ShowTreeCommand::runFold(bool open, const Dir &here, Dir to, const Context &context, Result *res)
+{
+    // A layer with nothing under it is closed with the cue it is in, as ←
+    // does in the tree.
+    if (!open && !to.layers.isEmpty() && belowWords(to).isEmpty())
+        to.layers.clear();
+    const QString below = belowWords(to);
+    const QString name = to.isTop() ? QStringLiteral("/") : dirName(to);
+    res->ok = true;
+    res->fold = open ? Result::Opened : Result::Closed;
+    res->foldAt = to;
+    if (below.isEmpty())
+    {
+        res->message = tr("%1 has nothing below it.").arg(name);
+        res->fold = Result::AsItIs;
+    }
+    else
+        res->message = open ? tr("opened %1: %2").arg(name, below) : tr("closed %1").arg(name);
+    // Opened: the line goes there, as into a folder. Closed: only from
+    // inside it, where what was selected is out of sight now.
+    bool in = to == here;
+    for (Dir up = here; !in && !up.isTop(); in = up == to)
+        up = dirAbove(up);
+    // A hit and a sub-cue have their rows under their cue's.
+    for (quint32 id = here.cues.isEmpty() ? invalidId() : here.cues.first(); !in && !to.cues.isEmpty() && id != invalidId();
+         in = to.cues.contains(id))
+    {
+        const CueList *l = m_st->listOfCue(id);
+        quint32 at = invalidId();
+        if (l != nullptr && l->looks)
+            id = m_st->hitScope(id, &at) == HitScope::Cue ? at : invalidId();
+        else
+            id = l != nullptr && l->isSubCues() ? l->subOf : invalidId();
+    }
+    if (to == here || (!open && !in))
+        return;
+    leftFor(here, to);
+    res->context = contextAt(to);
+    res->context.recentPalettes = context.recentPalettes;
+    res->keepSelection = false;
+    res->wentTo = true;
 }
 
 QString ShowTreeCommand::pathFix(const QString &line, const Context &context) const

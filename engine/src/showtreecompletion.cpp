@@ -1689,7 +1689,8 @@ ShowTreeCommand::Offer ShowTreeCommand::offerPath(const QString &line, int from,
         o = offerAt(head, typedPath, context, show, Anywhere);
     // `..` and `/Fall` stay as they were typed, with no word before them.
     o.head = line.left(from);
-    if (line.left(from).trimmed().compare(word, Qt::CaseInsensitive) == 0)
+    const QString before = line.left(from).trimmed();
+    if (before.compare(word, Qt::CaseInsensitive) == 0 || before == QLatin1String("."))
         o.head = line.left(from) + QLatin1Char(' ');
     return o;
 }

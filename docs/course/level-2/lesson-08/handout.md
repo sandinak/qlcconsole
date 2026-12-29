@@ -26,7 +26,7 @@ do with the mouse, and every line is one step that `undo` takes back.
 | Last lines again | **↑** and **↓** |
 | A typo | The line puts it right and asks *Did you mean…?*: **Return** runs it, **Esc** gives your typing back |
 | Where you are | The words before the line: `/Spring Show/01-Everybody Scream/1/1.0.2>`, production, cue list, song, cue |
-| Go somewhere | `cd` and a name or a number; `cd ..` one up; `ls` lists what is there |
+| Go somewhere | `cd` and a name or a number; `cd ..` one up; `ls` lists what is there, `.` opens it in the tree |
 | Take a line back | `undo` (`redo` puts it back) |
 
 ## Building

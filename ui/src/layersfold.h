@@ -68,6 +68,8 @@ public:
     void setOpen(bool open);
     /** As it was left, or @p open while nobody has clicked it yet. */
     void restore(bool open);
+    /** Open or closed for now: not remembered, and no toggled(). */
+    void peek(bool open);
 
 private:
     void updateText();
