@@ -27,6 +27,7 @@
 #include <QSet>
 
 #include "workbenchstack.h"
+#include "qlcui_export.h"
 
 class QMimeData;
 class QTimer;
@@ -57,7 +58,7 @@ class Doc;
  *
  * A view of what the show already holds: no file format of its own.
  */
-class ProgrammingOutline final : public QTreeWidget
+class QLC_UI_EXPORT ProgrammingOutline final : public QTreeWidget
 {
     Q_OBJECT
 
