@@ -4664,6 +4664,7 @@ void ShowTreeView::reload()
 {
     // A show opened: its palettes are not the last one's (ids repeat).
     m_effectEverywhere.clear();
+    m_selectedBefore.clear();
     updateProductionSwitcher();
     buildTree();
     reloadLibrary();
@@ -6148,6 +6149,13 @@ void ShowTreeView::slotTreeSelectionChanged()
     // GO lets go). The same one again -- a rebuild, a page put back -- is
     // not.
     const quint32 picked = currentCueId();
+    if (picked != invalidId() && (m_selectedBefore.isEmpty() || m_selectedBefore.last() != picked))
+    {
+        m_selectedBefore.removeAll(picked);
+        m_selectedBefore << picked;
+        if (m_selectedBefore.count() > 20)
+            m_selectedBefore.removeFirst();
+    }
     const bool isPick = isVisible() && picked != invalidId() && picked != m_lastPickedCue;
     m_lastPickedCue = picked;
     if (isPick)
@@ -11513,8 +11521,36 @@ void ShowTreeView::slotUndo()
 {
     commitEffectSliders();
     // The tree's steps and the palette steps are one history (P-D14).
-    m_st->undoShared();
+    const BeforeUndo before = beforeUndo();
+    if (m_st->undoShared())
+        selectAfterUndo(before);
     updateButtons();
+}
+
+ShowTreeView::BeforeUndo ShowTreeView::beforeUndo() const
+{
+    BeforeUndo before;
+    before.selected = currentCueId() != invalidId();
+    before.lastGone = !m_selectedBefore.isEmpty() && m_st->cue(m_selectedBefore.last()) == nullptr;
+    return before;
+}
+
+bool ShowTreeView::selectAfterUndo(const BeforeUndo &before)
+{
+    // Still something selected, or the person had let go of it.
+    if (m_tree->currentItem() != nullptr || m_selectedBefore.isEmpty()
+        || (!before.selected && !(before.lastGone && m_st->cue(m_selectedBefore.last()) != nullptr)))
+        return false;
+    for (int i = int(m_selectedBefore.count()) - 1; i >= 0; --i)
+    {
+        const quint32 id = m_selectedBefore.at(i);
+        if (m_st->cue(id) == nullptr)
+            continue;
+        if (m_st->stopHeld() || m_previewStopped)
+            m_lastPickedCue = id;       // stopped: it only moves, nothing plays
+        return selectNode(id);
+    }
+    return false;
 }
 
 void ShowTreeView::slotRedo()
@@ -11539,8 +11575,11 @@ void ShowTreeView::undoByKey(bool undo)
     clearTyped();
     commitEffectSliders();
     const QString what = undo ? m_st->sharedUndoText() : m_st->sharedRedoText();
+    const BeforeUndo before = beforeUndo();
     ShowTreeCommand::Result r;
     r.ok = undo ? m_st->undoShared() : m_st->redoShared();
+    if (undo && r.ok)
+        selectAfterUndo(before);
     if (r.ok)
         r.message = (undo ? tr("Undid: %1") : tr("Redid: %1")).arg(what);
     else
@@ -18017,6 +18056,7 @@ bool ShowTreeView::runCommand(const QString &line)
     const bool off = !ShowFeatures::isOn(ShowFeatures::Blocking)
                      && line.trimmed().section(QLatin1Char(' '), 0, 0).compare(QLatin1String("blocking"), Qt::CaseInsensitive) == 0;
     ShowTreeCommand::Result r;
+    const BeforeUndo before = beforeUndo();
     if (off)
         r.message = tr("Blocking is off for this show. View ▸ Workspace ▸ Custom… turns it on.");
     else
@@ -18073,6 +18113,8 @@ bool ShowTreeView::runCommand(const QString &line)
         return false;
 
     m_keys->ran(line, !r.answer);
+    if (line.trimmed().compare(QLatin1String("undo"), Qt::CaseInsensitive) == 0 && selectAfterUndo(before))
+        return true;
     // W3: `wb`: the cue (and its layer) in the Workbench, docked here.
     if (r.openWorkbench)
         return openInWorkbench(r.context.cue, r.layer);
