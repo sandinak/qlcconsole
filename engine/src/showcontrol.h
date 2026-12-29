@@ -422,7 +422,7 @@ public:
     /** The cue GO with no cue goes to next, on a stopped list; -1: none.
      *  For a LOADed sub-cue, its parent step (loadedSubCue() says which). */
     int loadedStep(quint32 chaserId) const { return m_loaded.value(chaserId).step; }
-    /** The sub-cue LOADed in loadedStep() (LOAD 4.2); -1 for a main cue,
+    /** The sub-cue LOADed in loadedStep() (LOAD 4.S2); -1 for a main cue,
      *  or none. */
     int loadedSubCue(quint32 chaserId) const { return m_loaded.value(chaserId).subCue; }
     /** The LOADed cue of @a chaserId is now step @a step (its cue moved
@@ -466,7 +466,7 @@ public:
     int standbySubCue(const Chaser *chaser) const;
 
     /** Cue @a step (sub-cue @a subCue, -1 for the cue itself) of
-     *  @a chaser as a command names it: "4", "4.2". */
+     *  @a chaser as a command names it: "4", "4.S2". */
     static QString cueName(const Chaser *chaser, int step, int subCue);
     /** The words after its number: a Show Tree cue's function is named
      *  "1.0.2-Chorus", so just "Chorus". Empty: no such cue. */

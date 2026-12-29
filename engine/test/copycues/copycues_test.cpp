@@ -1,0 +1,872 @@
+/*
+  Q Light Controller Plus - Test Unit
+  copycues_test.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#include <QtTest>
+
+#include "copycues_test.h"
+#include "showtreecontroller.h"
+#include "fixturegroup.h"
+#include "qlcpalette.h"
+#include "fixture.h"
+#include "doc.h"
+
+using namespace ShowTree;
+
+/* /Fall/Set 1: song 1 in two parts, 1.2 (Alpha, Bravo, Charlie) and 1.3
+   (Delta, Echo), then song 2 (Foxtrot). Set 2: Golf. */
+void CopyCues_Test::init()
+{
+    m_doc = new Doc(this);
+    for (const char *name : { "Towers", "Cyc", "AT-Spots" })
+    {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name + QStringLiteral(" 1"));
+        f->setChannels(1);
+        f->setAddress(m_doc->fixtures().count());
+        m_doc->addFixture(f);
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(name);
+        m_doc->addFixtureGroup(g);
+        g->assignFixture(f->id());
+    }
+    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    half->setName("Half");
+    half->setValue(127);
+    m_doc->addPalette(half);
+
+    ShowTreeController *st = m_doc->showTree();
+    m_ctx = ShowTreeCommand::Context();
+    m_ctx.production = st->addProduction("Fall", Numbering::ShowPartIteration);
+    m_list = st->addCueList(m_ctx.production, "Set 1", ListMode::NonTracking);
+    m_ctx.list = m_list;
+    const QList<QPair<const char *, const char *>> show {
+        { "1.2.1", "Alpha" }, { "1.2.2", "Bravo" }, { "1.2.3", "Charlie" }, { "1.3.1", "Delta" }, { "1.3.2", "Echo" },
+        { "2.0.1", "Foxtrot" }
+    };
+    for (const auto &c : show)
+        st->addCueNumbered(m_list, c.first, c.second);
+    st->addCueNumbered(st->addCueList(m_ctx.production, "Set 2", ListMode::NonTracking), "1.0.1", "Golf");
+    m_cmd = new ShowTreeCommand(m_doc, st);
+    m_ctx.cue = id("Alpha");
+    QVERIFY(run("Towers dimmer Half").ok);
+    m_ctx.cue = invalidId();
+    m_ctx.cues.clear();
+    m_ctx.layer = invalidId();
+}
+
+void CopyCues_Test::cleanup()
+{
+    delete m_cmd;
+    m_cmd = nullptr;
+    delete m_doc;
+    m_doc = nullptr;
+}
+
+ShowTreeCommand::Result CopyCues_Test::run(const QString &line)
+{
+    const ShowTreeCommand::Result r = m_cmd->run(line, m_ctx);
+    if (r.ok && r.answer == false && !r.keepSelection)
+        m_ctx = r.context;
+    return r;
+}
+
+quint32 CopyCues_Test::id(const QString &name) const
+{
+    for (const Production &p : m_doc->showTree()->productions())
+        for (const CueList &l : p.lists)
+            for (const Cue &c : l.cues)
+                if (c.name == name)
+                    return c.id;
+    return invalidId();
+}
+
+void CopyCues_Test::select(const QStringList &names)
+{
+    m_ctx.cues.clear();
+    m_ctx.layer = invalidId();
+    m_ctx.layers.clear();
+    for (const QString &name : names)
+        m_ctx.cues << id(name);
+    m_ctx.cue = m_ctx.cues.value(0, invalidId());
+}
+
+quint32 CopyCues_Test::at(const QString &number) const
+{
+    const CueList *l = m_doc->showTree()->cueList(m_list);
+    const int i = indexOfNumber(*l, number);
+    return i < 0 ? invalidId() : l->cues.at(i).id;
+}
+
+QString CopyCues_Test::cues(const QString &from) const
+{
+    QStringList out;
+    const CueList *l = m_doc->showTree()->cueList(m_list);
+    for (int i = 0; i < l->cues.count(); ++i)
+    {
+        const QString number = m_doc->showTree()->cueNumber(*l, i);
+        if (number.startsWith(from))
+            out << number + ' ' + l->cues.at(i).name;
+    }
+    return out.join(", ");
+}
+
+QStringList CopyCues_Test::next(const QString &head) const
+{
+    const ShowTreeCommand::Offer offer = m_cmd->offer(head, m_ctx);
+    QStringList out;
+    for (const ShowTreeCommand::Choice &c : offer.choices)
+        out << c.name;
+    return offer.reads ? out : QStringList { "doesn't read" };
+}
+
+/* Each way to say which cues, with each ending. The cues' own numbers are
+   1.2.1 to 1.2.3 and 1.3.1, 1.3.2. */
+void CopyCues_Test::everyWayOfNamingThem_data()
+{
+    QTest::addColumn<QStringList>("selected");
+    QTest::addColumn<QString>("cues");
+    QTest::addColumn<QStringList>("are");
+    const QStringList none, a { "Alpha" }, ab { "Alpha", "Bravo" }, ac { "Alpha", "Charlie" }, abc { "Alpha", "Bravo", "Charlie" };
+    auto row = [](const char *name, const QStringList &selected, const QString &cues, const QStringList &are) {
+        QTest::newRow(name) << selected << cues << are;
+    };
+    row("one", none, "1.2.1", a);
+    row("one, another selected", { "Foxtrot" }, "1.2.1", a);
+    row("one, with the word", none, "cue 1.2.1", a);
+    row("one, by its name", none, "Alpha", a);
+    row("the selected one", a, "", a);
+    row("the selected one, with the word", a, "cue", a);
+    row("a list", none, "1.2.1, 1.2.3", ac);
+    row("a list with no comma", none, "1.2.1 1.2.3", ac);
+    row("thru", none, "1.2.1 thru 1.2.2", ab);
+    row("thru, with the word", none, "cue 1.2.1 thru 1.2.2", ab);
+    row("a dash", none, "1.2.1-1.2.2", ab);
+    row("a dash and gaps", none, "1.2.1 - 1.2.2", ab);
+    row("a long dash", none, QString::fromUtf8("1.2.1–1.2.2"), ab);
+    row("a longer dash", none, QString::fromUtf8("1.2.1—1.2.2"), ab);
+    row("a dash and a list", none, "1.2.1-1.2.2, 1.2.3", abc);
+    row("those selected", ab, "", ab);
+    row("those selected, not side by side", ac, "", ac);
+}
+
+void CopyCues_Test::everyWayOfNamingThem()
+{
+    QFETCH(QStringList, selected);
+    QFETCH(QString, cues);
+    QFETCH(QStringList, are);
+    ShowTreeController *st = m_doc->showTree();
+    const QString before = this->cues();
+    const int n = int(are.count());
+    auto line = [&](const QString &verb, const QString &ending) { return QString("%1 %2 %3").arg(verb, cues, ending).simplified(); };
+    // "1.3.2 Alpha, 1.3.3 Bravo", @a from the number of the first.
+    auto as = [&](const QString &stem, int from) {
+        QStringList out;
+        for (int i = 0; i < n; ++i)
+            out << QString("%1%2 %3").arg(stem).arg(from + i).arg(are.at(i));
+        return out.join(", ");
+    };
+    auto redo = [&]() {
+        QVERIFY(st->undoShared());
+        QCOMPARE(this->cues(), before);
+        select(selected);
+    };
+    const QString made = QString("1.3.1 Delta, %1, 1.3.%2 Echo").arg(as("1.3.", 2)).arg(2 + n);
+    const QString points = QString("1.3.1 Delta, %1, 1.3.2 Echo").arg(as("1.3.1.", 5));
+
+    for (const QString &verb : { QStringLiteral("copy"), QStringLiteral("dup") })
+    {
+        // after, with a cue in the way: y, n and Esc.
+        select(selected);
+        const int depth = st->undoDepth();
+        ShowTreeCommand::Result r = run(line(verb, "after 1.3.1"));
+        QVERIFY2(!r.ok && !r.question.isEmpty() && r.either, qPrintable(r.message));
+        QCOMPARE(this->cues(), before);
+        m_cmd->leaveIt(m_ctx);
+        QCOMPARE(this->cues(), before);
+        QCOMPARE(st->undoDepth(), depth);
+        QVERIFY(!run(line(verb, "after 1.3.1")).ok);
+        r = run("y");
+        QVERIFY2(r.ok, qPrintable(r.message));
+        QCOMPARE(this->cues("1.3."), made);
+        QCOMPARE(st->undoDepth(), depth + 1);
+        redo();
+        QVERIFY(!run(line(verb, "after 1.3.1")).ok);
+        r = run("n");
+        QVERIFY2(r.ok, qPrintable(r.message));
+        QCOMPARE(this->cues("1.3."), points);
+        QCOMPARE(st->undoDepth(), depth + 1);
+        redo();
+        // Said at once, before or after, and by the cue's name.
+        for (const QString &where : { QStringLiteral("after 1.3.1"), QStringLiteral("after cue 1.3.1"),
+                                      QStringLiteral("before 1.3.2"), QStringLiteral("after Delta") })
+        {
+            r = run(line(verb, where + " anyway"));
+            QVERIFY2(r.ok, qPrintable(where + ": " + r.message));
+            QCOMPARE(this->cues("1.3."), made);
+            redo();
+            r = run(line(verb, where + " points"));
+            QVERIFY2(r.ok, qPrintable(where + ": " + r.message));
+            QCOMPARE(this->cues("1.3."), points);
+            redo();
+        }
+        // Nothing in the way.
+        r = run(line(verb, "after 1.3.2"));
+        QVERIFY2(r.ok, qPrintable(r.message));
+        QCOMPARE(this->cues("1.3."), "1.3.1 Delta, 1.3.2 Echo, " + as("1.3.", 3));
+        redo();
+        // to: one onto a cue asks as ever; several say what to type.
+        r = run(line(verb, "to 1.3.2"));
+        if (n == 1)
+        {
+            // Echo has nothing in it to lose; its name and number stay.
+            QVERIFY2(r.ok && r.message.endsWith("1.2.1 Alpha onto 1.3.2 Echo"), qPrintable(r.message));
+            QCOMPARE(int(st->cue(id("Echo"))->layers.count()), 1);
+            QCOMPARE(this->cues(), before);
+            redo();
+        }
+        else
+        {
+            QVERIFY2(!r.ok && r.message.contains(line(verb, "after 1.3.2").remove("cue ")), qPrintable(r.message));
+            QCOMPARE(this->cues(), before);
+        }
+    }
+
+    // With no ending: for paste, which has the same endings.
+    select(selected);
+    ShowTreeCommand::Result r = run(line("copy", QString()));
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(int(m_cmd->clipboard.cues.count()), n);
+    QCOMPARE(this->cues(), before);
+    r = run("paste after 1.3.1");
+    QVERIFY(!r.question.isEmpty());
+    QVERIFY(run("y").ok);
+    QCOMPARE(this->cues("1.3."), made);
+    redo();
+    QVERIFY(run("paste before 1.3.2 points").ok);
+    QCOMPARE(this->cues("1.3."), points);
+    redo();
+    select({ "Echo" });
+    QVERIFY(run("paste").ok);
+    QCOMPARE(this->cues("1.3."), "1.3.1 Delta, 1.3.2 Echo, " + as("1.3.", 3));
+    redo();
+
+    // Several to a number nothing has: from there on.
+    if (n > 1)
+    {
+        QVERIFY(run(line("copy", "to 1.4.1")).ok);
+        QCOMPARE(this->cues("1.4."), as("1.4.", 1));
+        redo();
+    }
+
+    // move: the cues themselves.
+    QVERIFY(!run(line("move", "after 1.3.1")).question.isEmpty());
+    r = run("y");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(this->cues("1.3."), made);
+    QCOMPARE(int(st->cueList(m_list)->cues.count()), 6);
+    redo();
+    QVERIFY(run(line("move", "after 1.3.1 points")).ok);
+    QCOMPARE(this->cues("1.3."), points);
+    redo();
+}
+
+/* A layer goes into a cue, so before and after say so; copied, paste puts it
+   in the cue selected; to takes the cue. */
+void CopyCues_Test::aLayerGoesInACue()
+{
+    const QString before = cues();
+    select({ "Alpha" });
+    for (const char *line : { "copy layer Towers after 1.3.1", "copy Towers after 1.3.1", "copy layer Towers before 1.3.1" })
+    {
+        const ShowTreeCommand::Result r = run(line);
+        QVERIFY(!r.ok);
+        QVERIFY2(r.message.endsWith("copy layer Towers to 1.3.1."), qPrintable(r.message));
+    }
+    const quint32 layer = m_doc->showTree()->cue(m_ctx.cue)->layers.first().id;
+    m_ctx.layer = layer;
+    m_ctx.layers = { qMakePair(m_ctx.cue, layer) };
+    ShowTreeCommand::Result r = run("copy after 1.3.1");
+    QVERIFY2(!r.ok && r.message.contains("copy to 1.3.1") && r.message.contains("copy 1.2.1 after 1.3.1"), qPrintable(r.message));
+    // As it says.
+    QVERIFY(run("copy 1.2.1 after 1.3.1 anyway").ok);
+    QVERIFY(m_doc->showTree()->undoShared());
+    for (const char *line : { "copy layer Towers", "copy Towers", "copy layer" })
+    {
+        select({ "Alpha" });
+        m_ctx.layer = layer;
+        m_ctx.layers = { qMakePair(m_ctx.cue, layer) };
+        r = run(line);
+        QVERIFY2(r.ok && m_cmd->clipboard.layers.count() == 1 && m_cmd->clipboard.cues.isEmpty(),
+                 qPrintable(QString("%1: %2").arg(line, r.message)));
+    }
+    // Pasted between cues: it can't be either.
+    r = run("paste after 1.3.1");
+    QVERIFY2(!r.ok && r.message.contains("select it, then paste"), qPrintable(r.message));
+    select({ "Delta" });
+    QVERIFY(run("paste").ok);
+    QCOMPARE(int(m_doc->showTree()->cue(id("Delta"))->layers.count()), 1);
+    select({ "Alpha" });
+    QVERIFY(run("copy layer Towers to 1.3.2").ok);
+    QCOMPARE(int(m_doc->showTree()->cue(id("Echo"))->layers.count()), 1);
+    QCOMPARE(cues(), before);
+}
+
+void CopyCues_Test::whereThereIsRoomNothingIsAsked()
+{
+    ShowTreeCommand::Result r = run("copy 1.2.1-1.2.2 after 1.3.2");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(r.message, QString::fromUtf8("✓ copied 2 cues (1.2.1, 1.2.2) as new cues 1.3.3 and 1.3.4 after 1.3.2 Echo"));
+    QCOMPARE(cues("2."), QString("2.0.1 Foxtrot"));
+    // A gap is room too: 1.3.5 is free, and 1.3.6.
+    QVERIFY(run("renumber 1.3.4 to 1.3.8").ok);
+    QVERIFY(run("copy 1.2.1-1.2.2 before 1.3.8").ok);
+    QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.2 Echo, 1.3.3 Alpha, 1.3.4 Alpha, 1.3.5 Bravo, 1.3.8 Bravo"));
+    // Several to a number that is free: that one, and on from there.
+    r = run("copy 1.2.1-1.2.3 to 1.4.1");
+    QCOMPARE(r.message, QString::fromUtf8("✓ copied 3 cues (1.2.1, 1.2.2, 1.2.3) as new cues 1.4.1, 1.4.2 and 1.4.3"));
+    QCOMPARE(cues("1.4."), QString("1.4.1 Alpha, 1.4.2 Bravo, 1.4.3 Charlie"));
+    QCOMPARE(m_doc->showTree()->undoText(), QString("copy 1.2.1-1.2.3 to 1.4.1"));
+    QVERIFY(m_doc->showTree()->undoShared());
+    QCOMPARE(cues("1.4."), QString());
+}
+
+/* The owner's line: copy 1.2.1-1.2.2 after 1.3.1. The question names both
+   ways; Esc (leaveIt()) is neither. */
+void CopyCues_Test::yMakesRoomNTakesPointsEscDoesNothing()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const QString before = cues();
+    const int depth = st->undoDepth();
+    ShowTreeCommand::Result r = run("copy 1.2.1-1.2.2 after 1.3.1");
+    QVERIFY(!r.ok && r.either && m_cmd->isAsking());
+    QCOMPARE(r.question, QString("Make room after 1.3.1? y: 1.3.2 becomes 1.3.4, and the copies are 1.3.2 and 1.3.3. "
+                                 "n: the copies are 1.3.1.5 and 1.3.1.6, and no other cue changes."));
+    r = m_cmd->leaveIt(m_ctx);
+    QVERIFY(r.ok && r.answer && !m_cmd->isAsking());
+    QCOMPARE(r.message, QString("Left as it was: nothing changed."));
+    QVERIFY(!run("y").ok);                                  // nothing waits for it any more
+    QCOMPARE(cues(), before);
+    QCOMPARE(st->undoDepth(), depth);
+
+    run("copy 1.2.1-1.2.2 after 1.3.1");
+    r = run("y");
+    QCOMPARE(r.message, QString::fromUtf8("✓ copied 2 cues (1.2.1, 1.2.2) as new cues 1.3.2 and 1.3.3 after 1.3.1 Delta — "
+                                          "1.3.2 is now 1.3.4"));
+    QVERIFY(r.answer);
+    QCOMPARE(cues(), QString("1.2.1 Alpha, 1.2.2 Bravo, 1.2.3 Charlie, 1.3.1 Delta, 1.3.2 Alpha, 1.3.3 Bravo, 1.3.4 Echo, "
+                             "2.0.1 Foxtrot"));
+    QCOMPARE(st->undoText(), QString("copy 1.2.1-1.2.2 after 1.3.1"));
+    QVERIFY(st->undoShared());
+    QCOMPARE(cues(), before);
+    QCOMPARE(st->undoDepth(), depth);
+
+    run("copy 1.2.1-1.2.2 after 1.3.1");
+    r = run("n");
+    QCOMPARE(r.message, QString::fromUtf8("✓ copied 2 cues (1.2.1, 1.2.2) as new cues 1.3.1.5 and 1.3.1.6 after 1.3.1 Delta"));
+    QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.1.5 Alpha, 1.3.1.6 Bravo, 1.3.2 Echo"));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QVERIFY(st->undoShared());
+    QCOMPARE(cues(), before);
+
+    // One copy: that cue is selected, to go on with. Several stay copied from.
+    select({ "Alpha" });
+    r = run("copy after 1.3.1 anyway");
+    QCOMPARE(st->cue(r.context.cue)->name, QString("Alpha"));
+    QCOMPARE(st->cueNumber(*st->cueList(m_list), st->cueList(m_list)->indexOf(r.context.cue)), QString("1.3.2"));
+    QVERIFY(r.context.cue != at("1.2.1"));
+    QVERIFY(st->undoShared());
+    QVERIFY(run("copy 1.2.1-1.2.2 after 1.3.1 anyway").keepSelection);
+    QVERIFY(st->undoShared());
+    // dup and paste select what they made.
+    r = run("dup 1.2.1-1.2.2 points");
+    QCOMPARE(cues("1.2."), QString("1.2.1 Alpha, 1.2.2 Bravo, 1.2.2.5 Alpha, 1.2.2.6 Bravo, 1.2.3 Charlie"));
+    QCOMPARE(r.context.cues, QList<quint32>({ at("1.2.2.5"), at("1.2.2.6") }));
+}
+
+/* Only those in the way get another number, each by as little as it takes. */
+void CopyCues_Test::onlyAsManyMoveAsNeeded()
+{
+    // 1.2.1 … 1.2.3, then a gap, 1.2.6, 1.2.7.
+    ShowTreeController *st = m_doc->showTree();
+    st->addCueNumbered(m_list, "1.2.6", "Golf 6");
+    st->addCueNumbered(m_list, "1.2.7", "Hotel");
+    ShowTreeCommand::Result r = run("copy 1.3.1 after 1.2.1 anyway");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(cues("1.2."), QString("1.2.1 Alpha, 1.2.2 Delta, 1.2.3 Bravo, 1.2.4 Charlie, 1.2.6 Golf 6, 1.2.7 Hotel"));
+    QVERIFY2(r.message.endsWith(QString::fromUtf8("— 1.2.2 is now 1.2.3, 1.2.3 is now 1.2.4")), qPrintable(r.message));
+    QVERIFY(st->undoShared());
+    // Three: the gap takes one, and the last two go on by one.
+    r = run("copy 1.2.1-1.2.3 after 1.2.1 anyway");
+    QCOMPARE(cues("1.2."), QString("1.2.1 Alpha, 1.2.2 Alpha, 1.2.3 Bravo, 1.2.4 Charlie, 1.2.5 Bravo, 1.2.6 Charlie, "
+                                   "1.2.7 Golf 6, 1.2.8 Hotel"));
+    // Four or more are a run, with how many.
+    QVERIFY2(r.message.endsWith(QString::fromUtf8("— 1.2.2 thru 1.2.7 are now 1.2.5 thru 1.2.8 (4 cues)")), qPrintable(r.message));
+    QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.2 Echo"));
+}
+
+/* Room is made in that part of the song: 1.2.9 goes on to 1.2.10, never
+   into 1.3. */
+void CopyCues_Test::neverIntoAnotherPart()
+{
+    m_doc->showTree()->addCueNumbered(m_list, "1.2.4", "Four");
+    QVERIFY(run("copy 1.3.1-1.3.2 after 1.2.3 anyway").ok);
+    QCOMPARE(cues(), QString("1.2.1 Alpha, 1.2.2 Bravo, 1.2.3 Charlie, 1.2.4 Delta, 1.2.5 Echo, 1.2.6 Four, 1.3.1 Delta, "
+                             "1.3.2 Echo, 2.0.1 Foxtrot"));
+    QVERIFY(m_doc->showTree()->undoShared());
+    // After the last of a part: there is always room.
+    QVERIFY(run("copy 1.3.1-1.3.2 after 1.2.4").ok);
+    QCOMPARE(cues("1.2."), QString("1.2.1 Alpha, 1.2.2 Bravo, 1.2.3 Charlie, 1.2.4 Four, 1.2.5 Delta, 1.2.6 Echo"));
+}
+
+/* Before the first cue of a song or a part is in that one, not the end of
+   the one before. */
+void CopyCues_Test::beforeTheFirstOfASong()
+{
+    ShowTreeCommand::Result r = run("copy 1.2.1 before 2.0.1");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(cues("2."), QString("2.0.0 Alpha, 2.0.1 Foxtrot"));
+    QVERIFY(m_doc->showTree()->undoShared());
+    // No room for two: they are 2.0.1 and 2.0.2, or stay out of its way.
+    r = run("copy 1.2.1-1.2.2 before 2.0.1");
+    QVERIFY2(r.question.startsWith("Make room before 2.0.1? y: 2.0.1 becomes 2.0."), qPrintable(r.message));
+    QVERIFY(run("y").ok);
+    QVERIFY2(cues("2.").contains("Alpha") && cues("2.").endsWith("Foxtrot"), qPrintable(cues("2.")));
+    QCOMPARE(cues("1."), QString("1.2.1 Alpha, 1.2.2 Bravo, 1.2.3 Charlie, 1.3.1 Delta, 1.3.2 Echo"));
+    QVERIFY(m_doc->showTree()->undoShared());
+    // The very first cue of the list.
+    QVERIFY(run("copy 2.0.1 before 1.2.1 anyway").ok);
+    QVERIFY(cues().startsWith("1.2.0 Foxtrot, 1.2.1 Alpha"));
+}
+
+void CopyCues_Test::aPointCueFollowsItsCue()
+{
+    ShowTreeController *st = m_doc->showTree();
+    st->addCueNumbered(m_list, "1.3.2.5", "Later");
+    // Echo makes room, and its point cue goes with it.
+    ShowTreeCommand::Result r = run("copy 1.2.1 after 1.3.1 anyway");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.2 Alpha, 1.3.3 Echo, 1.3.3.5 Later"));
+    QVERIFY2(r.message.endsWith(QString::fromUtf8("— 1.3.2 is now 1.3.3, 1.3.2.5 is now 1.3.3.5")), qPrintable(r.message));
+    QVERIFY(st->undoShared());
+    // After a point cue there is room: the next point.
+    st->addCueNumbered(m_list, "1.3.1.5", "Point");
+    r = run("copy 1.2.1 after 1.3.1.5");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.1.5 Point, 1.3.1.6 Alpha, 1.3.2 Echo, 1.3.2.5 Later"));
+    QVERIFY(st->undoShared());
+    r = run("copy 1.2.1 after 1.3.1 points");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.1.1 Alpha, 1.3.1.5 Point, 1.3.2 Echo, 1.3.2.5 Later"));
+}
+
+/* Other gear calls a cue's sub-cues 1.3.1.1, 1.3.1.2…: no copy takes one of
+   those, and they go with their cue. */
+void CopyCues_Test::pointsLeaveSubCuesTheirNumbers()
+{
+    ShowTreeController *st = m_doc->showTree();
+    for (int i = 0; i < 6; ++i)
+        QVERIFY(st->addSubCue(id("Delta"), "Sub") != invalidId());
+    QVERIFY(run("copy 1.2.1-1.2.2 after 1.3.1 points").ok);
+    QStringList made;
+    for (const Cue &c : st->cueList(m_list)->cues)
+        if (c.number.startsWith("1.3.1."))
+            made << c.number;
+    QCOMPARE(int(made.count()), 2);
+    const CueList *subs = st->cueList(st->subCueList(id("Delta")));
+    QCOMPARE(int(subs->cues.count()), 6);
+    for (const Cue &sub : subs->cues)
+        for (const QString &n : std::as_const(made))
+            QVERIFY2(compareCueNumbers("1.3.1." + sub.number, n) != 0, qPrintable(n));
+    QVERIFY(st->undoShared());
+    // Its sub-cues are its own, whatever number it gets.
+    QVERIFY(st->addSubCue(id("Echo"), "Under") != invalidId());
+    QVERIFY(run("copy 1.2.1 after 1.3.1 anyway").ok);
+    QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.2 Alpha, 1.3.3 Echo"));
+    QCOMPARE(int(st->cueList(st->subCueList(id("Echo")))->cues.count()), 1);
+}
+
+void CopyCues_Test::subCuesByTheirS()
+{
+    ShowTreeController *st = m_doc->showTree();
+    for (const char *name : { "Hop", "Skip", "Jump" })
+        QVERIFY(st->addSubCue(id("Delta"), name) != invalidId());
+    st->clearUndo();
+    auto subs = [&]() {
+        QStringList out;
+        const CueList *l = st->cueList(st->subCueList(id("Delta")));
+        for (int i = 0; i < l->cues.count(); ++i)
+            out << st->cueNumber(*l, i) + QLatin1Char(' ') + l->cues.at(i).name;
+        return out.join(QStringLiteral(", "));
+    };
+    const QString before = subs();
+    QCOMPARE(before, QString("1.3.1.S1 Hop, 1.3.1.S2 Skip, 1.3.1.S3 Jump"));
+
+    // Out of their cue, a run by a dash too: cues of the list.
+    QVERIFY(run("copy 1.3.1.S1-1.3.1.S2 after 1.2.3").ok);
+    QCOMPARE(cues("1.2."), QString("1.2.1 Alpha, 1.2.2 Bravo, 1.2.3 Charlie, 1.2.4 Hop, 1.2.5 Skip"));
+    QCOMPARE(subs(), before);
+    QVERIFY(st->undoShared());
+
+    // In between: the same question, their numbers in it with the S.
+    ShowTreeCommand::Result r = run("copy 1.2.1 after 1.3.1.S1");
+    QCOMPARE(r.question, QString("Make room after 1.3.1.S1? y: 1.3.1.S2 becomes 1.3.1.S3, 1.3.1.S3 becomes 1.3.1.S4, and the "
+                                 "copy is 1.3.1.S2. n: the copy is 1.3.1.S1.5, and no other cue changes."));
+    QVERIFY(run("y").ok);
+    QCOMPARE(subs(), QString("1.3.1.S1 Hop, 1.3.1.S2 Alpha, 1.3.1.S3 Skip, 1.3.1.S4 Jump"));
+    QVERIFY(st->undoShared());
+    QVERIFY(run("move 1.3.1.S3 before 1.3.1.S1 anyway").ok);
+    QCOMPARE(subs(), QString("1.3.1.S1 Jump, 1.3.1.S2 Hop, 1.3.1.S3 Skip"));
+    QVERIFY(st->undoShared());
+    QCOMPARE(subs(), before);
+    QCOMPARE(st->undoDepth(), 0);
+
+    QCOMPARE(run("copy 1.2.1 after 1.3.1.S9").message, QString("There is no cue 1.3.1.S9 to put them after."));
+    select({ "Alpha" });
+    QCOMPARE(next("copy 1.3.1.S1-1.3.1.S"), QStringList({ "1.3.1.S2", "1.3.1.S3" }));
+}
+
+/* What names a cue follows it to its new number: a link, a hit, a note, and
+   the cue on standby is the same one. */
+void CopyCues_Test::whatPointsAtThemFollows()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 echo = id("Echo");
+    select({ "Alpha" });
+    QVERIFY2(run("link 1.3.2").ok, "a link");
+    const quint32 hit = st->addHit(HitScope::Cue, echo, "Stab");
+    QCOMPARE(st->hitCode(hit), QString("1.3.2.H1"));
+    QVERIFY(st->setCueTimecode(echo, 9000));
+    st->clearUndo();
+    QVERIFY(run("copy 1.2.2 after 1.3.1 anyway").ok);
+    QCOMPARE(st->hitCode(hit), QString("1.3.3.H1"));
+    QCOMPARE(st->cue(echo)->timecode, 9000);
+    QCOMPARE(st->cue(at("1.2.1"))->link, echo);
+    QCOMPARE(at("1.3.3"), echo);
+    QVERIFY(st->undoShared());
+    QCOMPARE(at("1.3.2"), echo);
+    QCOMPARE(st->hitCode(hit), QString("1.3.2.H1"));
+    QCOMPARE(st->undoDepth(), 0);
+}
+
+void CopyCues_Test::moveMakesRoomToo()
+{
+    ShowTreeCommand::Result r = run("move 1.2.1 after 1.3.1");
+    QCOMPARE(r.question, QString("Give other cues new numbers? y: 1.3.2 becomes 1.3.3, and 1.2.1 becomes 1.3.2. "
+                                 "n: 1.2.1 becomes 1.3.1.5, and no other cue changes."));
+    r = run("y");
+    QCOMPARE(r.message, QString::fromUtf8("✓ moved 1.2.1 Alpha after 1.3.1 Delta, as 1.3.2 — 1.3.2 is now 1.3.3"));
+    QCOMPARE(cues(), QString("1.2.2 Bravo, 1.2.3 Charlie, 1.3.1 Delta, 1.3.2 Alpha, 1.3.3 Echo, 2.0.1 Foxtrot"));
+    QCOMPARE(r.context.cue, id("Alpha"));
+    QVERIFY(m_doc->showTree()->undoShared());
+    QVERIFY(run("move 1.2.1 after 1.3.1").either);
+    r = run("n");
+    QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.1.5 Alpha, 1.3.2 Echo"));
+}
+
+/* Among its own neighbours a cue needs no new number: they trade. */
+void CopyCues_Test::aMoveInOnePlaceTradesNumbers()
+{
+    const ShowTreeCommand::Result r = run("move 1.2.1 after 1.2.2");
+    QCOMPARE(r.question, QString("Give other cues new numbers? y: 1.2.2 becomes 1.2.1, and 1.2.1 becomes 1.2.2. "
+                                 "n: 1.2.1 becomes 1.2.2.5, and no other cue changes."));
+    QVERIFY(run("y").ok);
+    QCOMPARE(cues("1.2."), QString("1.2.1 Bravo, 1.2.2 Alpha, 1.2.3 Charlie"));
+    // To the end there is room.
+    QVERIFY(run("move 1.2.1 after 1.2.3").ok);
+    QCOMPARE(cues("1.2."), QString("1.2.2 Alpha, 1.2.3 Charlie, 1.2.4 Bravo"));
+    // Where it is already: said, nothing done.
+    QCOMPARE(run("move 1.2.4 after 1.2.3").message, QString("They are there already."));
+}
+
+void CopyCues_Test::wholeNumbersAndHundreds()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 plain = st->addProduction("Plain");
+    m_ctx = ShowTreeCommand::Context();
+    m_ctx.production = plain;
+    m_list = m_ctx.list = st->addCueList(plain, "L", ListMode::NonTracking);
+    for (int i = 1; i <= 4; ++i)
+        st->addCueNumbered(m_list, QString::number(i), QString("C%1").arg(i));
+    ShowTreeCommand::Result r = run("copy 1-2 after 2");
+    QCOMPARE(r.question, QString("Make room after 2? y: 3 becomes 5, 4 becomes 6, and the copies are 3 and 4. "
+                                 "n: the copies are 2.5 and 2.6, and no other cue changes."));
+    QVERIFY(run("y").ok);
+    QCOMPARE(cues(), QString("1 C1, 2 C2, 3 C1, 4 C2, 5 C3, 6 C4"));
+    QVERIFY(st->undoShared());
+    QVERIFY(run("copy 1-2 after 2 points").ok);
+    QCOMPARE(cues(), QString("1 C1, 2 C2, 2.5 C1, 2.6 C2, 3 C3, 4 C4"));
+
+    // Hundreds: the song's own hundred.
+    const quint32 hundreds = st->addProduction("Hundreds", Numbering::Hundreds);
+    m_ctx = ShowTreeCommand::Context();
+    m_ctx.production = hundreds;
+    m_list = m_ctx.list = st->addCueList(hundreds, "L", ListMode::NonTracking);
+    for (const char *n : { "101", "102", "201" })
+        st->addCueNumbered(m_list, n, QString("C%1").arg(n));
+    QVERIFY(run("copy 201 after 101 anyway").ok);
+    QCOMPARE(cues(), QString("101 C101, 102 C201, 103 C102, 201 C201"));
+    QVERIFY(run("copy 101 after 103").ok);
+    QCOMPARE(cues(), QString("101 C101, 102 C201, 103 C102, 104 C101, 201 C201"));
+}
+
+/* Inside a song the last part of a number is enough, as everywhere. */
+void CopyCues_Test::inASongShortNumbersAreIts()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setSectionName(m_list, st->sections(m_list).first(), "Opener"));
+    select({ "Alpha" });
+    QVERIFY(run("copy 2.1-2.2 after 3.1").question.startsWith("Make room after 1.3.1?"));
+    QVERIFY(run("y").ok);
+    QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.2 Alpha, 1.3.3 Bravo, 1.3.4 Echo"));
+    // Whole ones too, and another song's.
+    QVERIFY(st->undoShared());
+    select({ "Alpha" });
+    QVERIFY(run("copy 2.1 after 2.0.1").ok);
+    QCOMPARE(cues("2."), QString("2.0.1 Foxtrot, 2.0.2 Alpha"));
+}
+
+/* What the y would do is no longer what was asked (a pad, the mouse): it
+   asks with the numbers of now. */
+void CopyCues_Test::theQuestionIsAskedAgainIfItChanged()
+{
+    QVERIFY(run("copy 1.2.1 after 1.3.1").question.contains("1.3.2 becomes 1.3.3"));
+    m_doc->showTree()->addCueNumbered(m_list, "1.3.3", "New");
+    ShowTreeCommand::Result r = run("y");
+    QVERIFY(!r.ok);
+    QVERIFY2(r.question.contains("1.3.2 becomes 1.3.3, 1.3.3 becomes 1.3.4"), qPrintable(r.message));
+    QVERIFY(run("y").ok);
+    QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.2 Alpha, 1.3.3 Echo, 1.3.4 New"));
+}
+
+void CopyCues_Test::aDashIsThru_data()
+{
+    QTest::addColumn<QString>("typed");
+    QTest::addColumn<QString>("same");
+    // The last range is each command's; cues 1.2.1 to 1.2.3.
+    const QList<QPair<const char *, const char *>> lines {
+        { "cue 1.2.1~1.2.3 skip", "cue 1.2.1 thru 1.2.3 skip" },
+        { "skip 1.2.1~1.2.2, 1.3.1", "skip 1.2.1 thru 1.2.2, 1.3.1" },
+        { "fade 3 1.2.1~1.2.3", "fade 3 1.2.1 thru 1.2.3" },
+        { "delete 1.2.1~1.2.2", "delete 1.2.1 thru 1.2.2" },
+        { "copy layer Towers from 1.2.1 to 1.2.2~1.2.3", "copy layer Towers from 1.2.1 to 1.2.2 thru 1.2.3" },
+        { "cue 1.2.1~1.2.3", "cue 1.2.1 thru 1.2.3" },
+        { "move 1.2.1~1.2.2 after 1.2.3", "move 1.2.1 thru 1.2.2 after 1.2.3" },
+        { "replace Half with Full 1.2.1~1.2.2", "replace Half with Full 1.2.1 thru 1.2.2" },
+        { "needswork 1.2.1~1.2.3", "needswork 1.2.1 thru 1.2.3" },
+        { "loop 1.2.1~1.2.3", "loop 1.2.1 thru 1.2.3" },
+    };
+    const QList<QPair<const char *, QString>> dashes {
+        { "-", "-" }, { "spaced", " - " }, { "en", QString(QChar(0x2013)) }, { "em", QString(QChar(0x2014)) },
+        { "two", "--" }, { "minus", QString(QChar(0x2212)) }
+    };
+    for (const auto &line : lines)
+        for (const auto &dash : dashes)
+            QTest::addRow("%s, %s", line.second, dash.first) << QString(line.first).replace('~', dash.second) << QString(line.second);
+}
+
+/* The same show, or the same answer, as with the word. */
+void CopyCues_Test::aDashIsThru()
+{
+    QFETCH(QString, typed);
+    QFETCH(QString, same);
+    ShowTreeController *st = m_doc->showTree();
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    full->setName("Full");
+    full->setValue(255);
+    m_doc->addPalette(full);
+    // Each cue's number, and what the lines above change.
+    auto state = [&]() {
+        QStringList out;
+        for (const Cue &c : st->cueList(m_list)->cues)
+        {
+            QStringList layers;
+            for (const Layer &l : c.layers)
+                for (const Look &look : l.looks)
+                    for (quint32 pid : look.palettes)
+                        layers << m_doc->palette(pid)->name();
+            out << QString("%1 %2 fade %3 skip %4 work %5 loop %6 [%7]").arg(c.number, c.name).arg(c.fadeIn).arg(c.skip)
+                       .arg(c.needsWork).arg(c.loop).arg(layers.join(' '));
+        }
+        return out.join('\n');
+    };
+    const QString before = state();
+    const ShowTreeCommand::Result thru = run(same);
+    const QString after = state();
+    const ShowTreeCommand::Context there = m_ctx;
+    if (after != before)
+        QVERIFY(st->undoShared());
+    QCOMPARE(state(), before);
+    select({});
+    const ShowTreeCommand::Result dash = run(typed);
+    QCOMPARE(dash.ok, thru.ok);
+    QCOMPARE(dash.message, thru.message);
+    QCOMPARE(state(), after);
+    QCOMPARE(m_ctx.cues, there.cues);
+    QVERIFY2(thru.ok, qPrintable(thru.message));
+}
+
+/* AT-Spots, T1-CW, 01-Opener: names. */
+void CopyCues_Test::aDashInANameStays()
+{
+    for (const char *name : { "AT-Spots", "F-T Washes", "T1-CW", "01-Opener", "1.2.1-CW", "2024-12-29" })
+        QCOMPARE(ShowTreeCommand::dashAsThru(name), QString(name));
+    QCOMPARE(ShowTreeCommand::dashAsThru("1.2.1-1.2.4, 2.1"), QString("1.2.1 thru 1.2.4, 2.1"));
+    // A group's name with one in it, in a line with cues.
+    select({ "Alpha" });
+    QVERIFY(run("AT-Spots dimmer Half").ok);
+    QCOMPARE(int(m_doc->showTree()->cue(id("Alpha"))->layers.count()), 2);
+    QVERIFY(run("copy layer AT-Spots to 1.2.2-1.2.3").ok);
+    QCOMPARE(int(m_doc->showTree()->cue(id("Charlie"))->layers.count()), 1);
+    // A number each side: "Truss 1-2" is the lights called so, first.
+    FixtureGroup *truss = new FixtureGroup(m_doc);
+    truss->setName("Truss 1-2");
+    m_doc->addFixtureGroup(truss);
+    truss->assignFixture(m_doc->fixtures().first()->id());
+    select({ "Foxtrot" });
+    QVERIFY(run("Truss 1-2 dimmer Half").ok);
+    QCOMPARE(int(m_doc->showTree()->cue(id("Foxtrot"))->layers.count()), 1);
+    QVERIFY(run("copy Truss 1-2 to 1.3.2").ok);
+    QCOMPARE(int(m_doc->showTree()->cue(id("Echo"))->layers.count()), 1);
+    QVERIFY(next("Truss 1-").contains("Truss 1-2") && next("copy layer Truss 1-").contains("Truss 1-2"));
+    // A cue's own name.
+    QVERIFY(run("cue 1.4.1 \"01-Opener\"").ok);
+    QVERIFY(id("01-Opener") != invalidId());
+    QVERIFY(run("copy 01-Opener after 1.3.1 anyway").ok);
+    QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.2 01-Opener, 1.3.3 Echo"));
+    QVERIFY(run("cue 1.5.1 \"Act 1-2 change\"").ok);
+    QVERIFY(run("copy Act 1-2 change after 1.3.1 anyway").ok);
+    QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.2 Act 1-2 change, 1.3.3 01-Opener, 1.3.4 Echo"));
+}
+
+/* What can't be done says what to type; nothing changes. */
+void CopyCues_Test::whatCannotBeSaysWhatToType_data()
+{
+    QTest::addColumn<QStringList>("selected");
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("says");
+    const QStringList none, a { "Alpha" }, ab { "Alpha", "Bravo" };
+    auto row = [](const QStringList &selected, const char *line, const char *says) {
+        QTest::newRow(qPrintable(QString("%1%2").arg(line, selected.isEmpty() ? "" : ", selected"))) << selected << QString(line)
+                                                                                                    << QString::fromUtf8(says);
+    };
+    row(none, "copy 1.2.9 after 1.3.1", "There is no cue 1.2.9 in “Set 1”.");
+    row(none, "copy 1.2.1 thru 1.2.9", "There is no cue 1.2.9 in “Set 1”.");
+    row(none, "copy 1.2.1-1.2.9 after 1.3.1", "There is no cue 1.2.9 in “Set 1”.");
+    row(none, "copy thru 1.2.2", "thru goes between two cues: copy 1.2.1 thru 2.0.1.");
+    row(none, "copy 1.2.1 thru after 1.3.1", "thru goes between two cues: copy 1.2.1 thru 2.0.1.");
+    row(none, "copy 1.2.1- after 1.3.1", "thru goes between two cues: copy 1.2.1 thru 2.0.1.");
+    row(none, "copy 1.2.1 after", "After which cue? As copy 1.2.1 after 1.0.5.");
+    row(a, "copy before", "Before which cue? As copy before 1.0.5.");
+    row(none, "copy after 1.3.1", "Select a cue first, or name it: copy 1.0.2 after 1.3.1.");
+    row(none, "copy 1.2.1 after 1.9.9", "There is no cue 1.9.9 to put them after.");
+    row(none, "copy 1.2.1 after Zulu", "No cue is called “Zulu”. By its number: copy 1.2.1 after 1.0.5.");
+    row(none, "copy Zulu after 1.3.1", "No cue is called “Zulu”: copy 1.0.2 after 1.3.1.");
+    row(none, "copy 1.2.1 after 1.3.1-1.3.2", "One cue to put them after: 1.3.1-1.3.2 is 2.");
+    row(none, "copy 1.2.1 after Set 2", "Set 2 is no cue: copy … to Set 2 puts them at its end, or name a cue, after 1.0.5.");
+    row(none, "copy Set 2 after 1.3.1",
+        "Set 2 is a cue list: copy list Set 2 to \"New Name\". For some of its cues: select them, copy, then paste after 1.3.1 here.");
+    row(none, "copy Fall after 1.3.1", "Fall is a production: copy production Fall to \"New Name\".");
+    row(none, "copy times 1.2.1 after 1.3.1", "Times go onto cues there are: copy times 1.2.1 to 1.3.1.");
+    row(none, "copy 1.2.1 thru 1.2.2 to 1.3.1",
+        "One cue at a time goes onto a cue: copy 1.2.1 to 1.3.1. Several go in between: copy 1.2.1 thru 1.2.2 after 1.3.1.");
+    row(ab, "copy to 1.3.1", "2 cues are selected, and one goes onto a cue: copy 1.2.1 to 1.3.1. All of them go in between: "
+                             "copy after 1.3.1.");
+    row(none, "copy 1.2.1-1.2.2 to 1.2.0", "1.2.1 Alpha is in the way: 2 cues from 1.2.0 on would be 1.2.0 and 1.2.1. "
+                                           "In between: copy 1.2.1-1.2.2 before 1.2.1.");
+    row(none, "copy 1.2.1-1.2.2 to Encore", "No song or cue list is called “Encore”. Several cues go to one of those, or in "
+                                            "between others: copy 1.2.1-1.2.2 after 2.0.1.");
+    row(none, "copy 1.2.1 to 1.3.2 after 1.3.1", "to or after, not both: copy 1.2.1 to 1.3.2, or copy 1.2.1 after 1.3.1.");
+    row(none, "copy 1.2.1, Towers", "Don't know “1.2.1, Towers”. For paste: copy 1.0.2, copy 1.0.2 thru 1.0.4, copy layer Towers. "
+                                    "Or say where: copy 1.0.2 after 1.0.5.");
+    row(none, "copy", "Select a cue first, or name it: copy 1.0.2.");
+    row(none, "dup", "Select a cue first, or name it: dup 1.0.2 after 1.0.5.");
+    row(none, "paste", "Nothing copied yet: copy 1.0.2, then paste after 1.0.5.");
+    row(none, "paste after 1.3.1", "Nothing copied yet: copy 1.0.2, then paste after 1.3.1.");
+    row(none, "move 1.2.1 to 1.3.1", "move 1.2.1 before 1.3.1, or after 1.3.1. For another number: renumber 1.2.1 to 1.3.1.");
+    row(none, "move 1.3.1 after 1.3.1", "1.3.1 Delta is one of the cues to move.");
+    row(none, "move 1.2.1", "move 1.0.3 after 1.0.7, move 1.0.3 thru 1.0.5 before 1.0.2 · move layer Towers to 1.0.5");
+}
+
+void CopyCues_Test::whatCannotBeSaysWhatToType()
+{
+    QFETCH(QStringList, selected);
+    QFETCH(QString, line);
+    QFETCH(QString, says);
+    select(selected);
+    const QString before = cues();
+    const int depth = m_doc->showTree()->undoDepth();
+    const ShowTreeCommand::Result r = run(line);
+    QCOMPARE(r.message, says);
+    QVERIFY(!r.ok && r.question.isEmpty());
+    QCOMPARE(cues(), before);
+    QCOMPARE(m_doc->showTree()->undoDepth(), depth);
+}
+
+void CopyCues_Test::tabOffersWhereAndWhatEachWayDoes()
+{
+    select({ "Alpha" });
+    const QStringList copy = next("copy ");
+    QVERIFY2(copy.contains("to") && copy.contains("before") && copy.contains("after"), qPrintable(copy.join(' ')));
+    for (const char *head : { "copy 1.2.1 ", "copy 1.2.1 thru 1.2.2 ", "copy 1.2.1, 1.2.3 ", "dup 1.2.1 " })
+        for (const char *way : { "to", "before", "after" })
+            QVERIFY2(next(head).contains(way), qPrintable(QString("%1: %2").arg(head, next(head).join(' '))));
+    // Where: each cue of the list, the copied one too; move leaves it out.
+    QCOMPARE(next("copy 1.2.1 after "), QStringList({ "1.2.1", "1.2.2", "1.2.3", "1.3.1", "1.3.2", "2.0.1" }));
+    QCOMPARE(next("copy after "), QStringList({ "1.2.2", "1.2.3", "1.3.1", "1.3.2", "2.0.1" }));
+    QCOMPARE(next("move 1.2.1 after "), QStringList({ "1.2.2", "1.2.3", "1.3.1", "1.3.2", "2.0.1" }));
+    // With no room: what each answer does, with its numbers.
+    ShowTreeCommand::Offer o = m_cmd->offer("copy 1.2.1-1.2.2 after 1.3.1 ", m_ctx);
+    QCOMPARE(int(o.choices.count()), 2);
+    QCOMPARE(o.choices.at(0).name, QString("anyway"));
+    QCOMPARE(o.choices.at(0).meaning, QString("1.3.2 becomes 1.3.4"));
+    QCOMPARE(o.choices.at(1).name, QString("points"));
+    QCOMPARE(o.choices.at(1).meaning, QString("Numbered 1.3.1.5 and 1.3.1.6; no other cue changes"));
+    // With room there is nothing to choose.
+    QCOMPARE(next("copy 1.2.1 after 1.3.2 "), QStringList());
+    QCOMPARE(next("dup "), QStringList({ "cue", "before", "after", "to", "1.2.1", "1.2.2", "1.2.3", "1.3.1", "1.3.2", "2.0.1",
+                                         "anyway", "points" }));
+    // paste: only with cues to put there.
+    QVERIFY(!next("paste ").contains("after"));
+    QVERIFY(run("copy 1.2.1").ok);
+    QCOMPARE(next("paste "), QStringList({ "before", "after", "anyway", "points" }));
+    // Not for a layer or a hit: neither goes between cues.
+    m_ctx.layer = m_doc->showTree()->cue(m_ctx.cue)->layers.first().id;
+    QVERIFY(!next("copy ").contains("after") && next("copy ").contains("to"));
+    QVERIFY(!next("copy layer Towers ").contains("after"));
+}
+
+void CopyCues_Test::tabAfterADash()
+{
+    // The one after it, and the line stays as it was typed.
+    ShowTreeCommand::Offer o = m_cmd->offer("copy 1.2.1-", m_ctx);
+    QCOMPARE(o.choices.first().name, QString("1.2.2"));
+    QCOMPARE(o.with(0), QString("copy 1.2.1-1.2.2"));
+    o = m_cmd->offer("copy 1.2.1-1.2.", m_ctx);
+    QCOMPARE(int(o.choices.count()), 2);
+    QCOMPARE(o.with(1), QString("copy 1.2.1-1.2.3"));
+    QCOMPARE(m_cmd->offer("copy 1.2.1-1.2.2 af", m_ctx).with(0), QString("copy 1.2.1-1.2.2 after"));
+    o = m_cmd->offer(QString::fromUtf8("fade 3 1.2.1–"), m_ctx);
+    QCOMPARE(o.with(0), QString::fromUtf8("fade 3 1.2.1–1.2.2"));
+    // A cue clicked in the tree goes after the dash.
+    QCOMPARE(m_cmd->placed("copy 1.2.1-", ShowTreeCommand::CueChoice, id("Charlie"), m_ctx), QString("copy 1.2.1-1.2.3 "));
+    // A name with one in it is still found.
+    QVERIFY(next("AT-").contains("AT-Spots"));
+}
+
+QTEST_MAIN(CopyCues_Test)

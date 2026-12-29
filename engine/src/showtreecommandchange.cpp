@@ -674,7 +674,8 @@ bool ShowTreeCommand::typedSong(const CueList &was, const CueList &now, const QL
     return true;
 }
 
-QString ShowTreeCommand::typedNewCues(const CueList &was, const CueList &now, const QList<quint32> &added) const
+QString ShowTreeCommand::typedNewCues(const QList<Production> &before, const CueList &was, const CueList &now,
+                                      const QList<quint32> &added) const
 {
     const int first = now.indexOf(added.first()), n = int(added.count());
     for (int i = 0; i < n; ++i)
@@ -719,7 +720,10 @@ QString ShowTreeCommand::typedNewCues(const CueList &was, const CueList &now, co
         if (!same)
             return QString();
     }
-    return QStringLiteral("dup");
+    // On point numbers where the others could have made room: that is what it asks.
+    const bool asks = !ShowTreeController::pasteInsertionIn(before, n, now.cues.at(first - 1).id, true,
+                                                            ShowTreeController::MakeRoom).others.isEmpty();
+    return asks ? QStringLiteral("dup points") : QStringLiteral("dup");
 }
 
 bool ShowTreeCommand::typedMove(const QList<Production> &before, const CueList &was, const CueList &now,
@@ -750,12 +754,14 @@ bool ShowTreeCommand::typedMove(const QList<Production> &before, const CueList &
     if (moved && !renamed.isEmpty())
     {
         const int first = now.indexOf(renamed.first()), n = int(renamed.count());
-        const bool after = first > 0;
-        const int anchor = after ? first - 1 : first + n;
-        QList<Production> ps = before;
-        if (anchor < now.cues.count()
-            && ShowTreeController::moveCuesIn(ps, renamed, now.cues.at(anchor).id, after))
-            for (const Production &p : ps)
+        for (const bool after : { true, false })
+        {
+            const int anchor = after ? first - 1 : first + n;
+            QList<Production> ps = before;
+            if (anchor < 0 || anchor >= now.cues.count()
+                || !ShowTreeController::moveCuesIn(ps, renamed, now.cues.at(anchor).id, after))
+                continue;
+            for (const Production &p : std::as_const(ps))
                 if (const CueList *l = p.list(now.id))
                 {
                     bool same = l->cues.count() == now.cues.count();
@@ -763,13 +769,19 @@ bool ShowTreeCommand::typedMove(const QList<Production> &before, const CueList &
                         same = l->cues.at(i).id == now.cues.at(i).id && l->cues.at(i).number == now.cues.at(i).number;
                     if (same)
                     {
+                        // Typed, it would ask whether the others make room.
+                        const bool asks = !ShowTreeController::moveInsertionIn(before, renamed, now.cues.at(anchor).id, after,
+                                                                               ShowTreeController::MakeRoom).others.isEmpty();
                         *line = QStringLiteral("move %1 %2 %3")
                                     .arg(numbersOf(was, renamed),
                                          after ? QStringLiteral("after") : QStringLiteral("before"),
                                          numbersOf(was, { now.cues.at(anchor).id }));
+                        if (asks)
+                            *line += QStringLiteral(" points");
                         return true;
                     }
                 }
+        }
     }
     // One cue's number typed, or dragged where only its number says it.
     if (renamed.count() != 1 || now.isSubCues() || now.cue(renamed.first())->number.isEmpty())
@@ -958,7 +970,7 @@ QString ShowTreeCommand::typedChange(const QList<Production> &before, const Cont
                 return QString();
             if (!added.isEmpty())
             {
-                if (song.isEmpty() && !one(removed.isEmpty() && !n.looks ? typedNewCues(*o, n, added) : QString()))
+                if (song.isEmpty() && !one(removed.isEmpty() && !n.looks ? typedNewCues(before, *o, n, added) : QString()))
                     return QString();
                 for (quint32 id : added)
                     ml->cues.insert(qMin(n.indexOf(id), int(ml->cues.count())), *n.cue(id));

@@ -147,7 +147,7 @@ void SubCuesUi_Test::theEditorListsAChaseStepsSubCues()
     QCOMPARE(chase->childCount(), 3);
     QCOMPARE(chase->text(ED_COL_SUBCUES), QString("Own timing"));
     QTreeWidgetItem *first = chase->child(0);
-    QCOMPARE(first->text(ED_COL_CUE), QString("2.1"));
+    QCOMPARE(first->text(ED_COL_CUE), QString("2.S1"));
     QCOMPARE(first->text(ED_COL_NAME), QString("Inner 1"));
     QVERIFY(!(first->flags() & Qt::ItemIsEditable));
     QVERIFY(!(first->flags() & Qt::ItemIsSelectable));
@@ -159,7 +159,7 @@ void SubCuesUi_Test::theEditorListsAChaseStepsSubCues()
     own.cueNumber = "2.25";
     inner->replaceStep(own, 2);
     ed.updateTree();
-    QCOMPARE(tree->topLevelItem(1)->child(2)->text(ED_COL_CUE), QString("2.25"));
+    QCOMPARE(tree->topLevelItem(1)->child(2)->text(ED_COL_CUE), QString("2.S25"));
     QVERIFY(tree->topLevelItem(1)->child(2)->foreground(ED_COL_CUE) != grey);
 
     // The Sub-cues column: Sub GO.
@@ -179,7 +179,7 @@ void SubCuesUi_Test::theEditorListsAChaseStepsSubCues()
     chase = tree->topLevelItem(1);
     chase->setText(ED_COL_CUE, "4");
     QCOMPARE(list->stepCue(1), QString("4"));
-    QCOMPARE(tree->topLevelItem(1)->child(0)->text(ED_COL_CUE), QString("4.1"));
+    QCOMPARE(tree->topLevelItem(1)->child(0)->text(ED_COL_CUE), QString("4.S1"));
     QCOMPARE(tree->topLevelItem(1)->child(2)->text(ED_COL_CUE), QString("2.25"));
 
     // A sub-cue row changes nothing (Edit Chase… does, where it lives).
@@ -213,7 +213,7 @@ void SubCuesUi_Test::theCueListNestsAndHighlightsSubCues()
     QTreeWidgetItem *chase = tree->topLevelItem(1);
     QCOMPARE(chase->childCount(), 3);
     QVERIFY(chase->isExpanded());                   // Sub GO: in sight
-    QCOMPARE(chase->child(1)->text(CL_COL_CUE), QString("2.2"));
+    QCOMPARE(chase->child(1)->text(CL_COL_CUE), QString("2.S2"));
     QCOMPARE(chase->child(1)->text(CL_COL_NAME), QString("Inner 2"));
     QVERIFY(!cl.m_subGoButton->isHidden());
     QVERIFY(!cl.m_subBackButton->isHidden());
@@ -227,7 +227,7 @@ void SubCuesUi_Test::theCueListNestsAndHighlightsSubCues()
     cl.updateStandby();
     QVERIFY(chase->child(0)->font(CL_COL_NAME).bold());       // playing
     QVERIFY(!chase->child(1)->font(CL_COL_NAME).bold());
-    QVERIFY2(cl.m_standbyLabel->text().startsWith(QString("Sub: 2.2 · Next: 3")),
+    QVERIFY2(cl.m_standbyLabel->text().startsWith(QString("Sub: 2.S2 · Next: 3")),
              qPrintable(cl.m_standbyLabel->text()));
 
     cl.m_subGoButton->click();
@@ -324,10 +324,10 @@ void SubCuesUi_Test::theFooterSaysWhatSubGoPlays()
     QCOMPARE(App::standbySubCueText(list), QString());          // cue 1: a scene
     list->setAction(go);
     tick();
-    QCOMPARE(App::standbySubCueText(list), QString("Sub: 2.2"));
+    QCOMPARE(App::standbySubCueText(list), QString("Sub: 2.S2"));
     list->subGo();
     tick();
-    QCOMPARE(App::standbySubCueText(list), QString("Sub: 2.3"));
+    QCOMPARE(App::standbySubCueText(list), QString("Sub: 2.S3"));
     list->subGo();
     tick();
     QCOMPARE(App::standbySubCueText(list), QString("Sub: (end of 2)"));
@@ -373,9 +373,9 @@ void SubCuesUi_Test::aLoadedSubCueIsWhatNextSays()
     QCOMPARE(App::standbyNextText(sc, list), QString("Next: 1 \u2014 Cue 1"));
 
     QVERIFY(sc->execute({ ShowControl::Load, "2.3", QString() }));
-    QCOMPARE(App::standbyNextText(sc, list), QString("Next: 2.3 \u2014 Inner 3"));
+    QCOMPARE(App::standbyNextText(sc, list), QString("Next: 2.S3 \u2014 Inner 3"));
     cl.updateStandby();
-    QVERIFY2(cl.m_standbyLabel->text().startsWith(QString("Next: 2.3 \u2014 Inner 3")),
+    QVERIFY2(cl.m_standbyLabel->text().startsWith(QString("Next: 2.S3 \u2014 Inner 3")),
              qPrintable(cl.m_standbyLabel->text()));
 
     // A main cue LOADed instead: that's what it says.
@@ -397,7 +397,7 @@ void SubCuesUi_Test::aLoadedSubCueIsWhatNextSays()
     tick();
     QCOMPARE(list->currentStepIndex(), 1);
     QCOMPARE(list->currentSubCueIndex(), 1);
-    QCOMPARE(App::standbySubCueText(list), QString("Sub: 2.3"));
+    QCOMPARE(App::standbySubCueText(list), QString("Sub: 2.S3"));
     QVERIFY(sc->execute({ ShowControl::SubGo, QString(), QString() }));
     tick();
     QCOMPARE(App::standbySubCueText(list), QString("Sub: (end of 2)"));

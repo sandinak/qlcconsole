@@ -589,7 +589,7 @@ void OperationRegistry_Test::changeRenders_data()
     QTest::newRow("record") << "record_cue" << QJsonObject { { "source", "running" } } << "record running";
     QTest::newRow("name") << "rename_selected" << QJsonObject { { "name", "Hero" } } << "name \"Hero\"";
     QTest::newRow("name auto") << "rename_selected" << QJsonObject { { "name", "" } } << "name \"\"";
-    QTest::newRow("dup") << "duplicate_cue" << QJsonObject() << "dup";
+    QTest::newRow("dup") << "duplicate_cue" << QJsonObject() << "dup points";
     QTest::newRow("override") << "set_hit_override" << QJsonObject() << "override";
     QTest::newRow("override off") << "set_hit_override" << QJsonObject { { "on", false } } << "override off";
     QTest::newRow("include") << "include_cue" << QJsonObject { { "number", "0.0.3" } } << "include 0.0.3";

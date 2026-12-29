@@ -2275,12 +2275,13 @@ quint32 ShowTreeController::duplicateCue(quint32 cueId, bool *songHit)
     return ok ? copy.id : invalidId();
 }
 
-QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint32 afterCueId, int *songHits)
+QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint32 anchorCueId, int *songHits,
+                                             bool after, InsertNumbers how, Insertion *done)
 {
     if (songHits != nullptr)
         *songHits = 0;
-    const CueList *dest = listOfCue(afterCueId);
-    return dest == nullptr ? QList<quint32>() : pasteCuesAfter(cueIds, dest->id, afterCueId, false, songHits);
+    const CueList *dest = listOfCue(anchorCueId);
+    return dest == nullptr ? QList<quint32>() : pasteCuesInto(cueIds, dest->id, anchorCueId, after, how, done, songHits);
 }
 
 QList<quint32> ShowTreeController::copyCuesInto(const QList<quint32> &cueIds, quint32 listId, const Section &song)
@@ -2289,18 +2290,17 @@ QList<quint32> ShowTreeController::copyCuesInto(const QList<quint32> &cueIds, qu
     if (dest == nullptr || dest->looks || song.last >= dest->cues.count())
         return {};
     const int last = song.first < 0 ? int(dest->cues.count()) - 1 : song.last;
-    return pasteCuesAfter(cueIds, listId, last < 0 ? invalidId() : dest->cues.at(last).id, true, nullptr);
+    return pasteCuesInto(cueIds, listId, last < 0 ? invalidId() : dest->cues.at(last).id, true, PointNumbers, nullptr,
+                         nullptr);
 }
 
-QList<quint32> ShowTreeController::pasteCuesAfter(const QList<quint32> &cueIds, quint32 destId, quint32 afterCueId,
-                                                  bool inSong, int *songHits)
+QList<quint32> ShowTreeController::pasteCuesInto(const QList<quint32> &cueIds, quint32 destId, quint32 anchorCueId,
+                                                 bool after, InsertNumbers how, Insertion *done, int *songHits)
 {
     const CueList *dest = cueList(destId);
     if (dest == nullptr || cueIds.isEmpty())
         return {};
-    const Numbering scheme = listNumbering(destId);
-    // Copies made up front (ids from the counter); numbered in the edit,
-    // one after the other.
+    // Copies made up front (ids from the counter); numbered in the edit.
     QHash<quint32, quint32> copiedAs;
     QList<Cue> copies;
     for (quint32 cid : cueIds)
@@ -2333,34 +2333,32 @@ QList<quint32> ShowTreeController::pasteCuesAfter(const QList<quint32> &cueIds, 
         if (copy.link == invalidId())
             copy.loop = Cue::LoopNone;
     }
-    QList<quint32> made;
-    const bool ok = edit(dest->looks ? (copies.count() == 1 ? tr("Paste hit") : tr("Paste %1 hits").arg(copies.count()))
-                           : copies.count() == 1 ? tr("Paste cue") : tr("Paste %1 cues").arg(copies.count()),
-                         [&](QList<Production> &ps) {
-        CueList *l = listIn(ps, destId);
-        if (l == nullptr)
-            return false;
-        int at = l->indexOf(afterCueId);
-        if (at < 0 && !l->cues.isEmpty())
-            return false;
-        for (Cue c : copies)
-        {
-            const QStringList taken = takenNumbers(ps, *l);
-            c.number = inSong ? numberForInsertIn(*l, scheme, at, taken) : numberForInsert(*l, at, taken);
-            if (c.number.isEmpty())
+    const QString step = dest->looks ? (copies.count() == 1 ? tr("Paste hit") : tr("Paste %1 hits").arg(copies.count()))
+                         : copies.count() == 1 ? tr("Paste cue") : tr("Paste %1 cues").arg(copies.count());
+    const bool ok = keepingStandby(anchorCueId, [&]() {
+        return edit(step, [&](QList<Production> &ps) {
+            CueList *l = listIn(ps, destId);
+            if (l == nullptr)
+                return false;
+            const int at = l->indexOf(anchorCueId);
+            if (at < 0 && !l->cues.isEmpty())
+                return false;
+            QList<Cue> put = copies;
+            for (Cue &c : put)
+                c.includes.clear();
+            if (!insertCues(ps, l, put, at + (after ? 1 : 0), !after, how, done, nullptr))
                 return false;
             // An include of a cue that isn't there, or would loop: dropped.
-            const QList<quint32> wanted = c.includes;
-            c.includes.clear();
-            l->cues.insert(at + 1, c);
-            for (quint32 inc : wanted)
-                if (canInclude(*l, c.id, inc))
-                    l->cues[at + 1].includes << inc;
-            made << c.id;
-            ++at;
-        }
-        return true;
+            for (const Cue &c : std::as_const(copies))
+                for (quint32 inc : c.includes)
+                    if (canInclude(*l, c.id, inc))
+                        l->cue(c.id)->includes << inc;
+            return true;
+        });
     });
+    QList<quint32> made;
+    for (const Cue &c : std::as_const(copies))
+        made << c.id;
     return ok ? made : QList<quint32>();
 }
 
@@ -7233,7 +7231,8 @@ void ShowTreeController::bake()
                     ChaserStep step(coll->id(), cue.fadeIn, hold, cue.fadeOut);
                     step.duration = nextFollows ? cue.fadeIn + hold : hold;
                     step.note = cue.note;
-                    step.cueNumber = number;
+                    // As every version and other gear reads it: 4.1, not 4.S1.
+                    step.cueNumber = plainCueNumber(number);
                     step.fadeShape = cue.fadeShape;
                     step.skip = cue.skip;
                     steps << step;
@@ -8250,7 +8249,7 @@ bool ShowTreeController::buildImport(quint32 chaserId, CueList *listOut, ImportR
         }
         else if (splitNumberedName(fname, &number, &name))
         {
-            cue.number = number;
+            cue.number = plainCueNumber(number);
             cue.name = name;
         }
         else

@@ -340,11 +340,11 @@ ShowTree::Target groupTarget(quint32 groupId)
     return t;
 }
 
-/* Two RGB bars with no dimmer at 100 and 103, and three one-channel
-   dimmers at 0, 1, 2. */
-void smallRig(Doc *doc, QList<quint32> &dims, QList<quint32> &bars)
+/* Two RGB bars with no dimmer at 100 and 103, and @a count one-channel
+   dimmers at 0, 1, 2... */
+void smallRig(Doc *doc, QList<quint32> &dims, QList<quint32> &bars, int count = 3)
 {
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < count; ++i)
     {
         Fixture *f = new Fixture(doc);
         f->setName(QString("Dim %1").arg(i + 1));
@@ -1102,6 +1102,185 @@ void ShowPlayback_Test::replaySaysWhenThereIsNothingToReplay()
     QVERIFY2(why.contains("Operate"), qPrintable(why));
     m_doc->setMode(Doc::Design);
     st->stopPreview();
+}
+
+/****************************************************************************
+ * GO out of a cue's sub-cues
+ ****************************************************************************/
+
+namespace
+{
+/* Cue 1 (in 0.5 s, out 3 s), its sub-cues S1 (in 2 s, out 1.5 s) and S2 (in
+   1 s, out 1.2 s), cue 2 (in 4 s, out 0.6 s). With plain: S1 and S2 are cues
+   of the list instead, Cue-only as a sub-cue is, so GO out of them is an
+   ordinary cue change with the same times. */
+struct LeaveShow
+{
+    quint32 list = 0, c1 = 0, s1 = 0, s2 = 0, c2 = 0;
+};
+
+LeaveShow leaveShow(Doc *doc, const QList<ShowTree::Target> &t, const QHash<QString, quint32> &p, bool plain,
+                    int subs)
+{
+    LeaveShow r;
+    ShowTreeController *st = doc->showTree();
+    r.list = st->addCueList(st->addProduction("P"), "L", ShowTree::ListMode::Tracking);
+    r.c1 = st->addCue(r.list, -1, "One");
+    auto times = [&](quint32 id, uint in, uint out) {
+        ShowTree::Cue c = *st->cue(id);
+        c.fadeIn = in;
+        c.fadeOut = out;
+        if (plain && (id == r.s1 || id == r.s2))
+        {
+            c.mode = ShowTree::CueMode::CueOnly;
+            c.includes = QList<quint32>({ id == r.s1 ? r.c1 : r.s1 });
+        }
+        QVERIFY(st->setCue(c));
+    };
+    auto look = [&](quint32 cue, int target, const QString &palette) {
+        QVERIFY(st->setTargetLook(cue, t.at(target), st->lookForPalette(p.value(palette))));
+    };
+    look(r.c1, 0, "Half");
+    look(r.c1, 5, "Full");          // stays as it is through every cue
+    look(r.c1, 6, "Red");
+    look(r.c1, 6, "Full");
+    look(r.c1, 7, "Wave");          // an effect, tracked through every cue
+    r.s1 = plain ? st->addCue(r.list, 0, "S1") : st->addSubCue(r.c1, "S1");
+    // As cues, only those that play: GO out of S1 goes to cue 2.
+    if (!plain || subs > 1)
+        r.s2 = plain ? st->addCue(r.list, 1, "S2") : st->addSubCue(r.c1, "S2", r.s1);
+    r.c2 = st->addCue(r.list, plain ? subs : 0, "Two");
+    times(r.c1, 500, 3000);
+    times(r.s1, 2000, 1500);
+    if (r.s2 != 0)
+        times(r.s2, 1000, 1200);
+    times(r.c2, 4000, 600);
+    look(r.s1, 0, "Full");          // up in the sub-cues, down in cue 2
+    look(r.s1, 1, "Full");          // the sub-cues' alone
+    look(r.s1, 2, "Full");          // Full in both, set in each
+    look(r.s1, 4, "Glow");          // an effect, the sub-cues' alone
+    look(r.s1, 6, "Blue");
+    if (r.s2 != 0)
+    {
+        look(r.s2, 0, "Most");
+        look(r.s2, 8, "Full");      // S2's alone
+    }
+    look(r.c2, 0, "Low");
+    look(r.c2, 2, "Full");
+    look(r.c2, 3, "Full");          // cue 2's alone
+    look(r.c2, 6, "Green");
+    return r;
+}
+}
+
+void ShowPlayback_Test::goOutOfASubCueFadesAsBetweenCues_data()
+{
+    QTest::addColumn<int>("subGos");
+    QTest::addColumn<int>("wait");
+    QTest::newRow("from S1, faded in") << 1 << 150;
+    QTest::newRow("from S1, still fading in") << 1 << 40;
+    QTest::newRow("from S1, just begun") << 1 << 2;
+    QTest::newRow("from S2, faded in") << 2 << 150;
+    QTest::newRow("from S2, still fading in") << 2 << 20;
+}
+
+void ShowPlayback_Test::goOutOfASubCueFadesAsBetweenCues()
+{
+    QFETCH(int, subGos);
+    QFETCH(int, wait);
+    QList<quint32> dims, bars;
+    smallRig(m_doc, dims, bars, 8);
+    QTemporaryDir dir;
+    QList<ShowTree::Target> targets;
+    for (int i = 0; i < 6; ++i)
+        targets << groupTarget(groupOf(m_doc, QString("D%1").arg(i), { dims[i] })->id());
+    targets << groupTarget(groupOf(m_doc, "Bar", { bars[0] })->id());
+    targets << groupTarget(groupOf(m_doc, "D6", { dims[6] })->id());
+    targets << groupTarget(groupOf(m_doc, "D7", { dims[7] })->id());
+    QHash<QString, quint32> p;
+    p["Low"] = levelLook(m_doc, 60, "Low");
+    p["Half"] = levelLook(m_doc, 128, "Half");
+    p["Most"] = levelLook(m_doc, 200, "Most");
+    p["Full"] = levelLook(m_doc, 255, "Full");
+    p["Red"] = colourLook(m_doc, Qt::red, "Red");
+    p["Green"] = colourLook(m_doc, Qt::green, "Green");
+    p["Blue"] = colourLook(m_doc, Qt::blue, "Blue");
+    p["Glow"] = scriptEffect(m_doc, dir, "Glow", "{ dimmer: 1 }")->id();
+    p["Wave"] = scriptEffect(m_doc, dir, "Wave", "{ dimmer: 0.5 + 0.4 * Math.sin(arguments[1]._time * 2) }")->id();
+
+    auto run = [&](bool plain) {
+        QList<QByteArray> trace;
+        const LeaveShow r = leaveShow(m_doc, targets, p, plain, subGos);
+        Chaser *ch = qobject_cast<Chaser *>(m_doc->function(m_doc->showTree()->cueList(r.list)->chaser));
+        go(ch);
+        tick(200);
+        for (int i = 0; i < subGos; ++i)
+        {
+            if (plain)
+                go(ch);
+            else
+                ch->subGo();
+            tick(i + 1 < subGos ? 150 : wait);
+        }
+        trace << frame();
+        go(ch);
+        for (int i = 0; i < 260; ++i)
+        {
+            tick();
+            trace << frame();
+        }
+        stop(ch);
+        tick(200);
+        return trace;
+    };
+    const QList<QByteArray> sub = run(false);
+    const QList<QByteArray> main = run(true);
+    auto at = [](const QList<QByteArray> &t, int i, int ch) { return int(uchar(t.at(i).at(ch))); };
+    const QList<int> chans { 0, 1, 2, 3, 4, 5, 6, 7, 100, 101, 102 };
+    if (qEnvironmentVariableIsSet("QLC_TRACE"))
+        for (int i = 0; i < sub.count(); i += (i < 10 ? 1 : 10))
+        {
+            QString line = QString("%1 ms ").arg(i * 20, 5);
+            for (int c : chans)
+                line += QString(" %1:%2/%3").arg(c).arg(at(sub, i, c), 3).arg(at(main, i, c), 3);
+            qInfo().noquote() << line;
+        }
+
+    // The same as GO between two main cues with those times, at every tick
+    // (a sub-cue is let go a tick later: it is a chase in the cue's step), so
+    // within one tick of its fade.
+    for (int i = 0; i < sub.count(); ++i)
+        for (int c : chans)
+            QVERIFY2(qMin(qAbs(at(sub, i, c) - at(main, i, c)), qAbs(at(sub, i, c) - at(main, qMax(0, i - 1), c))) <= 7,
+                     qPrintable(QString("%1 ms after GO, channel %2: %3, between cues %4").arg(i * 20).arg(c)
+                                    .arg(at(sub, i, c)).arg(at(main, i, c))));
+    // No jump: no level moves more in a tick than its fade would. What is on
+    // through all of it never moves, and a light cue 2 has too never dips.
+    for (int i = 1; i < sub.count(); ++i)
+    {
+        for (int c : { 0, 1, 2, 3, 4, 7, 100, 101, 102 })
+            QVERIFY2(qAbs(at(sub, i, c) - at(sub, i - 1, c)) <= 7,
+                     qPrintable(QString("%1 ms after GO, channel %2 jumps %3 to %4").arg(i * 20).arg(c)
+                                    .arg(at(sub, i - 1, c)).arg(at(sub, i, c))));
+        QCOMPARE(at(sub, i, 5), 255);
+        QVERIFY(at(sub, i, 2) >= at(sub, i - 1, 2));
+        QVERIFY(at(sub, i, 3) >= at(sub, i - 1, 3));
+    }
+    // Which fade time: what cue 2 lights goes there in cue 2's fade in (4 s),
+    // what only a sub-cue lit goes out in the fade out of the one that
+    // brought it in -- never the main cue's (3 s).
+    auto done = [&](int c, int to) {
+        for (int i = 0; i < sub.count(); ++i)
+            if (qAbs(at(sub, i, c) - to) <= 1)
+                return i * 20;
+        return -1;
+    };
+    QVERIFY2(qAbs(done(0, 60) - 4000) <= 120, qPrintable(QString::number(done(0, 60))));
+    QVERIFY2(qAbs(done(3, 255) - 4000) <= 120, qPrintable(QString::number(done(3, 255))));
+    QVERIFY2(qAbs(done(1, 0) - 1500) <= 120, qPrintable(QString::number(done(1, 0))));
+    QVERIFY2(qAbs(done(4, 0) - 1500) <= 120, qPrintable(QString::number(done(4, 0))));
+    if (subGos > 1)
+        QVERIFY2(qAbs(done(7, 0) - 1200) <= 120, qPrintable(QString::number(done(7, 0))));
 }
 
 QTEST_GUILESS_MAIN(ShowPlayback_Test)

@@ -119,6 +119,8 @@ private slots:
     void atInAName();
     /** fade 3/5: in 3, out 5. */
     void inAndOutWithASlash();
+    void aNumberThatEndsACommand();
+    void aPasteInOperateAsksOnce();
     /** time, rm, cp: our line is offered, and it runs. */
     void wordsOfOtherSystems_data();
     void wordsOfOtherSystems();

@@ -135,7 +135,7 @@ bool ShowTreeCommand::otherWord(const QString &line, const Context &context, Res
     // cue 1.0.5 time 3, cue 1.0.5 label Verse
     static const QRegularExpression ofCue(QStringLiteral("^(cue\\s+\\S+\\s+)((?:time|label)\\s.*)$"),
                                           QRegularExpression::CaseInsensitiveOption);
-    if (const QRegularExpressionMatch m = ofCue.match(text); m.hasMatch() && isCueNumber(m.captured(1).section(QLatin1Char(' '), 1, 1)))
+    if (const QRegularExpressionMatch m = ofCue.match(text); m.hasMatch() && isCueCode(m.captured(1).section(QLatin1Char(' '), 1, 1)))
     {
         // A number no cue has: a new cue called "Time after time".
         QList<quint32> there;
@@ -168,7 +168,7 @@ bool ShowTreeCommand::otherWord(const QString &line, const Context &context, Res
         return false;
     // More than three words of it: "stop the haze after the bow" is AI Assist's.
     const QStringList args = lineWords(rest);
-    const bool number = args.count() == 1 && isCueNumber(args.first());
+    const bool number = args.count() == 1 && isCueCode(args.first());
     if (w == QLatin1String("go") || w == QLatin1String("back") || w == QLatin1String("stop") || w == QLatin1String("stopall")
         || w == QLatin1String("blackout"))
     {
@@ -185,7 +185,7 @@ bool ShowTreeCommand::otherWord(const QString &line, const Context &context, Res
     if (w == QLatin1String("label"))
     {
         if (before.isEmpty() && args.count() > 2 && args.first().compare(QLatin1String("cue"), Qt::CaseInsensitive) == 0
-            && isCueNumber(args.at(1)))
+            && isCueCode(args.at(1)))
         {
             before = QStringLiteral("cue %1 ").arg(args.at(1));
             rest = rest.section(QLatin1Char(' '), 2);
@@ -202,7 +202,7 @@ bool ShowTreeCommand::otherWord(const QString &line, const Context &context, Res
         return offer(QStringLiteral("copy"), args.count() == 2 && !rest.contains(QLatin1Char('"'))
                                                  ? QStringLiteral("%1 to %2").arg(args.first(), args.last()) : rest);
     if (w == QLatin1String("mv"))
-        return args.count() == 2 && isCueNumber(args.first()) && isCueNumber(args.last())
+        return args.count() == 2 && isCueCode(args.first()) && isCueCode(args.last())
                    ? offer(QStringLiteral("move"), QStringLiteral("%1 after %2").arg(args.first(), args.last()))
                    : say(tr("Here mv is move for another place (move 1.0.2 after 1.0.5), or rename for another name."));
     if (w == QLatin1String("dir"))
@@ -257,7 +257,7 @@ bool ShowTreeCommand::runOnCue(const QString &line, const Context &context, Resu
         || QStringList({ "+", "new", "look" }).contains(first.toLower()))
         return false;
 
-    if (!isCueNumber(first))
+    if (!isCueCode(first))
     {
         // cue Verse, cue Verse fade 3: as with its number.
         QString rest;
@@ -306,7 +306,7 @@ bool ShowTreeCommand::runOnCue(const QString &line, const Context &context, Resu
     static const QStringList joins { "to", "before", "after", "with", "from", "off", "none", "anyway" };
     const bool sure = readsAsCommand(rest) || w == QLatin1String("note") || isLevelStep(w)
                       || (acts.contains(w) && (joins.contains(rest.section(QLatin1Char(' '), 1, 1).toLower())
-                                               || isCueNumber(rest.section(QLatin1Char(' '), -1))));
+                                               || isCueCode(rest.section(QLatin1Char(' '), -1))));
     const bool acting = acts.contains(w) || isLevelStep(w) || !attributeKey(w).isEmpty() || startsWithTarget(rest) || isPageSetting(w);
     QString bare = rest;            // "Verse block": its name, then a mode
     while (modes.contains(bare.section(QLatin1Char(' '), -1).toLower()))
@@ -334,7 +334,7 @@ bool ShowTreeCommand::runOnCue(const QString &line, const Context &context, Resu
         {
             res->context = context;
             // "Main theme", "Fade to black": no command, so a name after all.
-            const bool words = !readsAsCommand(rest) && w != QLatin1String("note") && !isCueNumber(rest.section(QLatin1Char(' '), -1));
+            const bool words = !readsAsCommand(rest) && w != QLatin1String("note") && !isCueCode(rest.section(QLatin1Char(' '), -1));
             if (words && res->question.isEmpty() && res->offer.isEmpty())
                 res->message += QLatin1Char(' ') + tr("To rename it: cue %1 rename \"%2\".").arg(number, rest);
             return true;

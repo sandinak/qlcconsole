@@ -403,21 +403,21 @@ void SubCues_Test::subCuesAreNumberedUnderTheirParent()
     Chaser *list = makeList(3, 1, inner, ChaserStep::SubGo);
     QCOMPARE(list->subCueCount(0), 0);
     QCOMPARE(list->subCue(0, 0), QString());
-    QCOMPARE(list->subCue(1, 0), QString("2.1"));
-    QCOMPARE(list->subCue(1, 2), QString("2.3"));
+    QCOMPARE(list->subCue(1, 0), QString("2.S1"));
+    QCOMPARE(list->subCue(1, 2), QString("2.S3"));
     QCOMPARE(list->subCue(1, 3), QString());
 
     ChaserStep parent = list->steps().at(1);
     parent.cueNumber = "4";
     list->replaceStep(parent, 1);
-    QCOMPARE(list->subCue(1, 0), QString("4.1"));
+    QCOMPARE(list->subCue(1, 0), QString("4.S1"));
 
     // An inner step's own number wins.
     ChaserStep own = inner->steps().at(2);
     own.cueNumber = "4.25";
     inner->replaceStep(own, 2);
-    QCOMPARE(list->subCue(1, 2), QString("4.25"));
-    QCOMPARE(list->subCue(1, 1), QString("4.2"));
+    QCOMPARE(list->subCue(1, 2), QString("4.S25"));
+    QCOMPARE(list->subCue(1, 1), QString("4.S2"));
 
     int index = -1, sub = -1;
     QVERIFY(list->findSubCue("4.2", &index, &sub));
@@ -442,7 +442,28 @@ void SubCues_Test::subCuesAreNumberedUnderTheirParent()
     QVERIFY(list->findCueOrSubCue("4.1", &index, &sub));
     QCOMPARE(index, 2);
     QCOMPARE(sub, -1);
+    // 4.S1 is only ever the sub-cue, in either letter.
+    for (const char *typed : { "4.S1", "4.s1" })
+    {
+        QVERIFY(list->findCueOrSubCue(typed, &index, &sub));
+        QCOMPARE(index, 1);
+        QCOMPARE(sub, 0);
+    }
+    QVERIFY(!list->findCueOrSubCue("4.S9", &index, &sub));
     QVERIFY(!list->findCueOrSubCue("9", &index, &sub));
+}
+
+/* Sub-cue 4.S10, sent as 4.10 by other gear, isn't 4.S1. */
+void SubCues_Test::theTenthIsNotTheFirst()
+{
+    Chaser *inner = makeInner(10);
+    Chaser *list = makeList(3, 1, inner, ChaserStep::SubGo);
+    QCOMPARE(list->subCue(1, 9), QString("2.S10"));
+    int index = -1, sub = -1;
+    QVERIFY(list->findCueOrSubCue("2.10", &index, &sub));
+    QCOMPARE(sub, 9);
+    QVERIFY(list->findCueOrSubCue("2.1", &index, &sub));
+    QCOMPARE(sub, 0);
 }
 
 void SubCues_Test::aJumpPlaysTheParentFirst()

@@ -245,6 +245,9 @@ public:
          *  the message). `y` as the next line does it, `n` or any other
          *  line leaves it; the line with `anyway` at its end doesn't ask. */
         QString question;
+        /** With question: `n` does something too (the copies take point
+         *  numbers); leaveIt() is what leaves everything as it was. */
+        bool either = false;
         /** The line only answered the question before it (y, n): not a line
          *  to recall. */
         bool answer = false;
@@ -269,6 +272,32 @@ public:
     void dropQuestion() { m_asked = Asked(); }
     /** What it asks, "Delete cue 1.0.5?"; empty: nothing. */
     QString question() const { return m_asked.question; }
+    /** Neither: nothing is done, and the answer says so (Esc). */
+    Result leaveIt(const Context &context);
+
+    // Cues put in between others (showtreecommandput.cpp).
+    /** No whole number is free there: "Make room after 1.3.1?", and what each
+     *  way does. */
+    struct Room
+    {
+        QString question;
+        QString make;           //!< "1.3.2 becomes 1.3.3, and the copy is 1.3.2."
+        QString points;         //!< "the copy is 1.3.1.5, and no other cue changes."; empty: none fits
+    };
+    /** Do copies of @a cues (@a verb: paste, dup) after @a anchor need others
+     *  to make room? */
+    bool needsRoom(const QString &verb, const QList<quint32> &cues, quint32 anchor, Room *room) const;
+    /** "1.3.2", "1.3.2 and 1.3.3", "1.3.2 thru 1.3.6": neighbours. */
+    static QString runOf(const QStringList &numbers);
+    /** "1.3.2 becomes 1.3.4", "1.3.2 thru 1.3.9 become 1.3.4 thru 1.3.11 (8
+     *  cues)" -- or, @a done, "1.3.2 is now 1.3.4". */
+    static QString changesOf(const QList<ShowTreeController::Renumbered> &others, bool done);
+
+    /** A dash between two cue numbers ("1.2.1-1.2.4", or a long one) is the
+     *  word thru: everything that reads cues reads it so. A name with a dash
+     *  is no cue number and stays ("T1-CW", "01-Opener"). @a open: also one
+     *  whose second number is still being typed, at the end ("1.2.1-1."). */
+    static QString dashAsThru(const QString &cues, bool open = false);
 
     // Where the line is, as a path (showtreecommandpath.cpp).
     /** Where @a context is: the rows selected (its layers, or its cues) and
@@ -642,6 +671,8 @@ private:
     Place placeOf(const QString &head, const Context &context, const Names &show, const Reading &reading) const;
     Offer offerAt(const QString &head, const QString &partial, const Context &context, const Names &show,
                   Match match) const;
+    /** offer(), its words as @a line has them. */
+    Offer offerWords(const QString &line, const Context &context, const Names &show) const;
     /** offer() for a cd or ls line, its path from @a from on. */
     Offer offerPath(const QString &line, int from, const QString &word, const Context &context, const Names &show) const;
     /** What may stand where @a line is, or in place of its last word. */
@@ -702,6 +733,49 @@ private:
         Dir place;
         bool move = false;                  //!< the layers leave @a cue
     };
+    /** Cues put in between others: copy, dup, paste or move … before|after a
+     *  cue (showtreecommandput.cpp). */
+    struct Put
+    {
+        QString verb;                       //!< copy, dup, paste, move
+        QList<quint32> cues;                //!< in the order they go in
+        quint32 anchor = 0xFFFFFFFF;        //!< the cue they go by
+        bool after = true;
+        bool named = false;                 //!< the line says which cues, or by which
+        /** No whole numbers free there: ask, `anyway` (the cues after make
+         *  room) or `points` (1.3.1.5; no other cue changes). */
+        enum Room { Ask, Make, Points } room = Ask;
+        /** copy 1.2.1 thru 1.2.2 to 1.4.1: the numbers they take, all free. */
+        QStringList numbers;
+    };
+    /** Read @a text, what follows @a verb, into @a put. False: it isn't that
+     *  form. @a why: it is, and why it can't be done. @a isLights: a name is
+     *  a group's, a fixture's or a layer's. */
+    bool readPut(const QString &verb, QString text, const ShowTree::CueList *list, const Context &ctx,
+                 const std::function<bool(const QString &)> &isLights, Put *put, QString *why) const;
+    /** `copy <several cues> to <a number that is free>` (@a text, from the
+     *  verb on), into @a put. */
+    bool readPutAt(const QString &text, const ShowTree::CueList *list, const Context &ctx, Put *put, QString *why) const;
+    /** Verse, or Verse thru Chorus, 1.0.4 as numbers; empty where it isn't
+     *  only cues, or has no name in it. */
+    QString namesAsNumbers(const QString &text, const Context &ctx) const;
+    /** The cues @a text names, a number, a name or a path; empty with @a why. */
+    QList<quint32> putCuesNamed(const QString &verb, QString text, const QString &where, const ShowTree::CueList *list,
+                                const Context &ctx, const std::function<bool(const QString &)> &isLights,
+                                QString *why) const;
+    /** Do it, or (Result::question) ask who makes room. Why not, else empty. */
+    QString putIn(const Put &put, Result *res, Context *ctx);
+    QString putAt(const Put &put, const QString &from, Result *res);
+    /** Is @a head, whole words, cues put in between others? For Tab: what
+     *  `anyway` and `points` do there, each empty where it is no choice. */
+    bool roomWords(const QString &head, const Context &ctx, QString *anyway, QString *points) const;
+    Room roomOf(const Put &put, const ShowTreeController::Insertion &in) const;
+    /** What it asks when the cues after have to make room. */
+    QString roomQuestion(const Put &put, const ShowTreeController::Insertion &in) const;
+    /** Where @a word stands in @a text, outside quotes. */
+    static QList<int> wordPlaces(const QString &text, const QString &word);
+    /** Takes @a word off the end of @a text. */
+    static bool takeLast(QString *text, const QString &word);
     // showtreecommandpath.cpp
     static Dir dirAbove(const Dir &dir);
     /** A cue's (a sub-cue's, a hit's: where it fires). */
@@ -877,6 +951,8 @@ private:
      *  else the selected ones (selectedCues()). Returns why not ("" ok). */
     QString cueRange(const QString &verb, const QString &rest, const ShowTree::CueList *list,
                      const Context &ctx, QList<quint32> *cues) const;
+    /** Is @a text only cue numbers ("1.0.5 thru 1.0.8, 2.1", "H1")? */
+    static bool readsAsCues(const QString &text);
     /** @a line starts with a group's (set's, fixture's) name, though its first
      *  word could be an attribute ("Dim 2 colour Blue"). */
     bool startsWithTarget(const QString &line) const;
@@ -976,7 +1052,8 @@ private:
     QString typedCall(const QList<ShowTree::CrewCall> &was, const QList<ShowTree::CrewCall> &now) const;
     bool typedSong(const ShowTree::CueList &was, const ShowTree::CueList &now, const QList<quint32> &added,
                    const Context &context, ShowTree::CueList *made, QString *line) const;
-    QString typedNewCues(const ShowTree::CueList &was, const ShowTree::CueList &now, const QList<quint32> &added) const;
+    QString typedNewCues(const QList<ShowTree::Production> &before, const ShowTree::CueList &was,
+                         const ShowTree::CueList &now, const QList<quint32> &added) const;
     bool typedMove(const QList<ShowTree::Production> &before, const ShowTree::CueList &was,
                    const ShowTree::CueList &now, ShowTree::CueList *made, QString *line) const;
     /** `curve <word>`; NoCurve: not one. @a look: "cue" too, the look's own. */
@@ -1004,6 +1081,7 @@ private:
         QString line;
         Context context;
         QString question;
+        bool either = false;
     };
     Asked m_asked;
     /** Where the last `cd` or `song` left from: `cd -` goes back there. */

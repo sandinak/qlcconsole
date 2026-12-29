@@ -550,7 +550,9 @@ bool ShowTreeCommand::songHas(const QString &typed, const Dir &dir) const
         return false;
     const int parts = numberParts(*list);
     const Numbering numbering = m_st->listNumbering(list->id);
-    const QString number = ShowTreeController::isHitCode(typed) ? typed.section(QLatin1Char('.'), 0, -2) : typed;
+    QString number = ShowTreeController::isHitCode(typed) ? typed.section(QLatin1Char('.'), 0, -2) : typed;
+    if (isSubCueCode(number))
+        number = cueOfSubCue(number);
     for (int i = song.first; i <= song.last; ++i)
         if (shortNumbers(fullNumber(*list, i), dir.song, numbering, parts).contains(number))
             return true;
@@ -559,10 +561,10 @@ bool ShowTreeCommand::songHas(const QString &typed, const Dir &dir) const
 
 bool ShowTreeCommand::cuesNumbered(const QString &typed, const Dir &from, Dir *dir, QString *why) const
 {
-    QString spaced = typed;
+    QString spaced = dashAsThru(typed);
     const QStringList words = spaced.replace(QLatin1Char(','), QStringLiteral(" , ")).split(QLatin1Char(' '), Qt::SkipEmptyParts);
     const bool numbers = !words.isEmpty() && std::all_of(words.begin(), words.end(), [](const QString &w) {
-        return isCueNumber(w) || ShowTreeController::isHitCode(w) || w == QLatin1String(",")
+        return isCueCode(w) || ShowTreeController::isHitCode(w) || w == QLatin1String(",")
                || w.compare(QLatin1String("thru"), Qt::CaseInsensitive) == 0;
     });
     const Context at = contextAt(from);
@@ -1423,6 +1425,13 @@ QString ShowTreeCommand::fullNumber(const CueList &list, int index) const
 QString ShowTreeCommand::numberHere(const QString &typed, const CueList &list, const Context &context, QString *why,
                                     bool making, quint32 like) const
 {
+    if (isSubCueCode(typed))
+    {
+        // Its cue read as any other, there already: 0.2.S1 in song 1 is 1.0.2.S1.
+        const QString cue = cueOfSubCue(typed);
+        const QString there = numberHere(cue, list, context, why, false, like);
+        return there.isEmpty() ? there : there + typed.mid(cue.length()).toUpper();
+    }
     const Dir dir = dirOf(context).place();
     const CueList *main = mainOf(m_st, &list);
     if (dir.song.isEmpty() || main == nullptr || main->id != dir.list || !isCueNumber(typed))

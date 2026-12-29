@@ -180,7 +180,7 @@ void CommandPath_Test::thePathIsWhatIsSelected()
     // A sub-cue has its cue's number in its own.
     QVERIFY(go("sub \"Hit\"").ok);
     QVERIFY(m_st->isSubCue(m_ctx.cue));
-    QCOMPARE(here(), QString("/Fall/Set 1/AC/DC/2.0.1.1"));
+    QCOMPARE(here(), QString("/Fall/Set 1/AC/DC/2.0.1.S1"));
 
     // A hit: where it fires.
     const quint32 cues = m_st->addHit(HitScope::Cue, cueOf("1.0.2"), "Boom");
@@ -301,7 +301,10 @@ void CommandPath_Test::cdGoesToACue_data()
     QTest::newRow("up from a layer") << towers << "cd .." << cue;
     QTest::newRow("up from a cue") << cue << "cd .." << thriller;
     QTest::newRow("two up from a cue") << cue << "../.." << set1;
-    QTest::newRow("a sub-cue") << cue << "cd 1.0.2.1" << thriller + "/1.0.2.1";
+    QTest::newRow("a sub-cue") << cue << "cd 1.0.2.S1" << thriller + "/1.0.2.S1";
+    QTest::newRow("a sub-cue, in small letters") << cue << "cd 1.0.2.s1" << thriller + "/1.0.2.S1";
+    QTest::newRow("a sub-cue, as it was typed before") << cue << "cd 1.0.2.1" << thriller + "/1.0.2.S1";
+    QTest::newRow("a sub-cue, by a short number") << thriller << "cd 0.2.S1" << thriller + "/1.0.2.S1";
     QTest::newRow("a hit of the cue") << cue << "cd H1" << thriller + "/1.0.2.H1";
     QTest::newRow("a hit, down a path") << set1 << "cd Thriller/1.0.2/H1" << thriller + "/1.0.2.H1";
     QTest::newRow("a hit, by its number") << acdc << "cd 1.0.2.H1" << thriller + "/1.0.2.H1";
@@ -320,7 +323,7 @@ void CommandPath_Test::cdGoesToACue_data()
     QTest::newRow("a cue, by its name, down a path") << "/" << "cd Fall/Set 1/Thriller/Chorus" << thriller + "/1.1.3";
     QTest::newRow("in quotes") << set1 << "cd \"Big Finish\"" << acdc + "/2.0.1";
     QTest::newRow("and on, to its layer") << set1 << "cd Verse/Towers" << towers;
-    QTest::newRow("a sub-cue, by its name") << thriller << "cd turn" << thriller + "/1.0.2.1";
+    QTest::newRow("a sub-cue, by its name") << thriller << "cd turn" << thriller + "/1.0.2.S1";
     QTest::newRow("the song, not a cue called that") << thriller << "cd Preshow" << "/Fall/Set 1/Preshow";
     QTest::newRow("that cue, down a path") << set1 << "cd Thriller/Preshow" << thriller + "/1.2.5";
     QTest::newRow("home") << towers << "cd" << set1;
@@ -513,7 +516,7 @@ void CommandPath_Test::lsListsAndSelectsNothing()
     QVERIFY(r.ok && r.keepSelection && !r.wentTo);
     QCOMPARE(r.message, QString("/Fall/Set 1/Thriller/1.0.2: 1 layer · 1 sub-cue · 1 hit"));
     QVERIFY2(r.help.contains(">Towers<") && r.help.contains("Cyc — sets nothing yet · from 1.0.1"), qPrintable(r.help));
-    QVERIFY2(r.help.contains(">1.0.2.1<") && r.help.contains(">1.0.2.H1<") && r.help.contains("Turn"), qPrintable(r.help));
+    QVERIFY2(r.help.contains(">1.0.2.S1<") && r.help.contains(">1.0.2.H1<") && r.help.contains("Turn"), qPrintable(r.help));
     QCOMPARE(cueHere(), QString("1.0.2"));
 
     r = go("ls ..");
@@ -1028,7 +1031,10 @@ void CommandPath_Test::copyFromWhereItIs_data()
     QTest::newRow("several, selected") << thriller + "/1.0.1 thru 1.1.3" << "copy to Preshow"
                                        << "copied 3 cues (1.0.1, 1.0.2, 1.1.3) as new cues 0.0.3 thru 0.0.5 in Preshow"
                                        << thriller + "/1.0.1 thru 1.1.3";
-    QTest::newRow("several, onto one") << thriller + "/1.0.1 thru 1.1.3" << "copy to 2.0.9" << "3 cues are selected" << "";
+    QTest::newRow("several, onto one") << thriller + "/1.0.1 thru 1.1.3" << "copy to 2.0.1" << "3 cues are selected" << "";
+    QTest::newRow("several, to a number that is free")
+        << thriller + "/1.0.1 thru 1.1.3" << "copy to 2.0.9"
+        << "copied 3 cues (1.0.1, 1.0.2, 1.1.3) as new cues 2.0.9, 2.0.10 and 2.0.11" << thriller + "/1.0.1 thru 1.1.3";
     QTest::newRow("its times") << "/Fall/Set 1" << "copy times 1.2.3 to AC/DC" << "Times go to cues" << "";
 
     // A name that fits several things: which. One that fits nothing.
@@ -1717,6 +1723,54 @@ void CommandPath_Test::inAndOutWithASlash()
     QVERIFY(look != nullptr);
     QCOMPARE(look->fadeIn, 1000);
     QCOMPARE(look->fadeOut, 2000);
+}
+
+/* On a cue with no name, words that read as a command are one: a sub-cue's
+   number and two times end it as a cue's number does. */
+void CommandPath_Test::aNumberThatEndsACommand()
+{
+    QVERIFY(m_st->addSubCue(cueOf("1.0.2"), "Turn") != invalidId());
+    at("/Fall/Set 1/Thriller");
+    Cmd::Result r = go("cue 1.1.3 link 1.0.2.S1");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    r = go("cue 1.1.3 fade 3/5");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(m_st->cue(cueOf("1.1.3"))->name, QString());
+    QCOMPARE(m_st->cue(cueOf("1.1.3"))->fadeOut, uint(5000));
+    // The sub-cue takes one too, and keeps its name.
+    r = go("cue 1.0.2.S1 fade 2/4");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    const Cue *turn = m_st->cue(cueOf("1.0.2.S1"));
+    QVERIFY(turn != nullptr);
+    QCOMPARE(turn->name, QString("Turn"));
+    QCOMPARE(turn->fadeIn, uint(2000));
+    r = go("cue 1.0.2.S1 Spin");
+    QVERIFY(!r.ok);
+    QCOMPARE(r.offer, QString("cue 1.0.2.S1 rename Spin"));
+}
+
+/* In Operate a paste with no room asks its own question, once; anyway: none.
+   Only what deletes or changes what GO plays has Operate's. */
+void CommandPath_Test::aPasteInOperateAsksOnce()
+{
+    at("/Fall/Set 1/Thriller");
+    QVERIFY(go("cue 1.0.1 \"One\"").ok && go("cue 1.0.2 \"Two\"").ok && go("cue 1.0.3 \"Three\"").ok);
+    QVERIFY(go("cue 1.0.1").ok);
+    QVERIFY(go("copy").ok);
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(go("cue 1.0.2").ok);
+    const int cues = int(m_st->cueList(m_set1)->cues.count());
+    Cmd::Result r = go("paste");
+    QVERIFY2(!r.question.isEmpty() && !r.question.contains("In Operate"), qPrintable(r.question));
+    r = go("y");
+    QVERIFY2(r.ok && r.question.isEmpty(), qPrintable(r.message + r.question));
+    QCOMPARE(int(m_st->cueList(m_set1)->cues.count()), cues + 1);
+    QVERIFY(go("undo").ok);
+    QVERIFY(go("cue 1.0.2").ok);
+    r = go("paste anyway");
+    QVERIFY2(r.ok && r.question.isEmpty(), qPrintable(r.message + r.question));
+    QCOMPARE(int(m_st->cueList(m_set1)->cues.count()), cues + 1);
+    m_doc->setMode(Doc::Design);
 }
 
 void CommandPath_Test::wordsOfOtherSystems_data()

@@ -14,6 +14,8 @@ private slots:
     void cleanup();
 
     void cueHereCallsTheSelectedWord();
+    // The cue menu has a cue's sub-cues under it, before the next cue.
+    void theCueMenuHasSubCuesUnderTheirCue();
     void droppingACueFromTheTreeOnAWord();
     void marginShowsNumberNameAndNote();
     void followsTheRunningCueAndMarksStandby();

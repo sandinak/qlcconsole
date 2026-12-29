@@ -74,14 +74,34 @@ static const QStringList &severalCuesWords()
 /** A cue's number, or a hit's. */
 static QString oneCue()
 {
-    return QStringLiteral("(?:\\d+(?:\\.\\d+)*(?:\\.h\\d+)?|h\\d+)");
+    return QStringLiteral("(?:%1(?:\\.h\\d+)?|h\\d+)").arg(cueCodePattern());
+}
+
+/** The dash of "1.2.1-1.2.4": macOS makes a long one of two, or of one with
+ *  spaces around it. */
+static QString dash()
+{
+    return QStringLiteral("\\s*[-\\x{2010}-\\x{2015}\\x{2212}]{1,2}\\s*");
+}
+
+QString ShowTreeCommand::dashAsThru(const QString &cues, bool open)
+{
+    static const QRegularExpression re(QStringLiteral("(?<![^\\s,])(%1)%2(%1)(?![^\\s,])").arg(oneCue(), dash()),
+                                       QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression begun(QStringLiteral("(?<![^\\s,])(%1)%2([\\d.]*(?:\\.s\\d*)?)$").arg(oneCue(), dash()),
+                                          QRegularExpression::CaseInsensitiveOption);
+    QString out = cues;
+    out.replace(re, QStringLiteral("\\1 thru \\2"));
+    if (open)
+        out.replace(begun, QStringLiteral("\\1 thru \\2"));
+    return out;
 }
 
 /** `cue <cue> thru <cue> [, <cue>…]` and what follows. */
 static const QRegularExpression &cueRun()
 {
     static const QRegularExpression re(
-        QStringLiteral("^cues?\\s+(%1(?:(?:\\s+thru\\s+|\\s*,\\s*)%1)+)(?:\\s+(.*))?$").arg(oneCue()),
+        QStringLiteral("^cues?\\s+(%1(?:(?:\\s+thru\\s+|\\s*,\\s*|%2)%1)+)(?:\\s+(.*))?$").arg(oneCue(), dash()),
         QRegularExpression::CaseInsensitiveOption);
     return re;
 }
@@ -115,7 +135,7 @@ QStringList ShowTreeCommand::wordsAfterCues(const QString &head) const
 {
     QStringList out = severalCuesWords();
     // cue 1.0.5, 1.0.7 thru 1.0.9
-    const QString cues = cueRun().match(head.trimmed()).captured(1);
+    const QString cues = dashAsThru(cueRun().match(head.trimmed()).captured(1));
     if (!cues.section(QLatin1Char(','), -1).contains(QLatin1String("thru"), Qt::CaseInsensitive))
         out.prepend(QStringLiteral("thru"));
     return out;
@@ -127,6 +147,11 @@ bool ShowTreeCommand::runOnCues(const QString &line, const Context &context, Res
     // the one cue `cue 1.0.5 name` selects, makes or names.
     const QRegularExpressionMatch m = cueRun().match(line);
     if (!m.hasMatch())
+        return false;
+    // cue 1.0.5-2 dancers: a name after the number, not a command for two cues.
+    const QString then = m.captured(2).section(QLatin1Char(' '), 0, 0).toLower();
+    if (!then.isEmpty() && dashAsThru(m.captured(1)) != m.captured(1) && word(then) == nullptr
+        && attributeKey(then).isEmpty() && !startsWithTarget(m.captured(2)))
         return false;
     res->context = context;
     const CueList *list = m_st->cueList(context.list);

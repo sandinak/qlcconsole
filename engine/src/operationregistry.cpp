@@ -360,7 +360,7 @@ QJsonObject namesProperty(const QString &description, int minItems = 1)
     return p;
 }
 
-const QString kCuePattern = QStringLiteral("^[0-9]+(\\.[0-9]+)*$");
+const QString kCuePattern = QStringLiteral("^[0-9]+(\\.[0-9]+)*(\\.S[0-9]+(\\.[0-9]+)*)?$");
 
 QJsonObject cueNumberProperty(const QString &description)
 {
@@ -787,7 +787,7 @@ void appendChangeOperations(QList<OperationRegistry::Operation> &ops)
         op.title = R::tr("Duplicate the selected cue");
         op.description = R::tr("Duplicates the selected cue right after it (numbered for you).");
         op.schema = strictSchema(QJsonObject());
-        op.cliSyntax = [](const QJsonObject &) { return QStringLiteral("dup"); };
+        op.cliSyntax = [](const QJsonObject &) { return QStringLiteral("dup points"); };     // no other cue's number changes
         op.describe = [](const QJsonObject &) { return R::tr("Duplicate the selected cue"); };
         add(op);
     }

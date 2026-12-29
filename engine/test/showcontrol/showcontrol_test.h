@@ -85,6 +85,7 @@ private slots:
     // QLab out: what a GO sends on (exact bytes).
     void aGoSendsOscAndMscWithTheCueNumber();
     void aCueWithoutANumberIsLeftOutWhenOnlyNumberedAreSent();
+    void otherGearKeepsTheOldSubCueNumbers();
     void aGoInBlindSendsInANormalShow();
     void teachingHoldsShowControlOutByItsInstructorFlags();
     void aDisabledSendSendsNothing();

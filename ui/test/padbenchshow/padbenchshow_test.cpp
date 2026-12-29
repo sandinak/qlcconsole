@@ -829,8 +829,8 @@ void PadBenchShow_Test::check(const QString &path, bool play)
             QVERIFY(!sl->cues.at(i - folded).follow);
             QCOMPARE(sl->cues.at(i - folded).layers.count(), 1);
         }
-        QCOMPARE(st->cueNumber(*sl, 0), folded ? QStringLiteral("1.2.3.2") : QStringLiteral("1.2.3.1"));
-        QCOMPARE(st->cueNumber(*sl, sl->cues.count() - 1), QStringLiteral("1.2.3.3"));
+        QCOMPARE(st->cueNumber(*sl, 0), folded ? QStringLiteral("1.2.3.S2") : QStringLiteral("1.2.3.S1"));
+        QCOMPARE(st->cueNumber(*sl, sl->cues.count() - 1), QStringLiteral("1.2.3.S3"));
         if (folded)
             QVERIFY(!st->notesOfCue(chorus->id).isEmpty());
     }
