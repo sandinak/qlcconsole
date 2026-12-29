@@ -846,6 +846,61 @@ void AiAssist_Test::setupStates()
     }
 }
 
+namespace
+{
+/** A reply as Qt 6.9.3 on a Mac makes one when nothing listens: a GET that
+    says nothing, a POST with an error it has no name for. */
+class MuteReply : public QNetworkReply
+{
+public:
+    explicit MuteReply(const QUrl &url) { setUrl(url); open(QIODevice::ReadOnly); }
+    void fail(NetworkError error, const QString &text)
+    {
+        setError(error, text);
+        setFinished(true);
+        emit finished();
+    }
+    void abort() override
+    {
+        if (!isFinished())
+            fail(OperationCanceledError, "Operation canceled");
+    }
+protected:
+    qint64 readData(char *, qint64) override { return -1; }
+};
+}
+
+/* Whatever Qt makes of a refused connection, it is told as one, at once;
+   a server that is there and slow is left alone. */
+void AiAssist_Test::aRefusalIsToldAsOne()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    const QUrl url(QStringLiteral("http://127.0.0.1:%1/api/tags").arg(server.serverPort()));
+    MuteReply slow(url);
+    AiSetup::watchRefusal(&slow);
+    QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 5000);
+    QTest::qWait(100);
+    QVERIFY(!slow.isFinished());
+    slow.abort();
+    QCOMPARE(AiSetup::replyError(&slow), QNetworkReply::OperationCanceledError);
+    server.close();
+
+    MuteReply get(url);
+    AiSetup::watchRefusal(&get);
+    QTRY_VERIFY_WITH_TIMEOUT(get.isFinished(), 5000);
+    QCOMPARE(AiSetup::replyError(&get), QNetworkReply::ConnectionRefusedError);
+    QCOMPARE(AiSetup::replyErrorText(&get), QStringLiteral("Connection refused"));
+
+    MuteReply post(QUrl("http://model.invalid/api/chat"));
+    AiSetup::watchRefusal(&post);
+    post.fail(QNetworkReply::UnknownNetworkError, "Connection refused");
+    QCOMPARE(AiSetup::replyError(&post), QNetworkReply::ConnectionRefusedError);
+    MuteReply other(QUrl("http://model.invalid/api/chat"));
+    other.fail(QNetworkReply::UnknownNetworkError, "Network unreachable");
+    QCOMPARE(AiSetup::replyError(&other), QNetworkReply::UnknownNetworkError);
+}
+
 /* The line looks as it is gone to: Ollama not there, no hint; plain words
    get the steps in the pane; there again, the hint is back. Nothing about
    the show goes with the look, and a model elsewhere isn't looked for. */

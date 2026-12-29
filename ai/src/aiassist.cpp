@@ -265,6 +265,7 @@ void AiAssist::checkSetup()
     req.setTransferTimeout(5000);
     QNetworkReply *r = network()->get(req);
     AiResources::track(r, QStringLiteral("setup check"));
+    AiSetup::watchRefusal(r);
     m_checkReply = r;
     const AiSettings asked = m_settings;
     connect(r, &QNetworkReply::finished, this, [this, r, p, asked]() {
@@ -275,7 +276,7 @@ void AiAssist::checkSetup()
         if (asked != m_settings)
             return;                         // about what it was set to before
         const QByteArray body = r->readAll();
-        AiSetup::State state = AiSetup::fromReply(asked, r->error(),
+        AiSetup::State state = AiSetup::fromReply(asked, AiSetup::replyError(r),
                                                   r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), body);
         if (state == AiSetup::Ready)
         {
@@ -439,6 +440,7 @@ void AiAssist::sendRound()
     QNetworkReply *r = network()->post(m_provider->chatRequest(),
                                        m_provider->chatBody(m_system, m_messages, tools()));
     AiResources::track(r, QStringLiteral("request"));
+    AiSetup::watchRefusal(r);
     m_reply = r;
     connect(r, &QNetworkReply::finished, this, &AiAssist::handleReply);
 }
@@ -453,11 +455,12 @@ void AiAssist::handleReply()
     if (r->error() != QNetworkReply::NoError)
     {
         const QByteArray body = r->readAll();
-        QString why = r->errorString();
+        const QNetworkReply::NetworkError failure = AiSetup::replyError(r);
+        QString why = AiSetup::replyErrorText(r);
         const AiTurn t = m_provider->parseChat(body);
-        if (!t.error.isEmpty())
+        if (!body.isEmpty() && !t.error.isEmpty())
             why = t.error;
-        if (r->error() == QNetworkReply::OperationCanceledError)
+        if (failure == QNetworkReply::OperationCanceledError)
             why = tr("No answer from %1 in %2 s").arg(m_settings.endpoint).arg(m_settings.timeoutSec);
         // No HTTP answer at all (refused, no such host, timed out, closed):
         // the provider is down, not merely unhappy with the question.
@@ -466,7 +469,7 @@ void AiAssist::handleReply()
             m_unreachable = tr("Can't reach %1: %2").arg(m_settings.endpoint, why);
             emit availabilityChanged();
         }
-        const AiSetup::State setup = AiSetup::fromReply(m_settings, r->error(),
+        const AiSetup::State setup = AiSetup::fromReply(m_settings, failure,
             r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), body);
         if (AiSetup::isMissing(setup))
         {
@@ -781,6 +784,7 @@ bool AiAssist::testConnection(const AiSettings &settings, const QString &apiKey)
     req.setTransferTimeout(capMs + 1000);          // the backstop; the timer below says why
     QNetworkReply *r = network()->get(req);
     AiResources::track(r, QStringLiteral("connection test"));
+    AiSetup::watchRefusal(r);
     m_testReply = r;
     m_testTimedOut = false;
     if (m_testTimer == nullptr)
@@ -806,17 +810,18 @@ bool AiAssist::testConnection(const AiSettings &settings, const QString &apiKey)
         QString error;
         QStringList models;
         const QByteArray body = r->readAll();
-        AiSetup::State setup = AiSetup::fromReply(settings, r->error(),
+        const QNetworkReply::NetworkError failure = AiSetup::replyError(r);
+        AiSetup::State setup = AiSetup::fromReply(settings, failure,
             r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), body);
         if (r->error() != QNetworkReply::NoError)
         {
             p->parseModels(body, &error);
-            if (m_testTimedOut || r->error() == QNetworkReply::TimeoutError)
+            if (m_testTimedOut || failure == QNetworkReply::TimeoutError)
                 error = tr("no answer within %1 s").arg(qMax(1, capMs / 1000));
-            else if (r->error() == QNetworkReply::OperationCanceledError)
+            else if (failure == QNetworkReply::OperationCanceledError)
                 error = tr("cancelled");
             else if (error.isEmpty() || error == AiSettings::tr("The server's answer isn't JSON"))
-                error = r->errorString();
+                error = AiSetup::replyErrorText(r);
         }
         else
         {
