@@ -144,8 +144,11 @@ Tops topsRunning(const Doc *doc, const ShowTreeController *st, const QSet<quint3
     Tops t;
     for (Function *f : doc->functions())
     {
-        // One told to stop ends at the next tick: gone already.
-        if (f == nullptr || !f->isRunning() || f->stopped() || known.contains(f->id()) || f->startedAsChild())
+        /* One told to stop ends at the next tick: gone already. Asked last:
+           Function::stop() drops the parent and sets the stop under one
+           lock, so a child seen without its parent is seen as stopped. The
+           other way round it read as playing by itself for one look. */
+        if (f == nullptr || !f->isRunning() || known.contains(f->id()) || f->startedAsChild() || f->stopped())
             continue;
         if (const Show *show = qobject_cast<const Show *>(f))
         {
