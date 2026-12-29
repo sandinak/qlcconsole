@@ -35,7 +35,7 @@ that compute and send each universe: **Standard** (ordinary threads),
 (macOS: a time-constraint thread; Linux: real-time priority, when the user
 may have it). It is saved on this computer, not in the show, and applies
 at once. Real-time is the default on macOS and Linux; Windows has
-no choice yet. On a Mac, a very large show runs as Standard even when this
+no choice yet, so it has no **DMX Output** part. On a Mac, a very large show runs as Standard even when this
 is set to Real-time, because that many real-time threads would hold up the
 DMX timer. The limit depends on the Mac's performance cores: 905 universes
 with 10 of them at 50 frames a second, 430 with 4. A line under the box says

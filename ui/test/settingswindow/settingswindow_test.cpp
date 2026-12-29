@@ -198,7 +198,17 @@ void SettingsWindow_Test::theSectionsAreUnderTheirPages()
     QVERIFY(QTest::qWaitForWindowExposed(&dlg));
     SettingsSidebar *list = dlg.sidebar();
     const QString performance = QStringLiteral("performance"), updates = QStringLiteral("updates");
-    QCOMPARE(list->sectionsOf(performance), QStringList({ "tuningCheck", "tuningOperate", "tuningOutput", "settingsEngine" }));
+    QStringList parts({ "tuningCheck", "tuningOperate", "tuningOutput", "settingsEngine" });
+    QStringList partNames({ "System Check", "During Operate", "DMX Output", "Engine" });
+    // Windows has one way to run the universe threads, so no DMX Output to choose from: not on the page, nor here.
+    const QComboBox *threads = dlg.page(performance)->findChild<QComboBox *>(QStringLiteral("tuningUniverseThreads"));
+    QVERIFY(threads != nullptr);
+    if (threads->count() <= 1)
+    {
+        parts.removeAt(2);
+        partNames.removeAt(2);
+    }
+    QCOMPARE(list->sectionsOf(performance), parts);
     const QTreeWidgetItem *page = nullptr, *computer = nullptr;
     QCOMPARE(list->topLevelItemCount(), 3);
     for (int i = 0; i < list->topLevelItemCount(); ++i)
@@ -221,7 +231,7 @@ void SettingsWindow_Test::theSectionsAreUnderTheirPages()
     QStringList names;
     for (int i = 0; i < page->childCount(); ++i)
         names << page->child(i)->text(0);
-    QCOMPARE(names, QStringList({ "System Check", "During Operate", "DMX Output", "Engine" }));
+    QCOMPARE(names, partNames);
 
     // The page in front is unfolded, and folds again as another is picked.
     auto click = [list](const QTreeWidgetItem *it) {
@@ -238,7 +248,7 @@ void SettingsWindow_Test::theSectionsAreUnderTheirPages()
     SettingsSection *engine = dlg.page(performance)->findChild<SettingsSection *>(QStringLiteral("settingsEngine"));
     QVERIFY(engine != nullptr);
     QVERIFY(engine->visibleRegion().isEmpty());
-    click(page->child(3));
+    click(page->child(page->childCount() - 1));
     QCOMPARE(dlg.currentPage(), performance);
     QCOMPARE(list->currentSection(), QStringLiteral("settingsEngine"));
     QVERIFY(engine->isPicked());
