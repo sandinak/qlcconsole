@@ -2139,6 +2139,24 @@ void ConnectionsTree_Test::searchFindsADeviceInTheWiring()
     // What it carries shows under it: a match shows whole.
     for (int c = 0; c < found->childCount(); c++)
         QVERIFY(found->child(c)->isHidden() == false);
+    /* Folded, and opened, by hand while searching: the rebuild every five
+       seconds keeps both, not the search's own opening again. */
+    auto rowNamed = [&](const QString &name) -> QTreeWidgetItem * {
+        foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
+            if (it->text(COL_NAME) == name)
+                return it;
+        return nullptr;
+    };
+    QVERIFY(found->childCount() > 0);
+    found->setExpanded(true);
+    tree.refresh();
+    found = rowNamed(words);
+    QVERIFY(found != nullptr && found->isExpanded() && found->isHidden() == false);
+    found->parent()->setExpanded(false);
+    tree.refresh();
+    found = rowNamed(words);
+    QVERIFY(found != nullptr);
+    QVERIFY2(found->parent()->isExpanded() == false, "a branch folded while searching opened itself");
     // A row with no match beside it is hidden.
     int hidden = 0;
     foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
@@ -2172,29 +2190,58 @@ static void patchToAddresses(Doc *doc, const QStringList &ips)
     }
 }
 
+/** Click a column's header as a hand does: only one on screen can be. */
+static void clickHeader(ConnectionsTree &tree, int column)
+{
+    QHeaderView *header = tree.m_tree->header();
+    if (column == COL_NAME)                     // the name that stays put, over the list's own
+        if (QTreeView *frozen = tree.m_tree->findChild<QTreeView *>("connectionsFrozenName"))
+            header = frozen->header();
+    QVERIFY2(header->isSectionHidden(column) == false, "no such column on screen");
+    const QPoint at(header->sectionViewportPosition(column) + header->sectionSize(column) / 2,
+                    header->height() / 2);
+    QVERIFY(header->viewport()->rect().contains(at));
+    QTest::mouseClick(header->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QApplication::processEvents();
+}
+
 void ConnectionsTree_Test::byUniverseSortsByIpAsNumbers()
 {
-    // .211 before .9 as text; .9 first as a number. Universe 3 has none.
+    /* .211 before .9 as text; .9 first as a number. Universe 3 broadcasts,
+       5 goes nowhere, 6 goes two ways: by its first, .50. */
     patchToAddresses(m_doc, QStringList() << "172.18.2.211" << "172.18.2.9"
                                           << "172.18.2.30" << QString() << "10.0.0.1");
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    while (iom->universesCount() < 7)
+        iom->addUniverse();
+    QVERIFY(iom->setOutputPatch(6, "ArtNet", "", 0, false, 0));
+    QVERIFY(iom->setOutputPatch(6, "ArtNet", "", 1, false, 1));
+    iom->universe(6)->outputPatch(0)->setPluginParameter("outputIP", "172.18.2.50");
+    iom->universe(6)->outputPatch(1)->setPluginParameter("outputIP", "172.18.2.1");
+    const QList<quint32> byNumber = QList<quint32>() << 0 << 1 << 2 << 3 << 4 << 5 << 6;
+    const QList<quint32> up = QList<quint32>() << 4 << 1 << 2 << 6 << 0 << 3 << 5;
+    const QList<quint32> down = QList<quint32>() << 0 << 6 << 2 << 1 << 4 << 3 << 5;
+
     ConnectionsTree tree(m_doc);
     showUniverseList(tree);
     tree.m_refreshTimer->stop();
-    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0 << 1 << 2 << 3 << 4);
-    QVERIFY2(universeRow(tree.m_tree, 1)->text(COL_IP).contains("172.18.2.9"),
-             qPrintable(universeRow(tree.m_tree, 1)->text(COL_IP)));
-    QVERIFY(tree.m_tree->header()->sectionsClickable());
+    QCOMPARE(shownUniverseOrder(tree.m_tree), byNumber);
+    QCOMPARE(universeRow(tree.m_tree, 1)->text(COL_OUTPUT), QString("172.18.2.9"));
+    QCOMPARE(universeRow(tree.m_tree, 5)->text(COL_OUTPUT), QString("not patched"));
+    QCOMPARE(universeRow(tree.m_tree, 6)->childCount(), 2);
     QVERIFY(tree.m_tree->header()->isSortIndicatorShown() == false);
 
-    tree.slotHeaderClicked(COL_IP);
-    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 4 << 1 << 2 << 0 << 3);
+    // Target is the column with the IPs in it (bench M10): clicked there.
+    clickHeader(tree, COL_OUTPUT);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), up);
     QVERIFY(tree.m_tree->header()->isSortIndicatorShown());
-    QCOMPARE(tree.m_tree->header()->sortIndicatorSection(), COL_IP);
+    QCOMPARE(tree.m_tree->header()->sortIndicatorSection(), COL_OUTPUT);
     QCOMPARE(tree.m_tree->header()->sortIndicatorOrder(), Qt::AscendingOrder);
+    QVERIFY(universeRow(tree.m_tree, 6)->isExpanded());
 
-    // Again: the other way, the one with no IP still last.
-    tree.slotHeaderClicked(COL_IP);
-    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0 << 2 << 1 << 4 << 3);
+    // Again: the other way, the ones with no IP still last.
+    clickHeader(tree, COL_OUTPUT);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), down);
     QCOMPARE(tree.m_tree->header()->sortIndicatorOrder(), Qt::DescendingOrder);
 
     // Remembered: a new list comes up sorted the same.
@@ -2202,25 +2249,78 @@ void ConnectionsTree_Test::byUniverseSortsByIpAsNumbers()
         ConnectionsTree again(m_doc);
         showUniverseList(again);
         again.m_refreshTimer->stop();
-        QCOMPARE(shownUniverseOrder(again.m_tree), QList<quint32>() << 0 << 2 << 1 << 4 << 3);
+        QCOMPARE(shownUniverseOrder(again.m_tree), down);
+        QVERIFY(again.m_tree->header()->isSortIndicatorShown());
     }
 
     // A third time: number order, no arrow.
-    tree.slotHeaderClicked(COL_IP);
-    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0 << 1 << 2 << 3 << 4);
+    clickHeader(tree, COL_OUTPUT);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), byNumber);
     QVERIFY(tree.m_tree->header()->isSortIndicatorShown() == false);
 
     // The name: by universe number, down then up.
-    tree.slotHeaderClicked(COL_NAME);
-    tree.slotHeaderClicked(COL_NAME);
-    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 4 << 3 << 2 << 1 << 0);
+    clickHeader(tree, COL_NAME);
+    clickHeader(tree, COL_NAME);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 6 << 5 << 4 << 3 << 2 << 1 << 0);
 
     // The wiring: a click there sorts nothing, and shows no arrow.
     tree.m_byUniverse->setChecked(false);
     QVERIFY(tree.m_tree->header()->isSortIndicatorShown() == false);
     const int before = tree.m_sortColumn;
-    tree.slotHeaderClicked(COL_DETAIL);
+    clickHeader(tree, COL_DETAIL);
     QCOMPARE(tree.m_sortColumn, before);
+}
+
+void ConnectionsTree_Test::byUniverseSortsAndSearchesTheColumnsOnScreen()
+{
+    patchToAddresses(m_doc, QStringList() << "172.18.2.211" << "172.18.2.9" << "172.18.2.30");
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    // U by number: 0:1:3 (19) after 15.
+    iom->universe(0)->outputPatch(0)->setPluginParameter("outputUni", 0x13);
+    iom->universe(1)->outputPatch(0)->setPluginParameter("outputUni", 15);
+    iom->universe(2)->outputPatch(0)->setPluginParameter("outputUni", 2);
+    iom->universe(1)->outputPatch(0)->setPluginParameter("transmitMode", "Full");
+    iom->universe(2)->outputPatch(0)->setPluginParameter("transmitMode", "Partial");
+    iom->setTargetAlias("172.18.2.9", "Stage rack");
+    const QList<quint32> byNumber = QList<quint32>() << 0 << 1 << 2 << 3;
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    QCOMPARE(universeRow(tree.m_tree, 0)->text(COL_U), QString("0:1:3"));
+    clickHeader(tree, COL_U);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 2 << 1 << 0 << 3);
+    clickHeader(tree, COL_U);
+    clickHeader(tree, COL_U);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), byNumber);
+
+    /* Sorted by a column that is then taken off the list: number order, not
+       an order nothing on screen explains; back with the column. */
+    tree.setUniverseColumnShown("mode", true);
+    QApplication::processEvents();
+    clickHeader(tree, COL_MODE);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 1 << 2 << 0 << 3);
+    tree.setUniverseColumnShown("mode", false);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), byNumber);
+    QVERIFY(tree.m_tree->header()->isSortIndicatorShown() == false);
+    tree.setUniverseColumnShown("mode", true);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 1 << 2 << 0 << 3);
+    tree.slotHeaderClicked(COL_MODE);
+    tree.slotHeaderClicked(COL_MODE);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), byNumber);
+
+    // The words of a hidden column find nothing; shown, they do.
+    QLineEdit *search = tree.findChild<QLineEdit *>("connectionsSearch");
+    search->setText("standard");
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0);
+    tree.setUniverseColumnShown("mode", false);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>());
+
+    // P is only "A" and Target only an IP: found by what they stand for.
+    search->setText("artnet");
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0 << 1 << 2);
+    search->setText("stage rack");
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 1);
 }
 
 void ConnectionsTree_Test::byUniverseSortKeepsThePickAndHoldsThroughARebuild()
@@ -2233,7 +2333,7 @@ void ConnectionsTree_Test::byUniverseSortKeepsThePickAndHoldsThroughARebuild()
     clickUniverse(tree, 2);
     QCOMPARE(tree.selectedUniverse(), quint32(2));
 
-    tree.slotHeaderClicked(COL_IP);
+    clickHeader(tree, COL_OUTPUT);
     QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 1 << 2 << 0 << 3);
     QCOMPARE(tree.selectedUniverse(), quint32(2));
     QVERIFY(universeRow(tree.m_tree, 2)->isSelected());

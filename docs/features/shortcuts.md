@@ -76,6 +76,8 @@ menus are unchanged; the right-click menu has each one too.
 | ⌘F | To the search | the tree's search (**Search this tree…**); from the Library, its filter | Build's search | the fixture search | the tree's search | Plot layers' search |
 | Esc | Back out first (the Workbench, the Look Editor, an assembly on the plot); with nothing to back out of, **let go of the selection** | ✓ | ✓ | ✓ | ✓ (the plot too) | ✓ |
 
+**⌘F** in Connections goes to its search too.
+
 **⌘D** is Duplicate and nothing else: in a list (or on the plot) with the
 focus and something selected it duplicates; with nothing to duplicate it
 does nothing. **Control ▸ Dump DMX Values to a Function** is **⌥⌘D**. In

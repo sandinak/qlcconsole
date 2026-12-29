@@ -111,6 +111,9 @@
 #define ROLE_LEGPICK    (Qt::UserRole + 9)
 #define ROLE_LEGINDEX   (Qt::UserRole + 10)
 #define ROLE_LEGID      (Qt::UserRole + 11)
+/* On a By universe row's Target: the sentence its hover starts with (the
+   node by its name, its IP, the interface), which the search reads too. */
+#define ROLE_WHERE      (Qt::UserRole + 12)
 
 #define KIND_PLUGIN   1
 #define KIND_LINE     2
@@ -1041,8 +1044,8 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     m_outputPage = m_universeSplit;
     /* Search above the list, as Fixtures, Build and the Show Tree have
        ("Connections needs a search bar like the rest do"): a node's name or
-       IP, a universe, a protocol. Every column is searched, and a row shows
-       whole under a match, so a device found shows its ports. */
+       IP, a universe, a protocol. Every column on screen is searched, and a
+       row shows whole under a match, so a device found shows its ports. */
     QWidget *listPane = new QWidget(this);
     QVBoxLayout *listLay = new QVBoxLayout(listPane);
     listLay->setContentsMargins(0, 0, 0, 0);
@@ -1052,8 +1055,8 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     m_search->setProperty("patchLockKeep", true);   // filters the list; edits nothing
     m_search->setPlaceholderText(tr("Search connections…"));
     m_search->setClearButtonEnabled(true);
-    m_search->setToolTip(tr("Show only the rows with these words in any column: a device's "
-                            "name or IP, a universe, a protocol. ⌘F comes here."));
+    m_search->setToolTip(tr("Show only the rows with these words: a device's name or IP, "
+                            "a universe, a protocol. ⌘F comes here."));
     connect(m_search, &QLineEdit::textChanged, this, [this](const QString &text) {
         /* Cleared: rebuilt, so the branches open are the ones you had
            open, not the ones the search opened. */
@@ -1621,6 +1624,7 @@ void ConnectionsTree::refresh()
        pointer. Kept by full path, like the open branches. */
     const QPoint scroll(m_tree->horizontalScrollBar()->value(),
                         m_tree->verticalScrollBar()->value());
+    const QHash<QString, bool> folds = searchFolds();
     QSet<QString> selectedPaths;
     foreach (QTreeWidgetItem *it, m_tree->selectedItems())
         selectedPaths.insert(itemPath(it));
@@ -3024,7 +3028,7 @@ void ConnectionsTree::refresh()
                 all << it->child(c);
         }
     }
-    applySearch();
+    applySearch(folds);
     markOutputProblems();
     m_rebuilding = false;
     restoreScroll(scroll);
@@ -5970,6 +5974,7 @@ void ConnectionsTree::buildUniverseList()
     // Kept across the rebuild every few seconds: where you were, what you had.
     const QPoint scroll(m_tree->horizontalScrollBar()->value(),
                         m_tree->verticalScrollBar()->value());
+    const QHash<QString, bool> folds = searchFolds();
     QSet<quint32> selected;
     foreach (QTreeWidgetItem *it, m_tree->selectedItems())
         selected.insert(it->data(COL_NAME, ROLE_UNIVERSE).toUInt());
@@ -6127,7 +6132,7 @@ void ConnectionsTree::buildUniverseList()
     sortUniverseRows();
     markOutputProblems();
     explainBranches();
-    applySearch();
+    applySearch(folds);
     m_rebuilding = false;
     m_populatedOnce = true;
     fitOutputColumn();
@@ -6596,6 +6601,9 @@ void ConnectionsTree::setUniverseColumnShown(const QString &key, bool shown)
         keys.removeAll(key);
     QSettings().setValue(QStringLiteral(SETTINGS_UNIVERSE_COLUMNS), keys);
     applyUniverseColumns();
+    // Only a column on screen is sorted by, and searched.
+    sortUniverseRows();
+    applySearch();
 }
 
 void ConnectionsTree::applyUniverseColumns()
@@ -6702,15 +6710,33 @@ void ConnectionsTree::slotHeaderMenu(const QPoint &pos)
 
 namespace
 {
+    /** Whether @p item has @p needle in a column on screen. Not in a hidden
+     *  one: "st" would find every universe by its Mode, Standard. By
+     *  universe, P is a letter and Target only an address: they are found
+     *  by the protocol's name and by what the hover says (the node by its
+     *  name, a WLED's IP beside its MAC, the interface) too. */
+    bool hasWords(const QTreeWidgetItem *item, const QString &needle)
+    {
+        const QTreeWidget *tree = item->treeWidget();
+        for (int c = 0; c < item->columnCount(); ++c)
+        {
+            if (tree != nullptr && tree->isColumnHidden(c))
+                continue;
+            if (item->text(c).contains(needle, Qt::CaseInsensitive)
+                    || (c == COL_PROTO && item->toolTip(c).contains(needle, Qt::CaseInsensitive))
+                    || (c == COL_OUTPUT && item->data(c, ROLE_WHERE).toString()
+                                               .contains(needle, Qt::CaseInsensitive)))
+                return true;
+        }
+        return false;
+    }
+
     /** Show @p item when it, a row above it (@p underMatch) or a row under
-     *  it has @p needle in any column. A branch is opened only for a match
-     *  inside it, not for its own. Returns whether it or a row under it
-     *  has the words. */
+     *  it has @p needle. A branch is opened only for a match inside it, not
+     *  for its own. Returns whether it or a row under it has the words. */
     bool searchRow(QTreeWidgetItem *item, const QString &needle, bool underMatch)
     {
-        bool self = needle.isEmpty();
-        for (int c = 0; !self && c < item->columnCount(); ++c)
-            self = item->text(c).contains(needle, Qt::CaseInsensitive);
+        const bool self = needle.isEmpty() || hasWords(item, needle);
         bool inside = false;
         for (int i = 0; i < item->childCount(); ++i)
             if (searchRow(item->child(i), needle, underMatch || self))
@@ -6721,12 +6747,18 @@ namespace
         return self || inside;
     }
 
-    /** A cell as the sort reads it: a universe with several outputs has
-     *  its first output's (its own cell is empty), without the ⚠. */
+    /** A cell as the sort reads it, without the ⚠: a universe with several
+     *  outputs has its first output's (its own Target reads "2 outputs", its
+     *  own U nothing), and one that goes nowhere has none ("not patched" is
+     *  no place to sort by). */
     QString sortText(const QTreeWidgetItem *item, int column)
     {
         QString text = item->text(column).trimmed();
-        if (text.isEmpty() && item->childCount() > 0)
+        if (column == COL_OUTPUT && item->childCount() > 0)
+            text = item->child(0)->text(column).trimmed();
+        else if (column == COL_OUTPUT && item->text(COL_PROTO).isEmpty())
+            text.clear();
+        else if (text.isEmpty() && item->childCount() > 0)
             text = item->child(0)->text(column).trimmed();
         if (text.startsWith(QChar(0x26A0)))
             text = text.mid(1).trimmed();
@@ -6746,6 +6778,25 @@ namespace
         *key = addr.toIPv4Address(&ok);
         return ok;
     }
+
+    /** U's cell as a number: "15", or net:subnet:universe ("0:1:3" is 19). */
+    bool universeNumberOf(const QString &text, quint32 *key)
+    {
+        quint32 n = 0;
+        const QStringList parts = text.split(QLatin1Char(':'));
+        for (const QString &part : parts)
+        {
+            bool ok = false;
+            const quint32 v = part.trimmed().toUInt(&ok);
+            if (ok == false)
+                return false;
+            /* net, subnet and universe are 7, 4 and 4 bits; a plain number
+               is what it says (an sACN universe goes to 63999). */
+            n = n * 16 + v;
+        }
+        *key = n;
+        return true;
+    }
 }
 
 void ConnectionsTree::rememberExpanded()
@@ -6764,7 +6815,18 @@ void ConnectionsTree::rememberExpanded()
     }
 }
 
-void ConnectionsTree::applySearch()
+QHash<QString, bool> ConnectionsTree::searchFolds() const
+{
+    QHash<QString, bool> folds;
+    if (m_searchShown == false || m_search == nullptr || m_search->text().trimmed().isEmpty())
+        return folds;
+    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+        if ((*it)->childCount() > 0)
+            folds.insert(itemPath(*it), (*it)->isExpanded());
+    return folds;
+}
+
+void ConnectionsTree::applySearch(const QHash<QString, bool> &folds)
 {
     if (m_tree == nullptr || m_search == nullptr)
         return;
@@ -6780,6 +6842,10 @@ void ConnectionsTree::applySearch()
     m_rebuilding = true;
     for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
         searchRow(m_tree->topLevelItem(i), needle, false);
+    if (folds.isEmpty() == false)
+        for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+            if ((*it)->childCount() > 0)
+                (*it)->setExpanded(folds.value(itemPath(*it), (*it)->isExpanded()));
     m_rebuilding = wasRebuilding;
     m_searchShown = needle.isEmpty() == false;
     if (RowTree *rows = dynamic_cast<RowTree *>(m_tree))
@@ -6812,12 +6878,20 @@ void ConnectionsTree::slotHeaderClicked(int column)
     applySearch();                      // a row taken out and put back shows again
 }
 
+int ConnectionsTree::sortColumnInUse() const
+{
+    if (m_tree == nullptr || m_byUniverse == nullptr || m_byUniverse->isChecked() == false
+            || m_sortColumn < 0 || m_tree->isColumnHidden(m_sortColumn))
+        return -1;
+    return m_sortColumn;
+}
+
 void ConnectionsTree::showSortIndicator()
 {
     if (m_tree == nullptr)
         return;
     QHeaderView *header = m_tree->header();
-    const bool on = m_sortColumn >= 0 && m_byUniverse != nullptr && m_byUniverse->isChecked();
+    const bool on = sortColumnInUse() >= 0;
     header->setSortIndicatorShown(on);
     if (QTreeView *frozen = m_tree->findChild<QTreeView *>(QStringLiteral("connectionsFrozenName")))
         frozen->header()->setSortIndicatorShown(on);
@@ -6844,8 +6918,8 @@ void ConnectionsTree::sortUniverseRows()
     if (rows.size() < 2)
         return;
 
-    const int column = m_sortColumn;
-    const bool descending = m_sortDescending;
+    const int column = sortColumnInUse();
+    const bool descending = column >= 0 && m_sortDescending;
     QCollator collator;
     collator.setNumericMode(true);      // "U 10" after "U 9"
     collator.setCaseSensitivity(Qt::CaseInsensitive);
@@ -6865,12 +6939,14 @@ void ConnectionsTree::sortUniverseRows()
             // An empty cell is last whichever way: what is set comes first.
             if (ta.isEmpty() != tb.isEmpty())
                 return tb.isEmpty();
-            if (column == COL_IP)
+            if (column == COL_OUTPUT || column == COL_U)
             {
-                /* By number, not as text: .9 before .211. An address before
-                   words with none ("multicast"), whichever way. */
+                /* By number, not as text: .9 before .211, 0:0:15 before
+                   0:1:3. An address before words with none ("multicast",
+                   a USB device), whichever way. */
+                auto numberOf = column == COL_U ? universeNumberOf : ipv4Of;
                 quint32 ia = 0, ib = 0;
-                const bool ha = ipv4Of(ta, &ia), hb = ipv4Of(tb, &ib);
+                const bool ha = numberOf(ta, &ia), hb = numberOf(tb, &ib);
                 if (ha != hb)
                     return ha;
                 if (ha)
@@ -7369,6 +7445,7 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
     {
         const OutputLegCells &l = legs.first();
         item->setText(COL_OUTPUT, l.out);
+        item->setData(COL_OUTPUT, ROLE_WHERE, l.tip);
         /* buildUniverseList() has put where it goes in a sentence there
            (the node by its name, its port, the interface it leaves by);
            else the cell's own text. */
@@ -7405,6 +7482,7 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
             child->setFlags(child->flags() | Qt::ItemIsEditable);
             child->setData(COL_NAME, ROLE_PLUGIN, l.plugin);
             child->setText(COL_OUTPUT, l.out);
+            child->setData(COL_OUTPUT, ROLE_WHERE, l.tip);
             child->setToolTip(COL_OUTPUT, l.tip.isEmpty() ? l.out : l.tip);
             child->setToolTip(COL_NAME, l.tip.isEmpty() ? l.out : l.tip);
             child->setText(COL_IP, l.ip);

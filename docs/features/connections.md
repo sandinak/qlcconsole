@@ -103,14 +103,17 @@ without scrolling.
 universes by it, click again for the other way, and a third time for
 universe-number order again; the arrow shows which column. **Target** sorts
 by IP address as a number (172.18.2.9 before 172.18.2.211), with the
-addresses before the outputs that have none (multicast, a USB device); a
-universe with several outputs sorts by its first. Empty cells are always at
-the bottom. The sort holds as the list updates and is remembered. The
-wiring keeps the order of its signal path and doesn't sort.
+addresses before the outputs that have none (broadcast, a WLED's MAC, a USB
+device); a universe with several outputs sorts by its first. Universes with
+nothing in that column, or not patched, are always at the bottom. The sort
+holds as the list updates and is remembered on this computer. The wiring
+keeps the order of its signal path and doesn't sort.
 
 **Search**: the box above the list (**⌘F**) shows only the rows with
-those words in any column, in either view: a device's name or IP, a
-universe's name or number, a protocol, an interface. A row that matches
+those words in a column on screen, in either view: a device's name or IP, a
+universe's name or number, a protocol, an interface. By universe, a node is
+found by its name and a protocol by its own ("artnet"), though Target shows
+the IP and P a letter. A row that matches
 shows whole, with what is under it (a node with its ports); the branches
 above a match open to show it, and close again when the search is cleared.
 The search holds as the list updates.

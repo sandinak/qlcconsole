@@ -271,9 +271,12 @@ private slots:
     void searchHidesWhatDoesNotMatch();
     void searchFindsADeviceInTheWiring();
     /* "also columns should be sortable .. specifically IP": a header click
-       sorts By universe, the IP by number; again the other way, a third
-       time number order; remembered. */
+       sorts By universe, Target's IP by number; again the other way, a
+       third time number order; remembered. */
     void byUniverseSortsByIpAsNumbers();
+    /* By a column on screen only, U by number; the search reads what is on
+       screen, a protocol by its name and a node by its own. */
+    void byUniverseSortsAndSearchesTheColumnsOnScreen();
     void byUniverseSortKeepsThePickAndHoldsThroughARebuild();
 
 private:
