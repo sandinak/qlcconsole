@@ -85,7 +85,7 @@ void CommandKeys_Test::init()
         const QString text = m_line->text();
         m_ran << text;
         m_keys->ran(text);
-        m_line->clear();
+        m_line->setText(QString());     // as the tabs do: no typing left to undo
     });
     m_window->show();
     QVERIFY(QTest::qWaitForWindowActive(m_window));
@@ -306,6 +306,57 @@ void CommandKeys_Test::theLineHasItsKeysBeforeTheWindow()
     control(Qt::Key_W);
     QCOMPARE(closed, 1);
     QCOMPARE(line(), QString("cue |"));
+}
+
+void CommandKeys_Test::undoInAnEmptyLineIsTheShows()
+{
+    // The tab's own ⌘Z and ⇧⌘Z, as the Show Tree and Build have them.
+    int undone = 0, redone = 0;
+    QShortcut undo(QKeySequence::Undo, m_window), redo(QKeySequence::Redo, m_window);
+    connect(&undo, &QShortcut::activated, this, [&undone]() { ++undone; });
+    connect(&redo, &QShortcut::activated, this, [&redone]() { ++redone; });
+    // Named, not the platform's first: that is Ctrl+Y on Windows, ⌃Y's.
+    auto pressUndo = [this]() { key(Qt::Key_Z, Qt::ControlModifier); };
+    auto pressRedo = [this]() { key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier); };
+    int shows = 0;
+    for (CommandKeys::Style style : { CommandKeys::Standard, CommandKeys::Emacs, CommandKeys::Vi })
+    {
+        CommandKeys::setStyle(style);
+        m_line->setText(QString());
+        // Nothing typed: the show's.
+        pressUndo();
+        QCOMPARE(undone, ++shows);
+        pressRedo();
+        QCOMPARE(redone, shows);
+        // Typing is the line's, there and back.
+        type("cue 1");
+        pressUndo();
+        QCOMPARE(m_line->text(), QString());
+        pressRedo();
+        QCOMPARE(m_line->text(), QString("cue 1"));
+        QCOMPARE(undone, shows);
+        QCOMPARE(redone, shows);
+        // What ran is no typing: ⌘Z takes back what it did.
+        key(Qt::Key_Return);
+        pressUndo();
+        QCOMPARE(m_line->text(), QString());
+        QCOMPARE(undone, ++shows);
+        pressRedo();
+        QCOMPARE(redone, shows);
+    }
+    // Cleared, not run: the line has it back.
+    CommandKeys::setStyle(CommandKeys::Emacs);
+    type("Towers");
+    control(Qt::Key_U);
+    pressUndo();
+    QCOMPARE(m_line->text(), QString("Towers"));
+    QCOMPARE(undone, shows);
+    // Held down, it stops at the end of the typing.
+    m_line->setText(QString());
+    QKeyEvent held(QEvent::ShortcutOverride, Qt::Key_Z, Qt::ControlModifier, QString(), true);
+    held.ignore();
+    QApplication::sendEvent(m_line, &held);
+    QVERIFY(held.isAccepted());
 }
 
 void CommandKeys_Test::standardIsAnyTextField()

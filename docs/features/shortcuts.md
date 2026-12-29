@@ -208,7 +208,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | `cd` / `ls` (in the command line) | Go to a production, cue list, song, cue or layer, by its name, number or path; list what is there ([Where the line is](show-tree.md#where-the-line-is)) |
 | ↑ / ↓ (in the command line) | Earlier / later commands; a half-typed line comes back with ↓ |
 | **Ctrl+U**, **Ctrl+A** / **Ctrl+E**, **Ctrl+W**, **Ctrl+Y**, **Ctrl+R**… (in the command line; Ctrl on a Mac too, not ⌘) | A terminal's keys: clear, start / end, cut a word, put back, find an earlier command. On from the start on a Mac; elsewhere, and for **vi**, pick them in Settings ▸ Editing ([Editing the line](show-tree.md#editing-the-line)) |
-| ⌘Z / ⇧⌘Z | Undo / Redo in the tree (in the command line ⌘Z undoes typing: type `undo`) |
+| ⌘Z / ⇧⌘Z | Undo / Redo in the tree. In the command line: your typing, or with nothing typed the last change to the tree |
 | **⌘R** (Show Tree) | Replay the cue selected from the end of the cue before |
 | **⌘/** (in the tree) | Skip the selected cues, or put them back |
 | **⌘↑** / **⌘↓** (in the tree) | Move the selected cues, or hits, up or down one place, in Design ([Reordering and numbering](show-tree.md#reordering-and-numbering)) |

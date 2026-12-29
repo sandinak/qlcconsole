@@ -250,6 +250,13 @@ bool CommandKeys::eventFilter(QObject *obj, QEvent *ev)
                     ev->accept();
                     return true;
                 }
+                // ⌘Z, which any text field keeps to itself, goes to the
+                // window when there is no typing here to undo.
+                if (isShows(static_cast<QKeyEvent *>(ev)))
+                {
+                    ev->ignore();
+                    return true;
+                }
                 break;
             case QEvent::FocusOut:
             {
@@ -276,6 +283,15 @@ bool CommandKeys::eventFilter(QObject *obj, QEvent *ev)
                 break;
         }
     return QObject::eventFilter(obj, ev);
+}
+
+bool CommandKeys::isShows(const QKeyEvent *ev) const
+{
+    // Not a held key: it would run on from the typing into the show.
+    if (!m_line->text().isEmpty() || ev->isAutoRepeat())
+        return false;
+    return (ev->matches(QKeySequence::Undo) && !m_line->isUndoAvailable())
+           || (ev->matches(QKeySequence::Redo) && !m_line->isRedoAvailable());
 }
 
 bool CommandKeys::keyPress(QKeyEvent *ev)

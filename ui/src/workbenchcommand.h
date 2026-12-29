@@ -102,6 +102,9 @@ public:
 
     /** Run one line, as Return does. True: it worked (the line clears). */
     bool runLine(const QString &line);
+    /** ⌘Z (not @a undo: ⇧⌘Z) in the line took back @a what; empty: there
+     *  was nothing. The message says so, as `undo` typed does. */
+    void sayUndone(bool undo, const QString &what);
 
     /** The mime a looks line's groups, fixtures, sets and palettes make --
      *  what a drop of them is. The caller owns it; null: nothing. */

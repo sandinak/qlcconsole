@@ -3375,7 +3375,14 @@ QString ProgrammingManager::redoText() const
 void ProgrammingManager::slotUndo()
 {
     ShowTreeController *st = m_doc->showTree();
-    if (st == nullptr || !st->canUndoShared() || !st->undoShared())
+    if (st == nullptr)
+        return;
+    const QString what = st->sharedUndoText();
+    const bool done = st->canUndoShared() && st->undoShared();
+    // By key in the empty command line: it says so, as `undo` typed there.
+    if (m_commandBar->line()->hasFocus())
+        m_commandBar->sayUndone(true, done ? what : QString());
+    if (!done)
         return;
     m_paletteTree->updateTree();
     m_outline->rebuild();
@@ -3385,7 +3392,13 @@ void ProgrammingManager::slotUndo()
 void ProgrammingManager::slotRedo()
 {
     ShowTreeController *st = m_doc->showTree();
-    if (st == nullptr || !st->canRedoShared() || !st->redoShared())
+    if (st == nullptr)
+        return;
+    const QString what = st->sharedRedoText();
+    const bool done = st->canRedoShared() && st->redoShared();
+    if (m_commandBar->line()->hasFocus())
+        m_commandBar->sayUndone(false, done ? what : QString());
+    if (!done)
         return;
     m_paletteTree->updateTree();
     m_outline->rebuild();

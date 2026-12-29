@@ -1385,6 +1385,9 @@ public slots:
     void slotMergeSelected();
     void slotUndo();
     void slotRedo();
+    /** ⌘Z (not @a undo: ⇧⌘Z). From the command line it says there what it
+     *  undid, as `undo` typed does. */
+    void undoByKey(bool undo);
     /** Import a chaser as a cue list (§7): shows the report, a sheet
      *  (W0) that also offers to fire the list from what fires the chaser. */
     void importChaser(quint32 chaserId, bool showReport = true);

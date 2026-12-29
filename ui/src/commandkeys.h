@@ -102,6 +102,10 @@ private:
 
     /** ⌃ and @a ev's key are the line's to have. */
     bool isControl(const QKeyEvent *ev) const;
+    /** @a ev is undo (or redo) in an empty line with no typing to undo: the
+     *  show's last change, then. The host empties a line that ran with
+     *  setText(), which leaves none. */
+    bool isShows(const QKeyEvent *ev) const;
     bool controlKey(int key, bool cutBefore);
     /** Press @a key in the line, as if it was typed. */
     void press(Qt::Key key);

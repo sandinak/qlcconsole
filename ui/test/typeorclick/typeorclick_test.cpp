@@ -803,6 +803,64 @@ void TypeOrClick_Test::aShellsKeysInBothLines()
     QVERIFY2(build.commandBar()->message().contains("Towers col"), qPrintable(build.commandBar()->message()));
 }
 
+void TypeOrClick_Test::undoInTheEmptyLineIsTheShows()
+{
+    QLineEdit *command = m_view->commandLine();
+    const quint32 gone = cue("1.0.2");
+    QVERIFY(gone != ShowTree::invalidId());
+    select({ "1.0.2" });
+    type("delete cue");
+    QTest::keyClick(command, Qt::Key_Return);
+    QCOMPARE(command->text(), QString());
+    QVERIFY2(m_doc->showTree()->cue(gone) == nullptr, qPrintable(said()));
+    // Straight after it ran, with the cursor still in the line.
+    QVERIFY(command->hasFocus());
+    QTest::keyClick(command, Qt::Key_Z, Qt::ControlModifier);
+    QVERIFY(m_doc->showTree()->cue(gone) != nullptr);
+    QVERIFY2(said().startsWith("Undid: "), qPrintable(said()));
+    QTest::keyClick(command, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+    QVERIFY(m_doc->showTree()->cue(gone) == nullptr);
+    QVERIFY2(said().startsWith("Redid: "), qPrintable(said()));
+    // Nothing left to redo: it says so.
+    QTest::keyClick(command, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(said(), QString("Nothing to redo"));
+    // A line half typed: only the typing.
+    type("Towers col");
+    QTest::keyClick(command, Qt::Key_Z, Qt::ControlModifier);
+    QCOMPARE(command->text(), QString());
+    QVERIFY(m_doc->showTree()->cue(gone) == nullptr);
+    QTest::keyClick(command, Qt::Key_Z, Qt::ControlModifier);
+    QVERIFY(m_doc->showTree()->cue(gone) != nullptr);
+
+    // A copy waiting for its y or n: that first, and the question stays.
+    type("copy cue 1.0.3 to 1.0.2");
+    QTest::keyClick(command, Qt::Key_Return);
+    QVERIFY2(m_view->isCommandAsking(), qPrintable(said()));
+    const QString question = said();
+    const QString next = m_doc->showTree()->sharedUndoText();
+    QTest::keyClick(command, Qt::Key_Z, Qt::ControlModifier);
+    QVERIFY(m_view->isCommandAsking());
+    QCOMPARE(said(), question);
+    QCOMPARE(m_doc->showTree()->sharedUndoText(), next);
+    QTest::keyClick(command, Qt::Key_Escape);
+
+    // Build's line: the same history.
+    ProgrammingManager build(nullptr, m_doc);
+    build.resize(1400, 900);
+    build.show();
+    build.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&build));
+    QLineEdit *line = build.commandBar()->line();
+    line->setFocus();
+    QVERIFY(m_doc->showTree()->removeCue(gone));
+    QTest::keyClick(line, Qt::Key_Z, Qt::ControlModifier);
+    QVERIFY(m_doc->showTree()->cue(gone) != nullptr);
+    QVERIFY2(build.commandBar()->message().startsWith("Undid: "), qPrintable(build.commandBar()->message()));
+    QTest::keyClick(line, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+    QVERIFY(m_doc->showTree()->cue(gone) == nullptr);
+    QVERIFY2(build.commandBar()->message().startsWith("Redid: "), qPrintable(build.commandBar()->message()));
+}
+
 void TypeOrClick_Test::viAndWhatEscIsForOnTheScreen()
 {
     const auto back = qScopeGuard([]() { CommandKeys::setStyle(CommandKeys::defaultStyle()); });
