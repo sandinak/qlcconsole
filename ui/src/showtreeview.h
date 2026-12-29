@@ -1124,6 +1124,11 @@ public:
     /** Select the row of the place @a context is in: its song's, else its
      *  cue list's, else its production's; at the top, none. */
     void selectPlace(const ShowTreeCommand::Context &context);
+    /** `open`, `close`: opens or closes the rows of @a r (selected first,
+     *  where it went there), and the Layers line on an opened cue's page. */
+    void foldPlace(const ShowTreeCommand::Result &r);
+    /** The row of @a song (ShowTree::sectionId()) of @a list; null: none. */
+    QTreeWidgetItem *songItem(quint32 list, const QString &song) const;
     /** Clicks, and a board's SELECT and jog, into a half-typed command
      *  (UX-92, showtreeclicks.cpp). */
     class CommandClicks *commandClicks() const { return m_clicks; }
@@ -1924,6 +1929,9 @@ private:
     QLabel *m_cueNoLayers = nullptr;
     /** "4 layers here, 4 tracked in ▸": the list above, folded. */
     class LayersFold *m_cueLayersFold = nullptr;
+    /** The cue whose Layers line `open` or `close` set; on the next cue's
+     *  page it is as it was left. */
+    quint32 m_cueLayersPeek = 0xFFFFFFFF;
     /** The list, its folded line or the empty cue's one, as they now are. */
     void showCueLayers();
     QLabel *m_cueNext;

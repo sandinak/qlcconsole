@@ -77,7 +77,7 @@ QString ShowTreeCommand::grammar()
               "timeline play from \"Song 1\" | stop | jump Finale · "
               "record [selected|running|lit] · list \"name\" · section \"name\" · section rename \"new\" · dup · reusable · use BackStage · unlink · "
               "delete 0.0.3 thru 0.0.5 · delete layer Towers · renumber 0.0.3 to 0.0.5 · renumber song · "
-              "cd Thriller · cd .. · ls · move 0.0.3 after 0.0.7 · fade 3 0.0.3 thru 0.0.5 · add USTs to Towers · remove USTs from Towers · "
+              "cd Thriller · cd .. · ls · open · close · move 0.0.3 after 0.0.7 · fade 3 0.0.3 thru 0.0.5 · add USTs to Towers · remove USTs from Towers · "
               "note Wait for the bow · needswork · timecode 00:01:23:10 · called at 1:02.5 · "
               "sub of 4 · inline · detach [list] · convert [apply] · undo — Tab completes every word "
               "(again: the next), ↑ recalls");
@@ -223,7 +223,17 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
         add("ls", "navigate", "ls [<path>]",
             "Lists what is where the line is: cue lists, songs, cues and their hits, a cue's layers and what they play. "
             "Click one to have its line. Or what is in the place named; nothing is selected.",
-            { "ls", "ls ..", "ls /" }, { "cd", "pwd" });
+            { "ls", "ls ..", "ls /" }, { "cd", "open", "pwd" });
+        add("open", "navigate", "open [<path>]",
+            "Opens a row of the tree, one level down: a production shows its cue lists, a list its songs, a song its "
+            "cues, a cue its layers (its page lists them too). Alone it opens what the prompt ends in; a name or a "
+            "number after it goes there first. A dot is the same: . or . 1.0.2. It only shows rows: nothing on stage "
+            "changes.",
+            { "open", "open .." }, { "close", "cd", "ls" });
+        add("close", "navigate", "close [<path>]",
+            "Closes the row that the prompt ends in, or the one named: open the other way. On a layer it closes the "
+            "layer's cue.",
+            { "close", "close .." }, { "open", "cd", "ls" });
         add("pwd", "navigate", "pwd", "Says where the line is, whole: the prompt cuts a long one short.", { "pwd" }, { "cd", "ls" });
         add("cue", "navigate", "cue <cue> [\"name\"] [track|block|cueonly|default] [base] | "
                                 "cue + [\"name\"] [track|block|cueonly|default] [base] | "
@@ -679,7 +689,7 @@ bool ShowTreeCommand::showTreeOnlyWord(const QString &word)
     // `set`, the attribute words, `layer`, `undo`, `redo` and `help` are
     // not here: they mean something in Build.
     static const QStringList only {
-        "cd", "ls", "pwd", "song", "production", "main", "sub", "inline", "follow", "subgo", "subend", "hold", "link", "loop", "fade", "curve", "delay", "section", "list", "cue", "track", "block", "cueonly", "cue-only",
+        "cd", "ls", "pwd", "open", "close", "song", "production", "main", "sub", "inline", "follow", "subgo", "subend", "hold", "link", "loop", "fade", "curve", "delay", "section", "list", "cue", "track", "block", "cueonly", "cue-only",
         "default", "base", "release", "untrack", "update", "skip", "unskip", "mib", "nomib", "allowmib", "textcolour", "textcolor", "include",
         "timeline",
         "record", "dup", "copy", "replace", "swap", "paste", "cut", "reusable", "use", "unlink", "detach", "convert", "hit", "look",
@@ -1976,7 +1986,8 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         res.message = what.isEmpty() ? tr("help: every word (Esc closes)") : tr("help %1").arg(what);
         return res;
     }
-    // cd, ls, pwd: where the line is. `..` and `/Fall` are a cd's too.
+    // cd, ls, pwd, open, close: where the line is. `..` and `/Fall` are a
+    // cd's too, `.` is an open's.
     if (context.build == nullptr && runPath(line, context, &res))
         return res;
     if (levelGate())
@@ -7639,9 +7650,12 @@ ShowTreeCommand::Failure ShowTreeCommand::classifyFailure(const QString &line, c
     if (context.build == nullptr && pathStart(line, &path) >= 0)
     {
         // A place that isn't there: never language, whatever it is called.
+        // But "open the curtain" is no place's name: it reads as it does.
         f.kind = Failure::Typo;
         f.fix = pathFix(line, context);
-        return f;
+        if (!f.fix.isEmpty() || (path != QLatin1String("open") && path != QLatin1String("close")))
+            return f;
+        f = Failure();
     }
     QString text = line.trimmed();
     if (text.endsWith(QLatin1Char('?')))

@@ -1226,7 +1226,11 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
                 }
                 numberTyped = numberTyped || here;
             }
-            const int fit = number ? 0 : fits(c.name);
+            int fit = number ? 0 : fits(c.name);
+            // A cue by its name; its number goes in the line.
+            const Cue *cue = fit < 0 && c.kind == CueChoice ? m_st->cue(c.id) : nullptr;
+            if (cue != nullptr && !cue->name.isEmpty())
+                fit = fits(way.name.chopped(way.last.length()) + cue->name);
             if (fit < 0 || have.contains(c.name.toLower()))
                 continue;
             have.insert(c.name.toLower());
@@ -1689,7 +1693,8 @@ ShowTreeCommand::Offer ShowTreeCommand::offerPath(const QString &line, int from,
         o = offerAt(head, typedPath, context, show, Anywhere);
     // `..` and `/Fall` stay as they were typed, with no word before them.
     o.head = line.left(from);
-    if (line.left(from).trimmed().compare(word, Qt::CaseInsensitive) == 0)
+    const QString before = line.left(from).trimmed();
+    if (before.compare(word, Qt::CaseInsensitive) == 0 || before == QLatin1String("."))
         o.head = line.left(from) + QLatin1Char(' ');
     return o;
 }

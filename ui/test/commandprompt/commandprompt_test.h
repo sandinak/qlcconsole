@@ -53,6 +53,11 @@ private slots:
     void aRowClickedIntoACd();
     /** "copy to X" copies the row clicked; a row clicked is where a copy goes. */
     void aCopyFromTheRowClicked();
+    /** `.` and `open` open the row, one level; `close` folds it. */
+    void openShowsWhatIsBelow();
+    /** A cue's layers, in the tree and on its page: for that cue only. */
+    void openShowsACuesLayers();
+    void openAfterStopAllPlaysNothing();
     void shots();
 
 private:

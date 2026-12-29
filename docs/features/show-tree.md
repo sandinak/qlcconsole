@@ -2886,6 +2886,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 |---|---|
 | `cd Fall/Set 1/Thriller` · `cd thriller` · `cd 1.0.2` · `cd Towers` · `cd ..` · `cd /` · `cd -` · `cd` | Goes to a production, a cue list, a song, a cue or its layer, by its path, its name or its number; one up; to the top; back where you were; to the main list ([Where the line is](#where-the-line-is)) |
 | `ls` · `ls ..` · `pwd` | What is there: its songs, its cues, a cue's layers; click one to go to it. `pwd` says the whole path |
+| `.` · `open` · `open 1.0.2` · `. Thriller` · `close` | [Opens the row in the tree](#where-the-line-is), one level down: a cue shows its layers. `close` shuts it |
 | `production "Corporate Gig"` | Selects that production, or makes it |
 | `production "Corporate Gig" current` · `production current` · `production none` | Makes it (or the selected one) the **current production**, or none |
 | `production rename "Spring Gala"` · `production "Fall" rename "Spring"` | The selected production's name, or that one's |
@@ -3037,19 +3038,32 @@ name by its number is another.
 | `cd Thriller` | To it from anywhere, if only one place has that name. If two have, it says both paths and stays where it is |
 | `cd 1` | In a list: to its song 1. In a song, or a cue of it: to that song's cue 1, as `cue 1` does (no such cue: to song 1) |
 | `cd 1.0.2` · `cd 2 thru 4` | To that cue, or those |
+| `cd Verse` | To the cue of that name: this song's, else this list's, else any. A song or a list called that comes first; two cues of the name in one place, and it says both |
 | `cd Towers` · `cd H1` | In a cue: to its layer on the Towers, to its hit |
 | `cd ..` · `cd ../..` · `..` | One up, from a cue to its song; two up |
 | `cd /` · `cd /Fall` | To the top; from the top down |
 | `cd` | To the production's main list |
 | `cd -` | Back where the last `cd` or `song` left from, the same cues selected |
+| `.` or `open` | Stays, and opens it: what is below shows in the tree |
+| `. 1.0.2` or `open 1.0.2` | To that cue, opened |
 | `song Thriller` · `song 1` | To that song of the list you are in, from anywhere in it |
+
+**`.` opens what the prompt ends in**, one level down, as the arrow beside
+the row does: a production shows its cue lists, a list its songs, a song its
+cues, a cue its layers and hits. On a cue, the **Layers** line on its page
+opens too, for that cue only: the next cue's is as you left it. `open` is the
+same word written out, and either takes a name, a number or a path. **`close`**
+shuts it again; on a layer it shuts the layer's cue, and `close Thriller` in a
+cue of Thriller leaves the song selected. They only show and hide rows. Going
+to another cue, `. 1.0.2`, selects it, so in Design the preview follows as
+with a click; after **STOP ALL** the stage stays off.
 
 `ls` lists what is there with links to click (the sets of a production, the
 songs of a set, the cues of a song, a cue's layers and what each plays),
-`ls Set 2` what is in there, and `pwd` says the whole path. After `cd ` and
-`ls `, **Tab** lists the places, one level at a time, then the cues and
-layers near; a click on a row puts it in. A name with a `/` in it works as it
-is: `cd AC/DC`.
+`ls Set 2` what is in there, and `pwd` says the whole path. After `cd `,
+`ls ` and `open `, **Tab** lists the places, one level at a time, then the
+cues and layers near; a click on a row puts it in. A name with a `/` in it
+works as it is: `cd AC/DC`.
 
 **A cue's short number means this song's.** In Thriller, song 1:
 

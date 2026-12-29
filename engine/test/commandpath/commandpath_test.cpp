@@ -32,6 +32,14 @@
 using namespace ShowTree;
 using Cmd = ShowTreeCommand;
 
+QString CommandPath_Test::tree() const
+{
+    QString xml;
+    QXmlStreamWriter out(&xml);
+    m_st->saveXML(&out);
+    return xml.remove(QRegularExpression("NextId=\"\\d+\""));     // counts on through an undo
+}
+
 /* /Fall/Set 1: Preshow (0), Thriller (1), AC/DC (2), 3 with no name.
    /Fall/Set 2: Encore (1). /Spring/Songs: another Encore (1). */
 void CommandPath_Test::init()
@@ -98,6 +106,15 @@ QString CommandPath_Test::cueHere() const
 {
     const CueList *l = m_st->listOfCue(m_ctx.cue);
     return l == nullptr ? QString() : m_st->cueNumber(*l, l->indexOf(m_ctx.cue));
+}
+
+/* Thriller: Verse, Chorus and one called as a song is; AC/DC: another Chorus. */
+void CommandPath_Test::nameCues()
+{
+    const QList<QPair<QString, QString>> names { { "1.0.2", "Verse" }, { "1.1.3", "Chorus" }, { "1.2.5", "Preshow" },
+                                                 { "2.0.1", "Big Finish" }, { "2.0.7", "Chorus" } };
+    for (const auto &n : names)
+        QVERIFY(m_st->renameNode(cueOf(n.first), n.second));
 }
 
 quint32 CommandPath_Test::layerOn(const QString &number, const QString &group, const QString &name)
@@ -292,6 +309,20 @@ void CommandPath_Test::cdGoesToACue_data()
     QTest::newRow("a list's hit") << set1 << "cd Clap" << set1 + "/Clap";
     QTest::newRow("up from a list's hit") << set1 + "/Clap" << "cd .." << set1;
     QTest::newRow("a show's hit") << "/Fall" << "cd Hits/Blackout" << "/Fall/Hits/Blackout";
+    // By its name: this song's, else this list's, else any. A place comes first.
+    QTest::newRow("a cue, by its name") << thriller << "cd verse" << cue;
+    QTest::newRow("a cue, by its name, from a cue") << thriller + "/1.2.5" << "cd Verse" << cue;
+    QTest::newRow("a cue, by its name, from a layer") << towers << "cd Big Finish" << acdc + "/2.0.1";
+    QTest::newRow("its own song's of two") << acdc << "cd Chorus" << acdc + "/2.0.7";
+    QTest::newRow("a cue, by its name, from the list") << set1 << "cd Verse" << cue;
+    QTest::newRow("from another production") << "/Spring/Songs" << "cd Verse" << cue;
+    QTest::newRow("from the top") << "/" << "cd Verse" << cue;
+    QTest::newRow("a cue, by its name, down a path") << "/" << "cd Fall/Set 1/Thriller/Chorus" << thriller + "/1.1.3";
+    QTest::newRow("in quotes") << set1 << "cd \"Big Finish\"" << acdc + "/2.0.1";
+    QTest::newRow("and on, to its layer") << set1 << "cd Verse/Towers" << towers;
+    QTest::newRow("a sub-cue, by its name") << thriller << "cd turn" << thriller + "/1.0.2.1";
+    QTest::newRow("the song, not a cue called that") << thriller << "cd Preshow" << "/Fall/Set 1/Preshow";
+    QTest::newRow("that cue, down a path") << set1 << "cd Thriller/Preshow" << thriller + "/1.2.5";
     QTest::newRow("home") << towers << "cd" << set1;
     QTest::newRow("here") << towers << "cd ." << towers;
 }
@@ -308,6 +339,7 @@ void CommandPath_Test::cdGoesToACue()
     m_st->addHit(HitScope::Cue, cueOf("2.0.1"), "Bang");
     m_st->addHit(HitScope::List, m_set1, "Clap");
     m_st->addHit(HitScope::Production, m_fall, "Blackout");
+    nameCues();
     at(from);
     const QStringList before = numbers();
     const Cmd::Result r = go(line);
@@ -389,6 +421,13 @@ void CommandPath_Test::aNameThatIsntThere_data()
     QTest::newRow("two cues it could be") << "/Fall/Set 1/Thriller" << "cd 3"
         << "3 could be 1.1.3 or 1.2.3 in Thriller: type 1.3 or 2.3. For song 3 type song 3." << "";
     QTest::newRow("another song's cue, down a path") << "/" << "cd /Fall/Set 1/Thriller/2.0.1" << "is called “2.0.1”" << "";
+    // Two cues of a name, in neither's song: both, to type one.
+    QTest::newRow("two cues of one name") << "/Fall/Set 1/Preshow" << "cd Chorus"
+        << "There are 2 called “Chorus”: type /Fall/Set 1/Thriller/1.1.3 or /Fall/Set 1/AC/DC/2.0.7." << "";
+    QTest::newRow("a cue's name begun") << "/Fall/Set 1/Thriller" << "cd Ver" << "is called “Ver”" << "cd Verse";
+    QTest::newRow("a slip in a cue's name") << "/Fall/Set 2" << "open Big Finsh" << "is called “Big Finsh”" << "open Big Finish";
+    QTest::newRow("another song's cue by name, down a path") << "/Fall/Set 1" << "cd AC/DC/Verse"
+        << "Nothing in /Fall/Set 1/AC/DC is called “Verse”" << "cd /Fall/Set 1/Thriller/1.0.2";
     QTest::newRow("a layer's slip") << "/Fall/Set 1/Thriller/1.0.2" << "cd Towrs" << "is called “Towrs”" << "cd Towers";
     // In a cue, only what is in it.
     QTest::newRow("no cue in a cue") << "/Fall/Set 1" << "cd 1.0.2/1.0.1" << "is called “1.0.1”" << "";
@@ -405,6 +444,7 @@ void CommandPath_Test::aNameThatIsntThere()
     QFETCH(QString, says);
     QFETCH(QString, fix);
     layerOn("1.0.2", "Towers");
+    nameCues();
     at(from);
     const Cmd::Result r = go(line);
     QVERIFY(!r.ok);
@@ -854,6 +894,16 @@ void CommandPath_Test::tabListsPlaces()
     // Anywhere, by its name.
     QCOMPARE(completed("cd thri"), QString("cd /Fall/Set 1/Thriller "));
     QCOMPARE(names("ls "), names("cd "));
+    // A cue by its name: its number goes in the line.
+    nameCues();
+    at("/Fall/Set 1/AC/DC");
+    QCOMPARE(completed("cd Ver"), QString("cd 1.0.2 "));
+    QCOMPARE(completed(". Ver"), QString(". 1.0.2 "));
+    QCOMPARE(names("cd Cho"), QStringList({ "2.0.7", "1.1.3" }));      // this song's first
+    QCOMPARE(completed("cd ../Thriller/Cho"), QString("cd ../Thriller/1.1.3 "));
+    QCOMPARE(completed("cd Pr"), QString("cd Pr"));                 // the song, and the cue called so
+    QCOMPARE(names("cd Pr").mid(0, 2), QStringList({ "Preshow", "1.2.5" }));
+    at("/");
     // What each is, and what Tab makes runs.
     const Cmd::Offer o = m_cmd->offer("cd Fall/Set 1/", m_ctx);
     QCOMPARE(o.choices.count(), 4);
@@ -1023,12 +1073,6 @@ void CommandPath_Test::copyFromWhereItIs()
     m_st->addHit(HitScope::Cue, cueOf("1.0.2"), "Boom");
     m_st->addCueList(m_fall, "Empty", ListMode::Tracking);
     at(where);
-    auto tree = [this]() {
-        QString xml;
-        QXmlStreamWriter out(&xml);
-        m_st->saveXML(&out);
-        return xml.remove(QRegularExpression("NextId=\"\\d+\""));     // counts on through an undo
-    };
     const QString before = tree();
     const Cmd::Result r = go(line);
     const bool asks = says.startsWith('?');
@@ -1092,6 +1136,135 @@ void CommandPath_Test::tabWhereACopyGoes()
     QCOMPARE(names("copy to "), QStringList({ "Preshow", "AC/DC", "Set 2", "Songs" }));
     at("/Fall");
     QCOMPARE(names("copy to "), QStringList({ "Spring" }));
+}
+
+/****************************************************************************
+ * open, close
+ ****************************************************************************/
+
+void CommandPath_Test::openAndClose_data()
+{
+    QTest::addColumn<QString>("from");
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("rows");      // opened +, closed -, neither: empty
+    QTest::addColumn<QString>("to");        // where the line is after
+    QTest::addColumn<QString>("said");
+    const QString cue = "/Fall/Set 1/Thriller/1.0.2", song = "/Fall/Set 1/Thriller";
+    auto t = [](const char *name) -> QTestData & { return QTest::newRow(name); };
+
+    // One level down, whatever the prompt ends in.
+    t("a production") << "/Fall" << "open" << "+/Fall" << "/Fall" << "opened Fall: 2 cue lists and hits";
+    t("a production, by a dot") << "/Fall" << "." << "+/Fall" << "/Fall" << "opened Fall: 2 cue lists and hits";
+    t("a list") << "/Fall/Set 1" << "." << "+/Fall/Set 1" << "/Fall/Set 1" << "opened Set 1: 4 songs, 11 cues, 0.0.1 to 3.0.1";
+    t("a song") << song << "." << "+" + song << song << "opened Thriller: 5 cues, 1.0.1 to 1.2.5";
+    t("a cue") << cue << "." << "+" + cue << cue << "opened 1.0.2: 3 layers · 1 hit";
+    t("only what tracks in") << song + "/1.1.3" << "open" << "+" + song + "/1.1.3" << song + "/1.1.3"
+                             << "opened 1.1.3: no layers of its own · 3 carried in";
+    t("an empty cue") << song + "/1.0.1" << "open" << "" << song + "/1.0.1" << "1.0.1 has nothing below it.";
+    t("a layer with a child") << cue + "/Towers" << "." << "+" + cue + "/Towers" << cue + "/Towers" << "opened Towers: 1 child layer";
+    t("a layer") << cue + "/Cyc" << "." << "" << cue + "/Cyc" << "Cyc has nothing below it.";
+    t("the top") << "/" << "." << "+/" << "/" << "opened /: 2 productions";
+
+    // By name or number: the line goes there.
+    t("a cue from anywhere") << "/" << "open 1.0.2" << "+" + cue << cue << "opened 1.0.2: 3 layers · 1 hit";
+    t("a dot and a number") << "/Fall/Set 1/AC/DC" << ". 1.0.2" << "+" + cue << cue << "opened 1.0.2: 3 layers · 1 hit";
+    t("a short number") << song << "open 2" << "+" + cue << cue << "opened 1.0.2: 3 layers · 1 hit";
+    t("a song by name") << "/Fall" << "OPEN thriller" << "+" + song << song << "opened Thriller: 5 cues, 1.0.1 to 1.2.5";
+    t("up") << cue + "/Cyc" << "open .." << "+" + cue << cue << "opened 1.0.2: 3 layers · 1 hit";
+    t("a path") << "/Spring" << "open /Fall/Set 2" << "+/Fall/Set 2" << "/Fall/Set 2" << "opened Set 2: 1 song, 1 cue, 1.0.1";
+    t("nobody's name") << song << "open Finale" << "" << song << "";
+
+    // The way back.
+    t("close a cue") << cue << "close" << "-" + cue << cue << "closed 1.0.2";
+    t("close from a layer") << cue + "/Cyc" << "close" << "-" + cue << cue << "closed 1.0.2";
+    t("close the layer") << cue + "/Towers" << "close" << "-" + cue + "/Towers" << cue + "/Towers" << "closed Towers";
+    t("close a hit's cue") << cue + ".H1" << "close 1.0.2" << "-" + cue << cue << "closed 1.0.2";
+    t("close what it is in") << cue << "close Thriller" << "-" + song << song << "closed Thriller";
+    t("close up") << cue << "close .." << "-" + song << song << "closed Thriller";
+    t("close another") << cue << "close AC/DC" << "-/Fall/Set 1/AC/DC" << cue << "closed AC/DC";
+    t("close everything") << song << "close /" << "-/" << "/" << "closed /";
+}
+
+void CommandPath_Test::openAndClose()
+{
+    QFETCH(QString, from);
+    QFETCH(QString, line);
+    QFETCH(QString, rows);
+    QFETCH(QString, to);
+    QFETCH(QString, said);
+    const quint32 towers = layerOn("1.0.2", "Towers");
+    layerOn("1.0.2", "Cyc");
+    Target child;
+    child.fixtures << m_doc->fixtures().first()->id();
+    QVERIFY(m_st->addChildLayer(cueOf("1.0.2"), towers, child) != invalidId());
+    m_st->addHit(HitScope::Cue, cueOf("1.0.2"), "Boom");
+    at(from);
+    const QString before = tree();
+    const Cmd::Result r = go(line);
+    QCOMPARE(r.ok, !said.isEmpty());
+    if (!said.isEmpty())
+        QCOMPARE(r.message, said);
+    const QString sign = r.fold == Cmd::Result::Opened ? "+" : r.fold == Cmd::Result::Closed ? "-" : QString();
+    QCOMPARE(sign.isEmpty() ? sign : sign + m_cmd->path(r.foldAt), rows);
+    QCOMPARE(here(), to);
+    QCOMPARE(tree(), before);               // it shows, it changes nothing
+    QVERIFY(!m_st->canUndo() || m_st->undoText() != line);
+    if (to != from)
+    {
+        QVERIFY(go("cd -").ok);
+        QCOMPARE(here(), from);
+    }
+}
+
+void CommandPath_Test::aDotIsNoNumber()
+{
+    // Two dots go up, one opens; `./` and a name go there, as in a shell.
+    at("/Fall/Set 1/Thriller");
+    QVERIFY(go("./1.0.2").ok);
+    QCOMPARE(here(), QString("/Fall/Set 1/Thriller/1.0.2"));
+    const Cmd::Result up = go("..");
+    QVERIFY(up.ok && up.fold == Cmd::Result::AsItIs);
+    QCOMPARE(here(), QString("/Fall/Set 1/Thriller"));
+    QVERIFY(go("cd .").ok);
+    QCOMPARE(here(), QString("/Fall/Set 1/Thriller"));
+    // A half-typed number is none.
+    for (const char *line : { ".5", "...", ".open", "1." })
+    {
+        const Cmd::Result r = go(line);
+        QVERIFY2(!r.ok && r.fold == Cmd::Result::AsItIs, line);
+        QCOMPARE(here(), QString("/Fall/Set 1/Thriller"));
+    }
+}
+
+void CommandPath_Test::openIsNoStageWord()
+{
+    // Lights called "Close Wash" are still theirs to set.
+    at("/Fall/Set 1/Thriller/1.0.2");
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName("Close Wash");
+    m_doc->addFixtureGroup(g);
+    g->assignFixture(m_doc->fixtures().first()->id());
+    QVERIFY(go("close wash dimmer 50").ok);
+    QCOMPARE(m_st->cue(cueOf("1.0.2"))->layers.count(), 1);
+    // A curtain is not opened by it, and the line is read as what it says.
+    const Cmd::Result r = go("open the main drape slowly");
+    QVERIFY(!r.ok && r.fold == Cmd::Result::AsItIs);
+    QCOMPARE(m_cmd->classifyFailure("open the main drape slowly", m_ctx, r.unparsed).kind, Cmd::Failure::Language);
+    // A slip in a name is a place's.
+    QCOMPARE(m_cmd->suggest("open Thrillr", m_ctx), QString("open Thriller"));
+}
+
+void CommandPath_Test::tabAfterOpen()
+{
+    at("/Fall/Set 1");
+    const QStringList places = names("cd ");
+    QVERIFY(places.contains("Thriller"));
+    QCOMPARE(names("open "), places);
+    QCOMPARE(names("close "), places);
+    QCOMPARE(names(". "), places);
+    QCOMPARE(completed("open Thr"), QString("open Thriller "));
+    QCOMPARE(completed(". Thr"), QString(". Thriller "));
+    QCOMPARE(completed("clo"), QString("close "));
 }
 
 QTEST_GUILESS_MAIN(CommandPath_Test)

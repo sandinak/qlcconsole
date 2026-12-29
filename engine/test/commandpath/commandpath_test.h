@@ -80,6 +80,13 @@ private slots:
     void copyFromWhereItIs();
     void aCopyWithANewNameAsks();
     void tabWhereACopyGoes();
+    /** `open`, `close` and `.`: which rows, where the line is after, and
+     *  what it says. The rows themselves: CommandPrompt_Test. */
+    void openAndClose_data();
+    void openAndClose();
+    void aDotIsNoNumber();
+    void openIsNoStageWord();
+    void tabAfterOpen();
 
 private:
     using Cmd = ShowTreeCommand;
@@ -93,9 +100,12 @@ private:
     QString cueHere() const;
     quint32 cueOf(const QString &number) const;
     /** A new layer of cue @a number on @a group. */
+    void nameCues();
     quint32 layerOn(const QString &number, const QString &group, const QString &name = QString());
     /** The place alone, with no cue. */
     QString placeHere() const { return m_cmd->path(m_cmd->dirOf(m_ctx).place()); }
+    /** The Show Tree as it is saved, to see that a line changed nothing. */
+    QString tree() const;
     QStringList numbers() const;
     /** What Tab lists, and what it makes of the line. */
     QStringList names(const QString &line) const;

@@ -2421,6 +2421,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                 selectNode(r.context.cue);
             else if (r.wentTo || r.context.list != invalidId())
                 selectPlace(r.context);
+            foldPlace(r);
             // Its own words stand there, not a line for what it did.
             m_typedPending = false;
         });
@@ -5925,16 +5926,13 @@ void ShowTreeView::selectPlace(const ShowTreeCommand::Context &context)
         selectCues(context.cues);
     if (context.cue != invalidId() && (context.cues.count() > 1 || selectNode(context.cue)))
         return;
-    if (!context.section.isEmpty())
-        for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
-            if ((*it)->data(0, KindRole).toInt() == SectionNode && (*it)->data(0, IdRole).toUInt() == context.list
-                && (*it)->data(0, SectionRole).toString() == context.section)
-            {
-                for (QTreeWidgetItem *p = (*it)->parent(); p != nullptr; p = p->parent())
-                    p->setExpanded(true);
-                m_tree->setCurrentItem(*it, 0, kSelectOnly);
-                return;
-            }
+    if (QTreeWidgetItem *song = context.section.isEmpty() ? nullptr : songItem(context.list, context.section))
+    {
+        for (QTreeWidgetItem *p = song->parent(); p != nullptr; p = p->parent())
+            p->setExpanded(true);
+        m_tree->setCurrentItem(song, 0, kSelectOnly);
+        return;
+    }
     if (context.list != invalidId() && selectNode(context.list))
         return;
     if (context.production != invalidId() && selectNode(context.production))
@@ -5943,6 +5941,55 @@ void ShowTreeView::selectPlace(const ShowTreeCommand::Context &context)
     m_tree->setCurrentItem(nullptr, 0, QItemSelectionModel::NoUpdate);
     m_tree->clearSelection();
     updatePrompt();
+}
+
+QTreeWidgetItem *ShowTreeView::songItem(quint32 list, const QString &song) const
+{
+    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+        if ((*it)->data(0, KindRole).toInt() == SectionNode && (*it)->data(0, IdRole).toUInt() == list
+            && (*it)->data(0, SectionRole).toString() == song)
+            return *it;
+    return nullptr;
+}
+
+void ShowTreeView::foldPlace(const ShowTreeCommand::Result &r)
+{
+    if (r.fold == ShowTreeCommand::Result::AsItIs)
+        return;
+    const bool open = r.fold == ShowTreeCommand::Result::Opened;
+    const ShowTreeCommand::Dir &at = r.foldAt;
+    QList<QTreeWidgetItem *> rows;
+    if (at.isTop())
+        for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+            rows << m_tree->topLevelItem(i);
+    else if (!at.layers.isEmpty())
+        for (const QPair<quint32, quint32> &l : at.layers)
+            rows << findItem(l.second, l.first);
+    else if (!at.cues.isEmpty())
+        for (quint32 id : at.cues)
+            rows << findItem(id, invalidId());
+    else
+        rows << (!at.song.isEmpty() ? songItem(at.list, at.song)
+                                    : findItem(at.list != invalidId() ? at.list : at.production, invalidId()));
+    rows.removeAll(nullptr);
+    // The top opens nothing: its rows show already.
+    for (QTreeWidgetItem *row : std::as_const(rows))
+        if (!open || !at.isTop())
+            row->setExpanded(open);
+    saveExpanded();
+    if (!rows.isEmpty() && !at.isTop())
+    {
+        // As much of what opened as there is room for, and the row itself.
+        if (open && rows.first()->childCount() > 0)
+            m_tree->scrollToItem(rows.first()->child(rows.first()->childCount() - 1));
+        m_tree->scrollToItem(rows.first());
+    }
+    if (at.layers.isEmpty() && at.cues.count() == 1 && at.cues.first() == currentCueId())
+    {
+        m_cueLayersPeek = at.cues.first();
+        m_cueLayersFold->peek(open);
+        showCueLayers();
+    }
 }
 
 void ShowTreeView::updatePrompt()
@@ -7226,6 +7273,11 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                               : tr("Carried into this cue: a drop here sets it in this cue"));
     }
     m_cueLayersFold->setCounts(LayersFold::countsOf(int(cue.layers.size()), resolved.at(index)));
+    if (m_cueLayersPeek != invalidId() && m_cueLayersPeek != cue.id)
+    {
+        m_cueLayersPeek = invalidId();
+        m_cueLayersFold->restore(m_cueStudent);
+    }
     showCueLayers();
     m_cueNext->setText(nextCueText());
     {
@@ -18066,6 +18118,20 @@ bool ShowTreeView::runCommand(const QString &line)
     // W3: `wb`: the cue (and its layer) in the Workbench, docked here.
     if (r.openWorkbench)
         return openInWorkbench(r.context.cue, r.layer);
+    // open, close: the row they went to, and what is below it.
+    if (r.fold != ShowTreeCommand::Result::AsItIs)
+    {
+        if (r.wentTo)
+        {
+            // They show rows: after Stop All, or Stop on the page, the stage
+            // stays off, as after an undo.
+            if (m_st->stopHeld() || m_previewStopped)
+                m_lastPickedCue = r.context.cues.isEmpty() ? r.context.cue : r.context.cues.first();
+            selectPlace(r.context);
+        }
+        foldPlace(r);
+        return true;
+    }
     // Where the command leaves the selection: its layer, cue or list (or,
     // acting on the layers selected, as it was).
     if (r.keepSelection)
