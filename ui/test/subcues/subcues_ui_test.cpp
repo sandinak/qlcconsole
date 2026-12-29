@@ -397,7 +397,7 @@ void SubCuesUi_Test::aLoadedSubCueIsWhatNextSays()
     tick();
     QCOMPARE(list->currentStepIndex(), 1);
     QCOMPARE(list->currentSubCueIndex(), 1);
-    QCOMPARE(App::standbySubCueText(list), QString("Sub: 2.3"));
+    QCOMPARE(App::standbySubCueText(list), QString("Sub: 2.S3"));
     QVERIFY(sc->execute({ ShowControl::SubGo, QString(), QString() }));
     tick();
     QCOMPARE(App::standbySubCueText(list), QString("Sub: (end of 2)"));
