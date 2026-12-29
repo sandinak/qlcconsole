@@ -80,7 +80,9 @@ public:
      *  layout's plain minimum says. */
     QSize minimumSizeHint() const override;
 
-    enum Page { Hazards, Crew };
+    /** What it opens on: a tab, or StageManager, the Crew tab with the stage
+     *  manager's row picked (their QR). */
+    enum Page { Hazards, Crew, StageManager };
     explicit ShowSettingsDialog(Doc *doc, QWidget *parent = nullptr, Page page = Hazards);
 
     QTabWidget *tabs() const { return m_tabs; }
@@ -92,8 +94,9 @@ public:
 
     /** Open it on @p page: every hazard surface (the footer chip, the Run
      *  tab, Fixture Properties, Show Review, Control ▸ Control Surfaces…)
-     *  opens the Hazards tab this way. The app's opener runs it (modal);
-     *  with none (tests), a dialog is shown and returned. */
+     *  opens the Hazards tab this way. The app's opener runs it (modal)
+     *  and nothing comes back: what it is to show goes in @p page. With no
+     *  opener (tests), a dialog is shown and returned. */
     static ShowSettingsDialog *openPage(Doc *doc, QWidget *parent, Page page);
     static void setOpener(const std::function<void(QWidget *, Page)> &opener);
 

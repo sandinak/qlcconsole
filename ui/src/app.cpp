@@ -3347,8 +3347,9 @@ AppSettings *App::openSettings(const QString &page, QWidget *parent)
 
 void App::openShowSettings(int page, QWidget *parent)
 {
-    const ShowSettingsDialog::Page at = page == ShowSettingsDialog::Crew ? ShowSettingsDialog::Crew
-                                                                         : ShowSettingsDialog::Hazards;
+    const ShowSettingsDialog::Page at = page == ShowSettingsDialog::StageManager ? ShowSettingsDialog::StageManager
+                                        : page == ShowSettingsDialog::Crew       ? ShowSettingsDialog::Crew
+                                                                                 : ShowSettingsDialog::Hazards;
     if (parent == nullptr)
         parent = this;
     /* Running the show: to read, beside the console -- never a modal window

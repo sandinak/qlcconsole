@@ -84,6 +84,7 @@
 #include "controlmappanel.h"
 #include "controllearndialog.h"
 #include "showsettingsdialog.h"
+#include "crewsettingspage.h"
 #include "patchinventorydialog.h"
 #include "showoperate.h"
 #include "teachingsettings.h"
@@ -1424,6 +1425,72 @@ void AppViews_Test::theWindowMenuOpensCrewCalls()
     }
     w->close();
     QTRY_VERIFY(w.isNull());
+}
+
+void AppViews_Test::theStageManagersViewOpensOnTheirRow()
+{
+    // More stations than the list shows at once: their row is the last.
+    CrewCalls *crew = m_app->doc()->crewCalls();
+    const int before = crew->stations().count();
+    for (int i = 0; i < 14; ++i)
+        QVERIFY(crew->addStation(QString("Deck %1").arg(i + 1)) != 0);
+    QCOMPARE(crew->stations().count(), before + 14);
+    for (QAction *a : m_app->menuBar()->findChild<QMenu *>("windowMenu")->actions())
+        if (a->objectName() == "windowCrewCalls")
+            a->trigger();
+    QPointer<CrewCallsWindow> w = m_app->findChild<CrewCallsWindow *>();
+    QVERIFY(w != nullptr);
+
+    // What the window that opened has picked, and whether it can be seen.
+    QString picked;
+    bool seen = false;
+    int tab = -1;
+    auto look = [&](ShowSettingsDialog *d) {
+        QListWidget *list = d->crewPage()->stationList();
+        tab = d->tabs()->currentIndex();
+        picked = list->currentItem() != nullptr ? list->currentItem()->text() : QString();
+        seen = list->currentItem() != nullptr
+               && list->viewport()->rect().contains(list->visualItemRect(list->currentItem()));
+    };
+    auto press = [&](const char *button) {
+        picked.clear();
+        seen = false;
+        tab = -1;
+        if (m_app->doc()->mode() == Doc::Design)    // it waits there for OK
+            QTimer::singleShot(100, m_app, [&]() {
+                if (ShowSettingsDialog *d = qobject_cast<ShowSettingsDialog *>(QApplication::activeModalWidget()))
+                {
+                    look(d);
+                    d->reject();
+                }
+            });
+        w->findChild<QPushButton *>(button)->click();
+        if (m_app->doc()->mode() == Doc::Design)
+            return;
+        if (ShowSettingsDialog *d = m_app->findChild<ShowSettingsDialog *>())
+        {
+            QCoreApplication::processEvents();
+            look(d);
+            delete d;
+        }
+    };
+    press("crewCallsManager");
+    QCOMPARE(tab, int(ShowSettingsDialog::Crew));
+    QVERIFY2(picked.startsWith("Stage manager"), qPrintable(picked));
+    QVERIFY(seen);
+    // The button for the crew itself opens on the first of them, as before.
+    press("crewCallsStations");
+    QCOMPARE(tab, int(ShowSettingsDialog::Crew));
+    QVERIFY2(picked.startsWith(crew->stations().first().name), qPrintable(picked));
+
+    m_app->doc()->setMode(Doc::Operate);
+    press("crewCallsManager");
+    const QString inOperate = picked;
+    const bool seenInOperate = seen;
+    m_app->doc()->setMode(Doc::Design);
+    QVERIFY2(inOperate.startsWith("Stage manager"), qPrintable(inOperate));
+    QVERIFY(seenInOperate);
+    w->close();
 }
 
 void AppViews_Test::aShowsDefinitionsComeFromTheShowCache()

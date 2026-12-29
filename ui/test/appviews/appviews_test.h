@@ -88,6 +88,10 @@ private slots:
     /** "we should have a window or menu item for calls if we're gonna manage
      *  them": Window ▸ Crew Calls…, at every level, from any tab. */
     void theWindowMenuOpensCrewCalls();
+    /** Its Stage Manager's View… opens Hazards & Crew on the stage manager's
+     *  row in the app itself, in a show with stations, in Design and in
+     *  Operate (the walk of 8458: it was on the first station's code). */
+    void theStageManagersViewOpensOnTheirRow();
     /** Open, it is in the menu once: its own item, which brings it back out
      *  of the Dock, and not among the open windows as well. */
     void anOpenCrewCallsWindowIsInTheMenuOnce();
