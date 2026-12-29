@@ -106,7 +106,7 @@ bool ShowTreeCommand::afterCues(const QString &head, const Context &context, QSt
     const QString first = rest->section(QLatin1Char(' '), 0, 0).toLower();
     if (first == QLatin1String("look"))
         rest->prepend(QStringLiteral("cue "));
-    else if (!attributeKey(first).isEmpty() && !startsWithTarget(*rest))
+    else if ((!attributeKey(first).isEmpty() || isLevelStep(first)) && !startsWithTarget(*rest))
         rest->prepend(QStringLiteral("cue look "));
     return true;
 }
@@ -160,7 +160,7 @@ bool ShowTreeCommand::runOnCues(const QString &line, const Context &context, Res
     const QString first = rest.section(QLatin1Char(' '), 0, 0).toLower();
     if (first == QLatin1String("look"))
         rest.prepend(QStringLiteral("cue "));       // cue 1 thru 3 look colour Blue
-    else if (!attributeKey(first).isEmpty() && !startsWithTarget(rest))
+    else if ((!attributeKey(first).isEmpty() || isLevelStep(first)) && !startsWithTarget(rest))
         rest.prepend(QStringLiteral("cue look "));  // cue 1 thru 3 colour Blue
     else if (word(first) != nullptr && !severalCuesWords().contains(first) && !startsWithTarget(rest))
     {

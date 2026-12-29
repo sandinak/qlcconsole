@@ -307,6 +307,7 @@ add_library(${module_name}
     commandkeys.cpp commandkeys.h
     commandmessage.cpp commandmessage.h
     commandprompt.cpp commandprompt.h
+    commandpaste.cpp
     workbenchcommand.cpp workbenchcommand.h
     splitterhandles.cpp splitterhandles.h
     workbench.cpp workbench.h workbenchencoders.cpp

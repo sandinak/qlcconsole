@@ -109,6 +109,24 @@ private slots:
     void whatIsWrongIsSaid_data();
     void whatIsWrongIsSaid();
 
+    /** at 50, full, out, +10: as other desks have them. */
+    void levelsAsOnOtherDesks_data();
+    void levelsAsOnOtherDesks();
+    void aNamedLevelWins();
+    void levelsUpOverARange();
+    void noLevelToChange_data();
+    void noLevelToChange();
+    void atInAName();
+    /** fade 3/5: in 3, out 5. */
+    void inAndOutWithASlash();
+    /** time, rm, cp: our line is offered, and it runs. */
+    void wordsOfOtherSystems_data();
+    void wordsOfOtherSystems();
+    /** go, stop: no command plays or stops the show. */
+    void playIsNotTyped_data();
+    void playIsNotTyped();
+    void aNameBeforeAnotherSystemsWord();
+
 private:
     using Cmd = ShowTreeCommand;
 
@@ -119,6 +137,8 @@ private:
     QString here() const { return m_cmd->path(m_cmd->dirOf(m_ctx)); }
     /** The number of the cue selected; empty: none. */
     QString cueHere() const;
+    /** The level @a group plays at in the cue, in percent; -1: none. */
+    int levelOf(const QString &number, const QString &group) const;
     quint32 cueOf(const QString &number) const;
     /** A new layer of cue @a number on @a group. */
     void nameCues();

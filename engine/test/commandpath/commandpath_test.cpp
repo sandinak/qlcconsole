@@ -1574,4 +1574,216 @@ void CommandPath_Test::whatIsWrongIsSaid()
     QCOMPARE(m_doc->palettes().count(), 1);
 }
 
+/****************************************************************************
+ * Words of other systems
+ ****************************************************************************/
+
+int CommandPath_Test::levelOf(const QString &number, const QString &group) const
+{
+    Target t;
+    for (const FixtureGroup *g : m_doc->fixtureGroups())
+        if (g->name() == group)
+            t.groups << g->id();
+    const CueList *l = m_st->cueList(m_set1);
+    const ResolvedCue cue = m_st->resolved(*l).at(indexOfNumber(*l, number));
+    const ResolvedLayer *layer = cue.layer(t);
+    const Look look = layer == nullptr ? Look() : layer->values.value(KeyDimmer).look;
+    const QLCPalette *p = look.palettes.isEmpty() ? nullptr : m_doc->palette(look.palettes.first());
+    return p == nullptr ? -1 : qRound(p->intValue1() * 100.0 / 255.0);
+}
+
+void CommandPath_Test::levelsAsOnOtherDesks_data()
+{
+    QTest::addColumn<QStringList>("lines");
+    QTest::addColumn<int>("level");
+    auto row = [](const char *name, const QStringList &lines, int level) { QTest::newRow(name) << lines << level; };
+    row("at", { "Towers at 50" }, 50);
+    row("at one figure is that percent", { "Towers at 5" }, 5);
+    row("@", { "Towers @ 40" }, 40);
+    row("@ against it", { "Towers @40" }, 40);
+    row("full", { "Towers full" }, 100);
+    row("at full", { "Towers at full" }, 100);
+    row("dimmer full", { "Towers dimmer full" }, 100);
+    row("out", { "Towers out" }, 0);
+    row("capitals", { "Towers Full" }, 100);
+    row("a layer selected", { "Towers dimmer 20", "at 60" }, 60);
+    row("a layer selected, full", { "Towers dimmer 20", "full" }, 100);
+    row("up", { "Towers dimmer 50", "Towers +10" }, 60);
+    row("down", { "Towers dimmer 50", "Towers -10" }, 40);
+    row("up, with at", { "Towers dimmer 50", "Towers at +10" }, 60);
+    row("up, the layer selected", { "Towers dimmer 50", "+10" }, 60);
+    row("no more than full", { "Towers dimmer 95", "Towers +10" }, 100);
+    row("no less than out", { "Towers dimmer 5", "Towers -10" }, 0);
+    row("by a cue's number", { "Towers dimmer 50", "cue 1.0.2 Towers at 30" }, 30);
+    row("with more after it", { "Towers full colour Blue" }, 100);
+    row("and the fade", { "Towers at 50 fade 3/5" }, 50);
+}
+
+void CommandPath_Test::levelsAsOnOtherDesks()
+{
+    QFETCH(QStringList, lines);
+    QFETCH(int, level);
+    at("/Fall/Set 1/Thriller");
+    QVERIFY(go("cue 1.0.2").ok);
+    for (const QString &line : lines)
+    {
+        const Cmd::Result r = go(line);
+        QVERIFY2(r.ok, qPrintable(line + ": " + r.message));
+        if (m_st->cue(m_ctx.cue)->layers.count() == 1)      // as the tab does: the layer just set
+            m_ctx.layers = { { m_ctx.cue, m_st->cue(m_ctx.cue)->layers.first().id } };
+    }
+    QCOMPARE(levelOf("1.0.2", "Towers"), level);
+}
+
+void CommandPath_Test::aNamedLevelWins()
+{
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    full->setName("Full");
+    full->setValue(230);
+    m_doc->addPalette(full);
+    at("/Fall/Set 1/Thriller");
+    QVERIFY(go("cue 1.0.2").ok);
+    QVERIFY(go("Towers full").ok);
+    QCOMPARE(levelOf("1.0.2", "Towers"), 90);
+}
+
+/* Up by 10 over a range: each cue by its own 10, a cue that tracks too. */
+void CommandPath_Test::levelsUpOverARange()
+{
+    at("/Fall/Set 1/Thriller");
+    QVERIFY(go("cue 1.0.2").ok);
+    QVERIFY(go("Towers dimmer 50").ok);
+    QVERIFY(go("cue 1.2.3").ok);
+    QVERIFY(go("Towers dimmer 70").ok);
+    QVERIFY(go("cue 1.0.2").ok);
+    const Cmd::Result r = go("cue 1.0.2 thru 1.2.5 Towers +10");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(levelOf("1.0.2", "Towers"), 60);
+    QCOMPARE(levelOf("1.1.3", "Towers"), 60);
+    QCOMPARE(levelOf("1.2.3", "Towers"), 80);
+    QCOMPARE(levelOf("1.2.5", "Towers"), 80);
+    QVERIFY(go("undo").ok);
+    QCOMPARE(levelOf("1.0.2", "Towers"), 50);
+    QCOMPARE(levelOf("1.2.5", "Towers"), 70);
+}
+
+void CommandPath_Test::noLevelToChange_data()
+{
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("says");
+    QTest::newRow("no level there") << "Cyc +10" << "has no level in this cue to change by +10";
+    QTest::newRow("which lights") << "full" << "Say which lights: Towers full.";
+    QTest::newRow("over 100") << "Towers at 150" << "A level is 0 to 100, not 150.";
+    QTest::newRow("update") << "update Towers dimmer +10" << "type the level";
+}
+
+void CommandPath_Test::noLevelToChange()
+{
+    QFETCH(QString, line);
+    QFETCH(QString, says);
+    layerOn("1.0.2", "Cyc");
+    at("/Fall/Set 1/Thriller");
+    QVERIFY(go("cue 1.0.2").ok);
+    const QString before = tree();
+    const Cmd::Result r = go(line);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains(says), qPrintable(r.message));
+    QCOMPARE(tree(), before);
+}
+
+/* "at" in a name is a word of the name. */
+void CommandPath_Test::atInAName()
+{
+    at("/Fall/Set 1/Thriller");
+    QVERIFY(go("cue 1.0.2").ok);
+    QVERIFY(go("cue 1.0.2 Meet at 8").ok);
+    QCOMPARE(m_st->cue(cueOf("1.0.2"))->name, QString("Meet at 8"));
+}
+
+void CommandPath_Test::inAndOutWithASlash()
+{
+    at("/Fall/Set 1/Thriller");
+    QVERIFY(go("cue 1.0.2").ok);
+    const Cmd::Result r = go("fade 3/5.5");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(m_st->cue(cueOf("1.0.2"))->fadeIn, uint(3000));
+    QCOMPARE(m_st->cue(cueOf("1.0.2"))->fadeOut, uint(5500));
+    QVERIFY(go("cue 1.1.3 fade 2/4").ok);
+    QCOMPARE(m_st->cue(cueOf("1.1.3"))->fadeIn, uint(2000));
+    QCOMPARE(m_st->cue(cueOf("1.1.3"))->fadeOut, uint(4000));
+    QVERIFY(go("cue 1.0.2").ok);
+    QVERIFY(go("Towers at 50 fade 1/2").ok);
+    const Look *look = m_st->cue(cueOf("1.0.2"))->layers.first().look(KeyDimmer);
+    QVERIFY(look != nullptr);
+    QCOMPARE(look->fadeIn, 1000);
+    QCOMPARE(look->fadeOut, 2000);
+}
+
+void CommandPath_Test::wordsOfOtherSystems_data()
+{
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("offer");
+    auto row = [](const char *line, const char *offer) { QTest::newRow(line) << line << offer; };
+    row("time 3", "fade 3");
+    row("time 3/5", "fade 3/5");
+    row("label Hero", "rename Hero");
+    row("label cue 1.1.3 Hero", "cue 1.1.3 rename Hero");
+    row("cue 1.1.3 time 3", "cue 1.1.3 fade 3");
+    row("cue 1.1.3 label Hero", "cue 1.1.3 rename Hero");
+    row("rm 1.1.3", "delete 1.1.3");
+    row("rm -rf 1.1.3", "delete 1.1.3");
+    row("del", "delete");
+    row("erase 1.1.3 thru 1.2.3", "delete 1.1.3 thru 1.2.3");
+    row("cp 1.0.2 1.0.9", "copy 1.0.2 to 1.0.9");
+    row("mv 1.0.2 1.1.3", "move 1.0.2 after 1.1.3");
+    row("dir", "ls");
+    row("goto 1.1.3", "cue 1.1.3");
+    row("jump 1.1.3", "cue 1.1.3");
+    row("go 1.1.3", "cue 1.1.3");
+    row("goto Preshow", "cd Preshow");
+}
+
+void CommandPath_Test::wordsOfOtherSystems()
+{
+    QFETCH(QString, line);
+    QFETCH(QString, offer);
+    at("/Fall/Set 1/Thriller");
+    QVERIFY(go("cue 1.0.2").ok);
+    const QString before = tree();
+    const Cmd::Result r = go(line);
+    QVERIFY2(!r.ok && r.question.isEmpty(), qPrintable(r.message));
+    QCOMPARE(r.offer, offer);
+    QCOMPARE(tree(), before);
+    const Cmd::Result ours = go(offer);
+    QVERIFY2(ours.ok, qPrintable(ours.message));
+}
+
+void CommandPath_Test::playIsNotTyped_data()
+{
+    QTest::addColumn<QString>("line");
+    for (const char *line : { "go", "stop", "stop all", "back", "blackout" })
+        QTest::newRow(line) << line;
+}
+
+void CommandPath_Test::playIsNotTyped()
+{
+    QFETCH(QString, line);
+    at("/Fall/Set 1/Thriller");
+    QVERIFY(go("cue 1.0.2").ok);
+    const Cmd::Result r = go(line);
+    QVERIFY(!r.ok && r.offer.isEmpty());
+    QVERIFY2(r.message.startsWith("What plays is run with its button or key"), qPrintable(r.message));
+}
+
+/* The show's own names come first. */
+void CommandPath_Test::aNameBeforeAnotherSystemsWord()
+{
+    m_doc->fixtureGroups().first()->setName("Back");
+    at("/Fall/Set 1/Thriller");
+    QVERIFY(go("cue 1.0.2").ok);
+    const Cmd::Result r = go("Back at 50");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(levelOf("1.0.2", "Back"), 50);
+}
+
 QTEST_GUILESS_MAIN(CommandPath_Test)

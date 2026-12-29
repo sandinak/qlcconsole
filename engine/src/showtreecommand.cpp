@@ -330,8 +330,11 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "exactly it is reused, else one is made, named as yours are).",
             { "Towers colour Blue", "Steps colour #33aa55", "Steps colour L201", "USTs colour 3200K" }, { "dimmer", "none" }, { "color" }, true);
         add("dimmer", "looks", "<groups> dimmer <palette> | <0-100>[%] | none | clear",
-            "The Dimmer look: a palette by name, or a level (reused, or a palette made for it).",
-            { "Towers dimmer 45", "Towers dimmer Full" }, { "colour" }, { "dim", "level" }, true);
+            "The Dimmer look: a palette by name, or a level (reused, or a palette made for it). As on other desks: at "
+            "50 is dimmer 50 (at 5 is 5%), full is 100 and out is 0. +10 and -10 change the level that each light plays in "
+            "the cue, and keep the new one.",
+            { "Towers dimmer 45", "Towers dimmer Full", "Towers at 50", "Towers full", "Towers out" }, { "colour" },
+            { "dim", "level", "at", "@" }, true);
         add("position", "looks", "<groups> position <palette> | none | clear",
             "The Position look: a Pan/Tilt or Aim palette by name.",
             { "Towers position Aim DS-Edge" }, { "aim" }, { "pos" }, true);
@@ -741,6 +744,45 @@ QStringList ShowTreeCommand::attributeWords()
     return out;
 }
 
+/** A level with no word for it: full, out, +10, -10. */
+static bool isBareLevel(const QString &word)
+{
+    static const QRegularExpression level(QStringLiteral("^(full|out|[+-]\\d{1,3}%?)$"), QRegularExpression::CaseInsensitiveOption);
+    return level.match(word).hasMatch();
+}
+
+bool ShowTreeCommand::isLevelStep(const QString &word)
+{
+    return isBareLevel(word) && !word.at(0).isLetter();
+}
+
+/** "3/5", as two times are typed elsewhere: 3 in, 5 out. */
+static bool twoTimes(const QString &word, double *in, double *out)
+{
+    static const QRegularExpression times(QStringLiteral("^(\\d+(?:\\.\\d+)?)/(\\d+(?:\\.\\d+)?)$"));
+    const QRegularExpressionMatch m = times.match(word);
+    if (!m.hasMatch())
+        return false;
+    *in = m.captured(1).toDouble();
+    *out = m.captured(2).toDouble();
+    return true;
+}
+
+/** @a line with the @ of "@50" a word of its own. */
+static QString atApart(const QString &line)
+{
+    static const QRegularExpression at(QStringLiteral("(^|\\s)@(?=[\\d+-])"));
+    QString out;
+    const QStringList parts = line.split(QLatin1Char('"'));     // every other one is in quotes
+    for (int i = 0; i < parts.count(); ++i)
+    {
+        if (i > 0)
+            out += QLatin1Char('"');
+        out += i % 2 == 0 ? QString(parts.at(i)).replace(at, QStringLiteral("\\1@ ")) : parts.at(i);
+    }
+    return out;
+}
+
 /** A look's own timing, typed right after it. */
 static bool isTimingWord(const QString &word)
 {
@@ -785,7 +827,8 @@ QString ShowTreeCommand::attributeKey(const QString &word)
     const QString w = word.toLower();
     if (w == QLatin1String("colour") || w == QLatin1String("color"))
         return KeyColour;
-    if (w == QLatin1String("dimmer") || w == QLatin1String("dim") || w == QLatin1String("level"))
+    if (w == QLatin1String("dimmer") || w == QLatin1String("dim") || w == QLatin1String("level")
+        || w == QLatin1String("at") || w == QLatin1String("@"))
         return KeyDimmer;
     if (w == QLatin1String("position") || w == QLatin1String("pos") || w == QLatin1String("aim"))
         return KeyPosition;
@@ -1763,8 +1806,8 @@ int ShowTreeCommand::lookAt(const QString &text) const
         const int at = r.i;
         const QString kw = r.word();
         const QString key = attributeKey(kw);
-        if (key.isEmpty() || r.atEnd())
-            continue;
+        if (key.isEmpty() || r.atEnd() || (at > 0 && kw.compare(QLatin1String("at"), Qt::CaseInsensitive) == 0))
+            continue;                               // "Meet at 8" is a name
         const QString next = r.peek().toLower();
         if (next == QLatin1String("none") || next == QLatin1String("off") || next == QLatin1String("clear")
             || next.startsWith(QLatin1Char('#')) || next.startsWith(QLatin1Char('"')))
@@ -1800,7 +1843,7 @@ bool ShowTreeCommand::readsAsLook(const QString &name) const
     bool any = false;
     while (!r.name(lights).isEmpty())
         any = true;
-    static const QRegularExpression level(QStringLiteral("^\\d{1,3}%?$"));
+    static const QRegularExpression level(QStringLiteral("^(\\d{1,3}%?|at|@)$"), QRegularExpression::CaseInsensitiveOption);
     return any && !r.atEnd() && (level.match(r.peek()).hasMatch() || !r.name(allPaletteNames()).isEmpty());
 }
 
@@ -1822,7 +1865,7 @@ bool ShowTreeCommand::readsAsCommand(const QString &name) const
                 return true;
         return false;
     }
-    static const QRegularExpression number(QStringLiteral("^\\d+(\\.\\d+)*$"));
+    static const QRegularExpression number(QStringLiteral("^\\d+([./]\\d+)*$"));
     if (QStringList({ "fade", "curve", "delay", "hold", "follow", "link", "loop", "skip", "unskip", "include", "thru" }).contains(first)
         && number.match(rest.section(QLatin1Char(' '), -1)).hasMatch())
         return true;
@@ -1916,6 +1959,10 @@ ShowTreeCommand::Result ShowTreeCommand::run(const QString &line, const Context 
         }
     }
 
+    // Another system's word: ours, to run with Enter.
+    if (Result other; context.build == nullptr && otherWord(line, context, &other))
+        return other;
+
     // The numbers in it are read where it was typed, whatever it selects on
     // its way.
     Context here = inNumbers(line, context);
@@ -1986,7 +2033,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     Result res;
     res.context = context;
     Reader r;
-    r.src = line.trimmed();
+    r.src = atApart(line.trimmed());
     if (r.src.isEmpty())
     {
         res.message = tr("Type a command; Tab completes names.");
@@ -2549,6 +2596,78 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         return m_st->addLayer(ctx.cue, t);
     };
 
+    // A typed level's palette: the one that plays exactly that, else a new
+    // named one (D11/D21 as changed 2026-10-17): adjusting it later adjusts
+    // every cue that uses it.
+    auto levelPalette = [&](int percent) -> quint32 {
+        const QVariantList v { qRound(percent * 255.0 / 100.0) };
+        const QString typed = QStringLiteral("Dimmer:%1").arg(percent);
+        quint32 pid = typedHere.value(typed, QLCPalette::invalidId());
+        if (pid == QLCPalette::invalidId())
+            pid = m_st->findPalette(QLCPalette::Dimmer, v, ctx.list, ctx.recentPalettes);
+        if (pid == QLCPalette::invalidId())
+        {
+            pid = m_st->createNamedPalette(QLCPalette::Dimmer, v);
+            madeNew << pid;
+        }
+        typedHere.insert(typed, pid);
+        valuePalettes << pid;
+        return pid;
+    };
+    // +10, -10 on @a layers of the cue (none: the cue's own level): from what
+    // each played before this line, so that a range raises every cue by 10 and
+    // not a cue that tracks by 20. A level is what is kept, never the step.
+    QHash<quint32, QList<ResolvedCue>> played;
+    auto stepLevel = [&](int by, const QList<quint32> &layers) -> QString {
+        const CueList *now = m_st->cueList(ctx.list);
+        const int at = now == nullptr ? -1 : now->indexOf(ctx.cue);
+        if (at < 0)
+            return tr("Select a cue first.");
+        if (!played.contains(ctx.list))
+            played.insert(ctx.list, m_st->resolved(*now));
+        const ResolvedCue was = played.value(ctx.list).at(at);
+        auto stepped = [&](const Look *look, quint32 *pid) {
+            const QLCPalette *p = look == nullptr || look->none || look->palettes.count() != 1
+                                      ? nullptr : m_doc->palette(look->palettes.first());
+            if (p == nullptr || p->type() != QLCPalette::Dimmer)
+                return false;
+            *pid = levelPalette(qBound(0, qRound(p->intValue1() * 100.0 / 255.0) + by, 100));
+            return *pid != QLCPalette::invalidId();
+        };
+        auto put = [&](const Look *own, quint32 pid) {
+            Look look = m_st->lookForPalette(pid);
+            if (own != nullptr && !own->none)       // its own times stay
+            {
+                look = *own;
+                look.palettes = { pid };
+            }
+            return look;
+        };
+        const QString none = tr("%1 has no level in this cue to change by %2: type one, dimmer 50.");
+        const QString step = (by < 0 ? QString() : QStringLiteral("+")) + QString::number(by);
+        quint32 pid = QLCPalette::invalidId();
+        if (layers.isEmpty())
+        {
+            const Look *own = m_st->cue(ctx.cue)->look(KeyDimmer);
+            if (!stepped(own, &pid))
+                return none.arg(tr("The cue itself"), step);
+            m_st->setCueLook(ctx.cue, put(own, pid));
+            return QString();
+        }
+        for (quint32 lid : layers)
+        {
+            const Layer *layer = m_st->cue(ctx.cue)->layer(lid);
+            if (layer == nullptr)
+                continue;
+            const ResolvedLayer *plays = was.layer(layer->target);
+            const Look level = plays == nullptr ? Look() : plays->values.value(KeyDimmer).look;
+            if (!stepped(&level, &pid))
+                return none.arg(m_st->targetLabel(layer->target), step);
+            m_st->setLayerLook(ctx.cue, lid, put(m_st->cue(ctx.cue)->layer(lid)->look(KeyDimmer), pid));
+        }
+        return QString();
+    };
+
     // `update`: what it changes, not in this cue but in the cue whose value
     // it plays; the cues it changed, and why not.
     QList<Target> updating;
@@ -2764,6 +2883,14 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                             return tr("fade %1 takes seconds, 0 to 600.").arg(w);
                         (w == QLatin1String("in") ? fadeIn : fadeOut) = qRound(s * 1000.0);
                     }
+                    else if (double in = 0, out = 0; twoTimes(w, &in, &out))
+                    {
+                        r.word();
+                        if (in > 600.0 || out > 600.0)
+                            return tr("A fade is 0 to 600 seconds.");
+                        fadeIn = qRound(in * 1000.0);
+                        fadeOut = qRound(out * 1000.0);
+                    }
                     else if (w.toDouble(&ok) >= 0.0 && ok)
                     {
                         const double s = r.word().toDouble();
@@ -2788,7 +2915,9 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 ++n;
                 continue;
             }
-            const QString key = attributeKey(kw);
+            if (isBareLevel(kw))
+                r.i -= int(kw.length());            // Towers full, Towers +10: the level itself
+            const QString key = isBareLevel(kw) ? KeyDimmer : attributeKey(kw);
             if (key.isEmpty())
             {
                 const QString closest = nearestWord(kw, true);
@@ -3046,6 +3175,19 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 continue;
             }
 
+            if (key == KeyDimmer && isLevelStep(r.peek()))
+            {
+                // +10: from the level each layer plays here, kept as a level.
+                const QString by = r.word();
+                if (buildMode || !updating.isEmpty() || !effect.isEmpty())
+                    return tr("%1 changes the level that lights play in a cue. Here, type the level: dimmer 50.").arg(by);
+                const QString why = stepLevel(QString(by).remove(QLatin1Char('%')).toInt(), layers);
+                if (!why.isEmpty())
+                    return why;
+                timed = key;
+                ++n;
+                continue;
+            }
             // A value: a palette by name, a level (45, 45%) or a colour (#33aa55).
             quint32 pid = QLCPalette::invalidId();
             const QString name = r.name(paletteNames(key));
@@ -3068,26 +3210,14 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 static const QRegularExpression level(QStringLiteral("^(\\d{1,3})%?$"));
                 static const QRegularExpression hex(QStringLiteral("^#[0-9a-fA-F]{6}$"));
                 const QString w = r.peek();
-                const QRegularExpressionMatch m = level.match(w);
+                const bool bare = key == KeyDimmer && isBareLevel(w);
+                const QRegularExpressionMatch m = level.match(!bare ? w : w.toLower() == QLatin1String("full") ? QStringLiteral("100")
+                                                                                                             : QStringLiteral("0"));
                 QString macroName, gelSource;
                 if (key == KeyDimmer && m.hasMatch() && m.captured(1).toInt() <= 100)
                 {
                     r.word();
-                    // The palette that plays exactly that, else a new named
-                    // one (D11/D21 as changed 2026-10-17): adjusting it later
-                    // adjusts every cue that uses it.
-                    const QVariantList v { qRound(m.captured(1).toInt() * 255.0 / 100.0) };
-                    const QString typed = QStringLiteral("Dimmer:") + w.toLower();
-                    pid = typedHere.value(typed, QLCPalette::invalidId());
-                    if (pid == QLCPalette::invalidId())
-                        pid = m_st->findPalette(QLCPalette::Dimmer, v, ctx.list, ctx.recentPalettes);
-                    if (pid == QLCPalette::invalidId())
-                    {
-                        pid = m_st->createNamedPalette(QLCPalette::Dimmer, v);
-                        madeNew << pid;
-                    }
-                    typedHere.insert(typed, pid);
-                    valuePalettes << pid;
+                    pid = levelPalette(m.captured(1).toInt());
                 }
                 else if (key == KeyColour && hex.match(w).hasMatch())
                 {
@@ -5850,7 +5980,14 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             else
                 *into = uint(qRound(v * 1000));
         };
-        if (!r.atEnd() && r.peek().toLower() != QLatin1String("in") && r.peek().toLower() != QLatin1String("out"))
+        if (double in = 0, out = 0; twoTimes(r.peek(), &in, &out))
+        {
+            r.word();
+            fadeIn = uint(qRound(in * 1000));
+            fadeOut = uint(qRound(out * 1000));
+            setIn = setOut = true;
+        }
+        else if (!r.atEnd() && r.peek().toLower() != QLatin1String("in") && r.peek().toLower() != QLatin1String("out"))
         {
             number(&fadeIn);
             fadeOut = fadeIn;
@@ -6311,7 +6448,11 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             m_st->setLayerRelease(ref.first, ref.second, on);
         res.keepSelection = true;
     }
-    else if (!attributeKey(w0).isEmpty() && (buildMode || !ctx.layers.isEmpty() || !ctx.cues.isEmpty())
+    else if (isBareLevel(w0) && !isLevelStep(w0) && !buildMode && ctx.layers.isEmpty() && !startsWithTarget(r.src))
+    {
+        error = tr("Say which lights: Towers %1.").arg(w0);
+    }
+    else if ((!attributeKey(w0).isEmpty() || isBareLevel(w0)) && (buildMode || !ctx.layers.isEmpty() || !ctx.cues.isEmpty())
              && !startsWithTarget(r.src))
     {
         // `colour Blue`, `dimmer 45`… with several layers selected: on all
@@ -7363,7 +7504,7 @@ bool ShowTreeCommand::looksNext(const QString &head, const Context &context, QSt
                     {
                         r.word();
                     }
-                    else if (w.toDouble(&ok) >= 0.0 && ok)
+                    else if (double in = 0, out = 0; (w.toDouble(&ok) >= 0.0 && ok) || twoTimes(w, &in, &out))
                     {
                         r.word();
                     }
@@ -7375,6 +7516,11 @@ bool ShowTreeCommand::looksNext(const QString &head, const Context &context, QSt
                 }
                 if (!any)
                     return false;
+                continue;
+            }
+            if (isBareLevel(kw))
+            {
+                afterLook = true;
                 continue;
             }
             const QString key = attributeKey(kw);
@@ -7505,6 +7651,11 @@ bool ShowTreeCommand::looksNext(const QString &head, const Context &context, QSt
             }
             if (named)
                 continue;
+            if (key == KeyDimmer && isBareLevel(next))
+            {
+                r.word();
+                continue;
+            }
             if (key == KeyColour && !r.name(colourMacroNames()).isEmpty())
                 continue;
             if (key == KeyColour && !readGelOrKelvin(r).isEmpty())
@@ -7533,7 +7684,7 @@ bool ShowTreeCommand::looksNext(const QString &head, const Context &context, QSt
             {
                 *out = all;
                 if (!joined && n > 0)
-                    *out += attributeWords() + QStringList({ "in" });
+                    *out += attributeWords() + QStringList({ "at", "full", "out", "in" });
                 return true;
             }
             const int save = r.i;
@@ -7645,10 +7796,14 @@ QString ShowTreeCommand::suggest(const QString &line, const Context &context) co
                 if (w.attribute)
                     cands << w.word << w.aliases;
         // Nor the other words for one: dim for dimmer.
+        static const QRegularExpression level(QStringLiteral("^(\\d+%?|[+-]\\d+|full|out)$"),
+                                              QRegularExpression::CaseInsensitiveOption);
         QStringList whole = cands;
         for (const Word &w : words())
             if (w.attribute && !head.isEmpty() && cands.contains(w.word))
                 whole << w.aliases;
+        if (i + 1 >= toks.count() || !level.match(toks.at(i + 1)).hasMatch())
+            whole.removeAll(QStringLiteral("at"));      // "AT W AL" is a name, "at 50" a level
         const int most = qMin(4, int(toks.count()) - i);
 
         // A word that already stands there, whole (the longest run of
@@ -7742,7 +7897,8 @@ static const QSet<QString> &grammarWords()
         {
             s.insert(w.word.toLower());
             for (const QString &a : w.aliases)
-                s.insert(a.toLower());
+                if (a != QLatin1String("at"))           // "blue at the chorus" is plain words
+                    s.insert(a.toLower());
             QString syntax = w.syntax.toLower();
             syntax.remove(placeholder);
             QRegularExpressionMatchIterator it = word.globalMatch(syntax);

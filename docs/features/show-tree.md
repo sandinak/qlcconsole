@@ -3149,6 +3149,47 @@ with another name or holds a `,` or `+`.
 (effect); `fn` (function); `grouping`; `cue-only`; `cue new`; `pal`
 (palette); and `layer` before a group.
 
+### Words from another desk or a shell
+
+These run as they are:
+
+| Type | Does |
+|---|---|
+| `Towers at 50` · `Towers @50` | Dimmer 50. The number is a percent: `at 5` is 5% |
+| `Towers full` · `Towers out` | Dimmer 100, dimmer 0. A dimmer palette named *Full* or *Out* is used if you have one |
+| `Towers +10` · `Towers -10` | The level the Towers play in this cue, up or down by 10. The cue keeps the new level, not the step. Over several cues, each goes up from its own level |
+| `fade 3/5` | In 3 seconds, out 5; on a look too: `Towers at 50 fade 3/5` |
+
+With layers selected, `at 50`, `full` and `+10` need no name before them.
+
+Others have our word for it, and **the line you meant is put in for you**:
+Enter runs it, Esc brings back what you typed.
+
+| You typed | You get |
+|---|---|
+| `time 3` | `fade 3` |
+| `label Hero` | `rename Hero` |
+| `rm`, `del`, `erase` | `delete` |
+| `cp 1.0.2 1.0.9` | `copy 1.0.2 to 1.0.9` |
+| `mv 1.0.2 1.0.5` | `move 1.0.2 after 1.0.5` |
+| `goto 1.0.5`, `jump 1.0.5` · `goto Finale` | `cue 1.0.5` · `cd Finale` |
+| `dir` | `ls` |
+
+A group of yours with one of these names comes first. **GO, Back and Stop are
+never typed**: they are buttons and keys, on the Run tab and in the footer.
+
+### Pasting several lines
+
+Paste lines from an e-mail or a text file, one command to a line. They wait
+in the command line with a **↵** between them, and it says how many there are.
+**Enter** runs them in order, as if you had typed each; empty lines are
+skipped. One **Undo** takes them all back.
+
+If one doesn't work, they stop there. The line says which one and why, and it
+and the rest stay to be put right: Enter goes on from there. A line that
+[asks first](#what-it-asks-first) stops them too, unless the next line is its
+answer, `y` or `n`. The Build tab's command line takes one line at a time.
+
 ### What it asks first
 
 A question waits for **y** or **n**; any other line leaves everything as it

@@ -126,6 +126,93 @@ QString ShowTreeCommand::nearQuestion(const QString &kind, const QString &name, 
 }
 
 /****************************************************************************
+ * What a shell or another desk calls it
+ ****************************************************************************/
+
+bool ShowTreeCommand::otherWord(const QString &line, const Context &context, Result *res) const
+{
+    QString text = line.simplified(), before;
+    // cue 1.0.5 time 3, cue 1.0.5 label Verse
+    static const QRegularExpression ofCue(QStringLiteral("^(cue\\s+\\S+\\s+)((?:time|label)\\s.*)$"),
+                                          QRegularExpression::CaseInsensitiveOption);
+    if (const QRegularExpressionMatch m = ofCue.match(text); m.hasMatch() && isCueNumber(m.captured(1).section(QLatin1Char(' '), 1, 1)))
+    {
+        // A number no cue has: a new cue called "Time after time".
+        QList<quint32> there;
+        const CueList *list = m_st->cueList(context.list);
+        if (list == nullptr
+            || !cueRange(QStringLiteral("cue"), m.captured(1).section(QLatin1Char(' '), 1, 1), list, context, &there).isEmpty())
+            return false;
+        before = m.captured(1);
+        text = m.captured(2);
+    }
+    const QString w = text.section(QLatin1Char(' '), 0, 0).toLower();
+    QString rest = text.section(QLatin1Char(' '), 1);
+    auto say = [&](const QString &message) {
+        res->context = context;
+        res->keepSelection = true;
+        res->needsQuotes = true;            // the answer is whole: no spell-check, no AI
+        res->message = message;
+        return true;
+    };
+    auto offer = [&](const QString &ours, const QString &more) {
+        res->context = context;
+        res->keepSelection = true;
+        res->offer = (before + ours + QLatin1Char(' ') + more).trimmed();
+        res->message = tr("Here %1 is %2.").arg(w, ours);
+        return true;
+    };
+    static const QStringList known { "time", "label", "rm", "del", "erase", "cp", "mv", "dir", "goto", "jump", "go", "back",
+                                     "stop", "stopall", "blackout" };
+    if (!known.contains(w) || startsWithTarget(text))
+        return false;
+    // More than three words of it: "stop the haze after the bow" is AI Assist's.
+    const QStringList args = lineWords(rest);
+    const bool number = args.count() == 1 && isCueNumber(args.first());
+    if (w == QLatin1String("go") || w == QLatin1String("back") || w == QLatin1String("stop") || w == QLatin1String("stopall")
+        || w == QLatin1String("blackout"))
+    {
+        if (w == QLatin1String("go") && number)
+            return offer(QStringLiteral("cue"), rest);
+        if (!args.isEmpty() && rest.compare(QLatin1String("all"), Qt::CaseInsensitive) != 0)
+            return false;
+        return say(tr("What plays is run with its button or key, never typed: GO, Back and Stop are on the Run tab and in "
+                      "the footer."));
+    }
+    if (w == QLatin1String("time"))
+        return !rest.isEmpty() && (rest.at(0).isDigit() || QStringList({ "in", "out" }).contains(args.first().toLower()))
+                   ? offer(QStringLiteral("fade"), rest) : false;
+    if (w == QLatin1String("label"))
+    {
+        if (before.isEmpty() && args.count() > 2 && args.first().compare(QLatin1String("cue"), Qt::CaseInsensitive) == 0
+            && isCueNumber(args.at(1)))
+        {
+            before = QStringLiteral("cue %1 ").arg(args.at(1));
+            rest = rest.section(QLatin1Char(' '), 2);
+        }
+        return rest.isEmpty() ? say(tr("Here label is rename: rename \"New name\"."))
+                              : offer(QStringLiteral("rename"), rest);
+    }
+    if (w == QLatin1String("rm") || w == QLatin1String("del") || w == QLatin1String("erase"))
+    {
+        static const QRegularExpression flags(QStringLiteral("^(-[a-z]+\\s*)+"));
+        return offer(QStringLiteral("delete"), rest.remove(flags));
+    }
+    if (w == QLatin1String("cp"))
+        return offer(QStringLiteral("copy"), args.count() == 2 && !rest.contains(QLatin1Char('"'))
+                                                 ? QStringLiteral("%1 to %2").arg(args.first(), args.last()) : rest);
+    if (w == QLatin1String("mv"))
+        return args.count() == 2 && isCueNumber(args.first()) && isCueNumber(args.last())
+                   ? offer(QStringLiteral("move"), QStringLiteral("%1 after %2").arg(args.first(), args.last()))
+                   : say(tr("Here mv is move for another place (move 1.0.2 after 1.0.5), or rename for another name."));
+    if (w == QLatin1String("dir"))
+        return offer(QStringLiteral("ls"), rest);
+    // goto, jump
+    return rest.isEmpty() ? say(tr("Here %1 is cd: cd 1.0.2, cd Thriller.").arg(w))
+                          : offer(number ? QStringLiteral("cue") : QStringLiteral("cd"), rest);
+}
+
+/****************************************************************************
  * One cue, and a command for it
  ****************************************************************************/
 
@@ -217,10 +304,10 @@ bool ShowTreeCommand::runOnCue(const QString &line, const Context &context, Resu
     if (w == QLatin1String("rename") || modes.contains(w))
         return false;
     static const QStringList joins { "to", "before", "after", "with", "from", "off", "none", "anyway" };
-    const bool sure = readsAsCommand(rest) || w == QLatin1String("note")
+    const bool sure = readsAsCommand(rest) || w == QLatin1String("note") || isLevelStep(w)
                       || (acts.contains(w) && (joins.contains(rest.section(QLatin1Char(' '), 1, 1).toLower())
                                                || isCueNumber(rest.section(QLatin1Char(' '), -1))));
-    const bool acting = acts.contains(w) || !attributeKey(w).isEmpty() || startsWithTarget(rest) || isPageSetting(w);
+    const bool acting = acts.contains(w) || isLevelStep(w) || !attributeKey(w).isEmpty() || startsWithTarget(rest) || isPageSetting(w);
     QString bare = rest;            // "Verse block": its name, then a mode
     while (modes.contains(bare.section(QLatin1Char(' '), -1).toLower()))
         bare = bare.section(QLatin1Char(' '), 0, -2).trimmed();
@@ -240,7 +327,7 @@ bool ShowTreeCommand::runOnCue(const QString &line, const Context &context, Resu
         QString command = rest;
         if (w == QLatin1String("look"))
             command.prepend(QStringLiteral("cue "));
-        else if (!attributeKey(w).isEmpty() && !startsWithTarget(rest))
+        else if ((!attributeKey(w).isEmpty() || isLevelStep(w)) && !startsWithTarget(rest))
             command.prepend(QStringLiteral("cue look "));
         *res = runParsed(command, on);
         if (!res->ok)

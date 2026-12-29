@@ -267,6 +267,8 @@ public:
     bool isAsking() const { return !m_asked.line.isEmpty(); }
     /** The question goes: the line it was about is not run. */
     void dropQuestion() { m_asked = Asked(); }
+    /** What it asks, "Delete cue 1.0.5?"; empty: nothing. */
+    QString question() const { return m_asked.question; }
 
     // Where the line is, as a path (showtreecommandpath.cpp).
     /** Where @a context is: the rows selected (its layers, or its cues) and
@@ -897,6 +899,13 @@ private:
     /** The cues called what @a text starts with (this song's, else the
      *  list's); @a rest is what follows the name. */
     QList<quint32> cuesCalled(const QString &text, const Context &context, QString *rest) const;
+
+    /** @a line starts with what a shell or another desk calls it (rm, time,
+     *  label): @a res offers ours, or says where the button is (go, stop).
+     *  False: it doesn't, or that is the name of lights in the show. */
+    bool otherWord(const QString &line, const Context &context, Result *res) const;
+    /** "+10", "-10": a change of level. */
+    static bool isLevelStep(const QString &word);
 
     // Sure? (showtreecommandsure.cpp)
     /** @a res asks @a question: true, and nothing is to be done. False: there

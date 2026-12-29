@@ -2469,6 +2469,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         });
     }
     connect(m_command, &QLineEdit::returnPressed, this, &ShowTreeView::slotCommandEntered);
+    connect(m_command, &QLineEdit::textChanged, this, &ShowTreeView::countLines);
 
     connect(m_newProduction, &QToolButton::clicked, this, &ShowTreeView::slotNewProduction);
     connect(m_newList, &QToolButton::clicked, this, &ShowTreeView::slotNewCueList);
@@ -18173,7 +18174,7 @@ bool ShowTreeView::runCommand(const QString &line)
         ShowLevel::instance()->offer(r.levelKey, r.message);
         return false;
     }
-    if (!off && !r.ok && r.help.isEmpty() && !r.needsQuotes && !r.answer)
+    if (!off && !r.ok && r.help.isEmpty() && !r.needsQuotes && !r.answer && !m_runningLines)
     {
         bool sent = false;
         if (oneLineFallback(line, ctx, &r, &sent))
@@ -18420,6 +18421,8 @@ void ShowTreeView::slotCommandEntered()
 {
     // dup: ⌘D's, with its question in a tracking list (+ Cue or a copy).
     const QString line = m_command->text();
+    if (isSeveralLines(line))
+        return runLines(line);
     const bool asks = line.trimmed().compare(QLatin1String("dup"), Qt::CaseInsensitive) == 0
                       && selectedCues().count() < 2 && duplicateWouldRestate(currentCueId());
     // setText(), not clear(): what ran is no typing for ⌘Z to bring back.
