@@ -56,6 +56,8 @@ private slots:
     void wholeNumbersAndHundreds();
     void inASongShortNumbersAreIts();
     void theQuestionIsAskedAgainIfItChanged();
+    /** In Operate: the question about room, or none; never a second one. */
+    void inOperateItAsksOnce();
     void aDashIsThru_data();
     void aDashIsThru();
     void aDashInANameStays();
