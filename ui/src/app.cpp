@@ -208,6 +208,7 @@
 #include "viewerdock.h"
 #include "qlcconfig.h"
 #include "helpbrowser.h"
+#include "webpageshere.h"
 #include "whyonpanel.h"
 #include "showcontrollistener.h"
 #include "showwebaccess.h"
@@ -2167,12 +2168,12 @@ void App::initDoc()
         if (web->state() == ShowWebAccess::Failed)
             ShowStatus::instance()->setStatus("webaccess.port", ShowStatus::Warning,
                 tr("Web access could not start"),
-                tr("Settings ▸ Network ▸ Port: pick another, or close what holds it."),
+                tr("Settings ▸ Web Pages ▸ Port: pick another, or close what holds it."),
                 QStringList() << web->message());
         else
             ShowStatus::instance()->clearStatus("webaccess.port");
     });
-    /* A crew network set (Settings ▸ Network ▸ Phones join) that this computer is not on:
+    /* A crew network set (Settings ▸ Web Pages ▸ Phones join) that this computer is not on:
        the phones cannot reach their pages. In the footer until it is here, Automatic, or web
        access is off. */
     auto crewNetworkStatus = [this]() {
@@ -2182,7 +2183,7 @@ void App::initDoc()
                 web->crewNetworkMissing() ? tr("The crew network %1 is not on this computer").arg(web->crewNetwork())
                                           : tr("The crew network %1 overlaps the show network").arg(web->crewNetwork()),
                 tr("Connect this computer's crew network interface, or pick another network in File ▸ "
-                   "Settings ▸ Network ▸ Phones join."),
+                   "Settings ▸ Web Pages ▸ Phones join."),
                 QStringList() << web->crewNetworkSentence());
         else
             ShowStatus::instance()->clearStatus("webaccess.crewnet");
@@ -2198,7 +2199,7 @@ void App::initDoc()
             ShowStatus::instance()->setStatus("webaccess.crewpin", ShowStatus::Warning,
                 tr("Wrong PINs from the crew network"),
                 tr("If it is not your crew, change the show's PIN in Settings ▸ Operate & PIN, or pick another phones' "
-                   "network in Settings ▸ Network."),
+                   "network in Settings ▸ Web Pages."),
                 QStringList() << alert);
     });
     connect(m_doc->webAccess(), &ShowWebAccess::settingsChanged, this, crewNetworkStatus);
@@ -2207,6 +2208,19 @@ void App::initDoc()
        moved off All networks. In the footer. */
     connect(m_doc->webAccess(), &ShowWebAccess::notice, this,
             [this](const QString &text) { statusBar()->showMessage(text, 15000); });
+    /* Web pages a show brought on, said once they run; no longer once they
+       are off, or the show is closed. */
+    connect(m_doc->webAccess(), &ShowWebAccess::statusChanged, this, &App::sayWebPagesStarted);
+    connect(m_doc->webAccess(), &ShowWebAccess::settingsChanged, this, [this]() {
+        m_webPagesUnsaid = false;       // whoever changed them knows of them
+        if (!m_doc->webAccess()->isEnabled())
+            MessageLog::instance()->markAnswered(m_webPagesSaid);
+    });
+    connect(m_doc, &Doc::clearing, this, [this]() {
+        m_webPagesUnsaid = false;
+        MessageLog::instance()->markAnswered(m_webPagesSaid);
+        m_webPagesSaid.clear();
+    });
     QTimer *wledRecheck = new QTimer(this);
     wledRecheck->setSingleShot(true);
     wledRecheck->setInterval(1500);
@@ -10079,6 +10093,7 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
                each list was on, as standby -- in Operate, never played. */
             if (m_cueResume != nullptr)
                 m_cueResume->showOpened(show);
+            noteWebPagesOpened();
 
             /* "Open this show in Operate" (Settings ▸ Operate & PIN): once
                it's up, as -p does (after startup's own Design). */
@@ -10552,6 +10567,9 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         noteShowOnDisk(fileName, writtenFingerprint);
         // Saved whole, wherever the user chose: no longer the damaged file.
         m_damagedFile.clear();
+        // Saved here with its web pages on: opening it starts them, as chosen.
+        if (m_doc->webAccess()->isEnabled())
+            WebPagesHere::remember(fileName);
         // Saved under a new name: its venues go with it.
         m_doc->programmer()->venueCorrections()->setShowFile(fileName, false);
         m_doc->resetModified();
@@ -15397,6 +15415,33 @@ void App::showTeachingMenu()
                                        [this]() { openSettings(QStringLiteral("teaching")); });
     settings->setToolTip(tr("Settings ▸ Teaching: turn Teaching mode off, let real output through"));
     menu.exec(QCursor::pos());
+}
+
+void App::noteWebPagesOpened()
+{
+    m_webPagesUnsaid = !m_noGui && m_doc->webAccess()->isEnabled() && !WebPagesHere::servedFor(m_fileName);
+    sayWebPagesStarted();       // the last show's server may be running on for this one
+}
+
+void App::sayWebPagesStarted()
+{
+    const ShowWebAccess *web = m_doc->webAccess();
+    FooterBar *bar = qobject_cast<FooterBar *>(statusBar());
+    if (!m_webPagesUnsaid || bar == nullptr || !web->isEnabled() || web->state() != ShowWebAccess::Running)
+        return;
+    m_webPagesUnsaid = false;
+    WebPagesHere::remember(m_fileName);
+    m_webPagesSaid = tr("This show turned on web pages (Settings ▸ Web Pages). %1").arg(web->reachSentence());
+    bar->showProblem(m_webPagesSaid, tr("Turn Off"), [this]() { turnOffWebPages(); });
+}
+
+void App::turnOffWebPages()
+{
+    m_doc->webAccess()->setEnabled(false);
+    // Not saved so, it brings them on again next time: said again then.
+    WebPagesHere::forget(m_fileName);
+    statusBar()->showMessage(tr("Web pages are off. Save the show to keep them off; Settings ▸ Web Pages turns them "
+                                "on again."), 12000);
 }
 
 void App::showRigNetworkSettings()

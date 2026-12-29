@@ -1179,7 +1179,7 @@ static void shootDialog(QWidget *dlg, const QString &name)
     }
 }
 
-/* Picked in Settings ▸ Network (settingswindow_test); Hazards & Crew says it and uses it. */
+/* Picked in Settings ▸ Web Pages (settingswindow_test); Hazards & Crew says it and uses it. */
 void DeskSetup_Test::theCrewAndHazardsPagesUseThePhonesNetwork()
 {
     using LA = NetworkRoute::LocalAddress;
@@ -1250,7 +1250,7 @@ void DeskSetup_Test::theCrewAndHazardsPagesUseThePhonesNetwork()
     // The Hazards tab: the spotters use it too; it says where it is set, with no control of its own.
     dlg.tabs()->setCurrentIndex(ShowSettingsDialog::Hazards);
     HazardSettingsPage *hz = dlg.hazardsPage();
-    QVERIFY2(hz->phonesStatus()->text().contains(QStringLiteral("Set in Settings ▸ Network")), qPrintable(hz->phonesStatus()->text()));
+    QVERIFY2(hz->phonesStatus()->text().contains(QStringLiteral("Set in Settings ▸ Web Pages")), qPrintable(hz->phonesStatus()->text()));
     QVERIFY(hz->addressPicker()->isHidden());
     QVERIFY2(hz->spotterAddress().startsWith(QStringLiteral("http://10.20.0.1:")), qPrintable(hz->spotterAddress()));
     for (int i = 0; i < hz->spotterList()->count(); ++i)
@@ -1276,7 +1276,7 @@ void DeskSetup_Test::theCrewAndHazardsPagesUseThePhonesNetwork()
     shootDialog(&dlg, QStringLiteral("crew-network-hazards-absent"));
     dlg.tabs()->setCurrentIndex(ShowSettingsDialog::Crew);
     QVERIFY2(page->statusLabel()->text().contains(gone), qPrintable(page->statusLabel()->text()));
-    QVERIFY2(page->statusLabel()->text().contains(QStringLiteral("Pick another network in Settings ▸ Network.")),
+    QVERIFY2(page->statusLabel()->text().contains(QStringLiteral("Pick another network in Settings ▸ Web Pages.")),
              qPrintable(page->statusLabel()->text()));
     QVERIFY(page->stationLink(house).isEmpty());
     QVERIFY(page->qrLabel()->pixmap().isNull());

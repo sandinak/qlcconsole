@@ -159,7 +159,7 @@ public:
     QString bindHost() const;
 
     /*********************************************************************
-     * The crew network (Settings ▸ Network ▸ Phones join)
+     * The crew network (Settings ▸ Web Pages ▸ Phones join)
      *********************************************************************/
     /** The network the crew's and spotters' phones are on, as a subnet
      *  ("10.20.0.0/24"), saved with the show (CrewNetwork=): interface

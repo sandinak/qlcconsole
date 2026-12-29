@@ -167,7 +167,7 @@ keyboard and say it, then tap **NOTE** (or press Return).
 
 ## Setting up
 
-1. On the console: **Settings ▸ Network**. Tick **Start web pages with this
+1. On the console: **Settings ▸ Web Pages**. Tick **Start web pages with this
    show** and set **Every page opens on** to **The show's network only**. The
    Run page's QR code is in **Connections ▸ Devices ▸ Show control &amp;
    sync ▸ Web access**, beside **Open:**.

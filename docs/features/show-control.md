@@ -1028,7 +1028,7 @@ apply.
 
 ### Set it up
 
-1. In qlcconsole: **Settings ▸ Network**, tick **Start web pages with this
+1. In qlcconsole: **Settings ▸ Web Pages**, tick **Start web pages with this
    show** and set **Every page opens on** to **The show's network only**
    (Companion on the same computer needs only the tick).
 2. **Settings ▸ Crew & Phones**, tick **Allow GO from the phone Run page**.
@@ -1130,7 +1130,7 @@ timecode](show-tree.md#song-sections-on-the-timecode).
 
 The page's **Web access** section has the addresses to open, the Run page's
 QR code, and how it stands. **Web Pages in Settings…** goes to where it is
-turned on, **[Settings ▸ Network](settings.md#network)**: the web server (the
+turned on, **[Settings ▸ Web Pages](settings.md#web-pages)**: the web server (the
 Virtual Console in a browser) then starts whenever this show opens, on the
 port you pick; see
 [Web access saved with the show](other-improvements.md#web-access-saved-with-the-show).
@@ -1170,7 +1170,7 @@ comes up](#the-stage-managers-view).
 **Print Sheets…** makes a page for each phone user: see [A sheet for each
 phone user](#a-sheet-for-each-phone-user).
 
-**The phones' network.** **Settings ▸ Network ▸ Phones join** says which
+**The phones' network.** **Settings ▸ Web Pages ▸ Phones join** says which
 network the crew's and spotters' phones are on. It lists this computer's
 network interfaces with their address (*en7, 10.20.0.1*), after
 **Automatic (the show's network)**, which is what a show has until you pick
@@ -1245,9 +1245,10 @@ apart from the house Wi-Fi and the rig:
 5. **Ideally a separate network port from Art-Net / sACN**: phone traffic
    never shares the rig's wire, and unplugging one never takes the other.
 
-Then pick that interface in **Settings ▸ Network ▸ Phones join**, type the
-Wi-Fi's name and password under it, and print the cards: each then has a code
-that joins the Wi-Fi beside the one that opens the page.
+Then pick that interface in **Settings ▸ Web Pages ▸ Phones join**, type the
+Wi-Fi's name and password in **Settings ▸ Network ▸ Phones' Wi-Fi** (a button
+under the pick goes there), and print the cards: each then has a code that
+joins the Wi-Fi beside the one that opens the page.
 
 **The crew PIN** is the crew's own: **Set Crew PIN…** on the Crew tab (4 to
 8 digits, typed twice). A phone sees nothing of the show until it is given;

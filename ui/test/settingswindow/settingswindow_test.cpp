@@ -47,12 +47,14 @@
 #include "appsettings.h"
 #include "commandkeys.h"
 #include "fieldrow.h"
+#include "footerbar.h"
 #include "helpbrowser.h"
 #undef protected
 #undef private
 #include "inputoutputmap.h"
 #include "iopluginstub.h"
 #include "ioplugincache.h"
+#include "messagelog.h"
 #include "monitorproperties.h"
 #include "networkpicture.h"
 #include "networkroute.h"
@@ -66,6 +68,7 @@
 #include "showlevel.h"
 #include "outputpatch.h"
 #include "showwebaccess.h"
+#include "webpageshere.h"
 #include "doc.h"
 
 typedef NetworkRoute::LocalAddress LA;
@@ -310,7 +313,8 @@ void SettingsWindow_Test::thePagesAreInThreeGroupsByName()
     const bool ai = ids.removeOne(QStringLiteral("ai"));
     QCOMPARE(ids, QStringList({ "app", "appearance", "editing",
                                 "computer", "surfaces", "network", "performance", "updates",
-                                "show", "crew", "hazards", "operate", "output", "shownetwork", "tabs", "teaching" }));
+                                "show", "crew", "hazards", "operate", "output", "shownetwork", "tabs", "teaching",
+                                "webpages" }));
     // Alphabetical under each top, as they read.
     for (const QStringList &group : { ids.mid(1, 2), ids.mid(4, 4), ids.mid(9) })
     {
@@ -385,7 +389,7 @@ void SettingsWindow_Test::theSearchFindsARowOnAnyPage()
         { "tips", "appearance", "settingsShowTips" },
         { "units", "appearance", "settingsUnitsCombo" },
         { "rig network", "shownetwork", "settingsRigNetworks" },
-        { "web port", "network", "settingsWebPort" },
+        { "web port", "webpages", "settingsWebPort" },
         { "ssid", "network", "settingsWifiName" },
         { "locate", "editing", "" },
         { "vim", "editing", "settingsCommandKeys" },
@@ -708,6 +712,7 @@ void SettingsWindow_Test::everyPlaceNamedInSettingsIsThere()
     }
     if (!dlg.pageIds().contains(QStringLiteral("ai")))
         pages.insert(QStringLiteral("AI Assist"), QStringList());
+    pages[QStringLiteral("qlcconsole")] << QStringLiteral("QLC+ 4");    // only where QLC+ 4 has left settings
 
     /* Not this window's: macOS's and Windows' own settings, the Virtual
        Console's, a look's Fade Settings ▸ button, Claude's and Companion's.
@@ -754,7 +759,7 @@ void SettingsWindow_Test::everyPlaceNamedInSettingsIsThere()
                     bool there = m.captured(2) == QLatin1String("Settings") && m.captured(1) != QLatin1String("Show ")
                                  && !page.isEmpty();
                     const QString then = rest.mid(page.size());
-                    if (there && then.startsWith(QLatin1String(" \u25B8 ")) && !pages.value(page).isEmpty())
+                    if (there && then.startsWith(QStringLiteral(" \u25B8 ")) && !pages.value(page).isEmpty())
                         there = !starts(then.mid(3), pages.value(page)).isEmpty();
                     if (!there)
                         bad << QStringLiteral("%1:%2  %3").arg(path.mid(repo.size() + 1)).arg(t.first)
@@ -840,8 +845,7 @@ void SettingsWindow_Test::thePictureSaysWhereEverythingGoes()
     QVERIFY(phones != nullptr);
     phones->setFocus();
     QTest::keyClick(phones, Qt::Key_Space);
-    QCOMPARE(dlg.currentPage(), QStringLiteral("network"));
-    QCOMPARE(dlg.sidebar()->currentSection(), QStringLiteral("settingsWebPages"));
+    QCOMPARE(dlg.currentPage(), QStringLiteral("webpages"));
 
     /* A box patched by its name that has no address yet has nowhere to
        send, so it is on no network (it read as sending in 0.7's preview). */
@@ -978,7 +982,7 @@ void SettingsWindow_Test::typingIsNeverPulledAway()
     AppSettings dlg(m_app);
     dlg.show();
     dlg.activateWindow();
-    dlg.showPage(QStringLiteral("network"));
+    dlg.showPage(QStringLiteral("webpages"));
     ShowWebAccess *web = m_app->doc()->webAccess();
     QSpinBox *port = dlg.findChild<QSpinBox *>(QStringLiteral("settingsWebPort"));
     QVERIFY(port != nullptr);
@@ -1046,8 +1050,8 @@ void SettingsWindow_Test::phonesJoinOneNetwork()
     web->setReach(ShowWebAccess::ShowNetworkWhenThere);
     AppSettings dlg(m_app);
     dlg.show();
-    dlg.showPage(QStringLiteral("network"));
-    SettingsPage *page = dlg.page(QStringLiteral("network"));
+    dlg.showPage(QStringLiteral("webpages"));
+    SettingsPage *page = dlg.page(QStringLiteral("webpages"));
     QComboBox *join = page->findChild<QComboBox *>(QStringLiteral("settingsPhonesJoin"));
     QVERIFY(join != nullptr);
     QCOMPARE(join->currentText(), QStringLiteral("Automatic (the show's network)"));
@@ -1086,6 +1090,137 @@ void SettingsWindow_Test::phonesJoinOneNetwork()
     QCOMPARE(web->port(), 8200);
 }
 
+void SettingsWindow_Test::theWebPagesAreTheShows()
+{
+    // Everything about them that is saved with the show is on its page, and nothing of it on the computer's.
+    AppSettings dlg(m_app);
+    dlg.show();
+    SettingsPage *page = dlg.page(QStringLiteral("webpages")), *computers = dlg.page(QStringLiteral("network"));
+    QVERIFY(page != nullptr);
+    for (const char *name : { "settingsWebOn", "settingsWebReach", "settingsWebLogin", "settingsWebPort",
+                              "settingsWebNow", "settingsPhonesJoin" })
+    {
+        QVERIFY2(page->findChild<QWidget *>(QLatin1String(name)) != nullptr, name);
+        QVERIFY2(computers->findChild<QWidget *>(QLatin1String(name)) == nullptr, name);
+    }
+    for (const char *name : { "settingsWifiName", "settingsWifiPassword" })
+    {
+        QVERIFY2(page->findChild<QWidget *>(QLatin1String(name)) == nullptr, name);
+        QVERIFY2(computers->findChild<QWidget *>(QLatin1String(name)) != nullptr, name);
+    }
+    dlg.showPage(QStringLiteral("webpages"));
+    QCOMPARE(dlg.sidebar()->sectionsOf(QStringLiteral("webpages")),
+             QStringList({ "settingsWebPages", "settingsWebPhones" }));
+    QCheckBox *on = page->findChild<QCheckBox *>(QStringLiteral("settingsWebOn"));
+    m_app->doc()->resetModified();
+    on->click();
+    QVERIFY(m_app->doc()->webAccess()->isEnabled());
+    QVERIFY(m_app->doc()->isModified());
+    // A phone that can't reach its page is put right while the show runs; the rest of the show's is to read.
+    m_app->doc()->setMode(Doc::Operate);
+    auto design = qScopeGuard([this]() { m_app->doc()->setMode(Doc::Design); });
+    QVERIFY(on->isEnabled());
+    QVERIFY(!dlg.findChild<QCheckBox *>(QStringLiteral("showSettingsRemoteGo"))->isEnabled());
+    on->click();
+    QVERIFY(!m_app->doc()->webAccess()->isEnabled());
+}
+
+void SettingsWindow_Test::aShowThatBringsWebPagesSaysSoOnce()
+{
+    Networks here({ Networks::one("en0", "10.0.1.20", 24) });
+    ShowWebAccess *web = m_app->doc()->webAccess();
+    FooterBar *bar = qobject_cast<FooterBar *>(m_app->statusBar());
+    QVERIFY(bar != nullptr);
+    MessageLog::instance()->clear();
+    QSettings().remove(WebPagesHere::settingKey());
+    auto forget = qScopeGuard([this]() {
+        QSettings().remove(WebPagesHere::settingKey());
+        MessageLog::instance()->clear();
+        m_app->doc()->webAccess()->setStatus(ShowWebAccess::Off, QString());
+    });
+    // The server is the web access library's: it answers a moment after a show with web pages opens.
+    auto serve = [web]() {
+        web->setStatus(ShowWebAccess::Off, QString());
+        web->setStatus(ShowWebAccess::Running, QStringLiteral("http://127.0.0.1:9999/"));
+    };
+    auto open = [this](const QString &file) {
+        m_app->clearDocument();
+        return m_app->loadXML(file);
+    };
+    auto said = [bar]() { return !bar->problemLabel()->isHidden() && !bar->problemButton()->isHidden(); };
+
+    // Turned on and saved here: whoever did it knows.
+    const QString mine = m_dir.filePath(QStringLiteral("mine.qlcc")), theirs = m_dir.filePath(QStringLiteral("theirs.qlcc"));
+    web->setEnabled(true);
+    QCOMPARE(m_app->saveXML(mine), QFile::NoError);
+    QVERIFY(WebPagesHere::servedFor(mine));
+    QCOMPARE(open(mine), QFile::NoError);
+    serve();
+    QVERIFY(!said());
+
+    // Somebody else's, copied here: said once the pages run, with who can open them.
+    QVERIFY(QFile::copy(mine, theirs));
+    web->setStatus(ShowWebAccess::Off, QString());
+    QCOMPARE(open(theirs), QFile::NoError);
+    QVERIFY(web->isEnabled());
+    QVERIFY(!said());                           // not running yet (its port may be taken)
+    serve();
+    QVERIFY(said());
+    QVERIFY2(bar->problemLabel()->toolTip().contains(QStringLiteral("This show turned on web pages "
+                                                                   "(Settings ▸ Web Pages). Reachable from this "
+                                                                   "computer only.")),
+             qPrintable(bar->problemLabel()->toolTip()));
+    QCOMPARE(bar->problemButton()->text(), QStringLiteral("Turn Off"));
+    QCOMPARE(bar->problemButton()->focusPolicy(), Qt::NoFocus);         // Space is GO
+    QVERIFY(bar->problemButton()->width() >= bar->problemButton()->sizeHint().width());
+    QVERIFY(bar->problemButton()->geometry().right() < bar->findChild<QToolButton *>(
+                QStringLiteral("footerProblemClose"))->geometry().left() + 1);
+    if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+        shoot(m_app, QStringLiteral("footer-web-pages"));
+
+    // Off: at once, in the show; not saved so, it says it again next time.
+    m_app->doc()->resetModified();
+    bar->problemButton()->click();
+    QVERIFY(!web->isEnabled());
+    QVERIFY(m_app->doc()->isModified());
+    QVERIFY(!said());
+    QCOMPARE(MessageLog::instance()->unseenProblems(), 0);
+    QVERIFY(!WebPagesHere::servedFor(theirs));
+    m_app->doc()->resetModified();
+    // The last show's server may be running on as the next one opens.
+    web->setStatus(ShowWebAccess::Running, QStringLiteral("http://127.0.0.1:9999/"));
+    QCOMPARE(open(theirs), QFile::NoError);
+    QVERIFY(said());
+
+    // Left on: that is this computer's answer from now on. And the line goes with the show.
+    QVERIFY(WebPagesHere::servedFor(theirs));
+    QCOMPARE(open(theirs), QFile::NoError);
+    serve();
+    QVERIFY(!said());
+    QCOMPARE(MessageLog::instance()->unseenProblems(), 0);
+
+    // From the command line the show's setting waits: nothing it turned on. Nor with none in the show.
+    QSettings().remove(WebPagesHere::settingKey());
+    web->setStatus(ShowWebAccess::CommandLine, QStringLiteral("http://127.0.0.1:9999/"));
+    QCOMPARE(open(theirs), QFile::NoError);
+    QVERIFY(!said());
+    web->setEnabled(false);
+    const QString none = m_dir.filePath(QStringLiteral("none.qlcc"));
+    QCOMPARE(m_app->saveXML(none), QFile::NoError);
+    QVERIFY(!WebPagesHere::servedFor(none));
+    QCOMPARE(open(none), QFile::NoError);
+    web->setStatus(ShowWebAccess::Off, QString());
+    web->setStatus(ShowWebAccess::Running, QStringLiteral("http://127.0.0.1:9999/"));
+    QVERIFY(!said());
+
+    // The last hundred shows, no more.
+    for (int i = 0; i < WebPagesHere::kShows + 5; ++i)
+        WebPagesHere::remember(m_dir.filePath(QStringLiteral("s%1.qlcc").arg(i)));
+    QCOMPARE(QSettings().value(WebPagesHere::settingKey()).toStringList().size(), int(WebPagesHere::kShows));
+    QVERIFY(WebPagesHere::servedFor(m_dir.filePath(QStringLiteral("s%1.qlcc").arg(WebPagesHere::kShows + 4))));
+    QVERIFY(!WebPagesHere::servedFor(m_dir.filePath(QStringLiteral("s0.qlcc"))));
+}
+
 void SettingsWindow_Test::theWifiIsKeptOnThisComputer()
 {
     Networks here({ Networks::one("en0", "10.0.1.20", 24), Networks::one("en1", "192.168.40.7", 24) });
@@ -1109,6 +1244,17 @@ void SettingsWindow_Test::theWifiIsKeptOnThisComputer()
         QLabel *warning = page->findChild<QLabel *>(QStringLiteral("settingsWifiWarning"));
         QVERIFY(name && password && warning);
         QVERIFY(!password->isEnabled());        // of which Wi-Fi?
+        // Of the network the show sends phones to: that is the show's page, one button away and back.
+        QLabel *of = page->findChild<QLabel *>(QStringLiteral("settingsWifiNetwork"));
+        QVERIFY(of != nullptr);
+        QCOMPARE(of->text(), QStringLiteral("192.168.40.0/24"));
+        dlg.showPage(QStringLiteral("webpages"));
+        QPushButton *wifi = dlg.page(QStringLiteral("webpages"))->findChild<QPushButton *>(
+            QStringLiteral("settingsPhonesWifiOpen"));
+        QVERIFY(wifi != nullptr && wifi->isVisible());
+        wifi->click();
+        QCOMPARE(dlg.currentPage(), QStringLiteral("network"));
+        QCOMPARE(dlg.sidebar()->currentSection(), QStringLiteral("settingsPhonesWifi"));
         name->setText(QStringLiteral("House Wi-Fi"));
         emit name->editingFinished();
         QVERIFY(password->isEnabled());
@@ -1246,6 +1392,7 @@ void SettingsWindow_Test::everyPageFits()
     // As it looks in the app, where a server answers.
     m_app->doc()->webAccess()->setStatus(ShowWebAccess::Running, QStringLiteral("http://10.0.1.20:9999/"));
     auto off = qScopeGuard([this]() { m_app->doc()->webAccess()->setStatus(ShowWebAccess::Off, QString()); });
+    dlg.refresh();      // what the app does after setting the show's networks
     dlg.showChangedOnly(false);
     dlg.showPage(QStringLiteral("network"));
     for (const auto &theme : { qMakePair(was, "light"), qMakePair(int(App::ThemeVSCodeDark), "dark"),
@@ -1254,6 +1401,10 @@ void SettingsWindow_Test::everyPageFits()
         m_app->setTheme(theme.first);
         QCoreApplication::processEvents();
         shoot(&dlg, QStringLiteral("network-%1").arg(QLatin1String(theme.second)));
+        dlg.showPage(QStringLiteral("webpages"));
+        QCoreApplication::processEvents();
+        shoot(&dlg, QStringLiteral("webpages-%1").arg(QLatin1String(theme.second)));
+        dlg.showPage(QStringLiteral("network"));
     }
 }
 

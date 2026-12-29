@@ -1397,7 +1397,7 @@ void Levels_Test::theL3RowsGreyAndSayTheirLevel()
     // Settings: how the app looks and works whole; the rest read under a banner.
     {
         AppSettings dlg(m_app, m_app);
-        for (const QString &id : { QStringLiteral("output"), QStringLiteral("performance") })
+        for (const QString &id : { QStringLiteral("output"), QStringLiteral("performance"), QStringLiteral("webpages") })
         {
             QVERIFY2(ShowLevel::banner(dlg.page(id)) != nullptr, qPrintable(id));
             QVERIFY2(!ShowLevel::banner(dlg.page(id))->isHidden(), qPrintable(id));
@@ -1411,6 +1411,7 @@ void Levels_Test::theL3RowsGreyAndSayTheirLevel()
         QVERIFY(dlg.findChild<QWidget *>(QStringLiteral("settingsUnitsCombo"))->isEnabled());
         // The web pages are Connections' level, wherever they are set.
         QVERIFY(!dlg.findChild<QWidget *>(QStringLiteral("settingsWebPages"))->isEnabled());
+        QVERIFY(!dlg.findChild<QWidget *>(QStringLiteral("settingsPhonesWifi"))->isEnabled());
         QVERIFY(dlg.findChild<QWidget *>(QStringLiteral("settingsSendOn"))->isEnabled());
     }
 
@@ -1461,6 +1462,7 @@ void Levels_Test::theL3RowsGreyAndSayTheirLevel()
         QVERIFY(ShowLevel::banner(dlg.page(QStringLiteral("output")))->isHidden());
         QVERIFY(dlg.findChild<QWidget *>(QStringLiteral("settingsAutoOpenShutters"))->isEnabled());
         QVERIFY(dlg.findChild<QWidget *>(QStringLiteral("settingsWebPages"))->isEnabled());
+        QVERIFY(dlg.findChild<QWidget *>(QStringLiteral("settingsPhonesWifi"))->isEnabled());
         for (const QString &name : { QStringLiteral("settingsScripts"), QStringLiteral("settingsEffects") })
         {
             QWidget *w = dlg.findChild<QWidget *>(name);

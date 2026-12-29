@@ -1871,7 +1871,7 @@ used to cross (web access, who can reach it, the PIN):
   with this show** (if it is off), reachable from the **show network only
   whenever this computer is on it**, and from every network only while it
   is not, for testing at home (**The show's network, else all** in Settings ▸
-  Network ▸ Every page opens on). **Details** says which, in words, and shows by
+  Web Pages ▸ Every page opens on). **Details** says which, in words, and shows by
   itself when something keeps a phone out: *Reachable from the show network
   only (172.18.2.0/24)* or *No show network: reachable from every network,
   for testing*; the footer says it too, once, when it falls back. Plug into
@@ -1895,10 +1895,10 @@ used to cross (web access, who can reach it, the PIN):
   with several addresses gets a picker beside **Print Sheets…**; with none
   the page says **No network address a phone can reach**. **A crew
   network** (its own Wi-Fi for the phones) is picked once, in **Settings
-  ▸ Network ▸ Phones join**, for the spotters and the crew
+  ▸ Web Pages ▸ Phones join**, for the spotters and the crew
   stations alike: the QRs then use this computer's address on it, the
   picker here goes away, and the tab says *Phones' network: 10.20.0.0/24
-  … Set in Settings ▸ Network*. If this computer is not on it the tab says so in
+  … Set in Settings ▸ Web Pages*. If this computer is not on it the tab says so in
   red (*The crew network 10.20.0.0/24 is not on this computer*), no QR is
   drawn and **Print Sheets…** prints nothing and says why. Setting one up: see
   [Setting up a crew network](show-control.md#setting-up-a-crew-network). The QR opens
@@ -1940,7 +1940,7 @@ used to cross (web access, who can reach it, the PIN):
 A spotter other than the Board operator holds and arms from **their
 phone** over the show Wi-Fi. They open **this computer's address/spotter**
 on their phone (web access on and reachable from the network:
-**Settings ▸ Network ▸ Web Pages**, as for
+**Settings ▸ Web Pages**, as for
 the Run page; the show's PIN when it has one), pick their name, and see:
 
 - **The call** for their own hazards, large: **STANDBY** (amber), **READY**

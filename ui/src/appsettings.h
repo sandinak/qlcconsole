@@ -49,7 +49,8 @@ class App;
  *   show (headed by the computer's name);
  * - This Show: saved in the show and going where it goes (headed by the
  *   show's file). Read-only while the show runs in Operate, but for its
- *   networks: that is where held output is let go.
+ *   networks and its web pages: that is where held output is let go, and
+ *   where a phone that can't reach its page is put right.
  *
  * Each setting is in one place. A change applies as it is made; one off its
  * default is marked (SettingsPage), counted beside its page and gathered by
@@ -66,7 +67,8 @@ public:
     /** The pages, in the sidebar's order (alphabetical under each top):
      *  "app", then "ai", "appearance", "editing"; "computer", then
      *  "surfaces", "network", "performance", "updates"; "show", then "crew",
-     *  "hazards", "operate", "output", "shownetwork", "tabs", "teaching" */
+     *  "hazards", "operate", "output", "shownetwork", "tabs", "teaching",
+     *  "webpages" */
     QStringList pageIds() const;
     /** Page @a id's rows, or null */
     SettingsPage *page(const QString &id) const;
@@ -139,9 +141,9 @@ private:
     void buildAi();
     void buildPerformance();
     void buildNetwork();
-    /** Its Web Pages section: on or off, the network phones join and its
-     *  Wi-Fi, who gets every page */
-    void buildWebPages(SettingsPage *page);
+    /** The name and password of the Wi-Fi phones join: this computer's,
+     *  never the show's */
+    void buildPhonesWifi(SettingsPage *page);
     void buildSurfaces();
     void buildUpdates();
     void buildOperate();
@@ -151,6 +153,10 @@ private:
     void buildCrew();
     void buildTeaching();
     void buildTabs();
+    /** On or off, who gets every page, the network phones join: the show's
+     *  (the owner, 2026-12-29: on This Computer they changed as another show
+     *  was opened) */
+    void buildWebPages();
     void bindLevels();
 
     /** The networks as typed: what is wrong is said under them */

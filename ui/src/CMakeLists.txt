@@ -30,6 +30,7 @@ add_library(${module_name}
     appsettings.cpp appsettings.h appsettingspages.cpp
     networkpicture.cpp networkpicture.h
     phonewifi.cpp phonewifi.h
+    webpageshere.cpp webpageshere.h
     settingspage.cpp settingspage.h settingssidebar.cpp settingssidebar.h
     appsignals.cpp
     signalwatcher.cpp signalwatcher.h
