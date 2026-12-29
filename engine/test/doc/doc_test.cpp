@@ -36,6 +36,8 @@
 #include "collection.h"
 #include "qlccapability.h"
 #include "qlcchannel.h"
+#include "channelmodifier.h"
+#include "qlcmodifierscache.h"
 #include "sequence.h"
 #include "qlcfile.h"
 #include "fixture.h"
@@ -184,6 +186,8 @@ QLCFixtureDef *Doc_Test::twoModeDef()
     const QList<QPair<QString, QList<QLCChannel *> > > modes = {
         { "Short", { dimmer, pan, panFine, strobe } },
         { "Long", { pan, red, green, strobe, dimmer, panFine } },
+        { "Wide", { dimmer, pan, panFine, red, green, strobe } },
+        { "Basic", { dimmer, pan } },
     };
     for (const auto &m : modes)
     {
@@ -326,6 +330,51 @@ void Doc_Test::aLightPassingOverAnotherLeavesItAlone()
     QCOMPARE(outAt(1, 54, 255), 127);               // the moved light's dimmer
     QCOMPARE(outAt(1, 50, 255), 255);
     io->setGrandMasterValue(255);
+}
+
+/* The review of 0.7 (2026-12-29): "LED-No Strobe" stayed on channel 4 when
+   the strobe went to channel 6. */
+void Doc_Test::aLimitFollowsItsChannelToTheNewMode()
+{
+    ChannelModifier *noStrobe = new ChannelModifier();
+    noStrobe->setName("No strobe");
+    noStrobe->setModifierMap({ { 0, 0 }, { 255, 9 } });
+    QVERIFY(m_doc->modifiersCache()->addModifier(noStrobe));
+    QLCFixtureDef *def = twoModeDef();
+    Fixture *f = new Fixture(m_doc);
+    f->setFixtureDefinition(def, def->mode("Short"));
+    f->setChannelModifier(3, noStrobe);
+    f->setExcludeFadeChannels({ 3 });
+    f->setForcedLTPChannels({ 0 });
+    f->setForcedHTPChannels({ 1 });
+    QVERIFY(m_doc->addFixture(f));
+    QCOMPARE(outAt(0, 3, 255), 9);
+
+    f->setFixtureDefinition(def, def->mode("Wide"));
+    QCOMPARE(outAt(0, 5, 255), 9);                  // the strobe, limited
+    QCOMPARE(outAt(0, 3, 255), 255);                // red isn't
+    QCOMPARE(f->excludeFadeChannels(), QList<int>({ 5 }));
+
+    f->setFixtureDefinition(def, def->mode("Long"));
+    QCOMPARE(outAt(0, 3, 255), 9);
+    QCOMPARE(f->forcedLTPChannels(), QList<int>({ 4 }));
+    QCOMPARE(f->forcedHTPChannels(), QList<int>({ 0 }));
+
+    // A mode with no strobe, then back (Undo does the same): limited again.
+    f->setFixtureDefinition(def, def->mode("Basic"));
+    QVERIFY(f->channelModifiers().isEmpty());
+    QVERIFY(f->excludeFadeChannels().isEmpty());
+    QCOMPARE(f->forcedLTPChannels(), QList<int>({ 0 }));
+    f->setFixtureDefinition(def, def->mode("Wide"));
+    QCOMPARE(outAt(0, 5, 255), 9);
+    QCOMPARE(f->excludeFadeChannels(), QList<int>({ 5 }));
+
+    // Taken off by hand in another mode: it doesn't come back.
+    f->setChannelModifier(5, nullptr);
+    f->setExcludeFadeChannels({});
+    f->setFixtureDefinition(def, def->mode("Short"));
+    QCOMPARE(outAt(0, 3, 255), 255);
+    QVERIFY(f->channelCanFade(3));
 }
 
 void Doc_Test::normalizeComponentPath()
