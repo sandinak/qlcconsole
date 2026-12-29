@@ -47,6 +47,7 @@
 #include "webaccessrun.h"
 #include "webaccessspotter.h"
 #include "webaccesscrew.h"
+#include "webaccesscalls.h"
 #include "showoperate.h"
 #include "showwebaccess.h"
 #include "crewcalls.h"
@@ -83,6 +84,7 @@ WebAccess::WebAccess(Doc *doc, VirtualConsole *vcInstance, SimpleDesk *sdInstanc
     connect(m_spotter, &WebAccessSpotter::stateChanged, this, &WebAccess::slotSpotterState);
     m_crew = new WebAccessCrew(m_doc, this);
     connect(m_crew, &WebAccessCrew::stateChanged, this, &WebAccess::slotCrewState);
+    connect(m_crew, &WebAccessCrew::bookChanged, this, &WebAccess::slotCallsBook);
 }
 
 WebAccess::~WebAccess()
@@ -114,7 +116,8 @@ void WebAccess::slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp)
         // The socket exactly as handleCommonHTTPRequest() takes it ("/qlcplusWS?x" would be the VC page).
         const bool socket = req->url().toString() == QLatin1String("/qlcplusWS");
         if (req->method() != QHttpRequest::HTTP_GET
-            || (path != QLatin1String("/crew") && path != QLatin1String("/spotter") && !socket))
+            || (path != QLatin1String("/crew") && path != QLatin1String("/calls") && path != QLatin1String("/spotter")
+                && !socket))
         {
             sendForbidden(resp, tr("The crew network reaches the crew and spotter pages only."));
             return;
@@ -150,6 +153,15 @@ void WebAccess::slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp)
             sendForbidden(resp, tr("Log in to use the crew page."));
         else
             sendHtmlResponse(resp, WebAccessCrew::html());
+        return;
+    }
+    // The stage manager's view of every call (docs/design/CREW_CALLS.md): the same rules
+    if (req->url().path() == QLatin1String("/calls") && req->method() == QHttpRequest::HTTP_GET)
+    {
+        if (!permits(&user, LOGGED_IN_LEVEL))
+            sendForbidden(resp, tr("Log in to use the stage manager's view."));
+        else
+            sendHtmlResponse(resp, WebAccessCalls::html());
         return;
     }
     // The focus remote (Steam Deck, phone): the same rules as the Run page
@@ -232,7 +244,8 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
        (safety review N3). */
     if (data.startsWith(QLatin1String("QLC+SPOT|pair|")) || data.startsWith(QLatin1String("QLC+RUN|pin|"))
         || data.startsWith(QLatin1String("QLC+SPOT|pin|"))
-        || data.startsWith(QLatin1String("QLC+CREW|pair|")) || data.startsWith(QLatin1String("QLC+CREW|pin|")))
+        || data.startsWith(QLatin1String("QLC+CREW|pair|")) || data.startsWith(QLatin1String("QLC+CREW|calls|"))
+        || data.startsWith(QLatin1String("QLC+CREW|pin|")))
         qDebug() << "[websocketDataHandler]" << data.section(QLatin1Char('|'), 0, 1) << "|(hidden)";
     else
         qDebug() << "[websocketDataHandler]" << data;
@@ -1266,6 +1279,12 @@ void WebAccess::handleCrewCommand(QHttpConnection *conn, WebAccessUser *user, co
                                                            : QStringLiteral("CREW|pairack|bad"));
         return;
     }
+    if (what == QLatin1String("calls"))
+    {
+        // The stage manager's view: QLC+CREW|calls|<show>, from its QR (typed: empty).
+        m_crew->watchCalls(conn, cmdList.value(2).trimmed().left(64));
+        return;
+    }
     if (what == QLatin1String("pin"))
     {
         /* The crew PIN: it unlocks this crew page alone -- never the Run
@@ -1353,6 +1372,16 @@ void WebAccess::slotCrewState(const void *client, const QByteArray &json)
         if (conn == client)
         {
             conn->webSocketWrite(QStringLiteral("CREW|state|") + QString::fromUtf8(json));
+            return;
+        }
+}
+
+void WebAccess::slotCallsBook(const void *client, const QByteArray &json)
+{
+    for (QHttpConnection *conn : std::as_const(m_webSocketsList))
+        if (conn == client)
+        {
+            conn->webSocketWrite(QStringLiteral("CREW|book|") + QString::fromUtf8(json));
             return;
         }
 }

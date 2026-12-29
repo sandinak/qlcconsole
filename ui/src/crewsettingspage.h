@@ -95,6 +95,15 @@ public:
     /** The station's QR works: it is in the show with this token */
     bool qrLive(quint32 id) const;
 
+    /** The stage manager's view (WebAccessCalls), the list's last row: no
+     *  station, so nothing to add, rename or give a new QR. Its QR is
+     *  "http://172.18.2.10:9999/calls?w=…"; the crew PIN lets it in. */
+    QString callsLink() const;
+    /** The same as typed by hand: "http://172.18.2.10:9999/calls" */
+    QString callsAddress() const;
+    /** Its row picked and its QR shown (the Crew Calls window's button) */
+    void pickStageManager();
+
     QListWidget *stationList() const { return m_list; }
     QLabel *qrLabel() const { return m_qr; }
     QLabel *qrCaption() const { return m_qrCaption; }
@@ -103,6 +112,8 @@ public:
     QPushButton *startWebButton() const { return m_startWeb; }
 
 private:
+    /** The row picked is the stage manager's */
+    bool stageManagerPicked() const;
     void rebuildList();
     void refreshStatus();
     void updateButtons();

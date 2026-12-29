@@ -23,11 +23,14 @@
 #include <QComboBox>
 #include <QPointer>
 #include <QLabel>
+#include <QListWidget>
 #include <QMenu>
 #include <QDir>
 
 #include "showtreecontroller.h"
 #include "crewcallswindow.h"
+#include "crewsettingspage.h"
+#include "showsettingsdialog.h"
 #include "showtreemodel.h"
 #include "showtreeview.h"
 #include "crewcalls.h"
@@ -509,6 +512,26 @@ void CrewCallsWindow_Test::operateOnlyShows()
     settle();
     QVERIFY(w.table()->item(1, CrewCallsWindow::ColStandby)->flags().testFlag(Qt::ItemIsEditable));
     QVERIFY(!w.findChild<QLabel *>("crewCallsNotice")->isVisible());
+    m_doc->setMode(Doc::Design);
+}
+
+void CrewCallsWindow_Test::theStageManagersViewIsAButtonAway()
+{
+    CrewCallsWindow w(m_doc);
+    w.show();
+    QPushButton *b = w.findChild<QPushButton *>("crewCallsManager");
+    QVERIFY(b != nullptr && b->isVisible());
+    QCOMPARE(b->text(), QString("Stage Manager's View…"));
+    // Running the show is when they need it: it opens in Operate too, on their row.
+    m_doc->setMode(Doc::Operate);
+    settle();
+    QVERIFY(b->isEnabled());
+    b->click();
+    ShowSettingsDialog *d = w.findChild<ShowSettingsDialog *>();
+    QVERIFY(d != nullptr);
+    QListWidget *list = d->crewPage()->stationList();
+    QVERIFY2(list->currentItem()->text().startsWith("Stage manager"), qPrintable(list->currentItem()->text()));
+    d->close();
     m_doc->setMode(Doc::Design);
 }
 

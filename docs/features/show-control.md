@@ -1162,6 +1162,9 @@ the QR again on the show network. **Rename**,
 **⌘Z** takes back the last, **Cancel** every one, and a phone that paired
 meanwhile is let go.
 
+The list's last row is the **stage manager's**: its QR opens [every call as it
+comes up](#the-stage-managers-view).
+
 **Print Sheets…** makes a page for each phone user: see [A sheet for each
 phone user](#a-sheet-for-each-phone-user).
 
@@ -1174,7 +1177,8 @@ Crew and Hazards tabs say which it is. Pick the crew network:
 
 - the crew and spotter pages answer on this computer's address there, and
   every crew and spotter QR, its caption and the printed sheets use that address;
-- a phone on the crew network gets the **crew and spotter pages only**:
+- a phone on the crew network gets the **crew, stage manager's and spotter
+  pages only**:
   the Virtual Console, the Run page and the rest stay where web access's
   reach puts them (the show network, or this computer alone);
 - the show saves the **subnet** (10.20.0.0/24), not the interface's name:
@@ -1246,7 +1250,8 @@ that joins the Wi-Fi beside the one that opens the page.
 **The crew PIN** is the crew's own: **Set Crew PIN…** on the Crew tab (4 to
 8 digits, typed twice). A phone sees nothing of the show until it is given;
 with none set the tab says *Set a crew PIN so phones can join* and every
-crew phone stays locked. It unlocks the crew page and nothing else: not the
+crew phone stays locked. It unlocks the crew page and the [stage manager's
+view](#the-stage-managers-view) and nothing else: not the
 phone Run page (GO, the grand master), not a spotter's page. The show's
 PIN, in turn, does not unlock a crew page. Changing or removing the crew
 PIN locks every crew phone again. It is saved with the show, hashed like
@@ -1307,6 +1312,51 @@ hazard interlock, only something you can see before you go.
 **On paper**: the cue sheet's Notes cell carries each cue's calls, and the
 printed sheet ends with **Calls by station** — a table per station, in
 running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-sheet)).
+
+### The stage manager's view
+
+Everything the stage manager calls, as it comes up, on a phone or an iPad
+beside them. It follows the console by itself. **It only looks**: there is no
+GO on it, and it answers for nobody.
+
+**Open it.** In **Window ▸ Crew Calls…** press **Stage Manager's View…**, or go
+to **Settings ▸ Crew & Phones ▸ Edit…** and pick **Stage manager, sees every
+call**, the last in the list. Scan the QR and type the **crew PIN** once. No
+camera? Type the address under the QR. Everyone who calls can have it open: an
+assistant, or the board operator on a second screen.
+
+| It shows | What is in it |
+|---|---|
+| **On stage** (green) | The cue that is on, how long it has been on, and what it called. A [curtain pulled by hand](fixture-manager.md#a-curtain-pulled-by-hand) says **Moving…** until its station presses **Done**, even when later cues have gone |
+| **Next** (amber) | The cue the next GO plays, its note, and a line for everyone in it with what they have answered. The corner sums it up: *Waiting for Fly rail*, *Waiting for 2 of 5*, *Everyone has answered* |
+| **Coming up** | The cues after it, who each one calls, and the ones that follow by themselves |
+| **Script** or **All cues** (iPad) | The [calling script](show-tree.md#the-calling-script) with its GO and standby marks, or every cue of the list. It moves on with the show. Scroll ahead to read: it stays there until the next cue, or tap **Back to now** |
+
+What each line under **Next** says:
+
+| It says | It means |
+|---|---|
+| **Standing by ✓** | They pressed **Standing by** on their phone |
+| **Not yet** | Their phone is there; they have not answered |
+| **No phone** | Nobody can answer: call them on headset |
+| **Armed ✓**, **Holding ✓** | A [hazard's spotter](fixture-manager.md#spotters) has cleared it |
+| **Not armed**, **Not holding**, **Must let go first** | The spotter still has something to do |
+| **Never fires**, **Locked out** (red) | The hazard has no spotter, or hazards are locked out at the console: it will not fire in this cue |
+| **Parked** | It is left out for now, so there is nothing to wait for |
+
+As on the Run tab, a missing answer never holds GO.
+
+- **Keep the screen on.** On the iPad: **Settings ▸ Display & Brightness ▸
+  Auto-Lock ▸ Never** while you call. The page can't do that for you. If
+  **Never** is grey or missing, turn off Low Power Mode; a school's managed
+  iPad may not allow it.
+- **NO LINK, THIS MAY BE OLD** in red, with the rest greyed: it has not heard
+  from the console for a second and a half. It comes back by itself when the
+  Wi-Fi does. Call from the paper meanwhile.
+- **Anybody with the crew PIN can open it**, a crew phone too. To shut out a
+  lost phone, change the crew PIN.
+- **On paper as well**: print the [calling
+  script](show-tree.md#the-calling-script) before the show.
 
 ### Ready check: are you ready?
 
@@ -1419,9 +1469,14 @@ a line to write it on. With none set, **Set Crew PIN…** is in the window.
 codes open that computer's address, which the window shows. Print again if
 the address changes, or when the cues do: each page has its date.
 
+**The stage manager's sheet** has their QR and the PIN, and what [their
+view](#the-stage-managers-view) shows. The cues are on their [calling
+script](show-tree.md#the-calling-script).
+
 **A lost sheet** has both the code and the PIN on it. Press **New QR** for
 that person: the lost one then opens nothing, and a phone that used it is let
-go. Then print them another.
+go. Then print them another. The stage manager's has no **New QR**: change the
+crew PIN.
 
 **QR Codes Only…** puts every phone's QR on one sheet to cut up (*Crew:
 House*, *Spotter: Alex*), twelve to a page, with no PIN on it. Both go

@@ -352,6 +352,23 @@ private slots:
     void theShowPinDoesNotUnlockACrewPage();
     void theCrewPinDoesNotUnlockTheRunPage();
 
+    /* The stage manager's view at /calls (docs/design/CREW_CALLS.md) */
+    void theCallsPageIsServed();
+    /** Every station's call on the next cue with who has stood by, what is
+     *  on stage and for how long, and what comes after; it follows GO, and
+     *  its own words move and answer nothing */
+    void theStageManagerSeesEveryCallAsItComesUp();
+    /** A curtain pulled by hand says Moving until its station's Done, and a
+     *  laser's spotter Not armed until they arm */
+    void theStageManagerSeesMovesAndHazards();
+    /** The calling script and every cue, once, again when they change (after
+     *  the show is left alone a moment), and not for a GO */
+    void theStageManagerGetsTheScriptAndEveryCue();
+    /** The crew PIN lets it in and nothing else does; it is then no
+     *  station's phone, and a new PIN locks it again */
+    void theStageManagersViewNeedsTheCrewPin();
+    void theStageManagersViewSaysThereIsNoCueList();
+
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();
     void theGamepadTablesAreTheConsoles();
@@ -406,6 +423,9 @@ private:
     /** Crew calls: House called on the next cue ("Secret standby"), PIN
      *  4321, the server up; returns that cue */
     quint32 crewShow();
+    /** A stage manager's view (/calls), beating, with the crew PIN given
+     *  unless @p pin is empty */
+    class QWebSocket *callsPage(QStringList *heard, const QString &pin = QStringLiteral("4321"));
     static bool heardAn(const QStringList &heard, const QString &prefix);
     QString wsRoundTrip(const QStringList &commands, const QByteArray &origin = QByteArray());
 

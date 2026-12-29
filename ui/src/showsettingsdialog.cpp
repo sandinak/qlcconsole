@@ -332,6 +332,9 @@ QList<PhoneQrSheet::Card> ShowSettingsDialog::qrCards() const
             if (m_crew->qrLive(st.id))
                 out << PhoneQrSheet::Card{ tr("Crew: %1").arg(st.name), m_crew->crewAddress(),
                                            m_crew->stationLink(st.id) };
+    // Who calls them all: there whenever a phone can open a page.
+    if (const ShowWebAccess *web = m_doc->webAccess(); web != nullptr && web->isEnabled() && web->network())
+        out << PhoneQrSheet::Card{ PhoneSheet::stageManager().name, m_crew->callsAddress(), m_crew->callsLink() };
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     if (k != nullptr && k->spotterPhones())
         for (const OutputRuleKeeper::Spotter &p : k->spotterPeople())
@@ -345,8 +348,8 @@ QString ShowSettingsDialog::noQrReason() const
 {
     const QList<PhoneQrSheet::Card> cards = qrCards();
     if (cards.isEmpty())
-        return tr("Nothing to print yet: add a crew station, or tick Spotters use their phones and add a "
-                  "spotter.");
+        return tr("Nothing to print yet: add a crew station, tick Spotters use their phones and add a spotter, "
+                  "or start web access for the stage manager's view.");
     // A code to an address no phone reaches is a dead card: none is printed.
     for (const PhoneQrSheet::Card &c : cards)
         if (c.link.isEmpty() || c.address.isEmpty())
@@ -384,8 +387,20 @@ QList<PhoneSheetPage> ShowSettingsDialog::sheetPages() const
         for (const ShowTree::Production &p : st->productions())
             shows << p.name;
     QList<PhoneSheetPage> out;
-    for (const PhoneSheet &s : PhoneSheet::build(m_doc))
+    QList<PhoneSheet> sheets = PhoneSheet::build(m_doc);
+    // After the stations they call, before the spotters.
+    const auto spotters = std::find_if(sheets.begin(), sheets.end(),
+                                       [](const PhoneSheet &s) { return s.role == PhoneSheet::Spotter; });
+    if (const ShowWebAccess *web = m_doc->webAccess(); web != nullptr && web->isEnabled() && web->network())
+        sheets.insert(spotters, PhoneSheet::stageManager());
+    for (const PhoneSheet &s : std::as_const(sheets))
     {
+        if (s.role == PhoneSheet::StageManager)
+        {
+            out << PhoneSheetPage{ s, shows.join(QStringLiteral(", ")), m_crew->callsAddress(), m_crew->callsLink(),
+                                   QString(), PhoneWifi() };
+            continue;
+        }
         const bool crew = s.role == PhoneSheet::Crew;
         const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
         if (crew ? !m_crew->qrLive(s.id) : !(k->spotterPhones() && m_hazards->qrLive(s.id)))

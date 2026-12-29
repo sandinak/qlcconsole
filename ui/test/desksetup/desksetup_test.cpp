@@ -1096,7 +1096,7 @@ void DeskSetup_Test::theCrewTabNamesStationsAndShowsTheirQrs()
     QVERIFY(page->addStation(QStringLiteral("Fly rail")));
     QVERIFY(!page->addStation(QStringLiteral("house")));          // a name once, any case
     QVERIFY(page->messageLine()->text().contains(QStringLiteral("already")));
-    QCOMPARE(page->stationList()->count(), 2);
+    QCOMPARE(page->stationList()->count(), 3);                   // and the stage manager's
     QVERIFY(page->stationList()->item(0)->text().startsWith(QStringLiteral("House")));
     // In the show at once (no Apply): its QR is drawn there and then.
     QPushButton *apply = dlg.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
@@ -1461,7 +1461,7 @@ void DeskSetup_Test::thePhonePathIsOneTick()
         // The sheet, painted: every spotter's QR on the one page, each its own.
         QImage sheet(850, 1100, QImage::Format_RGB32);
         QPainter painter(&sheet);
-        QCOMPARE(PhoneQrSheet::paintPage(&painter, sheet.rect(), dlg.qrCards(), 0), 2);
+        QCOMPARE(PhoneQrSheet::paintPage(&painter, sheet.rect(), dlg.qrCards(), 0), 3);     // and the stage manager's
         painter.end();
         const QRect half(0, sheet.height() / 6, sheet.width() / 2, sheet.height() / 2);
         const QRect other(sheet.width() / 2, sheet.height() / 6, sheet.width() / 2, sheet.height() / 2);
@@ -1864,6 +1864,72 @@ void DeskSetup_Test::cancelTakesBackWhatWorkedAtOnce()
     QVERIFY(k->addSpotter(QStringLiteral("Bo")) > alex);
 }
 
+void DeskSetup_Test::theStageManagersQrIsWithTheCrews()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+    });
+    ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10") }, { QStringLiteral("172.18.2.0/24") });
+    CrewCalls *crew = m_doc->crewCalls();
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Crew);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    CrewSettingsPage *page = dlg.crewPage();
+    QListWidget *list = page->stationList();
+    // A show with no crew station has cues to call all the same: its row is the one picked.
+    QCOMPARE(list->count(), 2);
+    QCOMPARE(list->currentRow(), 1);
+    QCOMPARE(list->item(1)->text(), QStringLiteral("Stage manager, sees every call — phone: none"));
+    // Web access off: no code to a page that is not there, and nothing to print.
+    QVERIFY(page->qrLabel()->pixmap().isNull());
+    QVERIFY2(page->qrCaption()->text().contains(QStringLiteral("Start web access")), qPrintable(page->qrCaption()->text()));
+    page->printButton()->click();
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("Nothing to print yet")), qPrintable(page->messageLine()->text()));
+    page->startWebButton()->click();
+    QVERIFY(!page->qrLabel()->pixmap().isNull());
+    QCOMPARE(page->callsAddress(), QStringLiteral("http://172.18.2.10:%1/calls").arg(m_doc->webAccess()->port()));
+    QCOMPARE(page->callsLink(), page->callsAddress());              // no station yet: no show id to say
+    QCOMPARE(dlg.qrCards().count(), 1);
+
+    // With stations it is the last row, the first station is the one picked, and its code says which show.
+    const quint32 house = crew->addStation(QStringLiteral("House"));
+    page->reload();
+    QCOMPARE(list->count(), 2);
+    QVERIFY(list->item(0)->text().startsWith(QStringLiteral("House")));
+    QCOMPARE(page->callsLink(), page->callsAddress() + QStringLiteral("?w=") + crew->showId());
+    list->setCurrentRow(0);
+    QVERIFY(page->qrCaption()->text().contains(QStringLiteral("House")));
+    page->pickStageManager();
+    QCOMPARE(list->currentRow(), 1);
+    QVERIFY2(page->qrCaption()->text().contains(QStringLiteral("Stage manager"))
+                 && page->qrCaption()->text().contains(page->callsAddress()), qPrintable(page->qrCaption()->text()));
+    QVERIFY(!page->qrCaption()->text().contains(crew->showId()));
+    // No station: nothing on it to rename, remove or give a new QR.
+    for (const char *name : { "crewStationRename", "crewStationRemove", "crewStationNewQr" })
+        QVERIFY2(!page->findChild<QPushButton *>(QLatin1String(name))->isEnabled(), name);
+    QVERIFY(!(list->item(1)->flags() & Qt::ItemIsEditable));
+    // Their view there, and gone, is said, and its row stays the one picked.
+    crew->setPhones({ CrewCalls::kStageManager });
+    QTRY_VERIFY(list->item(1)->text().endsWith(QStringLiteral("phone: connected")));
+    QVERIFY(list->item(0)->text().endsWith(QStringLiteral("phone: none")));
+    QCOMPARE(list->currentRow(), 1);
+    crew->setPhones({ house });
+    QTRY_VERIFY(list->item(1)->text().endsWith(QStringLiteral("phone: none")));
+    if (const QByteArray env = qgetenv("QLC_SHOT_DIR"); !env.isEmpty())
+    {
+        crew->addStation(QStringLiteral("Fly rail"));
+        crew->addStation(QStringLiteral("Followspot 1"));
+        page->reload();
+        page->pickStageManager();
+        dlg.resize(1000, 640);
+        QCoreApplication::processEvents();
+        QVERIFY(dlg.grab().save(QDir(QString::fromLocal8Bit(env)).absoluteFilePath(QStringLiteral("crew-stage-manager.png"))));
+    }
+}
+
 void DeskSetup_Test::onePrintedSheetHoldsEveryPhone()
 {
     ShowSettingsDialog::setTestMode(true);
@@ -1914,18 +1980,20 @@ void DeskSetup_Test::onePrintedSheetHoldsEveryPhone()
         QVERIFY(c.address.startsWith(QStringLiteral("http://172.18.2.10:")));
     }
     QCOMPARE(labels, QStringList({ QStringLiteral("Crew: House"), QStringLiteral("Crew: Fly rail"),
+                                   QStringLiteral("Stage manager"),
                                    QStringLiteral("Spotter: Alex"), QStringLiteral("Spotter: SL pyro") }));
     // The words drawn: every label and its address, never a token.
     QImage sheet(850, 1100, QImage::Format_RGB32);
     QStringList drawn;
     {
         QPainter painter(&sheet);
-        QCOMPARE(PhoneQrSheet::paintPage(&painter, sheet.rect(), cards, 0, &drawn), 4);
+        QCOMPARE(PhoneQrSheet::paintPage(&painter, sheet.rect(), cards, 0, &drawn), 5);
     }
     for (const QString &label : labels)
         QVERIFY2(drawn.contains(label), qPrintable(label));
     QVERIFY(drawn.contains(dlg.crewPage()->crewAddress()));
     QVERIFY(drawn.contains(dlg.hazardsPage()->spotterAddress()));
+    QVERIFY(drawn.contains(dlg.crewPage()->callsAddress()));
     for (const QString &t : tokens)
         for (const QString &d : drawn)
             QVERIFY2(!d.contains(t), qPrintable(d));
@@ -1943,7 +2011,7 @@ void DeskSetup_Test::onePrintedSheetHoldsEveryPhone()
     });
     crewPrint->click();
     QCOMPARE(asked, 1);
-    QVERIFY2(dlg.crewPage()->messageLine()->text().contains(QStringLiteral("Printed 4")),
+    QVERIFY2(dlg.crewPage()->messageLine()->text().contains(QStringLiteral("Printed 5")),
              qPrintable(dlg.crewPage()->messageLine()->text()));
     QFile f(pdf);
     QVERIFY(f.open(QIODevice::ReadOnly));
@@ -2019,7 +2087,9 @@ void DeskSetup_Test::eachPhoneUserGetsASheet()
     QList<PhoneSheetPage> pages;
     PhoneSheetDialog::setRunner([&](PhoneSheetDialog *d) {
         d->show();
-        QCOMPARE(d->table()->rowCount(), 2);
+        QCOMPARE(d->table()->rowCount(), 3);         // the fly rail, the stage manager, SL pyro
+        QCOMPARE(d->table()->item(1, 0)->text(), QStringLiteral("Stage manager"));
+        QVERIFY(d->table()->cellWidget(1, 3) == nullptr);       // no words of theirs to type
         // No crew PIN yet: it says why one is wanted, and sets it here.
         QVERIFY2(d->pinNote()->text().contains(QStringLiteral("No crew PIN yet")), qPrintable(d->pinNote()->text()));
         QVERIFY(!d->pinEdit()->isEnabled());
@@ -2048,14 +2118,14 @@ void DeskSetup_Test::eachPhoneUserGetsASheet()
     });
     dlg.crewPage()->printButton()->click();
     QCOMPARE(asked, 1);
-    QVERIFY2(dlg.crewPage()->messageLine()->text().contains(QStringLiteral("a sheet for 2")),
+    QVERIFY2(dlg.crewPage()->messageLine()->text().contains(QStringLiteral("a sheet for 3")),
              qPrintable(dlg.crewPage()->messageLine()->text()));
     {
         QFile f(pdf);
         QVERIFY(f.open(QIODevice::ReadOnly));
         QVERIFY(f.readAll().startsWith("%PDF"));
     }
-    QCOMPARE(pages.size(), 2);
+    QCOMPARE(pages.size(), 3);
     // The words: name, PIN, job, address, cues; never the pairing secret, never the show's PIN.
     for (const PhoneSheetPage &p : pages)
     {
@@ -2066,11 +2136,30 @@ void DeskSetup_Test::eachPhoneUserGetsASheet()
         for (const QString &secret : { crew->stations().first().token, k->spotterToken(sl), crew->showId(),
                                        k->spotterShowId(), QStringLiteral("4321") })
             QVERIFY2(!words.contains(secret), qPrintable(words));
+        const int count = PhoneSheetPrint::pageCount(p);
+        if (p.sheet.role == PhoneSheet::StageManager)
+        {
+            // Theirs says what the view shows, that it only looks, and the script on paper; one page.
+            QCOMPARE(p.link, dlg.crewPage()->callsLink());
+            for (const char *want : { "EVERY CALL", "Coming up", "It only looks", "Auto-Lock", "Calling Script" })
+                QVERIFY2(words.contains(QLatin1String(want)), qPrintable(words));
+            QVERIFY(!words.contains(QStringLiteral("Your cues")) && !words.contains(QStringLiteral("Standing by.")));
+            QCOMPARE(count, 1);
+            if (const QByteArray env = qgetenv("QLC_SHOT_DIR"); !env.isEmpty())
+            {
+                QImage img(PhoneSheetPrint::kWidth * 2, (PhoneSheetPrint::kHeight + PhoneSheetPrint::kFooter) * 2,
+                           QImage::Format_RGB32);
+                QPainter painter(&img);
+                PhoneSheetPrint::paint(&painter, img.rect(), p, 0);
+                painter.end();
+                img.save(QDir(QString::fromLocal8Bit(env)).absoluteFilePath(QStringLiteral("sheet-stage-manager.png")));
+            }
+            continue;
+        }
         const bool rail = p.sheet.role == PhoneSheet::Crew;
         QVERIFY(words.contains(rail ? QStringLiteral("Pull the main drape") : QStringLiteral("KILL")));
         QVERIFY(words.contains(rail ? QStringLiteral("Drape 60") : QStringLiteral("No cue uses your hazards yet")));
         // Sixty calls run on to more pages; each page paints.
-        const int count = PhoneSheetPrint::pageCount(p);
         QVERIFY2(rail ? count > 1 : count == 1, qPrintable(QString::number(count)));
         for (int i = 0; i < count; ++i)
         {

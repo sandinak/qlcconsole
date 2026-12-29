@@ -141,6 +141,7 @@ protected slots:
     void slotSpotterState(const void *client, const QByteArray &json);
     /** A crew station's phone page's state changed (docs/design/CREW_CALLS.md). */
     void slotCrewState(const void *client, const QByteArray &json);
+    void slotCallsBook(const void *client, const QByteArray &json);
 
 protected:
     /** QLC+RUN|hello, pin|<PIN>, go, back, stop, subgo, subback from the
