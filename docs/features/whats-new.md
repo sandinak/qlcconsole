@@ -524,8 +524,8 @@ This section covers 0.4.5 through 0.4.12.
   [The DMX Monitor](getting-started.md#the-dmx-monitor).
 - **QLC+ 4's settings, if you want them.** The first start that finds
   them asks once whether to bring over QLC+ 4's recent shows, I/O and
-  plugin preferences and interface preferences; **Settings ▸ Starting &
-  Saving ▸ QLC+ 4** does it later. QLC+ 4 is never changed. See [Your QLC+ 4
+  plugin preferences and interface preferences; **Settings ▸ qlcconsole ▸
+  QLC+ 4** does it later. QLC+ 4 is never changed. See [Your QLC+ 4
   settings](coming-from-qlc4.md#your-qlc-4-settings).
 - **48 more fixture definitions from QLC+**, and the library now follows
   QLC+'s every release.
