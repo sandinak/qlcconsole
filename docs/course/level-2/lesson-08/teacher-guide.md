@@ -20,7 +20,7 @@ to 3 any time after Lesson 1.1, Parts 4 to 7 after Lesson 2.6
 
 Students can:
 
-1. find the Show Tree's command line and use `help`, **Tab** and **↑**;
+1. find the Show Tree's command line and use `help`, **Tab** and **Option+↑** (Alt+↑ on Windows);
 2. type a production, a cue list and cues with their
    layers, in the right cue;
 3. type tracking, fades and a hold, their own colour and level, an aim
@@ -79,7 +79,7 @@ sheet without touching the mouse; time it against the mouse version.
 
 `CourseShow_Test::lessonTypingTheShow` (ui/test/courseshow) types every
 line of the student page on the start file, checks the tree after Part 2
-and at the end, the words before the line, the Tab, typo, ↑ and undo steps of Part 3, the fades, the
+and at the end, the words before the line, the Tab, typo, Option+↑ and undo steps of Part 3, the fades, the
 hold, Block, the Release, one palette for each typed value, and the hit.
 With `COURSE_SHOTS` it takes the pictures in `images/lesson-2-8/`. The
 lines are in `kTypingParts` there: change the page and the test together.

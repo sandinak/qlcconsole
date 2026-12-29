@@ -1127,23 +1127,26 @@ public:
     /** `open`, `close`: opens or closes the rows of @a r (selected first,
      *  where it went there), and the Layers line on an opened cue's page. */
     void foldPlace(const ShowTreeCommand::Result &r);
+    /** Scrolls the tree to have @a row in the middle, as far as it goes: not
+     *  at all for a row in the middle half already. @a withBelow: then up as
+     *  far as shows what is under it. For a place gone to by typing; a click
+     *  or an arrow key moves the tree no more than it has to. */
+    void showInMiddle(QTreeWidgetItem *row, bool withBelow = false);
     /** The row of @a song (ShowTree::sectionId()) of @a list; null: none. */
     QTreeWidgetItem *songItem(quint32 list, const QString &song) const;
     /** Clicks, and a board's SELECT and jog, into a half-typed command
      *  (UX-92, showtreeclicks.cpp). */
     class CommandClicks *commandClicks() const { return m_clicks; }
-    /** What the line under the command line says now. */
+    /** What the row over the command line says now. */
     QString commandMessage() const;
     QLineEdit *commandLine() const { return m_command; }
     /** The help output over the command line (`help`, `?`), hidden until
      *  asked for; Esc closes it. Its text, plain (tests). */
     QString helpOutput() const;
     bool isHelpShown() const;
-    /** Q59: the command line's syntax lines, folded away by default. ?
-     *  typed first in the line, the ? button beside it or F1 there shows
-     *  them; the choice is remembered (QSettings showtree/commandSyntax). */
-    bool isCommandSyntaxShown() const;
-    void setCommandSyntaxShown(bool shown);
+    /** Every word with examples, there: what `help`, the ? button beside the
+     *  line, ? typed first and F1 in the line show. */
+    void setHelpShown(bool shown);
 
     /** ⌘C / ⌘V / ⌘D in the tree (Copy / Paste / Duplicate in its menu):
      *  the selected cues (in list order) or own layers; paste puts cues as
@@ -1393,6 +1396,9 @@ public slots:
     /** ⌘Z (not @a undo: ⇧⌘Z). From the command line it says there what it
      *  undid, as `undo` typed does. */
     void undoByKey(bool undo);
+    /** The row now selected, to a screen reader: a key in the command line
+     *  moved the tree, which hasn't the keyboard. */
+    void sayTreeRow();
     /** Import a chaser as a cue list (§7): shows the report, a sheet
      *  (W0) that also offers to fire the list from what fires the chaser. */
     void importChaser(quint32 chaserId, bool showReport = true);
@@ -2041,6 +2047,9 @@ private:
     bool m_commandMsgError = false;
     QTimer *m_commandMsgTimer = nullptr;
     void clearCommandError();
+    /** `clear`, ⌃L: nothing over the command line but what waits for an
+     *  answer. The show, and the lines run before, stay. */
+    void clearCommandOutput();
     /** UX-92: after a change made with the mouse, a key or a board, the line
      *  that would have made it stands by the command line ("Or type: skip
      *  1.0.5 thru 1.0.8", a link that puts it in), while the line is open. */
@@ -2059,8 +2068,7 @@ private:
     QString m_typedLine;
     QString m_typedText;                    //!< as it stands there
     QTextBrowser *m_commandHelp = nullptr;
-    QLabel *m_commandSyntax = nullptr;
-    QToolButton *m_commandSyntaxButton = nullptr;
+    QToolButton *m_commandHelpButton = nullptr;
     ShowTreeCommand *m_commander = nullptr;
     /** The command line's front: every line runs through it (AI_ASSIST.md section 4). */
     class OperationRegistry *m_operations = nullptr;

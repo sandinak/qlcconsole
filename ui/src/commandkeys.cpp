@@ -18,10 +18,12 @@
 */
 
 #include <QScopedValueRollback>
+#include <QAbstractItemView>
 #include <QCoreApplication>
 #include <QFontMetrics>
 #include <QFocusEvent>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLineEdit>
 #include <QPainter>
 #include <QSettings>
@@ -120,7 +122,7 @@ int wordBack(const QString &text, int at, bool big)
  * The setting
  ****************************************************************************/
 
-CommandKeys::Style CommandKeys::defaultStyle()
+CommandKeys::Styles CommandKeys::defaultStyles()
 {
 #ifdef Q_OS_MACOS
     return Emacs;
@@ -129,22 +131,26 @@ CommandKeys::Style CommandKeys::defaultStyle()
 #endif
 }
 
-CommandKeys::Style CommandKeys::style()
+CommandKeys::Styles CommandKeys::styles()
 {
+    // "vi" is what it was when it was one or the other: it had both.
     const QString name = QSettings().value(kSetting).toString();
     if (name == QLatin1String("vi"))
+        return Emacs | Vi;
+    if (name == QLatin1String("vi only"))
         return Vi;
     if (name == QLatin1String("emacs"))
         return Emacs;
     if (name == QLatin1String("standard"))
         return Standard;
-    return defaultStyle();
+    return defaultStyles();
 }
 
-void CommandKeys::setStyle(Style style)
+void CommandKeys::setStyles(Styles styles)
 {
-    QSettings().setValue(kSetting, style == Vi ? QStringLiteral("vi")
-                                               : style == Emacs ? QStringLiteral("emacs") : QStringLiteral("standard"));
+    QSettings().setValue(kSetting, styles.testFlag(Vi)
+                                       ? (styles.testFlag(Emacs) ? QStringLiteral("vi") : QStringLiteral("vi only"))
+                                       : styles.testFlag(Emacs) ? QStringLiteral("emacs") : QStringLiteral("standard"));
     for (CommandKeys *keys : std::as_const(all()))
     {
         keys->m_normal = false;
@@ -162,6 +168,13 @@ Qt::KeyboardModifier CommandKeys::control()
 #endif
 }
 
+QString CommandKeys::recallTip()
+{
+    return tr("%1 and %2 bring back earlier commands.")
+            .arg(QKeySequence(Qt::ALT | Qt::Key_Up).toString(QKeySequence::NativeText),
+                 QKeySequence(Qt::ALT | Qt::Key_Down).toString(QKeySequence::NativeText));
+}
+
 CommandKeys::CommandKeys(QLineEdit *line, CommandCompleter *completer, QObject *parent)
     : QObject(parent)
     , m_line(line)
@@ -170,7 +183,7 @@ CommandKeys::CommandKeys(QLineEdit *line, CommandCompleter *completer, QObject *
     all() << this;
     m_mode = new QLabel(line->parentWidget());
     m_mode->setObjectName(QStringLiteral("commandKeysMode"));
-    m_mode->setToolTip(tr("The command line has vi's keys (Settings ▸ Editing). Esc: normal mode, where letters are "
+    m_mode->setToolTip(tr("The command line has vi's keys too (Settings ▸ Editing). Esc: normal mode, where letters are "
                           "commands. i or a: typing again."));
     AppUtil::setThemedText(m_mode);
     m_block = new Block(line);
@@ -216,20 +229,22 @@ CommandKeys::~CommandKeys()
 bool CommandKeys::isControl(const QKeyEvent *ev) const
 {
     const Qt::KeyboardModifiers mods = ev->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier);
-    if (style() == Standard || (mods & ~Qt::KeyboardModifiers(Qt::ShiftModifier)) != control())
+    if ((mods & ~Qt::KeyboardModifiers(Qt::ShiftModifier)) != control())
         return false;
     const bool shift = mods & Qt::ShiftModifier;
+    if (ev->key() == Qt::Key_BracketLeft)
+        return !shift && styles().testFlag(Vi);
+    if (!styles().testFlag(Emacs))
+        return false;
     switch (ev->key())
     {
         case Qt::Key_A: case Qt::Key_B: case Qt::Key_D: case Qt::Key_E: case Qt::Key_F: case Qt::Key_H:
-        case Qt::Key_K: case Qt::Key_N: case Qt::Key_P: case Qt::Key_R: case Qt::Key_T: case Qt::Key_U:
-        case Qt::Key_W: case Qt::Key_Y:
+        case Qt::Key_K: case Qt::Key_L: case Qt::Key_N: case Qt::Key_P: case Qt::Key_R: case Qt::Key_T:
+        case Qt::Key_U: case Qt::Key_W: case Qt::Key_Y:
             return !shift;
         case Qt::Key_C:
             // Copy, where ⌃ is the key that copies.
             return !shift && control() == Qt::MetaModifier;
-        case Qt::Key_BracketLeft:
-            return !shift && style() == Vi;
         case Qt::Key_Underscore:
             return true;
         default:
@@ -319,12 +334,17 @@ bool CommandKeys::keyPress(QKeyEvent *ev)
     if (key == Qt::Key_Up || key == Qt::Key_Down)
     {
         // Tab's list has them while there is something in it to go through.
-        if (plain && m_completer != nullptr && m_completer->isOpen() && !m_completer->offer().choices.isEmpty())
+        if (plain && isOffering())
             return false;
-        viForget();
-        return recall(key == Qt::Key_Up ? -1 : 1);
+        if (mods == Qt::AltModifier || (!m_list && plain))
+        {
+            viForget();
+            return recall(key == Qt::Key_Up ? -1 : 1);
+        }
     }
-    if (style() != Vi)
+    if (toList(ev))
+        return true;
+    if (!styles().testFlag(Vi))
         return false;
 
     if (key == Qt::Key_Escape)
@@ -381,9 +401,82 @@ bool CommandKeys::keyPress(QKeyEvent *ev)
     return false;
 }
 
+void CommandKeys::setList(const std::function<QAbstractItemView *()> &list)
+{
+    m_list = list;
+}
+
+bool CommandKeys::isOffering() const
+{
+    return m_completer != nullptr && m_completer->isOpen() && !m_completer->offer().choices.isEmpty();
+}
+
+/** @a ev again, for another widget. */
+static void handOn(const QKeyEvent *ev, QWidget *to)
+{
+    QKeyEvent copy(ev->type(), ev->key(), ev->modifiers(), ev->nativeScanCode(), ev->nativeVirtualKey(),
+                   ev->nativeModifiers(), ev->text(), ev->isAutoRepeat(), quint16(ev->count()));
+    QCoreApplication::sendEvent(to, &copy);
+}
+
+bool CommandKeys::toList(QKeyEvent *ev)
+{
+    if (!m_list)
+        return false;
+    const Qt::KeyboardModifiers mods = ev->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier);
+    switch (ev->key())
+    {
+        case Qt::Key_Up: case Qt::Key_Down: case Qt::Key_PageUp: case Qt::Key_PageDown:
+            if (mods != Qt::NoModifier && mods != Qt::ShiftModifier)
+                return false;
+            break;
+        case Qt::Key_Left: case Qt::Key_Right:
+            // Open and close a row. With something typed they are the cursor's.
+            if (mods != Qt::NoModifier || !m_line->text().isEmpty()
+                || (m_completer != nullptr && m_completer->isOpen()))
+                return false;
+            break;
+        default:
+            return false;
+    }
+    viForget();
+    if (QAbstractItemView *list = m_list())
+    {
+        handOn(ev, list);
+        emit listMoved();
+    }
+    return true;
+}
+
+bool CommandKeys::listKey(QKeyEvent *ev)
+{
+    if (m_line.isNull() || !m_line->isVisible() || !m_line->isEnabled() || m_line->isReadOnly())
+        return false;
+    const Qt::KeyboardModifiers mods = ev->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier);
+    if (mods != Qt::AltModifier || (ev->key() != Qt::Key_Up && ev->key() != Qt::Key_Down))
+    {
+        const QString typed = ev->text();
+        if (typed.isEmpty() || !typed.at(0).isPrint())
+            return false;
+        // ⌘C is the list's; AltGr, which types a character, is Ctrl+Alt.
+        const Qt::KeyboardModifiers held = mods & (Qt::ControlModifier | Qt::MetaModifier);
+        if (held != Qt::NoModifier && (held != Qt::ControlModifier || !(mods & Qt::AltModifier)))
+            return false;
+        // No line begins with a space.
+        if (typed.at(0).isSpace() && m_line->text().isEmpty())
+            return false;
+    }
+    // On from where it was, not over what was marked in it.
+    if (m_line->hasSelectedText())
+        m_line->end(false);
+    m_line->setFocus(Qt::OtherFocusReason);
+    handOn(ev, m_line);
+    return true;
+}
+
 bool CommandKeys::escape()
 {
-    if (m_line.isNull() || style() != Vi)
+    if (m_line.isNull() || !styles().testFlag(Vi))
         return false;
     if (!m_normal)
     {
@@ -466,11 +559,15 @@ bool CommandKeys::controlKey(int key, bool cutBefore)
         case Qt::Key_R:
             searchBack();
             break;
-        case Qt::Key_P:
-            press(Qt::Key_Up);
+        case Qt::Key_L:
+            emit clearAsked();
             break;
+        case Qt::Key_P:
         case Qt::Key_N:
-            press(Qt::Key_Down);
+            if (isOffering())
+                press(key == Qt::Key_P ? Qt::Key_Up : Qt::Key_Down);
+            else
+                recall(key == Qt::Key_P ? -1 : 1);
             break;
         case Qt::Key_BracketLeft:
             press(Qt::Key_Escape);
@@ -962,7 +1059,7 @@ void CommandKeys::showMode()
         // The line doesn't change its width with the mode.
         const QFontMetrics fm(m_mode->font());
         m_mode->setMinimumWidth(qMax(fm.horizontalAdvance(normal), fm.horizontalAdvance(insert)) + 2);
-        m_mode->setVisible(style() == Vi);
+        m_mode->setVisible(styles().testFlag(Vi));
     }
     placeBlock();
 }

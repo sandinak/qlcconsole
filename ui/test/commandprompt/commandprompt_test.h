@@ -49,6 +49,7 @@ private slots:
     void whatIsDoneThereStaysThere();
     void aNewNameShowsAtOnce();
     void theLineKeepsItsRoom();
+    void itFitsItsWindow();
     void itIsReadOut();
     void aRowClickedIntoACd();
     /** "copy to X" copies the row clicked; a row clicked is where a copy goes. */
@@ -57,6 +58,7 @@ private slots:
     void openShowsWhatIsBelow();
     /** A cue's layers, in the tree and on its page: for that cue only. */
     void openShowsACuesLayers();
+    void whatIsGoneToIsInTheMiddle();
     void openAfterStopAllPlaysNothing();
     void shots();
 

@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QAbstractItemView>
 #include <QTextBrowser>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -39,6 +40,8 @@
 #include "commandcompleter.h"
 #include "commandkeys.h"
 #include "commandclicks.h"
+#include "commandmessage.h"
+#include "keyboardframe.h"
 #include "showlevel.h"
 #include "qlcpalette.h"
 #include "function.h"
@@ -65,6 +68,7 @@ BuildCommandBar::BuildCommandBar(Doc *doc, const Host &host, QWidget *parent)
     m_help->setOpenLinks(false);
     m_help->setMaximumHeight(170);
     m_help->hide();
+    m_help->installEventFilter(this);           // the ? button follows it
     connect(m_help, &QTextBrowser::anchorClicked, this, [this](const QUrl &url) {
         const QString s = url.toString();
         if (!s.startsWith(QLatin1String("ex:")))
@@ -79,35 +83,39 @@ BuildCommandBar::BuildCommandBar(Doc *doc, const Host &host, QWidget *parent)
         m_line->setFocus(Qt::OtherFocusReason);
     });
     v->addWidget(m_help);
+    // The answer over the line, as in the Show Tree's: a sentence or three
+    // wraps there, never squeezing the line or widening the window.
+    m_message = new CommandMessage(this);
+    m_message->setObjectName(QStringLiteral("buildCommandMessage"));
+    v->addWidget(m_message);
 
     QHBoxLayout *h = new QHBoxLayout();
     h->addWidget(new QLabel(tr("Command"), this));
     m_line = new QLineEdit(this);
     m_line->setObjectName(QStringLiteral("buildCommand"));
-    m_line->setPlaceholderText(tr("Type a command (: from the scenes list) — e.g. Towers colour Blue dimmer 45"));
+    m_line->setPlaceholderText(tr("Type a command, e.g. Towers colour Blue dimmer 45"));
     m_line->setToolTip(tr("Type what you'd say, for the scene loaded in the Workbench. Tab lists what can "
-                          "come next and completes the word, Enter runs, ↑ recalls, Esc closes the help. Every line is one undo step. "
-                          "The Show Tree's cue words (cue, list, record…) answer there only."));
+                          "come next and completes the word, Enter runs it, Esc closes the help. Every line is one undo step. "
+                          "The Show Tree's cue words (cue, list, record…) answer there only.\n\n"
+                          "↑ and ↓ move the selection in Build's list from here too, and a letter typed in the scenes "
+                          "list comes here.") + QLatin1Char(' ') + CommandKeys::recallTip());
     m_line->setFocusPolicy(Qt::ClickFocus);
     QFont mono(QStringLiteral("Menlo"));
     mono.setStyleHint(QFont::Monospace);
     m_line->setFont(mono);
     m_line->installEventFilter(this);
-    h->addWidget(m_line, 1);
-    m_syntaxButton = new QToolButton(this);
-    m_syntaxButton->setObjectName(QStringLiteral("buildCommandSyntaxButton"));
-    m_syntaxButton->setText(QStringLiteral("?"));
-    m_syntaxButton->setCheckable(true);
-    m_syntaxButton->setAutoRaise(true);
-    m_syntaxButton->setToolTip(tr("Show or hide the command line's syntax (also ? typed first, or F1 in "
-                                  "the line). Type help for every word, with examples."));
-    h->addWidget(m_syntaxButton);
-    m_message = new QLabel(this);
-    m_message->setObjectName(QStringLiteral("buildCommandMessage"));
-    // A reply can be a sentence or three: it wraps in a row of its own under
-    // the line (never squeezing the line to a sliver or widening the window).
-    m_message->setWordWrap(true);
-    m_message->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    h->addWidget(new KeyboardFrame(m_line, this), 1);
+    m_helpButton = new QToolButton(this);
+    m_helpButton->setObjectName(QStringLiteral("buildCommandHelpButton"));
+    m_helpButton->setText(QStringLiteral("?"));
+    m_helpButton->setAccessibleName(tr("Command help"));
+    m_helpButton->setCheckable(true);
+    m_helpButton->setAutoRaise(true);
+    m_helpButton->setFocusPolicy(Qt::TabFocus);
+    m_helpButton->setToolTip(tr("Every word the command line knows, with examples (also ? typed first, F1 in the "
+                                "line, or help). Tab in the line lists what can come next."));
+    connect(m_helpButton, &QToolButton::clicked, this, &BuildCommandBar::setHelpShown);
+    h->addWidget(m_helpButton);
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
 #ifdef QLC_AI_ASSIST
     // "? question", and a line in plain words: AI Assist's, as in the
@@ -121,20 +129,13 @@ BuildCommandBar::BuildCommandBar(Doc *doc, const Host &host, QWidget *parent)
     m_ai = nullptr;                     // AI Assist not built in
 #endif
     v->addLayout(h);
-    v->addWidget(m_message);
-    m_syntax = new QLabel(grammar(), this);
-    m_syntax->setObjectName(QStringLiteral("buildCommandHint"));
-    m_syntax->setWordWrap(true);
-    m_syntax->setEnabled(false);
-    v->addWidget(m_syntax);
-    const bool syntax = QSettings().value(QStringLiteral("build/commandSyntax"), false).toBool();
-    m_syntax->setVisible(syntax);
-    m_syntaxButton->setChecked(syntax);
-    connect(m_syntaxButton, &QToolButton::toggled, this, &BuildCommandBar::setSyntaxShown);
     m_completer = new CommandCompleter(m_doc, m_line, m_commander, [this]() { return context(&m_tabEdit); }, this);
     m_keys = new CommandKeys(m_line, m_completer, this);
-    h->insertWidget(h->indexOf(m_line) + 1, m_keys->modeLabel());
+    h->insertWidget(2, m_keys->modeLabel());    // after the line
+    if (m_host.list)
+        m_keys->setList(m_host.list);
     connect(m_keys, &CommandKeys::said, this, [this](const QString &text) { setMessage(text, true); });
+    connect(m_keys, &CommandKeys::clearAsked, this, &BuildCommandBar::clearOutput);
     m_clicks = new CommandClicks(m_doc, m_line, m_commander, [this]() { return context(&m_tabEdit); }, this);
     connect(m_clicks, &CommandClicks::typed, this, [this]() { setMessage(QString(), true); });
     connect(m_clicks, &CommandClicks::refused, this, [this](const QString &why) { setMessage(why, false); });
@@ -153,14 +154,6 @@ BuildCommandBar::~BuildCommandBar()
     delete m_commander;
 }
 
-QString BuildCommandBar::grammar()
-{
-    return tr("Towers colour Blue dimmer 45 · Towers, Steps colour Red · dimmer 50 (the scene) · "
-              "Steps effect Sinelon · Towers formation \"Pairs\" · palette colour \"Amber\" #ffb000 · "
-              "undo · redo · help — Tab completes every word, ↑ recalls. cue, list, record, GO… are the Show "
-              "Tree's.");
-}
-
 QString BuildCommandBar::message() const
 {
     return m_message->text();
@@ -176,19 +169,18 @@ bool BuildCommandBar::isHelpShown() const
     return m_help->isVisible();
 }
 
-bool BuildCommandBar::isSyntaxShown() const
+void BuildCommandBar::setHelpShown(bool shown)
 {
-    return !m_syntax->isHidden();
+    if (shown)
+        m_help->setHtml(ShowTreeCommand::helpText());
+    m_help->setVisible(shown);
+    m_helpButton->setChecked(shown);
 }
 
-void BuildCommandBar::setSyntaxShown(bool shown)
+void BuildCommandBar::takeLetters(QAbstractItemView *list)
 {
-    m_syntax->setVisible(shown);
-    {
-        QSignalBlocker block(m_syntaxButton);
-        m_syntaxButton->setChecked(shown);
-    }
-    QSettings().setValue(QStringLiteral("build/commandSyntax"), shown);
+    m_letters << list;
+    list->installEventFilter(this);
 }
 
 void BuildCommandBar::focusLine()
@@ -252,8 +244,26 @@ void BuildCommandBar::sayUndone(bool undo, const QString &what)
         setMessage((undo ? tr("Undid: %1") : tr("Redid: %1")).arg(what), true);
 }
 
+void BuildCommandBar::clearOutput()
+{
+#ifdef QLC_AI_ASSIST
+    // AI Assist's changes to apply, or its answer on the way, stay.
+    if (const AiAssist *ai = AiAssist::instance())
+        if (m_ai != nullptr && (ai->hasProposal() || ai->isBusy()))
+            return;
+#endif
+    m_help->hide();
+    setMessage(QString(), true);
+}
+
 bool BuildCommandBar::runLine(const QString &line)
 {
+    if (ShowTreeCommand::isClear(line))
+    {
+        clearOutput();
+        m_keys->ran(line);
+        return true;
+    }
     if (m_host.workbenchLent && m_host.workbenchLent())
     {
         setMessage(tr("The Workbench is in the Show Tree: ↩ there brings it back."), false);
@@ -364,6 +374,12 @@ bool BuildCommandBar::runLine(const QString &line)
 
 bool BuildCommandBar::eventFilter(QObject *obj, QEvent *ev)
 {
+    if (obj == m_help && (ev->type() == QEvent::ShowToParent || ev->type() == QEvent::HideToParent))
+        m_helpButton->setChecked(!m_help->isHidden());
+    // Typed in the scenes list: the line's, as in the Show Tree.
+    if (ev->type() == QEvent::KeyPress && obj != m_line && m_doc->mode() == Doc::Design
+        && m_letters.contains(static_cast<QObject *>(obj)) && m_keys->listKey(static_cast<QKeyEvent *>(ev)))
+        return true;
     if (obj == m_line && ev->type() == QEvent::ShortcutOverride
         && static_cast<QKeyEvent *>(ev)->key() == Qt::Key_F1)
     {
@@ -375,14 +391,14 @@ bool BuildCommandBar::eventFilter(QObject *obj, QEvent *ev)
         QKeyEvent *ke = static_cast<QKeyEvent *>(ev);
         if (ke->key() == Qt::Key_F1 && ke->modifiers() == Qt::NoModifier)
         {
-            setSyntaxShown(!isSyntaxShown());
+            setHelpShown(!isHelpShown());
             return true;
         }
         // The lines run before, and a shell's editing keys.
         if (m_keys->keyPress(ke))
             return true;
         if (ke->text() == QLatin1String("?") && m_line->text().trimmed().isEmpty())
-            setSyntaxShown(true);
+            setHelpShown(true);
         // Tab, and the list it opens over the line (↑ ↓ Esc while it is there).
         if (m_completer->keyPress(ke))
         {

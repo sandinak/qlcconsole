@@ -37,12 +37,14 @@
 #include "showtreecontroller.h"
 #include "commandclicks.h"
 #include "commandkeys.h"
+#include "keyboardframe.h"
 #include "severalcuespage.h"
 #include "fixturegroup.h"
 #include "showtreeview.h"
 #include "qlcpalette.h"
 #include "showlevel.h"
 #include "fixture.h"
+#include "scene.h"
 #include "doc.h"
 
 #include "typeorclick_test.h"
@@ -429,7 +431,7 @@ void TypeOrClick_Test::itGoesWithTheNextChange()
 
 void TypeOrClick_Test::nothingWithTheCommandLineHidden()
 {
-    QWidget *bar = m_view->commandLine()->parentWidget();
+    QWidget *bar = find<QWidget>("stCommandBar");
     bar->hide();
     QVERIFY(!m_view->isCommandLineVisible());
     m_st->setCuesSkipped({ cue("1.0.4") }, true);
@@ -775,8 +777,8 @@ void TypeOrClick_Test::inBuildToo()
    them, and what the tab does with the keys they share. */
 void TypeOrClick_Test::aShellsKeysInBothLines()
 {
-    const auto back = qScopeGuard([]() { CommandKeys::setStyle(CommandKeys::defaultStyle()); });
-    CommandKeys::setStyle(CommandKeys::Emacs);
+    const auto back = qScopeGuard([]() { CommandKeys::setStyles(CommandKeys::defaultStyles()); });
+    CommandKeys::setStyles(CommandKeys::Emacs);
     ProgrammingManager build(nullptr, m_doc);
     build.resize(1400, 900);
     build.show();
@@ -788,9 +790,13 @@ void TypeOrClick_Test::aShellsKeysInBothLines()
         QTest::keyClick(command, Qt::Key_Return);
         QCOMPARE(command->text(), QString());
         QTest::keyClicks(command, "Towers col");
-        QTest::keyClick(command, Qt::Key_Up);
+        QTest::keyClick(command, Qt::Key_P, CommandKeys::control());
         QCOMPARE(command->text(), QString("help fade"));
-        QTest::keyClick(command, Qt::Key_Down);
+        QTest::keyClick(command, Qt::Key_N, CommandKeys::control());
+        QCOMPARE(command->text(), QString("Towers col"));
+        QTest::keyClick(command, Qt::Key_Up, Qt::AltModifier);
+        QCOMPARE(command->text(), QString("help fade"));
+        QTest::keyClick(command, Qt::Key_Down, Qt::AltModifier);
         QCOMPARE(command->text(), QString("Towers col"));
         QTest::keyClick(command, Qt::Key_U, CommandKeys::control());
         QCOMPARE(command->text(), QString());
@@ -937,10 +943,248 @@ void TypeOrClick_Test::anUndoGoesBackToTheCueBefore()
     QCOMPARE(m_view->currentCueId(), ShowTree::invalidId());
 }
 
+/* "If I select a cue and press down arrow it won't move the highlighted
+   selector; typing in the tree moves the cursor based on letters, but types in
+   the line if I happen to be there": the owner, 2026-12-29. */
+void TypeOrClick_Test::theTreeAndTheLineShareTheKeyboard()
+{
+    QLineEdit *command = m_view->commandLine();
+    QTreeWidget *tree = m_view->tree();
+    m_view->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_view));
+    // Whoever has the keyboard, as the person's own key press goes.
+    auto press = [](Qt::Key key, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        QTest::keyClick(QApplication::focusWidget(), key, mods);
+    };
+    auto typed = [](const QString &text) {
+        for (QChar c : text)
+            QTest::keyClicks(QApplication::focusWidget(), QString(c));
+    };
+    KeyboardFrame *aroundTree = qobject_cast<KeyboardFrame *>(tree->parentWidget());
+    KeyboardFrame *aroundLine = qobject_cast<KeyboardFrame *>(command->parentWidget()->parentWidget());
+    QVERIFY(aroundTree != nullptr && aroundLine != nullptr);
+
+    // From the tree: a command typed as it is, and run.
+    select({ "1.0.2" });
+    tree->setFocus();
+    QVERIFY(aroundTree->hasKeyboard() && !aroundLine->hasKeyboard());
+    typed("cue 1.0.4");
+    QCOMPARE(command->text(), QString("cue 1.0.4"));
+    QVERIFY(command->hasFocus());
+    QVERIFY(!aroundTree->hasKeyboard() && aroundLine->hasKeyboard());
+    press(Qt::Key_Return);
+    QCOMPARE(m_view->currentCueId(), cue("1.0.4"));
+    // The line has the keyboard: ↑ ↓ move the tree all the same.
+    press(Qt::Key_Up);
+    QCOMPARE(m_view->currentCueId(), cue("1.0.3"));
+    QVERIFY(tree->currentItem()->isSelected());
+    QVERIFY(command->hasFocus());
+    // With a command half typed too: it runs on the cue gone to.
+    typed("fade 7");
+    press(Qt::Key_Down);
+    QCOMPARE(m_view->currentCueId(), cue("1.0.4"));
+    QCOMPARE(command->text(), QString("fade 7"));
+    press(Qt::Key_Return);
+    QCOMPARE(fadeIns({ "1.0.3", "1.0.4" }), QString("4 7"));
+    // ⇧: several, and a word acts on all of them.
+    press(Qt::Key_Down, Qt::ShiftModifier);
+    typed("fade 2");
+    press(Qt::Key_Return);
+    QCOMPARE(fadeIns({ "1.0.3", "1.0.4", "1.0.5" }), QString("4 2 2"));
+    // ⌥↑: the line that ran, from the line and from the tree.
+    press(Qt::Key_Up, Qt::AltModifier);
+    QCOMPARE(command->text(), QString("fade 2"));
+    press(Qt::Key_Up, Qt::AltModifier);
+    QCOMPARE(command->text(), QString("fade 7"));
+    command->clear();
+    press(Qt::Key_Escape);
+    QVERIFY(tree->hasFocus());
+    press(Qt::Key_Up, Qt::AltModifier);
+    QCOMPARE(command->text(), QString("fade 2"));
+    // ⌫ in an empty line is not the tree's: no cue goes.
+    command->clear();
+    const int cues = int(m_st->cueList(m_list)->cues.count());
+    press(Qt::Key_Backspace);
+    press(Qt::Key_Return);
+    QCOMPARE(int(m_st->cueList(m_list)->cues.count()), cues);
+
+    // A name being changed keeps its letters, and the tree its outline.
+    select({ "1.0.1" });
+    tree->setFocus();
+    press(Qt::Key_F2);
+    QLineEdit *editor = qobject_cast<QLineEdit *>(QApplication::focusWidget());
+    QVERIFY(editor != nullptr && editor != command);
+    typed("Preset");
+    QVERIFY(editor->text().contains("Preset"));
+    QVERIFY(aroundTree->hasKeyboard());
+    QCOMPARE(command->text(), QString());
+    press(Qt::Key_Return);
+    QTRY_COMPARE(m_st->cue(cue("1.0.1"))->name, QString("Preset"));
+    // Its own keys: / is the Library's filter, ⌘C copies the cue.
+    tree->setFocus();
+    press(Qt::Key_C, Qt::ControlModifier);
+    QVERIFY(tree->hasFocus());
+    QCOMPARE(command->text(), QString());
+    typed("/");
+    QCOMPARE(command->text(), QString());
+    QVERIFY(!tree->hasFocus() && !command->hasFocus());
+
+    // The Library's list: letters go in the line, ↑ ↓ are its own.
+    QTreeWidget *library = find<QTreeWidget>("stLibrary");
+    library->setFocus();
+    library->setCurrentItem(library->topLevelItem(0));
+    const quint32 selected = m_view->currentCueId();
+    press(Qt::Key_Down);
+    QVERIFY(library->currentItem() != library->topLevelItem(0));
+    QCOMPARE(m_view->currentCueId(), selected);
+    typed("Tow");
+    QVERIFY(command->hasFocus());
+    QCOMPARE(command->text(), QString("Tow"));
+    command->clear();
+
+    // For the eye (check-all.sh --shots): each in turn.
+    if (qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+    {
+        const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+        select({ "1.0.3" });
+        tree->setFocus();
+        QTest::qWait(50);
+        QVERIFY(m_view->grab().save(dir + "/keyboard-tree.png"));
+        typed("Cyc colour Blue");
+        press(Qt::Key_Return);
+        QTest::qWait(50);
+        QVERIFY(m_view->grab().save(dir + "/keyboard-line.png"));
+    }
+
+    // In Operate a letter stays out of the line: it may be the key of a hit.
+    command->clear();
+    tree->setFocus();
+    m_doc->setMode(Doc::Operate);
+    typed("f");
+    QVERIFY(tree->hasFocus());
+    QCOMPARE(command->text(), QString());
+    // : is there for who means it, and ↑ ↓ move the tree from there too.
+    typed(":");
+    QVERIFY(command->hasFocus());
+    select({ "1.0.4" });
+    press(Qt::Key_Down);
+    QCOMPARE(m_view->currentCueId(), cue("1.0.5"));
+    m_doc->setMode(Doc::Design);
+}
+
+void TypeOrClick_Test::buildsListAndItsLineShareTheKeyboard()
+{
+    for (const char *name : { "Wash", "Wash 2", "Wash 3" })
+    {
+        Scene *s = new Scene(m_doc);
+        s->setName(name);
+        m_doc->addFunction(s);
+    }
+    ProgrammingManager build(nullptr, m_doc);
+    build.resize(1400, 900);
+    build.show();
+    build.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&build));
+    QLineEdit *line = build.commandBar()->line();
+    build.setSection(ProgrammingManager::ScenesSection);
+    QTreeWidget *scenes = build.findChild<QTreeWidget *>("programmingOutline");
+    QVERIFY(scenes->isVisible() && scenes->topLevelItemCount() > 1);
+    scenes->setCurrentItem(scenes->topLevelItem(0));
+    line->setFocus();
+    QTest::keyClicks(line, "dimmer 40");
+    QTest::keyClick(line, Qt::Key_Down);
+    QVERIFY(scenes->currentItem() != scenes->topLevelItem(0));
+    QCOMPARE(line->text(), QString("dimmer 40"));
+    line->clear();
+    // A letter in the scenes list goes in the line.
+    scenes->setFocus();
+    QTest::keyClicks(scenes, "T");
+    QVERIFY(line->hasFocus());
+    QCOMPARE(line->text(), QString("T"));
+    // The palettes: ↑ ↓ are that list's then.
+    line->clear();
+    build.setSection(ProgrammingManager::PalettesSection);
+    QTreeWidget *palettes = build.findChild<QTreeWidget *>("programmingPalettes");
+    QVERIFY(palettes->isVisible());
+    palettes->setCurrentItem(palettes->topLevelItem(0));
+    line->setFocus();
+    QTest::keyClick(line, Qt::Key_Down);
+    QVERIFY(palettes->currentItem() != palettes->topLevelItem(0));
+}
+
+/* "Clear in the cli should clear visible like it does in shell": the owner,
+   2026-12-29. Not the show, nor the lines run before, nor what waits. */
+void TypeOrClick_Test::clearEmptiesWhatTheLineShows()
+{
+    QLineEdit *command = m_view->commandLine();
+    auto run = [&](const QString &line) {
+        command->setText(line);
+        QTest::keyClick(command, Qt::Key_Return);
+    };
+    select({ "1.0.3" });
+    command->setFocus();
+    run("fade 7");
+    QVERIFY(!m_view->commandMessage().isEmpty());
+    for (const char *word : { "clear", "CLS" })
+    {
+        run("help fade");
+        QVERIFY(m_view->isHelpShown());
+        run(word);
+        QVERIFY(!m_view->isHelpShown());
+        QCOMPARE(m_view->commandMessage(), QString());
+        QCOMPARE(command->text(), QString());
+        QCOMPARE(m_view->currentCueId(), cue("1.0.3"));
+    }
+    QCOMPARE(fadeIns({ "1.0.3" }), QString("7"));
+    QCOMPARE(m_st->undoText(), QString("fade 7"));
+    QTest::keyClick(command, Qt::Key_Up, Qt::AltModifier);
+    QTest::keyClick(command, Qt::Key_Up, Qt::AltModifier);
+    QCOMPARE(command->text(), QString("help fade"));
+    // An error, and ⌃L with a line half typed.
+    const CommandKeys::Styles was = CommandKeys::styles();
+    CommandKeys::setStyles(CommandKeys::Emacs);
+    run("cue 99.99.99 thru");
+    QVERIFY(!m_view->commandMessage().isEmpty());
+    command->setText("fade");
+    QTest::keyClick(command, Qt::Key_L, CommandKeys::control());
+    QCOMPARE(m_view->commandMessage(), QString());
+    QCOMPARE(command->text(), QString("fade"));
+
+    // A copy that asks: what it asks stays, and is answered after.
+    run("copy 1.0.3 to 1.0.2");
+    const QString asks = m_view->commandMessage();
+    QVERIFY2(asks.contains("Type y"), qPrintable(asks));
+    QTest::keyClick(command, Qt::Key_L, CommandKeys::control());
+    QCOMPARE(m_view->commandMessage(), asks);
+    run("clear");
+    QCOMPARE(m_view->commandMessage(), asks);
+    run("n");
+    QVERIFY(m_view->commandMessage() != asks);
+    CommandKeys::setStyles(was);
+
+    // Taking a look away is another line.
+    run("Towers colour clear");
+    QVERIFY(!m_view->commandMessage().isEmpty());
+
+    // Build's line has it too.
+    ProgrammingManager build(nullptr, m_doc);
+    build.resize(1400, 900);
+    build.show();
+    QLineEdit *line = build.commandBar()->line();
+    line->setText("help dimmer");
+    QTest::keyClick(line, Qt::Key_Return);
+    QVERIFY(build.commandBar()->isHelpShown());
+    line->setText("clear");
+    QTest::keyClick(line, Qt::Key_Return);
+    QVERIFY(!build.commandBar()->isHelpShown());
+    QCOMPARE(build.commandBar()->message(), QString());
+    QCOMPARE(line->text(), QString());
+}
+
 void TypeOrClick_Test::viAndWhatEscIsForOnTheScreen()
 {
-    const auto back = qScopeGuard([]() { CommandKeys::setStyle(CommandKeys::defaultStyle()); });
-    CommandKeys::setStyle(CommandKeys::Vi);
+    const auto back = qScopeGuard([]() { CommandKeys::setStyles(CommandKeys::defaultStyles()); });
+    CommandKeys::setStyles(CommandKeys::Emacs | CommandKeys::Vi);
     QLineEdit *command = m_view->commandLine();
     QLabel *mode = find<QLabel>("commandKeysMode");
     QVERIFY(mode != nullptr && mode->isVisible());

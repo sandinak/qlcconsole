@@ -6,7 +6,7 @@ On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is
 
 | Keys | Does |
 |---|---|
-| **F1** | Help on what you're looking at (the tab, window or editor in front); in the Show Tree's command line, its syntax lines |
+| **F1** | Help on what you're looking at (the tab, window or editor in front); in the Show Tree's command line, every word it knows |
 | ⌘N | **New, for the tab you are on**: see [What the New key adds](#what-the-new-key-adds). **Edit** names it first. It never starts a new show |
 | ⇧⌘N | **New show** (File ▸ New), on every tab. It asks before it closes the show that is open, a saved one too |
 | ⌘O / ⌘S | Open / Save workspace |
@@ -200,14 +200,16 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | ⌥-click **+ Layer** | A layer for each group selected in the Library |
 | Drag cues up or down (before / after a row) | Move them there, renumbered for their place; with **⌥**, include it ([Reordering and numbering](show-tree.md#reordering-and-numbering)) |
 | Delete / Backspace (in the tree) | Delete the selected cue or layer (a list or production asks first) |
-| **:** (in the tree) | To the command line at the bottom ([The command line](show-tree.md#the-command-line)) |
+| A letter or number (in the tree or the Library), or **:** (in the tree) | To the command line at the bottom, with what you typed in it; in Operate only **:** ([One keyboard](show-tree.md#one-keyboard-for-the-tree-and-the-line)) |
 | **Esc** (in the command line) | Close the help, then back to the tree |
 | **Esc** (anywhere else in the tab) | The Workbench docked: back out a level, then **↩ Show Tree**. Otherwise the Look Editor under the page closes (**↩ Back** on it does the same). Nothing to back out of: the tree (or the Library) lets go of its selection |
 | **Tab** / **⇧Tab** (in the command line) | List what can come next and complete the word; again, the next / the one before ([Tab completion](show-tree.md#tab-completion)) |
 | `help` / `?` (in the command line) | Every word, or `help <word>` with examples |
 | `cd` / `ls` / `.` (in the command line) | Go to a production, cue list, song, cue or layer, by its name, number or path; list what is there; open it in the tree ([Where the line is](show-tree.md#where-the-line-is)) |
-| ↑ / ↓ (in the command line) | Earlier / later commands; a half-typed line comes back with ↓ |
-| **Ctrl+U**, **Ctrl+A** / **Ctrl+E**, **Ctrl+W**, **Ctrl+Y**, **Ctrl+R**… (in the command line; Ctrl on a Mac too, not ⌘) | A terminal's keys: clear, start / end, cut a word, put back, find an earlier command. On from the start on a Mac; elsewhere, and for **vi**, pick them in Settings ▸ Editing ([Editing the line](show-tree.md#editing-the-line)) |
+| ↑ / ↓ (in the tree or the command line) | Move the tree's selection, with a command half typed too; **⇧**: select several |
+| ← / → (in the tree, or the command line with nothing typed) | Close / open the row |
+| **⌥↑** / **⌥↓** (in the tree or the command line) | Earlier / later commands; a half-typed line comes back with **⌥↓** |
+| **Ctrl+U**, **Ctrl+A** / **Ctrl+E**, **Ctrl+W**, **Ctrl+Y**, **Ctrl+R**… (in the command line; Ctrl on a Mac too, not ⌘) | A terminal's keys: clear, start / end, cut a word, put back, find an earlier command. On from the start on a Mac; elsewhere, and for **vi** keys as well, turn them on in Settings ▸ Editing ([Editing the line](show-tree.md#editing-the-line)) |
 | ⌘Z / ⇧⌘Z | Undo / Redo in the tree. In the command line: your typing, or with nothing typed the last change to the tree |
 | **⌘R** (Show Tree) | Replay the cue selected from the end of the cue before |
 | **⌘/** (in the tree) | Skip the selected cues, or put them back |
@@ -217,7 +219,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | **⌘D** (Library) | Duplicate the selected palettes (one: the copy opens to edit) or reusable cue; one ⌘Z undoes it |
 | ↓ / Esc (Library filter) | Into the list / back to the tree |
 | **F2** / ⌫ (Library) | Rename / delete the palette or folder |
-| **?** typed first, or **F1** (command line) | The syntax lines |
+| **?** typed first, or **F1** (command line) | Every word, with examples |
 | **Esc** (a cue's fade, hold or wait) | Put the cue's own time back |
 | Return / Esc (the Level… / Colour… strip) | Apply / cancel |
 | Click a cue (Run tab) | Operate: pick it; Design: LOAD it and show it |

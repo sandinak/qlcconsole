@@ -8247,7 +8247,7 @@ void CourseShow_Test::lessonTypingTheShow()
         settle(50);
         QCOMPARE(describe(doc).last(), QStringLiteral("1.0.2 Chorus: Steps [Colour Magenta, Dimmer Half]"));
         line->clear();
-        QTest::keyClick(line, Qt::Key_Up);
+        QTest::keyClick(line, Qt::Key_Up, Qt::AltModifier);
         settle(20);
         QCOMPARE(line->text(), QStringLiteral("Steps dimmer Half"));
         line->clear();

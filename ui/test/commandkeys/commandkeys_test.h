@@ -50,6 +50,9 @@ private slots:
     void controlPAndN();
     void controlRFindsAnEarlierLine();
     void theLineHasItsKeysBeforeTheWindow();
+    void arrowsMoveTheList();
+    void ctrlLAsksToClear();
+    void aLetterInTheListGoesInTheLine();
     void undoInAnEmptyLineIsTheShows();
     void standardIsAnyTextField();
 
@@ -62,6 +65,7 @@ private slots:
     void viGoesOnTypingAfterAClick();
     void viSaysWhichMode();
     void theSettingIsForEveryLineAtOnce();
+    void viWithoutTheEmacsKeys();
 
 private:
     void type(const QString &text);

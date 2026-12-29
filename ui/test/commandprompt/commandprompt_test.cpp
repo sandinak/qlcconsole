@@ -19,6 +19,7 @@
 
 #include <QTreeWidgetItemIterator>
 #include <QToolButton>
+#include <QScrollBar>
 #include <QTreeWidget>
 #include <QLineEdit>
 #include <QLabel>
@@ -372,6 +373,18 @@ void CommandPrompt_Test::theLineKeepsItsRoom()
     QCOMPARE(prompt->text(), whole);
 }
 
+void CommandPrompt_Test::itFitsItsWindow()
+{
+    run("cd /Fall/Set 1/Thriller/1.0.2");
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller/1.0.2>"));
+    // A narrow bar cuts it from the front, a wide one has it whole again.
+    QWidget *terminal = m_prompt->parentWidget();
+    terminal->resize(300, terminal->height());    // read at once: the layout gives it its room back
+    QVERIFY2(prompt().startsWith(QString::fromUtf8("…/")), qPrintable(prompt()));
+    terminal->resize(1200, terminal->height());
+    QTRY_COMPARE(prompt(), QString("/Fall/Set 1/Thriller/1.0.2>"));
+}
+
 void CommandPrompt_Test::itIsReadOut()
 {
     // "<" in a name is a "<".
@@ -548,6 +561,69 @@ void CommandPrompt_Test::openShowsACuesLayers()
     QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller/1.0.2>"));
     QVERIFY(!row(ShowTreeView::CueNode, "Zombies rise")->isExpanded());
     QVERIFY(!line->isChecked() && list->isHidden());
+}
+
+/* "When cd to a target it should be middle of view in tree if possible": the
+   owner, 2026-12-29. */
+void CommandPrompt_Test::whatIsGoneToIsInTheMiddle()
+{
+    const quint32 set3 = m_st->addCueList(m_fall, "Set 3", ListMode::Tracking);
+    for (int i = 1; i <= 80; ++i)
+        QVERIFY(m_st->addCueNumbered(set3, QStringLiteral("%1.0.%2").arg((i - 1) / 40 + 1).arg((i - 1) % 40 + 1),
+                                     QStringLiteral("Look %1").arg(i)) != invalidId());
+    QVERIFY(m_st->setSectionName(set3, m_st->sections(set3).at(0), "Long one"));
+    QTreeWidget *tree = m_view->tree();
+    QTRY_VERIFY(row(ShowTreeView::CueNode, "Look 80") != nullptr);
+    auto middle = [&]() {
+        const QRect r = tree->visualItemRect(tree->currentItem());
+        const int h = tree->viewport()->height();
+        return r.top() >= h / 4 - r.height() && r.bottom() <= h - h / 4 + r.height();
+    };
+    auto at = [&]() { return tree->currentItem()->text(0); };
+
+    // Below the window, then a little further on, then up again.
+    run("cd /Fall/Set 3/1.0.30");
+    QVERIFY(at().contains("Look 30"));
+    QVERIFY(middle());
+    // Near it, the tree stays where it is.
+    const int was = tree->verticalScrollBar()->value();
+    run("cd ../1.0.31");
+    QVERIFY(at().contains("Look 31"));
+    QCOMPARE(tree->verticalScrollBar()->value(), was);
+    run("cue 2.0.20");
+    QVERIFY(at().contains("Look 60"));
+    QVERIFY(middle());
+    run("cd Look 25");
+    QVERIFY(at().contains("Look 25"));
+    QVERIFY(middle());
+    // Scrolled away by hand and gone to again.
+    tree->verticalScrollBar()->setValue(0);
+    run("cue 1.0.25");
+    QVERIFY(middle());
+    // A line about it is no jump, nor is an arrow key.
+    tree->verticalScrollBar()->setValue(0);
+    run("fade 3");
+    QCOMPARE(tree->verticalScrollBar()->value(), 0);
+    run("cue 1.0.25");
+    const int here = tree->verticalScrollBar()->value();
+    for (int i = 0; i < 4; ++i)
+        QTest::keyClick(m_view->commandLine(), Qt::Key_Down);
+    QVERIFY(at().contains("Look 29"));
+    QCOMPARE(tree->verticalScrollBar()->value(), here);
+    // The first and the last: as far as the tree goes.
+    run("cd /Fall");
+    QCOMPARE(tree->verticalScrollBar()->value(), 0);
+    run("cd Set 3/2.0.40");
+    QCOMPARE(tree->verticalScrollBar()->value(), tree->verticalScrollBar()->maximum());
+
+    // open: what it opened as well, the row still in sight.
+    run("close /Fall/Set 3/Long one");
+    run("cd 1.0.2");
+    run("open /Fall/Set 3/Long one");
+    QVERIFY(at().contains("Long one"));
+    const QRect row = tree->visualItemRect(tree->currentItem());
+    QVERIFY(row.top() >= 0 && row.top() <= tree->viewport()->height() / 2);
+    QVERIFY(tree->visualItemRect(tree->currentItem()->child(8)).bottom() <= tree->viewport()->height());
 }
 
 void CommandPrompt_Test::openAfterStopAllPlaysNothing()

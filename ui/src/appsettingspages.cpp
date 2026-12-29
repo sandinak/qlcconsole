@@ -346,16 +346,25 @@ void AppSettings::buildEditing()
     p->addSection(tr("Command Line"), QStringLiteral("settingsCommandLine"),
                   QStringLiteral("show-tree.md#editing-the-line"));
     const QString ctrl = QKeySequence(CommandKeys::control() | Qt::Key_A).toString(QKeySequence::NativeText).chopped(1);
-    QComboBox *editing = p->addChoice(QStringLiteral("settingsCommandKeys"), tr("Editing keys"),
-        tr("In the Show Tree's and Build's command lines. Standard: as in any text field. Emacs: as in a terminal; %1A "
-           "and %1E go to the ends, %1W cuts a word, %1U the line, %1Y puts it back. vi: Esc, then letters are "
-           "commands. ↑ and ↓ bring back earlier commands in all three.").arg(ctrl),
-        { { tr("Standard"), int(CommandKeys::Standard) }, { tr("Emacs"), int(CommandKeys::Emacs) },
-          { tr("vi"), int(CommandKeys::Vi) } },
-        []() { return QVariant(int(CommandKeys::style())); },
-        [](const QVariant &v) { CommandKeys::setStyle(CommandKeys::Style(v.toInt())); },
-        int(CommandKeys::defaultStyle()));
-    p->addSearchWords(editing, tr("vim shell terminal readline bash zsh keyboard"));
+    auto keysOf = [](CommandKeys::Style which) {
+        return [which]() { return CommandKeys::styles().testFlag(which); };
+    };
+    auto setKeysOf = [](CommandKeys::Style which) {
+        return [which](bool on) { CommandKeys::setStyles(CommandKeys::styles().setFlag(which, on)); };
+    };
+    QCheckBox *emacs = p->addCheck(QStringLiteral("settingsEmacsKeys"), tr("Emacs keys"),
+        tr("In the Show Tree's and Build's command lines, as in a terminal: %1A and %1E go to the ends, %1W cuts a "
+           "word, %1U the line, %1Y puts it back, %1P and %1N bring back earlier commands. Off: %1 does what it does "
+           "in any text field.").arg(ctrl),
+        keysOf(CommandKeys::Emacs), setKeysOf(CommandKeys::Emacs),
+        CommandKeys::defaultStyles().testFlag(CommandKeys::Emacs));
+    p->addSearchWords(emacs, tr("shell terminal readline bash zsh keyboard editing keys command"));
+    QCheckBox *vi = p->addCheck(QStringLiteral("settingsViKeys"), tr("vi keys"),
+        tr("In the same lines, with the Emacs keys or without: Esc, then letters are commands (k and j bring back "
+           "earlier ones), and i or a types again. Beside the line it says which."),
+        keysOf(CommandKeys::Vi), setKeysOf(CommandKeys::Vi),
+        CommandKeys::defaultStyles().testFlag(CommandKeys::Vi));
+    p->addSearchWords(vi, tr("vim shell terminal keyboard editing keys command"));
 
     p->addSection(tr("Locate Flash"), QStringLiteral("settingsLocate"), QStringLiteral("lighting-studio.md"));
     QPushButton *colour = p->addButton(QStringLiteral("settingsLocateColour"), tr("Colour"), tr("Choose…"),
