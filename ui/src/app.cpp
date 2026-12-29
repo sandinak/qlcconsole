@@ -139,6 +139,7 @@
 #include "speedmastersfooter.h"
 #include "updatemanager.h"
 #include "app.h"
+#include "recoverycopy.h"
 #include "effectrowsboard.h"
 #include "statecolours.h"
 #include "hazardviz.h"
@@ -307,8 +308,6 @@ typedef BOOL (WINAPI *SetProcessInformationType)(
 #define SETTINGS_SHOW_FOOTER_SPEED QStringLiteral("workspace/showFooterSpeedMasters")
 #define KXMLQLCWorkspaceWindow QStringLiteral("CurrentWindow")
 #define KXMLQLCWorkspaceView QStringLiteral("View")
-// An autosave's root only: the fingerprint of the show file it was made from
-#define KXMLAutosaveOf QStringLiteral("AutosaveOf")
 
 #define MAX_RECENT_FILES    10
 #define DEFAULT_AUTOSAVE_INTERVAL 5  // 5 minutes
@@ -322,6 +321,11 @@ typedef BOOL (WINAPI *SetProcessInformationType)(
 // keep this in sync with the actual count so the StartupWindow's progress
 // bar lands exactly on "full" when boot finishes, not short or wrapping.
 #define STARTUP_STEP_COUNT 13
+
+static QByteArray newCopyRun()
+{
+    return QUuid::createUuid().toByteArray(QUuid::Id128).left(12);
+}
 
 /*****************************************************************************
  * Initialization
@@ -370,6 +374,7 @@ App::App()
     , m_videoProvider(NULL)
 
     , m_recoveryAsking(false)
+    , m_copyRun(newCopyRun())
     , m_autosaveTimer(NULL)
     , m_autosaveEnabled(true)
     , m_autosaveInterval(DEFAULT_AUTOSAVE_INTERVAL)
@@ -645,6 +650,7 @@ void App::startup(const QString &cliWorkspaceFile)
         testPlatform || QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ShiftModifier),
         &lastNotFound);
     const QString openFile = workspaceFile;
+    m_openingAtStart = workspaceFile;       // said with an unnamed show's recovery (init())
 
     // Applied here, before StartupWindow exists, rather than later in
     // init() (where this used to run) -- qApp->setPalette() inside
@@ -688,6 +694,7 @@ void App::startup(const QString &cliWorkspaceFile)
     // createLoadProgressDialog()/slotLoadProgress() detect m_startupWindow
     // is still alive and log into it instead of creating that dialog.
     openShowAtStart(workspaceFile);
+    m_openingAtStart.clear();
 
     delete m_startupWindow;
     m_startupWindow = NULL;
@@ -1939,6 +1946,10 @@ void App::clearDocument()
     SimpleDesk::instance()->clearContents();
     m_doc->inputOutputMap()->resetUniverses();
     setFileName(QString());
+    // What is beside the show closing is not the next one's to write over.
+    m_copyRun = newCopyRun();
+    m_recoveredCopy.clear();
+    m_recoveredUnnamed = false;
     m_damagedFile.clear();
     m_doc->setLoadedFromWeb(false);     // the next show says where it came from
     // A new show: the qlcconsole view, or Classic by the preference (a
@@ -5436,15 +5447,16 @@ QFile::FileError App::slotFileOpen()
     if (refuseShowPath(fn))
         return QFile::NoError;
 
-    /* A newer autosave beside it: offered before anything is cleared */
-    const RecoveryChoice choice = askAboutAutosave(fn);
-    if (choice == CancelOpen)
+    /* Recovery copies beside it: offered before anything is cleared */
+    QString recover;
+    if (askAboutAutosave(fn, &recover) == CancelOpen)
         return QFile::NoError;
     // A show for a newer release: refused before the open one is cleared.
-    if (refuseNewerShow(choice == RecoverAutosave ? fn + QStringLiteral(".autosave") : fn))
+    if (refuseNewerShow(recover.isEmpty() ? fn : recover))
         return QFile::NoError;
 
     /* Clear existing document data */
+    removeAutosaveFile();       // saved or let go above; an autosave may have come since
     clearDocument();
 
 #ifdef DEBUG_SPEED
@@ -5452,8 +5464,8 @@ QFile::FileError App::slotFileOpen()
 #endif
 
     /* Load the file */
-    QFile::FileError error = loadShowFile(fn, choice);
-    if (handleFileError(error) == true && choice != RecoverAutosave)
+    QFile::FileError error = loadShowFile(fn, recover);
+    if (handleFileError(error) == true && recover.isEmpty())
         settleOpenedShow();
 
 #ifdef DEBUG_SPEED
@@ -5920,7 +5932,6 @@ void App::importEosShow(const QString &asciiPath)
 QFile::FileError App::slotFileSave()
 {
     QFile::FileError error;
-    QString asfName = autoSaveFileName();
 
     /* Attempt to save with the existing name. Fall back to Save As (which
        asks about missing definitions itself) -- also for a show that opened
@@ -5951,9 +5962,12 @@ QFile::FileError App::slotFileSave()
         } while (error == QFile::WriteError && showChangedOnDisk());
     }
 
-    // Remove autosave file on successful save -- not while something stays unsaved (a venue copy's pin).
+    // Remove autosave file on successful save -- not while something stays unsaved (a venue copy's pin):
+    // that one is written again, as made from the show just saved.
     if (handleFileError(error, fileName()) && !m_doc->isModified())
         removeAutosaveFile();
+    else if (error == QFile::NoError && QFile::exists(autosaveFilePath()))
+        slotAutosave();
     return error;
 }
 
@@ -5970,17 +5984,6 @@ void App::noteShowOnDisk(const QString &path, const QByteArray &fingerprint)
     m_diskFingerprint = fingerprint;
     m_diskSaid.clear();
     m_diskSeenSize = -1;
-}
-
-QByteArray App::autosaveBase(const QString &autosave)
-{
-    QFile file(autosave);
-    if (!file.open(QIODevice::ReadOnly))
-        return QByteArray();
-    QXmlStreamReader xml(&file);
-    if (!xml.readNextStartElement())
-        return QByteArray();
-    return xml.attributes().value(KXMLAutosaveOf).toLatin1();
 }
 
 App::ChangedChoice App::askAboutChangedShow()
@@ -6073,7 +6076,6 @@ bool App::sameShowFile(const QString &a, const QString &b)
 QFile::FileError App::slotFileSaveAs()
 {
     QString fn;
-    QString asfName = autoSaveFileName();
 
     if (!confirmSaveWithoutDefinitions())
         return QFile::NoError;
@@ -6200,10 +6202,8 @@ QFile::FileError App::slotFileSaveAs()
 
     if (handleFileError(error, fn))
     {
-        /* remove autosave file if present */
-        QFile asFile(asfName);
-        if (asFile.exists() && autosaveHeld(asfName) == false)
-            asFile.remove();
+        // The recovery copy of the show it was until now
+        removeOwnCopies(savedFrom);
     }
 
     // A QLC+ show became a .qlcc: say so, and offer the view that goes with it.
@@ -7707,6 +7707,20 @@ void App::openShowAtStart(const QString &workspaceFile)
     if (workspaceFile.isEmpty())
         return;
 
+    /* An unnamed show was recovered and is open, unsaved: loaded over it, the
+       two were one show, and Save wrote that over this file. */
+    if (m_recoveredUnnamed)
+    {
+        const QString said = tr("Your recovered show is open and has no name yet, so %1 was not opened. "
+                                "Save the recovered one under a name first.")
+                                 .arg(QFileInfo(workspaceFile).fileName());
+        qDebug() << "[Autosave]" << said;
+        QTimer::singleShot(0, this, [this, said]() {
+            showViewNotice(said, tr("Save As…"), [this]() { slotFileSaveAs(); });
+        });
+        return;
+    }
+
     /* A folder (-o ~/Shows, or a last show that is a folder now) or a file
        that is gone: said in the bar, nothing read and nothing written. */
     const QString refusal = showPathRefusal(workspaceFile);
@@ -7723,9 +7737,10 @@ void App::openShowAtStart(const QString &workspaceFile)
         return;
     }
 
-    /* Its newer autosave offered first, inline (Cancel: start empty). */
-    const RecoveryChoice choice = askAboutAutosave(workspaceFile);
-    if (choice != CancelOpen && loadShowFile(workspaceFile, choice) == QFile::NoError)
+    /* Its recovery copies offered first, inline (Cancel: start empty). */
+    QString recover;
+    if (askAboutAutosave(workspaceFile, &recover) != CancelOpen
+        && loadShowFile(workspaceFile, recover) == QFile::NoError)
         updateFileOpenMenu(workspaceFile);
     // A show for a newer release, refused at startup: said, not silent (N1).
     if (!m_loadRefusal.isEmpty())
@@ -9657,19 +9672,20 @@ void App::slotRecentFileClicked(QAction *recent)
         return;
     }
 
-    /* A newer autosave beside it: offered before anything is cleared */
-    const RecoveryChoice choice = askAboutAutosave(recentAbsPath);
-    if (choice == CancelOpen)
+    /* Recovery copies beside it: offered before anything is cleared */
+    QString recover;
+    if (askAboutAutosave(recentAbsPath, &recover) == CancelOpen)
         return;
 
     m_workingDirectory = QFileInfo(recentAbsPath).absoluteDir();
     QSettings settings;
     settings.setValue(SETTINGS_WORKINGPATH, m_workingDirectory.absolutePath());
     // A show for a newer release: refused before the open one is cleared.
-    if (refuseNewerShow(choice == RecoverAutosave ? recentAbsPath + QStringLiteral(".autosave") : recentAbsPath))
+    if (refuseNewerShow(recover.isEmpty() ? recentAbsPath : recover))
         return;
 
     /* Clear existing document data */
+    removeAutosaveFile();       // saved or let go above; an autosave may have come since
     clearDocument();
 
 #ifdef DEBUG_SPEED
@@ -9677,8 +9693,8 @@ void App::slotRecentFileClicked(QAction *recent)
 #endif
 
     /* Load the file */
-    QFile::FileError error = loadShowFile(recentAbsPath, choice);
-    if (handleFileError(error) == true && choice != RecoverAutosave)
+    QFile::FileError error = loadShowFile(recentAbsPath, recover);
+    if (handleFileError(error) == true && recover.isEmpty())
         settleOpenedShow();
 
 #ifdef DEBUG_SPEED
@@ -9714,11 +9730,6 @@ void App::setFileName(const QString& fileName)
 QString App::fileName() const
 {
     return m_fileName;
-}
-
-QString App::autoSaveFileName() const
-{
-    return autosaveFilePath();
 }
 
 /*****************************************************************************
@@ -9937,12 +9948,12 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
     }
 
     /* Read from fileName; the show it is (a recovered autosave is read from
-       Show.qlcc.autosave and is Show.qlcc). */
+       its own file beside Show.qlcc and is Show.qlcc). */
     const QString show = asShow.isEmpty() ? fileName : asShow;
     /* Before it is read: a version that comes in meanwhile counts as changed.
        A recovered autosave goes by the show it was made from, so one another
        computer saved since is not taken for the base of this work. */
-    QByteArray onDisk = asShow.isEmpty() ? QByteArray() : autosaveBase(fileName);
+    QByteArray onDisk = asShow.isEmpty() ? QByteArray() : RecoveryCopy::read(fileName).base;
     if (onDisk.isEmpty())
         onDisk = QLCFile::fingerprint(show);
 
@@ -11745,12 +11756,32 @@ QString App::userDataFolder()
 QString App::autosaveFilePath() const
 {
     if (m_fileName.isEmpty())
-    {
-        // For unsaved documents, use a default location
-        return userDataFolder() + QDir::separator() + "untitled.qxw.autosave";
-    }
+        return unnamedAutosave();       // For unsaved documents, use a default location
 
-    return m_fileName + ".autosave";
+    // The one written already, whatever this computer has come to be called.
+    for (const RecoveryCopy &copy : RecoveryCopy::beside(m_fileName))
+        if (copy.path != m_recoveredCopy && isOwnCopy(copy))
+            return copy.path;
+    QString path = RecoveryCopy::fileName(m_fileName);
+    for (int n = 2; QFile::exists(path) && !isOwnCopy(RecoveryCopy::read(path)); ++n)
+        path = RecoveryCopy::fileName(m_fileName, n);
+    return path;
+}
+
+QString App::unnamedAutosave()
+{
+    return userDataFolder() + QDir::separator() + "untitled.qxw.autosave";
+}
+
+bool App::isOwnCopy(const RecoveryCopy &copy) const
+{
+    if (copy.isNull())
+        return false;
+    if (copy.fromHere() && copy.run == m_copyRun)
+        return true;
+    // Recovered here, and not written again since by whoever made it.
+    return copy.path == m_recoveredCopy && !copy.fromAnotherComputer()
+           && QLCFile::fingerprint(copy.path) == m_recoveredPrint;
 }
 
 bool App::writtenWhole(const QXmlStreamWriter &writer, QFileDevice *file)
@@ -11779,25 +11810,15 @@ void App::slotAutosave()
     if (m_doc == NULL || m_doc->isModified() == false)
         return;
 
-    QString autosavePath = autosaveFilePath();
-    /* Never over an autosave not yet offered (askAboutAutosave()) */
-    if (autosaveHeld(autosavePath))
+    // Not of a show about to be replaced (askAboutAutosave()).
+    if (m_recoveryAsking)
         return;
-    writeAutosave(autosavePath);
+    writeAutosave(autosaveFilePath());
 }
 
-bool App::writeAutosave(const QString &autosavePath)
+bool App::replaceAutosave(const QString &autosavePath, const QByteArray &xml)
 {
-    // Ensure directory exists
-    QFileInfo fi(autosavePath);
-    QDir dir = fi.absoluteDir();
-    if (!dir.exists())
-        dir.mkpath(".");
-
-    qDebug() << "[Autosave] Saving to" << autosavePath;
-
-    // Save to autosave file (similar to saveXML but without changing m_fileName)
-    QString tempFileName = autosavePath + ".temp";
+    const QString tempFileName = autosavePath + ".temp";
     QFile file(tempFileName);
     if (file.open(QIODevice::WriteOnly) == false)
     {
@@ -11806,42 +11827,8 @@ bool App::writeAutosave(const QString &autosavePath)
                                                       file.errorString()));
         return false;
     }
-
-    QXmlStreamWriter doc(&file);
-    doc.setAutoFormatting(true);
-    doc.setAutoFormattingIndent(1);
-    doc.writeStartDocument();
-    doc.writeDTD(QString("<!DOCTYPE %1>").arg(KXMLQLCWorkspace));
-
-    writeShowRoot(doc);         // as the show itself would be (Q419 C)
-    // Its level, features and tabs too: recovered without them, a Student
-    // show opened at Standard with every feature back on.
-    writeShowAttributes(doc);
-    // What it was made from: recovered, Save asks if the show changed since.
-    if (m_fileName == m_diskShow && !m_diskFingerprint.isEmpty())
-        doc.writeAttribute(KXMLAutosaveOf, QString::fromLatin1(m_diskFingerprint));
-
-    doc.writeStartElement(KXMLQLCCreator);
-    doc.writeTextElement(KXMLQLCCreatorName, APPNAME);
-    doc.writeTextElement(KXMLQLCCreatorVersion, APPVERSION);
-    doc.writeTextElement(KXMLQLCCreatorAuthor, QLCFile::currentUserName());
-    doc.writeEndElement();
-
-    // A .qlcc's recovery copy carries what the show does.
-    if (ShowEmbedding::embedsIn(m_fileName))
-    {
-        m_doc->showEmbedding()->collect();
-        m_doc->showEmbedding()->saveXML(&doc);
-    }
-
-    m_doc->saveXML(&doc);
-    VirtualConsole::instance()->saveXML(&doc);
-    SimpleDesk::instance()->saveXML(&doc);
-
-    doc.writeEndElement();
-    doc.writeEndDocument();
     // A short write keeps the last good recovery copy, and the chip says so.
-    bool written = writtenWhole(doc, &file);
+    bool written = !xml.isEmpty() && file.write(xml) == xml.size() && file.flush();
 #ifdef Q_OS_UNIX
     // fsync this file only — a global sync() beachballs the UI on external
     // volumes (see saveXML). Autosave runs on a timer, so an inline global
@@ -11872,6 +11859,71 @@ bool App::writeAutosave(const QString &autosavePath)
         qWarning() << "[Autosave] Could not rename temp file to:" << autosavePath;
         autosaveFailed(tr("couldn't write %1").arg(QDir::toNativeSeparators(autosavePath)));
         return false;
+    }
+    return true;
+}
+
+bool App::writeAutosave(const QString &autosavePath)
+{
+    // Ensure directory exists
+    QFileInfo fi(autosavePath);
+    QDir dir = fi.absoluteDir();
+    if (!dir.exists())
+        dir.mkpath(".");
+
+    qDebug() << "[Autosave] Saving to" << autosavePath;
+
+    // Similar to saveXML but without changing m_fileName, and in memory first:
+    // the last one, still right, is left alone. Its date is when the work
+    // stopped, and a synced folder has nothing to send.
+    QByteArray xml;
+    QBuffer buffer(&xml);
+    buffer.open(QIODevice::WriteOnly);
+    QXmlStreamWriter doc(&buffer);
+    doc.setAutoFormatting(true);
+    doc.setAutoFormattingIndent(1);
+    doc.writeStartDocument();
+    doc.writeDTD(QString("<!DOCTYPE %1>").arg(KXMLQLCWorkspace));
+
+    writeShowRoot(doc);         // as the show itself would be (Q419 C)
+    // Its level, features and tabs too: recovered without them, a Student
+    // show opened at Standard with every feature back on.
+    writeShowAttributes(doc);
+    // Whose it is, and what it was made from: recovered, Save asks if the show changed since.
+    RecoveryCopy::writeMarks(doc, m_fileName == m_diskShow ? m_diskFingerprint : QByteArray(), m_copyRun);
+
+    doc.writeStartElement(KXMLQLCCreator);
+    doc.writeTextElement(KXMLQLCCreatorName, APPNAME);
+    doc.writeTextElement(KXMLQLCCreatorVersion, APPVERSION);
+    doc.writeTextElement(KXMLQLCCreatorAuthor, QLCFile::currentUserName());
+    doc.writeEndElement();
+
+    // A .qlcc's recovery copy carries what the show does.
+    if (ShowEmbedding::embedsIn(m_fileName))
+    {
+        m_doc->showEmbedding()->collect();
+        m_doc->showEmbedding()->saveXML(&doc);
+    }
+
+    m_doc->saveXML(&doc);
+    VirtualConsole::instance()->saveXML(&doc);
+    SimpleDesk::instance()->saveXML(&doc);
+
+    doc.writeEndElement();
+    doc.writeEndDocument();
+    buffer.close();
+    if (!doc.hasError() && QFile::exists(autosavePath)
+        && QLCFile::fingerprint(autosavePath) == QLCFile::fingerprintOf(xml))
+        qDebug() << "[Autosave] Nothing new since the last one:" << autosavePath;
+    else if (!replaceAutosave(autosavePath, doc.hasError() ? QByteArray() : xml))
+        return false;
+
+    // What the show was recovered from is in this one now.
+    if (!m_recoveredCopy.isEmpty())
+    {
+        if (m_recoveredCopy != autosavePath && isOwnCopy(RecoveryCopy::read(m_recoveredCopy)))
+            QFile::remove(m_recoveredCopy);
+        m_recoveredCopy.clear();
     }
 
     // Update last autosave time and the consolidated dirty/autosave/saved
@@ -11904,76 +11956,88 @@ bool App::writeAutosave(const QString &autosavePath)
 void App::checkAutosaveRecovery()
 {
     // Check for autosave file for untitled documents
-    QString untitledAutosave = userDataFolder() + QDir::separator() + "untitled.qxw.autosave";
-    QFile autosaveFile(untitledAutosave);
+    const QString unnamed = unnamedAutosave();
+    if (!QFile::exists(unnamed))
+        return;
 
-    if (autosaveFile.exists())
+    /* A modal prompt cannot be answered where there is nobody to answer it.
+       On the offscreen/minimal platforms -- the unit-test gate, headless
+       soak harnesses, CI -- QMessageBox renders happily and then blocks
+       App::init() forever, so the app never finishes starting and the test
+       binary hangs until its watchdog fires. Skip the prompt there and
+       leave the file alone, so a later interactive session can still
+       offer the recovery. QLC_NO_RECOVERY_PROMPT forces the same
+       behaviour for scripted runs on a real display. */
+    if (canAskAboutRecovery() == false)
     {
-        /* A modal prompt cannot be answered where there is nobody to answer it.
-           On the offscreen/minimal platforms -- the unit-test gate, headless
-           soak harnesses, CI -- QMessageBox renders happily and then blocks
-           App::init() forever, so the app never finishes starting and the test
-           binary hangs until its watchdog fires. Skip the prompt there and
-           leave the file alone, so a later interactive session can still
-           offer the recovery. QLC_NO_RECOVERY_PROMPT forces the same
-           behaviour for scripted runs on a real display. */
-        if (canAskAboutRecovery() == false)
+        qDebug() << "[Autosave] Recovery file present but no interactive "
+                    "display; left untouched:" << unnamed;
+        return;
+    }
+
+    /* Said as what it is, a show with no name of its own: "recover the
+       unsaved work?" was read as the last show's, which is opened next. */
+    const QDateTime when = QFileInfo(unnamed).lastModified();
+    const QString kept = RecoveryCopy::keptName(unnamed.chopped(int(qstrlen(".autosave"))), when);
+    const QString opening = QFileInfo(m_openingAtStart).fileName();
+    const QString question =
+        opening.isEmpty()
+            ? tr("Recover the show from %1 that was never given a name?")
+                  .arg(QLocale().toString(when, QLocale::ShortFormat))
+            : tr("Recover the show from %1 that was never given a name, instead of opening %2?")
+                  .arg(QLocale().toString(when, QLocale::ShortFormat), opening);
+    const QString detail = tr("It was open and not saved when qlcconsole last stopped. Don't Recover keeps it as %1.")
+                               .arg(QDir::toNativeSeparators(kept));
+
+    // During boot (m_startupWindow still open) this asks inline in that
+    // same window instead of popping a separate QMessageBox -- a boot
+    // sequence that's still deciding whether to load a recovery file
+    // has no business spawning a second, unrelated-looking window.
+    if (askRecovery(question, detail, { tr("Recover"), tr("Don't Recover") },
+                    { QStringLiteral("Recover"), QStringLiteral("DontRecover") }, 0) == 0)
+    {
+        // Load the autosave file
+        const QByteArray print = QLCFile::fingerprint(unnamed);
+        if (loadXML(unnamed) == QFile::NoError)
         {
-            qDebug() << "[Autosave] Recovery file present but no interactive "
-                        "display; left untouched:" << untitledAutosave;
-            return;
+            m_recoveredCopy = unnamed;
+            m_recoveredPrint = print;
+            // Clear the filename so user must "Save As"
+            setFileName(QString());
+            m_doc->setModified();
+            m_recoveredUnnamed = true;      // openShowAtStart() opens nothing over it
+            qDebug() << "[Autosave] Recovered from" << unnamed;
         }
-
-        QFileInfo fi(untitledAutosave);
-        QString lastModified = QLocale().toString(fi.lastModified(), QLocale::LongFormat);
-
-        const QString question = tr("An autosave file was found from a previous "
-            "session (last modified: %1). Recover the unsaved work?").arg(lastModified);
-
-        // During boot (m_startupWindow still open) this asks inline in that
-        // same window instead of popping a separate QMessageBox -- a boot
-        // sequence that's still deciding whether to load a recovery file
-        // has no business spawning a second, unrelated-looking window.
-        bool recover = (m_startupWindow != NULL)
-                ? m_startupWindow->askYesNo(question)
-                : QMessageBox::question(this, tr("Autosave Recovery"), question,
-                                         QMessageBox::Yes | QMessageBox::No,
-                                         QMessageBox::Yes) == QMessageBox::Yes;
-
-        if (recover == true)
-        {
-            // Load the autosave file
-            QFile::FileError error = loadXML(untitledAutosave);
-            if (error == QFile::NoError)
-            {
-                // Clear the filename so user must "Save As"
-                setFileName(QString());
-                m_doc->setModified();
-                qDebug() << "[Autosave] Recovered from" << untitledAutosave;
-            }
-        }
-        else
-        {
-            // Remove the autosave file if user doesn't want it
-            autosaveFile.remove();
-            qDebug() << "[Autosave] Recovery declined, removed" << untitledAutosave;
-        }
+    }
+    else if (QFile::rename(unnamed, kept))
+    {
+        // Not lost: the only copy of a show that was never saved.
+        qDebug() << "[Autosave] Recovery declined, kept as" << kept;
+    }
+    else
+    {
+        qWarning() << "[Autosave] Could not keep" << unnamed << "as" << kept;
     }
 }
 
 void App::removeAutosaveFile()
 {
-    QString autosavePath = autosaveFilePath();
-    if (autosaveHeld(autosavePath))
-        return;
-    QFile autosaveFile(autosavePath);
+    if (m_recoveryAsking == false)
+        removeOwnCopies(m_fileName);
+}
 
-    if (autosaveFile.exists())
+void App::removeOwnCopies(const QString &showFile)
+{
+    const QList<RecoveryCopy> copies = showFile.isEmpty() ? QList<RecoveryCopy>{ RecoveryCopy::read(unnamedAutosave()) }
+                                                          : RecoveryCopy::beside(showFile);
+    for (const RecoveryCopy &copy : copies)
     {
-        if (autosaveFile.remove())
-            qDebug() << "[Autosave] Removed autosave file:" << autosavePath;
+        if (!isOwnCopy(copy))
+            continue;
+        if (QFile::remove(copy.path))
+            qDebug() << "[Autosave] Removed autosave file:" << copy.path;
         else
-            qWarning() << "[Autosave] Failed to remove autosave file:" << autosavePath;
+            qWarning() << "[Autosave] Failed to remove autosave file:" << copy.path;
     }
 }
 
@@ -11995,161 +12059,156 @@ bool App::canAskAboutRecovery()
         && qEnvironmentVariableIsSet("QLC_NO_RECOVERY_PROMPT") == false;
 }
 
-bool App::autosaveHeld(const QString &path) const
+bool App::recoveryQuestion(const RecoveryCopy &copy, const QString &showFile, const QString &kept,
+                           QString *question, QString *detail)
 {
-    if (m_recoveryAsking)
-        return true;
-    return m_heldAutosave.isEmpty() == false && path.isEmpty() == false
-        && QFileInfo(path).absoluteFilePath() == m_heldAutosave;
-}
+    const QString time = QLocale().toString(copy.when, QLocale::ShortFormat);
+    const QString saved = QLocale().toString(QFileInfo(showFile).lastModified(), QLocale::ShortFormat);
+    const QString show = QFileInfo(showFile).fileName();
+    const bool ofThisVersion = !copy.base.isEmpty() && copy.base == QLCFile::fingerprint(showFile);
+    const QString asks = tr("Recover opens it, and Save then asks before replacing the show.");
 
-QString App::keptAutosaveName(const QString &showFile, const QDateTime &when)
-{
-    const QString base = showFile + QStringLiteral(".autosave-")
-                         + when.toString(QStringLiteral("yyyyMMdd-HHmmss"));
-    QString name = base;
-    for (int n = 2; QFile::exists(name); ++n)
-        name = QStringLiteral("%1-%2").arg(base).arg(n);
-    return name;
-}
-
-QString App::pendingAutosave(const QString &showFile)
-{
-    if (showFile.isEmpty())
-        return QString();
-    const QString autosave = showFile + QStringLiteral(".autosave");
-    const QFileInfo copy(autosave);
-    const QFileInfo show(showFile);
-    if (copy.isFile() == false || show.isFile() == false)
-        return QString();
-    /* Older than the show: saved since, so nothing in it is lost (and the
-       next autosave replaces it). */
-    if (copy.lastModified() <= show.lastModified())
-        return QString();
-
-    /* The same as the show: nothing to recover, and nothing to keep. */
-    if (copy.size() == show.size())
+    if (copy.fromAnotherComputer())
     {
-        QFile a(autosave);
-        QFile b(showFile);
-        if (a.open(QIODevice::ReadOnly) && b.open(QIODevice::ReadOnly) && a.readAll() == b.readAll())
-        {
-            a.close();
-            if (QFile::remove(autosave))
-                qDebug() << "[Autosave] Same as the saved show, removed:" << autosave;
-            return QString();
-        }
+        // Its own to keep or remove: that computer may still have the show open.
+        *question = ofThisVersion
+            ? tr("Recover the changes %1 has not saved, from %2?").arg(copy.computer, time)
+            : tr("Recover the changes %1 has not saved, from %2, without what was saved in the show at %3?")
+                  .arg(copy.computer, time, saved);
+        *detail = tr("%1 changed %2 and has not saved it. If it is still open there, save it there and open the "
+                     "show again.").arg(copy.computer, show);
+        if (!ofThisVersion)
+            *detail += QLatin1Char(' ') + asks;
+        *detail += QLatin1Char(' ') + tr("Open the Saved Show leaves the autosave of %1 as it is.").arg(copy.computer);
+        return false;
     }
-    return autosave;
+    if (ofThisVersion)
+    {
+        *question = tr("Recover the autosave from %1?").arg(time);
+        *detail = tr("%1 has changes from %2 that were never saved (the show was last saved %3).")
+                      .arg(show, time, saved);
+    }
+    else if (!copy.base.isEmpty())
+    {
+        *question = tr("Recover the autosave from %1, without what was saved in the show at %2?").arg(time, saved);
+        *detail = tr("The autosave has changes that were never saved, but it was made from an earlier version of %1: "
+                     "another computer or app has saved the show since.").arg(show) + QLatin1Char(' ') + asks;
+    }
+    else
+    {
+        *question = tr("Recover the autosave from %1?").arg(time);
+        *detail = tr("It is newer than %1 (last saved %2), but doesn't say which computer made it, or from which "
+                     "version of the show: an older qlcconsole wrote it.").arg(show, saved);
+    }
+    *detail += QLatin1Char(' ')
+               + tr("Open the Saved Show keeps the autosave beside it as %1.").arg(QFileInfo(kept).fileName());
+    return ofThisVersion;
 }
 
-App::RecoveryChoice App::askAboutAutosave(const QString &showFile)
+int App::askRecovery(const QString &question, const QString &detail, const QStringList &answers,
+                     const QStringList &names, int preferred)
 {
+    /* Nothing writes an autosave while the question is open: the show that
+       is open is about to be replaced. */
+    m_recoveryAsking = true;
+    const auto asked = qScopeGuard([this]() { m_recoveryAsking = false; });
+
+    /* During start-up (-o): inline, in the start-up window. */
+    if (m_startupWindow != NULL)
+        return m_startupWindow->ask(question, answers, detail, preferred);
+
+    QMessageBox box(this);
+    box.setObjectName(QStringLiteral("RecoverAutosave"));
+    box.setWindowTitle(tr("Recover Autosave"));
+    box.setIcon(QMessageBox::Question);
+    box.setText(question);
+    box.setInformativeText(detail);
+    QList<QPushButton *> buttons;
+    for (int i = 0; i < answers.count(); ++i)
+    {
+        QPushButton *button = box.addButton(answers.at(i), i == 0 ? QMessageBox::AcceptRole
+                                                           : i == answers.count() - 1 ? QMessageBox::RejectRole
+                                                                                      : QMessageBox::ActionRole);
+        button->setObjectName(names.at(i));
+        buttons << button;
+    }
+    box.setDefaultButton(buttons.at(preferred));
+    box.setEscapeButton(buttons.last());
+    box.exec();
+    for (int i = 0; i < buttons.count(); ++i)
+        if (box.clickedButton() == buttons.at(i))
+            return i;
+    return int(answers.count()) - 1;
+}
+
+App::RecoveryChoice App::askAboutAutosave(const QString &showFile, QString *recover)
+{
+    recover->clear();
     if (showFile.isEmpty())
         return NoRecovery;
 
     /* Nobody to ask (offscreen, minimal, QLC_NO_RECOVERY_PROMPT): the show
-       opens and the files stay as they are -- the autosave is not compared,
-       removed or written over this session, so a session that can ask
-       still finds it. */
+       opens and the files stay as they are. This session's own autosave has
+       another name (autosaveFilePath()), so a session that can ask still
+       finds them. */
     if (canAskAboutRecovery() == false)
+        return NoRecovery;
+
+    RecoveryChoice choice = NoRecovery;
+    for (const RecoveryCopy &copy : RecoveryCopy::pending(showFile))
     {
-        const QString autosave = showFile + QStringLiteral(".autosave");
-        const QFileInfo copy(autosave);
-        if (copy.isFile() && QFileInfo(showFile).isFile()
-            && copy.lastModified() > QFileInfo(showFile).lastModified())
+        // Its own: of the show open now, which was saved or let go to get here.
+        if (copy.fromHere() && copy.run == m_copyRun)
+            continue;
+
+        const QString kept = RecoveryCopy::keptName(showFile, copy.when);
+        QString question, detail;
+        const bool safe = recoveryQuestion(copy, showFile, kept, &question, &detail);
+        const int answer = askRecovery(question, detail, { tr("Recover"), tr("Open the Saved Show"), tr("Cancel") },
+                                       { QStringLiteral("Recover"), QStringLiteral("OpenSavedShow"),
+                                         QStringLiteral("Cancel") },
+                                       safe ? 0 : 1);
+        if (answer == 0)
         {
-            m_heldAutosave = copy.absoluteFilePath();
-            qDebug() << "[Autosave] A newer autosave beside the show, but no interactive "
-                        "display; left untouched:" << autosave;
+            qDebug() << "[Autosave] Recovering" << copy.path << "as" << showFile;
+            *recover = copy.path;
+            return RecoverAutosave;
         }
-        return NoRecovery;
-    }
-
-    const QString autosave = pendingAutosave(showFile);
-    if (autosave.isEmpty())
-        return NoRecovery;
-
-    const QDateTime when = QFileInfo(autosave).lastModified();
-    const QString time = QLocale().toString(when, QLocale::ShortFormat);
-    const QString saved = QLocale().toString(QFileInfo(showFile).lastModified(), QLocale::ShortFormat);
-    const QString kept = keptAutosaveName(showFile, when);
-    const QString question = tr("Recover the autosave from %1?").arg(time);
-    const QString detail = tr("%1 has changes from %2 that were never saved (the show was last saved %3). "
-                              "Open the Saved Show keeps the autosave beside it as %4.")
-                               .arg(QFileInfo(showFile).fileName(), time, saved, QFileInfo(kept).fileName());
-    const QStringList answers = { tr("Recover"), tr("Open the Saved Show"), tr("Cancel") };
-
-    /* Nothing writes an autosave while the question is open: the one asked
-       about is kept as it is until it is answered. */
-    m_recoveryAsking = true;
-    int answer = 2;
-    if (m_startupWindow != NULL)
-    {
-        /* During start-up (-o): inline, in the start-up window. */
-        answer = m_startupWindow->ask(question, answers, detail);
-    }
-    else
-    {
-        QMessageBox box(this);
-        box.setObjectName(QStringLiteral("RecoverAutosave"));
-        box.setWindowTitle(tr("Recover Autosave"));
-        box.setIcon(QMessageBox::Question);
-        box.setText(question);
-        box.setInformativeText(detail);
-        QPushButton *recover = box.addButton(answers.at(0), QMessageBox::AcceptRole);
-        QPushButton *openSaved = box.addButton(answers.at(1), QMessageBox::ActionRole);
-        QPushButton *cancel = box.addButton(answers.at(2), QMessageBox::RejectRole);
-        recover->setObjectName(QStringLiteral("Recover"));
-        openSaved->setObjectName(QStringLiteral("OpenSavedShow"));
-        cancel->setObjectName(QStringLiteral("Cancel"));
-        box.setDefaultButton(recover);
-        box.setEscapeButton(cancel);
-        box.exec();
-        if (box.clickedButton() == recover)
-            answer = 0;
-        else if (box.clickedButton() == openSaved)
-            answer = 1;
-    }
-    m_recoveryAsking = false;
-
-    if (answer == 0)
-    {
-        qDebug() << "[Autosave] Recovering" << autosave << "as" << showFile;
-        return RecoverAutosave;
-    }
-    if (answer == 1)
-    {
+        if (answer != 1)
+        {
+            qDebug() << "[Autosave] Open cancelled; the autosave left as it is:" << copy.path;
+            return CancelOpen;
+        }
+        choice = OpenSavedShow;
+        if (copy.fromAnotherComputer())
+            continue;
         /* Not lost: kept beside the show under a name of its own. */
-        if (QFile::rename(autosave, kept))
-        {
+        if (QFile::rename(copy.path, kept))
             qDebug() << "[Autosave] Saved show opened; the autosave kept as" << kept;
-        }
         else
-        {
-            qWarning() << "[Autosave] Could not keep" << autosave << "as" << kept
+            qWarning() << "[Autosave] Could not keep" << copy.path << "as" << kept
                        << "- left where it is, and not written over";
-            m_heldAutosave = QFileInfo(autosave).absoluteFilePath();
-        }
-        return OpenSavedShow;
     }
-    qDebug() << "[Autosave] Open cancelled; the autosave left as it is:" << autosave;
-    return CancelOpen;
+    return choice;
 }
 
-QFile::FileError App::loadShowFile(const QString &showFile, RecoveryChoice choice)
+QFile::FileError App::loadShowFile(const QString &showFile, const QString &recover)
 {
-    if (choice == RecoverAutosave)
+    if (recover.isEmpty())
+        return loadXML(showFile);
+
+    /* The autosave's content, as the show: its name, folder and venue,
+       so Save writes Show.qlcc. Not saved yet, so modified; the autosave
+       stays until then, or until the show's next one has it all. */
+    const QByteArray print = QLCFile::fingerprint(recover);
+    const QFile::FileError error = loadXML(recover, showFile);
+    if (error == QFile::NoError)
     {
-        /* The autosave's content, as the show: its name, folder and venue,
-           so Save writes Show.qlcc. Not saved yet, so modified; the autosave
-           stays until then. */
-        const QFile::FileError error = loadXML(showFile + QStringLiteral(".autosave"), showFile);
-        if (error == QFile::NoError)
-            m_doc->setModified();
-        return error;
+        m_recoveredCopy = recover;
+        m_recoveredPrint = print;
+        m_doc->setModified();
     }
-    return loadXML(showFile);
+    return error;
 }
 
 /*****************************************************************************

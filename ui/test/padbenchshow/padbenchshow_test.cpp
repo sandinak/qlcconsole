@@ -1024,7 +1024,7 @@ void PadBenchShow_Test::openingAShowOverOneThatPlays()
     auto openOver = [&](const QString &path) {
         doc->resetModified();
         m_app->clearDocument();
-        QCOMPARE(m_app->loadShowFile(path, App::NoRecovery), QFile::NoError);
+        QCOMPARE(m_app->loadShowFile(path), QFile::NoError);
         doc->resetModified();
         QCOMPARE(doc->mode(), Doc::Design);
         // The new show plays a while on the timer's thread.
@@ -1032,7 +1032,7 @@ void PadBenchShow_Test::openingAShowOverOneThatPlays()
         QCOMPARE(strayFunctions(doc), 0);
     };
 
-    QVERIFY(m_app->loadShowFile(danceCopy, App::NoRecovery) == QFile::NoError);
+    QVERIFY(m_app->loadShowFile(danceCopy) == QFile::NoError);
     doc->setMode(Doc::Design);
     settle(50);
 

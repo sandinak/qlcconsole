@@ -87,7 +87,7 @@ will not answer.
 | The program | the install folder above |
 | Settings (window layout, views, MIDI roles, recent shows) | the registry, `HKEY_CURRENT_USER\Software\qlcplus\qlcconsole`, one per login |
 | Fixture definitions, effect scripts, RGB scripts, head layouts the user made | `%USERPROFILE%\qlcconsole` (`Fixtures`, `EffectScripts`, `RGBScripts`, `HeadLayouts`...) |
-| Shows | wherever the person saved them (**Save As**); an autosave sits beside the show as *Show*.qlcc.autosave |
+| Shows | wherever the person saved them (**Save As**); an autosave sits beside the show as *Show*.qlcc.*computer*.autosave, one for each computer |
 | The show debug log | `%USERPROFILE%\qlcconsole\showdebug.log` |
 | A log of the app's own messages | start it as `qlcconsole --log`: it appends to `%USERPROFILE%\qlcconsole.log` |
 

@@ -32,6 +32,7 @@ add_library(${module_name}
     phonewifi.cpp phonewifi.h
     settingspage.cpp settingspage.h settingssidebar.cpp settingssidebar.h
     appsignals.cpp
+    recoverycopy.cpp recoverycopy.h
     signalwatcher.cpp signalwatcher.h
     controllertestpanel.cpp controllertestpanel.h
     mappingcheck.cpp mappingcheck.h

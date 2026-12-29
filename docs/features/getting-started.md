@@ -123,19 +123,25 @@ tablet and setting up users.
 - **Autosave** writes a recovery copy every 5 minutes while there are
   unsaved changes (**Settings ▸ qlcconsole ▸ Autosave**: on or off, 1 to 60
   minutes); the footer reads **● Unsaved changes**, then **Autosaved** and
-  the time. For a show never saved, the next launch offers to **recover
-  the unsaved work**. For a saved show the copy is *Show*.qlcc.autosave
-  beside it, and opening the show (**File ▸ Open**, the recent list, `-o`)
-  asks **Recover the autosave from** *time*? when that copy is newer than
-  the saved show: **Recover** opens the unsaved work under the show's own
-  name (still unsaved: **Save** writes the show), **Open the Saved Show**
-  opens the show and keeps the copy beside it as
-  *Show*.qlcc.autosave-*date-time*, **Cancel** opens nothing. At start-up
-  the question is in the start-up window. Nothing writes over the copy
-  before you answer. Opening a show is something you do on purpose, so it
-  asks in Operate too. Saving, or a clean quit, removes the copy. If a recovery copy can't be written
-  (a full disk, a folder you can't write to), the footer turns to **⚠
-  Autosave failed**; hover it for why, and save the show.
+  the time. The copy is written again only when something has changed. For
+  a saved show it is *Show*.qlcc.*computer*.autosave beside it, one for each
+  computer, and opening the show (**File ▸ Open**, the recent list, `-o`)
+  after a crash asks **Recover the autosave from** *time*?: **Recover** opens
+  the unsaved work under the show's own name (still unsaved: **Save** writes
+  the show), **Open the Saved Show** opens the show and keeps the copy beside
+  it as *Show*.qlcc.autosave-*date-time*, **Cancel** opens nothing. At
+  start-up the question is in the start-up window. Nothing writes over the
+  copy before you answer. Opening a show is something you do on purpose, so
+  it asks in Operate too. Saving, or a clean quit, removes the copy.
+- **A show never saved** has its recovery copy in your user folder. The next
+  start asks **Recover the show from** *time* **that was never given a
+  name?** Recovered, it is the show that is open: the last show (or the one
+  after `-o`) is not opened over it, so **Save** it under a name first.
+  **Don't Recover** keeps it as untitled.qxw.autosave-*date-time* in the
+  same folder.
+- **If a recovery copy can't be written** (a full disk, a folder you can't
+  write to), the footer turns to **⚠ Autosave failed**; hover it for why,
+  and save the show.
 - **A save that can't finish never spoils the show.** The new file is
   written beside the old one first; if it can't be written whole, the old
   one stays as it was and the error names the file. Make room or Save As
@@ -149,6 +155,12 @@ tablet and setting up users.
   minute of the other version arriving, before you have done an hour's
   work on the old one. The same goes for the venues file: the other
   computer's version is kept as *Show* (other copy *date-time*).venues.xml.
+  Each computer has its own recovery copy, so one left open doesn't write
+  over the unsaved work of one that crashed. When you open the show and a
+  copy was made before the show was last saved, or by another computer, the
+  question says so and names the computer, and **Open the Saved Show** is the
+  answer Return gives. Another computer's copy is never moved or removed: it
+  may still have the show open.
   Editing on one computer at a time is still the simplest way: the app
   doesn't merge two versions of a show.
 - **What changed since the save?** Click **● Unsaved changes** in the
@@ -190,7 +202,7 @@ pkill -USR2 -x qlcconsole    # save, then quit
 - **In Design** the show is saved to its own file, as **Save** does.
   Nothing is asked.
 - **In Operate and Rehearsal it never quits.** The unsaved changes go to
-  the show's recovery copy (*Show*.qlcc.autosave), the show's own file is
+  the show's recovery copy, the show's own file is
   left alone, and the show runs on.
 - **If a save fails it stays open**, with the changes still in it.
 - **If another computer changed the show** since it was opened here, that

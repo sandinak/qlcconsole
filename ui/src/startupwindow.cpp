@@ -127,7 +127,7 @@ bool StartupWindow::askYesNo(const QString &question)
 }
 
 int StartupWindow::ask(const QString &question, const QStringList &answers,
-                       const QString &detail)
+                       const QString &detail, int preferred)
 {
     logDetail(detail.isEmpty() ? question : question + QLatin1Char(' ') + detail);
 
@@ -153,7 +153,7 @@ int StartupWindow::ask(const QString &question, const QStringList &answers,
     {
         QPushButton *button = new QPushButton(answers.at(i), bar);
         row->addWidget(button);
-        if (i == 0)
+        if (i == preferred)
             button->setDefault(true);
         connect(button, &QPushButton::clicked, &loop, [&result, &loop, i]() { result = i; loop.quit(); });
     }

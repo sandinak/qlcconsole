@@ -1763,11 +1763,9 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
   `parseArgs()` lives in `main/main.cpp`, which no test links. The seam
   needed: move it into the ui library as
   `QLCArgs::parse(const QStringList &)`.
-- **The autosave recovery prompt.** `App::checkAutosaveRecovery()` returns
-  before asking on the offscreen and minimal platforms, whatever the
-  environment says. What is tested: the copy is written, kept with nobody to
-  ask, and removed by Save or Discard. The seam needed: a
-  `QLC_RECOVERY_ANSWER=yes|no` override checked before the platform test.
+- **The autosave recovery prompt.** Asked in the tests through
+  `App::s_askRecoveryOffscreen`; the app itself never asks on the offscreen
+  and minimal platforms.
   Removal of the copy at a clean quit (`~App`) would need a second App in
   the process.
 - **Cloud storage Download Now / Skip.** These need a stand-in for an
@@ -3653,3 +3651,8 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
 | M3602 | The stage manager's QR | The Crew tab's last row, no station's (nothing to rename or remove), picked by itself in a show with no station; no code with web access off; on the sheet of codes and a sheet of its own, one page, no secret in words; the Crew Calls window's button opens it, in Operate too | **DeskSetup_Test::theStageManagersQrIsWithTheCrews**, **onePrintedSheetHoldsEveryPhone**, **eachPhoneUserGetsASheet** (ui/test/desksetup); **CrewCallsWindow_Test::theStageManagersViewIsAButtonAway** (ui/test/crewcallswindow); **AppViews_Test::theStageManagersViewOpensOnTheirRow** (ui/test/appviews) | none | covered | medium | owner 2026-12-28; the walk of 8458 |
 | M3603 | ⌘Z in an empty command line | Straight after a line ran, or with nothing typed, ⌘Z and ⇧⌘Z are the show's, in the tree and in Build, and the message says what went or that there is nothing; typing, and a line cleared with ⌃U, is the line's first; held down it stops at the end of the typing; a copy waiting for its y or n is not disturbed | **CommandKeys_Test::undoInAnEmptyLineIsTheShows** (ui/test/commandkeys); **TypeOrClick_Test::undoInTheEmptyLineIsTheShows** (ui/test/typeorclick) | none | covered | medium | found on build 8458, 2026-12-29 |
 | M3604 | An undo keeps the place in the tree | By ⌘Z in the command line, `undo` typed and the button: a copy undone selects the cue it was made from, a new layer its cue, a cue deleted with ⌫ is back and selected; with nothing selected by choice, nothing is; after STOP ALL the stage stays off | **TypeOrClick_Test::anUndoGoesBackToTheCueBefore** (ui/test/typeorclick) | none | covered | medium | found on build 8468, 2026-12-29 |
+| Mnew | Each computer its own recovery copy | Two computers with one show open in one folder: each writes its own file, and saving, letting go or closing on one leaves the other's byte for byte; the app open twice on one computer keeps a copy each | **Autosave_Test::eachComputerWritesItsOwnRecoveryCopy**, **::theAppOpenTwiceKeepsACopyEach** (ui/test/autosave) | none | covered | high | 0.7 review 2026-12-29 |
+| Mnew | A recovery copy with nothing new is left alone | No write and no new date while nothing changes; written after a change, or when the file has gone | **Autosave_Test::aCopyWithNothingNewIsLeftAlone** (ui/test/autosave) | none | covered | medium | 0.7 review 2026-12-29 |
+| Mnew | Recovery says whose and from which version | Another computer's work names it and stays where it is; work begun before the show was last saved says so, whatever its date, and Save asks before replacing; both with Open the Saved Show as the default | **Autosave_Test::anotherComputersWorkIsSaidToBeThat**, **::workFromAnOlderVersionIsSaidToBeThat** (ui/test/autosave) | none | covered | high | 0.7 review 2026-12-29 |
+| Mnew | An older build's autosave | Show.qlcc.autosave is still offered, goes once its work is in this computer's copy or the show, and stays when another Mac wrote it again; which files beside a show are its recovery copies (a sync conflict is, another show's isn't) | **Autosave_Test::anOlderBuildsAutosaveIsStillOffered**, **::whichFilesAreAShowsRecoveryCopies** (ui/test/autosave) | none | covered | high | 0.7 review 2026-12-29 |
+| Mnew | A recovered show with no name | Not mixed with the last show or -o's: that one isn't opened and a line says so; Don't Recover keeps the only copy under a dated name | **Autosave_Test::anUnnamedShowRecoveredIsNotOpenedOver**, **::anUnnamedShowNotRecoveredIsKept** (ui/test/autosave) | none | covered | high | 0.7 review 2026-12-29 |
