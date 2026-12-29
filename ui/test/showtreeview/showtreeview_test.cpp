@@ -1059,6 +1059,65 @@ void ShowTreeView_Test::aHazardsCueAndLayerNameItsSpotters()
     QVERIFY2(tip().contains(QStringLiteral("never fires")), qPrintable(tip()));
 }
 
+/* What no light in the open layer can do, as the page's ⓘ says it. */
+static QString lacksText(const ShowTreeView &view)
+{
+    const QToolButton *info = view.findChild<QToolButton *>("stLayerInfo");
+    if (info == nullptr)
+        return QStringLiteral("(no ⓘ)");
+    for (const QString &line : info->toolTip().split(QLatin1Char('\n')))
+        if (line.startsWith("These lights have no ") || line.startsWith("This light has no "))
+            return line;
+    return QString();
+}
+
+/* The bar names the cue and the layer. The line under it is only for what the
+   bar doesn't say: nothing on the cue's own layer, where a carried-in one
+   comes from -- a sub-cue's too, whose layers come from the main list -- and
+   whose child a layer is. */
+void ShowTreeView_Test::theLayerPageSaysOnlyWhatTheBarDoesNot()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    const quint32 blue = colour(Qt::blue, "Blue");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One"), c2 = st->addCue(list, 0, "Two");
+    const quint32 sub = st->addSubCue(c2, "Stomp");
+    Target t, half;
+    t.groups << towers->id();
+    half.fixtures << towers->fixtureList().first();
+    const quint32 l1 = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(blue)));
+
+    ShowTreeView view(nullptr, m_doc);
+    QLabel *title = view.findChild<QLabel *>("stLayerTitle");
+    QLabel *reuse = view.findChild<QLabel *>("stLayerReuse");
+    QVERIFY(title != nullptr && reuse != nullptr);
+    QVERIFY(view.selectNode(l1, c1));
+    QVERIFY2(title->isHidden() && title->text().isEmpty(), qPrintable(title->text()));
+    QCOMPARE(view.reuseLineText(), QString("Make Reusable…"));
+    QVERIFY(reuse->toolTip().contains("several cues"));
+
+    for (quint32 cue : { c2, sub })
+    {
+        QVERIFY(view.selectTracked(cue, t.signature()));
+        QVERIFY(!title->isHidden());
+        QCOMPARE(title->text(), QString("Tracked from 1 One"));
+        QVERIFY(title->toolTip().contains("Drop a palette"));
+        QCOMPARE(rowFor(view.attributeRows(), "Colour"), QString("Colour | Blue | tracked from 1 One"));
+    }
+
+    const quint32 child = st->addChildLayer(c1, l1, half);
+    QVERIFY(child != invalidId());
+    QVERIFY(view.selectNode(child, c1));
+    QVERIFY(!title->isHidden());
+    QCOMPARE(title->text(), QString("A child layer of Towers"));
+    // It can't be made reusable: no line for that, and no gap where it was.
+    QVERIFY(reuse->isHidden());
+    QVERIFY(view.selectNode(l1, c1));
+    QVERIFY(!reuse->isHidden());
+}
+
 void ShowTreeView_Test::layerRowsShowOwnAndInheritedValues()
 {
     FixtureGroup *towers = group("Towers", 0, 2);
@@ -1082,17 +1141,18 @@ void ShowTreeView_Test::layerRowsShowOwnAndInheritedValues()
     QStringList rows = view.attributeRows();
     QCOMPARE(rowFor(rows, "Colour"), QString("Colour | Blue | from cue 1 One"));
     QCOMPARE(rowFor(rows, "Dimmer"), QString("Dimmer | Full | "));
-    // Dimmers: what they haven't got is one line, not five empty rows.
-    const QString lacking(" | These lights have no pan, tilt, gobo, zoom, focus, frost or iris. | ");
+    // Dimmers: what they haven't got is no row, and no line either: the ⓘ says it.
+    const QString lacking("These lights have no pan, tilt, gobo, zoom, focus, frost or iris.");
     QCOMPARE(rowFor(rows, "Position"), QString());
-    QCOMPARE(rows.last(), lacking);
+    QVERIFY2(!rows.join('\n').contains("have no"), qPrintable(rows.join('\n')));
+    QCOMPARE(lacksText(view), lacking);
 
     QVERIFY(view.selectNode(l2, c2));
     rows = view.attributeRows();
     QCOMPARE(rowFor(rows, "Colour"), QString("Colour | Blue | tracked from 1 One"));
     QCOMPARE(rowFor(rows, "Dimmer"), QString("Dimmer | 45% | "));
     QCOMPARE(rowFor(rows, "Gobo"), QString());
-    QCOMPARE(rows.last(), lacking);
+    QCOMPARE(lacksText(view), lacking);
 }
 
 /* UX-87: strobing is an effect. No list offers a Strobe palette to make; one
@@ -2419,7 +2479,7 @@ void ShowTreeView_Test::nextCueReceivesSaysWhatPassesOn()
     QVERIFY(view.nextCueText().startsWith("what this cue started from (it is cue-only)"));
     QVERIFY(st->setCueMode(c3, CueMode::Block));
     QVERIFY(view.selectNode(c2));
-    QCOMPARE(view.nextCueText(), QString("nothing: 4 Three is a Block cue, it starts from nothing"));
+    QCOMPARE(view.nextCueText(), QString("nothing: 4 Three is a Block cue"));
     QVERIFY(view.selectNode(c3));
     QCOMPARE(view.nextCueText(), QString("— (the last cue)"));
 }
@@ -5278,8 +5338,15 @@ void ShowTreeView_Test::whatNoLightHasFoldsAndWhatIsSetStays()
     ShowTreeView view(nullptr, m_doc);
     QVERIFY(view.selectNode(l1, c1));
     // No Shutter row either (UX-87), and nothing said of it: nobody asked.
-    QCOMPARE(view.attributeRows(), QStringList({ "Dimmer | — | ", "Effect | — | ",
-        " | These lights have no colour mixing, pan, tilt, gobo, zoom, focus, frost or iris. | " }));
+    QCOMPARE(view.attributeRows(), QStringList({ "Dimmer | — | ", "Effect | — | " }));
+    // What they lack is on the ⓘ and the Contains line's hover, not on the page.
+    const QString all("These lights have no colour mixing, pan, tilt, gobo, zoom, focus, frost or iris.");
+    QCOMPARE(lacksText(view), all);
+    QVERIFY(view.findChild<QLabel *>("stLayerContents")->toolTip().contains(all));
+    QToolButton *info = view.findChild<QToolButton *>("stLayerInfo");
+    QVERIFY(info != nullptr);
+    QVERIFY2(info->toolTip().contains(all) && info->toolTip().contains("Drop a palette"), qPrintable(info->toolTip()));
+    QVERIFY(view.findChild<QLabel *>("stLacking") == nullptr);
 
     // Set anyway, or tracked in: its row is there, says so, and clears it.
     QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(stars)));
@@ -5293,7 +5360,7 @@ void ShowTreeView_Test::whatNoLightHasFoldsAndWhatIsSetStays()
     QCOMPARE(rowFor(view.attributeRows(), "Gobo"), QString("Gobo | Stars | "));
     QCOMPARE(rowFor(view.attributeRows(), "Shutter"), QString("Shutter | Open | "));
     QCOMPARE(reach(KeyGobo), QString("no gobo"));
-    QCOMPARE(view.attributeRows().last(), QString(" | These lights have no colour mixing, pan, tilt, zoom, focus, frost or iris. | "));
+    QCOMPARE(lacksText(view), QString("These lights have no colour mixing, pan, tilt, zoom, focus, frost or iris."));
     QVERIFY(view.selectTracked(c2, t.signature()));
     QVERIFY(rowFor(view.attributeRows(), "Gobo").contains("tracked from 1 One"));
     QVERIFY(rowFor(view.attributeRows(), "Shutter").contains("tracked from 1 One"));
@@ -5312,7 +5379,7 @@ void ShowTreeView_Test::whatNoLightHasFoldsAndWhatIsSetStays()
     QVERIFY(view.selectNode(c1) && view.selectNode(l1, c1));
     QCOMPARE(rowFor(view.attributeRows(), "Position"), QString("Position | — | "));
     QCOMPARE(reach(KeyPosition), QString("Spot 1 only"));
-    QCOMPARE(view.attributeRows().last(), QString(" | These lights have no colour mixing, gobo, zoom, focus, frost or iris. | "));
+    QCOMPARE(lacksText(view), QString("These lights have no colour mixing, gobo, zoom, focus, frost or iris."));
 
     /* A light whose definition isn't on this computer stands in as a dimmer:
        what it has isn't known, so nothing is said to be missing. */
@@ -5332,12 +5399,13 @@ void ShowTreeView_Test::whatNoLightHasFoldsAndWhatIsSetStays()
     QCOMPARE(rowFor(rows, "Gobo"), QString("Gobo | — | "));
     QCOMPARE(rowFor(rows, "Position"), QString("Position | — | "));
     QCOMPARE(reach(KeyGobo), QString("definition missing"));
-    QVERIFY2(!rows.last().contains(" no "), qPrintable(rows.last()));
-    // Beside dimmers: they fold, and the line says who isn't in it.
+    QCOMPARE(lacksText(view), QString());
+    // Beside dimmers: they fold, and the page says whose definition is missing.
     QVERIFY(st->addToLayer(c1, l2, { pars->id() }, {}));
     QVERIFY(view.selectNode(c1) && view.selectNode(l2, c1));
-    QCOMPARE(view.attributeRows().last(), QString(" | These lights have no colour mixing, pan, tilt, gobo, zoom, focus, "
-                                                  "frost or iris. Not counting Lost: its definition is missing. | "));
+    QCOMPARE(view.attributeRows().last(), QString(" | Definition missing: Lost | "));
+    QCOMPARE(lacksText(view), QString("These lights have no colour mixing, pan, tilt, gobo, zoom, focus, "
+                                      "frost or iris. Not counting Lost: its definition is missing."));
 }
 
 void ShowTreeView_Test::fixedLightsSayWhereTheyPoint()
@@ -5364,9 +5432,9 @@ void ShowTreeView_Test::fixedLightsSayWhereTheyPoint()
     ShowTreeView view(nullptr, m_doc);
     QVERIFY(view.selectNode(l1, c1));
     QCOMPARE(rowFor(view.attributeRows(), "Position"), QString("Position | Fixed: both point centre stage. | "));
-    // Nothing to set: no ✎ or ⋯ on it, and the line below no longer says pan.
+    // Nothing to set: no ✎ or ⋯ on it, and what they lack no longer says pan.
     QVERIFY(view.findChild<QToolButton *>("stMore:" + KeyPosition) == nullptr);
-    QCOMPARE(view.attributeRows().last(), QString(" | These lights have no colour mixing, gobo, zoom, focus, frost or iris. | "));
+    QCOMPARE(lacksText(view), QString("These lights have no colour mixing, gobo, zoom, focus, frost or iris."));
     // By name: on Windows a pointer to its signal taken here isn't the library's.
     QSignalSpy spy(&view, SIGNAL(showOnPlot(QList<quint32>)));
     QVERIFY(spy.isValid());
@@ -5625,7 +5693,7 @@ void ShowTreeView_Test::planViewOfAStoredPosition()
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     lands = view.findChild<QLabel *>("stPositionLanding");
     QVERIFY(lands != nullptr);
-    QCOMPARE(lands->text(), QString("No light here has a stored pan or tilt to show."));
+    QCOMPARE(lands->text(), QString("No pan or tilt stored for these lights."));
     QVERIFY(view.linePlan() == nullptr);
 }
 
@@ -6303,7 +6371,7 @@ void ShowTreeView_Test::namedLayersShowWhatTheyHold()
     QCOMPARE(st->cue(c1)->layer(layer)->target.groups, QList<quint32>({ b->id() }));
     QCOMPARE(st->cue(c1)->layer(layer)->name, QString("Truss wash"));
     QVERIFY(view.selectNode(layer, c1));
-    QCOMPARE(view.layerContentsText(), QString("Contains: TrussW (2) — 2 fixture(s)"));   // the last: no ✕
+    QCOMPARE(view.layerContentsText(), QString("Contains: TrussW (2)"));   // the last: no ✕
     QVERIFY(st->undo());
     QCOMPARE(st->cue(c1)->layer(layer)->target.groups.count(), 2);
 
@@ -6360,11 +6428,10 @@ void ShowTreeView_Test::editSeveralLayersAtOnce()
     QLabel *title = view.findChild<QWidget *>("stLayerPage")->findChildren<QLabel *>().first();
     QCOMPARE(title->text(), QString("3 layers in cue 1 One — edited together"));
     QCOMPARE(view.layerContentsText(), QString("A · B · C — 3 fixture(s)"));
-    // What no light in any of them has is one line, as on one layer's page.
+    // What no light in any of them has is on the ⓘ, as on one layer's page.
     QCOMPARE(rowFor(view.attributeRows(), "Dimmer"), QString("Dimmer | — | "));
     QCOMPARE(rowFor(view.attributeRows(), "Gobo"), QString());
-    QCOMPARE(view.attributeRows().last(),
-             QString(" | These lights have no colour mixing, pan, tilt, gobo, zoom, focus, frost or iris. | "));
+    QCOMPARE(lacksText(view), QString("These lights have no colour mixing, pan, tilt, gobo, zoom, focus, frost or iris."));
 
     // Release: part-ticked; a click releases all; again, carries all.
     QCheckBox *release = view.findChild<QCheckBox *>("stLayerRelease");

@@ -392,7 +392,7 @@ QList<WorkbenchStack::Layer> TreeCueStack::layers() const
                               : v.look.none ? tr("off") : QString();
                     a.inherited = v.origin != Origin::Own;
                     if (a.inherited && m_view != nullptr)
-                        a.origin = m_view->originText(*l, v);
+                        a.origin = m_view->originText(v);
                     a.palette = v.look.palettes.value(0, Function::invalidId());
                     layer.attributes << a;
                 }

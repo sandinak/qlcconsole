@@ -3754,7 +3754,7 @@ the APC40 mkII plugged in.
 
 1. **A pad in one song.** In the Show Tree drag the hit *Stab* onto the
    header row **2**. *Expect:* it shows under **2** in a **Hits** row, and
-   its page says *While the song is on stage: it lives in song 2*.
+   its page says *While the song is on stage: in song 2*.
    Right-click it ▸ **Assign to Control…** and press **Clip 1-1** (top left
    pad). *Expect:* **Works** reads *In song 2* and offers *In cue 2.0.1 …*,
    *In cue 2.0.2 …* and nothing wider. Press **OK**.

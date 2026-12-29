@@ -67,6 +67,7 @@ private slots:
     void groupsDroppedOnALayerJoinIt();
     void aPaletteOnTheCueIsACueLookAndTheHintSaysWhatItReaches();
     void layerRowsShowOwnAndInheritedValues();
+    void theLayerPageSaysOnlyWhatTheBarDoesNot();
     void whatNoLightHasFoldsAndWhatIsSetStays();
     void fixedLightsSayWhereTheyPoint();
     void noStrobePaletteToMake();

@@ -93,6 +93,15 @@ QString LayerReach::notCounting(Doc *doc, const Target &target, const QList<quin
            .arg(name.isEmpty() ? tr("%1 of them").arg(unknown.count()) : name);
 }
 
+QString LayerReach::missing(Doc *doc, const Target &target, const QList<quint32> &unknown)
+{
+    if (unknown.isEmpty())
+        return QString();
+    const QString name = doc->showTree()->partLabel(target, unknown);
+    const QString who = name.isEmpty() ? tr("%1 lights").arg(unknown.count()) : name;
+    return (unknown.count() == 1 ? tr("Definition missing: %1") : tr("Definitions missing: %1")).arg(who);
+}
+
 QString LayerReach::noneHere(const QString &key)
 {
     return tr("no %1").arg(words({ key }));

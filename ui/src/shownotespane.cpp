@@ -292,7 +292,9 @@ void ShowNotesPane::refresh()
     if (!have)
     {
         m_title->setText(tr("Notes"));
-        m_empty->setText(tr("Select a cue, a layer, a list, a section, or a palette, reusable or group set in the Library, to see its notes and add one."));
+        m_empty->setText(tr("Pick a cue, a layer or a list to see its notes."));
+        m_empty->setToolTip(tr("A section has notes too, and so do a palette, a reusable and a group set in the "
+                               "Library."));
         m_empty->show();
     }
     else
