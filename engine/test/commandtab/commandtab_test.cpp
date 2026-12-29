@@ -245,7 +245,7 @@ void CommandTab_Test::onlyTheWaysThatStillFit()
     QVERIFY2(ways("hold ").contains("hold go") && ways("hold ").contains("hold <seconds>"), qPrintable(ways("hold ")));
     QVERIFY2(ways("hold go ").startsWith("hold go") && !ways("hold go ").contains("<seconds>"), qPrintable(ways("hold go ")));
     QVERIFY2(!ways("copy layer ").contains("copy cue"), qPrintable(ways("copy layer ")));
-    QVERIFY2(ways("copy layer ").contains("copy layer <layer>"), qPrintable(ways("copy layer ")));
+    QVERIFY2(ways("copy layer ").contains("copy [layer] <layer>"), qPrintable(ways("copy layer ")));
     // A look's word has one form: its own.
     QCOMPARE(ways("Towers dimmer "), Cmd::word("dimmer")->syntax);
 
@@ -265,6 +265,7 @@ void CommandTab_Test::everyCommandCompletes()
     QStringList show, palettes;
     QVERIFY(m_cmd->candidates("add ", m_ctx, &show) && m_cmd->candidates("Towers colour ", m_ctx, &palettes));
     show += palettes;
+    m_cmd->clipboard.cues << m_verse;       // paste after: a cue was copied
     QStringList bad;
     int walked = 0;
     for (const Cmd::Word &w : Cmd::words())
@@ -545,7 +546,7 @@ void CommandTab_Test::cuesWhateverIsSelected_data()
     QTest::newRow("dup, to") << "dup cue 1 to " << "2" << "dup cue 1 to 4 anyway";
     QTest::newRow("move") << "move cue " << "1 2" << "move cue 1 after 4";
     QTest::newRow("move, where") << "move 1 after " << "2" << "move 1 after 4";
-    QTest::newRow("move, where said so") << "move cue 1 before cue " << "2" << "move cue 1 before cue 4";
+    QTest::newRow("move, where said so") << "move cue 1 before cue " << "2" << "move cue 1 before cue 4 anyway";
     QTest::newRow("swap") << "swap cue " << "1 2" << "swap cue 1 4";
     QTest::newRow("swap, two") << "swap 1 " << "2" << "swap 1 4";
     QTest::newRow("swap, with") << "swap 1 with " << "2" << "swap 1 with 4";
@@ -601,9 +602,13 @@ void CommandTab_Test::cuesWhateverIsSelected()
             if (c.kind == Cmd::CueChoice)
                 cues << c.name;
         }
-        // "to", for the cue selected: behind the cues to name.
+        // "to", for the cue selected: behind the cues to name, with before
+        // and after where it is a cue.
         const bool one = what == "cue" || what == "sub-cue" || what == "hit";
-        QVERIFY2(!all.contains("to") || (one && all.last() == "to"), qPrintable(at + all.join(' ')));
+        QStringList behind = all.mid(all.lastIndexOf(cues.last()) + 1);
+        QVERIFY2(!all.contains("to") || (one && behind.contains("to")), qPrintable(at + all.join(' ')));
+        QVERIFY2(!(all.contains("before") || all.contains("after")) || what == "cue" || what == "sub-cue",
+                 qPrintable(at + all.join(' ')));
         QStringList want = first.split(' ') + QStringList({ "3", "4" });
         want.removeDuplicates();
         for (const QString &cue : std::as_const(want))
@@ -697,7 +702,7 @@ void CommandTab_Test::fromAndToOfACopy()
     QCOMPARE(names("copy song to "), QStringList({ "list" }));
     QCOMPARE(names("copy song to list "), QStringList({ "Act 2", "Overture" }));
     // And they run.
-    for (const char *line : { "copy cue to 4 anyway", "copy times to 3", "dup to 4 anyway", "move cue after 2", "copy song to Finale",
+    for (const char *line : { "copy cue to 4 anyway", "copy times to 3", "dup to 4 anyway", "move cue after 2 anyway", "copy song to Finale",
                               "copy list to \"Act 2\" anyway", "copy production to Spring anyway" })
     {
         Doc other(this);

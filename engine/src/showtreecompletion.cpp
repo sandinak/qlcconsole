@@ -1091,23 +1091,43 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
     QSet<quint32> notThese;
     if (cues > 0 && QStringList({ "copy", "dup", "swap", "move" }).contains(p.first))
     {
+        // A copy may go right after the cue it is of: only one with no name
+        // leaves that out (dup alone does it).
+        const bool between = p.first != QLatin1String("move")
+                             && (p.last == QLatin1String("before") || p.last == QLatin1String("after"));
+        bool said = false;
         for (const QString &t : p.tokens)
             if (cueTyped(t) >= 0)
             {
                 const Numbered &n = numbered.at(cueTyped(t));
-                notThese.insert(n.list->cues.at(n.index).id);
+                said = true;
+                if (!between)
+                    notThese.insert(n.list->cues.at(n.index).id);
             }
         const bool goes = p.tokens.contains(QLatin1String("to")) || p.last == QLatin1String("before")
                           || p.last == QLatin1String("after");
         const bool ofCue = p.tokens.value(1) != QLatin1String("hit") && !ShowTreeController::isHitCode(p.tokens.value(1))
                            && !m_st->isLook(context.cue);
-        if (goes && ofCue && notThese.isEmpty())
+        if (goes && ofCue && !said)
         {
             notThese.insert(context.cue);
             if (p.first == QLatin1String("move"))
                 notThese += QSet<quint32>(context.cues.begin(), context.cues.end());
         }
     }
+
+    // Cues put in between: anyway and points only where the cues after have
+    // to make room, and then what each does.
+    QString roomAnyway, roomPoints;
+    const bool puts = context.build == nullptr
+                      && QStringList({ "copy", "dup", "paste", "move" }).contains(p.first)
+                      && (reading.words.contains(QStringLiteral("points")))
+                      && roomWords(head, context, &roomAnyway, &roomPoints);
+    // Only cues go in between, not a hit or a layer.
+    const bool goesBetween = p.first == QLatin1String("paste") ? !clipboard.cues.isEmpty()
+                             : p.tokens.count() > 2 || (p.tokens.count() == 2 && p.last != QLatin1String("cue"))
+                                   || (m_st->cue(context.cue) != nullptr && !m_st->isLook(context.cue)
+                                       && (p.first != QLatin1String("copy") || (context.layer == invalidId() && context.layers.isEmpty())));
 
     // copy times to …, move cue after …: what is selected needs no name.
     // Those words come only while there is one, behind those to name.
@@ -1358,15 +1378,21 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
             const bool goesOn = n == QLatin1String("to") || n == QLatin1String("before") || n == QLatin1String("after");
             if (unnamed && goesOn && !isThere)
                 continue;
-            c.meaning = smallWordMeaning(p.first, n);
+            if (n != QLatin1String("to") && goesOn && !goesBetween)
+                continue;
+            const bool room = puts && (n == QLatin1String("anyway") || n == QLatin1String("points"));
+            const QString does = n == QLatin1String("points") ? roomPoints : roomAnyway;
+            if (room && does.isEmpty())
+                continue;
+            c.meaning = room ? does : smallWordMeaning(p.first, n);
             if (c.meaning.isEmpty() && word(n) != nullptr)
                 c.meaning = firstClause(word(n)->what);
             // After what there is to name, where that is a few things.
             // Doesn't ask: last, behind every place it can go.
             // swap 1.0.1 with 1.0.5: it needn't be said between two cues.
-            put(c, n == QLatin1String("anyway") || (n == QLatin1String("with") && wantCues && cueAt.contains(p.last))
+            put(c, n == QLatin1String("anyway") || n == QLatin1String("points") || (n == QLatin1String("with") && wantCues && cueAt.contains(p.last))
                        || (goesOn && (!ofKind.isEmpty() || (unnamed && p.first == QLatin1String("copy")))) ? 8
-                   : n == QLatin1String("to") && p.first == QLatin1String("copy") && !unnamed ? 0
+                   : n == QLatin1String("to") && (p.first == QLatin1String("copy") || p.first == QLatin1String("dup")) && !unnamed ? 0
                    : p.cueLayers || reading.places.contains(QLatin1String("type")) ? 2 : 1, given);
             continue;
         }
@@ -1711,6 +1737,21 @@ ShowTreeCommand::Offer ShowTreeCommand::offer(const QString &line, const Context
         && from < line.length())
         return offerPath(line, from, pathWord, context, show);
 
+    // copy 1.2.1-1.2.2 …, copy 1.2.1-: a dash between cue numbers is thru,
+    // and stays as it was typed. A name that begins so comes first.
+    const Offer as = offerWords(line, context, show);
+    const QString said = context.build != nullptr ? line : dashAsThru(line, true);
+    if (said == line || (as.begin > 0 && !as.partial.isEmpty()))
+        return as;
+    Offer o = offerWords(said, context, show);
+    if (!o.reads || o.choices.isEmpty() || !line.endsWith(o.partial))
+        return as;
+    o.head = line.left(line.length() - o.partial.length());
+    return o;
+}
+
+ShowTreeCommand::Offer ShowTreeCommand::offerWords(const QString &line, const Context &context, const Names &show) const
+{
     // A name begun with a quote: everything after it is the word.
     if (line.count(QLatin1Char('"')) % 2 == 1)
     {
@@ -1911,8 +1952,17 @@ QList<ShowTreeCommand::Offer> ShowTreeCommand::offersIn(const QString &line, con
         out << offerPath(upTo.endsWith(QLatin1Char('/')) ? upTo : upTo.trimmed() + QLatin1Char(' '), from, word, context, any);
         return out;
     }
-    for (const QString &head : placesIn(line))
+    const QString said = context.build != nullptr ? line : dashAsThru(line, true);
+    for (const QString &head : placesIn(said))
+    {
         out << offerAt(head, QString(), context, show, Begins);
+        if (said == line)
+            continue;
+        // 1.2.1-1.2.2 stays as it was typed; after 1.2.1- comes the other.
+        const bool open = said.endsWith(QLatin1Char(' ')) && !line.endsWith(QLatin1Char(' '));
+        out.last().head = head.length() <= said.trimmed().length() ? line.left(line.length() - (said.length() - head.length()))
+                          : open ? line : line.trimmed() + QLatin1Char(' ');
+    }
     // delete, move: a layer goes in with the word it needs.
     for (int i = 0, n = int(out.count()); i < n; ++i)
         for (const Choice &c : out.at(i).choices)

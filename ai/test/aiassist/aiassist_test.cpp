@@ -1390,7 +1390,7 @@ void AiAssist_Test::decliningChangesNothing()
     // A single step goes in the line as typed; Esc discards it.
     QVERIFY(b.cl->handle("? duplicate this cue", ctx));
     QVERIFY(answered.wait(5000));
-    QCOMPARE(b.line->text(), QStringLiteral("dup"));
+    QCOMPARE(b.line->text(), QStringLiteral("dup points"));
     QVERIFY(b.cl->cancel());
     QVERIFY(!m_ai->hasProposal());
     QVERIFY(b.line->text().isEmpty());
@@ -1715,7 +1715,7 @@ void AiAssist_Test::goldenPrompts_data()
         { "cue + \"Outro\"", "Towers dimmer 20" });
     row("mode", "make this cue cue-only", { { "set_cue_mode", QJsonObject { { "mode", "cueonly" } } } }, { "cueonly" });
     row("skip", "skip cue 2", { { "skip_cues", QJsonObject { { "cues", QJsonArray { "2" } } } } }, { "skip 2" });
-    row("dup", "duplicate this cue", { { "duplicate_cue", QJsonObject() } }, { "dup" });
+    row("dup", "duplicate this cue", { { "duplicate_cue", QJsonObject() } }, { "dup points" });
     row("record", "record what's selected as a new cue", { { "record_cue", QJsonObject { { "source", "selected" } } } },
         { "record selected" });
     row("name", "towers at full and call the layer Hero",

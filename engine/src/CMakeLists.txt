@@ -111,6 +111,7 @@ add_library(${module_name} SHARED
     showcontrol.cpp showcontrol.h
     showtreecommand.cpp showtreecommand.h
     showtreecommandcopy.cpp
+    showtreecommandput.cpp
     showtreecommandcues.cpp
     showtreecompletion.cpp
     commandform.cpp commandform.h

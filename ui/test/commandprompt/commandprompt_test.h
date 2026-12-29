@@ -53,6 +53,11 @@ private slots:
     void aRowClickedIntoACd();
     /** "copy to X" copies the row clicked; a row clicked is where a copy goes. */
     void aCopyFromTheRowClicked();
+    /** ⌘V and ⌘D with a cue right after: which of them gives way is asked. */
+    void aPasteAsksWhenOthersMustMove();
+    void theRoomDialog();
+    /** `copy … after …`: y, n and Esc; and a dash for thru. */
+    void theLineAsksTheSame();
     /** `.` and `open` open the row, one level; `close` folds it. */
     void openShowsWhatIsBelow();
     /** A cue's layers, in the tree and on its page: for that cue only. */
@@ -70,6 +75,8 @@ private:
     QString prompt() const;
     int kind() const;
     quint32 cue(const QString &number) const;
+    /** The cues of Set 1 whose number starts with @a part: "1.0.1 Door opens, …". */
+    QString cues(const QString &part) const;
 
 private:
     Doc *m_doc = nullptr;

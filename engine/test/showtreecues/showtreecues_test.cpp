@@ -290,8 +290,8 @@ void ShowTreeCues_Test::copyTakesWhatIsSelectedAndDupItsCues()
     cue("3");
     ShowTreeController *st = m_doc->showTree();
     select({ "1", "2" });
-    QVERIFY(runs("dup"));
-    QCOMPARE(st->cueList(m_ctx.list)->cues.count(), 5);
+    QVERIFY(runs("dup anyway"));
+    QCOMPARE(numbers(), QString("1 2 3 4 5"));
     QVERIFY(st->undoShared());
 
     select({ "1", "2" });
@@ -307,9 +307,9 @@ void ShowTreeCues_Test::copyTakesWhatIsSelectedAndDupItsCues()
     m_ctx.list = st->productions().first().lists.first().id;
     m_ctx.cue = c1;
     m_ctx.layer = st->cue(c1)->layers.first().id;
-    const ShowTreeCommand::Result r = run("dup");
+    const ShowTreeCommand::Result r = run("dup points");
     QVERIFY2(r.ok, qPrintable(r.message));
-    QCOMPARE(st->cueList(m_ctx.list)->cues.count(), 4);
+    QCOMPARE(numbers(), QString("1 1.5 2 3"));
     QCOMPARE(st->cueList(m_ctx.list)->indexOf(r.context.cue), 1);
     QCOMPARE(st->cue(r.context.cue)->layers.count(), 2);
     QVERIFY(st->undoShared());
@@ -1193,16 +1193,16 @@ void ShowTreeCues_Test::whatTheMouseDidHasItsLine_data()
     }) << "delete 4 thru 6";
     QTest::newRow("dragged") << QStringList("1") << Does([](T &t, C *st) {
         return st->moveCues({ t.at("2")->id }, t.at("4")->id, true);
-    }) << "move 2 after 4";
+    }) << "move 2 after 4 points";
     QTest::newRow("two dragged") << QStringList("1") << Does([](T &t, C *st) {
         return st->moveCues({ t.at("4")->id, t.at("5")->id }, t.at("2")->id, false);
-    }) << "move 4, 5 after 1";
+    }) << "move 4, 5 after 1 points";
     QTest::newRow("renumbered") << QStringList("1") << change("6", [](Cue &c) { c.number = "9"; }) << "renumber 6 to 9";
     QTest::newRow("a new cue") << QStringList("6") << Does([](T &t, C *st) { return st->addCue(t.m_ctx.list, 5, QString()) != 0; })
                                << "cue +";
     QTest::newRow("duplicated") << QStringList("3") << Does([](T &t, C *st) {
         return !st->pasteCues({ t.at("3")->id }, t.at("3")->id).isEmpty();
-    }) << "dup";
+    }) << "dup points";
 }
 
 void ShowTreeCues_Test::whatTheMouseDidHasItsLine()

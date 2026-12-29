@@ -2077,6 +2077,8 @@ production, not with a single list.
 **Copy, cut and paste.** In the tree, **⌘C** copies the selected cues
 (several: ⌘-click them), **⌘V** pastes them right after the selected cue, in
 their order, each numbered in turn. This works into another cue list too.
+Where a cue has the next number already, it asks
+([Putting cues in between](#putting-cues-in-between)).
 Copied **layers** paste into the selected cue (at its end), or **after the
 layer** when a layer row is selected; a layer on a group the cue already has
 sets its looks there. **⌘X** cuts the selected **layers** (cues move by
@@ -2090,7 +2092,7 @@ Release, so a layer coming into a hit has it turned off. A layer that
 carried on from an earlier cue starts fresh in another cue. Also in the
 tree's right-click menu (**Cut**, **Copy**, **Paste After This layer** /
 **Move into this cue**) and typed: `copy`, `copy cue 1.0.2 1.0.3`,
-`copy layer Towers`, then `paste`. The copies are the cue's own layers on the
+`copy layer Towers`, then `paste` (or `paste after 1.0.5`). The copies are the cue's own layers on the
 same groups, so they track as any cue's own do; includes come only within the
 same list. One undo step per paste. In the command line and the page's
 fields, ⌘C and ⌘V copy text as usual.
@@ -2116,10 +2118,26 @@ where:
 A layer goes into a cue by its name in the same way, a song into a cue list,
 and a hit to a song, a cue list or a production fires from there.
 
+**In between, with `before` and `after`.** `copy 1.2.1-1.2.2 after 1.3.1` puts
+copies of both right after 1.3.1; `before 1.3.2` puts them right before it. The
+cues are named any way a cue is, and `dup`, `paste` and `move` end the same
+way:
+
+| The cues | Typed |
+|---|---|
+| one | `copy 1.2.1 after 1.3.1`, or its name: `copy Verse after Chorus` |
+| a list | `copy 1.2.1, 1.2.4 after 1.3.1` (or with spaces, or `and`) |
+| a run | `copy 1.2.1 thru 1.2.3 after 1.3.1`; a dash is `thru`: `1.2.1-1.2.3` |
+| what is selected | `copy after 1.3.1` |
+
+Whether another cue's number changes is asked first
+([Putting cues in between](#putting-cues-in-between)).
+
 - **`copy cue 1.0.2 to 1.0.5`** gives 1.0.5 the layers, looks and times of
   1.0.2. It keeps its own number, name, notes and place. `to 1.0.5 thru
   1.0.8` or `to 1.0.5, 2.1` does several. If no cue has the number yet, the
-  copy becomes a new cue there, with the name.
+  copy becomes a new cue there, with the name. Several cues go to a number no
+  cue has, and on from it: `copy 1.2.1-1.2.2 to 1.4.1` makes 1.4.1 and 1.4.2.
 - **`copy layer Towers to 1.0.5`** puts the selected cue's Towers layer in
   that cue (`from 1.0.2` takes it from another one).
 - **`copy Towers colour to 1.0.5 thru 1.0.8`** copies one look only, or
@@ -2189,10 +2207,12 @@ parent; dragging it alone out to another cue puts it there as its own layer.
 Record and Duplicate number the new cue as + Cue does. + Cue goes after the
 selected cue and counts up its last number when that is free (1.0.0 →
 1.0.1). Otherwise it makes a point cue: with 0.0.4 and 0.0.5 taken, you get
-0.0.4.5. **Adding a cue never renumbers the others**, because show control
-fires them by number. A cue's number changes only when you change it: type
-a new one, drag the cue to another place, or **Renumber This Level…**
-([Reordering and numbering](#reordering-and-numbering)).
+0.0.4.5. **Adding a cue never renumbers the others unless you say so**,
+because show control fires them by number. A cue's number changes only when
+you change it: type a new one, drag the cue to another place, **Renumber This
+Level…** ([Reordering and numbering](#reordering-and-numbering)), or answer
+that a copy may make room for itself
+([Putting cues in between](#putting-cues-in-between)).
 
 ## Reordering and numbering
 
@@ -2241,6 +2261,39 @@ order, and each is numbered in turn after the one before it (three cues
 after 3, at the end: 4, 5, 6). They stay selected. Holding **⌥** still
 makes the cue you drop on include the dragged one; that takes one cue at a
 time.
+
+### Putting cues in between
+
+`copy`, `dup`, `paste` and `move` with `before` or `after`, and **⌘V** and
+**⌘D** in the tree, put cues between two others. With numbers free there, they
+take the next ones and nothing is asked: after 1.2.2, the song's last, they are
+1.2.3 and 1.2.4.
+
+With no room, the line asks first and names every number either answer gives.
+For `copy 1.2.1-1.2.2 after 1.3.1`, with 1.3.2 there:
+
+> *Make room after 1.3.1? y: 1.3.2 becomes 1.3.4, and the copies are 1.3.2 and
+> 1.3.3. n: the copies are 1.3.1.5 and 1.3.1.6, and no other cue changes. Esc: nothing
+> changes.*
+
+| You type | What happens |
+|---|---|
+| **y** | It makes room: the cues after move up, only as many as have to and only in that part of the song (never into the next). Their sub-cues and point cues go with them, and so does everything that points at them: links, notes, one-offs' names, what show control sees |
+| **n** | The new ones take point numbers, and no cue there changes |
+| **Esc**, or another command | Nothing at all changes |
+
+- **`anyway`** at the end of the line makes room without asking, **`points`**
+  takes the point numbers. **Tab** offers both there, each with the numbers it
+  gives.
+- **⌘V** and **⌘D** ask the same in a window: **Make Room**, **Use Point
+  Numbers** or **Cancel**. It says so too when show control (OSC, MSC) is
+  listening, since whatever fires the old numbers has to be changed.
+- Point numbers start at .5, because sub-cues are .1, .2, .3; a number a
+  sub-cue answers to is never taken. If no point number fits either, only
+  **y** is offered.
+- The answer says which cues got new numbers (*1.3.2 is now 1.3.4*). It is all
+  one undo step.
+- **+ Cue** and dragging never ask: they take a point number, as above.
 
 **Renumber This Level…** (right-click a cue) renumbers the cues at that
 cue's level: the ones with the same number of places and everything before
@@ -2913,7 +2966,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `rename "New name"` (or `name`) | Renames what is selected: the layer, else the cue, else the song or cue list whose row it is |
 | `cue 1.0.1 rename "Verse"` | Renames cue 1.0.1 (it has to be there) |
 | `renumber 0.0.3 to 0.0.5` · `renumber to 0.0.5` | Gives a cue (none named: the selected one) another number, and its place in the list. A number another cue has is refused |
-| `move 0.0.3 after 0.0.7` · `move 0.0.3 thru 0.0.5 before 1.0.1` · `move after 0.0.7` | Moves cues as a drag does: numbered to fit where they land |
+| `move 0.0.3 after 0.0.7` · `move 0.0.3 thru 0.0.5 before 1.0.1` · `move after 0.0.7` | Moves cues, numbered to fit where they land. It asks before another cue's number changes ([Putting cues in between](#putting-cues-in-between)) |
 | `renumber song` · `renumber song from 10 step 5` | **Renumber Song**: the selected song (its row, or a cue in it) from 1 by 1, or as you say |
 | `renumber level` · `renumber level from 10 step 5` · `renumber hits` | **Renumber This Level**: the cues at the selected cue's level, the same way; the selected cue's hits **H1**, **H2**, **H3** in order |
 | `cue 4.2` | Selects sub-cue 4.2 (when no main cue has that number) |
@@ -2971,11 +3024,12 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `Towers aim DS-Edge spread 0 group pairs cross mirror` | A line aim and its settings |
 | `cue look spread +5` | The cue's Spread: reaches the layers aiming at a line |
 | `name "Hero"` · `name ""` | Names the selected layer (else the cue); "" = automatic |
-| `copy` · `copy cue 1.0.2` · `copy layer Towers` · `paste` | Copy and paste, as ⌘C / ⌘V: every cue selected, else every layer |
+| `copy` · `copy cue 1.0.2` · `copy layer Towers` · `paste` · `paste before 1.0.5` | Copy and paste, as ⌘C / ⌘V: every cue selected, else every layer |
+| `copy 1.0.2 after 1.0.5` · `copy 1.0.2-1.0.4 before 2.0.1` · `copy after 1.0.5` | New cues right there: one, a list, a run (`thru` or a dash) or what is selected. It asks before another cue's number changes: `y` makes room, `n` takes point numbers ([Putting cues in between](#putting-cues-in-between)) |
 | `cut` | Cuts the selected layers, as ⌘X: `paste` moves them into the selected cue |
 | `copy to 1.0.5` · `copy to "Finale"` | Copies what the prompt ends in: the cue, layer, hit, song, cue list or production you are in |
 | `copy 1.0.2 to "Finale"` · `copy 1.0.2 thru 1.0.4 to "Act 2"` | From anywhere, as new cues at the end of that [song or cue list](#record-and-duplicate). A cue's name works too, and it asks before it replaces that one |
-| `copy cue 1.0.2 to 1.0.5` · `copy cue 1.0.2 to 1.0.5 thru 1.0.8` | [Copies that cue onto another](#record-and-duplicate): its layers, looks and times. A number no cue has makes a new cue. It asks before it replaces anything: `y` or `n` |
+| `copy cue 1.0.2 to 1.0.5` · `copy cue 1.0.2 to 1.0.5 thru 1.0.8` | [Copies that cue onto another](#record-and-duplicate): its layers, looks and times. A number no cue has makes a new cue (several cues: from that number on). It asks before it replaces anything: `y` or `n` |
 | `copy layer Towers to 1.0.5` · `copy layer Towers from 1.0.2 to 1.0.5 thru 1.0.8` | A layer into other cues, from the selected cue or the one after `from` |
 | `copy Towers colour to 1.0.5 thru 1.0.8` · `copy cue look colour to 1.0.5` | One look only (or several), into other cues |
 | `copy Towers to Steps` | Steps looks like Towers in the selected cue |
@@ -2986,7 +3040,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `move layer Towers to 1.0.5` | The layer goes from the selected cue into that one. It asks before it takes another's place |
 | `swap 1.0.2 1.0.5` · `swap` | [Two cues trade places](#record-and-duplicate); the numbers stay. Alone: the two selected |
 | `swap Towers Steps` · `swap Towers Steps 1.0.1 thru 1.0.9` · `swap Towers Steps list` | Two groups trade looks: in the selected cue, in those cues, or in the whole list |
-| `… anyway` · `y` · `n` | Doesn't ask · answers what the line asked: replace it, or leave it as it is |
+| `… anyway` · `… points` · `y` · `n` | Doesn't ask: replaces, or makes room · doesn't ask: point numbers · answers what the line asked. **Esc** leaves everything as it is |
 | `replace Blue with Navy` · `replace Blue with Navy 1.0.1 thru 1.0.9` · `replace Blue with Navy list` | Another palette wherever this one is used: in the selected cue, in those cues, or in the whole list |
 | `reusable` · `reusable "Back Wash"` | **Make reusable**: the selected layer (else the cue), named as given |
 | `use Back Wash` | A use of that reusable: a layer in the selected cue, or (a reusable cue) a cue after it |
@@ -3006,7 +3060,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `vcpage` | **Make VC Page** for the hits where the selected hit lives, or its folder (else the production's own hits) |
 | `adopt "Old Busk"` | **Adopt as a Hit**: a scene becomes a hit |
 | `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)) |
-| `dup` · `undo` · `redo` | As Duplicate (⌘D) of every cue selected, Undo and Redo (one history with the palettes, [Undo](#undo)) |
+| `dup` · `dup 1.0.2-1.0.4` · `dup after 1.0.5` | As Duplicate (⌘D): every cue selected or the ones named, right after the last of them, or where you say |
+| `undo` · `redo` | Undo and Redo (one history with the palettes, [Undo](#undo)) |
 | `help` · `help spread` · `?` | The language, with examples (see below) |
 
 ### Where the line is
@@ -3096,7 +3151,9 @@ keeps its room; point at it for all of it. `set` is another word: it makes a
 ### Several cues at once
 
 Select cues in the tree (⇧-click, ⌘-click), or type `cue 1.0.5 thru 1.0.8`
-(`cue 1.0.5, 1.0.7` for cues apart), and the next lines act on all of them:
+(`cue 1.0.5, 1.0.7` for cues apart; a dash between two numbers is `thru`
+wherever cues are named, `fade 3 1.0.5-1.0.8`), and the next lines act on all of
+them:
 `fade 3`, `hold 4`, `curve smooth`, `track`, `block`, `cueonly`, `skip`,
 `delete`, `copy`, `dup`, `nomib`, `needswork`, `textcolour red`. They stay
 selected for the line after. The same words work right after the cues, with
@@ -4633,7 +4690,7 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | Double-click a cue, look or layer · **✎ Workbench** · `wb` | Open it in the Workbench, in place of the page ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)); **↩ Show Tree** comes back |
 | **Return** / **F2** (in the tree) | Rename the row in place; Return keeps, Esc leaves it |
 | **⌘N** | New here: the next cue, or a production, cue list or hit, by what is selected ([New here](#new-here)) |
-| **⌘C** / **⌘X** / **⌘V** / **⌘D** (in the tree) | Copy cues or layers / cut layers / paste after (into) the selected cue, or after the selected layer (a cut moves) / duplicate |
+| **⌘C** / **⌘X** / **⌘V** / **⌘D** (in the tree) | Copy cues or layers / cut layers / paste after (into) the selected cue, or after the selected layer (a cut moves) / duplicate. It asks before another cue's number changes ([Putting cues in between](#putting-cues-in-between)) |
 | Drag a layer row onto a cue, a hit or another layer row | Move it there (before a row in its upper half, after it in its lower); **⌥** copies |
 | **⌘R** | Replay: the cue selected, from the end of the cue before |
 | **⌘/** (in the tree), or the tick on a cue row | Skip the selected cues, or put them back ([Skipping cues](#skipping-cues)) |
