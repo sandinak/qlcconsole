@@ -1,0 +1,68 @@
+/*
+  Q Light Controller Plus - Unit test
+  effectends_test.h
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#ifndef EFFECTENDS_TEST_H
+#define EFFECTENDS_TEST_H
+
+#include <QMutex>
+#include <QObject>
+#include <memory>
+
+#include "../common/steppedshow.h"
+
+class Doc;
+class QLCPalette;
+
+/** How an effect ends: STOP ALL, a GO past it. One effect plays in
+ *  several layers of a cue with one engine, and a cue's own Out time would
+ *  otherwise fade it. */
+class EffectEnds_Test final : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+    void init();
+    void cleanup();
+
+    /** STOP ALL over a cue whose effect plays on @c layers layers, the cue's
+     *  Out 5 s: nothing plays on, both lights at 0 at once, and they stay. */
+    void stopAllCutsAnEffectOnEveryLayer_data();
+    void stopAllCutsAnEffectOnEveryLayer();
+
+private:
+    /** The two pars' dimmers (channel 1 of each). */
+    struct Level { int a; int b; };
+    /** Every frame sent since the last call. */
+    QList<Level> frames();
+    /** GO, and the cue it lands on. */
+    quint32 go();
+    /** A breathing effect: @p runs 0 loops, 1 runs once. */
+    QLCPalette *breathe(int runs, double low, double high, double rate);
+    /** A layer of cue @p cue on @p par (0 or 1; -1 both) with @p look. */
+    quint32 layer(quint32 cue, int par, const QLCPalette *look);
+
+    Doc *m_doc = nullptr;
+    quint32 m_groups[2] = { 0, 0 };
+    quint32 m_both = 0, m_list = 0;
+    QLCPalette *m_full = nullptr;
+    std::unique_ptr<SteppedShow> m_show;
+    QMutex m_framesMutex;
+    QList<Level> m_frames;
+};
+
+#endif // EFFECTENDS_TEST_H

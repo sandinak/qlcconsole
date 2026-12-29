@@ -368,8 +368,11 @@ void EffectScriptRunner::stopAtOnce()
     QSet<quint32> sceneIds;
     {
         QMutexLocker locker(&m_instanceMutex);
+        // Every layer each one plays in: let go of by its first alone, one
+        // on two layers played on over the cue's Out time.
         for (const EffectInstance *inst : std::as_const(m_instances))
-            sceneIds.insert(inst->sceneId());
+            for (quint32 sid : inst->sceneIds())
+                sceneIds.insert(sid);
     }
     for (quint32 sid : std::as_const(sceneIds))
         destroyInstancesForScene(sid, false);
