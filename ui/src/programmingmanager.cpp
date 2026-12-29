@@ -39,6 +39,7 @@
 #include <QToolButton>
 #include <QIcon>
 #include <QPointer>
+#include <utility>
 #include <algorithm>
 #include <functional>
 
@@ -420,6 +421,15 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
     connect(findSc, &QShortcut::activated, this, [this]() {
         m_buildSearch->setFocus(Qt::ShortcutFocusReason);
         m_buildSearch->selectAll();
+    });
+
+    // ⇧⌘L: the Library under the lists folded away, as beside the Show Tree.
+    QShortcut *librarySc = new QShortcut(ShowTreeView::libraryFoldKey(), this);
+    librarySc->setObjectName(QStringLiteral("buildLibraryFoldKey"));
+    librarySc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(librarySc, &QShortcut::activated, this, [this]() {
+        if (ShowTreeView *tree = ShowTreeView::instance(); tree != nullptr && m_libraryLent)
+            tree->toggleLibrary();
     });
 
     // ⌘Z / ⇧⌘Z: the one shared history (the Show Tree's, the palette
@@ -2482,8 +2492,32 @@ bool ProgrammingManager::borrowLibrary()
                             : tr("Return: add to “%1”").arg(f->name());
     };
     host.showHint = [this](const QString &text) { m_outlineHint->setText(text); };
+    // Folded, it is a line at the bottom and the lists over it have the rest.
+    host.folded = [this](bool on, int height) {
+        QWidget *source = m_libraryHolder->parentWidget();
+        const QList<int> now = m_navSplit->sizes();
+        const bool was = source->maximumHeight() != QWIDGETSIZE_MAX;
+        source->setMaximumHeight(on ? height : QWIDGETSIZE_MAX);
+        m_navSplit->handle(1)->setEnabled(!on);
+        m_navSplit->handle(1)->setCursor(on ? Qt::ArrowCursor : Qt::SplitVCursor);
+        const int total = now.value(0) + now.value(1);
+        if (on && !was && total > height)
+        {
+            m_navSizes = now;
+            m_navSplit->setSizes({ total - height, height });
+        }
+        else if (!on && was)        // opened again; folded since the start: the usual shares
+            m_navSplit->setSizes(m_navSizes.isEmpty() ? QList<int> { total * 3 / 5, total * 2 / 5 }
+                                                      : std::exchange(m_navSizes, {}));
+    };
+    host.focusBack = [this]() { m_sectionStack->currentWidget()->setFocus(Qt::OtherFocusReason); };
     host.released = [this]() {
         m_libraryLent = false;
+        m_libraryHolder->parentWidget()->setMaximumHeight(QWIDGETSIZE_MAX);
+        m_navSplit->handle(1)->setEnabled(true);
+        m_navSplit->handle(1)->setCursor(Qt::SplitVCursor);
+        if (!m_navSizes.isEmpty())
+            m_navSplit->setSizes(std::exchange(m_navSizes, {}));
         m_libraryHolder->hide();
         m_fixGroupPane->show();
     };

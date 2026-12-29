@@ -90,7 +90,8 @@ from the Library lands in the tree right beside it.
   [Build](build.md#the-library-and-the-command-bar): Build borrows it while
   that tab shows, so Recent, the filter and + Palette are the same in both,
   and Build has the same command line (words that need a cue answer *Show
-  Tree only* there).
+  Tree only* there). When you work from the keyboard, **‹** at its top (or
+  **⇧⌘L**) [folds it away](#hiding-the-library).
 - **Middle: the tree.** It shows productions, cue lists, cues, and each cue's
   layers. Grey **⤳** rows under a cue are layers it doesn't hold itself but
   that are on stage in it. Beside each is only the number of the cue it
@@ -3393,6 +3394,22 @@ sight.
 Select several items (⌘- or ⇧-click) to drag them together or use **+
 Layer**.
 
+### Hiding the Library
+
+**‹** at the top left of the Library folds it to a thin strip, and the tree
+and the page take its room. **›** on the strip brings it back as wide as it
+was. **⇧⌘L** does both, from the tree, the page or the command line
+(Ctrl+Shift+L on Windows and Linux). It stays as you leave it on this
+computer.
+
+What needs the Library opens it: **/** in the tree, a group clicked on a
+layer's page, **+ Layer** with nothing selected, a palette's name to type.
+**Esc** from the Library then folds it again. Folding it lets go of what was
+selected in it.
+
+In [Build](build.md#the-library-and-the-command-bar) the Library is under the
+lists: there it folds down to a line, and Build remembers its own.
+
 ### Palettes in the Library
 
 The everyday palette work happens here, without going to Build. Every
@@ -4642,6 +4659,7 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | Drag cues up or down (before / after a row) | Move them there, renumbered for their place ([Reordering and numbering](#reordering-and-numbering)); with **⌥**, include it |
 | Click / **⌘-click** / **⇧-click** (in the tree) | Select a row / add or remove one / take the rows between |
 | Delete / Backspace (in the tree) | Delete the selected cues and layers, one undo step (a list or production asks) |
+| **⇧⌘L** | Hide the Library, or show it again ([Hiding the Library](#hiding-the-library)) |
 | **F2** (in the Library) | Rename the palette or palette folder in place |
 | Delete / Backspace (in the Library) | Delete the selected palettes (asks, saying where each is used) or folder |
 | Drag palettes onto a Library folder | File them there (onto *Palettes*: no folder) |

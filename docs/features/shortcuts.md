@@ -168,6 +168,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | ⌘→ / ⌘← | Expand / collapse every row |
 | ⌘Z / ⇧⌘Z | Undo / redo the last change, here or in the Show Tree (one history) |
 | ⌘F | To Build's search (palettes, effects and scenes) |
+| ⇧⌘L | Hide the Library under the lists, or show it again |
 | ⌘N | New here: a scene in the selected folder; in the Workbench a scene layer (collection) or the next step (chaser); in Effects a new effect ([New here](build.md#new-here)) |
 | Click a row (outline) | Load it in the Workbench |
 | Double-click a palette / a group | The palette in the Look Editor / the group's head layout |
@@ -193,6 +194,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | Drop below the tree's last row | A new layer in the selected cue |
 | **Return** / double-click (in the Library) | What is selected there goes to the tree's selection, as a drop would ([Adding layers](show-tree.md#adding-layers)) |
 | **⌘F** | To **Search this tree…** above the tree: type, ↑ ↓ move through the matches, Return selects one, Esc puts the tree back ([Searching the tree](show-tree.md#searching-the-tree)) |
+| **⇧⌘L** | Hide the Library, or show it again ([Hiding the Library](show-tree.md#hiding-the-library)) |
 | **⌘F** in the Library, or **/** in the tree | To the Library's filter; type, then Return adds the first match |
 | **Return** / **F2** (in the tree) | Rename the row in place ([Renaming](show-tree.md#renaming)) |
 | **⌘N** | A new cue after the selected one (a layer or a sub-cue selected too), a cue list in a production, a hit in the Hits ([New here](show-tree.md#new-here)) |
