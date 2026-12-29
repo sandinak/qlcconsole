@@ -132,6 +132,7 @@ private slots:
      *  look left standing under them; the run comes back on leaving. */
     void theEditIsAllThatShowsOverARunningList();
     void theCameraTagSaysWhatIsOnView();
+    void theCameraTagNeverNamesAStoppingShowsChild();
     void stopAllStaysStoppedUntilACueIsClicked_data();
     void stopAllStaysStoppedUntilACueIsClicked();
     void stopThenGoStaysOnTheCueInTheTree();

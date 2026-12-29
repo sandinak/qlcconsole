@@ -46,6 +46,10 @@
 #include <QDoubleSpinBox>
 #include <QShortcut>
 #include <QtTest>
+#include <QElapsedTimer>
+#include <QThread>
+#include <atomic>
+#include <thread>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -2036,6 +2040,62 @@ void ShowTreeWorkbench_Test::theCameraTagSaysWhatIsOnView()
     OnView::setBlindView(false);
     chaser->stop(FunctionParent::master());
     m_doc->setMode(Doc::Design);
+}
+
+namespace
+{
+/** A function that is slow to stop: Function::stop() has dropped its parent, not
+ *  yet marked it stopped, and holds its lock until the tag is being asked. */
+class SlowToStop final : public Function
+{
+public:
+    explicit SlowToStop(Doc *doc) : Function(doc, Function::Undefined) {}
+    Function *createCopy(Doc *, bool) override { return nullptr; }
+    std::atomic<bool> stopping{false};
+    std::atomic<bool> looking{false};
+
+protected:
+    void stopRequested() override
+    {
+        stopping = true;
+        QElapsedTimer t;
+        t.start();
+        while (!looking && t.elapsed() < 2000)
+            QThread::usleep(50);
+        QThread::msleep(5);     // the look is at this function by now
+    }
+};
+}
+
+/* A show stopping while the tag looks (train gate, 2026-12-29): the timer
+   thread stopped the show's scene between "is it stopped?" and "did a parent
+   start it?", and for one look the scene read as playing by itself. */
+void ShowTreeWorkbench_Test::theCameraTagNeverNamesAStoppingShowsChild()
+{
+    SlowToStop *wash = new SlowToStop(m_doc);
+    wash->setName("Wash");
+    QVERIFY(m_doc->addFunction(wash));
+    const FunctionParent parent(FunctionParent::Function, wash->id() + 1000);
+
+    for (int i = 0; i < 10; ++i)
+    {
+        wash->stopping = false;
+        wash->looking = false;
+        wash->start(m_doc->masterTimer(), parent);
+        settle(m_doc, 2);
+        QVERIFY(wash->isRunning());
+        QCOMPARE(OnView::now(m_doc).text(), QString("Nothing playing"));    // its parent's to name
+
+        std::thread timer([wash, parent]() { wash->stop(parent); });
+        while (!wash->stopping)
+            QThread::usleep(50);
+        wash->looking = true;
+        const QString seen = OnView::now(m_doc).text();
+        timer.join();
+        QCOMPARE(seen, QString("Nothing playing"));
+        settle(m_doc, 2);
+        QVERIFY(!wash->isRunning());
+    }
 }
 
 /* STOP ALL in Design with a cue open in the Workbench (thread 2026-12-23):
