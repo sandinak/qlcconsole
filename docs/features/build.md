@@ -56,7 +56,7 @@ values and becomes a declaration of:
 
 - **Targets** — which fixtures or groups this scene affects
 - **Looks** — which reusable **palettes** (Color, Dimmer, Pan/Tilt, Aim, Beam,
-  Gobo, Shutter, Strobe, Effect) apply to them
+  Gobo, Shutter, Effect) apply to them
 
 Edit a palette once — say, nudge "Deep Blue" a little warmer — and every
 scene that uses it updates. Raw channel values still work, side by side with
@@ -793,8 +793,8 @@ and Bundles stay here.
 
 1. Open the **Build** tab.
 2. If you don't have any palettes yet, switch to **Palettes**, right-click
-   the list and pick a type — Color, Dimmer, Pan/Tilt, Aim, Beam, Gobo, Shutter, Strobe,
-   Effect or Formation. It opens straight into the Look Editor for you to set its
+   the list and pick a type — Color, Dimmer, Pan/Tilt, Aim, Beam, Gobo, Shutter,
+   Effect or Formation. (Strobing is an [effect](effects.md#dimmer).) It opens straight into the Look Editor for you to set its
    value; drag it into a folder afterward to file it.
 3. Switch to **Scenes** and click a scene in the outline, or **+ Scene** to
    make one (it goes in the folder of the row selected; F2 names it). It
@@ -886,7 +886,7 @@ The editor shown depends on the selected look's palette type:
 | **Aim** | A combo box listing your **Stage Targets** instead of raw angles — each fixture's actual pan/tilt is computed from its rig position, so fixtures in different spots converge on the same point. Needs fixtures placed in Lighting Studio first. On an **Area**, the page shows how the lights cover it (a plan and *Covers 82% of Chorus*) and a **Point at the centre** tick. See [Stage Targets](stage-targets.md) and [Area targets](stage-targets.md#area-targets). |
 | **Beam** | Focus / Frost / Iris sliders. |
 | **Gobo / Shutter** | A slider plus a picker of the target fixture's actual named capabilities, with thumbnail previews. |
-| **Strobe** | A single rate slider (0–100%). |
+| **Strobe** | A single rate slider (0–100%). Only an older show has these: a new strobe is the [Strobe effect](effects.md#dimmer), which works on lights with no strobe channel too. |
 | **Effect** | The **effect browser** (below), a dynamically-built parameter panel, and Save/Export/Import for sharing `.qxfx` effect files. |
 | **Formation** | A line aim's **Spread**, **Grouping** and **Cross**, each ticked to set it or left unticked so it comes from elsewhere, and a **preview**: the order strip and the plan view on a line and lights you pick there. See [Formation palettes](#formation-palettes). |
 

@@ -5778,6 +5778,51 @@ static bool fixtureHasGroup(const Fixture *fxi, QLCChannel::Group group)
     return false;
 }
 
+/* A light with a zoom: what a Zoom palette writes, or a beam channel its
+   definition only names as one (a third of the older ones say no more), so a
+   light is never said to have no zoom when its own definition says it has. */
+static bool fixtureHasZoom(const Fixture *fxi)
+{
+    for (quint32 i = 0; i < fxi->channels(); ++i)
+    {
+        const QLCChannel *ch = fxi->channel(i);
+        if (ch != nullptr && ch->group() == QLCChannel::Beam
+            && (ch->preset() == QLCChannel::BeamZoomSmallBig || ch->preset() == QLCChannel::BeamZoomBigSmall
+                || (ch->preset() == QLCChannel::Custom && ch->name().contains(QLatin1String("zoom"), Qt::CaseInsensitive))))
+            return true;
+    }
+    return false;
+}
+
+/* The same for focus, frost and iris (one look, KeyBeam): an iris may sit
+   among the shutter channels. */
+static bool fixtureHasBeamControl(const Fixture *fxi)
+{
+    for (quint32 i = 0; i < fxi->channels(); ++i)
+    {
+        const QLCChannel *ch = fxi->channel(i);
+        if (ch == nullptr)
+            continue;
+        switch (ch->preset())
+        {
+            case QLCChannel::BeamFocusNearFar:
+            case QLCChannel::BeamFocusFarNear:
+            case QLCChannel::ShutterIrisMinToMax:
+            case QLCChannel::ShutterIrisMaxToMin:
+                return true;
+            case QLCChannel::Custom:
+                if (ch->group() == QLCChannel::Beam)
+                    for (const char *word : { "focus", "frost", "iris" })
+                        if (ch->name().contains(QLatin1String(word), Qt::CaseInsensitive))
+                            return true;
+                break;
+            default:
+                break;
+        }
+    }
+    return false;
+}
+
 static bool fixtureReaches(const Fixture *fxi, const QString &key)
 {
     if (fxi == nullptr)
@@ -5786,8 +5831,13 @@ static bool fixtureReaches(const Fixture *fxi, const QString &key)
         return fixtureHasGroup(fxi, QLCChannel::Gobo);
     if (key == KeyPosition)
         return fixtureHasGroup(fxi, QLCChannel::Pan) || fixtureHasGroup(fxi, QLCChannel::Tilt);
-    if (key == KeyZoom || key == KeyBeam)
-        return fixtureHasGroup(fxi, QLCChannel::Beam);
+    if (key == KeyZoom)
+        return fixtureHasZoom(fxi);
+    if (key == KeyBeam)
+        return fixtureHasBeamControl(fxi);
+    // A beam effect writes any of them.
+    if (key == effectKey(QStringLiteral("Beam")))
+        return fixtureHasGroup(fxi, QLCChannel::Beam) || fixtureHasBeamControl(fxi);
     if (key == KeyShutter)
         return fixtureHasGroup(fxi, QLCChannel::Shutter) || fixtureHasGroup(fxi, QLCChannel::Intensity);
     if (key == KeyColour)
@@ -5806,26 +5856,37 @@ static bool fixtureReaches(const Fixture *fxi, const QString &key)
     return true;
 }
 
+/** Those of @a ids without @p key's channels. A mode is read once: a page asks
+    for every attribute of every light, and most lights are alike. */
+static QList<quint32> withoutAttribute(const Doc *doc, const QList<quint32> &ids, const QString &key)
+{
+    QList<quint32> out;
+    QHash<const QLCFixtureMode *, bool> byMode;
+    for (quint32 id : ids)
+    {
+        const Fixture *fxi = doc->fixture(id);
+        const QLCFixtureMode *mode = fxi != nullptr ? fxi->fixtureMode() : nullptr;
+        auto known = byMode.constFind(mode);
+        if (mode == nullptr || known == byMode.constEnd())
+            known = byMode.insert(mode, fixtureReaches(fxi, key));
+        if (!known.value())
+            out << id;
+    }
+    return out;
+}
+
 void ShowTreeController::lookReach(const Target &target, const QString &key, int *reach, int *total) const
 {
     const QList<quint32> ids = targetFixtures(target);
-    int n = 0;
-    for (quint32 id : ids)
-        if (fixtureReaches(m_doc->fixture(id), key))
-            ++n;
     if (reach != nullptr)
-        *reach = n;
+        *reach = int(ids.count() - withoutAttribute(m_doc, ids, key).count());
     if (total != nullptr)
         *total = int(ids.count());
 }
 
 QList<quint32> ShowTreeController::lookMisses(const Target &target, const QString &key) const
 {
-    QList<quint32> out;
-    for (quint32 id : targetFixtures(target))
-        if (!fixtureReaches(m_doc->fixture(id), key))
-            out << id;
-    return out;
+    return withoutAttribute(m_doc, targetFixtures(target), key);
 }
 
 /** Whether @a look itself reaches @a fxi: its attribute's channels, and
@@ -5950,6 +6011,38 @@ QString ShowTreeController::targetLabel(const Target &target) const
     if (shown < left.size())
         names << tr("%n more fixture(s)", "", int(left.size() - shown));
     return names.join(QStringLiteral(" + "));
+}
+
+QString ShowTreeController::partLabel(const Target &whole, const QList<quint32> &part) const
+{
+    // The layer's own groups first, as the person put them there; then
+    // whatever groups the rest makes up (targetLabel()).
+    Target named;
+    QList<quint32> left = part;
+    auto takeWhole = [&left](const QList<quint32> &members) {
+        if (members.isEmpty())
+            return false;
+        for (quint32 f : members)
+            if (!left.contains(f))
+                return false;
+        for (quint32 f : members)
+            left.removeAll(f);
+        return true;
+    };
+    for (quint32 set : whole.sets)
+    {
+        Target one;
+        one.sets << set;
+        if (takeWhole(targetFixtures(one)))
+            named.sets << set;
+    }
+    for (quint32 g : whole.groups)
+        if (const FixtureGroup *grp = m_doc->fixtureGroup(g))
+            if (takeWhole(grp->fixtureList()))
+                named.groups << g;
+    named.fixtures = left;
+    const QString label = targetLabel(named);
+    return label.count(QStringLiteral(" + ")) > 1 ? QString() : label;
 }
 
 QString ShowTreeController::targetContents(const Target &target) const

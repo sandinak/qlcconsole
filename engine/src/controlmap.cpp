@@ -4307,7 +4307,9 @@ uchar ControlMap::lampValueOn(const Binding &owner, Lamp lamp) const
     if (owner.target.type == EmergencyStopTarget)
         return lamp == LampStopped && !m_stopBlinkLit ? dim : lit;
     // A board that blinks by value blinks a running hit (board Q327).
-    if (lamp == LampRunning && (owner.target.type == HitTarget || owner.target.type == FunctionTarget))
+    if (lamp == LampRunning
+        && (owner.target.type == HitTarget || owner.target.type == HitButtonTarget
+            || owner.target.type == FunctionTarget))
     {
         auto it = m_runningLamp.constFind(owner.universe);
         if (it != m_runningLamp.constEnd())

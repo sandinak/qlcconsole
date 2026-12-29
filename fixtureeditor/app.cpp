@@ -214,6 +214,42 @@ void App::loadFixtureDefinition(const QString& path)
     }
 }
 
+/* The id is the window's own, not its place in the list: another may have
+   closed between the menu opening and the pick. */
+static int definitionId(QMdiSubWindow *sub)
+{
+    static int next = 0;
+    if (sub->property("definitionId").isValid() == false)
+        sub->setProperty("definitionId", ++next);
+    return sub->property("definitionId").toInt();
+}
+
+QList<QPair<int, QString>> App::openDefinitions() const
+{
+    QList<QPair<int, QString>> out;
+    const QList<QMdiSubWindow *> subs = qobject_cast<QMdiArea*> (centralWidget())->subWindowList();
+    foreach (QMdiSubWindow *sub, subs)
+        if (QLCFixtureEditor *editor = qobject_cast<QLCFixtureEditor*> (sub->widget()))
+            out << qMakePair(definitionId(sub), editor->definitionName());
+    return out;
+}
+
+void App::showDefinition(int id)
+{
+    QMdiArea *area = qobject_cast<QMdiArea*> (centralWidget());
+    foreach (QMdiSubWindow *sub, area->subWindowList())
+        if (id != 0 && definitionId(sub) == id)
+        {
+            if (sub->isMinimized())
+                sub->showNormal();
+            area->setActiveSubWindow(sub);
+        }
+    setWindowState(windowState() & ~Qt::WindowMinimized);
+    show();
+    raise();
+    activateWindow();
+}
+
 void App::setCloseWhenDone(bool on)
 {
     m_closeWhenDone = on;

@@ -1164,6 +1164,10 @@ public slots:
     ViewerDock *focusedPane() const;
     /** The Window menu, as things are: which views are in their own windows. */
     void updateWindowMenu();
+    /** Every other window open now, in the Window menu, the active one
+     *  ticked: ours, then what the Fixture Editor has open (a program of its
+     *  own, FixtureEditorLink). Done as the menu opens. */
+    void listOpenWindows();
     /** The Window menu's tab jumps in the view's order, numbered by it:
      *  ⇧⌘1 is the first tab the view shows, ⇧⌘0 the tenth. Tabs the view
      *  hides follow, with no shortcut. Run on every view change (Q69). */
@@ -1249,6 +1253,9 @@ private:
     QAction *m_windowJumpsEnd = nullptr;         ///< Window menu: after the last tab jump
     QMenu *m_windowDockMenu = nullptr;      ///< Window > Put Back in Main Window
     QAction *m_windowDockAll = nullptr;
+    QAction *m_windowOpenSeparator = nullptr;   ///< The line above the open windows, hidden with none
+    QAction *m_windowOpenEnd = nullptr;         ///< The line below them
+    QList<QAction *> m_windowOpen;              ///< One each (listOpenWindows())
     QAction *m_windowBreakOut = nullptr;    ///< Window > Move <view> to Its Own Window
     QAction* m_controlBlackoutAction;
     QAction* m_controlBlindAction;

@@ -218,7 +218,7 @@ QString ShowTreeCommand::runCall(QString rest, const CueList *list, const Contex
 {
     const QStringList names = stationNames();
     if (names.isEmpty())
-        return tr("The show has no crew station yet. Name them in Show Settings ▸ Crew.");
+        return tr("The show has no crew station yet. Name them in Settings ▸ Crew & Phones.");
     const QString name = takeName(&rest, names);
     if (name.isEmpty())
         return tr("No crew station “%1”. There are: %2.").arg(rest.section(QLatin1Char(' '), 0, 0),

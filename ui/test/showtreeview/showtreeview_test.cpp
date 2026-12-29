@@ -1077,14 +1077,39 @@ void ShowTreeView_Test::layerRowsShowOwnAndInheritedValues()
     QStringList rows = view.attributeRows();
     QCOMPARE(rowFor(rows, "Colour"), QString("Colour | Blue | from cue 1 One"));
     QCOMPARE(rowFor(rows, "Dimmer"), QString("Dimmer | Full | "));
-    QCOMPARE(rowFor(rows, "Position"), QString("Position | — | "));
+    // Dimmers: what they haven't got is one line, not five empty rows.
+    const QString lacking(" | These lights have no pan, tilt, gobo, zoom, focus, frost or iris. | ");
+    QCOMPARE(rowFor(rows, "Position"), QString());
+    QCOMPARE(rows.last(), lacking);
 
     QVERIFY(view.selectNode(l2, c2));
     rows = view.attributeRows();
     QCOMPARE(rowFor(rows, "Colour"), QString("Colour | Blue | tracked from 1 One"));
     QCOMPARE(rowFor(rows, "Dimmer"), QString("Dimmer | 45% | "));
-    QVERIFY(rowFor(rows, "Gobo").startsWith("Gobo |"));
-    QVERIFY(rowFor(rows, "Focus / Frost / Iris").startsWith("Focus / Frost / Iris |"));
+    QCOMPARE(rowFor(rows, "Gobo"), QString());
+    QCOMPARE(rows.last(), lacking);
+}
+
+/* UX-87: strobing is an effect. No list offers a Strobe palette to make; one
+   an older show has is still listed, edited and played. */
+void ShowTreeView_Test::noStrobePaletteToMake()
+{
+    QLCPalette *old = new QLCPalette(QLCPalette::Strobe, m_doc);
+    old->setName("Strobe 40%");
+    old->setValue(0.4f);
+    m_doc->addPalette(old);
+    ShowTreeView view(nullptr, m_doc);
+    QMenu menu;
+    view.fillNewPaletteMenu(&menu, QString());
+    QStringList names;
+    for (const QAction *a : menu.actions())
+        names << a->text();
+    QVERIFY2(!names.contains("Strobe"), qPrintable(names.join(", ")));
+    QVERIFY(names.contains("Effect") && names.contains("Colour"));
+    bool listed = false;
+    for (QTreeWidgetItemIterator it(view.library()); *it; ++it)
+        listed = listed || (*it)->text(0).startsWith("Strobe 40%");
+    QVERIFY(listed);
 }
 
 void ShowTreeView_Test::beamRowsSayWhatTheyApplyTo()
@@ -1113,7 +1138,7 @@ void ShowTreeView_Test::beamRowsSayWhatTheyApplyTo()
     QVERIFY(gobo != nullptr);
     bool found = false;
     for (QLabel *l : view.findChildren<QLabel *>())
-        if (l->text() == "applies to 1 of 3")
+        if (l->text() == "Sharpy only")
             found = true;
     QVERIFY(found);
 }
@@ -1160,7 +1185,7 @@ void ShowTreeView_Test::goboLooksMatchByNamePerType()
         return l == nullptr ? QString() : l->text();
     };
     QVERIFY(view.selectNode(l1, c1));
-    QCOMPARE(reachText(), QString("applies to 3 of 4"));      // every gobo channel
+    QCOMPARE(reachText(), QString("all but Dim 1"));          // every gobo channel
 
     // Pick Dots on the Chauvet's wheel in the Look Editor: the look is
     // named for it, and the Contest finds its own Dots by that name.
@@ -1193,7 +1218,7 @@ void ShowTreeView_Test::goboLooksMatchByNamePerType()
     // The row counts it now: the Sharpy (and the dimmer) ignore it.
     QVERIFY(view.selectNode(c1));
     QVERIFY(view.selectNode(l1, c1));
-    QCOMPARE(reachText(), QString("applies to 2 of 4"));
+    QCOMPARE(reachText(), QString("2 of 4 lights"));
 
     // Typing a name the Sharpy has: it plays it, the others keep their pick
     // or find it too.
@@ -1223,7 +1248,7 @@ void ShowTreeView_Test::goboLooksMatchByNamePerType()
              qPrintable(ed->findChild<QLabel *>("goboMatches")->text()));
     QVERIFY(view.selectNode(c1));
     QVERIFY(view.selectNode(l1, c1));
-    QVERIFY2(reachText().startsWith("applies to 1 of 4 — ambiguous"), qPrintable(reachText()));
+    QVERIFY2(reachText().startsWith("MiN Spot RGBW only — ambiguous"), qPrintable(reachText()));
     QLabel *reach = view.findChild<QLabel *>("stReach:" + KeyGobo);
     QVERIFY(reach->text().contains("<a href=\"pick\">"));
     QVERIFY2(reach->toolTip().contains("PSC-930: Dot Shake / Dots Shake"), qPrintable(reach->toolTip()));
@@ -5222,6 +5247,155 @@ Fixture *placedSpot(Doc *doc, const QString &name, double x)
 }
 }
 
+void ShowTreeView_Test::whatNoLightHasFoldsAndWhatIsSetStays()
+{
+    FixtureGroup *pars = group("Pars", 0, 3);
+    Fixture *spot = placedSpot(m_doc, "Spot 1", 2);
+    auto make = [this](QLCPalette::PaletteType type, const QString &name, int value) {
+        QLCPalette *p = new QLCPalette(type, m_doc);
+        p->setName(name);
+        p->setValue(value);
+        m_doc->addPalette(p);
+        return p->id();
+    };
+    const quint32 stars = make(QLCPalette::Gobo, "Stars", 10), open = make(QLCPalette::Shutter, "Open", 0);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One"), c2 = st->addCue(list, 0, "Two");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.selectNode(l1, c1));
+    // No Shutter row either (UX-87), and nothing said of it: nobody asked.
+    QCOMPARE(view.attributeRows(), QStringList({ "Dimmer | — | ", "Effect | — | ",
+        " | These lights have no colour mixing, pan, tilt, gobo, zoom, focus, frost or iris. | " }));
+
+    // Set anyway, or tracked in: its row is there, says so, and clears it.
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(stars)));
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(open)));
+    auto reach = [&view](const QString &key) {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QLabel *l = view.findChild<QLabel *>("stReach:" + key);
+        return l == nullptr ? QString("(no row)") : l->text();
+    };
+    QVERIFY(view.selectNode(c1) && view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Gobo"), QString("Gobo | Stars | "));
+    QCOMPARE(rowFor(view.attributeRows(), "Shutter"), QString("Shutter | Open | "));
+    QCOMPARE(reach(KeyGobo), QString("no gobo"));
+    QCOMPARE(view.attributeRows().last(), QString(" | These lights have no colour mixing, pan, tilt, zoom, focus, frost or iris. | "));
+    QVERIFY(view.selectTracked(c2, t.signature()));
+    QVERIFY(rowFor(view.attributeRows(), "Gobo").contains("tracked from 1 One"));
+    QVERIFY(rowFor(view.attributeRows(), "Shutter").contains("tracked from 1 One"));
+    for (const QString &key : { KeyGobo, KeyShutter })
+    {
+        Look none;                  // Clear (inherit)
+        none.key = key;
+        QVERIFY(st->setLayerLook(c1, l1, none));
+    }
+    QVERIFY(view.selectNode(c1) && view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Gobo"), QString());
+    QCOMPARE(rowFor(view.attributeRows(), "Shutter"), QString());
+
+    // One light that has it and the row is back, saying whose it is.
+    QVERIFY(st->addToLayer(c1, l1, {}, { spot->id() }));
+    QVERIFY(view.selectNode(c1) && view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Position"), QString("Position | — | "));
+    QCOMPARE(reach(KeyPosition), QString("Spot 1 only"));
+    QCOMPARE(view.attributeRows().last(), QString(" | These lights have no colour mixing, gobo, zoom, focus, frost or iris. | "));
+
+    /* A light whose definition isn't on this computer stands in as a dimmer:
+       what it has isn't known, so nothing is said to be missing. */
+    Fixture *lost = new Fixture(m_doc);
+    QXmlStreamReader xml(QString("<Fixture><Manufacturer>Nobody</Manufacturer><Model>Lost Spot</Model><Mode>18 Channel</Mode>"
+                                 "<ID>500</ID><Name>Lost</Name><Universe>0</Universe><Address>300</Address>"
+                                 "<Channels>18</Channels></Fixture>"));
+    xml.readNextStartElement();
+    QVERIFY(lost->loadXML(xml, m_doc, m_doc->fixtureDefCache()));
+    QVERIFY(m_doc->addFixture(lost, lost->id()));
+    QVERIFY(lost->definitionUnavailable());
+    Target one;
+    one.fixtures << lost->id();
+    const quint32 l2 = st->addLayer(c1, one);
+    QVERIFY(view.selectNode(l2, c1));
+    const QStringList rows = view.attributeRows();
+    QCOMPARE(rowFor(rows, "Gobo"), QString("Gobo | — | "));
+    QCOMPARE(rowFor(rows, "Position"), QString("Position | — | "));
+    QCOMPARE(reach(KeyGobo), QString("definition missing"));
+    QVERIFY2(!rows.last().contains(" no "), qPrintable(rows.last()));
+    // Beside dimmers: they fold, and the line says who isn't in it.
+    QVERIFY(st->addToLayer(c1, l2, { pars->id() }, {}));
+    QVERIFY(view.selectNode(c1) && view.selectNode(l2, c1));
+    QCOMPARE(view.attributeRows().last(), QString(" | These lights have no colour mixing, pan, tilt, gobo, zoom, focus, "
+                                                  "frost or iris. Not counting Lost: its definition is missing. | "));
+}
+
+void ShowTreeView_Test::fixedLightsSayWhereTheyPoint()
+{
+    // Two pars hung on the middle of the stage, beside a light that moves.
+    FixtureGroup *pars = group("Pars", 0, 2);
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->setGridSize(QVector3D(12, 6, 9));
+    for (int i = 0; i < 2; ++i)
+    {
+        mp->setFixturePosition(m_fixtures[i], 0, 0, QVector3D(6000, 3000, 5.0f));
+        FixtureRigProps rp = mp->fixtureRigProps(m_fixtures[i]);
+        rp.fixedAim = true;
+        rp.aimDown = 90.0f;
+        mp->setFixtureRigProps(m_fixtures[i], rp);
+    }
+    Fixture *spot = placedSpot(m_doc, "Spot 1", 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Position"), QString("Position | Fixed: both point centre stage. | "));
+    // Nothing to set: no ✎ or ⋯ on it, and the line below no longer says pan.
+    QVERIFY(view.findChild<QToolButton *>("stMore:" + KeyPosition) == nullptr);
+    QCOMPARE(view.attributeRows().last(), QString(" | These lights have no colour mixing, gobo, zoom, focus, frost or iris. | "));
+    // By name: on Windows a pointer to its signal taken here isn't the library's.
+    QSignalSpy spy(&view, SIGNAL(showOnPlot(QList<quint32>)));
+    QVERIFY(spy.isValid());
+    QLabel *line = view.findChild<QLabel *>("stFixed");
+    QVERIFY(line != nullptr && line->text().contains("Show on the Plot"));
+    emit line->linkActivated("plot");
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.first().first().value<QList<quint32>>(), m_fixtures.mid(0, 2));
+
+    // Beside a light that moves: its row to set, and where the others point.
+    QVERIFY(st->addToLayer(c1, l1, {}, { spot->id() }));
+    QVERIFY(view.selectNode(c1) && view.selectNode(l1, c1));
+    const QStringList rows = view.attributeRows();
+    const int at = int(rows.indexOf("Position | — | "));
+    QVERIFY2(at >= 0, qPrintable(rows.join("\n")));
+    QCOMPARE(rows.value(at + 1), QString(" | Pars are fixed: centre stage. | "));
+
+    // The same with several layers selected, one of each.
+    Target t2;
+    t2.fixtures << spot->id();
+    QVERIFY(st->removeFixtureFromLayer(c1, l1, spot->id()));
+    const quint32 l2 = st->addLayer(c1, t2);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QTreeWidget *tree = view.tree();
+    tree->clearSelection();
+    clickRow(tree, rowOf(tree, ShowTreeView::LayerNode, l1, c1));
+    clickRow(tree, rowOf(tree, ShowTreeView::LayerNode, l2, c1), Qt::ControlModifier);
+    QCOMPARE(view.multiLayers().count(), 2);
+    const QStringList both = view.attributeRows();
+    QVERIFY2(both.contains(" | Pars are fixed: centre stage. | "), qPrintable(both.join("\n")));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QStringList said;
+    for (const QLabel *l : view.findChild<QWidget *>("stLayerPage")->findChildren<QLabel *>())
+        said << l->text();
+    QVERIFY2(said.contains("Spot 1 only"), qPrintable(said.join("\n")));
+}
+
 void ShowTreeView_Test::formationRowsSayWhereTheyComeFrom()
 {
     QList<Fixture *> spots { placedSpot(m_doc, "L1", -4), placedSpot(m_doc, "R1", 4) };
@@ -5416,9 +5590,11 @@ void ShowTreeView_Test::planViewOfAStoredPosition()
     QCOMPARE(plan->beams().last().colour, LineFormation::groupColour(1));
     QLabel *lands = view.findChild<QLabel *>("stPositionLanding");
     QVERIFY(lands != nullptr);
-    QVERIFY2(lands->text().startsWith("UST-0"), qPrintable(lands->text()));
-    QVERIFY2(lands->text().contains(plan->formation().landingSummary()), qPrintable(lands->text()));
-    QVERIFY(!plan->formation().landingSummary().isEmpty());
+    // Only where they land: the value's name is on the row above.
+    QVERIFY2(!lands->text().contains("UST-0"), qPrintable(lands->text()));
+    const QString summary = plan->formation().landingSummary();
+    QVERIFY(!summary.isEmpty());
+    QCOMPARE(lands->text(), summary.at(0).toUpper() + summary.mid(1));
     plan->resize(320, 200);
     QVERIFY(!plan->grab().isNull());
     // It pops out like a line aim's.
@@ -5426,6 +5602,21 @@ void ShowTreeView_Test::planViewOfAStoredPosition()
     QVERIFY(view.linePlanWindow() != nullptr);
     QCOMPARE(view.linePlanWindow()->plan()->beams().count(), 4);
     view.linePlanWindow()->close();
+
+    // A position with no pan or tilt in it: one line says so, with no empty
+    // plan pushing the rows below off the page.
+    QLCPalette *none = new QLCPalette(QLCPalette::PanTilt, m_doc);
+    none->setName("Nothing stored");
+    QVERIFY(m_doc->addPalette(none));
+    const quint32 c2 = st->addCue(list, -1, "Empty");
+    const quint32 l2 = st->addLayer(c2, t);
+    QVERIFY(st->setLayerLook(c2, l2, st->lookForPalette(none->id())));
+    QVERIFY(view.selectNode(l2, c2));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    lands = view.findChild<QLabel *>("stPositionLanding");
+    QVERIFY(lands != nullptr);
+    QCOMPARE(lands->text(), QString("No light here has a stored pan or tilt to show."));
+    QVERIFY(view.linePlan() == nullptr);
 }
 
 /* D19 / open 14: the plan view under a line aim's order strip -- the line
@@ -6159,6 +6350,11 @@ void ShowTreeView_Test::editSeveralLayersAtOnce()
     QLabel *title = view.findChild<QWidget *>("stLayerPage")->findChildren<QLabel *>().first();
     QCOMPARE(title->text(), QString("3 layers in cue 1 One — edited together"));
     QCOMPARE(view.layerContentsText(), QString("A · B · C — 3 fixture(s)"));
+    // What no light in any of them has is one line, as on one layer's page.
+    QCOMPARE(rowFor(view.attributeRows(), "Dimmer"), QString("Dimmer | — | "));
+    QCOMPARE(rowFor(view.attributeRows(), "Gobo"), QString());
+    QCOMPARE(view.attributeRows().last(),
+             QString(" | These lights have no colour mixing, pan, tilt, gobo, zoom, focus, frost or iris. | "));
 
     // Release: part-ticked; a click releases all; again, carries all.
     QCheckBox *release = view.findChild<QCheckBox *>("stLayerRelease");
@@ -13518,7 +13714,8 @@ void ShowTreeView_Test::targetMovesAreRowsUnderTheirCues()
 
 /* A move row's page: the stage from above, its track, and the end dragged
    to change where the target goes. One step a drag; a move that tracks in,
-   and Operate, only show. The same picture on a layer that aims at it. */
+   and Operate, only show. The row says whose lights follow it; a follow
+   spot's layer says where its subject goes, and no other layer does. */
 void ShowTreeView_Test::aMovesTrackIsDrawnAndDragged()
 {
     ShowTreeController *st = m_doc->showTree();
@@ -13654,14 +13851,57 @@ void ShowTreeView_Test::aMovesTrackIsDrawnAndDragged()
     QCOMPARE(view.m_tree->currentItem(), view.findMove(c2, ann->id()));
     QVERIFY(track->canDrag());
 
-    // The layer lit at it has the picture too, and only that layer's target.
+    // Whose lights follow it: the Announcer's row names the layer, the
+    // Singer's says none does.
+    QTreeWidgetItem *lit = view.findMove(c2, ann->id()), *stage = view.findMove(c2, singer->id());
+    QVERIFY(lit != nullptr && stage != nullptr);
+    QCOMPARE(lit->text(ShowTreeView::LooksCol), st->targetFollowers(c2, ann->id()).join(", "));
+    QCOMPARE(st->targetFollowers(c2, ann->id()), QStringList() << st->targetLabel(lights));
+    QVERIFY(!lit->icon(ShowTreeView::InfoCol).isNull());
+    QCOMPARE(stage->text(ShowTreeView::LooksCol), QString("no lights follow"));
+    QVERIFY(stage->icon(ShowTreeView::InfoCol).isNull());
+    QVERIFY2(words->text().contains("Lights that follow it in this cue: "), qPrintable(words->text()));
+
+    // The layer lit at it says nothing of the move: it is the target's.
     QTreeWidgetItem *row = view.findItem(layer, c2);
     QVERIFY(row != nullptr);
     view.m_tree->setCurrentItem(row);
-    TargetTracksView *onLayer = view.findChild<TargetTracksView *>("stLayerTracks");
-    QVERIFY(onLayer != nullptr && onLayer->isVisible());
-    QCOMPARE(onLayer->picked(), ann->id());
+    QLabel *onLayer = view.findChild<QLabel *>("stLayerMoves");
+    QVERIFY(onLayer != nullptr && !onLayer->isVisible());
+    QVERIFY(!track->isVisible());
     shot("move-layer.png");
+
+    // A follow spot does: who it is on, and where they go. Not the Singer.
+    QLCPalette *follow = new QLCPalette(QLCPalette::Effect, m_doc);
+    follow->setName("Followspot");
+    follow->setScriptPath("followspot.js");
+    m_doc->addPalette(follow);
+    FixtureGroup *front = group("Front Spot", 2, 1);
+    ShowTree::Target spot;
+    spot.groups << front->id();
+    const quint32 spotLayer = st->addLayer(c2, spot);
+    QVERIFY(st->setLayerLook(c2, spotLayer, st->lookForPalette(aim->id())));
+    QVERIFY(st->setLayerLook(c2, spotLayer, st->lookForPalette(follow->id())));
+    QTRY_VERIFY(view.findItem(spotLayer, c2) != nullptr);
+    QTRY_COMPARE(view.findMove(c2, ann->id())->text(ShowTreeView::LooksCol).split(", ").size(), 2);
+    view.m_tree->setCurrentItem(view.findItem(spotLayer, c2));
+    QVERIFY(onLayer->isVisible());
+    QVERIFY2(onLayer->text().startsWith(QString("On <a href=\"move:%1:%2\">Announcer</a>, going to ")
+                                            .arg(c2).arg(ann->id())), qPrintable(onLayer->text()));
+    QVERIFY(!onLayer->text().contains("Singer"));
+    shot("move-followspot.png");
+    emit onLayer->linkActivated(QString("move:%1:%2").arg(c2).arg(ann->id()));
+    QCOMPARE(view.m_tree->currentItem(), view.findMove(c2, ann->id()));
+    QVERIFY(track->isVisible());
+    shot("move-row-lights.png");
+    // Tracked in, the subject doesn't move in this cue: no line.
+    QVERIFY(st->targetsFollowedBy(c3, spotLayer).contains(ann->id()));
+    if (QTreeWidgetItem *tracked = view.findItem(spotLayer, c3))
+    {
+        view.m_tree->setCurrentItem(tracked);
+        QVERIFY(!onLayer->isVisible());
+    }
+    row = view.findItem(layer, c2);
 
     // In the Workbench docked in the tab: the same pages, in its editor.
     {
@@ -13682,10 +13922,10 @@ void ShowTreeView_Test::aMovesTrackIsDrawnAndDragged()
         drag(QPointF(4, 5), true);
         QCOMPARE(st->undoDepth(), was + 1);
         QTRY_VERIFY(!track->isHidden() && track->isVisible() && track->picked() == ann->id());
-        view.m_tree->setCurrentItem(view.findItem(layer, c2));
+        view.m_tree->setCurrentItem(view.findItem(spotLayer, c2));
         QTRY_VERIFY(onLayer->isVisible());
-        QVERIFY(view.dockedWorkbench()->isAncestorOf(onLayer));
-        shot("move-workbench-layer.png");
+        QVERIFY(view.dockedWorkbench()->isAncestorOf(onLayer) && !track->isVisible());
+        shot("move-workbench-followspot.png");
         view.closeWorkbench();
         view.setWorkbenchLender(nullptr, nullptr);
     }
@@ -16348,7 +16588,7 @@ void ShowTreeView_Test::anEffectShowsWhatItRunsOnAndWhereEachValueComesFrom()
     // Its own rows, right under its own (as Spread / Grouping under Position).
     const int at = rows.indexOf(rowFor(rows, keyLabel(key)));
     QVERIFY2(at >= 0, qPrintable(rows.join("\n")));
-    QCOMPARE(rows.value(at + 1), QString("Runs on | Towers · 2 of 4 fixtures (Pars have no pan/tilt) | "));
+    QCOMPARE(rows.value(at + 1), QString("Runs on | S1 + S2 · 2 fixtures (Pars hold still and keep the colour and level) | "));
     QCOMPARE(rows.value(at + 2), QString("Moves | Position (pan and tilt) | "));
     // The palette's value, and the script's default where it sets none.
     QCOMPARE(rowFor(rows, "Pan cycles per second"), QString("Pan cycles per second | 1 | from Effect “Phaser”"));
@@ -16367,7 +16607,7 @@ void ShowTreeView_Test::anEffectShowsWhatItRunsOnAndWhereEachValueComesFrom()
     QCOMPARE(rowFor(view.attributeRows(), "Pan cycles per second"),
              QString("Pan cycles per second | 1 | from Effect “Phaser” · tracked from 1 One"));
     QCOMPARE(rowFor(view.attributeRows(), "Runs on"),
-             QString("Runs on | Towers · 2 of 4 fixtures (Pars have no pan/tilt) | "));
+             QString("Runs on | S1 + S2 · 2 fixtures (Pars hold still and keep the colour and level) | "));
 }
 
 void ShowTreeView_Test::anEffectSettingSetHereBecomesThisCuesOwn()
@@ -17130,6 +17370,12 @@ void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
     QCOMPARE(m_doc->palette(pos->palettes.first())->stageTargetId(), mark->id());
     QVERIFY(view.selectNode(l1, c1));
     QCOMPARE(rowFor(view.attributeRows(), "Starts from"), QString("Starts from | DSL Mark | "));
+    // Lights that can't move to it: its row says the effect uses it, not "no position".
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    const QLabel *reach = view.findChild<QLabel *>("stReach:" + KeyPosition);
+    QVERIFY(reach != nullptr);
+    QCOMPARE(reach->text(), QString("used by the effect"));
+    QVERIFY2(reach->toolTip().contains("goes by this target"), qPrintable(reach->toolTip()));
     // ...and back to centre stage.
     QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l1, Target(), invalidId()));
     QVERIFY(st->cue(c1)->layer(l1)->look(KeyPosition) == nullptr);
@@ -17142,6 +17388,90 @@ void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
         QVERIFY(st->undoShared());
     QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
     QVERIFY(st->cue(c1)->layer(l1)->look(key)->own.isEmpty());
+}
+
+/* Catch on the layer page: a layer with a spot and pars says it runs on the
+   pars, and that the spot is what they catch; A Person brings a row that
+   says who, picked there (the layer's Aim target). */
+void ShowTreeView_Test::aCatchSaysWhoItCatchesAndWhatItRunsOn()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    // A spot beside them on the layer.
+    QLCFixtureDef *def = new QLCFixtureDef;
+    def->setManufacturer("Test");
+    def->setModel("Spot");
+    def->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("Mode");
+    const QList<QPair<QString, QLCChannel::Group> > chans = {
+        { "Pan", QLCChannel::Pan }, { "Tilt", QLCChannel::Tilt }, { "Dimmer", QLCChannel::Intensity } };
+    for (int i = 0; i < chans.size(); ++i)
+    {
+        QLCChannel *ch = new QLCChannel;
+        ch->setName(chans.at(i).first);
+        ch->setGroup(chans.at(i).second);
+        ch->setControlByte(QLCChannel::MSB);
+        def->addChannel(ch);
+        mode->insertChannel(ch, i);
+    }
+    def->addMode(mode);
+    Fixture *spot = new Fixture(m_doc);
+    spot->setName("Spot");
+    spot->setFixtureDefinition(def, mode);
+    spot->setAddress(400);
+    QVERIFY(m_doc->addFixture(spot));
+
+    QLCPalette *fx = scriptEffect(m_doc, "Catch", "catch.js");
+    StageTarget *singer = m_doc->monitorProperties()->addStageTarget();
+    singer->setName("Singer");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Sweep");
+    Target t;
+    t.groups << pars->id();
+    t.fixtures << spot->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fx->id() }));
+    const QString key = st->keyForPalette(fx->id());
+    QVERIFY(view.selectNode(l1, c1));
+    QString runsOn = EffectRows::runsOnText(m_doc, key, { t }, QStringList("fixed"));
+    QVERIFY2(runsOn.startsWith("Pars · 2 fixtures (Spot can point: caught, not catching)"), qPrintable(runsOn));
+    // It goes by the plot: said of a light that has no place there.
+    QVERIFY2(runsOn.contains("not on the plot"), qPrintable(runsOn));
+    for (quint32 f : pars->fixtureList())
+        m_doc->monitorProperties()->setFixturePosition(f, 0, 0, QVector3D(1, 1, 3));
+    runsOn = EffectRows::runsOnText(m_doc, key, { t }, QStringList("fixed"));
+    QVERIFY2(!runsOn.contains("not on the plot"), qPrintable(runsOn));
+    // The beams of the layer: nobody to pick.
+    QVERIFY(rowFor(view.attributeRows(), "Catches").contains("Beams in This Layer"));
+    QVERIFY(rowFor(view.attributeRows(), "Person").isEmpty());
+
+    fx->setEffectParamValue("catches", 2.0);
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Person"), QString("Person | Nobody | no Aim look"));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QComboBox *who = view.findChild<QComboBox *>(QString("stEffectStartsFrom:%1").arg(key));
+    QVERIFY(who != nullptr);
+    QCOMPARE(who->currentText(), QString("Nobody"));
+    QVERIFY(who->findText("Centre stage") < 0);
+    QVERIFY(who->findText("Singer") > 0);
+    QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l1, Target(), singer->id()));
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Person"), QString("Person | Singer | "));
+
+    // The person is the layer's Aim: pars alone don't move to it, and the row
+    // says the effect uses it, so nobody clears it for having "no position".
+    QVERIFY(st->removeFixtureFromLayer(c1, l1, spot->id()));
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l1, c1));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    const QLabel *reach = view.findChild<QLabel *>("stReach:" + KeyPosition);
+    QVERIFY(reach != nullptr);
+    QCOMPARE(reach->text(), QString("used by the effect"));
 }
 
 /* Review fixes (F8): an undo pressed while a slider's move still settles
@@ -17293,8 +17623,11 @@ void ShowTreeView_Test::effectRowLiveShots()
                                          .arg(shot.second).arg(sz.width()).arg(lines).arg(value->width())
                                          .arg(cell->width()).arg(fm.averageCharWidth())
                                          .arg(beside ? "beside" : "under");
-                // Beside its link only while it fits in two lines there...
-                QVERIFY2(!beside || lines <= 2, qPrintable(what));
+                // Beside its link only while it fits in two lines there, or
+                // going over it would not save a line (Windows' font: 3 at
+                // 173 px and 3 at the row's whole 260)...
+                QVERIFY2(!beside || lines <= 2 || value->heightForWidth(cell->width()) >= value->height(),
+                         qPrintable(what));
                 // ...else the link goes under it and it has the row's whole width,
                 QVERIFY2(beside || value->width() == cell->width(), qPrintable(what));
                 // and the row is wide enough for a phrase a line, not a word or two.
@@ -18299,7 +18632,7 @@ void ShowTreeView_Test::blockingOffIsAwayButStillPlays()
     QCOMPARE(shown(), QStringList());
     // Typed: it says where to turn it on, and changes nothing.
     QVERIFY(!view.runCommand("blocking default"));
-    QVERIFY2(view.commandMessage().contains("Tabs & Features"), qPrintable(view.commandMessage()));
+    QVERIFY2(view.commandMessage().contains(QStringLiteral("Workspace ▸ Custom…")), qPrintable(view.commandMessage()));
     QCOMPARE(st->cueOwnBlocking(c1), apron);
 
     sf->setOn(ShowFeatures::Blocking, true);

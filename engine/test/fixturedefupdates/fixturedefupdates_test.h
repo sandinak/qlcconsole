@@ -34,6 +34,7 @@ private slots:
     void cleanup();
 
     void versions();
+    void aDefinitionsOwnVersionDecides();
     void olderIsNotJustDifferent();
     void theDiffSaysWhatChanges();
     void scanFindsOldCopiesUsedOrNot();

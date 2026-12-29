@@ -1732,20 +1732,41 @@ void Monitor_Test::hoveringThePlotKeepsItStill()
 /* UX-34: at the smallest supported window (1024x640) the footer's View
    combo, the turn button and the pointer readout are each whole and none
    covers another: the readout takes a line of its own when the row has no
-   room for it beside them. Wide, it sits beside them on the one line. */
+   room for it beside them. Wide, it sits beside them on the one line. With both
+   side panels open that window leaves the plot ~560 px, less than the controls
+   themselves: View and the turn button go down to the readout's line, and
+   nothing scrolls or is cut. */
 void Monitor_Test::theFooterReadoutNeverCoversTheViewControls()
 {
-    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+    // The last one was narrow first: made wide again, it is one line again.
+    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080), QSize(558, 500), QSize(1921, 1080) })
     {
         QScopedPointer<Doc> docOwner(new Doc(this));
         QWidget parent;
         Monitor mon(&parent, docOwner.data());
-        parent.resize(sz);
-        mon.resize(sz);
+        const bool narrow = sz.width() == 558;
+        auto plotWide = [&](const QSize &to) {
+            // The plot itself this wide, whatever panels are beside it.
+            parent.resize(to);
+            mon.resize(to);
+            for (int i = 0; i < 5; ++i)
+                QApplication::processEvents();
+            // (The splitter shares each change out, so a few goes.)
+            for (int go = 0; narrow && go < 12 && mon.m_footerRow->width() != to.width(); ++go)
+            {
+                mon.resize(mon.width() + to.width() - mon.m_footerRow->width(), to.height());
+                parent.resize(mon.size());
+                for (int i = 0; i < 5; ++i)
+                    QApplication::processEvents();
+            }
+        };
+        plotWide(sz);
         parent.show();
         QVERIFY(QTest::qWaitForWindowExposed(&parent));
-        for (int i = 0; i < 5; ++i)
-            QApplication::processEvents();
+        plotWide(sz.width() == 1921 ? QSize(640, 500) : sz);
+        plotWide(sz);
+        if (narrow)
+            QVERIFY2(qAbs(mon.m_footerRow->width() - 558) <= 2, qPrintable(QString::number(mon.m_footerRow->width())));
         QLabel *readout = mon.m_readoutLabel;
         QComboBox *view = mon.m_povCombo;
         QToolButton *turn = mon.findChild<QToolButton *>(QStringLiteral("plotRotate"));
@@ -1756,7 +1777,10 @@ void Monitor_Test::theFooterReadoutNeverCoversTheViewControls()
         QApplication::processEvents();
 
         auto onWindow = [&parent](QWidget *w) { return QRect(w->mapTo(&parent, QPoint(0, 0)), w->size()); };
-        const QRect vp = onWindow(mon.m_footerBar->viewport());
+        // The bar the View combo is in: the footer's, or the readout line's.
+        ShrinkableBar *viewBar = mon.m_footerBar->isAncestorOf(view) ? mon.m_footerBar : mon.m_footerViewBar;
+        QCOMPARE(viewBar == mon.m_footerViewBar, narrow);
+        const QRect vp = onWindow(viewBar->viewport());
         const QRect r = onWindow(readout), v = onWindow(view), t = onWindow(turn);
         const QString where = QString("%1x%2: view %3 turn %4 readout %5 bar viewport %6")
             .arg(sz.width()).arg(sz.height())
@@ -1766,6 +1790,26 @@ void Monitor_Test::theFooterReadoutNeverCoversTheViewControls()
             .arg(QString("%1,%2 %3x%4").arg(vp.x()).arg(vp.y()).arg(vp.width()).arg(vp.height()));
         // Whole: on the window, inside the bar's visible part, at their full size.
         QVERIFY2(vp.contains(v) && vp.contains(t), qPrintable(where));
+        // Nothing to scroll, and no row squashed under a scroll bar.
+        for (ShrinkableBar *bar : { mon.m_footerBar, mon.m_footerViewBar })
+            if (bar->isVisible())
+            {
+                QCOMPARE(bar->horizontalScrollBar()->maximum(), 0);
+                QVERIFY2(bar->viewport()->height() >= bar->widget()->sizeHint().height(), qPrintable(where));
+            }
+        // Readable on the dark bar whatever the theme.
+        QVERIFY(readout->palette().color(QPalette::WindowText).lightness() > 180);
+        if (narrow)
+        {
+            // A notice too long for the row: it scrolls, the row still whole.
+            mon.showNotice(QString("A long notice that only scrolling can show ").repeated(3));
+            for (int i = 0; i < 5; ++i)
+                QApplication::processEvents();
+            QVERIFY(mon.m_footerBar->horizontalScrollBar()->maximum() > 0);
+            QVERIFY2(mon.m_footerBar->viewport()->height() >= mon.m_footerBar->widget()->sizeHint().height(),
+                     qPrintable(QStringLiteral("row %1 px in %2").arg(mon.m_footerBar->widget()->sizeHint().height())
+                                    .arg(mon.m_footerBar->viewport()->height())));
+        }
         QVERIFY2(QRect(QPoint(0, 0), parent.size()).contains(r), qPrintable(where));
         QVERIFY2(view->width() >= view->minimumSizeHint().width(), qPrintable(where));
         QVERIFY2(turn->width() >= turn->sizeHint().width(), qPrintable(where));
@@ -1773,6 +1817,78 @@ void Monitor_Test::theFooterReadoutNeverCoversTheViewControls()
         // None over another.
         QVERIFY2(!r.intersects(v) && !r.intersects(t) && !r.intersects(vp), qPrintable(where));
     }
+}
+
+/* A style may give the row a few more pixels with View in it than the sum of
+   the two says (macOS lays out a widget at a layout's edge differently): at the
+   widths between, View went down, "fitted" again, came back and didn't, each
+   move changing the row's height and so asking again, without end. */
+void Monitor_Test::theFooterViewNeverMovesBackAndForth()
+{
+    /* 14 px wider while View is in the row. Given up after 60 moves, so the
+       old code fails here instead of hanging. */
+    class Wider : public QObject
+    {
+    public:
+        Wider(QWidget *row, QWidget *view) : m_row(row), m_view(view)
+        {
+            m_extra = new QWidget(row);
+            m_extra->setFixedSize(8, 4);        // and the row's spacing of 6
+            row->layout()->addWidget(m_extra);
+            row->installEventFilter(this);
+        }
+        int moves = 0;
+        bool eventFilter(QObject *o, QEvent *e) override
+        {
+            if (o == m_row && (e->type() == QEvent::ChildAdded || e->type() == QEvent::ChildRemoved)
+                && static_cast<QChildEvent *>(e)->child() == m_view)
+            {
+                ++moves;
+                m_extra->setVisible(e->type() == QEvent::ChildAdded && moves < 60);
+            }
+            return false;
+        }
+        QWidget *m_row, *m_view, *m_extra;
+    };
+
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    QWidget parent;
+    Monitor mon(&parent, docOwner.data());
+    parent.resize(1500, 700);
+    mon.resize(1500, 700);
+    parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&parent));
+    auto settle = []() {
+        for (int i = 0; i < 6; ++i)
+            QApplication::processEvents();
+    };
+    settle();
+    QWidget *row = mon.m_footerBar->widget();
+    Wider wider(row, mon.m_footerView);
+    settle();
+    const int whole = row->minimumSizeHint().width();
+    // Down past the width where View leaves the row, and back up past it.
+    int went = 0;
+    for (int w = 1500; w > 500 && mon.m_footerRow->width() > whole - 40; --w)
+    {
+        const int before = wider.moves;
+        mon.resize(w, 700);
+        settle();
+        went += wider.moves - before;
+        QVERIFY2(wider.moves - before <= 1, qPrintable(QStringLiteral("%1 px: View moved %2 times")
+                     .arg(mon.m_footerRow->width()).arg(wider.moves - before)));
+    }
+    QCOMPARE(went, 1);
+    for (int w = mon.width(); w < 1500; ++w)
+    {
+        const int before = wider.moves;
+        mon.resize(w, 700);
+        settle();
+        QVERIFY2(wider.moves - before <= 1, qPrintable(QStringLiteral("%1 px, growing: View moved %2 times")
+                     .arg(mon.m_footerRow->width()).arg(wider.moves - before)));
+    }
+    QCOMPARE(wider.moves, 2);
+    QVERIFY(row->isAncestorOf(mon.m_footerView));
 }
 
 /* Q145: the Rig Overview's controls are in a footer bar under the picture,
@@ -3890,7 +4006,7 @@ void Monitor_Test::theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt()
     rig.parent.show();
     QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
     const quint32 firstId = rig.fxi->id(), otherId = other->id();
-    const QPointF firstPos = rig.item->pos();
+    const QVector3D firstPlace = props->fixturePosition(firstId, 0, 0);
     const int undoBefore = rig.gv->m_moveUndo.size();
 
     auto editorTitle = []() {
@@ -3904,8 +4020,18 @@ void Monitor_Test::theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt()
     QString title1, title2, why;
     int undoAfterSwitch = -1;
 
+    // A check that fails closes the editor: left open, the test would wait on
+    // it until it times out, and never say which check it was.
+    auto closeOn = [&](bool &ok) {
+        return qScopeGuard([&]() {
+            QWidget *dlg = ok ? nullptr : editorTitle();
+            if (dlg != nullptr)
+                static_cast<QDialog *>(dlg)->reject();
+        });
+    };
     // Step 2: the editor of the fixture that was clicked.
     auto step2 = [&]() {
+        auto closer = closeOn(step2Ok);
         QWidget *dlg = editorTitle();
         if (dlg == nullptr) { why = "no second editor"; return; }
         title2 = dlg->windowTitle();
@@ -3920,6 +4046,7 @@ void Monitor_Test::theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt()
     };
     // Step 1: the first editor, while the plot is looked at and poked.
     auto step1 = [&]() {
+        auto closer = closeOn(step1Ok);
         QWidget *dlg = editorTitle();
         if (dlg == nullptr) { why = "no editor"; return; }
         title1 = dlg->windowTitle();
@@ -3951,13 +4078,26 @@ void Monitor_Test::theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt()
         if (qFuzzyCompare(rig.gv->viewScale(), z0)) { why = "the plot did not zoom"; return; }
         rig.gv->resetViewZoom();            // and back, so the other fixture is in view
         // Touching: a drag on the fixture, a Delete, a double click, move nothing.
+        // (Where the light is on the plot, taken now: a plot still finding its
+        // size as the window opens refits every light, which is no drag.)
+        for (int i = 0; i < 5; ++i)
+            QApplication::processEvents();
+        const QPointF firstPos = rig.item->pos();
+        const QSize plotSize = rig.gv->size();
         const QPoint at = rig.gv->mapFromScene(rig.item->iconCentreScene());
         QTest::mousePress(rig.gv->viewport(), Qt::LeftButton, Qt::NoModifier, at);
         QTest::mouseMove(rig.gv->viewport(), at + QPoint(80, 40));
         QTest::mouseRelease(rig.gv->viewport(), Qt::LeftButton, Qt::NoModifier, at + QPoint(80, 40));
         rig.item->setSelected(true);
         QTest::keyClick(rig.gv->viewport(), Qt::Key_Delete);
-        if (rig.item->pos() != firstPos) { why = "the fixture was dragged"; return; }
+        const QVector3D place = props->fixturePosition(firstId, 0, 0);
+        if (place != firstPlace || (rig.gv->size() == plotSize && rig.item->pos() != firstPos))
+        {
+            why = QStringLiteral("the fixture was dragged: %1,%2 mm to %3,%4; %5,%6 px to %7,%8")
+                      .arg(firstPlace.x()).arg(firstPlace.y()).arg(place.x()).arg(place.y())
+                      .arg(firstPos.x()).arg(firstPos.y()).arg(rig.item->pos().x()).arg(rig.item->pos().y());
+            return;
+        }
         if (!rig.gv->m_fixtures.contains(firstId)) { why = "the fixture was deleted"; return; }
         step1Ok = true;
         QTimer::singleShot(200, step2);
@@ -28971,7 +29111,10 @@ void Monitor_Test::clickingAGroupMemberAgainPicksItOut()
         rig.gv->setItemGroupId(it, gid);
         items << it;
     }
-    QCoreApplication::processEvents();
+    // The footer under the plot finds its height over a few layout passes, and
+    // the plot moves a pixel with it: measured once that is done.
+    for (int i = 0; i < 5; ++i)
+        QCoreApplication::processEvents();
     MonitorFixtureItem *item = items[1];
     rig.gv->centerOn(item);
     const QPoint at = rig.gv->mapFromScene(item->sceneBoundingRect().center());

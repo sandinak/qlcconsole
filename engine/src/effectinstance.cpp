@@ -228,6 +228,7 @@ void EffectInstance::startFadeOut(uint downMs, uint upMs, const QSet<quint64> &u
     if (!m_depthFade || upKeys.isEmpty() || upMs == downMs)
     {
         startFadeOut(upKeys.isEmpty() ? downMs : upMs);
+        m_upKeys = upKeys;      // one ramp for all; depthOfShare() tells them apart
         return;
     }
     // Both from where it is now, each on its own time.
@@ -268,6 +269,22 @@ float EffectInstance::depthFor(quint32 fixtureId, quint32 channel) const
     if (m_splitRelease && m_upKeys.contains(upKey(fixtureId, channel)))
         return upDepth();
     return depth();
+}
+
+float EffectInstance::depthOfShare(const DmxWrite &w) const
+{
+    if (!m_depthFade)
+        return 1.0f;
+    float from = 1.0f;
+    const auto was = m_before.constFind(w.fixtureId);
+    if (w.base > 0 && was != m_before.constEnd() && int(w.channel) < was->size())
+        from = qBound(0.0f, 1.0f - float(uchar(was->at(int(w.channel)))) / float(w.base), 1.0f);
+    if (!m_fadingOut)
+        return from + (1.0f - from) * depth();
+    const float held = from + (1.0f - from) * m_depthFrom;
+    if (!m_upKeys.contains(upKey(w.fixtureId, w.channel)))
+        return held;
+    return m_depthFrom > 0.0f ? held * depthFor(w.fixtureId, w.channel) / m_depthFrom : 0.0f;
 }
 
 bool EffectInstance::fadeOutDone() const
@@ -718,6 +735,8 @@ void EffectInstance::runTick()
 
     QJSValue fixtures = buildFixturesArray(cells, gridCols, gridRows);
     QJSValue inputs   = buildInputsObject();
+    if (m_script.wantsCaught())
+        addCaught(inputs, cells);
     /* Whole cycles with the host's spread: each head waits at the floor,
        then plays its cycles floor to floor and holds there (phaseFull =
        _time × rate + phase is then the run's start plus the head's own
@@ -1467,6 +1486,25 @@ QList<quint32> EffectInstance::typeFiltered(QList<quint32> fxIds) const
                                                            FloorFollow::cannotPoint(fxi)));
         return known->second && FloorFollow::isFloorLight(m_doc, fid);
     };
+
+    /* "fixed": the lights that catch a beam (LightCatch::catches()): any
+       light that cannot point. On its own, all of them (Catch); beside
+       another kind, those of them it lets through (Color Catch). */
+    if (types.contains(QLatin1String("fixed")))
+    {
+        fxIds.erase(std::remove_if(fxIds.begin(), fxIds.end(), [this](quint32 fid) {
+            const Fixture *fxi = m_doc->fixture(fid);
+            if (fxi == nullptr || fxi->fixtureMode() == nullptr)
+                return true;
+            auto known = m_canCatch.constFind(fid);
+            if (known == m_canCatch.constEnd() || known->first != fxi->fixtureMode())
+                known = m_canCatch.insert(fid, qMakePair(static_cast<const void *>(fxi->fixtureMode()),
+                                                         LightCatch::catches(fxi)));
+            return !known->second;
+        }), fxIds.end());
+        if (types.size() == 1)
+            return fxIds;
+    }
 
     /* "strobe": what the Strobe effect drives (FixtureRest::takesStrobe()),
        lasers only as its Lasers setting says -- a live setting, so what a
@@ -2349,6 +2387,10 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
         }
     }
 
+    // Where they stand is where they catch from.
+    if (moved && m_catch)
+        m_catch->moved();
+
     /* The floor lights under the subject (effect.floorFollow: the follow
        spot's): each floor cell's "floorLevel", 0..1, by the look's Floor
        Lights and Floor Radius, from how much floor lies between it and the look's Aim
@@ -2950,6 +2992,67 @@ int EffectInstance::speedAssignment() const
     return SpeedMasters::Inherit;
 }
 
+QList<quint32> EffectInstance::sceneMovers(StageBeams &stage) const
+{
+    QSet<quint32> in;
+    const QList<quint32> scenes = sceneIds();
+    for (quint32 sid : scenes)
+        if (const Scene *sc = qobject_cast<const Scene *>(m_doc->function(sid)))
+            // Every light in it: no palette's exclusions, no palette's span.
+            for (quint32 fid : sc->writtenFixtures(QLCPalette::invalidId()))
+                in.insert(fid);
+    QList<quint32> out;
+    for (quint32 fid : stage.movers())
+        if (in.contains(fid))
+            out << fid;
+    return out;
+}
+
+/* "_caught": a Float32Array's bytes, four numbers a head in the order of the
+   fixtures -- how much it has caught (0..1) and the colour of it (0..1 each,
+   at full) -- and "_dt", the seconds since the last tick. Numbers, not an
+   object a head: a rig of pixels asks for thousands, fifty times a second. */
+void EffectInstance::addCaught(QJSValue &inputs, const QList<EffectCell> &cells)
+{
+    const qint64 now = nowMs();
+    inputs.setProperty("_dt", m_caughtMs < 0 ? 0.0 : double(qBound(qint64(0), now - m_caughtMs, qint64(1000))) / 1000.0);
+    m_caughtMs = now;
+
+    QByteArray out(cells.size() * qsizetype(4 * sizeof(float)), '\0');
+    if (m_stage != nullptr)
+    {
+        if (!m_catch)
+            m_catch.reset(new LightCatch(m_doc));
+        QVector<LightCatch::Cell> heads;
+        heads.reserve(cells.size());
+        for (const EffectCell &c : cells)
+            heads << LightCatch::Cell{ c.fixtureId, c.head };
+        m_catch->setCells(heads);
+
+        const int source = int(m_paramValues.value(LightCatch::sourceKey(), 0.0) + 0.5);
+        const double reach = m_paramValues.value(LightCatch::reachKey(), 100.0) / 100.0;
+        QVector3D at;
+        const QVector<LightCatch::Caught> *caught;
+        if (source == LightCatch::Person)
+        {
+            const bool there = aimCentre(&at);
+            caught = &m_catch->person(*m_stage, there, at, reach);
+        }
+        else
+            caught = &m_catch->beams(*m_stage, source,
+                                     source == LightCatch::AnyBeam ? QList<quint32>() : sceneMovers(*m_stage), reach);
+        float *v = reinterpret_cast<float *>(out.data());
+        for (const LightCatch::Caught &c : *caught)
+        {
+            *v++ = c.level;
+            *v++ = c.r;
+            *v++ = c.g;
+            *v++ = c.b;
+        }
+    }
+    inputs.setProperty("_caught", m_script.engine()->toScriptValue(out));
+}
+
 QJSValue EffectInstance::buildInputsObject() const
 {
     QJSValue obj = m_script.engine()->newObject();
@@ -3192,6 +3295,8 @@ QJSValue EffectInstance::buildPalettesObject() const
         ownLook(own, ownDimmer);
         if (ownDimmer >= 0.0)
             lookObj.setProperty("ownDimmer", ownDimmer);
+        if (!own.isEmpty())
+            lookObj.setProperty("ownColors", int(own.size()));
     }
     obj.setProperty("look", lookObj);
 
@@ -3771,7 +3876,15 @@ EffectInstance::parseIntents(const QJSValue &intents,
                 put(IntentKey::B, qRound(c.blue() * lv));
                 anyKey = true;
             }
-            if (own->dimmer >= 0.0 && !said[IntentKey::Dimmer].set)
+            /* Catch's answer is a share of the light's level: of the
+               effect's own Dimmer too. */
+            if (own->dimmer >= 0.0 && m_script.wantsCaught()
+                && (said[IntentKey::Dimmer].set || said[IntentKey::Level].set))
+            {
+                const int place = said[IntentKey::Dimmer].set ? IntentKey::Dimmer : IntentKey::Level;
+                put(place, qBound(0.0, said[place].v, 1.0) * own->dimmer);
+            }
+            else if (own->dimmer >= 0.0 && !said[IntentKey::Dimmer].set)
             {
                 put(IntentKey::Dimmer, own->dimmer);
                 anyKey = true;
@@ -3928,6 +4041,18 @@ EffectInstance::parseIntents(const QJSValue &intents,
         // (HTP could only push it up).  Per-fixture phase (script `spread`) makes
         // fixtures flicker independently rather than in unison.
         const IntentValue &dimVal = iv(IntentKey::Dimmer);
+        /* Catch's is a share of whatever level the light has, as "level" is:
+           it fades with its cue by itself (depthOfShare()). Where the look
+           sets that level, and it can be read there (see "level" below);
+           else a dimmer like any other's. */
+        auto ofItsLevel = [this, fxi, fid](quint32 c) {
+            if (!m_script.wantsCaught() || !hasSceneBaseValue(fid, c))
+                return false;
+            const QLCChannel *ch = fxi->channel(c);
+            return fxi->forcedHTPChannels().contains(int(c))
+                   || (ch != nullptr && ch->group() == QLCChannel::Intensity
+                       && !fxi->forcedLTPChannels().contains(int(c)));
+        };
         // An intent that brings its own colour (a rainbow's hue) and a dimmer
         // on a fixture with no master dimmer: the dimmer dims THAT colour.
         // Scaling the emitters from the look's base instead put every one --
@@ -3957,6 +4082,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
                 const uchar out  = (uchar)qBound(0, (int)qRound(base * mul), 255);
                 writes.append({uniIdx, addrBase + (int)miCh,
                                out, fxid, miCh, /*replace=*/true, mul, base});
+                writes.last().multiply = ofItsLevel(miCh);
             }
             else if (carriesColour)
             {
@@ -3985,6 +4111,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
                     const uchar out = (uchar)qBound(0, (int)qRound(base * mul), 255);
                     writes.append({uniIdx, addrBase + (int)c,
                                    out, fxid, c, /*replace=*/true, mul, base});
+                    writes.last().multiply = ofItsLevel(c);
                 }
             }
         }

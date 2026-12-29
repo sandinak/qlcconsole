@@ -234,7 +234,7 @@ These come as surface types:
 
 | Profile | Roles | Faders |
 |---|---|---|
-| **PMJ Blackout X1** | Master = Grand Master; Go, Back, Left, Right, page arrows; O = Blackout, Seq = Blind; **Seq + O** = stop; the five mode keys = pages; strip keys Select / Load / Up (reset); encoders | plain |
+| **PMJ Blackout X1** | Master = Grand Master; Go, Back, Left, Right, page arrows; O = Blackout, Seq = Blind; **Seq + O** = stop; the five mode keys = pages; strip keys Select / Load / Up (reset); **1-Down** to **10-Down** = the cue's H1 to H10; encoders | plain |
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
@@ -3081,11 +3081,13 @@ its sloped front are not drawn.
   refused with the sentence above.
 - **Select 1-10** and **Load 1-10** change the selection and work in either
   mode.
+- **1-Down to 10-Down**, the bottom row beside Go, play the hits **H1** to
+  **H10** of the cue you are in ([Hit buttons](show-control.md#hit-buttons)).
 - **Two boards.** Only the first universe patched with the PMJ Black 1
   profile is heard. If a second is patched, the footer says *A second PMJ
   Blackout X1 is patched on universe N: only universe M is heard. Unpatch one.*
-- **One lamp writer.** A free button you learn for the show (**Go**,
-  **Favorites**, a Down button: a GO, a hit, the stop) is lit by the Control
+- **One lamp writer.** The Down row, and any button you learn for the show
+  (**Go**, **Favorites**: a GO, a hit, the stop), is lit by the Control
   Map only. Moving the Master or any other change on the board never sends
   that lamp dark.
 - **Go** and **Back** are the Run tab's GO and Back, on the list the Run
@@ -3114,6 +3116,7 @@ One rule for the whole board:
 | **Mode buttons** (Effects, Groups, Looks, Macros, Fix Cont) | A page you can switch to. | The page in use: **Looks** until you press another (see [Pages](#pages)). | Dim: a page with no jobs yet (Effects, Macros). |
 | **1-10**, **1-Load…10-Load** | That strip has a fixture of the scene open in Build (strip 1 the first). | That fixture is selected. | Dark: no scene open, or the scene has no fixture for that strip. |
 | **1-Up…10-Up** | That fader edits the open palette now (the Looks page). | | Dark: it edits nothing now. |
+| **1-Down…10-Down** | The cue has that hit: a press plays it. | The hit is playing. | Dim: the cue has no hit of that number. |
 | **O**, **Seq** | Ready: a press turns Blackout or Blind on. | Blackout or Blind is on. | |
 | **A key you learned** | A press would fire it now. | What it fires (a hit, a scene) is running. | Dim otherwise ([What a control's light says](#what-a-controls-light-says)). |
 | **The emergency stop's key** | At every moment: it always works. | Lit and dim in turn: the show is stopped (ALL OFF) until the next GO. | |
@@ -4577,8 +4580,7 @@ held…*, *BACK held…*).
     still. The Control Map's
     **Its light** column says the same words throughout. Move the
     **Master** fader: *Expect:* Go and the stop's button keep their light.
-13. **A hit's light.** Learn a hit that lives in one song on a free PMJ
-    button (a Down button or **Favorites**).
+13. **A hit's light.** Learn a hit that lives in one song on **Favorites**.
     *Expect:* dim while that song is not running, **lit** while it is (and
     while the hit plays), dim again after the list moves past it -- without
     touching anything.
@@ -4605,6 +4607,11 @@ held…*, *BACK held…*).
    its own port* with **Undo**; the PMJ's lamps light; the Board Log says
    *Repaired PMJ Black 1 … (it was Network RTP Session 1)*. Reopen the show
    with the same stale patch: *Expect:* the same notice.
+
+18. **The hits.** In Operate, GO a cue that has two hits. *Expect:* **1-Down**
+    and **2-Down** are lit and the rest of the bottom row is dim. Hold
+    **2-Down**: H2 plays, and its key blinks until the hit has ended. Press
+    **3-Down**: nothing plays.
 
 ### KORG nanoKONTROL2
 

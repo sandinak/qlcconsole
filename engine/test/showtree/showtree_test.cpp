@@ -11045,6 +11045,18 @@ void ShowTree_Test::paletteCommands()
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(m_doc->palette(r.editPalette)->name(), QString("Dimmer 50%"));
     QCOMPARE(m_doc->palette(r.editPalette)->values().value(0).toInt(), 128);
+    // No Strobe to make (UX-87): strobing is an effect, and it says where. One
+    // an older show has is a palette like any other, by its name.
+    r = cmd.run("palette strobe \"Fast\"", ctx);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("Strobing is an effect"), qPrintable(r.message));
+    QStringList words;
+    cmd.complete("palette str", ctx, &words);
+    QVERIFY2(!words.contains("strobe"), qPrintable(words.join(", ")));
+    const quint32 strobe = ops->create(QLCPalette::Strobe, QString(), "Strobe", { 0.4 });
+    r = cmd.run("palette strobe edit", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(r.editPalette, strobe);
 
     // Rename, move, dup, edit.
     QVERIFY(cmd.run("palette \"Amber 2\" rename \"Amber\"", ctx).ok);

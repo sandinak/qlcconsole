@@ -490,6 +490,8 @@ public:
     /** ⇧⌘R: open it -- or, when it is the window in front, close it. Open
      *  behind others, it is brought forward rather than shut unseen. */
     void toggleStageOverview();
+    /** The Rig Overview's window; null while it is closed. */
+    const QWidget *stageOverviewWindow() const;
     /** Rig Overview saved views (named cameras, saved with the show). */
     /** The patch problems the DMX overlay outlines: fixture -> (colour, what). */
     QHash<quint32, QPair<QColor, QString> > patchProblems() const;
@@ -921,8 +923,15 @@ protected:
     QLabel    *m_readoutLabel = nullptr;     ///< live X/Y coordinate readout
     QWidget   *m_footerRow = nullptr;        ///< the footer's bar and the readout
     class ShrinkableBar *m_footerBar = nullptr;
+    /** View and the turn button: in the footer's bar, or in
+     *  m_footerViewBar on the readout's line when the bar can't hold them. */
+    QWidget   *m_footerView = nullptr;
+    class ShrinkableBar *m_footerViewBar = nullptr;
+    int        m_footerViewAt = 0;           ///< where in the bar's row it goes back
+    int        m_footerViewMore = 0;         ///< px the row is wider with it than their sum
     /** The readout beside the footer's controls when they all fit whole,
-     *  else on a line of its own under them (UX-34). */
+     *  else on a line of its own under them (UX-34), with m_footerView
+     *  beside it when the controls don't fit on theirs. */
     void fitFooterReadout();
     /** The footer's status line: what an edit did that the plot can't show
      *  (fixtures pasted unpatched). Clears itself after a while. */

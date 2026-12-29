@@ -61,8 +61,16 @@ public:
     void setFileName(QString path);
     QString fileName() const;
 
+    /** "Manufacturer Model" as typed so far; "New Fixture" before either. */
+    QString definitionName() const;
+
     bool modified() const;
     void setModified(bool modified = true);
+
+protected:
+    /** The definition's version on the General tab: it goes up with every
+     *  save (QLCFixtureDef::saveNextVersion()). */
+    void showVersion();
 
     /*********************************************************************
      * Problems

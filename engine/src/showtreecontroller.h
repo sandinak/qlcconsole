@@ -929,6 +929,12 @@ public:
     QList<quint32> layersAimedAt(quint32 cueId, quint32 targetId) const;
     /** The targets layer @a layerId of cue @a cueId (and its child layers) aims at. */
     QSet<quint32> targetsAimedAt(quint32 cueId, quint32 layerId) const;
+    /** ... and those a follow spot in it is on (none without one). */
+    QSet<quint32> targetsFollowedBy(quint32 cueId, quint32 layerId) const;
+    /** The names of cue @a cueId's layers whose lights go where target
+     *  @a targetId does, or where a prop in its hand does. Empty: a move of
+     *  it changes the stage and no light. */
+    QStringList targetFollowers(quint32 cueId, quint32 targetId) const;
 
     /** "Cue N at 00:01:23:10": @a ms (-1: none) is the incoming timecode
      *  at which a list that follows timecode goes to the cue
@@ -1931,6 +1937,10 @@ public:
     /** What a person reads for @a target: its groups' and fixtures' names,
      *  or the function's. */
     QString targetLabel(const ShowTree::Target &target) const;
+    /** Some of @a whole's lights by name ("Spots", "Spots + Par 1"): its own
+     *  groups first. Empty when it takes more than two names; the caller
+     *  counts them instead. */
+    QString partLabel(const ShowTree::Target &whole, const QList<quint32> &part) const;
     /** What a layer on @a target holds, with counts: "TrussC-RGB (8) ·
      *  TrussW-RGB (8) — 16 fixtures"; a set "Towers: SL (2) · SR (2) — 4
      *  fixtures"; a function layer "plays Haze". */

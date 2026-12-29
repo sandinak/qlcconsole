@@ -175,7 +175,8 @@ QString PMJOverlay::controlName(quint32 channel)
 QList<quint32> PMJOverlay::controlChannels()
 {
     /* Only the controls slotRoleActivated() acts on: a button with no role
-       (Favorites, the Down row), the transport and the encoders past pan
+       of its own here (Favorites; the Down row, whose hits the Control Map
+       plays), the transport and the encoders past pan
        and tilt are free for a trigger or the stop (control-surfaces.md,
        "Check it on the real device" 6-7). Go and Back GO and Back the Run
        tab's list only while the show has learned nothing on them
@@ -671,15 +672,18 @@ void PMJOverlay::registerDevice()
        sent dark by the board's next refresh (a Grand Master move used to
        blank it). */
     /* This computer's desk's STOP, GO and Back too: the Control Map lights
-       them (ControlMap::deskLamps()), with the show's stop's and GO's rules. */
+       them (ControlMap::deskLamps()), with the show's stop's and GO's rules.
+       So does it the board's hit keys, the Down row (HitButtons). */
     dev.lampsTakenElsewhere = [this]() {
         QSet<int> taken;
         if (m_universe < 0)
             return taken;
         const QSet<quint32> show = ControlOwners::showControls(m_doc, quint32(m_universe));
         const DeskRecord *desk = m_doc->deskRecord();
+        const ControlMap *map = m_doc->controlMap();
         for (auto it = m_ledChannel.constBegin(); it != m_ledChannel.constEnd(); ++it)
             if (show.contains(it.value())
+                || (map != nullptr && map->hitKeyOn(quint32(m_universe), it.value()) != nullptr)
                 || (desk != nullptr && desk->isDeskControl(quint32(m_universe), it.value()))
                 || (desk != nullptr && desk->isDeskJobControl(quint32(m_universe), it.value())))
                 taken.insert(it.key());

@@ -2198,6 +2198,8 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                     if (QLCPalette *p = doc()->palette(pid))
                         if (p->type() == QLCPalette::Effect)
                             m_effectsToDraw << pid;
+            if (!m_effectsToDraw.isEmpty())
+                doc()->effectScriptRunner()->keepStage(ua);
             m_effectHoldFrom = elapsed();
         }
         else

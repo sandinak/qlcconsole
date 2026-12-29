@@ -24,3 +24,10 @@ for icon in $ICONS; do
         rsvg-convert -w $size -h $size "$SVGDIR/$svg" -o ${size}x${size}/apps/$name.png
     done
 done
+
+# The Fixture Editor's own icon in the Mac's Dock: it runs from inside
+# qlcconsole.app and would show that bundle's (AppUtil::setApplicationIdentity).
+# Drawn by the program, so it carries Apple's margin itself: 824 of 1024.
+mkdir -p ../macos
+rsvg-convert -w 412 -h 412 --page-width 512 --page-height 512 --left 50 --top 50 \
+    "$SVGDIR/fixture-editor.svg" -o ../macos/qlcconsole-fixtureeditor.png

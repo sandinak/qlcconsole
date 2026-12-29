@@ -97,6 +97,7 @@ private slots:
     void theRigOverviewFooterFitsALaptopWindow();
     void hoveringThePlotKeepsItStill();
     void theFooterReadoutNeverCoversTheViewControls();
+    void theFooterViewNeverMovesBackAndForth();
     void initTestCase();
     void init();
     void cleanup();

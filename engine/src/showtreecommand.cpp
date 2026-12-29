@@ -515,7 +515,7 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
                                    "palette <effect palette> <setting> <value> [<setting> <value>]… | "
                                    "palette folder <folder> [rename \"name\" | delete]",
             "Palettes as the Library keeps them: a new one of a type (colour, dimmer, position, aim, beam, gobo, "
-            "zoom, shutter, strobe, effect, formation -- a line aim's Spread / Grouping / Cross, any of them, "
+            "zoom, shutter, effect, formation -- a line aim's Spread / Grouping / Cross, any of them, "
             "stacked with any Aim), named, valued and filed if you say so, opened in the Look Editor; a "
             "palette renamed, moved to a folder (folders hold any type), duplicated, deleted (refused while "
             "something uses it, unless anyway -- then every use is cleared with it) or edited; an effect's settings "
@@ -1287,8 +1287,8 @@ int ShowTreeCommand::paletteTypeWord(const QString &word)
         return QLCPalette::Zoom;
     if (w == QLatin1String("shutter"))
         return QLCPalette::Shutter;
-    if (w == QLatin1String("strobe"))
-        return QLCPalette::Strobe;
+    // Not strobe: strobing is an effect (UX-87). A palette kept from an
+    // older show is one by its name.
     if (w == QLatin1String("effect"))
         return QLCPalette::Effect;
     if (w == QLatin1String("formation"))
@@ -1298,8 +1298,7 @@ int ShowTreeCommand::paletteTypeWord(const QString &word)
 
 QStringList ShowTreeCommand::paletteTypeWords()
 {
-    return { "colour", "dimmer", "position", "aim", "beam", "gobo", "zoom", "shutter", "strobe", "effect",
-             "formation" };
+    return { "colour", "dimmer", "position", "aim", "beam", "gobo", "zoom", "shutter", "effect", "formation" };
 }
 
 quint32 ShowTreeCommand::productionIn(const Context &context) const
@@ -6690,6 +6689,9 @@ ShowTreeCommand::Result ShowTreeCommand::runPalette(const QString &line, const C
 
     // An existing palette by name, then what to do with it.
     const QString name = r.name(allPaletteNames());
+    if (name.isEmpty() && w1 == QLatin1String("strobe"))
+        return fail(tr("Strobing is an effect, not a palette type: on the layer's Effect row, ⋯ ▸ Design a New Effect…, "
+                       "then Strobe."));
     if (name.isEmpty())
         return fail(tr("No palette “%1”; palette <type> \"name\" makes one. Tab lists them.").arg(r.peek()));
     quint32 pid = QLCPalette::invalidId();

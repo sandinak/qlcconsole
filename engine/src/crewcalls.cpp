@@ -330,6 +330,12 @@ bool CrewCalls::onNow(quint32 id, Upcoming *call) const
     return false;
 }
 
+bool CrewCalls::saysMove(const ShowTree::CrewCall &typed, const StageMachines::HandMove &move)
+{
+    return typed.station == move.station && move.at.isEmpty()
+           && (typed.standby + typed.go).contains(move.name, Qt::CaseInsensitive);
+}
+
 QList<ShowTree::CrewCall> CrewCalls::withMoves(QList<ShowTree::CrewCall> typed,
                                                const StageMachines::HandMoves &moves)
 {
@@ -350,7 +356,7 @@ QList<ShowTree::CrewCall> CrewCalls::withMoves(QList<ShowTree::CrewCall> typed,
             its = typed.insert(typed.end(), call);
         }
         // The caller's own words for the same move stand.
-        else if ((its->standby + its->go).contains(move.name, Qt::CaseInsensitive) && move.at.isEmpty())
+        else if (saysMove(*its, move))
             continue;
         // A standby typed with no GO words shows at GO too: it stays there.
         const QString go = its->go.isEmpty() ? its->standby : its->go;
@@ -383,6 +389,33 @@ QList<ShowTree::CrewCall> CrewCalls::callsOnPaper(quint32 cueId) const
             if (st->cueOfStep(list, step) == cueId)
                 return withMoves(cue->calls, m_doc->stageMachines()->handMoves(ch, step));
     return cue->calls;
+}
+
+QHash<quint32, StageMachines::HandMoves> CrewCalls::movesOnPaper(quint32 listId) const
+{
+    QHash<quint32, StageMachines::HandMoves> out;
+    const ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList *list = m_doc->stageMachines()->hasHandMoved() ? st->cueList(listId) : nullptr;
+    const Chaser *ch = list == nullptr || list->isSubCues() ? nullptr
+                                                            : qobject_cast<Chaser *>(m_doc->function(list->chaser));
+    if (ch == nullptr)
+        return out;
+    for (int step = 0; step < ch->stepsCount(); ++step)
+    {
+        const quint32 cueId = st->cueOfStep(listId, step);
+        const ShowTree::Cue *cue = st->cue(cueId);
+        // A cue's first step speaks for it, as on paper (callsOnPaper()).
+        if (cue == nullptr || out.contains(cueId))
+            continue;
+        StageMachines::HandMoves own;
+        for (const StageMachines::HandMove &move : m_doc->stageMachines()->handMoves(ch, step))
+            if (move.station == 0
+                || std::none_of(cue->calls.cbegin(), cue->calls.cend(),
+                                [&move](const ShowTree::CrewCall &c) { return saysMove(c, move); }))
+                own << move;
+        out.insert(cueId, own);
+    }
+    return out;
 }
 
 QList<ShowTree::CrewCall> CrewCalls::callsOf(quint32 cueId) const

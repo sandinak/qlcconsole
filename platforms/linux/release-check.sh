@@ -166,17 +166,22 @@ LDP="$D/usr/lib/:$D/usr/lib/i386-linux-gnu/:$D/usr/lib/x86_64-linux-gnu/:$D/usr/
 # What any desktop Linux can be assumed to have (roughly AppImage's
 # excludelist): anything else from outside the AppImage is a dependency a
 # user's machine may lack.
-BASE='^(ld-linux.*|linux-vdso|libc|libm|libdl|libpthread|librt|libresolv|libutil|libanl|libnsl|libstdc\+\+|libgcc_s|libatomic|libGL|libEGL|libGLX|libGLdispatch|libOpenGL|libGLESv2|libdrm|libgbm|libX11|libX11-xcb|libxcb.*|libXau|libXdmcp|libXext|libXrender|libXrandr|libXfixes|libXi|libXcursor|libXinerama|libxkbcommon|libxkbcommon-x11|libSM|libICE|libfontconfig|libfreetype|libharfbuzz|libexpat|libz|libuuid|libdbus-1|libglib-2\.0|libgobject-2\.0|libgthread-2\.0|libgmodule-2\.0|libgio-2\.0|libasound|libpulse.*|libudev|libsystemd|libgpg-error|libgcrypt|libcap|libselinux|libpcre.*|libmount|libblkid|libffi|libbz2|liblzma|libzstd|liblz4|libbrotli.*|libpng16|libkeyutils|libkrb5.*|libk5crypto|libcom_err|libgssapi_krb5|libusb-1\.0|libsndfile|libFLAC|libogg|libvorbis.*|libopus|libmpg123|libmp3lame|libasyncns|libwrap|libapparmor)\.so'
+BASE='^(ld-linux.*|linux-vdso|libc|libm|libdl|libpthread|librt|libresolv|libutil|libanl|libnsl|libstdc\+\+|libgcc_s|libatomic|libGL|libEGL|libGLX|libGLdispatch|libGLESv2|libdrm|libgbm|libX11|libX11-xcb|libxcb.*|libXau|libXdmcp|libXext|libXrender|libXrandr|libXfixes|libXi|libXcursor|libXinerama|libSM|libICE|libfontconfig|libfreetype|libharfbuzz|libexpat|libz|libuuid|libdbus-1|libglib-2\.0|libgobject-2\.0|libgthread-2\.0|libgmodule-2\.0|libgio-2\.0|libasound|libpulse.*|libudev|libsystemd|libgpg-error|libgcrypt|libcap|libselinux|libpcre.*|libmount|libblkid|libffi|libbz2|liblzma|libzstd|liblz4|libbrotli.*|libpng16|libkeyutils|libkrb5.*|libk5crypto|libcom_err|libgssapi_krb5|libusb-1\.0|libsndfile|libFLAC|libogg|libvorbis.*|libopus|libmpg123|libmp3lame|libasyncns|libwrap|libapparmor)\.so'
 : > "$WORK/deps.txt"
 nelf=0
 while IFS= read -r f; do
   [ "$(head -c4 "$f" 2>/dev/null | od -An -c | tr -d ' ')" = '177ELF' ] || continue
   nelf=$((nelf+1))
+  # What this file itself asks for: a system library's own needs are the
+  # system's business, unless they are missing.
+  direct=" $(readelf -d "$f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
   LD_LIBRARY_PATH="$LDP" ldd "$f" 2>/dev/null | while read -r a b c _; do
     rel="${f#$D/}"
     if [ "$b" = "=>" ]; then
       if [ "$c" = not ]; then echo "MISSING	$rel	$a"
-      elif [ "${c#$D/}" = "$c" ]; then echo "SYSTEM	$rel	$a	$c"; fi
+      elif [ "${c#$D/}" = "$c" ]; then
+        case "$direct" in *" $a "*|"  ") echo "SYSTEM	$rel	$a	$c" ;; esac
+      fi
     fi
   done >> "$WORK/deps.txt"
   if command -v readelf >/dev/null; then
@@ -198,6 +203,23 @@ if [ -z "$extra" ]; then
 else
   who="$(awk -F'\t' '$1=="SYSTEM"{print $3"\t"$2}' "$WORK/deps.txt" | grep -Ev "$BASE" | awk -F'\t' '{print $2}' | sort | uniq -c | sort -rn | head -6 | awk '{print $2"("$1")"}' | tr '\n' ' ')"
   fail elf.deps-bundled "$(echo "$extra" | wc -l) libraries taken from this machine, not bundled (missing on a machine without them): $(echo "$extra" | head -15 | tr '\n' ' ')... needed by: $who"
+fi
+# The newest glibc / libstdc++ anything in it asks for: RHEL 9's (2.34, GCC 11)
+# at most, or it does not start there (0.6.1, built on Ubuntu 22.04, did not).
+MAX_GLIBC="${MAX_GLIBC:-2.34}"; MAX_GLIBCXX="${MAX_GLIBCXX:-3.4.29}"
+if command -v objdump >/dev/null; then
+  while IFS= read -r f; do
+    objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC(XX)?_[0-9][0-9.]*' | sort -u | tr '_' ' ' | sed "s|\$|\t${f#$D/}|"
+  done < <(find "$D" -type f \( -perm -u+x -o -name '*.so*' \)) > "$WORK/symver.txt"
+  newer() { # <GLIBC|GLIBCXX> <max>: what asks for a newer one
+    awk -v k="$1" -v m="$2" 'function num(v, a) { split(v, a, "."); return a[1]*1000000 + a[2]*1000 + a[3] }
+      { split($0, t, "\t"); split(t[1], w, " "); if (w[1] == k && num(w[2]) > num(m)) print t[2] " (" k " " w[2] ")" }' "$WORK/symver.txt"
+  }
+  new="$(newer GLIBC "$MAX_GLIBC"; newer GLIBCXX "$MAX_GLIBCXX")"
+  [ -z "$new" ] && pass elf.glibc "nothing needs more than glibc $MAX_GLIBC / GLIBCXX $MAX_GLIBCXX" \
+    || fail elf.glibc "does not start on RHEL 9 (glibc $MAX_GLIBC / GLIBCXX $MAX_GLIBCXX): $(echo "$new" | head -6 | tr '\n' ';')"
+else
+  skip elf.glibc "no objdump"
 fi
 rp="$(awk -F'\t' '$1=="RPATH"{print $2": "$3}' "$WORK/deps.txt" | sort -u)"
 if ! command -v readelf >/dev/null; then skip elf.rpath "no readelf"

@@ -80,7 +80,9 @@ puts it back as it was, **Update** keeps them.
   after the effect and the cue ("Color Chase · 0.0.3 Announcer
   AT-W-ALL"). It works like a value picked in the tree. Its row offers
   **Make reusable** later, which names it by the effect and the group it
-  runs on (*Fire Spread Lanterns*; a second one *Fire Spread Lanterns 2*). An effect of another kind goes **beside** the
+  runs on (*Fire Spread Lanterns*; a second one *Fire Spread Lanterns 2*). The
+  designer stays on it: change something and Keep again, and that same
+  effect takes the change. An effect of another kind goes **beside** the
   layer's effects (a movement and an intensity effect play together); one
   of the same kind replaces it. Opened from one effect's own row, the
   designer changes that effect. Designing the layer's own one-off again
@@ -331,6 +333,7 @@ previews.
 | Effect | What it does |
 |---|---|
 | **Color Alternate** | Cycles up to four colours across the group |
+| **Color Catch** | Lights that can't point take the colour of a moving light's beam as it sweeps through them (see [Catch](#catch)) |
 | **Palette Steps** | Steps through the colour palettes under it, in their order, any number of them: **Step** snaps, **Fade** crossfades, **Wave** rolls them across the group. **Step Time** is the seconds on each colour, **Spread** how many steps each light is on from the next (0: all together). Under **More Effect Settings**: **Fade** (how much of a step is the crossfade), **Order** (As Placed, Back and Forth, Shuffle) and **Direction**. Made by **Step Between** (below) |
 | **Color Chase** | A band of colour chases through the fixtures; a second colour fills behind it. Its speed is in fixtures a second along the line they stand in: pixel boxes and bars go box by box (one pixel fixture on its own, pixel by pixel) |
 | **Color Gradient** | A smooth gradient between two colours, optionally moving |
@@ -503,6 +506,7 @@ the layer's level like any other.
 | Effect | What it does |
 |---|---|
 | **Candle Flicker** | Organic brightness flicker around the look's own level, each fixture and each pixel of a bar on its own |
+| **Catch** | Lights that can't point come up, or duck, as a moving light's beam sweeps through them (see [Catch](#catch)) |
 | **Crackle** | Fixtures pulse up at random in their own colour and fade back to a rest level |
 | **Dimmer Phaser** | A waveform intensity chase with phase spread |
 | **Firelight** | Warm flickering fire colours, each fixture and each pixel of a bar on its own |
@@ -539,8 +543,8 @@ own strobe can't count, and with **At the end: Hold** they end dark. When
 the effect goes, a light's own strobe stops at once, without passing through
 other speeds.
 
-*Strobe* replaces *Native Strobe* and the *Strobe* preset in the lists.
-Looks that already use those still play.
+*Strobe* replaces *Native Strobe*, the *Strobe* preset and the Strobe
+palette in the lists. Looks that already use those still play.
 
 On a wash with no dimmer channel, a **Spotlight Chase** with no colour of
 its own brightens and dims the colour already on each light: everything
@@ -568,6 +572,73 @@ nothing pulses.
 | **Attack** | How fast it snaps up, in seconds (0.03) |
 | **Decay** | How long it takes to fade back, in seconds (0.7); a long decay lets several overlap |
 | **Seed** | The same seed gives the same crackle every run (1) |
+
+### Catch
+
+**Catch** makes the lights that can't point answer the ones that can. As a
+moving light sweeps the stage, each par comes up while the beam is in its
+light and fades back behind it; a step bar lights cell by cell as the beam
+crosses the steps; an uplight answers when the beam reaches it.
+
+![Eight moving lights in blue swept over to stage right. Of the row of eight pars, the five whose light the beams are in are up in amber, and the other three are dark](../images/effects-catch.png)
+
+1. Put the moving lights and the pars, uplights or step bars on one layer,
+   and give the moving lights their movement (a Sweep, a Ballyhoo, a
+   palette that fades).
+2. Add **Catch** to the same layer. It changes only the lights that can't
+   point.
+
+   If the moving lights already have a layer of their own, or play from an
+   earlier cue, give the pars or step bars their own layer with a Colour, a
+   Dimmer and Catch: it answers every beam that moves.
+3. Set the layer's Dimmer to how bright they should get. Catch never goes
+   above it.
+
+| Setting | Does |
+|---|---|
+| **Catches** | **Beams in This Layer**: the moving lights of the same layer, moving or not (with none in the layer, as Any Moving Beam). **Any Moving Beam**: every light in the show that can point, whatever layer it is on, while it moves. **A Person**: whoever the layer's Aim follows, one a follow spot moves too. Pick who on the **Person** row under it |
+| **When It Arrives** | **Come Up** to the layer's level, or **Duck** away from it |
+| **Trail** | How long a light takes to go back once the beam has moved on, in seconds (1) |
+
+Under **More Effect Settings**:
+
+| Setting | Does |
+|---|---|
+| **Reach** | How near is near enough: 100% is each light's own pool, more reaches further out |
+| **Fade Up** | How long a light takes to react as the beam arrives (0.15 s) |
+| **Level With No Beam** | With Come Up: what a light keeps while nothing is on it, of the layer's level (0%) |
+| **Level When Ducked** | With Duck: what it goes down to (10%) |
+
+**Color Catch** is the same for colour: a light takes the beam's colour as
+it passes and goes back to the layer's own over the Trail. Two beams on one
+light mix. It leaves the level alone, so for lights that come up *in* the
+beam's colour put both on the layer: Catch and Color Catch.
+
+What counts:
+
+- **A hung light counts from its own light**: where it lands, and up to
+  head height over that. A light on the floor or in a step counts from where
+  it stands. So it goes by the [plot](lighting-studio.md): a light has to be
+  placed on it and pointed the way it really is. A light that isn't on the
+  plot never catches: the layer page's **Runs on** says which.
+- **Only a lit beam counts.** At half it brings a light half way; dark, or
+  with its shutter closed, not at all.
+- **A parked wash is not a moving beam.** With **Any Moving Beam** a head
+  that has stood still for 3 seconds doesn't count, so the washes that light
+  the stage all through a song don't hold every light up. On the layer
+  itself (**Beams in This Layer**) a beam counts for as long as it is there.
+- **A wide light counts from the middle of its light**, about as much as a
+  par covers. A strip with no lens lights half the stage, and would always
+  be in some beam.
+- **A light inside a truss or a prop, and a lantern,** throws nothing on the
+  stage: it answers when the beam lands under it.
+- **The beam has to get there.** A head that snaps across the stage brings
+  the par up when the beam arrives, not when the cue fires, and a closed
+  curtain or a wall in the way stops it.
+- **Lasers, flames, hazers, curtains and relays never take part.**
+
+The Grand Master, Blackout, the layer's fader and STOP ALL work as they do
+on any effect.
 
 ### Fire Spread
 

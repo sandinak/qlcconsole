@@ -110,6 +110,7 @@
 #include "monitorproperties.h"
 #include "blockingview.h"
 #include "fieldrow.h"
+#include "layerreach.h"
 #include "outputrulesdialog.h"
 #include "stagetarget.h"
 #include "linespread.h"
@@ -129,7 +130,7 @@
 #include "morefold.h"
 #include "rehearsal.h"
 #include "cuelistclip.h"
-#include "cuecallsdialog.h"
+#include "crewcallswindow.h"
 #include "showlevel.h"
 #include "venuecorrections.h"
 #include "houserole.h"
@@ -3288,14 +3289,14 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                       "up and the GO when it fires. A call never holds GO."));
             QPushButton *edit = new QPushButton(tr("Calls…"), m_cueCallsRow);
             edit->setObjectName("stCueCallsEdit");
-            edit->setToolTip(tr("Give crew stations (House, Fly rail, Spot 1…) a standby and a GO for this cue."));
+            edit->setToolTip(tr("Give crew stations (House, Fly rail, Spot 1…) a standby and a GO for this cue. Every "
+                                "cue's calls are in one table: Window ▸ Crew Calls."));
             cr->addWidget(m_cueCalls, 1);
             cr->addWidget(edit);
             connect(edit, &QPushButton::clicked, this, [this]() {
                 if (m_pageCue == invalidId())
                     return;
-                CueCallsDialog dlg(m_doc, m_pageCue, this);
-                dlg.exec();
+                CrewCallsWindow::open(m_doc, this, m_pageCue);
             });
         }
         f->addRow(tr("Calls"), m_cueCallsRow);
@@ -3713,19 +3714,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         v->addWidget(makeBoardEditBar(m_layerPage));
         // What it holds: each group a link (to it in the Library), with ✕ to
         // take it out of the layer (never its last).
-        m_layerTracksText = new QLabel(m_layerPage);
-        m_layerTracksText->setObjectName("stLayerTracksText");
-        m_layerTracksText->setWordWrap(true);
-        m_layerTracksText->setTextFormat(Qt::RichText);
-        connect(m_layerTracksText, &QLabel::linkActivated, this, &ShowTreeView::goToMove);
-        m_layerTracks = new TargetTracksView(m_doc, m_layerPage);
-        m_layerTracks->setObjectName("stLayerTracks");
-        m_layerTracks->setFixedHeight(160);
-        connect(m_layerTracks, &TargetTracksView::pickRequested, this, [this](quint32 target) {
-            const quint32 cueId = m_layerTracks->cueId();
-            m_layerTracks->setMove(cueId, target);
-            m_layerTracksText->setText(moveText(cueId, target));
-        });
+        m_layerMoves = new QLabel(m_layerPage);
+        m_layerMoves->setObjectName("stLayerMoves");
+        m_layerMoves->setWordWrap(true);
+        m_layerMoves->setTextFormat(Qt::RichText);
+        connect(m_layerMoves, &QLabel::linkActivated, this, &ShowTreeView::goToMove);
         m_layerContents = new QLabel(m_layerPage);
         m_layerContents->setObjectName("stLayerContents");
         m_layerContents->setWordWrap(true);
@@ -3785,8 +3778,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             }
         });
         v->addWidget(m_layerContents);
-        v->addWidget(m_layerTracksText);
-        v->addWidget(m_layerTracks);
+        v->addWidget(m_layerMoves);
         m_layerReuse = new QLabel(m_layerPage);
         m_layerReuse->setObjectName("stLayerReuse");
         m_layerReuse->setWordWrap(true);
@@ -6953,7 +6945,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         else
             setCueRow(m_cueSpotters, false);
         setCueRow(m_cueCallsRow, cueRows && !list.looks && !list.isSubCues());
-        m_cueCalls->setText(CueCallsDialog::summary(m_doc, cue.id));
+        m_cueCalls->setText(CrewCallsWindow::summary(m_doc, cue.id));
         setCueRow(m_lookFiredBy, list.looks);
         setCueRow(m_hitWhen, list.looks);
         {
@@ -7984,6 +7976,23 @@ void ShowTreeView::includesMenu(QMenu *menu, quint32 cueId)
     menu->setToolTipsVisible(true);
 }
 
+/* A target aimed at by lights that can't move is still of use where an effect
+   on them goes by it (what a spread starts from): that effect's name, else
+   empty. The row says so, or the target looks like something to clear. */
+static QString effectByTarget(Doc *doc, const ResolvedLayer &rl)
+{
+    for (auto it = rl.values.cbegin(); it != rl.values.cend(); ++it)
+    {
+        if (!isEffectKey(it.key()) || it->look.none)
+            continue;
+        for (const EffectRows::Row &r : EffectRows::rows(doc, rl, it.key(), it.value(), QString(), {}))
+            if (r.id == QLatin1String("startsFrom") && r.targetId != StageTarget::invalidId())
+                if (const QLCPalette *fx = doc->palette(it->look.palettes.value(0, QLCPalette::invalidId())))
+                    return fx->name();
+    }
+    return QString();
+}
+
 void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *own, const ResolvedLayer *rl)
 {
     const Cue &cue = list.cues.at(index);
@@ -8001,7 +8010,7 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
     // The board's encoders follow the layer open here (BoardCueEdit).
     setBoardOpenLayer(rl == nullptr ? invalidId() : cue.id,
                       own != nullptr ? own->target : rl != nullptr ? rl->target : Target());
-    showLayerTracks(cue.id, rl == nullptr ? invalidId() : rl->layerId);
+    showLayerMoves(cue.id, rl == nullptr ? invalidId() : rl->layerId);
     if (rl == nullptr)
     {
         m_layerContents->setVisible(false);
@@ -8208,9 +8217,32 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
     const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
     int row = 0;
     int section = -1;
+    QStringList lacking;            // the rows no light here has: one line at the end
+    const int lights = int(m_st->targetFixtures(rl->target).count());
+    // Those whose definition isn't here: what they have isn't known, so a
+    // layer of nothing else keeps every row.
+    const QList<quint32> unknown = LayerReach::unknown(m_doc, rl->target);
+    const bool nobodyKnows = lights > 0 && unknown.count() == lights;
     for (const QString &key : keys)
     {
         const bool addEffect = key == QLatin1String("Effect.");
+        /* What these lights can do with it. A value set here or tracked in
+           keeps its row whatever they are, so it can be seen and cleared. */
+        const bool held = rl->values.contains(key) || (own != nullptr && own->look(key) != nullptr);
+        // Shutter is no row of its own (UX-87): strobing is an effect, and a
+        // shutter opens with its light. Only a value a show holds has one.
+        if (key == KeyShutter && !held)
+            continue;
+        const bool reachable = !addEffect && !isEffectKey(key) && attributeKeys().contains(key);
+        const QList<quint32> lacks = reachable ? m_st->lookMisses(rl->target, key) : QList<quint32>();
+        const bool nobody = lights > 0 && lacks.count() == lights;
+        if (nobody && !held && !nobodyKnows)
+        {
+            // Lights that can't move still point somewhere: that is worth a row.
+            if (key != KeyPosition || !addFixedRow(row, rl->target, lacks, true, &section))
+                lacking << key;
+            continue;
+        }
         QLabel *label = new QLabel(addEffect ? tr("Effect") : keyLabel(key), m_rowsHost);
         // Its section's title (icon, band), or inset under it: Beam's, a line aim's.
         QWidget *titleCell = sectionTitleCell(row, key, label, section);
@@ -8382,21 +8414,32 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
             m_st->lookReach(rl->target, probe, &n, &total);
             if (total > 0 && n < total)
             {
+                const QList<quint32> misses = m_st->lookMisses(rl->target, probe);
+                // Whose row it is: "Spots only"; nobody's, and set anyway: that.
+                const QString goesBy = n == 0 && key == KeyPosition ? effectByTarget(m_doc, *rl) : QString();
+                const QString whose = n > 0         ? LayerReach::onlySome(m_doc, rl->target, misses)
+                                      : !goesBy.isEmpty() ? tr("used by the effect")
+                                      : nobodyKnows ? tr("definition missing")
+                                      : nobody      ? LayerReach::noneHere(key)
+                                                    : tr("no such gobo");
                 QStringList names;
-                for (quint32 fid : m_st->lookMisses(rl->target, probe))
+                for (quint32 fid : misses)
                     if (const Fixture *f = m_doc->fixture(fid))
                         names << f->name();
                 if (names.count() > 12)
                     names = names.mid(0, 12) << tr("…and %1 more").arg(names.count() - 12);
-                QString tip = tr("Without it (they ignore this look):\n%1").arg(names.join(QLatin1Char('\n')));
+                QString tip = goesBy.isEmpty()
+                              ? tr("Without it (they ignore this look):\n%1").arg(names.join(QLatin1Char('\n')))
+                              : tr("%1 goes by this target. These lights don't move to it:\n%2")
+                                .arg(goesBy, names.join(QLatin1Char('\n')));
                 // A gobo name that fits several slots on a type isn't
                 // guessed: say so, and offer the per-type pick.
                 const QStringList ambiguous = m_st->lookAmbiguities(rl->target, probe);
                 const quint32 pickPid = probe.palettes.value(0, QLCPalette::invalidId());
                 if (!ambiguous.isEmpty() && pickPid != QLCPalette::invalidId())
                 {
-                    reach->setText(tr("applies to %1 of %2 — ambiguous: <a href=\"pick\">pick per type…</a>")
-                                   .arg(n).arg(total));
+                    reach->setText(tr("%1 — ambiguous: <a href=\"pick\">pick per type…</a>")
+                                   .arg(whose.toHtmlEscaped()));
                     reach->setTextFormat(Qt::RichText);
                     connect(reach, &QLabel::linkActivated, this, [this, pickPid]() { editPalette(pickPid); });
                     tip += tr("\n\nThe name fits more than one gobo on:\n%1\nPick the one it means for "
@@ -8405,7 +8448,7 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
                 }
                 else
                 {
-                    reach->setText(tr("applies to %1 of %2").arg(n).arg(total));
+                    reach->setText(whose);
                 }
                 reach->setToolTip(tip);
             }
@@ -8474,6 +8517,9 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
         m_rows->addWidget(more, row, 4);
         m_rowText << QStringLiteral("%1 | %2 | %3").arg(label->text().trimmed(), text, origin);
         ++row;
+        // Where the lights that don't take the position point instead.
+        if (key == KeyPosition && !lacks.isEmpty())
+            addFixedRow(row, rl->target, lacks, false);
         // Under an effect, as under a line aim's Position: what it runs on,
         // what it moves, and each of its settings with where it comes from.
         if (!addEffect && isEffectKey(key) && rl->values.contains(key))
@@ -8577,19 +8623,34 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
                 LinePlanView *planView = new LinePlanView(m_doc, m_rowsHost);
                 planView->setObjectName("stLinePlan");
                 planView->setPositions(heads, pals);
-                QLabel *lands = new QLabel(m_rowsHost);
+                // Nothing to draw: one line says so, not an empty plan over
+                // the rows below.
+                const bool nothing = planView->beams().isEmpty();
+                // The value is named on the row above: only where it lands.
+                QString where = nothing ? tr("No light here has a stored pan or tilt to show.")
+                                        : planView->formation().landingSummary();
+                if (!where.isEmpty())
+                    where[0] = where.at(0).toUpper();
+                QLabel *lands = new QLabel(where, m_rowsHost);
                 lands->setObjectName("stPositionLanding");
                 lands->setWordWrap(true);
                 lands->setTextFormat(Qt::PlainText);
-                lands->setText(QStringLiteral("%1 \u00b7 %2").arg(text, planView->formation().landingSummary()));
                 lands->setToolTip(tr("Where these lights' stored pan and tilt put their beams, worked "
                                      "out from the DMX as the rig view does: on the stage, at a target, "
                                      "off stage, into the audience or into the air."));
                 m_rows->addWidget(lands, row, 1, 1, 4);
                 ++row;
-                m_rows->addWidget(planView, row, 1, 1, 4);
-                ++row;
-                connect(planView, &LinePlanView::popOutRequested, this, &ShowTreeView::openLinePlanWindow);
+                if (nothing)
+                {
+                    AppUtil::setThemedText(lands);
+                    delete planView;
+                }
+                else
+                {
+                    m_rows->addWidget(planView, row, 1, 1, 4);
+                    ++row;
+                    connect(planView, &LinePlanView::popOutRequested, this, &ShowTreeView::openLinePlanWindow);
+                }
                 if (m_planWindow != nullptr)
                 {
                     m_planWindow->setPositions(heads, pals);
@@ -8599,8 +8660,57 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
         }
     }
     m_bands->finish(row);
+    addLackingRow(row, lacking, lights, LayerReach::notCounting(m_doc, rl->target, unknown));
     m_rows->setRowStretch(row, 1);
     m_pages->setCurrentWidget(m_layerPage);
+}
+
+bool ShowTreeView::addFixedRow(int &row, const Target &target, const QList<quint32> &fixed, bool ownRow, int *section)
+{
+    QList<quint32> lights;
+    const QString where = LayerReach::whereFixed(m_doc, target, fixed, &lights);
+    if (where.isEmpty())
+        return false;
+    QLabel *line = new QLabel(m_rowsHost);
+    line->setObjectName(QStringLiteral("stFixed"));
+    line->setWordWrap(true);
+    line->setTextFormat(Qt::RichText);
+    line->setText(QStringLiteral("%1 <a href=\"plot\">%2</a>").arg(where.toHtmlEscaped(), tr("Show on the Plot").toHtmlEscaped()));
+    line->setToolTip(tr("These lights have no pan or tilt: they point where they were hung and focused, "
+                        "whatever the cue says. Move or re-aim them on the plot."));
+    connect(line, &QLabel::linkActivated, this, [this, lights]() { emit showOnPlot(lights); });
+    if (ownRow)
+    {
+        QLabel *label = new QLabel(keyLabel(KeyPosition), m_rowsHost);
+        QWidget *titleCell = sectionTitleCell(row, KeyPosition, label, *section);
+        m_rows->addWidget(titleCell, row, 0);
+        m_rowText << QStringLiteral("%1 | %2 | ").arg(label->text().trimmed(), where);
+    }
+    else
+    {
+        AppUtil::setThemedText(line);
+        m_rowText << QStringLiteral(" | %1 | ").arg(where);
+    }
+    m_rows->addWidget(line, row, 1, 1, 4);
+    ++row;
+    return true;
+}
+
+void ShowTreeView::addLackingRow(int &row, const QStringList &keys, int lights, const QString &but)
+{
+    QString text = LayerReach::noneOfThese(keys, lights);
+    if (text.isEmpty())
+        return;
+    if (!but.isEmpty())
+        text += QLatin1Char(' ') + but;
+    QLabel *line = new QLabel(text, m_rowsHost);
+    line->setObjectName(QStringLiteral("stLacking"));
+    line->setWordWrap(true);
+    line->setToolTip(tr("Add a light that has one to this layer and its row is here."));
+    AppUtil::setThemedText(line);
+    m_rows->addWidget(line, row, 0, 1, 5);
+    m_rowText << QStringLiteral(" | %1 | ").arg(text);
+    ++row;
 }
 
 /* An effect setting's line in attributeRows(). */
@@ -9080,7 +9190,7 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
         QComboBox *combo = new QComboBox(cell);
         combo->setObjectName(QStringLiteral("stEffectStartsFrom:%1").arg(key));
         EffectParamSlider::wheelOnlyWhenFocused(combo);
-        combo->addItem(tr("Centre stage"), QVariant::fromValue(quint32(invalidId())));
+        combo->addItem(r.noTarget, QVariant::fromValue(quint32(invalidId())));
         QList<const StageTarget *> targets;
         if (const MonitorProperties *mp = m_doc->monitorProperties())
             for (const StageTarget *t : mp->stageTargets())
@@ -12782,8 +12892,32 @@ void ShowTreeView::showMultiLayerPage(const QList<QPair<quint32, quint32>> &laye
     const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
     int row = 0;
     int section = -1;
+    QStringList lacking;            // as on one layer's page: what no light in them has
+    Target whole;
+    for (const ResolvedLayer *rl : rls)
+    {
+        whole.sets << rl->target.sets;
+        whole.groups << rl->target.groups;
+        whole.fixtures << rl->target.fixtures;
+    }
+    const QList<quint32> unknown = LayerReach::unknown(m_doc, whole);
+    const int lights = int(m_st->targetFixtures(whole).count());
+    const bool nobodyKnows = lights > 0 && unknown.count() == lights;
     for (const QString &key : keys)
     {
+        bool held = false;
+        for (const ResolvedLayer *rl : rls)
+            held = held || rl->values.contains(key);
+        if (!held && key == KeyShutter)
+            continue;
+        const bool reachable = !isEffectKey(key) && attributeKeys().contains(key);
+        const QList<quint32> lacks = reachable ? m_st->lookMisses(whole, key) : QList<quint32>();
+        if (!held && !nobodyKnows && lights > 0 && lacks.count() == lights)
+        {
+            if (key != KeyPosition || !addFixedRow(row, whole, lacks, true, &section))
+                lacking << key;
+            continue;
+        }
         QLabel *label = new QLabel(keyLabel(key), m_rowsHost);
         QWidget *titleCell = sectionTitleCell(row, key, label, section);
         QLabel *value = new QLabel(m_rowsHost);
@@ -12840,20 +12974,31 @@ void ShowTreeView::showMultiLayerPage(const QList<QPair<quint32, quint32>> &laye
         QLabel *reach = new QLabel(m_rowsHost);
         if (!isEffectKey(key) && !isLineParamKey(key))
         {
-            int n = 0, total = 0;
+            // Each layer's own look on its own lights; a light in two of them
+            // misses it only where both do.
+            QSet<quint32> got;
             for (const ResolvedLayer *rl : rls)
             {
                 Look probe;
                 probe.key = key;
                 if (rl->values.contains(key))
                     probe = rl->values.value(key).look;
-                int a = 0, b = 0;
-                m_st->lookReach(rl->target, probe, &a, &b);
-                n += a;
-                total += b;
+                const QList<quint32> without = m_st->lookMisses(rl->target, probe);
+                for (quint32 id : m_st->targetFixtures(rl->target))
+                    if (!without.contains(id))
+                        got.insert(id);
             }
-            if (total > 0 && n < total)
-                reach->setText(tr("applies to %1 of %2").arg(n).arg(total));
+            QList<quint32> misses;
+            for (quint32 id : m_st->targetFixtures(whole))
+                if (!got.contains(id))
+                    misses << id;
+            bool goesBy = false;
+            for (const ResolvedLayer *rl : rls)
+                goesBy = goesBy || (got.isEmpty() && key == KeyPosition && !effectByTarget(m_doc, *rl).isEmpty());
+            if (!misses.isEmpty())
+                reach->setText(!got.isEmpty() ? LayerReach::onlySome(m_doc, whole, misses)
+                               : goesBy       ? tr("used by the effect")
+                               : nobodyKnows  ? tr("definition missing") : LayerReach::noneHere(key));
         }
         QToolButton *more = new QToolButton(m_rowsHost);
         more->setText(QStringLiteral("⋯"));
@@ -12875,8 +13020,11 @@ void ShowTreeView::showMultiLayerPage(const QList<QPair<quint32, quint32>> &laye
         m_rows->addWidget(more, row, 4);
         m_rowText << QStringLiteral("%1 | %2 | %3").arg(label->text().trimmed(), text, origin);
         ++row;
+        if (key == KeyPosition && !lacks.isEmpty())
+            addFixedRow(row, whole, lacks, false);
     }
     m_bands->finish(row);
+    addLackingRow(row, lacking, lights, LayerReach::notCounting(m_doc, whole, unknown));
     m_rows->setRowStretch(row, 1);
     m_pages->setCurrentWidget(m_layerPage);
 }
@@ -13461,7 +13609,8 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         });
         for (const QString &k : attributeKeys())
         {
-            kinds.insert(k, set->addMenu(keyLabel(k)));
+            if (k != KeyShutter)        // cleared here, not set (UX-87)
+                kinds.insert(k, set->addMenu(keyLabel(k)));
             clear->addAction(keyLabel(k), this, [this, cur, k]() {
                 m_multi = selectedLayerRefs();
                 clearAttribute(cur.first, cur.second, k);
@@ -15942,7 +16091,7 @@ void ShowTreeView::fillNewPaletteMenu(QMenu *menu, const QString &folder)
         { tr("Pan/Tilt"), QLCPalette::PanTilt }, { tr("Aim"), QLCPalette::Aim },
         { tr("Beam (focus, frost, iris)"), QLCPalette::Beam }, { tr("Gobo"), QLCPalette::Gobo },
         { tr("Zoom"), QLCPalette::Zoom }, { tr("Shutter"), QLCPalette::Shutter },
-        { tr("Strobe"), QLCPalette::Strobe }, { tr("Effect"), QLCPalette::Effect } };
+        { tr("Effect"), QLCPalette::Effect } };     // strobing is one of those (UX-87)
     if (!folder.isEmpty())
         menu->addSection(tr("In %1").arg(folder));
     for (const auto &t : types)
@@ -17769,7 +17918,7 @@ bool ShowTreeView::runCommand(const QString &line)
                      && line.trimmed().section(QLatin1Char(' '), 0, 0).compare(QLatin1String("blocking"), Qt::CaseInsensitive) == 0;
     ShowTreeCommand::Result r;
     if (off)
-        r.message = tr("Blocking is off for this show. Turn it on in View ▸ Workspace ▸ Tabs & Features….");
+        r.message = tr("Blocking is off for this show. View ▸ Workspace ▸ Custom… turns it on.");
     else
         r = m_operations->runLine(line, ctx);
     showCommandAsking();

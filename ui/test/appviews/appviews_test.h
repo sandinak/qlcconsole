@@ -56,6 +56,12 @@ private slots:
     /** "every time I open the rig view .. the studio tab comes up": the Rig
      *  Overview is a window of its own; opening it leaves the tab alone. */
     void theWindowMenuFindsAndPutsBackBrokenOutViews();
+    /** "when we open a sub window .. that should be listed under windows?":
+     *  each window open now has an item that brings it forward; a tab's
+     *  window and the Rig Overview, which have one already, get no second. */
+    void theWindowMenuListsEveryOpenWindow();
+    /** And what the Fixture Editor, a program of its own, has open. */
+    void theWindowMenuListsTheFixtureEditorsDefinitions();
     /** "change the tab -> window from double click to shift click and/or
      *  enable/disable that feature via a toggle on window". */
     void shiftClickBreaksATabOutDoubleClickDoesNot();
@@ -79,6 +85,12 @@ private slots:
     void helpOpensOnWhatIsInFront();
     void virtualConsoleKeysDontClashWithTheApp();
     void theRigOverviewOpensWithoutTakingYouToTheStudio();
+    /** "we should have a window or menu item for calls if we're gonna manage
+     *  them": Window ▸ Crew Calls…, at every level, from any tab. */
+    void theWindowMenuOpensCrewCalls();
+    /** Open, it is in the menu once: its own item, which brings it back out
+     *  of the Dock, and not among the open windows as well. */
+    void anOpenCrewCallsWindowIsInTheMenuOnce();
     void noTwoApplicationShortcutsShareAKey();
     /* P7: the Run tab -- the full-screen cue runner (⇧⌘9 in qlcconsole). */
     void theRunTabIsTheCueRunner();

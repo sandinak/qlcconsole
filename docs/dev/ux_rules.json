@@ -1572,12 +1572,14 @@
     "theme": "Ease of use",
     "title": "Set the intent, not the channel",
     "rule": "A person sets what they want to see (a colour, a level, a strobe, an aim) and the app works out which of each light's channels make it, using the light's own where it has one and another way where it hasn't. A channel is never a setting of its own on a cue, a layer or an effect; only the raw tools (Simple Desk, the channel console, a fixture's Test) show channels.",
-    "check": "review",
+    "check": "test:showtreeview_test::whatNoLightHasFoldsAndWhatIsSetStays",
     "checks": [
-      "review",
-      "test:effectinstance_test::strobeUsesEachLightsOwn"
+      "test:showtreeview_test::whatNoLightHasFoldsAndWhatIsSetStays",
+      "test:showtreeview_test::noStrobePaletteToMake",
+      "test:effectinstance_test::strobeUsesEachLightsOwn",
+      "review"
     ],
-    "enforced": false,
+    "enforced": true,
     "why": "2026-12-23: \"the code should be smart enough to handle that case .. strobe should almost be it's own configurable setting per cue ( or an effect probably better ) and that takes advantage of any strobing feature per fixture\". Built as the Strobe effect; the layer page still had a Shutter row that set the channel. 2026-12-27: \"we're not gonna operate them as a separate channel .. eg it was interpreted by intent .. vs discrtely set\", and \"lets make sure that makes it into the rules for the design of this tool so we don't rehash again\". A shutter opens by itself on a light given a level (auto-open), a strobe is the Strobe effect: the shutter channel where the light has one, by level where it has none. What a show already sets on such a channel keeps its row, so nothing set is hidden.",
     "example": {
       "right": "Effect: Strobe, 3 flashes a second, on spots with a strobe channel and pars without one",
@@ -1671,6 +1673,25 @@
     "example": {
       "right": "Right-click a look ▸ Copy Colour to Cues…, then under the tree: copy Towers colour to 1.0.5 thru 1.0.8",
       "wrong": "With a layer selected, Duplicate in the menu says it pasted a layer and changes nothing, while dup typed copies its cue"
+    }
+  },
+  {
+    "id": "UX-93",
+    "theme": "Ease of use",
+    "title": "A row only where a light can answer it",
+    "rule": "A page about some lights shows a setting only when at least one of them can do it; what none can do is one grey line that names it. A setting only some can do says whose it is by name (Spots only), a fact that can't be set here (where a fixed light points) is said and not offered as a control, and a value already set or tracked in always keeps its row.",
+    "check": "test:showtreeview_test::whatNoLightHasFoldsAndWhatIsSetStays",
+    "checks": [
+      "test:showtreeview_test::whatNoLightHasFoldsAndWhatIsSetStays",
+      "test:showtreeview_test::fixedLightsSayWhereTheyPoint",
+      "test:layerreach_test::whatTheyLackIsOneSentence",
+      "review"
+    ],
+    "enforced": true,
+    "why": "2026-12-27: \"for things that can have certain attributes .. are we not displaying those in a layre .. for instance .. if I have a par can .. it's aim is fixed .. that might be useful .. but it's not editable .. it also probably doesn't have a gobo .. but it might\". A layer of pars had eight rows, five of them empty.",
+    "example": {
+      "right": "Position: Fixed: all 4 point centre stage. Show on the Plot. And at the end: These lights have no gobo, zoom, focus, frost or iris.",
+      "wrong": "Gobo, Zoom and Focus / Frost / Iris rows, each empty, on four pars; \"applies to 8 of 12\""
     }
   }
 ]

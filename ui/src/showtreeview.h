@@ -1365,6 +1365,8 @@ signals:
     /** Move on the Plot…: the Lighting Studio, recording moves in cue @p
      *  cueId with target @p targetId selected. */
     void moveOnPlot(quint32 cueId, quint32 targetId);
+    /** Show on the Plot: the Lighting Studio with @p fixtures selected. */
+    void showOnPlot(const QList<quint32> &fixtures);
     /** The person deleted cues or layers (Delete, the context menu): the
      *  undo tip (Tips::undoDelete()). Not for a list or production, whose
      *  question already says Undo brings it back. */
@@ -1415,8 +1417,11 @@ private:
     /** The page of a move row: its track on the stage, whose end is dragged. */
     QWidget *makeMovePage(QWidget *parent);
     void showMovePage(quint32 cueId, quint32 targetId);
-    /** The same picture on a layer aimed at a target its cue moves. */
-    void showLayerTracks(quint32 cueId, quint32 layerId);
+    /** One line on a follow spot's layer whose subject its cue moves, with a
+     *  link to the move. Other layers say nothing: the move is the target's. */
+    void showLayerMoves(quint32 cueId, quint32 layerId);
+    /** Which lights follow @p targetId in cue @p cueId, or that none does. */
+    QString followersText(quint32 cueId, quint32 targetId) const;
     /** What the picture says about @p targetId's move in cue @p cueId. */
     QString moveText(quint32 cueId, quint32 targetId) const;
     void goToMove(const QString &link);
@@ -1427,8 +1432,7 @@ private:
     QPushButton *m_moveTo = nullptr;
     QLabel *m_moveText = nullptr;
     class TargetTracksView *m_moveView = nullptr;
-    QLabel *m_layerTracksText = nullptr;
-    class TargetTracksView *m_layerTracks = nullptr;
+    QLabel *m_layerMoves = nullptr;
 
 private slots:
     void slotTreeSelectionChanged();
@@ -1964,6 +1968,15 @@ private:
      *  @a label, inset when it is a child. @a section: the section open
      *  (-1: none yet). */
     QWidget *sectionTitleCell(int &row, const QString &key, QLabel *label, int &section);
+    /** The layer page's line on where lights that can't move point, with a
+     *  link that shows them on the plot (LayerReach::whereFixed()): the
+     *  Position row itself where nothing in the layer moves (@p ownRow),
+     *  else a line under it. False when nobody can say. */
+    bool addFixedRow(int &row, const ShowTree::Target &target, const QList<quint32> &fixed, bool ownRow,
+                     int *section = nullptr);
+    /** The one grey line for what none of its @p lights has, and @p but: whom
+     *  it isn't about. */
+    void addLackingRow(int &row, const QStringList &keys, int lights, const QString &but);
     QPointer<LinePlanWindow> m_planWindow;   //!< the pop-out of the strip and plan
     bool m_planFed = false;                  //!< this inspector pass fed it a line aim
 

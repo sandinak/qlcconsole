@@ -43,6 +43,7 @@ private slots:
     void copy();
     void saveKeepsALink();
     void saveLoadXML();
+    void everySaveIsTheNextVersion();
 };
 
 #endif

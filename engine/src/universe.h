@@ -1193,6 +1193,12 @@ public:
      *  second on the main thread, where a key's press waits behind it). */
     bool tryPreGMValues(QByteArray *out) const;
 
+    /** One finished frame, both ways: before the Grand Master and Blackout
+     *  into @p before, as sent into @p sent. As tryPreGMValues(): false, and
+     *  both as they were, while a frame is being built (what an effect that
+     *  reacts to the stage reads, StageBeams, on the main thread). */
+    bool tryFrames(QByteArray *before, QByteArray *sent) const;
+
     /**
      * Get the current pre-Grand-Master value (used by functions and everyone
      * else INSIDE QLC+) at specified address.

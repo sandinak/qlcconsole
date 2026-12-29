@@ -19,7 +19,14 @@ tab, or its own window when it has been broken out (right-click a tab →
 Window**),
 which the menu marks "in its own window". **Put Back in Main Window**
 returns one, **Put All Back in Main Window** all of them; **Minimize** (⌘M)
-as usual. **Rig Overview…** (⇧⌘R) is here too. Effects have no item of
+as usual. **Rig Overview…** (⇧⌘R) and **Crew Calls…** (every cue's calls
+to the crew) are here too, and under them **every other
+window that is open**: Control Surfaces, the DMX Monitor, the help, a
+dialog left open behind the main window. The one in front is ticked;
+choosing one brings it forward, also when it is minimized. The Fixture
+Editor is a program of its own, with its own icon in the Dock or taskbar,
+but what it has open is listed here as well (*Fixture Editor — Chauvet
+Hurricane*). Effects have no item of
 their own: they live in the Library's Effects (Show Tree) and [Build ▸ Effects](build.md#making-effects) (Everything view). A tab that the workspace view hides (**View ▸
 Workspace**) switches the view to **Everything** when you choose it, with
 a line above the tabs to go back; see
@@ -399,7 +406,9 @@ Groups, with every light where it was, and an older version still opens them.
 The **Overlay** box on the Lighting Studio plot's footer — **Normal**,
 **Power**, **DMX**, **Network**, **Owner** or **Stage only** — colours the
 plot by what you are checking (distinct from the rig view's
-beam/footprint overlays). Two of them in detail:
+beam/footprint overlays). In a narrow window the footer's **View** box moves
+down beside the position readout, so all of it stays in sight. Two of the
+overlays in detail:
 
 - **DMX lens** — colours every fixture by its DMX universe, so fixtures
   sharing a colour share a physical DMX run, and flags overlapping address
@@ -546,7 +555,8 @@ With **Settings ▸ Output ▸ Open the shutter when a light is given a level** 
   comes first); every other type gets its own Open, Closed or a strobe at
   the same rate. A fixture whose shutter cannot close — a plain strobe
   channel, 0 open and the rest strobe — stays open under a Closed look:
-  take its level down instead. Its strobe is a **Strobe** look's job.
+  take its level down instead. To strobe it, use the
+  [Strobe effect](effects.md#dimmer).
 - **A light with no level is left alone**, so nothing lights by itself. A
   dimmer that only rests at full because of its definition's default does
   not count as a level.

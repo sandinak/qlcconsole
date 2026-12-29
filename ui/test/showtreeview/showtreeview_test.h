@@ -67,6 +67,9 @@ private slots:
     void groupsDroppedOnALayerJoinIt();
     void aPaletteOnTheCueIsACueLookAndTheHintSaysWhatItReaches();
     void layerRowsShowOwnAndInheritedValues();
+    void whatNoLightHasFoldsAndWhatIsSetStays();
+    void fixedLightsSayWhereTheyPoint();
+    void noStrobePaletteToMake();
     void aHazardsCueAndLayerNameItsSpotters();
     void beamRowsSayWhatTheyApplyTo();
     void goboLooksMatchByNamePerType();
@@ -379,6 +382,7 @@ private slots:
     void anEffectsSettingsTyped();
     void aReusedEffectIsNamedByEffectAndGroup();
     void aFireSpreadShowsItsColoursAndWhereItStarts();
+    void aCatchSaysWhoItCatchesAndWhatItRunsOn();
     void anEffectRowEditUndoesAsOneStep();
     void effectRowLiveShots();
     void aColourChaseShowsItsColoursAndACueEffectItsLayers();

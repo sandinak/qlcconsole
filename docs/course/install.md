@@ -54,6 +54,9 @@ ask your teacher.
    or in a terminal `chmod +x qlcconsole-*.AppImage`.
 2. Double-click it (or run `./qlcconsole-*.AppImage`).
 
+It runs on Ubuntu 22.04 or later and on Fedora. From version 0.7 it also runs
+on RHEL, Rocky and Alma 9 or later.
+
 ## Chromebook
 
 A Chromebook can run it only if **both** are true:

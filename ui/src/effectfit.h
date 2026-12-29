@@ -59,6 +59,7 @@ public:
         bool uv = false;
         bool freeRotate = false;    ///< a head turns endlessly on pan or tilt (FreeRotation)
         bool strobe = false;        ///< the Strobe effect drives it (FixtureRest::takesStrobe)
+        bool fixed = false;         ///< it cannot point, so it catches a beam (LightCatch::catches)
         bool laser = false;         ///< a laser with patterns (FixtureRest::hasLaserPatterns)
         int heads = 1;
     };

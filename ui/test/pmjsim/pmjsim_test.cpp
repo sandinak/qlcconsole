@@ -50,6 +50,7 @@
 #include "appsettings.h"
 #include "settingspage.h"
 #include "deskrecord.h"
+#include "hitbuttons.h"
 #include "outputrulekeeper.h"
 #include "surfacescenarios.h"
 #include "mastertimer.h"
@@ -77,8 +78,9 @@ namespace
 {
 const QString kPmj = QStringLiteral("PMJ Black 1");
 
-/* The PMJ's keys the overlay gives no job, on purpose: free for a show to
-   learn (a GO, a hit, the stop -- docs/features/control-surfaces.md, "Check
+/* The PMJ's keys the overlay gives no job, on purpose: the Down row, whose
+   hits the Control Map plays (HitButtons), and one free for a show to learn
+   (a GO, a hit, the stop -- docs/features/control-surfaces.md, "Check
    it on the real device" 6-7). A key here that gets a role, or a key with
    no role that is not here, fails: say which in this table. */
 const QStringList kFreeKeys = { "Favorites", "1-Down", "2-Down", "3-Down", "4-Down", "5-Down",
@@ -274,6 +276,7 @@ void PmjSim_Test::theRolesFromItsTypeAreTheOldTable()
     // What pmjoverlay.cpp's table acted on before S2: the faders, pan and
     // tilt, Blackout and Blind, the page keys, and the strips' Select, Load
     // and Up (Reset) keys; never the transport, Enc 3/4, Favorites or Down
+    // (the cue's hits: the Control Map plays those)
     QList<quint32> expected;
     for (quint32 ch = 32768; ch <= 32780; ++ch)
         expected << ch;                                         // Master, Ch 1-10, Enc 1-2
@@ -358,6 +361,9 @@ void PmjSim_Test::everyLampIsSentAndNoneStray()
             continue;
         }
         withLamp++;
+        // The hit keys' lamps are the Control Map's, not this repaint's.
+        if (!lamps.contains(it.key()) && name.endsWith(QLatin1String("-Down")))
+            continue;
         if (!lamps.contains(it.key()))
         {
             problems << name + QStringLiteral(": its lamp was never sent");
@@ -502,15 +508,82 @@ void PmjSim_Test::aLearnedHitLightsItsLamp()
     QTRY_VERIFY(!f->isRunning());
     QTRY_COMPARE(m_pmj->lamp(ch), 127);     // armed again: lit
 
-    // Unlearned: a free key again, dark.
+    // Unlearned: the board's own hit key again, dim (the cue has no such hit).
     cm->removeBinding(ControlMap::hit(m_breathe));
     settle(20);
-    QTRY_COMPARE(m_pmj->lamp(ch), 0);
+    QTRY_COMPARE(m_pmj->lamp(ch), 15);
     doc->masterTimer()->stopAllFunctions();
     doc->setMode(Doc::Design);
     held.hold = hold;
     doc->showTree()->setCue(held);
     settle(20);
+}
+
+/* The Down row is the cue's H1 to H10 (HitButtons), on GO's own row. Its lamps
+   are the Control Map's: a Master move or a page key never sends them dark. */
+void PmjSim_Test::theDownRowPlaysTheCuesHits()
+{
+    Doc *doc = m_app->doc();
+    ControlMap *cm = doc->controlMap();
+    ShowTreeController *st = doc->showTree();
+    const quint32 cue = st->cueList(m_list)->cues.first().id;
+    const ShowTree::Look full = st->cue(m_breathe)->layers.first().looks.first();
+    QList<quint32> hits;
+    for (const char *name : { "Stab", "Flash" })
+    {
+        const quint32 h = st->addHit(ShowTree::HitScope::Cue, cue, QString::fromUtf8(name));
+        QVERIFY(h != ShowTree::invalidId());
+        ShowTree::Target t;
+        t.fixtures = st->cue(m_breathe)->layers.first().target.fixtures;
+        QVERIFY(st->setLayerLook(h, st->addLayer(h, t, QString::fromUtf8(name)), full));
+        hits << h;
+    }
+    auto tidy = qScopeGuard([&]() {
+        doc->setMode(Doc::Design);
+        for (quint32 h : std::as_const(hits))
+            st->removeCue(h);
+        settle(20);
+    });
+    cm->setDimWhenReady(true);
+    auto channel = [this](int n) { return m_pmj->channelOf(QStringLiteral("%1-Down").arg(n)); };
+    QTRY_VERIFY(cm->hitKeyOn(0, channel(1)) != nullptr);
+    QCOMPARE(int(cm->hitKeyOn(0, channel(10))->target.id), HitButtons::cueHit(10));
+
+    doc->setMode(Doc::Operate);
+    settle(50);
+    QVERIFY(m_pmj->tap(QStringLiteral("Go")));
+    auto run = [this, doc]() {
+        for (int i = 0; i < 3; ++i)
+        {
+            doc->masterTimer()->timerTick();
+            settle(20);
+        }
+    };
+    run();
+    // Two hits: two lit keys; the third has a job but nothing to play, so dim.
+    cm->resendFeedback();
+    QTRY_COMPARE(m_pmj->lamp(channel(1)), 127);
+    QTRY_COMPARE(m_pmj->lamp(channel(2)), 127);
+    QTRY_COMPARE(m_pmj->lamp(channel(3)), 15);
+
+    QVERIFY(m_pmj->press(QStringLiteral("2-Down")));
+    run();
+    Function *stab = doc->function(st->lookFunction(hits.at(0)));
+    Function *flash = doc->function(st->lookFunction(hits.at(1)));
+    QVERIFY(stab != nullptr && flash != nullptr);
+    QTRY_VERIFY2(flash->isRunning(), "2-Down did not play the cue's H2");
+    QVERIFY(!stab->isRunning());
+    QTRY_COMPARE(m_pmj->lamp(channel(2)), kBlink);
+    // What repaints the board leaves the hits' lamps alone.
+    QVERIFY(m_pmj->ramp(QStringLiteral("Master"), 127, 90, 30));
+    QVERIFY(m_pmj->set(QStringLiteral("Master"), 127));
+    m_app->m_controlSurfaceEngine->refreshDevice(PMJOverlay::deviceId);
+    settle(30);
+    QCOMPARE(m_pmj->lamp(channel(1)), 127);
+    QCOMPARE(m_pmj->lamp(channel(2)), kBlink);
+    QVERIFY(m_pmj->release(QStringLiteral("2-Down")));
+    run();
+    QTRY_VERIFY(!flash->isRunning());
 }
 
 /* Phase R on the PMJ's own Go: after a replug the board dumps its keys,

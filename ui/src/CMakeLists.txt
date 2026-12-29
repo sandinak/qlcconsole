@@ -38,6 +38,7 @@ add_library(${module_name}
     apputil.cpp apputil.h
     menubutton.cpp menubutton.h
     windowspace.cpp windowspace.h
+    fixtureeditorlink.cpp fixtureeditorlink.h
     contextmenus.cpp contextmenus.h
     rigmenus.cpp rigmenus.h
     menusections.cpp menusections.h
@@ -248,6 +249,7 @@ add_library(${module_name}
     speedmastersfooter.cpp speedmastersfooter.h
     speedmasterspanel.cpp speedmasterspanel.h
     spreadpreview.cpp spreadpreview.h
+    layerreach.cpp layerreach.h
     lineformation.cpp lineformation.h
     linespreadpreview.cpp linespreadpreview.h
     lineplanview.cpp lineplanview.h
@@ -386,7 +388,7 @@ add_library(${module_name}
     readycheckpanel.cpp readycheckpanel.h
     phoneqrsheet.cpp phoneqrsheet.h
     phonesheetdialog.cpp phonesheetdialog.h
-    cuecallsdialog.cpp cuecallsdialog.h
+    crewcallswindow.cpp crewcallswindow.h
     definitionupdatesdialog.cpp definitionupdatesdialog.h
     simpledesk.cpp simpledesk.h
     simpledeskengine.cpp simpledeskengine.h
@@ -462,6 +464,9 @@ if(APPLE)
     # WindowSpace's macOS side: a dialog stays on its main window's Space.
     target_sources(${module_name} PRIVATE windowspace_mac.mm)
     set_source_files_properties(windowspace_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    # The Window menu brings the Fixture Editor, another program, in front.
+    target_sources(${module_name} PRIVATE fixtureeditorlink_mac.mm)
+    set_source_files_properties(fixtureeditorlink_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     # The Brother P-touch over USB and Bluetooth (ptouchprinter.cpp): Brother has no Mac printer driver.
     target_sources(${module_name} PRIVATE ptouchusb_mac.mm ptouchbluetooth_mac.mm)
     set_source_files_properties(ptouchusb_mac.mm ptouchbluetooth_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

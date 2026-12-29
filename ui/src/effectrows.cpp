@@ -32,6 +32,8 @@
 #include "qlcpalette.h"
 #include "fixture.h"
 #include "freerotation.h"
+#include "floorfollow.h"
+#include "lightcatch.h"
 #include "palettenaming.h"
 #include "monitorproperties.h"
 #include "stagetarget.h"
@@ -131,7 +133,7 @@ QString attributeOf(const QString &key)
     if (kind == QLatin1String("Dimmer"))
         return KeyDimmer;
     if (kind == QLatin1String("Beam"))
-        return KeyBeam;
+        return key;                     // any of zoom, focus, frost, iris
     return QString();
 }
 }
@@ -190,6 +192,9 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
     const QString attr = attributeOf(key);
     // Free Spin runs on heads that turn endlessly, not on any pan/tilt.
     const bool spins = fixtureTypes.contains(QStringLiteral("freerotate"), Qt::CaseInsensitive);
+    // Catch runs on what cannot point; the rest of the layer is what it catches.
+    const bool fixed = fixtureTypes.contains(QStringLiteral("fixed"), Qt::CaseInsensitive);
+    bool onlyMovers = true;
     for (const Target &t : targets)
     {
         names << st->targetLabel(t);
@@ -201,6 +206,19 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
             for (quint32 f : st->targetFixtures(t))
                 if (!FreeRotation::canSpin(doc->fixture(f)) && !misses.contains(f))
                     misses << f;
+        }
+        else if (fixed)
+        {
+            const bool colour = attr == KeyColour;
+            const QList<quint32> without = colour ? st->lookMisses(t, attr) : QList<quint32>();
+            for (quint32 f : st->targetFixtures(t))
+            {
+                const Fixture *fxi = doc->fixture(f);
+                if ((LightCatch::catches(fxi) && !without.contains(f)) || misses.contains(f))
+                    continue;
+                misses << f;
+                onlyMovers = onlyMovers && fxi != nullptr && !FloorFollow::cannotPoint(fxi);
+            }
         }
         else if (!attr.isEmpty())
             for (quint32 f : st->lookMisses(t, attr))
@@ -214,19 +232,97 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
     const int total = int(fixtures.count());
     QString count = heads > total ? tr("%1 fixtures, %2 heads").arg(total).arg(heads)
                                   : total == 1 ? tr("1 fixture") : tr("%1 fixtures").arg(total);
+    QString on = names.join(QStringLiteral(" + "));
     if (!misses.isEmpty())
     {
-        Target missed;
-        missed.fixtures = misses;
-        const QString what = spins ? tr("no free rotation")
-                             : attr == KeyPosition ? tr("no pan/tilt")
-                             : attr == KeyColour ? tr("no colour")
-                             : attr == KeyBeam ? tr("no beam") : tr("no %1").arg(keyLabel(attr).toLower());
-        count = tr("%1 of %2 fixtures (%3 %4 %5)")
-                .arg(total - misses.count()).arg(total)
-                .arg(st->targetLabel(missed), misses.count() == 1 ? tr("has") : tr("have"), what);
+        Target whole;
+        for (const Target &t : targets)
+        {
+            whole.sets << t.sets;
+            whole.groups << t.groups;
+            whole.fixtures << t.fixtures;
+        }
+        QList<quint32> runs;
+        for (quint32 f : fixtures)
+            if (!misses.contains(f))
+                runs << f;
+        const bool one = misses.count() == 1;
+        QString who = st->partLabel(whole, misses);
+        if (who.isEmpty())
+            who = one ? tr("the other one") : tr("the other %1").arg(misses.count());
+        const QString some = runs.isEmpty() ? QString() : st->partLabel(whole, runs);
+        /* A movement on lights that can't move: they stay in the look, so
+           say that, not only what they lack. Only where moving is all it
+           does; one that also fades or colours them still does that. */
+        QString what;
+        if (fixed)          // Catch: what can point is what it catches
+            what = (onlyMovers ? tr("%1 can point: caught, not catching") : tr("not %1")).arg(who);
+        else if (attr == KeyPosition && !spins && !runs.isEmpty())
+        {
+            bool moveOnly = true;
+            for (const QString &type : fixtureTypes)
+                for (const char *also : { "rgb", "rgbw", "color", "colorwheel", "dimmer", "strobe", "matrix" })
+                    moveOnly = moveOnly && type.compare(QLatin1String(also), Qt::CaseInsensitive) != 0;
+            what = moveOnly ? (one ? tr("%1 holds still and keeps the colour and level")
+                                   : tr("%1 hold still and keep the colour and level")).arg(who)
+                            : (one ? tr("%1 holds still") : tr("%1 hold still")).arg(who);
+        }
+        else
+            what = QStringLiteral("%1 %2 %3").arg(who, one ? tr("has") : tr("have"),
+                                                  spins ? tr("no free rotation")
+                                                  : attr == KeyPosition ? tr("no pan/tilt")
+                                                  : attr == KeyColour ? tr("no colour")
+                                                  : isEffectKey(attr) ? tr("no beam")
+                                                                      : tr("no %1").arg(keyLabel(attr).toLower()));
+        if (some.isEmpty())
+            count = tr("%1 of %2 fixtures (%3)").arg(runs.count()).arg(total).arg(what);
+        else
+        {
+            on = some;
+            count = runs.count() == 1 ? tr("1 fixture (%1)").arg(what)
+                                      : tr("%1 fixtures (%2)").arg(runs.count()).arg(what);
+        }
     }
-    return QStringLiteral("%1 · %2").arg(names.join(QStringLiteral(" + ")), count);
+    // Catch goes by the plot: a light with no place on it stays as if nothing came near.
+    if (fixed && doc->monitorProperties() != nullptr)
+    {
+        Target loose;
+        for (quint32 f : fixtures)
+            if (!misses.contains(f) && !doc->monitorProperties()->containsFixture(f))
+                loose.fixtures << f;
+        if (!loose.fixtures.isEmpty())
+            count += loose.fixtures.count() == 1
+                     ? tr(" · %1 is not on the plot, so it never catches").arg(st->targetLabel(loose))
+                     : tr(" · %1 are not on the plot, so they never catch").arg(st->targetLabel(loose));
+    }
+    return QStringLiteral("%1 · %2").arg(on, count);
+}
+
+/** A row for the layer's Aim target, by its effect's own words (@p r's
+ *  label and noTarget): the layer page picks one there ("startsFrom"). */
+static void aimTargetRow(Doc *doc, const ResolvedLayer &layer, EffectRows::Row &r)
+{
+    r.id = QStringLiteral("startsFrom");
+    const ResolvedValue pos = layer.values.value(KeyPosition);
+    const QLCPalette *aim = nullptr;
+    for (quint32 pid : pos.look.none ? QList<quint32>() : pos.look.palettes)
+        if (const QLCPalette *a = doc->palette(pid))
+            if (a->type() == QLCPalette::Aim)
+                aim = a;
+    const MonitorProperties *mp = doc->monitorProperties();
+    const StageTarget *at = aim == nullptr || mp == nullptr ? nullptr : mp->stageTarget(aim->stageTargetId());
+    if (at != nullptr)
+    {
+        r.targetId = at->id();
+        r.text = at->name();
+        r.origin = pos.origin == Origin::Own ? QString() : EffectRows::tr("the layer's Aim");
+    }
+    else
+    {
+        r.text = r.noTarget;
+        r.origin = EffectRows::tr("no Aim look");
+    }
+    r.inherited = !r.origin.isEmpty();
 }
 
 QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, const QString &key,
@@ -288,28 +384,9 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
     if (EffectOrigin::scriptStartsFromTarget(p->scriptPath()))
     {
         Row r;
-        r.id = QStringLiteral("startsFrom");
         r.label = tr("Starts from");
-        const ResolvedValue pos = layer.values.value(KeyPosition);
-        const QLCPalette *aim = nullptr;
-        for (quint32 pid : pos.look.none ? QList<quint32>() : pos.look.palettes)
-            if (const QLCPalette *a = doc->palette(pid))
-                if (a->type() == QLCPalette::Aim)
-                    aim = a;
-        const MonitorProperties *mp = doc->monitorProperties();
-        const StageTarget *at = aim == nullptr || mp == nullptr ? nullptr : mp->stageTarget(aim->stageTargetId());
-        if (at != nullptr)
-        {
-            r.targetId = at->id();
-            r.text = at->name();
-            r.origin = pos.origin == Origin::Own ? QString() : tr("the layer's Aim");
-        }
-        else
-        {
-            r.text = tr("Centre stage");
-            r.origin = tr("no Aim look");
-        }
-        r.inherited = !r.origin.isEmpty();
+        r.noTarget = tr("Centre stage");
+        aimTargetRow(doc, layer, r);
         r.tip = tr("The point it spreads out from: the head nearest it goes first. It is the layer's Aim look "
                    "(a target from Lighting Studio); with none it starts at centre stage. Pick a target here "
                    "and the layer is aimed there (heads with no pan/tilt only use it as the starting point).");
@@ -482,6 +559,20 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
             r.tip = r.inactive + QStringLiteral("\n") + r.tip;
         r.editable = true;
         out << r;
+
+        // Catch, following a person: who, right under that.
+        if (pd.name == LightCatch::sourceKey() && EffectOrigin::scriptCatches(p->scriptPath())
+            && int(std::lround(r.value)) == LightCatch::Person)
+        {
+            Row who;
+            who.label = tr("Person");
+            who.noTarget = tr("Nobody");
+            aimTargetRow(doc, layer, who);
+            who.tip = tr("Who the lights come up for: the layer's Aim look (a target from Lighting Studio, one a "
+                         "follow spot moves too). With nobody picked nothing is caught. The lights here cannot "
+                         "point, so picking one moves nothing.");
+            out << who;
+        }
 
         // Fire Spread's Front and Behind colours, right under its Colours
         // switch, whichever way it is set: no hunting for them.

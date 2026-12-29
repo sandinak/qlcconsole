@@ -46,8 +46,11 @@
 #include "scenevalue.h"
 
 #include "followspotframing.h"
+#include "lightcatch.h"
 #include "showclock.h"
+#include <memory>
 
+class StageBeams;
 class Doc;
 class Scene;
 class Fixture;
@@ -108,6 +111,16 @@ public:
 
     quint32 sceneId()         const { return m_sceneId; }
     quint32 effectPaletteId() const { return m_effectPaletteId; }
+
+    /** Where the moving lights' beams are, for an effect that reacts to them
+     *  (EffectScript::wantsCaught()): its runner's, shared by all it runs.
+     *  Without one (worked out off the stage) nothing is ever caught. */
+    void setStageBeams(StageBeams *stage) { m_stage = stage; }
+    /** It reacts to beams (see above). */
+    bool wantsBeams() const { return m_script.wantsCaught(); }
+    /** The moving lights of @p stage in the scenes it plays, whatever kind
+     *  of light the effect itself drives. */
+    QList<quint32> sceneMovers(StageBeams &stage) const;
 
     /** Re-bind a PARKED persistent instance to the scene that is adopting it.
      *  Everything else — the QJSEngine, the script's own state, the phase it had
@@ -211,6 +224,18 @@ public:
     /** The depth of a fixture's channel: depth(), or in a release that goes
      *  both ways, the up ramp's for a channel that goes up. */
     float depthFor(quint32 fixtureId, quint32 channel) const;
+    /** depthFor() of a write that is a share of the light's level (Catch's,
+     *  DmxWrite::multiply). The level fades by itself, so the share is not
+     *  part way on top of it -- part way it let the level through, and the
+     *  lights with no beam on them glowed as their cue came and went. As it
+     *  starts, from what each light showed (setBefore()): a dark one at
+     *  once, one that was up eased down from there. As it goes, a light
+     *  whose level goes with it keeps its share; one that stays up is eased
+     *  back to its level. */
+    float depthOfShare(const DmxWrite &w) const;
+    /** What each light was sent just before this started, by channel
+     *  (StageBeams::before()). */
+    void setBefore(const QHash<quint32, QByteArray> &values) { m_before = values; }
     bool isFadingOut() const   { return m_fadingOut; }
     bool fadeOutDone() const;
 
@@ -538,6 +563,7 @@ private:
     /** Whether the script may answer as numbers (on; a test turns it off
      *  to hold both forms of answer to the same DMX). */
     bool m_numberAnswers = true;
+    friend class LightCatch_Test;
     static bool isPackedAnswer(const QJSValue &answer);
 
     QList<DmxWrite> parseIntents(const QJSValue &intents,
@@ -620,6 +646,9 @@ private:
        by fixture and mode, for the type "floor": the same walk of every
        channel, kept the same way. Where it stands is asked each time. */
     mutable QHash<quint32, QPair<const void *, bool>> m_floorCandidate;
+    /** Which can catch a beam (LightCatch::catches()), for the type "fixed",
+     *  kept the same way with what the show says the light is. */
+    mutable QHash<quint32, QPair<const void *, bool>> m_canCatch;
     mutable QStringList m_typesLower;       //!< fixtureTypes(), lowered once
     mutable bool m_typesLowerBuilt = false;
     /* A colour wheel's slots (ColourMix::wheels()), by fixture and the mode
@@ -693,6 +722,12 @@ private:
     QVector3D        m_floorSubject;
     int              m_floorMode = -1;
     double           m_floorRadius = -1.0;
+    /** EffectScript::wantsCaught(): the runner's beams, what the cells catch
+     *  of them, and when it was last asked (nowMs(); -1: not yet). */
+    void addCaught(QJSValue &inputs, const QList<EffectCell> &cells);
+    StageBeams      *m_stage = nullptr;
+    std::unique_ptr<LightCatch> m_catch;
+    qint64           m_caughtMs = -1;
     mutable double   m_startBeat = 0;
     /** Own speed: the effect's time, run at its "__ownRate" (×1 = as
      *  made). Summed tick by tick so a rate change never jumps the
@@ -810,6 +845,7 @@ private:
     bool             m_splitRelease = false;
     uint             m_depthUpMs = 0;
     QSet<quint64>    m_upKeys;
+    QHash<quint32, QByteArray> m_before;    //!< setBefore()
     QHash<quint64, PaletteFade> m_letGoOn;  //!< letGoOn(), in a split release
     uint             m_letGoMs = 0;         //!< ...till the last of them is over
     float rampDepth(uint ms) const;

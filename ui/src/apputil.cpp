@@ -114,7 +114,14 @@ QIcon AppUtil::applicationIcon(const QString &name)
 void AppUtil::setApplicationIdentity(const QString &name)
 {
     QGuiApplication::setDesktopFileName(name);
-#if !defined(Q_OS_MACOS)
+#if defined(Q_OS_MACOS)
+    /* The Dock takes the bundle's icon: right for qlcconsole, and the same
+       one for the Fixture Editor, which runs from inside that bundle. A
+       program with a Dock picture of its own puts it up here. */
+    const QString dock = QStringLiteral(":/dockicon/%1.png").arg(name);
+    if (QFile::exists(dock))
+        QApplication::setWindowIcon(QIcon(dock));
+#else
     QApplication::setWindowIcon(applicationIcon(name));
 #endif
 }
@@ -1926,7 +1933,7 @@ void AppUtil::updateShowEmbeddingStatus(Doc *doc)
         foreach (const ShowEmbedding::Item &it, e->differences())
         {
             items << QStringLiteral("%1 — %2").arg(it.displayName(),
-                                                   ShowEmbedding::newerText(e->newer(it)));
+                                                   e->newerText(it));
             keys << it.key();
         }
         if (items.isEmpty())

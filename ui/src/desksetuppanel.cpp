@@ -157,7 +157,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
                                                   "hold, arm, kill and lockout: never GO's, Back's, a STOP's or each other's "
                                                   "control, never a computer key; Hold and Arm only on a "
                                                   "plugged-in device, not the network. Lost (unplugged), every "
-                                                  "hazard is disarmed. Who spots what is the show's: Show "
+                                                  "hazard is disarmed. Who spots what is the show's: "
                                                   "Settings ▸ Hazards.").toHtmlEscaped()),
                                       host);
             m_hazardHead->setObjectName(QStringLiteral("deskHazardHead"));
