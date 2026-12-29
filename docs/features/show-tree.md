@@ -3038,6 +3038,7 @@ name by its number is another.
 | `cd Thriller` | To it from anywhere, if only one place has that name. If two have, it says both paths and stays where it is |
 | `cd 1` | In a list: to its song 1. In a song, or a cue of it: to that song's cue 1, as `cue 1` does (no such cue: to song 1) |
 | `cd 1.0.2` · `cd 2 thru 4` | To that cue, or those |
+| `cd Verse` | To the cue of that name: this song's, else this list's, else any. A song or a list called that comes first; two cues of the name in one place, and it says both |
 | `cd Towers` · `cd H1` | In a cue: to its layer on the Towers, to its hit |
 | `cd ..` · `cd ../..` · `..` | One up, from a cue to its song; two up |
 | `cd /` · `cd /Fall` | To the top; from the top down |
@@ -3053,8 +3054,9 @@ cues, a cue its layers and hits. On a cue, the **Layers** line on its page
 opens too, for that cue only: the next cue's is as you left it. `open` is the
 same word written out, and either takes a name, a number or a path. **`close`**
 shuts it again; on a layer it shuts the layer's cue, and `close Thriller` in a
-cue of Thriller leaves the song selected. They only show and hide rows:
-nothing on stage changes.
+cue of Thriller leaves the song selected. They only show and hide rows. Going
+to another cue, `. 1.0.2`, selects it, so in Design the preview follows as
+with a click; after **STOP ALL** the stage stays off.
 
 `ls` lists what is there with links to click (the sets of a production, the
 songs of a set, the cues of a song, a cue's layers and what each plays),

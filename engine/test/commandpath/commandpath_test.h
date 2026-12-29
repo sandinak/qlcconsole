@@ -100,6 +100,7 @@ private:
     QString cueHere() const;
     quint32 cueOf(const QString &number) const;
     /** A new layer of cue @a number on @a group. */
+    void nameCues();
     quint32 layerOn(const QString &number, const QString &group, const QString &name = QString());
     /** The place alone, with no cue. */
     QString placeHere() const { return m_cmd->path(m_cmd->dirOf(m_ctx).place()); }

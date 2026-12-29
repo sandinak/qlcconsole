@@ -283,12 +283,18 @@ public:
      *  hits that are its own; of a cue its layers, sub-cues and hits.
      *  @a everySong: of a list, the cues of its songs too. */
     QList<Dir> rowsIn(const Dir &dir, bool everySong = false) const;
+    /** The cues in @a in, sub-cues too and no hits: of a song, of a list with
+     *  its songs, of every list there. Of a cue, its sub-cues. */
+    QList<Dir> cuesIn(const Dir &in) const;
     /** Where @a path goes from @a from: names split by '/', ".." for the
      *  one above, a '/' first for the top. A name that isn't in @a from is
      *  looked for beside it, then further up (a song from another song). A
-     *  cue is named by its number, as `cue` reads it there.
+     *  cue goes by its number, as `cue` reads it there, or by its name where
+     *  no place is called that: this song's, else this list's, else any.
      *  False: none, or several; @a why says so, and @a fix (when given) is the
-     *  path that was probably meant. */
+     *  path that was probably meant. With @a nothing (true: nothing is called
+     *  that) a cue's name counts only down a path: the caller looks for the
+     *  others itself, as a copy does. */
     bool findDir(const QString &path, const Dir &from, Dir *dir, QString *why, QString *fix = nullptr,
                  bool *nothing = nullptr) const;
 

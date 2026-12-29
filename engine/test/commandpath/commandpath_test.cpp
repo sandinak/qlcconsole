@@ -108,6 +108,15 @@ QString CommandPath_Test::cueHere() const
     return l == nullptr ? QString() : m_st->cueNumber(*l, l->indexOf(m_ctx.cue));
 }
 
+/* Thriller: Verse, Chorus and one called as a song is; AC/DC: another Chorus. */
+void CommandPath_Test::nameCues()
+{
+    const QList<QPair<QString, QString>> names { { "1.0.2", "Verse" }, { "1.1.3", "Chorus" }, { "1.2.5", "Preshow" },
+                                                 { "2.0.1", "Big Finish" }, { "2.0.7", "Chorus" } };
+    for (const auto &n : names)
+        QVERIFY(m_st->renameNode(cueOf(n.first), n.second));
+}
+
 quint32 CommandPath_Test::layerOn(const QString &number, const QString &group, const QString &name)
 {
     Target t;
@@ -300,6 +309,20 @@ void CommandPath_Test::cdGoesToACue_data()
     QTest::newRow("a list's hit") << set1 << "cd Clap" << set1 + "/Clap";
     QTest::newRow("up from a list's hit") << set1 + "/Clap" << "cd .." << set1;
     QTest::newRow("a show's hit") << "/Fall" << "cd Hits/Blackout" << "/Fall/Hits/Blackout";
+    // By its name: this song's, else this list's, else any. A place comes first.
+    QTest::newRow("a cue, by its name") << thriller << "cd verse" << cue;
+    QTest::newRow("a cue, by its name, from a cue") << thriller + "/1.2.5" << "cd Verse" << cue;
+    QTest::newRow("a cue, by its name, from a layer") << towers << "cd Big Finish" << acdc + "/2.0.1";
+    QTest::newRow("its own song's of two") << acdc << "cd Chorus" << acdc + "/2.0.7";
+    QTest::newRow("a cue, by its name, from the list") << set1 << "cd Verse" << cue;
+    QTest::newRow("from another production") << "/Spring/Songs" << "cd Verse" << cue;
+    QTest::newRow("from the top") << "/" << "cd Verse" << cue;
+    QTest::newRow("a cue, by its name, down a path") << "/" << "cd Fall/Set 1/Thriller/Chorus" << thriller + "/1.1.3";
+    QTest::newRow("in quotes") << set1 << "cd \"Big Finish\"" << acdc + "/2.0.1";
+    QTest::newRow("and on, to its layer") << set1 << "cd Verse/Towers" << towers;
+    QTest::newRow("a sub-cue, by its name") << thriller << "cd turn" << thriller + "/1.0.2.1";
+    QTest::newRow("the song, not a cue called that") << thriller << "cd Preshow" << "/Fall/Set 1/Preshow";
+    QTest::newRow("that cue, down a path") << set1 << "cd Thriller/Preshow" << thriller + "/1.2.5";
     QTest::newRow("home") << towers << "cd" << set1;
     QTest::newRow("here") << towers << "cd ." << towers;
 }
@@ -316,6 +339,7 @@ void CommandPath_Test::cdGoesToACue()
     m_st->addHit(HitScope::Cue, cueOf("2.0.1"), "Bang");
     m_st->addHit(HitScope::List, m_set1, "Clap");
     m_st->addHit(HitScope::Production, m_fall, "Blackout");
+    nameCues();
     at(from);
     const QStringList before = numbers();
     const Cmd::Result r = go(line);
@@ -397,6 +421,13 @@ void CommandPath_Test::aNameThatIsntThere_data()
     QTest::newRow("two cues it could be") << "/Fall/Set 1/Thriller" << "cd 3"
         << "3 could be 1.1.3 or 1.2.3 in Thriller: type 1.3 or 2.3. For song 3 type song 3." << "";
     QTest::newRow("another song's cue, down a path") << "/" << "cd /Fall/Set 1/Thriller/2.0.1" << "is called “2.0.1”" << "";
+    // Two cues of a name, in neither's song: both, to type one.
+    QTest::newRow("two cues of one name") << "/Fall/Set 1/Preshow" << "cd Chorus"
+        << "There are 2 called “Chorus”: type /Fall/Set 1/Thriller/1.1.3 or /Fall/Set 1/AC/DC/2.0.7." << "";
+    QTest::newRow("a cue's name begun") << "/Fall/Set 1/Thriller" << "cd Ver" << "is called “Ver”" << "cd Verse";
+    QTest::newRow("a slip in a cue's name") << "/Fall/Set 2" << "open Big Finsh" << "is called “Big Finsh”" << "open Big Finish";
+    QTest::newRow("another song's cue by name, down a path") << "/Fall/Set 1" << "cd AC/DC/Verse"
+        << "Nothing in /Fall/Set 1/AC/DC is called “Verse”" << "cd /Fall/Set 1/Thriller/1.0.2";
     QTest::newRow("a layer's slip") << "/Fall/Set 1/Thriller/1.0.2" << "cd Towrs" << "is called “Towrs”" << "cd Towers";
     // In a cue, only what is in it.
     QTest::newRow("no cue in a cue") << "/Fall/Set 1" << "cd 1.0.2/1.0.1" << "is called “1.0.1”" << "";
@@ -413,6 +444,7 @@ void CommandPath_Test::aNameThatIsntThere()
     QFETCH(QString, says);
     QFETCH(QString, fix);
     layerOn("1.0.2", "Towers");
+    nameCues();
     at(from);
     const Cmd::Result r = go(line);
     QVERIFY(!r.ok);
@@ -862,6 +894,16 @@ void CommandPath_Test::tabListsPlaces()
     // Anywhere, by its name.
     QCOMPARE(completed("cd thri"), QString("cd /Fall/Set 1/Thriller "));
     QCOMPARE(names("ls "), names("cd "));
+    // A cue by its name: its number goes in the line.
+    nameCues();
+    at("/Fall/Set 1/AC/DC");
+    QCOMPARE(completed("cd Ver"), QString("cd 1.0.2 "));
+    QCOMPARE(completed(". Ver"), QString(". 1.0.2 "));
+    QCOMPARE(names("cd Cho"), QStringList({ "2.0.7", "1.1.3" }));      // this song's first
+    QCOMPARE(completed("cd ../Thriller/Cho"), QString("cd ../Thriller/1.1.3 "));
+    QCOMPARE(completed("cd Pr"), QString("cd Pr"));                 // the song, and the cue called so
+    QCOMPARE(names("cd Pr").mid(0, 2), QStringList({ "Preshow", "1.2.5" }));
+    at("/");
     // What each is, and what Tab makes runs.
     const Cmd::Offer o = m_cmd->offer("cd Fall/Set 1/", m_ctx);
     QCOMPARE(o.choices.count(), 4);

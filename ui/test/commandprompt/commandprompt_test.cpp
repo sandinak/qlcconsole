@@ -550,6 +550,30 @@ void CommandPrompt_Test::openShowsACuesLayers()
     QVERIFY(!line->isChecked() && list->isHidden());
 }
 
+void CommandPrompt_Test::openAfterStopAllPlaysNothing()
+{
+    for (const char *line : { "cd 1.0.2", "Towers dimmer 50", "cd 2.0.1", "Towers dimmer 20" })
+        run(line);
+    // It goes to the cue, as a click does: Design previews that one.
+    run("open Zombies rise");
+    QCOMPARE(m_view->currentCueId(), cue("1.0.2"));
+    QCOMPARE(m_st->previewedCue(), cue("1.0.2"));
+    // Stopped, it only shows rows.
+    m_st->holdForStop();
+    for (const char *line : { "open 2.0.1", ".", "close", ". Zombies rise" })
+    {
+        run(line);
+        QVERIFY2(m_st->stopHeld(), line);
+        for (const Function *f : m_doc->functions())
+            QVERIFY2(!f->isRunning(), line);
+    }
+    QCOMPARE(m_view->currentCueId(), cue("1.0.2"));
+    // cd is a click on the row: on again.
+    run("cd 2.0.1");
+    QVERIFY(!m_st->stopHeld());
+    QCOMPARE(m_st->previewedCue(), cue("2.0.1"));
+}
+
 void CommandPrompt_Test::shots()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");

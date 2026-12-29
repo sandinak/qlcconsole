@@ -18122,7 +18122,13 @@ bool ShowTreeView::runCommand(const QString &line)
     if (r.fold != ShowTreeCommand::Result::AsItIs)
     {
         if (r.wentTo)
+        {
+            // They show rows: after Stop All, or Stop on the page, the stage
+            // stays off, as after an undo.
+            if (m_st->stopHeld() || m_previewStopped)
+                m_lastPickedCue = r.context.cues.isEmpty() ? r.context.cue : r.context.cues.first();
             selectPlace(r.context);
+        }
         foldPlace(r);
         return true;
     }

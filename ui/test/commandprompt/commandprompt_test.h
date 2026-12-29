@@ -57,6 +57,7 @@ private slots:
     void openShowsWhatIsBelow();
     /** A cue's layers, in the tree and on its page: for that cue only. */
     void openShowsACuesLayers();
+    void openAfterStopAllPlaysNothing();
     void shots();
 
 private:

@@ -585,6 +585,24 @@ bool ShowTreeCommand::cuesNumbered(const QString &typed, const Dir &from, Dir *d
     return false;
 }
 
+QList<Dir> ShowTreeCommand::cuesIn(const Dir &in) const
+{
+    QList<Dir> out;
+    if (!in.layers.isEmpty())
+        return out;
+    if (in.list == invalidId())
+    {
+        for (const Dir &d : dirsIn(in))
+            out += cuesIn(d);
+        return out;
+    }
+    out = in.cues.isEmpty() ? rowsIn(Dir { in.production, in.list }, true) : rowsIn(in);
+    out.removeIf([this, &in](const Dir &d) {
+        return !d.layers.isEmpty() || m_st->isLook(d.cues.first()) || (!in.song.isEmpty() && d.song != in.song);
+    });
+    return out;
+}
+
 bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QString *why, QString *fix,
                               bool *nothing) const
 {
@@ -598,11 +616,15 @@ bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QS
             out << m_st->hitNumber(d.cues.first());
         return out;
     };
-    // The rows that go by a name: cues go by their numbers (cuesNumbered()).
+    // The rows that go by a name before a cue does (see called()).
     auto namedRows = [this](const Dir &in) {
         QList<Dir> rows = rowsIn(in);
         rows.removeIf([this](const Dir &d) { return d.layers.isEmpty() && !m_st->isLook(d.cues.first()); });
         return rows;
+    };
+    // A cue's own name, where nothing else is called that.
+    const std::function<QStringList(const Dir &)> cueName = [this](const Dir &d) {
+        return QStringList { m_st->cue(d.cues.first())->name };
     };
     const QString text = path.trimmed();
     Dir at = from;
@@ -658,6 +680,7 @@ bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QS
             }
             return found;
         };
+        auto called = [&](const Dir &in) { return namedAt(text, i, cuesIn(in), cueName, &end); };
         QList<Dir> found = named(at);
         if (found.isEmpty() && at.list != invalidId())
             found = numbered(at);
@@ -671,6 +694,17 @@ bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QS
             found = namedAt(text, i, everyDir(this), names, &end);
         if (wander && found.isEmpty() && at.list == invalidId())
             found = numbered(at);
+        // A cue by its name, after every place that has it: this song's, else
+        // this list's, else any. (@a nothing: the caller looks for those.)
+        if (found.isEmpty() && !several && at.list != invalidId() && (!wander || nothing == nullptr))
+            found = called(at);
+        for (Dir up = at; wander && found.isEmpty() && !several && nothing == nullptr && !up.isTop(); )
+        {
+            up = dirAbove(up);
+            found = called(up);
+        }
+        if (wander && found.isEmpty() && !several && nothing == nullptr && at.isTop())
+            found = called(at);
         wander = false;
         if (found.count() == 1)
         {
@@ -689,8 +723,10 @@ bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QS
             for (const Dir &d : std::as_const(found))
                 if (!ways.contains(this->path(d)))
                     ways << this->path(d);
+            const int most = 4;             // a Verse in every song
             if (ways.count() > 1)
-                say = tr("There are %1 called “%2”: type %3.").arg(ways.count()).arg(name, ways.join(tr(" or ")));
+                say = (ways.count() > most ? tr("There are %1 called “%2”: type %3…") : tr("There are %1 called “%2”: type %3."))
+                          .arg(ways.count()).arg(name, ways.mid(0, most).join(tr(" or ")));
             else
                 say = tr("There are %1 called “%2” there: click the one you mean, or give one another name.")
                           .arg(found.count()).arg(name);
@@ -713,6 +749,9 @@ bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QS
                              : tr("Nothing in %1 is called “%2”. ls lists what there is.").arg(this->path(in), name);
             if (fix != nullptr)
             {
+                auto isCue = [this](const Dir &d) {
+                    return d.layers.isEmpty() && d.cues.count() == 1 && !m_st->isLook(d.cues.first());
+                };
                 // What it begins, or is a slip of: here first, then further up,
                 // then anywhere.
                 QList<QList<Dir>> places { dirsIn(in) + namedRows(in) };
@@ -722,6 +761,12 @@ bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QS
                     places << dirsIn(up) + namedRows(up);
                 }
                 places << everyDir(this);
+                if (nothing == nullptr)
+                {
+                    for (Dir up = in; !up.isTop(); up = dirAbove(up))
+                        places << cuesIn(up);
+                    places << cuesIn(Dir());
+                }
                 const QString typed = name.toLower();
                 const int slips = typed.length() >= 8 ? 2 : 1;
                 QList<Dir> close;
@@ -730,7 +775,7 @@ bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QS
                     if (!close.isEmpty() || typed.length() < 2)
                         break;
                     for (const Dir &d : place)
-                        for (const QString &n : dirNames(d))
+                        for (const QString &n : isCue(d) ? cueName(d) : dirNames(d))
                             if (!close.contains(d)
                                 && (n.toLower().startsWith(typed)
                                     || (typed.length() >= 3 && typoDistance(typed, n.toLower()) <= slips)))
@@ -740,7 +785,8 @@ bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QS
                 {
                     // Its name alone where that finds it, else the whole path.
                     Dir back;
-                    const QString shortly = text.left(i) + dirName(close.first()) + text.mid(i + int(name.length()));
+                    const QString last = isCue(close.first()) ? cueName(close.first()).first() : dirName(close.first());
+                    const QString shortly = text.left(i) + last + text.mid(i + int(name.length()));
                     *fix = findDir(shortly, from, &back, nullptr) ? shortly : this->path(close.first());
                 }
             }
@@ -1236,9 +1282,10 @@ QList<ShowTreeCommand::PathName> ShowTreeCommand::pathsFrom(const QString &typed
         p.more = !dirsIn(d).isEmpty();
         out << p;
     };
-    // Any cue of a list by its whole number: once one is begun, or clicked.
+    // Any cue of a list by its whole number: once that or its name is begun,
+    // or clicked.
     auto cuesOf = [&](const QString &before, const QString &begun, const Dir &in) {
-        if (in.list == invalidId() || m_st->isLooks(in.list) || !(everyCue || (!begun.isEmpty() && begun.at(0).isDigit())))
+        if (in.list == invalidId() || m_st->isLooks(in.list) || !(everyCue || !begun.isEmpty()))
             return;
         for (const Dir &d : rowsIn(Dir { in.production, in.list }, true))
             add(before, d);
