@@ -127,6 +127,7 @@
 #include "focuscallsdialog.h"
 #include "focusmenu.h"
 #include "showtreeview.h"
+#include "workbenchstack.h"
 #include "layersfold.h"
 #include "morefold.h"
 #include "rehearsal.h"
@@ -503,6 +504,18 @@ protected:
         return Qt::MoveAction | Qt::CopyAction | Qt::LinkAction;
     }
 
+    /* A merge that can't be made is never dropped (the drag just ends): said
+       once it has, where it was let go. */
+    void startDrag(Qt::DropActions actions) override
+    {
+        m_refused.clear();
+        QTreeWidget::startDrag(actions);
+        const QString why = m_refused;
+        m_refused.clear();
+        if (!why.isEmpty() && viewport()->rect().contains(viewport()->mapFromGlobal(QCursor::pos())))
+            m_view->sayMergeRefused(why);
+    }
+
     void dragEnterEvent(QDragEnterEvent *e) override
     {
         e->acceptProposedAction();
@@ -519,6 +532,27 @@ protected:
             bool refused = false;
             QString hint;
             const QList<ShowTreeView::LayerRef> refs = ShowTreeView::layersFromMime(e->mimeData());
+            // Onto a layer's row, not between two: they merge, and it lights up.
+            quint32 onto = ShowTree::invalidId();
+            const QString merge = mergeAt(e->position().toPoint(), refs, copy, &cue, &onto, &refused);
+            m_refused = refused ? merge : QString();
+            if (!merge.isEmpty())
+            {
+                if (refused)
+                {
+                    e->ignore();
+                    clearMark();
+                }
+                else
+                {
+                    e->setDropAction(Qt::MoveAction);
+                    e->accept();
+                    markRow(itemAt(e->position().toPoint()));
+                }
+                if (m_hint != nullptr)
+                    m_hint->setText(merge);
+                return;
+            }
             if (layerPlaceAt(e->position().toPoint(), refs, &cue, &after))
                 hint = m_view->layerDropHint(refs, cue, after, copy, &refused);
             if (!hint.isEmpty() && !refused)
@@ -799,6 +833,24 @@ protected:
             const bool copy = e->modifiers() & Qt::AltModifier;
             quint32 after = ShowTree::invalidId();
             const QList<ShowTreeView::LayerRef> refs = ShowTreeView::layersFromMime(e->mimeData());
+            quint32 onto = ShowTree::invalidId();
+            bool refused = false;
+            const QString merge = mergeAt(e->position().toPoint(), refs, copy, &cue, &onto, &refused);
+            if (!merge.isEmpty())
+            {
+                if (!refused && m_view->dropLayersOnto(refs, cue, onto))
+                {
+                    e->setDropAction(Qt::CopyAction);
+                    e->accept();
+                }
+                else
+                {
+                    e->ignore();
+                    if (m_hint != nullptr && refused)
+                        m_hint->setText(merge);
+                }
+                return;
+            }
             if (layerPlaceAt(e->position().toPoint(), refs, &cue, &after, false)
                 && m_view->dropLayers(refs, cue, after, copy))
             {
@@ -970,6 +1022,21 @@ private:
         return item;
     }
 
+    /** Layers dropped at @a pos land on a layer's row, clear of its edges: what
+     *  that does (ShowTreeView::layerMergeHint()), and to which. */
+    QString mergeAt(const QPoint &pos, const QList<ShowTreeView::LayerRef> &refs, bool copy, quint32 *cue,
+                    quint32 *onto, bool *refused) const
+    {
+        const QTreeWidgetItem *item = itemAt(pos);
+        const int kind = item != nullptr ? item->data(0, ShowTreeView::KindRole).toInt() : -1;
+        if ((kind != ShowTreeView::LayerNode && kind != ShowTreeView::TrackedLayerNode)
+            || !WorkbenchStack::ontoRow(visualItemRect(item), pos.y()))
+            return QString();
+        *cue = item->data(0, ShowTreeView::CueRole).toUInt();
+        *onto = kind == ShowTreeView::LayerNode ? item->data(0, ShowTreeView::IdRole).toUInt() : ShowTree::invalidId();
+        return m_view->layerMergeHint(refs, *cue, *onto, copy, refused);
+    }
+
     /** Where layers dropped at @a pos go: the cue and the layer they follow
      *  (a row's upper half: before it; a cue row: the end of that cue).
      *  @a mark: the indicator is set too. */
@@ -1017,6 +1084,7 @@ private:
 
     QRect m_mark;
     bool m_markLine = false;
+    QString m_refused;          //!< why the merge under the pointer can't be made
 
     /** A cue dropped at @a pos goes after the row there (its lower half). */
     bool dropsAfter(const QPoint &pos) const
@@ -1512,6 +1580,8 @@ public:
     /** While a layer is dragged: where the line is that says where it lands
      *  (a height in the list; -1: none). */
     int dropLine() const { return m_line; }
+    /** The row a drop would go onto (lit), -1: none. */
+    int dropRow() const { return m_dropRow; }
 
     /** Where a drop at @a pos goes: the row's layer if it takes it, else the
      *  cue. False: neither takes it. */
@@ -1590,8 +1660,17 @@ protected:
             drag->setHotSpot(m_pressPos - r.topLeft());
         }
         m_pressed = ShowTree::invalidId();
-        // The drop makes the page again: nothing of it is touched after this.
+        m_refused.clear();
+        // The drop makes the page again: nothing of it is touched after this,
+        // but where nothing was dropped, as the merge can't be made.
+        const QPointer<CueLayerList> here(this);
         drag->exec(Qt::MoveAction | Qt::CopyAction, Qt::MoveAction);
+        if (here.isNull() || m_refused.isEmpty())
+            return;
+        const QString why = m_refused;
+        m_refused.clear();
+        if (viewport()->rect().contains(viewport()->mapFromGlobal(QCursor::pos())))
+            m_view->sayMergeRefused(why);
     }
     void mouseReleaseEvent(QMouseEvent *e) override
     {
@@ -1665,13 +1744,43 @@ protected:
         *y = lower ? at.bottom() + 1 : at.top();
         return true;
     }
+    /** Layers dropped at @a pos land on a row, clear of its edges: what that
+     *  does (ShowTreeView::layerMergeHint()), and to which. */
+    QString mergeAt(const QPoint &pos, const QList<ShowTreeView::LayerRef> &refs, bool copy, int *row, quint32 *onto,
+                    bool *refused) const
+    {
+        const QListWidgetItem *it = itemAt(pos);
+        *row = -1;
+        if (it == nullptr || !WorkbenchStack::ontoRow(visualItemRect(it), pos.y()))
+            return QString();
+        *onto = ownLayer(it);
+        if (*onto == ShowTree::invalidId() && targets.value(QListWidget::row(it)).isEmpty())
+            return QString();           // no layer's row
+        *row = QListWidget::row(it);
+        return m_view->layerMergeHint(refs, m_page->cue, *onto, copy, refused);
+    }
     void hoverLayers(QDropEvent *e)
     {
         const QList<ShowTreeView::LayerRef> refs = ShowTreeView::layersFromMime(e->mimeData());
         const bool copy = e->modifiers() & Qt::AltModifier;
         quint32 after = ShowTree::invalidId();
         int y = -1;
-        bool refused = true;
+        bool refused = false;
+        // Onto a layer's row, not between two: they merge, and it lights up.
+        int onRow = -1;
+        const QString merge = mergeAt(e->position().toPoint(), refs, copy, &onRow, &after, &refused);
+        m_refused = refused ? merge : QString();
+        if (!merge.isEmpty())
+        {
+            e->setDropAction(refused ? Qt::IgnoreAction : Qt::MoveAction);
+            e->accept();
+            showLine(-1);
+            showRow(refused ? -1 : onRow);
+            m_page->say(merge);
+            return;
+        }
+        showRow(-1);
+        refused = true;
         QString hint;
         if (layerPlace(e->position().toPoint(), refs, &after, &y))
             hint = m_view->layerDropHint(refs, m_page->cue, after, copy, &refused);
@@ -1749,8 +1858,21 @@ protected:
             const QList<ShowTreeView::LayerRef> refs = ShowTreeView::layersFromMime(e->mimeData());
             quint32 after = ShowTree::invalidId();
             int y = -1;
+            int onRow = -1;
+            bool refused = false;
+            const QString merge = mergeAt(e->position().toPoint(), refs, e->modifiers() & Qt::AltModifier, &onRow,
+                                          &after, &refused);
+            if (!merge.isEmpty())
+            {
+                clearDropRow();
+                m_page->say(refused ? merge : QString());
+                e->setDropAction(!refused && m_view->dropLayersOnto(refs, m_page->cue, after, true)
+                                 ? Qt::CopyAction : Qt::IgnoreAction);
+                e->accept();
+                return;
+            }
             const bool ok = layerPlace(e->position().toPoint(), refs, &after, &y);
-            showLine(-1);
+            clearDropRow();
             m_page->say(QString());
             if (ok && m_view->dropLayers(refs, m_page->cue, after, e->modifiers() & Qt::AltModifier, true))
                 e->setDropAction(Qt::CopyAction);
@@ -1825,6 +1947,7 @@ private:
     DropPage *m_page;
     int m_dropRow = -1;
     int m_line = -1;
+    QString m_refused;          //!< why the merge under the pointer can't be made
     quint32 m_pressed = ShowTree::invalidId();      //!< the own layer pressed, while the button is down
     QPoint m_pressPos;
 };
@@ -4022,7 +4145,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     }
 
     // Whatever resolves were kept are of the tree as it was: first to go.
-    connect(m_st, &ShowTreeController::changed, this, [this]() { m_buildResolved.clear(); });
+    connect(m_st, &ShowTreeController::changed, this, [this]() {
+        m_buildResolved.clear();
+        m_mergeTried = MergeTried();
+    });
     connect(m_st, &ShowTreeController::changed, this, &ShowTreeView::slotTreeChanged);
     connect(m_st, &ShowTreeController::edited, this, &ShowTreeView::noteEdit);
     connect(m_st, &ShowTreeController::changed, this, &ShowTreeView::clearTyped);
@@ -17709,6 +17835,11 @@ QRect ShowTreeView::dropIndicator() const
     return static_cast<ShowTreeWidget *>(m_tree)->dropMark();
 }
 
+int ShowTreeView::cueLayerDropRow() const
+{
+    return static_cast<const CueLayerList *>(m_cueLayers)->dropRow();
+}
+
 int ShowTreeView::cueLayerDropLine() const
 {
     return static_cast<const CueLayerList *>(m_cueLayers)->dropLine();
@@ -17858,6 +17989,78 @@ bool ShowTreeView::dropLayers(const QList<LayerRef> &refs, quint32 cueId, quint3
         selectLayers(cueId, made);
     m_hint->setText(layerNote(made.count(), cueId, copy));
     return true;
+}
+
+QString ShowTreeView::layerMergeHint(const QList<LayerRef> &refs, quint32 cueId, quint32 onto, bool copy,
+                                     bool *refused) const
+{
+    *refused = false;
+    const Cue *c = m_st->cue(cueId);
+    if (copy || c == nullptr || refs.isEmpty())
+        return QString();
+    auto named = [this](const Layer &l) { return !l.name.isEmpty() ? l.name : m_st->targetLabel(l.target); };
+    QList<quint32> ids;
+    QStringList names;
+    for (const LayerRef &ref : refs)
+    {
+        const Layer *l = ref.first == cueId ? c->layer(ref.second) : nullptr;
+        if (l == nullptr || ref.second == onto)
+            return QString();
+        ids << ref.second;
+        names << named(*l);
+    }
+    const QString what = names.count() == 1 ? tr("“%1”").arg(names.first()) : tr("%1 layers").arg(names.count());
+    const Layer *to = c->layer(onto);
+    if (to == nullptr)
+    {
+        *refused = true;
+        return tr("%1 can't merge into a layer carried in from an earlier cue: set a value on that one here first")
+            .arg(what);
+    }
+    if (m_mergeTried.cue != cueId || m_mergeTried.ids != QList<quint32>({ onto }) + ids)
+    {
+        MergeTried t;
+        t.cue = cueId;
+        t.ids = QList<quint32>({ onto }) + ids;
+        t.ok = m_st->canMergeLayersInto(cueId, onto, ids, &t.why);
+        m_mergeTried = t;
+    }
+    *refused = !m_mergeTried.ok;
+    return m_mergeTried.ok ? tr("Merge %1 into “%2”").arg(what, named(*to)) : m_mergeTried.why;
+}
+
+bool ShowTreeView::dropLayersOnto(const QList<LayerRef> &refs, quint32 cueId, quint32 onto, bool stayOnCue)
+{
+    bool refused = false;
+    const QString hint = layerMergeHint(refs, cueId, onto, false, &refused);
+    if (hint.isEmpty() || refused)
+        return false;
+    QList<quint32> ids;
+    for (const LayerRef &ref : refs)
+        ids << ref.second;
+    QString why;
+    const quint32 merged = m_st->mergeLayersInto(cueId, onto, ids, &why);
+    if (merged == invalidId())
+    {
+        m_hint->setText(why);
+        return false;
+    }
+    if (!stayOnCue)
+        selectLayers(cueId, { merged });
+    const Cue *c = m_st->cue(cueId);
+    const Layer *l = c == nullptr ? nullptr : c->layer(merged);
+    m_hint->setText(l == nullptr ? QString()
+                                 : tr("Merged into one layer: %1").arg(!l->name.isEmpty() ? l->name
+                                                                                       : m_st->targetLabel(l->target)));
+    return true;
+}
+
+void ShowTreeView::sayMergeRefused(const QString &why)
+{
+    m_hint->setText(why);
+    // Once the drag has ended, or it is put away with it.
+    const QPoint at = QCursor::pos();
+    QTimer::singleShot(100, this, [this, why, at]() { QToolTip::showText(at, why, this, QRect(), 8000); });
 }
 
 QString ShowTreeView::duplicateSettingKey()

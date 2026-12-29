@@ -18782,6 +18782,173 @@ void ShowTreeView_Test::theCuePagesLayersAreReorderedByDragging()
     QCOMPARE(st->undoSteps().count(), 0);
 }
 
+/* The owner, 2026-12-29: "just tried to drag a layer onto a layer .. the
+   reordering worked .. but dropping in a layer didn't hilight or combine
+   them". On a layer's row, clear of its edges, the row lights up and the two
+   merge, in the tree and in the cue page's list, one undo step; by an edge it
+   is still the order. A merge that can't be made says why, and moves nothing. */
+void ShowTreeView_Test::aLayerDroppedOntoALayerMerges()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    FixtureGroup *usts = group("USTs", 2, 2);
+    FixtureGroup *floor = group("Floor", 4, 1);
+    FixtureGroup *side = group("Side", 5, 1);
+    const quint32 full = dimmer(255, "Full");
+    const quint32 half = dimmer(127, "Half");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    QVERIFY(st->setTargetLook(c1, groupTarget(side->id()), st->lookForPalette(half)));
+    const quint32 lt = st->addLayer(c2, groupTarget(towers->id()));
+    const quint32 lu = st->addLayer(c2, groupTarget(usts->id()));
+    const quint32 lf = st->addLayer(c2, groupTarget(floor->id()));
+    QVERIFY(st->setLayerLook(c2, lt, st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c2, lu, st->lookForPalette(half)));
+    QVERIFY(st->setLayerLook(c2, lf, st->lookForPalette(full)));
+    st->clearUndo();
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QTreeWidget *tree = view.tree();
+    QLabel *hint = view.findChild<QLabel *>("stDropHint");
+    auto mimeOf = [c2](const QList<quint32> &layers) {
+        QMimeData *mime = new QMimeData();
+        QByteArray data;
+        QDataStream ds(&data, QIODevice::WriteOnly);
+        for (quint32 l : layers)
+            ds << c2 << l;
+        mime->setData(ShowTreeView::layerMimeType(), data);
+        return mime;
+    };
+    auto over = [](QWidget *vp, QMimeData *mime, const QPoint &at, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        QDragEnterEvent enter(dragPos(at), Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, mods);
+        QCoreApplication::sendEvent(vp, &enter);
+        QDragMoveEvent move(dragPos(at), Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, mods);
+        QCoreApplication::sendEvent(vp, &move);
+        return move.isAccepted() && move.dropAction() != Qt::IgnoreAction;
+    };
+    auto leave = [](QWidget *vp) {
+        QDragLeaveEvent e;
+        QCoreApplication::sendEvent(vp, &e);
+    };
+    auto shot = [&view](const char *name) {
+        const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!dir.isEmpty())
+            view.grab().save(QDir(dir).filePath(QString::fromLatin1(name)));
+    };
+
+    // In the tree. Floor over the middle of Towers: that row lights up.
+    QVERIFY(view.selectNode(c2));
+    for (QTreeWidgetItemIterator it(tree); *it; ++it)
+        (*it)->setExpanded(true);
+    auto treeRow = [&](quint32 layer) { return tree->visualItemRect(rowOf(tree, ShowTreeView::LayerNode, layer, c2)); };
+    {
+        QScopedPointer<QMimeData> mime(mimeOf({ lf }));
+        const QRect r = treeRow(lt);
+        QVERIFY(over(tree->viewport(), mime.data(), r.center()));
+        QCOMPARE(hint->text(), QString("Merge “Floor” into “Towers”"));
+        QCOMPARE(view.dropIndicator().top(), r.top());
+        QCOMPARE(view.dropIndicator().height(), r.height());
+        shot("merge-tree.png");
+        // By its top and bottom edge: a line, and the order.
+        QVERIFY(over(tree->viewport(), mime.data(), QPoint(r.center().x(), r.top() + 1)));
+        QCOMPARE(hint->text(), QString("Move “Floor” above “Towers”"));
+        QVERIFY(view.dropIndicator().height() <= 2);
+        QVERIFY(over(tree->viewport(), mime.data(), QPoint(r.center().x(), r.bottom() - 1)));
+        QCOMPARE(hint->text(), QString("Move “Floor” below “Towers”"));
+        QVERIFY(view.dropIndicator().height() <= 2);
+        // ⌥ copies it there, as before.
+        QVERIFY(over(tree->viewport(), mime.data(), r.center(), Qt::AltModifier));
+        QVERIFY2(hint->text().startsWith("Copy “Floor” into"), qPrintable(hint->text()));
+
+        // USTs is at another level: it can't, and says what they disagree on.
+        QVERIFY(!over(tree->viewport(), mime.data(), treeRow(lu).center()));
+        QVERIFY(view.dropIndicator().isNull());
+        QVERIFY2(hint->text().contains("Full") && hint->text().contains("Half"), qPrintable(hint->text()));
+        shot("refused-tree.png");
+        // Onto one carried in from cue One: not here.
+        QTreeWidgetItem *carried = nullptr;
+        for (QTreeWidgetItemIterator it(tree); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::TrackedLayerNode
+                && (*it)->data(0, ShowTreeView::CueRole).toUInt() == c2)
+                carried = *it;
+        QVERIFY(carried != nullptr);
+        QVERIFY(!over(tree->viewport(), mime.data(), tree->visualItemRect(carried).center()));
+        QVERIFY2(hint->text().contains("carried in"), qPrintable(hint->text()));
+        leave(tree->viewport());
+    }
+    // Let go there all the same: nothing moves.
+    dragAndDrop(tree->viewport(), treeRow(lu).center(), mimeOf({ lf }), hint);
+    QCOMPARE(layerTargets(st, c2, this), QStringList({ "Towers", "USTs", "Floor" }));
+    QCOMPARE(st->undoSteps().count(), 0);
+
+    // Dropped: one layer where Towers was, selected, one undo step.
+    dragAndDrop(tree->viewport(), treeRow(lt).center(), mimeOf({ lf }), hint);
+    QCOMPARE(st->cue(c2)->layers.count(), 2);
+    QCOMPARE(st->cue(c2)->layers.first().id, lt);
+    QCOMPARE(st->cue(c2)->layers.first().target.groups, QList<quint32>({ towers->id(), floor->id() }));
+    QCOMPARE(view.currentId(), lt);
+    QVERIFY(view.dropIndicator().isNull());
+    QVERIFY2(hint->text().startsWith("Merged into one layer"), qPrintable(hint->text()));
+    QCOMPARE(st->undoSteps().count(), 1);
+    QVERIFY(st->undo());
+    QCOMPARE(layerTargets(st, c2, this), QStringList({ "Towers", "USTs", "Floor" }));
+    st->clearUndo();
+
+    // The cue page's Layers list: the same.
+    QVERIFY(view.selectNode(c2));
+    QListWidget *rows = view.cueLayerList();
+    QVERIFY(clickCueTabOf(&view, rows));
+    auto rowAt = [rows](const QString &start) {
+        for (int i = 0; i < rows->count(); ++i)
+            if (rows->item(i)->text().startsWith(start))
+                return i;
+        return -1;
+    };
+    auto rowRect = [&](const QString &start) { return rows->visualItemRect(rows->item(rowAt(start))); };
+    QVERIFY(rowAt("Towers") >= 0 && rowAt("USTs") >= 0 && rowAt("Floor") >= 0 && rowAt("⤳ Side") >= 0);
+    {
+        QScopedPointer<QMimeData> mime(mimeOf({ lf }));
+        QVERIFY(over(rows->viewport(), mime.data(), rowRect("Towers").center()));
+        QCOMPARE(hint->text(), QString("Merge “Floor” into “Towers”"));
+        QCOMPARE(view.cueLayerDropRow(), rowAt("Towers"));
+        QCOMPARE(view.cueLayerDropLine(), -1);
+        QVERIFY(rows->item(rowAt("Towers"))->background().style() != Qt::NoBrush);
+        shot("merge-page.png");
+        // An edge: the line, and nothing lit.
+        QVERIFY(over(rows->viewport(), mime.data(), rowRect("Towers").topLeft() + QPoint(40, 1)));
+        QCOMPARE(view.cueLayerDropRow(), -1);
+        QCOMPARE(view.cueLayerDropLine(), rowRect("Towers").top());
+        QVERIFY(!over(rows->viewport(), mime.data(), rowRect("USTs").center()));
+        QCOMPARE(view.cueLayerDropRow(), -1);
+        QCOMPARE(view.cueLayerDropLine(), -1);
+        QVERIFY2(hint->text().contains("Full") && hint->text().contains("Half"), qPrintable(hint->text()));
+        QVERIFY(!over(rows->viewport(), mime.data(), rowRect("⤳ Side").center()));
+        QVERIFY2(hint->text().contains("carried in"), qPrintable(hint->text()));
+        leave(rows->viewport());
+        QCOMPARE(view.cueLayerDropRow(), -1);
+    }
+    dragAndDrop(rows->viewport(), rowRect("USTs").center(), mimeOf({ lf }), hint);
+    QCOMPARE(st->undoSteps().count(), 0);
+    dragAndDrop(rows->viewport(), rowRect("Towers").center(), mimeOf({ lf }), hint);
+    QCOMPARE(st->cue(c2)->layers.count(), 2);
+    QCOMPARE(st->cue(c2)->layers.first().target.groups, QList<quint32>({ towers->id(), floor->id() }));
+    QCOMPARE(view.currentKind(), ShowTreeView::CueNode);        // the cue stays open
+    QCOMPARE(view.currentId(), c2);
+    QCOMPARE(st->undoSteps().count(), 1);
+    QVERIFY(st->undo());
+    QCOMPARE(layerTargets(st, c2, this), QStringList({ "Towers", "USTs", "Floor" }));
+
+    // Two at once, once they agree.
+    QVERIFY(st->setLayerLook(c2, lu, st->lookForPalette(full)));
+    dragAndDrop(tree->viewport(), treeRow(lt).center(), mimeOf({ lu, lf }), hint);
+    QCOMPARE(st->cue(c2)->layers.count(), 1);
+    QCOMPARE(st->cue(c2)->layers.first().target.groups.count(), 3);
+}
+
 /* What a drag will land on lights up (the owner, 2026-12-27: "would be good
    to highlight the target when we get to it .. so we know what's happening"):
    groups, palettes and functions from the Library over a cue's or a layer's

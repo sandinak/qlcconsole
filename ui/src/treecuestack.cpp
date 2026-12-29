@@ -797,11 +797,46 @@ QString TreeCueStack::layerDropPlan(int layer, const QMimeData *mime) const
             return QStringLiteral("!") + tr("A layer carried in isn't moved: it isn't this cue's own.");
     if (layer >= 0 && layer < rs.size() && rs.at(layer).layerId == ShowTree::invalidId())
         return QStringLiteral("!") + tr("Drop above one of this cue's own layers.");
-    if (from.size() == 1 && (from.first() == layer || (layer < 0 && from.first() == rs.size() - 1)))
+    // The cue's own come first, then what is carried in: the bottom is its
+    // last own layer's place.
+    int end = rs.size();
+    while (end > 0 && rs.at(end - 1).layerId == ShowTree::invalidId())
+        --end;
+    if (from.size() == 1 && (from.first() == layer || from.first() == (layer < 0 ? end : layer) - 1))
         return QStringLiteral("!") + tr("Already there.");
     if (layer >= 0 && from.contains(layer))
         return QStringLiteral("!") + tr("Already there.");
     return layer >= 0 ? tr("Move above “%1”").arg(layers().at(layer).label) : tr("Move to the bottom (it plays last)");
+}
+
+/* Onto a layer's own row, not between two: merged into it, as in the tree. */
+QString TreeCueStack::mergePlanOn(int layer, const QMimeData *mime, bool copy) const
+{
+    const QList<Row> rs = rows();
+    if (m_view.isNull() || mime == nullptr || layer < 0 || layer >= rs.size())
+        return QString();
+    QList<ShowTreeView::LayerRef> refs;
+    for (int i : layerIndexes(mime))
+    {
+        if (i < 0 || i >= rs.size() || rs.at(i).layerId == ShowTree::invalidId())
+            return QString();
+        refs << qMakePair(m_cue, rs.at(i).layerId);
+    }
+    bool refused = false;
+    const QString hint = m_view->layerMergeHint(refs, m_cue, rs.at(layer).layerId, copy, &refused);
+    return refused ? QStringLiteral("!") + hint : hint;
+}
+
+bool TreeCueStack::mergeOn(int layer, const QMimeData *mime)
+{
+    const QString plan = mergePlanOn(layer, mime, false);
+    if (plan.isEmpty() || plan.startsWith(QLatin1Char('!')))
+        return false;
+    const QList<Row> rs = rows();
+    QList<ShowTreeView::LayerRef> refs;
+    for (int i : layerIndexes(mime))
+        refs << qMakePair(m_cue, rs.at(i).layerId);
+    return m_view->dropLayersOnto(refs, m_cue, rs.at(layer).layerId, /*stayOnCue*/ true);
 }
 
 bool TreeCueStack::dropLayerRows(int layer, const QMimeData *mime)
@@ -830,6 +865,8 @@ bool TreeCueStack::dropLayerRows(int layer, const QMimeData *mime)
         if (a < 0)
             continue;
         int to = layer < 0 ? int(now.size()) - 1 : at;
+        while (layer < 0 && to >= 0 && now.at(to).layerId == ShowTree::invalidId())
+            --to;                       // below its own, above what is carried in
         if (to < 0)
             continue;
         if (layer >= 0 && a < to)

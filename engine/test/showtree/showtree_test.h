@@ -220,6 +220,7 @@ private slots:
     void trackSpanCountsTheCuesSinceItWasSet();
     void releaseAndUntrackCommands();
     void mergeLayersKeepsTracking();
+    void mergingIntoALayerKeepsItsPlaceAndName();
     void aTypedValueReusesAPalette();
     void aNewPaletteIsNamedAsTheShowsAre();
 

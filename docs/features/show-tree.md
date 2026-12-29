@@ -759,6 +759,8 @@ Preshow (⌥: a layer for each group)"*.
 - **To change the order**, drag a layer up or down, in the tree or in
   the opened **Layers** on the cue page: a line shows where it goes. Where two layers set
   the same thing on the same light, the lower one wins. **⌥** makes a copy.
+- **To make two layers one**, drag a layer onto the middle of another: that
+  row lights up, and they [merge](#split-and-merge-layers).
 
 **Without dragging.** In the Library, **Return** (or a double-click) does
 what a drop on the tree's selection would:
@@ -795,7 +797,14 @@ it is set, the change carries on to the cues it tracks into.
 
   Both are greyed until two or more layers of **one** cue are selected (a
   grey ⤳ row or a layer of another cue in the selection greys them). The
-  merged layer is selected, and it is one undo step. Merge is **refused,
+  merged layer is selected, and it is one undo step.
+
+  Or **drag a layer onto another** of the same cue, in the tree, in the cue
+  page's **Layers** or in the Workbench: over the middle of a row it lights
+  up and the two merge; over its top or bottom edge a line shows, and the
+  layer goes there instead. The layer you drop on keeps its place and name.
+
+  Merge is **refused,
   with the reason**, rather than guessed, when:
   - they set an attribute differently (*"Towers sets Colour to Blue, USTs to
     Red"*);
@@ -2175,10 +2184,11 @@ them, and `copy Towers from 1.0.2` puts the layer in each. With two selected,
 (`copy to 1.0.5`) needs one cue selected, and says so.
 
 **Dragging a layer.** Press on a layer row and drag it: onto a **cue**, a
-sub-cue or a **hit** row it joins that cue, at the end; onto another **layer
-row** it lands before that row (the row's upper half) or after it (its lower
-half); a line between the rows, or a frame round the cue, shows where, and
-the line under the tree says what will happen. Hold **⌥** to copy instead of
+sub-cue or a **hit** row it joins that cue, at the end; to the top or bottom
+edge of another **layer row** it lands before or after that row, with a line
+to show where; onto the middle of a layer of its own cue the row lights up
+and the two [merge](#split-and-merge-layers). The line under the tree says
+what will happen, and why when they can't. Hold **⌥** to copy instead of
 move. Select several layers (⌘-click) to drag them together. Dropping a layer
 on a list or production does nothing. A click without moving only selects the
 row; the drag starts when you move past the system's drag distance. A move is
@@ -2816,8 +2826,9 @@ effect](effects.md#stack-a-movement-and-an-intensity-effect).
 
 In the docked Workbench, **drag a look's row onto another layer** to move
 it there (⌥ copies), one undo step; press and drag moves, ⇧/⌘-click
-selects several. **Drag a layer row** onto another of the cue's own layers
-to put it above that one (below the last: it plays last); moving a layer to
+selects several. **Drag a layer row** between the cue's own layers to change their order (below the
+last: it plays last), or onto one to
+[merge](#split-and-merge-layers) the two; moving a layer to
 another cue is the tree's drag, or Cut and Paste. **Renaming** (Return, F2) selects the cue's words, not
 its number: type to rename. A cue with no name yet opens with the cursor after
 its number and nothing selected. Backspace or click into the number to change
@@ -4634,7 +4645,7 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | **Return** / **F2** (in the tree) | Rename the row in place; Return keeps, Esc leaves it |
 | **⌘N** | New here: the next cue, or a production, cue list or hit, by what is selected ([New here](#new-here)) |
 | **⌘C** / **⌘X** / **⌘V** / **⌘D** (in the tree) | Copy cues or layers / cut layers / paste after (into) the selected cue, or after the selected layer (a cut moves) / duplicate |
-| Drag a layer row onto a cue, a hit or another layer row | Move it there (before a row in its upper half, after it in its lower); **⌥** copies |
+| Drag a layer row onto a cue, a hit or another layer row | Move it there (before or after a layer row, by the edge nearest); onto the middle of a layer of the same cue, merge the two; **⌥** copies |
 | **⌘R** | Replay: the cue selected, from the end of the cue before |
 | **⌘/** (in the tree), or the tick on a cue row | Skip the selected cues, or put them back ([Skipping cues](#skipping-cues)) |
 | **⌘↑** / **⌘↓** (in the tree) | Move the selected cues, or hits, up or down one place, in Design ([Reordering and numbering](#reordering-and-numbering)) |
