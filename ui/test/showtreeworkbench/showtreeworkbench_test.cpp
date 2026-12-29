@@ -46,6 +46,10 @@
 #include <QDoubleSpinBox>
 #include <QShortcut>
 #include <QtTest>
+#include <QElapsedTimer>
+#include <QThread>
+#include <atomic>
+#include <thread>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -2036,6 +2040,103 @@ void ShowTreeWorkbench_Test::theCameraTagSaysWhatIsOnView()
     OnView::setBlindView(false);
     chaser->stop(FunctionParent::master());
     m_doc->setMode(Doc::Design);
+}
+
+namespace
+{
+/** A function that is slow to stop: Function::stop() has dropped its parent, not
+ *  yet marked it stopped, and holds its lock until the tag is being asked. */
+class SlowToStop final : public Function
+{
+public:
+    explicit SlowToStop(Doc *doc) : Function(doc, Function::Undefined) {}
+    Function *createCopy(Doc *, bool) override { return nullptr; }
+    std::atomic<bool> stopping{false};
+    std::atomic<bool> looking{false};
+
+protected:
+    void stopRequested() override
+    {
+        stopping = true;
+        QElapsedTimer t;
+        t.start();
+        while (!looking && t.elapsed() < 2000)
+            QThread::usleep(50);
+        QThread::msleep(5);     // the look is at this function by now
+    }
+};
+
+/** A function that ends by itself while the tag looks at it: as the tag asks
+ *  whether it is a Timeline's show (the cast asks metaObject()), after it
+ *  asked whether it was stopped. */
+class EndsAtALook final : public Function
+{
+public:
+    explicit EndsAtALook(Doc *doc) : Function(doc, Function::Undefined) {}
+    Function *createCopy(Doc *, bool) override { return nullptr; }
+    const QMetaObject *metaObject() const override
+    {
+        if (endNow)
+        {
+            endNow = false;
+            const_cast<EndsAtALook *>(this)->stop(FunctionParent(FunctionParent::Function, id()));
+        }
+        return Function::metaObject();
+    }
+    mutable bool endNow = false;
+};
+}
+
+/* A show stopping while the tag looks (train gate, 2026-12-29): the timer
+   thread stopped the show's scene between "is it stopped?" and "did a parent
+   start it?", and for one look the scene read as playing by itself. */
+void ShowTreeWorkbench_Test::theCameraTagNeverNamesAStoppingShowsChild()
+{
+    SlowToStop *wash = new SlowToStop(m_doc);
+    wash->setName("Wash");
+    QVERIFY(m_doc->addFunction(wash));
+    const FunctionParent parent(FunctionParent::Function, wash->id() + 1000);
+
+    for (int i = 0; i < 10; ++i)
+    {
+        wash->stopping = false;
+        wash->looking = false;
+        wash->start(m_doc->masterTimer(), parent);
+        settle(m_doc, 2);
+        QVERIFY(wash->isRunning());
+        QCOMPARE(OnView::now(m_doc).text(), QString("Nothing playing"));    // its parent's to name
+
+        std::thread timer([wash, parent]() { wash->stop(parent); });
+        while (!wash->stopping)
+            QThread::usleep(50);
+        wash->looking = true;
+        const QString seen = OnView::now(m_doc).text();
+        timer.join();
+        QCOMPARE(seen, QString("Nothing playing"));
+        settle(m_doc, 2);
+        QVERIFY(!wash->isRunning());
+    }
+}
+
+/* The same for a preview: one that ends by itself (a song, a Once effect)
+   let go of its preview while the tag looked, and read as LIVE. */
+void ShowTreeWorkbench_Test::theCameraTagNeverCallsAnEndingPreviewLive()
+{
+    EndsAtALook *strobe = new EndsAtALook(m_doc);
+    strobe->setName("Strobe");
+    QVERIFY(m_doc->addFunction(strobe));
+    strobe->start(m_doc->masterTimer(), FunctionParent::preview(1));
+    settle(m_doc, 2);
+    QVERIFY(strobe->isRunning());
+    QCOMPARE(OnView::now(m_doc).text(), QString("PREVIEW \u00b7 Strobe"));
+
+    strobe->endNow = true;
+    QCOMPARE(OnView::now(m_doc).text(), QString("PREVIEW \u00b7 Strobe"));
+    QVERIFY(!strobe->endNow);
+    QVERIFY(strobe->stopped());
+    QCOMPARE(OnView::now(m_doc).text(), QString("Nothing playing"));
+    settle(m_doc, 2);
+    QVERIFY(!strobe->isRunning());
 }
 
 /* STOP ALL in Design with a cue open in the Workbench (thread 2026-12-23):
