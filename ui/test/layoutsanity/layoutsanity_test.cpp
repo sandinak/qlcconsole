@@ -1733,12 +1733,17 @@ void LayoutSanity_Test::theShowTreePagesDontExplain()
     QVERIFY(tab(QStringLiteral("Show Tree")).make(m_app) != nullptr);
     ShowTreeView *view = ShowTreeView::instance();
     QVERIFY(view != nullptr);
-    const ShowTreeController *st = m_app->doc()->showTree();
+    ShowTreeController *st = m_app->doc()->showTree();
     m_app->resize(1440, 900);
     const ShowTreeView::CueTab oldTab = view->cueTab();
+    // A row picked selects its fixtures and plays its cue: put back what was
+    // selected, and nothing playing (the footer test reads both).
+    const QList<quint32> oldSelection = m_app->doc()->programmerSelection();
     auto cleanup = qScopeGuard([&]() {
         view->setCueMoreOpen(false);
         view->showCueTab(oldTab);
+        st->stopPreview();
+        m_app->doc()->setProgrammerSelection(oldSelection);
         m_app->resize(1280, 800);
         settle();
     });
