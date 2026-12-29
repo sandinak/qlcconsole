@@ -1744,9 +1744,11 @@ void LayoutSanity_Test::theCueReuseRowShots()
                     cue = c.id;
     QVERIFY(cue != ShowTree::invalidId());
     QVERIFY(view->selectNode(cue));
+    view->setCueMoreOpen(true);     // the Links row is under More Cue Settings
     const int oldTheme = m_app->theme();
     const QPalette light = QApplication::palette();
     auto cleanup = qScopeGuard([&]() {
+        view->setCueMoreOpen(false);
         QApplication::setPalette(light);
         m_app->setTheme(oldTheme);
         m_app->resize(1280, 800);
