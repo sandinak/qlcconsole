@@ -133,6 +133,7 @@ private slots:
     void theEditIsAllThatShowsOverARunningList();
     void theCameraTagSaysWhatIsOnView();
     void theCameraTagNeverNamesAStoppingShowsChild();
+    void theCameraTagNeverCallsAnEndingPreviewLive();
     void stopAllStaysStoppedUntilACueIsClicked_data();
     void stopAllStaysStoppedUntilACueIsClicked();
     void stopThenGoStaysOnTheCueInTheTree();

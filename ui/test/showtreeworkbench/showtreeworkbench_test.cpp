@@ -2065,6 +2065,26 @@ protected:
         QThread::msleep(5);     // the look is at this function by now
     }
 };
+
+/** A function that ends by itself while the tag looks at it: as the tag asks
+ *  whether it is a Timeline's show (the cast asks metaObject()), after it
+ *  asked whether it was stopped. */
+class EndsAtALook final : public Function
+{
+public:
+    explicit EndsAtALook(Doc *doc) : Function(doc, Function::Undefined) {}
+    Function *createCopy(Doc *, bool) override { return nullptr; }
+    const QMetaObject *metaObject() const override
+    {
+        if (endNow)
+        {
+            endNow = false;
+            const_cast<EndsAtALook *>(this)->stop(FunctionParent(FunctionParent::Function, id()));
+        }
+        return Function::metaObject();
+    }
+    mutable bool endNow = false;
+};
 }
 
 /* A show stopping while the tag looks (train gate, 2026-12-29): the timer
@@ -2096,6 +2116,27 @@ void ShowTreeWorkbench_Test::theCameraTagNeverNamesAStoppingShowsChild()
         settle(m_doc, 2);
         QVERIFY(!wash->isRunning());
     }
+}
+
+/* The same for a preview: one that ends by itself (a song, a Once effect)
+   let go of its preview while the tag looked, and read as LIVE. */
+void ShowTreeWorkbench_Test::theCameraTagNeverCallsAnEndingPreviewLive()
+{
+    EndsAtALook *strobe = new EndsAtALook(m_doc);
+    strobe->setName("Strobe");
+    QVERIFY(m_doc->addFunction(strobe));
+    strobe->start(m_doc->masterTimer(), FunctionParent::preview(1));
+    settle(m_doc, 2);
+    QVERIFY(strobe->isRunning());
+    QCOMPARE(OnView::now(m_doc).text(), QString("PREVIEW \u00b7 Strobe"));
+
+    strobe->endNow = true;
+    QCOMPARE(OnView::now(m_doc).text(), QString("PREVIEW \u00b7 Strobe"));
+    QVERIFY(!strobe->endNow);
+    QVERIFY(strobe->stopped());
+    QCOMPARE(OnView::now(m_doc).text(), QString("Nothing playing"));
+    settle(m_doc, 2);
+    QVERIFY(!strobe->isRunning());
 }
 
 /* STOP ALL in Design with a cue open in the Workbench (thread 2026-12-23):
