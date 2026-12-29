@@ -3274,8 +3274,10 @@ copied is still there to paste.
   help, then back to the tree. Where the screen offers Esc for something (*Did
   you mean …?*, a copy waiting for y or n), it does that first.
 
-In the command line, ⌘Z undoes your typing. Type `undo` to undo the tree
-(or the last palette change).
+In the command line, **⌘Z** undoes your typing. With nothing typed it undoes
+the last change to the tree or a palette, so you can take back what a command
+just did without leaving the line; the message says what went. **⇧⌘Z** puts
+it back. `undo` and `redo` typed do the same.
 
 ## Undo
 
@@ -4633,7 +4635,7 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | **Tab** / **⇧Tab** (in the command line) | List what can come next and complete the word; again, the next / the one before ([Tab completion](#tab-completion)) |
 | ↑ / ↓ (in the command line) | Earlier / later commands |
 | Enter (in the command line) | Run it |
-| ⌘Z / ⇧⌘Z | Undo / Redo the last change, to the tree or a palette (in the command line: type `undo`) |
+| ⌘Z / ⇧⌘Z | Undo / Redo the last change, to the tree or a palette (in the command line too, when nothing is typed in it) |
 | F1 | This guide |
 
 ## Limits and not yet

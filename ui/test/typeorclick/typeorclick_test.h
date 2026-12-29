@@ -73,6 +73,7 @@ private slots:
     void inBuildToo();
 
     void aShellsKeysInBothLines();
+    void undoInTheEmptyLineIsTheShows();
     void viAndWhatEscIsForOnTheScreen();
 
 private:

@@ -50,6 +50,7 @@ private slots:
     void controlPAndN();
     void controlRFindsAnEarlierLine();
     void theLineHasItsKeysBeforeTheWindow();
+    void undoInAnEmptyLineIsTheShows();
     void standardIsAnyTextField();
 
     void vi_data();

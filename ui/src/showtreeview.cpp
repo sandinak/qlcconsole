@@ -4009,10 +4009,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     connect(m_st, &ShowTreeController::replayAsked, this, &ShowTreeView::boardReplay);
     QShortcut *undo = new QShortcut(QKeySequence::Undo, this);
     undo->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(undo, &QShortcut::activated, this, &ShowTreeView::slotUndo);
+    connect(undo, &QShortcut::activated, this, [this]() { undoByKey(true); });
     QShortcut *redo = new QShortcut(QKeySequence::Redo, this);
     redo->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(redo, &QShortcut::activated, this, &ShowTreeView::slotRedo);
+    connect(redo, &QShortcut::activated, this, [this]() { undoByKey(false); });
     for (const QKeySequence &key : { QKeySequence(Qt::Key_Delete), QKeySequence(Qt::Key_Backspace) })
     {
         QShortcut *sc = new QShortcut(key, m_tree);
@@ -11472,6 +11472,31 @@ void ShowTreeView::slotRedo()
     updateButtons();
 }
 
+void ShowTreeView::undoByKey(bool undo)
+{
+    if (!m_command->hasFocus())
+    {
+        undo ? slotUndo() : slotRedo();
+        return;
+    }
+    // In the empty command line. A copy waiting for its y or n comes first.
+    if (m_commander->isAsking())
+        return;
+    // As typed there: the message says what went, not what ran before.
+    const QScopedValueRollback<bool> typing(m_inCommand, true);
+    clearTyped();
+    commitEffectSliders();
+    const QString what = undo ? m_st->sharedUndoText() : m_st->sharedRedoText();
+    ShowTreeCommand::Result r;
+    r.ok = undo ? m_st->undoShared() : m_st->redoShared();
+    if (r.ok)
+        r.message = (undo ? tr("Undid: %1") : tr("Redid: %1")).arg(what);
+    else
+        r.message = undo ? tr("Nothing to undo") : tr("Nothing to redo");
+    showResult(r);
+    updateButtons();
+}
+
 bool ShowTreeView::dropTargets(quint32 cueId, const QList<quint32> &groups, const QList<quint32> &fixtures,
                                bool separate, const QList<quint32> &sets)
 {
@@ -18177,8 +18202,9 @@ void ShowTreeView::slotCommandEntered()
     const QString line = m_command->text();
     const bool asks = line.trimmed().compare(QLatin1String("dup"), Qt::CaseInsensitive) == 0
                       && selectedCues().count() < 2 && duplicateWouldRestate(currentCueId());
+    // setText(), not clear(): what ran is no typing for ⌘Z to bring back.
     if ((asks ? runDuplicate(line) : runCommand(line)) || m_commander->isAsking())
-        m_command->clear();
+        m_command->setText(QString());
 }
 
 bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)

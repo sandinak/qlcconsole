@@ -139,8 +139,9 @@ BuildCommandBar::BuildCommandBar(Doc *doc, const Host &host, QWidget *parent)
     connect(m_clicks, &CommandClicks::typed, this, [this]() { setMessage(QString(), true); });
     connect(m_clicks, &CommandClicks::refused, this, [this](const QString &why) { setMessage(why, false); });
     connect(m_line, &QLineEdit::returnPressed, this, [this]() {
+        // setText(), not clear(): what ran is no typing for ⌘Z to bring back.
         if (runLine(m_line->text()))
-            m_line->clear();
+            m_line->setText(QString());
     });
 }
 
@@ -241,6 +242,14 @@ ShowTreeCommand::Context BuildCommandBar::context(ShowTreeCommand::BuildEdit *ed
     if (m_host.recentPalettes)
         ctx.recentPalettes = m_host.recentPalettes();
     return ctx;
+}
+
+void BuildCommandBar::sayUndone(bool undo, const QString &what)
+{
+    if (what.isEmpty())
+        setMessage(undo ? tr("Nothing to undo") : tr("Nothing to redo"), false);
+    else
+        setMessage((undo ? tr("Undid: %1") : tr("Redid: %1")).arg(what), true);
 }
 
 bool BuildCommandBar::runLine(const QString &line)
