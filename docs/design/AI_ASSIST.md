@@ -81,6 +81,11 @@ Read-only: `list_fixtures`, `list_functions`, `describe_function`, `find_conflic
   **never** in QSettings/plist.
 - Settings UI: one page with toggle, provider, endpoint, model, "Test connection", and a clear
   note when a cloud provider is selected that show context leaves the machine.
+- What is missing is said with the steps to put it right (`AiSetup`): not installed, not running,
+  model missing, no server, no key, key refused. The command line looks for a model on this
+  computer (its list of models; nothing about the show) as the line is gone to, and its hint
+  offers plain words only when the model isn't known to be missing. A server elsewhere is never
+  asked before a question. Nothing is installed or started unless the operator clicks it.
 
 ## 5a. Mode gating (Design vs Operate)
 

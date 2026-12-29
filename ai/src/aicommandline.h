@@ -50,7 +50,9 @@ class QLabel;
  * is always a question. The answer shows in the line's help pane with the
  * commands the assistant ran, each a link that puts it in the line (the
  * operator learns the syntax). The line's placeholder says when the
- * fallback is on. Esc cancels a question in flight.
+ * fallback is on, and not while the model is known not to be there
+ * (AiAssist::checkSetup(), as the line shows or takes the keys); a line
+ * asked then gets what is missing and the steps in the pane. Esc cancels a question in flight.
  *
  * A change the assistant proposes (P2) shows in the pane as a checklist --
  * each step its command-line text and a sentence, a link to leave it out
@@ -123,6 +125,10 @@ public:
      *  through the registry, one undo step (the Show Tree). */
     void setLineRunner(const std::function<bool(const QString &command)> &runner) { m_lineRunner = runner; }
 
+protected:
+    /** The line comes up or is gone to: is the model there? */
+    bool eventFilter(QObject *obj, QEvent *event) override;
+
 signals:
     /** A proposal was applied: where it leaves the selection. */
     void applied(const ShowTreeCommand::Result &result);
@@ -142,6 +148,8 @@ private:
     AiAssist *assist();
     void showAnswer(const AiAssist::Answer &answer);
     void showProposal();
+    /** The pane: what @a question needs set up first (AiSetup::steps()). */
+    void showSetup(const QString &question, const QString &steps);
     void proposalChanged();
     void setMessage(const QString &text, bool error);
     /** Ask @a question (a line for the assistant), the one in flight

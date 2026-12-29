@@ -19,6 +19,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QSignalBlocker>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLineEdit>
@@ -38,8 +39,8 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
 
     QVBoxLayout *v = new QVBoxLayout(this);
     QLabel *intro = new QLabel(tr("Ask questions about the show in plain words, from the Show Tree's command "
-                                  "line (? and the question). The assistant answers by asking the console "
-                                  "read-only questions; it changes nothing. Off by default; never in Operate."),
+                                  "line. It answers by asking the console, and a change it proposes waits "
+                                  "for you to apply it. Off by default; never in Operate."),
                                this);
     intro->setWordWrap(true);
     v->addWidget(intro);
@@ -105,6 +106,17 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
     testRow->addWidget(m_testResult, 1);
     v->addLayout(testRow);
 
+    m_setupSteps = new QLabel(this);
+    m_setupSteps->setObjectName("aiSetupSteps");
+    m_setupSteps->setWordWrap(true);
+    m_setupSteps->setTextInteractionFlags(Qt::TextBrowserInteraction | Qt::LinksAccessibleByKeyboard);
+    m_setupSteps->hide();
+    connect(m_setupSteps, &QLabel::linkActivated, this, [this](const QString &link) {
+        if (AiSetup::followLink(link) && link.startsWith(QLatin1String("ai:copy:")))
+            m_testResult->setText(tr("Copied: paste it in a terminal"));
+    });
+    v->addWidget(m_setupSteps);
+
     m_cloudNote = new QLabel(this);
     m_cloudNote->setObjectName("aiCloudNote");
     m_cloudNote->setWordWrap(true);
@@ -136,18 +148,29 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
         connect(mcp, &McpServer::stateChanged, this, &AiSettingsPage::updateMcpNote);
 
     connect(m_enabled, &QCheckBox::toggled, this, &AiSettingsPage::updateState);
+    // Queued: after Settings has saved the change.
+    connect(m_enabled, &QCheckBox::toggled, this, &AiSettingsPage::testQuietly, Qt::QueuedConnection);
     connect(m_provider, &QComboBox::currentIndexChanged, this, &AiSettingsPage::slotProviderChanged);
     connect(m_endpoint, &QLineEdit::textChanged, this, &AiSettingsPage::updateState);
+    connect(m_model, &QComboBox::activated, this, &AiSettingsPage::testQuietly, Qt::QueuedConnection);
     connect(m_test, &QPushButton::clicked, this, &AiSettingsPage::slotTest);
     if (AiAssist *ai = AiAssist::instance())
-        connect(ai, &AiAssist::connectionTested, this, [this](bool ok, const QStringList &models, const QString &msg) {
+        connect(ai, &AiAssist::connectionTested, this, [this](bool ok, const QStringList &models, const QString &msg,
+                                                               AiSetup::State setup) {
             m_testResult->setText(msg);
             m_testResult->setStyleSheet(ok ? QString() : QStringLiteral("QLabel { color: red; }"));
             const QString keep = m_model->currentText();
-            m_model->clear();
-            m_model->addItems(models);
-            m_model->setEditText(keep);
-            m_test->setEnabled(true);
+            {
+                // Filling the list picks nothing: the model stays the one
+                // that was set (each pick is saved as it is made).
+                const QSignalBlocker quiet(m_model);
+                m_model->clear();
+                m_model->addItems(models);
+                m_model->setCurrentIndex(m_model->findText(keep));
+                m_model->setEditText(keep);
+            }
+            m_test->setEnabled(m_enabled->isChecked());
+            setSetup(setup, models);
         });
     updateState();
 }
@@ -172,10 +195,47 @@ void AiSettingsPage::slotProviderChanged()
     // The endpoint follows the provider while it is the old one's default.
     if (m_endpoint->text().trimmed().isEmpty() || m_endpoint->text().trimmed() == AiSettings::defaultEndpoint(m_lastProvider))
         m_endpoint->setText(AiSettings::defaultEndpoint(p));
+    // So does the model: another provider hasn't the old one's.
+    if (m_model->currentText().trimmed().isEmpty() || m_model->currentText().trimmed() == AiSettings::defaultModel(m_lastProvider)
+        || !AiSettings::defaultModel(p).isEmpty())
+    {
+        const QSignalBlocker quiet(m_model);
+        m_model->clear();
+        m_model->setEditText(AiSettings::defaultModel(p));
+    }
     m_lastProvider = p;
     m_key->clear();
     m_keyEdited = false;
+    m_testResult->clear();
+    // Claude without a key: the steps to one, before anything is pressed.
+    setSetup(p == QLatin1String("anthropic") && AiKeychain::read(p).isEmpty() ? AiSetup::NoKey : AiSetup::Unknown);
     updateState();
+    testQuietly();
+}
+
+void AiSettingsPage::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    if (m_enabled->isChecked() && m_provider->currentData().toString() == QLatin1String("anthropic")
+        && m_key->text().isEmpty() && AiKeychain::read(QStringLiteral("anthropic")).isEmpty())
+        setSetup(AiSetup::NoKey);
+    testQuietly();
+}
+
+void AiSettingsPage::testQuietly()
+{
+    const AiSettings s = settings();
+    if (isVisible() && s.enabled && m_test->isEnabled() && !s.sendsOffMachine())
+        slotTest();
+}
+
+void AiSettingsPage::setSetup(AiSetup::State state, const QStringList &models)
+{
+    m_setup = state;
+    m_models = models;
+    const QString steps = m_enabled->isChecked() ? AiSetup::steps(state, settings(), models, true) : QString();
+    m_setupSteps->setText(steps);
+    m_setupSteps->setVisible(!steps.isEmpty());
 }
 
 void AiSettingsPage::updateState()
@@ -191,9 +251,14 @@ void AiSettingsPage::updateState()
     m_test->setEnabled(s.enabled);
     m_test->setToolTip(s.enabled ? tr("Ask the server which models it has.")
                                  : tr("Turn AI Assist on first: off, nothing is sent."));
-    if (s.sendsOffMachine())
+    m_setupSteps->setVisible(s.enabled && !m_setupSteps->text().isEmpty());
+    if (s.provider == QLatin1String("anthropic"))
+        m_cloudNote->setText(tr("Claude runs at Anthropic (%1): your questions and what the console answers them "
+                                "with (fixture names, addresses, cues) leave this computer. Use is billed to your "
+                                "API account.").arg(QUrl(s.endpoint).host()));
+    else if (s.sendsOffMachine())
         m_cloudNote->setText(tr("The model runs on another computer (%1): your questions and what the console "
-                                "answers them with -- fixture names, addresses, cues -- leave this one.")
+                                "answers them with (fixture names, addresses, cues) leave this one.")
                                  .arg(QUrl(s.endpoint).host()));
     else
         m_cloudNote->setText(tr("The model runs on this computer: nothing leaves it."));
@@ -215,6 +280,8 @@ void AiSettingsPage::updateMcpNote()
                        .arg(McpServer::clientCommand().toHtmlEscaped());
     if (const McpServer *mcp = McpServer::instance())
         text += QLatin1Char(' ') + mcp->statusText().toHtmlEscaped();
+    text += QLatin1Char(' ') + tr("What the tool asks goes to its own model: with Claude Code or Claude Desktop, to "
+                                  "Anthropic, on your Claude plan.");
     m_mcpNote->setText(text);
 }
 
@@ -225,6 +292,12 @@ void AiSettingsPage::slotTest()
     QString key = m_key->text();
     if (key.isEmpty() && s.provider != QLatin1String("ollama"))
         key = AiKeychain::read(s.provider);
+    if (s.provider == QLatin1String("anthropic") && key.isEmpty())
+    {
+        setSetup(AiSetup::NoKey);
+        m_testResult->setText(QString());
+        return;
+    }
     if (ai == nullptr || !ai->testConnection(s, key))
     {
         m_testResult->setText(tr("Can't test now (off, or in Operate)."));

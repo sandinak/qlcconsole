@@ -25,26 +25,86 @@ only you apply it. One undo takes the whole change back.
 
 ## Turning it on
 
-**Settings ▸ AI Assist** (this computer's, not the show's):
+**Settings ▸ AI Assist** (this computer's, not the show's): tick **Turn on
+AI Assist**, then pick who answers.
+
+| | What you need | What it costs | What leaves this computer |
+|---|---|---|---|
+| [A model on this computer](#a-model-on-this-computer-ollama) (Ollama) | A big download and a lot of memory | Nothing | Nothing |
+| [Claude](#claude) | An API key | Billed by use, apart from a Claude plan | Your questions, and what the console answers them with, to Anthropic |
+| [Another service or server](#another-service-or-server) | Its address, and its key if it wants one | As it charges | The same, to whoever runs it; nothing, if it runs here |
+| [Claude Code or Claude Desktop](#outside-ai-tools-mcp) | The app, signed in | Part of your Claude plan | What you ask it, and what the console answers, to Anthropic |
+
+*What the console answers with* is names and numbers: fixtures and their
+addresses, groups, cues. The show file itself is never sent.
+
+The first three answer in the command line. The last works the other way
+round: you ask in Claude, and it looks at the show that is open.
+
+### A model on this computer (Ollama)
+
+1. [Download Ollama](https://ollama.com/download), install it and open it.
+   It has to be running whenever you ask; on a Mac its icon is in the menu
+   bar.
+2. In a terminal, get the model: `ollama pull qwen3.6:35b-a3b-mtp-q4_K_M`.
+   It is a 23 GB download, and wants about 32 GB of memory.
+3. In **Settings ▸ AI Assist**, **Provider** is **Ollama**. Press **Test
+   connection**.
+
+For a smaller computer, pick a smaller model from
+[the ones that can call tools](https://ollama.com/search?c=tools) (AI Assist
+needs that), pull it, and choose it in **Model**. A smaller model
+misreads more.
+
+### Claude
+
+1. Sign in to the Claude Console and
+   [create an API key](https://platform.claude.com/keys/api-keys). It is
+   shown once: copy it.
+2. [Buy credits](https://platform.claude.com/spending/billing). The API is
+   billed by use, apart from a Claude plan.
+3. In **Settings ▸ AI Assist**, set **Provider** to **Claude (Anthropic,
+   cloud)**, paste the key in **API key**, and press **Test connection**.
+
+**Model** starts at Claude Opus 5.6 (`claude-opus-5-6`). Test connection
+lists the others; a smaller one, such as Claude Haiku 5.5, costs less
+([prices](https://platform.claude.com/docs/en/about-claude/pricing)).
+
+With a Claude plan and no key, use
+[Claude Code or Claude Desktop](#outside-ai-tools-mcp) on the show instead.
+
+### Another service or server
+
+Set **Provider** to **OpenAI-compatible server**: LM Studio, llama.cpp, vLLM
+and most local servers, and cloud services that offer the same. Put its
+address in **Endpoint** (without `/v1/chat/completions`), its key in **API
+key** if it wants one, press **Test connection** and pick a **Model** from
+the list. The model has to be able to call tools.
+
+### When something is missing
+
+The command line looks for a model on this computer as you go to it, and
+its hint offers plain words only when the model can answer. Type them
+anyway, and the pane above the line says what is missing and the steps to
+put it right, each with its link: Ollama not installed, installed but not
+running, running without the model, nothing at the address, no API key, or
+a key that was refused. **Settings ▸ AI Assist** shows the same steps.
+
+### The settings
 
 | Setting | What it does |
 |---|---|
 | **Turn on AI Assist** | Off by default. Off, nothing is made and nothing is sent anywhere. |
-| **Provider** | **Ollama** (a model on this computer or your network), an **OpenAI-compatible server** (LM Studio, llama.cpp, vLLM and most local servers) or **Anthropic** (cloud). |
+| **Provider** | Who answers: **Ollama**, an **OpenAI-compatible server** or **Claude (Anthropic, cloud)**. |
 | **Endpoint** | Where the model answers. Ollama on this computer: `http://localhost:11434`. |
-| **Model** | The model's name, as the server knows it. **Test connection** lists the ones it has; it uses what is on the page (no need to press OK first) and says "no answer within 10 s" rather than waiting. |
-| **API key** | Cloud providers only. Kept in the macOS keychain, never in the settings. On other systems set `QLC_AI_API_KEY` in the environment. |
+| **Model** | The model's name, as the server knows it. **Test connection** lists the ones it has; it uses what is on the page and says "no answer within 10 s" rather than waiting. |
+| **API key** | Not for Ollama. Kept in the macOS keychain, never in the settings. On other systems set `QLC_AI_API_KEY` in the environment. |
 | **Send with a question** | **A summary of the show** (fixture names, definitions and addresses, groups, counts) or **Nothing up front**. Never the show file. |
 | **Give up after** | Seconds to wait for an answer (60 by default). |
 | **Let AI tools on this computer use the show (MCP server)** | Off by default. Claude Code, Claude Desktop or a local agent can ask the console the same read-only questions; see [Outside AI tools (MCP)](#outside-ai-tools-mcp). |
 | **…and propose changes** | Off by default. A change an outside tool asks for waits in the command line for you to apply, like AI Assist's own. |
 
-When the model runs anywhere but this computer, the page says so in amber:
-your questions, and what the console answers them with (fixture names,
-addresses, cues), leave this computer.
-
-A good start is Ollama on the same Mac with a model that can call tools
-(for example `qwen3.6:35b-a3b-mtp-q4_K_M`, the default).
+When the model runs anywhere but this computer, the page says so in amber.
 
 ## Asking
 
@@ -73,7 +133,7 @@ first, here on this computer, to tell a **typo** from **plain words**:
 
 Plain words go to AI Assist only while it is on and the console is in
 Design. The line says when they will: its grey hint ends *or ask in plain
-words (AI Assist)*. Start the line with `?`, a space and your question to
+words (AI Assist)*, unless the model is known not to be there. Start the line with `?`, a space and your question to
 ask even when it could read as a command.
 
 **While it thinks**, the line shows it: a spinner turns at the end of the
@@ -103,8 +163,8 @@ it in the line: next time you can type it and skip the model.
 still the command line's own help.
 
 If the model can't be reached (Ollama not running, the wrong address), the
-line shows the command line's own error and why the model didn't answer.
-Type it again, or use **Test connection** once it is back.
+line shows the command line's own error and what is missing, and the pane
+has [the steps to put it right](#when-something-is-missing). Then ask again.
 
 ## Changes: proposed, then applied by you
 
@@ -291,6 +351,10 @@ through the Model Context Protocol (MCP). It gets the same operations AI
 Assist uses, with the same names, descriptions and arguments: list the
 fixtures, find address conflicts, describe a function, say why a fixture is
 on, and so on.
+
+It answers with its own model, on its own account: Claude Code and Claude
+Desktop use your Claude plan, and need no API key here. What they ask the
+console, and its answers, go to Anthropic with the rest of your chat.
 
 ### Turning it on
 
