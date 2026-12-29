@@ -125,7 +125,7 @@ where the layer lands (⌥ copies). A layer let go where it was is no change.
 > "all the stuff below the cue is superfluous I thin .. no one is gonna read
 > all that" (2026-12-29)
 
-The cue, hit and layer pages show names, values and what is wrong
+The Show Tree's pages show names, values and what is wrong
 ([UX-77](../dev/UX_RULES.md)). How it works is one step away:
 
 | Was on the page | Now |
@@ -137,6 +137,7 @@ The cue, hit and layer pages show names, values and what is wrong
 | Cue looks "(drop a palette here or on the cue)" | *none*, and its mouseover |
 | Tracking's "every layer is set here", "it starts from nothing" | The mouseovers of **Tracked in** and **Next cue receives** |
 | A hit's When "… it lives in …" | *While the production is current: in Spring Show* |
+| The paragraph on a cue list's, a song's, a production's and the Hits page: what Tracking means, how numbers make a song, what GO plays, what a hit is | An **ⓘ** beside the page's title. The page keeps the count: *12 cues*, *10 cues, 1.0.0 to 1.0.8*, *1 cue list · 5 hits*, and each hit with what fires it |
 
 What stays: every setting and control, the notes, a fault (*Definitions
 missing: Lanterns*, *Can't play: …*, a hazard with no spotter), where a value

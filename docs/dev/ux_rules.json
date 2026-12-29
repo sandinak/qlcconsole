@@ -1474,7 +1474,7 @@
     "checks": [
       "test:effectinstance_test::everyBundledParamHasAShortReadableLabel",
       "test:lookeditor_test::aParamReadsTheSameInTheLookEditorAndTheShowTree",
-      "test:layoutsanity_test::theCueAndLayerPagesDontExplain"
+      "test:layoutsanity_test::theShowTreePagesDontExplain"
     ],
     "enforced": true,
     "why": "2026-11-08: the Show Tree's followspot rows read \"On scene change: hold the last beam position, or snap to the bound followTarget\" and ran off the right edge, clipped; a combo showed \"lastPosition\". 2026-12-29, of the cue and layer pages: \"all the stuff below the cue is superfluous I thin .. no one is gonna read all that\".",

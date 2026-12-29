@@ -1112,6 +1112,10 @@ void ShowTreeView_Test::theLayerPageSaysOnlyWhatTheBarDoesNot()
     QVERIFY(view.selectNode(child, c1));
     QVERIFY(!title->isHidden());
     QCOMPARE(title->text(), QString("A child layer of Towers"));
+    // It can't be made reusable: no line for that, and no gap where it was.
+    QVERIFY(reuse->isHidden());
+    QVERIFY(view.selectNode(l1, c1));
+    QVERIFY(!reuse->isHidden());
 }
 
 void ShowTreeView_Test::layerRowsShowOwnAndInheritedValues()

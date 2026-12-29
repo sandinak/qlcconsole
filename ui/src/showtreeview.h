@@ -1635,6 +1635,11 @@ private:
     QString contextInfoText() const;
     /** The page bar's ⓘ, as the page is now. */
     void refreshPageInfo();
+    /** @p title as the first row of a page, with an ⓘ at its end for how the
+     *  page works: its tooltip, shown on a click too. Returns the ⓘ. */
+    QToolButton *addPageTitle(QFormLayout *form, QLabel *title, const QString &name);
+    static QString cuesText(int count);         //!< "1 cue", "12 cues"
+    static QString hitsText(int count);
     int contextEditingRole() const;
     /** The badge beside the cue in edit: "EDITING", and where it shows.
      *  BLIND only while Blind is on (OnView::blindOn()). */
@@ -1761,6 +1766,7 @@ private:
      *  header's switcher of the current production. */
     QWidget *m_prodPage = nullptr;
     QLabel *m_prodTitle = nullptr;
+    QToolButton *m_prodAbout = nullptr;     //!< the page's ⓘ: how it works, off the page (UX-77)
     QPushButton *m_prodCurrent = nullptr;
     QComboBox *m_prodMainList = nullptr;
     QComboBox *m_prodTimecode = nullptr;
@@ -1784,6 +1790,7 @@ public:
     class MoveInBlackButton *moveInBlackButton() const { return m_moveInBlack; }
 private:
     QLabel *m_listTitle;
+    QToolButton *m_listAbout = nullptr;
     QComboBox *m_listMode;
     QComboBox *m_listBase;
     QLabel *m_listInfo;
@@ -2364,6 +2371,7 @@ private:
     QLabel *m_listSectionHint = nullptr;
     QWidget *m_sectionPage = nullptr;
     QLabel *m_sectionTitle = nullptr;
+    QToolButton *m_sectionAbout = nullptr;
     QLineEdit *m_sectionName = nullptr;
     NoteEdit *m_sectionNote = nullptr;
     NoteEdit *m_listNote = nullptr;

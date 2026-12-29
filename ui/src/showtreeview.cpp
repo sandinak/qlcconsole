@@ -2775,7 +2775,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         QFont bold = m_listTitle->font();
         bold.setBold(true);
         m_listTitle->setFont(bold);
-        f->addRow(m_listTitle);
+        m_listAbout = addPageTitle(f, m_listTitle, QStringLiteral("stListAbout"));
         m_listMode = new QComboBox(m_listPage);
         m_listMode->setObjectName("stListMode");
         m_listMode->addItem(tr("Non-tracking"));
@@ -2942,7 +2942,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         QFont bold = m_prodTitle->font();
         bold.setBold(true);
         m_prodTitle->setFont(bold);
-        f->addRow(m_prodTitle);
+        m_prodAbout = addPageTitle(f, m_prodTitle, QStringLiteral("stProdAbout"));
         m_prodCurrent = new QPushButton(m_prodPage);
         m_prodCurrent->setObjectName("stProdCurrent");
         m_prodCurrent->setToolTip(tr("GO, the footer, show control and the Cue Runner play the current "
@@ -2970,6 +2970,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                 m_st->setProductionTimecode(currentId(), m_prodTimecode->itemData(index).toInt());
         });
         m_prodInfo = new QLabel(m_prodPage);
+        m_prodInfo->setObjectName("stProdInfo");
         m_prodInfo->setWordWrap(true);
         f->addRow(m_prodInfo);
     }
@@ -6662,6 +6663,35 @@ void ShowTreeView::revertCueTimes()
     m_inspectorUpdating = was;
 }
 
+QToolButton *ShowTreeView::addPageTitle(QFormLayout *form, QLabel *title, const QString &name)
+{
+    QWidget *row = new QWidget(title->parentWidget());
+    QHBoxLayout *h = new QHBoxLayout(row);
+    h->setContentsMargins(0, 0, 0, 0);
+    h->addWidget(title, 1);
+    QToolButton *about = new QToolButton(row);
+    about->setObjectName(name);
+    about->setText(QStringLiteral("ⓘ"));
+    about->setAutoRaise(true);
+    about->setAccessibleName(tr("How this works"));
+    connect(about, &QToolButton::clicked, about, [about]() {
+        QToolTip::showText(about->mapToGlobal(QPoint(0, about->height())), about->toolTip(), about);
+    });
+    h->addWidget(about, 0, Qt::AlignTop);
+    form->addRow(row);
+    return about;
+}
+
+QString ShowTreeView::cuesText(int count)
+{
+    return count == 1 ? tr("1 cue") : tr("%1 cues").arg(count);
+}
+
+QString ShowTreeView::hitsText(int count)
+{
+    return count == 1 ? tr("1 hit") : tr("%1 hits").arg(count);
+}
+
 void ShowTreeView::updateInspector()
 {
     // Q60: a time typed on the page goes to the cue it was typed for, not
@@ -6744,16 +6774,17 @@ void ShowTreeView::updateInspector()
                 m_listBase->addItem(m_st->cueLabel(*list, i), list->cues.at(i).id);
             m_listBase->setCurrentIndex(qMax(0, m_listBase->findData(list->baseCue)));
             const Chaser *c = qobject_cast<const Chaser *>(m_doc->function(list->chaser));
-            m_listInfo->setText(tr("%1 cues. Plays as the chaser \"%2\": pick it in a VC Cue List, "
-                                   "or GO it from the footer.").arg(list->cues.count())
-                                .arg(c == nullptr ? QString() : c->name())
+            // How many on the page; how it works on the ⓘ (UX-77).
+            m_listInfo->setText(cuesText(int(list->cues.count())));
+            QString about = tr("Plays as the chaser \"%1\": pick it in a VC Cue List, "
+                               "or GO it from the footer.").arg(c == nullptr ? QString() : c->name())
                                 + QStringLiteral("\n\n")
                                 + (list->mode == ListMode::Tracking
                                    ? tr("Tracking: a cue starts from the one before and changes only what it "
                                         "sets; values carried on show grey with where they came from. Block "
                                         "starts a cue from nothing, Cue-only keeps its changes to itself.")
                                    : tr("Non-tracking: every cue plays only its own layers and includes, as "
-                                        "a chaser does. Make it Tracking to carry values on.")));
+                                        "a chaser does. Make it Tracking to carry values on."));
             m_listConvert->setEnabled(mayConvert(list));
             // F4: Tidy Repeats where anything tracks; how many it would
             // look at, on the button's tip.
@@ -6774,13 +6805,15 @@ void ShowTreeView::updateInspector()
             m_listRestore->setVisible(list->inPlace);
             if (const Function *src = m_doc->function(list->source))
             {
-                QString from = list->inPlace
-                        ? tr("Imported in place from the chaser “%1”: it and what only it played are filed under "
-                             "%2 (editing them there doesn't change the list). Restore original puts them back.")
-                          .arg(src->name(), ShowTreeController::originalsFolder(src->name()))
-                        : tr("Imported from the chaser “%1”, which is still where it was.").arg(src->name());
-                m_listInfo->setText(m_listInfo->text() + QStringLiteral("\n\n") + from);
+                m_listInfo->setText(tr("%1 · imported from the chaser “%2”").arg(m_listInfo->text(), src->name()));
+                about += QStringLiteral("\n\n")
+                        + (list->inPlace
+                           ? tr("Imported in place from the chaser “%1”: it and what only it played are filed under "
+                                "%2 (editing them there doesn't change the list). Restore original puts them back.")
+                             .arg(src->name(), ShowTreeController::originalsFolder(src->name()))
+                           : tr("Imported from the chaser “%1”, which is still where it was.").arg(src->name()));
             }
+            m_listAbout->setToolTip(about);
             m_pages->setCurrentWidget(m_listScroll);
             m_inspectorUpdating = false;
             return;
@@ -6898,17 +6931,17 @@ void ShowTreeView::showProductionPage(quint32 productionId)
     }
     updateNumberingRows(productionId);
     const quint32 looks = m_st->looksSection(productionId);
-    m_prodInfo->setText(tr("%n cue list(s)", "", int(m_st->playableLists(productionId).count()))
+    const int lists = int(m_st->playableLists(productionId).count());
+    m_prodInfo->setText((lists == 1 ? tr("1 cue list") : tr("%1 cue lists").arg(lists))
                         + (looks == invalidId() ? QString()
-                           : tr(", %n hit(s)", "", int(m_st->looksIn(looks, QString()).count())))
-                        + QStringLiteral(".\n\n")
-                        + (single ? tr("GO, the footer, show control and the Cue Runner play its main list. "
+                           : QStringLiteral(" · ") + hitsText(int(m_st->looksIn(looks, QString()).count()))));
+    m_prodAbout->setToolTip(single ? tr("GO, the footer, show control and the Cue Runner play its main list. "
                                        "With a second production you choose which one plays.")
                            : current ? tr("Current: GO, the footer, show control and every Cue Runner following "
                                         "the current production play its main list.")
                                    : tr("Not current: its lists play only when picked (a VC Cue List, a Cue "
                                         "Runner set to one of them) or when it is made current. Undo is one "
-                                        "history for every production.")));
+                                        "history for every production."));
     m_pages->setCurrentWidget(m_prodPage);
 }
 
@@ -8070,9 +8103,9 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
 
     clearAttributeRows();
 
-    m_layerReuse->setVisible(own != nullptr);
-    if (own != nullptr)
-        m_layerReuse->setText(reuseLine(cue.id, own->id));
+    // Nothing to say on a child layer or in a reusable cue: no empty line.
+    m_layerReuse->setText(own == nullptr ? QString() : reuseLine(cue.id, own->id));
+    m_layerReuse->setVisible(!m_layerReuse->text().isEmpty());
     // The board's encoders follow the layer open here (BoardCueEdit).
     setBoardOpenLayer(rl == nullptr ? invalidId() : cue.id,
                       own != nullptr ? own->target : rl != nullptr ? rl->target : Target());
@@ -17345,10 +17378,9 @@ void ShowTreeView::showLooksPage(quint32 listId, const QString &folder, const Hi
         lines << QStringLiteral("• %1%2").arg(m_st->hitName(id),
                                              fired.isEmpty() ? QString() : QStringLiteral(" — ") + fired.join(QStringLiteral(", ")));
     }
-    m_listInfo->setText(tr("%n hit(s) here.", "", int(looks.count()))
-                        + (lines.isEmpty() ? QString() : QStringLiteral("\n") + lines.join(QLatin1Char('\n')))
-                        + QStringLiteral("\n\n")
-                        + tr("A hit is built like a cue -- layers, attribute rows, effects -- but never tracks: "
+    m_listInfo->setText(hitsText(int(looks.count()))
+                        + (lines.isEmpty() ? QString() : QStringLiteral("\n") + lines.join(QLatin1Char('\n'))));
+    m_listAbout->setToolTip(tr("A hit is built like a cue -- layers, attribute rows, effects -- but never tracks: "
                              "it plays only what it has. It plays from a VC button (Toggle or Flash), over "
                              "whatever runs: the highest intensity wins, the last started sets the rest. Make "
                              "VC page puts a button for each on the Virtual Console; + Hit adds one; drag hits "

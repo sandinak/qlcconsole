@@ -138,7 +138,8 @@ from the Library lands in the tree right beside it.
   and the **Hits** row over it, wears a yellow **lightning bolt**; a layer
   wears what it lights (a fixture, a group), and a cue has no picture, so a
   hit is never taken for either. A hit a VC button fires shows **VC ×1**.
-- **Right: the page** for what is selected:
+- **Right: the page** for what is selected. It has names, values and what is
+  wrong; how it works is on the **ⓘ** at its top, and on mouseovers:
   - **A production** shows whether it is **current**, its **main list**
     and its **timecode** source ([Productions](#productions)).
   - **A cue list** shows its mode and base cue, **Follow timecode** and
