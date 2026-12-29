@@ -288,7 +288,7 @@ shows.
 - **One context bar.** A cue or layer page starts with one bar: **EDITING**
   and the cue whole, what it is (*CUE · Track · ↑3s ↓2s · hold GO*),
   **Focus**, **ⓘ** (its list and production, layers, what is on the rig,
-  what fires it), **PREVIEW On stage | Screens only**, **Play**, **Replay**
+  what fires it; on a layer, what its lights can't do and what to drop there), **PREVIEW On stage | Screens only**, **Play**, **Replay**
   and **Solo**. EDITING is green when the stage shows what you edit and amber when
   a GO holds the stage. When the stage doesn't show it, it is grey and says
   why: **NOT ON STAGE** (Operate, or stopped), **SCREENS ONLY**, or, in
@@ -815,7 +815,7 @@ several — and the page edits them **together**:
   already are, carries them all);
 - each attribute row shows the value they **share** (grey when it comes
   from elsewhere) or *mixed*; *8 of 12 lights* adds up the ones that have
-  that attribute, and what none of them has is one line, as on one layer;
+  that attribute, and what none of them has is on the **ⓘ**, as on one layer;
 - whatever you set there — a palette dropped on the page, **⋯ → Set to**,
   **Level…**, **Colour…**, **None**, **Clear**, Spread / Grouping / Cross —
   goes on **every** selected layer, in one undo step;
@@ -920,7 +920,8 @@ Red* — US is Red and still at Base; the rest of Steps stays White.
 - A child must be **inside** its parent. If it isn't, the hint says so:
   *"Floor isn't part of Steps: a child layer is on part of its parent"*.
 - **It sets only what it sets.** The parent lights the rest of it, and its
-  page shows those values grey: *"Base — from Steps (parent)"*. Cue looks
+  page shows those values grey: *"Base — from Steps (parent)"*. The line over
+  its rows names it: *"A child layer of Steps"*. Cue looks
   reach the parent, not the child.
 - **No show-through.** Where the child sets something, the parent doesn't
   light it there at all. A child at 20% under a parent at full is at 20%,
@@ -969,9 +970,9 @@ don't run into what follows:
 | Beam | a beam | A title row of its own; Zoom and Focus / Frost / Iris indented under it, each resolving on its own |
 | *kind* effect | script | One section per effect kind (Colour effect, Position effect…), plus an **Effect** row to add one; indented under each, what it runs on and each of its settings ([Effects](#effects)) |
 
-**Only what these lights can do has a row.** What none of them has is one
-grey line at the end: *"These lights have no pan, tilt, gobo or zoom."* Add
-one light that has it and the row is there. A value set anyway, or tracked in
+**Only what these lights can do has a row.** What none of them has is on the
+page's **ⓘ** and on the mouseover of *Contains*: *"These lights have no pan,
+tilt, gobo or zoom."* Add one light that has it and the row is there. A value set anyway, or tracked in
 from an earlier cue, keeps its row, so you can see it and clear it.
 
 **Lights that don't move** (pars, profiles) say where they point in place of
@@ -1227,7 +1228,8 @@ Spread and Grouping are under Position:
 - **Runs on**: the groups it drives and how many fixtures — *"Towers ·
   2 fixtures (Pars hold still and keep the colour and level)"* when some of
   them can't run it. An effect on the cue names every layer it runs across.
-- **Moves**: what changes on stage (Position, Colour, Intensity, Beam).
+- **Moves**: what changes on stage (Position, Colour, Intensity, Beam); not
+  there for a script that is no one of those.
 - **Colours** (a colour effect): its own colours, else the layer's Colour
   it plays in.
 - **Each setting** (speed, size, direction, lengths in the units of
@@ -3585,7 +3587,7 @@ reusables are reusable *arrangements*.
   added to a reusable cue — and
   every use changes, in one undo step. The tree marks each use **⟲** with
   how many there are; the page says *"Reusable layer Back Wash — used in 3
-  place(s): an edit here is an edit to all"*.
+  place(s), all change together"*.
   In a show saved before an effect's fades were shared, the uses can have
   fades of their own: each keeps them, as saved, until Show Review's
   **CUE-18** Fix makes them one.

@@ -715,7 +715,7 @@ void ShowTreeWorkbench_Test::editorPane()
     const int usts = layerNamed(stack, "USTs");
     QVERIFY(bench->selectRow(row(ProgrammingOutline::CueLayerRow, 0xFFFFFFFF, quint32(usts))));
     QCOMPARE(view.currentKind(), ShowTreeView::TrackedLayerNode);
-    QVERIFY2(view.m_layerTitle->text().contains("tracked from 1 One"), qPrintable(view.m_layerTitle->text()));
+    QVERIFY2(view.m_layerTitle->text().startsWith("Tracked from 1 One"), qPrintable(view.m_layerTitle->text()));
 
     // A value: its palette in the Look Editor at full height, on the layer.
     QVERIFY(bench->selectRow(row(ProgrammingOutline::AttributeRow, quint32(towers), 0)));

@@ -45,8 +45,8 @@ namespace LayerReach
      *  "focus, frost or iris". */
     QLC_UI_EXPORT QString words(const QStringList &keys);
 
-    /** The one line for rows nothing here has: "These lights have no gobo or
-     *  zoom." Empty with no @p keys. */
+    /** The one sentence for rows nothing here has: "These lights have no gobo
+     *  or zoom." Empty with no @p keys. */
     QLC_UI_EXPORT QString noneOfThese(const QStringList &keys, int lights);
 
     /** @p target's lights whose definition isn't on this computer: they stand
@@ -56,6 +56,9 @@ namespace LayerReach
     /** After noneOfThese(), about them: "Not counting Lanterns: their
      *  definition is missing." Empty with none. */
     QLC_UI_EXPORT QString notCounting(Doc *doc, const ShowTree::Target &target, const QList<quint32> &unknown);
+
+    /** The same as a short line for the page: "Definitions missing: Lanterns". */
+    QLC_UI_EXPORT QString missing(Doc *doc, const ShowTree::Target &target, const QList<quint32> &unknown);
 
     /** Beside a value none of the lights can play: "no gobo". */
     QLC_UI_EXPORT QString noneHere(const QString &key);

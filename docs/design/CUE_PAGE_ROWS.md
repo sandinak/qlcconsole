@@ -120,6 +120,28 @@ layers yet. Drag groups or fixtures here."
 The opened **Layers** list is put in order by dragging, as the tree is: a line shows
 where the layer lands (⌥ copies). A layer let go where it was is no change.
 
+## Less to read
+
+> "all the stuff below the cue is superfluous I thin .. no one is gonna read
+> all that" (2026-12-29)
+
+The cue, hit and layer pages show names, values and what is wrong
+([UX-77](../dev/UX_RULES.md)). How it works is one step away:
+
+| Was on the page | Now |
+|---|---|
+| "Drop a palette here … Grey values come from the cue or an earlier cue …", under a layer's rows | The layer page's **ⓘ** |
+| "Steps in cue 1.0.2 Chorus", the bar's own words again | Not there. The line is only for what the bar doesn't say: *Tracked from 1.0.0 Pose*, *A child layer of Steps* |
+| "a named layer for several cues and lists, every use live-linked" | The mouseover of **Make Reusable…** |
+| "These lights have no gobo, zoom …" | The **ⓘ**, and the mouseover of *Contains* |
+| Cue looks "(drop a palette here or on the cue)" | *none*, and its mouseover |
+| Tracking's "every layer is set here", "it starts from nothing" | The mouseovers of **Tracked in** and **Next cue receives** |
+| A hit's When "… it lives in …" | *While the production is current: in Spring Show* |
+
+What stays: every setting and control, the notes, a fault (*Definitions
+missing: Lanterns*, *Can't play: …*, a hazard with no spotter), where a value
+comes from, and the one line on a cue with no layers.
+
 ## Blocking, on or off
 
 > "blocking can be it's own area .. and probably should be a global on/off

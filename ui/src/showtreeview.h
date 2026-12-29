@@ -1533,7 +1533,7 @@ private:
      *  the layer (or the carried-in @a target, or the cue). */
     /** The rows under an effect on the layer page (EffectRows), from grid
      *  row @a row; returns the next free row. */
-    int addEffectRows(int row, const ShowTree::CueList &list, quint32 cueId, quint32 layerId,
+    int addEffectRows(int row, quint32 cueId, quint32 layerId,
                       const ShowTree::Target &target, const ShowTree::ResolvedLayer &rl, const QString &key);
     /** The value column of effect row @a r: its text, and grey italic when
      *  it isn't this cue's own. A list beside it (@a list) says the value. */
@@ -1588,7 +1588,7 @@ private:
     bool askRecordSource(quint32 cueId, const QList<RecordSource> &choices, RecordSource *chosen,
                          bool *dontAsk);
     QString lookText(const ShowTree::Look &look) const;
-    QString originText(const ShowTree::CueList &list, const ShowTree::ResolvedValue &value) const;
+    QString originText(const ShowTree::ResolvedValue &value) const;
     /** Where a carried-in layer (or one of its values) came from, by
      *  its cue, wherever that cue is ("tracked from 1 One"). */
     QString carriedOrigin(ShowTree::Origin origin, quint32 fromCue) const;
@@ -1633,6 +1633,8 @@ private:
     QString contextKindText() const;
     QString contextStageText(quint32 *stageCue = nullptr) const;
     QString contextInfoText() const;
+    /** The page bar's ⓘ, as the page is now. */
+    void refreshPageInfo();
     int contextEditingRole() const;
     /** The badge beside the cue in edit: "EDITING", and where it shows.
      *  BLIND only while Blind is on (OnView::blindOn()). */
@@ -1947,6 +1949,7 @@ private:
     QGridLayout *m_rows;
     QWidget *m_rowsHost;
     QStringList m_rowText;
+    QString m_layerLacks;       //!< what no light in the open layer can do: the ⓘ's words
     /** The layer page's effects as shown, for refreshEffectRows(). */
     struct EffectRowWidgets
     {
@@ -1992,9 +1995,10 @@ private:
      *  else a line under it. False when nobody can say. */
     bool addFixedRow(int &row, const ShowTree::Target &target, const QList<quint32> &fixed, bool ownRow,
                      int *section = nullptr);
-    /** The one grey line for what none of its @p lights has, and @p but: whom
-     *  it isn't about. */
-    void addLackingRow(int &row, const QStringList &keys, int lights, const QString &but);
+    /** What none of @p target's lights has (@p keys): kept for the page's ⓘ
+     *  and the Contains line's hover. A line on the page only for lights whose
+     *  definition is missing (@p unknown). */
+    void addLackingRow(int &row, const QStringList &keys, const ShowTree::Target &target, const QList<quint32> &unknown);
     QPointer<LinePlanWindow> m_planWindow;   //!< the pop-out of the strip and plan
     bool m_planFed = false;                  //!< this inspector pass fed it a line aim
 

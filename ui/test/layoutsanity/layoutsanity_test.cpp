@@ -1725,6 +1725,81 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
     }
 }
 
+/* UX-77: every cue, hit and layer of the course's show, on every tab: the page
+   has names, values and what is wrong, and no line on how it works (owner,
+   2026-12-29: "no one is gonna read all that"). */
+void LayoutSanity_Test::theCueAndLayerPagesDontExplain()
+{
+    QVERIFY(tab(QStringLiteral("Show Tree")).make(m_app) != nullptr);
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    const ShowTreeController *st = m_app->doc()->showTree();
+    m_app->resize(1440, 900);
+    const ShowTreeView::CueTab oldTab = view->cueTab();
+    auto cleanup = qScopeGuard([&]() {
+        view->setCueMoreOpen(false);
+        view->showCueTab(oldTab);
+        m_app->resize(1280, 800);
+        settle();
+    });
+    view->setCueMoreOpen(true);
+
+    // Lists of names, as long as what they list.
+    const QStringList names = { QStringLiteral("stCueTracked"), QStringLiteral("stCueNext"), QStringLiteral("stCueLooks"),
+                                QStringLiteral("stLayerContents"), QStringLiteral("stFixed") };
+    const int most = 12;
+    QSet<QString> wordy;
+    int pages = 0;
+    auto look = [&](const char *pageName, const QString &at) {
+        QCoreApplication::processEvents();
+        QWidget *page = view->findChild<QWidget *>(pageName);
+        QVERIFY2(page != nullptr && page->isVisible(), qPrintable(at));
+        ++pages;
+        for (const QLabel *l : page->findChildren<QLabel *>())
+        {
+            if (!l->isVisible() || names.contains(l->objectName()))
+                continue;
+            QTextDocument d;
+            d.setHtml(l->text());
+            const QString said = (Qt::mightBeRichText(l->text()) ? d.toPlainText() : l->text()).simplified();
+            if (said.split(QLatin1Char(' ')).count() > most)
+                wordy << QStringLiteral("%1: %2").arg(at, said);
+        }
+        // What was taken off is there to ask for.
+        for (const QToolButton *b : page->findChildren<QToolButton *>())
+            if (b->text() == QStringLiteral("ⓘ"))
+                QVERIFY2(b->isVisible() && !b->toolTip().isEmpty(), qPrintable(at));
+    };
+    for (const ShowTree::Production &p : st->productions())
+        for (const ShowTree::CueList &l : p.lists)
+        {
+            const QList<ShowTree::ResolvedCue> on = st->resolved(l);
+            for (int i = 0; i < l.cues.count(); ++i)
+            {
+                const quint32 cue = l.cues.at(i).id;
+                const QString name = st->cueLabel(l, i);
+                QVERIFY2(view->selectNode(cue), qPrintable(name));
+                for (int t = 0; t < ShowTreeView::CueTabCount; ++t)
+                {
+                    view->showCueTab(ShowTreeView::CueTab(t));
+                    look("stCuePage", QStringLiteral("cue %1, tab %2").arg(name).arg(t));
+                    if (QTest::currentTestFailed())
+                        return;
+                }
+                for (const ShowTree::ResolvedLayer &rl : on.at(i).layers)
+                {
+                    if (rl.own ? !view->selectNode(rl.layerId, cue) : !view->selectTracked(cue, rl.target.signature()))
+                        continue;       // a hit's, folded away
+                    look("stLayerPage", QStringLiteral("%1 in cue %2").arg(st->targetLabel(rl.target), name));
+                    if (QTest::currentTestFailed())
+                        return;
+                }
+            }
+        }
+    QVERIFY2(pages > 60, qPrintable(QString::number(pages)));
+    QVERIFY2(wordy.isEmpty(), qPrintable(QStringList(wordy.cbegin(), wordy.cend()).join(QLatin1Char('\n'))));
+}
+
 void LayoutSanity_Test::theCueReuseRowShots()
 {
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");

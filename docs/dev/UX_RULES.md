@@ -795,10 +795,10 @@ Where a change can make the operator's job simpler, that counts for it: it raise
 
 ### UX-77 Labels are names, descriptions are tooltips
 
-A row, field or form label is a short name (a few words, no identifier, no sentence); the long explanation is its tooltip, and a value that is still long wraps instead of running off the edge.
+A row, field or form label is a short name (a few words, no identifier, no sentence); the long explanation is its tooltip, and a value that is still long wraps instead of running off the edge. A page someone works on shows names, values and what is wrong, and no line on how it works: that is a mouseover, the page's ⓘ or the help.
 
-- **Why:** 2026-11-08: the Show Tree's followspot rows read "On scene change: hold the last beam position, or snap to the bound followTarget" and ran off the right edge, clipped; a combo showed "lastPosition".
-- **Check:** `effectinstance_test::everyBundledParamHasAShortReadableLabel`, `lookeditor_test::aParamReadsTheSameInTheLookEditorAndTheShowTree` (enforced)
+- **Why:** 2026-11-08: the Show Tree's followspot rows read "On scene change: hold the last beam position, or snap to the bound followTarget" and ran off the right edge, clipped; a combo showed "lastPosition". 2026-12-29, of the cue and layer pages: "all the stuff below the cue is superfluous I thin .. no one is gonna read all that".
+- **Check:** `effectinstance_test::everyBundledParamHasAShortReadableLabel`, `lookeditor_test::aParamReadsTheSameInTheLookEditorAndTheShowTree`, `layoutsanity_test::theCueAndLayerPagesDontExplain` (enforced)
 - **Not yet checked:** the Look Editor's palette-slot rows, and the wrap-instead-of-clip layout half.
 - **Right:** `Follow Mode: Hold Last Position (the sentence in the tooltip)`
 - **Wrong:** `On scene change: hold the last beam position, or snap to the bound followTarget`
@@ -1205,11 +1205,11 @@ Anything a person can type they can also do with the mouse, even if it takes mor
 
 ### UX-93 A row only where a light can answer it
 
-A page about some lights shows a setting only when at least one of them can do it; what none can do is one grey line that names it. A setting only some can do says whose it is by name (Spots only), a fact that can't be set here (where a fixed light points) is said and not offered as a control, and a value already set or tracked in always keeps its row.
+A page about some lights shows a setting only when at least one of them can do it; what none can do has no row, and the page's ⓘ and a mouseover name it. A setting only some can do says whose it is by name (Spots only), a fact that can't be set here (where a fixed light points) is said and not offered as a control, and a value already set or tracked in always keeps its row.
 
 - **Why:** 2026-12-27: "for things that can have certain attributes .. are we not displaying those in a layre .. for instance .. if I have a par can .. it's aim is fixed .. that might be useful .. but it's not editable .. it also probably doesn't have a gobo .. but it might". A layer of pars had eight rows, five of them empty.
 - **Check:** `showtreeview_test::whatNoLightHasFoldsAndWhatIsSetStays`, `showtreeview_test::fixedLightsSayWhereTheyPoint`, `layerreach_test::whatTheyLackIsOneSentence`, `review` (enforced)
-- **Right:** `Position: Fixed: all 4 point centre stage. Show on the Plot. And at the end: These lights have no gobo, zoom, focus, frost or iris.`
+- **Right:** `Position: Fixed: all 4 point centre stage. Show on the Plot. And on the ⓘ: These lights have no gobo, zoom, focus, frost or iris.`
 - **Wrong:** `Gobo, Zoom and Focus / Frost / Iris rows, each empty, on four pars; "applies to 8 of 12"`
 
 ### UX-94 Don't list what the list beside it shows

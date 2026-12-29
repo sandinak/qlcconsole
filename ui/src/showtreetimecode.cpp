@@ -503,7 +503,8 @@ void ShowTreeView::buildTimelineRows()
         m_cueTlAction->addItem(tr("Stop timeline"), int(TimelineAction::Stop));
         m_cueTlAction->addItem(tr("Jump to marker"), int(TimelineAction::Jump));
         m_cueTlAction->setToolTip(tr("What this cue does to the Show timeline as it goes on: play it (the Timeline "
-                                     "tab's count-in when one is set), stop it, or move its playhead to a marker "
+                                     "tab's count-in when one is set), stop it (the list then waits for GO), or "
+                                     "move its playhead to a marker "
                                      "and play on. One undo step."));
         v->addWidget(m_cueTlAction);
         m_cueTlWhere = new QWidget(m_cueTlRow);
@@ -610,16 +611,16 @@ void ShowTreeView::updateCueTimelineRows(const Cue &cue)
         QString why;
         quint32 ms = 0;
         const Show *show = cue.timelineAction == TimelineAction::Stop ? nullptr : tc->showFor(cue.timelineShow, &why);
-        if (where && show == nullptr)
+        if (cue.timelineAction == TimelineAction::Stop)
+            ;                                               // the setting says it
+        else if (where && show == nullptr)
             note = tr("Can't play: %1.").arg(why);
         else if (cue.timelineAction == TimelineAction::Jump && cue.timelineAt.isEmpty())
             note = tr("Name the marker it jumps to.");
         else if (where && !TimelineCues::resolvePlace(show, cue.timelineAt, &ms, &why))
             note = tr("Can't play: %1.").arg(why);
         else
-            note = cue.timelineAction == TimelineAction::Stop
-                   ? tr("Stops the timeline; the list then waits for GO.")
-                   : tr("%1 (at %2).").arg(tc->describe(cue), TimelineCues::formatTime(ms));
+            note = tr("%1 (at %2).").arg(tc->describe(cue), TimelineCues::formatTime(ms));
     }
     m_cueTlNote->setText(note);
     m_cueTlNote->setVisible(!note.isEmpty());
