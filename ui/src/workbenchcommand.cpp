@@ -328,6 +328,11 @@ bool BuildCommandBar::runLine(const QString &line)
         else if (f.kind == ShowTreeCommand::Failure::Unsure && !f.fix.isEmpty())
             return offerFix();
     }
+#ifdef QLC_AI_ASSIST
+    // A line ran: AI Assist's last answer has done its job.
+    if (r.ok && m_ai != nullptr)
+        m_ai->movedOn();
+#endif
     QString message = r.message;
     bool ok = r.ok;
     if (!r.help.isEmpty())
@@ -407,7 +412,13 @@ bool BuildCommandBar::eventFilter(QObject *obj, QEvent *ev)
             if (m_keys->escape())
                 return true;
             if (m_help->isVisible())
+            {
+#ifdef QLC_AI_ASSIST
+                if (m_ai != nullptr)
+                    m_ai->closeAnswer();    // and what the message says of it
+#endif
                 m_help->hide();
+            }
             else if (parentWidget() != nullptr)
                 parentWidget()->setFocus(Qt::ShortcutFocusReason);
             return true;

@@ -122,6 +122,9 @@ public:
         /** Its word in the command line ("conflicts"); empty: none. */
         QString cliWord;
         QString cliHelp;        //!< "conflicts" / "describe <function>"
+        /** Its word is an everyday one ("lights"): a line that goes on in
+         *  words it doesn't take is not its line. */
+        bool everyday = false;
         Validator validate;     //!< "" when the arguments are good
         Executor execute;
         Renderer cliSyntax;     //!< arguments -> the command-line text

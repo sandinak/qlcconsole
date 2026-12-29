@@ -59,6 +59,10 @@ class QLabel;
  * anything else drops it. Applied, it is one undo step; the selection
  * goes where the plan left it (applied()).
  *
+ * An answer in words goes when the operator moves on: the next command that
+ * runs, another selection, its Close link or Esc in the line. A proposal
+ * stays until it is applied or dropped.
+ *
  * While a question is in flight the line shows it: a turning spinner in
  * the line (a click on it cancels) and, in the message, "Asking AI
  * Assist… Esc cancels" with the seconds since it was sent once that is
@@ -110,6 +114,16 @@ public:
      *  with (AiAssist::currentSelection()). */
     void setSelectionProvider(const std::function<ShowTreeCommand::Context()> &provider);
 
+    /** The operator has moved on (a command ran): an answer with nothing to
+     *  apply goes, and what the message says of it. A question in flight and
+     *  a proposal stay: they are waiting for something. */
+    void movedOn();
+    /** The selection moved: movedOn(), when it is elsewhere than where the
+     *  answer came. */
+    void selectionMoved();
+    /** Take the answer away (its Close link, Esc in the line). */
+    void closeAnswer();
+
     /** Apply the proposal's included steps (Apply, Enter). */
     bool applyProposal();
     /** Leave step @a index out (or back in). */
@@ -144,6 +158,11 @@ private:
     void showProposal();
     void proposalChanged();
     void setMessage(const QString &text, bool error);
+    /** Show @a body under the question, with a Close link; it goes when the
+     *  operator moves on. */
+    void showPane(const QString &question, const QString &body);
+    /** What the selection is, to tell whether it moved. */
+    QString placeKey() const;
     /** Ask @a question (a line for the assistant), the one in flight
      *  replaced. */
     bool askNow(const QString &question, const ShowTreeCommand::Context &selection, QString *why,
@@ -184,6 +203,14 @@ private:
     QString m_busyShown;
     /** Asking anew: the answer "Cancelled" of the one replaced is not shown. */
     bool m_replacing = false;
+    /** The answer in the pane (its HTML as the pane has it; empty: none of
+     *  ours), the message that came with it, where the selection was. */
+    QString m_shownHtml;
+    QString m_shownMessage;
+    QString m_shownPlace;
+    /** Applying: the selection goes where the plan left it, and what it says
+     *  stays. */
+    bool m_applying = false;
 };
 
 /** @} */

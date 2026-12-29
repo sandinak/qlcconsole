@@ -45,7 +45,10 @@
 #include "aiprovider.h"
 #include "aisettings.h"
 #include "aiassist.h"
+#include "operationregistry.h"
 #include "showtreecontroller.h"
+#include "showembedding.h"
+#include "qlcfile.h"
 #include "inputoutputmap.h"
 #include "fixturegroup.h"
 #include "qlcpalette.h"
@@ -1174,6 +1177,181 @@ void AiAssist_Test::proposalShowsAppliesAndUndoesInOneStep()
     QCOMPARE(st->sharedUndoText(), undoBefore);
 }
 
+/* The owner's question of 2026-12-29, "make all the washes in this cue
+   blue": the prompt says which cue is meant, what its layers are and which
+   of them are the washes, so there is nothing to ask back. */
+void AiAssist_Test::thisCueAndItsWashes()
+{
+    enable();
+    ShowTreeCommand::Context ctx = smallShow();
+    QVERIFY(m_ai->systemPrompt(ShowTreeCommand::Context()).contains("No cue is selected."));
+    ShowTreeCommand cmd(m_doc, m_doc->showTree());
+    for (const char *line : { "Towers dimmer 100", "name \"Washes\"", "Steps dimmer 50" })
+    {
+        const ShowTreeCommand::Result r = cmd.run(QLatin1String(line), ctx);
+        QVERIFY2(r.ok, qPrintable(r.message));
+        ctx = r.context;
+        ctx.layer = r.layer;
+    }
+    const QString p = m_ai->systemPrompt(ctx);
+    QVERIFY2(p.contains("[describe_cue: the selected cue, \"this cue\"]\nCue 1"), qPrintable(p));
+    QVERIFY2(p.contains("The washes (2 in all): \"Washes\"\n"), qPrintable(p));
+    QVERIFY(p.contains("[colour palettes]\nBlue"));
+    QVERIFY(p.contains("never ask which cue"));
+    // First what the question is about: a long show is cut at its end.
+    QVERIFY(p.indexOf("[describe_cue") < p.indexOf("[show_summary]"));
+
+    Bar b;
+    propose(m_server, toolReply("set_look", QJsonObject { { "targets", QJsonArray { "Washes" } },
+                                                          { "looks", QJsonArray { look("colour", "Blue") } } }));
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    QVERIFY(b.cl->handle("? make all the washes in this cue blue", ctx));
+    QVERIFY(answered.wait(5000));
+    const AiAssist::Answer a = answered.first().first().value<AiAssist::Answer>();
+    QCOMPARE(a.proposal.count(), 1);
+    QCOMPARE(a.proposal.first().command, QStringLiteral("Washes colour Blue"));
+    // It says where, before anything changes.
+    QVERIFY2(b.pane.toPlainText().contains("Proposed changes to cue 1"), qPrintable(b.pane.toPlainText()));
+
+    ShowTreeController *st = m_doc->showTree();
+    // But the ids of the scenes made of the cue: an undo makes them anew.
+    const QRegularExpression generated(QStringLiteral("<Generated [^>]*>"));
+    const QString before = QString::fromUtf8(treeXml()).remove(generated);
+    QVERIFY(b.cl->applyProposal());
+    const ShowTree::Cue *c = st->cue(ctx.cue);
+    QCOMPARE(c->layers.count(), 2);          // the layer they had, no new one
+    QVERIFY(c->layers.at(0).look(ShowTree::KeyColour) != nullptr);
+    QVERIFY(c->layers.at(1).look(ShowTree::KeyColour) == nullptr);
+    QVERIFY(st->undoShared());
+    QCOMPARE(QString::fromUtf8(treeXml()).remove(generated), before);
+
+    // What the real model sent (2026-12-29): both layers without "each".
+    // They keep their own layers; and a call written as text is asked again.
+    m_server->clearQueue();
+    m_server->queueJson(kChat, textReply("set_look> targets: [\"Washes\", \"Steps\"], looks: [...]"));
+    m_server->queueJson(kChat, toolReply("set_look", QJsonObject { { "targets", QJsonArray { "washes", "Steps" } },
+                                                                   { "looks", QJsonArray { look("colour", "Blue") } } }));
+    m_server->queueJson(kChat, textReply("Both blue."));
+    answered.clear();
+    m_server->requests.clear();
+    QVERIFY(b.cl->handle("? the washes and the steps blue", ctx) && answered.wait(5000));
+    QCOMPARE(m_server->count(kChat), 3);
+    // Asked afresh: with its own text before it the model only repeats it.
+    const QJsonArray again = m_server->requests.at(1).json().value("messages").toArray();
+    QCOMPARE(again.count(), m_server->requests.at(0).json().value("messages").toArray().count());
+    QVERIFY(again.last().toObject().value("content").toString().contains("the washes and the steps blue"));
+    QVERIFY(again.last().toObject().value("content").toString().contains("call the tool"));
+    AiAssist::Answer two = answered.first().first().value<AiAssist::Answer>();
+    QCOMPARE(two.proposal.count(), 1);
+    QCOMPARE(two.proposal.first().command, QStringLiteral("Washes, Steps colour Blue"));
+    QVERIFY(b.cl->applyProposal());
+    QCOMPARE(st->cue(ctx.cue)->layers.count(), 2);
+    QVERIFY(st->undoShared());
+    // A level too; and "as one layer" is taken at its word.
+    propose(m_server, toolsReply({ { "set_intensity", QJsonObject { { "targets", QJsonArray { "Washes", "Steps" } }, { "level", 30 } } },
+                                   { "set_look", QJsonObject { { "targets", QJsonArray { "Towers", "Steps" } }, { "each", false },
+                                                               { "looks", QJsonArray { look("colour", "Blue") } } } } }));
+    answered.clear();
+    QVERIFY(b.cl->handle("? both at 30", ctx) && answered.wait(5000));
+    two = answered.first().first().value<AiAssist::Answer>();
+    QCOMPARE(two.proposal.count(), 2);
+    QCOMPARE(two.proposal.at(0).command, QStringLiteral("Washes, Steps dimmer 30"));
+    QCOMPARE(two.proposal.at(1).command, QStringLiteral("Towers Steps colour Blue"));
+    m_ai->discard();
+
+    // "Send nothing of the show" sends none of it.
+    QSettings().setValue("ai/sendShowContext", "none");
+    m_ai->settingsChanged();
+    QVERIFY(!m_ai->systemPrompt(ctx).contains("[describe_cue"));
+    QVERIFY(!m_ai->systemPrompt(ctx).contains("[colour palettes]"));
+}
+
+/* An answer in words goes when the operator moves on, or closes it; a
+   question in flight and a proposal stay. */
+void AiAssist_Test::anAnswerGoesWhenYouMoveOn()
+{
+    enable();
+    ShowTreeCommand::Context ctx = smallShow();
+    Bar b;
+    ShowTreeCommand::Context at = ctx;
+    b.cl->setSelectionProvider([&at]() { return at; });
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    auto ask = [&]() {
+        m_server->clearQueue();
+        m_server->queueJson(kChat, textReply("I don't know."));
+        answered.clear();
+        return b.cl->handle("? why", ctx) && answered.wait(5000);
+    };
+    auto shown = [&b]() { return !b.pane.isHidden() && b.pane.toPlainText().contains("I don't know."); };
+
+    QVERIFY(ask());
+    QVERIFY(shown());
+    QVERIFY(!b.msg->text().isEmpty());
+    b.cl->selectionMoved();                  // where it was: stays
+    QVERIFY(shown());
+    at.cue = 0xFFFFFFFF;                         // elsewhere: goes, message and all
+    b.cl->selectionMoved();
+    QVERIFY(b.pane.isHidden());
+    QVERIFY(b.msg->text().isEmpty());
+
+    QVERIFY(ask());
+    QVERIFY(shown());
+    b.cl->movedOn();                         // a command ran
+    QVERIFY(b.pane.isHidden());
+
+    QVERIFY(ask());
+    QVERIFY(b.pane.toHtml().contains("ai:close"));
+    emit b.pane.anchorClicked(QUrl("ai:close"));
+    QVERIFY(b.pane.isHidden());
+
+    // What a command has put there since is not ours to take away.
+    QVERIFY(ask());
+    b.pane.setHtml("<p>The help</p>");
+    b.msg->setText("Added");
+    b.cl->movedOn();
+    QVERIFY(!b.pane.isHidden());
+    QCOMPARE(b.msg->text(), QStringLiteral("Added"));
+
+    // A failure is an answer too.
+    m_server->clearQueue();
+    m_server->queue(kChat, FakeModelServer::Response { 500, "{}", false, 0, false });
+    answered.clear();
+    QVERIFY(b.cl->handle("? why", ctx) && answered.wait(5000));
+    QVERIFY(!b.pane.isHidden());
+    b.cl->movedOn();
+    QVERIFY(b.pane.isHidden());
+    QVERIFY(b.msg->text().isEmpty());
+
+    // In flight: stays.
+    enable();
+    m_server->clearQueue();
+    m_server->hold(kChat);
+    QVERIFY(b.cl->handle("? why", ctx));
+    b.cl->movedOn();
+    QVERIFY(b.cl->isAsking());
+    QVERIFY(b.msg->text().startsWith("Asking"));
+    m_ai->cancel();
+
+    // A proposal: stays until it is applied; then what it says goes too.
+    propose(m_server, toolReply("set_intensity", QJsonObject { { "targets", QJsonArray { "Towers" } }, { "level", 50 } }));
+    answered.clear();
+    QVERIFY(b.cl->handle("? towers at half", ctx) && answered.wait(5000));
+    QVERIFY(m_ai->hasProposal());
+    b.cl->movedOn();
+    at.cue = ctx.cue;
+    b.cl->selectionMoved();
+    QVERIFY(m_ai->hasProposal());
+    QVERIFY(!b.pane.isHidden());
+    // The plan's own move of the selection doesn't take "Applied" away.
+    connect(b.cl.get(), &AiCommandLine::applied, &b.bar, [&]() { at.layer = 77; b.cl->selectionMoved(); });
+    QVERIFY(b.cl->applyProposal());
+    QVERIFY(!b.pane.isHidden());
+    QVERIFY(b.pane.toPlainText().contains("Applied 1 change"));
+    at.layer = 78;
+    b.cl->selectionMoved();
+    QVERIFY(b.pane.isHidden());
+}
+
 /* One command line: a line that is not a command goes to the assistant with
    the parser's error and the syntax reference; the answer is words, or a
    corrected command as a proposal (nothing runs). */
@@ -1860,6 +2038,93 @@ void AiAssist_Test::liveOllamaChangeSmoke()
     QVERIFY(done.wait(30000));
     qInfo().noquote() << "Operate teardown clean:" << done.first().first().toBool();
     QVERIFY(done.first().first().toBool());
+}
+
+/* A real show, by hand only: QLC_AI_LIVE_SHOW=show.qlcc
+   [QLC_AI_LIVE_CUE=0.0.1] [QLC_AI_LIVE_PROMPT=…] prints what the model is
+   told and, with QLC_AI_LIVE_OLLAMA, what it proposes. QLC_AI_LIVE_REPLIES
+   (files, comma-separated) answers with recorded replies instead, and
+   QLC_AI_LIVE_BODIES (a folder) keeps what was sent. Nothing is saved. */
+void AiAssist_Test::liveShowQuestion()
+{
+    const QString file = qEnvironmentVariable("QLC_AI_LIVE_SHOW");
+    if (file.isEmpty())
+        QSKIP("set QLC_AI_LIVE_SHOW to ask about a real show");
+    QVERIFY(m_doc->showEmbedding()->readWorkspace(file));
+    m_doc->showEmbedding()->apply(QFileInfo(file).absolutePath());
+    QXmlStreamReader *xml = QLCFile::getXMLReader(file);
+    QVERIFY(xml != nullptr);
+    while (!xml->atEnd() && xml->readNext() != QXmlStreamReader::DTD) { }
+    QVERIFY(xml->readNextStartElement());
+    while (xml->readNextStartElement())
+    {
+        if (xml->name() == QLatin1String("Engine"))
+            m_doc->loadXML(*xml, false);
+        else
+            xml->skipCurrentElement();
+    }
+    QLCFile::releaseXMLReader(xml);
+
+    ShowTreeController *st = m_doc->showTree();
+    const QString number = qEnvironmentVariable("QLC_AI_LIVE_CUE", QStringLiteral("0.0.1"));
+    ShowTreeCommand::Context ctx;
+    for (const ShowTree::Production &p : st->productions())
+        for (const ShowTree::CueList &held : p.lists)
+            if (const ShowTree::CueList *l = st->cueList(held.id))
+                for (int i = 0; i < l->cues.count() && ctx.cue == 0xFFFFFFFF; ++i)
+                    if (st->cueNumber(*l, i) == number)
+                    {
+                        ctx.production = p.id;
+                        ctx.list = l->id;
+                        ctx.cue = l->cues.at(i).id;
+                    }
+    QVERIFY(ctx.cue != 0xFFFFFFFF);
+
+    const QString endpoint = qEnvironmentVariable("QLC_AI_LIVE_OLLAMA");
+    AiSettings s;
+    s.enabled = true;
+    s.endpoint = endpoint.isEmpty() ? m_server->endpoint() : endpoint;
+    s.model = qEnvironmentVariable("QLC_AI_LIVE_MODEL", kModel);
+    s.timeoutSec = 300;
+    s.save();
+    m_ai->settingsChanged();
+    qInfo().noquote() << m_ai->systemPrompt(ctx);
+    for (const QString &f : qEnvironmentVariable("QLC_AI_LIVE_REPLIES").split(',', Qt::SkipEmptyParts))
+    {
+        QFile r(f);
+        QVERIFY2(r.open(QIODevice::ReadOnly), qPrintable(f));
+        m_server->queueJson(kChat, r.readAll());
+    }
+    const QByteArray before = treeXml();
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    QElapsedTimer t;
+    t.start();
+    QVERIFY(m_ai->ask(qEnvironmentVariable("QLC_AI_LIVE_PROMPT", QStringLiteral("make all the washes in this cue blue")), ctx));
+    QVERIFY(answered.wait(300000));
+    const AiAssist::Answer a = answered.first().first().value<AiAssist::Answer>();
+    for (int i = 0; i < m_server->requests.count() && qEnvironmentVariableIsSet("QLC_AI_LIVE_BODIES"); ++i)
+    {
+        QFile out(QStringLiteral("%1/body-%2.json").arg(qEnvironmentVariable("QLC_AI_LIVE_BODIES")).arg(i + 1));
+        QVERIFY(out.open(QIODevice::WriteOnly));
+        out.write(m_server->requests.at(i).body);
+    }
+    qInfo().noquote() << "in" << t.elapsed() << "ms; read:" << a.commands.join(", ");
+    for (const AiAssist::Step &step : a.proposal)
+        qInfo().noquote() << "proposed:" << step.command << "--" << step.description;
+    qInfo().noquote() << "answer:" << a.text;
+    QCOMPARE(treeXml(), before);
+    if (a.proposal.isEmpty())
+        return;
+    ShowTreeCommand::Result r;
+    QVERIFY2(m_ai->apply(QList<int>(), nullptr, &r), qPrintable(r.message));
+    qInfo().noquote() << "applied:" << r.message;
+    qInfo().noquote() << OperationRegistry(m_doc).run("describe_cue", QJsonObject(), ctx).text;
+    if (treeXml() == before)
+        return;                 // it was so already
+    // But the ids of the scenes made of the cues: an undo makes them anew.
+    const QRegularExpression generated(QStringLiteral("<Generated [^>]*>"));
+    QVERIFY(st->undoShared());
+    QCOMPARE(QString::fromUtf8(treeXml()).remove(generated), QString::fromUtf8(before).remove(generated));
 }
 
 QTEST_MAIN(AiAssist_Test)

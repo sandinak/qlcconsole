@@ -103,6 +103,9 @@ public:
     {
         bool ok = false;
         QString question;
+        /** Where it was asked from, and so where a proposal goes: "cue 0.0.1
+         *  Setup" (empty: no cue selected). */
+        QString place;
         QString text;               //!< the model's answer (or why it failed)
         /** The operations it ran, as command-line text ("conflicts"):
          *  each could be typed instead. */
@@ -219,7 +222,15 @@ private slots:
     void slotModeChanged(Doc::Mode mode);
 
 private:
+    /** @a call as the steps to propose: several targets that each have a
+     *  layer of their own in the selected cue keep it, unless the call says
+     *  one layer or each (a model leaves that out, and one new layer over
+     *  the washes is not "make the washes blue"). */
+    QList<Step> onTheirLayers(const AiToolCall &call) const;
+
     QNetworkAccessManager *network();
+    /** The cue @a selection has: "cue 0.0.1 Setup"; empty: none. */
+    QString placeText(const ShowTreeCommand::Context &selection) const;
     void sendRound();
     void handleReply();
     void finish(bool ok, const QString &text);
@@ -240,6 +251,8 @@ private:
     QList<AiMessage> m_messages;
     QString m_system;
     int m_round = 0;
+    /** The model was told once that a call written out as text does nothing. */
+    bool m_toldToCall = false;
     Answer m_answer;
     ShowTreeCommand::Context m_selection;
     QString m_unreachable;
