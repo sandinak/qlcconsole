@@ -60,6 +60,11 @@ private slots:
     void openShowsACuesLayers();
     void whatIsGoneToIsInTheMiddle();
     void openAfterStopAllPlaysNothing();
+    /** Typed or with ⌫: the same question, and no changes nothing. */
+    void aDeleteInOperateAsks();
+    /** An answer that has the line for it puts it in; Esc brings back what
+     *  was typed. */
+    void theLineMeantIsPutIn();
     void shots();
 
 private:

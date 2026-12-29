@@ -672,7 +672,7 @@ void CommandPath_Test::newCuesGoInTheSong()
     // One part so far: the number is of that part.
     at("/Fall/Set 1/AC/DC");
     Cmd::Result r = go("cue 4 \"Riff\"");
-    QVERIFY2(r.ok && r.message.contains("cue 2.0.4 \"Riff\""), qPrintable(r.message));
+    QVERIFY2(r.ok && r.message.contains("New cue 2.0.4 Riff"), qPrintable(r.message));
     QCOMPARE(cueHere(), QString("2.0.4"));
     QCOMPARE(m_st->cue(m_ctx.cue)->name, QString("Riff"));
     // Its part said.
@@ -1265,6 +1265,313 @@ void CommandPath_Test::tabAfterOpen()
     QCOMPARE(completed("open Thr"), QString("open Thriller "));
     QCOMPARE(completed(". Thr"), QString(". Thriller "));
     QCOMPARE(completed("clo"), QString("close "));
+}
+
+void CommandPath_Test::aCommandForOneCue_data()
+{
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("same");      // the line that does it on the selected cue
+    QTest::newRow("fade") << "cue 1.0.2 fade 3" << "fade 3";
+    QTest::newRow("short number") << "cue 0.2 fade 3" << "fade 3";
+    QTest::newRow("two fades") << "cue 1.0.2 fade in 3 out 5" << "fade in 3 out 5";
+    QTest::newRow("hold") << "cue 1.0.2 hold 4" << "hold 4";
+    QTest::newRow("skip") << "cue 1.0.2 skip" << "skip";
+    QTest::newRow("a mode") << "cue 1.0.2 block" << "block";
+    QTest::newRow("a look on lights") << "cue 1.0.2 Towers colour Blue" << "Towers colour Blue";
+    QTest::newRow("a look of the cue") << "cue 1.0.2 colour Blue" << "cue look colour Blue";
+    QTest::newRow("cue look") << "cue 1.0.2 look colour Blue" << "cue look colour Blue";
+    QTest::newRow("a note") << "cue 1.0.2 note Wait for the bow" << "note Wait for the bow";
+    QTest::newRow("dup") << "cue 1.0.2 dup" << "dup";
+    QTest::newRow("delete") << "cue 1.0.2 delete" << "delete";
+    QTest::newRow("a copy") << "cue 1.0.2 copy to 1.0.9" << "copy to 1.0.9";
+}
+
+void CommandPath_Test::aCommandForOneCue()
+{
+    QFETCH(QString, line);
+    QFETCH(QString, same);
+    at("/Fall/Set 1/Thriller/1.0.2");
+    // But for the ids: those go on through an undo.
+    auto show = [this]() {
+        static const QRegularExpression ids("(ID|Chaser|Collection)=\"\\d+\"|<Generated[^>]*>");
+        return tree().remove(ids);
+    };
+    const QString before = show();
+    for (const char *name : { "", "Verse" })
+    {
+        QVERIFY(m_st->renameNode(cueOf("1.0.2"), name) || *name == '\0');
+        const QString named = show();
+        at("/Fall/Set 1/Thriller/1.0.2");
+        Cmd::Result r = go(same);
+        QVERIFY2(r.ok, qPrintable(r.message));
+        const QString want = show(), wantHere = here();
+        QVERIFY(want != named);
+        QVERIFY(m_st->undoShared());
+        QCOMPARE(show(), named);
+        // From another cue, which it leaves for that one.
+        at("/Fall/Set 1/Thriller/1.2.3");
+        r = go(line);
+        QVERIFY2(r.ok, qPrintable(r.message));
+        QCOMPARE(show(), want);
+        QCOMPARE(here(), wantHere);
+        QVERIFY(m_st->undoShared());
+        QCOMPARE(show(), named);
+    }
+    QVERIFY(before != show());
+}
+
+void CommandPath_Test::aCueKeepsItsName_data()
+{
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("offer");
+    QTest::newRow("another name") << "cue 1.0.2 Hero" << "cue 1.0.2 rename Hero";
+    QTest::newRow("in the song's numbers") << "cue 0.2 Hero" << "cue 1.0.2 rename Hero";
+    QTest::newRow("by its name") << "cue Verse Hero" << "cue 1.0.2 rename Hero";
+    QTest::newRow("no command after all") << "cue 1.0.2 Fade to black" << "";
+}
+
+void CommandPath_Test::aCueKeepsItsName()
+{
+    QFETCH(QString, line);
+    QFETCH(QString, offer);
+    nameCues();
+    at("/Fall/Set 1/Thriller");
+    const QString before = tree();
+    const Cmd::Result r = go(line);
+    QVERIFY(!r.ok);
+    QCOMPARE(r.offer, offer);
+    QCOMPARE(tree(), before);
+    if (offer.isEmpty())
+        QVERIFY2(r.message.contains("cue 1.0.2 rename \"Fade to black\""), qPrintable(r.message));
+    else
+    {
+        QCOMPARE(r.message, QString("Cue 1.0.2 is called Verse."));
+        QVERIFY(go(offer).ok);
+        QCOMPARE(m_st->cue(cueOf("1.0.2"))->name, QString("Hero"));
+        QVERIFY(go("cue 1.0.2 \"Fade 3\"").ok);
+        QCOMPARE(m_st->cue(cueOf("1.0.2"))->name, QString("Fade 3"));
+    }
+}
+
+void CommandPath_Test::aCueByItsName()
+{
+    nameCues();
+    at("/Fall/Set 1/Thriller");
+    Cmd::Result r = go("cue verse");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(here(), QString("/Fall/Set 1/Thriller/1.0.2"));
+    QCOMPARE(r.message, QString("✓ cue 1.0.2 Verse"));
+    r = go("cue Chorus fade 7");            // this song's
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(m_st->cue(cueOf("1.1.3"))->fadeIn, uint(7000));
+    QCOMPARE(m_st->cue(cueOf("1.1.3"))->name, QString("Chorus"));
+    at("/Fall/Set 1/Preshow");              // two, neither here
+    const QString before = tree();
+    r = go("cue Chorus");
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("cue 1.1.3 or 2.0.7"), qPrintable(r.message));
+    QVERIFY(!go("cue Bridge").ok);
+    QCOMPARE(tree(), before);
+}
+
+void CommandPath_Test::operateAsksFirst_data()
+{
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("asks");
+    QTest::newRow("a cue") << "delete 1.0.1" << "In Operate: delete cue 1.0.1?";
+    QTest::newRow("after its number") << "cue 1.0.1 delete" << "In Operate: delete cue 1.0.1?";
+    QTest::newRow("several") << "delete 0.0.1 thru 1.0.1" << "In Operate: delete 3 cues, 0.0.1 thru 1.0.1?";
+    QTest::newRow("the range first") << "cue 0.0.1 thru 1.0.1 delete" << "In Operate: delete 3 cues, 0.0.1 thru 1.0.1?";
+    QTest::newRow("a layer") << "delete layer Towers" << "In Operate: delete the layer Towers of 1.0.2?";
+    QTest::newRow("GO's production") << "production Spring current" << "In Operate: make Spring the current production, which GO plays?";
+    QTest::newRow("no production") << "production none"
+                                   << "In Operate: have no current production, so GO plays the show's main cue list?";
+    QTest::newRow("a palette") << "palette Blue delete" << "In Operate: delete the palette Blue?";
+}
+
+void CommandPath_Test::operateAsksFirst()
+{
+    QFETCH(QString, line);
+    QFETCH(QString, asks);
+    QVERIFY(m_st->setCurrentProduction(m_fall));
+    layerOn("1.0.2", "Towers");
+    at("/Fall/Set 1/Thriller/1.0.2");
+    m_doc->setMode(Doc::Operate);
+    auto state = [this]() {
+        return tree() + QString::number(m_st->currentProduction()) + QString::number(m_doc->palettes().count());
+    };
+    const QString before = state();
+    Cmd::Result r = go(line);
+    QVERIFY(!r.ok);
+    QCOMPARE(r.question, asks);
+    QCOMPARE(state(), before);
+    QVERIFY(go("n").ok);
+    QCOMPARE(state(), before);
+    QVERIFY(!go("y").ok);                   // no more question to answer
+    QCOMPARE(state(), before);
+    QVERIFY(!go(line).ok);
+    r = go("y");
+    QVERIFY2(r.ok && r.question.isEmpty(), qPrintable(r.message));
+    const QString after = state();
+    QVERIFY(after != before);
+    m_doc->setMode(Doc::Design);
+    // In Design at once; and with `anyway` in Operate.
+    for (const Doc::Mode mode : { Doc::Design, Doc::Operate })
+    {
+        cleanup();
+        init();
+        QVERIFY(m_st->setCurrentProduction(m_fall));
+        layerOn("1.0.2", "Towers");
+        at("/Fall/Set 1/Thriller/1.0.2");
+        m_doc->setMode(mode);
+        r = go(mode == Doc::Operate ? line + " anyway" : line);
+        QVERIFY2(r.ok && r.question.isEmpty(), qPrintable(r.message));
+        QCOMPARE(m_doc->palettes().count(), line.startsWith("palette") ? 0 : 1);
+        m_doc->setMode(Doc::Design);
+    }
+}
+
+void CommandPath_Test::whatIsNewIsSaid()
+{
+    at("/Fall/Set 1/Thriller/1.0.2");
+    const QList<QPair<QString, QString>> lines {
+        { "cue 1.0.22", "✓ New cue 1.0.22" }, { "cue 0.23 Bridge", "✓ New cue 1.0.23 Bridge" }, { "cue + Out", "✓ New cue 1.0.24 Out" },
+        { "song Billie Jean", "✓ New song Billie Jean." }, { "list Encores", "✓ New cue list Encores." },
+        { "production Summer", "✓ New production Summer." } };
+    for (const auto &l : lines)
+    {
+        const Cmd::Result r = go(l.first);
+        QVERIFY2(r.ok, qPrintable(l.first + ": " + r.message));
+        QCOMPARE(r.message, l.second);
+    }
+    // Going to one there is, is not news.
+    for (const char *line : { "list Encores", "production Fall" })
+        QVERIFY(!go(line).message.contains("New"));
+    QVERIFY(!go("cue 1.0.2").message.contains("New"));
+}
+
+void CommandPath_Test::aSlipOfANameAsks_data()
+{
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("asks");
+    QTest::newRow("song") << "song Thriler" << "There is a song Thriller. Make a new one called Thriler?";
+    QTest::newRow("section") << "section Preshw" << "There is a section Preshow. Make a new one called Preshw?";
+    QTest::newRow("list, no space") << "list Set1" << "There is a cue list Set 1. Make a new one called Set1?";
+    QTest::newRow("production") << "production Fal" << "There is a production Fall. Make a new one called Fal?";
+    QTest::newRow("another number") << "list Set 3" << "";
+    QTest::newRow("another name") << "song Billie Jean" << "";
+    QTest::newRow("in quotes, meant") << "song \"Thriler\"" << "";
+}
+
+void CommandPath_Test::aSlipOfANameAsks()
+{
+    QFETCH(QString, line);
+    QFETCH(QString, asks);
+    at("/Fall/Set 1");
+    const QString before = tree();
+    Cmd::Result r = go(line);
+    QCOMPARE(r.question, asks);
+    QCOMPARE(r.ok, asks.isEmpty());
+    if (!asks.isEmpty())
+    {
+        QCOMPARE(tree(), before);
+        QVERIFY(go("n").ok);
+        QCOMPARE(tree(), before);
+        QVERIFY(!go(line).ok);
+        r = go("y");
+    }
+    QVERIFY2(r.ok && r.message.contains("New "), qPrintable(r.message));
+    QVERIFY(tree() != before);
+}
+
+void CommandPath_Test::renameAloneKeepsTheName()
+{
+    nameCues();
+    for (const char *place : { "/Fall/Set 1/Thriller/1.0.2", "/Fall/Set 1/Thriller" })
+        for (const char *line : { "rename", "name" })
+        {
+            at(place);
+            const QString before = tree();
+            const Cmd::Result r = go(line);
+            QVERIFY(!r.ok);
+            QVERIFY2(r.message.contains(QString("%1 \"\"").arg(line)), qPrintable(r.message));
+            QCOMPARE(tree(), before);
+        }
+    at("/Fall/Set 1/Thriller/1.0.2");
+    QVERIFY(go("rename \"\"").ok);
+    QVERIFY(m_st->cue(cueOf("1.0.2"))->name.isEmpty());
+}
+
+void CommandPath_Test::undoSeveral()
+{
+    at("/Fall/Set 1/Thriller/1.0.2");
+    QStringList was { tree() };
+    for (const char *line : { "fade 1", "fade 2", "fade 3" })
+    {
+        QVERIFY(go(line).ok);
+        was << tree();
+    }
+    for (const char *line : { "undo Towers", "undo 0", "undo -1", "undo 2 3" })
+    {
+        QVERIFY(!go(line).ok);
+        QCOMPARE(tree(), was.last());
+    }
+    Cmd::Result r = go("undo 2");
+    QVERIFY(r.ok);
+    QCOMPARE(r.message, QString("Undid 2 changes: fade 3, fade 2"));
+    QCOMPARE(tree(), was.at(1));
+    QVERIFY(go("redo 2").ok);
+    QCOMPARE(tree(), was.last());
+    QVERIFY(go("undo").ok);
+    QCOMPARE(tree(), was.at(2));
+    r = go("undo 1000");
+    QVERIFY(r.ok && r.message.endsWith("There is nothing more to undo."));
+    QVERIFY(!go("undo 2").ok);
+}
+
+void CommandPath_Test::twoTimesOrACue()
+{
+    at("/Fall/Set 1/Thriller/1.0.2");
+    const QString before = tree();
+    Cmd::Result r = go("fade 3 5");             // 1.2.5, or out in 5?
+    QVERIFY(!r.ok);
+    QCOMPARE(r.message, QString("For two times: fade in 3 out 5. For cue 1.2.5: fade 3 1.2.5."));
+    QVERIFY(!go("fade 3 4").ok);                // no cue ends in 4
+    QCOMPARE(tree(), before);
+    QVERIFY(go("fade 3 1.2.5").ok);
+    QCOMPARE(m_st->cue(cueOf("1.2.5"))->fadeIn, uint(3000));
+    QVERIFY(go("fade in 3 out 5").ok);
+    QCOMPARE(m_st->cue(cueOf("1.0.2"))->fadeOut, uint(5000));
+}
+
+void CommandPath_Test::whatIsWrongIsSaid_data()
+{
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("message");
+    QTest::addColumn<QString>("fix");
+    QTest::newRow("a look's delay") << "delay 2" << "delay goes right after a look: Towers colour Blue delay 1" << "";
+    QTest::newRow("a level") << "Towers dimmer 150" << "A level is 0 to 100, not 150." << "";
+    QTest::newRow("a level, in percent") << "Towers dimmer 101%" << "A level is 0 to 100, not 101%." << "";
+    QTest::newRow("no word") << "zzyzx" << "Don't know “zzyzx”. Type help for every word." << "";
+    QTest::newRow("nearly a word") << "skipp" << "Don't know “skipp”. Did you mean “skip”? (help skip) Type help for every word." << "skip";
+    QTest::newRow("dim stays dim") << "Towers dim 50 col blu" << "" << "Towers dim 50 colour Blue";
+    QTest::newRow("palette, and more") << "palette Blue delete now" << "palette <name> delete [anyway] -- then nothing more" << "";
+}
+
+void CommandPath_Test::whatIsWrongIsSaid()
+{
+    QFETCH(QString, line);
+    QFETCH(QString, message);
+    QFETCH(QString, fix);
+    at("/Fall/Set 1/Thriller/1.0.2");
+    const QString before = tree();
+    const Cmd::Result r = go(line);
+    QVERIFY(!r.ok);
+    if (!message.isEmpty())
+        QCOMPARE(r.message, message);
+    QCOMPARE(m_cmd->suggest(line, m_ctx), fix);
+    QCOMPARE(tree(), before);
+    QCOMPARE(m_doc->palettes().count(), 1);
 }
 
 QTEST_GUILESS_MAIN(CommandPath_Test)

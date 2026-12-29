@@ -2100,6 +2100,9 @@ private:
     QLabel *m_bridgeText = nullptr;
     bool m_bridgeDismissed = false;
     QPushButton *m_listRestore = nullptr;
+    /** Yes to @a question, asked in Operate before what can't be missed on
+     *  stage (ShowTreeCommand::deleteQuestion()…); empty: nothing to ask. */
+    bool sure(const QString &question, const QString &details = QString());
     bool confirm(const QString &title, const QString &text, const QString &details = QString(),
                  const QString &yes = QString());
     /** The reuse line's text for a layer (own, in cue @a cueId) or a cue. */

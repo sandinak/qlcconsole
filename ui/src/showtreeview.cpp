@@ -2239,7 +2239,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     m_production->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     m_productionAction = bar->addWidget(m_production);
     connect(m_production, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
-        m_st->setCurrentProduction(m_production->itemData(index).toUInt());
+        const quint32 id = m_production->itemData(index).toUInt();
+        if (sure(m_commander->currentProductionQuestion(id)))
+            m_st->setCurrentProduction(id);
+        else
+            updateProductionSwitcher();
     });
     connect(m_st, &ShowTreeController::currentProductionChanged, this, [this]() {
         updateProductionSwitcher();
@@ -2960,15 +2964,20 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                      "production's main list"));
         f->addRow(tr("Current"), m_prodCurrent);
         connect(m_prodCurrent, &QPushButton::clicked, this, [this]() {
-            if (currentKind() == ProductionNode)
-                m_st->setCurrentProduction(m_st->currentProduction() == currentId() ? invalidId() : currentId());
+            const quint32 id = m_st->currentProduction() == currentId() ? invalidId() : currentId();
+            if (currentKind() == ProductionNode && sure(m_commander->currentProductionQuestion(id)))
+                m_st->setCurrentProduction(id);
         });
         m_prodMainList = new QComboBox(m_prodPage);
         m_prodMainList->setObjectName("stProdMainList");
         m_prodMainList->setToolTip(tr("The list GO plays while this production is current"));
         f->addRow(tr("Main list"), m_prodMainList);
         connect(m_prodMainList, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
-            m_st->setMainList(m_prodMainList->itemData(index).toUInt());
+            const quint32 id = m_prodMainList->itemData(index).toUInt();
+            if (sure(m_commander->mainListQuestion(id)))
+                m_st->setMainList(id);
+            else
+                updateInspector();
         });
         m_prodTimecode = new QComboBox(m_prodPage);
         m_prodTimecode->setObjectName("stProdTimecode");
@@ -11458,6 +11467,10 @@ bool ShowTreeView::deleteSelected()
     }
     if (cues.count() + layers.count() + moveCount < 2)
         return false;
+    // In Operate it asks, as `delete` typed does; no is an answer too.
+    if (!sure(moveCount > 0 ? m_commander->operateQuestion(tr("delete %1 items").arg(cues.count() + layers.count() + moveCount))
+                            : m_commander->deleteQuestion(cues, layers), tr("Undo brings it back.")))
+        return true;
     bool allHits = layers.isEmpty() && moveCount == 0;
     for (quint32 c : cues)
         allHits = allHits && m_st->isLook(c);
@@ -11528,14 +11541,20 @@ void ShowTreeView::slotDelete()
             m_st->removeLookFolder(id, currentLookFolder());
         break;
         case CueNode:
+            if (!sure(m_commander->deleteQuestion({ id }, QList<QPair<quint32, quint32>>()), tr("Undo brings it back.")))
+                break;
             m_st->removeCue(id);
             emit deletedByHand();
         break;
         case LayerNode:
+            if (!sure(m_commander->deleteQuestion(QList<quint32>(), { qMakePair(currentCueId(), id) }), tr("Undo brings it back.")))
+                break;
             m_st->removeLayer(currentCueId(), id);
             emit deletedByHand();
         break;
         case MoveNode:
+            if (!sure(m_commander->operateQuestion(tr("delete %1").arg(m_tree->currentItem()->text(0))), tr("Undo brings it back.")))
+                break;
             if (m_st->deleteTargetMoves(currentCueId(), { m_tree->currentItem()->data(0, TargetRole).toUInt() }))
                 emit deletedByHand();
         break;
@@ -14136,10 +14155,15 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         quint32 pid = invalidId();
         m_st->cueList(id, &pid);
         if (m_st->mainList(pid) != id)
-            menu.add(ContextMenu::Kind, tr("Make Main List"), [this, id]() { m_st->setMainList(id); },
-                     QStringLiteral("stMakeMainList"));
+            menu.add(ContextMenu::Kind, tr("Make Main List"), [this, id]() {
+                if (sure(m_commander->mainListQuestion(id)))
+                    m_st->setMainList(id);
+            }, QStringLiteral("stMakeMainList"));
         if ((m_st->currentProduction() != pid && !singleProduction()) || m_st->mainList(pid) != id)
             menu.add(ContextMenu::Kind, tr("Play on GO (Make Current, Main List)"), [this, id, pid]() {
+                const CueList *list = m_st->cueList(id);
+                if (list == nullptr || !sure(m_commander->operateQuestion(tr("play %1 on GO").arg(list->name))))
+                    return;
                 m_st->setMainList(id);
                 m_st->setCurrentProduction(pid);
             }, QStringLiteral("stPlayOnGo"));
@@ -14200,7 +14224,10 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         {
             const bool cur = m_st->currentProduction() == id;
             menu.add(ContextMenu::Kind, cur ? tr("Unset Current Production") : tr("Make Current Production"),
-                     [this, id, cur]() { m_st->setCurrentProduction(cur ? invalidId() : id); },
+                     [this, id, cur]() {
+                         if (sure(m_commander->currentProductionQuestion(cur ? invalidId() : id)))
+                             m_st->setCurrentProduction(cur ? invalidId() : id);
+                     },
                      QStringLiteral("stMakeCurrent"));
         }
         listClipboardItems(menu, QStringLiteral("Production"));
@@ -14713,6 +14740,11 @@ QStringList ShowTreeView::alsoIn(quint32 functionId, quint32 cueId) const
 /****************************************************************************
  * Reusable layers and cues; Detach a list; Convert to tracking (P4)
  ****************************************************************************/
+
+bool ShowTreeView::sure(const QString &question, const QString &details)
+{
+    return question.isEmpty() || confirm(tr("Operate"), question, details);
+}
 
 bool ShowTreeView::confirm(const QString &title, const QString &text, const QString &details, const QString &yes)
 {
@@ -18179,7 +18211,8 @@ bool ShowTreeView::runCommand(const QString &line)
             && (goes || m_commander->dirOf(placeContext()) != was))
             showInMiddle(row);
     });
-    if (line.trimmed().compare(QLatin1String("undo"), Qt::CaseInsensitive) == 0 && selectAfterUndo(before))
+    if (line.trimmed().section(QLatin1Char(' '), 0, 0).compare(QLatin1String("undo"), Qt::CaseInsensitive) == 0
+        && selectAfterUndo(before))
         return true;
     // W3: `wb`: the cue (and its layer) in the Workbench, docked here.
     if (r.openWorkbench)
@@ -18320,6 +18353,19 @@ bool ShowTreeView::oneLineFallback(const QString &line, const ShowTreeCommand::C
 {
     *sent = false;
     m_suggestedFrom.clear();
+    if (!r->offer.isEmpty())
+    {
+        // The answer has the line for it: nothing to spell-check.
+        m_suggestedFrom = line;
+        m_suggestedLine = r->offer;
+        m_command->setText(r->offer);
+        m_command->end(false);
+        m_commandMsg->setText(tr("%1 Enter runs the line below, Esc puts back what you typed.").arg(r->message));
+        QPalette pal = m_commandMsg->palette();
+        pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
+        m_commandMsg->setPalette(pal);
+        return true;
+    }
     // Step 2: what the line reads as -- the command line's words with a
     // near miss (a typo), language, or between (classifyFailure()).
     const ShowTreeCommand::Failure f = m_commander->classifyFailure(line, ctx, r->unparsed);

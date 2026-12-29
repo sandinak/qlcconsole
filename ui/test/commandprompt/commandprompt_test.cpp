@@ -650,6 +650,59 @@ void CommandPrompt_Test::openAfterStopAllPlaysNothing()
     QCOMPARE(m_st->previewedCue(), cue("2.0.1"));
 }
 
+void CommandPrompt_Test::aDeleteInOperateAsks()
+{
+    const quint32 rise = cue("1.0.2"), out = cue("1.0.4");
+    QStringList asked;
+    bool yes = false;
+    m_view->setConfirm([&](const QString &, const QString &text, const QString &) {
+        asked << text;
+        return yes;
+    });
+    const QString question = "In Operate: delete cue 1.0.2 Zombies rise?";
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_view->selectNode(rise));
+    QVERIFY(QMetaObject::invokeMethod(m_view, "slotDelete"));
+    QCOMPARE(asked, QStringList(question));
+    QVERIFY(m_st->cue(rise) != nullptr);
+    QCOMPARE(run("delete"), question + " Type y to do it, n to leave it.");
+    QVERIFY(m_view->commandLine()->text().isEmpty());
+    run("n");
+    QVERIFY(m_st->cue(rise) != nullptr);
+    // Several, no and then yes.
+    QVERIFY(m_view->selectNode(rise));
+    row(ShowTreeView::CueNode, "Out")->setSelected(true);
+    QVERIFY(QMetaObject::invokeMethod(m_view, "slotDelete"));
+    QCOMPARE(asked.last(), QString("In Operate: delete 2 cues, 1.0.2, 1.0.4?"));
+    QCOMPARE(int(asked.count()), 2);
+    QVERIFY(m_st->cue(rise) != nullptr && m_st->cue(out) != nullptr);
+    yes = true;
+    QVERIFY(QMetaObject::invokeMethod(m_view, "slotDelete"));
+    QVERIFY(m_st->cue(rise) == nullptr && m_st->cue(out) == nullptr);
+    QVERIFY(m_st->undoShared());
+    // In Design ⌫ asks nothing.
+    m_doc->setMode(Doc::Design);
+    asked.clear();
+    QVERIFY(m_view->selectNode(rise));
+    QVERIFY(QMetaObject::invokeMethod(m_view, "slotDelete"));
+    QVERIFY(m_st->cue(rise) == nullptr);
+    QVERIFY(asked.isEmpty());
+}
+
+void CommandPrompt_Test::theLineMeantIsPutIn()
+{
+    QVERIFY(m_view->selectNode(cue("1.0.1")));
+    const QString said = run("cue 1.0.2 Zombies fall");
+    QVERIFY2(said.startsWith("Cue 1.0.2 is called Zombies rise. Enter runs the line below"), qPrintable(said));
+    QCOMPARE(m_view->commandLine()->text(), QString("cue 1.0.2 rename Zombies fall"));
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Escape);
+    QCOMPARE(m_view->commandLine()->text(), QString("cue 1.0.2 Zombies fall"));
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Return);
+    QCOMPARE(m_st->cue(cue("1.0.2"))->name, QString("Zombies rise"));
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Return);
+    QCOMPARE(m_st->cue(cue("1.0.2"))->name, QString("Zombies fall"));
+}
+
 void CommandPrompt_Test::shots()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");

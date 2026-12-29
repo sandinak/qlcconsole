@@ -2868,9 +2868,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   `palette colour Amber 2 #ffb000 in 01-Song`. What may follow the name
   (`block`, `follow 2`, a value, `in` and a folder) is read as that, so a
   cue called just *block* is `cue + "block"`. Where the words could be more
-  than a name, nothing runs and the line says how to type it: `cue 2 dup`,
-  `hit Cut in the dark` and `cue 2 colour Blue` ask for quotes. Quotes always
-  work.
+  than a name, nothing runs and the line says how to type it:
+  `hit Cut in the dark` asks for quotes, and so does `cue 9 dup` when there is
+  no cue 9 to duplicate. Quotes always work.
 - **Where it acts.** The prompt before the line says where you are, as a
   shell's does: `/Fall/Set 1/Thriller/1.0.2>`. That is what is selected
   in the tree, always, and a command acts on it ([Where the line
@@ -2899,7 +2899,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `numbering show.part.iteration` · `numbering hundreds` · `numbering free` · `numbering none` | The production's **Numbering**: how its cues are numbered, and so its songs |
 | `main` | Makes the selected list its production's main list |
 | `list "01-Opener"` | Selects that cue list, or makes a new **Tracking** one in the selected production |
-| `cue 1.0.1 "Verse"` | Selects cue 1.0.1, or makes it in number order. Renames it if the name differs |
+| `cue 1.0.1` · `cue Verse` | Selects that cue, by its number or its name. A number no cue has makes one, and the line says *New cue 1.0.1* |
+| `cue 1.0.9 "Verse"` | Makes cue 1.0.9 with that name. On a cue there is, the quotes say it is a name: it is renamed |
+| `cue 1.0.2 fade 3` · `cue 1.0.2 Towers colour Blue` · `cue Verse skip` | Does what follows in that cue, and selects it. A cue's name never changes this way: `cue 1.0.2 Hero` puts `cue 1.0.2 rename Hero` in the line, to run with **Enter** |
 | `cue + "Verse"` | A new cue after the selected one, numbered as + Cue does (from a sub-cue: after its cue) |
 | `sub "Hit"` · `sub + "Sweep" follow 0.5` · `sub "Strobe" subgo` | A **sub-cue** of the selected cue (after the selected sub-cue); Auto-follow after 0.5 s, or Sub GO |
 | `follow 1.5` · `subgo` | The selected sub-cue auto-follows after 1.5 s, or waits for Sub GO |
@@ -2918,6 +2920,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `list rename "New name"` · `list "01-Opener" rename "01-Finale"` | Renames the selected cue list, or the one named (when each song is a list of its own) |
 | `rename "New name"` (or `name`) | Renames what is selected: the layer, else the cue, else the song or cue list whose row it is |
 | `cue 1.0.1 rename "Verse"` | Renames cue 1.0.1 (it has to be there) |
+| `rename ""` | Takes the name away. `rename` with nothing after it changes nothing |
+| `undo` · `undo 3` · `redo` | Takes back the last change, or the last three |
 | `renumber 0.0.3 to 0.0.5` · `renumber to 0.0.5` | Gives a cue (none named: the selected one) another number, and its place in the list. A number another cue has is refused |
 | `move 0.0.3 after 0.0.7` · `move 0.0.3 thru 0.0.5 before 1.0.1` · `move after 0.0.7` | Moves cues as a drag does: numbered to fit where they land |
 | `renumber song` · `renumber song from 10 step 5` | **Renumber Song**: the selected song (its row, or a cue in it) from 1 by 1, or as you say |
@@ -2951,7 +2955,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `split` · `split Towers USTs` · `merge` · `merge Towers, USTs` | **Split Layer** (one per group) and **Merge Layers**: the layers selected, or the ones named |
 | `add USTs` · `add USTs to Towers` | Puts a group, set or fixture **into a layer** the cue has: the selected one, or the one on the groups after `to`. Its looks stay |
 | `remove USTs` · `remove USTs from Towers USTs` | Takes it out again; the layer's last group stays (`delete layer` takes the layer) |
-| `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As ⌫ does, it doesn't ask: Undo brings them back |
+| `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As with ⌫: Undo brings them back, and it asks only [in Operate](#what-it-asks-first) |
 | `delete layer` · `delete layer Towers` · `delete layer Towers, Haze look` | Deletes the selected layer, or the selected cue's layers on those groups or playing that function |
 | `note Wait for the bow` · `note 0.0.3 "Wait for the bow"` · `note ""` | The cue's **note**, in place of the one it has; `""` takes it away. A cue named needs the text in quotes |
 | `note list "Keep it dark"` · `note song "Cold open"` | The selected cue list's **Notes**, or its song's |
@@ -3144,6 +3148,22 @@ with another name or holds a `,` or `+`.
 `frost` and `iris` (all Focus / Frost / Iris); `strobe` (Shutter); `fx`
 (effect); `fn` (function); `grouping`; `cue-only`; `cue new`; `pal`
 (palette); and `layer` before a group.
+
+### What it asks first
+
+A question waits for **y** or **n**; any other line leaves everything as it
+was. `anyway` at the end of a line skips the question. It asks before:
+
+- **A copy or a move that would replace something**
+  ([Record and duplicate](#record-and-duplicate)).
+- **In Operate, a delete or a change to what GO plays:** `delete`, `main`,
+  `production … current`, `production none` and `palette … delete`. The tree
+  asks the same when you use **⌫** or the menu. In Design none of them ask:
+  Undo brings back what was deleted.
+- **A new name that is nearly one you have:** `song Thriler` when there is a
+  *Thriller* asks before it makes a second song; so do `list` and
+  `production`. In quotes it is taken as you typed it. *Set 1* and *Set 2*
+  are two names, and don't ask.
 
 ### Clicks into a half-typed command
 

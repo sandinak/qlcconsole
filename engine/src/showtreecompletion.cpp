@@ -283,7 +283,8 @@ QString ShowTreeCommand::typeIn(const Place &p, const Reading &reading)
         else if (place == QLatin1String("cue"))
             s = p.first == QLatin1String("cue") ? tr("a new cue's number") : QString();
         else if (place == QLatin1String("number"))
-            s = tr("a number");
+            s = p.first == QLatin1String("undo") || p.first == QLatin1String("redo") ? tr("how many changes (Enter alone: one)")
+                                                                                      : tr("a number");
         else if (place == QLatin1String("seconds") || place == QLatin1String("s"))
             s = tr("seconds");
         else if (place == QLatin1String("times"))

@@ -88,6 +88,27 @@ private slots:
     void openIsNoStageWord();
     void tabAfterOpen();
 
+    /** `cue 1.0.2 fade 3` does it in that cue, by its number or its name. */
+    void aCommandForOneCue_data();
+    void aCommandForOneCue();
+    /** Only `rename`, or quotes, change the name a cue has. */
+    void aCueKeepsItsName_data();
+    void aCueKeepsItsName();
+    void aCueByItsName();
+    /** In Operate a delete, and what GO plays, ask; in Design they don't. */
+    void operateAsksFirst_data();
+    void operateAsksFirst();
+    /** A new song, list, production or cue is said, and a slip asks. */
+    void whatIsNewIsSaid();
+    void aSlipOfANameAsks_data();
+    void aSlipOfANameAsks();
+    void renameAloneKeepsTheName();
+    void undoSeveral();
+    void twoTimesOrACue();
+    /** The answer to a wrong line is about that line. */
+    void whatIsWrongIsSaid_data();
+    void whatIsWrongIsSaid();
+
 private:
     using Cmd = ShowTreeCommand;
 
