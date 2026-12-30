@@ -67,6 +67,7 @@ private slots:
     void openAfterStopAllPlaysNothing();
     /** Typed or with ⌫: the same question, and no changes nothing. */
     void aDeleteInOperateAsks();
+    void deleteOnAGreyLayer();
     /** An answer that has the line for it puts it in; Esc brings back what
      *  was typed. */
     void theLineMeantIsPutIn();

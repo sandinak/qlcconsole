@@ -2469,6 +2469,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         return makeVcPage(listId, folder, message, hitPlaceFor(hitId));
     });
     m_commander->setEffectSettings(EffectTyped::settings(m_doc));
+    m_commander->setShowControlListens([]() { return ShowControlListener::oscEnabled() || ShowControlListener::mscEnabled(); });
     m_commander->setReplayer([this](bool layerOnly) { return replayTyped(layerOnly); });
     // Every line goes through the Operation Registry (docs/design/AI_ASSIST.md
     // section 4): its questions, else the grammar above, unchanged.
@@ -18447,6 +18448,12 @@ ShowTreeCommand::Context ShowTreeView::placeContext() const
     if (currentKind() == SectionNode)
         ctx.section = m_tree->currentItem()->data(0, SectionRole).toString();
     ctx.layer = currentKind() == LayerNode ? currentId() : invalidId();
+    if (currentKind() == TrackedLayerNode || currentKind() == MoveNode)
+    {
+        ctx.onRow = m_tree->currentItem()->text(0);
+        if (currentKind() == MoveNode && m_tree->currentItem()->data(0, OwnMoveRole).toBool())
+            ctx.moveTarget = m_tree->currentItem()->data(0, TargetRole).toUInt();
+    }
     // Several rows in the tree's order; one needs no look through the tree.
     const QList<QTreeWidgetItem *> rows = m_tree->selectedItems();
     auto add = [&ctx](const QTreeWidgetItem *item) {

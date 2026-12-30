@@ -706,6 +706,30 @@ void CommandPrompt_Test::aDeleteInOperateAsks()
     QVERIFY(asked.isEmpty());
 }
 
+/* On a grey row, a layer carried into the cue, delete is about the layer: it
+   used to delete the whole cue. */
+void CommandPrompt_Test::deleteOnAGreyLayer()
+{
+    const quint32 rise = cue("1.0.2");
+    QVERIFY(m_view->selectNode(cue("1.0.1")));
+    QVERIFY(run("Towers colour Blue").startsWith("✓"));
+    QVERIFY(m_view->selectNode(rise));
+    QTreeWidgetItem *parent = m_view->tree()->currentItem();
+    parent->setExpanded(true);
+    QTreeWidgetItem *grey = nullptr;
+    for (int i = 0; i < parent->childCount(); ++i)
+        if (parent->child(i)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::TrackedLayerNode)
+            grey = parent->child(i);
+    QVERIFY(grey != nullptr);
+    m_view->tree()->setCurrentItem(grey);
+    const QString said = run("delete");
+    QVERIFY2(said.contains("Towers is carried into this cue") && said.contains("untrack"), qPrintable(said));
+    QVERIFY(m_st->cue(rise) != nullptr);
+    m_view->tree()->setCurrentItem(grey);
+    QVERIFY(run("delete cue").startsWith("✓"));
+    QVERIFY(m_st->cue(rise) == nullptr);
+}
+
 void CommandPrompt_Test::theLineMeantIsPutIn()
 {
     QVERIFY(m_view->selectNode(cue("1.0.1")));

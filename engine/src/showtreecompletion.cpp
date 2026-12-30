@@ -1283,6 +1283,10 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
     static const QStringList usual { "colour", "dimmer", "effect", "aim", "position", "gobo", "zoom", "beam",
                                      "shutter", "step", "formation", "spread", "group", "cross" };
     int given = 0;
+    QSet<QString> library;                  // effects the show hasn't used yet
+    if (p.key == KeyEffectPrefix)
+        for (const QString &n : libraryEffectNames())
+            library.insert(n.toLower());
     for (const QString &n : reading.names)
     {
         ++given;
@@ -1323,6 +1327,13 @@ ShowTreeCommand::Offer ShowTreeCommand::offerAt(const QString &head, const QStri
                 c.kind = PlaceChoice;
                 c.meaning = tr("stage target");
                 put(c, 1, given);
+                continue;
+            }
+            if (library.contains(low))
+            {
+                c.kind = PaletteChoice;
+                c.meaning = tr("an effect of the library, not in the show yet");
+                put(c, 6, given);
                 continue;
             }
             c.kind = p.key == KeyColour ? ValueChoice : WordChoice;

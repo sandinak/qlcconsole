@@ -10791,6 +10791,9 @@ void ShowTree_Test::reuseDetachAndConvertTyped()
     const quint32 chaser = st->cueList(ctx.list)->chaser;
     QCOMPARE(cmd.complete("detach l", ctx), QString("detach list "));
     r = cmd.run("detach list", ctx);
+    QVERIFY2(!r.ok && r.question.contains("leaves the Show Tree"), qPrintable(r.message));
+    QVERIFY(st->isGenerated(chaser));
+    r = cmd.run("detach list anyway", ctx);
     QVERIFY2(r.ok, qPrintable(r.message));
     QVERIFY(!st->isGenerated(chaser));
     QVERIFY(m_doc->function(chaser) != nullptr);

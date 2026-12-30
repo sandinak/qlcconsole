@@ -51,6 +51,25 @@ bool ShowTreeCommand::askFirst(const QString &question, bool anyway, Result *res
     return true;
 }
 
+QString ShowTreeCommand::listeningQuestion(int cues) const
+{
+    return !m_showControlListens || !m_showControlListens()
+               ? QString()
+               : tr("Show control (OSC / MSC) is listening, and fires cues by number: whatever sends the old numbers will fire "
+                    "other cues. Change %1 numbers?").arg(cues);
+}
+
+QString ShowTreeCommand::notAfter(const QString &what, const QString &more) const
+{
+    return isCueCode(more) ? tr("“%1” ends there. In another cue: cue %2 %1.").arg(what, more)
+                           : tr("“%1” ends there: don't know “%2”.").arg(what, more);
+}
+
+QString ShowTreeCommand::oneAtATimeText(const QString &word, int count)
+{
+    return tr("%1: one cue at a time, not %2. Name it, or select just one.").arg(word).arg(count);
+}
+
 QString ShowTreeCommand::operateQuestion(const QString &what) const
 {
     return m_doc->mode() == Doc::Operate ? tr("In Operate: %1?").arg(what) : QString();

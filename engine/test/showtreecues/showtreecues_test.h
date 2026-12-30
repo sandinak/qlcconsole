@@ -34,6 +34,7 @@ class ShowTreeCues_Test final : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase();
     void init();
     void cleanup();
 
@@ -58,6 +59,16 @@ private slots:
     void crewCallsTyped();
     void hitSettingsTyped();
     void bringAndStartHereTyped();
+    void aNumberIsNeverPutRight();
+    void aRowThatIsNotTheCues();
+    void releaseSaysWhichWay();
+    void nothingDroppedFromTheLine();
+    void layerWordsActOnEveryCueSelected();
+    void oneCueWordsRefuseSeveral_data();
+    void oneCueWordsRefuseSeveral();
+    void renumberAsksWhileListening();
+    void aCueByItsNameInEveryCommand();
+    void anEffectOfTheLibrary();
     void splitAndMergeTyped();
     void cutTidyAndReplayTyped();
     void listAndProductionSettingsTyped();
