@@ -736,6 +736,33 @@ private:
     QColor m_colour;
 };
 
+/** The cue list, without Qt's type-ahead: a letter typed on it went to the
+ *  next cue that starts with it, and Enter or Load then took that cue. A cue
+ *  is picked by a click, the arrows or its number, never by a letter. */
+class CueTree final : public QTreeWidget
+{
+public:
+    using QTreeWidget::QTreeWidget;
+    void keyboardSearch(const QString &) override {}
+};
+
+/** Which list the runner plays: the same. A letter typed on the closed box
+ *  picked the next list that starts with it at once, and GO played it. (Its
+ *  open list still finds a row by its letters: nothing is picked by that.) */
+class FollowBox final : public QComboBox
+{
+public:
+    using QComboBox::QComboBox;
+protected:
+    void keyPressEvent(QKeyEvent *ev) override
+    {
+        const QString text = ev->text();
+        if (ev->key() != Qt::Key_Space && !text.isEmpty() && text.at(0).isPrint())
+            return;     // taken, for nothing
+        QComboBox::keyPressEvent(ev);
+    }
+};
+
 class CueRunnerHandle final : public QWidget
 {
 public:
@@ -917,7 +944,7 @@ void CueRunner::makeButtons()
 
 void CueRunner::makeFollowBox()
 {
-    m_followBox = new QComboBox(this);
+    m_followBox = new FollowBox(this);
     m_followBox->setObjectName(QStringLiteral("crFollow"));
     m_followBox->setToolTip(m_size == Full
         ? tr("Which cue list the Run tab, its GO and the game controller's GO play: the current production's "
@@ -932,7 +959,7 @@ void CueRunner::makeFollowBox()
 
 void CueRunner::makeTree()
 {
-    m_tree = new QTreeWidget(this);
+    m_tree = new CueTree(this);
     m_tree->setObjectName(QStringLiteral("crCues"));
     m_scrollFollow = new CueListFollow(m_tree);
     m_tree->setHeaderLabels({ QString(), tr("Cue"), tr("Name"), tr("Timing"), tr("Note"), tr("Calls") });

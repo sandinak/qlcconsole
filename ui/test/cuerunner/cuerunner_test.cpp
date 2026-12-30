@@ -37,6 +37,7 @@
 #include <QFile>
 #include <QDir>
 #include <QScopeGuard>
+#include <QApplication>
 #include <QHeaderView>
 #include <QtMath>
 #include <QtTest>
@@ -1934,6 +1935,101 @@ void CueRunner_Test::aClickInOperateOnlyPicksTheCue()
     QCOMPARE(sc->loadedStep(ch->id()), 2);
     runner.stop();
     runner.hide();
+}
+
+/* The owner, 2026-12-30: a letter typed in Run jumped to the cue that starts
+   with it (Qt's type-ahead), so Enter or Load then took a cue nobody picked.
+   No letter moves the pick, in any mode, on any runner. */
+void CueRunner_Test::aLetterNeverMovesThePick_data()
+{
+    QTest::addColumn<int>("size");
+    QTest::addColumn<bool>("operate");
+    QTest::newRow("Run, Design") << int(CueRunner::Full) << false;
+    QTest::newRow("Run, Operate") << int(CueRunner::Full) << true;
+    QTest::newRow("VC list, Design") << int(CueRunner::List) << false;
+    QTest::newRow("VC list, Operate") << int(CueRunner::List) << true;
+}
+
+void CueRunner_Test::aLetterNeverMovesThePick()
+{
+    QFETCH(int, size);
+    QFETCH(bool, operate);
+    show();
+    CueRunner runner(m_doc, CueRunner::Size(size));
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.activateWindow();
+    m_doc->setMode(operate ? Doc::Operate : Doc::Design);
+    QTreeWidget *tree = runner.cueTree();
+    Chaser *ch = runner.chaser();
+    ShowControl *sc = m_doc->showControl();
+    runner.go();
+    settle();
+    clickRow(tree, rowFor(tree, "3"));
+    runner.refresh();
+    const int standby = sc->standbyStep(ch);
+    const int onStage = ch->currentStepIndex();
+
+    // Each letter a search of its own: Qt joins those typed close together.
+    const int interval = QApplication::keyboardInputInterval();
+    QApplication::setKeyboardInputInterval(0);
+    auto restore = qScopeGuard([interval]() { QApplication::setKeyboardInputInterval(interval); });
+    tree->setFocus();
+    // Whichever column was clicked: Qt looks in that one.
+    for (int column = 0; column < tree->columnCount(); ++column)
+    {
+        tree->setCurrentItem(rowFor(tree, "3"), column);
+        const Qt::KeyboardModifiers shift = column == 2 ? Qt::ShiftModifier : Qt::NoModifier;   // Name
+        for (int key = 0; key < (shift ? 52 : 26); ++key)
+        {
+            const char c = char('a' + key % 26);
+            QTest::keyClick(tree, c, key < 26 ? Qt::KeyboardModifiers(Qt::NoModifier) : shift, 2);
+            QVERIFY2(tree->currentItem() == rowFor(tree, "3") && runner.pickedRowCue() == "3",
+                     qPrintable(QString("'%1' on column %2 went to cue %3").arg(QLatin1Char(c)).arg(column)
+                                .arg(runner.pickedRowCue())));
+        }
+    }
+    QCOMPARE(sc->standbyStep(ch), standby);
+    QCOMPARE(ch->currentStepIndex(), onStage);
+    if (size != CueRunner::Full)
+        return;
+    QCOMPARE(runner.loadButton()->text(), QString("Load 3"));
+    QVERIFY(runner.loadCueEdit()->text().isEmpty());
+    // Enter takes the cue picked, and the arrows and a number still work.
+    QTest::keyClick(tree, Qt::Key_Return);
+    QCOMPARE(sc->loadedStep(ch->id()), 2);
+    QTest::keyClick(tree, Qt::Key_Up);
+    QVERIFY(runner.pickedRowCue() != QString("3"));
+    QTest::keyClicks(tree, "2");
+    QCOMPARE(runner.loadCueEdit()->text(), QString("2"));
+}
+
+/* The same for the box that says which list GO plays: a letter typed on it,
+   closed, went to the list that starts with it, at once. */
+void CueRunner_Test::aLetterNeverPicksAnotherList()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.activateWindow();
+    m_doc->setMode(Doc::Operate);
+    QComboBox *follow = runner.findChild<QComboBox *>("crFollow");
+    QVERIFY(follow != nullptr);
+    QVERIFY(follow->isVisible());
+    QCOMPARE(follow->currentIndex(), 0);
+    QSignalSpy changed(&runner, &CueRunner::followChanged);
+    follow->setFocus();
+    for (int i = 0; i < follow->count(); ++i)
+        QTest::keyClicks(follow, follow->itemText(i).remove(QLatin1Char(' ')));     // Space is GO in Run
+    QCOMPARE(follow->currentIndex(), 0);
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(runner.follow(), invalidId());
+    // The mouse still picks one.
+    emit follow->activated(1);
+    QCOMPARE(changed.count(), 1);
 }
 
 /* Pictures (QLC_SHOT_DIR): the Run tab in Operate with a row picked and
