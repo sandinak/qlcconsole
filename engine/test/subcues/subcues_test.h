@@ -41,6 +41,7 @@ private slots:
     void anAutoStepRunsOnItsOwnTiming();
     void subGoWaitsForTheBeat();
     void subCuesAreNumberedUnderTheirParent();
+    void theTenthIsNotTheFirst();
     void aJumpPlaysTheParentFirst();
     void aJumpFromStoppedStartsThere();
     void subCuesAreSavedOnlyWhenSubGo();

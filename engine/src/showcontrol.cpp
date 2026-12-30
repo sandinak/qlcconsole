@@ -230,11 +230,13 @@ QString ShowControl::cueTitle(const Chaser *chaser, int step, int subCue)
     const Function *f = index < steps.count() ? chaser->doc()->function(steps.at(index).fid) : nullptr;
     if (f == nullptr)
         return QString();
-    const QString cue = cueName(chaser, step, subCue);
+    const QString shown = cueName(chaser, step, subCue);
     const QString name = f->name();
-    if (!cue.isEmpty() && name.length() > cue.length() + 1 && name.startsWith(cue)
-            && (name.at(cue.length()) == QLatin1Char('-') || name.at(cue.length()) == QLatin1Char(' ')))
-        return name.mid(cue.length() + 1).trimmed();
+    // A sub-cue's Collection made before 0.7 is "4.2-Stomp".
+    for (const QString &cue : { shown, ShowTree::plainCueNumber(shown) })
+        if (!cue.isEmpty() && name.length() > cue.length() + 1 && name.startsWith(cue)
+                && (name.at(cue.length()) == QLatin1Char('-') || name.at(cue.length()) == QLatin1Char(' ')))
+            return name.mid(cue.length() + 1).trimmed();
     return name;
 }
 
@@ -793,13 +795,16 @@ bool ShowControl::execute(const Request &request)
     listId = chaser->id();
 
     // A cue by number: a main cue -- one numbered "4.2" wins -- else a
-    // sub-cue, "4.2" being sub-cue 2 of cue 4 (or one numbered so).
+    // sub-cue, "4.2" being sub-cue 4.S2 (or one numbered so).
     int step = -1;
     int sub = -1;
     if (!cue.isEmpty())
     {
         if (!chaser->findCueOrSubCue(cue, &step, &sub))
             return finish(false, tr("no such cue in %1").arg(name));
+        // Asked for as "4.2": said as it is shown.
+        if (sub >= 0)
+            what = commandName(request.command) + tr(" cue %1").arg(cueName(chaser, step, sub));
     }
 
     // What runs takes the stage from the previews first (RC8).
@@ -847,9 +852,10 @@ bool ShowControl::execute(const Request &request)
             else
                 go(chaser, step);
             // On to QLab and the like -- only a command from this console:
-            // one that came in by OSC or MSC is not echoed back.
+            // one that came in by OSC or MSC is not echoed back. A sub-cue
+            // goes as "4.2": other gear's numbers are digits and dots.
             if (m_source == Local && sentStep >= 0)
-                sendOut(chaser, sentStep, cueName(chaser, sentStep, sub));
+                sendOut(chaser, sentStep, ShowTree::plainCueNumber(cueName(chaser, sentStep, sub)));
             if (step >= 0 && cue.isEmpty())
                 what += tr(" cue %1").arg(cueName(chaser, step, sub));
             // A skipped cue named: played, as asked (GO alone passes over it).

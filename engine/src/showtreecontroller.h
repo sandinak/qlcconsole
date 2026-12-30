@@ -194,12 +194,15 @@ private:
     QHash<quint32, quint32> m_outsideMain;
 
     /************************************************************************
-     * Sub-cues (P6, §3C, D9, D25): a cue's sub-cues 4.1, 4.2... are a list of
+     * Sub-cues (P6, §3C, D9, D25): a cue's sub-cues 4.S1, 4.S2... are a list of
      * their own (CueList::subOf), so every cue operation works on them
      ************************************************************************/
 public:
     /** Cue @a cueId's list of sub-cues (invalid: it has none). */
     quint32 subCueList(quint32 cueId) const;
+    /** The cues of @a list in order, each with its sub-cues right after it:
+     *  how a flat list of cues shows them. */
+    QList<quint32> cuesWithSubCues(const ShowTree::CueList &list) const;
     /** Whether @a cueId is a sub-cue; @a parentCue: its cue. */
     bool isSubCue(quint32 cueId, quint32 *parentCue = nullptr) const;
     /** A new sub-cue of cue @a cueId after sub-cue @a afterId (invalid: at
@@ -211,7 +214,7 @@ public:
     /** A sub-cue's advance: Auto-follow @a wait ms after the one before has
      *  faded in, or (false) on Sub GO. One undo step. */
     bool setSubCueFollow(quint32 subCueId, bool follow, uint wait);
-    /** A cue's sub-cues "At the end" (0.7): Loop to .1 (@a loop) or Stop.
+    /** A cue's sub-cues "At the end" (0.7): Loop to S1 (@a loop) or Stop.
      *  @a cueId is the cue or any of its sub-cues. One undo step; false when
      *  it has no sub-cues or nothing changed. */
     bool setSubCueLoop(quint32 cueId, bool loop);
@@ -241,9 +244,9 @@ public:
      *  Returns how many cues were looked at. */
     int migrateSubCues();
     /** The cue's number as show control reads it: its own, else its
-     *  position; a sub-cue's "4.1" (its cue's and its own). */
+     *  position; a sub-cue's "4.S1" (its cue's and its own). */
     QString cueNumber(const ShowTree::CueList &list, int index) const;
-    /** The full numbers of the sub-cues of @a list's cues ("4.1", "4.2"):
+    /** The full numbers of the sub-cues of @a list's cues ("4.S1", "4.2"):
      *  taken, so a new cue never gets one (D23). In @a ps. */
     static QStringList takenNumbers(const QList<ShowTree::Production> &ps, const ShowTree::CueList &list);
     /** How many of @a listId's cues have sub-cues. */
@@ -536,9 +539,12 @@ public:
      * numbering"): a list's order is its cues' number order.
      **********************************************************************/
     /** Whether cue @a cueId may be numbered @a number: digits and dots, not
-     *  another cue's in its list, and not a sub-cue's ("4.1" is sub-cue 1
-     *  of cue 4) -- nor may its own sub-cues land on a cue's number. */
+     *  another cue's in its list, and not a sub-cue's ("4.1" is sub-cue 4.S1
+     *  under cue 4) -- nor may its own sub-cues land on a cue's number. */
     bool checkCueNumber(quint32 cueId, const QString &number, QString *why = nullptr) const;
+    /** The number to save for cue @a cueId when @a typed is what a person
+     *  gave it: a sub-cue keeps its own part, 5, of S5, 4.S5 or 4.5. */
+    QString ownNumber(quint32 cueId, const QString &typed) const;
     /** The numbers cues @a cueIds (one list) get when dragged, as a block in
      *  their order, before (or @a after) cue @a anchorCueId: each in turn
      *  numbered between its new neighbours by numberBetween(). Empty when
@@ -556,7 +562,7 @@ public:
     struct Renumbered
     {
         quint32 cue;
-        QString from;           //!< as show control knows it ("4", "4.1")
+        QString from;           //!< as show control knows it ("4", "4.S1")
         QString to;
     };
     /** Renumber this level: the cues at cue @a cueId's level (its number's
@@ -1628,7 +1634,7 @@ public:
 
     /* A cue's hits are numbered (ShowTree::Cue::hitNo): "1.1.2.H1" is hit 1
        of cue 1.1.2, "H1" the same said where the cue is known. The H keeps
-       it apart from sub-cue 1.1.2.1. A number stays its hit's; a hit moved
+       it apart from sub-cue 1.1.2.S1. A number stays its hit's; a hit moved
        to another cue takes the next one there. */
 
     /** "H1"; empty for a hit that is not a cue's (it goes by its name). */

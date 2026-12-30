@@ -18,7 +18,7 @@
 */
 
 /* Sub-cues in the tree (docs/design/SHOW_TREE_DESIGN.md §3C, D9, D25; P6). A cue's
-   sub-cues 4.1, 4.2... are a list of their own (CueList::subOf), as the
+   sub-cues 4.S1, 4.S2... are a list of their own (CueList::subOf), as the
    Looks section is a flagged list (R3): so layers, looks, the cascade,
    copy/paste, rename, delete, undo and the Design preview work on a sub-cue
    as they do on any cue. What makes them sub-cues:
@@ -52,6 +52,19 @@ quint32 ShowTreeController::subCueList(quint32 cueId) const
             if (l.subOf == cueId && cueId != invalidId())
                 return l.id;
     return invalidId();
+}
+
+QList<quint32> ShowTreeController::cuesWithSubCues(const CueList &list) const
+{
+    QList<quint32> out;
+    for (const Cue &c : list.cues)
+    {
+        out << c.id;
+        if (const CueList *subs = list.isSubCues() ? nullptr : cueList(subCueList(c.id)))
+            for (const Cue &s : subs->cues)
+                out << s.id;
+    }
+    return out;
 }
 
 bool ShowTreeController::isSubCue(quint32 cueId, quint32 *parentCue) const

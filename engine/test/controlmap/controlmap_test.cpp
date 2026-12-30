@@ -1092,8 +1092,8 @@ void ControlMap_Test::aCueListGoesAndACueJumps()
 }
 
 /* Make Sub-cues (2026-11-12) keeps the cue's id, so a control learned on
-   cue 3 still plays it once it is sub-cue 2.1 (0.7: GO plays cue 2 itself,
-   so nothing stands for it as 2.1): its cue's step at that sub-cue, as
+   cue 3 still plays it once it is sub-cue 2.S1 (0.7: GO plays cue 2 itself,
+   so nothing stands for it as 2.S1): its cue's step at that sub-cue, as
    /go 2.1 does -- and armed with its cue's list. */
 void ControlMap_Test::aCueMadeASubCueStillJumps()
 {
@@ -1123,7 +1123,7 @@ void ControlMap_Test::aCueMadeASubCueStillJumps()
     QVERIFY2(st->makeSubCues({ cues.at(2) }, cues.at(1), &msg), qPrintable(msg));
     QVERIFY(st->isSubCue(cues.at(2)));
     QVERIFY(cm->targetExists(ControlMap::cue(cues.at(2))));
-    QVERIFY2(cm->targetName(ControlMap::cue(cues.at(2))).contains("2.1"),
+    QVERIFY2(cm->targetName(ControlMap::cue(cues.at(2))).contains("2.S1"),
              qPrintable(cm->targetName(ControlMap::cue(cues.at(2)))));
     cm->setRunTabList(listId);
     QVERIFY(cm->isArmed(ControlMap::cue(cues.at(2))));
@@ -1139,13 +1139,13 @@ void ControlMap_Test::aCueMadeASubCueStillJumps()
     connect(m_doc->showControl(), &ShowControl::commandHandled, this,
             [&said](const QString &what, bool done) { said << QStringLiteral("%1 %2").arg(what).arg(done); });
     QCOMPARE(chaser->subCueCount(1), 1);
-    QCOMPARE(ShowControl::cueName(chaser, 1, 0), QString("2.1"));
+    QCOMPARE(ShowControl::cueName(chaser, 1, 0), QString("2.S1"));
     send(11, 127);
     tick(2);
     QVERIFY2(chaser->isRunning(), qPrintable(said.join(" / ")));
     QCOMPARE(chaser->currentStepIndex(), 1);
     QCOMPARE(taken.count(), 1);
-    QCOMPARE(taken.last(), qMakePair(1, 0));         // cue 2's step, at sub-cue 2.1
+    QCOMPARE(taken.last(), qMakePair(1, 0));         // cue 2's step, at sub-cue 2.S1
     QCOMPARE(chaser->currentSubCueIndex(), 0);
     send(11, 0);
 

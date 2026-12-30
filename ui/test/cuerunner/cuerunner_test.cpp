@@ -1149,7 +1149,7 @@ void CueRunner_Test::theRunnerShowsTheListAndItsSubCues()
     QCOMPARE(two->text(1), QString("2"));
     QCOMPARE(two->text(2), QString("Two"));
     QCOMPARE(two->childCount(), 2);
-    QCOMPARE(two->child(0)->text(1), QString("2.1"));
+    QCOMPARE(two->child(0)->text(1), QString("2.S1"));
     QCOMPARE(two->child(0)->text(3), QString("Sub GO"));     // GO plays cue 2 itself (0.7)
     QCOMPARE(two->child(1)->text(3), QString("Sub GO"));
     // Stopped: GO plays cue 1.
@@ -1773,7 +1773,7 @@ void CueRunner_Test::goSubGoBackAndWhatChanges()
     QCOMPARE(int(v[0]), 255);
     QCOMPARE(int(v[1]), 127);
     QCOMPARE(runner.nowText(), QString("▶ 2 Two"));
-    QCOMPARE(runner.subNextText(), QString("SUB NEXT 2.1 Hit: B → Full"));
+    QCOMPARE(runner.subNextText(), QString("SUB NEXT 2.S1 Hit: B → Full"));
     // From cue 2's own look to cue 3 (cue 2's own state): nothing.
     QCOMPARE(runner.nextText(), QString("NEXT 3 Three: no change"));
     QTreeWidget *tree = runner.cueTree();
@@ -1789,8 +1789,8 @@ void CueRunner_Test::goSubGoBackAndWhatChanges()
     runner.refresh();
     QCOMPARE(int(v[0]), 255);
     QCOMPARE(int(v[1]), 255);
-    QCOMPARE(runner.nowText(), QString("▶ 2 Two · 2.1 Hit"));
-    QCOMPARE(runner.subNextText(), QString("SUB NEXT 2.2 Down: A → Half"));
+    QCOMPARE(runner.nowText(), QString("▶ 2 Two · 2.S1 Hit"));
+    QCOMPARE(runner.subNextText(), QString("SUB NEXT 2.S2 Down: A → Half"));
     // From 2.1 (A Full, B Full) to cue 3 (cue 2's own state): only B.
     QCOMPARE(runner.nextText(), QString("NEXT 3 Three: B → Half"));
     QCOMPARE(tree->topLevelItem(1)->child(0)->text(0), QString("▶"));
@@ -2183,13 +2183,13 @@ void CueRunner_Test::clickLoadsDoubleClickJumps()
     Chaser *ch = runner.chaser();
 
     // Click 2.2: LOAD -- STANDBY, and GO plays it (its cue first).
-    QTreeWidgetItem *s22 = rowFor(tree, "2.2");
+    QTreeWidgetItem *s22 = rowFor(tree, "2.S2");
     QVERIFY(s22 != nullptr);
     emit tree->itemClicked(s22, 1);
     runner.refresh();
     QCOMPARE(m_doc->showControl()->loadedStep(ch->id()), 1);
     QCOMPARE(m_doc->showControl()->loadedSubCue(ch->id()), 1);
-    QCOMPARE(rowFor(tree, "2.2")->text(0), QString("▷ STANDBY"));
+    QCOMPARE(rowFor(tree, "2.S2")->text(0), QString("▷ STANDBY"));
     // Q115: all of it, a sub-cue's indent and bold included -- not "▷ STA…".
     {
         const QFontMetrics fm(s22->font(0));
@@ -2197,7 +2197,7 @@ void CueRunner_Test::clickLoadsDoubleClickJumps()
         const int need = fm.horizontalAdvance(s22->text(0)) + 6;
         QVERIFY2(room >= need, qPrintable(QString("%1 < %2").arg(room).arg(need)));
     }
-    QVERIFY(runner.nextText().startsWith("▷ STANDBY 2.2 Down: "));
+    QVERIFY(runner.nextText().startsWith("▷ STANDBY 2.S2 Down: "));
     runner.go();
     settle();
     QCOMPARE(ch->currentStepIndex(), 1);
@@ -2208,7 +2208,7 @@ void CueRunner_Test::clickLoadsDoubleClickJumps()
     settle();
     QCOMPARE(ch->currentStepIndex(), 2);
     // Double-click 2.1: its cue, then it.
-    emit tree->itemDoubleClicked(rowFor(tree, "2.1"), 1);
+    emit tree->itemDoubleClicked(rowFor(tree, "2.S1"), 1);
     settle();
     QCOMPARE(ch->currentStepIndex(), 1);
     QCOMPARE(ch->currentSubCueIndex(), 0);
@@ -2676,7 +2676,7 @@ void CueRunner_Test::aClickInOperateOnlyPicksTheCue()
     QCOMPARE(sc->loadedStep(ch->id()), 1);
     QCOMPARE(sc->loadedSubCue(ch->id()), 1);
     QVERIFY(box->text().isEmpty());
-    QCOMPARE(runner.pickedRowCue(), QString("2.2"));
+    QCOMPARE(runner.pickedRowCue(), QString("2.S2"));
 
     // No such cue: said in the box, nothing loaded.
     QTest::keyClicks(box, "9.9");
@@ -2761,7 +2761,7 @@ void CueRunner_Test::runnersAndShowControlMirrorOneState()
     settle();
     full.refresh();
     compact.refresh();
-    QCOMPARE(full.nowText(), QString("▶ 2 Two · 2.1 Hit"));
+    QCOMPARE(full.nowText(), QString("▶ 2 Two · 2.S1 Hit"));
     QCOMPARE(compact.nowText(), full.nowText());
     // OSC /subgo.
     QByteArray osc("/subgo");
@@ -2773,7 +2773,7 @@ void CueRunner_Test::runnersAndShowControlMirrorOneState()
     settle();
     full.refresh();
     compact.refresh();
-    QCOMPARE(full.nowText(), QString("▶ 2 Two · 2.2 Down"));
+    QCOMPARE(full.nowText(), QString("▶ 2 Two · 2.S2 Down"));
     QCOMPARE(compact.nowText(), full.nowText());
 }
 

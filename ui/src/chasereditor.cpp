@@ -189,7 +189,7 @@ ChaserEditor::ChaserEditor(QWidget* parent, Chaser* chaser, Doc* doc, bool liveM
     m_tree->header()->moveSection(m_tree->header()->visualIndex(COL_CUE), 1);
 
     /* Sub-cues (docs/design/SUBCUES_DESIGN.md): a chase step lists its chase's steps
-       under it (4.1, 4.2...), read-only, and says how they advance. */
+       under it (4.S1, 4.S2...), read-only, and says how they advance. */
     m_tree->setColumnCount(COL_SUBCUES + 1);
     m_tree->headerItem()->setText(COL_SUBCUES, tr("Sub-cues"));
     m_tree->headerItem()->setToolTip(COL_SUBCUES, tr("For a step that is a chase: its steps are "
@@ -1535,13 +1535,13 @@ void ChaserEditor::updateSubCueItems(QTreeWidgetItem *item, const ChaserStep &st
 
 void ChaserEditor::updateSubCueNumbers(QTreeWidgetItem *item)
 {
-    // Its own number, or (grey) "<parent>.<n>" -- what show control finds.
+    // Its own number, or (grey) its place under its cue, "4.S2" -- what show control finds.
     const QString parent = item->text(COL_CUE);
     for (int j = 0; j < item->childCount(); ++j)
     {
         QTreeWidgetItem *child = item->child(j);
         const QString own = child->data(COL_CUE, PROP_OWN_CUE).toString();
-        child->setText(COL_CUE, own.isEmpty() ? QString("%1.%2").arg(parent).arg(j + 1) : own);
+        child->setText(COL_CUE, Chaser::subCueText(parent, own, j));
         child->setForeground(COL_CUE, own.isEmpty()
             ? m_tree->palette().brush(QPalette::Disabled, QPalette::Text)
             : m_tree->palette().brush(QPalette::Text));

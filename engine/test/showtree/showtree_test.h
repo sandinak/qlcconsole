@@ -59,6 +59,7 @@ private slots:
     void numberBetweenRule();
     void aRenumberedCueMovesToItsPlace();
     void aDraggedCueIsNumberedBetweenItsNeighbours();
+    void subCuesAreNumberedWithAnS();
     void renumberThisLevel();
     void aMoveKeepsShowControlsStandby();
     void pointCuesRoundTripInXml();

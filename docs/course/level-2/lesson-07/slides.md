@@ -25,10 +25,10 @@ teacher says. It can be turned into a deck as it is.*
 
 ## 3. Sub-cues
 
-- 1.0.2.1, 1.0.2.2… under the chorus.
+- 1.0.2.S1, 1.0.2.S2… under the chorus.
 - **GO** plays the chorus itself, then goes on to the next cue.
 - **Sub GO** steps through the sub-cues: .1, then .2.
-- **At the end**: Stop (Sub GO does nothing more) or Loop to .1.
+- **At the end**: Stop (Sub GO does nothing more) or Loop to S1.
 
 ## 4. Advance
 

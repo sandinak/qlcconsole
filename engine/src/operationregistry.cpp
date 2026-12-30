@@ -365,7 +365,7 @@ QJsonObject namesProperty(const QString &description, int minItems = 1)
     return p;
 }
 
-const QString kCuePattern = QStringLiteral("^[0-9]+(\\.[0-9]+)*$");
+const QString kCuePattern = QStringLiteral("^[0-9]+(\\.[0-9]+)*(\\.S[0-9]+(\\.[0-9]+)*)?$");
 
 QJsonObject cueNumberProperty(const QString &description)
 {

@@ -5611,8 +5611,8 @@ static bool lessonTwoSixByMouse(App *app, Doc *doc, ShowTreeView *view, const QS
 }
 
 /* Lesson 2.7, sub-cues: stomps inside the chorus. 1.0.2 Chorus (GO plays
-   it as it is, 0.7) gets sub-cues: 1.0.2.1 Stomp (Lanterns White, Full;
-   Sub GO), 1.0.2.2 Stomp Out (Lanterns Out; auto-follow after 0.5 s). */
+   it as it is, 0.7) gets sub-cues: 1.0.2.S1 Stomp (Lanterns White, Full;
+   Sub GO), 1.0.2.S2 Stomp Out (Lanterns Out; auto-follow after 0.5 s). */
 static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &shots = QString())
 {
     ShowTreeController *st = doc->showTree();
@@ -5651,12 +5651,12 @@ static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &s
         const CueList *sl = st->listOfCue(id);
         const QString shown = sl == nullptr ? QString() : st->cueLabel(*sl, sl->indexOf(id));
         qInfo().noquote() << "[2.7] new sub-cue" << shown << "| hint" << hintOf(view)->text();
-        LESSON_STEP(shown.startsWith(QStringLiteral("1.0.2.%1").arg(i + 1)), shown);
+        LESSON_STEP(shown.startsWith(QStringLiteral("1.0.2.S%1").arg(i + 1)), shown);
         QLineEdit *box = stFind<QLineEdit>(view, "stCueName");
         box->setText(sb.name);
         QTest::keyClick(box, Qt::Key_Return);
         settle(50);
-        const QString label = QStringLiteral("1.0.2.%1 %2").arg(i + 1).arg(sb.name);
+        const QString label = QStringLiteral("1.0.2.S%1 %2").arg(i + 1).arg(sb.name);
         if (!sb.group.isEmpty())
         {
             const QString said = dropGroupOnPage(doc, view, sb.group);
@@ -6438,7 +6438,7 @@ void CourseShow_Test::lessonTwoSevenPlaysTheStomps()
     if (kLevelTwoLessons < 7)
         QSKIP("not written yet");
     // Lesson 2.7, played: the chorus loaded and GO (the chorus itself, 0.7);
-    // Sub GO: the stomp (1.0.2.1); half a second later Stomp Out by itself; GO: the
+    // Sub GO: the stomp (1.0.2.S1); half a second later Stomp Out by itself; GO: the
     // flash, which doesn't get the lanterns (sub-cues are cue-only).
     QVERIFY(open(levelTwoFinish(7)));
     Doc *doc = m_app->doc();
@@ -6509,7 +6509,7 @@ void CourseShow_Test::lessonTwoSevenExtension()
         QSKIP("not written yet");
     // Lesson 2.7's extension: a third sub-cue after Stomp Out, Red, Full
     // on Sub GO -- and the number it gets beside the main cue 1.0.2.5;
-    // then At the end: Loop to .1 on the chorus.
+    // then At the end: Loop to S1 on the chorus.
     QVERIFY(open(levelTwoFinish(7)));
     Doc *doc = m_app->doc();
     ShowTreeController *st = doc->showTree();
@@ -6536,8 +6536,8 @@ void CourseShow_Test::lessonTwoSevenExtension()
     QVERIFY(dropPaletteOnRow(doc, view, "⤳ Lanterns", "Red").startsWith(QStringLiteral("Red → layer Lanterns")));
     QVERIFY(dropPaletteOnRow(doc, view, "Lanterns", "Full").startsWith(QStringLiteral("Full → layer Lanterns")));
     QCOMPARE(stFind<QComboBox>(view, "stSubCueAdvance")->currentIndex(), 0);     // Sub GO
-    QVERIFY(label.startsWith(QStringLiteral("1.0.2.3")));
-    // At the end: Loop to .1, on the chorus's page (or any sub-cue's).
+    QVERIFY(label.startsWith(QStringLiteral("1.0.2.S3")));
+    // At the end: Loop to S1, on the chorus's page (or any sub-cue's).
     QComboBox *end = stFind<QComboBox>(view, "stSubCueEnd");
     QVERIFY(end != nullptr);
     QVERIFY(clickCueTabOf(view, end));                                        // the Timing tab

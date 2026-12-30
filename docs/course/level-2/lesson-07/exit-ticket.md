@@ -13,7 +13,7 @@ Name: ______________________
 
    ____________________________________________________________
 
-2. After **1.0.2.2 Stomp Out**, what does Sub GO do? What would you
+2. After **1.0.2.S2 Stomp Out**, what does Sub GO do? What would you
    change so that every Sub GO stomps again?
 
    ____________________________________________________________
