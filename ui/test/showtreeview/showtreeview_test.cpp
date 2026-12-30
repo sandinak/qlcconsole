@@ -12863,6 +12863,9 @@ void ShowTreeView_Test::anAiAnswerGoesWhenYouMoveOn()
    owner, 2026-12-30). */
 void ShowTreeView_Test::aProposalWaitsUnderYourCommands()
 {
+#ifndef QLC_AI_ASSIST
+    QSKIP("built without AI Assist");
+#else
     HeldModel model;
     model.replies = {
         QByteArray(R"({"choices":[{"message":{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function",)"
@@ -12939,6 +12942,7 @@ void ShowTreeView_Test::aProposalWaitsUnderYourCommands()
     QCOMPARE(st->cue(one)->layers.count(), 1);
     QCOMPARE(st->cue(two)->layers.count(), 1);
     QCOMPARE(view.currentCueId(), one);
+#endif
 }
 
 /* 0.4.1: a failed line is a typo or plain words (ShowTreeCommand::
