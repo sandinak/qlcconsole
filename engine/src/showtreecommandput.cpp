@@ -238,6 +238,96 @@ bool ShowTreeCommand::readPutAt(const QString &text, const CueList *list, const 
     return true;
 }
 
+bool ShowTreeCommand::cueToGoBy(const QString &by, const QString &word, const QString &typed, const Context &ctx,
+                                quint32 *anchor, QString *why) const
+{
+    const bool one = typed.startsWith(QLatin1String("cue +"), Qt::CaseInsensitive)
+                     || typed.startsWith(QLatin1String("cue new"), Qt::CaseInsensitive);
+    const QString example = typed + QLatin1Char(' ') + word, it = one ? tr("it") : tr("them");
+    if (by.isEmpty())
+    {
+        *why = tr("%1 which cue? As %2 1.0.5.").arg(word == QLatin1String("after") ? tr("After") : tr("Before"), example);
+        return false;
+    }
+    Dir at;
+    QString no;
+    bool nothing = false;
+    if (!readsAsCues(by))
+    {
+        no = placeCalled(by, ctx, &at, &nothing);
+        if (nothing)
+            no = tr("No cue is called “%1”. By its number: %2 1.0.5.").arg(by, example);
+    }
+    else if (!cuesNumbered(by, dirOf(ctx), &at, &no) && no.isEmpty())
+        no = tr("There is no cue %1 to put %2 %3.").arg(by, it, word);
+    if (no.isEmpty() && (at.cues.isEmpty() || !at.layers.isEmpty()))
+        no = !at.layers.isEmpty() ? tr("%1 is a layer: name the cue to put %2 %3, as %3 1.0.5.").arg(by, it, word)
+             : one || typed.startsWith(QLatin1String("move"))
+                 ? tr("%1 is no cue: name the one to put %2 %3, as %3 1.0.5.").arg(dirName(at), it, word)
+                 : tr("%1 is no cue: copy … to %1 puts them at its end, or name a cue, %2 1.0.5.").arg(dirName(at), word);
+    else if (no.isEmpty() && at.cues.count() > 1)
+        no = tr("One cue to put %1 %2: %3 is %4.").arg(it, word, by).arg(at.cues.count());
+    if (!no.isEmpty())
+    {
+        *why = no;
+        return false;
+    }
+    *anchor = at.cues.first();
+    return true;
+}
+
+QString ShowTreeCommand::takeNewCuePlace(QString *rest, const QString &verb, const Context &ctx, NewCueAt *to) const
+{
+    static const QStringList modes { "track", "block", "cueonly", "cue-only", "default", "base" };
+    const QString text = rest->trimmed();
+    int at = -1;
+    QString word;
+    for (const QString &w : { QStringLiteral("before"), QStringLiteral("after") })
+        for (int k : wordPlaces(text, w))
+            if (k > at)
+            {
+                at = k;
+                word = w;
+            }
+    if (at < 0)
+        return QString();
+    const QString left = text.left(at).trimmed();
+    const QStringList words = withoutCue(text.mid(at + word.length()).trimmed()).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    // A number, a run of them, or a name; its own name and modes may follow.
+    int n = 0;
+    for (int k = 1; k <= words.count(); ++k)
+        if (readsAsCues(words.mid(0, k).join(QLatin1Char(' '))))
+            n = k;
+    const bool number = n > 0, quoted = left.startsWith(QLatin1Char('"'));
+    if (!number)
+        for (n = int(words.count()); n > 0 && modes.contains(words.at(n - 1).toLower()); )
+            --n;
+    const QString by = words.mid(0, n).join(QLatin1Char(' ')), more = words.mid(n).join(QLatin1Char(' '));
+    if (!number && !quoted && !words.isEmpty())
+    {
+        // cue + After Party, cue + Lights before Dinner: a name, unless a
+        // cue or another place here has it.
+        Dir place;
+        bool nothing = false;
+        if (by.isEmpty() || (!placeCalled(by, ctx, &place, &nothing).isEmpty() && nothing))
+            return QString();
+    }
+    const QString typed = (verb + QLatin1Char(' ') + left).trimmed();
+    QString why;
+    if (!cueToGoBy(by, word, typed, ctx, &to->anchor, &why))
+        return quoted ? why : why + QLatin1Char(' ') + tr("If that is its name, use quotes: %1 \"%2\".").arg(verb, text);
+    const CueList *in = m_st->listOfCue(to->anchor);
+    if (in->looks)
+        return tr("%1 is a hit, and a cue goes %2 a cue.").arg(cueWords(to->anchor), word);
+    if (in->isSubCues())
+        return tr("%1 is a sub-cue: with one selected, sub \"name\" makes the next.").arg(cueWords(to->anchor));
+    if (!left.isEmpty() && std::any_of(words.begin() + n, words.end(), [](const QString &w) { return !modes.contains(w.toLower()); }))
+        return notAfter(typed + QLatin1Char(' ') + word + QLatin1Char(' ') + by, more);
+    to->word = word;
+    *rest = (left + QLatin1Char(' ') + more).trimmed();
+    return QString();
+}
+
 bool ShowTreeCommand::readPut(const QString &verb, QString text, const CueList *list, const Context &ctx,
                               const std::function<bool(const QString &)> &isLights, Put *put, QString *why) const
 {
@@ -344,38 +434,8 @@ bool ShowTreeCommand::readPut(const QString &verb, QString text, const CueList *
     }
     if (at >= 0)
     {
-        // The cue they go by.
-        if (right.isEmpty())
-        {
-            *why = tr("%1 which cue? As %2 1.0.5.")
-                       .arg(word == QLatin1String("after") ? tr("After") : tr("Before"),
-                            (verb + QLatin1Char(' ') + left).trimmed() + QLatin1Char(' ') + word);
+        if (!cueToGoBy(right, word, (verb + QLatin1Char(' ') + left).trimmed(), ctx, &p.anchor, why))
             return true;
-        }
-        Dir by;
-        QString no;
-        bool nothing = false;
-        if (!readsAsCues(right))
-        {
-            no = placeCalled(right, ctx, &by, &nothing);
-            if (nothing)
-                no = tr("No cue is called “%1”. By its number: %2 1.0.5.")
-                         .arg(right, (verb + QLatin1Char(' ') + left).trimmed() + QLatin1Char(' ') + word);
-        }
-        else if (!cuesNumbered(right, dirOf(ctx), &by, &no) && no.isEmpty())
-            no = tr("There is no cue %1 to put them %2.").arg(right, word);
-        if (no.isEmpty() && (by.cues.isEmpty() || !by.layers.isEmpty()))
-            no = !by.layers.isEmpty() ? tr("%1 is a layer: name the cue to put them %2, as %2 1.0.5.").arg(right, word)
-                 : move ? tr("%1 is no cue: name the one to put them %2, as %2 1.0.5.").arg(dirName(by), word)
-                        : tr("%1 is no cue: copy … to %1 puts them at its end, or name a cue, %2 1.0.5.").arg(dirName(by), word);
-        else if (no.isEmpty() && by.cues.count() > 1)
-            no = tr("One cue to put them %1: %2 is %3.").arg(word, right).arg(by.cues.count());
-        if (!no.isEmpty())
-        {
-            *why = no;
-            return true;
-        }
-        p.anchor = by.cues.first();
         p.after = word == QLatin1String("after");
     }
 

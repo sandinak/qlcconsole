@@ -1171,6 +1171,9 @@ public:
     QTreeWidgetItem *songItem(quint32 list, const QString &song) const;
     /** Select its row, opened down to it. */
     bool selectSong(quint32 list, const QString &song);
+    /** A new cue or hit: its row, and its name to type next. Made by a typed
+     *  line, the keyboard stays there. */
+    void nameNext(quint32 cueId);
     /** After a cue was added where a new song's empty one was: said. */
     void sayFirstOfSong(quint32 cueId);
     /** Clicks, and a board's SELECT and jog, into a half-typed command
@@ -1643,8 +1646,12 @@ private:
     quint32 currentListId() const;
     bool eventFilter(QObject *obj, QEvent *ev) override;
     /** Esc that nothing took: the docked Workbench backs out (to the page:
-     *  ↩ Show Tree), else the Look Editor under the page closes. */
+     *  ↩ Show Tree), else the Look Editor under the page closes. And Return
+     *  in a field of the page: back to the tree. */
     void keyPressEvent(QKeyEvent *ev) override;
+    /** @a w is a field of the page (a name, a time) with a value it can take:
+     *  Return there gives the keyboard back to the tree. */
+    bool isPageField(const QWidget *w) const;
     /** Esc's first job: the docked Workbench backs out a level, else the
      *  Look Editor closes. False: nothing to back out of. */
     bool backOutOneLevel();

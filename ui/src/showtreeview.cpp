@@ -48,6 +48,8 @@
 #include <QScrollBar>
 #include <QPushButton>
 #include <QComboBox>
+#include <QAbstractSpinBox>
+#include <QAbstractItemView>
 #include <QLineEdit>
 #include "hitbuttons.h"
 #include "padrun.h"
@@ -3826,6 +3828,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         for (QLineEdit *e : { m_cueNumber, m_cueName })
             connect(e, &QLineEdit::editingFinished, this, &ShowTreeView::slotCueEdited);
         connect(m_cueNote, &NoteEdit::editingFinished, this, &ShowTreeView::slotCueEdited);
+        for (NoteEdit *note : { m_cueNote, m_listNote, m_sectionNote })
+            connect(note, &NoteEdit::returnPressed, this, [this]() { m_tree->setFocus(Qt::OtherFocusReason); });
         // Text fields don't swallow a group dragged over them: the page takes it.
         for (QWidget *w : inner->findChildren<QWidget *>())
             if (w != m_cueLayers && w->acceptDrops() && w->parentWidget() != m_cueLayers)
@@ -11486,12 +11490,18 @@ void ShowTreeView::slotNewCue()
     const quint32 id = m_st->addCue(listId, after, QString());
     if (id != invalidId())
     {
-        selectNode(id);
-        showCueTab(CueEditTab);      // the name is on Edit, whichever tab was last
-        m_cueName->setFocus();
+        nameNext(id);
         if (id == empty)
             sayFirstOfSong(id);
     }
+}
+
+void ShowTreeView::nameNext(quint32 cueId)
+{
+    selectNode(cueId);
+    showCueTab(CueEditTab);      // the name is on Edit, whichever tab was last
+    if (!m_inCommand)
+        m_cueName->setFocus();   // typed (dup), the next line is a command
 }
 
 void ShowTreeView::sayFirstOfSong(quint32 cueId)
@@ -12955,7 +12965,34 @@ void ShowTreeView::keyPressEvent(QKeyEvent *ev)
         ev->accept();
         return;
     }
+    /* Return in a field of the page: its value is in, and the keyboard goes
+       back to the tree. It stayed there, and the next command typed was a cue
+       called "Verse 1Steps colour Red" (2026-12-30). */
+    if ((ev->key() == Qt::Key_Return || ev->key() == Qt::Key_Enter)
+        && (ev->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier)) == Qt::NoModifier
+        && isPageField(QApplication::focusWidget()))
+    {
+        m_tree->setFocus(Qt::OtherFocusReason);
+        ev->accept();
+        return;
+    }
     QWidget::keyPressEvent(ev);
+}
+
+bool ShowTreeView::isPageField(const QWidget *w) const
+{
+    if (w == nullptr || !m_pages->isAncestorOf(w))
+        return false;
+    // The editor of a cell is its list's.
+    for (const QWidget *p = w->parentWidget(); p != m_pages; p = p->parentWidget())
+        if (qobject_cast<const QAbstractItemView *>(p) != nullptr)
+            return false;
+    if (const QLineEdit *line = qobject_cast<const QLineEdit *>(w))
+        return line->hasAcceptableInput();
+    if (const QAbstractSpinBox *box = qobject_cast<const QAbstractSpinBox *>(w))
+        return box->hasAcceptableInput();
+    const QComboBox *combo = qobject_cast<const QComboBox *>(w);
+    return combo != nullptr && combo->isEditable();
 }
 
 bool ShowTreeView::backOutOneLevel()
@@ -17569,9 +17606,7 @@ quint32 ShowTreeView::newHit(bool global)
     const quint32 id = m_st->addHit(scope, place, QString(), song);
     if (id != invalidId())
     {
-        selectNode(id);
-        showCueTab(CueEditTab);      // the name is on Edit, whichever tab was last
-        m_cueName->setFocus();
+        nameNext(id);
         m_hint->setText(tr("A new hit, armed %1").arg(scope == HitScope::Global ? tr("everywhere")
                                                       : tr("while it is %1").arg(m_st->hitPlace(id))));
     }
@@ -17679,11 +17714,7 @@ quint32 ShowTreeView::newLook()
     }
     const quint32 id = m_st->addLook(prod, QString(), folder, after);
     if (id != invalidId())
-    {
-        selectNode(id);
-        showCueTab(CueEditTab);      // the name is on Edit, whichever tab was last
-        m_cueName->setFocus();
-    }
+        nameNext(id);
     return id;
 }
 
@@ -19015,6 +19046,8 @@ bool ShowTreeView::runCommand(const QString &line)
                      && line.trimmed().section(QLatin1Char(' '), 0, 0).compare(QLatin1String("blocking"), Qt::CaseInsensitive) == 0;
     ShowTreeCommand::Result r;
     const BeforeUndo before = beforeUndo();
+    const int onKind = currentKind();
+    const quint32 onRow = currentId(), onCue = currentCueId();
     if (off)
         r.message = tr("Blocking is off for this show. View ▸ Workspace ▸ Custom… turns it on.");
     else
@@ -19145,6 +19178,12 @@ bool ShowTreeView::runCommand(const QString &line)
         selectCues(r.context.cues);
         return true;
     }
+    // fade, undo, help go nowhere: on a layer it stays there. Up on its cue,
+    // the next look went on all of it (2026-12-30).
+    if (!goes && r.layer == invalidId() && onCue != invalidId() && r.context.cue == onCue
+        && (onKind == LayerNode || onKind == TrackedLayerNode || onKind == MoveNode)
+        && currentKind() == onKind && currentId() == onRow && currentCueId() == onCue)
+        return true;
     if (r.layer != invalidId() && r.context.cue != invalidId())
         selectNode(r.layer, r.context.cue);
     else if (r.context.cue != invalidId())
@@ -19332,10 +19371,12 @@ void ShowTreeView::slotCommandEntered()
     // prompt is empty, as a shell's: earlier commands have it too. A line
     // offered in its place stays.
     const bool stands = m_terminal->isOpen() && m_command->text() == line;
-    if (!done && stands)
+    if (!done && m_command->text() == line)
         m_keys->ran(line);
     if (done || stands)
         m_command->setText(QString());
+    else
+        m_keys->refused();              // the next one typed takes its place
 }
 
 bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)

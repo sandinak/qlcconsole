@@ -334,6 +334,9 @@ bool ShowTreeCommand::runOnCue(const QString &line, const Context &context, Resu
     static const QStringList modes { "track", "block", "cueonly", "cue-only", "default", "base" };
     if (w == QLatin1String("rename") || modes.contains(w))
         return false;
+    // cue 1.0.9 after 1.0.4 is no name: runParsed() says how to put it there.
+    if ((w == QLatin1String("after") || w == QLatin1String("before")) && readsAsCues(rest.section(QLatin1Char(' '), 1)))
+        return false;
     static const QStringList joins { "to", "before", "after", "with", "from", "off", "none", "anyway" };
     const bool sure = readsAsCommand(rest) || w == QLatin1String("note") || isLevelStep(w)
                       || (acts.contains(w) && (joins.contains(rest.section(QLatin1Char(' '), 1, 1).toLower())

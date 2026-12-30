@@ -88,6 +88,10 @@ public:
      *  viewport: the last one installed has a click first. */
     void watch(QTreeWidget *tree, const RowReader &reader, const RowButton &button = RowButton());
 
+    /** Asked first: true while what is in the line isn't half typed after all
+     *  (it ran, and was refused). refresh() when that changes. */
+    void setIdle(const std::function<bool()> &idle) { m_idle = idle; }
+
     /** A command is half typed: the line has text it can go on from, and the
      *  keyboard. */
     bool isActive() const;
@@ -150,6 +154,7 @@ private:
     QPointer<QLineEdit> m_line;
     const ShowTreeCommand *m_commander;
     ContextReader m_context;
+    std::function<bool()> m_idle;
     QList<Tree> m_trees;
 
     bool m_leaving = false;         //!< a press is taking the keyboard: it is this one's to give back

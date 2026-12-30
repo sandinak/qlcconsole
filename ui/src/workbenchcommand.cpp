@@ -144,7 +144,11 @@ BuildCommandBar::BuildCommandBar(Doc *doc, const Host &host, QWidget *parent)
         // setText(), not clear(): what ran is no typing for ⌘Z to bring back.
         if (runLine(m_line->text()))
             m_line->setText(QString());
+        else
+            m_keys->refused();
     });
+    m_clicks->setIdle([this]() { return m_keys->isRefused(); });
+    connect(m_keys, &CommandKeys::refusedChanged, m_clicks, &CommandClicks::refresh);
     // Another show: the last answer was about the one before.
     connect(m_doc, &Doc::cleared, this, [this]() {
         m_suggestedFrom.clear();

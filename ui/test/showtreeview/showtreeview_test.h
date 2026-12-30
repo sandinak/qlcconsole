@@ -394,6 +394,8 @@ private slots:
     void anEffectSliderPlaysLiveAndKeepsOnLetGo();
     void anEffectForkFoldsBackIntoItsPalette();
     void anEffectsSettingsTyped();
+    void anEffectsSpeedTyped_data();
+    void anEffectsSpeedTyped();
     void aReusedEffectIsNamedByEffectAndGroup();
     void aFireSpreadShowsItsColoursAndWhereItStarts();
     void aCatchSaysWhoItCatchesAndWhatItRunsOn();

@@ -50,6 +50,7 @@ private slots:
     void aNameThatIsntThere_data();
     void aNameThatIsntThere();
     void cdBackToWhereItWas();
+    void aTrackedLayerIsNoOtherList();
     void lsListsAndSelectsNothing();
 
     /** In a song, a number without the song's part is that song's cue. */
@@ -61,6 +62,10 @@ private slots:
     /** "Or type: …" after a mouse action, typed at the prompt it leaves. */
     void theLineShownIsReadThere();
     void newCuesGoInTheSong();
+    void aNewCueGoesWhereItSays_data();
+    void aNewCueGoesWhereItSays();
+    void aNewCueSaysWhyNot_data();
+    void aNewCueSaysWhyNot();
     /** thru: the second number is of the same part as the first. */
     void aRangeInASong();
     /** A line reads all its numbers where it was typed. */

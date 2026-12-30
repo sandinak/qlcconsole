@@ -17800,6 +17800,57 @@ void ShowTreeView_Test::anEffectsSettingsTyped()
     QVERIFY(next.contains("Phaser") && next.contains("Pan cycles per second"));
 }
 
+/* `effect speed 2`, as the help has it, was no setting of Breathe ("Cycles per
+   second") nor of a candle ("Flicker rate"): "Did you mean spread?". */
+void ShowTreeView_Test::anEffectsSpeedTyped_data()
+{
+    QTest::addColumn<QString>("script");
+    QTest::addColumn<QString>("param");         // what `speed` sets; empty: it has none
+    QTest::newRow("its own word") << "sweep.js" << "speed";
+    QTest::newRow("cycles per second") << "dimmer-phaser.js" << "rate";
+    QTest::newRow("flicker rate") << "candle-flicker.js" << "rate";
+    QTest::newRow("none") << "confetti.js" << "";
+}
+
+void ShowTreeView_Test::anEffectsSpeedTyped()
+{
+    QFETCH(QString, script);
+    QFETCH(QString, param);
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    group("Pars", 0, 2);
+    const quint32 fxId = scriptEffect(m_doc, "Breathe", script)->id();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 cue = st->addCue(list, -1, "One");
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.selectNode(cue));
+    QVERIFY2(view.runCommand("Pars effect Breathe"), qPrintable(view.commandMessage()));
+    const QString key = st->keyForPalette(fxId);
+    const QStringList has = EffectTyped::settings(m_doc).names(fxId);
+    QCOMPARE(has.filter(QRegularExpression("^speed$", QRegularExpression::CaseInsensitiveOption)).count(), param.isEmpty() ? 0 : 1);
+    const bool ran = view.runCommand("Pars effect speed 1.5");
+    QCOMPARE(ran, !param.isEmpty());
+    if (ran)
+    {
+        const Cue *c = st->cue(cue);
+        const quint32 plays = c->layers.first().look(key)->palettes.value(0);
+        QCOMPARE(m_doc->palette(plays)->effectParamValues().value(param), 1.5);
+        QVERIFY2(view.runCommand("palette Breathe speed 0.5"), qPrintable(view.commandMessage()));
+        QCOMPARE(m_doc->palette(fxId)->effectParamValues().value(param), 0.5);
+    }
+    // One it hasn't: which it has, all of them.
+    for (const QString &line : { QString("Pars effect Breathe wobble 2"), QString("palette Breathe wobble 2"),
+                                 QString("Pars effect wobble 2") })
+    {
+        QVERIFY(!view.runCommand(line));
+        // On a layer "Colour source" and "Fade speed" would read as its looks.
+        for (const QString &name : has)
+            if (line.startsWith("palette") || !(name.startsWith("Colour") || name.startsWith("Fade")))
+                QVERIFY2(view.commandMessage().contains(name), qPrintable(line + ": " + view.commandMessage()));
+        QVERIFY2(!view.commandMessage().contains("Did you mean"), qPrintable(view.commandMessage()));
+    }
+}
+
 /* A cue that changed a setting for itself plays a fork that remembers its
    palette: the page offers to fold it back (its settings become the
    palette's, the cue plays the palette again: one undo step), and the
