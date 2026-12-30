@@ -2323,6 +2323,64 @@ void ConnectionsTree_Test::byUniverseSortsAndSearchesTheColumnsOnScreen()
     QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 1);
 }
 
+void ConnectionsTree_Test::searchReadsNamesNotCounts()
+{
+    patchToAddresses(m_doc, QStringList() << "10.0.0.1" << "10.0.0.3" << "10.0.0.4");
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const QStringList names = QStringList() << "Front" << "Back" << "Steps" << "Spare";
+    for (int i = 0; i < names.count(); i++)
+        iom->universe(i)->setName(names.at(i));
+    for (int i = 0; i < 3; i++)
+    {
+        iom->universe(i)->outputPatch(0)->setPluginParameter("outputUni", i);
+        Fixture *fxi = new Fixture(m_doc);
+        fxi->setChannels(26);
+        fxi->setUniverse(i);
+        fxi->setAddress(0);
+        QVERIFY(m_doc->addFixture(fxi));
+    }
+    IOPluginStub *stub = stubOf(m_doc);
+    iom->setTargetAlias("10.0.0.3", "Trap room");
+    iom->setLineAlias("ArtNet", stub->outputs().first(), "Stage net");
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    QLineEdit *search = tree.findChild<QLineEdit *>("connectionsSearch");
+    QTreeWidgetItem *back = universeRow(tree.m_tree, 1);
+    QVERIFY2(back->text(COL_CARRIES).contains("26/512"), qPrintable(back->text(COL_CARRIES)));
+    QVERIFY2(back->toolTip(COL_OUTPUT).contains("universe 0:0:1")
+             && back->toolTip(COL_OUTPUT).contains("via Stage net"), qPrintable(back->toolTip(COL_OUTPUT)));
+
+    // "2" is universe 2 (Back) and U 2 (Steps), not the 26 in every Carries.
+    search->setText("2");
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 1 << 2);
+    foreach (const QString &words, QStringList() << "26" << "512" << "fx" << "universe 0:0" << "0:0:1")
+    {
+        search->setText(words);
+        QVERIFY2(shownUniverseOrder(tree.m_tree).isEmpty(), qPrintable(words));
+    }
+    // The names and the address still are.
+    search->setText("trap room");
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 1);
+    search->setText("10.0.0.4");
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 2);
+    search->setText("stage net");
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0 << 1 << 2);
+
+    // In the wiring too: a universe is found by its name, not its count.
+    tree.m_byUniverse->setChecked(false);
+    search->setText("26/512");
+    foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
+        QVERIFY2(it->isHidden(), qPrintable(it->text(COL_NAME)));
+    search->setText("back");
+    int shown = 0;
+    foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
+        if (it->isHidden() == false && it->text(COL_NAME).contains("Back"))
+            shown++;
+    QVERIFY(shown > 0);
+}
+
 void ConnectionsTree_Test::byUniverseSortKeepsThePickAndHoldsThroughARebuild()
 {
     // Universe 3 is not patched: its cells are empty, last.
