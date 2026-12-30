@@ -275,7 +275,7 @@ These are command-line words too. Each one changes nothing:
 | `functions [type] [text]` | Scenes, chasers, EFX, collections... by folder. |
 | `describe <function>` | One function: what is in it and what uses it. |
 | `cues [production]` | The cue sheet: every cue in running order. |
-| `lights [<cue>]` | What a cue lights, the selected one when you name none: which layers are the washes, the spots, the beams..., then each layer and its looks. |
+| `lights [<cue>]` | What a cue or a sub-cue (`lights 4.S1`) lights, the selected one when you name none: which layers are the washes, the spots, the beams..., then each layer and its looks. |
 | `why <fixture>` | What is setting that fixture right now (see *Why is this on?* in [Troubleshooting](troubleshooting.md)). |
 | `conflicts` | Fixtures on the same channels, or past the end of the universe (Show Review's PAT-01 and PAT-02). |
 | `unused` | Functions nothing plays: no chaser, collection, cue, Virtual Console widget or start-up uses them. |

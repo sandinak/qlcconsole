@@ -1415,8 +1415,8 @@ QString layerNames(const QStringList &targets)
     return w.join(QStringLiteral(" + "));
 }
 
-/** The cue numbered @a number of the selected cue's list, or the selected
- *  cue when none is named; invalid and @a why when there is none. */
+/** The cue numbered @a number of the selected cue's list, else the sub-cue
+ *  there (1.0.2.S1, or 1.0.2.1 as it was); the selected cue when none is named; invalid and @a why when there is none. */
 quint32 cueToDescribe(const OperationRegistry::Context &ctx, const QString &number, QString *why)
 {
     typedef OperationRegistry R;
@@ -1433,6 +1433,13 @@ quint32 cueToDescribe(const OperationRegistry::Context &ctx, const QString &numb
         for (int i = 0; i < l->cues.count(); ++i)
             if (st->cueNumber(*l, i) == number)
                 return l->cues.at(i).id;
+    if (const ShowTree::CueList *l = st->cueList(listId))
+        for (quint32 id : st->cuesWithSubCues(*l))
+        {
+            const ShowTree::CueList *of = st->listOfCue(id);
+            if (of->isSubCues() && ShowTree::answersTo(st->cueNumber(*of, of->indexOf(id)), number))
+                return id;
+        }
     *why = R::tr("No cue %1 in this list").arg(number);
     return kInvalid;
 }
