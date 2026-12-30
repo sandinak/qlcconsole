@@ -43,6 +43,9 @@ private slots:
     void aFlownSubjectGoesWhereTheNextCuePutsIt();
     void aFlownSubjectCarriesOnWhereNoCueMovesIt();
     void anEditOfItsPlaceEndsAFlight();
+    void anUndoOnThePlotLeavesAFlight();
+    void aDarkLightWaitsWhereTheNextCueHasItsTarget_data();
+    void aDarkLightWaitsWhereTheNextCueHasItsTarget();
     void blockingSurvivesSaveAndLoad();
     void anOldShowLoadsWithDefaultAndPlaysTheSame();
     void showReviewSaysWhenABlockingIsOutOfReach();

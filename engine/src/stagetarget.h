@@ -376,6 +376,9 @@ public:
     void land() { QMutexLocker l(&m_positionMutex); m_flown = false; }
     /** Over unless @p set still has it where it took off; true: it was. */
     bool landIfMovedIn(quint32 set);
+    /** @p was is this target before an undo put the rig back: go on with its
+     *  flight, unless @p set now has it somewhere else. */
+    void takeFlightOf(const StageTarget *was, quint32 set);
     /** It is flown, and @p set has it where it took off from. */
     bool isFlownIn(quint32 set) const;
     /** Its place in @p set as the show has it: no flight, no move tried. */

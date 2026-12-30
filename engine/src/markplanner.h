@@ -174,6 +174,8 @@ private:
     };
     QHash<quint32, PlannedFor> m_plannedFor;
     QList<quint32> m_lastDangling;      //!< last emitted dangleFixturesChanged() value
+    /** What an upcoming cue sends, as a GO into it now would play it. */
+    QHash<quint32, CueOutput::FixtureCue> cueOutput(quint32 functionId) const;
     /** The upcoming cues' WLED looks, as they play (their settings come
      *  from the look, not the scene): kept from tick to tick, let go of
      *  when no upcoming cue has them. */

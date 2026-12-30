@@ -569,6 +569,23 @@ void StageTarget::fly(quint32 set, const QVector3D &at)
     m_flownFrom = recordedAt(set);
 }
 
+void StageTarget::takeFlightOf(const StageTarget *was, quint32 set)
+{
+    QVector3D to, from;
+    {
+        QMutexLocker l(&was->m_positionMutex);
+        if (!was->m_flown)
+            return;
+        to = was->m_flownTo;
+        from = was->m_flownFrom;
+    }
+    QMutexLocker l(&m_positionMutex);
+    m_flownTo = to;
+    m_flownFrom = from;
+    m_flown = true;
+    m_flown = flownAt(recordedAt(set));
+}
+
 bool StageTarget::isFlownIn(quint32 set) const
 {
     QMutexLocker l(&m_positionMutex);

@@ -333,6 +333,10 @@ bool MonitorProperties::restoreSnapshot(const QByteArray &snap, const Doc *mainD
     keep(m_towers, oldTowers);
     keep(m_hangers, oldHangers);
     keep(m_sceneries, oldSceneries);
+    // Nor is where a follow spot has its subject: that stays with the spot.
+    for (auto it = m_stageTargets.cbegin(); it != m_stageTargets.cend(); ++it)
+        if (const StageTarget *was = oldTargets.value(it.key(), nullptr))
+            it.value()->takeFlightOf(was, liveBlocking());
     keep(m_stageTargets, oldTargets);
     // What follows something else is worked out again: a kept bar whose
     // parent truss was replaced follows the parent as it is now.

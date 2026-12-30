@@ -39,7 +39,11 @@
 #include "stagepoints.h"
 #include "qlcchannel.h"
 #include "qlcpalette.h"
+#include "chaseraction.h"
+#include "markplanner.h"
+#include "markeffect.h"
 #include "collection.h"
+#include "chaser.h"
 #include "areacover.h"
 #include "aimsolver.h"
 #include "blocking.h"
@@ -1789,6 +1793,175 @@ void Blocking_Test::anEditOfItsPlaceEndsAFlight()
     s.mp->setTargetPositionIn(rank, 0, second);
     QCOMPARE(s.now(rank), second);
     s.stop(5);
+}
+
+/* An undo on the plot puts the whole rig back from a picture with no flight
+   in it. What it took back isn't the subject's place: the subject stays with
+   the spot, or goes on gliding, also when the target itself is another
+   object after it. Its place is: the show's then. */
+void Blocking_Test::anUndoOnThePlotLeavesAFlight()
+{
+    Spots s(m_doc);
+    const quint32 id = s.rig.rank->id();
+    const QVector3D home = s.rig.rank->position();
+    Collection *one = s.cue(0, s.rig.rank, Spots::Follows);
+    Collection *aimed = s.cue(0, s.rig.rank, Spots::Aimed);
+    auto at = [&]() { return s.now(s.mp->stageTarget(id)); };
+    auto undo = [&](const QByteArray &to) {
+        const QByteArray was = s.mp->snapshot(m_doc);
+        s.mp->restoreSnapshot(to, m_doc);
+        s.rig.rank = s.mp->stageTarget(id);
+        s.bob = s.mp->stageTarget(s.bob->id());
+        return was;
+    };
+
+    s.go(one, 12);
+    s.fly();
+    const QVector3D away = at();
+    QVERIFY(away.x() > home.x() + 0.5f);
+
+    // Something else's edit, undone and done again.
+    const QByteArray before = s.mp->snapshot(m_doc);
+    s.bob->moveHome(QVector3D(2.0f, 1.0f, 0.0f));
+    const QByteArray bobMoved = undo(before);
+    QVERIFY2(near3(at(), away, 1e-4f), qPrintable(str(at())));
+    undo(bobMoved);
+    s.tick(30);
+    QVERIFY2(near3(at(), away, 1e-4f), qPrintable(str(at())));
+
+    // Its own, but not its place.
+    const QByteArray named = s.mp->snapshot(m_doc);
+    s.rig.rank->setName("Someone");
+    const QByteArray renamed = undo(named);
+    QVERIFY(s.rig.rank->name() != "Someone");
+    QVERIFY2(near3(at(), away, 1e-4f), qPrintable(str(at())));
+    s.tick(30);
+    QVERIFY2(near3(at(), away, 1e-4f), qPrintable(str(at())));
+    QVERIFY2(s.miss(away) < 0.05, qPrintable(show(s.miss(away))));
+    undo(renamed);
+    QCOMPARE(s.rig.rank->name(), QString("Someone"));
+    QCOMPARE(s.rig.rank->position(), home);
+    s.fly();                                    // the stick goes on from there
+    QVERIFY2(at().x() > away.x() + 0.5f, qPrintable(str(at())));
+
+    // Gliding back: no jump, and it gets there.
+    s.go(aimed, 10);
+    const QVector3D gliding = at();
+    QVERIFY(gliding.x() > home.x() + 0.1f);
+    undo(named);
+    QVERIFY2(near3(at(), gliding, 1e-4f), qPrintable(str(at())));
+    s.tick(100);
+    QVERIFY2(near3(at(), home, 1e-4f), qPrintable(str(at())));
+
+    // Its place: where the show has it, and the stick from there. (The plot
+    // re-aims what plays: Monitor_Test::anUndonePlaceTakesTheLightsWithIt.)
+    const QByteArray placed = s.mp->snapshot(m_doc);
+    s.rig.rank->moveHome(home + QVector3D(0.0f, 1.0f, 0.0f));
+    s.go(one, 70);
+    s.fly();
+    QVERIFY(!near3(at(), home, 0.5f));
+    undo(placed);
+    QVERIFY2(near3(at(), home, 1e-4f), qPrintable(str(at())));
+    s.tick(30);
+    QVERIFY2(near3(at(), home, 1e-4f), qPrintable(str(at())));
+    s.stop(5);
+}
+
+/* Move in Black pre-aimed a dark light where the target stood in the cue
+   playing (or in whatever the plot showed), so when the next cue moved the
+   target the light came up on the GO still turning to it. */
+void Blocking_Test::aDarkLightWaitsWhereTheNextCueHasItsTarget_data()
+{
+    QTest::addColumn<bool>("movedNow");
+    QTest::addColumn<bool>("movesNext");
+    QTest::addColumn<bool>("flown");
+    QTest::addColumn<int>("shown");         // what the plot shows: -1 the live one
+    QTest::newRow("no move") << false << false << false << -1;
+    QTest::newRow("the next cue moves it") << false << true << false << -1;
+    QTest::newRow("moved in this cue, home in the next") << true << false << false << -1;
+    QTest::newRow("both, differently") << true << true << false << -1;
+    QTest::newRow("the plot shows the next cue, no move") << true << false << false << 1;
+    QTest::newRow("the plot shows this cue") << true << true << false << 0;
+    QTest::newRow("no move, the plot shows another") << false << false << false << 2;
+    QTest::newRow("flown now, moved in the next") << false << true << true << -1;
+    QTest::newRow("flown now, carried on") << false << false << true << -1;
+}
+
+void Blocking_Test::aDarkLightWaitsWhereTheNextCueHasItsTarget()
+{
+    QFETCH(bool, movedNow);
+    QFETCH(bool, movesNext);
+    QFETCH(bool, flown);
+    QFETCH(int, shown);
+    Spots s(m_doc);
+    StageTarget *rank = s.rig.rank;
+    const quint32 sets[3] = { s.mp->addBlockingSet("Now"), s.mp->addBlockingSet("Next"),
+                              s.mp->addBlockingSet("Another") };
+    if (movedNow)
+        rank->setBlocked(sets[0], offsetBy(-1.5f, 1.0f));
+    if (movesNext)
+        rank->setBlocked(sets[1], offsetBy(1.0f, 2.5f));
+    rank->setBlocked(sets[2], offsetBy(2.0f, -1.0f));
+
+    // The first light follows them in the cue now; the second is dark, and
+    // the next cue lights it on them.
+    Fixture *dark = s.rig.spots.at(1);
+    Collection *now = s.cue(sets[0], rank, flown ? Spots::Follows : Spots::Aimed);
+    Scene *lit = qobject_cast<Scene *>(m_doc->function(now->functions().first()));
+    lit->removeFixture(dark->id());
+    Collection *next = s.cue(sets[1], rank, flown ? Spots::Follows : Spots::Aimed);
+    qobject_cast<Scene *>(m_doc->function(next->functions().first()))->setValue(dark->id(), 4, 200);
+    Chaser *list = new Chaser(m_doc);
+    list->setDurationMode(Chaser::Common);
+    list->setDuration(Function::infiniteSpeed());
+    list->addStep(now->id());
+    list->addStep(next->id());
+    m_doc->addFunction(list);
+    list->start(&s.timer, FunctionParent::master());
+    s.tick(3);
+    s.pc->slotProgrammerFunctionStarted(now->id());
+    s.tick(10);
+    QCOMPARE(list->currentStepIndex(), 0);
+    if (flown)
+        s.fly();
+
+    // Planned on the main thread, which reads what the plot shows; played on
+    // the timer's, which doesn't.
+    if (shown >= 0)
+        BlockingScope::setThreadDefault(sets[shown]);
+    MarkEffect mark(m_doc);
+    MarkPlanner planner(m_doc, &mark);
+    planner.setEnabled(true);
+    QVERIFY(mark.isMarked(dark->id()));
+    const QHash<quint32, uchar> held = mark.markedValues(dark->id());
+    planner.setEnabled(false);
+    BlockingScope::clearThreadDefault();
+
+    // GO: its first frame has it there already.
+    ChaserAction go;
+    go.m_action = ChaserNextStep;
+    go.m_masterIntensity = 1.0;
+    go.m_stepIntensity = 1.0;
+    go.m_fadeMode = Chaser::FromFunction;
+    list->setAction(go);
+    for (int i = 0; i < 4 && list->currentStepIndex() != 1; ++i)
+        play(m_doc, s.timer, 1);
+    QCOMPARE(list->currentStepIndex(), 1);
+    play(m_doc, s.timer, 3);
+    QCOMPARE(int(uchar(dmx(m_doc).at(int(dark->address()) + 4))), 200);
+    for (quint32 ch = 0; ch < 4; ++ch)
+        QVERIFY2(held.value(ch) == uchar(dmx(m_doc).at(int(dark->address() + ch))),
+                 qPrintable(QString("channel %1: held %2, played %3").arg(ch).arg(int(held.value(ch)))
+                                .arg(int(uchar(dmx(m_doc).at(int(dark->address() + ch)))))));
+    const QVector3D at = flown && !movesNext ? s.now(rank)
+                       : rank->position() + (movesNext ? QVector3D(1.0f, 2.5f, 0.0f) : QVector3D());
+    double miss = 1.0e9;
+    for (int cm = 0; cm <= 200; cm += 2)
+        miss = qMin(miss, missBy(m_doc, dark, at + QVector3D(0, 0, float(cm) / 100.0f)));
+    QVERIFY2(miss < 0.05, qPrintable(show(miss)));
+    list->stop(FunctionParent::master());
+    s.pc->slotProgrammerFunctionStopped(now->id());
+    s.tick(5);
 }
 
 QTEST_MAIN(Blocking_Test)

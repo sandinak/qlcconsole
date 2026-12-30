@@ -77,6 +77,12 @@ wrong cue.
   cue moves it, a follow spot set to **Snap to Target** takes it, or Design and
   Operate change over: a run starts with everyone where the show has them.
 - A wand held by a person (`PixelPath::heldCentre`) goes with them, flown too.
+- An undo on the plot puts the rig back from a snapshot, which has no flight in
+  it. The flight outlives it (`StageTarget::takeFlightOf()`), unless what was
+  undone is the target's place.
+- **Move in Black** plans the next cue under a scope that reads
+  `BlockingScope::AsItPlays`: that cue's blocking, and a flight it carries on,
+  so a dark light waits where the GO will have its target.
 
 Until then the stick wrote into the live cue's blocking and the follow's end
 wrote the old place back -- into whichever blocking was live by that time. A

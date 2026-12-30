@@ -18944,6 +18944,58 @@ void Monitor_Test::aFlownTargetGoesWhereItIsDropped()
     delete doc;
 }
 
+/* A target's place put back by the plot's undo (or a dialog's Cancel): the
+   lights on it go there too, not only when it was dragged. One the undo
+   didn't touch is left alone. */
+void Monitor_Test::anUndonePlaceTakesTheLightsWithIt()
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    StageTarget *moved = props->addStageTarget();
+    StageTarget *other = props->addStageTarget();
+    const quint32 ids[2] = { moved->id(), other->id() };
+    Scene *scenes[2];
+    for (int i = 0; i < 2; ++i)
+    {
+        QLCPalette *aim = new QLCPalette(QLCPalette::Aim, m_doc);
+        aim->setStageTargetId(ids[i]);
+        QVERIFY(m_doc->addPalette(aim));
+        scenes[i] = new Scene(m_doc);
+        QVERIFY(m_doc->addFunction(scenes[i]));
+        scenes[i]->addPalette(aim->id());
+    }
+    InventoryRig rig;
+    QVERIFY(rig.build(m_doc));
+    MasterTimer timer(m_doc);
+    for (Scene *s : scenes)
+        s->start(&timer, FunctionParent::master());
+    timer.timerTick();
+    timer.timerTick();
+    for (Scene *s : scenes)
+    {
+        QVERIFY(s->isRunning());
+        QVERIFY(!s->m_reaimRequested);
+    }
+
+    const QByteArray before = rig.mon->rigSnapshot();
+    moved->moveHome(QVector3D(3.0f, 1.0f, 0.0f));
+    rig.mon->pushRigUndo(before);
+    timer.timerTick();
+    QVERIFY(!scenes[0]->m_reaimRequested);
+    rig.mon->undo();
+    QCOMPARE(props->stageTarget(ids[0])->x(), 0.0f);
+    QVERIFY(scenes[0]->m_reaimRequested);
+    QVERIFY(!scenes[1]->m_reaimRequested);
+
+    for (Scene *s : scenes)
+    {
+        s->stop(FunctionParent::master());
+        timer.timerTick();
+        m_doc->deleteFunction(s->id());
+    }
+    for (quint32 id : ids)
+        props->removeStageTarget(id);
+}
+
 /* The switch itself: off with no cue to record in, on with one, and off
    again with another cue, Done, another tab, or Operate. */
 void Monitor_Test::recordMovesInCueTurnsItselfOff()

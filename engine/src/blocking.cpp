@@ -19,6 +19,7 @@
 namespace
 {
 thread_local bool t_scopeActive = false;
+thread_local bool t_scopeRecorded = false;
 thread_local quint32 t_scopeSet = 0;
 thread_local bool t_defaultSet = false;
 thread_local quint32 t_default = 0;
@@ -36,17 +37,20 @@ void BlockingScope::clearThreadDefault()
     t_default = 0;
 }
 
-BlockingScope::BlockingScope(quint32 set)
+BlockingScope::BlockingScope(quint32 set, Reads reads)
     : m_prevActive(t_scopeActive)
+    , m_prevRecorded(t_scopeRecorded)
     , m_prev(t_scopeSet)
 {
     t_scopeActive = true;
+    t_scopeRecorded = reads == Recorded;
     t_scopeSet = set;
 }
 
 BlockingScope::~BlockingScope()
 {
     t_scopeActive = m_prevActive;
+    t_scopeRecorded = m_prevRecorded;
     t_scopeSet = m_prev;
 }
 
@@ -57,7 +61,7 @@ bool BlockingScope::active()
 
 bool BlockingScope::scoped()
 {
-    return t_scopeActive;
+    return t_scopeActive && t_scopeRecorded;
 }
 
 quint32 BlockingScope::current()
