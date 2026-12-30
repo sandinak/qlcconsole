@@ -58,6 +58,10 @@ private slots:
     void refusesAnythingButAReadOnlyOperation();
     void invalidArgumentsGoBackToTheModel();
     void providerDownGreysTheEntry();
+    void setupStates();
+    void aRefusalIsToldAsOne();
+    void lineShowsWhatIsMissing();
+    void claudeWithoutAKey();
     void testConnectionListsModels();
     void testFromUnsavedPage();
     void testAgainstASilentServer();
@@ -80,6 +84,8 @@ private slots:
 
     // P2: changes, proposed, confirmed, one undo step
     void proposalShowsAppliesAndUndoesInOneStep();
+    void thisCueAndItsWashes();
+    void anAnswerGoesWhenYouMoveOn();
     void oneLineFallbackSendsTheParserError();
     void oneLineFallbackProposesACorrectedCommand();
     void oneLineFallbackOffOrOperateAsksNothing();
@@ -102,6 +108,7 @@ private slots:
     // By hand only: QLC_AI_LIVE_OLLAMA=http://localhost:11434
     void liveOllamaSmoke();
     void liveOllamaChangeSmoke();
+    void liveShowQuestion();
 
 private:
     void enable(bool on = true, const QString &provider = QStringLiteral("ollama"));

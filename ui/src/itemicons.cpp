@@ -45,6 +45,7 @@
 #include "scenery.h"
 #include "fadeshape.h"
 #include "itemicons.h"
+#include "lightkind.h"
 #include "monitor/fixturevisualtraits.h"
 #include "fixture.h"
 #include "fixturerest.h"
@@ -562,37 +563,10 @@ FixtureKind fixtureKind(const Fixture *fixture)
             return OtherKind;     // a dimmer, a bar, a hazer...: its own icon
     }
 
-    bool pan = false, gobo = false, zoom = false, rgb = false, colour = false;
-    for (quint32 i = 0; i < fixture->channels(); ++i)
-    {
-        const QLCChannel *ch = fixture->channel(i);
-        if (ch == nullptr)
-            continue;
-        const QLCChannel::Preset preset = ch->preset();
-        const QString name = ch->name().toLower();
-        switch (ch->group())
-        {
-            case QLCChannel::Pan:
-            case QLCChannel::Tilt:   pan = true; break;
-            case QLCChannel::Gobo:
-            case QLCChannel::Prism:  gobo = true; break;
-            case QLCChannel::Colour: colour = true; break;
-            default: break;
-        }
-        if (preset == QLCChannel::ShutterIrisMinToMax || preset == QLCChannel::ShutterIrisMaxToMin
-            || preset == QLCChannel::ShutterIrisFine || name.contains(QLatin1String("iris"))
-            || name.contains(QLatin1String("prism")) || name.contains(QLatin1String("gobo")))
-            gobo = true;
-        if (preset == QLCChannel::BeamZoomSmallBig || preset == QLCChannel::BeamZoomBigSmall
-            || preset == QLCChannel::BeamZoomFine || name.contains(QLatin1String("zoom")))
-            zoom = true;
-        if (preset >= QLCChannel::IntensityRed && preset <= QLCChannel::IntensityHueFine)
-            rgb = colour = true;
-    }
-
-    if (pan)
-        return gobo ? MovingSpot : (zoom || rgb) ? MovingWash : MovingHead;
-    if (fixture->type() == QLCFixtureDef::ColorChanger || colour)
+    const LightKind::Traits t = LightKind::traits(fixture);
+    if (t.pan)
+        return t.gobo ? MovingSpot : (t.zoom || t.rgb) ? MovingWash : MovingHead;
+    if (fixture->type() == QLCFixtureDef::ColorChanger || t.colour)
         return FixedWash;
     return OtherKind;
 }

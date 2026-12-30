@@ -2033,6 +2033,7 @@ void App::initDoc()
         connect(ai, &AiAssist::resourceErrorCleared, this, []() {
             ShowStatus::instance()->clearStatus(QStringLiteral("ai.resources"));
         });
+        connect(ai, &AiAssist::settingsRequested, this, [this]() { openSettings(QStringLiteral("ai")); });
         // A change an MCP client proposed waits in the Show Tree's command
         // line: the footer says so wherever the operator is.
         connect(ai, &AiAssist::proposalChanged, this, [ai]() {

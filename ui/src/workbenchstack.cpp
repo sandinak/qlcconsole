@@ -101,6 +101,16 @@ bool WorkbenchStack::dropOn(int, const QMimeData *, bool)
     return false;
 }
 
+QString WorkbenchStack::mergePlanOn(int, const QMimeData *, bool) const
+{
+    return QString();
+}
+
+bool WorkbenchStack::mergeOn(int, const QMimeData *)
+{
+    return false;
+}
+
 bool WorkbenchStack::showMenu(int, int, const QPoint &)
 {
     return false;

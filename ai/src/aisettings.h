@@ -58,6 +58,9 @@ public:
     static QString providerName(const QString &provider);
     /** The endpoint a provider starts with. */
     static QString defaultEndpoint(const QString &provider);
+    /** The model a provider starts with (empty: the server's own list
+     *  says; Test connection). */
+    static QString defaultModel(const QString &provider);
 
     /** A provider whose model runs somewhere else (the show context leaves
      *  this computer): anthropic, or any endpoint not on this computer. */

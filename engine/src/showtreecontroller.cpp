@@ -3528,17 +3528,19 @@ bool ShowTreeController::splitLayer(quint32 cueId, quint32 layerId, QList<quint3
     return ok;
 }
 
-quint32 ShowTreeController::mergeLayers(quint32 cueId, const QList<quint32> &layerIds, QString *why)
+bool ShowTreeController::mergeChange(quint32 cueId, const QList<quint32> &layerIds, bool keepFirst, QString *label,
+                                     std::function<bool(QList<Production> &, QString *)> *change, QString *why) const
 {
     auto refuse = [why](const QString &text) {
         if (why != nullptr)
             *why = text;
-        return invalidId();
+        return false;
     };
     const Cue *c = cue(cueId);
     if (c == nullptr)
         return refuse(tr("No such cue."));
     QList<const Layer *> layers;
+    QList<quint32> ids;
     for (quint32 lid : layerIds)
     {
         const Layer *l = c->layer(lid);
@@ -3553,7 +3555,10 @@ quint32 ShowTreeController::mergeLayers(quint32 cueId, const QList<quint32> &lay
         if (!layers.isEmpty() && l->parent != layers.first()->parent)
             return refuse(tr("Only layers under the same parent can be merged."));
         if (!layers.contains(l))
+        {
             layers << l;
+            ids << lid;
+        }
     }
     if (layers.count() < 2)
         return refuse(tr("Select two or more layers of one cue to merge."));
@@ -3571,7 +3576,8 @@ quint32 ShowTreeController::mergeLayers(quint32 cueId, const QList<quint32> &lay
 
     // One layer from several: they must agree on what they set (the safe
     // rule -- nothing is guessed), and on Release.
-    auto combine = [&](const QList<Layer> &from, Layer *into, QString *conflict) -> bool {
+    auto combine = [this, keepFirst, layerName, lookName](const QList<Layer> &from, Layer *into,
+                                                          QString *conflict) -> bool {
         Layer m = from.first();
         m.continues = Target();
         m.continuesAlso.clear();
@@ -3594,7 +3600,7 @@ quint32 ShowTreeController::mergeLayers(quint32 cueId, const QList<quint32> &lay
                                  layerName(from.first().release ? o : from.first()));
                 return false;
             }
-            if (o.name != m.name)
+            if (!keepFirst && o.name != m.name)
                 m.name.clear();
             for (const Look &look : o.looks)
             {
@@ -3628,14 +3634,12 @@ quint32 ShowTreeController::mergeLayers(quint32 cueId, const QList<quint32> &lay
     QStringList names;
     for (const Layer *l : layers)
         names << layerName(*l);
-    const QString label = tr("Merge layers %1").arg(names.join(QStringLiteral(", ")));
-    QString refusal;
+    *label = tr("Merge layers %1").arg(names.join(QStringLiteral(", ")));
     QList<Target> targets;
     for (const Layer *l : layers)
         targets << l->target;
-    const quint32 mergedId = layers.first()->id;
 
-    const bool ok = edit(label, [&](QList<Production> &ps) {
+    *change = [=, this](QList<Production> &ps, QString *refusal) {
         CueList *list = nullptr;
         if (cueIn(ps, cueId, &list) == nullptr)
             return false;
@@ -3643,13 +3647,17 @@ quint32 ShowTreeController::mergeLayers(quint32 cueId, const QList<quint32> &lay
         const QList<ResolvedCue> before = resolved(beforeList);
         const int at = list->indexOf(cueId);
 
-        // Put @a m in place of layers @a ids of @a cue (at the first one).
-        auto replace = [](Cue &cue, const QList<quint32> &ids, const Layer &m) {
+        // Put @a m in place of layers @a ids of @a cue: at the first one, or
+        // where the one merged into is.
+        auto replace = [keepFirst](Cue &cue, const QList<quint32> &ids, const Layer &m) {
             int first = -1;
             for (int i = cue.layers.count() - 1; i >= 0; --i)
                 if (ids.contains(cue.layers.at(i).id))
                 {
-                    first = i;
+                    if (!keepFirst || cue.layers.at(i).id == ids.first())
+                        first = i;
+                    else if (first >= 0)
+                        --first;            // one above it goes
                     cue.layers.removeAt(i);
                 }
             cue.layers.insert(qMax(0, first), m);
@@ -3657,14 +3665,14 @@ quint32 ShowTreeController::mergeLayers(quint32 cueId, const QList<quint32> &lay
 
         // In this cue: it carries on from everything they carried on from.
         QList<Target> carried;
-        for (const Layer *l : layers)
-            for (const Target &t : carriedFrom(*l, before.at(at).layer(l->target)))
+        for (const Layer &l : chosen)
+            for (const Target &t : carriedFrom(l, before.at(at).layer(l.target)))
                 if (!carried.contains(t) && !(t == merged.target))
                     carried << t;
         Layer m = merged;
         m.continues = carried.isEmpty() ? Target() : carried.takeFirst();
         m.continuesAlso = carried;
-        replace(list->cues[at], layerIds, m);
+        replace(list->cues[at], ids, m);
 
         // Onwards, while they track together: set again together, merged
         // there too; carried on from under another target, from the merge.
@@ -3713,7 +3721,7 @@ quint32 ShowTreeController::mergeLayers(quint32 cueId, const QList<quint32> &lay
             QString clash;
             if (!combine(again, &mj, &clash))
             {
-                refusal = tr("Can't merge: in cue %1 %2").arg(cueLabel(beforeList, j), clash);
+                *refusal = tr("Can't merge: in cue %1 %2").arg(cueLabel(beforeList, j), clash);
                 return false;
             }
             replace(list->cues[j], againIds, mj);
@@ -3723,15 +3731,53 @@ quint32 ShowTreeController::mergeLayers(quint32 cueId, const QList<quint32> &lay
         QString unit, key;
         if (stageDiffers(beforeList, *list, &cid, &unit, &key, lineAimTest(), formationRows()))
         {
-            refusal = tr("Merging would change what cue %1 plays on %2 (%3), so it was left as it is.")
-                      .arg(cueLabel(beforeList, beforeList.indexOf(cid)), unitLabel(unit), keyLabel(key));
+            *refusal = tr("Merging would change what cue %1 plays on %2 (%3), so it was left as it is.")
+                       .arg(cueLabel(beforeList, beforeList.indexOf(cid)), unitLabel(unit), keyLabel(key));
             return false;
         }
         return true;
-    });
-    if (!ok)
-        return refuse(refusal.isEmpty() ? tr("Nothing to merge.") : refusal);
-    return mergedId;
+    };
+    return true;
+}
+
+quint32 ShowTreeController::mergeLayers(quint32 cueId, const QList<quint32> &layerIds, QString *why)
+{
+    return mergeAs(cueId, layerIds, false, why);
+}
+
+quint32 ShowTreeController::mergeLayersInto(quint32 cueId, quint32 into, const QList<quint32> &layerIds, QString *why)
+{
+    return mergeAs(cueId, QList<quint32>({ into }) + layerIds, true, why);
+}
+
+quint32 ShowTreeController::mergeAs(quint32 cueId, const QList<quint32> &layerIds, bool keepFirst, QString *why)
+{
+    QString label, refusal;
+    std::function<bool(QList<Production> &, QString *)> change;
+    if (!mergeChange(cueId, layerIds, keepFirst, &label, &change, why))
+        return invalidId();
+    if (!edit(label, [&](QList<Production> &ps) { return change(ps, &refusal); }))
+    {
+        if (why != nullptr)
+            *why = refusal.isEmpty() ? tr("Nothing to merge.") : refusal;
+        return invalidId();
+    }
+    return layerIds.first();
+}
+
+bool ShowTreeController::canMergeLayersInto(quint32 cueId, quint32 into, const QList<quint32> &layerIds,
+                                            QString *why) const
+{
+    QString label, refusal;
+    std::function<bool(QList<Production> &, QString *)> change;
+    if (!mergeChange(cueId, QList<quint32>({ into }) + layerIds, true, &label, &change, why))
+        return false;
+    QList<Production> tried = m_productions;
+    if (change(tried, &refusal))
+        return true;
+    if (why != nullptr)
+        *why = refusal.isEmpty() ? tr("Nothing to merge.") : refusal;
+    return false;
 }
 
 bool ShowTreeController::valueSource(quint32 cueId, const Target &target, const QString &key,

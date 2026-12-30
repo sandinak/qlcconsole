@@ -70,6 +70,7 @@ add_library(${module_name} SHARED
     vcindex.cpp vcindex.h
     showreviewcli.cpp showreviewcli.h
     operationregistry.cpp operationregistry.h
+    lightkind.cpp lightkind.h
     configimport.cpp configimport.h
     teachinglog.cpp teachinglog.h
     teachingglossary.cpp teachingglossary.h

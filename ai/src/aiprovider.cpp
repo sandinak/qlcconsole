@@ -276,6 +276,12 @@ QByteArray AiAnthropicProvider::chatBody(const QString &system, const QList<AiMe
                                       { QStringLiteral("content"), m.text } });
             continue;
         }
+        if (!m.raw.isEmpty())
+        {
+            msgs.append(QJsonObject { { QStringLiteral("role"), QStringLiteral("assistant") },
+                                      { QStringLiteral("content"), m.raw } });
+            continue;
+        }
         QJsonArray blocks;
         if (!m.text.isEmpty())
             blocks.append(QJsonObject { { QStringLiteral("type"), QStringLiteral("text") },
@@ -295,9 +301,10 @@ QByteArray AiAnthropicProvider::chatBody(const QString &system, const QList<AiMe
         toolList.append(QJsonObject { { QStringLiteral("name"), t.name },
                                       { QStringLiteral("description"), t.description },
                                       { QStringLiteral("input_schema"), t.schema } });
+    // Room to think as well as answer: thinking counts, and can't be off.
     QJsonObject body {
         { QStringLiteral("model"), m_settings.model },
-        { QStringLiteral("max_tokens"), 2048 },
+        { QStringLiteral("max_tokens"), 16000 },
         { QStringLiteral("messages"), msgs },
     };
     if (!system.isEmpty())
@@ -313,8 +320,17 @@ AiTurn AiAnthropicProvider::parseChat(const QByteArray &reply) const
     QJsonObject root;
     if (!parseObject(reply, &root, &turn.error))
         return turn;
+    // Stopped short: a call in it may be half of one, so none is taken.
+    const QString stop = root.value(QStringLiteral("stop_reason")).toString();
+    if (stop == QLatin1String("refusal"))
+        turn.error = AiSettings::tr("The model declined to answer that");
+    else if (stop == QLatin1String("max_tokens"))
+        turn.error = AiSettings::tr("The answer was too long and was cut off");
+    if (!turn.error.isEmpty())
+        return turn;
+    turn.raw = root.value(QStringLiteral("content")).toArray();
     QStringList texts;
-    for (const QJsonValue &v : root.value(QStringLiteral("content")).toArray())
+    for (const QJsonValue &v : turn.raw)
     {
         const QJsonObject b = v.toObject();
         const QString type = b.value(QStringLiteral("type")).toString();

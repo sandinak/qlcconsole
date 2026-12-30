@@ -50,7 +50,9 @@ class QLabel;
  * is always a question. The answer shows in the line's help pane with the
  * commands the assistant ran, each a link that puts it in the line (the
  * operator learns the syntax). The line's placeholder says when the
- * fallback is on. Esc cancels a question in flight.
+ * fallback is on, and not while the model is known not to be there
+ * (AiAssist::checkSetup(), as the line shows or takes the keys); a line
+ * asked then gets what is missing and the steps in the pane. Esc cancels a question in flight.
  *
  * A change the assistant proposes (P2) shows in the pane as a checklist --
  * each step its command-line text and a sentence, a link to leave it out
@@ -58,6 +60,10 @@ class QLabel;
  * (on that line, or an empty one) applies it, Esc discards it, typing
  * anything else drops it. Applied, it is one undo step; the selection
  * goes where the plan left it (applied()).
+ *
+ * An answer in words goes when the operator moves on: the next command that
+ * runs, another selection, its Close link or Esc in the line. A proposal
+ * stays until it is applied or dropped.
  *
  * While a question is in flight the line shows it: a turning spinner in
  * the line (a click on it cancels) and, in the message, "Asking AI
@@ -110,6 +116,16 @@ public:
      *  with (AiAssist::currentSelection()). */
     void setSelectionProvider(const std::function<ShowTreeCommand::Context()> &provider);
 
+    /** The operator has moved on (a command ran): an answer with nothing to
+     *  apply goes, and what the message says of it. A question in flight and
+     *  a proposal stay: they are waiting for something. */
+    void movedOn();
+    /** The selection moved: movedOn(), when it is elsewhere than where the
+     *  answer came. */
+    void selectionMoved();
+    /** Take the answer away (its Close link, Esc in the line). */
+    void closeAnswer();
+
     /** Apply the proposal's included steps (Apply, Enter). */
     bool applyProposal();
     /** Leave step @a index out (or back in). */
@@ -122,6 +138,10 @@ public:
      *  scene), in order, stopping at the first that fails. Unset: one plan
      *  through the registry, one undo step (the Show Tree). */
     void setLineRunner(const std::function<bool(const QString &command)> &runner) { m_lineRunner = runner; }
+
+protected:
+    /** The line comes up or is gone to: is the model there? */
+    bool eventFilter(QObject *obj, QEvent *event) override;
 
 signals:
     /** A proposal was applied: where it leaves the selection. */
@@ -142,8 +162,15 @@ private:
     AiAssist *assist();
     void showAnswer(const AiAssist::Answer &answer);
     void showProposal();
+    /** The pane: what @a question needs set up first (AiSetup::steps()). */
+    void showSetup(const QString &question, const QString &steps);
     void proposalChanged();
     void setMessage(const QString &text, bool error);
+    /** Show @a body under the question, with a Close link; it goes when the
+     *  operator moves on. */
+    void showPane(const QString &question, const QString &body);
+    /** What the selection is, to tell whether it moved. */
+    QString placeKey() const;
     /** Ask @a question (a line for the assistant), the one in flight
      *  replaced. */
     bool askNow(const QString &question, const ShowTreeCommand::Context &selection, QString *why,
@@ -184,6 +211,14 @@ private:
     QString m_busyShown;
     /** Asking anew: the answer "Cancelled" of the one replaced is not shown. */
     bool m_replacing = false;
+    /** The answer in the pane (its HTML as the pane has it; empty: none of
+     *  ours), the message that came with it, where the selection was. */
+    QString m_shownHtml;
+    QString m_shownMessage;
+    QString m_shownPlace;
+    /** Applying: the selection goes where the plan left it, and what it says
+     *  stays. */
+    bool m_applying = false;
 };
 
 /** @} */
