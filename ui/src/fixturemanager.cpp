@@ -1239,7 +1239,9 @@ void FixtureManager::showPicked()
                 if (!lights.contains(fid))
                     lights << fid;
 
-    // What they are, most of a kind first: "8 SlimPAR Pro H USB".
+    /* What they are, most of a kind first: "8 × SlimPAR Pro H USB". A model's
+       name has no plural and can begin with a number of its own ("36LED Moving
+       Head"), so the count is set off from it. */
     QMap<QString, int> kinds;
     int staged = 0, waiting = 0;
     QList<quint32> onPlot;
@@ -1272,7 +1274,7 @@ void FixtureManager::showPicked()
     else if (count == 0 && rows.size() == 1)
         title = rows.first()->text(KColumnName);
     else if (names.size() == 1)
-        title = tr("%1 %2").arg(count).arg(names.first());
+        title = count == 1 ? names.first() : tr("%1 × %2").arg(count).arg(names.first());
     else
         title = tr("%1 fixtures").arg(count);
 
@@ -1282,7 +1284,7 @@ void FixtureManager::showPicked()
         const int most = 4;
         QStringList said;
         for (int i = 0; i < qMin(most, int(names.size())); ++i)
-            said << tr("%1 %2").arg(kinds.value(names.at(i))).arg(names.at(i));
+            said << tr("%1 × %2").arg(kinds.value(names.at(i))).arg(names.at(i));
         if (names.size() > most)
             said << tr("%n more kind(s)", "", int(names.size()) - most);
         lead << said.join(QStringLiteral(", ")) + QLatin1Char('.');

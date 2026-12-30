@@ -3218,7 +3218,7 @@ void FixtureManager_Test::whatIsPickedSaysWhatToDoNext()
     tree->clearSelection();
     tree->setCurrentItem(model);
     QVERIFY(page() != nullptr && page()->isVisible());
-    QVERIFY2(says().contains("8 Dimmer, 4 ch"), qPrintable(says()));
+    QVERIFY2(says().contains("8 × Dimmer, 4 ch"), qPrintable(says()));
     QVERIFY2(says().contains("No address yet: they wait in the Inventory."), qPrintable(says()));
     QPushButton *patch = button("pickedPatch");
     QVERIFY(patch != nullptr && patch->isVisible() && patch->isEnabled());
@@ -3244,7 +3244,7 @@ void FixtureManager_Test::whatIsPickedSaysWhatToDoNext()
     tree->clearSelection();
     fixtureRow(mgr, dims.at(0)->id())->setSelected(true);
     fixtureRow(mgr, dims.at(1)->id())->setSelected(true);
-    QTRY_VERIFY(page() != nullptr && says().contains("2 Dimmer, 4 ch"));
+    QTRY_VERIFY(page() != nullptr && says().contains("2 × Dimmer, 4 ch"));
     QVERIFY2(!says().contains("No address yet"), qPrintable(says()));
     QVERIFY(button("pickedShow") != nullptr && button("pickedPlace") == nullptr);
     if (!qEnvironmentVariable("QLC_SHOT_DIR").isEmpty())
@@ -3258,6 +3258,17 @@ void FixtureManager_Test::whatIsPickedSaysWhatToDoNext()
     QVERIFY(button("pickedShow")->isEnabled());
     m_doc->setMode(Doc::Design);
     QVERIFY(button("pickedPatch")->isEnabled() && button("pickedGroup")->isEnabled());
+
+    // Another kind beside them: how many of each, the count set off from the
+    // model's name, which can begin with a number.
+    for (Fixture *fx : m_doc->fixtures())
+        if (fx->name().startsWith("Par"))
+        {
+            fixtureRow(mgr, fx->id())->setSelected(true);
+            break;
+        }
+    QTRY_VERIFY(page() != nullptr && says().contains("3 fixtures"));
+    QVERIFY2(says().contains("2 × Dimmer, 4 ch, 1 × "), qPrintable(says()));
 
     // One fixture: its own page, as before. None: what to pick.
     tree->clearSelection();
