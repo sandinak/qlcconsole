@@ -1131,6 +1131,10 @@ When no palette plays it:
   undo step: undo makes it a one-off again. A one-off that no cue uses any
   more is deleted. Its name says the cue it is in (*30% · 1.0.1 Towers*) and
   follows the cue when it is renumbered, renamed or duplicated.
+- **Stored from a board, a game controller or [Edit Live](edit-live.md):** a
+  one-off too, named the same way: its value, then the cue and the layer or
+  the light (*78% · 7.0.3 Verse 1 Towers*, *Pan 270° Tilt 135° · 1.0.1
+  Spot 3*). A fan says both its ends (*30% to 80%*).
 
 ### Colour rings
 

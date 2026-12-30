@@ -1860,13 +1860,20 @@ is sent to the board's port; put back, qlcconsole waits for the X-Touch to
 ask to connect (or about 1.5 s if it does not) before it sends its lights,
 motors and scribble strips, and sends them a few at a time.
 
+**It comes back where it was (0.7).** A board that drops off USB or loses
+its power comes back in the mode it was in (Show Tree, Build, Speed or the
+Timeline), on the same bank, so in Show Tree mode its faders ride the layers
+again with no key pressed. If you selected another cue meanwhile, it starts
+at that cue's first layer. Opening another show, or taking the board off its
+universe yourself, starts it in **Cues** as ever.
+
 **If the X-Touch does not come back after a cable replug, switch it off and
-on.** With its power left on, the X-Touch's own USB does not reconnect after
-its cable is pulled and put back: the computer does not see it at all (it is
-not in System Information either), whatever qlcconsole does. A power cycle
-brings it back within a couple of seconds, and qlcconsole picks it up by
-itself. Ten seconds after a board goes, if it is still gone, the Board Log
-says so, and the footer's red chip says the same.
+on.** With its power left on, the X-Touch's own USB often does not reconnect
+after its cable is pulled and put back: the computer does not see it at all
+(it is not in System Information either), whatever qlcconsole does. Switched
+off and on, it is back within a couple of seconds, and qlcconsole picks it up
+by itself. Ten seconds after a board goes, if it is still gone, the Board Log
+says so; the footer's red chip for a missing X-Touch says the same.
 
 ![The X-Touch as the app draws it: Play as GO, Rewind as Back, Shift + Stop as the stop, the master fader as the Grand Master, and faders 1-4 given groups](../images/board-x-touch.png)
 
@@ -1898,7 +1905,9 @@ rings stay dark). What differs:
   **BU** on the display; **USER** is **Speed** mode ([below](#speed-mode-user)),
   **SP** on the display. A scribble strip shows six characters: a value
   with a number drops its spaces to keep its end (**T0.0.3** for a layer
-  tracked in from 0.0.3), and a note after **·** is left to the screen.
+  tracked in from 0.0.3), and a note after **·** is left to the screen. A
+  longer cue number drops the **T**, then its front, never its end:
+  **1.1.10**, and **.10.12** for 1.10.12.
   The other view keys (**AUX**, **BUSES**, **OUTPUTS**) are colour, beam
   and effect inside a layer in Show Tree and Build mode
   ([below](#show-tree-mode-audio-track)); in Cues and the Timeline they are
@@ -1997,7 +2006,7 @@ The X-Touch lights each scribble strip in a colour; every Mackie display
 | State | X-Touch colour | Lower line |
 |---|---|---|
 | the layer's own value in this cue (a group master, a track) | white | its level, *80%* |
-| tracked in from an earlier cue | blue | *T 0.0.3*: the cue it comes from |
+| tracked in from an earlier cue | blue | *T0.0.3*: the cue it comes from. A longer number shows without the T, *1.1.10*; one that still doesn't fit starts with a dot for its front, *.10.12* for 1.10.12 |
 | ridden here, not stored yet | green | its level and a star, *62%** |
 | being given a group (SEL held + V-Pot, Cues) | yellow | *push* |
 | its group muted (**MUTE**, Cues) | red | *MUTE* |
@@ -2265,7 +2274,9 @@ and the footer says *Show Tree mode edits in Design only* (once every two
 seconds, not on every step of a fader); their lamps are dark. A switch of
 mode (**MIDI**, **INPUTS**, **TRACK**, or Design / Operate) drops the rides,
 as a GO does. The selected cue moving (the jog, a click in the tree) drops
-them too, once the new cue is on stage.
+them too, once the new cue is on stage. A hit's level set on its fader goes
+the same way: not stored, it is let go when you leave its cue (going into the
+hit and back is still its cue), and the footer names it.
 
 ### Build mode (AUDIO INST)
 

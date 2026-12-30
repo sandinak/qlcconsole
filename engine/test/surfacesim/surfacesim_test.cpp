@@ -8533,6 +8533,22 @@ void SurfaceSim_Test::theXTouchComesBackInTheModeItWasIn()
     settle();
     QVERIFY(rides->hasRides());
     QVERIFY2(qAbs(dimLevel(m_doc) - 64) <= 1, qPrintable(QString::number(dimLevel(m_doc))));
+    /* Gone again with the ride not stored: it is still there, and the fader,
+       which may stand anywhere now, is picked up at its level afresh (it
+       would have thrown the layer to 0 here). */
+    QVERIFY(xt.unplug());
+    QTRY_VERIFY(away());
+    QVERIFY(xt.replug());
+    QTRY_VERIFY(!away());
+    settle();
+    QVERIFY(rides->isPending(layer));
+    QVERIFY(xt.set(QStringLiteral("#513"), 0));
+    settle();
+    QVERIFY2(qAbs(dimLevel(m_doc) - 64) <= 1, qPrintable(QString::number(dimLevel(m_doc))));
+    QVERIFY(xt.set(QStringLiteral("#513"), 32));
+    QVERIFY(xt.set(QStringLiteral("#513"), 60));
+    settle();
+    QVERIFY2(qAbs(dimLevel(m_doc) - 120) <= 1, qPrintable(QString::number(dimLevel(m_doc))));
     rides->drop();
 
     // Ten layers, and the board on the second bank: twice in a row.
@@ -8575,6 +8591,31 @@ void SurfaceSim_Test::theXTouchComesBackInTheModeItWasIn()
     QTRY_VERIFY(!away());
     settle();
     QCOMPARE(bt->mode(u), BoardTransport::Speed);
+    // The Timeline while it is still open; closed meanwhile, Cues.
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    bt->setTimeline(tl.handler());
+    const auto close = qScopeGuard([bt]() { bt->clearTimeline(); });
+    for (const bool open : { true, false })
+    {
+        QVERIFY(bt->setMode(u, BoardTransport::Timeline));
+        QVERIFY(xt.unplug());
+        QTRY_VERIFY(away());
+        if (!open)
+            bt->clearTimeline();
+        QVERIFY(xt.replug());
+        QTRY_VERIFY(!away());
+        settle();
+        QCOMPARE(bt->mode(u), open ? BoardTransport::Timeline : BoardTransport::Cues);
+    }
+    // Taken off its universe by a person and put back: Cues, as a board newly patched.
+    QVERIFY(bt->setMode(u, BoardTransport::ShowTree));
+    QVERIFY(iom->setInputPatch(u, KInputNone, QString(), QLCIOPlugin::invalidLine()));
+    settle();
+    QVERIFY(away());
+    QVERIFY(iom->setInputPatch(u, m_stub->name(), kXTouchPort, 0, QStringLiteral("Behringer X-Touch")));
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
     QVERIFY(bt->setMode(u, BoardTransport::Cues));
     QVERIFY(xt.unplug());
     QTRY_VERIFY(away());

@@ -100,6 +100,9 @@ A [layer ride](control-surfaces.md#riding-a-layer) is stored through the
 same path: its level goes into the look that sets the layer's dimmer, as
 one undo step.
 
+What is stored is named for its value and where it is (*78% · 7.0.3 Verse 1
+Towers*), as a value [picked on the cue page](show-tree.md#values-you-pick-or-type) is.
+
 ## GO with trims not stored
 
 GO never waits for Edit Live. The trims drop with the old cue, and the

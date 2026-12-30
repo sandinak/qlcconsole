@@ -284,9 +284,9 @@ void BoardTransport::boardDropped(quint32 u)
 
 bool BoardTransport::takeUpAgain(quint32 u)
 {
-    /* The owner programs with an X-Touch that drops off USB now and then
-       (0.7 review, 12-29): back in Cues, its faders were group masters and
-       edited nothing until AUDIO TRACK was pressed again. */
+    /* 0.7 review (12-29): an X-Touch that dropped off USB in the middle of
+       programming came back in Cues, so its faders were group masters and
+       edited no layer until AUDIO TRACK was pressed again. */
     if (!m_left.contains(u))
         return false;
     const Left was = m_left.take(u);
@@ -338,6 +338,16 @@ void BoardTransport::startAfresh(quint32 u)
     for (const quint64 k : m_sent.keys())
         if (quint32(k >> 32) == u)
             m_sent.remove(k);
+    /* A board that was away may have its faders anywhere (it lost its power,
+       a hand moved them): each picks up its layer or light afresh. */
+    if (LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr)
+        rides->forgetFaders(u);
+    for (const quint64 k : m_pickedUp.values())
+        if (quint32(k >> 32) == u)
+            m_pickedUp.remove(k);
+    for (const quint64 k : m_handAt.keys())
+        if (quint32(k >> 32) == u)
+            m_handAt.remove(k);
     m_lamps.forget(u);
     const bool again = here && takeUpAgain(u);
     mcuHello(u);

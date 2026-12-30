@@ -497,6 +497,13 @@ void LayerRides::drop(const QString &reason)
         emit changed();
 }
 
+void LayerRides::forgetFaders(quint32 universe)
+{
+    for (const quint64 k : m_pickups.keys())
+        if (quint32(k >> 32) == universe)
+            m_pickups.remove(k);
+}
+
 void LayerRides::treeChanged()
 {
     if (m_rides.isEmpty())
