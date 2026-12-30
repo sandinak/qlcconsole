@@ -433,7 +433,7 @@ bool AiCommandLine::applyProposal()
     if (m_lineRunner)
     {
         // Build: each step runs as a line of the bar (onto the scene).
-        if (!ai->isAvailable())
+        if (!ai->canApply())
         {
             setMessage(tr("Not applied: AI Assist is unavailable in Operate mode"), true);
             return false;

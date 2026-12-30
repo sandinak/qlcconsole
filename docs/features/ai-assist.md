@@ -25,8 +25,17 @@ only you apply it. One undo takes the whole change back.
 
 ## Turning it on
 
-**Settings ▸ AI Assist** (this computer's, not the show's): tick **Turn on
-AI Assist**, then pick who answers.
+There are two ways to use AI on the show, each with its own switch in
+**Settings ▸ AI Assist** (this computer's, not the show's). Use either, or
+both:
+
+- **Ask in qlcconsole.** Tick **Turn on AI Assist** and pick who answers.
+  You type on the command line, and the model set there answers in
+  qlcconsole.
+- **Ask in Claude Code, Claude Desktop or another AI tool.** Tick **Let AI
+  tools on this computer use the show**. You type in that tool's own window
+  and its own model answers there. It needs no provider, model or key in
+  qlcconsole, and AI Assist can be off.
 
 | | What you need | What it costs | What leaves this computer |
 |---|---|---|---|
@@ -39,7 +48,9 @@ AI Assist**, then pick who answers.
 addresses, groups, cues. The show file itself is never sent.
 
 The first three answer in the command line. The last works the other way
-round: you ask in Claude, and it looks at the show that is open.
+round: you type in Claude's window, and it looks at the show that is open.
+A Claude plan can't answer on qlcconsole's own line: Anthropic lets other
+companies' apps use an API key, not your plan.
 
 ### A model on this computer (Ollama)
 
@@ -61,8 +72,10 @@ misreads more.
 1. Sign in to the Claude Console and
    [create an API key](https://platform.claude.com/keys/api-keys). It is
    shown once: copy it.
-2. [Buy credits](https://platform.claude.com/spending/billing). The API is
-   billed by use, apart from a Claude plan.
+2. [Buy credits](https://platform.claude.com/spending/billing), or link the
+   [monthly API credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans)
+   that a Max, Ultra or Team plan has. The API is billed by use, apart from
+   the plan.
 3. In **Settings ▸ AI Assist**, set **Provider** to **Claude (Anthropic,
    cloud)**, paste the key in **API key**, and press **Test connection**.
 
@@ -72,6 +85,7 @@ lists the others; a smaller one, such as Claude Haiku 5.5, costs less
 
 With a Claude plan and no key, use
 [Claude Code or Claude Desktop](#outside-ai-tools-mcp) on the show instead.
+You type in their window then, not on qlcconsole's line.
 
 ### Another service or server
 
@@ -87,21 +101,21 @@ The command line looks for a model on this computer as you go to it, and
 its hint offers plain words only when the model can answer. Type them
 anyway, and the pane above the line says what is missing and the steps to
 put it right, each with its link: Ollama not installed, installed but not
-running, running without the model, nothing at the address, no API key, or
+running, running without the model, no model chosen, nothing at the address, no API key, or
 a key that was refused. **Settings ▸ AI Assist** shows the same steps.
 
 ### The settings
 
 | Setting | What it does |
 |---|---|
-| **Turn on AI Assist** | Off by default. Off, nothing is made and nothing is sent anywhere. |
+| **Turn on AI Assist** | Off by default. Off, nothing is made and nothing is sent anywhere, and the settings below it are hidden. |
 | **Provider** | Who answers: **Ollama**, an **OpenAI-compatible server** or **Claude (Anthropic, cloud)**. |
 | **Endpoint** | Where the model answers. Ollama on this computer: `http://localhost:11434`. |
 | **Model** | The model's name, as the server knows it. **Test connection** lists the ones it has; it uses what is on the page and says "no answer within 10 s" rather than waiting. |
 | **API key** | Not for Ollama. Kept in the macOS keychain, never in the settings. On other systems set `QLC_AI_API_KEY` in the environment. |
 | **Send with a question** | **A summary of the show** (fixture names, definitions and addresses, groups, counts) or **Nothing up front**. Never the show file. |
 | **Give up after** | Seconds to wait for an answer (60 by default). |
-| **Let AI tools on this computer use the show (MCP server)** | Off by default. Claude Code, Claude Desktop or a local agent can ask the console the same read-only questions; see [Outside AI tools (MCP)](#outside-ai-tools-mcp). |
+| **Let AI tools on this computer use the show (MCP server)** | Off by default. Claude Code, Claude Desktop or a local agent can ask the console the same read-only questions; see [Outside AI tools (MCP)](#outside-ai-tools-mcp). It works with AI Assist on or off. |
 | **…and propose changes** | Off by default. A change an outside tool asks for waits in the command line for you to apply, like AI Assist's own. |
 
 When the model runs anywhere but this computer, the page says so in amber.
@@ -405,7 +419,8 @@ console, and its answers, go to Anthropic with the rest of your chat.
 
 ### Turning it on
 
-In **Settings ▸ AI Assist**, with **Turn on AI Assist** ticked:
+In **Settings ▸ AI Assist**. **Turn on AI Assist** can be on or off; it is
+about the model that answers in qlcconsole.
 
 - **Let AI tools on this computer use the show (MCP server)** lets a tool
   ask questions. Questions change nothing.
@@ -417,8 +432,9 @@ In **Settings ▸ AI Assist**, with **Turn on AI Assist** ticked:
   them. Each further change the tool sends adds a step to the same
   checklist.
 
-Both are off by default. Under the boxes the page shows the command to give
-the tool, and whether the server is listening.
+Both are off by default. Under the boxes the page says whether it is ready
+and how many tools are connected, then has the steps below for each tool,
+with a **copy** beside each thing to type or paste.
 
 ### Connecting a tool
 
@@ -426,14 +442,18 @@ The tool starts `qlcconsole --mcp`. That opens no window and loads no show:
 it passes the tool's messages to the qlcconsole that is running. Use the
 path the settings page shows. For the app in Applications:
 
-**Claude Code** (in a terminal):
+**Claude Code**: type this once in a terminal, then start Claude Code. With
+`--scope user` it works from any folder; without it, only from the one you
+typed it in.
 
 ```
-claude mcp add qlcconsole -- /Applications/qlcconsole.app/Contents/MacOS/qlcconsole --mcp
+claude mcp add --scope user qlcconsole -- /Applications/qlcconsole.app/Contents/MacOS/qlcconsole --mcp
 ```
 
-**Claude Desktop**: **Settings ▸ Developer ▸ Edit Config**, then add to
-`claude_desktop_config.json`:
+**Claude Desktop**: in the menu bar, **Claude ▸ Settings…**, then
+**Developer ▸ Edit Config**. Put this in the file it shows
+(`claude_desktop_config.json`), save it, quit Claude and open it again. If
+the file already lists other servers, add only the `qlcconsole` part:
 
 ```json
 {

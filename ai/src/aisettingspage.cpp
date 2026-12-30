@@ -15,7 +15,10 @@
   limitations under the License.
 */
 
+#include <QJsonDocument>
 #include <QFormLayout>
+#include <QJsonObject>
+#include <QJsonArray>
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -38,18 +41,30 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
     const AiSettings s = AiSettings::load();
 
     QVBoxLayout *v = new QVBoxLayout(this);
-    QLabel *intro = new QLabel(tr("Ask questions about the show in plain words, from the Show Tree's command "
-                                  "line. It answers by asking the console, and a change it proposes waits "
-                                  "for you to apply it. Off by default; never in Operate."),
-                               this);
-    intro->setWordWrap(true);
-    v->addWidget(intro);
+    // Two ways in, each on its own switch: what one needs isn't shown to who
+    // uses the other.
+    const auto text = [this, v](const QString &html) {
+        QLabel *l = new QLabel(html, this);
+        l->setWordWrap(true);
+        v->addWidget(l);
+        return l;
+    };
+    text(tr("There are two ways to use AI on the show. Use either, or both. Neither runs in Operate, and a change "
+            "either one proposes waits for you to apply it."));
+    text(QStringLiteral("<b>%1</b><br>%2")
+             .arg(tr("Ask in qlcconsole"),
+                  tr("Type a question on the Show Tree's or Build's command line. The model set here answers it there.")));
 
     m_enabled = new QCheckBox(tr("Turn on AI Assist"), this);
     m_enabled->setObjectName("aiEnabled");
     m_enabled->setChecked(s.enabled);
     v->addWidget(m_enabled);
 
+    m_assistBox = new QWidget(this);
+    m_assistBox->setObjectName("aiAssistBox");
+    QVBoxLayout *a = new QVBoxLayout(m_assistBox);
+    a->setContentsMargins(20, 0, 0, 0);
+    v->addWidget(m_assistBox);
     QFormLayout *form = new QFormLayout();
     m_provider = new QComboBox(this);
     m_provider->setObjectName("aiProvider");
@@ -94,7 +109,7 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
     m_timeout->setSuffix(tr(" s"));
     m_timeout->setValue(s.timeoutSec);
     form->addRow(tr("Give up after"), m_timeout);
-    v->addLayout(form);
+    a->addLayout(form);
 
     QHBoxLayout *testRow = new QHBoxLayout();
     m_test = new QPushButton(tr("Test connection"), this);
@@ -104,7 +119,7 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
     m_testResult->setObjectName("aiTestResult");
     m_testResult->setWordWrap(true);
     testRow->addWidget(m_testResult, 1);
-    v->addLayout(testRow);
+    a->addLayout(testRow);
 
     m_setupSteps = new QLabel(this);
     m_setupSteps->setObjectName("aiSetupSteps");
@@ -115,15 +130,20 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
         if (AiSetup::followLink(link) && link.startsWith(QLatin1String("ai:copy:")))
             m_testResult->setText(tr("Copied: paste it in a terminal"));
     });
-    v->addWidget(m_setupSteps);
+    a->addWidget(m_setupSteps);
 
     m_cloudNote = new QLabel(this);
     m_cloudNote->setObjectName("aiCloudNote");
     m_cloudNote->setWordWrap(true);
     m_cloudNote->setStyleSheet(QStringLiteral("QLabel { color: #b06000; }"));
-    v->addWidget(m_cloudNote);
+    a->addWidget(m_cloudNote);
 
     // The MCP server (P3): AI tools outside qlcconsole, on this computer.
+    v->addSpacing(16);
+    text(QStringLiteral("<b>%1</b><br>%2")
+             .arg(tr("Ask in Claude Code, Claude Desktop or another AI tool"),
+                  tr("You type in that tool's own window, and its own model answers there. It needs no provider, "
+                     "model or key here, and AI Assist can be off.")));
     m_mcp = new QCheckBox(tr("Let AI tools on this computer use the show (MCP server)"), this);
     m_mcp->setObjectName("aiMcp");
     m_mcp->setChecked(s.mcpEnabled);
@@ -136,12 +156,23 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
     m_mcpChanges->setChecked(s.mcpChanges);
     m_mcpChanges->setToolTip(tr("A change a tool asks for waits in the Show Tree's command line, like AI "
                                 "Assist's own: nothing changes until you apply it."));
-    v->addWidget(m_mcpChanges);
+    m_mcpBox = new QWidget(this);
+    m_mcpBox->setObjectName("aiMcpBox");
+    QVBoxLayout *t = new QVBoxLayout(m_mcpBox);
+    t->setContentsMargins(20, 0, 0, 0);
+    v->addWidget(m_mcpBox);
+    t->addWidget(m_mcpChanges);
     m_mcpNote = new QLabel(this);
     m_mcpNote->setObjectName("aiMcpNote");
     m_mcpNote->setWordWrap(true);
-    m_mcpNote->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    v->addWidget(m_mcpNote);
+    m_mcpNote->setTextInteractionFlags(Qt::TextBrowserInteraction | Qt::LinksAccessibleByKeyboard);
+    // Queued: it sets the text whose link was clicked.
+    connect(m_mcpNote, &QLabel::linkActivated, this, [this](const QString &link) {
+        if (AiSetup::followLink(link) && link.startsWith(QLatin1String("ai:copy:")))
+            m_mcpCopied = link;
+        updateMcpNote();
+    }, Qt::QueuedConnection);
+    t->addWidget(m_mcpNote);
     v->addStretch(1);
     connect(m_mcp, &QCheckBox::toggled, this, &AiSettingsPage::updateState);
     if (McpServer *mcp = McpServer::instance())
@@ -152,6 +183,11 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
     connect(m_enabled, &QCheckBox::toggled, this, &AiSettingsPage::testQuietly, Qt::QueuedConnection);
     connect(m_provider, &QComboBox::currentIndexChanged, this, &AiSettingsPage::slotProviderChanged);
     connect(m_endpoint, &QLineEdit::textChanged, this, &AiSettingsPage::updateState);
+    connect(m_model, &QComboBox::activated, this, [this]() {
+        // One the server has: the steps to pick one are done.
+        if (m_setup == AiSetup::ModelMissing && m_models.contains(m_model->currentText()))
+            setSetup(AiSetup::Ready, m_models);
+    });
     connect(m_model, &QComboBox::activated, this, &AiSettingsPage::testQuietly, Qt::QueuedConnection);
     connect(m_test, &QPushButton::clicked, this, &AiSettingsPage::slotTest);
     if (AiAssist *ai = AiAssist::instance())
@@ -262,26 +298,56 @@ void AiSettingsPage::updateState()
                                  .arg(QUrl(s.endpoint).host()));
     else
         m_cloudNote->setText(tr("The model runs on this computer: nothing leaves it."));
-    m_mcp->setEnabled(s.enabled);
-    m_mcpChanges->setEnabled(s.enabled && s.mcpEnabled);
+    m_mcpChanges->setEnabled(s.mcpEnabled);
+    m_assistBox->setVisible(s.enabled);
+    m_mcpBox->setVisible(s.mcpEnabled);
     updateMcpNote();
 }
 
 void AiSettingsPage::updateMcpNote()
 {
     const AiSettings s = settings();
-    if (!s.enabled || !s.mcpEnabled)
+    if (!s.mcpEnabled)
     {
         m_mcpNote->setText(tr("Off: no AI tool outside qlcconsole can reach the show."));
         return;
     }
-    QString text = tr("Set the tool up with the command <code>%1</code> -- for Claude Code: "
-                      "<code>claude mcp add qlcconsole -- %1</code>.")
-                       .arg(McpServer::clientCommand().toHtmlEscaped());
+    // Each thing under its own head: is it on, how each tool is set up, where
+    // the questions go.
+    const auto copyable = [this](const QString &cmd) {
+        const QString html = AiSetup::command(cmd);
+        return !m_mcpCopied.isEmpty() && html.contains(m_mcpCopied.toHtmlEscaped()) ? AiSetup::command(cmd, true) : html;
+    };
+    const auto head = [](const QString &text) { return QStringLiteral("<p><b>%1</b></p>").arg(text); };
+    const QString client = McpServer::clientCommand();
+    const QJsonObject entry { { QStringLiteral("command"), McpServer::clientPath() },
+                              { QStringLiteral("args"), QJsonArray { QStringLiteral("--mcp") } } };
+    const QJsonObject config { { QStringLiteral("mcpServers"),
+                                 QJsonObject { { QStringLiteral("qlcconsole"), entry } } } };
+
+    QString text;
     if (const McpServer *mcp = McpServer::instance())
-        text += QLatin1Char(' ') + mcp->statusText().toHtmlEscaped();
-    text += QLatin1Char(' ') + tr("What the tool asks goes to its own model: with Claude Code or Claude Desktop, to "
-                                  "Anthropic, on your Claude plan.");
+        text = head(mcp->statusText().toHtmlEscaped());
+    text += QStringLiteral("<p>%1</p>").arg(tr("Set the tool up once. It works on the show that is open here."));
+    text += head(tr("Claude Code"));
+    text += QStringLiteral("<ol><li>%1</li><li>%2</li></ol>")
+                .arg(tr("Type this in a terminal: %1")
+                         .arg(copyable(QStringLiteral("claude mcp add --scope user qlcconsole -- ") + client)),
+                     tr("Start Claude Code and ask, for example, <i>list the fixtures in qlcconsole</i>."));
+    text += head(tr("Claude Desktop"));
+    text += QStringLiteral("<ol><li>%1</li><li>%2</li><li>%3</li></ol>")
+                .arg(tr("In the menu bar: <b>Claude ▸ Settings…</b>, then <b>Developer ▸ Edit Config</b>."),
+                     tr("Put this in the file it shows, or only the <i>qlcconsole</i> part if other servers are "
+                        "already listed there: %1")
+                         .arg(copyable(QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact)))),
+                     tr("Save it, quit Claude, open it again and ask."));
+    text += head(tr("Another tool"));
+    text += QStringLiteral("<p>%1</p>").arg(tr("Give it this command as a local (stdio) MCP server: %1").arg(copyable(client)));
+    text += head(tr("What leaves this computer"));
+    text += QStringLiteral("<p>%1</p>")
+                .arg(tr("Your questions, and what the console answers them with (fixture names, addresses, cues), go to "
+                        "the tool's own model. Claude Code and Claude Desktop send them to Anthropic and use your "
+                        "Claude plan."));
     m_mcpNote->setText(text);
 }
 

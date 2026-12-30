@@ -36,6 +36,7 @@ private slots:
     void initTestCase();
     void init();
     void cleanup();
+    void noModelIsSaidNotSent();
 
     // The adapters, on recorded bodies (no network)
     void openAiBody();

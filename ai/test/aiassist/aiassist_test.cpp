@@ -308,6 +308,41 @@ void AiAssist_Test::enable(bool on, const QString &provider)
     m_ai->settingsChanged();
 }
 
+void AiAssist_Test::noModelIsSaidNotSent()
+{
+    // A server with no model picked: "model is required" is all it would say.
+    AiSettings s;
+    s.enabled = true;
+    s.provider = "openai-compatible";
+    s.endpoint = m_server->endpoint();
+    s.model.clear();
+    s.save();
+    m_ai->settingsChanged();
+    m_server->requests.clear();
+    QString why;
+    QVERIFY(!m_ai->ask("make the towers blue", ShowTreeCommand::Context(), &why));
+    QVERIFY2(why.contains("No model is chosen"), qPrintable(why));
+    QVERIFY(m_server->requests.isEmpty());
+    QCOMPARE(m_ai->setupState(), AiSetup::ModelMissing);
+    const QString steps = m_ai->setupSteps();
+    QVERIFY2(steps.contains("ai:settings") && steps.contains("Test connection"), qPrintable(steps));
+    QVERIFY(!steps.contains("ollama pull"));
+
+    // The list it has, no name set: still nothing chosen, and it says which.
+    QCOMPARE(AiSetup::fromModels(s, "{\"data\":[{\"id\":\"zeta\"}]}", { "zeta" }), AiSetup::ModelMissing);
+    QVERIFY(AiSetup::steps(AiSetup::ModelMissing, s, { "zeta" }, true).contains("zeta"));
+    // Ollama with the name rubbed out: no "ollama pull" of nothing.
+    AiSettings o;
+    o.model.clear();
+    QVERIFY(!AiSetup::steps(AiSetup::ModelMissing, o, QStringList(), false).contains("ollama pull"));
+
+    // Picked: nothing is said to be missing.
+    s.model = "zeta";
+    s.save();
+    m_ai->settingsChanged();
+    QCOMPARE(m_ai->setupState(), AiSetup::Unknown);
+}
+
 void AiAssist_Test::overlappingPars()
 {
     for (int i = 0; i < 2; ++i)
@@ -813,6 +848,8 @@ void AiAssist_Test::setupStates()
     claude.provider = "anthropic";
     QVERIFY(steps(AiSetup::NoKey, claude).contains("platform.claude.com/keys"));
     QVERIFY(steps(AiSetup::NoKey, claude).contains("platform.claude.com/spending/billing"));
+    // Which window you type in, on a plan: not this line.
+    QVERIFY(steps(AiSetup::NoKey, claude).contains("not on this line"));
     QVERIFY(steps(AiSetup::Ready, s).isEmpty());
     QVERIFY(steps(AiSetup::Unknown, s).isEmpty());
     // The page has no link to itself.

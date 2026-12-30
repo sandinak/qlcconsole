@@ -79,6 +79,9 @@ public:
      *  @a models: what the server has instead. @a inSettings: they show on
      *  the settings page (no link to it). */
     static QString steps(State state, const AiSettings &settings, const QStringList &models, bool inSettings);
+    /** @a cmd as code, with a link followLink() takes that copies it;
+     *  @a copied: it was, and the link says so. */
+    static QString command(const QString &cmd, bool copied = false);
     /** A link of steps(): opens a web page or Ollama, copies a command.
      *  False: not one of these ("ai:settings" is the caller's). */
     static bool followLink(const QString &link);

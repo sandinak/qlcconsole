@@ -40,14 +40,6 @@ QString link(const QString &target, const QString &text)
     return QStringLiteral("<a href=\"%1\">%2</a>").arg(target.toHtmlEscaped(), text.toHtmlEscaped());
 }
 
-/** A command to type in a terminal, with a link that copies it. */
-QString command(const QString &cmd)
-{
-    return QStringLiteral("<code>%1</code> (%2)")
-        .arg(cmd.toHtmlEscaped(),
-             link(QStringLiteral("ai:copy:") + QString::fromLatin1(QUrl::toPercentEncoding(cmd)), AiSetup::tr("copy")));
-}
-
 QString numbered(const QStringList &items)
 {
     QString html = QStringLiteral("<ol>");
@@ -64,6 +56,14 @@ QString host(const AiSettings &s)
 
 /** On the reply: the socket error watchRefusal() met. */
 const char *kRefused = "aiRefused";
+}
+
+QString AiSetup::command(const QString &cmd, bool copied)
+{
+    return QStringLiteral("<code>%1</code> (%2)")
+        .arg(cmd.toHtmlEscaped(),
+             link(QStringLiteral("ai:copy:") + QString::fromLatin1(QUrl::toPercentEncoding(cmd)),
+                  copied ? tr("copied") : tr("copy")));
 }
 
 void AiSetup::watchRefusal(QNetworkReply *reply)
@@ -143,7 +143,9 @@ AiSetup::State AiSetup::fromModels(const AiSettings &settings, const QByteArray 
     const QJsonObject root = QJsonDocument::fromJson(body).object();
     if (!root.value(QStringLiteral("models")).isArray() && !root.value(QStringLiteral("data")).isArray())
         return Unknown;
-    if (settings.model.isEmpty() || models.contains(settings.model))
+    if (settings.model.isEmpty())
+        return ModelMissing;
+    if (models.contains(settings.model))
         return Ready;
     // Ollama lists "llama3:latest" for what may be asked for as "llama3".
     if (settings.provider == QLatin1String("ollama"))
@@ -230,7 +232,7 @@ QString AiSetup::steps(State state, const AiSettings &settings, const QStringLis
                 items << (inSettings ? tr("Pick one it has in <b>Model</b>: %1.").arg(has)
                                      : tr("Pick one it has in %1: %2.").arg(page, has));
             }
-            else if (settings.provider != QLatin1String("ollama"))
+            else if (settings.provider != QLatin1String("ollama") || settings.model.isEmpty())
                 items << (inSettings ? tr("Press <b>Test connection</b>, then pick one from <b>Model</b>.")
                                      : tr("Pick one in %1: Test connection lists what it has.").arg(page));
             if (settings.provider == QLatin1String("ollama") && !settings.model.isEmpty())
@@ -247,17 +249,20 @@ QString AiSetup::steps(State state, const AiSettings &settings, const QStringLis
         case NoKey:
             items << tr("Sign in to the Claude Console and %1.")
                          .arg(link(QStringLiteral("https://platform.claude.com/keys/api-keys"), tr("create an API key")))
-                  << tr("%1. The API is billed by use, apart from a Claude plan.")
-                         .arg(link(QStringLiteral("https://platform.claude.com/spending/billing"), tr("Buy credits")))
+                  << tr("%1, or link the %2 that a Max, Ultra or Team plan has. The API is billed by use, apart from the plan.")
+                         .arg(link(QStringLiteral("https://platform.claude.com/spending/billing"), tr("Buy credits")),
+                              link(QStringLiteral("https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans"),
+                                   tr("monthly API credits")))
                   << (!AiKeychain::canStore() ? tr("Set <code>QLC_AI_API_KEY</code> to the key in the environment, and start qlcconsole again.")
                       : inSettings ? tr("Paste the key in <b>API key</b>.")
                                    : tr("Paste the key in %1.").arg(page))
                   << again;
             after = inSettings
-                ? tr("With a Claude plan you can use Claude Code or Claude Desktop on the show instead, without a key: "
-                     "tick <b>Let AI tools on this computer use the show</b> below.")
-                : tr("With a Claude plan you can use Claude Code or Claude Desktop on the show instead, without a key: "
-                     "see %1.").arg(page);
+                ? tr("No key? Claude Code and Claude Desktop can work on the show with your Claude plan. You type "
+                     "in their window then, not in qlcconsole: tick <b>Let AI tools on this computer use the show</b> "
+                     "below.")
+                : tr("No key? Claude Code and Claude Desktop can work on the show with your Claude plan. You type "
+                     "in their window then, not on this line: set it up in %1.").arg(page);
         break;
         case KeyRefused:
             items << (settings.provider == QLatin1String("anthropic")

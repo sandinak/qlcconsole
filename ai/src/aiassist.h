@@ -165,6 +165,9 @@ public:
     /** The changes waiting for the operator (empty: none). */
     QList<Step> proposal() const { return m_proposal; }
     bool hasProposal() const { return !m_proposal.isEmpty(); }
+    /** It may be applied: in Design, with what proposed it still allowed
+     *  (AI Assist, or outside tools and their changes). */
+    bool canApply() const;
     /** Apply the proposal's steps @a included (indexes; all when empty)
      *  as one undo step, through @a registry (the command line's; null: a
      *  grammar of AI Assist's own). Refused in Operate or off. The

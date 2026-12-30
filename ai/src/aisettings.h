@@ -44,8 +44,8 @@ public:
     QString sendShowContext = QStringLiteral("summary");    //!< none | summary
     int timeoutSec = 60;
     /** The MCP server (P3): AI tools on this computer (Claude Code, Claude
-     *  Desktop, a local agent) use the show's operations. Needs AI Assist
-     *  on; only in Design. */
+     *  Desktop, a local agent) use the show's operations. A switch of
+     *  its own, AI Assist on or off; only in Design. */
     bool mcpEnabled = false;
     /** ...and may propose changes (shown here, applied by the operator). */
     bool mcpChanges = false;

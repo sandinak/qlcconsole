@@ -41,7 +41,10 @@ AiSettings AiSettings::load()
     if (a.sendShowContext != QLatin1String("none"))
         a.sendShowContext = QStringLiteral("summary");
     a.timeoutSec = qBound(5, s.value(KEY("timeoutSec"), a.timeoutSec).toInt(), 600);
-    a.mcpEnabled = s.value(KEY("mcpEnabled"), a.mcpEnabled).toBool();
+    // Outside tools have a switch of their own ("tools"). Before 0.7 they
+    // needed AI Assist on too: a show Mac where they were off stays so.
+    a.mcpEnabled = s.contains(KEY("tools")) ? s.value(KEY("tools")).toBool()
+                                            : a.enabled && s.value(KEY("mcpEnabled"), a.mcpEnabled).toBool();
     a.mcpChanges = s.value(KEY("mcpChanges"), a.mcpChanges).toBool();
     return a;
 }
@@ -55,7 +58,8 @@ void AiSettings::save() const
     s.setValue(KEY("model"), model);
     s.setValue(KEY("sendShowContext"), sendShowContext);
     s.setValue(KEY("timeoutSec"), timeoutSec);
-    s.setValue(KEY("mcpEnabled"), mcpEnabled);
+    s.setValue(KEY("tools"), mcpEnabled);
+    s.setValue(KEY("mcpEnabled"), mcpEnabled);      // an older build reads this
     s.setValue(KEY("mcpChanges"), mcpChanges);
 }
 
