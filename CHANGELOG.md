@@ -12,18 +12,33 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-30
+
+0.6.2 is a fix release for shows in use. If you only read one line: Blackout
+and Blind keep every laser and hazard off and never move a curtain, a light
+stays under Blackout and the Grand Master after its mode or address changes,
+"No strobe" follows its channel to a new mode, and the footer's Grand Master
+no longer takes the keyboard, so pressing **↓** can't dim the whole rig.
+Update before your next show.
+
+Shows open as they did in 0.6.1, with nothing to convert.
+
+### Known issues
+
+- On Windows, Pad Run, the pad's focus, walk and follow spot, MSC in and
+  MIDI timecode in are off for now; the emergency stop works on every pad.
+
 ### Changed
-- **Dev: the AWS Linux host starts only when it is needed** (2026-12-24): a gate starts it once no other Linux host has been usable for 5 minutes, or the gate has waited 45, not as soon as the home ones are busy. With no home host up, ssh goes straight to it.
-- **Dev: the gate checks the pool watchdog and the AWS start and stop** (2026-12-25): `check-all.sh` runs `tools/poolwatch/poolwatch.py --self-test` and `platforms/macos/gate-ec2.sh --self-test` with the other process tools, so a change to either can no longer pass a gate untested.
+
 - **Blind turns a hazard off on an inverted channel too** (safety): the frame Blind keeps on the rig had a raw 0 put on it, which a channel modifier that turns the channel upside down makes full on. It now goes out as the modifier has it.
 - **No Raspberry Pi download.** The README and the guide say to build from source on a Pi. **Dev:** `make pi` builds the Pi package on the Pi 5 and checks it (`platforms/linux/check-pi-deb.sh`) with each release, for internal use; `make attach` refuses it.
-- **Show Review warns about a laser that may not be held off** (his OK, 2026-12-23): the app keeps an unarmed laser dark by holding every channel at 0, and only one it knows is class 3R or more. **FIX-26** lists each laser with no **Laser class** set (it counts as a plain light, so any cue, slider or preview can fire it) and each one whose definition names no off value at 0 (the maker's manuals for the Chauvet Scorpion Dual and Dual RGB list none). Class 1 and 2 are not listed. Nothing on the output changes.
-- **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
+- **Show Review warns about a laser that may not be held off** (the owner's OK, 2026-12-23): the app keeps an unarmed laser dark by holding every channel at 0, and only one it knows is class 3R or more. **FIX-26** lists each laser with no **Laser class** set (it counts as a plain light, so any cue, slider or preview can fire it) and each one whose definition names no off value at 0 (the maker's manuals for the Chauvet Scorpion Dual and Dual RGB list none). Class 1 and 2 are not listed. Nothing on the output changes.
 - **Patch / Re-address says why Apply is off:** a conflict names the fixture
   (or the venue, or the end of the universe) that is in the way, and **Use
   Next Free** moves what is in conflict to the next free address.
 
 ### Fixed
+
 - **The footer's Grand Master never has the keyboard** (review of 0.7, 2026-12-30; in 0.6.1 too): right after a show opened, and on the first Go to Operate, it could, so **↓** dimmed the whole rig and **Home** took it to nothing (on a Mac only with macOS's *Keyboard navigation* on). The mouse, the wheel and boards move it as before. `AppViews_Test::theFootersGrandMasterTakesNoKeys`.
 - **Lights go out with their cue whatever fades its looks have** (safety, rehearsal and review of 0.7, 2026-12-29; in 0.6.1 too): with a fade out of its own on a Dimmer look, lights with no dimmer channel (LED bars and strips that are only red, green and blue) stayed lit once the cue, whose own Out was 0, was let go of: by a GO past it, by Stop, or by leaving it in Design. Nothing was playing, and the next cues came up over them. They go dark now, as the lights beside them do. `Scene_Test::aSceneAlwaysLetsGo`.
 - **"No strobe" and the other channel settings follow their channel when a light's mode changes** (safety, review of 0.7, 2026-12-29; in 0.6.1 too): a channel modifier, HTP or LTP and Can fade stayed on the channel number, so after a mode change that moves the strobe the limit was on another channel and the light could strobe. They go with the channel, by its name. One whose channel the new mode doesn't have waits for it: change the mode back, or undo, and it is set again. `Doc_Test::aLimitFollowsItsChannelToTheNewMode`, `Fixture_Test::channelSettingsFollowANewDefinition`.
@@ -40,8 +55,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **A held curtain says so, and says before a press moves it** (the owner's ask, 2026-12-23): the Run tab has a line for each curtain, lift or turntable ("Main drape: open, held since 1.0.1"), and so do the footer's stage chip on hover, **Why is this on?** and the phone's Run page. When GO, a jump or Back would move one, **NEXT** says it first ("moves Main drape: open to closed"); for Back it is on the machinery line and on the button's hover. `TrackBack_Test::theCurtainSaysSinceWhenItIsHeld`, `::aJumpSaysWhichCurtainItMoves`, `CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf`.
 - **Blackout cuts every laser and hazard until the next GO, and never moves a curtain, kabuki or relay.**
 - **Blind no longer keeps a hazard on:** one its cue had on goes off as Blind begins. It stayed on before, and Hazard kill couldn't stop it.
-- **Lights already on the plot no longer show in the Lighting Studio's Inventory** (his report 2026-12-23: AT1-3z, on its tower and still listed): the list could be made while a show was opening and its plot was still empty, and then stayed that way until something else changed. It now follows the plot, whatever puts a light there or takes it off: opening a show, undo, copy and paste. `Monitor_Test::theInventoryFollowsThePlotBeingRefilled`.
-- **Lighting Studio: a click or double-click no longer moves a light** (his bug, 2026-12-23: "double clicking a fixture is moving it"): a light started to move from the first pixel, so a hand that slipped a little during a double-click dragged it, and letting go snapped it to the grid. Now nothing moves, on the plot or in a structure's editor, until the pointer has gone the usual drag distance (about 10 pixels). A target, power source or network node is no longer snapped to the grid by a plain click, and drawing a selection box round things no longer snaps them either. `Monitor_Test::aSlippedClickMovesNothing`.
+- **Lights already on the plot no longer show in the Lighting Studio's Inventory** (the owner's report 2026-12-23: AT1-3z, on its tower and still listed): the list could be made while a show was opening and its plot was still empty, and then stayed that way until something else changed. It now follows the plot, whatever puts a light there or takes it off: opening a show, undo, copy and paste. `Monitor_Test::theInventoryFollowsThePlotBeingRefilled`.
+- **Lighting Studio: a click or double-click no longer moves a light** (the owner's bug, 2026-12-23: "double clicking a fixture is moving it"): a light started to move from the first pixel, so a hand that slipped a little during a double-click dragged it, and letting go snapped it to the grid. Now nothing moves, on the plot or in a structure's editor, until the pointer has gone the usual drag distance (about 10 pixels). A target, power source or network node is no longer snapped to the grid by a plain click, and drawing a selection box round things no longer snaps them either. `Monitor_Test::aSlippedClickMovesNothing`.
 - **Lighting Studio: Undo puts a dragged light back in every view**: a light dragged in Front or Side view recorded nothing to undo, and one hung on a truss was not put back in Top view either. One Undo now returns it to where it was, its height, its truss and its place along it included. `Monitor_Test::undoPutsADraggedLightBackInEveryView`.
 - **GO lights the stage again after Fade and stop in Design** (found 2026-12-23): with a Show Tree cue showing in Design, **Fade … and Stop** left its lights held at zero over the next GO, in Operate too.
 - **Zoomed in, a crowded piece shows its lights.** When a fountain's or a
@@ -50,8 +65,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   count is only of lights still hidden, such as several piled on one spot. The
   piece itself stays clickable, and the count is back when you zoom out.
 - **Closing with the Simple Desk open could crash on Windows:** its cue list was still asked for rows as the window hid, after its cues were gone.
-- **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
-- **Rig Overview: a light whose Strobe channel says "No strobe" no longer blinks** (his star lasers, 2026-12-23: "base intensity on lasers makes em blink"): the drawing took the word "strobe" in "No strobe" or "Strobe off" for a strobe, and flashed the light about once a second whenever it was lit. Only the drawing was wrong: nothing sent to the lights changes here. `StudioWins_Test::noStrobeIsSteadyInTheRigOverview`.
+- **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (the owner's bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
+- **Rig Overview: a light whose Strobe channel says "No strobe" no longer blinks** (the owner's star lasers, 2026-12-23: "base intensity on lasers makes em blink"): the drawing took the word "strobe" in "No strobe" or "Strobe off" for a strobe, and flashed the light about once a second whenever it was lit. Only the drawing was wrong: nothing sent to the lights changes here. `StudioWins_Test::noStrobeIsSteadyInTheRigOverview`.
 - **An intensity or colour level stays out of a fixture's strobe range**: about 50 channels in the fixture library put a strobe on the dimmer's own channel (0-134 dims, 135-239 strobes) and say so only by name, so a level over half strobed the light. A Dimmer or Colour look, an effect, an RGB matrix and Locate now use the steady range: full is its top, and a value is never higher than it was. A look that relied on 100% reaching "Open" at 255 is now full at the top of the dimming range. Left as they were: a few whose definition is unclear (dimming named "100% to 0%", or the strobe below the dimmer), and raw values set by hand. `QLCChannel_Test::levelStaysInTheSteadyRange`, `::noStockLevelLandsInAStrobe`, A channel modifier that already does the limiting (his "LED-No Strobe") is not limited a second time. `QLCPalette_Test::aLevelNeverLandsInASharedStrobe`, `::aNoStrobeModifierIsNotLimitedTwice`.
 - **Betopper LM70: its dimmer is an Intensity channel** in the fixture library. It was filed as an effect, so a Dimmer look did nothing to it. By Betopper's manual the channel dims to 134, strobes to 239 and is full on above; levels now stay in the dimming part. A show that carries an older copy, as a plain 0-255 dimmer, keeps it until its definition is updated.
 - **Plot Layers keeps closed folders closed.** With something selected on
@@ -67,7 +82,14 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   redrew it.
 - **OK in Fixture Properties takes an address you have typed but not left,**
   or stays open and says why the fixture can't move there.
-- **Lists keep the sort you pick** (his bug, 2026-12-23: "everytime I start the fixture groups are unsorted"): click a column header on the Fixtures tab and the list is sorted that way at the next start. The same for the Function Manager, the fixture and function pickers, the import lists, a universe's device list, a slider's level list and a board's control table. It is kept on this computer, not in the show. And fixture groups are listed by name when the tab is sorted by address (they were in the order they were made), as they are in the group menus and pickers. `FixtureManager_Test::groupsAreByNameUnderTheAddressSort`, `::aClickedSortIsKeptForTheNextStart`.
+- **Lists keep the sort you pick** (the owner's bug, 2026-12-23: "everytime I start the fixture groups are unsorted"): click a column header on the Fixtures tab and the list is sorted that way at the next start. The same for the Function Manager, the fixture and function pickers, the import lists, a universe's device list, a slider's level list and a board's control table. It is kept on this computer, not in the show. And fixture groups are listed by name when the tab is sorted by address (they were in the order they were made), as they are in the group menus and pickers. `FixtureManager_Test::groupsAreByNameUnderTheAddressSort`, `::aClickedSortIsKeptForTheNextStart`.
+
+### Developer notes
+
+- The gate tests the pool's own tools, and its cloud Linux host starts only
+  when the other Linux hosts are down or well behind.
+- `make dmg` and `make release` on a locked Mac say to unlock the screen
+  first, not that the notary profile is missing.
 
 ## [0.6.1] - 2026-12-23
 
