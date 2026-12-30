@@ -142,7 +142,7 @@ tablet and setting up users.
 - **If a recovery copy can't be written** (a full disk, a folder you can't
   write to), the footer turns to **⚠ Autosave failed**; hover it for why,
   and save the show.
-- **The last 10 saves are kept.** Each time you save, the save it replaces
+- **The last 10 saves are kept, and one a day before that.** Each time you save, the save it replaces
   goes into the folder **Earlier Saves** beside the show, named by when it was
   saved (*Show* 2027-01-09 21.14.05-0500.qlcc). **File ▸ Earlier Saves** lists
   them, newest first, each with its number of cues; the last save is on top and
@@ -153,8 +153,10 @@ tablet and setting up users.
 
   - It is the show's own file that is kept, not its venues file or its
     pictures.
-  - From the 11th on, the oldest goes. To keep one for good, rename it in its
-    folder, or open it and **Save As…**.
+  - Ten quick saves don't push out yesterday's: the last save of each day
+    stays too, for the last 14 days you saved on, under a line in the list.
+    To keep one for good, rename it in its folder, or open it and **Save
+    As…**.
   - In a synced folder the list has the saves of every computer.
   - The folder's files are ordinary shows. **File ▸ Open** on one opens it as
     the show it belongs to, also when the show itself was deleted.

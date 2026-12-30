@@ -27,4 +27,3 @@ target_link_libraries(${module_name} PRIVATE
 target_link_libraries(${module_name} PRIVATE
     Qt6::Qml
 )
-

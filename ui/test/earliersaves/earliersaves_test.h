@@ -25,8 +25,8 @@
 
 class App;
 
-/** File ▸ Earlier Saves: the last ten saves of a show, kept in a folder
- *  beside it that may be synced between computers (EarlierSave). */
+/** File ▸ Earlier Saves: the last ten saves of a show and one a day, kept in a
+ *  folder beside it that may be synced between computers (EarlierSave). */
 class EarlierSaves_Test final : public QObject
 {
     Q_OBJECT
@@ -40,6 +40,9 @@ private slots:
     void theReplacedSaveIsKeptAsItWas();
     /** The oldest goes; another show's, and one renamed by hand, never do */
     void onlyTheLastTenAreKept();
+    /** Ten quick saves don't push out yesterday's: the last one of each day
+     *  stays, for the last 14 days with one, under the last ten in the list */
+    void theLastOfEachDayIsKeptToo();
     /** Two computers of one synced folder, in two time zones as well */
     void twoComputersKeepOneFile();
     void whichFilesAreEarlierSaves();

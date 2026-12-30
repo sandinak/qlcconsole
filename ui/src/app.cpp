@@ -4286,7 +4286,7 @@ void App::initMenuBar()
         m_fileOpenMenu->setTitle(tr("Open &Recent"));
         fileMenu->addMenu(m_fileOpenMenu);
     }
-    // The way back from a bad save: the last ten, kept beside the show.
+    // The way back from a bad save: the last ten and one a day, kept beside the show.
     m_earlierSavesMenu = fileMenu->addMenu(tr("&Earlier Saves"));
     m_earlierSavesMenu->setObjectName(QStringLiteral("fileEarlierSaves"));
     m_earlierSavesMenu->setToolTipsVisible(true);
@@ -12397,7 +12397,8 @@ void App::updateEarlierSavesMenu()
         // Queued: opening it fills this menu again, with the action clicked in it.
         connect(action, &QAction::triggered, this, [this, path]() { openSaveOfThisShow(path); },
                 Qt::QueuedConnection);
-        if (i < before && rows.count() > before)
+        // The last ten, then what is left of the days before: the last save of each.
+        if ((i < before || i == before + EarlierSave::Kept - 1) && rows.count() > i + 1)
             m_earlierSavesMenu->addSeparator();
     }
 
@@ -12406,8 +12407,9 @@ void App::updateEarlierSavesMenu()
     m_earlierSavesMenu->menuAction()->setToolTip(
         running ? tr("Not in Operate: go to Design first.")
         : rows.count() <= before ? tr("Each time you save, the save it replaces is kept here. There are none yet.")
-                                 : tr("The last %1 saves of this show before the one on disk, newest first. "
-                                      "Nothing is replaced until you save.").arg(EarlierSave::Kept));
+                                 : tr("The last %1 saves of this show before the one on disk, then the last "
+                                      "one of each day before those. Nothing is replaced until you save.")
+                                       .arg(EarlierSave::Kept));
 }
 
 void App::countEarlierSavesCues()

@@ -344,16 +344,83 @@ void EarlierSaves_Test::onlyTheLastTenAreKept()
     writeFile(show, "save 14", start.addSecs(60 * 14));
     QVERIFY(EarlierSave::keep(show, "save 15", wanted));
     saves = EarlierSave::of(show);
-    QCOMPARE(saves.size(), 10);
+    QCOMPARE(saves.size(), 11);
     QCOMPARE(saves.last().path, wanted);
-    QCOMPARE(contents(saves.at(8).path), QByteArray("save 6"));
+    QCOMPARE(contents(saves.at(9).path), QByteArray("save 5"));
 
     // An old file put in the show's place by hand is kept too, whatever its date.
     writeFile(show, "from the backup", start.addDays(-30));
     QVERIFY(EarlierSave::keep(show, "save 16"));
     saves = EarlierSave::of(show);
-    QCOMPARE(saves.size(), 10);
+    QCOMPARE(saves.size(), 11);
+    QCOMPARE(contents(saves.at(9).path), QByteArray("save 5"));
     QCOMPARE(contents(saves.last().path), QByteArray("from the backup"));
+}
+
+void EarlierSaves_Test::theLastOfEachDayIsKeptToo()
+{
+    QTemporaryDir dir;
+    const QString show = dir.filePath("Tour.qlcc");
+    // The show as it was at @a when, replaced by the next one.
+    const auto saveAt = [&show](const QDateTime &when) {
+        writeFile(show, "saved " + when.toString(Qt::ISODate).toUtf8(), when);
+        QVERIFY(EarlierSave::keep(show, "the next one"));
+    };
+    const auto kept = [&show]() {
+        QStringList out;
+        for (const EarlierSave &save : EarlierSave::of(show))
+            out << save.when.toString("d HH:mm");
+        return out;
+    };
+
+    // Three on the 4th, two on the 6th, then twelve on the 7th.
+    const QDate january(2027, 1, 1);
+    for (int hour : { 9, 12, 21 })
+        saveAt(QDateTime(january.addDays(3), QTime(hour, 0)));
+    for (int hour : { 10, 23 })
+        saveAt(QDateTime(january.addDays(5), QTime(hour, 0)));
+    QCOMPARE(kept().size(), 5);
+    for (int i = 0; i < 12; ++i)
+        saveAt(QDateTime(january.addDays(6), QTime(19, i)));
+    QStringList want;
+    for (int i = 11; i >= 2; --i)
+        want << QString("7 19:%1").arg(i, 2, 10, QChar('0'));
+    QCOMPARE(kept(), want + QStringList({ "6 23:00", "4 21:00" }));
+
+    // The list: the show, the last ten, and the days under a line of their own.
+    m_app->clearDocument();
+    QVERIFY(addNamed(m_app, "Now") != nullptr);
+    QCOMPARE(m_app->saveXML(show), QFile::NoError);
+    QStringList said = rows(m_app);
+    QCOMPARE(said.size(), 1 + 1 + 10 + 1 + 2);
+    QCOMPARE(said.at(1), QString("--"));
+    QCOMPARE(said.at(12), QString("--"));
+    QCOMPARE(said.count("--"), 2);
+    for (int i = 0; i < 2; ++i)
+        QCOMPARE(QFileInfo(m_app->m_earlierSavesMenu->actions().at(13 + i)->data().toString()),
+                 QFileInfo(EarlierSave::of(show).at(10 + i).path));
+
+    // The days are the save's own, wherever the computer that asks is: 11 PM
+    // in New York is the next day in London, and stays that evening's last.
+    QList<EarlierSave> saves = EarlierSave::of(show);
+    const auto dayOf = [&](const QString &name) {
+        const QString path = QDir(EarlierSave::folder(show)).filePath(name);
+        writeFile(path, name.toUtf8());
+        for (const EarlierSave &save : EarlierSave::of(show))
+            if (QFileInfo(save.path) == QFileInfo(path))
+                return save.day;
+        return QDate();
+    };
+    QCOMPARE(dayOf("Tour 2026-12-20 23.00.00-0500.qlcc"), QDate(2026, 12, 20));
+    QCOMPARE(dayOf("Tour 2026-12-21 04.30.00+0000.qlcc"), QDate(2026, 12, 21));
+
+    // Fourteen days with a save, however far apart: from the 15th on, the oldest day goes.
+    QDir(EarlierSave::folder(show)).removeRecursively();
+    for (int week = 0; week < 20; ++week)
+        saveAt(QDateTime(january.addDays(7 * week), QTime(20, 0)));
+    saves = EarlierSave::of(show);
+    QCOMPARE(saves.size(), 14);
+    QCOMPARE(saves.last().day, january.addDays(7 * 6));
 }
 
 void EarlierSaves_Test::twoComputersKeepOneFile()
@@ -705,14 +772,14 @@ void EarlierSaves_Test::lookingThroughThemAsksNothingUntilSomethingChanges()
     QCOMPARE(asked.said.size(), 1);
     QVERIFY(fixtures(m_app).contains("Mine"));
 
-    // Yes saves it, which makes one more: the oldest goes, but not the one wanted.
+    // Yes saves it, which makes one more: the oldest would go, but it is the one wanted.
     choose(m_app, saves.at(9).path);
     QCOMPARE(asked.said.size(), 2);
     QVERIFY(contents(show).contains("Mine"));
     QCOMPARE(fixtures(m_app), QStringList{ "Save 00" });
-    QCOMPARE(EarlierSave::of(show).size(), 10);
-    QVERIFY(QFile::exists(saves.at(9).path));
-    QVERIFY(!QFile::exists(saves.at(8).path));
+    QCOMPARE(EarlierSave::of(show).size(), 11);
+    for (const EarlierSave &save : saves)
+        QVERIFY(QFile::exists(save.path));
 }
 
 void EarlierSaves_Test::openedFromItsFolderItIsStillTheShow()

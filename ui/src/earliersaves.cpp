@@ -25,6 +25,7 @@
 #include <QLocale>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QTimeZone>
 #include <QXmlStreamReader>
 
@@ -43,6 +44,7 @@ struct Name
 {
     QString stem, suffix;       // of the show
     QDateTime when;
+    QDate day;
     int n = 1;
     bool isNull() const { return stem.isEmpty(); }
 };
@@ -63,6 +65,7 @@ Name parsed(const QString &fileName)
                        * (m.captured(3) == QLatin1String("-") ? -1 : 1);
     name.stem = m.captured(1);
     name.when = QDateTime(clock.date(), clock.time(), QTimeZone::fromSecondsAheadOfUtc(offset)).toLocalTime();
+    name.day = clock.date();
     name.n = m.captured(6).isEmpty() ? 1 : m.captured(6).toInt();
     name.suffix = m.captured(7);
     return name;
@@ -105,6 +108,7 @@ QList<EarlierSave> EarlierSave::of(const QString &showFile)
         EarlierSave save;
         save.path = dir.absoluteFilePath(file);
         save.when = name.when;
+        save.day = name.day;
         save.n = name.n;
         saves << save;
     }
@@ -187,18 +191,32 @@ bool EarlierSave::keep(const QString &showFile, const QByteArray &contents, cons
         return false;
     }
 
-    QList<EarlierSave> saves = of(showFile);
-    for (int extra = int(saves.count()) - Kept; extra > 0 && !saves.isEmpty();)
+    for (const EarlierSave &save : tooMany(of(showFile)))
     {
-        const EarlierSave oldest = saves.takeLast();
         // Not the one just put there, whatever its date, nor the one about to be opened.
-        if (oldest.path == path || (!inUse.isEmpty() && QFileInfo(oldest.path) == QFileInfo(inUse)))
+        if (save.path == path || (!inUse.isEmpty() && QFileInfo(save.path) == QFileInfo(inUse)))
             continue;
-        if (!QFile::remove(oldest.path))
-            qWarning() << "[Earlier saves] Could not remove" << oldest.path;
-        --extra;
+        if (!QFile::remove(save.path))
+            qWarning() << "[Earlier saves] Could not remove" << save.path;
     }
     return true;
+}
+
+QList<EarlierSave> EarlierSave::tooMany(const QList<EarlierSave> &saves)
+{
+    QList<EarlierSave> out;
+    QSet<QDate> days;
+    for (int i = 0; i < saves.count(); ++i)
+    {
+        const EarlierSave &save = saves.at(i);
+        // Newest first: the first one of a day is that day's last.
+        const bool lastOfDay = !days.contains(save.day) && days.count() < KeptDays;
+        if (lastOfDay)
+            days.insert(save.day);
+        if (i >= Kept && !lastOfDay)
+            out << save;
+    }
+    return out;
 }
 
 QString EarlierSave::label(const QDateTime &when, const QDateTime &now, bool seconds)

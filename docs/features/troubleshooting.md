@@ -307,7 +307,8 @@ copy on another computer.) To replace the original anyway, pick its name in
 the Save dialog.
 
 **I saved something I shouldn't have.** **File ▸ Earlier Saves** has the last
-10 saves before this one, with when each was made and how many cues it has.
+10 saves before this one, and the last save of each day before those, with
+when each was made and how many cues it has.
 Choose one: it opens as the show, and nothing is replaced until you **Save**.
 See [Show files](getting-started.md#show-files).
 

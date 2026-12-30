@@ -22,6 +22,7 @@
 
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QDate>
 #include <QDateTime>
 #include <QList>
 #include <QString>
@@ -34,7 +35,9 @@
 
 /**
  * The saves of a show before the one on disk, in the folder "Earlier Saves"
- * beside it: a save puts the file it replaces there, and keeps the last ten.
+ * beside it: a save puts the file it replaces there, and keeps the last ten,
+ * and besides those the last one of each day, for the last 14 days with one:
+ * ten quick saves don't push out yesterday's (the owner's yes, 2026-12-29).
  *
  * Each is that file, byte for byte, named by the show and when it was saved
  * ("Spring Show 2027-01-09 21.14.05-0500.qlcc"), so it opens anywhere. The
@@ -49,9 +52,11 @@ struct QLC_UI_EXPORT EarlierSave
 
 public:
     static constexpr int Kept = 10;
+    static constexpr int KeptDays = 14;
 
     QString path;
     QDateTime when;         //!< when it was saved
+    QDate day;              //!< the day it was there, whichever computer asks
     int n = 1;              //!< over 1: another one of the same second
 
     /** The folder's name: the same in every language, for one folder may be
@@ -68,11 +73,15 @@ public:
     static QString showOf(const QString &path);
 
     /** @a showFile is about to be replaced by @a contents: put it with the
-     *  earlier saves, and let go of all but the last ten (never @a inUse).
+     *  earlier saves, and let go of those tooMany() has (never @a inUse).
      *  Nothing to do when there is no show there yet, or it already says
      *  the same. False, with @a why, when it could not be kept. */
     static bool keep(const QString &showFile, const QByteArray &contents, const QString &inUse = QString(),
                      QString *why = nullptr);
+
+    /** Those of @a saves (of()) neither among the last ten nor the last of
+     *  one of the last days */
+    static QList<EarlierSave> tooMany(const QList<EarlierSave> &saves);
 
     /** "Today 9:14 PM", "Yesterday 7:02 PM", "Friday 10:30 PM", then the date;
      *  with the seconds to tell two of one minute apart */
