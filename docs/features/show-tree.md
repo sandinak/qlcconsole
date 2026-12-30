@@ -3301,6 +3301,8 @@ was. `anyway` at the end of a line skips the question. It asks before:
   `production … current`, `production none` and `palette … delete`. The tree
   asks the same when you use **⌫** or the menu. In Design none of them ask:
   Undo brings back what was deleted.
+- **A song you delete**, in Design too: it takes all its cues with it. The
+  tree asks the same. Undo brings it back.
 - **A new name that is nearly one you have:** `song Thriler` when there is a
   *Thriller* asks before it makes a second song; so do `list` and
   `production`. In quotes it is taken as you typed it. *Set 1* and *Set 2*
