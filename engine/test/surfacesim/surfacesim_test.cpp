@@ -5999,6 +5999,9 @@ void SurfaceSim_Test::theXTouchsStripsShowOwnTrackedAndChanged()
     QVERIFY(st->resolvedCue(c2, &rc));
     const ShowTree::ResolvedLayer *rl = rc.layer(t);
     QVERIFY(rl != nullptr && rl->own);
+    // The Library's row says the level and where it is (every one was "Edit Live level").
+    QCOMPARE(m_doc->palette(rl->values.value(ShowTree::KeyDimmer).look.palettes.first())->name(),
+             QStringLiteral("25% \u00b7 %1 Back").arg(st->cueLabel(*st->listOfCue(c2), 1)));
     // Its colour keeps tracking from cue 1 (D15).
     QVERIFY(rl->values.contains(ShowTree::KeyColour));
     QCOMPARE(int(rl->values.value(ShowTree::KeyColour).origin), int(ShowTree::Origin::Tracked));
@@ -6769,6 +6772,109 @@ void SurfaceSim_Test::aCuesHitsAreYellowStripsAfterItsLayers()
     QVERIFY2(lastSaid(said).contains(QStringLiteral("Design only")), qPrintable(lastSaid(said)));
     m_doc->setMode(Doc::Design);
     settle();
+}
+
+/* 0.7 review E4 (12-29): a hit's level tried on its fader and not stored
+   stayed set when the selection moved on. The next ENTER, in whatever cue was
+   open by then, wrote it into the hit of the cue left behind. As a layer's
+   ride, it lets go with its cue, the board's mode and Design / Operate; ▼ into
+   the hit is still its cue's. */
+void SurfaceSim_Test::aHitsTriedLevelLetsGoWithItsCue()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && list->cues.size() >= 2);
+    const quint32 c1 = list->cues.at(0).id, c2 = list->cues.at(1).id;
+    const int hs = int(list->cues.at(0).layers.size());     // the hit's strip: after the layers
+    const ShowTree::Target t = list->cues.at(0).layers.first().target;
+    const quint32 full = m_doc->palettes().first()->id();
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, c1, QStringLiteral("Stab"));
+    st->setLayerLook(hit, st->addLayer(hit, t), st->lookForPalette(full));
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QVERIFY(xtKey(xt, kXtAudio));
+    // The fader of the hit's strip, moved in cue 1: set, not stored.
+    auto tryLevel = [&](int to) {
+        if (st->editedCue() != c1)
+            st->pickCue(c1);
+        settle();
+        if (bt->mode(u) != BoardTransport::ShowTree)
+            xtKey(xt, kXtAudio);
+        settle();
+        xt.set(QStringLiteral("#%1").arg(513 + 4096 * hs), to);
+        settle();
+        return bt->stripHit(u, hs) == hit && bt->hasHitRides() && bt->hitLevel(hit) != 255;
+    };
+    QVERIFY(tryLevel(32));
+    QSignalSpy said(bt, &BoardTransport::said);
+    const int steps = int(st->undoSteps().size());
+
+    // Cue 2 picked: let go, said, and ENTER there writes nothing.
+    st->pickCue(c2);
+    settle();
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QCOMPARE(int(st->undoSteps().size()), steps);
+    QCOMPARE(bt->hitLevel(hit), 255);
+    QVERIFY(!bt->hasHitRides());
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("nothing to store")), qPrintable(lastSaid(said)));
+    bool told = false;
+    for (const QList<QVariant> &a : std::as_const(said))
+        told = told || (a.at(0).toString().contains(QStringLiteral("let go (another cue)"))
+                        && a.at(0).toString().contains(QStringLiteral("H1 Stab")));
+    QVERIFY(told);
+    // Back on cue 1 the hit is as written, and ENTER still has nothing.
+    st->pickCue(c1);
+    settle();
+    QCOMPARE(bt->hitLevel(hit), 255);
+
+    // The jog moves the selection as a click does.
+    QVERIFY(tryLevel(36));
+    QVERIFY(xt.cc(1, 60, 1));
+    settle();
+    QCOMPARE(bt->editCue(), c2);
+    QVERIFY(!bt->hasHitRides());
+
+    // Into the hit and back is the same cue's work: kept, and ENTER stores it.
+    QVERIFY(tryLevel(40));
+    const int set = bt->hitLevel(hit);
+    st->pickCue(hit);
+    settle();
+    QVERIFY(bt->hasHitRides());
+    st->pickCue(c1);
+    settle();
+    QVERIFY(bt->hasHitRides());
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QVERIFY(!bt->hasHitRides());
+    QCOMPARE(bt->hitLevel(hit), set);
+    QVERIFY(int(st->undoSteps().size()) > steps);
+    // Named for its level and its hit, not "Edit Live level".
+    const QString named = m_doc->palette(st->cue(hit)->layers.first().look(ShowTree::KeyDimmer)->palettes.first())->name();
+    QCOMPARE(named, QStringLiteral("%1% \u00b7 %2.H1 Stab All").arg(qRound(set * 100.0 / 255.0))
+                        .arg(st->cueNumber(*st->listOfCue(c1), 0)));
+
+    // The board's mode, Design / Operate, a new show: let go as a ride is.
+    QVERIFY(tryLevel(60));
+    QVERIFY(xtKey(xt, kXtMidi));
+    settle();
+    QVERIFY(!bt->hasHitRides());
+    QVERIFY(tryLevel(64));
+    m_doc->setMode(Doc::Operate);
+    settle();
+    QVERIFY(!bt->hasHitRides());
+    m_doc->setMode(Doc::Design);
+    settle();
+    QVERIFY(tryLevel(68));
+    bt->reset();
+    QVERIFY(!bt->hasHitRides());
+    QCOMPARE(bt->hitLevel(hit), set);
 }
 
 void SurfaceSim_Test::aCuesTargetMovesAreStripsAfterItsHits()
@@ -8377,6 +8483,117 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
     settle();
 }
 
+/* 0.7 review (12-29): the board dropped off USB while the show was being
+   programmed and came back in Cues, so its faders did not edit the cue's
+   layers until AUDIO TRACK was pressed again (its strips looked like a board
+   that had stopped). It comes back in the mode it left, on the bank it was on. */
+void SurfaceSim_Test::theXTouchComesBackInTheModeItWasIn()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 c1 = st->cueList(m_doc->controlMap()->runTabList())->cues.at(0).id;
+    const quint32 layer = st->cueList(m_doc->controlMap()->runTabList())->cues.at(0).layers.first().id;
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    const quint32 audioKey = 128 + kXtAudio, midiKey = 128 + kXtMidi;
+    auto away = [&]() {
+        return iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr;
+    };
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+    QCOMPARE(bt->stripLayer(u, 0), layer);
+    const QString chip = bt->chipText(u);
+
+    // Gone: no mode of its own meanwhile.
+    QVERIFY(xt.unplug());
+    QTRY_VERIFY(away());
+    xt.forgetLamps();
+    QVERIFY(xt.replug());
+    QTRY_VERIFY(!away());
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+    QCOMPARE(bt->chipText(u), chip);
+    QCOMPARE(bt->stripLayer(u, 0), layer);
+    // Its lights say so once it is sent them, and its fader rides the layer with no key pressed.
+    QTRY_COMPARE(xt.lamp(audioKey), 1);
+    QVERIFY(xt.lamp(midiKey) != 1);
+    QCOMPARE(dimLevel(m_doc), 255);
+    QVERIFY(xt.set(QStringLiteral("#513"), 127));     // on the layer's level: picked up
+    settle();
+    QVERIFY(xt.set(QStringLiteral("#513"), 32));
+    settle();
+    QVERIFY(rides->hasRides());
+    QVERIFY2(qAbs(dimLevel(m_doc) - 64) <= 1, qPrintable(QString::number(dimLevel(m_doc))));
+    rides->drop();
+
+    // Ten layers, and the board on the second bank: twice in a row.
+    const QLCPalette *full = m_doc->palettes().first();
+    for (int i = 0; i < 9; ++i)
+    {
+        Fixture *f = new Fixture(m_doc);
+        f->setAddress(quint32(10 + i));
+        f->setUniverse(0);
+        f->setChannels(1);
+        QVERIFY(m_doc->addFixture(f));
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(QStringLiteral("G%1").arg(i + 2));
+        QVERIFY(m_doc->addFixtureGroup(g));
+        g->assignFixture(f->id());
+        ShowTree::Target t;
+        t.groups << g->id();
+        QVERIFY(st->setLayerLook(c1, st->addLayer(c1, t), st->lookForPalette(full->id())));
+    }
+    settle();
+    QVERIFY(bt->page(u, 8));
+    const quint32 ninth = bt->stripLayer(u, 0);
+    QVERIFY(ninth != layer && ninth != ShowTree::invalidId());
+    for (int i = 0; i < 2; ++i)
+    {
+        QVERIFY(xt.unplug());
+        QTRY_VERIFY(away());
+        QVERIFY(xt.replug());
+        QTRY_VERIFY(!away());
+        settle();
+        QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+        QCOMPARE(bt->stripLayer(u, 0), ninth);
+    }
+
+    // Speed too; and a board in Cues comes back in Cues.
+    QVERIFY(bt->setMode(u, BoardTransport::Speed));
+    QVERIFY(xt.unplug());
+    QTRY_VERIFY(away());
+    QVERIFY(xt.replug());
+    QTRY_VERIFY(!away());
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::Speed);
+    QVERIFY(bt->setMode(u, BoardTransport::Cues));
+    QVERIFY(xt.unplug());
+    QTRY_VERIFY(away());
+    QVERIFY(xt.replug());
+    QTRY_VERIFY(!away());
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+
+    // A new show opened while it was away: Cues, as every board starts.
+    QVERIFY(bt->setMode(u, BoardTransport::ShowTree));
+    QVERIFY(xt.unplug());
+    QTRY_VERIFY(away());
+    bt->reset();
+    QVERIFY(xt.replug());
+    QTRY_VERIFY(!away());
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+}
+
 /* Bench X28 (build 6334): the X-Touch's USB cable pulled and put back did
    not bring the board back until it was power-cycled. Back by itself: the
    same universe patched again, no set-up step, its lights, scribble strips
@@ -9453,6 +9670,34 @@ void SurfaceSim_Test::theMcuScribbleStripSaysTheNames()
     QCOMPARE(v.mid(21, 7), QByteArray("62% *  "));
     QCOMPARE(v.mid(28, 7), QByteArray("MIC120 "));
     QCOMPARE(v.mid(35, 7), QByteArray(">0.0.1 "));      // selected and tracked: the cue whole (was ">T0.0.")
+    /* 0.7 review (12-29): from a song's tenth cue on a tracked marker was cut
+       to another cue's number ("T 1.1.10" read "T1.1.1"). The T goes, then
+       the number's front (a dot in its place); its end is always there. */
+    auto lower = [](const QString &text) {
+        return QString::fromLatin1(BoardTransport::mcuStripText({ text }, 1).mid(7, 6)).trimmed();
+    };
+    QCOMPARE(lower(QStringLiteral("T 1.1.10")), QStringLiteral("1.1.10"));
+    QCOMPARE(lower(QStringLiteral(">T 1.1.10")), QStringLiteral(">.1.10"));
+    QCOMPARE(lower(QStringLiteral("T 1.10.3")), QStringLiteral("1.10.3"));
+    QCOMPARE(lower(QStringLiteral("T 1.10.12")), QStringLiteral(".10.12"));
+    QCOMPARE(lower(QStringLiteral("T 12.1.1")), QStringLiteral("12.1.1"));
+    QCOMPARE(lower(QStringLiteral("T 1.1.3.5")), QStringLiteral(".1.3.5"));      // a cue put in between
+    QCOMPARE(lower(QStringLiteral("T 1.1.10.S1")), QStringLiteral(".10.S1"));    // a cue's sub-cue
+    QCOMPARE(lower(QStringLiteral("T 12")), QStringLiteral("T 12"));
+    QCOMPARE(lower(QStringLiteral("T")), QStringLiteral("T"));
+    // Whatever the cue, what is shown is its own number or a dot and its end.
+    for (int part = 0; part < 13; ++part)
+        for (int song = 0; song < 13; ++song)
+            for (int cue = 1; cue < 24; ++cue)
+                for (const char *mark : { "T ", ">T " })
+                {
+                    const QString number = QStringLiteral("%1.%2.%3").arg(part).arg(song).arg(cue);
+                    QString shown = lower(QLatin1String(mark) + number);
+                    shown.remove(QLatin1Char('>'));
+                    shown.remove(QLatin1Char('T'));
+                    QVERIFY2(shown == number || (shown.startsWith(QLatin1Char('.')) && number.endsWith(shown)),
+                             qPrintable(QStringLiteral("%1 shown as %2").arg(number, shown)));
+                }
 }
 
 void SurfaceSim_Test::aSharedPortNameIsAskedAboutThenRemembered()

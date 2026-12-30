@@ -1181,19 +1181,19 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
         }
         return d;
     };
-    auto labelFor = [this](const QString &key) {
-        return key == KeyDimmer ? tr("Edit Live level") : key == KeyColour ? tr("Edit Live colour")
-             : key == KeyPosition ? tr("Edit Live position") : key == KeyZoom ? tr("Edit Live zoom")
-                                                                              : tr("Edit Live beam");
-    };
-    auto lookOf = [&](const QString &key, const StoreValue &v) {
+    /* Named as a value picked on the cue page is (D21: "78% · 7.0.3 Verse
+       Towers"). Every one was "Edit Live level", so the Library's rows read
+       the same (0.7 review, 12-29). */
+    auto lookOf = [&](const QString &key, const StoreValue &v, quint32 cueId, quint32 layerId, const Target &on) {
         Look look;
         look.key = key;
-        look.palettes << st->createInlinePalette(v.type, v.values, labelFor(key));
+        look.palettes << st->createInlinePalette(v.type, v.values,
+                                                 st->oneOffName(st->oneOffValue(v.type, v.values), cueId, layerId, on));
         return look;
     };
-    // @p was moved by @p d (the first head's shift), its fan kept.
-    auto shiftedLook = [&](const QString &key, const Look &was, const QList<double> &d, float dPan, float dTilt) {
+    // @p was moved by @p d (the first head's shift), its fan kept: on @p layerId of @p cueId.
+    auto shiftedLook = [&](const QString &key, const Look &was, const QList<double> &d, float dPan, float dTilt,
+                           quint32 cueId, quint32 layerId) {
         Look look = was;
         look.palettes.clear();
         for (quint32 pid : was.palettes)
@@ -1249,7 +1249,8 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
                 for (int i = 0; i < qMin(3, int(v.size())); ++i)
                     v[i] = qBound(0, qRound(v.at(i).toDouble() + d.value(i)), 255);
             }
-            const quint32 np = st->createInlinePalette(p->type(), v, labelFor(key));
+            const QString value = st->oneOffValue(p->type(), v, fanned ? fan : QVariant());
+            const quint32 np = st->createInlinePalette(p->type(), v, st->oneOffName(value, cueId, layerId));
             if (QLCPalette *n = m_doc->palette(np))
             {
                 n->setFanningType(p->fanningType());
@@ -1443,12 +1444,13 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
                     dPan = degrees(f, QLCChannel::Pan, true) - degrees(f, QLCChannel::Pan, false);
                     dTilt = degrees(f, QLCChannel::Tilt, true) - degrees(f, QLCChannel::Tilt, false);
                 }
-            ok = st->setLayerLook(placeCue, placeLayer, shiftedLook(g.key, was, first, dPan, dTilt));
+            ok = st->setLayerLook(placeCue, placeLayer, shiftedLook(g.key, was, first, dPan, dTilt,
+                                                                       placeCue, placeLayer));
         }
         else if (same && whole)
         {
             // Every head the same: one look on the layer.
-            const Look look = lookOf(g.key, values.first());
+            const Look look = lookOf(g.key, values.first(), placeCue, placeLayer, rl.target);
             ok = placeLayer != kInvalid ? st->setLayerLook(placeCue, placeLayer, look)
                                         : st->setTargetLook(placeCue, rl.target, look);
         }
@@ -1500,7 +1502,8 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
                             child = l.id;
                 if (child == kInvalid)
                     child = st->addChildLayer(placeCue, placeLayer, t, why);
-                ok = child != kInvalid && st->setLayerLook(placeCue, child, lookOf(g.key, part.second));
+                ok = child != kInvalid
+                     && st->setLayerLook(placeCue, child, lookOf(g.key, part.second, placeCue, child, t));
                 if (!ok)
                     break;
             }

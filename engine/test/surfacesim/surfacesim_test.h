@@ -298,6 +298,9 @@ private slots:
     void aLayerWithNothingToRideIsLitAndSaysWhy();
     void aReleasedLayerIsLitAndRidesInItsCue();
     void aCuesHitsAreYellowStripsAfterItsLayers();
+    /** 0.7 review E4: a hit's level tried on its fader and not stored lets go
+     *  with its cue (or the board's mode): ENTER in the next cue never writes it. */
+    void aHitsTriedLevelLetsGoWithItsCue();
     void aHazardLayerIsRedAndSafeInDesign();
     void aCuesTargetMovesAreStripsAfterItsHits();
     void onlyAColourBoardIsSentStripColours();
@@ -394,6 +397,9 @@ private slots:
     void theXTouchsMuteTakesItsGroupToBlack();
     void theXTouchsF1FiresTheCuesHit();
     void theXTouchComesBackByItselfAfterAReplug();
+    /** 0.7 review: it dropped off USB in Show Tree mode and came back in Cues,
+     *  so its faders edited nothing until AUDIO TRACK was pressed. */
+    void theXTouchComesBackInTheModeItWasIn();
     void theXTouchsTwoPortsComeBackInAnyOrder();
     void theXTouchsTwoPortsComeBackInAnyOrder_data();
     void theXTouchsStopPausesAndPlayResumesInOperate();

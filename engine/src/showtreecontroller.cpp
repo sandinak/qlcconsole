@@ -38,6 +38,7 @@
 #include "blocking.h"
 #include "showcontrol.h"
 #include "chaserrunner.h"
+#include "palettenaming.h"
 #include "paletteops.h"
 #include "monitorproperties.h"
 #include "stagetarget.h"
@@ -5281,6 +5282,66 @@ Look ShowTreeController::lookForPalette(quint32 paletteId) const
     if (!l.key.isEmpty())
         l.palettes << paletteId;
     return l;
+}
+
+QString ShowTreeController::oneOffName(const QString &value, quint32 cueId, quint32 layerId,
+                                       const Target &target) const
+{
+    const CueList *list = listOfCue(cueId);
+    const Cue *c = cue(cueId);
+    if (list == nullptr || c == nullptr)
+        return value;
+    QString where;
+    if (const Layer *l = layerId != invalidId() ? c->layer(layerId) : nullptr)
+        where = l->name.isEmpty() ? targetLabel(l->target) : l->name;
+    else if (!target.isEmpty())
+        where = targetLabel(target);
+    else
+        where = tr("cue");
+    return QStringLiteral("%1 \u00b7 %2 %3").arg(value, cueLabel(*list, list->indexOf(cueId)), where);
+}
+
+QString ShowTreeController::oneOffValue(QLCPalette::PaletteType type, const QVariantList &values,
+                                        const QVariant &fanTo)
+{
+    auto percent = [](const QVariant &v) { return tr("%1%").arg(qRound(v.toInt() * 100.0 / 255.0)); };
+    auto degrees = [](const QVariant &v) {
+        return QStringLiteral("%1\u00b0").arg(qRound(v.toDouble() * 10.0) / 10.0);
+    };
+    auto fan = [&fanTo](const QString &from, const QString &to) {
+        return !fanTo.isValid() || to == from ? from : tr("%1 to %2").arg(from, to);
+    };
+    const QVariant first = values.value(0);
+    switch (type)
+    {
+        case QLCPalette::Dimmer:
+            return fan(percent(first), percent(fanTo));
+        case QLCPalette::Color:
+        {
+            QColor rgb, wauv;
+            if (!QLCPalette::stringToColor(first.toString(), rgb, wauv))
+                break;
+            const QString from = PaletteNaming::colourName(rgb, wauv);
+            const QColor to = fanTo.canConvert<QColor>() ? fanTo.value<QColor>() : QColor();
+            return tr("%1-ish").arg(fan(from, to.isValid() ? PaletteNaming::colourName(to) : from));
+        }
+        case QLCPalette::Pan: return tr("Pan %1").arg(degrees(first));
+        case QLCPalette::Tilt: return tr("Tilt %1").arg(degrees(first));
+        case QLCPalette::PanTilt: return tr("Pan %1 Tilt %2").arg(degrees(first), degrees(values.value(1)));
+        case QLCPalette::Zoom: return tr("Zoom %1").arg(fan(degrees(first), degrees(fanTo)));
+        case QLCPalette::Beam:
+        {
+            // Focus, frost, iris: the focus, and the others where they are in use.
+            QStringList parts { tr("Focus %1").arg(percent(first)) };
+            if (values.value(1).toInt() > 0)
+                parts << tr("Frost %1").arg(percent(values.value(1)));
+            if (values.value(2).toInt() > 0)
+                parts << tr("Iris %1").arg(percent(values.value(2)));
+            return parts.join(QLatin1Char(' '));
+        }
+        default: break;
+    }
+    return QLCPalette::typeToString(type);
 }
 
 quint32 ShowTreeController::createInlinePalette(QLCPalette::PaletteType type,

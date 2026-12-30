@@ -1832,6 +1832,18 @@ public:
      *  hidden from the palette tree. Returns its id. */
     quint32 createInlinePalette(QLCPalette::PaletteType type, const QVariantList &values,
                                 const QString &label);
+    /** What a one-off is named (D21): its value (oneOffValue()) and where it
+     *  was made, "30% · 1.0.1 Verse Towers": the cue's label, then @a layerId's
+     *  name, else @a target's, else "cue". The name follows its cue
+     *  (followCueLabels()). A value stored from a board or by Edit Live is
+     *  named the same way as one picked on the cue page. */
+    QString oneOffName(const QString &value, quint32 cueId, quint32 layerId,
+                       const ShowTree::Target &target = ShowTree::Target()) const;
+    /** @a values of @a type in a person's words: "30%", "Orange-ish",
+     *  "Pan 270° Tilt 135°", "Zoom 25°", "Focus 40%". @a fanTo: the other end
+     *  of a fan ("30% to 80%"). */
+    static QString oneOffValue(QLCPalette::PaletteType type, const QVariantList &values,
+                               const QVariant &fanTo = QVariant());
     bool isInlinePalette(quint32 paletteId) const { return m_inlinePalettes.contains(paletteId); }
     /** Step Between (G2, docs/design/G2_PALETTE_STEPS.md): a look that
      *  steps through @a colours (Colour palettes, in order, two or more):
