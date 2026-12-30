@@ -1925,7 +1925,7 @@ dashed.
 - **Where it starts isn't dragged**: it is where an earlier cue put it, and the
   link goes to that move. A grey row links to the cue that made the move.
 - In Operate the lights stay where the run has them while you drag, and the
-  drop [asks first](#editing-while-the-show-runs).
+  drop [asks first](#changing-a-cue-while-the-show-runs).
 
 **Which moves matter to lighting.** The app works it out for each cue; there is
 nothing to set. A move that lights follow has a small beam on its row, and the
@@ -2366,7 +2366,7 @@ the tracked values (**Tracked in**, the **T** counts) after a move.
 shared undo history, whatever it changed.
 
 **Operate.** These edits work in Operate as other tree edits do
-([it asks once](#editing-while-the-show-runs)): they wait for a GO. The running list picks up the new order and numbers at the next
+([it asks once](#changing-a-cue-while-the-show-runs)): they wait for a GO. The running list picks up the new order and numbers at the next
 GO.
 
 **Older shows.** Numbers are saved as typed (`Number="2.5"`,
@@ -2812,8 +2812,9 @@ plays, on GO, the live cue's own layers too. The top right says *"Operate:
 changes to this cue reach the stage on its next GO"*. This isn't Blind:
 that word, and its blue, show only while the **Blind** button is on.
 
-<a id="editing-while-the-show-runs"></a>**Changing a cue while the show
-runs.** Every way works: dragging, the right-click menu, the keys (**⌘↑ ⌘↓**
+### Changing a cue while the show runs
+
+Every way works: dragging, the right-click menu, the keys (**⌘↑ ⌘↓**
 too), the cue's page, **Crew Calls** and the command line. The first change
 asks, *"In Operate: change the show's cues?"*, so a slip on the desk changes
 nothing. Say yes and it asks no more until you leave Operate. A delete, and a
@@ -3286,7 +3287,7 @@ was. `anyway` at the end of a line skips the question. It asks before:
   asks the same when you use **⌫** or the menu. In Design none of them ask:
   Undo brings back what was deleted.
 - **In Operate, the first change to a cue**, whatever it is
-  ([once until you leave Operate](#editing-while-the-show-runs)).
+  ([once until you leave Operate](#changing-a-cue-while-the-show-runs)).
 - **A new name that is nearly one you have:** `song Thriler` when there is a
   *Thriller* asks before it makes a second song; so do `list` and
   `production`. In quotes it is taken as you typed it. *Set 1* and *Set 2*

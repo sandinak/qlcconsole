@@ -412,6 +412,7 @@ void GoGuardUi_Test::theFastTickIsOnTheCuePage()
     QVERIFY(fast->isVisibleTo(view));
     QCOMPARE(fast->text(), QStringLiteral("Fast: Next GO Never Held"));
     QVERIFY(!fast->isChecked());
+    st->allowOperateEdits();                    // asked once in Operate: yes
     fast->setChecked(true);
     QVERIFY(st->isCueFast(second));
     QCOMPARE(st->undoText(), QStringLiteral("Mark cue Fast"));

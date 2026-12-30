@@ -1286,7 +1286,7 @@ every cue's calls, in the cue list's order under its songs: the cue, the
 The window stays open beside your work, and follows it. Each change is one
 undo step (⌘Z works in it), and the calls are saved with the show (an older
 build opens the show without them). In **Operate** the first
-change asks, [as any change to a cue does](show-tree.md#editing-while-the-show-runs);
+change asks, [as any change to a cue does](show-tree.md#changing-a-cue-while-the-show-runs);
 [Rehearsal mode](getting-started.md#rehearsal-mode) doesn't ask. From one cue, the
 **Calls…** button on its page in the Show Tree (**Edit** tab, **Cueing**
 row; at Student behind **More Cue Settings**) opens the same window at that
