@@ -65,6 +65,7 @@ const struct { const char *id; const char *path; } kPictures[] = {
     { "teaching",    "M 2 9 L 12 5 L 22 9 L 12 13 Z M 6 11 L 6 16 L 12 18 L 18 16 L 18 11" },
     { "tabs",        "M 4 4 L 11 4 L 11 11 L 4 11 Z M 13 4 L 20 4 L 20 11 L 13 11 Z M 4 13 L 11 13 L 11 20 L 4 20 Z "
                      "M 13 13 L 20 13 L 20 20 L 13 20 Z" },
+    { "webpages",    "M 3 5 L 21 5 L 21 19 L 3 19 Z M 3 9.5 L 21 9.5 M 6 7.2 L 7 7.2 M 9 7.2 L 10 7.2" },
 };
 
 QPainterPath pathOf(const QString &id)

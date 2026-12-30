@@ -195,6 +195,35 @@ QString SelectionShape::label(const Doc *doc, const QList<quint32> &fixtureIds)
     return tr("%1 + %2").arg(groups, fixtures(int(shape.fixtures.size())));
 }
 
+QString SelectionShape::words(const Doc *doc) const
+{
+    if (doc == nullptr || isEmpty())
+        return QString();
+    if (groups.isEmpty() && fixtures.size() == 1)
+    {
+        const Fixture *fx = doc->fixture(fixtures.first());
+        return fx != nullptr ? fx->name() : QString();
+    }
+    auto lights = [](int n) { return n == 1 ? tr("1 light") : tr("%1 lights").arg(n); };
+    if (groups.isEmpty() || groups.size() > 2)
+    {
+        QSet<quint32> all(fixtures.begin(), fixtures.end());
+        for (quint32 gid : groups)
+            if (const FixtureGroup *g = doc->fixtureGroup(gid))
+                for (quint32 fid : g->fixtureList())
+                    if (doc->fixture(fid) != nullptr)
+                        all.insert(fid);
+        return lights(int(all.size()));
+    }
+    QStringList names;
+    for (quint32 gid : groups)
+        if (const FixtureGroup *g = doc->fixtureGroup(gid))
+            names << g->name();
+    if (!fixtures.isEmpty())
+        names << lights(int(fixtures.size()));
+    return names.join(QStringLiteral(" + "));
+}
+
 SelectionShape::Hint SelectionShape::hint(const Doc *doc, const QList<quint32> &fixtureIds,
                                           const QHash<quint32, QPointF> &positions, const QRectF &band)
 {

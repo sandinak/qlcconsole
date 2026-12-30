@@ -263,7 +263,7 @@ private slots:
     // UX review (2026-10-23)
     /** Q59: the command line's syntax folded away, shown on ? / F1 / the
      *  button, remembered. */
-    void commandSyntaxFoldsAwayAndIsRemembered();
+    void commandHelpIsThereWhenAskedFor();
     void commandLineAsksTheRegistry();
     void aCopyOverSomethingAsksInTheLine();
     void copyLookToCuesFromTheMenu();

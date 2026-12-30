@@ -69,6 +69,7 @@
 #include "tower.h"
 #include "showtreecontroller.h"
 #include "programmercontroller.h"
+#include "recoverycopy.h"
 #include "venuecorrections.h"
 #include "shutterautoopen.h"
 #include "virtualconsole.h"
@@ -466,11 +467,11 @@ void ShowFiles_Test::openingAShowNeverWritesIt()
     const QString copy = dir.filePath(QFileInfo(path).fileName());
     QVERIFY(QFile::copy(path, copy));
     QFile::setPermissions(copy, QFile::ReadOwner | QFile::WriteOwner);
-    /* The App's own crash-recovery autosave (<show>.autosave, every five
+    /* The App's own crash-recovery autosave (<show>.<computer>.autosave, every five
        minutes from App::init) is not the show being written: on a slow
        host this suite outlasts five minutes and the timer can land while
        a show is open (val, 2026-10-26). Everything else must be as it was. */
-    const QString autosave = QFileInfo(copy).fileName() + QStringLiteral(".autosave");
+    const QString autosave = QFileInfo(RecoveryCopy::fileName(copy)).fileName();
     auto state = [&dir, &autosave]() {
         QStringList out;
         for (const QString &line : folderState(dir.path()))

@@ -489,7 +489,7 @@ Right-clicking an object anywhere gives the place's own items on top, one separa
 
 ### UX-43 One selection everywhere
 
-The plot, Workbench, Fixtures, Flash/Park/Highlight and the pad act on one selection, like an Eos magic sheet.
+The plot, the rig view, the Show Tree, Workbench, Fixtures, Flash/Park/Highlight and the pad act on one selection, like an Eos magic sheet; the plot and the rig view mark it the same way.
 
 - **Why:** 2026-11-02 (Q201): each view kept its own selection.
 - **Check:** `selectionsync_test` (enforced)

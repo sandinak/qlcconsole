@@ -2217,10 +2217,10 @@ void LayoutSanity_Test::aLongBuildBarReplyWrapsAndLeavesTheLine()
     bar.resize(700, 200);
     bar.show();
     settle();
-    // The line keeps most of the bar, the reply sits under it whole, and the
+    // The line keeps most of the bar, the reply sits over it whole, and the
     // bar's own minimum does not grow with the text.
     QVERIFY2(line->width() >= 300, qPrintable(QString::number(line->width())));
-    QVERIFY(msg->geometry().top() >= line->geometry().bottom());
+    QVERIFY(msg->geometry().bottom() <= line->mapTo(&bar, QPoint(0, 0)).y());
     QVERIFY(msg->height() >= 2 * msg->fontMetrics().height());
     QVERIFY2(bar.minimumSizeHint().width() < 700, qPrintable(QString::number(bar.minimumSizeHint().width())));
 }
@@ -2298,7 +2298,7 @@ void LayoutSanity_Test::theWebAccessStatusIsReadable()
                 QVERIFY(box->grab().save(out.absoluteFilePath(QStringLiteral("web-access-box-") + file)));
                 QVERIFY(scroll.grab().save(out.absoluteFilePath(QStringLiteral("web-access-page-") + file)));
             }
-            // The status says the reach Settings ▸ Network has.
+            // The status says the reach Settings ▸ Web Pages has.
             const bool saysShow = status->text().contains(QStringLiteral("show network only"), Qt::CaseInsensitive);
             const bool showOnly = st.on && (st.reach == ShowWebAccess::ShowNetworkOnly
                                             || (st.reach == ShowWebAccess::ShowNetworkWhenThere

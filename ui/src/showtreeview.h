@@ -297,7 +297,7 @@ public:
     /** Select the tree row of node @a id (a layer: in cue @a cueId). */
     bool selectNode(quint32 id, quint32 cueId = ShowTree::invalidId());
     /** Select palette @a paletteId in the Library (the unsaved-changes list's jump). */
-    void showPalette(quint32 paletteId) { selectLibraryPalette(paletteId); }
+    void showPalette(quint32 paletteId) { openLibrary(); selectLibraryPalette(paletteId); }
     NodeKind currentKind() const;
     quint32 currentId() const;
     quint32 currentCueId() const;
@@ -654,6 +654,10 @@ public:
         std::function<QString(const QMimeData *mime, bool separate)> hint;
         /** Show the hint line. */
         std::function<void(const QString &text)> showHint;
+        /** It was folded to a line @a height high, or opened. */
+        std::function<void(bool on, int height)> folded;
+        /** The keyboard, when the pane that had it folds. */
+        std::function<void()> focusBack;
         /** The pane was taken back (the Show Tree is shown again). */
         std::function<void()> released;
     };
@@ -666,6 +670,17 @@ public:
      *  home. Calls the host's released(). */
     void returnLibrary();
     bool isLibraryLent() const { return m_libraryHost != nullptr; }
+
+    /** The Library folded away to a strip, here or in Build, wherever it is
+     *  now: each place remembers its own on this computer. */
+    bool isLibraryFolded() const;
+    void setLibraryFolded(bool folded);
+    /** Its key (⇧⌘L, in both tabs), and what that does. */
+    static QKeySequence libraryFoldKey();
+    void toggleLibrary();
+    /** For what jumps to the Library: open, folded or not. It folds again on
+     *  Esc from it, and nothing remembered changes. */
+    void openLibrary();
     /** The Library's selected items as a drag would carry them (the caller
      *  owns it; null: nothing that can be dragged). */
     QMimeData *librarySelectionMime() const;
@@ -1108,6 +1123,11 @@ public:
     QString typedLine() const { return m_typedLine; }
     /** Run a command as if typed and Enter pressed: true when it ran. */
     bool runCommand(const QString &line);
+    /** Several lines, pasted (commandpaste.cpp): in order, up to the first
+     *  that fails or asks with no y after it. That one and the rest stay in
+     *  the line; one Undo takes back those that ran. */
+    void runLines(const QString &text);
+    static bool isSeveralLines(const QString &text);
     /** A line asked before it replaces something ("Replace 1.0.5
      *  Chorus?…"): the next one answers it (y, n), Esc is a no. */
     bool isCommandAsking() const;
@@ -1131,6 +1151,11 @@ public:
     /** `open`, `close`: opens or closes the rows of @a r (selected first,
      *  where it went there), and the Layers line on an opened cue's page. */
     void foldPlace(const ShowTreeCommand::Result &r);
+    /** Scrolls the tree to have @a row in the middle, as far as it goes: not
+     *  at all for a row in the middle half already. @a withBelow: then up as
+     *  far as shows what is under it. For a place gone to by typing; a click
+     *  or an arrow key moves the tree no more than it has to. */
+    void showInMiddle(QTreeWidgetItem *row, bool withBelow = false);
     /** The row of @a song (ShowTree::sectionId()) of @a list; null: none. */
     QTreeWidgetItem *songItem(quint32 list, const QString &song) const;
     /** Select its row, opened down to it. */
@@ -1140,18 +1165,16 @@ public:
     /** Clicks, and a board's SELECT and jog, into a half-typed command
      *  (UX-92, showtreeclicks.cpp). */
     class CommandClicks *commandClicks() const { return m_clicks; }
-    /** What the line under the command line says now. */
+    /** What the row over the command line says now. */
     QString commandMessage() const;
     QLineEdit *commandLine() const { return m_command; }
     /** The help output over the command line (`help`, `?`), hidden until
      *  asked for; Esc closes it. Its text, plain (tests). */
     QString helpOutput() const;
     bool isHelpShown() const;
-    /** Q59: the command line's syntax lines, folded away by default. ?
-     *  typed first in the line, the ? button beside it or F1 there shows
-     *  them; the choice is remembered (QSettings showtree/commandSyntax). */
-    bool isCommandSyntaxShown() const;
-    void setCommandSyntaxShown(bool shown);
+    /** Every word with examples, there: what `help`, the ? button beside the
+     *  line, ? typed first and F1 in the line show. */
+    void setHelpShown(bool shown);
 
     /** ⌘C / ⌘V / ⌘D in the tree (Copy / Paste / Duplicate in its menu):
      *  the selected cues (in list order) or own layers; paste puts cues as
@@ -1162,6 +1185,13 @@ public:
     bool cutSelection();
     bool pasteClipboard();
     bool duplicateSelection();
+    /** Pasted or duplicated cues with no whole number free after the cue they
+     *  go by: the cues after make room, or the copies take point numbers
+     *  (1.3.1.5) -- the question `copy … after …` asks on the line. */
+    enum RoomChoice { RoomCancel, RoomMake, RoomPoints };
+    typedef std::function<RoomChoice(const ShowTreeCommand::Room &room)> RoomAsker;
+    /** In place of that dialog (tests). */
+    void setRoomAsker(const RoomAsker &asker) { m_roomAsker = asker; }
     /** ⌘D and the cue's Duplicate (F4): in a list where the copy would
      *  track, one cue that sets values offers + Cue instead -- a new cue
      *  after it plays the same and still follows later edits to it, where
@@ -1420,6 +1450,9 @@ public slots:
     /** ⌘Z (not @a undo: ⇧⌘Z). From the command line it says there what it
      *  undid, as `undo` typed does. */
     void undoByKey(bool undo);
+    /** The row now selected, to a screen reader: a key in the command line
+     *  moved the tree, which hasn't the keyboard. */
+    void sayTreeRow();
     /** Import a chaser as a cue list (§7): shows the report, a sheet
      *  (W0) that also offers to fire the list from what fires the chaser. */
     void importChaser(quint32 chaserId, bool showReport = true);
@@ -1923,7 +1956,7 @@ private:
     void revertCueTimes();
     QWidget *m_cueAdvanceRow = nullptr;
     QLabel *m_cueSubCues = nullptr;
-    /** 0.7: a cue's sub-cues "At the end" -- Stop / Loop to .1 -- on the
+    /** 0.7: a cue's sub-cues "At the end" -- Stop / Loop to S1 -- on the
      *  cue's page and each sub-cue's, beside Advance. */
     QComboBox *m_subEnd = nullptr;
 public:
@@ -2043,8 +2076,25 @@ private:
     class ProgrammerStrip *m_programmerStrip = nullptr;
     QWidget *m_libraryPane = nullptr;       //!< filter, + Palette and m_library
     QSplitter *m_mainSplit = nullptr; //!< Library | tree | page
-    bool m_defaultSplitPending = false; //!< fresh settings: size the panes at the first real width
+    QList<int> m_pendingSplit;  //!< the panes' shares, for the split's first real width (applyPendingSplit())
     QByteArray m_splitBeforeLend;
+    // Folded away (showtreelibraryfold.cpp)
+    QWidget *setupLibraryFold(QWidget *pane);
+    void adoptShutLibrary(const QList<int> &sizes);
+    bool endLibraryPeek();
+    void foldLibrary(bool folded);
+    void showLibraryFold();
+    int libraryWidth(const QList<int> &sizes) const;
+    static QList<int> withLibraryWidth(const QList<int> &sizes, int width);
+    void setMainSizes(const QList<int> &sizes);
+    void applyPendingSplit();
+    void dockedSizesFollowLibrary();
+    QWidget *m_libraryBody = nullptr;               //!< the open pane
+    class FoldStrip *m_libraryStrip = nullptr;      //!< what is left of it, folded
+    class FoldStrip *m_libraryFoldButton = nullptr;
+    int m_libraryMinimum = 0;                       //!< the open pane's narrowest
+    bool m_libraryFolded[2] = { false, false };     //!< as remembered: here, in Build
+    bool m_libraryPeek = false;                     //!< folded, but open for a jump to it
     LibraryHost *m_libraryHost = nullptr;   //!< non-null while Build has the pane
     QList<QPair<int, quint32>> m_recent;
     QList<QPair<int, quint32>> m_pinned;
@@ -2076,8 +2126,15 @@ private:
     QLabel *m_commandMsg = nullptr;
     /** A command error stands until the next selection, command or this timer (F12). */
     bool m_commandMsgError = false;
+    /** Lines pasted: a ↵ for each end of line, and how many there are. */
+    void countLines(const QString &text);
+    QString m_linesSaid;
+    bool m_runningLines = false;
     QTimer *m_commandMsgTimer = nullptr;
     void clearCommandError();
+    /** `clear`, ⌃L: nothing over the command line but what waits for an
+     *  answer. The show, and the lines run before, stay. */
+    void clearCommandOutput();
     /** UX-92: after a change made with the mouse, a key or a board, the line
      *  that would have made it stands by the command line ("Or type: skip
      *  1.0.5 thru 1.0.8", a link that puts it in), while the line is open. */
@@ -2096,8 +2153,7 @@ private:
     QString m_typedLine;
     QString m_typedText;                    //!< as it stands there
     QTextBrowser *m_commandHelp = nullptr;
-    QLabel *m_commandSyntax = nullptr;
-    QToolButton *m_commandSyntaxButton = nullptr;
+    QToolButton *m_commandHelpButton = nullptr;
     ShowTreeCommand *m_commander = nullptr;
     /** The command line's front: every line runs through it (AI_ASSIST.md section 4). */
     class OperationRegistry *m_operations = nullptr;
@@ -2114,6 +2170,12 @@ private:
     RecordAsker m_recordAsker;
     Confirm m_confirm;
     DuplicateAsker m_duplicateAsker;
+    RoomAsker m_roomAsker;
+    RoomChoice askRoom(const QString &verb, const ShowTreeCommand::Room &room);
+    /** Copies of @a cues after @a anchor (@a verb: paste, dup), asking for
+     *  room first; empty: cancelled. @a said: how they went in, for the hint. */
+    QList<quint32> pasteCuesAfter(const QString &verb, const QList<quint32> &cues, quint32 anchor, QString *said);
+    QString m_roomSaid;         //!< the cues that got new numbers, for `dup` typed
     /** The plan dialog of Convert to tracking and Tidy repeats: @a text,
      *  @a lines in a list (object name @a listName), Cancel and @a okText.
      *  True: accepted. */
@@ -2129,6 +2191,9 @@ private:
     QLabel *m_bridgeText = nullptr;
     bool m_bridgeDismissed = false;
     QPushButton *m_listRestore = nullptr;
+    /** Yes to @a question, asked in Operate before what can't be missed on
+     *  stage (ShowTreeCommand::deleteQuestion()…); empty: nothing to ask. */
+    bool sure(const QString &question, const QString &details = QString());
     bool confirm(const QString &title, const QString &text, const QString &details = QString(),
                  const QString &yes = QString());
     /** The reuse line's text for a layer (own, in cue @a cueId) or a cue. */

@@ -668,7 +668,7 @@ namespace ShowTree
         /** Read without Start= (before 0.7): migrateSubCues() looks at it
          *  once after the show is read. Never saved. */
         bool fromOlderShow = false;
-        /** At the end: Sub GO at the last sub-cue goes to .1 again (Loop),
+        /** At the end: Sub GO at the last sub-cue goes to S1 again (Loop),
          *  or does nothing (Stop, the default). Saved as End="Loop", which an
          *  older build ignores. */
         bool loop = false;
@@ -982,11 +982,39 @@ namespace ShowTree
     /** Digits and dots: "4", "0.0.4", "2.5". */
     QLC_ENGINE_EXPORT bool isCueNumber(const QString &number);
     /** A cue's number as a person (and show control) reads it: its own, else
-     *  its position; a sub-cue's is its cue's and its own, "4.1" (P6). */
+     *  its position; a sub-cue's is its cue's and its own, "4.S1" (P6). */
     QLC_ENGINE_EXPORT QString cueNumberAt(const CueList &list, int index, const QString &parentNumber = QString());
 
+    /* A sub-cue is written with an S, as a hit with an H: "4.S1" is sub-cue 1
+       of cue 4, "4.1" the point cue after it. Until 0.7 it was "4.1" too, and
+       a number typed or sent so still finds it when no cue of the list has
+       it; saved shows and what goes out to other gear keep that form. */
+
+    /** Sub-cue @a own of cue @a parentNumber: "4.S1". */
+    QLC_ENGINE_EXPORT QString subCueNumber(const QString &parentNumber, const QString &own);
+    /** A cue's or a sub-cue's number as a person types it: "4", "2.5",
+     *  "4.S1" (or s). isCueNumber() is what a cue may be numbered. */
+    QLC_ENGINE_EXPORT bool isCueCode(const QString &text);
+    /** The same as a regular expression, with no groups or anchors. */
+    QLC_ENGINE_EXPORT QString cueCodePattern();
+    /** Whether @a text says it is a sub-cue: "4.S1". */
+    QLC_ENGINE_EXPORT bool isSubCueCode(const QString &text);
+    /** The cue a sub-cue's number says it is in: "4.S1" -> "4"; else empty. */
+    QLC_ENGINE_EXPORT QString cueOfSubCue(const QString &text);
+    /** What sub-cue number @a typed is under cue @a parent, "4": 5 for "S5",
+     *  "4.S5", "4.5" and "5"; anything else as it is. */
+    QLC_ENGINE_EXPORT QString subCueOwnPart(const QString &parent, const QString &typed);
+    /** The number without its S, as other gear and saved shows have it:
+     *  "4.S1" -> "4.1"; anything else as it is. */
+    QLC_ENGINE_EXPORT QString plainCueNumber(const QString &text);
+    /** Whether the cue shown as @a shown is meant by @a typed: "4.S1" is only
+     *  that sub-cue; "4.1" is cue 4.1, and sub-cue 4.S1 (look for a cue of
+     *  the list first). */
+    QLC_ENGINE_EXPORT bool answersTo(const QString &shown, const QString &typed);
+
     /** Compare two cue numbers part by part, as numbers: "0.0.4" <
-     *  "0.0.4.5" < "0.0.5". Negative, 0 or positive. */
+     *  "0.0.4.5" < "0.0.5". Negative, 0 or positive. 0 for "4.S1" and "4.1":
+     *  one of them takes the other's place (takenNumbers()). */
     QLC_ENGINE_EXPORT int compareCueNumbers(const QString &a, const QString &b);
 
     /** The index of the cue numbered @a number in @a list (-1: none). A cue

@@ -87,7 +87,7 @@ private slots:
      *  QR only once applied, starts web access with the first station,
      *  says when the show has no PIN, and is read-only in Operate. */
     void theCrewTabNamesStationsAndShowsTheirQrs();
-    /** Settings ▸ Network ▸ Phones join: this computer's interfaces
+    /** Settings ▸ Web Pages ▸ Phones join: this computer's interfaces
      *  with address and subnet, Automatic first (as before); a pick is
      *  pending until applied, then the crew's and the spotters' QRs use its
      *  address; the Hazards tab says where it is set (no second control);

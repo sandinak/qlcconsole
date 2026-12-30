@@ -829,8 +829,8 @@ void PadBenchShow_Test::check(const QString &path, bool play)
             QVERIFY(!sl->cues.at(i - folded).follow);
             QCOMPARE(sl->cues.at(i - folded).layers.count(), 1);
         }
-        QCOMPARE(st->cueNumber(*sl, 0), folded ? QStringLiteral("1.2.3.2") : QStringLiteral("1.2.3.1"));
-        QCOMPARE(st->cueNumber(*sl, sl->cues.count() - 1), QStringLiteral("1.2.3.3"));
+        QCOMPARE(st->cueNumber(*sl, 0), folded ? QStringLiteral("1.2.3.S2") : QStringLiteral("1.2.3.S1"));
+        QCOMPARE(st->cueNumber(*sl, sl->cues.count() - 1), QStringLiteral("1.2.3.S3"));
         if (folded)
             QVERIFY(!st->notesOfCue(chorus->id).isEmpty());
     }
@@ -1024,7 +1024,7 @@ void PadBenchShow_Test::openingAShowOverOneThatPlays()
     auto openOver = [&](const QString &path) {
         doc->resetModified();
         m_app->clearDocument();
-        QCOMPARE(m_app->loadShowFile(path, App::NoRecovery), QFile::NoError);
+        QCOMPARE(m_app->loadShowFile(path), QFile::NoError);
         doc->resetModified();
         QCOMPARE(doc->mode(), Doc::Design);
         // The new show plays a while on the timer's thread.
@@ -1032,7 +1032,7 @@ void PadBenchShow_Test::openingAShowOverOneThatPlays()
         QCOMPARE(strayFunctions(doc), 0);
     };
 
-    QVERIFY(m_app->loadShowFile(danceCopy, App::NoRecovery) == QFile::NoError);
+    QVERIFY(m_app->loadShowFile(danceCopy) == QFile::NoError);
     doc->setMode(Doc::Design);
     settle(50);
 

@@ -68,6 +68,10 @@ private slots:
     void replayComesFromTheLastSubCueAndPastASkippedOne();
     void replayEndsWhenSomethingElseTakesThePreview();
     void replaySaysWhenThereIsNothingToReplay();
+    /** GO from a cue's sub-cue, settled or still fading in, fades into the
+     *  next main cue as one main cue does into the next. */
+    void goOutOfASubCueFadesAsBetweenCues_data();
+    void goOutOfASubCueFadesAsBetweenCues();
 
 private:
     bool loadShow(const QString &path);

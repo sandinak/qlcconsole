@@ -25,8 +25,8 @@ as cues. Everything is in one tree:
   what the running cue lights, the footer says **Busking over cue 2.5** and
   Show Review's VC-13 warns ([Busking or cued](build.md#busking-or-cued)).
 - A show can hold **several productions**; the **current** one is what GO
-  plays ([Productions](#productions)). A cue can have **sub-cues** 4.1,
-  4.2… that **Sub GO** steps through ([Sub-cues](#sub-cues)). The **Run**
+  plays ([Productions](#productions)). A cue can have **sub-cues** 4.S1,
+  4.S2… that **Sub GO** steps through ([Sub-cues](#sub-cues)). The **Run**
   tab and the **Cue Runner** VC widget play it all
   ([The Run tab](#the-run-tab)).
 
@@ -90,12 +90,13 @@ from the Library lands in the tree right beside it.
   [Build](build.md#the-library-and-the-command-bar): Build borrows it while
   that tab shows, so Recent, the filter and + Palette are the same in both,
   and Build has the same command line (words that need a cue answer *Show
-  Tree only* there).
+  Tree only* there). When you work from the keyboard, **‹** at its top (or
+  **⇧⌘L**) [folds it away](#hiding-the-library).
 - **Middle: the tree.** It shows productions, cue lists, cues, and each cue's
   layers. Grey **⤳** rows under a cue are layers it doesn't hold itself but
   that are on stage in it. Beside each is only the number of the cue it
   came from: plain for *tracked from*, **⊕ 1.0.0** for *included from*,
-  **↳ 4.1** for a sub-cue, **■ base** for the base: that is the **Info**
+  **↳ 4.S1** for a sub-cue, **■ base** for the base: that is the **Info**
   column, which also marks the **main** list. Then a narrow column
   each (hover the header for its name and meaning):
   - **S** (Sets), **T** (Tracks in), **R** (Releases) — on a cue, how many
@@ -2101,6 +2102,8 @@ production, not with a single list.
 **Copy, cut and paste.** In the tree, **⌘C** copies the selected cues
 (several: ⌘-click them), **⌘V** pastes them right after the selected cue, in
 their order, each numbered in turn. This works into another cue list too.
+Where a cue has the next number already, it asks
+([Putting cues in between](#putting-cues-in-between)).
 Copied **layers** paste into the selected cue (at its end), or **after the
 layer** when a layer row is selected; a layer on a group the cue already has
 sets its looks there. **⌘X** cuts the selected **layers** (cues move by
@@ -2114,7 +2117,7 @@ Release, so a layer coming into a hit has it turned off. A layer that
 carried on from an earlier cue starts fresh in another cue. Also in the
 tree's right-click menu (**Cut**, **Copy**, **Paste After This layer** /
 **Move into this cue**) and typed: `copy`, `copy cue 1.0.2 1.0.3`,
-`copy layer Towers`, then `paste`. The copies are the cue's own layers on the
+`copy layer Towers`, then `paste` (or `paste after 1.0.5`). The copies are the cue's own layers on the
 same groups, so they track as any cue's own do; includes come only within the
 same list. One undo step per paste. In the command line and the page's
 fields, ⌘C and ⌘V copy text as usual.
@@ -2140,10 +2143,26 @@ where:
 A layer goes into a cue by its name in the same way, a song into a cue list,
 and a hit to a song, a cue list or a production fires from there.
 
+**In between, with `before` and `after`.** `copy 1.2.1-1.2.2 after 1.3.1` puts
+copies of both right after 1.3.1; `before 1.3.2` puts them right before it. The
+cues are named any way a cue is, and `dup`, `paste` and `move` end the same
+way:
+
+| The cues | Typed |
+|---|---|
+| one | `copy 1.2.1 after 1.3.1`, or its name: `copy Verse after Chorus` |
+| a list | `copy 1.2.1, 1.2.4 after 1.3.1` (or with spaces, or `and`) |
+| a run | `copy 1.2.1 thru 1.2.3 after 1.3.1`; a dash is `thru`: `1.2.1-1.2.3` |
+| what is selected | `copy after 1.3.1` |
+
+Whether another cue's number changes is asked first
+([Putting cues in between](#putting-cues-in-between)).
+
 - **`copy cue 1.0.2 to 1.0.5`** gives 1.0.5 the layers, looks and times of
   1.0.2. It keeps its own number, name, notes and place. `to 1.0.5 thru
   1.0.8` or `to 1.0.5, 2.1` does several. If no cue has the number yet, the
-  copy becomes a new cue there, with the name.
+  copy becomes a new cue there, with the name. Several cues go to a number no
+  cue has, and on from it: `copy 1.2.1-1.2.2 to 1.4.1` makes 1.4.1 and 1.4.2.
 - **`copy layer Towers to 1.0.5`** puts the selected cue's Towers layer in
   that cue (`from 1.0.2` takes it from another one).
 - **`copy Towers colour to 1.0.5 thru 1.0.8`** copies one look only, or
@@ -2214,10 +2233,12 @@ parent; dragging it alone out to another cue puts it there as its own layer.
 Record and Duplicate number the new cue as + Cue does. + Cue goes after the
 selected cue and counts up its last number when that is free (1.0.0 →
 1.0.1). Otherwise it makes a point cue: with 0.0.4 and 0.0.5 taken, you get
-0.0.4.5. **Adding a cue never renumbers the others**, because show control
-fires them by number. A cue's number changes only when you change it: type
-a new one, drag the cue to another place, or **Renumber This Level…**
-([Reordering and numbering](#reordering-and-numbering)).
+0.0.4.5. **Adding a cue never renumbers the others unless you say so**,
+because show control fires them by number. A cue's number changes only when
+you change it: type a new one, drag the cue to another place, **Renumber This
+Level…** ([Reordering and numbering](#reordering-and-numbering)), or answer
+that a copy may make room for itself
+([Putting cues in between](#putting-cues-in-between)).
 
 ## Reordering and numbering
 
@@ -2230,8 +2251,8 @@ field, or rename its row in place (**F2**: the row opens as it reads, *2.5
 Fog*, so you can change the number, the name or both). The cue moves to its
 place in the list at once and stays selected. Number and name together are
 one undo step. A number another cue of the list has is refused, with a
-message naming that cue. So is a sub-cue's number: 4.1 is sub-cue 1 of cue
-4, and a main cue numbered 4.1 would hide it from show control. So is a
+message naming that cue. So is one a sub-cue answers to: other gear sends
+4.1 for sub-cue 4.S1, and a main cue numbered 4.1 would be fired instead. So is a
 number that would put the cue's own sub-cues on another cue's number.
 Numbers are digits and dots only.
 
@@ -2255,7 +2276,7 @@ other cue is renumbered:
    number cut short (above 2.1 → **2**); else a point cue just under it
    (above 1 → **0.5**, above 0.0.1 → **0.0.0.5**).
 
-A number a sub-cue already answers to is skipped (with sub-cues 4.1 to 4.5,
+A number a sub-cue already answers to is skipped (with sub-cues 4.S1 to 4.S5,
 a cue dropped between 4 and 4.6 becomes 4.0.5). If nothing fits three levels
 down, the drop is refused and the hint says to use **Renumber This Level…**
 first. **Move Up or Down ▸** on a cue's right-click menu, or **⌘↑** / **⌘↓** in the
@@ -2267,6 +2288,40 @@ after 3, at the end: 4, 5, 6). They stay selected. Holding **⌥** still
 makes the cue you drop on include the dragged one; that takes one cue at a
 time.
 
+### Putting cues in between
+
+`copy`, `dup`, `paste` and `move` with `before` or `after`, and **⌘V** and
+**⌘D** in the tree, put cues between two others. With numbers free there, they
+take the next ones and nothing is asked: after 1.2.2, the song's last, they are
+1.2.3 and 1.2.4.
+
+With no room, the line asks first and names every number either answer gives.
+For `copy 1.2.1-1.2.2 after 1.3.1`, with 1.3.2 there:
+
+> *Make room after 1.3.1? y: 1.3.2 becomes 1.3.4, and the copies are 1.3.2 and
+> 1.3.3. n: the copies are 1.3.1.5 and 1.3.1.6, and no other cue changes. Esc: nothing
+> changes.*
+
+| You type | What happens |
+|---|---|
+| **y** | It makes room: the cues after move up, only as many as have to and only in that part of the song (never into the next). Their sub-cues and point cues go with them, and so does everything that points at them: links, notes, one-offs' names, what show control sees |
+| **n** | The new ones take point numbers, and no cue there changes |
+| **Esc**, or another command | Nothing at all changes |
+
+- **`anyway`** at the end of the line makes room without asking, **`points`**
+  takes the point numbers. **Tab** offers both there, each with the numbers it
+  gives.
+- **⌘V** and **⌘D** ask the same in a window: **Make Room**, **Use Point
+  Numbers** or **Cancel**. It says so too when show control (OSC, MSC) is
+  listening, since whatever fires the old numbers has to be changed.
+- Point numbers start at .5, as with **+ Cue** and dragging. That leaves room
+  to put a cue before them later, and leaves .1, .2, .3 to sub-cues, which other
+  gear calls by those numbers. If no point number fits either, only **y** is
+  offered.
+- The answer says which cues got new numbers (*1.3.2 is now 1.3.4*). It is all
+  one undo step.
+- **+ Cue** and dragging never ask: they take a point number, as above.
+
 **Renumber This Level…** (right-click a cue) renumbers the cues at that
 cue's level: the ones with the same number of places and everything before
 the last place the same. With 1.0.0, 1.0.1, 1.0.1.5 and 1.0.4, the level of
@@ -2274,7 +2329,7 @@ the last place the same. With 1.0.0, 1.0.1, 1.0.1.5 and 1.0.4, the level of
 list order, or from **Start** in steps of **Step** (from 10 in tens: 1.0.10,
 1.0.20…). A point cue under one of them keeps its own places under its
 cue's new number (1.0.1.5 → 1.0.2.5 when 1.0.1 becomes 1.0.2), and sub-cues
-follow their cue (1.0.4.1 → 1.0.3.1). Right-click the point cue itself to
+follow their cue (1.0.4.S1 → 1.0.3.S1). Right-click the point cue itself to
 renumber the points at its level. The dialog lists every number that
 changes before you press OK. A renumber that would make two cues share a
 number or put the level out of order with the cues around it is refused.
@@ -2865,18 +2920,24 @@ is always there and calls the same operations as the mouse.
 New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 (the course's Lesson 2.8) teaches it in seven short parts.
 
-- **Getting to it.** It never takes the keyboard by itself: click it, or
-  press **:** in the tree. **Esc** goes back to the tree.
-- **Running a command.** **Enter** runs it. **↑ ↓** recall earlier commands.
+- **Getting to it.** Start typing. A letter or number typed in the tree or the
+  Library goes in the line, so there is nothing to click first
+  ([One keyboard](#one-keyboard-for-the-tree-and-the-line)). **Esc** goes back
+  to the tree.
+- **Running a command.** **Enter** runs it. What it did, or why it couldn't,
+  is in the row over the line. **⌥↑ ⌥↓** bring back earlier commands.
 - **Clearing it.** **Ctrl+U** clears the line and **Ctrl+Y** puts it back: on
   from the start on a Mac, elsewhere once you pick it
   ([Editing the line](#editing-the-line)).
 - **Tab shows what can come next** and completes the word
   ([Tab completion](#tab-completion)).
-- **The syntax, when you want it.** The lines that sum up the words are
-  folded away. Show them with the **?** button beside the line, with **?**
-  typed first in the line, or with **F1** while the line has the
-  keyboard; the button or F1 hides them again. The choice is remembered.
+- **Every word, with examples.** The **?** button beside the line opens the
+  help over it, and closes it again. So do **?** typed first in the line, **F1**
+  while the line has the keyboard, and `help`. Click an example to put it in
+  the line.
+- **Emptying it.** `clear` (or `cls`) takes away the answer and the help, as in
+  a shell. The show and your earlier commands stay, and so does a question
+  waiting for its answer.
 - **Typos and plain words.** A line that doesn't read is first told apart:
   a **typo** (the command line's words and the show's names with a slip --
   `towrs colour blu`, `relase Towers`, `go 1.2.3`) is put right in the line
@@ -2897,9 +2958,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   `palette colour Amber 2 #ffb000 in 01-Song`. What may follow the name
   (`block`, `follow 2`, a value, `in` and a folder) is read as that, so a
   cue called just *block* is `cue + "block"`. Where the words could be more
-  than a name, nothing runs and the line says how to type it: `cue 2 dup`,
-  `hit Cut in the dark` and `cue 2 colour Blue` ask for quotes. Quotes always
-  work.
+  than a name, nothing runs and the line says how to type it:
+  `hit Cut in the dark` asks for quotes, and so does `cue 9 dup` when there is
+  no cue 9 to duplicate. Quotes always work.
 - **Where it acts.** The prompt before the line says where you are, as a
   shell's does: `/Fall/Set 1/Thriller/1.0.2>`. That is what is selected
   in the tree, always, and a command acts on it ([Where the line
@@ -2928,7 +2989,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `numbering show.part.iteration` · `numbering hundreds` · `numbering free` · `numbering none` | The production's **Numbering**: how its cues are numbered, and so its songs |
 | `main` | Makes the selected list its production's main list |
 | `list "01-Opener"` | Selects that cue list, or makes a new **Tracking** one in the selected production |
-| `cue 1.0.1 "Verse"` | Selects cue 1.0.1, or makes it in number order. Renames it if the name differs |
+| `cue 1.0.1` · `cue Verse` | Selects that cue, by its number or its name. A number no cue has makes one, and the line says *New cue 1.0.1* |
+| `cue 1.0.9 "Verse"` | Makes cue 1.0.9 with that name. On a cue there is, the quotes say it is a name: it is renamed |
+| `cue 1.0.2 fade 3` · `cue 1.0.2 Towers colour Blue` · `cue Verse skip` | Does what follows in that cue, and selects it. A cue's name never changes this way: `cue 1.0.2 Hero` puts `cue 1.0.2 rename Hero` in the line, to run with **Enter** |
 | `cue + "Verse"` | A new cue after the selected one, numbered as + Cue does (from a sub-cue: after its cue) |
 | `sub "Hit"` · `sub + "Sweep" follow 0.5` · `sub "Strobe" subgo` | A **sub-cue** of the selected cue (after the selected sub-cue); Auto-follow after 0.5 s, or Sub GO |
 | `follow 1.5` · `subgo` | The selected sub-cue auto-follows after 1.5 s, or waits for Sub GO |
@@ -2947,11 +3010,13 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `list rename "New name"` · `list "01-Opener" rename "01-Finale"` | Renames the selected cue list, or the one named (when each song is a list of its own) |
 | `rename "New name"` (or `name`) | Renames what is selected: the layer, else the cue, else the song or cue list whose row it is |
 | `cue 1.0.1 rename "Verse"` | Renames cue 1.0.1 (it has to be there) |
+| `rename ""` | Takes the name away. `rename` with nothing after it changes nothing |
+| `undo` · `undo 3` · `redo` | Takes back the last change, or the last three |
 | `renumber 0.0.3 to 0.0.5` · `renumber to 0.0.5` | Gives a cue (none named: the selected one) another number, and its place in the list. A number another cue has is refused |
-| `move 0.0.3 after 0.0.7` · `move 0.0.3 thru 0.0.5 before 1.0.1` · `move after 0.0.7` | Moves cues as a drag does: numbered to fit where they land |
+| `move 0.0.3 after 0.0.7` · `move 0.0.3 thru 0.0.5 before 1.0.1` · `move after 0.0.7` | Moves cues, numbered to fit where they land. It asks before another cue's number changes ([Putting cues in between](#putting-cues-in-between)) |
 | `renumber song` · `renumber song from 10 step 5` | **Renumber Song**: the selected song (its row, or a cue in it) from 1 by 1, or as you say |
 | `renumber level` · `renumber level from 10 step 5` · `renumber hits` | **Renumber This Level**: the cues at the selected cue's level, the same way; the selected cue's hits **H1**, **H2**, **H3** in order |
-| `cue 4.2` | Selects sub-cue 4.2 (when no main cue has that number) |
+| `cue 4.S2` (or `cue 4.2`) | Selects sub-cue 4.S2 (when no main cue has that number) |
 | `inline` | The selected sub-cue becomes a main cue of the list, right after its cue; the sub-cues after it stay ([Sub-cue ↔ main cue](#sub-cue--main-cue)) |
 | `sub of` · `sub of 4` | The selected cue becomes the last sub-cue of the cue before it, or of cue 4 |
 | `track` · `block` · `cueonly` · `default` | Sets the selected cue's mode (`default` = List default). Also works after `cue …`: `cue + "Out" block` |
@@ -2980,7 +3045,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `split` · `split Towers USTs` · `merge` · `merge Towers, USTs` | **Split Layer** (one per group) and **Merge Layers**: the layers selected, or the ones named |
 | `add USTs` · `add USTs to Towers` | Puts a group, set or fixture **into a layer** the cue has: the selected one, or the one on the groups after `to`. Its looks stay |
 | `remove USTs` · `remove USTs from Towers USTs` | Takes it out again; the layer's last group stays (`delete layer` takes the layer) |
-| `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As ⌫ does, it doesn't ask: Undo brings them back |
+| `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As with ⌫: Undo brings them back, and it asks only [in Operate](#what-it-asks-first) |
 | `delete song 2` · `delete song "Ballad"` · `delete song` | **Deletes** a song and all its cues: the one named, else the one selected. It asks first (`y` does it); `delete song 2 anyway` doesn't ask |
 | `delete layer` · `delete layer Towers` · `delete layer Towers, Haze look` | Deletes the selected layer, or the selected cue's layers on those groups or playing that function |
 | `note Wait for the bow` · `note 0.0.3 "Wait for the bow"` · `note ""` | The cue's **note**, in place of the one it has; `""` takes it away. A cue named needs the text in quotes |
@@ -3007,11 +3072,12 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `Towers aim DS-Edge spread 0 group pairs cross mirror` | A line aim and its settings |
 | `cue look spread +5` | The cue's Spread: reaches the layers aiming at a line |
 | `name "Hero"` · `name ""` | Names the selected layer (else the cue); "" = automatic |
-| `copy` · `copy cue 1.0.2` · `copy layer Towers` · `paste` | Copy and paste, as ⌘C / ⌘V: every cue selected, else every layer |
+| `copy` · `copy cue 1.0.2` · `copy layer Towers` · `paste` · `paste before 1.0.5` | Copy and paste, as ⌘C / ⌘V: every cue selected, else every layer |
+| `copy 1.0.2 after 1.0.5` · `copy 1.0.2-1.0.4 before 2.0.1` · `copy after 1.0.5` | New cues right there: one, a list, a run (`thru` or a dash) or what is selected. It asks before another cue's number changes: `y` makes room, `n` takes point numbers ([Putting cues in between](#putting-cues-in-between)) |
 | `cut` | Cuts the selected layers, as ⌘X: `paste` moves them into the selected cue |
 | `copy to 1.0.5` · `copy to "Finale"` | Copies what the prompt ends in: the cue, layer, hit, song, cue list or production you are in |
 | `copy 1.0.2 to "Finale"` · `copy 1.0.2 thru 1.0.4 to "Act 2"` | From anywhere, as new cues at the end of that [song or cue list](#record-and-duplicate). A cue's name works too, and it asks before it replaces that one |
-| `copy cue 1.0.2 to 1.0.5` · `copy cue 1.0.2 to 1.0.5 thru 1.0.8` | [Copies that cue onto another](#record-and-duplicate): its layers, looks and times. A number no cue has makes a new cue. It asks before it replaces anything: `y` or `n` |
+| `copy cue 1.0.2 to 1.0.5` · `copy cue 1.0.2 to 1.0.5 thru 1.0.8` | [Copies that cue onto another](#record-and-duplicate): its layers, looks and times. A number no cue has makes a new cue (several cues: from that number on). It asks before it replaces anything: `y` or `n` |
 | `copy layer Towers to 1.0.5` · `copy layer Towers from 1.0.2 to 1.0.5 thru 1.0.8` | A layer into other cues, from the selected cue or the one after `from` |
 | `copy Towers colour to 1.0.5 thru 1.0.8` · `copy cue look colour to 1.0.5` | One look only (or several), into other cues |
 | `copy Towers to Steps` | Steps looks like Towers in the selected cue |
@@ -3022,7 +3088,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `move layer Towers to 1.0.5` | The layer goes from the selected cue into that one. It asks before it takes another's place |
 | `swap 1.0.2 1.0.5` · `swap` | [Two cues trade places](#record-and-duplicate); the numbers stay. Alone: the two selected |
 | `swap Towers Steps` · `swap Towers Steps 1.0.1 thru 1.0.9` · `swap Towers Steps list` | Two groups trade looks: in the selected cue, in those cues, or in the whole list |
-| `… anyway` · `y` · `n` | Doesn't ask · answers what the line asked: replace it, or leave it as it is |
+| `… anyway` · `… points` · `y` · `n` | Doesn't ask: replaces, or makes room · doesn't ask: point numbers · answers what the line asked. **Esc** leaves everything as it is |
 | `replace Blue with Navy` · `replace Blue with Navy 1.0.1 thru 1.0.9` · `replace Blue with Navy list` | Another palette wherever this one is used: in the selected cue, in those cues, or in the whole list |
 | `reusable` · `reusable "Back Wash"` | **Make reusable**: the selected layer (else the cue), named as given |
 | `use Back Wash` | A use of that reusable: a layer in the selected cue, or (a reusable cue) a cue after it |
@@ -3042,8 +3108,10 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `vcpage` | **Make VC Page** for the hits where the selected hit lives, or its folder (else the production's own hits) |
 | `adopt "Old Busk"` | **Adopt as a Hit**: a scene becomes a hit |
 | `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)) |
-| `dup` · `undo` · `redo` | As Duplicate (⌘D) of every cue selected, Undo and Redo (one history with the palettes, [Undo](#undo)) |
+| `dup` · `dup 1.0.2-1.0.4` · `dup after 1.0.5` | As Duplicate (⌘D): every cue selected or the ones named, right after the last of them, or where you say |
+| `undo` · `redo` | Undo and Redo (one history with the palettes, [Undo](#undo)) |
 | `help` · `help spread` · `?` | The language, with examples (see below) |
+| `clear` (or `cls`) | Empties what the line shows, never the show |
 
 ### Where the line is
 
@@ -3059,10 +3127,13 @@ click a row and the prompt says it; type `cd` and the tree selects that row.
 So a command, `delete` too, acts on what the prompt ends in; only a cue you
 name by its number is another.
 
+The tree scrolls to put a place you typed in its middle, unless it is about
+there already.
+
 | Selected | The prompt ends in |
 |---|---|
 | A song, a cue list, a production | `/Thriller`, `/Set 1`, `/Fall` |
-| A cue, a sub-cue | `/Thriller/1.0.2`, `/Thriller/1.0.2.1` |
+| A cue, a sub-cue | `/Thriller/1.0.2`, `/Thriller/1.0.2.S1` |
 | A cue's layer | `/1.0.2/Towers`. A grey row is no layer of that cue yet: `/1.0.2` |
 | A hit | Where it fires: `/Thriller/1.0.2.H1`, `/Set 1/Clap`, `/Hits/Blackout` |
 | Several cues | `/Thriller/1.0.2 thru 1.0.4`, `/1.0.2, 1.0.7`, or `/9 cues`. Of two songs: `/Set 1/1.0.2, 2.0.1` |
@@ -3132,7 +3203,9 @@ keeps its room; point at it for all of it. `set` is another word: it makes a
 ### Several cues at once
 
 Select cues in the tree (⇧-click, ⌘-click), or type `cue 1.0.5 thru 1.0.8`
-(`cue 1.0.5, 1.0.7` for cues apart), and the next lines act on all of them:
+(`cue 1.0.5, 1.0.7` for cues apart; a dash between two numbers is `thru`
+wherever cues are named, `fade 3 1.0.5-1.0.8`), and the next lines act on all of
+them:
 `fade 3`, `hold 4`, `curve smooth`, `track`, `block`, `cueonly`, `skip`,
 `delete`, `copy`, `dup`, `nomib`, `needswork`, `textcolour red`. They stay
 selected for the line after. The same words work right after the cues, with
@@ -3170,6 +3243,63 @@ with another name or holds a `,` or `+`.
 `frost` and `iris` (all Focus / Frost / Iris); `strobe` (Shutter); `fx`
 (effect); `fn` (function); `grouping`; `cue-only`; `cue new`; `pal`
 (palette); and `layer` before a group.
+
+### Words from another desk or a shell
+
+These run as they are:
+
+| Type | Does |
+|---|---|
+| `Towers at 50` · `Towers @50` | Dimmer 50. The number is a percent: `at 5` is 5% |
+| `Towers full` · `Towers out` | Dimmer 100, dimmer 0. A dimmer palette named *Full* or *Out* is used if you have one |
+| `Towers +10` · `Towers -10` | The level the Towers play in this cue, up or down by 10. The cue keeps the new level, not the step. Over several cues, each goes up from its own level |
+| `fade 3/5` | In 3 seconds, out 5; on a look too: `Towers at 50 fade 3/5` |
+
+With layers selected, `at 50`, `full` and `+10` need no name before them.
+
+Others have our word for it, and **the line you meant is put in for you**:
+Enter runs it, Esc brings back what you typed.
+
+| You typed | You get |
+|---|---|
+| `time 3` | `fade 3` |
+| `label Hero` | `rename Hero` |
+| `rm`, `del`, `erase` | `delete` |
+| `cp 1.0.2 1.0.9` | `copy 1.0.2 to 1.0.9` |
+| `mv 1.0.2 1.0.5` | `move 1.0.2 after 1.0.5` |
+| `goto 1.0.5`, `jump 1.0.5` · `goto Finale` | `cue 1.0.5` · `cd Finale` |
+| `dir` | `ls` |
+
+A group of yours with one of these names comes first. **GO, Back and Stop are
+never typed**: they are buttons and keys, on the Run tab and in the footer.
+
+### Pasting several lines
+
+Paste lines from an e-mail or a text file, one command to a line. They wait
+in the command line with a **↵** between them, and it says how many there are.
+**Enter** runs them in order, as if you had typed each; empty lines are
+skipped. One **Undo** takes them all back.
+
+If one doesn't work, they stop there. The line says which one and why, and it
+and the rest stay to be put right: Enter goes on from there. A line that
+[asks first](#what-it-asks-first) stops them too, unless the next line is its
+answer, `y` or `n`. The Build tab's command line takes one line at a time.
+
+### What it asks first
+
+A question waits for **y** or **n**; any other line leaves everything as it
+was. `anyway` at the end of a line skips the question. It asks before:
+
+- **A copy or a move that would replace something**
+  ([Record and duplicate](#record-and-duplicate)).
+- **In Operate, a delete or a change to what GO plays:** `delete`, `main`,
+  `production … current`, `production none` and `palette … delete`. The tree
+  asks the same when you use **⌫** or the menu. In Design none of them ask:
+  Undo brings back what was deleted.
+- **A new name that is nearly one you have:** `song Thriler` when there is a
+  *Thriller* asks before it makes a second song; so do `list` and
+  `production`. In quotes it is taken as you typed it. *Set 1* and *Set 2*
+  are two names, and don't ask.
 
 ### Clicks into a half-typed command
 
@@ -3213,6 +3343,27 @@ misspelt, says what you probably meant: *"Did you mean “record”?"*.
 
 **The app's `help` is the reference:** it is made from the same table the
 command line reads, so it is always right. The table above is a summary.
+
+### One keyboard for the tree and the line
+
+You don't have to know which of the two you clicked last:
+
+- **↑ ↓** always move the selection in the tree, from the line too, and with a
+  command half typed. The words before the line follow. **⇧** with them selects
+  several, and **PgUp PgDn** go further.
+- **Letters and numbers** always go in the line, from the tree and the Library
+  too. In **Operate** they stay out of it, so a key that fires a hit still does.
+- **← →** open and close a row in the tree while nothing is typed in the line.
+  With something typed they move the cursor in it.
+
+A few keys do belong to one or the other, because they mean something else in
+each: **Return** runs the line or renames the row, and **⌫** deletes a letter or
+the cue. The part that has them is **outlined**, and a click, **Esc** or a letter
+moves the outline. An empty line never deletes a cue.
+
+**/** still goes to the Library's filter and **:** to the line. To jump to
+something by its name, type `cd` and the start of it, then **Tab**; or search the
+tree with **⌘F**.
 
 ### Tab completion
 
@@ -3266,28 +3417,28 @@ empty it or press **Esc**.
   selected, and Tab knows it.
 - **Quotes.** A name you begin with a quote is closed for you. A name with a
   `,` or `+` in it is put in quotes.
-- With the list closed, **↑ ↓** recall earlier commands.
+- With the list closed, **↑ ↓** move the tree's selection again.
 
 Every word the line knows completes this way, in Build's command bar too.
 
 ### Editing the line
 
-**↑ ↓** bring back the commands you ran, and what you were typing comes back
-too: go **↑** with a line half typed, and **↓** past the last one has it
+**⌥↑ ⌥↓** bring back the commands you ran, and what you were typing comes back
+too: go **⌥↑** with a line half typed, and **⌥↓** past the last one has it
 again.
 
-The rest is your choice, in **Settings ▸ Editing ▸ Command Line**. It is the
-same for this line and Build's:
+On top of the keys any text field has, there are a terminal's. Turn them on in
+**Settings ▸ Editing ▸ Command Line**, one, the other or both at once. They are
+the same for this line and Build's:
 
-- **Standard**: the keys any text field has on your computer. What Windows
-  and Linux start with, because Ctrl+A and Ctrl+W have other jobs there.
-- **Emacs**: the keys of a terminal. What a Mac starts with.
-- **vi**: for hands that know it. You start each line typing; **Esc** makes
-  letters into commands.
+- **Emacs keys**: on from the start on a Mac. Off on Windows and Linux, because
+  Ctrl+A and Ctrl+W have other jobs there.
+- **vi keys**: for hands that know them. You start each line typing; **Esc**
+  makes letters into commands.
 
 Ctrl here is the Ctrl key on a Mac too, not ⌘.
 
-| Emacs keys (in vi too) | |
+| Emacs keys | |
 |---|---|
 | **Ctrl+A** / **Ctrl+E** | To the start / the end of the line |
 | **Ctrl+B** / **Ctrl+F** | Back / on one character |
@@ -3297,7 +3448,8 @@ Ctrl here is the Ctrl key on a Mac too, not ⌘.
 | **Ctrl+Y** | Put back what was cut. Several cuts in a row come back together |
 | **Ctrl+H** / **Ctrl+D** | Delete the character before / after the cursor |
 | **Ctrl+T** | Swap the two characters around the cursor |
-| **Ctrl+P** / **Ctrl+N** | As ↑ / ↓, in Tab's list too |
+| **Ctrl+P** / **Ctrl+N** | Earlier / later commands; up and down in Tab's list while it is open |
+| **Ctrl+L** | Empty what the line shows, as `clear` does; what you are typing stays |
 | **Ctrl+R** | Find an earlier command with what you typed in it. Again: the one before |
 
 On a Mac, Ctrl+C clears the line too. On Windows and Linux Ctrl+C, V, X and Z
@@ -3428,6 +3580,22 @@ sight.
 
 Select several items (⌘- or ⇧-click) to drag them together or use **+
 Layer**.
+
+### Hiding the Library
+
+**‹** at the top left of the Library folds it to a thin strip, and the tree
+and the page take its room. **›** on the strip brings it back as wide as it
+was. **⇧⌘L** does both, from the tree, the page or the command line
+(Ctrl+Shift+L on Windows and Linux). It stays as you leave it on this
+computer.
+
+What needs the Library opens it: **/** in the tree, a group clicked on a
+layer's page, **+ Layer** with nothing selected, a palette's name to type.
+**Esc** from the Library then folds it again. Folding it lets go of what was
+selected in it.
+
+In [Build](build.md#the-library-and-the-command-bar) the Library is under the
+lists: there it folds down to a line, and Build remembers its own.
 
 ### Palettes in the Library
 
@@ -3755,7 +3923,7 @@ called them looks; they open as they were.)
 - **A cue's hits have numbers.** The first hit of cue 1.1.2 is
   **1.1.2.H1**, the next **1.1.2.H2**: say it on headset, write it on a cue
   sheet, type it. The **H** says it is a hit, so it is never mistaken for
-  sub-cue 1.1.2.1. Where the cue is plain it is just **H1**: the Run tab's
+  sub-cue 1.1.2.S1. Where the cue is plain it is just **H1**: the Run tab's
   buttons (*H1 Ahhh*), Sub GO, the pad, the phone page and the printed cue
   sheet. **A number stays with its hit**: delete H1 and H2 is still H2; drag
   them into another order and each keeps its own; a new hit takes the
@@ -4035,37 +4203,43 @@ the rest of this section applies.
 
 ## Sub-cues
 
-A cue can have **sub-cues** — 4.1, 4.2… — that **Sub GO** (**⌥⌘↩**)
+A cue can have **sub-cues** — 4.S1, 4.S2… — that **Sub GO** (**⌥⌘↩**)
 steps through while GO still goes on to cue 5: the hit, the sweep and the
 strobe inside a chorus.
 
 - **+ Sub-cue** (the header's **More ▾**, a cue's right-click menu, or the cue page's
   *Sub-cues* line) adds one under the selected cue, after the selected
-  sub-cue. They are numbered under their cue (4.1, 4.2), and a new main cue
-  never takes one of their numbers.
+  sub-cue. They are numbered under their cue with an **S**, as a hit is
+  with an H: **4.S1** is a sub-cue, **4.1** a cue between 4 and 5. Every
+  list of cues shows them under their cue. A new main cue never takes a
+  number a sub-cue answers to.
+- **By number:** type `4.S1` (or `4.s1`) on the command line or in the Run
+  tab's **Cue #** box. The older form, `4.1`, still finds the sub-cue when
+  no cue is numbered so. Other gear (OSC, MSC) sends and gets `4.2`, as
+  before, and the show file keeps it, so nothing outside needs a change.
 - **Each is a cue of its own**: layers, cue looks, groups and palettes
   dropped on it, its own fade in and out, a name and a note — everything a
   cue has but a mode, base, includes or hold.
 - **Advance** (on its page): **Sub GO** waits for Sub GO; **Auto-follow
   after** a wait goes on by itself that long after the sub-cue before it has
-  faded in (4.1: after cue 4's own look). The tree says *Sub GO* or *auto
+  faded in (4.S1: after cue 4's own look). The tree says *Sub GO* or *auto
   0.5s*, and its fade.
 - **A cue is a cue** (0.7): **GO** into cue 4 plays cue 4's own look by
-  itself; **Sub GO** then plays 4.1, then 4.2, then 4.3. **Sub Back** from
-  4.1 goes back to cue 4's own look.
+  itself; **Sub GO** then plays 4.S1, then 4.S2, then 4.S3. **Sub Back** from
+  4.S1 goes back to cue 4's own look.
 - **At the end** (on the cue's page or any of its sub-cues', beside
   Advance; `subend stop` / `subend loop`): **Stop**, the default, does
   nothing at Sub GO past the last sub-cue (the footer says *end of 4*);
-  **Loop to .1** goes to 4.1 again. GO still goes to cue 5.
-- **Shows from before 0.7**, where GO played cue 4 together with 4.1, play
+  **Loop to S1** goes to 4.S1 again. GO still goes to cue 5.
+- **Shows from before 0.7**, where GO played cue 4 together with 4.S1, play
   the same at every press when opened:
-  - a 4.1 that only stood for cue 4's own look (Make Sub-cue put one
+  - a 4.S1 that only stood for cue 4's own look (Make Sub-cue put one
     first) is taken out;
-  - a 4.1 with looks of its own is **folded into cue 4** (its layers, its
+  - a 4.S1 with looks of its own is **folded into cue 4** (its layers, its
     looks and its fades, the ones GO used), so GO lights what it did and
-    Sub GO starts at 4.2 as before; what cue 5 would now pick up is carried
+    Sub GO starts at 4.S2 as before; what cue 5 would now pick up is carried
     into it;
-  - when that can't be done without changing something -- 4.1 has hits
+  - when that can't be done without changing something -- 4.S1 has hits
     or a control-surface trigger of its own, is on the calling script, is
     a reusable cue's use, or a cue would light differently -- cue 4 keeps
     the old rule: its Sub-cues line reads *Older show: the first plays
@@ -4074,8 +4248,8 @@ strobe inside a chorus.
 
   Each cue that changed (or didn't) gets a note saying so, and the show is
   marked changed: save it to keep it.
-- **Tracking:** 4.1 starts from what cue 4 puts on stage, 4.2 from 4.1. A
-  value set in 4.1 shows grey in 4.2, marked **↳ 4.1** (*from sub-cue 4.1*
+- **Tracking:** 4.S1 starts from what cue 4 puts on stage, 4.S2 from 4.S1. A
+  value set in 4.S1 shows grey in 4.S2, marked **↳ 4.S1** (*from sub-cue 4.S1*
   in its tooltip).
 - **Cue-only:** what the sub-cues change doesn't pass on. Cue 5 starts from
   cue 4's own state, however far Sub GO got (D9).
@@ -4103,8 +4277,8 @@ so). The menu has one item for it, its words following the selection.
   **Make Sub-cue of 4**, naming the cue before it (`sub of`, or `sub of
   4` for another cue before it); the list's first cue has none.
   - **Numbering:** a cue keeps its number when it already reads as one
-    under its new cue (4.5 under 4 stays 4.5); otherwise it is numbered
-    as **+ Sub-cue** would (4.1, 4.2… after the ones there), and the hint
+    under its new cue (4.5 under 4 is 4.S5); otherwise it is numbered
+    as **+ Sub-cue** would (4.S1, 4.S2… after the ones there), and the hint
     line says which. Nothing else is renumbered.
   - **Advance:** reached by GO, it is Sub GO; reached by cue 4's hold, it
     auto-follows after that wait, and its own hold becomes cue 4's.
@@ -4124,7 +4298,7 @@ so). The menu has one item for it, its words following the selection.
     the hint line says so.
 - **Make Main Cues** (one or more sub-cues of one cue selected; **Make
   Main Cue** for one; **⌘[**; `inline`): they become cues of the list
-  right after their cue, in order, numbered as they were (4.2) when that
+  right after their cue, in order, numbered as they were (4.S2 is 4.2) when that
   is free and in order there, else as **+ Cue** would (the hint line says
   so).
   - **Only the selected ones move.** Sub-cues you didn't select stay
@@ -4138,7 +4312,7 @@ so). The menu has one item for it, its words following the selection.
   - **Tracking:** a sub-cue started from its cue's look and passed nothing
     on. When the list's own rule plays every cue the same, that is what
     they get; otherwise they are **Cue-only**, each **including** the one
-    before (4.2 from 4.1's look, cue 5 still from cue 4's).
+    before (4.S2 from 4.S1's look, cue 5 still from cue 4's).
 - **A mixed selection** (cues with sub-cues, sub-cues of two cues, cues
   of two lists) greys the item; its tooltip, or the hint line for the
   keys, says what to select.
@@ -4348,7 +4522,7 @@ In more detail:
   differs between the stage now and that cue, from the tracking — *"Towers
   → Red, spread +5, gobo Breakup; BackStage in → Green, Intensity 45%;
   USTs out"*. GO into a cue with sub-cues shows what the cue itself brings;
-  SUB NEXT then what 4.1 does.
+  SUB NEXT then what 4.S1 does.
 - **No main cue list** (a show from QLC+ 4, say): the Run tab says *This
   show has no cue list yet. Upgrade turns its chasers into one.* and has an
   **Upgrade This Show…** button (the File menu's, see
@@ -4677,7 +4851,7 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | Double-click a cue, look or layer · **✎ Workbench** · `wb` | Open it in the Workbench, in place of the page ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)); **↩ Show Tree** comes back |
 | **Return** / **F2** (in the tree) | Rename the row in place; Return keeps, Esc leaves it |
 | **⌘N** | New here: the next cue, or a production, cue list or hit, by what is selected ([New here](#new-here)) |
-| **⌘C** / **⌘X** / **⌘V** / **⌘D** (in the tree) | Copy cues or layers / cut layers / paste after (into) the selected cue, or after the selected layer (a cut moves) / duplicate |
+| **⌘C** / **⌘X** / **⌘V** / **⌘D** (in the tree) | Copy cues or layers / cut layers / paste after (into) the selected cue, or after the selected layer (a cut moves) / duplicate. It asks before another cue's number changes ([Putting cues in between](#putting-cues-in-between)) |
 | Drag a layer row onto a cue, a hit or another layer row | Move it there (before or after a layer row, by the edge nearest); onto the middle of a layer of the same cue, merge the two; **⌥** copies |
 | **⌘R** | Replay: the cue selected, from the end of the cue before |
 | **⌘/** (in the tree), or the tick on a cue row | Skip the selected cues, or put them back ([Skipping cues](#skipping-cues)) |
@@ -4686,15 +4860,17 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | Drag cues up or down (before / after a row) | Move them there, renumbered for their place ([Reordering and numbering](#reordering-and-numbering)); with **⌥**, include it |
 | Click / **⌘-click** / **⇧-click** (in the tree) | Select a row / add or remove one / take the rows between |
 | Delete / Backspace (in the tree) | Delete the selected cues and layers, one undo step (a list or production asks) |
+| **⇧⌘L** | Hide the Library, or show it again ([Hiding the Library](#hiding-the-library)) |
 | **F2** (in the Library) | Rename the palette or palette folder in place |
 | Delete / Backspace (in the Library) | Delete the selected palettes (asks, saying where each is used) or folder |
 | Drag palettes onto a Library folder | File them there (onto *Palettes*: no folder) |
 | Drag hits onto a hit folder | File them there (onto *Hits*: no folder) |
-| **:** (in the tree) | To the command line |
+| A letter or number (in the tree or the Library), or **:** (in the tree) | To the command line, with what you typed in it (in Operate only **:**) |
 | **Esc** (in the command line) | Close the help, then back to the tree |
-| **?** first, or **F1** (in the command line) | Show the syntax lines (F1 again, or the **?** button: hide them) |
+| **?** first, or **F1** (in the command line) | Every word, with examples (F1 again, or the **?** button: close it) |
 | **Tab** / **⇧Tab** (in the command line) | List what can come next and complete the word; again, the next / the one before ([Tab completion](#tab-completion)) |
-| ↑ / ↓ (in the command line) | Earlier / later commands |
+| ↑ / ↓ (in the tree or the command line) | Move the tree's selection; **⇧**: select several |
+| **⌥↑** / **⌥↓** (in the tree or the command line) | Earlier / later commands |
 | Enter (in the command line) | Run it |
 | ⌘Z / ⇧⌘Z | Undo / Redo the last change, to the tree or a palette (in the command line too, when nothing is typed in it) |
 | F1 | This guide |
@@ -4727,7 +4903,7 @@ and *MIB · n* counts the lights a list set **On** is moving.
   to a palette the live cue plays, which shows at once.
 - **Import** doesn't carry a step's own speed master or Sub GO steps (a
   chaser step plays as a function layer).
-- **Sub-cues are one level** (no 4.1.1) and have no includes, mode or base.
+- **Sub-cues are one level** (no 4.S1.S1) and have no includes, mode or base.
   Convert to tracking and
   Detach to plain chaser leave a list with sub-cues alone.
 - **No tracking sheet** yet (so no sub-cue columns in it); the Run tab's

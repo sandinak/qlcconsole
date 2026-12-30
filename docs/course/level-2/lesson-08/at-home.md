@@ -18,7 +18,8 @@ Do **one** of these.
    each moment.
 3. **Run** tab, **⇧**-click **Back** (the beginning), **GO** through them. Fix what looks wrong, by typing.
 4. Save as `Lesson2-8-Home-yourname.qlcc`, and hand in the lines you
-   typed (copy them from your notes, or press **↑** to read them back).
+   typed (copy them from your notes, or press **Option+↑**, Alt+↑ on Windows, to
+   read them back).
 
 ## B. On paper (no computer, or a Chromebook)
 

@@ -813,16 +813,20 @@ void CallingScriptView::fillCues()
     const quint32 keep = chosenCue();
     const quint32 shown = isEditing() ? m_editingList : listId();
     QList<QPair<QString, quint32>> items;
-    // The shown list's cues first, then the production's other cues.
+    // The shown list's cues first, then the production's other cues; each
+    // one's sub-cues under it.
     if (prod != nullptr)
         for (int pass = 0; pass < 2; ++pass)
             for (const CueList &l : prod->lists)
             {
-                if (l.looks || (l.id == shown) != (pass == 0))
+                if (l.looks || l.isSubCues() || (l.id == shown) != (pass == 0))
                     continue;
-                for (int i = 0; i < l.cues.count(); ++i)
-                    items << qMakePair(QStringLiteral("%1  %2").arg(st->cueNumber(l, i), l.cues.at(i).name).trimmed(),
-                                       l.cues.at(i).id);
+                for (quint32 id : st->cuesWithSubCues(l))
+                {
+                    const CueList *of = st->listOfCue(id);
+                    const QString text = QStringLiteral("%1  %2").arg(st->cueNumber(*of, of->indexOf(id)), st->cue(id)->name).trimmed();
+                    items << qMakePair(of->isSubCues() ? QStringLiteral("    ") + text : text, id);
+                }
             }
     bool same = items.count() == m_cue->count();
     for (int i = 0; same && i < items.count(); ++i)

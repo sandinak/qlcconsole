@@ -20,12 +20,14 @@
 #ifndef COMMANDKEYS_H
 #define COMMANDKEYS_H
 
+#include <functional>
 #include <QStringList>
 #include <QPointer>
 #include <QObject>
 
 #include "qlcui_export.h"
 
+class QAbstractItemView;
 class CommandCompleter;
 class QKeyEvent;
 class QLineEdit;
@@ -36,10 +38,14 @@ class QLabel;
  */
 
 /**
- * The keys that edit a command line as a shell's do: the lines run before (↑ ↓,
- * ⌃P ⌃N, ⌃R), the emacs keys (⌃A ⌃E ⌃U ⌃W ⌃K ⌃Y…) and, for who picks it, vi's
- * insert and normal modes. The Show Tree's line and Build's use one each;
- * which keys is one setting for both (Settings ▸ Editing).
+ * The keys that edit a command line as a shell's do: the lines run before (⌥↑
+ * ⌥↓, ⌃P ⌃N, ⌃R), the emacs keys (⌃A ⌃E ⌃U ⌃W ⌃K ⌃Y…) and vi's insert and
+ * normal modes, both at once if wanted. The Show Tree's line and Build's use
+ * one each; which keys is one setting for both (Settings ▸ Editing).
+ *
+ * The line and the list it works on (setList()) share the rest of the
+ * keyboard, so nobody has to know which of them has it: ↑ ↓ always move the
+ * list's selection, and a letter always goes in the line (listKey()).
  *
  * Its owner gives it each key press before the completer (keyPress()), and Esc
  * once more after whatever Esc is offered for on the screen (escape()): "Esc
@@ -54,19 +60,35 @@ class QLC_UI_EXPORT CommandKeys final : public QObject
     Q_OBJECT
 
 public:
-    /** Standard: this computer's own keys in a text field, and nothing more. */
-    enum Style { Standard, Emacs, Vi };
+    /** On top of this computer's own keys in a text field (Standard): one,
+     *  the other or both. */
+    enum Style { Standard = 0, Emacs = 1, Vi = 2 };
+    Q_DECLARE_FLAGS(Styles, Style)
 
-    static Style style();
-    static void setStyle(Style style);
+    static Styles styles();
+    static void setStyles(Styles styles);
     /** Emacs on a Mac, where ⌃ is free (⌘ copies and pastes); Standard
-     *  elsewhere, where Ctrl+A selects everything and Ctrl+W closes. */
-    static Style defaultStyle();
+     *  elsewhere, where Ctrl+A selects everything and Ctrl+W closes. Not vi:
+     *  Esc would leave who doesn't know it with letters that type nothing. */
+    static Styles defaultStyles();
     /** The key marked Ctrl, as Qt has it: Meta on a Mac. */
     static Qt::KeyboardModifier control();
+    /** "⌥↑ and ⌥↓ bring back earlier commands.", with this computer's keys:
+     *  the end of a line's tooltip. */
+    static QString recallTip();
 
     CommandKeys(QLineEdit *line, CommandCompleter *completer, QObject *parent = nullptr);
     ~CommandKeys();
+
+    /** The list the line works on, asked for at each key: ↑ ↓ and PgUp PgDn
+     *  (with ⇧ too) in the line are its, and so are ← → while nothing is
+     *  typed. Without one ↑ ↓ bring the earlier lines back. */
+    void setList(const std::function<QAbstractItemView *()> &list);
+    /** A key pressed in the list, or in one beside it, that it has no use of
+     *  its own for: a letter goes in the line, which takes the keyboard, and
+     *  ⌥↑ ⌥↓ bring back a line there. True: done with it. The caller keeps it
+     *  to Design: in Operate a letter may be a key that fires something. */
+    bool listKey(QKeyEvent *ev);
 
     /** A key in the line. True: done with it. */
     bool keyPress(QKeyEvent *ev);
@@ -87,6 +109,11 @@ public:
 signals:
     /** Words for the line's message: ⌃R found nothing. */
     void said(const QString &text);
+    /** ⌃L: empty what the line shows, as `clear` does. What is typed stays. */
+    void clearAsked();
+    /** A key in the line moved the list, which hasn't the keyboard: a screen
+     *  reader doesn't say so by itself. */
+    void listMoved();
 
 protected:
     bool eventFilter(QObject *obj, QEvent *ev) override;
@@ -107,6 +134,10 @@ private:
      *  setText(), which leaves none. */
     bool isShows(const QKeyEvent *ev) const;
     bool controlKey(int key, bool cutBefore);
+    /** Tab's list is open, with something in it to go through. */
+    bool isOffering() const;
+    /** @a ev is the list's (setList()): it has had it. */
+    bool toList(QKeyEvent *ev);
     /** Press @a key in the line, as if it was typed. */
     void press(Qt::Key key);
 
@@ -144,6 +175,7 @@ private:
     QPointer<CommandCompleter> m_completer;
     QPointer<QLabel> m_mode;
     QPointer<QLabel> m_block;
+    std::function<QAbstractItemView *()> m_list;
 
     QStringList m_history;
     int m_at = -1;                  //!< the one in the line (-1: none)
@@ -168,6 +200,8 @@ private:
     int m_insertAt = -1;            //!< where that typing began (-1: not after a command)
     QString m_insertIn;             //!< the line then
 };
+
+Q_DECLARE_OPERATORS_FOR_FLAGS(CommandKeys::Styles)
 
 /** @} */
 

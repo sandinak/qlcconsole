@@ -97,6 +97,24 @@ private slots:
     void aRecoveredAutosaveKnowsWhatItWasMadeFrom();
     /** Said in Design while the show is open, once a version */
     void aChangeOnDiskIsSaidBeforeTheSave();
+    /** Two computers with the show open: neither writes over, nor removes,
+     *  the other's recovery copy (saving, letting go, closing) */
+    void eachComputerWritesItsOwnRecoveryCopy();
+    /** Nothing changed since the last one: not written again */
+    void aCopyWithNothingNewIsLeftAlone();
+    /** Another computer's: named, the saved show the default, left there */
+    void anotherComputersWorkIsSaidToBeThat();
+    /** This computer's, with the show saved elsewhere since: offered whatever
+     *  its date, said, and the saved show the default */
+    void workFromAnOlderVersionIsSaidToBeThat_data();
+    void workFromAnOlderVersionIsSaidToBeThat();
+    /** Show.qlcc.autosave, from builds that had one for every computer */
+    void anOlderBuildsAutosaveIsStillOffered();
+    void theAppOpenTwiceKeepsACopyEach();
+    void whichFilesAreAShowsRecoveryCopies();
+    /** An unnamed show recovered at the start is not mixed with the last one */
+    void anUnnamedShowRecoveredIsNotOpenedOver();
+    void anUnnamedShowNotRecoveredIsKept();
     void aWebLoadThatIsNotAShowKeepsTheShow();
     void aWebLoadReplacesTheShowAndIsMarkedFromTheWeb();
     /** crash-resume-cue: GOs in Operate leave the cue each list is on

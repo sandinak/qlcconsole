@@ -38,6 +38,7 @@
 #include <functional>
 
 #include "showtreecontroller.h"
+#include "keyboardframe.h"
 #include "statecolours.h"
 #include "showtreeview.h"
 #include "treefold.h"
@@ -90,7 +91,7 @@ void ShowTreeView::setupTreeSearch()
                                                 [this]() { foldAll(false); });
     v->addWidget(new TreeSearchRow(m_treeSearch, fold, m_needsWorkButton, m_treePane));
     setupNeedsWorkBar(v);
-    v->addWidget(m_tree, 1);
+    v->addWidget(new KeyboardFrame(m_tree, m_treePane), 1);
 
     m_treeSearchTimer = new QTimer(this);
     m_treeSearchTimer->setSingleShot(true);

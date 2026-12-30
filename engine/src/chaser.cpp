@@ -32,6 +32,7 @@
 #include "chaser.h"
 #include "doc.h"
 #include "outputrulekeeper.h"
+#include "showtreemodel.h"
 #include <QThread>
 #include "bus.h"
 
@@ -640,21 +641,39 @@ QString Chaser::subCue(int index, int subIndex) const
             return QString();
         own = inner->m_steps.at(at).cueNumber.trimmed();
     }
-    if (own.isEmpty() == false)
-        return own;
-    return QString("%1.%2").arg(stepCue(index)).arg(subIndex + 1);
+    return subCueText(stepCue(index), own, subIndex);
+}
+
+QString Chaser::subCueText(const QString &parent, const QString &own, int subIndex)
+{
+    if (own.isEmpty())
+        return ShowTree::subCueNumber(parent, QString::number(subIndex + 1));
+    // Saved as 0.6 and other gear have it, "4.2" under cue 4: sub-cue 4.S2.
+    const QString under = own.startsWith(parent + QLatin1Char('.')) ? own.mid(parent.length() + 1) : QString();
+    return ShowTree::isCueNumber(under) ? ShowTree::subCueNumber(parent, under) : own;
 }
 
 bool Chaser::findSubCue(const QString &cue, int *index, int *subIndex) const
 {
+    // "4.S2" says which. "4.2", as other gear sends it (and a person may
+    // still type it), is the same one; as written before as a number, for
+    // 4.10 is not 4.1.
     const int count = stepsCount();
-    for (int i = 0; i < count; ++i)
+    const QString asked = cue.trimmed();
+    const int ways = ShowTree::isSubCueCode(asked) ? 1 : 3;
+    for (int way = 0; way < ways; ++way)
     {
-        const int subs = subCueCount(i);
-        for (int j = 0; j < subs; ++j)
+        for (int i = 0; i < count; ++i)
         {
-            if (cuesMatch(subCue(i, j), cue))
+            const int subs = subCueCount(i);
+            for (int j = 0; j < subs; ++j)
             {
+                const QString shown = subCue(i, j);
+                const bool same = way == 0 ? shown.compare(asked, Qt::CaseInsensitive) == 0
+                                : way == 1 ? ShowTree::plainCueNumber(shown) == asked
+                                           : cuesMatch(ShowTree::plainCueNumber(shown), asked);
+                if (!same)
+                    continue;
                 if (index != NULL)
                     *index = i;
                 if (subIndex != NULL)

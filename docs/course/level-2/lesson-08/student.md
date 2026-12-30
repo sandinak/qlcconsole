@@ -123,7 +123,8 @@ cue 2
 
    ![A typo put right](../../images/lesson-2-8/typo.png)
 
-4. Press **↑**: your last line comes back. **↑** again goes further back.
+4. Press **Option+↑** (**Alt+↑** on Windows): your last line comes back. Again
+   goes further back. **↑** and **↓** alone move the selection in the tree.
 5. Type `undo`, **Return**: the steps go back to Full. Every line is one
    step, so `undo` takes back exactly one line. `redo` puts it back.
 

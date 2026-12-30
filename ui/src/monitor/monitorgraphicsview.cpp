@@ -53,6 +53,7 @@
 #include <QScopedValueRollback>
 #include <QScopeGuard>
 #include <functional>
+#include <QFontInfo>
 #include <algorithm>
 #include <QDialog>
 #include <QLabel>
@@ -137,6 +138,7 @@
 #include "apputil.h"
 #include "function.h"
 #include "programmercontroller.h"
+#include "focussession.h"
 #include "doc.h"
 
 /** Half the fixture icon's cell size (scene px). Subtract from a scene point to
@@ -278,6 +280,16 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
     // Live coordinate readout needs move events with no button held.
     setMouseTracking(true);
     viewport()->setMouseTracking(true);
+
+    // What picked lights are called follows their groups and their names.
+    auto renamed = [this]() {
+        if (!m_picked.isEmpty())
+            refreshPickMarks();
+    };
+    connect(m_doc, &Doc::fixtureGroupAdded, this, renamed);
+    connect(m_doc, &Doc::fixtureGroupRemoved, this, renamed);
+    connect(m_doc, &Doc::fixtureGroupChanged, this, renamed);
+    connect(m_doc, &Doc::fixtureChanged, this, renamed);
 
     // Panning via the scrollbars must keep the rulers in sync.
     connect(horizontalScrollBar(), &QScrollBar::valueChanged,
@@ -691,6 +703,8 @@ void MonitorGraphicsView::mousePressEvent(QMouseEvent *event)
     m_pressViewPos = event->pos();
     m_dragBegun = false;
     m_lastBand = QRectF();      // Q201: a click, until a band is dragged
+    m_pressLights = lightsSelected(true);
+    m_pressAdds = event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier);
     m_dragRefused = false;
     m_dragRefusedNoted = false;
     m_pressOnLockedLayer = false;
@@ -1130,6 +1144,7 @@ void MonitorGraphicsView::drawForeground(QPainter *painter, const QRectF &rect)
         painter->drawPath(m_hoverPath);
         painter->restore();
     }
+    drawPickMarks(painter);
     if (!m_hazardViz->hasHazards())
         return;
     const QList<quint32> hazards = m_hazardViz->hazards();
@@ -3506,8 +3521,6 @@ void MonitorGraphicsView::extendSelectionToGroups()
         return;
     m_extendingSelection = true;
 
-    MonitorProperties *props = m_doc->monitorProperties();
-
     /* One rule for everything on the plot: a click selects exactly what was
        clicked ("if you grab a pair with a line, just that pair .. if you
        grab an individual, just that individual"). A plot group -- a folder,
@@ -3523,6 +3536,20 @@ void MonitorGraphicsView::extendSelectionToGroups()
        A member clicked stays solo: a fixture repositioned on its truss must
        not drag the truss along. Only the structure's own group -- not a
        folder the structure has been filed in. */
+    const QSet<quint32> parts = groupsSelectedWhole();
+    foreach (quint32 g, parts)
+        foreach (QGraphicsItem *gi, itemsUnderGroup(g))
+            if (!gi->isSelected())
+                gi->setSelected(true);
+
+    m_extendingSelection = false;
+    updateTrussAnchorLines();   // tether color follows the truss's selected state
+    emit mapSelectionChanged();
+}
+
+QSet<quint32> MonitorGraphicsView::groupsSelectedWhole() const
+{
+    const MonitorProperties *props = m_doc->monitorProperties();
     QSet<quint32> parts;
     foreach (QGraphicsItem *gi, m_scene->selectedItems())
     {
@@ -3544,14 +3571,7 @@ void MonitorGraphicsView::extendSelectionToGroups()
         if (!grp.anchorKind.isEmpty() && isGroupAnchorItem(gi, grp.anchorKind, grp.anchorId))
             parts.insert(g);
     }
-    foreach (quint32 g, parts)
-        foreach (QGraphicsItem *gi, itemsUnderGroup(g))
-            if (!gi->isSelected())
-                gi->setSelected(true);
-
-    m_extendingSelection = false;
-    updateTrussAnchorLines();   // tether color follows the truss's selected state
-    emit mapSelectionChanged();
+    return parts;
 }
 
 quint32 MonitorGraphicsView::assemblyOfItem(QGraphicsItem *gi) const
@@ -4562,19 +4582,8 @@ void MonitorGraphicsView::refreshFixtureCountBadges()
             continue;
 
         const int n = fids.count();
-        QFont f = font();
-        f.setBold(true);
-        f.setPointSizeF(9.0);
-        num->setFont(f);
-        num->setText(QString::number(n));
-        num->setPen(Qt::NoPen);
-
-        const QRectF tb = num->boundingRect();
-        const double d = qMax(16.0, qMax(tb.width(), tb.height()) + 8.0);
-        // Centred on the badge's own origin, which sits on the structure's
-        // centre: an item that ignores the view's scale must be anchored at
-        // the point it marks, or zooming slides it off that point.
-        disc->setRect(-d * 0.5, -d * 0.5, d, d);
+        m_countedFixtures.insert(key, fids);
+        writeCount(key);
         /* Filled blue = these fixtures bury their structure (the mandated
            look). Hollow = they are hidden because "Fixtures on the rig" is
            off. Keyed on the MODE, not on the individual structure: with the
@@ -4595,7 +4604,6 @@ void MonitorGraphicsView::refreshFixtureCountBadges()
         badge->setToolTip(m_showMountedFixtures
             ? tr("%n fixture(s) here cover this and are hidden in this view", "", n)
             : tr("%n fixture(s) here, hidden by “Fixtures on the rig”", "", n));
-        num->setPos(-tb.width() * 0.5, -tb.height() * 0.5);
 
         const QGraphicsItem *hostItem =
               (sk.first == QStringLiteral("truss"))    ? (QGraphicsItem *)m_trussItems.value(sk.second, nullptr)
@@ -4614,9 +4622,41 @@ void MonitorGraphicsView::refreshFixtureCountBadges()
         if (wanted.contains(key))
             continue;
         QGraphicsItemGroup *g = m_countBadges.take(key);
+        m_countedFixtures.remove(key);
         if (g != nullptr) { m_scene->removeItem(g); delete g; }
     }
     refreshBeneath();     // what covers what changes with the same moves
+}
+
+void MonitorGraphicsView::writeCount(const QString &key)
+{
+    QGraphicsItemGroup *badge = m_countBadges.value(key, nullptr);
+    if (badge == nullptr)
+        return;
+    QGraphicsEllipseItem *disc = dynamic_cast<QGraphicsEllipseItem *>(badge->childItems().value(0));
+    QGraphicsSimpleTextItem *num = dynamic_cast<QGraphicsSimpleTextItem *>(badge->childItems().value(1));
+    if (disc == nullptr || num == nullptr)
+        return;
+    const QList<quint32> fids = m_countedFixtures.value(key);
+    int picked = 0;
+    if (picksMarked())
+        for (quint32 fid : fids)
+            picked += m_picked.contains(fid) ? 1 : 0;
+    QFont f = font();
+    f.setBold(true);
+    f.setPointSizeF(9.0);
+    num->setFont(f);
+    num->setText(picked > 0 && picked < fids.size() ? QStringLiteral("%1/%2").arg(picked).arg(fids.size())
+                                                    : QString::number(fids.size()));
+    num->setPen(Qt::NoPen);
+
+    const QRectF tb = num->boundingRect();
+    const double d = qMax(16.0, qMax(tb.width(), tb.height()) + 8.0);
+    // Centred on the badge's own origin, which sits on the structure's
+    // centre: an item that ignores the view's scale must be anchored at
+    // the point it marks, or zooming slides it off that point.
+    disc->setRect(-d * 0.5, -d * 0.5, d, d);
+    num->setPos(-tb.width() * 0.5, -tb.height() * 0.5);
 }
 
 /* "why does the fixture at the base of the truss look like it's above it?":
@@ -5655,9 +5695,16 @@ void MonitorGraphicsView::keyPressEvent(QKeyEvent *event)
         event->accept();
         return;
     }
-    if (picked && mods == Qt::NoModifier && event->key() == Qt::Key_Escape)
+    // Lights picked elsewhere, or by a lasso from behind a count, go too:
+    // they are marked here. Not in Focus Mode, where the mark is its light.
+    ProgrammerController *pc = m_doc->programmer();
+    const bool lights = pc != nullptr && !pc->programmerSelection().isEmpty()
+                        && (pc->focusSession() == nullptr || !pc->focusSession()->isActive());
+    if ((picked || lights) && mods == Qt::NoModifier && event->key() == Qt::Key_Escape)
     {
         m_scene->clearSelection();
+        if (lights)
+            pc->clearProgrammerSelection();
         event->accept();
         return;
     }
@@ -9149,9 +9196,219 @@ QHash<quint32, QPointF> MonitorGraphicsView::fixtureCentres() const
 
 void MonitorGraphicsView::highlightFixtures(const QList<quint32> &ids)
 {
-    const QSet<quint32> idSet(ids.begin(), ids.end());
+    m_picked = QSet<quint32>(ids.begin(), ids.end());
     for (auto it = m_fixtures.begin(); it != m_fixtures.end(); ++it)
-        it.value()->setHighlighted(idSet.contains(it.key()));
+        it.value()->setHighlighted(m_picked.contains(it.key()));
+    refreshPickMarks();
+}
+
+bool MonitorGraphicsView::picksMarked() const
+{
+    return m_doc->mode() == Doc::Design;
+}
+
+void MonitorGraphicsView::refreshPickMarks()
+{
+    m_pickNamesStale = true;
+    for (auto it = m_countBadges.constBegin(); it != m_countBadges.constEnd(); ++it)
+        writeCount(it.key());
+    viewport()->update();
+}
+
+void MonitorGraphicsView::drawPickMarks(QPainter *painter)
+{
+    if (m_picked.isEmpty() || !picksMarked())
+    {
+        m_pickPlaces.clear();
+        return;
+    }
+    if (m_pickNamesStale)
+    {
+        // In the plot's own order, so the names don't change places.
+        QList<quint32> ids(m_picked.begin(), m_picked.end());
+        std::sort(ids.begin(), ids.end());
+        m_pickNames.set(m_doc, ids);
+        m_pickNamesStale = false;
+    }
+
+    // On the screen, whatever the zoom: a light by its body (its own item
+    // draws its outline), one behind a count by the count.
+    const QTransform toView = viewportTransform();
+    const QRectF view(viewport()->rect());
+    QHash<quint32, QRectF> at;
+    QList<QRectF> places;
+    for (quint32 fid : std::as_const(m_picked))
+    {
+        const MonitorFixtureItem *item = m_fixtures.value(fid, nullptr);
+        if (item == nullptr || !item->isVisible())
+            continue;
+        const QRectF body = toView.mapRect(item->mapRectToScene(item->iconRect()));
+        if (body.intersects(view))
+            at.insert(fid, body);
+    }
+    struct Ring { QPointF centre; qreal r; };
+    QList<Ring> rings;
+    for (auto it = m_countedFixtures.constBegin(); it != m_countedFixtures.constEnd(); ++it)
+    {
+        const QGraphicsItemGroup *badge = m_countBadges.value(it.key(), nullptr);
+        if (badge == nullptr || !badge->isVisible())
+            continue;
+        const auto *disc = dynamic_cast<const QGraphicsEllipseItem *>(badge->childItems().value(0));
+        if (disc == nullptr)
+            continue;
+        const QPointF c = toView.map(badge->scenePos());
+        const qreal r = disc->rect().width() / 2.0;
+        const qreal out = r + PickMark::ringReach();
+        const QRectF box(c.x() - out, c.y() - out, 2 * out, 2 * out);
+        bool any = false;
+        for (quint32 fid : it.value())
+            if (m_picked.contains(fid))
+            {
+                any = true;
+                if (box.intersects(view))
+                    at.insert(fid, box);
+            }
+        if (any)
+        {
+            rings << Ring{ c, r };
+            places << box;
+        }
+    }
+
+    painter->save();
+    painter->resetTransform();
+    for (const Ring &ring : std::as_const(rings))
+        PickMark::drawRing(*painter, ring.centre, ring.r);
+
+    QFont f = QApplication::font();
+    f.setBold(true);
+    f.setPixelSize(qMax(12, qRound(QFontInfo(f).pixelSize() * 1.15)));
+    const QFontMetricsF fm(f);
+    painter->setFont(f);
+    painter->setRenderHint(QPainter::Antialiasing);
+    QList<QRectF> taken;
+    const QList<PickNames::Plate> plates = m_pickNames.plates(at);
+    for (const PickNames::Plate &plate : plates)
+    {
+        const QString text = fm.elidedText(plate.text, Qt::ElideMiddle, fm.height() * 20.0);
+        const qreal w = fm.horizontalAdvance(text) + 12.0, h = fm.height() + 4.0, gap = 7.0;
+        const QRectF b = plate.around;
+        const qreal x = b.center().x() - w / 2, y = b.center().y() - h / 2;
+        // Over it, else beside or under it; in the picture, and not on another.
+        const QPointF spots[] = { { x, b.top() - gap - h }, { x, b.bottom() + gap },
+                                  { b.right() + gap, y }, { b.left() - gap - w, y } };
+        QRectF best;
+        for (const QPointF &spot : spots)
+        {
+            QRectF r(spot, QSizeF(w, h));
+            r.moveLeft(qBound(view.left() + 2, r.left(), qMax(view.left() + 2, view.right() - w - 2)));
+            r.moveTop(qBound(view.top() + 2, r.top(), qMax(view.top() + 2, view.bottom() - h - 2)));
+            if (best.isNull())
+                best = r;
+            if (std::none_of(taken.cbegin(), taken.cend(), [&r](const QRectF &t) { return t.intersects(r); }))
+            {
+                best = r;
+                break;
+            }
+        }
+        taken << best;
+        painter->setPen(QPen(QColor(246, 247, 250, 170), 1.0));
+        painter->setBrush(QColor(18, 20, 26, 235));
+        painter->drawRoundedRect(best, 3, 3);
+        painter->setPen(QColor(238, 240, 244));
+        painter->drawText(best, Qt::AlignCenter, text);
+    }
+    painter->restore();
+
+    /* A light dragged, or the plot zoomed, paints only what it covers: what is
+       written here has moved too, so then all of it is drawn once more. */
+    places << taken;
+    if (places != m_pickPlaces)
+    {
+        m_pickPlaces = places;
+        QTimer::singleShot(0, viewport(), QOverload<>::of(&QWidget::update));
+    }
+}
+
+QList<quint32> MonitorGraphicsView::lightsInBand(const QRectF &band) const
+{
+    QList<quint32> out;
+    const MonitorProperties *props = m_doc->monitorProperties();
+    if (props == nullptr || band.isNull() || m_stageOnly)
+        return out;
+    for (auto it = m_fixtures.constBegin(); it != m_fixtures.constEnd(); ++it)
+        if (it.value() != nullptr && props->layer(props->fixtureLayer(it.key())).visible
+            && !Scenery::isCurtainFixture(m_doc->fixture(it.key()))
+            && it.value()->mapRectToScene(it.value()->iconRect()).intersects(band))
+            out << it.key();
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+QList<quint32> MonitorGraphicsView::lightsSelected(bool counted) const
+{
+    QList<quint32> out;
+    for (const MonitorFixtureItem *item : selectedFixtureItems())
+        out << item->fixtureID();
+    // A locked plot's click takes just the thing clicked (extendSelectionToGroups()).
+    if (!counted || m_layoutLocked || m_countedFixtures.isEmpty())
+        return out;
+    QSet<quint32> behind;
+    for (const QList<quint32> &fids : m_countedFixtures)
+        behind.unite(QSet<quint32>(fids.begin(), fids.end()));
+    for (quint32 g : groupsSelectedWhole())
+        for (QGraphicsItem *gi : itemsUnderGroup(g))
+            if (const auto *item = dynamic_cast<const MonitorFixtureItem *>(gi))
+                if (behind.contains(item->fixtureID()) && !out.contains(item->fixtureID()))
+                    out << item->fixtureID();
+    return out;
+}
+
+QList<quint32> MonitorGraphicsView::pickAfterClick(const QList<quint32> &before)
+{
+    const bool lasso = !m_lastBand.isNull();
+    QList<quint32> now = lightsSelected(!lasso);
+    QSet<quint32> has(now.begin(), now.end());
+    if (lasso)
+        for (quint32 fid : lightsInBand(m_lastBand))
+            if (!has.contains(fid))
+            {
+                has.insert(fid);
+                now << fid;
+            }
+    if (!m_pressAdds)
+        return now;
+
+    const QSet<quint32> was(m_pressLights.begin(), m_pressLights.end());
+    const QSet<quint32> picked(before.begin(), before.end());
+    QList<quint32> added;
+    bool allPicked = true;
+    for (quint32 fid : std::as_const(now))
+        if (!was.contains(fid))
+        {
+            added << fid;
+            allPicked = allPicked && picked.contains(fid);
+        }
+    QList<quint32> out;
+    if (!lasso && !added.isEmpty() && allPicked)
+    {
+        /* Picked already, by a lasso or a layer in the tree, and not selected
+           here: a click that adds or takes away takes it away. */
+        for (quint32 fid : before)
+            if (!added.contains(fid))
+                out << fid;
+        for (quint32 fid : std::as_const(added))
+            if (MonitorFixtureItem *item = m_fixtures.value(fid, nullptr))
+                item->setSelected(false);
+        return out;
+    }
+    for (quint32 fid : before)
+        if (!was.contains(fid) || has.contains(fid))
+            out << fid;
+    for (quint32 fid : std::as_const(added))
+        if (!picked.contains(fid))
+            out << fid;
+    return out;
 }
 
 void MonitorGraphicsView::setFocusGhost(bool on, const QVector3D &point, const QString &label)
@@ -10195,7 +10452,7 @@ void MonitorGraphicsView::centerOnGrid()
 void MonitorGraphicsView::scrollContentsBy(int dx, int dy)
 {
     QGraphicsView::scrollContentsBy(dx, dy);
-    if (m_showOrientationLabels)
+    if (m_showOrientationLabels || !m_picked.isEmpty())
         viewport()->update();
 }
 
@@ -10257,6 +10514,14 @@ void MonitorGraphicsView::mouseReleaseEvent(QMouseEvent *e)
         e->accept();
         return;
     }
+
+    /* A click, told last: what it picked is only known once the release has
+       selected it (Ctrl-click, a light on a locked layer, "click again"). */
+    bool clicked = false;
+    auto tell = qScopeGuard([this, &clicked, e]() {
+        if (clicked)
+            emit viewClicked(e);
+    });
 
     // Click again (see mousePressEvent): after the release has done all else.
     QGraphicsItem *pickOut = nullptr;
@@ -10325,7 +10590,7 @@ void MonitorGraphicsView::mouseReleaseEvent(QMouseEvent *e)
         return;
     }
 
-    emit viewClicked(e);
+    clicked = true;
 
     {
         const QSignalBlocker quiet(heldGrabber);
@@ -11126,6 +11391,21 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
             fixtures = place.looseFixtures;
             if (!fixtures.contains(id))
                 fixtures.prepend(id);
+        }
+        /* On the plot, one of the picked lights stands for all of them: a
+           lasso picks lights the plot can't select, behind a count or on a
+           locked layer. Taking them off the plot (above) stays with what is
+           selected. */
+        else if (!place.inList)
+        {
+            const QList<quint32> all = m_doc->programmerSelection();
+            if (all.contains(id) && all.size() > fixtures.size())
+            {
+                fixtures = all;
+                for (quint32 fid : all)
+                    if (!objects.contains(qMakePair(kind, fid)))
+                        objects << qMakePair(kind, fid);
+            }
         }
         ContextMenus::RigPlace rig = rigPlace(fixtures);
         rig.objects = objects;

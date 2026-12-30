@@ -330,8 +330,11 @@ void ShowTreeCopy_Test::severalCuesAtOnce()
     r = run("copy cue 1 to 1");
     QVERIFY(!r.ok && r.question.isEmpty());
     QCOMPARE(r.message, QString("That is the same cue."));
-    r = run("copy cue 1 thru 2 to 5");
+    r = run("copy cue 1 thru 2 to 3");
     QVERIFY2(r.message.startsWith("One cue at a time"), qPrintable(r.message));
+    // Numbers nothing has: new cues, from that one on.
+    QVERIFY(runs("copy cue 1 thru 2 to 7"));
+    QCOMPARE(inside("8"), inside("2"));
 }
 
 /* `copy cue 1 2` was, and is, for paste: no `to`, nothing written over. */
@@ -734,7 +737,7 @@ void ShowTreeCopy_Test::tabOffersWhatFits()
     st->addProduction("Spring");
     // This cue's own layers first, then the kinds of thing.
     QCOMPARE(next("copy"), QStringList({ "Towers", "Steps", "cue", "layer", "list", "production", "song", "times", "hit", "to",
-                                             "1", "2" }));
+                                             "before", "after", "1", "2" }));
     QVERIFY(m_cmd->offer("copy ", m_ctx).typeIn.isEmpty());         // what is copied is there
     // After a layer: some of its looks, where to, where from.
     QStringList n = next("copy Towers");
@@ -986,7 +989,7 @@ void ShowTreeCopy_Test::aLayerMovedToAnotherCue()
     QVERIFY(!run("move layer Cyc to 2 thru 3").ok);
     QVERIFY(!run("move layer Cyc colour to 2").ok);
     // The other move is as it was.
-    QVERIFY(runs("move 1 after 2"));
+    QVERIFY(runs("move 1 after 2 points"));
 }
 
 /* swap 1 3: each is where the other was, with all it had; the numbers and
@@ -1087,8 +1090,8 @@ void ShowTreeCopy_Test::dupWithAToIsCopy()
     QCOMPARE(inside("2"), QString("Towers: Blue"));
     QVERIFY(runs("dup to 5"));
     QCOMPARE(inside("5"), QString("Towers: Blue"));
-    // Alone it is what it was.
-    QVERIFY(runs("dup"));
+    // Alone: a copy right after it.
+    QVERIFY(runs("dup points"));
     QCOMPARE(m_doc->showTree()->cueList(m_ctx.list)->cues.count(), 4);
 }
 
@@ -1176,8 +1179,8 @@ void ShowTreeCopy_Test::tabOffersTheSecondRound()
     QVERIFY(n.contains("Steps") && n.contains("with") && !n.contains("Towers"));
     n = next("swap Towers Steps");
     QVERIFY(n.contains("list") && n.contains("1.0.1") && n.contains("2.0.1"));
-    QCOMPARE(next("dup"), QStringList({ "cue", "to" }));
-    QCOMPARE(next("dup cue 1.0.1"), QStringList({ "to" }));
+    QCOMPARE(next("dup"), QStringList({ "cue", "before", "after", "to", "1.0.1", "2.0.1" }));
+    QCOMPARE(next("dup cue 1.0.1").value(0), QString("to"));
 }
 
 QTEST_MAIN(ShowTreeCopy_Test)

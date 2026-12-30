@@ -277,12 +277,22 @@ void ShowTreeView::fitDock()
     for (int s : was)
         before += s;
     const int page = before > 0 ? int(qint64(was.at(2)) * total / before) : 0;
-    const int library = before > 0 ? int(qint64(was.at(0)) * total / before) : 0;
+    // Folded, its strip keeps its width whatever the window's is.
+    const int library = isLibraryFolded() ? was.at(0) : before > 0 ? int(qint64(was.at(0)) * total / before) : 0;
     QList<int> want = { total * 17 / 100, total * 23 / 100, 0, total * 60 / 100 };
     if (page >= kPageWants && !m_wb->bench->wantsRoom())
         want = { library, total - library - page, 0, page };
+    want = withLibraryWidth(want, libraryWidth(want));
     if (split->sizes() != want)
         split->setSizes(want);
+}
+
+/* The Library folded or opened while the Workbench is docked: so it is in the
+   split the page comes back to. */
+void ShowTreeView::dockedSizesFollowLibrary()
+{
+    if (isWorkbenchDocked() && !m_wb->sizes.isEmpty())
+        m_wb->sizes = withLibraryWidth(m_wb->sizes, libraryWidth(m_wb->sizes));
 }
 
 /* The other layers of cue @a cueId selected in the tree beside @a current. */

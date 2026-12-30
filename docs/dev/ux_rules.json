@@ -899,7 +899,7 @@
     "id": "UX-43",
     "theme": "Consistency across views",
     "title": "One selection everywhere",
-    "rule": "The plot, Workbench, Fixtures, Flash/Park/Highlight and the pad act on one selection, like an Eos magic sheet.",
+    "rule": "The plot, the rig view, the Show Tree, Workbench, Fixtures, Flash/Park/Highlight and the pad act on one selection, like an Eos magic sheet; the plot and the rig view mark it the same way.",
     "check": "test:selectionsync_test",
     "checks": [
       "test:selectionsync_test"

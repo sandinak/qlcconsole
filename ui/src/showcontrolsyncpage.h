@@ -92,7 +92,7 @@ signals:
     void sectionRequested(const QString &key);
     /** The Control surfaces hub asks for the Virtual Console tab. */
     void virtualConsoleRequested();
-    /** Settings, on @p page ("network": the web pages' own settings) */
+    /** Settings, on @p page ("webpages": the web pages' own settings) */
     void settingsRequested(const QString &page);
 
 protected:

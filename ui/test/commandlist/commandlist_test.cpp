@@ -309,8 +309,11 @@ void CommandList_Test::itSaysWhenNothingFits()
     QVERIFY2(!m_completer->note().contains("“45”") && m_completer->note().contains("0 to 100"),
              qPrintable(m_completer->note()));
     // Nor is a whole command.
-    m_line->setText("redo ");
+    m_line->setText("pwd ");
     QVERIFY2(m_completer->note().contains("Enter runs it"), qPrintable(m_completer->note()));
+    // Or it may go on: how many.
+    m_line->setText("redo ");
+    QVERIFY2(m_completer->note().contains("Enter alone: one"), qPrintable(m_completer->note()));
     // A question is AI Assist's.
     m_line->setText("? what is lit");
     QVERIFY(!m_completer->isOpen());

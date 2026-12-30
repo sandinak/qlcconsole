@@ -317,7 +317,8 @@ public:
     }
     bool beneath() const { return m_beneath; }
 
-    /** Highlight from an external source (e.g. Programming tab selection). */
+    /** Picked: one of the programmer's lights, wherever they were picked
+     *  (drawn as PickMark in Design, orange in Operate). */
     void setHighlighted(bool h) { m_highlighted = h; update(); }
     /** Q201: a likely miss the selection chip offers to add (blue). */
     void setHinted(bool h) { if (m_hinted != h) { m_hinted = h; update(); } }

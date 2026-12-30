@@ -75,7 +75,7 @@ public:
         Kind kind = Cue;
         quint32 cueId = 0xFFFFFFFF;     //!< invalid for a Section
         QString section;                //!< "1 — Everybody Scream"; the section it is in
-        QString number;                 //!< "1.0.2", a sub-cue's "4.1"; a Section's title is in @a name
+        QString number;                 //!< "1.0.2", a sub-cue's "4.S1"; a Section's title is in @a name
         QString name;
         QString fadeIn;                 //!< "2s"
         QString fadeOut;

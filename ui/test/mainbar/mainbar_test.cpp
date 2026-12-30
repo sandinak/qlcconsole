@@ -1764,7 +1764,7 @@ void MainBar_Test::theFootersNextIsStatusOnly()
     QCOMPARE(sc->standbyStep(list), 1);
     QCOMPARE(sc->standbySubCue(list), 1);
     m_app->slotUpdateStandby();
-    QVERIFY2(footer->text().startsWith(QString("Next: 2.2 — Inner 2")), qPrintable(footer->text()));
+    QVERIFY2(footer->text().startsWith(QString("Next: 2.S2 — Inner 2")), qPrintable(footer->text()));
 
     // GO (⌘↩) plays it; a click on the footer brings Run forward.
     m_app->m_cueGoAction->trigger();

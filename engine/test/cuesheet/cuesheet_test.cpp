@@ -301,7 +301,7 @@ void CueSheet_Test::subCuesHitsAndTimes()
     for (const CueSheet::Row &r : b.rows)
         if (r.kind != CueSheet::Row::Section)
             numbers << r.number;
-    QCOMPARE(numbers, QStringList({ "0.0.1", "0.0.2", "1.0.1", "1.0.1.1", "1.0.2" }));
+    QCOMPARE(numbers, QStringList({ "0.0.1", "0.0.2", "1.0.1", "1.0.1.S1", "1.0.2" }));
 
     const CueSheet::Row *skip = nullptr, *sr = nullptr, *flash = nullptr;
     for (const CueSheet::Row &r : b.rows)

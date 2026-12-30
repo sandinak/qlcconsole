@@ -18,7 +18,7 @@
 */
 
 /* Sub-cue <-> main cue (0.4): Make Main Cues (was Make Inline Cue) turns
-   sub-cues 4.2, 4.3 into cues of the list after cue 4 (only the selected
+   sub-cues 4.S2, 4.S3 into cues of the list after cue 4 (only the selected
    ones), and Make Sub-cue turns cue 4.5 into the last sub-cue of cue 4 (the
    tree: the 2nd..Nth selected cues under the first). What is on stage at
    every step stays the same:
@@ -288,10 +288,10 @@ QString placeNumber(const CueList &list, int afterIndex, const QString &want, Nu
                     const QStringList &taken, bool isSubList, const QString &parentNumber)
 {
     auto shown = [&](int i) { return cueNumberAt(list, i, parentNumber); };
-    const QString full = isSubList ? parentNumber + QLatin1Char('.') + want : want;
+    const QString full = isSubList ? subCueNumber(parentNumber, want) : want;
     const QString prev = afterIndex >= 0 ? shown(afterIndex) : QString();
     const QString next = afterIndex + 1 < list.cues.count() ? shown(afterIndex + 1) : QString();
-    bool used = taken.contains(full);
+    bool used = std::any_of(taken.begin(), taken.end(), [&full](const QString &t) { return compareCueNumbers(t, full) == 0; });
     for (int i = 0; i < list.cues.count() && !used; ++i)
         used = compareCueNumbers(shown(i), full) == 0;
     if (isCueNumber(want) && !used && (prev.isEmpty() || compareCueNumbers(prev, full) < 0)
@@ -486,7 +486,7 @@ bool ShowTreeController::makeInlineCues(const QList<quint32> &subCueIds, QString
     {
         quint32 up = invalidId();
         if (!isSubCue(id, &up))
-            return no(tr("Only a sub-cue can become an inline cue: select sub-cues (4.1, 4.2…)."));
+            return no(tr("Only a sub-cue can become an inline cue: select sub-cues (4.S1, 4.S2…)."));
         if (parent != invalidId() && up != parent)
             return no(tr("Select sub-cues of one cue."));
         parent = up;
@@ -599,7 +599,7 @@ bool ShowTreeController::makeInlineCues(const QList<quint32> &subCueIds, QString
                 c.includes << before;
             if (!c.skip)
                 before = c.id;
-            const QString want = numbers.at(k);
+            const QString want = plainCueNumber(numbers.at(k));
             c.number = placeNumber(*list, at - 1, want, pr.numbering, takenNumbers(ps, *list), false, QString());
             if (c.number != want)
                 renumbered << tr("%1 is numbered %2 here, as + Cue would (%1 is taken or out of order)").arg(want, c.number);
@@ -785,6 +785,7 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
     QStringList numbersBefore, renumbered;
     for (int i : at)
         numbersBefore << cueNumber(*list, i);
+    const quint32 firstId = list->cues.at(at.first()).id;
     QList<quint32> moved;
     QStringList cameAlong;
     QStringList untimed;            // had a Called at time (Rehearse's): a sub-cue has none
@@ -849,7 +850,7 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
                                           pr.numbering, QStringList(), true, pn);
             sub.number = n;
             if (suffix.isEmpty() || n != suffix)
-                renumbered << tr("%1 is %2.%3").arg(cNumber, pn, n);
+                renumbered << tr("%1 is %2").arg(cNumber, subCueNumber(pn, n));
             S->cues << sub;
             moved << cid;
             // Its own sub-cues come along, after it, as they were reached
@@ -868,11 +869,11 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
                         t.follow = true;
                         t.wait = 0;
                     }
-                    const QString ts2 = tn.startsWith(pn + QLatin1Char('.')) ? tn.mid(pn.length() + 1) : QString();
+                    const QString ts2 = tn.startsWith(pn + QLatin1Char('.')) ? plainCueNumber(tn).mid(pn.length() + 1) : QString();
                     t.number = placeNumber(*S, int(S->cues.count()) - 1, ts2.isEmpty() ? QStringLiteral("x") : ts2,
                                            pr.numbering, QStringList(), true, pn);
                     if (ts2.isEmpty() || t.number != ts2)
-                        renumbered << tr("%1 is %2.%3").arg(tn, pn, t.number);
+                        renumbered << tr("%1 is %2").arg(tn, subCueNumber(pn, t.number));
                     S->cues << t;
                     moved << t.id;
                     cameAlong << tn;
@@ -907,8 +908,13 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
 
     if (message != nullptr)
     {
+        auto numberOf = [this](quint32 id) {
+            const CueList *l = listOfCue(id);
+            return l == nullptr ? QString() : cueNumber(*l, l->indexOf(id));
+        };
         QString text = at.count() == 1
-                       ? tr("%1 is a sub-cue of %2 now: Sub GO plays it.").arg(numbersBefore.first(), pNumber)
+                       ? tr("%1 is a sub-cue of %2 now, %3: Sub GO plays it.")
+                             .arg(numbersBefore.first(), pNumber, numberOf(firstId))
                        : tr("%1 are sub-cues of %2 now: Sub GO steps through them.").arg(listJoin(numbersBefore), pNumber);
         if (!cameAlong.isEmpty())
             text += QLatin1Char(' ') + tr("Its sub-cues came along after it.");

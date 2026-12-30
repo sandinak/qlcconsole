@@ -48,7 +48,7 @@ public:
     {
         bool go = true;                 //!< GO; false: standby
         quint32 cueId = 0xFFFFFFFF;
-        QString number;                 //!< "1.0.2", a sub-cue's "4.1"
+        QString number;                 //!< "1.0.2", a sub-cue's "4.S1"
         QString name;
         QString note;
         int offset = 0;                 //!< where in the script text

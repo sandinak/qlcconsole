@@ -194,12 +194,15 @@ private:
     QHash<quint32, quint32> m_outsideMain;
 
     /************************************************************************
-     * Sub-cues (P6, §3C, D9, D25): a cue's sub-cues 4.1, 4.2... are a list of
+     * Sub-cues (P6, §3C, D9, D25): a cue's sub-cues 4.S1, 4.S2... are a list of
      * their own (CueList::subOf), so every cue operation works on them
      ************************************************************************/
 public:
     /** Cue @a cueId's list of sub-cues (invalid: it has none). */
     quint32 subCueList(quint32 cueId) const;
+    /** The cues of @a list in order, each with its sub-cues right after it:
+     *  how a flat list of cues shows them. */
+    QList<quint32> cuesWithSubCues(const ShowTree::CueList &list) const;
     /** Whether @a cueId is a sub-cue; @a parentCue: its cue. */
     bool isSubCue(quint32 cueId, quint32 *parentCue = nullptr) const;
     /** A new sub-cue of cue @a cueId after sub-cue @a afterId (invalid: at
@@ -211,7 +214,7 @@ public:
     /** A sub-cue's advance: Auto-follow @a wait ms after the one before has
      *  faded in, or (false) on Sub GO. One undo step. */
     bool setSubCueFollow(quint32 subCueId, bool follow, uint wait);
-    /** A cue's sub-cues "At the end" (0.7): Loop to .1 (@a loop) or Stop.
+    /** A cue's sub-cues "At the end" (0.7): Loop to S1 (@a loop) or Stop.
      *  @a cueId is the cue or any of its sub-cues. One undo step; false when
      *  it has no sub-cues or nothing changed. */
     bool setSubCueLoop(quint32 cueId, bool loop);
@@ -241,9 +244,9 @@ public:
      *  Returns how many cues were looked at. */
     int migrateSubCues();
     /** The cue's number as show control reads it: its own, else its
-     *  position; a sub-cue's "4.1" (its cue's and its own). */
+     *  position; a sub-cue's "4.S1" (its cue's and its own). */
     QString cueNumber(const ShowTree::CueList &list, int index) const;
-    /** The full numbers of the sub-cues of @a list's cues ("4.1", "4.2"):
+    /** The full numbers of the sub-cues of @a list's cues ("4.S1", "4.2"):
      *  taken, so a new cue never gets one (D23). In @a ps. */
     static QStringList takenNumbers(const QList<ShowTree::Production> &ps, const ShowTree::CueList &list);
     /** How many of @a listId's cues have sub-cues. */
@@ -537,29 +540,61 @@ public:
      * numbering"): a list's order is its cues' number order.
      **********************************************************************/
     /** Whether cue @a cueId may be numbered @a number: digits and dots, not
-     *  another cue's in its list, and not a sub-cue's ("4.1" is sub-cue 1
-     *  of cue 4) -- nor may its own sub-cues land on a cue's number. */
+     *  another cue's in its list, and not a sub-cue's ("4.1" is sub-cue 4.S1
+     *  under cue 4) -- nor may its own sub-cues land on a cue's number. */
     bool checkCueNumber(quint32 cueId, const QString &number, QString *why = nullptr) const;
-    /** The numbers cues @a cueIds (one list) get when dragged, as a block in
-     *  their order, before (or @a after) cue @a anchorCueId: each in turn
-     *  numbered between its new neighbours by numberBetween(). Empty when
-     *  refused (@a why: no number fits -- Renumber this level -- or the
-     *  drop changes nothing). */
+    /** The number to save for cue @a cueId when @a typed is what a person
+     *  gave it: a sub-cue keeps its own part, 5, of S5, 4.S5 or 4.5. */
+    QString ownNumber(quint32 cueId, const QString &typed) const;
+    /** Cues put in between others -- copied, pasted, duplicated, moved --
+     *  take the numbers right after the cue they follow. How, where those
+     *  are taken: */
+    enum InsertNumbers
+    {
+        PointNumbers,           //!< no other cue changes: point cues, 1.3.1.5 (D23, as + Cue)
+        MakeRoom                //!< the cues after them move up, each only as far as it must
+    };
+    struct Renumbered
+    {
+        quint32 cue;
+        QString from;           //!< as show control knows it ("4", "4.S1")
+        QString to;
+    };
+    /** What putting cues in does to the numbers. */
+    struct Insertion
+    {
+        QStringList numbers;        //!< those the cues put in get, in their order; empty: refused
+        /** The other cues that get another number (MakeRoom), in list order.
+         *  They stay in their song and part; their point cues, sub-cues and
+         *  everything that points at them follow. */
+        QList<Renumbered> others;
+        QStringList points;         //!< with others: what @a numbers would be under PointNumbers (empty: none fits)
+    };
+    /** What moving cues @a cueIds (one list), as a block in their order,
+     *  before (or @a after) cue @a anchorCueId does: nothing is changed.
+     *  Empty when refused (@a why: no number fits -- Renumber this level --
+     *  or the move changes nothing). */
+    Insertion moveInsertion(const QList<quint32> &cueIds, quint32 anchorCueId, bool after, InsertNumbers how,
+                            QString *why = nullptr) const;
+    /** The same of @a count copies put in there (pasteCues()). */
+    Insertion pasteInsertion(int count, quint32 anchorCueId, bool after, InsertNumbers how,
+                             QString *why = nullptr) const;
+    /** Both in @a productions, not the show's. */
+    static Insertion moveInsertionIn(QList<ShowTree::Production> productions, const QList<quint32> &cueIds,
+                                     quint32 anchorCueId, bool after, InsertNumbers how, QString *why = nullptr);
+    static Insertion pasteInsertionIn(QList<ShowTree::Production> productions, int count, quint32 anchorCueId, bool after,
+                                      InsertNumbers how, QString *why = nullptr);
+    /** The numbers moveCues() gives them: moveInsertion() with PointNumbers. */
     QStringList moveNumbers(const QList<quint32> &cueIds, quint32 anchorCueId, bool after,
                             QString *why = nullptr) const;
     /** Move and renumber them so (one undo step, "Move cue"). A Looks
      *  section's looks just move: they have no numbers to keep in order. */
-    bool moveCues(const QList<quint32> &cueIds, quint32 anchorCueId, bool after, QString *why = nullptr);
+    bool moveCues(const QList<quint32> &cueIds, quint32 anchorCueId, bool after, QString *why = nullptr,
+                  InsertNumbers how = PointNumbers, Insertion *done = nullptr);
     /** The same on @a productions, not the show's: what such a move gives. */
     static bool moveCuesIn(QList<ShowTree::Production> &productions, const QList<quint32> &cueIds,
-                           quint32 anchorCueId, bool after);
+                           quint32 anchorCueId, bool after, InsertNumbers how = PointNumbers);
 
-    struct Renumbered
-    {
-        quint32 cue;
-        QString from;           //!< as show control knows it ("4", "4.1")
-        QString to;
-    };
     /** Renumber this level: the cues at cue @a cueId's level (its number's
      *  part count and everything before the last part the same) become
      *  @a start, @a start + @a step... in list order, in the last place;
@@ -592,6 +627,10 @@ private:
     /** Run @a op (a move or renumber in cue @a cueId's list) keeping what
      *  show control has LOADed on the list's chaser on the same cue. */
     bool keepingStandby(quint32 cueId, const std::function<bool()> &op);
+    /** Put @a cues in @a list (one of @a ps) at index @a at and number them;
+     *  @a before: they go before the cue there, else after the one before it. */
+    static bool insertCues(QList<ShowTree::Production> &ps, ShowTree::CueList *list, const QList<ShowTree::Cue> &cues,
+                           int at, bool before, InsertNumbers how, Insertion *done, QString *why);
 
     /************************************************************************
      * Song sections and the numbering scheme (Q190)
@@ -1217,14 +1256,16 @@ public:
      *  @a songHit says so. */
     quint32 duplicateCue(quint32 cueId, bool *songHit = nullptr);
     /** Paste copies of cues @a cueIds (any list, in the order given) as a
-     *  run right after cue @a afterCueId, each numbered per D23 after the
-     *  one before (never renumbering others): their own layers (the same
+     *  run right after (@a after false: before) cue @a anchorCueId, numbered
+     *  for that place as @a how says (@a done: what that did to the
+     *  numbers): their own layers (the same
      *  targets, so they track as any cue's own), looks, mode, timing, note,
      *  name and overlap; includes only within the same list; never the
      *  base flag. One undo step. The new cue ids (empty: nothing pasted).
      *  Songs off (songPlaces()): a song's hit is pasted as a hit of its
      *  list, counted in @a songHits. */
-    QList<quint32> pasteCues(const QList<quint32> &cueIds, quint32 afterCueId, int *songHits = nullptr);
+    QList<quint32> pasteCues(const QList<quint32> &cueIds, quint32 anchorCueId, int *songHits = nullptr,
+                             bool after = true, InsertNumbers how = PointNumbers, Insertion *done = nullptr);
     /** Copies of cues @a cueIds, as pasteCues() makes them, at the end of
      *  song @a song of list @a listId, numbered in that song; of the list
      *  when @a song is none (first < 0). The new cue ids. */
@@ -1646,7 +1687,7 @@ public:
 
     /* A cue's hits are numbered (ShowTree::Cue::hitNo): "1.1.2.H1" is hit 1
        of cue 1.1.2, "H1" the same said where the cue is known. The H keeps
-       it apart from sub-cue 1.1.2.1. A number stays its hit's; a hit moved
+       it apart from sub-cue 1.1.2.S1. A number stays its hit's; a hit moved
        to another cue takes the next one there. */
 
     /** "H1"; empty for a hit that is not a cue's (it goes by its name). */
@@ -2282,10 +2323,10 @@ private:
     quint32 cloneOneOff(quint32 paletteId, QHash<quint32, quint32> &made);
     /** New ids for copied layers, their parents following. */
     void freshLayerIds(QList<ShowTree::Layer> &layers);
-    /** pasteCues() into list @a destId after @a afterCueId (invalid: into an
-     *  empty list); @a inSong: numbered to stay in the song of the cue before. */
-    QList<quint32> pasteCuesAfter(const QList<quint32> &cueIds, quint32 destId, quint32 afterCueId, bool inSong,
-                                  int *songHits);
+    /** pasteCues() into list @a destId by cue @a anchorCueId (invalid: into
+     *  an empty list). */
+    QList<quint32> pasteCuesInto(const QList<quint32> &cueIds, quint32 destId, quint32 anchorCueId, bool after,
+                                 InsertNumbers how, Insertion *done, int *songHits);
     Function *plainCopy(quint32 fid, QList<quint32> *made, int depth);
 
     QSet<quint32> m_generatedScenes;

@@ -39,6 +39,7 @@
 #include <QToolButton>
 #include <QIcon>
 #include <QPointer>
+#include <utility>
 #include <algorithm>
 #include <functional>
 
@@ -293,12 +294,21 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
         };
         host.workbenchLent = [this]() { return isWorkbenchLent(); };
         host.showPalette = [this](quint32 id) { revealPalette(id); };
+        host.list = [this]() -> QAbstractItemView * {
+            // What the section shows: its list, or what the search found.
+            QAbstractItemView *const lists[] = { m_paletteTree, m_effectsList, m_outline, m_searchResults };
+            for (QAbstractItemView *list : lists)
+                if (list != nullptr && list->isVisible())
+                    return list;
+            return nullptr;
+        };
         m_commandBar = new BuildCommandBar(m_doc, host, this);
         root->addWidget(m_commandBar);
         // : in the scenes list goes to the line, as : in the Show Tree's tree.
         QShortcut *colon = new QShortcut(QKeySequence(QStringLiteral(":")), m_outline);
         colon->setContext(Qt::WidgetShortcut);
         connect(colon, &QShortcut::activated, m_commandBar, &BuildCommandBar::focusLine);
+        m_commandBar->takeLetters(m_outline);
         // A click on a palette, an effect, a group or a light goes into a half-typed line (UX-92).
         CommandClicks *clicks = m_commandBar->clicks();
         clicks->watch(m_paletteTree, [this](const QTreeWidgetItem *item) {
@@ -420,6 +430,15 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
     connect(findSc, &QShortcut::activated, this, [this]() {
         m_buildSearch->setFocus(Qt::ShortcutFocusReason);
         m_buildSearch->selectAll();
+    });
+
+    // ⇧⌘L: the Library under the lists folded away, as beside the Show Tree.
+    QShortcut *librarySc = new QShortcut(ShowTreeView::libraryFoldKey(), this);
+    librarySc->setObjectName(QStringLiteral("buildLibraryFoldKey"));
+    librarySc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(librarySc, &QShortcut::activated, this, [this]() {
+        if (ShowTreeView *tree = ShowTreeView::instance(); tree != nullptr && m_libraryLent)
+            tree->toggleLibrary();
     });
 
     // ⌘Z / ⇧⌘Z: the one shared history (the Show Tree's, the palette
@@ -2482,8 +2501,32 @@ bool ProgrammingManager::borrowLibrary()
                             : tr("Return: add to “%1”").arg(f->name());
     };
     host.showHint = [this](const QString &text) { m_outlineHint->setText(text); };
+    // Folded, it is a line at the bottom and the lists over it have the rest.
+    host.folded = [this](bool on, int height) {
+        QWidget *source = m_libraryHolder->parentWidget();
+        const QList<int> now = m_navSplit->sizes();
+        const bool was = source->maximumHeight() != QWIDGETSIZE_MAX;
+        source->setMaximumHeight(on ? height : QWIDGETSIZE_MAX);
+        m_navSplit->handle(1)->setEnabled(!on);
+        m_navSplit->handle(1)->setCursor(on ? Qt::ArrowCursor : Qt::SplitVCursor);
+        const int total = now.value(0) + now.value(1);
+        if (on && !was && total > height)
+        {
+            m_navSizes = now;
+            m_navSplit->setSizes({ total - height, height });
+        }
+        else if (!on && was)        // opened again; folded since the start: the usual shares
+            m_navSplit->setSizes(m_navSizes.isEmpty() ? QList<int> { total * 3 / 5, total * 2 / 5 }
+                                                      : std::exchange(m_navSizes, {}));
+    };
+    host.focusBack = [this]() { m_sectionStack->currentWidget()->setFocus(Qt::OtherFocusReason); };
     host.released = [this]() {
         m_libraryLent = false;
+        m_libraryHolder->parentWidget()->setMaximumHeight(QWIDGETSIZE_MAX);
+        m_navSplit->handle(1)->setEnabled(true);
+        m_navSplit->handle(1)->setCursor(Qt::SplitVCursor);
+        if (!m_navSizes.isEmpty())
+            m_navSplit->setSizes(std::exchange(m_navSizes, {}));
         m_libraryHolder->hide();
         m_fixGroupPane->show();
     };

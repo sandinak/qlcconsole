@@ -49,15 +49,31 @@ private slots:
     void whatIsDoneThereStaysThere();
     void aNewNameShowsAtOnce();
     void theLineKeepsItsRoom();
+    void itFitsItsWindow();
     void itIsReadOut();
     void aRowClickedIntoACd();
     /** "copy to X" copies the row clicked; a row clicked is where a copy goes. */
     void aCopyFromTheRowClicked();
+    /** ⌘V and ⌘D with a cue right after: which of them gives way is asked. */
+    void aPasteAsksWhenOthersMustMove();
+    void theRoomDialog();
+    /** `copy … after …`: y, n and Esc; and a dash for thru. */
+    void theLineAsksTheSame();
     /** `.` and `open` open the row, one level; `close` folds it. */
     void openShowsWhatIsBelow();
     /** A cue's layers, in the tree and on its page: for that cue only. */
     void openShowsACuesLayers();
+    void whatIsGoneToIsInTheMiddle();
     void openAfterStopAllPlaysNothing();
+    /** Typed or with ⌫: the same question, and no changes nothing. */
+    void aDeleteInOperateAsks();
+    /** An answer that has the line for it puts it in; Esc brings back what
+     *  was typed. */
+    void theLineMeantIsPutIn();
+    /** Several lines pasted: in order, one Undo, up to one that fails or asks. */
+    void severalLinesPasted();
+    void aPastedLineThatFails();
+    void aPastedLineThatAsks();
     void shots();
 
 private:
@@ -66,10 +82,13 @@ private:
     void click(QTreeWidgetItem *item, Qt::KeyboardModifiers mods = Qt::NoModifier);
     /** The line, typed and entered; what it said. */
     QString run(const QString &line);
+    QString said() const;
     /** What the prompt reads, and the kind of row that is selected. */
     QString prompt() const;
     int kind() const;
     quint32 cue(const QString &number) const;
+    /** The cues of Set 1 whose number starts with @a part: "1.0.1 Door opens, …". */
+    QString cues(const QString &part) const;
 
 private:
     Doc *m_doc = nullptr;

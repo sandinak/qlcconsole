@@ -90,7 +90,7 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
     m_startWeb = new QPushButton(tr("Start Web Access"), box);
     m_startWeb->setObjectName(QStringLiteral("crewStartWeb"));
     m_startWeb->setToolTip(tr("Start web access, reachable from the show network, so the crew's phones can "
-                              "open their page (the same switches as Settings ▸ Network)."));
+                              "open their page (the same switches as Settings ▸ Web Pages)."));
     m_print = new QPushButton(tr("Print Sheets…"), box);
     m_print->setObjectName(QStringLiteral("crewPrintQr"));
     m_print->setToolTip(tr("A page for each phone user, crew and spotters: their QR and PIN, what they do and the "
@@ -558,7 +558,7 @@ void CrewSettingsPage::refreshStatus()
         // Set but not here (another computer, a cable out), or overlapping the show network: plainly, and no QR.
         lines << QStringLiteral("<span style=\"%1\">%2 %3</span>")
                      .arg(QString::fromLatin1(kRed), web->crewNetworkSentence().toHtmlEscaped(),
-                          tr("Pick another network in Settings ▸ Network."));
+                          tr("Pick another network in Settings ▸ Web Pages."));
     else if (web != nullptr && !web->crewNetwork().isEmpty())
         lines << web->crewNetworkSentence().toHtmlEscaped();
     if (web != nullptr && web->crewNetworkUnusable())

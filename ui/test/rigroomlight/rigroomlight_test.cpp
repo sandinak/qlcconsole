@@ -73,6 +73,17 @@ QString colourText(const QColor &c)
     return QStringLiteral("(%1,%2,%3,a%4)").arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha());
 }
 
+/* In Operate a selection looks as it did before 0.7: an edge, the mint and a
+   name each. While designing it is outlined and named once (PickMark). */
+class InOperate
+{
+public:
+    explicit InOperate(Doc *doc) : m_doc(doc) { m_doc->setMode(Doc::Operate); }
+    ~InOperate() { m_doc->setMode(Doc::Design); }
+private:
+    Doc *m_doc;
+};
+
 double luma(const QColor &c)
 {
     return c.red() * 0.30 + c.green() * 0.59 + c.blue() * 0.11;
@@ -385,6 +396,7 @@ void RigRoomLight_Test::aSelectedFixtureKeepsItsEdge()
     v.setPlane(StructureStudioView::Angled);
     v.setLiveValues(true);
     v.reload();
+    const InOperate operate(doc);
     v.setHighlight({ strip->id() });
 
     // At House: the selection's bright edge.
@@ -679,13 +691,16 @@ void RigRoomLight_Test::blackoutDrawsNoColour_data()
 {
     QTest::addColumn<int>("view");
     QTest::addColumn<bool>("selectAll");
+    QTest::addColumn<bool>("operate");
     const struct { const char *name; int view; } views[] = {
         { "top", ViewTop }, { "front", ViewFront }, { "side", ViewSide }, { "back", ViewBack },
         { "45 overview", ViewOverview }, { "45 above", ViewAbove } };
     for (const auto &v : views)
     {
-        QTest::newRow(qPrintable(QStringLiteral("%1, nothing selected").arg(v.name))) << v.view << false;
-        QTest::newRow(qPrintable(QStringLiteral("%1, whole rig selected").arg(v.name))) << v.view << true;
+        QTest::newRow(qPrintable(QStringLiteral("%1, nothing selected").arg(v.name))) << v.view << false << false;
+        QTest::newRow(qPrintable(QStringLiteral("%1, whole rig selected").arg(v.name))) << v.view << true << false;
+        QTest::newRow(qPrintable(QStringLiteral("%1, whole rig selected, Operate").arg(v.name)))
+            << v.view << true << true;
     }
 }
 
@@ -693,8 +708,10 @@ void RigRoomLight_Test::blackoutDrawsNoColour()
 {
     QFETCH(int, view);
     QFETCH(bool, selectAll);
+    QFETCH(bool, operate);
     loadStageShow();
     Doc *doc = m_app->doc();
+    QScopedPointer<InOperate> run(operate ? new InOperate(doc) : nullptr);
     for (Fixture *fx : doc->fixtures())
         fx->setOwnChannelValues(QByteArray(int(fx->channels()), 0));   // nothing playing
     // Heads where the output puts them, not on their way: one frame is one picture.
@@ -717,7 +734,9 @@ void RigRoomLight_Test::blackoutDrawsNoColour()
     v.reload();
     settle(30);
     v.m_overlapAge.invalidate();
-    const QImage img = v.grab().toImage().convertToFormat(QImage::Format_ARGB32);
+    QImage img = v.grab().toImage().convertToFormat(QImage::Format_ARGB32);
+    if (operate)
+        QPainter(&img).fillRect(QRect(0, img.height() - 80, 240, 80), Qt::black);   // the green LIVE tag
 
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
     const QString tag = QString(QTest::currentDataTag()).replace(QLatin1Char(' '), QLatin1Char('-'))
@@ -816,6 +835,7 @@ void RigRoomLight_Test::selectedNamesNeverOverlap()
 {
     loadStageShow();
     Doc *doc = m_app->doc();
+    const InOperate operate(doc);
     for (Fixture *fx : doc->fixtures())
         fx->setOwnChannelValues(QByteArray(int(fx->channels()), 0));
     for (int view : { int(ViewOverview), int(ViewAbove), int(ViewFront), int(ViewTop) })
@@ -962,6 +982,10 @@ void RigRoomLight_Test::aSelectedNameIsLargeAndBesideItsLight()
             all << fx->id();
         v.setHighlight(all);
         shot(v.grab(), QStringLiteral("%1-all").arg(view));
+        // While designing, one name for the lot of them.
+        QCOMPARE(v.drawnNameLabels().size(), 1);
+        const InOperate operate(doc);
+        shot(v.grab(), QStringLiteral("%1-all-operate").arg(view));
         QVERIFY2(v.drawnNameLabels().size() >= 20,
                  qPrintable(where + QStringLiteral("%1 of %2").arg(v.drawnNameLabels().size()).arg(all.size())));
         qInfo().noquote() << where << v.drawnNameLabels().size() << "names of" << all.size();
@@ -972,6 +996,7 @@ void RigRoomLight_Test::aboveDimTheClashAndTheSelectionAreAsBefore()
 {
     loadStageShow();
     Doc *doc = m_app->doc();
+    const InOperate operate(doc);
     for (Fixture *fx : doc->fixtures())
         fx->setOwnChannelValues(QByteArray(int(fx->channels()), 0));
     const bool moveSpeed = StructureStudioView::moveSpeed();
@@ -1057,6 +1082,83 @@ void RigRoomLight_Test::aboveDimTheClashAndTheSelectionAreAsBefore()
     }
 }
 
+/* The owner's pick of 2026-12-29: a picked light has a white outline and its
+   group's name once, "design only, on screen only", and is itself left as lit. */
+void RigRoomLight_Test::aPickIsOutlinedAndNotTinted()
+{
+    loadStageShow();
+    Doc *doc = m_app->doc();
+    for (Fixture *fx : doc->fixtures())
+        fx->setOwnChannelValues(QByteArray(int(fx->channels()), 0));
+    const bool moveSpeed = StructureStudioView::moveSpeed();
+    StructureStudioView::setMoveSpeed(false);
+    auto restoreMoveSpeed = qScopeGuard([moveSpeed]() { StructureStudioView::setMoveSpeed(moveSpeed); });
+
+    quint32 strip = Fixture::invalidId();
+    for (Fixture *fx : doc->fixtures())
+        if (fx->name() == QLatin1String("DS1 #1"))
+            strip = fx->id();
+    QVERIFY(strip != Fixture::invalidId());
+
+    for (int view : { int(ViewOverview), int(ViewFront), int(ViewTop) })
+        for (double room : { 1.0, 0.62, 0.30, 0.0 })
+        {
+            const QString where = QStringLiteral("view %1, room %2: ").arg(view).arg(room);
+            StructureStudioView v(doc, StructureStudioView::StageKind, 0);
+            v.setLocked(true);
+            v.setLiveValues(true);
+            setStageView(v, view);
+            v.setAmbient(room);
+            v.resize(1280, 800);
+            v.reload();
+            settle(30);
+            /* The faces and edges it is drawn with, in order. */
+            auto painted = [&v, strip]() {
+                QImage canvas(8, 8, QImage::Format_ARGB32);
+                QPainter p(&canvas);
+                v.m_ops.clear();
+                v.m_collecting = true;
+                v.drawOneFixture(p, strip, false);
+                v.m_collecting = false;
+                QStringList out;
+                for (const auto &o : v.m_ops)
+                    out << colourText(o.fill) + colourText(o.pen) + QString::number(o.penWidth);
+                v.m_ops.clear();
+                return out;
+            };
+            // White as the outline's: only ever a few pixels of a rig that is off.
+            auto white = [&v, strip](const QImage &img) {
+                int n = 0;
+                const QRectF box = (v.m_plane == StructureStudioView::Angled ? drawnBox(v, strip) : screenBox(v, strip))
+                                       .adjusted(-8, -8, 8, 8);
+                for (int y = qMax(0, int(box.top())); y <= qMin(img.height() - 1, int(box.bottom())); ++y)
+                    for (int x = qMax(0, int(box.left())); x <= qMin(img.width() - 1, int(box.right())); ++x)
+                        n += luma(img.pixelColor(x, y)) > 225.0 ? 1 : 0;
+                return n;
+            };
+            v.setHighlight({});
+            const int whiteBefore = white(v.grab().toImage());
+            const QStringList before = painted();
+            v.setHighlight({ strip });
+            const int whitePicked = white(v.grab().toImage());
+            if (view == ViewOverview)       // the flat views paint as they go
+            {
+                QVERIFY(!before.isEmpty());
+                QCOMPARE(painted(), before);
+            }
+            QVERIFY2(whitePicked > whiteBefore + 60,
+                     qPrintable(where + QStringLiteral("%1 white pixels, %2 with it picked").arg(whiteBefore).arg(whitePicked)));
+            QCOMPARE(v.drawnNameLabels().size(), 1);
+
+            // In a run, and in the small picture beside a cue: no outline.
+            v.m_decorations = false;
+            QVERIFY(!v.picksMarked());
+            v.m_decorations = true;
+            const InOperate operate(doc);
+            QVERIFY(!v.picksMarked());
+        }
+}
+
 /* Q260, on the pixels: Rig Overview, Room = Blackout, a clashing pair and a
    strip selected. No clash red and no selection edge around them; at Dim and
    above both are drawn. The selection edge is measured as the light-grey
@@ -1066,6 +1168,7 @@ void RigRoomLight_Test::aBlackoutHasNoClashRedAndNoSelectionEdge()
 {
     loadStageShow();
     Doc *doc = m_app->doc();
+    const InOperate operate(doc);
     for (Fixture *fx : doc->fixtures())
         fx->setOwnChannelValues(QByteArray(int(fx->channels()), 0));
     const bool moveSpeed = StructureStudioView::moveSpeed();

@@ -1106,6 +1106,8 @@ QString ControlMap::targetName(const Target &target) const
             if (c == nullptr || l == nullptr)
                 break;
             const QString number = st->cueNumber(*l, l->indexOf(target.id));
+            if (l->isSubCues() && st->listOfCue(l->subOf) != nullptr)
+                l = st->listOfCue(l->subOf);        // a sub-cue: its cue's list
             return c->name.isEmpty() ? tr("Cue %1 of %2").arg(number, l->name)
                                      : tr("Cue %1 %2 of %3").arg(number, c->name, l->name);
         }

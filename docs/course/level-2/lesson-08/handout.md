@@ -19,11 +19,12 @@ do with the mouse, and every line is one step that `undo` takes back.
 
 | Do | How |
 |---|---|
-| Go to the line | Click the box along the bottom of the **SHOW TREE** tab, or press **:** in the tree |
+| Go to the line | Start typing in the **SHOW TREE** tab, or click the box along the bottom |
 | Run a line | **Return** |
 | Every word, with examples | `help` (one word: `help cue`). **Esc** closes it |
 | Finish a word | **Tab**; **Tab** again for the next match |
-| Last lines again | **↑** and **↓** |
+| Last lines again | **Option+↑** and **Option+↓** (Alt on Windows) |
+| Another row in the tree | **↑** and **↓**, from the line too |
 | A typo | The line puts it right and asks *Did you mean…?*: **Return** runs it, **Esc** gives your typing back |
 | Where you are | The words before the line: `/Spring Show/01-Everybody Scream/1/1.0.2>`, production, cue list, song, cue |
 | Go somewhere | `cd` and a name or a number; `cd ..` one up; `ls` lists what is there, `.` opens it in the tree |
@@ -45,7 +46,7 @@ do with the mouse, and every line is one step that `undo` takes back.
 | Type | Does |
 |---|---|
 | `Steps colour Magenta dimmer Full` | The Steps layer: a colour and a level |
-| `StepTops dimmer 75` | A level by number (0 to 100) |
+| `StepTops dimmer 75` | A level by number (0 to 100). `StepTops at 75` is the same, and `StepTops +10` goes up from there |
 | `Steps colour #ff6600` | A colour by its code (a palette is made if none has it) |
 | `Steps, StepTops dimmer 30` | A layer **each** (with a comma) |
 | `TrussW-RGB TrussC-RGB colour Cyan` | **One** layer for both (no comma) |
