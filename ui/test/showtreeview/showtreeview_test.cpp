@@ -2679,12 +2679,14 @@ void ShowTreeView_Test::theLibraryStaysPutWhileDragging()
     const quint32 prod = st->addProduction("P");
     const quint32 list = st->addCueList(prod, "A", ListMode::Tracking);
     QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));
+    // Filled first: a new song's empty cue gives its place to the next one added.
     const quint32 c1 = st->addSection(list, "Song");
-    const quint32 c2 = st->addCue(list, 0, "Two");
-    const quint32 c3 = st->addCue(list, 1, "Three");
     for (int i = 0; i < 12; ++i)
         st->addLayer(c1, groupTarget(groups.at(i)->id()));
     st->setLayerLook(c1, st->cue(c1)->layers.first().id, st->lookForPalette(full));
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 c3 = st->addCue(list, 1, "Three");
+    QVERIFY(c1 != c2 && c2 != c3);
 
     ShowTreeView view(nullptr, m_doc);
     view.resize(1300, 420);
