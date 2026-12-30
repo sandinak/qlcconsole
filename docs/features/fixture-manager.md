@@ -2641,6 +2641,11 @@ of each one it uses, name and curve, so they work on any computer.
   and no limit, so a dimmer the modifier kept out of a strobe range can
   strobe. The name stays on the channel and in the file, also when you
   confirm Channel Behaviour & Modifiers.
+- **Changing a light's mode** (0.7) takes its modifiers with it, and its HTP,
+  LTP and Can fade: each stays on its channel, by name, wherever the new mode
+  has it. One whose channel the new mode doesn't have comes back with the old
+  mode, but not once the show is saved and opened without it, so look at
+  **Channel Behaviour & Modifiers…** after such a change.
 - **Editing one** and saving it in the modifier window changes it on this
   computer and in the open show. Opening a show never writes to this
   computer's modifiers; **Install on This Computer** does.

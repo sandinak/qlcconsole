@@ -368,8 +368,11 @@ void EffectScriptRunner::stopAtOnce()
     QSet<quint32> sceneIds;
     {
         QMutexLocker locker(&m_instanceMutex);
+        // Every layer each one plays in: let go of by its first alone, one
+        // on two layers played on over the cue's Out time.
         for (const EffectInstance *inst : std::as_const(m_instances))
-            sceneIds.insert(inst->sceneId());
+            for (quint32 sid : inst->sceneIds())
+                sceneIds.insert(sid);
     }
     for (quint32 sid : std::as_const(sceneIds))
         destroyInstancesForScene(sid, false);
@@ -525,7 +528,15 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
         }
 
         if (inst == nullptr)
+        {
             inst = new EffectInstance(m_doc, sceneId, pid);
+            /* This cue only tracks it, and nothing of it plays: Back from a
+               cue that let it go, or a jump. A run that ends was over by
+               then (a loop runs on): a strobe set to run once fired again
+               with nobody asking. */
+            if (!setHere && inst->isValid())
+                inst->startFinished();
+        }
 
         if (!inst->isValid())
         {

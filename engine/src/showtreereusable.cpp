@@ -802,6 +802,9 @@ void ShowTreeController::handOverOnly(quint32 id)
     m_detachedLists.insert(id);
     if (f != nullptr && f->type() != Function::ChaserType)
         f->setVisible(true);
+    // The show's own chaser from here on: it ends as any does.
+    if (Chaser *chaser = qobject_cast<Chaser *>(f))
+        chaser->setHoldsAtEnd(false);
 }
 
 void ShowTreeController::releaseOneOffs(const QList<quint32> &ids, const QList<Production> &after)

@@ -148,6 +148,13 @@ public:
     void sceneStarted();
     /** It ends by itself (Once, N times, a one-shot) rather than looping. */
     bool endsByRuns() const;
+    /** Started where its runs are over: a cue that only tracks it, come to
+     *  by Back, by a jump or first of all. It opens on its last frame (Hold)
+     *  or on nothing (Release) and never plays, until a cue sets it
+     *  (sceneStarted()). Called before its first tick. Not for a loop, nor
+     *  for a script that says itself when it is done (Fire Spread), whose
+     *  last frame is only to be had by playing it: those play. */
+    void startFinished();
     /** One cycle of a wave that loops (its script names a cycleParam), in
      *  ms; 0: it ends by itself, or has no cycle. */
     int loopCycleMs() const;
@@ -691,8 +698,10 @@ private:
     QJSValue         m_state;
     ShowClock        m_elapsed;
     qint64           m_offStageMs = -1;     //!< setOffStageClock()
+    bool             m_startsFinished = false;  //!< startFinished()
+    qint64           m_aheadMs = 0;         //!< ...: how far its clock was put on, to the end of its runs
     /** Its time, ms: m_elapsed, or the off-stage clock. */
-    qint64 nowMs() const { return m_offStageMs >= 0 ? m_offStageMs : m_elapsed.elapsed(); }
+    qint64 nowMs() const { return m_aheadMs + (m_offStageMs >= 0 ? m_offStageMs : m_elapsed.elapsed()); }
     /** The clock it reads and the whole beat _beatCount counts from --
      *  set on the first tick, and again when its speed master changes. */
     mutable int      m_clockAssignment = -2;

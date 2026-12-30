@@ -50,6 +50,8 @@ class TimecodeSource;
  *    carries on from where it was;
  *  - the first position seen fires only a cue exactly there: joining a
  *    show part-way does not replay what is already past;
+ *  - after Stop, Stop All or Fade and stop nothing fires until a GO by hand
+ *    (ShowControl::timecodeWaits(), the owner's pick);
  *  - a cue with no time, or skipped, is left to GO by hand. A GO by hand
  *    between timecode cues changes nothing here: the next cue still
  *    fires at its time, and it goes to the cue by number.

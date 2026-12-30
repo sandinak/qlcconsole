@@ -443,6 +443,33 @@ public:
     /** Everything is about to stop (Stop All, Fade and stop): outside
      *  Operate each list playing keeps its place, as with Stop. */
     void keepPlaces();
+    /** Fade and stop stopped everything: said as Stop All's is
+     *  (cueListStopped()), so the Run tab offers the cue it stopped, and
+     *  timecode waits for a GO by hand (below). */
+    void noteFadedAndStopped();
+
+    /*********************************************************************
+     * Timecode after a stop (the owner's pick, 2026-12-30)
+     *
+     * Nothing a stop ended comes back by itself. What timecode plays waits
+     * for a hand:
+     *  - after Stop, the GOs timecode takes on that list, until a GO by hand
+     *    (any route but RouteTimecode) on it;
+     *  - after Stop All or Fade and stop, every list's, and the start of a
+     *    Show timeline on Follow, until a GO by hand on any list;
+     *  - Follow timecode switched on again, or the timeline played by hand,
+     *    is a hand's go-ahead as well.
+     * Reset, and a list let go of when the next production starts, hold
+     * nothing. A stop in Design or Rehearsal is forgotten on entering
+     * Operate; one in Operate is kept through a visit to Design.
+     *********************************************************************/
+    /** Is timecode waiting for a hand on cue list @a chaserId; with none
+     *  named, since everything was stopped (a timeline on Follow)? Any
+     *  thread. */
+    bool timecodeWaits(quint32 chaserId = UINT_MAX) const;
+    /** A hand's go-ahead: over for everything a Stop All held, and for
+     *  @a chaserId's own stop. Any thread. */
+    void letTimecodePlay(quint32 chaserId = UINT_MAX);
     /** The steps the standby and the stopped places are on (-1: none), and
      *  put back after the list's cues moved: each still the same cue. */
     QList<int> heldSteps(quint32 chaserId) const
@@ -506,12 +533,16 @@ signals:
     void cueTaken(ShowControl::Command command, quint32 chaserId, int fromStep, int fromSub,
                   int step, int sub);
 
-    /** A Stop or Reset stopped (or let go of) @a chaserId's list; UINT_MAX:
-     *  All Off stopped every list. Once per command, when carried out (the
+    /** A Stop or Reset stopped (or let go of) @a chaserId's list, or the next
+     *  production's first GO did (letGoFinished()); UINT_MAX: All Off, or Fade
+     *  and stop, stopped every list. Once per command, when carried out (the
      *  crash-resume record, CueResume, follows it with cueTaken()). */
     void cueListStopped(quint32 chaserId);
     /** ToStart on @a chaserId: its first cue is next. */
     void wentToStart(quint32 chaserId);
+    /** What timecode plays began or stopped waiting for a hand
+     *  (timecodeWaits()). On the thread of the command. */
+    void timecodeWaitsChanged();
 
     /** A GO, Back, Sub GO or Sub Back is about to put a cue on stage, from
      *  anywhere (a key, the Run tab, OSC, MSC, the VC): emitted before it
@@ -720,6 +751,7 @@ private:
     {
         int step = -1;
         int subCue = -1;                ///< a LOADed sub-cue of step; -1: none
+        bool atWork = false;            ///< LOADed in Design or Rehearsal: not the show's
     };
     QHash<quint32, Standby> m_loaded;   ///< chaser id -> cue on standby
     QHash<quint32, Standby> m_stoppedAt; ///< ... -> the cue Stop left it on, in Operate
@@ -733,6 +765,18 @@ private:
         else
             places[chaserId].step = step;
     }
+    /** What timecode plays waits: @a chaserId's list was stopped, UINT_MAX
+     *  every one (timecodeWaits()). */
+    void holdTimecode(quint32 chaserId);
+    mutable QMutex m_waitsMutex;        ///< guards the one below (a Stop comes on any thread)
+    /** Lists stopped by Stop (UINT_MAX: Stop All) and no GO by hand since ->
+     *  stopped in Design or Rehearsal: not the show's. */
+    QHash<quint32, bool> m_timecodeWaits;
+    /** @a starting is about to be the first list of its production to play:
+     *  each list of another production with no cue left to go to, only
+     *  holding its last one, lets go (the owner's pick, 2026-12-30). Their
+     *  names; empty: none. */
+    QString letGoFinished(const Chaser *starting);
     /** Operate itself, not Rehearsal. */
     bool inShow() const;
     /** Where a stopped @a chaserId stands (stoppedStep()). */

@@ -76,7 +76,7 @@ App) still holds the previews, through a queued connection.
 | OSC | `ShowControl::handleOsc()` (from `ShowControlListener`) | all | no |
 | MSC | `ShowControl::handleSysEx()` (a patched MIDI input) | Go, Pause, Resume, Load, AllOff, Reset, Stop | no |
 | Web | the phone Run page (`/run`, `WebAccessRun::command()`) and the Companion module (same socket) | Go (a cue, a list), Back, Stop, SubGo, SubBack, Pause, Resume, Load (standby dial), AllOff (the remote pad's emergency stop) | no |
-| Timecode | `TimecodeCues` (a list set to follow timecode reaches a cue's time) | Go (by cue number and chaser) | no |
+| Timecode | `TimecodeCues` (a list set to follow timecode reaches a cue's time; none after a stop until a GO of another route, `ShowControl::timecodeWaits()`) | Go (by cue number and chaser) | no |
 
 **Not routes:**
 - **The footer's "Next:"** shows status only (Q74). A click brings the

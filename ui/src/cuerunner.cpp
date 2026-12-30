@@ -3990,24 +3990,40 @@ void CueRunner::updateStates()
 
         // The next cue that goes on at a timecode, and how long to wait.
         QString nextText;
+        bool waits = false;
         QString tcCue;
         qint32 tcMs = 0;
         /* A list on the Show timeline: the hand-off -- the timeline's place
            and its next timed cue while it plays, else waiting for GO. */
         if (ch != nullptr && m_doc->timelineCues() != nullptr && m_doc->timelineCues()->follows(ch->id()))
+        {
             nextText = m_doc->timelineCues()->handOffText(ch->id());
+            waits = m_doc->timelineCues()->playing() && sc->timecodeWaits(ch->id());
+        }
         else if (ch != nullptr && src != nullptr && m_doc->timecodeCues()->next(ch->id(), &tcCue, &tcMs))
         {
             const int fps = src->fps();
             const qint64 left = qint64(tcMs) - qint64(src->positionMs());
             const qint64 s = (left + 999) / 1000;
-            const QString wait = !src->isRunning() ? tr("timecode holding")
+            // Stopped by hand: timecode plays nothing until a GO by hand.
+            waits = sc->timecodeWaits(ch->id());
+            const QString wait = waits ? tr("waits for GO")
+                               : !src->isRunning() ? tr("timecode holding")
                                : s >= 60 ? tr("in %1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0'))
                                          : tr("in %1 s").arg(s);
             nextText = tr("Timecode: cue %1 at %2, %3").arg(tcCue, TimecodeCues::format(tcMs, fps), wait);
         }
         if (m_tcNext->text() != nextText)
             m_tcNext->setText(nextText);
+        if (m_tcNext->font().bold() != waits)
+        {
+            QFont f = m_tcNext->font();
+            f.setBold(waits);
+            m_tcNext->setFont(f);
+            m_tcNext->setToolTip(waits ? tr("The list was stopped, so timecode plays none of its cues until you "
+                                            "press GO (or switch Follow timecode on again)")
+                                       : QString());
+        }
         m_tcNext->setVisible(!nextText.isEmpty());
     }
 
@@ -5244,6 +5260,10 @@ void CueRunner::onListStopped(quint32 chaserId)
     const QString cue = step >= 0 ? ch->stepCue(step) : QString();
     const QString what = step >= 0 ? cueText(m_doc, ch, listId(), step, -1) : QString();
     const bool all = chaserId == UINT_MAX;
+    // No place kept (Reset, or over and let go of by the next production's
+    // first GO): nothing to bring back, its GO starts from the top.
+    if (!all && step >= 0 && m_doc->showControl()->stoppedStep(chaserId) < 0)
+        return;
     QString text;
     if (what.isEmpty())
         text = all ? tr("Stopped everything (%1).").arg(clockNow()) : tr("Stopped the list (%1).").arg(clockNow());

@@ -55,7 +55,8 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
   the next never plays cue 1 by surprise. **Stop** stops
   the list there, as on any cue: the next GO brings that cue back. Back, a cue loaded or
   asked for by number, a cue with **Then ▸ Go to cue** and a list that
-  loops go as ever.
+  loops go as ever. A last cue with an **Auto-follow** time stays up too:
+  it has nothing to go on to, so the list no longer ends dark by itself.
 - Editing a list while it runs — a cue deleted, recorded or pasted before
   the one on stage — leaves the cue on stage where it is; the next GO
   plays the cue after it. A cue LOADed on standby stays the one loaded.
@@ -131,6 +132,8 @@ started has **begun** is **held**. The first plays; the second does nothing.
 - Each cue list has its own guard: a GO on the main list doesn't hold a
   GO on a parallel list.
 - A list following timecode GOs at its cues' times; those are never held.
+  After a stop they wait for a GO that isn't timecode's
+  ([Cues at a timecode](shows.md#cues-at-a-timecode)).
 
 Every surface says the same thing at the same moment, naming why and
 whose GO was taken:
@@ -880,7 +883,7 @@ One level only: a sub-cue's own chase steps run on their own timing.
 | Command | What happens |
 |---|---|
 | **GO** | With a cue: that cue (or sub-cue, 4.2). Without: the cue on standby (LOAD) if there is one, else the next not skipped. If the list isn't playing: the cue it stopped on, or the first if it hasn't been stopped partway. Starts the list if it's stopped. A chase set to **GO on the beat** still waits for its beat. |
-| **LOAD** | Puts a cue on standby: the next GO without a cue goes there. Nothing changes on stage. |
+| **LOAD** | Puts a cue on standby: the next GO without a cue goes there. Nothing changes on stage. One loaded in Design or Rehearsal (a click on a cue in Run) is let go of on entering Operate (0.7): a show starts at its first cue. |
 | **STOP** | Stops the list in place: the next GO brings the same cue back. With a cue, only if that cue is the one playing. |
 | **BACK** | The cue before the one playing (past skipped ones). |
 | **SUB GO** / **SUB BACK** | The next / previous [sub-cue](#sub-cues) of the cue playing; nothing at the ends. |

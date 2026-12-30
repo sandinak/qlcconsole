@@ -34,7 +34,10 @@
 #include "scriptwrapper.h"
 #include "qlcphysical.h"
 #include "collection.h"
+#include "qlccapability.h"
 #include "qlcchannel.h"
+#include "channelmodifier.h"
+#include "qlcmodifierscache.h"
 #include "sequence.h"
 #include "qlcfile.h"
 #include "fixture.h"
@@ -153,6 +156,280 @@ void Doc_Test::adjacentFixturesAreNotAPair()
     m_doc->inputOutputMap()->setGrandMasterValue(255);
     QCOMPARE(last, 127);
     QCOMPARE(first, 0);
+}
+
+/*****************************************************************************
+ * A patched light that changes: its new channels under the masters
+ *****************************************************************************/
+
+QLCFixtureDef *Doc_Test::twoModeDef()
+{
+    if (QLCFixtureDef *known = m_doc->fixtureDefCache()->fixtureDef("Test", "Two Modes"))
+        return known;
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Two Modes");
+    def->setType(QLCFixtureDef::MovingHead);
+    auto channel = [def](const char *name, QLCChannel::Group group, QLCChannel::PrimaryColour colour,
+                         uchar byDefault, bool fine) {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(name);
+        ch->setGroup(group);
+        ch->setColour(colour);
+        ch->setControlByte(fine ? QLCChannel::LSB : QLCChannel::MSB);
+        ch->setDefaultValue(byDefault);
+        ch->addCapability(new QLCCapability(0, 255, name));
+        def->addChannel(ch);
+        return ch;
+    };
+    QLCChannel *dimmer = channel("Dimmer", QLCChannel::Intensity, QLCChannel::NoColour, 0, false);
+    QLCChannel *pan = channel("Pan", QLCChannel::Pan, QLCChannel::NoColour, 128, false);
+    QLCChannel *panFine = channel("Pan Fine", QLCChannel::Pan, QLCChannel::NoColour, 0, true);
+    QLCChannel *red = channel("Red", QLCChannel::Intensity, QLCChannel::Red, 0, false);
+    QLCChannel *green = channel("Green", QLCChannel::Intensity, QLCChannel::Green, 0, false);
+    QLCChannel *strobe = channel("Strobe", QLCChannel::Shutter, QLCChannel::NoColour, 7, false);
+    const QList<QPair<QString, QList<QLCChannel *> > > modes = {
+        { "Short", { dimmer, pan, panFine, strobe } },
+        { "Long", { pan, red, green, strobe, dimmer, panFine } },
+        { "Wide", { dimmer, pan, panFine, red, green, strobe } },
+        { "Basic", { dimmer, pan } },
+    };
+    for (const auto &m : modes)
+    {
+        QLCFixtureMode *mode = new QLCFixtureMode(def);
+        mode->setName(m.first);
+        for (int i = 0; i < m.second.size(); ++i)
+            mode->insertChannel(m.second.at(i), quint32(i));
+        mode->cacheHeads();
+        def->addMode(mode);
+    }
+    m_doc->fixtureDefCache()->addFixtureDef(def);
+    return def;
+}
+
+Fixture *Doc_Test::addTwoMode(const QString &mode, quint32 universe, quint32 address)
+{
+    QLCFixtureDef *def = twoModeDef();
+    Fixture *f = new Fixture(m_doc);
+    f->setFixtureDefinition(def, def->mode(mode));
+    f->setUniverse(universe);
+    f->setAddress(address);
+    return m_doc->addFixture(f) ? f : nullptr;
+}
+
+int Doc_Test::outAt(int universe, int address, int value)
+{
+    const QList<Universe *> us = m_doc->inputOutputMap()->claimUniverses();
+    int out = -1;
+    if (universe < us.size())
+    {
+        Universe *u = us.at(universe);
+        u->write(address, uchar(value), true);
+        const QByteArray frame(u->postGMValues()->constData(), UNIVERSE_SIZE);
+        // In Blackout, the frame its patches send in its place.
+        out = quint8((m_doc->inputOutputMap()->blackout() ? u->blackoutFrame(frame) : frame).at(address));
+    }
+    m_doc->inputOutputMap()->releaseUniverses(false);
+    return out;
+}
+
+/* The review of 0.7 (2026-12-29): the universe was told what each channel is
+   when a light was patched, and not again when its mode changed. */
+void Doc_Test::aModeChangeStaysUnderTheMasters()
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    Fixture *f = addTwoMode("Short", 0, 0);
+    QVERIFY(f != nullptr);
+    io->setGrandMasterValue(127);
+    QCOMPARE(outAt(0, 0, 255), 127);                // the dimmer
+    QCOMPARE(outAt(0, 3, 200), 200);                // the strobe
+    io->setGrandMasterValue(255);
+    QCOMPARE(outAt(0, 1, 90), 90);                  // pan, held at 90
+
+    // Its dimmer goes from channel 1 to channel 5.
+    f->setFixtureDefinition(f->fixtureDef(), f->fixtureDef()->mode("Long"));
+    {
+        // The strobe stayed where it was, and what it was; pan is on a
+        // channel that was the dimmer's.
+        const QList<Universe *> us = io->claimUniverses();
+        const int strobe = quint8(us.at(0)->preGMValues().at(3)), pan = quint8(us.at(0)->preGMValues().at(0));
+        io->releaseUniverses(false);
+        QCOMPARE(strobe, 200);
+        QCOMPARE(pan, 128);
+    }
+    io->setGrandMasterValue(127);
+    QCOMPARE(outAt(0, 4, 255), 127);
+    QCOMPARE(outAt(0, 0, 255), 255);                // pan: not the masters'
+    // Red and green are two channels, not the old pan's 16 bits.
+    QCOMPARE(outAt(0, 1, 255), 127);
+    QCOMPARE(outAt(0, 2, 0), 0);
+    io->setGrandMasterValue(255);
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 4, 255), 0);
+    QCOMPARE(outAt(0, 0, 255), 255);
+    io->setBlackout(false);
+
+    // And back.
+    f->setFixtureDefinition(f->fixtureDef(), f->fixtureDef()->mode("Short"));
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 0, 255), 0);
+    QCOMPARE(outAt(0, 1, 255), 255);
+    io->setBlackout(false);
+}
+
+void Doc_Test::aNewAddressStaysUnderTheMasters()
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    Fixture *f = addTwoMode("Short", 0, 0);
+    QVERIFY(f != nullptr);
+    // As Fixture Properties does it: the fields with the signals off, then one.
+    f->blockSignals(true);
+    f->setUniverse(0);
+    f->setAddress(101);
+    f->blockSignals(false);
+    f->setID(f->id());
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 101, 255), 0);
+    QCOMPARE(outAt(0, 104, 200), 200);
+    io->setBlackout(false);
+}
+
+/* Fixture Properties clears the definition, then makes it a generic dimmer:
+   in between, the light has channels that nothing describes. */
+void Doc_Test::aLightBetweenDefinitionsStaysUnderTheMasters()
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    // One that was a generic dimmer first: it still counts four channels.
+    QLCFixtureDef *def = twoModeDef();
+    Fixture *f = new Fixture(m_doc);
+    f->setChannels(4);
+    f->setFixtureDefinition(def, def->mode("Short"));
+    QVERIFY(m_doc->addFixture(f));
+    QCOMPARE(outAt(0, 1, 90), 90);                  // pan
+
+    f->setFixtureDefinition(nullptr, nullptr);
+    QCOMPARE(int(f->channels()), 4);
+    QVERIFY(f->channel(0) == nullptr);
+    // What the masters held, they hold until its channels are known again.
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 0, 255), 0);
+    QCOMPARE(outAt(0, 1, 90), 90);
+    io->setBlackout(false);
+
+    f->setChannels(4);                              // a generic dimmer
+    io->setBlackout(true);
+    for (int i = 0; i < 4; ++i)
+        QCOMPARE(outAt(0, i, 255), 0);
+    io->setBlackout(false);
+
+    // Moved while it had none: at its new address as soon as it has one.
+    f->setFixtureDefinition(nullptr, nullptr);
+    f->setAddress(20);
+    f->setFixtureDefinition(def, def->mode("Long"));
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 24, 255), 0);
+    QCOMPARE(outAt(0, 20, 90), 90);
+    io->setBlackout(false);
+
+    // Patched with none, it is let in, and held once it has one.
+    Fixture *g = new Fixture(m_doc);
+    g->setChannels(4);
+    g->setFixtureDefinition(nullptr, nullptr);
+    g->setAddress(40);
+    QVERIFY(m_doc->addFixture(g));
+    g->setFixtureDefinition(def, def->mode("Short"));
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 40, 255), 0);
+    QCOMPARE(outAt(0, 41, 90), 90);
+    io->setBlackout(false);
+}
+
+void Doc_Test::remappedFixturesStayUnderTheMasters()
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    Fixture *f = addTwoMode("Short", 0, 0);
+    QVERIFY(f != nullptr);
+    Doc target(this);
+    Fixture *to = new Fixture(&target);
+    to->setID(f->id());
+    to->setFixtureDefinition(twoModeDef(), twoModeDef()->mode("Long"));
+    to->setUniverse(0);
+    to->setAddress(200);
+    QVERIFY(m_doc->replaceFixtures({ to }));
+    delete to;
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 204, 255), 0);
+    QCOMPARE(outAt(0, 200, 255), 255);
+    io->setBlackout(false);
+}
+
+void Doc_Test::aLightPassingOverAnotherLeavesItAlone()
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    Fixture *f = addTwoMode("Long", 0, 0);
+    Fixture *other = addTwoMode("Short", 1, 0);
+    QVERIFY(f != nullptr && other != nullptr);
+    QCOMPARE(outAt(1, 1, 33), 33);                  // the other's pan
+    f->setUniverse(1);                              // on the other, for now
+    f->setAddress(50);
+    {
+        const QList<Universe *> us = io->claimUniverses();
+        const int pan = quint8(us.at(1)->preGMValues().at(1));
+        io->releaseUniverses(false);
+        QCOMPARE(pan, 33);
+    }
+    io->setGrandMasterValue(127);
+    QCOMPARE(outAt(1, 0, 255), 127);                // its dimmer
+    // Its pan is still one 16-bit value, not the masters'.
+    QCOMPARE(outAt(1, 3, 255), 255);
+    QCOMPARE(outAt(1, 54, 255), 127);               // the moved light's dimmer
+    QCOMPARE(outAt(1, 50, 255), 255);
+    io->setGrandMasterValue(255);
+}
+
+/* The review of 0.7 (2026-12-29): "LED-No Strobe" stayed on channel 4 when
+   the strobe went to channel 6. */
+void Doc_Test::aLimitFollowsItsChannelToTheNewMode()
+{
+    ChannelModifier *noStrobe = new ChannelModifier();
+    noStrobe->setName("No strobe");
+    noStrobe->setModifierMap({ { 0, 0 }, { 255, 9 } });
+    QVERIFY(m_doc->modifiersCache()->addModifier(noStrobe));
+    QLCFixtureDef *def = twoModeDef();
+    Fixture *f = new Fixture(m_doc);
+    f->setFixtureDefinition(def, def->mode("Short"));
+    f->setChannelModifier(3, noStrobe);
+    f->setExcludeFadeChannels({ 3 });
+    f->setForcedLTPChannels({ 0 });
+    f->setForcedHTPChannels({ 1 });
+    QVERIFY(m_doc->addFixture(f));
+    QCOMPARE(outAt(0, 3, 255), 9);
+
+    f->setFixtureDefinition(def, def->mode("Wide"));
+    QCOMPARE(outAt(0, 5, 255), 9);                  // the strobe, limited
+    QCOMPARE(outAt(0, 3, 255), 255);                // red isn't
+    QCOMPARE(f->excludeFadeChannels(), QList<int>({ 5 }));
+
+    f->setFixtureDefinition(def, def->mode("Long"));
+    QCOMPARE(outAt(0, 3, 255), 9);
+    QCOMPARE(f->forcedLTPChannels(), QList<int>({ 4 }));
+    QCOMPARE(f->forcedHTPChannels(), QList<int>({ 0 }));
+
+    // A mode with no strobe, then back (Undo does the same): limited again.
+    f->setFixtureDefinition(def, def->mode("Basic"));
+    QVERIFY(f->channelModifiers().isEmpty());
+    QVERIFY(f->excludeFadeChannels().isEmpty());
+    QCOMPARE(f->forcedLTPChannels(), QList<int>({ 0 }));
+    f->setFixtureDefinition(def, def->mode("Wide"));
+    QCOMPARE(outAt(0, 5, 255), 9);
+    QCOMPARE(f->excludeFadeChannels(), QList<int>({ 5 }));
+
+    // Taken off by hand in another mode: it doesn't come back.
+    f->setChannelModifier(5, nullptr);
+    f->setExcludeFadeChannels({});
+    f->setFixtureDefinition(def, def->mode("Short"));
+    QCOMPARE(outAt(0, 3, 255), 255);
+    QVERIFY(f->channelCanFade(3));
 }
 
 void Doc_Test::normalizeComponentPath()

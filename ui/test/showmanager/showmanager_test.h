@@ -107,6 +107,11 @@ private slots:
      *  a Stop Here marker beside a plain one, at the three sizes */
     /** ALL OFF during a count-in: the timeline never rolls */
     void allOffEndsACountIn();
+    /** Fade and stop during one: the same */
+    void fadeAndStopEndsACountIn();
+    /** A timeline on Follow, after Stop All: timecode coming back doesn't
+     *  start it until a GO by hand, and the page says so */
+    void timecodeStartsNothingAfterAStopUntilAGo();
     void shootsTheMenusAndMarkersForReview();
     /** At 1024 wide nothing is in the toolbar's », the count-in and Snap
      *  are on the row and the show's name is read. */

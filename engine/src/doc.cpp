@@ -29,6 +29,7 @@
 #include <QSet>
 #include <QThread>
 #include <QDebug>
+#include <iterator>
 #include <QList>
 #include <QTime>
 #include <QDir>
@@ -547,6 +548,7 @@ void Doc::clearContents()
     m_latestChannelsGroupId = 0;
     m_latestPaletteId = 0;
     m_addresses.clear();
+    m_patchedChannels.clear();
     m_loadStatus = Cleared;
 
     m_programmer->clearProgrammerSelection();
@@ -1586,7 +1588,41 @@ static void clearFixturePairs(const Fixture *fixture, InputOutputMap *ioMap)
     ioMap->releaseUniverses(false);
 }
 
-void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse)
+Doc::PatchedChannels Doc::patchedChannels(const Fixture *fixture)
+{
+    PatchedChannels out;
+    if (fixture == NULL || !fixture->isPatched())
+        return out;
+    const QLCFixtureMode *mode = fixture->fixtureMode();
+    for (quint32 i = 0; i < fixture->channels(); i++)
+    {
+        if (fixture->crossUniverse() == false && fixture->address() + i >= 512)
+            break;
+        const QLCChannel *channel = fixture->channel(i);
+        if (channel == NULL)
+            continue;
+        PatchedChannel c;
+        c.name = channel->name();
+        c.group = channel->group();
+        c.fine = i > 0 && mode != NULL && mode->primaryChannel(i) == i - 1;
+        out.insert(fixture->universeAddress() + i, c);
+    }
+    return out;
+}
+
+void Doc::clearPairs(const PatchedChannels &channels, quint32 id)
+{
+    const QList<Universe *> universes = inputOutputMap()->claimUniverses();
+    for (auto it = channels.constBegin(); it != channels.constEnd(); ++it)
+    {
+        const quint32 uni = it.key() >> 9;
+        if (uni < quint32(universes.count()) && m_addresses.value(it.key(), id) == id)
+            universes.at(uni)->clearChannelPair(ushort(it.key() & 0x1FF));
+    }
+    inputOutputMap()->releaseUniverses(false);
+}
+
+void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse, const PatchedChannels &before)
 {
     quint32 i;
     quint32 uni = fixture->universe();
@@ -1620,6 +1656,8 @@ void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse)
         && (fixture->outputRules() & Fixture::ShowOnly) && m_fixtures.contains(fixture->id()))
         m_outputRuleKeeper->markNow(fixture->id());
 
+    const PatchedChannels now = patchedChannels(fixture);
+    PatchedChannels told;
     // Add the fixture channels capabilities to the universe they belong
     QList<Universe *> universes = inputOutputMap()->claimUniverses();
 
@@ -1630,6 +1668,9 @@ void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse)
     for (i = 0; i < fixture->channels(); i++)
     {
         const QLCChannel *channel(fixture->channel(i));
+        // No definition (Fixture::setChannels() counts them all the same).
+        if (channel == NULL)
+            continue;
         quint32 addr = fxAddress + i;
 
         if (crossUniverse)
@@ -1640,6 +1681,11 @@ void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse)
 
         // the fixture may not fit in the universe (e.g. address too high)
         if (uni >= quint32(universes.count()) || addr >= 512)
+            continue;
+        // Another fixture's: one on its way elsewhere passes over it (its
+        // universe set before its address).
+        const quint32 abs = (uni << 9) | addr;
+        if (m_addresses.value(abs, fixture->id()) != fixture->id())
             continue;
 
         // Inform Universe of any HTP/LTP forcing
@@ -1657,13 +1703,17 @@ void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse)
             universes.at(uni)->setChannelPair(ushort(addr - 1));
 
         // Apply the default value BEFORE modifiers
-        universes.at(uni)->setChannelDefaultValue(addr, channel->defaultValue());
+        const PatchedChannel is = now.value(abs);
+        if (!before.contains(abs) || before.value(abs) != is)
+            universes.at(uni)->setChannelDefaultValue(addr, channel->defaultValue());
+        told.insert(abs, is);
 
         // Apply a channel modifier, if defined
         ChannelModifier *mod = fixture->channelModifier(i);
         universes.at(uni)->setChannelModifier(addr, mod);
     }
     inputOutputMap()->releaseUniverses(true);
+    m_patchedChannels.insert(fixture->id(), told);
 }
 
 bool Doc::patchFixture(quint32 id, quint32 universe, quint32 address)
@@ -1847,6 +1897,8 @@ bool Doc::unpatchFixture(quint32 id)
             it.remove();
     }
 
+    m_patchedChannels.remove(id);
+
     // Back to the placeholder 0/0 a freshly staged fixture holds.
     fxi->blockSignals(true);
     fxi->setPatched(false);
@@ -1920,6 +1972,7 @@ bool Doc::deleteFixture(quint32 id)
         Q_ASSERT(fxi != NULL);
         m_fixturesListCacheUpToDate = false;
         clearFixturePairs(fxi, inputOutputMap());
+        m_patchedChannels.remove(id);
 
         /* Keep track of fixture addresses */
         QMutableHashIterator <uint,uint> it(m_addresses);
@@ -1980,7 +2033,13 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
         m_fixturesListCacheUpToDate = false;
     }
     m_latestFixtureId = 0;
+    // What each channel was: one that is the same after keeps its value.
+    PatchedChannels before;
+    for (const PatchedChannels &was : std::as_const(m_patchedChannels))
+        before.insert(was);
+    m_patchedChannels.clear();
     m_addresses.clear();
+    clearPairs(before, Fixture::invalidId());
 
     foreach (Fixture *fixture, newFixturesList)
     {
@@ -2073,12 +2132,14 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
     /* Review 16 F1: nothing here emits a fixture signal, so the output
        rules are rebuilt now, in one marking scope: the old addresses'
        marks go, the new ones are set, and N2 / N4 (outputpatch.h) hold or
-       let go every universe touched. */
+       let go every universe touched. Then the universes are told what is
+       on each channel now, or the masters hold the old ones. */
+    InputOutputMap::ShowOnlyMarks showOnlyMarks(inputOutputMap());
     if (m_outputRuleKeeper != nullptr)
-    {
-        InputOutputMap::ShowOnlyMarks showOnlyMarks(inputOutputMap());
         m_outputRuleKeeper->rebuild();
-    }
+    for (Fixture *fixture : fixtures())
+        if (fixture->isPatched())
+            applyFixtureToUniverses(fixture, fixture->crossUniverse(), before);
     return true;
 }
 
@@ -2259,6 +2320,27 @@ void Doc::slotFixtureChanged(quint32 id)
             continue;
 
         m_addresses[i] = id;
+    }
+
+    /* Its mode or its address changed: the universes are told what its
+       channels are now, as a patch does. Until 2026-12-29 they kept the old
+       ones until the show was opened again, so Blackout and the Grand Master
+       left a light alone whose dimmer had moved, and dimmed whatever was on
+       its old channel. A name or a note changes nothing there. Nor does a
+       definition taken away, until the light has another: Fixture Properties
+       clears it on the way to a generic dimmer, and what the masters held
+       they go on holding. */
+    const PatchedChannels before = m_patchedChannels.value(id);
+    PatchedChannels now = patchedChannels(fxi);
+    for (auto ch = now.begin(); ch != now.end();)
+        ch = m_addresses.value(ch.key(), id) == id ? std::next(ch) : now.erase(ch);
+    const bool noDefinition = fxi->isPatched() && fxi->fixtureMode() == NULL;
+    if (now != before && !noDefinition)
+    {
+        clearPairs(before, id);
+        m_patchedChannels.remove(id);
+        if (fxi->isPatched())
+            applyFixtureToUniverses(fxi, fxi->crossUniverse(), before);
     }
 
     setModified();

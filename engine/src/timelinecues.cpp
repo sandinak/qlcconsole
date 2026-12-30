@@ -113,7 +113,25 @@ void TimelineCues::attach(Show *show)
     m_clock->joinFrom(from);
     m_clock->setTimelineShow(show);
     m_clock->setTimelineStamp(show->showStamp()->load(std::memory_order_relaxed));
+    // On Follow, timecode may have started it: that is no hand's go-ahead.
+    if (!show->timecodeFollow() && playing())
+        playedByHand();
     connectFeed(false);
+}
+
+void TimelineCues::playedByHand()
+{
+    ShowControl *sc = m_doc->showControl();
+    const ShowTreeController *st = m_doc->showTree();
+    if (sc == nullptr)
+        return;
+    sc->letTimecodePlay();
+    if (st == nullptr)
+        return;
+    for (const Production &p : st->productions())
+        for (const CueList &l : p.lists)
+            if (follows(l.chaser))
+                sc->letTimecodePlay(l.chaser);
 }
 
 void TimelineCues::refreshFeed()
@@ -430,7 +448,12 @@ QString TimelineCues::handOffText(quint32 chaserId) const
         const qint64 s = (qint64(at) - pos + 999) / 1000;
         const QString wait = s >= 60 ? tr("in %1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0'))
                                      : tr("in %1 s").arg(s);
-        text += tr(" — next timed cue %1 %2").arg(cue, wait);
+        // Stopped by hand while the timeline plays on: a GO by hand first.
+        const ShowControl *sc = m_doc->showControl();
+        if (sc != nullptr && sc->timecodeWaits(chaserId))
+            text += tr(" — cue %1 waits for GO").arg(cue);
+        else
+            text += tr(" — next timed cue %1 %2").arg(cue, wait);
     }
     else
         text += tr(" — no more timed cues: GO for the next");

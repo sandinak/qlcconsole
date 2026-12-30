@@ -50,6 +50,10 @@ private slots:
     void parseAndFormat();
     void saveAndLoad();
     void anOldShowFollowsNothing();
+    /** Stop, Stop All, Fade and stop: a cue's time passes and nothing plays
+     *  until a GO by hand; then timecode goes on from there. */
+    void aStopWaitsForAGoByHand_data();
+    void aStopWaitsForAGoByHand();
 
     // 0.4 coverage: MIDI Time Code, as the MIDI plugin decodes it
     void mtcFromAPatchedMidiInputFiresTheCues();

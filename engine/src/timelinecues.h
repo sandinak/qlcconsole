@@ -127,6 +127,11 @@ public:
     using Player = std::function<bool(Show *show, qint64 ms)>;
     void setPlayer(const Player &player) { m_player = player; }
 
+    /** The timeline was played by hand: a go-ahead for the lists that
+     *  follow it, whatever stopped them (ShowControl::timecodeWaits()). A
+     *  Show not on Follow says so itself as it starts. */
+    void playedByHand();
+
 signals:
     /** A cue's action was done (or refused): its words, for the notices. */
     void acted(const QString &text, bool done);
