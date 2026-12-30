@@ -4217,6 +4217,128 @@ void AppViews_Test::theGrandMasterFollowsItsFaderAtOnce()
     QVERIFY(!m_app->m_statusGrandMasterSlider->toolTip().contains(QStringLiteral("move it to")));
 }
 
+void AppViews_Test::thePageInFrontHasTheKeyboard()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("keys.qxw");
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    const uchar wasGm = iom->grandMasterValue();
+    auto restore = qScopeGuard([=, this]() {
+        doc->setMode(Doc::Design);
+        iom->setGrandMasterValue(wasGm);
+        doc->resetModified();
+    });
+    m_app->clearDocument();
+    m_app->show();
+    m_app->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
+    iom->setGrandMasterValue(255);
+
+    QSlider *footer = m_app->m_statusGrandMasterSlider;
+    QVERIFY(footer->isVisible());
+    // Nor by a click or Tab.
+    QCOMPARE(footer->focusPolicy(), Qt::NoFocus);
+
+    auto onPage = [this](QWidget *page) {
+        QWidget *has = QApplication::focusWidget();
+        return has != nullptr && has->isVisible() && (has == page || page->isAncestorOf(has));
+    };
+    auto keysOnly = [&](const char *when) {
+        // What a person presses for a list, five times, and Home.
+        for (int i = 0; i < 5; ++i)
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Down);
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Home);
+        if (int(iom->grandMasterValue()) != 255)
+            qWarning() << when << "Grand Master" << iom->grandMasterValue();
+        return int(iom->grandMasterValue()) == 255;
+    };
+
+    for (const char *name : { "Fixtures", "Show Tree" })
+    {
+        m_app->showContext(name);
+        QCOMPARE(m_app->saveXML(path), QFile::NoError);
+        // As Qt left it: the footer, or nothing, has it when the show opens.
+        for (QWidget *before : { static_cast<QWidget *>(footer), static_cast<QWidget *>(nullptr) })
+        {
+            if (before != nullptr)
+                before->setFocus();
+            else if (QWidget *has = m_app->focusWidget())
+                has->clearFocus();
+            QCOMPARE(m_app->loadXML(path), QFile::NoError);
+            // Offscreen, a window that closes hands the front to nobody.
+            m_app->activateWindow();
+            QVERIFY(QTest::qWaitForWindowActive(m_app));
+            QWidget *page = m_app->m_tab->currentWidget();
+            QTRY_VERIFY2(onPage(page), name);
+            QVERIFY2(keysOnly(name), name);
+        }
+    }
+
+    // Operate and back, from each: the tab stays in front, and so do the keys.
+    for (const char *name : { "Show Tree", "Run", "Fixtures", "Virtual Console" })
+    {
+        m_app->showContext(name);
+        QWidget *page = m_app->m_tab->currentWidget();
+        QTRY_VERIFY2(onPage(page), name);
+        for (Doc::Mode mode : { Doc::Operate, Doc::Design })
+        {
+            footer->setFocus();
+            doc->setMode(mode);
+            QCOMPARE(m_app->m_tab->currentWidget(), page);
+            QTRY_VERIFY2(onPage(page), name);
+            QVERIFY2(keysOnly(name), name);
+        }
+    }
+
+    // In the Show Tree it is the tree, so the arrows walk the cues at once.
+    m_app->showContext("Show Tree");
+    QTreeWidget *tree = m_app->m_tab->currentWidget()->findChild<QTreeWidget *>("stTree");
+    QVERIFY(tree != nullptr);
+    tree->setFocus();
+    footer->setFocus();
+    doc->setMode(Doc::Operate);
+    QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget *>(tree));
+    doc->setMode(Doc::Design);
+
+    // The first time it comes to the front too: Qt gives the first button
+    // there, on Run the box that says what the list follows.
+    for (const char *name : { "Show Tree", "Run" })
+    {
+        m_app->showContext(name);
+        QWidget *page = m_app->m_tab->currentWidget();
+        m_app->showContext("Fixtures");
+        page->setProperty("keyboardPlaced", QVariant());
+        if (QWidget *last = page->focusWidget())
+            last->clearFocus();
+        m_app->showContext(name);
+        QTRY_COMPARE(QApplication::focusWidget(), page->findChild<QTreeWidget *>("stTree") != nullptr
+                                                      ? static_cast<QWidget *>(tree) : page);
+    }
+
+    // The Virtual Console's keys work as soon as it comes to the front, with
+    // no click on it first.
+    doc->setMode(Doc::Operate);
+    m_app->showContext("Virtual Console");
+    VirtualConsole *vc = VirtualConsole::instance();
+    QTRY_VERIFY(onPage(vc));
+    QSignalSpy pressed(vc, SIGNAL(keyPressed(const QKeySequence&)));
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Q);
+    QCOMPARE(pressed.count(), 1);
+    doc->setMode(Doc::Design);
+
+    // A field the person is typing in keeps it.
+    m_app->showContext("Show Tree");
+    QLineEdit *search = m_app->m_tab->currentWidget()->findChild<QLineEdit *>("stTreeSearch");
+    QVERIFY(search != nullptr);
+    search->setFocus();
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(search));
+    doc->setMode(Doc::Operate);
+    QTest::qWait(20);
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(search));
+}
+
 QTEST_MAIN(AppViews_Test)
 
 /* WCAG relative luminance and contrast. */

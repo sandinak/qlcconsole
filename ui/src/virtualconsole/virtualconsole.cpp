@@ -2107,6 +2107,14 @@ void VirtualConsole::markFound(QWidget *widget)
  * Key press handler
  *****************************************************************************/
 
+void VirtualConsole::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    // The console's keys work as soon as it shows, with no click first.
+    if (focusWidget() == nullptr)
+        m_contents->setFocus(Qt::OtherFocusReason);
+}
+
 void VirtualConsole::keyPressEvent(QKeyEvent* event)
 {
     if (event->isAutoRepeat() == true || event->key() == 0)
@@ -2285,8 +2293,10 @@ void VirtualConsole::disableEdit()
 
     // Make sure the virtual console contents has the focus.
     // Without this, key combinations don't work unless
-    // the user clicks on some VC area
-    m_contents->setFocus();
+    // the user clicks on some VC area. Only while it shows: another tab in
+    // front keeps the keyboard (showEvent() has it when the console comes).
+    if (isVisible())
+        m_contents->setFocus();
 }
 
 void VirtualConsole::slotModeChanged(Doc::Mode mode)
@@ -2435,7 +2445,8 @@ void VirtualConsole::postLoad()
     m_dockArea->setGrandMasterVisible(m_properties.grandMasterVisible());
     m_dockArea->setGrandMasterInvertedAppearance(m_properties.grandMasterSliderMode());
 
-    m_contents->setFocus();
+    if (isVisible())
+        m_contents->setFocus();
 
     emit loaded();
 }

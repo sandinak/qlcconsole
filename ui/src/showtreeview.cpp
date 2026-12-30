@@ -2659,6 +2659,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     ShowTreeWidget *tree = new ShowTreeWidget(this, m_treePane);
     tree->setHint(m_hint);
     m_tree = tree;
+    setProperty("keyboardHome", QVariant::fromValue<QWidget *>(m_tree));     // App::keepKeyboardOnPage()
     setupTreeSearch();
     tree->setItemDelegate(new ShowTreeDelegate(tree));
     m_tree->installEventFilter(this);
