@@ -116,6 +116,30 @@ void RGBMatrix_Test::group()
     QCOMPARE(mtx.fixtureGroup(), FixtureGroup::invalidId());
 }
 
+void RGBMatrix_Test::aDeletedGroupIsLetGoOf()
+{
+    FixtureGroup *grp = new FixtureGroup(m_doc);
+    grp->setSize(QSize(2, 1));
+    QVERIFY(m_doc->addFixtureGroup(grp));
+    const quint32 gid = grp->id();
+    grp->assignHead(QLCPoint(0, 0), GroupHead(m_doc->fixtures().first()->id(), 0));
+    RGBMatrix mtx(m_doc);
+    mtx.setFixtureGroup(gid);
+    QCOMPARE(mtx.components().size(), 1);
+
+    QVERIFY(m_doc->deleteFixtureGroup(gid));
+    QVERIFY2(mtx.m_group == NULL, "the matrix still points at a group that is gone");
+    QVERIFY(mtx.components().isEmpty());
+    QCOMPARE(mtx.fixtureGroup(), gid);
+
+    FixtureGroup *back = new FixtureGroup(m_doc);
+    back->setSize(QSize(2, 1));
+    QVERIFY(m_doc->addFixtureGroup(back, gid));
+    back->assignHead(QLCPoint(0, 0), GroupHead(m_doc->fixtures().first()->id(), 0));
+    QCOMPARE(mtx.components().size(), 1);
+    QVERIFY(m_doc->deleteFixtureGroup(gid));
+}
+
 void RGBMatrix_Test::totalDurationWithoutSteps()
 {
     RGBMatrix mtx(m_doc);

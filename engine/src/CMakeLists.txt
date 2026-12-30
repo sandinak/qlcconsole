@@ -189,6 +189,7 @@ add_library(${module_name} SHARED
     outputpatch.cpp outputpatch.h
     patchplanner.cpp patchplanner.h
     structureduplicate.cpp structureduplicate.h
+    deletedrig.cpp deletedrig.h
     qlccapability.cpp qlccapability.h
     qlcchannel.cpp qlcchannel.h
     qlcclipboard.cpp qlcclipboard.h

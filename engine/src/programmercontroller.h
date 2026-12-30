@@ -406,6 +406,10 @@ public:
     void parkFixtures(const QList<quint32> &fixtureIds);
     /** Release the park on @p fixtureIds. */
     void unparkFixtures(const QList<quint32> &fixtureIds);
+    /** What @p fixtureId is parked at (channel -> value), and park it at
+     *  that: a deleted light put back is parked as it was. */
+    QHash<quint32, uchar> parkedValues(quint32 fixtureId) const;
+    void parkFixtureAt(quint32 fixtureId, const QHash<quint32, uchar> &values);
     /** Release every park. */
     void unparkAllFixtures();
     bool isFixtureParked(quint32 fixtureId) const;

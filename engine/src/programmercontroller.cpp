@@ -1823,6 +1823,20 @@ void ProgrammerController::unparkFixtures(const QList<quint32> &fixtureIds)
     }
 }
 
+QHash<quint32, uchar> ProgrammerController::parkedValues(quint32 fixtureId) const
+{
+    return m_parkEffect != nullptr ? m_parkEffect->values(fixtureId) : QHash<quint32, uchar>();
+}
+
+void ProgrammerController::parkFixtureAt(quint32 fixtureId, const QHash<quint32, uchar> &values)
+{
+    if (m_parkEffect == nullptr || values.isEmpty() || m_doc->fixture(fixtureId) == nullptr)
+        return;
+    m_parkEffect->parkFixture(fixtureId, values);
+    m_doc->setModified();
+    emit parkChanged();
+}
+
 void ProgrammerController::unparkAllFixtures()
 {
     if (m_parkEffect == nullptr || m_parkEffect->isEmpty())

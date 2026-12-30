@@ -66,6 +66,8 @@ private slots:
     void aGroupNumberASceneNamesIsNotGivenAgain();
     void aDeletedFixturesNumberIsNotGivenAgain();
     void aFixtureNumberACueNamesIsNotGivenAgain();
+    void deletedFixturesAndGroupsComeBackWhole();
+    void deletedFixturesComeBackAroundWhatChanged();
 
     void channelGroups();
     void palettes();
