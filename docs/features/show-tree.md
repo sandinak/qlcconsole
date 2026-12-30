@@ -2082,7 +2082,8 @@ copied hit has the number it had (**H1**), so the same button fires it while the
 copy is live. A button you gave the original on the Virtual Console still fires
 the original only.
 
-These stay with the original, and the line says so (*not its timecode*):
+These stay with the original, and the line says so (*not its link and its
+timecode*):
 
 - its **timecode**, and what it does to the **Timeline**. With two cues at one
   time only one would go, and **GO** on the copy would start the song again.
@@ -2101,7 +2102,7 @@ selected too. They go with their cue, and are not copied as cues of their own.
 same **Copy**, **Paste** and **Duplicate** (**⌘C**, **⌘V**, **⌘D**) work on
 a cue list's row, a production's row and a reusable cue in the Library. A
 copy is a deep one: every cue and sub-cue with its layers, tracking,
-blocking, timecode and notes, made again with its own ids, so editing the
+blocking and notes, made again with its own ids, so editing the
 copy never changes the original. **Duplicate** puts "Name (copy)" beside it;
 **Paste** puts a copied list into the selected production (a production
 other than its own keeps the name), a copied production at the top level
@@ -2111,8 +2112,8 @@ is one undo step. A list copied beside its original doesn't follow timecode
 timecode** on the one that should. A copied list that uses a reusable layer or cue keeps
 using the *same* one: the reusable is shared, not copied, so editing it
 still changes every use. The hits at a list's cues are copied with it. The
-hits of the list itself, and the production's, are copied with the production
-only (*not its hit*).
+hits of the list itself, its songs' own and the production's are copied with
+the production only (*not the list's own hit*).
 
 **Copy, cut and paste.** In the tree, **⌘C** copies the selected cues
 (several: ⌘-click them), **⌘V** pastes them right after the selected cue, in

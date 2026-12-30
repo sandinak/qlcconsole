@@ -1325,6 +1325,9 @@ public:
      *  cue; invalid: @a why says. */
     quint32 copySong(quint32 listId, const ShowTree::Section &song, quint32 toListId, const ShowTree::Section &over,
                      const QString &name, QString *why = nullptr);
+    /** Whether the copy of cue @a c of song @a song has its timecode: only in
+     *  place of a song (@a over) with a start of its own to count from. */
+    static bool keepsItsTime(const ShowTree::Cue &c, const ShowTree::Section &song, const ShowTree::Section &over);
     /** Cues @a a and @a b of one list trade places: each is all the other
      *  was -- its name, note, colour, layers, times, sub-cues and hits --
      *  where the other was. The numbers stay, with what belongs to the

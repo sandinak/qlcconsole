@@ -622,7 +622,7 @@ QString ShowTreeCommand::leftBehind(const QList<quint32> &cues, quint32 to, bool
 {
     const CueList *in = m_st->listOfCue(to);
     const bool hit = in != nullptr && in->looks, sub = in != nullptr && in->isSubCues();
-    int subs = 0, hits = 0, times = 0, timelines = 0;
+    int subs = 0, hits = 0, links = 0, loops = 0, times = 0, timelines = 0;
     for (quint32 id : cues)
     {
         const Cue *c = m_st->cue(id);
@@ -632,6 +632,8 @@ QString ShowTreeCommand::leftBehind(const QList<quint32> &cues, quint32 to, bool
             subs += int(l->cues.count());
         if (hit)
             hits += int(m_st->hitsAt(HitScope::Cue, id).count());
+        if (!onto && c->link != invalidId() && !cues.contains(c->link))
+            ++(c->isLoop() ? loops : links);
         times += !onto && c->timecode >= 0 ? 1 : 0;
         timelines += !onto && c->timelineAction != TimelineAction::None ? 1 : 0;
     }
@@ -643,6 +645,10 @@ QString ShowTreeCommand::leftBehind(const QList<quint32> &cues, quint32 to, bool
     if (hits > 0)
         left << (one ? counted(hits, tr("its hit"), tr("its %1 hits"))
                      : counted(hits, tr("their hit"), tr("their %1 hits")));
+    if (links > 0)
+        left << (one ? tr("its link") : tr("their links"));
+    if (loops > 0)
+        left << (one ? tr("its loop") : tr("their loop"));
     if (times > 0)
         left << (one ? tr("its timecode") : tr("their timecode"));
     if (timelines > 0)
@@ -652,28 +658,48 @@ QString ShowTreeCommand::leftBehind(const QList<quint32> &cues, quint32 to, bool
 
 QString ShowTreeCommand::leftOfList(quint32 listId, quint32 madeId) const
 {
-    QStringList left;
+    // Its cues' hits come: say whose stay, or "its hit" reads as one of those.
+    QStringList left, own;
     const int hits = int(m_st->hitsAt(HitScope::List, listId).count());
+    int songHits = 0;
+    for (const Section &s : m_st->sections(listId))
+        songHits += int(m_st->hitsAt(HitScope::Section, listId, sectionId(s)).count());
     if (hits > 0)
-        left << tr("not %1").arg(counted(hits, tr("its hit"), tr("its %1 hits")));
+        own << counted(hits, tr("the list's own hit"), tr("the list's own %1 hits"));
+    if (songHits > 0)
+        own << counted(songHits, tr("its songs' own hit"), tr("its songs' own %1 hits"));
+    if (!own.isEmpty())
+        left << tr("not %1").arg(andList(own));
     if (m_st->leftTimecode(listId, madeId))
         left << tr("it doesn't follow timecode, %1 does").arg(m_st->cueList(listId)->name);
     return left.join(QStringLiteral("; "));
 }
 
-QString ShowTreeCommand::leftOfSong(quint32 listId, const Section &song) const
+QString ShowTreeCommand::leftOfSong(quint32 listId, const Section &song, const Section &over) const
 {
     const CueList *src = m_st->cueList(listId);
     QStringList left;
     const int hits = int(m_st->hitsAt(HitScope::Section, listId, sectionId(song)).count());
     if (hits > 0)
-        left << counted(hits, tr("its hit"), tr("its %1 hits"));
+        left << counted(hits, tr("the song's own hit"), tr("the song's own %1 hits"));
+    bool link = false, loop = false, time = false, timeline = false;
     for (int i = qMax(0, song.first); src != nullptr && i <= song.last && i < src->cues.count(); ++i)
-        if (src->cues.at(i).timelineAction != TimelineAction::None)
-        {
-            left << tr("what it does to the Timeline");
-            break;
-        }
+    {
+        const Cue &c = src->cues.at(i);
+        const int to = c.link == invalidId() ? -1 : src->indexOf(c.link);
+        if (to >= 0 && (to < song.first || to > song.last))
+            (c.isLoop() ? loop : link) = true;
+        time = time || (c.timecode >= 0 && !ShowTreeController::keepsItsTime(c, song, over));
+        timeline = timeline || c.timelineAction != TimelineAction::None;
+    }
+    if (link)
+        left << tr("the link out of it");
+    if (loop)
+        left << tr("the loop that starts before it");
+    if (time)
+        left << tr("its timecode");
+    if (timeline)
+        left << tr("what it does to the Timeline");
     return left.isEmpty() ? QString() : tr("not %1").arg(andList(left));
 }
 
@@ -828,7 +854,7 @@ QString ShowTreeCommand::ontoDo(const Onto &o, Result *res, Context *ctx)
     case Onto::Songs:
     {
         const QString from = sectionTitle(o.song);
-        const QString left = leftOfSong(o.list, o.song);
+        const QString left = leftOfSong(o.list, o.song, o.over);
         QString why;
         const quint32 first = m_st->copySong(o.list, o.song, o.onto, o.over, o.name, &why);
         Section now;

@@ -658,6 +658,11 @@ QList<quint32> ShowTreeController::hitsTaken(quint32 listId, const Section &song
     return out;
 }
 
+bool ShowTreeController::keepsItsTime(const Cue &c, const Section &song, const Section &over)
+{
+    return c.timecode >= 0 && over.first >= 0 && over.start >= 0 && (c.tcFromSection || song.start >= 0);
+}
+
 quint32 ShowTreeController::copySong(quint32 listId, const Section &song, quint32 toListId, const Section &over,
                                      const QString &name, QString *why)
 {
@@ -715,7 +720,7 @@ quint32 ShowTreeController::copySong(quint32 listId, const Section &song, quint3
         }
         leaveItsTime(c);
         // Its time counts from the song's start, wherever that song starts.
-        if (was.timecode >= 0 && onto && over.start >= 0 && (was.tcFromSection || song.start >= 0))
+        if (keepsItsTime(was, song, over))
         {
             c.timecode = was.timecode;
             c.tcFromSection = true;
