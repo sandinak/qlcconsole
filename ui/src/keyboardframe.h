@@ -46,6 +46,8 @@ public:
     /** @a inside, or a field in it (a row's name being changed), has the
      *  keyboard. */
     bool hasKeyboard() const { return m_has; }
+    /** Off: a frame around this one has the outline, and it takes no room. */
+    void setOutlining(bool on);
     /** The outline's colour: the theme's highlight, brought out where it is
      *  too near the window's own (3:1, WCAG 1.4.11). */
     QColor colour() const;
@@ -58,6 +60,7 @@ private:
 
     QWidget *m_inside;
     bool m_has = false;
+    bool m_outlining = true;
 };
 
 /** @} */

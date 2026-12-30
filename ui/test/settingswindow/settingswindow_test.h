@@ -39,6 +39,7 @@ private slots:
 
     void thePagesAreInThreeGroupsByName();
     void theSectionsAreUnderTheirPages();
+    void theOutlineLeavesTheTitleBe();
     void theHeadingsNameTheShowAndTheComputer();
     void aChangeAppliesAtOnceAndIsMarked();
     void theSearchFindsARowOnAnyPage();

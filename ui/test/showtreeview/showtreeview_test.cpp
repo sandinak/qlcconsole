@@ -63,6 +63,7 @@
 #include <QJsonArray>
 
 #include "../../../engine/test/common/stdprelude.h"
+#include "commandterminal.h"
 #include "fadeshape.h"
 #define private public
 #define protected public
@@ -12481,6 +12482,30 @@ void ShowTreeView_Test::anAiAnswerGoesWhenYouMoveOn()
     QTest::keyClick(line, Qt::Key_Escape);
     QVERIFY(!answer());
     QVERIFY2(!view.commandMessage().contains("AI Assist"), qPrintable(view.commandMessage()));
+
+    // Opened as a terminal, all four are over the line, each under its question. The next goes there
+    // too, except by its Close, which takes it away.
+    CommandTerminal *terminal = view.findChild<CommandTerminal *>();
+    auto kept = [terminal]() { return terminal->recordText().count("I need more information."); };
+    QCOMPARE(kept(), 4);
+    terminal->findChild<QToolButton *>("stTerminalOpen")->click();
+    QVERIFY(terminal->isOpen());
+    auto askIt = [&]() {
+        view.runCommand("? make all the washes in this cue blue");
+        return QTest::qWaitFor([terminal]() { return !terminal->help()->isHidden()
+                                              && terminal->help()->toPlainText().contains("I need more information."); }, 5000);
+    };
+    QVERIFY(askIt());
+    QCOMPARE(kept(), 4);
+    QVERIFY(view.selectNode(one));
+    QTRY_VERIFY(terminal->help()->isHidden());
+    QCOMPARE(kept(), 5);
+    QVERIFY(askIt());
+    emit terminal->help()->anchorClicked(QUrl(QStringLiteral("ai:close")));
+    QVERIFY(terminal->help()->isHidden());
+    QCOMPARE(kept(), 5);
+    QVERIFY2(!view.commandMessage().contains("AI Assist"), qPrintable(view.commandMessage()));
+    terminal->findChild<QToolButton *>("stTerminalFold")->click();
 #endif
 }
 

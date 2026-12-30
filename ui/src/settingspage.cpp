@@ -137,7 +137,11 @@ void SettingsSection::paintEvent(QPaintEvent *event)
         return;
     QStyleOptionGroupBox option;
     initStyleOption(&option);
-    const QRect frame = style()->subControlRect(QStyle::CC_GroupBox, &option, QStyle::SC_GroupBoxFrame, this);
+    QRect frame = style()->subControlRect(QStyle::CC_GroupBox, &option, QStyle::SC_GroupBoxFrame, this);
+    // A Mac's frame is all of the box, its title too: the line goes under that.
+    const QRect words = style()->subControlRect(QStyle::CC_GroupBox, &option, QStyle::SC_GroupBoxLabel, this);
+    if (!words.isEmpty())
+        frame.setTop(qMax(frame.top(), words.bottom() + 1));
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(QPen(palette().color(QPalette::Active, QPalette::Highlight), 2));

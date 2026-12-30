@@ -2109,8 +2109,27 @@ private:
     QStringList usageItems(int order, QString *header) const;
     QString m_librarySection;               //!< the song section "In this song" shows (list:key; empty: none)
 
-    // Command line
-    QWidget *m_commandBar = nullptr;
+    // Command line, and opened, the terminal (showtreeterminal.cpp)
+    class CommandTerminal *m_terminal = nullptr;
+    /** Holds it under the Library and the tree while it is open. */
+    class UnderPanes *m_terminalPlace = nullptr;
+    /** The Library, the tree and the page are there: open, if it was. */
+    void setupTerminal();
+    /** Open at the start, as it was when the app quit. */
+    void openTerminalAsLeft();
+    bool m_terminalLater = false;
+    /** Opens the command line to the terminal, or folds it. */
+    void setTerminalOpen(bool open);
+    void placeTerminal();
+    /** Its own window (CommandTerminal::OwnWindow); null: never opened. */
+    QPointer<QWidget> m_terminalWindow;
+    QWidget *terminalWindow();
+    /** What the empty line says; in the terminal, how an earlier one is had first. */
+    QString basePlaceholder() const;
+    /** An example of the help, or a line run before: in the line (help runs). */
+    void typeExample(const QString &line);
+    /** Up so many levels of the path, as cd .. does. */
+    void goUp(int levels);
     /** The docked picker strip (Q61), its body and what Apply runs. */
     QWidget *m_picker = nullptr;
     class QLabel *m_pickerTitle = nullptr;
@@ -2132,7 +2151,7 @@ private:
     bool m_runningLines = false;
     QTimer *m_commandMsgTimer = nullptr;
     void clearCommandError();
-    /** `clear`, ⌃L: nothing over the command line but what waits for an
+    /** `clear`, ⌃L: nothing in the terminal, and nothing over the command line but what waits for an
      *  answer. The show, and the lines run before, stay. */
     void clearCommandOutput();
     /** UX-92: after a change made with the mouse, a key or a board, the line

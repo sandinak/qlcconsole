@@ -208,7 +208,7 @@ from the Library lands in the tree right beside it.
   *which* for the list, and a cue or look to go there. **↩ Back** at its
   top, or **Esc**, closes it; what you changed stays. At the
   bottom, full width, is **[the command line](#the-command-line)**, which
-  is always there.
+  is always there, and opens to a terminal under the tree.
 
 The dividers between them can be dragged; their places are kept.
 
@@ -2961,7 +2961,10 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   ([One keyboard](#one-keyboard-for-the-tree-and-the-line)). **Esc** goes back
   to the tree.
 - **Running a command.** **Enter** runs it. What it did, or why it couldn't,
-  is in the row over the line. **⌥↑ ⌥↓** bring back earlier commands.
+  is in the row over the line. **⌥↑ ⌥↓** bring back earlier commands, also
+  those of the last time the app was open.
+- **Seeing what you typed before.** **▴** at the end of the line opens it to a
+  terminal ([The line as a terminal](#the-line-as-a-terminal)).
 - **Clearing it.** **Ctrl+U** clears the line and **Ctrl+Y** puts it back: on
   from the start on a Mac, elsewhere once you pick it
   ([Editing the line](#editing-the-line)).
@@ -2971,9 +2974,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   help over it, and closes it again. So do **?** typed first in the line, **F1**
   while the line has the keyboard, and `help`. Click an example to put it in
   the line.
-- **Emptying it.** `clear` (or `cls`) takes away the answer and the help, as in
-  a shell. The show and your earlier commands stay, and so does a question
-  waiting for its answer.
+- **Emptying it.** `clear` (or `cls`) takes away the answer, the help and what
+  the terminal shows, as in a shell. The show and your earlier commands stay,
+  and so does a question waiting for its answer.
 - **Typos and plain words.** A line that doesn't read is first told apart:
   a **typo** (the command line's words and the show's names with a slip --
   `towrs colour blu`, `relase Towers`, `go 1.2.3`) is put right in the line
@@ -2988,7 +2991,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   [AI Assist](ai-assist.md).
 - **One undo step each.** Every command is one undo step. A command that
   fails part way changes nothing: the line stays, and the reason shows in
-  red beside it.
+  red over it, with a **✕** in the terminal.
 - **Quotes only when needed.** A name needs no quotes where it can only be
   the name: `cue + Big chorus block`, `section Everybody Scream`,
   `palette colour Amber 2 #ffb000 in 01-Song`. What may follow the name
@@ -2998,8 +3001,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   `hit Cut in the dark` asks for quotes, and so does `cue 9 dup` when there is
   no cue 9 to duplicate. Quotes always work.
 - **Where it acts.** The prompt before the line says where you are, as a
-  shell's does: `/Fall/Set 1/Thriller/1.0.2>`. That is what is selected
-  in the tree, always, and a command acts on it ([Where the line
+  shell's does: `1.0.2>`, or `Towers>` with a layer selected. That is what is
+  selected in the tree, always, and a command acts on it ([Where the line
   is](#where-the-line-is)). It leaves the selection on what it made or
   touched.
 - **Several cues at once.** Select them in the tree, or name them first:
@@ -3151,12 +3154,17 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 
 ### Where the line is
 
-The prompt before the line is a path, as in a Unix shell: the **production**,
-the **set** (a cue list), the **song** and the **cue** you are in.
+The line is always somewhere, as in a Unix shell: in a **production**, a **set**
+(a cue list), a **song** and a **cue**. The prompt says the last part of that
+path, and pointing at it says all of it, here `/Fall/Set 1/Thriller/1.0.2`:
 
 ```
-/Fall/Set 1/Thriller/1.0.2> fade 3
+1.0.2> fade 3
 ```
+
+**The whole path before the line**, if you would rather have it there, is
+**Settings ▸ Editing ▸ Command Line ▸ Prompt shows**. The
+[terminal](#the-line-as-a-terminal) has it in its title.
 
 **The path and the tree are one thing.** The prompt shows what is selected:
 click a row and the prompt says it; type `cd` and the tree selects that row.
@@ -3166,7 +3174,7 @@ name by its number is another.
 The tree scrolls to put a place you typed in its middle, unless it is about
 there already.
 
-| Selected | The prompt ends in |
+| Selected | The path ends in |
 |---|---|
 | A song, a cue list, a production | `/Thriller`, `/Set 1`, `/Fall` |
 | A cue, a sub-cue | `/Thriller/1.0.2`, `/Thriller/1.0.2.S1` |
@@ -3232,8 +3240,8 @@ another](#record-and-duplicate)).
 with the song there, at the end of that song. In a song `cue 9` makes **1.0.9** (a song with several
 parts asks which: `cue 2.9`). Tab lists the song's own cues first.
 
-A long path is shortened from the front (`…/1.0.2>`) so that the line
-keeps its room; point at it for all of it. `set` is another word: it makes a
+A whole path too long for the prompt is shortened from the front
+(`…/1.0.2>`) so that the line keeps its room. `set` is another word: it makes a
 **fixture group** (`set "Towers" SL SR`), never a place.
 
 ### Several cues at once
@@ -3375,12 +3383,44 @@ tracking, record and copy, reuse (with detach and convert), palettes, hits
 (busking), sub-cues, undo. **`help <word>`** (`help record`, `help
 spread`) shows its syntax (optional parts in [ ], alternatives with |),
 what it does, examples and related words. The help shows in a small pane
-above the line: **Esc** closes it, and a click on an example puts it in the
-line for you to run or change. A word the line doesn't know, or an attribute
+above the line, or among the answers in the open terminal: **Esc** closes the
+pane, and a click on an example puts it in the line for you to run or change.
+A word the line doesn't know, or an attribute
 misspelt, says what you probably meant: *"Did you mean “record”?"*.
 
 **The app's `help` is the reference:** it is made from the same table the
 command line reads, so it is always right. The table above is a summary.
+
+### The line as a terminal
+
+**▴** at the end of the line opens it under the Library and the tree, ten lines
+high: what you typed and what each line answered, newest at the bottom, and the
+same line to type in under them. **▾** folds it to the single line again, with
+what was said kept for the next time you open it.
+
+- **More of it, or less.** Drag its top edge. A double click on the edge has it
+  as high as **Settings ▸ Editing ▸ Command Line ▸ Terminal opens to** says.
+  The panes over it keep what they need, so in a low window it is lower.
+- **Where it is.** **⋯** on its title: **Under the Tree**, **Under the Page**
+  (the tree has all of its height, and the page or the Workbench gives some) or
+  **In Its Own Window**, for a second screen or beside the Rig Overview. Closing
+  that window puts the line back in the tab.
+- **The title** is the whole path. Click a part of it to go there. In its own
+  window it says the cue's name too.
+- **An earlier line.** Click it: it is in the line again, to run or change.
+  Nothing runs by a click. **⌥↑** brings back the last one.
+- **What went wrong** is red and starts with **✕**.
+- **AI Assist** answers over the line, as before. When you move on, or press
+  **Esc**, its answer goes among the others, under your question. **Close**
+  beside it takes it away.
+- **Copying from it.** Mark some of it and press **⌘C**. Anything typed there
+  goes in the line.
+- **Colours.** The theme's, or an old screen's: **Settings ▸ Editing ▸ Command
+  Line ▸ Terminal colours** has **Green on black** and **Amber on black**. In
+  Red Shift it stays red whatever is picked.
+
+Place, height and whether it was open are kept on this computer. In Operate it
+opens and scrolls as well, and leaves the keyboard to your hits' own keys.
 
 ### One keyboard for the tree and the line
 
@@ -3390,7 +3430,9 @@ You don't have to know which of the two you clicked last:
   command half typed. The words before the line follow. **⇧** with them selects
   several, and **PgUp PgDn** go further.
 - **Letters and numbers** always go in the line, from the tree and the Library
-  too. In **Operate** they stay out of it, so a key that fires a hit still does.
+  too. In **Operate** they stay out of it, so a hit's own key (**Assign to
+  Control…**) still fires it. A key set on a Virtual Console button works only
+  while you are in the Virtual Console.
 - **← →** open and close a row in the tree while nothing is typed in the line.
   With something typed they move the cursor in it.
 
@@ -3463,7 +3505,8 @@ Every word the line knows completes this way, in Build's command bar too.
 
 **⌥↑ ⌥↓** bring back the commands you ran, and what you were typing comes back
 too: go **⌥↑** with a line half typed, and **⌥↓** past the last one has it
-again.
+again. The last 300 are kept on this computer when the app quits, for this line
+and for Build's.
 
 On top of the keys any text field has, there are a terminal's. Turn them on in
 **Settings ▸ Editing ▸ Command Line**, one, the other or both at once. They are

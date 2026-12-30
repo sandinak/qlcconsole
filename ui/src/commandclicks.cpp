@@ -29,6 +29,7 @@
 
 #include "showtreecontroller.h"
 #include "commandclicks.h"
+#include "commandkeys.h"
 #include "scene.h"
 #include "doc.h"
 
@@ -286,10 +287,8 @@ void CommandClicks::refresh()
             auto mix = [](int a, int b) { return (a * 3 + b) / 4; };
             page.setColor(QPalette::Base, QColor(mix(base.red(), mark.red()), mix(base.green(), mark.green()),
                                                  mix(base.blue(), mark.blue())));
-            m_line->setPalette(page);
         }
-        else
-            m_line->setPalette(QPalette());
+        m_line->setPalette(page);           // or as what is round it again: the terminal has its own
     }
     m_wasActive = active;
     for (const Tree &t : std::as_const(m_trees))
@@ -579,13 +578,17 @@ bool CommandClicks::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_line)
     {
-        if (event->type() == QEvent::FocusOut
-            && static_cast<QFocusEvent *>(event)->reason() == Qt::MouseFocusReason)
+        const Qt::FocusReason why = event->type() == QEvent::FocusOut ? static_cast<QFocusEvent *>(event)->reason()
+                                                                      : Qt::NoFocusReason;
+        // Of the open terminal in its own window: the trees' window has the keyboard first.
+        const bool window = why == Qt::ActiveWindowFocusReason && !m_trees.isEmpty()
+                            && m_trees.first().tree->window() != m_line->window();
+        if (why == Qt::MouseFocusReason || window)
         {
             // The press that takes the keyboard comes next: if it is on a row
             // it gives it back.
             m_leaving = true;
-            QTimer::singleShot(0, this, [this]() {
+            QTimer::singleShot(window ? 300 : 0, this, [this]() {
                 m_leaving = false;
                 refresh();
             });
@@ -609,7 +612,7 @@ bool CommandClicks::eventFilter(QObject *watched, QEvent *event)
                 break;
             // Either way the keyboard stays with the line.
             const bool button = onButton(*t, e->position().toPoint());
-            m_line->setFocus(Qt::OtherFocusReason);
+            CommandKeys::focusLine(m_line);
             if (button)
                 break;
             m_pressed = viewport;

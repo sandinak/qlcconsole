@@ -43,6 +43,7 @@
 #include "systemtuningpage.h"
 #include "blackoutkeyguard.h"
 #include "commandkeys.h"
+#include "commandterminal.h"
 #include "controlsurfaceswindow.h"
 #include "crewcalls.h"
 #include "inputoutputmap.h"
@@ -366,6 +367,39 @@ void AppSettings::buildEditing()
         keysOf(CommandKeys::Vi), setKeysOf(CommandKeys::Vi),
         CommandKeys::defaultStyles().testFlag(CommandKeys::Vi));
     p->addSearchWords(vi, tr("vim shell terminal keyboard editing keys command"));
+    QComboBox *prompt = p->addChoice(QStringLiteral("settingsPrompt"), tr("Prompt shows"),
+        tr("Before the Show Tree's command line. Last part: the cue, or the layer (1.0.2>). Full path: the production, "
+           "the cue list, the song and the cue (/Fall/Set 1/Thriller/1.0.2>). The terminal's title and the prompt's "
+           "tooltip have the full path either way."),
+        { { tr("Last part"), QStringLiteral("last") }, { tr("Full path"), QStringLiteral("path") } },
+        []() { return QVariant(CommandTerminal::wholePrompt() ? QStringLiteral("path") : QStringLiteral("last")); },
+        [](const QVariant &v) { CommandTerminal::setWholePrompt(v.toString() == QLatin1String("path")); },
+        QStringLiteral("last"));
+    p->addSearchWords(prompt, tr("path cd directory where shell terminal"));
+    QSpinBox *lines = new QSpinBox();
+    lines->setRange(3, 40);
+    lines->setSuffix(tr(" lines"));
+    p->addNumber(lines, QStringLiteral("settingsTerminalLines"), tr("Terminal opens to"),
+        tr("The ▴ at the end of the Show Tree's command line opens it to a terminal this many lines high. Its top edge "
+           "drags; a double click on it goes back to this."),
+        &CommandTerminal::lines, &CommandTerminal::setLines, CommandTerminal::DefaultLines);
+    p->addSearchWords(lines, tr("console window height size shell history scroll"));
+    QComboBox *look = p->addChoice(QStringLiteral("settingsTerminalColours"), tr("Terminal colours"),
+        tr("The open terminal's. Theme: the window's, a step darker than the tree. Red Shift keeps its own colours, "
+           "whatever is picked here."),
+        { { tr("Theme"), QStringLiteral("theme") }, { tr("Green on black"), QStringLiteral("green") },
+          { tr("Amber on black"), QStringLiteral("amber") } },
+        []() {
+            const CommandTerminal::Look now = CommandTerminal::look();
+            return QVariant(now == CommandTerminal::Green ? QStringLiteral("green")
+                            : now == CommandTerminal::Amber ? QStringLiteral("amber") : QStringLiteral("theme"));
+        },
+        [](const QVariant &v) {
+            CommandTerminal::setLook(v.toString() == QLatin1String("green") ? CommandTerminal::Green
+                                     : v.toString() == QLatin1String("amber") ? CommandTerminal::Amber : CommandTerminal::Theme);
+        },
+        QStringLiteral("theme"));
+    p->addSearchWords(look, tr("background screen retro console black green amber theme"));
 
     p->addSection(tr("Locate Flash"), QStringLiteral("settingsLocate"), QStringLiteral("lighting-studio.md"));
     QPushButton *colour = p->addButton(QStringLiteral("settingsLocateColour"), tr("Colour"), tr("Choose…"),

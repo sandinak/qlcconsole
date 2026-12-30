@@ -35,6 +35,8 @@
 #include "apputil.h"
 
 static const QLatin1String kSetting("commandLine/keys");
+/** Earlier commands kept: a rehearsal week of them. */
+static const int kMostHistory = 300;
 
 namespace
 {
@@ -469,9 +471,16 @@ bool CommandKeys::listKey(QKeyEvent *ev)
     // On from where it was, not over what was marked in it.
     if (m_line->hasSelectedText())
         m_line->end(false);
-    m_line->setFocus(Qt::OtherFocusReason);
+    focusLine(m_line);
     handOn(ev, m_line);
     return true;
+}
+
+void CommandKeys::focusLine(QLineEdit *line, Qt::FocusReason why)
+{
+    if (!line->window()->isActiveWindow())
+        line->window()->activateWindow();
+    line->setFocus(why);
 }
 
 bool CommandKeys::escape()
@@ -617,10 +626,22 @@ void CommandKeys::cut(int from, int to, Join join)
  * The lines that ran
  ****************************************************************************/
 
+void CommandKeys::keepHistory(const QString &setting)
+{
+    m_historySetting = setting;
+    m_history = QSettings().value(setting).toStringList();
+}
+
 void CommandKeys::ran(const QString &line, bool keep)
 {
-    if (keep && (m_history.isEmpty() || m_history.last() != line))
+    if (keep && !line.trimmed().isEmpty() && (m_history.isEmpty() || m_history.last() != line))
+    {
         m_history << line;
+        if (m_history.count() > kMostHistory)
+            m_history.removeFirst();
+        if (!m_historySetting.isEmpty())
+            QSettings().setValue(m_historySetting, m_history);
+    }
     m_at = -1;
     m_draft.clear();
     m_needle.clear();

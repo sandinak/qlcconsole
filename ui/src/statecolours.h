@@ -80,6 +80,8 @@ public:
      *  sets it; a widget never needs to. Emits changed(). */
     static void setTheme(int theme);
     static int theme();
+    /** Red Shift is on: no colour of its own anywhere, the booth stays dark. */
+    static bool isRedShift();
 
     /** The role's text colour on @p page (the application palette when none
      *  is given): 4.5:1 or better on its Window, Base and AlternateBase. */

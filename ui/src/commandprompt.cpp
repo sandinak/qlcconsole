@@ -54,14 +54,20 @@ QString CommandPrompt::path() const
     return QLatin1Char('/') + m_names.join(QLatin1Char('/'));
 }
 
+void CommandPrompt::setWhole(bool whole)
+{
+    m_whole = whole;
+    fit();
+}
+
 void CommandPrompt::fit()
 {
     const QFontMetrics fm(font());
     const int most = parentWidget()->width() * kMostPercent / 100;
     const QString end = QStringLiteral(">");
-    QString shown = path() + end;
+    QString shown = (m_whole || m_names.isEmpty() ? path() : m_names.last()) + end;
     // …/Set 1/Thriller, then …/Thriller, then the front of the song's name.
-    for (int from = 1; from < m_names.count() && fm.horizontalAdvance(shown) > most; ++from)
+    for (int from = 1; m_whole && from < m_names.count() && fm.horizontalAdvance(shown) > most; ++from)
         shown = QStringLiteral("…/") + m_names.mid(from).join(QLatin1Char('/')) + end;
     if (fm.horizontalAdvance(shown) > most)
         shown = fm.elidedText(shown.chopped(end.length()), Qt::ElideRight, most - fm.horizontalAdvance(end)) + end;

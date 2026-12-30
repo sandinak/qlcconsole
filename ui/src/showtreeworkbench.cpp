@@ -203,6 +203,7 @@ bool ShowTreeView::dockWorkbench()
     bench->show();
     m_wb->dragged = false;
     fitDock();
+    placeTerminal();        // under the Workbench, if it was under the page
     m_wb->wiring << connect(split, &QSplitter::splitterMoved, this, [this]() { m_wb->dragged = true; });
     m_wb->wiring << connect(bench, &Workbench::roomWanted, this, &ShowTreeView::fitDock);
     bench->setReturnTo(tr("Show Tree"), [this]() {
@@ -436,6 +437,7 @@ bool ShowTreeView::closeWorkbench()
         vsplit->show();
     if (split != nullptr && !m_wb->sizes.isEmpty())
         split->setSizes(m_wb->sizes);
+    placeTerminal();
     showCueLayers();        // the page has the line itself again
 
     if (!m_wb->suspended && cueId != invalidId())

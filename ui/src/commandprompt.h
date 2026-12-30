@@ -37,8 +37,10 @@
  * tree's selection, so it says what a line acts on, and what a short cue
  * number and a new cue belong to (ShowTreeCommand::dirOf()).
  *
- * It takes no more than its part of the bar: a longer path loses its front
- * ("…/1.0.2>"), for the end is what the line acts on. The tooltip has all of it.
+ * As it is set (Settings ▸ Editing ▸ Command Line), it says the last part
+ * ("1.0.2>") or all of the path. That takes no more than its part of the bar: a
+ * longer one loses its front ("…/1.0.2>"), for the end is what the line acts on.
+ * The tooltip has all of it.
  */
 class QLC_UI_EXPORT CommandPrompt final : public QLabel
 {
@@ -52,6 +54,9 @@ public:
     void setPath(const QStringList &names);
     /** "/Fall/Set 1/Thriller", however short it is drawn. */
     QString path() const;
+    const QStringList &names() const { return m_names; }
+    /** All of the path, or its last part. */
+    void setWhole(bool whole);
 
 protected:
     bool eventFilter(QObject *obj, QEvent *ev) override;
@@ -62,6 +67,7 @@ private:
     void fit();
 
     QStringList m_names;
+    bool m_whole = false;
 };
 
 /** @} */

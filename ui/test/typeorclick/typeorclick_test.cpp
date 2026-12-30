@@ -26,6 +26,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLineEdit>
+#include <QSettings>
 #include <QAction>
 #include <QLabel>
 #include <QMenu>
@@ -54,6 +55,7 @@ using namespace ShowTree;
 void TypeOrClick_Test::init()
 {
     ShowLevel::instance()->resetForShow();
+    QSettings().remove(QStringLiteral("commandLine/earlier"));      // each has its own lines to bring back
     m_doc = new Doc(this);
     auto group = [this](const QString &name, int at) {
         Fixture *f = new Fixture(m_doc);

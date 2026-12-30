@@ -89,6 +89,8 @@ public:
      *  ⌥↑ ⌥↓ bring back a line there. True: done with it. The caller keeps it
      *  to Design: in Operate a letter may be a key that fires something. */
     bool listKey(QKeyEvent *ev);
+    /** The keyboard to @a line, in a window of its own too. */
+    static void focusLine(QLineEdit *line, Qt::FocusReason why = Qt::OtherFocusReason);
 
     /** A key in the line. True: done with it. */
     bool keyPress(QKeyEvent *ev);
@@ -100,6 +102,9 @@ public:
      *  run again (a y or n), only the end of looking through them. */
     void ran(const QString &line, bool keep = true);
     const QStringList &history() const { return m_history; }
+    /** Keeps them on this computer from now on, under @a setting, and has the
+     *  ones that are there: as a shell's, they outlive the app. */
+    void keepHistory(const QString &setting);
 
     /** vi's normal mode: letters are commands. */
     bool isNormal() const { return m_normal; }
@@ -178,6 +183,7 @@ private:
     std::function<QAbstractItemView *()> m_list;
 
     QStringList m_history;
+    QString m_historySetting;
     int m_at = -1;                  //!< the one in the line (-1: none)
     QString m_put;                  //!< the line as it was put there
     QString m_draft;                //!< what was being typed before: ↓ past the last
