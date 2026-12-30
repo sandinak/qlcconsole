@@ -34,6 +34,7 @@
 #include <QLabel>
 #include <QMenu>
 
+#include "apputil.h"
 #include "showfeatures.h"
 #include "controlcollisionbox.h"
 #include "controllearndialog.h"
@@ -475,7 +476,7 @@ void ControlLearnDialog::updateRow(QTreeWidgetItem *row)
     row->setText(1, who);
     row->setToolTip(1, who);
     // This computer's (the desk, the pad, the app's keys): greyed, never taken.
-    row->setForeground(1, fixed ? palette().brush(QPalette::Disabled, QPalette::Text)
+    row->setForeground(1, fixed ? QBrush(AppUtil::quietTextColor(palette()))
                                 : palette().brush(QPalette::Active, QPalette::Text));
     QFont f = row->font(0);
     f.setBold(hasControl() && u == m_universe && c == m_channel);

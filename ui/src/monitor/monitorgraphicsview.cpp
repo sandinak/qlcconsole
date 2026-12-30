@@ -7450,9 +7450,9 @@ void MonitorGraphicsView::updateNetworkRuns()
         QString from = run.nodeName;
         if (run.wireless && !run.receiverName.isEmpty())
             from = tr("%1 via %2").arg(run.nodeName, run.receiverName);
-        QString stats = tr("%1 · Port %2 · Universe %3 · %4 fixture(s) · ~%5 · %6/512 ch")
+        QString stats = tr("%1 · Port %2 · Universe %3 · %4 · ~%5 · %6/512 ch")
                             .arg(from).arg(run.portIndex + 1).arg(run.universe + 1)
-                            .arg(run.fixtures.size())
+                            .arg(tr("%n fixture(s)", "", int(run.fixtures.size())))
                             .arg(MonitorProperties::formatStageDistance(float(run.lengthMetres)))
                             .arg(run.channels);
         const int unplotted = run.fixtures.size() - run.plotted.size();

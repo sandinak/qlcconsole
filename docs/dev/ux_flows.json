@@ -752,7 +752,7 @@
         {
           "screen": "File ▸ Open Recent",
           "control": "the show (a newer autosave beside it), then Recover",
-          "expect": "Recover the autosave from Show.qlcc? ▸ Recover",
+          "expect": "Recover the unsaved changes from …? ▸ Recover",
           "clicks": 2,
           "do": {
             "code": "openWithNewerAutosave"

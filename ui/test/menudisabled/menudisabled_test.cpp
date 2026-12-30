@@ -18,6 +18,9 @@
 */
 
 #include <QApplication>
+#include <QCheckBox>
+#include <QStyle>
+#include <QStyleOption>
 #include <QScopeGuard>
 #include <QAction>
 #include <QtTest>
@@ -152,6 +155,50 @@ void MenuDisabled_Test::disabledMenuItemsAreDrawnGreyOnEveryTheme()
                                     "the enabled one (%4, %5:1) on %6")
                             .arg(c.name, offInk.name()).arg(disabled, 0, 'f', 2)
                             .arg(onInk.name()).arg(enabled, 0, 'f', 2).arg(offBack.name())));
+    }
+}
+
+void MenuDisabled_Test::anEmptyTickBoxShowsOnEveryTheme()
+{
+    const QPalette before = QApplication::palette();
+    const QString styleBefore = QApplication::style()->name();
+    auto reset = qScopeGuard([before, styleBefore]() {
+        QApplication::setPalette(before);
+        QApplication::setStyle(styleBefore);
+    });
+    QApplication::setStyle(QStringLiteral("fusion"));
+    AppUtil::installAppStyle();
+    for (int theme : { int(App::ThemeDefault), int(App::ThemeTan), int(App::ThemeBlue), int(App::ThemeQLCOriginal),
+                       int(App::ThemeRedShift), int(App::ThemeVSCodeDark) })
+    {
+        const QPalette pal = App::themePalette(theme, before);
+        QApplication::setPalette(pal);
+        const QColor page = pal.color(QPalette::Window);
+        if (luminance(page) >= 0.18)
+            continue;           // Fusion's own edge is dark enough there
+        QImage off;
+        for (bool on : { false, true })
+        {
+            QCheckBox box;
+            box.setChecked(on);
+            box.resize(box.sizeHint());
+            const QImage img = box.grab().toImage().convertToFormat(QImage::Format_RGB32);
+            const qreal dpr = img.devicePixelRatio();
+            QStyleOptionButton opt;
+            opt.initFrom(&box);
+            const QRect r = box.style()->subElementRect(QStyle::SE_CheckBoxIndicator, &opt, &box);
+            // Along the middle row, from the left edge in: the edge itself.
+            double edge = 0;
+            const int y = qRound(r.center().y() * dpr);
+            for (int x = qFloor(r.left() * dpr); x <= qCeil((r.left() + 2) * dpr); ++x)
+                edge = qMax(edge, contrast(QColor(img.pixel(x, y)), page));
+            QVERIFY2(edge >= 2.9, qPrintable(QStringLiteral("theme %1, %2: the box's edge is %3:1 on %4")
+                         .arg(theme).arg(on ? "ticked" : "empty").arg(edge, 0, 'f', 2).arg(page.name())));
+            if (!on)
+                off = img;
+            else
+                QVERIFY2(img != off, "ticked and empty look the same");
+        }
     }
 }
 

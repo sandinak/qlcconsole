@@ -36,6 +36,7 @@
 #include "fixturegroup.h"
 #include "houserole.h"
 #include "fixture.h"
+#include "apputil.h"
 #include "app.h"
 #include "doc.h"
 
@@ -201,7 +202,7 @@ void RoleFillDialog::refresh()
         QTableWidgetItem *li = new QTableWidgetItem(lights);
         li->setToolTip(nameList(m_doc, ids, 40));
         if (ids.isEmpty())
-            li->setForeground(palette().color(QPalette::Disabled, QPalette::Text));
+            li->setForeground(AppUtil::quietTextColor(palette()));
         m_table->setItem(row, LightsCol, li);
         const QStringList why = whys.value(r);
         QTableWidgetItem *wi = new QTableWidgetItem(why.mid(0, 2).join(QStringLiteral("; ")));

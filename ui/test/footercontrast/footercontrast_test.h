@@ -57,6 +57,10 @@ private slots:
     void theVenueChipFollowsSwitchVenue();
     /** The bench's own case: macOS Dark, Default, another window in front */
     void theBenchVenueAndCueReadBehindAnotherWindow();
+    /** The fader strips (Grand Master, Simple Desk, a fixture's console) are
+     *  light in every theme: what is written on them reads in the dark ones
+     *  too. Their numbers were a dark theme's own pale text, 1.2:1 */
+    void theFaderStripsNumbersRead();
 
 private:
     void useTheme(int theme, bool macDark);

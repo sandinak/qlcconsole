@@ -229,8 +229,8 @@ void CaptureManager::autoStoreToScene(Scene* target, const QString& reason)
     emit changesApplied();
     emit undoStackChanged();
 
-    QString summary = tr("Auto-stored %1 channel(s) into '%2' (%3)")
-                          .arg(matched.size()).arg(target->name()).arg(reason);
+    QString summary = tr("Auto-stored %n channel(s) into '%1' (%2)", "", int(matched.size()))
+                          .arg(target->name(), reason);
     emit autoStored(summary);
 }
 
@@ -516,8 +516,8 @@ void CaptureManager::undoLast()
 
     m_doc->setModified();
 
-    QString summary = tr("Undid %1 (%2 scene(s), %3 channel(s) restored)")
-                          .arg(e.label).arg(e.sceneCount).arg(e.channelCount);
+    QString summary = tr("Undid %1 (%2, %3 restored)")
+                          .arg(e.label, tr("%n scene(s)", "", e.sceneCount), tr("%n channel(s)", "", e.channelCount));
     emit undoPerformed(summary);
     emit undoStackChanged();
 }

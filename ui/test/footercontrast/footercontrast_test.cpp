@@ -50,6 +50,7 @@
 #include "showcontrol.h"
 #include "speedmastersfooter.h"
 #include "deskchip.h"
+#include "simpledesk.h"
 #undef protected
 #undef private
 #include "footercontrast_test.h"
@@ -62,8 +63,13 @@
 #include "deskrecord.h"
 #include "showlevel.h"
 #include "venuemenu.h"
+#include "grandmasterslider.h"
+#include "fixtureconsole.h"
+#include "consolechannel.h"
+#include "fixture.h"
 #include "doc.h"
 #include "scene.h"
+#include <QHBoxLayout>
 
 namespace
 {
@@ -694,6 +700,85 @@ void FooterContrast_Test::theBenchVenueAndCueReadBehindAnotherWindow()
         }
     }
     QVERIFY2(reads, qPrintable(said.join(QStringLiteral("; "))));
+}
+
+/* The worst of @p host's labels, their words as blocks: a block's pixel
+   against its label's own corner. */
+static double worstLabel(QWidget *host, QString *which, int *seen)
+{
+    host->ensurePolished();
+    QList<QPair<QLabel *, QString>> labels;
+    for (QLabel *l : host->findChildren<QLabel *>())
+        if (!l->text().isEmpty() && !l->isHidden() && l->width() >= 12 && l->height() >= 8)
+            labels << qMakePair(l, l->text());
+    for (const auto &l : labels)
+        l.first->setText(QString(QChar(0x2588)));
+    const QImage img = host->grab().toImage().convertToFormat(QImage::Format_RGB32);
+    const qreal dpr = img.devicePixelRatio();
+    double worst = 99.0;
+    for (const auto &l : labels)
+    {
+        const QRect r(l.first->mapTo(host, QPoint(0, 0)), l.first->size());
+        const QRect px = QRect(QPoint(qCeil(r.left() * dpr), qCeil(r.top() * dpr)),
+                               QPoint(qFloor(r.right() * dpr), qFloor(r.bottom() * dpr))).intersected(img.rect());
+        l.first->setText(l.second);
+        if (px.width() < 12 || px.height() < 8)
+            continue;
+        const QColor back(img.pixel(px.left() + 1, px.center().y()));
+        double best = 1.0;
+        for (int y = px.top(); y <= px.bottom(); ++y)
+            for (int x = px.left(); x <= px.right(); ++x)
+                best = qMax(best, contrast(QColor(img.pixel(x, y)), back));
+        ++*seen;
+        if (best < worst)
+        {
+            worst = best;
+            *which = QStringLiteral("\"%1\" on %2").arg(l.second, back.name());
+        }
+    }
+    return worst;
+}
+
+void FooterContrast_Test::theFaderStripsNumbersRead()
+{
+    Doc *doc = m_app->doc();
+    Fixture *fx = new Fixture(doc);
+    fx->setName(QStringLiteral("Six"));
+    fx->setChannels(6);
+    QVERIFY(doc->addFixture(fx));
+    auto back = qScopeGuard([doc, fx, this]() {
+        doc->deleteFixture(fx->id());
+        useTheme(App::ThemeDefault, false);
+    });
+    for (int theme : { int(App::ThemeDefault), int(App::ThemeVSCodeDark), int(App::ThemeRedShift) })
+    {
+        useTheme(theme, false);
+        QWidget host;
+        host.resize(900, 420);
+        QHBoxLayout *row = new QHBoxLayout(&host);
+        GrandMasterSlider *gm = new GrandMasterSlider(&host, doc->inputOutputMap());
+        FixtureConsole *console = new FixtureConsole(&host, doc, FixtureConsole::GroupOdd, false);
+        console->setFixture(fx->id());
+        // A fader as Simple Desk makes one, in its own strip.
+        SimpleDesk *desk = SimpleDesk::instance();
+        QVERIFY(desk != nullptr);
+        ConsoleChannel *fader = new ConsoleChannel(&host, doc, fx->id(), 0, false);
+        fader->setChannelStyleSheet(desk->restStyle(fx->universeAddress()));
+        row->addWidget(gm);
+        row->addWidget(fader);
+        row->addWidget(console, 1);
+        host.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&host));
+        for (QWidget *w : { static_cast<QWidget *>(gm), static_cast<QWidget *>(fader), static_cast<QWidget *>(console) })
+        {
+            QString which;
+            int seen = 0;
+            const double got = worstLabel(w, &which, &seen);
+            QVERIFY2(seen > 0, w->metaObject()->className());
+            QVERIFY2(got >= 4.5, qPrintable(QStringLiteral("theme %1, %2: %3 is %4:1").arg(theme)
+                         .arg(QLatin1String(w->metaObject()->className()), which).arg(got, 0, 'f', 2)));
+        }
+    }
 }
 
 int main(int argc, char **argv)

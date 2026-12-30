@@ -250,6 +250,34 @@ void ConnectionsTree_Test::cleanup()
  * Construction and the rebuild contract
  ****************************************************************************/
 
+void ConnectionsTree_Test::theMapSaysSendingOnlyWithAnOutput()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    IOPluginStub *stub = stubOf(m_doc);
+    UniverseOutputView map(m_doc);
+    map.setUniverse(0);
+    const QString name = iom->getUniverseNameByIndex(0);
+    QCOMPARE(map.m_headerText, name + QStringLiteral(" — not patched: preview only"));
+    // Patched with the map open: at once.
+    QVERIFY(iom->setOutputPatch(0, stub->name(), QString(), 1, false, 0));
+    QCOMPARE(map.m_headerText, name + QStringLiteral(" — sending"));
+    // Another universe's output is not this one's.
+    map.setUniverse(1);
+    QVERIFY2(map.m_headerText.endsWith(QStringLiteral(" — not patched: preview only")), qPrintable(map.m_headerText));
+    // Kept for a line that isn't here now (another network, a cable out).
+    Universe::OfflinePatch out;
+    out.tag = Universe::OutputPatchTag;
+    out.plugin = stub->name();
+    out.uid = QStringLiteral("172.18.2.219");
+    out.line = 9;
+    iom->loadPatch(1, out);
+    QVERIFY(iom->outputPatch(1, 0) != nullptr && iom->outputPatch(1, 0)->isPending());
+    map.setUniverse(0);
+    map.setUniverse(1);
+    QVERIFY2(map.m_headerText.endsWith(QStringLiteral(" — its output isn't here: preview only")),
+             qPrintable(map.m_headerText));
+}
+
 void ConnectionsTree_Test::initial()
 {
     ConnectionsTree tree(m_doc);

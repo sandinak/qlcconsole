@@ -39,8 +39,11 @@ GrandMasterSlider::GrandMasterSlider(QWidget* parent, InputOutputMap *ioMap)
 
     QString sStyle = AppUtil::getStyleSheet("GRANDMASTER");
     if (sStyle.isEmpty())
+        // The strip is light in every theme, so what is written on it is dark:
+        // a dark theme's own pale text was 1.2:1 there.
         sStyle = "QFrame { background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #D6D2D0, stop: 1 #AFACAB); "
-                 "border: 1px solid gray; border-radius: 4px; }";
+                 "border: 1px solid gray; border-radius: 4px; } "
+                 "QLabel { color: #1c1c1c; }";  // colour-ok: the strip is light in every theme
     setStyleSheet(sStyle);
     setSizePolicy(QSizePolicy::Maximum, QSizePolicy::MinimumExpanding);
 

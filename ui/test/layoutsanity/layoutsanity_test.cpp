@@ -1598,7 +1598,7 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
             const QPalette pal = host->palette();
             const double text = contrast(pal.color(QPalette::WindowText).rgb(), got);
             QVERIFY2(text >= 4.5, qPrintable(QStringLiteral("%1: text contrast %2").arg(what).arg(text)));
-            const QRgb grey = pal.color(QPalette::Disabled, QPalette::Text).rgb();
+            const QRgb grey = AppUtil::quietTextColor(pal).rgb();
             const double onBand = contrast(grey, got), onPage = contrast(grey, pal.color(QPalette::Window).rgb());
             QVERIFY2(onBand >= onPage * 0.75 || onBand >= 3.0,
                      qPrintable(QStringLiteral("%1: grey contrast %2 (page %3)").arg(what).arg(onBand).arg(onPage)));

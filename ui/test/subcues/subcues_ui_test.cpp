@@ -40,6 +40,7 @@
 #include "chaser.h"
 #include "scene.h"
 #include "app.h"
+#include "apputil.h"
 #include "doc.h"
 
 #include "subcues_ui_test.h"
@@ -151,7 +152,7 @@ void SubCuesUi_Test::theEditorListsAChaseStepsSubCues()
     QCOMPARE(first->text(ED_COL_NAME), QString("Inner 1"));
     QVERIFY(!(first->flags() & Qt::ItemIsEditable));
     QVERIFY(!(first->flags() & Qt::ItemIsSelectable));
-    const QBrush grey = tree->palette().brush(QPalette::Disabled, QPalette::Text);
+    const QBrush grey = AppUtil::quietTextColor(tree->palette());
     QCOMPARE(first->foreground(ED_COL_CUE), grey);              // derived: grey
 
     // An inner step's own number, shown as its own.

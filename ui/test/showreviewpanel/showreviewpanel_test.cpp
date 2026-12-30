@@ -189,7 +189,7 @@ void ShowReviewPanel_Test::listsBySeverity()
     QVERIFY(topCount(panel.tree(), "Notes") >= 1);    // and "no output anywhere"
     QVERIFY(rowOf(panel.tree(), "PAT-01") != nullptr);
     QVERIFY(rowOf(panel.tree(), "FIX-14") != nullptr);
-    QVERIFY(panel.summary()->text().contains("1 blockers"));
+    QVERIFY(panel.summary()->text().contains("1 blocker(s) · "));
     // Why? is on the row: the check's title and paragraph.
     QVERIFY(rowOf(panel.tree(), "PAT-01")->toolTip(1).contains("fight"));
 }

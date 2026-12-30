@@ -28,6 +28,7 @@
 #include <chrono>
 
 #include "videoviewer.h"
+#include "apputil.h"
 
 namespace
 {
@@ -651,7 +652,7 @@ void VideoViewer::paintEvent(QPaintEvent *)
     {
         // Quiet: a line in grey, where the picture would be.
         const QString text = m_error.isEmpty() ? m_message : m_error;
-        p.setPen(palette().color(QPalette::Disabled, QPalette::WindowText).lighter(130));
+        p.setPen(AppUtil::quietTextColor(palette()));
         p.drawText(area.adjusted(8, 8, -8, -8), Qt::AlignCenter | Qt::TextWordWrap, text);
     }
 

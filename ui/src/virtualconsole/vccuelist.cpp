@@ -621,7 +621,7 @@ void VCCueList::updateStepList()
             // Skipped: GO passes over it. Shown, not changed, here.
             QFont f = m_tree->font();
             f.setStrikeOut(true);
-            const QBrush grey = m_tree->palette().brush(QPalette::Disabled, QPalette::Text);
+            const QBrush grey = AppUtil::quietTextColor(m_tree->palette());
             for (int col = 0; col <= COL_CUE; ++col)
             {
                 item->setFont(col, f);
@@ -693,7 +693,7 @@ void VCCueList::updateStepList()
                     f.setStrikeOut(true);
                     child->setFont(COL_NAME, f);
                 }
-                const QBrush grey = m_tree->palette().brush(QPalette::Disabled, QPalette::Text);
+                const QBrush grey = AppUtil::quietTextColor(m_tree->palette());
                 if (subs.at(j).cueNumber.trimmed().isEmpty())
                     child->setForeground(COL_CUE, grey);
                 child->setForeground(COL_NAME, subs.at(j).skip ? grey

@@ -384,7 +384,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     m_backButton = new QToolButton(this);
     m_backButton->setObjectName(QStringLiteral("lookBack"));
     m_backButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    m_backButton->setStyleSheet(QStringLiteral("QToolButton { color: #e0b44a; }"));
+    AppUtil::setThemedSheet(m_backButton, QStringLiteral("QToolButton { color: @ink:#e0b44a@; }"));
     m_backButton->hide();
     connect(m_backButton, &QToolButton::clicked, this, &LookEditor::backRequested);
     nameRow->addWidget(m_backButton);

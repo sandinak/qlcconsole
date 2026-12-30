@@ -6340,7 +6340,7 @@ void SurfaceMap_Test::everyPluggedInDeviceIsUnderControlSurfaces()
             gone = row->child(i);
     QVERIFY2(gone != nullptr, qPrintable(names(row).join(" | ")));
     QVERIFY2(gone->text(1).contains("not connected"), qPrintable(gone->text(1)));
-    QCOMPARE(gone->foreground(0).color(), tw->palette().color(QPalette::Disabled, QPalette::Text));
+    QCOMPARE(gone->foreground(0).color(), AppUtil::quietTextColor(tw->palette()));
     InputOutputMap::setNotSurface(QStringLiteral("Mystery Keys"), false);
     m_stub->m_hasFeedback = false;
 }

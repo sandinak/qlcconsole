@@ -32,6 +32,7 @@
 #include <QPointer>
 #include <algorithm>
 
+#include "apputil.h"
 #include "rdmdevicesdialog.h"
 #include "qlcioplugin.h"
 #include "fixture.h"
@@ -424,7 +425,7 @@ void RdmDevicesDialog::rebuildTable()
         it->setText(ColStatus, status.join(" · "));
         if (d.state == RdmDevice::Gone || d.state == RdmDevice::NoReply)
             for (int c = 0; c < ColCount; c++)
-                it->setForeground(c, palette().color(QPalette::Disabled, QPalette::Text));
+                it->setForeground(c, AppUtil::quietTextColor(palette()));
         if (keep.contains(d.uid))
             it->setSelected(true);
     }

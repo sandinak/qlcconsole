@@ -293,7 +293,40 @@ public:
             return;
         }
         QProxyStyle::drawPrimitive(element, option, painter, widget);
+        if (option != nullptr && painter != nullptr
+            && (element == PE_IndicatorCheckBox || element == PE_IndicatorItemViewItemCheck))
+            outlineTickBox(element, option, painter);
     }
+
+    /* An empty tick box on a dark theme. Fusion's edge is a shade of the
+       page's own colour (#1e222a on #262b33), so a setting that is off read
+       as plain text; an edge at 3:1 on the page, as a control's has to be.
+       macOS draws its own boxes. */
+    void outlineTickBox(PrimitiveElement element, const QStyleOption *option, QPainter *painter) const
+    {
+        if (baseStyle() == nullptr || baseStyle()->name().compare(QLatin1String("fusion"), Qt::CaseInsensitive) != 0)
+            return;
+        // Fusion's own mark for the keyboard's box stays.
+        if ((option->state & State_HasFocus) && (option->state & State_KeyboardFocusChange))
+            return;
+        QColor page = option->palette.color(QPalette::Active, element == PE_IndicatorItemViewItemCheck
+                                                                  ? QPalette::Base : QPalette::Window);
+        page.setAlpha(255);
+        if (!isDark(page))
+            return;
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        painter->translate(0.5, 0.5);
+        painter->setPen(edgeOn(page, option->palette.color(QPalette::Active, QPalette::WindowText),
+                               (option->state & State_Enabled) ? 3.0 : 2.0));
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRect(option->rect.adjusted(0, 0, -1, -1));
+        painter->restore();
+    }
+
+    static bool isDark(const QColor &page);
+    /** @p ink moved toward @p page as far as @p ratio to 1 allows. */
+    static QColor edgeOn(const QColor &page, QColor ink, double ratio);
 
     QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size,
                            const QWidget *widget) const override
@@ -750,12 +783,31 @@ QString filledIn(QString sheet)
 }
 } // namespace
 
+bool AppStyle::isDark(const QColor &page)
+{
+    return styleLuminance(page) < 0.18;
+}
+
+QColor AppStyle::edgeOn(const QColor &page, QColor ink, double ratio)
+{
+    ink.setAlpha(255);
+    return towardBack(ink, page, { page }, ratio);
+}
+
 QColor AppUtil::quietTextColor(const QPalette &pal)
 {
+    /* Asked for every row of a tree, and by its delegate as it paints: worked
+       out once for a palette. */
+    static qint64 key = 0;
+    static QColor quiet;
+    if (key == pal.cacheKey() && quiet.isValid())
+        return quiet;
     const QColor window = solid(pal.color(QPalette::Active, QPalette::Window));
-    return towardBack(solid(pal.color(QPalette::Active, QPalette::WindowText)), window,
-                      { window, solid(pal.color(QPalette::Active, QPalette::Base)),
-                        solid(pal.color(QPalette::Active, QPalette::Button)) }, 4.6);
+    quiet = towardBack(solid(pal.color(QPalette::Active, QPalette::WindowText)), window,
+                       { window, solid(pal.color(QPalette::Active, QPalette::Base)),
+                         solid(pal.color(QPalette::Active, QPalette::Button)) }, 4.6);
+    key = pal.cacheKey();
+    return quiet;
 }
 
 void AppUtil::setThemedSheet(QWidget *widget, const QString &sheet)

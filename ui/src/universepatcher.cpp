@@ -1288,7 +1288,7 @@ void UniversePatcher::patchSelectionTo(const QList<quint32> &universes)
         QStringList labels;
         foreach (const Choice &c, choices)
             labels << (c.ports.isEmpty() ? c.label
-                       : tr("%1 — %2 port(s)").arg(c.label).arg(c.ports.count()));
+                       : tr("%1 — %n port(s)", "", int(c.ports.count())).arg(c.label));
         const QString other = tr("Another address…");
         const QString bcast = tr("Broadcast (no target)");
         labels << other << bcast;

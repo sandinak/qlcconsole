@@ -688,7 +688,7 @@ void App::startup(const QString &cliWorkspaceFile)
                 m_doc->inputOutputMap()->danglingOutputPatches();
         m_startupWindow->logDetail(dangling.isEmpty()
                 ? tr("All outputs ready")
-                : tr("%1 pending patch(es)").arg(dangling.count()));
+                : tr("%n pending patch(es)", "", int(dangling.count())));
     }
     updateOutputReadiness();
 
@@ -882,6 +882,8 @@ void App::init()
 
     // The engine object
     initDoc();
+    // The show it starts with has the stage grid File ▸ New gives one.
+    applyUnitPreference(false);
     // Main view actions
     initActions();
     // Slim live-control toolbar (the native menu bar is built in initMenuBar()
@@ -1128,8 +1130,8 @@ void App::init()
                 m_statusDangleLabel->hide();
                 return;
             }
-            m_statusDangleLabel->setText(tr("⚠︎ %1 marked fixture(s) not in upcoming cue")
-                                          .arg(fixtureIds.size()));
+            m_statusDangleLabel->setText(tr("⚠︎ %n marked fixture(s) not in upcoming cue", "",
+                                            int(fixtureIds.size())));
             QStringList names;
             for (quint32 fid : fixtureIds)
             {
@@ -2635,8 +2637,8 @@ void App::initDoc()
     m_doc->fixtureDefCache()->loadMap(QLCFixtureDefCache::systemDefinitionDirectory());
     watchDefinitionFolder();
     if (m_startupWindow != NULL)
-        m_startupWindow->logDetail(tr("%1 manufacturer(s)")
-                                    .arg(m_doc->fixtureDefCache()->manufacturers().count()));
+        m_startupWindow->logDetail(tr("%n manufacturer(s)", "",
+                                      int(m_doc->fixtureDefCache()->manufacturers().count())));
     QTimer::singleShot(0, this, [this]() { AppUtil::updateDefinitionUpdatesStatus(m_doc); });
 
     /* Load channel modifiers templates */
@@ -2645,8 +2647,8 @@ void App::initDoc()
     m_doc->modifiersCache()->load(QLCModifiersCache::systemTemplateDirectory(), true);
     m_doc->modifiersCache()->load(QLCModifiersCache::userTemplateDirectory());
     if (m_startupWindow != NULL)
-        m_startupWindow->logDetail(tr("%1 template(s)")
-                                    .arg(m_doc->modifiersCache()->templateNames().count()));
+        m_startupWindow->logDetail(tr("%n template(s)", "",
+                                      int(m_doc->modifiersCache()->templateNames().count())));
 
     /* Load RGB scripts */
     if (m_startupWindow != NULL)
@@ -2654,8 +2656,7 @@ void App::initDoc()
     m_doc->rgbScriptsCache()->load(RGBScriptsCache::systemScriptsDirectory());
     m_doc->rgbScriptsCache()->load(RGBScriptsCache::userScriptsDirectory());
     if (m_startupWindow != NULL)
-        m_startupWindow->logDetail(tr("%1 script(s)")
-                                    .arg(m_doc->rgbScriptsCache()->names().count()));
+        m_startupWindow->logDetail(tr("%n script(s)", "", int(m_doc->rgbScriptsCache()->names().count())));
 
     /* Load plugins */
     if (m_startupWindow != NULL)
@@ -2691,8 +2692,8 @@ void App::initDoc()
         m_startupWindow->beginStep(tr("Loading audio plugins"));
     m_doc->audioPluginCache()->load(QLCFile::systemDirectory(AUDIOPLUGINDIR, KExtPlugin));
     if (m_startupWindow != NULL)
-        m_startupWindow->logDetail(tr("%1 audio device(s)")
-                                    .arg(m_doc->audioPluginCache()->audioDevicesList().count()));
+        m_startupWindow->logDetail(tr("%n audio device(s)", "",
+                                      int(m_doc->audioPluginCache()->audioDevicesList().count())));
 
     /* Restore outputmap settings */
     Q_ASSERT(m_doc->inputOutputMap() != NULL);
@@ -2704,8 +2705,7 @@ void App::initDoc()
     m_doc->inputOutputMap()->loadProfiles(InputOutputMap::systemProfileDirectory());
     m_doc->inputOutputMap()->loadDefaults();
     if (m_startupWindow != NULL)
-        m_startupWindow->logDetail(tr("%1 profile(s)")
-                                    .arg(m_doc->inputOutputMap()->profileNames().count()));
+        m_startupWindow->logDetail(tr("%n profile(s)", "", int(m_doc->inputOutputMap()->profileNames().count())));
 
 #ifdef DEBUG_SPEED
     qDebug() << "[App] Doc initialization took" << speedTime.elapsed() << "ms";
@@ -5988,28 +5988,30 @@ void App::showImportSummary(const QxwImportResult &result, const QStringList &be
     if (Monitor::instance() != NULL)
         Monitor::instance()->updateView();
 
-    QString summary = tr("Imported %1 fixture(s), %2 fixture group(s), %3 function(s).")
-                        .arg(result.fixturesImported).arg(result.fixtureGroupsImported).arg(result.functionsImported);
+    QString summary = tr("Imported %1, %2, %3.")
+                        .arg(tr("%n fixture(s)", "", int(result.fixturesImported)),
+                             tr("%n fixture group(s)", "", int(result.fixtureGroupsImported)),
+                             tr("%n function(s)", "", int(result.functionsImported)));
     if (result.palettesImported > 0)
-        summary += tr("\n%1 palette(s) came along with the imported scenes.").arg(result.palettesImported);
+        summary += tr("\n%n palette(s) came along with the imported scenes.", "", int(result.palettesImported));
     if (result.fixturesPlaced > 0)
-        summary += tr("\n%1 fixture(s) kept their position on the 2D map (layer/group reset).")
-                     .arg(result.fixturesPlaced);
+        summary += tr("\n%n fixture(s) kept their position on the 2D map (layer/group reset).", "",
+                      int(result.fixturesPlaced));
     if (result.layersCreated > 0 || result.mapGroupsCreated > 0)
-        summary += tr("\n2D map: %1 layer(s) and %2 group(s) created (existing ones reused).")
-                     .arg(result.layersCreated).arg(result.mapGroupsCreated);
+        summary += tr("\n2D map: %1 and %2 created (existing ones reused).")
+                     .arg(tr("%n layer(s)", "", int(result.layersCreated)),
+                          tr("%n group(s)", "", int(result.mapGroupsCreated)));
     if (result.fixturesPowerPatched > 0)
-        summary += tr("\n%1 fixture(s) were re-patched for power%2.")
-                     .arg(result.fixturesPowerPatched)
+        summary += tr("\n%n fixture(s) were re-patched for power%1.", "", int(result.fixturesPowerPatched))
                      .arg(result.powerSourcesCreated > 0
-                            ? tr(" (%1 new source(s) created)").arg(result.powerSourcesCreated)
+                            ? tr(" (%n new source(s) created)", "", int(result.powerSourcesCreated))
                             : QString());
     if (result.idsRemapped > 0)
-        summary += tr("\n%1 ID(s) were remapped due to conflicts with the current workspace.").arg(result.idsRemapped);
+        summary += tr("\n%n ID(s) were remapped due to conflicts with this show.", "", int(result.idsRemapped));
     if (result.fixturesRelocated > 0)
-        summary += tr("\n%1 fixture(s) were moved to a free DMX address.").arg(result.fixturesRelocated);
+        summary += tr("\n%n fixture(s) were moved to a free DMX address.", "", int(result.fixturesRelocated));
     if (result.warnings.isEmpty() == false)
-        summary += tr("\n\n%1 item(s) skipped:\n").arg(result.warnings.size()) + result.warnings.join("\n");
+        summary += tr("\n\n%n item(s) skipped:\n", "", int(result.warnings.size())) + result.warnings.join("\n");
     if (!after.isEmpty())
         summary += QStringLiteral("\n\n") + after.join(QStringLiteral("\n"));
 
@@ -7616,8 +7618,8 @@ void App::slotCapturePendingChanged()
                                       .arg(scenes)
                                       .arg(scenes == 1 ? QString() : tr("s"))
                                       .arg(channels));
-        setStatusMessage(tr("Capturing live edits — %1 channel(s) recorded across %2 scene(s)")
-                         .arg(channels).arg(scenes));
+        setStatusMessage(tr("Capturing live edits — %1 recorded across %2")
+                         .arg(tr("%n channel(s)", "", channels), tr("%n scene(s)", "", scenes)));
     }
     else
     {
@@ -10117,8 +10119,8 @@ void App::recoverUnavailableDefinitions(QWidget *parent)
     AppUtil::updateFixtureReadiness(m_doc);
     QMessageBox::information(parent, tr("Definitions"),
         still.isEmpty() ? tr("%n fixture(s) have their definitions back.", "", restored)
-                        : tr("%1 fixture(s) have their definitions back; these still have none: %2")
-                              .arg(restored).arg(still.join(QStringLiteral(", "))));
+                        : tr("%n fixture(s) have their definitions back; these still have none: %1", "", restored)
+                              .arg(still.join(QStringLiteral(", "))));
 }
 
 QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
@@ -15421,9 +15423,9 @@ void App::updateReviewStatus()
         FooterChips::setStyle(m_statusReviewLabel, blockers > 0 ? QStringLiteral("QLabel { color: #c0392b; font-weight: bold; }")
                                                         : QStringLiteral("QLabel { color: #b9770e; }"));
     }
-    const QString summary = tr("Show Review: %1 blockers, %2 warnings, %3 notes open; %4 marked Not a Problem. "
-                               "Click for the Review panel.")
-                            .arg(blockers).arg(warnings).arg(r.open[ReviewFinding::Note]).arg(accepted)
+    const QString summary = tr("Show Review: %1, %2, %3; %4 marked Not a Problem. Click for the Review panel.")
+                            .arg(tr("%n blocker(s)", "", blockers), tr("%n warning(s)", "", warnings),
+                                 tr("%n note(s) open", "", r.open[ReviewFinding::Note])).arg(accepted)
                             + QStringLiteral("\n") + ShowReviewMarker::stateSummary(m_doc);
     // The detail of what is open, as on every warning's mark.
     QString detail = ShowReviewMarker::tooltip(m_doc, ShowReviewMarker::openFindings(m_doc), 4);

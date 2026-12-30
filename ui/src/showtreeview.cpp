@@ -1208,7 +1208,7 @@ private:
         {
             f.setItalic(true);
             if (!selected)
-                ink = opt.palette.color(QPalette::Disabled, QPalette::Text);
+                ink = AppUtil::quietTextColor(opt.palette);
         }
         p->setFont(f);
         const QFontMetrics fm(f);
@@ -5134,7 +5134,7 @@ void ShowTreeView::buildTree()
     const std::unique_ptr<QTreeWidgetItem> freshOwner(fresh);
     QFont boldFont = m_tree->font();
     boldFont.setBold(true);
-    const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
+    const QBrush grey = AppUtil::quietTextColor(palette());
     const QBrush skipGrey(readableGrey(m_tree->palette()));
     /* The show's hazards: a cue that has one above off, and the layer that
        sets it, say whom it needs. Nothing is worked out for a show with
@@ -5725,7 +5725,7 @@ void ShowTreeView::buildTree()
                     if (!emptyRole.isEmpty())
                     {
                         yi->setText(InfoCol, emptyRole);
-                        yi->setForeground(InfoCol, palette().color(QPalette::Disabled, QPalette::Text));
+                        yi->setForeground(InfoCol, AppUtil::quietTextColor(palette()));
                         yi->setToolTip(InfoCol, tr("No light in this room fills this role: the layer sends "
                                                    "nothing here. Fill Roles on the venue page."));
                     }
@@ -5741,7 +5741,7 @@ void ShowTreeView::buildTree()
                                              // ("Colour = tr…", UX-36); the tooltip names them all.
                                              : keys.count() == 1 ? tr("= %1").arg(names.first())
                                              : tr("= %n values", "", int(keys.count())));
-                        yi->setForeground(InfoCol, palette().color(QPalette::Disabled, QPalette::Text));
+                        yi->setForeground(InfoCol, AppUtil::quietTextColor(palette()));
                         yi->setToolTip(InfoCol, tr("%1: set here to exactly what tracks in, so a change to the cue "
                                                    "it comes from stops at this cue. Tidy Repeats… on the cue "
                                                    "list's page takes them out; nothing plays differently.")
@@ -7513,7 +7513,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
     rows->targets.clear();
     rows->depths.clear();
     const QList<ResolvedCue> resolved = resolvedOf(list);
-    const QColor grey = palette().color(QPalette::Disabled, QPalette::Text);
+    const QColor grey = AppUtil::quietTextColor(palette());
     for (const ResolvedLayer &rl : resolved.at(index).layers)
     {
         QString name = rl.name.isEmpty() ? m_st->targetLabel(rl.target) : rl.name;
@@ -8419,7 +8419,7 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
         }
         QString text = tr("Contains: %1").arg(parts.join(QStringLiteral(" · ")));
         if (!t.isOpaque() && (units > 1 || !t.sets.isEmpty()))      // one group: its own count says it
-            text += tr(" — %1 fixture(s)").arg(m_st->targetFixtures(t).count());
+            text += tr(" — %n fixture(s)", "", int(m_st->targetFixtures(t).count()));
         m_layerContents->setText(text);
         m_layerContents->setToolTip(m_st->targetContents(t));
         m_layerContents->setVisible(true);
@@ -8569,7 +8569,7 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
         noLevel = index >= 0 && index < rcs.count() && hasNoLevel(rcs.at(index), *rl);
     }
 
-    const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
+    const QBrush grey = AppUtil::quietTextColor(palette());
     int row = 0;
     int section = -1;
     QStringList lacking;            // the rows no light here has: one line at the end
@@ -9311,7 +9311,7 @@ void ShowTreeView::showEffectRowValue(QLabel *value, const EffectRows::Row &r, b
     if (r.inherited)
     {
         QPalette pal = value->palette();
-        pal.setBrush(QPalette::WindowText, palette().brush(QPalette::Disabled, QPalette::Text));
+        pal.setBrush(QPalette::WindowText, AppUtil::quietTextColor(palette()));
         value->setPalette(pal);
     }
     // A list says the value; the text beside it where it is from.
@@ -13393,8 +13393,8 @@ void ShowTreeView::showMultiLayerPage(const QList<QPair<quint32, quint32>> &laye
     m_layerTitle->setText(tr("%1 layers %2 — edited together").arg(rls.count()).arg(where));
     m_layerTitle->setToolTip(QString());
     m_layerTitle->setVisible(true);
-    m_layerContents->setText(tr("%1 — %2 fixture(s)").arg(names.join(QStringLiteral(" · ")).toHtmlEscaped())
-                             .arg(fixtures.count()));
+    m_layerContents->setText(tr("%1 — %n fixture(s)", "", int(fixtures.count()))
+                                 .arg(names.join(QStringLiteral(" · ")).toHtmlEscaped()));
     m_layerContents->setToolTip(QString());
     m_layerContents->setVisible(true);
     // Release: all, none, or some (partly ticked); a click sets it on all.
@@ -13413,7 +13413,7 @@ void ShowTreeView::showMultiLayerPage(const QList<QPair<quint32, quint32>> &laye
             if (!keys.contains(k))
                 keys << k;
     std::sort(keys.begin(), keys.end(), keyLessThan);
-    const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
+    const QBrush grey = AppUtil::quietTextColor(palette());
     int row = 0;
     int section = -1;
     QStringList lacking;            // as on one layer's page: what no light in them has
@@ -14732,7 +14732,7 @@ int ShowTreeView::repointToList(quint32 chaserId, quint32 listId)
     // Part of the import's step: Undo puts them back on the chaser.
     Doc *doc = m_doc;
     m_st->attachToLastStep([doc, r](bool undone) { r.apply(doc, !undone); });
-    m_hint->setText(tr("%1 now fire(s) the cue list %2").arg(r.lines().join(QStringLiteral(", ")), list->name));
+    m_hint->setText((r.lines().count() == 1 ? tr("%1 now fires the cue list %2") : tr("%1 now fire the cue list %2")).arg(r.lines().join(QStringLiteral(", ")), list->name));
     return r.count();
 }
 
@@ -15353,10 +15353,9 @@ QString ShowTreeView::reuseLine(quint32 cueId, quint32 layerId) const
         return QStringLiteral("<a href=\"make\">%1</a>").arg(tr("Make Reusable…"));
     }
     const int uses = m_st->reusableUses(rid).count();
-    return tr("⟲ Reusable %1 <b>%2</b> — used in %3 place(s), all change together. "
-              "<a href=\"uses\">Used by…</a> · <a href=\"unlink\">Unlink here</a>")
-           .arg(layerId == invalidId() ? tr("cue") : tr("layer"), m_st->reusableName(rid).toHtmlEscaped())
-           .arg(uses);
+    return tr("⟲ Reusable %1 <b>%2</b> — used in %n place(s), all change together. "
+              "<a href=\"uses\">Used by…</a> · <a href=\"unlink\">Unlink here</a>", "", uses)
+           .arg(layerId == invalidId() ? tr("cue") : tr("layer"), m_st->reusableName(rid).toHtmlEscaped());
 }
 
 QString ShowTreeView::reuseLineText() const
@@ -17737,7 +17736,7 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &inFolder, QString *
         updateInspector();
         say(added == 0 && removed == 0
             ? tr("VC page “%1” is up to date").arg(frame->caption())
-            : tr("VC page “%1” updated: %2 button(s) added, %3 taken away").arg(frame->caption()).arg(added).arg(removed));
+            : tr("VC page “%1” updated: %n button(s) added, %2 taken away", "", added).arg(frame->caption()).arg(removed));
         return true;
     }
 
@@ -18046,9 +18045,9 @@ bool ShowTreeView::copySelection()
     else
         clip.layers = layers;
     m_commander->clipboard = clip;
-    m_hint->setText(!cues.isEmpty() ? tr("Copied %1 cue(s): ⌘V pastes after the selected cue").arg(cues.count())
-                                    : tr("Copied %1 layer(s): ⌘V pastes into the selected cue, or after the selected layer")
-                                          .arg(layers.count()));
+    m_hint->setText(!cues.isEmpty() ? tr("Copied %n cue(s): ⌘V pastes after the selected cue", "", int(cues.count()))
+                                    : tr("Copied %n layer(s): ⌘V pastes into the selected cue, or after the selected layer",
+                                         "", int(layers.count())));
     return true;
 }
 
@@ -18181,8 +18180,8 @@ bool ShowTreeView::cutSelection()
     clip.layers = layers;
     clip.cut = true;
     m_commander->clipboard = clip;
-    m_hint->setText(tr("Cut %1 layer(s): ⌘V moves them into the selected cue, or after the selected layer")
-                        .arg(layers.count()));
+    m_hint->setText(tr("Cut %n layer(s): ⌘V moves them into the selected cue, or after the selected layer", "",
+                       int(layers.count())));
     return true;
 }
 

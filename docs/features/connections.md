@@ -192,7 +192,8 @@ To, the universe on the node, input, feedback — made as each is committed
 (a list picked, a field left), one undo step each; **Esc** puts back what
 you typed but haven't made yet. The grid and the settings edit the same
 patch, so each follows the other. To their right, what the universe is
-**sending**, live: all 512 channels, each with its value and a bar as high, the channels
+**sending**, live (with no output here to send it to, its title says
+*preview only*): all 512 channels, each with its value and a bar as high, the channels
 of each patched fixture shaded together and named where they start. The
 values are what goes out, after the grand master. Each row is labelled
 with the address it starts at, and the line above the grid says where the

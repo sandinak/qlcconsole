@@ -46,6 +46,7 @@
 #include <QTimer>
 #include <QFrame>
 
+#include "apputil.h"
 #include "sortmemory.h"
 #include "surfacemap.h"
 #include "surfacelamps.h"
@@ -2285,7 +2286,7 @@ void SurfaceControlTable::rebuild()
             it->setData(Qt::UserRole, r.channel);
             it->setData(Qt::UserRole + 1, i);
             if (c == 2 && r.job.isEmpty())
-                it->setForeground(palette().color(QPalette::Disabled, QPalette::Text));
+                it->setForeground(AppUtil::quietTextColor(palette()));
             else
                 it->setForeground(palette().color(QPalette::Text));
         }
