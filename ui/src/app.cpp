@@ -96,6 +96,7 @@
 #include "unsavedchangesdialog.h"
 #include "changejournal.h"
 #include "cuerunner.h"
+#include "cutlabel.h"
 #include "showtreeview.h"
 #include <optional>
 #include "blindstyle.h"
@@ -692,7 +693,7 @@ void App::startup(const QString &cliWorkspaceFile)
                 m_doc->inputOutputMap()->danglingOutputPatches();
         m_startupWindow->logDetail(dangling.isEmpty()
                 ? tr("All outputs ready")
-                : tr("%1 pending patch(es)").arg(dangling.count()));
+                : tr("%n pending patch(es)", "", int(dangling.count())));
     }
     updateOutputReadiness();
 
@@ -779,7 +780,7 @@ void App::init()
         notice->setFrameShape(QFrame::StyledPanel);
         QHBoxLayout *row = new QHBoxLayout(notice);
         row->setContentsMargins(8, 2, 4, 2);
-        m_viewNoticeText = new QLabel(notice);
+        m_viewNoticeText = new CutLabel(notice);     // on the Run tab it may be cut to fit
         m_viewNoticeText->setObjectName(QStringLiteral("viewNoticeText"));
         m_viewNoticeText->setWordWrap(true);
         row->addWidget(m_viewNoticeText, 1);
@@ -886,6 +887,8 @@ void App::init()
 
     // The engine object
     initDoc();
+    // The show it starts with has the stage grid File ▸ New gives one.
+    applyUnitPreference(false);
     // Main view actions
     initActions();
     // Slim live-control toolbar (the native menu bar is built in initMenuBar()
@@ -1135,8 +1138,8 @@ void App::init()
                 m_statusDangleLabel->hide();
                 return;
             }
-            m_statusDangleLabel->setText(tr("⚠︎ %1 marked fixture(s) not in upcoming cue")
-                                          .arg(fixtureIds.size()));
+            m_statusDangleLabel->setText(tr("⚠︎ %n marked fixture(s) not in upcoming cue", "",
+                                            int(fixtureIds.size())));
             QStringList names;
             for (quint32 fid : fixtureIds)
             {
@@ -1870,8 +1873,7 @@ void App::closeEvent(QCloseEvent* e)
 
     if (m_doc->isKiosk() == false)
     {
-        if (!asks || saveModifiedDoc(tr("Close"), tr("Do you wish to save the current workspace " \
-                                                     "before closing the application?")) == true)
+        if (!asks || saveModifiedDoc(tr("Close")) == true)
         {
             e->accept();
             noteStuckControllersAtQuit();
@@ -1894,10 +1896,10 @@ void App::closeEvent(QCloseEvent* e)
     {
         if (asks && m_doc->isKiosk() == true)
         {
-            int result = QMessageBox::warning(this, tr("Close the application?"),
-                                              tr("Do you wish to close the application?"),
-                                              QMessageBox::Yes, QMessageBox::No);
-            if (result == QMessageBox::No)
+            const QMessageBox::StandardButton result =
+                QMessageBox::warning(this, tr("Close"), tr("Close qlcconsole?"),
+                                     QMessageBox::Close | QMessageBox::Cancel, QMessageBox::Close);
+            if (result != QMessageBox::Close)
             {
                 e->ignore();
                 return;
@@ -2047,6 +2049,7 @@ void App::clearDocument()
     hideViewNotice();
     if (m_inputNotices != nullptr)
         m_inputNotices->reset();
+    m_filesNoticeOwed = false;
     m_customTabs.clear();
     m_putAwayCustom = PutAwayCustom();
     ShowFeatures::instance()->restoreDefaults(nullptr);
@@ -2112,6 +2115,7 @@ void App::initDoc()
     // Loaded, dismissed, or a GO took it away: its notice goes with it.
     connect(m_cueResume, &CueResume::offerChanged, this, &App::dropResumeNotice);
     connect(m_doc, &Doc::modeChanged, this, &App::dropResumeNotice);
+    connect(m_doc, &Doc::modeChanged, this, &App::putAwayFilesNotice);
     // Computer keys bound in the Control Map (watching only while one is).
     new KeyTriggers(m_doc, this);
 #ifdef QLC_AI_ASSIST
@@ -2482,6 +2486,16 @@ void App::initDoc()
                 Monitor::instance()->refreshBuried();
             AppUtil::updateFixtureReadiness(m_doc);
         });
+    // Fixtures' "Place on the Plot" (nothing named: its Inventory holds them) and "Show on the Plot".
+    ShowStatus::instance()->addAction("fixtures.onplot", tr("Show on the Plot"),
+        [this](QWidget *, const QVariantList &items) {
+            QList<quint32> ids;
+            foreach (const QVariant &v, items)
+                ids << v.toUInt();
+            showContextKeepingPreview(tr("Lighting Studio"));
+            if (Monitor::instance() != NULL && !ids.isEmpty())
+                Monitor::instance()->highlightFixtures(ids);
+        });
     ShowStatus::instance()->addAction("fixtures.offrow", tr("Show"),
         [this](QWidget *, const QVariantList &items) {
             QList<quint32> ids;
@@ -2697,8 +2711,8 @@ void App::initDoc()
     m_doc->fixtureDefCache()->loadMap(QLCFixtureDefCache::systemDefinitionDirectory());
     watchDefinitionFolder();
     if (m_startupWindow != NULL)
-        m_startupWindow->logDetail(tr("%1 manufacturer(s)")
-                                    .arg(m_doc->fixtureDefCache()->manufacturers().count()));
+        m_startupWindow->logDetail(tr("%n manufacturer(s)", "",
+                                      int(m_doc->fixtureDefCache()->manufacturers().count())));
     QTimer::singleShot(0, this, [this]() { AppUtil::updateDefinitionUpdatesStatus(m_doc); });
 
     /* Load channel modifiers templates */
@@ -2707,8 +2721,8 @@ void App::initDoc()
     m_doc->modifiersCache()->load(QLCModifiersCache::systemTemplateDirectory(), true);
     m_doc->modifiersCache()->load(QLCModifiersCache::userTemplateDirectory());
     if (m_startupWindow != NULL)
-        m_startupWindow->logDetail(tr("%1 template(s)")
-                                    .arg(m_doc->modifiersCache()->templateNames().count()));
+        m_startupWindow->logDetail(tr("%n template(s)", "",
+                                      int(m_doc->modifiersCache()->templateNames().count())));
 
     /* Load RGB scripts */
     if (m_startupWindow != NULL)
@@ -2716,8 +2730,7 @@ void App::initDoc()
     m_doc->rgbScriptsCache()->load(RGBScriptsCache::systemScriptsDirectory());
     m_doc->rgbScriptsCache()->load(RGBScriptsCache::userScriptsDirectory());
     if (m_startupWindow != NULL)
-        m_startupWindow->logDetail(tr("%1 script(s)")
-                                    .arg(m_doc->rgbScriptsCache()->names().count()));
+        m_startupWindow->logDetail(tr("%n script(s)", "", int(m_doc->rgbScriptsCache()->names().count())));
 
     /* Load plugins */
     if (m_startupWindow != NULL)
@@ -2753,8 +2766,8 @@ void App::initDoc()
         m_startupWindow->beginStep(tr("Loading audio plugins"));
     m_doc->audioPluginCache()->load(QLCFile::systemDirectory(AUDIOPLUGINDIR, KExtPlugin));
     if (m_startupWindow != NULL)
-        m_startupWindow->logDetail(tr("%1 audio device(s)")
-                                    .arg(m_doc->audioPluginCache()->audioDevicesList().count()));
+        m_startupWindow->logDetail(tr("%n audio device(s)", "",
+                                      int(m_doc->audioPluginCache()->audioDevicesList().count())));
 
     /* Restore outputmap settings */
     Q_ASSERT(m_doc->inputOutputMap() != NULL);
@@ -2766,8 +2779,7 @@ void App::initDoc()
     m_doc->inputOutputMap()->loadProfiles(InputOutputMap::systemProfileDirectory());
     m_doc->inputOutputMap()->loadDefaults();
     if (m_startupWindow != NULL)
-        m_startupWindow->logDetail(tr("%1 profile(s)")
-                                    .arg(m_doc->inputOutputMap()->profileNames().count()));
+        m_startupWindow->logDetail(tr("%n profile(s)", "", int(m_doc->inputOutputMap()->profileNames().count())));
 
 #ifdef DEBUG_SPEED
     qDebug() << "[App] Doc initialization took" << speedTime.elapsed() << "ms";
@@ -3398,10 +3410,30 @@ void App::pointToCueResume()
        (CueRunner::refreshResume()): with another tab in front, say so and
        offer the way there. Never a jump. */
     const QString run = tr("Run");
-    if (m_doc->mode() != Doc::Operate || m_doc->isKiosk() || m_cueResume == nullptr
-        || !m_cueResume->offerShown() || m_tab == nullptr
+    if (m_doc->isKiosk() || m_cueResume == nullptr || !m_cueResume->hasOffer() || m_tab == nullptr
         || !tabInView(run) || levelHiddenTabs().contains(run))
         return;
+    /* Opened again after the stop, in Design: where it was, straight away,
+       with the way back. It was said only once somebody went to Operate. */
+    if (m_doc->mode() != Doc::Operate)
+    {
+        const QString stopped = m_cueResume->stoppedText();
+        if (stopped.isEmpty())
+            return;
+        m_resumeNotice = (m_recovering ? tr("Your unsaved changes are back: Save keeps them.") + QLatin1Char(' ')
+                                       : QString())
+                         + stopped + QLatin1Char(' ') + tr("In Operate, Run offers to pick up there.");
+        // What was being said comes back after it (noticeWebEditsRebuilt()'s line).
+        if (!oweFilesNotice() && m_viewNotice != nullptr && m_viewNotice->property("wanted").toBool()
+            && m_webNoticePending.isEmpty())
+            m_webNoticePending = m_viewNoticeText->text();
+        showViewNotice(m_resumeNotice, tr("Go to Operate"), [this, run]() {
+            hideViewNotice();
+            showContext(run);
+            slotModeOperate();          // with everything it asks
+        });
+        return;
+    }
     const int at = m_tab->currentIndex();
     if (at >= 0 && m_tab->tabBar()->tabData(at).toString() == run)
         return;
@@ -3419,12 +3451,17 @@ void App::dropResumeNotice()
     // The Run tab's own offer says it, with the buttons that load it.
     const int at = m_tab->currentIndex();
     const bool onRun = at >= 0 && m_tab->tabBar()->tabData(at).toString() == tr("Run");
-    if (m_cueResume->offerShown() && !onRun)
+    // (Design's line is not Operate's: pointToCueResume() says that one.)
+    if (m_cueResume->offerShown() && !onRun && m_resumeNotice == m_cueResume->offerText())
+        return;
+    // Still in Design: the way back to the show stays, on every tab.
+    if (m_doc->mode() != Doc::Operate && m_cueResume->hasOffer())
         return;
     const bool still = m_viewNotice->property("wanted").toBool() && m_viewNoticeText->text() == m_resumeNotice;
     m_resumeNotice.clear();
     if (still)
         hideViewNotice();
+    putAwayFilesNotice();           // the line this one took the place of
 }
 
 AppSettings *App::openSettings(const QString &page, QWidget *parent)
@@ -4102,7 +4139,14 @@ void App::initActions()
        in front; the stock QLC+ reference, online, kept for what is unchanged
        from it. */
     m_helpContextAction = new QAction(QIcon(":/help.png"), tr("qlcconsole &Help"), this);
-    m_helpContextAction->setShortcuts({ QKeySequence(Qt::Key_F1), QKeySequence(QKeySequence::HelpContents) });
+    /* F1, and the system's own help key where that is another one (⌘? on a
+       Mac). On Windows and Linux it is F1: set twice, one key was two of the
+       same item's, "ambiguous", and did nothing. */
+    QList<QKeySequence> helpKeys { QKeySequence(Qt::Key_F1) };
+    const QKeySequence systemHelp(QKeySequence::HelpContents);
+    if (!systemHelp.isEmpty() && !helpKeys.contains(systemHelp))
+        helpKeys << systemHelp;
+    m_helpContextAction->setShortcuts(helpKeys);
     m_helpContextAction->setShortcutContext(Qt::ApplicationShortcut);
     m_helpContextAction->setToolTip(tr("Help on what you're looking at"));
     connect(m_helpContextAction, &QAction::triggered, this, &App::slotHelpContext);
@@ -5114,7 +5158,7 @@ void App::commitTyping()
         line->setCursorPosition(at);
 }
 
-bool App::saveModifiedDoc(const QString & title, const QString & message)
+bool App::saveModifiedDoc(const QString &title)
 {
     commitTyping();     // what is typed and not left yet is a change too
 
@@ -5122,12 +5166,20 @@ bool App::saveModifiedDoc(const QString & title, const QString & message)
     if (m_doc->isModified() == false)
         return true;
 
-    int result = QMessageBox::warning(this, title,
-                                          closePromptMessage(message),
-                                          QMessageBox::Yes |
-                                          QMessageBox::No |
-                                          QMessageBox::Cancel);
-    if (result == QMessageBox::Yes)
+    /* Which show, and each button by what it does: "Do you wish to save the
+       current workspace?" with Yes and No had No throw the work away. */
+    const QString name = QFileInfo(fileName()).completeBaseName();
+    QMessageBox box(QMessageBox::Warning, title,
+                    name.isEmpty() ? tr("Save this new show?") : tr("Save the changes to %1?").arg(name),
+                    QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+    box.setObjectName(QStringLiteral("saveChangesQuestion"));
+    box.setInformativeText(closePromptMessage(
+        name.isEmpty() ? tr("It has no file yet. If you don't save it, it is gone.")
+                       : tr("If you don't save, what you changed since the last save is gone.")));
+    box.button(QMessageBox::Discard)->setText(tr("Don't Save"));
+    box.setDefaultButton(QMessageBox::Save);
+    const int result = box.exec();
+    if (result == QMessageBox::Save)
     {
         slotFileSave();
         // we check whether m_doc is not modified anymore, rather than
@@ -5146,7 +5198,7 @@ bool App::saveModifiedDoc(const QString & title, const QString & message)
             return false;
         }
     }
-    else if (result == QMessageBox::No)
+    else if (result == QMessageBox::Discard)
     {
         /* Discarded, on purpose: so is its recovery copy. Left behind (the
            document is still "modified", so closing doesn't remove it either),
@@ -5426,9 +5478,7 @@ void App::slotFileNewAsking()
 
 bool App::slotFileNew()
 {
-    QString msg(tr("Do you wish to save the current workspace?\n" \
-                   "Changes will be lost if you don't save them."));
-    if (saveModifiedDoc(tr("New Workspace"), msg) == false)
+    if (saveModifiedDoc(tr("New Show")) == false)
     {
         return false;
     }
@@ -5514,9 +5564,7 @@ QList<App::ShowTemplate> App::showTemplates()
 
 bool App::newFromTemplate(const QString &resource)
 {
-    QString msg(tr("Do you wish to save the current workspace?\n" \
-                   "Changes will be lost if you don't save them."));
-    if (saveModifiedDoc(tr("New Workspace"), msg) == false)
+    if (saveModifiedDoc(tr("New from Template")) == false)
         return false;
 
     /* Opened from a copy, as any show is opened from a file: the show's own
@@ -5572,9 +5620,7 @@ QFile::FileError App::slotFileOpen()
     QString fn;
 
     /* Check that the user is aware of losing previous changes */
-    QString msg(tr("Do you wish to save the current workspace?\n" \
-                   "Changes will be lost if you don't save them."));
-    if (saveModifiedDoc(tr("Open Workspace"), msg) == false)
+    if (saveModifiedDoc(tr("Open Show")) == false)
     {
         /* Second thoughts... Cancel loading. */
         return QFile::NoError;
@@ -6018,28 +6064,30 @@ void App::showImportSummary(const QxwImportResult &result, const QStringList &be
     if (Monitor::instance() != NULL)
         Monitor::instance()->updateView();
 
-    QString summary = tr("Imported %1 fixture(s), %2 fixture group(s), %3 function(s).")
-                        .arg(result.fixturesImported).arg(result.fixtureGroupsImported).arg(result.functionsImported);
+    QString summary = tr("Imported %1, %2, %3.")
+                        .arg(tr("%n fixture(s)", "", int(result.fixturesImported)),
+                             tr("%n fixture group(s)", "", int(result.fixtureGroupsImported)),
+                             tr("%n function(s)", "", int(result.functionsImported)));
     if (result.palettesImported > 0)
-        summary += tr("\n%1 palette(s) came along with the imported scenes.").arg(result.palettesImported);
+        summary += tr("\n%n palette(s) came along with the imported scenes.", "", int(result.palettesImported));
     if (result.fixturesPlaced > 0)
-        summary += tr("\n%1 fixture(s) kept their position on the 2D map (layer/group reset).")
-                     .arg(result.fixturesPlaced);
+        summary += tr("\n%n fixture(s) kept their position on the 2D map (layer/group reset).", "",
+                      int(result.fixturesPlaced));
     if (result.layersCreated > 0 || result.mapGroupsCreated > 0)
-        summary += tr("\n2D map: %1 layer(s) and %2 group(s) created (existing ones reused).")
-                     .arg(result.layersCreated).arg(result.mapGroupsCreated);
+        summary += tr("\n2D map: %1 and %2 created (existing ones reused).")
+                     .arg(tr("%n layer(s)", "", int(result.layersCreated)),
+                          tr("%n group(s)", "", int(result.mapGroupsCreated)));
     if (result.fixturesPowerPatched > 0)
-        summary += tr("\n%1 fixture(s) were re-patched for power%2.")
-                     .arg(result.fixturesPowerPatched)
+        summary += tr("\n%n fixture(s) were re-patched for power%1.", "", int(result.fixturesPowerPatched))
                      .arg(result.powerSourcesCreated > 0
-                            ? tr(" (%1 new source(s) created)").arg(result.powerSourcesCreated)
+                            ? tr(" (%n new source(s) created)", "", int(result.powerSourcesCreated))
                             : QString());
     if (result.idsRemapped > 0)
-        summary += tr("\n%1 ID(s) were remapped due to conflicts with the current workspace.").arg(result.idsRemapped);
+        summary += tr("\n%n ID(s) were remapped due to conflicts with this show.", "", int(result.idsRemapped));
     if (result.fixturesRelocated > 0)
-        summary += tr("\n%1 fixture(s) were moved to a free DMX address.").arg(result.fixturesRelocated);
+        summary += tr("\n%n fixture(s) were moved to a free DMX address.", "", int(result.fixturesRelocated));
     if (result.warnings.isEmpty() == false)
-        summary += tr("\n\n%1 item(s) skipped:\n").arg(result.warnings.size()) + result.warnings.join("\n");
+        summary += tr("\n\n%n item(s) skipped:\n", "", int(result.warnings.size())) + result.warnings.join("\n");
     if (!after.isEmpty())
         summary += QStringLiteral("\n\n") + after.join(QStringLiteral("\n"));
 
@@ -7653,8 +7701,8 @@ void App::slotCapturePendingChanged()
                                       .arg(scenes)
                                       .arg(scenes == 1 ? QString() : tr("s"))
                                       .arg(channels));
-        setStatusMessage(tr("Capturing live edits — %1 channel(s) recorded across %2 scene(s)")
-                         .arg(channels).arg(scenes));
+        setStatusMessage(tr("Capturing live edits — %1 recorded across %2")
+                         .arg(tr("%n channel(s)", "", channels), tr("%n scene(s)", "", scenes)));
     }
     else
     {
@@ -8936,6 +8984,7 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
     m_viewNotice->setStyleSheet(QString());     // showInputDeviceNotice() may have tinted it
     m_viewNotice->setProperty("staysOnClick", false);
     m_viewNotice->setProperty("backToCustom", false);
+    m_viewNotice->setProperty("aboutFiles", false);
     MessageLog::instance()->add(text, false);
     setNoticeProblem(0);        // a warning it takes the place of is the footer's to count
     m_viewNoticeText->setText(text);
@@ -8973,8 +9022,9 @@ void App::keepViewNoticeRoom()
     {
         // After venue focus (the row's left end), before the GO-held line.
         m_viewNotice->setProperty("runRowGuest", true);
-        // One line there, asking its whole width: shown whole or folded, never cut.
+        // One line there, asking its whole width: shown whole, folded, or cut when it is all there is.
         m_viewNoticeText->setWordWrap(false);
+        m_viewNoticeText->setProperty("layoutSanityElides", true);
         m_viewNoticeText->setMinimumWidth(1);
         QWidget *focus = row->findChild<QWidget *>(QStringLiteral("crFocusArmed"), Qt::FindDirectChildrenOnly);
         const int at = focus != nullptr ? there->indexOf(focus) + 1 : 0;
@@ -8984,6 +9034,7 @@ void App::keepViewNoticeRoom()
     {
         m_viewNotice->setProperty("runRowGuest", false);
         m_viewNoticeText->setWordWrap(true);
+        m_viewNoticeText->setProperty("layoutSanityElides", false);
         m_viewNoticeText->setMinimumWidth(0);
         home->insertWidget(0, m_viewNotice);
     }
@@ -9119,8 +9170,16 @@ void App::settleOpenedShow()
 
 bool App::noticeDifferingDefinitions()
 {
+    m_filesNoticeOwed = false;
     if (m_doc == nullptr || m_doc->showEmbedding() == nullptr)
         return false;
+    /* What a fixture's file says is Design's to sort out: the running show's
+       line has STOP ALL's way back and an unplugged board to say. */
+    if (m_doc->mode() == Doc::Operate)
+    {
+        m_filesNoticeOwed = true;
+        return false;
+    }
     ShowEmbedding *e = m_doc->showEmbedding();
     QStringList defs;
     int fixtures = 0;
@@ -9144,7 +9203,29 @@ bool App::noticeDifferingDefinitions()
         ShowDifferencesDialog dlg(m_doc, this);
         dlg.exec();
     });
+    m_viewNotice->setProperty("aboutFiles", true);
     return true;
+}
+
+bool App::oweFilesNotice()
+{
+    if (m_viewNotice == nullptr || !m_viewNotice->property("aboutFiles").toBool()
+        || !m_viewNotice->property("wanted").toBool())
+        return false;
+    m_filesNoticeOwed = true;
+    return true;
+}
+
+void App::putAwayFilesNotice()
+{
+    if (m_doc->mode() == Doc::Operate)
+    {
+        if (oweFilesNotice())
+            hideViewNotice();
+    }
+    // Back in Design, unless something else is being said there by now.
+    else if (m_filesNoticeOwed && m_viewNotice != nullptr && !m_viewNotice->property("wanted").toBool())
+        noticeDifferingDefinitions();
 }
 
 QString App::blackoutKeyGuardSettingKey()
@@ -9887,9 +9968,7 @@ void App::slotRecentFileClicked(QAction *recent)
         return;
 
     /* Check that the user is aware of losing previous changes */
-    QString msg(tr("Do you wish to save the current workspace?\n" \
-                   "Changes will be lost if you don't save them."));
-    if (saveModifiedDoc(tr("Open Workspace"), msg) == false)
+    if (saveModifiedDoc(tr("Open Show")) == false)
     {
         /* Second thoughts... Cancel loading. */
         return;
@@ -10125,8 +10204,8 @@ void App::recoverUnavailableDefinitions(QWidget *parent)
     AppUtil::updateFixtureReadiness(m_doc);
     QMessageBox::information(parent, tr("Definitions"),
         still.isEmpty() ? tr("%n fixture(s) have their definitions back.", "", restored)
-                        : tr("%1 fixture(s) have their definitions back; these still have none: %2")
-                              .arg(restored).arg(still.join(QStringLiteral(", "))));
+                        : tr("%n fixture(s) have their definitions back; these still have none: %1", "", restored)
+                              .arg(still.join(QStringLiteral(", "))));
 }
 
 QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
@@ -10292,6 +10371,7 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
             if (m_cueResume != nullptr)
                 m_cueResume->showOpened(show);
             noteWebPagesOpened();
+            pointToCueResume();
 
             /* "Open this show in Operate" (Settings ▸ Operate & PIN): once
                it's up, as -p does (after startup's own Design). */
@@ -12255,29 +12335,30 @@ bool App::recoveryQuestion(const RecoveryCopy &copy, const QString &showFile, co
                      "show again.").arg(copy.computer, show);
         if (!ofThisVersion)
             *detail += QLatin1Char(' ') + asks;
-        *detail += QLatin1Char(' ') + tr("Open the Saved Show leaves the autosave of %1 as it is.").arg(copy.computer);
+        *detail += QLatin1Char(' ') + tr("Open the Saved Show leaves the changes %1 made where they are.").arg(copy.computer);
         return false;
     }
     if (ofThisVersion)
     {
-        *question = tr("Recover the autosave from %1?").arg(time);
-        *detail = tr("%1 has changes from %2 that were never saved (the show was last saved %3).")
-                      .arg(show, time, saved);
+        // The usual one, after a crash: what a person knows, not what the app calls its file.
+        *question = tr("Recover the unsaved changes from %1?").arg(time);
+        *detail = tr("qlcconsole stopped before they were saved. %1 was last saved %2.").arg(show, saved);
     }
     else if (!copy.base.isEmpty())
     {
-        *question = tr("Recover the autosave from %1, without what was saved in the show at %2?").arg(time, saved);
-        *detail = tr("The autosave has changes that were never saved, but it was made from an earlier version of %1: "
-                     "another computer or app has saved the show since.").arg(show) + QLatin1Char(' ') + asks;
+        *question = tr("Recover the unsaved changes from %1, without what was saved in the show at %2?").arg(time, saved);
+        *detail = tr("They were never saved, and were made to an earlier version of %1: another computer or app has "
+                     "saved the show since.").arg(show) + QLatin1Char(' ') + asks;
     }
     else
     {
-        *question = tr("Recover the autosave from %1?").arg(time);
-        *detail = tr("It is newer than %1 (last saved %2), but doesn't say which computer made it, or from which "
-                     "version of the show: an older qlcconsole wrote it.").arg(show, saved);
+        *question = tr("Recover the unsaved changes from %1?").arg(time);
+        *detail = tr("They are newer than %1 (last saved %2), but don't say which computer they were made on, or to "
+                     "which version of the show: an older qlcconsole kept them.").arg(show, saved);
     }
     *detail += QLatin1Char(' ')
-               + tr("Open the Saved Show keeps the autosave beside it as %1.").arg(QFileInfo(kept).fileName());
+               + tr("Open the Saved Show leaves them out, and keeps them beside it as %1.")
+                     .arg(QFileInfo(kept).fileName());
     return ofThisVersion;
 }
 
@@ -12295,7 +12376,7 @@ int App::askRecovery(const QString &question, const QString &detail, const QStri
 
     QMessageBox box(this);
     box.setObjectName(QStringLiteral("RecoverAutosave"));
-    box.setWindowTitle(title.isEmpty() ? tr("Recover Autosave") : title);
+    box.setWindowTitle(title.isEmpty() ? tr("Recover Unsaved Changes") : title);
     box.setIcon(QMessageBox::Question);
     box.setText(question);
     box.setInformativeText(detail);
@@ -12404,12 +12485,23 @@ QFile::FileError App::loadShowFile(const QString &showFile, const QString &recov
        so Save writes Show.qlcc. Not saved yet, so modified; the autosave
        stays until then, or until the show's next one has it all. */
     const QByteArray print = QLCFile::fingerprint(recover);
+    m_recovering = true;                // pointToCueResume() says it with the cue
     const QFile::FileError error = loadXML(recover, showFile);
+    m_recovering = false;
     if (error == QFile::NoError)
     {
         m_recoveredCopy = recover;
         m_recoveredPrint = print;
         m_doc->setModified();
+        // Said, not only in the footer's "Unsaved changes": it opened as any show does.
+        if (m_resumeNotice.isEmpty())
+        {
+            oweFilesNotice();
+            showViewNotice(tr("Your unsaved changes are back: Save keeps them."), tr("Save"), [this]() {
+                hideViewNotice();
+                slotFileSave();
+            });
+        }
     }
     return error;
 }
@@ -12519,9 +12611,7 @@ void App::openSaveOfThisShow(const QString &path)
         // Saving first makes one more: not the one wanted that goes.
         m_wantedSave = path;
         const auto wanted = qScopeGuard([this]() { m_wantedSave.clear(); });
-        if (!saveModifiedDoc(tr("Open Earlier Save"),
-                             tr("Do you wish to save the current workspace?\n"
-                                "Changes will be lost if you don't save them.")))
+        if (!saveModifiedDoc(tr("Open Earlier Save")))
             return;
     }
     replaceOpenShow(path);
@@ -15492,9 +15582,9 @@ void App::updateReviewStatus()
         FooterChips::setStyle(m_statusReviewLabel, blockers > 0 ? QStringLiteral("QLabel { color: #c0392b; font-weight: bold; }")
                                                         : QStringLiteral("QLabel { color: #b9770e; }"));
     }
-    const QString summary = tr("Show Review: %1 blockers, %2 warnings, %3 notes open; %4 marked Not a Problem. "
-                               "Click for the Review panel.")
-                            .arg(blockers).arg(warnings).arg(r.open[ReviewFinding::Note]).arg(accepted)
+    const QString summary = tr("Show Review: %1, %2, %3; %4 marked Not a Problem. Click for the Review panel.")
+                            .arg(tr("%n blocker(s)", "", blockers), tr("%n warning(s)", "", warnings),
+                                 tr("%n note(s) open", "", r.open[ReviewFinding::Note])).arg(accepted)
                             + QStringLiteral("\n") + ShowReviewMarker::stateSummary(m_doc);
     // The detail of what is open, as on every warning's mark.
     QString detail = ShowReviewMarker::tooltip(m_doc, ShowReviewMarker::openFindings(m_doc), 4);

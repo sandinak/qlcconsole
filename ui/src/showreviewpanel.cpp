@@ -737,9 +737,9 @@ void ShowReviewPanel::rebuild()
         for (const ReviewFinding &f : r.findings)
             meants += f.intended ? 1 : 0;
         const int accepts = r.accepted[0] + r.accepted[1] + r.accepted[2] - meants;
-        QString s = tr("%1 blockers · %2 warnings · %3 notes open")
-                        .arg(r.open[ReviewFinding::Blocker]).arg(r.open[ReviewFinding::Warning])
-                        .arg(r.open[ReviewFinding::Note]);
+        QString s = tr("%n blocker(s)", "", r.open[ReviewFinding::Blocker]) + QStringLiteral(" · ")
+                    + tr("%n warning(s)", "", r.open[ReviewFinding::Warning]) + QStringLiteral(" · ")
+                    + tr("%n note(s) open", "", r.open[ReviewFinding::Note]);
         if (meants > 0)
             s += QStringLiteral(" · ") + tr("%1 meant").arg(meants);
         if (accepts > 0)

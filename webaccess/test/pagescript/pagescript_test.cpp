@@ -1678,6 +1678,24 @@ void PageScript_Test::theSpotterPageHoldsOnlyWhileTouched()
     QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("HOLDING"));
     js(QStringLiteral("__advance(500)"));
     QCOMPARE(sent(), QStringList({ QStringLiteral("QLC+SPOT|beat|1"), QStringLiteral("QLC+SPOT|beat|1") }));
+    /* Nothing called -- too late for the cue that went, or it is over: a hold
+       counts for nothing and spoils the next call, so the button says so. */
+    for (const char *none : { "", "SAFE" })
+    {
+        hear(QStringLiteral("SPOT|state|") + jsonText(spotterState({ { "call", none }, { "say", "" }, { "held", true },
+                                                                     { "mine", true } })));
+        QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("LET GO"));
+        QCOMPARE(js(QStringLiteral("document.getElementById('hold').className")).toString(), QStringLiteral("late"));
+        QCOMPARE(text(QStringLiteral("hint")),
+                 QStringLiteral("Nothing is called now. Let go, and press again at the next call."));
+        QVERIFY(enabled(QStringLiteral("hold")));      // still held: only a lift lets go
+    }
+    // Called and held: HOLDING, as before.
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState({ { "call", "READY" }, { "held", true }, { "mine", true } })));
+    QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("HOLDING"));
+    QCOMPARE(text(QStringLiteral("hint")), QString());
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState()));
+    sent();
     // A second touch event of the same press sends nothing more.
     js(QStringLiteral("__fire('hold','touchstart')"));
     QVERIFY(sent().isEmpty());
@@ -1755,6 +1773,17 @@ void PageScript_Test::theSpotterPageFollowsTheConsole()
     hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "known", false }, { "spotter", "" } })));
     QVERIFY(shown(QStringLiteral("pick")));
     QVERIFY(text(QStringLiteral("names")).contains(QStringLiteral("SR pyro")));
+    /* The show's phones on: the console keeps the names back, so the page
+       asks for the code and never says the show has no spotters. */
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "known", false }, { "spotter", "" },
+                                                                            { "phones", true }, { "spotters", QJsonArray() } })));
+    QCOMPARE(text(QStringLiteral("names")), QString());
+    QVERIFY(text(QStringLiteral("scan")).contains(QStringLiteral("Scan your QR code to pair this phone: the console shows "
+                                                                 "one for each spotter (Settings ▸ Hazards).")));
+    // With them off, none named is what it means.
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "known", false }, { "spotter", "" },
+                                                                            { "phones", false }, { "spotters", QJsonArray() } })));
+    QVERIFY(text(QStringLiteral("names")).contains(QStringLiteral("No spotters in this show yet")));
 }
 
 void PageScript_Test::theSpotterPageArmsAndKills()

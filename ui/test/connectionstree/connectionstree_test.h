@@ -39,6 +39,10 @@ private slots:
     void initial();
     void refreshLeavesEditingEnabled();
 
+    /** The DMX map says "sending" only of a universe with an output here;
+     *  one patched to nothing said it too. */
+    void theMapSaysSendingOnlyWithAnOutput();
+
     /* Visibility gating -- a hidden tab must cost nothing */
     void timerOnlyRunsWhileVisible();
     void firstShowRescansAndRestartsTheClock();

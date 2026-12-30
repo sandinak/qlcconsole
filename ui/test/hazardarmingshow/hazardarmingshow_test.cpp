@@ -37,11 +37,13 @@
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QDir>
+#include <QScopeGuard>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
 #include "hazardsenttoday.h"
+#include "deskrecord.h"
 #define protected public
 #include "app.h"
 #undef protected
@@ -53,7 +55,6 @@
 #include "qlcfixturemode.h"
 #include "fixturegroup.h"
 #include "fixturerest.h"
-#include "deskrecord.h"
 #include "outputrulekeeper.h"
 #include "hazardpanel.h"
 #include "stagepane.h"
@@ -489,6 +490,12 @@ void HazardArmingShow_Test::theRunTabSwitchesDryAndLive()
         settle(50);
         return text;
     };
+    // The ticked line over the switch: what it does now, never what a click would do.
+    auto now = [&]() {
+        emit menu->aboutToShow();
+        const QAction *a = menu->findChild<QAction *>(QStringLiteral("firingNow%1").arg(jet));
+        return a != nullptr && a->isCheckable() && a->isChecked() && !a->isEnabled() ? a->text() : QString();
+    };
     int asked = 0;
     QString question;
     auto answer = [&](const QString &with) {
@@ -521,9 +528,10 @@ void HazardArmingShow_Test::theRunTabSwitchesDryAndLive()
     QVERIFY(alert->isHidden());                                    // dry, as it starts
     QVERIFY(rows->text().contains(QStringLiteral("%1 · SAFE · DRY · Dry run: nothing comes out").arg(kJet)));
     shot(QStringLiteral("rehearsal-dry"));
+    QCOMPARE(now(), QStringLiteral("%1: Dry Run, Nothing Comes Out").arg(kJet));
     // Asked, and no is no.
     answer(QStringLiteral("Cancel"));
-    QCOMPARE(pick(), QStringLiteral("%1: Fire for Real…").arg(kJet));
+    QCOMPARE(pick(), QStringLiteral("Switch %1 to Fire for Real…").arg(kJet));
     QCOMPARE(asked, 1);
     QVERIFY(k->hazardDryNow(jet) && alert->isHidden());
     answer(QStringLiteral("Fire for Real"));
@@ -539,8 +547,9 @@ void HazardArmingShow_Test::theRunTabSwitchesDryAndLive()
     QVERIFY2(chip->isVisible() && chip->text().contains(QStringLiteral("FIRES FOR REAL")), qPrintable(chip->text()));
     QCOMPARE(chip->property("hazardFiring").toString(), QStringLiteral("real"));
     shot(QStringLiteral("rehearsal-fires-for-real"));
+    QCOMPARE(now(), QStringLiteral("%1: Live, Fires for Real").arg(kJet));
     // Dry again at once: nothing asked.
-    QCOMPARE(pick(), QStringLiteral("%1: Dry Run").arg(kJet));
+    QCOMPARE(pick(), QStringLiteral("Switch %1 to Dry Run").arg(kJet));
     QCOMPARE(asked, 2);
     QVERIFY(k->hazardDryNow(jet) && alert->isHidden());
 
@@ -656,13 +665,44 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
         settle(50);
     };
     const QString standby = QStringLiteral("Call: CO2 jet spotter, standby — press and hold Hazard hold");
+    // The same with the key this computer has it on.
+    const QString keyed = standby + QStringLiteral(" (TOUCH, Test Board)");
 
     // The preset on stage, the CO2 hit next: the call, in the box and the footer.
     QCOMPARE(call->text(), QStringLiteral("No standby call"));
     go();
-    QTRY_COMPARE_WITH_TIMEOUT(call->text(), standby, 2000);
+    /* No button here is the Hazard hold: the call never asks for one to be
+       pressed, it says so, on the row and under NEXT too. */
+    DeskRecord *desk = doc->deskRecord();
+    desk->clear(DeskRecord::HazardHold);
+    QLabel *next = run->findChild<QLabel *>(QStringLiteral("crNextHazards"));
+    QVERIFY(next != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(call->text(), QStringLiteral("CO2 jet can't fire: this computer has no Hazard hold button"),
+                              2000);
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · STANDBY · No Hazard hold button: "
+                                                  "choose one in Set Up")), qPrintable(rows->text()));
+    run->refresh();
+    QVERIFY2(next->toolTip().contains(QStringLiteral("CO2 jet stays off: no Hazard hold button on this computer")),
+             qPrintable(next->toolTip()));
+    QAction *keys = run->findChild<QAction *>(QStringLiteral("crHazardKeys"));
+    QVERIFY(keys != nullptr);
+    QCOMPARE(keys->text(), QStringLiteral("Set Up Hazard Buttons…"));
+    shots(QStringLiteral("hazard-call-no-button"));
+    // Set, and it is named by the key it is on.
+    DeskRecord::Binding held;
+    held.identity = QStringLiteral("Test Board");
+    held.device = QStringLiteral("Test Board");
+    held.plugin = QStringLiteral("MIDI");
+    held.channel = 4;
+    held.control = QStringLiteral("TOUCH");
+    QVERIFY(desk->setBinding(DeskRecord::HazardHold, held));
+    desk->m_universes[DeskRecord::HazardHold] = 0;      // plugged in and patched: it can be pressed
+    emit desk->changed();
+    auto unset = qScopeGuard([desk]() { desk->clear(DeskRecord::HazardHold); });
+    QTRY_COMPARE_WITH_TIMEOUT(call->text(), keyed, 2000);
     QVERIFY(call->isVisible());
-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · STANDBY")), qPrintable(rows->text()));
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · STANDBY · Press and hold Hazard hold (TOUCH, Test Board)")),
+             qPrintable(rows->text()));
     /* The footer in a few words; the full call is its tooltip. At a desktop
        width: at 1280 px next's footer (tips, Ready light) leaves the chip
        its short form on Linux's wider font (train/next-n, 2026-12-20). */
@@ -705,14 +745,35 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     settle(100);
     k->setHazardHold(true);
     go();                                   // the preset again
-    QTRY_VERIFY_WITH_TIMEOUT(call->text().contains(QStringLiteral("Hazard hold was down before the call — let go "
-                                                                  "and press again")), 2000);
+    QTRY_VERIFY2_WITH_TIMEOUT(call->text().contains(QStringLiteral("Hazard hold (TOUCH, Test Board) was down before "
+                                                                   "the call — let go and press again")),
+                              qPrintable(call->text()), 2000);
     QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · REFUSED")), qPrintable(rows->text()));
     stateShown(QStringLiteral("REFUSED"));
     shots(QStringLiteral("hazard-call-refused"));
     k->setHazardHold(false);
     settle(50);
-    QCOMPARE(call->text(), standby);
+    QCOMPARE(call->text(), keyed);
+
+    /* The GO with nobody holding: the row says SKIPPED and who, not a green
+       SAFE, until the next GO -- held late or not. */
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(k->hazardsSkipped().contains(jet), 2000);
+    const QString missed = QStringLiteral("CO2 jet · SKIPPED · Didn't fire in cue %1: Board operator wasn't holding")
+                               .arg(chaser->stepCue(chaser->currentStepIndex()));
+    QTRY_VERIFY2_WITH_TIMEOUT(rows->text().contains(missed), qPrintable(rows->text() + "\nnot: " + missed), 2000);
+    QCOMPARE(chip->property("hazardState").toInt(), int(OutputRuleKeeper::HazardsDisarmed));
+    shots(QStringLiteral("hazard-skipped"));
+    k->setHazardHold(true);
+    settle(50);
+    QVERIFY2(rows->text().contains(missed + QStringLiteral(". Held too late: let go")), qPrintable(rows->text()));
+    k->setHazardHold(false);
+    settle(50);
+    QVERIFY2(rows->text().contains(missed), qPrintable(rows->text()));
+    // A stop is a fresh start: safe again.
+    doc->showControl()->allOff(ShowControl::RouteRunTab);
+    settle(150);
+    QVERIFY2(!rows->text().contains(QStringLiteral("SKIPPED")), qPrintable(rows->text()));
     /* Two spotters on phones for the hazer: who has armed and whom it waits
        for, and each spotter's own state in one row. */
     chaser->stop(FunctionParent::master());

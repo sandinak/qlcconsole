@@ -24,6 +24,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include "apputil.h"
 #include "app.h"
 #include "firststeps.h"
 
@@ -88,7 +89,7 @@ QPushButton *FirstSteps::addStep(const QString &objectName, const QString &text,
     button->setMinimumHeight(30);
     QLabel *line = new QLabel(why, this);
     line->setWordWrap(true);
-    line->setEnabled(false);        // the quiet colour: the button is the thing
+    AppUtil::setThemedText(line);   // the quiet colour: the button is the thing
     line->setContentsMargins(4, 0, 0, 6);
     m_steps->addWidget(line);
     return button;

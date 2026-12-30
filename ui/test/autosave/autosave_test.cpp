@@ -506,15 +506,15 @@ void Autosave_Test::savingOrDiscardingRemovesTheRecoveryCopy()
     QVERIFY(addNamedFixture(doc, "Thrown away", 10) != nullptr);
     m_app->slotAutosave();
     QVERIFY(QFile::exists(copy));
-    answerNextMessageBox(QMessageBox::No);
-    QVERIFY(m_app->saveModifiedDoc("Close", "Save the show?"));
+    answerNextMessageBox(QMessageBox::Discard);
+    QVERIFY(m_app->saveModifiedDoc("Close"));
     QVERIFY2(!QFile::exists(copy), "a discarded show keeps no recovery copy");
 
     // Cancel keeps it: nothing was decided.
     m_app->slotAutosave();
     QVERIFY(QFile::exists(copy));
     answerNextMessageBox(QMessageBox::Cancel);
-    QVERIFY(!m_app->saveModifiedDoc("Close", "Save the show?"));
+    QVERIFY(!m_app->saveModifiedDoc("Close"));
     QVERIFY(QFile::exists(copy));
     m_app->removeAutosaveFile();
     QVERIFY(!QFile::exists(copy));
@@ -1083,11 +1083,11 @@ void Autosave_Test::aSavedShowsNewerAutosaveIsOfferedAndRecovered()
 
     // A message box has no title on a Mac (Qt leaves it out there)
 #ifndef Q_OS_MACOS
-    QVERIFY2(asked.startsWith("Recover Autosave|"), qPrintable(asked));
+    QVERIFY2(asked.startsWith("Recover Unsaved Changes|"), qPrintable(asked));
 #endif
-    QVERIFY2(asked.contains("|Recover the autosave from "), qPrintable(asked));
-    QVERIFY2(asked.contains("Recover.qlcc has changes from"), qPrintable(asked));
-    QVERIFY(asked.contains("Open the Saved Show keeps the autosave beside it as Recover.qlcc.autosave-"));
+    QVERIFY2(asked.contains("|Recover the unsaved changes from "), qPrintable(asked));
+    QVERIFY2(asked.contains("qlcconsole stopped before they were saved. Recover.qlcc was last saved"), qPrintable(asked));
+    QVERIFY(asked.contains("Open the Saved Show leaves them out, and keeps them beside it as Recover.qlcc.autosave-"));
     QCOMPARE(fixtureNames(doc), (QStringList{ "Saved", "Since the save" }));
     QCOMPARE(m_app->fileName(), show);                  // the show, not the copy
     QVERIFY2(doc->isModified(), "recovered work is not saved yet");
@@ -1185,6 +1185,7 @@ void Autosave_Test::atStartUpItIsAskedInTheStartUpWindow()
     });
     makeShowWithNewerAutosave(m_app, show);
     window->beginStep("Loading");
+    window->show();
     m_app->m_startupWindow = window;
 
     // Inline: buttons in the start-up window, no second window.
@@ -1200,7 +1201,19 @@ void Autosave_Test::atStartUpItIsAskedInTheStartUpWindow()
         for (QPushButton *b : row->findChildren<QPushButton *>())
             offered << b->text();
         QLabel *label = row->findChild<QLabel *>();
-        QVERIFY(label != nullptr && label->text().startsWith("Recover the autosave from "));
+        QVERIFY(label != nullptr && label->text().startsWith("Recover the unsaved changes from "));
+        // What each answer does, whole: it was one line of the log, cut off.
+        QLabel *more = row->findChild<QLabel *>("StartupQuestionDetail");
+        QVERIFY(more != nullptr && more->isVisible());
+        QVERIFY2(more->text().contains("Open the Saved Show leaves them out, and keeps them beside it as "),
+                 qPrintable(more->text()));
+        QCoreApplication::processEvents();
+        for (QLabel *l : { label, more })
+        {
+            const QRect at(l->mapTo(window, QPoint(0, 0)), l->size());
+            QVERIFY2(l->height() >= l->heightForWidth(l->width()) && window->rect().contains(at),
+                     qPrintable(QString("%1 px of %2: %3").arg(l->height()).arg(l->heightForWidth(l->width())).arg(l->text())));
+        }
         shootPrompt(m_app, window, "startup", false);
         for (QPushButton *b : row->findChildren<QPushButton *>())
             if (b->text() == QLatin1String("Recover"))
@@ -1211,11 +1224,17 @@ void Autosave_Test::atStartUpItIsAskedInTheStartUpWindow()
     const App::RecoveryChoice choice = m_app->askAboutAutosave(show, &recover);
     QCOMPARE(offered, (QStringList{ "Recover", "Open the Saved Show", "Cancel" }));
     QCOMPARE(choice, App::RecoverAutosave);
+    // Answered: the log is back in its place.
+    QVERIFY(window->findChild<QWidget *>("StartupQuestion") == nullptr);
     QCOMPARE(recover, copyOf(show));
     QCOMPARE(m_app->loadShowFile(show, recover), QFile::NoError);
     QCOMPARE(fixtureNames(doc), (QStringList{ "Saved", "Since the save" }));
     QCOMPARE(m_app->fileName(), show);
     QVERIFY(doc->isModified());
+    // And the show says what it opened, with the way to keep it.
+    QVERIFY(m_app->m_viewNotice->property("wanted").toBool());
+    QCOMPARE(m_app->m_viewNoticeText->text(), QString("Your unsaved changes are back: Save keeps them."));
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Save"));
 }
 
 void Autosave_Test::cancelOpensNothing()
@@ -1657,8 +1676,8 @@ void Autosave_Test::eachComputerWritesItsOwnRecoveryCopy()
     QVERIFY(addNamedFixture(m_app->doc(), "Thrown away", 220) != nullptr);
     m_app->slotAutosave();
     QVERIFY(QFile::exists(enders));
-    answerNextMessageBox(QMessageBox::No);
-    QVERIFY(m_app->saveModifiedDoc("Close", "Save the show?"));
+    answerNextMessageBox(QMessageBox::Discard);
+    QVERIFY(m_app->saveModifiedDoc("Close"));
     QVERIFY(!QFile::exists(enders));
     m_app->doc()->resetModified();
     m_app->removeAutosaveFile();                // what ~App does
@@ -1725,7 +1744,7 @@ void Autosave_Test::anotherComputersWorkIsSaidToBeThat()
     QCOMPARE(asked.times, 1);
     QVERIFY2(asked.text.startsWith("Recover the changes dink has not saved, from "), qPrintable(asked.text));
     QVERIFY2(!asked.text.contains("without"), qPrintable(asked.text));
-    QVERIFY2(asked.detail.contains("Open the Saved Show leaves the autosave of dink as it is."),
+    QVERIFY2(asked.detail.contains("Open the Saved Show leaves the changes dink made where they are."),
              qPrintable(asked.detail));
     QCOMPARE(asked.preferred, QString("OpenSavedShow"));
     QCOMPARE(fixtureNames(doc), QStringList{ "Saved" });
@@ -1794,7 +1813,7 @@ void Autosave_Test::workFromAnOlderVersionIsSaidToBeThat()
     m_app->slotRecentFileClicked(recentAction(show));
     QCOMPARE(asked.times, 1);
     const QString saved = QLocale().toString(QFileInfo(show).lastModified(), QLocale::ShortFormat);
-    QVERIFY2(asked.text.startsWith("Recover the autosave from ")
+    QVERIFY2(asked.text.startsWith("Recover the unsaved changes from ")
              && asked.text.endsWith(", without what was saved in the show at " + saved + "?"),
              qPrintable(asked.text));
     QVERIFY2(asked.detail.contains("another computer or app has saved the show since"), qPrintable(asked.detail));
@@ -1862,7 +1881,7 @@ void Autosave_Test::anOlderBuildsAutosaveIsStillOffered()
     answerRecovery(m_app, "Recover", &asked, "older-build");
     m_app->slotRecentFileClicked(recentAction(show));
     QCOMPARE(asked.times, 2);
-    QVERIFY2(asked.detail.contains("doesn't say which computer made it"), qPrintable(asked.detail));
+    QVERIFY2(asked.detail.contains("don't say which computer they were made on"), qPrintable(asked.detail));
     QCOMPARE(asked.preferred, QString("OpenSavedShow"));
     // Saved before the next autosave: it goes then.
     QCOMPARE(m_app->slotFileSave(), QFile::NoError);
@@ -2248,6 +2267,112 @@ void Autosave_Test::afterACrashOperatePointsToTheRunTab()
     m_app->slotModeOperate();
     QVERIFY(CueResume::of(doc)->offerShown());
     QVERIFY(!noticed());
+}
+
+/* Opened again after the stop, in Design: the line at the top says where the
+   show was at once, and its button goes there. It was said only once somebody
+   went to Operate. */
+void Autosave_Test::afterACrashDesignSaysWhereTheShowWas()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Where.qlcc");
+    Doc *doc = m_app->doc();
+    m_app->clearDocument();
+    auto tidy = qScopeGuard([this, doc]() {
+        doc->setMode(Doc::Design);
+        m_app->clearDocument();
+    });
+    runShowInOperate(m_app, show, 2);
+    if (QTest::currentTestFailed())
+        return;
+    const QString record = CueResume::defaultPath();
+    QFile f(record);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray left = f.readAll();
+    f.close();
+    doc->setMode(Doc::Design);
+    m_app->clearDocument();
+    QFile w(record);
+    QVERIFY(w.open(QIODevice::WriteOnly));
+    w.write(left);
+    w.close();
+
+    m_app->showContext("Show Tree");
+    QCOMPARE(m_app->loadShowFile(show, QString()), QFile::NoError);
+    m_app->pointToCueResume();
+    QCOMPARE(doc->mode(), Doc::Design);
+    auto said = [this]() {
+        return m_app->m_viewNotice->property("wanted").toBool() ? m_app->m_viewNoticeText->text() : QString();
+    };
+    QVERIFY2(said().contains("The show was at cue 2") && said().contains("when it stopped. In Operate, Run offers to pick up there."),
+             qPrintable(said()));
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Go to Operate"));
+    // On any tab, while it is Design.
+    m_app->showContext("Fixtures");
+    QVERIFY(said().contains("The show was at cue 2"));
+
+    m_app->m_viewNoticeButton->click();
+    QTRY_COMPARE(doc->mode(), Doc::Operate);
+    QCOMPARE(m_app->m_tab->tabBar()->tabData(m_app->m_tab->currentIndex()).toString(), QString("Run"));
+    QVERIFY(CueResume::of(doc)->offerShown());              // the Run tab's own, with Load as Standby
+    QVERIFY2(!said().contains("The show was at cue 2"), qPrintable(said()));
+}
+
+/* "Do you wish to save the current workspace?" with Yes and No: No threw the
+   work away. The question names the show, each button says what it does. */
+void Autosave_Test::theSaveQuestionNamesTheShowAndItsButtons()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Doc *doc = m_app->doc();
+    m_app->clearDocument();
+    // The app's translator, installed as it starts, tells every window in the first turn of the loop: not the
+    // question's buttons.
+    QApplication::processEvents();
+    auto tidy = qScopeGuard([this, doc]() {
+        doc->resetModified();
+        m_app->clearDocument();
+        m_app->setFileName(QString());
+    });
+    QString text, more, preferred;
+    QStringList buttons;
+    auto ask = [&](const std::function<bool()> &by) {
+        QTimer poll;
+        poll.setInterval(10);
+        connect(&poll, &QTimer::timeout, this, [&]() {
+            QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (box == nullptr || !box->isVisible())
+                return;
+            poll.stop();
+            text = box->text();
+            more = box->informativeText();
+            preferred = box->defaultButton() != nullptr ? box->defaultButton()->text().remove('&') : QString();
+            buttons.clear();
+            for (QAbstractButton *b : box->buttons())
+                buttons << b->text().remove('&');
+            buttons.sort();
+            box->button(QMessageBox::Cancel)->click();
+        });
+        poll.start();
+        return by();
+    };
+
+    // A show with a file: by its name.
+    QVERIFY(addNamedFixture(doc, "Changed", 0) != nullptr);
+    m_app->setFileName(dir.filePath("Dance Night.qlcc"));
+    QVERIFY(!ask([this]() { return m_app->slotFileNew(); }));
+    QCOMPARE(text, QString("Save the changes to Dance Night?"));
+    QVERIFY2(more.contains("If you don't save, what you changed since the last save is gone."), qPrintable(more));
+    QCOMPARE(buttons, (QStringList{ "Cancel", "Don't Save", "Save" }));
+    QCOMPARE(preferred, QString("Save"));
+    QCOMPARE(fixtureNames(doc), QStringList{ "Changed" });      // cancelled: nothing went
+
+    // One that has none.
+    m_app->setFileName(QString());
+    QVERIFY(!ask([this]() { return m_app->slotFileNew(); }));
+    QCOMPARE(text, QString("Save this new show?"));
+    QVERIFY2(more.contains("It has no file yet. If you don't save it, it is gone."), qPrintable(more));
 }
 
 void Autosave_Test::quittingLeavesNothingToResume()

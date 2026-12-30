@@ -295,6 +295,17 @@ QString CueResume::offerText() const
                 "nothing to load.").arg(joined(all));
 }
 
+QString CueResume::stoppedText() const
+{
+    if (!m_armed || m_doc == nullptr)
+        return QString();
+    QStringList here;
+    for (const Entry &e : m_pending)
+        if (resolve(e, nullptr, nullptr, nullptr))
+            here << cueWords(e);
+    return here.isEmpty() ? QString() : tr("The show was at %1 when it stopped.").arg(joined(here));
+}
+
 QString CueResume::offerDetail() const
 {
     if (!m_armed)

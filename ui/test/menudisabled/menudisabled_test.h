@@ -33,6 +33,10 @@ class MenuDisabled_Test final : public QObject
 
 private slots:
     void disabledMenuItemsAreDrawnGreyOnEveryTheme();
+    /** An empty tick box shows on a dark theme (Windows, Linux: Fusion): its
+     *  edge was a shade of the page, so a setting that is off read as plain
+     *  text. 3:1, as a control's edge has to be; ticked, it stays ticked. */
+    void anEmptyTickBoxShowsOnEveryTheme();
 };
 
 #endif

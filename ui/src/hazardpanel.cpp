@@ -487,12 +487,41 @@ void HazardPanel::forget()
     refresh();
 }
 
+namespace
+{
+/* The Board operator is on @p id's list, their hold counts for it, and no
+   button on this computer is the Hazard hold: nobody can press what the call
+   asks for. One set but away is DeskRecord::deadHazardRoles()'s to say. */
+bool noDeskHold(const Doc *doc, const OutputRuleKeeper *k, quint32 id)
+{
+    const DeskRecord *desk = doc->deskRecord();
+    return desk != nullptr && !desk->isSet(DeskRecord::HazardHold)
+           && (k->isBurstHazard(id) || k->mustHold(id))
+           && k->spottersNow(id).contains(OutputRuleKeeper::kBoardOperator)
+           && !k->isSpotterHeld(OutputRuleKeeper::kBoardOperator);
+}
+
+/* "press and hold Hazard hold" with the key it is on this computer:
+   "Hazard hold (TOUCH, X-Touch One)". */
+QString withDeskKey(const Doc *doc, const QString &text)
+{
+    const DeskRecord *desk = doc->deskRecord();
+    if (desk == nullptr || !desk->isSet(DeskRecord::HazardHold))
+        return text;
+    const DeskRecord::Binding b = desk->binding(DeskRecord::HazardHold);
+    const QString name = DeskRecord::roleName(DeskRecord::HazardHold);
+    return QString(text).replace(name, QStringLiteral("%1 (%2, %3)").arg(name, b.control, b.device));
+}
+} // namespace
+
 StateRows::Row HazardPanel::hazardRow(const OutputRuleKeeper *k, quint32 id) const
 {
     const bool burst = k->isBurstHazard(id);
     const QList<quint32> list = k->spottersNow(id);
     // Its own hold (board Q403 A): this desk's Hazard hold, or its spotter's phone.
-    const QString hold = k->holdNameFor(id);
+    const QString hold = withDeskKey(m_doc, k->holdNameFor(id));
+    // What the last GO left out, and why: until the next one, unless the next cue's call is up.
+    const QString missed = k->hazardSkippedWhy(id);
     // Who, while nothing more pressing is to say: never a guess at who that is.
     const QString needs = tr("Needs %1").arg(k->spotterNames(list));
     HazardViz::Look look = HazardViz::LookSafe;
@@ -524,13 +553,19 @@ StateRows::Row HazardPanel::hazardRow(const OutputRuleKeeper *k, quint32 id) con
                 detail = tr("On with the GO while held");
             }
             else if (k->mustHold(id))
-                detail = tr("Must hold too as the GO goes");
+                detail = noDeskHold(m_doc, k, id) ? tr("Armed, but no Hazard hold button on this computer")
+                                                  : tr("Must hold too as the GO goes");
         }
         // One of two: neither safe nor armed, and whom it waits for.
         else if (std::any_of(list.cbegin(), list.cend(), [k](quint32 s) { return k->isSpotterArmed(s); }))
         {
             look = HazardViz::LookWaiting;
             detail = waits;
+        }
+        else if (!missed.isEmpty())
+        {
+            look = HazardViz::LookSkipped;
+            detail = missed;
         }
     }
     else if (k->hazardResumable(id))
@@ -561,10 +596,17 @@ StateRows::Row HazardPanel::hazardRow(const OutputRuleKeeper *k, quint32 id) con
                 break;
             case OutputRuleKeeper::CallStandby:
                 look = HazardViz::LookStandby;
-                detail = tr("Press and hold %1").arg(hold);
+                detail = !noDeskHold(m_doc, k, id) ? tr("Press and hold %1").arg(hold)
+                         : m_place == OnRun ? tr("No Hazard hold button: choose one in Set Up")
+                                            : tr("No Hazard hold button: set one on Run");
                 break;
             case OutputRuleKeeper::NoCall:
-                if (k->holdHeldFor(id))
+                if (!missed.isEmpty())
+                {
+                    look = HazardViz::LookSkipped;
+                    detail = k->holdHeldFor(id) ? tr("%1. Held too late: let go").arg(missed) : missed;
+                }
+                else if (k->holdHeldFor(id))
                 {
                     look = HazardViz::LookHoldDown;
                     detail = tr("Counts only when pressed after its call");
@@ -691,9 +733,22 @@ QList<StateRows::Row> HazardPanel::spotterRowsNow(const OutputRuleKeeper *k)
 void HazardPanel::refreshCall(const OutputRuleKeeper *k)
 {
     QStringList lines;
+    // One nobody here can hold says that, not to press a button there isn't.
+    QStringList noKey;
+    bool canHold = false;
+    for (quint32 id : k->hazardsCalled())
+        if (const Fixture *fx = m_doc->fixture(id))
+        {
+            if (noDeskHold(m_doc, k, id))
+                noKey << fx->name();
+            else
+                canHold = true;
+        }
+    if (!noKey.isEmpty())
+        lines << tr("%1 can't fire: this computer has no Hazard hold button").arg(noKey.join(QStringLiteral(", ")));
     const QString call = k->hazardCallText();
-    if (!call.isEmpty())
-        lines << call;
+    if (!call.isEmpty() && (canHold || noKey.isEmpty()))
+        lines << withDeskKey(m_doc, call);
     QStringList cut;
     bool burst = false;
     for (quint32 id : k->hazards())
@@ -820,7 +875,19 @@ void HazardPanel::fillFiringMenu(QMenu *menu)
         const bool dry = k->hazardDryNow(id);
         // A menu takes one & as a mnemonic's.
         const QString name = QString(fx->name()).replace(QLatin1Char('&'), QStringLiteral("&&"));
-        QAction *a = menu->addAction(dry ? tr("%1: Fire for Real…").arg(name) : tr("%1: Dry Run").arg(name));
+        /* What it does now, ticked, then the change by its whole name: "SL:
+           Dry Run" was the switch and read as the state (UI review
+           2026-12-30). */
+        if (!menu->isEmpty())
+            menu->addSeparator();
+        QAction *now = menu->addAction(dry ? tr("%1: Dry Run, Nothing Comes Out").arg(name)
+                                           : tr("%1: Live, Fires for Real").arg(name));
+        now->setObjectName(QStringLiteral("firingNow%1").arg(id));
+        now->setCheckable(true);
+        now->setChecked(true);
+        now->setEnabled(false);
+        QAction *a = menu->addAction(dry ? tr("Switch %1 to Fire for Real…").arg(name)
+                                         : tr("Switch %1 to Dry Run").arg(name));
         a->setObjectName(QStringLiteral("firing%1").arg(id));
         connect(a, &QAction::triggered, this, [this, id, dry]() { switchFiring(id, dry); });
     }
@@ -892,7 +959,9 @@ HazardPanel::Next HazardPanel::next(const Doc *doc)
             for (quint32 s : k->spottersNow(id))
                 if (!k->isSpotterArmed(s))
                     missing << s;
-            if (missing.isEmpty() && k->mustHold(id) && !k->heldFor(id))
+            if (missing.isEmpty() && k->mustHold(id) && !k->heldFor(id) && noDeskHold(doc, k, id))
+                staysOff(tr("no Hazard hold button on this computer"), fx->name());
+            else if (missing.isEmpty() && k->mustHold(id) && !k->heldFor(id))
             {
                 call = HazardViz::LookStandby;
                 calls << tr("%1: press and hold").arg(named(id, fx->name()));
@@ -913,6 +982,11 @@ HazardPanel::Next HazardPanel::next(const Doc *doc)
                     calls << tr("%1 REFUSED: let go, press again").arg(fx->name());
                     break;
                 default:
+                    if (noDeskHold(doc, k, id))
+                    {
+                        staysOff(tr("no Hazard hold button on this computer"), fx->name());
+                        break;
+                    }
                     if (call == HazardViz::LookCount)
                         call = HazardViz::LookStandby;
                     calls << tr("%1: press and hold").arg(named(id, fx->name()));

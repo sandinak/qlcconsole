@@ -88,6 +88,7 @@
 #undef protected
 
 #include "fixturemanager_test.h"
+#include "showlevel.h"
 #include "monitor.h"
 #include "monitorproperties.h"
 #include "mastertimer.h"
@@ -3187,6 +3188,113 @@ void FixtureManager_Test::renameUndoSelectsTheGroupAndKeepsExpansion()
     QCOMPARE(grp->name(), QString("Back"));
     QCOMPARE(tree->currentItem()->data(KColumnName, PROP_GROUP).toUInt(), grp->id());
     QVERIFY2(inView(mgr, tree->currentItem()), qPrintable(viewState(mgr, tree->currentItem())));
+}
+
+void FixtureManager_Test::whatIsPickedSaysWhatToDoNext()
+{
+    QList<Fixture *> dims;
+    for (int i = 0; i < 8; ++i)
+        dims << stagedDimmer(m_doc, QString("Dimmer %1").arg(i + 1));
+    addDimmers(m_doc, 2, 1, "Par");
+
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.resize(1100, 700);
+    mgr.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
+    auto page = [&mgr]() { return mgr.findChild<QWidget *>("fixturesPicked"); };
+    auto button = [&page](const char *name) {
+        return page() != nullptr ? page()->findChild<QPushButton *>(name) : nullptr;
+    };
+    auto says = [&page]() {
+        QStringList words;
+        for (QLabel *l : page()->findChildren<QLabel *>())
+            words << l->text();
+        return words.join('|');
+    };
+    QTreeWidget *tree = mgr.m_fixtures_tree;
+
+    // The model's folder in the Inventory: one row, eight lights.
+    QTreeWidgetItem *model = rowWithRole(mgr, PROP_INVENTORY)->child(0)->child(0);
+    tree->clearSelection();
+    tree->setCurrentItem(model);
+    QVERIFY(page() != nullptr && page()->isVisible());
+    QVERIFY2(says().contains("8 Dimmer, 4 ch"), qPrintable(says()));
+    QVERIFY2(says().contains("No address yet: they wait in the Inventory."), qPrintable(says()));
+    QPushButton *patch = button("pickedPatch");
+    QVERIFY(patch != nullptr && patch->isVisible() && patch->isEnabled());
+    // The very words of the menu.
+    QCOMPARE(patch->text(), QString("Patch 8 Fixtures…"));
+    QVERIFY(contextMenuTexts(mgr, model).contains(patch->text()));
+    tree->setCurrentItem(model);
+    QVERIFY(button("pickedPlace") != nullptr && button("pickedShow") == nullptr);
+    QVERIFY(button("pickedGroup") != nullptr);
+
+    // Pressed: those eight, and once they have addresses the page says that.
+    int rows = -1;
+    whenModal<PatchInventoryDialog>([&rows](PatchInventoryDialog *dlg) {
+        rows = dlg->m_table->rowCount();
+        dlg->accept();
+    });
+    button("pickedPatch")->click();
+    QTRY_COMPARE(rows, 8);
+    QTRY_VERIFY(dims.last()->isPatched());
+
+    // Two fixtures by their own rows, one of them on the plot.
+    m_doc->monitorProperties()->setFixturePosition(dims.at(0)->id(), 0, 0, QVector3D(1000, 1000, 0));
+    tree->clearSelection();
+    fixtureRow(mgr, dims.at(0)->id())->setSelected(true);
+    fixtureRow(mgr, dims.at(1)->id())->setSelected(true);
+    QTRY_VERIFY(page() != nullptr && says().contains("2 Dimmer, 4 ch"));
+    QVERIFY2(!says().contains("No address yet"), qPrintable(says()));
+    QVERIFY(button("pickedShow") != nullptr && button("pickedPlace") == nullptr);
+    if (!qEnvironmentVariable("QLC_SHOT_DIR").isEmpty())
+        mgr.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + "/fixtures-picked.png");
+
+    // Operate: what changes the patch is greyed and says why; looking isn't.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(button("pickedPatch") != nullptr && !button("pickedPatch")->isEnabled());
+    QCOMPARE(button("pickedPatch")->toolTip(), PatchLock::sentence());
+    QVERIFY(!button("pickedGroup")->isEnabled());
+    QVERIFY(button("pickedShow")->isEnabled());
+    m_doc->setMode(Doc::Design);
+    QVERIFY(button("pickedPatch")->isEnabled() && button("pickedGroup")->isEnabled());
+
+    // One fixture: its own page, as before. None: what to pick.
+    tree->clearSelection();
+    tree->setCurrentItem(fixtureRow(mgr, dims.at(0)->id()));
+    QVERIFY(page() == nullptr);
+    tree->clearSelection();
+    QVERIFY(page() == nullptr);
+    QVERIFY(mgr.m_info != nullptr && mgr.m_info->toPlainText().contains("Nothing selected"));
+}
+
+void FixtureManager_Test::aGreyedAddSaysWhy()
+{
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
+    QToolButton *add = mgr.findChild<QToolButton *>("fixturesAdd");
+    QVERIFY(add != nullptr && add->isEnabled());
+    QCOMPARE(add->toolTip(), QString("Add fixtures to the show"));
+
+    ShowLevel *level = ShowLevel::instance();
+    const ShowLevel::Level was = level->level();
+    auto back = qScopeGuard([level, was]() { level->setLevel(was); level->apply(); });
+    level->setLevel(ShowLevel::Student);
+    level->apply();
+    QVERIFY(!add->isEnabled());
+    QVERIFY2(add->toolTip().contains("Standard level") && add->toolTip().contains("View"), qPrintable(add->toolTip()));
+    level->setLevel(was);
+    level->apply();
+    QVERIFY(add->isEnabled());
+    QCOMPARE(add->toolTip(), QString("Add fixtures to the show"));
+
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!add->isEnabled());
+    QCOMPARE(add->toolTip(), PatchLock::sentence());
+    m_doc->setMode(Doc::Design);
+    QVERIFY(add->isEnabled());
+    QCOMPARE(add->toolTip(), QString("Add fixtures to the show"));
 }
 
 void FixtureManager_Test::operateLocksTheFixturesTab()

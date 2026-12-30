@@ -1067,8 +1067,9 @@ void PatchInventoryDialog::refreshConflicts()
             newUnis++;
         }
     }
-    QString summary = tr("%1 fixture(s) to patch or move, %2 new universe(s), %3 conflict(s).")
-                          .arg(changes).arg(newUnis).arg(bad.size());
+    QString summary = tr("%1 to patch or move, %2, %3.")
+                          .arg(tr("%n fixture(s)", "", changes), tr("%n new universe(s)", "", newUnis),
+                               tr("%n conflict(s)", "", int(bad.size())));
     /* Where each universe goes when this is applied: out to a network
        fixture's own IP or to its plot node (the plot's network is not
        decoration), or nowhere yet and why, said here and not found in the
@@ -1179,7 +1180,7 @@ void PatchInventoryDialog::accept()
     if (!problems.isEmpty())
     {
         QMessageBox::warning(this, windowTitle(),
-            tr("Patched %1 fixture(s). Things to look at:\n\n%2").arg(done).arg(problems.join("\n")));
+            tr("Patched %n fixture(s). Things to look at:\n\n%1", "", done).arg(problems.join("\n")));
     }
     QDialog::accept();
 }

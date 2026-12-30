@@ -53,6 +53,7 @@
 #include "scene.h"
 #include "efx.h"
 #include "showtreecontroller.h"
+#include "apputil.h"
 #include "doc.h"
 #include "showtreemodel.h"
 #include "outputrulekeeper.h"
@@ -1265,7 +1266,7 @@ void VCCueList_Test::showTreeTextColoursAreShown()
     QCOMPARE(cl.m_tree->topLevelItem(1)->foreground(colName).color(), onTree("#00acc1"));
     QCOMPARE(cl.m_tree->topLevelItem(1)->child(0)->foreground(colName).color(), onTree("#00acc1"));
     QCOMPARE(cl.m_tree->topLevelItem(3)->foreground(colName).color(),
-             tp.color(QPalette::Disabled, QPalette::Text));          // skipped: grey
+             AppUtil::quietTextColor(tp));          // skipped: grey
     QVERIFY(ShowTree::contrastRatio(cl.m_tree->topLevelItem(1)->foreground(colName).color(),
                                     tp.color(QPalette::Base)) >= 4.5);
     // Next: the first cue, in pink.

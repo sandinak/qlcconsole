@@ -5163,8 +5163,8 @@ void ShowManager::slotTrackDelete(Track *track)
     QString msg = tr("Delete track \"%1\"?").arg(track->name());
     if (sfs.isEmpty() == false)
     {
-        msg += QString("\n\n") + tr("This will remove %1 item(s) from the timeline:")
-                                 .arg(sfs.count()) + QString("\n");
+        msg += QString("\n\n") + tr("This will remove %n item(s) from the timeline:", "",
+                                    int(sfs.count())) + QString("\n");
         foreach (ShowFunction *sf, sfs)
         {
             Function *f = m_doc->function(sf->functionID());

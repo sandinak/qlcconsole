@@ -67,6 +67,12 @@ universe's address-usage grid. A fixture's info includes its **Connection**
 (DMX, or Network with its IP), its **Definition** source (Included or Local,
 below), and, for an unpatched one, "Unpatched — in the inventory".
 
+Pick several fixtures, or a folder of them, and the pane says what they are
+(*8 SlimPAR Pro H USB. No address yet: they wait in the Inventory.*) with the
+next steps as buttons, the same ones their right-click menu has: **Patch 8
+Fixtures…**, **Place on the Plot** (or **Show on the Plot** once they are),
+**New Fixture Group from Selection…** and **Fixture Properties…**.
+
 **Renaming in the tree.** Select a fixture, a group, a group folder or a
 universe and press **Return** (or **F2**), type the new name, and press
 Return again; **Esc** keeps the old name. An empty name is ignored, and a
@@ -1590,7 +1596,11 @@ tooltip lists each hazard and the last events, and a click opens
 box shows the call in bold over a line per hazard with its kind, the
 spotters it needs when it is not the Board operator's alone, and its state (**ACTIVE**,
 **STANDBY**, **READY**, **REFUSED**, **CUT**, **HOLD DOWN**, **ARMED**,
-**SAFE**, or **NO SPOTTER**, which never fires; with who has armed and whom it waits for). Above them, a chip
+**SAFE**, or **NO SPOTTER**, which never fires; with who has armed and whom it waits for). One the last
+cue left out says **SKIPPED** and why until the next GO (*Didn't fire in cue 12: Board operator wasn't
+holding*), never a green SAFE. With no **Hazard hold** button set on this computer the call says so, and
+where to set one, in place of asking you to press it; with one, it names the key (*Hazard hold (TOUCH,
+X-Touch One)*). Above them, a chip
 per spotter through the run: **SAFE** (their phone is here), **ARMED**,
 **ACTIVE**, **NO PHONE** (not joined yet), and **DROPPED** in red once a
 phone that was here has gone. What the next cue can't fire yet, and whom it
@@ -1659,9 +1669,10 @@ stands in for a spotter.
 | Rehearsal | starts dry | starts Live |
 | Operate | starts Live | starts Live |
 
-**Dry or Live** at the top of the Run tab's hazards column switches one for the moment, in
-Rehearsal or Operate: **CO2 jet: Fire for Real…** asks first, **CO2 jet: Dry
-Run** takes it off at once. The cue that is up when you switch to real doesn't
+**Dry or Live** at the top of the Run tab's hazards column says what each one
+does now, ticked (**CO2 jet: Dry Run, Nothing Comes Out**), and under it
+switches it for the moment, in Rehearsal or Operate: **Switch CO2 jet to Fire
+for Real…** asks first, **Switch CO2 jet to Dry Run** takes it off at once. The cue that is up when you switch to real doesn't
 fire it, and neither does a Hazard hold pressed for the dry run: it fires from
 the next cue that sets it, on a new press. What it starts as comes back
 whenever the mode changes. On the Simple Desk a hazard on a dry run stays

@@ -58,6 +58,11 @@ private slots:
      *  Standby and Dismiss, each clicking the row's own button (same slot,
      *  same effect). Its buttons share one font size. */
     void foldedMessageKeepsItsButtons();
+    /** STOP ALL in the show with a long message already in the row: its line
+     *  and its way back are on the screen at every size, cut to fit where
+     *  the row is short of them, whole on hover and under More; a line about
+     *  fixture files isn't there in Operate and is back in Design. */
+    void whatWasStoppedIsAlwaysSaid();
     /** A DualSense gone: the amber line has How to Connect…; the click
      *  opens the pairing steps and leaves the line up. Any other amber line
      *  has no button. */

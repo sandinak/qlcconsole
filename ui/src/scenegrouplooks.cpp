@@ -1420,10 +1420,10 @@ void SceneGroupLooks::reconcileAfterPaletteApply(Doc *doc, Scene *scene, QWidget
         foreach (const SceneValue &scv, uncovered)
             fxis.insert(scv.fxi);
         const int ret = QMessageBox::question(parent, tr("Apply look"),
-            tr("This scene still sets %1 channel value(s) across %2 fixture(s) "
+            tr("This scene still sets %1 across %2 "
                "that no applied look covers.\n"
                "Clear them so the applied looks fully control this scene?")
-               .arg(uncovered.count()).arg(fxis.count()),
+               .arg(tr("%n channel value(s)", "", int(uncovered.count())), tr("%n fixture(s)", "", int(fxis.count()))),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (ret == QMessageBox::Yes)
         {

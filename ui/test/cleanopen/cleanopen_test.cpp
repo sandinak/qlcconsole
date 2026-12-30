@@ -55,6 +55,8 @@
 #include "surfacesetup.h"
 #include "inputpatch.h"
 #include "outputpatch.h"
+#include "monitorproperties.h"
+#include "measurementunits.h"
 #include "doc.h"
 
 namespace
@@ -139,6 +141,8 @@ void CleanOpen_Test::initTestCase()
     QSettings().setValue(QStringLiteral("surfaces/seen/") + kInt, true);
     m_app = new App();
     m_app->init();
+    m_firstUnits = int(m_app->doc()->monitorProperties()->gridUnits());
+    m_firstGrid = m_app->doc()->monitorProperties()->gridSize();
     QDir stubDir(QStringLiteral("../../../engine/test/iopluginstub"));
     stubDir.setFilter(QDir::Files);
     stubDir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
@@ -170,6 +174,15 @@ void CleanOpen_Test::cleanupTestCase()
 void CleanOpen_Test::init()
 {
     m_marks.clear();
+}
+
+void CleanOpen_Test::theFirstShowHasNewShowsGrid()
+{
+    m_app->clearDocument();
+    const MonitorProperties *mp = m_app->doc()->monitorProperties();
+    QCOMPARE(m_firstUnits, int(mp->gridUnits()));
+    QCOMPARE(m_firstGrid, mp->gridSize());
+    QCOMPARE(mp->gridUnits(), MonitorProperties::gridUnitsFor(MeasurementUnits::preferredLength()));
 }
 
 /* The app starts with a new, empty workspace and sets the board up in it

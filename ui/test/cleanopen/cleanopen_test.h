@@ -23,6 +23,7 @@
 #include <QObject>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QVector3D>
 
 class App;
 class IOPluginStub;
@@ -36,6 +37,9 @@ private slots:
     void cleanupTestCase();
     void init();
 
+    /** The show the app starts with has the stage grid File ▸ New gives
+     *  one: it was in metres and 5 x 5 until the first New. */
+    void theFirstShowHasNewShowsGrid();
     void aNewWorkspaceWithItsBoardIsNotModified();
     void aShowWithItsBoardOpensUnmodified();
     void aShowOpensUnmodifiedFromANewFolderAndAgain();
@@ -47,6 +51,8 @@ private:
     void settle(int ms);
     QString why() const;
 
+    int m_firstUnits = -1;      // the grid of the show the app starts with
+    QVector3D m_firstGrid;
     App *m_app = nullptr;
     IOPluginStub *m_stub = nullptr;
     QTemporaryDir *m_pluginDir = nullptr;

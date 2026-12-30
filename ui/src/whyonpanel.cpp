@@ -33,6 +33,7 @@
 #include <QTimer>
 #include <QLabel>
 
+#include "apputil.h"
 #include "whyonpanel.h"
 #include "helpbrowser.h"
 #include "previewkeep.h"
@@ -494,7 +495,7 @@ void WhyOnPanel::refresh()
     const QSignalBlocker block(m_list);
     m_list->clear();
     m_rows.clear();
-    const QColor dim = palette().color(QPalette::Disabled, QPalette::Text);
+    const QColor dim = AppUtil::quietTextColor(palette());
     auto header = [this](const QString &text) {
         QListWidgetItem *item = new QListWidgetItem(text, m_list);
         QFont f = item->font();

@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <functional>
 
+#include "apputil.h"
 #include "showfeatures.h"
 #include "statecolours.h"
 #include "controlmappanel.h"
@@ -361,7 +362,7 @@ void ControlMapPanel::addBoardRows()
         {
             QTableWidgetItem *it = new QTableWidgetItem(cells.at(col));
             if (isFree)
-                it->setForeground(palette().color(QPalette::Disabled, QPalette::Text));
+                it->setForeground(AppUtil::quietTextColor(palette()));
             it->setData(TypeRole, OtherKeyType);
             it->setData(TargetRole, r.channel);
             it->setData(UniverseRole, m_board);

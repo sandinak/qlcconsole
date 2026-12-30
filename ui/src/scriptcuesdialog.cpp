@@ -26,6 +26,7 @@
 #include <QTimer>
 #include <QLabel>
 
+#include "apputil.h"
 #include "scriptcuesdialog.h"
 #include "doc.h"
 #include "treefold.h"
@@ -112,7 +113,7 @@ void ScriptCuesDialog::fill()
     m_rows.clear();
     QTreeWidgetItem *song = nullptr;
     QString songKey;
-    const QColor grey = palette().color(QPalette::Disabled, QPalette::Text);
+    const QColor grey = AppUtil::quietTextColor(palette());
     for (const ShowTreeController::ScriptCue &sc : m_plan)
     {
         QTreeWidgetItem *parent = nullptr;
@@ -213,7 +214,7 @@ void ScriptCuesDialog::renumber()
 {
     m_filling = true;
     m_plan = m_doc->showTree()->proposeScriptCues(m_production, m_list, leftOut());
-    const QColor grey = palette().color(QPalette::Disabled, QPalette::Text);
+    const QColor grey = AppUtil::quietTextColor(palette());
     const QColor text = palette().color(QPalette::Text);
     for (const ShowTreeController::ScriptCue &sc : m_plan)
     {

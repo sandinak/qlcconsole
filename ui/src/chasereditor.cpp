@@ -833,7 +833,7 @@ void ChaserEditor::setCueText(QTreeWidgetItem *item, const ChaserStep &step)
     if (item->text(COL_CUE) != text)
         item->setText(COL_CUE, text);
     item->setForeground(COL_CUE, own ? m_tree->palette().brush(QPalette::Text)
-                                     : m_tree->palette().brush(QPalette::Disabled, QPalette::Text));
+                                     : QBrush(AppUtil::quietTextColor(m_tree->palette())));
     const bool blocked = m_tree->blockSignals(true);
     updateSubCueNumbers(item);
     m_tree->blockSignals(blocked);
@@ -1505,7 +1505,7 @@ void ChaserEditor::updateSubCueItems(QTreeWidgetItem *item, const ChaserStep &st
         QFont font = m_tree->font();
         font.setStrikeOut(sub.skip);
         child->setFont(COL_NAME, font);
-        const QBrush grey = m_tree->palette().brush(QPalette::Disabled, QPalette::Text);
+        const QBrush grey = AppUtil::quietTextColor(m_tree->palette());
         if (sub.skip)
             child->setForeground(COL_NAME, grey);
 
@@ -1543,7 +1543,7 @@ void ChaserEditor::updateSubCueNumbers(QTreeWidgetItem *item)
         const QString own = child->data(COL_CUE, PROP_OWN_CUE).toString();
         child->setText(COL_CUE, Chaser::subCueText(parent, own, j));
         child->setForeground(COL_CUE, own.isEmpty()
-            ? m_tree->palette().brush(QPalette::Disabled, QPalette::Text)
+            ? QBrush(AppUtil::quietTextColor(m_tree->palette()))
             : m_tree->palette().brush(QPalette::Text));
     }
 }
@@ -1804,7 +1804,7 @@ void ChaserEditor::updateItem(QTreeWidgetItem* item, ChaserStep& step)
         f.setStrikeOut(step.skip);
         item->setFont(COL_NAME, f);
         item->setForeground(COL_NAME, step.skip
-            ? m_tree->palette().brush(QPalette::Disabled, QPalette::Text)
+            ? QBrush(AppUtil::quietTextColor(m_tree->palette()))
             : m_tree->palette().brush(QPalette::Text));
     }
     if (m_chaser->type() == Function::ChaserType)

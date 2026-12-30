@@ -6394,7 +6394,7 @@ QString ShowTreeController::targetContents(const Target &target) const
         for (quint32 g : gs->groups)
             members << group(g);
         if (!gs->fixtures.isEmpty())
-            members << tr("%1 fixture(s)").arg(gs->fixtures.count());
+            members << tr("%n fixture(s)", "", int(gs->fixtures.count()));
         parts << QStringLiteral("%1: %2").arg(gs->name, members.join(QStringLiteral(" · ")));
     }
     for (quint32 g : target.groups)
@@ -6405,7 +6405,7 @@ QString ShowTreeController::targetContents(const Target &target) const
         parts << (fxi == nullptr ? tr("(missing fixture)") : fxi->name());
     }
     const int n = int(targetFixtures(target).count());
-    return tr("%1 — %2 fixture(s)").arg(parts.join(QStringLiteral(" · "))).arg(n);
+    return tr("%1 — %n fixture(s)", "", n).arg(parts.join(QStringLiteral(" · ")));
 }
 
 QString ShowTreeController::cueLabel(const CueList &list, int index) const

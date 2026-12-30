@@ -33,6 +33,7 @@
 #include <QLabel>
 #include <QTimer>
 
+#include "apputil.h"
 #include "chaserwalker.h"
 #include "noteedit.h"
 #include "workbenchstack.h"
@@ -322,7 +323,7 @@ void ChaserWalker::refresh()
     const bool readOnly = !m_stack->readOnlyReason().isEmpty();
 
     // The step table, as the Chaser editor fills it.
-    const QBrush grey = m_table->palette().brush(QPalette::Disabled, QPalette::Text);
+    const QBrush grey = AppUtil::quietTextColor(m_table->palette());
     while (m_table->topLevelItemCount() > n)
         delete m_table->takeTopLevelItem(m_table->topLevelItemCount() - 1);
     for (int i = 0; i < n; ++i)

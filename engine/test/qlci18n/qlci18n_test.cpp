@@ -59,4 +59,47 @@ void QLCi18n_Test::loadTranslation()
     QCOMPARE(QLCi18n::loadTranslation("qlci18n"), true);
 }
 
+void QLCi18n_Test::aCountReadsAsAPersonWouldSayIt()
+{
+    const struct { const char *text; const char *one; const char *many; } said[] = {
+        { "%n fixture(s)", "1 fixture", "8 fixtures" },
+        { "%n pending patch(es)", "1 pending patch", "8 pending patches" },
+        // The verb goes with it, and "their".
+        { "%n fixture(s) have no definition on this computer", "1 fixture has no definition on this computer",
+          "8 fixtures have no definition on this computer" },
+        { "%n fixture(s) in cues have no address: they send no DMX",
+          "1 fixture in cues has no address: they send no DMX", "8 fixtures in cues have no address: they send no DMX" },
+        { "%n fixture(s) have their definitions back.", "1 fixture has its definitions back.",
+          "8 fixtures have their definitions back." },
+        { "%n head(s) keep their pan turn", "1 head keeps its pan turn", "8 heads keep their pan turn" },
+        { "This show has %n chaser(s) that work like cue lists", "This show has 1 chaser that works like cue lists",
+          "This show has 8 chasers that work like cue lists" },
+        // Two things of the one count, and a name before it.
+        { "%n definition(s) and script(s) came with this show", "1 definition and script came with this show",
+          "8 definitions and scripts came with this show" },
+        { "Scene “%1”: %n fixture(s). Click to load it", "Scene “%1”: 1 fixture. Click to load it",
+          "Scene “%1”: 8 fixtures. Click to load it" },
+        // Another number's thing: not known here, so left as it is.
+        { "%n cue(s) track: %1 layer(s) are set once", "1 cue tracks: %1 layer(s) are set once",
+          "8 cues track: %1 layer(s) are set once" },
+        // Nothing to pick.
+        { "%n seconds (fast)", "1 seconds (fast)", "8 seconds (fast)" } };
+
+    for (const auto &s : said)
+        QCOMPARE(QCoreApplication::translate("Any", s.text, "", 8),
+                 QString::fromUtf8(s.text).replace("%n", "8"));       // Qt's own, with no language file
+
+    QLCi18n::installPlurals();
+    for (const auto &s : said)
+    {
+        QCOMPARE(QCoreApplication::translate("Any", s.text, "", 1), QString::fromUtf8(s.one));
+        QCOMPARE(QCoreApplication::translate("Any", s.text, "", 8), QString::fromUtf8(s.many));
+        QCOMPARE(QCoreApplication::translate("Any", s.text, "", 0),
+                 QString::fromUtf8(s.many).replace(QLatin1Char('8'), QLatin1Char('0')));
+    }
+    // Not counted: the text as it is.
+    QCOMPARE(QCoreApplication::translate("Any", "Remove the selected fixture(s)?"),
+             QString("Remove the selected fixture(s)?"));
+}
+
 QTEST_MAIN(QLCi18n_Test)

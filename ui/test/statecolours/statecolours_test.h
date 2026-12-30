@@ -43,6 +43,11 @@ private slots:
     void stylesHoldTheRolesColours();
 
     void noNewHexColourInAStylesheet();
+    /** The colour of a switched-off control is not one to say something in:
+     *  a cue already played, a name with no cue number and an empty row's
+     *  line were 1.9:1 on a light page. AppUtil::quietTextColor() is for
+     *  that. A source scan. */
+    void noInformationInTheDisabledInk();
 
     // R2: the one ready light's verdict.
     void theVerdictIsTheWorstLine();

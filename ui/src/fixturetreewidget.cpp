@@ -1832,7 +1832,7 @@ void FixtureTreeWidget::updateTree()
         folder->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         folder->setToolTip(KColumnName, tr("WLEDs answering on the network that this show does not "
                                            "have yet. Right-click one ▸ Patch to add it."));
-        const QBrush grey(palette().color(QPalette::Disabled, QPalette::Text));
+        const QBrush grey(AppUtil::quietTextColor(palette()));
         foreach (const WledDiscovery::Device &d, found)
         {
             QTreeWidgetItem *row = new QTreeWidgetItem(folder);

@@ -106,6 +106,7 @@
 #include "doc.h"
 #include "programmercontroller.h"
 #include "monitor/monitor.h"
+#include "monitorproperties.h"
 #include "outputrulesdialog.h"
 #include "universepatcher.h"
 #include "connectioneditor.h"
@@ -926,6 +927,8 @@ void FixtureManager::updateView()
     const bool wantSteps = m_doc->fixtures().isEmpty() && m_fixtures_tree->selectedItems().isEmpty();
     if ((m_firstSteps != NULL) != wantSteps && (m_firstSteps != NULL || m_info != NULL))
         slotSelectionChanged();
+    else if (m_picked != NULL)
+        slotSelectionChanged();         // patched, placed, renamed: say what is so now
 }
 
 void FixtureManager::updateChannelsGroupView()
@@ -1016,6 +1019,11 @@ void FixtureManager::clearRightPane()
     {
         delete m_firstSteps;
         m_firstSteps = NULL;
+    }
+    if (m_picked != NULL)
+    {
+        delete m_picked;
+        m_picked = NULL;
     }
     if (m_groupEditor != NULL)
     {
@@ -1181,6 +1189,178 @@ void FixtureManager::showFirstSteps()
     m_splitter->restoreState(state);
 }
 
+void FixtureManager::pickedUnder(const QList<QTreeWidgetItem *> &rows, QList<quint32> *fixtureIds,
+                                 QList<quint32> *groupIds, int *universes) const
+{
+    for (QTreeWidgetItem *row : rows)
+    {
+        const QVariant gv = row->data(KColumnName, PROP_GROUP);
+        const QVariant fv = row->data(KColumnName, PROP_ID);
+        if (gv.isValid())
+        {
+            if (!groupIds->contains(gv.toUInt()))
+                groupIds->append(gv.toUInt());
+        }
+        else if (row->data(KColumnName, PROP_UNIVERSE).isValid())
+            ++*universes;
+        else if (fv.isValid())
+        {
+            // A fixture's row, or one of its heads': the fixture.
+            if (m_doc->fixture(fv.toUInt()) != NULL && !fixtureIds->contains(fv.toUInt()))
+                fixtureIds->append(fv.toUInt());
+        }
+        else
+        {
+            QList<QTreeWidgetItem *> in;
+            for (int i = 0; i < row->childCount(); ++i)
+                in << row->child(i);
+            pickedUnder(in, fixtureIds, groupIds, universes);
+        }
+    }
+}
+
+/* "1 items selected" was all this page said with a folder of eight lights
+   picked; what to do with them was only on the right-click menu. */
+void FixtureManager::showPicked()
+{
+    QByteArray state = m_splitter->saveState();
+    clearRightPane();
+
+    const QList<QTreeWidgetItem *> rows = m_fixtures_tree->selectedItems();
+    QList<quint32> loose, groups;
+    int universes = 0;
+    pickedUnder(rows, &loose, &groups, &universes);
+
+    // Every light concerned, once each: the ones picked and the groups' own.
+    QList<quint32> lights = loose;
+    for (quint32 gid : std::as_const(groups))
+        if (FixtureGroup *g = m_doc->fixtureGroup(gid))
+            for (quint32 fid : g->fixtureList())
+                if (!lights.contains(fid))
+                    lights << fid;
+
+    // What they are, most of a kind first: "8 SlimPAR Pro H USB".
+    QMap<QString, int> kinds;
+    int staged = 0, waiting = 0;
+    QList<quint32> onPlot;
+    const MonitorProperties *props = m_doc->monitorProperties();
+    for (quint32 fid : std::as_const(lights))
+    {
+        const Fixture *fx = m_doc->fixture(fid);
+        if (fx == NULL)
+            continue;
+        ++kinds[fx->groupingModel()];
+        const bool placed = props != NULL && props->containsFixture(fid);
+        if (placed)
+            onPlot << fid;
+        if (!fx->isPatched())
+        {
+            ++staged;
+            if (!placed)
+                ++waiting;      // in the Studio's Inventory, to drag from
+        }
+    }
+    QStringList names = kinds.keys();
+    std::stable_sort(names.begin(), names.end(), [&kinds](const QString &a, const QString &b) {
+        return kinds.value(a) > kinds.value(b);
+    });
+    const int count = int(lights.size());
+
+    QString title;
+    if (universes > 0 && loose.isEmpty() && groups.isEmpty())
+        title = universes == 1 ? tr("1 universe") : tr("%1 universes").arg(universes);
+    else if (count == 0 && rows.size() == 1)
+        title = rows.first()->text(KColumnName);
+    else if (names.size() == 1)
+        title = tr("%1 %2").arg(count).arg(names.first());
+    else
+        title = tr("%1 fixtures").arg(count);
+
+    QStringList lead;
+    if (names.size() > 1)
+    {
+        const int most = 4;
+        QStringList said;
+        for (int i = 0; i < qMin(most, int(names.size())); ++i)
+            said << tr("%1 %2").arg(kinds.value(names.at(i))).arg(names.at(i));
+        if (names.size() > most)
+            said << tr("%n more kind(s)", "", int(names.size()) - most);
+        lead << said.join(QStringLiteral(", ")) + QLatin1Char('.');
+    }
+    if (groups.size() == 1 && loose.isEmpty() && m_doc->fixtureGroup(groups.first()) != NULL)
+        lead << tr("In the group %1.").arg(m_doc->fixtureGroup(groups.first())->name());
+    else if (!groups.isEmpty())
+        lead << (groups.size() == 1 ? tr("1 group.") : tr("%1 groups.").arg(groups.size()));
+    if (count > 0)
+    {
+        if (staged == count)
+            lead << (count == 1 ? tr("No address yet: it waits in the Inventory.")
+                                : tr("No address yet: they wait in the Inventory."));
+        else if (staged > 0)
+            lead << tr("%1 of them have no address yet.").arg(staged);
+    }
+    else if (universes == 0)
+        lead << tr("Nothing in it yet.");
+    else
+        lead << tr("Pick one to see its addresses.");
+
+    m_picked = new FirstSteps(title, lead.join(QLatin1Char(' ')), this);
+    m_picked->setObjectName(QStringLiteral("fixturesPicked"));
+
+    /* The same steps as the right-click menu's, by the same names. Queued:
+       each one can change the selection, which takes this page away. The
+       patch lock (slotModeChanged()) greys what Operate doesn't change. */
+    ShowLevel *lv = ShowLevel::instance();
+    auto step = [this, lv](const QString &name, const QString &text, const QString &why, const QString &levelKey,
+                           const std::function<void()> &act) {
+        QPushButton *b = m_picked->addStep(name, text, why);
+        connect(b, &QPushButton::clicked, this, act, Qt::QueuedConnection);
+        if (!levelKey.isEmpty())
+            lv->bind(b, levelKey);
+        return b;
+    };
+    if (count > 0)
+    {
+        step(QStringLiteral("pickedPatch"), AppUtil::patchActionText(count),
+             staged > 0 ? tr("Give a universe and addresses, one after the other.")
+                        : tr("Move to other addresses, as a block."),
+             QStringLiteral("fixtures.inventory"), [this, lights]() { patchOrReaddress(lights); });
+        if (waiting > 0)
+            step(QStringLiteral("pickedPlace"), tr("Place on the Plot"),
+                 tr("In the Lighting Studio: drag from its Inventory to where each one hangs."), QString(),
+                 [this]() { ShowStatus::instance()->runAction(QStringLiteral("fixtures.onplot"), this, QVariantList()); })
+                ->setProperty("patchLockKeep", true);       // goes there; edits nothing
+        else if (!onPlot.isEmpty())
+            step(QStringLiteral("pickedShow"), tr("Show on the Plot"), tr("In the Lighting Studio."), QString(),
+                 [this, onPlot]() {
+                     QVariantList items;
+                     for (quint32 fid : onPlot)
+                         items << fid;
+                     ShowStatus::instance()->runAction(QStringLiteral("fixtures.onplot"), this, items);
+                 })->setProperty("patchLockKeep", true);
+        step(QStringLiteral("pickedGroup"), ContextMenus::createGroupFromSelectionText(),
+             tr("Cues and palettes can then use all of them by one name."), QStringLiteral("fixtures.groups"),
+             [this, loose, groups]() {
+                 createGroupsFromSelection(loose, groups, commonGroupFolder(m_doc, groups));
+             });
+        if (Monitor::instance() != NULL)
+            step(QStringLiteral("pickedProperties"), ContextMenus::fixturePropertiesText(),
+                 tr("What they share, changed for all of them at once."), QString(), [lights]() {
+                     Monitor *mon = Monitor::instance();
+                     if (mon != NULL && lights.size() > 1)
+                         mon->editFixturesProperties(lights);
+                     else if (mon != NULL)
+                         mon->editFixtureProperties(lights.first());
+                 })->setProperty("patchLockKeepDesign", true);
+    }
+    else if (rows.size() == 1 && rows.first()->data(KColumnName, PROP_INVENTORY).isValid())
+        step(QStringLiteral("pickedAdd"), m_addInventoryAction->text(), tr("Pick a fixture and how many."),
+             QStringLiteral("fixtures.inventory"), [this]() { addToInventory(); });
+    m_splitter->insertWidget(1, m_picked);
+
+    m_splitter->restoreState(state);
+}
+
 QList<quint32> FixtureManager::pickedFixtures() const
 {
     QList<quint32> ids;
@@ -1341,15 +1521,19 @@ void FixtureManager::slotSelectionChanged()
         return;
     }
 
-    // Nothing selected, or a multi/mixed selection with no single clear
-    // target (e.g. several fixtures) → a generic info browser.
+    // A folder, or several rows → what they are, and the next steps.
+    if (selectedCount > 0)
+    {
+        showPicked();
+        slotModeChanged(m_doc->mode());
+        return;
+    }
+
     if (m_info == NULL)
         createInfo();
-    m_info->setText(selectedCount == 0
-        ? tr("<HTML><BODY><H1>Nothing selected</H1>"
-             "<P>Select a fixture, group, universe, or power source "
-             "from the list.</P></BODY></HTML>")
-        : tr("<HTML><BODY><H1>%1 items selected</H1></BODY></HTML>").arg(selectedCount));
+    m_info->setText(tr("<HTML><BODY><H1>Nothing selected</H1>"
+                       "<P>Select a fixture, group, universe, or power source "
+                       "from the list.</P></BODY></HTML>"));
 
     // Enable/disable actions
     slotModeChanged(m_doc->mode());
@@ -2220,10 +2404,18 @@ void FixtureManager::initToolBar()
     // state onto it explicitly. m_addAction and m_addRGBAction are always
     // enabled/disabled together in slotModeChanged(), so tracking either is
     // equivalent.
-    connect(m_addAction, &QAction::changed, addBtn, [addBtn, this]() {
-        addBtn->setEnabled(m_addAction->isEnabled());
-    });
-    addBtn->setEnabled(m_addAction->isEnabled());
+    /* ...and why, on hover: at Student it was grey and said nothing. */
+    addBtn->setObjectName(QStringLiteral("fixturesAdd"));
+    auto follow = [addBtn, this]() {
+        const bool on = m_addAction->isEnabled();
+        addBtn->setEnabled(on);
+        addBtn->setToolTip(on ? tr("Add fixtures to the show")
+                              : !ShowLevel::shown(QStringLiteral("fixtures.inventory"))
+                                    ? ShowLevel::whyHidden(QStringLiteral("fixtures.inventory"))
+                                    : m_addAction->toolTip());
+    };
+    connect(m_addAction, &QAction::changed, addBtn, follow);
+    follow();
 
     toolbar->addAction(m_addChannelsGroupAction);
 

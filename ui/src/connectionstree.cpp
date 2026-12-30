@@ -85,6 +85,7 @@
 #include "outputpatch.h"
 #include "inputpatch.h"
 #include "universe.h"
+#include "apputil.h"
 #include "fixture.h"
 #include "wleddiscovery.h"
 #include "wledconfigcheck.h"
@@ -5266,7 +5267,7 @@ void ConnectionsTree::retargetSelection(const QString &pluginName)
         QStringList labels;
         foreach (const TargetChoice &t, known)
             labels << (t.ports.isEmpty() ? t.label
-                       : tr("%1 — %2 port(s)").arg(t.label).arg(t.ports.count()));
+                       : tr("%1 — %n port(s)", "", int(t.ports.count())).arg(t.label));
         const QString other = tr("Another address…");
         labels << other;
         const QString pick = QInputDialog::getItem(this,
@@ -6284,7 +6285,7 @@ void ConnectionsTree::explainBranches()
             note->setText(COL_NAME, why);
             note->setData(COL_NAME, ROLE_KIND, KIND_NOTE);
             note->setData(COL_NAME, ROLE_UNIVERSE, Universe::invalid());
-            note->setForeground(COL_NAME, palette().color(QPalette::Disabled, QPalette::Text));
+            note->setForeground(COL_NAME, AppUtil::quietTextColor(palette()));
             note->setToolTip(COL_NAME, why);
             note->setFlags(Qt::ItemIsEnabled);
         }
@@ -6328,7 +6329,7 @@ void ConnectionsTree::addSurfaceRows(QTreeWidgetItem *parent)
        knows that are not connected, greyed. */
     InputOutputMap *iom = m_doc->inputOutputMap();
     int shown = 0;
-    const QColor grey = palette().color(QPalette::Disabled, QPalette::Text);
+    const QColor grey = AppUtil::quietTextColor(palette());
     SurfaceSetup *ss = m_doc->surfaceSetup();
     if (iom != NULL)
     {

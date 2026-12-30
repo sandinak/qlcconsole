@@ -56,6 +56,21 @@ public:
      */
     static bool loadTranslation(const QString& component);
 
+    /**
+     * Install the English plurals: a counted message ("%n fixture(s)") reads
+     * "1 fixture" or "8 fixtures". Without a language file Qt shows the text
+     * as it is in the code, "8 fixture(s)". Call it before loadTranslation(),
+     * so a language's own file comes first.
+     */
+    static void installPlurals();
+
+    /**
+     * @a text with each "(s)" and "(es)" that counts @a n written out, and a
+     * verb after it to match ("are" → "is" for one). One that counts another
+     * number ("%1 layer(s)") is left as it is: that number isn't known here.
+     */
+    static QString plural(const QString &text, int n);
+
 private:
     static QString s_defaultLocale;
     static QString s_translationFilePath;

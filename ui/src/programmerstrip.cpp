@@ -579,9 +579,9 @@ void ProgrammerStrip::slotSnapshotLive()
     }
 
     if (QMessageBox::question(this, tr("Snapshot into \"%1\"").arg(scene->name()),
-            tr("Bake the current live output of %1 fixture(s) (%2 channel values) "
+            tr("Bake the current live output of %1 (%2 channel values) "
                "into this scene as static values? Existing values on those "
-               "channels are overwritten.").arg(fixCount).arg(captured.count()),
+               "channels are overwritten.").arg(tr("%n fixture(s)", "", int(fixCount))).arg(captured.count()),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
 

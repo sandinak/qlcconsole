@@ -28,6 +28,7 @@
 
 #include "statecolours_test.h"
 #include "statecolours.h"
+#include "apputil.h"
 #include "app.h"
 #include "doc.h"
 #include "readylight.h"
@@ -265,6 +266,48 @@ void StateColours_Test::noNewHexColourInAStylesheet()
         "takes the palette, e.g. palette(window-text). A colour that is no state and must be "
         "fixed (a swatch): say why with \"colour-ok:\" on the line.\n  ")
         + bad.join(QStringLiteral("\n  "))));
+}
+
+void StateColours_Test::noInformationInTheDisabledInk()
+{
+    const QString root = QStringLiteral(SOURCE_ROOT_DIR);
+    // Read as an ink. "isEnabled() ? Active : Disabled" is a control's own state.
+    const QRegularExpression asInk(QStringLiteral("(color|brush)\\(\\s*QPalette::Disabled\\s*,"));
+    QStringList bad;
+    int files = 0;
+    QDirIterator it(root + QStringLiteral("/ui/src"), { "*.cpp", "*.h" }, QDir::Files,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext())
+    {
+        const QString path = it.next();
+        ++files;
+        // Where a theme is built, and where a greyed control's ink is chosen.
+        if (path.endsWith(QLatin1String("ui/src/app.cpp")) || path.endsWith(QLatin1String("ui/src/apputil.cpp")))
+            continue;
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly | QIODevice::Text));
+        QTextStream in(&f);
+        for (int n = 1; !in.atEnd(); ++n)
+            if (asInk.match(in.readLine()).hasMatch())
+                bad << QStringLiteral("%1:%2").arg(path.mid(root.length() + 1)).arg(n);
+    }
+    QVERIFY(files > 300);
+    QVERIFY2(bad.isEmpty(), qPrintable(QStringLiteral("Words in the disabled ink; use AppUtil::quietTextColor():\n  ")
+                                       + bad.join(QStringLiteral("\n  "))));
+    // And that ink reads in every theme, on the page and in its lists, and is still the quieter one.
+    for (const ThemeCase &c : themeCases())
+    {
+        const QPalette page = App::themePalette(c.theme, c.base);
+        const QColor quiet = AppUtil::quietTextColor(page);
+        for (QPalette::ColorRole fill : { QPalette::Window, QPalette::Base })
+        {
+            const double got = StateColours::contrast(quiet, page.color(fill));
+            const double full = StateColours::contrast(page.color(QPalette::Text), page.color(fill));
+            QVERIFY2(got >= 4.5 && got < full, qPrintable(QStringLiteral("%1: %2 on %3 is %4:1, the text %5:1")
+                         .arg(QLatin1String(c.name), quiet.name(), page.color(fill).name())
+                         .arg(got, 0, 'f', 2).arg(full, 0, 'f', 2)));
+        }
+    }
 }
 
 /*********************************************************************

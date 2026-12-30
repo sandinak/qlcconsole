@@ -58,6 +58,52 @@ void MonitorRuler::setCursorPixel(int px)
     update();
 }
 
+/* On a full stage in feet every tick had its number, and they ran into each
+   other: "2829303132". Every 2nd, 5th or 10th has one, as the zoom leaves
+   room; each still has its tick. */
+QSet<int> MonitorRuler::numberedTicks(const QVector<MonitorGraphicsView::RulerTick> &ticks,
+                                      const QFontMetrics &fm, bool fromCentre)
+{
+    QSet<int> out;
+    if (ticks.isEmpty())
+        return out;
+    const qreal gap = 6.0;
+    qreal widest = 0.0;
+    for (const MonitorGraphicsView::RulerTick &t : ticks)
+        widest = qMax(widest, qreal(fm.horizontalAdvance(t.label)));
+    const qreal apart = ticks.size() > 1 ? qAbs(ticks.at(1).pixel - ticks.at(0).pixel) : 0.0;
+    int step = 1;
+    for (int s : { 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000 })
+    {
+        step = s;
+        if (apart <= 0.0 || apart * s >= widest + gap)
+            break;
+    }
+    // Beside its tick, not across it: what it covers.
+    const qreal clRight = 2.0 + fm.horizontalAdvance(QStringLiteral("CL")) + gap / 2;
+    qreal cl = 0.0;
+    bool haveCl = false;
+    for (int i = 0; fromCentre && i < ticks.size() && !haveCl; ++i)
+        if (ticks.at(i).value == 0.0)
+        {
+            cl = ticks.at(i).pixel;
+            haveCl = true;
+        }
+    for (int i = 0; i < ticks.size(); ++i)
+    {
+        const MonitorGraphicsView::RulerTick &t = ticks.at(i);
+        const bool centre = fromCentre && t.value == 0.0;
+        // Counted from the ruler's own zero (its ticks are whole units from it).
+        if (!centre && qRound(t.value) % step != 0)
+            continue;
+        const qreal half = fm.horizontalAdvance(t.label) / 2.0;
+        if (!centre && haveCl && t.pixel + half > cl - gap / 2 && t.pixel - half < cl + clRight)
+            continue;
+        out.insert(i);
+    }
+    return out;
+}
+
 void MonitorRuler::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
@@ -85,8 +131,11 @@ void MonitorRuler::paintEvent(QPaintEvent *)
     const QColor centreCol(0, 190, 175);
     const bool fromCentre = m_view->rulerFromCentreLine(horiz);
 
-    for (const MonitorGraphicsView::RulerTick &t : ticks)
+    const QSet<int> numbered = numberedTicks(ticks, p.fontMetrics(), fromCentre);
+
+    for (int i = 0; i < ticks.size(); ++i)
     {
+        const MonitorGraphicsView::RulerTick &t = ticks.at(i);
         const qreal c = t.pixel;
         const bool centre = fromCentre && t.value == 0.0;
         if (horiz)
@@ -97,8 +146,9 @@ void MonitorRuler::paintEvent(QPaintEvent *)
             p.drawLine(QLineF(c, centre ? 0.0 : height() - 6, c, height() - 1));
             p.setPen(centre ? centreCol : textCol);
             // The CL label sits beside its full-height tick, not across it.
-            p.drawText(centre ? QRectF(c + 2, 1, 30, height() - 7) : QRectF(c - 24, 1, 48, height() - 7),
-                       (centre ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter, t.label);
+            if (numbered.contains(i))
+                p.drawText(centre ? QRectF(c + 2, 1, 30, height() - 7) : QRectF(c - 24, 1, 48, height() - 7),
+                           (centre ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter, t.label);
         }
         else
         {
@@ -107,6 +157,8 @@ void MonitorRuler::paintEvent(QPaintEvent *)
             p.setPen(centre ? centreCol : tickCol);
             p.drawLine(QLineF(centre ? 0.0 : width() - 6, c, width() - 1, c));
             // Vertical text: rotate the painter so labels read bottom-to-top.
+            if (!numbered.contains(i))
+                continue;
             p.save();
             p.translate(0, c);
             p.rotate(-90);

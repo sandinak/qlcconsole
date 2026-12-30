@@ -115,8 +115,8 @@ QColor HazardViz::lookInk(Look look)
         case LookFiresForReal: return StateColours::onFill(StateColours::Risk);
         case LookNoSpotter: return StateColours::text(StateColours::Risk);
         case LookWaiting:
+        case LookSkipped:       // its cue went without it: not something to miss
         case LookDryRun: return StateColours::text(StateColours::Warn);
-        case LookSkipped: return StateColours::text(StateColours::Muted);
         default: return onSafeOrArmed();
     }
 }

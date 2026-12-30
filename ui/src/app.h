@@ -390,6 +390,11 @@ public:
      *  dealt with), say so once in the notice bar, with Review… -- never
      *  switch by itself. True when it said so. */
     bool noticeDifferingDefinitions();
+    /** That line is Design's: put away as Operate starts, back after it. */
+    void putAwayFilesNotice();
+    /** The line now up is noticeDifferingDefinitions()'s and gives its place
+     *  to another: it comes back after. False: it isn't. */
+    bool oweFilesNotice();
     /** A show whose cues were edited on the web was rebuilt as it opened
      *  (ShowTreeController::rebuildWebEdits()), or, from a damaged file,
      *  was not: said once in the notice bar -- after the notice already
@@ -452,6 +457,7 @@ private:
     void pointToCueResume();
     /** That notice goes once the offer has, or the Run tab is in front. */
     void dropResumeNotice();
+    bool m_recovering = false;              //!< loadShowFile() is opening the unsaved changes
     QString m_resumeNotice;                 //!< its words while it may show
     /** The page in front has the keyboard once a show opens, the mode changes
      *  or a tab comes forward -- never the footer (its Grand Master took it,
@@ -520,6 +526,8 @@ private:
      *  any of that, said in the bar above the tabs with Open… there */
     void openShowAtStart(const QString &file);
     class QLabel *m_viewNoticeText = nullptr;
+    /** noticeDifferingDefinitions() has a line to say, back in Design */
+    bool m_filesNoticeOwed = false;
     class QPushButton *m_viewNoticeButton = nullptr;
     std::function<void()> m_viewNoticeAction;
     class QPushButton *m_viewNoticeButton2 = nullptr;
@@ -826,7 +834,10 @@ private:
      *  their QAction::menuRole on macOS. */
     void initMenuBar();
     bool handleFileError(QFile::FileError error, const QString &fileName = QString());
-    bool saveModifiedDoc(const QString & title, const QString & message);
+    /** Asks "Save the changes to PadBench?" with Save, Don't Save and Cancel
+     *  when there is something to save. True: saved, or not wanted -- go on
+     *  with @p title (what was asked for: Close, Open Show). */
+    bool saveModifiedDoc(const QString &title);
 
     /** Put what is typed in the field with the keyboard, and not left yet,
      *  into the show, before the show is saved or asked about: Save wrote it

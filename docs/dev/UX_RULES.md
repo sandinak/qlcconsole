@@ -1027,7 +1027,7 @@ Budget 2 clicks. From: 0.4.1 Known issue; CHANGELOG; course level 3 lesson 9. Ru
 
 | # | Screen | Control | You see | Clicks |
 |---|---|---|---|---|
-| 1 | File ▸ Open Recent | the show (a newer autosave beside it), then Recover | Recover the autosave from Show.qlcc? ▸ Recover | 2 |
+| 1 | File ▸ Open Recent | the show (a newer autosave beside it), then Recover | Recover the unsaved changes from …? ▸ Recover | 2 |
 ### F-11 Add a WLED string and play its effects
 
 Budget 28 clicks. From: 2026-11-07 his office WLED test (UX-67 to UX-72). Rules: UX-67, UX-68, UX-70, UX-72, UX-66.

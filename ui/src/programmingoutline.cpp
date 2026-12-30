@@ -40,6 +40,7 @@
 #include <QIcon>
 #include <algorithm>
 
+#include "apputil.h"
 #include "treekeepview.h"
 #include "programmingoutline.h"
 #include "contextmenus.h"
@@ -451,7 +452,7 @@ void ProgrammingOutline::decorateScene(QTreeWidgetItem *item, Scene *scene)
     if (!problems.isEmpty())
         item->setForeground(BadgeCol, QColor(208, 138, 42));
     else
-        item->setForeground(BadgeCol, palette().color(QPalette::Disabled, QPalette::Text));
+        item->setForeground(BadgeCol, AppUtil::quietTextColor(palette()));
 
     item->setToolTip(NameCol, (m_mode == Stack
                                    ? tr("Scene “%1”: %n fixture(s). Click to edit its timing; "
@@ -468,7 +469,7 @@ void ProgrammingOutline::addSceneRows(QTreeWidgetItem *sceneItem, Scene *scene)
     const QSet<QLCPalette::PaletteType> covered = SceneGroupLooks::coveredTypes(m_doc, scene);
     const QHash<quint32, QStringList> cannotReach = SceneGroupLooks::headsThatCannotReach(m_doc, scene);
     const QColor warn(208, 138, 42);
-    const QColor grey = palette().color(QPalette::Disabled, QPalette::Text);
+    const QColor grey = AppUtil::quietTextColor(palette());
     QCollator coll;
     coll.setNumericMode(true);
     coll.setCaseSensitivity(Qt::CaseInsensitive);
@@ -837,7 +838,7 @@ void ProgrammingOutline::rebuildNavigator(QList<Scene *> &scenes)
     std::sort(others.begin(), others.end(), [&coll](Function *a, Function *b) {
         return coll.compare(a->name(), b->name()) < 0;
     });
-    const QColor grey = palette().color(QPalette::Disabled, QPalette::Text);
+    const QColor grey = AppUtil::quietTextColor(palette());
     for (Function *f : others)
     {
         const bool own = f->type() == Function::CollectionType || f->type() == Function::ChaserType;
@@ -887,7 +888,7 @@ void ProgrammingOutline::rebuildNavigator(QList<Scene *> &scenes)
 
 void ProgrammingOutline::rebuildStack()
 {
-    const QColor grey = palette().color(QPalette::Disabled, QPalette::Text);
+    const QColor grey = AppUtil::quietTextColor(palette());
     auto hint = [this, grey](const QString &text) {
         QTreeWidgetItem *it = new QTreeWidgetItem(this);
         it->setText(NameCol, text);
@@ -972,7 +973,7 @@ void ProgrammingOutline::addCueLayerRows(const WorkbenchStack::Layer &l, int ind
        attribute set or carried in; what is carried in (a tracked layer, a
        value from an earlier cue) is grey and says where it comes from.
        Every edit goes through the back end (the tree's controller). */
-    const QColor grey = palette().color(QPalette::Disabled, QPalette::Text);
+    const QColor grey = AppUtil::quietTextColor(palette());
     QTreeWidgetItem *it = new QTreeWidgetItem(this);
     it->setText(NameCol, l.label);
     it->setIcon(NameCol, ItemIcons::signatureIcon(m_doc, l.targetSignature));

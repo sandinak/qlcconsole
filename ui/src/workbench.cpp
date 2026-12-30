@@ -39,6 +39,7 @@
 #include <QMessageBox>
 #include <QDebug>
 
+#include "apputil.h"
 #include "functioneditorguard.h"
 #include "app.h"
 #include "treefold.h"
@@ -510,12 +511,12 @@ void Workbench::buildHeader(QWidget *column)
     m_backBtn = new QToolButton(head);
     m_backBtn->setObjectName(QStringLiteral("workbenchBack"));
     m_backBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    m_backBtn->setStyleSheet(QStringLiteral("QToolButton { color: #e0b44a; }"));
+    AppUtil::setThemedSheet(m_backBtn, QStringLiteral("QToolButton { color: @ink:#e0b44a@; }"));
     connect(m_backBtn, &QToolButton::clicked, this, [this]() { goBack(); });
     crumbRow->addWidget(m_backBtn);
     m_crumb = new QLabel(head);
     m_crumb->setObjectName(QStringLiteral("workbenchCrumb"));
-    m_crumb->setEnabled(false);       // greyed: where, not what
+    AppUtil::setThemedText(m_crumb);  // quiet: where, not what
     crumbRow->addWidget(m_crumb, 1);
     m_headerLayout->addLayout(crumbRow);
 
@@ -1506,7 +1507,7 @@ namespace
 /* "On the rig" is set on a change only: updateOnRig() runs from many places,
    and setStyleSheet() re-polishes the label even for the same sheet (UX-74). */
 void onRigText(QLabel *l, const QString &t) { if (l->text() != t) l->setText(t); }
-void onRigStyle(QLabel *l, const QString &t) { if (l->styleSheet() != t) l->setStyleSheet(t); }
+void onRigStyle(QLabel *l, const QString &t) { AppUtil::setThemedSheet(l, t); }
 }
 
 void Workbench::updateOnRig()
@@ -1570,7 +1571,7 @@ void Workbench::updateOnRig()
         // W3: the back end says what plays (the Show Tree's words).
         const QString text = m_stack->ownPreviewText();
         onRigText(m_onRig, text.isEmpty() ? tr("▶ On the rig: %1").arg(m_stack->title()) : text);
-        onRigStyle(m_onRig, QStringLiteral("QLabel { color: #6cc08f; }"));
+        onRigStyle(m_onRig, QStringLiteral("QLabel { color: @ink:#6cc08f@; }"));
         m_playBtn->setText(tr("Stop"));
         m_playBtn->setToolTip(tr("Stop the preview (it plays again when you Play or load something)"));
         m_playBtn->setVisible(true);
@@ -1579,7 +1580,7 @@ void Workbench::updateOnRig()
     if (playing != nullptr)
     {
         onRigText(m_onRig, tr("▶ On the rig: %1").arg(playing->name()));
-        onRigStyle(m_onRig, QStringLiteral("QLabel { color: #6cc08f; }"));
+        onRigStyle(m_onRig, QStringLiteral("QLabel { color: @ink:#6cc08f@; }"));
         m_playBtn->setText(tr("Stop"));
         m_playBtn->setToolTip(tr("Stop the preview (it plays again when you Play or load something)"));
         m_playBtn->setVisible(true);
@@ -1587,7 +1588,7 @@ void Workbench::updateOnRig()
     else if (live != nullptr)
     {
         onRigText(m_onRig, tr("▶ Live: %1").arg(live->name()));
-        onRigStyle(m_onRig, QStringLiteral("QLabel { color: #6cc08f; }"));
+        onRigStyle(m_onRig, QStringLiteral("QLabel { color: @ink:#6cc08f@; }"));
         m_playBtn->setText(tr("Take Off Stage"));
         m_playBtn->setToolTip(tr("Stop playing this on the stage: what you change here stays off it again"));
         m_playBtn->setVisible(true);

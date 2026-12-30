@@ -144,6 +144,12 @@ private slots:
      *  undo; the row the step touched is current and in view. */
     void duplicateAndUndoKeepTheViewAndSelectTheRow();
     void renameUndoSelectsTheGroupAndKeepsExpansion();
+    /** Several rows, or an Inventory folder, picked: the page beside the list
+     *  says what they are and has the next steps as buttons, by the names of
+     *  the right-click menu; it was "8 items selected" and nothing else. */
+    void whatIsPickedSaysWhatToDoNext();
+    /** Greyed at Student, the toolbar's Add says so on hover. */
+    void aGreyedAddSaysWhy();
     /** Operate: the patch is locked on Fixtures (bar, greyed controls, the
      *  sentence as their tooltip, the Design button); none of it in Design. */
     void operateLocksTheFixturesTab();

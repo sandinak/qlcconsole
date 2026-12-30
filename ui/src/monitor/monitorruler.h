@@ -20,9 +20,11 @@
 #ifndef MONITORRULER_H
 #define MONITORRULER_H
 
+#include <QFontMetrics>
 #include <QWidget>
+#include <QSet>
 
-class MonitorGraphicsView;
+#include "monitorgraphicsview.h"
 
 /** \addtogroup ui_mon DMX Monitor
  * @{
@@ -64,6 +66,12 @@ public slots:
     /** Where the mark is (-1: none), and the band (-1, -1: none). */
     int cursorPixel() const { return m_cursorPixel; }
     QPair<qreal, qreal> itemRange() const { return qMakePair(m_rangeA, m_rangeB); }
+
+    /** Which of @p ticks have room for their number: all of them, or every
+     *  2nd, 5th, 10th... so that no two touch. @p fromCentre: the ruler
+     *  counts from the centre line, whose CL keeps its place. */
+    static QSet<int> numberedTicks(const QVector<MonitorGraphicsView::RulerTick> &ticks,
+                                   const QFontMetrics &fm, bool fromCentre);
 
 protected:
     void paintEvent(QPaintEvent *event) override;

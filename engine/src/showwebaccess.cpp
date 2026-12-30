@@ -527,7 +527,7 @@ QString ShowWebAccess::everyPhoneSentence() const
     if (!testingOnAllNetworks())
         return QString();
     return tr("Until this computer is on the show network, every phone on any network gets every page, the "
-              "console's too. Pick a phones' network above to keep the crew's phones to their pages.");
+              "console's too. Pick a phones' network in Settings ▸ Web Pages to keep the crew's phones to their pages.");
 }
 
 void ShowWebAccess::setCrewPinAlert(const QString &text)

@@ -42,6 +42,7 @@
 #include <QUrl>
 #include <QSignalBlocker>
 
+#include "apputil.h"
 #include "shownoteslist.h"
 #include "shownotespane.h"
 #include "showtreecontroller.h"
@@ -267,7 +268,7 @@ void ShowNotesList::refresh()
         item->setData(0, NoteIdRole, n.id);
         if (n.done)
             for (int c = 0; c < m_table->columnCount(); ++c)
-                item->setForeground(c, palette().color(QPalette::Disabled, QPalette::Text));
+                item->setForeground(c, AppUtil::quietTextColor(palette()));
         else
             ++open;
     }

@@ -126,11 +126,13 @@ tablet and setting up users.
   the time. The copy is written again only when something has changed. For
   a saved show it is *Show*.qlcc.*computer*.autosave beside it, one for each
   computer, and opening the show (**File ▸ Open**, the recent list, `-o`)
-  after a crash asks **Recover the autosave from** *time*?: **Recover** opens
+  after a crash asks **Recover the unsaved changes from** *time*?: **Recover** opens
   the unsaved work under the show's own name (still unsaved: **Save** writes
   the show), **Open the Saved Show** opens the show and keeps the copy beside
   it as *Show*.qlcc.autosave-*date-time*, **Cancel** opens nothing. At
-  start-up the question is in the start-up window. Nothing writes over the
+  start-up the question is in the start-up window. Recovered, a line at the
+  top says so (**Save** keeps the work), and where the show was when it
+  stopped, with **Go to Operate**. Nothing writes over the
   copy before you answer. Opening a show is something you do on purpose, so
   it asks in Operate too. Saving, or a clean quit, removes the copy.
 - **A show never saved** has its recovery copy in your user folder. The next

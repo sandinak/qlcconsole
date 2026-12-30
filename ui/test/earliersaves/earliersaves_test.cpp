@@ -86,7 +86,7 @@ QStringList savedNames(const QString &show)
 }
 
 /* Every question that comes up while this lives, answered by @a answers in
-   turn (a button's object name, "Yes", "No", "Cancel", "OK"), the last one
+   turn (a button's object name, "Save", "Don't Save", "Yes", "No", "Cancel", "OK"), the last one
    from then on; none given: the box is closed. */
 class Answers
 {
@@ -108,6 +108,7 @@ public:
             QAbstractButton *button = answer.isEmpty() ? nullptr : box->findChild<QPushButton *>(answer);
             const QList<QPair<QString, QMessageBox::StandardButton> > standard = {
                 { "Yes", QMessageBox::Yes }, { "No", QMessageBox::No },
+                { "Save", QMessageBox::Save }, { "Don't Save", QMessageBox::Discard },
                 { "Cancel", QMessageBox::Cancel }, { "OK", QMessageBox::Ok } };
             for (const auto &s : standard)
                 if (button == nullptr && s.first == answer)
@@ -742,8 +743,8 @@ void EarlierSaves_Test::anEarlierSaveOpensAsTheShow()
 
     // Closed without saving instead: asked, for the show's file isn't this.
     choose(m_app, EarlierSave::of(show).first().path);
-    asked.answers = QStringList{ "No" };
-    QVERIFY(m_app->saveModifiedDoc("Close", "Save?"));
+    asked.answers = QStringList{ "Don't Save" };
+    QVERIFY(m_app->saveModifiedDoc("Close"));
     QCOMPARE(asked.said.size(), 1);
 }
 
@@ -758,7 +759,7 @@ void EarlierSaves_Test::lookingThroughThemAsksNothingUntilSomethingChanges()
     QList<EarlierSave> saves = EarlierSave::of(show);
     QCOMPARE(saves.size(), 10);
 
-    Answers asked({ "Cancel", "Yes" });
+    Answers asked({ "Cancel", "Save" });
     for (int i : { 0, 4, 9 })
     {
         choose(m_app, saves.at(i).path);
@@ -773,7 +774,7 @@ void EarlierSaves_Test::lookingThroughThemAsksNothingUntilSomethingChanges()
     QCOMPARE(asked.said.size(), 1);
     QVERIFY(fixtures(m_app).contains("Mine"));
 
-    // Yes saves it, which makes one more: the oldest would go, but it is the one wanted.
+    // Save saves it, which makes one more: the oldest would go, but it is the one wanted.
     choose(m_app, saves.at(9).path);
     QCOMPARE(asked.said.size(), 2);
     QVERIFY(contents(show).contains("Mine"));
