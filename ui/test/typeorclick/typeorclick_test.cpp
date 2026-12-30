@@ -489,15 +489,20 @@ void TypeOrClick_Test::theCountGoesByItself()
     QCOMPARE(m_view->typedLine(), QString());
     // Its few seconds are the errors', here made short.
     int timers = 0;
+    QTimer *shortened = nullptr;
     for (QTimer *t : m_view->findChildren<QTimer *>(Qt::FindDirectChildrenOnly))
         if (t->isActive() && t->interval() == 8000)
         {
             t->start(20);
+            shortened = t;
             ++timers;
         }
     QCOMPARE(timers, 1);
     QTRY_COMPARE(said(), QString());
     QVERIFY(message->sizeHint().isEmpty());             // and its row with it
+    // start(20) kept 20 ms for every later message too, and QTRY looks only
+    // every 50 ms: give the rest of the test the app's own few seconds.
+    shortened->setInterval(8000);
 
     // Or with the next cue picked.
     change();
