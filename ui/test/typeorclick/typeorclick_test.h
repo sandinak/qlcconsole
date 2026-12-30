@@ -76,6 +76,7 @@ private slots:
     void undoInTheEmptyLineIsTheShows();
     void anUndoGoesBackToTheCueBefore();
     void theTreeAndTheLineShareTheKeyboard();
+    void leftInTheLineStaysInTheCue();
     void buildsListAndItsLineShareTheKeyboard();
     void clearEmptiesWhatTheLineShows();
     void viAndWhatEscIsForOnTheScreen();

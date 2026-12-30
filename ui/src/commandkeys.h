@@ -85,6 +85,9 @@ public:
      *  typed. ⇧↑ ⇧↓ are the earlier lines' here, and select several in the
      *  list itself. Without one ↑ ↓ bring the earlier lines back. */
     void setList(const std::function<QAbstractItemView *()> &list);
+    /** Asked first at a ← that would be the list's. True: @a fold has done all
+     *  that it does there, and it goes no further up. */
+    void setFold(const std::function<bool()> &fold) { m_fold = fold; }
     /** A key pressed in the list, or in one beside it, that it has no use of
      *  its own for: a letter goes in the line, which takes the keyboard, and
      *  ⌥↑ ⌥↓ bring back a line there. True: done with it. The caller keeps it
@@ -189,6 +192,7 @@ private:
     QPointer<QLabel> m_mode;
     QPointer<QLabel> m_block;
     std::function<QAbstractItemView *()> m_list;
+    std::function<bool()> m_fold;
 
     QStringList m_history;
     QString m_historySetting;

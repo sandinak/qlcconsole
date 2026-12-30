@@ -3490,7 +3490,8 @@ You don't have to know which of the two you clicked last:
   a hit's own key (**Assign to Control…**) still fires it. A key set on a
   Virtual Console button works only while you are in the Virtual Console.
 - **← →** open and close a row in the tree while nothing is typed in the line.
-  With something typed they move the cursor in it.
+  With something typed they move the cursor in it. From the line **←** folds the
+  cue you are on and stops there; in the tree it goes on up to the song.
 
 A few keys do belong to one or the other, because they mean something else in
 each: **Return** runs the line or renames the row, and **⌫** deletes a letter or
