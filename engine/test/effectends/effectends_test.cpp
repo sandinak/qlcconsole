@@ -24,6 +24,7 @@
 #include "effectscriptrunner.h"
 #include "fixture.h"
 #include "fixturegroup.h"
+#include "fixturerest.h"
 #include "function.h"
 #include "inputoutputmap.h"
 #include "outputrulekeeper.h"
@@ -378,6 +379,130 @@ void EffectEnds_Test::backNeverPlaysAFinishedEffectAgain()
     for (const Level &l : frames())
         brightest = qMax(brightest, l.a);
     QVERIFY(brightest > 200);
+}
+
+/*****************************************************************************
+ * Fade and stop
+ *****************************************************************************/
+
+void EffectEnds_Test::fadeAndStopFadesWhatAnEffectHolds_data()
+{
+    QTest::addColumn<int>("out");
+    QTest::addColumn<bool>("hit");
+    QTest::newRow("an effect, the cue goes at once") << 0 << false;
+    QTest::newRow("an effect, the cue takes 4 s") << 4000 << false;
+    QTest::newRow("an override hit") << 0 << true;
+}
+
+/* The review of 0.7 (2026-12-29): the effect let go of at once (or over the
+   cue's Out), and the look it held down shone through and faded from there.
+   An override hit covers a look the same way. */
+void EffectEnds_Test::fadeAndStopFadesWhatAnEffectHolds()
+{
+    QFETCH(int, out);
+    QFETCH(bool, hit);
+    ShowTreeController *st = m_doc->showTree();
+    // A breath that has ended low, over a Full look on par 2.
+    const QLCPalette *effect = breathe(1, 0.2, 1.0, 5.0);
+    const quint32 cue = st->addCue(m_list, -1, "Held low");
+    const quint32 full = layer(cue, 1, m_full);
+    if (!hit)
+        QVERIFY(st->setLayerLook(cue, full, st->lookForPalette(effect->id())));
+    QLCPalette *low = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    low->setValue(50);
+    m_doc->addPalette(low);
+    const quint32 dip = st->addHit(ShowTree::HitScope::Cue, cue, "Dip");
+    layer(dip, 1, low);
+    QVERIFY(st->setHitsOverride({ dip }, true));
+    // The strip: a plain look, on its own.
+    ShowTree::Target t;
+    t.groups << m_strips;
+    QLCPalette *white = new QLCPalette(QLCPalette::Color, m_doc);
+    white->setValue(QStringLiteral("#ffffff"));
+    m_doc->addPalette(white);
+    QVERIFY(st->setLayerLook(cue, st->addLayer(cue, t), st->lookForPalette(white->id())));
+    ShowTree::Cue c = *st->cue(cue);
+    c.fadeOut = uint(out);
+    QVERIFY(st->setCue(c));
+
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(go(), cue);
+    if (hit)
+    {
+        st->holdHit(dip, "test");
+        m_doc->function(st->lookFunction(dip))->start(m_doc->masterTimer(), FunctionParent::controlMap());
+    }
+    m_show->wait(1000);
+    const Level held = frames().last();
+    QVERIFY2(held.b > 40 && held.b < 60, qPrintable(QString::number(held.b)));
+    QCOMPARE(held.strip, 255);
+
+    m_show->ticking([this]() { FixtureRest::stopAll(m_doc, 1000); });
+    m_show->wait(1100);
+    const QList<Level> fade = frames();
+    QList<QPair<int, int> > sent;
+    for (const Level &l : fade)
+        sent << qMakePair(l.b, l.strip);
+    const QByteArray levels = said(sent).toUtf8();
+    int was = held.b, wasStrip = held.strip, between = 0;
+    for (const Level &l : fade)
+    {
+        QVERIFY2(l.b <= was, levels);
+        QVERIFY2(l.strip <= wasStrip, levels);
+        between += l.b > 0 && l.b < held.b ? 1 : 0;
+        was = l.b;
+        wasStrip = l.strip;
+    }
+    // Out, both, and not at once.
+    QVERIFY2(was == 0 && wasStrip == 0, levels);
+    QVERIFY2(between > 30, levels);
+    QVERIFY(!m_doc->effectScriptRunner()->isPlaying(effect->id()));
+}
+
+void EffectEnds_Test::aFadeAndStopIsTakenOverOrCut_data()
+{
+    QTest::addColumn<bool>("go");
+    QTest::newRow("GO") << true;
+    QTest::newRow("STOP ALL") << false;
+}
+
+void EffectEnds_Test::aFadeAndStopIsTakenOverOrCut()
+{
+    QFETCH(bool, go);
+    ShowTreeController *st = m_doc->showTree();
+    const QLCPalette *effect = breathe(0, 0.4, 1.0, 1.0);
+    const quint32 cue = st->addCue(m_list, -1, "Breathing");
+    layer(cue, 0, effect);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(this->go(), cue);
+    m_show->ticking([this]() { FixtureRest::stopAll(m_doc, 4000); });
+    m_show->wait(400);
+    int level = frames().last().a;
+    QVERIFY2(level > 20, qPrintable(QString::number(level)));
+
+    if (go)
+    {
+        // The same cue again, as after any stop: its effect plays.
+        QCOMPARE(this->go(), cue);
+        QVERIFY(m_doc->effectScriptRunner()->isPlaying(effect->id()));
+        m_show->wait(4500);
+        frames();
+        m_show->wait(1000);
+        int low = 255, high = 0;
+        for (const Level &l : frames())
+        {
+            low = qMin(low, l.a);
+            high = qMax(high, l.a);
+        }
+        QVERIFY2(low > 90 && low < 130 && high > 240, qPrintable(QStringLiteral("%1 to %2").arg(low).arg(high)));
+        return;
+    }
+    m_doc->outputRuleKeeper()->emergencyStop();
+    m_show->wait(40);
+    frames();
+    m_show->wait(200);
+    for (const Level &l : frames())
+        QCOMPARE(l.a, 0);
 }
 
 /*****************************************************************************

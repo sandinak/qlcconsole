@@ -60,6 +60,15 @@ private slots:
     void backNeverPlaysAFinishedEffectAgain_data();
     void backNeverPlaysAFinishedEffectAgain();
 
+    /** Fade and stop, over a light an effect holds low: from where it is to
+     *  out, never up, in the time asked for whatever the cue's Out. */
+    void fadeAndStopFadesWhatAnEffectHolds_data();
+    void fadeAndStopFadesWhatAnEffectHolds();
+    /** A GO while it fades plays the next cue, its effect too; STOP ALL
+     *  while it fades cuts it. */
+    void aFadeAndStopIsTakenOverOrCut_data();
+    void aFadeAndStopIsTakenOverOrCut();
+
 private:
     /** The two pars' dimmers (channel 1 of each), and the strip's red. */
     struct Level { int a; int b; int strip; };

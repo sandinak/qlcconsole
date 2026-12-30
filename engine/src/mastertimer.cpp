@@ -39,6 +39,7 @@
 #include "genericfader.h"
 #include "mastertimer.h"
 #include "dmxsource.h"
+#include "effectscriptrunner.h"
 #include "function.h"
 #include "universe.h"
 #include "doc.h"
@@ -579,12 +580,27 @@ void MasterTimer::fadeAndStopAll(int timeout)
         QList<Universe *> universes = doc->inputOutputMap()->claimUniverses();
         foreach (Universe *universe, universes)
             universe->setFaderFadeOut(timeout);
+        // No tick runs while they are claimed: the next one stops them all,
+        // and none writes on what is fading in between.
+        m_stopAllFunctions = true;
 
         doc->inputOutputMap()->releaseUniverses();
     }
 
     // At last, stop all functions
     stopAllFunctions();
+
+    /* And the effects: what they had on the wire fades with the rest
+       (Universe::freezeForFadeOut()). Played on over their cue's own Out
+       time they came back over the fade. */
+    if (timeout)
+    {
+        EffectScriptRunner *effects = qobject_cast<Doc *>(parent())->effectScriptRunner();
+        if (effects != nullptr && effects->thread() == QThread::currentThread())
+            effects->stopAtOnce();
+        else if (effects != nullptr)
+            QMetaObject::invokeMethod(effects, [effects]() { effects->stopAtOnce(); }, Qt::QueuedConnection);
+    }
 }
 
 void MasterTimer::refreshPreviewGates()

@@ -381,6 +381,9 @@ public:
       * the next frame when that is 0, and then the fader does.
       * Enabling fade out also resumes a paused fader */
     void setFadeOut(bool enable, uint fadeTime, int shape = 0);
+    /** Fade and stop: out over @p fadeTime from now, whatever fade, curve or
+     *  transition the function asks for as it stops. */
+    void fadeAndStop(uint fadeTime);
     /** Let go over @p fadeTime: every channel, intensity too, travels from
      *  where it is to what the faders under this one write, frame by frame
      *  (releaseOverrideMix()), then the fader goes. Stage machinery a layer held
@@ -617,6 +620,7 @@ private:
     bool m_fadeOut;
     bool m_deleteRequest;
     std::atomic<bool> m_cutFadeOut { false };
+    std::atomic<bool> m_stopping { false };     //!< fadeAndStop() has it
     Universe::BlendMode m_blendMode;
     bool m_monitoring;
     bool m_zeroAll = false;

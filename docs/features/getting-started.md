@@ -914,7 +914,9 @@ Steps, towers and booms usually come in sets that should all be the same:
   takes the last one back.
 - **Stop All** (⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux)), or its menu's **Fade and stop** (hold the button),
   is the panic button. The lights go dark at once, whatever fade out their
-  looks have; **Fade and stop** is the soft version. It stops everything and
+  looks have; **Fade and stop** is the soft version: every light fades from
+  where it is, one an effect or a hit holds too, over the time you pick,
+  whatever fade out its cue has. It stops everything and
   puts every fixture at rest: fog and haze off, gobos, prisms and WLED effects out, each channel
   at its default; a mover's pan and tilt stay where they are (a Show-only
   mover's too, through the whole fade). After **Fade and stop** that
