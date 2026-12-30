@@ -368,6 +368,13 @@ void LibraryBuild_Test::helpAndQuestions()
     QVERIFY(bar->message().contains("Workbench"));
     rig.pm->returnWorkbench(lent);
     QVERIFY(bar->runLine("Towers colour Blue"));
+
+    // Another show: nothing of what was said about this one.
+    QVERIFY(bar->runLine("groups"));
+    QVERIFY(bar->isHelpShown() && !bar->message().isEmpty());
+    m_doc->clearContents();
+    QCOMPARE(bar->message(), QString());
+    QVERIFY(!bar->isHelpShown());
 }
 
 /* 0.4.1: Build's command bar has the Show Tree's one-line fallback: a

@@ -12249,6 +12249,63 @@ void ShowTreeView_Test::commandLineAsksTheRegistry()
     QVERIFY(!view.commandLine()->placeholderText().contains("AI Assist"));   // off: no chrome
 }
 
+/* Another show, or an earlier save of this one: what the line said was about
+   the show before, and y there no longer does what that one was asked. */
+void ShowTreeView_Test::anotherShowDropsTheLinesAnswerAndItsQuestion()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    QLineEdit *line = view.commandLine();
+    // Cue 1 with a layer and cue 2 with another: the same ids each time, as in two saves of one show.
+    auto show = [&]() {
+        for (int i = 0; m_doc->fixtures().size() < m_fixtures.size(); ++i)
+        {
+            Fixture *fxi = new Fixture(m_doc);
+            fxi->setAddress(quint32(i));
+            fxi->setChannels(1);
+            QVERIFY(m_doc->addFixture(fxi, m_fixtures.at(i)));
+        }
+        const quint32 list = st->addCueList(st->addProduction("Fall"), "Act 1", ListMode::NonTracking);
+        for (const char *number : { "1", "2" })
+        {
+            const quint32 cue = st->addCueNumbered(list, number, QString("Cue %1").arg(number));
+            FixtureGroup *lights = group(QString("Lights %1").arg(number), number[0] == '1' ? 0 : 2, 1);
+            QVERIFY(st->setLayerLook(cue, st->addLayer(cue, groupTarget(lights->id())),
+                                     st->lookForPalette(dimmer(255, QString("Full %1").arg(number)))));
+        }
+        view.reload();
+        QVERIFY(view.selectNode(st->cueList(list)->cues.first().id));
+    };
+
+    show();
+    QVERIFY2(view.runCommand("cue 5"), qPrintable(view.commandMessage()));
+    QVERIFY(view.commandMessage().contains("New cue"));
+    m_doc->clearContents();
+    QCOMPARE(view.commandMessage(), QString());
+
+    show();
+    view.runCommand("copy cue 1 to 2");
+    QVERIFY2(view.isCommandAsking(), qPrintable(view.commandMessage()));
+    QCOMPARE(line->placeholderText(), QString("y or n"));
+    m_doc->clearContents();
+    QCOMPARE(view.commandMessage(), QString());
+    QVERIFY(!view.isCommandAsking());
+    QVERIFY(line->placeholderText().startsWith("Type a command"));
+    show();
+    const int depth = st->undoDepth();
+    view.runCommand("y");
+    QCOMPARE(st->undoDepth(), depth);
+
+    // An error goes too, and a page it answered with.
+    QVERIFY(!view.runCommand("cue 1 to nowhere"));
+    QVERIFY(!view.commandMessage().isEmpty());
+    QVERIFY(view.runCommand("groups"));
+    QVERIFY(view.isHelpShown());
+    m_doc->clearContents();
+    QCOMPARE(view.commandMessage(), QString());
+    QVERIFY(!view.isHelpShown());
+}
+
 /* `copy cue … to …` on a cue that has something asks in the line: nothing
    runs until y; n, Esc or another line leaves it as it was. What only makes
    something new doesn't ask. */

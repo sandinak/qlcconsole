@@ -145,6 +145,21 @@ BuildCommandBar::BuildCommandBar(Doc *doc, const Host &host, QWidget *parent)
         if (runLine(m_line->text()))
             m_line->setText(QString());
     });
+    // Another show: the last answer was about the one before.
+    connect(m_doc, &Doc::cleared, this, [this]() {
+        m_suggestedFrom.clear();
+#ifdef QLC_AI_ASSIST
+        if (AiAssist *ai = AiAssist::instance())
+        {
+            ai->cancel();
+            ai->discard();
+        }
+        if (m_ai != nullptr)
+            m_ai->closeAnswer();
+#endif
+        m_help->hide();
+        setMessage(QString(), true);
+    });
 }
 
 BuildCommandBar::~BuildCommandBar()
