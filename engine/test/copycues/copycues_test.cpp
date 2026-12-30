@@ -757,10 +757,18 @@ void CopyCues_Test::aCopyLeavesTheTimeAndTheTimeline()
     const ShowTreeCommand::Result r = run("copy 1.2.1 to 2.0.7");
     QVERIFY2(r.ok, qPrintable(r.message));
     QVERIFY2(r.message.contains("not its timecode and what it does to the Timeline"), qPrintable(r.message));
+    // Nor where it goes on to.
+    QVERIFY(st->setCueLink(alpha, id("Charlie"), Cue::LoopNone));
+    const ShowTreeCommand::Result to = run("copy 1.2.1 to 2.0.8");
+    QVERIFY2(to.ok, qPrintable(to.message));
+    QVERIFY2(to.message.contains("not its link, its timecode and what it does to the Timeline"), qPrintable(to.message));
+    QVERIFY(st->cue(m_ctx.cue)->link == invalidId());
+    QVERIFY(st->undo());
+    QVERIFY(st->undo());
     // A copied song doesn't play the original's timeline either.
     const ShowTreeCommand::Result s = run("copy song 1 to \"Again\"");
     QVERIFY2(s.ok, qPrintable(s.message));
-    QVERIFY2(s.message.contains("not what it does to the Timeline"), qPrintable(s.message));
+    QVERIFY2(s.message.endsWith("not its timecode and what it does to the Timeline"), qPrintable(s.message));
     for (const Cue &q : st->cueList(m_list)->cues)
         QVERIFY(q.id == alpha || q.timelineAction == TimelineAction::None);
 }
@@ -998,6 +1006,17 @@ void CopyCues_Test::aCopiedSongOrListBringsItsCuesHits()
     QVERIFY2(!r.message.contains("not it"), qPrintable(r.message));
     const quint32 again = inList(m_list, "Alpha");
     QCOMPARE(under(again), is);
+    // The song's own hit stays, and it can't read as one of its cues'.
+    const QString song = sectionId(st->sections(m_list).first());
+    QVERIFY(st->addHit(HitScope::Section, m_list, "Smoke", song) != invalidId());
+    QVERIFY(st->setCueLink(id("Echo"), id("Foxtrot"), Cue::LoopNone));
+    r = run("copy song 1 to \"More\"");
+    QVERIFY2(r.message.endsWith("not the song's own hit and the link out of it"), qPrintable(r.message));
+    QCOMPARE(under(inList(m_list, "Alpha")), is);
+    QCOMPARE(st->hitsAt(HitScope::Section, m_list, sectionId(st->sections(m_list).last())).count(), 0);
+    QVERIFY(st->undo());
+    QVERIFY(st->undo());
+    QVERIFY(st->undo());
     // Onto that song: its Clap is the copy's, not a second one.
     QVERIFY(st->removeLayer(id("Clap"), st->cue(id("Clap"))->layers.first().id));
     r = run("copy song 1 to song 3");
@@ -1013,9 +1032,10 @@ void CopyCues_Test::aCopiedSongOrListBringsItsCuesHits()
 
     // A list, beside itself; the list's own hit stays, and the line says so.
     QVERIFY(st->addHit(HitScope::List, m_list, "Fog") != invalidId());
+    QVERIFY(st->addHit(HitScope::Section, m_list, "Smoke", song) != invalidId());
     r = run("copy list \"Set 1\" to \"Try Out\"");
     QVERIFY2(r.ok, qPrintable(r.message));
-    QVERIFY2(r.message.endsWith("not its hit"), qPrintable(r.message));
+    QVERIFY2(r.message.endsWith("not the list's own hit and its songs' own hit"), qPrintable(r.message));
     QCOMPARE(under(inList(m_ctx.list, "Alpha")), is);
     // Into a production with no hits yet; and onto a list there.
     const quint32 spring = st->addProduction("Spring", Numbering::ShowPartIteration);

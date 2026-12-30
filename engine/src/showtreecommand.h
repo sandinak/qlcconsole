@@ -287,17 +287,20 @@ public:
     /** Do copies of @a cues (@a verb: paste, dup) after @a anchor need others
      *  to make room? */
     bool needsRoom(const QString &verb, const QList<quint32> &cues, quint32 anchor, Room *room) const;
-    /** What a copy of @a cues doesn't take: "not its timecode and what it does
-     *  to the Timeline"; empty when all of it goes. @a to is one of the
+    /** What a copy of @a cues doesn't take: "not its link, its timecode and
+     *  what it does to the Timeline"; empty when all of it goes. @a to is one of the
      *  copies: as a sub-cue it has no sub-cues, as a hit no hits either.
      *  @a onto: in place of cues there, which keep their own time and
      *  Timeline action, as their name. */
     QString leftBehind(const QList<quint32> &cues, quint32 to, bool onto = false) const;
-    /** ... and the copy @a madeId of cue list @a listId: "not its hit; it
-     *  doesn't follow timecode, Main does". Its cues' hits come. */
+    /** ... and the copy @a madeId of cue list @a listId: "not the
+     *  list's own hit; it doesn't follow timecode, Main does". Its cues'
+     *  hits come. */
     QString leftOfList(quint32 listId, quint32 madeId) const;
-    /** ... and a copy of song @a song of list @a listId, asked before it is made. */
-    QString leftOfSong(quint32 listId, const ShowTree::Section &song) const;
+    /** ... and a copy of song @a song of list @a listId, asked before it is
+     *  made: "not the song's own hit and its timecode". @a over: the song it
+     *  goes in place of, or none (first -1), as copySong(). */
+    QString leftOfSong(quint32 listId, const ShowTree::Section &song, const ShowTree::Section &over) const;
     /** "1.3.2", "1.3.2 and 1.3.3", "1.3.2 thru 1.3.6": neighbours. */
     static QString runOf(const QStringList &numbers);
     /** "1.3.2 becomes 1.3.4", "1.3.2 thru 1.3.9 become 1.3.4 thru 1.3.11 (8
