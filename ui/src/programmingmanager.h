@@ -376,6 +376,7 @@ private:
     QWidget *m_libraryHolder = nullptr;     //!< where the Show Tree's Library is lent to
     class QVBoxLayout *m_libraryLayout = nullptr;
     bool m_libraryLent = false;
+    QList<int> m_navSizes;                  //!< the navigator's split before the Library was folded
     QLabel *m_outlineHint = nullptr;  //!< what a drag would do / what the outline is
     QToolButton *m_addFuncBtn; //!< "+ New" dropdown
     class QSplitter *m_mainSplit = nullptr;

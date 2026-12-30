@@ -297,7 +297,7 @@ public:
     /** Select the tree row of node @a id (a layer: in cue @a cueId). */
     bool selectNode(quint32 id, quint32 cueId = ShowTree::invalidId());
     /** Select palette @a paletteId in the Library (the unsaved-changes list's jump). */
-    void showPalette(quint32 paletteId) { selectLibraryPalette(paletteId); }
+    void showPalette(quint32 paletteId) { openLibrary(); selectLibraryPalette(paletteId); }
     NodeKind currentKind() const;
     quint32 currentId() const;
     quint32 currentCueId() const;
@@ -654,6 +654,10 @@ public:
         std::function<QString(const QMimeData *mime, bool separate)> hint;
         /** Show the hint line. */
         std::function<void(const QString &text)> showHint;
+        /** It was folded to a line @a height high, or opened. */
+        std::function<void(bool on, int height)> folded;
+        /** The keyboard, when the pane that had it folds. */
+        std::function<void()> focusBack;
         /** The pane was taken back (the Show Tree is shown again). */
         std::function<void()> released;
     };
@@ -666,6 +670,17 @@ public:
      *  home. Calls the host's released(). */
     void returnLibrary();
     bool isLibraryLent() const { return m_libraryHost != nullptr; }
+
+    /** The Library folded away to a strip, here or in Build, wherever it is
+     *  now: each place remembers its own on this computer. */
+    bool isLibraryFolded() const;
+    void setLibraryFolded(bool folded);
+    /** Its key (⇧⌘L, in both tabs), and what that does. */
+    static QKeySequence libraryFoldKey();
+    void toggleLibrary();
+    /** For what jumps to the Library: open, folded or not. It folds again on
+     *  Esc from it, and nothing remembered changes. */
+    void openLibrary();
     /** The Library's selected items as a drag would carry them (the caller
      *  owns it; null: nothing that can be dragged). */
     QMimeData *librarySelectionMime() const;
@@ -2051,8 +2066,25 @@ private:
     class ProgrammerStrip *m_programmerStrip = nullptr;
     QWidget *m_libraryPane = nullptr;       //!< filter, + Palette and m_library
     QSplitter *m_mainSplit = nullptr; //!< Library | tree | page
-    bool m_defaultSplitPending = false; //!< fresh settings: size the panes at the first real width
+    QList<int> m_pendingSplit;  //!< the panes' shares, for the split's first real width (applyPendingSplit())
     QByteArray m_splitBeforeLend;
+    // Folded away (showtreelibraryfold.cpp)
+    QWidget *setupLibraryFold(QWidget *pane);
+    void adoptShutLibrary(const QList<int> &sizes);
+    bool endLibraryPeek();
+    void foldLibrary(bool folded);
+    void showLibraryFold();
+    int libraryWidth(const QList<int> &sizes) const;
+    static QList<int> withLibraryWidth(const QList<int> &sizes, int width);
+    void setMainSizes(const QList<int> &sizes);
+    void applyPendingSplit();
+    void dockedSizesFollowLibrary();
+    QWidget *m_libraryBody = nullptr;               //!< the open pane
+    class FoldStrip *m_libraryStrip = nullptr;      //!< what is left of it, folded
+    class FoldStrip *m_libraryFoldButton = nullptr;
+    int m_libraryMinimum = 0;                       //!< the open pane's narrowest
+    bool m_libraryFolded[2] = { false, false };     //!< as remembered: here, in Build
+    bool m_libraryPeek = false;                     //!< folded, but open for a jump to it
     LibraryHost *m_libraryHost = nullptr;   //!< non-null while Build has the pane
     QList<QPair<int, quint32>> m_recent;
     QList<QPair<int, quint32>> m_pinned;

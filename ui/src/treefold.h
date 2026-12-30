@@ -80,6 +80,9 @@ class TreeSearchRow final : public QWidget
 public:
     TreeSearchRow(QWidget *search, TreeFoldButtons *fold, QWidget *last, QWidget *parent);
 
+    /** One more button, before the search. */
+    void setFirst(QWidget *button);
+
     QSize minimumSizeHint() const override;
 
 protected:

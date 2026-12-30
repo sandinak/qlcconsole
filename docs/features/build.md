@@ -160,6 +160,9 @@ Show Tree and the other way round.
 - **Return** (or a double-click) in the Library adds what is selected to the
   scene the Workbench has: one undo step. The hint line says where it goes
   (*Return: add to “Mine”*).
+- **⌄** at its top left (or **⇧⌘L**) folds it down to a line, and the lists
+  over it take the room; the same arrow brings it back. Build remembers this apart from
+  the Show Tree, where it [folds to a strip](show-tree.md#hiding-the-library).
 
 Under both panes is **Command**, the Show Tree's command line, run through
 the same Operation Registry, for the scene loaded in the Workbench:

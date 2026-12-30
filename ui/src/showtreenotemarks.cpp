@@ -318,6 +318,7 @@ ShowNotesList *ShowTreeView::showAllNotes()
                 case NoteKind::ReusableCue:
                 case NoteKind::GroupSet:
                     // The Library row, and the pane on it.
+                    openLibrary();
                     for (QTreeWidgetItemIterator it(m_library); *it; ++it)
                     {
                         NoteKind k;
