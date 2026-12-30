@@ -4,6 +4,27 @@
 
 The latest changes, newest first. Each links to the guide with the detail.
 
+## 0.6.2 (December 2026)
+
+A fix release: update before your next show.
+
+- **The footer's Grand Master no longer takes the keyboard,** so pressing
+  **↓** right after a show opens can't dim the whole rig.
+- **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
+  the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
+  Solo and the previews never move a curtain, kabuki or relay. The Run tab
+  says where each curtain is held.
+- **A light stays under Blackout and the Grand Master** after its mode or
+  address changes, and **"No strobe"** follows its channel to a new mode.
+- **Lights go out with their cue,** whatever fades its looks have.
+- **A follow spot never changes where the show has its subject.** See
+  [Stage targets](stage-targets.md#moving-a-follow-spot).
+- **Show Review warns about a laser that may not be held off.** See
+  [Show Review](show-review.md).
+- **Lighting Studio:** a click no longer moves a light, Undo puts a dragged
+  light back in every view, and zoomed in, a crowded piece shows its lights.
+  See [Lighting Studio](lighting-studio.md).
+
 ## 0.6.1 (December 2026)
 
 A fix release: update before your next show.

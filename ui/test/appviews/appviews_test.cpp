@@ -4239,6 +4239,49 @@ void AppViews_Test::theGrandMasterFollowsItsFaderAtOnce()
     QVERIFY(!m_app->m_statusGrandMasterSlider->toolTip().contains(QStringLiteral("move it to")));
 }
 
+void AppViews_Test::theFootersGrandMasterTakesNoKeys()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("keys.qxw");
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    const uchar wasGm = iom->grandMasterValue();
+    auto restore = qScopeGuard([=, this]() {
+        doc->setMode(Doc::Design);
+        iom->setGrandMasterValue(wasGm);
+        doc->resetModified();
+    });
+    m_app->clearDocument();
+    m_app->show();
+    QSlider *footer = m_app->m_statusGrandMasterSlider;
+    QVERIFY(footer->isVisible());
+    // Not by a click, Tab, or Qt picking who has it.
+    QCOMPARE(footer->focusPolicy(), Qt::NoFocus);
+    iom->setGrandMasterValue(255);
+
+    // What a person presses for a list, five times, and Home.
+    auto stays = [&]() {
+        m_app->activateWindow();
+        if (!QTest::qWaitForWindowActive(m_app))
+            return false;
+        for (int i = 0; i < 6; ++i)
+            if (QWidget *has = QApplication::focusWidget())
+                QTest::keyClick(has, i < 5 ? Qt::Key_Down : Qt::Key_Home);
+        return QApplication::focusWidget() != footer && int(iom->grandMasterValue()) == 255;
+    };
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    QVERIFY(stays());
+    for (const char *name : { "Fixtures", "Show Tree", "Run" })
+        for (Doc::Mode mode : { Doc::Operate, Doc::Design })
+        {
+            m_app->showContext(name);
+            doc->setMode(mode);
+            QVERIFY2(stays(), name);
+        }
+}
+
 void AppViews_Test::thePageInFrontHasTheKeyboard()
 {
     QTemporaryDir dir;

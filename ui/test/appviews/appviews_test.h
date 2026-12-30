@@ -504,6 +504,10 @@ private slots:
     void everyTemplateOpensSafeAndComplete_data();
     void everyTemplateOpensSafeAndComplete();
 
+    /** The footer's Grand Master never has the keyboard: not when a show
+        opens, nor in Operate, so Down and Home never dim the rig. */
+    void theFootersGrandMasterTakesNoKeys();
+
     /** Quitting with the window still up and the Show Tree in front: the
      *  tab goes before the Doc, so its hide event (which stops its preview)
      *  doesn't land on a freed Doc. Last: it deletes the app. */
