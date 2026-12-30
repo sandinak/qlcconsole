@@ -3360,7 +3360,7 @@ what was said kept for the next time you open it.
   Red Shift it stays red whatever is picked.
 
 Place, height and whether it was open are kept on this computer. In Operate it
-opens and scrolls as well, and leaves the keyboard to your hits.
+opens and scrolls as well, and leaves the keyboard to your hits' own keys.
 
 ### One keyboard for the tree and the line
 
@@ -3370,7 +3370,9 @@ You don't have to know which of the two you clicked last:
   command half typed. The words before the line follow. **⇧** with them selects
   several, and **PgUp PgDn** go further.
 - **Letters and numbers** always go in the line, from the tree and the Library
-  too. In **Operate** they stay out of it, so a key that fires a hit still does.
+  too. In **Operate** they stay out of it, so a hit's own key (**Assign to
+  Control…**) still fires it. A key set on a Virtual Console button works only
+  while you are in the Virtual Console.
 - **← →** open and close a row in the tree while nothing is typed in the line.
   With something typed they move the cursor in it.
 

@@ -36,6 +36,8 @@
 #include "commandterminal.h"
 #include "commandmessage.h"
 #include "commandprompt.h"
+#include "keytriggers.h"
+#include "controlmap.h"
 #include "statecolours.h"
 #include "showtreeview.h"
 #include "fixturegroup.h"
@@ -649,6 +651,7 @@ void CommandTerminal_Test::earlierLinesAreKept()
 
 void CommandTerminal_Test::inOperateTheKeysStayTheShows()
 {
+    run("cd 1.0.2");
     m_view->tree()->setFocus();
     m_doc->setMode(Doc::Operate);
     QTest::mouseClick(button("stTerminalOpen"), Qt::LeftButton);
@@ -662,6 +665,19 @@ void CommandTerminal_Test::inOperateTheKeysStayTheShows()
     QVERIFY(m_terminal->record()->hasFocus());
     m_doc->setMode(Doc::Operate);
     QVERIFY(!m_terminal->record()->hasFocus());
+    // From there a hit's own key is the hit's: it plays, or says why not.
+    const quint32 stab = m_st->addHit(HitScope::Cue, m_view->currentCueId(), "Stab");
+    QVERIFY(m_st->cue(stab) != nullptr);
+    ControlMap *cm = m_doc->controlMap();
+    KeyTriggers keys(m_doc);
+    cm->setBinding({ ControlMap::KeyboardUniverse, quint32(Qt::Key_J), ControlMap::hit(stab), ControlMap::Momentary });
+    m_view->activateWindow();
+    m_view->tree()->setFocus();
+    QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget *>(m_view->tree()));
+    QSignalSpy fired(cm, &ControlMap::fired), blocked(cm, &ControlMap::blocked);
+    QTest::keyClick(m_view->tree(), Qt::Key_J);
+    QCOMPARE(int(fired.count() + blocked.count()), 1);
+    QCOMPARE(m_view->commandLine()->text(), QString());
     m_doc->setMode(Doc::Design);
 }
 
