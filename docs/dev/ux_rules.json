@@ -1471,7 +1471,7 @@
     "id": "UX-77",
     "theme": "Words",
     "title": "Labels are names, descriptions are tooltips",
-    "rule": "A row, field or form label is a short name (a few words, no identifier, no sentence); the long explanation is its tooltip, and a value that is still long wraps instead of running off the edge. A page someone works on shows names, values and what is wrong, and no line on how it works: that is a mouseover, the page's ⓘ or the help.",
+    "rule": "A row, field or form label is a short name (a few words, no identifier, no sentence); the long explanation is its tooltip, and a value that is still long wraps instead of running off the edge. A page someone works on shows names, values and what is wrong, and no line on how it works: that is a mouseover, the page's ⓘ or the help. What an edit did is a count (Also changed 22 other cues), the names its mouseover.",
     "check": "test:effectinstance_test",
     "checks": [
       "test:effectinstance_test::everyBundledParamHasAShortReadableLabel",
@@ -1479,7 +1479,7 @@
       "test:layoutsanity_test::theShowTreePagesDontExplain"
     ],
     "enforced": true,
-    "why": "2026-11-08: the Show Tree's followspot rows read \"On scene change: hold the last beam position, or snap to the bound followTarget\" and ran off the right edge, clipped; a combo showed \"lastPosition\". 2026-12-29, of the cue and layer pages: \"all the stuff below the cue is superfluous I thin .. no one is gonna read all that\".",
+    "why": "2026-11-08: the Show Tree's followspot rows read \"On scene change: hold the last beam position, or snap to the bound followTarget\" and ran off the right edge, clipped; a combo showed \"lastPosition\". 2026-12-29, of the cue and layer pages: \"all the stuff below the cue is superfluous I thin .. no one is gonna read all that\". 2026-12-30, of a list of cue names after every edit: \"what's thsi top line about changed.. does it need to be there.. semes like clutter\".",
     "example": {
       "right": "Follow Mode: Hold Last Position (the sentence in the tooltip)",
       "wrong": "On scene change: hold the last beam position, or snap to the bound followTarget"

@@ -139,6 +139,15 @@ The Show Tree's pages show names, values and what is wrong
 | A hit's When "… it lives in …" | *While the production is current: in Spring Show* |
 | The paragraph on a cue list's, a song's, a production's and the Hits page: what Tracking means, how numbers make a song, what GO plays, what a hit is | An **ⓘ** beside the page's title. The page keeps the count: *12 cues*, *10 cues, 1.0.0 to 1.0.8*, *1 cue list · 5 hits*, and each hit with what fires it |
 
+And off the page, in the top bar (the owner, 2026-12-30: "what's thsi top line
+about changed.. does it need to be there.. semes like clutter", then "that can
+be in the terminal or response space for single line"): *"Changed: 1.0.2.1.S1
+Second Ahhs, … +17 more"* after every edit is *Also changed 22 other cues* in
+the command line's answer row, or the terminal, before the line that could
+have been typed. The cue edited isn't in it, one other is named, the names are
+its mouseover, and a change that reached none says nothing. Never over a
+question, a *Did you mean* or a proposal of AI Assist's.
+
 What stays: every setting and control, the notes, a fault (*Definitions
 missing: Lanterns*, *Can't play: …*, a hazard with no spotter), where a value
 comes from, and the one line on a cue with no layers.

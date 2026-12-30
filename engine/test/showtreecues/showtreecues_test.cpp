@@ -1585,4 +1585,42 @@ void ShowTreeCues_Test::noLineWhereNoneSaysItAll()
     QCOMPARE(typed, QString());
 }
 
+void ShowTreeCues_Test::whatAnEditReachedIsNotWhatItWasMadeOn()
+{
+    aShow();
+    ShowTreeController *st = m_doc->showTree();
+    auto reached = [&](const std::function<void()> &does) {
+        const QList<Production> before = st->productions();
+        does();
+        QStringList out;
+        for (quint32 id : m_cmd->cuesReached(before, st->lastBakeChanged()))
+            out << st->cueNumber(*st->listOfCue(id), st->listOfCue(id)->indexOf(id));
+        return out.join(QLatin1Char(' '));
+    };
+    auto run = [&](const QString &line) {
+        ShowTreeCommand::Context ctx = m_ctx;
+        ctx.cue = at("1")->id;
+        const ShowTreeCommand::Result r = m_cmd->run(line, ctx);
+        QVERIFY2(r.ok, qPrintable(line + ": " + r.message));
+    };
+    // Cue 1's Towers track to the end of the list.
+    QCOMPARE(reached([&]() { run("Towers colour Red"); }), QString("2 3 4 5 6"));
+    QVERIFY(st->lastBakeChanged().contains(at("1")->id));       // it changed, and is the one edited
+    // Several named in one line: 3 and 4 only track what it set in 2, so the
+    // line has to say they were meant.
+    QCOMPARE(reached([&]() { run("cue 2 thru 4 Towers colour Blue"); }), QString("3 4 5 6"));
+    QCOMPARE(m_cmd->namedCues(), QList<quint32>({ at("2")->id, at("3")->id, at("4")->id }));
+    // Nothing tracks from the last one.
+    QCOMPARE(reached([&]() { run("cue 6 Towers colour Red"); }), QString());
+    QVERIFY(m_cmd->namedCues().isEmpty());
+    // A cue made, and one deleted, are not cues that changed.
+    QCOMPARE(reached([&]() { run("cue + Extra"); }), QString());
+    QCOMPARE(reached([&]() { run("delete 6"); }), QString());
+    // Undone: 2 is put back, and those after it track the red again.
+    QVERIFY(st->undo());
+    QVERIFY(st->undo());
+    QVERIFY(st->undo());
+    QCOMPARE(reached([&]() { QVERIFY(st->undo()); }), QString("3 4 5 6"));
+}
+
 QTEST_MAIN(ShowTreeCues_Test)

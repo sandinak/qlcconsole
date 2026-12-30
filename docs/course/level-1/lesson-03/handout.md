@@ -86,9 +86,9 @@ Switch roles after each part.
    **AT-W-ALL** row. While you drag, the top bar reads *"Aim at Center →
    layer AT-W-ALL in 1.0.1 Verse"*.
    - *You should see:* the four beams swing in onto the middle of the
-     risers, and the top bar reads **Changed: 1.0.1 Verse, 1.0.2
-     Chorus, 1.0.3 Scream**, because the front light tracks into the
-     following cues.
+     risers, and the row over the command line says **Also changed 2 other
+     cues**, because the front light tracks into the chorus and the scream.
+     Hold the mouse on it to read their names.
 
 ![Front light, aimed at Center](../../images/lesson-1-3/rig-verse-center.png)
 

@@ -82,9 +82,9 @@ On the projector, the class telling you what to click:
 
 1. Click **1.0.1 Verse**, then its **StepTops** row on the page: the
    layer's own page, one row per attribute.
-2. On the **Colour** row, **⋯ → Set to → Lavender**. Read the note in the top bar
-   aloud: *"Changed: 1.0.1 Verse, 1.0.2 Chorus"*. "Why did the chorus
-   change? (*StepTops tracks into it.*)"
+2. On the **Colour** row, **⋯ → Set to → Lavender**. Read the note at the
+   bottom, over the command line, aloud: *"Also changed 1.0.2 Chorus"*. "Why
+   did the chorus change? (*StepTops tracks into it.*)"
 3. On the **Dimmer** row, **⋯ → Level…**, type **40**, Apply. The row says
    *40% · 1.0.1 Verse StepTops* and **Make reusable**: "40% isn't one of
    our palettes, so it's a **one-off**, just for this layer."

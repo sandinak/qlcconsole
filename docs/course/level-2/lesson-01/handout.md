@@ -115,10 +115,11 @@ the lines under it.
    grey).
 7. In the **This cue:** strip, tick **Release**: after this cue the layer
    lets go, back to the base cue, else dark.
-   - *You should see:* the top bar reads **Changed: 1.0.2 Chorus, 1.0.3
-     Scream**, and the verse's row reads **1** under **S**, **2** under
-     **T** and **1** under **R**: it sets AT-W-ALL, the cyc and the spots
-     track in, and it releases the step tops.
+   - *You should see:* the row over the command line says **Also changed 2
+     other cues** (hold the mouse on it: the chorus and the scream), and the
+     verse's row reads **1** under **S**, **2** under **T** and **1** under
+     **R**: it sets AT-W-ALL, the cyc and the spots track in, and it
+     releases the step tops.
 
 ![Release on the verse's step tops](../../images/lesson-2-1/release.png)
 
@@ -144,9 +145,9 @@ released leaving cue 1.0.1 Verse*.
     **White** and **Full** onto its row.
     - *You should see:* the riser tops white.
 11. On the Flash's page (**Tracking** tab), set **Mode** to **Cue-only**.
-    - *You should see:* **C** under **M**, and the top bar reads
-      **Changed: 1.0.3 Scream**. **Next cue receives** begins *what this
-      cue started from (it is cue-only)*, with no StepTops in it.
+    - *You should see:* **C** under **M**, and over the command line
+      **Also changed 1.0.3 Scream**. **Next cue receives** begins *what
+      this cue started from (it is cue-only)*, with no StepTops in it.
 
 ![The flash, cue-only](../../images/lesson-2-1/flash-cue.png)
 

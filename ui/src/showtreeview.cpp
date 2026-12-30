@@ -2509,7 +2509,14 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_commandMsgTimer = new QTimer(this);
         m_commandMsgTimer->setSingleShot(true);
         m_commandMsgTimer->setInterval(8000);
-        connect(m_commandMsgTimer, &QTimer::timeout, this, &ShowTreeView::clearCommandError);
+        connect(m_commandMsgTimer, &QTimer::timeout, this, [this]() {
+            // Not while its mouseover is being read.
+            if (m_commandMsg->isVisible() && m_commandMsg->underMouse())
+                m_commandMsgTimer->start();
+            else
+                clearCommandError();
+        });
+        m_commandMsg->installEventFilter(this);         // whose mouseover it is
         m_prompt = m_terminal->prompt();
         m_command = m_terminal->line();
         m_command->setAccessibleName(tr("Command"));
@@ -2547,6 +2554,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             foldPlace(r);
             // Its own words stand there, not a line for what it did.
             m_typedPending = false;
+            m_reachedByLine = true;
         });
 #endif
         // "Or type: skip 1.0.5": in the line, to change and run again.
@@ -4194,7 +4202,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     });
     connect(m_st, &ShowTreeController::changed, this, &ShowTreeView::slotTreeChanged);
     connect(m_st, &ShowTreeController::edited, this, &ShowTreeView::noteEdit);
-    connect(m_st, &ShowTreeController::changed, this, &ShowTreeView::clearTyped);
+    connect(m_st, &ShowTreeController::changed, this, &ShowTreeView::noteReached);
+    m_reachedFrom = m_st->productions();
     connect(m_st, &ShowTreeController::sectionNumberClash, this, [this](const QStringList &keys) {
         m_hint->setText(tr("Two songs now share the number %1: one song's section is hidden until you renumber "
                            "it (nothing is lost). Renumber one song's cues to tell them apart.")
@@ -4822,17 +4831,9 @@ void ShowTreeView::slotTreeChanged()
     if (editedPalette() != QLCPalette::invalidId())
         updateUsedBy(editedPalette());
 
-    // The re-bake chain as it came out: which cues play something else now.
-    QStringList cues;
-    for (quint32 id : m_st->lastBakeChanged())
-        if (const CueList *l = m_st->listOfCue(id))
-            cues << m_st->cueLabel(*l, l->indexOf(id));
-    if (cues.count() > 6)
-        cues = cues.mid(0, 6) << tr("+%1 more").arg(cues.count() - 6);
-    m_hint->setText(cues.isEmpty() ? QString() : tr("Changed: %1").arg(cues.join(QStringLiteral(", "))));
-    m_hint->setToolTip(cues.isEmpty() ? QString()
-                       : tr("The cues the last change re-baked: that cue, the ones after it that track "
-                            "from it (up to a Block cue), and every cue that includes one of them."));
+    // What was said of the tree as it was. What this change reached is said
+    // by the command line (sayEdit()).
+    m_hint->clear();
 }
 
 void ShowTreeView::reload()
@@ -4840,6 +4841,8 @@ void ShowTreeView::reload()
     // A show opened: its palettes are not the last one's (ids repeat).
     m_effectEverywhere.clear();
     m_selectedBefore.clear();
+    m_reached.clear();                  // it is all new: nothing was changed
+    m_reachedFrom = m_st->productions();
     updateProductionSwitcher();
     buildTree();
     reloadLibrary();
@@ -6273,6 +6276,9 @@ void ShowTreeView::forgetCommandAnswer()
     m_typedBefore.clear();
     m_typedSaid.clear();
     m_typedLine.clear();
+    m_reached.clear();
+    m_reachedFrom.clear();
+    m_reachedByLine = false;
     m_suggestedFrom.clear();
 #ifdef QLC_AI_ASSIST
     if (AiAssist *ai = AiAssist::instance())
@@ -6297,17 +6303,139 @@ void ShowTreeView::noteEdit(const QList<ShowTree::Production> &before)
         return;
     m_typedPending = true;
     m_typedBefore = before;
-    // Once it is all done: what it made may still be selected.
-    QTimer::singleShot(0, this, [this]() {
-        const QList<Production> was = m_typedBefore;
-        m_typedBefore.clear();
-        if (!m_typedPending)
-            return;
-        m_typedPending = false;
-        if (isCommandLineVisible())
-            showTyped(m_typedSaid.isEmpty() ? m_commander->typedChange(was, commandContext()) : m_typedSaid);
-        m_typedSaid.clear();
+    saySoon();
+}
+
+void ShowTreeView::noteReached()
+{
+    for (quint32 id : m_st->lastBakeChanged())
+        if (!m_reached.contains(id))
+            m_reached << id;
+    m_reachedByLine = m_inCommand;
+    saySoon();
+}
+
+void ShowTreeView::saySoon()
+{
+    // Once it is all done: what it made may still be selected, and a typed
+    // line answers after its change.
+    if (m_sayPending)
+        return;
+    m_sayPending = true;
+    QTimer::singleShot(0, this, &ShowTreeView::sayEdit);
+}
+
+QString ShowTreeView::reachedWords(QStringList *names)
+{
+    const QList<Production> was = std::exchange(m_reachedFrom, m_st->productions());
+    const QList<quint32> since = std::exchange(m_reached, {});
+    // Seen by nobody, and old when they are back here.
+    if (since.isEmpty() || !m_terminal->isVisible())
+        return QString();
+    // A palette's change is no cue's own: the one it was opened from is known.
+    const quint32 at = currentCueId();
+    const QList<quint32> known = selectedCues() + (m_reachedByLine ? m_commander->namedCues() : QList<quint32>());
+    int cues = 0, hits = 0;
+    QList<QPair<QString, QString>> found;       // number, label
+    for (quint32 id : m_commander->cuesReached(was, since))
+    {
+        const CueList *l = m_st->listOfCue(id);
+        if (l == nullptr || id == at || known.contains(id))
+            continue;
+        ++(l->looks ? hits : cues);
+        found << qMakePair(m_st->cueNumber(*l, l->indexOf(id)), m_st->cueLabel(*l, l->indexOf(id)));
+    }
+    // As the tree has them: a sub-cue after its cue.
+    std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) {
+        return ShowTree::compareCueNumbers(a.first, b.first) < 0;
     });
+    for (const auto &f : std::as_const(found))
+        *names << f.second;
+    if (names->isEmpty())
+        return QString();
+    const bool also = at != invalidId();
+    if (names->count() == 1)
+        return (also ? tr("Also changed %1") : tr("Changed %1")).arg(names->first());
+    const QString hitWords = hits == 1 ? tr("1 hit") : tr("%1 hits").arg(hits);
+    const QString cueWords = also ? (cues == 1 ? tr("1 other cue") : tr("%1 other cues").arg(cues))
+                                  : (cues == 1 ? tr("1 cue") : tr("%1 cues").arg(cues));
+    return (also ? tr("Also changed %1") : tr("Changed %1"))
+        .arg(cues == 0 ? hitWords : hits == 0 ? cueWords : tr("%1 and %2").arg(cueWords, hitWords));
+}
+
+bool ShowTreeView::isCommandRowTaken() const
+{
+#ifdef QLC_AI_ASSIST
+    if (const AiAssist *ai = AiAssist::instance())
+        if (m_ai != nullptr && (ai->hasProposal() || ai->isBusy()))
+            return true;
+#endif
+    return m_commander->isAsking() || (!m_suggestedFrom.isEmpty() && m_command->text() == m_suggestedLine);
+}
+
+void ShowTreeView::sayEdit()
+{
+    m_sayPending = false;
+    QStringList names;
+    const QString reached = reachedWords(&names);
+    const bool byLine = std::exchange(m_reachedByLine, false);
+    const QList<Production> was = std::exchange(m_typedBefore, {});
+    const QString said = std::exchange(m_typedSaid, QString());
+    const bool edited = std::exchange(m_typedPending, false) && isCommandLineVisible();
+
+    // As the row has it: words, unless what they join or name reads as HTML.
+    auto html = [](const QString &text) { return Qt::mightBeRichText(text); };
+    m_commandMsg->setToolTip(QString());
+    m_reachedText = html(reached) ? reached.toHtmlEscaped() : reached;
+    if (!reached.isEmpty())
+    {
+        // One to a line, and why it is them.
+        const int most = 25;
+        QString all = names.mid(0, most).join(QLatin1Char('\n'));
+        if (names.count() > most)
+            all += QLatin1Char('\n') + tr("+%1 more").arg(names.count() - most);
+        all += QStringLiteral("\n\n") + tr("They track from what changed, include it or use it.");
+        m_commandMsg->setToolTip(QStringLiteral("<p style='white-space:pre'>%1</p>").arg(all.toHtmlEscaped()));
+    }
+    if (byLine)
+    {
+        // On the end of what the line answered.
+        const QString answer = m_commandMsg->text();
+        if (reached.isEmpty() || m_commandMsgError || isCommandRowTaken())
+            return;
+        // "it tracks on into 1.0.5": that one is said.
+        if (names.count() == 1
+            && answer.contains(QStringLiteral("into %1").arg(names.first().section(QLatin1Char(' '), 0, 0))))
+            return;
+        if (!answer.isEmpty())
+        {
+            QString both = QStringLiteral("%1 · %2").arg(answer, reached);
+            if (html(answer) || html(reached))
+            {
+                m_reachedText = reached.toHtmlEscaped();
+                both = QStringLiteral("<span>%1 · %2</span>").arg(html(answer) ? answer : answer.toHtmlEscaped(), m_reachedText);
+            }
+            if (m_typedText == answer)
+                m_typedText = both;
+            m_commandMsg->setText(both);
+            return;
+        }
+    }
+    else if (edited && !m_commander->isAsking()
+             && showTyped(said.isEmpty() ? m_commander->typedChange(was, commandContext()) : said, reached))
+    {
+        m_reachedText = reached.toHtmlEscaped();        // it has a link beside it
+        return;
+    }
+    clearTyped();
+    if (reached.isEmpty() || isCommandRowTaken())
+        return;
+    clearCommandError();
+    m_terminal->settle();
+    m_typedText = html(reached) ? QStringLiteral("<span>%1</span>").arg(m_reachedText) : reached;
+    m_commandMsg->setText(m_typedText);
+    m_commandMsgError = true;           // it goes by itself, as an error does
+    m_commandMsgTimer->start();
 }
 
 void ShowTreeView::saySelected(const QString &line)
@@ -6323,28 +6451,28 @@ QString ShowTreeView::renumberWords(int first, int start, int step)
            + (step == 1 ? QString() : QStringLiteral(" step %1").arg(step));
 }
 
-void ShowTreeView::showTyped(const QString &line, const QString &did)
+bool ShowTreeView::showTyped(const QString &line, const QString &did)
 {
     // Not a word this level (or this show) leaves out.
     if (line.isEmpty() || ShowTreeCommand::levelHides(line.section(QLatin1Char(' '), 0, 0))
         || (line.startsWith(QLatin1String("blocking ")) && !ShowFeatures::isOn(ShowFeatures::Blocking)))
-        return;
+        return false;
     clearCommandError();
     m_terminal->settle();
     const QString link = QStringLiteral("<a href=\"typed:%1\">%1</a>").arg(line.toHtmlEscaped());
     m_typedText = did.isEmpty() ? tr("Or type: %1").arg(link) : tr("%1. Or type: %2").arg(did.toHtmlEscaped(), link);
     m_commandMsg->setText(m_typedText);
     m_typedLine = line;
+    return true;
 }
 
 void ShowTreeView::clearTyped()
 {
-    if (m_typedLine.isEmpty())
-        return;
     m_typedLine.clear();
     // Not what has been said there since.
-    if (m_commandMsg->text() == m_typedText)
+    if (!m_typedText.isEmpty() && m_commandMsg->text() == m_typedText)
         m_commandMsg->clear();
+    m_typedText.clear();
 }
 
 void ShowTreeView::slotTreeSelectionChanged()
@@ -19138,6 +19266,10 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
 {
     if (obj == m_mainSplit && ev->type() == QEvent::Resize)
         applyPendingSplit();
+    // The names of the cues an edit reached, while the row says so.
+    if (m_commandMsg != nullptr && obj == m_commandMsg && ev->type() == QEvent::ToolTip
+        && (m_reachedText.isEmpty() || !m_commandMsg->text().contains(m_reachedText)))
+        return true;
     if (m_tree != nullptr && obj == m_tree->viewport() && ev->type() == QEvent::Resize)
     {
         fitTreeColumns();

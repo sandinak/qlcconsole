@@ -177,6 +177,15 @@ QString TypeOrClick_Test::said() const
     return text.toPlainText();
 }
 
+void TypeOrClick_Test::colourTowers(const QString &number, const QString &colour)
+{
+    Target towers;
+    towers.groups << m_towers;
+    for (const QLCPalette *p : m_doc->palettes())
+        if (p->name() == colour)
+            QVERIFY(m_st->setTargetLook(cue(number), towers, m_st->lookForPalette(p->id())) != Function::invalidId());
+}
+
 /****************************************************************************
  * The page for several cues
  ****************************************************************************/
@@ -375,7 +384,8 @@ void TypeOrClick_Test::theLineShowsAfterAMenuAction()
     QVERIFY(skip != nullptr);
     skip->trigger();
     QVERIFY(m_st->cue(cue("1.0.3"))->skip);
-    QTRY_COMPARE(said(), QString("Or type: skip 1.0.2 thru 1.0.4"));
+    // The Towers' blue is 1.0.2's: 1.0.5 tracked it.
+    QTRY_COMPARE(said(), QString("Also changed 1.0.5. Or type: skip 1.0.2 thru 1.0.4"));
 }
 
 void TypeOrClick_Test::theLineShowsAfterThePageAndTheKeys()
@@ -429,6 +439,118 @@ void TypeOrClick_Test::itGoesWithTheNextChange()
     QCoreApplication::processEvents();
     QCOMPARE(m_view->typedLine(), QString());
     QVERIFY(!said().contains("Or type"));
+}
+
+/****************************************************************************
+ * How many other cues an edit reached
+ ****************************************************************************/
+
+void TypeOrClick_Test::anEditSaysHowManyOthersItReached()
+{
+    const QLabel *top = m_view->window()->findChild<QLabel *>("stDropHint");
+    const QLabel *row = find<QLabel>("stCommandMessage");
+    QVERIFY(top != nullptr);
+    // 1.0.3 to 1.0.5 track the Towers from 1.0.2, which is the one edited.
+    select({ "1.0.2" });
+    colourTowers("1.0.2", "Red");
+    QTRY_VERIFY2(said().startsWith("Also changed 3 other cues. Or type: "), qPrintable(said()));
+    QVERIFY2(row->toolTip().contains("1.0.3\n1.0.4\n1.0.5\n\nThey track"), qPrintable(row->toolTip()));
+    QVERIFY2(!row->toolTip().contains("1.0.2"), qPrintable(row->toolTip()));
+    // The tools at the top have nothing of it.
+    QCOMPARE(top->text(), QString());
+    QCOMPARE(top->toolTip(), QString());
+
+    // One is named, there and then.
+    select({ "1.0.4" });
+    colourTowers("1.0.4", "Blue");
+    QTRY_VERIFY2(said().startsWith("Also changed 1.0.5. Or type: "), qPrintable(said()));
+    // None: not a word of it, nor its mouseover.
+    select({ "1.0.5" });
+    colourTowers("1.0.5", "Red");
+    QTRY_VERIFY2(said().startsWith("Or type: "), qPrintable(said()));
+    QCOMPARE(row->toolTip(), QString());
+    // A cue made is new, not changed.
+    m_st->addCueNumbered(m_list, "1.0.6", QString());
+    QCoreApplication::processEvents();
+    QVERIFY2(!said().contains("hanged"), qPrintable(said()));
+}
+
+void TypeOrClick_Test::theCountGoesByItself()
+{
+    const QLabel *message = find<QLabel>("stCommandMessage");
+    auto change = [this]() {
+        select({ "1.0.2" });
+        colourTowers("1.0.2", "Red");
+        QCoreApplication::processEvents();
+        QVERIFY(m_st->undoShared());                // no line of its own says that
+    };
+    change();
+    QTRY_COMPARE(said(), QString("Also changed 3 other cues"));
+    QCOMPARE(m_view->typedLine(), QString());
+    // Its few seconds are the errors', here made short.
+    int timers = 0;
+    for (QTimer *t : m_view->findChildren<QTimer *>(Qt::FindDirectChildrenOnly))
+        if (t->isActive() && t->interval() == 8000)
+        {
+            t->start(20);
+            ++timers;
+        }
+    QCOMPARE(timers, 1);
+    QTRY_COMPARE(said(), QString());
+    QVERIFY(message->sizeHint().isEmpty());             // and its row with it
+
+    // Or with the next cue picked.
+    change();
+    QTRY_COMPARE(said(), QString("Also changed 3 other cues"));
+    select({ "1.0.4" });
+    QCOMPARE(said(), QString());
+
+    // With no cue selected there is no other one.
+    change();
+    QCoreApplication::processEvents();
+    m_view->tree()->setCurrentItem(row(m_view->tree(), ShowTreeView::ListNode, m_list));
+    QVERIFY(m_st->redoShared());
+    QTRY_COMPARE(said(), QString("Changed 3 cues"));
+}
+
+void TypeOrClick_Test::aTypedLinesAnswerHasTheCountToo()
+{
+    select({ "1.0.2" });
+    QVERIFY(m_view->runCommand("Towers colour Red"));
+    const QString answer = said();
+    QVERIFY2(!answer.isEmpty() && !answer.contains("hanged"), qPrintable(answer));
+    QTRY_COMPARE(said(), answer + " · Also changed 3 other cues");
+    // An answer stays, and is the next line's to clear.
+    m_view->runCommand("ls");
+    QCoreApplication::processEvents();
+    QVERIFY2(!said().contains("Also changed"), qPrintable(said()));
+    // The cues a line names are its own, not others: 1.0.3 is set, 1.0.4 and
+    // 1.0.5 track it.
+    QVERIFY(m_view->runCommand("cue 1.0.2 thru 1.0.3 Towers colour Blue"));
+    QTRY_VERIFY2(said().endsWith("it tracks on into 1.0.4 · Also changed 2 other cues"), qPrintable(said()));
+    // One other, that the answer names itself.
+    QVERIFY(m_view->runCommand("cue 1.0.3 thru 1.0.4 Towers colour Red"));
+    QCoreApplication::processEvents();
+    QVERIFY2(said().endsWith("it tracks on into 1.0.5"), qPrintable(said()));
+}
+
+void TypeOrClick_Test::theCountIsNeverOverAQuestion()
+{
+    select({ "1.0.2" });
+    colourTowers("1.0.2", "Red");
+    QTRY_VERIFY(said().contains("Also changed 3"));
+    Target cyc;
+    cyc.groups << m_cyc;
+    m_st->setTargetLook(cue("1.0.4"), cyc, m_st->lookForPalette(m_blue));
+    m_view->runCommand("copy 1.0.2 to 1.0.4");
+    QVERIFY2(m_view->isCommandAsking(), qPrintable(said()));
+    const QString question = said();
+    QVERIFY(m_st->undoShared());
+    QCoreApplication::processEvents();
+    QCOMPARE(said(), question);
+    colourTowers("1.0.2", "Red");
+    QCoreApplication::processEvents();
+    QCOMPARE(said(), question);
 }
 
 void TypeOrClick_Test::nothingWithTheCommandLineHidden()

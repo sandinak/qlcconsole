@@ -115,13 +115,15 @@ right-click on a Mac trackpad, click with two fingers.
     column**. The swatches are stage colours, named as crews name them (Flesh,
     Congo Blue, Bastard Amber, Straw, Blacklight for UV): hover a swatch
     for its name, and a line under the picker names the colour you are on.
-    - *You should see:* the top bar reads **Changed: 1.0.2 Chorus, 1.0.2.5
-      Flash, 1.0.3 Scream**, and the steps and the cyc turn violet
-      together. Magenta itself hasn't changed.
+    - *You should see:* the steps and the cyc turn violet together, and the
+      row over the command line says **Also changed 2 other cues**: hold the
+      mouse on it, and it is the flash and the scream. Magenta itself hasn't
+      changed.
 
 ![One change in the Look Editor](../../images/lesson-2-2/look-editor.png)
 
-   **(1)** Used by, **(2)** the colour, and **(3)** every cue it changed.
+   **(1)** Used by, **(2)** the colour, and **(3)** how many other cues it
+   changed.
 
 ![The chorus after the note](../../images/lesson-2-2/rig-chorus-violet.png)
 

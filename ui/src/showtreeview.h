@@ -1129,7 +1129,7 @@ public:
     bool isCommandLineVisible() const;
     /** By the command line: "<did>. Or type: <line>", the line a link that
      *  puts it there. Empty: nothing. */
-    void showTyped(const QString &line, const QString &did = QString());
+    bool showTyped(const QString &line, const QString &did = QString());
     /** The line showTyped() shows now; empty: none. */
     QString typedLine() const { return m_typedLine; }
     /** Run a command as if typed and Enter pressed: true when it ran. */
@@ -2201,7 +2201,9 @@ private:
     ShowTreeCommand::Context m_asGroupContext;
     quint64 m_asGroupStep = 0;
     QLabel *m_commandMsg = nullptr;
-    /** A command error stands until the next selection, command or this timer (F12). */
+    /** What stands there goes with the next selection, command or this timer
+     *  (F12): a command's error, or what an edit reached with nothing else to
+     *  say (sayEdit()). */
     bool m_commandMsgError = false;
     /** Lines pasted: a ↵ for each end of line, and how many there are. */
     void countLines(const QString &text);
@@ -2220,6 +2222,19 @@ private:
      *  that would have made it stands by the command line ("Or type: skip
      *  1.0.5 thru 1.0.8", a link that puts it in), while the line is open. */
     void noteEdit(const QList<ShowTree::Production> &before);
+    /** The other cues an edit reached (they track from it, include it or use
+     *  its palette) are a count in the same row, "Also changed 22 other
+     *  cues", and their names on its mouseover: before the line that would
+     *  have made it, at the end of a typed line's answer, or by itself for a
+     *  few seconds. Never over what waits for an answer. */
+    void noteReached();
+    void saySoon();
+    void sayEdit();
+    /** Those words for what was reached since the last time, "" for nothing;
+     *  the names go in @a names. */
+    QString reachedWords(QStringList *names);
+    /** The row has a question, an offer or a proposal in it. */
+    bool isCommandRowTaken() const;
     /** Drop it: the tree changed again, or a line was run. */
     void clearTyped();
     /** The line for the edit just made, where the tree doesn't say it: a
@@ -2233,6 +2248,11 @@ private:
     bool m_inCommand = false;
     QString m_typedLine;
     QString m_typedText;                    //!< as it stands there
+    QList<ShowTree::Production> m_reachedFrom;  //!< the tree the last time it was said
+    QList<quint32> m_reached;               //!< what plays something else since
+    QString m_reachedText;                  //!< as it stands there: the mouseover is its
+    bool m_reachedByLine = false;           //!< a typed line's, which has its own answer
+    bool m_sayPending = false;
     QTextBrowser *m_commandHelp = nullptr;
     QToolButton *m_commandHelpButton = nullptr;
     ShowTreeCommand *m_commander = nullptr;

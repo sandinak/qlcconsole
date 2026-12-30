@@ -67,9 +67,10 @@ is changed only in the tree: elsewhere it is locked. See
   At its right end, by the show controls, is **MIB**, the show's auto
   move-in-black (see [Move in black](#move-in-black)); a narrow window
   folds the buttons into **»**, never MIB.
-  On the right is status: while you drag, what the drop will do; after an
-  edit, which cues it changed (*"Changed: 1.0.1 Verse, 1.0.2 Out"*). What
-  the rig shows is not here: the **stage chip in the footer** says it, such
+  On the right is what the drop will do while you drag, and why something
+  didn't happen. How many other cues an edit reached is said [by the command
+  line](#how-far-an-edit-went), and what the rig shows by the **stage chip in
+  the footer**, such
   as *"Stage: 1.0.1 Verse (Show Tree)"* (see
   [Seeing it on the rig](#seeing-it-on-the-rig)).
 - **The programmer strip.** A row under the toolbar, the same widget as
@@ -1585,9 +1586,14 @@ Each cue has a **mode** too, set on its page or by typing it:
   - what a release leaves *dark*;
   - *nothing* when the next cue is a Block cue.
 
-After every change the top right names the cues it changed (*"Changed:
-…"*). That is the edited cue, the cues after it that track from it (up to a
-Block cue), and every cue that includes one of those.
+<a id="how-far-an-edit-went"></a>**How far an edit went.** When a change
+reaches cues you didn't edit, the row over the command line says how many:
+*Also changed 22 other cues*; one is named, *Also changed 1.0.2 Chorus*. Its
+mouseover lists them. They are the cues after it that track from it (up to a
+Block cue), the cues that include it, and for a palette every cue that uses
+it. A typed command has it at the end of its answer. With nothing else to say
+the row goes after a few seconds, and a change that stays in its own cue says
+nothing.
 
 **Fades and what plays next.** A cue's **Fades** (**In** and **Out**) and
 **Next cue plays on** are on its **Edit** tab. **GO** (the default): the next
@@ -3024,6 +3030,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   right-click menu and the line says *Or type: skip 1.0.5 thru 1.0.7*; drag a
   cue, set a fade on its page or drop a palette on a layer, and it says the
   words for that. Click them to put them in the line, to run again or change.
+  Before them is [how far the edit went](#how-far-an-edit-went), when other
+  cues changed with it.
   It says nothing when no single line does all of it, and nothing about what
   you typed yourself.
 - **Click what you'd type next.** While a command is half typed, a click

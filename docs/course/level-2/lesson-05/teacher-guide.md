@@ -180,8 +180,8 @@ Every step of the handout is run by the course test (`ui/test/courseshow`,
 `levelTwoWithTheMouse`, `lessonTwoFiveExtension`) on the real app,
 offscreen: the drops and their hints, the Riser Line drop, the rows under
 Position (Aim Riser Line, the order strip, the plan view, *Spread: +5 —
-the Aim look's*), the grey row's **Spread ⋯ → −5** and **Changed: 1.0.8
-Button**, the Fade in typed, and what the spots send: their pan and tilt
+the Aim look's*), the grey row's **Spread ⋯ → −5**, which stays in
+**1.0.8 Button**, the Fade in typed, and what the spots send: their pan and tilt
 before the aim, on the fan and crossed; their colour wheel and colour
 ring moving from White's slots to Red's. The extension (Spread 0, Pairs)
 is checked the same way.

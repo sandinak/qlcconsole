@@ -59,6 +59,11 @@ private slots:
     void itGoesWithTheNextChange();
     void nothingWithTheCommandLineHidden();
 
+    void anEditSaysHowManyOthersItReached();
+    void theCountGoesByItself();
+    void aTypedLinesAnswerHasTheCountToo();
+    void theCountIsNeverOverAQuestion();
+
     void aClickGoesIntoAHalfTypedLine();
     void withNothingTypedAClickSelects();
     void clickAgainTakesItsPlace();
@@ -100,6 +105,8 @@ private:
     QString fadeIns(const QStringList &numbers) const;
     /** What the command line says, without its link. */
     QString said() const;
+    /** Towers take palette @a colour in cue @a number, as a drop does it. */
+    void colourTowers(const QString &number, const QString &colour);
 
     Doc *m_doc = nullptr;
     ShowTreeController *m_st = nullptr;

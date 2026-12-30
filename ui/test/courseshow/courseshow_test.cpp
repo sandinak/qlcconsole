@@ -587,6 +587,23 @@ bool pickDockedColour(ShowTreeView *view, const QColor &c)
     return !view->dockedPickerOpen();
 }
 
+/* The row over the command line, without its link: "Also changed 2 other
+   cues. Or type: ..." -- and the cues it means, on its mouseover. */
+QLabel *answerOf(ShowTreeView *view)
+{
+    return stFind<QLabel>(view, "stCommandMessage");
+}
+
+bool alsoChanged(ShowTreeView *view, const QString &what, const QStringList &names)
+{
+    return waitUntil([view, what, names]() {
+        QTextDocument said;
+        said.setHtml(answerOf(view)->text());
+        return said.toPlainText().section(QStringLiteral(". Or type"), 0, 0) == what
+               && answerOf(view)->toolTip().contains(names.join(QLatin1Char('\n')) + QStringLiteral("\n\n"));
+    });
+}
+
 QLabel *hintOf(ShowTreeView *view)
 {
     return stFind<QLabel>(view, "stDropHint");
@@ -1520,7 +1537,7 @@ static bool lessonTwoByMouse(Doc *doc, ShowTreeView *view)
 
     // Step 3: Colour ⋯ → Set to → Lavender. The chorus changes too (it tracks).
     LESSON_STEP(rowMenu(view, KeyColour, "Set to", "Lavender"), "Set to Lavender");
-    qInfo().noquote() << "[L2] after Set to:" << hint->text() << "|" << rowText(view, KeyColour);
+    LESSON_STEP(alsoChanged(view, "Also changed 1.0.2 Chorus", { "1.0.2 Chorus" }), answerOf(view)->text());
     LESSON_STEP(rowText(view, KeyColour).startsWith("Lavender"), rowText(view, KeyColour));
 
     // Step 4: Dimmer ⋯ → Level… 40.
@@ -1633,6 +1650,7 @@ static bool lessonThreeByMouse(Doc *doc, ShowTreeView *view, const QString &shot
         const QString said = dropTargetOnRow(doc, view, "AT-W-ALL", "Center");
         qInfo().noquote() << "[L3] drop Center:" << said << "| after:" << hint->text();
         LESSON_STEP(said.startsWith(QStringLiteral("Aim at Center → layer AT-W-ALL in 1.0.1 Verse")), said);
+        LESSON_STEP(alsoChanged(view, "Also changed 2 other cues", { "1.0.2 Chorus", "1.0.3 Scream" }), answerOf(view)->text());
     }
     settle(300);
     qInfo() << "[L3] aimed AT wash pan/tilt" << panTilt(doc, "SR AT Wash 1") << panTilt(doc, "SL AT Wash 1");
@@ -3811,8 +3829,7 @@ void CourseShow_Test::lessonPictures()
         QTreeWidgetItem *blue = showLibraryRow(view->library(), "Blue");
         QRect r = view->library()->visualItemRect(blue);
         f.callouts << markRect(view->library()->viewport(), r, m_app, 1)
-                   << markRect(rows->viewport(), rowRect("TrussC-RGB"), m_app, 2)
-                   << mark(hint, 3);
+                   << markRect(rows->viewport(), rowRect("TrussC-RGB"), m_app, 2);
         QVERIFY2(shoot(f, dir, "drop-palettes"), qPrintable(s_shotWhy));
     }
 
@@ -3955,7 +3972,7 @@ void CourseShow_Test::lessonPictures()
             f.callouts << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyColour)), m_app, 1, HelpShots::Right)
                        << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), m_app, 2, HelpShots::Left)
                        << mark(stFind<QLabel>(v, QStringLiteral("stReuse:%1").arg(KeyDimmer)), 3, HelpShots::Above)
-                       << mark(hintOf(v), 4);
+                       << markWords(answerOf(v), m_app, 4, HelpShots::Right);
             QVERIFY2(shoot(f, d, "make-reusable"), qPrintable(s_shotWhy));
         }
         dc->resetModified();
@@ -4672,8 +4689,8 @@ static bool lessonTwoOneByMouse(Doc *doc, ShowTreeView *view, const QString &sho
     qInfo().noquote() << "[2.1] release box:" << release->text();
     release->click();
     settle(100);
-    qInfo().noquote() << "[2.1] after Release:" << hintOf(view)->text() << "| verse" << cueCounts(view, "1.0.1")
-                      << "| chorus" << cueCounts(view, "1.0.2");
+    qInfo().noquote() << "[2.1] after Release: verse" << cueCounts(view, "1.0.1") << "| chorus" << cueCounts(view, "1.0.2");
+    LESSON_STEP(alsoChanged(view, "Also changed 2 other cues", { "1.0.2 Chorus", "1.0.3 Scream" }), answerOf(view)->text());
     LESSON_STEP(cueCounts(view, "1.0.1") == QStringLiteral("S1 T2 R1 M-"), cueCounts(view, "1.0.1"));
     LESSON_STEP(cueCounts(view, "1.0.2") == QStringLiteral("S1 T3 R0 M-"), cueCounts(view, "1.0.2"));
     LESSON_STEP(view->selectNode(cueNumbered(doc, "1.0.1")), "select 1.0.1");
@@ -4704,7 +4721,8 @@ static bool lessonTwoOneByMouse(Doc *doc, ShowTreeView *view, const QString &sho
     LESSON_STEP(setCueMode(view, "Cue-only"), "Mode Cue-only");
     LESSON_STEP(st->cue(view->currentCueId())->mode == CueMode::CueOnly, "not cue-only");
     LESSON_STEP(cueCounts(view, "1.0.2.5").endsWith(QStringLiteral("MC")), cueCounts(view, "1.0.2.5"));
-    qInfo().noquote() << "[2.1] flash next receives:" << nextReceives(view) << "| hint" << hintOf(view)->text();
+    qInfo().noquote() << "[2.1] flash next receives:" << nextReceives(view);
+    LESSON_STEP(alsoChanged(view, "Also changed 1.0.3 Scream", { "1.0.3 Scream" }), answerOf(view)->text());
     LESSON_STEP(nextReceives(view).startsWith(QStringLiteral("what this cue started from (it is cue-only)")),
                 nextReceives(view));
     rig(QStringLiteral("rig-flash"));
@@ -4901,14 +4919,13 @@ static bool lessonTwoTwoByMouse(Doc *doc, ShowTreeView *view, const QString &sho
         LESSON_STEP(colour->currentColor() == QColor(0xaa, 0x00, 0xff), colour->currentColor().name());
     }
     qInfo().noquote() << "[2.2] after the pick: name" << copy->name() << "| value" << copy->values()
-                      << "| Look Editor name" << view->findChild<QLineEdit *>(QStringLiteral("lookName"))->text()
-                      << "| hint" << hintOf(view)->text();
+                      << "| Look Editor name" << view->findChild<QLineEdit *>(QStringLiteral("lookName"))->text();
     LESSON_STEP(waitUntil([doc]() { return sends(doc, "US Step 1") == QByteArray("\xaa\x00\xff", 3)
                                            && sends(doc, "SR Truss Cyc 1") == QByteArray("\xaa\x00\xff", 3); }),
                 QString::fromLatin1(sends(doc, "US Step 1").toHex(' ')));
-    LESSON_STEP(hintOf(view)->text() == QStringLiteral("Changed: 1.0.2 Chorus, 1.0.2.5 Flash, 1.0.3 Scream"),
-                hintOf(view)->text());
-    LESSON_STEP(ui(QStringLiteral("look-editor"), { mark(used, 1), mark(colour, 2), mark(hintOf(view), 3) }),
+    LESSON_STEP(alsoChanged(view, "Also changed 2 other cues", { "1.0.2.5 Flash", "1.0.3 Scream" }), answerOf(view)->text());
+    LESSON_STEP(ui(QStringLiteral("look-editor"), { mark(used, 1), mark(colour, 2),
+                                                    markWords(answerOf(view), app, 3, HelpShots::Right) }),
                 "Look Editor shot");
     // Magenta itself is as it was.
     LESSON_STEP(magenta->name() == QStringLiteral("Magenta"), magenta->name());
@@ -5432,8 +5449,8 @@ static bool lessonTwoFiveByMouse(Doc *doc, ShowTreeView *view, const QString &sh
     qInfo().noquote() << "[2.5] grey Spread:" << rowText(view, KeySpread);
     LESSON_STEP(rowMenu(view, KeySpread, "-5"), "Spread -5");
     settle(200);
-    qInfo().noquote() << "[2.5] after -5: kind" << int(view->currentKind()) << "| Spread" << rowText(view, KeySpread)
-                      << "| hint" << hintOf(view)->text();
+    qInfo().noquote() << "[2.5] after -5: kind" << int(view->currentKind()) << "| Spread" << rowText(view, KeySpread);
+    LESSON_STEP(!answerOf(view)->text().contains("Also changed"), answerOf(view)->text());
     if (!shots.isEmpty())
     {
         // The plan at Spread -5: each beam's line to its point, crossing.
