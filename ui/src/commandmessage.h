@@ -20,6 +20,7 @@
 #ifndef COMMANDMESSAGE_H
 #define COMMANDMESSAGE_H
 
+#include <QColor>
 #include <QLabel>
 
 #include "qlcui_export.h"
@@ -45,6 +46,29 @@ public:
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
     int heightForWidth(int width) const override;
+
+    /** What is said there went wrong (it is set in red). */
+    bool isError() const;
+    /** In the terminal: under the line it answers, set in from it, in the
+     *  terminal's colours, and a mark beside an error, which is not told by its
+     *  colour alone. Off: a row over the line. */
+    void setInTerminal(bool on, const QColor &said = QColor(), const QColor &error = QColor());
+    /** How far an answer is set in: two characters of @a font. */
+    static int indent(const QFont &font);
+    static QString errorMark();
+
+protected:
+    void changeEvent(QEvent *ev) override;
+    void paintEvent(QPaintEvent *ev) override;
+
+private:
+    /** Whoever says something sets red or the page's own colour: here they are
+     *  the terminal's. */
+    void colour();
+
+    bool m_inTerminal = false;
+    QColor m_said;
+    QColor m_error;
 };
 
 /** @} */

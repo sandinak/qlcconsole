@@ -103,7 +103,10 @@ How the window looks.
   the stage or only in the rig views.
 - **Command Line**: a terminal's keys for editing what you type there:
   **Emacs keys**, **vi keys**, or both at once
-  ([Editing the line](show-tree.md#editing-the-line)).
+  ([Editing the line](show-tree.md#editing-the-line)). Then what the prompt
+  shows (the last part of the path, or all of it), and how many lines the
+  terminal opens to, and in which colours
+  ([The line as a terminal](show-tree.md#the-line-as-a-terminal)).
 - **Locate Flash**: the colour, brightness and number of flashes when you
   ask where a light is.
 - **Effect script editor** (Advanced): the app's own, or your computer's

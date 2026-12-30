@@ -30,6 +30,7 @@
 #include "showtreecontroller.h"
 #include "commandclicks.h"
 #include "commandprompt.h"
+#include "commandterminal.h"
 #include "fixturegroup.h"
 #include "showtreeview.h"
 #include "showlevel.h"
@@ -54,6 +55,7 @@ void CommandPrompt_Test::initTestCase()
 void CommandPrompt_Test::init()
 {
     ShowLevel::instance()->resetForShow();
+    CommandTerminal::setWholePrompt(true);      // its last part alone: commandterminal_test's
     m_doc = new Doc(this);
     for (const char *name : { "Towers", "Cyc" })
     {
@@ -101,6 +103,7 @@ void CommandPrompt_Test::cleanup()
 {
     delete m_view;
     delete m_doc;
+    CommandTerminal::setWholePrompt(false);
     ShowLevel::instance()->resetForShow();
 }
 
@@ -359,6 +362,7 @@ void CommandPrompt_Test::theLineKeepsItsRoom()
     QWidget bar;
     bar.resize(1200, 40);
     CommandPrompt *prompt = new CommandPrompt(&bar);
+    prompt->setWhole(true);
     prompt->setPath({ "Fall", "Set 1", "Smooth Criminal" });
     bar.show();
     QVERIFY(QTest::qWaitForWindowExposed(&bar));
