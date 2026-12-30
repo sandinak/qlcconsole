@@ -41,6 +41,9 @@
 #include "efx.h"
 #include "showtreecontroller.h"
 #include "controlmap.h"
+#include "hitbuttons.h"
+#include "inputoutputmap.h"
+#include "universe.h"
 #include "programmercontroller.h"
 #include "powerdistribution.h"
 #include "monitorproperties.h"
@@ -1076,6 +1079,8 @@ void ShowReview_Test::fx07()
     s->addPalette(fx->id());
     m_doc->addFunction(s);
     QVERIFY(fires("FX-07"));                // no script chosen
+    QCOMPARE(findings("FX-07").first().jump, QStringLiteral("palette"));    // the look, never a light of its number
+    QVERIFY(m_doc->palette(findings("FX-07").first().jumpData.first().toUInt()) != nullptr);
     QCOMPARE(findings("FX-07").first().severity, ReviewFinding::Blocker);
     QVERIFY(m_doc->showReview()->designEffectProblems(m_doc).contains(fx->id()));
 }
@@ -2273,6 +2278,9 @@ void ShowReview_Test::pat05()
     const ReviewFinding f = findings("PAT-05").first();
     QCOMPARE(f.severity, ReviewFinding::Blocker);
     QVERIFY(f.message.contains("Lincoln HS") && f.message.contains("Par 1"));
+    // Its place is the venue it names: a venue's name is no light's id.
+    QCOMPARE(f.jump, QStringLiteral("venue"));
+    QCOMPARE(f.jumpData, QVariantList() << venue);
     QVERIFY(m_doc->unpatchFixture(a->id()));
     QVERIFY(quiet("PAT-05"));               // no longer patched: no clash
 }
@@ -2371,6 +2379,10 @@ void ShowReview_Test::file03()
     const ReviewFinding f = findings("FILE-03").first();
     QCOMPARE(f.severity, ReviewFinding::Warning);
     QVERIFY(f.message.contains("altered"));
+    // Nothing on this computer mends it, and nothing to open says so.
+    QVERIFY(f.jump.isEmpty());
+    QCOMPARE(f.fixKind, ReviewFinding::Manual);
+    QVERIFY2(f.howToFix.contains("save the show there"), qPrintable(f.howToFix));
 }
 
 /****************************************************************************
@@ -2477,16 +2489,79 @@ void ShowReview_Test::vc03()
 {
     ShowTreeController *st = m_doc->showTree();
     const quint32 pid = st->addProduction("Show");
+    // Show 1 to 4 are on the game controller; the fifth has no button there.
+    for (int i = 1; i <= 4; ++i)
+        QVERIFY(st->addLook(pid, QStringLiteral("On the pad %1").arg(i)) != 0xFFFFFFFFu);
     const quint32 hit = st->addLook(pid, "Confetti");
     QVERIFY(hit != 0xFFFFFFFFu);
+    QCOMPARE(st->hitButtonJob(hit), HitButtons::showHit(5));
     QVERIFY(quiet("VC-03"));                // no Virtual Console to ask: stays quiet
     console(QString());
     QVERIFY(fires("VC-03"));                // on no button
-    QVERIFY(findings("VC-03").first().message.contains("Confetti"));
+    QCOMPARE(findings("VC-03").count(), 1);
+    const QString said = findings("VC-03").first().message;
+    QVERIFY2(said.contains("Confetti") && said.contains("Only the Run tab plays it"), qPrintable(said));
     console(button(1, "Confetti", "4294967295", QString(), QString(), "Toggle",
                    QString()).replace("<Function ID=\"4294967295\"/>",
                                       QStringLiteral("<Function ID=\"4294967295\" Hit=\"%1\"/>").arg(hit)));
     QVERIFY(quiet("VC-03"));                // a button fires it
+}
+
+void ShowReview_Test::vc03KnowsTheHitButtons()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 pid = st->addProduction("Show");
+    const quint32 lid = st->addCueList(pid, "Main");
+    const quint32 cue = st->addCue(lid, -1, "Chorus");
+    QList<quint32> hits;
+    for (int i = 1; i <= 5; ++i)
+    {
+        hits << st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("Stab %1").arg(i));
+        QVERIFY(hits.last() != ShowTree::invalidId());
+        QCOMPARE(st->hitButtonJob(hits.last()), HitButtons::cueHit(i));
+    }
+    console(QString());
+    // H1 to H4 are A, B, X, Y of the game controller, in every show.
+    QList<ReviewFinding> found = findings("VC-03");
+    QCOMPARE(found.count(), 1);
+    QVERIFY2(found.first().message.contains("H5 Stab 5"), qPrintable(found.first().message));
+    // Sub GO goes through a cue's hits with its sub-cues.
+    QVERIFY2(found.first().message.contains("Only the Run tab and Sub GO play it"), qPrintable(found.first().message));
+    QCOMPARE(found.first().jumpData, QVariantList() << hits.last());
+
+    // A board of this show with an H5 key: that fires it, plugged in or not.
+    QString board;
+    for (const HitButtons::Button &b : HitButtons::buttons())
+        if (b.job == HitButtons::cueHit(5) && b.board != HitButtons::padBoard())
+            board = b.board;
+    QVERIFY(!board.isEmpty());
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (iom->universesCount() == 0)
+        QVERIFY(iom->addUniverse());
+    Universe::OfflinePatch kept;
+    kept.tag = Universe::InputPatchTag;
+    kept.plugin = QStringLiteral("MIDI");
+    kept.uid = QStringLiteral("Board at the desk");
+    kept.profile = board;
+    iom->universes().first()->addOfflinePatch(kept);
+    QCOMPARE(iom->boardProfileName(0), board);
+    QVERIFY(quiet("VC-03"));
+    // Kept for busking it fires no hits; its key given another job, not this one.
+    m_doc->hitButtons()->setBusking(board, true);
+    QVERIFY(fires("VC-03"));
+    m_doc->hitButtons()->setBusking(board, false);
+    const quint32 control = m_doc->hitButtons()->buttonFor(board, HitButtons::cueHit(5))->control;
+    m_doc->hitButtons()->setJob(board, control, HitButtons::Nothing);
+    QVERIFY(fires("VC-03"));
+    m_doc->hitButtons()->backToDefault(board);
+    QVERIFY(quiet("VC-03"));
+
+    // The command line has no inputs loaded: the boards the file names.
+    ShowReview::Options cli;
+    cli.outputsLoaded = false;
+    QVERIFY(fires("VC-03", cli));
+    cli.boards << board;
+    QVERIFY(quiet("VC-03", cli));
 }
 
 void ShowReview_Test::vc04()
@@ -2818,6 +2893,8 @@ void ShowReview_Test::cue15()
     QCOMPARE(f.severity, ReviewFinding::Note);
     // GO plays Chorus itself (0.7), so both wait for Sub GO.
     QVERIFY2(f.message.contains("Chorus") && f.message.contains("2 sub-cue"), qPrintable(f.message));
+    // The Run tab and a show board have a Sub GO of their own: it says so.
+    QVERIFY2(f.message.contains("Run tab") && !f.message.contains("only way"), qPrintable(f.message));
     // A Cue Runner shows Sub GO unless it is turned off.
     console(QStringLiteral("<CueRunner Caption=\"Main GO\" ID=\"1\"/>"));
     QVERIFY(quiet("CUE-15"));
@@ -2920,8 +2997,13 @@ void ShowReview_Test::cue18()
     QCOMPARE(f.severity, ReviewFinding::Note);
     QVERIFY2(f.message.contains("Back Wash") && f.message.contains("One") && f.message.contains("Two"),
              qPrintable(f.message));
-    QCOMPARE(f.jump, QString("sharefades"));
-    QVERIFY(st->shareReusableFades(f.jumpData.first().toUInt()));
+    // It changes how a cue plays: the row goes to the first use, only Fix fixes.
+    QCOMPARE(f.jump, QString("cue"));
+    QCOMPARE(f.jumpData, QVariantList() << c1 << rid);
+    QCOMPARE(f.fixKind, ReviewFinding::OneClick);
+    QVERIFY(ShowReview::changesHowItPlays("CUE-18") && ShowReview::fixesAlone("CUE-18"));
+    QVERIFY(!ShowReview::isSafetyFix("CUE-18"));
+    QVERIFY(st->shareReusableFades(f.jumpData.last().toUInt()));
     QVERIFY(quiet("CUE-18"));
 }
 
@@ -3259,6 +3341,66 @@ void ShowReview_Test::fingerprintsAreStable()
     QVERIFY(loadShow(&two, xml));
     QVERIFY(!prints(&one).isEmpty());
     QCOMPARE(prints(&one), prints(&two));
+}
+
+void ShowReview_Test::aFooterEntryIsAnsweredByItsFindings()
+{
+    ShowReview *sr = m_doc->showReview();
+    // As the footer lists them (AppUtil): a line each, and the name it is.
+    const QString key("fixtures.duplicates");
+    const QStringList items { "Par 1 — 2 fixture(s)", "Spot — 2 fixture(s)" };
+    const QVariantList data { QStringLiteral("Par 1"), QStringLiteral("Spot") };
+    const QStringList one = items.mid(0, 1);
+    const QVariantList oneData = data.mid(0, 1);
+    QVERIFY(par("Par 1", 0) != nullptr && par("Par 1", 10) != nullptr);
+    Fixture *spot = par("Spot", 20);
+    QVERIFY(spot != nullptr && par("Spot", 30) != nullptr);
+    const QList<ReviewFinding> f = findings("FIX-14");
+    QCOMPARE(f.count(), 2);
+    QVERIFY(!sr->footerAccepted(key, items, data));
+
+    QVERIFY(sr->accept(f.at(0), "Both called Par 1 on the plot", "Ava"));
+    QVERIFY(sr->footerAccepted(key, one, oneData));
+    QVERIFY(!sr->footerAccepted(key, items, data));         // Spot still counts
+    QVERIFY(sr->accept(f.at(1), "And these", "Ava"));
+    QVERIFY(sr->footerAccepted(key, items, data));
+    // Something else listed with them, nothing listed, or an entry of the show as it runs.
+    QVERIFY(!sr->footerAccepted(key, QStringList(items) << "Wash — 2 fixture(s)", QVariantList(data) << "Wash"));
+    QVERIFY(!sr->footerAccepted(key, QStringList(), QVariantList()));
+    QVERIFY(!sr->footerAccepted("output.dangling", items, data));
+    QVERIFY(!sr->footerAccepted("fixtures.unpatched", items, data));
+
+    // A third Spot: what was answered is not what it is now.
+    QVERIFY(par("Spot", 40) != nullptr);
+    sr->run();
+    QVERIFY(!sr->footerAccepted(key, items, data));
+    QVERIFY(sr->footerAccepted(key, one, oneData));
+    // Reopened, it counts again; the check off for this show answers them all.
+    QVERIFY(sr->reopen(findings("FIX-14").at(0)));
+    QVERIFY(!sr->footerAccepted(key, one, oneData));
+    QVERIFY(sr->turnOff("FIX-14", "Names don't matter in this rig", "Ava"));
+    QVERIFY(sr->footerAccepted(key, items, data));
+    sr->reset();
+    QVERIFY(!sr->footerAccepted(key, items, data));
+}
+
+void ShowReview_Test::aFixThatChangesHowACuePlaysIsAskedFor()
+{
+    // Whatever Fix All Safe leaves out is a safety check's, or says it changes a cue.
+    for (const ShowReview::Check &c : ShowReview::catalog())
+        QCOMPARE(ShowReview::fixesAlone(c.id), ShowReview::isSafetyFix(c.id) || ShowReview::changesHowItPlays(c.id));
+    QVERIFY(ShowReview::changesHowItPlays("CUE-18"));
+    QVERIFY(!ShowReview::changesHowItPlays("PAT-01"));
+    // No how-to names a place the app hasn't got.
+    for (const ShowReview::Check &c : ShowReview::catalog())
+    {
+        ReviewFinding f;
+        f.check = c.id;
+        f.jump = QStringLiteral("fixtures");
+        const QString text = ShowReview::howToFix(f, m_doc);
+        for (const char *gone : { "board map", "on the board", "in Rig Overview", "(Share Fades)" })
+            QVERIFY2(!text.contains(QLatin1String(gone)), qPrintable(c.id + QStringLiteral(": ") + text));
+    }
 }
 
 void ShowReview_Test::footerFoldsUnderCatalogIds()

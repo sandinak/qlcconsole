@@ -33,6 +33,9 @@ private slots:
     /** Every universe reaching its node: no output (red, Open Connections),
      *  an output (green), a node not answering (red, the entry's own fix) */
     void outputsReachTheirNodes();
+    /** A universe with no output, marked Not a Problem in Show Review: the
+     *  line is green and says so; reopened, it is red again */
+    void anAnsweredUniverseIsReady();
     /** Show Review: a blocker is red and Open Show Review goes to it; none
      *  is green */
     void showReviewBlockers();

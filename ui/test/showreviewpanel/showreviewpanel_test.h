@@ -74,6 +74,13 @@ private slots:
     void fixAllSafeNeverTouchesAHazard();
     void goThereSelectsAndRowMenuOffersTheFix();
     void fixAllSafeSkipsTheRest();
+    /** CUE-18: its Fix gives every use the first one's fades and says so;
+     *  a double-click, Return and Show Me only go to the first use, and
+     *  Fix All Safe leaves it alone */
+    void fadesOfAReusableChangeOnlyOnFix();
+    /** A status fix is named for what it does, not Go There; one with no
+     *  action here opens the tab, never a light of that number */
+    void aFixIsNamedForWhatItDoes();
     void screenshots();
     void aKindIsOneWarningWithItsLightsInside();
     void fixShots();

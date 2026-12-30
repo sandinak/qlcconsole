@@ -673,8 +673,8 @@ QByteArray WebAccessRun::stateJson() const
     QJsonArray status;
     for (const ShowStatus::Entry &e : ShowStatus::instance()->allEntries())
     {
-        if (e.severity == ShowStatus::Ok)
-            continue;
+        if (!ShowStatus::instance()->counts(e))
+            continue;               // a note, or marked Not a Problem
         QJsonObject so;
         so[QStringLiteral("level")] = e.severity == ShowStatus::Error ? QStringLiteral("error") : QStringLiteral("warning");
         so[QStringLiteral("text")] = e.summary;

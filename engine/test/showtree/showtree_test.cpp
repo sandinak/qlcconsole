@@ -14375,8 +14375,10 @@ void ShowTree_Test::ownFadesAreReviewedAndShared()
     QVERIFY2(f.message.contains("Wash") && f.message.contains("One") && f.message.contains("Two"),
              qPrintable(f.message));
     QCOMPARE(f.targets.count(), 2);
-    QCOMPARE(f.jump, QString("sharefades"));
-    QCOMPARE(f.jumpData, QVariantList() << rid);
+    // Its place is the first use's cue; the change is the row's Fix alone.
+    QCOMPARE(f.jump, QString("cue"));
+    QCOMPARE(f.jumpData, QVariantList() << c1 << rid);
+    QCOMPARE(f.fixKind, ReviewFinding::OneClick);
 
     // Fix: every use takes the first use's, one undo step.
     QVERIFY(st->shareReusableFades(rid));

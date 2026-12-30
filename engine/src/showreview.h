@@ -184,6 +184,8 @@ public:
         QSet<quint32> universesWithOutput;
         /** The same for inputs (an input patch, or a controller slot). */
         QSet<quint32> universesWithInput;
+        /** ...and the boards on them: each input's profile, as the file says. */
+        QStringList boards;
         /** Keep the result as lastResult() and emit reviewed(). False: a
          *  question asked of the checks (the command line, AI Assist) that
          *  leaves the panel's and the footer's result as it was. */
@@ -213,6 +215,12 @@ public:
      *  "Safety:"): its one-click Fix is for that finding alone, never Fix
      *  All Safe or a Fix over several rows */
     static bool isSafetyFix(const QString &checkId);
+    /** Its one-click Fix is for that finding alone, never Fix All Safe: a
+     *  safety check's, and one that changes how a cue plays. */
+    static bool fixesAlone(const QString &checkId);
+    /** Its one-click Fix changes how a cue plays (CUE-18): a double-click
+     *  goes to its place, and only Fix fixes it. */
+    static bool changesHowItPlays(const QString &checkId);
     static QString howToFix(const ReviewFinding &finding, Doc *doc);
     static ReviewFinding::FixKind fixKind(const ReviewFinding &finding);
     static bool oneClickApplies(const ReviewFinding &finding);
@@ -263,6 +271,15 @@ public:
      *  else the account's name. */
     static QString defaultName();
     static void setDefaultName(const QString &name);
+
+    /** Whether the footer's entry @p statusKey is answered: each thing it
+     *  lists (@p items, @p itemData what each is: ShowStatus::Entry) was
+     *  marked Not a Problem, or its check is off for this show. One of them
+     *  that wasn't, that changed since, or that no check finds (a fault as
+     *  the show runs) and it isn't. Asks the checks again, whatever
+     *  lastResult() holds, and keeps the answer until a run or an
+     *  acceptance. Not while a show loads. */
+    bool footerAccepted(const QString &statusKey, const QStringList &items, const QVariantList &itemData);
 
     /** A new show: nothing accepted, nothing off, no result. */
     void reset();
@@ -338,6 +355,7 @@ private:
     QXmlStreamAttributes m_unknown;
     SongFlow m_songFlow = WorkItOut;
     Result m_last;
+    QHash<QString, bool> m_footerAccepted;      ///< footerAccepted()'s answers
     std::function<QByteArray()> m_vcSource;
     VcIndex m_vcFixed;
     bool m_hasVcFixed = false;

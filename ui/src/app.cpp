@@ -14604,8 +14604,18 @@ void App::updateStatusBar()
         /* An Ok entry is information (definitions that came with the show),
            not a reason the show is not ready: "Ready", with a note to click. */
         QList<ShowStatus::Entry> entries, notes;
+        /* One marked Not a Problem in Show Review is answered: it stays in
+           the list a click opens, and the tooltip only says how many. */
+        int accepted = 0;
         foreach (const ShowStatus::Entry &e, all)
-            (e.severity == ShowStatus::Ok ? notes : entries) << e;
+        {
+            if (ShowStatus::instance()->isAccepted(e))
+                ++accepted;
+            else
+                (e.severity == ShowStatus::Ok ? notes : entries) << e;
+        }
+        const QStringList answered = accepted == 0 ? QStringList()
+            : QStringList(tr("%n marked Not a Problem", "", accepted));
         /* Nothing patched to any output: nothing reaches a rig, so nothing
            listed can go wrong on stage. Grey, not red -- red that a class or
            a laptop session is told to ignore teaches people to ignore red.
@@ -14632,9 +14642,10 @@ void App::updateStatusBar()
             lines << tr("Nothing is patched to an output, so nothing reaches a rig: "
                         "looks play on screen only. Give a universe an output in "
                         "Connections to light the rig.");
-            foreach (const ShowStatus::Entry &e, all)
+            foreach (const ShowStatus::Entry &e, entries + notes)
                 if (e.key != QLatin1String("universes.nooutput"))
                     lines << (e.summary.isEmpty() ? e.key : e.summary);
+            lines << answered;
             lines << QString() << (toCheck == 0 && notes.isEmpty()
                                    ? tr("Click to open Connections") : tr("Click for details"));
             m_statusModeLabel->setToolTip(lines.join("\n"));
@@ -14662,6 +14673,7 @@ void App::updateStatusBar()
             QStringList lines;
             foreach (const ShowStatus::Entry &e, notes)
                 lines << (e.summary.isEmpty() ? e.key : e.summary);
+            lines << answered;
             lines << QString() << tr("Click for details");
             m_statusModeLabel->setToolTip(lines.join("\n"));
         }
@@ -14674,10 +14686,11 @@ void App::updateStatusBar()
             QStringList lines;
             if (rl != nullptr && !rl->line().isEmpty())
                 lines << rl->line();
-            foreach (const ShowStatus::Entry &e, all)
+            foreach (const ShowStatus::Entry &e, entries + notes)
                 lines << (e.summary.isEmpty() ? e.key : e.summary);
             if (entries.isEmpty() && rl != nullptr && !rl->detail().isEmpty())
                 lines << rl->detail();
+            lines << answered;
             lines << QString() << tr("Click for details");
             m_statusModeLabel->setToolTip(lines.join("\n"));
             m_statusModeLabel->setProperty("readyLight", true);
@@ -14687,7 +14700,8 @@ void App::updateStatusBar()
             QStringList lines;
             if (rl != nullptr && !rl->line().isEmpty())
                 lines << rl->line();
-            lines << tr("Click for the recent messages");
+            lines << answered;
+            lines << (answered.isEmpty() ? tr("Click for the recent messages") : tr("Click for details"));
             m_statusModeLabel->setToolTip(lines.join("\n"));
             m_statusModeLabel->setCursor(Qt::PointingHandCursor);
             if (m_statusMessage.isEmpty())
@@ -15170,9 +15184,6 @@ bool App::reviewJump(QWidget *parent, const QString &jump, const QVariantList &d
     }
     if (jump == QLatin1String("panturn"))
         return centrePansFromReview(parent, data);
-    if (jump == QLatin1String("sharefades"))
-        // CUE-18: the uses take the first use's fades, one undo step.
-        return m_doc->showTree()->shareReusableFades(id);
     return false;
 }
 

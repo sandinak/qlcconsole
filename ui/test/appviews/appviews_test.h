@@ -274,6 +274,10 @@ private slots:
      *  only", never red; red "Not ready" for a real problem once a universe
      *  has an output. */
     void theReadinessChipIsGreyWithNoOutputs();
+    /** A light inside a deck (red), marked Not a Problem in Show Review: the
+     *  footer and the Run tab are READY, the list says it is answered;
+     *  reopened, or changed since, it is red again */
+    void aProblemMarkedNotAProblemIsNotRed();
     void anOutputGivenInConnectionsClearsTheFooter();
     /** Q92: GO in Design offers Operate once a session, in the notice bar. */
     void goInDesignOffersOperateOnce();

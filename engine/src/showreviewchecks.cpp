@@ -719,7 +719,7 @@ static void fx07(ReviewContext &ctx, QList<ReviewFinding> &out)
         out << ReviewContext::make(QStringLiteral("FX-07"), ReviewFinding::Blocker,
             tr("Effect '%1' can't run: %2.").arg(ctx.paletteName(pid), why.value(pid)),
             { QStringLiteral("pal:%1").arg(pid) }, why.value(pid).toUtf8(),
-            QStringLiteral("status:effects.failed"), QVariantList() << pid);
+            QStringLiteral("palette"), QVariantList() << pid);
 }
 
 /****************************************************************************
@@ -2173,7 +2173,7 @@ static void pat05(ReviewContext &ctx, QList<ReviewFinding> &out)
                 tr("At %1: %2").arg(name, c.text),
                 { venueKey(name), QStringLiteral("clash:%1.%2.%3.%4").arg(int(c.kind)).arg(c.universe)
                                       .arg(c.address).arg(c.channels) },
-                c.text.toUtf8(), QStringLiteral("status:fixtures.clash"), QVariantList() << name);
+                c.text.toUtf8(), QStringLiteral("venue"), QVariantList() << name);
         }
     }
 }
@@ -2301,10 +2301,14 @@ static void file03(ReviewContext &ctx, QList<ReviewFinding> &out)
     if (e == nullptr)
         return;
     for (const QString &p : e->problems())
-        out << ReviewContext::make(QStringLiteral("FILE-03"), ReviewFinding::Warning, p,
+    {
+        // Nothing here to open: the copy is inside the show file.
+        ReviewFinding f = ReviewContext::make(QStringLiteral("FILE-03"), ReviewFinding::Warning, p,
             { QStringLiteral("embedded:%1").arg(QString::fromLatin1(QCryptographicHash::hash(p.toUtf8(),
-                  QCryptographicHash::Sha1).toHex().left(8))) }, p.toUtf8(),
-            QStringLiteral("status:embedded.problems"));
+                  QCryptographicHash::Sha1).toHex().left(8))) }, p.toUtf8());
+        f.howToFix = tr("Open the show on a computer that has it and save the show there: a new copy goes in.");
+        out << f;
+    }
     for (const ShowEmbedding::Item &it : e->differences())
     {
         // An older definition its fixtures use is FIX-03's.
@@ -2315,7 +2319,7 @@ static void file03(ReviewContext &ctx, QList<ReviewFinding> &out)
             tr("%1: this computer's copy differs from the one the show carries; the show's is in use.")
                 .arg(it.displayName()),
             { QStringLiteral("embedded:%1").arg(it.key()) }, it.sha256.toUtf8() + it.computerSha.toUtf8(),
-            QStringLiteral("status:embedded.differ"));
+            QStringLiteral("status:embedded.differ"), QVariantList() << it.key());
     }
 }
 
