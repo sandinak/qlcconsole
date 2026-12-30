@@ -532,6 +532,17 @@ void OperationRegistry_Test::describeCue()
     QVERIFY2(r.text.contains("The washes (3 in all): \"Truss\", \"AT-ALL\", \"Par L\""), qPrintable(r.text));
     QVERIFY2(r.text.contains("carried in from cue 1"), qPrintable(r.text));
     QVERIFY(!reg.run("describe_cue", QJsonObject { { "cue", "77" } }, ctx).ok);
+    // A sub-cue by its number, with the S or as it was.
+    const quint32 stomp = m_doc->showTree()->addSubCue(ctx.cue, "Stomp");
+    QVERIFY(stomp != Function::invalidId());
+    for (const QString &number : { QStringLiteral("1.S1"), QStringLiteral("1.s1"), QStringLiteral("1.1") })
+    {
+        r = reg.run("describe_cue", QJsonObject { { "cue", number } }, ctx);
+        QVERIFY2(r.ok, qPrintable(r.message));
+        QVERIFY2(r.message.contains("1.S1 Stomp"), qPrintable(r.message));
+    }
+    QVERIFY(!reg.run("describe_cue", QJsonObject { { "cue", "1.S2" } }, ctx).ok);
+    QVERIFY(m_doc->showTree()->removeCue(stomp));
 
     // "lights" is an everyday word: only a cue's number makes it this one's.
     QJsonObject none;
