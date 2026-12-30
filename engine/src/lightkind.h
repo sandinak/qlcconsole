@@ -87,6 +87,10 @@ public:
      *  only: a "Wall Washer" is no wash. */
     static Kind named(const QString &text);
 
+    /** What names @a lights in the command line: the groups they are, and
+     *  the fixtures left over (SelectionShape). */
+    static QStringList targetNames(const Doc *doc, const QList<quint32> &lights);
+
     /** One layer a cue puts on stage, as a person would name it. */
     struct Layer
     {

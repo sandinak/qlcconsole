@@ -178,6 +178,9 @@ has [the steps to put it right](#when-something-is-missing). Then ask again.
 **This cue** is the one you have selected: AI Assist is told which it is
 and what is in it, so you needn't say its number.
 
+**These** are the lights you have picked on the plot or in the Rig Overview:
+pick them, then type `? make these blue`.
+
 **The washes**, **the spots**, **the beams** are kinds of light. Which of
 the cue's layers they are is read from:
 
