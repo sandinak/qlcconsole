@@ -111,6 +111,7 @@ void DeskSetup_Test::init()
     QSettings().remove(DeskRecord::settingsGroup());
     DeskSetupPanel::setPinAsker(nullptr);
     DeskSetupPanel::setFileAsker(nullptr);
+    DeskSetupPanel::setReplaceAsker(nullptr);
     m_doc = new Doc(this);
     new VirtualConsole(nullptr, m_doc);
     QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
@@ -444,6 +445,66 @@ void DeskSetup_Test::exportAndImportFromThePanel()
     panel.importButton()->click();
     QVERIFY(desk->isLive(D::Go));
     QVERIFY(panel.statusLabel(D::Go)->text().startsWith("APC MINI"));
+}
+
+/* Import… replaced the whole desk without a word: the show Mac's GO on its
+   own board went for another computer's. It names what goes, and asks. */
+void DeskSetup_Test::anImportOverASetDeskAsksFirst()
+{
+    learnGo();
+    QTemporaryDir dir;
+    const QString file = dir.filePath(QStringLiteral("other.qlcdesk"));
+    DeskSetupPanel::setFileAsker([&](QWidget *, bool) { return file; });
+    QStringList asked;
+    bool answer = false;
+    int asks = 0;
+    DeskSetupPanel::setReplaceAsker([&](QWidget *, const QStringList &lines) {
+        ++asks;
+        asked = lines;
+        return answer;
+    });
+    D *desk = m_doc->deskRecord();
+    DeskSetupPanel panel(m_doc);
+    // Another computer's: GO is somewhere else.
+    const D::Binding mine = desk->binding(D::Go);
+    D::Binding theirs = mine;
+    theirs.identity = QStringLiteral("midi:X-Touch One");
+    theirs.device = QStringLiteral("X-Touch One");
+    theirs.channel = 222;
+    theirs.control = QStringLiteral("Play");
+    QVERIFY(desk->setBinding(D::Go, theirs));
+    panel.exportButton()->click();
+    // Its own file back: nothing goes, nothing is asked.
+    panel.importButton()->click();
+    QCOMPARE(asks, 0);
+    QVERIFY(desk->setBinding(D::Go, mine));
+
+    panel.importButton()->click();
+    QCOMPARE(asks, 1);
+    QCOMPARE(asked.count(), 1);
+    QVERIFY2(asked.first().startsWith(D::roleName(D::Go)) && asked.first().contains(mine.device)
+                 && asked.first().contains(QStringLiteral("becomes Play on X-Touch One")), qPrintable(asked.first()));
+    QVERIFY2(desk->binding(D::Go) == mine, "a cancelled import replaced GO");
+    answer = true;
+    panel.importButton()->click();
+    QCOMPARE(asks, 2);
+    QVERIFY(desk->binding(D::Go) == theirs);
+
+    // A role the file leaves out goes too, and is said.
+    QVERIFY(desk->clear(D::Go));
+    panel.refresh();
+    QVERIFY(desk->setBinding(D::Back, mine));
+    panel.importButton()->click();
+    QCOMPARE(asks, 3);
+    QVERIFY2(asked.first().contains(QStringLiteral("the file has none")), qPrintable(asked.join(QLatin1Char('|'))));
+    // Not a desk file: said as before, nothing asked, nothing changed.
+    QFile bad(file);
+    QVERIFY(bad.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    bad.write("<Other/>");
+    bad.close();
+    panel.importButton()->click();
+    QCOMPARE(asks, 3);
+    QVERIFY(desk->binding(D::Go) == theirs);
 }
 
 void DeskSetup_Test::theChipIsGreenAmberOrRed()

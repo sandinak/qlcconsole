@@ -46,6 +46,7 @@ private slots:
     void aKeyOnADeviceGoneIsNamedAndCleared();
     void thePinGuardsThePanel();
     void exportAndImportFromThePanel();
+    void anImportOverASetDeskAsksFirst();
     void theChipIsGreenAmberOrRed();
     void patchItFromTheChipIsNamedAndUndone();
     void theChipNamesWhatGoPlays();

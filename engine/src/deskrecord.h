@@ -651,8 +651,24 @@ public:
      *  leaves this computer's console jobs as they are; a newer file
      *  imports what this version knows and importNote() says what not. */
     bool importFrom(const QString &path, QString *error = nullptr);
+    /** What importing @p path would take from this computer, a line each
+     *  ("GO: Play on APC MINI becomes Go on X-Touch"): the question before
+     *  it. Empty when nothing set here would go, or the file can't be read
+     *  (@p error). */
+    QStringList importReplaces(const QString &path, QString *error = nullptr) const;
     /** What the last import skipped ("2 parts ... were skipped"); empty: nothing. */
     QString importNote() const { return m_importNote; }
+
+private:
+    /** A desk file as read, before any of it is this computer's. */
+    struct DeskFile
+    {
+        int version = 0;
+        Binding roles[RoleCount];
+        QList<Job> jobs;
+        int skipped = 0;
+    };
+    static bool readFile(const QString &path, DeskFile *out, QString *error);
 
     /*********************************************************************
      * Input

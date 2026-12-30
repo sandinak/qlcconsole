@@ -672,7 +672,9 @@ device plugged in or not, and reads **Undo** until you leave the page;
   half way through a show works at once.
 - **Export…** saves the record to a small file (*.qlcdesk*); **Import…** on
   another computer sets that computer's desk from it, for a room of laptops
-  set up the same way.
+  set up the same way. The whole desk becomes the file's, so it first names
+  what goes from this one (*GO: Play on X-Touch One becomes Note 82 on APC
+  MINI*) and asks; there is no Undo, so **Export…** first to keep a copy.
 
 **The footer warning.** The boards are named by the surface chips; there is
 no Desk chip while all is well. A **red** *Desk not patched: Patch It* shows
