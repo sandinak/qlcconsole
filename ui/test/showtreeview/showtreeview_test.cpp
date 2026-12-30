@@ -12286,6 +12286,92 @@ void ShowTreeView_Test::aPaletteUndoneClosesItsPage()
     QVERIFY(view.lookEditor()->isHidden());
 }
 
+/* Opened at a cue, a palette's page closes on the way to another one: by a
+   click, the arrows, a typed cue or a hit. Not for another layer of that cue,
+   nor a list. */
+void ShowTreeView_Test::aPalettesPageClosesOnAnotherCue()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 fall = st->addProduction("Fall");
+    const quint32 list = st->addCueList(fall, "Act 1", ListMode::NonTracking);
+    FixtureGroup *towers = group("Towers", 0, 2);
+    FixtureGroup *usts = group("USTs", 2, 2);
+    const quint32 full = dimmer(255, "Full");
+    const quint32 one = st->addCueNumbered(list, "1", "One");
+    const quint32 two = st->addCueNumbered(list, "2", "Two");
+    const quint32 hit = st->addLook(fall, "Slam");
+    const quint32 onTowers = st->addLayer(one, groupTarget(towers->id()));
+    const quint32 onUsts = st->addLayer(one, groupTarget(usts->id()));
+    QVERIFY(st->setLayerLook(one, onTowers, st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(one, onUsts, st->lookForPalette(full)));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QTreeWidget *tree = view.findChild<QTreeWidget *>("stTree");
+
+    // Within the cue it was opened at, it stays: its layers, the cue itself.
+    QVERIFY(view.selectNode(onTowers, one));
+    view.editPalette(full);
+    QVERIFY(view.selectNode(onUsts, one));
+    QCOMPARE(view.editedPalette(), full);
+    QVERIFY(view.selectNode(one));
+    QCOMPARE(view.editedPalette(), full);
+    // A list is no cue, and back to the same one is no other.
+    QVERIFY(view.selectNode(list));
+    QCOMPARE(view.editedPalette(), full);
+    QVERIFY(view.selectNode(one));
+    view.reload();
+    QCOMPARE(view.editedPalette(), full);
+
+    // Another cue: closed, with what was set in it kept.
+    m_doc->palette(full)->setValue(128);
+    QVERIFY(view.selectNode(two));
+    QCOMPARE(view.editedPalette(), QLCPalette::invalidId());
+    QVERIFY(view.lookEditor()->isHidden());
+    QCOMPARE(m_doc->palette(full)->value().toInt(), 128);
+    // And it doesn't come back with the cue.
+    QVERIFY(view.selectNode(one));
+    QVERIFY(view.lookEditor()->isHidden());
+
+    // Opened again there, it is that cue's: the arrows close it too.
+    QVERIFY(view.selectNode(two));
+    view.editPalette(full);
+    QCOMPARE(view.editedPalette(), full);
+    tree->setFocus();
+    for (int i = 0; i < 10 && (view.currentCueId() == two || view.currentCueId() == ShowTree::invalidId()); i++)
+        QTest::keyClick(tree, Qt::Key_Up);
+    QCOMPARE(view.currentCueId(), one);
+    QVERIFY(view.lookEditor()->isHidden());
+
+    // A typed cue, and a hit.
+    view.editPalette(full);
+    QVERIFY2(view.runCommand("cue 2"), qPrintable(view.commandMessage()));
+    QCOMPARE(view.currentCueId(), two);
+    QVERIFY(view.lookEditor()->isHidden());
+    view.editPalette(full);
+    QVERIFY(view.selectNode(hit));
+    QVERIFY(view.lookEditor()->isHidden());
+
+    // Moved with the keyboard inside the page (a board's Next): the tree has it.
+    QVERIFY(view.selectNode(one));
+    view.editPalette(full);
+    QWidget *in = view.lookEditor()->findChild<QLineEdit *>();
+    QVERIFY(in != nullptr);
+    in->setFocus();
+    QVERIFY(view.lookEditor()->isAncestorOf(QApplication::focusWidget()));
+    QVERIFY(view.selectNode(two));
+    QVERIFY(view.lookEditor()->isHidden());
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(tree));
+
+    // Opened with a list selected: the cue gone to next has its page to itself.
+    QVERIFY(view.selectNode(list));
+    view.editPalette(full);
+    QCOMPARE(view.editedPalette(), full);
+    QVERIFY(view.selectNode(one));
+    QVERIFY(view.lookEditor()->isHidden());
+}
+
 void ShowTreeView_Test::anAnswerGoesWhenTheSelectionMovesOn()
 {
     ShowTreeController *st = m_doc->showTree();
