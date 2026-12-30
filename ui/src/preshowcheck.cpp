@@ -1156,6 +1156,8 @@ void PreshowCheck::rebuild()
         m_summary->setText(stateSymbol(Check) + QLatin1Char(' ') + tr("Nothing stops the show; %1 to check").arg(check));
     else
         m_summary->setText(stateSymbol(Ready) + QLatin1Char(' ') + tr("Ready for the house"));
+    m_notReady = notReady;
+    answerReturn();
     const QColor c = colour(notReady > 0 ? NotReady : check > 0 ? Check : Ready);
     m_summary->setStyleSheet(QStringLiteral("QLabel { color: %1; }").arg(c.name()));
 }
@@ -1164,23 +1166,45 @@ void PreshowCheck::offerOperate(const std::function<void()> &goOperate)
 {
     m_goOperateFn = goOperate;
     const bool on = bool(goOperate);
+    m_answer = nullptr;
     m_operateBar->setVisible(on);
     {
         const QSignalBlocker block(m_dontOffer);
         m_dontOffer->setChecked(m_doc != nullptr && !m_doc->operateSettings()->preshowFirst());
     }
-    m_goOperate->setDefault(on);
     m_goOperate->setAutoDefault(on);
     if (m_close != nullptr)
     {
         m_close->setDefault(false);
-        m_close->setAutoDefault(!on);
+        m_close->setAutoDefault(true);
         m_close->setText(!on                                               ? tr("Close")
                          : m_doc != nullptr && m_doc->isRehearsalMode() ? tr("Stay in Rehearsal")
                                                                         : tr("Stay in Design"));
     }
-    if (on)
-        m_goOperate->setFocus();
+    answerReturn();
+}
+
+/* Return answers what the page just said: on to Operate, or, with something
+   Not ready, no further -- Go to Operate is the button beside it. It went on
+   to Operate whatever the page said. */
+void PreshowCheck::answerReturn()
+{
+    if (!isOfferingOperate() || m_close == nullptr)
+    {
+        m_goOperate->setDefault(false);
+        return;
+    }
+    QPushButton *answer = m_notReady > 0 ? m_close : m_goOperate;
+    QPushButton *other = m_notReady > 0 ? m_goOperate : m_close;
+    if (answer->isDefault() && answer == m_answer)
+        return;
+    // A line got ready, or stopped being so: the keyboard follows, unless it is on a line's own button.
+    const bool here = m_answer == nullptr || !isVisible() || focusWidget() == nullptr || other->hasFocus();
+    m_answer = answer;
+    other->setDefault(false);
+    answer->setDefault(true);
+    if (here)
+        answer->setFocus();
 }
 
 void PreshowCheck::goOperate()

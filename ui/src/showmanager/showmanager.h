@@ -176,6 +176,8 @@ public:
     ViewerDock *viewerDock() const { return m_viewerDock; }
     /** On show (docked, or in its own window) */
     bool viewerShown() const { return m_viewerShown; }
+    /** The person's (or the show's) own word: until said otherwise, on each
+     *  timeline with a video on it (foldViewer()) */
     void setViewerShown(bool shown);
     /** Its height above the tracks while docked (px) */
     int viewerHeight() const;
@@ -213,6 +215,11 @@ private:
     void updateViewer(qint64 ms = -1);
     /** A video clip was put on the timeline: the first opens the viewer */
     void noteVideoPlaced();
+    /** The viewer on show, folded away on a timeline with no video clip (a
+     *  black box in the best place on the page) and back on one with a clip.
+     *  Not one asked for here by hand (View ▸ Video), nor one in a window of
+     *  its own. After another timeline, a clip added or removed, a show read. */
+    void foldViewer();
     /** m_showview->addVideo(), then noteVideoPlaced() */
     void addVideoItem(Video *video, Track *track, ShowFunction *sf = NULL);
     /** The number of video clips on the current show's tracks */
@@ -233,6 +240,8 @@ private:
     bool m_rigShown = false;
     int m_rigWidth = 0;
     bool m_viewerShown = false;
+    bool m_viewerFolded = false;    //!< wanted, but this timeline has no video: back by itself
+    quint32 m_viewerAskedOn = UINT_MAX;     //!< the timeline with no video it was asked for on
     /** The show said how the viewer was (its <Viewer>): not decided here */
     bool m_viewerStateFromShow = false;
     int m_viewerHeight = 0;

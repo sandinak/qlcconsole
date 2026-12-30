@@ -35,8 +35,9 @@ class Doc;
  */
 
 /**
- * The show controls: Stop all, Blackout, Blind (icons, the word and
- * shortcut in the tooltip) and the one Design / Operate button, so they fit beside a tab's own tools
+ * The show controls: Stop All, Blackout, Blind (icons, with their words where
+ * the bar is wide: setWide(); the shortcut in the tooltip) and the one Design /
+ * Operate button, so they fit beside a tab's own tools
  * in the one top bar, or in the status bar. Blackout lights red and Blind
  * blue while they are on, so their state reads at this size.
  *
@@ -67,9 +68,17 @@ public:
      *  B). A click on the button itself still goes to the other side. */
     void setModeMenu(QMenu *menu);
 
-    /** App::TabLabelMode: icons and words, icons only or words only.
-     *  Stop, Blackout and Blind are icons either way. */
+    /** App::TabLabelMode: icons and words, icons only or words only. Icons
+     *  only is Stop, Blackout and Blind too, however wide the bar; they keep
+     *  their icons in all three. */
     void setLabelMode(int mode);
+
+    /** The bar they are in is wide enough for the words Stop All, Blackout
+     *  and Blind beside their icons (MainBar says; never in the status bar).
+     *  By the window's width alone, so they are in one place on every tab. */
+    void setWide(bool wide);
+    /** The bar's width from which there is room for them, whatever the tab */
+    static int wideFrom() { return 1400; }
 
     /** For the status bar: smaller icons, and no words beside them (the
      *  bar is full of chips already) unless the mode is words only */
@@ -95,6 +104,7 @@ private:
     QToolButton *m_mode;
     QPointer<QWidget> m_modeSwitch;
     int m_labelMode;
+    bool m_wide = false;
     bool m_inStatusBar = false;
 };
 
@@ -145,11 +155,16 @@ public:
      *  words beside the icon, not under it (a bar's worth of height) */
     void restyleHostedTools();
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
 private:
     void giveBack();
+    void sizeShowControls();
 
     QHBoxLayout *m_layout;
     QHBoxLayout *m_slot;
+    QPointer<QWidget> m_controls;
     bool m_hosting;
 
     QPointer<QWidget> m_page;

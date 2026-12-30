@@ -83,7 +83,7 @@ menus are unchanged; the right-click menu has each one too.
 **⌘D** is Duplicate and nothing else: in a list (or on the plot) with the
 focus and something selected it duplicates; with nothing to duplicate it
 does nothing. **Control ▸ Dump DMX Values to a Function** is **⌥⌘D**. In
-Connections' Universes tab **⌫ / Delete** removes the selected universe
+Connections' Universes tab (at Advanced) **⌫ / Delete** removes the selected universe
 (it asks first; **Undo Patch Change** brings it back) and ⌘D does nothing:
 a universe is not duplicated.
 
@@ -238,7 +238,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | Keys | Does |
 |---|---|
 | ⌘N | Add a universe |
-| ⌫ / Delete | Delete the selected universe (Universes tab; asks first) |
+| ⌫ / Delete | Delete the selected universe (Universes tab, at Advanced; asks first) |
 | ⌘Z | Undo the last patch change (**Undo Patch Change**; Devices or Universes) |
 | Double-click a universe | Its connection window: protocol, interface, port, input and feedback ([Editing a connection](connections.md#editing-a-connection)) |
 | ⌘-click universes, then right-click | Retarget them, or set their transmit mode, all at once |

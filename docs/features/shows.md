@@ -178,6 +178,9 @@ playhead, so you can line cues up with the picture without playing it.
 - **It opens by itself** the first time you put a video on a timeline, and
   a show that already has one opens with it. Drag the bar between it and
   the tracks to make it taller or shorter.
+- **It folds away on a timeline with no video**, so the tracks have the
+  room, and is back as soon as there is one. **View ▸ Video** has it there
+  anyway.
 - **Hide it** with the **×** on its bar, or untick **View ▸ Video** on the
   Timeline's toolbar; tick it to bring it back. A video clip's right-click ▸
   **Show in Viewer** brings it back on that clip (the playhead moves to the

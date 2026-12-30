@@ -4542,7 +4542,8 @@ Runner** Virtual Console widget is the same runner on a VC page.
 3. **GO**.
 4. **Back**.
 5. **Stop List**.
-6. **LIVE**: the show is in Operate.
+6. **LIVE**: the show is in Operate. Green, as in the footer: red on this
+   page means trouble or **STOP ALL**.
 
 At a glance:
 

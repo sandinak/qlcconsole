@@ -1159,11 +1159,12 @@ void Levels_Test::theRegistryIsWhole()
     for (const LevelRegistry::Row &r : LevelRegistry::rows())
         QVERIFY2(r.level > ShowLevel::Student, qPrintable(r.key));
     // Standard stays today's surface but for the script editor and its
-    // settings (Q343).
+    // settings (Q343), and Connections' second page (2026-12-30).
     for (const LevelRegistry::Row &r : LevelRegistry::rows())
         if (r.level == ShowLevel::Advanced && !r.followUp)
             QVERIFY2(QStringList({ QStringLiteral("effects.script"), QStringLiteral("settings.scripts"),
-                                   QStringLiteral("settings.engine"), QStringLiteral("values.rawbesidenames") })
+                                   QStringLiteral("settings.engine"), QStringLiteral("values.rawbesidenames"),
+                                   QStringLiteral("connections.universes") })
                          .contains(r.key),
                      qPrintable(r.key));
 }
@@ -1327,13 +1328,10 @@ void Levels_Test::theL3RowsGreyAndSayTheirLevel()
         QVERIFY(ro->toolTipsVisible());
         delete ro;
     }
-    // Its Universes page: greyed under a banner.
+    // QLC+'s Universes page is Advanced's (universesIsOnlyAtAdvanced()).
     QWidget *uniPage = io->m_ioTabs->findChild<QWidget *>(QStringLiteral("ioUniversesPage"));
     QVERIFY(uniPage != nullptr);
-    QWidget *banner = ShowLevel::banner(uniPage);
-    QVERIFY(banner != nullptr);
-    QVERIFY(!banner->isHidden());
-    QVERIFY(!io->m_splitter->isEnabled());
+    QVERIFY(!io->m_ioTabs->isTabVisible(io->m_ioTabs->indexOf(uniPage)));
     // Show control and web access: read, greyed.
     for (const QString &key : { QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"),
                                 QStringLiteral("mtc"), QStringLiteral("web") })
@@ -1452,8 +1450,6 @@ void Levels_Test::theL3RowsGreyAndSayTheirLevel()
     for (QWidget *w : std::initializer_list<QWidget *>{ ct->m_connPane, ct->m_testButton })
         QVERIFY2(w->isEnabled(), qPrintable(w->objectName()));
     QVERIFY(ct->m_tree->editTriggers() != QAbstractItemView::NoEditTriggers);
-    QVERIFY(banner->isHidden());
-    QVERIFY(io->m_splitter->isEnabled() || m_app->doc()->mode() == Doc::Operate);
     for (const QString &key : { QStringLiteral("osc"), QStringLiteral("web") })
         QVERIFY2(sc->m_groups.value(key)->isEnabled(), qPrintable(key));
     QVERIFY(vc->m_toolsSettingsAction->isEnabled());
@@ -1569,6 +1565,47 @@ void Levels_Test::aGreyedPagesBannerSwitches()
     m_app->doc()->resetModified();
 }
 
+/* Connections had two tabs for one job, in two sets of words, at Standard.
+   QLC+'s own page is Advanced's now, and Classic QLC+'s; everything on it is
+   in Devices (connectionstree_test keeps that true). */
+void Levels_Test::universesIsOnlyAtAdvanced()
+{
+    InputOutputManager *io = InputOutputManager::instance();
+    QVERIFY(io != nullptr);
+    QTabWidget *tabs = io->m_ioTabs;
+    auto shown = [tabs]() {
+        QStringList out;
+        for (int i = 0; i < tabs->count(); ++i)
+            if (tabs->isTabVisible(i))
+                out << tabs->tabText(i);
+        return out;
+    };
+    const QStringList one = { QStringLiteral("Devices") };
+    const QStringList two = { QStringLiteral("Devices"), QStringLiteral("Universes") };
+    for (int level : { int(ShowLevel::Student), int(ShowLevel::Standard) })
+    {
+        QVERIFY(m_app->requestLevel(ShowLevel::Level(level)));
+        QCOMPARE(shown(), one);
+        // Where it went, on the tab beside which it was.
+        QVERIFY2(tabs->tabToolTip(0).contains(QStringLiteral("Advanced level")), qPrintable(tabs->tabToolTip(0)));
+    }
+    QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
+    QCOMPARE(shown(), two);
+    QVERIFY(tabs->tabToolTip(0).isEmpty());
+    // Left on it, a level down goes back to Devices: never an empty page.
+    tabs->setCurrentIndex(1);
+    QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+    QCOMPARE(tabs->currentIndex(), 0);
+    // Classic QLC+ has it, and opens there.
+    m_app->chooseWorkspaceView(App::ClassicView);
+    QCOMPARE(shown(), two);
+    QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Universes"));
+    m_app->chooseWorkspaceView(App::ConsoleView);
+    QCOMPARE(shown(), one);
+    QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Devices"));
+    m_app->doc()->resetModified();
+}
+
 void Levels_Test::advancedAddsOnlyInsideSettingsAndHelp()
 {
     // No Advanced tab, and no Advanced menu entry: Advanced's menus count
@@ -1591,6 +1628,9 @@ void Levels_Test::advancedAddsOnlyInsideSettingsAndHelp()
         if (r.level != ShowLevel::Advanced)
             continue;
         QVERIFY2(r.treatment != ShowLevel::Tab, qPrintable(r.key));
+        // QLC+'s own page beside Devices: universesIsOnlyAtAdvanced().
+        if (r.key == QLatin1String("connections.universes"))
+            continue;
         // The script editor moved up (Q343), the follow-ups are switch points.
         if (r.followUp || r.key == QLatin1String("effects.script"))
             continue;

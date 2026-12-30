@@ -54,6 +54,9 @@ private slots:
      *  Operate for this show" (saved with the show); opened from Show
      *  Review it has neither */
     void theOperateOffer();
+    /** Return does what the page just said: on to Operate when nothing is Not
+     *  ready, else Stay in Design (it went to Operate either way) */
+    void returnStaysInDesignWhileSomethingIsNotReady();
     void theOperateOfferShots();
     /** Autosave off is a check with Turn It On (which turns it on); failed
      *  is red; on is green */

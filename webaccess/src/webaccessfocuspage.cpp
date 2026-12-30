@@ -36,7 +36,7 @@ header{display:flex;align-items:center;gap:10px;padding:10px 0 6px}
 header a{color:var(--dim);font-size:15px}
 #where{flex:1;min-width:0;font-size:15px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chip{font-size:13px;font-weight:700;letter-spacing:.06em;padding:3px 9px;border-radius:99px;background:var(--line);color:var(--dim)}
-.chip.live{background:#c62828;color:#fff}
+.chip.live{background:#2e7d32;color:#fff}
 .chip.blue{background:#1565c0;color:#fff}
 #teach,#blindchip{display:none}
 #held{font-size:14px;color:#64b5f6;padding:0 0 6px}

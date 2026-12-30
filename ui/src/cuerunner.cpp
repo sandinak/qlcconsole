@@ -1052,13 +1052,6 @@ private:
 
 namespace
 {
-QString chipStyle(const QString &background, bool tiny)
-{
-    return tiny ? QStringLiteral("QLabel { color: white; background: %1; padding: 0px 4px; border-radius: 3px; }")
-                   .arg(background)
-                 : QStringLiteral("QLabel { color: white; background: %1; padding: 1px 6px; }").arg(background);
-}
-
 int pixelSize(const QFont &f)
 {
     return QFontInfo(f).pixelSize();
@@ -1585,7 +1578,10 @@ void CueRunner::buildFullLayout()
     connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshRehearse);
     connect(m_doc, &Doc::rehearsalModeChanged, this, &CueRunner::refreshRehearse);
     connect(this, &CueRunner::followChanged, this, &CueRunner::refreshRehearse);
-    connect(StateColours::instance(), &StateColours::changed, this, &CueRunner::refreshRehearse);
+    connect(StateColours::instance(), &StateColours::changed, this, [this]() {
+        refreshRehearse();
+        refresh();                      // the mode chip's own colour
+    });
     head->addWidget(m_rehearseBtn);
     refreshRehearse();
     /* Rehearsal mode keeps each list's run (when each GO was pressed);
@@ -4036,21 +4032,24 @@ void CueRunner::updateStates()
         const bool live = m_doc->mode() == Doc::Operate;
         const bool rehearsal = m_doc->isRehearsalMode();
         const QString modeText = rehearsal ? tr("REHEARSAL") : live ? tr("LIVE") : tr("DESIGN");
-        if (m_mode->text() != modeText)
+        // (a new theme has colours of its own: the chip follows it)
+        if (m_mode->text() != modeText || m_modeTheme != StateColours::theme())
         {
             m_mode->setText(modeText);
+            m_modeTheme = StateColours::theme();
             // DESIGN outlined, as the top bar's mode button: a theme's
             // highlight is often blue, and blue is Blind's alone
             // (docs/design/LIVE_BLIND.md).
-            // REHEARSAL in its own role: the show runs, editing is open.
-            QString style = rehearsal ? QStringLiteral("QLabel { %1 border-radius: 4px; padding: %2; }")
-                                            .arg(StateColours::chipStyle(StateColours::Rehearse),
-                                                 m_size != Full ? QStringLiteral("0px 4px") : QStringLiteral("1px 6px"))
-                                      : live ? chipStyle(QStringLiteral("#c62828"), m_size != Full)
-                                      : QStringLiteral("QLabel { background: transparent; color: palette(window-text); "
-                                                       "border: 1px solid palette(mid); border-radius: 4px; padding: %1; }"
-                                                       "QLabel:hover { border-color: palette(window-text); }")
-                                            .arg(m_size != Full ? QStringLiteral("0px 4px") : QStringLiteral("1px 6px"));
+            // LIVE and REHEARSAL in their own roles, the ones the footer
+            // uses. LIVE was red, so on a good night the page had the colour
+            // of STOP ALL and of trouble on it all evening (2026-12-30).
+            const QString room = m_size != Full ? QStringLiteral("0px 4px") : QStringLiteral("1px 6px");
+            const QString style = rehearsal || live
+                ? QStringLiteral("QLabel { %1 border-radius: 4px; padding: %2; }")
+                      .arg(StateColours::chipStyle(rehearsal ? StateColours::Rehearse : StateColours::Live), room)
+                : QStringLiteral("QLabel { background: transparent; color: palette(window-text); "
+                                 "border: 1px solid palette(mid); border-radius: 4px; padding: %1; }"
+                                 "QLabel:hover { border-color: palette(window-text); }").arg(room);
             m_mode->setStyleSheet(style);
         }
         refreshModeTip(modeText, live, rehearsal);

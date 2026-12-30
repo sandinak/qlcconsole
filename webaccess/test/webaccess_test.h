@@ -177,6 +177,8 @@ private slots:
     void aPageNeedsAnAccountWithAccounts();
     void thePageDrivesAShowTreeCueListThroughTheOneGoPath();
     void theUploadPickersTakeOnlyFixtureFiles();
+    void thePlainAddressHasAButtonForEachPhonePage();
+    void liveIsGreenOnEveryPhonePage();
     void theKeypadPageSendsChannelsToTheDesk();
     void aSliderTopLabelIsEscapedInThePage();
 

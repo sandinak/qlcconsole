@@ -12,7 +12,9 @@ Review chip opens Show Review). **Going to Operate opens it first**, from
 Design or from [Rehearsal](getting-started.md#rehearsal-mode), in a
 show with fixtures: read it, fix what it says, then press **Go to
 Operate**. **Stay in Design** (or **Stay in Rehearsal**) closes it and stays; the next
-switch offers it again. Once you have gone on with **Go to Operate**, that
+switch offers it again. **Return** is **Go to Operate**, unless a line says
+**✕ Not ready**: then it stays where you are, and **Go to Operate** is the
+button beside it. Once you have gone on with **Go to Operate**, that
 show goes straight to Operate for the rest of the session. Tick **Don't
 show this before Operate for this show** to stop the offer; it is saved
 with the show the moment you tick it (Show Review still opens the page,

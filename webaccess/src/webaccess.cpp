@@ -44,6 +44,7 @@
 #include "vcclock.h"
 #include "vcxypad.h"
 #include "chaser.h"
+#include "webaccesshome.h"
 #include "webaccessrun.h"
 #include "webaccessspotter.h"
 #include "webaccesscrew.h"
@@ -109,8 +110,11 @@ void WebAccess::slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp)
     /* A page from the crew network (Settings ▸ Web Pages ▸ Phones join) gets the
        crew and spotter pages only (and their socket, whose messages are checked in
        slotHandleWebSocketRequest()): the Virtual Console, the Run page and the rest
-       stay where web access's reach puts them. */
-    if (phoneOnlyPeer(QHostAddress(req->remoteAddress())))
+       stay where web access's reach puts them. The plain address names those pages. */
+    const bool crewNetwork = phoneOnlyPeer(QHostAddress(req->remoteAddress()));
+    const bool plain = req->method() == QHttpRequest::HTTP_GET
+                       && (req->url().path().isEmpty() || req->url().path() == QLatin1String("/"));
+    if (crewNetwork && !plain)
     {
         const QString path = req->url().path();
         // The socket exactly as handleCommonHTTPRequest() takes it ("/qlcplusWS?x" would be the VC page).
@@ -122,6 +126,15 @@ void WebAccess::slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp)
             sendForbidden(resp, tr("The crew network reaches the crew and spotter pages only."));
             return;
         }
+    }
+
+    // The plain address: a button for each phone page. The Virtual Console's page is a link down.
+    if (plain)
+    {
+        sendHtmlResponse(resp, WebAccessHome::html(crewNetwork      ? WebAccessHome::CrewNetwork
+                                                   : user.setupOnly ? WebAccessHome::FirstAdmin
+                                                                    : WebAccessHome::Anyone));
+        return;
     }
 
     QString reqUrl = req->url().toString();
@@ -171,6 +184,13 @@ void WebAccess::slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp)
             sendForbidden(resp, tr("Log in to use the focus remote."));
         else
             sendHtmlResponse(resp, WebAccessFocus::html());
+        return;
+    }
+
+    // QLC+'s own page: the Virtual Console, with Simple Desk and Configuration (it was at the plain address)
+    if (req->url().path() == WebAccessHome::oldPagePath() && req->method() == QHttpRequest::HTTP_GET)
+    {
+        sendHtmlResponse(resp, getVCHTML());
         return;
     }
 

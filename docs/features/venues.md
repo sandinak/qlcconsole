@@ -109,9 +109,9 @@ another venue's rig. Use groups for house lights.
 
 ## Universes: slots, the room's patch, not ours
 
-Change a universe's **Slot** here, on the **Connections ▸ Universes**
-toolbar (beside **Universe name**) or in the universe pane on
-**Connections ▸ Devices** (under **Name**): **Tour** or **House**. It says which kind of fixture you mean to
+Change a universe's **Slot** here or in the universe pane on
+**Connections ▸ Devices** (under **Name**; at Advanced also on the
+**Connections ▸ Universes** toolbar): **Tour** or **House**. It says which kind of fixture you mean to
 put there ("U1 to U4 Tour, U5 and U6 House"). The clash check lists a
 house fixture in a Tour slot and a tour fixture in a House slot.
 
@@ -155,7 +155,7 @@ patch; **Not ours** and the clash check work either way.
   the show's house fixtures in** when there are any (while the venue is
   applied).
 - **Universes**: each universe with its **Slot** (Tour or House; change
-  it here or on the **Connections ▸ Universes** toolbar), its **Output in this
+  it here or in **Connections ▸ Devices**), its **Output in this
   venue** (the venue's own, or the show's), and **Not ours** (type
   `all`, a range such as `401-512`, or several: `1-24, 500-512`).
 - **Keep this patch for Lincoln HS** makes the outputs on the

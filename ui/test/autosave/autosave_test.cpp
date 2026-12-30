@@ -2308,6 +2308,8 @@ void Autosave_Test::afterACrashDesignSaysWhereTheShowWas()
     QVERIFY2(said().contains("The show was at cue 2") && said().contains("when it stopped. In Operate, Run offers to pick up there."),
              qPrintable(said()));
     QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Go to Operate"));
+    // On Run, where the show was being run, whatever page it was saved on; still in Design.
+    QCOMPARE(m_app->m_tab->tabBar()->tabData(m_app->m_tab->currentIndex()).toString(), QString("Run"));
     // On any tab, while it is Design.
     m_app->showContext("Fixtures");
     QVERIFY(said().contains("The show was at cue 2"));
@@ -2317,6 +2319,62 @@ void Autosave_Test::afterACrashDesignSaysWhereTheShowWas()
     QCOMPARE(m_app->m_tab->tabBar()->tabData(m_app->m_tab->currentIndex()).toString(), QString("Run"));
     QVERIFY(CueResume::of(doc)->offerShown());              // the Run tab's own, with Load as Standby
     QVERIFY2(!said().contains("The show was at cue 2"), qPrintable(said()));
+}
+
+/* The two lines a show can open with after a crash: where it was (and that the
+   unsaved work is back), and another computer's version found beside it. The
+   second took the first one's place. */
+void Autosave_Test::theCrashLineStaysBesideAnotherComputersVersion()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Both.qlcc");
+    Doc *doc = m_app->doc();
+    m_app->clearDocument();
+    auto tidy = qScopeGuard([this, doc]() {
+        doc->setMode(Doc::Design);
+        m_app->clearDocument();
+    });
+    runShowInOperate(m_app, show, 2);
+    if (QTest::currentTestFailed())
+        return;
+    const QString record = CueResume::defaultPath();
+    QFile f(record);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray left = f.readAll();
+    f.close();
+    doc->setMode(Doc::Design);
+    m_app->clearDocument();
+    QFile w(record);
+    QVERIFY(w.open(QIODevice::WriteOnly));
+    w.write(left);
+    w.close();
+    // What another computer saved, put beside it by a sync program: not this one's.
+    QFile other(dir.filePath("Both.sync-conflict-20270109-211405-ABCDEFG.qlcc"));
+    QVERIFY(other.open(QIODevice::WriteOnly));
+    QByteArray theirs = contents(show);
+    theirs.replace("\"One\"", "\"Uno\"");
+    QVERIFY(theirs != contents(show));
+    other.write(theirs);
+    other.close();
+
+    QCOMPARE(m_app->loadShowFile(show, QString()), QFile::NoError);
+    QTest::qWait(50);
+    const QString said = m_app->m_viewNotice->property("wanted").toBool() ? m_app->m_viewNoticeText->text() : QString();
+    QVERIFY2(said.startsWith("The show was at cue 2") && said.contains("Another computer's version of Both.qlcc")
+             && said.contains("Earlier Saves"), qPrintable(said));
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Go to Operate"));
+    QVERIFY(!m_app->m_viewNoticeButton2->isHidden());
+    QCOMPARE(m_app->m_viewNoticeButton2->text(), QString("Open the Other Version"));
+    // Said once: the next look, half a minute on, changes nothing.
+    m_app->slotLookForOtherChanges();
+    QCOMPARE(m_app->m_viewNoticeText->text(), said);
+
+    // Its first button is still the way back to the show.
+    m_app->m_viewNoticeButton->click();
+    QTRY_COMPARE(doc->mode(), Doc::Operate);
+    QVERIFY(CueResume::of(doc)->offerShown());
+    QVERIFY(!m_app->m_viewNotice->property("wanted").toBool() || m_app->m_viewNoticeText->text() != said);
 }
 
 /* "Do you wish to save the current workspace?" with Yes and No: No threw the
@@ -2390,6 +2448,54 @@ void Autosave_Test::quittingLeavesNothingToResume()
     delete m_app;
     m_app = nullptr;
     QVERIFY(!QFile::exists(record));
+}
+
+/* The app started on a show, from the Finder or on the last one, put Fixtures
+   in front whatever the show opened on: after a crash too, where only the
+   Run tab has the way back. File ▸ Open never did. */
+void Autosave_Test::startedOnAShowItOpensOnItsPageAndOnRunAfterACrash()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Again.qlcc");
+    auto front = [](App *app) {
+        return app->m_tab->tabBar()->tabData(app->m_tab->currentIndex()).toString();
+    };
+    delete m_app;                                       // (null already, after the test above)
+    m_app = new App();
+    m_app->startup(QString());
+    QCOMPARE(front(m_app), QString("Fixtures"));
+    m_app->doc()->showControl()->setGoGuardMs(0);
+    m_app->showContext("Show Tree");
+    runShowInOperate(m_app, show, 2);
+    if (QTest::currentTestFailed())
+        return;
+    const QString record = CueResume::defaultPath();
+    const QByteArray left = contents(record);           // what a crash now leaves
+    QVERIFY(!left.isEmpty());
+    m_app->doc()->setMode(Doc::Design);
+    m_app->doc()->resetModified();
+    delete m_app;
+    m_app = nullptr;
+
+    QFile w(record);
+    QVERIFY(w.open(QIODevice::WriteOnly));
+    w.write(left);
+    w.close();
+    m_app = new App();
+    m_app->startup(show);
+    QCOMPARE(front(m_app), QString("Run"));
+    QCOMPARE(m_app->doc()->mode(), Doc::Design);
+    QVERIFY2(m_app->m_viewNoticeText->text().startsWith("The show was at cue 2"),
+             qPrintable(m_app->m_viewNoticeText->text()));
+    delete m_app;                                       // closed, this time
+    m_app = nullptr;
+
+    m_app = new App();
+    m_app->startup(show);
+    QCOMPARE(front(m_app), QString("Show Tree"));
+    delete m_app;
+    m_app = nullptr;
 }
 
 QTEST_MAIN(Autosave_Test)

@@ -596,6 +596,10 @@ qlcconsole -o show.qlcc -wa --web-bind 0.0.0.0    # tablets on the network, with
   **0.0.0.0** for every network. On start the app prints the address it
   listens on, and a warning when it is reachable from the network.
   **-wp** picks another port.
+- **The page at that address asks what you are here to do**, with one
+  button for each phone page: **Run**, **Crew**, **Spotter**, **Stage
+  manager** and **Focus**. QLC+'s own page is the link under them, **Virtual
+  Console, Simple Desk and Configuration**.
 - **Anyone else needs -wa.** Started with **-w** alone, a browser on this
   computer can do everything; a browser anywhere else can look at the
   pages but change nothing (no buttons, faders, Grand Master, Simple
@@ -603,8 +607,8 @@ qlcconsole -o show.qlcc -wa --web-bind 0.0.0.0    # tablets on the network, with
   from another device, start with **-wa** and give each person an account.
 - **Setting up users (-wa).** Until there is an admin account, nobody is
   let in, except a browser on this computer, which may create the first
-  admin and nothing else: on this computer open the page, go to
-  **Configuration ▸ Users**, and add a user with **Everything**. From then
+  admin and nothing else: on this computer open the page, press
+  **Configuration**, and add a user with **Everything** under **Users**. From then
   on everyone logs in, this computer included. Levels: **Only Virtual
   Console** (buttons, faders, cue lists), **Virtual Console and Simple
   Desk** (plus single channels and the Grand Master), **Everything**
@@ -729,8 +733,8 @@ To open it on a phone:
    the phone's camera at the **QR code** beside **Open:**: it is the
    **/run** address of the first network address (it shows only when the
    page is reachable from the network). Or read an address under
-   **Open:** (there is one per network), add **/run**, and type it into
-   the phone's browser. Either way, add it to the phone's home screen once.
+   **Open:** (there is one per network), type it into the phone's browser
+   and press **Run**. Either way, add it to the phone's home screen once.
 3. In **Settings ▸ Crew & Phones** tick **Allow GO from the phone Run page**,
    or press **Phone GO** in the Run tab's header (pressed in while on) (it works in Operate
    too, where this show's settings are greyed: there it asks the show's PIN first,

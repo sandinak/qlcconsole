@@ -137,6 +137,9 @@ public:
 private:
     void runFix(const QString &key);
     void goOperate();
+    /** Which button Return presses while Operate is offered: Go to Operate,
+     *  or Stay in Design while a line says Not ready. */
+    void answerReturn();
 
 private:
     Doc *m_doc;
@@ -151,6 +154,8 @@ private:
     QCheckBox *m_dontOffer;
     QPushButton *m_goOperate;
     QPushButton *m_close;
+    QPushButton *m_answer = nullptr;        //!< what Return presses while Operate is offered
+    int m_notReady = 0;                     //!< lines that say Not ready
     std::function<void()> m_goOperateFn;
     QTimer *m_later;
     /** What the open page last saw of the hazards' nodes */

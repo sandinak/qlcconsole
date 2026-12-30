@@ -491,7 +491,7 @@ void PreshowCheck_Test::theOperateOffer()
     page.offerOperate([&went]() { went++; });
     QVERIFY(page.isOfferingOperate());
     QVERIFY(page.goOperateButton()->isVisible());
-    QVERIFY(page.goOperateButton()->isDefault());
+    // (which button Return presses: returnStaysInDesignWhileSomethingIsNotReady())
     QVERIFY(page.dontOfferBox()->isVisible());
     QVERIFY(!page.dontOfferBox()->isChecked());
     // Go to Operate: closes, goes on; the show still offers it.
@@ -529,6 +529,77 @@ void PreshowCheck_Test::theOperateOffer()
     QVERIFY(!page.goOperateButton()->isVisible());
     QCOMPARE(went, 2);
     m_doc->setMode(Doc::Design);
+}
+
+void PreshowCheck_Test::returnStaysInDesignWhileSomethingIsNotReady()
+{
+    // Two lamps apart, a list with cues, an output: nothing Not ready.
+    m_doc->fixtures().at(1)->setAddress(5);
+    QVERIFY(patchStubOutput(m_doc));
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Spring");
+    const quint32 list = st->addCueList(prod, "Main");
+    st->addCue(list, -1, "Setup");
+    st->setCurrentProduction(prod);
+    PreshowCheck page(m_doc);
+    page.show();
+    page.refresh();
+    auto notReady = [&page]() {
+        QStringList out;
+        for (const PreshowCheck::Line &l : page.lines())
+            if (l.state == PreshowCheck::NotReady)
+            {
+                out << l.key;
+                qInfo("Not ready: %s %s %s", qPrintable(l.key), qPrintable(l.text), qPrintable(l.items.join("; ")));
+            }
+        return out.join(' ');
+    };
+    QCOMPARE(notReady(), QString());
+    int went = 0;
+    auto offer = [&]() {
+        page.show();
+        page.offerOperate([&went]() { went++; });
+        page.activateWindow();
+        QCoreApplication::processEvents();
+    };
+    // A key where the keyboard is, as a person's Return.
+    auto pressReturn = [&page]() {
+        QWidget *w = page.focusWidget() != nullptr ? page.focusWidget() : &page;
+        QTest::keyClick(w, Qt::Key_Return);
+        QCoreApplication::processEvents();
+    };
+    offer();
+    pressReturn();
+    QCOMPARE(went, 1);
+
+    // The list Run plays is gone: Not ready, and Return stays.
+    const quint32 empty = st->addCueList(prod, "Empty");
+    m_doc->controlMap()->setRunTabList(empty);
+    st->removeCueList(empty);
+    page.refresh();
+    QCOMPARE(notReady(), QString("runlist"));
+    QVERIFY(page.summary()->text().contains("Not ready"));
+    offer();
+    QVERIFY(!page.goOperateButton()->isDefault());
+    pressReturn();
+    QCOMPARE(went, 1);
+    QVERIFY(!page.isVisible());
+    QCOMPARE(m_doc->mode(), Doc::Design);
+
+    // Go to Operate is there beside it, by the mouse or with the keyboard on it.
+    offer();
+    QVERIFY(page.goOperateButton()->isVisible() && page.goOperateButton()->isEnabled());
+    page.goOperateButton()->setFocus();
+    pressReturn();
+    QCOMPARE(went, 2);
+
+    // Put right while the page is open: Return goes on again.
+    offer();
+    m_doc->controlMap()->setRunTabList(list);
+    QTRY_COMPARE(notReady(), QString());
+    QVERIFY(page.goOperateButton()->isDefault());
+    pressReturn();
+    QCOMPARE(went, 3);
 }
 
 /* Pictures (QLC_SHOT_DIR): the page as the Operate switch offers it, with
