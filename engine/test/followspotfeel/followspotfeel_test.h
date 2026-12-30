@@ -119,6 +119,7 @@ private slots:
     /** Second review: a cue's follow spot ends while a venue focus aims at
      *  its subject: the subject's glide back waits while the focus runs,
      *  then glides home. */
+    void q253TheRestoreGlideWaitsForTheTool_data();
     void q253TheRestoreGlideWaitsForTheTool();
     /** The emergency stop ends every tool (E9) and Q253's hold with it:
      *  nothing says the spot holds, the tool's sticks are centred, and a

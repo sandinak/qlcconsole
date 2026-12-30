@@ -343,6 +343,26 @@ public:
      *  Read through MonitorProperties::targetHolder() / targetOnStage(). */
     Hold holdIn(quint32 set, quint32 *holder = nullptr) const;
 
+    /** A follow spot has the subject at @p at, off where blocking @p set
+     *  has it. It is a flight, never an edit: nothing recorded changes, it
+     *  is never saved and no undo sees it. positionIn() answers with it in
+     *  every set that has the target where @p set does, so a cue that says
+     *  nothing about it carries it on; one that puts the target somewhere
+     *  else wins, as does any edit of its place. A cue read on its own (an
+     *  open BlockingScope) doesn't see it. Any thread. */
+    void fly(quint32 set, const QVector3D &at);
+    /** The flight is over: it stands where the show has it. */
+    void land() { QMutexLocker l(&m_positionMutex); m_flown = false; }
+    /** Over unless @p set still has it where it took off; true: it was. */
+    bool landIfMovedIn(quint32 set);
+    /** @p was is this target before an undo put the rig back: go on with its
+     *  flight, unless @p set now has it somewhere else. */
+    void takeFlightOf(const StageTarget *was, quint32 set);
+    /** It is flown, and @p set has it where it took off from. */
+    bool isFlownIn(quint32 set) const;
+    /** Its place in @p set as the show has it, not a flight. */
+    QVector3D recordedIn(quint32 set) const;
+
     /********************************************************************
      * Load & Save
      ********************************************************************/
@@ -381,6 +401,13 @@ private:
     quint32   m_layerId = 0;   ///< 2D-map organizational layer (0 = Default)
     quint32   m_groupId = 0;   ///< 2D-map group (0 = ungrouped)
     quint32   m_litBy = UINT_MAX;            ///< Candle: its remote; UINT_MAX = the only one
+    /** recordedIn() and isFlownIn(), under the mutex. */
+    QVector3D recordedAt(quint32 set) const;
+    bool flownAt(const QVector3D &recorded) const
+    { return m_flown && (recorded - m_flownFrom).lengthSquared() < 0.005f * 0.005f; }
+    bool m_flown = false;               ///< fly(); never saved
+    QVector3D m_flownTo;
+    QVector3D m_flownFrom;              ///< where the show had it when it took off
     QHash<quint32, Blocked> m_blocked;   ///< by blocking set (0: Default's hold); guarded by m_positionMutex
 };
 

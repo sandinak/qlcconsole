@@ -2977,8 +2977,9 @@ void EffectInstance_Test::followSpotInARunningCueMovesWithTheStick()
                      qPrintable(QString("arm %1 did not move on tick %2 (%3)").arg(a + 1).arg(i).arg(now.at(a))));
         last = now;
     }
-    QVERIFY(who->position().x() > home.x() + 0.5f);
-    QCOMPARE(who->position().z(), home.z());       // walked at her own height
+    QVERIFY(who->positionIn(0).x() > home.x() + 0.5f);
+    QCOMPARE(who->positionIn(0).z(), home.z());       // walked at her own height
+    QCOMPARE(who->position(), home);                  // the show has her where it had her
     QCOMPARE(int(pc->followSpotStatus().state), int(ProgrammerController::FollowSpotStatus::Moving));
     QVERIFY2(pc->followSpotStatusText().contains("Witch"), qPrintable(pc->followSpotStatusText()));
 
@@ -2989,7 +2990,7 @@ void EffectInstance_Test::followSpotInARunningCueMovesWithTheStick()
     pc->slotProgrammerFunctionStopped(cue->id());
     for (int i = 0; i < 70; ++i)
         tick();
-    QVERIFY((who->position() - home).length() < 1e-4f);
+    QVERIFY((who->positionIn(0) - home).length() < 1e-4f);
     if (benchBusy)
     {
         // The Workbench's scene has the stick again (it has no follow spot,
@@ -3125,7 +3126,7 @@ void EffectInstance_Test::followSpotKeepsItsSubjectAcrossCues()
        a chaser's step never is. */
     for (int i = 0; i < 31; ++i)
         tick();
-    const QVector3D driven = who->position();
+    const QVector3D driven = who->positionIn(0);
     QVERIFY((driven - home).length() > 1.0f);
     const int lastPan = pan();
     if (how == "persist")
@@ -3142,7 +3143,7 @@ void EffectInstance_Test::followSpotKeepsItsSubjectAcrossCues()
         for (int i = 0; i < 70; ++i)
         {
             tick();
-            QVERIFY((who->position() - driven).length() < 1e-4f);
+            QVERIFY((who->positionIn(0) - driven).length() < 1e-4f);
             QVERIFY2(qAbs(pan() - lastPan) <= 256, qPrintable(QString("pan %1, was %2").arg(pan()).arg(lastPan)));
         }
         QCOMPARE(pc->followSpotStatus().sceneId, cueB->functions().first());
@@ -3155,28 +3156,28 @@ void EffectInstance_Test::followSpotKeepsItsSubjectAcrossCues()
         stop(cueA);
         for (int i = 0; i < 70; ++i)
             tick();
-        QVERIFY((who->position() - driven).length() < 1e-4f);
+        QVERIFY((who->positionIn(0) - driven).length() < 1e-4f);
         start(cueA);
         for (int i = 0; i < 20; ++i)
             tick();
-        QVERIFY((who->position() - driven).length() < 1e-4f);
+        QVERIFY((who->positionIn(0) - driven).length() < 1e-4f);
         stop(cueA);
         for (int i = 0; i < 10; ++i)
             tick();
-        QVERIFY((who->position() - driven).length() < 1e-4f);
+        QVERIFY((who->positionIn(0) - driven).length() < 1e-4f);
     }
     else
     {
         // Released, Persist off: back where the show has it -- over the fade
         // (1 s with no cue going on), not in one step.
         stop(cueA);
-        float last = (who->position() - home).length();
+        float last = (who->positionIn(0) - home).length();
         const float span = (driven - home).length();
         int steps = 0;
         for (int i = 0; i < 70; ++i)
         {
             tick();
-            const float now = (who->position() - home).length();
+            const float now = (who->positionIn(0) - home).length();
             QVERIFY2(last - now <= span * 0.06f,
                      qPrintable(QString("the subject jumped %1 m in one tick").arg(last - now)));
             if (now < last - 1e-5f)
@@ -3184,8 +3185,9 @@ void EffectInstance_Test::followSpotKeepsItsSubjectAcrossCues()
             last = now;
         }
         QVERIFY2(steps >= 30, qPrintable(QString("it went back in %1 steps").arg(steps)));
-        QVERIFY((who->position() - home).length() < 1e-4f);
+        QVERIFY((who->positionIn(0) - home).length() < 1e-4f);
     }
+    QCOMPARE(who->position(), home);        // whichever: the show never moved
     pc->clearAxisBindings();
 }
 

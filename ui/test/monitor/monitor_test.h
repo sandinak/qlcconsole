@@ -563,6 +563,7 @@ private slots:
     void theTrussEditorsMenusOfferAddBar();
     void draggingATargetAnnouncesTheMove();
     void draggingATargetInABlockingLeavesDefault();
+    void aFlownTargetGoesWhereItIsDropped();
     void aDropThatRedrawsThePlotMovesEveryTarget();
     void aMoverOnATopFaceStandsUpOrHangsDown();
     void aFixtureCanBeRaisedOntoATowersTopCap();

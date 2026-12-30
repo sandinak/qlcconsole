@@ -7293,8 +7293,15 @@ void MonitorGraphicsView::moveTargetsInBlocking(const QList<TargetItem *> &moved
         else if (m_pov == PovTop)
             now.setZ(floorHeightAt(now.x(), now.y())
                      + qMax(0.0f, cur.z() - floorHeightAt(cur.x(), cur.y())));
-        drops.append(qMakePair(t->id(), now));
+        if ((now - cur).length() >= 1e-4f)
+            drops.append(qMakePair(t->id(), now));
     }
+    /* Dropped while a follow spot had them somewhere else (they are drawn
+       there): the hand has them now, and what is written is worked out from
+       where the show has them. */
+    for (const QPair<quint32, QVector3D> &d : std::as_const(drops))
+        if (StageTarget *t = props->stageTarget(d.first))
+            t->land();
 
     UndoEntry e;
     e.type = UndoEntry::TargetBlock;
@@ -7455,16 +7462,18 @@ void MonitorGraphicsView::slotTargetMoved(TargetItem *item)
         StageTarget *t = ti != nullptr ? ti->target() : nullptr;
         if (t == nullptr)
             continue;
-        const QPointF oldPos(double(t->x()), double(t->y()));
-        const float oldZ = t->z();
+        // Drawn where a follow spot has it, a click on it is not a move.
+        const quint32 shown = m_doc->monitorProperties()->currentBlocking();
+        const QVector3D was = t->isFlownIn(shown) ? t->positionIn(shown) : t->position();
+        const QPointF oldPos(double(was.x()), double(was.y()));
+        const float oldZ = was.z();
 
         /* Invert the SAME projection the marker was drawn with. Reading the
            drop as an X/Y move regardless of view meant that in Front or Side
            the redraw put the marker somewhere else entirely -- indistinguishable
            from "it snapped back" -- and silently rewrote the wrong axis while
            it was at it. */
-        const QVector3D curMm(t->x() * 1000.0f, t->y() * 1000.0f, t->z() * 1000.0f);
-        const QVector3D newMm = unprojectMm(ti->pos(), curMm);
+        const QVector3D newMm = unprojectMm(ti->pos(), was * 1000.0f);
         const QPointF newPos(double(newMm.x()) / 1000.0, double(newMm.y()) / 1000.0);
         float newZ = float(newMm.z()) / 1000.0f;
 
@@ -7505,6 +7514,7 @@ void MonitorGraphicsView::slotTargetMoved(TargetItem *item)
         StageTarget *t = m_doc->monitorProperties()->stageTarget(d.id);
         if (t == nullptr)
             continue;
+        t->land();          // the hand has it now, not a follow spot
         e.targetPositions.insert(t->id(), QPointF(double(t->x()), double(t->y())));
         e.targetZ.insert(t->id(), t->z());
         t->setX(float(d.pos.x()));
