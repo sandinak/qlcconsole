@@ -561,7 +561,7 @@ bool ShowTreeCommand::songHas(const QString &typed, const Dir &dir) const
 
 bool ShowTreeCommand::cuesNumbered(const QString &typed, const Dir &from, Dir *dir, QString *why) const
 {
-    QString spaced = typed;
+    QString spaced = dashAsThru(typed);
     const QStringList words = spaced.replace(QLatin1Char(','), QStringLiteral(" , ")).split(QLatin1Char(' '), Qt::SkipEmptyParts);
     const bool numbers = !words.isEmpty() && std::all_of(words.begin(), words.end(), [](const QString &w) {
         return isCueCode(w) || ShowTreeController::isHitCode(w) || w == QLatin1String(",")

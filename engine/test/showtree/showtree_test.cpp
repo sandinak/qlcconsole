@@ -6286,7 +6286,7 @@ void ShowTree_Test::commandLineRenumbersAndMoves()
     QVERIFY(!cmd.run("renumber 2 to 2", ctx).ok);
     QCOMPARE(names(), QString("1=1 2=2 3=3 4=4 5=5"));
 
-    r = cmd.run("move 1 thru 2 after 4", ctx);
+    r = cmd.run("move 1 thru 2 after 4 points", ctx);
     QVERIFY2(r.ok, qPrintable(r.message));
     QStringList order;
     for (const Cue &cue : st->cueList(ctx.list)->cues)
@@ -6294,7 +6294,7 @@ void ShowTree_Test::commandLineRenumbersAndMoves()
     QCOMPARE(order.join(""), QString("34125"));
     QCOMPARE(st->cue(c[4])->number, QString("5"));      // never the others
     QVERIFY(st->undo());
-    r = cmd.run("move before 5", ctx);          // the selected one
+    r = cmd.run("move before 5 points", ctx);   // the selected one
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(st->cueList(ctx.list)->indexOf(c[0]), 3);
     QVERIFY(st->undo());
@@ -9998,7 +9998,7 @@ void ShowTree_Test::copyAndPasteCues()
     QVERIFY(cmd.run("copy cue 1 2", ctx).ok);
     QCOMPARE(cmd.clipboard.cues, QList<quint32>({ c1, c2 }));
     const QString before = st->undoText();
-    ShowTreeCommand::Result r = cmd.run("paste", ctx);
+    ShowTreeCommand::Result r = cmd.run("paste points", ctx);
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(st->cue(r.context.cue)->name, QString("Two"));
     QVERIFY(st->undo());

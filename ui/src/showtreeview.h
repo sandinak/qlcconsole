@@ -1157,6 +1157,13 @@ public:
     bool cutSelection();
     bool pasteClipboard();
     bool duplicateSelection();
+    /** Pasted or duplicated cues with no whole number free after the cue they
+     *  go by: the cues after make room, or the copies take point numbers
+     *  (1.3.1.5) -- the question `copy … after …` asks on the line. */
+    enum RoomChoice { RoomCancel, RoomMake, RoomPoints };
+    typedef std::function<RoomChoice(const ShowTreeCommand::Room &room)> RoomAsker;
+    /** In place of that dialog (tests). */
+    void setRoomAsker(const RoomAsker &asker) { m_roomAsker = asker; }
     /** ⌘D and the cue's Duplicate (F4): in a list where the copy would
      *  track, one cue that sets values offers + Cue instead -- a new cue
      *  after it plays the same and still follows later edits to it, where
@@ -2112,6 +2119,12 @@ private:
     RecordAsker m_recordAsker;
     Confirm m_confirm;
     DuplicateAsker m_duplicateAsker;
+    RoomAsker m_roomAsker;
+    RoomChoice askRoom(const QString &verb, const ShowTreeCommand::Room &room);
+    /** Copies of @a cues after @a anchor (@a verb: paste, dup), asking for
+     *  room first; empty: cancelled. @a said: how they went in, for the hint. */
+    QList<quint32> pasteCuesAfter(const QString &verb, const QList<quint32> &cues, quint32 anchor, QString *said);
+    QString m_roomSaid;         //!< the cues that got new numbers, for `dup` typed
     /** The plan dialog of Convert to tracking and Tidy repeats: @a text,
      *  @a lines in a list (object name @a listName), Cancel and @a okText.
      *  True: accepted. */

@@ -6129,9 +6129,11 @@ void ShowTreeView_Test::copyPasteAndHelp()
     QVERIFY(st->undo());
     QCOMPARE(st->cueList(list)->cues.count(), 2);
     // ⌘D: right after, as a point cue between 1 and 2 (in a tracking list
-    // it offers + Cue first: Duplicate answered).
+    // it offers + Cue first: Duplicate answered; then which gives way, 2 or
+    // the copy: the copy).
     QSettings().remove(ShowTreeView::duplicateSettingKey());
     view.setDuplicateAsker([](const QString &, bool *) { return ShowTreeView::DuplicateCopy; });
+    view.setRoomAsker([](const ShowTreeCommand::Room &) { return ShowTreeView::RoomPoints; });
     QVERIFY(view.selectNode(c1));
     tree->setFocus();
     QTest::keySequence(tree, QKeySequence(Qt::CTRL | Qt::Key_D));
@@ -6855,6 +6857,8 @@ void ShowTreeView_Test::duplicateInATrackingListOffersAddCue()
         *dontAsk = remember;
         return answer;
     });
+    // Where there is a cue right after, a copy goes on a point number.
+    view.setRoomAsker([](const ShowTreeCommand::Room &) { return ShowTreeView::RoomPoints; });
     auto count = [&](quint32 id) { return int(st->cueList(id)->cues.count()); };
 
     // ⌘D: asked; + Cue tracks from it, sets nothing again, plays the same.
@@ -7997,7 +8001,7 @@ void ShowTreeView_Test::aSongHitStandsForItsList()
     // A list hit duplicated next: the hint is its own, not the song note left over.
     QVERIFY(view.selectNode(made));
     QVERIFY(view.duplicateSelection());
-    QVERIFY2(!hintLine->text().contains("later build") && hintLine->text().contains("Pasted 1 hit"),
+    QVERIFY2(!hintLine->text().contains("later build") && hintLine->text().contains("Duplicated 1 hit"),
              qPrintable(hintLine->text()));
 }
 
@@ -12342,7 +12346,7 @@ void ShowTreeView_Test::copyLookToCuesFromTheMenu()
     QCOMPARE(st->undoDepth(), depth);
     QVERIFY(!view.isCommandAsking());
     yes = true;
-    QVERIFY(ask(KeyColour, "2 thru 3"));
+    QVERIFY(ask(KeyColour, "2-3"));             // a dash between two numbers is thru
     QCOMPARE(asked.count(), 2);
     QCOMPARE(st->undoDepth(), depth + 1);
     QCOMPARE(st->cue(c3)->layers.first().look(KeyColour)->palettes, QList<quint32>({ blue }));

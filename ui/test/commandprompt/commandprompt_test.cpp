@@ -18,6 +18,8 @@
 */
 
 #include <QTreeWidgetItemIterator>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QToolButton>
 #include <QScrollBar>
 #include <QTreeWidget>
@@ -146,6 +148,15 @@ quint32 CommandPrompt_Test::cue(const QString &number) const
     return i < 0 ? invalidId() : list->cues.at(i).id;
 }
 
+QString CommandPrompt_Test::cues(const QString &part) const
+{
+    QStringList out;
+    for (const Cue &c : m_st->cueList(m_set1)->cues)
+        if (c.number.startsWith(part))
+            out << c.number + QLatin1Char(' ') + c.name;
+    return out.join(QStringLiteral(", "));
+}
+
 void CommandPrompt_Test::itSaysWhatIsSelected()
 {
     QVERIFY(m_view->selectNode(m_fall));
@@ -254,6 +265,7 @@ void CommandPrompt_Test::theMouseAndItsLineAgree()
     run("skip 1.0.2");
     QVERIFY(m_st->cue(zombies)->skip);
     // Duplicated and deleted: the row it leaves selected.
+    m_view->setRoomAsker([](const ShowTreeCommand::Room &) { return ShowTreeView::RoomPoints; });
     QVERIFY(m_view->duplicateOrAddCue());
     QVERIFY(rowNumber() != "1.0.2");
     QVERIFY2(same(), qPrintable(prompt()));
@@ -650,6 +662,183 @@ void CommandPrompt_Test::openAfterStopAllPlaysNothing()
     QCOMPARE(m_st->previewedCue(), cue("2.0.1"));
 }
 
+void CommandPrompt_Test::aPasteAsksWhenOthersMustMove()
+{
+    const QString before = cues("");
+    QTreeWidget *tree = m_view->tree();
+    const QLabel *hint = m_view->findChild<QLabel *>("stDropHint");
+    QVERIFY(hint != nullptr);
+    int asked = 0;
+    ShowTreeCommand::Room room;
+    ShowTreeView::RoomChoice answer = ShowTreeView::RoomCancel;
+    m_view->setRoomAsker([&](const ShowTreeCommand::Room &r) {
+        ++asked;
+        room = r;
+        return answer;
+    });
+    auto paste = [&](const QString &after) {
+        QVERIFY(m_view->selectNode(cue(after)));
+        tree->setFocus();
+        QTest::keySequence(tree, QKeySequence::Paste);
+    };
+
+    // Room after it (the song's last cue): no question.
+    click(row(ShowTreeView::CueNode, "Door opens"));
+    QTest::keySequence(tree, QKeySequence::Copy);
+    paste("1.0.4");
+    QCOMPARE(asked, 0);
+    QCOMPARE(cues("1.0.5"), QString("1.0.5 Door opens"));
+    QVERIFY2(hint->text().startsWith("Pasted 1 cue as 1.0.5"), qPrintable(hint->text()));
+    QCOMPARE(m_view->currentCueId(), cue("1.0.5"));
+    QVERIFY(m_st->undoShared());
+    QCOMPARE(cues(""), before);
+
+    // None: asked, naming both ways. Cancel changes nothing.
+    const int depth = m_st->undoDepth();
+    paste("1.0.2");
+    QCOMPARE(asked, 1);
+    QVERIFY2(room.question.contains("1.0.2"), qPrintable(room.question));
+    QVERIFY2(room.make.contains("1.0.3 is now 1.0.4") || room.make.contains("1.0.3 becomes 1.0.4"), qPrintable(room.make));
+    QVERIFY2(room.points.contains("1.0.2.5"), qPrintable(room.points));
+    QCOMPARE(cues(""), before);
+    QCOMPARE(m_st->undoDepth(), depth);
+    QCOMPARE(m_view->currentCueId(), cue("1.0.2"));
+
+    // Point numbers: nothing else changes, one undo step, and the line for it.
+    answer = ShowTreeView::RoomPoints;
+    paste("1.0.2");
+    QCOMPARE(cues("1.0."), QString("1.0.1 Door opens, 1.0.2 Zombies rise, 1.0.2.5 Door opens, 1.0.3 Chorus, 1.0.4 Out"));
+    QTRY_COMPARE(m_view->typedLine(), QString("paste points"));
+    QCOMPARE(m_st->undoDepth(), depth + 1);
+    QVERIFY(m_st->undoShared());
+    QCOMPARE(cues(""), before);
+
+    // Room made: the two after it, and it says so.
+    const QString made("1.0.1 Door opens, 1.0.2 Zombies rise, 1.0.3 Door opens, 1.0.4 Chorus, 1.0.5 Out");
+    answer = ShowTreeView::RoomMake;
+    paste("1.0.2");
+    QCOMPARE(cues("1.0."), made);
+    QCOMPARE(cues("2."), QString("2.0.1 Lean, 2.0.2 Coin toss"));
+    QVERIFY2(hint->text().startsWith("Pasted 1 cue as 1.0.3") && hint->text().contains("1.0.3 is now 1.0.4"), qPrintable(hint->text()));
+    QTRY_COMPARE(m_view->typedLine(), QString("paste anyway"));
+    QCOMPARE(m_view->currentCueId(), cue("1.0.3"));
+    QCOMPARE(m_st->undoDepth(), depth + 1);
+    QVERIFY(m_st->undoShared());
+    QCOMPARE(cues(""), before);
+    // The line it showed does the same.
+    QVERIFY(m_view->selectNode(cue("1.0.2")));
+    run("paste anyway");
+    QCOMPARE(cues("1.0."), made);
+    QVERIFY(m_st->undoShared());
+
+    // ⌘D of two: both after the last of them, and both selected.
+    asked = 0;
+    click(row(ShowTreeView::CueNode, "Door opens"));
+    click(row(ShowTreeView::CueNode, "Zombies rise"), Qt::ControlModifier);
+    tree->setFocus();
+    QTest::keySequence(tree, QKeySequence(Qt::CTRL | Qt::Key_D));
+    QCOMPARE(asked, 1);
+    QCOMPARE(cues("1.0."), QString("1.0.1 Door opens, 1.0.2 Zombies rise, 1.0.3 Door opens, 1.0.4 Zombies rise, 1.0.5 Chorus, 1.0.6 Out"));
+    QCOMPARE(prompt(), QString("/Fall/Set 1/Thriller/1.0.3, 1.0.4>"));
+    QVERIFY2(hint->text().startsWith("Duplicated 2 cues as 1.0.3 and 1.0.4"), qPrintable(hint->text()));
+    QCOMPARE(m_st->undoDepth(), depth + 1);
+    QVERIFY(m_st->undoShared());
+    QCOMPARE(cues(""), before);
+}
+
+void CommandPrompt_Test::theRoomDialog()
+{
+    const QString before = cues("");
+    QTreeWidget *tree = m_view->tree();
+    click(row(ShowTreeView::CueNode, "Door opens"));
+    QTest::keySequence(tree, QKeySequence::Copy);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    QStringList buttons;
+    QString said, press;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, [&]() {
+        QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (box == nullptr || box->objectName() != QLatin1String("stRoomAsk"))
+            return;
+        said = box->text() + QLatin1Char('\n') + box->informativeText();
+        buttons.clear();
+        QAbstractButton *hit = nullptr;
+        for (QAbstractButton *b : box->buttons())
+        {
+            buttons << b->text().remove(QLatin1Char('&')) + (b == box->defaultButton() ? "*" : "");
+            if (b->text().remove(QLatin1Char('&')) == press)
+                hit = b;
+        }
+        if (!shots.isEmpty())
+            box->grab().save(shots + "/room-dialog.png");
+        if (hit != nullptr)
+            hit->click();
+        else
+            QTest::keyClick(box, Qt::Key_Escape);
+    });
+    answer.start(20);
+    auto paste = [&](const QString &button) {
+        press = button;
+        m_view->activateWindow();               // the dialog before had it
+        QVERIFY(QTest::qWaitForWindowActive(m_view));
+        QVERIFY(m_view->selectNode(cue("1.0.2")));
+        tree->setFocus();
+        QTest::keySequence(tree, QKeySequence::Paste);
+    };
+    paste(QString());                       // Esc
+    QCOMPARE(cues(""), before);
+    QVERIFY2(buttons.contains("Make Room*") && buttons.contains("Use Point Numbers") && buttons.contains("Cancel"),
+             qPrintable(buttons.join(", ")));
+    QVERIFY2(said.contains("1.0.4") && said.contains("1.0.2.5"), qPrintable(said));
+    paste("Use Point Numbers");
+    QCOMPARE(cues("1.0.2."), QString("1.0.2.5 Door opens"));
+    QVERIFY(m_st->undoShared());
+    paste("Make Room");
+    QCOMPARE(cues("1.0.5"), QString("1.0.5 Out"));
+    QVERIFY(m_st->undoShared());
+    QCOMPARE(cues(""), before);
+}
+
+void CommandPrompt_Test::theLineAsksTheSame()
+{
+    const QString before = cues("");
+    const int depth = m_st->undoDepth();
+    click(row(ShowTreeView::CueNode, "Lean"));
+    const QString at = prompt();
+    QLineEdit *line = m_view->commandLine();
+
+    QString said = run("copy 1.0.1-1.0.2 after 1.0.3");
+    QVERIFY2(said.endsWith(" Esc: nothing changes."), qPrintable(said));
+    QVERIFY2(said.contains("1.0.4") && said.contains("1.0.3.5"), qPrintable(said));
+    QCOMPARE(cues(""), before);
+    // Esc: nothing at all, from the line half typed too.
+    QTest::keyClicks(line, "y");
+    QTest::keyClick(line, Qt::Key_Escape);
+    QCOMPARE(m_view->commandMessage(), QString("Left as it was: nothing changed."));
+    QVERIFY(line->text().isEmpty());
+    QCOMPARE(cues(""), before);
+    QCOMPARE(m_st->undoDepth(), depth);
+    QCOMPARE(prompt(), at);
+    run("y");                               // nothing waits any more
+    QCOMPARE(cues(""), before);
+
+    // n: point numbers.
+    run("copy 1.0.1-1.0.2 after 1.0.3");
+    run("n");
+    QCOMPARE(cues("1.0.3"), QString("1.0.3 Chorus, 1.0.3.5 Door opens, 1.0.3.6 Zombies rise"));
+    QCOMPARE(cues("1.0.4"), QString("1.0.4 Out"));
+    QCOMPARE(m_st->undoDepth(), depth + 1);
+    QVERIFY(m_st->undoShared());
+    // y: room.
+    run("copy 1.0.1-1.0.2 after 1.0.3");
+    said = run("y");
+    QCOMPARE(cues("1.0."), QString("1.0.1 Door opens, 1.0.2 Zombies rise, 1.0.3 Chorus, 1.0.4 Door opens, 1.0.5 Zombies rise, 1.0.6 Out"));
+    QVERIFY2(said.contains("1.0.4 is now 1.0.6"), qPrintable(said));
+    QCOMPARE(m_st->undoDepth(), depth + 1);
+    QVERIFY(m_st->undoShared());
+    QCOMPARE(cues(""), before);
+}
+
 void CommandPrompt_Test::shots()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -689,6 +878,17 @@ void CommandPrompt_Test::shots()
     run("copy 1.0.2 to bar");
     shot("path-copy-asks.png");
     run("n");
+    run("copy 1.0.1-1.0.2 after 1.0.3");
+    shot("copy-makes-room.png");
+    run("y");
+    shot("copy-made-room.png");
+    QVERIFY(m_st->undoShared());
+    m_view->commandLine()->setText("copy 1.0.1-1.0.2 after 1.0.3 ");
+    m_view->commandLine()->setFocus();
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Tab);
+    shot("copy-room-tab.png");
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Escape);
+    m_view->commandLine()->clear();
     // A cue's layers, opened with a dot.
     for (const char *line : { "cd 1.0.2", "Towers dimmer 50", "Cyc colour Blue dimmer 40", "cd 1.0.3", "Towers dimmer 20",
                               "cd ..", "close 1.0.2", "cd 1.0.2", "." })

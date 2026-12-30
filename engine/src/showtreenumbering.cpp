@@ -22,8 +22,12 @@
 
    - a typed number moves the cue to its place (a number taken -- by a cue
      of the list, or 4.1 with a sub-cue 4.S1 there -- is refused);
-   - a dragged cue takes a number between its new neighbours by D23's rule
-     (numberBetween(), the one + Cue uses); nothing else is renumbered;
+   - cues put in at a place -- copied, pasted, duplicated, moved -- take the
+     numbers right after the cue before them. Where those are taken it is one
+     of two (InsertNumbers): point cues by D23's rule (numberBetween(), the
+     one + Cue uses), no other cue renumbered; or the cues after them move up,
+     each only as far as it must. Who asked chooses: insertion() says first
+     what either would do;
    - Renumber this level... renumbers a cue's level when asked.
 
    Everything else refers to a cue by its id (includes, base, sub-cues), or
@@ -200,103 +204,6 @@ bool applyNumber(QList<Production> &ps, quint32 cueId, const QString &number, QS
     return true;
 }
 
-/** Move cues @a ids before (@a after: after) cue @a anchor and number them
- *  between their new neighbours; their new numbers in @a numbers. */
-bool applyMove(QList<Production> &ps, const QList<quint32> &ids, quint32 anchor, bool after,
-               QString *why, QStringList *numbers)
-{
-    CueList *l = listOf(ps, anchor);
-    if (l == nullptr || ids.isEmpty() || ids.contains(anchor))
-        return false;
-    for (quint32 id : ids)
-        if (l->indexOf(id) < 0)
-            return say(why, ShowTreeController::tr("Cues move within their own list."));
-
-    const QList<quint32> before = [l]() {
-        QList<quint32> out;
-        for (const Cue &c : l->cues)
-            out << c.id;
-        return out;
-    }();
-    QList<Cue> moved, remaining;
-    for (const Cue &c : l->cues)
-        (ids.contains(c.id) ? moved : remaining) << c;
-    int at = 0;
-    while (remaining.at(at).id != anchor)
-        ++at;
-    if (after)
-        ++at;
-    QList<quint32> order;
-    for (int i = 0; i < remaining.count(); ++i)
-    {
-        if (i == at)
-            for (const Cue &c : moved)
-                order << c.id;
-        order << remaining.at(i).id;
-    }
-    if (at == remaining.count())
-        for (const Cue &c : moved)
-            order << c.id;
-    if (order == before)
-        return false;                       // where they are already
-
-    if (!l->looks)
-    {
-        materialize(*l);
-        for (Cue &c : moved)
-            c.number = l->cue(c.id)->number;
-        for (Cue &c : remaining)
-            c.number = l->cue(c.id)->number;
-        QStringList used;
-        for (const Cue &c : remaining)
-        {
-            used << c.number;
-            if (!l->isSubCues())
-                used << derivedNumbers(ps, c.id, c.number);
-        }
-        QString prev = at > 0 ? remaining.at(at - 1).number : QString();
-        const QString next = at < remaining.count() ? remaining.at(at).number : QString();
-        QString up;
-        const CueList *main = l->isSubCues() ? parentOf(ps, *l, &up) : nullptr;
-        for (Cue &c : moved)
-        {
-            const QString n = numberBetween(prev, next, used);
-            if (n.isEmpty())
-                return say(why, ShowTreeController::tr("No number fits between %1 and %2: "
-                                                       "Renumber this level… to make room, then drag again.")
-                                .arg(prev.isEmpty() ? ShowTreeController::tr("the top") : prev,
-                                     next.isEmpty() ? ShowTreeController::tr("the end") : next));
-            // Its sub-cues (4.S1...) mustn't answer to a cue's 4.1, nor (a
-            // sub-cue) its full number on one of its cue's list.
-            const QStringList derived = l->isSubCues() ? QStringList() : derivedNumbers(ps, c.id, n);
-            for (const QString &d : derived)
-                for (const QString &u : used)
-                    if (compareCueNumbers(d, u) == 0)
-                        return say(why, ShowTreeController::tr("Its sub-cue would be %1, and %2 is in use: "
-                                                               "Renumber this level… first.").arg(d, plainCueNumber(d)));
-            if (main != nullptr && numberedAs(*main, subCueNumber(up, n)) >= 0)
-                return say(why, ShowTreeController::tr("Sub-cue %1 can't be, with a cue %2 there: "
-                                                       "Renumber this level… first.")
-                                .arg(subCueNumber(up, n), plainCueNumber(subCueNumber(up, n))));
-            c.number = n;
-            if (numbers != nullptr)
-                *numbers << n;
-            used << n << derived;
-            prev = n;
-        }
-    }
-    else if (numbers != nullptr)
-    {
-        for (const Cue &c : moved)
-            *numbers << c.number;
-    }
-
-    for (int i = 0; i < moved.count(); ++i)
-        remaining.insert(at + i, moved.at(i));
-    l->cues = remaining;
-    return true;
-}
-
 QStringList partsOf(const QString &number)
 {
     return number.split(QLatin1Char('.'));
@@ -310,6 +217,382 @@ bool startsWith(const QStringList &parts, const QStringList &prefix)
     for (int i = 0; i < prefix.count(); ++i)
         if (parts.at(i).toDouble() != prefix.at(i).toDouble())
             return false;
+    return true;
+}
+
+/** One number each, in order, and no sub-cue's derived one a cue's too. */
+bool soundNumbers(const QList<Production> &ps, const CueList &l)
+{
+    if (!inOrder(l))
+        return false;
+    QString up;
+    const CueList *main = l.isSubCues() ? parentOf(ps, l, &up) : nullptr;
+    for (int i = 0; i < l.cues.count(); ++i)
+    {
+        const QString number = cueNumberAt(l, i, up);
+        if (main != nullptr && numberedAs(*main, number) >= 0)
+            return false;
+        if (!l.isSubCues())
+            for (const QString &d : derivedNumbers(ps, l.cues.at(i).id, number))
+                if (numberedAs(l, d) >= 0)
+                    return false;
+    }
+    return true;
+}
+
+/** Cues on their way into a list: numbered there by numbersAt(). */
+struct Block
+{
+    QList<Cue> cues;            //!< moved: with the numbers they had
+    int at = 0;                 //!< the place in the list, which hasn't got them
+    bool before = false;        //!< put before the cue there, not after the one before it
+    Numbering scheme = Numbering::None;
+    CueList was;                //!< moved: the list as it was
+};
+
+/** @a l with @a block in it, numbered @a numbers. */
+CueList withBlock(const CueList &l, const Block &block, const QStringList &numbers)
+{
+    CueList out = l;
+    for (int i = 0; i < block.cues.count(); ++i)
+    {
+        Cue c = block.cues.at(i);
+        c.number = numbers.at(i);
+        out.cues.insert(block.at + i, c);
+    }
+    return out;
+}
+
+/** The places @a block's cues are numbered at: those of the cue they follow,
+ *  or of the point cue right under it that they go before; put before a cue
+ *  that starts a song or a part, that cue's. */
+struct Level
+{
+    QStringList prefix;         //!< every place but the last
+    int first = 1;              //!< the lowest last place that may be theirs
+    bool ofNext = false;        //!< in the song, or part, of the cue they go before
+    int depth() const { return int(prefix.count()) + 1; }
+};
+
+Level levelOf(const CueList &l, const Block &block)
+{
+    const QStringList prev = block.at > 0 ? partsOf(l.cues.at(block.at - 1).number) : QStringList();
+    const QStringList next = block.at < l.cues.count() ? partsOf(l.cues.at(block.at).number) : QStringList();
+    Level out;
+    if (!next.isEmpty())
+    {
+        QStringList place = prev.mid(0, next.count() - 1);
+        while (place.count() < next.count() - 1)
+            place << QStringLiteral("0");
+        out.ofNext = prev.isEmpty()
+                     || (block.before
+                         && (!startsWith(next, place)
+                             || sectionKey(block.scheme, prev.join(QLatin1Char('.')))
+                                    != sectionKey(block.scheme, next.join(QLatin1Char('.')))));
+    }
+    if (out.ofNext)
+    {
+        out.prefix = next.mid(0, next.count() - 1);
+        out.first = qMin(next.last().toInt(), 1);
+    }
+    else if (next.count() > prev.count() && startsWith(next, prev))
+        out.prefix = next.mid(0, next.count() - 1);
+    else
+    {
+        out.prefix = prev.mid(0, prev.count() - 1);
+        out.first = prev.last().toInt() + 1;
+    }
+    return out;
+}
+
+/** D23's numbers for @a block: whole ones where they are free, else points;
+ *  empty: none fits. */
+QStringList pointNumbers(const QList<Production> &ps, const CueList &l, const Block &block, const Level &level)
+{
+    QStringList taken;
+    if (!l.isSubCues())
+        for (const Cue &c : l.cues)
+            taken << derivedNumbers(ps, c.id, c.number);
+    const QString next = block.at < l.cues.count() ? l.cues.at(block.at).number : QString();
+    CueList with = l;
+    QStringList out;
+    for (int i = 0; i < block.cues.count(); ++i)
+    {
+        QString n;
+        if (level.ofNext)
+            n = numberInSection(with, block.scheme, block.at + i - 1, sectionKey(block.scheme, next), taken);
+        if (n.isEmpty())
+            n = numberForInsertIn(with, block.scheme, block.at + i - 1, taken);
+        if (!next.isEmpty() && compareCueNumbers(n, next) >= 0)
+            return {};                  // ran out three levels down
+        Cue c = block.cues.at(i);
+        c.number = n;
+        with.cues.insert(block.at + i, c);
+        out << n;
+        if (!l.isSubCues())
+            taken << derivedNumbers(ps, c.id, n);
+    }
+    return out;
+}
+
+/** The numbers right after for @a block: the cues after it in @a l move up,
+ *  each only as far as it must, its point cues with it. False: they can't
+ *  without leaving their song or part. */
+bool makeRoom(const QList<Production> &ps, CueList *l, const Block &block, const Level &level, QStringList *numbers)
+{
+    for (const Cue &c : l->cues)
+        if (!isCueNumber(c.number))
+            return false;
+    QStringList taken;
+    if (!l->isSubCues())
+        for (const Cue &c : l->cues)
+            taken << derivedNumbers(ps, c.id, c.number);
+    auto numbered = [&level](int value) {
+        return (level.prefix + QStringList(QString::number(value))).join(QLatin1Char('.'));
+    };
+    int value = level.first;
+    auto next = [&]() {
+        while (std::any_of(taken.begin(), taken.end(), [&](const QString &t) {
+                   return compareCueNumbers(t, numbered(value)) == 0;
+               }))
+            ++value;
+        return value++;
+    };
+
+    const int count = int(block.cues.count());
+    const CueList was = *l;
+    if (level.ofNext)
+    {
+        // Right under the first of the song, or the part, while there is
+        // room: 1.2.0 before 1.2.1.
+        const int own = partsOf(l->cues.at(block.at).number).last().toInt();
+        if (own - count >= (level.depth() > 1 ? 0 : 1))
+        {
+            numbers->clear();
+            for (int i = 0; i < count; ++i)
+                *numbers << numbered(own - count + i);
+            const CueList with = withBlock(*l, block, *numbers);
+            if (sectionKey(block.scheme, numbers->first()) == sectionKey(block.scheme, l->cues.at(block.at).number)
+                && soundNumbers(ps, with))
+                return true;
+        }
+    }
+    numbers->clear();
+    for (int i = 0; i < count; ++i)
+        *numbers << numbered(next());
+
+    int had = -1, now = -1;             // the last place of the one before, and what it became
+    for (int i = block.at; i < l->cues.count(); ++i)
+    {
+        QStringList parts = partsOf(l->cues.at(i).number);
+        if (parts.count() < level.depth() || !startsWith(parts, level.prefix))
+            break;                      // another part, or song
+        const int own = parts.at(level.depth() - 1).toInt();
+        if (own != had)
+        {
+            if (own >= value)
+                break;                  // a gap: from here on they stay
+            had = own;
+            now = next();
+        }
+        parts[level.depth() - 1] = QString::number(now);
+        l->cues[i].number = parts.join(QLatin1Char('.'));
+    }
+
+    // Nobody changes song or part: 1.2 has 1.2.1 under it, 199 is song 100's.
+    bool deeper = false;
+    for (const Cue &c : was.cues)
+        deeper = deeper || (partsOf(c.number).count() >= 3
+                            && sectionKey(block.scheme, c.number) == sectionKey(block.scheme, numbers->first()));
+    bool ok = block.scheme != Numbering::ShowPartIteration || level.depth() >= 3 || (level.depth() == 2 && !deeper);
+    const Cue &by = level.ofNext ? was.cues.at(block.at) : was.cues.at(block.at - 1);
+    for (const QString &n : std::as_const(*numbers))
+        ok = ok && sectionKey(block.scheme, n) == sectionKey(block.scheme, by.number);
+    for (int i = 0; i < was.cues.count(); ++i)
+        ok = ok && sectionKey(block.scheme, was.cues.at(i).number) == sectionKey(block.scheme, l->cues.at(i).number);
+    if (ok && soundNumbers(ps, withBlock(*l, block, *numbers)))
+        return true;
+    *l = was;
+    return false;
+}
+
+/** Moved within one level: the numbers there stay, in the new order. */
+bool tradeNumbers(const QList<Production> &ps, CueList *l, const Block &block, QStringList *numbers)
+{
+    if (block.was.cues.isEmpty())
+        return false;
+    QStringList own;
+    for (const Cue &c : block.cues)
+        own << c.number;
+    CueList with = withBlock(*l, block, own);
+    int first = 0, last = int(with.cues.count()) - 1;
+    while (first < last && with.cues.at(first).id == block.was.cues.at(first).id)
+        ++first;
+    while (last > first && with.cues.at(last).id == block.was.cues.at(last).id)
+        --last;
+    const QStringList like = partsOf(block.was.cues.at(first).number);
+    for (int i = first; i <= last; ++i)
+    {
+        const QStringList parts = partsOf(block.was.cues.at(i).number);
+        if (parts.count() != like.count() || !startsWith(parts, like.mid(0, like.count() - 1))
+            || sectionKey(block.scheme, block.was.cues.at(i).number)
+                   != sectionKey(block.scheme, block.was.cues.at(first).number))
+            return false;
+    }
+    for (int i = first; i <= last; ++i)
+        with.cues[i].number = block.was.cues.at(i).number;
+    if (!soundNumbers(ps, with))
+        return false;
+    numbers->clear();
+    for (int i = 0; i < block.cues.count(); ++i)
+        *numbers << with.cues.at(block.at + i).number;
+    with.cues.remove(block.at, block.cues.count());
+    l->cues = with.cues;
+    return true;
+}
+
+/** Number @a block for its place in @a l, which hasn't got it (and does,
+ *  after). False (@a why): no number fits. */
+bool putIn(const QList<Production> &ps, CueList *l, const Block &block, ShowTreeController::InsertNumbers how,
+           ShowTreeController::Insertion *done, QString *why)
+{
+    typedef ShowTreeController C;
+    if (block.at < l->cues.count())
+        materialize(*l);                // those after it keep the numbers they answer to
+    CueList numbered = *l;              // to read the places from: a number each
+    materialize(numbered);
+    const Level level = levelOf(numbered, block);
+    const QStringList points = pointNumbers(ps, numbered, block, level);
+    const bool fits = !points.isEmpty() && std::all_of(points.begin(), points.end(), [&level](const QString &n) {
+        const int deep = int(partsOf(n).count());
+        return level.ofNext ? deep == level.depth() && startsWith(partsOf(n), level.prefix) : deep <= level.depth();
+    });
+    // What making room does: the fewest cues that change.
+    CueList room = numbered;
+    QStringList in;
+    bool can = !fits && makeRoom(ps, &room, block, level, &in);
+    auto changed = [&numbered](const CueList &list) {
+        int n = 0;
+        for (int i = 0; i < list.cues.count(); ++i)
+            n += list.cues.at(i).number != numbered.cues.at(i).number ? 1 : 0;
+        return n;
+    };
+    if (!fits)
+    {
+        CueList traded = numbered;
+        QStringList own;
+        if (tradeNumbers(ps, &traded, block, &own) && (!can || changed(traded) <= changed(room)))
+        {
+            room = traded;
+            in = own;
+            can = true;
+        }
+    }
+    const int others = can ? changed(room) : 0;
+    const bool make = can && (others == 0 || how == C::MakeRoom);
+    const QStringList numbers = make ? in : points;
+    if (numbers.isEmpty())
+    {
+        const QString prev = block.at > 0 ? numbered.cues.at(block.at - 1).number : C::tr("the top");
+        const QString next = block.at < l->cues.count() ? numbered.cues.at(block.at).number : C::tr("the end");
+        return say(why, C::tr("No number fits between %1 and %2: Renumber this level… to make room first.").arg(prev, next));
+    }
+    // A moved cue's sub-cues (4.S1...) mustn't answer to a cue's 4.1, nor a
+    // sub-cue to one of its cue's list.
+    CueList with = withBlock(make ? room : numbered, block, numbers);
+    QString up;
+    const CueList *main = l->isSubCues() ? parentOf(ps, *l, &up) : nullptr;
+    for (int i = 0; i < block.cues.count(); ++i)
+    {
+        const QStringList derived = l->isSubCues() ? QStringList() : derivedNumbers(ps, block.cues.at(i).id, numbers.at(i));
+        for (const QString &d : derived)
+            if (numberedAs(with, d) >= 0)
+                return say(why, C::tr("Its sub-cue would be %1, and %2 is in use: Renumber this level… first.")
+                                .arg(d, plainCueNumber(d)));
+        const QString sub = subCueNumber(up, numbers.at(i));
+        if (main != nullptr && numberedAs(*main, sub) >= 0)
+            return say(why, C::tr("Sub-cue %1 can't be, with a cue %2 there: Renumber this level… first.")
+                            .arg(sub, plainCueNumber(sub)));
+    }
+    if (done != nullptr)
+    {
+        auto full = [&](const QString &n) { return up.isEmpty() ? n : subCueNumber(up, n); };
+        *done = C::Insertion();
+        for (const QString &n : numbers)
+            done->numbers << full(n);
+        if (others > 0 && make)
+        {
+            for (int i = 0; i < room.cues.count(); ++i)
+                if (room.cues.at(i).number != numbered.cues.at(i).number)
+                    done->others << C::Renumbered { room.cues.at(i).id, full(numbered.cues.at(i).number),
+                                                    full(room.cues.at(i).number) };
+            for (const QString &n : points)
+                done->points << full(n);
+        }
+    }
+    if (make)
+        l->cues = room.cues;
+    for (int i = 0; i < block.cues.count(); ++i)
+    {
+        Cue c = block.cues.at(i);
+        c.number = numbers.at(i);
+        l->cues.insert(block.at + i, c);
+    }
+    return true;
+}
+
+/** Move cues @a ids before (@a after: after) cue @a anchor and number them
+ *  for their new place; what that does to the numbers in @a done. */
+bool applyMove(QList<Production> &ps, const QList<quint32> &ids, quint32 anchor, bool after,
+               ShowTreeController::InsertNumbers how, QString *why, ShowTreeController::Insertion *done)
+{
+    CueList *l = listOf(ps, anchor);
+    if (l == nullptr || ids.isEmpty() || ids.contains(anchor))
+        return false;
+    for (quint32 id : ids)
+        if (l->indexOf(id) < 0)
+            return say(why, ShowTreeController::tr("Cues move within their own list."));
+
+    const CueList was = *l;
+    if (!l->looks)
+        materialize(*l);
+    Block block;
+    CueList rest = *l;
+    rest.cues.clear();
+    for (const Cue &c : std::as_const(l->cues))
+        (ids.contains(c.id) ? block.cues : rest.cues) << c;
+    block.at = rest.indexOf(anchor) + (after ? 1 : 0);
+    block.before = !after;
+    block.was = *l;
+    CueList with = rest;
+    for (int i = 0; i < block.cues.count(); ++i)
+        with.cues.insert(block.at + i, block.cues.at(i));
+    bool same = true;
+    for (int i = 0; i < with.cues.count(); ++i)
+        same = same && with.cues.at(i).id == was.cues.at(i).id;
+    if (same)
+    {
+        *l = was;
+        return false;                       // where they are already
+    }
+    if (l->looks)
+    {
+        // Looks just move: they have no numbers to keep in order.
+        if (done != nullptr)
+            for (const Cue &c : std::as_const(block.cues))
+                done->numbers << c.number;
+        *l = with;
+        return true;
+    }
+    for (const Production &p : std::as_const(ps))
+        if (p.list(l->id) != nullptr && !l->isSubCues())
+            block.scheme = p.numbering;
+    if (!putIn(ps, &rest, block, how, done, why))
+    {
+        *l = was;
+        return false;
+    }
+    *l = rest;
     return true;
 }
 
@@ -632,21 +915,89 @@ QString ShowTreeController::ownNumber(quint32 cueId, const QString &typed) const
 QStringList ShowTreeController::moveNumbers(const QList<quint32> &cueIds, quint32 anchorCueId, bool after,
                                             QString *why) const
 {
-    QList<Production> ps = m_productions;
-    QStringList numbers;
-    if (!applyMove(ps, cueIds, anchorCueId, after, why, &numbers))
-        return QStringList();
-    return numbers;
+    return moveInsertion(cueIds, anchorCueId, after, PointNumbers, why).numbers;
 }
 
-bool ShowTreeController::moveCues(const QList<quint32> &cueIds, quint32 anchorCueId, bool after, QString *why)
+ShowTreeController::Insertion ShowTreeController::moveInsertion(const QList<quint32> &cueIds, quint32 anchorCueId,
+                                                                bool after, InsertNumbers how, QString *why) const
+{
+    return moveInsertionIn(m_productions, cueIds, anchorCueId, after, how, why);
+}
+
+ShowTreeController::Insertion ShowTreeController::moveInsertionIn(QList<Production> productions,
+                                                                  const QList<quint32> &cueIds, quint32 anchorCueId,
+                                                                  bool after, InsertNumbers how, QString *why)
+{
+    Insertion out;
+    return applyMove(productions, cueIds, anchorCueId, after, how, why, &out) ? out : Insertion();
+}
+
+ShowTreeController::Insertion ShowTreeController::pasteInsertion(int count, quint32 anchorCueId, bool after,
+                                                                 InsertNumbers how, QString *why) const
+{
+    return pasteInsertionIn(m_productions, count, anchorCueId, after, how, why);
+}
+
+ShowTreeController::Insertion ShowTreeController::pasteInsertionIn(QList<Production> productions, int count,
+                                                                   quint32 anchorCueId, bool after, InsertNumbers how,
+                                                                   QString *why)
+{
+    CueList *l = listOf(productions, anchorCueId);
+    Insertion out;
+    return l != nullptr && count > 0
+                   && insertCues(productions, l, QList<Cue>(count), l->indexOf(anchorCueId) + (after ? 1 : 0), !after, how,
+                                 &out, why)
+               ? out : Insertion();
+}
+
+bool ShowTreeController::insertCues(QList<Production> &ps, CueList *list, const QList<Cue> &cues, int at, bool before,
+                                    InsertNumbers how, Insertion *done, QString *why)
+{
+    if (list->looks)
+    {
+        // Looks: their number is only the tree's.
+        for (int i = 0; i < cues.count(); ++i)
+        {
+            Cue c = cues.at(i);
+            c.number = numberForInsert(*list, at + i - 1, QStringList());
+            list->cues.insert(at + i, c);
+            if (done != nullptr)
+                done->numbers << c.number;
+        }
+        return true;
+    }
+    Block block;
+    block.cues = cues;
+    block.at = at;
+    block.before = before;
+    for (const Production &p : std::as_const(ps))
+        if (p.list(list->id) != nullptr && !list->isSubCues())
+            block.scheme = p.numbering;
+    if (!list->cues.isEmpty())
+        return putIn(ps, list, block, how, done, why);
+    // Into an empty list: its first number, and on from there.
+    Block rest = block;
+    rest.cues.removeFirst();
+    rest.at = 1;
+    Cue first = cues.first();
+    first.number = numberForInsertIn(*list, block.scheme, -1);
+    list->cues << first;
+    if (!rest.cues.isEmpty() && !putIn(ps, list, rest, how, done, why))
+        return false;
+    if (done != nullptr)
+        done->numbers.prepend(first.number);
+    return true;
+}
+
+bool ShowTreeController::moveCues(const QList<quint32> &cueIds, quint32 anchorCueId, bool after, QString *why,
+                                  InsertNumbers how, Insertion *done)
 {
     if (cueIds.isEmpty())
         return false;
     QString err;
     const bool ok = keepingStandby(anchorCueId, [&]() {
         return edit(cueIds.count() > 1 ? tr("Move cues") : tr("Move cue"), [&](QList<Production> &ps) {
-            return applyMove(ps, cueIds, anchorCueId, after, &err, nullptr);
+            return applyMove(ps, cueIds, anchorCueId, after, how, &err, done);
         });
     });
     if (!ok && why != nullptr)
@@ -655,9 +1006,9 @@ bool ShowTreeController::moveCues(const QList<quint32> &cueIds, quint32 anchorCu
 }
 
 bool ShowTreeController::moveCuesIn(QList<Production> &productions, const QList<quint32> &cueIds,
-                                    quint32 anchorCueId, bool after)
+                                    quint32 anchorCueId, bool after, InsertNumbers how)
 {
-    return applyMove(productions, cueIds, anchorCueId, after, nullptr, nullptr);
+    return applyMove(productions, cueIds, anchorCueId, after, how, nullptr, nullptr);
 }
 
 QList<ShowTreeController::Renumbered> ShowTreeController::renumberLevelPlan(quint32 cueId, int start, int step,

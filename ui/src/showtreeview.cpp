@@ -9867,7 +9867,7 @@ bool ShowTreeView::copyLookTo(quint32 cueId, const QList<quint32> &layerIds, con
                              .join(QLatin1Char(' ')).simplified();
     static const QRegularExpression numbers(QStringLiteral("^(cue )?[\\dH][\\dH., ]*( thru [\\dH., ]+)*$"),
                                             QRegularExpression::CaseInsensitiveOption);
-    if (!numbers.match(cues.simplified()).hasMatch())
+    if (!numbers.match(ShowTreeCommand::dashAsThru(cues.simplified())).hasMatch())
     {
         *why = tr("Type the cues by number: 1.0.5 thru 1.0.8, 2.1");
         return false;
@@ -17847,15 +17847,12 @@ bool ShowTreeView::pasteClipboard()
         return false;
     if (!clip.cues.isEmpty())
     {
-        int songHits = 0;
-        const QList<quint32> made = m_st->pasteCues(clip.cues, cueId, &songHits);
+        QString said;
+        const QList<quint32> made = pasteCuesAfter(QStringLiteral("paste"), clip.cues, cueId, &said);
         if (made.isEmpty())
             return false;
-        selectNode(made.last());
-        const QString note = ShowTreeController::songHitsAsListNote(songHits);
-        m_hint->setText(!note.isEmpty() ? note
-                        : m_st->isLook(made.last()) ? tr("Pasted %n hit(s)", "", int(made.count()))
-                                                     : tr("Pasted %n cue(s)", "", int(made.count())));
+        selectCues(made);
+        m_hint->setText(said);
         return true;
     }
     // On a layer's row: after it (and its children); on a cue: its end.
@@ -17891,6 +17888,71 @@ bool ShowTreeView::pasteClipboard()
     selectLayers(cueId, made);
     m_hint->setText(layerNote(made.count(), cueId, true));
     return true;
+}
+
+ShowTreeView::RoomChoice ShowTreeView::askRoom(const QString &verb, const ShowTreeCommand::Room &room)
+{
+    if (m_roomAsker)
+        return m_roomAsker(room);
+    QMessageBox box(QMessageBox::Question, verb == QLatin1String("dup") ? tr("Duplicate") : tr("Paste"), room.question,
+                    QMessageBox::NoButton, this);
+    box.setObjectName("stRoomAsk");
+    QStringList ways { tr("Make Room: %1").arg(room.make) };
+    if (!room.points.isEmpty())
+        ways << tr("Use Point Numbers: %1").arg(room.points);
+    // QLab, a desk or a board elsewhere fires these cues by number.
+    if (ShowControlListener::oscEnabled() || ShowControlListener::mscEnabled())
+        ways << tr("Show control (OSC / MSC) is listening. If something fires these cues by number, Make Room means "
+                   "changing the numbers it sends.");
+    box.setInformativeText(ways.join(QStringLiteral("\n\n")));
+    QPushButton *make = box.addButton(tr("Make Room"), QMessageBox::AcceptRole);
+    QPushButton *points = room.points.isEmpty() ? nullptr : box.addButton(tr("Use Point Numbers"), QMessageBox::ActionRole);
+    box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(make);
+    box.exec();
+    return box.clickedButton() == make ? RoomMake
+           : points != nullptr && box.clickedButton() == points ? RoomPoints : RoomCancel;
+}
+
+QList<quint32> ShowTreeView::pasteCuesAfter(const QString &verb, const QList<quint32> &cues, quint32 anchor, QString *said)
+{
+    typedef ShowTreeController C;
+    m_roomSaid.clear();
+    ShowTreeCommand::Room room;
+    C::InsertNumbers how = C::PointNumbers;
+    const bool asks = m_commander->needsRoom(verb, cues, anchor, &room);
+    if (asks)
+    {
+        const RoomChoice choice = askRoom(verb, room);
+        if (choice == RoomCancel)
+            return {};
+        how = choice == RoomMake ? C::MakeRoom : C::PointNumbers;
+    }
+    int songHits = 0;
+    C::Insertion in;
+    const QList<quint32> made = m_st->pasteCues(cues, anchor, &songHits, true, how, &in);
+    if (made.isEmpty())
+        return made;
+    const int count = int(made.count());
+    const bool dup = verb == QLatin1String("dup");
+    if (m_st->isLook(made.last()))
+        *said = dup ? tr("Duplicated %n hit(s)", "", count) : tr("Pasted %n hit(s)", "", count);
+    else if (count == 1)
+        *said = (dup ? tr("Duplicated as %1") : tr("Pasted 1 cue as %1")).arg(in.numbers.join(QString()));
+    else
+        *said = (dup ? tr("Duplicated %1 cues as %2") : tr("Pasted %1 cues as %2"))
+                    .arg(count).arg(ShowTreeCommand::runOf(in.numbers));
+    if (!in.others.isEmpty())
+    {
+        m_roomSaid = ShowTreeCommand::changesOf(in.others, true);
+        *said += QStringLiteral(" — ") + m_roomSaid;
+    }
+    const QString note = C::songHitsAsListNote(songHits);
+    if (!note.isEmpty())
+        *said += QStringLiteral(" — ") + note;
+    if (asks)
+        saySelected(verb + (how == C::MakeRoom ? QStringLiteral(" anyway") : QStringLiteral(" points")));
+    return made;
 }
 
 void ShowTreeView::selectLayers(quint32 cueId, const QList<quint32> &layers)
@@ -18262,12 +18324,29 @@ bool ShowTreeView::duplicateSelection()
     if (currentKind() == LayerNode || currentKind() == TrackedLayerNode)
     {
         const quint32 cueId = currentCueId();
-        const QList<quint32> made = m_st->pasteCues({ cueId }, cueId);
+        QString said;
+        const QList<quint32> made = pasteCuesAfter(QStringLiteral("dup"), { cueId }, cueId, &said);
         if (made.isEmpty())
             return false;
         selectNode(made.last());
-        const CueList *list = m_st->listOfCue(made.last());
-        m_hint->setText(tr("Duplicated as %1").arg(m_st->cueLabel(*list, list->indexOf(made.last()))));
+        m_hint->setText(said);
+        return true;
+    }
+    // Cues: right after the last of them, as `dup`.
+    const QList<quint32> cues = currentKind() == CueNode ? selectedCues() : QList<quint32>();
+    if (!cues.isEmpty())
+    {
+        quint32 last = currentCueId();
+        const CueList *list = m_st->listOfCue(cues.contains(last) ? last : cues.last());
+        for (quint32 id : cues)
+            if (list != nullptr && list->indexOf(id) > list->indexOf(last))
+                last = id;
+        QString said;
+        const QList<quint32> made = pasteCuesAfter(QStringLiteral("dup"), cues, last, &said);
+        if (made.isEmpty())
+            return false;
+        selectCues(made);
+        m_hint->setText(said);
         return true;
     }
     const ShowTreeCommand::Clipboard keep = m_commander->clipboard;
@@ -18365,7 +18444,8 @@ bool ShowTreeView::runCommand(const QString &line)
         // answer (slotCommandEntered() empties this one).
         m_suggestedFrom.clear();
         clearCommandError();
-        m_commandMsg->setText(tr("%1 Type y to do it, n to leave it.").arg(r.question));
+        m_commandMsg->setText((r.either ? tr("%1 Esc: nothing changes.")
+                                        : tr("%1 Type y to do it, n to leave it.")).arg(r.question));
         QPalette pal = m_commandMsg->palette();
         pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
         m_commandMsg->setPalette(pal);
@@ -18544,6 +18624,7 @@ bool ShowTreeView::runDuplicate(const QString &line)
     m_commander->dropQuestion();        // a copy's before it: another line leaves it
     showCommandAsking();
     const quint32 cueId = currentCueId();
+    m_roomSaid.clear();
     const bool made = duplicateOrAddCue();
     const quint32 now = currentCueId();
     m_keys->ran(line, made);
@@ -18551,7 +18632,8 @@ bool ShowTreeView::runDuplicate(const QString &line)
     m_commandMsg->setText(!made || now == cueId || list == nullptr
                               ? tr("Not duplicated: nothing changed.")
                               : QStringLiteral("✓ %1").arg(tr("%1 after %2").arg(m_st->cueLabel(*list, list->indexOf(now)),
-                                                                                 m_st->cueNumber(*list, list->indexOf(cueId)))));
+                                                                                 m_st->cueNumber(*list, list->indexOf(cueId))))
+                                    + (m_roomSaid.isEmpty() ? QString() : QStringLiteral(" — ") + m_roomSaid));
     QPalette pal = m_commandMsg->palette();
     pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
     m_commandMsg->setPalette(pal);
@@ -18741,11 +18823,15 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
             if (m_ai != nullptr && m_ai->cancel())
                 return true;
 #endif
-            // A copy that asked first: Esc is a no.
+            // A copy that asked first: Esc does nothing at all (n may take
+            // point numbers).
             if (m_commander->isAsking())
             {
                 m_command->clear();
-                runCommand(QStringLiteral("n"));
+                clearTyped();
+                const ShowTreeCommand::Result r = m_commander->leaveIt(commandContext());
+                showCommandAsking();
+                showResult(r);
                 return true;
             }
             // vi's: to its normal mode first.

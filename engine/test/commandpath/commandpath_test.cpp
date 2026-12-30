@@ -1031,7 +1031,10 @@ void CommandPath_Test::copyFromWhereItIs_data()
     QTest::newRow("several, selected") << thriller + "/1.0.1 thru 1.1.3" << "copy to Preshow"
                                        << "copied 3 cues (1.0.1, 1.0.2, 1.1.3) as new cues 0.0.3 thru 0.0.5 in Preshow"
                                        << thriller + "/1.0.1 thru 1.1.3";
-    QTest::newRow("several, onto one") << thriller + "/1.0.1 thru 1.1.3" << "copy to 2.0.9" << "3 cues are selected" << "";
+    QTest::newRow("several, onto one") << thriller + "/1.0.1 thru 1.1.3" << "copy to 2.0.1" << "3 cues are selected" << "";
+    QTest::newRow("several, to a number that is free")
+        << thriller + "/1.0.1 thru 1.1.3" << "copy to 2.0.9"
+        << "copied 3 cues (1.0.1, 1.0.2, 1.1.3) as new cues 2.0.9, 2.0.10 and 2.0.11" << thriller + "/1.0.1 thru 1.1.3";
     QTest::newRow("its times") << "/Fall/Set 1" << "copy times 1.2.3 to AC/DC" << "Times go to cues" << "";
 
     // A name that fits several things: which. One that fits nothing.
