@@ -46,6 +46,8 @@ private slots:
     void aModeChangeStaysUnderTheMasters();
     /** The same for a light given a new address in Fixture Properties. */
     void aNewAddressStaysUnderTheMasters();
+    /** ... and of one whose channels run on into the next universe. */
+    void aLightAcrossTwoUniversesStaysUnderTheMasters();
     /** Its definition cleared, then a new one, as Fixture Properties does it. */
     void aLightBetweenDefinitionsStaysUnderTheMasters();
     /** ... and after Remap Fixtures (replaceFixtures()). */
