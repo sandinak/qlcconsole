@@ -3114,6 +3114,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `timecode follow` · `timecode follow off` | The selected list follows the incoming timecode (**Follow timecode**), or stops following |
 | `mib on list` · `mib off list` · `mib show list` · `mib` | The list's **Move in black**: on or off whatever the show says, or the show's again; alone, says what it is ([Move in black](#move-in-black)) |
 | `nomib 0.0.3` · `nomib 0.0.3 thru 0.0.5` · `allowmib 0.0.3` | **Don't move in black into** those cues (none named: the selected one); `allowmib` takes it away |
+| `try Towers colour Blue` · `try off` | [Shows a change without recording it](#try-a-change) |
+| `keep` | Records what you are trying |
 | `record` | Record as new cue, as the button does (your setting, or it asks) |
 | `record selected` · `record running` · `record lit` | Records what the word says |
 | `US in Steps colour Red` | A **child layer** on US under the cue's Steps layer |
@@ -3396,6 +3398,35 @@ was. `anyway` at the end of a line skips the question. It asks before:
   *Thriller* asks before it makes a second song; so do `list` and
   `production`. In quotes it is taken as you typed it. *Set 1* and *Set 2*
   are two names, and don't ask.
+
+### Try a change
+
+Put **`try`** in front of a line to see what it does **without recording it**:
+`try Towers colour Blue`, `try Steps effect Sinelon`, `try +10` on the layer
+selected. The selected cue plays with the change, and the cue itself, the show
+file and Undo stay as they are.
+
+- **You can see that you're trying.** A strip over the command line has what
+  you are trying, where it shows, and **Keep** and **Let Go**. The cue's page
+  says **TRYING · NOT RECORDED** in place of **EDITING**.
+- **It shows where a cue you edit shows:** on stage and in the rig views, or
+  only in the rig views with **Screens only** or in Blind. If the show has the
+  stage (Rehearsal, or after a GO), the strip says it is not on stage until you
+  press **Play**.
+- **Another `try` adds to it**, so you can build a look up in steps.
+- **`keep`** (or **Keep**) records it, as if you had typed the lines without
+  `try`. One Undo takes it back; a change to an effect's settings can take a
+  second one.
+- **Esc** with nothing typed, **Let Go**, `try off` or **Undo** puts the cue
+  back. So does anything that moves on: another cue, a GO, STOP ALL, Operate, or
+  a change you do record. Nothing of it stays on, and no palette is left over.
+
+You can try what shows in a cue: looks, levels and effects, and `add`,
+`remove`, `delete layer`, `untrack`, `update`, `include` and `function`. Times,
+names and numbers change nothing you would see, so `try fade 3` says so. A hit
+shows only when it is fired, so it can't be tried. It is for Design: in Operate
+the stage belongs to the show. Curtains and lifts stay where the recorded cue
+has them while you try.
 
 ### Clicks into a half-typed command
 
