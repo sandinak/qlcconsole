@@ -60,6 +60,9 @@ public:
 private slots:
     void slotProviderChanged();
     void updateMcpNote();
+    /** The levels the model in the box takes; hidden when it has none. */
+    void updateEffort();
+    void followEffort();
     void slotTest();
     void updateState();
 
@@ -81,6 +84,8 @@ private:
     QComboBox *m_provider;
     QLineEdit *m_endpoint;
     QComboBox *m_model;
+    QComboBox *m_effort;
+    QLabel *m_effortLabel;
     QLineEdit *m_key;
     QLabel *m_keyLabel;
     QComboBox *m_context;
@@ -99,6 +104,10 @@ private:
     /** The link of its text last copied ("copied" there until another). */
     QString m_mcpCopied;
     QString m_lastProvider;
+    /** The level asked for, kept while a model without it is in the box. */
+    QString m_effortWanted;
+    /** The time limit the level in use brought (0: not worked out yet). */
+    int m_effortSeconds = 0;
     bool m_keyEdited = false;
 };
 

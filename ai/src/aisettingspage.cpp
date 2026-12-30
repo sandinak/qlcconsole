@@ -23,10 +23,12 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QSignalBlocker>
+#include <QAbstractItemView>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QSpinBox>
+#include <QStyle>
 #include <QLabel>
 
 #include "aisettingspage.h"
@@ -66,6 +68,9 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
     a->setContentsMargins(20, 0, 0, 0);
     v->addWidget(m_assistBox);
     QFormLayout *form = new QFormLayout();
+    // A Mac's own form keeps each field at the width it was made with: too
+    // narrow for a model's name.
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     m_provider = new QComboBox(this);
     m_provider->setObjectName("aiProvider");
     for (const QString &p : AiSettings::providers())
@@ -83,7 +88,17 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
     m_model->setEditable(true);
     m_model->setEditText(s.model);
     m_model->setToolTip(tr("Free text; Test connection lists the models the server has."));
+    m_model->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_model->setMinimumContentsLength(28);
     form->addRow(tr("Model"), m_model);
+
+    m_effort = new QComboBox(this);
+    m_effort->setObjectName("aiEffort");
+    m_effort->setToolTip(tr("How hard the model thinks before it answers. More is slower and uses more of what you "
+                            "pay for."));
+    m_effortLabel = new QLabel(tr("Effort"), this);
+    form->addRow(m_effortLabel, m_effort);
+    m_effortWanted = s.effort;
 
     m_key = new QLineEdit(this);
     m_key->setObjectName("aiKey");
@@ -183,6 +198,12 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
     connect(m_enabled, &QCheckBox::toggled, this, &AiSettingsPage::testQuietly, Qt::QueuedConnection);
     connect(m_provider, &QComboBox::currentIndexChanged, this, &AiSettingsPage::slotProviderChanged);
     connect(m_endpoint, &QLineEdit::textChanged, this, &AiSettingsPage::updateState);
+    connect(m_model, &QComboBox::currentTextChanged, this, &AiSettingsPage::updateEffort);
+    connect(m_model, &QComboBox::currentTextChanged, this, &AiSettingsPage::followEffort);
+    connect(m_effort, &QComboBox::currentIndexChanged, this, [this]() {
+        m_effortWanted = m_effort->currentData().toString();
+        followEffort();
+    });
     connect(m_model, &QComboBox::activated, this, [this]() {
         // One the server has: the steps to pick one are done.
         if (m_setup == AiSetup::ModelMissing && m_models.contains(m_model->currentText()))
@@ -202,12 +223,18 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
                 const QSignalBlocker quiet(m_model);
                 m_model->clear();
                 m_model->addItems(models);
+                // The list is as wide as its longest name, whatever the box is.
+                QAbstractItemView *list = m_model->view();
+                list->setMinimumWidth(list->sizeHintForColumn(0)
+                                      + list->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, list) + 16);
                 m_model->setCurrentIndex(m_model->findText(keep));
                 m_model->setEditText(keep);
             }
             m_test->setEnabled(m_enabled->isChecked());
+            updateEffort();                     // a new model's levels came with the list
             setSetup(setup, models);
         });
+    updateEffort();
     updateState();
 }
 
@@ -218,6 +245,9 @@ AiSettings AiSettingsPage::settings() const
     s.provider = m_provider->currentData().toString();
     s.endpoint = m_endpoint->text().trimmed();
     s.model = m_model->currentText().trimmed();
+    s.effort = m_effortWanted;
+    if (s.effortToSend().isEmpty())
+        s.effort.clear();
     s.sendShowContext = m_context->currentData().toString();
     s.timeoutSec = m_timeout->value();
     s.mcpEnabled = m_mcp->isChecked();
@@ -225,21 +255,51 @@ AiSettings AiSettingsPage::settings() const
     return s;
 }
 
+void AiSettingsPage::updateEffort()
+{
+    AiSettings s = settings();
+    const QStringList levels = s.provider == QLatin1String("anthropic") ? AiSettings::effortLevels(s.model)
+                                                                        : QStringList();
+    const QString own = AiSettings::defaultEffort(s.model);
+    const QSignalBlocker quiet(m_effort);
+    m_effort->clear();
+    if (!levels.isEmpty() && own.isEmpty())
+        m_effort->addItem(tr("The model's own"), QString());
+    for (const QString &l : levels)
+        m_effort->addItem(l == own ? tr("%1 (the model's own)").arg(AiSettings::effortName(l))
+                                   : AiSettings::effortName(l),
+                          l == own ? QString() : l);
+    m_effort->setCurrentIndex(qMax(0, m_effort->findData(s.effort == own ? QString() : s.effort)));
+    m_effort->setVisible(!levels.isEmpty());
+    m_effortLabel->setVisible(!levels.isEmpty());
+    m_effortSeconds = m_effortSeconds == 0 ? AiSettings::effortTimeoutSec(s.effortInUse()) : m_effortSeconds;
+}
+
+void AiSettingsPage::followEffort()
+{
+    // More thinking takes longer: the time limit goes up with it, and back
+    // down unless it was set by hand.
+    const int now = AiSettings::effortTimeoutSec(settings().effortInUse());
+    if (m_timeout->value() == m_effortSeconds || m_timeout->value() < now)
+        m_timeout->setValue(now);
+    m_effortSeconds = now;
+}
+
 void AiSettingsPage::slotProviderChanged()
 {
     const QString p = m_provider->currentData().toString();
-    // The endpoint follows the provider while it is the old one's default.
-    if (m_endpoint->text().trimmed().isEmpty() || m_endpoint->text().trimmed() == AiSettings::defaultEndpoint(m_lastProvider))
-        m_endpoint->setText(AiSettings::defaultEndpoint(p));
-    // So does the model: another provider hasn't the old one's.
-    if (m_model->currentText().trimmed().isEmpty() || m_model->currentText().trimmed() == AiSettings::defaultModel(m_lastProvider)
-        || !AiSettings::defaultModel(p).isEmpty())
+    // Each has its own endpoint and model: the old one's are kept for when
+    // it is picked again, never carried to the new one.
+    AiSettings::remember(m_lastProvider, m_endpoint->text().trimmed(), m_model->currentText().trimmed());
+    m_endpoint->setText(AiSettings::endpointFor(p));
     {
         const QSignalBlocker quiet(m_model);
         m_model->clear();
-        m_model->setEditText(AiSettings::defaultModel(p));
+        m_model->setEditText(AiSettings::modelFor(p));
     }
     m_lastProvider = p;
+    updateEffort();
+    followEffort();
     m_key->clear();
     m_keyEdited = false;
     m_testResult->clear();
@@ -392,9 +452,13 @@ void AiSettingsPage::restoreDefaults()
     m_mcpChanges->setChecked(s.mcpChanges);
     m_mcp->setChecked(s.mcpEnabled);
     m_provider->setCurrentIndex(qMax(0, m_provider->findData(s.provider)));
+    for (const QString &p : AiSettings::providers())
+        AiSettings::remember(p, QString(), QString());
     m_endpoint->setText(s.endpoint);
     m_model->setEditText(s.model);
     m_context->setCurrentIndex(qMax(0, m_context->findData(s.sendShowContext)));
+    m_effortWanted = s.effort;
+    updateEffort();
     m_timeout->setValue(s.timeoutSec);
     m_enabled->setChecked(s.enabled);
     apply();

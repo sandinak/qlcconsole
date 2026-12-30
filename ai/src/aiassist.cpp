@@ -983,6 +983,8 @@ bool AiAssist::testConnection(const AiSettings &settings, const QString &apiKey)
         {
             models = p->parseModels(body, &error);
             setup = AiSetup::fromModels(settings, body, models);
+            if (settings.provider == QLatin1String("anthropic"))
+                AiSettings::learnEffortLevels(body);
         }
         const bool ok = error.isEmpty();
         if (settings.endpoint == m_settings.endpoint && settings.provider == m_settings.provider)

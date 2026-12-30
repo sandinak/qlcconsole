@@ -72,10 +72,12 @@ misreads more.
 1. Sign in to the Claude Console and
    [create an API key](https://platform.claude.com/keys/api-keys). It is
    shown once: copy it.
-2. [Buy credits](https://platform.claude.com/spending/billing), or link the
-   [monthly API credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans)
-   that a Max, Ultra or Team plan has. The API is billed by use, apart from
-   the plan.
+2. A Max, Ultra or Team plan includes
+   [monthly API credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
+   Link them in your claude.ai settings, under **Billing ▸ API credits**, and
+   make the key in the organization you link. Otherwise,
+   [buy credits](https://platform.claude.com/spending/billing). The API is
+   billed by use, apart from the plan.
 3. In **Settings ▸ AI Assist**, set **Provider** to **Claude (Anthropic,
    cloud)**, paste the key in **API key**, and press **Test connection**.
 
@@ -110,8 +112,9 @@ a key that was refused. **Settings ▸ AI Assist** shows the same steps.
 |---|---|
 | **Turn on AI Assist** | Off by default. Off, nothing is made and nothing is sent anywhere, and the settings below it are hidden. |
 | **Provider** | Who answers: **Ollama**, an **OpenAI-compatible server** or **Claude (Anthropic, cloud)**. |
-| **Endpoint** | Where the model answers. Ollama on this computer: `http://localhost:11434`. |
+| **Endpoint** | Where the model answers. Picking a **Provider** fills it in, with the **Model**: Ollama on this computer is `http://localhost:11434`, Claude is `https://api.anthropic.com`. What you type is kept for that provider. |
 | **Model** | The model's name, as the server knows it. **Test connection** lists the ones it has; it uses what is on the page and says "no answer within 10 s" rather than waiting. |
+| **Effort** | Claude only: how hard the model thinks, from **Low** to **Max**. It starts at the model's own level, which the list marks, and offers only the levels that model takes. More is slower and costs more, so **Give up after** goes up with it: 180 s at High, 300 s at Extra high, 600 s at Max. |
 | **API key** | Not for Ollama. Kept in the macOS keychain, never in the settings. On other systems set `QLC_AI_API_KEY` in the environment. |
 | **Send with a question** | **A summary of the show** (fixture names, definitions and addresses, groups, counts) or **Nothing up front**. Never the show file. |
 | **Give up after** | Seconds to wait for an answer (60 by default). |

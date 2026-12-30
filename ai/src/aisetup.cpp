@@ -249,10 +249,12 @@ QString AiSetup::steps(State state, const AiSettings &settings, const QStringLis
         case NoKey:
             items << tr("Sign in to the Claude Console and %1.")
                          .arg(link(QStringLiteral("https://platform.claude.com/keys/api-keys"), tr("create an API key")))
-                  << tr("%1, or link the %2 that a Max, Ultra or Team plan has. The API is billed by use, apart from the plan.")
-                         .arg(link(QStringLiteral("https://platform.claude.com/spending/billing"), tr("Buy credits")),
-                              link(QStringLiteral("https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans"),
-                                   tr("monthly API credits")))
+                  << tr("On a Max, Ultra or Team plan, link its %1: on claude.ai, <b>Settings ▸ Billing ▸ API credits</b>, and "
+                            "make the key in the organization you link. Otherwise %2. The API is billed by use, apart "
+                            "from the plan.")
+                         .arg(link(QStringLiteral("https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans"),
+                                   tr("monthly API credits")),
+                              link(QStringLiteral("https://platform.claude.com/spending/billing"), tr("buy credits")))
                   << (!AiKeychain::canStore() ? tr("Set <code>QLC_AI_API_KEY</code> to the key in the environment, and start qlcconsole again.")
                       : inSettings ? tr("Paste the key in <b>API key</b>.")
                                    : tr("Paste the key in %1.").arg(page))
