@@ -1,0 +1,144 @@
+From d9cb18ee59963cc9cf0cedf3a96aede190d2d630 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 01:22:33 +0000
+Subject: [PATCH] A light with no definition for now doesn't crash the masters'
+ update
+
+Since 28899a76 Doc tells the universes again when a light changes. With its
+definition taken away (Fixture Properties does it on the way to a generic
+dimmer; Monitor_Test::aFixtureOnATrussTurnsByItsAngleHandle too) the light
+still counts its channels and has none to give: a null pointer. Now the
+universes keep what they were told until it has a definition again, so
+Blackout and the Grand Master go on holding it in between.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hvwjgEnRpqagVFcGLh
+---
+ docs/dev/TEST_MAP.md         |  2 +-
+ engine/src/doc.cpp           | 11 ++++++--
+ engine/test/doc/doc_test.cpp | 50 ++++++++++++++++++++++++++++++++++++
+ engine/test/doc/doc_test.h   |  2 ++
+ 4 files changed, 62 insertions(+), 3 deletions(-)
+
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 4cd8a455..6f8cd1ee 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3024,6 +3024,6 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Many Kills queue one finish | 1000 Kills read by the device before the main thread gets to them: one clean-up queued, all of them finished; the next lot too | **HazardArming_Test::manyKillsQueueOneFinish** (engine/test/hazardarming) | none | covered | high | |
+ | Mnew | The plugins say a value at once | The real MIDI plugin over boards that are not there, and a virtual pad: a value read on the device's thread is said before the main thread hears it, on the line the device is on now, once, not after its input closed; a stick is not | **Midi_Test::aValueIsSaidAtOnceOnItsLine** (plugins/midi/test), **HIDRescan_Test::aButtonIsSaidAtOnce** (plugins/hid/test) | none | covered | high | A real board and pad still to try |
+ | Mnew | Simple Desk: closing it while it shows | Its cue list lets go of the cue stack before the engine deletes it: Windows asks the list for rows as the window hides, and crashed | **SimpleDeskEngine_Test::theCueListLetsGoBeforeTheEngine** (ui/test/simpledeskengine) | none | covered | high | Fails on d2900f896 |
+-| Mnew | Blackout and the Grand Master after a mode change | A light whose dimmer moves by a new mode, a new address in Fixture Properties or Remap Fixtures: the masters take the channel it is on now, Blackout sends 0 there, and the channel it left is no longer dimmed or scaled as 16 bits; a channel that is the same one keeps its value, a new one is at its default; a light moved over another leaves the other's channels alone | **Doc_Test::aModeChangeStaysUnderTheMasters**, **::aNewAddressStaysUnderTheMasters**, **::remappedFixturesStayUnderTheMasters**, **::aLightPassingOverAnotherLeavesItAlone** (engine/test/doc) | covered | none | high | review of 0.7, 2026-12-29 |
++| Mnew | Blackout and the Grand Master after a mode change | A light whose dimmer moves by a new mode, a new address in Fixture Properties or Remap Fixtures: the masters take the channel it is on now, Blackout sends 0 there, and the channel it left is no longer dimmed or scaled as 16 bits; a channel that is the same one keeps its value, a new one is at its default; a light moved over another leaves the other's channels alone; a light whose definition is taken away stays held until it has another | **Doc_Test::aModeChangeStaysUnderTheMasters**, **::aNewAddressStaysUnderTheMasters**, **::aLightBetweenDefinitionsStaysUnderTheMasters**, **::remappedFixturesStayUnderTheMasters**, **::aLightPassingOverAnotherLeavesItAlone** (engine/test/doc) | covered | none | high | review of 0.7, 2026-12-29 |
+ | Mnew | Channel modifiers, HTP/LTP and Can fade after a mode change | "No strobe" on a light's strobe: through a mode that moves the strobe, one that has none and back, the strobe is limited on the wire wherever it is and no other channel is; taken off by hand it stays off. By way of no definition, a renamed channel in a newer definition, another definition whose channel of that number is something else, a generic dimmer made shorter and longer, and a definition that was missing on load (by number) | **Doc_Test::aLimitFollowsItsChannelToTheNewMode** (engine/test/doc), **Fixture_Test::channelSettingsFollowANewDefinition**, **::aMissingDefinitionIsKeptNotLostOnSave** (engine/test/fixture) | covered | none | high | review of 0.7, 2026-12-29 |
+ | Mnew | A stopped scene always goes out | A white look and a dimmer look with a fade out of its own on lights with no dimmer channel, the scene's own fade 0: at 0 once stopped, not left lit; the same with the scene's fade, a colour's own fade, and stopped while paused; half way through a fade, half way down | **Scene_Test::aSceneAlwaysLetsGo** (engine/test/scene) | covered | none | high | review of 0.7, 2026-12-29 |
+diff --git a/engine/src/doc.cpp b/engine/src/doc.cpp
+index 283e8679..3851a2c5 100644
+--- a/engine/src/doc.cpp
++++ b/engine/src/doc.cpp
+@@ -1571,6 +1571,9 @@ void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse, const Pa
+     for (i = 0; i < fixture->channels(); i++)
+     {
+         const QLCChannel *channel(fixture->channel(i));
++        // No definition (Fixture::setChannels() counts them all the same).
++        if (channel == NULL)
++            continue;
+         quint32 addr = fxAddress + i;
+ 
+         if (crossUniverse)
+@@ -2214,12 +2217,16 @@ void Doc::slotFixtureChanged(quint32 id)
+        channels are now, as a patch does. Until 2026-12-29 they kept the old
+        ones until the show was opened again, so Blackout and the Grand Master
+        left a light alone whose dimmer had moved, and dimmed whatever was on
+-       its old channel. A name or a note changes nothing there. */
++       its old channel. A name or a note changes nothing there. Nor does a
++       definition taken away, until the light has another: Fixture Properties
++       clears it on the way to a generic dimmer, and what the masters held
++       they go on holding. */
+     const PatchedChannels before = m_patchedChannels.value(id);
+     PatchedChannels now = patchedChannels(fxi);
+     for (auto ch = now.begin(); ch != now.end();)
+         ch = m_addresses.value(ch.key(), id) == id ? std::next(ch) : now.erase(ch);
+-    if (now != before)
++    const bool noDefinition = fxi->isPatched() && fxi->fixtureMode() == NULL;
++    if (now != before && !noDefinition)
+     {
+         clearPairs(before, id);
+         m_patchedChannels.remove(id);
+diff --git a/engine/test/doc/doc_test.cpp b/engine/test/doc/doc_test.cpp
+index dd5a54b9..5abb0b57 100644
+--- a/engine/test/doc/doc_test.cpp
++++ b/engine/test/doc/doc_test.cpp
+@@ -289,6 +289,56 @@ void Doc_Test::aNewAddressStaysUnderTheMasters()
+     io->setBlackout(false);
+ }
+ 
++/* Fixture Properties clears the definition, then makes it a generic dimmer:
++   in between, the light has channels that nothing describes. */
++void Doc_Test::aLightBetweenDefinitionsStaysUnderTheMasters()
++{
++    InputOutputMap *io = m_doc->inputOutputMap();
++    // One that was a generic dimmer first: it still counts four channels.
++    QLCFixtureDef *def = twoModeDef();
++    Fixture *f = new Fixture(m_doc);
++    f->setChannels(4);
++    f->setFixtureDefinition(def, def->mode("Short"));
++    QVERIFY(m_doc->addFixture(f));
++    QCOMPARE(outAt(0, 1, 90), 90);                  // pan
++
++    f->setFixtureDefinition(nullptr, nullptr);
++    QCOMPARE(int(f->channels()), 4);
++    QVERIFY(f->channel(0) == nullptr);
++    // What the masters held, they hold until its channels are known again.
++    io->setBlackout(true);
++    QCOMPARE(outAt(0, 0, 255), 0);
++    QCOMPARE(outAt(0, 1, 90), 90);
++    io->setBlackout(false);
++
++    f->setChannels(4);                              // a generic dimmer
++    io->setBlackout(true);
++    for (int i = 0; i < 4; ++i)
++        QCOMPARE(outAt(0, i, 255), 0);
++    io->setBlackout(false);
++
++    // Moved while it had none: at its new address as soon as it has one.
++    f->setFixtureDefinition(nullptr, nullptr);
++    f->setAddress(20);
++    f->setFixtureDefinition(def, def->mode("Long"));
++    io->setBlackout(true);
++    QCOMPARE(outAt(0, 24, 255), 0);
++    QCOMPARE(outAt(0, 20, 90), 90);
++    io->setBlackout(false);
++
++    // Patched with none, it is let in, and held once it has one.
++    Fixture *g = new Fixture(m_doc);
++    g->setChannels(4);
++    g->setFixtureDefinition(nullptr, nullptr);
++    g->setAddress(40);
++    QVERIFY(m_doc->addFixture(g));
++    g->setFixtureDefinition(def, def->mode("Short"));
++    io->setBlackout(true);
++    QCOMPARE(outAt(0, 40, 255), 0);
++    QCOMPARE(outAt(0, 41, 90), 90);
++    io->setBlackout(false);
++}
++
+ void Doc_Test::remappedFixturesStayUnderTheMasters()
+ {
+     InputOutputMap *io = m_doc->inputOutputMap();
+diff --git a/engine/test/doc/doc_test.h b/engine/test/doc/doc_test.h
+index a266b148..0169f53d 100644
+--- a/engine/test/doc/doc_test.h
++++ b/engine/test/doc/doc_test.h
+@@ -46,6 +46,8 @@ private slots:
+     void aModeChangeStaysUnderTheMasters();
+     /** The same for a light given a new address in Fixture Properties. */
+     void aNewAddressStaysUnderTheMasters();
++    /** Its definition cleared, then a new one, as Fixture Properties does it. */
++    void aLightBetweenDefinitionsStaysUnderTheMasters();
+     /** ... and after Remap Fixtures (replaceFixtures()). */
+     void remappedFixturesStayUnderTheMasters();
+     /** Another light's channels are left alone, even while a light passes
+-- 
+2.43.0
+

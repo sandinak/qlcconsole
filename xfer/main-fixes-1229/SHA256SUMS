@@ -1,4 +1,7 @@
 f99dcfc23199a41be722e30c685b438dda6727f2a89e044bf679446f3c4e3b68  0001-The-masters-hold-a-light-after-its-mode-or-address-c.patch
 afc3c0071a592fd975bcb3df6a8f3163df4f26224a772bf8312db0d91cabe573  0002-Channel-settings-follow-their-channel-when-a-light-s.patch
 5fcc56ce32a39c093d3b7393f988fbe5f19ec70222b3fd7f6d5e31bc1dd5ff8d  0003-A-stopped-scene-always-goes-out-whatever-fades-its-l.patch
+1ff935434111d60816ef720167a7957eea9cbc94e1546bd2c1751a6951a43293  0004-A-light-with-no-definition-for-now-doesn-t-crash-the.patch
+3dca1be4b4a3924587f4bee624ae806b4895529d479fec3665b5999f1259a681  SHA256SUMS
 64a84adf2050d11b0847457c7ccb1272d2de02791389cb072659e883eb9d6924  main-fixes-84a02b32.bundle
+8353c681a9ea0c3158669ee4a955932d21f3b1634776a48ee1937bb5236e0796  main-fixes-d9cb18ee.bundle
