@@ -6900,7 +6900,7 @@ void ShowTree_Test::commandLineCompletesEveryWord_data()
     QTest::newRow("function second") << "function Haze look, Hou" << "function Haze look, House lights "
                                      << "House lights";
     // Modes.
-    QTest::newRow("mode") << "tr" << "track " << "track";
+    QTest::newRow("mode") << "tra" << "track " << "track";
     QTest::newRow("mode after cue") << "cue 1.2 bl" << "cue 1.2 block " << "block";
     QTest::newRow("mode after new cue") << "cue + \"Verse\" cue" << "cue + \"Verse\" cueonly " << "cueonly";
     QTest::newRow("mode after mode") << "block ba" << "block base " << "base";

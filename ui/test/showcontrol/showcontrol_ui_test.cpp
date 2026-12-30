@@ -367,7 +367,7 @@ void ShowControlUi_Test::windowsRefusesMscAndMidiTimecodeInOnThePage()
 /* Editing on the page saves the setting and puts it into effect at once. */
 void ShowControlUi_Test::editingThePageChangesTheListener()
 {
-    const int port = freePort();
+    int port = freePort();
     ShowControlListener::setSettings(false, port, true, 1);
     ShowControlListener listener(m_doc);
     ShowControlSyncPage page(m_doc);
@@ -376,13 +376,32 @@ void ShowControlUi_Test::editingThePageChangesTheListener()
 
     QCheckBox *oscOn = page.findChild<QCheckBox *>("scOscEnabled");
     QLabel *status = page.findChild<QLabel *>("scOscStatus");
+    QSpinBox *oscPort = page.findChild<QSpinBox *>("scOscPort");
+    QVERIFY(oscPort != nullptr);
     oscOn->setChecked(true);
     QVERIFY(ShowControlListener::oscEnabled());
+    // A port free a moment ago can be taken before the listener binds it
+    // (another test program, overlapping gates): then the page is given
+    // another one, as listenOnAFreePort() does.
+    for (int attempt = 0; attempt < 10 && listener.oscState() != ShowControlListener::OscListening; ++attempt)
+    {
+        qWarning() << "OSC listener could not bind:" << listener.status();
+        port = freePort();
+        oscPort->setValue(port);
+    }
     QCOMPARE(listener.oscState(), ShowControlListener::OscListening);
+    QCOMPARE(ShowControlListener::oscPort(), port);
     QVERIFY2(status->text().contains(QString::number(port)), qPrintable(status->text()));
 
-    const int other = freePort();
-    page.findChild<QSpinBox *>("scOscPort")->setValue(other);
+    int other = freePort();
+    oscPort->setValue(other);
+    for (int attempt = 0; attempt < 10 && listener.oscState() != ShowControlListener::OscListening; ++attempt)
+    {
+        qWarning() << "OSC listener could not bind:" << listener.status();
+        other = freePort();
+        oscPort->setValue(other);
+    }
+    QCOMPARE(listener.oscState(), ShowControlListener::OscListening);
     QCOMPARE(ShowControlListener::oscPort(), other);
     QVERIFY2(status->text().contains(QString::number(other)), qPrintable(status->text()));
     // The old port is let go.

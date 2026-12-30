@@ -19,6 +19,7 @@
 #include <QSet>
 
 #include "showtreecontroller.h"
+#include "selectionshape.h"
 #include "qlcfixturedef.h"
 #include "fixturegroup.h"
 #include "qlcpalette.h"
@@ -223,6 +224,12 @@ bool namesOneLayer(const Doc *doc, const ShowTree::Cue &cue, const QString &name
             return false;
     return true;
 }
+}
+
+QStringList LightKind::targetNames(const Doc *doc, const QList<quint32> &lights)
+{
+    const SelectionShape shape = SelectionShape::resolve(doc, lights);
+    return partNames(doc, ShowTree::Target { shape.groups, shape.fixtures, {} });
 }
 
 QList<LightKind::Layer> LightKind::cueLayers(const Doc *doc, quint32 cueId)

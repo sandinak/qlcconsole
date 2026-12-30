@@ -353,6 +353,11 @@ public:
     /** Reset Doc's modified state (i.e. it is no longer in need of saving) */
     void resetModified();
 
+    /** While one lives, what this Doc's own thread does to it is no change to
+     *  save: functions and palettes made only to show something (the Show
+     *  Tree's Try), which saveXML() leaves out. */
+    class NothingToSave;
+
 signals:
     /** Signal that this Doc has been modified (or unmodified) */
     void modified(bool state);
@@ -362,6 +367,7 @@ protected:
     /** The current Doc load status */
     LoadStatus m_loadStatus;
     bool m_modified;
+    int m_nothingToSave = 0;        //!< NothingToSave: of the Doc's thread alone
     QTimer m_autosaveTimer;
 
     /*********************************************************************
@@ -1472,6 +1478,18 @@ private:
     void postLoad();
 
     QString m_errorLog;
+};
+
+/* Out here, not inside Doc: a class body in front of its signals hides them
+   from DllSignals_Test's reading of this header. */
+class Doc::NothingToSave
+{
+public:
+    explicit NothingToSave(Doc *doc) : m_doc(doc) { ++m_doc->m_nothingToSave; }
+    ~NothingToSave() { --m_doc->m_nothingToSave; }
+private:
+    Q_DISABLE_COPY(NothingToSave)
+    Doc *m_doc;
 };
 
 /** @} */

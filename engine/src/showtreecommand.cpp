@@ -469,6 +469,16 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "Record as new cue: what is on stage frozen into a new Block cue after the selected one -- "
             "the selected cue, the list's running cue, or everything lit (your setting, or it asks).",
             { "record", "record running" }, { "dup", "copy" });
+        add("try", "record", "try <groups> <attribute> <value>… | try off",
+            "Shows a change to the selected cue without recording it: try, then the line as you would type it. On stage "
+            "and in the rig views, or only there with Screens only. The cue, the show file and Undo stay as they are. "
+            "Another try adds to it. keep records it; Esc, try off or Undo lets it go, and so does another cue, a GO, "
+            "Stop All or any change you do record. What shows is what can be tried: looks, levels, effects, and add, "
+            "remove, delete layer, untrack, update, include, function, track and block.",
+            { "try Towers colour Blue", "try Steps effect Sinelon", "try off" }, { "keep", "record", "undo" });
+        add("keep", "record", "keep",
+            "Records what you are trying in the cue, as if the lines had been typed without try. One Undo takes it back.",
+            { "keep" }, { "try" });
         add("dup", "record", "dup [cue] [<cue> [thru <cue>] [, <cue>…]] [before|after <cue>] [anyway | points] | "
                               "dup [cue] [<cue>] to <cue> [anyway]",
             "Duplicates the selected cue right after it, or every cue selected or named, as ⌘D. "
@@ -722,7 +732,7 @@ bool ShowTreeCommand::showTreeOnlyWord(const QString &word)
     static const QStringList only {
         "cd", "ls", "pwd", "open", "close", "song", "production", "main", "sub", "inline", "follow", "subgo", "subend", "hold", "link", "loop", "fade", "curve", "delay", "section", "list", "cue", "track", "block", "cueonly", "cue-only",
         "default", "base", "release", "untrack", "update", "skip", "unskip", "mib", "nomib", "allowmib", "textcolour", "textcolor", "include",
-        "timeline",
+        "timeline", "try", "keep",
         "record", "dup", "copy", "replace", "swap", "paste", "cut", "reusable", "use", "unlink", "detach", "convert", "hit", "look",
         "vcpage", "adopt", "wb", "workbench", "numbering", "name", "rename", "function", "fn", "new", "go",
         "add", "remove", "delete", "note", "target", "needswork", "renumber", "move", "timecode", "called" };
@@ -2217,6 +2227,9 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         }
         return res;
     }
+
+    if (runTry(line, context, &res))
+        return res;
 
     // W6: Build's command bar. The words that act on a cue, a list or the
     // run are the Show Tree's: said so, nothing changed.

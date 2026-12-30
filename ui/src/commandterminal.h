@@ -85,6 +85,9 @@ public:
     QTextBrowser *record() const;
     /** @a widget beside the line (vi's mode). */
     void addBesideLine(QWidget *widget);
+    /** @a strip over the line, and under the title of the terminal wherever that
+     *  is, in the theme's own colours. It takes the strip. */
+    void addOverLine(QWidget *strip);
 
     /** The terminal, or the single line. */
     void setOpen(bool open);
@@ -202,6 +205,7 @@ private:
     QWidget *m_space;
     CommandRecord *m_record;
     QTextBrowser *m_help;
+    QList<QWidget *> m_strips;          //!< addOverLine()
     CommandMessage *m_message;
     QHBoxLayout *m_lineRow;
     CommandPrompt *m_prompt;
