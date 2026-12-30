@@ -4767,8 +4767,9 @@ In more detail:
   (beside Back, it reads *Load 2.1*) or **Enter** puts the picked cue on
   STANDBY, what the next GO plays. Or type the cue number (the list sends
   the digits to the **Cue #** box) and press Enter; a number the list
-  hasn't says *No cue 9.9* there. **Space** is still GO, even in the box;
-  **Esc** clears it. In Design a click loads at once, and shows the cue.
+  hasn't says *No cue 9.9* there. In the box **Space** does nothing (no GO
+  while you type) and **Esc** clears it. A letter never moves the pick, in
+  any mode. In Design a click loads at once, and shows the cue.
   **Double-click: jump** to it now (a sub-cue: its cue first).
 - **Operate leaves you on the tab you are on**, and so does Rehearsal: run
   the show from the Run tab, the Virtual Console, the Timeline or the Show

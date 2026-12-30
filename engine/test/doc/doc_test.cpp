@@ -294,6 +294,38 @@ void Doc_Test::aNewAddressStaysUnderTheMasters()
     io->setBlackout(false);
 }
 
+void Doc_Test::aLightAcrossTwoUniversesStaysUnderTheMasters()
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    QLCFixtureDef *def = twoModeDef();
+    Fixture *f = new Fixture(m_doc);
+    f->setFixtureDefinition(def, def->mode("Short"));
+    f->setUniverse(0);
+    f->setAddress(510);
+    f->setCrossUniverse(true);
+    QVERIFY(m_doc->addFixture(f, Fixture::invalidId(), true));
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 510, 255), 0);                // the dimmer
+    QCOMPARE(outAt(0, 511, 90), 90);                // pan
+    QCOMPARE(outAt(1, 1, 200), 200);                // the strobe
+    io->setBlackout(false);
+
+    // Its dimmer goes from universe 1's end to the third channel of the next.
+    f->setFixtureDefinition(def, def->mode("Long"));
+    {
+        const QList<Universe *> us = io->claimUniverses();
+        const int strobe = quint8(us.at(1)->preGMValues().at(1));
+        io->releaseUniverses(false);
+        QCOMPARE(strobe, 200);                      // where and what it was
+    }
+    io->setBlackout(true);
+    QCOMPARE(outAt(1, 2, 255), 0);
+    QCOMPARE(outAt(0, 510, 90), 90);                // pan now
+    QCOMPARE(outAt(0, 511, 255), 0);                // red
+    QCOMPARE(outAt(1, 0, 255), 0);                  // green
+    io->setBlackout(false);
+}
+
 /* Fixture Properties clears the definition, then makes it a generic dimmer:
    in between, the light has channels that nothing describes. */
 void Doc_Test::aLightBetweenDefinitionsStaysUnderTheMasters()

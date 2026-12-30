@@ -1599,6 +1599,7 @@ Doc::PatchedChannels Doc::patchedChannels(const Fixture *fixture)
     if (fixture == NULL || !fixture->isPatched())
         return out;
     const QLCFixtureMode *mode = fixture->fixtureMode();
+    out.reserve(fixture->channels());
     for (quint32 i = 0; i < fixture->channels(); i++)
     {
         if (fixture->crossUniverse() == false && fixture->address() + i >= 512)
@@ -1608,21 +1609,29 @@ Doc::PatchedChannels Doc::patchedChannels(const Fixture *fixture)
             continue;
         PatchedChannel c;
         c.name = channel->name();
+        c.abs = fixture->universeAddress() + i;
         c.group = channel->group();
         c.fine = i > 0 && mode != NULL && mode->primaryChannel(i) == i - 1;
-        out.insert(fixture->universeAddress() + i, c);
+        out.append(c);
     }
     return out;
+}
+
+const Doc::PatchedChannel *Doc::channelAt(const PatchedChannels &channels, quint32 abs)
+{
+    const auto it = std::lower_bound(channels.constBegin(), channels.constEnd(), abs,
+                                     [](const PatchedChannel &c, quint32 at) { return c.abs < at; });
+    return it != channels.constEnd() && it->abs == abs ? &*it : NULL;
 }
 
 void Doc::clearPairs(const PatchedChannels &channels, quint32 id)
 {
     const QList<Universe *> universes = inputOutputMap()->claimUniverses();
-    for (auto it = channels.constBegin(); it != channels.constEnd(); ++it)
+    for (const PatchedChannel &c : channels)
     {
-        const quint32 uni = it.key() >> 9;
-        if (uni < quint32(universes.count()) && m_addresses.value(it.key(), id) == id)
-            universes.at(uni)->clearChannelPair(ushort(it.key() & 0x1FF));
+        const quint32 uni = c.abs >> 9;
+        if (uni < quint32(universes.count()) && m_addresses.value(c.abs, id) == id)
+            universes.at(uni)->clearChannelPair(ushort(c.abs & 0x1FF));
     }
     inputOutputMap()->releaseUniverses(false);
 }
@@ -1663,6 +1672,7 @@ void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse, const Pa
 
     const PatchedChannels now = patchedChannels(fixture);
     PatchedChannels told;
+    told.reserve(now.size());
     // Add the fixture channels capabilities to the universe they belong
     QList<Universe *> universes = inputOutputMap()->claimUniverses();
 
@@ -1708,10 +1718,13 @@ void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse, const Pa
             universes.at(uni)->setChannelPair(ushort(addr - 1));
 
         // Apply the default value BEFORE modifiers
-        const PatchedChannel is = now.value(abs);
-        if (!before.contains(abs) || before.value(abs) != is)
+        const PatchedChannel *known = channelAt(now, abs);
+        PatchedChannel is = known != NULL ? *known : PatchedChannel();
+        is.abs = abs;
+        const PatchedChannel *was = channelAt(before, abs);
+        if (was == NULL || *was != is)
             universes.at(uni)->setChannelDefaultValue(addr, channel->defaultValue());
-        told.insert(abs, is);
+        told.append(is);
 
         // Apply a channel modifier, if defined
         ChannelModifier *mod = fixture->channelModifier(i);
@@ -2041,7 +2054,9 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
     // What each channel was: one that is the same after keeps its value.
     PatchedChannels before;
     for (const PatchedChannels &was : std::as_const(m_patchedChannels))
-        before.insert(was);
+        before.append(was);
+    std::sort(before.begin(), before.end(),
+              [](const PatchedChannel &a, const PatchedChannel &b) { return a.abs < b.abs; });
     m_patchedChannels.clear();
     m_addresses.clear();
     clearPairs(before, Fixture::invalidId());
@@ -2337,8 +2352,7 @@ void Doc::slotFixtureChanged(quint32 id)
        they go on holding. */
     const PatchedChannels before = m_patchedChannels.value(id);
     PatchedChannels now = patchedChannels(fxi);
-    for (auto ch = now.begin(); ch != now.end();)
-        ch = m_addresses.value(ch.key(), id) == id ? std::next(ch) : now.erase(ch);
+    now.removeIf([this, id](const PatchedChannel &c) { return m_addresses.value(c.abs, id) != id; });
     const bool noDefinition = fxi->isPatched() && fxi->fixtureMode() == NULL;
     if (now != before && !noDefinition)
     {
