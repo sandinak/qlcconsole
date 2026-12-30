@@ -289,6 +289,56 @@ void Doc_Test::aNewAddressStaysUnderTheMasters()
     io->setBlackout(false);
 }
 
+/* Fixture Properties clears the definition, then makes it a generic dimmer:
+   in between, the light has channels that nothing describes. */
+void Doc_Test::aLightBetweenDefinitionsStaysUnderTheMasters()
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    // One that was a generic dimmer first: it still counts four channels.
+    QLCFixtureDef *def = twoModeDef();
+    Fixture *f = new Fixture(m_doc);
+    f->setChannels(4);
+    f->setFixtureDefinition(def, def->mode("Short"));
+    QVERIFY(m_doc->addFixture(f));
+    QCOMPARE(outAt(0, 1, 90), 90);                  // pan
+
+    f->setFixtureDefinition(nullptr, nullptr);
+    QCOMPARE(int(f->channels()), 4);
+    QVERIFY(f->channel(0) == nullptr);
+    // What the masters held, they hold until its channels are known again.
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 0, 255), 0);
+    QCOMPARE(outAt(0, 1, 90), 90);
+    io->setBlackout(false);
+
+    f->setChannels(4);                              // a generic dimmer
+    io->setBlackout(true);
+    for (int i = 0; i < 4; ++i)
+        QCOMPARE(outAt(0, i, 255), 0);
+    io->setBlackout(false);
+
+    // Moved while it had none: at its new address as soon as it has one.
+    f->setFixtureDefinition(nullptr, nullptr);
+    f->setAddress(20);
+    f->setFixtureDefinition(def, def->mode("Long"));
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 24, 255), 0);
+    QCOMPARE(outAt(0, 20, 90), 90);
+    io->setBlackout(false);
+
+    // Patched with none, it is let in, and held once it has one.
+    Fixture *g = new Fixture(m_doc);
+    g->setChannels(4);
+    g->setFixtureDefinition(nullptr, nullptr);
+    g->setAddress(40);
+    QVERIFY(m_doc->addFixture(g));
+    g->setFixtureDefinition(def, def->mode("Short"));
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 40, 255), 0);
+    QCOMPARE(outAt(0, 41, 90), 90);
+    io->setBlackout(false);
+}
+
 void Doc_Test::remappedFixturesStayUnderTheMasters()
 {
     InputOutputMap *io = m_doc->inputOutputMap();

@@ -1656,6 +1656,9 @@ void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse, const Pa
     for (i = 0; i < fixture->channels(); i++)
     {
         const QLCChannel *channel(fixture->channel(i));
+        // No definition (Fixture::setChannels() counts them all the same).
+        if (channel == NULL)
+            continue;
         quint32 addr = fxAddress + i;
 
         if (crossUniverse)
@@ -2305,12 +2308,16 @@ void Doc::slotFixtureChanged(quint32 id)
        channels are now, as a patch does. Until 2026-12-29 they kept the old
        ones until the show was opened again, so Blackout and the Grand Master
        left a light alone whose dimmer had moved, and dimmed whatever was on
-       its old channel. A name or a note changes nothing there. */
+       its old channel. A name or a note changes nothing there. Nor does a
+       definition taken away, until the light has another: Fixture Properties
+       clears it on the way to a generic dimmer, and what the masters held
+       they go on holding. */
     const PatchedChannels before = m_patchedChannels.value(id);
     PatchedChannels now = patchedChannels(fxi);
     for (auto ch = now.begin(); ch != now.end();)
         ch = m_addresses.value(ch.key(), id) == id ? std::next(ch) : now.erase(ch);
-    if (now != before)
+    const bool noDefinition = fxi->isPatched() && fxi->fixtureMode() == NULL;
+    if (now != before && !noDefinition)
     {
         clearPairs(before, id);
         m_patchedChannels.remove(id);
