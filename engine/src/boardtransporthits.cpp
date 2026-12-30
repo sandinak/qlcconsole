@@ -239,6 +239,7 @@ void BoardTransport::moveHitFader(quint32 universe, const SurfaceLayout &l, int 
     if (first && hitLevel(hit) == int(value))
         return;
     m_hitRides.insert(hit, int(value));
+    m_hitCue = hitsCue();
     if (first)
     {
         note(universe, tr("Fader %1: hit %2 %3 set, not fired (ENTER stores it)")
@@ -250,6 +251,42 @@ void BoardTransport::moveHitFader(quint32 universe, const SurfaceLayout &l, int 
     refresh(universe);
 }
 
+quint32 BoardTransport::hitsCue() const
+{
+    const ShowTreeController *st = m_doc->showTree();
+    const quint32 cue = editCue();
+    quint32 under = kNone;
+    if (st != nullptr && cue != kNone && isHitId(st, cue) && st->hitScope(cue, &under) == HitScope::Cue)
+        return under;
+    return cue;
+}
+
+void BoardTransport::dropHitRides(const QString &reason)
+{
+    if (m_hitRides.isEmpty())
+        return;
+    const QHash<quint32, int> rides = m_hitRides;
+    m_hitRides.clear();
+    m_hitCue = kNone;
+    if (reason.isEmpty())
+        return;
+    const ShowTreeController *st = m_doc->showTree();
+    QStringList names;
+    for (auto it = rides.constBegin(); it != rides.constEnd(); ++it)
+        if (isHitId(st, it.key()) && hitLevel(it.key()) != it.value())
+            names << (st->hitNumber(it.key()) + QLatin1Char(' ') + st->hitName(it.key())).trimmed();
+    names.sort();
+    ridesDropped(names, reason);
+}
+
+void BoardTransport::followHitRides()
+{
+    /* 0.7 review E4 (12-29): a level tried on a hit's fader stayed set when
+       the selection moved on, and the next ENTER, in another cue, wrote it. */
+    if (!m_hitRides.isEmpty() && hitsCue() != m_hitCue)
+        dropHitRides(tr("another cue"));
+}
+
 bool BoardTransport::storeHitRides(QStringList *notes, QStringList *refused)
 {
     if (m_hitRides.isEmpty())
@@ -258,6 +295,7 @@ bool BoardTransport::storeHitRides(QStringList *notes, QStringList *refused)
     EditLive *live = m_doc->controlMap() != nullptr ? m_doc->controlMap()->editLive() : nullptr;
     const QHash<quint32, int> rides = m_hitRides;
     m_hitRides.clear();
+    m_hitCue = kNone;
     for (auto it = rides.constBegin(); it != rides.constEnd(); ++it)
     {
         const quint32 hit = it.key();

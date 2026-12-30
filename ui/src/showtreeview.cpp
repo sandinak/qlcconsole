@@ -10451,23 +10451,9 @@ quint32 ShowTreeView::inlinePalette(quint32 cueId, quint32 layerId, const Target
                                     const QString &value)
 {
     // Named for where it was made: "30% · 1.0.1 Towers" (D21).
-    const CueList *list = m_st->listOfCue(cueId);
-    const Cue *cue = m_st->cue(cueId);
-    if (list == nullptr || cue == nullptr)
+    if (m_st->cue(cueId) == nullptr)
         return QLCPalette::invalidId();
-    QString where;
-    if (layerId != invalidId() && cue->layer(layerId) != nullptr)
-    {
-        const Layer *l = cue->layer(layerId);
-        where = l->name.isEmpty() ? m_st->targetLabel(l->target) : l->name;
-    }
-    else if (!target.isEmpty())
-        where = m_st->targetLabel(target);
-    else
-        where = tr("cue");
-    const quint32 pid = m_st->createInlinePalette(type, values,
-                                                  QStringLiteral("%1 \u00b7 %2 %3")
-                                                  .arg(value, m_st->cueLabel(*list, list->indexOf(cueId)), where));
+    const quint32 pid = m_st->createInlinePalette(type, values, m_st->oneOffName(value, cueId, layerId, target));
     if (pid != QLCPalette::invalidId())
         noteRecent(LibPalette, pid);
     return pid;

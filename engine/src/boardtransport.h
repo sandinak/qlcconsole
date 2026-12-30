@@ -660,6 +660,14 @@ private:
     QString nextHitText(quint32 universe) const;
     void moveHitFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value);
     bool storeHitRides(QStringList *notes, QStringList *refused);
+    /** The cue whose hits the strips show: the cue selected, or, inside one
+     *  of its hits, still that cue. */
+    quint32 hitsCue() const;
+    /** Let go of the hit levels tried and not stored, as a layer's ride is
+     *  (@p reason empty: the person's own CANCEL or UNDO, said there). */
+    void dropHitRides(const QString &reason = QString());
+    /** Another cue selected: what was tried on the last one's hits lets go. */
+    void followHitRides();
     /** @p key: 0 SEL, 1 MUTE, 2 SOLO. */
     void pressHitStrip(quint32 universe, const SurfaceLayout &l, int strip, int key);
     SurfaceLamps::State hitKeyLamp(quint32 universe, int strip, int key) const;
@@ -796,6 +804,11 @@ private:
     int motorAt(quint32 universe, quint32 fader, uchar value) const;
     /** The board on @a universe back to Cues with nothing held, everything sent again. */
     void startAfresh(quint32 universe);
+    /** @p universe's board dropped off: what it showed is for its return. */
+    void boardDropped(quint32 universe);
+    /** The board that dropped off @p universe is back: its mode and bank as
+     *  they were. False: another board, or nothing to give back. */
+    bool takeUpAgain(quint32 universe);
     /** A board set to Busking lets go of its lights and names; one that is a
      *  Show console again starts afresh. */
     void buskingChanged();
@@ -854,6 +867,7 @@ private:
     };
     QHash<quint32, Open> m_open;
     QHash<quint32, int> m_hitRides;         ///< a hit's level set on its fader, not stored yet (0-255)
+    quint32 m_hitCue = 0xFFFFFFFF;          ///< the cue whose hits m_hitRides are
     QHash<quint32, quint32> m_hitPick;      ///< universe -> the hit SEL picked
     struct HitSolo
     {
@@ -897,6 +911,20 @@ private:
     };
     QHash<quint32, EffectPick> m_effectPick;
     QHash<quint32, int> m_mode;
+    /** What a board showed when its input went (startAfresh()). The board
+     *  back after it dropped off by itself (a cable, its power) gets it back;
+     *  one a person unpatched starts in Cues, as any newly patched board. */
+    struct Left
+    {
+        int mode = 0;
+        quint32 show = 0xFFFFFFFF;      ///< the show its Timeline mode was in
+        quint32 cue = 0xFFFFFFFF;       ///< the cue its bank of layers was on
+        int layerOffset = 0;
+        int trackOffset = 0;
+        bool dropped = false;           ///< it went by itself (inputDeviceDisconnected)
+        QString profile;                ///< which board it was
+    };
+    QHash<quint32, Left> m_left;
     QHash<quint32, int> m_trackOffset;
     QSet<quint32> m_busking;             ///< the boards buskingChanged() last saw set to Busking
     QHash<quint32, quint32> m_modeShow;  ///< the show a board was switched into the Timeline of

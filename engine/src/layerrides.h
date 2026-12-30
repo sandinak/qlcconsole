@@ -120,6 +120,10 @@ public:
     /** Drop every ride at once (no fade); @p reason for dropped(). */
     void drop(const QString &reason = QString());
 
+    /** The board on @p universe went or came back: where its faders are is
+     *  not known any more, so each is picked up afresh. The rides stay. */
+    void forgetFaders(quint32 universe);
+
     /** The fixtures a layer of the cue on stage lights that have a dimmer,
      *  real or virtual (what a ride of it moves). */
     QList<quint32> layerFixtures(quint32 layerId) const;
