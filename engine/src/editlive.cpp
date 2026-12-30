@@ -106,6 +106,12 @@ EditLive::EditLive(Doc *doc, SurfacePages *pages, QObject *parent)
         if (mode != Doc::Operate)
             setOn(false);
     });
+    /* ... nor from a rehearsal into the show: Operate starts with it off, and
+       turning it on there may ask for the show's PIN. */
+    connect(m_doc, &Doc::rehearsalModeChanged, this, [this]() {
+        if (m_doc->isLocked())
+            setOn(false);
+    });
     connect(m_doc, &Doc::clearing, this, [this]() { setOn(false); });
     connect(m_doc, &Doc::programmerSelectionChanged, this, [this]() { m_pickups.clear(); });
     if (ShowTreeController *st = m_doc->showTree())

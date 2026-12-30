@@ -23,7 +23,7 @@ and say so on their face (the chip reads **Edit Live · Standard**); a click
 explains in the line above the tabs, with **Switch to Standard**.
 
 Edit Live turns itself off, and lets go of its trims, when you go back to
-Design, when the show is closed, at the emergency stop, and when the show
+Design or on from Rehearsal to Operate, when the show is closed, at the emergency stop, and when the show
 goes down to Student. While a controller's setup listens to the board
 (**Identify Lamps**, a mode check) or an **Assign to Control…** window is
 open, the board's controls trim nothing; the page's key lights come back

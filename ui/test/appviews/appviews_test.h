@@ -358,6 +358,7 @@ private slots:
     void aPinAloneNeverHoldsTheShowInOperate();
     void operateStaysOnTheTabInFront();
     void operateOffersBeforeTheHouseOpensFirst();
+    void rehearsalToOperateOffersThePageToo();
     /** Operate puts a lock on the Connections and Fixtures tabs; their Design button
      *  goes through the show's PIN. */
     void operateLocksThePatchTabsAndTheirDesignButtonAsksForThePin();

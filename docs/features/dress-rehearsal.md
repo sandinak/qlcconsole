@@ -8,9 +8,10 @@ things only a person in the room can see.
 ## The page
 
 Open it from **Show Review ▸ Before the House Opens…** (the footer's
-Review chip opens Show Review). **Going to Operate opens it first**, in a
+Review chip opens Show Review). **Going to Operate opens it first**, from
+Design or from [Rehearsal](getting-started.md#rehearsal-mode), in a
 show with fixtures: read it, fix what it says, then press **Go to
-Operate**. **Stay in Design** closes it and stays in Design; the next
+Operate**. **Stay in Design** (or **Stay in Rehearsal**) closes it and stays; the next
 switch offers it again. Once you have gone on with **Go to Operate**, that
 show goes straight to Operate for the rest of the session. Tick **Don't
 show this before Operate for this show** to stop the offer; it is saved

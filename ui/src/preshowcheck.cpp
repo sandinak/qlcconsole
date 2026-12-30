@@ -964,7 +964,7 @@ PreshowCheck::PreshowCheck(Doc *doc, QWidget *parent)
     ob->setContentsMargins(0, 0, 0, 0);
     m_goOperate = new QPushButton(tr("Go to Operate"), m_operateBar);
     m_goOperate->setObjectName(QStringLiteral("preshowGoOperate"));
-    m_goOperate->setToolTip(tr("Run the show: switch to Operate now (nothing plays until GO). Close stays in Design."));
+    m_goOperate->setToolTip(tr("Run the show: switch to Operate now (no cue plays or stops until GO)."));
     connect(m_goOperate, &QPushButton::clicked, this, &PreshowCheck::goOperate);
     ob->addWidget(m_goOperate);
     m_operateBar->hide();
@@ -1002,6 +1002,7 @@ PreshowCheck::PreshowCheck(Doc *doc, QWidget *parent)
             if (m_doc->mode() != Doc::Design)
                 offerOperate(nullptr);
         });
+        connect(m_doc, &Doc::rehearsalModeChanged, this, [this]() { offerOperate(nullptr); });
         // The lines Q441 added follow what they read.
         connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, m_later, qOverload<>(&QTimer::start));
         connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, [this]() {
@@ -1168,7 +1169,9 @@ void PreshowCheck::offerOperate(const std::function<void()> &goOperate)
     {
         m_close->setDefault(false);
         m_close->setAutoDefault(!on);
-        m_close->setText(on ? tr("Stay in Design") : tr("Close"));
+        m_close->setText(!on                                               ? tr("Close")
+                         : m_doc != nullptr && m_doc->isRehearsalMode() ? tr("Stay in Rehearsal")
+                                                                        : tr("Stay in Design"));
     }
     if (on)
         m_goOperate->setFocus();

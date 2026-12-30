@@ -47,6 +47,7 @@ private slots:
      *  the status bar: the same actions either way */
     void theShowControlsWorkInBothPlacements();
     void theModeButtonSwitchesBothWaysAndKeepsItsGuards();
+    void theModeMenusDesignAsksAsTheButton();
     /* Bench 12-17: a board's SHIFT + Design/Operate back to Design is the
        confirmation: a quiet show goes straight back, no question (the
        screen's button still asks). Fails on d14edc34 (the question came). */

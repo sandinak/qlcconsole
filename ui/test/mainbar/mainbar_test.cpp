@@ -560,6 +560,35 @@ void MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards()
     QCOMPARE(b->text(), QStringLiteral("Design"));
 }
 
+/* Its arrow's Design left Operate without the question the button asks: one
+   slip of the mouse from the show. Rehearsal is open to edits already: with
+   nothing running neither asks there. */
+void MainBar_Test::theModeMenusDesignAsksAsTheButton()
+{
+    Doc *doc = m_app->doc();
+    m_app->slotModeOperate();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QString asked;
+    answerLeaveOperate(false, &asked);
+    m_app->m_modeDesignAction->trigger();
+    QVERIFY2(asked.contains(QStringLiteral("Go back to Design")), qPrintable(asked));
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QVERIFY(m_app->m_modeOperateAction->isChecked());       // the menu still says where it is
+    asked.clear();
+    answerLeaveOperate(true, &asked);
+    m_app->m_modeDesignAction->trigger();
+    QVERIFY(!asked.isEmpty());
+    QCOMPARE(doc->mode(), Doc::Design);
+
+    for (const bool button : { false, true })
+    {
+        m_app->slotModeRehearsal();
+        QVERIFY(doc->isRehearsalMode());
+        button ? m_app->m_showControls->modeButton()->click() : m_app->m_modeDesignAction->trigger();
+        QCOMPARE(doc->mode(), Doc::Design);
+    }
+}
+
 /* Bench T1 (1024 wide): nothing the operator needs goes into a » -- the
    show controls are icons, the one mode button, and on the Shows tab the
    transport's Play / Stop is on the bar at every width, the lower-use ones

@@ -605,6 +605,32 @@ void EditLive_Test::designTurnsItOff()
     QVERIFY(!m_doc->controlMap()->surfacePages()->isLive());
 }
 
+/* Rehearsal and Operate are one Doc::mode(): the switch between them left
+   Edit Live and a ridden layer on over the show. */
+void EditLive_Test::goingOnToOperateFromRehearsalTurnsItOff()
+{
+    m_doc->setRehearsalMode(true);
+    go();
+    QVERIFY(m_live->setOn(true));
+    m_selection = { m_spot };
+    QVERIFY(m_apc->set(QStringLiteral("#16"), 60));
+    QVERIFY(m_apc->set(QStringLiteral("#16"), 70));
+    QVERIFY(m_live->hasTrims());
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    const quint32 pars = layerOn(m_doc->showTree()->cue(m_c1), groupTarget(m_pars))->id;
+    QVERIFY(rides->ride(pars, 64));
+    QVERIFY(rides->hasRides());
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_doc->isLocked());
+    QVERIFY(!m_live->isOn());
+    QVERIFY(!m_live->hasTrims());
+    QVERIFY(!rides->hasRides());
+    // The other way keeps it: a rehearsal goes on from the show as it stands.
+    QVERIFY(m_live->setOn(true));
+    m_doc->setRehearsalMode(true);
+    QVERIFY(m_live->isOn());
+}
+
 /*****************************************************************************
  * The review of d01a79bfb (and of 4835ca7c4 below): most fail there;
  * the guards are named in the header
