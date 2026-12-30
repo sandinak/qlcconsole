@@ -2973,8 +2973,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   ([One keyboard](#one-keyboard-for-the-tree-and-the-line)). **Esc** goes back
   to the tree.
 - **Running a command.** **Enter** runs it. What it did, or why it couldn't,
-  is in the row over the line. **⌥↑ ⌥↓** bring back earlier commands, also
-  those of the last time the app was open.
+  is in the row over the line. **⌥↑ ⌥↓** or **⇧↑ ⇧↓** bring back earlier
+  commands, also those of the last time the app was open.
 - **Seeing what you typed before.** **▴** at the end of the line opens it to a
   terminal ([The line as a terminal](#the-line-as-a-terminal)).
 - **Clearing it.** **Ctrl+U** clears the line and **Ctrl+Y** puts it back: on
@@ -3509,8 +3509,12 @@ opens and scrolls as well, and leaves the keyboard to your hits' own keys.
 You don't have to know which of the two you clicked last:
 
 - **↑ ↓** always move the selection in the tree, from the line too, and with a
-  command half typed. The words before the line follow. **⇧** with them selects
-  several, and **PgUp PgDn** go further.
+  command half typed. The words before the line follow. **PgUp PgDn** go
+  further.
+- **⇧↑ ⇧↓** are for where the keyboard is: in the tree they select several, in
+  the line they bring back earlier commands, as **⌥↑ ⌥↓** do in both. To select
+  several from the line, type them (`cue 1.0.4 thru 1.0.8`), or press **Esc**
+  first.
 - **Letters and numbers** always go in the line, from the tree and the Library
   too, even one that is a hit's key: while you build, a letter starts a command
   and an F key or a board fires the hit. In **Operate** they stay out of it, so
@@ -3586,9 +3590,9 @@ Every word the line knows completes this way, in Build's command bar too.
 
 ### Editing the line
 
-**⌥↑ ⌥↓** bring back the commands you ran, and what you were typing comes back
-too: go **⌥↑** with a line half typed, and **⌥↓** past the last one has it
-again. The last 300 are kept on this computer when the app quits, for this line
+**⌥↑ ⌥↓**, or **⇧↑ ⇧↓** with the keyboard in the line, bring back the commands
+you ran, and what you were typing comes back too: go **⌥↑** with a line half
+typed, and **⌥↓** past the last one has it again. The last 300 are kept on this computer when the app quits, for this line
 and for Build's.
 
 On top of the keys any text field has, there are a terminal's. Turn them on in
@@ -5050,8 +5054,9 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | **Esc** (in the command line) | Close the help, then back to the tree |
 | **?** first, or **F1** (in the command line) | Every word, with examples (F1 again, or the **?** button: close it) |
 | **Tab** / **⇧Tab** (in the command line) | List what can come next and complete the word; again, the next / the one before ([Tab completion](#tab-completion)) |
-| ↑ / ↓ (in the tree or the command line) | Move the tree's selection; **⇧**: select several |
-| **⌥↑** / **⌥↓** (in the tree or the command line) | Earlier / later commands |
+| ↑ / ↓ (in the tree or the command line) | Move the tree's selection |
+| **⇧↑** / **⇧↓** (in the tree) | Select several |
+| **⌥↑** / **⌥↓** (in the tree or the command line), or **⇧↑** / **⇧↓** (in the command line) | Earlier / later commands |
 | Enter (in the command line) | Run it |
 | ⌘Z / ⇧⌘Z | Undo / Redo the last change, to the tree or a palette (in the command line too, when nothing is typed in it) |
 | F1 | This guide |

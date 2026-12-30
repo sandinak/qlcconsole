@@ -352,8 +352,16 @@ void CommandKeys_Test::arrowsMoveTheList()
         type("Towers col");
         key(Qt::Key_Down);
         QCOMPARE(at(), 2);
+        // ⇧↑ ⇧↓ in the line: the earlier lines, and the half-typed one again.
+        key(Qt::Key_Up, Qt::ShiftModifier);
+        QCOMPARE(m_line->text(), QString("help fade"));
         key(Qt::Key_Down, Qt::ShiftModifier);
-        QCOMPARE(list->selectedItems().count(), 2);
+        QCOMPARE(line(), QString("Towers col|"));
+        QCOMPARE(at(), 2);
+        QCOMPARE(list->selectedItems().count(), 1);
+        key(Qt::Key_PageDown, Qt::ShiftModifier);
+        QVERIFY(list->selectedItems().count() > 2);
+        list->setCurrentItem(list->topLevelItem(3));
         key(Qt::Key_Up);
         QCOMPARE(at(), 2);
         QCOMPARE(line(), QString("Towers col|"));

@@ -172,9 +172,9 @@ Qt::KeyboardModifier CommandKeys::control()
 
 QString CommandKeys::recallTip()
 {
-    return tr("%1 and %2 bring back earlier commands.")
-            .arg(QKeySequence(Qt::ALT | Qt::Key_Up).toString(QKeySequence::NativeText),
-                 QKeySequence(Qt::ALT | Qt::Key_Down).toString(QKeySequence::NativeText));
+    auto key = [](Qt::Modifier mod, Qt::Key arrow) { return QKeySequence(mod | arrow).toString(QKeySequence::NativeText); };
+    return tr("%1 and %2, or %3 and %4, bring back earlier commands.")
+            .arg(key(Qt::ALT, Qt::Key_Up), key(Qt::ALT, Qt::Key_Down), key(Qt::SHIFT, Qt::Key_Up), key(Qt::SHIFT, Qt::Key_Down));
 }
 
 CommandKeys::CommandKeys(QLineEdit *line, CommandCompleter *completer, QObject *parent)
@@ -338,7 +338,7 @@ bool CommandKeys::keyPress(QKeyEvent *ev)
         // Tab's list has them while there is something in it to go through.
         if (plain && isOffering())
             return false;
-        if (mods == Qt::AltModifier || (!m_list && plain))
+        if (mods == Qt::AltModifier || mods == Qt::ShiftModifier || (!m_list && plain))
         {
             viForget();
             return recall(key == Qt::Key_Up ? -1 : 1);

@@ -39,7 +39,7 @@ class QLabel;
 
 /**
  * The keys that edit a command line as a shell's do: the lines run before (⌥↑
- * ⌥↓, ⌃P ⌃N, ⌃R), the emacs keys (⌃A ⌃E ⌃U ⌃W ⌃K ⌃Y…) and vi's insert and
+ * ⌥↓, ⇧↑ ⇧↓, ⌃P ⌃N, ⌃R), the emacs keys (⌃A ⌃E ⌃U ⌃W ⌃K ⌃Y…) and vi's insert and
  * normal modes, both at once if wanted. The Show Tree's line and Build's use
  * one each; which keys is one setting for both (Settings ▸ Editing).
  *
@@ -73,7 +73,7 @@ public:
     static Styles defaultStyles();
     /** The key marked Ctrl, as Qt has it: Meta on a Mac. */
     static Qt::KeyboardModifier control();
-    /** "⌥↑ and ⌥↓ bring back earlier commands.", with this computer's keys:
+    /** "⌥↑ and ⌥↓, or ⇧↑ and ⇧↓, bring back earlier commands.", with this computer's keys:
      *  the end of a line's tooltip. */
     static QString recallTip();
 
@@ -81,8 +81,9 @@ public:
     ~CommandKeys();
 
     /** The list the line works on, asked for at each key: ↑ ↓ and PgUp PgDn
-     *  (with ⇧ too) in the line are its, and so are ← → while nothing is
-     *  typed. Without one ↑ ↓ bring the earlier lines back. */
+     *  (these with ⇧ too) in the line are its, and so are ← → while nothing is
+     *  typed. ⇧↑ ⇧↓ are the earlier lines' here, and select several in the
+     *  list itself. Without one ↑ ↓ bring the earlier lines back. */
     void setList(const std::function<QAbstractItemView *()> &list);
     /** A key pressed in the list, or in one beside it, that it has no use of
      *  its own for: a letter goes in the line, which takes the keyboard, and
