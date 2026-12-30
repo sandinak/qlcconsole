@@ -27,9 +27,10 @@
 class Doc;
 class QLCPalette;
 
-/** How an effect ends: STOP ALL, a GO past it. One effect plays in
- *  several layers of a cue with one engine, and a cue's own Out time would
- *  otherwise fade it. */
+/** How what a cue plays ends: a GO past it, its time over, Stop, Fade and
+ *  stop, STOP ALL. One effect plays in several layers of a cue with one
+ *  engine, a cue's own Out time would otherwise fade it, and a layer can
+ *  have a fade of its own. */
 class EffectEnds_Test final : public QObject
 {
     Q_OBJECT
@@ -44,9 +45,14 @@ private slots:
     void stopAllCutsAnEffectOnEveryLayer_data();
     void stopAllCutsAnEffectOnEveryLayer();
 
+    /** A Dimmer look with a fade of its own, on lights with no dimmer
+     *  channel, in a cue with no fade out: dark once it is let go of. */
+    void aLayersOwnFadeNeverLeavesItLit_data();
+    void aLayersOwnFadeNeverLeavesItLit();
+
 private:
-    /** The two pars' dimmers (channel 1 of each). */
-    struct Level { int a; int b; };
+    /** The two pars' dimmers (channel 1 of each), and the strip's red. */
+    struct Level { int a; int b; int strip; };
     /** Every frame sent since the last call. */
     QList<Level> frames();
     /** GO, and the cue it lands on. */
@@ -58,7 +64,7 @@ private:
 
     Doc *m_doc = nullptr;
     quint32 m_groups[2] = { 0, 0 };
-    quint32 m_both = 0, m_list = 0;
+    quint32 m_both = 0, m_strips = 0, m_list = 0;
     QLCPalette *m_full = nullptr;
     std::unique_ptr<SteppedShow> m_show;
     QMutex m_framesMutex;

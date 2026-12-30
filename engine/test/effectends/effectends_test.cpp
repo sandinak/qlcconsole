@@ -100,6 +100,19 @@ void EffectEnds_Test::init()
         both->assignFixture(f->id());
         m_groups[i] = g->id();
     }
+    // A strip: red, green, blue, and no dimmer.
+    Fixture *strip = new Fixture(m_doc);
+    strip->setName("Strip");
+    QLCFixtureDef *rgb = strip->genericRGBPanelDef(1, Fixture::RGB, false);
+    strip->setFixtureDefinition(rgb, strip->genericRGBPanelMode(rgb, Fixture::RGB, false, 100, 100));
+    strip->setUniverse(0);
+    strip->setAddress(20);
+    QVERIFY(m_doc->addFixture(strip));
+    FixtureGroup *strips = new FixtureGroup(m_doc);
+    strips->setName("Strips");
+    m_doc->addFixtureGroup(strips);
+    strips->assignFixture(strip->id());
+    m_strips = strips->id();
     m_full = new QLCPalette(QLCPalette::Dimmer, m_doc);
     m_full->setName("Full");
     m_full->setValue(255);
@@ -111,7 +124,7 @@ void EffectEnds_Test::init()
     m_show = std::make_unique<SteppedShow>(m_doc, [this](const QList<Universe *> &unis) {
         const QByteArray out = unis.at(0)->preGMValues();
         QMutexLocker locker(&m_framesMutex);
-        m_frames << Level{ int(uchar(out.at(0))), int(uchar(out.at(10))) };
+        m_frames << Level{ int(uchar(out.at(0))), int(uchar(out.at(10))), int(uchar(out.at(20))) };
     });
 }
 
@@ -169,6 +182,75 @@ quint32 EffectEnds_Test::layer(quint32 cue, int par, const QLCPalette *look)
     const quint32 id = st->addLayer(cue, t);
     st->setLayerLook(cue, id, st->lookForPalette(look->id()));
     return id;
+}
+
+/*****************************************************************************
+ * A layer's own fade
+ *****************************************************************************/
+
+void EffectEnds_Test::aLayersOwnFadeNeverLeavesItLit_data()
+{
+    QTest::addColumn<QString>("how");
+    QTest::newRow("GO past it") << "go";
+    QTest::newRow("Stop") << "stop";
+    QTest::newRow("let go of in Design") << "design";
+}
+
+/* The review of 0.7 (2026-12-29): "DS3f colour #a4b727 dimmer 50 fade 2" on
+   bars with no dimmer channel, the cue's Out 0. */
+void EffectEnds_Test::aLayersOwnFadeNeverLeavesItLit()
+{
+    QFETCH(QString, how);
+    ShowTreeController *st = m_doc->showTree();
+    QLCPalette *green = new QLCPalette(QLCPalette::Color, m_doc);
+    green->setValue(QStringLiteral("#ffffff"));
+    m_doc->addPalette(green);
+    const quint32 cue = st->addCue(m_list, -1, "Bars"), next = st->addCue(m_list, 0, "Next");
+    ShowTree::Target t;
+    t.groups << m_strips;
+    const quint32 bars = st->addLayer(cue, t);
+    st->setLayerLook(cue, bars, st->lookForPalette(green->id()));
+    ShowTree::Look level = st->lookForPalette(m_full->id());
+    level.fadeIn = level.fadeOut = 2000;
+    st->setLayerLook(cue, bars, level);
+    layer(next, 0, m_full);
+    const quint32 off = st->addLayer(next, t);
+    for (const QLCPalette *p : { green, m_full })
+    {
+        ShowTree::Look none = st->lookForPalette(p->id());
+        none.palettes.clear();
+        none.none = true;
+        st->setLayerLook(next, off, none);
+    }
+
+    if (how == QLatin1String("design"))
+    {
+        st->previewCue(cue);
+        m_show->wait(300);
+    }
+    else
+    {
+        m_doc->setMode(Doc::Operate);
+        QCOMPARE(go(), cue);
+    }
+    QList<Level> now = frames();
+    QVERIFY(!now.isEmpty());
+    QCOMPARE(now.last().strip, 255);
+
+    if (how == QLatin1String("design"))
+        st->previewCue(Function::invalidId());
+    else if (how == QLatin1String("go"))
+        QCOMPARE(go(), next);
+    else
+    {
+        ShowControl::Request r;
+        r.command = ShowControl::Stop;
+        r.chaser = st->cueList(m_list)->chaser;
+        QVERIFY(m_doc->showControl()->execute(r));
+    }
+    m_show->wait(2400);
+    now = frames();
+    QCOMPARE(now.last().strip, 0);
 }
 
 /*****************************************************************************

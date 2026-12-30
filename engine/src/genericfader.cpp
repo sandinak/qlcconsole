@@ -833,7 +833,9 @@ void GenericFader::setFadeOut(bool enable, uint fadeTime, int shape)
     if (enable)
         m_paused = false;
 
-    if (fadeTime == 0)
+    // Out in no time is still out: each channel lands on the next frame. (It
+    // returned here with the fader kept and its levels up, until STOP ALL.)
+    if (enable == false && fadeTime == 0)
         return;
 
     std::lock_guard<ChannelsLock> l(m_channelsLock);
@@ -863,6 +865,8 @@ void GenericFader::setFadeOut(bool enable, uint fadeTime, int shape)
 void GenericFader::setFadeOut(bool enable, uint fadeTime, const QHash<quint32, uint> &channelFadeTimes)
 {
     m_fadeOut = enable;
+    if (enable)
+        m_paused = false;       // as above: stopped while paused
 
     std::lock_guard<ChannelsLock> l(m_channelsLock);
     QMutableHashIterator <quint32,FadeChannel> it(m_channels);
