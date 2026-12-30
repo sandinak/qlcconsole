@@ -937,7 +937,8 @@ go exactly as its MIDI trigger would.
   on the console, a cue list or a fader you clicked included (the list keeps
   the keys no widget has), but not in a text or number field. A **Flash**
   held by its key goes off when the key is let go, and at once if the
-  keyboard goes to another tab, field or app.
+  keyboard goes to another tab, field or app. **⌘** (Ctrl on Windows and
+  Linux) with a key is always the app's, never the widget's on that key.
 - **Older builds.** A key trigger is saved as a `Key` attribute; a build
   without key triggers leaves it out and loads the rest. QLC+ 4 skips the
   Control Map as before.

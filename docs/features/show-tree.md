@@ -2886,7 +2886,9 @@ Every way works: dragging, the right-click menu, the keys (**⌘↑ ⌘↓**
 too), the cue's page, **Crew Calls** and the command line. The first change
 asks, *"In Operate: change the show's cues?"*, so a slip on the desk changes
 nothing. Say yes and it asks no more until you leave Operate. A delete, and a
-change to which list GO plays, still ask each time. **Rehearsal** doesn't ask,
+change to which list GO plays, still ask each time. **Cancel** is what Space
+and Return press in these, so a hand going back to GO changes nothing.
+**Rehearsal** doesn't ask,
 and running the show (GO, Load, hits, notes) never does. A control surface's
 edits, the AI Assist's plans and turning cues into sub-cues stay Design's, and
 the plot, the patch and the Timeline stay locked.

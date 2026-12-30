@@ -27,6 +27,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <QTreeWidget>
+#include <QCheckBox>
 #include <QLineEdit>
 #include <QMimeData>
 
@@ -713,7 +714,7 @@ struct FlashInAFrame
 void VCButton_Test::aHeldFlashKeyIsAlwaysLetGo_data()
 {
     QTest::addColumn<QString>("what");
-    for (const char *what : { "let go", "Shift let go first", "Ctrl held with it", "a field has the keyboard",
+    for (const char *what : { "let go", "Shift let go first", "Ctrl pressed since", "a field has the keyboard",
                               "another page", "Design", "frame disabled" })
         QTest::newRow(what) << QString::fromLatin1(what);
 }
@@ -727,9 +728,9 @@ void VCButton_Test::aHeldFlashKeyIsAlwaysLetGo()
     QWidget *at = QApplication::focusWidget();
     QCOMPARE(at, static_cast<QWidget *>(f.vc->contents()));
 
-    const Qt::KeyboardModifiers held = what == QLatin1String("Ctrl held with it")
+    const Qt::KeyboardModifiers held = what == QLatin1String("Ctrl pressed since")
                                            ? Qt::ShiftModifier | Qt::ControlModifier : Qt::KeyboardModifiers(Qt::ShiftModifier);
-    QTest::keyPress(at, Qt::Key_H, held);
+    QTest::keyPress(at, Qt::Key_H, Qt::ShiftModifier);
     QCOMPARE(f.button->state(), VCButton::Active);
     QVERIFY(f.look->flashing());
 
@@ -781,6 +782,30 @@ void VCButton_Test::aHeldFlashPadIsAlwaysLetGo()
     f.button->slotInputValueChanged(0, 5, 0);
     QVERIFY2(!f.look->flashing(), "the light stayed on");
     QCOMPARE(f.button->state(), VCButton::Inactive);
+}
+
+/* Keyboard fuzz test, 2026-12-30: ⌘X in Operate ran the Stop All on X, and
+   ⌘R, ⌘T… the widgets on those letters. */
+void VCButton_Test::commandAndALetterIsNotTheLetter()
+{
+    FlashInAFrame f(m_doc);
+    QVERIFY(QTest::qWaitForWindowActive(&f.window));
+    f.button->setKeySequence(QKeySequence(Qt::Key_X));
+    QCheckBox *box = new QCheckBox(f.vc->contents());
+    box->show();
+    // From the console itself, and from something in it that has the keyboard.
+    for (QWidget *at : { static_cast<QWidget *>(f.vc->contents()), static_cast<QWidget *>(box) })
+    {
+        at->setFocus();
+        QCOMPARE(QApplication::focusWidget(), at);
+        QTest::keyPress(at, Qt::Key_X, Qt::ControlModifier);
+        QVERIFY(!f.look->flashing());
+        QTest::keyRelease(at, Qt::Key_X, Qt::ControlModifier);
+        QTest::keyPress(at, Qt::Key_X);
+        QVERIFY(f.look->flashing());
+        QTest::keyRelease(at, Qt::Key_X);
+        QVERIFY(!f.look->flashing());
+    }
 }
 
 void VCButton_Test::theConsolesKeysWorkFromAListInIt()

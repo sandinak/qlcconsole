@@ -87,6 +87,8 @@ Connections' Universes tab (at Advanced) **⌫ / Delete** removes the selected u
 (it asks first; **Undo Patch Change** brings it back) and ⌘D does nothing:
 a universe is not duplicated.
 
+Held down, **⌘D**, **⌘V** and **⌫ / Delete** act once.
+
 ## Lighting Studio (the plot)
 
 | Keys / mouse | Does |
@@ -205,7 +207,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | **⌘C** / **⌘V** / **⌘D** (in the tree) | Copy cues or layers / paste after (into) the selected cue / duplicate |
 | ⌥-click **+ Layer** | A layer for each group selected in the Library |
 | Drag cues up or down (before / after a row) | Move them there, renumbered for their place; with **⌥**, include it ([Reordering and numbering](show-tree.md#reordering-and-numbering)) |
-| Delete / Backspace (in the tree) | Delete the selected cue or layer (a list or production asks first) |
+| Delete / Backspace (in the tree) | Delete the selected cue or layer (a list or production asks first; in Operate everything does, and Space or Return there means **Cancel**) |
 | A letter or number (in the tree or the Library), or **:** (in the tree) | To the command line at the bottom, with what you typed in it; in Operate only **:** ([One keyboard](show-tree.md#one-keyboard-for-the-tree-and-the-line)) |
 | **Esc** (in the command line) | Close the help, then back to the tree |
 | **Esc** (anywhere else in the tab) | The Workbench docked: back out a level, then **↩ Show Tree**. Otherwise the Look Editor under the page closes (**↩ Back** on it does the same). Nothing to back out of: the tree (or the Library) lets go of its selection |

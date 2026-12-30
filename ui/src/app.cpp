@@ -3877,6 +3877,7 @@ void App::initActions()
     });
     m_modeRehearsalAction->setObjectName(QStringLiteral("modeRehearsal"));
     m_modeRehearsalAction->setShortcut(QKeySequence(QStringLiteral("CTRL+ALT+F12")));
+    m_modeRehearsalAction->setAutoRepeat(false);    // held down: once
     m_modeRehearsalAction->setToolTip(tr("Rehearsal mode: the show runs for real with editing open"));
     addAction(m_modeRehearsalAction);      // the shortcut works from anywhere
     m_modeOperateAction = m_modeMenu->addAction(tr("Operate"), this, [this]() {

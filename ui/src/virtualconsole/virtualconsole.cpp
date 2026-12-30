@@ -2151,7 +2151,12 @@ void VirtualConsole::keyPressEvent(QKeyEvent* event)
         return;
     }
 
-    const QKeySequence seq(event->key() | (event->modifiers() & ~Qt::ControlModifier));
+    const QKeySequence seq = KeyTriggers::vcSequence(event->key(), event->modifiers());
+    if (seq.isEmpty())
+    {
+        event->ignore();                // ⌘ or Ctrl with a key is the app's
+        return;
+    }
     const quint32 physical = KeyTriggers::physicalKey(event);
     if (m_keysDown.contains(physical))
         emit keyReleased(m_keysDown.take(physical));    // its release never came
@@ -2175,7 +2180,11 @@ void VirtualConsole::keyReleaseEvent(QKeyEvent* event)
     if (m_keysDown.contains(physical))
         emit keyReleased(m_keysDown.take(physical));
     else
-        emit keyReleased(QKeySequence(event->key() | (event->modifiers() & ~Qt::ControlModifier)));
+    {
+        const QKeySequence seq = KeyTriggers::vcSequence(event->key(), event->modifiers());
+        if (!seq.isEmpty())
+            emit keyReleased(seq);
+    }
 
     event->accept();
 }
@@ -2224,7 +2233,8 @@ bool VirtualConsole::eventFilter(QObject *watched, QEvent *event)
         || qobject_cast<QPlainTextEdit *>(m_keyChild) != nullptr
         || qobject_cast<QKeySequenceEdit *>(m_keyChild) != nullptr || (box != nullptr && box->isEditable()))
         return QWidget::eventFilter(watched, event);
-    if (key->key() == 0 || !usesKey(QKeySequence(key->key() | (key->modifiers() & ~Qt::ControlModifier))))
+    const QKeySequence seq = KeyTriggers::vcSequence(key->key(), key->modifiers());
+    if (key->key() == 0 || seq.isEmpty() || !usesKey(seq))
         return QWidget::eventFilter(watched, event);
     keyPressEvent(key);
     return true;

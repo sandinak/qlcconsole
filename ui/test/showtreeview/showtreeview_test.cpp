@@ -3501,6 +3501,92 @@ static QList<QByteArray> rowDump(QTreeWidget *tree)
     return out;
 }
 
+/* Keyboard fuzz test, 2026-12-30: held a moment too long, a key repeats, and
+   every repeat was one more copy of the cue. */
+void ShowTreeView_Test::aHeldKeyEditsOnce()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+    for (int i = 0; i < 8; ++i)
+        st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    ShowTreeView view(nullptr, m_doc);
+    view.setConfirm([](const QString &, const QString &, const QString &) { return true; });
+    view.setDuplicateAsker([](const QString &, bool *) { return ShowTreeView::DuplicateCopy; });
+    view.resize(1200, 800);
+    view.show();
+    view.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&view));
+    auto cues = [&]() { return int(st->cueList(list)->cues.size()); };
+    auto hold = [&](Qt::Key key, Qt::KeyboardModifiers mods) {
+        QTest::simulateEvent(view.tree(), true, key, mods, QString(), false);
+        for (int i = 0; i < 4; ++i)
+            QTest::simulateEvent(view.tree(), true, key, mods, QString(), true);
+        QTest::simulateEvent(view.tree(), false, key, mods, QString(), false);
+    };
+
+    // The last cue: a copy after it needs no room made.
+    QVERIFY(view.selectNode(st->cueList(list)->cues.last().id));
+    view.tree()->setFocus();
+    QVERIFY(view.tree()->hasFocus());
+    QTest::keyClick(view.tree(), Qt::Key_C, Qt::ControlModifier);
+    hold(Qt::Key_V, Qt::ControlModifier);
+    QCOMPARE(cues(), 9);
+    QVERIFY(view.selectNode(st->cueList(list)->cues.last().id));
+    view.tree()->setFocus();
+    hold(Qt::Key_Delete, Qt::NoModifier);
+    QCOMPARE(cues(), 8);
+    QVERIFY(view.selectNode(st->cueList(list)->cues.last().id));
+    view.tree()->setFocus();
+    hold(Qt::Key_D, Qt::ControlModifier);
+    QCOMPARE(cues(), 9);
+}
+
+/* Keyboard fuzz test, 2026-12-30: Delete in Operate asks, but with its yes
+   under Return and Space: the next GO took the cue out of the running show. */
+void ShowTreeView_Test::whileTheShowRunsTheQuestionDefaultsToCancel()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+    for (int i = 0; i < 3; ++i)
+        st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    view.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&view));
+    m_doc->setMode(Doc::Operate);
+    auto design = qScopeGuard([this]() { m_doc->setMode(Doc::Design); });
+
+    int asked = 0;
+    auto row = [&view](ShowTreeView::NodeKind kind) {
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == kind)
+                return *it;
+        return static_cast<QTreeWidgetItem *>(nullptr);
+    };
+    for (ShowTreeView::NodeKind kind : { ShowTreeView::CueNode, ShowTreeView::ListNode, ShowTreeView::ProductionNode })
+    for (Qt::Key key : { Qt::Key_Space, Qt::Key_Return })
+    {
+        QVERIFY(row(kind) != nullptr);
+        view.tree()->clearSelection();
+        view.tree()->setCurrentItem(row(kind));
+        QCOMPARE(view.currentKind(), kind);
+        QTimer::singleShot(0, this, [&asked, key]() {
+            QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (box == nullptr)
+                return;
+            ++asked;
+            QTest::keyClick(QApplication::focusWidget() != nullptr ? QApplication::focusWidget() : box, key);
+            if (box->isVisible())
+                box->reject();
+        });
+        view.slotDelete();
+        QVERIFY(st->cueList(list) != nullptr);
+        QCOMPARE(st->cueList(list)->cues.size(), 3);
+    }
+    QCOMPARE(asked, 6);
+}
+
 /* A rebuild cleared the view and filled it again: every edit, undo and
    redo laid out and painted the whole tree, most of an undo on CoupDeGras
    once the rest was fast (2026-12-19). Now it is built off the view and

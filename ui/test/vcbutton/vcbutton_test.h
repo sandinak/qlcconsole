@@ -62,6 +62,8 @@ private slots:
      *  keyboard; keys it has no use for stay the list's, and a text field
      *  keeps them all. */
     void theConsolesKeysWorkFromAListInIt();
+    /** 0.7: ⌘ (Ctrl) with a letter is the app's, never the widget's on it. */
+    void commandAndALetterIsNotTheLetter();
     void stopAllIsTheOneAllOffPath();
     void stepButtonsOnATreeListGoThroughTheOneGoPath();
     void stepButtonsOnAPlainChaserStepDirectly();
