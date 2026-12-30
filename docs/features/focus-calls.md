@@ -468,6 +468,11 @@ are one checklist:
    date, so an old room is never corrected by mistake. Typing holds the
    clock. With no venue applied there is nothing to confirm, so A is not
    used for it.
+   If it can't begin, the Run tab and the cue's page say why in place of
+   "waiting for the controller". When the show has no focus calls, or none
+   of them has a light, there is nothing to wait for: they and the footer
+   say "Venue focus: this show has no focus calls. GO for the next cue",
+   Start Venue Focus is away, and **⌘↩** is GO again.
 4. Work the calls as below. To finish: in the Tools role **Menu**, or
    **RT** on the last call; in the Run role hold **LT** and press **Menu**
    (a Menu tap does nothing, and RT on the last call only says "Last

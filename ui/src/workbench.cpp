@@ -31,6 +31,7 @@
 #include <QSplitter>
 #include <QLabel>
 #include <functional>
+#include <QApplication>
 #include <QTimer>
 #include <QToolTip>
 #include <QCursor>
@@ -325,6 +326,24 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
         });
 
     connect(m_lookEditor, SIGNAL(paletteChanged(quint32)), this, SLOT(slotLookEdited(quint32)));
+    /* The palette open here is gone (its making undone, or deleted): back to
+       the page of what is selected. Its page stayed, with the old values on
+       it. Once the step is over: an undo may put the same one back. */
+    connect(m_doc, &Doc::paletteRemoved, this, [this](quint32 id) {
+        if (id != m_lookEditor->paletteId())
+            return;
+        QTimer::singleShot(0, this, [this, id]() {
+            if (m_lookEditor->paletteId() != id || m_doc->palette(id) != nullptr)
+                return;
+            const bool typing = m_lookEditor->isAncestorOf(QApplication::focusWidget());
+            if (currentPage() == LookPage)
+                slotRowsSelectionChanged();
+            if (m_lookEditor->paletteId() == id)
+                m_lookEditor->setPalette(QLCPalette::invalidId());
+            if (typing)
+                focusRows();
+        });
+    });
     connect(m_lookEditor, &LookEditor::lookFocusChanged, this, &Workbench::currentPaletteIdChanged);
     connect(m_lookEditor, &LookEditor::lookFocusChanged, this, &Workbench::updateTrialPalette);
     // A live value (an effect's parameter): the preview only -- never the

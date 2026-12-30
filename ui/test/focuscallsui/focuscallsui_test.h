@@ -55,6 +55,9 @@ private slots:
     /** A focus-call cue: the Run tab says it waits for the controller; its
      *  button starts the calls; leaving goes on. */
     void aFocusCallCueWaitsForTheController();
+    /** With nothing to begin, or refused: why, on the Run tab and the cue's
+     *  page, before and after Start; not a wait that never ends. */
+    void aFocusCueWithNothingToBeginSaysWhy();
     /** Q120: the laptop asks for the venue; typing holds the clock. */
     void theLaptopAsksForTheVenue();
     /** Q126: the change since the save on the panel, U, the plot's ghost. */

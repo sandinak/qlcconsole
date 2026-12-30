@@ -3501,7 +3501,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_cueFocusState->setWordWrap(true);
         m_cueRowWanted.insert(m_cueFocusState, false);
         if (FocusCallCue *fcc = m_doc->programmer()->focusCallCue())
+        {
             connect(fcc, &FocusCallCue::stateChanged, this, &ShowTreeView::refreshFocusCallState);
+            connect(fcc, &FocusCallCue::refusalChanged, this, &ShowTreeView::refreshFocusCallState);
+            connect(m_doc->programmer()->focusCalls(), &FocusCalls::changed, this, &ShowTreeView::refreshFocusCallState);
+        }
         connect(m_cueNoMib, &QCheckBox::toggled, this, &ShowTreeView::slotCueNoMibToggled);
         // Cues at a timecode: when its list follows timecode, the cue goes on at this time.
         m_cueTcRow = new QWidget(inner);
@@ -4267,6 +4271,22 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     connect(stageTimer, &QTimer::timeout, m_libraryTimer, kickTimer);
     connect(m_doc, &Doc::paletteAdded, m_libraryTimer, kickTimer);
     connect(m_doc, &Doc::paletteRemoved, m_libraryTimer, kickTimer);
+    /* The palette being edited is gone -- its making undone, deleted
+       elsewhere, another show: nothing to edit. Its page stayed open under
+       every cue, with the old values on it. Once the step is over: an undo
+       may put the same one back. */
+    connect(m_doc, &Doc::paletteRemoved, this, [this](quint32 id) {
+        if (id != m_lookEditor->paletteId())
+            return;
+        QTimer::singleShot(0, this, [this, id]() {
+            if (m_lookEditor->paletteId() != id || m_doc->palette(id) != nullptr)
+                return;
+            const bool typing = m_lookEditor->isAncestorOf(QApplication::focusWidget());
+            editPalette(QLCPalette::invalidId());
+            if (typing)
+                m_tree->setFocus(Qt::OtherFocusReason);
+        });
+    });
     if (m_doc->monitorProperties() != nullptr)
         connect(m_doc->monitorProperties(), &MonitorProperties::blockingSetsChanged, m_libraryTimer, kickTimer);
     /* Targets come from the Lighting Studio (MonitorProperties): one signal for
@@ -6253,6 +6273,42 @@ void ShowTreeView::clearCommandError()
     m_commandMsg->setPalette(pal);
 }
 
+/* What the selection is on: enough to tell that it moved. */
+QList<quint64> ShowTreeView::selectedRows() const
+{
+    QList<quint64> out;
+    for (const QTreeWidgetItem *it : m_tree->selectedItems())
+        out << (quint64(it->data(0, KindRole).toInt()) << 32 | it->data(0, IdRole).toUInt())
+            << qHash(it->data(0, CueRole).toUInt(), qHash(it->data(0, SectionRole).toString()));
+    return out;
+}
+
+/* A line's answer is about the rows it ran on, or went to. Moving on with
+   the mouse or the arrows leaves it behind (in the record): it stood over
+   the line for as long as nothing else was typed, about a cue no longer
+   selected. Said at once, never later: what lets go of something because
+   the selection moved says so after this. */
+void ShowTreeView::dropPassedAnswer()
+{
+    const QList<quint64> rows = selectedRows();
+    if (m_inCommand)
+    {
+        m_answerRows = rows;            // the line's own move: its answer goes with it
+        return;
+    }
+    // Still asked, or offered in the line to run; "Or type:" is the edit's,
+    // and goes with the next one.
+    if (rows == m_answerRows || m_commander->isAsking() || !m_typedLine.isEmpty()
+        || (!m_suggestedFrom.isNull() && m_command->text() == m_suggestedLine))
+        return;
+#ifdef QLC_AI_ASSIST
+    if (const AiAssist *ai = AiAssist::instance())
+        if (m_ai != nullptr && (ai->hasProposal() || ai->isBusy()))
+            return;
+#endif
+    m_terminal->settle();
+}
+
 void ShowTreeView::clearCommandOutput()
 {
     // What waits for an answer stays: a copy's question, and AI Assist's
@@ -6484,6 +6540,7 @@ void ShowTreeView::slotTreeSelectionChanged()
     if (m_needsWorkOnly && noteNeedsWorkSelection())
         applyTreeSearch();
     clearCommandError();
+    dropPassedAnswer();
 #ifdef QLC_AI_ASSIST
     // An answer of AI Assist's was about where they were.
     if (m_ai != nullptr)
@@ -10898,17 +10955,26 @@ void ShowTreeView::refreshFocusCallState()
         return;
     FocusCallCue *fcc = m_doc->programmer()->focusCallCue();
     const bool mine = fcc != nullptr && m_pageCue != invalidId() && fcc->cueId() == m_pageCue;
-    if (mine && fcc->state() == FocusCallCue::Armed)
+    const Cue *cue = m_pageCue != invalidId() ? m_st->cue(m_pageCue) : nullptr;
+    const bool venueCue = cue != nullptr && cue->focusCall;
+    QString full;
+    const QString nothing = fcc != nullptr && (venueCue || mine) ? fcc->nothingToFocus(&full) : QString();
+    m_cueFocusState->setToolTip(full);
+    if (mine && fcc->state() == FocusCallCue::Armed && !nothing.isEmpty())
+        m_cueFocusState->setText(tr("Venue focus: %1. GO for the next cue").arg(nothing));
+    else if (mine && fcc->state() == FocusCallCue::Armed && !fcc->refusal().isEmpty())
+        m_cueFocusState->setText(tr("Venue focus didn't begin: %1").arg(m_doc->programmer()->padText(fcc->refusal())));
+    else if (mine && fcc->state() == FocusCallCue::Armed)
         m_cueFocusState->setText(tr("Venue focus: waiting for the controller (Start, or \u2318\u21a9)"));
     else if (mine && fcc->state() == FocusCallCue::NamingVenue)
         m_cueFocusState->setText(tr("Venue focus: name the venue on the laptop"));
     else if (mine && fcc->state() == FocusCallCue::Running)
         m_cueFocusState->setText(m_doc->programmer()->padText(tr("Venue focus running: {Menu} ends it and goes on")));
     const bool on = mine && fcc->state() != FocusCallCue::Idle;
-    const Cue *cue = m_pageCue != invalidId() ? m_st->cue(m_pageCue) : nullptr;
-    const bool venueCue = cue != nullptr && cue->focusCall;
     if (!on && venueCue)
-        m_cueFocusState->setText(tr("A venue focus cue: GO on it begins the show's focus calls (Focus ▾ changes it)."));
+        m_cueFocusState->setText(nothing.isEmpty()
+            ? tr("A venue focus cue: GO on it begins the show's focus calls (Focus ▾ changes it).")
+            : tr("A venue focus cue with nothing to begin: %1 (Focus ▾ changes it).").arg(nothing));
     const QString sheet = on ? QStringLiteral("color: #d08a1c; font-weight: bold;") : QString();
     if (m_cueFocusState->styleSheet() != sheet)
         m_cueFocusState->setStyleSheet(sheet);
@@ -18930,6 +18996,7 @@ bool ShowTreeView::runCommand(const QString &line)
                                                               || first == QLatin1String("undo"));
     clearTyped();
     m_terminal->ran(line);
+    m_answerRows = selectedRows();
     const ShowTreeCommand::Context ctx = commandContext();
 
 #ifdef QLC_AI_ASSIST

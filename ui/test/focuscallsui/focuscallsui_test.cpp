@@ -504,6 +504,71 @@ void FocusCallsUi_Test::aFocusCallCueWaitsForTheController()
     m_doc->setMode(Doc::Design);
 }
 
+void FocusCallsUi_Test::aFocusCueWithNothingToBeginSaysWhy()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Spring"), "Pre-show");
+    const quint32 cue = st->addCue(list, -1, "Focus");
+    QVERIFY(st->setCuesFocusCall({ cue }, true));
+    FocusCalls *calls = m_doc->programmer()->focusCalls();
+    calls->setCalls({ FocusCall() });       // made, and never filled in
+
+    CueRunner runner(m_doc, CueRunner::Full);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.selectNode(cue));
+    QLabel *page = view.findChild<QLabel *>("stCueFocusState");
+    QVERIFY(page != nullptr);
+    // Before anybody presses GO on it, on the cue's own page.
+    QVERIFY2(page->text().contains("nothing to begin: the show's focus calls have no lights"), qPrintable(page->text()));
+
+    FocusCallCue *fcc = m_doc->programmer()->focusCallCue();
+    fcc->setRunningCueProbe([cue](quint32) { return cue; });
+    m_doc->setMode(Doc::Operate);
+    fcc->cueCurrent(list, cue);
+    const QString why = "Venue focus: the show's focus calls have no lights. GO for the next cue";
+    QToolButton *start = runner.findChild<QToolButton *>("crFocusStart");
+    QVERIFY(start != nullptr);
+    QCOMPARE(runner.focusArmedText(), why);
+    QVERIFY(start->isHidden());             // it did nothing, and said nothing
+    QCOMPARE(page->text(), why);
+    // The whole of it in the tooltip.
+    QCOMPARE(runner.findChild<QLabel *>("crFocusArmedText")->toolTip(),
+             QString("The focus calls have no lights: their groups are empty."));
+
+    // No calls at all, and none to make from the show.
+    calls->clear();
+    QCOMPARE(runner.focusArmedText(), QString("Venue focus: this show has no focus calls. GO for the next cue"));
+    QCOMPARE(page->text(), runner.focusArmedText());
+
+    // One with lights, made while the cue waits: Start is back.
+    FocusCall c;
+    c.groups << m_group;
+    c.target.kind = FocusSession::Reference::Target;
+    c.target.id = m_target;
+    calls->setCalls({ c });
+    QVERIFY(runner.focusArmedText().contains("waiting for the controller"));
+    QVERIFY(!start->isHidden());
+
+    // Refused for another reason: that, until it begins.
+    m_doc->programmer()->focusSession()->setStartGuard([](QString *because) {
+        *because = "The rig is busy.";
+        return false;
+    });
+    start->click();
+    QCOMPARE(fcc->state(), FocusCallCue::Armed);
+    QCOMPARE(runner.focusArmedText(), QString("Venue focus didn't begin: The rig is busy."));
+    QCOMPARE(page->text(), runner.focusArmedText());
+    QVERIFY(!start->isHidden());
+    m_doc->programmer()->focusSession()->setStartGuard({});
+    start->click();
+    QCOMPARE(fcc->state(), FocusCallCue::Running);
+    QVERIFY(fcc->refusal().isEmpty());
+    QVERIFY(runner.focusArmedText().startsWith("Venue focus running"));
+    fcc->setRunningCueProbe({});
+    m_doc->programmer()->focusSession()->stop();
+    m_doc->setMode(Doc::Design);
+}
+
 void FocusCallsUi_Test::feedbackIsOneSettingOnEveryPanel()
 {
     QSettings().remove("controllerTools/feedback");

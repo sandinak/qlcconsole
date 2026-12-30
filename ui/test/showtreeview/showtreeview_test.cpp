@@ -12252,6 +12252,94 @@ void ShowTreeView_Test::commandLineAsksTheRegistry()
 
 /* Another show, or an earlier save of this one: what the line said was about
    the show before, and y there no longer does what that one was asked. */
+void ShowTreeView_Test::aPaletteUndoneClosesItsPage()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Fall"), "Act 1", ListMode::NonTracking);
+    const quint32 one = st->addCueNumbered(list, "1", "One");
+    const quint32 two = st->addCueNumbered(list, "2", "Two");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(one));
+
+    QVERIFY2(view.runCommand("palette dimmer \"Zed\" 33"), qPrintable(view.commandMessage()));
+    const quint32 zed = view.editedPalette();
+    QVERIFY(m_doc->palette(zed) != nullptr);
+    QCOMPARE(m_doc->palette(zed)->name(), QString("Zed"));
+    // A change to it undone: still there, so still open.
+    QVERIFY(m_doc->paletteOps()->rename(zed, "Zod"));
+    QVERIFY(st->undoShared());
+    QTest::qWait(20);
+    QCOMPARE(view.editedPalette(), zed);
+
+    // Its making undone, from inside its page: closed, and the keys are the tree's.
+    view.lookEditor()->findChild<QLineEdit *>()->setFocus();
+    QVERIFY(st->undoShared());
+    QVERIFY(m_doc->palette(zed) == nullptr);
+    QTRY_COMPARE(view.editedPalette(), QLCPalette::invalidId());
+    QVERIFY(view.lookEditor()->isHidden());
+    QVERIFY(view.lookEditor()->paletteId() != zed);
+    QTreeWidget *tree = view.findChild<QTreeWidget *>("stTree");
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(tree));
+    QVERIFY(view.selectNode(two));
+    QVERIFY(view.lookEditor()->isHidden());
+}
+
+void ShowTreeView_Test::anAnswerGoesWhenTheSelectionMovesOn()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Fall"), "Act 1", ListMode::NonTracking);
+    QList<quint32> cues;
+    for (const char *number : { "1", "2", "3" })
+    {
+        cues << st->addCueNumbered(list, number, QString("Cue %1").arg(number));
+        FixtureGroup *lights = group(QString("Lights %1").arg(number), number[0] - '1', 1);
+        QVERIFY(st->setLayerLook(cues.last(), st->addLayer(cues.last(), groupTarget(lights->id())),
+                                 st->lookForPalette(dimmer(255, QString("Full %1").arg(number)))));
+    }
+    ShowTreeView view(nullptr, m_doc);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QTreeWidget *tree = view.findChild<QTreeWidget *>("stTree");
+    QVERIFY(view.selectNode(cues[0]));
+
+    // An answer about cue 1, then a click on cue 2: it is not about that one.
+    QVERIFY2(view.runCommand("fade 3"), qPrintable(view.commandMessage()));
+    QVERIFY(!view.commandMessage().isEmpty());
+    QTest::qWait(20);
+    QVERIFY(!view.commandMessage().isEmpty());
+    QVERIFY(view.selectNode(cues[1]));
+    QCOMPARE(view.commandMessage(), QString());
+
+    // The arrows too.
+    QVERIFY(view.runCommand("fade 4"));
+    QVERIFY(!view.commandMessage().isEmpty());
+    QTest::keyClick(tree, Qt::Key_Down);
+    QVERIFY(view.currentCueId() != cues[1] || view.currentKind() != ShowTreeView::CueNode);
+    QCOMPARE(view.commandMessage(), QString());
+
+    // The line's own move: its answer stands there, about where it went.
+    QVERIFY(view.runCommand("cue 9"));
+    const QString said = view.commandMessage();
+    QVERIFY2(said.contains("New cue"), qPrintable(said));
+    QTest::qWait(20);
+    QCOMPARE(view.commandMessage(), said);
+    view.reload();                              // the tree built again, the same cue selected
+    QCOMPARE(view.commandMessage(), said);
+    QVERIFY(view.selectNode(cues[0]));
+    QCOMPARE(view.commandMessage(), QString());
+
+    // A question still waits for its y or n, and can be read.
+    view.runCommand("copy cue 1 to 2");
+    QVERIFY(view.isCommandAsking());
+    const QString question = view.commandMessage();
+    QVERIFY(view.selectNode(cues[2]));
+    QCOMPARE(view.commandMessage(), question);
+    view.runCommand("n");
+}
+
 void ShowTreeView_Test::anotherShowDropsTheLinesAnswerAndItsQuestion()
 {
     ShowTreeController *st = m_doc->showTree();

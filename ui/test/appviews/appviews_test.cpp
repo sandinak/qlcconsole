@@ -89,6 +89,10 @@
 #include "showoperate.h"
 #include "teachingsettings.h"
 #include "focusmenu.h"
+#include "focuscallcue.h"
+#include "focuscalls.h"
+#include "focussession.h"
+#include "focusmodepanel.h"
 #include "venuecorrections.h"
 #include "programmercontroller.h"
 #include "rigowner.h"
@@ -4338,6 +4342,69 @@ void AppViews_Test::thePageInFrontHasTheKeyboard()
     doc->setMode(Doc::Operate);
     QTest::qWait(20);
     QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(search));
+}
+
+void AppViews_Test::aVenueFocusCueWithNothingToBeginGoesOn()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    FocusCallCue *fcc = doc->programmer()->focusCallCue();
+    auto restore = qScopeGuard([this, doc]() {
+        doc->programmer()->focusSession()->stop();
+        delete FocusModePanel::instance();
+        doc->setMode(Doc::Design);
+        m_app->clearDocument();
+        doc->resetModified();
+        m_app->hideViewNotice();
+    });
+    const quint32 prod = st->addProduction("Spring");
+    const quint32 list = st->addCueList(prod, "Pre-show", ShowTree::ListMode::NonTracking);
+    const quint32 focus = st->addCue(list, -1, "Focus");
+    const quint32 house = st->addCue(list, 0, "House to half");
+    QVERIFY(st->setCuesFocusCall({ focus }, true));
+    st->setCurrentProduction(prod);
+    doc->showControl()->setMainCueList(st->cueList(list)->chaser);
+    // The owner's show has this: a call that was made and never filled in.
+    doc->programmer()->focusCalls()->setCalls({ FocusCall() });
+    m_app->show();
+    doc->setMode(Doc::Operate);
+    m_app->m_cueGoAction->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(fcc->isArmed(), 5000);
+    QCOMPARE(st->runningCue(list), focus);
+    QCOMPARE(m_app->m_statusStandby->text(),
+             QString("Venue focus: the show's focus calls have no lights. GO for the next cue"));
+
+    // GO's key again: on to the next cue. It did nothing, for good.
+    m_app->m_cueGoAction->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(list), house, 5000);
+    QTRY_VERIFY(!fcc->isArmed());
+    QVERIFY(!m_app->m_statusStandby->text().contains("Venue focus"));
+
+    // A light and a point to call: back on the cue, the key begins the calls.
+    Fixture *fx = new Fixture(doc);
+    fx->setName("Spot");
+    fx->setChannels(1);
+    fx->setAddress(0);
+    QVERIFY(doc->addFixture(fx));
+    FixtureGroup *group = new FixtureGroup(doc);
+    group->setName("Spots");
+    group->assignFixture(fx->id(), QLCPoint(0, 0));
+    QVERIFY(doc->addFixtureGroup(group));
+    FocusCall call;
+    call.groups << group->id();
+    doc->programmer()->focusCalls()->setCalls({ call });
+    m_app->m_cueBackAction->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(fcc->isArmed(), 5000);
+    QVERIFY2(m_app->m_statusStandby->text().contains("waiting for the controller"),
+             qPrintable(m_app->m_statusStandby->text()));
+    const quint32 at = st->runningCue(list);
+    m_app->m_cueGoAction->trigger();
+    // This one can't be aimed: refused, and it says so rather than going on.
+    QVERIFY(!fcc->refusal().isEmpty());
+    QVERIFY2(m_app->m_statusStandby->text().contains("didn't begin"), qPrintable(m_app->m_statusStandby->text()));
+    QTest::qWait(200);
+    QCOMPARE(st->runningCue(list), at);
 }
 
 QTEST_MAIN(AppViews_Test)

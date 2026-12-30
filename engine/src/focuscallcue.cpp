@@ -171,7 +171,37 @@ void FocusCallCue::cueCurrent(quint32 listId, quint32 cueId)
     m_list = listId;
     setState(Armed);
     // The crew's cue, through the headsets: nothing moves until Start.
-    emit announce(readyPhrase());
+    QString nothing;
+    nothingToFocus(&nothing);
+    emit announce(nothing.isEmpty() ? readyPhrase() : tr("Venue focus can't begin. %1").arg(nothing));
+}
+
+QString FocusCallCue::nothingToFocus(QString *more) const
+{
+    auto because = [more](const QString &brief, const QString &full) {
+        if (more != nullptr)
+            *more = full;
+        return brief;
+    };
+    if (m_calls == nullptr || !m_calls->hasOrCanBuild())
+        return because(tr("this show has no focus calls"),
+                       m_calls != nullptr ? m_calls->whyNone() : tr("This show has no focus calls yet."));
+    // Calls built from the show's own targets come from its lights.
+    if (m_calls->calls().isEmpty() || m_calls->isFromShow())
+        return QString();
+    for (const FocusCall &c : m_calls->calls())
+        if (!FocusCalls::fixturesOf(m_doc, c).isEmpty())
+            return QString();
+    return because(tr("the show's focus calls have no lights"),
+                   tr("The focus calls have no lights: their groups are empty."));
+}
+
+void FocusCallCue::setRefusal(const QString &why)
+{
+    if (why == m_refusal)
+        return;
+    m_refusal = why;
+    emit refusalChanged();
 }
 
 bool FocusCallCue::start(QString *why)
@@ -179,20 +209,18 @@ bool FocusCallCue::start(QString *why)
     auto refuse = [this, why](const QString &reason) {
         if (why != nullptr)
             *why = reason;
+        setRefusal(reason);
         emit announce(reason, ControllerScheme::ImportantPriority);
         return false;
     };
     if (m_state != Armed)
         return false;
+    QString nothing;
+    if (!nothingToFocus(&nothing).isEmpty())
+        return refuse(nothing);
     // No calls of the show's own: the ones its targets make.
-    if (m_calls == nullptr || !m_calls->ensureCalls())
-        return refuse(m_calls != nullptr && !m_calls->hasOrCanBuild() ? m_calls->whyNone()
-                                                                      : tr("This show has no focus calls yet."));
-    bool anyLight = false;
-    for (const FocusCall &c : m_calls->calls())
-        anyLight = anyLight || !FocusCalls::fixturesOf(m_doc, c).isEmpty();
-    if (!anyLight)
-        return refuse(tr("The focus calls have no lights: their groups are empty."));
+    if (!m_calls->ensureCalls())
+        return refuse(tr("This show has no focus calls yet."));
     /* Saves go to a venue, and a show moves between rooms: ALWAYS confirm
        it on the laptop (Q120, Q129) -- the one applied, or a name -- and if
        nobody answers in a few seconds, a new venue for today, so last
@@ -238,6 +266,7 @@ bool FocusCallCue::useVenue(const QString &name)
     if (!beginCalls(&why))
     {
         setState(Armed);
+        setRefusal(why);
         emit announce(why, ControllerScheme::ImportantPriority);
         return false;
     }
@@ -280,6 +309,7 @@ bool FocusCallCue::beginCalls(QString *why)
     auto refuse = [this, why](const QString &reason) {
         if (why != nullptr)
             *why = reason;
+        setRefusal(reason);
         emit announce(reason, ControllerScheme::ImportantPriority);
         return false;
     };
@@ -354,5 +384,6 @@ void FocusCallCue::setState(State state)
     if (state == m_state)
         return;
     m_state = state;
+    setRefusal(QString());
     emit stateChanged(state);
 }

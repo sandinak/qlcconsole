@@ -1632,6 +1632,26 @@ void Workbench_Test::severalLookRowsOfOneTypeEditTogether()
     QVERIFY(wb.selectionNote().isEmpty());
 }
 
+void Workbench_Test::aPaletteUndoneGoesBackToTheScene()
+{
+    PaletteOps *ops = m_doc->paletteOps();
+    Scene *s = scene("Look", QString());
+    ops->clearUndo();
+    Workbench wb(m_doc);
+    wb.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&wb));
+    wb.load(s->id());
+    const int before = wb.currentPage();
+    const quint32 zed = ops->create(QLCPalette::Dimmer, QString(), "Zed", { 33 });
+    wb.editPalette(zed);
+    QCOMPARE(wb.currentPage(), Workbench::LookPage);
+    QCOMPARE(wb.lookEditor()->paletteId(), zed);
+    QVERIFY(m_doc->showTree()->undoShared());
+    QVERIFY(m_doc->palette(zed) == nullptr);
+    QTRY_COMPARE(int(wb.currentPage()), before);
+    QVERIFY(wb.lookEditor()->paletteId() != zed);
+}
+
 void Workbench_Test::severalGoboLooksTakeOneNameInOneStep()
 {
     PaletteOps *ops = m_doc->paletteOps();
