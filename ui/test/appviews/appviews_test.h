@@ -490,6 +490,10 @@ private slots:
      *  Master had it, and Down dimmed the rig) nor a page that doesn't show. */
     void thePageInFrontHasTheKeyboard();
 
+    /** ⌘↩ on a venue focus cue with nothing to begin is GO, and the footer
+        says why; with something to begin it begins it. */
+    void aVenueFocusCueWithNothingToBeginGoesOn();
+
     /** Every stage in File ▸ New from Template: no output, its lights the
      *  app's own definitions at addresses of their own, all in groups, none a
      *  hazard, movers that reach every target; and each group takes a colour

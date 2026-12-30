@@ -3483,7 +3483,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_cueFocusState->setWordWrap(true);
         m_cueRowWanted.insert(m_cueFocusState, false);
         if (FocusCallCue *fcc = m_doc->programmer()->focusCallCue())
+        {
             connect(fcc, &FocusCallCue::stateChanged, this, &ShowTreeView::refreshFocusCallState);
+            connect(fcc, &FocusCallCue::refusalChanged, this, &ShowTreeView::refreshFocusCallState);
+            connect(m_doc->programmer()->focusCalls(), &FocusCalls::changed, this, &ShowTreeView::refreshFocusCallState);
+        }
         connect(m_cueNoMib, &QCheckBox::toggled, this, &ShowTreeView::slotCueNoMibToggled);
         // Cues at a timecode: when its list follows timecode, the cue goes on at this time.
         m_cueTcRow = new QWidget(inner);
@@ -10756,17 +10760,26 @@ void ShowTreeView::refreshFocusCallState()
         return;
     FocusCallCue *fcc = m_doc->programmer()->focusCallCue();
     const bool mine = fcc != nullptr && m_pageCue != invalidId() && fcc->cueId() == m_pageCue;
-    if (mine && fcc->state() == FocusCallCue::Armed)
+    const Cue *cue = m_pageCue != invalidId() ? m_st->cue(m_pageCue) : nullptr;
+    const bool venueCue = cue != nullptr && cue->focusCall;
+    QString full;
+    const QString nothing = fcc != nullptr && (venueCue || mine) ? fcc->nothingToFocus(&full) : QString();
+    m_cueFocusState->setToolTip(full);
+    if (mine && fcc->state() == FocusCallCue::Armed && !nothing.isEmpty())
+        m_cueFocusState->setText(tr("Venue focus: %1. GO for the next cue").arg(nothing));
+    else if (mine && fcc->state() == FocusCallCue::Armed && !fcc->refusal().isEmpty())
+        m_cueFocusState->setText(tr("Venue focus didn't begin: %1").arg(m_doc->programmer()->padText(fcc->refusal())));
+    else if (mine && fcc->state() == FocusCallCue::Armed)
         m_cueFocusState->setText(tr("Venue focus: waiting for the controller (Start, or \u2318\u21a9)"));
     else if (mine && fcc->state() == FocusCallCue::NamingVenue)
         m_cueFocusState->setText(tr("Venue focus: name the venue on the laptop"));
     else if (mine && fcc->state() == FocusCallCue::Running)
         m_cueFocusState->setText(m_doc->programmer()->padText(tr("Venue focus running: {Menu} ends it and goes on")));
     const bool on = mine && fcc->state() != FocusCallCue::Idle;
-    const Cue *cue = m_pageCue != invalidId() ? m_st->cue(m_pageCue) : nullptr;
-    const bool venueCue = cue != nullptr && cue->focusCall;
     if (!on && venueCue)
-        m_cueFocusState->setText(tr("A venue focus cue: GO on it begins the show's focus calls (Focus ▾ changes it)."));
+        m_cueFocusState->setText(nothing.isEmpty()
+            ? tr("A venue focus cue: GO on it begins the show's focus calls (Focus ▾ changes it).")
+            : tr("A venue focus cue with nothing to begin: %1 (Focus ▾ changes it).").arg(nothing));
     const QString sheet = on ? QStringLiteral("color: #d08a1c; font-weight: bold;") : QString();
     if (m_cueFocusState->styleSheet() != sheet)
         m_cueFocusState->setStyleSheet(sheet);

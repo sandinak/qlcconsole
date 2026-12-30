@@ -1105,6 +1105,9 @@ void App::init()
                 FocusModePanel::attach(m_doc, this);
             slotUpdateStandby();
         });
+        // Refused, or a call made meanwhile: the footer says which.
+        connect(pc->focusCallCue(), &FocusCallCue::refusalChanged, this, &App::slotUpdateStandby);
+        connect(pc->focusCalls(), &FocusCalls::changed, this, &App::slotUpdateStandby);
         connect(pc->focusCallCue(), &FocusCallCue::venueNeeded, this,
                 [this](const QString &fallback, int timeoutMs, const QString &current) {
             FocusCallsDialog::askVenue(m_doc, this, fallback, timeoutMs, current);
@@ -9217,9 +9220,11 @@ bool App::runCommand(const ShowControl::Request &request, ShowControl::Route rou
     /* 1. With a focus-call cue armed, the next thing to do is begin its
        calls, and ⌘↩ does that (as the controller's Start does). It was a
        second shortcut on the same key, which made both ambiguous: neither
-       GO nor the calls ran. */
+       GO nor the calls ran. With nothing to begin (no calls, or none with a
+       light) it is GO again: it stayed on that cue for good. */
     if (route == ShowControl::RouteKey && request.command == ShowControl::Go
-            && m_doc->programmer() != nullptr && m_doc->programmer()->focusCallCue()->isArmed())
+            && m_doc->programmer() != nullptr && m_doc->programmer()->focusCallCue()->isArmed()
+            && m_doc->programmer()->focusCallCue()->nothingToFocus().isEmpty())
     {
         m_doc->programmer()->focusCallCue()->start();
         return true;
@@ -14171,7 +14176,12 @@ void App::slotUpdateStandby()
             const bool runRole = pc->padRun()->isEnabled();
             QString text;
             const PadRun::FocusStart start = pc->padRun()->focusStart();
-            if (fcc->isArmed() && runRole && start == PadRun::NoArm)
+            const QString nothing = fcc->isArmed() ? fcc->nothingToFocus() : QString();
+            if (!nothing.isEmpty())
+                text = tr("Venue focus: %1. GO for the next cue").arg(nothing);
+            else if (fcc->isArmed() && !fcc->refusal().isEmpty())
+                text = tr("Venue focus didn't begin (why: the Run tab)");
+            else if (fcc->isArmed() && runRole && start == PadRun::NoArm)
                 text = pc->padText(tr("Venue focus: waiting for the controller ({LT} + {Menu})"));
             else if (fcc->isArmed() && runRole && start == PadRun::NoFocusPad)
                 text = tr("Venue focus: no controller does focus (start it on the Run tab)");

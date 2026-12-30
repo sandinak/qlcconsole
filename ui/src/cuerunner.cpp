@@ -2188,6 +2188,11 @@ void CueRunner::buildFullLayout()
         // Done, the list waits on the cue; the words follow the pad's role.
         connect(m_doc->programmer()->focusCallCue(), &FocusCallCue::doneChanged,
                 this, &CueRunner::refreshFocusArmed);
+        // Refused: why, here, not only by voice. A call added gives it something to begin.
+        connect(m_doc->programmer()->focusCallCue(), &FocusCallCue::refusalChanged,
+                this, &CueRunner::refreshFocusArmed);
+        connect(m_doc->programmer()->focusCalls(), &FocusCalls::changed,
+                this, &CueRunner::refreshFocusArmed);
         connect(m_doc->programmer()->padRun(), &PadRun::enabledChanged,
                 this, &CueRunner::refreshFocusArmed);
         /* An arm made or dropped, a job changed, a pad plugged in or out:
@@ -3097,9 +3102,24 @@ void CueRunner::refreshFocusArmed()
     const FocusCallCue *fcc = pc->focusCallCue();
     // The pad's Run role (PadRun rule 6): armed, LT + Menu starts and ends it.
     const bool runRole = pc->padRun()->isEnabled();
+    QString tip;
     switch (fcc->state())
     {
         case FocusCallCue::Armed:
+            // Nothing to begin: why, and what goes on. Not a wait for a button that does nothing.
+            if (const QString nothing = fcc->nothingToFocus(&tip); !nothing.isEmpty())
+            {
+                m_focusArmedLabel->setText(tr("Venue focus: %1. GO for the next cue").arg(nothing));
+                m_focusStart->hide();
+                break;
+            }
+            if (!fcc->refusal().isEmpty())
+            {
+                tip = pc->padText(fcc->refusal());
+                m_focusArmedLabel->setText(tr("Venue focus didn't begin: %1").arg(tip));
+                m_focusStart->show();
+                break;
+            }
             m_focusArmedLabel->setText(runRole
                 ? (pc->padRun()->focusStart() == PadRun::NoArm
                    ? pc->padText(tr("Venue focus: waiting for the controller \u2014 hold {LT} and press {Menu}"))
@@ -3132,6 +3152,7 @@ void CueRunner::refreshFocusArmed()
             }
             break;
     }
+    m_focusArmedLabel->setToolTip(tip);
     setMessageShown(m_focusArmed, fcc->state() != FocusCallCue::Idle || fcc->isDone());
 }
 
