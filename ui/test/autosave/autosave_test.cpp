@@ -53,6 +53,8 @@
 #include "qlcchannel.h"
 #include "doc.h"
 #include "startupwindow.h"
+#include "recoverycopy.h"
+#include "qlcfile.h"
 #include "showtreecontroller.h"
 #include "showcontrol.h"
 #include "cueresume.h"
@@ -154,7 +156,12 @@ void Autosave_Test::autosaveFilePathWithFileName()
     m_app->setFileName(testFile);
 
     QString path = m_app->autosaveFilePath();
-    QCOMPARE(path, QString("/tmp/test_workspace.qxw.autosave"));
+    // This computer's own: the folder may be synced with another's.
+    QVERIFY(!RecoveryCopy::thisComputer().isEmpty());
+    QCOMPARE(path, RecoveryCopy::fileName(testFile));
+    qputenv("QLC_COMPUTER_NAME", "Branson's Mac");
+    QCOMPARE(m_app->autosaveFilePath(), QString("/tmp/test_workspace.qxw.Branson-s-Mac.autosave"));
+    qunsetenv("QLC_COMPUTER_NAME");
 
     // Clean up
     m_app->setFileName(QString());
@@ -266,7 +273,7 @@ void Autosave_Test::aModifiedShowWritesARecoveryCopyThatLoadsBack()
     });
     m_app->setFileName(show);
     const QString copy = m_app->autosaveFilePath();
-    QCOMPARE(copy, show + ".autosave");
+    QCOMPARE(copy, RecoveryCopy::fileName(show));
 
     // Nothing changed: nothing written.
     doc->resetModified();
@@ -526,6 +533,13 @@ static QByteArray contents(const QString &path)
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
+static void writeFile(const QString &path, const QByteArray &what)
+{
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(f.write(what), qint64(what.size()));
+}
+
 static void setModified(const QString &path, const QDateTime &when)
 {
     QFile f(path);
@@ -568,8 +582,15 @@ static void shootPrompt(App *app, QWidget *prompt, const QString &name, bool onT
     }
 }
 
+/* The recovery copy this computer writes for @a show */
+static QString copyOf(const QString &show)
+{
+    return RecoveryCopy::fileName(show);
+}
+
 /* A saved show of one fixture, "Saved", and an autosave a minute newer that
-   also has "Since the save". The doc is left empty and unmodified. */
+   also has "Since the save", as the app left it when it stopped. The doc is
+   left empty and unmodified. */
 static void makeShowWithNewerAutosave(App *app, const QString &show)
 {
     Doc *doc = app->doc();
@@ -579,14 +600,48 @@ static void makeShowWithNewerAutosave(App *app, const QString &show)
     QVERIFY(addNamedFixture(doc, "Since the save", 10) != nullptr);
     QVERIFY(doc->isModified());
     app->slotAutosave();
-    QVERIFY(QFile::exists(show + ".autosave"));
+    QVERIFY(QFile::exists(copyOf(show)));
     const QDateTime now = QDateTime::currentDateTime();
     setModified(show, now.addSecs(-120));
-    setModified(show + ".autosave", now.addSecs(-60));
-    doc->clearContents();
-    doc->resetModified();
-    app->setFileName(QString());
+    setModified(copyOf(show), now.addSecs(-60));
+    // The app started again: what is there is not this run's.
+    app->clearDocument();
 }
+
+/* The next recovery question, answered with the button named @a button:
+   what it said, and which button Return would have pressed. */
+struct Asked
+{
+    int times = 0;
+    QString text;
+    QString detail;
+    QString preferred;
+};
+
+static void answerRecovery(App *app, const QString &button, Asked *asked, const QString &shot = QString())
+{
+    onModal([app, button, asked, shot](QWidget *w) {
+        QMessageBox *box = qobject_cast<QMessageBox *>(w);
+        if (box == nullptr || box->objectName() != QLatin1String("RecoverAutosave"))
+            return false;
+        ++asked->times;
+        asked->text = box->text();
+        asked->detail = box->informativeText();
+        asked->preferred = box->defaultButton() != nullptr ? box->defaultButton()->objectName() : QString();
+        if (!shot.isEmpty())
+            shootPrompt(app, box, shot, true);
+        box->findChild<QPushButton *>(button)->click();
+        return true;
+    });
+}
+
+/* Until it goes, this app is on the computer called @a name: one of the two
+   that have the show's folder. */
+struct OnComputer
+{
+    explicit OnComputer(const QByteArray &name) { qputenv("QLC_COMPUTER_NAME", name); }
+    ~OnComputer() { qunsetenv("QLC_COMPUTER_NAME"); }
+};
 
 static QAction *recentAction(const QString &path)
 {
@@ -982,7 +1037,7 @@ void Autosave_Test::aSavedShowsNewerAutosaveIsOfferedAndRecovered()
         m_app->setFileName(QString());
     });
     makeShowWithNewerAutosave(m_app, show);
-    const QByteArray copy = contents(show + ".autosave");
+    const QByteArray copy = contents(copyOf(show));
 
     QString asked;
     onModal([&asked](QWidget *w) {
@@ -1005,12 +1060,12 @@ void Autosave_Test::aSavedShowsNewerAutosaveIsOfferedAndRecovered()
     QCOMPARE(fixtureNames(doc), (QStringList{ "Saved", "Since the save" }));
     QCOMPARE(m_app->fileName(), show);                  // the show, not the copy
     QVERIFY2(doc->isModified(), "recovered work is not saved yet");
-    QCOMPARE(contents(show + ".autosave"), copy);       // kept until the save
+    QCOMPARE(contents(copyOf(show)), copy);       // kept until the save
 
     // Save writes the show itself, and the copy goes.
     QCOMPARE(m_app->slotFileSave(), QFile::NoError);
     QVERIFY(!doc->isModified());
-    QVERIFY(!QFile::exists(show + ".autosave"));
+    QVERIFY(!QFile::exists(copyOf(show)));
     doc->clearContents();
     QCOMPARE(m_app->loadXML(show), QFile::NoError);
     QCOMPARE(fixtureNames(doc), (QStringList{ "Saved", "Since the save" }));
@@ -1030,9 +1085,9 @@ void Autosave_Test::openTheSavedShowKeepsTheAutosaveAside()
         m_app->setFileName(QString());
     });
     makeShowWithNewerAutosave(m_app, show);
-    const QByteArray copy = contents(show + ".autosave");
-    const QDateTime when = QFileInfo(show + ".autosave").lastModified();
-    const QString kept = App::keptAutosaveName(show, when);
+    const QByteArray copy = contents(copyOf(show));
+    const QDateTime when = QFileInfo(copyOf(show)).lastModified();
+    const QString kept = RecoveryCopy::keptName(show, when);
     QCOMPARE(QFileInfo(kept).fileName(),
              "Aside.qlcc.autosave-" + when.toString("yyyyMMdd-HHmmss"));
 
@@ -1076,7 +1131,7 @@ void Autosave_Test::openTheSavedShowKeepsTheAutosaveAside()
     QCOMPARE(fixtureNames(doc), QStringList{ "Saved" });
     QCOMPARE(m_app->fileName(), show);
     QVERIFY(!doc->isModified());
-    QVERIFY2(!QFile::exists(show + ".autosave"), "moved aside, not written over");
+    QVERIFY2(!QFile::exists(copyOf(show)), "moved aside, not written over");
     QVERIFY(QFile::exists(kept));
     QCOMPARE(contents(kept), copy);
 }
@@ -1121,10 +1176,12 @@ void Autosave_Test::atStartUpItIsAskedInTheStartUpWindow()
                 b->click();
     });
     poll.start();
-    const App::RecoveryChoice choice = m_app->askAboutAutosave(show);
+    QString recover;
+    const App::RecoveryChoice choice = m_app->askAboutAutosave(show, &recover);
     QCOMPARE(offered, (QStringList{ "Recover", "Open the Saved Show", "Cancel" }));
     QCOMPARE(choice, App::RecoverAutosave);
-    QCOMPARE(m_app->loadShowFile(show, choice), QFile::NoError);
+    QCOMPARE(recover, copyOf(show));
+    QCOMPARE(m_app->loadShowFile(show, recover), QFile::NoError);
     QCOMPARE(fixtureNames(doc), (QStringList{ "Saved", "Since the save" }));
     QCOMPARE(m_app->fileName(), show);
     QVERIFY(doc->isModified());
@@ -1145,8 +1202,8 @@ void Autosave_Test::cancelOpensNothing()
         m_app->setFileName(QString());
     });
     makeShowWithNewerAutosave(m_app, show);
-    const QByteArray copy = contents(show + ".autosave");
-    const QDateTime stamp = QFileInfo(show + ".autosave").lastModified();
+    const QByteArray copy = contents(copyOf(show));
+    const QDateTime stamp = QFileInfo(copyOf(show)).lastModified();
     QVERIFY(addNamedFixture(doc, "Open now", 0) != nullptr);
     QCOMPARE(m_app->saveXML(open), QFile::NoError);
     QCOMPARE(m_app->fileName(), open);
@@ -1162,8 +1219,8 @@ void Autosave_Test::cancelOpensNothing()
 
     QCOMPARE(fixtureNames(doc), QStringList{ "Open now" });
     QCOMPARE(m_app->fileName(), open);
-    QCOMPARE(contents(show + ".autosave"), copy);
-    QCOMPARE(QFileInfo(show + ".autosave").lastModified(), stamp);
+    QCOMPARE(contents(copyOf(show)), copy);
+    QCOMPARE(QFileInfo(copyOf(show)).lastModified(), stamp);
     QCOMPARE(QDir(dir.path()).entryList(QStringList() << "Cancel.qlcc.autosave-*").size(), 0);
 }
 
@@ -1193,25 +1250,41 @@ void Autosave_Test::anOlderOrSameAutosaveIsNotOffered()
     });
     watch.start();
 
-    // Older than the show: saved since, not offered, left alone.
+    // An older build's and another computer's, older than the show and not
+    // made from it: the show has moved on, so not offered, and left alone.
     makeShowWithNewerAutosave(m_app, show);
     const QDateTime now = QDateTime::currentDateTime();
-    setModified(show + ".autosave", now.addSecs(-300));
-    const QByteArray copy = contents(show + ".autosave");
-    QCOMPARE(App::pendingAutosave(show), QString());
-    QCOMPARE(m_app->askAboutAutosave(show), App::NoRecovery);
-    QCOMPARE(contents(show + ".autosave"), copy);
+    const QString old = show + ".autosave";
+    QByteArray elsewhere = contents(copyOf(show));
+    elsewhere.replace("AutosaveOf=\"", "AutosaveOf=\"0");
+    QByteArray unmarked = elsewhere;
+    unmarked.replace(" AutosaveBy=\"", " Was=\"");
+    elsewhere.replace("AutosaveBy=\"", "AutosaveBy=\"0");
+    QVERIFY(QFile::remove(copyOf(show)));
+    writeFile(old, unmarked);
+    writeFile(show + ".ender.autosave", elsewhere);
+    setModified(old, now.addSecs(-300));
+    setModified(show + ".ender.autosave", now.addSecs(-300));
+    QVERIFY(RecoveryCopy::read(show + ".ender.autosave").fromAnotherComputer());
+    QCOMPARE(RecoveryCopy::beside(show).size(), 2);
+    QCOMPARE(RecoveryCopy::pending(show).size(), 0);
+    QString recover;
+    QCOMPARE(m_app->askAboutAutosave(show, &recover), App::NoRecovery);
+    QCOMPARE(contents(old), unmarked);
+    QCOMPARE(contents(show + ".ender.autosave"), elsewhere);
 
     // Newer but the same as the show: nothing to recover, removed.
-    QVERIFY(QFile::remove(show + ".autosave"));
-    QVERIFY(QFile::copy(show, show + ".autosave"));
-    setModified(show + ".autosave", now.addSecs(60));
-    QCOMPARE(m_app->askAboutAutosave(show), App::NoRecovery);
-    QVERIFY(!QFile::exists(show + ".autosave"));
+    QVERIFY(QFile::remove(old));
+    QVERIFY(QFile::copy(show, old));
+    setModified(old, now.addSecs(60));
+    QCOMPARE(m_app->askAboutAutosave(show, &recover), App::NoRecovery);
+    QVERIFY(!QFile::exists(old));
 
     // None at all, and none for an untitled show
-    QCOMPARE(m_app->askAboutAutosave(show), App::NoRecovery);
-    QCOMPARE(m_app->askAboutAutosave(QString()), App::NoRecovery);
+    QVERIFY(QFile::remove(show + ".ender.autosave"));
+    QCOMPARE(m_app->askAboutAutosave(show, &recover), App::NoRecovery);
+    QCOMPARE(m_app->askAboutAutosave(QString(), &recover), App::NoRecovery);
+    QVERIFY(recover.isEmpty());
 
     for (int i = 0; i < 5; ++i)
         QCoreApplication::processEvents();
@@ -1227,13 +1300,12 @@ void Autosave_Test::theAutosaveIsNotWrittenOverBeforeTheChoice()
     Doc *doc = m_app->doc();
     auto tidy = qScopeGuard([this, doc]() {
         App::s_askRecoveryOffscreen = false;
-        m_app->m_heldAutosave.clear();
         doc->clearContents();
         doc->resetModified();
         m_app->setFileName(QString());
     });
     makeShowWithNewerAutosave(m_app, show);
-    const QByteArray copy = contents(show + ".autosave");
+    const QByteArray copy = contents(copyOf(show));
 
     // While the question is open: no autosave is written, of any show.
     App::s_askRecoveryOffscreen = true;
@@ -1247,40 +1319,37 @@ void Autosave_Test::theAutosaveIsNotWrittenOverBeforeTheChoice()
         m_app->slotAutosave();
         m_app->slotDocAutosave();
         m_app->removeAutosaveFile();
-        keptWhileAsked = contents(show + ".autosave") == copy;
+        keptWhileAsked = contents(copyOf(show)) == copy && RecoveryCopy::beside(show).size() == 1;
         box->findChild<QPushButton *>("Cancel")->click();
         return true;
     });
-    QCOMPARE(m_app->askAboutAutosave(show), App::CancelOpen);
+    QString recover;
+    QCOMPARE(m_app->askAboutAutosave(show, &recover), App::CancelOpen);
     QVERIFY(keptWhileAsked);
-    QCOMPARE(contents(show + ".autosave"), copy);
+    QCOMPARE(contents(copyOf(show)), copy);
 
-    // Nobody to ask: the show opens, and its autosave is neither offered,
-    // written over nor removed this session.
+    // Nobody to ask: the show opens, and what it finds is neither offered,
+    // written over nor removed. This session's own copy goes beside it.
     App::s_askRecoveryOffscreen = false;
-    doc->clearContents();
-    doc->resetModified();
-    QCOMPARE(m_app->askAboutAutosave(show), App::NoRecovery);
-    QCOMPARE(m_app->loadShowFile(show, App::NoRecovery), QFile::NoError);
+    m_app->clearDocument();
+    QCOMPARE(m_app->askAboutAutosave(show, &recover), App::NoRecovery);
+    QCOMPARE(m_app->loadShowFile(show), QFile::NoError);
     QCOMPARE(fixtureNames(doc), QStringList{ "Saved" });
     QVERIFY(addNamedFixture(doc, "Edited here", 20) != nullptr);
     m_app->slotAutosave();
     m_app->slotDocAutosave();
-    QCOMPARE(contents(show + ".autosave"), copy);
+    QCOMPARE(contents(copyOf(show)), copy);
+    const QString own = m_app->autosaveFilePath();
+    QCOMPARE(own, RecoveryCopy::fileName(show, 2));
+    QVERIFY(contents(own).contains("Edited here"));
     m_app->removeAutosaveFile();
-    QVERIFY(QFile::exists(show + ".autosave"));
+    QVERIFY(QFile::exists(copyOf(show)));
+    QVERIFY(!QFile::exists(own));
 
     // Another show is not held: its autosave is written as always.
     m_app->setFileName(other);
     m_app->slotAutosave();
-    QVERIFY(QFile::exists(other + ".autosave"));
-}
-
-static void writeFile(const QString &path, const QByteArray &what)
-{
-    QFile f(path);
-    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    QCOMPARE(f.write(what), qint64(what.size()));
+    QVERIFY(QFile::exists(copyOf(other)));
 }
 
 /* The question Save asks, answered with the button named @a button;
@@ -1434,16 +1503,17 @@ void Autosave_Test::aRecoveredAutosaveKnowsWhatItWasMadeFrom()
     });
     makeShowWithNewerAutosave(m_app, show);
     // Nothing changed since: an ordinary save.
-    QCOMPARE(m_app->loadShowFile(show, App::RecoverAutosave), QFile::NoError);
+    QCOMPARE(m_app->loadShowFile(show, copyOf(show)), QFile::NoError);
     QVERIFY(!m_app->showChangedOnDisk());
-    QVERIFY(!contents(show).contains("AutosaveOf"));
+    QVERIFY(contents(copyOf(show)).contains("AutosaveOf") && contents(copyOf(show)).contains("AutosaveBy"));
+    QVERIFY(!contents(show).contains("Autosave"));
 
     // The other computer saved between this one's autosave and its crash.
     doc->clearContents();
     QByteArray theirs = contents(show);
     theirs.replace("Saved", "Hers.");
     writeFile(show, theirs);
-    QCOMPARE(m_app->loadShowFile(show, App::RecoverAutosave), QFile::NoError);
+    QCOMPARE(m_app->loadShowFile(show, copyOf(show)), QFile::NoError);
     QVERIFY(m_app->showChangedOnDisk());
     QCOMPARE(m_app->saveXML(show), QFile::WriteError);
     QCOMPARE(contents(show), theirs);
@@ -1484,6 +1554,448 @@ void Autosave_Test::aChangeOnDiskIsSaidBeforeTheSave()
     setModified(show, QDateTime::currentDateTime().addSecs(60));
     m_app->slotLookForOtherChanges();
     QCOMPARE(m_app->m_viewNoticeText->text(), QString("nothing"));
+}
+
+/*****************************************************************************
+ * Two computers, one synced folder
+ *****************************************************************************/
+
+/* A show saved with "Saved" in it, beside it nothing. */
+static void makeSavedShow(App *app, const QString &show)
+{
+    app->clearDocument();
+    QVERIFY(addNamedFixture(app->doc(), "Saved", 0) != nullptr);
+    QCOMPARE(app->saveXML(show), QFile::NoError);
+    app->clearDocument();
+}
+
+/* @a show opened on the computer @a on, "By <on>" added and not saved, its
+   recovery copy written, and the app gone (a crash). */
+static void editAndCrash(App *app, const QString &show, const QByteArray &on)
+{
+    OnComputer computer(on);
+    app->clearDocument();
+    QCOMPARE(app->loadXML(show), QFile::NoError);
+    QVERIFY(addNamedFixture(app->doc(), "By " + on, 100) != nullptr);
+    app->slotAutosave();
+    QVERIFY(contents(RecoveryCopy::fileName(show)).contains("By " + on));
+    app->clearDocument();
+}
+
+/* The other computer saves: @a show with "Saved" as "<name>". */
+static void savedElsewhere(const QString &show, const QByteArray &name)
+{
+    QByteArray theirs = contents(show);
+    QVERIFY(theirs.contains("Saved"));
+    theirs.replace("Saved", name);
+    writeFile(show, theirs);
+}
+
+void Autosave_Test::eachComputerWritesItsOwnRecoveryCopy()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Shared.qlcc");
+    auto tidy = qScopeGuard([this]() { m_app->clearDocument(); });
+    makeSavedShow(m_app, show);
+    editAndCrash(m_app, show, "dink");
+    if (QTest::currentTestFailed())
+        return;
+    const QString dinks = show + ".dink.autosave";
+    const QByteArray dinksWork = contents(dinks);
+    QVERIFY(!dinksWork.isEmpty());
+
+    // ender has the show open too, and autosaves as often as it likes.
+    OnComputer ender("ender");
+    const QString enders = show + ".ender.autosave";
+    QCOMPARE(m_app->loadXML(show), QFile::NoError);
+    QVERIFY(addNamedFixture(m_app->doc(), "By ender", 200) != nullptr);
+    m_app->slotAutosave();
+    m_app->slotDocAutosave();
+    QVERIFY(contents(enders).contains("By ender"));
+    QVERIFY(!QFile::exists(show + ".autosave"));
+    QCOMPARE(contents(dinks), dinksWork);
+
+    // Saved there: its own copy goes, dink's work stays.
+    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+    QVERIFY(!m_app->doc()->isModified());
+    QVERIFY(!QFile::exists(enders));
+    QCOMPARE(contents(dinks), dinksWork);
+
+    // Let go there ("Don't save"), and closed there with nothing to save: it stays too.
+    QVERIFY(addNamedFixture(m_app->doc(), "Thrown away", 220) != nullptr);
+    m_app->slotAutosave();
+    QVERIFY(QFile::exists(enders));
+    answerNextMessageBox(QMessageBox::No);
+    QVERIFY(m_app->saveModifiedDoc("Close", "Save the show?"));
+    QVERIFY(!QFile::exists(enders));
+    m_app->doc()->resetModified();
+    m_app->removeAutosaveFile();                // what ~App does
+    QCOMPARE(contents(dinks), dinksWork);
+}
+
+void Autosave_Test::aCopyWithNothingNewIsLeftAlone()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Still.qlcc");
+    auto tidy = qScopeGuard([this]() { m_app->clearDocument(); });
+    makeSavedShow(m_app, show);
+    QCOMPARE(m_app->loadXML(show), QFile::NoError);
+    QVERIFY(addNamedFixture(m_app->doc(), "One", 10) != nullptr);
+    m_app->slotAutosave();
+    const QString copy = m_app->autosaveFilePath();
+    const QDateTime stopped = QDateTime::currentDateTime().addSecs(-3600);
+    setModified(copy, stopped);
+    const QDateTime when = QFileInfo(copy).lastModified();
+
+    // Left open for an hour: its date is still when the work stopped.
+    m_app->slotAutosave();
+    m_app->slotAutosave();
+    QCOMPARE(QFileInfo(copy).lastModified(), when);
+    QVERIFY(!QFile::exists(copy + ".temp"));
+
+    // One more change: written.
+    QVERIFY(addNamedFixture(m_app->doc(), "Two", 20) != nullptr);
+    m_app->slotAutosave();
+    QVERIFY(QFileInfo(copy).lastModified() > when);
+    QVERIFY(contents(copy).contains("Two"));
+    // Taken away by somebody: written again, changed or not.
+    QVERIFY(QFile::remove(copy));
+    m_app->slotAutosave();
+    QVERIFY(contents(copy).contains("Two"));
+}
+
+void Autosave_Test::anotherComputersWorkIsSaidToBeThat()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Theirs.qlcc");
+    Doc *doc = m_app->doc();
+    App::s_askRecoveryOffscreen = true;
+    auto tidy = qScopeGuard([this]() {
+        App::s_askRecoveryOffscreen = false;
+        m_app->clearDocument();
+    });
+    makeSavedShow(m_app, show);
+    editAndCrash(m_app, show, "dink");
+    if (QTest::currentTestFailed())
+        return;
+    const QString dinks = show + ".dink.autosave";
+    const QByteArray dinksWork = contents(dinks);
+    const QDateTime now = QDateTime::currentDateTime();
+    setModified(show, now.addSecs(-120));
+    setModified(dinks, now.addSecs(-60));
+
+    OnComputer ender("ender");
+    Asked asked;
+    answerRecovery(m_app, "OpenSavedShow", &asked, "another-computer");
+    m_app->slotRecentFileClicked(recentAction(show));
+    QCOMPARE(asked.times, 1);
+    QVERIFY2(asked.text.startsWith("Recover the changes dink has not saved, from "), qPrintable(asked.text));
+    QVERIFY2(!asked.text.contains("without"), qPrintable(asked.text));
+    QVERIFY2(asked.detail.contains("Open the Saved Show leaves the autosave of dink as it is."),
+             qPrintable(asked.detail));
+    QCOMPARE(asked.preferred, QString("OpenSavedShow"));
+    QCOMPARE(fixtureNames(doc), QStringList{ "Saved" });
+    QVERIFY(!doc->isModified());
+    QCOMPARE(contents(dinks), dinksWork);           // where it was, for dink
+    QCOMPARE(QDir(dir.path()).entryList(QDir::Files).size(), 2);
+
+    // Recovered here, on purpose: this computer writes its own from then on.
+    answerRecovery(m_app, "Recover", &asked);
+    m_app->slotRecentFileClicked(recentAction(show));
+    QCOMPARE(asked.times, 2);
+    QCOMPARE(fixtureNames(doc), (QStringList{ "Saved", "By dink" }));
+    QCOMPARE(m_app->fileName(), show);
+    QVERIFY(doc->isModified());
+    m_app->slotAutosave();
+    QVERIFY(contents(show + ".ender.autosave").contains("By dink"));
+    QCOMPARE(contents(dinks), dinksWork);
+    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+    QVERIFY(!QFile::exists(show + ".ender.autosave"));
+    QCOMPARE(contents(dinks), dinksWork);
+    QVERIFY(contents(show).contains("By dink"));
+
+    // The show has moved on: dink's is not asked about here again...
+    QCOMPARE(RecoveryCopy::pending(show).size(), 0);
+    // ...but dink still asks about its own.
+    OnComputer dink("dink");
+    QCOMPARE(RecoveryCopy::pending(show).size(), 1);
+}
+
+void Autosave_Test::workFromAnOlderVersionIsSaidToBeThat_data()
+{
+    QTest::addColumn<int>("copyAge");
+    // The app here was left open and wrote after the other one saved, or it
+    // crashed before: that one was never offered, and then written over.
+    QTest::newRow("newer than the show") << -60;
+    QTest::newRow("older than the show") << -600;
+}
+
+void Autosave_Test::workFromAnOlderVersionIsSaidToBeThat()
+{
+    QFETCH(int, copyAge);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Behind.qlcc");
+    Doc *doc = m_app->doc();
+    App::s_askRecoveryOffscreen = true;
+    auto tidy = qScopeGuard([this]() {
+        App::s_askRecoveryOffscreen = false;
+        m_app->clearDocument();
+    });
+    makeSavedShow(m_app, show);
+    editAndCrash(m_app, show, "dink");
+    savedElsewhere(show, "Hers.");
+    if (QTest::currentTestFailed())
+        return;
+    const QByteArray theirs = contents(show);
+    const QString dinks = show + ".dink.autosave";
+    const QByteArray dinksWork = contents(dinks);
+    const QDateTime now = QDateTime::currentDateTime();
+    setModified(show, now.addSecs(-120));
+    setModified(dinks, now.addSecs(copyAge));
+
+    OnComputer dink("dink");
+    Asked asked;
+    answerRecovery(m_app, "Recover", &asked, "older-version");
+    m_app->slotRecentFileClicked(recentAction(show));
+    QCOMPARE(asked.times, 1);
+    const QString saved = QLocale().toString(QFileInfo(show).lastModified(), QLocale::ShortFormat);
+    QVERIFY2(asked.text.startsWith("Recover the autosave from ")
+             && asked.text.endsWith(", without what was saved in the show at " + saved + "?"),
+             qPrintable(asked.text));
+    QVERIFY2(asked.detail.contains("another computer or app has saved the show since"), qPrintable(asked.detail));
+    QCOMPARE(asked.preferred, QString("OpenSavedShow"));
+
+    // Recovered on purpose: Save doesn't write over what the other one saved.
+    QCOMPARE(fixtureNames(doc), (QStringList{ "Saved", "By dink" }));
+    QVERIFY(m_app->showChangedOnDisk());
+    QCOMPARE(m_app->saveXML(show), QFile::WriteError);
+    QCOMPARE(contents(show), theirs);
+
+    // The safe answer: the saved show, and the work kept beside it.
+    m_app->clearDocument();
+    const QDateTime when = QFileInfo(dinks).lastModified();
+    answerRecovery(m_app, "OpenSavedShow", &asked);
+    m_app->slotRecentFileClicked(recentAction(show));
+    QCOMPARE(asked.times, 2);
+    QCOMPARE(fixtureNames(doc), QStringList{ "Hers." });
+    QVERIFY(!QFile::exists(dinks));
+    const QStringList kept = QDir(dir.path()).entryList({ "Behind.qlcc.autosave-*" });
+    QCOMPARE(kept, QStringList{ "Behind.qlcc.autosave-" + when.toString("yyyyMMdd-HHmmss") });
+    QCOMPARE(contents(dir.filePath(kept.first())), dinksWork);
+    QCOMPARE(RecoveryCopy::pending(show).size(), 0);
+}
+
+void Autosave_Test::anOlderBuildsAutosaveIsStillOffered()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Legacy.qlcc");
+    const QString old = show + ".autosave";
+    Doc *doc = m_app->doc();
+    App::s_askRecoveryOffscreen = true;
+    auto tidy = qScopeGuard([this]() {
+        App::s_askRecoveryOffscreen = false;
+        m_app->clearDocument();
+    });
+    // As 0.7's builds until now wrote it: the one name for every computer,
+    // saying what it was made from but not by whom.
+    makeShowWithNewerAutosave(m_app, show);
+    QByteArray work = contents(copyOf(show));
+    work.replace(" AutosaveBy=\"", " Was=\"");
+    QVERIFY(QFile::remove(copyOf(show)));
+    writeFile(old, work);
+    Asked asked;
+    answerRecovery(m_app, "Recover", &asked);
+    m_app->slotRecentFileClicked(recentAction(show));
+    QCOMPARE(asked.times, 1);
+    QVERIFY2(!asked.text.contains("without"), qPrintable(asked.text));
+    QCOMPARE(asked.preferred, QString("Recover"));
+    QCOMPARE(fixtureNames(doc), (QStringList{ "Saved", "Since the save" }));
+    QVERIFY(QFile::exists(old));                    // until its work is somewhere else
+    m_app->slotAutosave();
+    QVERIFY(contents(copyOf(show)).contains("Since the save"));
+    QVERIFY(!QFile::exists(old));
+    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+    QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList{ "Legacy.qlcc" });
+
+    makeShowWithNewerAutosave(m_app, show);
+    QVERIFY(QFile::remove(copyOf(show)));
+    // One from 0.6, which doesn't say what it was made from either.
+    work.replace(" AutosaveOf=\"", " Of=\"");
+    writeFile(old, work);
+    QVERIFY(RecoveryCopy::read(old).base.isEmpty());
+    answerRecovery(m_app, "Recover", &asked, "older-build");
+    m_app->slotRecentFileClicked(recentAction(show));
+    QCOMPARE(asked.times, 2);
+    QVERIFY2(asked.detail.contains("doesn't say which computer made it"), qPrintable(asked.detail));
+    QCOMPARE(asked.preferred, QString("OpenSavedShow"));
+    // Saved before the next autosave: it goes then.
+    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+    QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList{ "Legacy.qlcc" });
+
+    // Recovered, and written again since by a Mac with that build: its own.
+    writeFile(old, work);
+    QCOMPARE(m_app->loadShowFile(show, old), QFile::NoError);
+    writeFile(old, work + "\n");
+    m_app->slotAutosave();
+    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+    QCOMPARE(contents(old), work + "\n");
+}
+
+void Autosave_Test::theAppOpenTwiceKeepsACopyEach()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Twice.qlcc");
+    auto tidy = qScopeGuard([this]() { m_app->clearDocument(); });
+    makeSavedShow(m_app, show);
+    editAndCrash(m_app, show, "dink");              // the other window, on the same computer
+    if (QTest::currentTestFailed())
+        return;
+    OnComputer dink("dink");
+    const QByteArray other = contents(show + ".dink.autosave");
+    QCOMPARE(m_app->loadXML(show), QFile::NoError);
+    QVERIFY(addNamedFixture(m_app->doc(), "This window", 200) != nullptr);
+    m_app->slotAutosave();
+    QCOMPARE(contents(show + ".dink.autosave"), other);
+    QVERIFY(contents(show + ".dink-2.autosave").contains("This window"));
+    // The other one is saved and closed; this one stays with its own file.
+    QVERIFY(QFile::remove(show + ".dink.autosave"));
+    QVERIFY(addNamedFixture(m_app->doc(), "Again", 220) != nullptr);
+    m_app->slotAutosave();
+    QCOMPARE(RecoveryCopy::beside(show).size(), 1);
+    QVERIFY(contents(show + ".dink-2.autosave").contains("Again"));
+    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+    QCOMPARE(RecoveryCopy::beside(show).size(), 0);
+}
+
+void Autosave_Test::whichFilesAreAShowsRecoveryCopies()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Show.qlcc");
+    const QStringList its = { "Show.qlcc.autosave", "Show.qlcc.dink.autosave", "Show.qlcc.dink-2.autosave",
+                              "Show.qlcc.sync-conflict-20261229-101112-ABCDEFG.autosave" };
+    const QStringList not_ = { "Show.qlcc", "Show.qlcc.autosave.temp", "Show.qlcc.dink.autosave.temp",
+                               "Show.qlcc.autosave-20261229-101112", "Show.qlcc.qxw.dink.autosave",
+                               "Show.qlccx.dink.autosave", "Show 2.qlcc.dink.autosave",
+                               ".syncthing.Show.qlcc.dink.autosave.tmp", "Show.qlcc.venues.xml" };
+    for (const QString &name : its + not_)
+        writeFile(dir.filePath(name), "<Workspace/>");
+    QStringList found;
+    for (const RecoveryCopy &copy : RecoveryCopy::beside(show))
+        found << QFileInfo(copy.path).fileName();
+    found.sort();
+    QStringList expected = its;
+    expected.sort();
+    QCOMPARE(found, expected);
+
+    // A computer with no name a file can have, and one with the app's own dots
+    qputenv("QLC_COMPUTER_NAME", "...");
+    QVERIFY(RecoveryCopy::fileName(show).startsWith(show + "."
+                                                    + QString::fromLatin1(RecoveryCopy::thisComputerId())));
+    qunsetenv("QLC_COMPUTER_NAME");
+    // Nothing of the computer but a short hash is in the file.
+    QCOMPARE(RecoveryCopy::thisComputerId().size(), 12);
+}
+
+/*****************************************************************************
+ * A show never given a name
+ *****************************************************************************/
+
+void Autosave_Test::anUnnamedShowRecoveredIsNotOpenedOver()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString last = dir.filePath("Last.qlcc");
+    Doc *doc = m_app->doc();
+    App::s_askRecoveryOffscreen = true;
+    const QString unnamed = App::unnamedAutosave();
+    auto tidy = qScopeGuard([this, unnamed]() {
+        App::s_askRecoveryOffscreen = false;
+        m_app->m_openingAtStart.clear();
+        m_app->hideViewNotice();
+        m_app->clearDocument();
+        QFile::remove(unnamed);
+    });
+    makeSavedShow(m_app, last);
+    const QByteArray lastShow = contents(last);
+    QVERIFY(addNamedFixture(doc, "Never saved", 0) != nullptr);
+    m_app->slotAutosave();
+    QVERIFY(QFile::exists(unnamed));
+    m_app->clearDocument();
+
+    // The next start, with the last show to open.
+    m_app->m_openingAtStart = last;
+    Asked asked;
+    answerRecovery(m_app, "Recover", &asked, "unnamed");
+    m_app->checkAutosaveRecovery();
+    m_app->openShowAtStart(last);
+    QCOMPARE(asked.times, 1);
+    QVERIFY2(asked.text.contains("never given a name, instead of opening Last.qlcc?"), qPrintable(asked.text));
+    QCOMPARE(asked.preferred, QString("Recover"));
+    QCOMPARE(fixtureNames(doc), QStringList{ "Never saved" });
+    QVERIFY2(m_app->fileName().isEmpty(), "the two are not one show");
+    QVERIFY(doc->isModified());
+    QTRY_VERIFY2(m_app->m_viewNoticeText->text().contains("Last.qlcc was not opened"),
+                 qPrintable(m_app->m_viewNoticeText->text()));
+    QCOMPARE(contents(last), lastShow);
+    // Let go of, its copy goes with it.
+    m_app->removeAutosaveFile();
+    QVERIFY(!QFile::exists(unnamed));
+
+    // Opened later, by hand, it opens.
+    m_app->clearDocument();
+    m_app->openShowAtStart(last);
+    QCOMPARE(fixtureNames(doc), QStringList{ "Saved" });
+    QCOMPARE(m_app->fileName(), last);
+}
+
+void Autosave_Test::anUnnamedShowNotRecoveredIsKept()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString last = dir.filePath("Last.qlcc");
+    Doc *doc = m_app->doc();
+    App::s_askRecoveryOffscreen = true;
+    const QString unnamed = App::unnamedAutosave();
+    auto tidy = qScopeGuard([this, unnamed]() {
+        App::s_askRecoveryOffscreen = false;
+        m_app->clearDocument();
+        QFile::remove(unnamed);
+    });
+    makeSavedShow(m_app, last);
+    QVERIFY(addNamedFixture(doc, "Never saved", 0) != nullptr);
+    m_app->slotAutosave();
+    const QByteArray work = contents(unnamed);
+    QVERIFY(!work.isEmpty());
+    m_app->clearDocument();
+
+    // The app opened again with nobody to ask, and closed with nothing done.
+    App::s_askRecoveryOffscreen = false;
+    m_app->checkAutosaveRecovery();
+    m_app->removeAutosaveFile();                // what ~App does
+    QCOMPARE(contents(unnamed), work);
+    App::s_askRecoveryOffscreen = true;
+
+    Asked asked;
+    answerRecovery(m_app, "DontRecover", &asked);
+    m_app->checkAutosaveRecovery();
+    m_app->openShowAtStart(last);
+    QCOMPARE(asked.times, 1);
+    QVERIFY2(asked.text.endsWith("that was never given a name?"), qPrintable(asked.text));
+    QCOMPARE(m_app->fileName(), last);
+    QVERIFY(!QFile::exists(unnamed));               // not asked again
+    const QFileInfo was(unnamed);
+    const QStringList kept = was.dir().entryList({ was.fileName() + "-*" });
+    QCOMPARE(kept.size(), 1);
+    QVERIFY(asked.detail.contains(kept.first()));
+    QCOMPARE(contents(was.dir().filePath(kept.first())), work);
+    QVERIFY(was.dir().remove(kept.first()));
 }
 
 void Autosave_Test::aWebLoadThatIsNotAShowKeepsTheShow()

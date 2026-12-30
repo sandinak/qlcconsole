@@ -106,7 +106,7 @@ What Wins**.
 ## If it's wrong and the house is opening
 
 Undo is ⌘Z, in the order you did things. A show that crashed leaves a
-recovery copy beside it (*Show*.qlcc.autosave); Open it with **All Files**
+recovery copy beside it (*Show*.qlcc.*computer*.autosave); Open it with **All Files**
 and Save As under a new name. Change the least you can, and write down
 what you changed.
 

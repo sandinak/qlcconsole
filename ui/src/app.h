@@ -67,6 +67,7 @@ class QLabel;
 class QSlider;
 class App;
 class StartupWindow;
+struct RecoveryCopy;
 class Chaser;
 class ShowControl;
 class BlindEffects;
@@ -1342,12 +1343,6 @@ public:
     QString fileName() const;
 
     /**
-     * Get the autosave version of the name
-     * of the current workspace file
-     */
-    QString autoSaveFileName() const;
-
-    /**
      * Update the recent file drop down menu
      */
     void updateFileOpenMenu(QString addRecent);
@@ -1484,10 +1479,6 @@ private:
     ChangedChoice askAboutChangedShow();
     /** What @a path held when last read or written here */
     void noteShowOnDisk(const QString &path, const QByteArray &fingerprint);
-    /** The show an autosave was made from, as it was then: empty in one
-     *  from an older build (writeShowAttributes() doesn't write it) */
-    static QByteArray autosaveBase(const QString &autosave);
-
     QString m_diskShow;
     QByteArray m_diskFingerprint;
     /** The other computer's version already said (slotLookForOtherChanges()) */
@@ -1517,15 +1508,23 @@ public:
     /** Set autosave interval in minutes */
     void setAutosaveInterval(int minutes);
 
-    /** Get the autosave file path for the current document */
+    /** Where the open show's recovery copy goes: this computer's own file
+     *  beside the show (RecoveryCopy::fileName()), never one another
+     *  computer, another run of the app or an older build wrote. In the
+     *  user folder for a show with no name yet. */
     QString autosaveFilePath() const;
 
 private slots:
     /** Slot called by autosave timer to perform autosave */
     void slotAutosave();
     /** Write the show's recovery copy to @a autosavePath, as it is now;
-     *  false when it could not (m_autosaveFailure says why) */
+     *  false when it could not (m_autosaveFailure says why). One that says
+     *  the same already is left alone: its date is when the work stopped,
+     *  and a synced folder has nothing to send. */
     bool writeAutosave(const QString &autosavePath);
+    /** Put @a xml where the last recovery copy was, which stays if it can't
+     *  be written whole; false then, said in the footer */
+    bool replaceAutosave(const QString &autosavePath, const QByteArray &xml);
     /** The status chip says the last autosave failed, and @a why on hover */
     void autosaveFailed(const QString &why);
 
@@ -1533,14 +1532,22 @@ private:
     /** Initialize autosave system */
     void initAutosave();
 
-    /** Check for autosave recovery file and offer to restore */
+    /** Offer the recovery copy of a show that never had a name; "Don't
+     *  Recover" keeps it under a dated name. Recovered, it is the open show:
+     *  openShowAtStart() opens nothing over it. */
     void checkAutosaveRecovery();
 
-    /** Remove autosave file for current document */
+    /** Remove the open show's recovery copy: saved, or not wanted */
     void removeAutosaveFile();
+    /** The recovery copies this app wrote for @a showFile (empty: the show
+     *  with no name), and the one the open show was recovered from: never
+     *  another computer's, nor another run's */
+    void removeOwnCopies(const QString &showFile);
+    bool isOwnCopy(const RecoveryCopy &copy) const;
 
     /** The user's qlcconsole folder (an unnamed show's autosave is there) */
     static QString userDataFolder();
+    static QString unnamedAutosave();
 
     /*********************************************************************
      * Saved, and quit, from outside (appsignals.cpp)
@@ -1588,38 +1595,50 @@ public:
         CancelOpen      ///< open nothing
     };
 
-    /** The autosave beside @a showFile that is worth offering: there,
-     *  newer than the show and different from it (empty otherwise). A copy
-     *  that is the same as the show is removed here. */
-    static QString pendingAutosave(const QString &showFile);
+    /** Before a saved show is opened: offer each recovery copy beside it
+     *  with work the show may not have (RecoveryCopy::pending()), one at a
+     *  time (inline in the start-up window, else a message box), and act on
+     *  the answer: Recover gives its path in @a recover; Open the Saved Show
+     *  moves it aside, or leaves it where it is when another computer wrote
+     *  it. With nobody to ask, the files are left as they are. */
+    RecoveryChoice askAboutAutosave(const QString &showFile, QString *recover);
 
-    /** Before a saved show is opened: offer its newer autosave, once
-     *  (inline in the start-up window, else a message box), and act on the
-     *  answer (Open the Saved Show moves the autosave aside). With nobody
-     *  to ask the files are left as they are, and the autosave is not
-     *  written over this session. */
-    RecoveryChoice askAboutAutosave(const QString &showFile);
-
-    /** Open @a showFile after askAboutAutosave() said @a choice: the
-     *  autosave's content as the show (modified), or the show itself. */
-    QFile::FileError loadShowFile(const QString &showFile, RecoveryChoice choice);
-
-    /** The name the autosave of @a showFile is kept under when the saved
-     *  show is opened instead (Show.qlcc.autosave-20261106-231502) */
-    static QString keptAutosaveName(const QString &showFile, const QDateTime &when);
+    /** Open @a showFile after askAboutAutosave(): the content of the
+     *  recovery copy @a recover as the show (modified), or with none the
+     *  show itself. */
+    QFile::FileError loadShowFile(const QString &showFile, const QString &recover = QString());
 
 private:
+    /** What askAboutAutosave() asks about @a copy, said as it is: another
+     *  computer's, or without what was saved in the show since. True when
+     *  Recover is the safe answer: made here, or by nobody knows whom, from
+     *  the show as it is now. */
+    static bool recoveryQuestion(const RecoveryCopy &copy, const QString &showFile, const QString &kept,
+                                 QString *question, QString *detail);
+    /** Ask, in the start-up window or a box; @a names are the buttons'
+     *  object names, the last one Escape's. The index of the answer. */
+    int askRecovery(const QString &question, const QString &detail, const QStringList &answers,
+                    const QStringList &names, int preferred);
+
     /** Whether a recovery prompt can be answered here (not offscreen or
      *  minimal, not QLC_NO_RECOVERY_PROMPT; a test can lift that) */
     static bool canAskAboutRecovery();
     /** Tests: ask even offscreen, answering through the box they find */
     static bool s_askRecoveryOffscreen;
 
-    /** Autosave that may not be written over, nor removed: one found when
-     *  nobody could be asked, and any while the question is open */
-    bool autosaveHeld(const QString &path) const;
-    QString m_heldAutosave;
+    /** The question is open: no recovery copy is written or removed */
     bool m_recoveryAsking;
+    /** Marks this app's recovery copies of the open show: new with each show
+     *  (clearDocument()), so one left behind is never taken for its own */
+    QByteArray m_copyRun;
+    /** The copy the open show was recovered from, as it was then: this app's
+     *  own to replace and remove, unless another computer wrote it */
+    QString m_recoveredCopy;
+    QByteArray m_recoveredPrint;
+    /** An unnamed show was recovered at the start and is the open one */
+    bool m_recoveredUnnamed = false;
+    /** The show startup() is about to open, for the question before it */
+    QString m_openingAtStart;
 
 private:
     QTimer *m_autosaveTimer;

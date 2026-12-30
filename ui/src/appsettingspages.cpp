@@ -73,6 +73,7 @@
 #include "wledconfigcheck.h"
 #include "doc.h"
 #include "app.h"
+#include "recoverycopy.h"
 #ifdef QLC_AI_ASSIST
 #include "aiassist.h"
 #include "aisettings.h"
@@ -248,9 +249,9 @@ void AppSettings::buildApp()
 
     p->addSection(tr("Autosave"), QStringLiteral("settingsAutosave"));
     QCheckBox *autosave = p->addCheck(QStringLiteral("settingsAutosaveEnabled"), tr("Keep a recovery copy"),
-        tr("Saved every few minutes beside the show (Show.qlcc.autosave), or in the app's user folder for a show "
-           "not saved yet. If the app closes unexpectedly, it is offered back when you open the show, or at the "
-           "next start."),
+        tr("Saved every few minutes beside the show (%1), or in the app's user folder for a show "
+           "not saved yet. Each computer writes its own. If the app closes unexpectedly, it is offered back when "
+           "you open the show, or at the next start.").arg(RecoveryCopy::fileName(QStringLiteral("Show.qlcc"))),
         [this]() { return m_app->isAutosaveEnabled(); },
         [this](bool on) { m_app->setAutosaveEnabled(on); }, true);
     QSpinBox *every = new QSpinBox();

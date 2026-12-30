@@ -60,7 +60,8 @@ On its own page:
 
 - **When the App Starts**: **Open the last show**, and **Start new shows in
   the Classic view** ([Coming from QLC+ 4](coming-from-qlc4.md)).
-- **Autosave**: **Keep a recovery copy**, and how often, from 1 to 60 minutes
+- **Autosave**: **Keep a recovery copy** (each computer its own), and how
+  often, from 1 to 60 minutes
   ([Starting the app](getting-started.md#starting-the-app)).
 - **QLC+ 4**: copy its recent shows and preferences into qlcconsole. It is
   only there when this computer has some.
