@@ -158,7 +158,7 @@ tablet and setting up users.
   - In a synced folder the list has the saves of every computer.
   - The folder's files are ordinary shows. **File ▸ Open** on one opens it as
     the show it belongs to, also when the show itself was deleted.
-  - Not in Operate: go to Design first.
+  - Not in Operate, as **Open** and **Open Recent** aren't: go to Design first.
 - **A show that can't be read** offers the save before it: **Open That Save**
   opens it as the show, and the unreadable file stays until you save.
 - **What you're still typing is saved too.** **Save**, **Save As…**, **New**,

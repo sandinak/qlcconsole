@@ -804,8 +804,15 @@ void EarlierSaves_Test::notInOperate()
     QMenu *menu = m_app->m_earlierSavesMenu;
     rows(m_app);
     QVERIFY(menu->isEnabled());
+    // Open Recent neither: one click there closed the running show.
+    QMenu *recent = m_app->m_fileOpenMenu;
+    m_app->updateFileOpenMenu(show);
+    QVERIFY(recent->isEnabled());
 
     m_app->doc()->setMode(Doc::Operate);
+    QVERIFY(!recent->isEnabled());
+    m_app->updateFileOpenMenu(show);
+    QVERIFY(!recent->isEnabled());
     QVERIFY(!menu->isEnabled());
     QVERIFY(menu->menuAction()->toolTip().contains("Operate"));
     rows(m_app);
@@ -815,6 +822,7 @@ void EarlierSaves_Test::notInOperate()
 
     m_app->doc()->setMode(Doc::Design);
     QVERIFY(menu->isEnabled());
+    QVERIFY(recent->isEnabled());
 }
 
 QTEST_MAIN(EarlierSaves_Test)

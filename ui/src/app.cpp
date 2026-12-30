@@ -3687,6 +3687,7 @@ void App::slotModeChanged(Doc::Mode mode)
         m_fileOpenAction->setEnabled(false);
         if (m_fileTemplatesMenu != nullptr)
             m_fileTemplatesMenu->setEnabled(false);
+        enableOpenRecent();
         updateEarlierSavesMenu();
         updateLiveEditActions();
 
@@ -3721,6 +3722,7 @@ void App::slotModeChanged(Doc::Mode mode)
         setBlindView(false);
         if (m_fileTemplatesMenu != nullptr)
             m_fileTemplatesMenu->setEnabled(true);
+        enableOpenRecent();
         updateEarlierSavesMenu();
         if (m_controlBlindAction != NULL)
         {
@@ -5128,8 +5130,16 @@ void App::updateFileOpenMenu(QString addRecent)
     }
 
     // The recent files live in the File ▸ Open Recent submenu (added in
-    // initMenuBar). Disable that submenu when there are no recent files.
-    m_fileOpenMenu->setEnabled(menuRecentList.isEmpty() == false);
+    // initMenuBar).
+    enableOpenRecent();
+}
+
+void App::enableOpenRecent()
+{
+    // Not while the show runs, as Open: one click there closed it.
+    if (m_fileOpenMenu != nullptr)
+        m_fileOpenMenu->setEnabled(!m_fileOpenMenu->isEmpty()
+                                   && (m_doc == nullptr || m_doc->mode() == Doc::Design));
 }
 
 void App::reloadRecentFiles()

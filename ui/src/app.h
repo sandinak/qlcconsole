@@ -1355,6 +1355,9 @@ public:
      * Update the recent file drop down menu
      */
     void updateFileOpenMenu(QString addRecent);
+
+    /** Open Recent opens: it holds a show, and the show open isn't running. */
+    void enableOpenRecent();
     /** File ▸ Earlier Saves: the last save on top, then the ones before it,
      *  the open one ticked (EarlierSave::of()). */
     void updateEarlierSavesMenu();
