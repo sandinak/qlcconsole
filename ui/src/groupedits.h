@@ -45,11 +45,15 @@ class GroupEdits final
     Q_DECLARE_TR_FUNCTIONS(GroupEdits)
 
 public:
-    /** The line that says something and offers Undo: the app's notice line. */
-    using Notice = std::function<void(const QString &text, const std::function<void()> &undo)>;
+    /** The line that says something and offers Undo, and @a other beside it
+     *  ("" nothing): the app's notice line. */
+    using Notice = std::function<void(const QString &text, const std::function<void()> &undo,
+                                      const QString &other, const std::function<void()> &doOther)>;
     static void setNotice(const Notice &notice);
-    /** Say @p text there, @p undo taking it back (empty: only said). */
-    static void tell(const QString &text, const std::function<void()> &undo);
+    /** Say @p text there, @p undo taking it back (empty: only said), and
+     *  @p other, a button that has it otherwise. */
+    static void tell(const QString &text, const std::function<void()> &undo, const QString &other = QString(),
+                     const std::function<void()> &doOther = std::function<void()>());
 
     /** "This changes the lights in 3 cues: Act 1 · 2, …"; empty when no cue
      *  uses any of @a groupIds. */

@@ -191,17 +191,25 @@ public:
     /** Selection ▸ New Layer from Selection (selectionmenu.h): a new scene
      *  layer on @a fixtures after the selected one (a Show Tree cue: a
      *  layer targeting them), selected, the fixtures its target. One undo
-     *  step. False: nothing made (newLayerBlocker() says why). */
-    bool newLayerFromFixtures(const QList<quint32> &fixtures);
+     *  step. False: nothing made (newLayerBlocker() says why). @a as: what
+     *  they go on as (null: the groups they are, SelectionShape); @a after:
+     *  the layer it goes after instead, -1 the end. */
+    bool newLayerFromFixtures(const QList<quint32> &fixtures, const class SelectionShape *as = nullptr,
+                              int after = SelectedLayer);
     /** Why newLayerFromFixtures() can't ("" it can). */
     QString newLayerBlocker(const QList<quint32> &fixtures) const;
     /** Selection ▸ Add to Current Layer: @a fixtures added to the selected
-     *  layer's targets (a scene loaded alone: the scene). One undo step. */
-    bool addFixturesToCurrentLayer(const QList<quint32> &fixtures);
+     *  layer's targets (a scene loaded alone: the scene), or to layer @a to.
+     *  @a as: as above. One undo step. */
+    bool addFixturesToCurrentLayer(const QList<quint32> &fixtures, const class SelectionShape *as = nullptr,
+                                   int to = SelectedLayer);
     /** Why addFixturesToCurrentLayer() can't ("" it can). */
     QString addToLayerBlocker(const QList<quint32> &fixtures) const;
     /** The layer Add to Current Layer adds to (-1: none). */
     int currentLayer() const;
+    /** The selected layer (-1: none). */
+    int selectedLayer() const;
+    static constexpr int SelectedLayer = -2;
     /** Its name, as its row has it (empty: none selected). */
     QString currentLayerName() const;
 
@@ -446,9 +454,7 @@ private:
     void removeSelectedLayers();
     void moveSelectedLayer(int delta);
     void openSelected();
-    /** The selected layer (-1: none) and its groups' / fixtures' members. */
-    int selectedLayer() const;
-
+    /** Its groups' / fixtures' members. */
     QList<quint32> layerGroups(int layer) const;
     /** The heads of layer @a layer's targets: its groups' layouts, then
      *  every head of its fixed fixtures. */

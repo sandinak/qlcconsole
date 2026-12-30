@@ -61,6 +61,7 @@ private slots:
      *  layer action renamed. */
     /** Use in Cue ▸ Choose a Cue… and Recent Cues ▸ */
     void useInACueThatIsNotOpen();
+    void useInCueSaysItIsTheGroup();
     void plotMenu();
 
     /** One group exactly: that group; a part of one: discrete. */

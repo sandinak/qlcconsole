@@ -21,8 +21,10 @@
 #include <QRegularExpression>
 #include <QTreeWidget>
 #include <QAbstractButton>
+#include <QMessageBox>
 #include <QLineEdit>
 #include <QLabel>
+#include <QMenu>
 #include <QtTest>
 
 #include "controlmap.h"
@@ -35,8 +37,12 @@
 #include "showtreecontroller.h"
 #include "commandterminal.h"
 #include "commandprompt.h"
+#include "selectionmenu.h"
+#include "lightsasgroup.h"
 #include "fixturegroup.h"
 #include "showtreeview.h"
+#include "groupedits.h"
+#include "workbench.h"
 #include "showlevel.h"
 #include "qlcpalette.h"
 #include "fixture.h"
@@ -102,10 +108,21 @@ void PickedLights_Test::init()
     QVERIFY(QTest::qWaitForWindowExposed(m_view));
     click(row(ShowTreeView::CueNode, "Verse"));
     QCOMPARE(prompt(), QString("1.0.1>"));
+    m_said.clear();
+    m_other.clear();
+    GroupEdits::setNotice([this](const QString &text, const std::function<void()> &undo, const QString &other,
+                                 const std::function<void()> &doOther) {
+        m_said = text;
+        m_undo = undo;
+        m_other = other;
+        m_doOther = doOther;
+    });
 }
 
 void PickedLights_Test::cleanup()
 {
+    GroupEdits::setNotice({});
+    m_undo = m_doOther = nullptr;
     delete m_view;
     delete m_doc;
     ShowLevel::instance()->resetForShow();
@@ -155,12 +172,25 @@ void PickedLights_Test::follow(const QString &link)
     emit m_view->findChild<QLabel *>("stCommandMessage")->linkActivated(m.captured(1));
 }
 
-QStringList PickedLights_Test::layers() const
+QStringList PickedLights_Test::layers(int n) const
 {
     QStringList out;
-    for (const Layer &l : m_st->cue(m_cues.first())->layers)
+    for (const Layer &l : m_st->cue(m_cues.at(n))->layers)
         out << QStringLiteral("%1+%2").arg(l.target.groups.count()).arg(l.target.fixtures.count());
     return out;
+}
+
+void PickedLights_Test::use(const QString &item, const QList<quint32> &lights, quint32 group)
+{
+    QMenu menu;
+    QMenu *sub = SelectionMenu::addTo(&menu, m_doc, lights, nullptr, group);
+    QAction *a = sub->findChild<QAction *>(item);
+    if (a == nullptr)
+        for (QAction *cue : sub->findChild<QMenu *>("useInCueRecent")->actions())
+            if (cue->text().contains(item))
+                a = cue;
+    QVERIFY2(a != nullptr && a->isEnabled(), qPrintable(item));
+    a->trigger();
 }
 
 void PickedLights_Test::thePromptNamesThem()
@@ -330,6 +360,187 @@ void PickedLights_Test::whichOfTwoGroups()
     run("delete");
     run("2");
     QCOMPARE(layers(), QStringList("1+0"));
+}
+
+/* Right-click ▸ Use in Cue has the line's words, and its way to just the lights. */
+void PickedLights_Test::useInCueSaysIt()
+{
+    const int before = m_st->undoDepth();
+    use("Verse", m_usts);
+    QCOMPARE(m_said, QString("New layer in Cue 1.0.1 “Verse”: USTs. These 6 lights are that group, so changes to it will follow."));
+    QCOMPARE(m_other, QString("Use Just the 6 Lights"));
+    QCOMPARE(layers(), QStringList({ "1+0", "1+0" }));
+    // The other way is one step, and there is nothing left to switch.
+    m_doOther();
+    QCOMPARE(layers(), QStringList({ "1+0", "0+6" }));
+    QCOMPARE(m_st->undoDepth(), before + 1);
+    QCOMPARE(m_said, QString("New layer in Cue 1.0.1 “Verse”: 6 lights"));
+    QCOMPARE(m_other, QString());
+    m_undo();
+    QCOMPARE(layers(), QStringList("1+0"));
+    QCOMPARE(m_st->undoDepth(), before);
+    m_undo();                               // that was the last of it
+    QCOMPARE(layers(), QStringList("1+0"));
+
+    // Undone, or something else done since: that isn't taken back.
+    use("Verse", m_usts);
+    QCOMPARE(m_said, QString("New layer in Cue 1.0.1 “Verse”: USTs"));
+    QVERIFY(m_st->renameNode(m_cues.last(), "Refrain"));
+    m_doOther();
+    QCOMPARE(m_st->cue(m_cues.last())->name, QString("Refrain"));
+    QCOMPARE(layers(), QStringList({ "1+0", "1+0" }));
+    QVERIFY2(m_said.startsWith("Something has changed since then"), qPrintable(m_said));
+}
+
+void PickedLights_Test::saidOnceBetweenThem()
+{
+    pick(m_usts, PC::PickedOnPlot);
+    QVERIFY(run("colour Blue").contains("changes to it will follow"));
+    use("Verse", m_usts);
+    QCOMPARE(m_said, QString("New layer in Cue 1.0.1 “Verse”: USTs"));
+    QCOMPARE(m_other, QString("Just the 6 Lights"));
+    QVERIFY(m_st->undoShared());
+    QVERIFY(m_st->undoShared());
+    QCOMPARE(run("colour Blue"), QString("✓ colour Blue on USTs · <a href=\"lights:just\">Just the 6 lights</a>"));
+}
+
+void PickedLights_Test::whichGroupIsAskedOnceBetweenThem()
+{
+    FixtureGroup *cyc = new FixtureGroup(m_doc);
+    cyc->setName("Cyc & Sky");
+    m_doc->addFixtureGroup(cyc);
+    for (quint32 id : m_usts)
+        cyc->assignFixture(id);
+    int asked = 0;
+    auto answer = [this, &asked](const QString &button) {
+        QTimer::singleShot(0, this, [&asked, button]() {
+            QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            QVERIFY(box != nullptr);
+            QCOMPARE(box->text(), QString("These 6 lights are 2 groups. Which one?"));
+            ++asked;
+            for (QAbstractButton *b : box->buttons())
+                if (b->text() == button)
+                    return b->click();
+            box->button(QMessageBox::Cancel)->click();
+        });
+    };
+    // Cancel leaves everything as it is, and it is asked again.
+    const int before = m_st->undoDepth();
+    answer("Cancel");
+    use("Verse", m_usts);
+    QCOMPARE(asked, 1);
+    QCOMPARE(m_st->undoDepth(), before);
+    QCOMPARE(m_said, QString());
+    answer("Cyc && Sky");
+    use("Verse", m_usts);
+    QCOMPARE(asked, 2);
+    QCOMPARE(m_st->cue(m_cues.first())->layers.last().target.groups, QList<quint32>({ cyc->id() }));
+    QVERIFY2(m_said.contains(": Cyc & Sky. These 6 lights"), qPrintable(m_said));
+    // Not again, here or in the line, in another cue too.
+    use("Verse", m_usts);
+    QCOMPARE(asked, 2);
+    click(row(ShowTreeView::CueNode, "Chorus"));
+    pick(m_usts, PC::PickedOnPlot);
+    QVERIFY2(run("colour Blue").startsWith("✓ colour Blue on Cyc &amp; Sky"), qPrintable(m_view->commandMessage()));
+    QVERIFY(!m_view->isCommandAsking());
+
+    // Answered in the line, the menu doesn't ask.
+    m_doc->programmer()->lightsAsGroup()->forget();
+    use("Verse", m_booms);
+    click(row(ShowTreeView::CueNode, "Verse"));
+    while (m_st->cue(m_cues.first())->layers.count() > 1)
+        QVERIFY(m_st->removeLayer(m_cues.first(), m_st->cue(m_cues.first())->layers.last().id));
+    pick(m_usts, PC::PickedOnPlot);
+    run("colour Blue");
+    QVERIFY(m_view->isCommandAsking());
+    run("2");
+    use("Verse", m_usts);
+    QCOMPARE(asked, 2);
+    QVERIFY2(m_said.endsWith(": USTs"), qPrintable(m_said));
+}
+
+/* New Cue Layer and Add to Cue Layer, in the cue open in the Workbench. */
+void PickedLights_Test::useInTheOpenCue()
+{
+    ProgrammingManager build(nullptr, m_doc);
+    m_view->setWorkbenchLender([&build]() { return build.lendWorkbench(); },
+                               [&build](Workbench *wb) { build.returnWorkbench(wb); });
+    const auto giveBack = qScopeGuard([this]() {
+        m_view->closeWorkbench();
+        m_view->setWorkbenchLender(nullptr, nullptr);
+    });
+    QVERIFY(m_view->openInWorkbench(m_cues.first()));
+    Workbench *wb = m_view->dockedWorkbench();
+    QVERIFY(wb != nullptr);
+    const int before = m_st->undoDepth();
+    use("useInCueNewLayer", m_usts);
+    QCOMPARE(m_said, QString("New layer in Cue 1.0.1 “Verse”: USTs. These 6 lights are that group, so changes to it will follow."));
+    QCOMPARE(layers(), QStringList({ "1+0", "1+0" }));
+    QCOMPARE(wb->currentLayerName(), QString("USTs"));
+    m_doOther();
+    QCOMPARE(layers(), QStringList({ "1+0", "0+6" }));
+    QCOMPARE(m_st->undoDepth(), before + 1);
+    QCOMPARE(wb->selectedLayer(), 1);           // selected still, ready to edit
+    m_undo();
+    QCOMPARE(layers(), QStringList("1+0"));
+
+    // Added to the layer there: Towers, and USTs or the lights.
+    use("useInCueNewLayer", m_booms);
+    use("useInCueAddToLayer", m_usts);
+    QCOMPARE(layers(), QStringList({ "1+0", "1+2" }));
+    QVERIFY2(m_said.startsWith("Added to cue layer “") && m_said.endsWith("”: USTs"), qPrintable(m_said));
+    QCOMPARE(m_other, QString("Just the 6 Lights"));
+    m_doOther();
+    QCOMPARE(layers(), QStringList({ "1+0", "0+8" }));
+    QCOMPARE(m_st->undoDepth(), before + 2);
+    m_undo();
+    QCOMPARE(layers(), QStringList({ "1+0", "0+2" }));
+
+    // Another cue is open by the time it's clicked: the one it was about.
+    use("useInCueAddToLayer", m_usts);
+    QVERIFY(m_view->openInWorkbench(m_cues.last()));
+    m_doOther();
+    QCOMPARE(layers(), QStringList({ "1+0", "0+8" }));
+    QCOMPARE(layers(1), QStringList());
+    QVERIFY(m_view->openInWorkbench(m_cues.first()));
+    use("useInCueNewLayer", m_usts);
+    QVERIFY(m_view->openInWorkbench(m_cues.last()));
+    m_doOther();
+    QCOMPARE(layers(), QStringList({ "1+0", "0+8", "0+6" }));
+    QCOMPARE(layers(1), QStringList());
+}
+
+/* A group's row in the Fixtures tab: that group was asked for, by name. */
+void PickedLights_Test::aGroupsOwnRowNeedsNoWord()
+{
+    FixtureGroup *cyc = new FixtureGroup(m_doc);
+    cyc->setName("Cyc");
+    m_doc->addFixtureGroup(cyc);
+    for (quint32 id : m_usts)
+        cyc->assignFixture(id);
+    use("Verse", m_usts, cyc->id());            // nothing asked: it would wait here
+    QCOMPARE(m_st->cue(m_cues.first())->layers.last().target.groups, QList<quint32>({ cyc->id() }));
+    QCOMPARE(m_said, QString("New layer in Cue 1.0.1 “Verse”: Cyc"));
+    QCOMPARE(m_other, QString());
+    m_undo();
+    QCOMPARE(layers(), QStringList("1+0"));
+}
+
+void PickedLights_Test::looseLightsNeedNoWord()
+{
+    use("Verse", m_booms);
+    QCOMPARE(layers(), QStringList({ "1+0", "0+2" }));
+    QCOMPARE(m_said, QString("New layer in Cue 1.0.1 “Verse”: 2 lights"));
+    QCOMPARE(m_other, QString());
+    // Two groups and a light: a layer each, by name.
+    QList<quint32> all = m_usts + QList<quint32>({ m_booms.first() });
+    for (const FixtureGroup *g : m_doc->fixtureGroups())
+        if (g->name() == "Towers")
+            all += g->fixtureList();
+    use("Verse", all);
+    QCOMPARE(layers(), QStringList({ "1+0", "0+2", "1+0", "1+0", "0+1" }));
+    QCOMPARE(m_said, QString("New layers in Cue 1.0.1 “Verse”: USTs + Towers + 1 light"));
+    QCOMPARE(m_other, QString());
 }
 
 void PickedLights_Test::escLetsGoLast()

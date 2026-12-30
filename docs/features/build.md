@@ -514,7 +514,9 @@ reads it.
   is exactly both, such as Towers, wins over the two). Whole groups plus a
   few more: **SR Tower + 1 fixture**. Only groups of two or more count;
   when two groups fit equally, the one used most in the show wins, then
-  the name. Part of a group stays plain fixtures.
+  the name. Part of a group stays plain fixtures, and so do lights whose
+  groups have only some of their cells (a bar's white ones): a look on such a
+  group would miss the rest. Pick that group by its own row.
 - **Near misses are offered, never made.** A group but for one or two of
   its fixtures shows a small chip beside the selection — *Front Wash is 6 —
   select all 6?* — and a group plus one stray offers to drop it. On the plot,
@@ -535,6 +537,17 @@ reads it.
     in the Workbench (whole groups as groups). One Undo.
   - **Recent Cues ▸** and **Choose a Cue…** — a new layer in any other cue,
     found by number, name or song. You stay on the page you are on.
+
+  **Lights that are all of a group's** go in as that group, and the line at the
+  top of the window says so: *New layer in Cue 12: USTs. These 6 lights are that
+  group, so changes to it will follow.* If that isn't what you meant, **Use Just
+  the 6 Lights** beside it puts those lights in instead, and one Undo still takes
+  it all back. The reason is said once; after that it is *New layer in Cue 12:
+  USTs* with **Just the 6 Lights**. When two groups have exactly those lights,
+  it asks which one, and remembers it until you quit. The Show Tree's
+  [command line](show-tree.md#lights-picked-on-the-plot) does the same, and
+  what one has said or asked, the other doesn't again. From a fixture group's
+  own row it is that group, with nothing to ask.
 
   The plot's old **New Layer from Selection…**, which makes a layer of the
   *plot*, is now **Move to Plot Layer ▸ New Plot Layer from Selection…**.

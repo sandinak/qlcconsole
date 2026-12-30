@@ -50,6 +50,7 @@
 #include "fixturetreewidget.h"
 #include "selectionshape.h"
 #include "selectionmenu.h"
+#include "groupedits.h"
 #include "cuechooser.h"
 #include "inputoutputmap.h"
 #include "functionparent.h"
@@ -492,6 +493,65 @@ void SelectionSync_Test::selectionMenu()
     QAction *nl = nsub->findChild<QAction *>("useInCueNewLayer");
     QVERIFY(nl != nullptr && !nl->isEnabled());
     QVERIFY(!nl->toolTip().isEmpty());
+}
+
+/* A collection open in Build: a scene on the group they are, or on just those
+   lights, in the same place. */
+void SelectionSync_Test::useInCueSaysItIsTheGroup()
+{
+    addGroup(m_doc, "USTs", { m_fixtures[0], m_fixtures[1], m_fixtures[2] });
+    Collection *c = new Collection(m_doc);
+    c->setName("Look");
+    QVERIFY(m_doc->addFunction(c));
+    for (int i = 5; i < 7; ++i)
+    {
+        Scene *s = new Scene(m_doc);
+        s->addFixture(m_fixtures[i]);
+        QVERIFY(m_doc->addFunction(s));
+        c->addFunction(s->id());
+    }
+    const quint32 cid = c->id();
+    auto scenes = [this, cid]() {
+        QStringList out;
+        for (quint32 id : qobject_cast<Collection *>(m_doc->function(cid))->functions())
+            if (const Scene *s = qobject_cast<Scene *>(m_doc->function(id)))
+                out << QStringLiteral("%1+%2").arg(s->fixtureGroups().count()).arg(s->fixtures().count());
+        return out;
+    };
+    QString said, other;
+    std::function<void()> undo, doOther;
+    GroupEdits::setNotice([&](const QString &t, const std::function<void()> &u, const QString &o,
+                              const std::function<void()> &d) { said = t; undo = u; other = o; doOther = d; });
+    const auto off = qScopeGuard([]() { GroupEdits::setNotice({}); });
+
+    Workbench wb(m_doc);
+    wb.load(cid);
+    wb.selectLayer(0);
+    QMenu menu;
+    QMenu *sub = SelectionMenu::addTo(&menu, m_doc, { m_fixtures[0], m_fixtures[1], m_fixtures[2] }, &wb);
+    QAction *add = sub->findChild<QAction *>("useInCueNewLayer");
+    QCOMPARE(add->toolTip(), QString("One layer on the group “USTs”, selected and ready to edit"));
+    add->trigger();
+    QCOMPARE(scenes(), QStringList({ "0+1", "1+0", "0+1" }));
+    QCOMPARE(said, QString("New layer in Collection “Look”: USTs. These 3 lights are that group, so changes to it will follow."));
+    QCOMPARE(other, QString("Use Just the 3 Lights"));
+    // The Workbench shows something else by the time it's clicked.
+    Scene *elsewhere = new Scene(m_doc);
+    QVERIFY(m_doc->addFunction(elsewhere));
+    wb.load(elsewhere->id());
+    doOther();
+    QCOMPARE(scenes(), QStringList({ "0+1", "0+3", "0+1" }));
+    QCOMPARE(wb.stack()->rootFunction(), elsewhere->id());
+    undo();
+    QCOMPARE(scenes(), QStringList({ "0+1", "0+1" }));
+    // Loose lights: made, with nothing to say.
+    said.clear();
+    wb.load(cid);
+    QMenu again;
+    SelectionMenu::addTo(&again, m_doc, { m_fixtures[0], m_fixtures[1] }, &wb)
+        ->findChild<QAction *>("useInCueNewLayer")->trigger();
+    QCOMPARE(scenes().last(), QString("0+2"));
+    QCOMPARE(said, QString());
 }
 
 /* A show has two hundred cues: a cue that isn't open is found by typing

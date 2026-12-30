@@ -46,6 +46,7 @@
 #include "focussession.h"
 #include "focuscalls.h"
 #include "fixturegroupusage.h"
+#include "lightsasgroup.h"
 #include "focuscallcue.h"
 #include "gamepadrole.h"
 
@@ -109,6 +110,8 @@ ProgrammerController::ProgrammerController(Doc *doc)
     m_parkEffect = new ParkEffect(m_doc);
     m_markEffect = new MarkEffect(m_doc);
     m_followMover = new FollowSpotMover(m_doc);
+    m_lightsAsGroup = new LightsAsGroup(m_doc);
+    connect(m_doc, &Doc::clearing, this, [this]() { m_lightsAsGroup->forget(); });
     /* The scene the follow spot moves is going: let go of it first (the
        MasterTimer thread steps the mover with that scene in hand). */
     connect(m_doc, &Doc::functionRemoved, this, [this](quint32 id) { m_followMover->sceneGone(id); });
@@ -2045,6 +2048,8 @@ ProgrammerController::~ProgrammerController()
         setPadTriggers(PadTriggers::State());
     delete m_followMover;
     m_followMover = nullptr;
+    delete m_lightsAsGroup;
+    m_lightsAsGroup = nullptr;
 }
 
 void ProgrammerController::padRumble(int pulses, int lengthMs, quint32 universe)

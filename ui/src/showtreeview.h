@@ -2188,7 +2188,6 @@ private:
     /** A question that has more answers than y and n. */
     static QString choiceWords(const ShowTreeCommand::Result &r);
     QString m_lightsNamed;              //!< the lights in the prompt, as it says them
-    bool m_saidAsGroup = false;         //!< all of it said once
     QString m_asGroupLine;
     ShowTreeCommand::Context m_asGroupContext;
     quint64 m_asGroupStep = 0;

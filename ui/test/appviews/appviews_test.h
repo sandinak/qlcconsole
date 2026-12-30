@@ -485,6 +485,8 @@ private slots:
     void leavingOperateMidShowKeepsTheShowByDefault();
     /** Q313: the Grand Master follows its fader at once, nothing waits. */
     void theGrandMasterFollowsItsFaderAtOnce();
+    /** Use in Cue ▸: "… USTs", Undo, and Use Just the 6 Lights beside it. */
+    void aNoticeHasAnotherWayBesideUndo();
 
     /** Every stage in File ▸ New from Template: no output, its lights the
      *  app's own definitions at addresses of their own, all in groups, none a

@@ -21,8 +21,10 @@
 #include <QXmlStreamWriter>
 #include <QtTest>
 
+#include "programmercontroller.h"
 #include "showtreecontroller.h"
 #include "selectionshape.h"
+#include "lightsasgroup.h"
 #include "fixturegroup.h"
 #include "qlcpalette.h"
 #include "fixture.h"
@@ -264,6 +266,44 @@ void CommandLights_Test::twoGroupsOfTheSameLights()
     QCOMPARE(layers(3), QStringList("USTs"));
 }
 
+/* A bar with RGB and white cells, in a group for each: the bars themselves
+   are neither, so there's nothing to ask, and the look is on all of them. */
+void CommandLights_Test::aGroupOfSomeOfTheirCellsIsNotThem()
+{
+    auto cells = [this](const QString &name, int from, int to) {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(name);
+        m_doc->addFixtureGroup(g);
+        int x = 0;
+        for (quint32 id : m_booms)
+            for (int h = from; h <= to; ++h)
+                g->assignHead(QLCPoint(x++, 0), GroupHead(id, h));
+        return g;
+    };
+    QCOMPARE(m_doc->fixture(m_booms.first())->heads(), 4);
+    const FixtureGroup *white = cells("Boom White", 3, 3);
+    const FixtureGroup *rgb = cells("Boom RGB", 0, 2);
+    QVERIFY(!SelectionShape::hasWholeLights(m_doc, white));
+    QVERIFY(!SelectionShape::hasWholeLights(m_doc, rgb));
+    QVERIFY(m_doc->programmer()->lightsAsGroup()->groups(m_booms).isEmpty());
+    QCOMPARE(SelectionShape::resolve(m_doc, m_booms).words(m_doc), QString("2 lights"));
+
+    // Nor is a layer on the white cells one on the bars.
+    m_ctx.lights.clear();
+    QVERIFY(go("\"Boom White\" colour Red").ok);
+    m_ctx.lights = m_booms;
+    const Cmd::Result r = go("colour Blue");
+    QVERIFY2(r.ok, qPrintable(r.message + r.question));
+    QVERIFY(r.asGroup.isEmpty());
+    QCOMPARE(layers(1), QStringList({ "Boom White", "2 lights" }));
+    QCOMPARE(looks(1, 0), QStringList("Red"));
+
+    // All their cells, in any order: the bars.
+    const FixtureGroup *all = cells("Booms", 0, 3);
+    QVERIFY(SelectionShape::hasWholeLights(m_doc, all));
+    QCOMPARE(m_doc->programmer()->lightsAsGroup()->group(m_booms), all->id());
+}
+
 void CommandLights_Test::twoGroupsAreNotAsked()
 {
     // n, or another line, leaves it.
@@ -276,6 +316,26 @@ void CommandLights_Test::twoGroupsAreNotAsked()
     QVERIFY(!go("colour Blue").ok);
     QVERIFY(go("usts").ok);             // by its name, however it's typed
     QCOMPARE(layers(1), QStringList("USTs"));
+}
+
+/* Its groups may have the numbers of the last one's. */
+void CommandLights_Test::anotherShowIsAskedAgain()
+{
+    group("Cyc", m_usts);
+    LightsAsGroup *as = m_doc->programmer()->lightsAsGroup();
+    QCOMPARE(as->groups(m_usts).count(), 2);
+    QCOMPARE(as->group(m_usts), FixtureGroup::invalidId());
+    as->mean(m_usts, m_group);
+    // Whatever order they are picked in.
+    QList<quint32> other = m_usts;
+    std::reverse(other.begin(), other.end());
+    QCOMPARE(as->group(other), m_group);
+    // One light fewer is another pick.
+    QCOMPARE(as->group(m_usts.mid(1)), FixtureGroup::invalidId());
+    QVERIFY(!as->whyOnce(6).isEmpty());
+    emit m_doc->clearing();
+    QCOMPARE(as->group(m_usts), FixtureGroup::invalidId());
+    QVERIFY(as->whyOnce(6).isEmpty());      // said in this session still
 }
 
 void CommandLights_Test::namedOneByOne()

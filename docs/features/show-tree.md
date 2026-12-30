@@ -3286,7 +3286,9 @@ the prompt says them after the cue:
   tree does it as well.
 
 It is the same when you type a group light by light: `LM70 1, LM70 2, …` with
-every light of **USTs** in it makes one layer on USTs, not one for each.
+every light of **USTs** in it makes one layer on USTs, not one for each. And it is
+the same from a right-click: **[Use in Cue ▸](build.md#one-selection)** puts the
+lights in as their group, says so, and has **Just the 6 Lights** beside it.
 
 Only while you design: in **Operate** the prompt says the cue alone.
 

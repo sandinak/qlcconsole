@@ -34,10 +34,11 @@ void GroupEdits::setNotice(const Notice &notice)
     s_notice = notice;
 }
 
-void GroupEdits::tell(const QString &text, const std::function<void()> &undo)
+void GroupEdits::tell(const QString &text, const std::function<void()> &undo, const QString &other,
+                      const std::function<void()> &doOther)
 {
     if (s_notice)
-        s_notice(text, undo);
+        s_notice(text, undo, other, doOther);
 }
 
 static QStringList cueNames(Doc *doc, const QList<quint32> &groupIds)
@@ -122,9 +123,9 @@ void GroupEdits::Adding::said() const
     const QPointer<Doc> doc(m_doc);
     const quint32 id = m_group;
     const QByteArray before = m_before;
-    s_notice(cues == 1 ? tr("%1. It is in 1 cue, which changes too").arg(what)
-                       : tr("%1. It is in %2 cues, they change too").arg(what).arg(cues),
-             [doc, id, before, after]() {
+    tell(cues == 1 ? tr("%1. It is in 1 cue, which changes too").arg(what)
+                   : tr("%1. It is in %2 cues, they change too").arg(what).arg(cues),
+         [doc, id, before, after]() {
         FixtureGroup *g = doc.isNull() || doc->mode() != Doc::Design ? nullptr : doc->fixtureGroup(id);
         // Changed again since: that is not this one's to take back.
         if (g == nullptr || ShowTreeController::groupXml(g) != after)

@@ -51,6 +51,7 @@ class HighlightEffect;
 class FocusSession;
 class FocusCalls;
 class FixtureGroupUsage;
+class LightsAsGroup;
 class FocusCallCue;
 class RefineSession;
 class BoardCueEdit;
@@ -124,6 +125,8 @@ public:
      *  selected, or it was changed since). programmerSelectionChanged() says
      *  when it changes, with the lights or without. */
     PickPlace pickPlace() const;
+    /** What was said and asked about lights that are all of a group's. */
+    LightsAsGroup *lightsAsGroup() const { return m_lightsAsGroup; }
     void addToProgrammerSelection(const QList<quint32>& fixtureIds);
     void removeFromProgrammerSelection(const QList<quint32>& fixtureIds);
     void toggleInProgrammerSelection(const QList<quint32>& fixtureIds);
@@ -993,6 +996,7 @@ private:
     QList<quint32> m_programmerSelection;
     QSet<quint32> m_programmerSelectionLookup;
     PickPlace m_pickPlace = PickedElsewhere;
+    LightsAsGroup *m_lightsAsGroup = nullptr;
     QColor m_programmerColor;
     QHash<quint32, QHash<quint32, uchar>> m_programmerValues;
     /** One lazily-created fader per universe, reused across writeChannelLive()

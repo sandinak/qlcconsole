@@ -28,6 +28,7 @@
 
 #include "qlcengine_export.h"
 
+class FixtureGroup;
 class Doc;
 
 /** @addtogroup engine Engine
@@ -45,7 +46,9 @@ class Doc;
  *   together beats the towers), never overlapping; what is left over stays
  *   discrete fixtures ("SR Tower + 1 fixture"). Ties: the group used most
  *   in the show (scenes and Show Tree layers targeting it), then name
- *   order, then id. No whole group inside it: all discrete.
+ *   order, then id. No whole group inside it: all discrete. A group that
+ *   has only some of a light's heads (a bar's white cells) is never the
+ *   lights: a look on it would miss the rest of them.
  * - **Near misses** (hint()): a group minus one or two of its fixtures
  *   (more than half of it picked, nothing else) -- "select all 6?"; on the
  *   plot, a member just outside the rubber band (within a third of the
@@ -76,6 +79,8 @@ public:
     QString words(const Doc *doc) const;
     /** How often group @a groupId is targeted in the show (the tie-break). */
     static int groupUsage(const Doc *doc, quint32 groupId);
+    /** Whether each light in @a group is in it with all its heads. */
+    static bool hasWholeLights(const Doc *doc, const FixtureGroup *group);
 
     /** A near miss, offered (never applied). */
     struct Hint

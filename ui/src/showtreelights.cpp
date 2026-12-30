@@ -30,6 +30,7 @@
 #include "programmercontroller.h"
 #include "operationregistry.h"
 #include "commandterminal.h"
+#include "lightsasgroup.h"
 #include "selectionshape.h"
 #include "commandprompt.h"
 #include "focussession.h"
@@ -129,11 +130,10 @@ QString ShowTreeView::asGroupWords(const QString &line, const ShowTreeCommand::C
     m_asGroupContext = ctx;
     m_asGroupStep = lastStep();
     const QString said = r.message.toHtmlEscaped(), link = QStringLiteral("<a href=\"lights:just\">%1</a>");
-    if (m_saidAsGroup)
+    const QString why = m_doc->programmer()->lightsAsGroup()->whyOnce(r.asGroupLights);
+    if (why.isEmpty())
         return QStringLiteral("%1 · %2").arg(said, link.arg(tr("Just the %1 lights").arg(r.asGroupLights)));
-    m_saidAsGroup = true;
-    return QStringLiteral("%1. %2 %3").arg(said, tr("These %1 lights are that group, so changes to it will follow.").arg(r.asGroupLights),
-                                          link.arg(tr("Use just the %1 lights").arg(r.asGroupLights)));
+    return QStringLiteral("%1. %2 %3").arg(said, why, link.arg(tr("Use just the %1 lights").arg(r.asGroupLights)));
 }
 
 void ShowTreeView::useJustTheLights()

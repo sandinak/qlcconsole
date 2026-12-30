@@ -1179,9 +1179,6 @@ private:
     quint32 layerOnLights(const QList<quint32> &lights, quint32 cue, ShowTree::Target *target = nullptr) const;
     /** @a target in the prompt's words: "USTs", "Towers + 2 lights". */
     QString lightsWords(const ShowTree::Target &target) const;
-    /** Which of several groups of the same lights it is, till the app quits:
-     *  their lights, and the one that was picked. */
-    QHash<QString, quint32> m_groupMeant;
     /** Where the last `cd` or `song` left from: `cd -` goes back there. */
     Dir m_dirBefore;
     bool m_hasDirBefore = false;

@@ -288,6 +288,7 @@ add_library(${module_name} SHARED
     fixtureindex.cpp fixtureindex.h
     programmercontroller.cpp programmercontroller.h
     selectionshape.cpp selectionshape.h
+    lightsasgroup.cpp lightsasgroup.h
     scene.cpp scene.h
     scenevalue.cpp scenevalue.h
     scriptwrapper.h

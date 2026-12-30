@@ -122,6 +122,7 @@
 #define protected public
 #include "readylight.h"
 #include "statecolours.h"
+#include "groupedits.h"
 #include "app.h"
 #include "patchlock.h"
 #include "dmxmonitorwindow.h"
@@ -7895,6 +7896,34 @@ void AppViews_Test::newFromTemplateOpensAtStandardUnlessTeaching()
     QVERIFY(m_app->doc()->teachingSettings()->enabled());
     QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Student);
     m_app->clearDocument();
+}
+
+void AppViews_Test::aNoticeHasAnotherWayBesideUndo()
+{
+    int undone = 0, other = 0;
+    auto say = [&]() {
+        GroupEdits::tell("New layer in Cue 12: USTs", [&undone]() { ++undone; }, "Just the 6 Lights",
+                         [&other]() { ++other; });
+    };
+    say();
+    QCOMPARE(m_app->m_viewNoticeText->text(), QString("New layer in Cue 12: USTs"));
+    QVERIFY(!m_app->m_viewNotice->isHidden());
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Undo"));
+    QCOMPARE(m_app->m_viewNoticeButton2->text(), QString("Just the 6 Lights"));
+    QVERIFY(!m_app->m_viewNoticeButton2->isHidden());
+    m_app->m_viewNoticeButton2->click();
+    QCOMPARE(other, 1);
+    QVERIFY(m_app->m_viewNotice->isHidden());
+    say();
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(undone, 1);
+    QCOMPARE(other, 1);
+    QVERIFY(m_app->m_viewNotice->isHidden());
+    // The next one, with only Undo: the other way is not left there.
+    GroupEdits::tell("“Dim 6” added to “Front”", [&undone]() { ++undone; });
+    QVERIFY(m_app->m_viewNoticeButton2->isHidden());
+    QVERIFY(!m_app->m_viewNoticeButton->isHidden());
+    m_app->hideViewNotice();
 }
 
 void AppViews_Test::everyTemplateOpensSafeAndComplete_data()
