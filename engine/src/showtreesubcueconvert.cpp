@@ -48,6 +48,7 @@
 #include "fixturegroup.h"
 #include "function.h"
 #include "fixture.h"
+#include "chaser.h"
 #include "doc.h"
 
 using namespace ShowTree;
@@ -1167,6 +1168,21 @@ int ShowTreeController::migrateSubCues()
             CueList *L = subsOf(pr, parentId);
             if (P == nullptr || ml == nullptr || L == nullptr || ml->isSubCues())
                 continue;
+            // 0.7 made it and 0.6.1 saved it since: the cue's own look and
+            // every sub-cue are there, only what GO plays isn't said on the
+            // chaser. Its list says so by name or, saved by an 0.7 that
+            // didn't write that and not baked again by 0.6.1, its chaser
+            // still has the cue's own look as step 0.
+            const Chaser *chase = qobject_cast<const Chaser *>(m_doc->function(L->chaser));
+            const bool ownStep = chase != nullptr && P->collection != invalidId()
+                && chase->stepsCount() == L->cues.count() + 1 && chase->steps().first().fid == P->collection;
+            if (!L->firstWithGo || ownStep)
+            {
+                L->firstWithGo = false;
+                m_productions = work;
+                changedAny = true;
+                continue;
+            }
             const QString pNumber = cueNumberAt(*ml, ml->indexOf(parentId));
             if (L->cues.isEmpty())
             {

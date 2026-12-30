@@ -657,7 +657,9 @@ namespace ShowTree
          *  cue keeps when its first sub-cue could not be folded into it on
          *  opening (ShowTreeController::migrateSubCues()): GO plays the
          *  first sub-cue. Saved as Start="Cue" / Start="First"; a <SubCues>
-         *  without Start= is from before 0.7, read as First and migrated. */
+         *  without Start= is from before 0.7, read as First and migrated --
+         *  or 0.7's, saved again by 0.6.1, which drops Start= but keeps the
+         *  " (0.7)" its Name= is saved with: read as Cue. */
         bool firstWithGo = false;
         /** Read without Start= (before 0.7): migrateSubCues() looks at it
          *  once after the show is read. Never saved. */

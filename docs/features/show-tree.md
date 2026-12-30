@@ -4206,6 +4206,13 @@ strobe inside a chorus.
   Advance; `subend stop` / `subend loop`): **Stop**, the default, does
   nothing at Sub GO past the last sub-cue (the footer says *end of 4*);
   **Loop to S1** goes to 4.S1 again. GO still goes to cue 5.
+- **Playing a 0.7 show in 0.6.1** works: every cue and sub-cue plays as it
+  does here. Don't change it there: after any change in 0.6.1's Show Tree,
+  even a name, **GO** into a cue with sub-cues skips the cue's own look and
+  plays its first sub-cue. Opened in 0.7 again, each cue has its own look
+  and all its sub-cues, if this version of 0.7 or a later one saved the show
+  before 0.6.1 did. What 0.6.1 doesn't have (*Loop to S1*, links, fade
+  curves) is gone once it saves.
 - **Shows from before 0.7**, where GO played cue 4 together with 4.S1, play
   the same at every press when opened:
   - a 4.S1 that only stood for cue 4's own look (Make Sub-cue put one
