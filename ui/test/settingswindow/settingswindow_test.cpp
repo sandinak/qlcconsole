@@ -1415,6 +1415,29 @@ void SettingsWindow_Test::everyPageFits()
             }
         }
     }
+    // AI Assist's own settings show only when it is on: a model's name reads
+    // in full in the smallest window. (An address elsewhere: nothing asked.)
+    if (QComboBox *model = dlg.findChild<QComboBox *>(QStringLiteral("aiModel")))
+    {
+        QCheckBox *on = dlg.findChild<QCheckBox *>(QStringLiteral("aiEnabled"));
+        QLineEdit *endpoint = dlg.findChild<QLineEdit *>(QStringLiteral("aiEndpoint"));
+        QVERIFY(on != nullptr && endpoint != nullptr);
+        const QString was = endpoint->text();
+        endpoint->setText(QStringLiteral("http://192.0.2.1:11434"));
+        dlg.showPage(QStringLiteral("ai"));
+        dlg.resize(984, 580);
+        on->setChecked(true);
+        QCoreApplication::processEvents();
+        QVERIFY(model->isVisible());
+        QVERIFY(host->width() <= scroll->viewport()->width());
+        const int need = model->fontMetrics().horizontalAdvance(QStringLiteral("claude-haiku-4-5-20251001-and-more"));
+        QVERIFY2(model->lineEdit()->width() >= need,
+                 qPrintable(QStringLiteral("%1 px for %2").arg(model->lineEdit()->width()).arg(need)));
+        shoot(&dlg, QStringLiteral("ai-on"));
+        on->setChecked(false);
+        endpoint->setText(was);
+        QCoreApplication::processEvents();
+    }
     dlg.showChangedOnly(true);
     shoot(&dlg, QStringLiteral("changed-only"));
 

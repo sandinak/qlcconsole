@@ -37,6 +37,8 @@ private slots:
     void init();
     void cleanup();
     void noModelIsSaidNotSent();
+    void claudeEffort();
+    void modelNamesFit();
 
     // The adapters, on recorded bodies (no network)
     void openAiBody();

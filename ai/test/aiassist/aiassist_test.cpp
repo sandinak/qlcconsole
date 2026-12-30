@@ -32,7 +32,12 @@
 #include <QToolButton>
 #include <QAction>
 #include <QHBoxLayout>
+#include <QFormLayout>
+#include <QAbstractItemView>
+#include <QApplication>
 #include <QCheckBox>
+#include <QProxyStyle>
+#include <QSpinBox>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QPushButton>
@@ -306,6 +311,132 @@ void AiAssist_Test::enable(bool on, const QString &provider)
     s.model = kModel;
     s.save();
     m_ai->settingsChanged();
+}
+
+void AiAssist_Test::claudeEffort()
+{
+    AiSettings s;
+    s.provider = "anthropic";
+    s.model = "claude-opus-5-6";
+    auto body = [&s]() {
+        return QJsonDocument::fromJson(AiProvider::create(s, "k")->chatBody("sys", {}, {})).object();
+    };
+    // Nothing picked: the model's own, and nothing sent.
+    QCOMPARE(s.effortInUse(), QStringLiteral("medium"));
+    QVERIFY(!body().contains("output_config"));
+    QCOMPARE(body().value("max_tokens").toInt(), 16000);
+    // Picked: sent, with room for the thinking.
+    s.effort = "max";
+    QCOMPARE(body().value("output_config").toObject().value("effort").toString(), QStringLiteral("max"));
+    QCOMPARE(body().value("max_tokens").toInt(), 64000);
+    // Never one the model would refuse.
+    s.model = "claude-haiku-4-5-20251001";
+    QVERIFY(!body().contains("output_config"));
+    QVERIFY(s.effortInUse().isEmpty());
+    s.model = "claude-opus-4-6";
+    s.effort = "xhigh";
+    QVERIFY(!body().contains("output_config"));
+    QCOMPARE(s.effortInUse(), QStringLiteral("high"));
+    // Nor to anything that isn't Claude.
+    s.provider = "openai-compatible";
+    s.effort = "high";
+    QVERIFY(!body().contains("output_config"));
+
+    // A model newer than this build: its levels from Anthropic's own list.
+    QVERIFY(AiSettings::effortLevels("claude-new-9").isEmpty());
+    AiSettings::learnEffortLevels("{\"data\":[{\"id\":\"claude-new-9\",\"capabilities\":{\"effort\":{"
+                                  "\"supported\":true,\"max\":{\"supported\":false},\"high\":{\"supported\":true},"
+                                  "\"low\":{\"supported\":true}}}}]}");
+    QCOMPARE(AiSettings::effortLevels("claude-new-9"), QStringList({ "low", "high" }));
+    QVERIFY(AiSettings::defaultEffort("claude-new-9").isEmpty());
+
+    // The page.
+    m_keys.insert("anthropic", "k");
+    s = AiSettings();
+    s.enabled = true;
+    s.provider = "anthropic";
+    s.endpoint = AiSettings::defaultEndpoint("anthropic");
+    s.model = "claude-opus-5-6";
+    s.save();
+    m_ai->settingsChanged();
+    AiSettingsPage page;
+    QComboBox *effort = page.findChild<QComboBox *>("aiEffort");
+    QComboBox *model = page.findChild<QComboBox *>("aiModel");
+    QComboBox *provider = page.findChild<QComboBox *>("aiProvider");
+    QSpinBox *timeout = page.findChild<QSpinBox *>("aiTimeout");
+    QVERIFY(effort && model && provider && timeout);
+    QVERIFY(!effort->isHidden());
+    QCOMPARE(effort->count(), 5);
+    QVERIFY2(effort->currentText().startsWith("Medium"), qPrintable(effort->currentText()));
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        page.resize(620, 560);
+        page.show();
+        QTest::qWait(50);
+        QPixmap shot(page.size() * 2);
+        shot.setDevicePixelRatio(2);
+        page.render(&shot);
+        shot.save(shots + "/settings-claude.png");
+        page.hide();
+    }
+    effort->setCurrentIndex(effort->findData("max"));
+    QCOMPARE(timeout->value(), 600);            // time to think, too
+    page.apply();
+    QCOMPARE(AiSettings::load().effort, QStringLiteral("max"));
+    effort->setCurrentIndex(effort->findData("low"));
+    QCOMPARE(timeout->value(), 60);
+    timeout->setValue(400);                     // set by hand: kept
+    effort->setCurrentIndex(effort->findData("high"));
+    effort->setCurrentIndex(effort->findData("low"));
+    QCOMPARE(timeout->value(), 400);
+    // A model without the level, and back.
+    model->setEditText("claude-haiku-4-5-20251001");
+    QVERIFY(effort->isHidden());
+    model->setEditText("claude-opus-5");
+    QCOMPARE(effort->currentData().toString(), QStringLiteral("low"));
+    QVERIFY2(effort->itemText(2).contains("own"), qPrintable(effort->itemText(2)));
+    provider->setCurrentIndex(provider->findData("ollama"));
+    QVERIFY(effort->isHidden());
+    page.apply();
+    QVERIFY(AiSettings::load().effortInUse().isEmpty());
+}
+
+namespace
+{
+/** A form as macOS lays it out: fields stay the width they were made. */
+class MacFormStyle : public QProxyStyle
+{
+public:
+    int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget,
+                  QStyleHintReturn *data) const override
+    {
+        return hint == SH_FormLayoutFieldGrowthPolicy ? int(QFormLayout::FieldsStayAtSizeHint)
+                                                      : QProxyStyle::styleHint(hint, option, widget, data);
+    }
+};
+}
+
+void AiAssist_Test::modelNamesFit()
+{
+    const QString longest = "claude-sonnet-4-5-20250929-longer";
+    enable();
+    m_server->queueJson("/api/tags", QString("{\"models\":[{\"name\":\"a\"},{\"name\":\"%1\"}]}").arg(longest).toUtf8());
+    MacFormStyle mac;
+    AiSettingsPage page;
+    // The form asks its page's style.
+    page.setStyle(&mac);
+    page.resize(page.minimumSizeHint().width(), 700);
+    page.show();
+    QComboBox *model = page.findChild<QComboBox *>("aiModel");
+    QTRY_COMPARE_WITH_TIMEOUT(model->count(), 2, 5000);
+    const int need = model->fontMetrics().horizontalAdvance(longest);
+    QVERIFY2(model->lineEdit()->width() >= need,
+             qPrintable(QString("%1 px for %2 (page %3)").arg(model->lineEdit()->width()).arg(need).arg(page.width())));
+    model->showPopup();
+    QTRY_VERIFY(model->view()->isVisible());
+    QVERIFY2(model->view()->viewport()->width() >= need, qPrintable(QString::number(model->view()->viewport()->width())));
+    model->hidePopup();
 }
 
 void AiAssist_Test::noModelIsSaidNotSent()
@@ -664,11 +795,41 @@ void AiAssist_Test::settingsPage()
     QVERIFY(note->text().contains("leave this computer"));
     endpoint->setText("http://my.server:9000");
     provider->setCurrentIndex(provider->findData("ollama"));
-    QCOMPARE(endpoint->text(), QStringLiteral("http://my.server:9000"));      // typed: kept
+    QCOMPARE(endpoint->text(), AiSettings::defaultEndpoint("ollama"));        // its own, never the last one's
+
+    // An address and a model typed for Ollama aren't Claude's: Claude brings
+    // its own, and Ollama's come back with it.
+    QComboBox *model = page.findChild<QComboBox *>("aiModel");
+    endpoint->setText("http://my.server:9000");
+    model->setEditText("llama3");
+    provider->setCurrentIndex(provider->findData("openai-compatible"));
+    QCOMPARE(endpoint->text(), AiSettings::defaultEndpoint("openai-compatible"));
+    QVERIFY(model->currentText().isEmpty());
+    AiSettings::remember("anthropic", QString(), QString());
+    provider->setCurrentIndex(provider->findData("anthropic"));
+    QCOMPARE(endpoint->text(), QStringLiteral("https://api.anthropic.com"));
+    QCOMPARE(model->currentText(), AiSettings::defaultModel("anthropic"));
+    provider->setCurrentIndex(provider->findData("ollama"));
+    QCOMPARE(endpoint->text(), QStringLiteral("http://my.server:9000"));
+    QCOMPARE(model->currentText(), QStringLiteral("llama3"));
     QVERIFY(note->text().contains("another computer"));
     page.apply();
     QCOMPARE(AiSettings::load().endpoint, QStringLiteral("http://my.server:9000"));
     QVERIFY(AiSettings::load().enabled);
+
+    // Back to defaults: none is remembered.
+    page.restoreDefaults();
+    QCOMPARE(AiSettings::load(), AiSettings());
+    QCOMPARE(AiSettings::endpointFor("ollama"), AiSettings::defaultEndpoint("ollama"));
+
+    // Saved by a build that kept the last one's address: put right.
+    {
+        QSettings old;
+        old.remove("ai/providers");
+        old.setValue("ai/provider", "anthropic");
+        old.setValue("ai/endpoint", "http://localhost:11500");
+    }
+    QCOMPARE(AiSettings::load().endpoint, QStringLiteral("https://api.anthropic.com"));
 }
 
 /****************************************************************************
@@ -1063,6 +1224,7 @@ void AiAssist_Test::claudeWithoutAKey()
         QTest::qWait(50);
         page.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + "/settings-model-missing.png");
     }
+    AiSettings::remember("anthropic", QString(), QString());    // what enable() saved
     provider->setCurrentIndex(provider->findData("anthropic"));
     QCOMPARE(model->currentText(), QStringLiteral("claude-opus-5-6"));
     QVERIFY(steps->text().contains("platform.claude.com/keys"));

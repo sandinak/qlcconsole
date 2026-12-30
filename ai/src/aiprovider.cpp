@@ -304,9 +304,12 @@ QByteArray AiAnthropicProvider::chatBody(const QString &system, const QList<AiMe
     // Room to think as well as answer: thinking counts, and can't be off.
     QJsonObject body {
         { QStringLiteral("model"), m_settings.model },
-        { QStringLiteral("max_tokens"), 16000 },
+        { QStringLiteral("max_tokens"), AiSettings::effortMaxTokens(m_settings.effortInUse()) },
         { QStringLiteral("messages"), msgs },
     };
+    const QString effort = m_settings.effortToSend();
+    if (!effort.isEmpty())
+        body.insert(QStringLiteral("output_config"), QJsonObject { { QStringLiteral("effort"), effort } });
     if (!system.isEmpty())
         body.insert(QStringLiteral("system"), system);
     if (!toolList.isEmpty())
