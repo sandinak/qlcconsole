@@ -101,7 +101,7 @@ a universe is not duplicated.
 | ⌫ / Delete | Take the selection off the plot: fixtures back to the Inventory (still in the show), a structure or target asks first; one ⌘Z undoes it |
 | F2 | Rename the selected item (its row in Plot layers) |
 | ⌘F | To Plot layers' search |
-| Esc | Out of an assembly first; then let go of the selection |
+| Esc | Out of an assembly first; then let go of the selection, lights picked in another view included |
 | ⌘Z | Undo the last move, paste or edit |
 | ⇧⌘Z | Redo what the Fixtures tab made or renamed (a duplicate, a new group, a group's name) after ⌘Z |
 | ] / [ | Turn the selection 15° clockwise / anticlockwise |

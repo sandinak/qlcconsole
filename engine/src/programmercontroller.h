@@ -106,8 +106,24 @@ public:
      * Programmer selection
      *********************************************************************/
 public:
+    /** Where the lights selected were picked. The Show Tree's command line
+     *  names the ones picked away from the tree after the cue it is on
+     *  ("1.2.1 · USTs>"); a layer picked in the tree is its path. */
+    enum PickPlace
+    {
+        PickedElsewhere,    //!< A board, a menu, another tab
+        PickedInTree,       //!< A layer row of the Show Tree
+        PickedOnPlot,       //!< The Lighting Studio's plot: a click or a lasso
+        PickedInRigView     //!< The Rig Overview or a structure's editor
+    };
     QList<quint32> programmerSelection() const;
-    void setProgrammerSelection(const QList<quint32>& fixtureIds);
+    /** Select @a fixtureIds, picked at @a place. The same lights again keep
+     *  the place they had unless a place is given. */
+    void setProgrammerSelection(const QList<quint32>& fixtureIds, PickPlace place = PickedElsewhere);
+    /** Where programmerSelection() was picked (PickedElsewhere: nothing is
+     *  selected, or it was changed since). programmerSelectionChanged() says
+     *  when it changes, with the lights or without. */
+    PickPlace pickPlace() const;
     void addToProgrammerSelection(const QList<quint32>& fixtureIds);
     void removeFromProgrammerSelection(const QList<quint32>& fixtureIds);
     void toggleInProgrammerSelection(const QList<quint32>& fixtureIds);
@@ -972,6 +988,7 @@ private:
 
     QList<quint32> m_programmerSelection;
     QSet<quint32> m_programmerSelectionLookup;
+    PickPlace m_pickPlace = PickedElsewhere;
     QColor m_programmerColor;
     QHash<quint32, QHash<quint32, uchar>> m_programmerValues;
     /** One lazily-created fader per universe, reused across writeChannelLive()

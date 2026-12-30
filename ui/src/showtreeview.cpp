@@ -6449,7 +6449,7 @@ void ShowTreeView::selectLayersLights()
                 break;
             }
         }
-    pc->setProgrammerSelection(fixtures);
+    pc->setProgrammerSelection(fixtures, ProgrammerController::PickedInTree);
 }
 
 void ShowTreeView::listWentToStart(quint32 chaserId)

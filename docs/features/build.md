@@ -492,13 +492,22 @@ sheet, the plot, a list — and they are what the next command works on.
 qlcconsole has one fixture selection, the programmer's, and everything
 reads it.
 
-- **Picking anywhere picks for the Workbench.** A click or rubber band on
+- **Picking anywhere picks for the Workbench.** A click or a lasso on
   the Lighting Studio plot, a click in the Rig Overview or a structure's
-  editor, a fixture row in the Fixture Manager (a group row picks its
-  fixtures), a target row here, a Fixtures & Groups row, a VC button or the
-  command line: that is the selection, and the Workbench shows those
-  fixtures' channels whichever tab is in front. The plot and every Studio
-  view ring it; the status bar names it.
+  editor, a layer in the Show Tree, a fixture row in the Fixture Manager (a
+  group row picks its fixtures), a target row here, a Fixtures & Groups row,
+  a VC button or the command line: that is the selection, and the Workbench
+  shows those fixtures' channels whichever tab is in front. The status bar
+  names it.
+- **What is picked shows on the plot and in the Rig Overview**, the same in
+  both while you design: a **white outline** round each light and its group's
+  name once, **T-Spots · 8**. Where the group stands apart, each part says how
+  much of it is there (**AT-W-ALL · 3 of 6**). A few loose lights are named
+  one by one; a mixed pick has one name for all of it (**USTs + 2 lights**,
+  or **40 lights**). On the plot, a blue count that hides picked lights has a
+  white ring and says how many of its lights they are, **3/4**. The outline is
+  only on the screen: it never changes the light, and there is none in
+  Operate.
 - **Whole groups are named as groups.** Pick every fixture of Front Wash
   and the selection *is* Front Wash: the status bar says **Front Wash (6)**,
   not "6 fixtures". Both towers: **SL Tower + SR Tower (12)** (a group that
@@ -509,7 +518,7 @@ reads it.
 - **Near misses are offered, never made.** A group but for one or two of
   its fixtures shows a small chip beside the selection — *Front Wash is 6 —
   select all 6?* — and a group plus one stray offers to drop it. On the plot,
-  a group member just outside the rubber band you dragged (within a third
+  a group member just outside the lasso you dragged (within a third
   of the group's spacing) is outlined in blue and offered the same way.
   Click the chip or press **Tab** to take it; **Esc**, ✕ or simply picking
   something else leaves the selection exactly as it is.

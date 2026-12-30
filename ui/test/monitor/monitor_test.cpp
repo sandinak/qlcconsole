@@ -16582,21 +16582,27 @@ void Monitor_Test::focusLightsAndRingsTheHeadInTheRigOverview()
             QVERIFY2(ov->drewOnGpu(), "the GPU fell back to the CPU");
         if (!shots.isEmpty())
             img.save(QString("%1/rig-overview-%2.png").arg(shots).arg(gpu ? "gpu" : "cpu"));
-        /* The ring: the Studio's highlight green on the head's body. The
-           light: near-white pixels in the haze, from the only head lit. */
+        /* The ring: the white outline of a picked light (PickMark), against
+           the same picture without it. The light: near-white pixels in the
+           haze, from the only head lit. */
+        ov->setHighlight({});
+        const QImage bare = ov->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+        ov->setHighlight({ a->id() });
+        const QRectF head = ov->pickedBody(a->id()).boundingRect().adjusted(-8, -8, 8, 8);
         int ring = 0, white = 0;
         for (int y = 0; y < img.height(); ++y)
             for (int x = 0; x < img.width(); ++x)
             {
                 const QColor q = img.pixelColor(x, y);
-                if (q.green() > q.red() + 50 && q.green() > q.blue() + 30)
+                if (head.contains(QPointF(x, y)) && qMin(q.red(), qMin(q.green(), q.blue())) > 200
+                    && q != bare.pixelColor(x, y))
                     ++ring;
                 if (q.red() > 170 && q.green() > 170 && q.blue() > 170
                     && qMax(q.red(), qMax(q.green(), q.blue())) - qMin(q.red(), qMin(q.green(), q.blue())) < 40)
                     ++white;
             }
         qInfo() << (gpu ? "gpu" : "cpu") << "ring px" << ring << "white px" << white;
-        QVERIFY2(ring > 150, qPrintable(QString("%1: the focused head is not ringed").arg(gpu ? "GPU" : "CPU")));
+        QVERIFY2(ring > 60, qPrintable(QString("%1: the focused head is not ringed").arg(gpu ? "GPU" : "CPU")));
         QVERIFY2(white > 200, qPrintable(QString("%1: the focused head is not lit").arg(gpu ? "GPU" : "CPU")));
     }
     if (!shots.isEmpty())

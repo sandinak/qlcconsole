@@ -185,6 +185,7 @@ add_library(${module_name}
     monitor/rhiraster.cpp monitor/rhiraster.h
     monitor/fixturevisualtraits.cpp monitor/fixturevisualtraits.h
     monitor/lanternpixels.cpp monitor/lanternpixels.h
+    monitor/pickmark.cpp monitor/pickmark.h
     monitor/pixelpathdecor.cpp monitor/pixelpathdecor.h
     monitor/freestringhandles.cpp monitor/freestringhandles.h
     monitor/monitorgraphicsview_freestring.cpp
