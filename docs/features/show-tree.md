@@ -1572,7 +1572,8 @@ Block cue), and every cue that includes one of those.
 **Next cue plays on** are on its **Edit** tab. **GO** (the default): the next
 cue waits for you. **Auto-follow after N s**: the next cue plays by itself
 N seconds after this one has faded in, as a chaser step does (0: at once).
-The tree marks an auto-follow **↧ N s** in its flags column. A new cue
+The tree marks an auto-follow **↧ N s** in its flags column. On the last
+cue that plays there is nothing to follow, so it stays up (0.7). A new cue
 takes the **fades** of the cue it follows (not its follow). Typed: `fade 3`,
 `fade in 1 out 3`, `hold 4` or `follow 4`, `follow go`.
 

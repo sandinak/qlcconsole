@@ -159,6 +159,17 @@ quint32 EffectEnds_Test::go()
     return st->runningCue(m_list);
 }
 
+quint32 EffectEnds_Test::run(int command)
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl::Request r;
+    r.command = ShowControl::Command(command);
+    r.chaser = st->cueList(m_list)->chaser;
+    m_doc->showControl()->run(r, ShowControl::RouteKey);
+    m_show->wait(200);
+    return st->runningCue(m_list);
+}
+
 QLCPalette *EffectEnds_Test::breathe(int runs, double low, double high, double rate)
 {
     QLCPalette *p = new QLCPalette(QLCPalette::Effect, m_doc);
@@ -251,6 +262,58 @@ void EffectEnds_Test::aLayersOwnFadeNeverLeavesItLit()
     m_show->wait(2400);
     now = frames();
     QCOMPARE(now.last().strip, 0);
+}
+
+/*****************************************************************************
+ * The last cue's own time
+ *****************************************************************************/
+
+void EffectEnds_Test::theLastCueStaysUpWithAnAutoFollow_data()
+{
+    QTest::addColumn<bool>("skipped");
+    QTest::newRow("the list's last cue") << false;
+    QTest::newRow("the cue after it skipped") << true;
+}
+
+/* The review of 0.7 (2026-12-29): the time over with no next cue, the list
+   ended -- the stage dark by itself, and the next GO its first cue. */
+void EffectEnds_Test::theLastCueStaysUpWithAnAutoFollow()
+{
+    QFETCH(bool, skipped);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 first = st->addCue(m_list, -1, "First"), last = st->addCue(m_list, 0, "Last");
+    layer(first, 0, m_full);
+    layer(last, 1, m_full);
+    quint32 after = Function::invalidId();
+    if (skipped)
+    {
+        after = st->addCue(m_list, 1, "Skipped");
+        layer(after, 0, m_full);
+        QVERIFY(st->setCuesSkipped({ after }, true));
+    }
+    ShowTree::Cue c = *st->cue(last);
+    c.hold = 600;
+    QVERIFY(st->setCue(c));
+
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(go(), first);
+    QCOMPARE(go(), last);
+    m_show->wait(1500);
+    QCOMPARE(st->runningCue(m_list), last);
+    QCOMPARE(frames().last().b, 255);
+
+    if (!skipped)
+    {
+        // Nowhere to go: a GO leaves it as it is, as on any last cue.
+        QCOMPARE(run(ShowControl::Go), last);
+        QCOMPARE(frames().last().b, 255);
+        return;
+    }
+    // Back in, once its time is long over: only a GO plays it.
+    QVERIFY(st->setCuesSkipped({ after }, false));
+    m_show->wait(1000);
+    QCOMPARE(st->runningCue(m_list), last);
+    QCOMPARE(run(ShowControl::Go), after);
 }
 
 /*****************************************************************************

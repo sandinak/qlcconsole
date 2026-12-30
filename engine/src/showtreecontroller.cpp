@@ -7284,6 +7284,7 @@ void ShowTreeController::bake()
 
             if (chaser == nullptr)
                 continue;
+            chaser->setHoldsAtEnd(true);
             if (!list.isSubCues() && steps.count() == list.cues.count())
                 for (int i = 0; i < steps.count(); ++i)
                 {

@@ -55,7 +55,8 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
   the next never plays cue 1 by surprise. **Stop** stops
   the list there, as on any cue: the next GO brings that cue back. Back, a cue loaded or
   asked for by number, a cue with **Then ▸ Go to cue** and a list that
-  loops go as ever.
+  loops go as ever. A last cue with an **Auto-follow** time stays up too:
+  it has nothing to go on to, so the list no longer ends dark by itself.
 - Editing a list while it runs — a cue deleted, recorded or pasted before
   the one on stage — leaves the cue on stage where it is; the next GO
   plays the cue after it. A cue LOADed on standby stays the one loaded.

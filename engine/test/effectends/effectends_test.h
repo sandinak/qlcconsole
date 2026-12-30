@@ -50,6 +50,11 @@ private slots:
     void aLayersOwnFadeNeverLeavesItLit_data();
     void aLayersOwnFadeNeverLeavesItLit();
 
+    /** The last cue that plays has an auto-follow time: with nothing to
+     *  follow it, it stays up, and a GO goes to a cue that turns up. */
+    void theLastCueStaysUpWithAnAutoFollow_data();
+    void theLastCueStaysUpWithAnAutoFollow();
+
 private:
     /** The two pars' dimmers (channel 1 of each), and the strip's red. */
     struct Level { int a; int b; int strip; };
@@ -57,6 +62,8 @@ private:
     QList<Level> frames();
     /** GO, and the cue it lands on. */
     quint32 go();
+    /** The list's @p command, by the way in that holds a GO with nowhere to go. */
+    quint32 run(int command);
     /** A breathing effect: @p runs 0 loops, 1 runs once. */
     QLCPalette *breathe(int runs, double low, double high, double rate);
     /** A layer of cue @p cue on @p par (0 or 1; -1 both) with @p look. */
