@@ -177,9 +177,12 @@ public:
 
     /** Where an output leg goes, in words: "Art-Net → CS1 (172.18.2.211) ·
      *  port 1 · universe 0:0:0". @p cache: visibleTargets() per line, for a
-     *  caller describing many legs at once. */
+     *  caller describing many legs at once. @p names: the names in it alone
+     *  (the node with its address, the interface), for a search -- "port 1"
+     *  and this computer's own address name nothing. */
     QString outputLegText(OutputPatch *op,
-                          QHash<QString, QList<TargetChoice> > *cache = nullptr) const;
+                          QHash<QString, QList<TargetChoice> > *cache = nullptr,
+                          QStringList *names = nullptr) const;
     /** Every output leg of @p universe in those words, empty if unpatched. */
     QStringList outputText(quint32 universe) const;
 

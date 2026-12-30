@@ -82,10 +82,18 @@ bool UniversePatcher::supportsTargets(const QString &pluginName) const
 }
 
 QString UniversePatcher::outputLegText(OutputPatch *op,
-                                       QHash<QString, QList<TargetChoice> > *cache) const
+                                       QHash<QString, QList<TargetChoice> > *cache,
+                                       QStringList *names) const
 {
     if (op == NULL)
         return QString();
+    /* The interface as a person knows it: its alias, else "en5" of
+       "en5 (172.18.2.126)"; an address alone is no name. */
+    auto nameInterface = [names](const QString &shown) {
+        const QString name = shown.section(QStringLiteral(" ("), 0, 0).trimmed();
+        if (names != nullptr && NetworkRoute::isAddressIdentity(name) == false)
+            *names << name;
+    };
     InputOutputMap *iomap = m_doc->inputOutputMap();
     QHash<QString, QList<TargetChoice> > local;
     QHash<QString, QList<TargetChoice> > &targetsByLine = cache != nullptr ? *cache : local;
@@ -120,6 +128,8 @@ QString UniversePatcher::outputLegText(OutputPatch *op,
             if (t.ports.contains(pa))
                 number = t.numbers.value(t.ports.indexOf(pa));
         }
+        if (names != nullptr)
+            *names << where;
         if (pp.contains(QStringLiteral("outputUni")))
             where += QStringLiteral(" · ") + portWhereText(number, pa);
         /* "WLED → 172.18.2.50 + 1 backup": the lanterns mirroring it. */
@@ -143,8 +153,9 @@ QString UniversePatcher::outputLegText(OutputPatch *op,
         {
             const QString lname = op->plugin()->outputs().value(int(op->output()));
             const QString lalias = iomap->lineAlias(plugin, lname);
-            where += tr(" · via %1").arg(lalias.isEmpty() ? NetworkRoute::describeLine(lname)
-                                                          : lalias);
+            const QString via = lalias.isEmpty() ? NetworkRoute::describeLine(lname) : lalias;
+            where += tr(" · via %1").arg(via);
+            nameInterface(via);
         }
     }
     else if (NetworkRoute::isAddressIdentity(op->outputName())
@@ -181,8 +192,9 @@ QString UniversePatcher::outputLegText(OutputPatch *op,
         else if (iomap != NULL)
         {
             const QString lalias = iomap->lineAlias(plugin, op->outputName());
-            where += tr(" · via %1").arg(lalias.isEmpty() ? NetworkRoute::describeLine(op->outputName())
-                                                          : lalias);
+            const QString via = lalias.isEmpty() ? NetworkRoute::describeLine(op->outputName()) : lalias;
+            where += tr(" · via %1").arg(via);
+            nameInterface(via);
         }
     }
     else
