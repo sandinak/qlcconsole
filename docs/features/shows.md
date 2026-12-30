@@ -147,7 +147,7 @@ Show Review lists it (**FILE-08**).
   land on an incompatible track); **delete** — Delete (from the show only;
   Build ▸ Scenes deletes the function itself).
 - **Play / stop** — the play chip, or Space: see the transport bar below.
-- **Undo** — ⌘Z.
+- **Undo** — ⌘Z. It brings back a deleted timeline (**Delete show…**) too.
 - **In Operate the timeline is locked** — the show is running for real, so
   clips, markers and tracks take no edits: the pointer over a clip or a
   marker is the no-entry sign, and a drag, a drop, a marker's double-click,

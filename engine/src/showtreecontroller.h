@@ -2122,6 +2122,9 @@ public:
      *  the same as planning every cue (ShowTreePlay_Test::
      *  incrementalBakeMatchesAFullBake). */
     void bake();
+    /** Bake once, when this event is over (back in Design, if it is not now):
+     *  a deleted light put back is in its cues again. */
+    void bakeForRig();
     /** How many cues the last bake() planned afresh (the rest kept their
      *  plans): for tests and the perf guard. */
     int lastBakePlanned() const { return m_lastBakePlanned; }

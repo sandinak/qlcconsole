@@ -128,6 +128,89 @@ void ShowManager_Test::cleanup()
     m_doc = nullptr;
 }
 
+/* The question Delete show… asks, answered Yes. */
+static void deleteTheShow(ShowManager *manager, QString *asked = nullptr)
+{
+    QTimer::singleShot(0, [asked]() {
+        QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        QVERIFY(box != nullptr && box->button(QMessageBox::Yes) != nullptr);
+        if (asked != nullptr)
+            *asked = box->text();
+        box->button(QMessageBox::Yes)->click();
+    });
+    manager->slotDeleteShow();
+}
+
+static Show *secondTimeline(Doc *doc, quint32 scene)
+{
+    Show *second = new Show(doc);
+    second->setName("Zugabe");
+    doc->addFunction(second);
+    Track *t = new Track();
+    t->setName("Encore");
+    second->addTrack(t);
+    ShowFunction *sf = t->createShowFunction(scene);
+    sf->setStartTime(500);
+    sf->setDuration(4000);
+    return second;
+}
+
+void ShowManager_Test::deletingTheSecondTimelineShowsTheFirst()
+{
+    const quint32 second = secondTimeline(m_doc, m_sceneB)->id();
+    m_manager->updateShowsCombo();
+    m_manager->m_showsCombo->setCurrentIndex(m_manager->m_showsCombo->findData(second));
+    QCOMPARE(m_manager->m_show->id(), second);
+
+    QString asked;
+    deleteTheShow(m_manager, &asked);
+    QVERIFY2(asked.contains("Zugabe") && asked.contains("Undo brings it back"), qPrintable(asked));
+    QVERIFY(m_doc->function(second) == nullptr);
+    QCOMPARE(m_manager->m_showsCombo->count(), 1);
+    QVERIFY2(m_manager->m_show == m_show, "the page has no timeline, though one is left");
+    QCOMPARE(m_manager->m_selectedShowIndex, 0);
+
+    // Alive: a drop lands on its track.
+    m_manager->slotFunctionDropped(m_sceneB, 5000, m_show->tracks().first());
+    QCOMPARE(m_show->tracks().first()->showFunctions().size(), 2);
+}
+
+void ShowManager_Test::undoBringsADeletedTimelineBack()
+{
+    const quint32 second = secondTimeline(m_doc, m_sceneB)->id();
+    m_manager->updateShowsCombo();
+
+    // The one shown, and the other.
+    for (quint32 id : { second, m_show->id() })
+    {
+        m_manager->m_showsCombo->setCurrentIndex(m_manager->m_showsCombo->findData(id));
+        QCOMPARE(m_manager->m_show->id(), id);
+        const QString track = m_manager->m_show->tracks().first()->name();
+        deleteTheShow(m_manager);
+        QVERIFY(m_doc->function(id) == nullptr);
+        QVERIFY(m_manager->m_undoAction->isEnabled());
+
+        m_manager->slotUndo();
+        Show *back = qobject_cast<Show *>(m_doc->function(id));
+        QVERIFY(back != nullptr);
+        QCOMPARE(m_manager->m_show, back);
+        QCOMPARE(m_manager->m_showsCombo->currentData().toUInt(), id);
+        QCOMPARE(back->tracks().size(), 1);
+        QCOMPARE(back->tracks().first()->name(), track);
+        QCOMPARE(back->tracks().first()->showFunctions().size(), 1);
+        QVERIFY(!m_manager->m_undoAction->isEnabled());
+    }
+    m_show = qobject_cast<Show *>(m_manager->m_show);
+
+    // The last one: the page is empty, and Undo still brings it back.
+    deleteTheShow(m_manager);
+    deleteTheShow(m_manager);
+    QCOMPARE(m_manager->m_showsCombo->count(), 0);
+    QVERIFY(m_manager->m_show == nullptr);
+    m_manager->slotUndo();
+    QVERIFY(m_manager->m_show != nullptr);
+}
+
 void ShowManager_Test::undoTakesBackADrop()
 {
     Track *t = m_show->tracks().first();

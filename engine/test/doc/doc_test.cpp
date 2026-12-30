@@ -43,6 +43,11 @@
 #include "efx.h"
 #include "bus.h"
 #include "inputoutputmap.h"
+#include "deletedrig.h"
+#include "powerdistribution.h"
+#include "programmercontroller.h"
+#include "showtreecontroller.h"
+#include "universe.h"
 #include "doc.h"
 
 #include "doc_test.h"
@@ -767,6 +772,220 @@ void Doc_Test::aGroupNumberASceneNamesIsNotGivenAgain()
     FixtureGroup *g = new FixtureGroup(m_doc);
     QVERIFY(m_doc->addFixtureGroup(g));
     QCOMPARE(g->id(), quint32(2));
+}
+
+/* The same for a light: a cue that named the deleted one would light the next
+   light added in its place. */
+void Doc_Test::aDeletedFixturesNumberIsNotGivenAgain()
+{
+    auto add = [this]() {
+        Fixture *f = new Fixture(m_doc);
+        f->setChannels(1);
+        f->setPatched(false);
+        m_doc->addFixture(f);
+        return f->id();
+    };
+    auto saved = [this]() {
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        m_doc->saveXML(&w);
+        return xml;
+    };
+    QCOMPARE(add(), quint32(0));
+    QCOMPARE(add(), quint32(1));
+    QCOMPARE(add(), quint32(2));
+    QVERIFY(!saved().contains("NextFixture="));     // saved as before
+
+    QVERIFY(m_doc->deleteFixture(2));
+    QCOMPARE(add(), quint32(3));
+    QVERIFY(m_doc->deleteFixture(3));
+    QVERIFY(m_doc->deleteFixture(0));
+
+    saveAndLoad(m_doc, m_doc);
+    QCOMPARE(m_doc->fixtures().size(), 1);
+    QCOMPARE(add(), quint32(4));
+    saveAndLoad(m_doc, m_doc);                      // and saved on
+    QCOMPARE(add(), quint32(5));
+
+    // An undo puts a deleted light back under its own number.
+    Fixture *back = new Fixture(m_doc);
+    back->setChannels(1);
+    back->setPatched(false);
+    QVERIFY(m_doc->addFixture(back, 2));
+
+    // A new show starts again.
+    m_doc->clearContents();
+    QCOMPARE(add(), quint32(0));
+}
+
+/* A show saved before the deleted numbers were kept: a cue's layer that still
+   names a light that has gone keeps its number back. */
+void Doc_Test::aFixtureNumberACueNamesIsNotGivenAgain()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 pid = st->addProduction(QStringLiteral("Show"));
+    const quint32 cue = st->addCue(st->addCueList(pid, QStringLiteral("Main")), -1, QString());
+    ShowTree::Target gone;
+    gone.fixtures << 0 << 1;
+    QVERIFY(st->addLayer(cue, gone) != ShowTree::invalidId());
+
+    Fixture *f = new Fixture(m_doc);
+    f->setChannels(1);
+    f->setPatched(false);
+    QVERIFY(m_doc->addFixture(f));
+    QCOMPARE(f->id(), quint32(2));
+}
+
+/* Undo of a delete on Fixtures: everything the show held about the light and
+   the group is there again, as it was. */
+void Doc_Test::deletedFixturesAndGroupsComeBackWhole()
+{
+    auto light = [this](quint32 address, const QString &name) {
+        Fixture *f = new Fixture(m_doc);
+        f->setChannels(4);
+        f->setAddress(address);
+        f->setName(name);
+        m_doc->addFixture(f);
+        return f->id();
+    };
+    const quint32 a = light(0, "Tower 1"), b = light(10, "Tower 2"), c = light(20, "Front");
+    auto group = [this](const QString &name, const QList<quint32> &ids) {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(name);
+        g->setSize(QSize(4, 2));
+        m_doc->addFixtureGroup(g);
+        for (int i = 0; i < ids.size(); ++i)
+            g->assignHead(QLCPoint(i * 2, i % 2), GroupHead(ids.at(i), 0));
+        return g;
+    };
+    FixtureGroup *towers = group("Towers", { a, b });
+    FixtureGroup *all = group("All", { c, a });
+    all->setFollows({ towers->id() });
+    ChannelsGroup *cg = new ChannelsGroup(m_doc);
+    cg->setName("Dimmers");
+    cg->addChannel(a, 0);
+    cg->addChannel(c, 0);
+    m_doc->addChannelsGroup(cg);
+
+    Scene *scene = new Scene(m_doc);
+    scene->addFixture(b);           // on its own list, with no value
+    scene->setValue(a, 0, 200);
+    scene->setValue(c, 1, 90);
+    scene->setValue(a, 2, 30);
+    scene->addFixtureGroup(towers->id());
+    m_doc->addFunction(scene);
+    EFX *efx = new EFX(m_doc);
+    for (quint32 id : { c, a, b })
+    {
+        EFXFixture *ef = new EFXFixture(efx);
+        ef->setHead(GroupHead(id, 0));
+        ef->setStartOffset(int(id) * 30);
+        QVERIFY(efx->addFixture(ef));
+    }
+    m_doc->addFunction(efx);
+    Scene *bound = new Scene(m_doc);
+    bound->setValue(a, 0, 0);
+    m_doc->addFunction(bound);
+    Sequence *seq = new Sequence(m_doc);
+    seq->setBoundSceneID(bound->id());
+    ChaserStep step(bound->id());
+    step.values << SceneValue(a, 0, 11);
+    seq->addStep(step);
+    m_doc->addFunction(seq);
+
+    MonitorProperties *props = m_doc->monitorProperties();
+    props->setFixturePosition(a, 0, 0, QVector3D(1500, 2500, 0));
+    FixtureRigProps rig = props->fixtureRigProps(a);
+    rig.panZeroDir = 90.0f;
+    rig.panOffsetDeg = 4.0f;
+    props->setFixtureRigProps(a, rig);
+    m_doc->programmer()->parkFixtures({ a });
+
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 pid = st->addProduction(QStringLiteral("Show"));
+    const quint32 cue = st->addCue(st->addCueList(pid, QStringLiteral("Main")), -1, QString());
+    ShowTree::Target on;
+    on.groups << towers->id();
+    QVERIFY(st->addLayer(cue, on) != ShowTree::invalidId());
+
+    auto saved = [this]() {
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        w.setAutoFormatting(true);
+        m_doc->saveXML(&w);
+        // The numbers kept back, and when the journal was written, aside.
+        static const QRegularExpression marks(QStringLiteral(" Next(Fixture|FixtureGroup)=\"\\d+\""));
+        return QString::fromUtf8(xml).remove(marks).split('\n');
+    };
+    const QStringList before = saved();
+
+    const DeletedRig gone = DeletedRig::take(m_doc, { a, b }, { towers->id() });
+    QVERIFY(m_doc->fixture(a) == NULL && m_doc->fixture(b) == NULL);
+    QCOMPARE(m_doc->fixtures().size(), 1);
+    QCOMPARE(m_doc->fixtureGroups().size(), 1);
+    QCOMPARE(all->headList().size(), 1);
+    QCOMPARE(scene->values().size(), 1);
+    QCOMPARE(gone.fixtureIds(), QList<quint32>({ a, b }));
+
+    QCOMPARE(gone.putBack(m_doc), QStringList());
+    QCOMPARE(m_doc->fixture(a)->name(), QString("Tower 1"));
+    QCOMPARE(m_doc->fixture(a)->address(), quint32(0));
+    QCOMPARE(m_doc->fixtureForAddress(12), b);
+    const QStringList after = saved();
+    for (int i = 0; i < qMin(before.size(), after.size()); ++i)
+        QCOMPARE(after.at(i), before.at(i));
+    QCOMPARE(after.size(), before.size());
+    QCOMPARE(m_doc->programmer()->parkedValues(a).size(), 4);
+}
+
+/* What was done in between stays: another light on the address, another in the
+   group's place. */
+void Doc_Test::deletedFixturesComeBackAroundWhatChanged()
+{
+    auto light = [this](quint32 address, const QString &name) {
+        Fixture *f = new Fixture(m_doc);
+        f->setChannels(2);
+        f->setAddress(address);
+        f->setName(name);
+        m_doc->addFixture(f);
+        return f->id();
+    };
+    const quint32 a = light(0, "A"), b = light(5, "B");
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setSize(QSize(3, 1));
+    m_doc->addFixtureGroup(g);
+    g->assignHead(QLCPoint(0, 0), GroupHead(a, 0));
+    Scene *scene = new Scene(m_doc);
+    scene->setValue(a, 0, 100);
+    m_doc->addFunction(scene);
+
+    // What it was lighting goes dark with it.
+    {
+        const QList<Universe *> us = m_doc->inputOutputMap()->claimUniverses();
+        us.at(0)->write(0, 77);
+        us.at(0)->write(5, 88);
+        m_doc->inputOutputMap()->releaseUniverses();
+    }
+    const DeletedRig gone = DeletedRig::take(m_doc, { a }, QList<quint32>());
+    {
+        const QList<Universe *> us = m_doc->inputOutputMap()->claimUniverses();
+        const uchar was = uchar(us.at(0)->preGMValue(0)), other = uchar(us.at(0)->preGMValue(5));
+        m_doc->inputOutputMap()->releaseUniverses();
+        QCOMPARE(int(was), 0);
+        QCOMPARE(int(other), 88);
+    }
+    const quint32 c = light(0, "C");
+    QVERIFY(c > b);
+    g->assignHead(QLCPoint(0, 0), GroupHead(c, 0));
+    scene->setValue(c, 0, 50);
+
+    QCOMPARE(gone.putBack(m_doc), QStringList({ "A" }));    // said: it has no address
+    QVERIFY(!m_doc->fixture(a)->isPatched());
+    QCOMPARE(m_doc->fixtureForAddress(0), c);
+    QCOMPARE(g->head(QLCPoint(0, 0)), GroupHead(c, 0));
+    QCOMPARE(g->fixtureList().size(), 2);
+    QCOMPARE(int(scene->value(a, 0)), 100);
+    QCOMPARE(int(scene->value(c, 0)), 50);
 }
 
 void Doc_Test::removeFixtureGroup()

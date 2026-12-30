@@ -1032,6 +1032,10 @@ public:
     void mountInFountain(quint32 fid, quint32 baseId);
     /** Do @p change to the rig as one undo step. */
     void withRigUndo(const std::function<void()> &change);
+    /** The same where a function will not do (RigStep): what happens until
+     *  closeRigStep() is one step, the editors it opens too. */
+    QByteArray openRigStep();
+    void closeRigStep(const QByteArray &before);
     /** Run @p change; whatever steps it records are undone together. */
     void asOneUndo(const std::function<void()> &change);
     /** Lock Stage Group “name” for the outermost one @p gid is in. */
@@ -1336,8 +1340,9 @@ public:
     void addUndoKeys(QWidget *w);
     /** Undo the last fixture move (Cmd/Ctrl+Z). */
     void undoLastMove();
-    /** Redo the last step undone, when it can be (Cmd/Ctrl+Shift+Z): only
-     *  steps recorded with a way forward (pushUndoCallback(undo, redo)). */
+    /** Redo the last step undone, when it can be (Cmd/Ctrl+Shift+Z): a step
+     *  recorded with a way forward (pushUndoCallback(undo, redo)), and every
+     *  change to the rig itself (rigStep()). */
     void redoLast();
     /** True while fixtureMoved() is for a fixture the person did not place:
      *  an undo putting it back, a truss carrying it. */
@@ -1365,6 +1370,10 @@ public:
      *  makes or takes fixtures: it runs in Design only (in Operate Ctrl+Z
      *  leaves it on the history). */
     void pushUndoCallback(const std::function<void()> &undo, const std::function<void()> &redo);
+    /** The same for a step another history has too: @p done says whether it
+     *  stands. Taken back (or done again) there, it is passed over here. */
+    void pushUndoCallback(const std::function<void()> &undo, const std::function<void()> &redo,
+                          const std::function<bool()> &done);
     /** Forget every step, undone ones too: the show they were made in has
      *  gone (Doc::cleared), and its ids mean other things in the next. */
     void clearUndoHistory();
@@ -1779,6 +1788,7 @@ private:
     bool m_drawOrderQueued = false;
     bool m_drawnByList = false;     ///< the z values are applyDrawOrder()'s
     int  m_rigUndoDepth = 0;        ///< withRigUndo() inside withRigUndo(): one step
+    bool m_rigStepOpen = false;     ///< openRigStep() took a picture: rigStep() entries are in it
     PlatformItem *newPlatformItem(class StagePlatform *p);
     /** A stage piece being dragged: the rig before it, and how far the
      *  piece's line was from the pointer when it was taken hold of. */
@@ -1984,7 +1994,8 @@ private:
         QList<quint32> pastedGroupIds;      ///< fixture groups
         QByteArray rigBefore;                       ///< type == RigEdit
         std::function<void()> callback;             ///< type == Callback
-        std::function<void()> redo;                 ///< type == Callback, optional
+        std::function<void()> redo;                 ///< does it again after the undo, optional
+        std::function<bool()> done;                 ///< type == Callback, optional: whether it stands
         bool designOnly = false;                    ///< undo/redo only in Design
         bool beforeLock = false;                    ///< made before the show's patch was locked
         StructureDuplicate::Undo dupUndo;           ///< type == DuplicateSetup
@@ -2008,6 +2019,9 @@ private:
     void pushUndo(UndoEntry e);
     /** Put back what one entry recorded. */
     void undoOne(const UndoEntry &entry);
+    /** Whether a rig snapshot (m_rigSnapshotter) holds all @p entry changed:
+     *  undone, it can be done again by putting the snapshot back. */
+    static bool rigStep(const UndoEntry &entry);
 
     /** Set by mouseDoubleClickEvent; suppresses the viewClicked emission on
      *  the paired mouseReleaseEvent so it doesn't immediately close the editor

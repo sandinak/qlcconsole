@@ -326,6 +326,13 @@ void ShowTreeController::followGroupLights(quint32 groupId)
         m_groupBakeTimer->start();
 }
 
+void ShowTreeController::bakeForRig()
+{
+    m_groupBakeDue = true;
+    if (m_doc->mode() == Doc::Design)
+        m_groupBakeTimer->start();
+}
+
 void ShowTreeController::bakeForGroups()
 {
     if (!m_groupBakeDue || m_doc->mode() != Doc::Design || m_doc->loadStatus() == Doc::Loading)

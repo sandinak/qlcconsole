@@ -77,6 +77,7 @@
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QShortcut>
+#include <QScopeGuard>
 #include <QSharedPointer>
 #include <QMimeData>
 #include <QDataStream>
@@ -154,6 +155,7 @@
 #include "lightmap.h"
 #include "lengthinputdialog.h"
 #include "rigeditsession.h"
+#include "deletedrig.h"
 #include "nolightzone.h"
 #include "performersdialog.h"
 #include "stagepiecedialog.h"
@@ -2300,6 +2302,24 @@ void Monitor::pushUndoCallback(const std::function<void()> &undo, const std::fun
 {
     if (m_graphicsView != nullptr)
         m_graphicsView->pushUndoCallback(undo, redo);
+}
+
+void Monitor::pushUndoCallback(const std::function<void()> &undo, const std::function<void()> &redo,
+                               const std::function<bool()> &done)
+{
+    if (m_graphicsView != nullptr)
+        m_graphicsView->pushUndoCallback(undo, redo, done);
+}
+
+void Monitor::refreshFixturesOnPlot()
+{
+    if (m_graphicsView == nullptr)
+        return;
+    QScopedValueRollback<bool> restoring(m_restoringRig, true);
+    fillGraphicsView(true);
+    m_graphicsView->refreshAllItems();
+    m_graphicsView->refreshFixtureBindings();
+    m_graphicsView->refreshFixtureCountBadges();
 }
 
 /*****************************************************************************
@@ -5040,6 +5060,7 @@ void Monitor::slotRemoveFixture()
     Q_ASSERT(m_graphicsView != NULL);
 
     hideFixtureItemEditor();
+    RigEditSession edit(this);
     if (m_graphicsView->removeFixture() == true)
         m_doc->setModified();
 }
@@ -5048,6 +5069,7 @@ void Monitor::slotSetBackground()
 {
     Q_ASSERT(m_graphicsView != NULL);
 
+    RigEditSession edit(this);
     MonitorBackgroundSelection mbgs(this, m_doc);
 
     if (mbgs.exec() == QDialog::Accepted)
@@ -5074,12 +5096,18 @@ void Monitor::slotSetBackgroundColor()
     if (!c.isValid())
         return;
 
+    RigEditSession edit(this);
     m_props->setCommonBackgroundColor(c);
     m_graphicsView->setBackgroundColor(c);
     m_doc->setModified();
 }
 
 void Monitor::slotRemoveSelected()
+{
+    removeSelection();
+}
+
+void Monitor::removeSelectedFeatures()
 {
     Q_ASSERT(m_graphicsView != NULL);
 
@@ -5115,14 +5143,8 @@ void Monitor::slotRemoveSelected()
                     + standIds.size() + towerIds.size() + targetIds.size() + imageIds.size()
                     + sceneryIds.size();
 
-    // Nothing structural selected → fall back to fixture remove (unchanged).
     if (nFeat == 0)
-    {
-        hideFixtureItemEditor();
-        if (m_graphicsView->removeFixture())
-            m_doc->setModified();
         return;
-    }
 
     // Exactly one feature → reuse the graceful per-feature slot (name + attached-
     // fixture handling). Targets/images have no attached fixtures.
@@ -5135,18 +5157,8 @@ void Monitor::slotRemoveSelected()
         else if (!towerIds.isEmpty())  slotTowerRemoveRequested(towerIds.first());
         else if (!imageIds.isEmpty())  slotImageRemoveRequested(imageIds.first());
         else if (!sceneryIds.isEmpty()) slotSceneryRemoveRequested(sceneryIds.first());
-        else if (!targetIds.isEmpty())
-        {
-            const quint32 tid = targetIds.first();
-            StageTarget *tg = m_props->stageTarget(tid);
-            if (confirmFeatureDelete(tr("Target"), tg ? tg->name() : QString(),
-                                     QList<quint32>()) != DeleteCancel)
-            {
-                m_props->removeStageTarget(tid);
-                m_graphicsView->updateTargets();
-                m_doc->setModified();
-            }
-        }
+        else if (!targetIds.isEmpty())      // it names the scenes aiming at it
+            m_graphicsView->requestDeleteItem(QStringLiteral("target"), targetIds.first());
         return;
     }
 
@@ -5159,7 +5171,8 @@ void Monitor::slotRemoveSelected()
     fids = QSet<quint32>(fids.begin(), fids.end()).values();   // de-dup
 
     const FeatureDeleteChoice choice = confirmFeatureDelete(
-        tr("%n selected feature(s)", "", nFeat), QString(), fids);
+        tr("%n selected feature(s)", "", nFeat), QString(), fids,
+        TargetItem::usersText(m_doc, targetIds));
     if (choice == DeleteCancel)
         return;
     if (choice == DeleteWithFixtures)
@@ -5188,46 +5201,47 @@ void Monitor::slotRemoveSelected()
 
 bool Monitor::removeSelectionWithUndo()
 {
-    if (m_graphicsView == nullptr || m_doc->mode() != Doc::Design)
+    return m_doc->mode() == Doc::Design && removeSelection();
+}
+
+bool Monitor::removeSelection()
+{
+    if (m_graphicsView == nullptr)
         return false;
     const QList<QGraphicsItem *> sel = m_graphicsView->scene()->selectedItems();
     if (sel.isEmpty())
         return false;
     QList<quint32> fixtures;
-    bool features = false;
     for (QGraphicsItem *gi : sel)
-    {
         if (auto *mfi = dynamic_cast<MonitorFixtureItem *>(gi))
-        {
             if (!gi->data(ItemLock::LayerLockedKey).toBool())
                 fixtures << mfi->fixtureID();
-        }
-        else
-            features = true;
-    }
+    // A structure, or something a layer lock holds (it says so).
+    const bool features = fixtures.size() < sel.size();
     const QByteArray before = rigSnapshot();
-    /* The structures as Remove Selected takes them (it asks, naming the
-       fixtures on them); then each fixture still on the plot. */
-    if (features)
     {
-        slotRemoveSelected();
-        if (rigSnapshot() == before)
-            return false;       // cancelled (or all held by a layer lock)
-    }
-    else
+        RigStep step(m_graphicsView);
+        /* The structures first (it asks, naming the fixtures on them); then
+           each fixture still on the plot. */
+        if (features)
+        {
+            removeSelectedFeatures();
+            if (rigSnapshot() == before)
+                return false;       // cancelled (or all held by a layer lock)
+        }
         hideFixtureItemEditor();
-    for (quint32 fid : fixtures)
-        if (m_graphicsView->fixtureItemForId(fid) != nullptr)
-            m_graphicsView->removeFixture(fid);
-    if (!fixtures.isEmpty())
-    {
-        m_props->recomputeStandMounts();
-        m_graphicsView->refreshFixtureBindings();
-        if (m_layersPanel) m_layersPanel->reload();
-        m_doc->setModified();
-        emit m_graphicsView->mapStructureChanged();
+        for (quint32 fid : fixtures)
+            if (m_graphicsView->fixtureItemForId(fid) != nullptr)
+                m_graphicsView->removeFixture(fid);
+        if (!fixtures.isEmpty())
+        {
+            m_props->recomputeStandMounts();
+            m_graphicsView->refreshFixtureBindings();
+            if (m_layersPanel) m_layersPanel->reload();
+            m_doc->setModified();
+            emit m_graphicsView->mapStructureChanged();
+        }
     }
-    pushRigUndo(before);
     return rigSnapshot() != before;
 }
 
@@ -7554,7 +7568,7 @@ QList<quint32> Monitor::fixturesOnFeature(FeatureKind kind, quint32 id) const
 }
 
 Monitor::FeatureDeleteChoice Monitor::confirmFeatureDelete(
-    const QString &kind, const QString &name, const QList<quint32> &fids)
+    const QString &kind, const QString &name, const QList<quint32> &fids, const QString &also)
 {
     QMessageBox box(this);
     box.setIcon(QMessageBox::Question);
@@ -7579,6 +7593,7 @@ Monitor::FeatureDeleteChoice Monitor::confirmFeatureDelete(
         goBtn = box.addButton(tr("Delete"), QMessageBox::AcceptRole);
     }
     QPushButton *cancelBtn = box.addButton(QMessageBox::Cancel);
+    msg += also + QStringLiteral("\n\n") + tr("Undo puts it back as it was.");
     box.setText(msg);
     box.setDefaultButton(goBtn);
     box.exec();
@@ -7597,6 +7612,7 @@ void Monitor::slotTrussRemoveRequested(quint32 tid)
     const FeatureDeleteChoice choice = confirmFeatureDelete(tr("Truss"), t->name(), fids);
     if (choice == DeleteCancel)
         return;
+    RigStep step(m_graphicsView);
     if (choice == DeleteWithFixtures)
     {
         foreach (quint32 fid, fids) m_graphicsView->removeFixture(fid);
@@ -7663,6 +7679,7 @@ quint32 Monitor::createBarOnTruss(quint32 parentId, float offset)
 
 void Monitor::slotAddBarToTruss(quint32 parentId, float offset)
 {
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     const quint32 barId = createBarOnTruss(parentId, offset);
     if (barId == Truss::invalidId())
         return;
@@ -7680,6 +7697,7 @@ void Monitor::slotAddBarToPipe(quint32 parentPipeId)
     if (parent == NULL || !parent->isVertical())
         return;
 
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     Pipe *bar = m_props->addPipe();
     bar->setName(tr("%1 Crossbar").arg(parent->name()));
     bar->setOrientation(Pipe::Horizontal);
@@ -7713,6 +7731,7 @@ void Monitor::slotPlatformRemoveRequested(quint32 pid)
     const FeatureDeleteChoice choice = confirmFeatureDelete(tr("Platform"), p->name(), fids);
     if (choice == DeleteCancel)
         return;
+    RigStep step(m_graphicsView);
     if (choice == DeleteWithFixtures)
     {
         foreach (quint32 fid, fids) m_graphicsView->removeFixture(fid);
@@ -7734,6 +7753,7 @@ void Monitor::slotPipeRemoveRequested(quint32 pid)
     const FeatureDeleteChoice choice = confirmFeatureDelete(tr("Boom"), b->name(), fids);
     if (choice == DeleteCancel)
         return;
+    RigStep step(m_graphicsView);
     if (choice == DeleteWithFixtures)
     {
         foreach (quint32 fid, fids) m_graphicsView->removeFixture(fid);
@@ -7759,8 +7779,10 @@ void Monitor::slotHangerRemoveRequested(quint32 hid)
                    "unmounted.").arg(fx ? fx->name() : tr("A fixture"), h->name()),
                 QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
             return;
-        m_graphicsView->unmountFixture(hung);
     }
+    RigStep step(m_graphicsView);
+    if (hung != UINT_MAX)
+        m_graphicsView->unmountFixture(hung);
     m_props->removeHanger(hid);
     m_graphicsView->updateHangers();
     m_graphicsView->refreshFixtureBindings();
@@ -7770,6 +7792,7 @@ void Monitor::slotHangerRemoveRequested(quint32 hid)
 
 void Monitor::studioAddHanger(int kind, quint32 id, StructureStudioView *view, float offset)
 {
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     Hanger *h = nullptr;
     if (kind == 2 && m_props->truss(id) != nullptr)
     {
@@ -7982,6 +8005,7 @@ void Monitor::slotStandRemoveRequested(quint32 sid)
                                                             QList<quint32>());
     if (choice == DeleteCancel)
         return;
+    RigStep step(m_graphicsView);
     m_props->removeStand(sid);
     m_props->recomputeStandMounts();
     m_graphicsView->updatePlatforms();
@@ -8000,6 +8024,7 @@ void Monitor::slotSceneryRemoveRequested(quint32 sid)
                                                             QList<quint32>());
     if (choice == DeleteCancel)
         return;
+    RigStep step(m_graphicsView);
     m_props->removeScenery(sid);
     m_graphicsView->updatePlatforms();
     if (m_layersPanel) m_layersPanel->reload();
@@ -8015,6 +8040,7 @@ void Monitor::slotTowerRemoveRequested(quint32 tid)
     const FeatureDeleteChoice choice = confirmFeatureDelete(tr("Tower"), tw->name(), fids);
     if (choice == DeleteCancel)
         return;
+    RigStep step(m_graphicsView);
     if (choice == DeleteWithFixtures)
     {
         foreach (quint32 fid, fids) m_graphicsView->removeFixture(fid);
@@ -8038,6 +8064,7 @@ void Monitor::slotAddImage()
         return;
     }
 
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     const quint32 id = m_props->addImage(file);
     MonitorProperties::MonitorImage img = m_props->image(id);
     img.layerId = layer;
@@ -8304,6 +8331,7 @@ void Monitor::slotFixturesDropped(const QList<quint32> &fixtureIds, QPointF scen
     // Same placement as Add > Fixture, but at the drop point. Several at once
     // fan out sideways so they don't land in a single stack; the release logic
     // below then mounts each one on whatever truss/riser/tower it landed on.
+    RigStep step(m_graphicsView);       // however many, one undo step
     const QPointF base = m_graphicsView->pixelsToRealPosition(scenePos.x(), scenePos.y());
     int n = 0;
     bool asked = false;
@@ -8825,6 +8853,7 @@ void Monitor::slotAddNetworkNode()
         return;
     }
 
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     NetworkTopology *nt = m_doc->networkTopology();
     NetworkNode node;
     const int gi = modelCb->currentData().toInt();
@@ -8923,6 +8952,7 @@ void Monitor::slotNetworkNodeRemoveRequested(quint32 nodeIndex)
             tr("Delete network node '%1'?").arg(nt->nodes().at(int(nodeIndex)).name),
             QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
         return;
+    RigStep step(m_graphicsView);
     // Index-based, like PowerDistribution's sources() -- safe because every
     // mutation here is immediately followed by a full rebuild (updateNetworkNodes()),
     // so no later index reference outlives this removal.
@@ -8941,6 +8971,7 @@ void Monitor::slotImageRemoveRequested(quint32 id)
             (img.numberLine ? tr("Remove number line '%1'?") : tr("Remove image '%1'?")).arg(img.name),
             QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
         return;
+    RigStep step(m_graphicsView);
     m_props->removeImage(id);
     m_graphicsView->updateImages();
     if (m_layersPanel) m_layersPanel->reload();
@@ -8982,16 +9013,6 @@ quint32 Monitor::newHere()
     m_pendingAddScenePos = QPointF();
     if (tid == StageTarget::invalidId())
         return tid;
-    // One undo step: the target and its Aim palette go together.
-    pushUndoCallback([this, tid]() {
-        foreach (QLCPalette *p, m_doc->palettes())
-            if (p != nullptr && p->stageTargetId() == tid)
-                m_doc->deletePalette(p->id());
-        m_props->removeStageTarget(tid);
-        m_graphicsView->updateTargets();
-        if (m_layersPanel) m_layersPanel->reload();
-        m_doc->setModified();
-    });
     // Selected, and its name open in Plot layers (as F2 does).
     m_graphicsView->selectMapItem(QStringLiteral("target"), tid);
     renameSelected();
@@ -9010,6 +9031,12 @@ quint32 Monitor::addTarget(bool line, bool edit)
     {
         return StageTarget::invalidId();
     }
+    /* The target, what its editor made of it and its Aim palette: one step of
+       their own (the rig's picture has no palettes), not the editor's too. */
+    const QByteArray before = rigSnapshot();
+    m_graphicsView->openRigStep();
+    auto closeStep = qScopeGuard([this]() { m_graphicsView->closeRigStep(QByteArray()); });
+    quint32 madePalette = QLCPalette::invalidId();
     StageTarget *t = m_props->addStageTarget();
     if (line)
     {
@@ -9073,9 +9100,40 @@ quint32 Monitor::addTarget(bool line, bool edit)
         // Aim carries no values of its own: the target IS the value, and each
         // fixture solves its own pan/tilt from where it sits on the rig.
         pal->setStageTargetId(tid);
-        m_doc->addPalette(pal);
+        if (m_doc->addPalette(pal))
+            madePalette = pal->id();
         m_doc->setModified();
     }
+    closeStep.dismiss();
+    m_graphicsView->closeRigStep(QByteArray());
+    struct Added
+    {
+        QByteArray after, palette;
+    };
+    QSharedPointer<Added> added(new Added);
+    pushUndoCallback([this, before, madePalette, added]() {
+        added->after = rigSnapshot();
+        added->palette.clear();
+        /* Its Aim palette goes with it, unless a scene or a cue took it up
+           since: then only the target goes, and doing it again gives the
+           palette its target back. */
+        QLCPalette *pal = m_doc->palette(madePalette);
+        if (pal != nullptr && m_doc->programmer()->paletteUsage(madePalette).isEmpty())
+        {
+            QXmlStreamWriter w(&added->palette);
+            pal->saveXML(&w);
+            m_doc->deletePalette(madePalette);
+        }
+        restoreRig(before);
+    }, [this, madePalette, added]() {
+        restoreRig(added->after);
+        QXmlStreamReader r(added->palette);
+        if (added->palette.isEmpty() || !r.readNextStartElement())
+            return;
+        QLCPalette *pal = new QLCPalette(QLCPalette::Aim);
+        if (!pal->loadXML(r) || !m_doc->addPalette(pal, madePalette))
+            delete pal;
+    });
     return tid;
 }
 
@@ -9086,6 +9144,7 @@ void Monitor::slotAddPerson()
     {
         return;
     }
+    RigStep step(m_graphicsView);       // one undo step
     StageTarget *t = m_props->addStageTarget();
     t->setKind(StageTarget::Kind::Person);
     t->setPersonHeight(StageTarget::defaultPersonHeight());   // drawn this tall, aimed at its chest
@@ -9654,6 +9713,7 @@ void Monitor::slotAddPipe()
     {
         return;
     }
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     Pipe *b = m_props->addPipe();
     b->setName(tr("Boom %1").arg(b->id() + 1));
 
@@ -9679,6 +9739,7 @@ void Monitor::slotAddStand()
     {
         return;
     }
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     Stand *s = m_props->addStand();
     s->setName(tr("Stand %1").arg(s->id() + 1));
     QPointF mm = m_graphicsView->pixelsToRealPosition(
@@ -9902,6 +9963,7 @@ void Monitor::slotAddScenery(int kind)
     {
         return;
     }
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     const double mpu = double(m_props->gridUnitMetres());   // grid cells to metres
     const double stageW = double(m_props->gridSize().x()) * mpu;
     const double stageD = double(m_props->gridSize().z()) * mpu;
@@ -10096,6 +10158,8 @@ void Monitor::slotAddFountain()
     {
         return;
     }
+    const QByteArray before = rigSnapshot();
+    quint32 flame = Fixture::invalidId();
     const quint32 gid = m_props->nextGroupId();
     const int n = gid;
     m_props->createGroup(gid, tr("Fountain %1").arg(n), layer, 0);
@@ -10151,6 +10215,7 @@ void Monitor::slotAddFountain()
             fx->setPatched(false);
             if (m_doc->addFixture(fx))
             {
+                flame = fx->id();
                 const QPointF at(centre.x(), double(back) + double(D - innerInset) * 0.5);
                 m_props->setFixturePosition(fx->id(), 0, 0,
                                             QVector3D(float(at.x() * 1000.0), float(at.y() * 1000.0), 0.0f));
@@ -10175,6 +10240,27 @@ void Monitor::slotAddFountain()
     m_graphicsView->updatePlatforms();
     if (m_layersPanel) m_layersPanel->reload();
     m_doc->setModified();
+
+    // One undo step; the flame is a fixture of its own, so not in the picture.
+    if (flame == Fixture::invalidId())
+    {
+        pushRigUndo(before);
+        return;
+    }
+    struct Added
+    {
+        QByteArray after;
+        DeletedRig flame;
+    };
+    QSharedPointer<Added> added(new Added);
+    pushUndoCallback([this, before, flame, added]() {
+        added->after = rigSnapshot();
+        added->flame = DeletedRig::take(m_doc, { flame }, QList<quint32>());
+        restoreRig(before);
+    }, [this, added]() {
+        added->flame.putBack(m_doc);
+        restoreRig(added->after);
+    });
 }
 
 void Monitor::slotEditScenery(quint32 sid)
@@ -10491,6 +10577,7 @@ void Monitor::slotAddTower()
     {
         return;
     }
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     Tower *t = m_props->addTower();
     t->setName(tr("Tower %1").arg(t->id() + 1));
     t->addShelf(0.6f);   // a couple of default shelves
@@ -10818,6 +10905,7 @@ void Monitor::slotAddElectric()
     {
         return;
     }
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     Pipe *b = m_props->addPipe();
     b->setName(tr("Electric %1").arg(b->id() + 1));
     b->setOrientation(Pipe::Horizontal);
@@ -10848,6 +10936,7 @@ void Monitor::slotAddPlatform()
     {
         return;
     }
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     StagePlatform *p = m_props->addPlatform();
     p->setName(tr("Platform %1").arg(p->id() + 1));
 
@@ -10879,6 +10968,7 @@ void Monitor::slotAddSteps()
        rise with 8" run and 2 steps for a total 16" high and 3' wide." A
        platform with a stepped shape, so it drags, locks, layers, carries
        fixtures and catches light like any other deck. */
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     StagePlatform *p = m_props->addPlatform();
     p->setName(tr("Steps %1").arg(p->id() + 1));
     p->setSteps(2, 0.2032f, 0.2032f, 0.9144f, StagePlatform::ClimbUpstage);
@@ -10910,6 +11000,7 @@ void Monitor::slotAddBox()
        turns, locks, layers, stacks on a deck and carries fixtures like the
        steps beside it; 2' x 2' x 18" is a box a performer stands on or
        behind. Stackable, so it can be dragged onto a riser. */
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     StagePlatform *p = m_props->addPlatform();
     p->setName(tr("Box %1").arg(p->id() + 1));
     p->setWidth(0.6096f);
@@ -11694,6 +11785,7 @@ void Monitor::slotAddFixtureToTruss(quint32 trussId, float offsetMetres)
     QVector3D worldM = t->positionAt(offsetMetres);
     QPointF mm(worldM.x() * 1000.0, worldM.y() * 1000.0);
 
+    RigStep step(m_graphicsView);       // however many, one undo step
     foreach (quint32 fid, fs.selection())
     {
         // Set rig props BEFORE addFixture so the item reads the correct trussId
@@ -13447,6 +13539,7 @@ void Monitor::slotAddTruss()
         return;
     }
 
+    RigStep step(m_graphicsView);       // one undo step
     Truss *t = m_props->addTruss();
     t->setName(nameEdit->text().isEmpty()
                ? tr("Truss %1").arg(t->id() + 1) : nameEdit->text());
@@ -13515,6 +13608,7 @@ void Monitor::slotManageTrusses()
                 tr("Remove truss '%1'?").arg(m_props->truss(tid)->name()),
                 QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
             return;
+        RigEditSession edit(this);
         m_props->removeTruss(tid);
         repopulate();
         m_graphicsView->updateTrusses();

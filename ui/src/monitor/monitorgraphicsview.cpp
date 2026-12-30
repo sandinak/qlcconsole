@@ -12446,16 +12446,24 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
 
 void MonitorGraphicsView::withRigUndo(const std::function<void()> &change)
 {
-    if (m_rigUndoDepth > 0)
-    {
-        change();           // part of the step around it
+    const QByteArray before = openRigStep();
+    change();
+    closeRigStep(before);
+}
+
+QByteArray MonitorGraphicsView::openRigStep()
+{
+    const QByteArray before = m_rigUndoDepth == 0 && m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
+    if (m_rigUndoDepth++ == 0)
+        m_rigStepOpen = !before.isEmpty();
+    return before;          // empty: part of the step around it
+}
+
+void MonitorGraphicsView::closeRigStep(const QByteArray &before)
+{
+    if (m_rigUndoDepth == 0 || --m_rigUndoDepth > 0)
         return;
-    }
-    const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
-    {
-        QScopedValueRollback<int> inside(m_rigUndoDepth, m_rigUndoDepth + 1);
-        change();
-    }
+    m_rigStepOpen = false;
     if (!before.isEmpty() && m_rigSnapshotter() != before)      // nothing done: nothing to undo
         pushRigUndo(before);
 }
@@ -13134,11 +13142,11 @@ void MonitorGraphicsView::requestDeleteItem(const QString &kind, quint32 id)
             ti->confirmAndDelete();
     }
     else if (kind == QLatin1String("fixture"))
-    {
-        removeFixture(id);
-        m_doc->setModified();
-        emit mapStructureChanged();
-    }
+        withRigUndo([this, id]() {
+            removeFixture(id);
+            m_doc->setModified();
+            emit mapStructureChanged();
+        });
 }
 
 void MonitorGraphicsView::joinTowerGroup(quint32 fid, quint32 towerId)
@@ -14944,6 +14952,9 @@ void MonitorGraphicsView::recordFeaturePaste(const QList<quint32> &trussIds,
 
 void MonitorGraphicsView::pushUndo(UndoEntry e)
 {
+    // Inside a step (withRigUndo()): the picture taken as it opened has it.
+    if (m_rigStepOpen && rigStep(e))
+        return;
     e.batch = m_openUndoBatch;
     m_moveUndo.append(e);
     if (!m_redoing)
@@ -14978,8 +14989,14 @@ void MonitorGraphicsView::undoLastMove()
         emit notice(tr("That move is in the cue, and the Show Tree has changed since. Undo it on the Show Tree page."));
         return;
     }
+    // Taken back on another history since (RigDelete): done with here too.
+    while (!m_moveUndo.isEmpty() && m_moveUndo.last().done && !m_moveUndo.last().done())
+        m_moveUndo.removeLast();
     if (m_moveUndo.isEmpty())
+    {
+        emit undoChanged();
         return;
+    }
     // A step that makes or takes fixtures waits for Design: in Operate it
     // stays where it is, not used up doing nothing.
     if (m_moveUndo.last().designOnly && m_doc->mode() != Doc::Design)
@@ -14992,22 +15009,78 @@ void MonitorGraphicsView::undoLastMove()
     // Whatever moved back, its count bubble goes with it.
     auto refreshBadges = qScopeGuard([this]() { refreshFixtureCountBadges(); emit undoChanged(); });
     // The whole drag: every entry it recorded, newest first.
-    const UndoEntry last = m_moveUndo.takeLast();
-    undoOne(last);
-    // A step with a way forward can be redone; one without ends the redo
-    // run (a later step redone over it would not be what was there).
-    if (last.type == UndoEntry::Callback && last.redo && last.batch == 0)
+    QList<UndoEntry> steps { m_moveUndo.takeLast() };
+    const UndoEntry last = steps.first();
+    while (last.batch != 0 && !m_moveUndo.isEmpty() && m_moveUndo.last().batch == last.batch)
+        steps << m_moveUndo.takeLast();
+    // The rig as the step left it, for doing it again.
+    QByteArray after;
+    if (m_rigSnapshotter && m_rigRestorer && std::all_of(steps.cbegin(), steps.cend(), &rigStep))
+        after = m_rigSnapshotter();
+    for (const UndoEntry &e : std::as_const(steps))
+        undoOne(e);
+    /* A step with a way forward can be redone, a change to the rig by its
+       picture on either side; one without ends the redo run (a later step
+       redone over it would not be what was there). */
+    if (!after.isEmpty())
+    {
+        UndoEntry again;
+        again.type = UndoEntry::RigEdit;
+        again.rigBefore = m_rigSnapshotter();
+        again.redo = [this, after]() {
+            m_rigRestorer(after);
+            // A target that moved back: the scenes aiming at it follow.
+            if (MonitorProperties *props = m_doc->monitorProperties())
+            {
+                foreach (const StageTarget *t, props->stageTargets())
+                    reaimScenesAimingAt(t->id());
+            }
+        };
+        again.beforeLock = last.beforeLock;
+        if (again.rigBefore != after)
+            m_moveRedo.append(again);
+    }
+    else if (last.type == UndoEntry::Callback && last.redo && last.batch == 0)
         m_moveRedo.append(last);
     else
         m_moveRedo.clear();
-    while (last.batch != 0 && !m_moveUndo.isEmpty() && m_moveUndo.last().batch == last.batch)
-        undoOne(m_moveUndo.takeLast());
+}
+
+bool MonitorGraphicsView::rigStep(const UndoEntry &entry)
+{
+    /* Not a move recorded in a cue (the Show Tree's), nor one that made
+       fixtures or palettes: those are not in the picture. */
+    if (entry.treeStep != 0)
+        return false;
+    switch (entry.type)
+    {
+        case UndoEntry::FixtureMove:
+        case UndoEntry::TrussMove:
+        case UndoEntry::PlatformMove:
+        case UndoEntry::TargetMove:
+        case UndoEntry::TargetLineEdit:
+        case UndoEntry::TargetBlock:
+        case UndoEntry::ItemMove:
+        case UndoEntry::RigEdit:
+            return true;
+        case UndoEntry::FeaturePaste:
+        case UndoEntry::DuplicateSetup:
+        case UndoEntry::Callback:
+            break;
+    }
+    return false;
 }
 
 void MonitorGraphicsView::redoLast()
 {
+    // Done again on another history since (RigDelete): nothing left to do here.
+    while (!m_moveRedo.isEmpty() && m_moveRedo.last().done && m_moveRedo.last().done())
+        m_moveRedo.removeLast();
     if (m_moveRedo.isEmpty())
+    {
+        emit undoChanged();
         return;
+    }
     if (m_moveRedo.last().designOnly && m_doc->mode() != Doc::Design)
         return;
     if (m_moveRedo.last().beforeLock
@@ -15046,12 +15119,20 @@ void MonitorGraphicsView::pushUndoCallback(const std::function<void()> &undo)
 void MonitorGraphicsView::pushUndoCallback(const std::function<void()> &undo,
                                            const std::function<void()> &redo)
 {
+    pushUndoCallback(undo, redo, std::function<bool()>());
+}
+
+void MonitorGraphicsView::pushUndoCallback(const std::function<void()> &undo,
+                                           const std::function<void()> &redo,
+                                           const std::function<bool()> &done)
+{
     if (!undo)
         return;
     UndoEntry e;
     e.type = UndoEntry::Callback;
     e.callback = undo;
     e.redo = redo;
+    e.done = done;
     e.designOnly = true;
     pushUndo(e);
 }

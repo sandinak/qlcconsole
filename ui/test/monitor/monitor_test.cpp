@@ -591,8 +591,344 @@ void Monitor_Test::removeSelectedCancelled()
     m_doc->monitorProperties()->removeTruss(addedId);
 }
 
+static QLCFixtureDef *silkFlameDef();
+static void dragOnPlot(MonitorGraphicsView *gv, QGraphicsItem *item, const QPoint &delta);
 
+/* A show of its own, with the Studio on it: what these tests undo is counted. */
+struct StepRig
+{
+    Doc doc;
+    QWidget parent;
+    Monitor mon;
+    MonitorProperties *props;
 
+    StepRig()
+        : doc(nullptr)
+        , mon(&parent, &doc)
+        , props(doc.monitorProperties())
+    {
+    }
+
+    MonitorGraphicsView *gv() const { return mon.m_graphicsView; }
+    int steps() const { return int(mon.m_graphicsView->m_moveUndo.size()); }
+
+    quint32 light(const QString &name, quint32 address, bool onPlot = true)
+    {
+        Fixture *f = new Fixture(&doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(address);
+        doc.addFixture(f);
+        if (onPlot)
+        {
+            const QPointF mm(1000.0 + address * 500.0, 1000.0);
+            mon.m_graphicsView->addFixture(f->id(), mm);
+            props->setFixturePosition(f->id(), 0, 0, QVector3D(float(mm.x()), float(mm.y()), 0));
+        }
+        return f->id();
+    }
+
+    quint32 truss(const QString &name)
+    {
+        driveDialog([name](QWidget *modal) {
+            QLineEdit *edit = modal->findChild<QLineEdit *>();
+            if (edit != nullptr)
+                edit->setText(name);
+            return edit != nullptr;
+        });
+        mon.slotAddTruss();
+        return props->trusses().isEmpty() ? Truss::invalidId() : props->trusses().last()->id();
+    }
+
+    /** The rig as it stands. Loading it, as an undo does, puts right the face
+     *  a light just hung on a horizontal truss has by default (SM="0",
+     *  MonitorProperties::repairMountPlanes()), as opening the show would:
+     *  no part of the step. */
+    QByteArray picture() const { return mon.rigSnapshot().mid(4).replace(" SM=\"0\"", ""); }
+
+    template <class Item> Item *item(quint32 id, quint32 (Item::*idOf)() const) const
+    {
+        foreach (QGraphicsItem *gi, mon.m_graphicsView->scene()->items())
+            if (Item *it = dynamic_cast<Item *>(gi))
+                if ((it->*idOf)() == id)
+                    return it;
+        return nullptr;
+    }
+};
+
+void Monitor_Test::addingTrussesIsAStepEach()
+{
+    StepRig rig;
+    const quint32 front = rig.truss("Front");
+    QCOMPARE(rig.steps(), 1);
+    // An edit of it, as its window's OK makes it...
+    rig.gv()->withRigUndo([&]() { rig.props->truss(front)->setName("Front of House"); });
+    // ...then two more trusses.
+    const quint32 mid = rig.truss("Mid");
+    const quint32 back = rig.truss("Back");
+    QCOMPARE(rig.props->trusses().size(), 3);
+    QCOMPARE(rig.steps(), 4);
+
+    // One undo is the last truss, not back to before the edit.
+    rig.mon.undo();
+    QVERIFY(rig.props->truss(back) == nullptr);
+    QVERIFY2(rig.props->truss(mid) != nullptr, "the other new truss went with it");
+    QCOMPARE(rig.props->truss(front)->name(), QString("Front of House"));
+    rig.mon.undo();
+    QVERIFY(rig.props->truss(mid) == nullptr);
+    QCOMPARE(rig.props->truss(front)->name(), QString("Front of House"));
+    rig.mon.undo();
+    QCOMPARE(rig.props->truss(front)->name(), QString("Front"));
+
+    // And again, all the way.
+    QVERIFY2(rig.mon.canRedo(), "a change to the rig can't be redone");
+    rig.mon.redo();
+    QCOMPARE(rig.props->truss(front)->name(), QString("Front of House"));
+    rig.mon.redo();
+    rig.mon.redo();
+    QCOMPARE(rig.props->trusses().size(), 3);
+    QCOMPARE(rig.props->truss(back)->name(), QString("Back"));
+    QVERIFY(!rig.mon.canRedo());
+    rig.mon.undo();
+    QCOMPARE(rig.props->trusses().size(), 2);
+    // Something new: what was undone can't go on top of it.
+    rig.truss("Side");
+    QVERIFY(!rig.mon.canRedo());
+}
+
+void Monitor_Test::deletingFromTheMenuIsAStep_data()
+{
+    QTest::addColumn<QString>("way");
+    QTest::newRow("Delete Truss on its menu") << "menu";
+    QTest::newRow("Remove Selected and Delete Selected") << "button";
+    QTest::newRow("the Delete key") << "key";
+}
+
+void Monitor_Test::deletingFromTheMenuIsAStep()
+{
+    QFETCH(QString, way);
+    StepRig rig;
+    const quint32 tid = rig.truss("Front");
+    const quint32 fid = rig.light("Par", 0);
+    rig.gv()->withRigUndo([&]() { rig.gv()->attachFixtureToTruss(fid, tid); });
+    QCOMPARE(rig.props->fixtureRigProps(fid).trussId, tid);
+    const QByteArray before = rig.picture();
+    const int steps = rig.steps();
+
+    driveMessageBox([](QWidget *modal) {
+        QMessageBox *box = qobject_cast<QMessageBox *>(modal);
+        return box != nullptr && box->text().contains("Front") && box->text().contains("Undo");
+    }, "Detach  Keep");
+    if (way == "menu")
+        rig.gv()->requestDeleteItem("truss", tid);
+    else
+    {
+        TrussItem *item = rig.item<TrussItem>(tid, &TrussItem::trussId);
+        QVERIFY(item != nullptr);
+        rig.gv()->scene()->clearSelection();
+        item->setSelected(true);
+        if (way == "button")
+            rig.mon.slotRemoveSelected();
+        else
+            QVERIFY(rig.mon.removeSelectionWithUndo());
+    }
+    QVERIFY(rig.props->truss(tid) == nullptr);
+    QVERIFY(rig.props->fixtureRigProps(fid).trussId != tid);
+    QCOMPARE(rig.steps(), steps + 1);
+
+    rig.mon.undo();
+    QVERIFY(rig.props->truss(tid) != nullptr);
+    QCOMPARE(rig.props->fixtureRigProps(fid).trussId, tid);
+    QCOMPARE(rig.picture(), before);
+    rig.mon.redo();
+    QVERIFY(rig.props->truss(tid) == nullptr);
+}
+
+void Monitor_Test::removeSelectedTakesEveryLightInOneStep()
+{
+    StepRig rig;
+    const QList<quint32> fids { rig.light("A", 0), rig.light("B", 1), rig.light("C", 2) };
+    rig.gv()->selectFixtures(fids);
+    rig.mon.slotRemoveSelected();
+    QVERIFY2(rig.gv()->fixturesID().isEmpty(), "only one of the selected lights came off the plot");
+    QCOMPARE(rig.doc.fixtures().size(), 3);         // still in the show
+    QCOMPARE(rig.steps(), 1);
+    rig.mon.undo();
+    QCOMPARE(rig.gv()->fixturesID().size(), 3);
+    rig.mon.redo();
+    QVERIFY(rig.gv()->fixturesID().isEmpty());
+
+    // One, from its menu.
+    rig.mon.undo();
+    rig.gv()->requestDeleteItem("fixture", fids.first());
+    QCOMPARE(rig.gv()->fixturesID().size(), 2);
+    rig.mon.undo();
+    QCOMPARE(rig.gv()->fixturesID().size(), 3);
+}
+
+void Monitor_Test::droppedLightsAreOneStep()
+{
+    StepRig rig;
+    rig.truss("Front");
+    const QList<quint32> fids { rig.light("A", 0, false), rig.light("B", 1, false) };
+    const int steps = rig.steps();
+    rig.mon.slotFixturesDropped(fids, rig.gv()->realPositionToPixels(4000, 4000));
+    QCOMPARE(rig.gv()->fixturesID().size(), 2);
+    QCOMPARE(rig.steps(), steps + 1);
+    rig.mon.undo();
+    QVERIFY(rig.gv()->fixturesID().isEmpty());      // back in the Inventory
+    QCOMPARE(rig.props->trusses().size(), 1);
+    rig.mon.redo();
+    QCOMPARE(rig.gv()->fixturesID().size(), 2);
+}
+
+void Monitor_Test::aNewTargetAndItsPaletteAreOneStep()
+{
+    StepRig rig;
+    driveDialog([](QWidget *modal) {
+        QLineEdit *edit = modal->findChild<QLineEdit *>();
+        if (edit != nullptr)
+            edit->setText("Down Centre");
+        return edit != nullptr;
+    });
+    rig.mon.slotAddTarget();
+    QCOMPARE(rig.props->stageTargets().size(), 1);
+    const quint32 tid = rig.props->stageTargets().first()->id();
+    QCOMPARE(rig.doc.palettes().size(), 1);
+    const quint32 pid = rig.doc.palettes().first()->id();
+    QCOMPARE(rig.steps(), 1);                       // its editor is part of it
+
+    rig.mon.undo();
+    QVERIFY(rig.props->stageTargets().isEmpty());
+    QVERIFY(rig.doc.palettes().isEmpty());
+    rig.mon.redo();
+    QVERIFY(rig.props->stageTarget(tid) != nullptr);
+    QCOMPARE(rig.props->stageTarget(tid)->name(), QString("Down Centre"));
+    QVERIFY(rig.doc.palette(pid) != nullptr);
+    QCOMPARE(rig.doc.palette(pid)->type(), QLCPalette::Aim);
+    QCOMPARE(rig.doc.palette(pid)->stageTargetId(), tid);
+
+    // A scene took the palette up since: it is not pulled out from under it.
+    Scene *scene = new Scene(&rig.doc);
+    scene->addPalette(pid);
+    rig.doc.addFunction(scene);
+    rig.mon.undo();
+    QVERIFY(rig.props->stageTarget(tid) == nullptr);
+    QVERIFY(rig.doc.palette(pid) != nullptr);
+    rig.mon.redo();
+    QVERIFY(rig.props->stageTarget(tid) != nullptr);
+    QCOMPARE(rig.doc.palettes().size(), 1);
+}
+
+void Monitor_Test::aNewFountainAndItsFlameAreOneStep()
+{
+    StepRig rig;
+    QLCFixtureDef *def = silkFlameDef();
+    QVERIFY(def != nullptr);
+    if (!rig.doc.fixtureDefCache()->addFixtureDef(def))
+        delete def;
+    driveDialog([](QWidget *) { return true; });
+    rig.mon.slotAddFountain();
+    QCOMPARE(rig.props->sceneries().size(), 2);
+    QCOMPARE(rig.doc.fixtures().size(), 1);
+    const quint32 flame = rig.doc.fixtures().first()->id();
+    QCOMPARE(rig.steps(), 1);
+    const QByteArray after = rig.picture();
+
+    rig.mon.undo();
+    QVERIFY(rig.props->sceneries().isEmpty());
+    QVERIFY(rig.props->platforms().isEmpty());
+    QVERIFY(rig.doc.fixtures().isEmpty());
+    rig.mon.redo();
+    QVERIFY(rig.doc.fixture(flame) != nullptr);
+    QVERIFY(rig.gv()->fixturesID().contains(flame));
+    QCOMPARE(rig.picture(), after);
+}
+
+void Monitor_Test::plotLayerChangesAreSteps()
+{
+    StepRig rig;
+    const quint32 fid = rig.light("A", 0);
+    MonitorLayersPanel *panel = rig.mon.m_layersPanel;
+    QVERIFY(panel != nullptr);
+    const int layers = rig.props->layers().size();
+
+    panel->slotAddLayer();
+    QCOMPARE(rig.props->layers().size(), layers + 1);
+    QCOMPARE(rig.steps(), 1);
+    const quint32 lid = rig.props->activeLayerId();
+    panel->selectLayerNode(lid);
+    rig.gv()->selectFixtures({ fid });
+    panel->selectLayerNode(lid);
+    rig.gv()->withRigUndo([&]() { rig.props->setFixtureLayer(fid, lid); });
+    QCOMPARE(rig.steps(), 2);
+
+    panel->selectLayerNode(lid);
+    QCOMPARE(panel->currentLayerId(), lid);
+    panel->slotRemoveLayer();
+    QCOMPARE(rig.props->layers().size(), layers);
+    QCOMPARE(rig.props->fixtureLayer(fid), MonitorProperties::defaultLayerId);
+    QCOMPARE(rig.steps(), 3);
+    QVERIFY2(rig.mon.m_noticeLabel->text().contains("Undo brings it back"),
+             qPrintable(rig.mon.m_noticeLabel->text()));
+
+    // Which lights were on it comes back too.
+    rig.mon.undo();
+    QCOMPARE(rig.props->layers().size(), layers + 1);
+    QCOMPARE(rig.props->fixtureLayer(fid), lid);
+    rig.mon.undo();
+    QCOMPARE(rig.props->fixtureLayer(fid), MonitorProperties::defaultLayerId);
+    rig.mon.undo();
+    QCOMPARE(rig.props->layers().size(), layers);
+    QVERIFY(rig.props->hasLayer(rig.props->activeLayerId()));
+    rig.mon.redo();
+    QCOMPARE(rig.props->layers().size(), layers + 1);
+}
+
+void Monitor_Test::aMoveOnThePlotCanBeRedone()
+{
+    StepRig rig;
+    const quint32 fid = rig.light("A", 0);
+    const QVector3D was = rig.props->fixturePosition(fid, 0, 0);
+    MonitorFixtureItem *item = rig.gv()->fixtureItemForId(fid);
+    QVERIFY(item != nullptr);
+    dragOnPlot(rig.gv(), item, QPoint(60, 30));
+    const QVector3D moved = rig.props->fixturePosition(fid, 0, 0);
+    QVERIFY(moved != was);
+    QCOMPARE(rig.steps(), 1);
+    rig.mon.undo();
+    QCOMPARE(rig.props->fixturePosition(fid, 0, 0), was);
+    QVERIFY(rig.mon.canRedo());
+    rig.mon.redo();
+    QCOMPARE(rig.props->fixturePosition(fid, 0, 0), moved);
+    rig.mon.undo();
+    QCOMPARE(rig.props->fixturePosition(fid, 0, 0), was);
+}
+
+void Monitor_Test::deletingATargetNamesItsScenes()
+{
+    StepRig rig;
+    driveDialog([](QWidget *) { return true; });
+    rig.mon.slotAddTarget();
+    const quint32 tid = rig.props->stageTargets().first()->id();
+    Scene *scene = new Scene(&rig.doc);
+    scene->setName("Solo at the piano");
+    scene->addPalette(rig.doc.palettes().first()->id());
+    rig.doc.addFunction(scene);
+    TargetItem *item = rig.item<TargetItem>(tid, &TargetItem::targetId);
+    QVERIFY(item != nullptr);
+    item->setSelected(true);
+
+    driveMessageBox([](QWidget *modal) {
+        QMessageBox *box = qobject_cast<QMessageBox *>(modal);
+        return box != nullptr && box->text().contains("Solo at the piano");
+    }, "Yes");
+    QVERIFY(rig.mon.removeSelectionWithUndo());
+    QVERIFY(rig.props->stageTarget(tid) == nullptr);
+    QApplication::processEvents();
+    rig.mon.undo();
+    QVERIFY(rig.props->stageTarget(tid) != nullptr);
+}
 
 /* How long the rig view takes to draw a real show: QLC_RIG_BENCH=<show file>
    (skipped without it). Reported, not checked -- the number to watch when
@@ -5310,7 +5646,8 @@ struct StudioRig
         fxi->setName("XL-450");
         fxi->setChannels(1);
         fxi->setAddress(256);
-        if (d->addFixture(fxi) == false)
+        // The first light of a show: 0, which no new one is given once it has been deleted.
+        if (d->addFixture(fxi, spareFixtures == 0 && d->fixture(0) == nullptr ? 0 : Fixture::invalidId()) == false)
             return false;
 
         // fixtureRigPosition() returns a null vector for a fixture with no
@@ -27019,7 +27356,7 @@ void Monitor_Test::aFixtureGroupRowStaysOpenAndCanBeDeleted()
         QVERIFY(del != nullptr);
         QTimer::singleShot(0, [] {
             if (QMessageBox *mb = qobject_cast<QMessageBox *>(modalOrFixtureEditor()))
-                mb->button(QMessageBox::Yes)->click();
+                mb->findChild<QPushButton *>("rigDeleteYes")->click();
         });
         del->trigger();
         QVERIFY(doc->fixtureGroup(ustId) == nullptr);

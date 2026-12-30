@@ -90,6 +90,7 @@ add_library(${module_name}
     fixtureconsole.cpp fixtureconsole.h
     fixturecreator.cpp fixturecreator.h
     groupundo.cpp groupundo.h
+    rigdelete.cpp rigdelete.h
     firststeps.cpp firststeps.h
     fixturegroupeditor.cpp fixturegroupeditor.h fixturegroupeditor.ui
     fixturemanager.cpp fixturemanager.h

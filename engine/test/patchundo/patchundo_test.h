@@ -53,6 +53,15 @@ private slots:
     void undoRestoresTheFeedbackPatch();
     /** A room output kept offline (no route yet) is in the snapshot */
     void undoRestoresAKeptOfflineOutput();
+    /** So is an input or a feedback kept for a board that isn't plugged in,
+     *  its profile with it: undoing any change to the universe lost it */
+    void undoKeepsAnInputThatIsntPluggedIn();
+    void undoPutsBackAnInputThatIsntPluggedIn();
+    void undoKeepsAFeedbackThatIsntPluggedIn();
+    /** The board went between the change and the undo */
+    void undoKeepsABoardUnpluggedSince();
+    /** A line's number is only where it was: its name is what goes back */
+    void undoFindsTheLineByItsName();
     void clearForgetsTheHeldStep();
     void changedSignalTracksAvailability();
 

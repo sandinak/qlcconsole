@@ -2037,10 +2037,12 @@ props, images and nodes:
   the menu) moves the selection onto a new layer of the plot.
 - **Select All** (Ctrl/⌘+A, or **More → Select All**) selects every
   visible, selectable object on the plot at once.
-- **Undo** (Ctrl/⌘+Z, or the toolbar's **Undo**) puts back the last move,
-  paste or edit: a whole drag at once (everything it moved — structures,
+- **Undo** (Ctrl/⌘+Z, or the toolbar's **Undo**) takes back the last thing
+  you did: a whole drag at once (everything it moved — structures,
   scenery, targets, nodes, fixtures — and a deck brings its fixtures back
-  with it), or everything one dialog did when you pressed OK.
+  with it), everything one dialog did when you pressed OK, one thing added
+  (with its editor), one delete however it was asked for, or a plot layer
+  added, renamed or deleted. **Ctrl/⌘+Shift+Z** does it again.
 - **Copy and paste** (Ctrl/⌘+C, Ctrl/⌘+V; **Copy Selected**, **Paste Here**,
   **Duplicate Selected**) — trusses, decks, targets, scenery (walls, drapes, the
   cyc), towers, booms, stands and whole fountains. A feature brings the

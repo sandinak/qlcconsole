@@ -1357,9 +1357,7 @@ void ShowManager::slotShowsComboChanged(int idx)
         endRehearsal(true);
         m_selectedShowIndex = idx;
         // Undo history is per-show; switching shows starts fresh.
-        m_undoStack.clear();
-        if (m_undoAction != NULL)
-            m_undoAction->setEnabled(false);
+        clearUndo();
         hideRightEditor();
         updateMultiTrackView();
     }
@@ -1563,7 +1561,8 @@ void ShowManager::slotDeleteShow()
 
     if (QMessageBox::question(this, tr("Delete show"),
             tr("Delete the show \"%1\"? This removes its timeline (tracks and "
-               "their timing); the scenes/chasers it references are NOT deleted.")
+               "their timing); the scenes/chasers it references are NOT deleted. "
+               "(Undo brings it back.)")
                 .arg(m_show->name()),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
@@ -1571,15 +1570,36 @@ void ShowManager::slotDeleteShow()
     if (m_show->isRunning())
         m_show->stopAndWait();
 
-    quint32 id = m_show->id();
+    const quint32 id = m_show->id();
+    const QString name = m_show->name();
     hideRightEditor();
     showSceneEditor(NULL);
     m_currentScene = NULL;
     m_currentTrack = NULL;
-    m_show = NULL;
-    m_selectedShowIndex = 0;
-    m_doc->deleteFunction(id);   // fires functionRemoved → updateShowsCombo
+    /* The step Build's Delete makes. slotFunctionRemoved() draws a timeline
+       that is left while this one goes: it knows it by m_selectedShowIndex,
+       so that is not touched here (set to 0 first, the page kept the deleted
+       one's tracks, dead, and the picker could not get off it). */
+    ProgrammingManager::deleteFunctionsUndoably(m_doc, { id });
     updateShowsCombo();
+    // The picker already stood where the one left is: draw it all the same.
+    if (m_show == NULL && m_showsCombo->count() > 0)
+        updateMultiTrackView();
+    if (m_doc->function(id) != NULL)
+        return;
+    m_deletedShow = id;
+    m_deletedShowStamp = m_doc->paletteOps()->undoStamp();
+    if (m_undoAction != NULL)
+        m_undoAction->setEnabled(true);
+    setStatus(tr("Deleted the show \"%1\". Undo brings it back.").arg(name));
+}
+
+bool ShowManager::deletedShowIsNewer() const
+{
+    if (m_deletedShow == Function::invalidId() || m_doc->paletteOps()->undoStamp() != m_deletedShowStamp
+        || (!m_undoStack.isEmpty() && m_undoStack.last().stamp > m_deletedShowStamp))
+        return false;
+    return !treeStepIsNewer() || m_doc->showTree()->undoStamp() < m_deletedShowStamp;
 }
 
 void ShowManager::updateShowControls()
@@ -1733,6 +1753,28 @@ bool ShowManager::treeStepIsNewer() const
 
 void ShowManager::slotUndo()
 {
+    // A timeline deleted since the last edit here: back, and the one shown.
+    if (deletedShowIsNewer())
+    {
+        const quint32 id = m_deletedShow;
+        m_deletedShow = Function::invalidId();
+        m_doc->paletteOps()->undo();
+        updateShowsCombo();
+        const int row = m_showsCombo->findData(id);
+        if (row >= 0 && (m_show == NULL || m_show->id() != id))
+        {
+            endRehearsal(true);
+            m_selectedShowIndex = row;
+            m_showsCombo->blockSignals(true);
+            m_showsCombo->setCurrentIndex(row);
+            m_showsCombo->blockSignals(false);
+            hideRightEditor();
+            updateMultiTrackView();
+        }
+        if (m_undoAction != NULL)
+            m_undoAction->setEnabled(m_undoStack.isEmpty() == false || treeStepIsNewer());
+        return;
+    }
     /* A Show Tree step made on a cue-list clip after the last timeline
        change: that first (the clip re-reads the tree). */
     if (m_show != NULL && treeStepIsNewer())
@@ -5236,7 +5278,7 @@ void ShowManager::clearUndo()
 {
     m_undoStack.clear();
     if (m_undoAction != NULL)
-        m_undoAction->setEnabled(false);
+        m_undoAction->setEnabled(deletedShowIsNewer());
 }
 
 void ShowManager::slotDocClearing()
@@ -5245,6 +5287,7 @@ void ShowManager::slotDocClearing()
     if (!m_boardTransport.isNull() && s_instance == this)
         m_boardTransport->clearTimeline();
     m_showsCombo->clear();
+    m_deletedShow = Function::invalidId();
     clearUndo();
     m_undoShowId = UINT_MAX;
 

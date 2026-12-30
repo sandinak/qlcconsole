@@ -288,6 +288,14 @@ public:
      *  Undo puts back what pointed at the functions it brings back. */
     void attachToLastStep(const std::function<void(bool undone)> &outside);
 
+    /** Something just done outside palettes and functions (a light deleted,
+     *  which changes the cues it was in) as one step of this history too:
+     *  @a apply(true) takes it back, @a apply(false) does it again. Only in
+     *  Design: in Operate it waits. Returns its stamp. */
+    quint64 outsideStep(const QString &label, const std::function<void(bool undone)> &apply);
+    /** Forget the step stamped @a stamp: taken back another way. */
+    void dropStep(quint64 stamp);
+
 signals:
     /** Palettes, folders or the undo stack changed. */
     void changed();
@@ -345,6 +353,7 @@ private:
         /** attachToLastStep(): run after the step is undone (true) or
          *  redone (false). */
         std::function<void(bool undone)> outside;
+        bool designOnly = false;    //!< outsideStep()
     };
     /** Function @a id as it is now, detached; null if there is none. */
     QSharedPointer<Function> functionSnapshot(quint32 id) const;

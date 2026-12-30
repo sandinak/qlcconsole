@@ -61,7 +61,11 @@ static QString some(const QStringList &names)
 
 QString GroupEdits::cuesText(Doc *doc, const QList<quint32> &groupIds)
 {
-    const QStringList cues = cueNames(doc, groupIds);
+    return cuesText(cueNames(doc, groupIds));
+}
+
+QString GroupEdits::cuesText(const QStringList &cues)
+{
     return cues.isEmpty() ? QString()
          : cues.count() == 1 ? tr("This changes the lights in cue %1.").arg(cues.first())
                              : tr("This changes the lights in %1 cues: %2.").arg(cues.count()).arg(some(cues));

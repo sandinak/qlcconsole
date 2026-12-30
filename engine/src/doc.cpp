@@ -540,6 +540,8 @@ void Doc::clearContents()
     m_latestFunctionId = 0;
     m_startupFunctionId = Function::invalidId();
     m_latestFixtureId = 0;
+    m_fixtureIdMark = 0;
+    m_fixtureNamesRead = false;
     m_latestFixtureGroupId = 0;
     m_fixtureGroupIdMark = 0;
     m_latestChannelsGroupId = 0;
@@ -1449,10 +1451,20 @@ quint32 Doc::createFixtureId()
        total in the whole world? */
     /* An id a venue's house fixture uses (docs/design/VENUES.md) is skipped too: a
        house light of one venue never shares an id with a tour light. */
-    VenueCorrections *venues = m_programmer != NULL ? m_programmer->venueCorrections() : NULL;
+    const VenueCorrections *venues = m_programmer != NULL ? m_programmer->venueCorrections() : NULL;
+    auto reserved = [venues](quint32 id) { return venues != NULL && venues->isReservedFixtureId(id); };
+    if (!m_fixtureNamesRead && m_programmer != NULL && m_programmer->groupUsage() != NULL)
+    {
+        // A light deleted before the mark was kept: what still names it says so.
+        m_fixtureNamesRead = true;
+        const QSet<quint32> named = m_programmer->groupUsage()->namedFixtures();
+        for (quint32 id : named)
+            if (!m_fixtures.contains(id) && !reserved(id) && id < Fixture::invalidId() - 1)
+                m_fixtureIdMark = qMax(m_fixtureIdMark, id + 1);
+    }
+    m_latestFixtureId = qMax(m_latestFixtureId, m_fixtureIdMark);
     while (m_fixtures.contains(m_latestFixtureId) == true ||
-           m_latestFixtureId == Fixture::invalidId() ||
-           (venues != NULL && venues->isReservedFixtureId(m_latestFixtureId)))
+           m_latestFixtureId == Fixture::invalidId() || reserved(m_latestFixtureId))
     {
         m_latestFixtureId++;
     }
@@ -1930,6 +1942,12 @@ bool Doc::deleteFixture(quint32 id)
 
         m_programmer->removeFromProgrammerSelection(QList<quint32>() << id);
         m_programmer->unparkFixtures(QList<quint32>() << id);
+
+        /* Its number is not given to another fixture: a cue on it would light
+           that one. A venue's house light's is kept back by its venue. */
+        const VenueCorrections *venues = m_programmer->venueCorrections();
+        if (id + 1 != Fixture::invalidId() && (venues == NULL || !venues->isReservedFixtureId(id)))
+            m_fixtureIdMark = qMax(m_fixtureIdMark, id + 1);
 
         QLCPalette::touchLooks();
         emit fixtureRemoved(id);
@@ -2923,6 +2941,9 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     const quint32 groupIdMark = doc.attributes().value(KXMLQLCNextFixtureGroup).toString().toUInt(&markRead);
     if (markRead && groupIdMark != FixtureGroup::invalidId())
         m_fixtureGroupIdMark = qMax(m_fixtureGroupIdMark, groupIdMark);
+    const quint32 fixtureIdMark = doc.attributes().value(KXMLQLCNextFixture).toString().toUInt(&markRead);
+    if (markRead && fixtureIdMark != Fixture::invalidId())
+        m_fixtureIdMark = qMax(m_fixtureIdMark, fixtureIdMark);
 
     while (doc.readNextStartElement())
     {
@@ -3179,6 +3200,8 @@ bool Doc::saveXML(QXmlStreamWriter *doc, bool forStockQlc)
     // Only once a group has been deleted: other shows save as they did.
     if (m_fixtureGroupIdMark != 0 && !forStockQlc)
         doc->writeAttribute(KXMLQLCNextFixtureGroup, QString::number(m_fixtureGroupIdMark));
+    if (m_fixtureIdMark != 0 && !forStockQlc)
+        doc->writeAttribute(KXMLQLCNextFixture, QString::number(m_fixtureIdMark));
 
     // First, so a loading show holds real output before its patch opens.
     m_teaching->saveXML(doc);
