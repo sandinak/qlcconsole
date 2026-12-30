@@ -53,6 +53,7 @@
 #include "doc.h"
 #include "showlevel.h"
 #include "showsettingsdialog.h"
+#include "wrappedrow.h"
 #include "treefold.h"
 
 /* A one-click finding Fix All Safe (or a Fix over several rows) may do: never
@@ -82,39 +83,6 @@ ShowReviewPanel::Jumper ShowReviewPanel::s_jumper;
 QPointer<ShowReviewPanel> ShowReviewPanel::s_shared;
 Doc *ShowReviewPanel::s_doc = nullptr;
 QPointer<QWidget> ShowReviewPanel::s_parent;
-
-namespace
-{
-/** A row as tall as its text wrapped to its column: a tree asks for the
- *  height without a width, so a long finding lost its last lines ("How to
- *  fix") to an ellipsis. */
-class WrappedRow final : public QStyledItemDelegate
-{
-public:
-    explicit WrappedRow(QTreeWidget *tree) : QStyledItemDelegate(tree), m_tree(tree) { }
-    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
-    {
-        QStyleOptionViewItem o(option);
-        // No height: Qt takes it as no width.
-        if (index.column() == 1)
-        {
-            o.rect = QRect(0, 0, m_tree->columnWidth(1), 10000);
-        }
-        else if (index.column() == 0 && m_tree->isFirstColumnSpanned(index.row(), index.parent()))
-        {
-            // A heading has the whole width, less where it is indented to.
-            int depth = 1;
-            for (QModelIndex p = index.parent(); p.isValid(); p = p.parent())
-                ++depth;
-            o.rect = QRect(0, 0, m_tree->viewport()->width() - depth * m_tree->indentation(), 10000);
-        }
-        return QStyledItemDelegate::sizeHint(o, index);
-    }
-
-private:
-    QTreeWidget *m_tree;
-};
-}
 
 ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     : QDialog(parent)
@@ -197,18 +165,11 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     m_tree->setColumnCount(3);
     m_tree->setHeaderLabels(QStringList() << tr("Check") << tr("Finding") << tr("Fix"));
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    m_tree->setWordWrap(true);
     m_tree->header()->setStretchLastSection(false);
     m_tree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_tree->setColumnWidth(0, 110);
     m_tree->setColumnWidth(2, 96);
-    WrappedRow *wrapped = new WrappedRow(m_tree);
-    m_tree->setItemDelegate(wrapped);
-    // Another width wraps to other heights.
-    connect(m_tree->header(), &QHeaderView::sectionResized, wrapped, [wrapped](int column) {
-        if (column == 1)
-            emit wrapped->sizeHintChanged(QModelIndex());       // the tree lays out again, later
-    });
+    WrappedRow::on(m_tree, 1);
     lay->addWidget(m_tree, 1);
     filters->addWidget(new TreeFoldButtons(m_tree, this));
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &ShowReviewPanel::updateButtons);

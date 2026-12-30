@@ -30,6 +30,7 @@ class OutputCauses_Test final : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase();
     void init();
     void cleanup();
 
@@ -66,6 +67,9 @@ private slots:
     /** Show readiness: the parts are shut, open by hand and stay open as the
      *  list changes; each part's rows have their own fix */
     void theListOpensAndStaysOpen();
+    /** Its advice is a sentence: whole in a narrow window, on one line in a
+     *  wide one */
+    void theAdviceWrapsToTheWindow();
     /** QLC_SHOT_DIR: pictures of both */
     void screenshots();
 

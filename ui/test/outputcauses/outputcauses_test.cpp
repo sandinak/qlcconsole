@@ -39,6 +39,7 @@
 #include "readylight.h"
 #include "qlcchannel.h"
 #include "qlcfile.h"
+#include "qlci18n.h"
 #include "fixture.h"
 #include "apputil.h"
 #include "scene.h"
@@ -191,6 +192,11 @@ PreshowCheck::Line lineOf(const QList<PreshowCheck::Line> &lines, const char *ke
 IOPluginStub *OutputCauses_Test::stub() const
 {
     return static_cast<IOPluginStub *>(m_doc->ioPluginCache()->plugins().at(0));
+}
+
+void OutputCauses_Test::initTestCase()
+{
+    QLCi18n::installPlurals();      // as the app does: "1 fixture", not "1 fixture(s)"
 }
 
 void OutputCauses_Test::init()
@@ -535,7 +541,9 @@ void OutputCauses_Test::fixturesOnADarkUniverseAreUnderIt()
     OutputCauses::update(m_doc);
     QVERIFY2(problems().size() == 2, said());
     const ShowStatus::Entry none = problem("universes.nooutput");
+    QCOMPARE(none.summary, QString("1 universe with fixtures but no output"));
     QCOMPARE(none.items.size(), 1);
+    QVERIFY2(none.items.first().endsWith(QStringLiteral("\u2014 1 fixture")), said());
     QCOMPARE(none.parts.size(), 1);
     QCOMPARE(none.parts.first().key, QString("network.route"));
     QCOMPARE(none.parts.first().itemData, QVariantList() << dark);
@@ -579,6 +587,34 @@ void OutputCauses_Test::theListOpensAndStaysOpen()
     part = child(tree->topLevelItem(0), "3 universes: 1 to 3");
     QVERIFY(part != nullptr);
     QVERIFY(part->isExpanded());
+}
+
+void OutputCauses_Test::theAdviceWrapsToTheWindow()
+{
+    m_doc->inputOutputMap()->setRigNetworks({ kShowNet });
+    QVERIFY(load(m_doc, { Out(), Out() }));
+    OutputCauses::update(m_doc);
+    ShowStatusDialog dlg;
+    dlg.resize(420, 400);
+    dlg.show();
+    QTreeWidget *tree = dlg.tree();
+    QTreeWidgetItem *advice = tree->topLevelItem(0)->child(0);
+    QCOMPARE(advice->text(0), problems().first().detail);
+    const int line = tree->visualItemRect(tree->topLevelItem(0)->child(1)).height();
+    // As tall as all of it wrapped to the row, in the font it is shown in.
+    auto wrapped = [tree, advice]() {
+        const QRect row = tree->visualItemRect(advice);
+        const QRect all = QFontMetrics(advice->font(0)).boundingRect(QRect(0, 0, row.width(), 10000),
+                                                                     Qt::TextWordWrap, advice->text(0));
+        return row.height() >= all.height();
+    };
+    QTRY_VERIFY(tree->visualItemRect(advice).height() >= 2 * line - 6);
+    QVERIFY(wrapped());
+    dlg.resize(1900, 400);
+    QTRY_COMPARE(tree->visualItemRect(advice).height(), line);
+    dlg.resize(300, 400);
+    QTRY_VERIFY(tree->visualItemRect(advice).height() >= 3 * line - 12);
+    QVERIFY(wrapped());
 }
 
 /* QLC_SHOT_DIR (the gate's --shots): Show readiness and Before the House
