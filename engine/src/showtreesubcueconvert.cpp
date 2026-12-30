@@ -45,6 +45,7 @@
 
 #include "showtreecontroller.h"
 #include "controlmap.h"
+#include "crewcalls.h"
 #include "fixturegroup.h"
 #include "function.h"
 #include "fixture.h"
@@ -756,6 +757,18 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
             return no(tr("%1 goes on timecode, and a sub-cue can't: clear its time first.").arg(n));
         if (c.focusCall)
             return no(tr("%1 is a focus-call cue: it stays a cue of the list.").arg(n));
+        // Only a cue of the list does these: as a sub-cue it would stop, and nobody would know.
+        if (c.timelineAction != TimelineAction::None)
+            return no(tr("%1 has a Timeline action, and a sub-cue can't: give it to %2 or clear it first "
+                         "(timeline none).").arg(n, pNumber));
+        if (!c.calls.isEmpty())
+        {
+            QStringList stations;
+            for (const CrewCall &call : c.calls)
+                stations << m_doc->crewCalls()->stationName(call.station);
+            return no(tr("%1 calls the crew (%2), and a sub-cue can't: give its calls to %3 or clear them first.")
+                          .arg(n, stations.join(QStringLiteral(", ")), pNumber));
+        }
         for (const SectionHead &h : list->sections)
             if (h.cue == c.id && prod.numbering == Numbering::Manual)
                 return no(tr("%1 begins a song section: it stays a cue of the list.").arg(n));
@@ -775,6 +788,7 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
     const quint32 firstId = list->cues.at(at.first()).id;
     QList<quint32> moved;
     QStringList cameAlong;
+    QStringList untimed;            // had a Called at time (Rehearse's): a sub-cue has none
 
     QList<Production> work = m_productions;
     {
@@ -807,6 +821,10 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
             sub.hold = Function::infiniteSpeed();
             sub.follow = false;
             sub.wait = 0;
+            if (cue.calledAt >= 0)
+                untimed << cNumber;
+            sub.calledAt = -1;
+            sub.fast = false;
             // How it was reached: right after its new cue, that cue's hold
             // (Auto-follow; 0: at once) or GO (Sub GO); its own hold is now
             // the cue's. GO plays the cue's own look by itself (0.7), so
@@ -902,6 +920,8 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
             text += QLatin1Char(' ') + tr("Its sub-cues came along after it.");
         if (!renumbered.isEmpty())
             text += QLatin1Char(' ') + tr("Numbered as + Sub-cue does: %1.").arg(renumbered.join(QStringLiteral("; ")));
+        if (!untimed.isEmpty())
+            text += QLatin1Char(' ') + tr("No Called at time for %1 any more: only cues have one.").arg(listJoin(untimed));
         QStringList into;
         for (quint32 id : carriedInto)
             if (const CueList *l = listOfCue(id))

@@ -328,7 +328,7 @@ bool ShowTreeCommand::readPut(const QString &verb, QString text, const CueList *
             *why = !clipboard.layers.isEmpty() ? tr("What was copied is layers, and they go in a cue: select it, then paste.")
                    : clipboard.isEmpty()
                        ? tr("Nothing copied yet: copy 1.0.2, then paste %1.").arg(where)
-                       : tr("A copied list, production or reusable cue is pasted in the tree (⌘V).");
+                       : tr("A copied song, list, production or reusable cue is pasted in the tree (⌘V).");
             return true;
         }
         if (!left.isEmpty())

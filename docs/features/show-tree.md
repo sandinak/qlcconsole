@@ -298,7 +298,10 @@ shows.
   blue, is there only while **Blind** is on. Under it, only while the stage shows another cue, a
   **STAGE: ● LIVE 1.0.8 Verse (Main)** line; click it to select that cue.
   **Screens only** (Design) keeps the stage as it is: a cue you pick shows
-  in the rig views and Play puts it on stage. Where it starts is
+  in the rig views and Play puts it on stage. With the
+  [Workbench](#working-on-a-cue-in-the-workbench) open the same pair is at its top, and it
+  holds there too: click through the cues, and the stage stays as it is.
+  Where it starts is
   **Settings** (⌘,) ▸ **Editing** ▸ **A cue you pick in Design plays**:
   **On stage** (the default), **Screens only**, or **Screens only while a
   list runs**, which switches by itself: Screens only as soon as a cue
@@ -354,7 +357,9 @@ the tree and the Workbench follows it.
 It stands where the page stood, at the same width, with the cue's page (or
 the layer you pick in the tree) under its header.
 
-- **The header** names the cue and says what is on the rig, with **Stop**,
+- **The header** names the cue and says what is on the rig, with **On stage
+  | Screens only** (the page's own **PREVIEW** choice: **Screens only**
+  keeps the lights as they are, whichever cue you click), **Stop**,
   **Replay** and **Solo**. Rest the pointer on its name for the list and
   production, the mode, fades and hold, and what it includes.
 - **The layers are one line**, as the tree beside it has them: *4 layers
@@ -1614,7 +1619,9 @@ cue again.
   through them as through any cues.
 
 Typed, on the last cue: `loop go`, `loop 3`; or name the cues from anywhere
-in the list: `loop 1 thru 5`, `loop 1 thru 5 3`. `loop off` takes it away.
+in the list: `loop 1 thru 5`, `loop 1 thru 5 3`. `loop off`, on any cue of
+the loop, ends it, and the answer names its cues (a loop inside another: the
+inner one first).
 The tree marks a link **→ 12** and a loop **↺ from 1 until GO** in its flags
 column, and the Run tab says which time round it is on.
 
@@ -2078,9 +2085,14 @@ for its new cue, and renumbering or renaming a cue renames its one-offs in
 the same undo step. Names in a show saved before this stay as they are until
 that cue is edited.
 
-**Duplicate and paste a cue list, a production or a reusable cue.** The
-same **Copy**, **Paste** and **Duplicate** (**⌘C**, **⌘V**, **⌘D**) work on
-a cue list's row, a production's row and a reusable cue in the Library. A
+**Duplicate and paste a song, a cue list, a production or a reusable
+cue.** The same **Copy**, **Paste** and **Duplicate** (**⌘C**, **⌘V**,
+**⌘D**) work on a song's row, a cue list's row, a production's row and a
+reusable cue in the Library. A song's copy is a new last song of the list
+you paste it in, numbered to the scheme; it keeps its name, or gets
+"(copy)" where a song there has that name. The message says what a song's
+copy leaves behind (`copy song "Opener" to song "Finale"`, further on, is
+the typed way, onto a song too). A
 copy is a deep one: every cue and sub-cue with its layers, tracking,
 blocking, timecode and notes, made again with its own ids, so editing the
 copy never changes the original. **Duplicate** puts "Name (copy)" beside it;
@@ -2420,8 +2432,17 @@ work. Select a header for its page:
   so what the song before left on stage doesn't carry in. It is that cue's
   own mode (**B**), in a Tracking list.
 - **+ Section**: a new section after the last, its first cue numbered to the
-  scheme (**2.0.1**, **300**). Also on the list's page.
+  scheme (**2.0.1**, **300**). Also on the list's page. That cue is empty:
+  the first cue you add to the song is that one, so the song doesn't open
+  on a GO that changes nothing. Put anything in it first (a layer, a name, a
+  note, a time) and it stays, and the cue you add comes after it. Typed
+  `cue +` does the same, and `cue 2.1.1` gives it that number.
 - **Remove Section** (free numbers only): its cues join the section before.
+- **Delete** (**⌫** on the header, **Delete Song…** in its right-click menu,
+  or `delete song 2`): the song goes with its cues and their sub-cues, after
+  it asks (*Delete song 2 “Ballad” and its 5 cues?*). Hits stay, under Hits.
+  Undo brings all of it back in one step. With several headers selected,
+  those songs go together.
 - **Controls here**: each control that works in the song, as on a cue's
   and a cue list's page (*Key · F6 · Scene: Wash*; one at the list around
   it says *(cue list)*). Click one to open it in **Control ▸ Control
@@ -3030,6 +3051,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `add USTs` · `add USTs to Towers` | Puts a group, set or fixture **into a layer** the cue has: the selected one, or the one on the groups after `to`. Its looks stay |
 | `remove USTs` · `remove USTs from Towers USTs` | Takes it out again; the layer's last group stays (`delete layer` takes the layer) |
 | `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As with ⌫: Undo brings them back, and it asks only [in Operate](#what-it-asks-first) |
+| `delete song 2` · `delete song "Ballad"` · `delete song` | **Deletes** a song and all its cues: the one named, else the one selected. It asks first (`y` does it); `delete song 2 anyway` doesn't ask |
 | `delete layer` · `delete layer Towers` · `delete layer Towers, Haze look` | Deletes the selected layer, or the selected cue's layers on those groups or playing that function |
 | `note Wait for the bow` · `note 0.0.3 "Wait for the bow"` · `note ""` | The cue's **note**, in place of the one it has; `""` takes it away. A cue named needs the text in quotes |
 | `note list "Keep it dark"` · `note song "Cold open"` | The selected cue list's **Notes**, or its song's |
@@ -3684,6 +3706,8 @@ menus](fixture-manager.md#right-click-menus)):
   **Move in Black ▸**, **Make Main List**, **Play on GO**, **Detach to
   Plain Chaser…**, **Restore Original…** | **Copy**, **Paste**,
   **Duplicate**, **Rename…** | **Delete Cue List…**;
+- a song: **Renumber Song…** | **Copy**, **Paste**, **Duplicate** |
+  **Delete Song…**;
 - a production: **Make Current Production** | **Copy**, **Paste**,
   **Duplicate**, **Rename…** | **Delete Production…**;
 - a reusable cue (in the Library): **Use in the Selected Cue**, **Used By
@@ -3707,6 +3731,7 @@ that is before you press it, for example *New Cue After 0.0.3 (⌘N)*.
 | Nothing, and no production yet | A production, **Show** |
 | Nothing, or a production | A cue list in it (the current production when nothing is selected) |
 | A cue list | A cue at its end |
+| A new song | Its first cue: the empty one it came with |
 | A cue, or a layer in it | The next cue after it, numbered as **+ Cue** numbers it: after 0.0.3 comes 0.0.4, or a point cue between when 0.0.4 is taken |
 | A sub-cue | The next main cue after its cue, as **+ Cue** does (**+ Sub-cue** makes another sub-cue) |
 | A hit, or Hits | The next hit |
@@ -4276,6 +4301,11 @@ so). The menu has one item for it, its words following the selection.
     (*Looks carried into 5*). A Block cue started from nothing; as a
     sub-cue it starts from cue 4's look, so what it didn't light is
     turned off in it.
+  - **Stays a cue**, saying why and what to do: the list's base cue, a cue
+    on timecode, one with a **Timeline** action or **crew calls** (only a
+    cue has them: give them to cue 4, or clear them first), a venue focus
+    cue, one another cue includes. A **Called at** time is taken off it, and
+    the hint line says so.
 - **Make Main Cues** (one or more sub-cues of one cue selected; **Make
   Main Cue** for one; **⌘[**; `inline`): they become cues of the list
   right after their cue, in order, numbered as they were (4.S2 is 4.2) when that

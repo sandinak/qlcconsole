@@ -45,6 +45,12 @@ moves under the left when the name and kind don't fit on one line beside it
 never scrolls sideways. A STAGE line under it only while another cue is
 live; a click selects it.
 
+Docked, the Workbench plays the cue (the page's preview is off), so it has
+the pair itself: `Workbench::setPreviewWhere()` reads and sets the page's
+one choice, `staysOffStage()` keeps every preview of it dark (a pick, an
+edit, Solo, an effect's designer), and Play or Replay there turns Screens
+only off, as on the page.
+
 Screens only: `syncPreview()` stops the preview and a pick calls
 `ShowTreeController::markEdited()` (the Blind rig views follow, the stage
 keeps what it had). Play turns it off. Default On stage (today's

@@ -438,6 +438,7 @@ void ShowTreeNotes_Test::aSectionNoteSurvivesRenameAndRenumber()
     QVERIFY(st->setNumbering(m_prod, Numbering::ShowPartIteration));
     const quint32 song = st->addSection(m_list, "Entrance");
     QVERIFY(song != invalidId());
+    st->renameNode(song, "Intro");
     st->addCue(m_list, st->cueList(m_list)->indexOf(song), "Verse");
     Section sec;
     QVERIFY(st->sectionOfCue(song, &sec));
@@ -475,6 +476,7 @@ void ShowTreeNotes_Test::editingASongsNumberCarriesItsSectionToTheNewKey()
     QVERIFY(st->setNumbering(m_prod, Numbering::ShowPartIteration));
     st->addSection(m_list, "Opener");                               // 0.0.1
     const quint32 song = st->addSection(m_list, "Entrance");        // 1.0.1
+    st->renameNode(song, "Intro");
     const quint32 verse = st->addCue(m_list, st->cueList(m_list)->indexOf(song), "Verse");
     Section sec;
     QVERIFY(st->sectionOfCue(song, &sec));

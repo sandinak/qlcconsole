@@ -80,7 +80,8 @@ same next cue.
   pick: it starts at the first of the cues that Auto-follow into this one.
 - **Shape it**: which cue, and how many times.
 - **Tune it**: nothing more. Typed: `link <cue>`, `link off`,
-  `loop [<cue> thru <cue>] [<times> | go]`, `loop off`.
+  `loop [<cue> thru <cue>] [<times> | go]`, `loop off` (on any cue of the
+  loop: the innermost one round it ends).
 
 The row sits under **Next cue plays on**: folded in **More Cue Settings**,
 counted with ●, at Student and Standard; open at Advanced. No menu item.

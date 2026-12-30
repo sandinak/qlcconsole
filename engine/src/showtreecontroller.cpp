@@ -1120,6 +1120,8 @@ quint32 ShowTreeController::addCueList(quint32 productionId, const QString &name
 
 quint32 ShowTreeController::addCue(quint32 listId, int afterIndex, const QString &name)
 {
+    if (const quint32 empty = emptySongCue(listId, afterIndex); empty != invalidId())
+        return useEmptySongCue(listId, empty, QString(), name);
     const quint32 id = newId();
     const bool ok = edit(tr("New cue"), [&](QList<Production> &ps) {
         CueList *l = listIn(ps, listId);
@@ -2236,12 +2238,36 @@ void ShowTreeController::freshLayerIds(QList<Layer> &layers)
             l.parent = ids.value(l.parent, invalidId());     // the copy's own parent
 }
 
+quint32 ShowTreeController::useEmptySongCue(quint32 listId, quint32 cueId, const QString &number, const QString &name)
+{
+    const bool ok = edit(tr("New cue"), [&](QList<Production> &ps) {
+        CueList *l = listIn(ps, listId);
+        const int at = l == nullptr ? -1 : l->indexOf(cueId);
+        if (at < 0)
+            return false;
+        Cue c = l->cues.takeAt(at);
+        c.newSong = false;
+        c.name = name;
+        if (number.isEmpty())
+            l->cues.insert(at, c);
+        else
+        {
+            c.number = number;
+            insertByNumber(*l, c);
+        }
+        return true;
+    });
+    return ok ? cueId : invalidId();
+}
+
 quint32 ShowTreeController::addCueNumbered(quint32 listId, const QString &number, const QString &name)
 {
     const QString num = number.trimmed();
     const CueList *have = cueList(listId);
     if (have == nullptr || num.isEmpty() || indexOfNumber(*have, num) >= 0)
         return invalidId();
+    if (const quint32 empty = emptySongCue(listId, num); empty != invalidId())
+        return useEmptySongCue(listId, empty, num, name);
     const quint32 id = newId();
     const bool ok = edit(tr("New cue"), [&](QList<Production> &ps) {
         CueList *l = listIn(ps, listId);

@@ -21,6 +21,7 @@
 #include <QStackedWidget>
 #include <QScrollArea>
 #include <QToolButton>
+#include <QButtonGroup>
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -564,7 +565,33 @@ void Workbench::buildHeader(QWidget *column)
     QHBoxLayout *rigRow = new QHBoxLayout;
     m_onRig = new QLabel(head);
     m_onRig->setObjectName(QStringLiteral("workbenchOnRig"));
+    m_onRig->setWordWrap(true);         // a long cue name goes on a second line, never a wider window
     rigRow->addWidget(m_onRig, 1);
+    // Docked in the Show Tree: the cue page's own pair, in its words.
+    QButtonGroup *where = new QButtonGroup(head);
+    where->setExclusive(true);
+    auto addWhere = [&](const char *name, const QString &text, const QString &tip, bool screens) {
+        QToolButton *b = new QToolButton(head);
+        b->setObjectName(QLatin1String(name));
+        b->setText(text);
+        b->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        b->setCheckable(true);
+        b->setToolTip(tip);
+        b->hide();
+        where->addButton(b);
+        rigRow->addWidget(b);
+        connect(b, &QToolButton::clicked, this, [this, screens]() {
+            if (m_setScreensOnly)
+                m_setScreensOnly(screens);
+            updateOnRig();
+        });
+        return b;
+    };
+    m_onStageBtn = addWhere("workbenchOnStage", tr("On stage"),
+                            tr("PREVIEW: a cue you pick plays on the rig (Design)"), false);
+    m_screensOnlyBtn = addWhere("workbenchScreensOnly", tr("Screens only"),
+                                tr("PREVIEW: a cue you pick shows in the rig views only: the stage keeps what "
+                                   "it has (as in Operate). Play puts it on stage."), true);
     m_playBtn = new QToolButton(head);
     m_playBtn->setObjectName(QStringLiteral("workbenchPlay"));
     m_playBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -573,6 +600,13 @@ void Workbench::buildHeader(QWidget *column)
         {
             // Operate: Blind <-> Play Live, one click each way.
             setPlayLive(!m_playLive);
+            return;
+        }
+        if (staysOffStage())
+        {
+            // Screens only: Play is asking for the stage, as on a cue's page.
+            takeStage();
+            updateOnRig();
             return;
         }
         if (m_ownPreview && m_stack != nullptr && m_stack->ownPreviewHeld())
@@ -1482,6 +1516,23 @@ void Workbench::updateOnRig()
                                      : blindWhy);
         QSignalBlocker block(m_soloBtn);
         m_soloBtn->setChecked(m_stack != nullptr && m_stack->solo());
+    }
+    const bool where = bool(m_screensOnly);
+    for (QToolButton *b : { m_onStageBtn, m_screensOnlyBtn })
+    {
+        b->setVisible(where);
+        b->setEnabled(design);          // Operate never previews: the choice is Design's
+    }
+    if (where)
+        (m_screensOnly() ? m_screensOnlyBtn : m_onStageBtn)->setChecked(true);
+    if (canPlay && staysOffStage())
+    {
+        onRigText(m_onRig, tr("Not on stage"));
+        onRigStyle(m_onRig, QString());
+        m_playBtn->setText(tr("Play"));
+        m_playBtn->setToolTip(tr("Play this on the rig: the preview goes back to On stage"));
+        m_playBtn->setVisible(true);
+        return;
     }
     if (m_ownPreview && m_stack != nullptr && m_stack->ownPreviewHeld())
     {
@@ -2942,8 +2993,61 @@ QStringList Workbench::effectSignature(Scene *scene) const
     return sig;
 }
 
+bool Workbench::staysOffStage() const
+{
+    return m_screensOnly && !m_doc->isLocked() && m_screensOnly();
+}
+
+void Workbench::setPreviewWhere(const std::function<bool()> &screensOnly, const std::function<void(bool)> &set)
+{
+    m_screensOnly = screensOnly;
+    m_setScreensOnly = set;
+    updateOnRig();
+}
+
+void Workbench::previewWhereChanged()
+{
+    const ShowTreeController *st = m_doc->showTree();
+    if (staysOffStage())
+        stopPreview();
+    else
+    {
+        /* On stage again: what is loaded plays, as on a cue's page. A run
+           that took the stage keeps it, and a STOP ALL: a cue's own preview
+           knows both, anything else is held here. */
+        m_heldByRun = m_heldByRun && st != nullptr && !st->listsRunning().isEmpty();
+        m_previewHeld = m_heldByRun
+                        || (st != nullptr && st->stopHeld() && m_stack != nullptr && !m_stack->playsItself());
+    }
+    startPreview();
+    if (EffectDesigner *ed = qobject_cast<EffectDesigner *>(effectPane()))
+        ed->previewWhereChanged();
+    updateOnRig();
+}
+
+void Workbench::takeStage()
+{
+    m_previewHeld = false;
+    m_heldByRun = false;
+    if (m_setScreensOnly)
+        m_setScreensOnly(false);        // back here by previewWhereChanged()
+    m_previewHeld = false;              // the one who asks is at the desk: no STOP ALL holds it
+    if (m_stack != nullptr)
+        m_stack->releaseRunHold();
+    startPreview();
+    if (EffectDesigner *ed = qobject_cast<EffectDesigner *>(effectPane()))
+        ed->previewWhereChanged();
+}
+
 void Workbench::startPreview()
 {
+    if (staysOffStage() && isVisible() && m_stack != nullptr)
+    {
+        // Screens only: the rig views follow, the stage keeps what it has.
+        m_stack->showOnScreens();
+        updateOnRig();
+        return;
+    }
     // What is loaded plays, in Design only: never over a running show.
     if (m_doc->isLocked() || !isVisible() || m_previewHeld || m_stack == nullptr)
     {
@@ -3173,7 +3277,13 @@ void Workbench::holdForRun(QStringList *held)
     // Only what previews here: an Operate run (startOperate) is the
     // operator's, not a preview.
     if (m_previewFunction == Function::invalidId() && !m_ownPreview)
+    {
+        // Screens only: nothing here to stop, but the run has the stage now
+        // (On stage again doesn't take it back; Play does).
+        if (staysOffStage())
+            m_previewHeld = m_heldByRun = true;
         return;
+    }
     if (held != nullptr)
     {
         if (!m_ownPreview)
@@ -3195,6 +3305,12 @@ void Workbench::playPicked()
     // Rehearsal: a click there stays off the stage, only Play shows.
     if (m_doc->isLocked() || m_doc->isRehearsalMode() || (!m_heldByRun && !stopped))
         return;
+    // Screens only: a click shows it in the rig views; only Play takes the stage.
+    if (staysOffStage())
+    {
+        startPreview();
+        return;
+    }
     m_previewHeld = false;
     m_heldByRun = false;
     if (m_stack != nullptr)
@@ -3208,6 +3324,8 @@ void Workbench::replayPicked(bool layerOnly)
     if (m_doc->isLocked() || m_stack == nullptr)
         return;
     // As Play: it is asking for the stage.
+    if (staysOffStage())
+        takeStage();
     m_previewHeld = false;
     if (m_heldByRun || (m_ownPreview && m_stack->ownPreviewHeld()))
         m_stack->releaseRunHold();
@@ -3498,6 +3616,8 @@ void Workbench::hostEffectPane(QWidget *pane, const QString &heading, bool bench
     m_funcEditor = pane;
     m_effectPane = pane;
     m_benchPane = bench;
+    if (EffectDesigner *ed = qobject_cast<EffectDesigner *>(pane))
+        ed->setOffStage([wb = QPointer<Workbench>(this)]() { return !wb.isNull() && wb->staysOffStage(); });
     m_functionHeading->setText(heading);
     m_functionLayout->addWidget(pane, 1);
     pane->show();
