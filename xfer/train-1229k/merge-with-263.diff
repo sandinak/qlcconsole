@@ -1,0 +1,200 @@
+How PR 273 (456e122b) merges with PR 263 (477b889e), then with the copying follow-up (b6e46564).
+git show --remerge-diff of the two merges: lines with - are conflict text, + is what was kept.
+
+== Merge PR 263 into PR 273
+
+diff --git a/docs/features/show-tree.md b/docs/features/show-tree.md
+remerge CONFLICT (content): Merge conflict in docs/features/show-tree.md
+index 537be9ce..2676e847 100644
+--- a/docs/features/show-tree.md
++++ b/docs/features/show-tree.md
+@@ -3030,12 +3030,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
+ | `split` · `split Towers USTs` · `merge` · `merge Towers, USTs` | **Split Layer** (one per group) and **Merge Layers**: the layers selected, or the ones named |
+ | `add USTs` · `add USTs to Towers` | Puts a group, set or fixture **into a layer** the cue has: the selected one, or the one on the groups after `to`. Its looks stay |
+ | `remove USTs` · `remove USTs from Towers USTs` | Takes it out again; the layer's last group stays (`delete layer` takes the layer) |
+-<<<<<<< 456e122b (Show Tree: the 0.7 review's bugs, songs that delete, and a new song's first cue)
+-| `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As ⌫ does, it doesn't ask: Undo brings them back |
+-| `delete song 2` · `delete song "Ballad"` · `delete song` | **Deletes** a song and all its cues: the one named, else the one selected. It asks first (`y` does it); `delete song 2 anyway` doesn't ask |
+-=======
+ | `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As with ⌫: Undo brings them back, and it asks only [in Operate](#what-it-asks-first) |
+->>>>>>> 477b889e (Command line: tests for a sub-cue's number and two times, and a paste in Operate)
++| `delete song 2` · `delete song "Ballad"` · `delete song` | **Deletes** a song and all its cues: the one named, else the one selected. It asks first (`y` does it); `delete song 2 anyway` doesn't ask |
+ | `delete layer` · `delete layer Towers` · `delete layer Towers, Haze look` | Deletes the selected layer, or the selected cue's layers on those groups or playing that function |
+ | `note Wait for the bow` · `note 0.0.3 "Wait for the bow"` · `note ""` | The cue's **note**, in place of the one it has; `""` takes it away. A cue named needs the text in quotes |
+ | `note list "Keep it dark"` · `note song "Cold open"` | The selected cue list's **Notes**, or its song's |
+diff --git a/engine/src/CMakeLists.txt b/engine/src/CMakeLists.txt
+remerge CONFLICT (content): Merge conflict in engine/src/CMakeLists.txt
+index 8ca1384f..f5625894 100644
+--- a/engine/src/CMakeLists.txt
++++ b/engine/src/CMakeLists.txt
+@@ -111,11 +111,8 @@ add_library(${module_name} SHARED
+     showcontrol.cpp showcontrol.h
+     showtreecommand.cpp showtreecommand.h
+     showtreecommandcopy.cpp
+-<<<<<<< 456e122b (Show Tree: the 0.7 review's bugs, songs that delete, and a new song's first cue)
+     showtreecommandsongs.cpp
+-=======
+     showtreecommandput.cpp
+->>>>>>> 477b889e (Command line: tests for a sub-cue's number and two times, and a paste in Operate)
+     showtreecommandcues.cpp
+     showtreecompletion.cpp
+     commandform.cpp commandform.h
+diff --git a/engine/src/showtreecommand.cpp b/engine/src/showtreecommand.cpp
+remerge CONFLICT (content): Merge conflict in engine/src/showtreecommand.cpp
+index d9a8fe52..0d52947a 100644
+--- a/engine/src/showtreecommand.cpp
++++ b/engine/src/showtreecommand.cpp
+@@ -307,21 +307,12 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
+             "Takes groups, sets or fixtures out of a layer the selected cue has (else the selected layer), never its "
+             "last one: delete layer takes the whole layer away.",
+             { "remove USTs from Towers", "remove USTs" }, { "add", "delete" });
+-<<<<<<< 456e122b (Show Tree: the 0.7 review's bugs, songs that delete, and a new song's first cue)
+-        add("delete", "build", "delete [cue | layer | song] | delete <cue> [thru <cue>] [, <cue>…] | "
+-            "delete layer <layer> [, <layer>…] | delete song <song> [anyway]",
+-            "Deletes the selected layer (else the selected cue), the cues named, or the selected cue's layers on "
+-            "those groups. delete cue is always the selected cue. It doesn't ask: one undo step brings it back. "
+-            "delete song is a song and all its cues -- the one named, else the one selected -- and asks first; "
+-            "anyway doesn't.",
+-            { "delete", "delete 0.0.3", "delete 0.0.3 thru 1.0.1", "delete layer Towers", "delete song 3" },
+-=======
+-        add("delete", "build", "delete [cue | layer] | delete <cue> [thru <cue>] [, <cue>…] [anyway] | delete layer <layer> [, <layer>…] [anyway]",
++        add("delete", "build", "delete [cue | layer | song] | delete <cue> [thru <cue>] [, <cue>…] [anyway] | delete layer <layer> [, <layer>…] [anyway] | delete song <song> [anyway]",
+             "Deletes the selected layer (else the selected cue), the cues named, or the selected cue's layers on "
+             "those groups. delete cue is always the selected cue. In Operate it asks first (anyway: it doesn't); in "
+-            "Design it doesn't ask, and one undo step brings it back.",
+-            { "delete", "delete 0.0.3", "delete 0.0.3 thru 1.0.1", "delete layer Towers" },
+->>>>>>> 477b889e (Command line: tests for a sub-cue's number and two times, and a paste in Operate)
++            "Design it doesn't ask, and one undo step brings it back. delete song is a song and all its cues -- the one "
++            "named, else the one selected -- and always asks first; anyway doesn't.",
++            { "delete", "delete 0.0.3", "delete 0.0.3 thru 1.0.1", "delete layer Towers", "delete song 3" },
+             { "undo", "remove", "skip" });
+         add("note", "build", "note [<cue> | list | song] \"text\"",
+             "The note of the selected cue (or of the cue named: then the text is in quotes), in place of the one "
+@@ -5711,12 +5702,10 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+             const quint32 empty = m_st->emptySongCue(ctx.list, at);
+             ctx.cue = m_st->addCue(ctx.list, at, nm);
+             error = ctx.cue == invalidId() ? tr("Couldn't add a cue.") : modeWords();
+-<<<<<<< 456e122b (Show Tree: the 0.7 review's bugs, songs that delete, and a new song's first cue)
+             if (error.isEmpty() && ctx.cue == empty)
+                 res.message = tr("cue %1 is the song's first: the empty one it came with").arg(cueWords(ctx.cue));
+-=======
+-            res.message = tr("New cue %1").arg(cueText(ctx.cue));
+->>>>>>> 477b889e (Command line: tests for a sub-cue's number and two times, and a paste in Operate)
++            else if (error.isEmpty())
++                res.message = tr("New cue %1").arg(cueText(ctx.cue));
+         }
+         else if (number.match(w1).hasMatch())
+         {
+@@ -5783,16 +5772,13 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+                 error = tr("No sub-cue %1 in this list. On its cue, sub \"name\" makes one.").arg(w1);
+             else if (idx < 0)
+             {
+-<<<<<<< 456e122b (Show Tree: the 0.7 review's bugs, songs that delete, and a new song's first cue)
+                 const quint32 empty = m_st->emptySongCue(ctx.list, w1);
+                 const QString old = empty == invalidId() ? QString() : cueWords(empty);
+                 ctx.cue = m_st->addCueNumbered(ctx.list, w1, nm);
+                 if (ctx.cue != invalidId() && ctx.cue == empty)
+                     res.message = tr("cue %1 is the song's first, in place of the empty %2").arg(cueWords(ctx.cue), old);
+-=======
+-                ctx.cue = m_st->addCueNumbered(ctx.list, w1, nm);
+-                res.message = tr("New cue %1").arg(cueText(ctx.cue));
+->>>>>>> 477b889e (Command line: tests for a sub-cue's number and two times, and a paste in Operate)
++                else
++                    res.message = tr("New cue %1").arg(cueText(ctx.cue));
+             }
+             else
+             {
+@@ -5804,11 +5790,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+             // A cue there is, renamed without quotes: said, with what it was.
+             if (error.isEmpty() && !inQuotes && !nm.isNull() && !was.isEmpty() && was != nm)
+                 res.message = tr("cue %1 “%2” is “%3”").arg(w1, was, nm);
+-<<<<<<< 456e122b (Show Tree: the 0.7 review's bugs, songs that delete, and a new song's first cue)
+-            else if (error.isEmpty() && res.message.isEmpty() && w1 != given)        // which one that was
+-=======
+             else if (error.isEmpty() && w1 != given && res.message.isEmpty())       // which one that was
+->>>>>>> 477b889e (Command line: tests for a sub-cue's number and two times, and a paste in Operate)
+                 res.message = QStringLiteral("cue %1").arg(w1 + r.src.mid(r.src.indexOf(given) + given.length()));
+             if (error.isEmpty())
+                 error = ctx.cue == invalidId() ? tr("Couldn't add cue %1.").arg(w1) : modeWords();
+@@ -6494,25 +6476,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+         if (clipboard.isEmpty())
+             error = tr("Nothing copied yet (copy, or ⌘C in the tree).");
+         else if (clipboard.cues.isEmpty() && clipboard.layers.isEmpty())
+-<<<<<<< 456e122b (Show Tree: the 0.7 review's bugs, songs that delete, and a new song's first cue)
+             error = tr("A copied song, list, production or reusable cue is pasted in the tree (⌘V).");
+-        else if (!clipboard.cues.isEmpty())
+-        {
+-            int songHits = 0;
+-            const QList<quint32> made = m_st->pasteCues(clipboard.cues, ctx.cue, &songHits);
+-            if (made.isEmpty())
+-                error = tr("Couldn't paste here.");
+-            else
+-            {
+-                ctx.cue = made.last();
+-                const QString note = ShowTreeController::songHitsAsListNote(songHits);
+-                if (!note.isEmpty())
+-                    res.message = QStringLiteral("%1 — %2").arg(r.src, note);
+-            }
+-        }
+-=======
+-            error = tr("A copied list, production or reusable cue is pasted in the tree (⌘V).");
+->>>>>>> 477b889e (Command line: tests for a sub-cue's number and two times, and a paste in Operate)
+         else
+         {
+             QString why;
+diff --git a/engine/src/showtreecommandput.cpp b/engine/src/showtreecommandput.cpp
+index 5216dd0f..1e1effde 100644
+--- a/engine/src/showtreecommandput.cpp
++++ b/engine/src/showtreecommandput.cpp
+@@ -328,7 +328,7 @@ bool ShowTreeCommand::readPut(const QString &verb, QString text, const CueList *
+             *why = !clipboard.layers.isEmpty() ? tr("What was copied is layers, and they go in a cue: select it, then paste.")
+                    : clipboard.isEmpty()
+                        ? tr("Nothing copied yet: copy 1.0.2, then paste %1.").arg(where)
+-                       : tr("A copied list, production or reusable cue is pasted in the tree (⌘V).");
++                       : tr("A copied song, list, production or reusable cue is pasted in the tree (⌘V).");
+             return true;
+         }
+         if (!left.isEmpty())
+== Merge the copying follow-up (b6e46564) into PR 273
+
+diff --git a/docs/features/show-tree.md b/docs/features/show-tree.md
+remerge CONFLICT (content): Merge conflict in docs/features/show-tree.md
+index a6936a00..5a06aad2 100644
+--- a/docs/features/show-tree.md
++++ b/docs/features/show-tree.md
+@@ -2068,16 +2068,6 @@ for its new cue, and renumbering or renaming a cue renames its one-offs in
+ the same undo step. Names in a show saved before this stay as they are until
+ that cue is edited.
+ 
+-<<<<<<< d6e997be (Merge PR 263 into PR 273)
+-**Duplicate and paste a song, a cue list, a production or a reusable
+-cue.** The same **Copy**, **Paste** and **Duplicate** (**⌘C**, **⌘V**,
+-**⌘D**) work on a song's row, a cue list's row, a production's row and a
+-reusable cue in the Library. A song's copy is a new last song of the list
+-you paste it in, numbered to the scheme; it keeps its name, or gets
+-"(copy)" where a song there has that name. The message says what a song's
+-copy leaves behind (`copy song "Opener" to song "Finale"`, further on, is
+-the typed way, onto a song too). A
+-=======
+ **What a copied cue brings.** Everything under it in the tree: its layers and
+ looks, its **sub-cues** and its **hits** (and theirs), with its fades, note and
+ crew calls. That is so for every way to copy one, and for the cues of a copied
+@@ -2101,10 +2091,14 @@ a cue you move, and after one you delete.
+ With a cue open in the tree, a run you select has its hits and sub-cues
+ selected too. They go with their cue, and are not copied as cues of their own.
+ 
+-**Duplicate and paste a cue list, a production or a reusable cue.** The
+-same **Copy**, **Paste** and **Duplicate** (**⌘C**, **⌘V**, **⌘D**) work on
+-a cue list's row, a production's row and a reusable cue in the Library. A
+->>>>>>> b6e46564 (Show Tree: a copied cue brings its sub-cues and hits)
++**Duplicate and paste a song, a cue list, a production or a reusable
++cue.** The same **Copy**, **Paste** and **Duplicate** (**⌘C**, **⌘V**,
++**⌘D**) work on a song's row, a cue list's row, a production's row and a
++reusable cue in the Library. A song's copy is a new last song of the list
++you paste it in, numbered to the scheme; it keeps its name, or gets
++"(copy)" where a song there has that name. A hit of the song itself stays
++behind, and the message says so (`copy song "Opener" to song "Finale"`,
++further on, is the typed way, onto a song too). A
+ copy is a deep one: every cue and sub-cue with its layers, tracking,
+ blocking, timecode and notes, made again with its own ids, so editing the
+ copy never changes the original. **Duplicate** puts "Name (copy)" beside it;
