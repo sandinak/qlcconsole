@@ -270,6 +270,17 @@ a depth line before it is built.
     maker's extra records matter, and name the desks in **File ▸ Import**.
     When it ships, the site's Coming from Eos page drops its untested route
     through the Eos software ("Older ETC and Strand desks").
+13. **Say so when the sound output drops out** (from the mid-show review of
+    2026-12-24 and the 0.7 review of 2026-12-29; owner, 2026-12-30: "it can
+    wait"; ROI: a loose cable or a sound box that goes to sleep in the middle
+    of a song is named in the footer, not hunted for; depth: Standard, no
+    setting). Today nothing in the app listens for an output going away, and
+    a song checks its output for an error only as it starts (read in the
+    code, not tried on a Mac). To scope first: pull the output during a song
+    on each system and write down what the song, its timeline and the cues
+    on it do, then what happens when it comes back. The warning goes in the
+    footer and on Run; whether the sound should move to another output is to
+    be decided then.
 
 Ruled out by the owner, 2026-12-24: **Unreal Engine**, built in or as a
 companion. The Rig Overview is good enough for what the app is for.
