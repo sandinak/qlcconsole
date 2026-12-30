@@ -508,7 +508,7 @@ def main():
         p.error("no such situation; there are %s" % ", ".join(names))
     opt.app = os.path.abspath(opt.app or os.path.join(opt.build, "main", "qlcconsole"))
     found = [f for f in glob.glob(os.path.join(os.path.abspath(opt.build), "tools", "twodesks", "libtwodesks_desk.*"))
-             if f.endswith((".so", ".dylib"))]
+             if f.endswith(".dylib" if MAC else ".so")]
     if not found or not os.path.exists(opt.app):
         p.error("build qlcconsole and twodesks_desk with -DQLC_TWODESKS=ON first")
     opt.desk = found[0]
