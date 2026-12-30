@@ -815,6 +815,11 @@ private:
     void initMenuBar();
     bool handleFileError(QFile::FileError error, const QString &fileName = QString());
     bool saveModifiedDoc(const QString & title, const QString & message);
+
+    /** Put what is typed in the field with the keyboard, and not left yet,
+     *  into the show, before the show is saved or asked about: Save wrote it
+     *  without that and said Saved. The field keeps the keyboard. */
+    void commitTyping();
     /** Why the show stays unsaved after a Save (H3: a venue copy's kept
      *  hazard protections the venues file could not take); empty: none */
     QString venuePinsOwedReason() const;
@@ -1389,10 +1394,9 @@ public:
      * @return QFile::NoError if successful.
      */
     QFile::FileError saveXML(const QString& fileName, bool autosave = false);
-    /** Whether everything written to @a file through @a writer reached it
-     *  (no writer error, the flush took): a save that wasn't never replaces
-     *  the file it was to replace. */
-    static bool writtenWhole(const QXmlStreamWriter &writer, QFileDevice *file);
+    /** Write @a contents to @a file; whether all of it reached it (the flush
+     *  took): a save that didn't never replaces the file it was to replace. */
+    static bool writtenWhole(QFileDevice *file, const QByteArray &contents);
 
     /** Save As's file types: qlcconsole's .qlcc, QLC+ 4's .qxw, any file. */
     static QStringList saveAsFilters();

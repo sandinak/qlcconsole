@@ -154,6 +154,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QTimer>
 #include "measurementunits.h"
 #include "effectscriptrunner.h"
@@ -4954,8 +4955,54 @@ bool App::handleFileError(QFile::FileError error, const QString &fileName)
     return false;
 }
 
+void App::commitTyping()
+{
+    QPointer<QWidget> field = QApplication::focusWidget();
+    QComboBox *combo = qobject_cast<QComboBox *>(field);
+    if (qobject_cast<QLineEdit *>(field) == nullptr && qobject_cast<QAbstractSpinBox *>(field) == nullptr
+        && qobject_cast<QTextEdit *>(field) == nullptr && qobject_cast<QPlainTextEdit *>(field) == nullptr
+        && (combo == nullptr || !combo->isEditable()))
+        return;
+
+    QPointer<QLineEdit> line = qobject_cast<QLineEdit *>(field);
+    const QString text = line.isNull() ? QString() : line->text();
+    const int at = line.isNull() ? 0 : line->cursorPosition();
+
+    /* What the field hears when the window is left for another one: each
+       takes what is in it, as it always does, and stays open for more. */
+    QFocusEvent left(QEvent::FocusOut, Qt::ActiveWindowFocusReason);
+    QCoreApplication::sendEvent(field, &left);
+    if (field.isNull() || QApplication::focusWidget() != field)
+        return;     // taking it moved the keyboard on
+
+    // A name being typed in a list's own row is the list's: it takes it once
+    // the keyboard has really gone, and closes the row.
+    const QObject *viewport = field->property("noteViewport").value<QObject *>();   // NoteDelegate's
+    if (viewport == nullptr)
+        viewport = field->parentWidget();
+    QPointer<QAbstractItemView> list =
+        viewport == nullptr ? nullptr : qobject_cast<QAbstractItemView *>(viewport->parent());
+    if (!list.isNull())
+    {
+        field->clearFocus();
+        if (!field.isNull() && field->isVisible())
+            field->setFocus(Qt::ActiveWindowFocusReason);
+        else if (!list.isNull() && QApplication::focusWidget() == nullptr)
+            list->setFocus(Qt::ActiveWindowFocusReason);
+        return;
+    }
+
+    QFocusEvent back(QEvent::FocusIn, Qt::ActiveWindowFocusReason);
+    QCoreApplication::sendEvent(field, &back);
+    // The page shows the show again, which puts the cursor at the end.
+    if (!line.isNull() && line->text() == text && line->cursorPosition() != at)
+        line->setCursorPosition(at);
+}
+
 bool App::saveModifiedDoc(const QString & title, const QString & message)
 {
+    commitTyping();     // what is typed and not left yet is a change too
+
     // if it's not modified, there's nothing to save
     if (m_doc->isModified() == false)
         return true;
@@ -5947,6 +5994,7 @@ void App::importEosShow(const QString &asciiPath)
 QFile::FileError App::slotFileSave()
 {
     QFile::FileError error;
+    commitTyping();
 
     /* Attempt to save with the existing name. Fall back to Save As (which
        asks about missing definitions itself) -- also for a show that opened
@@ -6091,6 +6139,7 @@ bool App::sameShowFile(const QString &a, const QString &b)
 QFile::FileError App::slotFileSaveAs()
 {
     QString fn;
+    commitTyping();
 
     if (!confirmSaveWithoutDefinitions())
         return QFile::NoError;
@@ -10449,13 +10498,17 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         m_doc->setWorkspacePath(QFileInfo(fileName).absolutePath());
 
     QString keptOther;      // the other computer's version, kept under this name
-    QString tempFileName(fileName);
-    tempFileName += ".temp";
-    QFile file(tempFileName);
+    /* Written beside the show under a name of its own, and put in its place in
+       one step: removed first and renamed after, a crash between the two, or
+       two apps saving at once with one temporary name, left no show at all. */
+    QSaveFile file(fileName);
     if (file.open(QIODevice::WriteOnly) == false)
         return file.error();
 
-    QXmlStreamWriter doc(&file);
+    QByteArray xml;
+    QBuffer buffer(&xml);
+    buffer.open(QIODevice::WriteOnly);
+    QXmlStreamWriter doc(&buffer);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
 
@@ -10521,23 +10574,12 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
 
     /* End the document and close all the open elements */
     doc.writeEndDocument();
+    buffer.close();
     // A short write (a full disk, a volume gone) must never replace the
     // show it was to replace: the old file stays, and the save says so.
-    bool written = writtenWhole(doc, &file);
-#ifdef Q_OS_UNIX
-    // Flush just this file's data to disk before the atomic rename below.
-    // A global sync() flushes EVERY dirty buffer system-wide and blocks the
-    // UI thread — seconds of beachball when the workspace lives on a slow or
-    // external volume (e.g. /Volumes/Ext). fsync() on this fd only writes our
-    // ~tens-of-KB workspace, which is milliseconds.
-    if (file.handle() != -1)
-        written = fsync(file.handle()) == 0 && written;
-#endif
-    file.close();
-    if (!written || file.error() != QFile::NoError)
+    if (doc.hasError() || !writtenWhole(&file, xml))
     {
-        qWarning() << "Could not write" << tempFileName << "-" << file.errorString() << "; kept" << fileName;
-        QFile::remove(tempFileName);
+        qWarning() << "Could not write" << fileName << "-" << file.errorString() << "; kept as it was";
         return QFile::WriteError;
     }
 
@@ -10550,25 +10592,19 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         if (!m_replaceChanged || !QFile::copy(fileName, aside))
         {
             qWarning() << "Not saved:" << fileName << "was changed elsewhere since it was opened";
-            QFile::remove(tempFileName);
             return QFile::WriteError;
         }
         qDebug() << "Changed elsewhere; that version kept as" << aside;
         keptOther = QFileInfo(aside).fileName();
     }
-    const QByteArray writtenFingerprint = autosave ? QByteArray() : QLCFile::fingerprint(tempFileName);
+    const QByteArray writtenFingerprint = autosave ? QByteArray() : QLCFile::fingerprintOf(xml);
 
-    // Save to actual requested file name
-    QFile currFile(fileName);
-    if (currFile.exists() && !currFile.remove())
+    // This file only reaches the disk first (QSaveFile's fsync): a global
+    // sync() blocks the UI for seconds on a slow or external volume.
+    if (!file.commit())
     {
-        qWarning() << "Could not erase" << fileName;
-        return currFile.error();
-    }
-    if (!file.rename(fileName))
-    {
-        qWarning() << "Could not rename" << tempFileName << "to" << fileName;
-        return file.error();
+        qWarning() << "Could not replace" << fileName << "-" << file.errorString();
+        return file.error() == QFile::NoError ? QFile::WriteError : file.error();
     }
 
     if (!autosave)
@@ -11803,12 +11839,9 @@ bool App::isOwnCopy(const RecoveryCopy &copy) const
            && QLCFile::fingerprint(copy.path) == m_recoveredPrint;
 }
 
-bool App::writtenWhole(const QXmlStreamWriter &writer, QFileDevice *file)
+bool App::writtenWhole(QFileDevice *file, const QByteArray &contents)
 {
-    if (file == nullptr)
-        return false;
-    const bool flushed = file->flush();
-    return !writer.hasError() && flushed && file->error() == QFileDevice::NoError;
+    return file->write(contents) == contents.size() && file->flush() && file->error() == QFileDevice::NoError;
 }
 
 void App::autosaveFailed(const QString &why)
@@ -11825,61 +11858,32 @@ void App::autosaveFailed(const QString &why)
 
 void App::slotAutosave()
 {
+    // Not of a show about to be replaced (askAboutAutosave()).
+    if (m_recoveryAsking)
+        return;
+    /* A long note still being typed counts. A one-line field doesn't: half a
+       cue's number is not put in the show, nor asked about, by a timer. Nor
+       a list's own row, which would close. */
+    const QTextEdit *note = qobject_cast<QTextEdit *>(QApplication::focusWidget());
+    if (note != nullptr && !note->property("noteViewport").isValid())
+        commitTyping();
     // Only autosave if document has been modified
     if (m_doc == NULL || m_doc->isModified() == false)
         return;
 
-    // Not of a show about to be replaced (askAboutAutosave()).
-    if (m_recoveryAsking)
-        return;
     writeAutosave(autosaveFilePath());
 }
 
 bool App::replaceAutosave(const QString &autosavePath, const QByteArray &xml)
 {
-    const QString tempFileName = autosavePath + ".temp";
-    QFile file(tempFileName);
-    if (file.open(QIODevice::WriteOnly) == false)
-    {
-        qWarning() << "[Autosave] Failed to open file for writing:" << tempFileName;
-        autosaveFailed(tr("couldn't open %1 (%2)").arg(QDir::toNativeSeparators(tempFileName),
-                                                      file.errorString()));
-        return false;
-    }
-    // A short write keeps the last good recovery copy, and the chip says so.
-    bool written = !xml.isEmpty() && file.write(xml) == xml.size() && file.flush();
-#ifdef Q_OS_UNIX
-    // fsync this file only — a global sync() beachballs the UI on external
-    // volumes (see saveXML). Autosave runs on a timer, so an inline global
-    // sync() would periodically freeze the app too.
-    if (file.handle() != -1)
-        written = fsync(file.handle()) == 0 && written;
-#endif
-    file.close();
-    if (!written || file.error() != QFile::NoError)
-    {
-        qWarning() << "[Autosave] Could not write" << tempFileName << "-" << file.errorString();
-        QFile::remove(tempFileName);
-        autosaveFailed(tr("couldn't write %1 (%2)").arg(QDir::toNativeSeparators(tempFileName),
-                                                       file.errorString()));
-        return false;
-    }
-
-    // Move temp file to actual autosave file
-    QFile autosaveFile(autosavePath);
-    if (autosaveFile.exists() && !autosaveFile.remove())
-    {
-        qWarning() << "[Autosave] Could not remove old autosave file:" << autosavePath;
-        autosaveFailed(tr("couldn't replace %1").arg(QDir::toNativeSeparators(autosavePath)));
-        return false;
-    }
-    if (!file.rename(autosavePath))
-    {
-        qWarning() << "[Autosave] Could not rename temp file to:" << autosavePath;
-        autosaveFailed(tr("couldn't write %1").arg(QDir::toNativeSeparators(autosavePath)));
-        return false;
-    }
-    return true;
+    // As the show itself (saveXML()): a short write keeps the last good
+    // recovery copy, the chip says so, and there is always one there.
+    QSaveFile file(autosavePath);
+    if (!xml.isEmpty() && file.open(QIODevice::WriteOnly) && writtenWhole(&file, xml) && file.commit())
+        return true;
+    qWarning() << "[Autosave] Could not write" << autosavePath << "-" << file.errorString();
+    autosaveFailed(tr("couldn't write %1 (%2)").arg(QDir::toNativeSeparators(autosavePath), file.errorString()));
+    return false;
 }
 
 bool App::writeAutosave(const QString &autosavePath)

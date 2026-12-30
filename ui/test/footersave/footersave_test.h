@@ -21,6 +21,7 @@
 #define FOOTERSAVE_TEST_H
 
 #include <QObject>
+#include <QFile>
 #include <QTemporaryDir>
 
 class App;
@@ -58,6 +59,17 @@ private slots:
      *  tab any other way stops it, as it always did */
     void aLookingJumpKeepsThePreviewPlaying();
 
+    /** 0.7 review: what is typed on a cue's page and not left yet is in the
+     *  file Save writes (it said Saved without it), the field keeps the
+     *  keyboard and the cursor, and Close asks about it */
+    void savingTakesWhatIsBeingTyped_data();
+    void savingTakesWhatIsBeingTyped();
+    /** A name typed in the tree's own row, too */
+    void savingTakesANameTypedInTheTree();
+    /** The recovery copy has a note still being typed; half a cue's number
+     *  is not put in the show by the autosave's timer */
+    void theAutosaveTakesANoteButNotHalfANumber();
+
     /** No text a person reads is UTF-8 read as Latin-1 ("â–¾" for "▾"):
      *  what the main window's widgets say, and no source that would make it
      *  (a QStringLiteral with \\xE2\\x96... bytes is Latin-1 in a QString) */
@@ -93,6 +105,10 @@ private slots:
 
 private:
     void sweepSaves();
+    /** File ▸ Save, its question about missing definitions answered */
+    QFile::FileError save();
+    /** A cue of its own, on its page in the Show Tree, the show saved */
+    quint32 cueOnItsPage();
 
     App *m_app = nullptr;
     QTemporaryDir m_dir;

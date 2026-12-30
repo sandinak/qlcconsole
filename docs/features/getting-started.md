@@ -142,9 +142,15 @@ tablet and setting up users.
 - **If a recovery copy can't be written** (a full disk, a folder you can't
   write to), the footer turns to **⚠ Autosave failed**; hover it for why,
   and save the show.
+- **What you're still typing is saved too.** **Save**, **Save As…**, **New**,
+  **Open** and quitting take the text in the field you're in as if you had
+  left it, and you can go on typing. The recovery copy takes a note you're
+  still typing; a name or a number goes in when you press Return or leave
+  the field.
 - **A save that can't finish never spoils the show.** The new file is
-  written beside the old one first; if it can't be written whole, the old
-  one stays as it was and the error names the file. Make room or Save As
+  written beside the old one first and takes its place in one step; if it
+  can't be written whole, the old one stays as it was and the error names
+  the file. Make room or Save As
   somewhere else.
 - **Two computers, one synced folder.** If another computer saved the show
   while it was open here, **Save** asks instead of writing over it.
