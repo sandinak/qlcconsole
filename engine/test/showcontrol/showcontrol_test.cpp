@@ -486,6 +486,41 @@ void ShowControl_Test::aShowNeverStartsAtTheCueLastWorkedOn()
     QCOMPARE(sc->standbyStep(c), 2);
 }
 
+/* The review of 0.7 (2026-12-29): a cue LOADed while working on the show was
+   still loaded in Operate, and the first GO of the night played it. */
+void ShowControl_Test::aShowNeverStartsAtTheCueLoadedWhileWorking()
+{
+    Chaser *c = makeList(5, "Main");
+    ShowControl *sc = m_doc->showControl();
+    QVERIFY(sc->execute({ ShowControl::Load, "4", QString() }));
+    QCOMPARE(sc->standbyStep(c), 3);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(sc->standbyStep(c), 0);
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(sc->standbyStep(c), 0);
+
+    // Rehearsal is working on it too.
+    m_doc->setRehearsalMode(true);
+    QVERIFY(sc->execute({ ShowControl::Load, "4", QString() }));
+    QCOMPARE(sc->standbyStep(c), 3);
+    m_doc->setRehearsalMode(false);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(sc->standbyStep(c), 0);
+
+    // One LOADed in the show is the show's: a visit to Design keeps it.
+    QVERIFY(sc->execute({ ShowControl::Load, "3", QString() }));
+    m_doc->setMode(Doc::Design);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(sc->standbyStep(c), 2);
+    // And so is Go to Start in a playing list.
+    MasterTimer *timer = m_doc->masterTimer();
+    QVERIFY(sc->execute({ ShowControl::Go, "4", QString() }));
+    for (int i = 0; i < 5; ++i)
+        timer->timerTick();
+    QVERIFY(sc->execute({ ShowControl::ToStart, QString(), QString() }));
+    QCOMPARE(sc->standbyStep(c), 0);
+}
+
 void ShowControl_Test::aCueThatIsntThereDoesNothing()
 {
     MasterTimer *timer = m_doc->masterTimer();

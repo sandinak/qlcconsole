@@ -720,6 +720,7 @@ private:
     {
         int step = -1;
         int subCue = -1;                ///< a LOADed sub-cue of step; -1: none
+        bool atWork = false;            ///< LOADed in Design or Rehearsal: not the show's
     };
     QHash<quint32, Standby> m_loaded;   ///< chaser id -> cue on standby
     QHash<quint32, Standby> m_stoppedAt; ///< ... -> the cue Stop left it on, in Operate

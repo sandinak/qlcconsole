@@ -4193,7 +4193,7 @@ the list is stopped is next instead. **Shift** + click **Back** goes to the
 beginning: the list's first cue is next, and nothing plays until GO (a list
 that is playing plays on). On a board, hold **Shift** and press **Back**
 (**REW** on an X-Touch). Entering Operate, a show starts at its first cue,
-not at the cue you last worked on in Design or Rehearsal; a list stopped in
+not at the cue you last worked on, or loaded, in Design or Rehearsal; a list stopped in
 Operate keeps its place if you go to Design and back. **STOP ALL** in Operate
 starts afresh, and offers the cue it stopped (below).
 

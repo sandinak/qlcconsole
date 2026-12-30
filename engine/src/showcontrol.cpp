@@ -24,6 +24,7 @@
 #include <QPointer>
 #include <QScopedValueRollback>
 #include <cstring>
+#include <iterator>
 
 #include "functionparent.h"
 #include "chaseraction.h"
@@ -59,10 +60,14 @@ ShowControl::ShowControl(Doc *doc, QObject *parent)
     if (m_doc != nullptr)
     {
         connect(m_doc, &Doc::functionRemoved, this, &ShowControl::slotFunctionRemoved);
-        // A show never starts at the cue last worked on (stoppedStep()).
+        // A show never starts at the cue last worked on (stoppedStep()), nor
+        // at one put on standby then.
         const auto entered = [this]() {
-            if (inShow())
-                m_workAt.clear();
+            if (!inShow())
+                return;
+            m_workAt.clear();
+            for (auto it = m_loaded.begin(); it != m_loaded.end();)
+                it = it->atWork ? m_loaded.erase(it) : std::next(it);
         };
         connect(m_doc, &Doc::modeChanged, this, entered);
         connect(m_doc, &Doc::rehearsalModeChanged, this, entered);
@@ -860,7 +865,7 @@ bool ShowControl::execute(const Request &request)
         case Load:
             if (step < 0)
                 return finish(false, tr("LOAD needs a cue"));
-            m_loaded.insert(chaser->id(), Standby{ step, sub });
+            m_loaded.insert(chaser->id(), Standby{ step, sub, !inShow() });
             return finish(true, name);
 
         case Stop:

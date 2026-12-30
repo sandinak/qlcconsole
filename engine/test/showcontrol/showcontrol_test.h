@@ -46,6 +46,9 @@ private slots:
     void stopStopsInPlace_data();
     void stopStopsInPlace();
     void aShowNeverStartsAtTheCueLastWorkedOn();
+    /** ... nor at one LOADed in Design or Rehearsal; one LOADed in Operate
+     *  is kept through a visit to Design. */
+    void aShowNeverStartsAtTheCueLoadedWhileWorking();
     void aCueThatIsntThereDoesNothing();
     void mscIsDecoded();
     void mscIsOnlyForUs();
