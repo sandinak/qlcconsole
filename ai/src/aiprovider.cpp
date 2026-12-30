@@ -301,11 +301,22 @@ QByteArray AiAnthropicProvider::chatBody(const QString &system, const QList<AiMe
         toolList.append(QJsonObject { { QStringLiteral("name"), t.name },
                                       { QStringLiteral("description"), t.description },
                                       { QStringLiteral("input_schema"), t.schema } });
+    // The tools are the same for every question, so they are kept for the
+    // next one (5 minutes); the rest is kept for this one's next round. What
+    // is read back costs a tenth of the price or less.
+    const QJsonObject keep { { QStringLiteral("type"), QStringLiteral("ephemeral") } };
+    if (!toolList.isEmpty())
+    {
+        QJsonObject last = toolList.last().toObject();
+        last.insert(QStringLiteral("cache_control"), keep);
+        toolList.replace(toolList.count() - 1, last);
+    }
     // Room to think as well as answer: thinking counts, and can't be off.
     QJsonObject body {
         { QStringLiteral("model"), m_settings.model },
         { QStringLiteral("max_tokens"), AiSettings::effortMaxTokens(m_settings.effortInUse()) },
         { QStringLiteral("messages"), msgs },
+        { QStringLiteral("cache_control"), keep },
     };
     const QString effort = m_settings.effortToSend();
     if (!effort.isEmpty())

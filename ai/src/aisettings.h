@@ -46,6 +46,8 @@ public:
     QString effort;
     QString sendShowContext = QStringLiteral("summary");    //!< none | summary
     int timeoutSec = 60;
+    /** US dollars a month for Claude, by AiUsage's estimate (0: no limit). */
+    int monthlyLimit = 0;
     /** The MCP server (P3): AI tools on this computer (Claude Code, Claude
      *  Desktop, a local agent) use the show's operations. A switch of
      *  its own, AI Assist on or off; only in Design. */

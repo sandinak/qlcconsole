@@ -8,6 +8,7 @@ set(module_name "qlcconsoleai")
 add_library(${module_name} STATIC
     aisettings.cpp aisettings.h
     aisetup.cpp aisetup.h
+    aiusage.cpp aiusage.h
     aiprovider.cpp aiprovider.h
     aiassist.cpp aiassist.h
     aicommandline.cpp aicommandline.h

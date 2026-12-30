@@ -85,6 +85,27 @@ misreads more.
 lists the others; a smaller one, such as Claude Haiku 5.5, costs less
 ([prices](https://platform.claude.com/docs/en/about-claude/pricing)).
 
+#### What it has used
+
+With Claude picked, the settings page says about how much this month's
+questions have cost. qlcconsole works it out from the counts in each of
+Claude's answers and the prices of December 2026.
+
+- It counts what **this computer** asked. Another computer on the same key
+  isn't in it, nor is a question you cancelled or that ran out of time,
+  which may still be charged. The
+  [Claude Console](https://platform.claude.com/) has the total.
+- **Monthly limit** is in US dollars, and off until you set it. At 80% of it
+  each answer says so. When it is used up nothing more is sent, even partway
+  through a question, until you raise it or the next month starts. The last
+  answer can take it a little over.
+- A model newer than this qlcconsole has no price here. It is counted at the
+  dearest price it knows, and the page says so.
+
+Lower **Effort** and a smaller **Model** cost less. The instructions that
+are the same for every question are kept at Anthropic for 5 minutes, so
+questions asked close together cost less too.
+
 With a Claude plan and no key, use
 [Claude Code or Claude Desktop](#outside-ai-tools-mcp) on the show instead.
 You type in their window then, not on qlcconsole's line.
@@ -115,6 +136,7 @@ a key that was refused. **Settings ▸ AI Assist** shows the same steps.
 | **Endpoint** | Where the model answers. Picking a **Provider** fills it in, with the **Model**: Ollama on this computer is `http://localhost:11434`, Claude is `https://api.anthropic.com`. What you type is kept for that provider. |
 | **Model** | The model's name, as the server knows it. **Test connection** lists the ones it has; it uses what is on the page and says "no answer within 10 s" rather than waiting. |
 | **Effort** | Claude only: how hard the model thinks, from **Low** to **Max**. It starts at the model's own level, which the list marks, and offers only the levels that model takes. More is slower and costs more, so **Give up after** goes up with it: 180 s at High, 300 s at Extra high, 600 s at Max. |
+| **Monthly limit** | Claude only: what this computer's questions may cost in a month, in US dollars. **None** by default; see [What it has used](#what-it-has-used). |
 | **API key** | Not for Ollama. Kept in the macOS keychain, never in the settings. On other systems set `QLC_AI_API_KEY` in the environment. |
 | **Send with a question** | **A summary of the show** (fixture names, definitions and addresses, groups, counts) or **Nothing up front**. Never the show file. |
 | **Give up after** | Seconds to wait for an answer (60 by default). |

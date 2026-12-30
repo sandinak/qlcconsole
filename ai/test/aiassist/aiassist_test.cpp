@@ -53,6 +53,7 @@
 #include "aiprovider.h"
 #include "aisettings.h"
 #include "aiassist.h"
+#include "aiusage.h"
 #include "operationregistry.h"
 #include "showtreecontroller.h"
 #include "showembedding.h"
@@ -323,6 +324,98 @@ void AiAssist_Test::theShowGoesFirst()
     delete doc;
     delete ai;
     QVERIFY(AiAssist::instance() != ai);
+}
+
+void AiAssist_Test::claudeUsage()
+{
+    // What the counts cost: Opus 5.6 at $4 in, $5 kept, $0.20 read back, $20 out.
+    const QByteArray usage = "\"usage\":{\"input_tokens\":1000000,\"cache_creation_input_tokens\":1000000,"
+                             "\"cache_read_input_tokens\":1000000,\"output_tokens\":100000}";
+    const AiUsage::Tokens t = AiUsage::fromReply("{" + usage + "}");
+    bool known = false;
+    QCOMPARE(AiUsage::cost("claude-opus-5-6", t, &known), 4 + 5 + 0.2 + 2);
+    QVERIFY(known);
+    AiUsage::Tokens some;
+    some.input = 1000000;
+    QCOMPARE(AiUsage::cost("claude-haiku-4-5-20251001", some), 1.0);
+    QCOMPARE(AiUsage::cost("claude-haiku-5-5", some), 0.5);     // a long question's price
+    some.input = 100000;
+    QCOMPARE(AiUsage::cost("claude-haiku-5-5", some), 0.01);
+    // One this build has no price for: the dearest, never a near name's.
+    some.input = 1000000;
+    QCOMPARE(AiUsage::cost("claude-opus-5-9", some, &known), 15.0);
+    QVERIFY(!known);
+    QVERIFY(AiUsage::fromReply("{\"error\":{\"message\":\"no\"}}").isEmpty());
+
+    // The same for each question, so kept between them: the tools.
+    AiSettings s;
+    s.enabled = true;
+    s.provider = "anthropic";
+    s.endpoint = m_server->endpoint();
+    s.model = "claude-opus-5-6";
+    s.monthlyLimit = 20;
+    const QJsonObject body = QJsonDocument::fromJson(AiProvider::create(s, "k")->chatBody("sys", {}, AiAssist::tools())).object();
+    QVERIFY(body.contains("cache_control"));
+    QVERIFY(body.value("tools").toArray().last().toObject().contains("cache_control"));
+    QVERIFY(!body.value("tools").toArray().first().toObject().contains("cache_control"));
+
+    // Asked: counted, on the page as it comes in.
+    m_keys.insert("anthropic", "k");
+    s.save();
+    m_ai->settingsChanged();
+    AiSettingsPage page;
+    QLabel *line = page.findChild<QLabel *>("aiUsage");
+    QSpinBox *limit = page.findChild<QSpinBox *>("aiMonthlyLimit");
+    QVERIFY(line && limit && !line->isHidden() && !limit->isHidden());
+    QVERIFY2(line->text().contains("Nothing asked"), qPrintable(line->text()));
+    const QByteArray reply = "{\"content\":[{\"type\":\"text\",\"text\":\"Two.\"}],\"stop_reason\":\"end_turn\"," + usage + "}";
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    QString why;
+    m_server->queueJson("/v1/messages", reply);
+    QVERIFY2(m_ai->ask("how many movers", ShowTreeCommand::Context(), &why), qPrintable(why));
+    QTRY_COMPARE_WITH_TIMEOUT(answered.count(), 1, 5000);
+    QCOMPARE(AiUsage::month().questions, 1);
+    QCOMPARE(AiUsage::month().usd, 11.2);
+    QVERIFY2(line->text().contains("$11.20"), qPrintable(line->text()));
+    QVERIFY(AiUsage::warning(AiSettings::load()).isEmpty());
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        // A month as it may look, not the round counts above.
+        const QString month = "ai/usage/" + QDate::currentDate().toString("yyyy-MM");
+        QSettings().setValue(month + "/usd", 0.42);
+        QSettings().setValue(month + "/questions", 12);
+        page.findChild<QLineEdit *>("aiEndpoint")->setText(AiSettings::defaultEndpoint("anthropic"));
+        page.resize(620, 640);
+        page.show();
+        QTest::qWait(50);
+        QPixmap shot(page.size() * 2);
+        shot.setDevicePixelRatio(2);
+        page.render(&shot);
+        shot.save(shots + "/settings-usage.png");
+        page.hide();
+        QSettings().setValue(month + "/usd", 11.2);
+        QSettings().setValue(month + "/questions", 1);
+    }
+
+    // Past the limit: nothing more is sent, until it is raised.
+    m_server->queueJson("/v1/messages", reply);
+    QVERIFY(m_ai->ask("how many pars", ShowTreeCommand::Context(), &why));
+    QTRY_COMPARE_WITH_TIMEOUT(answered.count(), 2, 5000);
+    QCOMPARE(AiUsage::month().usd, 22.4);
+    const int sent = m_server->requests.count();
+    QVERIFY(!m_ai->ask("and spots", ShowTreeCommand::Context(), &why));
+    QVERIFY2(why.contains("limit of $20 is used up"), qPrintable(why));
+    QCOMPARE(m_server->requests.count(), sent);
+    s.monthlyLimit = 25;                        // 22.40 of 25: nearly
+    QVERIFY(!AiUsage::isOver(s));
+    QVERIFY2(AiUsage::warning(s).contains("$22.40"), qPrintable(AiUsage::warning(s)));
+    // A model here costs nothing: neither counted nor held.
+    s.provider = "ollama";
+    s.monthlyLimit = 20;
+    QVERIFY(!AiUsage::isOver(s));
+    // Another month starts from nothing.
+    QCOMPARE(AiUsage::month(QDate::currentDate().addMonths(1)).usd, 0.0);
 }
 
 void AiAssist_Test::claudeEffort()
