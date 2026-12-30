@@ -265,6 +265,20 @@ private slots:
      *  at three sizes. */
     void controllerJobsShots();
 
+    /* "Connections needs a search bar like the rest do": the search above
+       the list hides what does not match, through the rebuild every few
+       seconds, in both views; ⌘F goes to it. */
+    void searchHidesWhatDoesNotMatch();
+    void searchFindsADeviceInTheWiring();
+    /* "also columns should be sortable .. specifically IP": a header click
+       sorts By universe, Target's IP by number; again the other way, a
+       third time number order; remembered. */
+    void byUniverseSortsByIpAsNumbers();
+    /* By a column on screen only, U by number; the search reads what is on
+       screen, a protocol by its name and a node by its own. */
+    void byUniverseSortsAndSearchesTheColumnsOnScreen();
+    void byUniverseSortKeepsThePickAndHoldsThroughARebuild();
+
 private:
     Doc *m_doc;
 };
