@@ -131,8 +131,7 @@ later), and **(6)** the tabs.
 
 ![Colour and level on the layer](../../images/lesson-1-1/drop-palettes.png)
 
-   **(1)** the palette in the Library, **(2)** the layer it lands on, and
-   **(3)** the note in the top bar saying what changed.
+   **(1)** the palette in the Library and **(2)** the layer it lands on.
 
    **Always give a layer both a colour *and* a level.** These LED
    fixtures show a colour at full on their own, but fixtures with a

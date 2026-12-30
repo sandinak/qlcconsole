@@ -81,6 +81,7 @@ private slots:
     void whatTheMouseDidToSongsAndHits();
     void noLineWhereNoneSaysItAll_data();
     void noLineWhereNoneSaysItAll();
+    void whatAnEditReachedIsNotWhatItWasMadeOn();
 
 private:
     /** What the mouse did, on the show aShow() makes. */

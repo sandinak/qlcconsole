@@ -2559,8 +2559,9 @@ void ShowTreeView_Test::recordAsNewCueFromTheHeader()
     QCOMPARE(rec.mode, CueMode::Block);
     QCOMPARE(rec.layers.count(), 2);                 // Towers (tracked) and USTs, now its own
     QVERIFY(treeText(view.tree()).contains("    3 Two (recorded) [S 2, M B]"));
-    // What changed on stage: only the new cue.
-    QCOMPARE(view.findChild<QLabel *>("stDropHint")->text(), QString("Changed: 3 Two (recorded)"));
+    // What changed on stage: only the new cue, and the top bar lists none.
+    QCOMPARE(st->lastBakeChanged(), QList<quint32>({ rec.id }));
+    QCOMPARE(view.findChild<QLabel *>("stDropHint")->text(), QString());
 }
 
 void ShowTreeView_Test::theLibraryShowsWhatTheListUses()
@@ -3086,7 +3087,7 @@ void ShowTreeView_Test::dropsOnTheCuePage()
     QCOMPARE(view.currentKind(), ShowTreeView::CueNode);
     QCOMPARE(view.currentId(), c2);
     QCOMPARE(st->previewedCue(), c2);           // Design: the rig shows it
-    QVERIFY(hint->text().startsWith("Changed:") || hint->text().isEmpty());
+    QCOMPARE(hint->text(), QString());
 
     // ⌥: one layer each.
     QCOMPARE(dragAndDrop(page, onPage, idsMime(FixtureGroupSource::fixtureGroupMimeType(),

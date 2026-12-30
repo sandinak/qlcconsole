@@ -1985,6 +1985,7 @@ bool ShowTreeCommand::readsAsCues(const QString &text)
 
 ShowTreeCommand::Result ShowTreeCommand::run(const QString &line, const Context &context)
 {
+    m_namedCues.clear();
     // The answer to the line before, which asked before replacing something,
     // or before other cues get another number: y does that line, as it was
     // typed; n leaves it, or does it with point numbers where the question

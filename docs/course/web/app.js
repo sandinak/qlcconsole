@@ -343,7 +343,8 @@
     fn();
     persist();
     render();
-    if (changed) status('Changed: ' + changed, true);
+    // As the app says it: only what else changed, the names on the mouseover.
+    status(changed ? changed.text : '', !!(changed && changed.text), false, changed ? changed.names : '');
   }
   function undo() {
     if (!undoStack.length) { status('Nothing to undo.'); return; }
@@ -373,9 +374,11 @@
 
   function changedFrom(prod, list, idx) {
     var names = [];
-    for (var i = idx; i < list.cues.length; i++) names.push(cueLabel(prod, list, i));
-    if (names.length > 3) return names.slice(0, 3).join(', ') + ' …';
-    return names.join(', ');
+    for (var i = idx + 1; i < list.cues.length; i++) names.push(cueLabel(prod, list, i));
+    return {
+      text: names.length === 0 ? '' : 'Also changed ' + (names.length === 1 ? names[0] : names.length + ' other cues'),
+      names: names.join('\n')
+    };
   }
 
   function addProduction(name) {
@@ -437,7 +440,7 @@
     name = String(name).trim();
     if (r.cue) {
       if (r.cue.name === name) return;
-      commit(function () { r.cue.name = name; }, cueLabel(r.prod, r.list, r.cueIdx));
+      commit(function () { r.cue.name = name; });
     } else if (r.list) {
       if (!name || r.list.name === name) return;
       commit(function () { r.list.name = name; });
@@ -599,11 +602,11 @@
   /* ---------------------------------------------------------- status -- */
 
   var statusTimer = null;
-  function status(text, flash, err) {
+  function status(text, flash, err, title) {
     var el = document.getElementById('status');
     if (!el) return;
     el.textContent = text;
-    el.title = text;
+    el.title = title || text;
     el.classList.toggle('flash', !!flash);
     el.classList.toggle('err', !!err);
     clearTimeout(statusTimer);
@@ -1829,7 +1832,7 @@
     if (t.dataset && t.dataset.act === 'rename') renameSelected(t.value);
     if (t.id === 'cue-fade') {
       var r = resolve(ui.sel), v = Math.max(0, Math.min(60, Number(t.value) || 0));
-      if (r.cue && r.cue.fade !== v) commit(function () { r.cue.fade = v; }, cueLabel(r.prod, r.list, r.cueIdx));
+      if (r.cue && r.cue.fade !== v) commit(function () { r.cue.fade = v; });
     }
   });
   root.addEventListener('input', function (e) {

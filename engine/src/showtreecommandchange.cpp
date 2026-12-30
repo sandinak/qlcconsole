@@ -94,6 +94,30 @@ static QByteArray textOf(QList<Production> productions)
     return xml;
 }
 
+QList<quint32> ShowTreeCommand::cuesReached(const QList<Production> &before, const QList<quint32> &cues) const
+{
+    auto text = [](const Cue &cue) {
+        CueList list;
+        list.cues << cue;
+        Production p;
+        p.lists << list;
+        return textOf({ p });
+    };
+    QHash<quint32, const Cue *> was;
+    for (const Production &p : before)
+        for (const CueList &l : p.lists)
+            for (const Cue &c : l.cues)
+                was.insert(c.id, &c);
+    QList<quint32> out;
+    for (quint32 id : cues)
+    {
+        const Cue *now = m_st->cue(id), *old = was.value(id, nullptr);
+        if (now != nullptr && old != nullptr && text(*old) == text(*now))
+            out << id;
+    }
+    return out;
+}
+
 QString ShowTreeCommand::typedLooks(const QList<Look> &was, const QList<Look> &now, QList<Look> *made) const
 {
     auto in = [](const QList<Look> &looks, const QString &key) -> const Look * {

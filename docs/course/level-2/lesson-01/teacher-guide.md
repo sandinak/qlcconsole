@@ -86,7 +86,8 @@ On the projector:
    **S 1 / T 4** on its row; hover the **T** header to show its name.
    Click the page's **Tracking** tab: **Tracked in** and **Next cue receives**.
 2. Click **1.0.1 Verse** → its **StepTops** row → tick **Release**. Read
-   the top bar aloud: *"Changed: 1.0.2 Chorus, 1.0.3 Scream"*. Click the
+   the row over the command line aloud: *"Also changed 2 other cues"*, and
+   hold the mouse on it for which. Click the
    chorus: the step tops are dark on the Rig Overview.
 3. Leave the flash for the students.
 
@@ -165,8 +166,8 @@ Extension, "Why is this on?": the answer names the Verse for a light the Chorus 
 Every step of the handout is run by the course test (`ui/test/courseshow`,
 `levelTwoWithTheMouse`, `lessonTwoOneExtension`) on the real app,
 offscreen: the counts in the tree's S, T, R and M columns before and
-after each step, the grey rows, *Next cue receives*, the top bar's
-*Changed:* line, the Release and Mode boxes and the base cue, and what
+after each step, the grey rows, *Next cue receives*, the
+*Also changed* note over the command line, the Release and Mode boxes and the base cue, and what
 the rig sends (the step tops lavender, then dark in the chorus; white in
 the flash; dark again in the scream; dim blue with the base cue). The
 finish file is what the steps make (`buildLevelTwoShows`), and the

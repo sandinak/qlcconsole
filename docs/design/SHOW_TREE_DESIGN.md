@@ -1049,8 +1049,10 @@ the gaps.
   itself stays whole and deterministic (cheap, 10.4); it now records the
   cues whose Collection it changed (`lastBakeChanged()`), and the tests
   check the two agree on §3 edits (the chain is a superset: a cue in it
-  whose layer sets the value itself doesn't change). The tab shows
-  "Changed: …" after each edit.
+  whose layer sets the value itself doesn't change). The
+  command line's answer row says how many cues it reached besides the
+  edited one, "Also changed 22 other cues", their names on its mouseover
+  (0.7; it was "Changed: …" with a list, in the top bar).
 - **Update cue X (D22).** `valueSource()` walks a value back — Tracked and
   Base by `fromCue`, Included into the included cue, and on through
   that cue's own origin — to the cue whose layer (or cue look) sets it;

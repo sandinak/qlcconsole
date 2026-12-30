@@ -68,11 +68,13 @@ void CommandMessage::setInTerminal(bool on, const QColor &said, const QColor &er
     m_said = said;
     m_error = error;
     setContentsMargins(on ? indent(font()) : 2, 0, 2, 0);
-    QPalette pal = palette();
-    if (!on)
-        pal.setColor(QPalette::WindowText, wrong ? QColor(Qt::red) : parentWidget()->palette().color(QPalette::WindowText));
-    else
+    // Out of the terminal it keeps no colour but an error's: the window's own
+    // can still be the last theme's here, and would stay (black on dark).
+    QPalette pal = on ? palette() : QPalette();
+    if (on)
         pal.setColor(QPalette::WindowText, wrong ? error : said);
+    else if (wrong)
+        pal.setColor(QPalette::WindowText, QColor(Qt::red));
     setPalette(pal);
 }
 

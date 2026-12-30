@@ -58,8 +58,9 @@ Roles: Driver, Navigator, Designer. Switch after each part.
 
    ![The layer's page](../../images/lesson-1-2/layer-page.png)
 
-5. On the **Colour** row: **⋯ → Set to → Lavender**. The top bar reads
-   *Changed: 1.0.1 Verse, 1.0.2 Chorus*: StepTops tracks into the chorus.
+5. On the **Colour** row: **⋯ → Set to → Lavender**. The row over the
+   command line, at the bottom, says *Also changed 1.0.2 Chorus*: StepTops
+   tracks into the chorus.
 6. On the **Dimmer** row: **⋯ → Level…**, type **40**, click **Apply**.
    The row reads *40% · 1.0.1 Verse StepTops*: a one-off value.
 7. Click **Make reusable**. 40% is now a palette in the Library.

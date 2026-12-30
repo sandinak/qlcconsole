@@ -236,6 +236,7 @@ QString ShowTreeCommand::onEachCue(const QList<quint32> &cues, Context *ctx, con
                                    QString *said)
 {
     const quint32 keepCue = ctx->cue, keepList = ctx->list;
+    m_namedCues = cues;
     QList<quint32> set, tracked;
     auto resolvedAt = [this](quint32 cueId, int offset) -> ResolvedCue {
         const CueList *l = m_st->listOfCue(cueId);

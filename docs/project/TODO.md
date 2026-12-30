@@ -67,7 +67,8 @@ docs/design/DEPTH_PLAN.md, on next):
 | The cue Edit page in rows, Blocking on or off per show, Advanced in teal, curves drawn (owner, 12-27; docs/design/CUE_PAGE_ROWS.md) | PR #222 | on `next` since Dec 28 |
 | The layer page: a row no light in the layer can do folds into one line, Position on fixed lights says where they point, "Spots only" on a mixed layer, no Shutter row (UX-87, UX-93; owner, 12-27; docs/design/LAYER_PAGE_ROWS.md) | PR #222 | on `next` since Dec 28 (the Dec 29 train) |
 | The cue page's second round: layers one line beside the tree that has them, on the page and in the docked Workbench; Cue and Cueing together, with Calls; notes under every tab (UX-94; owner, 12-28; docs/design/CUE_PAGE_ROWS.md) | PR #246 | on `next` since Dec 29 |
-| Less to read on the Show Tree's pages: the explanations are on the ⓘ and mouseovers (UX-77; owner, 12-29; docs/design/CUE_PAGE_ROWS.md#less-to-read) | PR #255 | built, for the next train |
+| Less to read on the Show Tree's pages: the explanations are on the ⓘ and mouseovers (UX-77; owner, 12-29; docs/design/CUE_PAGE_ROWS.md#less-to-read) | PR #255 | on `next` since Dec 29 |
+| The top bar's "Changed: …" list is a count by the command line, "Also changed 22 other cues" (owner, 12-30; docs/design/CUE_PAGE_ROWS.md#less-to-read) | its own PR | built, for the next train |
 | Operate stays on the current tab, no jump to Run (owner, 12-21) | its own thread | being built |
 | Depth plan D3 to D6 (depth rows, the seven-control budget, a command per Tune setting, next-depth tips, walker click budgets) | after G2, depth-plan thread | not started |
 

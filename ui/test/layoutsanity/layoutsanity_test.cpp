@@ -1728,6 +1728,41 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
 /* UX-77: every cue, hit and layer of the course's show, on every tab, and its
    productions, cue lists, songs and hits: the page has names, values and what is wrong, and no line on how it works (owner,
    2026-12-29: "no one is gonna read all that"). */
+void LayoutSanity_Test::theCommandLinesAnswerReads()
+{
+    QVERIFY(tab(QStringLiteral("Show Tree")).make(m_app) != nullptr);
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    const int oldTheme = m_app->theme();
+    auto cleanup = qScopeGuard([&]() {
+        m_app->setTheme(oldTheme);
+        view->runCommand(QStringLiteral("clear"));
+        settle();
+    });
+    QLabel *said = view->findChild<QLabel *>(QStringLiteral("stCommandMessage"));
+    QVERIFY(said != nullptr);
+    QStringList bad;
+    auto reads = [&](int theme, const char *when) {
+        const QColor ink = said->palette().color(QPalette::WindowText), paper = qApp->palette().color(QPalette::Window);
+        if (StateColours::contrast(ink, paper) < 4.5)
+            bad << QStringLiteral("theme %1, %2: %3 on %4").arg(theme).arg(QLatin1String(when), ink.name(), paper.name());
+    };
+    for (int theme : { App::ThemeTan, App::ThemeBlue, App::ThemeQLCOriginal, App::ThemeRedShift, App::ThemeVSCodeDark })
+    {
+        m_app->setTheme(theme);
+        settle();
+        reads(theme, "as picked");
+        view->showTyped(QStringLiteral("cd /"), QStringLiteral("Also changed 1.0.2 Chorus"));
+        reads(theme, "an edit's line");
+        QVERIFY(view->runCommand(QStringLiteral("cd /")));
+        reads(theme, "a line's answer");
+        QVERIFY(!view->runCommand(QStringLiteral("cd nowhere at all")));
+        view->showTyped(QStringLiteral("cd /"));
+        reads(theme, "an edit's line after an error");
+    }
+    QVERIFY2(bad.isEmpty(), qPrintable(bad.join(QLatin1Char('\n'))));
+}
+
 void LayoutSanity_Test::theShowTreePagesDontExplain()
 {
     QVERIFY(tab(QStringLiteral("Show Tree")).make(m_app) != nullptr);

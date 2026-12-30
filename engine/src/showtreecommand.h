@@ -404,6 +404,15 @@ public:
      *  Half", "move 1.0.3 after 1.0.7". Empty where no one line says all of
      *  it. In showtreecommandchange.cpp. */
     QString typedChange(const QList<ShowTree::Production> &before, const Context &context) const;
+    /** Of @a cues (ShowTreeController::lastBakeChanged()), those the change
+     *  from @a before only reached: there before it, and the same themselves
+     *  -- they track from what changed, include it or use its palette. Not
+     *  the cues it was made on, nor the ones it made. Same file. */
+    QList<quint32> cuesReached(const QList<ShowTree::Production> &before, const QList<quint32> &cues) const;
+    /** The cues the last line gave a look to, one by one (`cue 2 thru 4
+     *  Towers…`): also those it left as they track it already. Empty: a line
+     *  that did something else. */
+    QList<quint32> namedCues() const { return m_namedCues; }
     /** A name as a line takes it, in quotes where it needs them among @a known. */
     static QString typedName(const QString &name, const QStringList &known = QStringList());
 
@@ -1161,6 +1170,7 @@ private:
         bool either = false;
         QStringList choices;
     };
+    QList<quint32> m_namedCues;
     Asked m_asked;
     /** What a choice picked, while its line runs (0: none). */
     int m_choice = 0;

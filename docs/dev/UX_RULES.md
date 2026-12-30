@@ -795,9 +795,9 @@ Where a change can make the operator's job simpler, that counts for it: it raise
 
 ### UX-77 Labels are names, descriptions are tooltips
 
-A row, field or form label is a short name (a few words, no identifier, no sentence); the long explanation is its tooltip, and a value that is still long wraps instead of running off the edge. A page someone works on shows names, values and what is wrong, and no line on how it works: that is a mouseover, the page's ⓘ or the help.
+A row, field or form label is a short name (a few words, no identifier, no sentence); the long explanation is its tooltip, and a value that is still long wraps instead of running off the edge. A page someone works on shows names, values and what is wrong, and no line on how it works: that is a mouseover, the page's ⓘ or the help. What an edit did is a count (Also changed 22 other cues), the names its mouseover.
 
-- **Why:** 2026-11-08: the Show Tree's followspot rows read "On scene change: hold the last beam position, or snap to the bound followTarget" and ran off the right edge, clipped; a combo showed "lastPosition". 2026-12-29, of the cue and layer pages: "all the stuff below the cue is superfluous I thin .. no one is gonna read all that".
+- **Why:** 2026-11-08: the Show Tree's followspot rows read "On scene change: hold the last beam position, or snap to the bound followTarget" and ran off the right edge, clipped; a combo showed "lastPosition". 2026-12-29, of the cue and layer pages: "all the stuff below the cue is superfluous I thin .. no one is gonna read all that". 2026-12-30, of a list of cue names after every edit: "what's thsi top line about changed.. does it need to be there.. semes like clutter".
 - **Check:** `effectinstance_test::everyBundledParamHasAShortReadableLabel`, `lookeditor_test::aParamReadsTheSameInTheLookEditorAndTheShowTree`, `layoutsanity_test::theShowTreePagesDontExplain` (enforced)
 - **Not yet checked:** the Look Editor's palette-slot rows, and the wrap-instead-of-clip layout half.
 - **Right:** `Follow Mode: Hold Last Position (the sentence in the tooltip)`

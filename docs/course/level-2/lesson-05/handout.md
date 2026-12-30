@@ -107,8 +107,8 @@ Switch roles after each part.
      row: the fan tracks in.
 9. Click the grey **Truss-Spots** row. On its **Spread** row, click **⋯ →
    −5**.
-   - *You should see:* **Spread: −5**, the layer is the Button's own now,
-     and the top bar reads **Changed: 1.0.8 Button**. The beams cross. In
+   - *You should see:* **Spread: −5**, and the layer is the Button's own
+     now: 1.0.7 Fan is as it was. The beams cross. In
      the plan view each beam is a line from its light to its point on the
      line, so the cross is lines crossing; with Grouping set, lights that
      move together share a colour and a caption counts the crossings.
