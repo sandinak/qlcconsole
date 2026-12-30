@@ -25,6 +25,7 @@
 #include <QBuffer>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <memory>
 
 #include "qlcfixturedefcache.h"
 #include "qlcfixturemode.h"
@@ -33,6 +34,7 @@
 #include "qlcphysical.h"
 #include "qlcchannel.h"
 #include "qlccapability.h"
+#include "channelmodifier.h"
 #include "qlcconfig.h"
 #include "qlcfile.h"
 
@@ -1257,6 +1259,7 @@ void Fixture_Test::aMissingDefinitionIsKeptNotLostOnSave()
     QCOMPARE(fx->unavailableModel(), QString("XL-450"));
     QCOMPARE(fx->unavailableMode(), QString("16 Channel"));
     QCOMPARE(fx->channels(), 16u);                  // standing in, the same size
+    fx->setChannelCanFade(3, false);
 
     // Saved: as what it really is, never "Generic".
     QBuffer buf;
@@ -1275,6 +1278,7 @@ void Fixture_Test::aMissingDefinitionIsKeptNotLostOnSave()
     QVERIFY(def != nullptr);
     fx->setFixtureDefinition(def, def->modes().first());
     QVERIFY(!fx->definitionUnavailable());
+    QCOMPARE(fx->excludeFadeChannels(), QList<int>({ 3 }));  // its channels, by number
     m_doc->deleteFixture(42);
 
     // A plain generic dimmer was never standing in for anything.
@@ -1285,6 +1289,67 @@ void Fixture_Test::aMissingDefinitionIsKeptNotLostOnSave()
     QVERIFY(Fixture::loader(g, m_doc));
     QVERIFY(!m_doc->fixture(43)->definitionUnavailable());
     m_doc->deleteFixture(43);
+}
+
+/* The rest of Doc_Test::aLimitFollowsItsChannelToTheNewMode(). */
+void Fixture_Test::channelSettingsFollowANewDefinition()
+{
+    auto make = [](const QStringList &names) {
+        QLCFixtureDef *def = new QLCFixtureDef();
+        def->setManufacturer("Test");
+        def->setModel("Strober");
+        QLCFixtureMode *mode = new QLCFixtureMode(def);
+        mode->setName("Mode");
+        for (int i = 0; i < names.size(); ++i)
+        {
+            QLCChannel *ch = new QLCChannel();
+            ch->setName(names.at(i));
+            ch->setGroup(names.at(i).startsWith("Dim") ? QLCChannel::Intensity : QLCChannel::Shutter);
+            ch->addCapability(new QLCCapability(0, 255, names.at(i)));
+            def->addChannel(ch);
+            mode->insertChannel(ch, quint32(i));
+        }
+        def->addMode(mode);
+        return std::unique_ptr<QLCFixtureDef>(def);
+    };
+    const auto old = make({ "Dimmer", "Strobe" });
+    const auto renamed = make({ "Dimmer", "Shutter / Strobe" });
+    const auto other = make({ "Dimmer", "Dimmer Fade", "Shutter / Strobe" });
+    const auto moved = make({ "Strobe", "Dimmer" });
+    ChannelModifier limit;
+    limit.setName("No strobe");
+    Fixture f(this);
+    f.setFixtureDefinition(old.get(), old->modes().first());
+    f.setChannelModifier(1, &limit);
+
+    // A newer copy of its definition calls the channel something else.
+    f.setFixtureDefinition(renamed.get(), renamed->modes().first());
+    QCOMPARE(f.channelModifier(1), &limit);
+    f.setFixtureDefinition(old.get(), old->modes().first());
+    QCOMPARE(f.channelModifier(1), &limit);
+    // Another kind of channel has that number: never on that.
+    f.setFixtureDefinition(other.get(), other->modes().first());
+    for (quint32 c = 0; c < f.channels(); ++c)
+        QVERIFY(f.channelModifier(c) == nullptr);
+    f.setFixtureDefinition(moved.get(), moved->modes().first());
+    QCOMPARE(f.channelModifier(0), &limit);
+    QVERIFY(f.channelModifier(1) == nullptr);
+
+    // By way of no definition, as Fixture Properties goes to a dimmer.
+    f.setFixtureDefinition(nullptr, nullptr);
+    f.setFixtureDefinition(old.get(), old->modes().first());
+    QCOMPARE(f.channelModifier(1), &limit);
+    QVERIFY(f.channelModifier(0) == nullptr);
+
+    // A generic dimmer: fewer channels, and again as many.
+    Fixture dimmers(this);
+    dimmers.setChannels(6);
+    dimmers.setChannelCanFade(1, false);
+    dimmers.setChannelCanFade(5, false);
+    dimmers.setChannels(4);
+    QCOMPARE(dimmers.excludeFadeChannels(), QList<int>({ 1 }));
+    dimmers.setChannels(6);
+    QCOMPARE(dimmers.excludeFadeChannels(), QList<int>({ 1, 5 }));
 }
 
 void Fixture_Test::theShowCacheKeepsDefinitionsOnThisComputer()

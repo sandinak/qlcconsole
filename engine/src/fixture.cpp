@@ -22,6 +22,8 @@
 #include <QXmlStreamWriter>
 #include <QString>
 #include <QtMath>
+#include <algorithm>
+#include <utility>
 #include <QDebug>
 #include "outputrulekeeper.h"
 #include <QMutex>
@@ -30,6 +32,7 @@
 #include "qlcfixturedefcache.h"
 #include "fixturedefcheck.h"
 #include "channelmodifier.h"
+#include "qlcmodifierscache.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturehead.h"
 #include "qlcfixturedef.h"
@@ -901,10 +904,89 @@ void Fixture::checkAlias(int chIndex, uchar value)
  * Fixture definition
  *****************************************************************************/
 
+QList<Fixture::ChannelKey> Fixture::channelKeys(const QLCFixtureMode *mode)
+{
+    QList<ChannelKey> keys;
+    if (mode == NULL)
+        return keys;
+    QHash<QString, int> seen;
+    const QVector<QLCChannel *> channels = mode->channels();
+    for (const QLCChannel *channel : channels)
+    {
+        const QString name = channel != NULL ? channel->name() : QString();
+        keys << ChannelKey(name, seen[name]++);
+    }
+    return keys;
+}
+
+void Fixture::carryChannelSetups(const QList<ChannelKey> &was, const std::function<int(int)> &renamed)
+{
+    const QList<ChannelKey> now = channelKeys(m_fixtureMode);
+    if (now == was)
+        return;
+
+    QMap<ChannelKey, ChannelSetup> setups = std::exchange(m_awaySetups, {});
+    QMap<int, ChannelSetup> placed;
+    for (int i = 0; i < was.size(); ++i)
+    {
+        ChannelSetup setup;
+        setup.cantFade = m_excludeFadeIndices.contains(i);
+        setup.htp = m_forcedHTPIndices.contains(i);
+        setup.ltp = m_forcedLTPIndices.contains(i);
+        setup.modifier = m_channelModifiers.value(quint32(i), NULL);
+        if (setup.modifier != NULL)
+            setup.modifierName = setup.modifier->name();
+        setups.remove(was.at(i));
+        if (!setup.cantFade && !setup.htp && !setup.ltp && setup.modifier == NULL)
+            continue;
+        if (const int to = now.contains(was.at(i)) ? -1 : renamed(i); to >= 0)
+            placed.insert(to, setup);
+        else
+            setups.insert(was.at(i), setup);
+    }
+
+    m_excludeFadeIndices.clear();
+    m_forcedHTPIndices.clear();
+    m_forcedLTPIndices.clear();
+    m_channelModifiers.clear();
+    for (int i = 0; i < now.size(); ++i)
+        if (setups.contains(now.at(i)))
+            placed.insert(i, setups.take(now.at(i)));
+    m_awaySetups = setups;
+    Doc *doc = qobject_cast<Doc *>(parent());
+    for (auto it = placed.constBegin(); it != placed.constEnd(); ++it)
+    {
+        if (it->cantFade)
+            m_excludeFadeIndices << it.key();
+        if (it->htp)
+            m_forcedHTPIndices << it.key();
+        if (it->ltp)
+            m_forcedLTPIndices << it.key();
+        // By name: the show may have another copy of it since it went away.
+        ChannelModifier *modifier = it->modifier;
+        if (modifier != NULL && doc != NULL && doc->modifiersCache() != NULL)
+            if (ChannelModifier *current = doc->modifiersCache()->modifier(it->modifierName))
+                modifier = current;
+        if (modifier != NULL)
+            m_channelModifiers.insert(quint32(it.key()), modifier);
+    }
+}
+
 void Fixture::setFixtureDefinition(QLCFixtureDef* fixtureDef,
                                    QLCFixtureMode* fixtureMode)
 {
     invalidateGuess();
+    /* What each channel was, read before a definition of its own goes. One
+       standing in for a missing definition has the channels of the real one
+       by number, but not their names: its settings stay by number. */
+    const bool stoodIn = definitionUnavailable();
+    const QList<ChannelKey> channelsWere = m_fixtureMode != NULL ? channelKeys(m_fixtureMode) : m_keysWithoutMode;
+    struct Kind { int group; int colour; int byte; };
+    QList<Kind> kindsWere;
+    if (m_fixtureMode != NULL && fixtureDef != m_fixtureDef)
+        for (const QLCChannel *channel : m_fixtureMode->channels())
+            kindsWere << (channel != NULL ? Kind { int(channel->group()), int(channel->colour()), int(channel->controlByte()) }
+                                          : Kind { -1, -1, -1 });
     // Given a definition: it is no longer standing in for a missing one.
     m_unavailableManufacturer.clear();
     m_unavailableModel.clear();
@@ -984,9 +1066,27 @@ void Fixture::setFixtureDefinition(QLCFixtureDef* fixtureDef,
 
         // Cache all head channels
         fixtureMode->cacheHeads();
+
+        m_keysWithoutMode.clear();
+        if (!stoodIn && !channelsWere.isEmpty())
+            carryChannelSetups(channelsWere, [&](int i) {
+                /* A newer copy of its definition may call a channel something
+                   else: the same number and the same kind, and a name the old
+                   one didn't have. */
+                const QLCChannel *channel = i < kindsWere.size() ? fixtureMode->channel(quint32(i)) : NULL;
+                if (channel == NULL || int(channel->group()) != kindsWere.at(i).group
+                    || int(channel->colour()) != kindsWere.at(i).colour
+                    || int(channel->controlByte()) != kindsWere.at(i).byte)
+                    return -1;
+                const QString name = channel->name();
+                return std::any_of(channelsWere.cbegin(), channelsWere.cend(),
+                                   [&](const ChannelKey &key) { return key.first == name; }) ? -1 : i;
+            });
     }
     else
     {
+        if (!stoodIn)
+            m_keysWithoutMode = channelsWere;
         // (an own generic definition is let go, not deleted, as before:
         // a caller clearing it may still be reading it)
         m_fixtureDef = NULL;

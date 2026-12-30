@@ -51,6 +51,10 @@ private slots:
     /** Another light's channels are left alone, even while a light passes
      *  over them (its universe set before its address). */
     void aLightPassingOverAnotherLeavesItAlone();
+    /** A channel modifier ("No strobe"), HTP/LTP and Can fade stay on their
+     *  channel when a mode change moves it, and wait for it while the mode
+     *  has no such channel. */
+    void aLimitFollowsItsChannelToTheNewMode();
 
     void normalizeComponentPath();
     void denormalizeComponentPath();
