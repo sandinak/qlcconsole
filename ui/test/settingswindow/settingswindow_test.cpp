@@ -388,7 +388,7 @@ void SettingsWindow_Test::theSearchFindsARowOnAnyPage()
         { "web port", "network", "settingsWebPort" },
         { "ssid", "network", "settingsWifiName" },
         { "locate", "editing", "" },
-        { "vim", "editing", "settingsCommandKeys" },
+        { "vim", "editing", "settingsViKeys" },
         { "PIN", "operate", "" },
     };
     for (const auto &f : finds)
@@ -512,26 +512,36 @@ void SettingsWindow_Test::whatIsAdvancedSaysSo()
 /* The one feature that starts off, unless the show uses it: ↺ goes by that. */
 void SettingsWindow_Test::theCommandLinesKeys()
 {
-    CommandKeys::setStyle(CommandKeys::defaultStyle());
-    const auto back = qScopeGuard([]() { CommandKeys::setStyle(CommandKeys::defaultStyle()); });
+    CommandKeys::setStyles(CommandKeys::defaultStyles());
+    const auto back = qScopeGuard([]() { CommandKeys::setStyles(CommandKeys::defaultStyles()); });
     AppSettings dlg(m_app);
     dlg.show();
     dlg.showPage(QStringLiteral("editing"));
     SettingsPage *page = dlg.page(QStringLiteral("editing"));
-    QComboBox *keys = page->findChild<QComboBox *>(QStringLiteral("settingsCommandKeys"));
-    QVERIFY(keys != nullptr);
+    QCheckBox *emacs = page->findChild<QCheckBox *>(QStringLiteral("settingsEmacsKeys"));
+    QCheckBox *vi = page->findChild<QCheckBox *>(QStringLiteral("settingsViKeys"));
+    QVERIFY(emacs != nullptr && vi != nullptr);
     // What this computer starts with is no change.
-    QCOMPARE(keys->currentText(), CommandKeys::control() == Qt::MetaModifier ? QString("Emacs") : QString("Standard"));
-    QVERIFY(page->backButton(keys)->isHidden());
-    keys->setCurrentIndex(keys->findText(QStringLiteral("vi")));
-    QCOMPARE(CommandKeys::style(), CommandKeys::Vi);
+    QCOMPARE(emacs->isChecked(), CommandKeys::control() == Qt::MetaModifier);
+    QVERIFY(!vi->isChecked());
+    QVERIFY(page->backButton(emacs)->isHidden());
+    QVERIFY(page->backButton(vi)->isHidden());
+    // Both at once: not one or the other.
+    if (!emacs->isChecked())
+        emacs->click();
+    vi->click();
+    QCOMPARE(CommandKeys::styles(), CommandKeys::Styles(CommandKeys::Emacs | CommandKeys::Vi));
+    QVERIFY(emacs->isChecked());
     // In the command lines that are open, now.
     const QList<QLabel *> modes = m_app->findChildren<QLabel *>(QStringLiteral("commandKeysMode"));
     QVERIFY(modes.count() >= 2);
     for (const QLabel *mode : modes)
         QVERIFY(!mode->isHidden());
-    page->backButton(keys)->click();
-    QCOMPARE(CommandKeys::style(), CommandKeys::defaultStyle());
+    emacs->click();
+    QCOMPARE(CommandKeys::styles(), CommandKeys::Styles(CommandKeys::Vi));
+    emacs->click();
+    page->backButton(vi)->click();
+    QCOMPARE(CommandKeys::styles(), CommandKeys::Styles(CommandKeys::Emacs));
     for (const QLabel *mode : modes)
         QVERIFY(mode->isHidden());
 }

@@ -2670,11 +2670,11 @@ void ShowTreeView_Test::theCommandLine()
 
     ShowTreeView view(nullptr, m_doc);
     // Always there, at the bottom; no toggle. It never takes the keyboard on
-    // its own: : in the tree does, Esc goes back.
+    // its own: : in the tree does, or a letter, and Esc goes back.
     QVERIFY(view.isCommandLineVisible());
     QVERIFY(view.findChild<QToolButton *>("stCommandToggle") == nullptr);
     QCOMPARE(view.commandLine()->focusPolicy(), Qt::ClickFocus);
-    QVERIFY(view.commandLine()->placeholderText().contains(": from the tree"));
+    QVERIFY(view.commandLine()->placeholderText().contains("Towers colour Blue"));
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
     // Below the tree and the pages.
@@ -2726,13 +2726,13 @@ void ShowTreeView_Test::theCommandLine()
     const quint32 d40 = st->cue(c2)->layers.first().look(KeyDimmer)->palettes.first();
     QVERIFY(!st->isInlinePalette(d40));
     QCOMPARE(m_doc->palette(d40)->name(), QString("Dimmer 40%"));
-    // ↑ recalls.
-    QTest::keyClick(line, Qt::Key_Up);
+    // ⌥↑ recalls.
+    QTest::keyClick(line, Qt::Key_Up, Qt::AltModifier);
     QCOMPARE(line->text(), QString("Towers dimmer 40"));
-    QTest::keyClick(line, Qt::Key_Up);
+    QTest::keyClick(line, Qt::Key_Up, Qt::AltModifier);
     QCOMPARE(line->text(), QString("cue + \"Verse\""));
-    QTest::keyClick(line, Qt::Key_Down);
-    QTest::keyClick(line, Qt::Key_Down);
+    QTest::keyClick(line, Qt::Key_Down, Qt::AltModifier);
+    QTest::keyClick(line, Qt::Key_Down, Qt::AltModifier);
     QVERIFY(line->text().isEmpty());
 
     // Tab: the list over the line; again, the next match marked in it. Its
@@ -6254,7 +6254,7 @@ void ShowTreeView_Test::libraryTreeEditorAndAddingWithoutDragging()
     QSplitter *split = view.findChild<QSplitter *>("stSplitter");
     QVERIFY(split != nullptr && split->count() == 3);
     QVERIFY(split->widget(0)->isAncestorOf(view.library()));
-    QCOMPARE(split->widget(1), view.tree()->parentWidget());     // the search field and the tree
+    QCOMPARE(split->widget(1)->objectName(), QString("stTreePane"));     // the search field and the tree
     QSplitter *editorCol = qobject_cast<QSplitter *>(split->widget(2));
     QVERIFY(editorCol != nullptr);
     QVERIFY(editorCol->isAncestorOf(view.lookEditor()));
@@ -8767,7 +8767,7 @@ void ShowTreeView_Test::theTreeColumnsResizeAndAreRemembered()
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
         QSplitter *split = view.findChild<QSplitter *>("stSplitter");
-        QVERIFY(split != nullptr && split->widget(1) == view.tree()->parentWidget());
+        QVERIFY(split != nullptr && split->widget(1)->isAncestorOf(view.tree()));
         QVERIFY(!split->widget(1)->isHidden());
         QHeaderView *header = view.tree()->header();
         QCOMPARE(header->sectionResizeMode(0), QHeaderView::Interactive);
@@ -12229,9 +12229,9 @@ void ShowTreeView_Test::aCopyOverSomethingAsksInTheLine()
     QVERIFY(st->cue(c2)->layers.first().target == groupTarget(towers->id()));
     QCOMPARE(st->cue(c2)->name, QString("Verse"));          // it keeps its own name
     QCOMPARE(view.currentId(), c2);
-    // ↑ brings the command back, not the y.
+    // ⌥↑ brings the command back, not the y.
     line->setFocus();
-    QTest::keyClick(line, Qt::Key_Up);
+    QTest::keyClick(line, Qt::Key_Up, Qt::AltModifier);
     QCOMPARE(line->text(), QString("copy cue 1 to 2"));
     line->clear();
     QVERIFY(st->undo());
@@ -12693,74 +12693,74 @@ void ShowTreeView_Test::liveOllamaTypoOrLanguage()
 #endif
 }
 
-void ShowTreeView_Test::commandSyntaxFoldsAwayAndIsRemembered()
+void ShowTreeView_Test::commandHelpIsThereWhenAskedFor()
 {
-    QSettings().remove(QStringLiteral("showtree/commandSyntax"));
-    {
-        ShowTreeView view(nullptr, m_doc);       // an empty show
-        view.resize(1200, 800);
-        view.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&view));
-        view.activateWindow();
-        QVERIFY(QTest::qWaitForWindowActive(&view));
-        QLineEdit *line = view.commandLine();
-        QLabel *syntax = view.findChild<QLabel *>("stCommandHint");
-        QToolButton *button = view.findChild<QToolButton *>("stCommandSyntaxButton");
-        QVERIFY(line != nullptr && syntax != nullptr && button != nullptr);
-        QVERIFY(line->isVisible());
-        QVERIFY(button->isVisible());
-        QVERIFY(!view.isCommandSyntaxShown());
-        QVERIFY(!syntax->isVisible());
-        QVERIFY(!button->isChecked());
-        // The empty show's page: the way in, not "select".
-        QVERIFY(view.findChild<QStackedWidget *>("stInspector") != nullptr);
-        QLabel *empty = qobject_cast<QLabel *>(view.findChild<QStackedWidget *>("stInspector")->currentWidget());
-        QVERIFY(empty != nullptr);
-        QVERIFY2(empty->text().startsWith("Start with + Production"), qPrintable(empty->text()));
-        // A picture of the empty show: QLC_COMMANDLINE_SHOT (a .png).
-        if (qEnvironmentVariableIsSet("QLC_COMMANDLINE_SHOT"))
-            view.grab().save(qEnvironmentVariable("QLC_COMMANDLINE_SHOT"));
-        // The button: shown, and remembered.
-        QTest::mouseClick(button, Qt::LeftButton);
-        QVERIFY(view.isCommandSyntaxShown());
-        QVERIFY(syntax->isVisible());
-        QVERIFY(syntax->text().contains("cueonly"));
-        QVERIFY(QSettings().value("showtree/commandSyntax").toBool());
-        QTest::mouseClick(button, Qt::LeftButton);
-        QVERIFY(!view.isCommandSyntaxShown());
-        QVERIFY(!QSettings().value("showtree/commandSyntax").toBool());
-        // F1 in the line: shown, again: hidden. The line keeps its text.
-        line->setFocus();
-        QTRY_VERIFY(line->hasFocus());
-        line->setText("Towers");
-        QTest::keyClick(line, Qt::Key_F1);
-        QVERIFY(view.isCommandSyntaxShown());
-        QVERIFY(button->isChecked());
-        QCOMPARE(line->text(), QString("Towers"));
-        QTest::keyClick(line, Qt::Key_F1);
-        QVERIFY(!view.isCommandSyntaxShown());
-        // ? typed later in a command: just a character.
-        QTest::keyClicks(line, "?");
-        QVERIFY(!view.isCommandSyntaxShown());
-        // ? typed first: the syntax; Return still runs help.
-        line->clear();
-        QTest::keyClicks(line, "?");
-        QVERIFY(view.isCommandSyntaxShown());
-        QCOMPARE(line->text(), QString("?"));
-        QTest::keyClick(line, Qt::Key_Return);
-        QVERIFY(view.isHelpShown());
-    }
-    // Remembered for the next Show Tree (the next run).
-    {
-        ShowTreeView view(nullptr, m_doc);
-        QVERIFY(view.isCommandSyntaxShown());
-        view.setCommandSyntaxShown(false);
-    }
-    {
-        ShowTreeView view(nullptr, m_doc);
-        QVERIFY(!view.isCommandSyntaxShown());
-    }
-    QSettings().remove(QStringLiteral("showtree/commandSyntax"));
+    // Open the last time, the summary of the words that was under the line.
+    QSettings().setValue(QStringLiteral("showtree/commandSyntax"), true);
+    const auto back = qScopeGuard([]() { QSettings().remove(QStringLiteral("showtree/commandSyntax")); });
+    ShowTreeView view(nullptr, m_doc);       // an empty show
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&view));
+    QLineEdit *line = view.commandLine();
+    QToolButton *button = view.findChild<QToolButton *>("stCommandHelpButton");
+    QTextBrowser *help = view.findChild<QTextBrowser *>("stCommandHelp");
+    QLabel *said = view.findChild<QLabel *>("stCommandMessage");
+    QVERIFY(line != nullptr && button != nullptr && help != nullptr && said != nullptr);
+    // Nothing under the line, and nothing over it until there is something to say.
+    QVERIFY(view.findChild<QLabel *>("stCommandHint") == nullptr);
+    auto top = [&view](const QWidget *w) { return w->mapTo(&view, QPoint(0, 0)).y(); };
+    QVERIFY(view.height() - top(line) - line->height() < 12);
+    QVERIFY(!view.isHelpShown() && !button->isChecked());
+    QCOMPARE(said->height(), 0);
+    // The empty show's page: the way in, not "select".
+    QVERIFY(view.findChild<QStackedWidget *>("stInspector") != nullptr);
+    QLabel *empty = qobject_cast<QLabel *>(view.findChild<QStackedWidget *>("stInspector")->currentWidget());
+    QVERIFY(empty != nullptr);
+    QVERIFY2(empty->text().startsWith("Start with + Production"), qPrintable(empty->text()));
+
+    // The button: every word, and again: gone. The keyboard stays where it was.
+    line->setFocus();
+    QTRY_VERIFY(line->hasFocus());
+    QTest::mouseClick(button, Qt::LeftButton);
+    QVERIFY(view.isHelpShown() && button->isChecked());
+    QVERIFY2(view.helpOutput().contains("release"), qPrintable(view.helpOutput()));
+    QVERIFY(line->hasFocus());
+    QTest::mouseClick(button, Qt::LeftButton);
+    QVERIFY(!view.isHelpShown() && !button->isChecked());
+    // F1 in the line, there and back. The line keeps its text.
+    line->setText("Towers");
+    QTest::keyClick(line, Qt::Key_F1);
+    QVERIFY(view.isHelpShown() && button->isChecked());
+    QCOMPARE(line->text(), QString("Towers"));
+    QTest::keyClick(line, Qt::Key_F1);
+    QVERIFY(!view.isHelpShown());
+    // ? typed later in a command: just a character.
+    QTest::keyClicks(line, "?");
+    QVERIFY(!view.isHelpShown());
+    // Typed first: the help. Esc closes it, and the button says so.
+    line->clear();
+    QTest::keyClicks(line, "?");
+    QVERIFY(view.isHelpShown());
+    QCOMPARE(line->text(), QString("?"));
+    QTest::keyClick(line, Qt::Key_Escape);
+    QVERIFY(!view.isHelpShown() && !button->isChecked());
+    // `help fade` shows it too, for one word.
+    line->setText("help fade");
+    QTest::keyClick(line, Qt::Key_Return);
+    QVERIFY(view.isHelpShown() && button->isChecked());
+    view.setHelpShown(false);
+
+    // An answer has a row of its own over the line, all the bar's width; the
+    // line doesn't move for it.
+    const int at = top(line);
+    QVERIFY(!view.runCommand("opne 0.0.1"));
+    QTRY_VERIFY(said->height() > 0);
+    QVERIFY(top(said) + said->height() <= top(line));
+    QVERIFY2(said->width() > view.width() * 9 / 10, qPrintable(QString::number(said->width())));
+    QCOMPARE(top(line), at);
 }
 
 /* Q60 (UX review problem 8): a time typed on the cue page is kept when the
@@ -13501,7 +13501,7 @@ void ShowTreeView_Test::theFlagColumnsNameThemselvesHideAndFold()
     QTreeWidget *tree = view.tree();
     QHeaderView *header = tree->header();
     QSplitter *split = view.findChild<QSplitter *>("stSplitter");
-    QVERIFY(split != nullptr && split->widget(1) == tree->parentWidget());
+    QVERIFY(split != nullptr && split->widget(1)->isAncestorOf(tree));
     split->setSizes({ 150, 1000, 450 });
     QTRY_VERIFY(tree->viewport()->width() > 900);
 

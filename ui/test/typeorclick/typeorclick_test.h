@@ -75,6 +75,9 @@ private slots:
     void aShellsKeysInBothLines();
     void undoInTheEmptyLineIsTheShows();
     void anUndoGoesBackToTheCueBefore();
+    void theTreeAndTheLineShareTheKeyboard();
+    void buildsListAndItsLineShareTheKeyboard();
+    void clearEmptiesWhatTheLineShows();
     void viAndWhatEscIsForOnTheScreen();
 
 private:

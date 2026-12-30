@@ -23,6 +23,7 @@
 #include <QClipboard>
 #include <QShortcut>
 #include <QSettings>
+#include <QTreeWidget>
 #include <QLineEdit>
 #include <QLabel>
 #include <QtTest>
@@ -36,7 +37,7 @@
 
 void CommandKeys_Test::init()
 {
-    CommandKeys::setStyle(CommandKeys::Emacs);
+    CommandKeys::setStyles(CommandKeys::Emacs);
     m_doc = new Doc(this);
     for (const char *name : { "Blue", "Black Light" })
     {
@@ -302,10 +303,149 @@ void CommandKeys_Test::theLineHasItsKeysBeforeTheWindow()
     control(Qt::Key_W);
     QCOMPARE(closed, 0);
     QCOMPARE(line(), QString("cue |"));
-    CommandKeys::setStyle(CommandKeys::Standard);
+    CommandKeys::setStyles(CommandKeys::Standard);
     control(Qt::Key_W);
     QCOMPARE(closed, 1);
     QCOMPARE(line(), QString("cue |"));
+}
+
+void CommandKeys_Test::ctrlLAsksToClear()
+{
+    QSignalSpy asked(m_keys, &CommandKeys::clearAsked);
+    CommandKeys::setStyles(CommandKeys::Emacs | CommandKeys::Vi);
+    type("fade 3");
+    control(Qt::Key_L);
+    QCOMPARE(asked.count(), 1);
+    QCOMPARE(line(), QString("fade 3|"));
+    // ⇧ with it is another's (the Library's fold); without the Emacs keys so is this.
+    QTest::keyClick(m_line, Qt::Key_L, CommandKeys::control() | Qt::ShiftModifier);
+    CommandKeys::setStyles(CommandKeys::Vi);
+    control(Qt::Key_L);
+    QCOMPARE(asked.count(), 1);
+}
+
+/* The line and the list it works on have one keyboard between them. */
+void CommandKeys_Test::arrowsMoveTheList()
+{
+    QTreeWidget *list = new QTreeWidget(m_window);
+    list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    for (int i = 0; i < 40; ++i)
+        new QTreeWidgetItem(new QTreeWidgetItem(list, { QString("Song %1").arg(i) }), { "Verse" });
+    list->setGeometry(0, 0, 300, 200);
+    list->show();
+    list->setCurrentItem(list->topLevelItem(0));
+    m_keys->setList([list]() -> QAbstractItemView * { return list; });
+    QSignalSpy moved(m_keys, &CommandKeys::listMoved);
+    auto at = [list]() { return list->indexOfTopLevelItem(list->currentItem()); };
+    run("help fade");
+
+    for (CommandKeys::Styles styles : { CommandKeys::Styles(CommandKeys::Standard),
+                                       CommandKeys::Emacs | CommandKeys::Vi })
+    {
+        CommandKeys::setStyles(styles);
+        list->setCurrentItem(list->topLevelItem(0));
+        moved.clear();
+        key(Qt::Key_Down);
+        QCOMPARE(at(), 1);
+        QCOMPARE(moved.count(), 1);
+        // Half typed: the same, and the line keeps its words and the keyboard.
+        type("Towers col");
+        key(Qt::Key_Down);
+        QCOMPARE(at(), 2);
+        key(Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(list->selectedItems().count(), 2);
+        key(Qt::Key_Up);
+        QCOMPARE(at(), 2);
+        QCOMPARE(line(), QString("Towers col|"));
+        QVERIFY(m_line->hasFocus());
+        key(Qt::Key_PageDown);
+        QVERIFY(at() > 4);
+        // ← → are the cursor's while there is something to move it in…
+        key(Qt::Key_Left);
+        QCOMPARE(line(), QString("Towers co|l"));
+        // …and open and close the row when there isn't.
+        m_line->setText(QString());
+        QTreeWidgetItem *row = list->currentItem();
+        key(Qt::Key_Right);
+        QVERIFY(row->isExpanded());
+        key(Qt::Key_Left);
+        QVERIFY(!row->isExpanded());
+        // The earlier lines, whichever keys the line has.
+        key(Qt::Key_Up, Qt::AltModifier);
+        QCOMPARE(m_line->text(), QString("help fade"));
+        key(Qt::Key_Down, Qt::AltModifier);
+        QCOMPARE(m_line->text(), QString());
+    }
+    // vi's normal mode too: ↓ is the list's, k the earlier line.
+    type("cue 1");
+    key(Qt::Key_Escape);
+    const int before = at();
+    key(Qt::Key_Down);
+    QCOMPARE(at(), before + 1);
+    type("k");
+    QCOMPARE(m_line->text(), QString("help fade"));
+    // Tab's list has them while it is open.
+    m_line->setText(QString());
+    type("rec");
+    m_line->setText("record ");
+    key(Qt::Key_Tab);
+    QVERIFY(m_completer->isOpen());
+    key(Qt::Key_Down);
+    QCOMPARE(at(), before + 1);
+    QVERIFY2(m_line->text().startsWith("record ") && m_line->text() != "record ", qPrintable(m_line->text()));
+    key(Qt::Key_Escape);
+    key(Qt::Key_Down);
+    QCOMPARE(at(), before + 2);
+    // Nothing to move: nothing happens, to the line either.
+    m_keys->setList([]() -> QAbstractItemView * { return nullptr; });
+    m_line->setText("cue 1");
+    key(Qt::Key_Up);
+    QCOMPARE(m_line->text(), QString("cue 1"));
+}
+
+void CommandKeys_Test::aLetterInTheListGoesInTheLine()
+{
+    QTreeWidget *list = new QTreeWidget(m_window);
+    list->show();
+    auto inList = [this, list](Qt::Key k, const QString &text, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        list->setFocus();
+        QKeyEvent ev(QEvent::KeyPress, k, mods, text);
+        return m_keys->listKey(&ev);
+    };
+    run("help fade");
+    QVERIFY(inList(Qt::Key_T, "T", Qt::ShiftModifier));
+    QVERIFY(m_line->hasFocus());
+    type("owers");
+    QCOMPARE(line(), QString("Towers|"));
+    // On from where it was, a space too.
+    QVERIFY(inList(Qt::Key_Space, " "));
+    QVERIFY(inList(Qt::Key_1, "1"));
+    QCOMPARE(line(), QString("Towers 1|"));
+    // Never over what is marked in it.
+    m_line->selectAll();
+    QVERIFY(inList(Qt::Key_0, "0"));
+    QCOMPARE(line(), QString("Towers 10|"));
+    // ⌥↑: the line before, in the line.
+    QVERIFY(inList(Qt::Key_Up, QString(), Qt::AltModifier));
+    QCOMPARE(m_line->text(), QString("help fade"));
+    QVERIFY(m_line->hasFocus());
+    // AltGr types a character; ⌘C, Return, ⌫, Esc, F2 and ↑ are the list's own.
+    m_line->setText(QString());
+    QVERIFY(inList(Qt::Key_At, "@", Qt::ControlModifier | Qt::AltModifier));
+    m_line->setText(QString());
+    QVERIFY(!inList(Qt::Key_C, "c", Qt::ControlModifier));
+    QVERIFY(!inList(Qt::Key_C, "c", Qt::MetaModifier));
+    QVERIFY(!inList(Qt::Key_Return, "\r"));
+    QVERIFY(!inList(Qt::Key_Backspace, "\b"));
+    QVERIFY(!inList(Qt::Key_Escape, "\x1b"));
+    QVERIFY(!inList(Qt::Key_F2, QString()));
+    QVERIFY(!inList(Qt::Key_Up, QString()));
+    QVERIFY(!inList(Qt::Key_Space, " "));           // no line begins with one
+    QVERIFY(list->hasFocus());
+    QCOMPARE(m_line->text(), QString());
+    // A line that isn't there takes nothing.
+    m_line->hide();
+    QVERIFY(!inList(Qt::Key_T, "t"));
 }
 
 void CommandKeys_Test::undoInAnEmptyLineIsTheShows()
@@ -319,9 +459,10 @@ void CommandKeys_Test::undoInAnEmptyLineIsTheShows()
     auto pressUndo = [this]() { key(Qt::Key_Z, Qt::ControlModifier); };
     auto pressRedo = [this]() { key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier); };
     int shows = 0;
-    for (CommandKeys::Style style : { CommandKeys::Standard, CommandKeys::Emacs, CommandKeys::Vi })
+    for (CommandKeys::Styles style : { CommandKeys::Styles(CommandKeys::Standard), CommandKeys::Styles(CommandKeys::Emacs),
+                                      CommandKeys::Styles(CommandKeys::Vi), CommandKeys::Emacs | CommandKeys::Vi })
     {
-        CommandKeys::setStyle(style);
+        CommandKeys::setStyles(style);
         m_line->setText(QString());
         // Nothing typed: the show's.
         pressUndo();
@@ -345,7 +486,7 @@ void CommandKeys_Test::undoInAnEmptyLineIsTheShows()
         QCOMPARE(redone, shows);
     }
     // Cleared, not run: the line has it back.
-    CommandKeys::setStyle(CommandKeys::Emacs);
+    CommandKeys::setStyles(CommandKeys::Emacs);
     type("Towers");
     control(Qt::Key_U);
     pressUndo();
@@ -363,11 +504,11 @@ void CommandKeys_Test::standardIsAnyTextField()
 {
     QSettings().remove(QStringLiteral("commandLine/keys"));
 #ifdef Q_OS_MACOS
-    QCOMPARE(CommandKeys::style(), CommandKeys::Emacs);     // ⌃ is free there
+    QCOMPARE(CommandKeys::styles(), CommandKeys::Emacs);     // ⌃ is free there
 #else
-    QCOMPARE(CommandKeys::style(), CommandKeys::Standard);  // Ctrl+A is everything, Ctrl+W the window
+    QCOMPARE(CommandKeys::styles(), CommandKeys::Standard);  // Ctrl+A is everything, Ctrl+W the window
 #endif
-    CommandKeys::setStyle(CommandKeys::Standard);
+    CommandKeys::setStyles(CommandKeys::Standard);
     type("cue 1");
     for (Qt::Key k : { Qt::Key_A, Qt::Key_U, Qt::Key_W, Qt::Key_R, Qt::Key_C, Qt::Key_BracketLeft })
     {
@@ -375,9 +516,10 @@ void CommandKeys_Test::standardIsAnyTextField()
         QVERIFY(!m_keys->keyPress(&ev));
     }
     // Copying is never the line's, whatever is picked.
-    for (CommandKeys::Style style : { CommandKeys::Standard, CommandKeys::Emacs, CommandKeys::Vi })
+    for (CommandKeys::Styles style : { CommandKeys::Styles(CommandKeys::Standard), CommandKeys::Styles(CommandKeys::Emacs),
+                                      CommandKeys::Styles(CommandKeys::Vi), CommandKeys::Emacs | CommandKeys::Vi })
     {
-        CommandKeys::setStyle(style);
+        CommandKeys::setStyles(style);
         for (QKeySequence::StandardKey std : { QKeySequence::Copy, QKeySequence::Paste, QKeySequence::Cut })
         {
             const QKeyCombination keys = QKeySequence(std)[0];
@@ -386,7 +528,7 @@ void CommandKeys_Test::standardIsAnyTextField()
         }
     }
     // The lines run before are there without any of it, and Esc is as it was.
-    CommandKeys::setStyle(CommandKeys::Standard);
+    CommandKeys::setStyles(CommandKeys::Standard);
     key(Qt::Key_Return);
     key(Qt::Key_Up);
     QCOMPARE(line(), QString("cue 1|"));
@@ -477,7 +619,7 @@ void CommandKeys_Test::vi()
     QFETCH(QString, keys);
     QFETCH(QString, after);
     QFETCH(bool, typing);
-    CommandKeys::setStyle(CommandKeys::Vi);
+    CommandKeys::setStyles(CommandKeys::Emacs | CommandKeys::Vi);
     setLine(before);
     key(Qt::Key_Escape);
     QVERIFY(m_keys->isNormal());
@@ -489,7 +631,7 @@ void CommandKeys_Test::vi()
 
 void CommandKeys_Test::viUndoesAndRepeats()
 {
-    CommandKeys::setStyle(CommandKeys::Vi);
+    CommandKeys::setStyles(CommandKeys::Emacs | CommandKeys::Vi);
     setLine("cue 1 cue 2 cue 3|");
     key(Qt::Key_Escape);
     type("0dW");
@@ -519,7 +661,7 @@ void CommandKeys_Test::viUndoesAndRepeats()
 
 void CommandKeys_Test::viEarlierLines()
 {
-    CommandKeys::setStyle(CommandKeys::Vi);
+    CommandKeys::setStyles(CommandKeys::Emacs | CommandKeys::Vi);
     run("cue 1");
     run("cue 2");
     type("Tow");
@@ -543,7 +685,7 @@ void CommandKeys_Test::viEarlierLines()
 
 void CommandKeys_Test::viEscAndTabsList()
 {
-    CommandKeys::setStyle(CommandKeys::Vi);
+    CommandKeys::setStyles(CommandKeys::Emacs | CommandKeys::Vi);
     type("palette Bl");
     key(Qt::Key_Tab);
     key(Qt::Key_Down);
@@ -580,7 +722,7 @@ void CommandKeys_Test::viEscAndTabsList()
 
 void CommandKeys_Test::viStartsEachLineTyping()
 {
-    CommandKeys::setStyle(CommandKeys::Vi);
+    CommandKeys::setStyles(CommandKeys::Emacs | CommandKeys::Vi);
     type("cue 1");
     key(Qt::Key_Escape);
     key(Qt::Key_Return);
@@ -599,7 +741,7 @@ void CommandKeys_Test::viStartsEachLineTyping()
 
 void CommandKeys_Test::viGoesOnTypingAfterAClick()
 {
-    CommandKeys::setStyle(CommandKeys::Vi);
+    CommandKeys::setStyles(CommandKeys::Emacs | CommandKeys::Vi);
     type("copy ");
     key(Qt::Key_Escape);
     // As a click on a cue in the tree puts it there.
@@ -613,7 +755,7 @@ void CommandKeys_Test::viGoesOnTypingAfterAClick()
 void CommandKeys_Test::viSaysWhichMode()
 {
     QVERIFY(m_keys->modeLabel()->isHidden());
-    CommandKeys::setStyle(CommandKeys::Vi);
+    CommandKeys::setStyles(CommandKeys::Emacs | CommandKeys::Vi);
     QVERIFY(m_keys->modeLabel()->isVisible());
     QLabel *block = m_line->findChild<QLabel *>("commandKeysBlock");
     QVERIFY(block != nullptr);
@@ -656,8 +798,8 @@ void CommandKeys_Test::theSettingIsForEveryLineAtOnce()
 {
     QLineEdit *other = new QLineEdit(m_window);
     CommandKeys *keys = new CommandKeys(other, nullptr, other);
-    CommandKeys::setStyle(CommandKeys::Vi);
-    QCOMPARE(CommandKeys::style(), CommandKeys::Vi);
+    CommandKeys::setStyles(CommandKeys::Emacs | CommandKeys::Vi);
+    QCOMPARE(CommandKeys::styles(), CommandKeys::Styles(CommandKeys::Emacs | CommandKeys::Vi));
     QVERIFY(!keys->modeLabel()->isHidden() && !m_keys->modeLabel()->isHidden());
     // What one line cut, the other puts back.
     type("cue 1.0.5");
@@ -668,12 +810,27 @@ void CommandKeys_Test::theSettingIsForEveryLineAtOnce()
     // Off again while in normal mode: letters are letters.
     type("cue 2");
     key(Qt::Key_Escape);
-    CommandKeys::setStyle(CommandKeys::Emacs);
+    CommandKeys::setStyles(CommandKeys::Emacs);
     QVERIFY(!m_keys->isNormal());
     QVERIFY(m_keys->modeLabel()->isHidden());
     m_line->end(false);
     type("x");
     QCOMPARE(line(), QString("cue 2x|"));
+}
+
+void CommandKeys_Test::viWithoutTheEmacsKeys()
+{
+    CommandKeys::setStyles(CommandKeys::Vi);
+    QCOMPARE(CommandKeys::styles(), CommandKeys::Styles(CommandKeys::Vi));
+    QKeyEvent start(QEvent::KeyPress, Qt::Key_A, CommandKeys::control());
+    QVERIFY(!m_keys->keyPress(&start));
+    type("cue 1.0.5");
+    key(Qt::Key_Escape);
+    type("0dw");
+    QCOMPARE(line(), QString("|1.0.5"));
+    // Both, as "vi" was when it was one or the other.
+    QSettings().setValue(QStringLiteral("commandLine/keys"), QStringLiteral("vi"));
+    QCOMPARE(CommandKeys::styles(), CommandKeys::Styles(CommandKeys::Emacs | CommandKeys::Vi));
 }
 
 QTEST_MAIN(CommandKeys_Test)

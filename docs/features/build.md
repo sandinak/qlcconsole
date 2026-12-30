@@ -181,17 +181,19 @@ the same Operation Registry, for the scene loaded in the Workbench:
 - **`palette …`**, `set`, `?`, `help`, and the registry's questions
   (`groups`, `fixtures`, `conflicts`, `why …`) work as in the tree, and so
   does AI Assist's `? question`.
-- **The keys** are the Show Tree's: **Tab**, **↑ ↓**, **Ctrl+U** and the rest
-  ([Editing the line](show-tree.md#editing-the-line)).
+- **The keys** are the Show Tree's: **Tab**, **⌥↑ ⌥↓** for earlier commands,
+  **Ctrl+U** and the rest ([Editing the line](show-tree.md#editing-the-line)).
+  **↑ ↓** move the selection in the list Build shows, and a letter typed in the
+  scenes list goes in the line.
 - **The cue words** — `cue`, `list`, `record`, `include`, `skip`, `mib`,
   `reusable`, `GO`, `wb` and the rest that need a cue — answer *“… is Show
   Tree only”* and change nothing. An effect's `fade` belongs to the cue
   that plays it, so it answers the same; Build's effect designer has the
   effect's own.
 - **Tab** lists what can come next and completes the word, as in the tree
-  ([Tab completion](show-tree.md#tab-completion)); **↑** recalls, **Esc**
-  closes the help, **:** in the scenes list jumps to the line, **?** shows
-  the syntax.
+  ([Tab completion](show-tree.md#tab-completion)); **Esc** closes the help,
+  **:** in the scenes list jumps to the line, **?** shows every word with
+  examples, `clear` empties what it shows.
 
 With the Workbench lent to the Show Tree there is nothing loaded here, and
 the bar says so.

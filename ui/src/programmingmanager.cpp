@@ -293,12 +293,21 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
         };
         host.workbenchLent = [this]() { return isWorkbenchLent(); };
         host.showPalette = [this](quint32 id) { revealPalette(id); };
+        host.list = [this]() -> QAbstractItemView * {
+            // What the section shows: its list, or what the search found.
+            QAbstractItemView *const lists[] = { m_paletteTree, m_effectsList, m_outline, m_searchResults };
+            for (QAbstractItemView *list : lists)
+                if (list != nullptr && list->isVisible())
+                    return list;
+            return nullptr;
+        };
         m_commandBar = new BuildCommandBar(m_doc, host, this);
         root->addWidget(m_commandBar);
         // : in the scenes list goes to the line, as : in the Show Tree's tree.
         QShortcut *colon = new QShortcut(QKeySequence(QStringLiteral(":")), m_outline);
         colon->setContext(Qt::WidgetShortcut);
         connect(colon, &QShortcut::activated, m_commandBar, &BuildCommandBar::focusLine);
+        m_commandBar->takeLetters(m_outline);
         // A click on a palette, an effect, a group or a light goes into a half-typed line (UX-92).
         CommandClicks *clicks = m_commandBar->clicks();
         clicks->watch(m_paletteTree, [this](const QTreeWidgetItem *item) {

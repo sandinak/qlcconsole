@@ -2844,18 +2844,24 @@ is always there and calls the same operations as the mouse.
 New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 (the course's Lesson 2.8) teaches it in seven short parts.
 
-- **Getting to it.** It never takes the keyboard by itself: click it, or
-  press **:** in the tree. **Esc** goes back to the tree.
-- **Running a command.** **Enter** runs it. **↑ ↓** recall earlier commands.
+- **Getting to it.** Start typing. A letter or number typed in the tree or the
+  Library goes in the line, so there is nothing to click first
+  ([One keyboard](#one-keyboard-for-the-tree-and-the-line)). **Esc** goes back
+  to the tree.
+- **Running a command.** **Enter** runs it. What it did, or why it couldn't,
+  is in the row over the line. **⌥↑ ⌥↓** bring back earlier commands.
 - **Clearing it.** **Ctrl+U** clears the line and **Ctrl+Y** puts it back: on
   from the start on a Mac, elsewhere once you pick it
   ([Editing the line](#editing-the-line)).
 - **Tab shows what can come next** and completes the word
   ([Tab completion](#tab-completion)).
-- **The syntax, when you want it.** The lines that sum up the words are
-  folded away. Show them with the **?** button beside the line, with **?**
-  typed first in the line, or with **F1** while the line has the
-  keyboard; the button or F1 hides them again. The choice is remembered.
+- **Every word, with examples.** The **?** button beside the line opens the
+  help over it, and closes it again. So do **?** typed first in the line, **F1**
+  while the line has the keyboard, and `help`. Click an example to put it in
+  the line.
+- **Emptying it.** `clear` (or `cls`) takes away the answer and the help, as in
+  a shell. The show and your earlier commands stay, and so does a question
+  waiting for its answer.
 - **Typos and plain words.** A line that doesn't read is first told apart:
   a **typo** (the command line's words and the show's names with a slip --
   `towrs colour blu`, `relase Towers`, `go 1.2.3`) is put right in the line
@@ -3022,6 +3028,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)) |
 | `dup` · `undo` · `redo` | As Duplicate (⌘D) of every cue selected, Undo and Redo (one history with the palettes, [Undo](#undo)) |
 | `help` · `help spread` · `?` | The language, with examples (see below) |
+| `clear` (or `cls`) | Empties what the line shows, never the show |
 
 ### Where the line is
 
@@ -3036,6 +3043,9 @@ the **set** (a cue list), the **song** and the **cue** you are in.
 click a row and the prompt says it; type `cd` and the tree selects that row.
 So a command, `delete` too, acts on what the prompt ends in; only a cue you
 name by its number is another.
+
+The tree scrolls to put a place you typed in its middle, unless it is about
+there already.
 
 | Selected | The prompt ends in |
 |---|---|
@@ -3192,6 +3202,27 @@ misspelt, says what you probably meant: *"Did you mean “record”?"*.
 **The app's `help` is the reference:** it is made from the same table the
 command line reads, so it is always right. The table above is a summary.
 
+### One keyboard for the tree and the line
+
+You don't have to know which of the two you clicked last:
+
+- **↑ ↓** always move the selection in the tree, from the line too, and with a
+  command half typed. The words before the line follow. **⇧** with them selects
+  several, and **PgUp PgDn** go further.
+- **Letters and numbers** always go in the line, from the tree and the Library
+  too. In **Operate** they stay out of it, so a key that fires a hit still does.
+- **← →** open and close a row in the tree while nothing is typed in the line.
+  With something typed they move the cursor in it.
+
+A few keys do belong to one or the other, because they mean something else in
+each: **Return** runs the line or renames the row, and **⌫** deletes a letter or
+the cue. The part that has them is **outlined**, and a click, **Esc** or a letter
+moves the outline. An empty line never deletes a cue.
+
+**/** still goes to the Library's filter and **:** to the line. To jump to
+something by its name, type `cd` and the start of it, then **Tab**; or search the
+tree with **⌘F**.
+
 ### Tab completion
 
 Press **Tab** and a list opens over the line with everything that can come
@@ -3244,28 +3275,28 @@ empty it or press **Esc**.
   selected, and Tab knows it.
 - **Quotes.** A name you begin with a quote is closed for you. A name with a
   `,` or `+` in it is put in quotes.
-- With the list closed, **↑ ↓** recall earlier commands.
+- With the list closed, **↑ ↓** move the tree's selection again.
 
 Every word the line knows completes this way, in Build's command bar too.
 
 ### Editing the line
 
-**↑ ↓** bring back the commands you ran, and what you were typing comes back
-too: go **↑** with a line half typed, and **↓** past the last one has it
+**⌥↑ ⌥↓** bring back the commands you ran, and what you were typing comes back
+too: go **⌥↑** with a line half typed, and **⌥↓** past the last one has it
 again.
 
-The rest is your choice, in **Settings ▸ Editing ▸ Command Line**. It is the
-same for this line and Build's:
+On top of the keys any text field has, there are a terminal's. Turn them on in
+**Settings ▸ Editing ▸ Command Line**, one, the other or both at once. They are
+the same for this line and Build's:
 
-- **Standard**: the keys any text field has on your computer. What Windows
-  and Linux start with, because Ctrl+A and Ctrl+W have other jobs there.
-- **Emacs**: the keys of a terminal. What a Mac starts with.
-- **vi**: for hands that know it. You start each line typing; **Esc** makes
-  letters into commands.
+- **Emacs keys**: on from the start on a Mac. Off on Windows and Linux, because
+  Ctrl+A and Ctrl+W have other jobs there.
+- **vi keys**: for hands that know them. You start each line typing; **Esc**
+  makes letters into commands.
 
 Ctrl here is the Ctrl key on a Mac too, not ⌘.
 
-| Emacs keys (in vi too) | |
+| Emacs keys | |
 |---|---|
 | **Ctrl+A** / **Ctrl+E** | To the start / the end of the line |
 | **Ctrl+B** / **Ctrl+F** | Back / on one character |
@@ -3275,7 +3306,8 @@ Ctrl here is the Ctrl key on a Mac too, not ⌘.
 | **Ctrl+Y** | Put back what was cut. Several cuts in a row come back together |
 | **Ctrl+H** / **Ctrl+D** | Delete the character before / after the cursor |
 | **Ctrl+T** | Swap the two characters around the cursor |
-| **Ctrl+P** / **Ctrl+N** | As ↑ / ↓, in Tab's list too |
+| **Ctrl+P** / **Ctrl+N** | Earlier / later commands; up and down in Tab's list while it is open |
+| **Ctrl+L** | Empty what the line shows, as `clear` does; what you are typing stays |
 | **Ctrl+R** | Find an earlier command with what you typed in it. Again: the one before |
 
 On a Mac, Ctrl+C clears the line too. On Windows and Linux Ctrl+C, V, X and Z
@@ -4666,11 +4698,12 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | Delete / Backspace (in the Library) | Delete the selected palettes (asks, saying where each is used) or folder |
 | Drag palettes onto a Library folder | File them there (onto *Palettes*: no folder) |
 | Drag hits onto a hit folder | File them there (onto *Hits*: no folder) |
-| **:** (in the tree) | To the command line |
+| A letter or number (in the tree or the Library), or **:** (in the tree) | To the command line, with what you typed in it (in Operate only **:**) |
 | **Esc** (in the command line) | Close the help, then back to the tree |
-| **?** first, or **F1** (in the command line) | Show the syntax lines (F1 again, or the **?** button: hide them) |
+| **?** first, or **F1** (in the command line) | Every word, with examples (F1 again, or the **?** button: close it) |
 | **Tab** / **⇧Tab** (in the command line) | List what can come next and complete the word; again, the next / the one before ([Tab completion](#tab-completion)) |
-| ↑ / ↓ (in the command line) | Earlier / later commands |
+| ↑ / ↓ (in the tree or the command line) | Move the tree's selection; **⇧**: select several |
+| **⌥↑** / **⌥↓** (in the tree or the command line) | Earlier / later commands |
 | Enter (in the command line) | Run it |
 | ⌘Z / ⇧⌘Z | Undo / Redo the last change, to the tree or a palette (in the command line too, when nothing is typed in it) |
 | F1 | This guide |

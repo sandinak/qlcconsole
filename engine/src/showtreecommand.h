@@ -491,7 +491,12 @@ public:
      *  its row in words() (CommandForm); a line of looks, from the show. */
     bool candidates(const QString &head, const Context &context, QStringList *out) const;
 
-    /** The one-line grammar for the hint under the command line. */
+    /** @a line is `clear` (or `cls`) and nothing else: the view empties what
+     *  its command line shows, whatever is waiting there stays, and it isn't
+     *  run. (`dimmer clear` is a look's.) */
+    static bool isClear(const QString &line);
+
+    /** The grammar in five lines: what AI Assist is told of it. */
     static QString grammar();
 
     /** One word of the language, as `help` explains it -- the table the

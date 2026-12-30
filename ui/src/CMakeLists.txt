@@ -125,6 +125,7 @@ add_library(${module_name}
     inputoutputpatcheditor.cpp inputoutputpatcheditor.h inputoutputpatcheditor.ui
     inputprofileeditor.cpp inputprofileeditor.h inputprofileeditor.ui
     inputselectionwidget.cpp inputselectionwidget.h inputselectionwidget.ui
+    keyboardframe.cpp keyboardframe.h
     knobwidget.cpp knobwidget.h
     livecapturedialog.cpp livecapturedialog.h
     timecodecalibrationdialog.cpp timecodecalibrationdialog.h
@@ -304,6 +305,7 @@ add_library(${module_name}
     commandclicks.cpp commandclicks.h
     commandcompleter.cpp commandcompleter.h
     commandkeys.cpp commandkeys.h
+    commandmessage.cpp commandmessage.h
     commandprompt.cpp commandprompt.h
     workbenchcommand.cpp workbenchcommand.h
     splitterhandles.cpp splitterhandles.h

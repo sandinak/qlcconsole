@@ -572,6 +572,10 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             { "undo", "redo" }, {}, { "redo" });
         add("help", "help", "help [<word>] | ?", "This: every word, or one word's syntax and examples.",
             { "help", "help spread", "?" }, {}, { "?" });
+        add("clear", "help", "clear", "Empties what the command line shows: its answer, and this help. The show, and "
+            "the lines run before, stay. So does a question waiting for its answer. After a look it takes the look "
+            "away: Towers dimmer clear.",
+            { "clear" }, { "help", "none" }, { "cls" });
         t += pageWords();
         return t;
     }();
@@ -580,11 +584,17 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
 
 const ShowTreeCommand::Word *ShowTreeCommand::word(const QString &w)
 {
+    // A word before another's alias: clear is one, and none's too.
     const QString lw = w.trimmed().toLower();
+    const Word *also = nullptr;
     for (const Word &e : words())
-        if (e.word == lw || e.aliases.contains(lw))
+    {
+        if (e.word == lw)
             return &e;
-    return nullptr;
+        if (also == nullptr && e.aliases.contains(lw))
+            also = &e;
+    }
+    return also;
 }
 
 static int editDistance(const QString &a, const QString &b)
@@ -1962,6 +1972,13 @@ ShowTreeCommand::Context ShowTreeCommand::inNumbers(const QString &line, const C
     return out;
 }
 
+bool ShowTreeCommand::isClear(const QString &line)
+{
+    const QString word = line.trimmed();
+    return word.compare(QLatin1String("clear"), Qt::CaseInsensitive) == 0
+           || word.compare(QLatin1String("cls"), Qt::CaseInsensitive) == 0;
+}
+
 ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Context &context)
 {
     Result res;
@@ -1984,6 +2001,12 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         res.ok = true;
         res.help = helpText(what);
         res.message = what.isEmpty() ? tr("help: every word (Esc closes)") : tr("help %1").arg(what);
+        return res;
+    }
+    if (isClear(line))
+    {
+        // The view empties what it shows; here there is nothing to do.
+        res.ok = res.keepSelection = true;
         return res;
     }
     // cd, ls, pwd, open, close: where the line is. `..` and `/Fall` are a

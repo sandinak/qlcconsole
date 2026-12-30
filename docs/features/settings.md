@@ -99,8 +99,8 @@ How the window looks.
 - **Show Tree**: what **Record** and **Duplicate** do without asking
   ([Show Tree](show-tree.md)), and whether a cue you pick in Design plays on
   the stage or only in the rig views.
-- **Command Line**: the keys that edit what you type there: **Standard**,
-  **Emacs** (as in a terminal) or **vi**
+- **Command Line**: a terminal's keys for editing what you type there:
+  **Emacs keys**, **vi keys**, or both at once
   ([Editing the line](show-tree.md#editing-the-line)).
 - **Locate Flash**: the colour, brightness and number of flashes when you
   ask where a light is.

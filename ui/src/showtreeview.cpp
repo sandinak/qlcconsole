@@ -22,6 +22,7 @@
 #include <QFrame>
 #include <QSlider>
 #include <QDialog>
+#include <QAccessible>
 #include <QApplication>
 #include <QRadioButton>
 #include <QDialogButtonBox>
@@ -42,7 +43,9 @@
 #include <QFormLayout>
 #include <QDataStream>
 #include <QScopedValueRollback>
+#include <QScopeGuard>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QPushButton>
 #include <QComboBox>
 #include <QLineEdit>
@@ -143,7 +146,9 @@
 #include "commandclicks.h"
 #include "commandcompleter.h"
 #include "commandkeys.h"
+#include "commandmessage.h"
 #include "commandprompt.h"
+#include "keyboardframe.h"
 #include "contextmenus.h"
 #include "rigmenus.h"
 #include "creategroupsdialog.h"
@@ -2465,17 +2470,20 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     // section 4): its questions, else the grammar above, unchanged.
     m_operations = new OperationRegistry(m_doc, m_commander);
     m_commandBar = new QWidget(this);
+    m_commandBar->setObjectName(QStringLiteral("stCommandBar"));
     {
         QVBoxLayout *v = new QVBoxLayout(m_commandBar);
         v->setContentsMargins(0, 0, 0, 0);
         v->setSpacing(2);
-        // help / ? : the language, with examples (a click puts one in the
-        // line). Scrolls; Esc in the line closes it. Never a dialog.
+        // help, the ? button, ? typed first or F1 in the line: the language,
+        // with examples (a click puts one in the line). Scrolls; Esc in the
+        // line closes it. Never a dialog.
         m_commandHelp = new QTextBrowser(m_commandBar);
         m_commandHelp->setObjectName("stCommandHelp");
         m_commandHelp->setOpenLinks(false);
         m_commandHelp->setMaximumHeight(170);
         m_commandHelp->hide();
+        m_commandHelp->installEventFilter(this);        // the ? button follows it
         connect(m_commandHelp, &QTextBrowser::anchorClicked, this, [this](const QUrl &url) {
             const QString s = url.toString();
             if (!s.startsWith(QLatin1String("ex:")))
@@ -2490,44 +2498,53 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             m_command->setFocus(Qt::OtherFocusReason);
         });
         v->addWidget(m_commandHelp);
+        // The answer over the prompt, as a terminal has it. A long one wraps,
+        // and an error goes by itself: 8 s, or the next selection or command.
+        m_commandMsg = new CommandMessage(m_commandBar);
+        m_commandMsg->setObjectName("stCommandMessage");
+        v->addWidget(m_commandMsg);
+        m_commandMsgTimer = new QTimer(this);
+        m_commandMsgTimer->setSingleShot(true);
+        m_commandMsgTimer->setInterval(8000);
+        connect(m_commandMsgTimer, &QTimer::timeout, this, &ShowTreeView::clearCommandError);
         QHBoxLayout *h = new QHBoxLayout();
-        m_prompt = new CommandPrompt(m_commandBar);
-        h->addWidget(m_prompt);
-        m_command = new QLineEdit(m_commandBar);
+        // The prompt and the line are one thing, outlined while they have the keyboard.
+        QWidget *terminal = new QWidget(m_commandBar);
+        QHBoxLayout *inTerminal = new QHBoxLayout(terminal);
+        inTerminal->setContentsMargins(0, 0, 0, 0);
+        inTerminal->setSpacing(0);
+        m_prompt = new CommandPrompt(terminal);
+        inTerminal->addWidget(m_prompt);
+        m_command = new QLineEdit(terminal);
         m_command->setObjectName("stCommand");
         m_command->setAccessibleName(tr("Command"));
-        m_commandPlaceholder = tr("Type a command (: from the tree) — e.g. Towers colour Blue dimmer 45");
+        m_commandPlaceholder = tr("Type a command, e.g. Towers colour Blue dimmer 45");
         m_command->setPlaceholderText(m_commandPlaceholder);
         m_command->setToolTip(tr("Type what you'd say. Tab lists what can come next and completes the word, "
-                                 "Enter runs, ↑ recalls, Esc goes back to the tree. Every command is one "
-                                 "undo step. From the tree, : jumps here."));
-        // Never takes the keyboard on its own: a click, or : in the tree.
+                                 "Enter runs it, Esc goes back to the tree. Every command is one undo step.\n\n"
+                                 "↑ and ↓ move the tree's selection from here too, and a letter typed in the tree "
+                                 "comes here.") + QLatin1Char(' ') + CommandKeys::recallTip());
+        // Never takes the keyboard on its own: a click, or something typed in
+        // the tree or the Library.
         m_command->setFocusPolicy(Qt::ClickFocus);
         QFont mono(QStringLiteral("Menlo"));
         mono.setStyleHint(QFont::Monospace);
         m_command->setFont(mono);
         m_prompt->setFont(mono);
         m_command->installEventFilter(this);
-        h->addWidget(m_command, 1);
-        // Q59: the syntax lines, folded away until asked for: this button,
-        // ? typed first in the line, or F1 there. Remembered.
-        m_commandSyntaxButton = new QToolButton(m_commandBar);
-        m_commandSyntaxButton->setObjectName("stCommandSyntaxButton");
-        m_commandSyntaxButton->setText(QStringLiteral("?"));
-        m_commandSyntaxButton->setCheckable(true);
-        m_commandSyntaxButton->setAutoRaise(true);
-        m_commandSyntaxButton->setToolTip(tr("Show or hide the command line's syntax (also ? typed first, "
-                                             "or F1 in the line). Type help for every word, with examples."));
-        h->addWidget(m_commandSyntaxButton);
-        m_commandMsg = new QLabel(m_commandBar);
-        m_commandMsg->setObjectName("stCommandMessage");
-        // A long answer wraps instead of being cut off mid-word, and an error
-        // goes by itself: 8 s, or the next selection or command.
-        m_commandMsg->setWordWrap(true);
-        m_commandMsgTimer = new QTimer(this);
-        m_commandMsgTimer->setSingleShot(true);
-        m_commandMsgTimer->setInterval(8000);
-        connect(m_commandMsgTimer, &QTimer::timeout, this, &ShowTreeView::clearCommandError);
+        inTerminal->addWidget(m_command, 1);
+        h->addWidget(new KeyboardFrame(terminal, m_commandBar), 1);
+        m_commandHelpButton = new QToolButton(m_commandBar);
+        m_commandHelpButton->setObjectName("stCommandHelpButton");
+        m_commandHelpButton->setText(QStringLiteral("?"));
+        m_commandHelpButton->setAccessibleName(tr("Command help"));
+        m_commandHelpButton->setCheckable(true);
+        m_commandHelpButton->setAutoRaise(true);
+        m_commandHelpButton->setFocusPolicy(Qt::TabFocus);      // a click leaves the keys where they are
+        m_commandHelpButton->setToolTip(tr("Every word the command line knows, with examples (also ? typed first, "
+                                           "F1 in the line, or help). Tab in the line lists what can come next."));
+        connect(m_commandHelpButton, &QToolButton::clicked, this, &ShowTreeView::setHelpShown);
+        h->addWidget(m_commandHelpButton);
 #ifdef QLC_AI_ASSIST
         m_ai = new AiCommandLine(m_command, m_commandHelp, m_commandMsg, this);
         // A proposal runs through this line's registry, and the selection
@@ -2557,20 +2574,14 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             m_command->setFocus();
             m_command->end(false);
         });
-        h->addWidget(m_commandMsg);
         v->addLayout(h);
-        m_commandSyntax = new QLabel(ShowTreeCommand::grammar(), m_commandBar);
-        m_commandSyntax->setObjectName("stCommandHint");
-        m_commandSyntax->setWordWrap(true);
-        m_commandSyntax->setEnabled(false);
-        v->addWidget(m_commandSyntax);
-        const bool syntax = QSettings().value(QStringLiteral("showtree/commandSyntax"), false).toBool();
-        m_commandSyntax->setVisible(syntax);
-        m_commandSyntaxButton->setChecked(syntax);
-        connect(m_commandSyntaxButton, &QToolButton::toggled, this, &ShowTreeView::setCommandSyntaxShown);
         m_completer = new CommandCompleter(m_doc, m_command, m_commander, [this]() { return commandContext(); }, this);
         m_keys = new CommandKeys(m_command, m_completer, this);
-        h->insertWidget(h->indexOf(m_command) + 1, m_keys->modeLabel());
+        h->insertWidget(1, m_keys->modeLabel());
+        // One keyboard for the line and the tree: ↑ ↓ are the tree's here too.
+        m_keys->setList([this]() -> QAbstractItemView * { return m_tree; });
+        connect(m_keys, &CommandKeys::listMoved, this, &ShowTreeView::sayTreeRow);
+        connect(m_keys, &CommandKeys::clearAsked, this, &ShowTreeView::clearCommandOutput);
         connect(m_keys, &CommandKeys::said, this, [this](const QString &text) {
             clearCommandError();
             m_commandMsg->setText(text);
@@ -4058,7 +4069,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         // The filter: Return takes the first match there is (or what is
         // selected) and adds it; ↓ goes into the list.
         m_filter->installEventFilter(this);
-        v->addWidget(m_library, 1);
+        v->addWidget(new KeyboardFrame(m_library, lib), 1);
+        m_library->installEventFilter(this);            // a letter goes in the command line
         /* UX-36: never so narrow its headings are cut ("Ungrou.", "For..")
            and a Blocking reads "…": the longest heading two levels in, with
            its arrows and an icon, fits. */
@@ -6109,18 +6121,35 @@ void ShowTreeView::foldPlace(const ShowTreeCommand::Result &r)
             row->setExpanded(open);
     saveExpanded();
     if (!rows.isEmpty() && !at.isTop())
-    {
-        // As much of what opened as there is room for, and the row itself.
-        if (open && rows.first()->childCount() > 0)
-            m_tree->scrollToItem(rows.first()->child(rows.first()->childCount() - 1));
-        m_tree->scrollToItem(rows.first());
-    }
+        showInMiddle(rows.first(), open);
     if (at.layers.isEmpty() && at.cues.count() == 1 && at.cues.first() == currentCueId())
     {
         m_cueLayersPeek = at.cues.first();
         m_cueLayersFold->peek(open);
         showCueLayers();
     }
+}
+
+void ShowTreeView::showInMiddle(QTreeWidgetItem *row, bool withBelow)
+{
+    // The middle half of the view: a row in it stays put, so a line typed
+    // about its neighbour doesn't move the tree.
+    const int height = m_tree->viewport()->height();
+    const int top = height / 4, bottom = height - height / 4;
+    QRect at = m_tree->visualItemRect(row);
+    if (at.isEmpty())
+        return;                 // narrowed away by the search
+    if (at.top() < top || at.bottom() > bottom)
+        m_tree->scrollToItem(row, QAbstractItemView::PositionAtCenter);
+    if (!withBelow || row->childCount() == 0)
+        return;
+    // What it opened: up as far as it takes to show it, the row still there.
+    const QTreeWidgetItem *last = row->child(row->childCount() - 1);
+    QScrollBar *bar = m_tree->verticalScrollBar();
+    const int step = m_tree->verticalScrollMode() == QAbstractItemView::ScrollPerItem ? 1 : at.height();
+    while (m_tree->visualItemRect(last).bottom() > height && bar->value() < bar->maximum()
+           && m_tree->visualItemRect(row).top() - at.height() >= top)
+        bar->setValue(bar->value() + step);
 }
 
 void ShowTreeView::updatePrompt()
@@ -6165,6 +6194,22 @@ void ShowTreeView::clearCommandError()
     QPalette pal = m_commandMsg->palette();
     pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
     m_commandMsg->setPalette(pal);
+}
+
+void ShowTreeView::clearCommandOutput()
+{
+    // What waits for an answer stays: a copy's question, and AI Assist's
+    // changes to apply, or its answer on the way.
+    if (m_commander->isAsking())
+        return;
+#ifdef QLC_AI_ASSIST
+    if (const AiAssist *ai = AiAssist::instance())
+        if (m_ai != nullptr && (ai->hasProposal() || ai->isBusy()))
+            return;
+#endif
+    m_commandHelp->hide();
+    m_commandMsgError = true;
+    clearCommandError();
 }
 
 void ShowTreeView::noteEdit(const QList<ShowTree::Production> &before)
@@ -6267,11 +6312,10 @@ void ShowTreeView::slotTreeSelectionChanged()
         if (currentKind() == LayerNode)
             if (const Cue *c = m_st->cue(currentCueId()))
                 if (const Layer *l = c->layer(currentId()))
-                    holds = tr("Layer %1: %2 — e.g. colour Blue, or name \"…\"")
-                            .arg(l->name.isEmpty() ? m_st->targetLabel(l->target) : l->name,
-                                 m_st->targetContents(l->target));
+                    // Its name is in the prompt.
+                    holds = tr("%1 — e.g. colour Blue").arg(m_st->targetContents(l->target));
         const QString placeholder = holds.isEmpty()
-                ? tr("Type a command (: from the tree) — e.g. Towers colour Blue dimmer 45, or help")
+                ? tr("Type a command, e.g. Towers colour Blue dimmer 45, or help")
                 : holds;
         m_commandPlaceholder = placeholder;
         showCommandAsking();
@@ -17574,19 +17618,23 @@ bool ShowTreeView::isHelpShown() const
     return !m_commandHelp->isHidden();
 }
 
-bool ShowTreeView::isCommandSyntaxShown() const
+void ShowTreeView::setHelpShown(bool shown)
 {
-    return !m_commandSyntax->isHidden();
+    if (shown)
+        m_commandHelp->setHtml(ShowTreeCommand::helpText());
+    m_commandHelp->setVisible(shown);
+    m_commandHelpButton->setChecked(shown);
 }
 
-void ShowTreeView::setCommandSyntaxShown(bool shown)
+void ShowTreeView::sayTreeRow()
 {
-    m_commandSyntax->setVisible(shown);
-    {
-        QSignalBlocker block(m_commandSyntaxButton);
-        m_commandSyntaxButton->setChecked(shown);
-    }
-    QSettings().setValue(QStringLiteral("showtree/commandSyntax"), shown);
+#if QT_CONFIG(accessibility)
+    // The tree says its row by itself when it has the keyboard; here the line has.
+    if (!QAccessible::isActive() || m_tree->currentItem() == nullptr)
+        return;
+    QAccessibleAnnouncementEvent ev(m_command, m_tree->currentItem()->text(0));
+    QAccessible::updateAccessibility(&ev);
+#endif
 }
 
 void ShowTreeView::focusLibraryFilter()
@@ -18279,6 +18327,14 @@ ShowTreeCommand::Context ShowTreeView::commandContext()
 
 bool ShowTreeView::runCommand(const QString &line)
 {
+    // Not run: a question or a proposal waiting is not answered by it.
+    if (ShowTreeCommand::isClear(line))
+    {
+        clearTyped();
+        clearCommandOutput();
+        m_keys->ran(line);
+        return true;
+    }
     const QScopedValueRollback<bool> typing(m_inCommand, true);
     clearTyped();
     const ShowTreeCommand::Context ctx = commandContext();
@@ -18359,6 +18415,16 @@ bool ShowTreeView::runCommand(const QString &line)
         return false;
 
     m_keys->ran(line, !r.answer);
+    // A line that goes somewhere has the row it went to in the middle of the
+    // tree ("when cd to a target it should be middle of view in tree if
+    // possible": the owner, 2026-12-29). open and close see to theirs.
+    const bool goes = r.wentTo || line.trimmed().section(QLatin1Char(' '), 0, 0).compare(QLatin1String("cue"), Qt::CaseInsensitive) == 0;
+    const auto there = qScopeGuard([this, goes, fold = r.fold, was = m_commander->dirOf(ctx)]() {
+        QTreeWidgetItem *row = m_tree->currentItem();
+        if (row != nullptr && fold == ShowTreeCommand::Result::AsItIs
+            && (goes || m_commander->dirOf(placeContext()) != was))
+            showInMiddle(row);
+    });
     if (line.trimmed().compare(QLatin1String("undo"), Qt::CaseInsensitive) == 0 && selectAfterUndo(before))
         return true;
     // W3: `wb`: the cue (and its layer) in the Workbench, docked here.
@@ -18621,7 +18687,10 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
         static_cast<QDoubleSpinBox *>(obj)->selectAll();
         return true;
     }
-    // F1 in the command line: its syntax, not the help window.
+    // Shown or hidden, by whoever: AI Assist answers there, Esc closes it.
+    if (obj == m_commandHelp && (ev->type() == QEvent::ShowToParent || ev->type() == QEvent::HideToParent))
+        m_commandHelpButton->setChecked(isHelpShown());
+    // F1 in the command line: its words, not the help window.
     if (obj == m_command && ev->type() == QEvent::ShortcutOverride
         && static_cast<QKeyEvent *>(ev)->key() == Qt::Key_F1)
     {
@@ -18633,15 +18702,16 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
         QKeyEvent *ke = static_cast<QKeyEvent *>(ev);
         if (ke->key() == Qt::Key_F1 && ke->modifiers() == Qt::NoModifier)
         {
-            setCommandSyntaxShown(!isCommandSyntaxShown());
+            setHelpShown(!isHelpShown());
             return true;
         }
         // The lines run before, and a shell's editing keys.
         if (m_keys->keyPress(ke))
             return true;
-        // ? typed first: the syntax shows (the ? stays: Return runs help).
+        // ? typed first: the help shows (the ? stays: a question for AI
+        // Assist may follow, and Return alone is help too).
         if (ke->text() == QLatin1String("?") && m_command->text().trimmed().isEmpty())
-            setCommandSyntaxShown(true);
+            setHelpShown(true);
         // Tab, and the list it opens over the line (↑ ↓ Esc while it is there).
         // While a copy waits for its y or n, the question stays in sight.
         const bool asking = m_commander->isAsking();
@@ -18759,6 +18829,13 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
         focusCommandLine();
         return true;
     }
+    /* Anything else typed in the tree, or in the Library, goes in the command
+       line. In Design only: in Operate the next letter may be the key of a
+       hit, and a line that had taken the keyboard would swallow it. */
+    if (((obj == m_tree && !m_renaming) || (m_library != nullptr && obj == m_library && !m_libRenaming))
+        && ev->type() == QEvent::KeyPress && m_doc->mode() == Doc::Design && isCommandLineVisible()
+        && m_keys->listKey(static_cast<QKeyEvent *>(ev)))
+        return true;
     return QWidget::eventFilter(obj, ev);
 }
 
