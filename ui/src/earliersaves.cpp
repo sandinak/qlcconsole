@@ -224,8 +224,9 @@ QString EarlierSave::label(const QDateTime &when, const QDateTime &now, bool sec
     const QLocale locale;
     const QDateTime at = when.toLocalTime();
     QString clock = locale.timeFormat(QLocale::ShortFormat);
+    const QString minutes(2, QLatin1Char('m'));
     if (seconds && !clock.contains(QLatin1String("ss")))
-        clock.replace(QLatin1String("mm"), QLatin1String("mm:ss"));
+        clock.replace(minutes, minutes + QLatin1String(":ss"));
     const QString time = locale.toString(at.time(), clock);
     const qint64 days = at.date().daysTo(now.toLocalTime().date());
     if (days == 0)
