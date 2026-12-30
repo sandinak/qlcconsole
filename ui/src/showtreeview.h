@@ -1104,6 +1104,11 @@ public:
     QString typedLine() const { return m_typedLine; }
     /** Run a command as if typed and Enter pressed: true when it ran. */
     bool runCommand(const QString &line);
+    /** Several lines, pasted (commandpaste.cpp): in order, up to the first
+     *  that fails or asks with no y after it. That one and the rest stay in
+     *  the line; one Undo takes back those that ran. */
+    void runLines(const QString &text);
+    static bool isSeveralLines(const QString &text);
     /** A line asked before it replaces something ("Replace 1.0.5
      *  Chorus?…"): the next one answers it (y, n), Esc is a no. */
     bool isCommandAsking() const;
@@ -2079,6 +2084,10 @@ private:
     QLabel *m_commandMsg = nullptr;
     /** A command error stands until the next selection, command or this timer (F12). */
     bool m_commandMsgError = false;
+    /** Lines pasted: a ↵ for each end of line, and how many there are. */
+    void countLines(const QString &text);
+    QString m_linesSaid;
+    bool m_runningLines = false;
     QTimer *m_commandMsgTimer = nullptr;
     void clearCommandError();
     /** `clear`, ⌃L: nothing over the command line but what waits for an
@@ -2140,6 +2149,9 @@ private:
     QLabel *m_bridgeText = nullptr;
     bool m_bridgeDismissed = false;
     QPushButton *m_listRestore = nullptr;
+    /** Yes to @a question, asked in Operate before what can't be missed on
+     *  stage (ShowTreeCommand::deleteQuestion()…); empty: nothing to ask. */
+    bool sure(const QString &question, const QString &details = QString());
     bool confirm(const QString &title, const QString &text, const QString &details = QString(),
                  const QString &yes = QString());
     /** The reuse line's text for a layer (own, in cue @a cueId) or a cue. */

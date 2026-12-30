@@ -5782,8 +5782,11 @@ void ShowTree_Test::namesNeedNoQuotes()
     QCOMPARE(st->cue(c20)->name, QString("Fade out"));
     QCOMPARE(st->cue(c20)->mode, CueMode::CueOnly);
     QCOMPARE(st->cueList(ctx.list)->baseCue, c20);
-    // One that is there gets the name; the answer says what it was.
+    // One that is there keeps its name, but for quotes or `rename`.
     r = cmd.run("cue 20 Last look", ctx);
+    QVERIFY(!r.ok);
+    QCOMPARE(st->cue(c20)->name, QString("Fade out"));
+    r = cmd.run(r.offer, ctx);
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(r.context.cue, c20);
     QCOMPARE(st->cue(c20)->name, QString("Last look"));
@@ -5899,11 +5902,11 @@ void ShowTree_Test::namesThatCouldBeMoreSayQuotes()
     ctx.cue = st->addCueNumbered(ctx.list, "1", "One");
     static const char *lines[][2] = {
         { "cue 1 blok", "cue 1 \"blok\"" },                     // a slip of block
-        { "cue 1 dup", "cue 1 \"dup\"" },
-        { "cue 1 colour Blue", "cue 1 \"colour Blue\"" },       // cue look colour Blue
-        { "cue 1 Cyc blue", "cue 1 \"Cyc blue\"" },
+        { "cue 5 dup", "cue 5 \"dup\"" },
+        { "cue 5 colour Blue", "cue 5 \"colour Blue\"" },       // cue 5 isn't there yet
+        { "cue 5 Cyc blue", "cue 5 \"Cyc blue\"" },
         { "cue + Cyc 45", "cue + \"Cyc 45\"" },
-        { "cue 1 fade 3", "cue 1 \"fade 3\"" },
+        { "cue 5 fade 3", "cue 5 \"fade 3\"" },
         { "cue 1 lyer Cyc", "cue 1 \"lyer Cyc\"" },
         { "cue + Cyc colour Blue", "cue + \"Cyc colour Blue\"" },
         { "sub Hit follow two", "sub \"Hit follow two\"" },

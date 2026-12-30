@@ -65,6 +65,15 @@ private slots:
     void openShowsACuesLayers();
     void whatIsGoneToIsInTheMiddle();
     void openAfterStopAllPlaysNothing();
+    /** Typed or with ⌫: the same question, and no changes nothing. */
+    void aDeleteInOperateAsks();
+    /** An answer that has the line for it puts it in; Esc brings back what
+     *  was typed. */
+    void theLineMeantIsPutIn();
+    /** Several lines pasted: in order, one Undo, up to one that fails or asks. */
+    void severalLinesPasted();
+    void aPastedLineThatFails();
+    void aPastedLineThatAsks();
     void shots();
 
 private:
@@ -73,6 +82,7 @@ private:
     void click(QTreeWidgetItem *item, Qt::KeyboardModifiers mods = Qt::NoModifier);
     /** The line, typed and entered; what it said. */
     QString run(const QString &line);
+    QString said() const;
     /** What the prompt reads, and the kind of row that is selected. */
     QString prompt() const;
     int kind() const;

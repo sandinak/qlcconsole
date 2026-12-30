@@ -130,6 +130,11 @@ QString CommandPrompt_Test::run(const QString &line)
     return m_view->commandMessage();
 }
 
+QString CommandPrompt_Test::said() const
+{
+    return m_view->commandMessage();
+}
+
 QString CommandPrompt_Test::prompt() const
 {
     return m_prompt->text();
@@ -662,6 +667,122 @@ void CommandPrompt_Test::openAfterStopAllPlaysNothing()
     QCOMPARE(m_st->previewedCue(), cue("2.0.1"));
 }
 
+void CommandPrompt_Test::aDeleteInOperateAsks()
+{
+    const quint32 rise = cue("1.0.2"), out = cue("1.0.4");
+    QStringList asked;
+    bool yes = false;
+    m_view->setConfirm([&](const QString &, const QString &text, const QString &) {
+        asked << text;
+        return yes;
+    });
+    const QString question = "In Operate: delete cue 1.0.2 Zombies rise?";
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_view->selectNode(rise));
+    QVERIFY(QMetaObject::invokeMethod(m_view, "slotDelete"));
+    QCOMPARE(asked, QStringList(question));
+    QVERIFY(m_st->cue(rise) != nullptr);
+    QCOMPARE(run("delete"), question + " Type y to do it, n to leave it.");
+    QVERIFY(m_view->commandLine()->text().isEmpty());
+    run("n");
+    QVERIFY(m_st->cue(rise) != nullptr);
+    // Several, no and then yes.
+    QVERIFY(m_view->selectNode(rise));
+    row(ShowTreeView::CueNode, "Out")->setSelected(true);
+    QVERIFY(QMetaObject::invokeMethod(m_view, "slotDelete"));
+    QCOMPARE(asked.last(), QString("In Operate: delete 2 cues, 1.0.2, 1.0.4?"));
+    QCOMPARE(int(asked.count()), 2);
+    QVERIFY(m_st->cue(rise) != nullptr && m_st->cue(out) != nullptr);
+    yes = true;
+    QVERIFY(QMetaObject::invokeMethod(m_view, "slotDelete"));
+    QVERIFY(m_st->cue(rise) == nullptr && m_st->cue(out) == nullptr);
+    QVERIFY(m_st->undoShared());
+    // In Design ⌫ asks nothing.
+    m_doc->setMode(Doc::Design);
+    asked.clear();
+    QVERIFY(m_view->selectNode(rise));
+    QVERIFY(QMetaObject::invokeMethod(m_view, "slotDelete"));
+    QVERIFY(m_st->cue(rise) == nullptr);
+    QVERIFY(asked.isEmpty());
+}
+
+void CommandPrompt_Test::theLineMeantIsPutIn()
+{
+    QVERIFY(m_view->selectNode(cue("1.0.1")));
+    const QString said = run("cue 1.0.2 Zombies fall");
+    QVERIFY2(said.startsWith("Cue 1.0.2 is called Zombies rise. Enter runs the line below"), qPrintable(said));
+    QCOMPARE(m_view->commandLine()->text(), QString("cue 1.0.2 rename Zombies fall"));
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Escape);
+    QCOMPARE(m_view->commandLine()->text(), QString("cue 1.0.2 Zombies fall"));
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Return);
+    QCOMPARE(m_st->cue(cue("1.0.2"))->name, QString("Zombies rise"));
+    QTest::keyClick(m_view->commandLine(), Qt::Key_Return);
+    QCOMPARE(m_st->cue(cue("1.0.2"))->name, QString("Zombies fall"));
+}
+
+/* Pasted: they wait for Enter with a ↵ between them, then each runs. */
+void CommandPrompt_Test::severalLinesPasted()
+{
+    QLineEdit *line = m_view->commandLine();
+    QVERIFY(m_view->selectNode(cue("1.0.1")));
+    line->setFocus();
+    line->insert("cue 1.0.5 \"Verse\"\r\n\r\n  Towers dimmer 50\ncue 1.0.6 \"Bridge\"\nfade 3\n");
+    QCOMPARE(line->text(), QString("cue 1.0.5 \"Verse\" \u21B5 Towers dimmer 50 \u21B5 cue 1.0.6 \"Bridge\" \u21B5 fade 3"));
+    QVERIFY2(said().startsWith("4 lines. Enter runs them in order"), qPrintable(said()));
+    QCOMPARE(cue("1.0.5"), invalidId());
+    QTest::keyClick(line, Qt::Key_Return);
+    QCOMPARE(said(), QString("\u2713 4 lines. One Undo takes them back."));
+    QVERIFY(line->text().isEmpty());
+    QCOMPARE(m_st->cue(cue("1.0.5"))->name, QString("Verse"));
+    QCOMPARE(int(m_st->cue(cue("1.0.5"))->layers.count()), 1);
+    QCOMPARE(m_st->cue(cue("1.0.6"))->fadeIn, uint(3000));
+    QVERIFY(m_st->undoShared());
+    QCOMPARE(cue("1.0.5"), invalidId());
+    QCOMPARE(cue("1.0.6"), invalidId());
+    QVERIFY(m_st->cue(cue("1.0.4")) != nullptr);
+    // One line with its end is that line.
+    line->insert("cue 1.0.2\n");
+    QTest::keyClick(line, Qt::Key_Return);
+    QCOMPARE(m_view->currentCueId(), cue("1.0.2"));
+}
+
+/* Up to the first that doesn't work; it and what follows stay, to put right. */
+void CommandPrompt_Test::aPastedLineThatFails()
+{
+    QLineEdit *line = m_view->commandLine();
+    QVERIFY(m_view->selectNode(cue("1.0.1")));
+    line->insert("cue 1.0.5 \"Verse\"\nTowrs dimmer 50\ncue 1.0.6 \"Bridge\"");
+    QTest::keyClick(line, Qt::Key_Return);
+    QVERIFY2(said().startsWith("Line 2 of 3, Towrs dimmer 50: ") && said().endsWith("Lines before it that ran: 1. One Undo takes them back."),
+             qPrintable(said()));
+    QCOMPARE(line->text(), QString("Towrs dimmer 50 \u21B5 cue 1.0.6 \"Bridge\""));
+    QVERIFY(cue("1.0.5") != invalidId());
+    QCOMPARE(cue("1.0.6"), invalidId());
+    line->setText(line->text().replace("Towrs", "Towers"));
+    QTest::keyClick(line, Qt::Key_Return);
+    QVERIFY(line->text().isEmpty());
+    QCOMPARE(int(m_st->cue(cue("1.0.5"))->layers.count()), 1);
+    QVERIFY(cue("1.0.6") != invalidId());
+}
+
+/* One that asks stops them, unless its answer is the next line. */
+void CommandPrompt_Test::aPastedLineThatAsks()
+{
+    QLineEdit *line = m_view->commandLine();
+    const quint32 rise = cue("1.0.2");
+    m_doc->setMode(Doc::Operate);
+    line->insert("delete 1.0.2\ncue 1.0.3");
+    QTest::keyClick(line, Qt::Key_Return);
+    QVERIFY2(said().startsWith("Line 1 of 2, delete 1.0.2, asks first: In Operate: delete cue 1.0.2 Zombies rise?"), qPrintable(said()));
+    QVERIFY(m_st->cue(rise) != nullptr);
+    QVERIFY(!m_view->isCommandAsking());
+    line->setText("delete 1.0.2 \u21B5 y \u21B5 cue 1.0.3");
+    QTest::keyClick(line, Qt::Key_Return);
+    QVERIFY(m_st->cue(rise) == nullptr);
+    QCOMPARE(m_view->currentCueId(), cue("1.0.3"));
+    m_doc->setMode(Doc::Design);
+}
+
 void CommandPrompt_Test::aPasteAsksWhenOthersMustMove()
 {
     const QString before = cues("");
@@ -868,6 +989,15 @@ void CommandPrompt_Test::shots()
     QTest::keyClick(m_view->commandLine(), Qt::Key_Escape);
     run("ls");
     shot("path-ls.png");
+    // Lines pasted, before Enter, and stopped at one that doesn't work.
+    QLineEdit *pasted = m_view->commandLine();
+    pasted->setText(QString());
+    pasted->insert("cue 1.0.5 \"Verse\"\nTowrs dimmer 50\ncue 1.0.6 \"Bridge\"");
+    shot("paste-lines.png");
+    QTest::keyClick(pasted, Qt::Key_Return);
+    shot("paste-stopped.png");
+    QVERIFY(m_st->undoShared());
+    pasted->setText(QString());
     // A copy from here, where it can go, and what a new name asks.
     run("cd /Fall/Set 1/Thriller");
     m_view->commandLine()->setText("copy to ");

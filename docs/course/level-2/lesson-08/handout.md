@@ -46,7 +46,7 @@ do with the mouse, and every line is one step that `undo` takes back.
 | Type | Does |
 |---|---|
 | `Steps colour Magenta dimmer Full` | The Steps layer: a colour and a level |
-| `StepTops dimmer 75` | A level by number (0 to 100) |
+| `StepTops dimmer 75` | A level by number (0 to 100). `StepTops at 75` is the same, and `StepTops +10` goes up from there |
 | `Steps colour #ff6600` | A colour by its code (a palette is made if none has it) |
 | `Steps, StepTops dimmer 30` | A layer **each** (with a comma) |
 | `TrussW-RGB TrussC-RGB colour Cyan` | **One** layer for both (no comma) |

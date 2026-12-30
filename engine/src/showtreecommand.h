@@ -237,6 +237,9 @@ public:
         /** Nothing ran: a name typed without quotes could be more than a
          *  name. The message has the line to type; no spell-check, no AI. */
         bool needsQuotes = false;
+        /** Nothing ran: this line does what was probably meant. The view puts
+         *  it in the line, under the message; Enter runs it. */
+        QString offer;
         /** Not ok, nothing run: the line would replace something, and this
          *  is what it asks ("Replace 1.0.5 Chorus? It has 4 layers…"; also
          *  the message). `y` as the next line does it, `n` or any other
@@ -267,6 +270,8 @@ public:
     bool isAsking() const { return !m_asked.line.isEmpty(); }
     /** The question goes: the line it was about is not run. */
     void dropQuestion() { m_asked = Asked(); }
+    /** What it asks, "Delete cue 1.0.5?"; empty: nothing. */
+    QString question() const { return m_asked.question; }
     /** Neither: nothing is done, and the answer says so (Esc). */
     Result leaveIt(const Context &context);
 
@@ -527,6 +532,14 @@ public:
 
     /** The grammar in five lines: what AI Assist is told of it. */
     static QString grammar();
+
+    /** What the command line and the tree's own keys and menus ask in Operate
+     *  before they do it; empty: in Design, or it changes nothing. */
+    /** "In Operate: @a what?"; empty in Design. */
+    QString operateQuestion(const QString &what) const;
+    QString deleteQuestion(const QList<quint32> &cues, const QList<QPair<quint32, quint32>> &layers) const;
+    QString mainListQuestion(quint32 listId) const;
+    QString currentProductionQuestion(quint32 productionId) const;
 
     /** One word of the language, as `help` explains it -- the table the
      *  parser's words come from (keywords(), attributeWords()), so help
@@ -954,6 +967,30 @@ private:
      *  each of those cues; nothing follows: they are selected
      *  (Result::context.cues). False: not such a line, @a res untouched. */
     bool runOnCues(const QString &line, const Context &context, Result *res);
+    /** `cue <cue> <command>` (@a line), the cue by its number or its name:
+     *  the command, done in that cue, which is selected. An existing cue's
+     *  name is never changed by it: rename or quotes do that. False: not such
+     *  a line, @a res untouched. */
+    bool runOnCue(const QString &line, const Context &context, Result *res);
+    /** The cues called what @a text starts with (this song's, else the
+     *  list's); @a rest is what follows the name. */
+    QList<quint32> cuesCalled(const QString &text, const Context &context, QString *rest) const;
+
+    /** @a line starts with what a shell or another desk calls it (rm, time,
+     *  label): @a res offers ours, or says where the button is (go, stop).
+     *  False: it doesn't, or that is the name of lights in the show. */
+    bool otherWord(const QString &line, const Context &context, Result *res) const;
+    /** "+10", "-10": a change of level. */
+    static bool isLevelStep(const QString &word);
+
+    // Sure? (showtreecommandsure.cpp)
+    /** @a res asks @a question: true, and nothing is to be done. False: there
+     *  is none, `y` answered it, or @a anyway was typed. */
+    bool askFirst(const QString &question, bool anyway, Result *res) const;
+    /** @a name, not there, is a slip of one of @a names: is a new @a kind
+     *  meant? Empty: it isn't. */
+    static QString nearQuestion(const QString &kind, const QString &name, const QStringList &names);
+
     /** Do @a one in each of @a cues, with @a ctx on that cue. A cue that
      *  plays the same without it (it tracks it from the one before) is left
      *  as it was. @a said: where it was set and where it tracks on to.

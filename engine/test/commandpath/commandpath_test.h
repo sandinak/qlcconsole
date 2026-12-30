@@ -88,6 +88,47 @@ private slots:
     void openIsNoStageWord();
     void tabAfterOpen();
 
+    /** `cue 1.0.2 fade 3` does it in that cue, by its number or its name. */
+    void aCommandForOneCue_data();
+    void aCommandForOneCue();
+    /** Only `rename`, or quotes, change the name a cue has. */
+    void aCueKeepsItsName_data();
+    void aCueKeepsItsName();
+    void aCueByItsName();
+    /** In Operate a delete, and what GO plays, ask; in Design they don't. */
+    void operateAsksFirst_data();
+    void operateAsksFirst();
+    /** A new song, list, production or cue is said, and a slip asks. */
+    void whatIsNewIsSaid();
+    void aSlipOfANameAsks_data();
+    void aSlipOfANameAsks();
+    void renameAloneKeepsTheName();
+    void undoSeveral();
+    void twoTimesOrACue();
+    /** The answer to a wrong line is about that line. */
+    void whatIsWrongIsSaid_data();
+    void whatIsWrongIsSaid();
+
+    /** at 50, full, out, +10: as other desks have them. */
+    void levelsAsOnOtherDesks_data();
+    void levelsAsOnOtherDesks();
+    void aNamedLevelWins();
+    void levelsUpOverARange();
+    void noLevelToChange_data();
+    void noLevelToChange();
+    void atInAName();
+    /** fade 3/5: in 3, out 5. */
+    void inAndOutWithASlash();
+    void aNumberThatEndsACommand();
+    void aPasteInOperateAsksOnce();
+    /** time, rm, cp: our line is offered, and it runs. */
+    void wordsOfOtherSystems_data();
+    void wordsOfOtherSystems();
+    /** go, stop: no command plays or stops the show. */
+    void playIsNotTyped_data();
+    void playIsNotTyped();
+    void aNameBeforeAnotherSystemsWord();
+
 private:
     using Cmd = ShowTreeCommand;
 
@@ -98,6 +139,8 @@ private:
     QString here() const { return m_cmd->path(m_cmd->dirOf(m_ctx)); }
     /** The number of the cue selected; empty: none. */
     QString cueHere() const;
+    /** The level @a group plays at in the cue, in percent; -1: none. */
+    int levelOf(const QString &number, const QString &group) const;
     quint32 cueOf(const QString &number) const;
     /** A new layer of cue @a number on @a group. */
     void nameCues();

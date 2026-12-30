@@ -118,6 +118,7 @@ add_library(${module_name} SHARED
     commandform.cpp commandform.h
     showtreecommandpage.cpp
     showtreecommandpath.cpp
+    showtreecommandsure.cpp
     showtreecommandtyped.cpp
     showtreecommandchange.cpp
     showtreecontroller.cpp showtreecontroller.h
