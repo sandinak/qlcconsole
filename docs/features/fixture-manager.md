@@ -995,6 +995,12 @@ follow is left out, with the reason, and a mode with more channels asks where
 to patch them. With several types selected the item is greyed. Undo it the same way (the old definition is a
 drop-in for the new one).
 
+**Fixtures ▸ Remap Fixtures…** is QLC+'s own tool, for a show of scenes and a
+Virtual Console: it moves them to another set of lights, with new numbers, in
+a new file. It can't be used on a show with cues, or with a hazard that has a named
+spotter (or none): those name their lights by number, and would end up on the wrong
+ones. It says so, and points here.
+
 ## Output rules
 
 Some of a rig's "dimmers" are not lights in the show: the power relays

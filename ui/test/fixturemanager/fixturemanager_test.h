@@ -164,6 +164,7 @@ private slots:
      *  clicked on the header is there at the next start (2026-12-23). */
     void groupsAreByNameUnderTheAddressSort();
     void aClickedSortIsKeptForTheNextStart();
+    void remapIsRefusedOnAShowWithCues();
 
 private:
     Doc* m_doc;

@@ -73,6 +73,8 @@
 #include "creategroupsdialog.h"
 #include "contextmenus.h"
 #include "rigmenus.h"
+#include "showtreecontroller.h"
+#include "outputrulekeeper.h"
 #include "fixturegroupsource.h"
 #include "monitorinventorypanel.h"
 #include "outputrulesdialog.h"
@@ -130,6 +132,44 @@ void FixtureManager_Test::init()
 void FixtureManager_Test::cleanup()
 {
     delete m_doc;
+}
+
+/* Remap Fixtures renumbers every light: a cue's lights, a focus call and a
+   hazard's spotter stayed on the old numbers. */
+void FixtureManager_Test::remapIsRefusedOnAShowWithCues()
+{
+    // A show brought from QLC+, scenes only: it is what Remap is for.
+    QVERIFY(FixtureManager::remapRefusal(m_doc).isEmpty());
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction(QStringLiteral("Show")), QStringLiteral("Main"));
+    QVERIFY(FixtureManager::remapRefusal(m_doc).isEmpty());
+    st->addCue(list, -1, QStringLiteral("Open"));
+    FixtureManager mgr(nullptr, m_doc);
+    QString said;
+    QTimer::singleShot(0, [&said]() {
+        QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        said = box == nullptr ? QStringLiteral("no box") : box->objectName() + box->informativeText();
+        if (QApplication::activeModalWidget() != nullptr)
+            QApplication::activeModalWidget()->close();
+    });
+    mgr.slotRemap();
+    QVERIFY2(said.startsWith(QStringLiteral("remapRefusal")), qPrintable(said));
+    QVERIFY2(said.contains(QStringLiteral("Fixture ▸ Model & Mode in This Show…")), qPrintable(said));
+
+    // No cue, but a hazard with a spotter: it would clear another light.
+    Doc hazards(this);
+    Fixture *jet = new Fixture(&hazards);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    QVERIFY(hazards.addFixture(jet));
+    jet->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    OutputRuleKeeper *k = hazards.outputRuleKeeper();
+    QCOMPARE(k->spottersOf(jet->id()), QList<quint32>{ OutputRuleKeeper::kBoardOperator });
+    QVERIFY(FixtureManager::remapRefusal(&hazards).isEmpty());      // any hazard's own
+    QVERIFY(k->setSpottersOf(jet->id(), {}));                       // never fires: nor after a remap
+    QVERIFY(!FixtureManager::remapRefusal(&hazards).isEmpty());
+    QVERIFY(k->setSpottersOf(jet->id(), { k->addSpotter(QStringLiteral("SL pyro")) }));
+    QVERIFY(!FixtureManager::remapRefusal(&hazards).isEmpty());
 }
 
 /* "everytime I start the fixture groups are unsorted" (2026-12-23): the tab
