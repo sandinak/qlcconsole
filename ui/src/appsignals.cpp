@@ -122,6 +122,7 @@ void App::answerSignal()
 bool App::saveForSignal(bool live, QString *said)
 {
     const QString show = QDir::toNativeSeparators(fileName());
+    commitTyping();
     if (!m_doc->isModified())
     {
         *said = QStringLiteral("NOTHING TO SAVE: no unsaved changes");

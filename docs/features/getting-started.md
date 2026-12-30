@@ -118,8 +118,8 @@ tablet and setting up users.
   for what QLC+ 4 itself reads from it.
 - **Beside the show** live its pictures (truss socks and tower faces, in
   **images**), its venues (*Show*.venues.xml) and, while there are unsaved
-  changes, its recovery copy. **Save As** to another folder copies the
-  pictures there with the new show.
+  changes, its recovery copy; and the folder **Earlier Saves** (below).
+  **Save As** to another folder copies the pictures there with the new show.
 - **Autosave** writes a recovery copy every 5 minutes while there are
   unsaved changes (**Settings ▸ qlcconsole ▸ Autosave**: on or off, 1 to 60
   minutes); the footer reads **● Unsaved changes**, then **Autosaved** and
@@ -142,9 +142,36 @@ tablet and setting up users.
 - **If a recovery copy can't be written** (a full disk, a folder you can't
   write to), the footer turns to **⚠ Autosave failed**; hover it for why,
   and save the show.
+- **The last 10 saves are kept, and one a day before that.** Each time you save, the save it replaces
+  goes into the folder **Earlier Saves** beside the show, named by when it was
+  saved (*Show* 2027-01-09 21.14.05-0500.qlcc). **File ▸ Earlier Saves** lists
+  them, newest first, each with its number of cues; the last save is on top and
+  a tick marks the one that is open. Choosing one opens it as the show, and
+  nothing is replaced yet: look at it, or at the next one, and **Save** when it
+  is the one you want. The save it replaces is kept as well, so you can always
+  go back. **Back to the Last Save** in the line above the tabs drops it again.
+
+  - It is the show's own file that is kept, not its venues file or its
+    pictures.
+  - Ten quick saves don't push out yesterday's: the last save of each day
+    stays too, for the last 14 days you saved on, under a line in the list.
+    To keep one for good, rename it in its folder, or open it and **Save
+    As…**.
+  - In a synced folder the list has the saves of every computer.
+  - The folder's files are ordinary shows. **File ▸ Open** on one opens it as
+    the show it belongs to, also when the show itself was deleted.
+  - Not in Operate, as **Open** and **Open Recent** aren't: go to Design first.
+- **A show that can't be read** offers the save before it: **Open That Save**
+  opens it as the show, and the unreadable file stays until you save.
+- **What you're still typing is saved too.** **Save**, **Save As…**, **New**,
+  **Open** and quitting take the text in the field you're in as if you had
+  left it, and you can go on typing. The recovery copy takes a note you're
+  still typing; a name or a number goes in when you press Return or leave
+  the field.
 - **A save that can't finish never spoils the show.** The new file is
-  written beside the old one first; if it can't be written whole, the old
-  one stays as it was and the error names the file. Make room or Save As
+  written beside the old one first and takes its place in one step; if it
+  can't be written whole, the old one stays as it was and the error names
+  the file. Make room or Save As
   somewhere else.
 - **Two computers, one synced folder.** If another computer saved the show
   while it was open here, **Save** asks instead of writing over it.
@@ -244,7 +271,8 @@ they open to read. Which button plays which hit is in **Control Surfaces**
 ([Hit buttons](show-control.md#hit-buttons)).
 
 The File menu is in four groups: opening a show (**New**, **New from
-Template**, **Open**, **Open Recent**, **Import**); saving it (**Save**,
+Template**, **Open**, **Open Recent**, **Earlier Saves**, **Import**); saving
+it (**Save**,
 **Save As…**, **Collect for Transfer…**); this show's own (**Show
 Settings…** and **Upgrade This Show…** while the
 show has something to upgrade); then **Settings** and **Quit** (in the

@@ -27,6 +27,7 @@ app: true
 | Open one you used lately | File ▸ Open Recent | | |
 | Save | File ▸ Save | ⌘S | Ctrl+S |
 | Save under a new name | File ▸ Save As… | ⇧⌘S | Ctrl+Shift+S |
+| Go back to an earlier save | File ▸ Earlier Saves | | |
 | Undo / redo | Edit ▸ Undo / Redo | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Shift+Z |
 | Go to a tab | Window ▸ Show Tree, Run… | ⇧⌘4, ⇧⌘7… | Ctrl+Shift+4, Ctrl+Shift+7… |
 | See the stage | View ▸ Rig Overview | ⇧⌘R | Ctrl+Shift+R |

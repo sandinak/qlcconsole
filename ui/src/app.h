@@ -818,6 +818,11 @@ private:
     void initMenuBar();
     bool handleFileError(QFile::FileError error, const QString &fileName = QString());
     bool saveModifiedDoc(const QString & title, const QString & message);
+
+    /** Put what is typed in the field with the keyboard, and not left yet,
+     *  into the show, before the show is saved or asked about: Save wrote it
+     *  without that and said Saved. The field keeps the keyboard. */
+    void commitTyping();
     /** Why the show stays unsaved after a Save (H3: a venue copy's kept
      *  hazard protections the venues file could not take); empty: none */
     QString venuePinsOwedReason() const;
@@ -1227,6 +1232,10 @@ public slots:
     void slotHelpAbout();
 
     void slotRecentFileClicked(QAction *recent);
+    /** File ▸ Earlier Saves: open @a path, a save of the open show or the
+     *  show's own file, as that show. Asks about unsaved changes first,
+     *  not about an earlier save that was only opened. */
+    void openSaveOfThisShow(const QString &path);
 
 
 public:
@@ -1350,6 +1359,27 @@ public:
      */
     void updateFileOpenMenu(QString addRecent);
 
+    /** Open Recent opens: it holds a show, and the show open isn't running. */
+    void enableOpenRecent();
+    /** File ▸ Earlier Saves: the last save on top, then the ones before it,
+     *  the open one ticked (EarlierSave::of()). */
+    void updateEarlierSavesMenu();
+    /** How many cues each has, read when the list opens */
+    void countEarlierSavesCues();
+    QMenu *m_earlierSavesMenu = nullptr;
+    /** The earlier save that is open as the show, until it is saved; the
+     *  edits when it opened, and what was said of it above the tabs */
+    QString m_openedSave;
+    int m_openedSaveEdits = 0;
+    int m_openedSaveOthers = 0;
+    QString m_openedSaveSaid;
+    /** The one about to be opened: kept through the save asked for before it */
+    QString m_wantedSave;
+    /** Said that a replaced save could not be kept: not at each save */
+    bool m_saveNotKeptSaid = false;
+    /** An earlier save is open and nothing was changed in it */
+    bool onlyOpenedAnEarlierSave() const;
+
     /** Rebuild File ▸ Open Recent from the settings (after they changed) */
     void reloadRecentFiles();
 
@@ -1392,10 +1422,9 @@ public:
      * @return QFile::NoError if successful.
      */
     QFile::FileError saveXML(const QString& fileName, bool autosave = false);
-    /** Whether everything written to @a file through @a writer reached it
-     *  (no writer error, the flush took): a save that wasn't never replaces
-     *  the file it was to replace. */
-    static bool writtenWhole(const QXmlStreamWriter &writer, QFileDevice *file);
+    /** Write @a contents to @a file; whether all of it reached it (the flush
+     *  took): a save that didn't never replaces the file it was to replace. */
+    static bool writtenWhole(QFileDevice *file, const QByteArray &contents);
 
     /** Save As's file types: qlcconsole's .qlcc, QLC+ 4's .qxw, any file. */
     static QStringList saveAsFilters();
@@ -1478,6 +1507,11 @@ private slots:
     void slotLookForOtherChanges();
 
 private:
+    /** Save As of a show with spotters on phones: a new version of it, whose
+     *  printed QR codes go on working (first, and Return's), or a new show */
+    enum SaveAsKind { NewVersion, NewShow, DontSaveAs };
+    SaveAsKind askVersionOrNewShow(const QString &name);
+
     enum ChangedChoice { SaveUnderNewName, ReplaceKeepingOther, DontSave };
     ChangedChoice askAboutChangedShow();
     /** What @a path held when last read or written here */
@@ -1608,10 +1642,18 @@ public:
 
     /** Open @a showFile after askAboutAutosave(): the content of the
      *  recovery copy @a recover as the show (modified), or with none the
-     *  show itself. */
+     *  show itself. One of a show's earlier saves is opened as that show;
+     *  a show that can't be read at all offers its newest. */
     QFile::FileError loadShowFile(const QString &showFile, const QString &recover = QString());
 
 private:
+    /** The rest of File ▸ Open and Open Recent, once what is open was saved
+     *  or let go: clear it, load @a file, fill the pages */
+    QFile::FileError replaceOpenShow(const QString &file, const QString &recover = QString());
+    /** The earlier save @a path as @a show: modified, so Save makes it the
+     *  show and a close asks. @a offerLast: the way back to the show's own
+     *  file is offered (not when that one can't be read) */
+    QFile::FileError loadEarlierSave(const QString &path, const QString &show, bool offerLast = true);
     /** What askAboutAutosave() asks about @a copy, said as it is: another
      *  computer's, or without what was saved in the show since. True when
      *  Recover is the safe answer: made here, or by nobody knows whom, from
@@ -1621,7 +1663,7 @@ private:
     /** Ask, in the start-up window or a box; @a names are the buttons'
      *  object names, the last one Escape's. The index of the answer. */
     int askRecovery(const QString &question, const QString &detail, const QStringList &answers,
-                    const QStringList &names, int preferred);
+                    const QStringList &names, int preferred, const QString &title = QString());
 
     /** Whether a recovery prompt can be answered here (not offscreen or
      *  minimal, not QLC_NO_RECOVERY_PROMPT; a test can lift that) */

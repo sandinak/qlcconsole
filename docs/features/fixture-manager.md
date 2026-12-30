@@ -1934,10 +1934,13 @@ used to cross (web access, who can reach it, the PIN):
   card) makes another at once: the old one pairs nobody and a
   phone paired by it is let go. The token is only in the QR, never in
   words on the page, the tooltip or the sheet.
-- **A copy is another show.** **File ▸ Save As…** to another file asks
-  to give the copy new QR codes (Yes by default). They are taken once the
-  copy is written: a save that fails lets no phone go, and the original
-  keeps its cards. A show opened whose QRs had to be made again (missing
+- **A new version keeps its cards, a new show gets its own.** **File ▸ Save
+  As…** under another name asks which it is. **New Version of This Show** (what
+  Return gives) keeps the QR codes, so printed cards and paired phones go on
+  working. **New Show** gets new ones, taken once the file is written: every
+  phone is let go and every hazard disarmed, its cards must be printed, and the
+  first show keeps the old ones. A save that fails changes nothing. A show
+  opened whose QRs had to be made again (missing
   from its file) opens as changed: save it before printing the cards.
 - **Pairing is no PIN, but KILL needs none** (board Q443 A). The first
   hold or arm on a paired phone still asks for the PIN; its **KILL** works

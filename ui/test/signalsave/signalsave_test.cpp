@@ -16,6 +16,7 @@
 */
 
 #include <QtTest>
+#include <QFileInfo>
 #include <QSettings>
 #include <QMessageBox>
 #include <QDialog>
@@ -242,14 +243,17 @@ void SignalSave_Test::aRunningShowIsNeverQuit()
 void SignalSave_Test::aFailedSaveStaysOpen()
 {
     QVERIFY(changeShow());
-    // A folder where the save writes first: it fails, for root too.
-    QVERIFY(QDir().mkpath(m_show + ".temp"));
-    const QByteArray before = contents(m_show);
+    // The show is a link to a drive that has gone: it fails, for root too.
+    const QString kept = m_show + ".kept";
+    QVERIFY(QFile::rename(m_show, kept));
+    QVERIFY(QFile::link(m_dir->filePath("gone/Remote.qlcc"), m_show));
+    const QByteArray before = contents(kept);
     m_app->show();
     send(SIGUSR2);
     QCOMPARE(m_exits, 0);
     QVERIFY(m_app->isVisible());
-    QCOMPARE(contents(m_show), before);
+    QVERIFY(QFileInfo(m_show).isSymLink() && !QFile::exists(m_show));
+    QCOMPARE(contents(kept), before);
     QVERIFY(m_app->doc()->isModified());
     QVERIFY2(result().contains("SIGUSR2: NOT SAVED: could not write"), qPrintable(result()));
     QVERIFY(contents(RecoveryCopy::fileName(m_show)).contains("Changed"));

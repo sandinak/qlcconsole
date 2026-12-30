@@ -59,6 +59,9 @@ private slots:
     /** Both recovery copies carry the show's definitions, scripts and level */
     void aRecoveryCopyCarriesWhatTheShowDoes();
     void aSaveThatCannotWriteKeepsTheShowAndSaysSo();
+    /** A save puts the new show in the old one's place in one step, by a
+     *  temporary name of its own: there is always a show there */
+    void thereIsAShowOnDiskAllThroughASave();
     /** An untitled show's recovery copy goes to the user folder, where the
      *  next start looks for it */
     void anUntitledShowsRecoveryCopyIsWhereStartUpLooks();

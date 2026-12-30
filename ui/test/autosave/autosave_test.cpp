@@ -32,8 +32,10 @@
 #include <QAbstractItemView>
 #include <QPushButton>
 #include <QPainter>
+#include <atomic>
 #include <functional>
 #include <memory>
+#include <thread>
 
 #include "autosave_test.h"
 #include "../../../engine/test/common/stdprelude.h"
@@ -309,7 +311,7 @@ void Autosave_Test::aModifiedShowWritesARecoveryCopyThatLoadsBack()
    autosave, the error (naming the file) for a save. */
 void Autosave_Test::aSaveThatCannotWriteKeepsTheShowAndSaysSo()
 {
-    // A writer whose writes don't reach the file: not "written whole".
+    // A write that doesn't reach the file: not "written whole".
     {
         QTemporaryDir tmp;
         QFile ro(tmp.filePath("ro.xml"));
@@ -317,19 +319,11 @@ void Autosave_Test::aSaveThatCannotWriteKeepsTheShowAndSaysSo()
         ro.write("x");
         ro.close();
         QVERIFY(ro.open(QIODevice::ReadOnly));
-        QXmlStreamWriter w(&ro);
-        w.writeStartDocument();
-        w.writeTextElement("A", QString(64, QLatin1Char('a')));
-        w.writeEndDocument();
-        QVERIFY(!App::writtenWhole(w, &ro));
+        QVERIFY(!App::writtenWhole(&ro, QByteArray(64, 'a')));
         ro.close();
         QFile ok(tmp.filePath("ok.xml"));
         QVERIFY(ok.open(QIODevice::WriteOnly));
-        QXmlStreamWriter w2(&ok);
-        w2.writeStartDocument();
-        w2.writeTextElement("A", "b");
-        w2.writeEndDocument();
-        QVERIFY(App::writtenWhole(w2, &ok));
+        QVERIFY(App::writtenWhole(&ok, QByteArray(64, 'a')));
     }
 
     QTemporaryDir dir;
@@ -379,6 +373,43 @@ void Autosave_Test::aSaveThatCannotWriteKeepsTheShowAndSaysSo()
     QVERIFY(m_app->m_statusDirtyLabel != nullptr);
     QCOMPARE(m_app->m_statusDirtyLabel->text(), QString("⚠ Autosave failed"));
     QVERIFY(m_app->m_statusDirtyLabel->toolTip().contains("Save the show"));
+}
+
+/* 0.7 review 2026-12-29: two apps saving one show in the same moment left no
+   show at all. Each removed the old file before renaming its own, and both
+   wrote the one Show.qlcc.temp. */
+void Autosave_Test::thereIsAShowOnDiskAllThroughASave()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Always.qlcc");
+    auto tidy = qScopeGuard([this]() { m_app->clearDocument(); });
+    m_app->clearDocument();
+    QVERIFY(addNamedFixture(m_app->doc(), "Saved", 0) != nullptr);
+    QCOMPARE(m_app->saveXML(show), QFile::NoError);
+
+    // The other app's temporary file, by the name both used, is not in the way.
+    QVERIFY(QDir().mkpath(show + ".temp"));
+    std::atomic<bool> done{ false };
+    std::atomic<int> gone{ 0 }, looks{ 0 };
+    std::thread watch([&]() {
+        while (!done)
+        {
+            if (!QFile::exists(show))
+                ++gone;
+            ++looks;
+        }
+    });
+    QFile::FileError error = QFile::NoError;
+    for (int i = 0; i < 40 && error == QFile::NoError; ++i)
+        error = m_app->saveXML(show);
+    done = true;
+    watch.join();
+    QCOMPARE(error, QFile::NoError);
+    QVERIFY(looks > 100);
+    QCOMPARE(gone.load(), 0);
+    QVERIFY(QDir().rmdir(show + ".temp"));
+    QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList{ "Always.qlcc" });
 }
 
 void Autosave_Test::anUntitledShowsRecoveryCopyIsWhereStartUpLooks()
