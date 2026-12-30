@@ -76,13 +76,39 @@ wrong cue.
   over the cue's fade. With **Persist** it stays where it was flown until a
   cue moves it, a follow spot set to **Snap to Target** takes it, or Design and
   Operate change over: a run starts with everyone where the show has them.
+- **Where a follow spot starts** (the owner's rule, 2026-12-29), settled by
+  `Blocking::startCue()` on the MasterTimer thread before the cue's scenes
+  build their first frame, one answer a target (`Blocking::startOf()`):
+  1. The cue places the target: there, whatever was flown or remembered, which
+     is forgotten. "Places" is the cue's own move, as `cueTargetMoves()` has
+     it: it stands somewhere else than in the blocking the cue before leaves
+     (`Collection::blockingBefore()`, baked beside `blocking()`). So going back
+     to that cue puts it there again.
+  2. A follow spot is on it already: it carries on.
+  3. Else, for a follow spot that starts on it, where one last had it
+     (`StageTarget::heldIn()`, a place of the target's, not of the lights:
+     they may have been on someone else since). It holds while the show has the
+     target where that flight took off, and for this run. **Snap to Target**
+     starts where the show has it.
+
+  `BlockingScope(doc, cue)` reads the same without starting it, for Move in
+  Black.
+- **The lights**: one that is out as the cue starts is there on its first
+  frame, one that is lit goes there from where it is over the fade
+  (`Scene::followLightsOut()`; only in a scene with a follow spot look). All
+  other scenes fade a dark light's pan and tilt like any other channel.
+- **A push takes over from the cue's move**: `FollowSpotMover` starts the
+  flight where the beam is at that moment, not where the cue had it going, and
+  closes the lights in on it over 0.4 s. A stick held since before the cue
+  started doesn't count until it moves or the lights are there. It ends as any
+  flight does: a cue that places the target, or the follow spot released.
 - A wand held by a person (`PixelPath::heldCentre`) goes with them, flown too.
 - An undo on the plot puts the rig back from a snapshot, which has no flight in
   it. The flight outlives it (`StageTarget::takeFlightOf()`), unless what was
   undone is the target's place.
-- **Move in Black** plans the next cue under a scope that reads
-  `BlockingScope::AsItPlays`: that cue's blocking, and a flight it carries on,
-  so a dark light waits where the GO will have its target.
+- **Move in Black** plans the next cue under `BlockingScope(doc, cue)`: that
+  cue's blocking, and every target where its GO will start it, so a dark light
+  waits where the follow spot comes on.
 
 Until then the stick wrote into the live cue's blocking and the follow's end
 wrote the old place back -- into whichever blocking was live by that time. A

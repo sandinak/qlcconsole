@@ -74,6 +74,11 @@ public:
      *  Pure query; safe to call regardless of isEnabled(). */
     QList<quint32> dangleFixtures() const;
 
+    /** @p fxi is out on stage: every light channel down, or its shutter
+     *  closed. By the last finished frame; any thread. */
+    static bool isDark(const class Fixture *fxi, const QList<class Universe*> &unis)
+    { return darknessOf(fxi, unis) != Lit; }
+
     /** After a stop: every pre-set of the planner's let go of now, not at its
      *  next look. Manual marks stay. Main thread. */
     void letGo();
@@ -102,7 +107,7 @@ private:
 
 private:
     /** Live pre-Grand-Master value at a fixture's absolute channel (0 if off-range). */
-    uchar liveValue(const class QList<class Universe*> &unis, int uni, int absAddr) const;
+    static uchar liveValue(const class QList<class Universe*> &unis, int uni, int absAddr);
     /** Drop every mark the planner owns, each put back (putBack()) --
      *  but with @p handOver, one whose cue is playing (handingOver()) stays
      *  for the mark's hand-off. */
@@ -129,7 +134,7 @@ private:
         DimmerDown,     //!< every light channel dark (CueOutput::lightChannels())
         ShutterClosed   //!< every shutter that can close is, and no colour ring is on
     };
-    Darkness darknessOf(const class Fixture *fxi, const QList<class Universe*> &unis) const;
+    static Darkness darknessOf(const class Fixture *fxi, const QList<class Universe*> &unis);
     /** @p fid is dark on stage now (darknessOf()) */
     bool darkNow(quint32 fid) const;
     /** A pre-set let go of before its cue lit the fixture -- the cue was

@@ -225,6 +225,10 @@ public:
         int shape = 0;          //!< its curve (FadeShape::Shape)
     };
     bool runningFade(quint32 fixtureID, quint32 channel, RunningFade &out) const;
+    static RunningFade runningFade(const FadeChannel &fc);
+    /** The fade that has @p channel of @p fixtureID, copied: its own, or its
+     *  coarse channel's (@p primary), which a scene's start has both in. */
+    bool fadeOf(quint32 fixtureID, quint32 channel, quint32 primary, FadeChannel &out) const;
     /** Where channel @p channel of @p fixtureID is going, -1 when this fader
      *  has no such channel. */
     int targetOf(quint32 fixtureID, quint32 channel) const;

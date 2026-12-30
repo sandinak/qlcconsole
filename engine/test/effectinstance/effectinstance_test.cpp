@@ -2473,6 +2473,17 @@ struct Player
         doc->inputOutputMap()->releaseUniverses(false);
         return v;
     }
+    /* The heads lit already, by a look that stays under the cue: a follow
+       spot's dark light is on its subject as the cue starts, not fading there. */
+    void light(const QList<Fixture *> &heads)
+    {
+        Scene *up = new Scene(doc);
+        doc->addFunction(up);
+        for (Fixture *f : heads)
+            up->setValue(f->id(), 2, 200);
+        up->start(&timer, FunctionParent::master());
+        play(2);
+    }
 };
 }
 
@@ -2498,6 +2509,7 @@ void EffectInstance_Test::followSpotSizeReaimKeepsARunningFade()
     const QVector3D tightAim = AimSolver::aimPointFor(m_doc, r.spot->id(), r.who, true, true);
 
     Player p(m_doc);
+    p.light({ r.spot });
     r.scene->start(&p.timer, FunctionParent::master());
     p.play(10);                                     // 0.2 s in
     const int early = p.dmx(tiltAt);
@@ -2605,6 +2617,7 @@ void EffectInstance_Test::followSpotSizeReaimKeepsAWipe()
     wipe.softness = 0.2;
     r.scene->setTransitionIn(wipe);
     Player p(m_doc);
+    p.light({ r.spot, r.spot2 });
     r.scene->start(&p.timer, FunctionParent::master());
     p.play(3);
     EffectInstance inst(m_doc, r.scene->id(), r.follow->id());

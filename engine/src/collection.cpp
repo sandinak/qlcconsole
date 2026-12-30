@@ -32,6 +32,7 @@
 #include "monitorproperties.h"
 #include "qlcpalette.h"
 #include "scene.h"
+#include "blocking.h"
 #include "universe.h"
 #include "function.h"
 #include "doc.h"
@@ -331,15 +332,12 @@ void Collection::preRun(MasterTimer *timer)
 {
     Doc *doc = this->doc();
     Q_ASSERT(doc != NULL);
-    /* A cue with its blocking: before its members start, so they build
-       their aim at the new marks on their first frame; what stays up from
-       the cue before re-aims over this cue's fade in (Doc, queued). */
-    if (m_blocking != UINT_MAX)
-    {
-        const uint fade = overrideFadeInSpeed() == defaultSpeed() || overrideFadeInSpeed() == infiniteSpeed()
-                          ? 0 : overrideFadeInSpeed();
-        doc->monitorProperties()->setLiveBlocking(m_blocking, fade);
-    }
+    /* A cue with its blocking, and its follow spots' subjects: before its
+       members start, so they build their aim at the new marks on their first
+       frame; what stays up from the cue before re-aims over this cue's fade
+       in. */
+    Blocking::startCue(doc, this, overrideFadeInSpeed() == defaultSpeed() || overrideFadeInSpeed() == infiniteSpeed()
+                                  ? 0 : overrideFadeInSpeed());
     const bool noIntensity = m_flashPlays && hasNoIntensity();
     {
         QMutexLocker locker(&m_functionListMutex);

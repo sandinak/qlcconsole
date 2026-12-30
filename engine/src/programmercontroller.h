@@ -1344,6 +1344,11 @@ private:
        and the show is never written, so nothing has to be put back. This
        holds which targets are in the air, to land them. */
     quint32 m_flightTarget = UINT_MAX;  ///< lands when the follow that took it up ends
+    void setFlightTarget(quint32 target);
+    /** Flown by a cue's start (Blocking::startCue()) and followed by nothing
+     *  since, two looks running: a cue gone by before it was seen. They land. */
+    void landStrays();
+    QSet<quint32> m_strays;             ///< ... at the last look
     QSet<quint32> m_flights;            ///< every one, a Persist look's left up too
     Doc::Mode m_flightMode = Doc::Design;   ///< the mode the last one took off in
     /** The stick may fly @p target from here on, until the follow ends. */
@@ -1352,8 +1357,8 @@ private:
     bool stickFlies(const Scene *scene) const;
     /** m_flightTarget back where the show has it, at once. */
     void landFollowed();
-    /** Every flight but the one being followed or gliding, over a second:
-     *  a run starts with its subjects where the show has them. */
+    /** Every flight, over a second, and every place a follow spot left its
+     *  subject at: a run starts with them where the show has them. */
     void landLeftFlights();
     /** A cue, or an edit, put a target somewhere else than it was flown
      *  from: the show has the say, and that flight is over. */
@@ -1393,6 +1398,7 @@ private:
         bool active = false;
         quint32 targetId = UINT_MAX;
         QVector3D from;
+        int flight = 0;         ///< StageTarget::flight(): another began, and it is over
         int ms = 0;
         int elapsedMs = 0;
     } m_glide;
@@ -1472,15 +1478,6 @@ private:
     /** Work out m_followStatus for @p scene; emit followSpotStatusChanged on a change. */
     void updateFollowSpotStatus(Scene *scene);
 
-    // followMode = lastPosition: the beam's last floor position persists across
-    // scene transitions (unlike m_stageAimValid, reset by setFocusedScene) so a
-    // new scene can resume the beam where it was rather than snapping to target.
-    bool m_beamHeldValid = false;
-    float m_beamHeldX = 0.0f;   //!< where (stage metres) the follow spot was last driven
-    float m_beamHeldY = 0.0f;
-    /** True if the scene's followspot effect is in lastPosition mode (default),
-     *  i.e. the beam should hold across a transition instead of snapping. */
-    bool sceneFollowspotLastPosition(Scene *scene) const;
 
     /** 50 Hz driver so a held joystick keeps integrating (smooth velocity move). */
     QTimer *m_designJoyTimer = nullptr;

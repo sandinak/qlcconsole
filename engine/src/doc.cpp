@@ -2920,6 +2920,11 @@ MonitorProperties *Doc::monitorProperties()
                 this, [this](quint32 from, quint32 to, uint fadeMs) {
                     Blocking::reaimRunning(this, from, to, fadeMs);
                 }, Qt::QueuedConnection);
+        // ... or with a follow spot's subject put somewhere (Blocking::startCue()).
+        connect(m_monitorProps, &MonitorProperties::targetsStarted,
+                this, [this](const QList<quint32> &targets, uint fadeMs) {
+                    Blocking::reaimRunningAt(this, targets, fadeMs);
+                }, Qt::QueuedConnection);
     }
 
     return m_monitorProps;

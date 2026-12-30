@@ -7533,7 +7533,8 @@ void ShowTreeController::bake()
                 coll->setHitFadeShape(list.looks ? cue.fadeShape : 0);
                 coll->setHitOverride(list.looks && cue.override);
                 // Where the targets stand when this cue goes (BLOCKING.md).
-                coll->setBlocking(list.looks ? invalidId() : blockings.value(i, 0));
+                coll->setBlocking(list.looks ? invalidId() : blockings.value(i, 0),
+                                  list.looks ? invalidId() : blockingBefore(list, i, blockings));
                 if (coll->functions() != members)
                 {
                     m_lastChanged << cue.id;
@@ -9254,7 +9255,7 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
                 // A cue's Collection, as the file left it: its blocking.
                 if (!l.looks)
                     if (Collection *coll = qobject_cast<Collection *>(m_doc->function(c.collection)))
-                        coll->setBlocking(cueBlocking);
+                        coll->setBlocking(cueBlocking, blockingBefore(l, ci - 1, blockings));
             }
         }
     }

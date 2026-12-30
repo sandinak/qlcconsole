@@ -3486,7 +3486,7 @@ void MonitorProperties::setTargetPositionIn(StageTarget *t, quint32 blocking, co
     if (t == nullptr)
         return;
     t->clearPreview();          // moved for real now
-    t->land();
+    t->forget();
     if (blocking == defaultBlocking() || !m_blockingSets.contains(blocking))
     {
         t->setPosition(p);
@@ -3697,6 +3697,24 @@ bool MonitorProperties::setLiveBlocking(quint32 id, uint fadeMs)
         return false;
     emit liveBlockingChanged(was, id, fadeMs);
     return true;
+}
+
+void MonitorProperties::noteSpotted(quint32 targetId)
+{
+    QMutexLocker l(&m_spottedMutex);
+    m_spotted.insert(targetId);
+}
+
+QList<quint32> MonitorProperties::spottedTargets() const
+{
+    QMutexLocker l(&m_spottedMutex);
+    return m_spotted.values();
+}
+
+void MonitorProperties::dropSpotted(quint32 targetId)
+{
+    QMutexLocker l(&m_spottedMutex);
+    m_spotted.remove(targetId);
 }
 
 quint32 MonitorProperties::currentBlocking() const

@@ -155,7 +155,7 @@ bool MarkPlanner::darkNow(quint32 fid) const
     return darknessOf(fxi, m_doc->inputOutputMap()->universes()) != Lit;
 }
 
-MarkPlanner::Darkness MarkPlanner::darknessOf(const Fixture *fxi, const QList<Universe *> &unis) const
+MarkPlanner::Darkness MarkPlanner::darknessOf(const Fixture *fxi, const QList<Universe *> &unis)
 {
     const QVector<CueOutput::LightChannel> light = CueOutput::lightChannels(fxi);
     bool dark = !light.isEmpty();
@@ -239,7 +239,7 @@ void MarkPlanner::putBack(quint32 fid)
     }
 }
 
-uchar MarkPlanner::liveValue(const QList<Universe*> &unis, int uni, int absAddr) const
+uchar MarkPlanner::liveValue(const QList<Universe*> &unis, int uni, int absAddr)
 {
     if (uni < 0 || uni >= unis.size() || unis.at(uni) == nullptr)
         return 0;
@@ -252,13 +252,10 @@ uchar MarkPlanner::liveValue(const QList<Universe*> &unis, int uni, int absAddr)
 
 QHash<quint32, CueOutput::FixtureCue> MarkPlanner::cueOutput(quint32 functionId) const
 {
-    /* Its targets where it has them (Collection::preRun() sets it), not where
-       the cue playing does -- nor where the plot shows them, which is what
-       this thread reads. */
-    const Collection *cue = qobject_cast<const Collection *>(m_doc->function(functionId));
-    const quint32 blocking = cue != nullptr ? cue->blocking() : UINT_MAX;
-    BlockingScope scope(blocking != UINT_MAX ? blocking : m_doc->monitorProperties()->liveBlocking(),
-                        BlockingScope::AsItPlays);
+    /* Its targets where its GO starts them (Blocking::startCue()), not where
+       the cue playing has them -- nor where the plot shows them, which is
+       what this thread reads. */
+    BlockingScope scope(m_doc, qobject_cast<const Collection *>(m_doc->function(functionId)));
     return CueOutput::computeCues(m_doc, functionId, &m_wledLooks);
 }
 

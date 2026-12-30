@@ -915,6 +915,9 @@ public:
     QList<TargetMove> cueTargetMoves(quint32 cueId) const;
     /** What tracks into cue @a cueId: the set of the cue before it. */
     quint32 blockingBefore(quint32 cueId) const;
+    /** The same for the cue at @a index of @a list, whose listBlockings() are
+     *  @a blockings: for a walk of the whole list. */
+    quint32 blockingBefore(const ShowTree::CueList &list, int index, const QVector<quint32> &blockings) const;
     /** The cues, in show order, that a move of target @a targetId recorded
      *  in cue @a cueId changes: the cue, its sub-cues and the cues after it,
      *  up to one that moves that target itself or is set to Default. An

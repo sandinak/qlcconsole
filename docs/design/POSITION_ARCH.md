@@ -123,19 +123,19 @@ fight.
 
 ## followMode — seeding when a followspot takes over
 
-On scene activation / transition, the followspot seeds each fixture's beam from
-the scene's Target look:
+With a target (the scene has an Aim look), a cue that places the target always
+wins ([BLOCKING.md](BLOCKING.md#the-follow-spot-stick)). In one that doesn't:
 
-- **lastPosition** (default): hold the beam where the previous scene left it.
-  Persisted **per fixture across scene changes**, so heads don't jump on
-  transitions. Falls back to the Target look, then physical centre, the first
-  time when nothing has been recorded yet.
-- **snapToTarget**: seed from the Target look's pre-aimed angles on **every**
-  transition.
+- **lastPosition** (default): where a follow spot last had **that target**, not
+  where the heads were left: they may have been on someone else. Where the show
+  has it, when none did yet in this run.
+- **snapToTarget**: where the show has it, every time.
+
+With no target (free-fly), `lastPosition` is **per fixture**: each head goes on
+from where its own beam was left, else its physical centre.
 
 Either way the move to the seeded position obeys the **shortest-path, no-wipe**
-rule above — `lastPosition` simply has zero distance to travel, `snapToTarget`
-takes the short way to the target.
+rule above.
 
 ## Effect-script API tenets
 

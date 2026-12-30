@@ -226,8 +226,12 @@ public:
      *  at where the people stand in this cue. Invalid (the default): it
      *  leaves the blocking alone (a plain Collection, a hit without one).
      *  Set by ShowTreeController as it bakes the cue; not saved here. */
-    void setBlocking(quint32 set) { m_blocking = set; }
+    void setBlocking(quint32 set, quint32 before = UINT_MAX) { m_blocking = set; m_blockingBefore = before; }
     quint32 blocking() const { return m_blocking; }
+    /** The blocking the cue before it in its list leaves (@p before above): a
+     *  target that stands somewhere else in blocking() is one this cue places
+     *  (ShowTreeController::cueTargetMoves(), its own). Invalid: places none. */
+    quint32 blockingBefore() const { return m_blockingBefore; }
 
     /** @reimp */
     void flash(MasterTimer *timer, bool shouldOverride, bool forceLTP) override;
@@ -241,6 +245,7 @@ private:
     std::atomic<int> m_hitFadeShape { 0 };
     bool m_hitOverride = false;
     quint32 m_blocking = UINT_MAX;
+    quint32 m_blockingBefore = UINT_MAX;
     bool m_flashStarted = false;    ///< flash() started the run unFlash() stops
 };
 

@@ -288,14 +288,20 @@ bool GenericFader::runningFade(quint32 fixtureID, quint32 channel, RunningFade &
     auto it = m_channels.constFind(hash);
     if (it == m_channels.constEnd())
         return false;
-    const FadeChannel &fc = it.value();
+    out = runningFade(it.value());
+    return true;
+}
+
+GenericFader::RunningFade GenericFader::runningFade(const FadeChannel &fc)
+{
+    RunningFade out;
     out.current = fc.current();
     out.start = fc.start();
     out.shape = fc.fadeShape();
     out.crossFade = (fc.flags() & FadeChannel::CrossFade) && fc.fadeTime() == 0;
     out.delayLeft = out.fadeLeft = 0;
     if (out.crossFade || fc.current() == fc.target())
-        return true;
+        return out;
     // The delay counts in elapsed (FadeChannel::calculateCurrent()).
     const uint elapsed = fc.elapsed();
     if (elapsed < fc.delay())
@@ -305,6 +311,18 @@ bool GenericFader::runningFade(quint32 fixtureID, quint32 channel, RunningFade &
     }
     else if (fc.delay() + fc.fadeTime() > elapsed)
         out.fadeLeft = fc.delay() + fc.fadeTime() - elapsed;
+    return out;
+}
+
+bool GenericFader::fadeOf(quint32 fixtureID, quint32 channel, quint32 primary, FadeChannel &out) const
+{
+    std::lock_guard<ChannelsLock> l(m_channelsLock);
+    auto it = m_channels.constFind(channelHash(fixtureID, channel));
+    if (it == m_channels.constEnd() && primary != QLCChannel::invalid())
+        it = m_channels.constFind(channelHash(fixtureID, primary));
+    if (it == m_channels.constEnd())
+        return false;
+    out = it.value();
     return true;
 }
 

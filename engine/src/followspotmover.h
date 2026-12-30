@@ -29,6 +29,7 @@
 
 class Doc;
 class Scene;
+class StageTarget;
 
 /** @addtogroup engine Engine
  * @{
@@ -66,6 +67,12 @@ public:
      *  when Doc removes it (functionRemoved / clearing, before the delete),
      *  so the MasterTimer thread never looks into Doc's function map. */
     void follow(quint32 sceneId, quint32 targetId, bool flies = false);
+    /** A cue starts @p scene, its follow spot on @p targetId (the
+     *  MasterTimer thread, Blocking::startCue()): its lights are the ones to
+     *  re-aim and to wait for, before the main thread follows it there. */
+    void cueStarts(quint32 targetId, Scene *scene);
+    /** @p sceneId is going from the Doc. Main thread, before the delete. */
+    void sceneGone(quint32 sceneId);
     quint32 sceneId() const;
     quint32 targetId() const;
     bool isOn() const;
@@ -98,6 +105,10 @@ public:
      *  "it moved" for the indicators and the held beam). */
     int takeMoves();
 
+    /** How long the lights take onto the subject when a stick takes over
+     *  from a cue that is moving them. */
+    static constexpr int kTakeOverMs = 400;
+
     /** Tests: every frame is @p dt seconds (0: real time). */
     void setFixedDt(double dt);
 
@@ -117,16 +128,36 @@ public:
     static constexpr float kReach = 50.0f;
 
 private:
+    /** Something else has put the subject where it is (a cue's start, an
+     *  edit, another subject): from rest, and a stick held since before that
+     *  waits until the lights are there, or it is moved. */
+    void startAgain(int flight);
+    /** The scene that has the lights on the subject. */
+    Scene *lit() const { return m_cueScene != nullptr ? m_cueScene : m_scene; }
+    /** Whether the stick has the subject this frame. */
+    bool handHasIt(StageTarget *t);
+    /** How far a light still on its way to @p t is from it, at its height:
+     *  where a stick takes over. False: none is (or it can't be told). */
+    bool beamOnItsWay(const StageTarget *t, QVector3D &from) const;
+
     Doc *m_doc;
     mutable QMutex m_mutex;
     FollowSpotDrive m_drive;
     TickClock m_clock;
     quint32 m_sceneId = UINT_MAX;
     Scene *m_scene = nullptr;
+    Scene *m_cueScene = nullptr;    ///< cueStarts(), until follow() is there too
     quint32 m_targetId = UINT_MAX;
     bool m_registered = false;
     bool m_movesHome = false;
     bool m_flies = false;
+    bool m_startSeen = false;   ///< startAgain() since it follows this subject
+    int m_flight = 0;           ///< StageTarget::flight() then
+    int m_settle = 0;           ///< frames until that start's fades run
+    bool m_waits = false;       ///< a stick held since before the start
+    QPointF m_heldStick;        ///< ... where it was
+    bool m_took = false;        ///< a stick has moved it since the start
+    double m_easeMs = 0.0;      ///< of kTakeOverMs, left
     int m_moves = 0;
     int m_frames = 0;       ///< MasterTimer frames that stepped this
     int m_framesSeen = -1;  ///< ...as the last mainTick() saw
