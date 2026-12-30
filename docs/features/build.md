@@ -184,8 +184,9 @@ the same Operation Registry, for the scene loaded in the Workbench:
 - **`palette …`**, `set`, `?`, `help`, and the registry's questions
   (`groups`, `fixtures`, `conflicts`, `why …`) work as in the tree, and so
   does AI Assist's `? question`.
-- **The keys** are the Show Tree's: **Tab**, **⌥↑ ⌥↓** for earlier commands,
-  **Ctrl+U** and the rest ([Editing the line](show-tree.md#editing-the-line)).
+- **The keys** are the Show Tree's: **Tab**, **⌥↑ ⌥↓** or **⇧↑ ⇧↓** for
+  earlier commands, **Ctrl+U** and the rest
+  ([Editing the line](show-tree.md#editing-the-line)).
   **↑ ↓** move the selection in the list Build shows, and a letter typed in the
   scenes list goes in the line.
 - **The cue words** — `cue`, `list`, `record`, `include`, `skip`, `mib`,

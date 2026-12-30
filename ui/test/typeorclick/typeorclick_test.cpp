@@ -988,8 +988,18 @@ void TypeOrClick_Test::theTreeAndTheLineShareTheKeyboard()
     QCOMPARE(command->text(), QString("fade 7"));
     press(Qt::Key_Return);
     QCOMPARE(fadeIns({ "1.0.3", "1.0.4" }), QString("4 7"));
-    // ⇧: several, and a word acts on all of them.
+    // ⇧↑ in the line: the line that ran, as ⌥↑, and the selection stays.
+    press(Qt::Key_Up, Qt::ShiftModifier);
+    QCOMPARE(command->text(), QString("fade 7"));
     press(Qt::Key_Down, Qt::ShiftModifier);
+    QCOMPARE(command->text(), QString());
+    QCOMPARE(tree->selectedItems().count(), 1);
+    // ⇧↓ in the tree: several, and a word acts on all of them.
+    press(Qt::Key_Escape);
+    QVERIFY(tree->hasFocus());
+    press(Qt::Key_Down, Qt::ShiftModifier);
+    QVERIFY(tree->hasFocus());
+    QCOMPARE(tree->selectedItems().count(), 2);
     typed("fade 2");
     press(Qt::Key_Return);
     QCOMPARE(fadeIns({ "1.0.3", "1.0.4", "1.0.5" }), QString("4 2 2"));
