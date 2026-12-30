@@ -960,9 +960,35 @@ protected:
     bool m_fixturesListCacheUpToDate;
     QList<Fixture*> m_fixturesListCache;
 
+    /** What the universes were last told a channel is: what says whether it
+     *  is still the same one. */
+    struct PatchedChannel
+    {
+        QString name;
+        int group = -1;
+        bool fine = false;          //!< the low byte of the one before it
+        bool operator==(const PatchedChannel &o) const
+            { return group == o.group && fine == o.fine && name == o.name; }
+        bool operator!=(const PatchedChannel &o) const { return !(*this == o); }
+    };
+    /** By absolute channel (universe << 9 | address). */
+    typedef QHash <quint32, PatchedChannel> PatchedChannels;
+    /** What applyFixtureToUniverses() told the universes, by fixture. They
+     *  are told again when a light's mode or address has changed since
+     *  (slotFixtureChanged()), or the masters hold its old channels. */
+    QHash <quint32, PatchedChannels> m_patchedChannels;
+    /** @p fixture's channels as it is patched now. */
+    static PatchedChannels patchedChannels(const Fixture *fixture);
+    /** The 16-bit pairs on @p channels gone, but for another fixture's
+     *  (@p id: whose they were). */
+    void clearPairs(const PatchedChannels &channels, quint32 id);
+
     /** Register a patched fixture's channel capabilities/defaults/modifiers
-     *  with the universes it lives in, growing them if needed. */
-    void applyFixtureToUniverses(Fixture *fixture, bool crossUniverse);
+     *  with the universes it lives in, growing them if needed. A channel
+     *  another fixture holds is left to it, and one that was in @p before,
+     *  the same as now, keeps the value it has. */
+    void applyFixtureToUniverses(Fixture *fixture, bool crossUniverse,
+                                 const PatchedChannels &before = PatchedChannels());
 
     /** Map of the addresses occupied by fixtures */
     QHash <quint32, quint32> m_addresses;
