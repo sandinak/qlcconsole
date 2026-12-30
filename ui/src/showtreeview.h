@@ -1213,16 +1213,32 @@ public:
     /** Move (or, @a copy, copy) @a refs into the cue, one undo step; the
      *  layers now there are selected. */
     bool dropLayers(const QList<LayerRef> &refs, quint32 cueId, quint32 after, bool copy, bool stayOnCue = false);
+    /** What dropping @a refs onto the row of layer @a onto (invalid: a layer
+     *  carried in) of cue @a cueId would do, in words: they merge into it.
+     *  @a refused: it can't, and the words say why. Empty: not a merge (a
+     *  copy, layers of another cue, itself): the drop puts them beside it. */
+    QString layerMergeHint(const QList<LayerRef> &refs, quint32 cueId, quint32 onto, bool copy, bool *refused) const;
+    /** Merge them into it: one undo step, the merged layer selected. */
+    bool dropLayersOnto(const QList<LayerRef> &refs, quint32 cueId, quint32 onto, bool stayOnCue = false);
+    /** Say why a layer was let go where it can't merge: at the pointer and in
+     *  the line under the tree, which the end of the drag has emptied. */
+    void sayMergeRefused(const QString &why);
     /** What dragging the selected rows would carry (the caller owns it;
      *  null: nothing draggable) -- for tests. */
     QMimeData *selectionDragMime() const;
     /** The drop indicator a layer drag is showing in the tree's viewport
      *  (a line between rows, or a frame round a cue); null: none. */
     QRect dropIndicator() const;
+    /** The cue page's layer row a drag would land on (lit); -1: none. */
+    int cueLayerDropRow() const;
 private:
     mutable int m_resolveScope = 0;
     mutable QHash<quint32, QList<ShowTree::ResolvedCue>> m_buildResolved;
     void selectLayers(quint32 cueId, const QList<quint32> &layers);
+    /** layerMergeHint()'s last answer: a drag asks at every move, and it takes
+     *  trying the merge on the whole list. Forgotten when the show changes. */
+    struct MergeTried { quint32 cue = 0; QList<quint32> ids; bool ok = false; QString why; };
+    mutable MergeTried m_mergeTried;
     QString layerNote(int count, quint32 cueId, bool copied) const;
 public:
 
@@ -1544,7 +1560,7 @@ private:
      *  the layer (or the carried-in @a target, or the cue). */
     /** The rows under an effect on the layer page (EffectRows), from grid
      *  row @a row; returns the next free row. */
-    int addEffectRows(int row, const ShowTree::CueList &list, quint32 cueId, quint32 layerId,
+    int addEffectRows(int row, quint32 cueId, quint32 layerId,
                       const ShowTree::Target &target, const ShowTree::ResolvedLayer &rl, const QString &key);
     /** The value column of effect row @a r: its text, and grey italic when
      *  it isn't this cue's own. A list beside it (@a list) says the value. */
@@ -1599,7 +1615,7 @@ private:
     bool askRecordSource(quint32 cueId, const QList<RecordSource> &choices, RecordSource *chosen,
                          bool *dontAsk);
     QString lookText(const ShowTree::Look &look) const;
-    QString originText(const ShowTree::CueList &list, const ShowTree::ResolvedValue &value) const;
+    QString originText(const ShowTree::ResolvedValue &value) const;
     /** Where a carried-in layer (or one of its values) came from, by
      *  its cue, wherever that cue is ("tracked from 1 One"). */
     QString carriedOrigin(ShowTree::Origin origin, quint32 fromCue) const;
@@ -1644,6 +1660,13 @@ private:
     QString contextKindText() const;
     QString contextStageText(quint32 *stageCue = nullptr) const;
     QString contextInfoText() const;
+    /** The page bar's ⓘ, as the page is now. */
+    void refreshPageInfo();
+    /** @p title as the first row of a page, with an ⓘ at its end for how the
+     *  page works: its tooltip, shown on a click too. Returns the ⓘ. */
+    QToolButton *addPageTitle(QFormLayout *form, QLabel *title, const QString &name);
+    static QString cuesText(int count);         //!< "1 cue", "12 cues"
+    static QString hitsText(int count);
     int contextEditingRole() const;
     /** The badge beside the cue in edit: "EDITING", and where it shows.
      *  BLIND only while Blind is on (OnView::blindOn()). */
@@ -1770,6 +1793,7 @@ private:
      *  header's switcher of the current production. */
     QWidget *m_prodPage = nullptr;
     QLabel *m_prodTitle = nullptr;
+    QToolButton *m_prodAbout = nullptr;     //!< the page's ⓘ: how it works, off the page (UX-77)
     QPushButton *m_prodCurrent = nullptr;
     QComboBox *m_prodMainList = nullptr;
     QComboBox *m_prodTimecode = nullptr;
@@ -1792,6 +1816,7 @@ public:
     class MoveInBlackButton *moveInBlackButton() const { return m_moveInBlack; }
 private:
     QLabel *m_listTitle;
+    QToolButton *m_listAbout = nullptr;
     QComboBox *m_listMode;
     QComboBox *m_listBase;
     QLabel *m_listInfo;
@@ -1957,6 +1982,7 @@ private:
     QGridLayout *m_rows;
     QWidget *m_rowsHost;
     QStringList m_rowText;
+    QString m_layerLacks;       //!< what no light in the open layer can do: the ⓘ's words
     /** The layer page's effects as shown, for refreshEffectRows(). */
     struct EffectRowWidgets
     {
@@ -2002,9 +2028,10 @@ private:
      *  else a line under it. False when nobody can say. */
     bool addFixedRow(int &row, const ShowTree::Target &target, const QList<quint32> &fixed, bool ownRow,
                      int *section = nullptr);
-    /** The one grey line for what none of its @p lights has, and @p but: whom
-     *  it isn't about. */
-    void addLackingRow(int &row, const QStringList &keys, int lights, const QString &but);
+    /** What none of @p target's lights has (@p keys): kept for the page's ⓘ
+     *  and the Contains line's hover. A line on the page only for lights whose
+     *  definition is missing (@p unknown). */
+    void addLackingRow(int &row, const QStringList &keys, const ShowTree::Target &target, const QList<quint32> &unknown);
     QPointer<LinePlanWindow> m_planWindow;   //!< the pop-out of the strip and plan
     bool m_planFed = false;                  //!< this inspector pass fed it a line aim
 
@@ -2370,6 +2397,7 @@ private:
     QLabel *m_listSectionHint = nullptr;
     QWidget *m_sectionPage = nullptr;
     QLabel *m_sectionTitle = nullptr;
+    QToolButton *m_sectionAbout = nullptr;
     QLineEdit *m_sectionName = nullptr;
     NoteEdit *m_sectionNote = nullptr;
     NoteEdit *m_listNote = nullptr;

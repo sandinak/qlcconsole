@@ -18,6 +18,8 @@
 */
 
 #include <QTreeWidgetItemIterator>
+#include <QPointer>
+#include <QToolTip>
 #include <QStyledItemDelegate>
 #include <QApplication>
 #include <QStyle>
@@ -1713,6 +1715,14 @@ QString ProgrammingOutline::dropPlan(const QMimeData *mime, const QPoint &pos, b
     if (m_mode == Stack && m_stack != nullptr && !m_stack->readOnlyReason().isEmpty())
         return QStringLiteral("!") + m_stack->readOnlyReason();
     // W3: a Show Tree cue takes every drop as the tree does.
+    if (m_mode == Stack && m_stack != nullptr && m_stack->takesDrops()
+        && mime->hasFormat(QString::fromLatin1(WorkbenchStack::layerMimeType())))
+    {
+        int layer = -1;
+        QString plan;
+        layerDropAt(pos, mime, copy, &layer, &plan);
+        return plan;
+    }
     if (m_mode == Stack && m_stack != nullptr && m_stack->takesDrops())
         return m_stack->dropPlanOn(layerOf(itemAt(pos)), mime, copy);
     QTreeWidgetItem *it = itemAt(pos);
@@ -1862,6 +1872,86 @@ QString ProgrammingOutline::stackDropPlan(const QMimeData *mime, const QPoint &p
     return tr("%1, above “%2”").arg(plan, atName);
 }
 
+bool ProgrammingOutline::layerDropAt(const QPoint &pos, const QMimeData *mime, bool copy, int *layer,
+                                     QString *plan) const
+{
+    QTreeWidgetItem *it = itemAt(pos);
+    *layer = layerOf(it);
+    if (it != nullptr && it == layerItem(*layer))
+    {
+        const QRect row = visualItemRect(it);
+        if (WorkbenchStack::ontoRow(row, pos.y()))
+        {
+            *plan = m_stack->mergePlanOn(*layer, mime, copy);
+            if (!plan->isEmpty())
+                return true;
+        }
+        else if (pos.y() >= row.center().y())
+        {
+            // By its bottom edge: above the next of the cue's own, or last.
+            const QList<WorkbenchStack::Layer> all = m_stack->layers();
+            int next = *layer + 1;
+            while (next < all.size() && all.at(next).tracked)
+                ++next;
+            *layer = next < all.size() ? next : -1;
+        }
+    }
+    *plan = m_stack->dropPlanOn(*layer, mime, copy);
+    return false;
+}
+
+void ProgrammingOutline::setLayerMark(const QRect &rect)
+{
+    if (rect == m_layerMark)
+        return;
+    m_layerMark = rect;
+    viewport()->update();
+}
+
+void ProgrammingOutline::paintEvent(QPaintEvent *event)
+{
+    QTreeWidget::paintEvent(event);
+    if (m_layerMark.isNull())
+        return;
+    // As the Show Tree's: a line between two rows, or the row lit.
+    QPainter p(viewport());
+    const QColor hl = palette().color(QPalette::Highlight);
+    if (m_layerMark.height() <= 1)
+    {
+        p.setPen(QPen(hl, 2));
+        p.drawLine(m_layerMark.topLeft(), m_layerMark.topRight());
+        p.setBrush(hl);
+        p.drawEllipse(QPoint(m_layerMark.left() + 3, m_layerMark.top()), 3, 3);
+        return;
+    }
+    const QTreeWidgetItem *on = itemAt(m_layerMark.center());
+    p.setPen(QPen(on != nullptr && on->isSelected() ? palette().color(QPalette::HighlightedText) : hl, 2));
+    QColor fill = hl;
+    fill.setAlpha(45);
+    p.setBrush(fill);
+    p.drawRect(m_layerMark.adjusted(1, 1, -1, -1));
+}
+
+void ProgrammingOutline::startDrag(Qt::DropActions actions)
+{
+    m_mergeRefused.clear();
+    const QPointer<ProgrammingOutline> here(this);
+    QTreeWidget::startDrag(actions);
+    if (here.isNull())
+        return;
+    setDropIndicatorShown(true);
+    setLayerMark(QRect());
+    // A merge that can't be made is never dropped: said where it was let go.
+    const QString why = m_mergeRefused;
+    m_mergeRefused.clear();
+    if (why.isEmpty() || !viewport()->rect().contains(viewport()->mapFromGlobal(QCursor::pos())))
+        return;
+    emit hintChanged(why);
+    // Once the drag has ended, or it is put away with it.
+    const QPoint at = QCursor::pos();
+    QTimer::singleShot(100, this, [this, why, at]() { QToolTip::showText(at, why, this, QRect(), 8000); });
+}
+
 void ProgrammingOutline::dragEnterEvent(QDragEnterEvent *event)
 {
     if (event->mimeData()->hasFormat(rowMimeType()) || fromSources(event->mimeData())
@@ -1874,10 +1964,44 @@ void ProgrammingOutline::dragEnterEvent(QDragEnterEvent *event)
 
 void ProgrammingOutline::dragMoveEvent(QDragMoveEvent *event)
 {
+    const bool copy = event->modifiers() & Qt::AltModifier;
+    const bool cueLayers = m_mode == Stack && m_stack != nullptr && m_stack->takesDrops()
+                           && event->mimeData()->hasFormat(QString::fromLatin1(WorkbenchStack::layerMimeType()));
+    // Their mark is drawn here: the view's own has its edges elsewhere.
+    setDropIndicatorShown(!cueLayers);
     // Scrolls and opens rows on hover; what the drop does is decided here.
     QTreeWidget::dragMoveEvent(event);
-    const bool copy = event->modifiers() & Qt::AltModifier;
     const QString plan = dropPlan(event->mimeData(), qlcEventPos(event), copy);
+    if (cueLayers)
+    {
+        int layer = -1;
+        QString what;
+        const bool merges = layerDropAt(qlcEventPos(event), event->mimeData(), copy, &layer, &what);
+        const bool refused = plan.startsWith(QLatin1Char('!'));
+        m_mergeRefused = merges && refused ? plan.mid(1) : QString();
+        QRect mark;
+        if (!plan.isEmpty() && !refused)
+        {
+            const QTreeWidgetItem *at = layerItem(layer);
+            if (at != nullptr)
+            {
+                const QRect r = visualItemRect(at);
+                mark = QRect(0, r.top(), viewport()->width(), merges ? r.height() : 1);
+            }
+            else
+            {
+                // Under the last of the cue's own, and its rows: what is
+                // carried in is listed after them.
+                const QList<WorkbenchStack::Layer> all = m_stack->layers();
+                int end = 0;
+                for (QTreeWidgetItem *i = topLevelItem(0); i != nullptr; i = itemBelow(i))
+                    if (const int l = layerOf(i); l >= 0 && l < all.size() && !all.at(l).tracked)
+                        end = qMax(end, visualItemRect(i).bottom() + 1);
+                mark = QRect(0, end, viewport()->width(), 1);
+            }
+        }
+        setLayerMark(mark);
+    }
     emit hintChanged(plan.startsWith(QLatin1Char('!')) ? plan.mid(1) : plan);
     if (plan.isEmpty() || plan.startsWith(QLatin1Char('!')))
         event->ignore();
@@ -1891,11 +2015,13 @@ void ProgrammingOutline::dragMoveEvent(QDragMoveEvent *event)
 void ProgrammingOutline::dragLeaveEvent(QDragLeaveEvent *event)
 {
     QTreeWidget::dragLeaveEvent(event);
+    setLayerMark(QRect());
     emit hintChanged(QString());
 }
 
 void ProgrammingOutline::dropEvent(QDropEvent *event)
 {
+    setLayerMark(QRect());
     emit hintChanged(QString());
     const QMimeData *mime = event->mimeData();
     const bool copy = event->modifiers() & Qt::AltModifier;
@@ -1913,7 +2039,14 @@ void ProgrammingOutline::dropEvent(QDropEvent *event)
     if (m_mode == Stack && m_stack != nullptr && m_stack->takesDrops())
     {
         // W3: the back end's (⌥: one layer per group, as in the tree).
-        if (m_stack->dropOn(layerOf(itemAt(qlcEventPos(event))), mime, copy))
+        int layer = layerOf(itemAt(qlcEventPos(event)));
+        bool merges = false;
+        if (mime->hasFormat(QString::fromLatin1(WorkbenchStack::layerMimeType())))
+        {
+            QString what;
+            merges = layerDropAt(qlcEventPos(event), mime, copy, &layer, &what);
+        }
+        if (merges ? m_stack->mergeOn(layer, mime) : m_stack->dropOn(layer, mime, copy))
         {
             QTimer::singleShot(0, this, [this]() { rebuild(); emit itemSelectionChanged(); });
             emit layersEdited();

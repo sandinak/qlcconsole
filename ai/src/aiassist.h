@@ -23,12 +23,14 @@
 #include <QNetworkReply>
 #include <QStringList>
 #include <QList>
+#include <QElapsedTimer>
 #include <functional>
 #include <memory>
 
 #include "showtreecommand.h"
 #include "aiprovider.h"
 #include "aisettings.h"
+#include "aisetup.h"
 #include "doc.h"
 
 class QNetworkAccessManager;
@@ -67,7 +69,9 @@ public:
  *
  * - Off by default (AiSettings::enabled): off, nothing is made and nothing
  *   is sent.
- * - Lazy: the network manager is made on the first question.
+ * - Lazy: the network manager is made on the first question, or when a
+ *   command line is used and the model runs on this computer (checkSetup():
+ *   is it there?).
  * - All I/O asynchronous on the GUI thread; never on MasterTimer or a
  *   universe thread (the guard checks both).
  * - Operate (section 5a): entering it aborts what is in flight, destroys
@@ -103,6 +107,9 @@ public:
     {
         bool ok = false;
         QString question;
+        /** Where it was asked from, and so where a proposal goes: "cue 0.0.1
+         *  Setup" (empty: no cue selected). */
+        QString place;
         QString text;               //!< the model's answer (or why it failed)
         /** The operations it ran, as command-line text ("conflicts"):
          *  each could be typed instead. */
@@ -112,6 +119,8 @@ public:
         QStringList rejected;
         /** The changes proposed (P2): shown, applied only on confirm. */
         QList<Step> proposal;
+        /** It failed for something to set up: the steps to show. */
+        QString setupSteps;
     };
 
     /** AiSettings::enabled, from QSettings (read each time). */
@@ -122,6 +131,21 @@ public:
     bool isUnreachable() const { return !m_unreachable.isEmpty(); }
     QString unreachableReason() const { return m_unreachable; }
     bool isBusy() const { return m_reply != nullptr; }
+
+    /** Whether the model can answer, as last seen: by checkSetup(), a
+     *  question or a connection test. */
+    AiSetup::State setupState() const { return m_setup; }
+    /** What is missing and the steps to put it right, for the command
+     *  line's pane (HTML); empty when nothing is known to be missing. */
+    QString setupSteps() const { return AiSetup::steps(m_setup, m_settings, m_models, false); }
+    /** Ask a server on this computer whether it is there and has the model,
+     *  quietly: availabilityChanged() follows if that changed. Nothing
+     *  about the show is sent, nothing leaves this computer (a server
+     *  elsewhere isn't asked; its answer to a question says). Does nothing
+     *  off, in Operate, or within a second of the last time. */
+    void checkSetup();
+    /** "Settings ▸ AI Assist" clicked in the steps. */
+    void openSettings() { emit settingsRequested(); }
 
     /** Is @a line ("? find address conflicts") a question for the
      *  assistant? Only with AI Assist on; "?" alone and "? <word>" of the
@@ -204,7 +228,10 @@ signals:
     void proposalChanged();
     /** Enabled, Design/Operate, reachable: the entry points redraw. */
     void availabilityChanged();
-    void connectionTested(bool ok, const QStringList &models, const QString &message);
+    /** @a setup: what the test found, for the page's steps. */
+    void connectionTested(bool ok, const QStringList &models, const QString &message, AiSetup::State setup);
+    /** Show Settings ▸ AI Assist (App does). */
+    void settingsRequested();
     /** The Operate audit found something still alive (section 5a). */
     void resourceError(const QString &message);
     void resourceErrorCleared();
@@ -219,12 +246,22 @@ private slots:
     void slotModeChanged(Doc::Mode mode);
 
 private:
+    /** @a call as the steps to propose: several targets that each have a
+     *  layer of their own in the selected cue keep it, unless the question
+     *  asks for one layer (a model doesn't say each, and one new layer over
+     *  the washes is not "make the washes blue"). */
+    QList<Step> onTheirLayers(const AiToolCall &call) const;
+
     QNetworkAccessManager *network();
+    /** The cue @a selection has: "cue 0.0.1 Setup"; empty: none. */
+    QString placeText(const ShowTreeCommand::Context &selection) const;
     void sendRound();
     void handleReply();
     void finish(bool ok, const QString &text);
     /** The model answered in text: done, with the proposal if it made one. */
     void finishWithProposal(const QString &text);
+    /** What is known of the setup changes: the entry points redraw. */
+    void setSetup(AiSetup::State state);
     void abortAll();
     void teardown();
     void audit(bool modelResident, const QString &extra);
@@ -233,6 +270,12 @@ private:
     QNetworkAccessManager *m_nam = nullptr;
     QPointer<QNetworkReply> m_reply;
     QPointer<QNetworkReply> m_testReply;
+    /** checkSetup()'s request, and when it last asked. */
+    QPointer<QNetworkReply> m_checkReply;
+    QElapsedTimer m_checked;
+    AiSetup::State m_setup = AiSetup::Unknown;
+    /** The models the server listed last. */
+    QStringList m_models;
     QTimer *m_testTimer = nullptr;
     bool m_testTimedOut = false;
     std::unique_ptr<AiProvider> m_provider;
@@ -240,6 +283,8 @@ private:
     QList<AiMessage> m_messages;
     QString m_system;
     int m_round = 0;
+    /** The model was told once that a call written out as text does nothing. */
+    bool m_toldToCall = false;
     Answer m_answer;
     ShowTreeCommand::Context m_selection;
     QString m_unreachable;

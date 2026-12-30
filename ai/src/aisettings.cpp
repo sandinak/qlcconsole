@@ -69,7 +69,7 @@ QString AiSettings::providerName(const QString &provider)
     if (provider == QLatin1String("openai-compatible"))
         return tr("OpenAI-compatible server");
     if (provider == QLatin1String("anthropic"))
-        return tr("Anthropic (cloud)");
+        return tr("Claude (Anthropic, cloud)");
     return tr("Ollama");
 }
 
@@ -80,6 +80,15 @@ QString AiSettings::defaultEndpoint(const QString &provider)
     if (provider == QLatin1String("openai-compatible"))
         return QStringLiteral("http://localhost:8080");
     return QStringLiteral("http://localhost:11434");
+}
+
+QString AiSettings::defaultModel(const QString &provider)
+{
+    if (provider == QLatin1String("anthropic"))
+        return QStringLiteral("claude-opus-5-6");
+    if (provider == QLatin1String("openai-compatible"))
+        return QString();
+    return AiSettings().model;
 }
 
 bool AiSettings::isLoopback(const QUrl &url)

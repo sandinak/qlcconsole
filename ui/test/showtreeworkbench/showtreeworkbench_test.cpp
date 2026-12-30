@@ -636,6 +636,85 @@ void ShowTreeWorkbench_Test::layerRowsDragToReorder()
     QVERIFY(st->undo());
 }
 
+/* Onto a layer's row they merge, as in the tree (the owner, 2026-12-29); by
+   its top or bottom edge it goes above or below it. */
+void ShowTreeWorkbench_Test::aLayerRowDroppedOntoAnotherMerges()
+{
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    Target other;
+    other.fixtures << m_fixtures[4];
+    const quint32 third = st->addLayer(s.c1, other);
+    QVERIFY(st->setLayerLook(s.c1, third, st->lookForPalette(s.full)));
+    // Two sets Towers on its own: a merge in One would change it.
+    QVERIFY(st->removeLayer(s.c2, s.towersLayer2));
+    st->clearUndo();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.openInWorkbench(s.c1));
+    Workbench *bench = view.dockedWorkbench();
+    ProgrammingOutline *rows = bench->rows();
+    auto layerWith = [&](quint32 id) {
+        const QList<WorkbenchStack::Layer> all = bench->stack()->layers();
+        for (int i = 0; i < all.size(); ++i)
+            if (all.at(i).layerId == id)
+                return i;
+        return -1;
+    };
+    auto rect = [&](quint32 id) { return rows->visualItemRect(rows->layerItem(layerWith(id))); };
+    QString said;
+    connect(rows, &ProgrammingOutline::hintChanged, this, [&said](const QString &t) { said = t; });
+    auto over = [&](QMimeData *mime, const QPoint &at) {
+        QDragEnterEvent enter(dragPos(at), Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(rows->viewport(), &enter);
+        QDragMoveEvent move(dragPos(at), Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(rows->viewport(), &move);
+        return move.isAccepted();
+    };
+    auto drop = [&](QMimeData *mime, const QPoint &at) {
+        over(mime, at);
+        QDropEvent d(QPointF(at), Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(rows->viewport(), &d);
+    };
+    QScopedPointer<QMimeData> mime(rows->mimeData({ rows->layerItem(layerWith(third)) }));
+
+    // The middle of Towers' row: it lights up, and says so.
+    QVERIFY2(over(mime.data(), rect(s.towersLayer1).center()), qPrintable(said));
+    QVERIFY2(said.startsWith("Merge “") && said.endsWith("” into “Towers”"), qPrintable(said));
+    QCOMPARE(rows->layerMark().top(), rect(s.towersLayer1).top());
+    QCOMPARE(rows->layerMark().height(), rect(s.towersLayer1).height());
+    // Its top edge: a line above it.
+    QVERIFY(over(mime.data(), rect(s.towersLayer1).topLeft() + QPoint(60, 1)));
+    QVERIFY2(said.startsWith("Move above “Towers”"), qPrintable(said));
+    QCOMPARE(rows->layerMark().height(), 1);
+    // USTs is at another level: refused, with the reason, no mark.
+    QVERIFY(!over(mime.data(), rect(s.ustsLayer1).center()));
+    QVERIFY2(said.contains("Full") && said.contains("Half"), qPrintable(said));
+    QVERIFY(rows->layerMark().isNull());
+
+    // Its bottom edge: under Towers, above the next of the cue's own.
+    drop(mime.data(), rect(s.towersLayer1).bottomLeft() + QPoint(60, -1));
+    QCOMPARE(st->cue(s.c1)->layers.at(1).id, third);
+    QCOMPARE(st->undoSteps().count(), 1);
+    QVERIFY(st->undo());
+    QTRY_COMPARE(layerWith(third), 2);
+    QTRY_VERIFY(rows->layerItem(2) != nullptr);
+    st->clearUndo();
+
+    // Dropped on it: one layer, in Towers' place, one undo step.
+    mime.reset(rows->mimeData({ rows->layerItem(layerWith(third)) }));
+    drop(mime.data(), rect(s.towersLayer1).center());
+    QCOMPARE(st->cue(s.c1)->layers.count(), 2);
+    QCOMPARE(st->cue(s.c1)->layers.first().id, s.towersLayer1);
+    QCOMPARE(st->cue(s.c1)->layers.first().target.fixtures, other.fixtures);
+    QVERIFY(rows->layerMark().isNull());
+    QCOMPARE(st->undoSteps().count(), 1);
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(s.c1)->layers.count(), 3);
+}
+
 void ShowTreeWorkbench_Test::trackedRowsReadOnly()
 {
     const Show s = SHOW();
@@ -715,7 +794,7 @@ void ShowTreeWorkbench_Test::editorPane()
     const int usts = layerNamed(stack, "USTs");
     QVERIFY(bench->selectRow(row(ProgrammingOutline::CueLayerRow, 0xFFFFFFFF, quint32(usts))));
     QCOMPARE(view.currentKind(), ShowTreeView::TrackedLayerNode);
-    QVERIFY2(view.m_layerTitle->text().contains("tracked from 1 One"), qPrintable(view.m_layerTitle->text()));
+    QVERIFY2(view.m_layerTitle->text().startsWith("Tracked from 1 One"), qPrintable(view.m_layerTitle->text()));
 
     // A value: its palette in the Look Editor at full height, on the layer.
     QVERIFY(bench->selectRow(row(ProgrammingOutline::AttributeRow, quint32(towers), 0)));

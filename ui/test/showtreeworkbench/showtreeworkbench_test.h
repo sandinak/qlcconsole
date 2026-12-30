@@ -100,6 +100,7 @@ private slots:
      *  nothing, so a drag only selected it): dropped on another own layer
      *  it moves above it; the bottom is below the last. */
     void layerRowsDragToReorder();
+    void aLayerRowDroppedOntoAnotherMerges();
     /** Esc on a group's layout: ← Back to the scene (or to the rows'
      *  page); on a ▣ opened layer: ↩ to the collection, the row selected. */
     void escBacksOutOfALayoutAndAnOpenedLayer();

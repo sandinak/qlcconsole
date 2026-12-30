@@ -54,6 +54,7 @@
 #include <QEvent>
 #include <QButtonGroup>
 #include <QLabel>
+#include <QStackedWidget>
 #include <QToolButton>
 #include <QPointer>
 #include <QToolTip>
@@ -554,7 +555,22 @@ QString ShowTreeView::contextInfoText() const
         fired.remove(QRegularExpression(QStringLiteral("<[^>]*>")));
         lines << tr("Fired by: %1").arg(fired);
     }
+    // The layer page's words, off the page itself (owner, 2026-12-29).
+    if (m_pages->currentWidget() == m_layerPage)
+    {
+        if (!m_layerLacks.isEmpty())
+            lines << m_layerLacks;
+        lines << tr("Drop a palette on the page to set it, groups or fixtures to add them to the layer.")
+              << tr("A grey value comes from the cue or an earlier cue; ⋯ sets one here.");
+    }
     return lines.join(QLatin1Char('\n'));
+}
+
+void ShowTreeView::refreshPageInfo()
+{
+    const QString text = contextInfoText();
+    for (const ContextBar &cb : std::as_const(m_contextBars))
+        cb.info->setToolTip(text);
 }
 
 int ShowTreeView::contextEditingRole() const
@@ -757,7 +773,6 @@ void ShowTreeView::updatePageRig()
         const QString badge = contextEditingBadge();
         if (cb.editing->text() != badge)
             cb.editing->setText(badge);
-        cb.info->setToolTip(contextInfoText());
         cb.info->setVisible(cueId != invalidId());
         {
             QSignalBlocker b1(cb.onStage), b2(cb.screens);
@@ -772,6 +787,7 @@ void ShowTreeView::updatePageRig()
             cb.stage->setText(stage);
         cb.stage->setVisible(!stage.isEmpty());
     }
+    refreshPageInfo();
     for (QToolButton *play : std::as_const(m_pagePlay))
     {
         play->setEnabled(design && cueId != invalidId());

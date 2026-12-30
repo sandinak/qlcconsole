@@ -67,6 +67,7 @@ private slots:
     void groupsDroppedOnALayerJoinIt();
     void aPaletteOnTheCueIsACueLookAndTheHintSaysWhatItReaches();
     void layerRowsShowOwnAndInheritedValues();
+    void theLayerPageSaysOnlyWhatTheBarDoesNot();
     void whatNoLightHasFoldsAndWhatIsSetStays();
     void fixedLightsSayWhereTheyPoint();
     void noStrobePaletteToMake();
@@ -267,6 +268,7 @@ private slots:
     void aCopyOverSomethingAsksInTheLine();
     void copyLookToCuesFromTheMenu();
     void oneCommandLineSpellChecksAndHintsAtAi();
+    void anAiAnswerGoesWhenYouMoveOn();
     void oneCommandLineTypoOrLanguage();
     void liveOllamaTypoOrLanguage();
     /** Q61: Level… / Colour… open docked in the window, not in a separate
@@ -406,6 +408,7 @@ private slots:
     void notesAreAlongTheBottomOfEveryTab();
     void trackedInTakesOnlyTheRoomItNeeds();
     void theCuePagesLayersAreReorderedByDragging();
+    void aLayerDroppedOntoALayerMerges();
     void aDragLightsUpWhatItLandsOn();
     void blockingOffIsAwayButStillPlays();
     void theBarsButtonsStartAtTheLeftOnALineOfTheirOwn();
