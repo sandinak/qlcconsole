@@ -1090,7 +1090,20 @@ static QString sinceText(qint64 sinceMs, qint64 nowMs)
 
 QList<QPair<quint32, QString> > ArtNetController::outputProblems(quint32 universe)
 {
-    return problems(universe, true);
+    QList<QPair<quint32, QString> > out;
+    typedef QPair<quint32, QLCIOPlugin::OutputTrouble> Problem;
+    foreach (const Problem &p, problems(universe, true))
+        out << qMakePair(p.first, p.second.text);
+    return out;
+}
+
+QList<QLCIOPlugin::OutputTrouble> ArtNetController::outputTroubles(quint32 universe)
+{
+    QList<QLCIOPlugin::OutputTrouble> out;
+    typedef QPair<quint32, QLCIOPlugin::OutputTrouble> Problem;
+    foreach (const Problem &p, problems(universe, true))
+        out << p.second;
+    return out;
 }
 
 QLCIOPlugin::TargetAnswer ArtNetController::targetAnswer(quint32 universe, QString *target)
@@ -1110,9 +1123,9 @@ QLCIOPlugin::TargetAnswer ArtNetController::targetAnswer(quint32 universe, QStri
                ? QLCIOPlugin::AnswerUnknown : QLCIOPlugin::AnswerNone;
 }
 
-QList<QPair<quint32, QString> > ArtNetController::problems(quint32 universe, bool withSends)
+QList<QPair<quint32, QLCIOPlugin::OutputTrouble> > ArtNetController::problems(quint32 universe, bool withSends)
 {
-    QList<QPair<quint32, QString> > out;
+    QList<QPair<quint32, QLCIOPlugin::OutputTrouble> > out;
     const qint64 now = nowMs();
 
     QMutexLocker locker(&m_dataMutex);
@@ -1125,10 +1138,15 @@ QList<QPair<quint32, QString> > ArtNetController::problems(quint32 universe, boo
             continue;
 
         if (withSends && info.sendHealth.isFailing())
-            out << qMakePair(it.key(),
-                             tr("Art-Net to %1: not reachable since %2")
-                                 .arg(info.outputAddress.toString(),
-                                      sinceText(info.sendHealth.failingSinceMs(), now)));
+        {
+            QLCIOPlugin::OutputTrouble t;
+            t.text = tr("Art-Net to %1: not reachable since %2")
+                         .arg(info.outputAddress.toString(),
+                              sinceText(info.sendHealth.failingSinceMs(), now));
+            t.address = info.outputAddress.toString();
+            t.gone = true;
+            out << qMakePair(it.key(), t);
+        }
 
         foreach (const ArtNetNodeWatch::Issue &i,
                  m_nodeWatch.issuesFor(info.outputAddress,
@@ -1153,7 +1171,11 @@ QList<QPair<quint32, QString> > ArtNetController::problems(quint32 universe, boo
                                .arg(node).arg(i.port).arg(i.portLabel, since);
                 break;
             }
-            out << qMakePair(it.key(), text);
+            QLCIOPlugin::OutputTrouble t;
+            t.text = text;
+            t.address = i.ip;
+            t.gone = i.kind == ArtNetNodeWatch::Issue::NodeSilent;
+            out << qMakePair(it.key(), t);
         }
     }
     return out;
@@ -1162,9 +1184,9 @@ QList<QPair<quint32, QString> > ArtNetController::problems(quint32 universe, boo
 void ArtNetController::logNodeIssueChanges()
 {
     QSet<QString> now;
-    typedef QPair<quint32, QString> Problem;
+    typedef QPair<quint32, QLCIOPlugin::OutputTrouble> Problem;
     foreach (const Problem &p, problems(UINT_MAX, false))
-        now.insert(p.second);
+        now.insert(p.second.text);
 
     foreach (const QString &text, now)
         if (m_loggedNodeIssues.contains(text) == false)

@@ -102,7 +102,12 @@ ReadyLight::Verdict ReadyLight::verdictOf(const QList<PreshowCheck::Line> &lines
     QStringList all;
     for (const PreshowCheck::Line &l : lines)
     {
-        if (l.state == PreshowCheck::NotReady)
+        if (l.explained)            // another line's cause: told and counted there
+        {
+            v = l.state == PreshowCheck::NotReady ? AtRisk
+                : l.state == PreshowCheck::Check && v == Ready ? Check : v;
+        }
+        else if (l.state == PreshowCheck::NotReady)
         {
             v = AtRisk;
             if (first.isEmpty())

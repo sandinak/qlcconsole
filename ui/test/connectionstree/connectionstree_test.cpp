@@ -2556,7 +2556,7 @@ void ConnectionsTree_Test::outputProblemsReachTheFooterOncePerProblem()
             e = x;
     QCOMPARE(e.key, QString("outputs.problems"));
     QCOMPARE(e.items.count(), 2);
-    QCOMPARE(e.items.at(0), dead + " (universes 2, 3)");
+    QCOMPARE(e.items.at(0), dead + " (universes 2 and 3)");
     QCOMPARE(e.items.at(1), shorted + " (universe 4)");
     // The fix opens the first universe each one hits
     QCOMPARE(e.itemData, (QVariantList{ 1u, 3u }));

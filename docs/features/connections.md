@@ -480,8 +480,9 @@ Devices shows the network each interface is on ("output, input · network
 isn't present are **kept, offline** — in Devices under a red row named
 after the missing interface ("172.18.2.219 · not present — kept, will
 reconnect"), "172.18.2.219 — not present" in the universe list, and one
-footer notice ("N universes patched to interfaces not present
-(172.18.2.219) — kept, will reconnect"). Nothing
+line in the footer, however many there are ("Off the show's network
+(172.18.2.0/24): 37 universes are waiting for it"; see
+[One cause, one line](other-improvements.md#one-cause-one-line)). Nothing
 is sent to them meanwhile. Saving writes them back exactly as they were.
 When the network appears — the laptop joins the show VLAN, a cable goes in,
 the VPN comes up — they reconnect by themselves within a few seconds. The
@@ -702,7 +703,8 @@ amber footer note suggesting you set them, on every connection that is on.
 The Art-Net and E1.31 outputs say when where a universe goes stops working,
 in three places: the **readiness footer** (one line per problem, with the
 universes it hits: "Art-Net to 172.18.2.50: not reachable since 20:14
-(universes 3, 4)"), the universe's **row in Connections** (in the wiring
+(universes 3 and 4)"; when nothing on a network answers, or this computer
+isn't on it, [one line for all of them](other-improvements.md#one-cause-one-line)), the universe's **row in Connections** (in the wiring
 tree the problem appended to Detail in red; By universe, the Output cell in
 red with a ⚠; all of them in the tooltip), and the log. Each clears by itself once it is fixed.
 

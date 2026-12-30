@@ -625,6 +625,31 @@ public:
     virtual QStringList outputProblems(quint32 output, quint32 universe) const
     { Q_UNUSED(output) Q_UNUSED(universe) return QStringList(); }
 
+    /** One thing wrong with where a patched output goes */
+    struct OutputTrouble
+    {
+        QString text;       //!< as outputProblems() says it
+        QString address;    //!< the device or address it is about; empty when it isn't one
+        bool gone = false;  //!< nothing gets there, or it stopped answering (not a fault it reports of itself)
+    };
+    /**
+     * outputProblems() with what each is about, so that what one cause does
+     * to many outputs can be said once (ui's OutputCauses): a node that
+     * went, a network this computer has left. Default: the lines alone.
+     */
+    virtual QList<OutputTrouble> outputTroubles(quint32 output, quint32 universe) const
+    {
+        QList<OutputTrouble> list;
+        const QStringList problems = outputProblems(output, universe);
+        for (const QString &text : problems)
+        {
+            OutputTrouble t;
+            t.text = text;
+            list << t;
+        }
+        return list;
+    }
+
     /** Whether where a patched output goes has answered since the app opened */
     enum TargetAnswer
     {

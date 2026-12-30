@@ -228,6 +228,9 @@ public:
      *  it to one (UINT_MAX: all). Changes are announced by problemsChanged().
      *  See SendHealth and ArtNetNodeWatch for when each is said. */
     QList<QPair<quint32, QString> > outputProblems(quint32 universe = UINT_MAX);
+    /** The same, each with the address it is about and whether that is gone
+     *  (not reached, or no longer answering) or a fault a node reports. */
+    QList<QLCIOPlugin::OutputTrouble> outputTroubles(quint32 universe);
 
     /** Whether where @a universe goes has answered since this line opened;
      *  @a target, when given, is its address. A broadcast nobody has answered
@@ -271,7 +274,7 @@ private:
 
     /** outputProblems(), optionally without the send-health ones (which
      *  reportSendResult() logs itself) */
-    QList<QPair<quint32, QString> > problems(quint32 universe, bool withSends);
+    QList<QPair<quint32, QLCIOPlugin::OutputTrouble> > problems(quint32 universe, bool withSends);
 
     /** Close one poll interval in the node watch; log and announce what
      *  changed. Split from the sending so it can be tested without a packet

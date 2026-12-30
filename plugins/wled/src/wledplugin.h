@@ -135,6 +135,8 @@ public:
                         QString name) override;
     QStringList targetProblems() const override;
     QStringList outputProblems(quint32 output, quint32 universe) const override;
+    /** Each device of the output that doesn't answer */
+    QList<OutputTrouble> outputTroubles(quint32 output, quint32 universe) const override;
 
     /** The device slot a parameter names (0 for "outputIP", 1 for
      *  "outputIP2"...), and which of IP/address/channels it is (0/1/2);

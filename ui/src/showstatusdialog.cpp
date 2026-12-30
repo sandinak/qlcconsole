@@ -40,7 +40,8 @@ namespace
     {
         KeyRole = Qt::UserRole,     ///< the entry a row belongs to
         DataRole,                   ///< an item row's ShowStatus::Entry::itemData
-        IsItemRole                  ///< true on an item row (not summary or detail)
+        IsItemRole,                 ///< true on an item row (not summary or detail)
+        PartRole                    ///< on a part's row: which part of which entry
     };
 }
 
@@ -162,6 +163,10 @@ void ShowStatusDialog::rebuild()
 
     m_tree->blockSignals(true);
     const QSet<QString> shut = TreeFold::closed(m_tree);        // stay closed
+    QSet<QString> opened;                                       // ...and the parts that were opened, open
+    for (QTreeWidgetItemIterator was(m_tree); *was; ++was)
+        if ((*was)->isExpanded() && !(*was)->data(0, PartRole).toString().isEmpty())
+            opened.insert((*was)->data(0, PartRole).toString());
     m_tree->clear();
     for (int at = 0; at < entries.count(); ++at)
     {
@@ -194,6 +199,7 @@ void ShowStatusDialog::rebuild()
         {
             QTreeWidgetItem *d = new QTreeWidgetItem(top);
             d->setText(0, e.detail);
+            d->setToolTip(0, e.detail);             // the whole of a long line
             QFont italicFont = d->font(0);
             italicFont.setItalic(true);
             d->setFont(0, italicFont);
@@ -226,11 +232,36 @@ void ShowStatusDialog::rebuild()
             if (!actionable)
                 row->setFlags(row->flags() & ~Qt::ItemIsSelectable);
         }
+        /* What it explains, each shut under how many there are: with the
+           cause gone they are, too, and what isn't is listed by itself. */
+        for (const ShowStatus::Part &p : e.parts)
+        {
+            const bool fixable = !ShowStatus::instance()->actionLabel(p.key).isEmpty();
+            QTreeWidgetItem *under = new QTreeWidgetItem(top, QStringList(p.title));
+            under->setData(0, KeyRole, p.key);
+            under->setData(0, PartRole, e.key + QLatin1Char('\n') + p.key);
+            if (!fixable)
+                under->setFlags(under->flags() & ~Qt::ItemIsSelectable);
+            for (int i = 0; i < p.items.size(); ++i)
+            {
+                QTreeWidgetItem *row = new QTreeWidgetItem(under, QStringList(p.items.at(i)));
+                row->setToolTip(0, p.items.at(i));
+                row->setData(0, KeyRole, p.key);
+                row->setData(0, DataRole, p.itemData.value(i));
+                row->setData(0, IsItemRole, true);
+                if (!fixable)
+                    row->setFlags(row->flags() & ~Qt::ItemIsSelectable);
+            }
+        }
         top->setExpanded(!accepted);
         foreach (QTreeWidgetItem *g, groups)
             g->setExpanded(true);
     }
     TreeFold::closeAgain(m_tree, shut);
+    foreach (const QString &part, opened)       // its name has the count, which changes
+        for (QTreeWidgetItemIterator p(m_tree); *p; ++p)
+            if ((*p)->data(0, PartRole).toString() == part)
+                (*p)->setExpanded(true);
 
     QTreeWidgetItemIterator it(m_tree);
     while (*it)
@@ -259,7 +290,8 @@ QString ShowStatusDialog::selectionKey(QVariantList *items) const
         if (!key.isEmpty() && k != key)
             return QString();           // spans two problems: no one fix
         key = k;
-        // An entry's own row, or a heading, stands for all the items under it.
+        // An entry's own row, or a heading, stands for all the items under
+        // it, but not for what it explains that has a fix of its own.
         QList<QTreeWidgetItem *> rows;
         if (it->data(0, IsItemRole).toBool())
             rows << it;
@@ -271,7 +303,7 @@ QString ShowStatusDialog::selectionKey(QVariantList *items) const
             while (!todo.isEmpty())
             {
                 QTreeWidgetItem *x = todo.takeFirst();
-                if (x->data(0, IsItemRole).toBool())
+                if (x->data(0, IsItemRole).toBool() && x->data(0, KeyRole).toString() == k)
                     rows << x;
                 for (int c = 0; c < x->childCount(); ++c)
                     todo << x->child(c);

@@ -69,6 +69,10 @@ public:
         QStringList items;  ///< the things affected, one line each
         QString fixLabel;   ///< the fix's button; empty: nothing to press
         std::function<void(QWidget *parent)> fix;
+        /** Another line above has the cause of all this one says (off the
+         *  show's network): its state stands, and it isn't one more thing
+         *  to fix or check */
+        bool explained = false;
     };
 
     /** What the page reads beyond the Doc, ShowStatus and Show Review: the

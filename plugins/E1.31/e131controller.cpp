@@ -528,6 +528,22 @@ QList<QPair<quint32, QString> > E131Controller::outputProblems(quint32 universe)
     return out;
 }
 
+QList<QLCIOPlugin::OutputTrouble> E131Controller::outputTroubles(quint32 universe)
+{
+    QList<QLCIOPlugin::OutputTrouble> out;
+    typedef QPair<quint32, QString> Problem;
+    foreach (const Problem &p, outputProblems(universe))
+    {
+        QLCIOPlugin::OutputTrouble t;
+        t.text = p.second;
+        t.gone = true;
+        QMutexLocker locker(&m_dataMutex);
+        t.address = m_universeMap.value(p.first).healthTarget.toString();
+        out << t;
+    }
+    return out;
+}
+
 void E131Controller::processPendingPackets()
 {
     QUdpSocket* socket = qobject_cast<QUdpSocket*>(sender());
