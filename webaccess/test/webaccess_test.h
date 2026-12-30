@@ -186,6 +186,7 @@ private slots:
     void dialTurnsAddUpAndClampAtTheEnds();
     void aDialWalksTheStandbyCue();
     void aHitFiresAtTheNarrowestArmedPlace();
+    void aHitFiredFromThePageEndsWithItsPlace();
     /** The state names the hit RT fires next in the console pad's words
      *  (PadRun::hitText()), at every turn; the page's "hit" with no id
      *  takes the console pad's turn, so what both name is what fires. */

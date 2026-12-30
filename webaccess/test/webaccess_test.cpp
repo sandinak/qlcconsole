@@ -3075,6 +3075,75 @@ void WebAccess_Test::aHitFiresAtTheNarrowestArmedPlace()
     dropPage(ws);
 }
 
+/* A curtain's hit has no time of its own (a relay's and a hazard's neither):
+   fired from a phone it stayed on after GO, and the phone could not turn it
+   off again once its cue was gone. */
+void WebAccess_Test::aHitFiredFromThePageEndsWithItsPlace()
+{
+    Chaser *list = runShow();
+    m_doc->operateSettings()->setRemoteGo(true);
+    ShowTreeController *st = m_doc->showTree();
+    Fixture *relay = dimmer(m_doc, QStringLiteral("Relay"));
+    relay->setBehaviourSetting(Fixture::SwitchBehaviour);
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
+    full->setName(QStringLiteral("Full"));
+    full->setValue(255);
+    m_doc->addPalette(full);
+    quint32 listId = ShowTree::invalidId();
+    st->productionOfChaser(list->id(), &listId);
+    auto makeHit = [&](ShowTree::HitScope scope, quint32 place, const QString &name) {
+        const quint32 h = st->addHit(scope, place, name);
+        ShowTree::Target target;
+        target.fixtures = { relay->id() };
+        const quint32 layer = st->addLayer(h, target, name);
+        ShowTree::Look look;
+        look.key = ShowTree::KeyDimmer;
+        look.palettes = { full->id() };
+        st->setLayerLook(h, layer, look);
+        return h;
+    };
+    const quint32 here = makeHit(ShowTree::HitScope::Cue, st->cueList(listId)->cues.at(0).id, QStringLiteral("Drop"));
+    Function *fn = m_doc->function(st->lookFunction(here));
+    QVERIFY(fn != nullptr);
+    QVERIFY(st->hitStopsAtRelease(here));       // nothing else ends it
+    auto tick = [this]() { for (int i = 0; i < 4; ++i) m_doc->masterTimer()->timerTick(); };
+    m_doc->setMode(Doc::Operate);
+    ShowControl *sc = m_doc->showControl();
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_VERIFY(st->isHitArmed(here));
+
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(here));
+    QTRY_VERIFY((tick(), fn->isRunning()));
+    // It stays while its cue is on, and goes with it.
+    QTest::qWait(100);
+    tick();
+    QVERIFY(fn->isRunning());
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    QTRY_VERIFY((tick(), !fn->isRunning()));
+
+    /* One still on with its place gone (started elsewhere): the page's button
+       lets it go, and starts nothing there. */
+    fn->start(m_doc->masterTimer(), FunctionParent::master());
+    tick();
+    QVERIFY(fn->isRunning());
+    QVERIFY(!st->isHitArmed(here));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(here));
+    QTRY_VERIFY((tick(), !fn->isRunning()));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(here));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|hit|nothing")));
+    tick();
+    QVERIFY(!fn->isRunning());
+    dropPage(ws);
+    list->stop(FunctionParent::master());
+    tick();
+}
+
 void WebAccess_Test::thePageNamesTheHitTheConsolePadFires()
 {
     runShow();

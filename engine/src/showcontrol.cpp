@@ -1129,8 +1129,7 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, Route route, QStr
         *line = tr("hit %1 has nothing to play").arg(name);
         return false;
     }
-    connect(st, &ShowTreeController::hitArmingChanged, this, &ShowControl::letGoDisarmedHits,
-            Qt::UniqueConnection);
+    watchHitPlaces();
     const QString of = hits.count() > 1 ? tr(" (%1 of %2)").arg(at + 1).arg(hits.count()) : QString();
     /* A Flash plays while the control is held: only from a control that
        says when it is let go (a board's key, the Run tab's button). From any
@@ -1147,17 +1146,14 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, Route route, QStr
     {
         // A Toggle hit that is on: this press turns it off (its fade out).
         f->stop(FunctionParent::master());
-        m_subGoStarted.remove(hit);
+        m_endWithPlace.remove(hit);
         if (hits.count() > 1)
             ++m_subGoTurn;
         *line = tr("Sub GO: hit %1 off%2").arg(name, of);
         return true;
     }
     f->start(m_doc->masterTimer(), FunctionParent::master());
-    m_subGoStarted.insert(hit);
-    // It ends by itself: from then on it is no Sub GO's to let go of.
-    connect(f, qOverload<quint32>(&Function::stopped), this, [this, hit]() { m_subGoStarted.remove(hit); },
-            Qt::ConnectionType(Qt::AutoConnection | Qt::SingleShotConnection));
+    letGoWithItsPlace(hit);
     if (flash)
         m_subGoHeld.append(qMakePair(hit, route));
     // Held, any hit stays up past its own time, until the control's release.
@@ -1184,7 +1180,7 @@ bool ShowControl::subGoRelease(Route route)
     const quint32 hit = m_subGoHeld.takeAt(at).first;
     ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
     Function *f = st == nullptr ? nullptr : m_doc->function(st->lookFunction(hit));
-    m_subGoStarted.remove(hit);
+    m_endWithPlace.remove(hit);
     if (f == nullptr || !f->isRunning())
         return false;
     // It plays out (its Hold), then ends by itself; a hazard's stops now.
@@ -1196,10 +1192,29 @@ bool ShowControl::subGoRelease(Route route)
     return true;
 }
 
+void ShowControl::watchHitPlaces()
+{
+    connect(m_doc->showTree(), &ShowTreeController::hitArmingChanged, this, &ShowControl::letGoDisarmedHits,
+            Qt::UniqueConnection);
+}
+
+void ShowControl::letGoWithItsPlace(quint32 hitId)
+{
+    ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    Function *f = st == nullptr ? nullptr : m_doc->function(st->lookFunction(hitId));
+    if (f == nullptr)
+        return;
+    watchHitPlaces();
+    m_endWithPlace.insert(hitId);
+    // It ends by itself: from then on there is nothing to let go of.
+    connect(f, qOverload<quint32>(&Function::stopped), this, [this, hitId]() { m_endWithPlace.remove(hitId); },
+            Qt::ConnectionType(Qt::AutoConnection | Qt::SingleShotConnection));
+}
+
 void ShowControl::clearSubGoHits()
 {
     m_subGoHeld.clear();
-    m_subGoStarted.clear();
+    m_endWithPlace.clear();
 }
 
 void ShowControl::letGoDisarmedHits()
@@ -1213,12 +1228,12 @@ void ShowControl::letGoDisarmedHits()
         m_subGoCue = UINT_MAX;
         m_subGoTurn = 0;
     }
-    const QSet<quint32> started = m_subGoStarted;
+    const QSet<quint32> started = m_endWithPlace;
     for (quint32 hit : started)
     {
         if (st->isHitArmed(hit))
             continue;
-        m_subGoStarted.remove(hit);
+        m_endWithPlace.remove(hit);
         for (int i = m_subGoHeld.size() - 1; i >= 0; --i)
             if (m_subGoHeld.at(i).first == hit)
                 m_subGoHeld.removeAt(i);

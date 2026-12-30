@@ -1055,7 +1055,9 @@ module (decided: can change); use it with the show's PIN instead.
   needs no PIN: a locked Companion or phone can always stop the list.
 - **Hits.** A key fires the hit as a Virtual Console button does: only a hit
   that is armed, the **narrowest** armed place wins, and only in Operate;
-  press again to let it go. There are 32 numbered hit keys and one that
+  press again to let it go. A hit still on when its place ends (GO moves on)
+  lets go over its **Fade out**, a relay's or a curtain's too; one left on
+  some other way can still be let go from its key. There are 32 numbered hit keys and one that
   fires "the armed hit". A key lights red while its hit is on and blue
   while it is armed.
 - **ALL OFF** (the **ALL OFF (hold 1 s)** key) stops everything, in any mode,
