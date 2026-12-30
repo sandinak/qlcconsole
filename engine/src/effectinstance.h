@@ -502,6 +502,13 @@ private:
      *  -1 when it has none. */
     void ownLook(QList<QColor> &colours, double &dimmer) const;
     void lookColours(QList<QColor> &colours, double &dimmer, bool *haveDimmer = nullptr) const;
+    /** sceneLookColours() as the palettes themselves. */
+    static void sceneLookPalettes(Doc *doc, quint32 sceneId, quint32 effectPaletteId,
+                                  QList<QLCPalette *> &colours, double &dimmer, bool *haveDimmer = nullptr);
+    /** Give each head its "look" (EffectScript::playsPalettes()): the look's
+     *  colours, in palettes.look.colors' order, as that head shows them.
+     *  Worked out again when the heads (@p rebuild) or the palettes change. */
+    void handLookPerHead(const QList<EffectCell> &cells, bool rebuild);
 public:
     /** The look's colours (and dimmer) the effect @p effectPaletteId in scene
      *  @p sceneId sees: its own, else the look's static ones. What an
@@ -634,6 +641,8 @@ private:
     };
     QHash<quint64, MemberAim> m_memberAims;
     QVector<QJSValue> m_cellObjects;
+    /** The palettes the cells' "look" was worked out for (handLookPerHead()). */
+    QStringList m_lookPerHead;
     /** The cells' array, kept: what the script is handed each tick is a COPY
      *  of it (Array.prototype.slice -- a block copy inside the engine), so
      *  one that sorts the list it is given still does not sort the next

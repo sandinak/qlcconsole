@@ -13,7 +13,9 @@
 
 #include "showreviewcontext.h"
 #include "showtreecontroller.h"
+#include "inputoutputmap.h"
 #include "controlmap.h"
+#include "hitbuttons.h"
 #include "fixture.h"
 #include "doc.h"
 
@@ -77,6 +79,26 @@ static QString nameList(const QStringList &names, int max = 3)
  * VC-03 Hits nobody can fire
  ****************************************************************************/
 
+/** The boards of this show, by their profiles: here or kept while they are
+ *  away. One set to Busking fires no hits. */
+static QStringList showBoards(ReviewContext &ctx)
+{
+    const HitButtons *buttons = ctx.doc()->hitButtons();
+    QStringList boards = ctx.options().boards;
+    if (ctx.options().outputsLoaded && ctx.doc()->inputOutputMap() != nullptr)
+    {
+        boards.clear();
+        const InputOutputMap *iom = ctx.doc()->inputOutputMap();
+        for (quint32 u = 0; u < iom->universesCount(); ++u)
+            if (const QString board = iom->boardProfileName(u); !board.isEmpty() && !boards.contains(board))
+                boards << board;
+    }
+    for (int i = boards.count() - 1; i >= 0; --i)
+        if (buttons == nullptr || buttons->isBusking(boards.at(i)))
+            boards.removeAt(i);
+    return boards;
+}
+
 static void vc03(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
     const VcIndex &vc = ctx.vc();
@@ -91,6 +113,12 @@ static void vc03(ReviewContext &ctx, QList<ReviewFinding> &out)
         for (const ControlMap::Binding &b : doc->controlMap()->bindings())
             if (b.target.type == ControlMap::HitTarget || b.target.type == ControlMap::FunctionTarget)
                 mapped.insert(b.target.id);
+    /* Hit buttons are there without a trigger: a cue's H1 to H4 and the
+       show's 1 to 4 on the game controller, more on a board. */
+    const HitButtons *buttons = doc->hitButtons();
+    QStringList boards = showBoards(ctx);
+    if (buttons != nullptr)
+        boards.prepend(HitButtons::padBoard());
     for (const Production &p : st->productions())
     {
         const CueList *looks = p.looks();
@@ -104,10 +132,19 @@ static void vc03(ReviewContext &ctx, QList<ReviewFinding> &out)
             if (fn != kInvalid && (functions.contains(fn) || mapped.contains(fn)
                                    || !doc->getUsage(fn).isEmpty()))
                 continue;
+            const int job = st->hitButtonJob(hit.id);
+            if (job != HitButtons::Nothing
+                && std::any_of(boards.constBegin(), boards.constEnd(), [buttons, job](const QString &board) {
+                       return buttons->buttonFor(board, job) != nullptr;
+                   }))
+                continue;
             const QString name = st->cueLabel(*looks, looks->indexOf(hit.id));    // "1.1.2.H1 Ahhh"
             out << ReviewContext::make(QStringLiteral("VC-03"), ReviewFinding::Warning,
-                tr("Hit '%1' isn't on any button, key or input: nothing can fire it. Put it on a "
-                   "button, or make a VC page from the hits.").arg(name),
+                (hit.scope == HitScope::Cue
+                     ? tr("Hit '%1' has no button: none on the game controller, this show's boards or the "
+                          "Virtual Console, and no key. Only the Run tab and Sub GO play it.")
+                     : tr("Hit '%1' has no button: none on the game controller, this show's boards or the "
+                          "Virtual Console, and no key. Only the Run tab plays it.")).arg(name),
                 { QStringLiteral("list:%1/cue:%2").arg(looks->id).arg(hit.id) },
                 QByteArray::number(fn), QStringLiteral("cue"), QVariantList() << hit.id);
         }
@@ -671,8 +708,9 @@ static void cue15(ReviewContext &ctx, QList<ReviewFinding> &out)
                 continue;
             out << ReviewContext::make(QStringLiteral("CUE-15"), ReviewFinding::Note,
                 trn("%1 has %n sub-cue(s) on Sub GO, but no Cue Runner shows a Sub GO button and no "
-                    "widget sends it. The keyboard (Ctrl+Alt+Return) is the only way.", onSubGo)
-                    .arg(ctx.cueText(*parent, at)),
+                    "widget sends it. The Run tab's Sub GO, its key (%2) and a board's still work.", onSubGo)
+                    .arg(ctx.cueText(*parent, at),
+                         QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Return).toString(QKeySequence::NativeText)),
                 { QStringLiteral("list:%1/cue:%2").arg(parent->id).arg(sub.subOf) },
                 QByteArray::number(onSubGo), QStringLiteral("cue"), QVariantList() << sub.subOf);
         }
@@ -720,16 +758,17 @@ QList<ShowReview::Check> ShowReviewChecks::vcChecks()
           tr("A cue list that isn't the main list, that no Cue Runner follows, no VC Cue List or "
              "button runs and no timecode or control route reaches can't be GOne in Operate."), cue13 },
         { QStringLiteral("CUE-15"), tr("Sub GO with no Sub GO"), S::Cues,
-          tr("A cue whose sub-cues wait for Sub GO needs something to send it: a Cue Runner "
-             "with its Sub GO button, or a key or input on one. Only the keyboard shortcut left "
-             "is easy to forget on a busy night."), cue15 },
+          tr("A cue whose sub-cues wait for Sub GO needs someone to send it. The Run tab, the "
+             "keyboard and a show board can; whoever runs the show from the Virtual Console sees "
+             "no Sub GO there, which is easy to forget on a busy night."), cue15 },
         { QStringLiteral("VC-02"), tr("A hit that overrides a wider one"), S::Hits,
           tr("On a button holding hits from several places, the narrowest place that is live "
              "wins: a hit in a cue beats the same button's hit in the list or the production. "
              "Information, so you know which one fires."), vc02 },
         { QStringLiteral("VC-03"), tr("Hits nobody can fire"), S::Hits,
-          tr("A hit is fired from a VC button, a key or an input. One on none of them is "
-             "a look nobody can call."), vc03 },
+          tr("A hit has a button of its own on the game controller (a cue's H1 to H4, Show 1 to "
+             "4) and on the boards with hit keys, and can be put on a Virtual Console button, a "
+             "key or an input. One on none of them can only be clicked in the Run tab."), vc03 },
         { QStringLiteral("VC-13"), tr("A busk look and a cue on the same fixtures"), S::Hits,
           tr("Build is for improvising, the Show Tree for what is scripted; both can light the "
              "same fixtures, and then the one that started last wins. A scene, chaser or effect "

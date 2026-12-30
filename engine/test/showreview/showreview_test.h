@@ -150,6 +150,9 @@ private slots:
     /** The VcIndex reads the Virtual Console without it */
     void vcIndexReads();
     void vc03();
+    /** A hit with a button of its own is one somebody can fire: H1 to H4
+     *  and Show 1 to 4 on the game controller, more on this show's boards */
+    void vc03KnowsTheHitButtons();
     void vc04();
     void vc05();
     void vc06();
@@ -191,6 +194,12 @@ private slots:
     void fingerprintsAreStable();
     /** The footer's design entries map to catalog ids; runtime ones don't */
     void footerFoldsUnderCatalogIds();
+    /** A footer entry whose every item was marked Not a Problem is
+     *  answered; one item that wasn't, or that changed, and it isn't */
+    void aFooterEntryIsAnsweredByItsFindings();
+    /** Every jump of a finding names a place, and what it hands over is
+     *  that kind of thing: a palette's look never opens a light */
+    void aFixThatChangesHowACuePlaysIsAskedFor();
     /** --review: exit codes, text and JSON, the show never written */
     void cli();
 

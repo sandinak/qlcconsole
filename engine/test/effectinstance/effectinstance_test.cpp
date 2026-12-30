@@ -7663,6 +7663,152 @@ void EffectInstance_Test::paletteStepsStepThroughEveryColour()
     }
 }
 
+/* Step Between "loses white, amber and UV": red to white on RGBW lights
+   showed the layer's own orange, with the white LED off. Each step is its
+   palette as the same light shows it as a layer's Colour -- every emitter,
+   a gel by the light's own ones -- and Black is dark. */
+void EffectInstance_Test::paletteStepsShowEachPaletteAsALayersColour()
+{
+    typedef QLCChannel C;
+    auto light = [this](const QString &model, const QList<QList<C::Preset>> &heads, quint32 address) {
+        QLCFixtureDef *def = new QLCFixtureDef();
+        def->setManufacturer("Test");
+        def->setModel(model);
+        def->setType(QLCFixtureDef::ColorChanger);
+        QLCFixtureMode *mode = new QLCFixtureMode(def);
+        mode->setName("m");
+        quint32 at = 0;
+        QList<QLCFixtureHead> hs;
+        for (const QList<C::Preset> &h : heads)
+        {
+            QLCFixtureHead head;
+            for (C::Preset pr : h)
+            {
+                QLCChannel *ch = new QLCChannel();
+                ch->setName(QString("c%1").arg(at));
+                ch->setPreset(pr);
+                def->addChannel(ch);
+                mode->insertChannel(ch, at);
+                head.addChannel(at++);
+            }
+            hs << head;
+        }
+        for (const QLCFixtureHead &h : hs)
+            mode->insertHead(-1, h);
+        mode->cacheHeads();
+        def->addMode(mode);
+        Fixture *fx = new Fixture(m_doc);
+        fx->setFixtureDefinition(def, mode);
+        fx->setName(model);
+        fx->setUniverse(1);
+        fx->setAddress(address);
+        return m_doc->addFixture(fx) ? fx : nullptr;
+    };
+    const QList<C::Preset> rgb = { C::IntensityRed, C::IntensityGreen, C::IntensityBlue };
+    const QList<Fixture *> lights = {
+        light("RGBW", { rgb + QList<C::Preset>{ C::IntensityWhite } }, 0),
+        light("RGBWAUV", { rgb + QList<C::Preset>{ C::IntensityWhite, C::IntensityAmber, C::IntensityUV } }, 10),
+        light("RGBA with a dimmer", { QList<C::Preset>{ C::IntensityMasterDimmer } + rgb
+                                      + QList<C::Preset>{ C::IntensityAmber } }, 20),
+        light("RGB", { rgb }, 30),
+        light("RGB and a white pixel", { rgb, { C::IntensityWhite } }, 40)
+    };
+    Fixture *cmy = light("CMY", { { C::IntensityMasterDimmer, C::IntensityCyan, C::IntensityMagenta,
+                                    C::IntensityYellow } }, 50);
+    QVERIFY(!lights.contains(nullptr) && cmy != nullptr);
+
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    for (Fixture *fx : lights)
+        scene->addFixture(fx->id());
+    scene->addFixture(cmy->id());
+    auto colour = [&](const QString &value, const QString &source = QString()) {
+        QLCPalette *p = new QLCPalette(QLCPalette::Color, m_doc);
+        p->setValue(value);
+        p->setColourSource(source);
+        m_doc->addPalette(p);
+        scene->addPalette(p->id());
+        return p;
+    };
+    colour("#ff8000000000");                                    // the layer's own: orange
+    QLCPalette *steps = effectOn(m_doc, "palette-steps.js", { { "spread", 0 } });
+    scene->addPalette(steps->id());
+    QList<QLCPalette *> mine = {
+        colour("#ff0000000000"),                                // red
+        colour("#000000ff0000"),                                // the white LED alone
+        colour("#ffffff000000"),                                // white of red, green and blue
+        colour("#ffffff"),                                      // white, no word on the LED
+        colour("#80402000ff00"),                                // amber LED
+        colour("#2000400000ff"),                                // UV
+        colour("#000000000000"),                                // black
+        colour("#ffa757000000", "3200K"),                       // a temperature
+        colour("#4080ff000000", "L201")                         // a gel
+    };
+
+    EffectInstance inst(m_doc, scene->id(), steps->id());
+    QVERIFY(inst.isValid());
+    auto check = [&](int k, qint64 ms) {
+        const auto out = writesAt(inst, ms);
+        for (Fixture *fx : lights)
+        {
+            QHash<quint32, int> want;
+            for (const SceneValue &sv : mine.at(k)->valuesFromFixtures(m_doc, { fx->id() }))
+                want.insert(sv.channel, sv.value);
+            QVERIFY2(!want.isEmpty(), qPrintable(fx->name()));
+            for (auto it = want.constBegin(); it != want.constEnd(); ++it)
+                QVERIFY2(out.value(qMakePair(fx->id(), it.key()), -1) == it.value(),
+                         qPrintable(QString("step %1 (%2 %3) on %4, channel %5: %6, as a Colour %7")
+                                    .arg(k + 1).arg(mine.at(k)->strValue1(), mine.at(k)->colourSource(), fx->name())
+                                    .arg(it.key()).arg(out.value(qMakePair(fx->id(), it.key()), -1)).arg(it.value())));
+        }
+    };
+    for (int k = 0; k < mine.size(); ++k)
+    {
+        check(k, k * 1000 + 500);
+        if (QTest::currentTestFailed())
+            return;
+    }
+
+    // On cyan, magenta and yellow filters: red, a white LED's white (open), black.
+    auto filters = [&](qint64 ms) {
+        const auto out = writesAt(inst, ms);
+        QList<int> v;
+        for (quint32 c = 1; c <= 3; ++c)
+            v << out.value(qMakePair(cmy->id(), c), -1);
+        return v;
+    };
+    QCOMPARE(filters(500), QList<int>({ 0, 255, 255 }));
+    QCOMPARE(filters(1500), QList<int>({ 0, 0, 0 }));
+    QCOMPARE(filters(6500), QList<int>({ 255, 255, 255 }));
+
+    // The layer's orange is not under the white step: every channel is the step's.
+    writesAt(inst, 1500);
+    int whole = 0;
+    for (const EffectInstance::DmxWrite &w : inst.dmxWrites())
+        if (w.fixtureId == lights.first()->id())
+        {
+            QVERIFY2(w.replace, "merged with the layer's own colour");
+            ++whole;
+        }
+    QCOMPARE(whole, 4);
+
+    // A palette changed while it plays: its step follows.
+    mine.at(1)->setValue(QStringLiteral("#00400080ff10"));
+    check(1, 9000 + 1500);
+    if (QTest::currentTestFailed())
+        return;
+    mine.at(1)->setValue(QStringLiteral("#000000ff0000"));
+
+    // Fade, red to the white LED: halfway is half of each.
+    steps->setEffectParamValue("how", 1);
+    EffectInstance fade(m_doc, scene->id(), steps->id());
+    const auto mid = writesAt(fade, 500);
+    const quint32 rgbw = lights.first()->id();
+    QVERIFY(qAbs(mid.value(qMakePair(rgbw, quint32(0))) - 128) <= 1);
+    QCOMPARE(mid.value(qMakePair(rgbw, quint32(1))), 0);
+    QVERIFY(qAbs(mid.value(qMakePair(rgbw, quint32(3))) - 128) <= 1);
+}
+
 void EffectInstance_Test::matrixVeinsRiseWithDepthAndHaze()
 {
     const QString dir = QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/";

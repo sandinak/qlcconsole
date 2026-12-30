@@ -7120,6 +7120,13 @@ void WebAccess_Test::theRunStateCarriesShowStatusAndFocus()
             found = v.toObject().value("level").toString() == QLatin1String("warning");
     QVERIFY(found);
     QVERIFY(!run.stateJson().contains("detail stays"));
+    // Marked Not a Problem in Show Review: no phone lists it.
+    ShowStatus::instance()->setAcceptedTest([](const ShowStatus::Entry &e) {
+        return e.key == QLatin1String("test.deckremote");
+    });
+    QVERIFY(!run.stateJson().contains("Universe 2 has no output"));
+    ShowStatus::instance()->setAcceptedTest(ShowStatus::AcceptedTest());
+    QVERIFY(run.stateJson().contains("Universe 2 has no output"));
     ShowStatus::instance()->clearStatus(QStringLiteral("test.deckremote"));
     QVERIFY(!st.value("focus").toBool());
     QVERIFY(st.contains("pad"));

@@ -136,9 +136,25 @@ public:
     /** Every entry currently registered, worst-severity first. */
     QList<Entry> allEntries() const;
 
+    /** How an entry marked Not a Problem in Show Review is known
+     *  (ReadyLight sets it: ShowReview::footerAccepted()). None set: no
+     *  entry is. */
+    typedef std::function<bool(const Entry &entry)> AcceptedTest;
+    void setAcceptedTest(const AcceptedTest &test);
+    /** Everything @p entry lists was marked Not a Problem: it stays listed,
+     *  says so, and counts for nothing. */
+    bool isAccepted(const Entry &entry) const;
+    /** Whether @p entry is a reason the show is not ready: neither a note
+     *  (Ok) nor marked Not a Problem. */
+    bool counts(const Entry &entry) const { return entry.severity != Ok && !isAccepted(entry); }
+    /** The entries marked Not a Problem, by key. */
+    QStringList acceptedKeys() const;
+    /** What was marked Not a Problem changed: emits changed(). */
+    void acceptedChanged() { emit changed(); }
+
 signals:
     /** Fires whenever any entry is set or cleared with a value different
-     *  from what it already held. Connect this instead of polling to keep
+     *  from what it already held, or is marked Not a Problem or no longer. Connect this instead of polling to keep
      *  a footer/status widget in sync. */
     void changed();
 
@@ -149,6 +165,7 @@ private:
     QMap<QString, QList<QPair<QString, Action> > > m_actions;
     QMap<QString, QString> m_actionLevels;
     QMap<QString, QStringList> m_anyLevel;      ///< setActionAnyLevel()
+    AcceptedTest m_accepted;
 };
 
 #endif

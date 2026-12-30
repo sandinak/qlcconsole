@@ -128,6 +128,7 @@ bool EffectScript::load(const QString &path)
     m_wantsFloorFollow = false;
     m_wantsCaught = false;
     m_wantsCueTime = false;
+    m_playsPalettes = false;
     m_endsWhenDone = false;
     m_hostSpreadParam.clear();
     m_spreadLeads = SpreadLayer::LargestPhase;
@@ -290,6 +291,7 @@ bool EffectScript::parseMeta()
     m_wantsFloorFollow = m_script.property("floorFollow").toBool();
     m_wantsCaught = m_script.property("catches").toBool();
     m_wantsCueTime = m_script.property("cueTime").toBool();
+    m_playsPalettes = m_script.property("playsPalettes").toBool();
     m_endsWhenDone = m_script.property("endsWhenDone").toBool();
 
     if (m_name.isEmpty())

@@ -208,11 +208,16 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
         for (Universe *u : io->universes())
             if (u != nullptr && u->outputPatchesCount() > 0)
                 sending++;
-        QStringList summaries;
+        QStringList summaries, accepted;
         for (const ShowStatus::Entry &e : entries)
         {
             if (!isOutputKey(e.key))
                 continue;
+            if (status->isAccepted(e))
+            {
+                accepted << tr("Marked Not a Problem in Show Review: %1").arg(e.summary);
+                continue;
+            }
             summaries << e.summary;
             l.items << e.items;
             if (!l.fix && !status->actionLabel(e.key).isEmpty())
@@ -248,6 +253,7 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             l.text = (sending == 1 ? tr("1 universe sending") : tr("%1 universes sending").arg(sending))
                      + tr(", and no node has stopped answering. Look at each node's own light too.");
         }
+        l.items << accepted;
         lines << l;
     }
 

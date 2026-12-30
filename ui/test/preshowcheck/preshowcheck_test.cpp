@@ -50,6 +50,8 @@
 #include "padrun.h"
 #include "cuerunner.h"
 #include "showstatus.h"
+#include "readylight.h"
+#include "systemtuning.h"
 #include "showreview.h"
 #include "qlcpalette.h"
 #include "qlcchannel.h"
@@ -208,6 +210,47 @@ void PreshowCheck_Test::outputsReachTheirNodes()
         ShowStatus::instance()->clearStatus("outputs.problems");
         QTRY_COMPARE(page.line("outputs").state, PreshowCheck::Ready);
     }
+}
+
+void PreshowCheck_Test::anAnsweredUniverseIsReady()
+{
+    QVERIFY2(patchStubOutput(m_doc), "the I/O plugin stub did not load");       // universe 1
+    while (m_doc->inputOutputMap()->universesCount() < 2)
+        QVERIFY(m_doc->inputOutputMap()->addUniverse());
+    Fixture *spare = dimmer(m_doc, "Spare", 20);
+    spare->setUniverse(1);
+    // As the footer lists it (AppUtil).
+    ShowStatus::instance()->setStatus("universes.nooutput", ShowStatus::Warning,
+                                      "1 universe with fixtures but no output", QString(),
+                                      QStringList() << "Universe 2 — 1 fixture(s)", QVariantList() << 1u);
+    ReadyLight light(m_doc);
+    QCOMPARE(ReadyLight::instance(), &light);
+    auto outputs = [this]() {
+        for (const PreshowCheck::Line &l : PreshowCheck::gather(m_doc, PreshowCheck::hooks(), SystemTuning::Probe()))
+            if (l.key == QLatin1String("outputs"))
+                return l;
+        return PreshowCheck::Line();
+    };
+    QCOMPARE(outputs().state, PreshowCheck::NotReady);
+    QCOMPARE(ReadyLight::toCheckCount(false), 1);
+
+    ShowReview *sr = m_doc->showReview();
+    ShowReview::Options o;
+    o.checks << "PAT-06";
+    const QList<ReviewFinding> f = sr->run(o).findings;
+    QCOMPARE(f.count(), 1);
+    QSignalSpy said(ShowStatus::instance(), SIGNAL(changed()));   // by name: ShowStatus isn't exported
+    QVERIFY(sr->accept(f.first(), "Next week's lights", "Ava"));
+    QCOMPARE(said.count(), 1);              // the footer and the lists look again
+    PreshowCheck::Line l = outputs();
+    QCOMPARE(l.state, PreshowCheck::Ready);
+    QVERIFY2(l.items.join('|').contains("Not a Problem") && l.items.join('|').contains("no output"),
+             qPrintable(l.items.join('|')));
+    QCOMPARE(ReadyLight::toCheckCount(false), 0);
+    QVERIFY(sr->reopen(f.first()));
+    QCOMPARE(said.count(), 2);
+    QCOMPARE(outputs().state, PreshowCheck::NotReady);
+    QCOMPARE(ReadyLight::toCheckCount(false), 1);
 }
 
 void PreshowCheck_Test::showReviewBlockers()
