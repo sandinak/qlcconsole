@@ -6156,6 +6156,28 @@ bool App::sameShowFile(const QString &a, const QString &b)
     return sameFileByIds(ca, cb, idsOk, devA, inoA, devB, inoB);
 }
 
+App::SaveAsKind App::askVersionOrNewShow(const QString &name)
+{
+    QMessageBox box(this);
+    box.setObjectName(QStringLiteral("VersionOrNewShow"));
+    box.setWindowTitle(tr("Save Workspace As"));
+    box.setIcon(QMessageBox::Question);
+    box.setText(tr("Is %1 a new version of this show, or a new show?").arg(name));
+    box.setInformativeText(tr("A new version keeps the spotters' QR codes: printed cards and paired phones go on "
+                              "working.\n\n"
+                              "A new show gets QR codes of its own. Once it is saved, every phone is let go, every "
+                              "hazard is disarmed, and its cards must be printed."));
+    QPushButton *version = box.addButton(tr("New Version of This Show"), QMessageBox::AcceptRole);
+    version->setObjectName(QStringLiteral("NewVersion"));
+    QPushButton *show = box.addButton(tr("New Show"), QMessageBox::ActionRole);
+    show->setObjectName(QStringLiteral("NewShow"));
+    QPushButton *cancel = box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(version);
+    box.setEscapeButton(cancel);
+    box.exec();
+    return box.clickedButton() == version ? NewVersion : box.clickedButton() == show ? NewShow : DontSaveAs;
+}
+
 QFile::FileError App::slotFileSaveAs()
 {
     QString fn;
@@ -6219,32 +6241,30 @@ QFile::FileError App::slotFileSaveAs()
     /* The extension the file type says, unless the name has one of ours */
     fn = saveAsFileName(fn, dialog.selectedNameFilter());
 
-    /* A copy of a show with spotters on phones: the original's printed
-       cards must not pair in it (safety review S2). Yes by default; the
-       show open here becomes the copy, so it is its own tokens that change
-       -- written into the copy, and taken here only once it is written: a
-       failed write lets no phone go, and a later Save never puts the new
-       tokens into the original. The same file by another spelling (a
-       folder's case, a symlink) is no copy. */
+    /* A show with spotters on phones, under another name: a new version of it
+       keeps its QR codes, so the cards already printed work; a new show gets
+       its own, or the first one's cards would pair in it (safety review S2).
+       The show open here becomes the new one, so it is its own tokens that
+       change -- written into the file, and taken here only once it is
+       written: a failed write lets no phone go, and a later Save never puts
+       the new tokens into the original. The same file by another spelling (a
+       folder's case, a symlink) is neither, and one never saved is its first. */
     OutputRuleKeeper *renewKeeper = nullptr;
     if (OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
-        keeper != nullptr && keeper->spotterPhones() && !sameShowFile(fn, fileName()))
+        keeper != nullptr && keeper->spotterPhones() && !fileName().isEmpty() && !sameShowFile(fn, fileName()))
     {
-        const QMessageBox::StandardButton renew = QMessageBox::question(
-            this, tr("Save Workspace As"),
-            tr("This show has spotters on phones. Give this copy new QR codes? Every phone is let go and "
-               "every hazard disarmed once it is saved, the original's printed cards stop working in this "
-               "copy, and the cards must be printed again from it."),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+        const SaveAsKind kind = askVersionOrNewShow(QFileInfo(fn).completeBaseName());
+        if (kind == DontSaveAs)
+            return QFile::NoError;
         /* Refused (checked as the renewal itself is), it is said and the
-           copy keeps the show's own, as before. */
+           new show keeps this one's, as before. */
         const QString why = keeper->spotterPlanProblem(keeper->spotterPlan(),
                                                        m_doc->operateSettings() != nullptr
                                                            && m_doc->operateSettings()->hasPin());
-        if (renew == QMessageBox::Yes && !why.isEmpty())
+        if (kind == NewShow && !why.isEmpty())
             QMessageBox::warning(this, tr("Save Workspace As"),
                                  tr("The QR codes were not renewed: %1").arg(why));
-        else if (renew == QMessageBox::Yes)
+        else if (kind == NewShow)
             renewKeeper = keeper;
     }
 
@@ -9783,6 +9803,7 @@ void App::setFileName(const QString& fileName)
     if (m_hazardRecord != nullptr)
         m_hazardRecord->setShowFile(fileName);
     m_doc->outputRuleKeeper()->sentToday()->setShowFile(fileName);
+    updateEarlierSavesMenu();
 }
 
 QString App::fileName() const
@@ -9803,7 +9824,6 @@ QString squash(const QString &s)
     for (const QChar &c : s)
         if (c.isLetterOrNumber())
             out += c.toLower();
-    updateEarlierSavesMenu();
     return out;
 }
 
@@ -10597,6 +10617,12 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
     }
     const QByteArray writtenFingerprint = autosave ? QByteArray() : QLCFile::fingerprintOf(xml);
 
+    /* The save this one replaces stays, with the nine before it: the way back
+       from a bad one. What can't be kept never holds up the save; said once. */
+    QString notKept;
+    const bool kept = autosave || !keptOther.isEmpty()
+                      || EarlierSave::keep(fileName, xml, m_wantedSave, &notKept);
+
     // This file only reaches the disk first (QSaveFile's fsync): a global
     // sync() blocks the UI for seconds on a slow or external volume.
     if (!file.commit())
@@ -10620,12 +10646,6 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         m_doc->programmer()->venueCorrections()->setShowFile(fileName, false);
         m_doc->resetModified();
         /* A hazard's pin in a venue's stored copy that could not be written
-    /* The save this one replaces stays, with the nine before it: the way back
-       from a bad one. What can't be kept never holds up the save; said once. */
-    QString notKept;
-    const bool kept = autosave || !keptOther.isEmpty()
-                      || EarlierSave::keep(fileName, xml, m_wantedSave, &notKept);
-
            beside the show: the show stays modified now, so a Close's Save
            finds it unsaved and the close is stopped (said in the hazard log). */
         if (m_doc->programmer()->venueCorrections()->hasUnsavedRewrites())
@@ -10642,9 +10662,18 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
             showViewNotice(tr("Older qlcconsole versions can't open this show: %1.").arg(newRootReason()),
                            QString(), nullptr);
         m_showRootNew = newRoot;
+        // The earlier save that was open is the show now.
+        if (!m_openedSave.isEmpty() && m_viewNoticeText != nullptr && m_viewNoticeText->text() == m_openedSaveSaid)
+            hideViewNotice();
+        m_openedSave.clear();
         if (!keptOther.isEmpty())
             showViewNotice(tr("Saved. The other computer's version is kept beside the show as %1.").arg(keptOther),
                            QString(), nullptr);
+        else if (!kept && !m_saveNotKeptSaid)
+            showViewNotice(tr("Saved. The save it replaced could not be put in File ▸ Earlier Saves: %1").arg(notKept),
+                           QString(), nullptr);
+        m_saveNotKeptSaid = !kept;
+        updateEarlierSavesMenu();
     }
 
     saved = true;
@@ -10662,18 +10691,9 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
                            "cues with no hold or arm.");
     /* A .qxw for QLC+ 4: what it will leave out, said once, after the save
        is done -- never in its way. Not for a show on the newer root: neither
-        // The earlier save that was open is the show now.
-        if (!m_openedSave.isEmpty() && m_viewNoticeText != nullptr && m_viewNoticeText->text() == m_openedSaveSaid)
-            hideViewNotice();
-        m_openedSave.clear();
        QLC+ 4 nor an older qlcconsole opens it at all (Q419 C). */
     const bool stock = !autosave && !newRoot && noticeStockLosses(fileName, ungated);
     if (!ungated.isEmpty())
-        else if (!kept && !m_saveNotKeptSaid)
-            showViewNotice(tr("Saved. The save it replaced could not be put in File ▸ Earlier Saves: %1").arg(notKept),
-                           QString(), nullptr);
-        m_saveNotKeptSaid = !kept;
-        updateEarlierSavesMenu();
     {
         if (!stock)
             showViewNotice(ungated, QString(), nullptr);
@@ -12270,26 +12290,6 @@ QFile::FileError App::loadShowFile(const QString &showFile, const QString &recov
     return error;
 }
 
-/*****************************************************************************
- * Status Bar
- *****************************************************************************/
-
-void App::updateVenueFooter()
-{
-    if (m_venueChip == nullptr)
-    {
-        return;
-    }
-    // Hidden with Venues off for the show (VenueChip::wanted()).
-    m_venueChip->setAlwaysShown(m_workspaceView != ClassicView);
-}
-
-void App::applyShowFeatures()
-{
-    ShowFeatures *sf = ShowFeatures::instance();
-    updateWorkspaceViewActions();       // Custom… is ticked while one is off
-    // The footer: the four optional chips, the venue chip and Show Review's.
-    applyFooterChips();
 QFile::FileError App::loadEarlierSave(const QString &path, const QString &show, bool offerLast)
 {
     QDateTime when;
@@ -12413,6 +12413,26 @@ void App::countEarlierSavesCues()
     }
 }
 
+/*****************************************************************************
+ * Status Bar
+ *****************************************************************************/
+
+void App::updateVenueFooter()
+{
+    if (m_venueChip == nullptr)
+    {
+        return;
+    }
+    // Hidden with Venues off for the show (VenueChip::wanted()).
+    m_venueChip->setAlwaysShown(m_workspaceView != ClassicView);
+}
+
+void App::applyShowFeatures()
+{
+    ShowFeatures *sf = ShowFeatures::instance();
+    updateWorkspaceViewActions();       // Custom… is ticked while one is off
+    // The footer: the four optional chips, the venue chip and Show Review's.
+    applyFooterChips();
     updateVenueFooter();
     if (m_venueAction != nullptr)
         m_venueAction->setVisible(sf->on(ShowFeatures::Venues));

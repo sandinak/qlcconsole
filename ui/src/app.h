@@ -1501,6 +1501,11 @@ private slots:
     void slotLookForOtherChanges();
 
 private:
+    /** Save As of a show with spotters on phones: a new version of it, whose
+     *  printed QR codes go on working (first, and Return's), or a new show */
+    enum SaveAsKind { NewVersion, NewShow, DontSaveAs };
+    SaveAsKind askVersionOrNewShow(const QString &name);
+
     enum ChangedChoice { SaveUnderNewName, ReplaceKeepingOther, DontSave };
     ChangedChoice askAboutChangedShow();
     /** What @a path held when last read or written here */
@@ -1636,11 +1641,6 @@ public:
     QFile::FileError loadShowFile(const QString &showFile, const QString &recover = QString());
 
 private:
-    /** What askAboutAutosave() asks about @a copy, said as it is: another
-     *  computer's, or without what was saved in the show since. True when
-     *  Recover is the safe answer: made here, or by nobody knows whom, from
-     *  the show as it is now. */
-    static bool recoveryQuestion(const RecoveryCopy &copy, const QString &showFile, const QString &kept,
     /** The rest of File ▸ Open and Open Recent, once what is open was saved
      *  or let go: clear it, load @a file, fill the pages */
     QFile::FileError replaceOpenShow(const QString &file, const QString &recover = QString());
@@ -1648,6 +1648,11 @@ private:
      *  show and a close asks. @a offerLast: the way back to the show's own
      *  file is offered (not when that one can't be read) */
     QFile::FileError loadEarlierSave(const QString &path, const QString &show, bool offerLast = true);
+    /** What askAboutAutosave() asks about @a copy, said as it is: another
+     *  computer's, or without what was saved in the show since. True when
+     *  Recover is the safe answer: made here, or by nobody knows whom, from
+     *  the show as it is now. */
+    static bool recoveryQuestion(const RecoveryCopy &copy, const QString &showFile, const QString &kept,
                                  QString *question, QString *detail);
     /** Ask, in the start-up window or a box; @a names are the buttons'
      *  object names, the last one Escape's. The index of the answer. */

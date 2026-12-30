@@ -27,9 +27,12 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPointer>
+#include <QPainter>
 #include <QProgressDialog>
+#include <QPushButton>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -787,11 +790,34 @@ static void step(const QString &what)
     fflush(stderr);
 }
 
-/* File ▸ Save As… to @p path, answering every question Yes (Save where
+/* QLC_AUTOSAVE_SHOTS: the question over the app, for a person to look at. */
+static void shootVersionOrNewShow(App *app, QMessageBox *box)
+{
+    const QString dir = qEnvironmentVariable("QLC_AUTOSAVE_SHOTS");
+    if (dir.isEmpty())
+        return;
+    QDir().mkpath(dir);
+    box->ensurePolished();
+    box->adjustSize();
+    QPixmap shot(app->size() * 2);
+    shot.setDevicePixelRatio(2);
+    app->render(&shot);
+    QPixmap over(box->size() * 2);
+    over.setDevicePixelRatio(2);
+    box->render(&over);
+    QPainter p(&shot);
+    p.drawPixmap(QPoint((app->width() - box->width()) / 2, 220), over);
+    p.end();
+    shot.save(dir + QStringLiteral("/save-as-version-or-new-show.png"));
+}
+
+/* File ▸ Save As… to @p path; a new version of the show or a new one by
+   @p kind (the button's name, "Return" or "Cancel"), every other question Yes (Save where
    there is one): the questions' words, in @p asked. A window it does not
    know, or one that stays up, is said and closed after 30 s: the test
    fails with what was there, never hangs. */
-static QFile::FileError saveAsTo(App *app, const QString &path, QStringList *asked)
+static QFile::FileError saveAsTo(App *app, const QString &path, QStringList *asked,
+                                 const QString &kind = QStringLiteral("NewShow"))
 {
     QTimer answer;
     answer.setInterval(30);
@@ -849,12 +875,29 @@ static QFile::FileError saveAsTo(App *app, const QString &path, QStringList *ask
             // Replacing a file is the dialog's own question, not this test's.
             fd->setOption(QFileDialog::DontConfirmOverwrite, true);
             fd->selectFile(path);
+            // Typed too: a file that isn't there yet, beside the one selected, is not selected.
+            if (QLineEdit *name = fd->findChild<QLineEdit *>(QStringLiteral("fileNameEdit")))
+                name->setText(path);
             static_cast<QDialog *>(fd)->accept();
         }
         else if (QMessageBox *box = qobject_cast<QMessageBox *>(w))
         {
             asked->append(box->text());
-            if (box->button(QMessageBox::Save) != nullptr)
+            if (box->objectName() == QLatin1String("VersionOrNewShow"))
+            {
+                asked->append(box->informativeText());
+                shootVersionOrNewShow(app, box);
+                // Return: the button it stands on.
+                QPushButton *picked = kind == QLatin1String("Return") ? box->defaultButton()
+                                      : kind == QLatin1String("Cancel")
+                                          ? qobject_cast<QPushButton *>(box->button(QMessageBox::Cancel))
+                                          : box->findChild<QPushButton *>(kind);
+                if (picked != nullptr)
+                    picked->click();
+                else
+                    asked->append(QStringLiteral("STUCK: no button %1").arg(kind));
+            }
+            else if (box->button(QMessageBox::Save) != nullptr)
                 box->button(QMessageBox::Save)->click();
             else if (box->button(QMessageBox::Yes) != nullptr)
                 box->button(QMessageBox::Yes)->click();
@@ -921,7 +964,7 @@ void ShowFiles_Test::saveAsOfAShowOnPhonesRenewsOnlyOnceWritten()
     QStringList asked;
     QVERIFY(saveAsTo(m_app, bad, &asked) != QFile::NoError);
     QVERIFY2(!asked.join(QLatin1Char('\n')).contains(QStringLiteral("STUCK")), qPrintable(asked.join('\n')));
-    QVERIFY2(asked.join(QLatin1Char('\n')).contains(QStringLiteral("new QR codes")), qPrintable(asked.join('\n')));
+    QVERIFY2(asked.join(QLatin1Char('\n')).contains(QStringLiteral("a new version of this show, or a new show?")), qPrintable(asked.join('\n')));
     step(QStringLiteral("phones: failed Save As done"));
     QCOMPARE(m_app->fileName(), original);
     QCOMPARE(k->spotterShowId(), show);
@@ -947,7 +990,7 @@ void ShowFiles_Test::saveAsOfAShowOnPhonesRenewsOnlyOnceWritten()
         asked.clear();
         QCOMPARE(saveAsTo(m_app, same, &asked), QFile::NoError);
         QVERIFY2(!asked.join(QLatin1Char('\n')).contains(QStringLiteral("STUCK")), qPrintable(asked.join('\n')));
-        QVERIFY2(!asked.join(QLatin1Char('\n')).contains(QStringLiteral("QR codes")),
+        QVERIFY2(!asked.join(QLatin1Char('\n')).contains(QStringLiteral("a new show")),
                  qPrintable(same + QStringLiteral(": ") + asked.join('\n')));
         QCOMPARE(k->spotterShowId(), show);
         QVERIFY(k->spotterTokenMatches(sl, token));
@@ -963,7 +1006,7 @@ void ShowFiles_Test::saveAsOfAShowOnPhonesRenewsOnlyOnceWritten()
     asked.clear();
     QCOMPARE(saveAsTo(m_app, copy, &asked), QFile::NoError);
     QVERIFY2(!asked.join(QLatin1Char('\n')).contains(QStringLiteral("STUCK")), qPrintable(asked.join('\n')));
-    QVERIFY2(asked.join(QLatin1Char('\n')).contains(QStringLiteral("new QR codes")), qPrintable(asked.join('\n')));
+    QVERIFY2(asked.join(QLatin1Char('\n')).contains(QStringLiteral("a new version of this show, or a new show?")), qPrintable(asked.join('\n')));
     QCOMPARE(m_app->fileName(), copy);
     const QString copyShow = k->spotterShowId(), copyToken = k->spotterToken(sl);
     QVERIFY(copyShow != show && copyToken != token);
@@ -1044,6 +1087,80 @@ void ShowFiles_Test::saveAsOfAShowOnPhonesRenewsOnlyOnceWritten()
     k = m_app->doc()->outputRuleKeeper();
     QCOMPARE(k->spotterShowId(), made);
     QVERIFY(!m_app->doc()->isModified());
+}
+
+/* The owner saves versions often ("Tour 0.4", "Tour 0.5"): Return keeps the
+   QR codes, so the cards already printed go on working. */
+void ShowFiles_Test::saveAsANewVersionKeepsThePrintedCards()
+{
+    QTemporaryDir base;
+    QVERIFY(base.isValid());
+    const QDir root(QFileInfo(base.path()).canonicalFilePath());
+    auto noPin = qScopeGuard([this]() { m_app->doc()->operateSettings()->setPin(QString()); });
+    const QString question = QStringLiteral("a new version of this show, or a new show?");
+    {
+        ModalCloser closer;
+        m_app->clearDocument();
+    }
+    Doc *doc = m_app->doc();
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+
+    // No phones: nothing to keep or renew, nothing asked.
+    QStringList asked;
+    QCOMPARE(saveAsTo(m_app, root.filePath(QStringLiteral("No phones.qlcc")), &asked), QFile::NoError);
+    QCOMPARE(saveAsTo(m_app, root.filePath(QStringLiteral("No phones 2.qlcc")), &asked), QFile::NoError);
+    QVERIFY2(!asked.join(QLatin1Char('\n')).contains(question), qPrintable(asked.join('\n')));
+
+    {
+        ModalCloser closer;
+        m_app->clearDocument();
+    }
+    QVERIFY(doc->operateSettings()->setPin(QStringLiteral("2468")));
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    const QString show = k->spotterShowId(), token = k->spotterToken(sl);
+
+    // Its first save, of a show with no name yet: it is no version of anything.
+    const QString first = root.filePath(QStringLiteral("Tour 0.4.qlcc"));
+    asked.clear();
+    QCOMPARE(saveAsTo(m_app, first, &asked), QFile::NoError);
+    QVERIFY2(!asked.join(QLatin1Char('\n')).contains(question), qPrintable(asked.join('\n')));
+    QCOMPARE(k->spotterShowId(), show);
+    const QByteArray before = fileBytes(first);
+    QVERIFY2(before.contains(token.toUtf8()), qPrintable(asked.join('\n')));
+
+    // Cancel: no file, and the show is the one it was.
+    const QString second = root.filePath(QStringLiteral("Tour 0.5.qlcc"));
+    doc->setModified();
+    asked.clear();
+    saveAsTo(m_app, second, &asked, QStringLiteral("Cancel"));
+    QVERIFY2(asked.contains(QStringLiteral("Is Tour 0.5 a new version of this show, or a new show?")),
+             qPrintable(asked.join('\n')));
+    QVERIFY(!QFile::exists(second));
+    QCOMPARE(m_app->fileName(), first);
+    QVERIFY(doc->isModified());
+
+    // Return: a new version. The same codes in the file and here, and nobody is let go.
+    asked.clear();
+    QCOMPARE(saveAsTo(m_app, second, &asked, QStringLiteral("Return")), QFile::NoError);
+    QVERIFY2(asked.join(QLatin1Char('\n')).contains(question), qPrintable(asked.join('\n')));
+    QVERIFY2(!asked.join(QLatin1Char('\n')).contains(QStringLiteral("STUCK")), qPrintable(asked.join('\n')));
+    QCOMPARE(m_app->fileName(), second);
+    QCOMPARE(k->spotterShowId(), show);
+    QVERIFY(k->spotterTokenMatches(sl, token));
+    QVERIFY(fileBytes(second).contains(QStringLiteral("Show=\"%1\"").arg(show).toUtf8()));
+    QVERIFY(fileBytes(second).contains(token.toUtf8()));
+    QCOMPARE(fileBytes(first), before);
+    QVERIFY(!doc->isModified());
+
+    // A new show: its own.
+    asked.clear();
+    QCOMPARE(saveAsTo(m_app, root.filePath(QStringLiteral("School play.qlcc")), &asked, QStringLiteral("NewShow")),
+             QFile::NoError);
+    QVERIFY(k->spotterShowId() != show && k->spotterToken(sl) != token);
+    QVERIFY(!fileBytes(root.filePath(QStringLiteral("School play.qlcc"))).contains(token.toUtf8()));
 }
 
 /* File ▸ Collect for Transfer… into @p parent, answering its questions
