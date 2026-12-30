@@ -107,7 +107,7 @@ void McpServer::setServerName(const QString &name)
 bool McpServer::shouldListen() const
 {
     const AiSettings s = AiSettings::load();
-    return s.enabled && s.mcpEnabled && m_doc->mode() == Doc::Design;
+    return s.mcpEnabled && m_doc->mode() == Doc::Design;
 }
 
 bool McpServer::isListening() const
@@ -127,22 +127,31 @@ int McpServer::connectionCount() const
 QString McpServer::statusText() const
 {
     const AiSettings s = AiSettings::load();
-    if (!s.enabled || !s.mcpEnabled)
+    if (!s.mcpEnabled)
         return tr("Off: no AI tool outside qlcconsole can reach the show.");
     if (m_doc->mode() == Doc::Operate)
         return tr("Closed while in Operate mode; it opens again in Design.");
     if (!m_problem.isEmpty())
         return m_problem;
     if (isListening())
-        return tr("Listening on this computer only (%n client(s) connected).", "", connectionCount());
+    {
+        const int n = connectionCount();
+        return n == 0 ? tr("Ready. No AI tool is connected yet.")
+             : n == 1 ? tr("Ready. 1 AI tool is connected.")
+                      : tr("Ready. %1 AI tools are connected.").arg(n);
+    }
     return tr("Not listening.");
+}
+
+QString McpServer::clientPath()
+{
+    const QString path = QCoreApplication::applicationFilePath();
+    return path.isEmpty() ? QStringLiteral("qlcconsole") : path;
 }
 
 QString McpServer::clientCommand()
 {
-    QString path = QCoreApplication::applicationFilePath();
-    if (path.isEmpty())
-        path = QStringLiteral("qlcconsole");
+    QString path = clientPath();
     if (path.contains(QLatin1Char(' ')))
         path = QLatin1Char('"') + path + QLatin1Char('"');
     return path + QStringLiteral(" --mcp");
@@ -358,7 +367,7 @@ QJsonObject McpServer::handle(const QJsonObject &message)
     if (m_doc->mode() == Doc::Operate)
         return rpcError(id, -32000, AiAssist::tr("AI Assist is unavailable in Operate mode"));
     const AiSettings settings = AiSettings::load();
-    if (!settings.enabled || !settings.mcpEnabled)
+    if (!settings.mcpEnabled)
         return rpcError(id, -32000, tr("qlcconsole's MCP server is off (Settings ▸ AI Assist)"));
 
     const QJsonObject params = message.value(QStringLiteral("params")).toObject();

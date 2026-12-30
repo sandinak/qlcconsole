@@ -209,6 +209,13 @@ bool AiAssist::isAvailable() const
     return m_settings.enabled && !m_operate;
 }
 
+bool AiAssist::canApply() const
+{
+    if (m_operate || m_doc->mode() == Doc::Operate)
+        return false;
+    return m_external ? m_settings.mcpEnabled && m_settings.mcpChanges : m_settings.enabled;
+}
+
 bool AiAssist::isAssistantLine(const QString &line)
 {
     const QString t = line.trimmed();
@@ -236,6 +243,9 @@ void AiAssist::settingsChanged()
         // Off: nothing kept, nothing sent.
         abortAll();
     }
+    // An outside tool's changes go when it may no longer propose any.
+    if (m_external && !canApply())
+        discard();
     emit availabilityChanged();
 }
 
@@ -262,7 +272,14 @@ void AiAssist::checkSetup()
             setSetup(AiSetup::Unknown);
         return;
     }
-    if (m_settings.sendsOffMachine() || !checkGuard("checkSetup"))
+    if (m_settings.sendsOffMachine())
+    {
+        // Never asked unbidden; a blank model name is known without asking.
+        setSetup(m_settings.model.isEmpty() ? AiSetup::ModelMissing
+                 : m_setup == AiSetup::ModelMissing && m_models.isEmpty() ? AiSetup::Unknown : m_setup);
+        return;
+    }
+    if (!checkGuard("checkSetup"))
         return;
     std::shared_ptr<AiProvider> p(
         AiProvider::create(m_settings, m_settings.provider == QLatin1String("ollama")
@@ -442,6 +459,12 @@ bool AiAssist::ask(const QString &question, const ShowTreeCommand::Context &sele
     }
     if (m_setup == AiSetup::NoKey)
         setSetup(AiSetup::Unknown);
+    if (m_settings.model.isEmpty())
+    {
+        // Never sent: "model is required" is all a server says to it.
+        setSetup(AiSetup::ModelMissing);
+        return refuse(tr("No model is chosen for AI Assist (Settings ▸ AI Assist)"));
+    }
     m_provider = AiProvider::create(m_settings, key);
     m_selection = selection;
     m_system = systemPrompt(selection);
@@ -787,8 +810,9 @@ bool AiAssist::apply(const QList<int> &included, OperationRegistry *registry, Sh
     // would say so if one did).
     if (m_operate || m_doc->mode() == Doc::Operate)
         return refuse(tr("AI Assist is unavailable in Operate mode"));
-    if (!m_settings.enabled)
-        return refuse(tr("AI Assist is off (Settings ▸ AI Assist)"));
+    if (!canApply())
+        return refuse(m_external ? tr("Changes over MCP are off (Settings ▸ AI Assist)")
+                                 : tr("AI Assist is off (Settings ▸ AI Assist)"));
     if (!checkGuard("apply"))
         return refuse(tr("AI Assist is unavailable in Operate mode"));
 
@@ -854,7 +878,7 @@ int AiAssist::proposeExternal(const QString &name, const QJsonObject &args, cons
         return 0;
     };
     m_settings = AiSettings::load();
-    if (!m_settings.enabled || !m_settings.mcpEnabled || !m_settings.mcpChanges)
+    if (!m_settings.mcpEnabled || !m_settings.mcpChanges)
         return refuse(tr("Changes over MCP are off (Settings ▸ AI Assist)"));
     if (m_operate || m_doc->mode() == Doc::Operate)
         return refuse(tr("AI Assist is unavailable in Operate mode"));
@@ -1024,8 +1048,9 @@ void AiAssist::abortAll()
     m_nam = nullptr;
     m_provider.reset();
     m_messages.clear();
-    // A proposal never outlives Design (nor AI Assist being on).
-    discard();
+    // A proposal never outlives Design, nor what proposed it being on.
+    if (!canApply())
+        discard();
     m_commander.reset();
     if (wasBusy)
     {

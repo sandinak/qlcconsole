@@ -74,6 +74,9 @@ private:
      *  it there? Asked without a press of the button. */
     void testQuietly();
 
+    /** What each switch turns on: hidden while it is off. */
+    QWidget *m_assistBox;
+    QWidget *m_mcpBox;
     QCheckBox *m_enabled;
     QComboBox *m_provider;
     QLineEdit *m_endpoint;
@@ -93,6 +96,8 @@ private:
     QCheckBox *m_mcp;
     QCheckBox *m_mcpChanges;
     QLabel *m_mcpNote;
+    /** The link of its text last copied ("copied" there until another). */
+    QString m_mcpCopied;
     QString m_lastProvider;
     bool m_keyEdited = false;
 };

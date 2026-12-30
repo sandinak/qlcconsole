@@ -41,7 +41,7 @@
  * them against the show that is open.
  *
  * - Off by default: Settings ▸ AI Assist ▸ "Let AI tools on this computer
- *   use the show" (AiSettings::mcpEnabled), with AI Assist on.
+ *   use the show" (AiSettings::mcpEnabled), AI Assist on or off.
  * - This computer only: a local socket (QLocalServer; a named pipe on
  *   Windows), never a network port, readable by this user only. Clients
  *   reach it through `qlcconsole --mcp` (McpBridge), the stdio command an
@@ -99,6 +99,8 @@ public:
 
     /** What an MCP client is set up with: the stdio command. */
     static QString clientCommand();
+    /** That command without its argument and quotes, for a config file. */
+    static QString clientPath();
 
 public slots:
     /** Start or stop to match the settings and the mode. */
