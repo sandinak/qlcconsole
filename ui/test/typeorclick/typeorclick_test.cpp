@@ -1084,6 +1084,40 @@ void TypeOrClick_Test::theTreeAndTheLineShareTheKeyboard()
     m_doc->setMode(Doc::Design);
 }
 
+void TypeOrClick_Test::leftInTheLineStaysInTheCue()
+{
+    QLineEdit *command = m_view->commandLine();
+    QTreeWidget *tree = m_view->tree();
+    m_view->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_view));
+    select({ "1.0.2" });
+    QTreeWidgetItem *row = tree->currentItem();
+    QVERIFY(row->childCount() > 0);
+    row->setExpanded(true);
+    command->setFocus();
+    // From a layer to its cue, which folds, and there it stays: its look too.
+    QTest::keyClick(command, Qt::Key_Down);
+    QCOMPARE(tree->currentItem()->parent(), row);
+    QTest::keyClick(command, Qt::Key_Left);
+    QCOMPARE(tree->currentItem(), row);
+    QVERIFY(row->isExpanded());
+    for (int i = 0; i < 3; ++i)
+    {
+        QTest::keyClick(command, Qt::Key_Left);
+        QVERIFY(!row->isExpanded());
+        QCOMPARE(m_view->currentCueId(), cue("1.0.2"));
+        QCOMPARE(m_st->previewedCue(), cue("1.0.2"));
+    }
+    QTest::keyClick(command, Qt::Key_Right);
+    QVERIFY(row->isExpanded());
+    // In the tree it goes on up, as in any tree.
+    tree->setFocus();
+    QTest::keyClick(tree, Qt::Key_Left);
+    QTest::keyClick(tree, Qt::Key_Left);
+    QVERIFY(!row->isExpanded());
+    QCOMPARE(tree->currentItem(), row->parent());
+}
+
 void TypeOrClick_Test::buildsListAndItsLineShareTheKeyboard()
 {
     for (const char *name : { "Wash", "Wash 2", "Wash 3" })

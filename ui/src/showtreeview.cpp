@@ -2563,6 +2563,16 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_terminal->addBesideLine(m_keys->modeLabel());
         // One keyboard for the line and the tree: ↑ ↓ are the tree's here too.
         m_keys->setList([this]() -> QAbstractItemView * { return m_tree; });
+        // ← folds a cue and stops there. On to its song it took the cue's look
+        // off the rig views, with nobody asking ("it moved out of the cue ..
+        // that's weird": the owner, 2026-12-30). In the tree it does go up.
+        m_keys->setFold([this]() {
+            QTreeWidgetItem *row = m_tree->currentItem();
+            if (row == nullptr || row->data(0, KindRole).toInt() != CueNode)
+                return false;
+            row->setExpanded(false);
+            return true;
+        });
         connect(m_keys, &CommandKeys::listMoved, this, &ShowTreeView::sayTreeRow);
         connect(m_keys, &CommandKeys::clearAsked, this, &ShowTreeView::clearCommandOutput);
         connect(m_keys, &CommandKeys::said, this, [this](const QString &text) {

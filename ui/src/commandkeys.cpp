@@ -442,6 +442,8 @@ bool CommandKeys::toList(QKeyEvent *ev)
             return false;
     }
     viForget();
+    if (ev->key() == Qt::Key_Left && m_fold && m_fold())
+        return true;
     if (QAbstractItemView *list = m_list())
     {
         handOn(ev, list);
