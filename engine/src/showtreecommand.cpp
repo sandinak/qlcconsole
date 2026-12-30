@@ -28,6 +28,7 @@
 #include "colourmatch.h"
 #include "fadeshape.h"
 #include "fixturegroup.h"
+#include "selectionshape.h"
 #include "function.h"
 #include "fixturerest.h"
 #include "fixture.h"
@@ -1988,7 +1989,30 @@ ShowTreeCommand::Result ShowTreeCommand::run(const QString &line, const Context 
         const Asked was = m_asked;
         const QString word = line.trimmed().toLower();
         m_asked = Asked();
+        int choice = 0;
+        for (int i = 0; i < was.choices.count(); ++i)
+            if (word == QString::number(i + 1) || word == was.choices.at(i).toLower())
+                choice = i + 1;
+        if (choice > 0)
+        {
+            m_choice = choice;
+            Result res = run(was.line, was.context);
+            m_choice = 0;
+            res.answer = true;
+            return res;
+        }
         const bool yes = word == QLatin1String("y") || word == QLatin1String("yes");
+        if (yes && !was.choices.isEmpty())
+        {
+            // Which one? isn't yes or no.
+            m_asked = was;
+            Result res;
+            res.context = context;
+            res.message = res.question = was.question;
+            res.choices = was.choices;
+            res.keepSelection = res.answer = true;
+            return res;
+        }
         if (yes || word == QLatin1String("n") || word == QLatin1String("no"))
         {
             Result res;
@@ -2032,6 +2056,7 @@ ShowTreeCommand::Result ShowTreeCommand::run(const QString &line, const Context 
         m_asked.context = context;
         m_asked.question = res.question;
         m_asked.either = res.either;
+        m_asked.choices = res.choices;
         return res;
     }
     // Which failures are the grammar's ("Don't know “x”", "Expected an
@@ -2250,6 +2275,24 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         res.ok = res.message.isEmpty();
         if (res.ok)
             res.message = tr("✓ replay");
+        res.keepSelection = true;
+        return res;
+    }
+    if (w0 == QLatin1String("deselect") || w0 == QLatin1String("unpick"))
+    {
+        // The lights picked on the plot or in a rig view, let go by the view.
+        r.word();
+        if (buildMode)
+            res.message = tr("“%1” is Show Tree only: it lets go of the lights picked.").arg(w0);
+        else if (!r.atEnd())
+            res.message = tr("%1 -- then nothing more").arg(w0);
+        else if (context.lights.isEmpty())
+            res.message = tr("No lights are picked on the plot or in the Rig Overview.");
+        else
+        {
+            res.ok = res.letGo = true;
+            res.message = tr("✓ let go of %1").arg(SelectionShape::resolve(m_doc, context.lights).words(m_doc));
+        }
         res.keepSelection = true;
         return res;
     }
@@ -4977,9 +5020,37 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         if (r.atEnd() && !cueWord)
         {
             refs = selectedLayers(ctx);
-            if (!layerWord && !refs.isEmpty())
+            if (!ctx.lights.isEmpty())
+            {
+                // Lights picked: their layer, or the cue it is in?
+                refs.clear();
+                Target on;
+                for (quint32 id : selectedCues(ctx))
+                    if (const quint32 l = layerOnLights(ctx.lights, id, &on); l != invalidId())
+                        refs << qMakePair(id, l);
+                const QString lights = refs.isEmpty() ? SelectionShape::resolve(m_doc, ctx.lights).words(m_doc)
+                                                      : lightsWords(on);
+                const QString from = cuesText(selectedCues(ctx));
+                if (layerWord && refs.isEmpty())
+                    error = tr("There is no layer on %1 in %2.").arg(lights, from);
+                else if (refs.isEmpty())
+                {
+                    if (askFirst(tr("%1 has no layer on %2. Delete all of %1?").arg(from, lights), unasked, &res))
+                        error = res.question;
+                }
+                else if (!layerWord && m_choice == 0)
+                {
+                    res.question = tr("Delete %1, or only its layer on %2?").arg(from, lights);
+                    res.choices = QStringList { selectedCues(ctx).count() == 1 && !m_st->isLook(ctx.cue) ? tr("cue %1").arg(from) : from,
+                                                tr("the layer") };
+                    error = res.question;
+                }
+                else if (!layerWord && m_choice == 1)
+                    refs.clear();
+            }
+            else if (!layerWord && !refs.isEmpty())
                 cues = ctx.cues;        // cues and layers selected together: both
-            if (refs.isEmpty() && layerWord)
+            if (refs.isEmpty() && layerWord && ctx.lights.isEmpty())
                 error = tr("Select a layer first (or: delete layer <groups>).");
         }
         else if (!r.atEnd() && !cueWord && (layerWord || (!r.peek().at(0).isDigit()
@@ -6558,6 +6629,43 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             m_st->setLayerRelease(ref.first, ref.second, on);
         res.keepSelection = true;
     }
+    else if (!ctx.lights.isEmpty() && !buildMode && w0 == QLatin1String("release")
+             && QStringList({ "on", "off", "" }).contains(r.src.mid(r.i + 7).trimmed().toLower()))
+    {
+        // Lights picked on the plot or in a rig view: release (or off) on
+        // their layer.
+        r.word();
+        const bool on = r.word().toLower() != QLatin1String("off");
+        Target t;
+        error = inCues([&]() -> QString {
+            t = targetOfLights(ctx.lights, ctx, &res);
+            if (!res.question.isEmpty())
+                return res.question;
+            m_st->setTargetRelease(ctx.cue, t, on);
+            return QString();
+        });
+        res.message = tr("%1 on %2").arg(r.src, lightsWords(t));
+        res.asGroup.clear();
+        res.keepSelection = true;
+    }
+    else if (!ctx.lights.isEmpty() && !buildMode && (!attributeKey(w0).isEmpty() || isBareLevel(w0))
+             && !startsWithTarget(r.src))
+    {
+        // `colour Blue`, `dimmer 45`… with lights picked there: on them in
+        // the selected cue, as one layer (showtreecommandlights.cpp).
+        Target t;
+        error = inCues([&]() -> QString {
+            t = targetOfLights(ctx.lights, ctx, &res);
+            if (!res.question.isEmpty())
+                return res.question;
+            const quint32 lid = layerOn(t);
+            return lid == invalidId() ? tr("Couldn't make a layer on %1.").arg(lightsWords(t)) : assigns({ lid });
+        });
+        const QString more = res.message.startsWith(r.src) ? res.message.mid(r.src.length())
+                             : res.message.isEmpty() ? QString() : QStringLiteral(" — ") + res.message;
+        res.message = tr("%1 on %2").arg(r.src, lightsWords(t)) + more;
+        res.keepSelection = true;
+    }
     else if (isBareLevel(w0) && !isLevelStep(w0) && !buildMode && ctx.layers.isEmpty() && !startsWithTarget(r.src))
     {
         error = tr("Say which lights: Towers %1.").arg(w0);
@@ -6800,7 +6908,15 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             r.word();
         error = inCues([&]() -> QString {
             QString error;
-            const QList<Target> ts = targets();
+            QList<Target> ts = targets();
+            if (r.peek().toLower() != QLatin1String("in") && namedAsGroup(&ts, ctx, &res))
+            {
+                // Lights named one by one, and just a group's: said so.
+                if (!res.question.isEmpty())
+                    return res.question;
+                res.message = r.atEnd() ? lightsWords(ts.first())
+                                        : tr("%1 on %2").arg(r.src.mid(r.i).trimmed(), lightsWords(ts.first()));
+            }
             if (ts.isEmpty())
             {
                 const Word *known = word(r.peek());

@@ -52,6 +52,9 @@ public:
 
     /** The names from the top down; none: the top of the tree. */
     void setPath(const QStringList &names);
+    /** Lights picked on the plot or in the Rig Overview, after the place the
+     *  line is in ("1.2.1 · USTs>"); empty: none. */
+    void setLights(const QString &words);
     /** "/Fall/Set 1/Thriller", however short it is drawn. */
     QString path() const;
     const QStringList &names() const { return m_names; }
@@ -65,8 +68,10 @@ protected:
 private:
     /** The path as it fits. */
     void fit();
+    void describe();
 
     QStringList m_names;
+    QString m_lights;
     bool m_whole = false;
 };
 

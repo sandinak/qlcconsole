@@ -470,7 +470,15 @@ void CommandTerminal::ran(const QString &typed)
 void CommandTerminal::settle()
 {
     if (m_answering && !m_message->text().isEmpty())
-        add({ Entry::Answer, m_message->text(), QString(), m_message->isError() });
+    {
+        // What it offers is for now: 1 for Cyc, or just the lights.
+        static const QRegularExpression offer(QStringLiteral("(\\s*·)?\\s*<a href=\"lights:[^>]*>.*?</a>")),
+            answer(QStringLiteral("<a href=\"choice:[^>]*>(.*?)</a>"));
+        QString said = m_message->text();
+        if (said.contains(offer) || said.contains(answer))
+            said = QStringLiteral("<span>%1</span>").arg(said.remove(offer).replace(answer, QStringLiteral("\\1")));
+        add({ Entry::Answer, said, QString(), m_message->isError() });
+    }
     m_answering = false;
     m_message->clear();
 }

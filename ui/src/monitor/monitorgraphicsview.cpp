@@ -70,6 +70,7 @@
 #include "blockingview.h"
 #include "selectionmenu.h"
 #include "programmingmanager.h"
+#include "showtreeview.h"
 #include "contextmenus.h"
 #include "rigmenus.h"
 #include "focusmenu.h"
@@ -5710,6 +5711,12 @@ void MonitorGraphicsView::keyPressEvent(QKeyEvent *event)
     }
     if (event->key() == Qt::Key_Shift && (QGuiApplication::mouseButtons() & Qt::LeftButton))
         updateDragBorders();
+    // A letter with lights picked starts a line about them.
+    if (ShowTreeView *tree = ShowTreeView::instance(); tree != nullptr && tree->takeLetter(event))
+    {
+        event->accept();
+        return;
+    }
     QGraphicsView::keyPressEvent(event);
 }
 

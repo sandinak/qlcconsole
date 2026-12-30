@@ -104,6 +104,12 @@ QList<ShowTreeCommand::Word> ShowTreeCommand::pageWords()
         "Plays the selected cue, layer or hit again on stage, from the look before it, with its fades and "
         "effects. For editing: in Operate, GO plays the cues.",
         { "replay" }, { "fade" });
+    add("deselect", "navigate", "deselect | unpick",
+        "Lets go of the lights picked on the plot or in the Rig Overview, which the prompt shows after the cue "
+        "(1.2.1 · USTs). With them picked, a line that starts with a look (colour Blue, full) is about those lights "
+        "in that cue. Esc in an empty line lets go of them too.",
+        { "deselect" }, { "colour", "cd" });
+    t.last().aliases << QStringLiteral("unpick");
     return t;
 }
 

@@ -296,6 +296,11 @@ public:
 
     /** Select the tree row of node @a id (a layer: in cue @a cueId). */
     bool selectNode(quint32 id, quint32 cueId = ShowTree::invalidId());
+    /** A key pressed on the plot or in the Rig Overview, with lights picked
+     *  there: a letter goes in the command line, which takes the keyboard, as
+     *  from the tree. True: taken. Never in Operate, where it may be a hit's
+     *  key, in Focus Mode, or while another tab is in front. */
+    bool takeLetter(QKeyEvent *ev);
     /** Select palette @a paletteId in the Library (the unsaved-changes list's jump). */
     void showPalette(quint32 paletteId) { openLibrary(); selectLibraryPalette(paletteId); }
     NodeKind currentKind() const;
@@ -2142,6 +2147,26 @@ private:
     /** The part of commandContext() that says where the line is. */
     ShowTreeCommand::Context placeContext() const;
     void updatePrompt();
+    // Lights picked on the plot or in the Rig Overview (showtreelights.cpp)
+    void setupPickedLights();
+    /** Those the line is about, in Design; none: it is about what is selected. */
+    QList<quint32> pickedLights() const;
+    /** In the prompt, after the cue; a layer's row gives way to its cue's. */
+    void showPickedLights();
+    /** Esc, `deselect`. False: none were picked. */
+    bool letGoOfLights();
+    /** @a r put lights on a group's layer: said, with the way to have it
+     *  otherwise. */
+    QString asGroupWords(const QString &line, const ShowTreeCommand::Context &ctx, const ShowTreeCommand::Result &r);
+    void useJustTheLights();
+    quint64 lastStep() const;
+    /** A question that has more answers than y and n. */
+    static QString choiceWords(const ShowTreeCommand::Result &r);
+    QString m_lightsNamed;              //!< the lights in the prompt, as it says them
+    bool m_saidAsGroup = false;         //!< all of it said once
+    QString m_asGroupLine;
+    ShowTreeCommand::Context m_asGroupContext;
+    quint64 m_asGroupStep = 0;
     QLabel *m_commandMsg = nullptr;
     /** A command error stands until the next selection, command or this timer (F12). */
     bool m_commandMsgError = false;

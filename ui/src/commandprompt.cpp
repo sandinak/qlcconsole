@@ -41,12 +41,34 @@ void CommandPrompt::setPath(const QStringList &names)
     if (names == m_names && !text().isEmpty())
         return;
     m_names = names;
-    const QString where = names.isEmpty() ? tr("the top of the tree: nothing is selected") : path();
+    describe();
+    fit();
+}
+
+void CommandPrompt::setLights(const QString &words)
+{
+    if (words == m_lights)
+        return;
+    m_lights = words;
+    describe();
+    fit();
+}
+
+void CommandPrompt::describe()
+{
+    const QString where = m_names.isEmpty() ? tr("the top of the tree: nothing is selected") : path();
+    if (!m_lights.isEmpty())
+    {
+        setToolTip(tr("Where the command line is: %1\n\n%2: picked on the plot or in the Rig Overview. A line that starts with "
+                      "a look, like colour Blue or full, is about them in this cue. Esc lets go of them, and so does "
+                      "deselect.").arg(where, m_lights));
+        setAccessibleName(tr("The command line is in %1, with %2 picked").arg(where, m_lights));
+        return;
+    }
     setToolTip(tr("Where the command line is: %1\n\nIt is what is selected in the tree: a click moves it, down to a cue "
                   "and its layer. cd goes to a production, a cue list, a song or a layer by its name and to a cue by "
                   "its number, cd .. one up; ls lists what is there. In a song, cue 3 is that song's.").arg(where));
     setAccessibleName(tr("The command line is in %1").arg(where));
-    fit();
 }
 
 QString CommandPrompt::path() const
@@ -64,7 +86,10 @@ void CommandPrompt::fit()
 {
     const QFontMetrics fm(font());
     const int most = parentWidget()->width() * kMostPercent / 100;
-    const QString end = QStringLiteral(">");
+    // The lights keep at least half of it: they are what the line acts on.
+    const QString end = (m_lights.isEmpty() ? QString()
+                                            : QStringLiteral(" · ") + fm.elidedText(m_lights, Qt::ElideRight, most / 2))
+                        + QLatin1Char('>');
     QString shown = (m_whole || m_names.isEmpty() ? path() : m_names.last()) + end;
     // …/Set 1/Thriller, then …/Thriller, then the front of the song's name.
     for (int from = 1; m_whole && from < m_names.count() && fm.horizontalAdvance(shown) > most; ++from)

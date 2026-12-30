@@ -196,6 +196,14 @@ public:
         /** Nothing in a production is selected: @a production is only the one
          *  there is, and the line is at the top of the tree. */
         bool top = false;
+        /** Lights picked away from the tree (the plot, a rig view), which the
+         *  prompt names after the cue ("1.2.1 · USTs>"): a line that starts
+         *  with an attribute, `release` and a bare `delete` are about them in
+         *  the selected cue, as one layer. No layer is selected with them. */
+        QList<quint32> lights;
+        /** Lights picked, or named one by one, stay just those lights where
+         *  they are all of a group's too (Result::asGroup). */
+        bool justLights = false;
         /** While a line runs: where it was typed (dirOf()), whatever the
          *  line itself has selected since. */
         Dir typedIn;
@@ -215,6 +223,8 @@ public:
         quint32 layer = 0xFFFFFFFF;
         /** It acted on the layers selected: leave the selection as it is. */
         bool keepSelection = false;
+        /** `deselect`: the lights picked are let go. */
+        bool letGo = false;
         /** `cd`: select the rows of @a context: its layers, else its cues,
          *  else its song, its list, its production (none: nothing selected). */
         bool wentTo = false;
@@ -248,9 +258,18 @@ public:
         /** With question: `n` does something too (the copies take point
          *  numbers); leaveIt() is what leaves everything as it was. */
         bool either = false;
+        /** The question isn't yes or no: what it takes, each by its words or
+         *  its number from 1 (`n` leaves it). */
+        QStringList choices;
         /** The line only answered the question before it (y, n): not a line
          *  to recall. */
         bool answer = false;
+        /** Lights picked or named one by one that are just a group's went on
+         *  the cue as that group, so what the group gets later follows: its
+         *  name, and how many lights. Context::justLights does it the other
+         *  way. Empty: they didn't. */
+        QString asGroup;
+        int asGroupLights = 0;
         /** The line's word is hidden at the show's level (the UI's gate):
          *  the registry key. The message says so; nothing ran. */
         QString levelKey;
@@ -268,6 +287,8 @@ public:
     Result run(const QString &line, const Context &context);
     /** A line asked its question (Result::question) and has no answer yet. */
     bool isAsking() const { return !m_asked.line.isEmpty(); }
+    /** How many answers it takes by number, from 1; 0: y or n. */
+    int choices() const { return int(m_asked.choices.count()); }
     /** The question goes: the line it was about is not run. */
     void dropQuestion() { m_asked = Asked(); }
     /** What it asks, "Delete cue 1.0.5?"; empty: nothing. */
@@ -1113,8 +1134,29 @@ private:
         Context context;
         QString question;
         bool either = false;
+        QStringList choices;
     };
     Asked m_asked;
+    /** What a choice picked, while its line runs (0: none). */
+    int m_choice = 0;
+
+    // Lights, not a name, as one layer's (showtreecommandlights.cpp).
+    /** The layer @a lights are: a group, where they are just what it holds;
+     *  groups and the lights left over; or just lights. A layer the cue has on
+     *  just these comes first. Two groups of just these: as answered before,
+     *  else @a res has the question and the target is empty. */
+    ShowTree::Target targetOfLights(const QList<quint32> &lights, const Context &context, Result *res);
+    /** Fixtures named one by one that are together just a group's: one layer
+     *  on it, not one each. False: they aren't, or the cue has those layers
+     *  already. */
+    bool namedAsGroup(QList<ShowTree::Target> *targets, const Context &context, Result *res);
+    /** The cue's own layer on just @a lights (invalid: none). */
+    quint32 layerOnLights(const QList<quint32> &lights, quint32 cue, ShowTree::Target *target = nullptr) const;
+    /** @a target in the prompt's words: "USTs", "Towers + 2 lights". */
+    QString lightsWords(const ShowTree::Target &target) const;
+    /** Which of several groups of the same lights it is, till the app quits:
+     *  their lights, and the one that was picked. */
+    QHash<QString, quint32> m_groupMeant;
     /** Where the last `cd` or `song` left from: `cd -` goes back there. */
     Dir m_dirBefore;
     bool m_hasDirBefore = false;

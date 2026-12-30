@@ -470,6 +470,9 @@ protected:
     void dropEvent(QDropEvent *) override;
     void contextMenuEvent(QContextMenuEvent *) override;
     void leaveEvent(QEvent *) override;
+    /** The whole rig: Esc lets go of the lights picked, and a letter starts a
+     *  line about them in the Show Tree. */
+    void keyPressEvent(QKeyEvent *) override;
 
 private:
     QPointF project(const QVector3D &w) const;      ///< world → in-plane (a,b) metres

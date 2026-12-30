@@ -3137,6 +3137,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `convert` · `convert apply` | **Convert to Tracking**: what would change, in the help pane; then do it |
 | `tidy` | **Tidy Repeats** on the selected list: it plays as before |
 | `replay` | **Replay** of the selected cue, layer or hit |
+| `deselect` | Lets go of [lights picked on the plot](#lights-picked-on-the-plot) or in the Rig Overview (also `unpick`, or **Esc**) |
 | `palette colour "Amber 2" #ffb000` · `palette dimmer "Half" 50 in "Levels"` | A **new palette** of that type (colour, dimmer, position, aim, beam, gobo, zoom, shutter, effect), valued and filed if you say so; it opens in the Look Editor |
 | `palette Amber rename "Amber 3"` · `move "01-Song"` · `move none` · `dup` · `edit` | Rename, file in a folder (or none), duplicate, open in the Look Editor |
 | `palette Amber delete` · `delete anyway` | Delete: refused while something uses it (it says what), unless `anyway` — then every use is cleared with it (Undo puts them back) |
@@ -3244,6 +3245,39 @@ parts asks which: `cue 2.9`). Tab lists the song's own cues first.
 A whole path too long for the prompt is shortened from the front
 (`…/1.0.2>`) so that the line keeps its room. `set` is another word: it makes a
 **fixture group** (`set "Towers" SL SR`), never a place.
+
+### Lights picked on the plot
+
+Click or lasso lights on the Lighting Studio's plot or in the Rig Overview, and
+the prompt says them after the cue:
+
+```
+1.2.1 · USTs> colour Blue
+```
+
+- **A line that starts with a look is about those lights** in that cue, as one
+  layer: `colour Blue`, `full`, `+10`, `effect Sinelon`, and `release`. Any other
+  line is about the cue, as always: `fade 3`, `name Verse`, `Towers colour Red`.
+- **The cue stays selected**, so the next look goes on them too. Go to another
+  cue and the lights come along. A layer you had selected gives way to its cue.
+- **Lights that are all of a group's** go on the cue as that group, so what you
+  change in the group later follows. The line says so the first time, with **Use
+  just the 6 lights** to click if that isn't what you meant. A cue that has a
+  layer on them already keeps that one.
+- **Two groups with the same lights:** it asks which one, and remembers it until
+  you quit.
+- `delete` asks too: the cue, or only its layer on those lights. `delete layer`
+  and `delete cue` don't ask.
+- **Type where you are.** With the lights picked, a letter on the plot or in the
+  Rig Overview starts the line, while the Show Tree is in front in its window.
+- **Letting go:** **Esc** (in the line, the tree, the plot or the Rig Overview),
+  `deselect`, or a click on an empty part of the plot. Picking a layer in the
+  tree does it as well.
+
+It is the same when you type a group light by light: `LM70 1, LM70 2, …` with
+every light of **USTs** in it makes one layer on USTs, not one for each.
+
+Only while you design: in **Operate** the prompt says the cue alone.
 
 ### Several cues at once
 

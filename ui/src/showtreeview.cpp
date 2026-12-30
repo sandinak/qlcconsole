@@ -149,6 +149,7 @@
 #include "commandkeys.h"
 #include "commandmessage.h"
 #include "commandterminal.h"
+#include "commandprompt.h"
 #include "keyboardframe.h"
 #include "contextmenus.h"
 #include "rigmenus.h"
@@ -4387,6 +4388,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
 
     setupCommandClicks();
     setupTerminal();
+    setupPickedLights();
     mirrorFormTips(m_listForm);
     mirrorFormTips(m_cueForm);
     reload();
@@ -6178,7 +6180,10 @@ void ShowTreeView::updatePrompt()
     const int at = int(names.count()) - (dir.layers.isEmpty() ? 1 : 2);
     if (cue != nullptr && at >= 0 && !title.at(at).contains(cue->name))
         title[at] += QLatin1Char(' ') + cue->name;
+    if (!title.isEmpty() && !m_lightsNamed.isEmpty())
+        title.last() += QStringLiteral(" · ") + m_lightsNamed;
     m_terminal->setPath(names, title);
+    m_prompt->setLights(m_lightsNamed);
 }
 
 ShowTreeView::NodeKind ShowTreeView::currentKind() const
@@ -6386,6 +6391,10 @@ void ShowTreeView::slotTreeSelectionChanged()
     if (isPick && isWorkbenchDocked())
         if (Workbench *bench = dockedWorkbench())
             bench->playPicked();
+    // A layer with no lights to pick (a function's): the ones picked before
+    // on the plot are not what the line is about now.
+    if (currentKind() == LayerNode || currentKind() == TrackedLayerNode)
+        letGoOfLights();
 }
 
 /* The layer picked in the tree is what Highlight, Flash and Park work on, as
@@ -12697,6 +12706,8 @@ bool ShowTreeView::backOutOneLevel()
         clearTreeSearch();
         return true;
     }
+    if (letGoOfLights())
+        return true;
     if (Workbench *bench = dockedWorkbench())
         return bench->backOut();
     if (m_lookEditor->isVisible())
@@ -18590,6 +18601,13 @@ ShowTreeCommand::Context ShowTreeView::placeContext() const
     else if (!rows.isEmpty())
         for (QTreeWidgetItemIterator it(m_tree, QTreeWidgetItemIterator::Selected); *it; ++it)
             add(*it);
+    // Lights picked elsewhere are what it is about, not a layer's.
+    ctx.lights = pickedLights();
+    if (!ctx.lights.isEmpty())
+    {
+        ctx.layer = invalidId();
+        ctx.layers.clear();
+    }
     return ctx;
 }
 
@@ -18641,8 +18659,9 @@ bool ShowTreeView::runCommand(const QString &line)
         // answer (slotCommandEntered() empties this one).
         m_suggestedFrom.clear();
         clearCommandError();
-        m_commandMsg->setText((r.either ? tr("%1 Esc: nothing changes.")
-                                        : tr("%1 Type y to do it, n to leave it.")).arg(r.question));
+        m_commandMsg->setText(!r.choices.isEmpty() ? choiceWords(r)
+                              : (r.either ? tr("%1 Esc: nothing changes.")
+                                          : tr("%1 Type y to do it, n to leave it.")).arg(r.question));
         QPalette pal = m_commandMsg->palette();
         pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
         m_commandMsg->setPalette(pal);
@@ -18675,6 +18694,10 @@ bool ShowTreeView::runCommand(const QString &line)
         m_ai->movedOn();
 #endif
     showResult(r);
+    if (r.ok && !r.asGroup.isEmpty())
+        m_commandMsg->setText(asGroupWords(line, ctx, r));
+    if (r.letGo)
+        letGoOfLights();
     // A palette made or named for editing: in the Look Editor, and shown
     // in the Library (R2).
     if (r.ok && r.editPalette != QLCPalette::invalidId() && m_doc->palette(r.editPalette) != nullptr)
@@ -18759,7 +18782,8 @@ bool ShowTreeView::isCommandAsking() const
 void ShowTreeView::showCommandAsking()
 {
     if (m_commander->isAsking())
-        m_command->setPlaceholderText(tr("y or n"));
+        m_command->setPlaceholderText(m_commander->choices() == 0 ? tr("y or n")
+                                      : m_commander->choices() == 2 ? tr("1, 2 or n") : tr("1 to %1, or n").arg(m_commander->choices()));
 #ifdef QLC_AI_ASSIST
     // AI Assist's hint ("or ask in plain words") stays on the end.
     else if (m_ai != nullptr)
@@ -19051,7 +19075,7 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
             // vi's: to its normal mode first.
             if (m_keys->escape())
                 return true;
-            // The help first, then back to the tree.
+            // The help first, then the lights picked, then back to the tree.
             if (m_commandHelp->isVisible())
             {
                 m_terminal->closeHelp();
@@ -19060,6 +19084,8 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
                     m_ai->closeAnswer();    // and what the message says of it
 #endif
             }
+            else if (letGoOfLights())
+                return true;
             else
             {
                 if (!window()->isActiveWindow())

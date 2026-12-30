@@ -50,6 +50,7 @@
 #endif
 #include "focussession.h"
 #include "programmercontroller.h"
+#include "showtreeview.h"
 #include "righeads.h"
 #include "humanfigure.h"
 #include "performerfill.h"
@@ -13121,6 +13122,27 @@ void StructureStudioView::mouseMoveEvent(QMouseEvent *e)
         }
     }
     update();   // keep the ruler crosshair/readout live on hover
+}
+
+void StructureStudioView::keyPressEvent(QKeyEvent *ev)
+{
+    ProgrammerController *pc = m_doc->programmer();
+    if (m_kind == StageKind && pc != nullptr && !operating() && !pc->programmerSelection().isEmpty()
+        && (pc->focusSession() == nullptr || !pc->focusSession()->isActive()))
+    {
+        if (ev->key() == Qt::Key_Escape && ev->modifiers() == Qt::NoModifier)
+        {
+            pc->clearProgrammerSelection();
+            ev->accept();
+            return;
+        }
+        if (ShowTreeView *tree = ShowTreeView::instance(); tree != nullptr && tree->takeLetter(ev))
+        {
+            ev->accept();
+            return;
+        }
+    }
+    QWidget::keyPressEvent(ev);
 }
 
 void StructureStudioView::leaveEvent(QEvent *)
