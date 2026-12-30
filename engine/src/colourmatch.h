@@ -85,6 +85,22 @@ public:
      *  white, amber, lime, indigo and (only with no CMY) cyan. */
     static unsigned emitterMask(const Fixture *fixture, int head);
 
+    /** What one head shows of a Colour palette, as an effect answers for it:
+     *  red, green and blue, and white, amber and UV where it has those
+     *  emitters (-1: it hasn't). */
+    struct HeadColour
+    {
+        int r = 0, g = 0, b = 0;
+        int w = -1, a = -1, uv = -1;
+    };
+    /** @p rgb, @p wauv (invalid: white made of what the three share) and
+     *  @p source (a gel or a temperature, invalid for none) on @p fixture's
+     *  @p head: the levels QLCPalette::valuesFromFixtures() gives the same
+     *  palette as a layer's Colour. A gel uses the emitters an answer can
+     *  name, not lime, indigo or cyan. */
+    static HeadColour headColour(const Fixture *fixture, int head, const QColor &rgb,
+                                 const QColor &wauv, const XY &source);
+
     /**
      * A colour source a person types or picks: a gel code ("L201",
      * "R80", "G480", "E201", also "Lee 201", "Rosco 80", "GAM 480") or a

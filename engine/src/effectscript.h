@@ -217,6 +217,12 @@ public:
      *  naturalDurationMs -- what a one-shot's run length is. Declared as
      *  `effect.cueTime = true`. */
     bool        wantsCueTime() const { return m_wantsCueTime; }
+    /** It plays the look's colour palettes themselves (Palette Steps): each
+     *  head gets "look", the look's colours as that head shows them as a
+     *  layer's Colour (its white, amber and UV, a gel by its own emitters),
+     *  and what it answers is the head's colour, black included. Declared as
+     *  `effect.playsPalettes = true`. */
+    bool        playsPalettes() const { return m_playsPalettes; }
     /** A run of Once (At the end: Hold) with its Length on auto ends when the script says it
      *  is done (state.done), not at the cue's time: Fire Spread ends when
      *  the fire has reached every head, and holds (At the end: Hold) as it
@@ -385,6 +391,7 @@ private:
     bool        m_wantsFloorFollow = false;
     bool        m_wantsCaught = false;
     bool        m_wantsCueTime = false;
+    bool        m_playsPalettes = false;
     bool        m_endsWhenDone = false;
     QString     m_hostSpreadParam;
     QStringList m_fixtureTypes;

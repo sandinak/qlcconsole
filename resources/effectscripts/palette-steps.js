@@ -16,6 +16,8 @@
     effect.tab         = "Color";
     effect.author      = "qlcconsole";
     effect.fixtureTypes = ["rgb", "rgbw", "moving"];
+    // Each step is its palette, as the light shows it as a layer's Colour.
+    effect.playsPalettes = true;
     effect.notes = "The colours are the palettes under the effect, in their order: any number of them. "
                  + "Step snaps from one to the next, Fade crossfades, Wave rolls them across the group "
                  + "as a moving gradient. Spread puts each light that many steps on from its neighbour "
@@ -69,8 +71,17 @@
         return i;
     }
 
+    // Red, green, blue, and white, amber and UV on a light that has them.
+    var EMITTERS = ["r", "g", "b", "w", "a", "uv"];
+
     function mix(a, b, f) {
-        return { r: a.r + (b.r - a.r) * f, g: a.g + (b.g - a.g) * f, b: a.b + (b.b - a.b) * f };
+        var c = {};
+        for (var k = 0; k < EMITTERS.length; k++) {
+            var e = EMITTERS[k];
+            if (a[e] !== undefined && b[e] !== undefined)
+                c[e] = Math.round(a[e] + (b[e] - a[e]) * f);
+        }
+        return c;
     }
 
     effect.tick = function(fixtures, inputs, palettes, params, state) {
@@ -87,10 +98,12 @@
         var colors = (palettes.look && palettes.look.colors) ? palettes.look.colors : [];
         if (colors.length === 0)
             colors = [{ r: 255, g: 255, b: 255 }];
-        var n = colors.length;
         var count = fixtures.length;
 
         return fixtures.map(function(f, i) {
+            // The colours as this light shows them; the plain ones without.
+            var mine = f.look && f.look.length > 0 ? f.look : colors;
+            var n = mine.length;
             // Where this light is along the steps: time, plus its offset.
             var offset = how === 2 ? (count > 1 ? i * n / count : 0) : i * spread;
             var pos = t / step + offset;
@@ -98,17 +111,17 @@
             var frac = pos - s;
             // Backwards: the same steps, counted down from the first colour.
             var at = back ? -s : s, then = back ? -(s + 1) : s + 1;
-            var a = colors[indexAt(at, n, order)];
+            var a = mine[indexAt(at, n, order)];
             var c = a;
             if (how === 1 && fade > 0) {
                 // Hold, then crossfade to the next over the last part of the step.
                 var start = 1 - fade;
                 if (frac > start)
-                    c = mix(a, colors[indexAt(then, n, order)], (frac - start) / fade);
+                    c = mix(a, mine[indexAt(then, n, order)], (frac - start) / fade);
             } else if (how === 2) {
-                c = mix(a, colors[indexAt(then, n, order)], frac);
+                c = mix(a, mine[indexAt(then, n, order)], frac);
             }
-            return { r: Math.round(c.r), g: Math.round(c.g), b: Math.round(c.b) };
+            return c;
         });
     };
 

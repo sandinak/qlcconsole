@@ -355,6 +355,10 @@ order, one second on each, each light a step on from its neighbour. That
 is a **Palette Steps** effect, and the colours belong to it. One undo
 step. If a cue is selected and no layer, the whole cue steps.
 
+Each colour looks as it does when it is the layer's own **Colour**: a white on
+an RGBW light uses its white LED, amber and UV their own LEDs, a gel or a
+Kelvin white is matched to each light, and **Black** is dark.
+
 When you drop a second colour palette on a layer that already has one,
 the hint at the top offers **Step between Red and Blue?** Click it to
 step between the two. Ignore it and the layer simply takes the new

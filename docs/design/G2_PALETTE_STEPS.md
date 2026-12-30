@@ -32,6 +32,12 @@ below.
   That is every Colour palette under the effect, in order, with no count
   limit. Shuffle is the same at the same time for every light, and it
   never repeats a colour across rounds.
+- Each step is the palette as that head shows it as a layer's Colour
+  (`playsPalettes`, `ColourMatch::headColour()`, 2026-12-29): with its
+  white, amber and UV, gels and Kelvin matched to the head's LEDs, and
+  Black dark. Before, a step was red, green and blue alone, so a white LED
+  stayed off and the layer's own colour showed on a black step. A plain
+  colour from the picker (its white part 0) plays as it did.
 - `EffectScript::ParamDef::tune` is new. A script marks a setting
   `tune: true`, and the Show Tree layer page's effect rows fold such
   settings under one MoreFold ("effectTune", kept for the session). The
