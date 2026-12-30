@@ -126,6 +126,10 @@ public:
     /** What the Run tab says: "The show was at cue 2.3.1 (Main) when it
      *  stopped. Load it?" -- and what is no longer there. Empty: no offer. */
     QString offerText() const;
+    /** The same with no question, for Design, where nothing is loaded:
+     *  "The show was at cue 2.3.1 (Main) when it stopped." Empty: no offer,
+     *  or none of its cues is left. */
+    QString stoppedText() const;
     /** The tooltip: when, and what Load as Standby does. */
     QString offerDetail() const;
 

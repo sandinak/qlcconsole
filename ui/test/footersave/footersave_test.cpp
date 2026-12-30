@@ -511,7 +511,7 @@ void FooterSave_Test::savingTakesWhatIsBeingTyped()
         }
     });
     answer.start(20);
-    QVERIFY(!m_app->saveModifiedDoc("Close", "Save it?"));
+    QVERIFY(!m_app->saveModifiedDoc("Close"));
     answer.stop();
     QVERIFY(!asked.isEmpty());
 

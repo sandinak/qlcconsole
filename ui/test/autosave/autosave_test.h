@@ -124,8 +124,13 @@ private slots:
      *  beside the autosave; opening the show after a crash offers it, a
      *  clean close (another show, New) leaves nothing to offer. */
     void aCrashLeavesTheLiveCueACleanCloseDoesNot();
-    /** Last: quitting (~App) is a clean close too. Deletes the App. */
     void afterACrashOperatePointsToTheRunTab();
+    /** Opened again in Design: the line at the top says where the show was,
+     *  with the way back to Operate. */
+    void afterACrashDesignSaysWhereTheShowWas();
+    /** Save, Don't Save, Cancel, of a show named by its file. */
+    void theSaveQuestionNamesTheShowAndItsButtons();
+    /** Last: quitting (~App) is a clean close too. Deletes the App. */
     void quittingLeavesNothingToResume();
 
 private:

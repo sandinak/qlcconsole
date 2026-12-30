@@ -1797,8 +1797,7 @@ void App::closeEvent(QCloseEvent* e)
 
     if (m_doc->isKiosk() == false)
     {
-        if (!asks || saveModifiedDoc(tr("Close"), tr("Do you wish to save the current workspace " \
-                                                     "before closing the application?")) == true)
+        if (!asks || saveModifiedDoc(tr("Close")) == true)
         {
             e->accept();
             noteStuckControllersAtQuit();
@@ -1821,10 +1820,10 @@ void App::closeEvent(QCloseEvent* e)
     {
         if (asks && m_doc->isKiosk() == true)
         {
-            int result = QMessageBox::warning(this, tr("Close the application?"),
-                                              tr("Do you wish to close the application?"),
-                                              QMessageBox::Yes, QMessageBox::No);
-            if (result == QMessageBox::No)
+            const QMessageBox::StandardButton result =
+                QMessageBox::warning(this, tr("Close"), tr("Close qlcconsole?"),
+                                     QMessageBox::Close | QMessageBox::Cancel, QMessageBox::Close);
+            if (result != QMessageBox::Close)
             {
                 e->ignore();
                 return;
@@ -2410,6 +2409,16 @@ void App::initDoc()
             if (Monitor::instance() != NULL)
                 Monitor::instance()->refreshBuried();
             AppUtil::updateFixtureReadiness(m_doc);
+        });
+    // Fixtures' "Place on the Plot" (nothing named: its Inventory holds them) and "Show on the Plot".
+    ShowStatus::instance()->addAction("fixtures.onplot", tr("Show on the Plot"),
+        [this](QWidget *, const QVariantList &items) {
+            QList<quint32> ids;
+            foreach (const QVariant &v, items)
+                ids << v.toUInt();
+            showContextKeepingPreview(tr("Lighting Studio"));
+            if (Monitor::instance() != NULL && !ids.isEmpty())
+                Monitor::instance()->highlightFixtures(ids);
         });
     ShowStatus::instance()->addAction("fixtures.offrow", tr("Show"),
         [this](QWidget *, const QVariantList &items) {
@@ -3326,10 +3335,30 @@ void App::pointToCueResume()
        (CueRunner::refreshResume()): with another tab in front, say so and
        offer the way there. Never a jump. */
     const QString run = tr("Run");
-    if (m_doc->mode() != Doc::Operate || m_doc->isKiosk() || m_cueResume == nullptr
-        || !m_cueResume->offerShown() || m_tab == nullptr
+    if (m_doc->isKiosk() || m_cueResume == nullptr || !m_cueResume->hasOffer() || m_tab == nullptr
         || !tabInView(run) || levelHiddenTabs().contains(run))
         return;
+    /* Opened again after the stop, in Design: where it was, straight away,
+       with the way back. It was said only once somebody went to Operate. */
+    if (m_doc->mode() != Doc::Operate)
+    {
+        const QString stopped = m_cueResume->stoppedText();
+        if (stopped.isEmpty())
+            return;
+        m_resumeNotice = (m_recovering ? tr("Your unsaved changes are back: Save keeps them.") + QLatin1Char(' ')
+                                       : QString())
+                         + stopped + QLatin1Char(' ') + tr("In Operate, Run offers to pick up there.");
+        // What was being said comes back after it (noticeWebEditsRebuilt()'s line).
+        if (!oweFilesNotice() && m_viewNotice != nullptr && m_viewNotice->property("wanted").toBool()
+            && m_webNoticePending.isEmpty())
+            m_webNoticePending = m_viewNoticeText->text();
+        showViewNotice(m_resumeNotice, tr("Go to Operate"), [this, run]() {
+            hideViewNotice();
+            showContext(run);
+            slotModeOperate();          // with everything it asks
+        });
+        return;
+    }
     const int at = m_tab->currentIndex();
     if (at >= 0 && m_tab->tabBar()->tabData(at).toString() == run)
         return;
@@ -3347,7 +3376,11 @@ void App::dropResumeNotice()
     // The Run tab's own offer says it, with the buttons that load it.
     const int at = m_tab->currentIndex();
     const bool onRun = at >= 0 && m_tab->tabBar()->tabData(at).toString() == tr("Run");
-    if (m_cueResume->offerShown() && !onRun)
+    // (Design's line is not Operate's: pointToCueResume() says that one.)
+    if (m_cueResume->offerShown() && !onRun && m_resumeNotice == m_cueResume->offerText())
+        return;
+    // Still in Design: the way back to the show stays, on every tab.
+    if (m_doc->mode() != Doc::Operate && m_cueResume->hasOffer())
         return;
     const bool still = m_viewNotice->property("wanted").toBool() && m_viewNoticeText->text() == m_resumeNotice;
     m_resumeNotice.clear();
@@ -4030,7 +4063,14 @@ void App::initActions()
        in front; the stock QLC+ reference, online, kept for what is unchanged
        from it. */
     m_helpContextAction = new QAction(QIcon(":/help.png"), tr("qlcconsole &Help"), this);
-    m_helpContextAction->setShortcuts({ QKeySequence(Qt::Key_F1), QKeySequence(QKeySequence::HelpContents) });
+    /* F1, and the system's own help key where that is another one (⌘? on a
+       Mac). On Windows and Linux it is F1: set twice, one key was two of the
+       same item's, "ambiguous", and did nothing. */
+    QList<QKeySequence> helpKeys { QKeySequence(Qt::Key_F1) };
+    const QKeySequence systemHelp(QKeySequence::HelpContents);
+    if (!systemHelp.isEmpty() && !helpKeys.contains(systemHelp))
+        helpKeys << systemHelp;
+    m_helpContextAction->setShortcuts(helpKeys);
     m_helpContextAction->setShortcutContext(Qt::ApplicationShortcut);
     m_helpContextAction->setToolTip(tr("Help on what you're looking at"));
     connect(m_helpContextAction, &QAction::triggered, this, &App::slotHelpContext);
@@ -5042,7 +5082,7 @@ void App::commitTyping()
         line->setCursorPosition(at);
 }
 
-bool App::saveModifiedDoc(const QString & title, const QString & message)
+bool App::saveModifiedDoc(const QString &title)
 {
     commitTyping();     // what is typed and not left yet is a change too
 
@@ -5050,12 +5090,20 @@ bool App::saveModifiedDoc(const QString & title, const QString & message)
     if (m_doc->isModified() == false)
         return true;
 
-    int result = QMessageBox::warning(this, title,
-                                          closePromptMessage(message),
-                                          QMessageBox::Yes |
-                                          QMessageBox::No |
-                                          QMessageBox::Cancel);
-    if (result == QMessageBox::Yes)
+    /* Which show, and each button by what it does: "Do you wish to save the
+       current workspace?" with Yes and No had No throw the work away. */
+    const QString name = QFileInfo(fileName()).completeBaseName();
+    QMessageBox box(QMessageBox::Warning, title,
+                    name.isEmpty() ? tr("Save this new show?") : tr("Save the changes to %1?").arg(name),
+                    QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+    box.setObjectName(QStringLiteral("saveChangesQuestion"));
+    box.setInformativeText(closePromptMessage(
+        name.isEmpty() ? tr("It has no file yet. If you don't save it, it is gone.")
+                       : tr("If you don't save, what you changed since the last save is gone.")));
+    box.button(QMessageBox::Discard)->setText(tr("Don't Save"));
+    box.setDefaultButton(QMessageBox::Save);
+    const int result = box.exec();
+    if (result == QMessageBox::Save)
     {
         slotFileSave();
         // we check whether m_doc is not modified anymore, rather than
@@ -5074,7 +5122,7 @@ bool App::saveModifiedDoc(const QString & title, const QString & message)
             return false;
         }
     }
-    else if (result == QMessageBox::No)
+    else if (result == QMessageBox::Discard)
     {
         /* Discarded, on purpose: so is its recovery copy. Left behind (the
            document is still "modified", so closing doesn't remove it either),
@@ -5354,9 +5402,7 @@ void App::slotFileNewAsking()
 
 bool App::slotFileNew()
 {
-    QString msg(tr("Do you wish to save the current workspace?\n" \
-                   "Changes will be lost if you don't save them."));
-    if (saveModifiedDoc(tr("New Workspace"), msg) == false)
+    if (saveModifiedDoc(tr("New Show")) == false)
     {
         return false;
     }
@@ -5442,9 +5488,7 @@ QList<App::ShowTemplate> App::showTemplates()
 
 bool App::newFromTemplate(const QString &resource)
 {
-    QString msg(tr("Do you wish to save the current workspace?\n" \
-                   "Changes will be lost if you don't save them."));
-    if (saveModifiedDoc(tr("New Workspace"), msg) == false)
+    if (saveModifiedDoc(tr("New from Template")) == false)
         return false;
 
     /* Opened from a copy, as any show is opened from a file: the show's own
@@ -5500,9 +5544,7 @@ QFile::FileError App::slotFileOpen()
     QString fn;
 
     /* Check that the user is aware of losing previous changes */
-    QString msg(tr("Do you wish to save the current workspace?\n" \
-                   "Changes will be lost if you don't save them."));
-    if (saveModifiedDoc(tr("Open Workspace"), msg) == false)
+    if (saveModifiedDoc(tr("Open Show")) == false)
     {
         /* Second thoughts... Cancel loading. */
         return QFile::NoError;
@@ -9839,9 +9881,7 @@ void App::slotRecentFileClicked(QAction *recent)
         return;
 
     /* Check that the user is aware of losing previous changes */
-    QString msg(tr("Do you wish to save the current workspace?\n" \
-                   "Changes will be lost if you don't save them."));
-    if (saveModifiedDoc(tr("Open Workspace"), msg) == false)
+    if (saveModifiedDoc(tr("Open Show")) == false)
     {
         /* Second thoughts... Cancel loading. */
         return;
@@ -10244,6 +10284,7 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
             if (m_cueResume != nullptr)
                 m_cueResume->showOpened(show);
             noteWebPagesOpened();
+            pointToCueResume();
 
             /* "Open this show in Operate" (Settings ▸ Operate & PIN): once
                it's up, as -p does (after startup's own Design). */
@@ -12206,29 +12247,30 @@ bool App::recoveryQuestion(const RecoveryCopy &copy, const QString &showFile, co
                      "show again.").arg(copy.computer, show);
         if (!ofThisVersion)
             *detail += QLatin1Char(' ') + asks;
-        *detail += QLatin1Char(' ') + tr("Open the Saved Show leaves the autosave of %1 as it is.").arg(copy.computer);
+        *detail += QLatin1Char(' ') + tr("Open the Saved Show leaves the changes %1 made where they are.").arg(copy.computer);
         return false;
     }
     if (ofThisVersion)
     {
-        *question = tr("Recover the autosave from %1?").arg(time);
-        *detail = tr("%1 has changes from %2 that were never saved (the show was last saved %3).")
-                      .arg(show, time, saved);
+        // The usual one, after a crash: what a person knows, not what the app calls its file.
+        *question = tr("Recover the unsaved changes from %1?").arg(time);
+        *detail = tr("qlcconsole stopped before they were saved. %1 was last saved %2.").arg(show, saved);
     }
     else if (!copy.base.isEmpty())
     {
-        *question = tr("Recover the autosave from %1, without what was saved in the show at %2?").arg(time, saved);
-        *detail = tr("The autosave has changes that were never saved, but it was made from an earlier version of %1: "
-                     "another computer or app has saved the show since.").arg(show) + QLatin1Char(' ') + asks;
+        *question = tr("Recover the unsaved changes from %1, without what was saved in the show at %2?").arg(time, saved);
+        *detail = tr("They were never saved, and were made to an earlier version of %1: another computer or app has "
+                     "saved the show since.").arg(show) + QLatin1Char(' ') + asks;
     }
     else
     {
-        *question = tr("Recover the autosave from %1?").arg(time);
-        *detail = tr("It is newer than %1 (last saved %2), but doesn't say which computer made it, or from which "
-                     "version of the show: an older qlcconsole wrote it.").arg(show, saved);
+        *question = tr("Recover the unsaved changes from %1?").arg(time);
+        *detail = tr("They are newer than %1 (last saved %2), but don't say which computer they were made on, or to "
+                     "which version of the show: an older qlcconsole kept them.").arg(show, saved);
     }
     *detail += QLatin1Char(' ')
-               + tr("Open the Saved Show keeps the autosave beside it as %1.").arg(QFileInfo(kept).fileName());
+               + tr("Open the Saved Show leaves them out, and keeps them beside it as %1.")
+                     .arg(QFileInfo(kept).fileName());
     return ofThisVersion;
 }
 
@@ -12246,7 +12288,7 @@ int App::askRecovery(const QString &question, const QString &detail, const QStri
 
     QMessageBox box(this);
     box.setObjectName(QStringLiteral("RecoverAutosave"));
-    box.setWindowTitle(title.isEmpty() ? tr("Recover Autosave") : title);
+    box.setWindowTitle(title.isEmpty() ? tr("Recover Unsaved Changes") : title);
     box.setIcon(QMessageBox::Question);
     box.setText(question);
     box.setInformativeText(detail);
@@ -12351,12 +12393,23 @@ QFile::FileError App::loadShowFile(const QString &showFile, const QString &recov
        so Save writes Show.qlcc. Not saved yet, so modified; the autosave
        stays until then, or until the show's next one has it all. */
     const QByteArray print = QLCFile::fingerprint(recover);
+    m_recovering = true;                // pointToCueResume() says it with the cue
     const QFile::FileError error = loadXML(recover, showFile);
+    m_recovering = false;
     if (error == QFile::NoError)
     {
         m_recoveredCopy = recover;
         m_recoveredPrint = print;
         m_doc->setModified();
+        // Said, not only in the footer's "Unsaved changes": it opened as any show does.
+        if (m_resumeNotice.isEmpty())
+        {
+            oweFilesNotice();
+            showViewNotice(tr("Your unsaved changes are back: Save keeps them."), tr("Save"), [this]() {
+                hideViewNotice();
+                slotFileSave();
+            });
+        }
     }
     return error;
 }
@@ -12415,9 +12468,7 @@ void App::openSaveOfThisShow(const QString &path)
         // Saving first makes one more: not the one wanted that goes.
         m_wantedSave = path;
         const auto wanted = qScopeGuard([this]() { m_wantedSave.clear(); });
-        if (!saveModifiedDoc(tr("Open Earlier Save"),
-                             tr("Do you wish to save the current workspace?\n"
-                                "Changes will be lost if you don't save them.")))
+        if (!saveModifiedDoc(tr("Open Earlier Save")))
             return;
     }
     replaceOpenShow(path);

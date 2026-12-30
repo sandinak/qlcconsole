@@ -77,8 +77,8 @@ still in the **Window** menu.
    saves to **Downloads**: move it.
 2. **File ▸ Open**, pick the file, **Open**. Course shows end in `.qlcc`.
 
-If it asks *"Do you wish to save the current workspace?"*, that's about
-the show already open: **Yes** saves it, **No** drops its changes.
+If it asks *"Save the changes to …?"*, that's about the show already
+open: **Save** keeps them, **Don't Save** drops them.
 
 **File ▸ Open** greyed out: you're in Operate. Press **Stop** twice (the
 second time it reads **Press Again**), then click **Operate** at the top
@@ -128,5 +128,5 @@ tips off. They never appear while the show is running (Operate).
 3. Quit: **⌘Q** on Mac; **Ctrl+Q** (or **File ▸ Quit qlcconsole**) on
    Windows.
 
-Quit with unsaved changes and it asks *"Do you wish to save…?"*: **Yes**
-saves, **No** drops the changes, **Cancel** goes back.
+Quit with unsaved changes and it asks *"Save the changes to …?"*:
+**Save** keeps them, **Don't Save** drops them, **Cancel** goes back.

@@ -457,6 +457,7 @@ private:
     void pointToCueResume();
     /** That notice goes once the offer has, or the Run tab is in front. */
     void dropResumeNotice();
+    bool m_recovering = false;              //!< loadShowFile() is opening the unsaved changes
     QString m_resumeNotice;                 //!< its words while it may show
 public:
     /** The show's own tab set, empty for the view's default (View ▸
@@ -824,7 +825,10 @@ private:
      *  their QAction::menuRole on macOS. */
     void initMenuBar();
     bool handleFileError(QFile::FileError error, const QString &fileName = QString());
-    bool saveModifiedDoc(const QString & title, const QString & message);
+    /** Asks "Save the changes to PadBench?" with Save, Don't Save and Cancel
+     *  when there is something to save. True: saved, or not wanted -- go on
+     *  with @p title (what was asked for: Close, Open Show). */
+    bool saveModifiedDoc(const QString &title);
 
     /** Put what is typed in the field with the keyboard, and not left yet,
      *  into the show, before the show is saved or asked about: Save wrote it

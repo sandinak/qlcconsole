@@ -1063,6 +1063,18 @@ void AppViews_Test::helpOpensOnWhatIsInFront()
 
     QVERIFY(m_app->m_helpContextAction != nullptr);
     QVERIFY(m_app->m_helpContextAction->shortcuts().contains(QKeySequence(Qt::Key_F1)));
+    /* Pressed, it opens: with the system's help key F1 as well (Windows,
+       Linux) the item held it twice, and an "ambiguous" key does nothing. */
+    m_app->show();
+    m_app->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
+    QSignalSpy pressed(m_app->m_helpContextAction, &QAction::triggered);
+    QTest::keyClick(m_app, Qt::Key_F1);
+    QCOMPARE(pressed.count(), 1);
+    HelpBrowser *byKey = HelpBrowser::open(QStringLiteral("troubleshooting.md"));
+    QVERIFY(byKey != nullptr);
+    byKey->close();
+    m_app->activateWindow();
     QMenu *help = m_app->menuBar()->findChild<QMenu *>("helpMenu");
     QVERIFY(help != nullptr);
     QStringList items;
@@ -1252,14 +1264,11 @@ void AppViews_Test::noTwoApplicationShortcutsShareAKey()
     foreach (QAction *a, m_app->findChildren<QAction *>())
         if (a->shortcutContext() == Qt::ApplicationShortcut)
         {
-            // One action's own list may say a key twice (F1 and HelpContents).
-            QSet<QKeySequence> own;
+            /* One action's own list too: F1 and HelpContents, one key on
+               Windows and Linux, were let off here, and F1 did nothing. */
             foreach (const QKeySequence &k, a->shortcuts())
-                if (!k.isEmpty() && !own.contains(k))
-                {
-                    own.insert(k);
+                if (!k.isEmpty())
                     owners.insert(k, a->objectName().isEmpty() ? a->text() : a->objectName());
-                }
         }
     foreach (QShortcut *sc, m_app->findChildren<QShortcut *>())
         if (sc->context() == Qt::ApplicationShortcut && !sc->key().isEmpty())
