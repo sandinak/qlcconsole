@@ -284,6 +284,14 @@ int FadeChannel::channelIndex(quint32 channel)
     return 0;
 }
 
+int FadeChannel::indexOf(quint32 channel) const
+{
+    for (int i = 0; i < m_channelCount; ++i)
+        if (m_channels[i] == channel)
+            return i;
+    return -1;
+}
+
 quint32 FadeChannel::primaryChannel() const
 {
     return m_primaryChannel;

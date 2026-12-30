@@ -2256,14 +2256,37 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                 if (m_sightDimmed.contains(scv.fxi) && sightDimChannels(fixture).contains(scv.channel))
                     v = 0;
                 FadeChannel fc(doc(), scv.fxi, scv.channel);
+                /* A fine channel goes in its coarse one's fade, as the start
+                   has it: a fade that took the two together for the coarse
+                   one swung the head right round on its way. */
+                FadeChannel was;
+                const bool held = m_fadersMap[universe]->fadeOf(scv.fxi, scv.channel, fc.primaryChannel(), was);
+                GenericFader::RunningFade rf;
+                if (held)
+                {
+                    int part = was.indexOf(scv.channel);
+                    if (part < 0)
+                    {
+                        was.addChannel(scv.channel);
+                        part = was.channelCount() - 1;
+                        was.setStart(v, part);
+                        was.setCurrent(v, part);
+                    }
+                    rf = GenericFader::runningFade(was);
+                    was.setTarget(v, part);
+                    const int flags = part == 0 ? fc.flags() : was.flags() & ~FadeChannel::CrossFade;
+                    fc = was;
+                    fc.setFlags(flags);
+                    fc.setElapsed(0);
+                    fc.setReady(false);
+                }
+                const quint32 to = held ? was.target() : v;
                 /* A blocking change moves the heads over the cue's fade in,
                    from where they are now (BLOCKING.md). */
-                GenericFader::RunningFade rf;
-                const bool running = reaimFade > 0
-                                     && m_fadersMap[universe]->runningFade(scv.fxi, scv.channel, rf);
-                quint32 from = running ? rf.current : v;
+                const bool running = reaimFade > 0 && held;
+                quint32 from = running ? rf.current : to;
                 quint32 current = from;
-                uint fade = from == v ? 0 : reaimFade, delay = 0;
+                uint fade = from == to ? 0 : reaimFade, delay = 0;
                 int shape = inheritedFadeShape();
                 /* The follow spot's beam-size re-aim (requestReaim(..., true)):
                    whatever moves the heads now keeps going as it was -- a
@@ -2288,7 +2311,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                     }
                 }
                 fc.setStart(from);
-                fc.setTarget(v);
+                fc.setTarget(to);
                 fc.setCurrent(current);
                 fc.setFadeTime(fade);
                 fc.setDelay(delay);         // after: setFadeTime() clears it

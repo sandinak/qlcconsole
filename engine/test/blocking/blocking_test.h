@@ -36,6 +36,7 @@ private slots:
     void aNewShowsFollowSpotStartsOnItsOwnSubject();
     /** Flying a spot never writes where the show has its subject: not in
      *  the cue it is flown in, not in the ones after. */
+    void aHeadGoesSteadilyWhereACueHasItsTarget();
     void flyingASpotNeverWritesTheShow_data();
     void flyingASpotNeverWritesTheShow();
     void aRecordedMoveOutlivesTheFollowSpotBefore_data();

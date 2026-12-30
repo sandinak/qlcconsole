@@ -109,6 +109,8 @@ public:
 
     /** Get the first (or master) channel handled by this fader */
     quint32 channel() const;
+    /** Which of the channels it holds @p channel is, -1: none. */
+    int indexOf(quint32 channel) const;
 
     /** Get the index of the provided $channel. This is useful only
      *  when multiple channels are handled and caller doesn't know

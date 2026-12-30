@@ -1478,6 +1478,62 @@ namespace
     }
 }
 
+/* A cue that moves a target takes the lights there over its fade, each pan
+   and tilt as one number. The first such move of a look counted the coarse
+   byte's fade from both bytes together: every head swung end to end, over
+   and over, until it was there. */
+void Blocking_Test::aHeadGoesSteadilyWhereACueHasItsTarget()
+{
+    Rig rig = makeRig(m_doc);
+    MonitorProperties *mp = m_doc->monitorProperties();
+    const quint32 moved = mp->addBlockingSet("Moved"), again = mp->addBlockingSet("Moved again");
+    StageTarget::Blocked b;
+    b.hasOffset = true;
+    b.offset = QVector3D(-3.0f, 2.0f, 0.0f);
+    rig.rank->setBlocked(moved, b);
+    b.offset = QVector3D(2.0f, 1.0f, 0.0f);
+    rig.rank->setBlocked(again, b);
+    MasterTimer timer(m_doc);
+    rig.scene->start(&timer, FunctionParent::master());
+    play(m_doc, timer, 5);
+    auto at = [&](const Fixture *f, int coarse) {
+        const QByteArray d = dmx(m_doc);
+        const int a = int(f->address()) + coarse;
+        return (int(uchar(d.at(a))) << 8) | int(uchar(d.at(a + 1)));
+    };
+    for (quint32 set : { moved, again })
+    {
+        QList<QList<int> > path;                    // each light's pan, then its tilt
+        for (int k = 0; k < rig.spots.size() * 2; ++k)
+            path << QList<int>{ at(rig.spots.at(k / 2), (k % 2) * 2) };
+        QVERIFY(mp->setLiveBlocking(set, 1000));
+        for (int i = 0; i < 60; ++i)
+        {
+            QCoreApplication::processEvents();
+            play(m_doc, timer, 1);
+            for (int k = 0; k < path.size(); ++k)
+                path[k] << at(rig.spots.at(k / 2), (k % 2) * 2);
+        }
+        for (int k = 0; k < path.size(); ++k)
+        {
+            const QList<int> &on = path.at(k);
+            const int whole = on.last() - on.first();
+            QVERIFY(qAbs(whole) > 500);
+            for (int i = 1; i < on.size(); ++i)
+            {
+                const int by = on.at(i) - on.at(i - 1);
+                QVERIFY2(by == 0 || (by > 0) == (whole > 0), qPrintable(QString("back by %1 of %2").arg(by).arg(whole)));
+                QVERIFY2(qAbs(by) <= qAbs(whole) / 40, qPrintable(QString("%1 of %2 in one frame").arg(by).arg(whole)));
+            }
+        }
+        for (Fixture *spot : rig.spots)
+            QVERIFY2(missBy(m_doc, spot, mp->targetAimPoint(rig.rank)) < 0.05,
+                     qPrintable(show(missBy(m_doc, spot, mp->targetAimPoint(rig.rank)))));
+    }
+    rig.scene->stop(FunctionParent::master());
+    play(m_doc, timer, 2);
+}
+
 /* The follow spot's end wrote its subject's place in ITS cue into whatever
    blocking was live by then: a move recorded in the next cue went, with no
    word and no undo; with that cue in Default, the target's home did. And a
