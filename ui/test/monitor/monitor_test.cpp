@@ -18876,6 +18876,74 @@ void Monitor_Test::aDragMovesTheHomeUnlessRecording()
     delete doc;
 }
 
+/* Dragged while a follow spot has it off its place in the show: it is
+   drawn where the spot has it, and goes where it was dropped, for its home,
+   for a cue and for a set; a click on it moves nothing. */
+void Monitor_Test::aFlownTargetGoesWhereItIsDropped()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    ShowTreeController *st = doc->showTree();
+    StageTarget *t = props->addStageTarget();
+    t->setName("Announcer");
+    t->setPosition(QVector3D(2.0f, 2.0f, 0.0f));
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    st->addCue(list, -1, "Opening");
+    const quint32 cue = st->addCue(list, 0, "Solo Start");
+    BlockingView *bv = BlockingView::of(doc);
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(10, 8));
+        connect(bv, &BlockingView::changed, &view, &MonitorGraphicsView::blockingChanged);
+        st->pickCue(cue);
+        auto fly = [&](float x) {
+            t->fly(bv->blocking(), QVector3D(x, 2.0f, 0.0f));
+            view.updateTargets();
+        };
+        auto drag = [&](double across) {
+            TargetItem *ti = view.m_targetItems.value(t->id(), nullptr);
+            ti->setPos(ti->pos() + QPointF(view.m_cellPixels * across, 0));
+            view.slotTargetMoved(ti);
+        };
+        auto drawn = [&]() { return qRound(props->targetPosition(t).x()); };
+
+        fly(6);
+        QCOMPARE(drawn(), 6);
+        drag(0);                        // clicked, no more
+        QCOMPARE(t->x(), 2.0f);
+        QCOMPARE(drawn(), 6);
+        drag(1);                        // its home
+        QCOMPARE(qRound(t->x()), 7);
+        QCOMPARE(drawn(), 7);
+        fly(4);
+        drag(3);                        // dropped where the show had it all along
+        QCOMPARE(qRound(t->x()), 7);
+        QCOMPARE(drawn(), 7);
+
+        fly(3);
+        QVERIFY(st->setRecordingMoves(true));
+        drag(1);                        // in the cue
+        QCOMPARE(qRound(t->x()), 7);
+        QCOMPARE(qRound(t->positionIn(st->cueBlocking(cue)).x()), 4);
+        QCOMPARE(drawn(), 4);
+        st->setRecordingMoves(false);
+
+        const quint32 set = st->cueBlocking(cue);
+        bv->setPick(set);               // in a set picked by hand
+        QVERIFY(bv->editsSet());
+        fly(8);
+        drag(1);
+        QCOMPARE(qRound(t->x()), 7);
+        QCOMPARE(qRound(t->positionIn(set).x()), 9);
+        QCOMPARE(drawn(), 9);
+        view.undoLastMove();
+        QCOMPARE(drawn(), 4);
+    }
+    delete doc;
+}
+
 /* The switch itself: off with no cue to record in, on with one, and off
    again with another cue, Done, another tab, or Operate. */
 void Monitor_Test::recordMovesInCueTurnsItselfOff()

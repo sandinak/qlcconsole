@@ -3470,7 +3470,8 @@ QVector3D MonitorProperties::targetPosition(const StageTarget *t, quint32 blocki
         }
         /* A blocking moves a bound target off its structure by its offset:
            "on the step, a metre to the left" in that number. */
-        if (t->isPreviewing() || (blocking != defaultBlocking() && t->isBlockedIn(blocking)))
+        if (t->isPreviewing()
+            || (blocking != defaultBlocking() && (t->isBlockedIn(blocking) || t->isFlownIn(blocking))))
             p += t->positionIn(blocking) - t->position();
     }
     return p;
@@ -3481,6 +3482,7 @@ void MonitorProperties::setTargetPositionIn(StageTarget *t, quint32 blocking, co
     if (t == nullptr)
         return;
     t->clearPreview();          // moved for real now
+    t->land();
     if (blocking == defaultBlocking() || !m_blockingSets.contains(blocking))
     {
         t->setPosition(p);

@@ -59,12 +59,30 @@ one tracked cue property.
 
 ### The follow-spot stick
 
-Decided (can change): the stick moves the followed target **in the live
-cue's blocking**, as a Studio drag in that set would
-(`MonitorProperties::setTargetPositionIn()`): in Default it moves the
-target, in "Apron number" only the target's offset there. When the cue
-ends it glides back to where that blocking has it. A wand held by a
-person (`PixelPath::heldCentre`) follows the person's blocked place.
+The stick **flies** the followed target; it never moves it in the show
+(2026-12-30). `StageTarget::fly()` lays the flown place over what the show
+has: every reader of where a target stands now gets it (the beams, the plot,
+the rig view), and nothing that reads or writes the show does: saving, undo, a
+cue read on its own (an open `BlockingScope`), a drag's sums. So nothing has
+to be put back when the cue ends, and there is nothing to put back in the
+wrong cue.
+
+- **A cue that says nothing about the target carries the flight on**; one that
+  puts it somewhere else wins, over its own fade, followed or not. The rule is
+  one compare: the flight holds while the live blocking has the target where it
+  took off from. An edit of that place (a drag, a typed move, an undo) ends it
+  the same way.
+- The follow released, the target glides back to where the live cue has it,
+  over the cue's fade. With **Persist** it stays where it was flown until a
+  cue moves it, a follow spot set to **Snap to Target** takes it, or Design and
+  Operate change over: a run starts with everyone where the show has them.
+- A wand held by a person (`PixelPath::heldCentre`) goes with them, flown too.
+
+Until then the stick wrote into the live cue's blocking and the follow's end
+wrote the old place back -- into whichever blocking was live by that time. A
+move recorded in the next cue was lost with no word and no undo step; with
+that cue in Default, the target's home went, and every move recorded from it
+shifted (`Blocking_Test::flyingASpotNeverWritesTheShow`).
 
 In Design, for an Aim look open in the Workbench, the stick follows the
 rule of [Moves in a cue](#moves-in-a-cue-2026-12-24), as a drag does.

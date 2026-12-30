@@ -40,11 +40,12 @@ FollowSpotMover::~FollowSpotMover()
         m_doc->masterTimer()->unregisterDMXSource(this);
 }
 
-void FollowSpotMover::follow(quint32 sceneId, quint32 targetId)
+void FollowSpotMover::follow(quint32 sceneId, quint32 targetId, bool flies)
 {
     bool reg = false, unreg = false;
     {
         QMutexLocker l(&m_mutex);
+        m_flies = flies;
         if (sceneId == m_sceneId && targetId == m_targetId)
             return;
         // Another subject (or none): it starts from rest, not with the last one's speed.
@@ -201,13 +202,18 @@ void FollowSpotMover::step(double dt)
     /* Not a subject when the live cue's blocking has them off stage. */
     if (!mp->targetOnStage(t, blocking))
         return;
+    if (!m_flies)
+        t->land();          // placed in the show: from where the show has it
     QVector3D p = t->positionIn(blocking);
     /* The stick as the operator stands: up is the way they face, right
        their right (a turn worked out once, in setFacing()). */
     const QPointF w = FollowSpotOperator::onFloor(d.x(), d.y(), m_facingCos, m_facingSin);
     p.setX(qBound(-kReach, p.x() + float(w.x()), kReach));
     p.setY(qBound(-kReach, p.y() + float(w.y()), kReach));
-    mp->setTargetPositionIn(t, blocking, p);
+    if (m_flies)
+        t->fly(blocking, p);
+    else
+        mp->setTargetPositionIn(t, blocking, p);
     /* Re-resolve only the position looks into the scene's faders, at 0
        time, on its next write (the next frame): the heads converge on the
        moved subject without the dimmer/colour faders being rebuilt. */

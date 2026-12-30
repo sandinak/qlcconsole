@@ -364,6 +364,23 @@ public:
     void clearPreview() { QMutexLocker l(&m_positionMutex); m_previewing = false; }
     bool isPreviewing() const { QMutexLocker l(&m_positionMutex); return m_previewing; }
 
+    /** A follow spot has the subject at @p at, off where blocking @p set
+     *  has it. It is a flight, never an edit: nothing recorded changes, it
+     *  is never saved and no undo sees it. positionIn() answers with it in
+     *  every set that has the target where @p set does, so a cue that says
+     *  nothing about it carries it on; one that puts the target somewhere
+     *  else wins, as does any edit of its place. A cue read on its own (an
+     *  open BlockingScope) doesn't see it. Any thread. */
+    void fly(quint32 set, const QVector3D &at);
+    /** The flight is over: it stands where the show has it. */
+    void land() { QMutexLocker l(&m_positionMutex); m_flown = false; }
+    /** Over unless @p set still has it where it took off; true: it was. */
+    bool landIfMovedIn(quint32 set);
+    /** It is flown, and @p set has it where it took off from. */
+    bool isFlownIn(quint32 set) const;
+    /** Its place in @p set as the show has it: no flight, no move tried. */
+    QVector3D recordedIn(quint32 set) const;
+
     /********************************************************************
      * Load & Save
      ********************************************************************/
@@ -404,6 +421,13 @@ private:
     quint32   m_litBy = UINT_MAX;            ///< Candle: its remote; UINT_MAX = the only one
     /** What @p set says, a preview first; nullptr: nothing. Under the mutex. */
     const Blocked *overrideIn(quint32 set) const;
+    /** recordedIn() and isFlownIn(), under the mutex. */
+    QVector3D recordedAt(quint32 set) const;
+    bool flownAt(const QVector3D &recorded) const
+    { return m_flown && (recorded - m_flownFrom).lengthSquared() < 0.005f * 0.005f; }
+    bool m_flown = false;               ///< fly(); never saved
+    QVector3D m_flownTo;
+    QVector3D m_flownFrom;              ///< where the show had it when it took off
     bool m_previewing = false;          ///< setPreview(); never saved
     quint32 m_previewSet = 0;
     Blocked m_preview;

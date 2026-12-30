@@ -1318,16 +1318,29 @@ private:
     float m_joystickSensitivity = 1.0f;
     float m_joystickDeadzone    = 0.05f;  // from HID profile; default matches followspot.js
 
-    // Operate-mode transient follow: in Run the joystick moves the aim target live
-    // (so heads converge on the moving spot) but the SAVED target must not change.
-    // Record its authored position on Run entry and restore on Run/scene exit.
-    quint32   m_aimRestoreTgtId = 0;       // StageTarget id whose pos is saved
-    QVector3D m_aimRestoreOrig;            // authored position to restore
-    bool      m_aimRestoreValid = false;
-    /** Restore the transiently-moved Operate aim target to its authored position. */
-    void restoreAim();
-    /** Seed the stage aim from @p sceneId's Aim target; @p transient: the
-     *  target is put back when the follow ends (Run, or a live cue). */
+    /* In Operate, and for a running cue's follow spot, the stick only FLIES
+       the target (StageTarget::fly()): the heads converge on the moving spot
+       and the show is never written, so nothing has to be put back. This
+       holds which targets are in the air, to land them. */
+    quint32 m_flightTarget = UINT_MAX;  ///< lands when the follow that took it up ends
+    QSet<quint32> m_flights;            ///< every one, a Persist look's left up too
+    Doc::Mode m_flightMode = Doc::Design;   ///< the mode the last one took off in
+    /** The stick may fly @p target from here on, until the follow ends. */
+    void takeUp(quint32 target);
+    /** Whether the stick on @p scene flies its target, or places it in the show. */
+    bool stickFlies(const Scene *scene) const;
+    /** m_flightTarget back where the show has it, at once. */
+    void landFollowed();
+    /** Every flight but the one being followed or gliding, over a second:
+     *  a run starts with its subjects where the show has them. */
+    void landLeftFlights();
+    /** A cue, or an edit, put a target somewhere else than it was flown
+     *  from: the show has the say, and that flight is over. */
+    void landOverruledFlights();
+    /** Every playing scene that aims at @p target aims again, over @p fadeMs. */
+    void reaimLiveAt(quint32 target, uint fadeMs = 0);
+    /** Seed the stage aim from @p sceneId's Aim target; @p transient: it is
+     *  flown until the follow ends (Run, or a live cue). */
     void seedStageAim(quint32 sceneId, bool transient);
 
     /** The scene the stick drives: the Workbench's, or else the running
@@ -1343,7 +1356,8 @@ private:
     quint32 m_liveFollowTarget = UINT_MAX;
     /** The running cue's follow spot ends (or the stick goes to the
      *  Workbench, @p next invalid): it carries on into @p next when that
-     *  follows the same target (the layer tracks), and nothing moves; else
+     *  follows the same target (the layer tracks), and nothing moves unless
+     *  that cue itself puts the target somewhere else; else
      *  a Persist look keeps its subject where it was driven, and any other
      *  glides it back (startRestoreGlide()). True when it carried on. */
     bool endLiveFollow(quint32 next);
@@ -1351,13 +1365,13 @@ private:
     void followOf(const Scene *scene, quint32 &palette, quint32 &target) const;
     /** The scenes playing now, newest first (as routeProgrammerEdit() reads them). */
     QList<Scene *> liveScenes() const;
-    /** A subject going back where the show has it: over the cue's fade,
+    /** A subject going back where the show has it now: over the cue's fade,
      *  never in one step. Advanced one stick tick (20 ms) at a time. */
     struct RestoreGlide
     {
         bool active = false;
         quint32 targetId = UINT_MAX;
-        QVector3D from, to;
+        QVector3D from;
         int ms = 0;
         int elapsedMs = 0;
     } m_glide;
