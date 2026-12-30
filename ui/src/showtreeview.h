@@ -2154,6 +2154,10 @@ private:
     /** `clear`, ⌃L: nothing in the terminal, and nothing over the command line but what waits for an
      *  answer. The show, and the lines run before, stay. */
     void clearCommandOutput();
+    /** Another show is opened: the last answer was about the one before, and
+     *  what waited for a yes there is not done here. What was typed and
+     *  answered stays in the terminal's record. */
+    void forgetCommandAnswer();
     /** UX-92: after a change made with the mouse, a key or a board, the line
      *  that would have made it stands by the command line ("Or type: skip
      *  1.0.5 thru 1.0.8", a link that puts it in), while the line is open. */

@@ -268,6 +268,7 @@ private slots:
     void commandHelpIsThereWhenAskedFor();
     void commandLineAsksTheRegistry();
     void aCopyOverSomethingAsksInTheLine();
+    void anotherShowDropsTheLinesAnswerAndItsQuestion();
     void copyLookToCuesFromTheMenu();
     void oneCommandLineSpellChecksAndHintsAtAi();
     void anAiAnswerGoesWhenYouMoveOn();

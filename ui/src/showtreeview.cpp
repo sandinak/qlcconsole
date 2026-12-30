@@ -4284,6 +4284,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_heldTreeChange = false;
         m_effectEverywhere.clear();
         setNeedsWorkOnly(false);        // its cues are gone; the next show opens whole
+        forgetCommandAnswer();
     });
     // Auto fixtures shown as their closest look, or not: the Library's and
     // the layers' icons.
@@ -6234,6 +6235,31 @@ void ShowTreeView::clearCommandOutput()
     m_terminal->clearRecord();
     m_commandMsgError = true;
     clearCommandError();
+}
+
+void ShowTreeView::forgetCommandAnswer()
+{
+    m_commander->dropQuestion();
+    showCommandAsking();
+    m_typedPending = false;
+    m_typedBefore.clear();
+    m_typedSaid.clear();
+    m_typedLine.clear();
+    m_suggestedFrom.clear();
+#ifdef QLC_AI_ASSIST
+    if (AiAssist *ai = AiAssist::instance())
+    {
+        ai->cancel();
+        ai->discard();
+    }
+#endif
+    m_terminal->closeHelp();
+#ifdef QLC_AI_ASSIST
+    if (m_ai != nullptr)
+        m_ai->closeAnswer();
+#endif
+    clearCommandError();
+    m_terminal->settle();
 }
 
 void ShowTreeView::noteEdit(const QList<ShowTree::Production> &before)
