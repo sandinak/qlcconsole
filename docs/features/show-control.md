@@ -1330,7 +1330,7 @@ assistant, or the board operator on a second screen.
 
 | It shows | What is in it |
 |---|---|
-| **On stage** (green) | The cue that is on, how long it has been on, and what it called. A [curtain pulled by hand](fixture-manager.md#a-curtain-pulled-by-hand) says **Moving…** until its station presses **Done**, even when later cues have gone |
+| **On stage** (green) | The cue that is on, how long it has been on, and what it called. A [curtain pulled by hand](fixture-manager.md#a-curtain-pulled-by-hand) says **Moving…** until its station presses **Done**, even when later cues have gone. A cue with [sub-cues](show-tree.md#sub-cues) also says what **Sub GO** plays next, and the spotter of a hazard it fires |
 | **Next** (amber) | The cue the next GO plays, its note, and a line for everyone in it with what they have answered. The corner sums it up: *Waiting for Fly rail*, *Waiting for 2 of 5*, *Everyone has answered* |
 | **Coming up** | The cues after it, who each one calls, and the ones that follow by themselves |
 | **Script** or **All cues** (iPad) | The [calling script](show-tree.md#the-calling-script) with its GO and standby marks, or every cue of the list. It moves on with the show. Scroll ahead to read: it stays there until the next cue, or tap **Back to now** |
@@ -1342,12 +1342,15 @@ What each line under **Next** says:
 | **Standing by ✓** | They pressed **Standing by** on their phone |
 | **Not yet** | Their phone is there; they have not answered |
 | **No phone** | Nobody can answer: call them on headset |
-| **Armed ✓**, **Holding ✓** | A [hazard's spotter](fixture-manager.md#spotters) has cleared it |
+| **Armed ✓**, **Holding ✓** (yellow, as on the spotter's phone) | A [hazard's spotter](fixture-manager.md#spotters) has cleared it: it can fire |
 | **Not armed**, **Not holding**, **Must let go first** | The spotter still has something to do |
-| **Never fires**, **Locked out** (red) | The hazard has no spotter, or hazards are locked out at the console: it will not fire in this cue |
+| **Holds at Sub GO** | A flame or jet in one of the cue's sub-cues: its spotter holds when that sub-cue is called, so nothing to wait for yet |
+| **Locked out** (green outline) | Hazards are locked out at the console: it can't fire |
+| **Never fires** (red) | The hazard has no spotter: it will not fire in this cue |
 | **Parked** | It is left out for now, so there is nothing to wait for |
 
-As on the Run tab, a missing answer never holds GO.
+A hazard that only a sub-cue fires is listed with its cue, by the
+sub-cue's number: *Laser, in 4.2*. As on the Run tab, a missing answer never holds GO.
 
 - **Keep the screen on.** In the iPad's own Settings app, under **Display &
   Brightness ▸ Auto-Lock**, pick **Never** while you call. The page can't do

@@ -31,6 +31,7 @@
 #include "showcontrol.h"
 #include "showtreecontroller.h"
 #include "fixture.h"
+#include "chaser.h"
 #include "doc.h"
 
 /* File-local copies of OutputRuleKeeper's ids. MinGW imports the exported class's
@@ -147,12 +148,28 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
     }
 }
 
+QList<int> WebAccessSpotter::showPlace() const
+{
+    QList<int> at;
+    if (const ShowTreeController *st = m_doc->showTree())
+        for (const ShowTree::Production &p : st->productions())
+            for (const ShowTree::CueList &l : p.lists)
+            {
+                const Chaser *c = l.isSubCues() ? nullptr : qobject_cast<Chaser *>(m_doc->function(l.chaser));
+                if (c != nullptr && c->isRunning())
+                    at << int(c->id()) << c->currentStepIndex() << c->currentSubCueIndex();
+            }
+    return at;
+}
+
 QJsonArray WebAccessSpotter::cuesOf(quint32 hazard) const
 {
-    if (!m_cuesValid)
+    const QList<int> place = showPlace();
+    if (!m_cuesValid || m_cuesPlace != place)
     {
         m_cues.clear();
         m_cuesValid = true;
+        m_cuesPlace = place;
     }
     auto it = m_cues.constFind(hazard);
     if (it != m_cues.constEnd())

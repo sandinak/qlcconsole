@@ -361,6 +361,7 @@ private slots:
     /** A curtain pulled by hand says Moving until its station's Done, and a
      *  laser's spotter Not armed until they arm */
     void theStageManagerSeesMovesAndHazards();
+    void hazardsInSubCuesReachTheirSpotters();
     /** The calling script and every cue, once, again when they change (after
      *  the show is left alone a moment), and not for a GO */
     void theStageManagerGetsTheScriptAndEveryCue();

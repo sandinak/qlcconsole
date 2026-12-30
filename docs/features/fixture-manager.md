@@ -1948,8 +1948,8 @@ the Run page; the show's PIN when it has one), pick their name, and see:
   to act on (**Standby CO2 jet — press and hold**). READY is their own
   part: when other spotters on its list still have to press, it says so
   (**CO2 jet READY for you — keep holding; it also needs SR pyro**);
-- each of their hazards with the **next cues that fire it**, a Running
-  one marked **Running (arm)**, and **Also needs:** the other spotters on
+- each of their hazards with the **next cues that fire it**, sub-cues by
+  their own number, a Running one marked **Running (arm)**, and **Also needs:** the other spotters on
   its list;
 - the **HOLD** button: touched is held, lifted is let go. A finger sliding
   off it, the phone locked, another app, the page closed, the phone off
