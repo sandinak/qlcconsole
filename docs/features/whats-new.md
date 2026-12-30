@@ -11,8 +11,9 @@ A fix release: update before your next show.
 - **The footer's Grand Master no longer takes the keyboard,** so pressing
   **↓** right after a show opens can't dim the whole rig.
 - **A letter typed in the Run tab no longer jumps to another cue,** in any
-  mode, so **Enter** and **Load** take only the cue you picked. See
-  [The Run tab](show-tree.md#the-run-tab).
+  mode, so **Enter** and **Load** take only the cue you picked. And after you
+  pick a cue list there, **↓** moves down its cues; it no longer puts GO on
+  another list. See [The Run tab](show-tree.md#the-run-tab).
 - **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
   the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
   Solo and the previews never move a curtain, kabuki or relay. The Run tab
