@@ -91,6 +91,9 @@ private slots:
     void loadNextAndPreviousFollowTheRunningOrder();
     void aClickInDesignShowsTheCue();
     void aClickInOperateOnlyPicksTheCue();
+    void aLetterNeverMovesThePick_data();
+    void aLetterNeverMovesThePick();
+    void aLetterNeverPicksAnotherList();
     void aHeldSpaceIsOneGo();
     void aClickInOperatePicksShots();
     void runnersAndShowControlMirrorOneState();
