@@ -705,7 +705,7 @@ void ShowControlUi_Test::theRowsInConnectionsDevices()
 
 /* No server here (that's the webaccess library's, WebAccess_Test): the box
    says how web access stands, as the server reports it. It is turned on and
-   off in Settings ▸ Network (settingswindow_test), one button away. */
+   off in Settings ▸ Web Pages (settingswindow_test), one button away. */
 void ShowControlUi_Test::theWebAccessBoxSaysHowItStands()
 {
     ShowWebAccess *web = m_doc->webAccess();
@@ -719,7 +719,7 @@ void ShowControlUi_Test::theWebAccessBoxSaysHowItStands()
     QSignalSpy asked(&page, &ShowControlSyncPage::settingsRequested);
     settings->click();
     QCOMPARE(asked.count(), 1);
-    QCOMPARE(asked.first().first().toString(), QStringLiteral("network"));
+    QCOMPARE(asked.first().first().toString(), QStringLiteral("webpages"));
     QCOMPARE(status->text(), QString("Off"));
     QVERIFY2(where->text().contains("http://127.0.0.1:9999/") && where->text().contains("this computer only"),
              qPrintable(where->text()));
@@ -749,7 +749,7 @@ void ShowControlUi_Test::theWebAccessBoxSaysHowItStands()
         // The status as it comes next (an unchanged one is not sent again).
         web->setStatus(ShowWebAccess::Off, QString());
         web->setStatus(ShowWebAccess::Running, QStringLiteral("http://<this computer's address>:8200/"));
-        QVERIFY2(status->text().contains("phone pages too") && status->text().contains("Settings ▸ Network"),
+        QVERIFY2(status->text().contains("phone pages too") && status->text().contains("Settings ▸ Web Pages"),
                  qPrintable(status->text()));
         plan = k->spotterPlan();
         plan.phones = false;

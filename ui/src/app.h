@@ -705,6 +705,19 @@ public:
      *  the console, never over the GO, and is returned. */
     class AppSettings *openSettings(const QString &page = QString(), QWidget *parent = nullptr);
 
+    /** A show from a file opened: when it turns on web pages and this
+     *  computer hasn't served them for it before (WebPagesHere), that is
+     *  said in the footer once they run, with a button to turn them off
+     *  (the owner, 2026-12-29) */
+    void noteWebPagesOpened();
+    /** Say it, if it is still to be said and the web pages run */
+    void sayWebPagesStarted();
+    void turnOffWebPages();
+    /** Still to be said, for the show open now */
+    bool m_webPagesUnsaid = false;
+    /** What was said; over with the show, or once they are off */
+    QString m_webPagesSaid;
+
     /** Open Settings at the network picture, or at the show's networks when
      *  it has none (the rig network footer chip's click). */
     void showRigNetworkSettings();

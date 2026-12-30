@@ -27,9 +27,10 @@ fold all of it, and one you folded by hand stays folded.
 No setting is in two places. A new show that isn't saved yet has its own
 pages too: they are saved with it.
 
-In Operate you can still read this show's pages, but not change them. **Show
-Network** is the exception, because adding the network you are on is how
-held output is let go in the middle of a show.
+In Operate you can still read this show's pages, but not change them. Two are
+the exceptions, for putting something right in the middle of a show: **Show
+Network**, because adding the network you are on is how held output is let go,
+and **Web Pages**, for a phone that can't reach its page.
 
 ## Finding a setting
 
@@ -156,30 +157,18 @@ show's networks. **Send Anyway…** lets it out on any network until qlcconsole
 quits, but never on a connection that is off
 ([Only transmit on the rig network](connections.md#only-transmit-on-the-rig-network)).
 
-**Web Pages** are the pages for phones and tablets: crew, spotters, Run, and
-the Virtual Console.
+**Phones' Wi-Fi** is the name and password of the Wi-Fi that phones join.
+With them, every phone sheet has a second QR code, one that joins the Wi-Fi.
+Point the phone at that one first, then at the page's.
 
-- **Start web pages with this show** turns them on, now and each time this
-  show opens.
-- **Phones join** is the one network the crew's, the spotters' and your own
-  phones are on. Every QR code opens this computer's address there, so print
-  the sheets again if you change it. The list has the networks this computer
-  is on now. A network the crew has to itself gives phones the crew and
-  spotter pages only ([Crew calls](show-control.md#crew-calls)).
-- **Wi-Fi name** and **Wi-Fi password** put a second QR code on every phone
-  sheet, one that joins the Wi-Fi. Point the phone at that one first, then at
-  the page's. The password stays on this computer, never in the show file,
-  and is never printed in words. Whoever has the sheet can join that Wi-Fi, so
-  a warning shows when the lights are on it too. A Wi-Fi where each person
-  signs in with their own account can't be joined by a code.
-- **Every page opens on** says where the Virtual Console, Simple Desk and Run
-  pages can be opened from: **This computer only**, **The show's network
-  only**, **The show's network, else all** or **Every network**.
-- **People log in**, the **Port**, and how it stands **Now**, with the address
-  ([Web access](other-improvements.md#web-access)).
-
-The web pages are the one part of this page that is saved with the show, by
-network, so another computer at the same place serves them the same way.
+- **For the network** is the one the show open now sends phones to
+  ([Web Pages](#web-pages) ▸ **Phones join**). Each network keeps its own
+  Wi-Fi here.
+- The password stays on this computer, never in the show file, and is never
+  printed in words. Whoever has the sheet can join that Wi-Fi, so a warning
+  shows when the lights are on it too.
+- A Wi-Fi where each person signs in with their own account can't be joined
+  by a code.
 
 ### Performance
 
@@ -262,3 +251,32 @@ it.
 
 [Teaching mode](teaching.md), what the instructor lets through, and the
 student handout.
+
+### Web Pages
+
+The pages for phones and tablets: crew, spotters, Run, and the Virtual
+Console. They are the show's, so every show has its own answer: opening
+another show turns them on or off as that one was saved.
+
+- **Start web pages with this show** turns them on, now and each time this
+  show opens.
+- **Every page opens on** says where the Virtual Console, Simple Desk and Run
+  pages can be opened from: **This computer only**, **The show's network
+  only**, **The show's network, else all** or **Every network**.
+- **People log in**, the **Port**, and how it stands **Now**, with the address
+  ([Web access](other-improvements.md#web-access)).
+- **Phones join** is the one network the crew's, the spotters' and your own
+  phones are on. Every QR code opens this computer's address there, so print
+  the sheets again if you change it. The list has the networks this computer
+  is on now. A network the crew has to itself gives phones the crew and
+  spotter pages only ([Crew calls](show-control.md#crew-calls)). It is saved
+  by its address, so another computer at the same place sends phones there
+  too.
+
+The first time a show turns its web pages on here, the footer says so and who
+can reach them, with **Turn Off**. It says it once for each show on each
+computer, and never for one you saved here with them on. **Turn Off** changes
+the show, so save it to keep them off.
+
+The Wi-Fi's name and password are not here: they stay on this computer, in
+[Network](#network).

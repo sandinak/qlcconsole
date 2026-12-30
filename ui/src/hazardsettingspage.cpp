@@ -638,7 +638,7 @@ void HazardSettingsPage::refreshPhones()
     const QString address = spotterAddress();
 
     /* The address picker: only when this computer has more than one, and the phones' network is
-       Automatic (one picked in Settings ▸ Network decides the address). */
+       Automatic (one picked in Settings ▸ Web Pages decides the address). */
     const QStringList usable = web != nullptr ? web->usableAddresses() : QStringList();
     const bool crewNet = web != nullptr && !web->crewNetwork().isEmpty();
     m_addressPick->clear();
@@ -662,7 +662,7 @@ void HazardSettingsPage::refreshPhones()
         else if (web->state() == ShowWebAccess::Failed)
             webLine = tr("<b>Web access did not start:</b> %1").arg(web->message().toHtmlEscaped());
         else if (!web->isEnabled() || !web->network())
-            webLine = tr("Web access: off, so no phone reaches its page. Start it in Settings ▸ Network, or untick and "
+            webLine = tr("Web access: off, so no phone reaches its page. Start it in Settings ▸ Web Pages, or untick and "
                          "tick this again.");
         else if (web->reach() == ShowWebAccess::ShowNetworkOnly)
             webLine = tr("Web access: on, reachable from the show network only.");
@@ -675,12 +675,12 @@ void HazardSettingsPage::refreshPhones()
         if (crewNet && web->crewNetworkUnusable())
             lines << QStringLiteral("<span style=\"%1\">%2</span>")
                          .arg(QString::fromLatin1(kRed),
-                              tr("%1 Set in Settings ▸ Network (Phones join).")
+                              tr("%1 Set in Settings ▸ Web Pages (Phones join).")
                                   .arg(web->crewNetworkSentence().toHtmlEscaped()));
         else if (crewNet)
-            lines << tr("%1 Set in Settings ▸ Network.").arg(web->crewNetworkSentence().toHtmlEscaped());
+            lines << tr("%1 Set in Settings ▸ Web Pages.").arg(web->crewNetworkSentence().toHtmlEscaped());
         else
-            lines << tr("Phones join: Automatic (the show network, else all); set in Settings ▸ Network.");
+            lines << tr("Phones join: Automatic (the show network, else all); set in Settings ▸ Web Pages.");
         if (web != nullptr && !address.isEmpty() && web->phoneHostOffShowNetwork())
             lines << QStringLiteral("<span style=\"%1\">%2</span>")
                          .arg(QString::fromLatin1(kRed),

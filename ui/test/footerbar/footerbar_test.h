@@ -54,6 +54,9 @@ private slots:
     /** The same problem again is one, counted; a newer one takes its place
      *  and the first is still counted. */
     void repeatsAreCountedAndANewerProblemKeepsTheFirst();
+    /** One with a button that puts it right ("Turn Off"): whole however long
+     *  the words, before the ×, gone with the problem, and never the next's. */
+    void aProblemsButtonPutsItRight();
     /** One on the line above the tabs is counted once it leaves it. */
     void aProblemShownElsewhereIsCountedOnceItIsNot();
     /** A menu's hint is no message, and leaving the menu takes no message away. */

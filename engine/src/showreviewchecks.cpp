@@ -1639,15 +1639,15 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                 web->crewNetworkMissing()
                     ? tr("Spotters use their phones, but the crew network %1 is not on this computer: no phone can "
                          "reach the spotter page. Connect this computer's crew interface, or pick another network in "
-                         "Settings ▸ Network ▸ Phones join.").arg(web->crewNetwork())
+                         "Settings ▸ Web Pages ▸ Phones join.").arg(web->crewNetwork())
                     : tr("Spotters use their phones, but the crew network %1 overlaps the show network %2, so it is not "
-                         "used and no phone gets a QR. Pick another network in Settings ▸ Network ▸ Phones join.").arg(web->crewNetwork(), web->crewNetworkConflict()),
+                         "used and no phone gets a QR. Pick another network in Settings ▸ Web Pages ▸ Phones join.").arg(web->crewNetwork(), web->crewNetworkConflict()),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesnoaddress"), QStringLiteral("hazards"));
         else if (web != nullptr && web->isEnabled() && web->network()
             && (web->state() == ShowWebAccess::Failed || web->phoneBaseUrl().isEmpty()))
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
                 tr("Spotters use their phones, but web access %1: no phone can reach the spotter page. Join "
-                   "this computer to the show network, or see Settings ▸ Network.")
+                   "this computer to the show network, or see Settings ▸ Web Pages.")
                     .arg(web->state() == ShowWebAccess::Failed ? tr("did not start") : tr("has no address a phone can reach")),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesnoaddress"), QStringLiteral("hazards"));
         else if (web != nullptr && web->isEnabled() && web->network() && web->crewNetwork().isEmpty()
@@ -1674,7 +1674,7 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
                 tr("Spotters use their phones, but web access is off or reachable from this computer only: "
                    "no phone can reach the spotter page. Apply it again in Settings ▸ Hazards, or turn "
-                   "web access on in Settings ▸ Network."),
+                   "web access on in Settings ▸ Web Pages."),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesweb"), QStringLiteral("hazards"));
     }
     /* H3: a hazard's kept protections in a venue's stored copy not yet

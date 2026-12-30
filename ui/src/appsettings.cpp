@@ -86,6 +86,7 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     buildCrew();
     buildTeaching();
     buildTabs();
+    buildWebPages();
     layOutPages();
 
     bindLevels();
@@ -436,16 +437,15 @@ void AppSettings::refresh()
         if (e.group == KApp)
             e.line->setText(tr("Kept on this computer, for every show."));
         else if (e.group == KComputer)
-            e.line->setText(e.id == QLatin1String("network")
-                ? tr("Kept on this computer, %1, for every show. Only the web pages are the show's own.").arg(here)
-                : tr("Kept on this computer, %1, for every show. It never travels with a show.").arg(here));
+            e.line->setText(tr("Kept on this computer, %1, for every show. It never travels with a show.").arg(here));
         else
         {
             e.line->setText(path.isEmpty() ? tr("Saved in this show, and goes where the show goes.")
                                            : tr("Saved in %1, and goes where the show goes.").arg(file));
-            /* Its networks stay: adding the one it is on is how held output
-               is let go in the middle of a show. */
-            if (e.id != QLatin1String("shownetwork"))
+            /* Two stay, to put right in the middle of a show: its networks
+               (adding the one it is on lets held output go), and the web
+               pages (a spotter's phone that can't reach its own). */
+            if (e.id != QLatin1String("shownetwork") && e.id != QLatin1String("webpages"))
                 e.page->setReadOnly(runs ? tr("To read only while the show runs in Operate: switch to Design to "
                                               "change these.") : QString());
         }

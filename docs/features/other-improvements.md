@@ -622,13 +622,19 @@ not on a network shared with the public.
 
 ### Web access saved with the show
 
-A show can start web access itself whenever it opens: **Settings ▸
-Network ▸ Web Pages** ([Settings](settings.md#network)). The picture at the
-top of that page shows which networks the pages are on.
+A show can start web access itself whenever it opens: **Settings ▸ Web
+Pages** ([Settings](settings.md#web-pages)). The picture in **Settings ▸
+Network** shows which networks the pages are on.
 
 - **Start web pages with this show** turns it on, on **Port**
   **9999** unless you pick another. It starts at once, and from then on
   every time this show opens. Saved with the show.
+- **A show that turns it on here for the first time** (one from somebody
+  else) says so in the footer: *This show turned on web pages (Settings ▸
+  Web Pages). Reachable from the show network only (172.18.2.0/24).*
+  **Turn Off** beside it stops them, in this show: save it to keep them off,
+  or it says so again next time. A show you saved here with them on says
+  nothing, and nor does one opened here before.
 - **Every page opens on** says who can reach it. **This computer only**
   (as **-w**); **The show's network only** (this computer's address on one
   of the networks of **Settings ▸ Show Network**, and this computer itself;
@@ -714,7 +720,7 @@ pedal or QLab shows up on the phone too.
 
 To open it on a phone:
 
-1. In **Settings ▸ Network**, tick **Start web pages with this show** and set
+1. In **Settings ▸ Web Pages**, tick **Start web pages with this show** and set
    **Every page opens on** to **The show's network only** (or start with
    **--web-bind 0.0.0.0**). Phone and computer must be on the same network.
 2. In **Connections ▸ Devices ▸ Show control &amp; sync ▸ Web access**, point

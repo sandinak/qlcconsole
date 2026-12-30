@@ -572,17 +572,17 @@ QGroupBox *ShowControlSyncPage::buildWebGroup()
     QFormLayout *form = new QFormLayout(box);
 
     /* On or off, the port, who can open the pages and which network phones
-       join are Settings ▸ Network's, one place for each: here is where the
+       join are Settings ▸ Web Pages', one place for each: here is where the
        pages are now. */
     QHBoxLayout *row = new QHBoxLayout();
     row->addWidget(noteLabel(tr("The pages a phone or a browser opens: the crew's and the spotters', Run, the "
                                 "Virtual Console and Simple Desk."), box), 1);
     m_webSettings = new QPushButton(tr("Web Pages in Settings…"), box);
     m_webSettings->setObjectName(QStringLiteral("scWebSettings"));
-    m_webSettings->setToolTip(tr("Settings ▸ Network: turn the web pages on or off, their port, who can open them, "
+    m_webSettings->setToolTip(tr("Settings ▸ Web Pages: turn them on or off, their port, who can open them, "
                                  "and the network phones join."));
     connect(m_webSettings, &QPushButton::clicked, this,
-            [this]() { emit settingsRequested(QStringLiteral("network")); });
+            [this]() { emit settingsRequested(QStringLiteral("webpages")); });
     row->addWidget(m_webSettings, 0, Qt::AlignTop);
     form->addRow(row);
 
@@ -701,7 +701,7 @@ void ShowControlSyncPage::refreshWeb()
             // Phones on and every network picked by hand: said, not hidden (Q437 review).
             text = tr("Running on port %1, reachable from every network, the spotters' and crew "
                       "phone pages too, even while the show's network is there. Settings ▸ "
-                      "Network ▸ Every page opens on keeps them to the show's network.").arg(port);
+                      "Web Pages ▸ Every page opens on keeps them to the show's network.").arg(port);
         else
             text = tr("Running on port %1, reachable from the network.").arg(port);
         if (!web->message().isEmpty())

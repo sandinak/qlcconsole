@@ -431,10 +431,14 @@ report on the clipboard to send another way.
 
 ## Security
 
-**The web page doesn't open on a tablet.** Web access listens on this
-computer only unless it is started with **--web-bind** (for example
-`-wa --web-bind 0.0.0.0`), and the tablet can change the show only with
-**-wa** and an account. See [Web access](other-improvements.md#web-access).
+**The web page doesn't open on a tablet.** Web pages are the show's setting,
+so with another show open they may be off: look in **Settings ▸ Web Pages** at
+**Start web pages with this show**, at **Every page opens on** (this computer
+only, until you change it) and at **Now**. Started with **-w**, web access
+listens on this computer only unless **--web-bind** says otherwise (for
+example `-wa --web-bind 0.0.0.0`), and the tablet can change the show only
+with **-wa** and an account. See
+[Web access](other-improvements.md#web-access).
 
 **The web page says 401 Unauthorized.** It was started with **-wa**: log
 in with an account. With no account yet, open the page on this computer

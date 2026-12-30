@@ -76,7 +76,7 @@ public:
 
     CrewCalls::Plan plan() const { return m_plan; }
     /** The page holds a Rename or a Remove the show does not have yet. The
-     *  network phones join is Settings ▸ Network's; this page says it. */
+     *  network phones join is Settings ▸ Web Pages'; this page says it. */
     bool changed() const { return m_plan != m_opened; }
     /** Apply: a Rename or a Remove into the show */
     void apply();
