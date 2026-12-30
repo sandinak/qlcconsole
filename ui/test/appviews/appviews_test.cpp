@@ -4282,6 +4282,46 @@ void AppViews_Test::theFootersGrandMasterTakesNoKeys()
         }
 }
 
+void AppViews_Test::aHeldKeySwitchesOnce()
+{
+    Doc *doc = m_app->doc();
+    auto restore = qScopeGuard([=, this]() {
+        doc->setMode(Doc::Design);
+        doc->resetModified();
+    });
+    m_app->clearDocument();
+    doc->clearProgrammerValues();       // else going to Operate asks about them
+    m_app->show();
+    m_app->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
+    m_app->showContext("Shows");
+    ShowManager *timeline = m_app->findChild<ShowManager *>();
+    QVERIFY(timeline != nullptr && timeline->isVisible());
+
+    auto hold = [this](Qt::Key key, Qt::KeyboardModifiers mods, const QString &text) {
+        auto at = [this]() { return QApplication::focusWidget() != nullptr ? QApplication::focusWidget() : m_app; };
+        QTest::simulateEvent(at(), true, key, mods, text, false);
+        for (int i = 0; i < 5; ++i)
+            QTest::simulateEvent(at(), true, key, mods, text, true);
+        QTest::simulateEvent(at(), false, key, mods, text, false);
+    };
+    QAction *play = nullptr;
+    for (QAction *action : timeline->findChildren<QAction *>())
+        if (action->shortcut() == QKeySequence(Qt::Key_Space))
+            play = action;
+    QVERIFY(play != nullptr);
+    timeline->setFocus();
+    play->setEnabled(true);
+    QSignalSpy plays(play, &QAction::triggered);
+    hold(Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+    QCOMPARE(plays.count(), 1);
+
+    QSignalSpy switches(m_app->m_modeToggleAction, &QAction::triggered);
+    hold(Qt::Key_F12, Qt::ControlModifier, QString());
+    QCOMPARE(switches.count(), 1);
+    QCOMPARE(doc->mode(), Doc::Operate);
+}
+
 void AppViews_Test::thePageInFrontHasTheKeyboard()
 {
     QTemporaryDir dir;

@@ -986,6 +986,31 @@ void RunTabStable_Test::aLostPadsLineHasHowToConnect()
     m_app->hideViewNotice();
 }
 
+void RunTabStable_Test::aGroupMasterTakesNoKeys()
+{
+    CueRunner *rt = m_app->findChild<CueRunner *>(QStringLiteral("runTab"));
+    QVERIFY(rt != nullptr && rt->isVisible());
+    const QList<QSlider *> faders = rt->findChildren<QSlider *>(QStringLiteral("groupMasterFader"));
+    QCOMPARE(faders.size(), 2);
+    m_app->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
+    for (QSlider *fader : faders)
+    {
+        rt->m_tree->setFocus();
+        QTest::mouseClick(fader, Qt::LeftButton);
+        QVERIFY2(QApplication::focusWidget() != fader, "a group master clicked has the keyboard");
+        const int level = fader->value();
+        for (int key : { Qt::Key_Down, Qt::Key_Home, Qt::Key_PageDown })
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key(key));
+        QCOMPARE(fader->value(), level);
+        // A Mac gives a fader the keyboard by Tab only.
+        QCOMPARE(fader->focusPolicy(), Qt::NoFocus);
+        FixtureGroup *g = m_app->doc()->fixtureGroup(fader->property("groupMasterId").toUInt());
+        if (g != nullptr)
+            g->setMasterLevel(UCHAR_MAX);
+    }
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);

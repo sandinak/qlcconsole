@@ -67,6 +67,9 @@ private slots:
      *  opens the pairing steps and leaves the line up. Any other amber line
      *  has no button. */
     void aLostPadsLineHasHowToConnect();
+    /** The keyboard fuzz test (12-30): a group master clicked never has the
+     *  keyboard, so Down and Home stay the cue list's. */
+    void aGroupMasterTakesNoKeys();
 
 private:
     struct Message
