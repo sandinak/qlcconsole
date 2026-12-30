@@ -1586,15 +1586,6 @@ Each cue has a **mode** too, set on its page or by typing it:
   - what a release leaves *dark*;
   - *nothing* when the next cue is a Block cue.
 
-<a id="how-far-an-edit-went"></a>**How far an edit went.** When a change
-reaches cues you didn't edit, the row over the command line says how many:
-*Also changed 22 other cues*; one is named, *Also changed 1.0.2 Chorus*. Its
-mouseover lists them. They are the cues after it that track from it (up to a
-Block cue), the cues that include it, and for a palette every cue that uses
-it. A typed command has it at the end of its answer. With nothing else to say
-the row goes after a few seconds, and a change that stays in its own cue says
-nothing.
-
 **Fades and what plays next.** A cue's **Fades** (**In** and **Out**) and
 **Next cue plays on** are on its **Edit** tab. **GO** (the default): the next
 cue waits for you. **Auto-follow after N s**: the next cue plays by itself
@@ -1646,6 +1637,16 @@ column, and the Run tab says which time round it is on.
 - Links and loops are for a cue list's own cues, not sub-cues, and not a
   list a timeline plays: there the clock says when.
 - An older qlcconsole opens the show and plays the list straight through.
+
+### How far an edit went
+
+When a change reaches cues you didn't edit, the row over the command line
+says how many: *Also changed 22 other cues*; one is named, *Also changed
+1.0.2 Chorus*. Its mouseover lists them. They are the cues after it that track from it (up to a
+Block cue), the cues that include it, and for a palette every cue that uses
+it. A typed command has it at the end of its answer. With nothing else to say
+the row goes after a few seconds, and a change that stays in its own cue says
+nothing.
 
 ### Fade curves and delays
 
