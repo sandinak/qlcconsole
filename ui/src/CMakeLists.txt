@@ -34,6 +34,7 @@ add_library(${module_name}
     settingspage.cpp settingspage.h settingssidebar.cpp settingssidebar.h
     appsignals.cpp
     recoverycopy.cpp recoverycopy.h
+    earliersaves.cpp earliersaves.h
     signalwatcher.cpp signalwatcher.h
     controllertestpanel.cpp controllertestpanel.h
     mappingcheck.cpp mappingcheck.h

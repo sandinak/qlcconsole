@@ -140,6 +140,7 @@
 #include "updatemanager.h"
 #include "app.h"
 #include "recoverycopy.h"
+#include "earliersaves.h"
 #include "effectrowsboard.h"
 #include "statecolours.h"
 #include "hazardviz.h"
@@ -1952,6 +1953,8 @@ void App::clearDocument()
     m_copyRun = newCopyRun();
     m_recoveredCopy.clear();
     m_recoveredUnnamed = false;
+    m_openedSave.clear();
+    m_saveNotKeptSaid = false;
     m_damagedFile.clear();
     m_doc->setLoadedFromWeb(false);     // the next show says where it came from
     // A new show: the qlcconsole view, or Classic by the preference (a
@@ -3684,6 +3687,7 @@ void App::slotModeChanged(Doc::Mode mode)
         m_fileOpenAction->setEnabled(false);
         if (m_fileTemplatesMenu != nullptr)
             m_fileTemplatesMenu->setEnabled(false);
+        updateEarlierSavesMenu();
         updateLiveEditActions();
 
         m_modeToggleAction->setIcon(QIcon(":/design.png"));
@@ -3717,6 +3721,7 @@ void App::slotModeChanged(Doc::Mode mode)
         setBlindView(false);
         if (m_fileTemplatesMenu != nullptr)
             m_fileTemplatesMenu->setEnabled(true);
+        updateEarlierSavesMenu();
         if (m_controlBlindAction != NULL)
         {
             m_controlBlindAction->setEnabled(true);
@@ -4279,6 +4284,14 @@ void App::initMenuBar()
         m_fileOpenMenu->setTitle(tr("Open &Recent"));
         fileMenu->addMenu(m_fileOpenMenu);
     }
+    // The way back from a bad save: the last ten, kept beside the show.
+    m_earlierSavesMenu = fileMenu->addMenu(tr("&Earlier Saves"));
+    m_earlierSavesMenu->setObjectName(QStringLiteral("fileEarlierSaves"));
+    m_earlierSavesMenu->setToolTipsVisible(true);
+    connect(m_earlierSavesMenu, &QMenu::aboutToShow, this, &App::countEarlierSavesCues);
+    // Another computer may have saved it since.
+    connect(fileMenu, &QMenu::aboutToShow, this, &App::updateEarlierSavesMenu);
+    updateEarlierSavesMenu();
     m_fileImportMenu = fileMenu->addMenu(QIcon(":/fileimport.png"), tr("&Import"));
     m_fileImportMenu->setObjectName(QStringLiteral("fileImportMenu"));
     populateImportMenu(m_fileImportMenu);
@@ -5517,6 +5530,15 @@ QFile::FileError App::slotFileOpen()
     if (refuseNewerShow(recover.isEmpty() ? fn : recover))
         return QFile::NoError;
 
+    const QFile::FileError error = replaceOpenShow(fn, recover);
+    // An earlier save is opened as its show: that is the one to find again.
+    updateFileOpenMenu(m_openedSave.isEmpty() ? fn : fileName());
+
+    return error;
+}
+
+QFile::FileError App::replaceOpenShow(const QString &file, const QString &recover)
+{
     /* Clear existing document data */
     removeAutosaveFile();       // saved or let go above; an autosave may have come since
     clearDocument();
@@ -5526,8 +5548,8 @@ QFile::FileError App::slotFileOpen()
 #endif
 
     /* Load the file */
-    QFile::FileError error = loadShowFile(fn, recover);
-    if (handleFileError(error) == true && recover.isEmpty())
+    QFile::FileError error = loadShowFile(file, recover);
+    if (handleFileError(error) == true && recover.isEmpty() && m_openedSave.isEmpty())
         settleOpenedShow();
 
 #ifdef DEBUG_SPEED
@@ -5544,8 +5566,6 @@ QFile::FileError App::slotFileOpen()
         InputOutputManager::instance()->updateList();
     if (Monitor::instance() != NULL)
         Monitor::instance()->updateView();
-
-    updateFileOpenMenu(fn);
 
     return error;
 }
@@ -7805,7 +7825,7 @@ void App::openShowAtStart(const QString &workspaceFile)
     QString recover;
     if (askAboutAutosave(workspaceFile, &recover) != CancelOpen
         && loadShowFile(workspaceFile, recover) == QFile::NoError)
-        updateFileOpenMenu(workspaceFile);
+        updateFileOpenMenu(m_openedSave.isEmpty() ? workspaceFile : fileName());
     // A show for a newer release, refused at startup: said, not silent (N1).
     if (!m_loadRefusal.isEmpty())
     {
@@ -9748,33 +9768,7 @@ void App::slotRecentFileClicked(QAction *recent)
     if (refuseNewerShow(recover.isEmpty() ? recentAbsPath : recover))
         return;
 
-    /* Clear existing document data */
-    removeAutosaveFile();       // saved or let go above; an autosave may have come since
-    clearDocument();
-
-#ifdef DEBUG_SPEED
-    speedTime.restart();
-#endif
-
-    /* Load the file */
-    QFile::FileError error = loadShowFile(recentAbsPath, recover);
-    if (handleFileError(error) == true && recover.isEmpty())
-        settleOpenedShow();
-
-#ifdef DEBUG_SPEED
-    qDebug() << "[App] Project loaded in" << speedTime.elapsed() << "ms.";
-#endif
-
-    /* Update these in any case, since they are at least emptied now as
-       a result of calling clearDocument() a few lines ago. */
-    //if (FunctionManager::instance() != NULL)
-    //    FunctionManager::instance()->updateTree();
-    if (FixtureManager::instance() != NULL)
-        FixtureManager::instance()->updateView();
-    if (InputOutputManager::instance() != NULL)
-        InputOutputManager::instance()->updateList();
-    if (Monitor::instance() != NULL)
-        Monitor::instance()->updateView();
+    replaceOpenShow(recentAbsPath, recover);
 }
 
 /*****************************************************************************
@@ -9809,6 +9803,7 @@ QString squash(const QString &s)
     for (const QChar &c : s)
         if (c.isLetterOrNumber())
             out += c.toLower();
+    updateEarlierSavesMenu();
     return out;
 }
 
@@ -10031,7 +10026,7 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
        own (docs/design/SHOW_EMBEDDING_DESIGN.md). Its folder's Fixtures/, EffectScripts/,
        RGBScripts/ and ChannelModifiers/ too, for what neither has. */
     if (m_doc->showEmbedding()->readWorkspace(fileName))
-        m_doc->showEmbedding()->apply(QFileInfo(fileName).absolutePath());
+        m_doc->showEmbedding()->apply(QFileInfo(show).absolutePath());
 
     // Every definition it needs on this computer before it loads.
     prepareShowDefinitions(fileName);
@@ -10055,8 +10050,9 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
     }
 
     /* Set the workspace path before loading the new XML. In this way local files
-       can be loaded even if the workspace file has been moved */
-    m_doc->setWorkspacePath(QFileInfo(fileName).absolutePath());
+       can be loaded even if the workspace file has been moved. The show's
+       folder: an earlier save of it is read from one inside it. */
+    m_doc->setWorkspacePath(QFileInfo(show).absolutePath());
 
     if (doc->dtdName() == KXMLQLCWorkspace)
     {
@@ -10092,11 +10088,13 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
             if (damaged && m_noGui == false)
             {
                 QTimer::singleShot(0, this, [this, damagedLine]() {
-                    QMessageBox::warning(this, tr("Damaged show file"),
-                        tr("This show file is damaged or incomplete (line %1). It was opened "
-                           "as far as it could be read: what came after that point is missing.\n\n"
-                           "The original is kept as it is. Save asks for a new name; "
-                           "to replace the original, choose its name there.").arg(damagedLine));
+                    QString said = tr("This show file is damaged or incomplete (line %1). It was opened "
+                                      "as far as it could be read: what came after that point is missing.\n\n"
+                                      "The original is kept as it is. Save asks for a new name; "
+                                      "to replace the original, choose its name there.").arg(damagedLine);
+                    if (!EarlierSave::of(m_fileName).isEmpty())
+                        said += QStringLiteral("\n\n") + tr("The saves before it are in File ▸ Earlier Saves.");
+                    QMessageBox::warning(this, tr("Damaged show file"), said);
                 });
             }
             /* Which venue, asked only when it isn't clear (board Q294,
@@ -10622,6 +10620,12 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         m_doc->programmer()->venueCorrections()->setShowFile(fileName, false);
         m_doc->resetModified();
         /* A hazard's pin in a venue's stored copy that could not be written
+    /* The save this one replaces stays, with the nine before it: the way back
+       from a bad one. What can't be kept never holds up the save; said once. */
+    QString notKept;
+    const bool kept = autosave || !keptOther.isEmpty()
+                      || EarlierSave::keep(fileName, xml, m_wantedSave, &notKept);
+
            beside the show: the show stays modified now, so a Close's Save
            finds it unsaved and the close is stopped (said in the hazard log). */
         if (m_doc->programmer()->venueCorrections()->hasUnsavedRewrites())
@@ -10658,9 +10662,18 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
                            "cues with no hold or arm.");
     /* A .qxw for QLC+ 4: what it will leave out, said once, after the save
        is done -- never in its way. Not for a show on the newer root: neither
+        // The earlier save that was open is the show now.
+        if (!m_openedSave.isEmpty() && m_viewNoticeText != nullptr && m_viewNoticeText->text() == m_openedSaveSaid)
+            hideViewNotice();
+        m_openedSave.clear();
        QLC+ 4 nor an older qlcconsole opens it at all (Q419 C). */
     const bool stock = !autosave && !newRoot && noticeStockLosses(fileName, ungated);
     if (!ungated.isEmpty())
+        else if (!kept && !m_saveNotKeptSaid)
+            showViewNotice(tr("Saved. The save it replaced could not be put in File ▸ Earlier Saves: %1").arg(notKept),
+                           QString(), nullptr);
+        m_saveNotKeptSaid = !kept;
+        updateEarlierSavesMenu();
     {
         if (!stock)
             showViewNotice(ungated, QString(), nullptr);
@@ -12129,7 +12142,7 @@ bool App::recoveryQuestion(const RecoveryCopy &copy, const QString &showFile, co
 }
 
 int App::askRecovery(const QString &question, const QString &detail, const QStringList &answers,
-                     const QStringList &names, int preferred)
+                     const QStringList &names, int preferred, const QString &title)
 {
     /* Nothing writes an autosave while the question is open: the show that
        is open is about to be replaced. */
@@ -12142,7 +12155,7 @@ int App::askRecovery(const QString &question, const QString &detail, const QStri
 
     QMessageBox box(this);
     box.setObjectName(QStringLiteral("RecoverAutosave"));
-    box.setWindowTitle(tr("Recover Autosave"));
+    box.setWindowTitle(title.isEmpty() ? tr("Recover Autosave") : title);
     box.setIcon(QMessageBox::Question);
     box.setText(question);
     box.setInformativeText(detail);
@@ -12218,7 +12231,30 @@ App::RecoveryChoice App::askAboutAutosave(const QString &showFile, QString *reco
 QFile::FileError App::loadShowFile(const QString &showFile, const QString &recover)
 {
     if (recover.isEmpty())
-        return loadXML(showFile);
+    {
+        // Opened from its folder (File ▸ Open, -o): the show, not a file of its own.
+        const QString of = EarlierSave::showOf(showFile);
+        if (!of.isEmpty())
+            return loadEarlierSave(showFile, of);
+
+        const QFile::FileError error = loadXML(showFile);
+        // Nothing of it can be read: not the end of the show, when an earlier save can.
+        const QList<EarlierSave> saves = EarlierSave::of(showFile);
+        if (error != QFile::NoError && m_loadRefusal.isEmpty() && !saves.isEmpty() && canAskAboutRecovery()
+            && askRecovery(tr("%1 can't be read. Open the save before it, from %2?")
+                               .arg(QFileInfo(showFile).fileName(),
+                                    QLocale().toString(saves.first().when, QLocale::ShortFormat)),
+                           tr("%1 stays as it is until you save. Once that save is open, the ones before it are in "
+                              "File ▸ Earlier Saves.").arg(QFileInfo(showFile).fileName()),
+                           { tr("Open That Save"), tr("Cancel") },
+                           { QStringLiteral("OpenEarlierSave"), QStringLiteral("Cancel") }, 0,
+                           tr("Open Earlier Save")) == 0)
+        {
+            clearDocument();
+            return loadEarlierSave(saves.first().path, showFile, false);
+        }
+        return error;
+    }
 
     /* The autosave's content, as the show: its name, folder and venue,
        so Save writes Show.qlcc. Not saved yet, so modified; the autosave
@@ -12254,6 +12290,129 @@ void App::applyShowFeatures()
     updateWorkspaceViewActions();       // Custom… is ticked while one is off
     // The footer: the four optional chips, the venue chip and Show Review's.
     applyFooterChips();
+QFile::FileError App::loadEarlierSave(const QString &path, const QString &show, bool offerLast)
+{
+    QDateTime when;
+    for (const EarlierSave &save : EarlierSave::of(show))
+        if (QFileInfo(save.path) == QFileInfo(path))
+            when = save.when;
+
+    const QFile::FileError error = loadXML(path, show);
+    if (error != QFile::NoError)
+        return error;
+
+    /* The save itself stays where it is. Modified, though nobody edited it:
+       the show's file still says something else, so Save writes it and a
+       close asks. */
+    const QString from = QLocale().toString(when, QLocale::ShortFormat);
+    m_openedSave = path;
+    m_doc->changeJournal()->noteArea(ChangeJournal::Other, tr("Opened the save from %1").arg(from));
+    m_doc->setModified();
+    m_openedSaveEdits = m_doc->changeJournal()->editCount();
+    m_openedSaveOthers = m_doc->changeJournal()->otherCount();
+    updateEarlierSavesMenu();
+
+    m_openedSaveSaid = tr("This is the save from %1. Save makes it the show; the one it replaces stays in "
+                          "File ▸ Earlier Saves.").arg(from);
+    // After the load's own notices: this one says what is open.
+    QTimer::singleShot(0, this, [this, path, show, offerLast]() {
+        if (m_openedSave != path)
+            return;
+        if (offerLast && QFile::exists(show))
+            showViewNotice(m_openedSaveSaid, tr("Back to the Last Save"), [this, show]() { openSaveOfThisShow(show); });
+        else
+            showViewNotice(m_openedSaveSaid, QString(), nullptr);
+    });
+    return error;
+}
+
+bool App::onlyOpenedAnEarlierSave() const
+{
+    return !m_openedSave.isEmpty() && m_doc->changeJournal()->editCount() == m_openedSaveEdits
+           && m_doc->changeJournal()->otherCount() == m_openedSaveOthers;
+}
+
+void App::openSaveOfThisShow(const QString &path)
+{
+    // Not under a running show (the menu is greyed too).
+    if (m_doc->mode() == Doc::Operate || refuseShowPath(path) || refuseNewerShow(path))
+        return;
+    commitTyping();
+    // Going from one save to the next to find the right one: nothing to lose, nothing asked.
+    if (!onlyOpenedAnEarlierSave())
+    {
+        // Saving first makes one more: not the one wanted that goes.
+        m_wantedSave = path;
+        const auto wanted = qScopeGuard([this]() { m_wantedSave.clear(); });
+        if (!saveModifiedDoc(tr("Open Earlier Save"),
+                             tr("Do you wish to save the current workspace?\n"
+                                "Changes will be lost if you don't save them.")))
+            return;
+    }
+    replaceOpenShow(path);
+}
+
+void App::updateEarlierSavesMenu()
+{
+    if (m_earlierSavesMenu == nullptr)
+        return;
+    m_earlierSavesMenu->clear();
+    const QString show = fileName();
+    const QFileInfo last(show);
+    const QDateTime now = QDateTime::currentDateTime();
+
+    struct Row { QString path; QDateTime when; };
+    QList<Row> rows;
+    if (!show.isEmpty() && last.exists())
+        rows << Row{ show, QDateTime::fromSecsSinceEpoch(last.lastModified().toSecsSinceEpoch()) };
+    const int before = int(rows.count());
+    for (const EarlierSave &save : EarlierSave::of(show))
+        // One put there by a save that then failed is still the show's own.
+        if (rows.isEmpty() || save.when != rows.first().when
+            || QLCFile::fingerprint(save.path) != QLCFile::fingerprint(show))
+            rows << Row{ save.path, save.when };
+
+    for (int i = 0; i < rows.count(); ++i)
+    {
+        const QString plain = EarlierSave::label(rows.at(i).when, now);
+        const bool twice = std::count_if(rows.cbegin(), rows.cend(), [&](const Row &row) {
+            return EarlierSave::label(row.when, now) == plain; }) > 1;
+        const QString text = twice ? EarlierSave::label(rows.at(i).when, now, true) : plain;
+        const QString path = rows.at(i).path;
+        QAction *action = m_earlierSavesMenu->addAction(i < before ? tr("Last Save: %1").arg(text) : text);
+        action->setData(path);
+        action->setCheckable(true);
+        action->setChecked(m_openedSave.isEmpty() ? i < before : QFileInfo(path) == QFileInfo(m_openedSave));
+        action->setToolTip(QDir::toNativeSeparators(path));
+        // Queued: opening it fills this menu again, with the action clicked in it.
+        connect(action, &QAction::triggered, this, [this, path]() { openSaveOfThisShow(path); },
+                Qt::QueuedConnection);
+        if (i < before && rows.count() > before)
+            m_earlierSavesMenu->addSeparator();
+    }
+
+    const bool running = m_doc->mode() == Doc::Operate;
+    m_earlierSavesMenu->setEnabled(!running && rows.count() > before);
+    m_earlierSavesMenu->menuAction()->setToolTip(
+        running ? tr("Not in Operate: go to Design first.")
+        : rows.count() <= before ? tr("Each time you save, the save it replaces is kept here. There are none yet.")
+                                 : tr("The last %1 saves of this show before the one on disk, newest first. "
+                                      "Nothing is replaced until you save.").arg(EarlierSave::Kept));
+}
+
+void App::countEarlierSavesCues()
+{
+    for (QAction *action : m_earlierSavesMenu->actions())
+    {
+        if (action->isSeparator() || action->property("counted").toBool())
+            continue;
+        action->setProperty("counted", true);
+        const int cues = EarlierSave::cueCount(action->data().toString());
+        if (cues >= 0)
+            action->setText(QStringLiteral("%1 · %2").arg(action->text(), cues == 1 ? tr("1 Cue") : tr("%1 Cues").arg(cues)));
+    }
+}
+
     updateVenueFooter();
     if (m_venueAction != nullptr)
         m_venueAction->setVisible(sf->on(ShowFeatures::Venues));

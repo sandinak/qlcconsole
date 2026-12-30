@@ -1229,6 +1229,10 @@ public slots:
     void slotHelpAbout();
 
     void slotRecentFileClicked(QAction *recent);
+    /** File ▸ Earlier Saves: open @a path, a save of the open show or the
+     *  show's own file, as that show. Asks about unsaved changes first,
+     *  not about an earlier save that was only opened. */
+    void openSaveOfThisShow(const QString &path);
 
 
 public:
@@ -1351,6 +1355,24 @@ public:
      * Update the recent file drop down menu
      */
     void updateFileOpenMenu(QString addRecent);
+    /** File ▸ Earlier Saves: the last save on top, then the ones before it,
+     *  the open one ticked (EarlierSave::of()). */
+    void updateEarlierSavesMenu();
+    /** How many cues each has, read when the list opens */
+    void countEarlierSavesCues();
+    QMenu *m_earlierSavesMenu = nullptr;
+    /** The earlier save that is open as the show, until it is saved; the
+     *  edits when it opened, and what was said of it above the tabs */
+    QString m_openedSave;
+    int m_openedSaveEdits = 0;
+    int m_openedSaveOthers = 0;
+    QString m_openedSaveSaid;
+    /** The one about to be opened: kept through the save asked for before it */
+    QString m_wantedSave;
+    /** Said that a replaced save could not be kept: not at each save */
+    bool m_saveNotKeptSaid = false;
+    /** An earlier save is open and nothing was changed in it */
+    bool onlyOpenedAnEarlierSave() const;
 
     /** Rebuild File ▸ Open Recent from the settings (after they changed) */
     void reloadRecentFiles();
@@ -1609,7 +1631,8 @@ public:
 
     /** Open @a showFile after askAboutAutosave(): the content of the
      *  recovery copy @a recover as the show (modified), or with none the
-     *  show itself. */
+     *  show itself. One of a show's earlier saves is opened as that show;
+     *  a show that can't be read at all offers its newest. */
     QFile::FileError loadShowFile(const QString &showFile, const QString &recover = QString());
 
 private:
@@ -1618,11 +1641,18 @@ private:
      *  Recover is the safe answer: made here, or by nobody knows whom, from
      *  the show as it is now. */
     static bool recoveryQuestion(const RecoveryCopy &copy, const QString &showFile, const QString &kept,
+    /** The rest of File ▸ Open and Open Recent, once what is open was saved
+     *  or let go: clear it, load @a file, fill the pages */
+    QFile::FileError replaceOpenShow(const QString &file, const QString &recover = QString());
+    /** The earlier save @a path as @a show: modified, so Save makes it the
+     *  show and a close asks. @a offerLast: the way back to the show's own
+     *  file is offered (not when that one can't be read) */
+    QFile::FileError loadEarlierSave(const QString &path, const QString &show, bool offerLast = true);
                                  QString *question, QString *detail);
     /** Ask, in the start-up window or a box; @a names are the buttons'
      *  object names, the last one Escape's. The index of the answer. */
     int askRecovery(const QString &question, const QString &detail, const QStringList &answers,
-                    const QStringList &names, int preferred);
+                    const QStringList &names, int preferred, const QString &title = QString());
 
     /** Whether a recovery prompt can be answered here (not offscreen or
      *  minimal, not QLC_NO_RECOVERY_PROMPT; a test can lift that) */
