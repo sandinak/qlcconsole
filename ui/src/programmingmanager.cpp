@@ -2632,7 +2632,7 @@ void ProgrammingManager::deleteFunctions(const QList<quint32> &fids)
     deleteFunctionsUndoably(fids);
 }
 
-void ProgrammingManager::deleteFunctionsUndoably(const QList<quint32> &fids)
+void ProgrammingManager::deleteFunctionsUndoably(Doc *doc, const QList<quint32> &fids)
 {
     /* One step on the shared history. The functions using them (collections,
        chasers, shows) ride in it whole, so Undo brings each deleted function
@@ -2641,10 +2641,10 @@ void ProgrammingManager::deleteFunctionsUndoably(const QList<quint32> &fids)
        cue lists let go of a deleted function; Undo hands it back to them. */
     QList<quint32> gone, keep;
     QStringList names;
-    ProgrammerController *pc = m_doc->programmer();
+    ProgrammerController *pc = doc->programmer();
     for (quint32 fid : fids)
     {
-        Function *f = m_doc->function(fid);
+        Function *f = doc->function(fid);
         if (f == NULL || gone.contains(fid))
             continue;
         gone << fid;
@@ -2669,7 +2669,7 @@ void ProgrammingManager::deleteFunctionsUndoably(const QList<quint32> &fids)
                 if (gone.contains(cl->chaserID()))
                     cueLists << qMakePair(QPointer<VCCueList>(cl), cl->chaserID());
         }
-    ShowControl *sc = m_doc->showControl();
+    ShowControl *sc = doc->showControl();
     const quint32 mainCueList = sc != NULL && gone.contains(sc->mainCueList())
                                     ? sc->mainCueList() : Function::invalidId();
 
@@ -2678,16 +2678,15 @@ void ProgrammingManager::deleteFunctionsUndoably(const QList<quint32> &fids)
     // Delete by id, never by tree item: the first deletion emits functionRemoved,
     // which rebuilds the outline (and tears down the canvas if it held one of
     // these) — so any QTreeWidgetItem* captured before the loop would dangle.
-    const bool stepped = m_doc->paletteOps()->functionStep(label, gone + keep, [&](QList<quint32> &) {
+    const bool stepped = doc->paletteOps()->functionStep(label, gone + keep, [&](QList<quint32> &) {
         for (quint32 fid : gone)
-            m_doc->deleteFunction(fid);
+            doc->deleteFunction(fid);
         return true;
     });
     if (!stepped || (buttons.isEmpty() && cueLists.isEmpty() && mainCueList == Function::invalidId()))
         return;
 
-    Doc *doc = m_doc;
-    m_doc->paletteOps()->attachToLastStep([doc, buttons, cueLists, mainCueList](bool undone) {
+    doc->paletteOps()->attachToLastStep([doc, buttons, cueLists, mainCueList](bool undone) {
         // Redone: the functions go again, and the widgets let go as before.
         if (!undone)
             return;

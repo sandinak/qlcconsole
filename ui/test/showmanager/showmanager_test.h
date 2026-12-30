@@ -198,6 +198,10 @@ private slots:
 
     /** A function dropped on a track is one Undo away from gone; the item
      *  that was there before stays where it was. */
+    /** Delete show…: the page shows the timeline that is left, and Undo
+     *  brings the deleted one back (review of 0.7, 2026-12-29). */
+    void deletingTheSecondTimelineShowsTheFirst();
+    void undoBringsADeletedTimelineBack();
     void undoTakesBackADrop();
     /** Undo of a marker edit puts the label back, and a marker linked to a
      *  cue list keeps its link. */
