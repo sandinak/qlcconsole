@@ -1717,17 +1717,59 @@ void Monitor_Test::hoveringThePlotKeepsItStill()
                             .arg(lone->viewport()->height())));
     }
 
-    /* A notice widens the row past the window (wfaudit 2026-11-03): its
-       scroll bar comes in without a resize, and the bar grows to hold it --
-       the row is never squashed under the scroll bar (where the notice it
-       just showed can't be read). */
-    mon.showNotice(QString("A long notice that the row can only hold by scrolling sideways ").repeated(3));
-    for (int i = 0; i < 5; ++i)     // the bar, its row (with the readout), the page: a layout pass each
-        QApplication::processEvents();
-    QVERIFY(bar->horizontalScrollBar()->maximum() > 0);
-    QVERIFY2(bar->viewport()->height() >= bar->widget()->sizeHint().height(),
-             qPrintable(QString("row %1 px tall in a %2 px viewport").arg(bar->widget()->sizeHint().height())
-                        .arg(bar->viewport()->height())));
+    /* A notice the row has no room for goes over the plot's foot, whole
+       (wfaudit 2026-11-03: it was squashed under the row's scroll bar), and
+       the plot keeps its size: it lost the scroll bar's height, and jumped
+       under the mouse as the notice came and went. */
+    QLabel *notice = mon.m_noticeLabel;
+    auto settle = []() {        // the bar, its row (with the readout), the page: a layout pass each
+        for (int i = 0; i < 5; ++i)
+            QApplication::processEvents();
+    };
+    for (const QString &text : { QStringLiteral("Plot locked"),
+                                 QString("A long notice that the row has no room for at all ").repeated(5) })
+    {
+        mon.showNotice(text);
+        settle();
+        QVERIFY(notice->isVisible());
+        QCOMPARE(notice->parentWidget(), static_cast<QWidget *>(gv));
+        QCOMPARE(bar->horizontalScrollBar()->maximum(), 0);
+        QCOMPARE(gv->geometry(), viewGeometry);
+        QCOMPARE(bar->geometry(), barGeometry);
+        QVERIFY2(gv->viewport()->geometry().contains(notice->geometry()),
+                 qPrintable(QString("%1 px of notice on a %2 px plot").arg(notice->width()).arg(gv->viewport()->width())));
+        QVERIFY(notice->height() >= notice->heightForWidth(notice->width()));
+        // Above the camera tag, never over it, and dark under its amber words.
+        QWidget *tag = gv->findChild<QWidget *>(QStringLiteral("onViewTag"));
+        QVERIFY(tag != nullptr && tag->isVisible());
+        QCOMPARE(notice->geometry().bottom(), tag->geometry().top() - 5);
+        QCOMPARE(notice->geometry().left(), tag->geometry().left());
+        const QImage shot = notice->grab().toImage();
+        QVERIFY(shot.pixelColor(shot.width() / 2, 1).lightness() < 60);
+    }
+    // A click on it is the plot's.
+    QVERIFY(notice->testAttribute(Qt::WA_TransparentForMouseEvents));
+    // The window made shorter: still at the plot's foot.
+    const int above = gv->viewport()->geometry().bottom() - notice->geometry().bottom();
+    const int tall = gv->height();
+    mon.resize(mon.width(), mon.height() - 60);
+    settle();
+    QCOMPARE(gv->height(), tall - 60);
+    QCOMPARE(gv->viewport()->geometry().bottom() - notice->geometry().bottom(), above);
+    // Made wide: in the row, beside the controls, where it has always been.
+    mon.showNotice(QStringLiteral("Plot locked"));
+    mon.resize(mon.width() + 400, mon.height());
+    parent.resize(mon.size());
+    settle();
+    QCOMPARE(notice->parentWidget(), bar->widget());
+    QVERIFY(notice->isVisible());
+    QCOMPARE(bar->horizontalScrollBar()->maximum(), 0);
+    const QRect wideView = gv->geometry();
+    // Its time is up: gone, the plot as it was.
+    mon.m_noticeTimer->start(0);
+    QTRY_VERIFY(!notice->isVisible());
+    settle();
+    QCOMPARE(gv->geometry(), wideView);
 }
 
 /* UX-34: at the smallest supported window (1024x640) the footer's View
@@ -1802,14 +1844,15 @@ void Monitor_Test::theFooterReadoutNeverCoversTheViewControls()
         QVERIFY(readout->palette().color(QPalette::WindowText).lightness() > 180);
         if (narrow)
         {
-            // A notice too long for the row: it scrolls, the row still whole.
-            mon.showNotice(QString("A long notice that only scrolling can show ").repeated(3));
+            // A notice too long for the row: over the plot's foot, the row
+            // still whole with nothing to scroll.
+            const QRect plotAt = mon.m_graphicsView->geometry();
+            mon.showNotice(QString("A long notice that the row has no room for ").repeated(3));
             for (int i = 0; i < 5; ++i)
                 QApplication::processEvents();
-            QVERIFY(mon.m_footerBar->horizontalScrollBar()->maximum() > 0);
-            QVERIFY2(mon.m_footerBar->viewport()->height() >= mon.m_footerBar->widget()->sizeHint().height(),
-                     qPrintable(QStringLiteral("row %1 px in %2").arg(mon.m_footerBar->widget()->sizeHint().height())
-                                    .arg(mon.m_footerBar->viewport()->height())));
+            QCOMPARE(mon.m_footerBar->horizontalScrollBar()->maximum(), 0);
+            QVERIFY(mon.m_graphicsView->viewport()->geometry().contains(mon.m_noticeLabel->geometry()));
+            QCOMPARE(mon.m_graphicsView->geometry(), plotAt);
         }
         QVERIFY2(QRect(QPoint(0, 0), parent.size()).contains(r), qPrintable(where));
         QVERIFY2(view->width() >= view->minimumSizeHint().width(), qPrintable(where));
@@ -34277,8 +34320,10 @@ void Monitor_Test::aLockedPlotRefusesADrag()
         parent.show();
         QVERIFY(QTest::qWaitForWindowExposed(&parent));
         MonitorFixtureItem *fi = gv->fixtureItemForId(f->id());
-        TrussItem *ti = gv->m_trussItems.value(bar->id());
-        QVERIFY(fi != nullptr && ti != nullptr);
+        // Looked up each time: a plot that changes size makes its trusses
+        // again, and one held over a drag is gone.
+        auto ti = [gv, bar]() { return gv->m_trussItems.value(bar->id()); };
+        QVERIFY(fi != nullptr && ti() != nullptr);
 
         // Edit Plot, toggled to locked: neither moves, here or in the show.
         QVERIFY(!mon->m_lockAction->isChecked());
@@ -34287,29 +34332,29 @@ void Monitor_Test::aLockedPlotRefusesADrag()
         QVERIFY(gv->layoutLocked());
         QCOMPARE(mon->m_lockAction->text(), QString("Plot Locked"));
         QVERIFY(!(fi->flags() & QGraphicsItem::ItemIsMovable));
-        QVERIFY(!(ti->flags() & QGraphicsItem::ItemIsMovable));
+        QVERIFY(!(ti()->flags() & QGraphicsItem::ItemIsMovable));
         const QPointF fiAt = fi->pos();
         const QVector3D fxAt = props->fixtureRigPosition(f->id());
         dragOnPlot(gv, fi, QPoint(80, 40));
         QCOMPARE(fi->pos(), fiAt);
         QCOMPARE(props->fixtureRigPosition(f->id()), fxAt);
-        const QPointF tiAt = ti->pos();
+        const QPointF tiAt = ti()->pos();
         const QVector3D barAt = bar->origin();
         gv->scene()->clearSelection();
-        dragOnPlot(gv, ti, QPoint(60, 60));
-        QCOMPARE(ti->pos(), tiAt);
+        dragOnPlot(gv, ti(), QPoint(60, 60));
+        QCOMPARE(ti()->pos(), tiAt);
         QCOMPARE(bar->origin(), barAt);
 
         // Unlocked: the same drags move them, and it is stored.
         mon->m_lockAction->setChecked(false);
         QVERIFY(!props->layoutLocked());
         QVERIFY(fi->flags() & QGraphicsItem::ItemIsMovable);
-        QVERIFY(ti->flags() & QGraphicsItem::ItemIsMovable);
+        QVERIFY(ti()->flags() & QGraphicsItem::ItemIsMovable);
         gv->scene()->clearSelection();
         dragOnPlot(gv, fi, QPoint(80, 40));
         QVERIFY2(props->fixtureRigPosition(f->id()) != fxAt, "an unlocked fixture did not move: the drag is not reaching it");
         gv->scene()->clearSelection();
-        dragOnPlot(gv, ti, QPoint(60, 60));
+        dragOnPlot(gv, ti(), QPoint(60, 60));
         QVERIFY2(bar->origin() != barAt, "an unlocked truss did not move: the drag is not reaching it");
     }
     delete doc;

@@ -1262,6 +1262,8 @@ protected:
 
 public:
     class HazardViz *hazardViz() const { return m_hazardViz; }
+    /** What the camera tag takes at the plot's foot, the gaps round it too. */
+    int onViewTagRoom() const;
 
 private:
     static QList<QPair<QString, quint32> > objectsOf(const QList<QGraphicsItem *> &items);
