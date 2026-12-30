@@ -3259,8 +3259,9 @@ A whole path too long for the prompt is shortened from the front
 
 ### Lights picked on the plot
 
-Click or lasso lights on the Lighting Studio's plot or in the Rig Overview, and
-the prompt says them after the cue:
+Click or lasso lights on the Lighting Studio's plot, or click them in the Rig
+Overview (**⌘-click**, Ctrl on Windows and Linux, adds one; a drag there turns
+or moves the view). The prompt says them after the cue:
 
 ```
 1.2.1 · USTs> colour Blue
