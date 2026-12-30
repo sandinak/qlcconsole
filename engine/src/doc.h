@@ -71,6 +71,7 @@ class ShowEmbedding;
 #define KXMLQLCStagedFixtures QStringLiteral("StagedFixtures")
 #define KXMLQLCStartupFunction QStringLiteral("Autostart")
 #define KXMLQLCNextFixtureGroup QStringLiteral("NextFixtureGroup")
+#define KXMLQLCNextFixture QStringLiteral("NextFixture")
 
 class QLC_ENGINE_EXPORT Doc final : public QObject
 {
@@ -998,6 +999,15 @@ protected:
 
     /** Latest assigned fixture ID */
     quint32 m_latestFixtureId;
+
+    /** One past the highest ID a deleted fixture had: a new fixture's ID is
+     *  this or more, so a cue that still names the deleted one never lights
+     *  the new one. Saved with the show once a fixture has been deleted. */
+    quint32 m_fixtureIdMark = 0;
+    /** Whether the fixtures the show names have been looked through for
+     *  deleted ones (a show saved before the mark was): at the first fixture
+     *  added to it. */
+    bool m_fixtureNamesRead = false;
 
     /*********************************************************************
      * Fixture groups

@@ -43,6 +43,7 @@
 #include "efx.h"
 #include "bus.h"
 #include "inputoutputmap.h"
+#include "showtreecontroller.h"
 #include "doc.h"
 
 #include "doc_test.h"
@@ -767,6 +768,68 @@ void Doc_Test::aGroupNumberASceneNamesIsNotGivenAgain()
     FixtureGroup *g = new FixtureGroup(m_doc);
     QVERIFY(m_doc->addFixtureGroup(g));
     QCOMPARE(g->id(), quint32(2));
+}
+
+/* The same for a light: a cue that named the deleted one would light the next
+   light added in its place. */
+void Doc_Test::aDeletedFixturesNumberIsNotGivenAgain()
+{
+    auto add = [this]() {
+        Fixture *f = new Fixture(m_doc);
+        f->setChannels(1);
+        f->setPatched(false);
+        m_doc->addFixture(f);
+        return f->id();
+    };
+    auto saved = [this]() {
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        m_doc->saveXML(&w);
+        return xml;
+    };
+    QCOMPARE(add(), quint32(0));
+    QCOMPARE(add(), quint32(1));
+    QCOMPARE(add(), quint32(2));
+    QVERIFY(!saved().contains("NextFixture="));     // saved as before
+
+    QVERIFY(m_doc->deleteFixture(2));
+    QCOMPARE(add(), quint32(3));
+    QVERIFY(m_doc->deleteFixture(3));
+    QVERIFY(m_doc->deleteFixture(0));
+
+    saveAndLoad(m_doc, m_doc);
+    QCOMPARE(m_doc->fixtures().size(), 1);
+    QCOMPARE(add(), quint32(4));
+    saveAndLoad(m_doc, m_doc);                      // and saved on
+    QCOMPARE(add(), quint32(5));
+
+    // An undo puts a deleted light back under its own number.
+    Fixture *back = new Fixture(m_doc);
+    back->setChannels(1);
+    back->setPatched(false);
+    QVERIFY(m_doc->addFixture(back, 2));
+
+    // A new show starts again.
+    m_doc->clearContents();
+    QCOMPARE(add(), quint32(0));
+}
+
+/* A show saved before the deleted numbers were kept: a cue's layer that still
+   names a light that has gone keeps its number back. */
+void Doc_Test::aFixtureNumberACueNamesIsNotGivenAgain()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 pid = st->addProduction(QStringLiteral("Show"));
+    const quint32 cue = st->addCue(st->addCueList(pid, QStringLiteral("Main")), -1, QString());
+    ShowTree::Target gone;
+    gone.fixtures << 0 << 1;
+    QVERIFY(st->addLayer(cue, gone) != ShowTree::invalidId());
+
+    Fixture *f = new Fixture(m_doc);
+    f->setChannels(1);
+    f->setPatched(false);
+    QVERIFY(m_doc->addFixture(f));
+    QCOMPARE(f->id(), quint32(2));
 }
 
 void Doc_Test::removeFixtureGroup()
