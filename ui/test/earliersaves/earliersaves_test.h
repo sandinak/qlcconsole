@@ -69,6 +69,11 @@ private slots:
     void openedFromItsFolderItIsStillTheShow();
     void aShowThatCannotBeReadOffersTheSaveBefore();
     void notInOperate();
+    /** Two computers saved the show while apart: the version a sync program
+     *  put beside it is found by its name, listed, and said until opened */
+    void whichFilesWereSavedApart();
+    void aVersionSavedApartIsSaidAndOpens();
+    void aVersionSavedApartComesWhileTheShowIsOpen();
 
 private:
     App *m_app = nullptr;

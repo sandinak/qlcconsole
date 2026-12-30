@@ -58,6 +58,7 @@ public:
     QDateTime when;         //!< when it was saved
     QDate day;              //!< the day it was there, whichever computer asks
     int n = 1;              //!< over 1: another one of the same second
+    bool apart = false;     //!< one of savedApart()
 
     /** The folder's name: the same in every language, for one folder may be
      *  on computers of two */
@@ -68,8 +69,17 @@ public:
     /** Those of @a showFile, the newest first */
     static QList<EarlierSave> of(const QString &showFile);
 
-    /** The show @a path is an earlier save of, there or not; empty when it
-     *  is not one */
+    /** The versions of @a showFile a sync program put beside it, the newest
+     *  first: two computers saved the show before either had the other's
+     *  save. The last of the two is the show; the other is only in a file
+     *  named so ("Show.sync-conflict-20270109-211405-ABCDEFG.qlcc", "Show
+     *  (Dink's conflicted copy 2027-01-09).qlcc"). Not one that was made the
+     *  show since: it is the show, or one of(). Never removed here. */
+    static QList<EarlierSave> savedApart(const QString &showFile);
+
+    /** The show @a path is an earlier save of, there or not, or savedApart()
+     *  of (there only: without it, that file is all there is, a show of its
+     *  own); empty when it is not one */
     static QString showOf(const QString &path);
 
     /** @a showFile is about to be replaced by @a contents: put it with the
