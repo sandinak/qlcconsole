@@ -304,7 +304,7 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
         l.title = tr("Controllers connected");
         const QList<InputDeviceNotices::Device> pads = hooks.pads ? hooks.pads()
                                                                   : QList<InputDeviceNotices::Device>();
-        QStringList here, away;
+        QStringList here, away, elsewhere;
         quint32 awayUniverse = 0;
         for (const InputDeviceNotices::Device &d : pads)
         {
@@ -315,6 +315,12 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             if (d.connected)
             {
                 here << row;
+            }
+            else if (d.otherDesk)
+            {
+                /* The X-Touch at home, or one marked Not Used on This
+                   Computer: nothing is missing here (as the footer says). */
+                elsewhere << tr("%1: another desk's, not used on this computer").arg(row);
             }
             else
             {
@@ -341,11 +347,17 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
                 l.fix = statusFix(key, QVariantList() << awayUniverse);
             }
         }
+        else if (here.isEmpty())
+        {
+            l.state = NotUsed;
+            l.text = tr("None of this show's controllers is used on this computer.");
+            l.items = elsewhere;
+        }
         else
         {
             l.state = Ready;
             l.text = here.count() == 1 ? tr("1 connected.") : tr("%1 connected.").arg(here.count());
-            l.items = here;
+            l.items = here + elsewhere;
         }
         lines << l;
     }

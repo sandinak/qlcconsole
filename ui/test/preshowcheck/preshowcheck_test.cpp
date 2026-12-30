@@ -310,6 +310,28 @@ void PreshowCheck_Test::padsPresent()
     page.refresh();
     QCOMPARE(page.line("pads").state, PreshowCheck::Ready);
     QVERIFY(page.fixButton("pads") == nullptr);
+
+    // The X-Touch at home, another desk's: named, and never the stage at risk.
+    InputDeviceNotices::Device home;
+    home.universe = 4;
+    home.plugin = "MIDI";
+    home.name = "X-Touch INT";
+    home.otherDesk = true;
+    s_calls.pads << home;
+    page.refresh();
+    QCOMPARE(page.line("pads").state, PreshowCheck::Ready);
+    QCOMPARE(page.line("pads").text, QString("1 connected."));
+    QVERIFY(page.line("pads").items.last().contains("X-Touch INT (universe 5): another desk's"));
+    QVERIFY(page.fixButton("pads") == nullptr);
+    // Only that one: this computer uses none. One of its own missing still counts.
+    s_calls.pads.removeFirst();
+    page.refresh();
+    QCOMPARE(page.line("pads").state, PreshowCheck::NotUsed);
+    pad.connected = false;
+    s_calls.pads << pad;
+    page.refresh();
+    QCOMPARE(page.line("pads").state, PreshowCheck::NotReady);
+    QCOMPARE(page.line("pads").items.count(), 1);
 }
 
 void PreshowCheck_Test::runListPadAndPhoneGo()
