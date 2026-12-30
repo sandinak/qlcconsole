@@ -2973,8 +2973,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   ([One keyboard](#one-keyboard-for-the-tree-and-the-line)). **Esc** goes back
   to the tree.
 - **Running a command.** **Enter** runs it. What it did, or why it couldn't,
-  is in the row over the line. **⌥↑ ⌥↓** bring back earlier commands, also
-  those of the last time the app was open.
+  is in the row over the line. It goes when you move on to another row with
+  the mouse or the arrows; a question waits for its answer. **⌥↑ ⌥↓** bring
+  back earlier commands, also those of the last time the app was open.
 - **Seeing what you typed before.** **▴** at the end of the line opens it to a
   terminal ([The line as a terminal](#the-line-as-a-terminal)).
 - **Clearing it.** **Ctrl+U** clears the line and **Ctrl+Y** puts it back: on

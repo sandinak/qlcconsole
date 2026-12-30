@@ -4251,6 +4251,22 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     connect(stageTimer, &QTimer::timeout, m_libraryTimer, kickTimer);
     connect(m_doc, &Doc::paletteAdded, m_libraryTimer, kickTimer);
     connect(m_doc, &Doc::paletteRemoved, m_libraryTimer, kickTimer);
+    /* The palette being edited is gone -- its making undone, deleted
+       elsewhere, another show: nothing to edit. Its page stayed open under
+       every cue, with the old values on it. Once the step is over: an undo
+       may put the same one back. */
+    connect(m_doc, &Doc::paletteRemoved, this, [this](quint32 id) {
+        if (id != m_lookEditor->paletteId())
+            return;
+        QTimer::singleShot(0, this, [this, id]() {
+            if (m_lookEditor->paletteId() != id || m_doc->palette(id) != nullptr)
+                return;
+            const bool typing = m_lookEditor->isAncestorOf(QApplication::focusWidget());
+            editPalette(QLCPalette::invalidId());
+            if (typing)
+                m_tree->setFocus(Qt::OtherFocusReason);
+        });
+    });
     if (m_doc->monitorProperties() != nullptr)
         connect(m_doc->monitorProperties(), &MonitorProperties::blockingSetsChanged, m_libraryTimer, kickTimer);
     /* Targets come from the Lighting Studio (MonitorProperties): one signal for
@@ -6243,6 +6259,42 @@ void ShowTreeView::clearCommandError()
     m_commandMsg->setPalette(pal);
 }
 
+/* What the selection is on: enough to tell that it moved. */
+QList<quint64> ShowTreeView::selectedRows() const
+{
+    QList<quint64> out;
+    for (const QTreeWidgetItem *it : m_tree->selectedItems())
+        out << (quint64(it->data(0, KindRole).toInt()) << 32 | it->data(0, IdRole).toUInt())
+            << qHash(it->data(0, CueRole).toUInt(), qHash(it->data(0, SectionRole).toString()));
+    return out;
+}
+
+/* A line's answer is about the rows it ran on, or went to. Moving on with
+   the mouse or the arrows leaves it behind (in the record): it stood over
+   the line for as long as nothing else was typed, about a cue no longer
+   selected. Said at once, never later: what lets go of something because
+   the selection moved says so after this. */
+void ShowTreeView::dropPassedAnswer()
+{
+    const QList<quint64> rows = selectedRows();
+    if (m_inCommand)
+    {
+        m_answerRows = rows;            // the line's own move: its answer goes with it
+        return;
+    }
+    // Still asked, or offered in the line to run; "Or type:" is the edit's,
+    // and goes with the next one.
+    if (rows == m_answerRows || m_commander->isAsking() || !m_typedLine.isEmpty()
+        || (!m_suggestedFrom.isNull() && m_command->text() == m_suggestedLine))
+        return;
+#ifdef QLC_AI_ASSIST
+    if (const AiAssist *ai = AiAssist::instance())
+        if (m_ai != nullptr && (ai->hasProposal() || ai->isBusy()))
+            return;
+#endif
+    m_terminal->settle();
+}
+
 void ShowTreeView::clearCommandOutput()
 {
     // What waits for an answer stays: a copy's question, and AI Assist's
@@ -6349,6 +6401,7 @@ void ShowTreeView::slotTreeSelectionChanged()
     if (m_needsWorkOnly && noteNeedsWorkSelection())
         applyTreeSearch();
     clearCommandError();
+    dropPassedAnswer();
 #ifdef QLC_AI_ASSIST
     // An answer of AI Assist's was about where they were.
     if (m_ai != nullptr)
@@ -18797,6 +18850,7 @@ bool ShowTreeView::runCommand(const QString &line)
     const QScopedValueRollback<bool> typing(m_inCommand, true);
     clearTyped();
     m_terminal->ran(line);
+    m_answerRows = selectedRows();
     const ShowTreeCommand::Context ctx = commandContext();
 
 #ifdef QLC_AI_ASSIST

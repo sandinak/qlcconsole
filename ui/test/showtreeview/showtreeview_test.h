@@ -270,6 +270,11 @@ private slots:
     void commandLineAsksTheRegistry();
     void aCopyOverSomethingAsksInTheLine();
     void anotherShowDropsTheLinesAnswerAndItsQuestion();
+    /** A palette that undo took away isn't left open to edit. */
+    void aPaletteUndoneClosesItsPage();
+    /** Moving on by mouse or arrows, the last line's answer goes; the line's
+     *  own move keeps it, and a question waits. */
+    void anAnswerGoesWhenTheSelectionMovesOn();
     void copyLookToCuesFromTheMenu();
     void oneCommandLineSpellChecksAndHintsAtAi();
     void anAiAnswerGoesWhenYouMoveOn();

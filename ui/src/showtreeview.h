@@ -2232,6 +2232,11 @@ private:
     bool m_typedPending = false;
     QString m_typedSaid;                    //!< saySelected()'s, till it is shown
     bool m_inCommand = false;
+    /** The rows the last line's answer is about (selectedRows()). */
+    QList<quint64> m_answerRows;
+    QList<quint64> selectedRows() const;
+    /** The selection moved, not by the line: its last answer goes. */
+    void dropPassedAnswer();
     QString m_typedLine;
     QString m_typedText;                    //!< as it stands there
     QTextBrowser *m_commandHelp = nullptr;

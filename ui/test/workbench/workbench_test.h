@@ -108,6 +108,8 @@ private slots:
      *  says which it edits, and leaves a look of another type alone. */
     void severalLookRowsOfOneTypeEditTogether();
     void severalGoboLooksTakeOneNameInOneStep();
+    /** The palette open over a scene is undone away: the scene's page. */
+    void aPaletteUndoneGoesBackToTheScene();
 
 private:
     Scene *scene(const QString &name, const QString &path);
