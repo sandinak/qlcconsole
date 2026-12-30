@@ -11255,6 +11255,10 @@ void App::initStatusBar()
         // actually compress this under pressure instead.
         m_statusGrandMasterSlider->setMaximumWidth(70);
         m_statusGrandMasterSlider->setToolTip(tr("Grand Master"));
+        /* Never the keyboard: a show opened, or Operate began, with it in
+           here, and Down meant for a list dimmed the whole rig (Home: to
+           nothing). The mouse, the wheel and boards move it. */
+        m_statusGrandMasterSlider->setFocusPolicy(Qt::NoFocus);
         gmLayout->addWidget(m_statusGrandMasterSlider);
         m_statusGrandMasterValueLabel = new QLabel(gmBox);
         // Fixed to the widest possible reading ("100%") so dragging the
