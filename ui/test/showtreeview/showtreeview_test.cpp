@@ -15978,9 +15978,9 @@ void ShowTreeView_Test::duplicateGivesTheCopyItsOwnOneOffValues()
     QCOMPARE(st->cue(c1)->layer(l1)->look(KeyColour)->palettes.first(), red);
 }
 
-/* 0.7 review: a copy in the tree said "Pasted 1 cue" and no more; and with
-   the cue open and its rows in the run picked, its hit and sub-cues were
-   pasted as cues GO plays. */
+/* A cue copied in the tree brings its sub-cues and hits (owner 2026-12-29);
+   what stays, its time, the hint says. With the cue open and its rows in the
+   run picked, they were pasted as cues GO plays (0.7 review). */
 void ShowTreeView_Test::copiesInTheTreeSayWhatStaysBehind()
 {
     ShowTreeController *st = m_doc->showTree();
@@ -16000,12 +16000,16 @@ void ShowTreeView_Test::copiesInTheTreeSayWhatStaysBehind()
     QLabel *hint = view.findChild<QLabel *>("stDropHint");
     QVERIFY(hint != nullptr);
     auto cues = [&]() { return int(st->cueList(list)->cues.count()); };
-    const QString left = "not its 2 sub-cues, its hit and its timecode";
+    auto brought = [&](quint32 cue) {
+        const CueList *subs = st->cueList(st->subCueList(cue));
+        return subs != nullptr && subs->cues.count() == 2 && st->hitsAt(HitScope::Cue, cue).count() == 1;
+    };
 
     QVERIFY(view.selectNode(one));
     QVERIFY(view.duplicateSelection());
     QCOMPARE(cues(), 3);
-    QVERIFY2(hint->text().contains(left), qPrintable(hint->text()));
+    QVERIFY2(hint->text().endsWith("not its timecode"), qPrintable(hint->text()));
+    QVERIFY(brought(view.currentCueId()) && view.currentCueId() != one);
     QVERIFY(st->undo());
 
     // The run from cue one, opened, to cue two.
@@ -16023,7 +16027,9 @@ void ShowTreeView_Test::copiesInTheTreeSayWhatStaysBehind()
     QVERIFY(view.selectNode(two));
     QVERIFY(view.pasteClipboard());
     QCOMPARE(cues(), 4);
-    QVERIFY2(hint->text().contains("not their 2 sub-cues, their hit and their timecode"), qPrintable(hint->text()));
+    QVERIFY2(hint->text().endsWith("not their timecode"), qPrintable(hint->text()));
+    QVERIFY(brought(st->cueList(list)->cues.at(2).id));
+    QVERIFY(brought(one));
 
     // A list that follows timecode, copied beside itself.
     QVERIFY(st->setListFollowTimecode(list, true));

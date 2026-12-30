@@ -1151,6 +1151,24 @@ void Blocking_Test::aMoveSaidAgainIsNotLost()
     QCOMPARE(m.at(m.bob, copy).x(), 6.0f);              // Bob stays home: not that cue's
 }
 
+void Blocking_Test::aSubCuesMoveComesWithItsCue()
+{
+    Moves m(m_doc);
+    // Ann moves in a sub-cue of cue 1, Bob in cue 3 for good.
+    const quint32 sub = m.st->addSubCue(m.c[0], "Ann walks");
+    QVERIFY(m.st->recordTargetMoves(sub, { { m.ann->id(), Moves::by(3, 0) } }));
+    QVERIFY(m.st->recordTargetMoves(m.c[2], { { m.bob->id(), Moves::by(1, 0) } }));
+    QCOMPARE(m.at(m.ann, sub).x(), 5.0f);
+    QCOMPARE(m.at(m.bob, sub).x(), 6.0f);
+    const quint32 copy = m.st->pasteCues({ m.c[0] }, m.c[4]).value(0);
+    const ShowTree::CueList *subs = m.st->cueList(m.st->subCueList(copy));
+    QVERIFY(subs != nullptr);
+    QCOMPARE(m.at(m.ann, copy).x(), 2.0f);
+    QCOMPARE(m.at(m.ann, subs->cues.first().id).x(), 5.0f);
+    QCOMPARE(m.at(m.bob, subs->cues.first().id).x(), 7.0f);    // where cue 3 left them
+    QCOMPARE(m.at(m.bob, sub).x(), 6.0f);
+}
+
 /* A set on stage in Operate is not changed under it: the cue has another at
    its next GO. */
 void Blocking_Test::inOperateWhatIsOnStageStays()

@@ -17879,7 +17879,7 @@ bool ShowTreeView::pasteListOrProduction(const ShowTreeCommand::Clipboard &clip)
         if (made == invalidId())
             return false;
         selectNode(made);
-        const QString left = m_commander->leftTimecode(clip.list, made);
+        const QString left = m_commander->leftOfList(clip.list, made);
         m_hint->setText(tr("Pasted cue list “%1”").arg(m_st->cueList(made)->name)
                         + (left.isEmpty() ? QString() : QStringLiteral(" — ") + left));
         return true;
@@ -18021,7 +18021,7 @@ QList<quint32> ShowTreeView::pasteCuesAfter(const QString &verb, const QList<qui
     const QString note = C::songHitsAsListNote(songHits);
     if (!note.isEmpty())
         *said += QStringLiteral(" — ") + note;
-    const QString left = m_commander->leftBehind(cues);
+    const QString left = m_commander->leftBehind(cues, made.first());
     if (!left.isEmpty())
         *said += QStringLiteral(" — ") + left;
     if (asks)

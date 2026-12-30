@@ -2267,10 +2267,7 @@ quint32 ShowTreeController::addCueNumbered(quint32 listId, const QString &number
     return ok ? id : invalidId();
 }
 
-/** @a c is a copy: what calls the original stays the original's. Its time
- *  (two cues at one time: only the later goes) and what it does to the
- *  Timeline (GO on the copy would start the song again). */
-static void leaveItsTime(Cue &c)
+void ShowTreeController::leaveItsTime(Cue &c)
 {
     c.timecode = -1;
     c.tcFromSection = false;
@@ -2284,13 +2281,17 @@ static void leaveItsTime(Cue &c)
 
 QList<quint32> ShowTreeController::cuesToCopy(const QList<quint32> &cueIds) const
 {
+    // The cue a sub-cue or a cue's hit is under (a hit at a sub-cue: two up).
+    auto up = [this](quint32 id) {
+        const CueList *l = listOfCue(id);
+        return l == nullptr ? invalidId() : l->isSubCues() ? l->subOf
+               : l->looks && l->cue(id)->scope == HitScope::Cue ? l->cue(id)->scopeOf : invalidId();
+    };
     QList<quint32> out;
     for (quint32 id : cueIds)
     {
-        const CueList *l = listOfCue(id);
-        const quint32 of = l == nullptr ? invalidId() : l->isSubCues() ? l->subOf
-                         : l->looks && l->cue(id)->scope == HitScope::Cue ? l->cue(id)->scopeOf : invalidId();
-        if (of == invalidId() || !cueIds.contains(of))
+        const quint32 of = up(id), over = of == invalidId() ? of : up(of);
+        if ((of == invalidId() || !cueIds.contains(of)) && (over == invalidId() || !cueIds.contains(over)))
             out << id;
     }
     return out;
@@ -2318,11 +2319,13 @@ quint32 ShowTreeController::duplicateCue(quint32 cueId, bool *songHit)
     freshLayerIds(copy.layers);
     const quint32 listId = have->id;
     m_movesFrom.insert(copy.id, cueId);
+    const Along along = alongWith({ { cueId, copy.id } }, listId);
     const bool ok = edit(have->looks ? tr("Duplicate hit") : tr("Duplicate cue"), [&](QList<Production> &ps) {
         CueList *l = listIn(ps, listId);
         if (l == nullptr)
             return false;
         l->cues.insert(at + 1, copy);
+        putAlong(ps, along);
         return true;
     });
     return ok ? copy.id : invalidId();
@@ -2355,6 +2358,7 @@ QList<quint32> ShowTreeController::pasteCuesInto(const QList<quint32> &cueIds, q
         return {};
     // Copies made up front (ids from the counter); numbered in the edit.
     QHash<quint32, quint32> copiedAs;
+    QList<QPair<quint32, quint32>> pairs;
     QList<Cue> copies;
     for (quint32 cid : cueIds)
     {
@@ -2371,6 +2375,7 @@ QList<quint32> ShowTreeController::pasteCuesInto(const QList<quint32> &cueIds, q
         if (from->id != destId)
             copy.includes.clear();          // a cue of another list
         copiedAs.insert(src->id, copy.id);
+        pairs << qMakePair(src->id, copy.id);
         // Songs off: a song's hit is pasted as a hit of its list.
         if (songHitToList(copy) && songHits != nullptr)
             ++*songHits;
@@ -2392,6 +2397,7 @@ QList<quint32> ShowTreeController::pasteCuesInto(const QList<quint32> &cueIds, q
     const bool ok = keepingStandby(anchorCueId, [&]() {
         for (auto it = copiedAs.constBegin(); it != copiedAs.constEnd(); ++it)
             m_movesFrom.insert(it.value(), it.key());
+        const Along along = alongWith(pairs, destId);
         return edit(step, [&](QList<Production> &ps) {
             CueList *l = listIn(ps, destId);
             if (l == nullptr)
@@ -2409,6 +2415,7 @@ QList<quint32> ShowTreeController::pasteCuesInto(const QList<quint32> &cueIds, q
                 for (quint32 inc : c.includes)
                     if (canInclude(*l, c.id, inc))
                         l->cue(c.id)->includes << inc;
+            putAlong(ps, along);
             return true;
         });
     });
@@ -2531,6 +2538,7 @@ quint32 ShowTreeController::copyCueToNumber(quint32 cueId, quint32 listId, const
     copy.includes.clear();
     freshLayerIds(copy.layers);
     m_movesFrom.insert(copy.id, cueId);
+    const Along along = alongWith({ { cueId, copy.id } }, listId);
     const bool ok = edit(tr("Copy cue"), [&](QList<Production> &ps) {
         CueList *l = listIn(ps, listId);
         if (l == nullptr)
@@ -2539,6 +2547,7 @@ quint32 ShowTreeController::copyCueToNumber(quint32 cueId, quint32 listId, const
         for (quint32 inc : wanted)
             if (canInclude(*l, copy.id, inc))
                 l->cue(copy.id)->includes << inc;
+        putAlong(ps, along);
         return true;
     });
     return ok ? copy.id : invalidId();
@@ -2552,8 +2561,14 @@ bool ShowTreeController::copyCueOnto(quint32 cueId, const QList<quint32> &toCueI
     const Cue src = *from->cue(cueId);
     const quint32 fromId = from->id;
     const bool fromSub = from->isSubCues(), hit = from->looks;
+    QList<Along> along;
     for (quint32 id : toCueIds)
+    {
         m_movesFrom.insert(id, cueId);
+        const CueList *to = id == cueId ? nullptr : listOfCue(id);
+        if (to != nullptr && !hit)
+            along << alongWith({ { cueId, id } }, to->id);
+    }
     return edit(hit ? tr("Copy hit") : tr("Copy cue"), [&](QList<Production> &ps) {
         bool any = false;
         for (quint32 id : toCueIds)
@@ -2597,6 +2612,8 @@ bool ShowTreeController::copyCueOnto(quint32 cueId, const QList<quint32> &toCueI
             // timeline action stay: where it is in the show, and what calls it.
             any = true;
         }
+        for (const Along &a : std::as_const(along))
+            putAlong(ps, a);
         return any;
     });
 }

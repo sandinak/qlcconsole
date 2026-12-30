@@ -47,6 +47,8 @@ private slots:
     void aCueTakesOnlyItsOwnMovesAlong();
     void aSetNamedByCuesStaysWhole();
     void aMoveSaidAgainIsNotLost();
+    /** A sub-cue's move comes with the cue that is copied, and no other. */
+    void aSubCuesMoveComesWithItsCue();
     void inOperateWhatIsOnStageStays();
     void movingTheHomeLeavesRecordedPlaces();
     void recordingEndsWithItsCueAndDesign();

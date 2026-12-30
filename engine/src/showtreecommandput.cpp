@@ -512,7 +512,7 @@ QString ShowTreeCommand::putAt(const Put &put, const QString &from, Result *res)
             return why.isEmpty() ? tr("Couldn't copy %1.").arg(from) : why;
     }
     res->message = tr("copied %1 as new cues %2").arg(from, runOf(put.numbers));
-    const QString left = leftBehind(put.cues);
+    const QString left = leftBehind(put.cues, made.first());
     if (!left.isEmpty())
         res->message += QStringLiteral(" — ") + left;
     const QString note = ShowTreeController::songHitsAsListNote(songHits);
@@ -584,9 +584,9 @@ QString ShowTreeCommand::putIn(const Put &put, Result *res, Context *ctx)
     const QString note = C::songHitsAsListNote(songHits);
     if (!note.isEmpty())
         res->message += QStringLiteral(" — ") + note;
-    const QString left = move || looks ? QString()
+    const QString left = move || m_st->isLook(put.cues.first()) ? QString()
                          : one && put.verb == QLatin1String("copy") ? ontoLeft(put.cues.first(), made.first())
-                         : leftBehind(put.cues);
+                         : leftBehind(put.cues, made.first());
     if (!left.isEmpty())
         res->message += QStringLiteral(" — ") + left;
 

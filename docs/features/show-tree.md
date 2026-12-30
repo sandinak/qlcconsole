@@ -2074,15 +2074,21 @@ for its new cue, and renumbering or renaming a cue renames its one-offs in
 the same undo step. Names in a show saved before this stay as they are until
 that cue is edited.
 
-**What a copied cue leaves behind.** A copy has the cue's layers, looks,
-fades, note and crew calls. These stay with the original, and the line says
-so when there are any (*not its 2 sub-cues, its hit and its timecode*):
+**What a copied cue brings.** Everything under it in the tree: its layers and
+looks, its **sub-cues** and its **hits** (and theirs), with its fades, note and
+crew calls. That is so for every way to copy one, and for the cues of a copied
+song or cue list. The copies are their own: change one and the other stays. A
+copied hit has the number it had (**H1**), so the same button fires it while the
+copy is live. A button you gave the original on the Virtual Console still fires
+the original only.
 
-- its **sub-cues** and its **hits**. Copy the whole song, list or production
-  to bring its sub-cues along, and a production for its hits too.
+These stay with the original, and the line says so (*not its timecode*):
+
 - its **timecode**, and what it does to the **Timeline**. With two cues at one
   time only one would go, and **GO** on the copy would start the song again.
 - its **link** to another cue, and its loop unless all of the loop is copied.
+- its **sub-cues**, when you put the copy among another cue's sub-cues: a
+  sub-cue has none of its own.
 
 A cue that [moves a target](#target-moves) brings that move and no other: the
 other targets stay where the cues around the copy have them. The same goes for
@@ -2104,8 +2110,9 @@ is one undo step. A list copied beside its original doesn't follow timecode
 (its cues keep their times): both would go at each time. Tick **Follow
 timecode** on the one that should. A copied list that uses a reusable layer or cue keeps
 using the *same* one: the reusable is shared, not copied, so editing it
-still changes every use. A production's Hits section is copied with the
-production, not with a single list.
+still changes every use. The hits at a list's cues are copied with it. The
+hits of the list itself, and the production's, are copied with the production
+only (*not its hit*).
 
 **Copy, cut and paste.** In the tree, **⌘C** copies the selected cues
 (several: ⌘-click them), **⌘V** pastes them right after the selected cue, in
@@ -2172,6 +2179,9 @@ Whether another cue's number changes is asked first
   1.0.8` or `to 1.0.5, 2.1` does several. If no cue has the number yet, the
   copy becomes a new cue there, with the name. Several cues go to a number no
   cue has, and on from it: `copy 1.2.1-1.2.2 to 1.4.1` makes 1.4.1 and 1.4.2.
+  The sub-cues of 1.0.2 take the place of the ones 1.0.5 has; if 1.0.2 has
+  none, those stay. Its hits join the ones there, and take the place of any
+  with the same name.
 - **`copy layer Towers to 1.0.5`** puts the selected cue's Towers layer in
   that cue (`from 1.0.2` takes it from another one).
 - **`copy Towers colour to 1.0.5 thru 1.0.8`** copies one look only, or
@@ -2193,8 +2203,8 @@ Whether another cue's number changes is asked first
   fades, their curve and its hold. The looks stay.
 
 When what you copy onto already has something in it, the line **asks first**
-and says what would go: *Replace 1.0.5 Verse? It has 3 layers. It keeps its
-number and name.* Type
+and says what would go and what stays: *Replace 1.0.5 Verse? It has 3 layers,
+2 sub-cues and the hit H1 Clap. It keeps its number and name.* Type
 **`y`** to replace it, or **`n`** (or Esc) to leave it. Typing any other
 command leaves it too. A line that ends in **`anyway`** doesn't ask. Each is
 one undo step.

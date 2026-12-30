@@ -339,6 +339,14 @@ QString ShowTreeCommand::ontoQuestion(const Onto &o) const
                                    : QLatin1Char(' ') + tr("%1 is on stage now.").arg(cueWords(on.first()));
     };
 
+    // The hits that a copied one of the same name takes the place of.
+    auto theHits = [this](const QList<quint32> &hits) {
+        QStringList names;
+        for (quint32 h : hits)
+            names << m_st->hitName(h);
+        return (hits.count() == 1 ? tr("the hit %1") : tr("the hits %1")).arg(fewOf(names));
+    };
+
     if (o.kind == Onto::Hits || o.kind == Onto::Into)
         return QString();                   // one more: nothing goes
 
@@ -387,20 +395,33 @@ QString ShowTreeCommand::ontoQuestion(const Onto &o) const
         QStringList has { counted(cues, tr("1 cue"), tr("%1 cues")) };
         if (subs > 0)
             has << counted(subs, tr("1 sub-cue"), tr("%1 sub-cues"));
+        if (const QList<quint32> hits = m_st->hitsTaken(o.list, o.song, o.onto, o.over); !hits.isEmpty())
+            has << theHits(hits);
         return tr("Replace the song %1? It has %2. It keeps its number and name.").arg(sectionTitle(o.over), andList(has));
     }
 
     if (o.kind == Onto::Cues)
     {
         const Cue *src = m_st->cue(o.cue);
-        QList<quint32> full;
-        int layers = 0, looks = 0, includes = 0;
+        QList<quint32> full, hits;
+        int layers = 0, looks = 0, includes = 0, subs = 0, subsStay = 0, hitsStay = 0;
+        const bool brings = m_st->cueList(m_st->subCueList(o.cue)) != nullptr;
         for (quint32 id : o.cues)
         {
             const Cue *c = m_st->cue(id);
-            if (c == nullptr || (c->layers.isEmpty() && c->looks.isEmpty() && c->includes.isEmpty()))
+            if (c == nullptr || id == o.cue)
+                continue;
+            const CueList *sl = m_st->cueList(m_st->subCueList(id));
+            const int under = sl == nullptr ? 0 : int(sl->cues.count());
+            const QList<quint32> taken = m_st->hitsTaken(o.cue, id);
+            if (c->layers.isEmpty() && c->looks.isEmpty() && c->includes.isEmpty() && taken.isEmpty()
+                && !(brings && under > 0))
                 continue;
             full << id;
+            (brings ? subs : subsStay) += under;
+            hits << taken;
+            for (quint32 h : m_st->hitsAt(HitScope::Cue, id))
+                hitsStay += taken.contains(h) ? 0 : 1;
             layers += int(c->layers.count());
             looks += int(c->looks.count());
             includes += int(c->includes.count());
@@ -414,15 +435,27 @@ QString ShowTreeCommand::ontoQuestion(const Onto &o) const
             has << counted(looks, tr("1 cue look"), tr("%1 cue looks"));
         if (includes > 0)
             has << counted(includes, tr("1 included cue"), tr("%1 included cues"));
+        if (subs > 0)
+            has << counted(subs, tr("1 sub-cue"), tr("%1 sub-cues"));
+        if (!hits.isEmpty())
+            has << theHits(hits);
         const bool one = full.count() == 1;
         const ReusableCue *use = nullptr;
         for (const ReusableCue &r : m_st->reusableCues())
             if (r.id == src->reusable)
                 use = &r;
-        QString keeps = one ? tr("It keeps its number and name.") : tr("They keep their numbers and names.");
+        QStringList stays { one ? tr("number") : tr("numbers") };
+        if (use == nullptr)
+            stays << (one ? tr("name") : tr("names"));
+        if (subsStay > 0)
+            stays << counted(subsStay, tr("sub-cue"), tr("%1 sub-cues"));
+        if (hitsStay > 0)
+            stays << (hits.isEmpty() ? counted(hitsStay, tr("hit"), tr("%1 hits"))
+                                     : counted(hitsStay, tr("other hit"), tr("%1 other hits")));
+        QString keeps = (one ? tr("It keeps its %1.") : tr("They keep their %1.")).arg(andList(stays));
         if (use != nullptr)
-            keeps = (one ? tr("It keeps its number and becomes a use of “%1”.")
-                         : tr("They keep their numbers and become uses of “%1”.")).arg(use->name);
+            keeps = (one ? tr("It keeps its %1 and becomes a use of “%2”.")
+                         : tr("They keep their %1 and become uses of “%2”.")).arg(andList(stays), use->name);
         return (one ? tr("Replace %1? It has %2. %3") : tr("Replace %1? They have %2. %3"))
                    .arg(cuesWords(full), andList(has), keeps) + running(full);
     }
@@ -543,6 +576,8 @@ QString ShowTreeCommand::ontoQuestion(const Onto &o) const
         QStringList has { counted(int(to->cues.count()), tr("1 cue"), tr("%1 cues")) };
         if (subs > 0)
             has << counted(subs, tr("1 sub-cue"), tr("%1 sub-cues"));
+        if (const QList<quint32> hits = m_st->hitsTaken(o.list, Section(), o.onto, Section()); !hits.isEmpty())
+            has << theHits(hits);
         const QString name = production == from ? to->name
                                                 : tr("%1 of %2").arg(to->name, m_st->production(production)->name);
         QString q = tr("Replace the cue list %1? It has %2. It keeps its name.").arg(name, andList(has));
@@ -583,17 +618,20 @@ QString ShowTreeCommand::ontoQuestion(const Onto &o) const
  * The copy
  ****************************************************************************/
 
-QString ShowTreeCommand::leftBehind(const QList<quint32> &cues, bool onto) const
+QString ShowTreeCommand::leftBehind(const QList<quint32> &cues, quint32 to, bool onto) const
 {
+    const CueList *in = m_st->listOfCue(to);
+    const bool hit = in != nullptr && in->looks, sub = in != nullptr && in->isSubCues();
     int subs = 0, hits = 0, times = 0, timelines = 0;
     for (quint32 id : cues)
     {
         const Cue *c = m_st->cue(id);
         if (c == nullptr)
             continue;
-        if (const CueList *l = m_st->cueList(m_st->subCueList(id)))
+        if (const CueList *l = hit || sub ? m_st->cueList(m_st->subCueList(id)) : nullptr)
             subs += int(l->cues.count());
-        hits += int(m_st->hitsAt(HitScope::Cue, id).count());
+        if (hit)
+            hits += int(m_st->hitsAt(HitScope::Cue, id).count());
         times += !onto && c->timecode >= 0 ? 1 : 0;
         timelines += !onto && c->timelineAction != TimelineAction::None ? 1 : 0;
     }
@@ -612,10 +650,31 @@ QString ShowTreeCommand::leftBehind(const QList<quint32> &cues, bool onto) const
     return left.isEmpty() ? QString() : tr("not %1").arg(andList(left));
 }
 
-QString ShowTreeCommand::leftTimecode(quint32 listId, quint32 madeId) const
+QString ShowTreeCommand::leftOfList(quint32 listId, quint32 madeId) const
 {
-    return m_st->leftTimecode(listId, madeId) ? tr("it doesn't follow timecode, %1 does").arg(m_st->cueList(listId)->name)
-                                              : QString();
+    QStringList left;
+    const int hits = int(m_st->hitsAt(HitScope::List, listId).count());
+    if (hits > 0)
+        left << tr("not %1").arg(counted(hits, tr("its hit"), tr("its %1 hits")));
+    if (m_st->leftTimecode(listId, madeId))
+        left << tr("it doesn't follow timecode, %1 does").arg(m_st->cueList(listId)->name);
+    return left.join(QStringLiteral("; "));
+}
+
+QString ShowTreeCommand::leftOfSong(quint32 listId, const Section &song) const
+{
+    const CueList *src = m_st->cueList(listId);
+    QStringList left;
+    const int hits = int(m_st->hitsAt(HitScope::Section, listId, sectionId(song)).count());
+    if (hits > 0)
+        left << counted(hits, tr("its hit"), tr("its %1 hits"));
+    for (int i = qMax(0, song.first); src != nullptr && i <= song.last && i < src->cues.count(); ++i)
+        if (src->cues.at(i).timelineAction != TimelineAction::None)
+        {
+            left << tr("what it does to the Timeline");
+            break;
+        }
+    return left.isEmpty() ? QString() : tr("not %1").arg(andList(left));
 }
 
 QString ShowTreeCommand::ontoLeft(quint32 from, quint32 to, bool onto) const
@@ -624,7 +683,7 @@ QString ShowTreeCommand::ontoLeft(quint32 from, quint32 to, bool onto) const
     if (in == nullptr || there == nullptr)
         return QString();
     QStringList out;
-    const QString left = leftBehind({ from }, onto);
+    const QString left = leftBehind({ from }, to, onto);
     if (!left.isEmpty())
         out << left;
     // What only tracks into it isn't the cue's own to copy.
@@ -665,7 +724,7 @@ QString ShowTreeCommand::ontoDo(const Onto &o, Result *res, Context *ctx)
         else
             res->message = tr("copied %1 onto %2").arg(from, cuesWords(all));
         const QString left = all.count() == 1 ? ontoLeft(o.cue, all.first(), made.isEmpty())
-                                                : leftBehind({ o.cue }, made.isEmpty());
+                                                : leftBehind({ o.cue }, all.first(), made.isEmpty());
         if (!left.isEmpty())
             res->message += QStringLiteral(" — ") + left;
         // The copy is where the work goes on; several: stay.
@@ -735,7 +794,7 @@ QString ShowTreeCommand::ontoDo(const Onto &o, Result *res, Context *ctx)
             res->message = (made.count() == 1 ? tr("copied %1 as new cue %2 in %3") : tr("copied %1 as new cues %2 in %3"))
                                .arg(from, numbersOf(*in, made), where);
         const QString left = hits ? QString() : made.count() == 1 ? ontoLeft(o.cues.first(), made.first())
-                                                                  : leftBehind(o.cues);
+                                                                  : leftBehind(o.cues, made.first());
         if (!left.isEmpty())
             res->message += QStringLiteral(" — ") + left;
         // As with a number: one copy is where the work goes on; several: stay.
@@ -769,15 +828,7 @@ QString ShowTreeCommand::ontoDo(const Onto &o, Result *res, Context *ctx)
     case Onto::Songs:
     {
         const QString from = sectionTitle(o.song);
-        // Its hits stay the original's, as a cue list's do.
-        const CueList *src = m_st->cueList(o.list);
-        int hits = int(m_st->hitsAt(HitScope::Section, o.list, sectionId(o.song)).count());
-        bool timeline = false;
-        for (int i = o.song.first; src != nullptr && i <= o.song.last && i < src->cues.count(); ++i)
-        {
-            hits += int(m_st->hitsAt(HitScope::Cue, src->cues.at(i).id).count());
-            timeline = timeline || src->cues.at(i).timelineAction != TimelineAction::None;
-        }
+        const QString left = leftOfSong(o.list, o.song);
         QString why;
         const quint32 first = m_st->copySong(o.list, o.song, o.onto, o.over, o.name, &why);
         Section now;
@@ -787,13 +838,8 @@ QString ShowTreeCommand::ontoDo(const Onto &o, Result *res, Context *ctx)
         const QString where = o.onto == o.list ? QString() : QLatin1Char(' ') + tr("in %1").arg(m_st->cueList(o.onto)->name);
         res->message = (o.over.first >= 0 ? tr("copied the song %1 onto %2") : tr("copied the song %1 as new song %2"))
                            .arg(from, to) + where;
-        QStringList left;
-        if (hits > 0)
-            left << counted(hits, tr("its hit"), tr("its %1 hits"));
-        if (timeline)
-            left << tr("what it does to the Timeline");
         if (!left.isEmpty())
-            res->message += QStringLiteral(" — ") + tr("not %1").arg(andList(left));
+            res->message += QStringLiteral(" — ") + left;
         m_st->cueList(o.onto, &ctx->production);
         ctx->list = o.onto;
         ctx->section.clear();
@@ -893,7 +939,7 @@ QString ShowTreeCommand::ontoDo(const Onto &o, Result *res, Context *ctx)
             return why.isEmpty() ? tr("Couldn't copy the cue list %1.").arg(from) : why;
         else
             res->message = tr("copied the cue list %1 onto %2").arg(from, m_st->cueList(id)->name);
-        const QString left = leftTimecode(o.list, id);
+        const QString left = leftOfList(o.list, id);
         if (!left.isEmpty())
             res->message += QStringLiteral(" — ") + left;
         m_st->cueList(id, &ctx->production);

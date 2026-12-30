@@ -1237,13 +1237,13 @@ public:
      *  given), put in number order. Invalid when the number is taken. */
     quint32 addCueNumbered(quint32 listId, const QString &number, const QString &name);
     /** Of cues @a cueIds, those to copy: a hit or a sub-cue whose cue is
-     *  among them isn't copied as a cue of its own (a run picked in the
+     *  among them isn't copied as a cue of its own: it comes along (a run picked in the
      *  tree with one of them open picks those rows too). */
     QList<quint32> cuesToCopy(const QList<quint32> &cueIds) const;
     /** A copy of cue @a cueId after it (its own layers, looks, mode,
      *  includes and fades; never the base), numbered per D23. As every copy
-     *  of a cue: not its timecode, what it does to the Timeline or its
-     *  link, which are the original's. Songs off
+     *  of a cue: with its sub-cues and its hits, and not its timecode, what
+     *  it does to the Timeline or its link, which are the original's. Songs off
      *  (songPlaces()): a song's hit is copied as a hit of its list, and
      *  @a songHit says so. */
     quint32 duplicateCue(quint32 cueId, bool *songHit = nullptr);
@@ -1281,11 +1281,19 @@ public:
     /** What cue @a cueId puts on stage and its times, in place of what cues
      *  @a toCueIds have: layers, cue looks, includes (of the same list),
      *  mode, fades, hold, blocking and how its hazards may fire. Each keeps
-     *  its number, name, note and colour, what calls it (link, timecode,
-     *  crew calls, timeline), its sub-cues and its hits. A hit onto a hit:
+     *  its number, name, note and colour, and what calls it (link, timecode,
+     *  crew calls, timeline). The sub-cues of cue @a cueId take the place of
+     *  its own, when there are any; its hits come too (putAlong()). A hit onto a hit:
      *  the same, with its hold and whether it overrides; where it lives and
      *  its button stay. */
     bool copyCueOnto(quint32 cueId, const QList<quint32> &toCueIds);
+    /** The hits at cue @a toCueId that a copy of cue @a cueId onto it writes
+     *  over: those that read as one of its own. @a subs: at their sub-cues too. */
+    QList<quint32> hitsTaken(quint32 cueId, quint32 toCueId, bool subs = true) const;
+    /** ... for song @a song of list @a listId onto song @a over of list
+     *  @a toListId (copySong()); both songs empty: the whole lists. */
+    QList<quint32> hitsTaken(quint32 listId, const ShowTree::Section &song, quint32 toListId,
+                             const ShowTree::Section &over) const;
     /** The layer of cue @a toCueId that a copy of layer @a layerId of cue
      *  @a cueId takes the place of: the one on the same groups, under the
      *  layer on the same parent's groups. Invalid: none. */
@@ -1313,7 +1321,8 @@ public:
      *  note), or with @a over empty as a new last song called @a name.
      *  Cues timed from the song's start are timed from the other's; other
      *  timecode and called times are the original's and are left out, as
-     *  are its hits. The song's first cue; invalid: @a why says. */
+     *  are the hits of the song itself; its cues' come. The song's first
+     *  cue; invalid: @a why says. */
     quint32 copySong(quint32 listId, const ShowTree::Section &song, quint32 toListId, const ShowTree::Section &over,
                      const QString &name, QString *why = nullptr);
     /** Cues @a a and @a b of one list trade places: each is all the other
@@ -2115,6 +2124,32 @@ private:
     QHash<quint32, quint32> m_layerNotesTo;
     /** New cue @a at of @a list takes the fades of the cue before it. */
     static void takeFadesBefore(ShowTree::CueList &list, int at);
+    /** @a c is a copy: what calls the original stays the original's. Its time
+     *  (two cues at one time: only the later goes) and what it does to the
+     *  Timeline (GO on the copy would start the song again). */
+    static void leaveItsTime(ShowTree::Cue &c);
+
+    /** What cues bring along when they are copied (owner 2026-12-29): their
+     *  sub-cues, and the hits at them and at those. Made before the edit()
+     *  that puts it there with putAlong(). */
+    struct Along
+    {
+        quint32 production = 0xFFFFFFFF;    //!< where the copies are
+        quint32 section = 0xFFFFFFFF;       //!< the id of its Hits section, should it have none
+        QList<ShowTree::CueList> subs;      //!< CueList::subOf: the copy
+        QList<ShowTree::Cue> hits;          //!< Cue::scopeOf: the copy, or a sub-cue of it
+    };
+    /** Of copies @a copies (cue -> its copy, new or there already) in list
+     *  @a toListId. Sub-cues are one level: a copy that is a sub-cue has
+     *  none. One there already keeps the ids of its sub-cues, by number, so
+     *  what is on stage and what points at them stays. */
+    Along alongWith(const QList<QPair<quint32, quint32>> &copies, quint32 toListId);
+    /** The hits at cues @a cues (cue -> its copy), added to @a along. */
+    void hitsAlong(const QHash<quint32, quint32> &cues, Along *along);
+    /** Put it there. A hit a cue there has by the same name (or, with none,
+     *  the same number) becomes the copy's: it keeps its number and what
+     *  fires it, so copying twice doesn't make two. */
+    static void putAlong(QList<ShowTree::Production> &ps, const Along &along);
     /** A cue's own moves to where the target stood already (a copy beside its
      *  cue): the set alone can't tell them from what tracks. Not saved. */
     QHash<quint32, QHash<quint32, StageTarget::Blocked>> m_saidMoves;
