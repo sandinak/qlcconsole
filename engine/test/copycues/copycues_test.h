@@ -62,6 +62,10 @@ private slots:
     void aNewCueByItsNumberFades();
     void aCopyLeavesTheTimeAndTheTimeline();
     void whatIsLeftBehindIsSaid();
+    /** `dup` where a new cue would track the same: the copy, and what cue +
+     *  makes instead (owner 2026-12-30). */
+    void dupSaysCuePlusTracks_data();
+    void dupSaysCuePlusTracks();
     /** A copied cue brings its sub-cues and hits (owner 2026-12-29). */
     void aCopyBringsItsSubCuesAndHits_data();
     void aCopyBringsItsSubCuesAndHits();

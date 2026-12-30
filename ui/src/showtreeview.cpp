@@ -11490,18 +11490,12 @@ void ShowTreeView::slotNewCue()
     const quint32 id = m_st->addCue(listId, after, QString());
     if (id != invalidId())
     {
-        nameNext(id);
+        selectNode(id);
+        showCueTab(CueEditTab);      // the name is on Edit, whichever tab was last
+        m_cueName->setFocus();
         if (id == empty)
             sayFirstOfSong(id);
     }
-}
-
-void ShowTreeView::nameNext(quint32 cueId)
-{
-    selectNode(cueId);
-    showCueTab(CueEditTab);      // the name is on Edit, whichever tab was last
-    if (!m_inCommand)
-        m_cueName->setFocus();   // typed (dup), the next line is a command
 }
 
 void ShowTreeView::sayFirstOfSong(quint32 cueId)
@@ -17606,7 +17600,9 @@ quint32 ShowTreeView::newHit(bool global)
     const quint32 id = m_st->addHit(scope, place, QString(), song);
     if (id != invalidId())
     {
-        nameNext(id);
+        selectNode(id);
+        showCueTab(CueEditTab);      // the name is on Edit, whichever tab was last
+        m_cueName->setFocus();
         m_hint->setText(tr("A new hit, armed %1").arg(scope == HitScope::Global ? tr("everywhere")
                                                       : tr("while it is %1").arg(m_st->hitPlace(id))));
     }
@@ -17714,7 +17710,11 @@ quint32 ShowTreeView::newLook()
     }
     const quint32 id = m_st->addLook(prod, QString(), folder, after);
     if (id != invalidId())
-        nameNext(id);
+    {
+        selectNode(id);
+        showCueTab(CueEditTab);      // the name is on Edit, whichever tab was last
+        m_cueName->setFocus();
+    }
     return id;
 }
 
@@ -18507,7 +18507,6 @@ ShowTreeView::RoomChoice ShowTreeView::askRoom(const QString &verb, const ShowTr
 QList<quint32> ShowTreeView::pasteCuesAfter(const QString &verb, const QList<quint32> &cues, quint32 anchor, QString *said)
 {
     typedef ShowTreeController C;
-    m_roomSaid.clear();
     ShowTreeCommand::Room room;
     C::InsertNumbers how = C::PointNumbers;
     const bool asks = m_commander->needsRoom(verb, cues, anchor, &room);
@@ -18533,10 +18532,7 @@ QList<quint32> ShowTreeView::pasteCuesAfter(const QString &verb, const QList<qui
         *said = (dup ? tr("Duplicated %1 cues as %2") : tr("Pasted %1 cues as %2"))
                     .arg(count).arg(ShowTreeCommand::runOf(in.numbers));
     if (!in.others.isEmpty())
-    {
-        m_roomSaid = ShowTreeCommand::changesOf(in.others, true);
-        *said += QStringLiteral(" — ") + m_roomSaid;
-    }
+        *said += QStringLiteral(" — ") + ShowTreeCommand::changesOf(in.others, true);
     const QString note = C::songHitsAsListNote(songHits);
     if (!note.isEmpty())
         *said += QStringLiteral(" — ") + note;
@@ -18815,42 +18811,13 @@ QString ShowTreeView::duplicateSetting()
     return v == QLatin1String("cue") || v == QLatin1String("copy") ? v : QStringLiteral("ask");
 }
 
-bool ShowTreeView::duplicateWouldRestate(quint32 cueId) const
-{
-    const CueList *list = m_st->listOfCue(cueId);
-    if (list == nullptr || list->looks || list->isSubCues() || list->mode != ListMode::Tracking)
-        return false;
-    const int idx = list->indexOf(cueId);
-    if (idx < 0)
-        return false;
-    const Cue &cue = list->cues.at(idx);
-    if (cue.reusable != invalidId() || cue.skip)
-        return false;
-    // Something of its own a copy would set again.
-    bool sets = !cue.looks.isEmpty();
-    for (const Layer &l : cue.layers)
-        sets = sets || (l.reusable == invalidId() && !l.looks.isEmpty());
-    if (!sets)
-        return false;
-    // + Cue after it must play what it plays (not after a Cue-only cue or
-    // one that releases: what tracks on is not what it shows).
-    CueList probe = *list;
-    Cue fresh;
-    fresh.id = 0xFFFFFFF0;
-    while (probe.cue(fresh.id) != nullptr)
-        --fresh.id;
-    probe.cues.insert(idx + 1, fresh);
-    const QList<ResolvedCue> r = m_st->resolved(probe);
-    return idx + 1 < r.count() && stageOf(r.at(idx)) == stageOf(r.at(idx + 1));
-}
-
 bool ShowTreeView::duplicateOrAddCue()
 {
     const QList<quint32> cues = selectedCues();
     const bool layer = currentKind() == LayerNode || currentKind() == TrackedLayerNode;
     const quint32 cueId = layer ? currentCueId()
                                 : cues.count() == 1 && currentKind() == CueNode ? cues.first() : invalidId();
-    if (cueId == invalidId() || !duplicateWouldRestate(cueId))
+    if (cueId == invalidId() || !m_st->copyOnlyRepeats(cueId))
         return duplicateSelection();
     const CueList *list = m_st->listOfCue(cueId);
     const QString label = m_st->cueLabel(*list, list->indexOf(cueId));
@@ -19262,33 +19229,6 @@ void ShowTreeView::selectCues(const QList<quint32> &cues)
             item->setSelected(true);
 }
 
-bool ShowTreeView::runDuplicate(const QString &line)
-{
-    const QScopedValueRollback<bool> typing(m_inCommand, true);
-    clearTyped();
-    m_terminal->ran(line);
-    m_commander->dropQuestion();        // a copy's before it: another line leaves it
-    showCommandAsking();
-    const quint32 cueId = currentCueId();
-    m_roomSaid.clear();
-    const bool made = duplicateOrAddCue();
-    const quint32 now = currentCueId();
-    m_keys->ran(line, made);
-    const CueList *list = m_st->listOfCue(now);
-    m_commandMsg->setText(!made || now == cueId || list == nullptr
-                              ? tr("Not duplicated: nothing changed.")
-                              : QStringLiteral("✓ %1").arg(tr("%1 after %2").arg(m_st->cueLabel(*list, list->indexOf(now)),
-                                                                                 m_st->cueNumber(*list, list->indexOf(cueId))))
-                                    + (m_roomSaid.isEmpty() ? QString() : QStringLiteral(" — ") + m_roomSaid));
-    QPalette pal = m_commandMsg->palette();
-    pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
-    m_commandMsg->setPalette(pal);
-    m_commandMsgError = false;
-    if (m_commandMsgTimer != nullptr)
-        m_commandMsgTimer->stop();
-    return made;
-}
-
 bool ShowTreeView::oneLineFallback(const QString &line, const ShowTreeCommand::Context &ctx,
                                    ShowTreeCommand::Result *r, bool *sent)
 {
@@ -19359,14 +19299,11 @@ bool ShowTreeView::oneLineFallback(const QString &line, const ShowTreeCommand::C
 
 void ShowTreeView::slotCommandEntered()
 {
-    // dup: ⌘D's, with its question in a tracking list (+ Cue or a copy).
     const QString line = m_command->text();
     if (isSeveralLines(line))
         return runLines(line);
-    const bool asks = line.trimmed().compare(QLatin1String("dup"), Qt::CaseInsensitive) == 0
-                      && selectedCues().count() < 2 && duplicateWouldRestate(currentCueId());
     // setText(), not clear(): what ran is no typing for ⌘Z to bring back.
-    const bool done = (asks ? runDuplicate(line) : runCommand(line)) || m_commander->isAsking();
+    const bool done = runCommand(line) || m_commander->isAsking();
     // In the terminal it stands above with what is wrong with it, and a new
     // prompt is empty, as a shell's: earlier commands have it too. A line
     // offered in its place stays.

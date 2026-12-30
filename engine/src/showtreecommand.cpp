@@ -484,7 +484,7 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
                               "dup [cue] [<cue>] to <cue> [anyway]",
             "Duplicates the selected cue right after it, or every cue selected or named, as ⌘D. "
             "No number free there: it asks, as copy … after … does. "
-            "In a tracking list it may offer + Cue instead, which starts from what the cue plays. With a to, "
+            "A copy sets every value again; cue + makes a cue that tracks them instead. With a to, "
             "a before or an after, it is copy's.",
             { "dup", "dup 1.0.1 thru 1.0.3", "dup after 1.0.5" }, { "copy", "paste" });
         add("copy", "record",

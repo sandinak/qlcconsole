@@ -973,6 +973,35 @@ int ShowTreeController::repeatedLookCount(quint32 listId) const
     return n;
 }
 
+bool ShowTreeController::copyOnlyRepeats(quint32 cueId) const
+{
+    const CueList *list = listOfCue(cueId);
+    if (list == nullptr || list->looks || list->isSubCues() || list->mode != ListMode::Tracking)
+        return false;
+    const int idx = list->indexOf(cueId);
+    if (idx < 0)
+        return false;
+    const Cue &cue = list->cues.at(idx);
+    if (cue.reusable != invalidId() || cue.skip)
+        return false;
+    // Something of its own a copy would set again.
+    bool sets = !cue.looks.isEmpty();
+    for (const Layer &l : cue.layers)
+        sets = sets || (l.reusable == invalidId() && !l.looks.isEmpty());
+    if (!sets)
+        return false;
+    // + Cue after it must play what it plays (not after a Cue-only cue or
+    // one that releases: what tracks on is not what it shows).
+    CueList probe = *list;
+    Cue fresh;
+    fresh.id = 0xFFFFFFF0;
+    while (probe.cue(fresh.id) != nullptr)
+        --fresh.id;
+    probe.cues.insert(idx + 1, fresh);
+    const QList<ResolvedCue> r = resolved(probe);
+    return idx + 1 < r.count() && stageOf(r.at(idx)) == stageOf(r.at(idx + 1));
+}
+
 ShowTreeController::TidyPlan ShowTreeController::planTidyRepeats(quint32 listId) const
 {
     TidyPlan plan;

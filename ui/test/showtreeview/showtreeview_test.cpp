@@ -7000,23 +7000,39 @@ void ShowTreeView_Test::duplicateInATrackingListOffersAddCue()
     QVERIFY(view.duplicateOrAddCue());
     QCOMPARE(asked, 5);
     QCOMPARE(count(list), 6);
-    // Typed: the same question, and the line says what was made.
+    // Typed: the copy, no window whatever the setting, and the line says what tracks.
     QLineEdit *command = view.findChild<QLineEdit *>("stCommand");
     QVERIFY(command != nullptr);
     answer = ShowTreeView::DuplicateCancel;
-    QVERIFY(view.selectNode(c1));
+    int cuesNow = count(list);
+    for (const QString &setting : { QString(), QStringLiteral("cue"), QStringLiteral("copy") })
+        for (const bool layer : { false, true })
+        {
+            if (setting.isEmpty())
+                QSettings().remove(ShowTreeView::duplicateSettingKey());
+            else
+                QSettings().setValue(ShowTreeView::duplicateSettingKey(), setting);
+            QVERIFY(layer ? view.selectNode(l1, c1) : view.selectNode(c1));
+            command->setText("dup anyway");
+            QTest::keyClick(command, Qt::Key_Return);
+            QCOMPARE(asked, 5);
+            QVERIFY2(count(list) == ++cuesNow, qPrintable(view.commandMessage()));
+            QCOMPARE(int(st->cueList(list)->cues.at(1).layers.count()), 1);
+            QVERIFY2(view.commandMessage().startsWith("✓")
+                         && view.commandMessage().contains("cue + makes one that tracks instead"),
+                     qPrintable(view.commandMessage()));
+        }
+    QSettings().remove(ShowTreeView::duplicateSettingKey());
+    // With nothing after it there is no question at all: the bare word does it.
+    const quint32 last = st->cueList(list)->cues.last().id;
+    QVERIFY(st->setLayerLook(last, st->addLayer(last, groupTarget(towers->id())), st->lookForPalette(full)));
+    QVERIFY(view.selectNode(last));
     command->setText("dup");
     QTest::keyClick(command, Qt::Key_Return);
-    QCOMPARE(asked, 6);
-    QCOMPARE(count(list), 6);
-    QVERIFY2(view.commandMessage().contains("nothing changed"), qPrintable(view.commandMessage()));
-    answer = ShowTreeView::DuplicateAddCue;
-    command->setText("dup");
-    QTest::keyClick(command, Qt::Key_Return);
-    QCOMPARE(asked, 7);
-    QCOMPARE(count(list), 7);
-    QVERIFY(st->cueList(list)->cues.at(1).layers.isEmpty());
-    QVERIFY2(view.commandMessage().startsWith("✓"), qPrintable(view.commandMessage()));
+    QCOMPARE(asked, 5);
+    QCOMPARE(count(list), ++cuesNow);
+    QCOMPARE(int(st->cueList(list)->cues.last().layers.count()), 1);
+    QCOMPARE(command->text(), QString());
 
     asked = 4;
 

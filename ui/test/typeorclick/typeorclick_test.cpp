@@ -1286,11 +1286,7 @@ void TypeOrClick_Test::returnInAFieldGivesTheKeyboardBack()
     QCOMPARE(QApplication::focusWidget(), tree);
 
     // Typed, dup leaves it in the line.
-    const QString setting = ShowTreeView::duplicateSettingKey();
-    const QVariant before = QSettings().value(setting);
-    const auto back = qScopeGuard([&]() { QSettings().setValue(setting, before); });
-    QSettings().setValue(setting, QStringLiteral("cue"));
-    type("dup");
+    type("dup points");
     QTest::keyClick(command, Qt::Key_Return);
     QVERIFY(m_view->currentCueId() != cue("1.0.2"));
     QCOMPARE(QApplication::focusWidget(), command);

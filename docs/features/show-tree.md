@@ -2077,7 +2077,8 @@ keeps your answer; **Settings** (⌘,) ▸ **Editing** ▸
 **Duplicate in a tracking list** changes it (Ask, + Cue or Duplicate).
 It isn't asked where a new cue would play differently (after a Cue-only
 cue, or one that releases a layer), in a Non-tracking list, for hits,
-sub-cues or several cues. Typed `dup` asks the same way. On a **layer**,
+sub-cues or several cues. Typed `dup` never asks: it makes the copy, and
+says that `cue +` makes one that tracks instead. On a **layer**,
 Duplicate, ⌘D and `dup` duplicate its cue: a cue has one layer on a group,
 so there is nowhere in it for a second one.
 
@@ -3179,7 +3180,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `vcpage` | **Make VC Page** for the hits where the selected hit lives, or its folder (else the production's own hits) |
 | `adopt "Old Busk"` | **Adopt as a Hit**: a scene becomes a hit |
 | `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)). A sub-cue, a hit or a cue's name does too: `wb 1.0.2.S1`, `wb Verse` |
-| `dup` · `dup 1.0.2-1.0.4` · `dup after 1.0.5` | As Duplicate (⌘D): every cue selected or the ones named, right after the last of them, or where you say |
+| `dup` · `dup 1.0.2-1.0.4` · `dup after 1.0.5` | As **Duplicate**: every cue selected or the ones named, right after the last of them, or where you say. Always the copy, without the question ⌘D asks in a tracking list |
 | `undo` · `redo` | Undo and Redo (one history with the palettes, [Undo](#undo)) |
 | `help` · `help spread` · `?` | The language, with examples (see below) |
 | `clear` (or `cls`) | Empties what the line shows, never the show |

@@ -612,6 +612,8 @@ QString ShowTreeCommand::putIn(const Put &put, Result *res, Context *ctx)
         }
     }
 
+    const bool repeats = put.verb == QLatin1String("dup") && !put.named && put.cues.count() == 1
+                         && m_st->copyOnlyRepeats(put.cues.first());
     int songHits = 0;
     QList<quint32> made;
     if (move)
@@ -651,6 +653,10 @@ QString ShowTreeCommand::putIn(const Put &put, Result *res, Context *ctx)
                          : leftBehind(put.cues, made.first());
     if (!left.isEmpty())
         res->message += QStringLiteral(" — ") + left;
+    // ⌘D asks which in a window; typed, it is what the word says, and the
+    // answer names the other (the owner's pick, 2026-12-30).
+    if (repeats)
+        res->message += QStringLiteral(" — ") + tr("cue + makes one that tracks instead");
 
     // One copy is where the work goes on; several named ones: stay.
     if (put.verb == QLatin1String("copy") && !one)

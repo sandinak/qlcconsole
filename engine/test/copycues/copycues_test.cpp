@@ -1406,4 +1406,74 @@ void CopyCues_Test::tabAfterADash()
     QVERIFY(next("AT-").contains("AT-Spots"));
 }
 
+void CopyCues_Test::dupSaysCuePlusTracks_data()
+{
+    QTest::addColumn<QStringList>("selected");
+    QTest::addColumn<QString>("before");
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("copy");
+    QTest::addColumn<bool>("said");
+    const QStringList red("Red"), blue("Blue"), bare("Bare");
+    QTest::newRow("points") << red << "" << "dup points" << "1.0.1.5" << true;
+    QTest::newRow("room made") << red << "" << "dup anyway" << "1.0.2" << true;
+    QTest::newRow("nothing after it") << blue << "" << "dup" << "1.0.3" << true;
+    QTest::newRow("a cue that sets nothing") << bare << "" << "dup" << "1.0.4" << false;
+    QTest::newRow("a cue-only cue") << red << "cueonly" << "dup points" << "1.0.1.5" << false;
+    QTest::newRow("two cues") << red + blue << "" << "dup points" << "1.0.2.5" << false;
+    QTest::newRow("put somewhere") << red << "" << "dup after 1.0.3" << "1.0.4" << false;
+    QTest::newRow("a list that doesn't track") << red << "non-tracking" << "dup points" << "1.0.1.5" << false;
+}
+
+void CopyCues_Test::dupSaysCuePlusTracks()
+{
+    QFETCH(QStringList, selected);
+    QFETCH(QString, before);
+    QFETCH(QString, line);
+    QFETCH(QString, copy);
+    QFETCH(bool, said);
+    ShowTreeController *st = m_doc->showTree();
+    m_list = st->addCueList(m_ctx.production, "Track", ListMode::Tracking);
+    m_ctx.list = m_list;
+    st->addCueNumbered(m_list, "1.0.1", "Red");
+    st->addCueNumbered(m_list, "1.0.2", "Blue");
+    if (line != "dup" || selected.first() != "Blue")
+        st->addCueNumbered(m_list, "1.0.3", "Bare");
+    select({ "Red" });
+    QVERIFY(run("Towers dimmer Half").ok);
+    select({ "Blue" });
+    QVERIFY(run("Towers dimmer 90").ok);
+    select(selected);
+    if (before == "cueonly")
+        QVERIFY(run(before).ok);
+    else if (!before.isEmpty())
+        QVERIFY(st->setListMode(m_list, ListMode::NonTracking));
+
+    const int count = int(st->cueList(m_list)->cues.count());
+    const ShowTreeCommand::Result r = run(line);
+    QVERIFY2(r.ok && r.question.isEmpty(), qPrintable(r.message));
+    QCOMPARE(int(st->cueList(m_list)->cues.count()), count + int(selected.count()));
+    const quint32 made = at(copy);
+    QVERIFY2(made != invalidId(), qPrintable(cues()));
+    QVERIFY2(r.message.contains("cue + makes one that tracks instead") == said, qPrintable(r.message));
+    if (!said)
+        return;
+    // It is the copy: the value set again.
+    QCOMPARE(int(st->cue(made)->layers.count()), 1);
+    QCOMPARE(st->repeatedLookCount(m_list), 1);
+    // And cue + is what it says.
+    QVERIFY(st->undo());
+    QCOMPARE(int(st->cueList(m_list)->cues.count()), count);
+    select(selected);
+    const ShowTreeCommand::Result plus = run("cue +");
+    QVERIFY2(plus.ok, qPrintable(plus.message));
+    const CueList *l = st->cueList(m_list);
+    QCOMPARE(int(l->cues.count()), count + 1);
+    QCOMPARE(st->repeatedLookCount(m_list), 0);
+    const int now = l->indexOf(plus.context.cue);
+    QCOMPARE(now, l->indexOf(id(selected.first())) + 1);
+    QVERIFY(l->cues.at(now).layers.isEmpty());
+    const QList<ResolvedCue> played = st->resolved(*l);
+    QVERIFY(stageOf(played.at(now)) == stageOf(played.at(now - 1)));
+}
+
 QTEST_MAIN(CopyCues_Test)

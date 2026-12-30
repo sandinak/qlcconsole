@@ -1887,6 +1887,10 @@ public:
                                               const QList<ShowTree::ResolvedCue> &resolved, int index) const;
     /** How many "= tracked" values list @a listId holds, every cue. */
     int repeatedLookCount(quint32 listId) const;
+    /** A copy right after cue @a cueId would only set again what a new cue
+     *  there (+ Cue) tracks: one cue of a tracking list with values of its
+     *  own, that passes on all it shows. */
+    bool copyOnlyRepeats(quint32 cueId) const;
 
     /** What Tidy Repeats would do to a list. */
     struct TidyPlan
