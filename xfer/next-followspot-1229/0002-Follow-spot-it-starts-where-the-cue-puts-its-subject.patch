@@ -1,0 +1,2419 @@
+From 7ad8b0e83ba366f2479131d474ed11def9d7843f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 03:24:25 +0000
+Subject: [PATCH 2/2] Follow spot: it starts where the cue puts its subject, or
+ last had them
+
+The owner's rule (2026-12-29), for every cue with a follow spot on a target:
+- the cue puts the target somewhere: there, whatever was flown before, also
+  when the show goes back to that cue;
+- the target moves in the cue: the lights follow, until the stick is pushed.
+  It takes over from where the beam is at that moment, not from the end of
+  the move. A stick held since before the cue waits for the move, or to be
+  moved. It ends when a cue places the target again, or with the follow;
+- the cue says nothing (a tracked layer): where a follow spot last had that
+  target in this run. Hold Last Position took a beam's last place, on
+  whoever it was, even into a cue that places its own subject.
+
+Blocking::startCue() settles it on the MasterTimer thread, one answer a
+target, before the cue's scenes build their first frame. A dark light is
+there as it comes up, one that is lit goes there over the fade. Move in
+Black reads the same (BlockingScope(doc, cue)).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4i19avj33mUiEwm3q9K
+---
+ CHANGELOG.md                                  |   1 +
+ docs/design/BLOCKING.md                       |  32 +-
+ docs/design/POSITION_ARCH.md                  |  20 +-
+ docs/dev/TEST_MAP.md                          |   4 +
+ docs/features/stage-targets.md                |  22 +-
+ engine/src/blocking.cpp                       | 181 ++++++-
+ engine/src/blocking.h                         |  47 ++
+ engine/src/collection.cpp                     |  16 +-
+ engine/src/collection.h                       |   7 +-
+ engine/src/doc.cpp                            |   5 +
+ engine/src/followspotmover.cpp                | 119 ++++-
+ engine/src/followspotmover.h                  |  31 ++
+ engine/src/markplanner.cpp                    |  15 +-
+ engine/src/markplanner.h                      |   9 +-
+ engine/src/monitorproperties.cpp              |  20 +-
+ engine/src/monitorproperties.h                |  15 +
+ engine/src/programmercontroller.cpp           | 137 ++---
+ engine/src/programmercontroller.h             |  19 +-
+ engine/src/scene.cpp                          |  93 +++-
+ engine/src/scene.h                            |  16 +
+ engine/src/showtreecontroller.cpp             |   5 +-
+ engine/src/showtreecontroller.h               |   3 +
+ engine/src/showtreemoves.cpp                  |  11 +
+ engine/src/stagetarget.cpp                    |  77 ++-
+ engine/src/stagetarget.h                      |  35 +-
+ engine/test/blocking/blocking_test.cpp        | 468 ++++++++++++++++--
+ engine/test/blocking/blocking_test.h          |   8 +
+ .../effectinstance/effectinstance_test.cpp    |  13 +
+ resources/effectscripts/followspot.js         |  18 +-
+ ui/src/monitor/monitorgraphicsview.cpp        |   2 +-
+ 30 files changed, 1261 insertions(+), 188 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index a2781479..17b20d84 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -343,6 +343,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ 
+ ### Fixed
+ - **0.7: a follow spot never changes where the show has its subject** (found building a show on 8478, 2026-12-29; in 0.6 too): with no stick touched, a cue whose spots follow someone wrote that person's place into the **next** cue as it ended. A move recorded there (*target ES-Witch to DSC*, 15 cues) was gone with no message and nothing to undo; where the next cue was in Default, the person's home went, and every place recorded from it shifted with it. The stick now only flies the subject, over what the show has: saving in the middle of it, **Persist**, a quick GO, or dragging the person on the plot meanwhile all leave the show as you made it; an undo on the plot leaves the person with the spot, unless it is their place it takes back. If the next cue moves the person, the lights go there over its fade, and the stick goes on from there. With **Persist**, where you drove someone is no longer saved with the show, and lasts until a cue moves them or you change between Design and Operate. Help: stage-targets.md "Moving a follow spot". `Blocking_Test::flyingASpotNeverWritesTheShow`, `aRecordedMoveOutlivesTheFollowSpotBefore`.
++- **0.7: a follow spot starts where the cue puts its subject, or where it last had them** (the owner's rule, 2026-12-29). A cue that moves the person always wins, also when you go back to it: with **Hold Last Position** the spot used to start wherever a beam was last driven, even on someone else and even in a cue that moves the person it follows. A cue that doesn't move them starts where a follow spot last had **that person** in this run, else where the show has them. While a cue moves the person the lights follow; **push the stick and it takes over from where the spot is at that moment**, where it used to jump to the end of the move first. A stick already held over as the cue starts lets the move finish, until you push it again. A light that is dark comes up already on the person; one that is lit moves there over the cue's fade. **Move in Black** waits in the same place. Help: stage-targets.md "Moving a follow spot". `Blocking_Test::aFollowSpotStartsWhereItsCueSays`, `aPushedStickTakesOverFromACuesMove`, `aCueThatPlacesTheSubjectAgainHasTheSay`.
+ - **Lights turn straight to where a cue moves their target** (found 2026-12-29): when a cue moved a target over a fade and a look already up was aimed at it, the first such move swung lights that have fine pan and tilt end to end, over and over, until the fade was done; they ended in the right place, and the next move of the same look was right. A light's coarse and fine now fade as one number, as they do when a look starts. `Blocking_Test::aHeadGoesSteadilyWhereACueHasItsTarget`.
+ - **0.7: Move in Black waits where the next cue has its target** (found building a show on 8478, 2026-12-29): with a move in the next cue (*target Announcer to DSC*), a dark light was sent to where the target stood in the cue playing, or wherever the plot showed it, so it came up on the GO still turning to the new place. It now waits at the next cue's place. `Blocking_Test::aDarkLightWaitsWhereTheNextCueHasItsTarget`.
+ - **0.7: an undo on the plot takes the lights along:** a target's place put back by undoing (or cancelling) its dialog moved the target on the plot, and the lights on it stayed where they were until the next cue. `Monitor_Test::anUndonePlaceTakesTheLightsWithIt`.
+diff --git a/docs/design/BLOCKING.md b/docs/design/BLOCKING.md
+index 7e9fedee..1fe0c83d 100644
+--- a/docs/design/BLOCKING.md
++++ b/docs/design/BLOCKING.md
+@@ -76,13 +76,39 @@ wrong cue.
+   over the cue's fade. With **Persist** it stays where it was flown until a
+   cue moves it, a follow spot set to **Snap to Target** takes it, or Design and
+   Operate change over: a run starts with everyone where the show has them.
++- **Where a follow spot starts** (the owner's rule, 2026-12-29), settled by
++  `Blocking::startCue()` on the MasterTimer thread before the cue's scenes
++  build their first frame, one answer a target (`Blocking::startOf()`):
++  1. The cue places the target: there, whatever was flown or remembered, which
++     is forgotten. "Places" is the cue's own move, as `cueTargetMoves()` has
++     it: it stands somewhere else than in the blocking the cue before leaves
++     (`Collection::blockingBefore()`, baked beside `blocking()`). So going back
++     to that cue puts it there again.
++  2. A follow spot is on it already: it carries on.
++  3. Else, for a follow spot that starts on it, where one last had it
++     (`StageTarget::heldIn()`, a place of the target's, not of the lights:
++     they may have been on someone else since). It holds while the show has the
++     target where that flight took off, and for this run. **Snap to Target**
++     starts where the show has it.
++
++  `BlockingScope(doc, cue)` reads the same without starting it, for Move in
++  Black.
++- **The lights**: one that is out as the cue starts is there on its first
++  frame, one that is lit goes there from where it is over the fade
++  (`Scene::followLightsOut()`; only in a scene with a follow spot look). All
++  other scenes fade a dark light's pan and tilt like any other channel.
++- **A push takes over from the cue's move**: `FollowSpotMover` starts the
++  flight where the beam is at that moment, not where the cue had it going, and
++  closes the lights in on it over 0.4 s. A stick held since before the cue
++  started doesn't count until it moves or the lights are there. It ends as any
++  flight does: a cue that places the target, or the follow spot released.
+ - A wand held by a person (`PixelPath::heldCentre`) goes with them, flown too.
+ - An undo on the plot puts the rig back from a snapshot, which has no flight in
+   it. The flight outlives it (`StageTarget::takeFlightOf()`), unless what was
+   undone is the target's place.
+-- **Move in Black** plans the next cue under a scope that reads
+-  `BlockingScope::AsItPlays`: that cue's blocking, and a flight it carries on,
+-  so a dark light waits where the GO will have its target.
++- **Move in Black** plans the next cue under `BlockingScope(doc, cue)`: that
++  cue's blocking, and every target where its GO will start it, so a dark light
++  waits where the follow spot comes on.
+ 
+ Until then the stick wrote into the live cue's blocking and the follow's end
+ wrote the old place back -- into whichever blocking was live by that time. A
+diff --git a/docs/design/POSITION_ARCH.md b/docs/design/POSITION_ARCH.md
+index b898228c..5352a87c 100644
+--- a/docs/design/POSITION_ARCH.md
++++ b/docs/design/POSITION_ARCH.md
+@@ -123,19 +123,19 @@ fight.
+ 
+ ## followMode — seeding when a followspot takes over
+ 
+-On scene activation / transition, the followspot seeds each fixture's beam from
+-the scene's Target look:
++With a target (the scene has an Aim look), a cue that places the target always
++wins ([BLOCKING.md](BLOCKING.md#the-follow-spot-stick)). In one that doesn't:
+ 
+-- **lastPosition** (default): hold the beam where the previous scene left it.
+-  Persisted **per fixture across scene changes**, so heads don't jump on
+-  transitions. Falls back to the Target look, then physical centre, the first
+-  time when nothing has been recorded yet.
+-- **snapToTarget**: seed from the Target look's pre-aimed angles on **every**
+-  transition.
++- **lastPosition** (default): where a follow spot last had **that target**, not
++  where the heads were left: they may have been on someone else. Where the show
++  has it, when none did yet in this run.
++- **snapToTarget**: where the show has it, every time.
++
++With no target (free-fly), `lastPosition` is **per fixture**: each head goes on
++from where its own beam was left, else its physical centre.
+ 
+ Either way the move to the seeded position obeys the **shortest-path, no-wipe**
+-rule above — `lastPosition` simply has zero distance to travel, `snapToTarget`
+-takes the short way to the target.
++rule above.
+ 
+ ## Effect-script API tenets
+ 
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index d716fc5c..607400f7 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3659,4 +3659,8 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | A place given to a flown subject is kept | Moved while followed, while gliding back, and while the glide waits for a tool; on the plot, dropped as its home, in the cue, in a set, and where the show had it all along; a click on it moves nothing | **Blocking_Test::anEditOfItsPlaceEndsAFlight** (engine/test/blocking), **FollowSpotFeel_Test::q253TheRestoreGlideWaitsForTheTool** (engine/test/followspotfeel), **Monitor_Test::aFlownTargetGoesWhereItIsDropped** (ui/test/monitor) | none | covered | high |
+ | Mnew | An undo on the plot while a follow spot has someone | Another target's edit and a rename undone and done again: the subject stays with the spot, or goes on gliding, no jump; its own place undone: it is there, and so are the lights on it, no others | **Blocking_Test::anUndoOnThePlotLeavesAFlight** (engine/test/blocking), **Monitor_Test::anUndonePlaceTakesTheLightsWithIt** (ui/test/monitor) | none | covered | high |
+ | Mnew | Move in Black aims where the next cue has its target | Moved in the cue playing, in the next, in both or neither x what the plot shows x flown by a follow spot (9 rows): the dark light's pan and tilt before the GO are what the cue plays, and hit the target | **Blocking_Test::aDarkLightWaitsWhereTheNextCueHasItsTarget** (engine/test/blocking) | none | covered | high |
++| Mnew | Where a follow spot starts | Flown in one cue, the lights on someone else in the next, then a cue that says nothing, moves someone else, moves the subject, puts it back where it stood, or follows someone else x Hold, Snap, Persist x the lights lit or out (16 rows): the target on the first frame; a dark light there at once, a lit one over the fade with no jump; the stick on from there | **Blocking_Test::aFollowSpotStartsWhereItsCueSays** (engine/test/blocking) | none | covered | high |
++| Mnew | A push takes over from the cue's move | A 2 s move of the subject: left alone it is finished; pushed part way, the spot goes on from where it is, no jump; held since before the GO it waits for the move, let go and pushed or turned it takes over | **Blocking_Test::aPushedStickTakesOverFromACuesMove** (engine/test/blocking) | none | covered | high |
++| Mnew | Move in Black waits where the follow spot will start | A follow spot comes on after a cue without it: where the subject was last followed, where the show has it (Snap to Target), where the cue places it: the dark light's pan and tilt before the GO are what the cue plays | **Blocking_Test::aDarkLightWaitsWhereTheFollowSpotWillStart** (engine/test/blocking) | none | covered | high |
++| Mnew | Back to the cue that places the subject | Show Tree, Operate: placed in cue 1, flown in 1 and 2, 3 tracks it on; GO to 1 puts it back though the blocking is the same, and 2 starts there; two GOs too fast to follow leave no one flown | **Blocking_Test::aCueThatPlacesTheSubjectAgainHasTheSay**, **aFollowSpotGoneByLeavesNoOneFlown** (engine/test/blocking) | none | covered | high |
+ | Mnew | A light goes steadily where a cue has its target | A look that stays up, its target moved over a 1 s fade, then moved again: every light's pan and tilt, coarse and fine as one number, go one way only and never by more than their share of a frame, and end on it | **Blocking_Test::aHeadGoesSteadilyWhereACueHasItsTarget** (engine/test/blocking) | none | covered | high |
+diff --git a/docs/features/stage-targets.md b/docs/features/stage-targets.md
+index 1f28c90b..51d77799 100644
+--- a/docs/features/stage-targets.md
++++ b/docs/features/stage-targets.md
+@@ -811,11 +811,23 @@ Let go and it holds.
+   at the least), never in one step.
+ - **A cue that moves the subject has the say.** If the next cue has a move
+   recorded for it, the lights go there over that cue's fade, whatever you
+-  or **Persist** left it at, and the stick goes on from there. Going to
+-  Operate, or back to Design, also starts everyone where the show has them.
+-  (A follow spot that comes on after a cue without one starts by its
+-  **Follow Mode**: Hold Last Position takes its subject to where you last
+-  drove a beam, Snap to Target to where the show has them.)
++  or **Persist** left it at, and also when you go back to that cue later.
++  Going to Operate, or back to Design, also starts everyone where the show
++  has them.
++- **Push the stick to take over.** While the lights are still on their way
++  to where the cue puts the subject, a push takes the spot from where it is
++  at that moment, and the rest of the cue's move is dropped. If you were
++  already holding the stick over when the cue started, the cue's move goes
++  on; let go and push again, or push another way, to take it. You have it
++  until a cue moves the subject again or the follow spot ends.
++- **A follow spot that comes on in a cue that doesn't move its subject**
++  starts where a follow spot last had that subject, in this run. It never
++  starts where the lights were left on someone else. With no follow spot on
++  them yet, it starts where the show has them. To start there every time,
++  set the look's **Follow Mode** to **Snap to Target**.
++- **A light that is dark comes up on the subject.** It is already pointing
++  there as it comes up. A light that is lit moves there from where it is,
++  over the cue's fade.
+ - **No controller patched**, it holds the subject where it stands, and
+   says so.
+ - **With no Aim look** it flies each head's angle from the stick itself
+diff --git a/engine/src/blocking.cpp b/engine/src/blocking.cpp
+index 90ef4579..4888ba34 100644
+--- a/engine/src/blocking.cpp
++++ b/engine/src/blocking.cpp
+@@ -10,12 +10,19 @@
+ */
+ 
+ #include "blocking.h"
++#include "programmercontroller.h"
+ #include "monitorproperties.h"
++#include "followspotmover.h"
+ #include "stagetarget.h"
++#include "inputoutputmap.h"
++#include "collection.h"
+ #include "qlcpalette.h"
+ #include "scene.h"
+ #include "doc.h"
+ 
++#include <QSet>
++#include <functional>
++
+ namespace
+ {
+ thread_local bool t_scopeActive = false;
+@@ -23,6 +30,12 @@ thread_local bool t_scopeRecorded = false;
+ thread_local quint32 t_scopeSet = 0;
+ thread_local bool t_defaultSet = false;
+ thread_local quint32 t_default = 0;
++thread_local const QHash<quint32, QVector3D> *t_starts = nullptr;
++
++bool samePlace(const QVector3D &a, const QVector3D &b)
++{
++    return (a - b).lengthSquared() < 0.005f * 0.005f;
++}
+ }
+ 
+ void BlockingScope::setThreadDefault(quint32 set)
+@@ -41,10 +54,39 @@ BlockingScope::BlockingScope(quint32 set, Reads reads)
+     : m_prevActive(t_scopeActive)
+     , m_prevRecorded(t_scopeRecorded)
+     , m_prev(t_scopeSet)
++    , m_prevStarts(t_starts)
+ {
+     t_scopeActive = true;
+     t_scopeRecorded = reads == Recorded;
+     t_scopeSet = set;
++    t_starts = nullptr;
++}
++
++BlockingScope::BlockingScope(Doc *doc, const Collection *cue)
++    : BlockingScope(cue != nullptr && cue->blocking() != UINT_MAX ? cue->blocking()
++                                                                  : doc->monitorProperties()->liveBlocking(),
++                    AsItPlays)
++{
++    // As Blocking::startCue() will.
++    if (cue == nullptr)
++        return;
++    const MonitorProperties *mp = doc->monitorProperties();
++    const quint32 set = t_scopeSet;
++    const QHash<quint32, Blocking::Follow> follows = Blocking::followsIn(doc, cue);
++    QSet<quint32> ids(follows.keyBegin(), follows.keyEnd());
++    for (quint32 id : mp->spottedTargets())
++        ids.insert(id);
++    for (quint32 id : std::as_const(ids))
++    {
++        const StageTarget *t = mp->stageTarget(id);
++        if (t == nullptr)
++            continue;
++        QVector3D at = t->recordedIn(set);
++        const Blocking::Start start = Blocking::startOf(t, set, cue->blockingBefore(), follows.value(id));
++        if (start == Blocking::Start::Shown || (start == Blocking::Start::LastFollowed && t->heldIn(set, &at)))
++            m_starts.insert(id, at);
++    }
++    t_starts = &m_starts;
+ }
+ 
+ BlockingScope::~BlockingScope()
+@@ -52,6 +94,18 @@ BlockingScope::~BlockingScope()
+     t_scopeActive = m_prevActive;
+     t_scopeRecorded = m_prevRecorded;
+     t_scopeSet = m_prev;
++    t_starts = m_prevStarts;
++}
++
++bool BlockingScope::startsAt(quint32 id, QVector3D &at)
++{
++    if (t_starts == nullptr)
++        return false;
++    const auto it = t_starts->constFind(id);
++    if (it == t_starts->constEnd())
++        return false;
++    at = it.value();
++    return true;
+ }
+ 
+ bool BlockingScope::active()
+@@ -77,10 +131,11 @@ bool Blocking::targetDiffers(Doc *doc, quint32 targetId, quint32 a, quint32 b)
+     return t != nullptr && (t->isBlockedIn(a) || t->isBlockedIn(b));
+ }
+ 
+-int Blocking::reaimRunning(Doc *doc, quint32 from, quint32 to, uint fadeMs)
++namespace
++{
++/* Every running scene with an Aim look at a target @p which says yes to. */
++int reaimWhere(Doc *doc, uint fadeMs, const std::function<bool(quint32)> &which)
+ {
+-    if (doc == nullptr || from == to)
+-        return 0;
+     int n = 0;
+     for (Function *fn : doc->functions())
+     {
+@@ -90,8 +145,7 @@ int Blocking::reaimRunning(Doc *doc, quint32 from, quint32 to, uint fadeMs)
+         for (quint32 pid : s->runtimePalettes())
+         {
+             const QLCPalette *pal = doc->palette(pid);
+-            if (pal != nullptr && pal->type() == QLCPalette::Aim
+-                && targetDiffers(doc, pal->stageTargetId(), from, to))
++            if (pal != nullptr && pal->type() == QLCPalette::Aim && which(pal->stageTargetId()))
+             {
+                 s->requestReaim(fadeMs);
+                 ++n;
+@@ -101,3 +155,120 @@ int Blocking::reaimRunning(Doc *doc, quint32 from, quint32 to, uint fadeMs)
+     }
+     return n;
+ }
++}
++
++int Blocking::reaimRunning(Doc *doc, quint32 from, quint32 to, uint fadeMs)
++{
++    if (doc == nullptr || from == to)
++        return 0;
++    return reaimWhere(doc, fadeMs, [&](quint32 id) { return targetDiffers(doc, id, from, to); });
++}
++
++int Blocking::reaimRunningAt(Doc *doc, const QList<quint32> &targets, uint fadeMs)
++{
++    if (doc == nullptr || targets.isEmpty())
++        return 0;
++    return reaimWhere(doc, fadeMs, [&](quint32 id) { return targets.contains(id); });
++}
++
++Blocking::Follow Blocking::followOf(const Doc *doc, const Scene *scene)
++{
++    Follow f;
++    if (scene == nullptr)
++        return f;
++    const QLCPalette *look = nullptr;
++    for (quint32 pid : scene->palettes())
++    {
++        const QLCPalette *p = doc->palette(pid);
++        if (p == nullptr)
++            continue;
++        if (look == nullptr && p->isFollowSpotEffect())
++            look = p;
++        else if (p->type() == QLCPalette::Aim)
++            f.target = p->stageTargetId();
++    }
++    if (look == nullptr)
++        return Follow();
++    f.snaps = look->effectParamValues().value(QStringLiteral("followMode"), 0.0) >= 0.5;
++    return f;
++}
++
++QHash<quint32, Blocking::Follow> Blocking::followsIn(const Doc *doc, const Collection *cue)
++{
++    QHash<quint32, Follow> out;
++    for (quint32 fid : cue->functions())
++    {
++        const Follow f = followOf(doc, qobject_cast<const Scene *>(doc->function(fid)));
++        if (f.on() && !out.contains(f.target))
++            out.insert(f.target, f);
++    }
++    return out;
++}
++
++Blocking::Start Blocking::startOf(const StageTarget *target, quint32 set, quint32 before, const Follow &follow)
++{
++    if (before != UINT_MAX && !samePlace(target->recordedIn(before), target->recordedIn(set)))
++        return Start::Shown;
++    if (!follow.on() || (target->isFollowed() && target->isFlownIn(set)))
++        return Start::Stays;
++    return follow.snaps ? Start::Shown : Start::LastFollowed;
++}
++
++void Blocking::startCue(Doc *doc, const Collection *cue, uint fadeMs)
++{
++    MonitorProperties *mp = doc->monitorProperties();
++    const quint32 was = mp->liveBlocking();
++    const QHash<quint32, Follow> follows = followsIn(doc, cue);
++
++    // The follow spots that stay up from the cue before, and where they are.
++    struct Up { Scene *scene; const StageTarget *target; QVector3D at; };
++    QList<Up> up;
++    if (!follows.isEmpty())
++        for (quint32 fid : cue->functions())
++        {
++            Scene *scene = qobject_cast<Scene *>(doc->function(fid));
++            Follow f = followOf(doc, scene);
++            if (f.on())
++                doc->programmer()->followSpotMover()->cueStarts(f.target, scene);
++            if (scene == nullptr || !scene->isRunning())
++                f = Follow();
++            if (const StageTarget *t = f.on() ? mp->stageTarget(f.target) : nullptr)
++                up << Up{ scene, t, t->positionIn(was) };
++        }
++
++    if (cue->blocking() != UINT_MAX)
++        mp->setLiveBlocking(cue->blocking(), fadeMs);
++    const quint32 live = mp->liveBlocking();
++
++    QSet<quint32> ids(follows.keyBegin(), follows.keyEnd());
++    for (quint32 id : mp->spottedTargets())
++        ids.insert(id);
++    QList<quint32> moved;
++    for (quint32 id : std::as_const(ids))
++    {
++        StageTarget *t = mp->stageTarget(id);
++        if (t == nullptr)
++        {
++            mp->dropSpotted(id);
++            continue;
++        }
++        const QVector3D at = t->positionIn(live);
++        switch (startOf(t, live, cue->blockingBefore(), follows.value(id)))
++        {
++            case Start::Shown: t->forget(); break;
++            case Start::LastFollowed: t->takeBack(live); break;
++            case Start::Stays: t->landIfMovedIn(live); break;
++        }
++        if (!samePlace(at, t->positionIn(live)))
++            moved << id;
++    }
++
++    /* The lights on them: the ones already on go over the cue's fade, from
++       where they are; a dark one is there when it comes up. Asked for here,
++       before this frame lights anything. */
++    for (const Up &u : std::as_const(up))
++        if (!samePlace(u.at, u.target->positionIn(live)))
++            u.scene->requestReaimFromDark(fadeMs, doc->inputOutputMap()->universes());
++    if (!moved.isEmpty())
++        mp->sayTargetsStarted(moved, fadeMs);
++}
+diff --git a/engine/src/blocking.h b/engine/src/blocking.h
+index 1e1398a9..8f9f18cc 100644
+--- a/engine/src/blocking.h
++++ b/engine/src/blocking.h
+@@ -18,10 +18,17 @@
+ #ifndef BLOCKING_H
+ #define BLOCKING_H
+ 
++#include <QHash>
++#include <QList>
++#include <QVector3D>
+ #include <QtGlobal>
++#include <climits>
+ #include "qlcengine_export.h"
+ 
+ class Doc;
++class Scene;
++class StageTarget;
++class Collection;
+ 
+ /** While one is open, every target reader on THIS thread
+  *  (MonitorProperties::targetPosition() and all that goes through it) reads
+@@ -37,6 +44,9 @@ public:
+         AsItPlays       ///< where a GO into it now has everyone: a flight it carries on, too
+     };
+     explicit BlockingScope(quint32 set, Reads reads = Recorded);
++    /** AsItPlays, for cue @p cue: the follow spots' subjects where a GO into
++     *  it starts them (Blocking::startOf()). */
++    BlockingScope(Doc *doc, const Collection *cue);
+     ~BlockingScope();
+     BlockingScope(const BlockingScope &) = delete;
+     BlockingScope &operator=(const BlockingScope &) = delete;
+@@ -46,6 +56,9 @@ public:
+     /** A Recorded scope is open: a cue is read on its own. The thread's
+      *  default (below) isn't one. */
+     static bool scoped();
++    /** Target @p id's place in the open scope's cue, where its start puts it
++     *  somewhere else than it stands now. */
++    static bool startsAt(quint32 id, QVector3D &at);
+ 
+     /** The blocking THIS thread reads when no scope is open: the UI sets it
+      *  on the main thread to the blocking its views show (the cue in edit,
+@@ -58,6 +71,8 @@ private:
+     bool m_prevActive;
+     bool m_prevRecorded;
+     quint32 m_prev;
++    QHash<quint32, QVector3D> m_starts;
++    const QHash<quint32, QVector3D> *m_prevStarts;
+ };
+ 
+ namespace Blocking
+@@ -67,6 +82,38 @@ namespace Blocking
+      *  them re-aims, over @p fadeMs (the cue's fade in). Main thread. */
+     QLC_ENGINE_EXPORT int reaimRunning(Doc *doc, quint32 from, quint32 to, uint fadeMs);
+ 
++    /** The same for the ones that aim at one of @p targets. */
++    QLC_ENGINE_EXPORT int reaimRunningAt(Doc *doc, const QList<quint32> &targets, uint fadeMs);
++
++    /** The follow spot look of @p scene, with the target its Aim look follows. */
++    struct Follow
++    {
++        quint32 target = UINT_MAX;
++        bool snaps = false;             ///< Follow Mode: Snap to Target
++        bool on() const { return target != UINT_MAX; }
++    };
++    QLC_ENGINE_EXPORT Follow followOf(const Doc *doc, const Scene *scene);
++    /** The ones cue @p cue plays, by the target they follow. */
++    QHash<quint32, Follow> followsIn(const Doc *doc, const Collection *cue);
++
++    /** Where a cue starts a target, now that its blocking @p set is up
++     *  (the owner's rule, 2026-12-29; docs/design/BLOCKING.md, "The
++     *  follow-spot stick"). */
++    enum class Start
++    {
++        Stays,          ///< as it stands: flown on, or where the show has it
++        Shown,          ///< where the show has it: the cue places it, or its follow spot snaps
++        LastFollowed    ///< where it was last follow spotted: StageTarget::heldIn()
++    };
++    /** @p before: the blocking the cue before leaves (UINT_MAX: none, it
++     *  places nothing). @p follow: the follow spot look the cue has on it. */
++    QLC_ENGINE_EXPORT Start startOf(const StageTarget *target, quint32 set, quint32 before, const Follow &follow);
++
++    /** Cue @p cue starts, over @p fadeMs: its blocking goes live and every
++     *  target goes where startOf() has it. MasterTimer thread, before its
++     *  members start. */
++    void startCue(Doc *doc, const Collection *cue, uint fadeMs);
++
+     /** Whether target @p targetId stands somewhere else in @p a than in @p b. */
+     QLC_ENGINE_EXPORT bool targetDiffers(Doc *doc, quint32 targetId, quint32 a, quint32 b);
+ }
+diff --git a/engine/src/collection.cpp b/engine/src/collection.cpp
+index ef575be4..0c2a7e1c 100644
+--- a/engine/src/collection.cpp
++++ b/engine/src/collection.cpp
+@@ -32,6 +32,7 @@
+ #include "monitorproperties.h"
+ #include "qlcpalette.h"
+ #include "scene.h"
++#include "blocking.h"
+ #include "universe.h"
+ #include "function.h"
+ #include "doc.h"
+@@ -331,15 +332,12 @@ void Collection::preRun(MasterTimer *timer)
+ {
+     Doc *doc = this->doc();
+     Q_ASSERT(doc != NULL);
+-    /* A cue with its blocking: before its members start, so they build
+-       their aim at the new marks on their first frame; what stays up from
+-       the cue before re-aims over this cue's fade in (Doc, queued). */
+-    if (m_blocking != UINT_MAX)
+-    {
+-        const uint fade = overrideFadeInSpeed() == defaultSpeed() || overrideFadeInSpeed() == infiniteSpeed()
+-                          ? 0 : overrideFadeInSpeed();
+-        doc->monitorProperties()->setLiveBlocking(m_blocking, fade);
+-    }
++    /* A cue with its blocking, and its follow spots' subjects: before its
++       members start, so they build their aim at the new marks on their first
++       frame; what stays up from the cue before re-aims over this cue's fade
++       in. */
++    Blocking::startCue(doc, this, overrideFadeInSpeed() == defaultSpeed() || overrideFadeInSpeed() == infiniteSpeed()
++                                  ? 0 : overrideFadeInSpeed());
+     const bool noIntensity = m_flashPlays && hasNoIntensity();
+     {
+         QMutexLocker locker(&m_functionListMutex);
+diff --git a/engine/src/collection.h b/engine/src/collection.h
+index fe950f68..40657409 100644
+--- a/engine/src/collection.h
++++ b/engine/src/collection.h
+@@ -226,8 +226,12 @@ public:
+      *  at where the people stand in this cue. Invalid (the default): it
+      *  leaves the blocking alone (a plain Collection, a hit without one).
+      *  Set by ShowTreeController as it bakes the cue; not saved here. */
+-    void setBlocking(quint32 set) { m_blocking = set; }
++    void setBlocking(quint32 set, quint32 before = UINT_MAX) { m_blocking = set; m_blockingBefore = before; }
+     quint32 blocking() const { return m_blocking; }
++    /** The blocking the cue before it in its list leaves (@p before above): a
++     *  target that stands somewhere else in blocking() is one this cue places
++     *  (ShowTreeController::cueTargetMoves(), its own). Invalid: places none. */
++    quint32 blockingBefore() const { return m_blockingBefore; }
+ 
+     /** @reimp */
+     void flash(MasterTimer *timer, bool shouldOverride, bool forceLTP) override;
+@@ -241,6 +245,7 @@ private:
+     std::atomic<int> m_hitFadeShape { 0 };
+     bool m_hitOverride = false;
+     quint32 m_blocking = UINT_MAX;
++    quint32 m_blockingBefore = UINT_MAX;
+     bool m_flashStarted = false;    ///< flash() started the run unFlash() stops
+ };
+ 
+diff --git a/engine/src/doc.cpp b/engine/src/doc.cpp
+index 392f6c2a..d60a3cdd 100644
+--- a/engine/src/doc.cpp
++++ b/engine/src/doc.cpp
+@@ -2820,6 +2820,11 @@ MonitorProperties *Doc::monitorProperties()
+                 this, [this](quint32 from, quint32 to, uint fadeMs) {
+                     Blocking::reaimRunning(this, from, to, fadeMs);
+                 }, Qt::QueuedConnection);
++        // ... or with a follow spot's subject put somewhere (Blocking::startCue()).
++        connect(m_monitorProps, &MonitorProperties::targetsStarted,
++                this, [this](const QList<quint32> &targets, uint fadeMs) {
++                    Blocking::reaimRunningAt(this, targets, fadeMs);
++                }, Qt::QueuedConnection);
+     }
+ 
+     return m_monitorProps;
+diff --git a/engine/src/followspotmover.cpp b/engine/src/followspotmover.cpp
+index 3c360d81..c961b5d8 100644
+--- a/engine/src/followspotmover.cpp
++++ b/engine/src/followspotmover.cpp
+@@ -23,6 +23,8 @@
+ #include "followspotmover.h"
+ #include "followspotoperator.h"
+ #include "monitorproperties.h"
++#include "aimsolver.h"
++#include "fixture.h"
+ #include "mastertimer.h"
+ #include "stagetarget.h"
+ #include "scene.h"
+@@ -50,8 +52,12 @@ void FollowSpotMover::follow(quint32 sceneId, quint32 targetId, bool flies)
+             return;
+         // Another subject (or none): it starts from rest, not with the last one's speed.
+         if (targetId != m_targetId || sceneId == UINT_MAX)
++        {
+             m_drive.stop();
++            m_startSeen = false;
++        }
+         m_sceneId = sceneId;
++        m_cueScene = nullptr;
+         m_scene = sceneId == UINT_MAX ? nullptr : qobject_cast<Scene *>(m_doc->function(sceneId));
+         m_targetId = sceneId == UINT_MAX ? UINT_MAX : targetId;
+         if (sceneId != UINT_MAX && !m_registered)
+@@ -75,6 +81,25 @@ void FollowSpotMover::follow(quint32 sceneId, quint32 targetId, bool flies)
+         mt->unregisterDMXSource(this);
+ }
+ 
++void FollowSpotMover::cueStarts(quint32 targetId, Scene *scene)
++{
++    QMutexLocker l(&m_mutex);
++    if (m_sceneId != UINT_MAX && targetId == m_targetId)
++        m_cueScene = scene;
++}
++
++void FollowSpotMover::sceneGone(quint32 sceneId)
++{
++    {
++        QMutexLocker l(&m_mutex);
++        if (m_cueScene != nullptr && m_cueScene->id() == sceneId)
++            m_cueScene = nullptr;
++        if (m_sceneId != sceneId)
++            return;
++    }
++    follow(UINT_MAX, UINT_MAX);
++}
++
+ quint32 FollowSpotMover::sceneId() const
+ {
+     QMutexLocker l(&m_mutex);
+@@ -184,17 +209,79 @@ void FollowSpotMover::setFixedDt(double dt)
+     m_clock.setFixed(dt);
+ }
+ 
++void FollowSpotMover::startAgain(int flight)
++{
++    m_startSeen = true;
++    m_flight = flight;
++    m_drive.stop();
++    m_heldStick = m_drive.wanted();
++    m_waits = !m_heldStick.isNull();
++    m_took = false;
++    m_easeMs = 0.0;
++}
++
++bool FollowSpotMover::handHasIt(StageTarget *t)
++{
++    if (!m_startSeen || t->flight() != m_flight)
++    {
++        m_settle = m_startSeen ? 3 : 0;
++        startAgain(t->flight());
++    }
++    if (m_settle > 0)
++    {
++        --m_settle;
++        return false;
++    }
++    if (!m_waits)
++        return true;
++    /* Held through a GO that moves the lights, the stick would cut the cue's
++       move short; the cue goes on, and a push takes over at once. */
++    const QPointF now = m_drive.wanted();
++    const QPointF by = now - m_heldStick;
++    m_waits = !now.isNull() && std::hypot(by.x(), by.y()) < 0.2 * m_drive.settings().topSpeed
++              && lit() != nullptr && lit()->isAimUnderWay();
++    return !m_waits;
++}
++
++bool FollowSpotMover::beamOnItsWay(const StageTarget *t, QVector3D &at) const
++{
++    Scene::AimUnderWay light;
++    AimSolver::Frame frame;
++    if (lit() == nullptr || !lit()->isAimUnderWay(&light) || !AimSolver::frameFor(m_doc, light.fixture, frame))
++        return false;
++    const Fixture *fx = m_doc->fixture(light.fixture);
++    const FixtureRigProps rp = m_doc->monitorProperties()->fixtureRigProps(light.fixture);
++    const float down = AimSolver::aimPointFor(m_doc, light.fixture, t, true,
++                                              AimSolver::sceneFramesSubject(m_doc, lit())).z() - frame.position.z();
++    auto meets = [&](const QByteArray &values, QVector3D &p) {
++        QVector3D dir;
++        // Level, it meets that height nowhere; nearly so, far off the stage.
++        if (fx == nullptr || !AimSolver::headDirection(fx, values, 0, rp, dir)
++            || qAbs(dir.z()) < 0.05f || down / dir.z() <= 0.0f)
++            return false;
++        p = frame.position + dir * (down / dir.z());
++        return true;
++    };
++    // By how far it has to go: what puts a beam off its subject (a framing,
++    // a calibration) is in both.
++    QVector3D now, going;
++    if (!meets(light.now, now) || !meets(light.going, going))
++        return false;
++    at = now - going;
++    return true;
++}
++
+ void FollowSpotMover::step(double dt)
+ {
+     QMutexLocker l(&m_mutex);
+     if (m_sceneId == UINT_MAX)
+         return;
+-    const QPointF d = m_drive.step(dt);
+-    if (m_targetId == UINT_MAX || (d.x() == 0.0 && d.y() == 0.0))
+-        return;
+     MonitorProperties *mp = m_doc->monitorProperties();
+-    StageTarget *t = mp != nullptr ? mp->stageTarget(m_targetId) : nullptr;
+-    if (t == nullptr)
++    StageTarget *t = m_targetId != UINT_MAX && mp != nullptr ? mp->stageTarget(m_targetId) : nullptr;
++    if (m_flies && t != nullptr && !handHasIt(t))
++        return;
++    const QPointF d = m_drive.step(dt);
++    if (t == nullptr || (d.x() == 0.0 && d.y() == 0.0))
+         return;
+     /* Across the floor at its own height, in the live cue's blocking (a
+        person on a riser stays on it; Default stays where it was). */
+@@ -203,22 +290,36 @@ void FollowSpotMover::step(double dt)
+     if (!mp->targetOnStage(t, blocking))
+         return;
+     if (!m_flies)
+-        t->land();          // placed in the show: from where the show has it
++        t->forget();        // placed in the show: from where the show has it
+     QVector3D p = t->positionIn(blocking);
++    /* The cue was still taking the lights to it: the spot goes on from where
++       it is, not from where the cue had it going. */
++    QVector3D at;               // from its subject
++    if (m_flies && !m_took && beamOnItsWay(t, at))
++    {
++        p += QVector3D(at.x(), at.y(), 0.0f);
++        m_easeMs = kTakeOverMs;
++    }
++    m_took = true;
+     /* The stick as the operator stands: up is the way they face, right
+        their right (a turn worked out once, in setFacing()). */
+     const QPointF w = FollowSpotOperator::onFloor(d.x(), d.y(), m_facingCos, m_facingSin);
+     p.setX(qBound(-kReach, p.x() + float(w.x()), kReach));
+     p.setY(qBound(-kReach, p.y() + float(w.y()), kReach));
+     if (m_flies)
++    {
+         t->fly(blocking, p);
++        mp->noteSpotted(t->id());
++    }
+     else
+         mp->setTargetPositionIn(t, blocking, p);
+     /* Re-resolve only the position looks into the scene's faders, at 0
+        time, on its next write (the next frame): the heads converge on the
+-       moved subject without the dimmer/colour faders being rebuilt. */
+-    if (m_scene != nullptr)
+-        m_scene->requestReaim();
++       moved subject without the dimmer/colour faders being rebuilt. Taking
++       over from a cue's move, they close in on it over a moment. */
++    if (lit() != nullptr)
++        lit()->requestReaim(uint(m_easeMs));
++    m_easeMs = qMax(0.0, m_easeMs - dt * 1000.0);
+     ++m_moves;
+ }
+ 
+diff --git a/engine/src/followspotmover.h b/engine/src/followspotmover.h
+index d004a95a..529c4e6d 100644
+--- a/engine/src/followspotmover.h
++++ b/engine/src/followspotmover.h
+@@ -29,6 +29,7 @@
+ 
+ class Doc;
+ class Scene;
++class StageTarget;
+ 
+ /** @addtogroup engine Engine
+  * @{
+@@ -66,6 +67,12 @@ public:
+      *  when Doc removes it (functionRemoved / clearing, before the delete),
+      *  so the MasterTimer thread never looks into Doc's function map. */
+     void follow(quint32 sceneId, quint32 targetId, bool flies = false);
++    /** A cue starts @p scene, its follow spot on @p targetId (the
++     *  MasterTimer thread, Blocking::startCue()): its lights are the ones to
++     *  re-aim and to wait for, before the main thread follows it there. */
++    void cueStarts(quint32 targetId, Scene *scene);
++    /** @p sceneId is going from the Doc. Main thread, before the delete. */
++    void sceneGone(quint32 sceneId);
+     quint32 sceneId() const;
+     quint32 targetId() const;
+     bool isOn() const;
+@@ -98,6 +105,10 @@ public:
+      *  "it moved" for the indicators and the held beam). */
+     int takeMoves();
+ 
++    /** How long the lights take onto the subject when a stick takes over
++     *  from a cue that is moving them. */
++    static constexpr int kTakeOverMs = 400;
++
+     /** Tests: every frame is @p dt seconds (0: real time). */
+     void setFixedDt(double dt);
+ 
+@@ -117,16 +128,36 @@ public:
+     static constexpr float kReach = 50.0f;
+ 
+ private:
++    /** Something else has put the subject where it is (a cue's start, an
++     *  edit, another subject): from rest, and a stick held since before that
++     *  waits until the lights are there, or it is moved. */
++    void startAgain(int flight);
++    /** The scene that has the lights on the subject. */
++    Scene *lit() const { return m_cueScene != nullptr ? m_cueScene : m_scene; }
++    /** Whether the stick has the subject this frame. */
++    bool handHasIt(StageTarget *t);
++    /** How far a light still on its way to @p t is from it, at its height:
++     *  where a stick takes over. False: none is (or it can't be told). */
++    bool beamOnItsWay(const StageTarget *t, QVector3D &from) const;
++
+     Doc *m_doc;
+     mutable QMutex m_mutex;
+     FollowSpotDrive m_drive;
+     TickClock m_clock;
+     quint32 m_sceneId = UINT_MAX;
+     Scene *m_scene = nullptr;
++    Scene *m_cueScene = nullptr;    ///< cueStarts(), until follow() is there too
+     quint32 m_targetId = UINT_MAX;
+     bool m_registered = false;
+     bool m_movesHome = false;
+     bool m_flies = false;
++    bool m_startSeen = false;   ///< startAgain() since it follows this subject
++    int m_flight = 0;           ///< StageTarget::flight() then
++    int m_settle = 0;           ///< frames until that start's fades run
++    bool m_waits = false;       ///< a stick held since before the start
++    QPointF m_heldStick;        ///< ... where it was
++    bool m_took = false;        ///< a stick has moved it since the start
++    double m_easeMs = 0.0;      ///< of kTakeOverMs, left
+     int m_moves = 0;
+     int m_frames = 0;       ///< MasterTimer frames that stepped this
+     int m_framesSeen = -1;  ///< ...as the last mainTick() saw
+diff --git a/engine/src/markplanner.cpp b/engine/src/markplanner.cpp
+index 7b117359..0e56a604 100644
+--- a/engine/src/markplanner.cpp
++++ b/engine/src/markplanner.cpp
+@@ -155,7 +155,7 @@ bool MarkPlanner::darkNow(quint32 fid) const
+     return darknessOf(fxi, m_doc->inputOutputMap()->universes()) != Lit;
+ }
+ 
+-MarkPlanner::Darkness MarkPlanner::darknessOf(const Fixture *fxi, const QList<Universe *> &unis) const
++MarkPlanner::Darkness MarkPlanner::darknessOf(const Fixture *fxi, const QList<Universe *> &unis)
+ {
+     const QVector<CueOutput::LightChannel> light = CueOutput::lightChannels(fxi);
+     bool dark = !light.isEmpty();
+@@ -239,7 +239,7 @@ void MarkPlanner::putBack(quint32 fid)
+     }
+ }
+ 
+-uchar MarkPlanner::liveValue(const QList<Universe*> &unis, int uni, int absAddr) const
++uchar MarkPlanner::liveValue(const QList<Universe*> &unis, int uni, int absAddr)
+ {
+     if (uni < 0 || uni >= unis.size() || unis.at(uni) == nullptr)
+         return 0;
+@@ -252,13 +252,10 @@ uchar MarkPlanner::liveValue(const QList<Universe*> &unis, int uni, int absAddr)
+ 
+ QHash<quint32, CueOutput::FixtureCue> MarkPlanner::cueOutput(quint32 functionId) const
+ {
+-    /* Its targets where it has them (Collection::preRun() sets it), not where
+-       the cue playing does -- nor where the plot shows them, which is what
+-       this thread reads. */
+-    const Collection *cue = qobject_cast<const Collection *>(m_doc->function(functionId));
+-    const quint32 blocking = cue != nullptr ? cue->blocking() : UINT_MAX;
+-    BlockingScope scope(blocking != UINT_MAX ? blocking : m_doc->monitorProperties()->liveBlocking(),
+-                        BlockingScope::AsItPlays);
++    /* Its targets where its GO starts them (Blocking::startCue()), not where
++       the cue playing has them -- nor where the plot shows them, which is
++       what this thread reads. */
++    BlockingScope scope(m_doc, qobject_cast<const Collection *>(m_doc->function(functionId)));
+     return CueOutput::computeCues(m_doc, functionId, &m_wledLooks);
+ }
+ 
+diff --git a/engine/src/markplanner.h b/engine/src/markplanner.h
+index f5ecee03..09c444c6 100644
+--- a/engine/src/markplanner.h
++++ b/engine/src/markplanner.h
+@@ -74,6 +74,11 @@ public:
+      *  Pure query; safe to call regardless of isEnabled(). */
+     QList<quint32> dangleFixtures() const;
+ 
++    /** @p fxi is out on stage: every light channel down, or its shutter
++     *  closed. By the last finished frame; any thread. */
++    static bool isDark(const class Fixture *fxi, const QList<class Universe*> &unis)
++    { return darknessOf(fxi, unis) != Lit; }
++
+     /** After a stop: every pre-set of the planner's let go of now, not at its
+      *  next look. Manual marks stay. Main thread. */
+     void letGo();
+@@ -102,7 +107,7 @@ private:
+ 
+ private:
+     /** Live pre-Grand-Master value at a fixture's absolute channel (0 if off-range). */
+-    uchar liveValue(const class QList<class Universe*> &unis, int uni, int absAddr) const;
++    static uchar liveValue(const class QList<class Universe*> &unis, int uni, int absAddr);
+     /** Drop every mark the planner owns, each put back (putBack()) --
+      *  but with @p handOver, one whose cue is playing (handingOver()) stays
+      *  for the mark's hand-off. */
+@@ -129,7 +134,7 @@ private:
+         DimmerDown,     //!< every light channel dark (CueOutput::lightChannels())
+         ShutterClosed   //!< every shutter that can close is, and no colour ring is on
+     };
+-    Darkness darknessOf(const class Fixture *fxi, const QList<class Universe*> &unis) const;
++    static Darkness darknessOf(const class Fixture *fxi, const QList<class Universe*> &unis);
+     /** @p fid is dark on stage now (darknessOf()) */
+     bool darkNow(quint32 fid) const;
+     /** A pre-set let go of before its cue lit the fixture -- the cue was
+diff --git a/engine/src/monitorproperties.cpp b/engine/src/monitorproperties.cpp
+index f28690ca..05ab3f52 100644
+--- a/engine/src/monitorproperties.cpp
++++ b/engine/src/monitorproperties.cpp
+@@ -3486,7 +3486,7 @@ void MonitorProperties::setTargetPositionIn(StageTarget *t, quint32 blocking, co
+     if (t == nullptr)
+         return;
+     t->clearPreview();          // moved for real now
+-    t->land();
++    t->forget();
+     if (blocking == defaultBlocking() || !m_blockingSets.contains(blocking))
+     {
+         t->setPosition(p);
+@@ -3699,6 +3699,24 @@ bool MonitorProperties::setLiveBlocking(quint32 id, uint fadeMs)
+     return true;
+ }
+ 
++void MonitorProperties::noteSpotted(quint32 targetId)
++{
++    QMutexLocker l(&m_spottedMutex);
++    m_spotted.insert(targetId);
++}
++
++QList<quint32> MonitorProperties::spottedTargets() const
++{
++    QMutexLocker l(&m_spottedMutex);
++    return m_spotted.values();
++}
++
++void MonitorProperties::dropSpotted(quint32 targetId)
++{
++    QMutexLocker l(&m_spottedMutex);
++    m_spotted.remove(targetId);
++}
++
+ quint32 MonitorProperties::currentBlocking() const
+ {
+     return BlockingScope::active() ? BlockingScope::current() : liveBlocking();
+diff --git a/engine/src/monitorproperties.h b/engine/src/monitorproperties.h
+index 02bdb74f..86d5d472 100644
+--- a/engine/src/monitorproperties.h
++++ b/engine/src/monitorproperties.h
+@@ -1154,6 +1154,16 @@ public:
+      *  @p fadeMs (liveBlockingChanged(), Doc). */
+     bool setLiveBlocking(quint32 id, uint fadeMs = 0);
+ 
++    /** The targets a follow spot has had since the show was opened: the ones
++     *  that may be flown, or remember where they were (StageTarget::fly(),
++     *  heldIn()). Any thread. */
++    void noteSpotted(quint32 targetId);
++    QList<quint32> spottedTargets() const;
++    void dropSpotted(quint32 targetId);
++    /** A cue starts @p targets somewhere else than they stood, with nothing
++     *  moved in its blocking to say so: targetsStarted(). */
++    void sayTargetsStarted(const QList<quint32> &targets, uint fadeMs) { emit targetsStarted(targets, fadeMs); }
++
+     /** The blocking a reader on this thread uses: an open BlockingScope's
+      *  (Blind, the Studio's picker, Show Review), else liveBlocking(). */
+     quint32 currentBlocking() const;
+@@ -1494,6 +1504,8 @@ private:
+     QMap<quint32, StageTarget*> m_stageTargets;
+     QMap<quint32, QString> m_blockingSets;          ///< id -> name; 0 (Default) never in it
+     std::atomic<quint32> m_liveBlocking { 0 };
++    mutable QMutex m_spottedMutex;
++    QSet<quint32> m_spotted;                        ///< spottedTargets()
+ 
+     /********************************************************************
+      * Fixture rig properties
+@@ -1551,6 +1563,9 @@ signals:
+     void blockingSetsChanged();
+     /** liveBlocking() changed (emitted on the thread that changed it). */
+     void liveBlockingChanged(quint32 from, quint32 to, uint fadeMs);
++    /** Whatever still aims at @p targets follows them there, over @p fadeMs
++     *  (emitted on the MasterTimer thread, Blocking::startCue()). */
++    void targetsStarted(const QList<quint32> &targets, uint fadeMs);
+ 
+ public:
+     void notifyStageTargetsChanged() { emit stageTargetsChanged(); }
+diff --git a/engine/src/programmercontroller.cpp b/engine/src/programmercontroller.cpp
+index 44c59dd5..5867daad 100644
+--- a/engine/src/programmercontroller.cpp
++++ b/engine/src/programmercontroller.cpp
+@@ -89,6 +89,7 @@
+ #include "fadechannel.h"
+ #include "universe.h"
+ #include "monitorproperties.h"
++#include "blocking.h"
+ #include "stagetarget.h"
+ #include "showtreecontroller.h"
+ #include "truss.h"
+@@ -110,10 +111,7 @@ ProgrammerController::ProgrammerController(Doc *doc)
+     m_followMover = new FollowSpotMover(m_doc);
+     /* The scene the follow spot moves is going: let go of it first (the
+        MasterTimer thread steps the mover with that scene in hand). */
+-    connect(m_doc, &Doc::functionRemoved, this, [this](quint32 id) {
+-        if (m_followMover->sceneId() == id)
+-            m_followMover->follow(UINT_MAX, UINT_MAX);
+-    });
++    connect(m_doc, &Doc::functionRemoved, this, [this](quint32 id) { m_followMover->sceneGone(id); });
+     /* A new show: where the last one's beam was left, and which of its
+        subjects a follow was holding or gliding back, are that show's. Kept,
+        the new show's first follow-spot cue (Hold Last Position) put its
+@@ -121,8 +119,8 @@ ProgrammerController::ProgrammerController(Doc *doc)
+        moved whichever new target took the old one's id. */
+     connect(m_doc, &Doc::clearing, this, [this]() {
+         m_followMover->follow(UINT_MAX, UINT_MAX);
+-        m_beamHeldValid = false;
+         m_flightTarget = UINT_MAX;
++        m_strays.clear();
+         m_flights.clear();
+         m_glide.active = false;
+         m_liveFollowSceneId = Function::invalidId();
+@@ -4906,15 +4904,6 @@ void ProgrammerController::applyDesignJoystick()
+             m_stageAimX = pos.x();
+             m_stageAimY = pos.y();
+             m_stageAimValid = true;
+-            /* A real beam position now exists (lastPosition) -- a follow
+-               spot's only: a plain Aim look dragged (the Workbench's) is not
+-               where the next cue's follow spot picks up from. */
+-            if (hasFollowSpotLook(scene->id()))
+-            {
+-                m_beamHeldValid = true;
+-                m_beamHeldX = m_stageAimX;
+-                m_beamHeldY = m_stageAimY;
+-            }
+             // Moving while a stick asks it to; the glide to a stop after is not.
+             const FollowSpotDrive::Settings fs = m_followMover->settings();
+             if (FollowSpotDrive::shape(2.0 * m_panNorm - 1.0, fs.deadzone, 0) != 0.0
+@@ -5199,11 +5188,13 @@ void ProgrammerController::slotDocModeChanged(Doc::Mode mode)
+     // Not another frame of the stick as it was: placing a target in Design,
+     // flying it in Operate. The next tick follows on as this mode does.
+     m_followMover->follow(UINT_MAX, UINT_MAX);
++    if (m_liveFollowSceneId == Function::invalidId())
++        landFollowed();
++    landLeftFlights();
+     // Start the aim/pin on the scene's target so on entering Run the beam is
+     // already on the target and the pin shows there — no jump, no need to nudge
+     // the stick first.
+     seedStageAimFromScene(m_focusedSceneId);
+-    landLeftFlights();
+ }
+ 
+ void ProgrammerController::slotRigPropsChanged(quint32 fid)
+@@ -5754,36 +5745,22 @@ void ProgrammerController::seedStageAim(quint32 sceneId, bool transient)
+             const quint32 live = mProps->liveBlocking();
+             if (transient)
+                 takeUp(tgt->id());
+-            // lastPosition (default): in Run, HOLD the beam where the previous
+-            // scene left it — fly the new scene's target to the held floor
+-            // position so the heads don't jump on transition.
+-            const bool hold = transient && m_beamHeldValid &&
+-                              sceneFollowspotLastPosition(scene);
+-
+-            if (hold)
+-            {
+-                m_stageAimX = m_beamHeldX;
+-                m_stageAimY = m_beamHeldY;
+-                tgt->fly(live, QVector3D(m_stageAimX, m_stageAimY, tgt->positionIn(live).z()));
+-                m_stageAimValid = true;
+-                if (Scene *s = qobject_cast<Scene*>(m_doc->function(sceneId)))
+-                    s->requestReaim();
+-            }
+-            else
++            /* Where it starts, a cue's start has settled (Blocking::startCue());
++               a scene that no cue started gets the same here: where this
++               subject was last follow spotted, or with Snap to Target where
++               the show has it. */
++            const Blocking::Follow follow = transient ? Blocking::followOf(m_doc, scene) : Blocking::Follow();
++            if (follow.on() && !follow.snaps && tgt->takeBack(live))
++                scene->requestReaim();
++            else if (follow.snaps && tgt->isFlownIn(live))
+             {
+-                // snapToTarget, or first activation: seed from the scene's target
+-                // -- where the show has it, not where a flight before this left it.
+-                if (transient && hasFollowSpotLook(sceneId) && !sceneFollowspotLastPosition(scene)
+-                    && tgt->isFlownIn(live))
+-                {
+-                    tgt->land();
+-                    reaimLiveAt(tgt->id(), uint(liveCueFadeMs()));
+-                }
+-                const QVector3D pos = tgt->positionIn(live);
+-                m_stageAimX = pos.x();
+-                m_stageAimY = pos.y();
+-                m_stageAimValid = true;
++                tgt->forget();
++                reaimLiveAt(tgt->id(), uint(liveCueFadeMs()));
+             }
++            const QVector3D pos = tgt->positionIn(live);
++            m_stageAimX = pos.x();
++            m_stageAimY = pos.y();
++            m_stageAimValid = true;
+             emit followSpotPinChanged(true, m_stageAimX, m_stageAimY);
+             return;
+         }
+@@ -5792,23 +5769,6 @@ void ProgrammerController::seedStageAim(quint32 sceneId, bool transient)
+     emit followSpotPinChanged(false, 0.0f, 0.0f);
+ }
+ 
+-bool ProgrammerController::sceneFollowspotLastPosition(Scene *scene) const
+-{
+-    if (!scene)
+-        return false;
+-    for (quint32 pid : scene->palettes())
+-    {
+-        QLCPalette *p = m_doc->palette(pid);
+-        if (p && p->isFollowSpotEffect())
+-        {
+-            // followMode: 0 = lastPosition (default), 1 = snapToTarget.
+-            const double m = p->effectParamValues().value(QStringLiteral("followMode"), 0.0);
+-            return m < 0.5;
+-        }
+-    }
+-    return false; // no followspot effect → snap (seed straight from the target)
+-}
+-
+ bool ProgrammerController::stickFlies(const Scene *scene) const
+ {
+     return m_doc->mode() != Doc::Design || (scene != nullptr && scene->id() == m_liveFollowSceneId);
+@@ -5819,11 +5779,21 @@ void ProgrammerController::takeUp(quint32 target)
+     if (m_flightTarget == target)
+         return;
+     landFollowed();             // one at a time
+-    m_flightTarget = target;
++    setFlightTarget(target);
+     m_flights.insert(target);
+     m_flightMode = m_doc->mode();
+ }
+ 
++void ProgrammerController::setFlightTarget(quint32 target)
++{
++    const MonitorProperties *mp = m_doc->monitorProperties();
++    if (StageTarget *was = mp->stageTarget(m_flightTarget))
++        was->setFollowed(false);
++    m_flightTarget = target;
++    if (StageTarget *now = mp->stageTarget(target))
++        now->setFollowed(true);
++}
++
+ void ProgrammerController::reaimLiveAt(quint32 target, uint fadeMs)
+ {
+     for (Scene *sc : liveScenes())
+@@ -5841,9 +5811,9 @@ void ProgrammerController::reaimLiveAt(quint32 target, uint fadeMs)
+ void ProgrammerController::landFollowed()
+ {
+     const quint32 id = m_flightTarget;
+-    m_flightTarget = UINT_MAX;
+     if (id == UINT_MAX)
+         return;
++    setFlightTarget(UINT_MAX);
+     // Off first: a frame of the stick after the landing would take off again.
+     if (m_followMover->targetId() == id)
+         m_followMover->follow(UINT_MAX, UINT_MAX);
+@@ -5876,6 +5846,33 @@ void ProgrammerController::landLeftFlights()
+             reaimLiveAt(id, 1000);
+         }
+     }
++    // Nor does a follow spot in the new run start where one left off in the last.
++    for (quint32 id : mProps->spottedTargets())
++    {
++        StageTarget *t = mProps->stageTarget(id);
++        if (t != nullptr && !t->isFlownIn(mProps->liveBlocking()))
++            t->forget();
++    }
++}
++
++void ProgrammerController::landStrays()
++{
++    const MonitorProperties *mProps = m_doc->monitorProperties();
++    QSet<quint32> now;
++    for (quint32 id : mProps->spottedTargets())
++    {
++        StageTarget *t = mProps->stageTarget(id);
++        if (t == nullptr || m_flights.contains(id) || !t->isFlownIn(mProps->liveBlocking()))
++            continue;
++        if (!m_strays.contains(id))
++        {
++            now.insert(id);
++            continue;
++        }
++        t->land();
++        reaimLiveAt(id, uint(liveCueFadeMs()));
++    }
++    m_strays = now;
+ }
+ 
+ void ProgrammerController::landOverruledFlights()
+@@ -6054,7 +6051,7 @@ void ProgrammerController::commitStickMove()
+ void ProgrammerController::startRestoreGlide()
+ {
+     const quint32 id = m_flightTarget;
+-    m_flightTarget = UINT_MAX;
++    setFlightTarget(UINT_MAX);
+     MonitorProperties *mProps = m_doc->monitorProperties();
+     StageTarget *tgt = mProps ? mProps->stageTarget(id) : nullptr;
+     // Never flown off its place, or the cue that came puts it somewhere else.
+@@ -6064,6 +6061,7 @@ void ProgrammerController::startRestoreGlide()
+     m_glide.active = true;
+     m_glide.targetId = id;
+     m_glide.from = tgt->positionIn(mProps->liveBlocking());
++    m_glide.flight = tgt->flight();
+     m_glide.ms = liveCueFadeMs();
+     m_glide.elapsedMs = 0;
+ }
+@@ -6077,9 +6075,10 @@ void ProgrammerController::advanceRestoreGlide()
+     const quint32 live = mProps ? mProps->liveBlocking() : 0;
+     // Gone, or put somewhere else meanwhile (a cue, an edit, a move being
+     // tried): it is there.
+-    if (tgt == nullptr || !tgt->isFlownIn(live) || tgt->isPreviewing())
++    if (tgt == nullptr || tgt->flight() != m_glide.flight || !tgt->isFlownIn(live) || tgt->isPreviewing())
+     {
+-        if (tgt != nullptr)
++        // Another flight (a cue follows it again) is not this one's to end.
++        if (tgt != nullptr && tgt->flight() == m_glide.flight)
+             tgt->land();
+         m_glide.active = false;
+         return;
+@@ -6099,7 +6098,7 @@ void ProgrammerController::advanceRestoreGlide()
+     const double t = qMin(1.0, double(m_glide.elapsedMs) / double(qMax(1, m_glide.ms)));
+     const double e = t * t * (3.0 - 2.0 * t);          // eased in and out
+     if (t < 1.0)
+-        tgt->fly(live, m_glide.from + (tgt->recordedIn(live) - m_glide.from) * float(e));
++        tgt->glide(live, m_glide.from + (tgt->recordedIn(live) - m_glide.from) * float(e), m_glide.flight);
+     else
+     {
+         tgt->land();
+@@ -6126,7 +6125,7 @@ bool ProgrammerController::endLiveFollow(quint32 next)
+     QLCPalette *look = m_doc->palette(m_liveFollowPalette);
+     // Persist: the subject stays where it was driven, for this run.
+     if (look != nullptr && look->persistent() && m_flightMode == m_doc->mode())
+-        m_flightTarget = UINT_MAX;
++        setFlightTarget(UINT_MAX);
+     else
+         startRestoreGlide();            // back where the show has it, over the cue's fade
+     m_liveFollowSceneId = Function::invalidId();
+@@ -6165,6 +6164,7 @@ Scene *ProgrammerController::joystickScene()
+     const bool benchFollows = m_focusedSceneId != Function::invalidId()
+                               && hasFollowSpotLook(m_focusedSceneId);
+     quint32 live = Function::invalidId();
++    bool looked = false;
+     if (!benchFollows)
+     {
+         // Look the running cues over ten times a second, not on every tick.
+@@ -6172,6 +6172,7 @@ Scene *ProgrammerController::joystickScene()
+         {
+             m_liveFollowScanResult = liveFollowSpotScene();
+             m_liveFollowScanTicks = 5;
++            looked = true;
+         }
+         --m_liveFollowScanTicks;
+         live = m_liveFollowScanResult;
+@@ -6193,6 +6194,8 @@ Scene *ProgrammerController::joystickScene()
+             seedStageAim(live, true);
+         }
+     }
++    if (looked)
++        landStrays();
+ 
+     const quint32 id = live != Function::invalidId() ? live : m_focusedSceneId;
+     return id == Function::invalidId() ? nullptr : qobject_cast<Scene*>(m_doc->function(id));
+diff --git a/engine/src/programmercontroller.h b/engine/src/programmercontroller.h
+index aa1fbbbf..1b8be85d 100644
+--- a/engine/src/programmercontroller.h
++++ b/engine/src/programmercontroller.h
+@@ -1323,6 +1323,11 @@ private:
+        and the show is never written, so nothing has to be put back. This
+        holds which targets are in the air, to land them. */
+     quint32 m_flightTarget = UINT_MAX;  ///< lands when the follow that took it up ends
++    void setFlightTarget(quint32 target);
++    /** Flown by a cue's start (Blocking::startCue()) and followed by nothing
++     *  since, two looks running: a cue gone by before it was seen. They land. */
++    void landStrays();
++    QSet<quint32> m_strays;             ///< ... at the last look
+     QSet<quint32> m_flights;            ///< every one, a Persist look's left up too
+     Doc::Mode m_flightMode = Doc::Design;   ///< the mode the last one took off in
+     /** The stick may fly @p target from here on, until the follow ends. */
+@@ -1331,8 +1336,8 @@ private:
+     bool stickFlies(const Scene *scene) const;
+     /** m_flightTarget back where the show has it, at once. */
+     void landFollowed();
+-    /** Every flight but the one being followed or gliding, over a second:
+-     *  a run starts with its subjects where the show has them. */
++    /** Every flight, over a second, and every place a follow spot left its
++     *  subject at: a run starts with them where the show has them. */
+     void landLeftFlights();
+     /** A cue, or an edit, put a target somewhere else than it was flown
+      *  from: the show has the say, and that flight is over. */
+@@ -1372,6 +1377,7 @@ private:
+         bool active = false;
+         quint32 targetId = UINT_MAX;
+         QVector3D from;
++        int flight = 0;         ///< StageTarget::flight(): another began, and it is over
+         int ms = 0;
+         int elapsedMs = 0;
+     } m_glide;
+@@ -1451,15 +1457,6 @@ private:
+     /** Work out m_followStatus for @p scene; emit followSpotStatusChanged on a change. */
+     void updateFollowSpotStatus(Scene *scene);
+ 
+-    // followMode = lastPosition: the beam's last floor position persists across
+-    // scene transitions (unlike m_stageAimValid, reset by setFocusedScene) so a
+-    // new scene can resume the beam where it was rather than snapping to target.
+-    bool m_beamHeldValid = false;
+-    float m_beamHeldX = 0.0f;   //!< where (stage metres) the follow spot was last driven
+-    float m_beamHeldY = 0.0f;
+-    /** True if the scene's followspot effect is in lastPosition mode (default),
+-     *  i.e. the beam should hold across a transition instead of snapping. */
+-    bool sceneFollowspotLastPosition(Scene *scene) const;
+ 
+     /** 50 Hz driver so a held joystick keeps integrating (smooth velocity move). */
+     QTimer *m_designJoyTimer = nullptr;
+diff --git a/engine/src/scene.cpp b/engine/src/scene.cpp
+index 43d8ed60..37deb3db 100644
+--- a/engine/src/scene.cpp
++++ b/engine/src/scene.cpp
+@@ -39,6 +39,8 @@
+ #include "doc.h"
+ #include "effectscriptrunner.h"
+ #include "aimsolver.h"
++#include "blocking.h"
++#include "markplanner.h"
+ #include "wledfixture.h"
+ #include "qlcchannel.h"
+ #include "bus.h"
+@@ -435,6 +437,86 @@ void Scene::requestReaim(uint fadeMs, bool keepRunningFades)
+     m_reaimRequested = true;
+ }
+ 
++namespace
++{
++bool isPositionChannel(const Fixture *f, quint32 ch)
++{
++    const QLCChannel *c = f->channel(ch);
++    return c != nullptr && (c->group() == QLCChannel::Pan || c->group() == QLCChannel::Tilt);
++}
++}
++
++void Scene::requestReaimFromDark(uint fadeMs, const QList<Universe *> &ua)
++{
++    const QSet<quint32> out = fadeMs > 0 ? followLightsOut(ua) : QSet<quint32>();
++    requestReaim(fadeMs);
++    QMutexLocker locker(&m_valueListMutex);
++    m_reaimDark = out;
++}
++
++QSet<quint32> Scene::followLightsOut(const QList<Universe *> &ua) const
++{
++    QSet<quint32> out;
++    if (!Blocking::followOf(doc(), this).on())
++        return out;
++    QSet<quint32> ids = groupMembers();
++    for (quint32 fid : fixtures())
++        ids.insert(fid);
++    for (quint32 fid : std::as_const(ids))
++    {
++        const Fixture *f = doc()->fixture(fid);
++        if (f != nullptr && f->isPatched() && MarkPlanner::isDark(f, ua))
++            out.insert(fid);
++    }
++    return out;
++}
++
++bool Scene::isAimUnderWay(AimUnderWay *which) const
++{
++    QMutexLocker locker(&m_valueListMutex);
++    if (m_fadersMap.isEmpty())
++        return false;
++    QSet<quint32> members = groupMembers();
++    for (quint32 fid : fixtures())
++        members.insert(fid);
++    QList<quint32> ids(members.cbegin(), members.cend());
++    std::sort(ids.begin(), ids.end());          // the same one, frame after frame
++    for (quint32 fid : std::as_const(ids))
++    {
++        Fixture *f = doc()->fixture(fid);
++        const QSharedPointer<GenericFader> fader = f != nullptr ? m_fadersMap.value(f->universe())
++                                                                : QSharedPointer<GenericFader>();
++        if (fader.isNull())
++            continue;
++        QByteArray now = f->channelValues();
++        QByteArray going = now;
++        bool moving = false;
++        for (quint32 ch = 0; ch < f->channels() && int(ch) < now.size(); ++ch)
++        {
++            if (!isPositionChannel(f, ch))
++                continue;
++            FadeChannel fc;
++            const quint32 primary = FadeChannel(doc(), fid, ch).primaryChannel();
++            if (!fader->fadeOf(fid, ch, primary, fc) || fc.indexOf(ch) < 0)
++                continue;
++            const GenericFader::RunningFade rf = GenericFader::runningFade(fc);
++            moving = moving || rf.delayLeft > 0 || rf.fadeLeft > 0;
++            now[int(ch)] = char(fc.current(fc.indexOf(ch)));
++            going[int(ch)] = char(fc.target(fc.indexOf(ch)));
++        }
++        if (!moving)
++            continue;
++        if (which != nullptr)
++        {
++            which->fixture = fid;
++            which->now = now;
++            which->going = going;
++        }
++        return true;
++    }
++    return false;
++}
++
+ /*********************************************************************
+  * Channel Groups
+  *********************************************************************/
+@@ -1640,7 +1722,7 @@ void Scene::processValue(MasterTimer *timer, QList<Universe*> ua, const PaletteF
+         fc->setFadeTime(0);
+         fc->setDelay(0);
+     }
+-    if (m_snap)
++    if (m_snap || (m_startDark.contains(scv.fxi) && isPositionChannel(fixture, scv.channel)))
+     {
+         fc->setFadeTime(0);
+         fc->setDelay(0);
+@@ -2061,6 +2143,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
+             m_hitOverrideApplied = fadePriority() == int(Universe::HitOverride);
+             // full build already resolves positions and palette values
+             m_reaimRequested = false;
++            m_reaimDark.clear();
+             m_repaletteRequested = false;
+             m_regroupRequested = false;
+             m_groupMembers = groupMembers();
+@@ -2172,6 +2255,9 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
+             // every channel of this start fades to the same beat
+             m_passBeatOffset = (tempoType() == Beats) ? timer->nextBeatTimeOffset() : INT_MIN;
+             m_unlit.clear();
++            // A follow spot's light that is out comes up on its subject; one
++            // that is lit goes there from where it is, over the fade.
++            m_startDark = followLightsOut(ua);
+             QHash<quint32, bool> unlit;     // setColourOnly(): asked once a light
+             for (int i = 0; i < stack.size(); ++i)
+             {
+@@ -2188,6 +2274,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
+                     processValue(timer, ua, stack.at(i).second, scv);
+             }
+             m_passBeatOffset = INT_MIN;
++            m_startDark.clear();
+             m_applyTransitionIn = false;   // the start only, not a later re-aim
+ 
+             // Its effects draw on the event loop: hold until they have
+@@ -2240,6 +2327,8 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
+             m_repaletteRequested = false;
+             m_reaimFade = 0;
+             m_reaimKeepFades = false;
++            const QSet<quint32> fromDark = m_reaimDark;
++            m_reaimDark.clear();
+ 
+             const int lookDim = QLCPalette::lookDimmerValue(doc(), runtimePalettes());
+             auto replaceOne = [&](const SceneValue &scv) {
+@@ -2280,7 +2369,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
+                 const quint32 to = held ? was.target() : v;
+                 /* A blocking change moves the heads over the cue's fade in,
+                    from where they are now (BLOCKING.md). */
+-                const bool running = reaimFade > 0 && held;
++                const bool running = reaimFade > 0 && held && !fromDark.contains(scv.fxi);
+                 quint32 from = running ? rf.current : to;
+                 quint32 current = from;
+                 uint fade = from == to ? 0 : reaimFade, delay = 0;
+diff --git a/engine/src/scene.h b/engine/src/scene.h
+index 00e9aadf..26b478a5 100644
+--- a/engine/src/scene.h
++++ b/engine/src/scene.h
+@@ -177,6 +177,18 @@ public:
+      *  @p fadeMs only for one that is still. Every request since the last
+      *  write must ask it. */
+     void requestReaim(uint fadeMs = 0, bool keepRunningFades = false);
++    /** requestReaim(@p fadeMs) as a cue starts, for a follow spot that stays
++     *  up into it: a light that is out (in @p ua, before the cue lights
++     *  anything) is there at once, one that is lit goes there. */
++    void requestReaimFromDark(uint fadeMs, const QList<Universe *> &ua);
++    /** One of its lights is on its way somewhere: pan or tilt still fading.
++     *  Any thread. */
++    struct AimUnderWay
++    {
++        quint32 fixture = UINT_MAX;     ///< that light, and its channels:
++        QByteArray now, going;          ///< ... pan and tilt as they are, and where they end
++    };
++    bool isAimUnderWay(AimUnderWay *which = nullptr) const;
+ 
+     /** Re-resolve ALL (non-Effect) palettes into the EXISTING fader map on the
+      *  next write(), replacing their channels in place at 0-time.
+@@ -199,6 +211,10 @@ protected:
+     uint m_reaimFade = 0;           ///< requestReaim(fadeMs); guarded by m_valueListMutex
+     bool m_reaimKeepFades = false;  ///< requestReaim(.., keepRunningFades); the same
+     bool m_repaletteRequested = false;
++    QSet<quint32> m_reaimDark;      ///< requestReaimFromDark()'s; the same
++    QSet<quint32> m_startDark;      ///< a follow spot's lights that were out as it started
++    /** With a follow spot look on a target: its lights that are out in @p ua. */
++    QSet<quint32> followLightsOut(const QList<Universe *> &ua) const;
+ 
+     /** A group the scene plays on changed its members (any group: the
+      *  diff decides): the next write() lets go of who left and fades in
+diff --git a/engine/src/showtreecontroller.cpp b/engine/src/showtreecontroller.cpp
+index f9704049..eeed8062 100644
+--- a/engine/src/showtreecontroller.cpp
++++ b/engine/src/showtreecontroller.cpp
+@@ -7209,7 +7209,8 @@ void ShowTreeController::bake()
+                 coll->setHitFadeShape(list.looks ? cue.fadeShape : 0);
+                 coll->setHitOverride(list.looks && cue.override);
+                 // Where the targets stand when this cue goes (BLOCKING.md).
+-                coll->setBlocking(list.looks ? invalidId() : blockings.value(i, 0));
++                coll->setBlocking(list.looks ? invalidId() : blockings.value(i, 0),
++                                  list.looks ? invalidId() : blockingBefore(list, i, blockings));
+                 if (coll->functions() != members)
+                 {
+                     m_lastChanged << cue.id;
+@@ -8928,7 +8929,7 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
+                 // A cue's Collection, as the file left it: its blocking.
+                 if (!l.looks)
+                     if (Collection *coll = qobject_cast<Collection *>(m_doc->function(c.collection)))
+-                        coll->setBlocking(cueBlocking);
++                        coll->setBlocking(cueBlocking, blockingBefore(l, ci - 1, blockings));
+             }
+         }
+     }
+diff --git a/engine/src/showtreecontroller.h b/engine/src/showtreecontroller.h
+index a3cf7338..704143f9 100644
+--- a/engine/src/showtreecontroller.h
++++ b/engine/src/showtreecontroller.h
+@@ -854,6 +854,9 @@ public:
+     QList<TargetMove> cueTargetMoves(quint32 cueId) const;
+     /** What tracks into cue @a cueId: the set of the cue before it. */
+     quint32 blockingBefore(quint32 cueId) const;
++    /** The same for the cue at @a index of @a list, whose listBlockings() are
++     *  @a blockings: for a walk of the whole list. */
++    quint32 blockingBefore(const ShowTree::CueList &list, int index, const QVector<quint32> &blockings) const;
+     /** The cues, in show order, that a move of target @a targetId recorded
+      *  in cue @a cueId changes: the cue, its sub-cues and the cues after it,
+      *  up to one that moves that target itself or is set to Default. An
+diff --git a/engine/src/showtreemoves.cpp b/engine/src/showtreemoves.cpp
+index 9430a84d..800b2926 100644
+--- a/engine/src/showtreemoves.cpp
++++ b/engine/src/showtreemoves.cpp
+@@ -157,6 +157,17 @@ quint32 ShowTreeController::blockingBefore(quint32 cueId) const
+     return b == invalidId() ? 0 : b;
+ }
+ 
++quint32 ShowTreeController::blockingBefore(const CueList &list, int index, const QVector<quint32> &blockings) const
++{
++    for (int i = index - 1; i >= 0; --i)
++        if (!list.cues.at(i).skip)
++            return blockings.value(i, 0);
++    if (!list.isSubCues())
++        return 0;
++    const quint32 b = cueBlocking(list.subOf);
++    return b == invalidId() ? 0 : b;
++}
++
+ quint32 ShowTreeController::cueThatMoved(quint32 cueId, const StageTarget *t, const StageTarget::Blocked &state,
+                                          int *n) const
+ {
+diff --git a/engine/src/stagetarget.cpp b/engine/src/stagetarget.cpp
+index 9dd93221..cafc1733 100644
+--- a/engine/src/stagetarget.cpp
++++ b/engine/src/stagetarget.cpp
+@@ -537,6 +537,10 @@ QVector3D StageTarget::positionIn(quint32 set) const
+     QMutexLocker l(&m_positionMutex);
+     const Blocked *b = overrideIn(set);
+     const QVector3D at = b != nullptr && b->hasOffset ? m_position + b->offset : m_position;
++    // A cue asked for as its GO will start it: where that puts it.
++    QVector3D start;
++    if (BlockingScope::startsAt(id(), start))
++        return start;
+     // A move being tried goes before a flight: it is the later hand on it.
+     if (m_flown && !BlockingScope::scoped() && b != &m_preview && flownAt(at))
+         return m_flownTo;
+@@ -564,26 +568,55 @@ void StageTarget::fly(quint32 set, const QVector3D &at)
+ {
+     QMutexLocker l(&m_positionMutex);
+     m_previewing = false;           // it goes on from where that showed it
+-    m_flown = true;
++    m_flown = m_held = true;
++    m_flownTo = m_heldTo = at;
++    m_flownFrom = m_heldFrom = recordedAt(set);
++}
++
++bool StageTarget::glide(quint32 set, const QVector3D &at, int flight)
++{
++    QMutexLocker l(&m_positionMutex);
++    if (flight != m_flight || !flownAt(recordedAt(set)))
++        return false;
+     m_flownTo = at;
+-    m_flownFrom = recordedAt(set);
++    return true;
++}
++
++bool StageTarget::forget()
++{
++    QMutexLocker l(&m_positionMutex);
++    const bool was = m_flown;
++    m_flown = m_held = false;
++    ++m_flight;
++    return was;
+ }
+ 
+ void StageTarget::takeFlightOf(const StageTarget *was, quint32 set)
+ {
+-    QVector3D to, from;
++    // Read first: never both locks at once.
++    bool flown, held;
++    QVector3D to, from, heldTo, heldFrom;
++    int flight;
+     {
+         QMutexLocker l(&was->m_positionMutex);
+-        if (!was->m_flown)
+-            return;
++        flown = was->m_flown;
+         to = was->m_flownTo;
+         from = was->m_flownFrom;
++        held = was->m_held;
++        heldTo = was->m_heldTo;
++        heldFrom = was->m_heldFrom;
++        flight = was->m_flight;
+     }
++    setFollowed(was->isFollowed());
+     QMutexLocker l(&m_positionMutex);
++    const QVector3D here = recordedAt(set);
+     m_flownTo = to;
+     m_flownFrom = from;
+-    m_flown = true;
+-    m_flown = flownAt(recordedAt(set));
++    m_flown = flown && samePlace(here, from);
++    m_heldTo = heldTo;
++    m_heldFrom = heldFrom;
++    m_held = held && samePlace(here, heldFrom);
++    m_flight = flight;
+ }
+ 
+ bool StageTarget::isFlownIn(quint32 set) const
+@@ -592,12 +625,40 @@ bool StageTarget::isFlownIn(quint32 set) const
+     return flownAt(recordedAt(set));
+ }
+ 
++bool StageTarget::heldIn(quint32 set, QVector3D *at) const
++{
++    QMutexLocker l(&m_positionMutex);
++    if (!m_held || !samePlace(recordedAt(set), m_heldFrom))
++        return false;
++    if (at != nullptr)
++        *at = m_heldTo;
++    return true;
++}
++
++bool StageTarget::takeBack(quint32 set)
++{
++    QMutexLocker l(&m_positionMutex);
++    const QVector3D here = recordedAt(set);
++    if (!m_held || !samePlace(here, m_heldFrom))
++        return false;
++    const QVector3D was = flownAt(here) ? m_flownTo : here;
++    m_flown = true;
++    m_flownTo = m_heldTo;
++    m_flownFrom = m_heldFrom;
++    ++m_flight;                     // a glide back is over
++    return !samePlace(was, m_flownTo);
++}
++
+ bool StageTarget::landIfMovedIn(quint32 set)
+ {
+     QMutexLocker l(&m_positionMutex);
+-    if (!m_flown || flownAt(recordedAt(set)))
++    const QVector3D here = recordedAt(set);
++    if (m_held && !samePlace(here, m_heldFrom))
++        m_held = false;
++    if (!m_flown || flownAt(here))
+         return false;
+     m_flown = false;
++    ++m_flight;
+     return true;
+ }
+ 
+diff --git a/engine/src/stagetarget.h b/engine/src/stagetarget.h
+index d85ca358..bc0c6621 100644
+--- a/engine/src/stagetarget.h
++++ b/engine/src/stagetarget.h
+@@ -40,6 +40,7 @@
+ #include <QVector>
+ #include <QHash>
+ #include <QList>
++#include <atomic>
+ #include <climits>
+ 
+ class QXmlStreamReader;
+@@ -370,17 +371,37 @@ public:
+      *  every set that has the target where @p set does, so a cue that says
+      *  nothing about it carries it on; one that puts the target somewhere
+      *  else wins, as does any edit of its place. A cue read on its own (an
+-     *  open BlockingScope) doesn't see it. Any thread. */
++     *  open BlockingScope) doesn't see it. It is remembered past its landing:
++     *  heldIn(). Any thread, all of these. */
+     void fly(quint32 set, const QVector3D &at);
++    /** On its way back at @p at, flight @p flight; false: over, another took
++     *  its place. Where it was followed to stays remembered. */
++    bool glide(quint32 set, const QVector3D &at, int flight);
++    /** Which flight it is: another number for each start (takeBack(),
++     *  forget()), the same while a stick or a glide moves it. */
++    int flight() const { QMutexLocker l(&m_positionMutex); return m_flight; }
+     /** The flight is over: it stands where the show has it. */
+     void land() { QMutexLocker l(&m_positionMutex); m_flown = false; }
+-    /** Over unless @p set still has it where it took off; true: it was. */
++    /** A cue, or a hand, put it somewhere: no flight, and nothing remembered
++     *  for the next follow spot. True: it was flown. */
++    bool forget();
++    /** Over, and forgotten, unless @p set still has it where it took off;
++     *  true: it was flown. */
+     bool landIfMovedIn(quint32 set);
+     /** @p was is this target before an undo put the rig back: go on with its
+      *  flight, unless @p set now has it somewhere else. */
+     void takeFlightOf(const StageTarget *was, quint32 set);
+     /** It is flown, and @p set has it where it took off from. */
+     bool isFlownIn(quint32 set) const;
++    /** Where a follow spot last had it, while @p set has it where that flight
++     *  took off: the next one on it starts there. False: nowhere. */
++    bool heldIn(quint32 set, QVector3D *at = nullptr) const;
++    /** Fly it to there again. True: that moved it. */
++    bool takeBack(quint32 set);
++    /** A follow spot is on it now (ProgrammerController): the next cue's
++     *  carries on. */
++    void setFollowed(bool on) { m_followed.store(on, std::memory_order_relaxed); }
++    bool isFollowed() const { return m_followed.load(std::memory_order_relaxed); }
+     /** Its place in @p set as the show has it: no flight, no move tried. */
+     QVector3D recordedIn(quint32 set) const;
+ 
+@@ -426,11 +447,17 @@ private:
+     const Blocked *overrideIn(quint32 set) const;
+     /** recordedIn() and isFlownIn(), under the mutex. */
+     QVector3D recordedAt(quint32 set) const;
+-    bool flownAt(const QVector3D &recorded) const
+-    { return m_flown && (recorded - m_flownFrom).lengthSquared() < 0.005f * 0.005f; }
++    static bool samePlace(const QVector3D &a, const QVector3D &b)
++    { return (a - b).lengthSquared() < 0.005f * 0.005f; }
++    bool flownAt(const QVector3D &recorded) const { return m_flown && samePlace(recorded, m_flownFrom); }
+     bool m_flown = false;               ///< fly(); never saved
+     QVector3D m_flownTo;
+     QVector3D m_flownFrom;              ///< where the show had it when it took off
++    int m_flight = 0;                   ///< flight()
++    bool m_held = false;                ///< heldIn(); never saved
++    QVector3D m_heldTo;
++    QVector3D m_heldFrom;
++    std::atomic<bool> m_followed { false };
+     bool m_previewing = false;          ///< setPreview(); never saved
+     quint32 m_previewSet = 0;
+     Blocked m_preview;
+diff --git a/engine/test/blocking/blocking_test.cpp b/engine/test/blocking/blocking_test.cpp
+index be018706..0c5d4992 100644
+--- a/engine/test/blocking/blocking_test.cpp
++++ b/engine/test/blocking/blocking_test.cpp
+@@ -47,6 +47,7 @@
+ #include "areacover.h"
+ #include "aimsolver.h"
+ #include "blocking.h"
++#include "followspotmover.h"
+ #include "universe.h"
+ #include "fixture.h"
+ #include "truss.h"
+@@ -1370,6 +1371,8 @@ namespace
+         {
+             for (Collection *c : std::as_const(cues))
+                 c->stop(FunctionParent::master());
++            if (levels != nullptr)
++                levels->stop(FunctionParent::master());
+             play(doc, timer, 5);
+             pc->clearAxisBindings();
+         }
+@@ -1401,12 +1404,38 @@ namespace
+             cues << c;
+             return c;
+         }
++        /* As the Show Tree bakes a list of them: each with the blocking the
++           one before it leaves, so it knows whom it places. */
++        void list(const QList<Collection *> &in)
++        {
++            quint32 before = 0;
++            for (Collection *c : in)
++            {
++                c->setBlocking(c->blocking(), before);
++                before = c->blocking();
++            }
++        }
++        /* The lights' own level, from a scene of its own under every cue. */
++        void light(uchar level)
++        {
++            if (levels == nullptr)
++            {
++                levels = new Scene(doc);
++                doc->addFunction(levels);
++            }
++            levels->stop(FunctionParent::master());
++            play(doc, timer, 2);
++            for (Fixture *spot : rig.spots)
++                levels->setValue(spot->id(), 4, level);
++            levels->start(&timer, FunctionParent::master());
++            play(doc, timer, 2);
++        }
+         /* GO: the cue starts, the one before it ends. */
+-        void go(Collection *c, int ticks)
++        void go(Collection *c, int ticks, uint fadeMs = Function::defaultSpeed())
+         {
+             Collection *was = on;
+             on = c;
+-            c->start(&timer, FunctionParent::master());
++            c->start(&timer, FunctionParent::master(), 0, fadeMs);
+             pc->slotProgrammerFunctionStarted(c->id());
+             tick(1);
+             if (was != nullptr)
+@@ -1438,11 +1467,38 @@ namespace
+         /* The stick held right, then let go. */
+         void fly(int ticks = 40)
+         {
+-            pc->slotControllerInputChanged(9, 0, 230, QString());
++            stick(230);
+             tick(ticks);
+-            pc->slotControllerInputChanged(9, 0, 128, QString());
++            stick(128);
+             tick(30);
+         }
++        void stick(uchar x) { pc->slotControllerInputChanged(9, 0, x, QString()); }
++        /* Where the first light's beam is at height @p z. */
++        QVector3D beam(float z = 1.4f) const
++        {
++            Fixture *spot = rig.spots.first();
++            AimSolver::Frame frame;
++            QVector3D dir;
++            if (!AimSolver::frameFor(doc, spot->id(), frame)
++                || !AimSolver::headDirection(spot, dmx(doc).mid(int(spot->address()), int(spot->channels())), 0,
++                                             mp->fixtureRigProps(spot->id()), dir))
++                return QVector3D();
++            const float down = z - frame.position.z();
++            return frame.position + dir * (down / dir.z());
++        }
++        /* The same, and how far it went at most in one frame meanwhile. */
++        float run(int ticks)
++        {
++            float most = 0.0f;
++            QVector3D was = beam();
++            for (int i = 0; i < ticks; ++i)
++            {
++                tick(1);
++                most = qMax(most, (beam() - was).length());
++                was = beam();
++            }
++            return most;
++        }
+         /* Every target as the show would be saved now. */
+         QByteArray saved() const
+         {
+@@ -1465,6 +1521,7 @@ namespace
+         StageTarget *bob = nullptr;
+         QList<Collection *> cues;
+         Collection *on = nullptr;
++        Scene *levels = nullptr;
+         QByteArray kept;            ///< saved() must stay this
+         QString wrote;              ///< ...and the first that was not
+     };
+@@ -1812,6 +1869,290 @@ void Blocking_Test::aFlownSubjectCarriesOnWhereNoCueMovesIt()
+     QCOMPARE(rank->position(), home);
+ }
+ 
++/* Where a follow spot starts (the owner's rule, 2026-12-29): where the cue
++   puts its subject; where the subject was last follow spotted when the cue
++   says nothing about it -- never where a beam was left on someone else. A
++   light that is out comes up there; one that is lit goes there from where it
++   is, over the cue's fade. */
++void Blocking_Test::aFollowSpotStartsWhereItsCueSays_data()
++{
++    enum { Same, Leaves, Moves, PutsBack };
++    QTest::addColumn<int>("set");           // the third cue's blocking
++    QTest::addColumn<int>("look");
++    QTest::addColumn<QString>("who");       // it follows
++    QTest::addColumn<QString>("starts");
++    QTest::addColumn<bool>("lit");
++
++    const struct { const char *name; int set; int look; const char *who; const char *starts; } rows[] = {
++        { "says nothing", Same, Spots::Follows, "rank", "last" },
++        { "says nothing, persists", Same, Spots::Persists, "rank", "last" },
++        { "says nothing, snaps", Same, Spots::Snaps, "rank", "shown" },
++        { "moves someone else", Leaves, Spots::Follows, "rank", "last" },
++        { "moves them", Moves, Spots::Follows, "rank", "shown" },
++        { "moves them, persists", Moves, Spots::Persists, "rank", "shown" },
++        { "puts them back where they were", PutsBack, Spots::Follows, "rank", "shown" },
++        { "follows someone not followed yet", Same, Spots::Follows, "bob", "shown" }
++    };
++    for (const auto &r : rows)
++        for (bool lit : { false, true })
++            QTest::addRow("%s, %s", r.name, lit ? "lit" : "out") << r.set << r.look << QString(r.who)
++                                                                 << QString(r.starts) << lit;
++}
++
++void Blocking_Test::aFollowSpotStartsWhereItsCueSays()
++{
++    enum { Same, Leaves, Moves, PutsBack };
++    QFETCH(int, set);
++    QFETCH(int, look);
++    QFETCH(QString, who);
++    QFETCH(QString, starts);
++    QFETCH(bool, lit);
++    Spots s(m_doc);
++    StageTarget *rank = s.rig.rank;
++    const quint32 a = s.mp->addBlockingSet("Bob moves"), b = s.mp->addBlockingSet("Rank moves");
++    s.bob->setBlocked(a, offsetBy(0.5f, 0.5f));
++    rank->setBlocked(b, offsetBy(1.0f, 2.5f));
++
++    // Followed and flown, then the lights on someone else, then the cue asked about.
++    StageTarget *subject = who == "bob" ? s.bob : rank;
++    Collection *one = s.cue(set == PutsBack ? b : 0, rank, Spots::Follows);
++    Collection *gap = s.cue(set == PutsBack ? b : 0, s.bob, Spots::Aimed);
++    Collection *third = s.cue(set == Leaves ? a : set == Moves ? b : 0, subject, Spots::Look(look));
++    s.list({ one, gap, third });
++    s.go(one, 12);
++    if (set == PutsBack)
++    {
++        // Last followed in a cue that had them where this one puts them.
++        Collection *early = s.cue(0, rank, Spots::Follows);
++        s.go(early, 12);
++        s.fly();
++        QVERIFY(rank->heldIn(0));
++        s.go(gap, 90);
++        QVERIFY(!rank->heldIn(0));                  // the cue moved them: forgotten
++    }
++    else
++        s.fly();
++    const QVector3D last = s.now(rank);
++    s.go(gap, 90);
++    QVERIFY(s.miss(s.bob->position()) < 0.05);
++    s.light(lit ? 200 : 0);
++    const QVector3D shown = subject->recordedIn(third->blocking());
++    const QVector3D to = starts == "last" ? last : shown;
++    if (starts == "last")
++        QVERIFY(!near3(last, shown, 0.5f));
++
++    const QVector3D from = s.beam();
++    s.go(third, 0, 1000);
++    QVERIFY2(near3(s.now(subject), to, 1e-3f), qPrintable(str(s.now(subject)) + ", not " + str(to)));
++    if (!lit)
++        QVERIFY2(s.miss(to) < 0.05, qPrintable(show(s.miss(to))));
++    else
++    {
++        // On its way, frame by frame, from where it was.
++        QVERIFY((s.beam() - from).length() < 0.2f);
++        const float most = s.run(24);
++        QVERIFY2(most < 0.25f, qPrintable(QString("%1 m in one frame").arg(double(most))));
++        const double half = s.miss(to);
++        if (who != "bob")                           // the lights are on them already
++            QVERIFY2(half > 0.2, qPrintable(show(half)));
++        QVERIFY(s.run(30) < 0.25f);
++    }
++    s.tick(20);
++    QVERIFY2(s.miss(to) < 0.05, qPrintable(show(s.miss(to))));
++    QVERIFY2(near3(s.now(subject), to, 1e-3f), qPrintable(str(s.now(subject))));
++    // The stick from there.
++    s.fly(20);
++    QVERIFY(s.now(subject).x() > to.x() + 0.2f);
++    QVERIFY(qAbs(s.now(subject).y() - to.y()) < 0.01f);
++    QVERIFY2(s.miss(s.now(subject)) < 0.05, qPrintable(show(s.miss(s.now(subject)))));
++}
++
++/* The lights follow their subject where the cue takes it, until the stick
++   is pushed: then the spot goes on from where it is, without a jump. A stick
++   that was held as the GO came waits for the cue's move, or to be moved. */
++void Blocking_Test::aPushedStickTakesOverFromACuesMove_data()
++{
++    QTest::addColumn<QString>("hand");
++    QTest::newRow("no hand on it") << "none";
++    QTest::newRow("pushed part way") << "push";
++    QTest::newRow("held since before the GO") << "held";
++    QTest::newRow("held, let go and pushed") << "again";
++    QTest::newRow("held, pushed the other way") << "turned";
++}
++
++void Blocking_Test::aPushedStickTakesOverFromACuesMove()
++{
++    QFETCH(QString, hand);
++    Spots s(m_doc);
++    StageTarget *rank = s.rig.rank;
++    const quint32 b = s.mp->addBlockingSet("Rank moves");
++    rank->setBlocked(b, offsetBy(-3.0f, 2.0f));
++    const QVector3D there = rank->recordedIn(b);
++    Collection *one = s.cue(0, rank, Spots::Follows), *two = s.cue(b, rank, Spots::Follows);
++    s.list({ one, two });
++    s.light(200);
++    s.pc->followSpotMover()->setFixedDt(MasterTimer::tick() / 1000.0);
++    s.go(one, 12);
++    if (hand != "none" && hand != "push")
++    {
++        s.stick(230);
++        s.tick(30);
++    }
++    const QVector3D from = s.beam();
++    s.go(two, 0, 2000);
++    QVERIFY2(near3(s.now(rank), there, 1e-3f), qPrintable(str(s.now(rank))));
++    const float most = s.run(48);
++    QVERIFY2(most < 0.12f, qPrintable(QString("%1 m in one frame").arg(double(most))));
++    // At the height that light has on them.
++    const float chest = AimSolver::aimPointFor(m_doc, s.rig.spots.first()->id(), rank, true, true).z();
++    const QVector3D half = s.beam(chest);
++    auto left = [&](const QVector3D &at) { return QVector2D(there - at).length(); };
++    QVERIFY2(left(half) > 0.3f * left(from) && left(half) < 0.7f * left(from),
++             qPrintable(str(from) + " to " + str(half)));
++    QVERIFY(near3(s.now(rank), there, 1e-3f));
++
++    if (hand == "again")
++    {
++        s.stick(128);
++        s.run(3);
++    }
++    if (hand == "push" || hand == "again")
++        s.stick(230);
++    else if (hand == "turned")
++        s.stick(20);
++    const float taking = s.run(10);
++    QVERIFY2(taking < 0.25f, qPrintable(QString("%1 m in one frame").arg(double(taking))));
++    if (hand == "none" || hand == "held")
++    {
++        QVERIFY2(near3(s.now(rank), there, 1e-3f), qPrintable(str(s.now(rank))));
++        s.run(45);
++        if (hand == "held")         // there: the stick goes on with it
++        {
++            s.tick(30);
++            QVERIFY2(s.now(rank).x() > there.x() + 0.4f, qPrintable(str(s.now(rank))));
++        }
++        else
++            QVERIFY2(near3(s.now(rank), there, 1e-3f), qPrintable(str(s.now(rank))));
++    }
++    else
++    {
++        // From part way, the way it is pushed, the cue's move over.
++        QVERIFY2(qAbs(s.now(rank).y() - half.y()) < 0.35f, qPrintable(str(s.now(rank)) + " from " + str(half)));
++        QVERIFY(hand == "turned" ? s.now(rank).x() < half.x() : s.now(rank).x() > half.x() - 0.1f);
++        s.stick(128);
++        s.run(80);
++        QVERIFY(!near3(s.now(rank), there, 0.5f));
++    }
++    s.stick(128);
++    s.tick(40);
++    QVERIFY2(s.miss(s.now(rank)) < 0.05, qPrintable(show(s.miss(s.now(rank)))));
++}
++
++/* In the show itself: cue 1 places them, cue 2 tracks it. Flown in cue 2,
++   back to cue 1 they are where it places them, though that is where they
++   stood; and cue 2 after that starts there too. */
++void Blocking_Test::aCueThatPlacesTheSubjectAgainHasTheSay()
++{
++    Rig rig = makeRig(m_doc, StageTarget::Kind::Person);
++    ShowTreeController *st = m_doc->showTree();
++    MonitorProperties *mp = m_doc->monitorProperties();
++    ProgrammerController *pc = m_doc->programmer();
++    pc->bindPanAxis();
++    pc->slotControllerInputChanged(9, 0, 128, QString());
++    pc->bindTiltAxis();
++    pc->slotControllerInputChanged(9, 1, 128, QString());
++    pc->followSpotMover()->setFixedDt(MasterTimer::tick() / 1000.0);
++    auto tick = [&](int n) {
++        for (int i = 0; i < n; ++i)
++        {
++            pc->applyDesignJoystick();
++            QScopedPointer<QThread> frame(QThread::create([&]() { play(m_doc, *m_doc->masterTimer(), 1); }));
++            frame->start();
++            frame->wait();
++            QCoreApplication::processEvents();
++        }
++    };
++    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
++    QList<quint32> c;
++    for (int i = 0; i < 3; ++i)
++        c << st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
++    QLCPalette *follow = new QLCPalette(QLCPalette::Effect, m_doc);
++    follow->setName("Followspot");
++    follow->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/followspot.js");
++    QVERIFY(m_doc->addPalette(follow));
++    ShowTree::Target spots;
++    spots.groups << rig.group->id();
++    const quint32 layer = st->addLayer(c[0], spots);
++    QVERIFY(st->setLayerLook(c[0], layer, st->lookForPalette(rig.aim->id())));
++    Look fx = st->lookForPalette(follow->id());
++    fx.key = effectKey(QStringLiteral("Position"));
++    QVERIFY(st->setLayerLook(c[0], layer, fx));
++    QVERIFY(st->recordTargetMoves(c[0], { { rig.rank->id(), offsetBy(0.5f, 1.0f) } }));
++    const QVector3D placed = rig.rank->positionIn(st->cueBlocking(c[0]));
++
++    auto cue = [&](int i) { return qobject_cast<Collection *>(m_doc->function(st->cue(c[i])->collection)); };
++    QCOMPARE(cue(0)->blockingBefore(), quint32(0));
++    QCOMPARE(cue(1)->blockingBefore(), cue(0)->blocking());
++    auto now = [&]() { return rig.rank->positionIn(mp->liveBlocking()); };
++    auto fly = [&]() {
++        pc->slotControllerInputChanged(9, 0, 230, QString());
++        tick(40);
++        pc->slotControllerInputChanged(9, 0, 128, QString());
++        tick(20);
++    };
++    auto go = [&](int i) {
++        ShowControl::Request req;
++        req.command = ShowControl::Go;
++        req.chaser = st->cueList(list)->chaser;
++        req.cue = st->cue(c[i])->number;
++        const bool ok = m_doc->showControl()->run(req, ShowControl::RouteKey);
++        tick(100);
++        return ok;
++    };
++    m_doc->setMode(Doc::Operate);
++    QVERIFY(go(0));
++    QVERIFY2(near3(now(), placed, 1e-3f), qPrintable(str(now())));
++    fly();
++    QVERIFY(go(1));                                     // tracked: it carries on
++    fly();
++    const QVector3D away = now();
++    QVERIFY2(away.x() > placed.x() + 1.0f, qPrintable(str(away) + " from " + str(placed)));
++    QVERIFY(go(2));
++    QVERIFY2(near3(now(), away, 1e-3f), qPrintable(str(now())));
++
++    QVERIFY(go(0));                                     // cue 1 again: it places them
++    QVERIFY2(near3(now(), placed, 1e-3f), qPrintable(str(now())));
++    QVERIFY2(missStanding(m_doc, rig, placed) < 0.05, qPrintable(show(missStanding(m_doc, rig, placed))));
++    QVERIFY(go(1));
++    QVERIFY2(near3(now(), placed, 1e-3f), qPrintable(str(now())));
++    for (Function *f : m_doc->functions())
++        f->stop(FunctionParent::master());
++    tick(5);
++    m_doc->setMode(Doc::Design);
++    pc->clearAxisBindings();
++}
++
++/* Two GOs in a row, faster than the follow is looked for: a subject the cue
++   gone by started somewhere doesn't stay there. */
++void Blocking_Test::aFollowSpotGoneByLeavesNoOneFlown()
++{
++    Spots s(m_doc);
++    StageTarget *rank = s.rig.rank;
++    const QVector3D home = rank->position();
++    Collection *one = s.cue(0, rank, Spots::Follows), *gap = s.cue(0, s.bob, Spots::Aimed);
++    Collection *brief = s.cue(0, rank, Spots::Follows), *after = s.cue(0, rank, Spots::Aimed);
++    s.list({ one, gap, brief, after });
++    s.go(one, 12);
++    s.fly();
++    s.go(gap, 90);
++    QVERIFY(near3(s.now(rank), home, 1e-4f) && rank->heldIn(0));
++    s.go(brief, 0);
++    QVERIFY(!near3(s.now(rank), home, 0.5f));
++    s.go(after, 120);
++    QVERIFY2(near3(s.now(rank), home, 1e-4f), qPrintable(str(s.now(rank))));
++    QVERIFY2(s.miss(home) < 0.05, qPrintable(show(s.miss(home))));
++}
++
+ /* A place given while the subject is flown, or gliding back, is the show's
+    and stays: the glide used to take it to where the show had it before. A
+    move being tried isn't taken over by a glide either. */
+@@ -1923,6 +2264,97 @@ void Blocking_Test::anUndoOnThePlotLeavesAFlight()
+     s.stop(5);
+ }
+ 
++/* Move in Black into @p list's step 2, then its GO: @p dark's pan and tilt
++   before it are what the cue plays on its first frames. What isn't so. */
++static QString waitsWhereItComesUp(Spots &s, Chaser *list, Fixture *dark)
++{
++    // Planned on the main thread, which reads what the plot shows; played on
++    // the timer's, which doesn't.
++    MarkEffect mark(s.doc);
++    MarkPlanner planner(s.doc, &mark);
++    planner.setEnabled(true);
++    const bool marked = mark.isMarked(dark->id());
++    const QHash<quint32, uchar> held = mark.markedValues(dark->id());
++    planner.setEnabled(false);
++    BlockingScope::clearThreadDefault();
++    if (!marked)
++        return "not moved in black";
++
++    // GO: its first frame has it there already.
++    ChaserAction go;
++    go.m_action = ChaserNextStep;
++    go.m_masterIntensity = 1.0;
++    go.m_stepIntensity = 1.0;
++    go.m_fadeMode = Chaser::FromFunction;
++    list->setAction(go);
++    for (int i = 0; i < 4 && list->currentStepIndex() != 1; ++i)
++        play(s.doc, s.timer, 1);
++    play(s.doc, s.timer, 3);
++    if (list->currentStepIndex() != 1 || int(uchar(dmx(s.doc).at(int(dark->address()) + 4))) != 200)
++        return "not lit by the GO";
++    for (quint32 ch = 0; ch < 4; ++ch)
++        if (held.value(ch) != uchar(dmx(s.doc).at(int(dark->address() + ch))))
++            return QString("channel %1: held %2, played %3").arg(ch).arg(int(held.value(ch)))
++                       .arg(int(uchar(dmx(s.doc).at(int(dark->address() + ch)))));
++    return QString();
++}
++
++/* A follow spot comes on after a cue without it: the dark light waits where
++   that will start, not where the show has the subject now. */
++void Blocking_Test::aDarkLightWaitsWhereTheFollowSpotWillStart_data()
++{
++    QTest::addColumn<int>("look");
++    QTest::addColumn<bool>("places");       // the next cue puts them where they stood
++    QTest::newRow("where they were last followed") << int(Spots::Follows) << false;
++    QTest::newRow("snaps") << int(Spots::Snaps) << false;
++    QTest::newRow("the cue places them") << int(Spots::Follows) << true;
++}
++
++void Blocking_Test::aDarkLightWaitsWhereTheFollowSpotWillStart()
++{
++    QFETCH(int, look);
++    QFETCH(bool, places);
++    Spots s(m_doc);
++    StageTarget *rank = s.rig.rank;
++    const QVector3D home = rank->position();
++    const quint32 b = s.mp->addBlockingSet("Rank moves");
++    rank->setBlocked(b, offsetBy(1.0f, 2.5f));
++    Fixture *dark = s.rig.spots.at(1);
++    Collection *one = s.cue(0, rank, Spots::Follows);
++    Collection *gap = s.cue(0, s.bob, Spots::Aimed);
++    qobject_cast<Scene *>(m_doc->function(gap->functions().first()))->removeFixture(dark->id());
++    Collection *next = s.cue(0, rank, Spots::Look(look));
++    qobject_cast<Scene *>(m_doc->function(next->functions().first()))->setValue(dark->id(), 4, 200);
++    if (places)
++        next->setBlocking(0, b);
++    s.go(one, 12);
++    s.fly();
++    const QVector3D last = s.now(rank);
++    s.go(s.cue(0, s.bob, Spots::Aimed), 30);        // the dark light is elsewhere by now
++    s.stop(90);
++    QVERIFY(near3(s.now(rank), home, 1e-4f));
++    Chaser *list = new Chaser(m_doc);
++    list->setDurationMode(Chaser::Common);
++    list->setDuration(Function::infiniteSpeed());
++    list->addStep(gap->id());
++    list->addStep(next->id());
++    m_doc->addFunction(list);
++    list->start(&s.timer, FunctionParent::master());
++    s.tick(13);
++    QCOMPARE(list->currentStepIndex(), 0);
++
++    const QString wrong = waitsWhereItComesUp(s, list, dark);
++    QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
++    const QVector3D at = look == Spots::Snaps || places ? home : last;
++    QVERIFY2(near3(s.now(rank), at, 1e-3f), qPrintable(str(s.now(rank)) + ", not " + str(at)));
++    double miss = 1.0e9;
++    for (int cm = 0; cm <= 200; cm += 2)
++        miss = qMin(miss, missBy(m_doc, dark, at + QVector3D(0, 0, float(cm) / 100.0f)));
++    QVERIFY2(miss < 0.05, qPrintable(show(miss)));
++    list->stop(FunctionParent::master());
++    s.tick(5);
++}
++
+ /* Move in Black pre-aimed a dark light where the target stood in the cue
+    playing (or in whatever the plot showed), so when the next cue moved the
+    target the light came up on the GO still turning to it. */
+@@ -1981,34 +2413,10 @@ void Blocking_Test::aDarkLightWaitsWhereTheNextCueHasItsTarget()
+     if (flown)
+         s.fly();
+ 
+-    // Planned on the main thread, which reads what the plot shows; played on
+-    // the timer's, which doesn't.
+     if (shown >= 0)
+         BlockingScope::setThreadDefault(sets[shown]);
+-    MarkEffect mark(m_doc);
+-    MarkPlanner planner(m_doc, &mark);
+-    planner.setEnabled(true);
+-    QVERIFY(mark.isMarked(dark->id()));
+-    const QHash<quint32, uchar> held = mark.markedValues(dark->id());
+-    planner.setEnabled(false);
+-    BlockingScope::clearThreadDefault();
+-
+-    // GO: its first frame has it there already.
+-    ChaserAction go;
+-    go.m_action = ChaserNextStep;
+-    go.m_masterIntensity = 1.0;
+-    go.m_stepIntensity = 1.0;
+-    go.m_fadeMode = Chaser::FromFunction;
+-    list->setAction(go);
+-    for (int i = 0; i < 4 && list->currentStepIndex() != 1; ++i)
+-        play(m_doc, s.timer, 1);
+-    QCOMPARE(list->currentStepIndex(), 1);
+-    play(m_doc, s.timer, 3);
+-    QCOMPARE(int(uchar(dmx(m_doc).at(int(dark->address()) + 4))), 200);
+-    for (quint32 ch = 0; ch < 4; ++ch)
+-        QVERIFY2(held.value(ch) == uchar(dmx(m_doc).at(int(dark->address() + ch))),
+-                 qPrintable(QString("channel %1: held %2, played %3").arg(ch).arg(int(held.value(ch)))
+-                                .arg(int(uchar(dmx(m_doc).at(int(dark->address() + ch)))))));
++    const QString wrong = waitsWhereItComesUp(s, list, dark);
++    QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
+     const QVector3D at = flown && !movesNext ? s.now(rank)
+                        : rank->position() + (movesNext ? QVector3D(1.0f, 2.5f, 0.0f) : QVector3D());
+     double miss = 1.0e9;
+diff --git a/engine/test/blocking/blocking_test.h b/engine/test/blocking/blocking_test.h
+index 5b575468..731cb483 100644
+--- a/engine/test/blocking/blocking_test.h
++++ b/engine/test/blocking/blocking_test.h
+@@ -43,8 +43,16 @@ private slots:
+     void aRecordedMoveOutlivesTheFollowSpotBefore();
+     void aFlownSubjectGoesWhereTheNextCuePutsIt();
+     void aFlownSubjectCarriesOnWhereNoCueMovesIt();
++    void aFollowSpotStartsWhereItsCueSays_data();
++    void aFollowSpotStartsWhereItsCueSays();
++    void aPushedStickTakesOverFromACuesMove_data();
++    void aPushedStickTakesOverFromACuesMove();
++    void aCueThatPlacesTheSubjectAgainHasTheSay();
++    void aFollowSpotGoneByLeavesNoOneFlown();
+     void anEditOfItsPlaceEndsAFlight();
+     void anUndoOnThePlotLeavesAFlight();
++    void aDarkLightWaitsWhereTheFollowSpotWillStart_data();
++    void aDarkLightWaitsWhereTheFollowSpotWillStart();
+     void aDarkLightWaitsWhereTheNextCueHasItsTarget_data();
+     void aDarkLightWaitsWhereTheNextCueHasItsTarget();
+     void blockingSurvivesSaveAndLoad();
+diff --git a/engine/test/effectinstance/effectinstance_test.cpp b/engine/test/effectinstance/effectinstance_test.cpp
+index 3833785b..3cd6fc87 100644
+--- a/engine/test/effectinstance/effectinstance_test.cpp
++++ b/engine/test/effectinstance/effectinstance_test.cpp
+@@ -2473,6 +2473,17 @@ struct Player
+         doc->inputOutputMap()->releaseUniverses(false);
+         return v;
+     }
++    /* The heads lit already, by a look that stays under the cue: a follow
++       spot's dark light is on its subject as the cue starts, not fading there. */
++    void light(const QList<Fixture *> &heads)
++    {
++        Scene *up = new Scene(doc);
++        doc->addFunction(up);
++        for (Fixture *f : heads)
++            up->setValue(f->id(), 2, 200);
++        up->start(&timer, FunctionParent::master());
++        play(2);
++    }
+ };
+ }
+ 
+@@ -2498,6 +2509,7 @@ void EffectInstance_Test::followSpotSizeReaimKeepsARunningFade()
+     const QVector3D tightAim = AimSolver::aimPointFor(m_doc, r.spot->id(), r.who, true, true);
+ 
+     Player p(m_doc);
++    p.light({ r.spot });
+     r.scene->start(&p.timer, FunctionParent::master());
+     p.play(10);                                     // 0.2 s in
+     const int early = p.dmx(tiltAt);
+@@ -2605,6 +2617,7 @@ void EffectInstance_Test::followSpotSizeReaimKeepsAWipe()
+     wipe.softness = 0.2;
+     r.scene->setTransitionIn(wipe);
+     Player p(m_doc);
++    p.light({ r.spot, r.spot2 });
+     r.scene->start(&p.timer, FunctionParent::master());
+     p.play(3);
+     EffectInstance inst(m_doc, r.scene->id(), r.follow->id());
+diff --git a/resources/effectscripts/followspot.js b/resources/effectscripts/followspot.js
+index 2c72ef3a..251fccef 100644
+--- a/resources/effectscripts/followspot.js
++++ b/resources/effectscripts/followspot.js
+@@ -49,16 +49,16 @@
+     // the joystick data channel. Only the followspot-specific person-height bias
+     // and the scene-transition seeding mode are configured here.
+     //
+-    // followMode controls where the beam starts when this effect takes over from
+-    // a previous scene:
+-    //   "lastPosition" (default) — resume from the last spot position the beam
+-    //       was left at, so the heads DON'T move on transitions between scenes.
+-    //       Falls back to the bound followTarget (then physical centre) the very
+-    //       first time, when no last position has been recorded yet.
+-    //   "snapToTarget" — snap to the bound followTarget's pre-aimed position on
+-    //       every transition (ignores the last spot position).
++    // followMode controls where the subject is when this effect starts on it,
++    // unless the cue itself puts the subject somewhere: then it is there
++    // (Blocking::startCue()).
++    //   "lastPosition" (default) — where a follow spot last had that subject;
++    //       where the show has it when none did yet.
++    //   "snapToTarget" — where the show has it, every time.
++    // Free-fly (no Aim look): "lastPosition" resumes from where each head's
++    // own beam was left, else its physical centre.
+     effect.parameters = [
+-        { name: "followMode",   label: "Follow Mode", description: "On scene change: hold the last beam position, or snap to the bound followTarget", values: ["lastPosition", "snapToTarget"], valueLabels: ["Hold Last Position", "Snap to Target"], defaultValue: 0 },
++        { name: "followMode",   label: "Follow Mode", description: "Where the subject is when a follow spot starts on them and the cue doesn't move them: where one last had them, or where the show has them", values: ["lastPosition", "snapToTarget"], valueLabels: ["Hold Last Position", "Snap to Target"], defaultValue: 0 },
+         { name: "personHeight", label: "Person Height", description: "Height of the person being followed (free-fly only) -- adjusts the tilt centre", unit: "cm", min: 50, max: 250, defaultValue: 170 },
+         { name: "fadeNearLimit", label: "Fade Near Limit", description: "Fade a head out over this many degrees before its pan/tilt limit, dark where it cannot reach the target (0 = off)", min: 0, max: 45, defaultValue: 0 },
+         { name: "fadeWhenBlocked", label: "Fade When Blocked", description: "Fade a head out over this many milliseconds while a drape, wall, riser or tower stands between it and the subject, back when clear (0 = off)", min: 0, max: 5000, defaultValue: 0 },
+diff --git a/ui/src/monitor/monitorgraphicsview.cpp b/ui/src/monitor/monitorgraphicsview.cpp
+index 4f5bde12..feb3c7bf 100644
+--- a/ui/src/monitor/monitorgraphicsview.cpp
++++ b/ui/src/monitor/monitorgraphicsview.cpp
+@@ -7948,7 +7948,7 @@ void MonitorGraphicsView::landDropped(const TargetDrops &drops)
+ {
+     for (const QPair<quint32, QVector3D> &d : drops)
+         if (StageTarget *t = m_doc->monitorProperties()->stageTarget(d.first))
+-            t->land();
++            t->forget();
+ }
+ 
+ void MonitorGraphicsView::moveTargetsInBlocking(const TargetDrops &drops, quint32 set)
+-- 
+2.43.0
+

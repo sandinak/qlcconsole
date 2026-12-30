@@ -1,0 +1,280 @@
+From c4a80228cd447b6f227d2e39a68e5aa4be99910b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 03:21:51 +0000
+Subject: [PATCH 1/2] Lights turn straight to where a cue moves their target
+
+A cue that moves a target over a fade re-aims the looks that stay up. A
+scene's start holds a coarse and a fine channel in one fade; the re-aim made
+one fade a channel, and started the coarse one's from both bytes together:
+the first such move of a look swung every light with fine pan and tilt end
+to end until the fade was done. After it, the two faded apart, a coarse step
+of shake on the way.
+
+The re-aim now keeps the pair in the one fade (GenericFader::fadeOf()).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4i19avj33mUiEwm3q9K
+---
+ CHANGELOG.md                           |  1 +
+ docs/dev/TEST_MAP.md                   |  1 +
+ engine/src/fadechannel.cpp             |  8 ++++
+ engine/src/fadechannel.h               |  2 +
+ engine/src/genericfader.cpp            | 22 +++++++++-
+ engine/src/genericfader.h              |  4 ++
+ engine/src/scene.cpp                   | 35 +++++++++++++---
+ engine/test/blocking/blocking_test.cpp | 56 ++++++++++++++++++++++++++
+ engine/test/blocking/blocking_test.h   |  1 +
+ 9 files changed, 122 insertions(+), 8 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 794b70d8..a2781479 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -343,6 +343,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ 
+ ### Fixed
+ - **0.7: a follow spot never changes where the show has its subject** (found building a show on 8478, 2026-12-29; in 0.6 too): with no stick touched, a cue whose spots follow someone wrote that person's place into the **next** cue as it ended. A move recorded there (*target ES-Witch to DSC*, 15 cues) was gone with no message and nothing to undo; where the next cue was in Default, the person's home went, and every place recorded from it shifted with it. The stick now only flies the subject, over what the show has: saving in the middle of it, **Persist**, a quick GO, or dragging the person on the plot meanwhile all leave the show as you made it; an undo on the plot leaves the person with the spot, unless it is their place it takes back. If the next cue moves the person, the lights go there over its fade, and the stick goes on from there. With **Persist**, where you drove someone is no longer saved with the show, and lasts until a cue moves them or you change between Design and Operate. Help: stage-targets.md "Moving a follow spot". `Blocking_Test::flyingASpotNeverWritesTheShow`, `aRecordedMoveOutlivesTheFollowSpotBefore`.
++- **Lights turn straight to where a cue moves their target** (found 2026-12-29): when a cue moved a target over a fade and a look already up was aimed at it, the first such move swung lights that have fine pan and tilt end to end, over and over, until the fade was done; they ended in the right place, and the next move of the same look was right. A light's coarse and fine now fade as one number, as they do when a look starts. `Blocking_Test::aHeadGoesSteadilyWhereACueHasItsTarget`.
+ - **0.7: Move in Black waits where the next cue has its target** (found building a show on 8478, 2026-12-29): with a move in the next cue (*target Announcer to DSC*), a dark light was sent to where the target stood in the cue playing, or wherever the plot showed it, so it came up on the GO still turning to the new place. It now waits at the next cue's place. `Blocking_Test::aDarkLightWaitsWhereTheNextCueHasItsTarget`.
+ - **0.7: an undo on the plot takes the lights along:** a target's place put back by undoing (or cancelling) its dialog moved the target on the plot, and the lights on it stayed where they were until the next cue. `Monitor_Test::anUndonePlaceTakesTheLightsWithIt`.
+ - **0.7: no empty hole down the middle of a cue's Tracking tab**: *Tracked in* kept the height it had while the page was narrow, or on a cue that tracks more in, so *Next cue receives* could be out of sight on a big window. `ShowTreeView_Test::trackedInTakesOnlyTheRoomItNeeds`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 680a505c..d716fc5c 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3659,3 +3659,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | A place given to a flown subject is kept | Moved while followed, while gliding back, and while the glide waits for a tool; on the plot, dropped as its home, in the cue, in a set, and where the show had it all along; a click on it moves nothing | **Blocking_Test::anEditOfItsPlaceEndsAFlight** (engine/test/blocking), **FollowSpotFeel_Test::q253TheRestoreGlideWaitsForTheTool** (engine/test/followspotfeel), **Monitor_Test::aFlownTargetGoesWhereItIsDropped** (ui/test/monitor) | none | covered | high |
+ | Mnew | An undo on the plot while a follow spot has someone | Another target's edit and a rename undone and done again: the subject stays with the spot, or goes on gliding, no jump; its own place undone: it is there, and so are the lights on it, no others | **Blocking_Test::anUndoOnThePlotLeavesAFlight** (engine/test/blocking), **Monitor_Test::anUndonePlaceTakesTheLightsWithIt** (ui/test/monitor) | none | covered | high |
+ | Mnew | Move in Black aims where the next cue has its target | Moved in the cue playing, in the next, in both or neither x what the plot shows x flown by a follow spot (9 rows): the dark light's pan and tilt before the GO are what the cue plays, and hit the target | **Blocking_Test::aDarkLightWaitsWhereTheNextCueHasItsTarget** (engine/test/blocking) | none | covered | high |
++| Mnew | A light goes steadily where a cue has its target | A look that stays up, its target moved over a 1 s fade, then moved again: every light's pan and tilt, coarse and fine as one number, go one way only and never by more than their share of a frame, and end on it | **Blocking_Test::aHeadGoesSteadilyWhereACueHasItsTarget** (engine/test/blocking) | none | covered | high |
+diff --git a/engine/src/fadechannel.cpp b/engine/src/fadechannel.cpp
+index 21401ecc..a4bf8862 100644
+--- a/engine/src/fadechannel.cpp
++++ b/engine/src/fadechannel.cpp
+@@ -284,6 +284,14 @@ int FadeChannel::channelIndex(quint32 channel)
+     return 0;
+ }
+ 
++int FadeChannel::indexOf(quint32 channel) const
++{
++    for (int i = 0; i < m_channelCount; ++i)
++        if (m_channels[i] == channel)
++            return i;
++    return -1;
++}
++
+ quint32 FadeChannel::primaryChannel() const
+ {
+     return m_primaryChannel;
+diff --git a/engine/src/fadechannel.h b/engine/src/fadechannel.h
+index 9fb8c29a..8a6c8a69 100644
+--- a/engine/src/fadechannel.h
++++ b/engine/src/fadechannel.h
+@@ -109,6 +109,8 @@ public:
+ 
+     /** Get the first (or master) channel handled by this fader */
+     quint32 channel() const;
++    /** Which of the channels it holds @p channel is, -1: none. */
++    int indexOf(quint32 channel) const;
+ 
+     /** Get the index of the provided $channel. This is useful only
+      *  when multiple channels are handled and caller doesn't know
+diff --git a/engine/src/genericfader.cpp b/engine/src/genericfader.cpp
+index 7d092465..1277a34b 100644
+--- a/engine/src/genericfader.cpp
++++ b/engine/src/genericfader.cpp
+@@ -288,14 +288,20 @@ bool GenericFader::runningFade(quint32 fixtureID, quint32 channel, RunningFade &
+     auto it = m_channels.constFind(hash);
+     if (it == m_channels.constEnd())
+         return false;
+-    const FadeChannel &fc = it.value();
++    out = runningFade(it.value());
++    return true;
++}
++
++GenericFader::RunningFade GenericFader::runningFade(const FadeChannel &fc)
++{
++    RunningFade out;
+     out.current = fc.current();
+     out.start = fc.start();
+     out.shape = fc.fadeShape();
+     out.crossFade = (fc.flags() & FadeChannel::CrossFade) && fc.fadeTime() == 0;
+     out.delayLeft = out.fadeLeft = 0;
+     if (out.crossFade || fc.current() == fc.target())
+-        return true;
++        return out;
+     // The delay counts in elapsed (FadeChannel::calculateCurrent()).
+     const uint elapsed = fc.elapsed();
+     if (elapsed < fc.delay())
+@@ -305,6 +311,18 @@ bool GenericFader::runningFade(quint32 fixtureID, quint32 channel, RunningFade &
+     }
+     else if (fc.delay() + fc.fadeTime() > elapsed)
+         out.fadeLeft = fc.delay() + fc.fadeTime() - elapsed;
++    return out;
++}
++
++bool GenericFader::fadeOf(quint32 fixtureID, quint32 channel, quint32 primary, FadeChannel &out) const
++{
++    std::lock_guard<ChannelsLock> l(m_channelsLock);
++    auto it = m_channels.constFind(channelHash(fixtureID, channel));
++    if (it == m_channels.constEnd() && primary != QLCChannel::invalid())
++        it = m_channels.constFind(channelHash(fixtureID, primary));
++    if (it == m_channels.constEnd())
++        return false;
++    out = it.value();
+     return true;
+ }
+ 
+diff --git a/engine/src/genericfader.h b/engine/src/genericfader.h
+index 9d3f3280..1c9f325d 100644
+--- a/engine/src/genericfader.h
++++ b/engine/src/genericfader.h
+@@ -225,6 +225,10 @@ public:
+         int shape = 0;          //!< its curve (FadeShape::Shape)
+     };
+     bool runningFade(quint32 fixtureID, quint32 channel, RunningFade &out) const;
++    static RunningFade runningFade(const FadeChannel &fc);
++    /** The fade that has @p channel of @p fixtureID, copied: its own, or its
++     *  coarse channel's (@p primary), which a scene's start has both in. */
++    bool fadeOf(quint32 fixtureID, quint32 channel, quint32 primary, FadeChannel &out) const;
+     /** Where channel @p channel of @p fixtureID is going, -1 when this fader
+      *  has no such channel. */
+     int targetOf(quint32 fixtureID, quint32 channel) const;
+diff --git a/engine/src/scene.cpp b/engine/src/scene.cpp
+index d3037963..43d8ed60 100644
+--- a/engine/src/scene.cpp
++++ b/engine/src/scene.cpp
+@@ -2253,14 +2253,37 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
+                 if (m_sightDimmed.contains(scv.fxi) && sightDimChannels(fixture).contains(scv.channel))
+                     v = 0;
+                 FadeChannel fc(doc(), scv.fxi, scv.channel);
++                /* A fine channel goes in its coarse one's fade, as the start
++                   has it: a fade that took the two together for the coarse
++                   one swung the head right round on its way. */
++                FadeChannel was;
++                const bool held = m_fadersMap[universe]->fadeOf(scv.fxi, scv.channel, fc.primaryChannel(), was);
++                GenericFader::RunningFade rf;
++                if (held)
++                {
++                    int part = was.indexOf(scv.channel);
++                    if (part < 0)
++                    {
++                        was.addChannel(scv.channel);
++                        part = was.channelCount() - 1;
++                        was.setStart(v, part);
++                        was.setCurrent(v, part);
++                    }
++                    rf = GenericFader::runningFade(was);
++                    was.setTarget(v, part);
++                    const int flags = part == 0 ? fc.flags() : was.flags() & ~FadeChannel::CrossFade;
++                    fc = was;
++                    fc.setFlags(flags);
++                    fc.setElapsed(0);
++                    fc.setReady(false);
++                }
++                const quint32 to = held ? was.target() : v;
+                 /* A blocking change moves the heads over the cue's fade in,
+                    from where they are now (BLOCKING.md). */
+-                GenericFader::RunningFade rf;
+-                const bool running = reaimFade > 0
+-                                     && m_fadersMap[universe]->runningFade(scv.fxi, scv.channel, rf);
+-                quint32 from = running ? rf.current : v;
++                const bool running = reaimFade > 0 && held;
++                quint32 from = running ? rf.current : to;
+                 quint32 current = from;
+-                uint fade = from == v ? 0 : reaimFade, delay = 0;
++                uint fade = from == to ? 0 : reaimFade, delay = 0;
+                 int shape = inheritedFadeShape();
+                 /* The follow spot's beam-size re-aim (requestReaim(..., true)):
+                    whatever moves the heads now keeps going as it was -- a
+@@ -2285,7 +2308,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
+                     }
+                 }
+                 fc.setStart(from);
+-                fc.setTarget(v);
++                fc.setTarget(to);
+                 fc.setCurrent(current);
+                 fc.setFadeTime(fade);
+                 fc.setDelay(delay);         // after: setFadeTime() clears it
+diff --git a/engine/test/blocking/blocking_test.cpp b/engine/test/blocking/blocking_test.cpp
+index 2c94c7a3..be018706 100644
+--- a/engine/test/blocking/blocking_test.cpp
++++ b/engine/test/blocking/blocking_test.cpp
+@@ -1478,6 +1478,62 @@ namespace
+     }
+ }
+ 
++/* A cue that moves a target takes the lights there over its fade, each pan
++   and tilt as one number. The first such move of a look counted the coarse
++   byte's fade from both bytes together: every head swung end to end, over
++   and over, until it was there. */
++void Blocking_Test::aHeadGoesSteadilyWhereACueHasItsTarget()
++{
++    Rig rig = makeRig(m_doc);
++    MonitorProperties *mp = m_doc->monitorProperties();
++    const quint32 moved = mp->addBlockingSet("Moved"), again = mp->addBlockingSet("Moved again");
++    StageTarget::Blocked b;
++    b.hasOffset = true;
++    b.offset = QVector3D(-3.0f, 2.0f, 0.0f);
++    rig.rank->setBlocked(moved, b);
++    b.offset = QVector3D(2.0f, 1.0f, 0.0f);
++    rig.rank->setBlocked(again, b);
++    MasterTimer timer(m_doc);
++    rig.scene->start(&timer, FunctionParent::master());
++    play(m_doc, timer, 5);
++    auto at = [&](const Fixture *f, int coarse) {
++        const QByteArray d = dmx(m_doc);
++        const int a = int(f->address()) + coarse;
++        return (int(uchar(d.at(a))) << 8) | int(uchar(d.at(a + 1)));
++    };
++    for (quint32 set : { moved, again })
++    {
++        QList<QList<int> > path;                    // each light's pan, then its tilt
++        for (int k = 0; k < rig.spots.size() * 2; ++k)
++            path << QList<int>{ at(rig.spots.at(k / 2), (k % 2) * 2) };
++        QVERIFY(mp->setLiveBlocking(set, 1000));
++        for (int i = 0; i < 60; ++i)
++        {
++            QCoreApplication::processEvents();
++            play(m_doc, timer, 1);
++            for (int k = 0; k < path.size(); ++k)
++                path[k] << at(rig.spots.at(k / 2), (k % 2) * 2);
++        }
++        for (int k = 0; k < path.size(); ++k)
++        {
++            const QList<int> &on = path.at(k);
++            const int whole = on.last() - on.first();
++            QVERIFY(qAbs(whole) > 500);
++            for (int i = 1; i < on.size(); ++i)
++            {
++                const int by = on.at(i) - on.at(i - 1);
++                QVERIFY2(by == 0 || (by > 0) == (whole > 0), qPrintable(QString("back by %1 of %2").arg(by).arg(whole)));
++                QVERIFY2(qAbs(by) <= qAbs(whole) / 40, qPrintable(QString("%1 of %2 in one frame").arg(by).arg(whole)));
++            }
++        }
++        for (Fixture *spot : rig.spots)
++            QVERIFY2(missBy(m_doc, spot, mp->targetAimPoint(rig.rank)) < 0.05,
++                     qPrintable(show(missBy(m_doc, spot, mp->targetAimPoint(rig.rank)))));
++    }
++    rig.scene->stop(FunctionParent::master());
++    play(m_doc, timer, 2);
++}
++
+ /* The follow spot's end wrote its subject's place in ITS cue into whatever
+    blocking was live by then: a move recorded in the next cue went, with no
+    word and no undo; with that cue in Default, the target's home did. And a
+diff --git a/engine/test/blocking/blocking_test.h b/engine/test/blocking/blocking_test.h
+index 8715d5db..5b575468 100644
+--- a/engine/test/blocking/blocking_test.h
++++ b/engine/test/blocking/blocking_test.h
+@@ -36,6 +36,7 @@ private slots:
+     void aNewShowsFollowSpotStartsOnItsOwnSubject();
+     /** Flying a spot never writes where the show has its subject: not in
+      *  the cue it is flown in, not in the ones after. */
++    void aHeadGoesSteadilyWhereACueHasItsTarget();
+     void flyingASpotNeverWritesTheShow_data();
+     void flyingASpotNeverWritesTheShow();
+     void aRecordedMoveOutlivesTheFollowSpotBefore_data();
+-- 
+2.43.0
+
