@@ -120,6 +120,10 @@ void GroupMasterStrip::rebuild()
         fader->setRange(0, UCHAR_MAX);
         fader->setProperty(KPropGroup, id);
         fader->setMinimumHeight(120);
+        /* Never the keyboard, as the footer's Grand Master: a fader clicked
+           kept it, and Down meant for the cue list dimmed the group (Home:
+           to nothing). The mouse, the wheel and boards move it. */
+        fader->setFocusPolicy(Qt::NoFocus);
         fader->setAccessibleName(tr("%1 master").arg(grp->name()));
         v->addWidget(fader, 1, Qt::AlignHCenter);
         connect(fader, &QSlider::valueChanged, this, [this, id](int value) {
