@@ -47,6 +47,10 @@ private slots:
      *  the answer of the line that did it. */
     void lettingGoIsSaid_data();
     void lettingGoIsSaid();
+    /** With what else the row says of the change that did it: the line for it,
+     *  and the cues it reached. */
+    void lettingGoAndWhatChanged_data();
+    void lettingGoAndWhatChanged();
     /** Screens only: tried on the screens, and the stage isn't touched. */
     void screensOnly();
     /** Stop on the page was for before: a try is seen. */

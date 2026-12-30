@@ -245,6 +245,41 @@ void TryBar_Test::lettingGoIsSaid()
     QVERIFY(!m_view->commandMessage().contains("keep records it"));
 }
 
+void TryBar_Test::lettingGoAndWhatChanged_data()
+{
+    QTest::addColumn<QString>("what");
+    QTest::addColumn<QString>("says");
+    QTest::newRow("typed") << "Towers colour Blue" << "Also changed 3 Bridge";
+    QTest::newRow("by hand") << "skip" << "Or type: ";
+    QTest::newRow("a try alone") << "" << "keep records it";
+}
+
+void TryBar_Test::lettingGoAndWhatChanged()
+{
+    QFETCH(QString, what);
+    QFETCH(QString, says);
+    m_st->addCueNumbered(m_st->listOfCue(m_two)->id, "3", "Bridge");
+    QVERIFY(m_view->selectNode(m_two));
+    QTest::qWait(20);
+    run("try Cyc colour Blue");
+    QTest::qWait(20);
+    QVERIFY2(!m_view->commandMessage().contains("lso changed"), qPrintable(m_view->commandMessage()));
+    if (what == "skip")
+        m_st->setCuesSkipped({ m_two }, true);      // as the menu does
+    else if (!what.isEmpty())
+        run(what);
+    QTest::qWait(30);
+    const QString said = m_view->commandMessage();
+    QVERIFY2(said.contains(says), qPrintable(said));
+    if (what.isEmpty())
+        return;
+    QVERIFY(!m_st->isTrying());
+    QVERIFY2(said.endsWith("Let go of the try on 2."), qPrintable(said));
+    // It all goes with the next change.
+    QVERIFY(m_st->renameNode(m_one, "Intro"));
+    QTRY_VERIFY2(!m_view->commandMessage().contains("Let go"), qPrintable(m_view->commandMessage()));
+}
+
 void TryBar_Test::screensOnly()
 {
     m_view->setPreviewScreensOnly(true);
