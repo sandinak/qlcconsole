@@ -111,6 +111,19 @@ private slots:
     void addPlatformEditCancelled();
     void removeSelectedTruss();
     void removeSelectedCancelled();
+    /** One Undo takes back one thing, and it can be done again (review of
+     *  0.7, 2026-12-29): each way to add, delete or refile on the plot. */
+    void addingTrussesIsAStepEach();
+    void deletingFromTheMenuIsAStep_data();
+    void deletingFromTheMenuIsAStep();
+    void removeSelectedTakesEveryLightInOneStep();
+    void droppedLightsAreOneStep();
+    void aNewTargetAndItsPaletteAreOneStep();
+    void aNewFountainAndItsFlameAreOneStep();
+    void plotLayerChangesAreSteps();
+    void aMoveOnThePlotCanBeRedone();
+    /** Deleting a target names what aims at it, by key and by menu. */
+    void deletingATargetNamesItsScenes();
 
     /* Drop round-trips: a released drag must (a) not jump at the moment of
        the drop and (b) still be where it was dropped after the item is
