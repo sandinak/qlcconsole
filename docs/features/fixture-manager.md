@@ -107,7 +107,8 @@ any of its targets are unpatched.
   a copy of the group, the same fixtures laid out the same, in its folder.
   The whole duplicate is one undo step: **⌘Z** takes the copies away again,
   **⇧⌘Z** puts them back. A new group (**New Group…**) and a
-  group's rename (in place or in its editor) are one step each the same way.
+  group's rename are one step each the same way, and so is
+  [deleting](#deleting-fixtures-and-groups).
   The list stays where it was, with the same folders open; the copy is
   selected, and after an undo or redo the row it touched, scrolled into view
   only as far as needed.
@@ -723,6 +724,23 @@ patch; moving them back is the same menu.
 Rename a folder the same way as any tree row: select it, press Return/F2, or
 double-click, and type the new name. Every group in that folder — and every
 group in a sub-folder underneath it — gets its path updated to match.
+
+## Deleting fixtures and groups
+
+**⌫**, the toolbar's **Delete…** and **Delete Fixture Group…** in any
+right-click menu ask the same question: what goes, by name, and which cues
+use it. Return is **Cancel**. Deleting a group leaves its fixtures in the
+show; deleting a fixture takes it out of the show, its groups and its cues.
+
+**⌘Z** brings it all back as it was, on Fixtures, in the Lighting Studio, in
+the Show Tree or in Build: the address, the place on the plot and its aim,
+the circuit, the groups, and what every scene, effect and cue held for it.
+**⇧⌘Z** deletes it again. If something else has taken the address in the
+meantime, the fixture comes back without one and the message says so. What
+you changed since stays changed.
+
+The number of a deleted fixture or group is never given to a new one, so a
+cue that still names it lights nothing, not the next light you add.
 
 ## Creating a group
 
@@ -2251,7 +2269,7 @@ the Head Layout grid (these two list lights only):
 | What it does | **Locate**, **Why is this on?** (one light), **Patch…**, **Output Rules…**, **Park Here** | **Locate**, **Output Rules…**, **Park Here** |
 | Select more | **Select ▸** | **Select ▸** |
 | Name | **Rename** (one light) | **Rename** (one group) |
-| Last | | **Delete Fixture Group…** (it asks, and the lights stay) or **Delete Stage Group (Keep What's in It)** (one undo step, so it doesn't ask) |
+| Last | | **Delete Fixture Group…** (it asks, naming the cues that use it; the lights stay, and ⌘Z brings it back) or **Delete Stage Group (Keep What's in It)** (one undo step, so it doesn't ask) |
 
 Over it all, a light's menu says what the light is: its name, model and mode,
 **DMX** (universe and channels), **Output** (where that universe goes),

@@ -1636,7 +1636,7 @@ docs/features/other-improvements.md). Open, each "decided (can change)":
 - "Any game controller" takes the first free pad by the plugin's kind or a
   profile with gamepad roles; it keeps the one it has while it stays.
 - Patching the universe by hand to a device not in its list replaces the
-  list; undo of a patch does not restore a slot.
+  list; undo of the patch puts it back (since 2026-12-29).
 - The offer names one pad at a time (the notice line holds one); a pad is
   offered once per universe while it stays.
 - Not verified on hardware yet: the Linux joystick layout for xpad and
