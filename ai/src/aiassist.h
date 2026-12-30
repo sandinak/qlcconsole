@@ -232,6 +232,8 @@ signals:
     /** Enabled, Design/Operate, reachable: the entry points redraw. */
     void availabilityChanged();
     /** @a setup: what the test found, for the page's steps. */
+    /** Claude answered: what the month has cost went up (AiUsage). */
+    void usageChanged();
     void connectionTested(bool ok, const QStringList &models, const QString &message, AiSetup::State setup);
     /** Show Settings ▸ AI Assist (App does). */
     void settingsRequested();

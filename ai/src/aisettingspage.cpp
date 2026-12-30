@@ -32,6 +32,7 @@
 #include <QLabel>
 
 #include "aisettingspage.h"
+#include "aiusage.h"
 #include "mcpserver.h"
 #include "aiassist.h"
 
@@ -124,6 +125,17 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
     m_timeout->setSuffix(tr(" s"));
     m_timeout->setValue(s.timeoutSec);
     form->addRow(tr("Give up after"), m_timeout);
+
+    m_limit = new QSpinBox(this);
+    m_limit->setObjectName("aiMonthlyLimit");
+    m_limit->setRange(0, 10000);
+    m_limit->setPrefix(QStringLiteral("$"));
+    m_limit->setSpecialValueText(tr("None"));
+    m_limit->setValue(s.monthlyLimit);
+    m_limit->setToolTip(tr("What this computer's questions may cost in a month, by the estimate below. It says when "
+                           "that is nearly used up, then asks nothing more until you raise it."));
+    m_limitLabel = new QLabel(tr("Monthly limit"), this);
+    form->addRow(m_limitLabel, m_limit);
     a->addLayout(form);
 
     QHBoxLayout *testRow = new QHBoxLayout();
@@ -146,6 +158,13 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
             m_testResult->setText(tr("Copied: paste it in a terminal"));
     });
     a->addWidget(m_setupSteps);
+
+    m_usage = new QLabel(this);
+    m_usage->setObjectName("aiUsage");
+    m_usage->setWordWrap(true);
+    m_usage->setOpenExternalLinks(true);
+    m_usage->setTextInteractionFlags(Qt::TextBrowserInteraction | Qt::LinksAccessibleByKeyboard);
+    a->addWidget(m_usage);
 
     m_cloudNote = new QLabel(this);
     m_cloudNote->setObjectName("aiCloudNote");
@@ -211,6 +230,9 @@ AiSettingsPage::AiSettingsPage(QWidget *parent)
     });
     connect(m_model, &QComboBox::activated, this, &AiSettingsPage::testQuietly, Qt::QueuedConnection);
     connect(m_test, &QPushButton::clicked, this, &AiSettingsPage::slotTest);
+    connect(m_limit, &QSpinBox::valueChanged, this, &AiSettingsPage::updateState);
+    if (AiAssist *ai = AiAssist::instance())
+        connect(ai, &AiAssist::usageChanged, this, &AiSettingsPage::updateState);
     if (AiAssist *ai = AiAssist::instance())
         connect(ai, &AiAssist::connectionTested, this, [this](bool ok, const QStringList &models, const QString &msg,
                                                                AiSetup::State setup) {
@@ -250,6 +272,7 @@ AiSettings AiSettingsPage::settings() const
         s.effort.clear();
     s.sendShowContext = m_context->currentData().toString();
     s.timeoutSec = m_timeout->value();
+    s.monthlyLimit = m_limit->value();
     s.mcpEnabled = m_mcp->isChecked();
     s.mcpChanges = m_mcpChanges->isChecked();
     return s;
@@ -340,6 +363,11 @@ void AiSettingsPage::updateState()
     const bool cloudKey = s.provider != QLatin1String("ollama");
     m_key->setVisible(cloudKey);
     m_keyLabel->setVisible(cloudKey);
+    const bool counted = AiUsage::isCounted(s);
+    m_limit->setVisible(counted);
+    m_limitLabel->setVisible(counted);
+    m_usage->setVisible(counted);
+    m_usage->setText(counted ? AiUsage::summary(s) : QString());
     for (QWidget *w : { static_cast<QWidget *>(m_provider), static_cast<QWidget *>(m_endpoint),
                         static_cast<QWidget *>(m_model), static_cast<QWidget *>(m_context),
                         static_cast<QWidget *>(m_timeout) })
@@ -460,6 +488,7 @@ void AiSettingsPage::restoreDefaults()
     m_effortWanted = s.effort;
     updateEffort();
     m_timeout->setValue(s.timeoutSec);
+    m_limit->setValue(s.monthlyLimit);
     m_enabled->setChecked(s.enabled);
     apply();
 }

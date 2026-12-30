@@ -28,6 +28,7 @@
 
 #include "operationregistry.h"
 #include "aicommandline.h"
+#include "aiusage.h"
 
 namespace
 {
@@ -548,6 +549,9 @@ void AiCommandLine::showProposal()
                      (m_lineRunner ? tr("Enter applies the ticked steps (each its own undo step); Esc discards.")
                                    : tr("Enter applies the ticked steps as one undo step; Esc discards."))
                          .toHtmlEscaped());
+    const QString usage = AiUsage::warning(AiSettings::load());
+    if (!usage.isEmpty() && (assist() == nullptr || !assist()->isExternalProposal()))
+        html += QStringLiteral("<p><i>%1</i></p>").arg(usage.toHtmlEscaped());
     html += fixLink(m_answerFix);
     m_pane->setHtml(html);
     m_pane->show();
@@ -621,6 +625,9 @@ void AiCommandLine::showAnswer(const AiAssist::Answer &answer)
         html += QStringLiteral("<p>%1 %2</p>").arg(tr("Refused (not a read-only question of the console):"),
                                                    answer.rejected.join(QStringLiteral(", ")).toHtmlEscaped());
     html += fixLink(m_answerFix);
+    const QString usage = AiUsage::warning(AiSettings::load());
+    if (answer.ok && !usage.isEmpty())
+        html += QStringLiteral("<p><i>%1</i></p>").arg(usage.toHtmlEscaped());
     if (!answer.setupSteps.isEmpty())
         showSetup(answer.question, answer.setupSteps);
     else

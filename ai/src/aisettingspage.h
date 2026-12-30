@@ -86,6 +86,9 @@ private:
     QComboBox *m_model;
     QComboBox *m_effort;
     QLabel *m_effortLabel;
+    QSpinBox *m_limit;
+    QLabel *m_limitLabel;
+    QLabel *m_usage;
     QLineEdit *m_key;
     QLabel *m_keyLabel;
     QComboBox *m_context;

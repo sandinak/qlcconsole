@@ -39,6 +39,7 @@ private slots:
     void noModelIsSaidNotSent();
     void claudeEffort();
     void theShowGoesFirst();
+    void claudeUsage();
     void modelNamesFit();
 
     // The adapters, on recorded bodies (no network)

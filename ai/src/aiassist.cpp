@@ -31,6 +31,7 @@
 #include "showtreecontroller.h"
 #include "qlcpalette.h"
 #include "aiassist.h"
+#include "aiusage.h"
 
 namespace
 {
@@ -481,6 +482,10 @@ bool AiAssist::ask(const QString &question, const ShowTreeCommand::Context &sele
         setSetup(AiSetup::ModelMissing);
         return refuse(tr("No model is chosen for AI Assist (Settings ▸ AI Assist)"));
     }
+    if (AiUsage::isOver(m_settings))
+        return refuse(AiUsage::warning(m_settings));
+    if (AiUsage::isCounted(m_settings))
+        AiUsage::addQuestion();
     m_provider = AiProvider::create(m_settings, key);
     m_selection = selection;
     m_system = systemPrompt(selection);
@@ -515,6 +520,15 @@ void AiAssist::sendRound()
 {
     if (!checkGuard("sendRound"))
         return;
+    if (AiUsage::isOver(m_settings))
+    {
+        // Used up part way: what was proposed so far isn't lost.
+        if (m_answer.proposal.isEmpty())
+            finish(false, AiUsage::warning(m_settings));
+        else
+            finishWithProposal(AiUsage::warning(m_settings));
+        return;
+    }
     m_usedModel = true;
     QNetworkReply *r = network()->post(m_provider->chatRequest(),
                                        m_provider->chatBody(m_system, m_messages, tools()));
@@ -566,7 +580,13 @@ void AiAssist::handleReply()
         m_unreachable.clear();
         emit availabilityChanged();
     }
-    const AiTurn turn = m_provider->parseChat(r->readAll());
+    const QByteArray reply = r->readAll();
+    if (AiUsage::isCounted(m_settings))
+    {
+        AiUsage::add(m_settings.model, AiUsage::fromReply(reply));
+        emit usageChanged();
+    }
+    const AiTurn turn = m_provider->parseChat(reply);
     if (!turn.ok)
     {
         finish(false, turn.error);

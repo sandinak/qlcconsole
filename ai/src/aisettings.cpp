@@ -58,6 +58,7 @@ AiSettings AiSettings::load()
     if (a.sendShowContext != QLatin1String("none"))
         a.sendShowContext = QStringLiteral("summary");
     a.timeoutSec = qBound(5, s.value(KEY("timeoutSec"), a.timeoutSec).toInt(), 600);
+    a.monthlyLimit = qBound(0, s.value(KEY("monthlyLimit"), a.monthlyLimit).toInt(), 10000);
     // Outside tools have a switch of their own ("tools"). Before 0.7 they
     // needed AI Assist on too: a show Mac where they were off stays so.
     a.mcpEnabled = s.contains(KEY("tools")) ? s.value(KEY("tools")).toBool()
@@ -77,6 +78,7 @@ void AiSettings::save() const
     remember(provider, endpoint, model);
     s.setValue(KEY("sendShowContext"), sendShowContext);
     s.setValue(KEY("timeoutSec"), timeoutSec);
+    s.setValue(KEY("monthlyLimit"), monthlyLimit);
     s.setValue(KEY("tools"), mcpEnabled);
     s.setValue(KEY("mcpEnabled"), mcpEnabled);      // an older build reads this
     s.setValue(KEY("mcpChanges"), mcpChanges);
@@ -258,7 +260,7 @@ bool AiSettings::isLocalOllama() const
 bool AiSettings::operator==(const AiSettings &o) const
 {
     return enabled == o.enabled && provider == o.provider && endpoint == o.endpoint && model == o.model
-           && effort == o.effort
+           && effort == o.effort && monthlyLimit == o.monthlyLimit
            && sendShowContext == o.sendShowContext && timeoutSec == o.timeoutSec
            && mcpEnabled == o.mcpEnabled && mcpChanges == o.mcpChanges;
 }
