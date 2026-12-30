@@ -358,4 +358,23 @@ void TryBar_Test::shots()
     m_view->findChild<QToolButton *>("stTerminalFold")->click();
 }
 
+/* A try changes no other cue, so it names none; kept, it says which it
+   reached. */
+void TryBar_Test::theOthersAreCountedOnceItIsKept()
+{
+    run("cue 1");
+    run("try Towers colour Blue");
+    QVERIFY(m_st->isTrying());
+    QCoreApplication::processEvents();
+    QVERIFY2(!m_view->commandMessage().contains("changed"), qPrintable(m_view->commandMessage()));
+    run("keep");
+    QTRY_VERIFY2(m_view->commandMessage().endsWith("Recorded: Towers colour Blue · Also changed 2 Chorus"),
+                 qPrintable(m_view->commandMessage()));
+    // Let go of, there is nothing to say either.
+    run("try Towers colour Red");
+    run("try off");
+    QCoreApplication::processEvents();
+    QVERIFY2(!m_view->commandMessage().contains("changed"), qPrintable(m_view->commandMessage()));
+}
+
 QTEST_MAIN(TryBar_Test)

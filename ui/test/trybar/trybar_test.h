@@ -55,6 +55,8 @@ private slots:
     void anEffectSetting();
     /** With the line opened as a terminal, wherever that is; and with lights picked. */
     void inTheTerminal();
+    /** What it reached is said once it is kept, not while it is tried. */
+    void theOthersAreCountedOnceItIsKept();
     /** QLC_SHOT_DIR=…: the page while trying. */
     void shots();
 
