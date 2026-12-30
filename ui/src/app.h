@@ -390,6 +390,11 @@ public:
      *  dealt with), say so once in the notice bar, with Review… -- never
      *  switch by itself. True when it said so. */
     bool noticeDifferingDefinitions();
+    /** That line is Design's: put away as Operate starts, back after it. */
+    void putAwayFilesNotice();
+    /** The line now up is noticeDifferingDefinitions()'s and gives its place
+     *  to another: it comes back after. False: it isn't. */
+    bool oweFilesNotice();
     /** A show whose cues were edited on the web was rebuilt as it opened
      *  (ShowTreeController::rebuildWebEdits()), or, from a damaged file,
      *  was not: said once in the notice bar -- after the notice already
@@ -511,6 +516,8 @@ private:
      *  any of that, said in the bar above the tabs with Open… there */
     void openShowAtStart(const QString &file);
     class QLabel *m_viewNoticeText = nullptr;
+    /** noticeDifferingDefinitions() has a line to say, back in Design */
+    bool m_filesNoticeOwed = false;
     class QPushButton *m_viewNoticeButton = nullptr;
     std::function<void()> m_viewNoticeAction;
     class QPushButton *m_viewNoticeButton2 = nullptr;

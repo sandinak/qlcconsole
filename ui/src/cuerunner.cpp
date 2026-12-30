@@ -82,6 +82,7 @@
 #include "padrun.h"
 #include "controllerjobs.h"
 #include "cuerunner.h"
+#include "cutlabel.h"
 #include "crewcalls.h"
 #include "readycheckpanel.h"
 #include "controlsurfaceswindow.h"
@@ -334,7 +335,10 @@ void CueRunner::setMessageShown(QWidget *w, bool on)
         return;
     w->setProperty("wanted", on);
     if (!on)
+    {
         w->setProperty("folded", false);
+        w->setProperty("cut", false);
+    }
     if (w->isHidden() == on)
         w->setVisible(on);
     scheduleFitMessages();
@@ -354,11 +358,15 @@ int CueRunner::messagePriority(const QWidget *w) const
     if (w == m_goHeld)
         return 0;
     if (w->objectName() == QLatin1String("viewNotice"))
-        return w->styleSheet().contains(QLatin1String("#f5a623")) ? 1 : 3;
+        return w->styleSheet().contains(QLatin1String("#f5a623")) ? 1
+               : w->property("aboutFiles").toBool() ? 5 : 4;
+    // What STOP ALL, a Stop, a Back or a Blackout just did, and the way back.
+    if (w == m_recoverBar)
+        return 2;
     // Then the crash offer, whose buttons need their sentence.
     if (w == m_resumeBar)
-        return 2;
-    return 3;
+        return 3;
+    return 4;
 }
 
 QString CueRunner::messageText(const QWidget *w)
@@ -396,14 +404,17 @@ void CueRunner::fitMessages()
     std::stable_sort(wanted.begin(), wanted.end(), [this](const QWidget *a, const QWidget *b) {
         return messagePriority(a) < messagePriority(b);
     });
-    /* Each shown whole or not at all, by priority: never cut short, never
-       squeezed, the row's height and place the same either way. */
+    /* Each shown whole or not at all, by priority, the row's height and place
+       the same either way -- but the most urgent is always there: with no
+       room for it whole it ends in "…", its buttons whole, and all of it on
+       hover and under More (STOP ALL's line was only "+2 More"). */
     const int room = m_messages->width();
     const int gap = lay->spacing();
     int total = 0;
     for (QWidget *w : std::as_const(wanted))
         total += w->sizeHint().width() + (total > 0 ? gap : 0);
     QSet<QWidget *> shown;
+    QWidget *cut = nullptr;
     if (total <= room)
         shown = QSet<QWidget *>(wanted.begin(), wanted.end());
     else
@@ -415,7 +426,16 @@ void CueRunner::fitMessages()
             const int need = w->sizeHint().width() + (used > 0 ? gap : 0);
             // Strictly by priority: one that does not fit folds all after it.
             if (used + need > left)
+            {
+                // Its buttons and a few words of it, or it says nothing.
+                if (shown.isEmpty()
+                    && left >= w->minimumSizeHint().width() + 24 * m_messagesMore->fontMetrics().averageCharWidth())
+                {
+                    cut = w;
+                    shown << w;
+                }
                 break;
+            }
             shown << w;
             used += need;
         }
@@ -427,6 +447,7 @@ void CueRunner::fitMessages()
         const bool want = w->property("wanted").toBool();
         const bool on = shown.contains(w);
         w->setProperty("folded", want && !on);
+        w->setProperty("cut", w == cut);
         if (w->isHidden() == on)
             w->setVisible(on);
         if (want && !on)
@@ -435,16 +456,18 @@ void CueRunner::fitMessages()
             foldedText << messageText(w);
         }
     }
-    m_messagesMore->setText(tr("+%1 More").arg(folded.size()));
+    if (cut != nullptr)
+        foldedText.prepend(messageText(cut));
+    m_messagesMore->setText(folded.isEmpty() ? tr("More…") : tr("+%1 More").arg(folded.size()));
     m_messagesMore->setProperty("folded", folded);
     m_messagesMore->setToolTip(foldedText.join(QLatin1Char('\n')));
-    m_messagesMore->setVisible(!folded.isEmpty());
+    m_messagesMore->setVisible(!folded.isEmpty() || cut != nullptr);
     m_messagesQuiet->setVisible(wanted.isEmpty());
     m_fittingMessages = false;
     // The open panel follows: what is folded now, where the list is now.
     if (!m_morePanel.isNull() && m_morePanel->isVisible())
     {
-        if (folded.isEmpty())
+        if (folded.isEmpty() && cut == nullptr)
             closeMorePanel();
         else
             fillMorePanel();
@@ -524,9 +547,10 @@ void CueRunner::fillMorePanel()
     v->setContentsMargins(0, 0, 0, 0);
     v->setSpacing(8);
     // In the row's order of importance: a controller unplugged first, then the crash offer, the rest.
+    // The one cut short on the row is here whole, first.
     QList<QWidget *> folded;
     for (QWidget *w : m_messages->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
-        if (w->property("folded").toBool())
+        if (w->property("folded").toBool() || w->property("cut").toBool())
             folded << w;
     std::stable_sort(folded.begin(), folded.end(), [this](const QWidget *a, const QWidget *b) {
         return messagePriority(a) < messagePriority(b);
@@ -943,7 +967,11 @@ public:
     enum RowState { Plain, OnStage, Standby };
     static RowState rowState(const QModelIndex &index)
     {
-        const QString st = index.sibling(index.row(), ColState).data().toString();
+        return rowStateOf(index.sibling(index.row(), ColState).data().toString());
+    }
+    /** What a State cell's words make of its row */
+    static RowState rowStateOf(const QString &st)
+    {
         if (st.startsWith(QStringLiteral("\u25b6")))       // ▶
             return OnStage;
         if (st.startsWith(QStringLiteral("\u25b7")) || st == CueRunner::tr("NEXT"))   // ▷ STANDBY
@@ -1222,13 +1250,20 @@ void CueRunner::makeTree()
     {
         m_tree->setItemDelegate(new CueStateDelegate(m_tree, [this]() { return m_doc->mode() == Doc::Operate; }));
         m_tree->installEventFilter(this);
-        m_tree->viewport()->installEventFilter(this);
-        connect(m_tree->header(), &QHeaderView::sectionResized, this, [this]() {
-            m_columnsDragged = m_columnsDragged || QGuiApplication::mouseButtons().testFlag(Qt::LeftButton);
-        });
         connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &CueRunner::refreshLoadButton);
         connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshLoadButton, Qt::UniqueConnection);
+        // Into the show: the cue the first GO plays is on the screen.
+        connect(m_doc, &Doc::modeChanged, m_tree, [this]() {
+            m_showStandby = m_doc->mode() == Doc::Operate;
+        });
     }
+    // Its columns fitted as it is sized, on the Virtual Console too, until a hand sizes one.
+    m_tree->viewport()->installEventFilter(this);
+    connect(m_tree->header(), &QHeaderView::sectionResized, this, [this]() {
+        // A hand on the heads, not on the widget's corner or the window's.
+        m_columnsDragged = m_columnsDragged || (QGuiApplication::mouseButtons().testFlag(Qt::LeftButton)
+                                                && m_tree->header()->viewport()->underMouse());
+    });
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) {
         /* UX review M1: in Operate a double-click (a double-tap, a nervous
            second click) only puts the cue on STANDBY, as Enter does -- the
@@ -1364,32 +1399,42 @@ void CueRunner::elideNextHazards()
                                ? m_nextHazards->fontMetrics().elidedText(whole, Qt::ElideRight, room) : whole);
 }
 
+/* The name is what an operator reads: it gets the room its longest name in
+   view asks for before the columns beside it get theirs. */
 void CueRunner::fitColumns()
 {
-    if (m_tree == nullptr || m_size != Full || m_columnsDragged)
+    if (m_tree == nullptr || m_columnsDragged)
         return;
     QHeaderView *h = m_tree->header();
     const QAbstractItemView *rows = m_tree;     // QTreeView hides sizeHintForColumn()
     const QList<int> spare { ColNote, ColTiming, ColCue };
-    int fixed = 0;
-    QHash<int, int> usual;
+    int others = 0;
+    QHash<int, int> width;
     for (int c = 0; c < h->count(); ++c)
         if (c != ColName && !h->isSectionHidden(c))
         {
-            usual.insert(c, spare.contains(c) ? h->defaultSectionSize() : h->sectionSize(c));
-            fixed += usual.value(c);
+            width.insert(c, spare.contains(c) ? h->defaultSectionSize() : h->sectionSize(c));
+            others += width.value(c);
         }
-    // Its longest name in view, up to half the list.
-    int missing = qMin(rows->sizeHintForColumn(ColName), m_tree->viewport()->width() / 2)
-                  - (m_tree->viewport()->width() - fixed);
+    const int room = m_tree->viewport()->width();
+    const int longest = rows->sizeHintForColumn(ColName);
+    auto giveTo = [&](int c, int name, int least) {
+        const int give = qBound(0, name - (room - others), qMax(0, width.value(c) - least));
+        width[c] -= give;
+        others -= give;
+    };
+    // First the room their own words leave empty.
     for (int c : spare)
-    {
-        const int least = qMin(usual.value(c), qMax(h->sectionSizeHint(c), rows->sizeHintForColumn(c)));
-        const int give = qBound(0, missing, usual.value(c) - least);
-        missing -= give;
-        if (h->sectionSize(c) != usual.value(c) - give)
-            h->resizeSection(c, usual.value(c) - give);
-    }
+        if (!h->isSectionHidden(c))
+            giveTo(c, longest, qMax(h->sectionSizeHint(c), rows->sizeHintForColumn(c)));
+    // Then the note's words, and the timing's, down to their heads (whole on
+    // hover), for a name of up to half the list. Whom to call is never cut.
+    for (int c : { int(ColNote), int(ColTiming) })
+        if (!h->isSectionHidden(c))
+            giveTo(c, qMin(longest, room / 2), h->sectionSizeHint(c));
+    for (int c : spare)
+        if (!h->isSectionHidden(c) && h->sectionSize(c) != width.value(c))
+            h->resizeSection(c, width.value(c));
 }
 
 /* What the next cue does with the show's hazards, under its name, before
@@ -1751,11 +1796,7 @@ void CueRunner::buildFullLayout()
     // Quiet: the row says so, dimly, so it reads as a place, not a gap.
     m_messagesQuiet = new QLabel(tr("No messages"), m_messages);
     m_messagesQuiet->setObjectName(QStringLiteral("crMessagesQuiet"));
-    {
-        QPalette dim = m_messagesQuiet->palette();
-        dim.setColor(QPalette::WindowText, dim.color(QPalette::Disabled, QPalette::WindowText));
-        m_messagesQuiet->setPalette(dim);
-    }
+    AppUtil::setThemedText(m_messagesQuiet);
     m_messagesQuiet->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_messagesQuiet->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     msg->addWidget(m_messagesQuiet, 1);
@@ -1764,7 +1805,7 @@ void CueRunner::buildFullLayout()
        message row: whose GO was taken and that the second was held,
        in the words the footer, the phone page and the pad say. Gone once
        ShowControl::heldNotice() is. */
-    m_goHeld = new QLabel(this);
+    m_goHeld = new CutLabel(this);
     m_goHeld->setObjectName(QStringLiteral("crGoHeld"));
     m_goHeld->setFont(hf);
     m_goHeld->setWordWrap(true);
@@ -1790,7 +1831,7 @@ void CueRunner::buildFullLayout()
                                                   "border-radius: 6px; }"));
         QHBoxLayout *rh = new QHBoxLayout(m_resumeBar);
         rh->setContentsMargins(10, 6, 10, 6);
-        m_resumeText = new QLabel(m_resumeBar);
+        m_resumeText = new CutLabel(m_resumeBar);
         m_resumeText->setObjectName(QStringLiteral("crResumeText"));
         m_resumeText->setFont(hf);
         m_resumeText->setWordWrap(true);
@@ -1832,7 +1873,7 @@ void CueRunner::buildFullLayout()
         m_recoverBar->setProperty("helpTopic", QStringLiteral("show-control.md#the-way-back"));
         QHBoxLayout *rh = new QHBoxLayout(m_recoverBar);
         rh->setContentsMargins(10, 4, 10, 4);
-        m_recoverText = new QLabel(m_recoverBar);
+        m_recoverText = new CutLabel(m_recoverBar);
         m_recoverText->setObjectName(QStringLiteral("crRecoverText"));
         m_recoverText->setFont(hf);
         rh->addWidget(m_recoverText, 1);
@@ -2167,7 +2208,7 @@ void CueRunner::buildFullLayout()
         m_focusArmed->setObjectName(QStringLiteral("crFocusArmed"));
         QHBoxLayout *fh = new QHBoxLayout(m_focusArmed);
         fh->setContentsMargins(0, 0, 0, 0);
-        m_focusArmedLabel = new QLabel(m_focusArmed);
+        m_focusArmedLabel = new CutLabel(m_focusArmed);
         m_focusArmedLabel->setObjectName(QStringLiteral("crFocusArmedText"));
         m_focusArmedLabel->setFont(hf);
         m_focusArmedLabel->setStyleSheet(QStringLiteral("color: #d08a1c;"));
@@ -2235,7 +2276,7 @@ void CueRunner::buildFullLayout()
     /* Under what GO plays, the pad's hit buttons (armed, RT held) with the
        hit each one plays -- PadRun's words, as the footer's Pad chip and the
        phone page say it. Nothing while no button has a hit (UX-23). */
-    m_padHit = new QLabel(this);
+    m_padHit = new CutLabel(this);
     m_padHit->setObjectName(QStringLiteral("crPadHit"));
     m_padHit->setFont(hf);
     m_padHit->hide();
@@ -2280,12 +2321,14 @@ void CueRunner::buildFullLayout()
     m_messages->setFixedHeight(qMax(qMax(QFontMetrics(hf).lineSpacing() + 16,
                                          m_resumeLoad->sizeHint().height() + 16),
                                     2 * QFontMetrics(font()).lineSpacing() + 10));
-    /* One line each, asking its whole width (fitMessages() shows only
-       what fits whole); never what widens the Run tab. */
-    for (QLabel *l : { m_goHeld, m_resumeText, m_focusArmedLabel, m_padHit })
+    /* One line each, asking its whole width (fitMessages() cuts only the
+       most urgent, where it alone is too long); never what widens the Run
+       tab. */
+    for (QLabel *l : { m_goHeld, m_resumeText, m_recoverText, m_focusArmedLabel, m_padHit })
     {
         l->setWordWrap(false);
         l->setMinimumWidth(1);
+        l->setProperty("layoutSanityElides", true);
     }
     scheduleFitMessages();
 
@@ -2502,7 +2545,7 @@ void CueRunner::buildPanelLayout()
     if (compact)
     {
         QPalette dim = m_info->palette();
-        dim.setColor(QPalette::WindowText, dim.color(QPalette::Disabled, QPalette::WindowText));
+        dim.setColor(QPalette::WindowText, AppUtil::quietTextColor(dim));
         for (int i = 0; i < kMaxUpcoming; ++i)
         {
             QLabel *l = new CueRunnerLabel(m_info);
@@ -3338,12 +3381,15 @@ void CueRunner::loadRow(const QString &cue)
 bool CueRunner::loadPicked()
 {
     const QString typed = m_loadCue != nullptr ? m_loadCue->text().trimmed() : QString();
+    // What it puts on standby is brought into view, with what comes after it.
+    m_showStandby = !typed.isEmpty() || !pickedRowCue().isEmpty();
     if (!typed.isEmpty())
     {
         Chaser *ch = chaser();
         int step = -1, sub = -1;
         if (ch == nullptr || !ch->findCueOrSubCue(typed, &step, &sub))
         {
+            m_showStandby = false;
             m_loadCue->clear();
             sayLoad(tr("No cue %1").arg(typed));
             // Back to the list: its keys (and the Control Map's) work again.
@@ -3496,7 +3542,10 @@ bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
             if (w->property("wanted").toBool() != on)
                 w->setProperty("wanted", on);   // schedules the fit (below)
             if (!on)
+            {
                 w->setProperty("folded", false);
+                w->setProperty("cut", false);
+            }
             scheduleFitMessages();
         }
         else if (ev->type() == QEvent::DynamicPropertyChange || ev->type() == QEvent::LayoutRequest)
@@ -3709,6 +3758,11 @@ void CueRunner::rebuildTree()
         item->setText(ColName, name);
         item->setText(ColTiming, timing);
         item->setText(ColNote, note);
+        // These two give way to the name (fitColumns()): whole on hover.
+        if (!timing.isEmpty())
+            item->setToolTip(ColTiming, timing);
+        if (!note.isEmpty())
+            item->setToolTip(ColNote, note);
     };
 
     const CueList *list = st->cueList(lid);
@@ -4049,13 +4103,15 @@ void CueRunner::updateStates()
     // Rows: done, ▶ running, ▷ STANDBY, NEXT, SUB NEXT.
     if (m_tree != nullptr)
     {
-        const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
+        const QBrush grey = AppUtil::quietTextColor(palette());     // played, not switched off
         const QBrush normal = palette().brush(QPalette::Text);
         const QColor background = m_tree->palette().color(QPalette::Base);
         const QColor alternate = m_tree->palette().color(QPalette::AlternateBase);
         QTreeWidgetItem *active = nullptr;
+        QTreeWidgetItem *next = nullptr;
         const bool callsHidden = !callsShown();
         bool callsMoved = false;
+        bool rowsMoved = false;     // another row is on stage, or next
         if (m_tree->isColumnHidden(ColCalls) != callsHidden)
             m_tree->setColumnHidden(ColCalls, callsHidden);
         for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
@@ -4087,12 +4143,21 @@ void CueRunner::updateStates()
             if (sub >= 0 && step == standby && loaded && sub == loadedSub)
                 state = tr("▷ STANDBY");
             if (item->text(ColState) != state)
+            {
+                /* The row's band and outline come from this word, in every
+                   cell of it: setText() repaints this one only, and the cue
+                   that had just gone up looked like the next one. */
+                const CueStateDelegate::RowState was = CueStateDelegate::rowStateOf(item->text(ColState));
                 item->setText(ColState, state);
+                rowsMoved = rowsMoved || CueStateDelegate::rowStateOf(state) != was;
+            }
             // The row the list follows: what plays (its sub-cue's row when
             // it has one). A click that only loads STANDBY leaves the list
             // where it is: it must not move under the mouse.
             if (state.startsWith(QStringLiteral("▶")))
                 active = item;
+            else if (CueStateDelegate::rowStateOf(state) == CueStateDelegate::Standby)
+                next = item;
             QFont f = item->font(ColName);
             const bool bold = !state.isEmpty();
             if (f.bold() != bold)
@@ -4129,6 +4194,8 @@ void CueRunner::updateStates()
                     item->setForeground(ColCalls, done ? grey : normal);
             }
         }
+        if (rowsMoved)
+            m_tree->viewport()->update();
         if (callsMoved)     // it takes its room from the names
             QTimer::singleShot(0, this, &CueRunner::fitColumns);
         // Follow it when it changes (the list's rule, CueListFollow), never on
@@ -4138,6 +4205,15 @@ void CueRunner::updateStates()
         {
             m_followKey = key;
             m_scrollFollow->follow(active);
+        }
+        /* Asked for (a cue loaded by its number, Operate starting): what GO
+           plays, with two rows after it, where the list stood elsewhere. */
+        if (m_showStandby && next != nullptr)
+        {
+            m_showStandby = false;
+            const QRect r = m_tree->visualItemRect(next);
+            if (!r.isValid() || r.top() < 0 || r.bottom() + 2 * r.height() > m_tree->viewport()->height())
+                m_scrollFollow->follow(next);
         }
     }
 
@@ -4436,7 +4512,7 @@ void CueRunner::tint(QLabel *label, quint32 cueId, bool dim)
     // colour, made readable on what the label sits on.
     const QWidget *under = label->parentWidget() != nullptr ? label->parentWidget() : this;
     const QPalette base = under->palette();
-    QColor c = base.color(dim ? QPalette::Disabled : QPalette::Active, QPalette::WindowText);
+    QColor c = dim ? AppUtil::quietTextColor(base) : base.color(QPalette::Active, QPalette::WindowText);
     const QString hex = cueId == invalidId() ? QString() : m_doc->showTree()->cueColour(cueId);
     if (!hex.isEmpty())
         c = readableOn(QColor(hex), base.color(QPalette::Window));

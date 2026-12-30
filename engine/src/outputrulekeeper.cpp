@@ -201,6 +201,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
             killHazards();
         m_hazardsSkipped.clear();
         m_hazardSkippedBurst.clear();
+        m_hazardSkippedSaid.clear();
         m_sentToday->clear();
         Function::clearAutoSources();
         startSession();
@@ -262,6 +263,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         {
             m_hazardsSkipped.clear();
             m_hazardSkippedBurst.clear();
+            m_hazardSkippedSaid.clear();
             emitMachineryChanged();
         }
         // SAFE in Design: the footer's chip and the Run tab's rows say so.
@@ -1446,6 +1448,7 @@ void OutputRuleKeeper::holdStageMachinery()
     {
         m_hazardsSkipped.clear();
         m_hazardSkippedBurst.clear();
+        m_hazardSkippedSaid.clear();
         emitHazardsChanged();
         if (machines.isEmpty())
             emitMachineryChanged();
@@ -6842,6 +6845,9 @@ void OutputRuleKeeper::noteUnrunStep(quint32 chaserId)
         return;
     m_hazardsSkipped = skipped;
     m_hazardSkippedBurst = why;
+    m_hazardSkippedSaid.clear();
+    for (quint32 id : std::as_const(skipped))
+        m_hazardSkippedSaid.insert(id, skippedWhyText(2, c->stepCue(c->currentStepIndex())));
     for (quint32 id : std::as_const(skipped))
     {
         logHazard(tr("%1 held: not fired from Run").arg(hazards.value(id).name));
@@ -6977,6 +6983,7 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
     QSet<quint32> granting;
     QList<quint32> skipped;
     QHash<quint32, int> skippedWhy;
+    QHash<quint32, QString> said;
     for (auto it = reach.constBegin(); it != reach.constEnd(); ++it)
     {
         Chaser *c = qobject_cast<Chaser *>(m_doc->function(it.key()));
@@ -7065,7 +7072,15 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
                     && !r.decided)
                 {
                     skipped << id;
-                    skippedWhy.insert(id, !run ? 2 : h.burst ? (allHeld && !letGoSince ? 3 : 0) : allArmed ? 4 : 1);
+                    const int why = !run ? 2 : h.burst ? (allHeld && !letGoSince ? 3 : 0) : allArmed ? 4 : 1;
+                    skippedWhy.insert(id, why);
+                    // Whose part was missing as the cue was reached: they may hold a moment later.
+                    QList<quint32> missing;
+                    for (int i = 0; i < kHolds; ++i)
+                        if ((h.holds & (1u << i))
+                            && (why == 3 || (why == 1 ? !r.armed[i] : !r.held[i] || r.letGo[i] != letGoNow[i])))
+                            missing << spotterOfHold(i);
+                    said.insert(id, skippedWhyText(why, c->stepCue(r.step), missing));
                 }
                 continue;
             }
@@ -7194,10 +7209,30 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
         m_hazardSkippedBurst = skippedWhy;
         emitMachineryChanged();
     }
+    if (stepped != Function::invalidId())
+        m_hazardSkippedSaid = said;
     logHazardOutputs(tr("cue reached"), true);
     // The next cue's call, now that this step is in.
     updateHazardCall();
     emitHazardsChanged();
+}
+
+QString OutputRuleKeeper::skippedWhyText(int why, const QString &cue, const QList<quint32> &missing) const
+{
+    const QString lead = cue.isEmpty() ? tr("Didn't fire in this cue") : tr("Didn't fire in cue %1").arg(cue);
+    if (why == 2)
+        return tr("%1: a GO on Run fires it").arg(lead);
+    const QString who = spotterNames(missing);
+    QString what;
+    if (missing.isEmpty() || (missing.size() == 1 && missing.first() == kNoSpotter))
+        what = why == 1 ? tr("nobody had armed it") : tr("nobody was holding");
+    else if (why == 1)
+        what = tr("%1 hadn't armed it").arg(who);
+    else if (why == 3)
+        what = tr("%1 pressed before the call").arg(who);
+    else
+        what = missing.size() == 1 ? tr("%1 wasn't holding").arg(who) : tr("%1 weren't holding").arg(who);
+    return tr("%1: %2").arg(lead, what);
 }
 
 QString OutputRuleKeeper::hazardSkippedText() const

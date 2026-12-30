@@ -1199,6 +1199,11 @@ public:
     /** "CO2 jet skipped — not held", "Hazer skipped — not armed", two or
      *  more joined; empty when none was. For the footer. */
     QString hazardSkippedText() const;
+    /** What the last GO left out, for the hazard's own row: "Didn't fire in
+     *  cue 3.0.1: Dana wasn't holding" -- as it stood when the cue was
+     *  reached, whatever they do since. Until the next GO; empty for one that
+     *  wasn't skipped. Main thread. */
+    QString hazardSkippedWhy(quint32 fixtureId) const { return m_hazardSkippedSaid.value(fixtureId); }
 
     enum HazardState { NoHazards, HazardsDisarmed, HazardsArmed, HazardsHeld };
     /** What the footer chip says: none in the show, SAFE, ARMED (some
@@ -1407,6 +1412,9 @@ private:
      *  each step was reached with (main thread); @p stepped: the list whose
      *  step this is for, whose skips the footer says. */
     void grantHazards(quint32 stepped);
+    /** hazardSkippedWhy(): why one is left out (m_hazardSkippedBurst's
+     *  numbers) of cue @p cue, and the spotters it waited for. */
+    QString skippedWhyText(int why, const QString &cue, const QList<quint32> &missing = QList<quint32>()) const;
     /** Step @p step's fade in, as the chaser plays it (ms) */
     uint stepFadeMs(const class Chaser *c, int step) const;
     /** What step @p step of list @p chaserId sets the hazards to */
@@ -1965,6 +1973,8 @@ private:
     /** Why each was skipped: 0 not held, 1 not armed, 2 not from Run,
      *  3 held, but not pressed after its standby call */
     QHash<quint32, int> m_hazardSkippedBurst;
+    /** hazardSkippedWhy() of each */
+    QHash<quint32, QString> m_hazardSkippedSaid;
     QStringList m_hazardLog;
     QHash<quint32, qint64> m_handSaidAt;
 };

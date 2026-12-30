@@ -114,6 +114,16 @@ private slots:
     /** A rebuilt list (its rows deleted, new ones made) never centres on the
      *  gone row, even when a new row takes its memory (Windows crashed). */
     void aRebuiltListForgetsTheRowItFollowed();
+    /** The band of the cue on stage and the outline of the next one are on
+     *  the screen in every cell of their row, straight after a GO and a Back:
+     *  the window's own pixels, nothing repainted for the look. */
+    void thePlayingRowIsPaintedWhole();
+    /** A long name takes the room of the Note and Timing columns, on the Run
+     *  tab and on the Virtual Console. */
+    void theNameColumnComesFirst();
+    /** A cue loaded by its number, and the first cue as Operate starts, are
+     *  brought into view with the cues after them. */
+    void theNextCueIsBroughtIntoView();
     /** LOAD next / previous follow tonight's running order and pass over
      *  the songs left out. */
     void loadNextAndPreviousFollowTheRunningOrder();

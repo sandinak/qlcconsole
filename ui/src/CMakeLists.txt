@@ -333,6 +333,7 @@ add_library(${module_name}
     importsheet.cpp importsheet.h
     showconverter.cpp showconverter.h
     cuerunner.cpp cuerunner.h
+    cutlabel.h
     listrehearse.cpp listrehearse.h
     hazardviz.cpp hazardviz.h
     hazardpanel.cpp hazardpanel.h

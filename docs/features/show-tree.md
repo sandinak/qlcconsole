@@ -4515,13 +4515,13 @@ changing the show is the Show Tree's job; on the Run tab you only play it,
 so a stray click can't edit a cue in the middle of a scene. The **Cue
 Runner** Virtual Console widget is the same runner on a VC page.
 
-![The Run tab in Operate: the cue on STANDBY, what it changes, and GO, Back and Stop](../images/run-tab-standby.png)
+![The Run tab in Operate: the cue on stage, the next one, and GO, Back and Stop List](../images/run-tab-standby.png)
 
-1. The cue on **▷ STANDBY**: what the next GO plays.
-2. What that cue changes on stage.
+1. **ON STAGE**: the cue that plays. Its row in the list is green too.
+2. **NEXT**: what the next GO plays, and what it changes on stage.
 3. **GO**.
 4. **Back**.
-5. **Stop**.
+5. **Stop List**.
 6. **LIVE**: the show is in Operate.
 
 At a glance:
@@ -4647,29 +4647,33 @@ In more detail:
   where they are when a message comes or goes, even one that appears just
   as you click. While the Run tab is showing, the notice line that is
   otherwise above the tabs (the Operate offer, a controller unplugged)
-  shows in this row too. Every message is shown whole, never cut short.
+  shows in this row too.
   When there are more than the row holds, the most important are shown
-  first: a GO held, then a controller unplugged, then the crash offer,
-  then the rest; once one does not fit, all after it fold. The others fold into a **+N More** button at the row's left
+  first: a GO held, then a controller unplugged, then what **STOP ALL** or a
+  stop left with the way back, then the crash offer, then the rest; once one
+  does not fit, all after it fold. A message is shown whole or folded; only
+  the most important, where it alone is wider than the row, ends in *…* with
+  its buttons whole. The others fold into a **+N More** button at the row's left
   end; hover it to read them, or click it: a panel opens over the cue
   list with each folded message whole and its own buttons (**Load as
   Standby**, **Dismiss**), which do exactly what the row's would. It never
   covers GO, the other transport buttons or the group masters, and GO
   still works while it is open; nothing on the Run tab moves. Close it
   with its **×**, Esc, **+N More** again, or by using one of its buttons. With nothing to say the row reads
-  *No messages*, dimly. A hazard's standby call keeps its room in the hazards column, and in a
+  *No messages*, dimly. What the show's fixture files say waits for Design. A hazard's standby call keeps its room in the hazards column, and in a
   show with hits the hit strip under GO keeps its room too. The header's
   buttons that come and go (the timecode, **Pad**, **Edit Live**) sit at
   its left, next to the name, so the list box, **Phone GO** and **LIVE /
   DESIGN** stay put.
 - **The column at the right,** under **STOP ALL** and **Blackout**, is what
   you watch, not what you press to run a cue. From the top:
-  - **Lock Out Hazards**, **Dry or Live** (switch a hazard to a dry run or to
-    fire for real, for the moment; **DRY** stands before the badge of one on
+  - **Lock Out Hazards**, **Dry or Live** (says which each hazard is now, and
+    switches it for the moment; **DRY** stands before the badge of one on
     a dry run), and **Set Up** (**Spotters…** and **Hazard Buttons…**).
   - **Hazards:** a row for each, its state on a badge: **SAFE**,
     **WAITING** (one spotter of two has armed), **ARMED**, **STANDBY**,
-    **READY**, **ACTIVE**, **CUT**, **REFUSED**, **LOCKED OUT**, or **NO
+    **READY**, **ACTIVE**, **CUT**, **REFUSED**, **SKIPPED** (the last GO
+    left it out: the row says why), **LOCKED OUT**, or **NO
     SPOTTER** when it can never fire.
     Beside the badge, *Sent 7:02 PM* is when it was last sent today (only
     the time, or a **✓**, where there is less room); hover it for the

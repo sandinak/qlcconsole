@@ -551,12 +551,23 @@ void HazardArming_Test::aCueReachedUnheldSkipsTheBurst()
     QCOMPARE(at("CO2 jet"), 0);
     QVERIFY(k->hazardsSkipped().contains(named("CO2 jet")->id()));
     QCOMPARE(k->hazardSkippedText(), QStringLiteral("CO2 jet skipped — not held · Hazer skipped — not armed"));
+    // Each for its own row: the cue, and whose part was missing.
+    const Chaser *list = qobject_cast<const Chaser *>(m_doc->function(m_doc->showControl()->mainCueList()));
+    QVERIFY(list != nullptr);
+    const QString cue = list->stepCue(const_cast<Chaser *>(list)->currentStepIndex());
+    QCOMPARE(k->hazardSkippedWhy(named("CO2 jet")->id()),
+             QStringLiteral("Didn't fire in cue %1: Board operator wasn't holding").arg(cue));
+    QCOMPARE(k->hazardSkippedWhy(named("Hazer")->id()),
+             QStringLiteral("Didn't fire in cue %1: Board operator hadn't armed it").arg(cue));
     QVERIFY(k->hazardChipText().contains(QStringLiteral("CO2 jet skipped — not held")));
     // The hold comes late: the jet never fires late.
     QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
     tick(5);
     QTest::qWait(150);
     tick(5);
+    // What it says of that cue stands.
+    QCOMPARE(k->hazardSkippedWhy(named("CO2 jet")->id()),
+             QStringLiteral("Didn't fire in cue %1: Board operator wasn't holding").arg(cue));
     QCOMPARE(at("CO2 jet"), 0);
     QVERIFY(!k->hazardLive(named("CO2 jet")->id()));
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));

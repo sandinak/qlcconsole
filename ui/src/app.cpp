@@ -91,6 +91,7 @@
 #include "unsavedchangesdialog.h"
 #include "changejournal.h"
 #include "cuerunner.h"
+#include "cutlabel.h"
 #include "showtreeview.h"
 #include <optional>
 #include "blindstyle.h"
@@ -774,7 +775,7 @@ void App::init()
         notice->setFrameShape(QFrame::StyledPanel);
         QHBoxLayout *row = new QHBoxLayout(notice);
         row->setContentsMargins(8, 2, 4, 2);
-        m_viewNoticeText = new QLabel(notice);
+        m_viewNoticeText = new CutLabel(notice);     // on the Run tab it may be cut to fit
         m_viewNoticeText->setObjectName(QStringLiteral("viewNoticeText"));
         m_viewNoticeText->setWordWrap(true);
         row->addWidget(m_viewNoticeText, 1);
@@ -1973,6 +1974,7 @@ void App::clearDocument()
     hideViewNotice();
     if (m_inputNotices != nullptr)
         m_inputNotices->reset();
+    m_filesNoticeOwed = false;
     m_customTabs.clear();
     m_putAwayCustom = PutAwayCustom();
     ShowFeatures::instance()->restoreDefaults(nullptr);
@@ -2038,6 +2040,7 @@ void App::initDoc()
     // Loaded, dismissed, or a GO took it away: its notice goes with it.
     connect(m_cueResume, &CueResume::offerChanged, this, &App::dropResumeNotice);
     connect(m_doc, &Doc::modeChanged, this, &App::dropResumeNotice);
+    connect(m_doc, &Doc::modeChanged, this, &App::putAwayFilesNotice);
     // Computer keys bound in the Control Map (watching only while one is).
     new KeyTriggers(m_doc, this);
 #ifdef QLC_AI_ASSIST
@@ -3350,6 +3353,7 @@ void App::dropResumeNotice()
     m_resumeNotice.clear();
     if (still)
         hideViewNotice();
+    putAwayFilesNotice();           // the line this one took the place of
 }
 
 AppSettings *App::openSettings(const QString &page, QWidget *parent)
@@ -8853,6 +8857,7 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
     m_viewNotice->setStyleSheet(QString());     // showInputDeviceNotice() may have tinted it
     m_viewNotice->setProperty("staysOnClick", false);
     m_viewNotice->setProperty("backToCustom", false);
+    m_viewNotice->setProperty("aboutFiles", false);
     MessageLog::instance()->add(text, false);
     setNoticeProblem(0);        // a warning it takes the place of is the footer's to count
     m_viewNoticeText->setText(text);
@@ -8890,8 +8895,9 @@ void App::keepViewNoticeRoom()
     {
         // After venue focus (the row's left end), before the GO-held line.
         m_viewNotice->setProperty("runRowGuest", true);
-        // One line there, asking its whole width: shown whole or folded, never cut.
+        // One line there, asking its whole width: shown whole, folded, or cut when it is all there is.
         m_viewNoticeText->setWordWrap(false);
+        m_viewNoticeText->setProperty("layoutSanityElides", true);
         m_viewNoticeText->setMinimumWidth(1);
         QWidget *focus = row->findChild<QWidget *>(QStringLiteral("crFocusArmed"), Qt::FindDirectChildrenOnly);
         const int at = focus != nullptr ? there->indexOf(focus) + 1 : 0;
@@ -8901,6 +8907,7 @@ void App::keepViewNoticeRoom()
     {
         m_viewNotice->setProperty("runRowGuest", false);
         m_viewNoticeText->setWordWrap(true);
+        m_viewNoticeText->setProperty("layoutSanityElides", false);
         m_viewNoticeText->setMinimumWidth(0);
         home->insertWidget(0, m_viewNotice);
     }
@@ -9036,8 +9043,16 @@ void App::settleOpenedShow()
 
 bool App::noticeDifferingDefinitions()
 {
+    m_filesNoticeOwed = false;
     if (m_doc == nullptr || m_doc->showEmbedding() == nullptr)
         return false;
+    /* What a fixture's file says is Design's to sort out: the running show's
+       line has STOP ALL's way back and an unplugged board to say. */
+    if (m_doc->mode() == Doc::Operate)
+    {
+        m_filesNoticeOwed = true;
+        return false;
+    }
     ShowEmbedding *e = m_doc->showEmbedding();
     QStringList defs;
     int fixtures = 0;
@@ -9061,7 +9076,29 @@ bool App::noticeDifferingDefinitions()
         ShowDifferencesDialog dlg(m_doc, this);
         dlg.exec();
     });
+    m_viewNotice->setProperty("aboutFiles", true);
     return true;
+}
+
+bool App::oweFilesNotice()
+{
+    if (m_viewNotice == nullptr || !m_viewNotice->property("aboutFiles").toBool()
+        || !m_viewNotice->property("wanted").toBool())
+        return false;
+    m_filesNoticeOwed = true;
+    return true;
+}
+
+void App::putAwayFilesNotice()
+{
+    if (m_doc->mode() == Doc::Operate)
+    {
+        if (oweFilesNotice())
+            hideViewNotice();
+    }
+    // Back in Design, unless something else is being said there by now.
+    else if (m_filesNoticeOwed && m_viewNotice != nullptr && !m_viewNotice->property("wanted").toBool())
+        noticeDifferingDefinitions();
 }
 
 QString App::blackoutKeyGuardSettingKey()

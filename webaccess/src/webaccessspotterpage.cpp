@@ -84,6 +84,7 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 #hold.standby{border-color:var(--warn);color:var(--warn)}
 #hold.ready{border-color:var(--arm)}
 #hold.down{background:var(--arm);border-color:var(--arm);color:#101214}
+#hold.late{border-color:var(--warn);color:var(--warn)}
 #hold:disabled{background:var(--card);border-style:dashed;border-color:var(--line);color:var(--dim);font-size:30px}
 #nolink{display:none;text-align:center;font-size:24px;font-weight:800;letter-spacing:.06em;color:#fff;background:var(--stop);border-radius:12px;padding:12px 8px;margin:4px 0 8px}
 #nolink.show{display:block}
@@ -159,6 +160,8 @@ function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=c
 function fit(){if(document.documentElement&&document.documentElement.style)document.documentElement.style.setProperty('--h',window.innerHeight+'px')}
 fit();window.addEventListener('resize',fit);window.addEventListener('orientationchange',fit);
 function linked(){return !!ws&&ws.readyState===1&&heard>=0&&performance.now()-heard<QUIET}
+/* Nothing is called of this spotter now. */
+function idle(){var c=st.call||'';return c===''||c==='SAFE'}
 /* The button says, in words, what a touch does now. */
 function label(){var h=$('hold'),ok=linked();
  $('nolink').className=ok?'':'show';$('dot').className=ok?'on':'';
@@ -169,6 +172,9 @@ function label(){var h=$('hold'),ok=linked();
  var off=!ok?'NO LINK':st.elsewhere?'HELD ELSEWHERE':st.nopin?'NO PIN SET':st.pin?'LOCKED':'';
  h.disabled=off!=='';
  if(off!==''){if(down)lift();h.className='';h.textContent=off}
+ /* Held with nothing called (too late for the cue that went, or it is over): it counts for nothing, and
+    down at the next call it is refused. A big yellow HOLDING said it was working. */
+ else if(down&&idle()){h.className='late';h.textContent='LET GO'}
  else if(down){h.className='down';h.textContent='HOLDING'}
  else{h.className=st.call==='STANDBY'||st.call==='HOLD'||st.call==='REFUSED'?'standby':st.call==='READY'?'ready':'';h.textContent='HOLD'}
  $('change').disabled=down||st.call==='GO'||st.call==='ON';
@@ -228,9 +234,10 @@ function draw(){
  lk.className=st.pin&&!st.nopin?(inl?'inline':'show'):'';
  if(picking){var n=$('names');clear(n);
   $('scan').style.display=st.phones?'':'none';$('which').style.display=st.phones?'none':'';
-  $('scan').textContent=st.nopin?'This show has no PIN, so no phone can hold. The console must set one (Settings \u25b8 Operate & PIN).':badPair?'This QR is not valid for this show now. Ask the console for your QR again.':'Scan your QR code to pair this phone: the console shows one for each spotter (Show Settings, Hazards tab).';
+  $('scan').textContent=st.nopin?'This show has no PIN, so no phone can hold. The console must set one (Settings \u25b8 Operate & PIN).':badPair?'This QR is not valid for this show now. Ask the console for your QR again.':'Scan your QR code to pair this phone: the console shows one for each spotter (Settings \u25b8 Hazards).';
   (st.spotters||[]).forEach(function(s){var b=el('button','',s);b.onclick=function(){save('spotter',s);send('QLC+SPOT|pick|'+s)};n.appendChild(b)});
-  if(!(st.spotters||[]).length)n.appendChild(el('p','','No spotters in this show yet: the console names them and gives each hazard its spotters (Settings \u25b8 Hazards \u25b8 Edit\u2026).'));
+  /* With the phones on the console keeps the names back, so none here says nothing about the show. */
+  if(!st.phones&&!(st.spotters||[]).length)n.appendChild(el('p','','No spotters in this show yet: the console names them and gives each hazard its spotters (Settings \u25b8 Hazards \u25b8 Edit\u2026).'));
   label();return}
  var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c==='GO'||c==='ON'?'ACTIVE':c==='HOLD'?'PRESS HOLD':c;$('say').textContent=st.say||'';
  /* Dry or Live: steady, for as long as it is so. */
@@ -248,6 +255,7 @@ function draw(){
  else if(st.elsewhere)hint='Held on another phone: only that phone can hold this spotter.';
  else if(st.release)hint='Let go: lift your finger, then press again.';
  else if(down&&!st.held)hint='Not held: the console did not take it.';
+ else if(down&&idle())hint='Nothing is called now. Let go, and press again at the next call.';
  $('hint').textContent=hint;
  /* The console let go (a lapse, a kill, a disarm): the page lets go too,
     and only a new touch holds again. */

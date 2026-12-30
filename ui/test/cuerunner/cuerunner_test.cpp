@@ -53,6 +53,8 @@
 #include "ioplugincache.h"
 #include "iopluginstub.h"
 #include "blindstyle.h"
+#include "statecolours.h"
+#include <QScreen>
 #include "qlcfile.h"
 #include "timecodesource.h"
 #include "inputoutputmap.h"
@@ -109,6 +111,7 @@
 #include "showsettingsdialog.h"
 #include "showoperate.h"
 #include "../common/padframe.h"
+#include "apputil.h"
 
 using namespace ShowTree;
 
@@ -3731,7 +3734,7 @@ void CueRunner_Test::textColoursOnEveryLine()
     QCOMPARE(runner.textColour("now"), onRunner("#43a047"));
     QCOMPARE(runner.textColour("subnext"), onRunner("#1e88e5"));         // 2.2: its cue's
     // Done: grey, whatever its colour.
-    QCOMPARE(tree->topLevelItem(0)->foreground(2).color(), runner.palette().color(QPalette::Disabled, QPalette::Text));
+    QCOMPARE(tree->topLevelItem(0)->foreground(2).color(), AppUtil::quietTextColor(tree->palette()));
 
     // None anywhere: the theme's again.
     QVERIFY(st->setListColour(ids[0], QString()));
@@ -4414,6 +4417,155 @@ void CueRunner_Test::aRebuiltListForgetsTheRowItFollowed()
     for (void *p : ReusedRow::freed())
         ::operator delete(p);
     ReusedRow::freed().clear();
+}
+
+void CueRunner_Test::thePlayingRowIsPaintedWhole()
+{
+    // Enough cues that nothing else in the window moves between two GOs: that redrew the list, and hid it.
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show");
+    const quint32 list = st->addCueList(prod, "Song");
+    for (int i = 0; i < 8; ++i)
+        st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    st->setCurrentProduction(prod);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1280, 760);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    QTreeWidget *tree = runner.cueTree();
+    m_doc->setMode(Doc::Operate);
+    runner.refresh();
+    QTest::qWait(50);
+    /* What is on the screen now, in the empty end of each cell: grab() would
+       paint the row again and always find it right. */
+    auto band = [&](const QString &cue) {
+        QApplication::processEvents();
+        const QImage win = runner.screen()->grabWindow(runner.winId()).toImage();
+        const QColor live = StateColours::fill(StateColours::Live, tree->palette());
+        const int y = tree->visualItemRect(rowFor(tree, cue)).center().y();
+        QStringList out;
+        for (int c : { 0, 1, 2, 3 })
+        {
+            const int x = tree->columnViewportPosition(c) + tree->columnWidth(c) - 6;
+            const QPoint at = tree->viewport()->mapTo(&runner, QPoint(x, y)) * win.devicePixelRatio();
+            if (win.pixelColor(at) == live)
+                out << QString::number(c);
+        }
+        return out.join(QLatin1Char(' '));
+    };
+    const QString whole = QStringLiteral("0 1 2 3");
+    QCOMPARE(band("1"), QString());
+    for (int playing = 1; playing <= 6; ++playing)
+    {
+        runner.go();
+        settle();
+        runner.refresh();
+        QCOMPARE(runner.chaser()->currentStepIndex(), playing - 1);
+        QCOMPARE(band(QString::number(playing)), whole);
+        QCOMPARE(band(QString::number(playing + 1)), QString());
+        if (playing > 1)
+            QCOMPARE(band(QString::number(playing - 1)), QString());
+    }
+    for (int playing : { 5, 4 })
+    {
+        runner.back();
+        settle();
+        runner.refresh();
+        QCOMPARE(runner.chaser()->currentStepIndex(), playing - 1);
+        QCOMPARE(band(QString::number(playing)), whole);
+        QCOMPARE(band(QString::number(playing + 1)), QString());
+    }
+}
+
+void CueRunner_Test::theNameColumnComesFirst()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Long");
+    const quint32 list = st->addCueList(prod, "Song");
+    for (int i = 0; i < 8; ++i)
+    {
+        const quint32 id = st->addCue(list, i - 1, QString("House to half and preshow %1").arg(i + 1));
+        Cue c = *st->cue(id);
+        c.note = "burst on the second count of eight, watch the wings";
+        c.fadeIn = 2000;
+        c.hold = 200;
+        QVERIFY(st->setCue(c));
+    }
+    st->setCurrentProduction(prod);
+    QStringList hover;
+    for (CueRunner::Size size : { CueRunner::Full, CueRunner::List })
+    {
+        CueRunner runner(m_doc, size);
+        if (size != CueRunner::Full)
+            runner.setFollow(list);
+        runner.resize(size == CueRunner::Full ? 900 : 560, 640);
+        runner.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&runner));
+        runner.refresh();
+        QTest::qWait(50);
+        QTreeWidget *tree = runner.cueTree();
+        QVERIFY(tree != nullptr);
+        const QHeaderView *h = tree->header();
+        const int longest = static_cast<QAbstractItemView *>(tree)->sizeHintForColumn(2);
+        // All of it, or all that Note and Timing down to their heads can give.
+        const int least = tree->columnWidth(0) + tree->columnWidth(1) + h->sectionSizeHint(3) + h->sectionSizeHint(4);
+        const int want = qMin(qMin(longest, tree->viewport()->width() / 2), tree->viewport()->width() - least);
+        QVERIFY2(want > 100, qPrintable(QString::number(want)));
+        QVERIFY2(tree->columnWidth(2) >= want - 1,
+                 qPrintable(QString("size %1: the name has %2 px of %3 (Timing %4, Note %5)").arg(int(size))
+                                .arg(tree->columnWidth(2)).arg(want).arg(tree->columnWidth(3)).arg(tree->columnWidth(4))));
+        // What gave way is whole on hover.
+        hover << tree->topLevelItem(0)->toolTip(4);
+    }
+    const QString note = "burst on the second count of eight, watch the wings";
+    QCOMPARE(hover, QStringList({ note, note }));
+}
+
+void CueRunner_Test::theNextCueIsBroughtIntoView()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Long");
+    const quint32 list = st->addCueList(prod, "Song");
+    for (int i = 0; i < 40; ++i)
+        st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    st->setCurrentProduction(prod);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(900, 560);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    QTreeWidget *tree = runner.cueTree();
+    runner.refresh();
+    QApplication::processEvents();
+    auto inView = [&](const QString &cue, int after) {
+        runner.refresh();
+        QApplication::processEvents();
+        const QRect r = tree->visualItemRect(rowFor(tree, cue));
+        return r.top() >= 0 && r.bottom() + after * r.height() <= tree->viewport()->height();
+    };
+    QVERIFY(!inView("30", 0));
+    // By its number, whatever the list shows.
+    for (const char *cue : { "30", "12", "13" })
+    {
+        runner.loadCueEdit()->setText(cue);
+        QTest::keyClick(runner.loadCueEdit(), Qt::Key_Return);
+        QVERIFY2(inView(cue, 2), cue);
+    }
+    // One in view already: the list stays where it is.
+    const int was = tree->verticalScrollBar()->value();
+    runner.loadCueEdit()->setText("14");
+    QTest::keyClick(runner.loadCueEdit(), Qt::Key_Return);
+    QVERIFY(inView("14", 2));
+    QCOMPARE(tree->verticalScrollBar()->value(), was);
+    // Into the show: the cue the first GO plays, wherever the list was left.
+    runner.load("1");
+    tree->verticalScrollBar()->setValue(tree->verticalScrollBar()->maximum());
+    QVERIFY(!inView("1", 0));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(inView("1", 2));
+    // A hand on it since is left alone.
+    QTest::qWait(50);
+    tree->verticalScrollBar()->setValue(tree->verticalScrollBar()->maximum());
+    QVERIFY(!inView("1", 0));
 }
 
 QTEST_MAIN(CueRunner_Test)
