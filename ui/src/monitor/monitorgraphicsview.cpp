@@ -4241,6 +4241,11 @@ QRectF MonitorGraphicsView::itemGeometryRect(const QGraphicsItem *item)
     return item->boundingRect();
 }
 
+int MonitorGraphicsView::onViewTagRoom() const
+{
+    return m_onView == nullptr || m_onView->isHidden() ? 8 : 8 + m_onView->height() + 4;
+}
+
 QRectF MonitorGraphicsView::selectionViewportRect() const
 {
     /* Whatever is selected, not only fixtures: a drape, a truss or a deck

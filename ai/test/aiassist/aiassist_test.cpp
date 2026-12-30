@@ -1774,6 +1774,45 @@ void AiAssist_Test::thisCueAndItsWashes()
     QVERIFY(!m_ai->systemPrompt(ctx).contains("[colour palettes]"));
 }
 
+/* Lights picked on the plot are "these": a whole group by its name, a light
+   of a group by its own. */
+void AiAssist_Test::thesePickedLights()
+{
+    enable();
+    ShowTreeCommand::Context ctx = smallShow();
+    QVERIFY(!m_ai->systemPrompt(ctx).contains("has picked"));
+    auto fixture = [this](const QString &name) {
+        for (const Fixture *fx : m_doc->fixtures())
+            if (fx->name() == name)
+                return fx->id();
+        return Fixture::invalidId();
+    };
+    ctx.lights = { fixture("T1"), fixture("T2") };
+    QString p = m_ai->systemPrompt(ctx);
+    QVERIFY2(p.contains("has picked: \"these\", \"them\", \"the selected lights\"]\n2 dimmers\n"), qPrintable(p));
+    QVERIFY2(p.contains("set_intensity: \"Towers\"\n"), qPrintable(p));
+    ctx.lights = { fixture("T1"), fixture("S1") };
+    p = m_ai->systemPrompt(ctx);
+    QVERIFY2(p.contains("set_intensity: \"T1\" + \"S1\"\n"), qPrintable(p));
+
+    // What it proposes with those names is on them, in the selected cue.
+    propose(m_server, toolReply("set_look", QJsonObject { { "targets", QJsonArray { "T1", "S1" } },
+                                                          { "looks", QJsonArray { look("colour", "Blue") } } }));
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    QVERIFY(m_ai->ask("make these blue", ctx));
+    QVERIFY(answered.wait(5000));
+    ShowTreeCommand::Result r;
+    QVERIFY2(m_ai->apply(QList<int>(), nullptr, &r), qPrintable(r.message));
+    const ShowTree::Cue *c = m_doc->showTree()->cue(ctx.cue);
+    QCOMPARE(c->layers.count(), 1);
+    const QList<quint32> lit = m_doc->showTree()->targetFixtures(c->layers.first().target);
+    QCOMPARE(QSet<quint32>(lit.begin(), lit.end()), QSet<quint32>(ctx.lights.begin(), ctx.lights.end()));
+
+    QSettings().setValue("ai/sendShowContext", "none");
+    m_ai->settingsChanged();
+    QVERIFY(!m_ai->systemPrompt(ctx).contains("has picked"));
+}
+
 /* An answer in words goes when the operator moves on, or closes it; a
    question in flight and a proposal stay. */
 void AiAssist_Test::anAnswerGoesWhenYouMoveOn()

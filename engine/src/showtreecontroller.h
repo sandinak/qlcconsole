@@ -2183,6 +2183,52 @@ public:
      *  made again with their ids, then the tree is restored and baked. */
     void restoreOutsideUndoState(const QByteArray &state);
 
+    /************************************************************************
+     * Try: a change to the cue in edit, shown and not recorded
+     * (showtreetry.cpp)
+     ************************************************************************/
+public:
+    /** Show cue @a cueId as it would be after @a change (edits of the tree,
+     *  as for a batch; false: refused), and leave the tree, its history and
+     *  the file as they are: the cue in preview, and Blind, play scenes made
+     *  for it. In place of what was tried before. False: nothing is tried
+     *  that wasn't; @a same (when given): the cue would play the same. */
+    bool tryChange(quint32 cueId, const std::function<bool()> &change, bool *same = nullptr);
+    /** Let it go: the cue plays as recorded. So does any edit or undo, another
+     *  cue in edit, a GO, STOP ALL and a change of mode. */
+    void dropTry();
+    bool isTrying() const { return m_tryCue != 0xFFFFFFFF; }
+    /** The cue it is tried on (invalid: nothing is tried). */
+    quint32 triedCue() const { return m_tryCue; }
+    /** Counts what was tried: another number, another try. */
+    quint64 tryStamp() const { return m_tryStamp; }
+    /** tryChange() runs its change: nothing may be edited in place. */
+    bool isReadingTry() const { return m_readingTry; }
+    /** Made only to show a try: never saved. */
+    bool isTried(quint32 functionId) const { return m_tryScenes.contains(functionId); }
+    bool isTriedPalette(quint32 paletteId) const { return m_tryPalettes.contains(paletteId); }
+    /** The functions cue @a cueId plays in edit: as tried, else as recorded. */
+    QList<quint32> cueFunctions(quint32 cueId) const;
+
+signals:
+    /** Something is tried, something else is, or nothing any more. */
+    void tryChanged();
+
+private:
+    /** dropTry(); @a sync false: the caller brings the preview in line. */
+    void endTry(bool sync);
+    /** The scenes of the last try, but for @a keep, go at the next bake. */
+    void retireTried(const QList<quint32> &keep = QList<quint32>());
+    /** After a bake: what is gone, or the show's now, is no try's. */
+    void forgetTried(const QSet<quint32> &bakedScenes);
+    quint32 m_tryCue = 0xFFFFFFFF;
+    quint64 m_tryStamp = 0;
+    bool m_readingTry = false;
+    QList<quint32> m_tryFunctions;      //!< what the cue plays, in layer order
+    QHash<QString, quint32> m_tryLayerScenes;
+    QSet<quint32> m_tryScenes;          //!< made for a try and still there
+    QSet<quint32> m_tryPalettes;
+
 private:
     /** The blocking each cue of the show plays with, hits left out. */
     QHash<quint32, quint32> allCueBlockings() const;
@@ -2375,6 +2421,7 @@ private:
      *  id's index in @a list. */
     QList<ScenePlan> bakePlan(const ShowTree::CueList &list, const QList<ShowTree::ResolvedCue> &resolved,
                               int index, const QHash<quint32, int> &order);
+    static void fillScene(Scene *scene, const ScenePlan &plan);
     /** Tells each baked scene with an effect where the lights its looks
      *  leave out take their level (Scene::addBaseScene). @a sceneAt: the
      *  scene of each plan's layer. */
@@ -3004,8 +3051,6 @@ private:
     /** The cue GO would leave to come to @a cueId (its last sub-cue, if it
      *  has any; the parent, for a first sub-cue); invalid: none. */
     quint32 cueBefore(quint32 cueId) const;
-    /** The functions cue @a cueId plays. */
-    QList<quint32> cueFunctions(quint32 cueId) const;
     void slotReplayTick();
     /** Done, or something else took the preview: back to a plain one. */
     void endReplay();

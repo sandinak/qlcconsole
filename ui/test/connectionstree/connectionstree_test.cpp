@@ -2190,17 +2190,34 @@ static void patchToAddresses(Doc *doc, const QStringList &ips)
     }
 }
 
-/** Click a column's header as a hand does: only one on screen can be. */
+/** Click a column's header as a hand does: only one on screen can be, the
+ *  list scrolled to it first if need be. */
 static void clickHeader(ConnectionsTree &tree, int column)
 {
+    QApplication::processEvents();              // the scroll bar's range follows the columns later
     QHeaderView *header = tree.m_tree->header();
-    if (column == COL_NAME)                     // the name that stays put, over the list's own
-        if (QTreeView *frozen = tree.m_tree->findChild<QTreeView *>("connectionsFrozenName"))
-            header = frozen->header();
+    QTreeView *frozen = tree.m_tree->findChild<QTreeView *>("connectionsFrozenName");
+    if (frozen != nullptr && frozen->isVisible() == false)
+        frozen = nullptr;
+    int from = 0;                               // where the list's own header is in view
+    if (frozen != nullptr && column == COL_NAME)
+        header = frozen->header();              // the name that stays put, over the list's own
+    else if (frozen != nullptr)
+        from = frozen->width();
     QVERIFY2(header->isSectionHidden(column) == false, "no such column on screen");
-    const QPoint at(header->sectionViewportPosition(column) + header->sectionSize(column) / 2,
-                    header->height() / 2);
-    QVERIFY(header->viewport()->rect().contains(at));
+    const int width = header->viewport()->width();
+    const int over = header->sectionViewportPosition(column) + header->sectionSize(column) - width;
+    if (over > 0 && column != COL_NAME)
+    {
+        QScrollBar *bar = tree.m_tree->horizontalScrollBar();
+        bar->setValue(bar->value() + qMin(over, header->sectionViewportPosition(column) - from));
+        QApplication::processEvents();
+    }
+    const int left = qMax(from, header->sectionViewportPosition(column));
+    const int right = qMin(width, header->sectionViewportPosition(column) + header->sectionSize(column));
+    QVERIFY2(right - left > 8, qPrintable(QString("column %1 is not in view: %2 to %3 of %4")
+                                              .arg(column).arg(left).arg(right).arg(width)));
+    const QPoint at((left + right) / 2, header->height() / 2);
     QTest::mouseClick(header->viewport(), Qt::LeftButton, Qt::NoModifier, at);
     QApplication::processEvents();
 }
@@ -2231,8 +2248,17 @@ void ConnectionsTree_Test::byUniverseSortsByIpAsNumbers()
     QCOMPARE(universeRow(tree.m_tree, 6)->childCount(), 2);
     QVERIFY(tree.m_tree->header()->isSortIndicatorShown() == false);
 
-    // Target is the column with the IPs in it (bench M10): clicked there.
+    /* Target is the column with the IPs in it (bench M10): clicked there,
+       and all of it in view beside the name with no scrolling. */
+    {
+        const QHeaderView *h = tree.m_tree->header();
+        QVERIFY2(h->sectionViewportPosition(COL_OUTPUT) + h->sectionSize(COL_OUTPUT) <= h->viewport()->width(),
+                 qPrintable(QString("Target ends at %1 of %2")
+                                .arg(h->sectionViewportPosition(COL_OUTPUT) + h->sectionSize(COL_OUTPUT))
+                                .arg(h->viewport()->width())));
+    }
     clickHeader(tree, COL_OUTPUT);
+    QCOMPARE(tree.m_tree->horizontalScrollBar()->value(), 0);
     QCOMPARE(shownUniverseOrder(tree.m_tree), up);
     QVERIFY(tree.m_tree->header()->isSortIndicatorShown());
     QCOMPARE(tree.m_tree->header()->sortIndicatorSection(), COL_OUTPUT);
@@ -2263,9 +2289,15 @@ void ConnectionsTree_Test::byUniverseSortsByIpAsNumbers()
     clickHeader(tree, COL_NAME);
     QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 6 << 5 << 4 << 3 << 2 << 1 << 0);
 
-    // The wiring: a click there sorts nothing, and shows no arrow.
+    /* The wiring: a click there sorts nothing, and shows no arrow. Its first
+       row is this computer, the name column as wide as its name: a long one
+       puts Detail outside the list, a scroll away. */
     tree.m_byUniverse->setChecked(false);
     QVERIFY(tree.m_tree->header()->isSortIndicatorShown() == false);
+    QVERIFY(tree.m_tree->topLevelItem(0) != nullptr);
+    tree.m_tree->topLevelItem(0)->setText(COL_NAME, QString(60, QLatin1Char('W')));
+    QApplication::processEvents();
+    QVERIFY(tree.m_tree->header()->sectionViewportPosition(COL_DETAIL) > tree.m_tree->viewport()->width());
     const int before = tree.m_sortColumn;
     clickHeader(tree, COL_DETAIL);
     QCOMPARE(tree.m_sortColumn, before);
