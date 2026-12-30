@@ -210,6 +210,41 @@ void TryBar_Test::anotherCueLetsGo()
     QCOMPARE(towers(), QString("ff0000"));
 }
 
+void TryBar_Test::lettingGoIsSaid_data()
+{
+    QTest::addColumn<QString>("what");
+    QTest::addColumn<bool>("said");
+    for (const char *w : { "click", "cue 1", "cd ..", "Cyc colour Blue", "GO", "stop" })
+        QTest::newRow(w) << QString(w) << true;
+    for (const char *w : { "keep", "try off", "undo", "undo key" })
+        QTest::newRow(w) << QString(w) << false;
+}
+
+void TryBar_Test::lettingGoIsSaid()
+{
+    QFETCH(QString, what);
+    QFETCH(bool, said);
+    run("try Towers colour Blue");
+    QVERIFY(m_st->isTrying());
+    if (what == "click")
+        QVERIFY(m_view->selectNode(m_one));
+    else if (what == "GO")
+        m_st->takeStageForRun();
+    else if (what == "stop")
+        m_st->holdForStop();
+    else if (what == "undo key")
+        m_view->undoByKey(true);
+    else
+        run(what);
+    QVERIFY(!m_st->isTrying());
+    if (said)
+        QTRY_VERIFY2(m_view->commandMessage().endsWith("Let go of the try on 2."), qPrintable(m_view->commandMessage()));
+    else
+        QTest::qWait(20);
+    QCOMPARE(m_view->commandMessage().count("Let go of the try"), said ? 1 : 0);
+    QVERIFY(!m_view->commandMessage().contains("keep records it"));
+}
+
 void TryBar_Test::screensOnly()
 {
     m_view->setPreviewScreensOnly(true);

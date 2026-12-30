@@ -1719,10 +1719,14 @@ private:
      *  (`try`): what it is, where it shows, Keep and Let Go. */
     QWidget *makeTryBar();
     void updateTryBar();
+    /** The try is over: said, unless the command that ended it says so. */
+    void sayTryEnded();
     /** Lets go of what is tried (Esc); false when nothing is. */
     bool letGoOfTry();
     QWidget *m_tryBar = nullptr;
     QLabel *m_tryText = nullptr;
+    QString m_triedOn;              //!< the number of the cue tried on; empty: nothing is
+    bool m_tryEndSaid = false;      //!< try off, keep, undo: their own answer
     void pagePlayClicked();
     /** The page's Replay: the whole cue, on a layer's page too (his pick,
      *  2026-12-23: "replay should [be] cue level"). */

@@ -4205,6 +4205,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         }
     connect(m_st, &ShowTreeController::previewChanged, this, &ShowTreeView::slotPreviewChanged);
     connect(m_st, &ShowTreeController::tryChanged, this, &ShowTreeView::slotPreviewChanged);
+    connect(m_st, &ShowTreeController::tryChanged, this, &ShowTreeView::sayTryEnded);
     // A Fire Hit press took the next hit: its button's outline moves to the one after.
     connect(m_st, &ShowTreeController::hitTurnChanged, this, &ShowTreeView::updateHitButtons);
     // A key given Fire Hit, or one that lost it: whether a button is outlined.
@@ -6410,6 +6411,9 @@ void ShowTreeView::slotTreeSelectionChanged()
         if (m_selectedBefore.count() > 20)
             m_selectedBefore.removeFirst();
     }
+    // Off the cue, to its song say: what was tried on it goes, as with another cue.
+    if (picked == invalidId() && m_st->isTrying() && !m_st->isReadingTry())
+        m_st->dropTry();
     const bool isPick = isVisible() && picked != invalidId() && picked != m_lastPickedCue;
     m_lastPickedCue = picked;
     if (isPick)
@@ -11945,6 +11949,7 @@ void ShowTreeView::undoByKey(bool undo)
         return;
     // As typed there: the message says what went, not what ran before.
     const QScopedValueRollback<bool> typing(m_inCommand, true);
+    const QScopedValueRollback<bool> trying(m_tryEndSaid, true);
     clearTyped();
     commitEffectSliders();
     const QString what = undo ? m_st->sharedUndoText() : m_st->sharedRedoText();
@@ -18781,6 +18786,9 @@ bool ShowTreeView::runCommand(const QString &line)
         return true;
     }
     const QScopedValueRollback<bool> typing(m_inCommand, true);
+    const QString first = line.trimmed().section(QLatin1Char(' '), 0, 0).toLower();
+    const QScopedValueRollback<bool> trying(m_tryEndSaid, first == QLatin1String("try") || first == QLatin1String("keep")
+                                                              || first == QLatin1String("undo"));
     clearTyped();
     m_terminal->ran(line);
     const ShowTreeCommand::Context ctx = commandContext();

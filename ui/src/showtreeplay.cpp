@@ -58,6 +58,7 @@
 #include <QStackedWidget>
 #include <QToolButton>
 #include <QPointer>
+#include <QTimer>
 #include <QToolTip>
 #include <QCursor>
 #include <QSettings>
@@ -73,6 +74,7 @@
 #include "statecolours.h"
 #include "boardtransport.h"
 #include "controlmap.h"
+#include "commandmessage.h"
 #include "onview.h"
 #include "doc.h"
 #include "fadeshape.h"
@@ -663,6 +665,32 @@ void ShowTreeView::updateTryBar()
             m_tryText->setText(text);
     }
     m_tryBar->setVisible(on);
+}
+
+void ShowTreeView::sayTryEnded()
+{
+    if (m_st->isTrying())
+    {
+        const CueList *list = m_st->listOfCue(m_st->triedCue());
+        m_triedOn = list == nullptr ? QString() : m_st->cueNumber(*list, list->indexOf(m_st->triedCue()));
+        return;
+    }
+    const QString on = std::exchange(m_triedOn, QString());
+    if (on.isEmpty() || m_tryEndSaid)
+        return;
+    // Once what ended it has had its say: a line's own answer stays in front.
+    const QString before = m_commandMsg->text();
+    QTimer::singleShot(0, this, [this, on, before]() {
+        if (m_st.isNull() || m_st->isTrying() || m_commander->isAsking())
+            return;
+        ShowTreeCommand::Result r;
+        r.ok = true;
+        r.message = tr("Let go of the try on %1.").arg(on);
+        const QString now = m_commandMsg->text();
+        if (!now.isEmpty() && now != before)
+            r.message = now + QStringLiteral(" · ") + r.message;
+        showResult(r);
+    });
 }
 
 bool ShowTreeView::letGoOfTry()
