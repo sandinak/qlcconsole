@@ -487,6 +487,10 @@ private slots:
     void theGrandMasterFollowsItsFaderAtOnce();
     /** Use in Cue ▸: "… USTs", Undo, and Use Just the 6 Lights beside it. */
     void aNoticeHasAnotherWayBesideUndo();
+    /** The page in front has the keyboard after a show opens, going to
+     *  Operate and back, and a tab coming forward: never the footer (its Grand
+     *  Master had it, and Down dimmed the rig) nor a page that doesn't show. */
+    void thePageInFrontHasTheKeyboard();
 
     /** Every stage in File ▸ New from Template: no output, its lights the
      *  app's own definitions at addresses of their own, all in groups, none a

@@ -453,6 +453,15 @@ private:
     /** That notice goes once the offer has, or the Run tab is in front. */
     void dropResumeNotice();
     QString m_resumeNotice;                 //!< its words while it may show
+    /** The page in front has the keyboard once a show opens, the mode changes
+     *  or a tab comes forward -- never the footer (its Grand Master took it,
+     *  and Down dimmed the rig), the bar over the pages, or a page that does
+     *  not show. A page's first time, its list has it, not the first button or box
+     *  on it. Where the person put it stays. */
+    void keepKeyboardOnPage();
+    /** The same once what is going on now is done (a dialog closing, a load). */
+    void keepKeyboardOnPageSoon();
+    bool m_keyboardPlaced = false;          //!< the window has been in front once
 public:
     /** The show's own tab set, empty for the view's default (View ▸
      *  Workspace ▸ Custom…). */

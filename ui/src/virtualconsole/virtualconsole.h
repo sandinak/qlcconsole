@@ -452,6 +452,9 @@ protected:
     /** Handler for keyboard key press events */
     void keyPressEvent(QKeyEvent* event) override;
 
+    /** @reimp the console's contents have the keyboard when it shows */
+    void showEvent(QShowEvent *event) override;
+
     /** Handler for keyboard key release events */
     void keyReleaseEvent(QKeyEvent* event) override;
 

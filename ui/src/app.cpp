@@ -20,6 +20,11 @@
   limitations under the License.
 */
 
+#include <QAbstractButton>
+#include <QAbstractItemView>
+#include <QAbstractSlider>
+#include <QAbstractSpinBox>
+#include <QComboBox>
 #include <QScopeGuard>
 #include <QSizeGrip>
 #include <QStatusBar>
@@ -1778,7 +1783,72 @@ bool App::event(QEvent *event)
             bar->showTip(static_cast<QStatusTipEvent *>(event)->tip());
             return true;
         }
-    return QMainWindow::event(event);
+    const bool done = QMainWindow::event(event);
+    // The first time in front, Qt gives the keyboard to whatever comes first.
+    if (event->type() == QEvent::WindowActivate && !m_keyboardPlaced)
+    {
+        m_keyboardPlaced = true;
+        keepKeyboardOnPageSoon();
+    }
+    return done;
+}
+
+/* The widget of @p page the keyboard starts in: where it was there last, or
+   what the page says ("keyboardHome": the Show Tree's tree), else its first
+   list. The Run tab keeps it itself: nothing there to bump, and Enter in its
+   list puts a cue on standby. */
+static QWidget *keyboardHome(QWidget *page, bool first)
+{
+    QWidget *last = page->focusWidget();
+    if (!first && last != nullptr && last->isVisibleTo(page) && last->isEnabled())
+        return last;
+    QWidget *home = page->property("keyboardHome").value<QWidget *>();
+    if (home != nullptr && home->isVisibleTo(page) && home->isEnabled())
+        return home;
+    if (qobject_cast<CueRunner *>(page) != nullptr)
+        return page;
+    const QList<QAbstractItemView *> lists = page->findChildren<QAbstractItemView *>();
+    for (QAbstractItemView *list : lists)
+        if (list->isVisibleTo(page) && list->isEnabled() && !list->isWindow()
+            && (list->focusPolicy() & Qt::TabFocus) != 0)
+            return list;
+    return page;
+}
+
+/* What a key presses or changes: no place for the keyboard nobody put there. */
+static bool isControl(const QWidget *w)
+{
+    return qobject_cast<const QAbstractButton *>(w) != nullptr || qobject_cast<const QComboBox *>(w) != nullptr
+           || qobject_cast<const QAbstractSlider *>(w) != nullptr || qobject_cast<const QAbstractSpinBox *>(w) != nullptr;
+}
+
+void App::keepKeyboardOnPage()
+{
+    QWidget *page = m_tab == nullptr ? nullptr : m_tab->currentWidget();
+    if (page == nullptr || !page->isVisible())
+        return;
+    /* This window's own, also while a dialog is in front: it comes back to
+       it when that closes. */
+    QWidget *has = focusWidget();
+    // The first time a page shows, Qt gives it to the first control there
+    // (on Run: the box that says what the list follows).
+    const bool first = !page->property("keyboardPlaced").toBool();
+    if (has != nullptr && has->isVisible())
+    {
+        QWidget *foot = statusBar();
+        const bool aside = has == this || has == foot || foot->isAncestorOf(has)
+                           || (m_mainBar != nullptr && (has == m_mainBar || m_mainBar->isAncestorOf(has)))
+                           || (first && isControl(has) && page->isAncestorOf(has));
+        if (!aside)
+            return;     // on the page, in a panel beside it, or walking the tabs
+    }
+    page->setProperty("keyboardPlaced", true);
+    keyboardHome(page, first)->setFocus(Qt::OtherFocusReason);
+}
+
+void App::keepKeyboardOnPageSoon()
+{
+    QTimer::singleShot(0, this, &App::keepKeyboardOnPage);
 }
 
 void App::closeEvent(QCloseEvent* e)
@@ -3078,6 +3148,7 @@ void App::slotTabChanged(int index)
     updateWindowTitle();
     noteTabSwitch(m_tab->currentWidget());
     dropResumeNotice();
+    keepKeyboardOnPageSoon();
 }
 
 void App::slotDocAutosave()
@@ -3772,6 +3843,7 @@ void App::slotModeChanged(Doc::Mode mode)
     // The "under timeline control" chip + exit button are Operate-only.
     slotTimelineControlChanged();
     updateBlindLook();      // the footer from the state, whichever way the mode changed
+    keepKeyboardOnPageSoon();
 }
 
 /*****************************************************************************
@@ -10468,6 +10540,7 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
         AppUtil::updateLoadProblems(m_doc->errorLog());
 
     m_doc->inputOutputMap()->startUniverses();
+    keepKeyboardOnPageSoon();
 
     return true;
 }
@@ -12924,6 +12997,10 @@ void App::initStatusBar()
         // actually compress this under pressure instead.
         m_statusGrandMasterSlider->setMaximumWidth(70);
         m_statusGrandMasterSlider->setToolTip(tr("Grand Master"));
+        /* Never the keyboard: a show opened, or Operate began, with it in
+           here, and Down meant for a list dimmed the whole rig (Home: to
+           nothing). The mouse, the wheel and boards move it. */
+        m_statusGrandMasterSlider->setFocusPolicy(Qt::NoFocus);
         gmLayout->addWidget(m_statusGrandMasterSlider);
         m_statusGrandMasterValueLabel = new QLabel(gmBox);
         // Fixed to the widest possible reading ("100%") so dragging the
