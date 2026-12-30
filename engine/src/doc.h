@@ -964,15 +964,19 @@ protected:
      *  is still the same one. */
     struct PatchedChannel
     {
-        QString name;
+        QString name;               //!< the definition's own, shared
+        quint32 abs = 0;            //!< absolute: universe << 9 | address
         int group = -1;
         bool fine = false;          //!< the low byte of the one before it
         bool operator==(const PatchedChannel &o) const
-            { return group == o.group && fine == o.fine && name == o.name; }
+            { return abs == o.abs && group == o.group && fine == o.fine && name == o.name; }
         bool operator!=(const PatchedChannel &o) const { return !(*this == o); }
     };
-    /** By absolute channel (universe << 9 | address). */
-    typedef QHash <quint32, PatchedChannel> PatchedChannels;
+    /** In the order of the absolute channel. A list, not a hash: a show has
+     *  one per light, and a QHash takes 2 KB for three channels. */
+    typedef QList <PatchedChannel> PatchedChannels;
+    /** The one at @p abs, NULL if @p channels has none there. */
+    static const PatchedChannel *channelAt(const PatchedChannels &channels, quint32 abs);
     /** What applyFixtureToUniverses() told the universes, by fixture. They
      *  are told again when a light's mode or address has changed since
      *  (slotFixtureChanged()), or the masters hold its old channels. */
