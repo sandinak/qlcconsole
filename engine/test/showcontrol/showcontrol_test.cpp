@@ -41,6 +41,7 @@
 #undef private
 #include "inputoutputmap.h"
 #include "functionparent.h"
+#include "fixturerest.h"
 #include "showcontrol.h"
 #include "teachingsettings.h"
 #include "chaserstep.h"
@@ -519,6 +520,96 @@ void ShowControl_Test::aShowNeverStartsAtTheCueLoadedWhileWorking()
         timer->timerTick();
     QVERIFY(sc->execute({ ShowControl::ToStart, QString(), QString() }));
     QCOMPARE(sc->standbyStep(c), 0);
+}
+
+void ShowControl_Test::timecodeWaitsUntilAGoByHand()
+{
+    Chaser *a = makeList(3, "A");
+    Chaser *b = makeList(3, "B");
+    ShowControl *sc = m_doc->showControl();
+    MasterTimer *timer = m_doc->masterTimer();
+    QSignalSpy changed(sc, &ShowControl::timecodeWaitsChanged);
+    const auto run = [&](ShowControl::Command command, Chaser *chaser, ShowControl::Route route) {
+        ShowControl::Request r;
+        r.command = command;
+        r.chaser = chaser != nullptr ? chaser->id() : UINT_MAX;
+        const bool done = sc->run(r, route);
+        for (int i = 0; i < 3; ++i)
+            timer->timerTick();
+        return done;
+    };
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!sc->timecodeWaits(a->id()));
+
+    // Each its own Stop: a GO on the other list is not for this one.
+    QVERIFY(run(ShowControl::Go, a, ShowControl::RouteKey));
+    QVERIFY(run(ShowControl::Go, b, ShowControl::RouteKey));
+    QVERIFY(run(ShowControl::Stop, a, ShowControl::RouteKey));
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(run(ShowControl::Go, b, ShowControl::RouteRunTab));
+    QVERIFY(sc->timecodeWaits(a->id()));
+    QVERIFY(!sc->timecodeWaits(b->id()));
+    // Timecode's own GO is no hand's (TimecodeCues asks before it sends one).
+    QVERIFY(run(ShowControl::Go, a, ShowControl::RouteTimecode));
+    QVERIFY(sc->timecodeWaits(a->id()));
+    QVERIFY(run(ShowControl::Go, a, ShowControl::RouteOsc));
+    QVERIFY(!sc->timecodeWaits(a->id()));
+
+    // Stop All: a GO by hand on any list, and timecode plays them all.
+    QVERIFY(run(ShowControl::Stop, a, ShowControl::RouteKey));
+    QVERIFY(run(ShowControl::AllOff, nullptr, ShowControl::RouteKey));
+    QVERIFY(sc->timecodeWaits());
+    QVERIFY(sc->timecodeWaits(b->id()));
+    // A visit to Design is not one.
+    m_doc->setMode(Doc::Design);
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(sc->timecodeWaits(b->id()));
+    QVERIFY(run(ShowControl::Go, b, ShowControl::RouteKey));
+    QVERIFY(!sc->timecodeWaits());
+    QVERIFY(!sc->timecodeWaits(b->id()));
+    QVERIFY(sc->timecodeWaits(a->id()));        // its own Stop before that
+    QVERIFY(run(ShowControl::Go, a, ShowControl::RouteKey));
+    QVERIFY(!sc->timecodeWaits(a->id()));
+
+    // Reset is back to the top, not a stop.
+    QVERIFY(run(ShowControl::Reset, a, ShowControl::RouteMsc));
+    QVERIFY(!sc->timecodeWaits(a->id()));
+
+    // Stopped while working on it: not the show's.
+    QVERIFY(run(ShowControl::AllOff, nullptr, ShowControl::RouteKey));
+    QVERIFY(run(ShowControl::Go, b, ShowControl::RouteKey));
+    m_doc->setMode(Doc::Design);
+    QVERIFY(run(ShowControl::AllOff, nullptr, ShowControl::RouteKey));
+    QVERIFY(sc->timecodeWaits(b->id()));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!sc->timecodeWaits());
+    QVERIFY(!sc->timecodeWaits(b->id()));
+
+    // Another show starts with none.
+    QVERIFY(run(ShowControl::AllOff, nullptr, ShowControl::RouteKey));
+    sc->reset();
+    QVERIFY(!sc->timecodeWaits());
+}
+
+void ShowControl_Test::fadeAndStopIsToldAsStopAllIs()
+{
+    Chaser *c = makeList(5, "Main");
+    ShowControl *sc = m_doc->showControl();
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(sc->execute({ ShowControl::Go, "4", QString() }));
+    MasterTimer *timer = m_doc->masterTimer();
+    for (int i = 0; i < 3; ++i)
+        timer->timerTick();
+    QVERIFY(c->isRunning());
+    QSignalSpy stopped(sc, &ShowControl::cueListStopped);
+    bool running = true;
+    connect(sc, &ShowControl::cueListStopped, this, [&running, c]() { running = c->isRunning(); });
+    timer->start();                             // it waits for the ticks
+    FixtureRest::stopAll(m_doc, 1000);
+    timer->stop();
+    QCOMPARE(stopped.count(), 1);
+    QCOMPARE(stopped.first().first().toUInt(), quint32(UINT_MAX));
+    QVERIFY(!running);                          // told once it has
 }
 
 void ShowControl_Test::aCueThatIsntThereDoesNothing()

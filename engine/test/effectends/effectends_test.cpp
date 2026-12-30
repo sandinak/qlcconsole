@@ -18,6 +18,7 @@
 #include <QtTest>
 
 #include "effectends_test.h"
+#include "chaser.h"
 #include "doc.h"
 #include "effectruns.h"
 #include "effectscriptcache.h"
@@ -508,6 +509,80 @@ void EffectEnds_Test::aFadeAndStopIsTakenOverOrCut()
 /*****************************************************************************
  * STOP ALL
  *****************************************************************************/
+
+/*****************************************************************************
+ * A finished production
+ *****************************************************************************/
+
+void EffectEnds_Test::aFinishedProductionLetsGo_data()
+{
+    QTest::addColumn<int>("left");          // cues A still has to go to
+    QTest::addColumn<bool>("subCue");       // a sub-cue on Sub GO left in its last
+    QTest::addColumn<bool>("under");        // B is under way already
+    QTest::addColumn<bool>("goes");
+    QTest::newRow("on its last cue") << 0 << false << false << true;
+    QTest::newRow("a cue to go") << 1 << false << false << false;
+    QTest::newRow("a sub-cue to go") << 0 << true << false << false;
+    QTest::newRow("not the next one's first GO") << 0 << false << true << false;
+}
+
+/* The owner's pick (2026-12-30): production A held its last cue at full
+   under production B, and Run showed only B. */
+void EffectEnds_Test::aFinishedProductionLetsGo()
+{
+    QFETCH(int, left);
+    QFETCH(bool, subCue);
+    QFETCH(bool, under);
+    QFETCH(bool, goes);
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    const quint32 listA = m_list;
+    layer(st->addCue(listA, -1, "One"), 0, m_full);
+    const quint32 two = st->addCue(listA, 0, "Two");
+    layer(two, 0, m_full);
+    if (subCue)
+        QVERIFY(st->addSubCue(two, "Then") != ShowTree::invalidId());
+    if (left > 0)
+        layer(st->addCue(listA, 1, "Three"), 0, m_full);
+    const quint32 listB = st->addCueList(st->addProduction("Next"), "Main");
+    layer(st->addCue(listB, -1, "One"), 1, m_full);
+    layer(st->addCue(listB, 0, "Two"), 1, m_full);
+    layer(st->addCue(listB, 1, "Three"), 1, m_full);
+    const Function *a = m_doc->function(st->cueList(listA)->chaser);
+    const Function *b = m_doc->function(st->cueList(listB)->chaser);
+    m_doc->setMode(Doc::Operate);
+    if (under)
+    {
+        m_list = listB;
+        go();
+        m_list = listA;
+    }
+    go();
+    go();
+    QCOMPARE(st->runningCue(listA), two);
+    QCOMPARE(frames().constLast().a, 255);
+
+    QStringList lines;
+    QList<quint32> stopped;
+    connect(sc, &ShowControl::commandHandled, this, [&lines](const QString &line, bool) { lines << line; });
+    connect(sc, &ShowControl::cueListStopped, this, [&stopped](quint32 id) { stopped << id; });
+    m_list = listB;
+    go();
+    m_show->wait(500);
+    const QList<Level> levels = frames();
+    QCOMPARE(b->isRunning(), true);
+    QCOMPARE(a->isRunning(), !goes);
+    QCOMPARE(levels.constLast().a, goes ? 0 : 255);
+    QCOMPARE(levels.constLast().b, 255);
+    QCOMPARE(lines.constLast().contains("lets go"), goes);
+    QCOMPARE(stopped, goes ? QList<quint32>{ a->id() } : QList<quint32>());
+    if (!goes)
+        return;
+    // Over, not stopped part-way: played again it starts from the top, with
+    // nothing for timecode to wait for.
+    QCOMPARE(sc->standbyStep(qobject_cast<const Chaser *>(a)), 0);
+    QVERIFY(!sc->timecodeWaits(a->id()));
+}
 
 void EffectEnds_Test::stopAllCutsAnEffectOnEveryLayer_data()
 {

@@ -3991,7 +3991,11 @@ the rest of this section applies.
   Devices → MIDI timecode), any source, or one universe — QLab's MTC for one
   production, a desk's for the other. The show's own setting is kept.
 - Switching production never stops a list that runs: the next GO plays the
-  new one. Which production is current is saved with the show, and is not a
+  new one. That first GO lets go of a production that is over: a list on its
+  last cue, with nothing left to go to, goes out over that cue's own Out,
+  and the footer names it. A list with a cue or a sub-cue still to go to
+  plays on underneath. Played again, the finished one starts at its first
+  cue. Which production is current is saved with the show, and is not a
   step of Undo (it is what GO plays, not an edit).
 - The footer says whose GO it is: *"Dance ▸ Next: 1.0.2 — Build"*.
 
@@ -4196,12 +4200,15 @@ that is playing plays on). On a board, hold **Shift** and press **Back**
 (**REW** on an X-Touch). Entering Operate, a show starts at its first cue,
 not at the cue you last worked on, or loaded, in Design or Rehearsal; a list stopped in
 Operate keeps its place if you go to Design and back. **STOP ALL** in Operate
-starts afresh, and offers the cue it stopped (below).
+starts afresh, and offers the cue it stopped (below); so does **Fade and
+stop**. After any of the three, timecode plays nothing until you press GO
+([Cues at a timecode](shows.md#cues-at-a-timecode)).
 
-**The way back.** In Operate, after **Stop List**, **STOP ALL** or **Back**,
+**The way back.** In Operate, after **Stop List**, **STOP ALL**, **Fade and
+stop** or **Back**,
 one line in the message row says what happened and when (*Stopped at 2
 Chorus (21:14).*, *Went back from 2 Chorus to 1 Verse (21:15).*) with
-**Dismiss**. After **Stop List** GO brings the cue back; after the other two
+**Dismiss**. After **Stop List** GO brings the cue back; after the others
 **Load 2 as Standby** loads it, and plays nothing until GO. A blackout says *BLACKOUT: every light at zero.* with
 **Blackout Off** until it is let go, wherever that is done.
 

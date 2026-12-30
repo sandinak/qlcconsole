@@ -612,7 +612,10 @@ dialog. The report is only as honest as the computer it was made on.
 **Follow MIDI Time Code** locks the playhead to the band's MTC: it finds
 the source by itself (or you pick one), follows locates and seeks, and
 freezes the look when the timecode stops. "Timeline 0 = current timecode"
-lines the show's zero up with wherever the clock is now. The footer's
+lines the show's zero up with wherever the clock is now. After **STOP ALL**
+or **Fade and stop**, timecode that comes back doesn't start the timeline
+by itself: the page says it waits for a **GO**, and it goes with the next
+one (or turn **Follow MTC** off and on). The footer's
 **MTC** chip says what's being followed and how healthy it is (rate,
 jitter, latency); **Load**, if you turn it on (**View ▸ Footer ▸ Engine Load**),
 says how much of each DMX tick the show uses.
@@ -675,6 +678,13 @@ The rules:
 - **GO by hand** between timecode cues works as always. The next timecode
   cue still plays at its time. It goes to the cue by its number, so it
   does not matter where the list was.
+- **After a stop, timecode waits for you.** After **Stop List** timecode
+  plays nothing on that list until you press **GO** on it. After **STOP
+  ALL** or **Fade and stop** it plays nothing on any list until you press
+  **GO**. The Run tab says so in bold under the list: **Timecode: cue 12 at
+  00:01:23:10, waits for GO**. Ticking **Follow timecode** off and on again
+  does the same as the GO. A stop made in Design or Rehearsal is forgotten
+  when you enter Operate.
 
 A show that sets no times plays as before. An older build ignores the
 times and plays the list by GO.
@@ -717,7 +727,9 @@ it, a jump forward plays only the latest cue passed, a jump back re-arms,
 untimed cues wait for GO, and while the timeline is stopped the list just
 waits for GO. Under the list the **Run tab** shows the hand-off:
 **Timeline: Song 1 ▸ 1:23 — next timed cue 12 in 8 s** while it plays,
-**Waiting for GO — the timeline is stopped** when it doesn't. A cue's row
+**Waiting for GO — the timeline is stopped** when it doesn't. After **Stop
+List** the timeline plays on and the list's timed cues wait for a **GO** by
+hand; playing the timeline again also lets them go. A cue's row
 says what it does (*plays the timeline from Song 1*), and its page says
 when it can't (*Can't play: no marker or song "Bridge" on Main*); if it
 still can't when it goes on, the Run tab says why and nothing plays.

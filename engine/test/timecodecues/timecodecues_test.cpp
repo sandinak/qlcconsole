@@ -31,6 +31,7 @@
 #include "inputoutputmap.h"
 #include "qlcioplugin.h"
 #include "functionparent.h"
+#include "fixturerest.h"
 #include "qlcfile.h"
 #include "timecodesource.h"
 #include "showtreecontroller.h"
@@ -434,6 +435,108 @@ void TimecodeCues_Test::mtcFromAPatchedMidiInputFiresTheCues()
     c->stop(FunctionParent::master());
     for (int i = 0; i < 3; ++i)
         m_doc->masterTimer()->timerTick();
+}
+
+/* The owner's pick (2026-12-30): "Nothing comes back: press GO" holds for
+   timecode too. A list lit the stage again at its next timed cue. */
+void TimecodeCues_Test::aStopWaitsForAGoByHand_data()
+{
+    QTest::addColumn<int>("how");
+    QTest::addColumn<bool>("everything");
+    QTest::newRow("Stop") << 0 << false;
+    QTest::newRow("Stop All") << 1 << true;
+    QTest::newRow("Fade and stop") << 2 << true;
+}
+
+void TimecodeCues_Test::aStopWaitsForAGoByHand()
+{
+    QFETCH(int, how);
+    QFETCH(bool, everything);
+    const ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    const quint32 other = st->cueList(makeList(4, { 1000, 2000, 3000, 4000 }))->chaser;
+    const quint32 list = makeList(5, { 1000, 2000, 3000, 4000, -1 });
+    const quint32 mine = st->cueList(list)->chaser;
+    Chaser *c = qobject_cast<Chaser *>(m_doc->function(mine));
+    QVERIFY(c != nullptr);
+    m_doc->setMode(Doc::Operate);
+    const auto tick = [this]() {
+        for (int i = 0; i < 3; ++i)
+            m_doc->masterTimer()->timerTick();
+    };
+    const auto plays = [this](quint32 chaser) {
+        int n = 0;
+        for (const Call &call : std::as_const(m_calls))
+            n += call.chaser == chaser && call.route == int(ShowControl::RouteTimecode) ? 1 : 0;
+        m_calls.clear();
+        return n;
+    };
+    feed(0);
+    feed(1000);                                 // both on cue 1, by timecode
+    tick();
+    QCOMPARE(plays(mine), 1);
+    QVERIFY(c->isRunning());
+    QVERIFY(!sc->timecodeWaits(mine));
+
+    ShowControl::Request r;
+    r.chaser = mine;
+    r.command = how == 1 ? ShowControl::AllOff : ShowControl::Stop;
+    if (how < 2)
+    {
+        QVERIFY(sc->run(r, ShowControl::RouteKey));
+    }
+    else
+    {
+        m_doc->masterTimer()->start();          // it waits for the ticks
+        FixtureRest::stopAll(m_doc, 200);
+        m_doc->masterTimer()->stop();
+    }
+    tick();
+    QVERIFY(!c->isRunning());
+    m_calls.clear();
+
+    feed(2000);                                 // cue 2's time: nothing plays
+    tick();
+    int others = 0;                             // Stop is one list's
+    for (const Call &call : std::as_const(m_calls))
+        others += call.chaser == other ? 1 : 0;
+    QCOMPARE(plays(mine), 0);
+    QCOMPARE(others, everything ? 0 : 1);
+    QVERIFY(!c->isRunning());
+    QVERIFY(sc->timecodeWaits(mine));
+    QCOMPARE(sc->timecodeWaits(other), everything);
+    QCOMPARE(sc->timecodeWaits(), everything);
+
+    r.command = ShowControl::Go;                // by hand
+    QVERIFY(sc->run(r, ShowControl::RouteKey));
+    tick();
+    QVERIFY(c->isRunning());
+    QVERIFY(!sc->timecodeWaits(mine));
+    QVERIFY(!sc->timecodeWaits(other));         // and everything Stop All held
+    m_calls.clear();
+    feed(3000);                                 // on from there
+    tick();
+    QCOMPARE(plays(mine), 1);
+    QCOMPARE(c->currentStepIndex(), 2);
+
+    // Follow timecode switched on again is a go-ahead by hand as well.
+    r.command = ShowControl::Stop;
+    QVERIFY(sc->run(r, ShowControl::RouteKey));
+    tick();
+    QVERIFY(sc->timecodeWaits(mine));
+    QVERIFY(m_doc->showTree()->setListFollowTimecode(list, false));
+    QVERIFY(m_doc->showTree()->setListFollowTimecode(list, true));
+    QVERIFY(!sc->timecodeWaits(mine));
+    m_calls.clear();
+    feed(4000);
+    tick();
+    QCOMPARE(plays(mine), 1);
+    QVERIFY(c->isRunning());
+
+    r.command = ShowControl::AllOff;
+    sc->run(r, ShowControl::RouteKey);
+    tick();
+    m_doc->setMode(Doc::Design);
 }
 
 QTEST_MAIN(TimecodeCues_Test)

@@ -132,6 +132,8 @@ started has **begun** is **held**. The first plays; the second does nothing.
 - Each cue list has its own guard: a GO on the main list doesn't hold a
   GO on a parallel list.
 - A list following timecode GOs at its cues' times; those are never held.
+  After a stop they wait for a GO that isn't timecode's
+  ([Cues at a timecode](shows.md#cues-at-a-timecode)).
 
 Every surface says the same thing at the same moment, naming why and
 whose GO was taken:

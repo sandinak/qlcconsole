@@ -68,6 +68,14 @@ ShowControl::ShowControl(Doc *doc, QObject *parent)
             m_workAt.clear();
             for (auto it = m_loaded.begin(); it != m_loaded.end();)
                 it = it->atWork ? m_loaded.erase(it) : std::next(it);
+            // Nor does one start with its timecode held by a stop made then.
+            bool freed = false;
+            {
+                QMutexLocker lock(&m_waitsMutex);
+                freed = m_timecodeWaits.removeIf([](const auto &w) { return w.value(); }) > 0;
+            }
+            if (freed)
+                emit timecodeWaitsChanged();
         };
         connect(m_doc, &Doc::modeChanged, this, entered);
         connect(m_doc, &Doc::rehearsalModeChanged, this, entered);
@@ -316,6 +324,77 @@ void ShowControl::keepPlaces()
                 keepPlace(c);
 }
 
+void ShowControl::noteFadedAndStopped()
+{
+    holdTimecode(UINT_MAX);
+    emit cueListStopped(UINT_MAX);
+}
+
+void ShowControl::holdTimecode(quint32 chaserId)
+{
+    {
+        QMutexLocker lock(&m_waitsMutex);
+        const auto it = m_timecodeWaits.constFind(chaserId);
+        // The show's own stop is the later word over one made at work.
+        const bool atWork = !inShow() && (it == m_timecodeWaits.constEnd() || it.value());
+        if (it != m_timecodeWaits.constEnd() && it.value() == atWork)
+            return;
+        m_timecodeWaits.insert(chaserId, atWork);
+    }
+    emit timecodeWaitsChanged();
+}
+
+bool ShowControl::timecodeWaits(quint32 chaserId) const
+{
+    QMutexLocker lock(&m_waitsMutex);
+    return m_timecodeWaits.contains(UINT_MAX) || (chaserId != UINT_MAX && m_timecodeWaits.contains(chaserId));
+}
+
+void ShowControl::letTimecodePlay(quint32 chaserId)
+{
+    {
+        QMutexLocker lock(&m_waitsMutex);
+        bool freed = m_timecodeWaits.remove(UINT_MAX);
+        if (chaserId != UINT_MAX)
+            freed = m_timecodeWaits.remove(chaserId) || freed;
+        if (!freed)
+            return;
+    }
+    emit timecodeWaitsChanged();
+}
+
+QString ShowControl::letGoFinished(const Chaser *starting)
+{
+    const ShowTreeController *st = m_doc->showTree();
+    const quint32 production = st != nullptr ? st->productionOfChaser(starting->id()) : UINT_MAX;
+    if (production == UINT_MAX)
+        return QString();
+    QList<Chaser *> finished;
+    for (const ShowTree::Production &p : st->productions())
+        for (const ShowTree::CueList &l : p.lists)
+        {
+            Chaser *c = l.looks || l.isSubCues() ? nullptr : qobject_cast<Chaser *>(m_doc->function(l.chaser));
+            if (c == nullptr || !c->isRunning())
+                continue;
+            if (p.id == production)
+                return QString();       // it is under way: this is not its first GO
+            // Another cue to go to, or a sub-cue a Sub GO would play: not over.
+            const int step = c->currentStepIndex();
+            if (standbyStep(c) < 0 && !(c->isSubGoStep(step) && c->nextSubCueIndex() >= 0))
+                finished << c;
+        }
+    QStringList names;
+    for (Chaser *c : finished)
+    {
+        // Over, not stopped part-way: its own next GO starts it from the top.
+        forgetPlace(c->id());
+        c->stop(FunctionParent::master());
+        emit cueListStopped(c->id());
+        names << listName(c);
+    }
+    return names.join(QStringLiteral(", "));
+}
+
 void ShowControl::pickPlace(quint32 chaserId, int step, int subCue)
 {
     if (m_doc == nullptr || m_doc->mode() == Doc::Operate || step < 0)
@@ -474,6 +553,8 @@ bool ShowControl::admitDirect(quint32 chaserId, Command command, Route route)
         return false;
     const RouteScope scope(route);
     markTaken(chaserId, command);
+    if (command == Go)
+        letTimecodePlay(chaserId);
     return true;
 }
 
@@ -741,6 +822,7 @@ bool ShowControl::execute(const Request &request)
     int goFrom = -1;
     bool goFast = false;
     QString goCue;
+    QString letGo;                      // the finished lists it let go of
 
     auto finish = [&](bool done, const QString &how) {
         // Carried out: the double-GO guard's window opens on its list.
@@ -761,6 +843,7 @@ bool ShowControl::execute(const Request &request)
         // MasterTimer::stopAllFunctions(), which waits for the timer
         // thread, here on the thread a command arrives on.
         keepPlaces();
+        holdTimecode(UINT_MAX);         // nothing it plays comes back by itself
         m_loaded.clear();
         /* Operate: the emergency stop starts afresh; the Run tab offers the
            cue it stopped. */
@@ -831,6 +914,10 @@ bool ShowControl::execute(const Request &request)
             // The cue this GO plays, found before it acts (a GO on a running
             // list plays the next).
             sentStep = step >= 0 ? step : standbyStep(chaser);
+            // A hand's: what timecode plays may go on from here.
+            if (t_runRoute != RouteTimecode)
+                letTimecodePlay(chaser->id());
+            letGo = letGoFinished(chaser);
             m_loaded.remove(chaser->id());
             forgetPlace(chaser->id());
             if (sentStep >= 0)
@@ -860,7 +947,7 @@ bool ShowControl::execute(const Request &request)
             // A skipped cue named: played, as asked (GO alone passes over it).
             else if (!cue.isEmpty() && sub < 0 && chaser->isStepSkipped(step))
                 what += tr(" (skipped: played as named)");
-            return finish(true, name);
+            return finish(true, letGo.isEmpty() ? name : tr("%1; %2 was on its last cue and lets go").arg(name, letGo));
 
         case Load:
             if (step < 0)
@@ -875,6 +962,7 @@ bool ShowControl::execute(const Request &request)
                               || (sub >= 0 && sub != chaser->currentSubCueIndex())))
                 return finish(false, tr("cue %1 isn't the one playing").arg(cue));
             keepPlace(chaser);          // stops in place: GO brings this cue back
+            holdTimecode(chaser->id()); // and only a GO by hand: timecode waits
             chaser->stop(FunctionParent::master());
             emit cueListStopped(chaser->id());
             return finish(true, name);
@@ -1241,6 +1329,10 @@ void ShowControl::slotFunctionRemoved(quint32 id)
         QMutexLocker lock(&m_guardMutex);
         m_guardMarks.remove(id);
     }
+    {
+        QMutexLocker lock(&m_waitsMutex);
+        m_timecodeWaits.remove(id);
+    }
     if (id == m_mainCueList)
     {
         m_mainCueList = UINT_MAX;
@@ -1553,6 +1645,10 @@ void ShowControl::reset()
     m_loaded.clear();
     m_stoppedAt.clear();
     m_workAt.clear();
+    {
+        QMutexLocker lock(&m_waitsMutex);
+        m_timecodeWaits.clear();
+    }
     m_out = OutSettings();
     // Another show: no window carries over, nor how long this one's is.
     QMutexLocker lock(&m_guardMutex);

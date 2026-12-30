@@ -46,6 +46,7 @@
 #include "doc.h"
 #include "qlcclipboard.h"
 #include "outputrulekeeper.h"
+#include "fixturerest.h"
 #include "showcontrol.h"
 #include "mastertimer.h"
 #include "fixture.h"
@@ -2742,6 +2743,79 @@ void ShowManager_Test::allOffEndsACountIn()
     QVERIFY2(!m_manager->countingIn(), "ALL OFF left the count-in counting");
     QTest::qWait(1500);
     QCOMPARE(starts.load(), 1);
+}
+
+void ShowManager_Test::fadeAndStopEndsACountIn()
+{
+    m_show->setTimeDivision(Show::BPM_4_4, 240);        // one bar: a second
+    m_manager->m_countInCombo->setCurrentIndex(1);
+    m_doc->masterTimer()->start();
+    const auto done = qScopeGuard([&]() {
+        m_show->stop(FunctionParent::master());
+        m_show->stopAndWait();
+        m_doc->masterTimer()->stop();
+    });
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    FixtureRest::stopAll(m_doc, 1000);
+    QVERIFY2(!m_manager->countingIn(), "Fade and stop left the count-in counting");
+    QTest::qWait(1500);
+    QVERIFY(!m_show->isRunning());
+}
+
+void ShowManager_Test::timecodeStartsNothingAfterAStopUntilAGo()
+{
+    Chaser *list = new Chaser(m_doc);
+    list->setName(QStringLiteral("Main"));
+    list->setDurationMode(Chaser::Common);
+    list->setDuration(Function::infiniteSpeed());
+    m_doc->addFunction(list);
+    list->addStep(ChaserStep(m_sceneB));
+    TimecodeSource *tc = m_doc->timecodeSource();
+    const auto lost = [tc]() { return QTest::qWaitFor([tc]() { return !tc->isRunning(); }, 3000); };
+    m_doc->setMode(Doc::Operate);
+    m_manager->setFollowTimecode(true);
+    QSignalSpy said(m_manager, &ShowManager::said);
+
+    tc->updateTimeCode(0, 500, 30);             // it rolls: the timeline with it
+    ticks(3);
+    QVERIFY(m_show->isRunning());
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    ticks(3);
+    QVERIFY(!m_show->isRunning());
+    QVERIFY(lost());
+    tc->updateTimeCode(0, 700, 30);             // and again, after Stop All
+    ticks(3);
+    QVERIFY2(!m_show->isRunning(), "timecode started the timeline after Stop All");
+    QCOMPARE(said.count(), 1);
+    QVERIFY(said.first().first().toString().contains(QStringLiteral("waits for a GO")));
+
+    // A GO by hand: the timecode still rolls, so the timeline goes with it.
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    go.chaser = list->id();
+    tc->updateTimeCode(0, 900, 30);
+    QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
+    ticks(3);
+    QVERIFY(m_show->isRunning());
+
+    // Stopped while the timecode rolls on: a GO is for the list only, and the
+    // timeline goes the next time timecode starts.
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    ticks(3);
+    tc->updateTimeCode(0, 1100, 30);
+    QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
+    ticks(3);
+    QVERIFY(!m_show->isRunning());
+    QVERIFY(lost());
+    tc->updateTimeCode(0, 1300, 30);
+    ticks(3);
+    QVERIFY(m_show->isRunning());
+
+    m_manager->setFollowTimecode(false);
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    ticks(3);
+    m_doc->setMode(Doc::Design);
 }
 
 void ShowManager_Test::shootsTheMenusAndMarkersForReview()

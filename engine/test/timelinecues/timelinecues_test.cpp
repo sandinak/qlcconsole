@@ -199,6 +199,44 @@ void TimelineCues_Test::aPlayingShowIsTheListsTimecode()
     QCOMPARE(timecodeCalls(), 2);
 }
 
+void TimelineCues_Test::aStoppedListWaitsWhileTheTimelinePlays()
+{
+    Show *show = makeShow("Main", 8000);
+    makeList(5, { 100, 1000, 2000, 3000, 4000 });
+    TimelineCues *tl = m_doc->timelineCues();
+    ShowControl *sc = m_doc->showControl();
+    const quint32 ch = m_doc->showTree()->cueList(m_list)->chaser;
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(tl->play(show, 0));
+    QVERIFY(tickUntil([&]() { return show->runningTime() >= 500; }));
+    QCOMPARE(timecodeCalls(), 1);
+
+    ShowControl::Request r;
+    r.command = ShowControl::Stop;
+    r.chaser = ch;
+    QVERIFY(sc->run(r, ShowControl::RouteKey));
+    const QString said = tl->handOffText(ch);
+    QVERIFY(tickUntil([&]() { return show->runningTime() >= 1500; }));
+    QCOMPARE(timecodeCalls(), 1);                       // cue 2's time went by
+    QVERIFY2(said.endsWith("waits for GO"), qPrintable(said));
+    QVERIFY(tl->playing());
+    go();                                               // by hand
+    QVERIFY(!tl->handOffText(ch).contains("waits for GO"));
+    QVERIFY(tickUntil([&]() { return show->runningTime() >= 2500; }));
+    QCOMPARE(timecodeCalls(), 2);                       // cue 3, by the timeline
+
+    // Stop All stops the timeline too; played again by hand, its cues play.
+    r.command = ShowControl::AllOff;
+    QVERIFY(sc->run(r, ShowControl::RouteKey));
+    QVERIFY(tickUntil([&]() { return !show->isRunning(); }));
+    QVERIFY(sc->timecodeWaits(ch));
+    QVERIFY(tl->play(show, 2800));
+    QVERIFY(tickUntil([&]() { return show->runningTime() >= 3200; }));
+    QVERIFY(!sc->timecodeWaits(ch));
+    QCOMPARE(timecodeCalls(), 3);
+    m_doc->setMode(Doc::Design);
+}
+
 /* A cue's Play / Jump / Stop, done as GO reaches it. */
 void TimelineCues_Test::cueActionsPlayStopAndJump()
 {

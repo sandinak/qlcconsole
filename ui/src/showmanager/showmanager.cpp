@@ -83,6 +83,7 @@
 #include "treefold.h"
 #include "videoeditor.h"
 #include "showmanager.h"
+#include "showcontrol.h"
 #include "timelinecues.h"
 #include "controlmap.h"
 #include "outputrulekeeper.h"
@@ -460,6 +461,16 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
         if (countingIn())
             cancelCountIn();
     });
+    // Fade and stop, the same.
+    connect(m_doc->showControl(), &ShowControl::cueListStopped, this, [this](quint32 chaserId) {
+        if (chaserId == UINT_MAX && countingIn())
+            cancelCountIn();
+    });
+    // The hand's go-ahead a held back start was waiting for.
+    connect(m_doc->showControl(), &ShowControl::timecodeWaitsChanged, this, [this]() {
+        if (m_followHeldBack && !m_doc->showControl()->timecodeWaits() && m_doc->timecodeSource()->isRunning())
+            slotTimecodeRunningChanged(true);
+    }, Qt::QueuedConnection);
     // Operate is the show for real: a change of mode ends a rehearsal.
     connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode) {
         if (m_rehearsal.isNull())
@@ -3136,6 +3147,8 @@ void ShowManager::slotStartPlayback()
         const quint32 from = m_rollFromCountIn ? m_countInFrom : m_showview->cursorTime();
         m_rollFromCountIn = false;
         m_show->start(m_doc->masterTimer(), functionParent(), from);
+        m_followHeldBack = false;
+        m_doc->timelineCues()->playedByHand();
         updatePlayStopChip();
         claimForShow();
     }
@@ -4815,9 +4828,22 @@ void ShowManager::slotTimecodeRunningChanged(bool running)
     // When timecode starts rolling and we are set to follow, run the show from
     // the current position so cues fire and the cursor chases Logic. When it
     // stops the runner simply holds its position (manual GO), so we don't stop.
+    m_followHeldBack = false;
     if (running && m_show != NULL && m_show->timecodeFollow() &&
         m_show->isRunning() == false && showMayOutput())
     {
+        /* Everything was stopped by hand: nothing timecode plays comes back
+           by itself (ShowControl::timecodeWaits()). It starts, where the
+           timecode is by then, with the next GO. */
+        if (m_doc->showControl()->timecodeWaits())
+        {
+            m_followHeldBack = true;
+            const QString text = tr("Everything was stopped: the timeline waits for a GO before it follows "
+                                    "timecode again");
+            setStatus(text);
+            emit said(text);
+            return;
+        }
         quint32 offset = m_show->timecodeOffset();
         quint32 tc = m_doc->timecodeSource()->positionMs();
         quint32 pos = (tc > offset) ? tc - offset : 0;
@@ -4847,7 +4873,9 @@ void ShowManager::slotTimecodeRunningChanged(bool running)
             if (posMs >= it.key() && posMs < it.value().end)
             {
                 Chaser *mc = qobject_cast<Chaser*>(m_doc->function(it.value().cueListId));
-                if (mc != NULL && mc->isRunning() == false && showMayOutput())
+                // One stopped by hand waits for a GO by hand.
+                if (mc != NULL && mc->isRunning() == false && showMayOutput()
+                    && !m_doc->showControl()->timecodeWaits(mc->id()))
                 {
                     // Show only (R6-8): as the timecode link was armed.
                     GenericFader::StampScope byTimecode(m_show->timecodeArmEpoch());

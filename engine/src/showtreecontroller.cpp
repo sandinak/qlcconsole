@@ -1659,6 +1659,10 @@ bool ShowTreeController::setListFollowTimecode(quint32 listId, bool follow)
         m_tcArm.insert(listId, GenericFader::stampEpoch());
     else if (!follow)
         m_tcArm.remove(listId);
+    // By hand, on again after a stop: timecode may play it (ShowControl).
+    if (follow && m_doc != nullptr && m_doc->showControl() != nullptr)
+        if (const CueList *l = cueList(listId))
+            m_doc->showControl()->letTimecodePlay(l->chaser);
     return edit(follow ? tr("Follow timecode") : tr("Stop following timecode"), [&](QList<Production> &ps) {
         CueList *l = listIn(ps, listId);
         if (l == nullptr || l->looks || l->isSubCues() || l->followTimecode == follow)

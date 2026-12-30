@@ -40,6 +40,12 @@ private slots:
     void init();
     void cleanup();
 
+    /** Production A on its last cue, B's first GO: A lets go and its light
+     *  goes out; not while A has a cue or a sub-cue to go to, nor for a GO of
+     *  a production under way. */
+    void aFinishedProductionLetsGo_data();
+    void aFinishedProductionLetsGo();
+
     /** STOP ALL over a cue whose effect plays on @c layers layers, the cue's
      *  Out 5 s: nothing plays on, both lights at 0 at once, and they stay. */
     void stopAllCutsAnEffectOnEveryLayer_data();
