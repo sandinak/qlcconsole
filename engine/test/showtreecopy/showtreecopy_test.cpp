@@ -433,13 +433,14 @@ void ShowTreeCopy_Test::aLayerThatOnlyTracksInIsSaid()
     QCOMPARE(r.message, QString::fromUtf8("2 B has no layer of its own on Towers. It tracks in from 1: "
                                           "copy layer Towers from 1 to …"));
     QVERIFY(!r.unparsed);
-    // Into another list, where it doesn't track: said. Its hits and sub-cues too.
+    // Into another list, where it doesn't track: said. Its sub-cues come.
     st->addSubCue(m_ctx.cue, "Hit");
     m_ctx.cue = at("2")->id;
     r = run("copy cue 2 to 0.5");
     QVERIFY2(r.ok, qPrintable(r.message));
-    QCOMPARE(r.message, QString::fromUtf8("✓ copied 2 B as new cue 0.5 — not its sub-cue; Towers only tracks into 2, "
+    QCOMPARE(r.message, QString::fromUtf8("✓ copied 2 B as new cue 0.5 — Towers only tracks into 2, "
                                           "so it isn't in the copy"));
+    QCOMPARE(int(st->cueList(st->subCueList(at("0.5")->id))->cues.count()), 1);
 }
 
 void ShowTreeCopy_Test::someLooksOfALayer()

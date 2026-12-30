@@ -53,6 +53,15 @@ private slots:
     void aRecordedMoveChangesThatCueAndTheOnesAfter();
     void aSharedSetIsCopiedForTheCueRecorded();
     void sendingHomeAndDeletingAMove();
+    /** Cues copied, moved, swapped and deleted: each keeps its own moves,
+     *  and no other target moves for it. */
+    void aCueTakesOnlyItsOwnMovesAlong_data();
+    void aCueTakesOnlyItsOwnMovesAlong();
+    void aSetNamedByCuesStaysWhole();
+    void aMoveSaidAgainIsNotLost();
+    /** A sub-cue's move comes with the cue that is copied, and no other. */
+    void aSubCuesMoveComesWithItsCue();
+    void inOperateWhatIsOnStageStays();
     void movingTheHomeLeavesRecordedPlaces();
     void recordingEndsWithItsCueAndDesign();
     void theStickInDesignMovesTheHomeUnlessRecording();

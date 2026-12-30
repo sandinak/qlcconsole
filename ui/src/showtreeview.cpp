@@ -17899,6 +17899,7 @@ bool ShowTreeView::copySelection()
     if (cues.isEmpty() && layers.isEmpty())
         return copyListOrProduction();
     ShowTreeCommand::Clipboard clip;
+    cues = m_st->cuesToCopy(cues);
     if (!cues.isEmpty())
         clip.cues = cues;
     else
@@ -17989,7 +17990,9 @@ bool ShowTreeView::pasteListOrProduction(const ShowTreeCommand::Clipboard &clip)
         if (made == invalidId())
             return false;
         selectNode(made);
-        m_hint->setText(tr("Pasted cue list “%1”").arg(m_st->cueList(made)->name));
+        const QString left = m_commander->leftOfList(clip.list, made);
+        m_hint->setText(tr("Pasted cue list “%1”").arg(m_st->cueList(made)->name)
+                        + (left.isEmpty() ? QString() : QStringLiteral(" — ") + left));
         return true;
     }
     if (!clip.songs.isEmpty())
@@ -18155,6 +18158,9 @@ QList<quint32> ShowTreeView::pasteCuesAfter(const QString &verb, const QList<qui
     const QString note = C::songHitsAsListNote(songHits);
     if (!note.isEmpty())
         *said += QStringLiteral(" — ") + note;
+    const QString left = m_commander->leftBehind(cues, made.first());
+    if (!left.isEmpty())
+        *said += QStringLiteral(" — ") + left;
     if (asks)
         saySelected(verb + (how == C::MakeRoom ? QStringLiteral(" anyway") : QStringLiteral(" points")));
     return made;
@@ -18538,7 +18544,7 @@ bool ShowTreeView::duplicateSelection()
         return true;
     }
     // Cues: right after the last of them, as `dup`.
-    const QList<quint32> cues = currentKind() == CueNode ? selectedCues() : QList<quint32>();
+    const QList<quint32> cues = currentKind() == CueNode ? m_st->cuesToCopy(selectedCues()) : QList<quint32>();
     if (!cues.isEmpty())
     {
         quint32 last = currentCueId();

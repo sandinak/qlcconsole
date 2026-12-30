@@ -138,6 +138,15 @@ tracked set of information in the tree". Agreed with the user, 2026-12-24.
     copied, named after the cue; one nobody else plays is changed in place.
     One Show Tree step, which the plot's Undo reaches too.
   - A cue left with no moves goes back to tracking.
+  - `keepTargetMoves()` (in `edit()`): a set holds the place of every target,
+    so a cue moved, copied, swapped, made a sub-cue or left with another cue
+    before it would bring places it only tracked. Each cue keeps the moves that
+    were its own there, and the rest is what tracks in where it is now; its set
+    is changed, or copied when another cue plays it, as in `recordTargetMoves()`.
+    In Operate the set on stage is never changed: the cue has another at its
+    next GO. A cue that names a set and moves nobody (a set named again), and
+    one set to Default, say where everyone is: they stay whole. Skip doesn't do
+    this: it is for tonight, and unskipping must give back the same show.
 - **A home moves alone** (`StageTarget::moveHome()`): sets hold offsets from
   home, so each one that moves the target is changed by as much the other way,
   and a recorded place stays where it was recorded. Not with a venue applied:

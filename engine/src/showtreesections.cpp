@@ -1005,6 +1005,7 @@ quint32 ShowTreeController::addSection(quint32 listId, const QString &name, quin
             else if (!nextSection(*l, scheme, &h.key, &c.number) || c.number.isEmpty())
                 return false;
             l->cues << c;
+            takeFadesBefore(*l, int(l->cues.count()) - 1);
         }
         if (scheme == Numbering::Manual)
         {

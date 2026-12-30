@@ -401,7 +401,8 @@ To move it in a cue:
    names the cue and what will change: *RECORDING MOVES IN 1.1.2 Solo Start:
    changes 16 cues, 1.1.2 to 6.0.1*.
 3. Drag the target to where it goes. That cue and the ones after it change,
-   until one that moves the target again. Cues before it never do.
+   until one that moves the target again. Cues before it never do. Move, copy
+   or delete such a cue later, and only the target it moves goes with it.
 4. Click **Done**. Picking another cue, another tab, or going to Operate turns
    it off too.
 
