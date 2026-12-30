@@ -3897,9 +3897,10 @@ called them looks; they open as they were.)
   In a show with several productions, a production's hits now fire only
   while it is current: drag one to the top to fire it any time.
   Outside its place a hit is disarmed: a button with only that hit is
-  dimmed, crossed out, and does nothing. A hit a button is holding when
-  its place ends — GO moves on, the list stops, another production is
-  made current — lets go over its **Fade out**.
+  dimmed, crossed out, and does nothing. A hit a button, a phone or a
+  Companion key is holding when its place ends — GO moves on, the list
+  stops, another production is made current — lets go over its
+  **Fade out**; so does one that moves a curtain or switches a relay.
 - **A cue's hits have numbers.** The first hit of cue 1.1.2 is
   **1.1.2.H1**, the next **1.1.2.H2**: say it on headset, write it on a cue
   sheet, type it. The **H** says it is a hit, so it is never mistaken for

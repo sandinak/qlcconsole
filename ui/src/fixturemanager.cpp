@@ -120,6 +120,9 @@
 #include "virtualconsole.h"
 #include "vcslider.h"
 #include "vcframe.h"
+#include "showtreecontroller.h"
+#include "outputrulekeeper.h"
+#include "rigmenus.h"
 #include <QDialog>
 #include <QDialogButtonBox>
 
@@ -2089,6 +2092,8 @@ void FixtureManager::initActions()
 
     m_remapAction = new QAction(QIcon(":/remap.png"),
                                tr("Remap Fixtures…"), this);
+    m_remapAction->setToolTip(tr("For a show made in QLC+: move its scenes to another set of lights, saved as "
+                                 "a new file. Not for a show with cues."));
     connect(m_remapAction, SIGNAL(triggered(bool)),
             this, SLOT(slotRemap()));
 
@@ -3148,8 +3153,38 @@ void FixtureManager::slotFadeConfig()
     AppUtil::updateFixtureReadiness(m_doc);     // a missing modifier replaced
 }
 
+QString FixtureManager::remapRefusal(const Doc *doc)
+{
+    bool cues = false, spotted = false;
+    if (const ShowTreeController *st = doc->showTree())
+        for (const ShowTree::Production &p : st->productions())
+            for (const ShowTree::CueList &l : p.lists)
+                cues = cues || !l.cues.isEmpty();
+    if (const OutputRuleKeeper *k = doc->outputRuleKeeper())
+        for (quint32 id : k->hazards())     // more than every hazard's default, the Board operator
+            spotted = spotted || !k->spotterPeople().isEmpty()
+                      || k->spottersOf(id) != QList<quint32>({ OutputRuleKeeper::kBoardOperator });
+    if (!cues && !spotted)
+        return QString();
+    return tr("Remap Fixtures gives every light a new number and carries only a QLC+ show's scenes and "
+              "Virtual Console over to it. This show's cues, focus calls and hazard spotters would be left "
+              "on the old numbers: the wrong lights, or none.\n\n"
+              "For another model or mode, select the lights, right-click, and choose Fixture ▸ %1 "
+              "For another address, open the light's Properties.").arg(FixtureMenu::modeText().replace(QLatin1String("&&"), QLatin1String("&")));
+}
+
 void FixtureManager::slotRemap()
 {
+    const QString refusal = remapRefusal(m_doc);
+    if (!refusal.isEmpty())
+    {
+        QMessageBox box(QMessageBox::Information, tr("Remap Fixtures"),
+                        tr("Remap Fixtures can't be used on this show."), QMessageBox::Ok, this);
+        box.setObjectName(QStringLiteral("remapRefusal"));
+        box.setInformativeText(refusal);
+        box.exec();
+        return;
+    }
     if (!ShowSettingsDialog::confirmPatchChange(m_doc, this, tr("Remap fixtures")))
         return;
     FixtureRemap fxr(m_doc, this);

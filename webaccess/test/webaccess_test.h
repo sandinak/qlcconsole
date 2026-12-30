@@ -186,6 +186,7 @@ private slots:
     void dialTurnsAddUpAndClampAtTheEnds();
     void aDialWalksTheStandbyCue();
     void aHitFiresAtTheNarrowestArmedPlace();
+    void aHitFiredFromThePageEndsWithItsPlace();
     /** The state names the hit RT fires next in the console pad's words
      *  (PadRun::hitText()), at every turn; the page's "hit" with no id
      *  takes the console pad's turn, so what both name is what fires. */
@@ -361,6 +362,7 @@ private slots:
     /** A curtain pulled by hand says Moving until its station's Done, and a
      *  laser's spotter Not armed until they arm */
     void theStageManagerSeesMovesAndHazards();
+    void hazardsInSubCuesReachTheirSpotters();
     /** The calling script and every cue, once, again when they change (after
      *  the show is left alone a moment), and not for a GO */
     void theStageManagerGetsTheScriptAndEveryCue();

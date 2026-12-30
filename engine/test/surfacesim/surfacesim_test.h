@@ -138,6 +138,8 @@ private slots:
     void aGoneBoardHandsItsRolesToTheNewOne();
     /** The old board is still here: nothing moves; the new one is given a
      *  role only when the old lets go of it. */
+    void aBoardSetsItselfUpWithAPinSet();
+    void aBoardSetUpBeforeThePinStaysUnderIt();
     void aBoardThatIsHereKeepsItsRoles();
     /** A trigger learned on another board does not light a lamp on a drawn
      *  surface that has no such control (an APC pad blinking at 8,2). */

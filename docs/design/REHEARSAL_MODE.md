@@ -233,7 +233,9 @@ Where the build differs from the proposal above, this wins.
   (whole seconds, this run of the app, not saved); the notes list's state
   filter offers it once there is a session and picks it the first time;
   the Run tab says how many notes the session took when it ends.
-- **Not built yet:** the X-Touch
-  branch's leave-Operate box and board switch need a line each at the
-  train (Rehearsal -> Design without the box; the board's key treats
-  Rehearsal as Operate's side).
+- **Leaving it** (built 2026-12-30): Rehearsal -> Design without the
+  leave-Operate box when nothing runs. Rehearsal -> Operate is no
+  `Doc::modeChanged()` (the mode was Operate all along): Before the House
+  Opens is offered (`App::offerPreshowFirst()`), and
+  `App::slotRehearsalModeChanged()`, `EditLive` and `LayerRides` turn Blind,
+  Edit Live and the rides off, as the other mode changes do.

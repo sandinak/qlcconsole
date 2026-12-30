@@ -8521,6 +8521,63 @@ void AppViews_Test::operateOffersBeforeTheHouseOpensFirst()
     QVERIFY(PreshowCheck::shared() == nullptr || !PreshowCheck::shared()->isVisible());
 }
 
+/* From Rehearsal the way to Operate skipped the page, and what a mode change
+   does: the footer still said editing was open, and Blind stayed on. */
+void AppViews_Test::rehearsalToOperateOffersThePageToo()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    App::setPreshowOfferEnabled(true);
+    auto cleanup = qScopeGuard([this]() {
+        App::setPreshowOfferEnabled(false);
+        if (PreshowCheck *p = PreshowCheck::shared())
+        {
+            p->offerOperate(nullptr);
+            p->close();
+        }
+        if (m_app->doc()->mode() == Doc::Operate)
+            m_app->slotModeDesign();
+        m_app->clearDocument();
+    });
+    Fixture *fx = new Fixture(doc);
+    fx->setName("Lamp");
+    fx->setAddress(0);
+    fx->setUniverse(0);
+    fx->setChannels(1);
+    QVERIFY(doc->addFixture(fx));
+
+    m_app->slotModeRehearsal();             // going in: not offered
+    QVERIFY(doc->isRehearsalMode());
+    QVERIFY(PreshowCheck::shared() == nullptr || !PreshowCheck::shared()->isVisible());
+    QVERIFY(m_app->statusBar()->currentMessage().contains(QStringLiteral("editing is open")));
+    m_app->setBlindView(true);
+    QVERIFY(m_app->m_controlBlindAction->isChecked());
+
+    m_app->slotModeOperate();
+    QVERIFY(doc->isRehearsalMode());
+    PreshowCheck *page = PreshowCheck::shared();
+    QVERIFY(page != nullptr && page->isVisible() && page->isOfferingOperate());
+    QStringList buttons;
+    for (const QPushButton *b : page->findChildren<QPushButton *>())
+        buttons << b->text();
+    QVERIFY2(buttons.contains(QStringLiteral("Stay in Rehearsal")), qPrintable(buttons.join(QLatin1Char('|'))));
+    // Closed: still in Rehearsal, and it is offered again.
+    page->close();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY(doc->isRehearsalMode());
+    m_app->slotModeOperate();
+    page = PreshowCheck::shared();
+    QVERIFY(page != nullptr && page->isOfferingOperate());
+    page->goOperateButton()->click();
+    QVERIFY(doc->isLocked());
+    QVERIFY(!m_app->m_controlBlindAction->isChecked());
+    QVERIFY(!m_app->statusBar()->currentMessage().contains(QStringLiteral("editing is open")));
+    // Passed for this show, whichever way: not offered again.
+    m_app->slotModeRehearsal();
+    m_app->slotModeOperate();
+    QVERIFY(doc->isLocked());
+}
+
 /* Control ▸ Live Edit is on in Operate unless the show's PIN locks Design
    (getting-started.md, Show settings), and it follows the lock while the
    show stays in Operate: a locked show loaded from web access in Operate

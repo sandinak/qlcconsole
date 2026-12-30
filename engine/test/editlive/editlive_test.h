@@ -52,6 +52,7 @@ private slots:
     void goDropsTheTrimsAndTheNoticeStoresToTheRightCue();
     void theEmergencyStopClearsIt();
     void designTurnsItOff();
+    void goingOnToOperateFromRehearsalTurnsItOff();
 
     /* The review of d01a79bfb: most fail there; stopAllDropsTheTrims,
        closingTheShowTurnsItOff, theGrandMasterStillAppliesOverTrims and

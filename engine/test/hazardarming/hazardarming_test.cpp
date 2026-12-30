@@ -2935,6 +2935,66 @@ void HazardArming_Test::aSubCueTheRunBringsStillFires()
     m_doc->setMode(Doc::Design);
 }
 
+/* Whose cue is it: a hazard only a sub-cue fires was in no list, so its
+   spotter's phone said nothing was coming. The sub-cue is named, in its place
+   among the cues, until it has played; what never plays is not. */
+void HazardArming_Test::theCuesThatFireAHazardNameItsSubCues()
+{
+    QVERIFY(jetSubCues() != 0);                 // "Low haze", with the jet in its sub-cue
+    ShowTreeController *st = m_doc->showTree();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    quint32 jet = Fixture::invalidId();
+    for (const Fixture *f : m_doc->fixtures())
+        if (f->name() == QLatin1String("CO2 jet"))
+            jet = f->id();
+    const quint32 low = st->addSubCue(m_c4, QStringLiteral("Half jet")), after = st->addSubCue(m_c4, QStringLiteral("Lights"));
+    QVERIFY(setLevel(low, "CO2 jet", "Half"));
+    QVERIFY(setLevel(after, "CO2 jet", "Half"));        // only holds it: no new firing
+    k->rebuild();
+    auto named = [&]() {
+        QStringList out;
+        for (const QPair<QString, QString> &c : k->cuesFiring(jet, 5))
+            out << c.second;
+        return out;
+    };
+    QCOMPARE(named(), QStringList({ "The blast", "Jet hit", "Half jet" }));
+    const ShowTree::CueList subs = *st->cueList(st->subCueList(m_c4));
+    QCOMPARE(k->cuesFiring(jet, 2).last().first, st->cueNumber(subs, 0));       // by its own number
+    QCOMPARE(k->cuesFiring(jet, 1).size(), 1);
+
+    // One left out tonight fires nothing, a cue's sub-cues with it.
+    auto skip = [&](quint32 cueId, bool on) {
+        ShowTree::Cue c = *st->cue(cueId);
+        c.skip = on;
+        return st->setCue(c);
+    };
+    QVERIFY(skip(low, true));
+    QCOMPARE(named(), QStringList({ "The blast", "Jet hit", "Lights" }));       // now "Lights" brings it to half
+    QVERIFY(skip(low, false));
+    // ("Low haze" puts the jet out: without it, "Haze out" has what "After"
+    // had and fires nothing new.)
+    QVERIFY(skip(m_c4, true));
+    QCOMPARE(named(), QStringList{ QStringLiteral("The blast") });
+    QVERIFY(skip(m_c4, false));
+
+    m_doc->setMode(Doc::Operate);
+    for (int i = 0; i < 4; ++i)                 // "Low haze" itself: its sub-cues still to come
+    {
+        go();
+        waitForCheck();
+    }
+    QCOMPARE(m_chaser->currentStepIndex(), 3);
+    QCOMPARE(named(), QStringList({ "Jet hit", "Half jet" }));
+    ShowControl::Request sub;
+    sub.command = ShowControl::SubGo;
+    sub.chaser = m_chaser->id();
+    QVERIFY(m_doc->showControl()->execute(sub));
+    tick(3);
+    waitForCheck();
+    QCOMPARE(named(), QStringList{ QStringLiteral("Half jet") });
+    m_doc->setMode(Doc::Design);
+}
+
 void HazardArming_Test::aStepInFlightKeepsItsOwnStamp()
 {
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));

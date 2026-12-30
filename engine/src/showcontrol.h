@@ -711,6 +711,12 @@ public:
     quint32 subGoHeldHit() const { return m_subGoHeld.isEmpty() ? UINT_MAX : m_subGoHeld.last().first; }
     /** How many Flash hits Sub GO holds down now. */
     int subGoHeldCount() const { return m_subGoHeld.size(); }
+    /** The hit @a hitId, started by a control that keeps no watch on it (Sub
+     *  GO, a phone, Companion): when its place ends -- GO moves on -- it is
+     *  let go over its fade out, as a VC button's. A hazard's, a relay's or
+     *  a curtain's has no time of its own and would stay on. Main thread
+     *  only; call it where the hit is started. */
+    void letGoWithItsPlace(quint32 hitId);
 
 private:
     /** Sub GO on @a chaser's cue @a cue, which has no sub-cues: its hits,
@@ -718,10 +724,13 @@ private:
     bool subGoHit(Chaser *chaser, const QString &cue, Route route, QString *line);
     /** subGoHit(), with the line said for it: what it fired, or why not. */
     bool subGoHitOutcome(Chaser *chaser, const QString &cue, Route route, QString *line);
-    /** Hits Sub GO started whose cue is no longer live: let go; and GO
+    /** Hits of m_endWithPlace whose place is no longer live: let go; and GO
      *  leaving the cue starts its hits' turns over. */
     void letGoDisarmedHits();
-    /** ALL OFF: forget the hits Sub GO started and holds. Main thread only. */
+    /** Hear when a hit's place ends (letGoDisarmedHits()). */
+    void watchHitPlaces();
+    /** ALL OFF: forget the hits Sub GO holds and those that end with their
+     *  place. Main thread only. */
     void clearSubGoHits();
 
     HitFlashOf m_hitFlashOf;
@@ -729,7 +738,7 @@ private:
     quint32 m_subGoList = UINT_MAX;     ///< its cue list
     int m_subGoTurn = 0;                ///< the next of them
     QList<QPair<quint32, Route>> m_subGoHeld;   ///< Flash hits held Sub GOs play, and their routes
-    QSet<quint32> m_subGoStarted;       ///< hits Sub GO started (they end with their cue)
+    QSet<quint32> m_endWithPlace;       ///< started by Sub GO or a phone: letGoWithItsPlace()
     bool m_subGoMomentary = false;      ///< run() of a Request with held: its hit plays as a Flash
 
 private slots:

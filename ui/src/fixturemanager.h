@@ -485,6 +485,14 @@ private slots:
     void slotResetFixture();
     void slotFadeConfig();
     void slotRemap();
+
+public:
+    /** Why Remap Fixtures… must not run on @p doc: it renumbers every light,
+     *  and cues, focus calls and hazard spotters name lights by number.
+     *  Empty: it may. */
+    static QString remapRefusal(const Doc *doc);
+
+private slots:
     void slotPatchList();
     void slotUnGroup();
     void slotGroupSelected(QAction* action);

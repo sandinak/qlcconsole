@@ -1013,6 +1013,12 @@ follow is left out, with the reason, and a mode with more channels asks where
 to patch them. With several types selected the item is greyed. Undo it the same way (the old definition is a
 drop-in for the new one).
 
+**Fixtures ▸ Remap Fixtures…** is QLC+'s own tool, for a show of scenes and a
+Virtual Console: it moves them to another set of lights, with new numbers, in
+a new file. It can't be used on a show with cues, or with a hazard that has a named
+spotter (or none): those name their lights by number, and would end up on the wrong
+ones. It says so, and points here.
+
 ## Output rules
 
 Some of a rig's "dimmers" are not lights in the show: the power relays
@@ -1966,8 +1972,8 @@ the Run page; the show's PIN when it has one), pick their name, and see:
   to act on (**Standby CO2 jet — press and hold**). READY is their own
   part: when other spotters on its list still have to press, it says so
   (**CO2 jet READY for you — keep holding; it also needs SR pyro**);
-- each of their hazards with the **next cues that fire it**, a Running
-  one marked **Running (arm)**, and **Also needs:** the other spotters on
+- each of their hazards with the **next cues that fire it**, sub-cues by
+  their own number, a Running one marked **Running (arm)**, and **Also needs:** the other spotters on
   its list;
 - the **HOLD** button: touched is held, lifted is let go. A finger sliding
   off it, the phone locked, another app, the page closed, the phone off

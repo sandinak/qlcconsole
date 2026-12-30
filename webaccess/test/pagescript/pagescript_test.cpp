@@ -391,8 +391,29 @@ void PageScript_Test::theCallsPageShowsWhoStandsByAndWhatComes()
     QCOMPARE(lines("up"), QStringList({ QStringLiteral("3|Chorus|by itself, after 4 s|Fly rail: Rag out"),
                                         QStringLiteral("Act Two"), QStringLiteral("4|Bows||Full company") }));
 
+    /* A hazard's colours are its spotter's phone's: armed is never the green
+       of a station that stands by, and one that can't fire is never red. */
+    const QString look = WebAccessCalls::html().section(QStringLiteral("<style>"), 1).section(QStringLiteral("</style>"), 0, 0);
+    QVERIFY(look.contains(QStringLiteral(".w.armed{background:#ffd600")));
+    QVERIFY(look.contains(QStringLiteral(".w.safe{border-color:#6fd08a")));
+    auto hazard = [](const char *say, const char *st, const char *word) {
+        return QJsonObject{ { "who", "SL laser, hazard spotter" }, { "say", say }, { "st", st },
+                            { "word", QString::fromUtf8(word) } };
+    };
+    QJsonObject on = callsState().value("on").toObject(), next = callsState().value("next").toObject();
+    on["sub"] = QJsonObject{ { "num", "1.1" }, { "name", "Blast" }, { "rows", QJsonArray{ hazard("CO2 jet", "wait", "Not holding") } } };
+    next["rows"] = QJsonArray{ hazard("Laser", "armed", "Armed ✓"), hazard("Hazer", "safe", "Locked out") };
+    hear(QStringLiteral("CREW|state|") + jsonText(callsState({ { "on", on }, { "next", next } })));
+    QCOMPARE(js(QStringLiteral("document.getElementById('rows').childNodes.map(function(l){return l.childNodes[1].className}).join()"))
+                 .toString(), QStringLiteral("w armed,w safe"));
+    // What Sub GO plays next is on stage's, with who clears what it fires.
+    QCOMPARE(text(QStringLiteral("subn")), QStringLiteral("Sub GO next: 1.1 Blast"));
+    QCOMPARE(lines("subrows"), QStringList{ QStringLiteral("CO2 jet|Not holding|SL laser, hazard spotter") });
+    hear(QStringLiteral("CREW|state|") + jsonText(callsState()));
+    QCOMPARE(text(QStringLiteral("subn")), QString());
+
     // Lights only, by itself, and the end of the list are each said.
-    QJsonObject next = callsState().value("next").toObject();
+    next = callsState().value("next").toObject();
     next.remove("rows");
     hear(QStringLiteral("CREW|state|") + jsonText(callsState({ { "next", next } })));
     QCOMPARE(text(QStringLiteral("nothing")), QStringLiteral("No crew calls. Lights only."));

@@ -664,12 +664,17 @@ device plugged in or not, and reads **Undo** until you leave the page;
 - **On** turns one role off on this computer (Q317): its control is the
   show's again. The tick is kept with the computer.
 - **The show's PIN guards the desk** (board Q319): with a PIN set, every
-  change -- a learn, a tick, an import -- asks for it first. One PIN opens
+  change you make -- a learn, a tick, an import -- asks for it first. One PIN opens
   one change: the next one asks again, and so does any change after the
-  PIN itself is set or changed.
+  PIN itself is set or changed. A board that sets itself up needs no PIN: a
+  new one still gets GO, Back, STOP and the Grand Master where nobody has
+  them, and [takes over](#the-surface-map) from one that is gone, so a spare plugged in
+  half way through a show works at once.
 - **Export…** saves the record to a small file (*.qlcdesk*); **Import…** on
   another computer sets that computer's desk from it, for a room of laptops
-  set up the same way.
+  set up the same way. The whole desk becomes the file's, so it first names
+  what goes from this one (*GO: Play on X-Touch One becomes Note 82 on APC
+  MINI*) and asks; there is no Undo, so **Export…** first to keep a copy.
 
 **The footer warning.** The boards are named by the surface chips; there is
 no Desk chip while all is well. A **red** *Desk not patched: Patch It* shows

@@ -310,7 +310,7 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
         l.title = tr("Controllers connected");
         const QList<InputDeviceNotices::Device> pads = hooks.pads ? hooks.pads()
                                                                   : QList<InputDeviceNotices::Device>();
-        QStringList here, away;
+        QStringList here, away, elsewhere;
         quint32 awayUniverse = 0;
         for (const InputDeviceNotices::Device &d : pads)
         {
@@ -321,6 +321,12 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             if (d.connected)
             {
                 here << row;
+            }
+            else if (d.otherDesk)
+            {
+                /* The X-Touch at home, or one marked Not Used on This
+                   Computer: nothing is missing here (as the footer says). */
+                elsewhere << tr("%1: another desk's, not used on this computer").arg(row);
             }
             else
             {
@@ -347,11 +353,17 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
                 l.fix = statusFix(key, QVariantList() << awayUniverse);
             }
         }
+        else if (here.isEmpty())
+        {
+            l.state = NotUsed;
+            l.text = tr("None of this show's controllers is used on this computer.");
+            l.items = elsewhere;
+        }
         else
         {
             l.state = Ready;
             l.text = here.count() == 1 ? tr("1 connected.") : tr("%1 connected.").arg(here.count());
-            l.items = here;
+            l.items = here + elsewhere;
         }
         lines << l;
     }
@@ -958,7 +970,7 @@ PreshowCheck::PreshowCheck(Doc *doc, QWidget *parent)
     ob->setContentsMargins(0, 0, 0, 0);
     m_goOperate = new QPushButton(tr("Go to Operate"), m_operateBar);
     m_goOperate->setObjectName(QStringLiteral("preshowGoOperate"));
-    m_goOperate->setToolTip(tr("Run the show: switch to Operate now (nothing plays until GO). Close stays in Design."));
+    m_goOperate->setToolTip(tr("Run the show: switch to Operate now (no cue plays or stops until GO)."));
     connect(m_goOperate, &QPushButton::clicked, this, &PreshowCheck::goOperate);
     ob->addWidget(m_goOperate);
     m_operateBar->hide();
@@ -996,6 +1008,7 @@ PreshowCheck::PreshowCheck(Doc *doc, QWidget *parent)
             if (m_doc->mode() != Doc::Design)
                 offerOperate(nullptr);
         });
+        connect(m_doc, &Doc::rehearsalModeChanged, this, [this]() { offerOperate(nullptr); });
         // The lines Q441 added follow what they read.
         connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, m_later, qOverload<>(&QTimer::start));
         connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, [this]() {
@@ -1162,7 +1175,9 @@ void PreshowCheck::offerOperate(const std::function<void()> &goOperate)
     {
         m_close->setDefault(false);
         m_close->setAutoDefault(!on);
-        m_close->setText(on ? tr("Stay in Design") : tr("Close"));
+        m_close->setText(!on                                               ? tr("Close")
+                         : m_doc != nullptr && m_doc->isRehearsalMode() ? tr("Stay in Rehearsal")
+                                                                        : tr("Stay in Design"));
     }
     if (on)
         m_goOperate->setFocus();
