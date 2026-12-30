@@ -2206,6 +2206,7 @@ void Monitor::restoreRig(const QByteArray &snap)
             fx->setOutputRules(Fixture::OutputRules(rules.value(fx->id(), 0)));
     }
 
+    const QList<StageTarget *> targetsWere = m_props->stageTargets();
     m_props->restoreSnapshot(props, m_doc);
     for (auto it = names.constBegin(); it != names.constEnd(); ++it)
     {
@@ -2221,6 +2222,10 @@ void Monitor::restoreRig(const QByteArray &snap)
         m_graphicsView->refreshAllItems();
         m_graphicsView->refreshFixtureBindings();
         m_graphicsView->refreshFixtureCountBadges();
+        // A target it changed (one it didn't is the same object): what is lit follows.
+        for (const StageTarget *t : m_props->stageTargets())
+            if (!targetsWere.contains(t))
+                m_graphicsView->reaimScenesAimingAt(t->id());
     }
     m_doc->setModified();
 }

@@ -333,6 +333,10 @@ bool MonitorProperties::restoreSnapshot(const QByteArray &snap, const Doc *mainD
     keep(m_towers, oldTowers);
     keep(m_hangers, oldHangers);
     keep(m_sceneries, oldSceneries);
+    // Nor is where a follow spot has its subject: that stays with the spot.
+    for (auto it = m_stageTargets.cbegin(); it != m_stageTargets.cend(); ++it)
+        if (const StageTarget *was = oldTargets.value(it.key(), nullptr))
+            it.value()->takeFlightOf(was, liveBlocking());
     keep(m_stageTargets, oldTargets);
     // What follows something else is worked out again: a kept bar whose
     // parent truss was replaced follows the parent as it is now.
@@ -3470,7 +3474,8 @@ QVector3D MonitorProperties::targetPosition(const StageTarget *t, quint32 blocki
         }
         /* A blocking moves a bound target off its structure by its offset:
            "on the step, a metre to the left" in that number. */
-        if (t->isPreviewing() || (blocking != defaultBlocking() && t->isBlockedIn(blocking)))
+        if (t->isPreviewing()
+            || (blocking != defaultBlocking() && (t->isBlockedIn(blocking) || t->isFlownIn(blocking))))
             p += t->positionIn(blocking) - t->position();
     }
     return p;
@@ -3481,6 +3486,7 @@ void MonitorProperties::setTargetPositionIn(StageTarget *t, quint32 blocking, co
     if (t == nullptr)
         return;
     t->clearPreview();          // moved for real now
+    t->land();
     if (blocking == defaultBlocking() || !m_blockingSets.contains(blocking))
     {
         t->setPosition(p);

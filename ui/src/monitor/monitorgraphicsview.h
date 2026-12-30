@@ -656,6 +656,10 @@ public:
     void moveTargetsInBlocking(const TargetDrops &drops, quint32 set);
     void moveTargetHomes(const TargetDrops &drops);
     void recordTargetsInCue(const TargetDrops &drops, quint32 cue);
+    /** Dropped while a follow spot had them somewhere else (they are drawn
+     *  there): the hand has them now, and what is written is worked out from
+     *  where the show has them. */
+    void landDropped(const TargetDrops &drops);
     /** Run @p change on a set standing as the blocking shown does, and
      *  record what it changed in @p cue: one step, on the plot's undo and
      *  the Show Tree's. False when nothing changed. */

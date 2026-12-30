@@ -7923,6 +7923,7 @@ bool MonitorGraphicsView::recordInCue(quint32 cue, const std::function<void(quin
 void MonitorGraphicsView::recordTargetsInCue(const TargetDrops &drops, quint32 cue)
 {
     MonitorProperties *props = m_doc->monitorProperties();
+    landDropped(drops);
     recordInCue(cue, [props, drops](quint32 set) {
         for (const QPair<quint32, QVector3D> &d : drops)
             if (StageTarget *t = props->stageTarget(d.first))
@@ -7990,9 +7991,17 @@ void MonitorGraphicsView::askWhatChangeIsFor(const QList<quint32> &ids, const st
     QTimer::singleShot(0, menu, [menu, at = QCursor::pos()]() { menu->popup(at); });
 }
 
+void MonitorGraphicsView::landDropped(const TargetDrops &drops)
+{
+    for (const QPair<quint32, QVector3D> &d : drops)
+        if (StageTarget *t = m_doc->monitorProperties()->stageTarget(d.first))
+            t->land();
+}
+
 void MonitorGraphicsView::moveTargetsInBlocking(const TargetDrops &drops, quint32 set)
 {
     MonitorProperties *props = m_doc->monitorProperties();
+    landDropped(drops);
     UndoEntry e;
     e.type = UndoEntry::TargetBlock;
     e.blockingSet = set;
@@ -8229,6 +8238,7 @@ void MonitorGraphicsView::slotTargetMoved(TargetItem *item)
 void MonitorGraphicsView::moveTargetHomes(const TargetDrops &drops)
 {
     MonitorProperties *props = m_doc->monitorProperties();
+    landDropped(drops);
     UndoEntry e; e.type = UndoEntry::TargetMove;
     QHash<quint32, StagePoints::Moves> carried;
     for (const QPair<quint32, QVector3D> &d : drops)

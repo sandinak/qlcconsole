@@ -4716,7 +4716,8 @@ fader, not an edit to every cue.
 
 **Auto Move-in-black** looks ahead to the next cue while the show runs. Any
 mover that cue will light, and that is dark now, is sent ahead of time to
-where it will be revealed: pan and tilt, colour, gobo, beam. Its level is
+where it will be revealed: pan and tilt, colour, gobo, beam. If that cue
+moves the target it aims at, it waits at the new place. Its level is
 left alone, so nobody sees it move. Each light is let go as its cue lights
 it. A next cue closer than the **lead time** (0.8 s for a new show) is too
 soon to move in black, so nothing new is sent for it. A cue that waits
