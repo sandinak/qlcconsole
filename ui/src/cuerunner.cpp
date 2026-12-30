@@ -4021,7 +4021,7 @@ void CueRunner::updateStates()
             f.setBold(waits);
             m_tcNext->setFont(f);
             m_tcNext->setToolTip(waits ? tr("The list was stopped, so timecode plays none of its cues until you "
-                                            "press GO (or switch Follow timecode on again)")
+                                            "press GO")
                                        : QString());
         }
         m_tcNext->setVisible(!nextText.isEmpty());
