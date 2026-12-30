@@ -41,6 +41,12 @@ private slots:
      *  own keeps the old rule (marked, noted); every GO and Sub GO plays
      *  the cue it did. */
     void theOlderFixtureOpensAndPlaysAsBefore();
+    /** A show 0.7 saved, then changed and saved in 0.6.1 (which drops what
+     *  it doesn't know: Start= on <SubCues>, SubCueHead= on their chaser,
+     *  and its step 0 when it bakes): GO still plays the cue's own look,
+     *  and every sub-cue is there. */
+    void savedAgainBy061KeepsEverySubCue_data();
+    void savedAgainBy061KeepsEverySubCue();
     /** The bench show (SUBCUES_SHOW, through GATE_ENV; skipped where the
      *  host hasn't it): opens with nothing migrated, and each GO plays the
      *  cue it did -- its own Collection, in the list's order. */

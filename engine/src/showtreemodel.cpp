@@ -32,6 +32,10 @@
 
 #define KXMLShowTreeProduction  QStringLiteral("Production")
 #define KXMLShowTreeCueList     QStringLiteral("CueList")
+/* On the end of a <SubCues>'s Name=, whose cue has a look of its own: 0.6.1
+   drops the Start= it doesn't know when it saves, but keeps every name, so
+   the show still says GO plays the cue's own look. Never translated. */
+#define KSubCuesOwnLookMark     QStringLiteral(" (0.7)")
 #define KXMLShowTreeLooks       QStringLiteral("Looks")
 #define KXMLShowTreeSubCues     QStringLiteral("SubCues")
 #define KXMLShowTreeCue         QStringLiteral("Cue")
@@ -1770,7 +1774,8 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
         doc->writeStartElement(list.looks ? KXMLShowTreeLooks
                                : list.isSubCues() ? KXMLShowTreeSubCues : KXMLShowTreeCueList);
         writeId(doc, QStringLiteral("ID"), list.id);
-        doc->writeAttribute(QStringLiteral("Name"), list.name);
+        doc->writeAttribute(QStringLiteral("Name"), list.isSubCues() && !list.firstWithGo
+                                                    ? list.name + KSubCuesOwnLookMark : list.name);
         if (!list.colour.isEmpty())
             doc->writeAttribute(QStringLiteral("Colour"), list.colour);
         // Q38: only when it isn't the show's (an older build ignores it).
@@ -2120,8 +2125,12 @@ bool loadXML(QXmlStreamReader &root, Production &production)
         {
             list.subOf = readId(a, QStringLiteral("Cue"));
             const QString start = a.value(QStringLiteral("Start")).toString();
+            const bool ownLook = list.name.endsWith(KSubCuesOwnLookMark);
+            if (ownLook)
+                list.name.chop(KSubCuesOwnLookMark.length());
             list.fromOlderShow = start.isEmpty();
-            list.firstWithGo = start.isEmpty() || start.compare(QLatin1String("First"), Qt::CaseInsensitive) == 0;
+            list.firstWithGo = start.isEmpty() ? !ownLook
+                                               : start.compare(QLatin1String("First"), Qt::CaseInsensitive) == 0;
             list.loop = a.value(QStringLiteral("End")).toString().compare(QLatin1String("Loop"), Qt::CaseInsensitive) == 0;
             list.mode = ListMode::Tracking;
             list.baseCue = invalidId();

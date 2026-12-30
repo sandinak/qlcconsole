@@ -34,6 +34,7 @@
 #undef protected
 #undef private
 
+#include "../common/savedby061.h"
 #include "subcuemigrate_test.h"
 #include "showtreecontroller.h"
 #include "qlcfixturedefcache.h"
@@ -240,6 +241,93 @@ void SubCueMigrate_Test::theOlderFixtureOpensAndPlaysAsBefore()
     QFile f(copy);
     QVERIFY(f.open(QIODevice::ReadOnly));
     QVERIFY(!f.readAll().contains(" Start=\""));   // the file as it was: nothing written (not AutoStart=)
+}
+
+void SubCueMigrate_Test::savedAgainBy061KeepsEverySubCue_data()
+{
+    QTest::addColumn<bool>("baked");        // a cue changed there: its chasers made again
+    QTest::addColumn<bool>("marked");       // saved by an 0.7 that marks the list's name
+    QTest::newRow("saved") << false << true;
+    QTest::newRow("changed and saved") << true << true;
+    QTest::newRow("saved, from an earlier 0.7") << false << false;
+}
+
+void SubCueMigrate_Test::savedAgainBy061KeepsEverySubCue()
+{
+    QFETCH(bool, baked);
+    QFETCH(bool, marked);
+    QVERIFY(open(QStringLiteral(SUBCUEMIGRATE_FIXTURE)));
+    ShowTreeController *st = m_doc->showTree();
+    // 0.7 as it leaves it: 1.1.2 with one sub-cue, 1.2.3 with two, each
+    // played by Sub GO after the cue's own look; 1.1.5.5 on the old rule.
+    const quint32 kVerseIn = 29, kPoint = 31, kChorus = 32;
+    auto ids = [this](quint32 cue) {
+        QList<quint32> out;
+        const ShowTreeController *t = m_doc->showTree();
+        if (const CueList *l = t->cueList(t->subCueList(cue)))
+            for (const Cue &c : l->cues)
+                out << c.id;
+        return out;
+    };
+    const QList<quint32> verse = ids(kVerseIn), point = ids(kPoint), chorus = ids(kChorus);
+    QCOMPARE(verse.count(), 1);
+    QCOMPARE(point.count(), 2);
+    QCOMPARE(chorus.count(), 2);
+    const QList<quint32> colour = layerPalettes(st->cue(kChorus), QStringLiteral("Colour"));
+    const int notes = st->allNotes().count();
+    const QString name = st->cueList(st->subCueList(kChorus))->name;
+
+    QString saved;
+    QXmlStreamWriter out(&saved);
+    QVERIFY(m_doc->saveXML(&out));
+    QCOMPARE(saved.count(QStringLiteral("SubCueHead=\"1\"")), 2);
+    QString old = savedBy061(saved, baked);
+    QVERIFY(!old.contains("SubCueHead") && !old.contains("Start=\"Cue\""));
+    if (!marked)
+        old.remove(QStringLiteral(" (0.7)"));
+
+    m_doc->clearContents();
+    QXmlStreamReader in(old);
+    QVERIFY(in.readNextStartElement());
+    QVERIFY(m_doc->loadXML(in, false));
+    st = m_doc->showTree();
+    QCOMPARE(ids(kVerseIn), verse);
+    QCOMPARE(ids(kChorus), chorus);
+    QCOMPARE(ids(kPoint), point);
+    QCOMPARE(layerPalettes(st->cue(kChorus), QStringLiteral("Colour")), colour);
+    QVERIFY(!st->cueList(st->subCueList(kVerseIn))->firstWithGo);
+    QVERIFY(!st->cueList(st->subCueList(kChorus))->firstWithGo);
+    QVERIFY(st->cueList(st->subCueList(kPoint))->firstWithGo);
+    QCOMPARE(st->cueList(st->subCueList(kChorus))->name, name);     // the mark is the file's only
+    QCOMPARE(noteText(st, kVerseIn).count("Opened in 0.7"), 1);     // from the first time
+    QVERIFY(st->allNotes().count() <= notes + 1);                   // the old rule's, said again
+
+    // GO: the cue's own look; Sub GO: each sub-cue.
+    Chaser *outer = qobject_cast<Chaser *>(m_doc->function(st->cueList(28)->chaser));
+    QVERIFY(outer != nullptr);
+    auto onStage = [&]() {
+        return st->cueOfStep(28, outer->currentStepIndex(), outer->currentSubCueIndex());
+    };
+    go(outer);
+    tick();
+    QCOMPARE(onStage(), kVerseIn);
+    QVERIFY(outer->isOnCueOwnLook());
+    outer->subGo();
+    tick();
+    QCOMPARE(onStage(), verse.first());
+    for (int i = 0; i < 3; ++i)
+    {
+        go(outer);
+        tick();
+    }
+    QCOMPARE(onStage(), kChorus);
+    QVERIFY(outer->isOnCueOwnLook());
+    for (quint32 sub : chorus)
+    {
+        outer->subGo();
+        tick();
+        QCOMPARE(onStage(), sub);
+    }
 }
 
 void SubCueMigrate_Test::theBenchShowPlaysTheSameAtEachGo()

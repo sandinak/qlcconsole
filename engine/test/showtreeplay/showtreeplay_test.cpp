@@ -33,6 +33,7 @@
 #include "universe.h"
 #undef protected
 #undef private
+#include "../common/savedby061.h"
 #include "showtreeplay_test.h"
 #include "showtreecontroller.h"
 #include "showtreecommand.h"
@@ -839,12 +840,10 @@ void ShowTreePlay_Test::reopenAsOlderShow()
     for (Function *f : m_doc->functions())
         f->stop(FunctionParent::master());
     tick(5);
-    QByteArray xml = engineXml(m_doc);
-    // What a build before 0.7 wrote: no Start= on <SubCues>, chases
-    // without the cue's own look as a step.
-    xml.replace(" Start=\"Cue\"", "");
-    xml.replace(" Start=\"First\"", "");
-    xml.replace(" SubCueHead=\"1\"", "");
+    // What a build before 0.7 wrote: no Start= on <SubCues> nor 0.7's mark
+    // on its name, chases without the cue's own look as a step.
+    QString xml = savedBy061(QString::fromUtf8(engineXml(m_doc)), true);
+    xml.remove(QStringLiteral(" (0.7)"));
     Doc *other = new Doc(this);
     QDir dir(INTERNAL_FIXTUREDIR);
     dir.setFilter(QDir::Files);

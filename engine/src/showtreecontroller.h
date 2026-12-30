@@ -241,7 +241,8 @@ public:
      *  dropped; one with content of its own is folded into the cue
      *  (makeCueOwnStep()'s fold) when that is clean; otherwise the cue keeps
      *  the old rule (firstWithGo) and a note on it says so. Each change gets
-     *  a note on the cue. No undo step; bakes when anything changed.
+     *  a note on the cue. 0.7's own, saved again by 0.6.1, keep the cue's
+     *  look and every sub-cue as they are, with nothing to note. No undo step; bakes when anything changed.
      *  Returns how many cues were looked at. */
     int migrateSubCues();
     /** The cue's number as show control reads it: its own, else its
