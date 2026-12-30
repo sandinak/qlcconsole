@@ -88,6 +88,8 @@
 #include <atomic>
 #include "qlccapability.h"
 #include "showcontrol.h"
+#include "showoperate.h"
+#include "teachingsettings.h"
 #include "mastertimer.h"
 #include "functionparent.h"
 #include "fixture.h"
@@ -1854,6 +1856,73 @@ void SurfaceSim_Test::aGoneBoardHandsItsRolesToTheNewOne()
     QVERIFY(!desk->seedDefaults());
     QCOMPARE(desk->binding(DeskRecord::Go).identity, maizeId);
     QCOMPARE(cut.count(), 1);
+}
+
+/* The show's PIN (Q319) guards what a person changes. With one set, a board
+   new to this computer had no GO, STOP or Grand Master and said nothing, and
+   a spare plugged in for a dead one in the middle of the show had none. */
+void SurfaceSim_Test::aBoardSetsItselfUpWithAPinSet()
+{
+    const QString maizeName = QStringLiteral("MaizeDMX Playback Controller");
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("MaizeDMX-Playback-Controller.qxi")) != nullptr);
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("Akai-APC64.qxi")) != nullptr);
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("1234")));
+    DeskRecord *desk = m_doc->deskRecord();
+    QVERIFY(desk->isLocked());
+    // A Teaching show is no different: GO is free there from a key or a
+    // board, and what Teaching does hold back stays held.
+    m_doc->teachingSettings()->setEnabled(true);
+    SimMidiDevice maize(m_doc, m_stub, QStringLiteral("USB2.0-MIDI Port 1"), 0, maizeName);
+    QVERIFY2(maize.plug(), qPrintable(maize.lastError()));
+    settle();
+    const QString maizeId = desk->identityOfUniverse(0);
+    QVERIFY(!maizeId.isEmpty());
+    for (DeskRecord::Role r : { DeskRecord::Go, DeskRecord::Back, DeskRecord::Stop, DeskRecord::GrandMaster })
+        QVERIFY2(desk->binding(r).identity == maizeId && desk->isLive(r), qPrintable(DeskRecord::roleName(r)));
+    // Never a hazard's hold, arm or kill key; and a person's change still asks.
+    for (DeskRecord::Role r : DeskRecord::roles())
+        if (DeskRecord::isHazardRole(r))
+            QVERIFY(!desk->isSet(r));
+    QVERIFY(desk->isLocked());
+    QVERIFY(!desk->clear(DeskRecord::Go));
+    QVERIFY(desk->isSet(DeskRecord::Go));
+    QVERIFY(m_doc->teachingSettings()->holdsOutput());
+    m_doc->teachingSettings()->setEnabled(false);
+
+    // Dead in the middle of the show: the spare takes over, and its Undo works.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(maize.unplug());
+    settle();
+    QSignalSpy cut(desk, &DeskRecord::cutOver);
+    SimMidiDevice apc64(m_doc, m_stub, QStringLiteral("APC64 DAW"), 1, QStringLiteral("Akai APC64"));
+    QVERIFY2(apc64.plug(), qPrintable(apc64.lastError()));
+    settle();
+    QCOMPARE(cut.count(), 1);
+    const QString apcId = desk->identityOfUniverse(1);
+    QVERIFY(apcId != maizeId);
+    QCOMPARE(desk->binding(DeskRecord::Go).identity, apcId);
+    QCOMPARE(desk->binding(DeskRecord::Stop).identity, apcId);
+    QVERIFY(desk->isLive(DeskRecord::Go));
+    QVERIFY(desk->isLocked());
+    QVERIFY(desk->undoCutOver());
+    QCOMPARE(desk->binding(DeskRecord::Go).identity, maizeId);
+}
+
+void SurfaceSim_Test::aBoardSetUpBeforeThePinStaysUnderIt()
+{
+    // Its roles went to it with no PIN: taking them away is a change a
+    // person makes, so the PIN set since holds it.
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("MaizeDMX-Playback-Controller.qxi")) != nullptr);
+    SimMidiDevice maize(m_doc, m_stub, QStringLiteral("USB2.0-MIDI Port 1"), 0,
+                        QStringLiteral("MaizeDMX Playback Controller"));
+    QVERIFY2(maize.plug(), qPrintable(maize.lastError()));
+    settle();
+    DeskRecord *desk = m_doc->deskRecord();
+    const QString maizeId = desk->identityOfUniverse(0);
+    QCOMPARE(desk->binding(DeskRecord::Go).identity, maizeId);
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("1234")));
+    QVERIFY(!desk->releaseSeeded(maizeId));
+    QCOMPARE(desk->binding(DeskRecord::Go).identity, maizeId);
 }
 
 void SurfaceSim_Test::aBoardThatIsHereKeepsItsRoles()

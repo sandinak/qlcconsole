@@ -87,8 +87,8 @@ class Doc;
  *    disarms every hazard. One set for the show (per-hazard groups are a
  *    follow-up).
  *
- * Each role can be turned off on this computer (setOn(), Q317). Every
- * change asks for the show's PIN when it has one (Q319: isLocked()).
+ * Each role can be turned off on this computer (setOn(), Q317). Every change
+ * a person makes asks for the show's PIN when it has one (Q319: isLocked()).
  *
  * The console jobs (board Q431-Q436, docs/design/SURFACES_STATIC.md):
  * Blackout, Blind, Sub GO, Next / Previous song, Fade and stop, Clear the
@@ -456,16 +456,18 @@ public:
      *  its identity -- is patched: only a role not learned yet, never on
      *  a control another role has, never the show's emergency stop for GO,
      *  Back or the Grand Master. A board is seeded once: a role cleared
-     *  afterwards stays cleared. Nothing while locked (Q319: the next patch
-     *  asks again). Runs by itself on every patch and load; true when a
-     *  role was learned. */
+     *  afterwards stays cleared. The show's PIN (Q319) doesn't stop it: a
+     *  board sets itself up in every show, and only what a person changes
+     *  asks. Runs by itself on every patch and load; true when a role was
+     *  learned. */
     bool seedDefaults();
     /** Undo of a board's set-up (SurfaceAutoPatch::undo()): the roles that
      *  seeding gave @p identity this session, still as seeded, let go (a role a
      *  person bound by hand, or re-bound since, stays), a cut-over it made
      *  handed back, and the board forgotten as seeded so a set-up by hand
      *  seeds it afresh.  A role it took over from another board goes back
-     *  to that board; with no identity nothing is released. True when anything changed. */
+     *  to that board; with no identity nothing is released. While locked, only
+     *  what was seeded while locked. True when anything changed. */
     bool releaseSeeded(const QString &identity);
     /** The identity the last cut-over moved roles to; empty when none to undo. */
     QString cutOverIdentity() const { return m_cut.newIdentity; }
@@ -935,6 +937,9 @@ private:
     QHash<int, QList<Claim>> m_below;
     /** "new identity|old identity": a cut-over undone, not done again this session. */
     QSet<QString> m_cutRefused;
+    /** Boards that took roles while the desk was locked: their Undo needs no
+     *  PIN either (nothing the PIN guards is given away). */
+    QSet<QString> m_seededLocked;
     QString m_cutAnnounced;
 
     // Console jobs (Q431)

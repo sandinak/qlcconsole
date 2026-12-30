@@ -1469,8 +1469,13 @@ bool DeskRecord::seedDefaults()
 bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
 {
     InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
-    if (iom == nullptr || isLocked())
+    if (iom == nullptr)
         return false;
+    /* The show's PIN guards what a person changes on this desk (Q319). A board
+       setting itself up is nobody's change: with a PIN it had no GO, no STOP
+       and no Grand Master, and nothing said so. Never a hazard's hold, arm or
+       kill key. */
+    const bool locked = isLocked();
     QStringList seeded = seededDevices();
     QStringList deferred = deferredRoles();
     QStringList seededJobs = QSettings().value(settingsGroup() + QLatin1Char('/') + kSeededJobs).toStringList();
@@ -1503,7 +1508,7 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
         /* An earlier build seeded the APC mini mk2's STOP on its bare Shift key.
            Shift is Shift now and the stop is guarded (Shift + Scene 8): a STOP
            found on the board's Shift moves to the layout's STOP. */
-        if (layout.isValid())
+        if (layout.isValid() && !locked)
         {
             Binding &stop = m_bindings[Stop];
             const quint32 to = layout.roleChannel(QStringLiteral("stop"));
@@ -1563,6 +1568,8 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
             if (!known)
                 continue;
             const QString dk = id + QLatin1Char('|') + roleKey(role);
+            if (locked && isHazardRole(role))
+                continue;       // no shipped board has one: a person's to give
             const bool held = m_bindings[role].isSet();
             bool cutting = false;
             if (held)
@@ -1621,6 +1628,8 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
             else
                 m_seededWas.remove(int(role));
             m_lastUniverses[role] = kInvalid;
+            if (locked)
+                m_seededLocked.insert(id);
             if (deferred.removeAll(dk) > 0)
                 marked = true;
             learnedAny = true;
@@ -1671,7 +1680,8 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
 
 bool DeskRecord::releaseSeeded(const QString &identity)
 {
-    if (identity.isEmpty() || isLocked())
+    // What the board gave itself while the desk was locked, its Undo may take back.
+    if (identity.isEmpty() || (isLocked() && !m_seededLocked.contains(identity)))
         return false;
     bool any = false;
     for (int r = 0; r < RoleCount; ++r)
