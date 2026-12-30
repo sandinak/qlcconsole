@@ -2632,6 +2632,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_picker->hide();
         main->addWidget(m_picker);
     }
+    m_terminal->addOverLine(makeTryBar());
     main->addWidget(m_terminal);
     QSplitter *vsplit = new QSplitter(Qt::Vertical, split);
     vsplit->setObjectName("stVSplitter");
@@ -4203,6 +4204,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             connect(vc, &VenueCorrections::houseRigChanged, this, [this]() { buildTree(); });
         }
     connect(m_st, &ShowTreeController::previewChanged, this, &ShowTreeView::slotPreviewChanged);
+    connect(m_st, &ShowTreeController::tryChanged, this, &ShowTreeView::slotPreviewChanged);
     // A Fire Hit press took the next hit: its button's outline moves to the one after.
     connect(m_st, &ShowTreeController::hitTurnChanged, this, &ShowTreeView::updateHitButtons);
     // A key given Fire Hit, or one that lost it: whether a button is outlined.
@@ -12754,7 +12756,7 @@ bool ShowTreeView::backOutOneLevel()
         clearTreeSearch();
         return true;
     }
-    if (letGoOfLights())
+    if (letGoOfTry() || letGoOfLights())
         return true;
     if (Workbench *bench = dockedWorkbench())
         return bench->backOut();
@@ -18897,6 +18899,13 @@ bool ShowTreeView::runCommand(const QString &line)
         foldPlace(r);
         return true;
     }
+    // try: seen now, as a cue picked is (Stop on the page was for before).
+    if (r.tried)
+    {
+        m_previewStopped = false;
+        pickCurrentCue();
+        updateTryBar();
+    }
     // Where the command leaves the selection: its layer, cue or list (or,
     // acting on the layers selected, as it was).
     if (r.keepSelection)
@@ -19222,6 +19231,9 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
                 showResult(r);
                 return true;
             }
+            // A change tried, and nothing typed: let go of it.
+            if (m_command->text().isEmpty() && letGoOfTry())
+                return true;
             // vi's: to its normal mode first.
             if (m_keys->escape())
                 return true;

@@ -300,6 +300,15 @@ void CommandTerminal::addBesideLine(QWidget *widget)
     m_lineRow->insertWidget(1, widget);
 }
 
+void CommandTerminal::addOverLine(QWidget *strip)
+{
+    // Under the title; there is none over the single line.
+    m_column->insertWidget(m_column->indexOf(m_title) + 1, strip);
+    strip->setAutoFillBackground(true);
+    m_strips << strip;
+    colour();
+}
+
 void CommandTerminal::setOpen(bool open)
 {
     if (open == m_open)
@@ -659,6 +668,8 @@ void CommandTerminal::colour()
     for (QWidget *w : parts + title)
         w->setPalette(QPalette());
     const QPalette page = palette();
+    for (QWidget *w : std::as_const(m_strips))
+        w->setPalette(page);
     const QColor ink = page.color(QPalette::Text), base = page.color(QPalette::Base);
     const bool dark = base.lightness() < ink.lightness();
     // A step from the tree's own ground, so it is a place of its own beside it.
