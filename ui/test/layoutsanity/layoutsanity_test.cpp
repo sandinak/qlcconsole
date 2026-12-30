@@ -2298,7 +2298,7 @@ void LayoutSanity_Test::theWebAccessStatusIsReadable()
                 QVERIFY(box->grab().save(out.absoluteFilePath(QStringLiteral("web-access-box-") + file)));
                 QVERIFY(scroll.grab().save(out.absoluteFilePath(QStringLiteral("web-access-page-") + file)));
             }
-            // The status says the reach Settings ▸ Network has.
+            // The status says the reach Settings ▸ Web Pages has.
             const bool saysShow = status->text().contains(QStringLiteral("show network only"), Qt::CaseInsensitive);
             const bool showOnly = st.on && (st.reach == ShowWebAccess::ShowNetworkOnly
                                             || (st.reach == ShowWebAccess::ShowNetworkWhenThere

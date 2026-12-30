@@ -69,6 +69,11 @@ public:
     /** "Front Wash (6)", "SR Tower + SL Tower (12)", "SR Tower + 1
      *  fixture", "3 fixtures"; "" nothing. */
     static QString label(const Doc *doc, const QList<quint32> &fixtureIds);
+    /** The same in the command line's words, for its prompt and the name
+     *  written beside picked lights: one light by its name, "USTs",
+     *  "USTs + 2 lights", "Towers + Booms"; more than two groups, or none,
+     *  by their count ("40 lights"). "" nothing. */
+    QString words(const Doc *doc) const;
     /** How often group @a groupId is targeted in the show (the tie-break). */
     static int groupUsage(const Doc *doc, quint32 groupId);
 

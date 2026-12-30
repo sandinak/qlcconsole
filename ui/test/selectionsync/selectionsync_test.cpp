@@ -33,6 +33,7 @@
 #include "monitorgraphicsview.h"
 #include "monitorfixtureitem.h"
 #include "structurestudioview.h"
+#include "pickmark.h"
 #include "fixturemanager.h"
 #include "showtreeview.h"
 #include "treecuestack.h"
@@ -44,6 +45,8 @@
 #include "selectionhintchip.h"
 #include "showtreecontroller.h"
 #include "monitorproperties.h"
+#include "programmercontroller.h"
+#include "stageplatform.h"
 #include "fixturetreewidget.h"
 #include "selectionshape.h"
 #include "selectionmenu.h"
@@ -116,6 +119,56 @@ QList<quint32> sorted(QList<quint32> l)
     std::sort(l.begin(), l.end());
     return l;
 }
+
+/* The Lighting Studio on screen, for real clicks and lassos. */
+class PlotOnScreen
+{
+public:
+    explicit PlotOnScreen(Doc *doc)
+        : monitor(&window, doc)
+        , plot(monitor.m_graphicsView)
+    {
+        window.resize(1900, 800);
+        monitor.resize(1900, 800);
+        window.show();
+        monitor.show();
+        QCoreApplication::processEvents();
+    }
+    QPoint at(quint32 fid) const
+    {
+        // Hidden ones too: a lasso goes round where they are.
+        const MonitorFixtureItem *item = plot->m_fixtures.value(fid);
+        return plot->mapFromScene(item->mapRectToScene(item->iconRect()).center());
+    }
+    void click(const QPoint &p, Qt::KeyboardModifiers mods = Qt::NoModifier)
+    {
+        QTest::mouseClick(plot->viewport(), Qt::LeftButton, mods, p);
+    }
+    void lasso(const QPoint &from, const QPoint &to, Qt::KeyboardModifiers mods = Qt::NoModifier)
+    {
+        QWidget *vp = plot->viewport();
+        QTest::mousePress(vp, Qt::LeftButton, mods, from);
+        for (int i = 1; i <= 6; ++i)
+        {
+            const QPoint p = from + (to - from) * i / 6;
+            QMouseEvent move(QEvent::MouseMove, p, vp->mapToGlobal(p), Qt::NoButton, Qt::LeftButton, mods);
+            QApplication::sendEvent(vp, &move);
+        }
+        QTest::mouseRelease(vp, Qt::LeftButton, mods, to);
+    }
+    /* Round fixtures @p a to @p b of a row, clear of the ones beside them. */
+    void lassoRow(quint32 a, quint32 b, Qt::KeyboardModifiers mods = Qt::NoModifier)
+    {
+        const QPoint one = at(a), two = at(b);
+        const int half = spacing() / 2;
+        lasso(QPoint(one.x() - half, one.y() - 60), QPoint(two.x() + half, two.y() + 60), mods);
+    }
+    int spacing() const { return at(1).x() - at(0).x(); }
+
+    QWidget window;
+    Monitor monitor;
+    MonitorGraphicsView *plot;
+};
 
 }
 
@@ -672,23 +725,16 @@ void SelectionSync_Test::plotBandOutlinesMiss()
 {
     addGroup(m_doc, "Front Wash", { m_fixtures[0], m_fixtures[1], m_fixtures[2],
                                     m_fixtures[3], m_fixtures[4], m_fixtures[5] });
-    QWidget parent;
-    Monitor mon(&parent, m_doc);
-    MonitorGraphicsView *plot = mon.m_graphicsView;
-    const QHash<quint32, QPointF> centres = plot->fixtureCentres();
-    QVERIFY(centres.contains(m_fixtures[3]));
-    const double spacing = centres.value(m_fixtures[1]).x() - centres.value(m_fixtures[0]).x();
-    QVERIFY(spacing > 0.0);
+    PlotOnScreen s(m_doc);
+    MonitorGraphicsView *plot = s.plot;
+    Monitor &mon = s.monitor;
 
-    // A band round the first three, its edge just short of the fourth.
-    const QPointF a = centres.value(m_fixtures[0]);
-    const QPointF d = centres.value(m_fixtures[3]);
-    plot->m_lastBand = QRectF(QPointF(a.x() - spacing / 2, a.y() - spacing / 2),
-                              QPointF(d.x() - spacing * 0.25, a.y() + spacing / 2));
-    plot->m_scene->clearSelection();
-    for (int i = 0; i < 3; ++i)
-        plot->m_fixtures.value(m_fixtures[i])->setSelected(true);
-    mon.slotViewClicked();
+    // A lasso round the first three, its edge just short of the fourth.
+    const QPoint a = s.at(m_fixtures[0]), d = s.at(m_fixtures[3]);
+    const int body = plot->mapFromScene(plot->m_fixtures.value(m_fixtures[3])->mapRectToScene(
+                                            plot->m_fixtures.value(m_fixtures[3])->iconRect())).boundingRect().width();
+    QVERIFY(s.spacing() > 2 * body);
+    s.lasso(QPoint(a.x() - s.spacing() / 2, a.y() - 60), QPoint(d.x() - body / 2 - 8, d.y() + 60));
     QCOMPARE(m_doc->programmerSelection().size(), 3);           // never changed by itself
     QVERIFY(mon.selectionHint() != nullptr && mon.selectionHint()->isOffering());
     QVERIFY(mon.selectionHint()->hint().nearBand);
@@ -698,6 +744,297 @@ void SelectionSync_Test::plotBandOutlinesMiss()
     mon.selectionHint()->dismiss();
     QVERIFY(!plot->m_fixtures.value(m_fixtures[3])->isHinted());
     QCOMPARE(m_doc->programmerSelection().size(), 3);
+}
+
+/****************************************************************************
+ * Picking on the plot, and how a pick is marked
+ ****************************************************************************/
+
+namespace
+{
+
+QStringList texts(const QList<PickNames::Plate> &plates)
+{
+    QStringList out;
+    for (const PickNames::Plate &p : plates)
+        out << p.text;
+    return out;
+}
+
+/* How many pixels of @p img in @p box are within a few steps of @p c. */
+int pixelsOf(const QImage &img, const QRect &box, const QColor &c)
+{
+    int n = 0;
+    const QRect in = box.intersected(img.rect());
+    for (int y = in.top(); y <= in.bottom(); ++y)
+        for (int x = in.left(); x <= in.right(); ++x)
+        {
+            const QColor p = img.pixelColor(x, y);
+            if (qAbs(p.red() - c.red()) < 16 && qAbs(p.green() - c.green()) < 16 && qAbs(p.blue() - c.blue()) < 16)
+                ++n;
+        }
+    return n;
+}
+
+}
+
+void SelectionSync_Test::aCtrlClickPicksAtOnce()
+{
+    PlotOnScreen s(m_doc);
+    const QList<quint32> &f = m_fixtures;
+    s.click(s.at(f[0]));
+    QCOMPARE(m_doc->programmerSelection(), QList<quint32>{ f[0] });
+    // Each one with its own click: it was picked by the click after it.
+    s.click(s.at(f[1]), Qt::ControlModifier);
+    QCOMPARE(m_doc->programmerSelection(), QList<quint32>({ f[0], f[1] }));
+    s.click(s.at(f[2]), Qt::ControlModifier);
+    QCOMPARE(m_doc->programmerSelection(), QList<quint32>({ f[0], f[1], f[2] }));
+    s.click(s.at(f[1]), Qt::ControlModifier);
+    QCOMPARE(m_doc->programmerSelection(), QList<quint32>({ f[0], f[2] }));
+
+    // Lights picked elsewhere stay with a Ctrl-click, and one of them clicked goes.
+    m_doc->setProgrammerSelection({ f[4], f[5] });
+    s.click(s.at(f[7]), Qt::ControlModifier);
+    QCOMPARE(sorted(m_doc->programmerSelection()), sorted({ f[4], f[5], f[7] }));
+    s.click(s.at(f[4]), Qt::ControlModifier);
+    QCOMPARE(sorted(m_doc->programmerSelection()), sorted({ f[5], f[7] }));
+
+    // A plain click is just that light.
+    s.click(s.at(f[6]));
+    QCOMPARE(m_doc->programmerSelection(), QList<quint32>{ f[6] });
+}
+
+void SelectionSync_Test::aLassoPicksEveryLightInIt()
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    const QList<quint32> &f = m_fixtures;
+    // The third and fourth on a locked layer, the fifth on a hidden one.
+    const quint32 held = props->addLayer("Held"), hidden = props->addLayer("Hidden");
+    props->setFixtureLayer(f[2], held);
+    props->setFixtureLayer(f[3], held);
+    props->setLayerLocked(held, true);
+    props->setFixtureLayer(f[4], hidden);
+    props->setLayerVisible(hidden, false);
+    // The last two on a deck, with "Fixtures on the rig" off: a count stands for them.
+    StagePlatform *deck = props->addPlatform();
+    deck->setOriginX(6.5f); deck->setOriginY(1.5f);
+    deck->setWidth(2.0f); deck->setDepth(1.0f);
+    for (quint32 fid : { f[6], f[7] })
+    {
+        FixtureRigProps rp;
+        rp.deckPlatformId = deck->id();
+        props->setFixtureRigProps(fid, rp);
+    }
+
+    PlotOnScreen s(m_doc);
+    s.plot->setMountedFixturesVisible(false);
+    s.plot->refreshItemLayerState();
+    const QString key = QStringLiteral("platform:%1").arg(deck->id());
+    QVERIFY(s.plot->m_countBadges.contains(key));
+    QVERIFY(!s.plot->m_fixtures.value(f[6])->isVisible());
+
+    s.lassoRow(f[0], f[7]);
+    QCOMPARE(sorted(m_doc->programmerSelection()), sorted({ f[0], f[1], f[2], f[3], f[5], f[6], f[7] }));
+    // The layer's lock still holds where they hang: a drag would not take them.
+    QVERIFY(!s.plot->m_fixtures.value(f[2])->isSelected());
+    QVERIFY(s.plot->m_fixtures.value(f[0])->isSelected());
+
+    // A second one takes its place; with Ctrl it adds.
+    s.lassoRow(f[0], f[1]);
+    QCOMPARE(sorted(m_doc->programmerSelection()), sorted({ f[0], f[1] }));
+    s.lassoRow(f[2], f[3], Qt::ControlModifier);
+    QCOMPARE(sorted(m_doc->programmerSelection()), sorted({ f[0], f[1], f[2], f[3] }));
+    // One already in it stays in it.
+    s.lassoRow(f[3], f[5], Qt::ControlModifier);
+    QCOMPARE(sorted(m_doc->programmerSelection()), sorted({ f[0], f[1], f[2], f[3], f[5] }));
+}
+
+void SelectionSync_Test::aCountSaysHowManyArePicked()
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    StagePlatform *deck = props->addPlatform();
+    deck->setOriginX(4.5f); deck->setOriginY(1.5f);
+    deck->setWidth(4.0f); deck->setDepth(1.0f);
+    for (int i = 4; i < 8; ++i)
+    {
+        FixtureRigProps rp;
+        rp.deckPlatformId = deck->id();
+        props->setFixtureRigProps(m_fixtures[i], rp);
+    }
+    PlotOnScreen s(m_doc);
+    s.plot->setMountedFixturesVisible(false);
+    QGraphicsItemGroup *badge = s.plot->m_countBadges.value(QStringLiteral("platform:%1").arg(deck->id()));
+    QVERIFY(badge != nullptr);
+    auto *number = dynamic_cast<QGraphicsSimpleTextItem *>(badge->childItems().value(1));
+    QVERIFY(number != nullptr);
+    /* White pixels just outside the count: its ring. */
+    auto ring = [&]() {
+        const QImage img = s.plot->viewport()->grab().toImage();
+        const QPoint c = s.plot->mapFromScene(badge->scenePos());
+        const auto *disc = dynamic_cast<const QGraphicsEllipseItem *>(badge->childItems().value(0));
+        const int r = qRound(disc->rect().width() / 2.0) + 4;
+        int n = 0;
+        for (int x : { c.x() - r, c.x() + r })
+            n += pixelsOf(img, QRect(x - 1, c.y() - 1, 3, 3), PickMark::line());
+        return n;
+    };
+    QCOMPARE(number->text(), QString("4"));
+    QCOMPARE(ring(), 0);
+
+    m_doc->setProgrammerSelection({ m_fixtures[4], m_fixtures[5], m_fixtures[6] });
+    QCOMPARE(number->text(), QString("3/4"));
+    QVERIFY(ring() >= 6);
+    m_doc->setProgrammerSelection({ m_fixtures[4], m_fixtures[5], m_fixtures[6], m_fixtures[7] });
+    QCOMPARE(number->text(), QString("4"));
+    QVERIFY(ring() >= 6);
+    // A light that is not behind it: nothing.
+    m_doc->setProgrammerSelection({ m_fixtures[0] });
+    QCOMPARE(number->text(), QString("4"));
+    QCOMPARE(ring(), 0);
+
+    // Design only.
+    m_doc->setProgrammerSelection({ m_fixtures[4] });
+    QCOMPARE(number->text(), QString("1/4"));
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(number->text(), QString("4"));
+    QCOMPARE(ring(), 0);
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(number->text(), QString("1/4"));
+}
+
+void SelectionSync_Test::thePlotMarksAPickInDesignOnly()
+{
+    PlotOnScreen s(m_doc);
+    auto coloured = [&](const QColor &c) {
+        const QImage img = s.plot->viewport()->grab().toImage();
+        const QPoint p = s.at(m_fixtures[2]);
+        const QRect box = s.plot->mapFromScene(s.plot->m_fixtures.value(m_fixtures[2])->sceneBoundingRect())
+                              .boundingRect();
+        return pixelsOf(img, box.united(QRect(p, QSize(1, 1))), c);
+    };
+    const QColor orange(255, 140, 0);
+    const int white = coloured(PickMark::line());
+    QCOMPARE(coloured(orange), 0);
+
+    // Picked in the tree, a board or the rig view: the same mark.
+    m_doc->setProgrammerSelection({ m_fixtures[2] });
+    QVERIFY2(coloured(PickMark::line()) > white + 40, qPrintable(QString::number(coloured(PickMark::line()))));
+    QCOMPARE(coloured(orange), 0);
+
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(coloured(orange) > 40);
+    m_doc->setMode(Doc::Design);
+    m_doc->clearProgrammerSelection();
+    QCOMPARE(coloured(PickMark::line()), white);
+}
+
+void SelectionSync_Test::escLetsGoOfEveryPick()
+{
+    PlotOnScreen s(m_doc);
+    s.plot->setFocus();
+    s.click(s.at(m_fixtures[0]));
+    QTest::keyClick(s.plot, Qt::Key_Escape);
+    QVERIFY(m_doc->programmerSelection().isEmpty());
+    QVERIFY(s.plot->selectedFixtureItems().isEmpty());
+    // Picked elsewhere: marked here, so let go here too.
+    m_doc->setProgrammerSelection({ m_fixtures[3] });
+    QTest::keyClick(s.plot, Qt::Key_Escape);
+    QVERIFY(m_doc->programmerSelection().isEmpty());
+}
+
+void SelectionSync_Test::whereAPickWasMade()
+{
+    ProgrammerController *pc = m_doc->programmer();
+    QCOMPARE(int(pc->pickPlace()), int(ProgrammerController::PickedElsewhere));
+    PlotOnScreen s(m_doc);
+    s.click(s.at(m_fixtures[0]));
+    QCOMPARE(int(pc->pickPlace()), int(ProgrammerController::PickedOnPlot));
+    // What follows the pick sets the same lights: still the plot's.
+    m_doc->setProgrammerSelection({ m_fixtures[0] });
+    QCOMPARE(int(pc->pickPlace()), int(ProgrammerController::PickedOnPlot));
+
+    StructureStudioView rig(m_doc, StructureStudioView::StageKind, 0);
+    QSignalSpy spy(m_doc, &Doc::programmerSelectionChanged);
+    emit rig.fixturesSelected({ m_fixtures[0] });               // the same light, picked there
+    QCOMPARE(int(pc->pickPlace()), int(ProgrammerController::PickedInRigView));
+    QCOMPARE(spy.count(), 1);
+
+    m_doc->setProgrammerSelection({ m_fixtures[1] });           // a board, a menu
+    QCOMPARE(int(pc->pickPlace()), int(ProgrammerController::PickedElsewhere));
+    s.click(s.at(m_fixtures[2]));
+    pc->addToProgrammerSelection({ m_fixtures[3] });
+    QCOMPARE(int(pc->pickPlace()), int(ProgrammerController::PickedElsewhere));
+    s.click(s.at(m_fixtures[2]));
+    m_doc->clearProgrammerSelection();
+    QCOMPARE(int(pc->pickPlace()), int(ProgrammerController::PickedElsewhere));
+}
+
+void SelectionSync_Test::aPickInWords()
+{
+    const QList<quint32> &f = m_fixtures;
+    auto words = [this](const QList<quint32> &ids) { return SelectionShape::resolve(m_doc, ids).words(m_doc); };
+    QCOMPARE(words({}), QString());
+    QCOMPARE(words({ f[2] }), QString("Dim 3"));
+    QCOMPARE(words({ f[2], f[3] }), QString("2 lights"));
+
+    FixtureGroup *usts = addGroup(m_doc, "USTs", { f[0], f[1], f[2] });
+    addGroup(m_doc, "Towers", { f[3], f[4] });
+    addGroup(m_doc, "Booms", { f[5], f[6] });
+    QCOMPARE(words({ f[0], f[1], f[2] }), QString("USTs"));
+    QCOMPARE(words({ f[0], f[1], f[2], f[7] }), QString("USTs + 1 light"));
+    QCOMPARE(words({ f[0], f[1], f[2], f[3], f[5] }), QString("USTs + 2 lights"));
+    QCOMPARE(words({ f[0], f[1], f[2], f[3], f[4] }).split(" + ").size(), 2);
+    // Three groups say less than how many lights they are.
+    QCOMPARE(words({ f[0], f[1], f[2], f[3], f[4], f[5], f[6] }), QString("7 lights"));
+
+    // Beside the lights: a group once, with how many, and per part when apart.
+    PickNames names;
+    const QRectF here(100, 100, 20, 20);
+    names.set(m_doc, { f[0], f[1], f[2] });
+    QCOMPARE(texts(names.plates({ { f[0], here }, { f[1], here.translated(60, 0) }, { f[2], here.translated(120, 0) } })),
+             QStringList{ QString::fromUtf8("USTs · 3") });
+    QStringList apart = texts(names.plates({ { f[0], here }, { f[1], here.translated(60, 0) },
+                                             { f[2], here.translated(900, 0) } }));
+    apart.sort();
+    QCOMPARE(apart, QStringList({ QString::fromUtf8("USTs · 1 of 3"), QString::fromUtf8("USTs · 2 of 3") }));
+    QVERIFY(!names.namesAlone(f[0]));
+    QVERIFY(names.plates({}).isEmpty());
+    // A few loose lights, each its own.
+    names.set(m_doc, { f[0], f[3] });
+    QCOMPARE(texts(names.plates({ { f[0], here }, { f[3], here.translated(60, 0) } })),
+             QStringList({ "Dim 1", "Dim 4" }));
+    QVERIFY(names.namesAlone(f[3]));
+    // Mixed: one name for all of it.
+    names.set(m_doc, { f[0], f[1], f[2], f[7] });
+    QCOMPARE(texts(names.plates({ { f[0], here }, { f[7], here.translated(900, 0) } })),
+             QStringList{ "USTs + 1 light" });
+
+    // Renamed while picked: the plot says the new name.
+    PlotOnScreen s(m_doc);
+    m_doc->setProgrammerSelection({ f[0], f[1], f[2] });
+    s.plot->viewport()->grab();
+    usts->setName("Upstage");
+    s.plot->viewport()->grab();
+    QCOMPARE(s.plot->m_pickNames.m_group, QString("Upstage"));
+}
+
+void SelectionSync_Test::theMenuOnAPickedLightIsForAllOfThem()
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    const quint32 held = props->addLayer("Held");
+    props->setFixtureLayer(m_fixtures[1], held);
+    props->setLayerLocked(held, true);
+    PlotOnScreen s(m_doc);
+    s.lassoRow(m_fixtures[0], m_fixtures[2]);
+    QCOMPARE(m_doc->programmerSelection().size(), 3);
+
+    auto says = [&](quint32 fid) {
+        QMenu menu;
+        s.plot->buildItemMenu(&menu, QStringLiteral("fixture"), fid, MonitorGraphicsView::MenuPlace());
+        return menuTree(&menu).join('\n');
+    };
+    QVERIFY2(says(m_fixtures[0]).contains("3 "), qPrintable(says(m_fixtures[0])));
+    QVERIFY2(!says(m_fixtures[6]).contains("3 "), qPrintable(says(m_fixtures[6])));
 }
 
 QTEST_MAIN(SelectionSync_Test)

@@ -423,6 +423,7 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
             m_graphicsView->updateTargets();
             m_graphicsView->refreshItemLayerState();  // a locked light is aimed in Design only
             m_graphicsView->refreshShapeHandles();    // stretched and turned in Design only
+            m_graphicsView->refreshPickMarks();       // drawn in Design only
         }
     });
 
@@ -2579,14 +2580,17 @@ void Monitor::showFocusUnsaved(const QList<quint32> &ids)
 
 void Monitor::openFocusMode()
 {
-    // What is selected on the plot; else the programmer's selection.
+    // What is selected on the plot; else the programmer's selection. It is
+    // that too when the plot's are among them: a lasso also picks lights
+    // that can't be selected there (behind a count, on a locked layer).
     QList<quint32> selection;
     if (m_graphicsView != NULL)
     {
         foreach (MonitorFixtureItem *it, m_graphicsView->selectedFixtureItems())
             selection << it->fixtureID();
     }
-    if (selection.isEmpty() && m_doc->programmer() != NULL)
+    if (m_doc->programmer() != NULL
+        && (selection.isEmpty() || m_doc->programmer()->allInProgrammerSelection(selection)))
         selection = m_doc->programmer()->programmerSelection();
     /* No stage target to aim at: Add a target places one here, mid-view,
        through the same dialog as Add > Target (with its Aim palette). */
@@ -13555,10 +13559,7 @@ void Monitor::slotViewClicked()
 
     hideFixtureItemEditor();
 
-    // Emit the current fixture selection so the Programming tab can sync.
-    QList<quint32> ids;
-    for (MonitorFixtureItem *item : m_graphicsView->selectedFixtureItems())
-        ids.append(item->fixtureID());
+    const QList<quint32> ids = m_graphicsView->pickAfterClick(m_doc->programmerSelection());
     pickFixtures(ids);
     offerSelectionHint(ids);
 }
@@ -13590,11 +13591,12 @@ void Monitor::offerSelectionHint(const QList<quint32> &ids)
     m_selectionHint->offer(h, anchor);
 }
 
-void Monitor::pickFixtures(const QList<quint32> &ids)
+void Monitor::pickFixtures(const QList<quint32> &ids, bool inRigView)
 {
     WhyOnPanel::noteSelection(ids);     // ⌘I opens on it
     // One selection (Q201): the programmer's target, the Workbench's too.
-    m_doc->setProgrammerSelection(ids);
+    m_doc->programmer()->setProgrammerSelection(ids, inRigView ? ProgrammerController::PickedInRigView
+                                                               : ProgrammerController::PickedOnPlot);
     // The Show Tree's Workbench jumps to the fixture's layer.
     emit fixturesSelected(ids);
 }

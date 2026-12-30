@@ -29,6 +29,7 @@
 
 #include "signalwatcher.h"
 #include "app.h"
+#include "recoverycopy.h"
 #include "doc.h"
 
 /** How often it looks again while something is in the way */
@@ -151,11 +152,12 @@ bool App::saveForSignal(bool live, QString *said)
             failed = QStringLiteral("could not write ") + show;
     }
 
-    // An autosave found at open and not offered yet is not written over.
+    // While a recovery question is open, a name of its own: nothing is written over or offered twice.
     QString copy = autosaveFilePath();
-    const bool offeredNext = !autosaveHeld(copy);
+    const bool offeredNext = !m_recoveryAsking;
     if (!offeredNext)
-        copy = keptAutosaveName(copy.chopped(int(qstrlen(".autosave"))), QDateTime::currentDateTime());
+        copy = RecoveryCopy::keptName(fileName().isEmpty() ? copy.chopped(int(qstrlen(".autosave"))) : fileName(),
+                                      QDateTime::currentDateTime());
     const bool copied = writeAutosave(copy);
     const QString copyText = copied ? QStringLiteral("RECOVERY COPY SAVED ") + QDir::toNativeSeparators(copy)
                                     : QStringLiteral("no recovery copy: ") + m_autosaveFailure;

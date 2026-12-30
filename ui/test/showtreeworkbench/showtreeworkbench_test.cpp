@@ -3941,6 +3941,19 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
         view->showCueTab(ShowTreeView::CueEditTab);
         QVERIFY(view->closeWorkbench());
         qInfo().noquote() << "[WBPANE]" << tag << "closed";
+        if (!shots.isEmpty())
+        {
+            // The Library beside the tree, open and folded away.
+            for (bool folded : { false, true })
+            {
+                view->setLibraryFolded(folded);
+                QTest::qWait(150);
+                QVERIFY(app->grab().save(QDir(shots).filePath(QStringLiteral("library-%1-%2.png")
+                    .arg(folded ? QStringLiteral("folded") : QStringLiteral("open"), tag))));
+            }
+            view->setLibraryFolded(false);
+            QTest::qWait(100);
+        }
     }
     app->doc()->resetModified();
     qInfo().noquote() << "[WBPANE] deleting the app";

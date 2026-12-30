@@ -52,6 +52,7 @@
 #include "hitbuttons.h"
 #include "padrun.h"
 #include "showfeatures.h"
+#include "foldstrip.h"
 #include "treefold.h"
 #include "treekeepview.h"
 #include "timecodecues.h"
@@ -294,13 +295,12 @@ static QString newCueKey()
 
 /* Is a saved QSplitter state one for @p panes panes, with pane @p mustShow
    wider than nothing? (QSplitter::saveState(): a marker, a version, then the
-   sizes.) */
-static bool splitterStateUsable(const QByteArray &state, int panes, int mustShow)
+   sizes, which go into @p sizes.) */
+static bool splitterStateUsable(const QByteArray &state, int panes, int mustShow, QList<int> &sizes)
 {
     QDataStream in(state);
     in.setVersion(QDataStream::Qt_5_0);
     qint32 marker = 0, version = 0;
-    QList<int> sizes;
     in >> marker >> version >> sizes;
     if (in.status() != QDataStream::Ok || marker != 0xff || sizes.size() != panes)
         return false;
@@ -3920,6 +3920,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                 return;
             }
             // Show it in the Library (All).
+            openLibrary();
             int kind = parts.at(1) == QLatin1String("g") ? LibGroup
                        : parts.at(1) == QLatin1String("s") ? LibSet : LibFixture;
             if (kind == LibSet)
@@ -3990,8 +3991,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     vsplit->setStretchFactor(1, 2);
 
     // Left: the Library
-    QWidget *lib = new QWidget(split);
-    m_libraryPane = lib;
+    m_libraryPane = new QWidget(split);
+    QWidget *lib = setupLibraryFold(m_libraryPane);
     {
         QVBoxLayout *v = new QVBoxLayout(lib);
         v->setContentsMargins(0, 0, 0, 0);
@@ -4020,7 +4021,9 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         static_cast<LibraryWidget *>(m_library)->setOfRow =
             [this](const QTreeWidgetItem *item) { return setOfRow(item); };
         m_library->setObjectName("stLibrary");
-        v->addWidget(new TreeSearchRow(m_filter, new TreeFoldButtons(m_library, lib), m_newPalette, lib));
+        TreeSearchRow *top = new TreeSearchRow(m_filter, new TreeFoldButtons(m_library, lib), m_newPalette, lib);
+        top->setFirst(m_libraryFoldButton);
+        v->addWidget(top);
         m_library->setHeaderHidden(true);
         m_library->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(m_library, &QTreeWidget::customContextMenuRequested, this, &ShowTreeView::slotLibraryContextMenu);
@@ -4032,7 +4035,16 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         {
             // Esc: back out first, then the Library's selection goes.
             EditKeys::Verbs keys;
-            keys.backOut = [this]() { return backOutOneLevel(); };
+            // Any row's: hasSelection below is only for what copies and duplicates.
+            // Then, opened only for a jump to it, it folds again.
+            keys.backOut = [this]() {
+                if (backOutOneLevel())
+                    return true;
+                if (m_library->selectedItems().isEmpty())
+                    return endLibraryPeek();
+                m_library->clearSelection();
+                return true;
+            };
             // Q215: a reusable cue copies, pastes and duplicates in the library;
             // a palette duplicates too (⌘D), as in Build.
             keys.copy = [this]() { copyLibraryReusable(); };
@@ -4088,9 +4100,9 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         int headings = 0;
         for (const QString &h : { tr("Ungrouped"), tr("Reusables"), tr("Formation"), tr("Functions"), tr("Blocking") })
             headings = qMax(headings, m_library->fontMetrics().horizontalAdvance(h));
-        lib->setMinimumWidth(headings + 3 * m_library->indentation() + m_library->iconSize().width() + 24);
+        m_libraryMinimum = (headings + 3 * m_library->indentation() + m_library->iconSize().width() + 24);
     }
-    split->insertWidget(0, lib);
+    split->insertWidget(0, m_libraryPane);
     split->insertWidget(1, m_treePane);
     split->insertWidget(2, vsplit);
     // The same shares as the default sizes below: a resize keeps them.
@@ -4110,8 +4122,12 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
            saved while the Workbench was docked here is four panes, the
            hidden page's at 0 -- restored, the page came back at no width.
            Such a state is dropped and the default split used. */
-        if (state.isValid() && splitterStateUsable(state.toByteArray(), 3, 2))
+        QList<int> kept;
+        if (state.isValid() && splitterStateUsable(state.toByteArray(), 3, 2, kept))
+        {
             split->restoreState(state.toByteArray());
+            adoptShutLibrary(kept);
+        }
         else
         {
             if (state.isValid())
@@ -4123,9 +4139,15 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                (wfaudit W1-28). Set when the splitter first has a real
                width (eventFilter): before it, a split of a few pixels is
                clamped to the panes' minimums and kept so. */
-            m_defaultSplitPending = true;
-            split->installEventFilter(this);
+            m_pendingSplit = { kDefaultLibraryShare, kDefaultTreeShare, kDefaultPageShare };
         }
+        showLibraryFold();
+        // Saved with the Library the other way from how it is now: fitted to it.
+        if (m_pendingSplit.isEmpty()
+            && (isLibraryFolded() ? kept.at(0) != m_libraryPane->maximumWidth() : kept.at(0) < m_libraryMinimum))
+            m_pendingSplit = kept;
+        if (!m_pendingSplit.isEmpty())
+            split->installEventFilter(this);
         connect(split, &QSplitter::splitterMoved, this, [this, split]() {
             // Docked, the panes are not the page's: closeWorkbench() puts the
             // split back as it was, and that is what is kept. Nor while
@@ -6429,7 +6451,7 @@ void ShowTreeView::selectLayersLights()
                 break;
             }
         }
-    pc->setProgrammerSelection(fixtures);
+    pc->setProgrammerSelection(fixtures, ProgrammerController::PickedInTree);
 }
 
 void ShowTreeView::listWentToStart(quint32 chaserId)
@@ -11254,6 +11276,7 @@ bool ShowTreeView::addLayersFromLibrary(bool separate)
     }
     if (groups.isEmpty() && fixtures.isEmpty() && sets.isEmpty())
     {
+        openLibrary();
         const QTreeWidgetItem *at = m_library->currentItem();
         QMessageBox::information(this, tr("Add layer"),
             at != nullptr && at->data(0, KindRole).toInt() == LibFolder
@@ -15268,9 +15291,11 @@ bool ShowTreeView::lendLibrary(QBoxLayout *into, const LibraryHost &host)
     if (m_libraryHost != nullptr || into == nullptr || m_libraryPane == nullptr || m_mainSplit == nullptr)
         return false;
     m_splitBeforeLend = m_mainSplit->saveState();
+    m_libraryPeek = false;
     m_libraryHost = new LibraryHost(host);
     into->addWidget(m_libraryPane);
     m_libraryPane->show();
+    showLibraryFold();
     return true;
 }
 
@@ -15279,13 +15304,20 @@ void ShowTreeView::returnLibrary()
     if (m_libraryHost == nullptr)
         return;
     LibraryHost *host = m_libraryHost;
+    m_libraryPeek = false;
     m_libraryHost = nullptr;
     m_libraryPane->hide();
     m_libraryPane->setParent(m_mainSplit);
     m_mainSplit->insertWidget(0, m_libraryPane);
+    showLibraryFold();
     m_libraryPane->show();
     if (!m_splitBeforeLend.isEmpty())
+    {
         m_mainSplit->restoreState(m_splitBeforeLend);
+        if (m_pendingSplit.isEmpty() && isLibraryFolded())
+            setMainSizes(m_mainSplit->sizes());     // open when it was lent, for a jump to it
+    }
+    applyPendingSplit();
     if (host->released)
         host->released();
     delete host;
@@ -16537,6 +16569,7 @@ bool ShowTreeView::showLibraryEffects()
     {
         if ((*it)->data(0, KindRole).toInt() != LibFolder || (*it)->data(0, PathRole).toString() != path)
             continue;
+        openLibrary();
         for (QTreeWidgetItem *p = *it; p != nullptr; p = p->parent())
             p->setExpanded(true);
         m_library->clearSelection();
@@ -16598,6 +16631,7 @@ bool ShowTreeView::startLibraryRename()
         text = item->text(0);
     else
         return false;
+    openLibrary();
     item->setText(0, text);         // the bare name (no ★)
     item->setFlags(item->flags() | Qt::ItemIsEditable);
     m_libRenaming = true;
@@ -17676,6 +17710,7 @@ void ShowTreeView::sayTreeRow()
 
 void ShowTreeView::focusLibraryFilter()
 {
+    openLibrary();
     m_filter->setFocus(Qt::ShortcutFocusReason);
     m_filter->selectAll();
     m_hint->setText(libraryReturnHint());
@@ -18771,17 +18806,8 @@ void ShowTreeView::slotCommandEntered()
 
 bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
 {
-    if (m_defaultSplitPending && obj == m_mainSplit && ev->type() == QEvent::Resize
-        && m_mainSplit->width() >= 600 && m_mainSplit->count() == 3 && !isWorkbenchDocked()
-        && m_libraryHost == nullptr)
-    {
-        m_defaultSplitPending = false;
-        m_mainSplit->removeEventFilter(this);
-        const int w = m_mainSplit->width();
-        const int total = kDefaultLibraryShare + kDefaultTreeShare + kDefaultPageShare;
-        m_mainSplit->setSizes({ w * kDefaultLibraryShare / total, w * kDefaultTreeShare / total,
-                                w * kDefaultPageShare / total });
-    }
+    if (obj == m_mainSplit && ev->type() == QEvent::Resize)
+        applyPendingSplit();
     if (m_tree != nullptr && obj == m_tree->viewport() && ev->type() == QEvent::Resize)
     {
         fitTreeColumns();
@@ -18968,6 +18994,7 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
         if (ke->key() == Qt::Key_Escape)
         {
             m_tree->setFocus(Qt::ShortcutFocusReason);
+            endLibraryPeek();
             return true;
         }
     }

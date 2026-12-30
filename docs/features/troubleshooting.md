@@ -265,12 +265,19 @@ can overwrite it.
 
 **The app stopped without saving.** A show never saved is offered back
 at the next launch. A saved show is offered when you open it: its
-recovery copy, *Show*.qlcc.autosave beside it, is newer than the show, so
+recovery copy, *Show*.qlcc.*computer*.autosave, is beside it, so
 the app asks **Recover the autosave from** *time*?. **Recover** opens the
 unsaved work as the show; check it and **Save**. **Open the Saved Show**
 keeps the copy as *Show*.qlcc.autosave-*date-time*: to look at it later,
 **File ▸ Open**, choose **All Files**, open it, then **File ▸ Save As…**
 over the show's own name.
+
+**"…without what was saved in the show at** *time*?**"** The show was saved
+after this unsaved work began, usually on another computer, so neither has
+everything. **Open the Saved Show** is the safe answer: it keeps the
+unsaved work beside the show, to look at as above. **"Recover the changes** *name*
+**has not saved"** is another computer's unsaved work: if qlcconsole is
+still open there, save it there instead.
 
 **The laptop crashed mid-show.** Start qlcconsole again and open the
 same show (**Open the last show** in Settings opens it for you; if it asks
@@ -431,10 +438,14 @@ report on the clipboard to send another way.
 
 ## Security
 
-**The web page doesn't open on a tablet.** Web access listens on this
-computer only unless it is started with **--web-bind** (for example
-`-wa --web-bind 0.0.0.0`), and the tablet can change the show only with
-**-wa** and an account. See [Web access](other-improvements.md#web-access).
+**The web page doesn't open on a tablet.** Web pages are the show's setting,
+so with another show open they may be off: look in **Settings ▸ Web Pages** at
+**Start web pages with this show**, at **Every page opens on** (this computer
+only, until you change it) and at **Now**. Started with **-w**, web access
+listens on this computer only unless **--web-bind** says otherwise (for
+example `-wa --web-bind 0.0.0.0`), and the tablet can change the show only
+with **-wa** and an account. See
+[Web access](other-improvements.md#web-access).
 
 **The web page says 401 Unauthorized.** It was started with **-wa**: log
 in with an account. With no account yet, open the page on this computer

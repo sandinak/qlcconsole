@@ -39,6 +39,7 @@
 
 #include <QtMath>
 #include "headlayout.h"
+#include "pickmark.h"
 #include "monitorfixtureitem.h"
 #include "monitorgraphicsview.h"
 #include "outputrulekeeper.h"
@@ -1520,8 +1521,12 @@ void MonitorFixtureItem::paint(QPainter *painter, const QStyleOptionGraphicsItem
     Q_UNUSED(widget);
     QColor defColor = Qt::darkGray;
 
-    if (m_highlighted)
-        defColor = QColor(255, 140, 0);   // orange — externally highlighted
+    // Picked, while designing: the rig view's mark (PickMark).
+    const bool marked = m_highlighted && m_doc != nullptr && m_doc->mode() == Doc::Design;
+    if (marked)
+        defColor = PickMark::line();
+    else if (m_highlighted)
+        defColor = QColor(255, 140, 0);   // orange — picked, in Operate
     else if (m_hinted)
         defColor = QColor(80, 170, 255);  // blue — the selection chip's likely miss
     else if (this->isSelected() == true)
@@ -1568,13 +1573,20 @@ void MonitorFixtureItem::paint(QPainter *painter, const QStyleOptionGraphicsItem
     {
         QColor halo = defColor;
         halo.setAlpha(110);
-        QPen haloPen(halo, 6.0);
+        QPen haloPen(marked ? PickMark::underLine() : halo, marked ? 5.0 : 6.0);
         haloPen.setCosmetic(true);
         haloPen.setJoinStyle(Qt::MiterJoin);
         painter->setBrush(Qt::NoBrush);
         const QPen keep = painter->pen();
         painter->setPen(haloPen);
         drawBody(painter, QRectF(-3.0, -3.0, m_width + 6.0, m_height + 6.0));
+        if (marked)
+        {
+            haloPen.setColor(PickMark::line());
+            haloPen.setWidthF(2.0);
+            painter->setPen(haloPen);
+            drawBody(painter, QRectF(-3.0, -3.0, m_width + 6.0, m_height + 6.0));
+        }
         painter->setPen(keep);
     }
 

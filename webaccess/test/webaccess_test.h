@@ -88,7 +88,7 @@ private slots:
      *  server listens follows This computer / All networks / Show network
      *  only. */
     void phonesGetUsableAddressesShowNetworkFirst();
-    /** Settings ▸ Network ▸ Phones join: saved as its subnet (not
+    /** Settings ▸ Web Pages ▸ Phones join: saved as its subnet (not
      *  the interface's name), found on whichever interface of this computer
      *  is on it, the QRs' address; not here: said, and no address; where it
      *  listens; Automatic as before. */

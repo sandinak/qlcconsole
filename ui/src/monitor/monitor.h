@@ -147,13 +147,14 @@ public:
      *  rulers and readouts here and in every Studio window */
     void unitsChanged();
 
-    /** Highlight the given fixtures (orange border) in the 2D graphics view.
+    /** Mark the given fixtures as picked in the 2D graphics view.
      *  Passing an empty list clears all highlights. */
     void highlightFixtures(const QList<quint32> &ids);
     /** Fixtures picked on the plot or in a Studio view (Q201): they become
      *  the programmer selection (everything follows it) and
-     *  fixturesSelected() tells the Show Tree's Workbench. */
-    void pickFixtures(const QList<quint32> &ids);
+     *  fixturesSelected() tells the Show Tree's Workbench. @a inRigView: in
+     *  a Studio view, not on the plot. */
+    void pickFixtures(const QList<quint32> &ids, bool inRigView = false);
     /** Q201: the near-miss chip on the plot for the pick @a ids. */
     void offerSelectionHint(const QList<quint32> &ids);
     class SelectionHintChip *selectionHint() const { return m_selectionHint; }

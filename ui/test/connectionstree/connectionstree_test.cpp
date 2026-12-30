@@ -50,6 +50,7 @@
 #include <QHelpEvent>
 #include <QMouseEvent>
 #include <QtMath>
+#include <QShortcut>
 
 // Their public faces only: included before the define below.
 #include "controllertestpanel.h"
@@ -125,6 +126,8 @@
 #define KIND_DEVICE   3
 #define KIND_PORT     4
 #define KIND_UNIVERSE 5
+#define KIND_UNPATCHED_UNIVERSE 6
+#define KIND_SHOWCONTROL_BRANCH 9
 #define KIND_OUTPUT_LEG 18
 
 #define COL_NAME    0
@@ -236,6 +239,8 @@ void ConnectionsTree_Test::cleanup()
     QSettings().setValue(QStringLiteral("connections/byUniverse"), false);
     QSettings().remove(QStringLiteral("connections/universeColumns"));
     QSettings().remove(QStringLiteral("connections/universeColumns2"));
+    QSettings().remove(QStringLiteral("connections/sortColumn"));
+    QSettings().remove(QStringLiteral("connections/sortDescending"));
     ConnectionsTree::setArrivalScanEnabled(true);
     delete m_doc;
     m_doc = NULL;
@@ -2022,6 +2027,330 @@ void ConnectionsTree_Test::byUniverseShowsOnlyTheUniversesInUse()
     tree.m_byUniverse->setChecked(false);
 }
 
+/****************************************************************************
+ * Search and sort
+ ****************************************************************************/
+
+/** The universes on screen, top to bottom (By universe). */
+static QList<quint32> shownUniverseOrder(QTreeWidget *tree)
+{
+    QList<quint32> out;
+    for (int i = 0; i < tree->topLevelItemCount(); i++)
+    {
+        QTreeWidgetItem *it = tree->topLevelItem(i);
+        const int kind = it->data(COL_NAME, ROLE_KIND).toInt();
+        if ((kind == KIND_UNIVERSE || kind == KIND_UNPATCHED_UNIVERSE) && it->isHidden() == false)
+            out << it->data(COL_NAME, ROLE_UNIVERSE).toUInt();
+    }
+    return out;
+}
+
+void ConnectionsTree_Test::searchHidesWhatDoesNotMatch()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    while (iom->universesCount() < 4)
+        iom->addUniverse();
+    iom->universe(0)->setName("Front wash");
+    iom->universe(1)->setName("Back light");
+    iom->universe(2)->setName("Steps");
+    iom->universe(3)->setName("Front spots");
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    QLineEdit *search = tree.findChild<QLineEdit *>("connectionsSearch");
+    QVERIFY(search != nullptr);
+    QVERIFY(search->isVisibleTo(&tree));
+    QVERIFY(search->placeholderText().startsWith("Search"));
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0 << 1 << 2 << 3);
+
+    search->setText("FRONT");                         // any case
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0 << 3);
+    // Show control & sync has no "front": gone too.
+    for (int i = 0; i < tree.m_tree->topLevelItemCount(); i++)
+    {
+        QTreeWidgetItem *it = tree.m_tree->topLevelItem(i);
+        if (it->data(COL_NAME, ROLE_KIND).toInt() == KIND_SHOWCONTROL_BRANCH)
+            QVERIFY(it->isHidden());
+    }
+
+    // The rebuild every five seconds keeps the search.
+    tree.refresh();
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0 << 3);
+
+    // Into the wiring and back: still searched.
+    tree.m_byUniverse->setChecked(false);
+    tree.m_byUniverse->setChecked(true);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0 << 3);
+
+    search->setText("nothing like it");
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>());
+
+    search->clear();
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0 << 1 << 2 << 3);
+    QVERIFY(tree.m_searchShown == false);
+
+    // ⌘F: to the search.
+    tree.m_tree->setFocus();
+    QShortcut *find = tree.findChild<QShortcut *>("connectionsFind");
+    QVERIFY(find != nullptr);
+    QCOMPARE(find->key(), QKeySequence(QKeySequence::Find));
+    emit find->activated();
+    QVERIFY(search->hasFocus() || QApplication::focusWidget() == search
+            || tree.isActiveWindow() == false);         // offscreen may not focus
+}
+
+void ConnectionsTree_Test::searchFindsADeviceInTheWiring()
+{
+    IOPluginStub *stub = stubOf(m_doc);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setOutputPatch(0, stub->name(), "", 0, false, 0));
+
+    ConnectionsTree tree(m_doc);
+    tree.resize(1000, 600);
+    tree.show();
+    tree.m_refreshTimer->stop();
+    tree.refresh();
+    QLineEdit *search = tree.findChild<QLineEdit *>("connectionsSearch");
+    QVERIFY(search != nullptr);
+
+    // The interface universe 0 goes out on, by its name.
+    const QList<QTreeWidgetItem *> lines = itemsOfKind(tree.m_tree, KIND_LINE);
+    QVERIFY(lines.isEmpty() == false);
+    QTreeWidgetItem *lineRow = lines.first();
+    QVERIFY(lineRow != nullptr);
+    const QString words = lineRow->text(COL_NAME);
+    QVERIFY(words.isEmpty() == false);
+
+    // The host and protocol above it stay, so it has a place to show.
+    lineRow->parent()->setExpanded(false);
+    search->setText(words);
+    QTreeWidgetItem *found = nullptr;
+    foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
+        if (it->text(COL_NAME) == words)
+            found = it;
+    QVERIFY(found != nullptr);
+    QVERIFY(found->isHidden() == false);
+    for (QTreeWidgetItem *up = found->parent(); up != nullptr; up = up->parent())
+    {
+        QVERIFY(up->isHidden() == false);
+        QVERIFY2(up->isExpanded(), qPrintable(up->text(COL_NAME) + " folded over the match"));
+    }
+    // What it carries shows under it: a match shows whole.
+    for (int c = 0; c < found->childCount(); c++)
+        QVERIFY(found->child(c)->isHidden() == false);
+    /* Folded, and opened, by hand while searching: the rebuild every five
+       seconds keeps both, not the search's own opening again. */
+    auto rowNamed = [&](const QString &name) -> QTreeWidgetItem * {
+        foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
+            if (it->text(COL_NAME) == name)
+                return it;
+        return nullptr;
+    };
+    QVERIFY(found->childCount() > 0);
+    found->setExpanded(true);
+    tree.refresh();
+    found = rowNamed(words);
+    QVERIFY(found != nullptr && found->isExpanded() && found->isHidden() == false);
+    found->parent()->setExpanded(false);
+    tree.refresh();
+    found = rowNamed(words);
+    QVERIFY(found != nullptr);
+    QVERIFY2(found->parent()->isExpanded() == false, "a branch folded while searching opened itself");
+    // A row with no match beside it is hidden.
+    int hidden = 0;
+    foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
+        if (it->isHidden())
+            hidden++;
+    QVERIFY(hidden > 0);
+
+    // Cleared: the branch folded before the search is folded again.
+    search->clear();
+    foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
+        QVERIFY(it->isHidden() == false);
+    foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
+        if (it->text(COL_NAME) == words && it->parent() != nullptr)
+            QVERIFY2(it->parent()->isExpanded() == false, "the search's opening was kept");
+}
+
+/** By universe, universes 0..3 sent by Art-Net to @p ips, in that order. */
+static void patchToAddresses(Doc *doc, const QStringList &ips)
+{
+    IOPluginStub *stub = stubOf(doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_supportsTargets = true;                   // sent to a node, by its IP
+    InputOutputMap *iom = doc->inputOutputMap();
+    while (iom->universesCount() < quint32(ips.size()))
+        iom->addUniverse();
+    for (int i = 0; i < ips.size(); i++)
+    {
+        QVERIFY(iom->setOutputPatch(i, stub->name(), "", 0, false, 0));
+        if (ips.at(i).isEmpty() == false)
+            iom->universe(i)->outputPatch(0)->setPluginParameter("outputIP", ips.at(i));
+    }
+}
+
+/** Click a column's header as a hand does: only one on screen can be. */
+static void clickHeader(ConnectionsTree &tree, int column)
+{
+    QHeaderView *header = tree.m_tree->header();
+    if (column == COL_NAME)                     // the name that stays put, over the list's own
+        if (QTreeView *frozen = tree.m_tree->findChild<QTreeView *>("connectionsFrozenName"))
+            header = frozen->header();
+    QVERIFY2(header->isSectionHidden(column) == false, "no such column on screen");
+    const QPoint at(header->sectionViewportPosition(column) + header->sectionSize(column) / 2,
+                    header->height() / 2);
+    QVERIFY(header->viewport()->rect().contains(at));
+    QTest::mouseClick(header->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QApplication::processEvents();
+}
+
+void ConnectionsTree_Test::byUniverseSortsByIpAsNumbers()
+{
+    /* .211 before .9 as text; .9 first as a number. Universe 3 broadcasts,
+       5 goes nowhere, 6 goes two ways: by its first, .50. */
+    patchToAddresses(m_doc, QStringList() << "172.18.2.211" << "172.18.2.9"
+                                          << "172.18.2.30" << QString() << "10.0.0.1");
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    while (iom->universesCount() < 7)
+        iom->addUniverse();
+    QVERIFY(iom->setOutputPatch(6, "ArtNet", "", 0, false, 0));
+    QVERIFY(iom->setOutputPatch(6, "ArtNet", "", 1, false, 1));
+    iom->universe(6)->outputPatch(0)->setPluginParameter("outputIP", "172.18.2.50");
+    iom->universe(6)->outputPatch(1)->setPluginParameter("outputIP", "172.18.2.1");
+    const QList<quint32> byNumber = QList<quint32>() << 0 << 1 << 2 << 3 << 4 << 5 << 6;
+    const QList<quint32> up = QList<quint32>() << 4 << 1 << 2 << 6 << 0 << 3 << 5;
+    const QList<quint32> down = QList<quint32>() << 0 << 6 << 2 << 1 << 4 << 3 << 5;
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    QCOMPARE(shownUniverseOrder(tree.m_tree), byNumber);
+    QCOMPARE(universeRow(tree.m_tree, 1)->text(COL_OUTPUT), QString("172.18.2.9"));
+    QCOMPARE(universeRow(tree.m_tree, 5)->text(COL_OUTPUT), QString("not patched"));
+    QCOMPARE(universeRow(tree.m_tree, 6)->childCount(), 2);
+    QVERIFY(tree.m_tree->header()->isSortIndicatorShown() == false);
+
+    // Target is the column with the IPs in it (bench M10): clicked there.
+    clickHeader(tree, COL_OUTPUT);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), up);
+    QVERIFY(tree.m_tree->header()->isSortIndicatorShown());
+    QCOMPARE(tree.m_tree->header()->sortIndicatorSection(), COL_OUTPUT);
+    QCOMPARE(tree.m_tree->header()->sortIndicatorOrder(), Qt::AscendingOrder);
+    QVERIFY(universeRow(tree.m_tree, 6)->isExpanded());
+
+    // Again: the other way, the ones with no IP still last.
+    clickHeader(tree, COL_OUTPUT);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), down);
+    QCOMPARE(tree.m_tree->header()->sortIndicatorOrder(), Qt::DescendingOrder);
+
+    // Remembered: a new list comes up sorted the same.
+    {
+        ConnectionsTree again(m_doc);
+        showUniverseList(again);
+        again.m_refreshTimer->stop();
+        QCOMPARE(shownUniverseOrder(again.m_tree), down);
+        QVERIFY(again.m_tree->header()->isSortIndicatorShown());
+    }
+
+    // A third time: number order, no arrow.
+    clickHeader(tree, COL_OUTPUT);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), byNumber);
+    QVERIFY(tree.m_tree->header()->isSortIndicatorShown() == false);
+
+    // The name: by universe number, down then up.
+    clickHeader(tree, COL_NAME);
+    clickHeader(tree, COL_NAME);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 6 << 5 << 4 << 3 << 2 << 1 << 0);
+
+    // The wiring: a click there sorts nothing, and shows no arrow.
+    tree.m_byUniverse->setChecked(false);
+    QVERIFY(tree.m_tree->header()->isSortIndicatorShown() == false);
+    const int before = tree.m_sortColumn;
+    clickHeader(tree, COL_DETAIL);
+    QCOMPARE(tree.m_sortColumn, before);
+}
+
+void ConnectionsTree_Test::byUniverseSortsAndSearchesTheColumnsOnScreen()
+{
+    patchToAddresses(m_doc, QStringList() << "172.18.2.211" << "172.18.2.9" << "172.18.2.30");
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    // U by number: 0:1:3 (19) after 15.
+    iom->universe(0)->outputPatch(0)->setPluginParameter("outputUni", 0x13);
+    iom->universe(1)->outputPatch(0)->setPluginParameter("outputUni", 15);
+    iom->universe(2)->outputPatch(0)->setPluginParameter("outputUni", 2);
+    iom->universe(1)->outputPatch(0)->setPluginParameter("transmitMode", "Full");
+    iom->universe(2)->outputPatch(0)->setPluginParameter("transmitMode", "Partial");
+    iom->setTargetAlias("172.18.2.9", "Stage rack");
+    const QList<quint32> byNumber = QList<quint32>() << 0 << 1 << 2 << 3;
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    QCOMPARE(universeRow(tree.m_tree, 0)->text(COL_U), QString("0:1:3"));
+    clickHeader(tree, COL_U);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 2 << 1 << 0 << 3);
+    clickHeader(tree, COL_U);
+    clickHeader(tree, COL_U);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), byNumber);
+
+    /* Sorted by a column that is then taken off the list: number order, not
+       an order nothing on screen explains; back with the column. */
+    tree.setUniverseColumnShown("mode", true);
+    QApplication::processEvents();
+    clickHeader(tree, COL_MODE);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 1 << 2 << 0 << 3);
+    tree.setUniverseColumnShown("mode", false);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), byNumber);
+    QVERIFY(tree.m_tree->header()->isSortIndicatorShown() == false);
+    tree.setUniverseColumnShown("mode", true);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 1 << 2 << 0 << 3);
+    tree.slotHeaderClicked(COL_MODE);
+    tree.slotHeaderClicked(COL_MODE);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), byNumber);
+
+    // The words of a hidden column find nothing; shown, they do.
+    QLineEdit *search = tree.findChild<QLineEdit *>("connectionsSearch");
+    search->setText("standard");
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0);
+    tree.setUniverseColumnShown("mode", false);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>());
+
+    // P is only "A" and Target only an IP: found by what they stand for.
+    search->setText("artnet");
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0 << 1 << 2);
+    search->setText("stage rack");
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 1);
+}
+
+void ConnectionsTree_Test::byUniverseSortKeepsThePickAndHoldsThroughARebuild()
+{
+    // Universe 3 is not patched: its cells are empty, last.
+    patchToAddresses(m_doc, QStringList() << "172.18.2.211" << "172.18.2.9" << "172.18.2.30");
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    clickUniverse(tree, 2);
+    QCOMPARE(tree.selectedUniverse(), quint32(2));
+
+    clickHeader(tree, COL_OUTPUT);
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 1 << 2 << 0 << 3);
+    QCOMPARE(tree.selectedUniverse(), quint32(2));
+    QVERIFY(universeRow(tree.m_tree, 2)->isSelected());
+
+    // The rebuild every five seconds: the same order, the same pick.
+    tree.refresh();
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 1 << 2 << 0 << 3);
+    QCOMPARE(tree.selectedUniverse(), quint32(2));
+
+    // Sorted and searched together.
+    QLineEdit *search = tree.findChild<QLineEdit *>("connectionsSearch");
+    search->setText("172.18.2.2");                    // .211 alone
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 0);
+    search->clear();
+    QCOMPARE(shownUniverseOrder(tree.m_tree), QList<quint32>() << 1 << 2 << 0 << 3);
+}
+
 QTEST_MAIN(ConnectionsTree_Test)
 
 void ConnectionsTree_Test::byUniverseListsEveryUniverseWithWhereItGoes()
@@ -2181,7 +2510,7 @@ void ConnectionsTree_Test::clickingARowDoesNotScrollSideways()
     fourPortNode(m_doc);
     ConnectionsTree tree(m_doc);
     showUniverseList(tree);
-    QSplitter *split = qobject_cast<QSplitter *>(tree.m_tree->parentWidget());
+    QSplitter *split = tree.m_outerSplit;
     QVERIFY(split != nullptr);
     split->setSizes(QList<int>() << 160 << 840);   // narrower than its columns
     QApplication::processEvents();
@@ -6406,7 +6735,7 @@ static QTreeView *scrolledRightByUniverse(Doc *doc, ConnectionsTree &tree)
         tree.setUniverseColumnShown(key, true);
     showUniverseList(tree);
     tree.m_refreshTimer->stop();
-    QSplitter *split = qobject_cast<QSplitter *>(tree.m_tree->parentWidget());
+    QSplitter *split = tree.m_outerSplit;
     if (split == nullptr)
         return nullptr;
     split->setSizes(QList<int>() << kScrolledListWidth << 1000 - kScrolledListWidth);
@@ -6453,7 +6782,7 @@ void ConnectionsTree_Test::byUniverseNameStaysWhenScrolledRight()
 
     // Scrolled down, it follows; the periodic rebuild keeps both.
     tree.resize(1000, 150);
-    qobject_cast<QSplitter *>(tree.m_tree->parentWidget())->setSizes(QList<int>() << kScrolledListWidth << 1000 - kScrolledListWidth);
+    tree.m_outerSplit->setSizes(QList<int>() << kScrolledListWidth << 1000 - kScrolledListWidth);
     for (int i = 0; i < 5; i++)
         QApplication::processEvents();
     QVERIFY(h->maximum() > 0);

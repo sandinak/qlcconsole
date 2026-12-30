@@ -54,6 +54,20 @@ private slots:
      *  still work. */
     void commandBarTypoOrLanguage();
     void withoutAShowTreeView();
+    /** ‹ and ⇧⌘L fold the Library beside the Show Tree to a strip: the tree
+     *  and the page get its room, nothing in it stays selected out of sight,
+     *  the next start has it folded, and › gives the width back. */
+    void theLibraryFoldsToAStripAndBack();
+    /** / in the tree, + Layer with nothing picked and a row to rename open a
+     *  folded Library; Esc folds it again; what is remembered stays. */
+    void whatJumpsToTheLibraryOpensIt();
+    /** In Build it folds to a line under the lists, on its own memory. */
+    void buildFoldsTheLibraryToALine();
+    /** Folded or opened with the Workbench docked: the page comes back
+     *  beside the Library as it is then. */
+    void foldedWithTheWorkbenchDocked();
+    /** One dragged shut before there was a strip comes back as the strip. */
+    void aLibraryDraggedShutBecomesTheStrip();
 
 private:
     quint32 colour(const QColor &c, const QString &name);

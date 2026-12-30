@@ -73,6 +73,7 @@
 #include "wledconfigcheck.h"
 #include "doc.h"
 #include "app.h"
+#include "recoverycopy.h"
 #ifdef QLC_AI_ASSIST
 #include "aiassist.h"
 #include "aisettings.h"
@@ -248,9 +249,9 @@ void AppSettings::buildApp()
 
     p->addSection(tr("Autosave"), QStringLiteral("settingsAutosave"));
     QCheckBox *autosave = p->addCheck(QStringLiteral("settingsAutosaveEnabled"), tr("Keep a recovery copy"),
-        tr("Saved every few minutes beside the show (Show.qlcc.autosave), or in the app's user folder for a show "
-           "not saved yet. If the app closes unexpectedly, it is offered back when you open the show, or at the "
-           "next start."),
+        tr("Saved every few minutes beside the show (%1), or in the app's user folder for a show "
+           "not saved yet. Each computer writes its own. If the app closes unexpectedly, it is offered back when "
+           "you open the show, or at the next start.").arg(RecoveryCopy::fileName(QStringLiteral("Show.qlcc"))),
         [this]() { return m_app->isAutosaveEnabled(); },
         [this](bool on) { m_app->setAutosaveEnabled(on); }, true);
     QSpinBox *every = new QSpinBox();
@@ -479,7 +480,7 @@ void AppSettings::buildNetwork()
     p->setProperty("helpTopic", QStringLiteral("settings.md#network"));
     Doc *doc = m_app->doc();
     InputOutputMap *ioMap = doc->inputOutputMap();
-    ShowWebAccess *web = doc->webAccess();
+    const ShowWebAccess *web = doc->webAccess();
 
     p->addSection(tr("Networks"), QStringLiteral("settingsNetworkNow"));
     NetworkPicture *picture = new NetworkPicture(doc);
@@ -499,8 +500,8 @@ void AppSettings::buildNetwork()
         m_rigNetworksEdit->setFocus(Qt::OtherFocusReason);
     });
     connect(picture, &NetworkPicture::webPressed, this, [this]() {
-        showPage(QStringLiteral("network"), QStringLiteral("settingsWebPages"));
-        findChild<QComboBox *>(QStringLiteral("settingsPhonesJoin"))->setFocus(Qt::OtherFocusReason);
+        showPage(QStringLiteral("webpages"));
+        findChild<QCheckBox *>(QStringLiteral("settingsWebOn"))->setFocus(Qt::OtherFocusReason);
     });
     /* A cable in or out, output held or let go, the server up or down: the
        picture follows while it is looked at. */
@@ -545,7 +546,7 @@ void AppSettings::buildNetwork()
     p->addNote(tr("DMX goes out on a connection that is ticked here and is on one of the show's networks (This Show ▸ "
                   "Show Network). A show with no networks set sends on every one that is ticked."));
 
-    buildWebPages(p);
+    buildPhonesWifi(p);
 
     p->addSection(tr("WLED"), QStringLiteral("settingsWled"));
     p->addCheck(QStringLiteral("settingsWledForceMaxBrightness"),
@@ -597,10 +598,13 @@ void AppSettings::allowDmxHere()
     refresh();
 }
 
-void AppSettings::buildWebPages(SettingsPage *p)
+void AppSettings::buildWebPages()
 {
+    SettingsPage *p = addPage(QStringLiteral("webpages"), tr("Web Pages"));
+    p->setObjectName(QStringLiteral("settingsWebPagesPage"));
+    p->setProperty("helpTopic", QStringLiteral("settings.md#web-pages"));
     ShowWebAccess *web = m_app->doc()->webAccess();
-    p->addSection(tr("Web Pages"), QStringLiteral("settingsWebPages"),
+    p->addSection(tr("Web Server"), QStringLiteral("settingsWebPages"),
                   QStringLiteral("other-improvements.md#web-access-saved-with-the-show"));
     QCheckBox *on = p->addCheck(QStringLiteral("settingsWebOn"), tr("Start web pages with this show"),
         tr("Opening this show starts the web server: the phones' pages (crew, spotters, Run), the Virtual Console "
@@ -608,95 +612,6 @@ void AppSettings::buildWebPages(SettingsPage *p)
            "Starting qlcconsole with -w overrides it."),
         [web]() { return web->isEnabled(); }, [web](bool yes) { web->setEnabled(yes); }, false);
     p->addSearchWords(on, tr("web access server browser tablet phone"));
-
-    // Which of this computer's networks the phones are on.
-    QComboBox *join = new QComboBox();
-    join->setObjectName(QStringLiteral("settingsPhonesJoin"));
-    join->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    auto fill = [join, web]() {
-        // Never under the user's hand: an open list is left as it is.
-        if (join->view() != nullptr && join->view()->isVisible())
-            return;
-        const QSignalBlocker block(join);
-        const QString now = web->crewNetwork();
-        join->clear();
-        join->addItem(tr("Automatic (the show's network)"), QString());
-        for (const ShowWebAccess::Interface &i : ShowWebAccess::networkInterfaces())
-        {
-            const QString wifi = PhoneWifi::on(i.network).name;
-            const QString inside = web->showNetworkOverlapping(i.network);
-            join->addItem(QStringLiteral("%1, %2").arg(NetworkPicture::connectionName(i.name, i.ip),
-                                                       wifi.isEmpty() ? i.ip : i.ip + tr(", ") + wifi), i.network);
-            if (inside.isEmpty() || i.network == now)
-                continue;
-            // Picked, every page of the console from there would be a phone's.
-            const int at = join->count() - 1;
-            join->setItemText(at, tr("%1: the show's network, use Automatic").arg(join->itemText(at)));
-            if (QStandardItemModel *model = qobject_cast<QStandardItemModel *>(join->model()))
-                model->item(at)->setEnabled(false);
-        }
-        if (!now.isEmpty() && join->findData(now) < 0)
-            join->addItem(tr("%1, not on this computer").arg(now), now);
-        join->setCurrentIndex(qMax(0, join->findData(now)));
-    };
-    fill();
-    p->addRow(tr("Phones join"),
-        tr("The network the crew's, the spotters' and your own phones are on. Every QR code opens this computer's "
-           "address there, and says which network to join. On a network that isn't the show's, a phone gets the crew "
-           "and spotter pages only. Codes already printed open the old address: print them again after a change."),
-        join, fill);
-    p->addSearchWords(join, tr("phones' network QR code crew spotters"));
-    p->track(join, [web]() { return !web->crewNetwork().isEmpty(); }, tr("Automatic (the show's network)"),
-             [this]() { setPhonesNetwork(QString()); });
-    connect(join, &QComboBox::activated, this, [this, join]() { setPhonesNetwork(join->currentData().toString()); });
-    connect(web, &ShowWebAccess::settingsChanged, join, [p]() { p->refresh(); });
-    m_printAgain = p->addNote(tr("QR codes and sheets already printed open the old address. Print them again: "
-                                 "This Show ▸ Crew & Phones."), QStringLiteral("settingsPrintAgain"));
-    AppUtil::setThemedText(m_printAgain, StateColours::text(StateColours::Warn));
-    p->setAvailable(m_printAgain, false);
-
-    // The Wi-Fi's own code on the sheets.
-    auto network = [web]() { return PhoneWifi::networkOf(web); };
-    QLineEdit *name = p->addText(QStringLiteral("settingsWifiName"), tr("Wi-Fi name"),
-        tr("The Wi-Fi of the network phones join, as phones list it. Printed on every phone sheet with a code that "
-           "joins it. Kept on this computer for that network, never in the show."),
-        [network]() { return PhoneWifi::on(network()).name; },
-        [network](const QString &text) {
-            PhoneWifi w = PhoneWifi::on(network());
-            w.name = text;
-            PhoneWifi::keep(network(), w);
-        }, tr("None: a line to write it on"));
-    name->setMaxLength(32);
-    QLineEdit *password = p->addText(QStringLiteral("settingsWifiPassword"), tr("Wi-Fi password"),
-        tr("In the code on the sheet, never in words: whoever scans it joins. Kept on this computer, never in the "
-           "show, so a copy of the show handed on doesn't carry it. Empty for a Wi-Fi without one."),
-        [network]() { return PhoneWifi::on(network()).password; },
-        [network](const QString &text) {
-            PhoneWifi w = PhoneWifi::on(network());
-            w.password = text;
-            PhoneWifi::keep(network(), w);
-        });
-    password->setMaxLength(63);
-    password->setEchoMode(QLineEdit::PasswordEchoOnEdit);
-    p->addSearchWords(name, tr("SSID QR code sheet"));
-    p->addNote(tr("For a Wi-Fi with one password for everyone. One where each person signs in with their own account "
-                  "can't be joined by a code."), QStringLiteral("settingsWifiKind"));
-    m_wifiWarning = p->addNote(QString(), QStringLiteral("settingsWifiWarning"));
-    AppUtil::setThemedText(m_wifiWarning, StateColours::text(StateColours::Warn));
-    // After the fields have been read: what is greyed, and what to be told.
-    p->onLoad(m_wifiWarning, [this, p, name, password, network, web]() {
-        const PhoneWifi w = PhoneWifi::on(network());
-        name->setEnabled(!network().isEmpty());
-        password->setEnabled(w.isSet());
-        QString say = PhoneWifi::passwordProblem(w.password);
-        if (say.isEmpty() && w.isSet() && web->onShowNetwork(QHostAddress::parseSubnet(network()).first.toString()))
-            say = tr("The lights are on this network too: whoever has a sheet can join it. A separate Wi-Fi for "
-                     "phones keeps them apart.");
-        m_wifiWarning->setText(say);
-        p->setAvailable(m_wifiWarning, !say.isEmpty());
-    });
-    connect(name, &QLineEdit::editingFinished, p, &SettingsPage::refresh);
-    connect(password, &QLineEdit::editingFinished, p, &SettingsPage::refresh);
 
     // Who gets the console's own pages, not only a phone's.
     enum { Here = -1 };
@@ -739,9 +654,117 @@ void AppSettings::buildWebPages(SettingsPage *p)
             }
             return tr("Off");
         });
+
+    p->addSection(tr("Phones' Network"), QStringLiteral("settingsWebPhones"),
+                  QStringLiteral("show-control.md#crew-calls"));
+    // Which of this computer's networks the phones are on.
+    QComboBox *join = new QComboBox();
+    join->setObjectName(QStringLiteral("settingsPhonesJoin"));
+    join->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    auto fill = [join, web]() {
+        // Never under the user's hand: an open list is left as it is.
+        if (join->view() != nullptr && join->view()->isVisible())
+            return;
+        const QSignalBlocker block(join);
+        const QString now = web->crewNetwork();
+        join->clear();
+        join->addItem(tr("Automatic (the show's network)"), QString());
+        for (const ShowWebAccess::Interface &i : ShowWebAccess::networkInterfaces())
+        {
+            const QString wifi = PhoneWifi::on(i.network).name;
+            const QString inside = web->showNetworkOverlapping(i.network);
+            join->addItem(QStringLiteral("%1, %2").arg(NetworkPicture::connectionName(i.name, i.ip),
+                                                       wifi.isEmpty() ? i.ip : i.ip + tr(", ") + wifi), i.network);
+            if (inside.isEmpty() || i.network == now)
+                continue;
+            // Picked, every page of the console from there would be a phone's.
+            const int at = join->count() - 1;
+            join->setItemText(at, tr("%1: the show's network, use Automatic").arg(join->itemText(at)));
+            if (QStandardItemModel *model = qobject_cast<QStandardItemModel *>(join->model()))
+                model->item(at)->setEnabled(false);
+        }
+        if (!now.isEmpty() && join->findData(now) < 0)
+            join->addItem(tr("%1, not on this computer").arg(now), now);
+        join->setCurrentIndex(qMax(0, join->findData(now)));
+    };
+    fill();
+    p->addRow(tr("Phones join"),
+        tr("The network the crew's, the spotters' and your own phones are on. Every QR code opens this computer's "
+           "address there, and says which network to join. On a network that isn't the show's, a phone gets the crew "
+           "and spotter pages only. Codes already printed open the old address: print them again after a change."),
+        join, fill);
+    p->addSearchWords(join, tr("phones' network QR code crew spotters"));
+    p->track(join, [web]() { return !web->crewNetwork().isEmpty(); }, tr("Automatic (the show's network)"),
+             [this]() { setPhonesNetwork(QString()); });
+    connect(join, &QComboBox::activated, this, [this, join]() { setPhonesNetwork(join->currentData().toString()); });
+    m_printAgain = p->addNote(tr("QR codes and sheets already printed open the old address. Print them again: "
+                                 "This Show ▸ Crew & Phones."), QStringLiteral("settingsPrintAgain"));
+    AppUtil::setThemedText(m_printAgain, StateColours::text(StateColours::Warn));
+    p->setAvailable(m_printAgain, false);
+
+    QPushButton *itsWifi = p->addButton(QStringLiteral("settingsPhonesWifiOpen"), tr("Its Wi-Fi's name and password"),
+        tr("This Computer ▸ Network"),
+        tr("For the code on the phone sheets that joins it. Kept on this computer, never in the show."),
+        [this]() { showPage(QStringLiteral("network"), QStringLiteral("settingsPhonesWifi")); });
+    p->addSearchWords(itsWifi, tr("SSID QR code sheet"));
+    connect(web, &ShowWebAccess::settingsChanged, p, &SettingsPage::refresh);
     connect(web, &ShowWebAccess::statusChanged, p, &SettingsPage::refresh);
-    p->addNote(tr("Web pages are saved with the show, by network, so another computer at the same place serves them "
-                  "the same way. The Wi-Fi's name and password are not: they stay on this computer."));
+    p->addNote(tr("The network is saved by its address, so another computer at the same place sends phones there too."));
+}
+
+void AppSettings::buildPhonesWifi(SettingsPage *p)
+{
+    const ShowWebAccess *web = m_app->doc()->webAccess();
+    p->addSection(tr("Phones' Wi-Fi"), QStringLiteral("settingsPhonesWifi"),
+                  QStringLiteral("show-control.md#crew-calls"));
+    // The Wi-Fi's own code on the sheets. Which network the phones are on is the show's.
+    auto network = [web]() { return PhoneWifi::networkOf(web); };
+    p->addInfo(QStringLiteral("settingsWifiNetwork"), tr("For the network"),
+        tr("The network this show sends phones to (This Show ▸ Web Pages ▸ Phones join). Each network keeps its own "
+           "Wi-Fi here."),
+        [network]() { return network().isEmpty() ? tr("None: this show's phones have no network to join here") : network(); });
+    QLineEdit *name = p->addText(QStringLiteral("settingsWifiName"), tr("Wi-Fi name"),
+        tr("The Wi-Fi of the network phones join, as phones list it. Printed on every phone sheet with a code that "
+           "joins it. Kept on this computer for that network, never in the show."),
+        [network]() { return PhoneWifi::on(network()).name; },
+        [network](const QString &text) {
+            PhoneWifi w = PhoneWifi::on(network());
+            w.name = text;
+            PhoneWifi::keep(network(), w);
+        }, tr("None: a line to write it on"));
+    name->setMaxLength(32);
+    QLineEdit *password = p->addText(QStringLiteral("settingsWifiPassword"), tr("Wi-Fi password"),
+        tr("In the code on the sheet, never in words: whoever scans it joins. Kept on this computer, never in the "
+           "show, so a copy of the show handed on doesn't carry it. Empty for a Wi-Fi without one."),
+        [network]() { return PhoneWifi::on(network()).password; },
+        [network](const QString &text) {
+            PhoneWifi w = PhoneWifi::on(network());
+            w.password = text;
+            PhoneWifi::keep(network(), w);
+        });
+    password->setMaxLength(63);
+    password->setEchoMode(QLineEdit::PasswordEchoOnEdit);
+    p->addSearchWords(name, tr("SSID QR code sheet"));
+    p->addNote(tr("For a Wi-Fi with one password for everyone. One where each person signs in with their own account "
+                  "can't be joined by a code."), QStringLiteral("settingsWifiKind"));
+    m_wifiWarning = p->addNote(QString(), QStringLiteral("settingsWifiWarning"));
+    AppUtil::setThemedText(m_wifiWarning, StateColours::text(StateColours::Warn));
+    // After the fields have been read: what is greyed, and what to be told.
+    p->onLoad(m_wifiWarning, [this, p, name, password, network, web]() {
+        const PhoneWifi w = PhoneWifi::on(network());
+        name->setEnabled(!network().isEmpty());
+        password->setEnabled(w.isSet());
+        QString say = PhoneWifi::passwordProblem(w.password);
+        if (say.isEmpty() && w.isSet() && web->onShowNetwork(QHostAddress::parseSubnet(network()).first.toString()))
+            say = tr("The lights are on this network too: whoever has a sheet can join it. A separate Wi-Fi for "
+                     "phones keeps them apart.");
+        m_wifiWarning->setText(say);
+        p->setAvailable(m_wifiWarning, !say.isEmpty());
+    });
+    connect(name, &QLineEdit::editingFinished, p, &SettingsPage::refresh);
+    connect(password, &QLineEdit::editingFinished, p, &SettingsPage::refresh);
+    connect(web, &ShowWebAccess::settingsChanged, p, &SettingsPage::refresh);
+    connect(web, &ShowWebAccess::statusChanged, p, &SettingsPage::refresh);
 }
 
 void AppSettings::setPhonesNetwork(const QString &network)
@@ -752,7 +775,7 @@ void AppSettings::setPhonesNetwork(const QString &network)
     const QString was = web->qrHost();
     web->setCrewNetwork(network);       // refused: the picker reads the old one again
     if (web->qrHost() != was && web->phonesOn())
-        page(QStringLiteral("network"))->setAvailable(m_printAgain, true);
+        page(QStringLiteral("webpages"))->setAvailable(m_printAgain, true);
     refresh();
 }
 
@@ -1294,9 +1317,9 @@ void AppSettings::buildCrew()
             return net.isEmpty() ? tr("No network") : wifi.isSet() ? tr("%1 (%2)").arg(wifi.name, net) : net;
         });
     QPushButton *where = p->addButton(QStringLiteral("settingsPhonesNetworkOpen"),
-        tr("Web pages, the network and its Wi-Fi"), tr("This Computer ▸ Network"),
-        tr("Turn the web pages on or off, pick the network phones join, and give its Wi-Fi's name and password."),
-        [this]() { showPage(QStringLiteral("network")); });
+        tr("The web pages, and the network phones join"), tr("This Show ▸ Web Pages"),
+        tr("Turn the web pages on or off, say who can open them, and pick the network phones join."),
+        [this]() { showPage(QStringLiteral("webpages")); });
     p->setUsableReadOnly(where);
 
     p->addSection(tr("Crew Stations"), QStringLiteral("settingsStations"));
@@ -1431,7 +1454,7 @@ void AppSettings::buildTabs()
 void AppSettings::bindLevels()
 {
     /* (WORKSPACE_LEVELS.md §2, Settings): Performance, AI Assist and the
-       show's Output show at Student greyed, under a banner with the switch,
+       show's Output and Web Pages show at Student greyed, under a banner with the switch,
        so a student can still read what is set (the shutters' tick, lesson
        1.3). At Standard the effect script editor's choice, the Scripts box
        and the Engine box stay greyed: they are Advanced's (Q343). */
@@ -1440,7 +1463,8 @@ void AppSettings::bindLevels()
     level->bindPage(page(QStringLiteral("output")), QStringLiteral("settings.output"));
     if (SettingsPage *ai = page(QStringLiteral("ai")))
         level->bindPage(ai, QStringLiteral("settings.ai"));
-    level->bind(findChild<QGroupBox *>(QStringLiteral("settingsWebPages")), QStringLiteral("connections.webaccess"));
+    level->bindPage(page(QStringLiteral("webpages")), QStringLiteral("connections.webaccess"));
+    level->bind(findChild<QGroupBox *>(QStringLiteral("settingsPhonesWifi")), QStringLiteral("connections.webaccess"));
     // Told of before bind(): greyed, a box says its level instead, and has this back after.
     const struct { const char *name; const char *key; QString what; } advanced[] = {
         { "settingsScripts", "settings.scripts", tr("letting a show's scripts run programs on this computer") },

@@ -53,6 +53,7 @@
 #include "outputrulekeeper.h"
 #include "scene.h"
 #include "qlcfile.h"
+#include "recoverycopy.h"
 #include "qlcconfig.h"
 #include "footersave_test.h"
 #include "qlcfixturedefcache.h"
@@ -910,13 +911,14 @@ void FooterSave_Test::aVenuePinNotWrittenKeepsTheShowUnsavedAfterSave()
              qPrintable(prompt));
     QVERIFY(!m_app->venuePinsOwedReason().isEmpty());
     // File ▸ Save keeps the recovery copy while something stays unsaved.
-    QFile autosave(m_app->autoSaveFileName());
-    QVERIFY(autosave.open(QIODevice::WriteOnly));
-    autosave.write("x");
-    autosave.close();
+    m_app->slotAutosave();
+    const QString copy = m_app->autosaveFilePath();
+    QVERIFY(QFile::exists(copy));
     m_app->slotFileSave();
-    QVERIFY(QFile::exists(m_app->autoSaveFileName()));
-    QFile::remove(m_app->autoSaveFileName());
+    QCOMPARE(m_app->autosaveFilePath(), copy);
+    // Written again: made from the show as just saved, so the next open doesn't call it older work.
+    QCOMPARE(RecoveryCopy::read(copy).base, QLCFile::fingerprint(path));
+    QFile::remove(copy);
     m_app->clearDocument();
 }
 

@@ -30,8 +30,10 @@ add_library(${module_name}
     appsettings.cpp appsettings.h appsettingspages.cpp
     networkpicture.cpp networkpicture.h
     phonewifi.cpp phonewifi.h
+    webpageshere.cpp webpageshere.h
     settingspage.cpp settingspage.h settingssidebar.cpp settingssidebar.h
     appsignals.cpp
+    recoverycopy.cpp recoverycopy.h
     signalwatcher.cpp signalwatcher.h
     controllertestpanel.cpp controllertestpanel.h
     mappingcheck.cpp mappingcheck.h
@@ -185,6 +187,7 @@ add_library(${module_name}
     monitor/rhiraster.cpp monitor/rhiraster.h
     monitor/fixturevisualtraits.cpp monitor/fixturevisualtraits.h
     monitor/lanternpixels.cpp monitor/lanternpixels.h
+    monitor/pickmark.cpp monitor/pickmark.h
     monitor/pixelpathdecor.cpp monitor/pixelpathdecor.h
     monitor/freestringhandles.cpp monitor/freestringhandles.h
     monitor/monitorgraphicsview_freestring.cpp
@@ -321,7 +324,7 @@ add_library(${module_name}
     blockingview.cpp blockingview.h
     refinepanel.cpp refinepanel.h
     operatorvoice.cpp operatorvoice.h
-    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreelink.cpp showtreeclicks.cpp showtreecuepage.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp showtreetargetmoves.cpp treecuestack.cpp treecuestack.h
+    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreelink.cpp showtreelibraryfold.cpp foldstrip.cpp foldstrip.h showtreeclicks.cpp showtreecuepage.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp showtreetargetmoves.cpp treecuestack.cpp treecuestack.h
     shownotespane.cpp shownotespane.h shownoteslist.cpp shownoteslist.h
     importsheet.cpp importsheet.h
     showconverter.cpp showconverter.h

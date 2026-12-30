@@ -291,8 +291,9 @@ there, so it stays at every level.
 
 | Item | Student | Standard | Advanced |
 |---|---|---|---|
-| qlcconsole, This Computer and This Show themselves, Appearance, Editing, Control Surfaces, Network, Updates & Security | shown (Network ▸ Web Pages Grey) | shown (Editing ▸ Effect Scripts and Updates & Security ▸ Scripts Grey, §2.1) | shown |
+| qlcconsole, This Computer and This Show themselves, Appearance, Editing, Control Surfaces, Network, Updates & Security | shown (Network ▸ Phones' Wi-Fi Grey) | shown (Editing ▸ Effect Scripts and Updates & Security ▸ Scripts Grey, §2.1) | shown |
 | Output (this show's, with the shutters' tick) | Grey page with the switch line; the shutters' state is read out | shown | shown |
+| Web Pages (this show's) | Grey page with the switch line | shown | shown |
 | Performance | Grey page (Before the House Opens still reads it) | shown | shown, plus §2.1 |
 | AI Assist | Grey page | shown | shown |
 | Operate & PIN, Teaching, Crew & Phones, Hazards, Show Network, Tabs & Features (File ▸ Show Settings… opens Settings there) | shown; its Teaching and PIN parts ask the PIN as today | shown | shown |

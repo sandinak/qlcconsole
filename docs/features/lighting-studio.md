@@ -367,15 +367,22 @@ rulers and guides -- is drawn in grey, in every view (at Dim and above
 it keeps its colour). What has colour then is what the rig is lighting, plus
 the marks that tell you something: the amber badge of a focus change not
 saved yet and a Show Review warning's amber outline. A Blackout also has no
-clash red and no selection edge: a clashing pair and a selected fixture
-look like any other unlit one, and both come back at **Dim** and above
-(**Show Review** still lists the clashes, whatever the room). A fixture
-being dragged keeps its light grey edge; a selected fixture's name is
-written beside it.
+clash red: a clashing pair looks like any other unlit one, and it comes back
+at **Dim** and above (**Show Review** still lists the clashes, whatever the
+room). A fixture being dragged keeps its light grey edge.
 
-**A selected light's name** is in large letters on a dark plate, and larger as
-you zoom in. It goes on whichever side of the light is free, so names never
-cover each other, and keep off the other lights you picked where they can. With more than 24 selected
+**Picked lights** have a white outline while you design, in every room, and
+stay as they are lit: the outline is never part of the picture's light. It is
+drawn over everything, so a light picked behind a drape shows. In Operate
+there is no outline: a selected light has a light edge at **Dim** and above and
+none in a Blackout.
+
+**Their name** is in large letters on a dark plate, and larger as
+you zoom in: the group's once with how many lights it has, or each light's own
+for a few loose ones ([One selection](build.md#one-selection)). It goes on
+whichever side is free, so names never
+cover each other, and keep off the lights you picked where they can. In
+Operate each selected light has its own name; with more than 24
 the names are smaller, and one with no room left is not written: zoom in, or
 right-click for the list.
 **Owner** shows **All** fixtures (the default), **House only** (the room's
@@ -1812,7 +1819,7 @@ An object is held by its **own lock** or its **layer's**. Either is enough.
 | Lock | Set from | Freezes |
 |---|---|---|
 | **Object lock** | An object's right-click menu → **Lock Position** / **Unlock Position** (**Lock Their Positions** for several), or a power source's or network node's own toggle | That one object. It stays selectable, so you can unlock it again; its Plot layers row shows a padlock |
-| **Layer lock** | An object's right-click menu → **Lock Plot Layer "Rig"** (named for its layer), or the layer's padlock in the Plot layers panel | Everything on that layer. Unlocking it unlocks everything on it, a thing locked on its own included, as one undo step. A click still selects it and a double-click opens its editor; it can't be moved or deleted. A rubber band or Select All passes it by, and a drag on it goes to what is under it. Something smaller and unlocked under it, such as a light under a locked truss, takes the click |
+| **Layer lock** | An object's right-click menu → **Lock Plot Layer "Rig"** (named for its layer), or the layer's padlock in the Plot layers panel | Everything on that layer. Unlocking it unlocks everything on it, a thing locked on its own included, as one undo step. A click still selects it and a double-click opens its editor; it can't be moved or deleted. A lasso picks its lights, to work on, but never takes hold of them to move; Select All passes it by, and a drag on it goes to what is under it. Something smaller and unlocked under it, such as a light under a locked truss, takes the click |
 | **Stage Group lock** | Its row in Plot layers, or a member's right-click menu → **Lock Stage Group “Band”** / **Unlock Stage Group “Band”** (one undo step) | Everything in it, at every level. The row shows a padlock when all of it is locked, or *1 of 2 locked* |
 | **Mounted light** | The light's right-click menu → **Mounting & Facing ▸ Lock “Truss 1”**, and **Unlock “Truss 1”** | What it is on, with everything on that |
 | **Global layout lock** | The 🔒 "Edit Plot" toolbar button | The whole plot at once, aim targets included, still selectable. **Targets Stay Adjustable**, beside the button while the plot is locked, lets aim targets be dragged anyway. The arrow on the button opens **Always Start with the Plot Locked** |
@@ -1933,8 +1940,13 @@ props, images and nodes:
   performers is just that person; one line of a choir is that line, its
   pair of people with it; a truss or riser brings its own parts (its bars,
   hangers and the fixtures rigged on it), because they are one thing.
-  **Shift**-click adds or takes away one more; a rubber band picks what
-  is inside it.
+  **Shift**-click or **Cmd/Ctrl**-click adds or takes away one more.
+- **A lasso picks every light it touches**: drag from an empty spot. The lights
+  behind a blue count and the ones on a locked layer count too; only a hidden
+  layer's don't. **Cmd/Ctrl** and a drag adds to what is picked (**Shift** and a
+  drag moves the picture). A lasso never moves anything: a light on a locked
+  layer, or behind a count, is picked to work on, and dragging the rest
+  leaves it where it hangs.
 - **Built assemblies are one thing.** What a builder makes as one object —
   **Add Fountain…**'s base, walls and flame, a stamped studio component —
   selects whole from a click on any part, and moves whole. **Double-click**
@@ -1959,7 +1971,7 @@ props, images and nodes:
   its cues keep it), a structure or a target asks first; one **⌘Z** puts
   it all back. **F2** renames the selected item (its row in Plot layers),
   **⌘F** goes to Plot layers' search, and **Esc** lets go of the selection
-  (out of an assembly first). Plot layers takes the same keys
+  (out of an assembly first), lights you picked anywhere else included. Plot layers takes the same keys
   ([Edit keys](shortcuts.md#edit-keys-the-same-in-every-list)).
 - **Right-click ▸ Select ▸ All Similar** picks every one of the same kind:
   fixtures of the same model and mode; targets of the same kind (people:
@@ -2006,13 +2018,18 @@ props, images and nodes:
   two. A fixture's hanging height is kept, and one Undo puts them back. A
   mounted light slides along what it is on until it lines up. One that can't
   reach the line stays where it is, and the status line names it.
-- **What you pick is the programmer's selection.** A click or rubber band
+- **What you pick is the programmer's selection.** A click or a lasso
   on the plot, or a click in the Rig Overview or a structure's editor, is
   what the Workbench edits and what Flash, Park and Highlight work on —
-  whichever tab is in front — and every other view rings it (orange on the
-  plot). All of a group picks the group; one or two short of a group, or a
-  member just outside the band you dragged (outlined blue), brings a chip
-  offering the rest: click it or press **Tab**, **Esc** to leave it. See
+  whichever tab is in front. It is outlined in white on the plot and in the
+  Rig Overview, with its group's name once, and so is a layer picked in the
+  Show Tree; a blue count with picked lights behind it has a white ring and
+  says how many, **3/4**. All of a group picks the group; one or two short of
+  a group, or a member just outside the lasso you dragged (outlined blue),
+  brings a chip offering the rest: click it or press **Tab**, **Esc** to leave
+  it. A right-click on one of the picked lights is about all of them; **Remove
+  from Plot** and **Delete** take only what is selected on the plot itself. In
+  Operate the plot outlines them in orange. See
   [One selection](build.md#one-selection).
 - **Use in Cue ▸** and **Group ▸** on a fixture's right-click menu put the
   lights in a cue or in a group ([lights and

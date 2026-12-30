@@ -21,6 +21,7 @@
 #define FOOTERBAR_H
 
 #include <QStatusBar>
+#include <functional>
 #include <QList>
 #include "qlcui_export.h"
 
@@ -65,6 +66,11 @@ public:
     /** Show @p text as a problem (above), and as a message for @p ms too:
      *  currentMessage() and messageChanged() are as for any other. */
     void showProblem(const QString &text, int ms = 0);
+    /** The same, with a button before the × that puts it right: @p button
+     *  runs @p action and takes the problem down. It goes with the problem:
+     *  @p text says where the setting is, for whoever reads it later under
+     *  Recent messages. */
+    void showProblem(const QString &text, const QString &button, const std::function<void()> &action);
     /** showProblem() on @p window's footer; a plain message on another bar. */
     static void problem(QMainWindow *window, const QString &text, int ms = 0);
     /** How long a problem stands in full before it folds (ms). */
@@ -84,6 +90,8 @@ public:
 
     /** The standing problem's label; the "⚠ 1" (hidden with none). */
     QLabel *problemLabel() const { return m_problem; }
+    /** Its button (hidden while the problem standing has none). */
+    QToolButton *problemButton() const { return m_action; }
     QToolButton *missedChip() const { return m_missed; }
 
     /** The permanent chips (addPermanentWidget()), shown or not. */
@@ -115,6 +123,8 @@ private:
     /** Take the standing problem down: seen, or counted on the chip. */
     void foldProblem(bool seen);
     void updateMissed();
+    /** How wide the buttons after the standing problem's words are. */
+    int problemButtonsWidth() const;
     /** The standing problem as it is written, "" with none. */
     QString problemWords() const;
 
@@ -123,6 +133,8 @@ private:
     QString m_tip;                      ///< the menu hint shown now
 
     QLabel *m_problem = nullptr;
+    QToolButton *m_action = nullptr;    ///< puts the standing problem right
+    std::function<void()> m_actionRun;
     QToolButton *m_dismiss = nullptr;
     QToolButton *m_missed = nullptr;
     QTimer *m_foldTimer = nullptr;

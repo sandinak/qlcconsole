@@ -46,6 +46,7 @@
 #include "stagetarget.h"
 #include "truss.h"
 #include "shapehandles.h"
+#include "pickmark.h"
 
 class ContextMenu;
 class StageTarget;
@@ -1116,8 +1117,20 @@ public:
      *  Pass visible=false to hide the pin. */
     void setFollowSpotPin(bool visible, float xMeters, float yMeters);
 
-    /** Highlight (orange border) a set of fixtures by ID; clears previous highlights. */
+    /** Mark a set of fixtures as picked, by ID; clears the marks before. In
+     *  Design: an outline, a ring round a blue count that hides some, and
+     *  their name (PickMark, PickNames). */
     void highlightFixtures(const QList<quint32> &ids);
+    /** Design or Operate, a group renamed: draw the marks again. */
+    void refreshPickMarks();
+    /** The lights @a band (scene coordinates) touches: the ones behind a blue
+     *  count and on a locked layer too -- a lock holds where a light hangs, not
+     *  whether it can be picked -- but none on a hidden layer. */
+    QList<quint32> lightsInBand(const QRectF &band) const;
+    /** What is picked after the last click or lasso, @a before being what was
+     *  before it: with Ctrl (Cmd) or Shift the rest stays, else it is only what
+     *  was clicked or lassoed. */
+    QList<quint32> pickAfterClick(const QList<quint32> &before);
     /** Q201: outline the fixtures the selection chip offers to add. */
     void setHintedFixtures(const QList<quint32> &ids);
     /** The last rubber band dragged, in scene coordinates (null: the last
@@ -2195,6 +2208,34 @@ private:
     QSet<quint32> m_buriedByOwnFixtures;
     /** Count badges, keyed "kind:id". */
     QHash<QString, class QGraphicsItemGroup *> m_countBadges;
+    /** The lights each of them stands for. */
+    QHash<QString, QList<quint32> > m_countedFixtures;
+    /** The number on @p key's badge: "17", or "3/4" when some are picked. */
+    void writeCount(const QString &key);
+
+    /** The picked lights (highlightFixtures()), and what they are called:
+     *  looked up again when m_pickNamesStale. */
+    QSet<quint32> m_picked;
+    PickNames m_pickNames;
+    bool m_pickNamesStale = true;
+    /** Where the last frame's rings and names were: once they move, all of
+     *  the plot is drawn again. */
+    QList<QRectF> m_pickPlaces;
+    /** The rings round the counts that hide picked lights, and the names. */
+    void drawPickMarks(QPainter *painter);
+    bool picksMarked() const;
+
+    /** The lights the plot's own selection takes in: the selected ones and,
+     *  with @a counted, those behind the count of a structure selected with
+     *  its parts (hidden, they can't be selected themselves). */
+    QList<quint32> lightsSelected(bool counted) const;
+    /** The groups a selected item brings whole: a structure's own parts, a
+     *  built assembly. */
+    QSet<quint32> groupsSelectedWhole() const;
+    /** At the last press: lightsSelected(), and whether it was with Ctrl or
+     *  Shift. */
+    QList<quint32> m_pressLights;
+    bool m_pressAdds = false;
     /** Whether @p viewPos (viewport pixels) is on @p badge's disc as drawn. */
     bool countBadgeHit(class QGraphicsItemGroup *badge, const QPoint &viewPos) const;
 

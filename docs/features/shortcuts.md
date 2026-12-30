@@ -76,6 +76,8 @@ menus are unchanged; the right-click menu has each one too.
 | ⌘F | To the search | the tree's search (**Search this tree…**); from the Library, its filter | Build's search | the fixture search | the tree's search | Plot layers' search |
 | Esc | Back out first (the Workbench, the Look Editor, an assembly on the plot); with nothing to back out of, **let go of the selection** | ✓ | ✓ | ✓ | ✓ (the plot too) | ✓ |
 
+**⌘F** in Connections goes to its search too.
+
 **⌘D** is Duplicate and nothing else: in a list (or on the plot) with the
 focus and something selected it duplicates; with nothing to duplicate it
 does nothing. **Control ▸ Dump DMX Values to a Function** is **⌥⌘D**. In
@@ -101,7 +103,7 @@ a universe is not duplicated.
 | ⌫ / Delete | Take the selection off the plot: fixtures back to the Inventory (still in the show), a structure or target asks first; one ⌘Z undoes it |
 | F2 | Rename the selected item (its row in Plot layers) |
 | ⌘F | To Plot layers' search |
-| Esc | Out of an assembly first; then let go of the selection |
+| Esc | Out of an assembly first; then let go of the selection, lights picked in another view included |
 | ⌘Z | Undo the last move, paste or edit |
 | ⇧⌘Z | Redo what the Fixtures tab made or renamed (a duplicate, a new group, a group's name) after ⌘Z |
 | ] / [ | Turn the selection 15° clockwise / anticlockwise |
@@ -168,6 +170,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | ⌘→ / ⌘← | Expand / collapse every row |
 | ⌘Z / ⇧⌘Z | Undo / redo the last change, here or in the Show Tree (one history) |
 | ⌘F | To Build's search (palettes, effects and scenes) |
+| ⇧⌘L | Hide the Library under the lists, or show it again |
 | ⌘N | New here: a scene in the selected folder; in the Workbench a scene layer (collection) or the next step (chaser); in Effects a new effect ([New here](build.md#new-here)) |
 | Click a row (outline) | Load it in the Workbench |
 | Double-click a palette / a group | The palette in the Look Editor / the group's head layout |
@@ -193,6 +196,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | Drop below the tree's last row | A new layer in the selected cue |
 | **Return** / double-click (in the Library) | What is selected there goes to the tree's selection, as a drop would ([Adding layers](show-tree.md#adding-layers)) |
 | **⌘F** | To **Search this tree…** above the tree: type, ↑ ↓ move through the matches, Return selects one, Esc puts the tree back ([Searching the tree](show-tree.md#searching-the-tree)) |
+| **⇧⌘L** | Hide the Library, or show it again ([Hiding the Library](show-tree.md#hiding-the-library)) |
 | **⌘F** in the Library, or **/** in the tree | To the Library's filter; type, then Return adds the first match |
 | **Return** / **F2** (in the tree) | Rename the row in place ([Renaming](show-tree.md#renaming)) |
 | **⌘N** | A new cue after the selected one (a layer or a sub-cue selected too), a cue list in a production, a hit in the Hits ([New here](show-tree.md#new-here)) |

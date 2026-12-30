@@ -60,6 +60,7 @@
 #include "fixture.h"   // Fixture::invalidId() -- the "no fixture" marker
 #include "truss.h"     // FixtureRigProps::Face
 #include "beamocclusion.h"
+#include "pickmark.h"
 #include "lightmap.h"
 
 class Doc;
@@ -909,6 +910,20 @@ private:
      *  room at all is left out. The first ones choose first. */
     QVector<SelectedName> placeSelectedNames(const QVector<SelectedName> &names) const;
     void paintSelectedNames(QPainter &p, const QVector<SelectedName> &placed) const;
+
+    /** Whether picked lights are marked as on the plot (PickMark): the whole
+     *  rig, in Design. A structure's own editor names and tints each, and in
+     *  Operate nothing here changed. */
+    bool picksMarked() const { return m_kind == StageKind && m_decorations && !operating(); }
+    /** fid is picked and drawn in the selection's own colours. */
+    bool tinted(quint32 fid) const { return !picksMarked() && m_highlight.contains(fid); }
+    /** Outline the picked lights and write what they are called, after the
+     *  whole rig: a pick behind a curtain shows too. */
+    void drawPickMarks(QPainter &p) const;
+    /** What a light covers on the picture, for its outline. */
+    QPolygonF pickedBody(quint32 fid) const;
+    mutable PickNames m_pickNames;
+    mutable bool m_pickNamesStale = true;
 
     /** Whether fid's PERSISTED locks -- layout, its layer, its group chain, or
      *  the truss/pipe/tower/platform it is mounted on -- forbid moving it.
