@@ -371,11 +371,12 @@ clash red: a clashing pair looks like any other unlit one, and it comes back
 at **Dim** and above (**Show Review** still lists the clashes, whatever the
 room). A fixture being dragged keeps its light grey edge.
 
-**Picked lights** have a white outline while you design, in every room, and
-stay as they are lit: the outline is never part of the picture's light. It is
-drawn over everything, so a light picked behind a drape shows. In Operate
-there is no outline: a selected light has a light edge at **Dim** and above and
-none in a Blackout.
+**Lights you pick here or on the plot** have a white outline while you design,
+in every room, and stay as they are lit: the outline is never part of the
+picture's light. It is drawn over everything, so a light picked behind a drape
+shows. A layer selected in the Show Tree, by a click or by typing, has none. In
+Operate there is no outline: a selected light has a light edge at **Dim** and
+above and none in a Blackout.
 
 **Their name** is in large letters on a dark plate, and larger as
 you zoom in: the group's once with how many lights it has, or each light's own
@@ -2022,8 +2023,8 @@ props, images and nodes:
   on the plot, or a click in the Rig Overview or a structure's editor, is
   what the Workbench edits and what Flash, Park and Highlight work on —
   whichever tab is in front. It is outlined in white on the plot and in the
-  Rig Overview, with its group's name once, and so is a layer picked in the
-  Show Tree; a blue count with picked lights behind it has a white ring and
+  Rig Overview, with its group's name once. What you select in the Show Tree, a
+  list or on a board isn't. A blue count with picked lights behind it has a white ring and
   says how many, **3/4**. All of a group picks the group; one or two short of
   a group, or a member just outside the lasso you dragged (outlined blue),
   brings a chip offering the rest: click it or press **Tab**, **Esc** to leave

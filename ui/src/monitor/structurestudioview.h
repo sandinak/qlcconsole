@@ -925,6 +925,9 @@ private:
     void drawPickMarks(QPainter &p) const;
     /** What a light covers on the picture, for its outline. */
     QPolygonF pickedBody(quint32 fid) const;
+    /** m_highlight is what the programmer has marked, not lights shown here
+     *  for another reason (the one being focused). */
+    bool m_highlightFollows = true;
     mutable PickNames m_pickNames;
     mutable bool m_pickNamesStale = true;
 

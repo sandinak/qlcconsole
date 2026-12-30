@@ -129,6 +129,25 @@ int SelectionShape::groupUsage(const Doc *doc, quint32 groupId)
     return n;
 }
 
+bool SelectionShape::hasWholeLights(const Doc *doc, const FixtureGroup *group)
+{
+    QHash<quint32, int> heads;
+    QSet<quint32> whole;
+    for (const GroupHead &h : group->headList())
+    {
+        ++heads[h.fxi];
+        if (h.head < 0)
+            whole.insert(h.fxi);
+    }
+    for (auto it = heads.constBegin(); it != heads.constEnd(); ++it)
+    {
+        const Fixture *fx = doc->fixture(it.key());
+        if (fx != nullptr && !whole.contains(it.key()) && it.value() < fx->heads())
+            return false;
+    }
+    return true;
+}
+
 SelectionShape SelectionShape::resolve(const Doc *doc, const QList<quint32> &fixtureIds)
 {
     SelectionShape shape;
@@ -144,7 +163,7 @@ SelectionShape SelectionShape::resolve(const Doc *doc, const QList<quint32> &fix
     const QSet<quint32> s(sel.begin(), sel.end());
     QList<Candidate> inside;
     for (const Candidate &c : candidates(doc))
-        if (c.set.size() <= s.size() && s.contains(c.set))
+        if (c.set.size() <= s.size() && s.contains(c.set) && hasWholeLights(doc, doc->fixtureGroup(c.id)))
             inside << c;
     // Largest first (a parent equal to the union beats its parts), then
     // the tie-break.

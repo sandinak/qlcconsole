@@ -5701,10 +5701,10 @@ void MonitorGraphicsView::keyPressEvent(QKeyEvent *event)
         event->accept();
         return;
     }
-    // Lights picked elsewhere, or by a lasso from behind a count, go too:
-    // they are marked here. Not in Focus Mode, where the mark is its light.
+    // Lights picked in the Rig Overview, or by a lasso from behind a count, go
+    // too: they are marked here. Not in Focus Mode, where the mark is its light.
     ProgrammerController *pc = m_doc->programmer();
-    const bool lights = pc != nullptr && !pc->programmerSelection().isEmpty()
+    const bool lights = pc != nullptr && !pc->markedSelection().isEmpty()
                         && (pc->focusSession() == nullptr || !pc->focusSession()->isActive());
     if ((picked || lights) && mods == Qt::NoModifier && event->key() == Qt::Key_Escape)
     {
@@ -9414,7 +9414,7 @@ QList<quint32> MonitorGraphicsView::pickAfterClick(const QList<quint32> &before)
     QList<quint32> out;
     if (!lasso && !added.isEmpty() && allPicked)
     {
-        /* Picked already, by a lasso or a layer in the tree, and not selected
+        /* Picked already, by a lasso or in the Rig Overview, and not selected
            here: a click that adds or takes away takes it away. */
         for (quint32 fid : before)
             if (!added.contains(fid))
@@ -11420,7 +11420,7 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
            selected. */
         else if (!place.inList)
         {
-            const QList<quint32> all = m_doc->programmerSelection();
+            const QList<quint32> all = m_doc->programmer()->markedSelection();
             if (all.contains(id) && all.size() > fixtures.size())
             {
                 fixtures = all;

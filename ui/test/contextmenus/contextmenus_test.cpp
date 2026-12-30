@@ -4021,7 +4021,8 @@ void ContextMenus_Test::editingAGroupSaysWhichCuesChange()
     // Adding: said after, and taken back with Undo.
     QStringList said;
     std::function<void()> undo;
-    GroupEdits::setNotice([&](const QString &t, const std::function<void()> &u) { said << t; undo = u; });
+    GroupEdits::setNotice([&](const QString &t, const std::function<void()> &u, const QString &,
+                              const std::function<void()> &) { said << t; undo = u; });
     auto off = qScopeGuard([]() { GroupEdits::setNotice({}); });
     const quint32 more = m_fixtures.at(5);
     {

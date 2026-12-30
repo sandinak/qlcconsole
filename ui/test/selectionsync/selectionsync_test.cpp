@@ -50,6 +50,7 @@
 #include "fixturetreewidget.h"
 #include "selectionshape.h"
 #include "selectionmenu.h"
+#include "groupedits.h"
 #include "cuechooser.h"
 #include "inputoutputmap.h"
 #include "functionparent.h"
@@ -494,6 +495,65 @@ void SelectionSync_Test::selectionMenu()
     QVERIFY(!nl->toolTip().isEmpty());
 }
 
+/* A collection open in Build: a scene on the group they are, or on just those
+   lights, in the same place. */
+void SelectionSync_Test::useInCueSaysItIsTheGroup()
+{
+    addGroup(m_doc, "USTs", { m_fixtures[0], m_fixtures[1], m_fixtures[2] });
+    Collection *c = new Collection(m_doc);
+    c->setName("Look");
+    QVERIFY(m_doc->addFunction(c));
+    for (int i = 5; i < 7; ++i)
+    {
+        Scene *s = new Scene(m_doc);
+        s->addFixture(m_fixtures[i]);
+        QVERIFY(m_doc->addFunction(s));
+        c->addFunction(s->id());
+    }
+    const quint32 cid = c->id();
+    auto scenes = [this, cid]() {
+        QStringList out;
+        for (quint32 id : qobject_cast<Collection *>(m_doc->function(cid))->functions())
+            if (const Scene *s = qobject_cast<Scene *>(m_doc->function(id)))
+                out << QStringLiteral("%1+%2").arg(s->fixtureGroups().count()).arg(s->fixtures().count());
+        return out;
+    };
+    QString said, other;
+    std::function<void()> undo, doOther;
+    GroupEdits::setNotice([&](const QString &t, const std::function<void()> &u, const QString &o,
+                              const std::function<void()> &d) { said = t; undo = u; other = o; doOther = d; });
+    const auto off = qScopeGuard([]() { GroupEdits::setNotice({}); });
+
+    Workbench wb(m_doc);
+    wb.load(cid);
+    wb.selectLayer(0);
+    QMenu menu;
+    QMenu *sub = SelectionMenu::addTo(&menu, m_doc, { m_fixtures[0], m_fixtures[1], m_fixtures[2] }, &wb);
+    QAction *add = sub->findChild<QAction *>("useInCueNewLayer");
+    QCOMPARE(add->toolTip(), QString("One layer on the group “USTs”, selected and ready to edit"));
+    add->trigger();
+    QCOMPARE(scenes(), QStringList({ "0+1", "1+0", "0+1" }));
+    QCOMPARE(said, QString("New layer in Collection “Look”: USTs. These 3 lights are that group, so changes to it will follow."));
+    QCOMPARE(other, QString("Use Just the 3 Lights"));
+    // The Workbench shows something else by the time it's clicked.
+    Scene *elsewhere = new Scene(m_doc);
+    QVERIFY(m_doc->addFunction(elsewhere));
+    wb.load(elsewhere->id());
+    doOther();
+    QCOMPARE(scenes(), QStringList({ "0+1", "0+3", "0+1" }));
+    QCOMPARE(wb.stack()->rootFunction(), elsewhere->id());
+    undo();
+    QCOMPARE(scenes(), QStringList({ "0+1", "0+1" }));
+    // Loose lights: made, with nothing to say.
+    said.clear();
+    wb.load(cid);
+    QMenu again;
+    SelectionMenu::addTo(&again, m_doc, { m_fixtures[0], m_fixtures[1] }, &wb)
+        ->findChild<QAction *>("useInCueNewLayer")->trigger();
+    QCOMPARE(scenes().last(), QString("0+2"));
+    QCOMPARE(said, QString());
+}
+
 /* A show has two hundred cues: a cue that isn't open is found by typing
    part of its number, name or song, and the last ones used are at hand. */
 void SelectionSync_Test::useInACueThatIsNotOpen()
@@ -792,12 +852,18 @@ void SelectionSync_Test::aCtrlClickPicksAtOnce()
     s.click(s.at(f[1]), Qt::ControlModifier);
     QCOMPARE(m_doc->programmerSelection(), QList<quint32>({ f[0], f[2] }));
 
-    // Lights picked elsewhere stay with a Ctrl-click, and one of them clicked goes.
-    m_doc->setProgrammerSelection({ f[4], f[5] });
+    // Lights picked in the rig view stay with a Ctrl-click, and one of them clicked goes.
+    m_doc->programmer()->setProgrammerSelection({ f[4], f[5] }, ProgrammerController::PickedInRigView);
     s.click(s.at(f[7]), Qt::ControlModifier);
     QCOMPARE(sorted(m_doc->programmerSelection()), sorted({ f[4], f[5], f[7] }));
     s.click(s.at(f[4]), Qt::ControlModifier);
     QCOMPARE(sorted(m_doc->programmerSelection()), sorted({ f[5], f[7] }));
+
+    // What the tree or a list selected isn't marked: the click is all there is.
+    m_doc->programmer()->setProgrammerSelection({ f[4], f[5] }, ProgrammerController::PickedInTree);
+    s.plot->scene()->clearSelection();
+    s.click(s.at(f[7]), Qt::ControlModifier);
+    QCOMPARE(m_doc->programmerSelection(), QList<quint32>{ f[7] });
 
     // A plain click is just that light.
     s.click(s.at(f[6]));
@@ -851,6 +917,9 @@ void SelectionSync_Test::aLassoPicksEveryLightInIt()
 
 void SelectionSync_Test::aCountSaysHowManyArePicked()
 {
+    auto pick = [this](const QList<quint32> &ids) {
+        m_doc->programmer()->setProgrammerSelection(ids, ProgrammerController::PickedOnPlot);
+    };
     MonitorProperties *props = m_doc->monitorProperties();
     StagePlatform *deck = props->addPlatform();
     deck->setOriginX(4.5f); deck->setOriginY(1.5f);
@@ -881,19 +950,19 @@ void SelectionSync_Test::aCountSaysHowManyArePicked()
     QCOMPARE(number->text(), QString("4"));
     QCOMPARE(ring(), 0);
 
-    m_doc->setProgrammerSelection({ m_fixtures[4], m_fixtures[5], m_fixtures[6] });
+    pick({ m_fixtures[4], m_fixtures[5], m_fixtures[6] });
     QCOMPARE(number->text(), QString("3/4"));
     QVERIFY(ring() >= 6);
-    m_doc->setProgrammerSelection({ m_fixtures[4], m_fixtures[5], m_fixtures[6], m_fixtures[7] });
+    pick({ m_fixtures[4], m_fixtures[5], m_fixtures[6], m_fixtures[7] });
     QCOMPARE(number->text(), QString("4"));
     QVERIFY(ring() >= 6);
     // A light that is not behind it: nothing.
-    m_doc->setProgrammerSelection({ m_fixtures[0] });
+    pick({ m_fixtures[0] });
     QCOMPARE(number->text(), QString("4"));
     QCOMPARE(ring(), 0);
 
     // Design only.
-    m_doc->setProgrammerSelection({ m_fixtures[4] });
+    pick({ m_fixtures[4] });
     QCOMPARE(number->text(), QString("1/4"));
     m_doc->setMode(Doc::Operate);
     QCOMPARE(number->text(), QString("4"));
@@ -916,8 +985,8 @@ void SelectionSync_Test::thePlotMarksAPickInDesignOnly()
     const int white = coloured(PickMark::line());
     QCOMPARE(coloured(orange), 0);
 
-    // Picked in the tree, a board or the rig view: the same mark.
-    m_doc->setProgrammerSelection({ m_fixtures[2] });
+    // Picked in the rig view: the plot's own mark.
+    m_doc->programmer()->setProgrammerSelection({ m_fixtures[2] }, ProgrammerController::PickedInRigView);
     QVERIFY2(coloured(PickMark::line()) > white + 40, qPrintable(QString::number(coloured(PickMark::line()))));
     QCOMPARE(coloured(orange), 0);
 
@@ -928,6 +997,66 @@ void SelectionSync_Test::thePlotMarksAPickInDesignOnly()
     QCOMPARE(coloured(PickMark::line()), white);
 }
 
+/* The owner, 2026-12-30, of a layer gone to by typing: "I didn't select anything
+   in the rig view?" and "prob no outline .. just when selecting in the rig". */
+void SelectionSync_Test::onlyAPickInAViewIsMarked()
+{
+    addGroup(m_doc, "Front Wash", { m_fixtures[0], m_fixtures[1], m_fixtures[2] });
+    const QList<quint32> wash{ m_fixtures[0], m_fixtures[1], m_fixtures[2] };
+    ProgrammerController *pc = m_doc->programmer();
+    PlotOnScreen s(m_doc);
+    StructureStudioView rig(m_doc, StructureStudioView::StageKind, 0);
+    auto marked = [&]() {
+        QList<quint32> on;
+        for (quint32 fid : std::as_const(m_fixtures))
+            if (s.plot->m_fixtures.value(fid)->isHighlighted())
+                on << fid;
+        return on == sorted(rig.highlighted()) ? on : QList<quint32>{ Fixture::invalidId() };
+    };
+
+    // A layer in the tree, a list, a board: selected, and nothing drawn on the rig.
+    pc->setProgrammerSelection(wash, ProgrammerController::PickedInTree);
+    QCOMPARE(m_doc->programmerSelection(), wash);
+    QCOMPARE(marked(), QList<quint32>());
+    m_doc->setProgrammerSelection({ m_fixtures[5] });
+    QCOMPARE(marked(), QList<quint32>());
+    QVERIFY(StructureStudioView(m_doc, StructureStudioView::StageKind, 0).highlighted().isEmpty());
+
+    // The same lights picked on the plot: marked in both; by the tree again: not.
+    pc->setProgrammerSelection(wash, ProgrammerController::PickedInTree);
+    s.lassoRow(m_fixtures[0], m_fixtures[2]);
+    QCOMPARE(marked(), wash);
+    pc->setProgrammerSelection(wash, ProgrammerController::PickedInTree);
+    QCOMPARE(marked(), QList<quint32>());
+    emit rig.fixturesSelected({ m_fixtures[3] });
+    QCOMPARE(marked(), QList<quint32>{ m_fixtures[3] });
+
+    // The rest of a group, by the chip that offers it: picked there too.
+    s.lassoRow(m_fixtures[0], m_fixtures[1]);
+    QVERIFY(s.monitor.selectionHint() != nullptr && s.monitor.selectionHint()->isOffering());
+    QVERIFY(s.monitor.selectionHint()->accept());
+    QCOMPARE(marked(), wash);
+
+    // Operate: whoever steers the lights sees theirs, not the tree's.
+    m_doc->setProgrammerSelection({ m_fixtures[5] });
+    QCOMPARE(marked(), QList<quint32>());
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(marked(), QList<quint32>{ m_fixtures[5] });
+    pc->setProgrammerSelection(wash, ProgrammerController::PickedInTree);
+    QCOMPARE(marked(), QList<quint32>());
+    m_doc->setProgrammerSelection({ m_fixtures[5] });
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(marked(), QList<quint32>());
+
+    // The light being focused, or one Show Status shows, stays marked.
+    s.monitor.highlightFixtures({ m_fixtures[6] });
+    rig.setHighlight({ m_fixtures[6] });
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(marked(), QList<quint32>{ m_fixtures[6] });
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(marked(), QList<quint32>{ m_fixtures[6] });
+}
+
 void SelectionSync_Test::escLetsGoOfEveryPick()
 {
     PlotOnScreen s(m_doc);
@@ -936,10 +1065,15 @@ void SelectionSync_Test::escLetsGoOfEveryPick()
     QTest::keyClick(s.plot, Qt::Key_Escape);
     QVERIFY(m_doc->programmerSelection().isEmpty());
     QVERIFY(s.plot->selectedFixtureItems().isEmpty());
-    // Picked elsewhere: marked here, so let go here too.
-    m_doc->setProgrammerSelection({ m_fixtures[3] });
+    // Picked in the rig view: marked here, so let go here too.
+    ProgrammerController *pc = m_doc->programmer();
+    pc->setProgrammerSelection({ m_fixtures[3] }, ProgrammerController::PickedInRigView);
     QTest::keyClick(s.plot, Qt::Key_Escape);
     QVERIFY(m_doc->programmerSelection().isEmpty());
+    // The tree's isn't, and stays.
+    pc->setProgrammerSelection({ m_fixtures[3] }, ProgrammerController::PickedInTree);
+    QTest::keyClick(s.plot, Qt::Key_Escape);
+    QCOMPARE(m_doc->programmerSelection(), QList<quint32>{ m_fixtures[3] });
 }
 
 void SelectionSync_Test::whereAPickWasMade()
@@ -1011,7 +1145,7 @@ void SelectionSync_Test::aPickInWords()
 
     // Renamed while picked: the plot says the new name.
     PlotOnScreen s(m_doc);
-    m_doc->setProgrammerSelection({ f[0], f[1], f[2] });
+    m_doc->programmer()->setProgrammerSelection({ f[0], f[1], f[2] }, ProgrammerController::PickedOnPlot);
     s.plot->viewport()->grab();
     usts->setName("Upstage");
     s.plot->viewport()->grab();
@@ -1035,6 +1169,11 @@ void SelectionSync_Test::theMenuOnAPickedLightIsForAllOfThem()
     };
     QVERIFY2(says(m_fixtures[0]).contains("3 "), qPrintable(says(m_fixtures[0])));
     QVERIFY2(!says(m_fixtures[6]).contains("3 "), qPrintable(says(m_fixtures[6])));
+    // Not for lights only the tree has selected: nothing on the plot says so.
+    const QList<quint32> lights = m_doc->programmerSelection();
+    s.plot->scene()->clearSelection();
+    m_doc->programmer()->setProgrammerSelection(lights, ProgrammerController::PickedInTree);
+    QVERIFY2(!says(m_fixtures[0]).contains("3 "), qPrintable(says(m_fixtures[0])));
 }
 
 QTEST_MAIN(SelectionSync_Test)

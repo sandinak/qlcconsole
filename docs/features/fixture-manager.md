@@ -2330,6 +2330,10 @@ a locked plot layer stops the Stage Group items and not a new Fixture Group.
 - **Choose a Cue…** lists every cue by production, show and song. Type part of
   a name or number to find one among hundreds; Return takes it.
 
+Lights that are all of a group's go in as that group, so what you change in the
+group later follows. The line at the top of the window says so, with **Just the
+6 Lights** to click if you meant only those ([One selection](build.md#one-selection)).
+
 **Select ▸** only selects: **All Similar**, **All in Fixture Group “DS1”**,
 **All in Stage Group “Truss 1”**, everything on the same truss or tower. Each
 says how many you will have.

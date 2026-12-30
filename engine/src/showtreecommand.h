@@ -1192,9 +1192,6 @@ private:
     quint32 layerOnLights(const QList<quint32> &lights, quint32 cue, ShowTree::Target *target = nullptr) const;
     /** @a target in the prompt's words: "USTs", "Towers + 2 lights". */
     QString lightsWords(const ShowTree::Target &target) const;
-    /** Which of several groups of the same lights it is, till the app quits:
-     *  their lights, and the one that was picked. */
-    QHash<QString, quint32> m_groupMeant;
     bool m_sure = false;        //!< asked already, or nothing is recorded: askFirst() doesn't
     /** The lines tried, and where each was typed: `keep` runs them. */
     struct Tried

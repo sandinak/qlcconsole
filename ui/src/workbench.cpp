@@ -2775,13 +2775,14 @@ QString Workbench::newLayerBlocker(const QList<quint32> &fixtures) const
     return QString();
 }
 
-bool Workbench::newLayerFromFixtures(const QList<quint32> &fixtures)
+bool Workbench::newLayerFromFixtures(const QList<quint32> &fixtures, const SelectionShape *as, int after)
 {
     if (!newLayerBlocker(fixtures).isEmpty())
         return false;
     // Whole groups picked are those groups: a layer each (Q201).
-    const SelectionShape shape = SelectionShape::resolve(m_doc, fixtures);
-    const int at = m_stack->addSelectionLayers(shape.groups, shape.fixtures, selectedLayer());
+    const SelectionShape shape = as != nullptr ? *as : SelectionShape::resolve(m_doc, fixtures);
+    const int at = m_stack->addSelectionLayers(shape.groups, shape.fixtures,
+                                               after == SelectedLayer ? selectedLayer() : after);
     if (at < 0)
         return false;
     layersChanged();
@@ -2808,12 +2809,14 @@ QString Workbench::addToLayerBlocker(const QList<quint32> &fixtures) const
     return QString();
 }
 
-bool Workbench::addFixturesToCurrentLayer(const QList<quint32> &fixtures)
+bool Workbench::addFixturesToCurrentLayer(const QList<quint32> &fixtures, const SelectionShape *as, int to)
 {
+    if (to != SelectedLayer)
+        selectLayer(to);
     if (!addToLayerBlocker(fixtures).isEmpty())
         return false;
     const int layer = currentLayer();
-    const SelectionShape shape = SelectionShape::resolve(m_doc, fixtures);
+    const SelectionShape shape = as != nullptr ? *as : SelectionShape::resolve(m_doc, fixtures);
     if (!m_stack->addSelectionToLayer(layer, shape.groups, shape.fixtures))
         return false;
     layersChanged();

@@ -46,7 +46,9 @@ private slots:
     void aLayerThereGetsTheChange();
     void aGroupAndMore();
     void twoGroupsOfTheSameLights();
+    void aGroupOfSomeOfTheirCellsIsNotThem();
     void twoGroupsAreNotAsked();
+    void anotherShowIsAskedAgain();
     void namedOneByOne();
     void namedOneByOneAsTheyAre();
     void release();

@@ -24,30 +24,16 @@
 
 #include <algorithm>
 #include <QSet>
-#include <QCoreApplication>
 
+#include "programmercontroller.h"
 #include "showtreecontroller.h"
 #include "showtreecommand.h"
 #include "selectionshape.h"
+#include "lightsasgroup.h"
 #include "fixturegroup.h"
-#include "fixture.h"
 #include "doc.h"
 
 using namespace ShowTree;
-
-static QString tr(const char *text)
-{
-    return QCoreApplication::translate("ShowTreeCommand", text);
-}
-
-static QSet<quint32> lightsOf(const Doc *doc, const FixtureGroup *group)
-{
-    QSet<quint32> out;
-    for (quint32 id : group->fixtureList())
-        if (doc->fixture(id) != nullptr)
-            out << id;
-    return out;
-}
 
 Target ShowTreeCommand::targetOfLights(const QList<quint32> &lights, const Context &context, Result *res)
 {
@@ -75,40 +61,22 @@ Target ShowTreeCommand::targetOfLights(const QList<quint32> &lights, const Conte
         return t;
 
     // Just one group's lights, or those of more than one.
-    const QSet<quint32> all(lights.begin(), lights.end());
-    QList<const FixtureGroup *> same;
-    for (const FixtureGroup *g : m_doc->fixtureGroups())
-        if (lightsOf(m_doc, g) == all)
-            same << g;
-    std::sort(same.begin(), same.end(), [](const FixtureGroup *a, const FixtureGroup *b) {
-        const int byName = QString::localeAwareCompare(a->name(), b->name());
-        return byName != 0 ? byName < 0 : a->id() < b->id();
-    });
-    if (same.count() > 1)
+    LightsAsGroup *as = m_doc->programmer()->lightsAsGroup();
+    const int count = int(QSet<quint32>(lights.begin(), lights.end()).count());
+    const QList<quint32> same = as->groups(lights);
+    if (same.count() > 1 && m_choice > 0 && m_choice <= same.count())
+        as->mean(lights, same.at(m_choice - 1));
+    const FixtureGroup *group = m_doc->fixtureGroup(as->group(lights));
+    if (group == nullptr)
     {
-        QList<quint32> ids(all.begin(), all.end());
-        std::sort(ids.begin(), ids.end());
-        QStringList key;
-        for (quint32 id : std::as_const(ids))
-            key << QString::number(id);
-        const QString of = key.join(QLatin1Char(' '));
-        if (m_choice > 0 && m_choice <= same.count())
-            m_groupMeant.insert(of, same.at(m_choice - 1)->id());
-        const quint32 meant = m_groupMeant.value(of, FixtureGroup::invalidId());
-        if (std::none_of(same.cbegin(), same.cend(), [meant](const FixtureGroup *g) { return g->id() == meant; }))
-        {
-            for (const FixtureGroup *g : std::as_const(same))
-                res->choices << g->name();
-            res->question = tr("These %1 lights are %2 groups. Which one?").arg(all.count()).arg(same.count());
-            return Target();
-        }
-        t.groups = { meant };
+        for (quint32 id : same)
+            res->choices << m_doc->fixtureGroup(id)->name();
+        res->question = LightsAsGroup::question(count, int(same.count()));
+        return Target();
     }
-    if (const FixtureGroup *g = m_doc->fixtureGroup(t.groups.first()))
-    {
-        res->asGroup = g->name();
-        res->asGroupLights = int(all.count());
-    }
+    t.groups = { group->id() };
+    res->asGroup = group->name();
+    res->asGroupLights = count;
     return t;
 }
 
@@ -159,8 +127,17 @@ quint32 ShowTreeCommand::layerOnLights(const QList<quint32> &lights, quint32 cue
     if (c == nullptr || lights.isEmpty())
         return invalidId();
     const QSet<quint32> all(lights.begin(), lights.end());
+    // A layer on some of their heads (a bar's white cells) isn't on them.
+    auto whole = [this](const Target &t) {
+        return std::all_of(t.groups.begin(), t.groups.end(), [this](quint32 id) {
+            const FixtureGroup *g = m_doc->fixtureGroup(id);
+            return g == nullptr || SelectionShape::hasWholeLights(m_doc, g);
+        });
+    };
     for (const Layer &l : c->layers)
     {
+        if (!whole(l.target))
+            continue;
         const QList<quint32> on = l.target.isOpaque() ? QList<quint32>() : m_st->targetFixtures(l.target);
         if (QSet<quint32>(on.begin(), on.end()) == all)
         {

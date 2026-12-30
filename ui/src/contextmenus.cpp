@@ -787,7 +787,7 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
     if (count > 0 && editable)
     {
         QMenu *staging = new QMenu(menu.menu());
-        QMenu *use = SelectionMenu::addTo(staging, doc, lights);
+        QMenu *use = SelectionMenu::addTo(staging, doc, lights, nullptr, group);
         use->setParent(menu.menu(), use->windowFlags());
         staging->deleteLater();
         menu.add(ContextMenu::Open, use->menuAction());

@@ -61,6 +61,7 @@ private slots:
      *  layer action renamed. */
     /** Use in Cue ▸ Choose a Cue… and Recent Cues ▸ */
     void useInACueThatIsNotOpen();
+    void useInCueSaysItIsTheGroup();
     void plotMenu();
 
     /** One group exactly: that group; a part of one: discrete. */
@@ -87,6 +88,7 @@ private slots:
     /** White in Design, whoever picked it; orange in Operate, as before. */
     void thePlotMarksAPickInDesignOnly();
     /** Esc on the plot: its own selection and the lights picked elsewhere. */
+    void onlyAPickInAViewIsMarked();
     void escLetsGoOfEveryPick();
     /** ProgrammerController::pickPlace(). */
     void whereAPickWasMade();

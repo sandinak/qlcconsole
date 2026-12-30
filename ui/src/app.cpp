@@ -1370,7 +1370,8 @@ void App::init()
             }
     });
     // Lights added to a fixture group cues use: said, with Undo.
-    GroupEdits::setNotice([app = QPointer<App>(this)](const QString &text, const std::function<void()> &undo) {
+    GroupEdits::setNotice([app = QPointer<App>(this)](const QString &text, const std::function<void()> &undo,
+                                                      const QString &other, const std::function<void()> &doOther) {
         if (app.isNull())
             return;
         if (!undo)
@@ -1380,7 +1381,7 @@ void App::init()
                 if (!app.isNull())
                     app->hideViewNotice();
                 undo();
-            });
+            }, other, doOther);
     });
     /* After a sleep: "Slept 40 s, finding devices…" while they come back
        (phase R); each one back, or not, is said as usual after it. */
