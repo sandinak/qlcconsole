@@ -1361,7 +1361,11 @@ void App::init()
     });
     // Lights added to a fixture group cues use: said, with Undo.
     GroupEdits::setNotice([app = QPointer<App>(this)](const QString &text, const std::function<void()> &undo) {
-        if (!app.isNull())
+        if (app.isNull())
+            return;
+        if (!undo)
+            app->showViewNotice(text, QString(), std::function<void()>());
+        else
             app->showViewNotice(text, tr("Undo"), [app, undo]() {
                 if (!app.isNull())
                     app->hideViewNotice();

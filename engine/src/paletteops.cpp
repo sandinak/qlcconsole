@@ -747,7 +747,7 @@ bool PaletteOps::step(const QString &label, QList<quint32> ids,
 
 bool PaletteOps::undo()
 {
-    if (m_undo.isEmpty())
+    if (m_undo.isEmpty() || (m_undo.last().designOnly && m_doc->mode() != Doc::Design))
         return false;
     Step st = m_undo.takeLast();
     if (st.functions)
@@ -782,7 +782,7 @@ bool PaletteOps::undo()
 
 bool PaletteOps::redo()
 {
-    if (m_redo.isEmpty())
+    if (m_redo.isEmpty() || (m_redo.last().designOnly && m_doc->mode() != Doc::Design))
         return false;
     Step st = m_redo.takeLast();
     if (st.functions)
@@ -1336,6 +1336,32 @@ void PaletteOps::attachToLastStep(const std::function<void(bool undone)> &outsid
 {
     if (!m_undo.isEmpty())
         m_undo.last().outside = outside;
+}
+
+quint64 PaletteOps::outsideStep(const QString &label, const std::function<void(bool undone)> &apply)
+{
+    Step st;
+    st.label = label;
+    st.functions = true;        // with none: only the outside part is run
+    st.outside = apply;
+    st.designOnly = true;
+    st.foldersBefore = st.foldersAfter = m_emptyFolders;
+    st.stamp = nextUndoStamp();
+    m_undo << st;
+    while (m_undo.count() > kUndoLimit)
+        m_undo.removeFirst();
+    m_redo.clear();
+    if (ShowTreeController *tree = m_doc->showTree())
+        tree->clearRedo();
+    emit changed();
+    return st.stamp;
+}
+
+void PaletteOps::dropStep(quint64 stamp)
+{
+    auto gone = [stamp](const Step &s) { return s.stamp == stamp; };
+    if (m_undo.removeIf(gone) + m_redo.removeIf(gone) > 0)
+        emit changed();
 }
 
 void PaletteOps::applyFunctions(const QList<QPair<quint32, QSharedPointer<Function>>> &states)

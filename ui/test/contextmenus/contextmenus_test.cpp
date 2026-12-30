@@ -2110,7 +2110,7 @@ void ContextMenus_Test::theFixtureGroupItemsWork()
         QCOMPARE(del->text(), QString("Delete 2 Fixture Groups…"));
         QTimer::singleShot(0, []() {
             if (QMessageBox *mb = qobject_cast<QMessageBox *>(modalOrFixtureEditor()))
-                mb->button(QMessageBox::Yes)->click();
+                mb->findChild<QPushButton *>("rigDeleteYes")->click();
         });
         del->trigger();
         QVERIFY(m_doc->fixtureGroup(m_groupA) == nullptr);
