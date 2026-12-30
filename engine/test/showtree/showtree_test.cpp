@@ -771,6 +771,73 @@ void ShowTree_Test::aDraggedCueIsNumberedBetweenItsNeighbours()
     QCOMPARE(st->moveNumbers({ o3 }, o1, true), QStringList({ "1.0.5" }));
 }
 
+void ShowTree_Test::aRefusedLineLeavesTheNamesAsSaved()
+{
+    FixtureGroup *a = group("Towers", { m_fixtures[0] });
+    const quint32 full = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 cue = st->addCue(listId, -1, "One");
+    const quint32 sub = st->addSubCue(cue, "Stomp");
+    st->setLayerLook(sub, st->addLayer(sub, groupTarget(a->id())), st->lookForPalette(full));
+    QByteArray xml = engineXml(m_doc);
+    QVERIFY(xml.contains("\"1.S1-Stomp"));
+    xml.replace("\"1.S1-Stomp", "\"1.1-Stomp");       // as before 0.7 wrote S
+
+    Doc other(this);
+    for (Fixture *fxi : m_doc->fixtures())
+    {
+        Fixture *copy = new Fixture(&other);
+        copy->setName(fxi->name());
+        copy->setAddress(fxi->address());
+        copy->setChannels(fxi->channels());
+        QVERIFY(other.addFixture(copy, fxi->id()));
+    }
+    QXmlStreamReader r(xml);
+    r.readNextStartElement();
+    QVERIFY(other.loadXML(r, false));
+    other.resetModified();
+    st = other.showTree();
+    QByteArray before = engineXml(&other);
+    QVERIFY(before.contains("\"1.1-Stomp"));
+    // The first line that differs from the show as it was read.
+    auto changedLine = [&]() {
+        const QList<QByteArray> was = before.split('\n'), is = engineXml(&other).split('\n');
+        for (int i = 0; i < qMax(was.count(), is.count()); ++i)
+            if (was.value(i) != is.value(i))
+                return was.value(i) + " -> " + is.value(i);
+        return QByteArray();
+    };
+
+    ShowTreeCommand cmd(&other, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->productions().first().id;
+    ctx.list = listId;
+    ctx.cue = cue;
+    for (const char *line : { "try nonsense", "nonsense", "cue 1.S9" })
+        QVERIFY2(!cmd.run(line, ctx).ok, line);
+    QTest::qWait(300);                              // what waits to bake has
+    QCOMPARE(changedLine(), QByteArray());
+    // Tried and let go of: baked again with nothing changed.
+    for (const char *line : { "try Towers dimmer 40", "try off" })
+    {
+        const ShowTreeCommand::Result r2 = cmd.run(line, ctx);
+        QVERIFY2(r2.ok, qPrintable(r2.message));
+    }
+    QTest::qWait(600);
+    before.replace("NextId=\"7\"", "NextId=\"8\"");    // the try's own, not used again
+    QCOMPARE(changedLine(), QByteArray());
+    QVERIFY(!other.isModified());
+
+    // A change is one: its functions are named as they are shown.
+    Cue one = *st->cue(cue);
+    one.name = "Uno";
+    QVERIFY(st->setCue(one));
+    QVERIFY(other.isModified());
+    QVERIFY(engineXml(&other).contains("\"1.S1-Stomp"));
+    QVERIFY(!engineXml(&other).contains("\"1.1-Stomp"));
+}
+
 /* Sub-cues are numbered 4.S1, never taken for a cue 4.1: shown under their
    cue, typed with or without the S, and saved as every version reads them. */
 void ShowTree_Test::subCuesAreNumberedWithAnS()
