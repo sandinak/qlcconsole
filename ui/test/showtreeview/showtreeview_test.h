@@ -166,6 +166,8 @@ private slots:
     void planPopOutWindow();
     void thePopOutStripNamesItsLights();
     void copyPasteAndHelp();
+    /** ⌘C, ⌘V and ⌘D of a cue with sub-cues, a hit and a time (0.7 review). */
+    void copiesInTheTreeSayWhatStaysBehind();
     void libraryTreeEditorAndAddingWithoutDragging();
     void aSplitSavedWhileDockedDoesNotHideThePage();
     void namedLayersShowWhatTheyHold();
@@ -291,6 +293,8 @@ private slots:
     void theValuePopoverChangesASharedPaletteEverywhere();
     // C: one context bar.
     void theContextBarSaysWhatIsInEditAndOnStage();
+    /** 0.7 review 2026-12-29: it kept the old name until another click. */
+    void aRenamedCueIsRenamedInTheContextBar();
     void blindIsSaidOnlyWhileBlindIsOn();
     void whatAnEditInOperateReaches();
     void theContextBarNeverCutsItsText();

@@ -567,6 +567,7 @@ private slots:
      *  fire nothing; reached by the Run's GO, they fire. */
     void aSubCueStartedAloneNeverFires();
     void aSubCueTheRunBringsStillFires();
+    void theCuesThatFireAHazardNameItsSubCues();
     /** 2: a step already being taken keeps its own (no) stamp. */
     void aStepInFlightKeepsItsOwnStamp();
     /** 3: a GO while Fade and stop fades keeps its stamp: its steps are

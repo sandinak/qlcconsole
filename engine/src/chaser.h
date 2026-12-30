@@ -22,6 +22,7 @@
 #define CHASER_H
 
 #include <QMutex>
+#include <atomic>
 #include "qlcengine_export.h"
 #include <QColor>
 #include <QList>
@@ -359,6 +360,12 @@ public:
      *  SubCueEnd="Loop", which an older build ignores. */
     void setSubCueLoop(bool loop);
     bool subCueLoop() const { return m_subCueLoop; }
+    /** A Show Tree list (0.7): the last cue it plays stays up when its
+     *  auto-follow time runs out, as GO there leaves it (ShowControl::
+     *  holdAtLastCue()), instead of the list ending dark and the next GO
+     *  playing cue 1. Set at each bake, not saved; any other chaser ends. */
+    void setHoldsAtEnd(bool holds) { m_holdsAtEnd = holds; }
+    bool holdsAtEnd() const { return m_holdsAtEnd; }
     /** The step playing is held as sub-cues and is on the cue's own look
      *  (its chase has a head, on step 0): Sub GO plays the first sub-cue. */
     bool isOnCueOwnLook() const;
@@ -385,6 +392,7 @@ private:
     bool m_subCueFollow = false;
     bool m_subCueHead = false;
     bool m_subCueLoop = false;
+    std::atomic<bool> m_holdsAtEnd { false };
     bool m_restarting = false;
 
 public:

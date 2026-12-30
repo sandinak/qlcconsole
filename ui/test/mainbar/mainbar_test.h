@@ -47,6 +47,7 @@ private slots:
      *  the status bar: the same actions either way */
     void theShowControlsWorkInBothPlacements();
     void theModeButtonSwitchesBothWaysAndKeepsItsGuards();
+    void theModeMenusDesignAsksAsTheButton();
     /* Bench 12-17: a board's SHIFT + Design/Operate back to Design is the
        confirmation: a quiet show goes straight back, no question (the
        screen's button still asks). Fails on d14edc34 (the question came). */
@@ -66,6 +67,8 @@ private slots:
     /** The Show Tree's drop hint stays in sight at a laptop's width: the
      *  buttons fold into », not the hint (it says where a drag will go) */
     void theShowTreesHintIsNeverFolded();
+    /** Nor the Production picker, which says what GO plays (0.7 review) */
+    void theProductionPickerStaysBesideALongMessage();
     /** Operate hides the Virtual Console's tools, in the top bar as at home */
     void operateModeLeavesTheConsolesSearch();
     /** Blind never survives into a show: Operate turns it off and greys it;

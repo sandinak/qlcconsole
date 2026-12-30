@@ -593,10 +593,13 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
     // 69 since 2026-12-03: Control > Control Surfaces... (Q420's decided exception).
     // 70 since 2026-12-23: Help > What Wins, as above.
     // 71 since 2026-12-28: Window > Crew Calls..., as above.
-    QVERIFY2(atStandard <= 71, qPrintable(standard.join(QStringLiteral(", "))));
+    // 72 since 2026-12-29: File > Earlier Saves, the way back from a bad save
+    // (the owner's yes to "keep the last 10", with a way in the app to open
+    // one); a submenu, at every level.
+    QVERIFY2(atStandard <= 72, qPrintable(standard.join(QStringLiteral(", "))));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int atStudent = menuCount(m_app, &student);
-    QVERIFY2(atStudent <= 54, qPrintable(student.join(QStringLiteral(", "))));
+    QVERIFY2(atStudent <= 55, qPrintable(student.join(QStringLiteral(", "))));
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     // Advanced adds only inside Settings and Help ▸ Troubleshooting.
     QCOMPARE(menuCount(m_app, &advanced), atStandard);

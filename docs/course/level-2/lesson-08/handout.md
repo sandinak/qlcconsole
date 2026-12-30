@@ -26,7 +26,8 @@ do with the mouse, and every line is one step that `undo` takes back.
 | Last lines again | **Option+↑** and **Option+↓** (Alt on Windows) |
 | Another row in the tree | **↑** and **↓**, from the line too |
 | A typo | The line puts it right and asks *Did you mean…?*: **Return** runs it, **Esc** gives your typing back |
-| Where you are | The words before the line: `/Spring Show/01-Everybody Scream/1/1.0.2>`, production, cue list, song, cue |
+| Where you are | The word before the line: `1.0.2>`. Point at it for the whole way there: production, cue list, song, cue |
+| See the lines before | **▴** at the end of the line opens it; **▾** folds it |
 | Go somewhere | `cd` and a name or a number; `cd ..` one up; `ls` lists what is there, `.` opens it in the tree |
 | Take a line back | `undo` (`redo` puts it back) |
 

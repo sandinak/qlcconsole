@@ -42,6 +42,7 @@
 #include "functionparent.h"
 #include "qlcfixturedefcache.h"
 #include "showcontrol.h"
+#include "crewcalls.h"
 #include "fixturegroup.h"
 #include "showtreemodel.h"
 #include "qlcpalette.h"
@@ -1584,6 +1585,47 @@ void ShowTreePlay_Test::subCueConversionKeepsIdsAndRefusesWhatItCant()
     const CueList *list = st->cueList(ids[0]);
     for (int i = 1; i < list->cues.count(); ++i)
         QVERIFY(compareCueNumbers(st->cueNumber(*list, i - 1), st->cueNumber(*list, i)) < 0);
+}
+
+/* Make Sub-cue ended a cue's crew calls and its Timeline action and said
+   nothing (0.7 review, 2026-12-29): it says no, whose they are and what to do. */
+void ShowTreePlay_Test::aCueThatCallsTheCrewStaysACue()
+{
+    const QList<quint32> ids = subCueShow();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 station = m_doc->crewCalls()->addStation("Fog");
+    QVERIFY(st->setCueCall(ids[3], station, "Fog to half", "Fog out"));
+    const QString called = productionXml(st);
+    QString msg;
+    QVERIFY(!st->makeSubCues({ ids[3] }, invalidId(), &msg));
+    QVERIFY2(msg.contains("3 calls the crew (Fog)") && msg.contains("give its calls to 2"), qPrintable(msg));
+    QCOMPARE(productionXml(st), called);
+    // Typed says the same.
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->productions().first().id;
+    ctx.list = ids[0];
+    ctx.cue = ids[3];
+    const ShowTreeCommand::Result r = cmd.run("sub of", ctx);
+    QCOMPARE(productionXml(st), called);
+    QVERIFY2(!r.ok, qPrintable(r.message));
+    QVERIFY(st->undo());
+
+    QVERIFY(st->setCueTimelineAction(ids[3], TimelineAction::Play, invalidId(), QString()));
+    const QString timed = productionXml(st);
+    QVERIFY(!st->makeSubCues({ ids[3] }, invalidId(), &msg));
+    QVERIFY2(msg.contains("Timeline"), qPrintable(msg));
+    QCOMPARE(productionXml(st), timed);
+    QVERIFY(st->undo());
+
+    // Rehearse's Called at goes, and it says so; the cue is a sub-cue then.
+    QVERIFY(st->setCueCalledAt(ids[3], 62000));
+    QVERIFY2(st->makeSubCues({ ids[3] }, invalidId(), &msg), qPrintable(msg));
+    QVERIFY(st->isSubCue(ids[3]));
+    QCOMPARE(st->cue(ids[3])->calledAt, -1);
+    QVERIFY2(msg.contains("Called at"), qPrintable(msg));
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(ids[3])->calledAt, 62000);
 }
 
 void ShowTreePlay_Test::subCueConversionCommands()

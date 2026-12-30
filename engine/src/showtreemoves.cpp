@@ -69,6 +69,68 @@ namespace
             }
         }
     }
+
+    using TargetStates = QHash<quint32, StageTarget::Blocked>;
+
+    /** Every override of blocking @a set, by target. */
+    TargetStates overrides(const MonitorProperties *mp, quint32 set)
+    {
+        TargetStates out;
+        for (const StageTarget *t : mp->stageTargets())
+            if (t->isBlockedIn(set))
+                out.insert(t->id(), t->blocked(set));
+        return out;
+    }
+
+    struct SetChange                        // a set as it was and as it is
+    {
+        quint32 id;
+        QString nameBefore, nameAfter;      // empty: it isn't there
+        TargetStates before, after;
+    };
+
+    /** The part of a Show Tree step that changes blocking sets: undoes them
+     *  (true) or puts them as the step left them. @a moved: whose lights re-aim. */
+    std::function<void(bool)> setsStep(Doc *doc, const QList<SetChange> &sets, const QSet<quint32> &moved)
+    {
+        return [doc, sets, moved](bool undone) {
+            MonitorProperties *props = doc->monitorProperties();
+            if (props == nullptr)
+                return;
+            for (const SetChange &k : sets)
+            {
+                const QString name = undone ? k.nameBefore : k.nameAfter;
+                const TargetStates &is = undone ? k.before : k.after;
+                if (name.isEmpty())
+                {
+                    props->removeBlockingSet(k.id);
+                    continue;
+                }
+                if (!props->hasBlockingSet(k.id))
+                    props->restoreBlockingSet(k.id, name);
+                for (StageTarget *t : props->stageTargets())
+                    t->setBlocked(k.id, is.value(t->id()));
+            }
+            reaimAt(doc, moved);
+            doc->setModified();
+            props->notifyStageTargetsChanged();
+        };
+    }
+
+    /** The cues of every list in the order they play: what tracks into what. */
+    QList<quint32> playingOrder(const QList<Production> &ps)
+    {
+        QList<quint32> out;
+        for (const Production &p : ps)
+            for (const CueList &l : p.lists)
+                if (!l.looks)
+                {
+                    out << l.id << l.subOf;
+                    for (const Cue &c : l.cues)
+                        out << c.id;
+                }
+        return out;
+    }
 }
 
 bool ShowTreeController::setRecordingMoves(bool on)
@@ -610,20 +672,7 @@ bool ShowTreeController::recordTargetMoves(quint32 cueId, const QHash<quint32, S
             g->cues << c;
     }
 
-    struct Kept                                 // a set as it was and as it is
-    {
-        quint32 id;
-        QString nameBefore, nameAfter;          // empty: it isn't there
-        QHash<quint32, StageTarget::Blocked> before, after;
-    };
-    QList<Kept> kept;
-    auto overrides = [mp](quint32 set) {
-        QHash<quint32, StageTarget::Blocked> out;
-        for (const StageTarget *t : mp->stageTargets())
-            if (t->isBlockedIn(set))
-                out.insert(t->id(), t->blocked(set));
-        return out;
-    };
+    QList<SetChange> kept;
     const Cue *own = cue(cueId);
     const QString stem = own->name.trimmed().isEmpty() ? cueNumber(*list, list->indexOf(cueId))
                                                        : own->name.trimmed();
@@ -633,12 +682,12 @@ bool ShowTreeController::recordTargetMoves(quint32 cueId, const QHash<quint32, S
         const bool shared = std::any_of(sets.keyBegin(), sets.keyEnd(), [&](quint32 c) {
             return sets.value(c) == g.set && !g.cues.contains(c);
         });
-        Kept k;
+        SetChange k;
         k.id = g.set;
         if (g.set == 0 || shared)
         {
-            const QHash<quint32, StageTarget::Blocked> from =
-                g.set == 0 ? QHash<quint32, StageTarget::Blocked>() : overrides(g.set);
+            const TargetStates from =
+                g.set == 0 ? TargetStates() : overrides(mp, g.set);
             k.id = mp->addBlockingSet(stem);
             for (auto it = from.constBegin(); it != from.constEnd(); ++it)
                 mp->stageTarget(it.key())->setBlocked(k.id, it.value());
@@ -646,12 +695,12 @@ bool ShowTreeController::recordTargetMoves(quint32 cueId, const QHash<quint32, S
         else
         {
             k.nameBefore = mp->blockingName(g.set);
-            k.before = overrides(g.set);
+            k.before = overrides(mp, g.set);
         }
         for (quint32 id : g.targets)
             mp->stageTarget(id)->setBlocked(k.id, changes.value(id));
         k.nameAfter = mp->blockingName(k.id);
-        k.after = overrides(k.id);
+        k.after = overrides(mp, k.id);
         kept << k;
         for (quint32 c : g.cues)
             want.insert(c, k.id);
@@ -708,30 +757,8 @@ bool ShowTreeController::recordTargetMoves(quint32 cueId, const QHash<quint32, S
     if (text.isEmpty())
         text = changes.size() == 1 ? targetMoveText(changes.constBegin().key(), changes.constBegin().value())
                                    : tr("Move %1 targets in a cue").arg(changes.size());
-    Doc *doc = m_doc;
     const QList<quint32> moved = changes.keys();
-    auto put = [doc, kept, moved](bool undone) {
-        MonitorProperties *props = doc->monitorProperties();
-        if (props == nullptr)
-            return;
-        for (const Kept &k : kept)
-        {
-            const QString name = undone ? k.nameBefore : k.nameAfter;
-            const QHash<quint32, StageTarget::Blocked> &is = undone ? k.before : k.after;
-            if (name.isEmpty())
-            {
-                props->removeBlockingSet(k.id);
-                continue;
-            }
-            if (!props->hasBlockingSet(k.id))
-                props->restoreBlockingSet(k.id, name);
-            for (StageTarget *t : props->stageTargets())
-                t->setBlocked(k.id, is.value(t->id()));
-        }
-        reaimAt(doc, QSet<quint32>(moved.cbegin(), moved.cend()));
-        doc->setModified();
-        props->notifyStageTargetsChanged();
-    };
+    const std::function<void(bool)> put = setsStep(m_doc, kept, QSet<quint32>(moved.cbegin(), moved.cend()));
 
     if (!say.isEmpty())
     {
@@ -876,4 +903,172 @@ bool ShowTreeController::deleteTargetMoves(quint32 cueId, const QList<quint32> &
     const StageTarget *t = ids.size() == 1 ? m_doc->monitorProperties()->stageTarget(ids.first()) : nullptr;
     return recordTargetMoves(cueId, states, t != nullptr ? tr("Delete %1's move").arg(t->name())
                                                          : tr("Delete %1 target moves").arg(ids.size()));
+}
+
+/* A set holds the place of every target, so a cue taken somewhere else (moved,
+   copied, or with a cue before it gone) would bring the places it only
+   tracked. Each cue keeps the moves that are its own; the rest is what the cue
+   before it says, wherever that is now. */
+std::function<void(bool)> ShowTreeController::keepTargetMoves(QList<Production> &work, const QHash<quint32, quint32> &from)
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    auto namesSet = [](const Cue &c) { return c.blocking != invalidId() && c.blocking != 0; };
+    bool any = false;
+    for (const Production &p : std::as_const(m_productions))
+        for (const CueList &l : p.lists)
+            any = any || (!l.looks && std::any_of(l.cues.cbegin(), l.cues.cend(), namesSet));
+    if (mp == nullptr || !any || (from.isEmpty() && playingOrder(m_productions) == playingOrder(work)))
+        return {};
+
+    const QList<StageTarget *> targets = mp->stageTargets();
+    auto same = [](const TargetStates &a, const TargetStates &b) {
+        return a.size() == b.size() && std::all_of(a.keyBegin(), a.keyEnd(), [&](quint32 t) {
+                   return b.contains(t) && sameTargetState(a.value(t), b.value(t)); });
+    };
+    QHash<quint32, TargetStates> known;
+    auto places = [&](quint32 set) {            // who isn't at home in it
+        auto it = known.find(set);
+        if (it == known.end())
+        {
+            it = known.insert(set, TargetStates());
+            for (const StageTarget *t : targets)
+                if (const StageTarget::Blocked b = targetState(t, set); !b.isEmpty())
+                    it->insert(t->id(), b);
+        }
+        return *it;
+    };
+
+    // The moves of each cue that has a set of its own, as they were.
+    QHash<quint32, TargetStates> moves;
+    for (const Production &p : std::as_const(m_productions))
+        for (const CueList &l : p.lists)
+        {
+            if (l.looks)
+                continue;
+            const QVector<quint32> sets = listBlockings(l);
+            quint32 running = l.isSubCues() ? cueBlocking(l.subOf) : 0;
+            for (int i = 0; i < l.cues.count(); ++i)
+            {
+                const Cue &c = l.cues.at(i);
+                if (namesSet(c))
+                {
+                    TargetStates own;
+                    const TargetStates said = m_saidMoves.value(c.id);
+                    for (const StageTarget *t : targets)
+                    {
+                        const StageTarget::Blocked here = targetState(t, sets.at(i));
+                        if (!sameTargetState(here, targetState(t, running))
+                            || (said.contains(t->id()) && sameTargetState(here, said.value(t->id()))))
+                            own.insert(t->id(), here);
+                    }
+                    moves.insert(c.id, own);
+                }
+                if (!c.skip)
+                    running = sets.at(i);
+            }
+        }
+
+    // Where everyone stands in each cue now, and the cues whose set says otherwise.
+    QHash<quint32, TargetStates> want;
+    QList<quint32> order;
+    std::function<void(const Production &, const CueList &, TargetStates)> walk =
+        [&](const Production &p, const CueList &l, TargetStates running) {
+        for (const Cue &c : l.cues)
+        {
+            TargetStates here = running;
+            if (c.blocking == 0)
+                here.clear();                   // Default, on purpose: everyone goes home
+            else if (namesSet(c))
+            {
+                const TargetStates own = moves.value(from.value(c.id, c.id));
+                TargetStates again;
+                for (auto it = own.constBegin(); it != own.constEnd(); ++it)
+                {
+                    if (sameTargetState(running.value(it.key()), it.value()))
+                        again.insert(it.key(), it.value());
+                    if (it.value().isEmpty())
+                        here.remove(it.key());
+                    else
+                        here.insert(it.key(), it.value());
+                }
+                // No move of its own: the set named again, or new here. All it says.
+                if (own.isEmpty())
+                    here = places(c.blocking);
+                if (again.isEmpty())
+                    m_saidMoves.remove(c.id);
+                else
+                    m_saidMoves.insert(c.id, again);
+                if (!same(here, places(c.blocking)))
+                {
+                    want.insert(c.id, here);
+                    order << c.id;
+                }
+            }
+            for (const CueList &subs : p.lists)
+                if (subs.isSubCues() && subs.subOf == c.id)
+                    walk(p, subs, here);
+            if (!c.skip)
+                running = here;
+        }
+    };
+    for (const Production &p : std::as_const(work))
+        for (const CueList &l : p.lists)
+            if (!l.looks && !l.isSubCues())
+                walk(p, l, TargetStates());
+    if (want.isEmpty())
+        return {};
+
+    // The set itself where every cue that plays it wants the same; else a
+    // copy named after the cue. Never the one on stage: that waits for GO.
+    QHash<quint32, QList<quint32>> players;
+    for (const Production &p : std::as_const(work))
+        for (const CueList &l : p.lists)
+            for (const Cue &c : l.cues)
+                if (namesSet(c))
+                    players[c.blocking] << c.id;
+    QList<SetChange> kept;
+    QHash<quint32, quint32> say;
+    QSet<quint32> moved;
+    for (quint32 id : std::as_const(order))
+    {
+        if (say.contains(id))
+            continue;
+        QString name;
+        quint32 set = 0;
+        for (const Production &p : std::as_const(work))
+            for (const CueList &l : p.lists)
+                if (const Cue *c = l.cue(id))
+                {
+                    set = c->blocking;
+                    name = c->name.trimmed().isEmpty() ? cueNumber(l, l.indexOf(id)) : c->name.trimmed();
+                }
+        const TargetStates here = want.value(id);
+        QList<quint32> alike;
+        for (quint32 other : players.value(set))
+            if (want.contains(other) && same(want.value(other), here))
+                alike << other;
+        SetChange k;
+        k.id = set;
+        if (alike.size() == players.value(set).size() && (m_doc->mode() == Doc::Design || mp->liveBlocking() != set))
+        {
+            k.nameBefore = mp->blockingName(set);
+            k.before = overrides(mp, set);
+        }
+        else
+            k.id = mp->addBlockingSet(name);
+        k.nameAfter = mp->blockingName(k.id);
+        k.after = here;
+        for (const StageTarget *t : targets)
+            if (!sameTargetState(here.value(t->id()), targetState(t, set)))
+                moved << t->id();
+        kept << k;
+        for (quint32 other : std::as_const(alike))
+            say.insert(other, k.id);
+    }
+    for (Production &p : work)
+        for (CueList &l : p.lists)
+            for (Cue &c : l.cues)
+                if (say.contains(c.id))
+                    c.blocking = say.value(c.id);
+    return setsStep(m_doc, kept, moved);
 }

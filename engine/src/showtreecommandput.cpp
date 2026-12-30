@@ -134,7 +134,7 @@ QList<quint32> ShowTreeCommand::putCuesNamed(const QString &verb, QString text, 
                             where);
             return {};
         }
-        const QList<quint32> cues = selectedCues(ctx);
+        const QList<quint32> cues = m_st->cuesToCopy(selectedCues(ctx));
         if (!cues.isEmpty())
             return cues;
         const Dir at = dirOf(ctx).place();
@@ -207,7 +207,7 @@ bool ShowTreeCommand::readPutAt(const QString &text, const CueList *list, const 
     if (from.isEmpty() ? !selectedLayers(ctx).isEmpty() : !readsAsCues(from))
         return false;
     if (from.isEmpty())
-        cues = selectedCues(ctx);
+        cues = m_st->cuesToCopy(selectedCues(ctx));
     else if (!cueRange(put->verb, from, list, ctx, &cues).isEmpty())
         return false;
     if (cues.count() < 2 || std::any_of(cues.begin(), cues.end(), [this](quint32 id) { return m_st->isLook(id); }))
@@ -328,7 +328,7 @@ bool ShowTreeCommand::readPut(const QString &verb, QString text, const CueList *
             *why = !clipboard.layers.isEmpty() ? tr("What was copied is layers, and they go in a cue: select it, then paste.")
                    : clipboard.isEmpty()
                        ? tr("Nothing copied yet: copy 1.0.2, then paste %1.").arg(where)
-                       : tr("A copied list, production or reusable cue is pasted in the tree (⌘V).");
+                       : tr("A copied song, list, production or reusable cue is pasted in the tree (⌘V).");
             return true;
         }
         if (!left.isEmpty())
@@ -512,6 +512,9 @@ QString ShowTreeCommand::putAt(const Put &put, const QString &from, Result *res)
             return why.isEmpty() ? tr("Couldn't copy %1.").arg(from) : why;
     }
     res->message = tr("copied %1 as new cues %2").arg(from, runOf(put.numbers));
+    const QString left = leftBehind(put.cues, made.first());
+    if (!left.isEmpty())
+        res->message += QStringLiteral(" — ") + left;
     const QString note = ShowTreeController::songHitsAsListNote(songHits);
     if (!note.isEmpty())
         res->message += QStringLiteral(" — ") + note;
@@ -581,7 +584,9 @@ QString ShowTreeCommand::putIn(const Put &put, Result *res, Context *ctx)
     const QString note = C::songHitsAsListNote(songHits);
     if (!note.isEmpty())
         res->message += QStringLiteral(" — ") + note;
-    const QString left = one && put.verb == QLatin1String("copy") ? ontoLeft(put.cues.first(), made.first()) : QString();
+    const QString left = move || m_st->isLook(put.cues.first()) ? QString()
+                         : one && put.verb == QLatin1String("copy") ? ontoLeft(put.cues.first(), made.first())
+                         : leftBehind(put.cues, made.first());
     if (!left.isEmpty())
         res->message += QStringLiteral(" — ") + left;
 

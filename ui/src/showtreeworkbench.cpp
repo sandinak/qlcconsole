@@ -193,12 +193,17 @@ bool ShowTreeView::dockWorkbench()
     m_wb->sizes = split->sizes();
     m_wb->bench = bench;
     m_wb->docked = true;
+    // The page's PREVIEW On stage | Screens only is hidden with the page:
+    // the Workbench has the pair, and keeps to it from the first show.
+    bench->setPreviewWhere([this]() { return previewScreensOnly(); },
+                           [this](bool screens) { setPreviewScreensOnly(screens); });
     // Library | Tree | Workbench: the page's place, and more of the room.
     vsplit->hide();
     split->addWidget(bench);
     bench->show();
     m_wb->dragged = false;
     fitDock();
+    placeTerminal();        // under the Workbench, if it was under the page
     m_wb->wiring << connect(split, &QSplitter::splitterMoved, this, [this]() { m_wb->dragged = true; });
     m_wb->wiring << connect(bench, &Workbench::roomWanted, this, &ShowTreeView::fitDock);
     bench->setReturnTo(tr("Show Tree"), [this]() {
@@ -412,6 +417,7 @@ bool ShowTreeView::closeWorkbench()
         disconnect(c);
     m_wb->wiring.clear();
     bench->setReturnTo(QString(), nullptr);
+    bench->setPreviewWhere(nullptr, nullptr);
     bench->clear();                 // the page lent goes back with this
     takeBackInspector();
     m_wb->docked = false;
@@ -431,6 +437,7 @@ bool ShowTreeView::closeWorkbench()
         vsplit->show();
     if (split != nullptr && !m_wb->sizes.isEmpty())
         split->setSizes(m_wb->sizes);
+    placeTerminal();
     showCueLayers();        // the page has the line itself again
 
     if (!m_wb->suspended && cueId != invalidId())

@@ -73,6 +73,8 @@ private slots:
     void theButtonsGoInOrderOfRisk();
     void theRunTabHasItsOwnStopAllAndBlackout();
     void aStopInOperateOffersTheCueBack();
+    /** Fade and stop in Operate: the same offer Stop All makes */
+    void fadeAndStopOffersTheCueBack();
     void aBackInOperateOffersTheCueItLeft();
     void aBlackoutSaysSoUntilItIsLetGo();
     void designHasNoRecoveryStrip();
@@ -134,6 +136,8 @@ private slots:
     /** The mode and BLIND chips click as the top bar's buttons do. */
     void theModeAndBlindChipsAreButtons();
     void theNextCueAtATimecodeAndItsCountdown();
+    /** Stopped, the list's timecode line says it waits for GO */
+    void aStoppedListsTimecodeWaitsForGo();
     void theTimelineHandOffIsSaidUnderTheList();
     void spaceIsGoInTheRunTab();
     void theVcWidgetSavesLoadsAndCopies();

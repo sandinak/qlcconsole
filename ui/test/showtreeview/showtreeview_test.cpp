@@ -63,6 +63,7 @@
 #include <QJsonArray>
 
 #include "../../../engine/test/common/stdprelude.h"
+#include "commandterminal.h"
 #include "fadeshape.h"
 #define private public
 #define protected public
@@ -325,10 +326,7 @@ void ShowTreeView_Test::theTreeShowsProductionsListsCuesAndLayers()
                                  "    1.0.0 PreCurtain", "      Towers" }));
     auto switcherShown = [&view]() {
         QComboBox *combo = view.findChild<QComboBox *>("stProduction");
-        for (QWidgetAction *a : view.findChildren<QWidgetAction *>())
-            if (a->defaultWidget() == combo)
-                return a->isVisible();
-        return false;
+        return combo != nullptr && combo->isVisibleTo(&view);
     };
     QVERIFY(!switcherShown());
     // A second production brings current, main and the switcher back.
@@ -355,9 +353,9 @@ void ShowTreeView_Test::levelButtonsFoldAShowToItsSongs()
     const quint32 prod = st->addProduction("Dance");
     const quint32 list = st->addCueList(prod, "Show", ListMode::Tracking);
     QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));
-    st->addSection(list, "Entrance");
+    st->renameNode(st->addSection(list, "Entrance"), "In");
     const quint32 a = st->addCue(list, 1, "A");
-    st->addSection(list, "Finale");
+    st->renameNode(st->addSection(list, "Finale"), "Out");
     const quint32 b = st->addCue(list, 3, "B");
     Target t;
     st->addLayer(a, t);
@@ -2619,6 +2617,7 @@ void ShowTreeView_Test::theLibraryShowsWhatTheSongUses()
     const quint32 list = st->addCueList(prod, "A", ListMode::Tracking);
     QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));
     const quint32 s1 = st->addSection(list, "Entrance");
+    st->renameNode(s1, "Entrance a");
     const quint32 s1b = st->addCue(list, 0, "Entrance b");
     const quint32 s2 = st->addSection(list, "Finale");
     st->setLayerLook(s1, st->addLayer(s1, groupTarget(towers->id())), st->lookForPalette(full));
@@ -12483,6 +12482,30 @@ void ShowTreeView_Test::anAiAnswerGoesWhenYouMoveOn()
     QTest::keyClick(line, Qt::Key_Escape);
     QVERIFY(!answer());
     QVERIFY2(!view.commandMessage().contains("AI Assist"), qPrintable(view.commandMessage()));
+
+    // Opened as a terminal, all four are over the line, each under its question. The next goes there
+    // too, except by its Close, which takes it away.
+    CommandTerminal *terminal = view.findChild<CommandTerminal *>();
+    auto kept = [terminal]() { return terminal->recordText().count("I need more information."); };
+    QCOMPARE(kept(), 4);
+    terminal->findChild<QToolButton *>("stTerminalOpen")->click();
+    QVERIFY(terminal->isOpen());
+    auto askIt = [&]() {
+        view.runCommand("? make all the washes in this cue blue");
+        return QTest::qWaitFor([terminal]() { return !terminal->help()->isHidden()
+                                              && terminal->help()->toPlainText().contains("I need more information."); }, 5000);
+    };
+    QVERIFY(askIt());
+    QCOMPARE(kept(), 4);
+    QVERIFY(view.selectNode(one));
+    QTRY_VERIFY(terminal->help()->isHidden());
+    QCOMPARE(kept(), 5);
+    QVERIFY(askIt());
+    emit terminal->help()->anchorClicked(QUrl(QStringLiteral("ai:close")));
+    QVERIFY(terminal->help()->isHidden());
+    QCOMPARE(kept(), 5);
+    QVERIFY2(!view.commandMessage().contains("AI Assist"), qPrintable(view.commandMessage()));
+    terminal->findChild<QToolButton *>("stTerminalFold")->click();
 #endif
 }
 
@@ -13209,6 +13232,7 @@ void ShowTreeView_Test::renumberSongFromTheSongMenu()
     QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));
     st->addSection(list, "Preshow");                                // 0.0.1
     const quint32 a = st->addSection(list, "Entrance");             // 1.0.1
+    st->renameNode(a, "A");
     const quint32 b = st->addCue(list, 1, "B");                     // 1.0.2
     const quint32 c = st->addCue(list, 2, "C");                     // 1.0.3
     st->addSection(list, "Finale");                                 // 2.0.1
@@ -14746,6 +14770,45 @@ void ShowTreeView_Test::theValuePopoverChangesASharedPaletteEverywhere()
     view.closeDockedPicker();
 }
 
+void ShowTreeView_Test::aRenamedCueIsRenamedInTheContextBar()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 cue = st->addCue(list, -1, "Opening");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(cue));
+    QLabel *name = view.contextBar("stCue")->findChild<QLabel *>("stCueEditName");
+    QLabel *kind = view.contextBar("stCue")->findChild<QLabel *>("stCueEditKind");
+    QVERIFY(name != nullptr && kind != nullptr);
+    QVERIFY2(name->text().contains("Opening"), qPrintable(name->text()));
+
+    // Typed, as in the review.
+    QVERIFY(view.runCommand("rename \"House Out\""));
+    QVERIFY2(name->text().contains("House Out"), qPrintable(name->text()));
+    // On the page, and its time.
+    view.m_cueName->setText("Fanfare");
+    emit view.m_cueName->editingFinished();
+    QVERIFY2(name->text().contains("Fanfare"), qPrintable(name->text()));
+    QVERIFY(view.runCommand("fade 4"));
+    QVERIFY2(kind->text().contains("4s"), qPrintable(kind->text()));
+    // A new number; and undo has the names back.
+    QVERIFY(view.runCommand("renumber to 7"));
+    QVERIFY2(name->text().contains("7"), qPrintable(name->text()));
+    while (st->cue(cue)->name != "Opening")
+        QVERIFY(st->undo());
+    QVERIFY2(name->text().contains("Opening"), qPrintable(name->text()));
+
+    // Docked in the Workbench: its title too.
+    QVERIFY(view.openInWorkbench(cue));
+    QVERIFY(st->renameNode(cue, "Overture"));
+    QCoreApplication::processEvents();
+    QVERIFY2(view.dockedWorkbench()->m_title->text().contains("Overture"),
+             qPrintable(view.dockedWorkbench()->m_title->text()));
+}
+
 /* C: one context bar at the top of the cue page -- EDITING (green: on
    stage; grey: not; amber: held by a GO; blue: only while Blind is on), the cue whole, what it is, ⓘ,
    PREVIEW On stage | Screens only, Play, Solo -- and a STAGE line only while
@@ -15976,6 +16039,66 @@ void ShowTreeView_Test::duplicateGivesTheCopyItsOwnOneOffValues()
     QVERIFY(st->isInlinePalette(pasted));
     QCOMPARE(m_doc->palette(pasted)->value().toString(), QString("#ff0000"));
     QCOMPARE(st->cue(c1)->layer(l1)->look(KeyColour)->palettes.first(), red);
+}
+
+/* A cue copied in the tree brings its sub-cues and hits (owner 2026-12-29);
+   what stays, its time, the hint says. With the cue open and its rows in the
+   run picked, they were pasted as cues GO plays (0.7 review). */
+void ShowTreeView_Test::copiesInTheTreeSayWhatStaysBehind()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 one = st->addCue(list, -1, "One"), two = st->addCue(list, 0, "Two");
+    const quint32 s1 = st->addSubCue(one, "Sub one"), s2 = st->addSubCue(one, "Sub two");
+    const quint32 hit = st->addHit(HitScope::Cue, one, "Clap");
+    Cue timed = *st->cue(one);
+    timed.timecode = 10000;
+    QVERIFY(st->setCue(timed));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setRoomAsker([](const ShowTreeCommand::Room &) { return ShowTreeView::RoomMake; });
+    QLabel *hint = view.findChild<QLabel *>("stDropHint");
+    QVERIFY(hint != nullptr);
+    auto cues = [&]() { return int(st->cueList(list)->cues.count()); };
+    auto brought = [&](quint32 cue) {
+        const CueList *subs = st->cueList(st->subCueList(cue));
+        return subs != nullptr && subs->cues.count() == 2 && st->hitsAt(HitScope::Cue, cue).count() == 1;
+    };
+
+    QVERIFY(view.selectNode(one));
+    QVERIFY(view.duplicateSelection());
+    QCOMPARE(cues(), 3);
+    QVERIFY2(hint->text().endsWith("not its timecode"), qPrintable(hint->text()));
+    QVERIFY(brought(view.currentCueId()) && view.currentCueId() != one);
+    QVERIFY(st->undo());
+
+    // The run from cue one, opened, to cue two.
+    view.tree()->expandAll();
+    QVERIFY(view.selectNode(one));
+    for (quint32 id : { s1, s2, hit, two })
+    {
+        QTreeWidgetItem *row = rowOf(view.tree(), id);
+        QVERIFY(row != nullptr);
+        row->setSelected(true);
+    }
+    QCOMPARE(view.tree()->selectedItems().count(), 5);
+    QVERIFY(view.copySelection());
+    QVERIFY2(hint->text().contains("Copied 2 cue(s)"), qPrintable(hint->text()));
+    QVERIFY(view.selectNode(two));
+    QVERIFY(view.pasteClipboard());
+    QCOMPARE(cues(), 4);
+    QVERIFY2(hint->text().endsWith("not their timecode"), qPrintable(hint->text()));
+    QVERIFY(brought(st->cueList(list)->cues.at(2).id));
+    QVERIFY(brought(one));
+
+    // A list that follows timecode, copied beside itself.
+    QVERIFY(st->setListFollowTimecode(list, true));
+    QVERIFY(view.selectNode(list));
+    QVERIFY(view.duplicateSelection());
+    QVERIFY2(hint->text().contains("it doesn't follow timecode, L does"), qPrintable(hint->text()));
 }
 
 /* UX-69: a copy is a copy. Detach to Plain Scene (the layer's right-click)

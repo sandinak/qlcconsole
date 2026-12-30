@@ -3075,6 +3075,75 @@ void WebAccess_Test::aHitFiresAtTheNarrowestArmedPlace()
     dropPage(ws);
 }
 
+/* A curtain's hit has no time of its own (a relay's and a hazard's neither):
+   fired from a phone it stayed on after GO, and the phone could not turn it
+   off again once its cue was gone. */
+void WebAccess_Test::aHitFiredFromThePageEndsWithItsPlace()
+{
+    Chaser *list = runShow();
+    m_doc->operateSettings()->setRemoteGo(true);
+    ShowTreeController *st = m_doc->showTree();
+    Fixture *relay = dimmer(m_doc, QStringLiteral("Relay"));
+    relay->setBehaviourSetting(Fixture::SwitchBehaviour);
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
+    full->setName(QStringLiteral("Full"));
+    full->setValue(255);
+    m_doc->addPalette(full);
+    quint32 listId = ShowTree::invalidId();
+    st->productionOfChaser(list->id(), &listId);
+    auto makeHit = [&](ShowTree::HitScope scope, quint32 place, const QString &name) {
+        const quint32 h = st->addHit(scope, place, name);
+        ShowTree::Target target;
+        target.fixtures = { relay->id() };
+        const quint32 layer = st->addLayer(h, target, name);
+        ShowTree::Look look;
+        look.key = ShowTree::KeyDimmer;
+        look.palettes = { full->id() };
+        st->setLayerLook(h, layer, look);
+        return h;
+    };
+    const quint32 here = makeHit(ShowTree::HitScope::Cue, st->cueList(listId)->cues.at(0).id, QStringLiteral("Drop"));
+    Function *fn = m_doc->function(st->lookFunction(here));
+    QVERIFY(fn != nullptr);
+    QVERIFY(st->hitStopsAtRelease(here));       // nothing else ends it
+    auto tick = [this]() { for (int i = 0; i < 4; ++i) m_doc->masterTimer()->timerTick(); };
+    m_doc->setMode(Doc::Operate);
+    ShowControl *sc = m_doc->showControl();
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_VERIFY(st->isHitArmed(here));
+
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(here));
+    QTRY_VERIFY((tick(), fn->isRunning()));
+    // It stays while its cue is on, and goes with it.
+    QTest::qWait(100);
+    tick();
+    QVERIFY(fn->isRunning());
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    QTRY_VERIFY((tick(), !fn->isRunning()));
+
+    /* One still on with its place gone (started elsewhere): the page's button
+       lets it go, and starts nothing there. */
+    fn->start(m_doc->masterTimer(), FunctionParent::master());
+    tick();
+    QVERIFY(fn->isRunning());
+    QVERIFY(!st->isHitArmed(here));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(here));
+    QTRY_VERIFY((tick(), !fn->isRunning()));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(here));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|hit|nothing")));
+    tick();
+    QVERIFY(!fn->isRunning());
+    dropPage(ws);
+    list->stop(FunctionParent::master());
+    tick();
+}
+
 void WebAccess_Test::thePageNamesTheHitTheConsolePadFires()
 {
     runShow();
@@ -6547,13 +6616,13 @@ void WebAccess_Test::theStageManagerSeesMovesAndHazards()
                                                  "No spotter: CO2 jet [bad Never fires]" }));
     // Armed, and taken back: each said as it happens.
     QVERIFY(k->setSpotterArmed(sl, true));
-    QTRY_COMPARE(callsRows(heard).value(1), QStringLiteral("SL laser, hazard spotter: SL-LASER [ok Armed ✓]"));
+    QTRY_COMPARE(callsRows(heard).value(1), QStringLiteral("SL laser, hazard spotter: SL-LASER [armed Armed ✓]"));
     QVERIFY(k->setSpotterArmed(sl, false));
     QTRY_COMPARE(callsRows(heard).value(1), QStringLiteral("SL laser, hazard spotter: SL-LASER [wait Not armed]"));
     // Every hazard locked out at the desk is said, whoever armed.
     k->setHazardLockout(true);
     auto unlock = qScopeGuard([k]() { k->setHazardLockout(false); });
-    QTRY_COMPARE(callsRows(heard).value(1), QStringLiteral("SL laser, hazard spotter: SL-LASER [bad Locked out]"));
+    QTRY_COMPARE(callsRows(heard).value(1), QStringLiteral("SL laser, hazard spotter: SL-LASER [safe Locked out]"));
 
     // GO: the drape is moving until somebody says it is done.
     QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
@@ -6572,6 +6641,112 @@ void WebAccess_Test::theStageManagerSeesMovesAndHazards()
     const StageMachines::HandCall call = m_doc->stageMachines()->handCalls().first();
     QVERIFY(m_doc->stageMachines()->confirmHandMove(drape->id(), call.serial));
     QTRY_VERIFY(!callsHeard(heard).contains("moves"));
+    dropPage(sm);
+    list->stop(FunctionParent::master());
+    tick();
+}
+
+/* Verse fires nothing itself: its first sub-cue fires a laser (armed once),
+   its second a jet (held). Both spotters are on the stage manager's page and
+   see the sub-cue on their own phones, while it is still to come and once
+   Verse is on. */
+void WebAccess_Test::hazardsInSubCuesReachTheirSpotters()
+{
+    const quint32 open = crewShow();
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    MasterTimer *timer = m_doc->masterTimer();
+    auto tick = [timer]() { for (int i = 0; i < 4; ++i) timer->timerTick(); };
+    auto unit = [&](const QString &name, quint32 address, Fixture::Behaviour kind) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(address);
+        m_doc->addFixture(f);
+        f->setBehaviourSetting(kind);
+        return f->id();
+    };
+    const quint32 laser = unit(QStringLiteral("SL-LASER"), 401, Fixture::HazardRunningBehaviour);
+    const quint32 jet = unit(QStringLiteral("CO2 jet"), 402, Fixture::HazardBurstBehaviour);
+    const quint32 sl = k->addSpotter(QStringLiteral("SL laser")), pyro = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(k->setSpottersOf(laser, { sl }));
+    QVERIFY(k->setSpottersOf(jet, { pyro }));
+    auto fire = [&](quint32 cueId, quint32 fixture) {
+        Scene *look = new Scene(m_doc);
+        look->setValue(fixture, 0, 255);
+        ShowTree::Target layer;
+        if (m_doc->addFunction(look))
+            layer.function = look->id();
+        return st->addLayer(cueId, layer) != ShowTree::invalidId();
+    };
+    const quint32 verse = st->listOfCue(open)->cues.at(1).id;
+    const quint32 first = st->addSubCue(verse, QStringLiteral("Beams")), second = st->addSubCue(verse, QStringLiteral("Blast"));
+    QVERIFY(fire(first, laser));
+    QVERIFY(fire(second, jet));
+    k->rebuild();
+    const ShowTree::CueList subs = *st->cueList(st->subCueList(verse));
+    const QString one = st->cueNumber(subs, 0), two = st->cueNumber(subs, 1);
+    Chaser *list = PadRun::playedList(m_doc);
+
+    QStringList heard, phoneHeard;
+    QWebSocket *sm = callsPage(&heard);
+    QWebSocket *phone = runPage(&phoneHeard);
+    phone->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    phone->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
+    /* The sub-cues the spotter's phone lists for their hazard */
+    auto phoneCues = [&phoneHeard]() {
+        const QStringList all = phoneHeard.filter(QStringLiteral("SPOT|state|"));
+        const QJsonObject o = all.isEmpty() ? QJsonObject()
+                                            : QJsonDocument::fromJson(all.last().section(QLatin1Char('|'), 2).toUtf8()).object();
+        QStringList out;
+        for (const QJsonValue &c : o.value("hazards").toArray().at(0).toObject().value("cues").toArray())
+            out << c.toObject().value("num").toString() + QLatin1Char(' ') + c.toObject().value("name").toString();
+        return out;
+    };
+    QTRY_COMPARE(phoneCues(), QStringList{ two + QStringLiteral(" Blast") });
+
+    // Coming: who clears each, and in which sub-cue.
+    QTRY_COMPARE(callsHeard(heard).value("later").toArray().at(0).toObject().value("line").toString(),
+                 QStringLiteral("SL-LASER, in %1: SL laser · CO2 jet, in %2: SL pyro").arg(one, two));
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    /* Next: the laser's spotter arms before this GO. The jet's holds at its
+       own Sub GO: nothing waits for them yet. */
+    const QString atSubGo = QStringLiteral("SL pyro, hazard spotter: CO2 jet, in %1 [later Holds at Sub GO]").arg(two);
+    QTRY_COMPARE(callsRows(heard), QStringList({ QStringLiteral("SL laser, hazard spotter: SL-LASER, in %1 [wait Not armed]").arg(one),
+                                                 atSubGo }));
+    QCOMPARE(callsHeard(heard).value("wait").toString(), QStringLiteral("Waiting for SL laser"));
+    QVERIFY(k->setSpotterArmed(sl, true));
+    QTRY_COMPARE(callsRows(heard).value(0),
+                 QStringLiteral("SL laser, hazard spotter: SL-LASER, in %1 [armed Armed ✓]").arg(one));
+    QCOMPARE(callsHeard(heard).value("wait").toString(), QStringLiteral("Everyone has answered"));
+
+    // GO: Verse is on, and the page says what Sub GO plays next and who clears it.
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    auto sub = [&heard]() { return callsHeard(heard).value("on").toObject().value("sub").toObject(); };
+    auto subRow = [&sub]() { return sub().value("rows").toArray().at(0).toObject(); };
+    QTRY_COMPARE(sub().value("name").toString(), QStringLiteral("Beams"));
+    QCOMPARE(sub().value("num").toString(), one);
+    QCOMPARE(subRow().value("st").toString(), QStringLiteral("armed"));
+    QTRY_COMPARE(phoneCues(), QStringList{ two + QStringLiteral(" Blast") });       // still theirs to come
+    ShowControl::Request subGo;
+    subGo.command = ShowControl::SubGo;
+    subGo.chaser = list->id();
+    QVERIFY(sc->execute(subGo));
+    tick();
+    QTRY_COMPARE(sub().value("name").toString(), QStringLiteral("Blast"));
+    QCOMPARE(subRow().value("say").toString(), QStringLiteral("CO2 jet"));
+    QCOMPARE(subRow().value("word").toString(), QStringLiteral("Not holding"));
+    QCOMPARE(subRow().value("st").toString(), QStringLiteral("wait"));
+    // Both gone: nothing more for Sub GO, and nothing more on their phone.
+    QVERIFY(sc->execute(subGo));
+    tick();
+    QTRY_VERIFY(!callsHeard(heard).value("on").toObject().contains("sub"));
+    QTRY_COMPARE(phoneCues(), QStringList());
+
+    dropPage(phone);
     dropPage(sm);
     list->stop(FunctionParent::master());
     tick();
@@ -7120,6 +7295,13 @@ void WebAccess_Test::theRunStateCarriesShowStatusAndFocus()
             found = v.toObject().value("level").toString() == QLatin1String("warning");
     QVERIFY(found);
     QVERIFY(!run.stateJson().contains("detail stays"));
+    // Marked Not a Problem in Show Review: no phone lists it.
+    ShowStatus::instance()->setAcceptedTest([](const ShowStatus::Entry &e) {
+        return e.key == QLatin1String("test.deckremote");
+    });
+    QVERIFY(!run.stateJson().contains("Universe 2 has no output"));
+    ShowStatus::instance()->setAcceptedTest(ShowStatus::AcceptedTest());
+    QVERIFY(run.stateJson().contains("Universe 2 has no output"));
     ShowStatus::instance()->clearStatus(QStringLiteral("test.deckremote"));
     QVERIFY(!st.value("focus").toBool());
     QVERIFY(st.contains("pad"));

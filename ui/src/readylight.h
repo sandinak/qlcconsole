@@ -76,8 +76,8 @@ public:
     Verdict shownVerdict(int *checks = nullptr) const;
     /** Nothing is patched to an output (App::rigHasOutputs()). */
     void setNoOutputs(bool none);
-    /** The footer's entries that want a look: not notes, and with no output
-     *  anywhere not "universes with no output" either (the badge says it). */
+    /** The footer's entries that want a look: not notes, not what was marked
+     *  Not a Problem in Show Review, and with no output anywhere not "universes with no output" either (the badge says it). */
     static int toCheckCount(bool noOutputs);
     /** "◉ READY", "▲ CHECK 2", "✕ STAGE AT RISK", "No outputs: preview
      *  only". */
@@ -117,6 +117,9 @@ signals:
     void dropped(const QString &text);
 
 private:
+    /** Show Review's answers changed: the footer's entries that are marked
+     *  Not a Problem may be others now. */
+    void reviewChanged();
     void paint();
     void pulse();
 
@@ -127,6 +130,7 @@ private:
     QString m_detail;
     bool m_known = false;
     bool m_noOutputs = false;
+    QStringList m_accepted;     ///< ShowStatus::acceptedKeys(), as last shown
     /** Said once a drop; again only after being ready since. */
     bool m_saidSinceReady = false;
     QString m_said;

@@ -340,6 +340,74 @@ unsigned ColourMatch::emitterMask(const Fixture *fixture, int head)
     return mask;
 }
 
+ColourMatch::HeadColour ColourMatch::headColour(const Fixture *fixture, int head, const QColor &rgb,
+                                                const QColor &wauv, const XY &source)
+{
+    HeadColour out;
+    out.r = rgb.red();
+    out.g = rgb.green();
+    out.b = rgb.blue();
+    if (fixture == nullptr)
+        return out;
+    auto has = [&](int colour) {
+        return fixture->channelNumber(colour, QLCChannel::MSB, head) != QLCChannel::invalid();
+    };
+    const bool white = has(QLCChannel::White), amber = has(QLCChannel::Amber), uv = has(QLCChannel::UV);
+    const bool mixes = !fixture->rgbChannelSets(head).isEmpty();
+
+    if (source.isValid())
+    {
+        const unsigned mask = emitterMask(fixture, head)
+            & ((1u << Red) | (1u << Green) | (1u << Blue) | (1u << White) | (1u << Amber));
+        if (qPopulationCount(mask) >= 2)
+        {
+            const QVector<double> levels = solve(mask, source);
+            auto level = [&levels](Emitter e) { return qRound(qBound(0.0, levels.value(e), 1.0) * 255.0); };
+            if (mixes)
+            {
+                out.r = level(Red);
+                out.g = level(Green);
+                out.b = level(Blue);
+            }
+            if (white)
+                out.w = level(White);
+            if (amber)
+                out.a = level(Amber);
+            if (uv)
+                out.uv = 0;
+            return out;
+        }
+    }
+
+    const int shared = qMin(rgb.red(), qMin(rgb.green(), rgb.blue()));
+    const int own = wauv.isValid() ? wauv.red() : shared;
+    const bool filters = fixture->cmyChannels(head).size() == 3;
+    if (white)
+    {
+        // White only (a pixel box's white pixels): the white in the colour.
+        out.w = mixes || filters ? own : qMax(own, shared);
+        if (mixes)
+        {
+            // What the white emits comes out of the three, not on top of them.
+            out.r = qMax(0, out.r - own);
+            out.g = qMax(0, out.g - own);
+            out.b = qMax(0, out.b - own);
+        }
+    }
+    else if (filters)
+    {
+        // A white of the white LED alone is this head's filters out.
+        out.r = qMax(out.r, own);
+        out.g = qMax(out.g, own);
+        out.b = qMax(out.b, own);
+    }
+    if (amber)
+        out.a = wauv.isValid() ? wauv.green() : 0;
+    if (uv)
+        out.uv = wauv.isValid() ? wauv.blue() : 0;
+    return out;
+}
+
 bool ColourMatch::isKelvin(const QString &text, double *kelvin)
 {
     static const QRegularExpression re(QStringLiteral("^\\s*(\\d{4,5})\\s*[kK]\\s*$"));

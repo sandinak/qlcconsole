@@ -111,9 +111,9 @@
 #define ROLE_LEGPICK    (Qt::UserRole + 9)
 #define ROLE_LEGINDEX   (Qt::UserRole + 10)
 #define ROLE_LEGID      (Qt::UserRole + 11)
-/* On a By universe row's Target: the sentence its hover starts with (the
-   node by its name, its IP, the interface), which the search reads too. */
-#define ROLE_WHERE      (Qt::UserRole + 12)
+/* On a By universe row's Target: the names in its hover (the node with its
+   IP, the interface), which the search reads too. */
+#define ROLE_NAMES      (Qt::UserRole + 12)
 
 #define KIND_PLUGIN   1
 #define KIND_LINE     2
@@ -1044,8 +1044,9 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     m_outputPage = m_universeSplit;
     /* Search above the list, as Fixtures, Build and the Show Tree have
        ("Connections needs a search bar like the rest do"): a node's name or
-       IP, a universe, a protocol. Every column on screen is searched, and a
-       row shows whole under a match, so a device found shows its ports. */
+       IP, a universe, a protocol. The columns on screen are searched, but
+       not Carries, and a row shows whole under a match, so a device found
+       shows its ports. */
     QWidget *listPane = new QWidget(this);
     QVBoxLayout *listLay = new QVBoxLayout(listPane);
     listLay->setContentsMargins(0, 0, 0, 0);
@@ -6711,20 +6712,22 @@ void ConnectionsTree::slotHeaderMenu(const QPoint &pos)
 namespace
 {
     /** Whether @p item has @p needle in a column on screen. Not in a hidden
-     *  one: "st" would find every universe by its Mode, Standard. By
-     *  universe, P is a letter and Target only an address: they are found
-     *  by the protocol's name and by what the hover says (the node by its
-     *  name, a WLED's IP beside its MAC, the interface) too. */
+     *  one: "st" would find every universe by its Mode, Standard. Not in
+     *  Carries: it counts ("2 fx · 384/512"), so "2" found every universe,
+     *  and the universes it names have rows of their own. By universe, P is
+     *  a letter and Target only an address: they are found by the
+     *  protocol's name, and by the node's (a WLED's IP beside its MAC) and
+     *  the interface's too. */
     bool hasWords(const QTreeWidgetItem *item, const QString &needle)
     {
         const QTreeWidget *tree = item->treeWidget();
         for (int c = 0; c < item->columnCount(); ++c)
         {
-            if (tree != nullptr && tree->isColumnHidden(c))
+            if (c == COL_CARRIES || (tree != nullptr && tree->isColumnHidden(c)))
                 continue;
             if (item->text(c).contains(needle, Qt::CaseInsensitive)
                     || (c == COL_PROTO && item->toolTip(c).contains(needle, Qt::CaseInsensitive))
-                    || (c == COL_OUTPUT && item->data(c, ROLE_WHERE).toString()
+                    || (c == COL_OUTPUT && item->data(c, ROLE_NAMES).toString()
                                                .contains(needle, Qt::CaseInsensitive)))
                 return true;
         }
@@ -7185,7 +7188,9 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
                                                           : ConnectionEditor::PickLive;
         l.index = i;
         l.plugin = op->pluginName();
-        l.tip = m_patcher->outputLegText(op);
+        QStringList names;
+        l.tip = m_patcher->outputLegText(op, nullptr, &names);
+        l.names = names.join(QLatin1Char('\n'));
         const QMap<QString, QVariant> pp = op->getPluginParameters();
         l.out = op->pluginName() == QLatin1String("WLED")
                 ? wledOutputText(op, u->id())
@@ -7288,6 +7293,7 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
             l.ip = ip;
             l.uni = shortPortAddress(pa);
             l.unicast = true;
+            l.names = iomap->targetAlias(ip);
             l.tip = tr("%1 → %2 · universe %3").arg(p.plugin, ip, portAddressText(pa));
         }
         else
@@ -7445,7 +7451,7 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
     {
         const OutputLegCells &l = legs.first();
         item->setText(COL_OUTPUT, l.out);
-        item->setData(COL_OUTPUT, ROLE_WHERE, l.tip);
+        item->setData(COL_OUTPUT, ROLE_NAMES, l.names);
         /* buildUniverseList() has put where it goes in a sentence there
            (the node by its name, its port, the interface it leaves by);
            else the cell's own text. */
@@ -7482,7 +7488,7 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
             child->setFlags(child->flags() | Qt::ItemIsEditable);
             child->setData(COL_NAME, ROLE_PLUGIN, l.plugin);
             child->setText(COL_OUTPUT, l.out);
-            child->setData(COL_OUTPUT, ROLE_WHERE, l.tip);
+            child->setData(COL_OUTPUT, ROLE_NAMES, l.names);
             child->setToolTip(COL_OUTPUT, l.tip.isEmpty() ? l.out : l.tip);
             child->setToolTip(COL_NAME, l.tip.isEmpty() ? l.out : l.tip);
             child->setText(COL_IP, l.ip);

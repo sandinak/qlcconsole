@@ -1929,6 +1929,8 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
             }
             if (cue.needsWork)
                 doc->writeAttribute(QStringLiteral("NeedsWork"), QStringLiteral("1"));
+            if (cue.newSong)
+                doc->writeAttribute(QStringLiteral("NewSong"), QStringLiteral("1"));
             if (list.isSubCues() && cue.follow)
             {
                 doc->writeAttribute(QStringLiteral("Follow"), QStringLiteral("Auto"));
@@ -2244,6 +2246,7 @@ bool loadXML(QXmlStreamReader &root, Production &production)
                 }
             }
             cue.needsWork = a.value(QStringLiteral("NeedsWork")).toString() == QLatin1String("1");
+            cue.newSong = !looks && a.value(QStringLiteral("NewSong")).toString() == QLatin1String("1");
             if (looks)
             {
                 cue.folder = a.value(QStringLiteral("Folder")).toString();

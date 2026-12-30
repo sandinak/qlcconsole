@@ -1001,9 +1001,12 @@ static void cue18(ReviewContext &ctx, QList<ReviewFinding> &out)
         if (st->reusableFadesShared(id.first))
             continue;
         QStringList where, keys;
+        quint32 firstUse = 0xFFFFFFFF;
         QByteArray print = QByteArray::number(id.first);
         for (const ShowTreeController::ReusableUse &u : st->reusableUses(id.first))
         {
+            if (where.isEmpty())
+                firstUse = u.cue;
             if (!where.contains(u.label))
                 where << u.label;
             const QString key = QStringLiteral("list:%1/cue:%2").arg(u.list).arg(u.cue);
@@ -1015,11 +1018,11 @@ static void cue18(ReviewContext &ctx, QList<ReviewFinding> &out)
         const QString name = st->reusableName(id.first);
         out << ReviewContext::make(QStringLiteral("CUE-18"), ReviewFinding::Note,
             (id.second ? tr("Reusable layer %1: its uses have effect fades of their own (%2). Each plays its "
-                            "own, as saved; Fix makes them one, the first use's.")
+                            "own, as saved; Fix gives every use the first one's.")
                        : tr("Reusable cue %1: its uses have effect fades of their own (%2). Each plays its "
-                            "own, as saved; Fix makes them one, the first use's."))
+                            "own, as saved; Fix gives every use the first one's."))
                 .arg(name, where.join(QStringLiteral(", "))),
-            keys, print, QStringLiteral("sharefades"), QVariantList() << id.first);
+            keys, print, QStringLiteral("cue"), QVariantList() << firstUse << id.first);
     }
 }
 

@@ -138,6 +138,11 @@ int StateColours::theme()
     return s_theme;
 }
 
+bool StateColours::isRedShift()
+{
+    return s_theme == kThemeRedShift;
+}
+
 double StateColours::contrast(const QColor &a, const QColor &b)
 {
     const double la = luminance(a), lb = luminance(b);

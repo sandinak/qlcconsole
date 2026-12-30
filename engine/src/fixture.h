@@ -523,6 +523,28 @@ protected:
      *  on the project XML file */
     QMap<quint32, ChannelModifier*> m_channelModifiers;
 
+    /** What is set on a channel of its own (Channel Behaviour & Modifiers). */
+    struct ChannelSetup
+    {
+        bool cantFade = false, htp = false, ltp = false;
+        ChannelModifier *modifier = NULL;
+        QString modifierName;
+    };
+    /** One per channel of @p mode: its name, and which of that name it is
+     *  (a mode may have two). */
+    typedef QPair<QString, int> ChannelKey;
+    static QList<ChannelKey> channelKeys(const QLCFixtureMode *mode);
+    /** The mode changed: what was set on channel 4, the strobe, is set on
+     *  the strobe, wherever it is now. @p was is the old mode's channels;
+     *  @p renamed gives the new channel of an old one whose name is gone
+     *  (another version of the definition), or -1. */
+    void carryChannelSetups(const QList<ChannelKey> &was, const std::function<int(int)> &renamed);
+    /** Set on a channel this mode doesn't have: back with the mode that has
+     *  it (Undo, too). Not saved. */
+    QMap<ChannelKey, ChannelSetup> m_awaySetups;
+    /** The channels the settings above are on, while it has no definition. */
+    QList<ChannelKey> m_keysWithoutMode;
+
     /*********************************************************************
      * Channel info
      *********************************************************************/

@@ -208,7 +208,7 @@ from the Library lands in the tree right beside it.
   *which* for the list, and a cue or look to go there. **↩ Back** at its
   top, or **Esc**, closes it; what you changed stays. At the
   bottom, full width, is **[the command line](#the-command-line)**, which
-  is always there.
+  is always there, and opens to a terminal under the tree.
 
 The dividers between them can be dragged; their places are kept.
 
@@ -298,7 +298,10 @@ shows.
   blue, is there only while **Blind** is on. Under it, only while the stage shows another cue, a
   **STAGE: ● LIVE 1.0.8 Verse (Main)** line; click it to select that cue.
   **Screens only** (Design) keeps the stage as it is: a cue you pick shows
-  in the rig views and Play puts it on stage. Where it starts is
+  in the rig views and Play puts it on stage. With the
+  [Workbench](#working-on-a-cue-in-the-workbench) open the same pair is at its top, and it
+  holds there too: click through the cues, and the stage stays as it is.
+  Where it starts is
   **Settings** (⌘,) ▸ **Editing** ▸ **A cue you pick in Design plays**:
   **On stage** (the default), **Screens only**, or **Screens only while a
   list runs**, which switches by itself: Screens only as soon as a cue
@@ -354,7 +357,9 @@ the tree and the Workbench follows it.
 It stands where the page stood, at the same width, with the cue's page (or
 the layer you pick in the tree) under its header.
 
-- **The header** names the cue and says what is on the rig, with **Stop**,
+- **The header** names the cue and says what is on the rig, with **On stage
+  | Screens only** (the page's own **PREVIEW** choice: **Screens only**
+  keeps the lights as they are, whichever cue you click), **Stop**,
   **Replay** and **Solo**. Rest the pointer on its name for the list and
   production, the mode, fades and hold, and what it includes.
 - **The layers are one line**, as the tree beside it has them: *4 layers
@@ -1143,6 +1148,10 @@ When no palette plays it:
   undo step: undo makes it a one-off again. A one-off that no cue uses any
   more is deleted. Its name says the cue it is in (*30% · 1.0.1 Towers*) and
   follows the cue when it is renumbered, renamed or duplicated.
+- **Stored from a board, a game controller or [Edit Live](edit-live.md):** a
+  one-off too, named the same way: its value, then the cue and the layer or
+  the light (*78% · 7.0.3 Verse 1 Towers*, *Pan 270° Tilt 135° · 1.0.1
+  Spot 3*). A fan says both its ends (*30% to 80%*).
 
 ### Colour rings
 
@@ -1585,8 +1594,10 @@ Block cue), and every cue that includes one of those.
 **Next cue plays on** are on its **Edit** tab. **GO** (the default): the next
 cue waits for you. **Auto-follow after N s**: the next cue plays by itself
 N seconds after this one has faded in, as a chaser step does (0: at once).
-The tree marks an auto-follow **↧ N s** in its flags column. A new cue
-takes the **fades** of the cue it follows (not its follow). Typed: `fade 3`,
+The tree marks an auto-follow **↧ N s** in its flags column. On the last
+cue that plays there is nothing to follow, so it stays up (0.7). A new cue
+takes the **fades** of the cue it follows (not its follow), however you make
+it: **+ Cue**, `cue 1.0.9 "Verse"`, a new song or the calling script. Typed: `fade 3`,
 `fade in 1 out 3`, `hold 4` or `follow 4`, `follow go`.
 
 **Link: go on to another cue.** After a cue the list plays the next one,
@@ -1609,7 +1620,9 @@ cue again.
   through them as through any cues.
 
 Typed, on the last cue: `loop go`, `loop 3`; or name the cues from anywhere
-in the list: `loop 1 thru 5`, `loop 1 thru 5 3`. `loop off` takes it away.
+in the list: `loop 1 thru 5`, `loop 1 thru 5 3`. `loop off`, on any cue of
+the loop, ends it, and the answer names its cues (a loop inside another: the
+inner one first).
 The tree marks a link **→ 12** and a loop **↺ from 1 until GO** in its flags
 column, and the Run tab says which time round it is on.
 
@@ -2073,19 +2086,51 @@ for its new cue, and renumbering or renaming a cue renames its one-offs in
 the same undo step. Names in a show saved before this stay as they are until
 that cue is edited.
 
-**Duplicate and paste a cue list, a production or a reusable cue.** The
-same **Copy**, **Paste** and **Duplicate** (**⌘C**, **⌘V**, **⌘D**) work on
-a cue list's row, a production's row and a reusable cue in the Library. A
+**What a copied cue brings.** Everything under it in the tree: its layers and
+looks, its **sub-cues** and its **hits** (and theirs), with its fades, note and
+crew calls. That is so for every way to copy one, and for the cues of a copied
+song or cue list. The copies are their own: change one and the other stays. A
+copied hit has the number it had (**H1**), so the same button fires it while the
+copy is live. A button you gave the original on the Virtual Console still fires
+the original only.
+
+These stay with the original, and the line says so (*not its link and its
+timecode*):
+
+- its **timecode**, and what it does to the **Timeline**. With two cues at one
+  time only one would go, and **GO** on the copy would start the song again.
+- its **link** to another cue, and its loop unless all of the loop is copied.
+- its **sub-cues**, when you put the copy among another cue's sub-cues: a
+  sub-cue has none of its own.
+
+A cue that [moves a target](#target-moves) brings that move and no other: the
+other targets stay where the cues around the copy have them. The same goes for
+a cue you move, and after one you delete.
+
+With a cue open in the tree, a run you select has its hits and sub-cues
+selected too. They go with their cue, and are not copied as cues of their own.
+
+**Duplicate and paste a song, a cue list, a production or a reusable
+cue.** The same **Copy**, **Paste** and **Duplicate** (**⌘C**, **⌘V**,
+**⌘D**) work on a song's row, a cue list's row, a production's row and a
+reusable cue in the Library. A song's copy is a new last song of the list
+you paste it in, numbered to the scheme; it keeps its name, or gets
+"(copy)" where a song there has that name. The message says what a song's
+copy leaves behind (`copy song "Opener" to song "Finale"`, further on, is
+the typed way, onto a song too). A
 copy is a deep one: every cue and sub-cue with its layers, tracking,
-blocking, timecode and notes, made again with its own ids, so editing the
+blocking and notes, made again with its own ids, so editing the
 copy never changes the original. **Duplicate** puts "Name (copy)" beside it;
 **Paste** puts a copied list into the selected production (a production
 other than its own keeps the name), a copied production at the top level
 ("Name (copy)", never made current), and a reusable cue in the Library. Each
-is one undo step. A copied list that uses a reusable layer or cue keeps
+is one undo step. A list copied beside its original doesn't follow timecode
+(its cues keep their times): both would go at each time. Tick **Follow
+timecode** on the one that should. A copied list that uses a reusable layer or cue keeps
 using the *same* one: the reusable is shared, not copied, so editing it
-still changes every use. A production's Hits section is copied with the
-production, not with a single list.
+still changes every use. The hits at a song's or a list's cues are copied
+with it. The hits of the list itself, its songs' own and the production's are
+copied with the production only (*not the list's own hit*).
 
 **Copy, cut and paste.** In the tree, **⌘C** copies the selected cues
 (several: ⌘-click them), **⌘V** pastes them right after the selected cue, in
@@ -2100,7 +2145,8 @@ them, into another cue, a sub-cue, a hit or a cue of another list, or, in the
 same cue, to a new place in its order. The paste is one undo step and empties
 the clipboard. Several selected layers go together, with their child layers.
 A moved or pasted layer keeps its looks and, when it is a use of a reusable
-layer, stays that same reusable (the hint says so). A hit's layers have no
+layer, stays that same reusable (the hint says so). A note on a layer goes with
+it when it moves. A hit's layers have no
 Release, so a layer coming into a hit has it turned off. A layer that
 carried on from an earlier cue starts fresh in another cue. Also in the
 tree's right-click menu (**Cut**, **Copy**, **Paste After This layer** /
@@ -2151,6 +2197,9 @@ Whether another cue's number changes is asked first
   1.0.8` or `to 1.0.5, 2.1` does several. If no cue has the number yet, the
   copy becomes a new cue there, with the name. Several cues go to a number no
   cue has, and on from it: `copy 1.2.1-1.2.2 to 1.4.1` makes 1.4.1 and 1.4.2.
+  The sub-cues of 1.0.2 take the place of the ones 1.0.5 has; if 1.0.2 has
+  none, those stay. Its hits join the ones there, and take the place of any
+  with the same name.
 - **`copy layer Towers to 1.0.5`** puts the selected cue's Towers layer in
   that cue (`from 1.0.2` takes it from another one).
 - **`copy Towers colour to 1.0.5 thru 1.0.8`** copies one look only, or
@@ -2172,8 +2221,8 @@ Whether another cue's number changes is asked first
   fades, their curve and its hold. The looks stay.
 
 When what you copy onto already has something in it, the line **asks first**
-and says what would go: *Replace 1.0.5 Verse? It has 3 layers. It keeps its
-number and name.* Type
+and says what would go and what stays: *Replace 1.0.5 Verse? It has 3 layers,
+2 sub-cues and the hit H1 Clap. It keeps its number and name.* Type
 **`y`** to replace it, or **`n`** (or Esc) to leave it. Typing any other
 command leaves it too. A line that ends in **`anyway`** doesn't ask. Each is
 one undo step.
@@ -2415,8 +2464,17 @@ work. Select a header for its page:
   so what the song before left on stage doesn't carry in. It is that cue's
   own mode (**B**), in a Tracking list.
 - **+ Section**: a new section after the last, its first cue numbered to the
-  scheme (**2.0.1**, **300**). Also on the list's page.
+  scheme (**2.0.1**, **300**). Also on the list's page. That cue is empty:
+  the first cue you add to the song is that one, so the song doesn't open
+  on a GO that changes nothing. Put anything in it first (a layer, a name, a
+  note, a time) and it stays, and the cue you add comes after it. Typed
+  `cue +` does the same, and `cue 2.1.1` gives it that number.
 - **Remove Section** (free numbers only): its cues join the section before.
+- **Delete** (**⌫** on the header, **Delete Song…** in its right-click menu,
+  or `delete song 2`): the song goes with its cues and their sub-cues, after
+  it asks (*Delete song 2 “Ballad” and its 5 cues?*). Hits stay, under Hits.
+  Undo brings all of it back in one step. With several headers selected,
+  those songs go together.
 - **Controls here**: each control that works in the song, as on a cue's
   and a cue list's page (*Key · F6 · Scene: Wash*; one at the list around
   it says *(cue list)*). Click one to open it in **Control ▸ Control
@@ -2904,7 +2962,10 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   ([One keyboard](#one-keyboard-for-the-tree-and-the-line)). **Esc** goes back
   to the tree.
 - **Running a command.** **Enter** runs it. What it did, or why it couldn't,
-  is in the row over the line. **⌥↑ ⌥↓** bring back earlier commands.
+  is in the row over the line. **⌥↑ ⌥↓** bring back earlier commands, also
+  those of the last time the app was open.
+- **Seeing what you typed before.** **▴** at the end of the line opens it to a
+  terminal ([The line as a terminal](#the-line-as-a-terminal)).
 - **Clearing it.** **Ctrl+U** clears the line and **Ctrl+Y** puts it back: on
   from the start on a Mac, elsewhere once you pick it
   ([Editing the line](#editing-the-line)).
@@ -2914,9 +2975,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   help over it, and closes it again. So do **?** typed first in the line, **F1**
   while the line has the keyboard, and `help`. Click an example to put it in
   the line.
-- **Emptying it.** `clear` (or `cls`) takes away the answer and the help, as in
-  a shell. The show and your earlier commands stay, and so does a question
-  waiting for its answer.
+- **Emptying it.** `clear` (or `cls`) takes away the answer, the help and what
+  the terminal shows, as in a shell. The show and your earlier commands stay,
+  and so does a question waiting for its answer.
 - **Typos and plain words.** A line that doesn't read is first told apart:
   a **typo** (the command line's words and the show's names with a slip --
   `towrs colour blu`, `relase Towers`, `go 1.2.3`) is put right in the line
@@ -2931,7 +2992,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   [AI Assist](ai-assist.md).
 - **One undo step each.** Every command is one undo step. A command that
   fails part way changes nothing: the line stays, and the reason shows in
-  red beside it.
+  red over it, with a **✕** in the terminal.
 - **Quotes only when needed.** A name needs no quotes where it can only be
   the name: `cue + Big chorus block`, `section Everybody Scream`,
   `palette colour Amber 2 #ffb000 in 01-Song`. What may follow the name
@@ -2941,8 +3002,8 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   `hit Cut in the dark` asks for quotes, and so does `cue 9 dup` when there is
   no cue 9 to duplicate. Quotes always work.
 - **Where it acts.** The prompt before the line says where you are, as a
-  shell's does: `/Fall/Set 1/Thriller/1.0.2>`. That is what is selected
-  in the tree, always, and a command acts on it ([Where the line
+  shell's does: `1.0.2>`, or `Towers>` with a layer selected. That is what is
+  selected in the tree, always, and a command acts on it ([Where the line
   is](#where-the-line-is)). It leaves the selection on what it made or
   touched.
 - **Several cues at once.** Select them in the tree, or name them first:
@@ -3025,6 +3086,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `add USTs` · `add USTs to Towers` | Puts a group, set or fixture **into a layer** the cue has: the selected one, or the one on the groups after `to`. Its looks stay |
 | `remove USTs` · `remove USTs from Towers USTs` | Takes it out again; the layer's last group stays (`delete layer` takes the layer) |
 | `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As with ⌫: Undo brings them back, and it asks only [in Operate](#what-it-asks-first) |
+| `delete song 2` · `delete song "Ballad"` · `delete song` | **Deletes** a song and all its cues: the one named, else the one selected. It asks first (`y` does it); `delete song 2 anyway` doesn't ask |
 | `delete layer` · `delete layer Towers` · `delete layer Towers, Haze look` | Deletes the selected layer, or the selected cue's layers on those groups or playing that function |
 | `note Wait for the bow` · `note 0.0.3 "Wait for the bow"` · `note ""` | The cue's **note**, in place of the one it has; `""` takes it away. A cue named needs the text in quotes |
 | `note list "Keep it dark"` · `note song "Cold open"` | The selected cue list's **Notes**, or its song's |
@@ -3093,12 +3155,17 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 
 ### Where the line is
 
-The prompt before the line is a path, as in a Unix shell: the **production**,
-the **set** (a cue list), the **song** and the **cue** you are in.
+The line is always somewhere, as in a Unix shell: in a **production**, a **set**
+(a cue list), a **song** and a **cue**. The prompt says the last part of that
+path, and pointing at it says all of it, here `/Fall/Set 1/Thriller/1.0.2`:
 
 ```
-/Fall/Set 1/Thriller/1.0.2> fade 3
+1.0.2> fade 3
 ```
+
+**The whole path before the line**, if you would rather have it there, is
+**Settings ▸ Editing ▸ Command Line ▸ Prompt shows**. The
+[terminal](#the-line-as-a-terminal) has it in its title.
 
 **The path and the tree are one thing.** The prompt shows what is selected:
 click a row and the prompt says it; type `cd` and the tree selects that row.
@@ -3108,7 +3175,7 @@ name by its number is another.
 The tree scrolls to put a place you typed in its middle, unless it is about
 there already.
 
-| Selected | The prompt ends in |
+| Selected | The path ends in |
 |---|---|
 | A song, a cue list, a production | `/Thriller`, `/Set 1`, `/Fall` |
 | A cue, a sub-cue | `/Thriller/1.0.2`, `/Thriller/1.0.2.S1` |
@@ -3174,8 +3241,8 @@ another](#record-and-duplicate)).
 with the song there, at the end of that song. In a song `cue 9` makes **1.0.9** (a song with several
 parts asks which: `cue 2.9`). Tab lists the song's own cues first.
 
-A long path is shortened from the front (`…/1.0.2>`) so that the line
-keeps its room; point at it for all of it. `set` is another word: it makes a
+A whole path too long for the prompt is shortened from the front
+(`…/1.0.2>`) so that the line keeps its room. `set` is another word: it makes a
 **fixture group** (`set "Towers" SL SR`), never a place.
 
 ### Several cues at once
@@ -3274,6 +3341,8 @@ was. `anyway` at the end of a line skips the question. It asks before:
   `production … current`, `production none` and `palette … delete`. The tree
   asks the same when you use **⌫** or the menu. In Design none of them ask:
   Undo brings back what was deleted.
+- **A song you delete**, in Design too: it takes all its cues with it. The
+  tree asks the same. Undo brings it back.
 - **A new name that is nearly one you have:** `song Thriler` when there is a
   *Thriller* asks before it makes a second song; so do `list` and
   `production`. In quotes it is taken as you typed it. *Set 1* and *Set 2*
@@ -3315,12 +3384,44 @@ tracking, record and copy, reuse (with detach and convert), palettes, hits
 (busking), sub-cues, undo. **`help <word>`** (`help record`, `help
 spread`) shows its syntax (optional parts in [ ], alternatives with |),
 what it does, examples and related words. The help shows in a small pane
-above the line: **Esc** closes it, and a click on an example puts it in the
-line for you to run or change. A word the line doesn't know, or an attribute
+above the line, or among the answers in the open terminal: **Esc** closes the
+pane, and a click on an example puts it in the line for you to run or change.
+A word the line doesn't know, or an attribute
 misspelt, says what you probably meant: *"Did you mean “record”?"*.
 
 **The app's `help` is the reference:** it is made from the same table the
 command line reads, so it is always right. The table above is a summary.
+
+### The line as a terminal
+
+**▴** at the end of the line opens it under the Library and the tree, ten lines
+high: what you typed and what each line answered, newest at the bottom, and the
+same line to type in under them. **▾** folds it to the single line again, with
+what was said kept for the next time you open it.
+
+- **More of it, or less.** Drag its top edge. A double click on the edge has it
+  as high as **Settings ▸ Editing ▸ Command Line ▸ Terminal opens to** says.
+  The panes over it keep what they need, so in a low window it is lower.
+- **Where it is.** **⋯** on its title: **Under the Tree**, **Under the Page**
+  (the tree has all of its height, and the page or the Workbench gives some) or
+  **In Its Own Window**, for a second screen or beside the Rig Overview. Closing
+  that window puts the line back in the tab.
+- **The title** is the whole path. Click a part of it to go there. In its own
+  window it says the cue's name too.
+- **An earlier line.** Click it: it is in the line again, to run or change.
+  Nothing runs by a click. **⌥↑** brings back the last one.
+- **What went wrong** is red and starts with **✕**.
+- **AI Assist** answers over the line, as before. When you move on, or press
+  **Esc**, its answer goes among the others, under your question. **Close**
+  beside it takes it away.
+- **Copying from it.** Mark some of it and press **⌘C**. Anything typed there
+  goes in the line.
+- **Colours.** The theme's, or an old screen's: **Settings ▸ Editing ▸ Command
+  Line ▸ Terminal colours** has **Green on black** and **Amber on black**. In
+  Red Shift it stays red whatever is picked.
+
+Place, height and whether it was open are kept on this computer. In Operate it
+opens and scrolls as well, and leaves the keyboard to your hits' own keys.
 
 ### One keyboard for the tree and the line
 
@@ -3330,7 +3431,9 @@ You don't have to know which of the two you clicked last:
   command half typed. The words before the line follow. **⇧** with them selects
   several, and **PgUp PgDn** go further.
 - **Letters and numbers** always go in the line, from the tree and the Library
-  too. In **Operate** they stay out of it, so a key that fires a hit still does.
+  too. In **Operate** they stay out of it, so a hit's own key (**Assign to
+  Control…**) still fires it. A key set on a Virtual Console button works only
+  while you are in the Virtual Console.
 - **← →** open and close a row in the tree while nothing is typed in the line.
   With something typed they move the cursor in it.
 
@@ -3403,7 +3506,8 @@ Every word the line knows completes this way, in Build's command bar too.
 
 **⌥↑ ⌥↓** bring back the commands you ran, and what you were typing comes back
 too: go **⌥↑** with a line half typed, and **⌥↓** past the last one has it
-again.
+again. The last 300 are kept on this computer when the app quits, for this line
+and for Build's.
 
 On top of the keys any text field has, there are a terminal's. Turn them on in
 **Settings ▸ Editing ▸ Command Line**, one, the other or both at once. They are
@@ -3679,6 +3783,8 @@ menus](fixture-manager.md#right-click-menus)):
   **Move in Black ▸**, **Make Main List**, **Play on GO**, **Detach to
   Plain Chaser…**, **Restore Original…** | **Copy**, **Paste**,
   **Duplicate**, **Rename…** | **Delete Cue List…**;
+- a song: **Renumber Song…** | **Copy**, **Paste**, **Duplicate** |
+  **Delete Song…**;
 - a production: **Make Current Production** | **Copy**, **Paste**,
   **Duplicate**, **Rename…** | **Delete Production…**;
 - a reusable cue (in the Library): **Use in the Selected Cue**, **Used By
@@ -3702,6 +3808,7 @@ that is before you press it, for example *New Cue After 0.0.3 (⌘N)*.
 | Nothing, and no production yet | A production, **Show** |
 | Nothing, or a production | A cue list in it (the current production when nothing is selected) |
 | A cue list | A cue at its end |
+| A new song | Its first cue: the empty one it came with |
 | A cue, or a layer in it | The next cue after it, numbered as **+ Cue** numbers it: after 0.0.3 comes 0.0.4, or a point cue between when 0.0.4 is taken |
 | A sub-cue | The next main cue after its cue, as **+ Cue** does (**+ Sub-cue** makes another sub-cue) |
 | A hit, or Hits | The next hit |
@@ -3892,9 +3999,10 @@ called them looks; they open as they were.)
   In a show with several productions, a production's hits now fire only
   while it is current: drag one to the top to fire it any time.
   Outside its place a hit is disarmed: a button with only that hit is
-  dimmed, crossed out, and does nothing. A hit a button is holding when
-  its place ends — GO moves on, the list stops, another production is
-  made current — lets go over its **Fade out**.
+  dimmed, crossed out, and does nothing. A hit a button, a phone or a
+  Companion key is holding when its place ends — GO moves on, the list
+  stops, another production is made current — lets go over its
+  **Fade out**; so does one that moves a curtain or switches a relay.
 - **A cue's hits have numbers.** The first hit of cue 1.1.2 is
   **1.1.2.H1**, the next **1.1.2.H2**: say it on headset, write it on a cue
   sheet, type it. The **H** says it is a hit, so it is never mistaken for
@@ -4172,7 +4280,11 @@ the rest of this section applies.
   Devices → MIDI timecode), any source, or one universe — QLab's MTC for one
   production, a desk's for the other. The show's own setting is kept.
 - Switching production never stops a list that runs: the next GO plays the
-  new one. Which production is current is saved with the show, and is not a
+  new one. That first GO lets go of a production that is over: a list on its
+  last cue, with nothing left to go to, goes out over that cue's own Out,
+  and the footer names it. A list with a cue or a sub-cue still to go to
+  plays on underneath. Played again, the finished one starts at its first
+  cue. Which production is current is saved with the show, and is not a
   step of Undo (it is what GO plays, not an edit).
 - The footer says whose GO it is: *"Dance ▸ Next: 1.0.2 — Build"*.
 
@@ -4273,6 +4385,11 @@ so). The menu has one item for it, its words following the selection.
     (*Looks carried into 5*). A Block cue started from nothing; as a
     sub-cue it starts from cue 4's look, so what it didn't light is
     turned off in it.
+  - **Stays a cue**, saying why and what to do: the list's base cue, a cue
+    on timecode, one with a **Timeline** action or **crew calls** (only a
+    cue has them: give them to cue 4, or clear them first), a venue focus
+    cue, one another cue includes. A **Called at** time is taken off it, and
+    the hint line says so.
 - **Make Main Cues** (one or more sub-cues of one cue selected; **Make
   Main Cue** for one; **⌘[**; `inline`): they become cues of the list
   right after their cue, in order, numbered as they were (4.S2 is 4.2) when that
@@ -4388,14 +4505,17 @@ the list is stopped is next instead. **Shift** + click **Back** goes to the
 beginning: the list's first cue is next, and nothing plays until GO (a list
 that is playing plays on). On a board, hold **Shift** and press **Back**
 (**REW** on an X-Touch). Entering Operate, a show starts at its first cue,
-not at the cue you last worked on in Design or Rehearsal; a list stopped in
+not at the cue you last worked on, or loaded, in Design or Rehearsal; a list stopped in
 Operate keeps its place if you go to Design and back. **STOP ALL** in Operate
-starts afresh, and offers the cue it stopped (below).
+starts afresh, and offers the cue it stopped (below); so does **Fade and
+stop**. After any of the three, timecode plays nothing until you press GO
+([Cues at a timecode](shows.md#cues-at-a-timecode)).
 
-**The way back.** In Operate, after **Stop List**, **STOP ALL** or **Back**,
+**The way back.** In Operate, after **Stop List**, **STOP ALL**, **Fade and
+stop** or **Back**,
 one line in the message row says what happened and when (*Stopped at 2
 Chorus (21:14).*, *Went back from 2 Chorus to 1 Verse (21:15).*) with
-**Dismiss**. After **Stop List** GO brings the cue back; after the other two
+**Dismiss**. After **Stop List** GO brings the cue back; after the others
 **Load 2 as Standby** loads it, and plays nothing until GO. A blackout says *BLACKOUT: every light at zero.* with
 **Blackout Off** until it is let go, wherever that is done.
 
@@ -4723,7 +4843,8 @@ fader, not an edit to every cue.
 
 **Auto Move-in-black** looks ahead to the next cue while the show runs. Any
 mover that cue will light, and that is dark now, is sent ahead of time to
-where it will be revealed: pan and tilt, colour, gobo, beam. Its level is
+where it will be revealed: pan and tilt, colour, gobo, beam. If that cue
+moves the target it aims at, it waits at the new place. Its level is
 left alone, so nobody sees it move. Each light is let go as its cue lights
 it. A next cue closer than the **lead time** (0.8 s for a new show) is too
 soon to move in black, so nothing new is sent for it. A cue that waits

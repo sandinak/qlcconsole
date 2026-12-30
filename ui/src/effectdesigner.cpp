@@ -1470,6 +1470,9 @@ void EffectDesigner::startPreview()
 {
     if (m_doc == nullptr || m_doc->mode() != Doc::Design || !isVisible())
         return;
+    // Docked in the Show Tree on Screens only: the stage keeps what it has.
+    if (m_offStage && m_offStage())
+        return;
     // Held by a GO while the show runs; with none running, it plays again.
     if (m_heldByRun && !m_doc->showTree()->listsRunning().isEmpty())
         return;
@@ -1480,6 +1483,15 @@ void EffectDesigner::startPreview()
     f->start(m_doc->masterTimer(), designerParent());
     m_previewStarted = true;
     m_lastSignature.clear();
+    updateHeader();
+}
+
+void EffectDesigner::previewWhereChanged()
+{
+    if (m_offStage && m_offStage())
+        stopPreview();
+    else if (m_doc != nullptr && !m_doc->showTree()->stopHeld())
+        startPreview();
     updateHeader();
 }
 
@@ -1622,6 +1634,8 @@ QString EffectDesigner::previewText() const
         return isBench() ? tr("Pick groups to Try on, to see it on the rig") : tr("No fixtures to play on");
     if (effectName().isEmpty())
         return tr("Pick an effect: it plays at once on %n fixture(s)", "", heads);
+    if (!isPreviewing() && m_offStage && m_offStage())
+        return tr("Screens only: not on the rig. On stage, above, plays it.");
     if (!isPreviewing() && m_heldByRun)
         return tr("■ Held — GO took the stage. An edit previews it over the show.");
     if (!isPreviewing())

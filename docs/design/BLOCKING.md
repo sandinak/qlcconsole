@@ -59,12 +59,36 @@ one tracked cue property.
 
 ### The follow-spot stick
 
-Decided (can change): the stick moves the followed target **in the live
-cue's blocking**, as a Studio drag in that set would
-(`MonitorProperties::setTargetPositionIn()`): in Default it moves the
-target, in "Apron number" only the target's offset there. When the cue
-ends it glides back to where that blocking has it. A wand held by a
-person (`PixelPath::heldCentre`) follows the person's blocked place.
+The stick **flies** the followed target; it never moves it in the show
+(2026-12-30). `StageTarget::fly()` lays the flown place over what the show
+has: every reader of where a target stands now gets it (the beams, the plot,
+the rig view), and nothing that reads or writes the show does: saving, undo, a
+cue read on its own (an open `BlockingScope`), a drag's sums. So nothing has
+to be put back when the cue ends, and there is nothing to put back in the
+wrong cue.
+
+- **A cue that says nothing about the target carries the flight on**; one that
+  puts it somewhere else wins, over its own fade, followed or not. The rule is
+  one compare: the flight holds while the live blocking has the target where it
+  took off from. An edit of that place (a drag, a typed move, an undo) ends it
+  the same way.
+- The follow released, the target glides back to where the live cue has it,
+  over the cue's fade. With **Persist** it stays where it was flown until a
+  cue moves it, a follow spot set to **Snap to Target** takes it, or Design and
+  Operate change over: a run starts with everyone where the show has them.
+- A wand held by a person (`PixelPath::heldCentre`) goes with them, flown too.
+- An undo on the plot puts the rig back from a snapshot, which has no flight in
+  it. The flight outlives it (`StageTarget::takeFlightOf()`), unless what was
+  undone is the target's place.
+- **Move in Black** plans the next cue under a scope that reads
+  `BlockingScope::AsItPlays`: that cue's blocking, and a flight it carries on,
+  so a dark light waits where the GO will have its target.
+
+Until then the stick wrote into the live cue's blocking and the follow's end
+wrote the old place back -- into whichever blocking was live by that time. A
+move recorded in the next cue was lost with no word and no undo step; with
+that cue in Default, the target's home went, and every move recorded from it
+shifted (`Blocking_Test::flyingASpotNeverWritesTheShow`).
 
 In Design, for an Aim look open in the Workbench, the stick follows the
 rule of [Moves in a cue](#moves-in-a-cue-2026-12-24), as a drag does.
@@ -114,6 +138,15 @@ tracked set of information in the tree". Agreed with the user, 2026-12-24.
     copied, named after the cue; one nobody else plays is changed in place.
     One Show Tree step, which the plot's Undo reaches too.
   - A cue left with no moves goes back to tracking.
+  - `keepTargetMoves()` (in `edit()`): a set holds the place of every target,
+    so a cue moved, copied, swapped, made a sub-cue or left with another cue
+    before it would bring places it only tracked. Each cue keeps the moves that
+    were its own there, and the rest is what tracks in where it is now; its set
+    is changed, or copied when another cue plays it, as in `recordTargetMoves()`.
+    In Operate the set on stage is never changed: the cue has another at its
+    next GO. A cue that names a set and moves nobody (a set named again), and
+    one set to Default, say where everyone is: they stay whole. Skip doesn't do
+    this: it is for tonight, and unskipping must give back the same show.
 - **A home moves alone** (`StageTarget::moveHome()`): sets hold offsets from
   home, so each one that moves the target is changed by as much the other way,
   and a recorded place stays where it was recorded. Not with a venue applied:

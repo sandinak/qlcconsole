@@ -87,13 +87,12 @@ Steps colour Magenta dimmer Full
 Check: the same three cues as Lesson 1.1, **1.0.0 Pose**, **1.0.1 Verse**
 and **1.0.2 Chorus**. Click each cue and watch the Rig Overview.
 
-**Where you are.** Look at the words before the line:
-`/Spring Show/01-Everybody Scream/1/1.0.2/Steps>`. That is what is
-selected: the production, the cue list, the song (song 1; it has no name
-yet), the cue and the layer you just made. A line acts on what it ends in.
-(No room for all of it? The front is cut short: point at it.) Click the
-Verse and it ends in `1.0.1`. Click the Chorus's **Steps** row again, then
-move by typing:
+**Where you are.** Look at the word before the line: `Steps>`. That is what
+is selected, the layer you just made, and a line acts on it. Point at it for
+all of the way there: `/Spring Show/01-Everybody Scream/1/1.0.2/Steps`, the
+production, the cue list, the song (song 1; it has no name yet), the cue and
+the layer. Click the Verse and it says `1.0.1>`. Click the Chorus's **Steps**
+row again, then move by typing:
 
 ```
 cd ..

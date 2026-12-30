@@ -63,6 +63,7 @@ private slots:
     void typed_data();
     void typed();
     void typedMistakes();
+    void loopOffOnAnyCueOfTheLoopEndsIt();
     void aCueSheetNamesTheLink();
 
 private:

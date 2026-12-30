@@ -69,6 +69,7 @@
 #include "cuerunner.h"
 #include "timelinecues.h"
 #include "functionparent.h"
+#include "fixturerest.h"
 #include "show.h"
 #include "cuelistfollow.h"
 #include "crewcalls.h"
@@ -2030,6 +2031,49 @@ void CueRunner_Test::aStopInOperateOffersTheCueBack()
     m_doc->setMode(Doc::Design);
 }
 
+void CueRunner_Test::fadeAndStopOffersTheCueBack()
+{
+    show();
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.goButton()->click();
+    settle();
+    runner.goButton()->click();
+    settle();
+    runner.refresh();
+    QVERIFY(!runner.isRecoveryShown());
+
+    m_doc->masterTimer()->start();              // it waits for the ticks
+    FixtureRest::stopAll(m_doc, 1000);
+    m_doc->masterTimer()->stop();
+    QTRY_VERIFY(runner.isRecoveryShown());
+    QCOMPARE(runner.recovery(), CueRunner::RecoverStopAll);
+    QVERIFY2(runner.recoveryText().startsWith("Stopped everything at 2 Two"), qPrintable(runner.recoveryText()));
+    QCOMPARE(runner.recoveryButton()->text(), QString("Load 2 as Standby"));
+    runner.refresh();
+    QVERIFY(runner.isRecoveryShown());
+    QVERIFY(!runner.chaser()->isRunning());
+    runner.recoveryButton()->click();
+    runner.refresh();
+    QVERIFY(!runner.chaser()->isRunning());     // nothing plays before GO
+    QVERIFY2(runner.standbyName().contains("2 Two"), qPrintable(runner.standbyName()));
+    runner.goButton()->click();
+    settle();
+    runner.refresh();
+    QVERIFY2(runner.onStageName().contains("2 Two"), qPrintable(runner.onStageName()));
+    QVERIFY(!runner.isRecoveryShown());
+
+    // Back to the top (Reset): no place is kept, so none is offered.
+    ShowControl::Request reset;
+    reset.command = ShowControl::Reset;
+    reset.chaser = runner.chaser()->id();
+    QVERIFY(m_doc->showControl()->run(reset, ShowControl::RouteMsc));
+    settle(3);
+    QCoreApplication::processEvents();
+    QVERIFY2(!runner.isRecoveryShown(), qPrintable(runner.recoveryText()));
+    m_doc->setMode(Doc::Design);
+}
+
 void CueRunner_Test::aBackInOperateOffersTheCueItLeft()
 {
     show();
@@ -3101,6 +3145,41 @@ void CueRunner_Test::theNextCueAtATimecodeAndItsCountdown()
     m_doc->timecodeSource()->updateTimeCode(0, 11000, 30);   // passed: nothing left
     runner.refresh();
     QVERIFY(next->isHidden());
+}
+
+void CueRunner_Test::aStoppedListsTimecodeWaitsForGo()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 lid = ShowTree::invalidId();
+    st->productionOfChaser(runner.chaser()->id(), &lid);
+    QVERIFY(st->setListFollowTimecode(lid, true));
+    QVERIFY(st->setCueTimecode(st->cueList(lid)->cues[1].id, 10000));
+    m_doc->setMode(Doc::Operate);
+    QLabel *next = runner.findChild<QLabel *>("crTimecodeNext");
+    m_doc->timecodeSource()->updateTimeCode(0, 4000, 30);
+    runner.goButton()->click();
+    settle();
+    runner.refresh();
+    QVERIFY2(next->text().endsWith("in 6 s"), qPrintable(next->text()));
+    QVERIFY(!next->font().bold());
+
+    runner.stop();
+    settle(3);
+    runner.refresh();
+    QVERIFY(!next->isHidden());
+    QVERIFY2(next->text().endsWith("at 00:00:10:00, waits for GO"), qPrintable(next->text()));
+    QVERIFY(next->font().bold());
+    QVERIFY(next->toolTip().contains("press GO"));
+
+    runner.goButton()->click();
+    settle();
+    runner.refresh();
+    QVERIFY2(next->text().endsWith("in 6 s"), qPrintable(next->text()));
+    QVERIFY(!next->font().bold());
+    QVERIFY(next->toolTip().isEmpty());
+    m_doc->setMode(Doc::Design);
 }
 
 /* A list on the Show timeline: under it, where the timeline is and the

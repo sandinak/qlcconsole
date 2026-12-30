@@ -69,7 +69,7 @@ menus are unchanged; the right-click menu has each one too.
 
 | Keys | Does | Show Tree | Build (Palettes, Effects, Scenes) | Fixtures | Plot layers | The plot |
 |---|---|---|---|---|---|---|
-| ⌫ / Delete | Delete what's selected; asks first where it deletes for good | cue, layer (a list or production asks) | asks, naming where it's used | asks (the toolbar's **Delete…**) | off the plot, as the plot; a layer row: the layer (its items go to Default) | **off the plot**: fixtures back to the Inventory (they stay in the show), a structure asks first; one ⌘Z puts it all back |
+| ⌫ / Delete | Delete what's selected; ⌘Z brings it back | cue, layer (a list or production asks) | asks, naming where it's used | asks, naming the cues that use it (the toolbar's **Delete…**) | off the plot, as the plot; a layer row: the layer (its items go to Default) | **off the plot**: fixtures back to the Inventory (they stay in the show), a structure asks first; one ⌘Z puts it all back |
 | F2 | Rename in place (Return too in the lists) | ✓ | ✓ | ✓ | ✓ | the selected item's row in Plot layers |
 | ⌘C / ⌘V | Copy, then paste | cues, layers | palettes, scenes, effects (an effect palette, EFX or RGB Matrix) | a new fixture like each copied, in the Inventory; a group's copy | as the plot | trusses, decks, targets, scenery… |
 | ⌘D | Duplicate | cues (on a layer, its cue) | palettes, scenes, effects | a new fixture like it, unpatched in the **Inventory**, named on (Front → Front #2); a group: a copy beside it | as the plot | 20 in on |
@@ -105,7 +105,7 @@ a universe is not duplicated.
 | ⌘F | To Plot layers' search |
 | Esc | Out of an assembly first; then let go of the selection, lights picked in another view included |
 | ⌘Z | Undo the last move, paste or edit |
-| ⇧⌘Z | Redo what the Fixtures tab made or renamed (a duplicate, a new group, a group's name) after ⌘Z |
+| ⇧⌘Z | Do again what ⌘Z took back |
 | ] / [ | Turn the selection 15° clockwise / anticlockwise |
 | } / { | Turn it 1° |
 | ⌘G / ⇧⌘G | New group of the selection (made at once, its name ready to type in Plot layers) / ungroup it |
@@ -247,12 +247,12 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | **Return** / **F2** | Rename the selected fixture, group, group folder or universe in place; Esc cancels ([Layout](fixture-manager.md#layout)) |
 | ⌘F | To the fixture search |
 | Double-click | A group opens its grid editor, a fixture its properties, a folder renames |
-| ⌫ / Delete | Delete the selected fixtures or groups, asking first (as the toolbar's **Delete…**) |
+| ⌫ / Delete | Delete the selected fixtures or groups: asks first, naming the cues that use them (as the toolbar's **Delete…**); ⌘Z brings them back |
 | ⌘D | Duplicate: a new fixture like each selected one, unpatched in the **Inventory**, named on (Front → Front #2); a group, a copy of it in the same folder |
 | ⌘C then ⌘V | The same, from what was copied |
 | Esc | Let go of the selection |
-| ⌘Z | Undo the rig's last change: a Patch dialog **Apply**, properties, renames, plot symbols, output rules, a duplicate, a new group |
-| ⇧⌘Z | Redo a duplicate, a new group or a group's rename that ⌘Z undid |
+| ⌘Z | Undo the rig's last change: a delete, a Patch dialog **Apply**, **Return to Inventory…**, properties, renames, plot symbols, output rules, a duplicate, a new group |
+| ⇧⌘Z | Do again what ⌘Z took back |
 | Drag fixtures or a group onto a universe | The **Patch** dialog, packed into that universe, to review and apply |
 
 ## Build ▸ Scenes (what the Functions window had)

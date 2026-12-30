@@ -131,6 +131,7 @@ BuildCommandBar::BuildCommandBar(Doc *doc, const Host &host, QWidget *parent)
     v->addLayout(h);
     m_completer = new CommandCompleter(m_doc, m_line, m_commander, [this]() { return context(&m_tabEdit); }, this);
     m_keys = new CommandKeys(m_line, m_completer, this);
+    m_keys->keepHistory(QStringLiteral("commandLine/earlier/build"));
     h->insertWidget(2, m_keys->modeLabel());    // after the line
     if (m_host.list)
         m_keys->setList(m_host.list);

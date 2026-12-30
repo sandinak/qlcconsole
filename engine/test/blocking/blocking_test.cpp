@@ -25,6 +25,7 @@
 #include "programmercontroller.h"     // its slots, as the stick drives them
 #undef protected
 #undef private
+#include "showcontrol.h"
 #include "showtreecontroller.h"
 #include "monitorproperties.h"
 #include "qlcfixturemode.h"
@@ -38,7 +39,11 @@
 #include "stagepoints.h"
 #include "qlcchannel.h"
 #include "qlcpalette.h"
+#include "chaseraction.h"
+#include "markplanner.h"
+#include "markeffect.h"
 #include "collection.h"
+#include "chaser.h"
 #include "areacover.h"
 #include "aimsolver.h"
 #include "blocking.h"
@@ -557,10 +562,10 @@ void Blocking_Test::theFollowSpotFollowsTheBlockedPosition()
     play(m_doc, timer);
 }
 
-/* The follow-spot stick (decided, BLOCKING.md): it moves the target in the
-   live cue's blocking, as a Studio drag in that set would -- the apron
-   number's soloist is flown on the apron, and Default stays where it was.
-   When the cue ends the subject glides back where that blocking has it. */
+/* The follow-spot stick (BLOCKING.md): it flies the target from where the
+   live cue's blocking has it -- the apron number's soloist on the apron --
+   and neither that nor Default is written. When the cue ends the subject
+   glides back where that blocking has it. */
 void Blocking_Test::theFollowSpotStickMovesTheLiveBlocking()
 {
     Rig rig = makeRig(m_doc, StageTarget::Kind::Person);
@@ -606,6 +611,7 @@ void Blocking_Test::theFollowSpotStickMovesTheLiveBlocking()
     QVERIFY2(rig.rank->positionIn(apron).x() > onApron.x() + 0.5f,
              qPrintable(str(rig.rank->positionIn(apron))));
     QVERIFY2(near3(rig.rank->position(), home, 1e-4f), qPrintable(str(rig.rank->position())));
+    QCOMPARE(rig.rank->blocked(apron).offset, b.offset);
 
     // The cue ends: back to the apron mark, Default untouched throughout.
     pc->slotControllerInputChanged(9, 0, 128, QString());
@@ -1020,6 +1026,172 @@ void Blocking_Test::sendingHomeAndDeletingAMove()
     QCOMPARE(m.annX(), (QList<int>{ 2, 5, 5, 5, 5, 2, 2 }));
 }
 
+/* Ann goes to 5 in cue 2 and Bob to 9 in cue 4. A set holds them both, so
+   cue 4's has Ann at 5 as well: taken elsewhere it must bring only Bob. */
+void Blocking_Test::aCueTakesOnlyItsOwnMovesAlong_data()
+{
+    QTest::addColumn<QString>("what");
+    QTest::addColumn<QString>("then");                  // cue by cue: Ann's x, Bob's x
+    QTest::addColumn<int>("sets");
+    QTest::newRow("paste Ann's cue at the end") << "paste 1 4" << "2,6 5,6 5,6 5,9 5,9 5,9" << 3;
+    QTest::newRow("paste Bob's cue at the start") << "paste 3 0" << "2,6 2,9 5,9 5,9 5,9 5,9" << 3;
+    QTest::newRow("duplicate Ann's cue") << "dup 1" << "2,6 5,6 5,6 5,6 5,9 5,9" << 2;
+    QTest::newRow("Ann's cue to a number") << "number 1" << "2,6 5,6 5,6 5,9 5,9 5,9" << 3;
+    QTest::newRow("Ann's cue onto the last") << "onto 1 4" << "2,6 5,6 5,6 5,9 5,9" << 3;
+    QTest::newRow("Bob's cue onto the first") << "onto 3 0" << "2,9 5,9 5,9 5,9 5,9" << 3;
+    QTest::newRow("Bob's cue to the start") << "move 3 0" << "2,9 2,9 5,9 5,9 5,9" << 2;
+    QTest::newRow("Ann's cue to the end") << "move 1 4" << "2,6 2,6 2,9 2,9 5,9" << 2;
+    QTest::newRow("Ann's cue by a new number") << "renumber 1" << "2,6 2,6 2,9 2,9 5,9" << 2;
+    QTest::newRow("swap the two") << "swap 1 3" << "2,6 2,9 2,9 5,9 5,9" << 2;
+    QTest::newRow("delete Ann's cue") << "delete 1" << "2,6 2,6 2,9 2,9" << 2;
+    QTest::newRow("delete Bob's cue") << "delete 3" << "2,6 5,6 5,6 5,6" << 2;
+    QTest::newRow("a cue between that moves nobody") << "delete 2" << "2,6 5,6 5,9 5,9" << 2;
+    QTest::newRow("Ann's cue a sub-cue of the first") << "sub 1" << "2,6 2,6 2,9 2,9" << 2;
+}
+
+void Blocking_Test::aCueTakesOnlyItsOwnMovesAlong()
+{
+    QFETCH(QString, what);
+    QFETCH(QString, then);
+    QFETCH(int, sets);
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    QList<quint32> c;
+    for (int i = 0; i < 5; ++i)
+        c << st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    StageTarget *ann = mp->addStageTarget(), *bob = mp->addStageTarget();
+    ann->setPosition(QVector3D(2, 3, 0));
+    bob->setPosition(QVector3D(6, 3, 0));
+    QVERIFY(st->recordTargetMoves(c[1], { { ann->id(), Moves::by(3, 0) } }));
+    QVERIFY(st->recordTargetMoves(c[3], { { bob->id(), Moves::by(3, 0) } }));
+    auto all = [&]() {
+        QStringList out;
+        for (const Cue &q : st->cueList(list)->cues)
+        {
+            const quint32 b = st->cueBlocking(q.id);
+            out << QString("%1,%2").arg(qRound(ann->positionIn(b).x())).arg(qRound(bob->positionIn(b).x()));
+        }
+        return out.join(' ');
+    };
+    const QString was = all();
+    QCOMPARE(was, QString("2,6 5,6 5,6 5,9 5,9"));
+
+    const QString verb = what.section(' ', 0, 0);
+    const quint32 one = c.value(what.section(' ', 1, 1).toInt()), two = c.value(what.section(' ', 2, 2).toInt());
+    const int depth = st->undoDepth();
+    if (verb == "paste")
+        QCOMPARE(st->pasteCues({ one }, two).size(), 1);
+    else if (verb == "dup")
+        QVERIFY(st->duplicateCue(one) != ShowTree::invalidId());
+    else if (verb == "number")
+        QVERIFY(st->copyCueToNumber(one, list, "9") != ShowTree::invalidId());
+    else if (verb == "onto")
+        QVERIFY(st->copyCueOnto(one, { two }));
+    else if (verb == "move")
+        QVERIFY(st->moveCues({ one }, two, two == c[4]));
+    else if (verb == "renumber")
+    {
+        Cue q = *st->cue(one);
+        q.number = "9";
+        QVERIFY(st->setCue(q));
+    }
+    else if (verb == "swap")
+        QVERIFY(st->swapCues(one, two));
+    else if (verb == "delete")
+        QVERIFY(st->removeCue(one));
+    else if (verb == "sub")
+        QVERIFY(st->makeSubCues({ one }));
+    QCOMPARE(all(), then);
+    QCOMPARE(mp->blockingSets().size(), sets);
+    QCOMPARE(st->undoDepth(), depth + 1);
+
+    // One step: the places come back with the cues, and go again.
+    QVERIFY(st->undo());
+    QCOMPARE(all(), was);
+    QCOMPARE(mp->blockingSets().size(), 2);
+    QVERIFY(st->redo());
+    QCOMPARE(all(), then);
+    QCOMPARE(mp->blockingSets().size(), sets);
+}
+
+/* A set given to cues by its name, and Default given on purpose, say where
+   everyone is: that goes along whole. */
+void Blocking_Test::aSetNamedByCuesStaysWhole()
+{
+    Moves m(m_doc);
+    const quint32 post = m.mp->addBlockingSet("Post Announcer");
+    m.ann->setBlocked(post, Moves::by(-2, 0));
+    m.bob->setBlocked(post, Moves::by(1, 0));
+    QVERIFY(m.st->setCuesBlocking({ m.c[0], m.c[2] }, post));
+    QVERIFY(m.st->setCuesBlocking({ m.c[3] }, 0));
+    QCOMPARE(m.annX(), (QList<int>{ 0, 0, 0, 0, 0, 2, 2 }));
+    // The first of the two gone: the second still names it.
+    QVERIFY(m.st->removeCue(m.c[0]));
+    QCOMPARE(m.st->cueOwnBlocking(m.c[2]), post);
+    QCOMPARE(m.ann->positionIn(m.st->cueBlocking(m.c[1])).x(), 2.0f);
+    QCOMPARE(m.ann->positionIn(m.st->cueBlocking(m.c[2])).x(), 0.0f);
+    QCOMPARE(m.bob->positionIn(m.st->cueBlocking(m.c[2])).x(), 7.0f);
+    QVERIFY(m.st->undo());
+    // Default, moved up: everyone goes home there.
+    QVERIFY(m.st->moveCues({ m.c[3] }, m.c[1], false));
+    QCOMPARE(m.st->cueOwnBlocking(m.c[3]), quint32(0));
+    QCOMPARE(m.annX(), (QList<int>{ 0, 2, 0, 0, 0, 2, 0 }));
+    QCOMPARE(m.mp->blockingSets().size(), 1);
+}
+
+/* Duplicated beside its cue, a move says nothing new there. Dragged on from
+   there, it is still that cue's move, and still the only one. */
+void Blocking_Test::aMoveSaidAgainIsNotLost()
+{
+    Moves m(m_doc);
+    QVERIFY(m.st->recordTargetMoves(m.c[0], { { m.bob->id(), Moves::by(1, 0) } }));
+    QVERIFY(m.st->recordTargetMoves(m.c[2], { { m.ann->id(), Moves::by(3, 0) } }));
+    QVERIFY(m.st->recordTargetMoves(m.c[4], { { m.ann->id(), StageTarget::Blocked() }, { m.bob->id(), StageTarget::Blocked() } }));
+    const quint32 copy = m.st->duplicateCue(m.c[2]);
+    QVERIFY(copy != ShowTree::invalidId());
+    QCOMPARE(m.at(m.ann, copy).x(), 5.0f);
+    QVERIFY(m.st->moveCues({ copy }, m.c[4], true));
+    QCOMPARE(m.at(m.ann, m.c[4]).x(), 2.0f);
+    QCOMPARE(m.at(m.ann, copy).x(), 5.0f);              // Ann, as copied
+    QCOMPARE(m.at(m.bob, copy).x(), 6.0f);              // Bob stays home: not that cue's
+}
+
+void Blocking_Test::aSubCuesMoveComesWithItsCue()
+{
+    Moves m(m_doc);
+    // Ann moves in a sub-cue of cue 1, Bob in cue 3 for good.
+    const quint32 sub = m.st->addSubCue(m.c[0], "Ann walks");
+    QVERIFY(m.st->recordTargetMoves(sub, { { m.ann->id(), Moves::by(3, 0) } }));
+    QVERIFY(m.st->recordTargetMoves(m.c[2], { { m.bob->id(), Moves::by(1, 0) } }));
+    QCOMPARE(m.at(m.ann, sub).x(), 5.0f);
+    QCOMPARE(m.at(m.bob, sub).x(), 6.0f);
+    const quint32 copy = m.st->pasteCues({ m.c[0] }, m.c[4]).value(0);
+    const ShowTree::CueList *subs = m.st->cueList(m.st->subCueList(copy));
+    QVERIFY(subs != nullptr);
+    QCOMPARE(m.at(m.ann, copy).x(), 2.0f);
+    QCOMPARE(m.at(m.ann, subs->cues.first().id).x(), 5.0f);
+    QCOMPARE(m.at(m.bob, subs->cues.first().id).x(), 7.0f);    // where cue 3 left them
+    QCOMPARE(m.at(m.bob, sub).x(), 6.0f);
+}
+
+/* A set on stage in Operate is not changed under it: the cue has another at
+   its next GO. */
+void Blocking_Test::inOperateWhatIsOnStageStays()
+{
+    Moves m(m_doc);
+    QVERIFY(m.st->recordTargetMoves(m.c[1], { { m.ann->id(), Moves::by(3, 0) } }));
+    QVERIFY(m.st->recordTargetMoves(m.c[3], { { m.bob->id(), Moves::by(3, 0) } }));
+    const quint32 live = m.st->cueBlocking(m.c[3]);
+    m_doc->setMode(Doc::Operate);
+    m.mp->setLiveBlocking(live);
+    QVERIFY(m.st->removeCue(m.c[1]));
+    QCOMPARE(m.mp->liveBlocking(), live);
+    QCOMPARE(m.ann->positionIn(live).x(), 5.0f);
+    QCOMPARE(m.at(m.ann, m.c[3]).x(), 2.0f);
+    QCOMPARE(m.at(m.bob, m.c[3]).x(), 9.0f);
+}
+
 void Blocking_Test::movingTheHomeLeavesRecordedPlaces()
 {
     Moves m(m_doc);
@@ -1320,6 +1492,642 @@ void Blocking_Test::aMoveGoesToAPointByName()
     QCOMPARE(m.st->undoText(), QString("Target Cane to C"));
     QVERIFY(m.mp->targetHolder(cane, m.st->cueBlocking(m.c[2])) == nullptr);
     QCOMPARE(m.mp->targetPosition(cane, m.st->cueBlocking(m.c[2])).x(), 6.0f);
+}
+
+namespace
+{
+    /* How far (metres) the beams pass from the upright line through a
+       subject standing at @p at, the worse of the two: a follow spot frames
+       its subject, so the height is its own. */
+    double missStanding(Doc *doc, const Rig &rig, const QVector3D &at)
+    {
+        double worst = 0.0;
+        for (Fixture *spot : rig.spots)
+        {
+            double best = 1.0e9;
+            for (int cm = 0; cm <= 200; cm += 2)
+                best = qMin(best, missBy(doc, spot, at + QVector3D(0, 0, float(cm) / 100.0f)));
+            worst = qMax(worst, best);
+        }
+        return worst;
+    }
+
+    /* Cues as the Show Tree plays them, each a Collection with its blocking:
+       the spots on a subject, with a follow spot look or their Aim alone,
+       and a stick to fly it with. */
+    struct Spots
+    {
+        enum Look { Aimed, Follows, Persists, Snaps };
+
+        explicit Spots(Doc *d)
+            : doc(d), rig(makeRig(d, StageTarget::Kind::Person)), timer(d), pc(d->programmer()),
+              mp(d->monitorProperties())
+        {
+            bob = mp->addStageTarget();
+            bob->setName("Bob");
+            bob->setKind(StageTarget::Kind::Person);
+            bob->setPosition(QVector3D(-1.0f, 3.0f, 0.0f));
+            pc->bindPanAxis();
+            pc->slotControllerInputChanged(9, 0, 128, QString());
+            pc->bindTiltAxis();
+            pc->slotControllerInputChanged(9, 1, 128, QString());
+        }
+        ~Spots()
+        {
+            for (Collection *c : std::as_const(cues))
+                c->stop(FunctionParent::master());
+            play(doc, timer, 5);
+            pc->clearAxisBindings();
+        }
+
+        Collection *cue(quint32 blocking, StageTarget *who, Look look)
+        {
+            Scene *scene = new Scene(doc);
+            doc->addFunction(scene);
+            for (Fixture *spot : rig.spots)
+                scene->addFixture(spot->id());
+            QLCPalette *aim = new QLCPalette(QLCPalette::Aim, doc);
+            aim->setStageTargetId(who->id());
+            doc->addPalette(aim);
+            scene->addPalette(aim->id());
+            if (look != Aimed)
+            {
+                QLCPalette *follow = new QLCPalette(QLCPalette::Effect, doc);
+                follow->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/followspot.js");
+                follow->setPersistent(look == Persists);
+                if (look == Snaps)
+                    follow->setEffectParamValues({ { QStringLiteral("followMode"), 1.0 } });
+                doc->addPalette(follow);
+                scene->addPalette(follow->id());
+            }
+            Collection *c = new Collection(doc);
+            doc->addFunction(c);
+            c->addFunction(scene->id());
+            c->setBlocking(blocking);
+            cues << c;
+            return c;
+        }
+        /* GO: the cue starts, the one before it ends. */
+        void go(Collection *c, int ticks)
+        {
+            Collection *was = on;
+            on = c;
+            c->start(&timer, FunctionParent::master());
+            pc->slotProgrammerFunctionStarted(c->id());
+            tick(1);
+            if (was != nullptr)
+            {
+                was->stop(FunctionParent::master());
+                pc->slotProgrammerFunctionStopped(was->id());
+            }
+            tick(ticks);
+        }
+        void stop(int ticks)
+        {
+            on->stop(FunctionParent::master());
+            pc->slotProgrammerFunctionStopped(on->id());
+            on = nullptr;
+            tick(ticks);
+        }
+        void tick(int n)
+        {
+            for (int i = 0; i < n; ++i)
+            {
+                pc->applyDesignJoystick();
+                play(doc, timer, 1);
+                // Doc re-aims what plays on when the blocking changes: queued.
+                QCoreApplication::processEvents();
+                if (wrote.isEmpty() && !kept.isEmpty() && saved() != kept)
+                    wrote = str(rig.rank->position()) + " " + QString::fromUtf8(saved());
+            }
+        }
+        /* The stick held right, then let go. */
+        void fly(int ticks = 40)
+        {
+            pc->slotControllerInputChanged(9, 0, 230, QString());
+            tick(ticks);
+            pc->slotControllerInputChanged(9, 0, 128, QString());
+            tick(30);
+        }
+        /* Every target as the show would be saved now. */
+        QByteArray saved() const
+        {
+            QByteArray xml;
+            QXmlStreamWriter w(&xml);
+            w.writeStartElement("Targets");
+            rig.rank->saveXML(&w);
+            bob->saveXML(&w);
+            w.writeEndElement();
+            return xml;
+        }
+        QVector3D now(const StageTarget *t) const { return t->positionIn(mp->liveBlocking()); }
+        double miss(const QVector3D &at) const { return missStanding(doc, rig, at); }
+
+        Doc *doc;
+        Rig rig;
+        MasterTimer timer;
+        ProgrammerController *pc;
+        MonitorProperties *mp;
+        StageTarget *bob = nullptr;
+        QList<Collection *> cues;
+        Collection *on = nullptr;
+        QByteArray kept;            ///< saved() must stay this
+        QString wrote;              ///< ...and the first that was not
+    };
+
+    StageTarget::Blocked offsetBy(float x, float y)
+    {
+        StageTarget::Blocked b;
+        b.hasOffset = true;
+        b.offset = QVector3D(x, y, 0.0f);
+        return b;
+    }
+}
+
+/* The follow spot's end wrote its subject's place in ITS cue into whatever
+   blocking was live by then: a move recorded in the next cue went, with no
+   word and no undo; with that cue in Default, the target's home did. And a
+   flight was in the show while it lasted, so a save in it kept it. Now
+   nothing a stick, a hold, a glide or Persist does reaches the show. */
+void Blocking_Test::flyingASpotNeverWritesTheShow_data()
+{
+    QTest::addColumn<int>("look");          // the first cue's
+    QTest::addColumn<int>("next");          // the next cue's
+    QTest::addColumn<bool>("someoneElse");  // ...on Bob
+    QTest::addColumn<int>("sets");          // 0: home then moved, 1: moved then home, 2: moved twice, 3: a set that leaves it
+    QTest::addColumn<bool>("stick");
+    QTest::addColumn<bool>("operate");
+    for (int mode = 0; mode < 2; ++mode)
+        for (int sets = 0; sets < 4; ++sets)
+            for (bool stick : { false, true })
+                for (int look : { int(Spots::Follows), int(Spots::Persists) })
+                    for (int next = 0; next < 4; ++next)
+                    {
+                        static const char *const names[] = { "not followed", "followed on", "another followed",
+                                                             "snapped to" };
+                        static const char *const places[] = { "home, then moved", "moved, then home",
+                                                              "moved, then moved again", "a set that leaves it" };
+                        QTest::newRow(qPrintable(QString("%1: %2; %3%4; next %5")
+                                                 .arg(mode ? "Operate" : "Design", places[sets],
+                                                      stick ? "flown" : "not touched",
+                                                      look == Spots::Persists ? ", Persist" : "", names[next])))
+                            << look << (next == 0 ? int(Spots::Aimed) : next == 3 ? int(Spots::Snaps) : int(Spots::Follows))
+                            << (next == 2) << sets << stick << bool(mode);
+                    }
+}
+
+void Blocking_Test::flyingASpotNeverWritesTheShow()
+{
+    QFETCH(int, look);
+    QFETCH(int, next);
+    QFETCH(bool, someoneElse);
+    QFETCH(int, sets);
+    QFETCH(bool, stick);
+    QFETCH(bool, operate);
+    Spots s(m_doc);
+    const quint32 a = s.mp->addBlockingSet("A");
+    const quint32 b = s.mp->addBlockingSet("B");
+    if (sets == 2)
+        s.rig.rank->setBlocked(a, offsetBy(-1.5f, 1.0f));
+    if (sets != 3)
+        s.rig.rank->setBlocked(b, offsetBy(1.0f, 2.5f));
+    s.bob->setBlocked(b, offsetBy(0.5f, 0.5f));
+    const quint32 first = sets == 0 ? 0 : sets == 1 ? b : a;
+    const quint32 second = sets == 1 ? 0 : b;
+    Collection *one = s.cue(first, s.rig.rank, Spots::Look(look));
+    Collection *two = s.cue(second, someoneElse ? s.bob : s.rig.rank, Spots::Look(next));
+    Collection *three = s.cue(first, s.rig.rank, Spots::Aimed);
+    if (operate)
+        m_doc->setMode(Doc::Operate);
+    s.kept = s.saved();
+
+    s.go(one, 12);
+    if (stick)
+    {
+        const QVector3D from = s.now(s.rig.rank);
+        s.fly();
+        QVERIFY2(s.now(s.rig.rank).x() > from.x() + 0.5f, "the stick moved nothing (no control)");
+    }
+    s.go(two, 70);
+    s.go(three, 70);
+    // Again, the next GO before the glide back is over.
+    s.go(one, 12);
+    if (stick)
+        s.fly();
+    s.go(two, 8);
+    s.go(one, 8);
+    s.go(two, 70);
+    s.stop(70);
+    QVERIFY2(s.wrote.isEmpty(), qPrintable("the show was written: " + s.wrote + "\nit was " + s.kept));
+    if (operate)
+        m_doc->setMode(Doc::Design);
+    s.tick(70);
+    QCOMPARE(s.saved(), s.kept);
+    // Nothing plays, nobody follows: every subject is where the show has it.
+    QVERIFY2(near3(s.now(s.rig.rank), s.rig.rank->position()
+                   + s.rig.rank->blocked(s.mp->liveBlocking()).offset, 1e-3f)
+             || (!operate && look == Spots::Persists), qPrintable(str(s.now(s.rig.rank))));
+}
+
+/* As it was found: "target ES-Witch-Start to DSC" in 1.1.3, a click on
+   1.1.2, whose spots follow her, and one back on 1.1.3 put her at her old
+   place in all 15 cues. The same with GO in Operate. */
+void Blocking_Test::aRecordedMoveOutlivesTheFollowSpotBefore_data()
+{
+    QTest::addColumn<bool>("operate");
+    QTest::newRow("clicked in Design") << false;
+    QTest::newRow("GO in Operate") << true;
+}
+
+void Blocking_Test::aRecordedMoveOutlivesTheFollowSpotBefore()
+{
+    QFETCH(bool, operate);
+    Rig rig = makeRig(m_doc, StageTarget::Kind::Person);
+    Moves m(m_doc);
+    ProgrammerController *pc = m_doc->programmer();
+    // Each frame from a thread of its own, as the app's are: a cue's effect
+    // script waits for the universes when its scene ends.
+    auto tick = [&](int n) {
+        for (int i = 0; i < n; ++i)
+        {
+            pc->applyDesignJoystick();
+            QScopedPointer<QThread> frame(QThread::create([&]() { play(m_doc, *m_doc->masterTimer(), 1); }));
+            frame->start();
+            frame->wait();
+            QCoreApplication::processEvents();
+        }
+    };
+    QLCPalette *follow = new QLCPalette(QLCPalette::Effect, m_doc);
+    follow->setName("Followspot");
+    follow->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/followspot.js");
+    QVERIFY(m_doc->addPalette(follow));
+    // Cue 2's spots follow her; cue 3 aims them at her, no more.
+    ShowTree::Target spots;
+    spots.groups << rig.group->id();
+    const quint32 layer = m.st->addLayer(m.c[1], spots);
+    QVERIFY(m.st->setLayerLook(m.c[1], layer, m.st->lookForPalette(rig.aim->id())));
+    Look fx = m.st->lookForPalette(follow->id());
+    fx.key = effectKey(QStringLiteral("Position"));
+    QVERIFY(m.st->setLayerLook(m.c[1], layer, fx));
+    fx.palettes.clear();
+    fx.none = true;
+    QVERIFY(m.st->setTargetLook(m.c[2], spots, fx));
+    // An earlier move, as his show has: both cues are in sets of their own.
+    QVERIFY(m.st->recordTargetMoves(m.c[0], { { m.bob->id(), Moves::by(1, 0) } }));
+
+    QVERIFY(m.st->recordTargetMoves(m.c[2], { { rig.rank->id(), Moves::by(0, 2.5f) } }));
+    const quint32 set2 = m.st->cueBlocking(m.c[1]), set3 = m.st->cueBlocking(m.c[2]);
+    QVERIFY(set2 != set3);
+    const QVector3D home = rig.rank->position();
+    const QVector3D there = home + QVector3D(0, 2.5f, 0);
+    const int steps = m.st->undoDepth();
+
+    if (operate)
+    {
+        m_doc->setMode(Doc::Operate);
+        ShowControl::Request go;
+        go.command = ShowControl::Go;
+        go.chaser = m.st->cueList(m.list)->chaser;
+        for (int i = 1; i <= 2; ++i)
+        {
+            go.cue = m.st->cue(m.c[i])->number;
+            QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
+            tick(150);
+            QCOMPARE(m.mp->liveBlocking(), i == 1 ? set2 : set3);
+        }
+    }
+    else
+    {
+        m.st->pickCue(m.c[1]);
+        tick(100);
+        QVERIFY(pc->followSpotStatus().state != ProgrammerController::FollowSpotStatus::Off);
+        m.st->pickCue(m.c[2]);
+        tick(150);
+        QCOMPARE(m.mp->liveBlocking(), set3);
+    }
+    QCOMPARE(pc->followSpotStatus().state, ProgrammerController::FollowSpotStatus::Off);
+    QVERIFY2(missStanding(m_doc, rig, there) < 0.05,
+             qPrintable("the beams miss her by " + show(missStanding(m_doc, rig, there))));
+    QCOMPARE(m.st->undoDepth(), steps);
+    QVERIFY2(near3(rig.rank->position() + rig.rank->blocked(set3).offset, there, 1e-3f),
+             qPrintable("recorded " + str(there) + ", now " + str(rig.rank->position()
+                                                                + rig.rank->blocked(set3).offset)));
+    QVERIFY2(near3(rig.rank->position(), home, 1e-4f), qPrintable(str(rig.rank->position())));
+    if (operate)
+    {
+        for (Function *f : m_doc->functions())
+            f->stop(FunctionParent::master());
+        tick(5);
+        m_doc->setMode(Doc::Design);
+    }
+}
+
+/* The lights: flown in the cue before, the subject is where the next cue
+   has it, not where the stick or the cue before left it -- and the stick
+   goes on from there. */
+void Blocking_Test::aFlownSubjectGoesWhereTheNextCuePutsIt()
+{
+    Spots s(m_doc);
+    StageTarget *rank = s.rig.rank;
+    const quint32 b = s.mp->addBlockingSet("B");
+    rank->setBlocked(b, offsetBy(1.0f, 2.5f));
+    const QVector3D home = rank->position();
+    const QVector3D there = home + QVector3D(1.0f, 2.5f, 0.0f);
+    Collection *one = s.cue(0, rank, Spots::Follows);
+    Collection *aimed = s.cue(b, rank, Spots::Aimed);
+    Collection *followed = s.cue(b, rank, Spots::Follows);
+    for (Collection *next : { aimed, followed })
+    {
+        s.go(one, 12);
+        s.fly();
+        const QVector3D away = s.now(rank);
+        QVERIFY2(away.x() > home.x() + 0.5f, qPrintable(str(away)));
+        QVERIFY2(s.miss(away) < 0.05, qPrintable(show(s.miss(away))));
+        s.go(next, 100);
+        QVERIFY2(near3(s.now(rank), there, 1e-3f), qPrintable(str(s.now(rank))));
+        QVERIFY2(s.miss(there) < 0.05, qPrintable(QString("the beams miss the cue's mark by %1 m")
+                                                        .arg(show(s.miss(there)))));
+    }
+    // Followed there: flown from the cue's mark, and back to it at the end.
+    s.fly();
+    QVERIFY2(s.now(rank).x() > there.x() + 0.5f && qAbs(s.now(rank).y() - there.y()) < 0.01f,
+             qPrintable(str(s.now(rank))));
+    s.go(aimed, 100);
+    QVERIFY2(near3(s.now(rank), there, 1e-3f), qPrintable(str(s.now(rank))));
+    QVERIFY2(s.miss(there) < 0.05, qPrintable(show(s.miss(there))));
+}
+
+/* A cue that says nothing about the subject leaves it in the operator's
+   hands: followed on, it stays where it was flown though the cue is in
+   another blocking. With Persist it stays there not followed, and a cue
+   that follows it goes on from there -- until a run starts, or a cue
+   puts it somewhere. */
+void Blocking_Test::aFlownSubjectCarriesOnWhereNoCueMovesIt()
+{
+    Spots s(m_doc);
+    StageTarget *rank = s.rig.rank;
+    const quint32 b = s.mp->addBlockingSet("Bob moves");
+    const quint32 c = s.mp->addBlockingSet("Rank moves");
+    s.bob->setBlocked(b, offsetBy(0.5f, 0.5f));
+    rank->setBlocked(c, offsetBy(1.0f, 2.5f));
+    const QVector3D home = rank->position();
+    Collection *one = s.cue(0, rank, Spots::Follows);
+    Collection *on = s.cue(b, rank, Spots::Follows);
+    Collection *aimed = s.cue(0, rank, Spots::Aimed);
+    Collection *keeps = s.cue(0, rank, Spots::Persists);
+    Collection *moves = s.cue(c, rank, Spots::Aimed);
+    Collection *snaps = s.cue(0, rank, Spots::Snaps);
+
+    s.go(one, 12);
+    s.fly();
+    QVector3D away = s.now(rank);
+    QVERIFY(away.x() > home.x() + 0.5f);
+    s.go(on, 70);
+    QVERIFY2(near3(s.now(rank), away, 0.01f), qPrintable(str(s.now(rank)) + " was " + str(away)));
+    QVERIFY2(s.miss(away) < 0.05, qPrintable(show(s.miss(away))));
+    // Not followed: it glides back where the show has it, not in one step.
+    s.go(aimed, 10);
+    QVERIFY(s.now(rank).x() > home.x() + 0.1f);
+    s.tick(90);
+    QVERIFY2(near3(s.now(rank), home, 1e-4f), qPrintable(str(s.now(rank))));
+    QVERIFY2(s.miss(home) < 0.05, qPrintable(show(s.miss(home))));
+
+    // Persist: there after its cue, till a cue that puts it somewhere.
+    s.go(keeps, 12);
+    s.fly();
+    away = s.now(rank);
+    s.go(aimed, 100);
+    QVERIFY2(near3(s.now(rank), away, 1e-3f), qPrintable(str(s.now(rank)) + " was " + str(away)));
+    s.go(moves, 100);
+    QVERIFY(near3(s.now(rank), home + QVector3D(1.0f, 2.5f, 0.0f), 1e-3f));
+    s.go(aimed, 100);
+    QVERIFY2(near3(s.now(rank), home, 1e-4f), qPrintable(str(s.now(rank))));
+
+    // ... or a follow spot that snaps to its target.
+    s.go(keeps, 12);
+    s.fly();
+    s.go(aimed, 10);
+    s.go(snaps, 70);
+    QVERIFY2(near3(s.now(rank), home, 1e-4f), qPrintable(str(s.now(rank))));
+
+    // ... or a run: Operate starts with everyone where the show has them.
+    s.go(keeps, 12);
+    s.fly();
+    s.go(aimed, 10);
+    QVERIFY(s.now(rank).x() > home.x() + 0.5f);
+    m_doc->setMode(Doc::Operate);
+    s.tick(5);
+    QVERIFY2(near3(s.now(rank), home, 1e-4f), qPrintable(str(s.now(rank))));
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(rank->position(), home);
+}
+
+/* A place given while the subject is flown, or gliding back, is the show's
+   and stays: the glide used to take it to where the show had it before. A
+   move being tried isn't taken over by a glide either. */
+void Blocking_Test::anEditOfItsPlaceEndsAFlight()
+{
+    Spots s(m_doc);
+    StageTarget *rank = s.rig.rank;
+    const QVector3D home = rank->position();
+    Collection *one = s.cue(0, rank, Spots::Follows);
+    Collection *aimed = s.cue(0, rank, Spots::Aimed);
+
+    // Dragged while it plays: there at once, the stick on from there.
+    s.go(one, 12);
+    s.fly();
+    const QVector3D first = home + QVector3D(-2.0f, 0.5f, 0.0f);
+    rank->moveHome(first);
+    s.tick(3);
+    QVERIFY2(near3(s.now(rank), first, 1e-4f), qPrintable(str(s.now(rank))));
+    s.fly();
+    QVERIFY(s.now(rank).x() > first.x() + 0.5f);
+    QCOMPARE(rank->position(), first);
+
+    // Dragged while it glides back.
+    s.go(aimed, 10);
+    QVERIFY(!near3(s.now(rank), first, 0.05f));
+    const QVector3D second = home + QVector3D(0.0f, 1.0f, 0.0f);
+    rank->moveHome(second);
+    s.tick(100);
+    QCOMPARE(rank->position(), second);
+    QVERIFY2(near3(s.now(rank), second, 1e-4f), qPrintable(str(s.now(rank))));
+
+    // Put where the show had it all along: that is an edit too.
+    s.go(one, 12);
+    s.fly();
+    s.mp->setTargetPositionIn(rank, 0, second);
+    QCOMPARE(s.now(rank), second);
+    s.stop(5);
+}
+
+/* An undo on the plot puts the whole rig back from a picture with no flight
+   in it. What it took back isn't the subject's place: the subject stays with
+   the spot, or goes on gliding, also when the target itself is another
+   object after it. Its place is: the show's then. */
+void Blocking_Test::anUndoOnThePlotLeavesAFlight()
+{
+    Spots s(m_doc);
+    const quint32 id = s.rig.rank->id();
+    const QVector3D home = s.rig.rank->position();
+    Collection *one = s.cue(0, s.rig.rank, Spots::Follows);
+    Collection *aimed = s.cue(0, s.rig.rank, Spots::Aimed);
+    auto at = [&]() { return s.now(s.mp->stageTarget(id)); };
+    auto undo = [&](const QByteArray &to) {
+        const QByteArray was = s.mp->snapshot(m_doc);
+        s.mp->restoreSnapshot(to, m_doc);
+        s.rig.rank = s.mp->stageTarget(id);
+        s.bob = s.mp->stageTarget(s.bob->id());
+        return was;
+    };
+
+    s.go(one, 12);
+    s.fly();
+    const QVector3D away = at();
+    QVERIFY(away.x() > home.x() + 0.5f);
+
+    // Something else's edit, undone and done again.
+    const QByteArray before = s.mp->snapshot(m_doc);
+    s.bob->moveHome(QVector3D(2.0f, 1.0f, 0.0f));
+    const QByteArray bobMoved = undo(before);
+    QVERIFY2(near3(at(), away, 1e-4f), qPrintable(str(at())));
+    undo(bobMoved);
+    s.tick(30);
+    QVERIFY2(near3(at(), away, 1e-4f), qPrintable(str(at())));
+
+    // Its own, but not its place.
+    const QByteArray named = s.mp->snapshot(m_doc);
+    s.rig.rank->setName("Someone");
+    const QByteArray renamed = undo(named);
+    QVERIFY(s.rig.rank->name() != "Someone");
+    QVERIFY2(near3(at(), away, 1e-4f), qPrintable(str(at())));
+    s.tick(30);
+    QVERIFY2(near3(at(), away, 1e-4f), qPrintable(str(at())));
+    QVERIFY2(s.miss(away) < 0.05, qPrintable(show(s.miss(away))));
+    undo(renamed);
+    QCOMPARE(s.rig.rank->name(), QString("Someone"));
+    QCOMPARE(s.rig.rank->position(), home);
+    s.fly();                                    // the stick goes on from there
+    QVERIFY2(at().x() > away.x() + 0.5f, qPrintable(str(at())));
+
+    // Gliding back: no jump, and it gets there.
+    s.go(aimed, 10);
+    const QVector3D gliding = at();
+    QVERIFY(gliding.x() > home.x() + 0.1f);
+    undo(named);
+    QVERIFY2(near3(at(), gliding, 1e-4f), qPrintable(str(at())));
+    s.tick(100);
+    QVERIFY2(near3(at(), home, 1e-4f), qPrintable(str(at())));
+
+    // Its place: where the show has it, and the stick from there. (The plot
+    // re-aims what plays: Monitor_Test::anUndonePlaceTakesTheLightsWithIt.)
+    const QByteArray placed = s.mp->snapshot(m_doc);
+    s.rig.rank->moveHome(home + QVector3D(0.0f, 1.0f, 0.0f));
+    s.go(one, 70);
+    s.fly();
+    QVERIFY(!near3(at(), home, 0.5f));
+    undo(placed);
+    QVERIFY2(near3(at(), home, 1e-4f), qPrintable(str(at())));
+    s.tick(30);
+    QVERIFY2(near3(at(), home, 1e-4f), qPrintable(str(at())));
+    s.stop(5);
+}
+
+/* Move in Black pre-aimed a dark light where the target stood in the cue
+   playing (or in whatever the plot showed), so when the next cue moved the
+   target the light came up on the GO still turning to it. */
+void Blocking_Test::aDarkLightWaitsWhereTheNextCueHasItsTarget_data()
+{
+    QTest::addColumn<bool>("movedNow");
+    QTest::addColumn<bool>("movesNext");
+    QTest::addColumn<bool>("flown");
+    QTest::addColumn<int>("shown");         // what the plot shows: -1 the live one
+    QTest::newRow("no move") << false << false << false << -1;
+    QTest::newRow("the next cue moves it") << false << true << false << -1;
+    QTest::newRow("moved in this cue, home in the next") << true << false << false << -1;
+    QTest::newRow("both, differently") << true << true << false << -1;
+    QTest::newRow("the plot shows the next cue, no move") << true << false << false << 1;
+    QTest::newRow("the plot shows this cue") << true << true << false << 0;
+    QTest::newRow("no move, the plot shows another") << false << false << false << 2;
+    QTest::newRow("flown now, moved in the next") << false << true << true << -1;
+    QTest::newRow("flown now, carried on") << false << false << true << -1;
+}
+
+void Blocking_Test::aDarkLightWaitsWhereTheNextCueHasItsTarget()
+{
+    QFETCH(bool, movedNow);
+    QFETCH(bool, movesNext);
+    QFETCH(bool, flown);
+    QFETCH(int, shown);
+    Spots s(m_doc);
+    StageTarget *rank = s.rig.rank;
+    const quint32 sets[3] = { s.mp->addBlockingSet("Now"), s.mp->addBlockingSet("Next"),
+                              s.mp->addBlockingSet("Another") };
+    if (movedNow)
+        rank->setBlocked(sets[0], offsetBy(-1.5f, 1.0f));
+    if (movesNext)
+        rank->setBlocked(sets[1], offsetBy(1.0f, 2.5f));
+    rank->setBlocked(sets[2], offsetBy(2.0f, -1.0f));
+
+    // The first light follows them in the cue now; the second is dark, and
+    // the next cue lights it on them.
+    Fixture *dark = s.rig.spots.at(1);
+    Collection *now = s.cue(sets[0], rank, flown ? Spots::Follows : Spots::Aimed);
+    Scene *lit = qobject_cast<Scene *>(m_doc->function(now->functions().first()));
+    lit->removeFixture(dark->id());
+    Collection *next = s.cue(sets[1], rank, flown ? Spots::Follows : Spots::Aimed);
+    qobject_cast<Scene *>(m_doc->function(next->functions().first()))->setValue(dark->id(), 4, 200);
+    Chaser *list = new Chaser(m_doc);
+    list->setDurationMode(Chaser::Common);
+    list->setDuration(Function::infiniteSpeed());
+    list->addStep(now->id());
+    list->addStep(next->id());
+    m_doc->addFunction(list);
+    list->start(&s.timer, FunctionParent::master());
+    s.tick(3);
+    s.pc->slotProgrammerFunctionStarted(now->id());
+    s.tick(10);
+    QCOMPARE(list->currentStepIndex(), 0);
+    if (flown)
+        s.fly();
+
+    // Planned on the main thread, which reads what the plot shows; played on
+    // the timer's, which doesn't.
+    if (shown >= 0)
+        BlockingScope::setThreadDefault(sets[shown]);
+    MarkEffect mark(m_doc);
+    MarkPlanner planner(m_doc, &mark);
+    planner.setEnabled(true);
+    QVERIFY(mark.isMarked(dark->id()));
+    const QHash<quint32, uchar> held = mark.markedValues(dark->id());
+    planner.setEnabled(false);
+    BlockingScope::clearThreadDefault();
+
+    // GO: its first frame has it there already.
+    ChaserAction go;
+    go.m_action = ChaserNextStep;
+    go.m_masterIntensity = 1.0;
+    go.m_stepIntensity = 1.0;
+    go.m_fadeMode = Chaser::FromFunction;
+    list->setAction(go);
+    for (int i = 0; i < 4 && list->currentStepIndex() != 1; ++i)
+        play(m_doc, s.timer, 1);
+    QCOMPARE(list->currentStepIndex(), 1);
+    play(m_doc, s.timer, 3);
+    QCOMPARE(int(uchar(dmx(m_doc).at(int(dark->address()) + 4))), 200);
+    for (quint32 ch = 0; ch < 4; ++ch)
+        QVERIFY2(held.value(ch) == uchar(dmx(m_doc).at(int(dark->address() + ch))),
+                 qPrintable(QString("channel %1: held %2, played %3").arg(ch).arg(int(held.value(ch)))
+                                .arg(int(uchar(dmx(m_doc).at(int(dark->address() + ch)))))));
+    const QVector3D at = flown && !movesNext ? s.now(rank)
+                       : rank->position() + (movesNext ? QVector3D(1.0f, 2.5f, 0.0f) : QVector3D());
+    double miss = 1.0e9;
+    for (int cm = 0; cm <= 200; cm += 2)
+        miss = qMin(miss, missBy(m_doc, dark, at + QVector3D(0, 0, float(cm) / 100.0f)));
+    QVERIFY2(miss < 0.05, qPrintable(show(miss)));
+    list->stop(FunctionParent::master());
+    s.pc->slotProgrammerFunctionStopped(now->id());
+    s.tick(5);
 }
 
 QTEST_MAIN(Blocking_Test)

@@ -14,6 +14,7 @@
 #include "spreadlayer.h"
 #include "mirrorpairs.h"
 #include "wledfixture.h"
+#include "colourmatch.h"
 #include "aimsolver.h"
 #include "matriximage.h"
 
@@ -449,6 +450,13 @@ bool EffectInstance::endsByRuns() const
     return !EffectRuns::resolve(m_paramValues, m_script.isOneShot(), m_scriptRelease).loops();
 }
 
+void EffectInstance::startFinished()
+{
+    const EffectRuns::Settings runs = EffectRuns::resolve(m_paramValues, m_script.isOneShot(), m_scriptRelease);
+    const bool byScript = runs.runs == 1 && !runs.release && runs.lengthMs <= 0 && m_script.endsWhenDone();
+    m_startsFinished = !runs.loops() && !byScript;
+}
+
 int EffectInstance::loopCycleMs() const
 {
     if (endsByRuns() || m_script.cycleParam().isEmpty())
@@ -464,6 +472,8 @@ void EffectInstance::restartRun()
     if (m_fadingOut)
         return;     // its release fade runs on m_elapsed
     m_elapsed.restart();
+    m_startsFinished = false;
+    m_aheadMs = 0;
     m_ownMs = 0;
     m_ownLastMs = 0;
     m_oneShotDone = false;
@@ -590,7 +600,8 @@ void EffectInstance::runTick()
     if (m_waitEndMs >= 0 && depthClockMs() >= m_waitEndMs)
     {
         m_waitEndMs = -1;
-        sceneStarted();
+        if (!m_startsFinished)
+            sceneStarted();
     }
 
     // A finished one-shot is frozen: "hold" keeps the last frame already in
@@ -664,7 +675,7 @@ void EffectInstance::runTick()
             if (!runs.loops())
             {
                 m_runLenMs = resolvedDurationMs();
-                if (m_runLenMs <= 0 || nowMs() >= qint64(m_runLenMs) * runs.runs)
+                if (m_startsFinished || m_runLenMs <= 0 || nowMs() >= qint64(m_runLenMs) * runs.runs)
                 {
                     m_oneShotDone = true;
                     endDeviceRun(device, runs.release);
@@ -721,6 +732,8 @@ void EffectInstance::runTick()
                  ? runs.runs : 0;
     m_runLenMs = m_cycleEnd >= 0.0 || m_stepRuns > 0 ? 0
                : (!runs.loops() || m_script.isOneShot()) ? resolvedDurationMs() : 0;
+    if (m_startsFinished && m_aheadMs == 0 && m_runLenMs > 0)
+        m_aheadMs = qint64(m_runLenMs) * runs.runs;
     if (m_script.isOneShot() && runs.runs != 1 && m_runLenMs > 0)
     {
         qint64 run = nowMs() / m_runLenMs;
@@ -2451,6 +2464,9 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
         }
     }
 
+    if (m_script.playsPalettes())
+        handLookPerHead(cells, rebuild);
+
     /* What changes as it runs, worked out once a fixture. */
     const bool aiming = mp && effectPal && !m_script.targetDefs().isEmpty();
     StageTarget *sceneTarget = nullptr;
@@ -3118,7 +3134,7 @@ QJSValue EffectInstance::buildInputsObject() const
         const double end = delayed ? m_cycleEnd + m_cellPhaseMax / m_cycleRate : m_cycleEnd;
         if (m_cycleStart < 0.0)
             m_cycleStart = onMaster ? pos : 0.0;
-        if (time - m_cycleStart >= end)
+        if (m_startsFinished || time - m_cycleStart >= end)
         {
             time = m_cycleStart + end;
             m_cycleDone = true;
@@ -3143,7 +3159,7 @@ QJSValue EffectInstance::buildInputsObject() const
         m_stepLast = at;
         const double lag = m_state.property(QStringLiteral("__staggerLag")).toNumber();
         const double end = m_stepRuns + (lag > 0.0 ? lag : 0.0);    // (not a number: none)
-        if (m_stepsPlayed >= end)
+        if (m_startsFinished || m_stepsPlayed >= end)
         {
             m_stepsPlayed = end;
             m_stepsDone = true;
@@ -3329,12 +3345,22 @@ void EffectInstance::ownLook(QList<QColor> &colours, double &dimmer) const
 void EffectInstance::sceneLookColours(Doc *doc, quint32 sceneId, quint32 effectPaletteId,
                                       QList<QColor> &colours, double &dimmer, bool *haveDimmer)
 {
+    QList<QLCPalette *> palettes;
+    sceneLookPalettes(doc, sceneId, effectPaletteId, palettes, dimmer, haveDimmer);
+    colours.clear();
+    for (const QLCPalette *p : std::as_const(palettes))
+        colours << p->colorValue();
+}
+
+void EffectInstance::sceneLookPalettes(Doc *doc, quint32 sceneId, quint32 effectPaletteId,
+                                       QList<QLCPalette *> &colours, double &dimmer, bool *haveDimmer)
+{
     /* The same rule the scene paints by (QLCPalette::isEffectScoped()): the
        Colour/Dimmer under this effect are its own; with none of its own it
        takes the look's static ones -- never another effect's. Read top to
        bottom, the lowest dimmer wins. */
-    QList<QColor> ownColors;     // colours under this effect, its own
-    QList<QColor> baseColors;    // the look's static colours (fallback)
+    QList<QLCPalette *> ownColors;     // colours under this effect, its own
+    QList<QLCPalette *> baseColors;    // the look's static colours (fallback)
     double ownDimmer = -1.0, baseDimmer = -1.0;
     if (Scene *scene = qobject_cast<Scene *>(doc->function(sceneId)))
     {
@@ -3356,7 +3382,7 @@ void EffectInstance::sceneLookColours(Doc *doc, quint32 sceneId, quint32 effectP
             if (scoped && !underThis)
                 continue;                       // another effect's
             if (p->type() == QLCPalette::Color)
-                (scoped ? ownColors : baseColors).append(p->colorValue());
+                (scoped ? ownColors : baseColors).append(p);
             else
                 (scoped ? ownDimmer : baseDimmer) = p->value().toDouble() / 255.0;
         }
@@ -3387,6 +3413,86 @@ void EffectInstance::lookColours(QList<QColor> &colours, double &dimmer, bool *h
                                               c.valueF() > 0 ? c.valueF() : 1.0);
             }
         }
+    }
+}
+
+void EffectInstance::handLookPerHead(const QList<EffectCell> &cells, bool rebuild)
+{
+    QList<QLCPalette *> palettes;
+    double dimmer = 1.0;
+    sceneLookPalettes(m_doc, m_sceneId, m_effectPaletteId, palettes, dimmer);
+    /* Colour 1 with its hue turned by a control is no longer its palette:
+       the plain colour lookColours() makes of it. */
+    QColor turned;
+    if (m_overrides.contains(hueOverrideKey()))
+    {
+        QList<QColor> colours;
+        lookColours(colours, dimmer);
+        turned = colours.value(0);
+        if (palettes.isEmpty())
+            palettes << nullptr;
+    }
+
+    QStringList now;
+    now << (turned.isValid() ? turned.name() : QString());
+    for (const QLCPalette *p : std::as_const(palettes))
+        if (p != nullptr)
+            now << p->strValue1() + QLatin1Char(' ') + p->colourSource();
+    if (!rebuild && now == m_lookPerHead)
+        return;
+    m_lookPerHead = now;
+
+    struct Colour { QColor rgb, wauv; ColourMatch::XY source; };
+    QVector<Colour> colours;
+    for (int k = 0; k < palettes.size(); ++k)
+    {
+        const QLCPalette *p = palettes.at(k);
+        Colour c;
+        if (k == 0 && turned.isValid())
+        {
+            c.rgb = turned;
+            c.wauv = QColor(Qt::black);
+        }
+        else
+        {
+            c.rgb = p->rgbValue();
+            c.wauv = p->wauvValue();
+            if (!p->colourSource().isEmpty())
+                c.source = ColourMatch::parseSource(p->colourSource());
+        }
+        colours << c;
+    }
+
+    QJSEngine *engine = m_script.engine();
+    // The same for every head of a mode: worked out once each.
+    QHash<QPair<const void *, int>, QJSValue> known;
+    for (int i = 0; i < cells.size() && i < m_cellObjects.size(); ++i)
+    {
+        const auto facts = m_facts.constFind(cells.at(i).fixtureId);
+        if (m_cellObjects.at(i).isUndefined() || facts == m_facts.constEnd() || facts->fixture == nullptr)
+            continue;
+        const int head = qMax(0, cells.at(i).head);
+        const QPair<const void *, int> key(facts->mode, head);
+        auto it = known.constFind(key);
+        if (it == known.constEnd())
+        {
+            QJSValue look = engine->newArray(uint(colours.size()));
+            for (int k = 0; k < colours.size(); ++k)
+            {
+                const ColourMatch::HeadColour h = ColourMatch::headColour(
+                    facts->fixture, head, colours.at(k).rgb, colours.at(k).wauv, colours.at(k).source);
+                QJSValue c = colorToJS(engine, QColor(h.r, h.g, h.b));
+                if (h.w >= 0)
+                    c.setProperty("w", h.w);
+                if (h.a >= 0)
+                    c.setProperty("a", h.a);
+                if (h.uv >= 0)
+                    c.setProperty("uv", h.uv);
+                look.setProperty(uint(k), c);
+            }
+            it = known.insert(key, look);
+        }
+        m_cellObjects[i].setProperty("look", it.value());
     }
 }
 
@@ -4059,6 +4165,10 @@ EffectInstance::parseIntents(const QJSValue &intents,
         // white too -- at full under the hue, and a rainbow came out white.
         const bool carriesColour = !iv(IntentKey::R).isUndefined() || !iv(IntentKey::G).isUndefined()
                                 || !iv(IntentKey::B).isUndefined() || !iv(IntentKey::W).isUndefined();
+        /* A script that plays the look's palettes says what colour the head
+           is, black too (a Black step is dark, a white-LED one is no red):
+           never "nothing, leave the head to the look". */
+        const bool saysBlack = m_script.playsPalettes();
         float ownColourMul = 1.0f;
         if (!dimVal.isUndefined())
         {
@@ -4182,7 +4292,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
         // Only while it's on: an effect whose look has stopped (envelope 0)
         // must not hold its heads black over whatever plays there next.
         const bool ownsColour = carriesColour && envelope > 0.0f
-            && (iv(IntentKey::R).toInt() > 0 || iv(IntentKey::G).toInt() > 0 || iv(IntentKey::B).toInt() > 0 || iv(IntentKey::W).toInt() > 0);
+            && (saysBlack || iv(IntentKey::R).toInt() > 0 || iv(IntentKey::G).toInt() > 0 || iv(IntentKey::B).toInt() > 0 || iv(IntentKey::W).toInt() > 0);
         auto writeEmitter = [&](QLCChannel::PrimaryColour colour, uchar dmxValRaw) -> bool {
             // Scale colour output by the scene's actuation envelope (so the effect
             // ramps in/holds with the scene) and by the look's master Dimmer.
@@ -4301,7 +4411,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
             const int tR = qBound(0, iv(IntentKey::R).toInt(), 255);
             const int tG = qBound(0, iv(IntentKey::G).toInt(), 255);
             const int tB = qBound(0, iv(IntentKey::B).toInt(), 255);
-            const bool lit = (tR | tG | tB) != 0 && envelope > 0.0f;
+            const bool lit = (saysBlack || (tR | tG | tB) != 0) && envelope > 0.0f;
             for (quint32 c : headChannels)
             {
                 const QLCChannel *ch = mode->channel(c);

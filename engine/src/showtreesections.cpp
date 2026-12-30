@@ -999,11 +999,13 @@ quint32 ShowTreeController::addSection(quint32 listId, const QString &name, quin
         {
             Cue c;
             c.id = cueId;
+            c.newSong = true;           // the first cue added is this one
             if (scheme == Numbering::Manual)
                 c.number = numberForInsert(*l, int(l->cues.count()) - 1, takenNumbers(ps, *l));
             else if (!nextSection(*l, scheme, &h.key, &c.number) || c.number.isEmpty())
                 return false;
             l->cues << c;
+            takeFadesBefore(*l, int(l->cues.count()) - 1);
         }
         if (scheme == Numbering::Manual)
         {
@@ -1031,6 +1033,95 @@ quint32 ShowTreeController::addSection(quint32 listId, const QString &name, quin
         return true;
     });
     return ok ? cueId : invalidId();
+}
+
+/** Nothing was put in @a c, or set on it, since + Section made it. Its fades
+ *  may be those of @a before, the cue in front of it. */
+static bool asMadeForItsSong(const Cue &c, const Cue *before)
+{
+    const Cue plain;
+    const bool fades = (c.fadeIn == plain.fadeIn && c.fadeOut == plain.fadeOut && c.fadeShape == plain.fadeShape)
+                       || (before != nullptr && c.fadeIn == before->fadeIn && c.fadeOut == before->fadeOut
+                           && c.fadeShape == before->fadeShape);
+    return c.newSong && fades && c.name.isEmpty() && c.note.isEmpty() && c.mode == plain.mode && c.hold == plain.hold
+           && c.looks.isEmpty() && c.layers.isEmpty() && c.includes.isEmpty() && c.reusable == plain.reusable
+           && !c.mixOverlap && !c.skip && !c.fast && c.link == plain.link && c.colour.isEmpty() && !c.noMoveInBlack
+           && !c.spotterResume && c.burstLimit == plain.burstLimit && !c.focusCall && c.timecode == plain.timecode
+           && !c.tcFromSection && !c.tcAnchor && c.calledAt == plain.calledAt
+           && c.timelineAction == plain.timelineAction && !c.needsWork && c.blocking == plain.blocking
+           && c.calls.isEmpty();
+}
+
+quint32 ShowTreeController::emptySongCue(quint32 listId, int afterIndex) const
+{
+    quint32 prod = invalidId();
+    const CueList *l = cueList(listId, &prod);
+    if (l == nullptr || afterIndex < 0 || afterIndex >= l->cues.count())
+        return invalidId();
+    const Cue &c = l->cues.at(afterIndex);
+    Section song;
+    if (!asMadeForItsSong(c, afterIndex > 0 ? &l->cues.at(afterIndex - 1) : nullptr)
+        || !sectionOfCue(c.id, &song) || song.first != song.last)
+        return invalidId();
+    // Something on it: a sub-cue, a hit, a note, a place on the script.
+    if (subCueList(c.id) != invalidId() || !hitsAt(HitScope::Cue, c.id).isEmpty())
+        return invalidId();
+    for (const Note &n : m_notes)
+        if (n.cue == c.id || (n.kind == NoteKind::Cue && n.target == c.id))
+            return invalidId();
+    const Production *p = production(prod);
+    const CallingScript *script = p == nullptr ? nullptr : p->scriptOf(listId);
+    if (script != nullptr && script->anchor(c.id) != nullptr)
+        return invalidId();
+    return c.id;
+}
+
+quint32 ShowTreeController::emptySongCue(quint32 listId, const QString &number) const
+{
+    const CueList *l = cueList(listId);
+    if (l == nullptr)
+        return invalidId();
+    const Numbering scheme = listNumbering(listId);
+    int before = -1;                    // the cue it would come after
+    for (int i = 0; i < l->cues.count() && compareCueNumbers(cueNumberAt(*l, i), number) < 0; ++i)
+        before = i;
+    for (const Section &s : sections(listId))
+        if (scheme == Numbering::Manual ? before == s.last : s.key == sectionKey(scheme, number))
+            return emptySongCue(listId, s.first);
+    return invalidId();
+}
+
+bool ShowTreeController::removeSong(quint32 listId, const Section &section)
+{
+    return edit(tr("Delete song"), [&](QList<Production> &ps) {
+        Production *p = productionOfList(ps, listId);
+        CueList *l = p == nullptr ? nullptr : p->list(listId);
+        const int first = l == nullptr ? -1 : l->indexOf(section.headCue);
+        const int last = first + section.last - section.first;
+        if (first < 0 || last < first || last >= l->cues.count())
+            return false;
+        QList<quint32> gone;
+        for (int i = first; i <= last; ++i)
+            gone << l->cues.at(i).id;
+        l->cues.remove(first, last - first + 1);
+        for (Cue &c : l->cues)
+            for (quint32 id : gone)
+                c.includes.removeAll(id);
+        if (gone.contains(l->baseCue))
+            l->baseCue = invalidId();
+        // Its name, note, start and place in the running order -- unless the
+        // same song has more cues further on (a list out of number order).
+        bool more = false;
+        for (const Section &s : sectionsOf(*l, p->numbering))
+            more = more || sectionId(s) == sectionId(section);
+        for (int i = int(l->sections.count()) - 1; !more && i >= 0; --i)
+            if (section.key.isEmpty() ? l->sections.at(i).cue == section.headCue : l->sections.at(i).key == section.key)
+                l->sections.removeAt(i);
+        for (int i = int(p->runningOrder.count()) - 1; !more && i >= 0; --i)
+            if (p->runningOrder.at(i).id == sectionId(section))
+                p->runningOrder.removeAt(i);
+        return true;
+    });
 }
 
 bool ShowTreeController::removeSection(quint32 listId, quint32 headCue)

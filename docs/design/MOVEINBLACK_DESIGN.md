@@ -58,7 +58,9 @@ Per evaluation:
 1. `cue = CueLookahead::upcoming(horizon).first()`. If `cue.fireInMs < darkGapMs`
    → **skip** (no time to move in black; it would sweep anyway).
 2. Compute the **next cue's per-fixture output offline** (§3 below): for each
-   fixture, its would-be master-intensity + non-intensity channel values.
+   fixture, its would-be master-intensity + non-intensity channel values, aimed
+   where that cue's blocking has its targets (`MarkPlanner::cueOutput()`,
+   [BLOCKING.md](BLOCKING.md#the-follow-spot-stick)), not the cue playing's.
 3. For each **aimable** fixture (has Pan/Tilt — fixed heads never mark):
    - **dark now?** live master intensity ≈ 0 (`Universe::preGMValue`).
    - **lit next?** next-cue master intensity > 0.

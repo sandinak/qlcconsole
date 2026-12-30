@@ -132,6 +132,7 @@ public:
     bool playsItself() const override { return true; }
     void startOwnPreview() override;
     void stopOwnPreview() override;
+    void showOnScreens() override;
     bool replayOwnPreview(bool layerOnly, QString *why) override;
     QString ownPreviewText() const override;
     bool ownPreviewHeld() const override;

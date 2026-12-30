@@ -94,6 +94,9 @@ public:
     static void setPinAsker(const std::function<bool(QWidget *, const QString &why)> &asker);
     /** The file Export… / Import… use (a test's, instead of the file dialog). */
     static void setFileAsker(const std::function<QString(QWidget *, bool save)> &asker);
+    /** Import…'s question: whether @p lines (DeskRecord::importReplaces())
+     *  may go (a test's answer instead of the box). */
+    static void setReplaceAsker(const std::function<bool(QWidget *, const QStringList &lines)> &asker);
 
 public slots:
     void refresh();
@@ -115,6 +118,8 @@ private:
     bool canUndoClear(DeskRecord::Role role) const;
     void slotExport();
     void slotImport();
+    /** Import…: what goes from this computer is named first, and asked. */
+    bool askToReplace(const QStringList &lines);
     void refreshJobs();
 
 private:

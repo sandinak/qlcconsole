@@ -421,6 +421,7 @@ private:
     struct OutputLegCells
     {
         QString out, ip, uni, uniDefault, mode, tip, key, plugin;
+        QString names;              //!< the node's and the interface's, for the search
         QString id;                 //!< ConnectionEditor::legIdentity()
         QStringList trouble, warnings;
         int pick = 0;               //!< ConnectionEditor::LegPick
@@ -443,7 +444,8 @@ private:
 
     /** The search above the list, as Fixtures has: a row shows while it,
      *  a row above it or a row under it has the words in a column on
-     *  screen (or in what Target and P say on hover). */
+     *  screen (not Carries, which counts), or is the node, interface or
+     *  protocol of that name. */
     class QLineEdit *m_search = nullptr;
     /** Whether the list on screen is a searched one: its open branches
      *  are the search's, not to be kept by the next rebuild. */

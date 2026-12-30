@@ -29,6 +29,7 @@
 #include "showtreecontroller.h"
 #include "showtreecommand.h"
 #include "commandclicks.h"
+#include "commandterminal.h"
 #include "showtreeview.h"
 #include "stagetarget.h"
 #include "function.h"
@@ -127,7 +128,7 @@ void ShowTreeView::setupCommandClicks()
     connect(m_tree, &QTreeWidget::itemSelectionChanged, m_clicks, &CommandClicks::refresh);
     connect(m_clicks, &CommandClicks::typed, this, [this]() {
         clearCommandError();
-        m_commandMsg->clear();
+        m_terminal->settle();
     });
     connect(m_clicks, &CommandClicks::refused, this, [this](const QString &why) {
         ShowTreeCommand::Result r;

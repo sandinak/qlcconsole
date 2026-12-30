@@ -112,6 +112,7 @@ add_library(${module_name} SHARED
     showcontrol.cpp showcontrol.h
     showtreecommand.cpp showtreecommand.h
     showtreecommandcopy.cpp
+    showtreecommandsongs.cpp
     showtreecommandput.cpp
     showtreecommandcues.cpp
     showtreecompletion.cpp
@@ -192,6 +193,7 @@ add_library(${module_name} SHARED
     outputpatch.cpp outputpatch.h
     patchplanner.cpp patchplanner.h
     structureduplicate.cpp structureduplicate.h
+    deletedrig.cpp deletedrig.h
     qlccapability.cpp qlccapability.h
     qlcchannel.cpp qlcchannel.h
     qlcclipboard.cpp qlcclipboard.h

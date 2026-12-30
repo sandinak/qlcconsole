@@ -39,6 +39,16 @@ KeyboardFrame::KeyboardFrame(QWidget *inside, QWidget *parent)
     follow(QApplication::focusWidget());
 }
 
+void KeyboardFrame::setOutlining(bool on)
+{
+    if (on == m_outlining)
+        return;
+    m_outlining = on;
+    const int width = on ? kWidth : 0;
+    layout()->setContentsMargins(width, width, width, width);
+    update();
+}
+
 QColor KeyboardFrame::colour() const
 {
     const QColor page = palette().color(QPalette::Window), ink = palette().color(QPalette::WindowText);
@@ -65,7 +75,7 @@ void KeyboardFrame::follow(QWidget *focus)
 
 void KeyboardFrame::paintEvent(QPaintEvent *)
 {
-    if (!m_has)
+    if (!m_has || !m_outlining)
         return;
     QPainter p(this);
     p.setPen(QPen(colour(), kWidth, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));

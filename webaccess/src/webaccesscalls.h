@@ -56,12 +56,15 @@ public:
 
     /** What changes as the show runs: {api, mode, beat, calls:true, list
      *  (only when the production has several), song, on {id, num, name,
-     *  did:[{who, say, move}]}, held (a deleted cue is on), moves:[{who,
+     *  did:[{who, say, move}], sub {num, name, rows} (what Sub GO plays
+     *  next)}, held (a deleted cue is on), moves:[{who,
      *  say, cue}] (asked for in an earlier cue, not said done), next {id,
      *  num, name, note, auto, rows:[{who, say, st, word}]}, wait, later:[
      *  {id, num, name, note, song, auto, line}]}; or {.., none: why} with no
      *  cue list. move: 0 no move by hand, 1 not said done, 2 done. st:
-     *  "ok", "wait", "none" (nobody to answer), "bad". */
+     *  "ok" (a station stands by), "armed" (a spotter has cleared it),
+     *  "wait", "later" (nothing to do before this GO), "none" (nobody to
+     *  answer), "safe" (locked out), "bad". */
     QJsonObject state() const;
 
     /** What does not: {script {title, lines:[[text, heading, [[cue id, go,
@@ -91,9 +94,16 @@ private:
      *  changes (state() is asked for four times a second, and a cue's
      *  levels are not cheap to work out) */
     QList<quint32> hazardsIn(quint32 cueId) const;
-    QList<Watch> watchesOf(quint32 cueId) const;
+    /** The hazards sub-cue @p index of @p subs sets above off that were not
+     *  on before it: in the sub-cue before, or the cue itself */
+    QList<quint32> subFires(const ShowTree::CueList &subs, int index) const;
+    QList<Watch> watchesOf(const QList<quint32> &hazards) const;
     QString hazardNames(const QList<quint32> &ids) const;
-    QJsonObject hazardRow(const Watch &watch) const;
+    /** Their names, "in 4.S2" after them when sub-cue @p sub fires them */
+    QString hazardsSaid(const QList<quint32> &ids, const QString &sub) const;
+    /** @p sub: the number of the sub-cue that fires them, when it is a
+     *  sub-cue still to come of the cue the row is under */
+    QJsonObject hazardRow(const Watch &watch, const QString &sub = QString()) const;
     /** "House: House to half · Lasers: SL spotter" */
     QString callsLine(quint32 cueId, const QList<ShowTree::CrewCall> &calls) const;
     /** Who clears which hazard now, in one text: another mode or an edited

@@ -1087,6 +1087,15 @@ void TreeCueStack::startOwnPreview()
     stopSolo();
 }
 
+void TreeCueStack::showOnScreens()
+{
+    // As a cue picked on the tree's own page with Screens only.
+    if (m_playing || (st() != nullptr && st()->previewedCue() == m_cue))
+        stopOwnPreview();
+    if (st() != nullptr)
+        st()->markEdited(m_cue);
+}
+
 bool TreeCueStack::replayOwnPreview(bool layerOnly, QString *why)
 {
     if (st() == nullptr)

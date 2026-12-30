@@ -277,6 +277,9 @@ private slots:
     /* By a column on screen only, U by number; the search reads what is on
        screen, a protocol by its name and a node by its own. */
     void byUniverseSortsAndSearchesTheColumnsOnScreen();
+    /* A search is for a name or an address: not Carries' counts, nor the
+       "port 1" and "universe 0:0:0" of what Target says on hover. */
+    void searchReadsNamesNotCounts();
     void byUniverseSortKeepsThePickAndHoldsThroughARebuild();
 
 private:

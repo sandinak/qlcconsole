@@ -34,6 +34,7 @@ add_library(${module_name}
     settingspage.cpp settingspage.h settingssidebar.cpp settingssidebar.h
     appsignals.cpp
     recoverycopy.cpp recoverycopy.h
+    earliersaves.cpp earliersaves.h
     signalwatcher.cpp signalwatcher.h
     controllertestpanel.cpp controllertestpanel.h
     mappingcheck.cpp mappingcheck.h
@@ -90,6 +91,7 @@ add_library(${module_name}
     fixtureconsole.cpp fixtureconsole.h
     fixturecreator.cpp fixturecreator.h
     groupundo.cpp groupundo.h
+    rigdelete.cpp rigdelete.h
     firststeps.cpp firststeps.h
     fixturegroupeditor.cpp fixturegroupeditor.h fixturegroupeditor.ui
     fixturemanager.cpp fixturemanager.h
@@ -128,6 +130,7 @@ add_library(${module_name}
     inputprofileeditor.cpp inputprofileeditor.h inputprofileeditor.ui
     inputselectionwidget.cpp inputselectionwidget.h inputselectionwidget.ui
     keyboardframe.cpp keyboardframe.h
+    underpanes.cpp underpanes.h
     knobwidget.cpp knobwidget.h
     livecapturedialog.cpp livecapturedialog.h
     timecodecalibrationdialog.cpp timecodecalibrationdialog.h
@@ -311,6 +314,7 @@ add_library(${module_name}
     commandmessage.cpp commandmessage.h
     commandprompt.cpp commandprompt.h
     commandpaste.cpp
+    commandterminal.cpp commandterminal.h
     workbenchcommand.cpp workbenchcommand.h
     splitterhandles.cpp splitterhandles.h
     workbench.cpp workbench.h workbenchencoders.cpp
@@ -324,7 +328,7 @@ add_library(${module_name}
     blockingview.cpp blockingview.h
     refinepanel.cpp refinepanel.h
     operatorvoice.cpp operatorvoice.h
-    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreelink.cpp showtreelibraryfold.cpp foldstrip.cpp foldstrip.h showtreeclicks.cpp showtreecuepage.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp showtreetargetmoves.cpp treecuestack.cpp treecuestack.h
+    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreelink.cpp showtreelibraryfold.cpp foldstrip.cpp foldstrip.h showtreeclicks.cpp showtreecuepage.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp showtreeterminal.cpp showtreetargetmoves.cpp treecuestack.cpp treecuestack.h
     shownotespane.cpp shownotespane.h shownoteslist.cpp shownoteslist.h
     importsheet.cpp importsheet.h
     showconverter.cpp showconverter.h

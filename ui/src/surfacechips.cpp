@@ -604,8 +604,14 @@ void SurfaceChips::rebuild()
                 if (b.quiet && twin)
                     break;
                 if (b.missing)
+                {
                     b.problems << tr("not connected (universe %1, set up as %2): plug it in, or remove it from this show.")
                                   .arg(u + 1).arg(SurfaceLayout::boardName(op.profile));
+                    // XT-27: its own USB doesn't come back after a cable replug, only with its power.
+                    if (b.layoutName.contains(QLatin1String("X-Touch")))
+                        b.problems.last() += QLatin1Char(' ')
+                            + tr("Plugged in and still not here? Switch it off and on: an X-Touch only comes back that way.");
+                }
                 m_boards << b;
                 break;
             }

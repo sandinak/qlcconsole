@@ -118,8 +118,8 @@ tablet and setting up users.
   for what QLC+ 4 itself reads from it.
 - **Beside the show** live its pictures (truss socks and tower faces, in
   **images**), its venues (*Show*.venues.xml) and, while there are unsaved
-  changes, its recovery copy. **Save As** to another folder copies the
-  pictures there with the new show.
+  changes, its recovery copy; and the folder **Earlier Saves** (below).
+  **Save As** to another folder copies the pictures there with the new show.
 - **Autosave** writes a recovery copy every 5 minutes while there are
   unsaved changes (**Settings ▸ qlcconsole ▸ Autosave**: on or off, 1 to 60
   minutes); the footer reads **● Unsaved changes**, then **Autosaved** and
@@ -142,9 +142,36 @@ tablet and setting up users.
 - **If a recovery copy can't be written** (a full disk, a folder you can't
   write to), the footer turns to **⚠ Autosave failed**; hover it for why,
   and save the show.
+- **The last 10 saves are kept, and one a day before that.** Each time you save, the save it replaces
+  goes into the folder **Earlier Saves** beside the show, named by when it was
+  saved (*Show* 2027-01-09 21.14.05-0500.qlcc). **File ▸ Earlier Saves** lists
+  them, newest first, each with its number of cues; the last save is on top and
+  a tick marks the one that is open. Choosing one opens it as the show, and
+  nothing is replaced yet: look at it, or at the next one, and **Save** when it
+  is the one you want. The save it replaces is kept as well, so you can always
+  go back. **Back to the Last Save** in the line above the tabs drops it again.
+
+  - It is the show's own file that is kept, not its venues file or its
+    pictures.
+  - Ten quick saves don't push out yesterday's: the last save of each day
+    stays too, for the last 14 days you saved on, under a line in the list.
+    To keep one for good, rename it in its folder, or open it and **Save
+    As…**.
+  - In a synced folder the list has the saves of every computer.
+  - The folder's files are ordinary shows. **File ▸ Open** on one opens it as
+    the show it belongs to, also when the show itself was deleted.
+  - Not in Operate, as **Open** and **Open Recent** aren't: go to Design first.
+- **A show that can't be read** offers the save before it: **Open That Save**
+  opens it as the show, and the unreadable file stays until you save.
+- **What you're still typing is saved too.** **Save**, **Save As…**, **New**,
+  **Open** and quitting take the text in the field you're in as if you had
+  left it, and you can go on typing. The recovery copy takes a note you're
+  still typing; a name or a number goes in when you press Return or leave
+  the field.
 - **A save that can't finish never spoils the show.** The new file is
-  written beside the old one first; if it can't be written whole, the old
-  one stays as it was and the error names the file. Make room or Save As
+  written beside the old one first and takes its place in one step; if it
+  can't be written whole, the old one stays as it was and the error names
+  the file. Make room or Save As
   somewhere else.
 - **Two computers, one synced folder.** If another computer saved the show
   while it was open here, **Save** asks instead of writing over it.
@@ -244,7 +271,8 @@ they open to read. Which button plays which hit is in **Control Surfaces**
 ([Hit buttons](show-control.md#hit-buttons)).
 
 The File menu is in four groups: opening a show (**New**, **New from
-Template**, **Open**, **Open Recent**, **Import**); saving it (**Save**,
+Template**, **Open**, **Open Recent**, **Earlier Saves**, **Import**); saving
+it (**Save**,
 **Save As…**, **Collect for Transfer…**); this show's own (**Show
 Settings…** and **Upgrade This Show…** while the
 show has something to upgrade); then **Settings** and **Quit** (in the
@@ -374,7 +402,8 @@ Operate**, or **-p**).
 | Going back to the other mode | — | Asks *Go back to Design?*, or for the show's PIN where that is ticked |
 
 The Grand Master, the emergency stop and the footer's **Stop** work in
-both. Going back to Design always asks first (0.7): with nothing running,
+both. Going back to Design always asks first (0.7), from the button or its
+**▾**: with nothing running,
 *Go back to Design?* (**Go to Design**, or **Stay in Operate**, the default
 for Return and Esc); while cues run, **Stop the Show and Edit** stops them
 all and **Keep Running** stays. A show set to ask for its PIN there asks
@@ -402,7 +431,8 @@ colour of its own.
   double-click on a Run tab cue goes to it.
 - **No PIN** to leave it, and **Before the House Opens** is not offered
   going in (it is still offered going on to Operate). Going to Design
-  while cues run asks first, as from Operate.
+  while cues run asks first, as from Operate; with nothing running it just
+  goes. Going on to Operate turns Blind and Edit Live off.
 - **N** on the Run tab writes a note on the cue that is live, for the
   Show Tree's notes. Afterwards **All Notes…** offers **This rehearsal**
   (and picks it the first time): the notes written while Rehearsal mode
@@ -926,7 +956,9 @@ Steps, towers and booms usually come in sets that should all be the same:
   takes the last one back.
 - **Stop All** (⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux)), or its menu's **Fade and stop** (hold the button),
   is the panic button. The lights go dark at once, whatever fade out their
-  looks have; **Fade and stop** is the soft version. It stops everything and
+  looks have; **Fade and stop** is the soft version: every light fades from
+  where it is, one an effect or a hit holds too, over the time you pick,
+  whatever fade out its cue has. It stops everything and
   puts every fixture at rest: fog and haze off, gobos, prisms and WLED effects out, each channel
   at its default; a mover's pan and tilt stay where they are (a Show-only
   mover's too, through the whole fade). After **Fade and stop** that

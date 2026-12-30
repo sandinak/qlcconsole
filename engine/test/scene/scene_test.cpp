@@ -1780,4 +1780,91 @@ void Scene_Test::aLookWaitsThenFadesOnItsCurve()
     QCOMPARE(back.paletteFade(dim->id()).shape, int(FadeShape::SCurve));
 }
 
+/* The review of 0.7 (2026-12-29), on the owner's show: "DS3f colour #a4b727
+   dimmer 50 fade 2" stayed lit after its cue, after STOP, for good. The bars
+   have no dimmer channel, so the Dimmer look's own fade drives nothing there,
+   and with no fade out for the rest the fader was told to fade out in no time
+   -- which it took for "carry on". */
+void Scene_Test::aSceneAlwaysLetsGo_data()
+{
+    QTest::addColumn<int>("colourOutMs");           // the colour look's own fade out; -1: the scene's
+    QTest::addColumn<int>("dimmerOutMs");
+    QTest::addColumn<int>("sceneOutMs");
+    QTest::addColumn<int>("delayMs");               // the dimmer look's
+    QTest::addColumn<bool>("paused");               // paused, then stopped
+    QTest::addColumn<int>("outMs");                 // out by then
+
+    QTest::newRow("no fade of its own") << -1 << -1 << 0 << 0 << false << 0;
+    QTest::newRow("a dimmer with its own fade") << -1 << 400 << 0 << 0 << false << 0;
+    QTest::newRow("a dimmer with its own delay") << -1 << -1 << 0 << 200 << false << 0;
+    QTest::newRow("the cue fades") << -1 << 400 << 200 << 0 << false << 200;
+    QTest::newRow("a colour with its own fade") << 200 << -1 << 0 << 0 << false << 200;
+    QTest::newRow("a colour with its own fade, paused") << 200 << -1 << 0 << 0 << true << 200;
+}
+
+void Scene_Test::aSceneAlwaysLetsGo()
+{
+    QFETCH(int, colourOutMs);
+    QFETCH(int, dimmerOutMs);
+    QFETCH(int, sceneOutMs);
+    QFETCH(int, delayMs);
+    QFETCH(bool, paused);
+    QFETCH(int, outMs);
+
+    Doc *doc = new Doc(this);
+    MasterTimer timer(doc);
+    Fixture *bar = new Fixture(doc);                // red, green, blue: no dimmer
+    QLCFixtureDef *def = bar->genericRGBPanelDef(1, Fixture::RGB, false);
+    bar->setFixtureDefinition(def, bar->genericRGBPanelMode(def, Fixture::RGB, false, 100, 100));
+    bar->setUniverse(0);
+    bar->setAddress(0);
+    QVERIFY(doc->addFixture(bar));
+    QLCPalette *colour = new QLCPalette(QLCPalette::Color, doc);
+    colour->setValue(QStringLiteral("#c8c8c8"));
+    QVERIFY(doc->addPalette(colour));
+    QLCPalette *dimmer = new QLCPalette(QLCPalette::Dimmer, doc);
+    dimmer->setValue(255);
+    QVERIFY(doc->addPalette(dimmer));
+
+    Scene *look = new Scene(doc);
+    look->addFixture(bar->id());
+    look->addPalette(colour->id());
+    look->addPalette(dimmer->id());
+    look->setPaletteFade(colour->id(), colourOutMs < 0 ? -1 : 0, colourOutMs);
+    Scene::PaletteFade own;
+    own.fadeOutMs = dimmerOutMs;
+    own.fadeInMs = dimmerOutMs;
+    own.delayMs = uint(delayMs);
+    look->setPaletteFade(dimmer->id(), own);
+    look->setFadeOutSpeed(uint(sceneOutMs));
+    doc->addFunction(look);
+
+    auto run = [&](int ms) {
+        int level = -1;
+        for (int i = 0; i < ms / int(MasterTimer::tick()); ++i)
+        {
+            timer.timerTick();
+            QList<Universe *> ua = doc->inputOutputMap()->claimUniverses();
+            ua[0]->processFaders();
+            level = uchar(ua[0]->preGMValues()[0]);
+            doc->inputOutputMap()->releaseUniverses(false);
+        }
+        return level;
+    };
+    look->start(&timer, FunctionParent::master());
+    QCOMPARE(run(600), 200);
+    if (paused)
+    {
+        look->setPause(true);
+        QCOMPARE(run(60), 200);
+    }
+    look->stop(FunctionParent::master());
+    if (outMs > 100)
+    {
+        const int half = run(outMs / 2);
+        QVERIFY2(half > 20 && half < 180, qPrintable(QString("halfway: %1").arg(half)));
+    }
+    QCOMPARE(run(outMs / 2 + 60), 0);
+}
+
 QTEST_APPLESS_MAIN(Scene_Test)

@@ -358,6 +358,56 @@ bool ShowTreeController::noteTargetExists(const Note &n) const
     return false;
 }
 
+/** The cue each layer is in. */
+static QHash<quint32, quint32> cuesOfLayers(const QList<Production> &ps)
+{
+    QHash<quint32, quint32> out;
+    for (const Production &p : ps)
+        for (const CueList &l : p.lists)
+            for (const Cue &c : l.cues)
+                for (const Layer &layer : c.layers)
+                    out.insert(layer.id, c.id);
+    return out;
+}
+
+bool ShowTreeController::followLayerNotes(const QList<Production> &work)
+{
+    if (std::none_of(m_notes.cbegin(), m_notes.cend(), [](const Note &n) { return n.kind == NoteKind::Layer; }))
+        return false;
+    const QHash<quint32, quint32> cueOf = cuesOfLayers(work);
+    bool any = false;
+    for (Note &n : m_notes)
+    {
+        if (n.kind != NoteKind::Layer)
+            continue;
+        quint32 layer = n.target;
+        for (int i = 0; i < 8 && !cueOf.contains(layer) && m_layerNotesTo.contains(layer); ++i)
+            layer = m_layerNotesTo.value(layer);
+        if (!cueOf.contains(layer) || (layer == n.target && cueOf.value(layer) == n.cue))
+            continue;
+        n.target = layer;
+        n.cue = cueOf.value(layer);
+        any = true;
+    }
+    return any;
+}
+
+void ShowTreeController::moveLayerNotes(const QHash<quint32, quint32> &to)
+{
+    editNotes(tr("Move notes"), [&](QList<Note> &notes, QList<Production> &ps) {
+        const QHash<quint32, quint32> cueOf = cuesOfLayers(ps);
+        bool any = false;
+        for (Note &n : notes)
+            if (n.kind == NoteKind::Layer && cueOf.contains(to.value(n.target, invalidId())))
+            {
+                n.target = to.value(n.target);
+                n.cue = cueOf.value(n.target);
+                any = true;
+            }
+        return any;
+    });
+}
+
 QString ShowTreeController::noteTargetLabel(const Note &n) const
 {
     auto cueText = [this](quint32 cueId) {

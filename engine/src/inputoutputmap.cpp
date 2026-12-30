@@ -1155,6 +1155,11 @@ QList<InputOutputMap::DanglingPatch> InputOutputMap::danglingOutputPatches() con
     return problems;
 }
 
+QLCIOPlugin *InputOutputMap::pluginNamed(const QString &name) const
+{
+    return m_doc->ioPluginCache()->plugin(name);
+}
+
 int InputOutputMap::resolveSavedLine(QLCIOPlugin *plugin, bool output, const QString &uid,
                                      const QString &network, const QString &target,
                                      quint32 savedLine) const

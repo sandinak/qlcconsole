@@ -71,14 +71,20 @@ ul{list-style:none;margin:0;padding:0}
 #next .k{color:var(--warn);font-size:14px}
 #nname{font-size:32px}
 #note{font-size:18px;margin:6px 0 0;color:#ffe7b0;overflow-wrap:anywhere}#note:empty{display:none}
-#rows{margin-top:10px}#rows:empty{display:none}
-#rows li{display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:center;border-top:1px solid #584715;padding:9px 0}
-#rows .t{font-size:20px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
-#rows .s{font-size:15px;color:#d8c48f}
-#rows .w{grid-row:1/3;grid-column:2;font-size:15px;font-weight:800;padding:7px 11px;border-radius:10px;border:2px solid transparent;white-space:nowrap;text-align:center}
+#subn{margin:6px 0 0;font-weight:700;color:#a9d8b8;overflow-wrap:anywhere}#subn:empty{display:none}
+.rows{margin-top:10px}.rows:empty{display:none}
+.rows li{display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:center;border-top:1px solid #584715;padding:9px 0}
+.rows .t{font-size:20px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.rows .s{font-size:15px;color:#d8c48f}
+#subrows{margin-top:4px}#subrows li{border-color:#28563a}#subrows .s{color:#a9d8b8}
+.rows .w{grid-row:1/3;grid-column:2;font-size:15px;font-weight:800;padding:7px 11px;border-radius:10px;border:2px solid transparent;white-space:nowrap;text-align:center}
+/* Green, filled: a station stands by. A hazard's colours are the console's
+   and its spotter's phone's: armed is yellow, green only where it can't fire. */
 .w.ok{background:#23803f;color:#fff}
+.w.armed{background:#ffd600;color:#101214}
+.w.safe{border-color:#6fd08a!important;color:#6fd08a}
 .w.wait{border-color:var(--warn)!important;color:#ffd675}
-.w.none{border:2px dashed #7c7254!important;color:#d8cfae}
+.w.none,.w.later{border:2px dashed #7c7254!important;color:#d8cfae}
 .w.bad{background:#5a1710;border-color:var(--red)!important;color:#ffd9d3}
 #nothing{margin:10px 0 4px;color:#d8c48f}#nothing:empty{display:none}
 #coming .k{margin-bottom:6px}
@@ -146,8 +152,8 @@ ul{list-style:none;margin:0;padding:0}
 <div id="left"><div id="tabs"><button id="tscript" type="button">Script</button><button id="tlist" type="button">All cues</button></div>
 <div id="pane" tabindex="0" aria-label="The calling script, or every cue"></div><button id="tonow" type="button">Back to now</button></div>
 <div id="cues">
-<section id="on"><div class="k"><span>On stage <span id="osong"></span></span><span class="p" id="age"></span></div><h2 id="oname"></h2><ul id="did"></ul></section>
-<section id="next"><div class="k"><span id="nk">Next</span><span class="p" id="wait"></span></div><h1 id="nname"></h1><p id="note"></p><ul id="rows"></ul><p id="nothing"></p></section>
+<section id="on"><div class="k"><span>On stage <span id="osong"></span></span><span class="p" id="age"></span></div><h2 id="oname"></h2><ul id="did"></ul><p id="subn"></p><ul id="subrows" class="rows"></ul></section>
+<section id="next"><div class="k"><span id="nk">Next</span><span class="p" id="wait"></span></div><h1 id="nname"></h1><p id="note"></p><ul id="rows" class="rows"></ul><p id="nothing"></p></section>
 <section id="coming"><div class="k"><span>Coming up</span></div><ul id="up"></ul></section>
 </div></div>
 <div id="lock"><p>Give the crew PIN to see the calls. (If the console has none set, it must set one first: Settings, Crew &amp; Phones.)</p>
@@ -172,6 +178,9 @@ function title(h,c,other){clear(h);h.textContent='';if(!c){h.textContent=other;r
  if(c.num)h.appendChild(el('i','',c.num));h.appendChild(el('span','',c.name||''))}
 /* ---- What is on, next and coming ---- */
 function cueLine(c){return c.line?el('span','c',c.line):c.note?el('span','c nt',c.note):null}
+function fill(id,rows){var r=$(id);clear(r);
+ rows.forEach(function(c){var l=el('li');l.appendChild(el('span','t',c.say));l.appendChild(el('span','w '+c.st,c.word));
+  l.appendChild(el('span','s',c.who));r.appendChild(l)})}
 function draw(){
  $('lock').className=st.locked?'show':'';
  if(st.locked){label();return}
@@ -188,9 +197,10 @@ function draw(){
  $('wait').textContent=nx&&st.wait||'';
  title($('nname'),nx,st.none?'No cue list':'End of the list');
  $('note').textContent=nx&&nx.note||'';
- var r=$('rows'),rows=nx&&nx.rows||[];clear(r);
- rows.forEach(function(c){var l=el('li');l.appendChild(el('span','t',c.say));l.appendChild(el('span','w '+c.st,c.word));
-  l.appendChild(el('span','s',c.who));r.appendChild(l)});
+ var rows=nx&&nx.rows||[],sub=on&&on.sub;
+ fill('rows',rows);
+ $('subn').textContent=sub?'Sub GO next: '+sub.num+' '+(sub.name||''):'';
+ fill('subrows',sub&&sub.rows||[]);
  $('nothing').textContent=st.none?st.none:!nx||rows.length?'':nx.auto?'Nothing to call: it follows on by itself.':'No crew calls. Lights only.';
  var u=$('up'),song=nx&&nx.song;clear(u);
  (st.later||[]).forEach(function(c){

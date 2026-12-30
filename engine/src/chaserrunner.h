@@ -59,6 +59,7 @@ typedef struct
     int m_intensityOverrideId;          //! An ID to control the step intensity
     int m_pIntensityOverrideId;         //! An ID to control the step parent intensity
     bool m_subCues;                     //! Its function is a chase held as sub-cues (Sub GO)
+    bool m_heldAtEnd;                   //! The last cue, its time run out: up until GO (Chaser::holdsAtEnd())
 } ChaserRunnerStep;
 
 /** A loop the step playing is in (ChaserStep::linkTimes): steps @a first to
@@ -131,8 +132,9 @@ public:
     void setStartStamp(quint32 stamp) { m_stepStamp = stamp; }
 
     /** Effective duration (ms) of the currently running step (speed-mode aware).
-     *  0 = holds until a manual GO. */
-    uint currentStepDuration() const { return stepDuration(currentStepIndex()); }
+     *  0 = holds until a manual GO; infiniteSpeed(), too, for the last cue
+     *  held on past its time (Chaser::holdsAtEnd()). */
+    uint currentStepDuration() const;
 
     /**
      * External-clock mode. When enabled the runner NEVER advances a step on its

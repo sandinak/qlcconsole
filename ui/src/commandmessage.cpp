@@ -17,6 +17,9 @@
   limitations under the License.
 */
 
+#include <QPainter>
+#include <QEvent>
+
 #include "commandmessage.h"
 
 CommandMessage::CommandMessage(QWidget *parent)
@@ -40,4 +43,64 @@ QSize CommandMessage::minimumSizeHint() const
 int CommandMessage::heightForWidth(int width) const
 {
     return text().isEmpty() ? 0 : QLabel::heightForWidth(width);
+}
+
+QString CommandMessage::errorMark()
+{
+    return QString::fromUtf8("✕");
+}
+
+int CommandMessage::indent(const QFont &font)
+{
+    return QFontMetrics(font).horizontalAdvance(QStringLiteral("00")) + 6;
+}
+
+bool CommandMessage::isError() const
+{
+    const QColor c = palette().color(QPalette::WindowText);
+    return c == QColor(Qt::red) || (m_inTerminal && c == m_error);
+}
+
+void CommandMessage::setInTerminal(bool on, const QColor &said, const QColor &error)
+{
+    const bool wrong = isError();
+    m_inTerminal = on;
+    m_said = said;
+    m_error = error;
+    setContentsMargins(on ? indent(font()) : 2, 0, 2, 0);
+    QPalette pal = palette();
+    if (!on)
+        pal.setColor(QPalette::WindowText, wrong ? QColor(Qt::red) : parentWidget()->palette().color(QPalette::WindowText));
+    else
+        pal.setColor(QPalette::WindowText, wrong ? error : said);
+    setPalette(pal);
+}
+
+void CommandMessage::colour()
+{
+    if (!m_inTerminal)
+        return;
+    const QColor want = isError() ? m_error : m_said;
+    if (palette().color(QPalette::WindowText) == want)
+        return;
+    QPalette pal = palette();
+    pal.setColor(QPalette::WindowText, want);
+    setPalette(pal);
+}
+
+void CommandMessage::changeEvent(QEvent *ev)
+{
+    QLabel::changeEvent(ev);
+    if (ev->type() == QEvent::PaletteChange)
+        colour();
+}
+
+void CommandMessage::paintEvent(QPaintEvent *ev)
+{
+    QLabel::paintEvent(ev);
+    if (!m_inTerminal || text().isEmpty() || !isError())
+        return;
+    QPainter p(this);
+    p.setPen(m_error);
+    p.drawText(QRect(6, 0, contentsMargins().left(), fontMetrics().height()), Qt::AlignLeft | Qt::AlignVCenter, errorMark());
 }

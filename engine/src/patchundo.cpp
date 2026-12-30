@@ -19,6 +19,7 @@
 
 #include "patchundo.h"
 #include "inputoutputmap.h"
+#include "networkroute.h"
 #include "outputpatch.h"
 #include "inputpatch.h"
 #include "universe.h"
@@ -40,6 +41,76 @@ PatchUndo::~PatchUndo()
  * Capture
  ****************************************************************************/
 
+namespace
+{
+bool sameKept(const QList<Universe::OfflinePatch> &a, const QList<Universe::OfflinePatch> &b)
+{
+    if (a.count() != b.count())
+        return false;
+    for (int i = 0; i < a.count(); i++)
+    {
+        const Universe::OfflinePatch &x = a.at(i);
+        const Universe::OfflinePatch &y = b.at(i);
+        if (x.plugin != y.plugin || x.uid != y.uid || x.line != y.line || x.profile != y.profile
+            || x.hidProfile != y.hidProfile || x.network != y.network || x.params != y.params)
+            return false;
+    }
+    return true;
+}
+
+bool sameSlot(const QList<Universe::InputSlotDevice> &a, const QList<Universe::InputSlotDevice> &b)
+{
+    if (a.count() != b.count())
+        return false;
+    for (int i = 0; i < a.count(); i++)
+    {
+        const Universe::InputSlotDevice &x = a.at(i);
+        const Universe::InputSlotDevice &y = b.at(i);
+        if (x.plugin != y.plugin || x.uid != y.uid || x.anyGamepad != y.anyGamepad
+            || x.profile != y.profile || x.hidProfile != y.hidProfile || x.params != y.params)
+            return false;
+    }
+    return true;
+}
+
+bool samePatch(const PatchUndo::Patch &a, const PatchUndo::Patch &b)
+{
+    return a.present == b.present
+           && (a.present == false
+               || (a.plugin == b.plugin && a.line == b.line && a.uid == b.uid && a.profile == b.profile
+                   && a.hidProfile == b.hidProfile && a.deviceId == b.deviceId && a.parameters == b.parameters));
+}
+
+/** The line @a p's interface or board is on now: its own number while that
+ *  still names it, else wherever its name is, -1 when it isn't here. Never
+ *  the number alone: unplug one box and another has it, and an undo that
+ *  opened that one looked as if it had worked. */
+int lineNow(const QStringList &lines, const PatchUndo::Patch &p)
+{
+    if (p.uid.isEmpty() || p.uid == KOutputNone || p.uid == KInputNone)
+        return p.line == QLCIOPlugin::invalidLine() ? -1 : int(p.line);
+    if (p.line < quint32(lines.count()) && lines.at(int(p.line)) == p.uid)
+        return int(p.line);
+    return lines.indexOf(p.uid);
+}
+
+/** @a p as the show keeps a patch whose board isn't here */
+Universe::OfflinePatch keptPatch(const PatchUndo::Patch &p, Universe::PatchTagType tag)
+{
+    Universe::OfflinePatch rec;
+    rec.tag = tag;
+    rec.plugin = p.plugin;
+    rec.uid = p.uid;
+    rec.line = p.line;
+    rec.profile = p.profile == KInputNone ? QString() : p.profile;
+    rec.hidProfile = p.hidProfile;
+    rec.usbId = p.usbId;
+    rec.network = NetworkRoute::networkForLine(p.uid);
+    rec.params = p.parameters;
+    return rec;
+}
+} // namespace
+
 PatchUndo::State PatchUndo::captureOne(quint32 universe) const
 {
     State st;
@@ -52,8 +123,16 @@ PatchUndo::State PatchUndo::captureOne(quint32 universe) const
         st.passthrough = uni->passthrough();
         st.slotOwner = uni->slotOwner();
         foreach (const Universe::OfflinePatch &kept, uni->offlinePatches())
+        {
             if (kept.tag == Universe::OutputPatchTag)
                 st.offlineOutputs << kept;
+            else if (kept.tag == Universe::InputPatchTag)
+                st.offlineInputs << kept;
+            else if (kept.tag == Universe::FeedbackPatchTag)
+                st.offlineFeedback << kept;
+        }
+        st.slotDevices = uni->inputSlot();
+        st.slotRoles = uni->inputSlotRoles();
     }
 
     InputPatch *ip = m_ioMap->inputPatch(universe);
@@ -62,8 +141,22 @@ PatchUndo::State PatchUndo::captureOne(quint32 universe) const
         st.input.present = true;
         st.input.plugin = ip->pluginName();
         st.input.line = ip->input();
+        st.input.uid = ip->inputUID().isEmpty() ? ip->inputName() : ip->inputUID();
         st.input.profile = ip->profileName();
+        st.input.hidProfile = ip->hidProfileName();
+        st.input.usbId = ip->usbId();
+        st.input.deviceId = ip->deviceId();
         st.input.parameters = ip->getPluginParameters();
+        // The slot's entry for it, with what was set on it since it was picked.
+        const int live = uni != NULL ? uni->inputSlotLive() : -1;
+        if (live >= 0 && live < st.slotDevices.count() && ip->isPatched())
+        {
+            Universe::InputSlotDevice &d = st.slotDevices[live];
+            d.profile = st.input.profile == KInputNone ? QString() : st.input.profile;
+            d.hidProfile = st.input.hidProfile;
+            d.params = st.input.parameters;
+            d.line = st.input.line;
+        }
     }
 
     for (int i = 0; i < m_ioMap->outputPatchesCount(universe); i++)
@@ -75,6 +168,7 @@ PatchUndo::State PatchUndo::captureOne(quint32 universe) const
         p.present = true;
         p.plugin = op->pluginName();
         p.line = op->output();
+        p.uid = op->outputName();
         p.parameters = op->getPluginParameters();
         if (op->isPending())
         {
@@ -97,6 +191,7 @@ PatchUndo::State PatchUndo::captureOne(quint32 universe) const
         st.feedback.present = true;
         st.feedback.plugin = fb->pluginName();
         st.feedback.line = fb->output();
+        st.feedback.uid = fb->outputName();
         st.feedback.parameters = fb->getPluginParameters();
     }
 
@@ -148,7 +243,7 @@ void PatchUndo::captureUniverses(const QString &summary)
  * Restore
  ****************************************************************************/
 
-void PatchUndo::restoreOne(const State &st)
+bool PatchUndo::restoreOne(const State &st)
 {
     /* --- Output patches ---------------------------------------------------
 
@@ -182,14 +277,21 @@ void PatchUndo::restoreOne(const State &st)
             restorePending(st.id, i, p);
             continue;
         }
-        const bool sameLine = op != NULL && op->isPatched() && op->pluginName() == p.plugin
-                              && op->output() == p.line;
+        /* The interface it was, wherever its line is now; one that has been
+           unplugged since goes back waiting for it (setOutputPatch() keeps a
+           name it can't find pending), never onto whatever has its number. */
+        QLCIOPlugin *plugin = m_ioMap->pluginNamed(p.plugin);
+        const int found = plugin != NULL ? lineNow(plugin->outputs(), p) : int(p.line);
+        const quint32 line = found >= 0 ? quint32(found) : p.line;
+        const bool sameLine = found >= 0 && op != NULL && op->isPatched()
+                              && op->pluginName() == p.plugin && op->output() == line;
         if (sameLine == false
-            && m_ioMap->setOutputPatch(st.id, p.plugin, QString(), p.line, false, i, p.parameters) == false)
+            && m_ioMap->setOutputPatch(st.id, p.plugin, found >= 0 ? QString() : p.uid, line, false, i,
+                                       p.parameters) == false)
         {
             // Refused (N1, F4) or not opened: whatever it is on is left as it is.
             op = m_ioMap->outputPatch(st.id, i);
-            if (op == NULL || op->pluginName() != p.plugin || op->output() != p.line)
+            if (op == NULL || op->pluginName() != p.plugin || op->output() != line)
                 continue;
         }
 
@@ -208,20 +310,56 @@ void PatchUndo::restoreOne(const State &st)
             uni->addOfflinePatch(kept);
     }
 
-    /* --- Input patch ------------------------------------------------------ */
-    if (st.input.present)
+    /* --- Input and feedback ----------------------------------------------- */
+    const bool inputKept = restoreInput(st);
+    const bool feedbackKept = restoreFeedback(st);
+    return inputKept || feedbackKept;
+}
+
+bool PatchUndo::restoreInput(const State &st)
+{
+    Universe *uni = m_ioMap->universe(st.id);
+    if (uni == NULL)
+        return false;
+    /* Left alone when the change never touched it: putting it back closes
+       and reopens the board, and on one that isn't plugged in it used to
+       forget the patch altogether. */
+    const State now = captureOne(st.id);
+    if (samePatch(st.input, now.input) && sameKept(st.offlineInputs, now.offlineInputs)
+        && sameSlot(st.slotDevices, now.slotDevices) && st.slotRoles == now.slotRoles)
+        return false;
+
+    QList<Universe::OfflinePatch> kept = st.offlineInputs;
+    if (st.slotDevices.isEmpty() == false)
     {
-        m_ioMap->setInputPatch(st.id, st.input.plugin, QString(),
-                               st.input.line, st.input.profile);
-        InputPatch *ip = m_ioMap->inputPatch(st.id);
-        if (ip != NULL)
+        /* A controller slot picks its device itself: the first one here, as
+           it always does. */
+        uni->clearOfflinePatches(Universe::InputPatchTag);
+        foreach (const Universe::OfflinePatch &rec, kept)
+            uni->addOfflinePatch(rec);
+        m_ioMap->setInputSlot(st.id, st.slotDevices, st.slotRoles);
+    }
+    else if (st.input.present)
+    {
+        QLCIOPlugin *plugin = m_ioMap->pluginNamed(st.input.plugin);
+        int line = -1;
+        if (plugin != NULL)
         {
-            QMapIterator<QString, QVariant> it(st.input.parameters);
-            while (it.hasNext())
-            {
-                it.next();
-                ip->setPluginParameter(it.key(), it.value());
-            }
+            const QStringList lines = plugin->inputs();
+            // The very device, where the plugin can tell two of a name apart.
+            for (int l = 0; l < lines.count() && line < 0 && st.input.deviceId != 0; l++)
+                if (plugin->inputDeviceId(quint32(l)) == st.input.deviceId)
+                    line = l;
+            if (line < 0)
+                line = lineNow(lines, st.input);
+        }
+        if (line >= 0)
+            m_ioMap->setInputPatch(st.id, st.input.plugin, QString(), quint32(line), st.input.profile);
+        else
+        {
+            // Unplugged since: kept, and back when the board is.
+            m_ioMap->setInputPatch(st.id, QString(), QString(), 0);
+            kept.prepend(keptPatch(st.input, Universe::InputPatchTag));
         }
     }
     else
@@ -230,23 +368,72 @@ void PatchUndo::restoreOne(const State &st)
         m_ioMap->setInputPatch(st.id, QString(), QString(), 0);
     }
 
-    /* --- Feedback patch --------------------------------------------------- */
+    // What was set on it: the whole of it, so nothing the change added stays.
+    InputPatch *ip = m_ioMap->inputPatch(st.id);
+    if (st.input.present && ip != NULL && ip->isPatched() && ip->pluginName() == st.input.plugin
+        && (st.input.uid.isEmpty() || ip->inputUID() == st.input.uid || ip->inputName() == st.input.uid))
+    {
+        // "None" chosen for a board the app has a profile for stays chosen.
+        if (ip->profileName() != st.input.profile)
+            m_ioMap->setInputProfile(st.id, st.input.profile);
+        ip->setHidProfileName(st.input.hidProfile);
+        foreach (const QString &key, ip->getPluginParameters().keys())
+            if (st.input.parameters.contains(key) == false)
+                ip->unsetPluginParameter(key);
+        QMapIterator<QString, QVariant> it(st.input.parameters);
+        while (it.hasNext())
+        {
+            it.next();
+            ip->setPluginParameter(it.key(), it.value());
+        }
+    }
+
+    if (st.slotDevices.isEmpty())
+    {
+        uni->clearOfflinePatches(Universe::InputPatchTag);
+        foreach (const Universe::OfflinePatch &rec, kept)
+            uni->addOfflinePatch(rec);
+    }
+    return kept.isEmpty() == false;
+}
+
+bool PatchUndo::restoreFeedback(const State &st)
+{
+    Universe *uni = m_ioMap->universe(st.id);
+    if (uni == NULL)
+        return false;
+    const State now = captureOne(st.id);
+    if (samePatch(st.feedback, now.feedback) && sameKept(st.offlineFeedback, now.offlineFeedback))
+        return false;
+
+    QList<Universe::OfflinePatch> kept = st.offlineFeedback;
     if (st.feedback.present)
     {
+        QLCIOPlugin *plugin = m_ioMap->pluginNamed(st.feedback.plugin);
+        const int line = plugin != NULL ? lineNow(plugin->outputs(), st.feedback) : -1;
         OutputPatch *fb = m_ioMap->feedbackPatch(st.id);
+        if (line < 0)
+        {
+            m_ioMap->setOutputPatch(st.id, QString(), QString(), 0, true, 0);
+            kept.prepend(keptPatch(st.feedback, Universe::FeedbackPatchTag));
+        }
         // As an output leg: on its line still, only its parameters, in one step.
-        if (fb == NULL || fb->isPatched() == false || fb->pluginName() != st.feedback.plugin
-            || fb->output() != st.feedback.line)
-            m_ioMap->setOutputPatch(st.id, st.feedback.plugin, QString(),
-                                    st.feedback.line, true, 0);
+        else if (fb == NULL || fb->isPatched() == false || fb->pluginName() != st.feedback.plugin
+                 || fb->output() != quint32(line))
+            m_ioMap->setOutputPatch(st.id, st.feedback.plugin, QString(), quint32(line), true, 0);
         fb = m_ioMap->feedbackPatch(st.id);
-        if (fb != NULL)
+        if (line >= 0 && fb != NULL)
             fb->replacePluginParameters(st.feedback.parameters);
     }
     else
     {
         m_ioMap->setOutputPatch(st.id, QString(), QString(), 0, true, 0);
     }
+
+    uni->clearOfflinePatches(Universe::FeedbackPatchTag);
+    foreach (const Universe::OfflinePatch &rec, kept)
+        uni->addOfflinePatch(rec);
+    return kept.isEmpty() == false;
 }
 
 /** A leg that was pending goes back pending, with its identity -- not through
@@ -316,6 +503,7 @@ bool PatchUndo::undo()
     if (m_holdsUniverseList)
         restoreUniverseList();
 
+    bool kept = false;
     foreach (const State &st, m_held)
     {
         Universe *uni = m_ioMap->universe(st.id);
@@ -341,7 +529,15 @@ bool PatchUndo::undo()
         }
 
         uni->setSlotOwner(st.slotOwner);
-        restoreOne(st);
+        kept = restoreOne(st) || kept;
+    }
+
+    /* A board kept as away when the step was taken may be plugged in by
+       now: looked for as it is when one appears, by its name. */
+    if (kept)
+    {
+        m_ioMap->retryOfflinePatches();
+        emit m_ioMap->offlinePatchesChanged();
     }
 
     clear();

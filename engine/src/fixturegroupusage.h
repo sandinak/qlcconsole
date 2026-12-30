@@ -99,6 +99,16 @@ public:
      *  above, a hidden scene or a reusable layer. Its number is not free. */
     bool isNamed(quint32 groupId) const;
 
+    /** The Show Tree cues that light any of @a fixtureIds, picked on their
+     *  own in a layer (or a set), or in a group a layer is on: each cue
+     *  once, named without its layers. */
+    QList<Use> fixtureCues(const QList<quint32> &fixtureIds) const;
+
+    /** The fixtures something names on their own, there or deleted: a cue's
+     *  or a reusable layer, a set, a focus call, a scene, a curtain or a
+     *  candle one drives. */
+    QSet<quint32> namedFixtures() const;
+
     /** The kind in words: "Scenes", "Show Tree cues"... */
     static QString kindName(Kind kind);
 
@@ -126,6 +136,9 @@ private:
     mutable int m_builds = 0;
     mutable QHash<quint32, QList<Use>> m_uses;
     mutable QSet<quint32> m_named;
+    /** Per fixture picked on its own: the cues that pick it, in show order. */
+    mutable QHash<quint32, QList<Use>> m_fixtureCues;
+    mutable QSet<quint32> m_namedFixtures;
     struct SourceEntry { QPointer<QObject> owner; Source fn; };
     QList<SourceEntry> m_sources;
 };

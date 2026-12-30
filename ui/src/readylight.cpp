@@ -23,6 +23,7 @@
 #include <QTimer>
 
 #include "readylight.h"
+#include "showreview.h"
 #include "showstatus.h"
 #include "systemtuning.h"
 #include "doc.h"
@@ -51,6 +52,22 @@ ReadyLight::ReadyLight(Doc *doc, QObject *parent)
     m_timer->start();
     m_pulseTimer->setInterval(kPulseMs);
     connect(m_pulseTimer, &QTimer::timeout, this, &ReadyLight::pulse);
+    /* What was marked Not a Problem in Show Review stays listed and counts
+       for nothing: here, in the footer, before the house and on the phones. */
+    if (s_instance == this && m_doc != nullptr && m_doc->showReview() != nullptr)
+    {
+        QPointer<Doc> d(m_doc);
+        ShowStatus::instance()->setAcceptedTest([d](const ShowStatus::Entry &e) {
+            return !d.isNull() && d->showReview() != nullptr
+                   && d->showReview()->footerAccepted(e.key, e.items, e.itemData);
+        });
+        connect(m_doc->showReview(), &ShowReview::acceptancesChanged, this, &ReadyLight::reviewChanged);
+        connect(m_doc->showReview(), &ShowReview::reviewed, this, &ReadyLight::reviewChanged);
+        connect(m_doc, &Doc::loaded, this, &ReadyLight::reviewChanged);
+        connect(ShowStatus::instance(), &ShowStatus::changed, this, [this]() {
+            m_accepted = ShowStatus::instance()->acceptedKeys();
+        });
+    }
     connect(ShowStatus::instance(), &ShowStatus::changed, this, &ReadyLight::paint);
     connect(ShowStatus::instance(), &ShowStatus::changed, this, &ReadyLight::update, Qt::QueuedConnection);
     connect(StateColours::instance(), &StateColours::changed, this, &ReadyLight::paint);
@@ -65,7 +82,10 @@ ReadyLight::ReadyLight(Doc *doc, QObject *parent)
 ReadyLight::~ReadyLight()
 {
     if (s_instance == this)
+    {
         s_instance = nullptr;
+        ShowStatus::instance()->setAcceptedTest(ShowStatus::AcceptedTest());
+    }
 }
 
 ReadyLight *ReadyLight::instance()
@@ -134,7 +154,7 @@ int ReadyLight::toCheckCount(bool noOutputs)
     int n = 0;
     const QList<ShowStatus::Entry> entries = ShowStatus::instance()->allEntries();
     for (const ShowStatus::Entry &e : entries)
-        n += e.severity != ShowStatus::Ok && !(noOutputs && e.key == QLatin1String("universes.nooutput"));
+        n += ShowStatus::instance()->counts(e) && !(noOutputs && e.key == QLatin1String("universes.nooutput"));
     return n;
 }
 
@@ -152,7 +172,7 @@ ReadyLight::Verdict ReadyLight::shownVerdict(int *checks) const
     {
         const QList<ShowStatus::Entry> entries = ShowStatus::instance()->allEntries();
         for (const ShowStatus::Entry &e : entries)
-            if (e.severity == ShowStatus::Error)
+            if (e.severity == ShowStatus::Error && ShowStatus::instance()->counts(e))
                 v = AtRisk;
         if (v == Ready)
             v = Check;
@@ -162,6 +182,12 @@ ReadyLight::Verdict ReadyLight::shownVerdict(int *checks) const
     if (checks != nullptr)
         *checks = n;
     return v;
+}
+
+void ReadyLight::reviewChanged()
+{
+    if (ShowStatus::instance()->acceptedKeys() != m_accepted)
+        ShowStatus::instance()->acceptedChanged();      // everyone who shows the entries, this too
 }
 
 void ReadyLight::setNoOutputs(bool none)

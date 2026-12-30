@@ -54,6 +54,19 @@ private slots:
     void renumberSongTidiesEachPart();
     void renumberSongUnderHundreds();
 
+    // A new song's empty first cue
+    void theFirstCueAddedToASongIsItsEmptyOne_data();
+    void theFirstCueAddedToASongIsItsEmptyOne();
+    void aFirstCueThatHoldsAnythingStays_data();
+    void aFirstCueThatHoldsAnythingStays();
+    void typedCuesStartANewSong();
+
+    // Delete a song
+    void deletingASongIsOneStep_data();
+    void deletingASongIsOneStep();
+    void typedDeleteSongAsksFirst();
+    void whatGoesAndStaysWithASongIsSaid();
+
     // Tonight's running order (ro)
     void runningOrderPureRules();
     void runningOrderPlaysInTheChaser();

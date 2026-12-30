@@ -914,11 +914,9 @@ void PixelBoxes_Test::aOnceBreatheTrackedIntoANewColourStaysDone()
         run(20);
         after = qMax(after, level());
     }
-    /* Known, not from this change (review NIT 5): a Once that does not
-       Persist is let go with its scene and made afresh for the next one,
-       so it breathes again. Pinned here: an XPASS says it was fixed. */
-    if (!persist)
-        QEXPECT_FAIL("", "a non-Persist Once is made afresh with the new scene and breathes again", Continue);
+    /* One that does not Persist is let go with its scene and made afresh for
+       the next one: that one starts where its run is over
+       (EffectInstance::startFinished()), it does not breathe again. */
     QVERIFY2(after <= 4, qPrintable(QString("the 600 ms after the GO rose to %1").arg(after)));
 }
 

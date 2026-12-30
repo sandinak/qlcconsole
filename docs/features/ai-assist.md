@@ -162,7 +162,9 @@ it in the line: next time you can type it and skip the model.
 An answer goes away by itself once you move on: with the next command that
 runs, or when you select something else. **Close** beside the question, or
 **Esc** in the line, takes it away at once. A change waiting for your yes
-never goes by itself.
+never goes by itself. The
+[terminal](show-tree.md#the-line-as-a-terminal) keeps the answers with the
+lines you typed.
 
 `?` alone, and `?` with one word of the command line (`? spread`), are
 still the command line's own help.

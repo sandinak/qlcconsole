@@ -72,6 +72,11 @@ private slots:
     void writeHTPTwoTicksIntensity();
     void writeLTPReady();
     void aLookWaitsThenFadesOnItsCurve();
+    /** A stopped scene goes out, whatever fades its looks have of their own:
+     *  also when they drive nothing on these lights (a dimmer on lights
+     *  with no dimmer channel), and when it was paused. */
+    void aSceneAlwaysLetsGo_data();
+    void aSceneAlwaysLetsGo();
 
 private:
     Doc* m_doc;

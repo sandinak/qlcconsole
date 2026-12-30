@@ -58,6 +58,19 @@ private slots:
     void theQuestionIsAskedAgainIfItChanged();
     /** In Operate: the question about room, or none; never a second one. */
     void inOperateItAsksOnce();
+    /** 0.7 review: what a copy takes along, and what it says it doesn't. */
+    void aNewCueByItsNumberFades();
+    void aCopyLeavesTheTimeAndTheTimeline();
+    void whatIsLeftBehindIsSaid();
+    /** A copied cue brings its sub-cues and hits (owner 2026-12-29). */
+    void aCopyBringsItsSubCuesAndHits_data();
+    void aCopyBringsItsSubCuesAndHits();
+    void ontoACueItsSubCuesAndHitsToo();
+    void aCopiedSongOrListBringsItsCuesHits();
+    void whatFiresACopiedHitIsItsOwn();
+    void aCueWithItsOwnRowsIsOneCue();
+    void aCopiedListDoesNotFollowTimecodeToo();
+    void aLayersNoteGoesWithIt();
     void aDashIsThru_data();
     void aDashIsThru();
     void aDashInANameStays();
@@ -71,6 +84,10 @@ private:
     void select(const QStringList &names);
     /** The cue called @a name. */
     quint32 id(const QString &name) const;
+    /** Sub-cues One (with hit Zing) and Two, and hit Clap, at Alpha; Three at Bravo. */
+    void dressAlpha();
+    /** "One [H1 Zing], Two | H1 Clap": the sub-cues and hits of a cue. */
+    QString under(quint32 cue) const;
     /** The cue numbered @a number in the list. */
     quint32 at(const QString &number) const;
     /** "1.2.1 Alpha, 1.2.2 Bravo, …" of the cue list, or its song @a from. */

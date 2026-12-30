@@ -301,9 +301,16 @@ while saving, a hand edit. Everything before that line is open; what came
 after it is missing, and the footer keeps the message until you close the
 show. The file itself is left as it is: **Save** asks for a new name
 (it offers *show (recovered)*), so a plain Save can't replace the whole
-show with the part that was read. Look for an earlier copy first (a
-backup, the `.autosave` beside it, a copy on another computer). To replace
-the original anyway, pick its name in the Save dialog.
+show with the part that was read. Look at **File ▸ Earlier Saves** first:
+the saves before it are there. (Then a backup, the `.autosave` beside it, a
+copy on another computer.) To replace the original anyway, pick its name in
+the Save dialog.
+
+**I saved something I shouldn't have.** **File ▸ Earlier Saves** has the last
+10 saves before this one, and the last save of each day before those, with
+when each was made and how many cues it has.
+Choose one: it opens as the show, and nothing is replaced until you **Save**.
+See [Show files](getting-started.md#show-files).
 
 **A fixture is unpatched, and the footer says it names a universe this
 show can't have.** Its universe in the file is past the limit (1024
