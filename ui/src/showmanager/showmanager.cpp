@@ -83,6 +83,7 @@
 #include "treefold.h"
 #include "videoeditor.h"
 #include "showmanager.h"
+#include "showcontrol.h"
 #include "timelinecues.h"
 #include "controlmap.h"
 #include "outputrulekeeper.h"
@@ -460,6 +461,16 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
         if (countingIn())
             cancelCountIn();
     });
+    // Fade and stop, the same.
+    connect(m_doc->showControl(), &ShowControl::cueListStopped, this, [this](quint32 chaserId) {
+        if (chaserId == UINT_MAX && countingIn())
+            cancelCountIn();
+    });
+    // The hand's go-ahead a held back start was waiting for.
+    connect(m_doc->showControl(), &ShowControl::timecodeWaitsChanged, this, [this]() {
+        if (m_followHeldBack && !m_doc->showControl()->timecodeWaits() && m_doc->timecodeSource()->isRunning())
+            slotTimecodeRunningChanged(true);
+    }, Qt::QueuedConnection);
     // Operate is the show for real: a change of mode ends a rehearsal.
     connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode) {
         if (m_rehearsal.isNull())
@@ -1357,9 +1368,7 @@ void ShowManager::slotShowsComboChanged(int idx)
         endRehearsal(true);
         m_selectedShowIndex = idx;
         // Undo history is per-show; switching shows starts fresh.
-        m_undoStack.clear();
-        if (m_undoAction != NULL)
-            m_undoAction->setEnabled(false);
+        clearUndo();
         hideRightEditor();
         updateMultiTrackView();
     }
@@ -1563,7 +1572,8 @@ void ShowManager::slotDeleteShow()
 
     if (QMessageBox::question(this, tr("Delete show"),
             tr("Delete the show \"%1\"? This removes its timeline (tracks and "
-               "their timing); the scenes/chasers it references are NOT deleted.")
+               "their timing); the scenes/chasers it references are NOT deleted. "
+               "(Undo brings it back.)")
                 .arg(m_show->name()),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
@@ -1571,15 +1581,36 @@ void ShowManager::slotDeleteShow()
     if (m_show->isRunning())
         m_show->stopAndWait();
 
-    quint32 id = m_show->id();
+    const quint32 id = m_show->id();
+    const QString name = m_show->name();
     hideRightEditor();
     showSceneEditor(NULL);
     m_currentScene = NULL;
     m_currentTrack = NULL;
-    m_show = NULL;
-    m_selectedShowIndex = 0;
-    m_doc->deleteFunction(id);   // fires functionRemoved → updateShowsCombo
+    /* The step Build's Delete makes. slotFunctionRemoved() draws a timeline
+       that is left while this one goes: it knows it by m_selectedShowIndex,
+       so that is not touched here (set to 0 first, the page kept the deleted
+       one's tracks, dead, and the picker could not get off it). */
+    ProgrammingManager::deleteFunctionsUndoably(m_doc, { id });
     updateShowsCombo();
+    // The picker already stood where the one left is: draw it all the same.
+    if (m_show == NULL && m_showsCombo->count() > 0)
+        updateMultiTrackView();
+    if (m_doc->function(id) != NULL)
+        return;
+    m_deletedShow = id;
+    m_deletedShowStamp = m_doc->paletteOps()->undoStamp();
+    if (m_undoAction != NULL)
+        m_undoAction->setEnabled(true);
+    setStatus(tr("Deleted the show \"%1\". Undo brings it back.").arg(name));
+}
+
+bool ShowManager::deletedShowIsNewer() const
+{
+    if (m_deletedShow == Function::invalidId() || m_doc->paletteOps()->undoStamp() != m_deletedShowStamp
+        || (!m_undoStack.isEmpty() && m_undoStack.last().stamp > m_deletedShowStamp))
+        return false;
+    return !treeStepIsNewer() || m_doc->showTree()->undoStamp() < m_deletedShowStamp;
 }
 
 void ShowManager::updateShowControls()
@@ -1733,6 +1764,28 @@ bool ShowManager::treeStepIsNewer() const
 
 void ShowManager::slotUndo()
 {
+    // A timeline deleted since the last edit here: back, and the one shown.
+    if (deletedShowIsNewer())
+    {
+        const quint32 id = m_deletedShow;
+        m_deletedShow = Function::invalidId();
+        m_doc->paletteOps()->undo();
+        updateShowsCombo();
+        const int row = m_showsCombo->findData(id);
+        if (row >= 0 && (m_show == NULL || m_show->id() != id))
+        {
+            endRehearsal(true);
+            m_selectedShowIndex = row;
+            m_showsCombo->blockSignals(true);
+            m_showsCombo->setCurrentIndex(row);
+            m_showsCombo->blockSignals(false);
+            hideRightEditor();
+            updateMultiTrackView();
+        }
+        if (m_undoAction != NULL)
+            m_undoAction->setEnabled(m_undoStack.isEmpty() == false || treeStepIsNewer());
+        return;
+    }
     /* A Show Tree step made on a cue-list clip after the last timeline
        change: that first (the clip re-reads the tree). */
     if (m_show != NULL && treeStepIsNewer())
@@ -3136,6 +3189,8 @@ void ShowManager::slotStartPlayback()
         const quint32 from = m_rollFromCountIn ? m_countInFrom : m_showview->cursorTime();
         m_rollFromCountIn = false;
         m_show->start(m_doc->masterTimer(), functionParent(), from);
+        m_followHeldBack = false;
+        m_doc->timelineCues()->playedByHand();
         updatePlayStopChip();
         claimForShow();
     }
@@ -4815,9 +4870,22 @@ void ShowManager::slotTimecodeRunningChanged(bool running)
     // When timecode starts rolling and we are set to follow, run the show from
     // the current position so cues fire and the cursor chases Logic. When it
     // stops the runner simply holds its position (manual GO), so we don't stop.
+    m_followHeldBack = false;
     if (running && m_show != NULL && m_show->timecodeFollow() &&
         m_show->isRunning() == false && showMayOutput())
     {
+        /* Everything was stopped by hand: nothing timecode plays comes back
+           by itself (ShowControl::timecodeWaits()). It starts, where the
+           timecode is by then, with the next GO. */
+        if (m_doc->showControl()->timecodeWaits())
+        {
+            m_followHeldBack = true;
+            const QString text = tr("Everything was stopped: the timeline waits for a GO before it follows "
+                                    "timecode again");
+            setStatus(text);
+            emit said(text);
+            return;
+        }
         quint32 offset = m_show->timecodeOffset();
         quint32 tc = m_doc->timecodeSource()->positionMs();
         quint32 pos = (tc > offset) ? tc - offset : 0;
@@ -4847,7 +4915,9 @@ void ShowManager::slotTimecodeRunningChanged(bool running)
             if (posMs >= it.key() && posMs < it.value().end)
             {
                 Chaser *mc = qobject_cast<Chaser*>(m_doc->function(it.value().cueListId));
-                if (mc != NULL && mc->isRunning() == false && showMayOutput())
+                // One stopped by hand waits for a GO by hand.
+                if (mc != NULL && mc->isRunning() == false && showMayOutput()
+                    && !m_doc->showControl()->timecodeWaits(mc->id()))
                 {
                     // Show only (R6-8): as the timecode link was armed.
                     GenericFader::StampScope byTimecode(m_show->timecodeArmEpoch());
@@ -5236,7 +5306,7 @@ void ShowManager::clearUndo()
 {
     m_undoStack.clear();
     if (m_undoAction != NULL)
-        m_undoAction->setEnabled(false);
+        m_undoAction->setEnabled(deletedShowIsNewer());
 }
 
 void ShowManager::slotDocClearing()
@@ -5245,6 +5315,7 @@ void ShowManager::slotDocClearing()
     if (!m_boardTransport.isNull() && s_instance == this)
         m_boardTransport->clearTimeline();
     m_showsCombo->clear();
+    m_deletedShow = Function::invalidId();
     clearUndo();
     m_undoShowId = UINT_MAX;
 

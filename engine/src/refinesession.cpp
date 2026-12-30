@@ -1473,6 +1473,12 @@ bool RefineSession::keep(QString *why)
     const QString light = keptLight();
     const ShowTree::Target trackedTarget = wasTracked ? layer(currentLayer())->target : ShowTree::Target();
 
+    /* A one-off, named as a value picked on the cue page is (D21): "Pan 270°
+       Tilt 135° · 1.0.1 Verse Spot 3", not "Refined position" every time. */
+    auto oneOff = [this, st](QLCPalette::PaletteType type, const QVariantList &values, quint32 layerId) {
+        return st->createInlinePalette(type, values,
+                                       st->oneOffName(st->oneOffValue(type, values), m_cue, layerId));
+    };
     st->beginBatch(tr("Focus this cue"));
     bool ok = true;
     for (const QString &k : order)
@@ -1493,9 +1499,7 @@ bool RefineSession::keep(QString *why)
             }
             ShowTree::Look look;
             look.key = ShowTree::KeyPosition;
-            look.palettes << st->createInlinePalette(QLCPalette::PanTilt,
-                                                     { qRound(fp.second.first), qRound(fp.second.second) },
-                                                     tr("Refined position"));
+            look.palettes << oneOff(QLCPalette::PanTilt, { qRound(fp.second.first), qRound(fp.second.second) }, cid);
             ok = ok && st->setLayerLook(m_cue, cid, look);
         }
         if (!ok)
@@ -1537,7 +1541,7 @@ bool RefineSession::keep(QString *why)
                     }
                     else if (!v.isEmpty())
                         v[0] = qRound(v.at(0).toFloat() + (p->type() == QLCPalette::Pan ? e.pan : e.tilt));
-                    const quint32 np = st->createInlinePalette(p->type(), v, tr("Refined position"));
+                    const quint32 np = oneOff(p->type(), v, onLayer);
                     if (QLCPalette *n = m_doc->palette(np))
                     {
                         n->setFanningType(p->fanningType());
@@ -1558,9 +1562,7 @@ bool RefineSession::keep(QString *why)
                     pan += p0;
                     tilt += t0;
                 }
-                look.palettes << st->createInlinePalette(QLCPalette::PanTilt,
-                                                         { qRound(pan), qRound(tilt) },
-                                                         tr("Refined position"));
+                look.palettes << oneOff(QLCPalette::PanTilt, { qRound(pan), qRound(tilt) }, onLayer);
             }
             ok = ok && setLook(onLayer, look);
         }
@@ -1568,7 +1570,7 @@ bool RefineSession::keep(QString *why)
         {
             ShowTree::Look look;
             look.key = ShowTree::KeyZoom;
-            look.palettes << st->createInlinePalette(QLCPalette::Zoom, { double(e.zoom) }, tr("Refined zoom"));
+            look.palettes << oneOff(QLCPalette::Zoom, { double(e.zoom) }, onLayer);
             ok = ok && setLook(onLayer, look);
         }
         if (e.hasFocus)
@@ -1581,14 +1583,14 @@ bool RefineSession::keep(QString *why)
                         v[i] = p->values().at(i);
             ShowTree::Look look;
             look.key = ShowTree::KeyBeam;
-            look.palettes << st->createInlinePalette(QLCPalette::Beam, v, tr("Refined focus"));
+            look.palettes << oneOff(QLCPalette::Beam, v, onLayer);
             ok = ok && setLook(onLayer, look);
         }
         if (e.hasLevel)
         {
             ShowTree::Look look;
             look.key = ShowTree::KeyDimmer;
-            look.palettes << st->createInlinePalette(QLCPalette::Dimmer, { qRound(e.level) }, tr("Refined level"));
+            look.palettes << oneOff(QLCPalette::Dimmer, { qRound(e.level) }, onLayer);
             ok = ok && setLook(onLayer, look);
         }
         if (e.hasMix)
@@ -1596,9 +1598,7 @@ bool RefineSession::keep(QString *why)
             // Mixed part by part on a board's faders: one colour, its own palette.
             ShowTree::Look look;
             look.key = ShowTree::KeyColour;
-            look.palettes << st->createInlinePalette(QLCPalette::Color,
-                                                     { QLCPalette::colorToString(e.rgb, e.wauv) },
-                                                     tr("Refined colour"));
+            look.palettes << oneOff(QLCPalette::Color, { QLCPalette::colorToString(e.rgb, e.wauv) }, onLayer);
             ok = ok && setLook(onLayer, look);
         }
         else if (e.colour != kInvalid)

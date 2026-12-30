@@ -377,10 +377,13 @@ public:
     /** Let go of after cutFadeOut(): the Universe deletes it. */
     bool isCutOut() const;
 
-    /** Set this fader to fade out. If $fadeTime is non-zero,
-      * all the intensity channels will be updated.
+    /** Set this fader to fade out: every channel goes over $fadeTime, or on
+      * the next frame when that is 0, and then the fader does.
       * Enabling fade out also resumes a paused fader */
     void setFadeOut(bool enable, uint fadeTime, int shape = 0);
+    /** Fade and stop: out over @p fadeTime from now, whatever fade, curve or
+     *  transition the function asks for as it stops. */
+    void fadeAndStop(uint fadeTime);
     /** Let go over @p fadeTime: every channel, intensity too, travels from
      *  where it is to what the faders under this one write, frame by frame
      *  (releaseOverrideMix()), then the fader goes. Stage machinery a layer held
@@ -390,10 +393,8 @@ public:
     /** As setFadeOut(enable, fadeTime), but honouring a per-channel fade-time
      *  override (keyed by channelHash(fixtureID, channel), in ms). Channels
      *  absent from @a channelFadeTimes use @a fadeTime; those present use their
-     *  own time (0 = snap). Unlike the 2-arg overload this ALWAYS targets the
-     *  channels, so a 0 default still drives them to 0 — needed when a scene's
-     *  own fade-out is 0 but some looks carry a non-zero fade-out override
-     *  (a "pulse": fast in, slow out). */
+     *  own time (0 = snap): a scene's own fade-out may be 0 with some looks
+     *  carrying a longer one (a "pulse": fast in, slow out). */
     void setFadeOut(bool enable, uint fadeTime, const QHash<quint32, uint> &channelFadeTimes);
 
     /** The curve of every channel's fade (FadeShape::Shape), after its
@@ -619,6 +620,7 @@ private:
     bool m_fadeOut;
     bool m_deleteRequest;
     std::atomic<bool> m_cutFadeOut { false };
+    std::atomic<bool> m_stopping { false };     //!< fadeAndStop() has it
     Universe::BlendMode m_blendMode;
     bool m_monitoring;
     bool m_zeroAll = false;

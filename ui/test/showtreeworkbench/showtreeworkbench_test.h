@@ -140,6 +140,11 @@ private slots:
     void stopThenGoStaysOnTheCueInTheTree();
     void stopAllStaysStoppedWithThePreviewOnAuto();
     void stopAllStaysStoppedInSolo();
+    /** 0.7 review 2026-12-29: PREVIEW Screens only let go once the
+     *  Workbench was docked; the next cue clicked lit the rig. */
+    void screensOnlyHoldsWithTheWorkbenchOpen();
+    void screensOnlyHoldsAfterARunAndAStopAll();
+    void screensOnlyHoldsForAnEffectAndSolo();
     void inRehearsalAClickStaysOffTheStage_data();
     void inRehearsalAClickStaysOffTheStage();
     /** UX-61 / F-04, bench D8: Build's Workbench has Record as a Cue only

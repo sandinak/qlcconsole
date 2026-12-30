@@ -2465,6 +2465,183 @@ void ShowTreeWorkbench_Test::stopAllStaysStoppedInSolo()
     view.hide();
 }
 
+namespace
+{
+/* Ticks and the event loop, as the stops land; then what the rig gets. */
+QList<int> rig(Doc *doc)
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        settle(doc, 2);
+        QCoreApplication::processEvents();
+    }
+    return settle(doc, 2).mid(0, 4);
+}
+
+void clickRow(ShowTreeView &view, quint32 id, quint32 cueId = 0xFFFFFFFF)
+{
+    QTreeWidgetItem *item = view.findItem(id, cueId);
+    QVERIFY(item != nullptr);
+    for (QTreeWidgetItem *up = item->parent(); up != nullptr; up = up->parent())
+        up->setExpanded(true);
+    view.m_tree->scrollToItem(item);
+    const QRect r = view.m_tree->visualItemRect(item);
+    QVERIFY(r.isValid());
+    QTest::mouseClick(view.m_tree->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(r.left() + 20, r.center().y()));
+}
+}
+
+void ShowTreeWorkbench_Test::screensOnlyHoldsWithTheWorkbenchOpen()
+{
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    const QList<int> dark({ 0, 0, 0, 0 }), one({ 255, 255, 128, 128 }), two({ 51, 51, 128, 128 });
+    ShowTreeView view(nullptr, m_doc);
+    auto back = qScopeGuard([&view]() { view.setPreviewScreensOnly(false); });
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setPreviewScreensOnly(true);
+    clickRow(view, s.c1);
+    QCOMPARE(rig(m_doc), dark);
+
+    // Opened in the Workbench, and the next cue clicked: the rig views go
+    // with it, no light does.
+    QVERIFY(view.openInWorkbench(s.c1));
+    Workbench *bench = view.dockedWorkbench();
+    QCOMPARE(rig(m_doc), dark);
+    clickRow(view, s.c2);
+    QVERIFY(view.isWorkbenchDocked());
+    QCOMPARE(rig(m_doc), dark);
+    QCOMPARE(st->editedCue(), s.c2);
+    clickRow(view, s.towersLayer2, s.c2);
+    QCOMPARE(rig(m_doc), dark);
+    clickRow(view, s.c1);
+    QCOMPARE(rig(m_doc), dark);
+    QCOMPARE(st->editedCue(), s.c1);
+
+    // It says so, with the page's own pair (that one is hidden).
+    QToolButton *stage = bench->findChild<QToolButton *>("workbenchOnStage");
+    QToolButton *screens = bench->findChild<QToolButton *>("workbenchScreensOnly");
+    QVERIFY(stage != nullptr && screens != nullptr);
+    QVERIFY(stage->isVisible() && screens->isVisible() && screens->isEnabled());
+    QVERIFY(screens->isChecked() && !stage->isChecked());
+    QCOMPARE(bench->m_onRig->text(), QString("Not on stage"));
+    QCOMPARE(bench->m_playBtn->text(), QString("Play"));
+    if (qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+        view.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + "/screens-only-docked.png");
+
+    // An edit shows in the rig views, not on the rig.
+    st->setLayerLook(s.c1, s.ustsLayer1, st->lookForPalette(s.low));
+    QCOMPARE(rig(m_doc), dark);
+    QVERIFY(st->undo());
+
+    // On stage: the cue in the Workbench plays, and the next one clicked.
+    stage->click();
+    QVERIFY(!view.previewScreensOnly());
+    QCOMPARE(rig(m_doc), one);
+    clickRow(view, s.c2);
+    QCOMPARE(rig(m_doc), two);
+    screens->click();
+    QVERIFY(view.previewScreensOnly());
+    QCOMPARE(rig(m_doc), dark);
+
+    // Play asks for the stage, as on a cue's page: the preview is On stage.
+    bench->m_playBtn->click();
+    QCOMPARE(rig(m_doc), two);
+    QVERIFY(!view.previewScreensOnly());
+    QVERIFY(stage->isChecked());
+
+    // Closed again: the page's pair has it as it was left.
+    screens->click();
+    QCOMPARE(rig(m_doc), dark);
+    QVERIFY(view.closeWorkbench());
+    QCOMPARE(rig(m_doc), dark);
+    QVERIFY(view.previewScreensOnly());
+    clickRow(view, s.c1);
+    QCOMPARE(rig(m_doc), dark);
+
+    // Build's own Workbench has no such pair.
+    Workbench alone(m_doc);
+    alone.show();
+    QVERIFY(!alone.findChild<QToolButton *>("workbenchScreensOnly")->isVisible());
+    view.hide();
+}
+
+void ShowTreeWorkbench_Test::screensOnlyHoldsAfterARunAndAStopAll()
+{
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    const QList<int> dark({ 0, 0, 0, 0 }), one({ 255, 255, 128, 128 }), two({ 51, 51, 128, 128 });
+    ShowTreeView view(nullptr, m_doc);
+    auto back = qScopeGuard([&view]() { view.setPreviewScreensOnly(false); });
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setPreviewScreensOnly(true);
+    QVERIFY(view.openInWorkbench(s.c2));
+    Workbench *bench = view.dockedWorkbench();
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
+
+    // The list runs: its look stays, whatever is clicked.
+    m_doc->showControl()->go(chaser, 0);
+    QCOMPARE(rig(m_doc), one);
+    clickRow(view, s.c1);
+    clickRow(view, s.c2);
+    QCOMPARE(rig(m_doc), one);
+    QVERIFY(chaser->isRunning());
+
+    // STOP ALL, then a click: dark, and On stage is still not GO.
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    QCOMPARE(rig(m_doc), dark);
+    clickRow(view, s.c1);
+    QCOMPARE(rig(m_doc), dark);
+    clickRow(view, s.c2);
+    QCOMPARE(rig(m_doc), dark);
+
+    // Replay asks for the stage, as Play does.
+    bench->replayPicked();
+    QVERIFY(!view.previewScreensOnly());
+    for (int i = 0; i < 100 && st->isReplaying(); ++i)
+        play(m_doc, 50);
+    QCOMPARE(play(m_doc, 200), two);
+
+    // Operate never previews, whichever is on.
+    m_doc->setMode(Doc::Operate);
+    rig(m_doc);
+    clickRow(view, s.c1);
+    QCOMPARE(rig(m_doc), dark);
+    QVERIFY(!bench->findChild<QToolButton *>("workbenchScreensOnly")->isEnabled());
+    m_doc->setMode(Doc::Design);
+    view.hide();
+}
+
+void ShowTreeWorkbench_Test::screensOnlyHoldsForAnEffectAndSolo()
+{
+    const Show s = SHOW();
+    const QList<int> dark({ 0, 0, 0, 0 });
+    ShowTreeView view(nullptr, m_doc);
+    auto back = qScopeGuard([&view]() { view.setPreviewScreensOnly(false); });
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setPreviewScreensOnly(true);
+    QVERIFY(view.openInWorkbench(s.c2, s.towersLayer2));
+    Workbench *bench = view.dockedWorkbench();
+    bench->m_soloBtn->click();
+    QVERIFY(bench->isSolo());
+    QCOMPARE(rig(m_doc), dark);
+    // Play: the layer soloed, alone.
+    bench->m_playBtn->click();
+    QCOMPARE(rig(m_doc), QList<int>({ 51, 51, 0, 0 }));
+    bench->findChild<QToolButton *>("workbenchScreensOnly")->click();
+    QCOMPARE(rig(m_doc), dark);
+    bench->m_soloBtn->click();
+    QVERIFY(!bench->isSolo());
+    QCOMPARE(rig(m_doc), dark);
+    view.hide();
+}
+
 /* Rehearsal: the show has the stage, a cue clicked never takes it (his rule
    2026-12-23, "in design only"); Play shows it. */
 void ShowTreeWorkbench_Test::inRehearsalAClickStaysOffTheStage_data()
@@ -3664,9 +3841,9 @@ void ShowTreeWorkbench_Test::recordAsACueGoesInTheSelectedList()
     const quint32 songs = st->addProduction("Dance");
     const quint32 set = st->addCueList(songs, "Set", ListMode::Tracking);
     QVERIFY(st->setNumbering(songs, ShowTree::Numbering::ShowPartIteration));
-    st->addSection(set, "Entrance");
+    st->renameNode(st->addSection(set, "Entrance"), "In");
     st->addCue(set, 1, "A");
-    st->addSection(set, "Finale");
+    st->renameNode(st->addSection(set, "Finale"), "Out");
     st->addCue(set, 3, "B");
     Scene *take = liveScene(m_doc, m_fixtures[4], "Take", 77);
     RecordRig rig(m_doc);

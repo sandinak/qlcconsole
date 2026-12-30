@@ -31,15 +31,20 @@ class Doc;
 class QLC_ENGINE_EXPORT BlockingScope
 {
 public:
-    explicit BlockingScope(quint32 set);
+    enum Reads
+    {
+        Recorded,       ///< the cue on its own: no follow spot's flight, no move being tried
+        AsItPlays       ///< where a GO into it now has everyone: a flight it carries on, too
+    };
+    explicit BlockingScope(quint32 set, Reads reads = Recorded);
     ~BlockingScope();
     BlockingScope(const BlockingScope &) = delete;
     BlockingScope &operator=(const BlockingScope &) = delete;
 
     static bool active();
     static quint32 current();
-    /** A scope is open: a cue is read on its own. The thread's default
-     *  (below) isn't one. */
+    /** A Recorded scope is open: a cue is read on its own. The thread's
+     *  default (below) isn't one. */
     static bool scoped();
 
     /** The blocking THIS thread reads when no scope is open: the UI sets it
@@ -51,6 +56,7 @@ public:
 
 private:
     bool m_prevActive;
+    bool m_prevRecorded;
     quint32 m_prev;
 };
 

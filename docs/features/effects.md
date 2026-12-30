@@ -211,7 +211,9 @@ chaser step. If the last wave is still on its way out, it can finish while
 the new one starts ([When the next cue comes early](#when-the-next-cue-comes-early)).
 A cue that only **tracks** the layer through, setting
 nothing of its own on it, leaves the effect as it is: a breath that has
-finished stays on its floor.
+finished stays on its floor. **Back** to such a cue, or a jump to it, shows
+the effect finished too, and doesn't play it again (0.7); only Fire Spread
+and Lightning Spread, which find their own end as they burn, play again.
 
 A dimmer effect starts with the look. On the first frame the look is
 already at the effect's level (a Breathe at its floor), so the look's
@@ -354,6 +356,10 @@ palettes ▸ **Step Between**. The layer steps through the colours in that
 order, one second on each, each light a step on from its neighbour. That
 is a **Palette Steps** effect, and the colours belong to it. One undo
 step. If a cue is selected and no layer, the whole cue steps.
+
+Each colour looks as it does when it is the layer's own **Colour**: a white on
+an RGBW light uses its white LED, amber and UV their own LEDs, a gel or a
+Kelvin white is matched to each light, and **Black** is dark.
 
 When you drop a second colour palette on a layer that already has one,
 the hint at the top offers **Step between Red and Blue?** Click it to

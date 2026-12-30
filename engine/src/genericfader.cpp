@@ -791,7 +791,7 @@ void GenericFader::startOverrideMix(uint fadeInMs, int shape)
 void GenericFader::releaseOverrideMix(uint fadeOutMs, int shape)
 {
     std::lock_guard<ChannelsLock> l(m_channelsLock);
-    if (m_mixMode == MixOff)
+    if (m_mixMode == MixOff || m_stopping.load(std::memory_order_relaxed))
         return;
     m_mixFrom = m_mix;
     m_mixMode = MixOut;
@@ -823,8 +823,18 @@ void GenericFader::glideOut(uint fadeTime)
     releaseOverrideMix(fadeTime);
 }
 
+void GenericFader::fadeAndStop(uint fadeTime)
+{
+    m_stopping.store(false, std::memory_order_relaxed);
+    setFadeOut(true, fadeTime);
+    // A hazard's fire layer: its own fade out still ends it sooner.
+    m_stopping.store(m_gate == nullptr, std::memory_order_relaxed);
+}
+
 void GenericFader::setFadeOut(bool enable, uint fadeTime, int shape)
 {
+    if (m_stopping.load(std::memory_order_relaxed))
+        return;
     m_fadeOut = enable;
 
     // A paused fader never advances, so it would never complete the fade out
@@ -833,7 +843,9 @@ void GenericFader::setFadeOut(bool enable, uint fadeTime, int shape)
     if (enable)
         m_paused = false;
 
-    if (fadeTime == 0)
+    // Out in no time is still out: each channel lands on the next frame. (It
+    // returned here with the fader kept and its levels up, until STOP ALL.)
+    if (enable == false && fadeTime == 0)
         return;
 
     std::lock_guard<ChannelsLock> l(m_channelsLock);
@@ -862,7 +874,11 @@ void GenericFader::setFadeOut(bool enable, uint fadeTime, int shape)
 
 void GenericFader::setFadeOut(bool enable, uint fadeTime, const QHash<quint32, uint> &channelFadeTimes)
 {
+    if (m_stopping.load(std::memory_order_relaxed))
+        return;
     m_fadeOut = enable;
+    if (enable)
+        m_paused = false;       // as above: stopped while paused
 
     std::lock_guard<ChannelsLock> l(m_channelsLock);
     QMutableHashIterator <quint32,FadeChannel> it(m_channels);
@@ -886,6 +902,8 @@ void GenericFader::setFadeOut(bool enable, uint fadeTime, const QHash<quint32, u
 
 void GenericFader::setFadeShapes(int shape, const QHash<quint32, int> &channelShapes)
 {
+    if (m_stopping.load(std::memory_order_relaxed))
+        return;
     std::lock_guard<ChannelsLock> l(m_channelsLock);
     for (auto it = m_channels.begin(); it != m_channels.end(); ++it)
         it.value().setFadeShape(channelShapes.isEmpty() ? shape : channelShapes.value(it.key(), shape));
@@ -925,6 +943,8 @@ void GenericFader::release(const std::function<bool(const FadeChannel &)> &which
 
 void GenericFader::setChannelTimings(const std::function<bool(const FadeChannel &, uint &, uint &)> &timing)
 {
+    if (m_stopping.load(std::memory_order_relaxed))
+        return;
     std::lock_guard<ChannelsLock> l(m_channelsLock);
     QMutableHashIterator <quint32,FadeChannel> it(m_channels);
     while (it.hasNext() == true)

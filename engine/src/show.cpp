@@ -37,6 +37,7 @@
 #include "doc.h"
 #include "speedmasters.h"
 #include "genericfader.h"
+#include "showcontrol.h"
 
 #define KXMLQLCShowTimeDivision QStringLiteral("TimeDivision")
 #define KXMLQLCShowTimeType     QStringLiteral("Type")
@@ -795,6 +796,9 @@ void Show::setTimecodeFollow(bool enable)
        (All Off, another Operate or another show leave it old). */
     m_timecodeArmEpoch.store(enable && doc() != nullptr && doc()->mode() == Doc::Operate
                              ? GenericFader::stampEpoch() : 0, std::memory_order_relaxed);
+    // Switched on again after a stop: timecode may play it (ShowControl).
+    if (enable && doc() != nullptr && doc()->showControl() != nullptr)
+        doc()->showControl()->letTimecodePlay();
     QMutexLocker rlock(&m_runnerMutex);
     if (m_runner != NULL)
         m_runner->setTimecodeFollow(enable);

@@ -169,7 +169,8 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "Cues that play again: from the first cue to the last, <times> times in all, then the list goes on. "
             "go (or no number) loops until GO: the cues go round by themselves (set them to Auto-follow) and a GO "
             "at any of them plays the cue after the last. With no cues named, the loop ends at the selected cue "
-            "and starts where it did, or at the first of the cues that Auto-follow into it.",
+            "and starts where it did, or at the first of the cues that Auto-follow into it. loop off, with any cue "
+            "of the loop selected, ends it.",
             { "loop 3", "loop go", "loop 1 thru 5", "loop 1 thru 5 3", "loop off" }, { "link", "follow", "hold" });
         add("fade", "timing", "fade <seconds> | fade in <seconds> [out <seconds>] | fade out <seconds> -- then "
                               "[<cue> [thru <cue>]] [, <cue>…]",
@@ -306,12 +307,13 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "Takes groups, sets or fixtures out of a layer the selected cue has (else the selected layer), never its "
             "last one: delete layer takes the whole layer away.",
             { "remove USTs from Towers", "remove USTs" }, { "add", "delete" });
-        add("delete", "build", "delete [cue | layer] | delete <cue> [thru <cue>] [, <cue>…] [anyway] | delete layer <layer> [, <layer>…] [anyway]",
+        add("delete", "build", "delete [cue | layer | song] | delete <cue> [thru <cue>] [, <cue>…] [anyway] | delete layer <layer> [, <layer>…] [anyway] | delete song <song> [anyway]",
             "Deletes the selected layer (else the selected cue), the cues named, or the selected cue's layers on "
             "those groups. delete cue is always the selected cue. On a grey layer, carried in, there is nothing to "
             "delete here: untrack stops it. In Operate it asks first (anyway: it doesn't); in "
-            "Design it doesn't ask, and one undo step brings it back.",
-            { "delete", "delete 0.0.3", "delete 0.0.3 thru 1.0.1", "delete layer Towers" },
+            "Design it doesn't ask, and one undo step brings it back. delete song is a song and all its cues -- the one "
+            "named, else the one selected -- and always asks first; anyway doesn't.",
+            { "delete", "delete 0.0.3", "delete 0.0.3 thru 1.0.1", "delete layer Towers", "delete song 3" },
             { "undo", "remove", "skip" });
         add("note", "build", "note [<cue> | list | song] \"text\"",
             "The note of the selected cue (or of the cue named: then the text is in quotes), in place of the one "
@@ -1262,6 +1264,26 @@ static quint32 listWithout(const ShowTreeController *st, quint32 production)
         if (of(p) != invalidId())
             return of(p);
     return invalidId();
+}
+
+/* The cue that ends the innermost loop cue @p cueId plays in (itself, when
+   it is the last); invalid: it is in none. */
+static quint32 loopEndAround(const CueList &list, quint32 cueId)
+{
+    const int at = list.indexOf(cueId);
+    quint32 end = ShowTree::invalidId();
+    int span = 0;
+    for (int i = at; at >= 0 && i < list.cues.count(); ++i)
+    {
+        const Cue &c = list.cues.at(i);
+        const int from = c.isLoop() ? list.indexOf(c.link) : -1;
+        if (from >= 0 && from <= at && (end == ShowTree::invalidId() || i - from < span))
+        {
+            end = c.id;
+            span = i - from;
+        }
+    }
+    return end;
 }
 
 /** The cue whose hits a bare "H1" means: the selected cue, a selected hit's,
@@ -4966,6 +4988,21 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                              : tr("%1: moves in black as its list does").arg(n);
         res.keepSelection = true;
     }
+    else if (w0 == QLatin1String("delete") && deletesSong(line, ctx))
+    {
+        // delete song [<song>] [anyway], or `delete` with a song's row
+        // selected: the song and its cues, asked first, as ⌫ on its row.
+        r.i = int(r.src.length());
+        const QString question = deleteSong(line, &ctx, &res, &error);
+        if (!question.isEmpty())
+        {
+            m_st->endBatch(false);
+            res.question = question;
+            res.message = question;
+            res.keepSelection = true;
+            return res;
+        }
+    }
     else if (w0 == QLatin1String("delete"))
     {
         // delete | delete cue | delete <cue> [thru <cue>] [, …] | delete
@@ -5742,9 +5779,13 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             Section song;
             if (ctx.cue == invalidId() && dirOf(ctx).list == list->id && sectionOf(dirOf(ctx), &song))
                 at = song.last;
+            const quint32 empty = m_st->emptySongCue(ctx.list, at);
             ctx.cue = m_st->addCue(ctx.list, at, nm);
             error = ctx.cue == invalidId() ? tr("Couldn't add a cue.") : modeWords();
-            res.message = tr("New cue %1").arg(cueText(ctx.cue));
+            if (error.isEmpty() && ctx.cue == empty)
+                res.message = tr("cue %1 is the song's first: the empty one it came with").arg(cueWords(ctx.cue));
+            else if (error.isEmpty())
+                res.message = tr("New cue %1").arg(cueText(ctx.cue));
         }
         else if (number.match(w1).hasMatch())
         {
@@ -5811,8 +5852,13 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 error = tr("No sub-cue %1 in this list. On its cue, sub \"name\" makes one.").arg(w1);
             else if (idx < 0)
             {
+                const quint32 empty = m_st->emptySongCue(ctx.list, w1);
+                const QString old = empty == invalidId() ? QString() : cueWords(empty);
                 ctx.cue = m_st->addCueNumbered(ctx.list, w1, nm);
-                res.message = tr("New cue %1").arg(cueText(ctx.cue));
+                if (ctx.cue != invalidId() && ctx.cue == empty)
+                    res.message = tr("cue %1 is the song's first, in place of the empty %2").arg(cueWords(ctx.cue), old);
+                else
+                    res.message = tr("New cue %1").arg(cueText(ctx.cue));
             }
             else
             {
@@ -6100,12 +6146,17 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             else if (ok)
                 times = n;
         }
-        if (error.isEmpty() && off && c != nullptr && c->link != invalidId() && c->isLoop() != loop)
+        // loop off on any cue of a loop ends that loop: it is kept on its last cue.
+        const quint32 around = error.isEmpty() && loop && off ? loopEndAround(*list, ctx.cue) : invalidId();
+        if (around != invalidId())
+            last = around;
+        else if (error.isEmpty() && off && c != nullptr && c->link != invalidId() && c->isLoop() != loop)
             error = loop ? tr("This cue has a link, not a loop: link off.") : tr("This cue loops: loop off.");
         if (error.isEmpty())
         {
             QString why;
             const CueList *in = m_st->listOfCue(last);
+            const quint32 began = around == invalidId() ? invalidId() : m_st->cue(around)->link;
             m_st->setCueLink(last, off ? invalidId() : first, off ? Cue::LoopNone : times, &why);
             error = why;
             if (error.isEmpty() && in != nullptr)
@@ -6113,7 +6164,11 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 in = m_st->listOfCue(last);
                 const QString from = m_st->cueNumber(*in, in->indexOf(last));
                 const QString to = off ? QString() : m_st->cueNumber(*in, in->indexOf(first));
-                res.message = off ? tr("Cue %1 goes on to the next cue.").arg(from)
+                res.message = began != invalidId()
+                                  ? tr("Cues %1 to %2 don't loop any more: cue %2 goes on to the next cue.")
+                                        .arg(m_st->cueNumber(*in, in->indexOf(began)), from)
+                              : off && loop ? tr("Cue %1 isn't in a loop: it goes on to the next cue.").arg(from)
+                              : off ? tr("Cue %1 goes on to the next cue.").arg(from)
                               : !loop ? tr("Cue %1 goes on to cue %2.").arg(from, to)
                               : times == Cue::LoopUntilGo ? tr("Cues %1 to %2 loop until GO.").arg(to, from)
                                                           : tr("Cues %1 to %2 play %3 times.").arg(to, from).arg(times);
@@ -6501,7 +6556,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         if (clipboard.isEmpty())
             error = tr("Nothing copied yet (copy, or ⌘C in the tree).");
         else if (clipboard.cues.isEmpty() && clipboard.layers.isEmpty())
-            error = tr("A copied list, production or reusable cue is pasted in the tree (⌘V).");
+            error = tr("A copied song, list, production or reusable cue is pasted in the tree (⌘V).");
         else
         {
             QString why;

@@ -23,7 +23,7 @@ and say so on their face (the chip reads **Edit Live · Standard**); a click
 explains in the line above the tabs, with **Switch to Standard**.
 
 Edit Live turns itself off, and lets go of its trims, when you go back to
-Design, when the show is closed, at the emergency stop, and when the show
+Design or on from Rehearsal to Operate, when the show is closed, at the emergency stop, and when the show
 goes down to Student. While a controller's setup listens to the board
 (**Identify Lamps**, a mode check) or an **Assign to Control…** window is
 open, the board's controls trim nothing; the page's key lights come back
@@ -99,6 +99,9 @@ from → to* (**Front 1 · Red · 100% → 50%**), and:
 A [layer ride](control-surfaces.md#riding-a-layer) is stored through the
 same path: its level goes into the look that sets the layer's dimmer, as
 one undo step.
+
+What is stored is named for its value and where it is (*78% · 7.0.3 Verse 1
+Towers*), as a value [picked on the cue page](show-tree.md#values-you-pick-or-type) is.
 
 ## GO with trims not stored
 

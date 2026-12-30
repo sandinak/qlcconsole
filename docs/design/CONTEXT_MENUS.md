@@ -333,7 +333,9 @@ and the Workbench's (docked) layer row.
 - Remove: Delete Cue / Delete Sub-cue / Delete Hit
 
 **Song (a section header row)** — Renumber Song… (greyed under free
-numbers, saying why) | Delete (+ Cue, + Hit for This List on top).
+numbers, saying why) | Copy, Paste, Duplicate (as a cue list's: ⌘C and ⌘D
+did nothing on a song until 0.7) | Delete (+ Cue, + Hit for This List on
+top).
 
 **Cue list** — Learn Trigger…, Convert to Tracking…, Colour ▸, Move in
 Black ▸, Make Main List, Play on GO, Detach to Plain Chaser…, Restore

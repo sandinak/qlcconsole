@@ -175,6 +175,8 @@
 #include "networkroute.h"
 #include "outputpatch.h"
 #include "iopluginstub.h"
+#include "stageplatform.h"
+#include "apputil.h"
 #include "ioplugincache.h"
 #include "qlcfile.h"
 #include "showstatus.h"
@@ -7371,6 +7373,127 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     stub->m_openOutputs.clear();
 }
 
+void AppViews_Test::aProblemMarkedNotAProblemIsNotRed()
+{
+    m_app->clearDocument();
+    m_app->clearStatusMessage();
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    ShowStatus *status = ShowStatus::instance();
+    QLabel *chip = m_app->findChild<QLabel *>("footerReadiness");
+    ReadyLight *rl = ReadyLight::instance();
+    QVERIFY(chip != nullptr && rl != nullptr);
+    QLabel badge;                       // the Run tab's
+    rl->attach(&badge);
+    // A rig: universe 1 has an output.
+    QDir stubDir(QStringLiteral("../../../engine/test/iopluginstub"));
+    stubDir.setFilter(QDir::Files);
+    stubDir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    IOPluginCache *cache = doc->ioPluginCache();
+    if (cache->plugin(QStringLiteral("I/O Plugin Stub")) == nullptr)
+        cache->load(stubDir);
+    IOPluginStub *stub = static_cast<IOPluginStub *>(cache->plugin(QStringLiteral("I/O Plugin Stub")));
+    QVERIFY2(stub != nullptr, "the I/O plugin stub did not load");
+    QVERIFY(iom->setOutputPatch(0, stub->name(), "", 0, false, 0));
+    // A light on the floor, inside a deck.
+    StagePlatform *deck = doc->monitorProperties()->addPlatform();
+    deck->setName(QStringLiteral("Deck SR"));
+    deck->setOriginX(2.0f);
+    deck->setOriginY(2.0f);
+    deck->setWidth(2.4f);
+    deck->setDepth(1.2f);
+    deck->setHeight(0.61f);
+    QLCFixtureDef *def = doc->fixtureDefCache()->fixtureDef(QStringLiteral("Test"), QStringLiteral("Floor Bar"));
+    if (def == nullptr)
+    {
+        def = new QLCFixtureDef();
+        def->setManufacturer(QStringLiteral("Test"));
+        def->setModel(QStringLiteral("Floor Bar"));
+        def->setType(QLCFixtureDef::Dimmer);
+        QLCChannel *level = new QLCChannel();
+        level->setName(QStringLiteral("Dimmer"));
+        level->setGroup(QLCChannel::Intensity);
+        level->setPreset(QLCChannel::IntensityDimmer);
+        QVERIFY(def->addChannel(level));
+        QLCFixtureMode *mode = new QLCFixtureMode(def);
+        mode->setName(QStringLiteral("1 Channel"));
+        QVERIFY(mode->insertChannel(level, 0));
+        QLCPhysical phy;
+        phy.setWidth(510);
+        phy.setHeight(205);
+        phy.setDepth(102);
+        mode->setPhysical(phy);
+        QVERIFY(def->addMode(mode));
+        QVERIFY(doc->fixtureDefCache()->addFixtureDef(def));
+    }
+    Fixture *fx = new Fixture(doc);
+    fx->setName(QStringLiteral("UST-2"));
+    fx->setFixtureDefinition(def, def->modes().first());
+    QVERIFY(doc->addFixture(fx));
+    doc->monitorProperties()->setFixturePosition(fx->id(), 0, 0, QVector3D(3000, 1870, 0));
+    FixtureRigProps lying = doc->monitorProperties()->fixtureRigProps(fx->id());
+    lying.mountingType = Truss::FloorMounted;
+    lying.studioMount = 0;
+    doc->monitorProperties()->setFixtureRigProps(fx->id(), lying);
+    for (const ShowStatus::Entry &e : status->allEntries())
+        status->clearStatus(e.key);
+    AppUtil::updatePlacementStatus(doc);
+    // The light's own look (the event loop's) stays out of it: every line ready.
+    rl->apply({});
+    QCOMPARE(status->allEntries().count(), 1);
+    QCOMPARE(chip->text(), QString::fromUtf8("✕ STAGE AT RISK"));
+    QCOMPARE(badge.text(), chip->text());
+
+    // Marked Not a Problem, with a note.
+    ShowReview *sr = doc->showReview();
+    ShowReview::Options o;
+    o.checks << "FIX-15";
+    QList<ReviewFinding> f = sr->run(o).findings;
+    QCOMPARE(f.count(), 1);
+    QVERIFY(sr->accept(f.first(), "It lights the deck from under it", "Ava"));
+    QCOMPARE(chip->text(), QString::fromUtf8("◉ READY"));
+    QCOMPARE(badge.text(), chip->text());
+    QVERIFY2(chip->toolTip().contains("1 marked Not a Problem"), qPrintable(chip->toolTip()));
+    QVERIFY2(!chip->toolTip().contains("UST-2"), qPrintable(chip->toolTip()));
+    // It is still listed, and says it is answered.
+    {
+        ShowStatusDialog dlg;
+        QTreeWidget *tree = dlg.findChild<QTreeWidget *>();
+        QVERIFY(tree != nullptr);
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QVERIFY2(tree->topLevelItem(0)->text(0).startsWith("Not a Problem"), qPrintable(tree->topLevelItem(0)->text(0)));
+        QVERIFY(tree->topLevelItem(0)->text(0).contains("FIX-15"));
+        // Something that counts goes above it.
+        status->setStatus("test.problem", ShowStatus::Warning, "A test problem");
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        QCOMPARE(tree->topLevelItem(0)->text(0), QString("A test problem"));
+    }
+    QCOMPARE(chip->text(), QString::fromUtf8("▲ CHECK 1"));
+    status->clearStatus("test.problem");
+    QCOMPARE(chip->text(), QString::fromUtf8("◉ READY"));
+
+    // Further in since: the next check says it changed, and it counts again.
+    doc->monitorProperties()->setFixturePosition(fx->id(), 0, 0, QVector3D(3000, 2500, 0));
+    f = sr->run(o).findings;
+    QCOMPARE(f.count(), 1);
+    QVERIFY2(f.first().state == ReviewFinding::Changed, qPrintable(f.first().message));
+    AppUtil::updatePlacementStatus(doc);
+    QCOMPARE(chip->text(), QString::fromUtf8("✕ STAGE AT RISK"));
+    // Answered again, then reopened: red at once.
+    f = sr->run(o).findings;
+    QCOMPARE(f.count(), 1);
+    QCOMPARE(f.first().state, ReviewFinding::Changed);
+    QVERIFY(sr->accept(f.first(), "Still from under it", "Ava"));
+    QCOMPARE(chip->text(), QString::fromUtf8("◉ READY"));
+    QVERIFY(sr->reopen(f.first()));
+    QCOMPARE(chip->text(), QString::fromUtf8("✕ STAGE AT RISK"));
+    QCOMPARE(badge.text(), chip->text());
+
+    QVERIFY(iom->setOutputPatch(0, KOutputNone, "", QLCIOPlugin::invalidLine(), false, 0));
+    m_app->clearDocument();
+    stub->m_openOutputs.clear();
+}
+
 /* An output given on Connections ▸ Devices, not on the old Universes page:
    "1 universe with fixtures but no output" stayed up until a fixture changed. */
 void AppViews_Test::anOutputGivenInConnectionsClearsTheFooter()
@@ -8396,6 +8519,63 @@ void AppViews_Test::operateOffersBeforeTheHouseOpensFirst()
     m_app->slotModeOperate();
     QCOMPARE(doc->mode(), Doc::Operate);
     QVERIFY(PreshowCheck::shared() == nullptr || !PreshowCheck::shared()->isVisible());
+}
+
+/* From Rehearsal the way to Operate skipped the page, and what a mode change
+   does: the footer still said editing was open, and Blind stayed on. */
+void AppViews_Test::rehearsalToOperateOffersThePageToo()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    App::setPreshowOfferEnabled(true);
+    auto cleanup = qScopeGuard([this]() {
+        App::setPreshowOfferEnabled(false);
+        if (PreshowCheck *p = PreshowCheck::shared())
+        {
+            p->offerOperate(nullptr);
+            p->close();
+        }
+        if (m_app->doc()->mode() == Doc::Operate)
+            m_app->slotModeDesign();
+        m_app->clearDocument();
+    });
+    Fixture *fx = new Fixture(doc);
+    fx->setName("Lamp");
+    fx->setAddress(0);
+    fx->setUniverse(0);
+    fx->setChannels(1);
+    QVERIFY(doc->addFixture(fx));
+
+    m_app->slotModeRehearsal();             // going in: not offered
+    QVERIFY(doc->isRehearsalMode());
+    QVERIFY(PreshowCheck::shared() == nullptr || !PreshowCheck::shared()->isVisible());
+    QVERIFY(m_app->statusBar()->currentMessage().contains(QStringLiteral("editing is open")));
+    m_app->setBlindView(true);
+    QVERIFY(m_app->m_controlBlindAction->isChecked());
+
+    m_app->slotModeOperate();
+    QVERIFY(doc->isRehearsalMode());
+    PreshowCheck *page = PreshowCheck::shared();
+    QVERIFY(page != nullptr && page->isVisible() && page->isOfferingOperate());
+    QStringList buttons;
+    for (const QPushButton *b : page->findChildren<QPushButton *>())
+        buttons << b->text();
+    QVERIFY2(buttons.contains(QStringLiteral("Stay in Rehearsal")), qPrintable(buttons.join(QLatin1Char('|'))));
+    // Closed: still in Rehearsal, and it is offered again.
+    page->close();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY(doc->isRehearsalMode());
+    m_app->slotModeOperate();
+    page = PreshowCheck::shared();
+    QVERIFY(page != nullptr && page->isOfferingOperate());
+    page->goOperateButton()->click();
+    QVERIFY(doc->isLocked());
+    QVERIFY(!m_app->m_controlBlindAction->isChecked());
+    QVERIFY(!m_app->statusBar()->currentMessage().contains(QStringLiteral("editing is open")));
+    // Passed for this show, whichever way: not offered again.
+    m_app->slotModeRehearsal();
+    m_app->slotModeOperate();
+    QVERIFY(doc->isLocked());
 }
 
 /* Control ▸ Live Edit is on in Operate unless the show's PIN locks Design

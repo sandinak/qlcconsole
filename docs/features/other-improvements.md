@@ -193,7 +193,9 @@ nothing reaches a rig, so nothing there is urgent, and red stays for real
 problems on a rig with outputs. Click it then to open Connections, or for
 the list when it has one. Hover it
 for a one-line reason per problem; click it for the full list, where each
-problem can be fixed on the spot. It checks for:
+problem can be fixed on the spot. One you marked **Not a Problem** in
+[Show Review](show-review.md#accepting-a-finding) no longer counts: it is last
+in that list and says so. It checks for:
 
 - fixtures **not patched** (they appear in the Lighting Studio but send no DMX);
 - fixture types that **declare no light output** (no lumens or watts, so the

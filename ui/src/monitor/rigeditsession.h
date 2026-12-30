@@ -14,6 +14,7 @@
 
 #include <QByteArray>
 #include "monitor.h"
+#include "monitorgraphicsview.h"
 
 /** @addtogroup ui_monitor
  * @{
@@ -71,6 +72,35 @@ private:
     Monitor *m_monitor;
     QByteArray m_before;
     bool m_done = false;
+};
+
+/**
+ * What happens until this goes out of scope is one undo step: the thing added,
+ * and the editor it opens (whose own RigEditSession becomes part of this one).
+ *
+ *     RigStep step(m_graphicsView);
+ *     Truss *t = m_props->addTruss();
+ *     ...
+ *     slotEditTruss(t->id());
+ */
+class RigStep final
+{
+public:
+    explicit RigStep(MonitorGraphicsView *view)
+        : m_view(view)
+        , m_before(view->openRigStep())
+    {
+    }
+
+    ~RigStep()
+    {
+        m_view->closeRigStep(m_before);
+    }
+
+private:
+    Q_DISABLE_COPY(RigStep)
+    MonitorGraphicsView *m_view;
+    QByteArray m_before;
 };
 
 /** @} */

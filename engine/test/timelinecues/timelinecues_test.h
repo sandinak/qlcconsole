@@ -41,6 +41,9 @@ private slots:
 
     void aListFollowsTheTimelinesPlayhead();
     void aPlayingShowIsTheListsTimecode();
+    /** Stop on the list: the timeline plays on and its cues wait for a GO
+     *  by hand, or the timeline played again. */
+    void aStoppedListWaitsWhileTheTimelinePlays();
     void cueActionsPlayStopAndJump();
     void aPlayCueHonoursItsPlace();
     void aBadPlaceIsSaidNotPlayed();

@@ -291,6 +291,8 @@ private slots:
     void theValuePopoverChangesASharedPaletteEverywhere();
     // C: one context bar.
     void theContextBarSaysWhatIsInEditAndOnStage();
+    /** 0.7 review 2026-12-29: it kept the old name until another click. */
+    void aRenamedCueIsRenamedInTheContextBar();
     void blindIsSaidOnlyWhileBlindIsOn();
     void whatAnEditInOperateReaches();
     void theContextBarNeverCutsItsText();

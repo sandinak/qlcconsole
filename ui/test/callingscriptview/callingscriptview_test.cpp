@@ -706,8 +706,9 @@ void CallingScriptView_Test::pictures()
     const quint32 list = st->addCueList(prod, "Production Show");
     QVERIFY(st->setNumbering(prod, Numbering::ShowPartIteration));
     const quint32 setup = st->addSection(list, "Startup");
+    st->renameNode(setup, "House");
     st->addCue(list, 0, "Preshow");
-    st->addSection(list, "Everybody Scream");
+    st->renameNode(st->addSection(list, "Everybody Scream"), "Big hit");
     st->addCue(list, 2, "Ahhs");
     st->addSection(list, "Lets Dance");
     st->addCueList(prod, "Band");                       // two lists: the picker shows

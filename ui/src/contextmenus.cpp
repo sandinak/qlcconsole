@@ -31,6 +31,7 @@
 
 #include "contextmenus.h"
 #include "groupedits.h"
+#include "rigdelete.h"
 #include "showlevel.h"
 #include "programmercontroller.h"
 #include "createfixturegroup.h"
@@ -463,30 +464,8 @@ void ContextMenus::locate(Doc *doc, const QList<quint32> &fixtureIds, QWidget *p
 
 bool ContextMenus::deleteGroups(Doc *doc, const QList<quint32> &groupIds, QWidget *parent)
 {
-    if (doc == nullptr || groupIds.isEmpty())
-        return false;
-    QString what;
-    if (groupIds.size() == 1)
-    {
-        FixtureGroup *g = doc->fixtureGroup(groupIds.first());
-        if (g == nullptr)
-            return false;
-        what = ContextMenu::tr("Delete the fixture group “%1”?").arg(g->name());
-    }
-    else
-        what = ContextMenu::tr("Delete %1 fixture groups?").arg(groupIds.size());
-    const QString cues = GroupEdits::cuesText(doc, groupIds);
-    if (QMessageBox::question(parent, ContextMenu::tr("Delete Fixture Group"),
-            what + QStringLiteral("\n\n")
-            + ContextMenu::tr("Their fixtures are not deleted -- only the groups and their head "
-                              "layouts. Anything set up to use them will no longer find them.")
-            + (cues.isEmpty() ? QString() : QStringLiteral("\n\n") + cues),
-            QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
-        return false;
-    for (quint32 id : groupIds)
-        doc->deleteFixtureGroup(id);
-    doc->setModified();
-    return true;
+    // What uses them, one step of undo: the same as Delete on Fixtures.
+    return RigDelete::ask(doc, QList<quint32>(), groupIds, parent);
 }
 
 bool ContextMenus::renameGroup(Doc *doc, quint32 groupId, QWidget *parent)
@@ -500,8 +479,10 @@ bool ContextMenus::renameGroup(Doc *doc, quint32 groupId, QWidget *parent)
                                                g->name(), &ok).trimmed();
     if (!ok || name.isEmpty() || name == g->name())
         return false;
+    const QString before = g->name();
     g->setName(name);
     doc->setModified();
+    FixtureManager::recordGroupRename(doc, groupId, before);
     return true;
 }
 
@@ -597,8 +578,12 @@ static bool renameFixture(Doc *doc, quint32 fid, QWidget *parent)
                                                QLineEdit::Normal, fxi->name(), &ok).trimmed();
     if (!ok || name.isEmpty() || name == fxi->name() || AppUtil::refuseTakenFixtureName(parent, doc, fid, name))
         return false;
+    Monitor *mon = Monitor::instance();
+    const QByteArray before = mon != nullptr ? mon->rigSnapshot() : QByteArray();
     fxi->setName(name);
     doc->setModified();
+    if (mon != nullptr)
+        mon->pushRigUndo(before);
     return true;
 }
 
@@ -610,8 +595,12 @@ static bool renameStageGroup(Doc *doc, quint32 gid, QWidget *parent)
                                                QLineEdit::Normal, props->group(gid).name, &ok).trimmed();
     if (!ok || name.isEmpty() || !props->hasGroup(gid) || name == props->group(gid).name)
         return false;
+    Monitor *mon = Monitor::instance();
+    const QByteArray before = mon != nullptr ? mon->rigSnapshot() : QByteArray();
     props->setGroupName(gid, name);
     doc->setModified();
+    if (mon != nullptr)
+        mon->pushRigUndo(before);
     return true;
 }
 

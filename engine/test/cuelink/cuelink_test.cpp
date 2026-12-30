@@ -709,6 +709,52 @@ void CueLink_Test::typedMistakes()
     QCOMPARE(st->loopCuesOnGo(m_cues[2]).count(), 3);
 }
 
+/* `loop off` on a cue inside a loop said ✓ and left the loop: a loop is kept
+   on its last cue (0.7 review, 2026-12-29). */
+void CueLink_Test::loopOffOnAnyCueOfTheLoopEndsIt()
+{
+    list(8);
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->currentProduction();
+    ctx.list = m_list;
+
+    // Its first cue, the middle one and its last.
+    for (int at : { 2, 3, 4 })
+    {
+        QVERIFY(cmd.run("loop 2 thru 4 3", ctx).ok);
+        QCOMPARE(st->cue(m_cues[3])->loop, 3);
+        ctx.cue = m_cues[at - 1];
+        const ShowTreeCommand::Result r = cmd.run("loop off", ctx);
+        QVERIFY2(r.ok, qPrintable(r.message));
+        QCOMPARE(st->cue(m_cues[3])->link, invalidId());
+        QCOMPARE(st->cue(m_cues[3])->loop, int(Cue::LoopNone));
+        QVERIFY2(r.message.contains("2 to 4"), qPrintable(r.message));      // which ones
+        QVERIFY(st->undo());                        // one step
+        QCOMPARE(st->cue(m_cues[3])->loop, 3);
+        QVERIFY(st->undo());
+    }
+
+    // A loop in a loop: the inner one first.
+    QVERIFY(cmd.run("loop 1 thru 6 2", ctx).ok);
+    QVERIFY(cmd.run("loop 2 thru 4 3", ctx).ok);
+    ctx.cue = m_cues[2];
+    QVERIFY(cmd.run("loop off", ctx).ok);
+    QCOMPARE(st->cue(m_cues[3])->link, invalidId());
+    QCOMPARE(st->cue(m_cues[5])->loop, 2);
+    ctx.cue = m_cues[2];
+    QVERIFY(cmd.run("loop off", ctx).ok);
+    QCOMPARE(st->cue(m_cues[5])->link, invalidId());
+
+    // In none: it says so, and nothing changes.
+    QVERIFY(cmd.run("loop 2 thru 4 3", ctx).ok);
+    ctx.cue = m_cues[6];
+    const ShowTreeCommand::Result none = cmd.run("loop off", ctx);
+    QVERIFY2(none.message.contains("isn't in a loop"), qPrintable(none.message));
+    QCOMPARE(st->cue(m_cues[3])->loop, 3);
+}
+
 void CueLink_Test::aCueSheetNamesTheLink()
 {
     list(4);

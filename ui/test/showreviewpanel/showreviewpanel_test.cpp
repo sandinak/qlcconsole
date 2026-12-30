@@ -19,6 +19,9 @@
 
 #include <QtTest>
 #include <QScopeGuard>
+#include <QBuffer>
+#include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 #include <functional>
 #include <QComboBox>
 #include <QTreeWidget>
@@ -56,6 +59,7 @@
 #include "fixturerest.h"
 #include <QSettings>
 #include "fixture.h"
+#include "fixturegroup.h"
 #include "doc.h"
 #include "inputoutputmap.h"
 #include "universe.h"
@@ -265,6 +269,123 @@ void ShowReviewPanel_Test::acceptAndReopen()
     QVERIFY(panel.reopenButton()->isEnabled());
     QVERIFY(panel.reopenSelected());
     QVERIFY(m_doc->showReview()->acceptances().isEmpty());
+}
+
+void ShowReviewPanel_Test::fadesOfAReusableChangeOnlyOnFix()
+{
+    ShowTreeController *st = m_doc->showTree();
+    FixtureGroup *wash = new FixtureGroup(m_doc);
+    wash->setName("Wash");
+    QVERIFY(m_doc->addFixtureGroup(wash));
+    QLCPalette *pulse = new QLCPalette(QLCPalette::Effect, m_doc);
+    pulse->setName("Pulse");
+    m_doc->addPalette(pulse);
+    const quint32 lid = st->addCueList(st->addProduction("Show"), "Main");
+    const quint32 c1 = st->addCue(lid, -1, "One");
+    const quint32 c2 = st->addCue(lid, 0, "Two");
+    ShowTree::Target t;
+    t.groups << wash->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTree::Look fx = st->lookForPalette(pulse->id());
+    fx.fadeIn = 3000;
+    QVERIFY(st->setLayerLook(c1, l1, fx));
+    const quint32 rid = st->makeLayerReusable(c1, l1, "Back Wash");
+    const quint32 l2 = st->insertReusableLayer(c2, rid);
+    QVERIFY(l2 != ShowTree::invalidId());
+    // As a show saved before 0.4.12 has it: the second use's fade its own.
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+    QXmlStreamWriter w(&buffer);
+    st->saveXML(&w);
+    buffer.close();
+    QByteArray xml = buffer.data();
+    const int at = xml.indexOf(QStringLiteral("<Layer ID=\"%1\"").arg(l2).toUtf8());
+    const QByteArray was("FadeIn=\"3000\"");
+    const int fade = xml.indexOf(was, at);
+    QVERIFY(at >= 0 && fade > at);
+    xml.replace(fade, was.size(), "FadeIn=\"4000\"");
+    QXmlStreamReader rd(xml);
+    rd.readNextStartElement();
+    QVERIFY(st->loadXML(rd));
+    QVERIFY(!st->reusableFadesShared(rid));
+
+    QStringList jumped;
+    QVariantList handed;
+    ShowReviewPanel::setJumper([&](QWidget *, const QString &jump, const QVariantList &data) {
+        jumped << jump;
+        handed = data;
+        return true;
+    });
+    ShowReviewPanel panel(m_doc);
+    panel.recheck();
+    QTreeWidgetItem *row = rowOf(panel.tree(), "CUE-18");
+    QVERIFY(row != nullptr);
+    QVERIFY(panel.selectCheck("CUE-18"));
+    const ReviewFinding f = panel.selectedFindings().first();
+    // The row: the first use's cue, and nothing changed.
+    emit panel.tree()->itemDoubleClicked(row, 1);
+    QCOMPARE(jumped, QStringList() << "cue");
+    QCOMPARE(handed.first().toUInt(), c1);
+    panel.show();
+    panel.activateWindow();
+    panel.tree()->setFocus();
+    QVERIFY(QTest::qWaitForWindowActive(&panel));
+    QTest::keyClick(panel.tree(), Qt::Key_Return);
+    QTRY_COMPARE(jumped.count(), 2);
+    QVERIFY(ShowReviewPanel::runJump(&panel, f.jump, f.jumpData));     // a mark's Show Me, Go to the Place
+    QVERIFY(!st->reusableFadesShared(rid));
+    // Fix All Safe changes no cue.
+    panel.fixAllSafe();
+    QVERIFY(!st->reusableFadesShared(rid));
+    // Fix does, and says what it did; one step of the Show Tree's undo.
+    QVERIFY(panel.selectCheck("CUE-18"));
+    QCOMPARE(panel.fixButton()->text(), QStringLiteral("Fix"));
+    panel.fixButton()->click();
+    QVERIFY(st->reusableFadesShared(rid));
+    QCOMPARE(st->cue(c2)->layer(l2)->look(fx.key)->fadeIn, 3000);
+    QVERIFY2(panel.said().contains("Back Wash") && panel.said().contains("One"), qPrintable(panel.said()));
+    QVERIFY(rowOf(panel.tree(), "CUE-18") == nullptr);
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c2)->layer(l2)->look(fx.key)->fadeIn, 4000);
+    ShowReviewPanel::setJumper(ShowReviewPanel::Jumper());
+}
+
+void ShowReviewPanel_Test::aFixIsNamedForWhatItDoes()
+{
+    ShowStatus *status = ShowStatus::instance();
+    const QString had = status->actionLabel("fixtures.duplicates");
+    if (had.isEmpty())
+        status->setAction("fixtures.duplicates", "Number Them", [](QWidget *, const QVariantList &) {});
+    ShowReviewPanel panel(m_doc);
+    panel.recheck();
+    QVERIFY(panel.selectCheck("FIX-14"));
+    QMenu *menu = panel.buildRowMenu(&panel);
+    QCOMPARE(menu->findChild<QAction *>("reviewRowFix")->text(), status->actionLabel("fixtures.duplicates"));
+    delete menu;
+    QVERIFY(panel.fixButton()->toolTip().contains(status->actionLabel("fixtures.duplicates")));
+    // On a warning's mark too: "Show Me" never changes the show.
+    QMenu mark;
+    {
+        ContextMenu cm(&mark);
+        ShowReviewMarker::fillMenu(cm, m_doc, panel.selectedFindings(), &panel);
+    }
+    QVERIFY(mark.findChild<QAction *>("reviewShowMe") != nullptr);
+    QCOMPARE(mark.findChild<QAction *>("reviewShowMe")->text(), status->actionLabel("fixtures.duplicates"));
+    if (had.isEmpty())
+        status->setAction("fixtures.duplicates", QString(), ShowStatus::Action());
+
+    // Nothing to run for this one: the Fixtures tab, and not the light whose id it is.
+    QString jump;
+    QVariantList handed;
+    ShowReviewPanel::setJumper([&](QWidget *, const QString &to, const QVariantList &data) {
+        jump = to;
+        handed = data;
+        return true;
+    });
+    QVERIFY(ShowReviewPanel::runJump(&panel, "status:nobody.fixes.this", QVariantList() << m_doc->fixtures().first()->id()));
+    QCOMPARE(jump, QStringLiteral("fixtures"));
+    QVERIFY(handed.isEmpty());
+    ShowReviewPanel::setJumper(ShowReviewPanel::Jumper());
 }
 
 void ShowReviewPanel_Test::filters()

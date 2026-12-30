@@ -59,11 +59,13 @@ public:
     ~FollowSpotMover() override;
 
     /** Follow @p sceneId's subject @p targetId (UINT_MAX: free-fly, only
-     *  the velocity); @p sceneId UINT_MAX: off (unregistered). Main thread.
+     *  the velocity); @p sceneId UINT_MAX: off (unregistered). @p flies:
+     *  the subject is only flown (StageTarget::fly()) and the show keeps it
+     *  where it has it; else the stick places it in the show. Main thread.
      *  The scene is looked up here and kept: the controller turns this off
      *  when Doc removes it (functionRemoved / clearing, before the delete),
      *  so the MasterTimer thread never looks into Doc's function map. */
-    void follow(quint32 sceneId, quint32 targetId);
+    void follow(quint32 sceneId, quint32 targetId, bool flies = false);
     quint32 sceneId() const;
     quint32 targetId() const;
     bool isOn() const;
@@ -124,6 +126,7 @@ private:
     quint32 m_targetId = UINT_MAX;
     bool m_registered = false;
     bool m_movesHome = false;
+    bool m_flies = false;
     int m_moves = 0;
     int m_frames = 0;       ///< MasterTimer frames that stepped this
     int m_framesSeen = -1;  ///< ...as the last mainTick() saw

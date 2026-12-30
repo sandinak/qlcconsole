@@ -158,6 +158,56 @@ QString ShowReview::footerCheckId(const QString &statusKey)
     return ids.value(statusKey);
 }
 
+bool ShowReview::footerAccepted(const QString &statusKey, const QStringList &items, const QVariantList &itemData)
+{
+    const QString id = footerCheckId(statusKey);
+    if (id.isEmpty() || items.isEmpty() || m_doc == nullptr || m_doc->loadStatus() == Doc::Loading)
+        return false;
+    // The checks that speak of what the entry lists.
+    QStringList checks { id };
+    if (statusKey == QLatin1String("fixtures.clash"))
+        checks << QStringLiteral("PAT-02") << QStringLiteral("PAT-04");
+    else if (statusKey == QLatin1String("embedded.differ"))
+        checks << QStringLiteral("FIX-03");
+    const bool any = std::any_of(m_accepted.constBegin(), m_accepted.constEnd(),
+                                 [&checks](const Acceptance &a) { return checks.contains(a.check); })
+                  || std::any_of(m_off.constBegin(), m_off.constEnd(),
+                                 [&checks](const TurnedOff &o) { return checks.contains(o.check); });
+    if (!any)
+        return false;               // most shows: nothing to ask
+    QStringList about { statusKey };
+    for (int i = 0; i < items.count(); ++i)
+        about << items.at(i) + QLatin1Char('\t') + itemData.value(i).toString();
+    const QString key = about.join(QLatin1Char('\n'));
+    const auto known = m_footerAccepted.constFind(key);
+    if (known != m_footerAccepted.constEnd())
+        return known.value();
+
+    Options options;
+    options.checks = checks;
+    options.record = false;
+    const Result r = run(options);
+    bool all = true;
+    for (int i = 0; i < items.count() && all; ++i)
+    {
+        const QString data = itemData.value(i).toString();
+        bool covered = false;
+        for (const ReviewFinding &f : r.findings)
+        {
+            const bool same = f.message == items.at(i)
+                || (!data.isEmpty() && std::any_of(f.jumpData.constBegin(), f.jumpData.constEnd(),
+                                                   [&data](const QVariant &v) { return v.toString() == data; }));
+            if (!same)
+                continue;
+            covered = true;
+            all = all && !f.isOpen();
+        }
+        all = all && covered;
+    }
+    m_footerAccepted.insert(key, all);
+    return all;
+}
+
 QHash<quint32, QString> ShowReview::designEffectProblems(Doc *doc)
 {
     return ShowReviewChecks::designEffectProblems(doc);
@@ -238,6 +288,7 @@ ShowReview::Result ShowReview::run(const Options &options)
     if (!options.record)
         return r;
     m_last = r;
+    m_footerAccepted.clear();
     emit reviewed();
     return r;
 }
@@ -290,6 +341,7 @@ void ShowReview::applyAcceptance(ReviewFinding &finding) const
 
 void ShowReview::changed()
 {
+    m_footerAccepted.clear();
     if (m_doc != nullptr)
         m_doc->setModified();
     // Keep the last result's states in step without a full run.
@@ -439,6 +491,7 @@ void ShowReview::reset()
     m_unknown.clear();
     m_songFlow = WorkItOut;
     m_last = Result();
+    m_footerAccepted.clear();
     emit reviewed();
 }
 
@@ -609,6 +662,7 @@ void ShowReview::loadXML(QXmlStreamReader &root)
         }
     }
     m_last = Result();
+    m_footerAccepted.clear();
 }
 
 /****************************************************************************

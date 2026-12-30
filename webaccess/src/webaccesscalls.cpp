@@ -124,7 +124,20 @@ QList<quint32> WebAccessCalls::hazardsIn(quint32 cueId) const
     return out;
 }
 
-QList<WebAccessCalls::Watch> WebAccessCalls::watchesOf(quint32 cueId) const
+QList<quint32> WebAccessCalls::subFires(const CueList &subs, int index) const
+{
+    if (subs.cues.at(index).skip)
+        return QList<quint32>();
+    int from = index - 1;
+    while (from >= 0 && subs.cues.at(from).skip)
+        --from;
+    const QList<quint32> before = hazardsIn(from < 0 ? subs.subOf : subs.cues.at(from).id);
+    QList<quint32> out = hazardsIn(subs.cues.at(index).id);
+    out.removeIf([&before](quint32 id) { return before.contains(id); });
+    return out;
+}
+
+QList<WebAccessCalls::Watch> WebAccessCalls::watchesOf(const QList<quint32> &hazards) const
 {
     QList<Watch> out;
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
@@ -135,7 +148,7 @@ QList<WebAccessCalls::Watch> WebAccessCalls::watchesOf(quint32 cueId) const
         out.append(Watch { nobody, spotter, QList<quint32>() });
         return out.last();
     };
-    for (quint32 id : hazardsIn(cueId))
+    for (quint32 id : hazards)
     {
         const QList<quint32> spotters = k->spottersNow(id);
         if (spotters.isEmpty())
@@ -144,6 +157,11 @@ QList<WebAccessCalls::Watch> WebAccessCalls::watchesOf(quint32 cueId) const
             of(false, s).hazards << id;
     }
     return out;
+}
+
+QString WebAccessCalls::hazardsSaid(const QList<quint32> &ids, const QString &sub) const
+{
+    return sub.isEmpty() ? hazardNames(ids) : tr("%1, in %2").arg(hazardNames(ids), sub);
 }
 
 QString WebAccessCalls::hazardNames(const QList<quint32> &ids) const
@@ -158,10 +176,10 @@ QString WebAccessCalls::hazardNames(const QList<quint32> &ids) const
     return tr("%1 and %n more", nullptr, more).arg(QStringList(names.mid(0, 3)).join(QStringLiteral(", ")));
 }
 
-QJsonObject WebAccessCalls::hazardRow(const Watch &watch) const
+QJsonObject WebAccessCalls::hazardRow(const Watch &watch, const QString &sub) const
 {
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    const QString what = hazardNames(watch.hazards);
+    const QString what = hazardsSaid(watch.hazards, sub);
     if (watch.nobody)
         return row(tr("No spotter"), what, "bad", tr("Never fires"));
     const quint32 s = watch.spotter;
@@ -170,7 +188,7 @@ QJsonObject WebAccessCalls::hazardRow(const Watch &watch) const
         && std::all_of(watch.hazards.cbegin(), watch.hazards.cend(), [k](quint32 id) { return k->hazardDryNow(id); }))
         who = tr("%1, dry run").arg(who);
     if (k->hazardsLockedOut())
-        return row(who, what, "bad", tr("Locked out"));
+        return row(who, what, "safe", tr("Locked out"));
     // Parked, or a run where nothing arms: there is nothing to wait for.
     if (k->rehearsing()
         || std::all_of(watch.hazards.cbegin(), watch.hazards.cend(), [k](quint32 id) { return k->isParkedHazard(id); }))
@@ -184,6 +202,9 @@ QJsonObject WebAccessCalls::hazardRow(const Watch &watch) const
         if (k->isParkedHazard(id))
             continue;
         const bool burst = k->isBurstHazard(id);
+        // A Burst is called, and held, once its Sub GO is next: not before.
+        if (burst && !sub.isEmpty())
+            continue;
         arms = arms || !burst;
         holds = holds || k->needsHold(id);
         if (burst)
@@ -195,6 +216,8 @@ QJsonObject WebAccessCalls::hazardRow(const Watch &watch) const
         else if (k->mustHold(id))
             held = held && k->isSpotterHolding(s);
     }
+    if (!arms && !holds)
+        return row(who, what, "later", tr("Holds at Sub GO"));
     if (refused)
         return row(who, what, "bad", tr("Must let go first"));
     if (arms && !k->isSpotterArmed(s))
@@ -205,7 +228,7 @@ QJsonObject WebAccessCalls::hazardRow(const Watch &watch) const
     }
     if (holds && !held)
         return row(who, what, "wait", tr("Not holding"));
-    return row(who, what, "ok", holds ? tr("Holding ✓") : tr("Armed ✓"));
+    return row(who, what, "armed", holds ? tr("Holding ✓") : tr("Armed ✓"));
 }
 
 QString WebAccessCalls::spottersSaid() const
@@ -232,9 +255,15 @@ QString WebAccessCalls::callsLine(quint32 cueId, const QList<CrewCall> &calls) c
         if (!station.isEmpty())     // a station removed since: shown nowhere
             out << QStringLiteral("%1: %2").arg(station, c.standby.isEmpty() ? c.go : c.standby);
     }
-    for (const Watch &w : watchesOf(cueId))
-        out << QStringLiteral("%1: %2").arg(hazardNames(w.hazards), w.nobody ? tr("no spotter")
-                                                                             : k->spotterName(w.spotter));
+    auto add = [&](const QList<quint32> &hazards, const QString &sub) {
+        for (const Watch &w : watchesOf(hazards))
+            out << QStringLiteral("%1: %2").arg(hazardsSaid(w.hazards, sub), w.nobody ? tr("no spotter") : k->spotterName(w.spotter));
+    };
+    add(hazardsIn(cueId), QString());
+    const ShowTreeController *st = m_doc->showTree();
+    if (const CueList *subs = st->cueList(st->subCueList(cueId)))
+        for (int i = 0; i < subs->cues.count(); ++i)
+            add(subFires(*subs, i), st->cueNumber(*subs, i));
     return out.join(QStringLiteral(" · "));
 }
 
@@ -297,6 +326,18 @@ QJsonObject WebAccessCalls::state() const
         }
         if (!did.isEmpty())
             now[QStringLiteral("did")] = did;
+        // What Sub GO plays next, and who clears what it fires.
+        const CueList *subs = st->cueList(st->subCueList(on->id));
+        const int sub = subs != nullptr && ch->isSubGoStep(step) ? ch->nextSubCueIndex() : -1;
+        if (sub >= 0 && sub < subs->cues.count())
+        {
+            QJsonArray rows;
+            for (const Watch &w : watchesOf(subFires(*subs, sub)))
+                rows.append(hazardRow(w));
+            now[QStringLiteral("sub")] = QJsonObject{ { QStringLiteral("num"), st->cueNumber(*subs, sub) },
+                                                      { QStringLiteral("name"), subs->cues.at(sub).name },
+                                                      { QStringLiteral("rows"), rows } };
+        }
         o[QStringLiteral("on")] = now;
     }
     QJsonArray moves;
@@ -344,9 +385,14 @@ QJsonObject WebAccessCalls::state() const
         }
         QJsonArray rows;
         QStringList waiting;
-        auto add = [&rows, &waiting](const QJsonObject &r, const QString &name) {
+        int asked = 0;
+        auto add = [&rows, &waiting, &asked](const QJsonObject &r, const QString &name) {
             rows.append(r);
-            if (r.value(QStringLiteral("st")) != QLatin1String("ok"))
+            const QString said = r.value(QStringLiteral("st")).toString();
+            if (said == QLatin1String("later"))
+                return;         // nothing to do before this GO
+            ++asked;
+            if (said != QLatin1String("ok") && said != QLatin1String("armed"))
                 waiting << name;
         };
         for (const CrewCall &call : a.calls)
@@ -362,14 +408,22 @@ QJsonObject WebAccessCalls::state() const
             else
                 add(row(tr("%1, call it on headset").arg(station), say, "none", tr("No phone")), station);
         }
-        for (const Watch &w : watchesOf(cue->id))
-            add(hazardRow(w), w.nobody ? tr("a spotter") : m_doc->outputRuleKeeper()->spotterName(w.spotter));
+        auto addWatches = [&](const QList<quint32> &hazards, const QString &sub) {
+            for (const Watch &w : watchesOf(hazards))
+                add(hazardRow(w, sub), w.nobody ? tr("a spotter") : m_doc->outputRuleKeeper()->spotterName(w.spotter));
+        };
+        addWatches(hazardsIn(cue->id), QString());
+        // What its sub-cues fire too: its spotter arms before this GO.
+        if (const CueList *subs = st->cueList(st->subCueList(cue->id)))
+            for (int s = 0; s < subs->cues.count(); ++s)
+                addWatches(subFires(*subs, s), st->cueNumber(*subs, s));
         if (!rows.isEmpty())
-        {
             c[QStringLiteral("rows")] = rows;
+        if (asked > 0)
+        {
             o[QStringLiteral("wait")] = waiting.isEmpty()      ? tr("Everyone has answered")
                                         : waiting.count() == 1 ? tr("Waiting for %1").arg(waiting.first())
-                                                               : tr("Waiting for %1 of %2").arg(waiting.count()).arg(rows.count());
+                                                               : tr("Waiting for %1 of %2").arg(waiting.count()).arg(asked);
         }
         o[QStringLiteral("next")] = c;
     }

@@ -143,7 +143,9 @@ when, as for a station's phone. Choices:
   meaning is in the colour alone. A station with no phone is waited for like
   any other (*call it on headset*): nobody has said they are ready.
 - *Hazards with the calls*, by spotter: the stage manager waits for them too.
-  The words are the Run tab's (`WebAccessCalls::hazardRow()`).
+  The words are the Run tab's (`WebAccessCalls::hazardRow()`) and the colours
+  the spotter's phone's: armed is yellow, green is only what can't fire. What a
+  sub-cue fires is with its cue, by the sub-cue's number.
 - *Two messages.* `CREW|state|` as the show runs; `CREW|book|` (the script and
   every cue) when a page opens and once the show has been left alone 700 ms
   after a change, because it reads every cue.

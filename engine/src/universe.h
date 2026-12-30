@@ -571,8 +571,11 @@ public:
      *  to the requested pause state */
     void setFaderPause(quint32 functionID, bool enable);
 
-    /** Set a fade out time to every fader of this universe.
-     *  This is used from the fadeAndStopAll functionality */
+    /** Every function's fader of this universe fades out over @p fadeTime,
+     *  whatever its function's own time (GenericFader::fadeAndStop()); what
+     *  an effect or an override hit has on the wire fades from there.
+     *  This is used from the fadeAndStopAll functionality, which stops the
+     *  effects themselves after it. */
     void setFaderFadeOut(int fadeTime);
 
     /** STOP ALL: no function's fader fades out any more, the ones already on
@@ -1040,6 +1043,11 @@ private:
     /** A fader leaving the list (dismissed or deleted): its channels let
      *  go, and who it was is kept a while for letGo(). Under m_fadersMutex. */
     void noteDeparted(const QSharedPointer<GenericFader> &fader);
+
+    /** Fade and stop: the channels effects write and override hits cover
+     *  go, at the level on the wire, onto one fader that setFaderFadeOut()
+     *  fades. Under m_frameMutex and m_fadersMutex. */
+    void freezeForFadeOut();
 
     /** Per channel: the token (GenericFader::token()) of the fader that let
      *  go of it last, and the frame it did */

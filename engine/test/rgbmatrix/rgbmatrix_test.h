@@ -35,6 +35,8 @@ private slots:
 
     void initial();
     void group();
+    /** Its group deleted, and back by an undo under the same number */
+    void aDeletedGroupIsLetGoOf();
     void totalDurationWithoutSteps();
     void color();
     void copy();

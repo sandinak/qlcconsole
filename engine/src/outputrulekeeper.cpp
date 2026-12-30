@@ -5425,6 +5425,33 @@ QList<QPair<QString, QString> > OutputRuleKeeper::cuesFiring(quint32 fixtureId, 
     if (st == nullptr || sc == nullptr || max <= 0)
         return out;
     QSet<quint32> seen;
+    const auto fires = [](const QByteArray &v) {
+        return std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; });
+    };
+    const auto add = [&](const ShowTree::CueList &in, int index) {
+        const ShowTree::Cue &cue = in.cues.at(index);
+        if (out.size() >= max || seen.contains(cue.id))
+            return;
+        seen.insert(cue.id);
+        out << qMakePair(st->cueNumber(in, index), cue.name);
+    };
+    /* Cue @p cueId's sub-cues from the @p from th on: a Sub GO (or their own
+       wait) fires them, and their spotter clears them like any cue. */
+    const auto addSubCues = [&](quint32 cueId, int from) {
+        const ShowTree::CueList *subs = st->cueList(st->subCueList(cueId));
+        if (subs == nullptr || m_doc->function(subs->chaser) == nullptr)
+            return;
+        QByteArray before = st->cueLevels(cueId, { fixtureId }).value(fixtureId);
+        for (int i = 0; i < subs->cues.size() && out.size() < max; ++i)
+        {
+            if (subs->cues.at(i).skip)
+                continue;
+            const QByteArray v = st->cueLevels(subs->cues.at(i).id, { fixtureId }).value(fixtureId);
+            if (i >= from && fires(v) && v != before)
+                add(*subs, i);
+            before = v;
+        }
+    };
     for (const ShowTree::Production &p : st->productions())
         for (const ShowTree::CueList &l : p.lists)
         {
@@ -5433,32 +5460,41 @@ QList<QPair<QString, QString> > OutputRuleKeeper::cuesFiring(quint32 fixtureId, 
             Chaser *c = qobject_cast<Chaser *>(m_doc->function(l.chaser));
             if (c == nullptr)
                 continue;
+            // The cue on now first: what its sub-cues still fire.
+            const int on = c->isRunning() && !c->holdsRemovedStep() ? c->currentStepIndex() : -1;
+            if (on >= 0)
+            {
+                // On Sub GO, from the next one on; a chase plays them round again.
+                const int sub = c->isSubGoStep(on) ? c->nextSubCueIndex() : 0;
+                if (sub >= 0)
+                    addSubCues(st->cueOfStep(l.id, on), sub);
+            }
             int from = sc->standbyStep(c);
             if (from < 0)
                 from = !c->isRunning() ? 0 : c->hasLinks() ? c->stepsCount() : c->currentStepIndex() + 1;
+            const auto skipped = [&](int step) {        // no GO plays it tonight
+                const int index = l.indexOf(st->cueOfStep(l.id, step));
+                const ChaserStep *cs = c->stepAt(step);
+                return index < 0 || l.cues.at(index).skip || (cs != nullptr && cs->skip);
+            };
             for (int step : c->stepsAhead(qMax(0, from)))   // links and loops followed
             {
                 if (out.size() >= max)
                     break;
-                const QByteArray v = hazardStepLevels(c->id(), step).value(fixtureId);
-                if (!std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; }))
+                if (skipped(step))
                     continue;
                 const quint32 cueId = st->cueOfStep(l.id, step);
-                const ShowTree::Cue *cue = st->cue(cueId);
-                if (cue == nullptr || seen.contains(cueId))
-                    continue;
-                // A cue that only tracks it on is not a new firing.
-                if (step > 0)
+                const QByteArray v = hazardStepLevels(c->id(), step).value(fixtureId);
+                if (fires(v))
                 {
-                    const QByteArray before = hazardStepLevels(c->id(), step - 1).value(fixtureId);
-                    if (before == v)
-                        continue;
+                    // A cue that only tracks it on is not a new firing.
+                    int before = step - 1;
+                    while (before >= 0 && skipped(before))
+                        --before;
+                    if (before < 0 || hazardStepLevels(c->id(), before).value(fixtureId) != v)
+                        add(l, l.indexOf(cueId));
                 }
-                seen.insert(cueId);
-                int index = 0;
-                while (index < l.cues.size() && l.cues.at(index).id != cueId)
-                    ++index;
-                out << qMakePair(index < l.cues.size() ? st->cueNumber(l, index) : QString(), cue->name);
+                addSubCues(cueId, 0);
             }
         }
     return out;

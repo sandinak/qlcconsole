@@ -237,6 +237,10 @@ private:
     void mustLift(const void *client);
     mutable QHash<quint32, QJsonArray> m_cues;
     mutable bool m_cuesValid = false;
+    /** Where every running list stood when m_cues was worked out: a cue that
+     *  comes by itself, and a sub-cue, say nothing else (showPlace()). */
+    mutable QList<int> m_cuesPlace;
+    QList<int> showPlace() const;
     mutable int m_cueLookups = 0;
     QString m_pinHash;
     /** Pages that gave the show's PIN */
