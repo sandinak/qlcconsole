@@ -877,10 +877,19 @@ void CommandPrompt_Test::theRoomDialog()
     QStringList buttons;
     QString said, press;
     QTimer answer;
+    int asked = 0;                          // ticks since the window was answered
     connect(&answer, &QTimer::timeout, this, [&]() {
         QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
         if (box == nullptr || box->objectName() != QLatin1String("stRoomAsk"))
             return;
+        // Once: on a Mac Esc presses Cancel for 100 ms first, and each Esc
+        // more starts that again. Still there after 5 s: closed, to fail below.
+        if (asked++ > 0)
+        {
+            if (asked == 250)
+                box->done(QDialog::Rejected);
+            return;
+        }
         said = box->text() + QLatin1Char('\n') + box->informativeText();
         buttons.clear();
         QAbstractButton *hit = nullptr;
@@ -900,11 +909,13 @@ void CommandPrompt_Test::theRoomDialog()
     answer.start(20);
     auto paste = [&](const QString &button) {
         press = button;
+        asked = 0;
         m_view->activateWindow();               // the dialog before had it
         QVERIFY(QTest::qWaitForWindowActive(m_view));
         QVERIFY(m_view->selectNode(cue("1.0.2")));
         tree->setFocus();
         QTest::keySequence(tree, QKeySequence::Paste);
+        QVERIFY2(asked > 0 && asked < 250, "the window didn't open, or its answer didn't close it");
     };
     paste(QString());                       // Esc
     QCOMPARE(cues(""), before);
