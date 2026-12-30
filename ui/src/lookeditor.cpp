@@ -700,7 +700,8 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     dtop->addWidget(new QLabel(tr("Intensity"), dimmer));
     dtop->addStretch();
     m_dimmerValue = new QLabel("0", dimmer);
-    m_dimmerValue->setMinimumWidth(32);
+    m_dimmerValue->setObjectName("lookDimmerValue");
+    m_dimmerValue->setMinimumWidth(40);
     dtop->addWidget(m_dimmerValue);
     m_dimmerBar = new CapabilityBar(dimmer);
     m_dimmerBar->setObjectName("lookDimmer");
@@ -1855,7 +1856,7 @@ void LookEditor::setPalette(quint32 paletteId)
         }
         m_dimmerBar->setRegions(regions);
         m_dimmerBar->setValue(p->intValue1());
-        m_dimmerValue->setText(QString::number(p->intValue1()));
+        showDimmerLevel(p->intValue1());
         m_dimmerCap->setText(capabilityNameAt(ich, p->intValue1()));
         m_stack->setCurrentIndex(m_pageDimmer);
         setMaximumHeight(340);
@@ -3037,9 +3038,17 @@ void LookEditor::slotStrobeChanged(int pct)
     emit paletteChanged(m_paletteId);
 }
 
+/* A level reads in percent, as in the tree and typed; 0 to 255 on hover. */
+void LookEditor::showDimmerLevel(int v)
+{
+    m_dimmerValue->setText(QStringLiteral("%1%").arg(PaletteNaming::dimmerPercent(v)));
+    m_dimmerValue->setToolTip(tr("DMX %1 of 255").arg(v));
+    m_dimmerBar->setToolTip(m_dimmerValue->toolTip());
+}
+
 void LookEditor::slotDimmerChanged(int v)
 {
-    m_dimmerValue->setText(QString::number(v));
+    showDimmerLevel(v);
     m_dimmerCap->setText(capabilityNameAt(
         representativeChannel(QLCChannel::Intensity), v));
     if (m_loading)

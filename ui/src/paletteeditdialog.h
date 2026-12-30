@@ -76,6 +76,10 @@ private:
     QPushButton*m_colorButton;
     QLabel     *m_value1Label;
     QSpinBox   *m_value1Spin;
+    /** The level (0-255): the box shows it in percent, and one left alone
+     *  is stored as it was. */
+    int level() const;
+    int m_level = 0;
     QLabel     *m_value2Label;
     QSpinBox   *m_value2Spin;
     QLabel     *m_targetLabel;

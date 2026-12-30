@@ -2311,6 +2311,12 @@ void MainBar_Test::moveInBlackIsOneSettingInThreePlaces()
     QToolButton *markMenu = pm->findChild<QToolButton *>(QStringLiteral("markMenu"));
     QVERIFY(markMenu != nullptr);
     QVERIFY(m_app->findChild<QAction *>(QStringLiteral("autoMoveInBlackAction")) == nullptr);
+    // Once on the Show Tree: MIB, not the strip's drop-down as well
+    {
+        QToolButton *second = st->findChild<QToolButton *>(QStringLiteral("markMenu"));
+        QVERIFY(second != nullptr && !second->isVisibleTo(st));
+        QVERIFY(markMenu != second && markMenu->isVisibleTo(pm));
+    }
     QCOMPARE(markMenu->text(), QStringLiteral("Move in Black"));
     QVERIFY(!markMenu->property("mibAuto").toBool());
 

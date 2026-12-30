@@ -139,7 +139,7 @@ public:
         /** The badges that are an answered warning ("cyc ✓": meant), drawn
          *  green (meantColour()). */
         MeantPiecesRole = Qt::UserRole + 45,
-        /** The flags column's badges lit (drawn in litColour()): "follow"
+        /** The flags column's badges lit (drawn in litColour()): "follow spot"
          *  while its follow spot is following. */
         LitPiecesRole = Qt::UserRole + 46,
         /** A cue's or layer's follow-spot effect looks (palette ids). */
@@ -171,7 +171,7 @@ public:
         OwnMoveRole = Qt::UserRole + 57
     };
 
-    /** The colour of a lit badge ("follow" while it follows). */
+    /** The colour of a lit badge ("follow spot" while it follows). */
     static QColor litColour();
 
     /** The warning colour of a badge in the flags column. */
@@ -308,7 +308,9 @@ public:
      *  that puts light on the cyc nobody meant -- "⚠ cyc" in its flags, the
      *  fixtures in the tooltip -- from Show Review's last result. */
     void applyBackwashMarks();
-    /** Light the "follow" badge of the cue (and layer) whose follow spot is
+    /** The flags column's word for a follow spot. */
+    static QString followSpotBadge() { return tr("follow spot"); }
+    /** Light the "follow spot" badge of the cue (and layer) whose follow spot is
      *  following now; warn on one with no stick to move it. */
     void refreshFollowBadges();
     /** What the hazard badges say, as one text: every hazard, its name and
@@ -2097,6 +2099,24 @@ private:
     QString m_targetSig;   //!< ids, names and kinds of the Library's Targets: rebuild only when they change
     quint32 m_libraryList = 0xFFFFFFFF;    //!< the list "In this cue list" shows
     QStringList usageItems(int order, QString *header) const;
+    /** The Library's rows hold their order while things are dragged from it,
+     *  until another cue is picked (m_usageCue: the one they are held for). */
+    QHash<QString, QList<QPair<int, quint32>>> m_usageOrder;
+    quint32 m_usageCue = 0xFFFFFFFF;
+    QList<QPair<int, quint32>> m_recentShown;
+    bool m_recentHeld = false;
+    bool m_libraryStale = false;            //!< a fresh order would differ from the one held
+    bool m_libraryDropping = false;         //!< in dropMime(): what it selects is not a pick
+    void releaseLibraryOrder(quint32 cue);
+    /** Where the Library is scrolled to, by a row in it. */
+    struct LibraryPlace
+    {
+        QList<QPair<int, QString>> path;
+        int y = 0;
+        int scroll = 0;
+    };
+    LibraryPlace libraryPlace() const;
+    void keepLibraryPlace(const LibraryPlace &place);
     QString m_librarySection;               //!< the song section "In this song" shows (list:key; empty: none)
 
     // Command line

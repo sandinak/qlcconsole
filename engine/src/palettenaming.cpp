@@ -462,7 +462,7 @@ QString PaletteNaming::dimmerName(int value)
     return QStringLiteral("Intensity %1%").arg(qBound(1, qRound(value * 100.0 / 255.0), 99));
 }
 
-static int dimmerPercent(int value)
+int PaletteNaming::dimmerPercent(int value)
 {
     if (value >= 255)
         return 100;

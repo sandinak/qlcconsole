@@ -17,6 +17,7 @@
 #include "palettemanager.h"
 #include "paletteeditdialog.h"
 #include "qlcpalette.h"
+#include "palettenaming.h"
 #include "function.h"
 #include "scene.h"
 #include "doc.h"
@@ -33,6 +34,7 @@ QString paletteValueText(QLCPalette *p)
     case QLCPalette::PanTilt: return QString("P%1 / T%2")
                                   .arg(p->intValue1()).arg(p->intValue2());
     case QLCPalette::Aim:     return QString("Aim");
+    case QLCPalette::Dimmer:  return QString("%1%").arg(PaletteNaming::dimmerPercent(p->intValue1()));
     default:                  return QString::number(p->intValue1());
     }
 }

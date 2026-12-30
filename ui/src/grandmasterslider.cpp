@@ -170,17 +170,10 @@ void GrandMasterSlider::updateTooltip()
 void GrandMasterSlider::updateDisplayValue()
 {
     int value = m_slider->value();
-    QString str;
-    if (m_ioMap->grandMasterValueMode() == GrandMaster::Limit)
-    {
-        str = QString("%1").arg(value, 3, 10, QChar('0'));
-    }
-    else
-    {
-        int p = floor(((double(value) / double(UCHAR_MAX)) * double(100)) + 0.5);
-        str = QString("%1%").arg(p, 2, 10, QChar('0'));
-    }
-    m_valueLabel->setText(str);
+    // In percent in both modes, as the footer's; 0 to 255 on hover.
+    const int p = floor(((double(value) / double(UCHAR_MAX)) * double(100)) + 0.5);
+    m_valueLabel->setText(QString("%1%").arg(p, 2, 10, QChar('0')));
+    m_valueLabel->setToolTip(tr("DMX %1 of 255").arg(value));
     sendFeedback();
 }
 

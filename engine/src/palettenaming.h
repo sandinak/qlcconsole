@@ -101,6 +101,9 @@ namespace PaletteNaming
     /** The intensity name a dimmer value (0-255) gets: "Off", "Full" or
      *  "Intensity 45%". */
     QLC_ENGINE_EXPORT QString dimmerName(int value);
+    /** A level (0-255) as a person reads it, in percent: 0 only when out and
+     *  100 only at full. */
+    QLC_ENGINE_EXPORT int dimmerPercent(int value);
     /** @a name with its level part following a dimmer change ("Intensity
      *  45%" -> "Intensity 60%", "Act2 Full" -> "Act2 60%"). The part must
      *  say the old value (a percentage within one of it, or Full / Off). */

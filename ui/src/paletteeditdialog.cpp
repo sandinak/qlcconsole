@@ -22,6 +22,7 @@
 #include "monitorproperties.h"
 #include "performerfill.h"
 #include "stagetarget.h"
+#include "palettenaming.h"
 #include "doc.h"
 
 // Palette types we expose (the ones QLCPalette resolves per-fixture).
@@ -93,6 +94,10 @@ PaletteEditDialog::PaletteEditDialog(QLCPalette *existing, QWidget *parent, Doc 
             }
             m_dimBlockedCheck->setChecked(m_existing->dimWhenBlocked());
             break;
+        case QLCPalette::Dimmer:
+            m_level = m_existing->intValue1();
+            m_value1Spin->setValue(PaletteNaming::dimmerPercent(m_level));
+            break;
         default:
             m_value1Spin->setValue(m_existing->intValue1());
             break;
@@ -152,11 +157,21 @@ void PaletteEditDialog::buildUi()
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     root->addWidget(bb);
 
+    connect(m_value1Spin, &QSpinBox::valueChanged, this, [this]() {
+        if (m_typeCombo->currentData().toInt() == int(QLCPalette::Dimmer))
+            m_value1Spin->setToolTip(tr("DMX %1 of 255").arg(level()));
+    });
     connect(m_typeCombo, SIGNAL(currentIndexChanged(int)),
             this, SLOT(slotTypeChanged()));
     connect(m_colorButton, SIGNAL(clicked()), this, SLOT(slotPickColor()));
     connect(bb, SIGNAL(accepted()), this, SLOT(accept()));
     connect(bb, SIGNAL(rejected()), this, SLOT(reject()));
+}
+
+int PaletteEditDialog::level() const
+{
+    const int percent = m_value1Spin->value();
+    return percent == PaletteNaming::dimmerPercent(m_level) ? m_level : qRound(percent * 255.0 / 100.0);
 }
 
 void PaletteEditDialog::slotTypeChanged()
@@ -199,11 +214,15 @@ void PaletteEditDialog::syncEditorsToType()
     m_targetCombo->setVisible(isAim);
     m_dimBlockedCheck->setVisible(isAim);
 
+    m_value1Spin->setSuffix(QString());
+    m_value1Spin->setToolTip(QString());
     switch (type)
     {
     case QLCPalette::Dimmer:
-        m_value1Label->setText(tr("Level (0-255)"));
-        m_value1Spin->setRange(0, 255);
+        m_value1Label->setText(tr("Level"));
+        m_value1Spin->setRange(0, 100);
+        m_value1Spin->setSuffix(QStringLiteral("%"));
+        m_value1Spin->setToolTip(tr("DMX %1 of 255").arg(level()));
         break;
     case QLCPalette::Gobo:
     case QLCPalette::Shutter:
@@ -253,6 +272,9 @@ void PaletteEditDialog::accept()
         p->setDimWhenBlocked(m_dimBlockedCheck->isChecked());
         break;
     case QLCPalette::Dimmer:
+        p->resetValues();
+        p->setValue(level());
+        break;
     case QLCPalette::Gobo:
     case QLCPalette::Shutter:
         p->resetValues();
@@ -273,6 +295,8 @@ void PaletteEditDialog::accept()
                        .arg(m_value1Spin->value()).arg(m_value2Spin->value());
         else if (type == QLCPalette::Aim)
             name = tr("Aim");
+        else if (type == QLCPalette::Dimmer)
+            name = PaletteNaming::dimmerName(level());
         else
             name = QString("%1 %2")
                        .arg(QLCPalette::typeToString(type))

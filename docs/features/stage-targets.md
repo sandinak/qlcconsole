@@ -986,7 +986,7 @@ Where you can see it:
   *Not playing* when it isn't on.
 - **The rig view**: the subject ringed, with a line from each head to it,
   in the same colours.
-- **The Show Tree**: **follow** under Flags on the cue and its layer, lit
+- **The Show Tree**: **follow spot** under Flags on the cue and its layer, lit
   green while it follows.
 
 Person Height, Width on Subject and the footer's size show in the unit **Settings ▸ Appearance ▸ Units**
