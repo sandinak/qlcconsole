@@ -449,6 +449,13 @@ bool EffectInstance::endsByRuns() const
     return !EffectRuns::resolve(m_paramValues, m_script.isOneShot(), m_scriptRelease).loops();
 }
 
+void EffectInstance::startFinished()
+{
+    const EffectRuns::Settings runs = EffectRuns::resolve(m_paramValues, m_script.isOneShot(), m_scriptRelease);
+    const bool byScript = runs.runs == 1 && !runs.release && runs.lengthMs <= 0 && m_script.endsWhenDone();
+    m_startsFinished = !runs.loops() && !byScript;
+}
+
 int EffectInstance::loopCycleMs() const
 {
     if (endsByRuns() || m_script.cycleParam().isEmpty())
@@ -464,6 +471,8 @@ void EffectInstance::restartRun()
     if (m_fadingOut)
         return;     // its release fade runs on m_elapsed
     m_elapsed.restart();
+    m_startsFinished = false;
+    m_aheadMs = 0;
     m_ownMs = 0;
     m_ownLastMs = 0;
     m_oneShotDone = false;
@@ -590,7 +599,8 @@ void EffectInstance::runTick()
     if (m_waitEndMs >= 0 && depthClockMs() >= m_waitEndMs)
     {
         m_waitEndMs = -1;
-        sceneStarted();
+        if (!m_startsFinished)
+            sceneStarted();
     }
 
     // A finished one-shot is frozen: "hold" keeps the last frame already in
@@ -664,7 +674,7 @@ void EffectInstance::runTick()
             if (!runs.loops())
             {
                 m_runLenMs = resolvedDurationMs();
-                if (m_runLenMs <= 0 || nowMs() >= qint64(m_runLenMs) * runs.runs)
+                if (m_startsFinished || m_runLenMs <= 0 || nowMs() >= qint64(m_runLenMs) * runs.runs)
                 {
                     m_oneShotDone = true;
                     endDeviceRun(device, runs.release);
@@ -721,6 +731,8 @@ void EffectInstance::runTick()
                  ? runs.runs : 0;
     m_runLenMs = m_cycleEnd >= 0.0 || m_stepRuns > 0 ? 0
                : (!runs.loops() || m_script.isOneShot()) ? resolvedDurationMs() : 0;
+    if (m_startsFinished && m_aheadMs == 0 && m_runLenMs > 0)
+        m_aheadMs = qint64(m_runLenMs) * runs.runs;
     if (m_script.isOneShot() && runs.runs != 1 && m_runLenMs > 0)
     {
         qint64 run = nowMs() / m_runLenMs;
@@ -3118,7 +3130,7 @@ QJSValue EffectInstance::buildInputsObject() const
         const double end = delayed ? m_cycleEnd + m_cellPhaseMax / m_cycleRate : m_cycleEnd;
         if (m_cycleStart < 0.0)
             m_cycleStart = onMaster ? pos : 0.0;
-        if (time - m_cycleStart >= end)
+        if (m_startsFinished || time - m_cycleStart >= end)
         {
             time = m_cycleStart + end;
             m_cycleDone = true;
@@ -3143,7 +3155,7 @@ QJSValue EffectInstance::buildInputsObject() const
         m_stepLast = at;
         const double lag = m_state.property(QStringLiteral("__staggerLag")).toNumber();
         const double end = m_stepRuns + (lag > 0.0 ? lag : 0.0);    // (not a number: none)
-        if (m_stepsPlayed >= end)
+        if (m_startsFinished || m_stepsPlayed >= end)
         {
             m_stepsPlayed = end;
             m_stepsDone = true;

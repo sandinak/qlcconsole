@@ -528,7 +528,15 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
         }
 
         if (inst == nullptr)
+        {
             inst = new EffectInstance(m_doc, sceneId, pid);
+            /* This cue only tracks it, and nothing of it plays: Back from a
+               cue that let it go, or a jump. A run that ends was over by
+               then (a loop runs on): a strobe set to run once fired again
+               with nobody asking. */
+            if (!setHere && inst->isValid())
+                inst->startFinished();
+        }
 
         if (!inst->isValid())
         {

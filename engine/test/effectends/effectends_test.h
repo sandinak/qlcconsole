@@ -55,6 +55,11 @@ private slots:
     void theLastCueStaysUpWithAnAutoFollow_data();
     void theLastCueStaysUpWithAnAutoFollow();
 
+    /** Back to a cue that only tracks an effect set to run once: it is
+     *  over there, on its last frame or let go of. Never played again. */
+    void backNeverPlaysAFinishedEffectAgain_data();
+    void backNeverPlaysAFinishedEffectAgain();
+
 private:
     /** The two pars' dimmers (channel 1 of each), and the strip's red. */
     struct Level { int a; int b; int strip; };

@@ -317,6 +317,70 @@ void EffectEnds_Test::theLastCueStaysUpWithAnAutoFollow()
 }
 
 /*****************************************************************************
+ * An effect that has run once
+ *****************************************************************************/
+
+void EffectEnds_Test::backNeverPlaysAFinishedEffectAgain_data()
+{
+    QTest::addColumn<bool>("release");
+    QTest::addColumn<int>("rest");
+    QTest::newRow("holds its last frame") << false << 102;
+    QTest::newRow("let go of at its end") << true << 0;
+}
+
+/* The review of 0.7 (2026-12-29): a breath of cue 1 that cue 2 only tracks,
+   gone in cue 3. Back from 3 to 2 made it a new engine, which played. */
+void EffectEnds_Test::backNeverPlaysAFinishedEffectAgain()
+{
+    QFETCH(bool, release);
+    QFETCH(int, rest);
+    ShowTreeController *st = m_doc->showTree();
+    QLCPalette *effect = breathe(1, 0.4, 1.0, 5.0);
+    effect->setEffectParamValue(EffectRuns::atEndKey(), release ? 1 : 0);
+    const quint32 one = st->addCue(m_list, -1, "Breath"), two = st->addCue(m_list, 0, "Tracks it"),
+                  three = st->addCue(m_list, 1, "Without it");
+    layer(one, 0, effect);
+    layer(two, 1, m_full);
+    ShowTree::Look none = st->lookForPalette(effect->id());
+    none.palettes.clear();
+    none.none = true;
+    ShowTree::Target t;
+    t.groups << m_groups[0];
+    QVERIFY(st->setLayerLook(three, st->addLayer(three, t), none));
+
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(go(), one);
+    m_show->wait(1000);
+    int brightest = 0;
+    for (const Level &l : frames())
+        brightest = qMax(brightest, l.a);
+    QVERIFY2(brightest > 200, "the breath never played");
+    QCOMPARE(go(), two);
+    QCOMPARE(frames().last().a, rest);
+    QCOMPARE(go(), three);
+    QCOMPARE(frames().last().a, 0);
+
+    QCOMPARE(run(ShowControl::Back), two);
+    m_show->wait(1000);
+    QList<QPair<int, int> > after;
+    brightest = 0;
+    for (const Level &l : frames())
+    {
+        after << qMakePair(l.a, l.b);
+        brightest = qMax(brightest, l.a);
+    }
+    QVERIFY2(brightest <= rest + 1, qPrintable(QStringLiteral("played again on Back: %1").arg(said(after))));
+    QCOMPARE(after.last().first, rest);
+    // Its own cue plays it.
+    QCOMPARE(run(ShowControl::Back), one);
+    m_show->wait(1000);
+    brightest = 0;
+    for (const Level &l : frames())
+        brightest = qMax(brightest, l.a);
+    QVERIFY(brightest > 200);
+}
+
+/*****************************************************************************
  * STOP ALL
  *****************************************************************************/
 
