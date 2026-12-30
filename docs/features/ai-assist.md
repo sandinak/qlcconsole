@@ -228,10 +228,14 @@ Verse*.
   `undo`) takes all of it back. The tree selects where the change left
   off, as a typed command does.
 - Click a step's ☑ to leave it out (☐); click again to put it back.
-- **Esc** or **Discard** drops the proposal. Typing anything else in the
-  line, or asking a new question, drops it too. Nothing has changed.
+- **Esc** or **Discard** drops the proposal, and so does asking a new
+  question. Nothing has changed.
+- Other commands run as usual while it waits, and it stays in the pane. It
+  is for the cue you asked about, wherever you have gone since. If a
+  command's help takes its place, **Enter** on the empty line or **Esc**
+  brings it back first.
 - A single step also goes straight into the line, as you could have typed
-  it: Enter runs it.
+  it: Enter runs it. Start typing and your own command takes its place.
 - **In Build's command bar** each step runs as a line of the bar, onto the
   scene loaded in the Workbench (as if you had typed it), so each is its
   own undo step there.

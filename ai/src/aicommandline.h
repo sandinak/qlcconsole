@@ -57,8 +57,8 @@ class QLabel;
  * A change the assistant proposes (P2) shows in the pane as a checklist --
  * each step its command-line text and a sentence, a link to leave it out
  * -- with Apply and Discard; a single step also goes in the line. Enter
- * (on that line, or an empty one) applies it, Esc discards it, typing
- * anything else drops it. Applied, it is one undo step; the selection
+ * (on that line, or an empty one) applies it, Esc discards it; another
+ * command runs and it waits, a new question drops it. Applied, it is one undo step; the selection
  * goes where the plan left it (applied()).
  *
  * An answer in words goes when the operator moves on: the next command that
@@ -105,8 +105,11 @@ public:
     /** Seconds since the question in flight was sent (-1: none). */
     int elapsedSeconds() const;
     /** Esc: cancel a question in flight, else discard a proposal. False
-     *  when there was neither. */
+     *  when there was neither. With a proposal under a command's help, it
+     *  shows the proposal again instead. */
     bool cancel();
+    /** A proposal waits and the pane shows it. */
+    bool isProposalShown() const;
 
     /** The command line's registry: a proposal runs through it (its
      *  grammar, with the view's choosers). Unset: AI Assist's own. */
@@ -162,6 +165,9 @@ private:
     AiAssist *assist();
     void showAnswer(const AiAssist::Answer &answer);
     void showProposal();
+    /** A proposal waits out of sight (a help page took the pane): show it
+     *  again. False when none does. */
+    bool showWaiting();
     /** The pane: what @a question needs set up first (AiSetup::steps()). */
     void showSetup(const QString &question, const QString &steps);
     void proposalChanged();

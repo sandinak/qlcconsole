@@ -18785,7 +18785,8 @@ bool ShowTreeView::runCommand(const QString &line)
 
 #ifdef QLC_AI_ASSIST
     // "? question": AI Assist's (it answers in the help pane, later).
-    if (m_ai != nullptr && m_ai->handle(line, ctx))
+    // Return alone never applies its changes while a copy waits for y or n.
+    if (m_ai != nullptr && !(m_commander->isAsking() && line.trimmed().isEmpty()) && m_ai->handle(line, ctx))
     {
         m_keys->ran(line);
         m_commander->dropQuestion();
@@ -18860,8 +18861,16 @@ bool ShowTreeView::runCommand(const QString &line)
     {
         // Open, a terminal's answers are all in one place.
         m_terminal->addPage(r.help);
-        m_terminal->setHelp(r.help);
-        m_commandHelp->setVisible(!m_terminal->isOpen());
+        bool pane = true;
+#ifdef QLC_AI_ASSIST
+        // AI Assist's changes to apply stay in sight: the page is in the record.
+        pane = !(m_terminal->isOpen() && m_ai != nullptr && m_ai->isProposalShown());
+#endif
+        if (pane)
+        {
+            m_terminal->setHelp(r.help);
+            m_commandHelp->setVisible(!m_terminal->isOpen());
+        }
     }
     if (!r.ok)
         return false;
@@ -19207,8 +19216,8 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
                 return true;
             }
 #ifdef QLC_AI_ASSIST
-            // A question in flight first.
-            if (m_ai != nullptr && m_ai->cancel())
+            // A question in flight first; a copy's before changes waiting.
+            if (m_ai != nullptr && (m_ai->isAsking() || !m_commander->isAsking()) && m_ai->cancel())
                 return true;
 #endif
             // A copy that asked first: Esc does nothing at all (n may take

@@ -815,6 +815,20 @@ bool AiAssist::apply(const QList<int> &included, OperationRegistry *registry, Sh
     if (calls.isEmpty())
         return refuse(tr("No step is included"));
 
+    // A proposal waits while they work: its place may have been deleted
+    // since, and the commands trust the place they are given.
+    if (const ShowTreeController *st = m_doc->showTree())
+    {
+        constexpr quint32 none = 0xFFFFFFFF;
+        QList<quint32> asked = m_proposalSelection.cues;
+        asked << m_proposalSelection.cue;
+        for (quint32 cue : std::as_const(asked))
+            if (cue != none && st->cue(cue) == nullptr)
+                return refuse(tr("The cue it was for isn't in the show any more. Nothing changed."));
+        if (m_proposalSelection.list != none && st->cueList(m_proposalSelection.list) == nullptr)
+            return refuse(tr("The cue list it was for isn't in the show any more. Nothing changed."));
+    }
+
     std::unique_ptr<OperationRegistry> own;
     if (registry == nullptr)
     {

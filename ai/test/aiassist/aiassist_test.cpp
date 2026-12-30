@@ -1889,6 +1889,81 @@ void AiAssist_Test::proposalLeavesWhatIsTyped()
     m_ai->discard();
 }
 
+void AiAssist_Test::aProposalWaitsWhileYouWork()
+{
+    // "when running ai commands can I keep typing for other commands?"
+    // (the owner, 2026-12-30).
+    enable();
+    const ShowTreeCommand::Context ctx = smallShow();
+    ShowTreeController *st = m_doc->showTree();
+    Bar b;
+    const QByteArray reply = toolReply("duplicate_cue", QJsonObject());
+    propose(m_server, reply);
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    QVERIFY(b.cl->handle("? duplicate this cue", ctx));
+    QVERIFY(answered.wait(5000));
+    QVERIFY(b.cl->isProposalShown());
+
+    // The step is in the line, selected: what they type takes its place.
+    QCOMPARE(b.line->text(), QStringLiteral("dup points"));
+    QTest::keyClicks(b.line, "cue 2");
+    QCOMPARE(b.line->text(), QStringLiteral("cue 2"));
+
+    // Their command is theirs to run, and the proposal waits in the pane.
+    QVERIFY(!b.cl->handle("cue 2", ctx));
+    b.line->clear();
+    b.cl->movedOn();
+    QVERIFY(m_ai->hasProposal());
+    QVERIFY(b.cl->isProposalShown());
+    // The same words typed now are a command of their own.
+    QVERIFY(!b.cl->handle("dup points", ctx));
+    QVERIFY(m_ai->hasProposal());
+
+    // Under a help page, Return and Esc show it again before they act on it.
+    const QByteArray before = treeXml();
+    for (int esc = 0; esc < 2; ++esc)
+    {
+        b.pane.setHtml("<p>Help</p>");
+        QVERIFY(!b.cl->isProposalShown());
+        QVERIFY(esc ? b.cl->cancel() : b.cl->handle("", ctx));
+        QVERIFY(b.cl->isProposalShown());
+        QVERIFY2(b.msg->text().contains("still waiting"), qPrintable(b.msg->text()));
+        QCOMPARE(treeXml(), before);
+    }
+
+    // Applied, with another cue selected: on the cue it was asked about.
+    const ShowTree::CueList *list = st->listOfCue(ctx.cue);
+    QVERIFY(list != nullptr);
+    const quint32 listId = list->id;
+    auto order = [st, listId]() {
+        QList<quint32> ids;
+        for (const ShowTree::Cue &c : st->cueList(listId)->cues)
+            ids << c.id;
+        return ids;
+    };
+    QList<quint32> was = order();
+    ShowTreeCommand::Context other = ctx;
+    other.cue = was.at(was.first() == ctx.cue ? 1 : 0);
+    QVERIFY(b.cl->handle("", other));
+    QVERIFY(!m_ai->hasProposal());
+    const QList<quint32> now = order();
+    QCOMPARE(now.count(), was.count() + 1);
+    // The copy stands after its own cue.
+    QVERIFY(!was.contains(now.at(now.indexOf(ctx.cue) + 1)));
+
+    // Its cue deleted meanwhile: refused, in words that say so.
+    answered.clear();
+    propose(m_server, reply);
+    QVERIFY(b.cl->handle("? duplicate this cue", ctx));
+    QVERIFY(answered.wait(5000));
+    QVERIFY(st->removeCue(ctx.cue));
+    const QByteArray gone = treeXml();
+    QVERIFY(b.cl->handle("", other));
+    QVERIFY2(b.msg->text().contains("isn't in the show any more"), qPrintable(b.msg->text()));
+    QCOMPARE(treeXml(), gone);
+    QVERIFY(b.cl->cancel());
+}
+
 void AiAssist_Test::decliningChangesNothing()
 {
     enable();
@@ -1920,15 +1995,7 @@ void AiAssist_Test::decliningChangesNothing()
     emit b.pane.anchorClicked(QUrl("ai:discard"));
     QVERIFY(!m_ai->hasProposal());
 
-    // Typing something else drops it: the line runs as typed.
-    answered.clear();
-    propose(m_server, reply);
-    QVERIFY(b.cl->handle("? duplicate this cue", ctx));
-    QVERIFY(answered.wait(5000));
-    QVERIFY(!b.cl->handle("cue 2", ctx));
-    QVERIFY(!m_ai->hasProposal());
-
-    // A new question drops it too.
+    // A new question drops it.
     answered.clear();
     propose(m_server, reply);
     QVERIFY(b.cl->handle("? duplicate this cue", ctx));
