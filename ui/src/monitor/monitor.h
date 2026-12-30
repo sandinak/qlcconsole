@@ -945,6 +945,13 @@ protected:
     QLabel    *m_noticeLabel = nullptr;
     QTimer    *m_noticeTimer = nullptr;
     void showNotice(const QString &text);
+    /** The notice in the footer's row where it fits whole, else over the
+     *  foot of the plot: showing it never changes the plot's size. */
+    void placeNotice();
+    /** Its words' colour, and @a backing under them where it is over the plot. */
+    static QString noticeStyle(const QColor &backing = QColor());
+    /** What the notice adds to the footer row's width now (0: not in it). */
+    int noticeInRow() const;
     class QToolButton *m_offStageBtn = nullptr;  ///< footer "N off stage" warning
     QLabel    *m_modeLabel = nullptr;        ///< prominent current-mode chip
     /** Refresh the footer mode chip from the POV / overlay / Build state. */

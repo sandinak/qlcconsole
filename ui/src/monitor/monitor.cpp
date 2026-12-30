@@ -1699,9 +1699,10 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
     // The status line: what an edit did that the plot can't show.
     m_noticeLabel = new QLabel(footer);
     m_noticeLabel->setObjectName(QStringLiteral("plotNotice"));
-    m_noticeLabel->setStyleSheet("QLabel { color: #e0a030; }");
+    m_noticeLabel->setStyleSheet(noticeStyle());
     m_noticeLabel->setVisible(false);
-    fl->addWidget(m_noticeLabel);
+    m_noticeLabel->setAttribute(Qt::WA_TransparentForMouseEvents);  // over the plot: a click goes through
+    fl->addWidget(m_noticeLabel);       // the row's last: placeNotice() puts it back there
     m_noticeTimer = new QTimer(this);
     m_noticeTimer->setSingleShot(true);
     m_noticeTimer->setInterval(12000);
@@ -1766,6 +1767,7 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
     frl->addWidget(m_readoutLabel, 0, 1);
     m_footerRow = footRow;
     footRow->installEventFilter(this);
+    m_footerBar->installEventFilter(this);
     qobject_cast<QVBoxLayout *>(gcontainer->layout())->addWidget(footRow);
 
     // Restore ruler visibility (default on).
@@ -1823,7 +1825,9 @@ void Monitor::fitFooterReadout()
                + m_footerView->minimumSizeHint().width()
                - row->contentsMargins().left() - row->contentsMargins().right();
     };
-    const int whole = viewBelow ? rest() + m_footerViewMore : m_footerBar->widget()->minimumSizeHint().width();
+    // Without the notice, which comes and goes: placeNotice() finds it a place.
+    const int whole = (viewBelow ? rest() + m_footerViewMore : m_footerBar->widget()->minimumSizeHint().width())
+                      - noticeInRow();
     // Beside the controls when they all fit whole, else on its own line.
     const bool beside = room - g->horizontalSpacing() - whole >= m_readoutLabel->width();
     // The controls don't fit even so: View and the turn button go down
@@ -1869,10 +1873,71 @@ void Monitor::fitFooterReadout()
         g->addWidget(m_readoutLabel, 1, 0, 1, 2, Qt::AlignRight);
 }
 
+QString Monitor::noticeStyle(const QColor &backing)
+{
+    return QStringLiteral("QLabel { color: #e0a030; %1}")      // colour-ok: on the footer's dark bar in every theme
+        .arg(backing.isValid() ? QStringLiteral("background: %1; border-radius: 4px; ").arg(backing.name())
+                               : QString());
+}
+
+int Monitor::noticeInRow() const
+{
+    if (m_noticeLabel == nullptr || m_footerBar == nullptr || m_footerBar->widget() == nullptr
+        || m_noticeLabel->isHidden() || m_noticeLabel->parentWidget() != m_footerBar->widget())
+        return 0;
+    return m_noticeLabel->minimumSizeHint().width() + m_footerBar->widget()->layout()->spacing();
+}
+
+/* In a row without the room it brought the row's scroll bar in, the plot
+   above lost that bar's height and jumped under the mouse -- in the middle of
+   the drag a locked plot refuses -- and again 12 s later; and the words
+   themselves were off the end of the row. */
+void Monitor::placeNotice()
+{
+    if (m_noticeLabel == nullptr || m_noticeLabel->text().isEmpty() || m_graphicsView == nullptr
+        || m_footerBar == nullptr || m_footerBar->widget() == nullptr)
+        return;
+    QWidget *row = m_footerBar->widget();
+    const int controls = row->minimumSizeHint().width() - noticeInRow();
+    m_noticeLabel->setWordWrap(false);
+    m_noticeLabel->setContentsMargins(0, 0, 0, 0);
+    const QSize line = m_noticeLabel->sizeHint();
+    if (controls + row->layout()->spacing() + line.width() <= m_footerBar->width())
+    {
+        if (m_noticeLabel->parentWidget() != row)
+        {
+            m_noticeLabel->setStyleSheet(noticeStyle());
+            row->layout()->addWidget(m_noticeLabel);
+        }
+        m_noticeLabel->setVisible(true);
+        return;
+    }
+    if (m_noticeLabel->parentWidget() == row)
+    {
+        row->layout()->removeWidget(m_noticeLabel);
+        // The view's, not its viewport's: a scroll moves the viewport's children.
+        m_noticeLabel->setParent(m_graphicsView);
+        m_noticeLabel->setStyleSheet(noticeStyle(row->palette().color(QPalette::Window)));
+    }
+    // Above the camera tag, which stays readable, and in line with it.
+    const QRect plot = m_graphicsView->viewport()->geometry()
+                           .adjusted(8, 0, -8, -m_graphicsView->onViewTagRoom());
+    m_noticeLabel->setContentsMargins(6, 3, 6, 3);
+    m_noticeLabel->setWordWrap(true);
+    const int wide = qMin(line.width() + 12, plot.width());
+    const int high = m_noticeLabel->heightForWidth(wide);
+    m_noticeLabel->setGeometry(plot.left(), plot.bottom() + 1 - high, wide, high);
+    m_noticeLabel->raise();
+    m_noticeLabel->setVisible(true);
+}
+
 bool Monitor::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_footerRow && event->type() == QEvent::Resize)
         fitFooterReadout();
+    if (event->type() == QEvent::Resize
+        && (watched == m_footerBar || (m_graphicsView != NULL && watched == m_graphicsView->viewport())))
+        placeNotice();
 
     /* Clicking the BOX cycles to the next item; the drop-down ARROW still opens
        the full list. Opted into with a "cycleOnClick" property rather than by
@@ -5908,7 +5973,7 @@ void Monitor::showNotice(const QString &text)
     if (m_noticeLabel == nullptr)
         return;
     m_noticeLabel->setText(text);
-    m_noticeLabel->setVisible(true);
+    placeNotice();
     m_noticeTimer->start();
 }
 
