@@ -42,7 +42,7 @@ static QString tr(const char *text)
 
 bool ShowTreeCommand::askFirst(const QString &question, bool anyway, Result *res) const
 {
-    if (question.isEmpty() || anyway || question == m_answered)
+    if (question.isEmpty() || anyway || m_sure || question == m_answered)
         return false;
     res->ok = false;
     res->question = question;

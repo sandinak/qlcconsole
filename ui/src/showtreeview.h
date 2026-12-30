@@ -99,6 +99,7 @@ class ShowTreeView final : public QWidget
     Q_DISABLE_COPY(ShowTreeView)
     friend class TreeCueStack;
     friend class ShowTreeView_Test;
+    friend class TryBar_Test;
 
 public:
     ShowTreeView(QWidget *parent, Doc *doc);
@@ -1655,6 +1656,14 @@ private:
     /** The badge beside the cue in edit: "EDITING", and where it shows.
      *  BLIND only while Blind is on (OnView::blindOn()). */
     QString contextEditingBadge() const;
+    /** The strip over the command line while a change is tried, not recorded
+     *  (`try`): what it is, where it shows, Keep and Let Go. */
+    QWidget *makeTryBar();
+    void updateTryBar();
+    /** Lets go of what is tried (Esc); false when nothing is. */
+    bool letGoOfTry();
+    QWidget *m_tryBar = nullptr;
+    QLabel *m_tryText = nullptr;
     void pagePlayClicked();
     /** The page's Replay: the whole cue, on a layer's page too (his pick,
      *  2026-12-23: "replay should [be] cue level"). */

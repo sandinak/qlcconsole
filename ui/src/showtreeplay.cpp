@@ -54,6 +54,7 @@
 #include <QEvent>
 #include <QButtonGroup>
 #include <QLabel>
+#include <QPushButton>
 #include <QToolButton>
 #include <QPointer>
 #include <QToolTip>
@@ -564,7 +565,7 @@ int ShowTreeView::contextEditingRole() const
         return StateColours::Blind;
     if (m_doc->isLocked())
         return StateColours::Muted;
-    if (state == ShowTreeController::PreviewState::Held)
+    if (state == ShowTreeController::PreviewState::Held || m_st->isTrying())
         return StateColours::Warn;
     const bool showsEdit = !m_screensOnly && cueId != invalidId() && m_st->previewedCue() == cueId
                            && (state == ShowTreeController::PreviewState::Playing
@@ -574,6 +575,8 @@ int ShowTreeView::contextEditingRole() const
 
 QString ShowTreeView::contextEditingBadge() const
 {
+    if (m_st->isTrying() && !m_doc->isLocked())
+        return tr("TRYING · NOT RECORDED");
     switch (contextEditingRole())
     {
         case StateColours::Blind:
@@ -591,6 +594,65 @@ QString ShowTreeView::contextEditingBadge() const
     if (list != nullptr && m_st->runningCue(list->id) == cueId)
         return tr("EDITING · SHOWS ON NEXT GO");
     return tr("EDITING · NOT ON STAGE");
+}
+
+QWidget *ShowTreeView::makeTryBar()
+{
+    m_tryBar = new QWidget(this);
+    m_tryBar->setObjectName(QStringLiteral("stTryBar"));
+    QHBoxLayout *row = new QHBoxLayout(m_tryBar);
+    row->setContentsMargins(6, 2, 6, 2);
+    QLabel *chip = new QLabel(tr("TRYING"), m_tryBar);
+    chip->setStyleSheet(QStringLiteral("QLabel { %1 border-radius: 3px; padding: 1px 6px; }")
+                            .arg(StateColours::chipStyle(StateColours::Warn)));
+    row->addWidget(chip);
+    m_tryText = new QLabel(m_tryBar);
+    m_tryText->setObjectName(QStringLiteral("stTryText"));
+    m_tryText->setTextFormat(Qt::PlainText);
+    m_tryText->setWordWrap(true);
+    row->addWidget(m_tryText, 1);
+    const auto button = [this, row](const QString &text, const QString &name, const QString &tip, const QString &line) {
+        QPushButton *b = new QPushButton(text, m_tryBar);
+        b->setObjectName(name);
+        b->setToolTip(tip);
+        b->setAutoDefault(false);
+        connect(b, &QPushButton::clicked, this, [this, line]() { runCommand(line); });
+        row->addWidget(b);
+    };
+    button(tr("Keep"), QStringLiteral("stTryKeep"), tr("Record what you are trying in this cue. Or type: keep"),
+           QStringLiteral("keep"));
+    button(tr("Let Go"), QStringLiteral("stTryLetGo"),
+           tr("Put the cue back as it is recorded. Or press Esc, or type: try off"), QStringLiteral("try off"));
+    m_tryBar->hide();
+    return m_tryBar;
+}
+
+void ShowTreeView::updateTryBar()
+{
+    if (m_tryBar == nullptr)
+        return;
+    const bool on = m_st->isTrying() && !m_doc->isLocked();
+    if (on)
+    {
+        const ShowTreeController::PreviewState state = m_st->previewState();
+        const QString where = OnView::blindOn(m_doc) || (m_screensOnly && !isWorkbenchDocked()) ? tr("on the screens only")
+                              : state == ShowTreeController::PreviewState::Held ? tr("not on stage until you press Play")
+                              : state == ShowTreeController::PreviewState::Playing || state == ShowTreeController::PreviewState::Dark
+                                  ? tr("on stage")
+                                  : tr("not on stage");
+        const QString text = tr("%1 · %2, not recorded").arg(m_commander->triedText(), where);
+        if (m_tryText->text() != text)
+            m_tryText->setText(text);
+    }
+    m_tryBar->setVisible(on);
+}
+
+bool ShowTreeView::letGoOfTry()
+{
+    if (!m_st->isTrying())
+        return false;
+    runCommand(QStringLiteral("try off"));
+    return true;
 }
 
 void ShowTreeView::updateHitButtons()
@@ -726,6 +788,7 @@ void ShowTreeView::updatePageRig()
     const bool design = !m_doc->isLocked();
     const quint32 cueId = currentCueId();
     const bool docked = isWorkbenchDocked();
+    updateTryBar();
     updateHitButtons();
     const ShowTreeController::PreviewState state = m_st->previewState();
     const bool playing = cueId != invalidId() && m_st->previewedCue() == cueId && !m_screensOnly

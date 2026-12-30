@@ -1126,6 +1126,11 @@ bool Doc::isModified() const
 
 void Doc::setModified()
 {
+    if (QThread::currentThread() == thread() && m_nothingToSave > 0)
+    {
+        QLCPalette::touchLooks();
+        return;
+    }
     m_modified = true;
     QLCPalette::touchLooks();           // any edit: kept look values worked out again
     if (m_changeJournal != nullptr)
@@ -3236,6 +3241,8 @@ bool Doc::saveXML(QXmlStreamWriter *doc, bool forStockQlc)
     {
         QLCPalette *palette(paletteIt.next());
         Q_ASSERT(palette != NULL);
+        if (m_showTree->isTriedPalette(palette->id()))
+            continue;           // only tried, never recorded
         palette->saveXML(doc);
     }
 
@@ -3245,6 +3252,8 @@ bool Doc::saveXML(QXmlStreamWriter *doc, bool forStockQlc)
     {
         Function *func(funcit.next());
         Q_ASSERT(func != NULL);
+        if (m_showTree->isTried(func->id()))
+            continue;
         func->saveXML(doc);
     }
 

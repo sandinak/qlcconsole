@@ -30,6 +30,7 @@
 #include <QSet>
 #include <QDebug>
 #include <algorithm>
+#include <optional>
 
 #include "showtreecontroller.h"
 #include "fadeshape.h"
@@ -958,6 +959,7 @@ bool ShowTreeController::edit(const QString &label,
     m_productions = work;
     followCueLabels(oldTree);
     pushUndo(label, before);
+    endTry(false);
 
     bake();
     m_doc->setModified();
@@ -1056,6 +1058,7 @@ void ShowTreeController::endBatch(bool keep)
         return;
     }
     pushUndo(m_batchLabel, m_batchBefore);
+    endTry(false);
     for (const std::function<void(bool)> &g : groups)
         attachToLastStep(g, true);
     bake();
@@ -6241,6 +6244,12 @@ static bool paletteFirst(quint64 tree, quint64 palette, bool undo)
 
 bool ShowTreeController::undoShared()
 {
+    // What is only tried goes first: the step before it was not the last thing done.
+    if (isTrying())
+    {
+        dropTry();
+        return true;
+    }
     PaletteOps *ops = m_doc->paletteOps();
     if (ops != nullptr && paletteFirst(undoStamp(), ops->undoStamp(), true))
         return ops->undo();
@@ -6257,7 +6266,7 @@ bool ShowTreeController::redoShared()
 
 bool ShowTreeController::canUndoShared() const
 {
-    return canUndo() || (m_doc->paletteOps() != nullptr && m_doc->paletteOps()->canUndo());
+    return isTrying() || canUndo() || (m_doc->paletteOps() != nullptr && m_doc->paletteOps()->canUndo());
 }
 
 bool ShowTreeController::canRedoShared() const
@@ -6267,6 +6276,8 @@ bool ShowTreeController::canRedoShared() const
 
 QString ShowTreeController::sharedUndoText() const
 {
+    if (isTrying())
+        return tr("Try");
     const PaletteOps *ops = m_doc->paletteOps();
     if (ops != nullptr && paletteFirst(undoStamp(), ops->undoStamp(), true))
         return ops->undoText();
@@ -6545,6 +6556,7 @@ void ShowTreeController::restoreSnapshot(const QByteArray &xml)
                             layer.target.function = m_snapshotRemap.value(fid);
                     }
     applyDetachedLists();
+    endTry(false);
     bake();
     // A scene Detach made after this snapshot (the detach is undone) goes,
     // once the bake has let go of it; the redo snapshot holds it as it was.
@@ -6609,7 +6621,7 @@ QString ShowTreeController::sceneSignature(const Scene *scene) const
 bool ShowTreeController::isGenerated(quint32 functionId) const
 {
     return m_generatedScenes.contains(functionId) || m_generatedCollections.contains(functionId)
-           || m_generatedChasers.contains(functionId);
+           || m_generatedChasers.contains(functionId) || m_tryScenes.contains(functionId);
 }
 
 QString ShowTreeController::describeGenerated(quint32 functionId) const
@@ -6840,6 +6852,32 @@ QList<ShowTreeController::ScenePlan> ShowTreeController::bakePlan(const CueList 
     return plans;
 }
 
+/* What @a plan plays, into a new scene. What it leaves out for a lower
+   layer, and what it lays out over with others, are part of what it plays: set
+   before it runs and never changed after. */
+void ShowTreeController::fillScene(Scene *scene, const ScenePlan &plan)
+{
+    scene->setPlotView(plan.view);
+    for (quint32 g : plan.target.groups)
+        scene->addFixtureGroup(g);
+    for (quint32 f : plan.target.fixtures)
+        scene->addFixture(f);
+    for (quint32 p : plan.palettes)
+        scene->addPalette(p);
+    for (auto it = plan.excluded.constBegin(); it != plan.excluded.constEnd(); ++it)
+        scene->setExcludedFixtures(it.key(), it.value());
+    for (quint32 p : plan.palettes)
+        if (plan.spanGroups.contains(p) || plan.spanFixtures.contains(p))
+        {
+            Scene::LayoutSpan span;
+            span.groups = plan.spanGroups.value(p);
+            span.fixtures = plan.spanFixtures.value(p);
+            scene->setLayoutSpan(p, span);
+        }
+    for (auto it = plan.fades.constBegin(); it != plan.fades.constEnd(); ++it)
+        scene->setPaletteFade(it.key(), it.value());
+}
+
 void ShowTreeController::bake()
 {
     if (m_baking)
@@ -7039,28 +7077,7 @@ void ShowTreeController::bake()
                     if (scene == nullptr)
                     {
                         scene = new Scene(m_doc);
-                        scene->setPlotView(plan.view);
-                        for (quint32 g : plan.target.groups)
-                            scene->addFixtureGroup(g);
-                        for (quint32 f : plan.target.fixtures)
-                            scene->addFixture(f);
-                        for (quint32 p : plan.palettes)
-                            scene->addPalette(p);
-                        // What it leaves out for a lower layer, and what it
-                        // lays out over with others: part of what it plays,
-                        // so set before it runs and never changed after.
-                        for (auto it = plan.excluded.constBegin(); it != plan.excluded.constEnd(); ++it)
-                            scene->setExcludedFixtures(it.key(), it.value());
-                        for (quint32 p : plan.palettes)
-                            if (plan.spanGroups.contains(p) || plan.spanFixtures.contains(p))
-                            {
-                                Scene::LayoutSpan span;
-                                span.groups = plan.spanGroups.value(p);
-                                span.fixtures = plan.spanFixtures.value(p);
-                                scene->setLayoutSpan(p, span);
-                            }
-                        for (auto it = plan.fades.constBegin(); it != plan.fades.constEnd(); ++it)
-                            scene->setPaletteFade(it.key(), it.value());
+                        fillScene(scene, plan);
                         scene->setVisible(false);
                         if (!m_doc->addFunction(scene))
                         {
@@ -7353,6 +7370,7 @@ void ShowTreeController::bake()
     deleteUnused(keepCollections, m_generatedCollections);
     deleteUnused(keepScenes, m_generatedScenes);
     dropUnusedInlinePalettes();
+    forgetTried(keepScenes);
     // Plans of cues that are gone: forgotten (an undo bringing one back
     // plans it again).
     for (auto it = m_planCache.begin(); it != m_planCache.end();)
@@ -7395,6 +7413,9 @@ void ShowTreeController::deleteUnused(const QSet<quint32> &keep, QSet<quint32> &
             continue;
         }
         generated.remove(id);
+        std::optional<Doc::NothingToSave> tried;
+        if (m_tryScenes.contains(id))
+            tried.emplace(m_doc);
         m_doc->deleteFunction(id);
     }
 }
@@ -7453,6 +7474,9 @@ void ShowTreeController::dropUnusedInlinePalettes()
         if (running)
             continue;
         m_inlinePalettes.remove(id);
+        std::optional<Doc::NothingToSave> tried;
+        if (m_tryPalettes.contains(id))
+            tried.emplace(m_doc);
         if (m_doc->palette(id) != nullptr)
             m_doc->deletePalette(id);
     }
@@ -8595,7 +8619,7 @@ void ShowTreeController::saveState(QXmlStreamWriter *doc, bool snapshot) const
         ShowTree::saveXML(doc, p);
     saveNotes(doc, snapshot);
 
-    QList<quint32> inl = m_inlinePalettes.values();
+    QList<quint32> inl = QSet<quint32>(m_inlinePalettes).subtract(m_tryPalettes).values();
     std::sort(inl.begin(), inl.end());
 
     if (!snapshot)
@@ -8605,7 +8629,7 @@ void ShowTreeController::saveState(QXmlStreamWriter *doc, bool snapshot) const
         std::sort(gen.begin(), gen.end());
         doc->writeStartElement(KXMLShowTreeGenerated);
         doc->writeAttribute(QStringLiteral("Scenes"), idsToString(QList<quint32>(
-            [this] { QList<quint32> l = m_generatedScenes.values(); std::sort(l.begin(), l.end()); return l; }())));
+            [this] { QList<quint32> l = QSet<quint32>(m_generatedScenes).subtract(m_tryScenes).values(); std::sort(l.begin(), l.end()); return l; }())));
         doc->writeAttribute(QStringLiteral("Collections"), idsToString(QList<quint32>(
             [this] { QList<quint32> l = m_generatedCollections.values(); std::sort(l.begin(), l.end()); return l; }())));
         doc->writeAttribute(QStringLiteral("Chasers"), idsToString(QList<quint32>(
@@ -9017,6 +9041,9 @@ void ShowTreeController::reset()
     // the stopped MasterTimer just before Doc deleted them (crash
     // 2026-11-13, File > Open over a show previewing a cue).
     m_productions.clear();
+    endTry(false);
+    m_tryScenes.clear();
+    m_tryPalettes.clear();
     releaseStopHold();
     m_upCue = invalidId();          // the next show gives its ids out again
     stopPreview();
@@ -9198,6 +9225,7 @@ void ShowTreeController::setEditedCue(quint32 cueId)
     if (m_editedCue == cueId)
         return;
     m_editedCue = cueId;
+    endTry(false);          // tried on the cue before; the caller has the preview follow
     emit editedCueChanged();
 }
 
@@ -9409,7 +9437,15 @@ QHash<quint32, QByteArray> ShowTreeController::blindLevels(quint32 cueId) const
 {
     // A hit is drawn as it plays: over the cue under it.
     const quint32 under = cueUnderHit(cueId);
-    QHash<quint32, QByteArray> levels = cueLevels(under != invalidId() ? under : cueId);
+    QHash<quint32, QByteArray> levels;
+    if (isTrying() && cueId == m_tryCue)
+    {
+        const quint32 blocking = cueBlocking(cueId);
+        BlockingScope scope(blocking == invalidId() ? 0 : blocking);
+        addScenesLevels(m_doc, m_tryFunctions, levels, false);
+    }
+    else
+        levels = cueLevels(under != invalidId() ? under : cueId);
     if (under != invalidId())
         if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(cue(cueId)->collection)))
             addCollectionLevels(m_doc, coll, levels, isOverrideHit(cueId));
@@ -9433,6 +9469,7 @@ QStringList ShowTreeController::takeStageForRun()
     m_previewHeld = true;
     releaseStopHold();      // a GO: the show goes on
     m_upCue = invalidId();          // the run's cue is up now
+    endTry(false);
     syncPreview();
     emit stageTakenForRun(&held);
     return held;
@@ -9452,6 +9489,7 @@ void ShowTreeController::holdForStop()
     if (m_doc->isLocked())
         return;
     m_stopHeld = true;
+    endTry(false);
     syncPreview();
     emit stopHeldChanged(true);
 }
@@ -9504,7 +9542,10 @@ QSet<quint32> ShowTreeController::layerFunctions(quint32 cueId, quint32 layerId,
     }
     for (const Target &t : targets)
     {
-        const quint32 sid = t.isOpaque() ? t.function : layerScene(cueId, t);
+        const quint32 sid = t.isOpaque() ? t.function
+                            : isTrying() && cueId == m_tryCue
+                                  ? m_tryLayerScenes.value(t.signature(), Function::invalidId())
+                                  : layerScene(cueId, t);
         if (sid != Function::invalidId())
             keep.insert(sid);
     }
@@ -9719,10 +9760,7 @@ void ShowTreeController::syncPreview()
     {
         // Design: what is in edit is what shows -- also over a list running
         // for real once Play asked for it, which keeps going underneath.
-        if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(c->collection)))
-            for (quint32 fid : coll->functions())
-                if (m_doc->function(fid) != nullptr && !want.contains(fid))
-                    want << fid;
+        want = cueFunctions(c->id);
         // Solo (walking the show): one layer of the cue.
         if (m_soloLayer != invalidId() && m_soloCue == c->id)
             want = soloFunctions(c->id, want);
@@ -9954,6 +9992,7 @@ void ShowTreeController::slotModeChanged()
     // Into Design the app has stopped every function (MasterTimer
     // stopAllFunctions): what the preview ran is gone, start it afresh.
     // Into Operate the preview stops -- Live edits are blind until GO.
+    endTry(false);
     releaseStopHold();
     // Into Rehearsal too: the show has the stage until Play.
     if (picksStayOffStage())

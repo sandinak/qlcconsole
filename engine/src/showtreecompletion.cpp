@@ -517,6 +517,9 @@ bool ShowTreeCommand::read(const QString &head, const Context &context, Reading 
         out->forms = QStringList { word(QStringLiteral("cue"))->syntax.section(QStringLiteral(" | "), -2) };
         return out->reads = true;
     }
+    // try Towers colour …: as the line it tries.
+    if (const QString tried = context.build == nullptr ? triedLine(head) : QString(); !tried.isEmpty())
+        return read(tried, context, out);
     // A line may start with an attribute: for the layers selected, or the
     // scene loaded in Build.
     const bool onSelection = context.build != nullptr || !context.layers.isEmpty();
@@ -714,6 +717,8 @@ ShowTreeCommand::Place ShowTreeCommand::placeOf(const QString &head, const Conte
     Context on;
     if (context.build == nullptr && afterCues(head, context, &rest, &on))
         return placeOf(rest, on, show, reading);
+    if (const QString tried = context.build == nullptr ? triedLine(head) : QString(); !tried.isEmpty())
+        return placeOf(tried, context, show, reading);
     Place p;
     QStringList targets = show.lights;
     for (const ResolvedLayer &l : show.cue.layers)

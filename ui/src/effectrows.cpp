@@ -697,7 +697,8 @@ bool EffectRows::setParam(Doc *doc, quint32 cueId, quint32 layerId, const Target
     // This cue's own one-off (on the layer, or the cue's look set here),
     // or Everywhere on a shared palette: in place.
     const bool here = v.origin == Origin::Own || (v.origin == Origin::CueLook && v.fromCue == cueId);
-    const bool inPlace = st->isInlinePalette(p->id()) ? here : scope == Everywhere;
+    // (Only tried: a copy, always. The palette is the show's.)
+    const bool inPlace = !st->isReadingTry() && (st->isInlinePalette(p->id()) ? here : scope == Everywhere);
     if (inPlace)
     {
         const quint32 pid = p->id();

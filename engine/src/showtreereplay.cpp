@@ -75,6 +75,13 @@ QList<quint32> ShowTreeController::cueFunctions(quint32 cueId) const
     const Cue *c = cue(cueId);
     if (c == nullptr)
         return out;
+    if (isTrying() && cueId == m_tryCue)
+    {
+        for (quint32 fid : m_tryFunctions)
+            if (m_doc->function(fid) != nullptr)
+                out << fid;
+        return out;
+    }
     if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(c->collection)))
         for (quint32 fid : coll->functions())
             if (m_doc->function(fid) != nullptr && !out.contains(fid))

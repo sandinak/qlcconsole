@@ -119,9 +119,11 @@ add_library(${module_name} SHARED
     showtreecommandpath.cpp
     showtreecommandsure.cpp
     showtreecommandtyped.cpp
+    showtreecommandtry.cpp
     showtreecommandchange.cpp
     showtreecontroller.cpp showtreecontroller.h
     showtreereplay.cpp
+    showtreetry.cpp
     showtreebridge.cpp
     showtreeconvert.cpp
     showtreelooks.cpp
