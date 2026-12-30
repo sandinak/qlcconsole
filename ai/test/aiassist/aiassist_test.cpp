@@ -983,6 +983,28 @@ void AiAssist_Test::claudeWithoutAKey()
     QVERIFY(b.pane.toHtml().contains("platform.claude.com/keys"));
     QCOMPARE(m_server->requests.count(), 0);
 
+    // Asked with "?": the steps and what the line says of them go when the
+    // operator selects something else.
+    ShowTreeCommand::Context at = ctx;
+    b.cl->setSelectionProvider([&at]() { return at; });
+    QVERIFY(b.cl->handle("? make the towers blue", ctx));
+    QVERIFY2(b.msg->text().contains("API key"), qPrintable(b.msg->text()));
+    QVERIFY(!b.pane.isHidden());
+    b.cl->selectionMoved();                  // where it was: stays
+    QVERIFY(b.msg->text().contains("API key"));
+    at.cue = 0xFFFFFFFF;
+    b.cl->selectionMoved();
+    QVERIFY(b.pane.isHidden());
+    QVERIFY2(b.msg->text().isEmpty(), qPrintable(b.msg->text()));
+
+    // Operate says so in the line alone: it goes too.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(b.cl->handle("? make the towers blue", ctx));
+    QVERIFY(!b.msg->text().isEmpty());
+    b.cl->movedOn();
+    QVERIFY2(b.msg->text().isEmpty(), qPrintable(b.msg->text()));
+    m_doc->setMode(Doc::Design);
+
     enable();
     m_server->queueJson("/api/tags", "{\"models\":[{\"name\":\"llama3:latest\"},{\"name\":\"zeta\"}]}");
     AiSettingsPage page;
