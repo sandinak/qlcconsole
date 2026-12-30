@@ -13,6 +13,10 @@ target_include_directories(${module_name} PRIVATE
     ../../src/showmanager
 )
 
+target_compile_definitions(${module_name} PRIVATE
+    EARLIERSAVES_SHOWS="${CMAKE_SOURCE_DIR}/test-workspaces"
+)
+
 include_ui_header(${module_name})
 
 target_link_libraries(${module_name} PRIVATE

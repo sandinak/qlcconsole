@@ -511,7 +511,8 @@ void EarlierSaves_Test::todayYesterdayAndTheDay()
 
 void EarlierSaves_Test::theCuesAreCountedAsTheAppDoes()
 {
-    QDir dir(QFINDTESTDATA("../../../test-workspaces"));
+    // The repo's: another test makes a folder of that name in the build.
+    const QDir dir(QStringLiteral(EARLIERSAVES_SHOWS));
     QVERIFY(dir.exists());
     int counted = 0;
     for (const QString &name : { QString("SubCues-0.6.qlcc"), QString("PadBench.qlcc"),
