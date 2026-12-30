@@ -23,6 +23,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDirIterator>
+#include <QProxyStyle>
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -336,6 +337,41 @@ void SettingsWindow_Test::thePagesAreInThreeGroupsByName()
         QCOMPARE(dlg.sidebar()->currentPage(), id);
         for (const QString &other : dlg.pageIds())
             QCOMPARE(dlg.page(other)->parentWidget()->isHidden(), other != id);
+    }
+}
+
+/* On a Mac the frame of a box is all of it, its title too: the outline of the section picked ran through that. */
+void SettingsWindow_Test::theOutlineLeavesTheTitleBe()
+{
+    class Style final : public QProxyStyle
+    {
+    public:
+        bool wholeBox = false;
+        mutable QRect words;
+        QRect subControlRect(ComplexControl control, const QStyleOptionComplex *option, SubControl part, const QWidget *w) const override
+        {
+            const QRect r = QProxyStyle::subControlRect(control, option, part, w);
+            if (control == CC_GroupBox && part == SC_GroupBoxLabel)
+                words = r;
+            return wholeBox && control == CC_GroupBox && part == SC_GroupBoxFrame ? option->rect : r;
+        }
+    };
+    Style style;
+    for (bool whole : { false, true })
+    {
+        style.wholeBox = whole;
+        QWidget page;
+        SettingsSection section(QStringLiteral("Command Line"), &page);
+        section.setStyle(&style);
+        section.resize(300, 120);
+        page.resize(300, 120);
+        const QImage was = page.grab().toImage();
+        section.setPicked(true);
+        const QImage is = page.grab().toImage();
+        QVERIFY(style.words.width() > 20 && style.words.height() > 5);
+        const QRect title(0, 0, was.width(), qRound((style.words.bottom() + 1) * was.devicePixelRatio()));
+        QVERIFY2(was.copy(title) == is.copy(title), whole ? "the whole box is its frame" : "this computer's own style");
+        QVERIFY(was != is);
     }
 }
 
