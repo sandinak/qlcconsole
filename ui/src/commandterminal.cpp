@@ -250,6 +250,7 @@ CommandTerminal::CommandTerminal(QWidget *parent)
     m_prompt->setFont(mono);
     in->addWidget(m_prompt);
     m_line = new QLineEdit(entry);
+    connect(m_line, &QLineEdit::textEdited, this, [this]() { m_lent.clear(); });
     m_line->setObjectName(QStringLiteral("stCommand"));
     m_line->setFont(mono);
     m_line->installEventFilter(this);
@@ -481,6 +482,24 @@ void CommandTerminal::settle()
     }
     m_answering = false;
     m_message->clear();
+}
+
+void CommandTerminal::lend(const QString &line)
+{
+    // One click after another: what was there before the first.
+    if (m_lent.isEmpty() || m_line->text() != m_lent)
+        m_lentOver = m_line->text();
+    m_line->setText(line);
+    m_lent = line;
+}
+
+bool CommandTerminal::takeBack()
+{
+    const bool lent = !m_lent.isEmpty() && m_line->text() == m_lent;
+    m_lent.clear();
+    if (lent)
+        m_line->setText(m_lentOver);
+    return lent;
 }
 
 void CommandTerminal::addPage(const QString &html)

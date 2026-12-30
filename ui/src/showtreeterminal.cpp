@@ -250,7 +250,7 @@ void ShowTreeView::typeExample(const QString &line)
         runCommand(line);               // another word's help
         return;
     }
-    m_command->setText(line);
+    m_terminal->lend(line);
     CommandKeys::focusLine(m_command);
 }
 

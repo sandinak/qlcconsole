@@ -19075,7 +19075,7 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
             // vi's: to its normal mode first.
             if (m_keys->escape())
                 return true;
-            // The help first, then the lights picked, then back to the tree.
+            // The help first, then a line clicked, the lights picked, back to the tree.
             if (m_commandHelp->isVisible())
             {
                 m_terminal->closeHelp();
@@ -19084,7 +19084,7 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
                     m_ai->closeAnswer();    // and what the message says of it
 #endif
             }
-            else if (letGoOfLights())
+            else if (m_terminal->takeBack() || letGoOfLights())
                 return true;
             else
             {

@@ -110,6 +110,12 @@ public:
     /** The record as it reads. */
     QString recordText() const;
 
+    /** A line clicked, in the record or the help, goes in the line. */
+    void lend(const QString &line);
+    /** Esc: the line has what it had before that click. false: nothing was
+     *  clicked, or the line was changed since. */
+    bool takeBack();
+
     /************************************************************************
      * Settings ▸ Editing ▸ Command Line, on this computer
      ************************************************************************/
@@ -214,6 +220,8 @@ private:
     /** The message is the answer to a line typed. */
     bool m_answering = false;
     bool m_colouring = false;
+    QString m_lent;             //!< the line clicked, until it's changed
+    QString m_lentOver;         //!< and what the line had before it
 };
 
 /** @} */

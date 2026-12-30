@@ -505,6 +505,53 @@ void CommandTerminal_Test::anEarlierLineComesBackByAClick()
     QCOMPARE(m_view->commandLine()->text(), QString("Towers colour #33aa55"));
 }
 
+void CommandTerminal_Test::escTakesTheClickedLineAway()
+{
+    open();
+    run("cd 1.0.2");
+    run("cd 1.0.5");
+    QLineEdit *line = m_view->commandLine();
+    // Nothing typed: Esc empties the line, the next one goes to the tree.
+    emit m_terminal->record()->anchorClicked(QUrl("typed:cd%201.0.2"));
+    QCOMPARE(line->text(), QString("cd 1.0.2"));
+    QTest::keyClick(line, Qt::Key_Escape);
+    QCOMPARE(line->text(), QString());
+    QVERIFY(line->hasFocus());
+    QTest::keyClick(line, Qt::Key_Escape);
+    QVERIFY(m_view->tree()->hasFocus());
+
+    // A half-typed line comes back, after two clicks too.
+    line->setFocus();
+    line->setText("Towers co");
+    emit m_terminal->record()->anchorClicked(QUrl("typed:cd%201.0.2"));
+    emit m_terminal->record()->anchorClicked(QUrl("typed:cd%201.0.5"));
+    QCOMPARE(line->text(), QString("cd 1.0.5"));
+    QTest::keyClick(line, Qt::Key_Escape);
+    QCOMPARE(line->text(), QString("Towers co"));
+
+    // An example of the help: Esc closes the help, then takes it away.
+    line->clear();
+    m_terminal->setOpen(false);
+    run("help");
+    QVERIFY(m_terminal->help()->isVisible());
+    emit m_terminal->help()->anchorClicked(QUrl("ex:cue%201.0.4"));
+    QCOMPARE(line->text(), QString("cue 1.0.4"));
+    QTest::keyClick(line, Qt::Key_Escape);
+    QVERIFY(!m_terminal->help()->isVisible());
+    QCOMPARE(line->text(), QString("cue 1.0.4"));
+    QTest::keyClick(line, Qt::Key_Escape);
+    QCOMPARE(line->text(), QString());
+    open();
+
+    // Once it is changed it is what the person typed: Esc leaves it alone.
+    line->clear();
+    emit m_terminal->record()->anchorClicked(QUrl("typed:cd%201.0.2"));
+    QTest::keyClicks(line, "x");
+    QTest::keyClick(line, Qt::Key_Escape);
+    QCOMPARE(line->text(), QString("cd 1.0.2x"));
+    QVERIFY(m_view->tree()->hasFocus());
+}
+
 void CommandTerminal_Test::typingInTheRecordGoesToTheLine()
 {
     open();

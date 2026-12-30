@@ -3443,7 +3443,8 @@ what was said kept for the next time you open it.
 - **The title** is the whole path. Click a part of it to go there. In its own
   window it says the cue's name too.
 - **An earlier line.** Click it: it is in the line again, to run or change.
-  Nothing runs by a click. **⌥↑** brings back the last one.
+  Nothing runs by a click. **Esc** puts back what the line had before.
+  **⌥↑** brings back the last one.
 - **What went wrong** is red and starts with **✕**.
 - **AI Assist** answers over the line, as before. When you move on, or press
   **Esc**, its answer goes among the others, under your question. **Close**
