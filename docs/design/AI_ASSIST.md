@@ -79,8 +79,9 @@ which the fixture icons use too. The prompt says: never ask which cue; propose t
 likelier reading and say it, since a proposal can be discarded.
 
 An answer in words leaves the pane when the operator moves on (a command that
-ran, another selection, Close, Esc); a proposal only by Apply or Discard, or by
-typing something else.
+ran, another selection, Close, Esc); a proposal only by Apply or Discard (Esc),
+or a new question. Another command runs and leaves it waiting; Enter never
+applies one a help page has covered, it shows it again.
 
 ## 5. Settings (QSettings, group `ai/`)
 

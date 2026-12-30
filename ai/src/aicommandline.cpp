@@ -349,14 +349,18 @@ bool AiCommandLine::handle(const QString &line, const ShowTreeCommand::Context &
     if (ai != nullptr && ai->hasProposal())
     {
         // Enter on the proposal (an empty line, or the step it put there)
-        // applies it; anything else typed drops it and runs as typed.
+        // applies it. Anything else typed runs as typed and the proposal
+        // waits; only a new question drops it (AiAssist::ask()).
         const QString t = line.trimmed();
         if (t.isEmpty() || (!m_lineProposal.isEmpty() && t == m_lineProposal))
         {
-            applyProposal();
+            // Never what they can't see: a command's help stood in its place.
+            if (!showWaiting())
+                applyProposal();
             return true;
         }
-        ai->discard();
+        // The same words typed later are their own, where they are then.
+        m_lineProposal.clear();
     }
     if (!AiAssist::isAssistantLine(line))
         return false;
@@ -389,6 +393,8 @@ bool AiCommandLine::cancel()
     }
     if (!ai->hasProposal())
         return false;
+    if (showWaiting())
+        return true;                // Esc closed the help over it
     ai->discard();
     setMessage(tr("Discarded: nothing in the show changed"), false);
     return true;
@@ -400,6 +406,23 @@ void AiCommandLine::toggleStep(int index)
         return;
     m_included[index] = !m_included[index];
     showProposal();
+}
+
+bool AiCommandLine::isProposalShown() const
+{
+    const AiAssist *ai = AiAssist::instance();
+    return ai != nullptr && ai->hasProposal() && !m_included.isEmpty() && !m_pane.isNull() && !m_pane->isHidden()
+           && m_pane->toHtml().contains(QLatin1String("ai:apply"));
+}
+
+bool AiCommandLine::showWaiting()
+{
+    const AiAssist *ai = AiAssist::instance();
+    if (ai == nullptr || !ai->hasProposal() || m_included.isEmpty() || m_pane.isNull() || isProposalShown())
+        return false;
+    showProposal();
+    setMessage(tr("AI Assist's changes are still waiting: Enter applies them, Esc discards"), false);
+    return true;
 }
 
 bool AiCommandLine::applyProposal()
@@ -563,7 +586,8 @@ void AiCommandLine::showAnswer(const AiAssist::Answer &answer)
         {
             m_lineProposal = answer.proposal.first().command;
             m_line->setText(m_lineProposal);
-            m_line->end(false);
+            // Selected: a command they start typing just then takes its place.
+            m_line->selectAll();
         }
         showProposal();
         const bool typing = !m_line.isNull() && !m_line->text().trimmed().isEmpty()

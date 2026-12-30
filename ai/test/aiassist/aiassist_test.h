@@ -92,6 +92,7 @@ private slots:
     void oneLineFallbackOffOrOperateAsksNothing();
     void busyIndicatorWhileAsking();
     void proposalLeavesWhatIsTyped();
+    void aProposalWaitsWhileYouWork();
     void decliningChangesNothing();
     void leavingAStepOut();
     void nothingChangesInOperate();

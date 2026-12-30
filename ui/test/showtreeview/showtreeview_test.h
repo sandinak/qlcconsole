@@ -273,6 +273,7 @@ private slots:
     void copyLookToCuesFromTheMenu();
     void oneCommandLineSpellChecksAndHintsAtAi();
     void anAiAnswerGoesWhenYouMoveOn();
+    void aProposalWaitsUnderYourCommands();
     void oneCommandLineTypoOrLanguage();
     void liveOllamaTypoOrLanguage();
     /** Q61: Level… / Colour… open docked in the window, not in a separate

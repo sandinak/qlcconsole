@@ -12667,6 +12667,89 @@ void ShowTreeView_Test::anAiAnswerGoesWhenYouMoveOn()
 #endif
 }
 
+/* Commands go on while AI Assist works, and what it proposes waits under them
+   ("when running ai commands can I keep typing for other commands?": the
+   owner, 2026-12-30). */
+void ShowTreeView_Test::aProposalWaitsUnderYourCommands()
+{
+    HeldModel model;
+    model.replies = {
+        QByteArray(R"({"choices":[{"message":{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function",)"
+                   R"("function":{"name":"set_look","arguments":"{\"targets\":[\"Towers\"],\"looks\":[{\"attribute\":\"colour\",\"value\":\"Blue\"}]}"}}]}}]})"),
+        QByteArray(R"({"choices":[{"message":{"role":"assistant","content":"Towers blue."}}]})") };
+    model.delayMs = 300;
+    QSettings().setValue(QStringLiteral("ai/enabled"), true);
+    QSettings().setValue(QStringLiteral("ai/provider"), QStringLiteral("ollama"));
+    QSettings().setValue(QStringLiteral("ai/endpoint"), model.endpoint());
+    QSettings().setValue(QStringLiteral("ai/model"), QStringLiteral("test-model"));
+    AiAssist ai(m_doc);
+    ai.settingsChanged();
+    for (const char *name : { "Towers", "Steps" })
+    {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(name);
+        m_doc->addFixtureGroup(g);
+        Fixture *fx = new Fixture(m_doc);
+        fx->setName(QString("%1 1").arg(name));
+        fx->setChannels(4);
+        fx->setAddress(m_doc->fixturesCount() * 10);
+        m_doc->addFixture(fx);
+        g->assignFixture(fx->id());
+    }
+    QLCPalette *blue = new QLCPalette(QLCPalette::Color, m_doc);
+    blue->setName("Blue");
+    blue->setValue(QLCPalette::colorToString(QColor(Qt::blue), QColor(Qt::black)));
+    m_doc->addPalette(blue);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 one = st->addCue(list, -1, "One"), two = st->addCue(list, 0, "Two");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QLineEdit *line = view.commandLine();
+    auto paneSays = [&view](const char *words) {
+        for (const QTextBrowser *b : view.findChildren<QTextBrowser *>())
+            if (b->isVisible() && b->toPlainText().contains(QLatin1String(words)))
+                return true;
+        return false;
+    };
+
+    // Asked for cue 1; then they go to cue 2 and work there.
+    QVERIFY(view.selectNode(one));
+    QVERIFY(view.runCommand("? towers blue"));
+    QVERIFY(view.selectNode(two));
+    QVERIFY(view.runCommand("Steps dimmer 50"));
+    QVERIFY(ai.isBusy());
+    QCOMPARE(st->cue(two)->layers.count(), 1);
+    // Half a line typed as it comes, and Return on their own command.
+    line->setText("Steps dimmer 3");
+    QTRY_VERIFY_WITH_TIMEOUT(ai.hasProposal(), 5000);
+    QCOMPARE(line->text(), QStringLiteral("Steps dimmer 3"));
+    line->setText("Steps dimmer 30");
+    line->setFocus();
+    QTest::keyClick(line, Qt::Key_Return);
+    QCOMPARE(line->text(), QString());
+    QVERIFY(ai.hasProposal());
+    QVERIFY(paneSays("Proposed changes to cue 1 One"));
+    QCOMPARE(st->cue(one)->layers.count(), 0);
+
+    // A command's help stands in its place: Return shows it again first.
+    QVERIFY(view.runCommand("help"));
+    QVERIFY(ai.hasProposal());
+    if (!paneSays("Proposed changes to cue 1 One"))
+        QTest::keyClick(line, Qt::Key_Return);
+    QVERIFY(paneSays("Proposed changes to cue 1 One"));
+    QCOMPARE(st->cue(one)->layers.count(), 0);
+
+    // Return on the empty line: on cue 1, where it was asked.
+    QTest::keyClick(line, Qt::Key_Return);
+    QVERIFY(!ai.hasProposal());
+    QCOMPARE(st->cue(one)->layers.count(), 1);
+    QCOMPARE(st->cue(two)->layers.count(), 1);
+    QCOMPARE(view.currentCueId(), one);
+}
+
 /* 0.4.1: a failed line is a typo or plain words (ShowTreeCommand::
    classifyFailure()), not both in turn: a typo gets "Did you mean" and asks
    no one; plain words -- also a line that starts as a command and goes on
