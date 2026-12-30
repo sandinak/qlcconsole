@@ -186,6 +186,8 @@ public:
      *  pairs: "E1.31 to 239.255.0.3: not reachable since 20:14". @a universe
      *  limits it to one (UINT_MAX: all). Changes: problemsChanged(). */
     QList<QPair<quint32, QString> > outputProblems(quint32 universe = UINT_MAX);
+    /** The same for one universe, each with the address it can't send to */
+    QList<QLCIOPlugin::OutputTrouble> outputTroubles(quint32 universe);
 
 private:
     /** Feed one send result to the universe's SendHealth; log only when the

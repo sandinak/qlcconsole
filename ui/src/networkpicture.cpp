@@ -235,23 +235,7 @@ QString NetworkPicture::universesText(QList<int> numbers)
         return QString();
     if (numbers.size() == 1)
         return tr("Universe %1").arg(numbers.first());
-    QStringList runs;
-    for (int i = 0; i < numbers.size();)
-    {
-        int j = i;
-        while (j + 1 < numbers.size() && numbers.at(j + 1) == numbers.at(j) + 1)
-            ++j;
-        if (j - i >= 2)
-            runs << tr("%1 to %2", "universe numbers").arg(numbers.at(i)).arg(numbers.at(j));
-        else
-            for (int k = i; k <= j; ++k)
-                runs << QString::number(numbers.at(k));
-        i = j + 1;
-    }
-    QString text = runs.takeLast();
-    if (!runs.isEmpty())
-        text = tr("%1 and %2", "a list's last two").arg(runs.join(tr(", ")), text);
-    return tr("Universes %1").arg(text);
+    return tr("Universes %1").arg(AppUtil::rangesText(numbers));
 }
 
 QString NetworkPicture::connectionName(const QString &iface, const QString &address)

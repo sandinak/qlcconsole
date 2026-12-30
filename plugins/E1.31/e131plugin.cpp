@@ -331,6 +331,14 @@ QStringList E131Plugin::outputProblems(quint32 output, quint32 universe) const
     return out;
 }
 
+QList<QLCIOPlugin::OutputTrouble> E131Plugin::outputTroubles(quint32 output, quint32 universe) const
+{
+    if (output >= quint32(m_IOmapping.count()))
+        return QList<OutputTrouble>();
+    E131Controller *ctrl = m_IOmapping.at(int(output)).controller;
+    return ctrl != NULL ? ctrl->outputTroubles(universe) : QList<OutputTrouble>();
+}
+
 void E131Plugin::writeUniverse(quint32 universe, quint32 output, const QByteArray &data, bool dataChanged)
 {
     Q_UNUSED(dataChanged)

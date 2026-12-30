@@ -29,6 +29,7 @@ add_library(${module_name}
     app.cpp app.h
     appsettings.cpp appsettings.h appsettingspages.cpp
     networkpicture.cpp networkpicture.h
+    outputcauses.cpp outputcauses.h
     phonewifi.cpp phonewifi.h
     webpageshere.cpp webpageshere.h
     settingspage.cpp settingspage.h settingssidebar.cpp settingssidebar.h

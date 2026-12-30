@@ -125,7 +125,8 @@ clean). See
 [When an output is in trouble](connections.md#when-an-output-is-in-trouble).
 
 **Universes say "not present — kept, will reconnect" after opening a
-show.** The show was patched to a network this computer isn't on (a laptop
+show**, and the footer *Off the show's network (…): 37 universes are waiting
+for it*. The show was patched to a network this computer isn't on (a laptop
 away from the show VLAN, typically). Nothing is wrong and nothing is lost:
 the patches are kept and saved unchanged, and reconnect by themselves when
 any interface on that network appears — no re-patching. If the computer

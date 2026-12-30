@@ -36,7 +36,10 @@ Under each line's name is what is wrong, in plain words, and the things
 it is about. Where the app has its own fix, the button is on the line:
 it opens the place the fix is, the same as the footer or Show Review
 would. **Check Again** runs Show Review and looks at the computer again;
-the lines also follow the footer as things change.
+the lines also follow the footer as things change. One cause is one line:
+off the show's network, **Every universe reaches its node** has it with how
+many universes and which, and the hazards that go out there are named under
+**Hazards** (still **Not ready**) without counting as one more thing to fix.
 
 | Line | What it reads | The fix |
 |---|---|---|

@@ -100,6 +100,19 @@ public:
     QStringList outputProblems(quint32 output, quint32 universe) const override
     { Q_UNUSED(output) return m_outputProblems.value(universe); }
 
+    /** @reimp m_outputProblems, about m_goneAddress for @p universe when it has one */
+    QList<OutputTrouble> outputTroubles(quint32 output, quint32 universe) const override
+    {
+        QList<OutputTrouble> list = QLCIOPlugin::outputTroubles(output, universe);
+        for (OutputTrouble &t : list)
+        {
+            t.address = m_goneAddress.value(universe);
+            t.gone = !t.address.isEmpty();
+        }
+        return list;
+    }
+    QMap<quint32, QString> m_goneAddress;
+
     /** @reimp m_targetAnswer, from "10.0.0.7" */
     TargetAnswer targetAnswer(quint32 output, quint32 universe, QString *target = nullptr) const override
     {

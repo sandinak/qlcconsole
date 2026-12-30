@@ -1179,12 +1179,17 @@ void FixtureCreator_Test::aNetworkFixtureOnTheWrongUniverseIsAFindingWithAFix()
                                         "not to its IP 192.0.2.50" }));
     QCOMPARE(found.itemData, QVariantList() << fid);
 
-    // A universe with no output at all says so too.
+    // A universe with no output at all is why: said under it, with this fix.
     io->addUniverse();
     QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ fid, 1, 100 } }));
     AppUtil::updateFixtureReadiness(m_doc);
-    QCOMPARE(findingFor("network.route").items,
+    QVERIFY(findingFor("network.route").key.isEmpty());
+    const QList<ShowStatus::Part> under = findingFor("universes.nooutput").parts;
+    QCOMPARE(under.size(), 1);
+    QCOMPARE(under.first().key, QString("network.route"));
+    QCOMPARE(under.first().items,
              QStringList({ "Fence is on Universe 2, which has no output: nothing reaches 192.0.2.50" }));
+    QCOMPARE(under.first().itemData, QVariantList() << fid);
     QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ fid, 0, 100 } }));
 
     // The footer's fix (App's action calls this helper): a universe sent to

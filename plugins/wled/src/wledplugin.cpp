@@ -1278,6 +1278,28 @@ QStringList WledPlugin::outputProblems(quint32 output, quint32 universe) const
                                 .arg(ok).arg(n).arg(silent.join(QStringLiteral(", ")));
 }
 
+QList<QLCIOPlugin::OutputTrouble> WledPlugin::outputTroubles(quint32 output, quint32 universe) const
+{
+    QList<OutputTrouble> out;
+    if (output != 0)
+        return out;
+    QMutexLocker locker(&m_mutex);
+    auto it = m_targets.constFind(universe);
+    if (it == m_targets.constEnd())
+        return out;
+    for (const Device &d : it.value().devices)
+    {
+        if (d.ip.isEmpty() || d.answered != 0)
+            continue;
+        OutputTrouble t;
+        t.text = tr("%1 not answering").arg(d.ip);
+        t.address = d.ip;
+        t.gone = true;
+        out << t;
+    }
+    return out;
+}
+
 void WledPlugin::problemsMaybeChanged()
 {
     /* Said afterwards, once, and as targetProblemsChanged() only. It was

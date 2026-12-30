@@ -118,6 +118,9 @@ public:
     QStringList outputProblems(quint32 output, quint32 universe) const override;
 
     /** @reimp */
+    QList<OutputTrouble> outputTroubles(quint32 output, quint32 universe) const override;
+
+    /** @reimp */
     QString outputInfo(quint32 output) override;
 
     /** @reimp */

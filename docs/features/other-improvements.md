@@ -209,6 +209,10 @@ in that list and says so. It checks for:
   copy of the same fixture loaded instead, which one is being used;
 - **duplicate definitions** — two of your own files for the same fixture,
   where only the newest is used;
+- **what keeps DMX off the rig**, one line for each cause however many
+  universes it stops (see [One cause, one line](#one-cause-one-line)): the
+  show's network, an interface or a plugin that isn't here, Teaching, Send
+  DMX off, a switch nothing answers behind;
 - **universes with fixtures but no output**, so what they send goes
   nowhere;
 - **network outputs in trouble** (see
@@ -262,6 +266,41 @@ Fixture Editor…**, **Move to Trash…**, **Number Them** (gives duplicates
 **Download Now**, **Fetch Definitions**, **Send to Its IP**, or **Send on
 Its Port**. The list updates as each fix
 lands.
+
+### One cause, one line
+
+A problem that causes others is listed once, and what it causes is under it.
+Off the show's network, the list says so in one line instead of one for each
+universe:
+
+> **Off the show's network (172.18.2.0/24): 37 universes are waiting for it**
+> &nbsp;&nbsp;▸ 37 universes: 1 to 36 and 40
+> &nbsp;&nbsp;▸ 4 WLED devices not answering
+> &nbsp;&nbsp;▸ Web access could not start
+
+Open a ▸ row for each one: the universe and where it was to go, the WLED by
+its fixture's name. The chip, the Run tab's badge,
+[Before the House Opens](dress-rehearsal.md) and the phone page count it as
+one too.
+
+| The cause | What is under it |
+|---|---|
+| **Off the show's network**, or **Not connected to** one of its networks | Every universe that goes out there, the WLEDs and nodes on it, web pages served on the show's network. **Network Settings…** shows the picture |
+| **Nothing answers on** a network this computer is on | Each node and WLED there: look at the switch. While one of them does answer, each that doesn't is a problem of its own |
+| An interface that **isn't connected** (a DMX USB, a cable) | The universes it carries |
+| A **plugin is not installed here** | Its universes, and the fixtures that go dark with them |
+| **Teaching** or a rehearsal **holds real output**; **Send DMX is off** for a connection; a connection that **is not on the show's network** | The universes it holds |
+| A **universe with fixtures but no output** | The network fixtures and WLEDs on it that nothing reaches |
+
+What has a cause of its own is always a line of its own, whatever else is
+wrong: a node that went while others answer, a port that reports a short, a
+universe sent to the wrong address, a WLED not set up as the show drives it.
+
+When the cause is fixed its line goes, with everything under it. What is still
+wrong is then listed by itself, and about ten seconds later, when the nodes
+had time to answer, the footer says what came back and what is left:
+*36 universes are sending again (1 to 36). Still to fix: Art-Net node CR041R
+(172.18.2.10): stopped answering since 20:14 (universe 40).*
 
 "Repair in Fixture Editor…" opens the broken file in the Fixture Editor's
 repair view, which shows where the file breaks and why, offers repairs it

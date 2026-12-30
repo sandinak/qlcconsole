@@ -46,6 +46,7 @@ void IOPluginStub::init()
     m_lineSubnets.clear();
     m_tunnelLines.clear();
     m_outputProblems.clear();
+    m_goneAddress.clear();
     m_lineChannelRoles.clear();
     m_lineDeviceKind.clear();
     m_async = false;

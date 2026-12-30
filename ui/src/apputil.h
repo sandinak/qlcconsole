@@ -28,6 +28,7 @@
 
 #include <QHash>
 #include <functional>
+#include "showstatus.h"
 class QWidget;
 class QScrollArea;
 class QTabBar;
@@ -294,6 +295,17 @@ namespace AppUtil
      * listens to (universe indexes).
      */
     void updateFixtureReadiness(Doc *doc);
+
+    /** Numbers with their runs closed up: "5", "6 and 7", "1 to 4 and 9" */
+    QString rangesText(QList<int> numbers);
+
+    /** The outputs' entries that are lists of fixtures or universes, as
+     *  they are before their causes are told apart: "wled.targets",
+     *  "universes.nooutput", "wled.route" and "network.route" of the above.
+     *  OutputCauses::update() puts them in the footer. */
+    QList<ShowStatus::Entry> outputEntries(Doc *doc);
+    /** @p key's line for @p count of them ("3 WLED devices not answering...") */
+    QString outputSummary(const QString &key, int count);
 
     /** The "artnet.ports" fix: each of @p universes still sent to a node on a
      *  port it doesn't listen to goes out on a free one of its ports

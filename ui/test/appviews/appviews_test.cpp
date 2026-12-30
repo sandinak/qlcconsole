@@ -184,6 +184,7 @@
 #include "apputil.h"
 #include "ioplugincache.h"
 #include "qlcfile.h"
+#include "outputcauses.h"
 #include "showstatus.h"
 #include "inputdevicenotices.h"
 #include "speedmastersfooter.h"
@@ -2251,8 +2252,15 @@ void AppViews_Test::aControllerComingAndGoingIsSaid()
     QVERIFY(inFooter);
     // Said once, in its own words: not also as an interface "not present".
     foreach (const ShowStatus::Entry &e, ShowStatus::instance()->allEntries())
-        QVERIFY2(e.key != QLatin1String("output.dangling") || e.summary.contains(pad) == false,
-                 qPrintable(e.summary));
+    {
+        if (OutputCauses::isKey(e.key) == false)
+            continue;
+        QStringList said(e.items);
+        said << e.summary;
+        foreach (const ShowStatus::Part &p, e.parts)
+            said << p.title << p.items;
+        QVERIFY2(said.filter(pad).isEmpty(), qPrintable(e.key + ": " + said.join(" / ")));
+    }
 
     stub->m_lineNames = QStringList() << "Keyboard" << pad;
     stub->configure();

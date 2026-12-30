@@ -242,6 +242,9 @@
 #include "controlsurfaceengine.h"
 #include "pmjoverlay.h"
 #include "showstatus.h"
+#include "outputcauses.h"
+#include "networkpicture.h"
+#include "outputpatch.h"
 #include "showstatusdialog.h"
 #include "showembedding.h"
 #include "channelsselection.h"
@@ -2012,6 +2015,7 @@ void App::clearDocument()
 {
     m_showRootNew = false;      // a new show is on the usual root (Q419 C)
     m_preshowOffered = false;   // each show offers Before the House Opens (Q441)
+    OutputCauses::instance()->forget();
     if (PreshowCheck *page = PreshowCheck::shared())
         page->offerOperate(nullptr);    // an offer made for the show closing goes with it
     // The show closes cleanly: nothing to resume of it.
@@ -2260,17 +2264,9 @@ void App::initDoc()
     }
 
     /* Web access the show asked for and couldn't have (its port in use):
-       in the footer until it runs or is turned off. */
-    connect(m_doc->webAccess(), &ShowWebAccess::statusChanged, this, [this]() {
-        const ShowWebAccess *web = m_doc->webAccess();
-        if (web->state() == ShowWebAccess::Failed)
-            ShowStatus::instance()->setStatus("webaccess.port", ShowStatus::Warning,
-                tr("Web access could not start"),
-                tr("Settings ▸ Web Pages ▸ Port: pick another, or close what holds it."),
-                QStringList() << web->message());
-        else
-            ShowStatus::instance()->clearStatus("webaccess.port");
-    });
+       in the footer until it runs or is turned off ("webaccess.port", one of
+       OutputCauses': with the show's network away, that is why). */
+    connect(m_doc->webAccess(), &ShowWebAccess::statusChanged, this, &App::updateOutputReadiness);
     /* A crew network set (Settings ▸ Web Pages ▸ Phones join) that this computer is not on:
        the phones cannot reach their pages. In the footer until it is here, Automatic, or web
        access is off. */
@@ -2660,6 +2656,30 @@ void App::initDoc()
         };
     ShowStatus::instance()->setAction("universes.nooutput", tr("Open Connections"), openConnections);
     ShowStatus::instance()->setAction("outputs.problems", tr("Open Connections"), openConnections);
+    /* The outputs' causes (OutputCauses): the setting that decides it first
+       where there is one, else the universe that waits. */
+    auto openNetwork = [this](QWidget *parent, const QVariantList &) {
+        if (QDialog *dlg = qobject_cast<QDialog *>(parent))
+            dlg->accept();
+        openSettings(QStringLiteral("network"));
+    };
+    for (const char *key : { "output.offnetwork", "output.connection", "output.othernetwork" })
+    {
+        ShowStatus::instance()->setAction(key, tr("Network Settings…"), openNetwork);
+        ShowStatus::instance()->addAction(key, tr("Open Connections"), openConnections);
+    }
+    ShowStatus::instance()->setAction("output.teaching", tr("Teaching Settings…"),
+        [this](QWidget *parent, const QVariantList &) {
+            if (QDialog *dlg = qobject_cast<QDialog *>(parent))
+                dlg->accept();
+            openSettings(QStringLiteral("teaching"));
+        });
+    for (const char *key : { "output.byname", "output.device", "output.noline", "output.plugin",
+                             "output.reserved", "output.silent" })
+        ShowStatus::instance()->setAction(key, tr("Open Connections"), openConnections);
+    connect(OutputCauses::instance(), &OutputCauses::backAgain, this, [this](const QString &text) {
+        statusBar()->showMessage(text, 15000);
+    });
     // The Fixture Manager's universe rows: "Show in Connections".
     ShowStatus::instance()->setAction("connections.universe", tr("Show in Connections"), openConnections);
     /* The fixes that change what the level keeps for Standard (WORKSPACE_
@@ -2899,112 +2919,7 @@ void App::watchDefinition(const QString &file)
 
 void App::updateOutputReadiness()
 {
-    if (m_doc == NULL)
-        return;
-
-    const QList<InputOutputMap::DanglingPatch> bad =
-        m_doc->inputOutputMap()->danglingOutputPatches();
-
-    if (bad.isEmpty() == true)
-    {
-        ShowStatus::instance()->clearStatus("output.dangling");
-        return;
-    }
-
-    QStringList items;
-    int rangeCount = 0;
-    QSet<quint32> keptUniverses;
-    QSet<quint32> heldUniverses;
-    QStringList missing;
-    foreach (const InputOutputMap::DanglingPatch &p, bad)
-    {
-        if (p.heldReason.isEmpty() == false)
-        {
-            // Held by the rig network gate: the red footer chip of its own
-            // (updateRigNetworkFooter()) says why; listed here too.
-            heldUniverses.insert(p.universe);
-            items << tr("Universe %1 — %2 output held: %3")
-                        .arg(p.universe + 1).arg(p.pluginName, p.heldReason);
-        }
-        else if (p.kind == QLatin1String("input") && p.pluginMissing == false
-                 && m_doc->ioPluginCache()->plugin(p.pluginName) != NULL
-                 && m_doc->ioPluginCache()->plugin(p.pluginName)->linesAreHardware())
-        {
-            // A controller or MIDI device away: InputDeviceNotices' own entry.
-            continue;
-        }
-        else if ((p.kind == QLatin1String("input") || p.kind == QLatin1String("feedback"))
-                 && SurfaceAutoPatch::belongsElsewhere(m_doc, p.universe))
-        {
-            /* The input (and its board's feedback) of a device not expected
-               here: another desk's, or another venue's own board. Kept for
-               it, and nothing is missing here. */
-            continue;
-        }
-        else if (p.missingInterface.isEmpty() == false)
-        {
-            // Kept offline: the interface/network (an Art-Net address, most
-            // often), device or plugin this patch names is not present here
-            // -- typically a laptop away from the show network. The patch is
-            // untouched, saved unchanged, and reconnects by itself.
-            keptUniverses.insert(p.universe);
-            if (missing.contains(p.missingInterface) == false)
-                missing << p.missingInterface;
-            const QString kind = p.kind == "input" ? tr("input")
-                               : p.kind == "feedback" ? tr("feedback") : tr("output");
-            items << (p.pluginMissing
-                ? tr("Universe %1 — %2 %3 \"%4\": plugin not installed here — kept")
-                      .arg(p.universe + 1).arg(kind, p.pluginName, p.missingInterface)
-                : tr("Universe %1 — %2 %3 \"%4\" not present — kept, will reconnect")
-                      .arg(p.universe + 1).arg(kind, p.pluginName, p.missingInterface));
-        }
-        else
-        {
-            rangeCount++;
-            items << tr("Universe %1 — %2 line %3 does not exist here (offers %4)")
-                        .arg(p.universe + 1).arg(p.pluginName).arg(p.line).arg(p.availableLines);
-        }
-    }
-
-    if (items.isEmpty())
-    {
-        ShowStatus::instance()->clearStatus("output.dangling");
-        return;
-    }
-
-    // The summary line (shown in the footer chip's tooltip) explains the
-    // SITUATION, not just which universes -- "has no output" read like a
-    // configuration mistake to fix, when on a laptop away from the show
-    // network it is simply expected and will resolve itself back on-site.
-    QStringList summaryParts;
-    if (keptUniverses.isEmpty() == false)
-        summaryParts << tr("%1 universe%2 patched to interfaces not present (%3) — kept, will reconnect")
-                            .arg(keptUniverses.count())
-                            .arg(keptUniverses.count() == 1 ? QString() : "s")
-                            .arg(missing.join(", "));
-    if (rangeCount > 0)
-        summaryParts << tr("%1 universe%2 patched to a line this machine doesn't have")
-                            .arg(rangeCount).arg(rangeCount == 1 ? QString() : "s");
-    if (heldUniverses.isEmpty() == false)
-        summaryParts << (m_doc->inputOutputMap()->transmitGateStatus().heldByConnection > 0
-            ? tr("%n universe(s) held — Send DMX is off for its connection", "", heldUniverses.count())
-            : tr("%n universe(s) held — not on the rig network", "", heldUniverses.count()));
-
-    // Registered into ShowStatus rather than written straight to the footer
-    // -- see showstatus.h. items carries the per-universe breakdown as an
-    // actual list for the full-detail dialog; detail is just the one
-    // closing sentence that applies to all of them.
-    ShowStatus::instance()->setStatus("output.dangling", ShowStatus::Warning,
-        summaryParts.join(" · "),
-        rangeCount > 0
-            ? tr("Re-patch these universes in Connections, or open the workspace "
-                 "on the machine it was built for.")
-            : tr("Patches follow the network: they reconnect by themselves when "
-                 "any interface on that network appears. Nothing is sent meanwhile."),
-        items);
-
-    foreach (const QString &line, items)
-        qWarning() << "[output]" << line;
+    OutputCauses::update(m_doc);
 }
 
 void App::slotDocModified(bool state)
@@ -15229,11 +15144,16 @@ void App::updateStatusBar()
             FooterChips::setStyle(m_statusModeLabel, style);
             m_statusModeLabel->setCursor(Qt::PointingHandCursor);
 
+            // Each cause once: the ready line only when it is none of them.
             QStringList lines;
-            if (rl != nullptr && !rl->line().isEmpty())
-                lines << rl->line();
             foreach (const ShowStatus::Entry &e, entries + notes)
                 lines << (e.summary.isEmpty() ? e.key : e.summary);
+            const QString first = rl != nullptr ? rl->line() : QString();
+            bool said = first.isEmpty();
+            foreach (const ShowStatus::Entry &e, entries)
+                said = said || (!e.summary.isEmpty() && first.contains(e.summary));
+            if (!said)
+                lines.prepend(first);
             if (entries.isEmpty() && rl != nullptr && !rl->detail().isEmpty())
                 lines << rl->detail();
             lines << answered;
@@ -15332,7 +15252,16 @@ void App::updateRigNetworkFooter()
     FooterChips::setStyle(m_statusRigNetLabel, alarm
         ? QStringLiteral("QLabel { color: #e60000; font-weight: bold; }")
         : QStringLiteral("QLabel { color: #d08000; font-weight: bold; }"));
-    QStringList tip = st.reasons;
+    // Which universes, once for each reason, however many it holds.
+    QMap<QString, QList<int>> held;
+    const QList<Universe *> universes = m_doc->inputOutputMap()->universes();
+    for (int u = 0; u < universes.size(); u++)
+        for (int i = 0; i < universes.at(u)->outputPatchesCount(); i++)
+            if (universes.at(u)->outputPatch(i) != nullptr && universes.at(u)->outputPatch(i)->isHeld())
+                held[universes.at(u)->outputPatch(i)->heldReason()] << u + 1;
+    QStringList tip;
+    for (auto it = held.constBegin(); it != held.constEnd(); ++it)
+        tip << QStringLiteral("%1: %2").arg(NetworkPicture::universesText(it.value()), it.key());
     if (tip.isEmpty() == false)
         tip << QString();
     tip << (st.heldByConnection > 0 ? tr("Click for the connections this computer sends DMX on.")

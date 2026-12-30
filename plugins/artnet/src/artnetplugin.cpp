@@ -433,6 +433,14 @@ QStringList ArtNetPlugin::outputProblems(quint32 output, quint32 universe) const
     return out;
 }
 
+QList<QLCIOPlugin::OutputTrouble> ArtNetPlugin::outputTroubles(quint32 output, quint32 universe) const
+{
+    if (output >= quint32(m_IOmapping.count()))
+        return QList<OutputTrouble>();
+    ArtNetController *ctrl = m_IOmapping.at(int(output)).controller;
+    return ctrl != NULL ? ctrl->outputTroubles(universe) : QList<OutputTrouble>();
+}
+
 QLCIOPlugin::TargetAnswer ArtNetPlugin::targetAnswer(quint32 output, quint32 universe, QString *target) const
 {
     if (output >= quint32(m_IOmapping.count()))

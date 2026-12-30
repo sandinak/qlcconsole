@@ -32,6 +32,7 @@
 #include <QTimer>
 
 #include "preshowcheck.h"
+#include "outputcauses.h"
 #include "showsettingsdialog.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
@@ -89,6 +90,7 @@ const SystemTuning::Item *itemOf(const QList<SystemTuning::Item> &items, const Q
 struct HazardPath
 {
     QStringList wrong;      ///< "SL-LASER: no answer yet from 172.18.2.7"
+    QStringList explained;  ///< the same, by a cause the outputs line has: "SL-LASER, SR-LASER: Off the show's network"
     QStringList unknown;    ///< the hazards nothing can be heard back from
     quint32 universe = UINT_MAX;    ///< the first one that is wrong
 };
@@ -97,22 +99,42 @@ HazardPath hazardPath(const Doc *doc, const QList<quint32> &hazards)
 {
     HazardPath out;
     const QList<Universe *> universes = doc->inputOutputMap()->universes();
+    const OutputCauses::Reading causes = hazards.isEmpty() ? OutputCauses::Reading()
+                                                           : OutputCauses::read(const_cast<Doc *>(doc));
+    QStringList order;
+    QHash<QString, QStringList> names;      // a cause -> the hazards it keeps DMX from
+    auto because = [&order, &names](const QString &cause, const Fixture *fx) {
+        if (cause.isEmpty())
+            return false;
+        if (!order.contains(cause))
+            order << cause;
+        if (!names[cause].contains(fx->name()))
+            names[cause] << fx->name();
+        return true;
+    };
     for (quint32 id : hazards)
     {
         const Fixture *fx = doc->fixture(id);
         if (fx == nullptr)
             continue;
         QStringList wrong;
-        bool heard = false;
+        bool heard = false, kept = false;
         const Universe *u = fx->isPatched() && fx->universe() < quint32(universes.size())
                                 ? universes.at(int(fx->universe())) : nullptr;
         if (u == nullptr)
             wrong << PreshowCheck::tr("not patched");
-        else if (u->outputPatchesCount() == 0)
+        else if (u->outputPatchesCount() == 0 && !because(causes.whyOf(fx->universe()), fx))
             wrong << PreshowCheck::tr("universe %1 has no output").arg(fx->universe() + 1);
+        else if (u->outputPatchesCount() == 0)
+            kept = true;
         for (int i = 0; u != nullptr && i < u->outputPatchesCount(); ++i)
         {
             const OutputPatch *op = u->outputPatch(i);
+            if (because(causes.why.value(qMakePair(fx->universe(), i)), fx))
+            {
+                kept = true;
+                continue;
+            }
             if (op == nullptr || op->plugin() == nullptr)
                 continue;
             const QStringList problems = op->plugin()->outputProblems(op->output(), u->id());
@@ -126,11 +148,13 @@ HazardPath hazardPath(const Doc *doc, const QList<quint32> &hazards)
         }
         for (const QString &w : std::as_const(wrong))
             out.wrong << QStringLiteral("%1: %2").arg(fx->name(), w);
-        if (!wrong.isEmpty() && out.universe == UINT_MAX && u != nullptr)
+        if ((!wrong.isEmpty() || kept) && out.universe == UINT_MAX && u != nullptr)
             out.universe = fx->universe();
-        if (wrong.isEmpty() && !heard)
+        if (wrong.isEmpty() && !kept && !heard)
             out.unknown << fx->name();
     }
+    for (const QString &cause : std::as_const(order))
+        out.explained << QStringLiteral("%1: %2").arg(names.value(cause).join(QStringLiteral(", ")), cause);
     return out;
 }
 
@@ -157,7 +181,7 @@ const PreshowCheck::Hooks &PreshowCheck::hooks()
 
 bool PreshowCheck::isOutputKey(const QString &key)
 {
-    return key == QLatin1String("output.dangling") || key == QLatin1String("outputs.problems")
+    return key.startsWith(QLatin1String("output.")) || key == QLatin1String("outputs.problems")
            || key == QLatin1String("universes.nooutput") || key == QLatin1String("network.route")
            || key == QLatin1String("artnet.ports") || key.startsWith(QLatin1String("wled."));
 }
@@ -219,10 +243,16 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
                 continue;
             }
             summaries << e.summary;
-            l.items << e.items;
+            /* One line for each thing wrong; what a cause explains only as
+               how many and which: the footer's list opens them. */
+            if (e.items.size() > 1 || (e.items.size() == 1 && !e.summary.contains(e.items.first())))
+                l.items << e.items;
+            for (const ShowStatus::Part &p : e.parts)
+                l.items << p.title;
             if (!l.fix && !status->actionLabel(e.key).isEmpty())
             {
-                QVariantList data = e.itemData.mid(0, 1);
+                QVariantList data = (e.itemData.isEmpty() && !e.parts.isEmpty() ? e.parts.first().itemData
+                                                                               : e.itemData).mid(0, 1);
                 if (data.isEmpty() && !used.isEmpty())
                     data << used.first();
                 l.fixLabel = status->actionLabel(e.key);
@@ -290,6 +320,8 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             l.state = Check;
             l.text = tr("Can't tell yet: no network output is sending. Their networks are not here, "
                         "or the outputs are held.");
+            for (const ShowStatus::Entry &e : entries)
+                l.explained = l.explained || e.key.startsWith(QLatin1String("output."));
         }
         else
         {
@@ -568,7 +600,7 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
                                 : tr("Phones are off for this show, so %1 has none and %2 won't fire")
                                       .arg(p.name, away.value(p.id).join(QStringLiteral(", "))));
         const HazardPath path = hazardPath(doc, cued);
-        l.items << path.wrong << noKey;
+        l.items << path.wrong << path.explained << noKey;
         const bool killLive = desk != nullptr && desk->isLive(DeskRecord::HazardKill);
         const bool killSet = desk != nullptr && desk->isSet(DeskRecord::HazardKill);
         if (!killLive)
@@ -618,6 +650,13 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             l.text = tr("This computer's hazard buttons aren't ready.");
             l.fixLabel = tr("Hazard Buttons…");
             l.fix = keys;
+        }
+        else if (!path.explained.isEmpty())
+        {
+            // The outputs line has the cause; here, which hazards it means.
+            l.state = NotReady;
+            l.explained = true;
+            l.text = tr("DMX doesn't reach every hazard, for the reason the outputs have above.");
         }
         else if (!path.unknown.isEmpty())
         {
@@ -1027,7 +1066,7 @@ PreshowCheck::PreshowCheck(Doc *doc, QWidget *parent)
             if (!isVisible() || k == nullptr || k->hazards().isEmpty())
                 return;
             const HazardPath now = hazardPath(m_doc, k->hazards());
-            const QStringList said = QStringList(now.wrong) << now.unknown;
+            const QStringList said = QStringList(now.wrong) << now.explained << now.unknown;
             if (said != m_hazardPaths)
             {
                 m_hazardPaths = said;
@@ -1106,8 +1145,8 @@ void PreshowCheck::rebuild()
     int notReady = 0, check = 0, row = 0;
     for (const Line &l : m_lines)
     {
-        notReady += l.state == NotReady;
-        check += l.state == Check;
+        notReady += l.state == NotReady && !l.explained;
+        check += l.state == Check && !l.explained;
 
         QLabel *state = new QLabel(stateSymbol(l.state) + QLatin1Char(' ') + stateWord(l.state), content);
         state->setObjectName(QStringLiteral("preshowState_") + l.key);
