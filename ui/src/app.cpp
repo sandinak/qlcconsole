@@ -6132,22 +6132,29 @@ void App::slotLookForOtherChanges()
 {
     if (m_doc == nullptr || m_doc->mode() == Doc::Operate || m_fileName.isEmpty() || m_fileName != m_diskShow)
         return;
-    // Read only when its date or size moved.
     const QFileInfo show(m_fileName);
-    if (!show.exists() || (show.lastModified() == m_diskSeenWhen && show.size() == m_diskSeenSize))
+    if (!show.exists())
         return;
-    m_diskSeenWhen = show.lastModified();
-    m_diskSeenSize = show.size();
-    const QByteArray there = QLCFile::fingerprint(m_fileName);
-    if (there == m_diskFingerprint || there == m_diskSaid)
-        return;
-    m_diskSaid = there;
-    showViewNotice(m_doc->isModified()
-                       ? tr("Another computer changed %1 while it is open here. Save will ask before replacing it.")
-                             .arg(show.fileName())
-                       : tr("Another computer changed %1 while it is open here. Open it again to see the changes.")
-                             .arg(show.fileName()),
-                   QString(), nullptr);
+    // Read only when its date or size moved.
+    if (show.lastModified() != m_diskSeenWhen || show.size() != m_diskSeenSize)
+    {
+        m_diskSeenWhen = show.lastModified();
+        m_diskSeenSize = show.size();
+        const QByteArray there = QLCFile::fingerprint(m_fileName);
+        if (there != m_diskFingerprint && there != m_diskSaid)
+        {
+            m_diskSaid = there;
+            showViewNotice(m_doc->isModified()
+                               ? tr("Another computer changed %1 while it is open here. Save will ask before "
+                                    "replacing it.").arg(show.fileName())
+                               : tr("Another computer changed %1 while it is open here. Open it again to see the "
+                                    "changes.").arg(show.fileName()),
+                           QString(), nullptr);
+        }
+    }
+    // It is the show open here: a sync may have put another computer's save beside it.
+    if (m_diskSaid.isEmpty())
+        saySavedApart();
 }
 
 bool App::sameFileByIds(const QString &ca, const QString &cb, bool idsOk,
@@ -12293,6 +12300,10 @@ QFile::FileError App::loadShowFile(const QString &showFile, const QString &recov
             return loadEarlierSave(showFile, of);
 
         const QFile::FileError error = loadXML(showFile);
+        m_savedApartSaid.clear();
+        // After the load's own notices: work that isn't in the show comes first.
+        if (error == QFile::NoError)
+            QTimer::singleShot(0, this, [this]() { saySavedApart(); });
         // Nothing of it can be read: not the end of the show, when an earlier save can.
         const QList<EarlierSave> saves = EarlierSave::of(showFile);
         if (error != QFile::NoError && m_loadRefusal.isEmpty() && !saves.isEmpty() && canAskAboutRecovery()
@@ -12327,10 +12338,15 @@ QFile::FileError App::loadShowFile(const QString &showFile, const QString &recov
 
 QFile::FileError App::loadEarlierSave(const QString &path, const QString &show, bool offerLast)
 {
-    QDateTime when;
-    for (const EarlierSave &save : EarlierSave::of(show))
-        if (QFileInfo(save.path) == QFileInfo(path))
-            when = save.when;
+    QDateTime when = QFileInfo(path).lastModified();
+    for (const EarlierSave &save : EarlierSave::of(show) + EarlierSave::savedApart(show))
+    {
+        if (QFileInfo(save.path) != QFileInfo(path))
+            continue;
+        when = save.when;
+        if (save.apart)
+            noteSavedApartOpened(path);
+    }
 
     const QFile::FileError error = loadXML(path, show);
     if (error != QFile::NoError)
@@ -12359,6 +12375,52 @@ QFile::FileError App::loadEarlierSave(const QString &path, const QString &show, 
             showViewNotice(m_openedSaveSaid, QString(), nullptr);
     });
     return error;
+}
+
+/* The versions opened here, by file: each is said until then. */
+#define SETTINGS_SAVED_APART_OPENED QStringLiteral("workspace/savedApartOpened")
+
+void App::noteSavedApartOpened(const QString &path)
+{
+    QSettings settings;
+    QStringList opened = settings.value(SETTINGS_SAVED_APART_OPENED).toStringList();
+    const QString file = QFileInfo(path).absoluteFilePath();
+    if (opened.contains(file))
+        return;
+    opened.prepend(file);
+    settings.setValue(SETTINGS_SAVED_APART_OPENED, QStringList(opened.mid(0, 100)));
+}
+
+bool App::saySavedApart()
+{
+    if (m_fileName.isEmpty() || m_doc->mode() == Doc::Operate || !m_openedSave.isEmpty())
+        return false;
+    const QStringList opened = QSettings().value(SETTINGS_SAVED_APART_OPENED).toStringList();
+    QList<EarlierSave> fresh;
+    bool unsaid = false;
+    for (const EarlierSave &save : EarlierSave::savedApart(m_fileName))
+    {
+        if (opened.contains(QFileInfo(save.path).absoluteFilePath()))
+            continue;
+        fresh << save;
+        unsaid = unsaid || !m_savedApartSaid.contains(save.path);
+    }
+    if (!unsaid)
+        return false;
+    for (const EarlierSave &save : fresh)
+        m_savedApartSaid << save.path;
+    updateEarlierSavesMenu();
+
+    const QString path = fresh.first().path;
+    const QString show = QFileInfo(m_fileName).fileName();
+    const QString when = QLocale().toString(fresh.first().when, QLocale::ShortFormat);
+    showViewNotice(fresh.count() == 1
+                       ? tr("Two computers saved %1 before either had the other's. The other version, from %2, is in "
+                            "File ▸ Earlier Saves.").arg(show, when)
+                       : tr("Two computers saved %1 before either had the other's. %2 other versions, the last from %3, "
+                            "are in File ▸ Earlier Saves.").arg(show, QString::number(fresh.count()), when),
+                   tr("Open the Other Version"), [this, path]() { openSaveOfThisShow(path); });
+    return true;
 }
 
 bool App::onlyOpenedAnEarlierSave() const
@@ -12396,16 +12458,21 @@ void App::updateEarlierSavesMenu()
     const QFileInfo last(show);
     const QDateTime now = QDateTime::currentDateTime();
 
-    struct Row { QString path; QDateTime when; };
+    /* The last save; what another computer saved while the two were apart;
+       the last ten; what is left of the days before, the last save of each. */
+    enum Part { LastSave, Apart, Before, Days };
+    struct Row { QString path; QDateTime when; Part part; };
     QList<Row> rows;
     if (!show.isEmpty() && last.exists())
-        rows << Row{ show, QDateTime::fromSecsSinceEpoch(last.lastModified().toSecsSinceEpoch()) };
+        rows << Row{ show, QDateTime::fromSecsSinceEpoch(last.lastModified().toSecsSinceEpoch()), LastSave };
     const int before = int(rows.count());
-    for (const EarlierSave &save : EarlierSave::of(show))
+    int ten = 0;
+    for (const EarlierSave &save : EarlierSave::savedApart(show) + EarlierSave::of(show))
         // One put there by a save that then failed is still the show's own.
         if (rows.isEmpty() || save.when != rows.first().when
             || QLCFile::fingerprint(save.path) != QLCFile::fingerprint(show))
-            rows << Row{ save.path, save.when };
+            rows << Row{ save.path, save.when,
+                         save.apart ? Apart : ++ten <= EarlierSave::Kept ? Before : Days };
 
     for (int i = 0; i < rows.count(); ++i)
     {
@@ -12414,16 +12481,20 @@ void App::updateEarlierSavesMenu()
             return EarlierSave::label(row.when, now) == plain; }) > 1;
         const QString text = twice ? EarlierSave::label(rows.at(i).when, now, true) : plain;
         const QString path = rows.at(i).path;
-        QAction *action = m_earlierSavesMenu->addAction(i < before ? tr("Last Save: %1").arg(text) : text);
+        const Part part = rows.at(i).part;
+        QAction *action = m_earlierSavesMenu->addAction(part == LastSave ? tr("Last Save: %1").arg(text)
+                                                        : part == Apart ? tr("Other Version: %1").arg(text) : text);
         action->setData(path);
         action->setCheckable(true);
         action->setChecked(m_openedSave.isEmpty() ? i < before : QFileInfo(path) == QFileInfo(m_openedSave));
-        action->setToolTip(QDir::toNativeSeparators(path));
+        action->setToolTip(part == Apart
+                               ? tr("Saved on one computer while another saved the show too, before either had the "
+                                    "other's. It is not in the show.\n%1").arg(QDir::toNativeSeparators(path))
+                               : QDir::toNativeSeparators(path));
         // Queued: opening it fills this menu again, with the action clicked in it.
         connect(action, &QAction::triggered, this, [this, path]() { openSaveOfThisShow(path); },
                 Qt::QueuedConnection);
-        // The last ten, then what is left of the days before: the last save of each.
-        if ((i < before || i == before + EarlierSave::Kept - 1) && rows.count() > i + 1)
+        if (rows.count() > i + 1 && rows.at(i + 1).part != part)
             m_earlierSavesMenu->addSeparator();
     }
 

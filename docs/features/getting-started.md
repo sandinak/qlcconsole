@@ -188,6 +188,16 @@ tablet and setting up users.
   question says so and names the computer, and **Open the Saved Show** is the
   answer Return gives. Another computer's copy is never moved or removed: it
   may still have the show open.
+- **Both saved before either had the other's**, at the same moment or with
+  one of them off the network: the sync program makes the later save the
+  show and puts the other beside it (Syncthing: *Show*.sync-conflict-….qlcc,
+  Dropbox: *Show* (… conflicted copy …).qlcc). That one's last changes are
+  not in the show. A line above the tabs says so when the show opens, and
+  within half a minute if it was open, on each computer until that version
+  has been opened there or made the show. **Open the Other Version**, or **File ▸ Earlier
+  Saves ▸ Other Version**, opens it as the show; **Save** then makes it the
+  show and keeps the one it replaces, **Back to the Last Save** drops it. The
+  file itself is never removed: delete it when you no longer need it.
   Editing on one computer at a time is still the simplest way: the app
   doesn't merge two versions of a show.
 - **What changed since the save?** Click **● Unsaved changes** in the

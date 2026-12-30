@@ -1377,6 +1377,14 @@ public:
     QString m_wantedSave;
     /** Said that a replaced save could not be kept: not at each save */
     bool m_saveNotKeptSaid = false;
+    /** Versions of the open show another computer, or this one, saved while
+     *  the two were apart (EarlierSave::savedApart()), and nobody here has
+     *  opened yet: said above the tabs, once while the show is open.
+     *  @return whether it said so */
+    bool saySavedApart();
+    /** That one was opened here: not said again when the show opens */
+    void noteSavedApartOpened(const QString &path);
+    QStringList m_savedApartSaid;
     /** An earlier save is open and nothing was changed in it */
     bool onlyOpenedAnEarlierSave() const;
 

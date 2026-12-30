@@ -71,6 +71,31 @@ Name parsed(const QString &fileName)
     return name;
 }
 
+/* The name of the show a sync program made @a fileName the second version of;
+   empty when it is none. Syncthing's, then Dropbox's and Nextcloud's. Others
+   (Show 2.qlcc, Show (1).qlcc) may as well be a person's. */
+QString savedApartFrom(const QString &fileName)
+{
+    static const QRegularExpression names[] = {
+        QRegularExpression(QStringLiteral("^(.+)\\.sync-conflict-\\d{8}-\\d{6}(?:-[A-Z0-9]+)?(\\.(?:qlcc|qxw))$"),
+                           QRegularExpression::CaseInsensitiveOption),
+        QRegularExpression(QStringLiteral("^(.+) \\((?:[^()]* )?conflicted copy(?: [^()]*)?\\)(\\.(?:qlcc|qxw))$"),
+                           QRegularExpression::CaseInsensitiveOption)
+    };
+    for (const QRegularExpression &re : names)
+    {
+        const QRegularExpressionMatch m = re.match(fileName);
+        if (m.hasMatch())
+            return m.captured(1) + m.captured(2);
+    }
+    return QString();
+}
+
+bool sameContents(const QString &a, const QString &b)
+{
+    return QFileInfo(a).size() == QFileInfo(b).size() && QLCFile::fingerprint(a) == QLCFile::fingerprint(b);
+}
+
 QString nameFor(const QFileInfo &show, const QDateTime &when, int n)
 {
     const QDateTime local = when.toLocalTime();
@@ -118,11 +143,49 @@ QList<EarlierSave> EarlierSave::of(const QString &showFile)
     return saves;
 }
 
+QList<EarlierSave> EarlierSave::savedApart(const QString &showFile)
+{
+    QList<EarlierSave> saves;
+    if (showFile.isEmpty())
+        return saves;
+    const QFileInfo show(showFile);
+    const QDir dir = show.dir();
+    for (const QFileInfo &file : dir.entryInfoList(QDir::Files))
+    {
+        if (savedApartFrom(file.fileName()) != show.fileName())
+            continue;
+        EarlierSave save;
+        save.path = dir.absoluteFilePath(file.fileName());
+        // Its own date: a sync program keeps it, and the one in the name is when they met.
+        save.when = QDateTime::fromSecsSinceEpoch(file.lastModified().toSecsSinceEpoch());
+        save.day = save.when.date();
+        save.apart = true;
+        saves << save;
+    }
+    if (saves.isEmpty())
+        return saves;
+    // Made the show since, on any computer: nothing in it is missing any more.
+    QStringList known(showFile);
+    for (const EarlierSave &save : of(showFile))
+        known << save.path;
+    saves.removeIf([&known](const EarlierSave &save) {
+        return std::any_of(known.cbegin(), known.cend(), [&save](const QString &path) {
+            return sameContents(save.path, path); });
+    });
+    std::sort(saves.begin(), saves.end(), [](const EarlierSave &a, const EarlierSave &b) {
+        return a.when != b.when ? a.when > b.when : a.path < b.path;
+    });
+    return saves;
+}
+
 QString EarlierSave::showOf(const QString &path)
 {
     if (path.isEmpty())
         return QString();
     const QFileInfo file(path);
+    const QString of = savedApartFrom(file.fileName());
+    if (!of.isEmpty())
+        return file.dir().exists(of) ? file.dir().absoluteFilePath(of) : QString();
     const Name name = parsed(file.fileName());
     const QFileInfo in(file.absolutePath());
     if (name.isNull() || in.fileName() != folderName())

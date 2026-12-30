@@ -893,4 +893,183 @@ void EarlierSaves_Test::notInOperate()
     QVERIFY(recent->isEnabled());
 }
 
+void EarlierSaves_Test::whichFilesWereSavedApart()
+{
+    QTemporaryDir dir;
+    const QString show = dir.filePath("Tour 0.4.qlcc");
+    writeFile(show, "the show");
+    const QDateTime when = QDateTime::currentDateTime().addSecs(-7200);
+    const QStringList apart = {
+        "Tour 0.4.sync-conflict-20270109-211405-ABCDEFG.qlcc",      // Syncthing
+        "Tour 0.4.sync-conflict-20270109-211405.qlcc",              // before it said which computer
+        "Tour 0.4 (Dink's conflicted copy 2027-01-09).qlcc",        // Dropbox
+        "Tour 0.4 (conflicted copy 2027-01-09 211405).qlcc" };      // Nextcloud
+    for (int i = 0; i < apart.size(); ++i)
+        writeFile(dir.filePath(apart.at(i)), "another", when.addSecs(-i));
+    // Another show's, a person's own copies, what Replace kept, a recovery copy, the venues.
+    const QStringList others = { "Tour.sync-conflict-20270109-211405-ABCDEFG.qlcc",
+                                 "Tour 0.4.sync-conflict-20270109-211405-ABCDEFG.qxw", "Tour 0.4 2.qlcc",
+                                 "Tour 0.4 (1).qlcc", "Tour 0.4 (other copy 20270109-211405).qlcc",
+                                 "Tour 0.4.qlcc.dink.sync-conflict-20270109-211405-ABCDEFG.autosave",
+                                 "Tour 0.4.venues.sync-conflict-20270109-211405-ABCDEFG.xml" };
+    for (const QString &other : others)
+        writeFile(dir.filePath(other), "not this one");
+
+    QStringList found;
+    for (const EarlierSave &save : EarlierSave::savedApart(show))
+    {
+        QVERIFY(save.apart);
+        found << QFileInfo(save.path).fileName();
+    }
+    QCOMPARE(found, apart);                     // the newest first
+    QCOMPARE(EarlierSave::savedApart(show).first().when.toSecsSinceEpoch(), when.toSecsSinceEpoch());
+    QCOMPARE(EarlierSave::savedApart(QString()).size(), 0);
+    QCOMPARE(EarlierSave::of(show).size(), 0);
+
+    // Opened from its folder it is that show; with the show gone, one of its own.
+    for (const QString &name : apart)
+        QCOMPARE(EarlierSave::showOf(dir.filePath(name)), show);
+    QVERIFY(QFile::remove(show));
+    for (const QString &name : apart)
+        QVERIFY(EarlierSave::showOf(dir.filePath(name)).isEmpty());
+}
+
+void EarlierSaves_Test::aVersionSavedApartIsSaidAndOpens()
+{
+    QTemporaryDir dir;
+    const QString show = dir.filePath("Apart.qlcc");
+    const QString other = dir.filePath("Apart.sync-conflict-20270109-211405-ABCDEFG.qlcc");
+    makeShow(m_app, show, { "Theirs" });
+    QVERIFY(QFile::rename(show, other));
+    makeShow(m_app, show, { "Before", "Ours" });
+    const QByteArray theirs = contents(other), ours = contents(show);
+    Answers asked;
+
+    // Said each time the show opens, until that version was.
+    for (int i = 0; i < 2; ++i)
+    {
+        m_app->hideViewNotice();
+        m_app->clearDocument();
+        m_app->openShowAtStart(show);
+        QTest::qWait(50);
+        const QString said = m_app->m_viewNoticeText->text();
+        QVERIFY2(said.startsWith("Two computers saved Apart.qlcc before either had the other's.")
+                 && said.contains("Earlier Saves"), qPrintable(said));
+        QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Open the Other Version"));
+        QVERIFY(!m_app->doc()->isModified());
+    }
+    // Its own part of the list, under the last save.
+    QStringList list = rows(m_app);
+    QCOMPARE(list.size(), 5);
+    QVERIFY(list.at(0).startsWith("✓ Last Save: "));
+    QCOMPARE(list.at(1), QString("--"));
+    QVERIFY2(list.at(2).startsWith("Other Version: "), qPrintable(list.at(2)));
+    QCOMPARE(list.at(3), QString("--"));
+    QVERIFY(m_app->m_earlierSavesMenu->actions().at(2)->toolTip().contains("not in the show"));
+    shoot(m_app, m_app->m_earlierSavesMenu, "apart");
+
+    // Opened as the show; nothing on disk changes, and the way back is there.
+    m_app->m_viewNoticeButton->click();
+    QCoreApplication::processEvents();
+    QTest::qWait(50);
+    QCOMPARE(asked.said, QStringList());
+    QCOMPARE(fixtures(m_app), QStringList{ "Theirs" });
+    QCOMPARE(m_app->fileName(), show);
+    QVERIFY(m_app->doc()->isModified());
+    QCOMPARE(contents(show), ours);
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Back to the Last Save"));
+    QVERIFY(rows(m_app).at(2).startsWith("✓ Other Version: "));
+
+    // Back: said no more, and still listed.
+    m_app->m_viewNoticeButton->click();
+    QCoreApplication::processEvents();
+    QTest::qWait(50);
+    QCOMPARE(fixtures(m_app), (QStringList{ "Before", "Ours" }));
+    QVERIFY(!m_app->m_viewNoticeText->text().startsWith("Two computers")
+            || !m_app->m_viewNotice->property("wanted").toBool());
+    QVERIFY(rows(m_app).at(2).startsWith("Other Version: "));
+
+    // Saved as the show: the one it replaces is an earlier save, and that file stays.
+    choose(m_app, other);
+    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+    QCOMPARE(asked.said, QStringList());
+    QVERIFY(contents(show).contains("Theirs"));
+    QCOMPARE(contents(EarlierSave::of(show).first().path), ours);
+    QCOMPARE(contents(other), theirs);
+    /* Then it is missing nowhere: not on another computer that never opened
+       it, nor after the next save. */
+    QSettings().remove("workspace/savedApartOpened");
+    for (int i = 0; i < 2; ++i)
+    {
+        QCOMPARE(EarlierSave::savedApart(show).size(), 0);
+        QVERIFY(!m_app->saySavedApart());
+        QVERIFY(!rows(m_app).join('\n').contains("Other Version"));
+        QVERIFY(addNamed(m_app, "Later") != nullptr);
+        QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+    }
+    // Opened from its folder all the same: that save, with its time.
+    m_app->clearDocument();
+    m_app->openShowAtStart(other);
+    QTest::qWait(50);
+    QCOMPARE(m_app->fileName(), show);
+    QCOMPARE(fixtures(m_app), QStringList{ "Theirs" });
+    QVERIFY2(!m_app->m_viewNoticeText->text().startsWith("This is the save from ."),
+             qPrintable(m_app->m_viewNoticeText->text()));
+}
+
+void EarlierSaves_Test::aVersionSavedApartComesWhileTheShowIsOpen()
+{
+    QTemporaryDir dir;
+    const QString show = dir.filePath("Open.qlcc");
+    const QString other = dir.filePath("Open.sync-conflict-20270109-211405-ABCDEFG.qlcc");
+    makeShow(m_app, show, { "Theirs" });
+    const QByteArray theirs = contents(show);
+    QVERIFY(QFile::remove(show));               // or it would be one of the earlier saves
+    makeShow(m_app, show, { "Ours" });
+    m_app->hideViewNotice();
+    const auto said = [this]() {
+        return m_app->m_viewNotice->property("wanted").toBool() ? m_app->m_viewNoticeText->text() : QString();
+    };
+    m_app->slotLookForOtherChanges();
+    QCOMPARE(said(), QString());
+
+    /* Saved here just now, so the show's own date is new: said at the first
+       look all the same. Not in Operate; back in Design, once. */
+    QVERIFY(addNamed(m_app, "Ours too") != nullptr);
+    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
+    writeFile(other, theirs);
+    m_app->doc()->setMode(Doc::Operate);
+    m_app->slotLookForOtherChanges();
+    QVERIFY(!said().startsWith("Two computers"));
+    m_app->doc()->setMode(Doc::Design);
+    m_app->slotLookForOtherChanges();
+    QVERIFY2(said().startsWith("Two computers saved Open.qlcc"), qPrintable(said()));
+    m_app->hideViewNotice();
+    m_app->slotLookForOtherChanges();
+    QCOMPARE(said(), QString());
+
+    // Work in hand: opening it asks first, and Cancel stays.
+    QVERIFY(addNamed(m_app, "Mine") != nullptr);
+    Answers asked({ "Cancel" });
+    choose(m_app, other);
+    QCOMPARE(asked.said.size(), 1);
+    QVERIFY(fixtures(m_app).contains("Mine"));
+
+    // Another one: both are counted, the newest first.
+    const QString later = dir.filePath("Open.sync-conflict-20270110-090000-HIJKLMN.qlcc");
+    writeFile(later, theirs, QDateTime::currentDateTime().addSecs(60));
+    m_app->slotLookForOtherChanges();
+    QVERIFY2(said().contains("2 other versions"), qPrintable(said()));
+
+    /* The show changed too: that comes first, and the open show is the old one. */
+    m_app->hideViewNotice();
+    QVERIFY(QFile::remove(show));
+    writeFile(show, theirs, QDateTime::currentDateTime().addSecs(120));
+    writeFile(dir.filePath("Open.sync-conflict-20270111-090000-HIJKLMN.qlcc"), theirs);
+    m_app->slotLookForOtherChanges();
+    QVERIFY2(said().startsWith("Another computer changed Open.qlcc"), qPrintable(said()));
+    m_app->slotLookForOtherChanges();
+    QVERIFY2(said().startsWith("Another computer changed Open.qlcc"), qPrintable(said()));
+}
+
 QTEST_MAIN(EarlierSaves_Test)

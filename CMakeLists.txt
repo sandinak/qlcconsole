@@ -348,6 +348,13 @@ if(QLC_UXWALK AND NOT qmlui)
     add_subdirectory(tools/uxwalk)
 endif()
 
+# Two computers saving one show in a synced folder (tools/twodesks/twodesks.py),
+# with the app itself run twice. Opt-in: minutes, and for one question.
+option(QLC_TWODESKS "Build the two-computer save check (tools/twodesks)" OFF)
+if(QLC_TWODESKS AND NOT qmlui)
+    add_subdirectory(tools/twodesks)
+endif()
+
 # Qt Test compiles each test's main() with its build dir's ABSOLUTE path
 # (QT_TESTCASE_BUILDDIR, for QFINDTESTDATA), so every test program's main
 # source was a ccache miss in every new copy of the tree -- the gate builds in
