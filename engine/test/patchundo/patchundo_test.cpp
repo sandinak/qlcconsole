@@ -422,6 +422,128 @@ void PatchUndo_Test::undoRestoresAKeptOfflineOutput()
     QCOMPARE(back.first().params.value("outputUni").toInt(), 3);
 }
 
+static Universe::OfflinePatch keptXTouch(Universe::PatchTagType tag)
+{
+    Universe::OfflinePatch board;
+    board.tag = tag;
+    board.plugin = "MIDI";
+    board.uid = "X-Touch INT";
+    board.line = 2;
+    if (tag == Universe::InputPatchTag)
+        board.profile = "Behringer X-Touch (MC)";
+    board.usbId = "1397:00b4";
+    board.params.insert("mode", 1);
+    return board;
+}
+
+static QList<Universe::OfflinePatch> keptOf(Universe *uni, Universe::PatchTagType tag)
+{
+    QList<Universe::OfflinePatch> out;
+    foreach (const Universe::OfflinePatch &rec, uni->offlinePatches())
+        if (rec.tag == tag)
+            out << rec;
+    return out;
+}
+
+void PatchUndo_Test::undoKeepsAnInputThatIsntPluggedIn()
+{
+    InputOutputMap iom(m_doc, 2);
+    const QString stub = stubName(m_doc);
+    Universe *uni = iom.universe(0);
+    uni->addOfflinePatch(keptXTouch(Universe::InputPatchTag));
+
+    // The change is to the output: the board has nothing to do with it.
+    iom.patchUndo()->capture(QList<quint32>() << 0, "add an output");
+    QVERIFY(iom.setOutputPatch(0, stub, "", 1, false, 0));
+    QVERIFY(iom.patchUndo()->undo());
+
+    const QList<Universe::OfflinePatch> kept = keptOf(uni, Universe::InputPatchTag);
+    QCOMPARE(kept.count(), 1);
+    QCOMPARE(kept.first().uid, QString("X-Touch INT"));
+    QCOMPARE(kept.first().profile, QString("Behringer X-Touch (MC)"));
+    QCOMPARE(kept.first().usbId, QString("1397:00b4"));
+    QCOMPARE(kept.first().params.value("mode").toInt(), 1);
+}
+
+void PatchUndo_Test::undoPutsBackAnInputThatIsntPluggedIn()
+{
+    InputOutputMap iom(m_doc, 2);
+    const QString stub = stubName(m_doc);
+    Universe *uni = iom.universe(0);
+    uni->addOfflinePatch(keptXTouch(Universe::InputPatchTag));
+
+    // Another board picked for the universe: the kept one goes.
+    iom.patchUndo()->capture(QList<quint32>() << 0, "another board");
+    QVERIFY(iom.setInputPatch(0, stub, "", 1));
+    uni->clearOfflinePatches(Universe::InputPatchTag);
+
+    QVERIFY(iom.patchUndo()->undo());
+    QVERIFY(iom.inputPatch(0) == NULL || iom.inputPatch(0)->plugin() == NULL);
+    const QList<Universe::OfflinePatch> kept = keptOf(uni, Universe::InputPatchTag);
+    QCOMPARE(kept.count(), 1);
+    QCOMPARE(kept.first().uid, QString("X-Touch INT"));
+    QCOMPARE(kept.first().profile, QString("Behringer X-Touch (MC)"));
+}
+
+void PatchUndo_Test::undoKeepsAFeedbackThatIsntPluggedIn()
+{
+    InputOutputMap iom(m_doc, 2);
+    const QString stub = stubName(m_doc);
+    Universe *uni = iom.universe(0);
+    uni->addOfflinePatch(keptXTouch(Universe::FeedbackPatchTag));
+
+    iom.patchUndo()->capture(QList<quint32>() << 0, "add an output");
+    QVERIFY(iom.setOutputPatch(0, stub, "", 1, false, 0));
+    uni->clearOfflinePatches(Universe::FeedbackPatchTag);
+    QVERIFY(iom.patchUndo()->undo());
+
+    const QList<Universe::OfflinePatch> kept = keptOf(uni, Universe::FeedbackPatchTag);
+    QCOMPARE(kept.count(), 1);
+    QCOMPARE(kept.first().uid, QString("X-Touch INT"));
+}
+
+void PatchUndo_Test::undoKeepsABoardUnpluggedSince()
+{
+    IOPluginStub *stub = static_cast<IOPluginStub *>(m_doc->ioPluginCache()->plugins().at(0));
+    stub->m_lineNames = QStringList() << "X-Touch INT" << "Launchpad";
+    InputOutputMap iom(m_doc, 2);
+    QVERIFY(iom.setInputPatch(0, stub->name(), "", 0));
+    QCOMPARE(iom.inputPatch(0)->inputName(), QString("X-Touch INT"));
+
+    iom.patchUndo()->capture(QList<quint32>() << 0, "another board");
+    QVERIFY(iom.setInputPatch(0, stub->name(), "", 1));
+    stub->m_lineNames = QStringList() << "Launchpad";       // the X-Touch is out
+
+    QVERIFY(iom.patchUndo()->undo());
+    // Not on the Launchpad, which has its line number now.
+    QVERIFY(iom.inputPatch(0) == NULL || iom.inputPatch(0)->plugin() == NULL);
+    const QList<Universe::OfflinePatch> kept = keptOf(iom.universe(0), Universe::InputPatchTag);
+    QCOMPARE(kept.count(), 1);
+    QCOMPARE(kept.first().uid, QString("X-Touch INT"));
+    stub->m_lineNames.clear();
+}
+
+void PatchUndo_Test::undoFindsTheLineByItsName()
+{
+    IOPluginStub *stub = static_cast<IOPluginStub *>(m_doc->ioPluginCache()->plugins().at(0));
+    stub->m_lineNames = QStringList() << "Backstage" << "Balcony" << "Booth";
+    InputOutputMap iom(m_doc, 2);
+    QVERIFY(iom.setInputPatch(0, stub->name(), "", 1));
+    QVERIFY(iom.setOutputPatch(1, stub->name(), "", 1, false, 0));
+
+    iom.patchUndo()->capture(QList<quint32>() << 0 << 1, "both to the booth");
+    QVERIFY(iom.setInputPatch(0, stub->name(), "", 2));
+    QVERIFY(iom.setOutputPatch(1, stub->name(), "", 2, false, 0));
+    stub->m_lineNames = QStringList() << "Balcony" << "Booth";      // Backstage is out
+
+    QVERIFY(iom.patchUndo()->undo());
+    QCOMPARE(iom.inputPatch(0)->input(), quint32(0));
+    QCOMPARE(iom.inputPatch(0)->inputName(), QString("Balcony"));
+    QCOMPARE(iom.outputPatch(1, 0)->output(), quint32(0));
+    QCOMPARE(iom.outputPatch(1, 0)->outputName(), QString("Balcony"));
+    stub->m_lineNames.clear();
+}
+
 void PatchUndo_Test::clearForgetsTheHeldStep()
 {
     InputOutputMap iom(m_doc, 4);

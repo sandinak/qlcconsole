@@ -87,6 +87,25 @@ QList<ShowStatus::Entry> ShowStatus::allEntries() const
     return list;
 }
 
+void ShowStatus::setAcceptedTest(const AcceptedTest &test)
+{
+    m_accepted = test;
+}
+
+bool ShowStatus::isAccepted(const Entry &entry) const
+{
+    return entry.severity != Ok && m_accepted && m_accepted(entry);
+}
+
+QStringList ShowStatus::acceptedKeys() const
+{
+    QStringList keys;
+    for (const Entry &e : m_entries)
+        if (isAccepted(e))
+            keys << e.key;
+    return keys;
+}
+
 void ShowStatus::setAction(const QString &key, const QString &label, const Action &action)
 {
     QList<QPair<QString, Action> > list;

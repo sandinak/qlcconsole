@@ -42,6 +42,7 @@
 #include "channelmodifier.h"
 #include "inputoutputmap.h"
 #include "genericfader.h"
+#include "fadechannel.h"
 #include "qlcioplugin.h"
 #include "outputpatch.h"
 #include "iodeferral.h"
@@ -490,21 +491,107 @@ void Universe::setFaderPause(quint32 functionID, bool enable)
     }
 }
 
+/* The faders the effects write through (EffectScriptRunner names them). */
+static bool isEffectFader(const GenericFader &fader)
+{
+    return fader.name() == QLatin1String("EffectScript");
+}
+
+/* The one that fades what effects and override hits had on the wire
+   (freezeForFadeOut()). Its name is what "Why is this on?" says. */
+static bool isFadeAndStopFader(const GenericFader &fader)
+{
+    return fader.name() == QLatin1String("Fade and stop");
+}
+
 void Universe::setFaderFadeOut(int fadeTime)
 {
+    // Between two frames: what fades is what the last one sent.
+    QMutexLocker frameLocker(&m_frameMutex);
     QMutexLocker fadersLocker(&m_fadersMutex);
+    freezeForFadeOut();
     foreach (QSharedPointer<GenericFader> fader, m_faders)
     {
-        if (!fader.isNull() && fader->parentFunctionID() != Function::invalidId())
-            fader->setFadeOut(true, uint(fadeTime));
+        if (!fader.isNull() && (fader->parentFunctionID() != Function::invalidId() || isFadeAndStopFader(*fader)))
+            fader->fadeAndStop(uint(fadeTime));
     }
+}
+
+void Universe::freezeForFadeOut()
+{
+    /* An effect owns its channels and an override hit covers them: whatever
+       plays under either is not what the audience sees. Faded one by one,
+       the light went to the level underneath as soon as the effect let go
+       (one held at 0 came up, then faded). So what is on the wire there
+       goes on one fader, and fades from that. */
+    QSharedPointer<GenericFader> wire;
+    QVector<bool> frozen(UNIVERSE_SIZE, false);
+    const QList<QSharedPointer<GenericFader> > faders = m_faders;
+    for (const QSharedPointer<GenericFader> &fader : faders)
+    {
+        if (fader.isNull() || !fader->isEnabled() || fader->deleteRequested()
+            || m_heldFunctions.contains(fader->parentFunctionID()))
+            continue;
+        const bool effect = isEffectFader(*fader);
+        bool hit = false;
+        fader->overrideMix(&hit);
+        // A hazard's fire layer keeps its gate, and its own way out.
+        if (!effect && (!hit || fader->gate() != nullptr))
+            continue;
+        const bool perChannel = fader->channelStamped() && !fader->holdsShowOnly();
+        const QHash<quint32, FadeChannel> channels = fader->channels();
+        for (FadeChannel fc : channels)
+        {
+            const quint32 address = fc.addressInUniverse();
+            const int count = fc.channelCount();
+            if (fc.isInert() || address >= quint32(UNIVERSE_SIZE) || int(address) + count > UNIVERSE_SIZE)
+                continue;
+            if (wire.isNull())
+            {
+                wire = requestFader(Auto);
+                wire->setName(QStringLiteral("Fade and stop"));
+            }
+            quint32 level = 0;
+            const bool taken = frozen.at(int(address));
+            for (int i = 0; i < count; ++i)
+            {
+                const int a = int(address) + i;
+                level = (level << 8) | preGMValue(a);
+                frozen[a] = true;
+                // Show only: it counts where what it stands for did (writeFader()).
+                if (channelCapabilities(ushort(a)) & ShowOnlyOutput)
+                    wire->setChannelLiveEpoch(a, qMax(wire->channelStamp(a), perChannel ? fader->channelStamp(a)
+                                                                                        : fader->showStamp()));
+            }
+            if (taken)
+                continue;
+            // A plain level from here on: the next GO's plays over it.
+            fc.removeFlag(FadeChannel::Override | FadeChannel::EditOverride | FadeChannel::PastGM
+                          | FadeChannel::Mix | FadeChannel::MixHTP);
+            fc.setStart(level);
+            fc.setCurrent(level);
+            fc.setTarget(level);
+            wire->replace(fc);
+        }
+        // Its runner takes it away (EffectScriptRunner::stopAtOnce()).
+        if (effect)
+            fader->setEnabled(false);
+    }
+    if (wire.isNull())
+        return;
+    for (const QSharedPointer<GenericFader> &fader : faders)
+        if (!fader.isNull() && fader->parentFunctionID() != Function::invalidId())
+            fader->release([&frozen](const FadeChannel &fc) {
+                const quint32 address = fc.addressInUniverse();
+                return !fc.isInert() && address < quint32(UNIVERSE_SIZE) && frozen.at(int(address));
+            }, 0);
 }
 
 void Universe::cutFaderFadeOuts()
 {
     QMutexLocker fadersLocker(&m_fadersMutex);
     for (const QSharedPointer<GenericFader> &fader : std::as_const(m_faders))
-        if (!fader.isNull() && fader->parentFunctionID() != Function::invalidId())
+        if (!fader.isNull() && (fader->parentFunctionID() != Function::invalidId() || isFadeAndStopFader(*fader)))
             fader->cutFadeOut();
 }
 
@@ -512,12 +599,6 @@ void Universe::setFunctionsHeld(const QSet<quint32> &functionIDs)
 {
     QMutexLocker fadersLocker(&m_fadersMutex);
     m_heldFunctions = functionIDs;
-}
-
-/* The faders the effects write through (EffectScriptRunner names them). */
-static bool isEffectFader(const GenericFader &fader)
-{
-    return fader.name() == QLatin1String("EffectScript");
 }
 
 bool Universe::isEffectOn(quint32 fixtureID, quint32 channel)
@@ -2852,6 +2933,13 @@ void Universe::setChannelCapability(ushort channel, QLCChannel::Group group, Cha
             Utils::vectorSortedAddUnique(m_nonIntensityChannels, channel);
         }
     }
+
+    /* An intensity where something else was (a light's mode changed, or
+       another light patched there): Blackout sent on what that one was last
+       set to -- a pan at 200, a dimmer lit at 200. (A Show-only channel's
+       is its safe value.) */
+    if ((uchar(m_channelsMask->at(channel)) & (HTP | ShowOnlyOutput)) == HTP)
+        (*m_blackoutValues)[channel] = 0;
 
     // qDebug() << Q_FUNC_INFO << "Channel:" << channel << "mask:" << QString::number(m_channelsMask->at(channel), 16);
     if (channel >= m_totalChannels)

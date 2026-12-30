@@ -55,7 +55,8 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
   the next never plays cue 1 by surprise. **Stop** stops
   the list there, as on any cue: the next GO brings that cue back. Back, a cue loaded or
   asked for by number, a cue with **Then ▸ Go to cue** and a list that
-  loops go as ever.
+  loops go as ever. A last cue with an **Auto-follow** time stays up too:
+  it has nothing to go on to, so the list no longer ends dark by itself.
 - Editing a list while it runs — a cue deleted, recorded or pasted before
   the one on stage — leaves the cue on stage where it is; the next GO
   plays the cue after it. A cue LOADed on standby stays the one loaded.
@@ -131,6 +132,8 @@ started has **begun** is **held**. The first plays; the second does nothing.
 - Each cue list has its own guard: a GO on the main list doesn't hold a
   GO on a parallel list.
 - A list following timecode GOs at its cues' times; those are never held.
+  After a stop they wait for a GO that isn't timecode's
+  ([Cues at a timecode](shows.md#cues-at-a-timecode)).
 
 Every surface says the same thing at the same moment, naming why and
 whose GO was taken:
@@ -880,7 +883,7 @@ One level only: a sub-cue's own chase steps run on their own timing.
 | Command | What happens |
 |---|---|
 | **GO** | With a cue: that cue (or sub-cue, 4.2). Without: the cue on standby (LOAD) if there is one, else the next not skipped. If the list isn't playing: the cue it stopped on, or the first if it hasn't been stopped partway. Starts the list if it's stopped. A chase set to **GO on the beat** still waits for its beat. |
-| **LOAD** | Puts a cue on standby: the next GO without a cue goes there. Nothing changes on stage. |
+| **LOAD** | Puts a cue on standby: the next GO without a cue goes there. Nothing changes on stage. One loaded in Design or Rehearsal (a click on a cue in Run) is let go of on entering Operate (0.7): a show starts at its first cue. |
 | **STOP** | Stops the list in place: the next GO brings the same cue back. With a cue, only if that cue is the one playing. |
 | **BACK** | The cue before the one playing (past skipped ones). |
 | **SUB GO** / **SUB BACK** | The next / previous [sub-cue](#sub-cues) of the cue playing; nothing at the ends. |
@@ -1056,7 +1059,9 @@ module (decided: can change); use it with the show's PIN instead.
   needs no PIN: a locked Companion or phone can always stop the list.
 - **Hits.** A key fires the hit as a Virtual Console button does: only a hit
   that is armed, the **narrowest** armed place wins, and only in Operate;
-  press again to let it go. There are 32 numbered hit keys and one that
+  press again to let it go. A hit still on when its place ends (GO moves on)
+  lets go over its **Fade out**, a relay's or a curtain's too; one left on
+  some other way can still be let go from its key. There are 32 numbered hit keys and one that
   fires "the armed hit". A key lights red while its hit is on and blue
   while it is armed.
 - **ALL OFF** (the **ALL OFF (hold 1 s)** key) stops everything, in any mode,
@@ -1332,7 +1337,7 @@ assistant, or the board operator on a second screen.
 
 | It shows | What is in it |
 |---|---|
-| **On stage** (green) | The cue that is on, how long it has been on, and what it called. A [curtain pulled by hand](fixture-manager.md#a-curtain-pulled-by-hand) says **Moving…** until its station presses **Done**, even when later cues have gone |
+| **On stage** (green) | The cue that is on, how long it has been on, and what it called. A [curtain pulled by hand](fixture-manager.md#a-curtain-pulled-by-hand) says **Moving…** until its station presses **Done**, even when later cues have gone. A cue with [sub-cues](show-tree.md#sub-cues) also says what **Sub GO** plays next, and the spotter of a hazard it fires |
 | **Next** (amber) | The cue the next GO plays, its note, and a line for everyone in it with what they have answered. The corner sums it up: *Waiting for Fly rail*, *Waiting for 2 of 5*, *Everyone has answered* |
 | **Coming up** | The cues after it, who each one calls, and the ones that follow by themselves |
 | **Script** or **All cues** (iPad) | The [calling script](show-tree.md#the-calling-script) with its GO and standby marks, or every cue of the list. It moves on with the show. Scroll ahead to read: it stays there until the next cue, or tap **Back to now** |
@@ -1344,12 +1349,15 @@ What each line under **Next** says:
 | **Standing by ✓** | They pressed **Standing by** on their phone |
 | **Not yet** | Their phone is there; they have not answered |
 | **No phone** | Nobody can answer: call them on headset |
-| **Armed ✓**, **Holding ✓** | A [hazard's spotter](fixture-manager.md#spotters) has cleared it |
+| **Armed ✓**, **Holding ✓** (yellow, as on the spotter's phone) | A [hazard's spotter](fixture-manager.md#spotters) has cleared it: it can fire |
 | **Not armed**, **Not holding**, **Must let go first** | The spotter still has something to do |
-| **Never fires**, **Locked out** (red) | The hazard has no spotter, or hazards are locked out at the console: it will not fire in this cue |
+| **Holds at Sub GO** | A flame or jet in one of the cue's sub-cues: its spotter holds when that sub-cue is called, so nothing to wait for yet |
+| **Locked out** (green outline) | Hazards are locked out at the console: it can't fire |
+| **Never fires** (red) | The hazard has no spotter: it will not fire in this cue |
 | **Parked** | It is left out for now, so there is nothing to wait for |
 
-As on the Run tab, a missing answer never holds GO.
+A hazard that only a sub-cue fires is listed with its cue, by the
+sub-cue's number: *Laser, in 4.2*. As on the Run tab, a missing answer never holds GO.
 
 - **Keep the screen on.** In the iPad's own Settings app, under **Display &
   Brightness ▸ Auto-Lock**, pick **Never** while you call. The page can't do

@@ -46,6 +46,7 @@
 #include "doc.h"
 #include "qlcclipboard.h"
 #include "outputrulekeeper.h"
+#include "fixturerest.h"
 #include "showcontrol.h"
 #include "mastertimer.h"
 #include "fixture.h"
@@ -126,6 +127,89 @@ void ShowManager_Test::cleanup()
     m_manager = nullptr;
     delete m_doc;
     m_doc = nullptr;
+}
+
+/* The question Delete show… asks, answered Yes. */
+static void deleteTheShow(ShowManager *manager, QString *asked = nullptr)
+{
+    QTimer::singleShot(0, [asked]() {
+        QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        QVERIFY(box != nullptr && box->button(QMessageBox::Yes) != nullptr);
+        if (asked != nullptr)
+            *asked = box->text();
+        box->button(QMessageBox::Yes)->click();
+    });
+    manager->slotDeleteShow();
+}
+
+static Show *secondTimeline(Doc *doc, quint32 scene)
+{
+    Show *second = new Show(doc);
+    second->setName("Zugabe");
+    doc->addFunction(second);
+    Track *t = new Track();
+    t->setName("Encore");
+    second->addTrack(t);
+    ShowFunction *sf = t->createShowFunction(scene);
+    sf->setStartTime(500);
+    sf->setDuration(4000);
+    return second;
+}
+
+void ShowManager_Test::deletingTheSecondTimelineShowsTheFirst()
+{
+    const quint32 second = secondTimeline(m_doc, m_sceneB)->id();
+    m_manager->updateShowsCombo();
+    m_manager->m_showsCombo->setCurrentIndex(m_manager->m_showsCombo->findData(second));
+    QCOMPARE(m_manager->m_show->id(), second);
+
+    QString asked;
+    deleteTheShow(m_manager, &asked);
+    QVERIFY2(asked.contains("Zugabe") && asked.contains("Undo brings it back"), qPrintable(asked));
+    QVERIFY(m_doc->function(second) == nullptr);
+    QCOMPARE(m_manager->m_showsCombo->count(), 1);
+    QVERIFY2(m_manager->m_show == m_show, "the page has no timeline, though one is left");
+    QCOMPARE(m_manager->m_selectedShowIndex, 0);
+
+    // Alive: a drop lands on its track.
+    m_manager->slotFunctionDropped(m_sceneB, 5000, m_show->tracks().first());
+    QCOMPARE(m_show->tracks().first()->showFunctions().size(), 2);
+}
+
+void ShowManager_Test::undoBringsADeletedTimelineBack()
+{
+    const quint32 second = secondTimeline(m_doc, m_sceneB)->id();
+    m_manager->updateShowsCombo();
+
+    // The one shown, and the other.
+    for (quint32 id : { second, m_show->id() })
+    {
+        m_manager->m_showsCombo->setCurrentIndex(m_manager->m_showsCombo->findData(id));
+        QCOMPARE(m_manager->m_show->id(), id);
+        const QString track = m_manager->m_show->tracks().first()->name();
+        deleteTheShow(m_manager);
+        QVERIFY(m_doc->function(id) == nullptr);
+        QVERIFY(m_manager->m_undoAction->isEnabled());
+
+        m_manager->slotUndo();
+        Show *back = qobject_cast<Show *>(m_doc->function(id));
+        QVERIFY(back != nullptr);
+        QCOMPARE(m_manager->m_show, back);
+        QCOMPARE(m_manager->m_showsCombo->currentData().toUInt(), id);
+        QCOMPARE(back->tracks().size(), 1);
+        QCOMPARE(back->tracks().first()->name(), track);
+        QCOMPARE(back->tracks().first()->showFunctions().size(), 1);
+        QVERIFY(!m_manager->m_undoAction->isEnabled());
+    }
+    m_show = qobject_cast<Show *>(m_manager->m_show);
+
+    // The last one: the page is empty, and Undo still brings it back.
+    deleteTheShow(m_manager);
+    deleteTheShow(m_manager);
+    QCOMPARE(m_manager->m_showsCombo->count(), 0);
+    QVERIFY(m_manager->m_show == nullptr);
+    m_manager->slotUndo();
+    QVERIFY(m_manager->m_show != nullptr);
 }
 
 void ShowManager_Test::undoTakesBackADrop()
@@ -2742,6 +2826,79 @@ void ShowManager_Test::allOffEndsACountIn()
     QVERIFY2(!m_manager->countingIn(), "ALL OFF left the count-in counting");
     QTest::qWait(1500);
     QCOMPARE(starts.load(), 1);
+}
+
+void ShowManager_Test::fadeAndStopEndsACountIn()
+{
+    m_show->setTimeDivision(Show::BPM_4_4, 240);        // one bar: a second
+    m_manager->m_countInCombo->setCurrentIndex(1);
+    m_doc->masterTimer()->start();
+    const auto done = qScopeGuard([&]() {
+        m_show->stop(FunctionParent::master());
+        m_show->stopAndWait();
+        m_doc->masterTimer()->stop();
+    });
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    FixtureRest::stopAll(m_doc, 1000);
+    QVERIFY2(!m_manager->countingIn(), "Fade and stop left the count-in counting");
+    QTest::qWait(1500);
+    QVERIFY(!m_show->isRunning());
+}
+
+void ShowManager_Test::timecodeStartsNothingAfterAStopUntilAGo()
+{
+    Chaser *list = new Chaser(m_doc);
+    list->setName(QStringLiteral("Main"));
+    list->setDurationMode(Chaser::Common);
+    list->setDuration(Function::infiniteSpeed());
+    m_doc->addFunction(list);
+    list->addStep(ChaserStep(m_sceneB));
+    TimecodeSource *tc = m_doc->timecodeSource();
+    const auto lost = [tc]() { return QTest::qWaitFor([tc]() { return !tc->isRunning(); }, 3000); };
+    m_doc->setMode(Doc::Operate);
+    m_manager->setFollowTimecode(true);
+    QSignalSpy said(m_manager, &ShowManager::said);
+
+    tc->updateTimeCode(0, 500, 30);             // it rolls: the timeline with it
+    ticks(3);
+    QVERIFY(m_show->isRunning());
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    ticks(3);
+    QVERIFY(!m_show->isRunning());
+    QVERIFY(lost());
+    tc->updateTimeCode(0, 700, 30);             // and again, after Stop All
+    ticks(3);
+    QVERIFY2(!m_show->isRunning(), "timecode started the timeline after Stop All");
+    QCOMPARE(said.count(), 1);
+    QVERIFY(said.first().first().toString().contains(QStringLiteral("waits for a GO")));
+
+    // A GO by hand: the timecode still rolls, so the timeline goes with it.
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    go.chaser = list->id();
+    tc->updateTimeCode(0, 900, 30);
+    QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
+    ticks(3);
+    QVERIFY(m_show->isRunning());
+
+    // Stopped while the timecode rolls on: a GO is for the list only, and the
+    // timeline goes the next time timecode starts.
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    ticks(3);
+    tc->updateTimeCode(0, 1100, 30);
+    QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
+    ticks(3);
+    QVERIFY(!m_show->isRunning());
+    QVERIFY(lost());
+    tc->updateTimeCode(0, 1300, 30);
+    ticks(3);
+    QVERIFY(m_show->isRunning());
+
+    m_manager->setFollowTimecode(false);
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    ticks(3);
+    m_doc->setMode(Doc::Design);
 }
 
 void ShowManager_Test::shootsTheMenusAndMarkersForReview()

@@ -73,7 +73,7 @@ inside a layer beats the one around it.
 |---|---|---|
 | **Lock Out Hazards**, on the Run tab | Every flame, cannon and laser is off, over any arm, hold, cue or phone. It stays on when the app restarts | Off until it is armed and fired again |
 | **Hazard kill**, or not armed | That flame, cannon or laser is off | Off until it is armed and fired again |
-| **STOP ALL** | Ends the look and lets go of the Simple Desk | Nothing comes back: press GO |
+| **STOP ALL** | Ends the look and lets go of the Simple Desk | Nothing comes back, by timecode either: press GO |
 | **Blackout** | Hides every light, turns lasers and hazards off | The lights come back. Lasers and hazards wait for the next GO |
 | **Grand Master** | Turns every light down | They come back up |
 

@@ -125,6 +125,20 @@ RGBMatrix::RGBMatrix(Doc *doc)
             m_directionEdited = true;
         }
     });
+
+    /* Its group deleted: let go of before the group is, or the next frame,
+       preview or list of its lights reads what is gone. The number is kept,
+       and with it the group once an undo puts it back. */
+    connect(doc, &Doc::fixtureGroupRemoved, this, [this](quint32 id) {
+        QMutexLocker algoLocker(&m_algorithmMutex);
+        if (id == m_fixtureGroupID)
+            m_group = NULL;
+    });
+    connect(doc, &Doc::fixtureGroupAdded, this, [this](quint32 id) {
+        QMutexLocker algoLocker(&m_algorithmMutex);
+        if (id == m_fixtureGroupID)
+            m_group = this->doc()->fixtureGroup(id);
+    });
 }
 
 RGBMatrix::~RGBMatrix()

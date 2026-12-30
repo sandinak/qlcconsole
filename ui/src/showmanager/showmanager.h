@@ -579,6 +579,9 @@ private:
     /** Where the count-in rolls from (a bar line, to the ms) */
     quint32 m_countInFrom = 0;
     bool m_rollFromCountIn = false;
+    /** Timecode came, but everything was stopped by hand: it starts the
+     *  timeline with the next GO (ShowControl::timecodeWaits()). */
+    bool m_followHeldBack = false;
     /** The songs primed during the count-in (bench 1.10b): their outputs open
      *  and read ahead, so the song starts on its first sample at the roll */
     QList<quint32> m_primedSongs;
@@ -805,6 +808,9 @@ private:
     /** Whether the Show Tree's last step was made on a cue-list clip
      *  after the last timeline snapshot: Undo takes that back first. */
     bool treeStepIsNewer() const;
+    /** Whether the last thing done was Delete show…: Undo takes that back
+     *  first, with the step Build made for it (m_deletedShowStamp). */
+    bool deletedShowIsNewer() const;
 
     /** Capture the current show's timeline. */
     TimelineSnapshot captureSnapshot() const;
@@ -820,6 +826,8 @@ private:
      *  starts it fresh (it restored one show's tracks into another) */
     quint32 m_undoShowId = UINT_MAX;
     void clearUndo();
+    quint32 m_deletedShow = UINT_MAX;
+    quint64 m_deletedShowStamp = 0;
 };
 
 /** @} */

@@ -47,6 +47,7 @@ namespace
 {
 std::function<bool(QWidget *, const QString &)> s_pinAsker;
 std::function<QString(QWidget *, bool)> s_fileAsker;
+std::function<bool(QWidget *, const QStringList &)> s_replaceAsker;
 
 const char *kObject[DeskRecord::RoleCount] = { "deskStop", "deskGrandMaster", "deskGo", "deskBack",
                                                "deskHazardHold", "deskHazardArm", "deskHazardKill", "deskHazardLockout" };
@@ -60,6 +61,29 @@ void DeskSetupPanel::setPinAsker(const std::function<bool(QWidget *, const QStri
 void DeskSetupPanel::setFileAsker(const std::function<QString(QWidget *, bool)> &asker)
 {
     s_fileAsker = asker;
+}
+
+void DeskSetupPanel::setReplaceAsker(const std::function<bool(QWidget *, const QStringList &)> &asker)
+{
+    s_replaceAsker = asker;
+}
+
+bool DeskSetupPanel::askToReplace(const QStringList &lines)
+{
+    if (lines.isEmpty())
+        return true;
+    if (s_replaceAsker)
+        return s_replaceAsker(this, lines);
+    QMessageBox box(QMessageBox::Warning, tr("Import This Computer's Desk"),
+                    tr("Replace this computer's desk with the file's?"), QMessageBox::NoButton, this);
+    box.setInformativeText(QStringLiteral("• ") + lines.join(QStringLiteral("\n• "))
+                           + tr("\n\nThere is no Undo. To keep a copy, press Cancel and use Export… first."));
+    QPushButton *replace = box.addButton(tr("Replace This Desk"), QMessageBox::DestructiveRole);
+    QPushButton *cancel = box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(cancel);
+    box.setEscapeButton(cancel);
+    box.exec();
+    return box.clickedButton() == replace;
 }
 
 DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
@@ -578,7 +602,7 @@ void DeskSetupPanel::refresh()
     const QString dup = m_desk->duplicateWarning();
     m_warning->setText(dup);
     m_warning->setVisible(!dup.isEmpty());
-    m_export->setEnabled(m_desk->anySet());
+    m_export->setEnabled(m_desk->anySet() || !m_desk->jobs().isEmpty());
 }
 
 void DeskSetupPanel::slotExport()
@@ -604,8 +628,18 @@ void DeskSetupPanel::slotImport()
                                                                     QString(), tr("Desk files (*.qlcdesk)"));
     if (path.isEmpty())
         return;
+    /* The whole desk is the file's afterwards: what goes from this computer
+       is named first (the show Mac's STOP was replaced without a word). */
     QString error;
-    if (!m_desk->importFrom(path, &error) && !s_fileAsker)
-        QMessageBox::warning(this, tr("Import This Computer's Desk"), error);
+    const QStringList lost = m_desk->importReplaces(path, &error);
+    if (error.isEmpty() && !askToReplace(lost))
+        return;
+    const bool done = m_desk->importFrom(path, &error);
+    if (!s_fileAsker && (!done || !m_desk->importNote().isEmpty()))
+    {
+        QMessageBox box(done ? QMessageBox::Information : QMessageBox::Warning, tr("Import This Computer's Desk"),
+                        done ? m_desk->importNote() : error, QMessageBox::Ok, this);
+        box.exec();
+    }
     refresh();
 }

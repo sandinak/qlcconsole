@@ -798,6 +798,9 @@ Let go and it holds.
   before.
 - **The subject keeps its height.** A person standing on a riser stays on
   it while you walk them across the floor.
+- **Flying a spot never changes the show.** Where you drive the subject is
+  yours for that moment; the show keeps every place you gave it, in this
+  cue and in every other, whether you save during it, after it or not at all.
 - **Across cues nothing jumps.** A layer that tracks into the next cue
   (the same subject followed there) carries on from where the stick left
   it. With **Persist across restarts** ticked on the follow-spot look, the
@@ -805,8 +808,14 @@ Let go and it holds.
   cue that follows it starts from there -- the line then says *·
   persists*. Otherwise, when the follow spot is released, the subject
   glides back to where the show has it over the cue's fade (half a second
-  at the least), never in one step. Flying a spot in a cue never changes
-  the saved show.
+  at the least), never in one step.
+- **A cue that moves the subject has the say.** If the next cue has a move
+  recorded for it, the lights go there over that cue's fade, whatever you
+  or **Persist** left it at, and the stick goes on from there. Going to
+  Operate, or back to Design, also starts everyone where the show has them.
+  (A follow spot that comes on after a cue without one starts by its
+  **Follow Mode**: Hold Last Position takes its subject to where you last
+  drove a beam, Snap to Target to where the show has them.)
 - **No controller patched**, it holds the subject where it stands, and
   says so.
 - **With no Aim look** it flies each head's angle from the stick itself

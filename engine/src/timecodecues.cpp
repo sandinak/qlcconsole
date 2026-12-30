@@ -208,6 +208,9 @@ void TimecodeCues::slotTime(quint32 now)
     const ShowTreeController *st = m_doc->showTree();
     for (const Entry &e : go)
     {
+        // Stopped by hand: it waits for a GO by hand (ShowControl).
+        if (sc->timecodeWaits(e.chaser))
+            continue;
         /* Show only (R7-7): a GO timecode takes is no hand's -- it is the
            show only as the list's timecode link was armed (Follow switched
            on in Operate this session). */

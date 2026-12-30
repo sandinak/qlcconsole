@@ -536,9 +536,69 @@ QVector3D StageTarget::positionIn(quint32 set) const
 {
     QMutexLocker l(&m_positionMutex);
     const Blocked *b = overrideIn(set);
-    if (b != nullptr && b->hasOffset)
-        return m_position + b->offset;
+    const QVector3D at = b != nullptr && b->hasOffset ? m_position + b->offset : m_position;
+    // A move being tried goes before a flight: it is the later hand on it.
+    if (m_flown && !BlockingScope::scoped() && b != &m_preview && flownAt(at))
+        return m_flownTo;
+    return at;
+}
+
+QVector3D StageTarget::recordedAt(quint32 set) const
+{
+    if (set != 0 && !m_blocked.isEmpty())
+    {
+        auto it = m_blocked.constFind(set);
+        if (it != m_blocked.constEnd() && it->hasOffset)
+            return m_position + it->offset;
+    }
     return m_position;
+}
+
+QVector3D StageTarget::recordedIn(quint32 set) const
+{
+    QMutexLocker l(&m_positionMutex);
+    return recordedAt(set);
+}
+
+void StageTarget::fly(quint32 set, const QVector3D &at)
+{
+    QMutexLocker l(&m_positionMutex);
+    m_previewing = false;           // it goes on from where that showed it
+    m_flown = true;
+    m_flownTo = at;
+    m_flownFrom = recordedAt(set);
+}
+
+void StageTarget::takeFlightOf(const StageTarget *was, quint32 set)
+{
+    QVector3D to, from;
+    {
+        QMutexLocker l(&was->m_positionMutex);
+        if (!was->m_flown)
+            return;
+        to = was->m_flownTo;
+        from = was->m_flownFrom;
+    }
+    QMutexLocker l(&m_positionMutex);
+    m_flownTo = to;
+    m_flownFrom = from;
+    m_flown = true;
+    m_flown = flownAt(recordedAt(set));
+}
+
+bool StageTarget::isFlownIn(quint32 set) const
+{
+    QMutexLocker l(&m_positionMutex);
+    return flownAt(recordedAt(set));
+}
+
+bool StageTarget::landIfMovedIn(quint32 set)
+{
+    QMutexLocker l(&m_positionMutex);
+    if (!m_flown || flownAt(recordedAt(set)))
+        return false;
+    m_flown = false;
+    return true;
 }
 
 QVector<QVector3D> StageTarget::linePointsIn(quint32 set) const

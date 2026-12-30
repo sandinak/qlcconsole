@@ -111,6 +111,8 @@ static QIcon glyphIcon(const QString &glyph, const QColor &c)
 #include "itemicons.h"
 #include "editkeys.h"
 #include "monitor.h"
+#include "rigeditsession.h"
+#include "fixturemanager.h"
 
 // A funnel, for "Selected only" (no font has one everywhere).
 static QIcon funnelIcon(const QColor &c)
@@ -2834,6 +2836,7 @@ bool MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
     {
         if (!attachKind.isEmpty())
         {
+            RigStep step(m_view);       // however many lights, one undo step
             QList<QPair<QString, quint32> > nonFixtures;
             for (const QPair<QString, quint32> &lf : leaves)
             {
@@ -3049,24 +3052,35 @@ void MonitorLayersPanel::slotItemChanged(QTreeWidgetItem *item, int column)
     if (name.isEmpty())
         return;
 
+    // One undo step, as every other change to the plot is.
+    auto undoably = [this](const std::function<void()> &change) {
+        if (m_view != nullptr)
+            m_view->withRigUndo(change);
+        else
+            change();
+    };
     if (type == NodeLayer)
     {
-        m_props->setLayerName(id, name);
+        undoably([&]() { m_props->setLayerName(id, name); });
     }
     else if (type == NodeGroup)
     {
-        m_props->setGroupName(id, name);
-        // An anchored group shows the anchor item's name — rename it too.
-        const MonitorProperties::MonitorGroup g = m_props->group(id);
-        if (!g.anchorKind.isEmpty())
-            renameMapItem(g.anchorKind, g.anchorId, name);
+        undoably([&]() {
+            m_props->setGroupName(id, name);
+            // An anchored group shows the anchor item's name — rename it too.
+            const MonitorProperties::MonitorGroup g = m_props->group(id);
+            if (!g.anchorKind.isEmpty())
+                renameMapItem(g.anchorKind, g.anchorId, name);
+        });
     }
     else if (type == NodeFixtureGroup)
     {
         FixtureGroup *fg = m_doc->fixtureGroup(id);
         if (fg == nullptr || fg->name() == name)
             return;
+        const QString before = fg->name();
         fg->setName(name);
+        FixtureManager::recordGroupRename(m_doc, id, before);
         /* It is listed under every structure holding its fixtures: every row
            shows the new name. Not now -- the edited row is still in use. */
         if (!m_reloadQueued)
@@ -3082,7 +3096,9 @@ void MonitorLayersPanel::slotItemChanged(QTreeWidgetItem *item, int column)
     {
         /* Refused (another fixture has that name): the row goes back to the
            name it has. Not now -- the edited row is still in use. */
-        if (!renameMapItem(item->data(0, NodeKindRole).toString(), id, name))
+        bool renamed = false;
+        undoably([&]() { renamed = renameMapItem(item->data(0, NodeKindRole).toString(), id, name); });
+        if (!renamed)
         {
             if (!m_reloadQueued)
             {
@@ -3202,7 +3218,7 @@ void MonitorLayersPanel::removeLeavesFromGroup(const QList<QPair<QString, quint3
 {
     if (targets.isEmpty() || m_view == nullptr)
         return;
-    m_view->removeFromFolder(targets);
+    m_view->withRigUndo([&]() { m_view->removeFromFolder(targets); });
     reload();
 }
 
@@ -3743,9 +3759,14 @@ void MonitorLayersPanel::slotAddLayer()
 {
     if (!m_editable)
         return;
-    const quint32 id = m_props->addLayer(tr("Layer %1").arg(m_props->layers().count()));
-    m_props->setActiveLayerId(id);
-    m_doc->setModified();
+    auto change = [this]() {
+        m_props->setActiveLayerId(m_props->addLayer(tr("Layer %1").arg(m_props->layers().count())));
+        m_doc->setModified();
+    };
+    if (m_view != nullptr)
+        m_view->withRigUndo(change);
+    else
+        change();
     reload();
 }
 
@@ -3757,18 +3778,33 @@ void MonitorLayersPanel::slotRemoveLayer()
     // Default stays.
     if (id == MonitorProperties::defaultLayerId)
         return;
-    if (m_view)
-        m_view->reassignLayerItems(id, MonitorProperties::defaultLayerId);
-    m_props->removeLayer(id);
-    m_doc->setModified();
+    auto change = [this, id]() {
+        if (m_view != nullptr)
+            m_view->reassignLayerItems(id, MonitorProperties::defaultLayerId);
+        m_props->removeLayer(id);
+        m_doc->setModified();
+    };
+    if (m_view == nullptr)
+    {
+        change();
+        reload();
+        return;
+    }
+    // Which layer each thing was on goes with it: one step, and said.
+    const QString name = m_props->layer(id).name;
+    m_view->withRigUndo(change);
     reload();
+    emit m_view->notice(tr("Deleted the plot layer \u201c%1\u201d; what was on it is on \u201c%2\u201d now. "
+                           "Undo brings it back.")
+                            .arg(name, m_props->layer(MonitorProperties::defaultLayerId).name));
 }
 
 void MonitorLayersPanel::slotMoveSelectionHere()
 {
     if (m_view == nullptr || !m_editable)
         return;
-    const int n = m_view->setSelectedItemsLayer(currentLayerId());
+    int n = 0;
+    m_view->withRigUndo([&]() { n = m_view->setSelectedItemsLayer(currentLayerId()); });
     if (n == 0)
         QMessageBox::information(this, tr("Move Selection"),
                                 tr("No items are selected on the canvas."));

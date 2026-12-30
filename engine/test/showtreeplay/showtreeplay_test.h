@@ -74,6 +74,7 @@ private slots:
     void aMiddleSubCueMovesAloneTheOthersStay();
     void severalCuesGoUnderTheFirstSelected();
     void subCueConversionKeepsIdsAndRefusesWhatItCant();
+    void aCueThatCallsTheCrewStaysACue();
     void subCueConversionCommands();
 
     // P7: the cue runner

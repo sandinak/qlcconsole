@@ -786,8 +786,8 @@ public slots:
     void slotModeOperate();
     void slotModeDesign();
     /** A person's way back to Design (the mode button, the menu, Ctrl+F12,
-     *  the patch lock's button, a board's Design / Operate key): it always
-     *  asks first (bench XT25, 0.7), then slotModeDesign(). A running show
+     *  the patch lock's button, a board's Design / Operate key): leaving
+     *  Operate always asks first (bench XT25, 0.7), then slotModeDesign(). A running show
      *  asks there (Keep Running / Stop the Show and Edit), a show set
      *  to ask for its PIN there (locksDesign()) asks for that: one question, never two. */
     void slotModeDesignAsked();
@@ -802,6 +802,9 @@ public slots:
         asked for on the console). */
     void slotModeToggleFromWeb();
     void slotModeChanged(Doc::Mode mode);
+    /** Rehearsal mode on or off: Doc::mode() stays Operate between the two,
+     *  so what going to Operate does is done here (Blind off, what to know). */
+    void slotRehearsalModeChanged(bool on);
 
     /*********************************************************************
      * Actions and toolbar
@@ -1794,8 +1797,10 @@ private:
     bool m_preshowOffered = false;
     /** Go to Operate is going on to Operate: not offered again on the way. */
     bool m_preshowGoing = false;
-    /** The Design -> Operate switch offers Before the House Opens first
-     *  (board Q441). True: offered, Operate waits for its Go to Operate. */
+    /** A STOP without its guard in this show: in the footer, going into Operate. */
+    void sayUnguardedStops();
+    /** Going to Operate, from Design or Rehearsal, offers Before the House
+     *  Opens first (board Q441). True: offered, Operate waits for its Go to Operate. */
     bool offerPreshowFirst();
 public:
     void updateVenueFooter();

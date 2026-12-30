@@ -477,7 +477,7 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
     {
         const bool had = (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending())
                          || !m_hitRides.isEmpty() || !m_moveRides.isEmpty();
-        m_hitRides.clear();
+        dropHitRides();
         dropMoveRides();
         if (rides != nullptr)
             rides->drop();
@@ -497,7 +497,7 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
            was not undone). The next UNDO goes to the history. */
         if ((rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending()) || !m_hitRides.isEmpty() || !m_moveRides.isEmpty())
         {
-            m_hitRides.clear();
+            dropHitRides();
             dropMoveRides();
             if (rides != nullptr)
                 rides->drop();

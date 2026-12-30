@@ -83,7 +83,13 @@ public:
         Patch() : line(0), present(false) {}
         QString plugin;
         quint32 line;
+        /** The line's name: which interface or board it is. A line NUMBER
+            is only where it was: unplug one box and the next has it. */
+        QString uid;
         QString profile;                    //!< input patches only
+        QString hidProfile;                 //!< input patches only
+        QString usbId;                      //!< input patches only
+        quint64 deviceId = 0;               //!< input patches only
         QMap<QString, QVariant> parameters;
         /** False means "there was no patch here", which restores as a clear
             rather than as a patch to an empty plugin. */
@@ -118,6 +124,14 @@ public:
             here yet, Universe::offlinePatches()): they are in no live or
             pending leg, so they are held whole and put back exactly. */
         QList<Universe::OfflinePatch> offlineOutputs;
+        /** The input and feedback kept for a board that isn't plugged in,
+            whole as well (its name, its profile): forgetting them on undo
+            lost the board's patch for good (found 2026-12-29). */
+        QList<Universe::OfflinePatch> offlineInputs;
+        QList<Universe::OfflinePatch> offlineFeedback;
+        /** The controller slot, when the input is one */
+        QList<Universe::InputSlotDevice> slotDevices;
+        QStringList slotRoles;
     };
 
     /**
@@ -155,8 +169,13 @@ signals:
 
 private:
     State captureOne(quint32 universe) const;
-    void restoreOne(const State &state);
+    /** Returns true when it left something for a board that isn't here */
+    bool restoreOne(const State &state);
     void restorePending(quint32 universe, int index, const Patch &p);
+    /** Each returns true when it left something for a board that isn't
+        here, so the caller looks once for one plugged in meanwhile. */
+    bool restoreInput(const State &state);
+    bool restoreFeedback(const State &state);
     /** Make the universe list match what was held, from the end inwards. */
     void restoreUniverseList();
 

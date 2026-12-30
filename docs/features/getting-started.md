@@ -374,7 +374,8 @@ Operate**, or **-p**).
 | Going back to the other mode | — | Asks *Go back to Design?*, or for the show's PIN where that is ticked |
 
 The Grand Master, the emergency stop and the footer's **Stop** work in
-both. Going back to Design always asks first (0.7): with nothing running,
+both. Going back to Design always asks first (0.7), from the button or its
+**▾**: with nothing running,
 *Go back to Design?* (**Go to Design**, or **Stay in Operate**, the default
 for Return and Esc); while cues run, **Stop the Show and Edit** stops them
 all and **Keep Running** stays. A show set to ask for its PIN there asks
@@ -402,7 +403,8 @@ colour of its own.
   double-click on a Run tab cue goes to it.
 - **No PIN** to leave it, and **Before the House Opens** is not offered
   going in (it is still offered going on to Operate). Going to Design
-  while cues run asks first, as from Operate.
+  while cues run asks first, as from Operate; with nothing running it just
+  goes. Going on to Operate turns Blind and Edit Live off.
 - **N** on the Run tab writes a note on the cue that is live, for the
   Show Tree's notes. Afterwards **All Notes…** offers **This rehearsal**
   (and picks it the first time): the notes written while Rehearsal mode
@@ -926,7 +928,9 @@ Steps, towers and booms usually come in sets that should all be the same:
   takes the last one back.
 - **Stop All** (⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux)), or its menu's **Fade and stop** (hold the button),
   is the panic button. The lights go dark at once, whatever fade out their
-  looks have; **Fade and stop** is the soft version. It stops everything and
+  looks have; **Fade and stop** is the soft version: every light fades from
+  where it is, one an effect or a hit holds too, over the time you pick,
+  whatever fade out its cue has. It stops everything and
   puts every fixture at rest: fog and haze off, gobos, prisms and WLED effects out, each channel
   at its default; a mover's pan and tilt stay where they are (a Show-only
   mover's too, through the whole fade). After **Fade and stop** that

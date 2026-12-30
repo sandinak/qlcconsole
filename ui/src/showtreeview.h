@@ -886,6 +886,10 @@ public:
      *  as one undo step; false (nothing done) when fewer, or a cue list
      *  or production is among them. */
     bool deleteSelected();
+    /** Songs among the rows selected: asked for by name, then gone with
+     *  their cues, one undo step. True: it was about songs, and is done,
+     *  left alone, or said why not. */
+    bool deleteSongs();
 
     /************************************************************************
      * Palettes in the Library (R2, P-D8): the everyday operations, through
@@ -1156,6 +1160,10 @@ public:
     void showInMiddle(QTreeWidgetItem *row, bool withBelow = false);
     /** The row of @a song (ShowTree::sectionId()) of @a list; null: none. */
     QTreeWidgetItem *songItem(quint32 list, const QString &song) const;
+    /** Select its row, opened down to it. */
+    bool selectSong(quint32 list, const QString &song);
+    /** After a cue was added where a new song's empty one was: said. */
+    void sayFirstOfSong(quint32 cueId);
     /** Clicks, and a board's SELECT and jog, into a half-typed command
      *  (UX-92, showtreeclicks.cpp). */
     class CommandClicks *commandClicks() const { return m_clicks; }
@@ -1205,6 +1213,9 @@ public:
      *  row, and of a reusable cue in the Library (a copy of it there). */
     bool copyListOrProduction();
     bool pasteListOrProduction(const ShowTreeCommand::Clipboard &clip);
+    /** A song's, on its row: the copy is a new last song of the cue list
+     *  selected (or the selected row's). */
+    bool pasteSongs(const ShowTreeCommand::Clipboard &clip);
     bool copyLibraryReusable();
     bool pasteReusableCue();
     bool duplicateLibraryReusable();
@@ -1825,8 +1836,7 @@ private:
     QComboBox *m_production = nullptr;
     /** The header's "Production:" label and switcher, hidden with one
      *  production (Q75). */
-    class QAction *m_productionLabelAction = nullptr;
-    class QAction *m_productionAction = nullptr;
+    QWidget *m_productionBox = nullptr;
     /** One production (Q75): it plays on GO; no Current / Main list /
      *  switcher until a second one is added. */
     bool singleProduction() const;

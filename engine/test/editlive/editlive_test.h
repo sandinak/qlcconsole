@@ -52,6 +52,7 @@ private slots:
     void goDropsTheTrimsAndTheNoticeStoresToTheRightCue();
     void theEmergencyStopClearsIt();
     void designTurnsItOff();
+    void goingOnToOperateFromRehearsalTurnsItOff();
 
     /* The review of d01a79bfb: most fail there; stopAllDropsTheTrims,
        closingTheShowTurnsItOff, theGrandMasterStillAppliesOverTrims and
@@ -95,6 +96,8 @@ private slots:
        guards: an unbound control was never the page's) */
     void aWholeFanMovedAsOneMovesTheFan();
     void someHeadsWithOneResultAreOneException();
+    /** 0.7 review: every stored level was "Edit Live level" in the Library. */
+    void aStoredValueIsNamedForWhatItIsAndWhere();
     void twoKindsOfMoverStoreEachTheirOwnAngle();
     void theFirstTouchStartsFromTheStage();
     void undoingASecondStoreKeepsTheFirstHeld();

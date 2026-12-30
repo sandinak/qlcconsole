@@ -385,7 +385,9 @@ patched or not), so an unpatched node has a chance to answer; the app
 opening on the tab doesn't, nor does a headless run: nothing leaves the
 computer that you didn't ask for. **Rescan** polls whenever you press it. A full patch-change **undo**
 (⌘Z, from either sub-tab) snapshots and restores the whole
-patch state, not just the last single edit.
+patch state, not just the last single edit. Boards and nodes that aren't
+plugged in keep their patch through it, and one unplugged since the change
+goes back to waiting for its device, never onto another one.
 
 qlcconsole also adds some patching fixes of its own: device discovery
 places an ArtNet node it can't match by name, rather than on loopback, universe renumbering under live

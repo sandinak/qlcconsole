@@ -810,6 +810,9 @@ public:
      *  its board here. How many were taken. */
     int adoptSameBoards();
 
+    /** The plugin called @p name; NULL when this computer has none. */
+    QLCIOPlugin *pluginNamed(const QString &name) const;
+
     /** How a patch with saved identity @p uid would resolve here: a line
      *  index, or -1 when nothing on this machine reaches it. */
     int resolveSavedLine(QLCIOPlugin *plugin, bool output, const QString &uid,

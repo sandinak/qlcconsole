@@ -132,6 +132,17 @@ public:
      *  and how; an empty @a label clears it. W3 docks the Workbench in the
      *  Show Tree with this. */
     void setReturnTo(const QString &label, const std::function<void()> &go);
+    /** Docked in the Show Tree: its PREVIEW On stage | Screens only holds
+     *  here too, and the pair is in the header beside Play. @a screensOnly:
+     *  how it stands; @a set: choose. On Screens only nothing loaded here
+     *  goes on stage by itself (a cue shows in the rig views); Play and
+     *  Replay ask for the stage, so they put it back to On stage, as on a
+     *  cue's page. Empty: no such choice (Build). */
+    void setPreviewWhere(const std::function<bool()> &screensOnly, const std::function<void(bool)> &set);
+    /** The choice changed (here, in Settings, or Auto following a run). */
+    void previewWhereChanged();
+    /** Design, on Screens only: what is loaded stays off the stage. */
+    bool staysOffStage() const;
     /** Docked (setReturnTo() set): the band over the header naming it,
      *  "Workbench · 0.0.4 What time is it" (bench NX9: in the Show Tree it
      *  couldn't be told apart). Empty: not docked. */
@@ -589,6 +600,13 @@ private:
     QPointer<QWidget> m_lentPane;
     QToolButton *m_soloBtn = nullptr;
     QToolButton *m_replayBtn = nullptr;
+    // PREVIEW On stage | Screens only (docked): the Show Tree's own choice.
+    QToolButton *m_onStageBtn = nullptr;
+    QToolButton *m_screensOnlyBtn = nullptr;
+    std::function<bool()> m_screensOnly;
+    std::function<void(bool)> m_setScreensOnly;
+    /** Play or Replay on Screens only: On stage again, and any hold gone. */
+    void takeStage();
     bool m_ownPreview = false;          //!< the back end plays it (playsItself())
     static EffectPaneFactory s_effectPane;
 

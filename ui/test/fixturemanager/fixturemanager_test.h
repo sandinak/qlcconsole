@@ -66,6 +66,15 @@ private slots:
      *  Fixture Manager tree's default shape) must actually remove its
      *  row, not just the underlying Doc object. */
     void deletingAFixtureRemovesItsRowUnderItsUniverse();
+    /** A deleted group's row goes, in a folder too, and with it the page. */
+    void deletingAGroupRemovesItsRow();
+    /** Delete says what goes, what uses it and that Undo brings it back. */
+    void theDeleteQuestionNamesWhatUsesIt();
+    /** Deleting a light and a group is one step, on the rig's Undo and on
+     *  the Show Tree's: undone from either, once. */
+    void deletingIsOneUndoStepOnBothHistories();
+    /** Return to Inventory gives the addresses back on Undo. */
+    void returnToInventoryIsAnUndoStep();
     /** Clicking a fixture group opens its layout editor. */
     void selectingAGroupOpensItsLayoutEditor();
     /** Integration test for the fixture-group workflow: create two groups
@@ -164,6 +173,7 @@ private slots:
      *  clicked on the header is there at the next start (2026-12-23). */
     void groupsAreByNameUnderTheAddressSort();
     void aClickedSortIsKeptForTheNextStart();
+    void remapIsRefusedOnAShowWithCues();
 
 private:
     Doc* m_doc;

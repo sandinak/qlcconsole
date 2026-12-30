@@ -1369,7 +1369,11 @@ void App::init()
     });
     // Lights added to a fixture group cues use: said, with Undo.
     GroupEdits::setNotice([app = QPointer<App>(this)](const QString &text, const std::function<void()> &undo) {
-        if (!app.isNull())
+        if (app.isNull())
+            return;
+        if (!undo)
+            app->showViewNotice(text, QString(), std::function<void()>());
+        else
             app->showViewNotice(text, tr("Undo"), [app, undo]() {
                 if (!app.isNull())
                     app->hideViewNotice();
@@ -3165,7 +3169,7 @@ bool App::offerPreshowFirst()
     /* Not to a start nobody is there for (-p, Open in Operate, the web,
        kiosk), an empty show, or a show that said not to. */
     if (!s_preshowOffer || m_preshowGoing || m_unattendedOperate || m_doc->isKiosk() || m_preshowOffered
-        || m_doc->mode() != Doc::Design
+        || m_doc->isLocked()
         || m_doc->fixtures().isEmpty() || !m_doc->operateSettings()->preshowFirst())
         return false;
     PreshowCheck *page = PreshowCheck::openShared();
@@ -3173,31 +3177,31 @@ bool App::offerPreshowFirst()
         return false;
     noticeVideoTracksOffScreen();
     page->offerOperate([this]() {
-        if (m_doc->mode() != Doc::Design)
+        if (m_doc->isLocked())
             return;
         // Passed only once Operate is reached: a No to the questions after
         // it stays in Design, and the next switch offers the page again.
         m_preshowGoing = true;
         slotModeOperate();
         m_preshowGoing = false;
-        m_preshowOffered = m_doc->mode() == Doc::Operate;
+        m_preshowOffered = m_doc->isLocked();
     });
     return true;
 }
 
 void App::slotModeOperate()
 {
+    /* Before the House Opens first (board Q441, the 2026-12-05 walk: it
+       used to be offered only once you were already in Operate). Its Go to
+       Operate comes back here; Close stays in Design, or in Rehearsal. */
+    if (offerPreshowFirst())
+        return;
     // Rehearsal -> Operate: it already runs; the lock goes back on.
     if (m_doc->isRehearsalMode())
     {
         m_doc->setMode(Doc::Operate);
         return;
     }
-    /* Before the House Opens first (board Q441, the 2026-12-05 walk: it
-       used to be offered only once you were already in Operate). Its Go to
-       Operate comes back here; Close stays in Design. */
-    if (offerPreshowFirst())
-        return;
 
     if (!askBeforeLive())
         return;
@@ -3562,8 +3566,9 @@ void App::slotModeDesignAsked()
     /* Bench XT25 (0.7): a press on Operate took a quiet show back to Design
        with no word. Leaving Operate always asks now; a running show or a
        PIN asks in slotModeDesign() instead, so the person meets one
-       question. Staying is the default (Return and Esc). */
-    if (m_doc->mode() == Doc::Operate && !pinLocked && m_doc->masterTimer()->runningFunctions() == 0)
+       question. Staying is the default (Return and Esc). Rehearsal is open
+       to edits already: leaving it asks only over a running show. */
+    if (m_doc->isLocked() && !pinLocked && m_doc->masterTimer()->runningFunctions() == 0)
     {
         QMessageBox box(QMessageBox::Question, tr("Leave Operate"),
                         tr("Go back to Design? The console keys, the boards and the Run tab stop running "
@@ -3636,6 +3641,38 @@ void App::slotModeToggle()
         slotModeDesignAsked();
 }
 
+void App::sayUnguardedStops()
+{
+    /* A board whose own default guards its STOP with Shift, set off in this
+       show (board Q392): said in the footer going into Operate (its chip
+       blinks too, SurfaceChips). Operate is not held up. */
+    if (m_doc->deskRecord() == nullptr)
+        return;
+    const QStringList open = m_doc->deskRecord()->unguardedStops();
+    if (!open.isEmpty())
+        FooterBar::problem(this, open.join(QStringLiteral("   ")), SurfaceChips::kStopWarnMs);
+}
+
+void App::slotRehearsalModeChanged(bool on)
+{
+    syncModeMenu();
+    updateLiveEditActions();
+    const QString words = tr("Rehearsal mode: the show runs for real and editing is open. "
+                             "Stop takes one press; a double-click goes to a cue.");
+    if (on)
+        statusBar()->showMessage(words, 8000);
+    else if (statusBar()->currentMessage() == words)
+        statusBar()->clearMessage();
+    if (on || !m_doc->isLocked())
+        return;
+    /* Rehearsal -> Operate: Doc::mode() was Operate all along, so
+       slotModeChanged() heard nothing. What going to Operate does is done
+       here: the screens show the stage, and what to know is said. */
+    setBlindView(false);
+    noticeVideoTracksOffScreen();
+    sayUnguardedStops();
+}
+
 void App::slotModeChanged(Doc::Mode mode)
 {
     // In a show the footer's chips are the show's: a problem folds sooner.
@@ -3666,15 +3703,8 @@ void App::slotModeChanged(Doc::Mode mode)
     if (mode == Doc::Operate && !teachingSaid)
         noticeVideoTracksOffScreen();
 
-    /* A board whose own default guards its STOP with Shift, set off in this
-       show (board Q392): said in the footer going into Operate (its chip
-       blinks too, SurfaceChips). Operate is not held up. */
-    if (mode == Doc::Operate && m_doc->deskRecord() != nullptr)
-    {
-        const QStringList open = m_doc->deskRecord()->unguardedStops();
-        if (!open.isEmpty())
-            FooterBar::problem(this, open.join(QStringLiteral("   ")), SurfaceChips::kStopWarnMs);
-    }
+    if (mode == Doc::Operate)
+        sayUnguardedStops();
 
     if (mode == Doc::Operate)
     {
@@ -3795,7 +3825,7 @@ void App::initActions()
     QActionGroup *modes = new QActionGroup(m_modeMenu);
     m_modeDesignAction = m_modeMenu->addAction(tr("Design"), this, [this]() {
         if (m_doc->mode() != Doc::Design)
-            slotModeDesign();
+            slotModeDesignAsked();      // as the button itself: a slip of the mouse asks
         syncModeMenu();
     });
     m_modeRehearsalAction = m_modeMenu->addAction(tr("Rehearsal"), this, [this]() {
@@ -3817,13 +3847,7 @@ void App::initActions()
         modes->addAction(a);
     }
     connect(m_doc, &Doc::modeChanged, this, [this]() { syncModeMenu(); });
-    connect(m_doc, &Doc::rehearsalModeChanged, this, [this](bool on) {
-        syncModeMenu();
-        updateLiveEditActions();
-        if (on)
-            statusBar()->showMessage(tr("Rehearsal mode: the show runs for real and editing is open. "
-                                        "Stop takes one press; a double-click goes to a cue."), 8000);
-    });
+    connect(m_doc, &Doc::rehearsalModeChanged, this, &App::slotRehearsalModeChanged);
     syncModeMenu();
 
     m_controlMonitorAction = new QAction(QIcon(":/grid.png"), tr("&Lighting Studio"), this);
@@ -14682,8 +14706,18 @@ void App::updateStatusBar()
         /* An Ok entry is information (definitions that came with the show),
            not a reason the show is not ready: "Ready", with a note to click. */
         QList<ShowStatus::Entry> entries, notes;
+        /* One marked Not a Problem in Show Review is answered: it stays in
+           the list a click opens, and the tooltip only says how many. */
+        int accepted = 0;
         foreach (const ShowStatus::Entry &e, all)
-            (e.severity == ShowStatus::Ok ? notes : entries) << e;
+        {
+            if (ShowStatus::instance()->isAccepted(e))
+                ++accepted;
+            else
+                (e.severity == ShowStatus::Ok ? notes : entries) << e;
+        }
+        const QStringList answered = accepted == 0 ? QStringList()
+            : QStringList(tr("%n marked Not a Problem", "", accepted));
         /* Nothing patched to any output: nothing reaches a rig, so nothing
            listed can go wrong on stage. Grey, not red -- red that a class or
            a laptop session is told to ignore teaches people to ignore red.
@@ -14710,9 +14744,10 @@ void App::updateStatusBar()
             lines << tr("Nothing is patched to an output, so nothing reaches a rig: "
                         "looks play on screen only. Give a universe an output in "
                         "Connections to light the rig.");
-            foreach (const ShowStatus::Entry &e, all)
+            foreach (const ShowStatus::Entry &e, entries + notes)
                 if (e.key != QLatin1String("universes.nooutput"))
                     lines << (e.summary.isEmpty() ? e.key : e.summary);
+            lines << answered;
             lines << QString() << (toCheck == 0 && notes.isEmpty()
                                    ? tr("Click to open Connections") : tr("Click for details"));
             m_statusModeLabel->setToolTip(lines.join("\n"));
@@ -14740,6 +14775,7 @@ void App::updateStatusBar()
             QStringList lines;
             foreach (const ShowStatus::Entry &e, notes)
                 lines << (e.summary.isEmpty() ? e.key : e.summary);
+            lines << answered;
             lines << QString() << tr("Click for details");
             m_statusModeLabel->setToolTip(lines.join("\n"));
         }
@@ -14752,10 +14788,11 @@ void App::updateStatusBar()
             QStringList lines;
             if (rl != nullptr && !rl->line().isEmpty())
                 lines << rl->line();
-            foreach (const ShowStatus::Entry &e, all)
+            foreach (const ShowStatus::Entry &e, entries + notes)
                 lines << (e.summary.isEmpty() ? e.key : e.summary);
             if (entries.isEmpty() && rl != nullptr && !rl->detail().isEmpty())
                 lines << rl->detail();
+            lines << answered;
             lines << QString() << tr("Click for details");
             m_statusModeLabel->setToolTip(lines.join("\n"));
             m_statusModeLabel->setProperty("readyLight", true);
@@ -14765,7 +14802,8 @@ void App::updateStatusBar()
             QStringList lines;
             if (rl != nullptr && !rl->line().isEmpty())
                 lines << rl->line();
-            lines << tr("Click for the recent messages");
+            lines << answered;
+            lines << (answered.isEmpty() ? tr("Click for the recent messages") : tr("Click for details"));
             m_statusModeLabel->setToolTip(lines.join("\n"));
             m_statusModeLabel->setCursor(Qt::PointingHandCursor);
             if (m_statusMessage.isEmpty())
@@ -15248,9 +15286,6 @@ bool App::reviewJump(QWidget *parent, const QString &jump, const QVariantList &d
     }
     if (jump == QLatin1String("panturn"))
         return centrePansFromReview(parent, data);
-    if (jump == QLatin1String("sharefades"))
-        // CUE-18: the uses take the first use's fades, one undo step.
-        return m_doc->showTree()->shareReusableFades(id);
     return false;
 }
 

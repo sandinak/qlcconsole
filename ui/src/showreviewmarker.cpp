@@ -187,7 +187,9 @@ QString ShowReviewMarker::tooltip(Doc *doc, const QList<ReviewFinding> &findings
         answers << tr("Not a Problem…");
     if (anyDismissed)
         answers << tr("Reopen");
-    answers << (anyOpen && anyBackwash && !anyOther ? tr("Not Meant: Show Me the Layer") : tr("Show Me"))
+    const QString does = findings.count() == 1 ? ShowReviewPanel::actionOf(findings.first()) : QString();
+    answers << (anyOpen && anyBackwash && !anyOther ? tr("Not Meant: Show Me the Layer")
+                : does.isEmpty() ? tr("Show Me") : does)
             << tr("Open in Show Review");
     const QString actions = tr("Right-click: %1").arg(answers.join(QStringLiteral(" · ")));
     parts << QStringLiteral("<span style=\"color:gray\">%1</span>").arg(actions.toHtmlEscaped());
@@ -276,7 +278,7 @@ void ShowReviewMarker::fillMenu(ContextMenu &menu, Doc *doc, const QList<ReviewF
 {
     if (doc == nullptr || findings.isEmpty())
         return;
-    auto answers = [doc, parent](QMenu *into, ContextMenu *cm, const ReviewFinding &f) {
+    auto answers = [doc, parent, offerOpen](QMenu *into, ContextMenu *cm, const ReviewFinding &f) {
         auto add = [into, cm](const QString &text, const std::function<void()> &fn,
                              const QString &name, const QString &tip) {
             QAction *a = nullptr;
@@ -323,9 +325,11 @@ void ShowReviewMarker::fillMenu(ContextMenu &menu, Doc *doc, const QList<ReviewF
                     QStringLiteral("reviewShowMe"),
                     tr("Each head takes the turn of its pan that keeps the seam off the stage; it says "
                        "what changes first (one undo step)"));
-            else
-                add(tr("Show Me"), [f, parent]() { showMe(f, parent); }, QStringLiteral("reviewShowMe"),
-                    tr("Where to fix it"));
+            // The footer's own fix by its name; Show Review's row menu has it already.
+            else if (const QString does = ShowReviewPanel::actionOf(f); does.isEmpty() || offerOpen)
+                add(does.isEmpty() ? tr("Show Me") : does, [f, parent]() { showMe(f, parent); },
+                    QStringLiteral("reviewShowMe"),
+                    does.isEmpty() ? tr("Where to fix it") : tr("The footer's own fix for it"));
         }
     };
 

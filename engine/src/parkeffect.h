@@ -56,6 +56,9 @@ public:
 
     bool isParked(quint32 fixtureId) const;
     QList<quint32> parkedFixtures() const;
+    /** What @p fixtureId is held at (relative channel -> value); empty when
+     *  it is not parked. */
+    QHash<quint32, uchar> values(quint32 fixtureId) const { return m_parked.value(fixtureId); }
     bool isEmpty() const;
 
     bool saveXML(QXmlStreamWriter *doc) const;

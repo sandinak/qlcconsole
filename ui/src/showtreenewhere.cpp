@@ -81,6 +81,11 @@ ShowTreeView::NewHerePlan ShowTreeView::planNewHere() const
 
     const NodeKind kind = currentKind();
     const quint32 cueId = currentCueId();
+    // In a new song its empty first cue is the one (emptySongCue()).
+    auto labelAfter = [this](const CueList &l, int after) {
+        return (m_st->emptySongCue(l.id, after) == invalidId() ? tr("New Cue After %1") : tr("New Cue %1"))
+                   .arg(m_st->cueNumber(l, after));
+    };
 
     if (selectionInLooks())
     {
@@ -108,7 +113,7 @@ ShowTreeView::NewHerePlan ShowTreeView::planNewHere() const
         plan.what = NewHerePlan::Cue;
         plan.list = l->id;
         plan.after = l->indexOf(cue);
-        plan.label = tr("New Cue After %1").arg(m_st->cueNumber(*l, plan.after));
+        plan.label = labelAfter(*l, plan.after);
         return plan;
     }
     case SectionNode:
@@ -121,7 +126,7 @@ ShowTreeView::NewHerePlan ShowTreeView::planNewHere() const
         plan.what = NewHerePlan::Cue;
         plan.list = l->id;
         plan.after = section.last;
-        plan.label = tr("New Cue After %1").arg(m_st->cueNumber(*l, plan.after));
+        plan.label = labelAfter(*l, plan.after);
         return plan;
     }
     case ListNode:
@@ -131,7 +136,7 @@ ShowTreeView::NewHerePlan ShowTreeView::planNewHere() const
             plan.list = l->id;
             plan.after = int(l->cues.count()) - 1;
             plan.label = plan.after < 0 ? tr("New Cue in %1").arg(l->name)
-                                        : tr("New Cue After %1").arg(m_st->cueNumber(*l, plan.after));
+                                        : labelAfter(*l, plan.after);
         }
         return plan;
     default:
@@ -182,7 +187,7 @@ quint32 ShowTreeView::newHere()
         commitPendingCueEdits();
         plan = planNewHere();
     }
-    quint32 made = invalidId();
+    quint32 made = invalidId(), empty = invalidId();     // empty: a new song's first cue
     switch (plan.what)
     {
     case NewHerePlan::Nothing:
@@ -210,6 +215,7 @@ quint32 ShowTreeView::newHere()
         break;
     }
     case NewHerePlan::Cue:
+        empty = m_st->emptySongCue(plan.list, plan.after);
         made = m_st->addCue(plan.list, plan.after, QString());
         break;
     }
@@ -217,6 +223,8 @@ quint32 ShowTreeView::newHere()
         return invalidId();
     // Selected, its name in place to type (F2's editor).
     selectNode(made);
+    if (made == empty)
+        sayFirstOfSong(made);
     if (QTreeWidgetItem *item = m_tree->currentItem())
         m_tree->scrollToItem(item);
     m_tree->setFocus(Qt::ShortcutFocusReason);

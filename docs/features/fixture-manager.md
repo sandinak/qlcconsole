@@ -107,7 +107,8 @@ any of its targets are unpatched.
   a copy of the group, the same fixtures laid out the same, in its folder.
   The whole duplicate is one undo step: **⌘Z** takes the copies away again,
   **⇧⌘Z** puts them back. A new group (**New Group…**) and a
-  group's rename (in place or in its editor) are one step each the same way.
+  group's rename are one step each the same way, and so is
+  [deleting](#deleting-fixtures-and-groups).
   The list stays where it was, with the same folders open; the copy is
   selected, and after an undo or redo the row it touched, scrolled into view
   only as far as needed.
@@ -724,6 +725,23 @@ Rename a folder the same way as any tree row: select it, press Return/F2, or
 double-click, and type the new name. Every group in that folder — and every
 group in a sub-folder underneath it — gets its path updated to match.
 
+## Deleting fixtures and groups
+
+**⌫**, the toolbar's **Delete…** and **Delete Fixture Group…** in any
+right-click menu ask the same question: what goes, by name, and which cues
+use it. Return is **Cancel**. Deleting a group leaves its fixtures in the
+show; deleting a fixture takes it out of the show, its groups and its cues.
+
+**⌘Z** brings it all back as it was, on Fixtures, in the Lighting Studio, in
+the Show Tree or in Build: the address, the place on the plot and its aim,
+the circuit, the groups, and what every scene, effect and cue held for it.
+**⇧⌘Z** deletes it again. If something else has taken the address in the
+meantime, the fixture comes back without one and the message says so. What
+you changed since stays changed.
+
+The number of a deleted fixture or group is never given to a new one, so a
+cue that still names it lights nothing, not the next light you add.
+
 ## Creating a group
 
 - **Right-click "Fixture Groups" or any folder → "New Group..."** — an empty
@@ -994,6 +1012,12 @@ mover's colour ring made a head of its own, say. A mode a scene could not
 follow is left out, with the reason, and a mode with more channels asks where
 to patch them. With several types selected the item is greyed. Undo it the same way (the old definition is a
 drop-in for the new one).
+
+**Fixtures ▸ Remap Fixtures…** is QLC+'s own tool, for a show of scenes and a
+Virtual Console: it moves them to another set of lights, with new numbers, in
+a new file. It can't be used on a show with cues, or with a hazard that has a named
+spotter (or none): those name their lights by number, and would end up on the wrong
+ones. It says so, and points here.
 
 ## Output rules
 
@@ -1948,8 +1972,8 @@ the Run page; the show's PIN when it has one), pick their name, and see:
   to act on (**Standby CO2 jet — press and hold**). READY is their own
   part: when other spotters on its list still have to press, it says so
   (**CO2 jet READY for you — keep holding; it also needs SR pyro**);
-- each of their hazards with the **next cues that fire it**, a Running
-  one marked **Running (arm)**, and **Also needs:** the other spotters on
+- each of their hazards with the **next cues that fire it**, sub-cues by
+  their own number, a Running one marked **Running (arm)**, and **Also needs:** the other spotters on
   its list;
 - the **HOLD** button: touched is held, lifted is let go. A finger sliding
   off it, the phone locked, another app, the page closed, the phone off
@@ -2251,7 +2275,7 @@ the Head Layout grid (these two list lights only):
 | What it does | **Locate**, **Why is this on?** (one light), **Patch…**, **Output Rules…**, **Park Here** | **Locate**, **Output Rules…**, **Park Here** |
 | Select more | **Select ▸** | **Select ▸** |
 | Name | **Rename** (one light) | **Rename** (one group) |
-| Last | | **Delete Fixture Group…** (it asks, and the lights stay) or **Delete Stage Group (Keep What's in It)** (one undo step, so it doesn't ask) |
+| Last | | **Delete Fixture Group…** (it asks, naming the cues that use it; the lights stay, and ⌘Z brings it back) or **Delete Stage Group (Keep What's in It)** (one undo step, so it doesn't ask) |
 
 Over it all, a light's menu says what the light is: its name, model and mode,
 **DMX** (universe and channels), **Output** (where that universe goes),
@@ -2623,6 +2647,11 @@ of each one it uses, name and curve, so they work on any computer.
   and no limit, so a dimmer the modifier kept out of a strobe range can
   strobe. The name stays on the channel and in the file, also when you
   confirm Channel Behaviour & Modifiers.
+- **Changing a light's mode** (0.7) takes its modifiers with it, and its HTP,
+  LTP and Can fade: each stays on its channel, by name, wherever the new mode
+  has it. One whose channel the new mode doesn't have comes back with the old
+  mode, but not once the show is saved and opened without it, so look at
+  **Channel Behaviour & Modifiers…** after such a change.
 - **Editing one** and saving it in the modifier window changes it on this
   computer and in the open show. Opening a show never writes to this
   computer's modifiers; **Install on This Computer** does.

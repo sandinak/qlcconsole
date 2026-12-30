@@ -23,6 +23,7 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QString>
+#include <QStringList>
 #include <QList>
 
 #include "fixturegroup.h"
@@ -47,12 +48,14 @@ public:
     /** The line that says something and offers Undo: the app's notice line. */
     using Notice = std::function<void(const QString &text, const std::function<void()> &undo)>;
     static void setNotice(const Notice &notice);
-    /** Say @p text there, @p undo taking it back. */
+    /** Say @p text there, @p undo taking it back (empty: only said). */
     static void tell(const QString &text, const std::function<void()> &undo);
 
     /** "This changes the lights in 3 cues: Act 1 · 2, …"; empty when no cue
      *  uses any of @a groupIds. */
     static QString cuesText(Doc *doc, const QList<quint32> &groupIds);
+    /** The same about the cues called @a cues. */
+    static QString cuesText(const QStringList &cues);
 
     /** Lights are about to leave @a groupId: false to leave them in. No
      *  question when no cue uses it. */

@@ -151,6 +151,8 @@ public:
     static void recordMade(Doc *doc, const QList<quint32> &fixtures, const QList<quint32> &groups,
                            const QList<quint32> &srcFixtures = QList<quint32>(),
                            const QList<quint32> &srcGroups = QList<quint32>());
+    /** Draw the list again: fixtures or groups came or went in one go. */
+    void refreshList();
     /** Select these rows (the first current) and scroll it into view only as
      *  far as needed; folders above them open, nothing else moves. */
     void revealRows(const QList<quint32> &fixtures, const QList<quint32> &groups);
@@ -483,6 +485,14 @@ private slots:
     void slotResetFixture();
     void slotFadeConfig();
     void slotRemap();
+
+public:
+    /** Why Remap Fixtures… must not run on @p doc: it renumbers every light,
+     *  and cues, focus calls and hazard spotters name lights by number.
+     *  Empty: it may. */
+    static QString remapRefusal(const Doc *doc);
+
+private slots:
     void slotPatchList();
     void slotUnGroup();
     void slotGroupSelected(QAction* action);

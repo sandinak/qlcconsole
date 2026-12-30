@@ -575,15 +575,27 @@ public:
         quint32 list = 0xFFFFFFFF;
         quint32 production = 0xFFFFFFFF;
         quint32 reusableCue = 0xFFFFFFFF;
+        /** Songs, each its cue list and its ShowTree::sectionId() there. */
+        QList<QPair<quint32, QString>> songs;
         /** ⌘X: the layers are moved by the paste, not copied. */
         bool cut = false;
         bool isEmpty() const
         {
             return cues.isEmpty() && layers.isEmpty() && list == 0xFFFFFFFF && production == 0xFFFFFFFF
-                   && reusableCue == 0xFFFFFFFF;
+                   && reusableCue == 0xFFFFFFFF && songs.isEmpty();
         }
     };
     Clipboard clipboard;
+    /** The songs copied as new last songs of cue list @a listId, named as
+     *  they were (" (copy)" when a song there has the name): copy song … to
+     *  list …, for ⌘V and ⌘D. One undo step. The cue lists' keys of the
+     *  songs made; none, with @a said why, else @a said what was made and
+     *  what a copy hasn't got. */
+    QStringList pasteSongs(const QList<QPair<quint32, QString>> &songs, quint32 listId, QString *said);
+    /** What deleting @a songs of cue list @a listId asks first, typed or by
+     *  hand: "Delete song 3 “Finale” and its 5 cues?" @a details: what goes
+     *  with them and what stays (empty: nothing more to say). */
+    QString songsQuestion(quint32 listId, const QList<ShowTree::Section> &songs, QString *details) const;
 
     /** How a bare "record" picks what to record when the choices differ
      *  (@a choices: ShowTreeController::recordChoices, two or more): the
@@ -855,6 +867,11 @@ private:
     /** The songs of list @a listId called @a name (its name, "2", or as its
      *  row reads); null: the one selected. The selected one, of several alike. */
     QList<ShowTree::Section> songsCalled(quint32 listId, const QString &name, const Context &context) const;
+    /** Whether `delete …` (@a line) is of a song: it says so, or its row is
+     *  what is selected. deleteSong() does it: the question it asks first
+     *  (empty: it is done, or @a error says why not). */
+    bool deletesSong(const QString &line, const Context &context) const;
+    QString deleteSong(const QString &line, Context *ctx, Result *res, QString *error);
     /** What `copy … to` @a typed names, when it isn't cue numbers: what `cd`
      *  finds by it from there (a song, a list, a path), or a cue by its name,
      *  those of the song first; `song …`, `list …`, `cue …` say which. Returns

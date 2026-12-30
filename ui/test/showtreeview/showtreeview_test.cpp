@@ -325,10 +325,7 @@ void ShowTreeView_Test::theTreeShowsProductionsListsCuesAndLayers()
                                  "    1.0.0 PreCurtain", "      Towers" }));
     auto switcherShown = [&view]() {
         QComboBox *combo = view.findChild<QComboBox *>("stProduction");
-        for (QWidgetAction *a : view.findChildren<QWidgetAction *>())
-            if (a->defaultWidget() == combo)
-                return a->isVisible();
-        return false;
+        return combo != nullptr && combo->isVisibleTo(&view);
     };
     QVERIFY(!switcherShown());
     // A second production brings current, main and the switcher back.
@@ -355,9 +352,9 @@ void ShowTreeView_Test::levelButtonsFoldAShowToItsSongs()
     const quint32 prod = st->addProduction("Dance");
     const quint32 list = st->addCueList(prod, "Show", ListMode::Tracking);
     QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));
-    st->addSection(list, "Entrance");
+    st->renameNode(st->addSection(list, "Entrance"), "In");
     const quint32 a = st->addCue(list, 1, "A");
-    st->addSection(list, "Finale");
+    st->renameNode(st->addSection(list, "Finale"), "Out");
     const quint32 b = st->addCue(list, 3, "B");
     Target t;
     st->addLayer(a, t);
@@ -2620,6 +2617,7 @@ void ShowTreeView_Test::theLibraryShowsWhatTheSongUses()
     const quint32 list = st->addCueList(prod, "A", ListMode::Tracking);
     QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));
     const quint32 s1 = st->addSection(list, "Entrance");
+    st->renameNode(s1, "Entrance a");
     const quint32 s1b = st->addCue(list, 0, "Entrance b");
     const quint32 s2 = st->addSection(list, "Finale");
     st->setLayerLook(s1, st->addLayer(s1, groupTarget(towers->id())), st->lookForPalette(full));
@@ -13308,6 +13306,7 @@ void ShowTreeView_Test::renumberSongFromTheSongMenu()
     QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));
     st->addSection(list, "Preshow");                                // 0.0.1
     const quint32 a = st->addSection(list, "Entrance");             // 1.0.1
+    st->renameNode(a, "A");
     const quint32 b = st->addCue(list, 1, "B");                     // 1.0.2
     const quint32 c = st->addCue(list, 2, "C");                     // 1.0.3
     st->addSection(list, "Finale");                                 // 2.0.1
@@ -14843,6 +14842,45 @@ void ShowTreeView_Test::theValuePopoverChangesASharedPaletteEverywhere()
     QVERIFY(view.openValuePopover(rowOf(view.tree(), ShowTreeView::LayerNode, l2, c2), KeyDimmer));
     QCOMPARE(view.popoverScope(), int(ShowTreeView::ScopeThisCue));
     view.closeDockedPicker();
+}
+
+void ShowTreeView_Test::aRenamedCueIsRenamedInTheContextBar()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 cue = st->addCue(list, -1, "Opening");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(cue));
+    QLabel *name = view.contextBar("stCue")->findChild<QLabel *>("stCueEditName");
+    QLabel *kind = view.contextBar("stCue")->findChild<QLabel *>("stCueEditKind");
+    QVERIFY(name != nullptr && kind != nullptr);
+    QVERIFY2(name->text().contains("Opening"), qPrintable(name->text()));
+
+    // Typed, as in the review.
+    QVERIFY(view.runCommand("rename \"House Out\""));
+    QVERIFY2(name->text().contains("House Out"), qPrintable(name->text()));
+    // On the page, and its time.
+    view.m_cueName->setText("Fanfare");
+    emit view.m_cueName->editingFinished();
+    QVERIFY2(name->text().contains("Fanfare"), qPrintable(name->text()));
+    QVERIFY(view.runCommand("fade 4"));
+    QVERIFY2(kind->text().contains("4s"), qPrintable(kind->text()));
+    // A new number; and undo has the names back.
+    QVERIFY(view.runCommand("renumber to 7"));
+    QVERIFY2(name->text().contains("7"), qPrintable(name->text()));
+    while (st->cue(cue)->name != "Opening")
+        QVERIFY(st->undo());
+    QVERIFY2(name->text().contains("Opening"), qPrintable(name->text()));
+
+    // Docked in the Workbench: its title too.
+    QVERIFY(view.openInWorkbench(cue));
+    QVERIFY(st->renameNode(cue, "Overture"));
+    QCoreApplication::processEvents();
+    QVERIFY2(view.dockedWorkbench()->m_title->text().contains("Overture"),
+             qPrintable(view.dockedWorkbench()->m_title->text()));
 }
 
 /* C: one context bar at the top of the cue page -- EDITING (green: on

@@ -516,6 +516,13 @@ void RefineSession_Test::zoomAndFocus()
     const Layer &l = st->cue(m_cue)->layers.first();
     QCOMPARE(m_doc->palette(l.look(KeyZoom)->palettes.first())->value().toFloat(), 25.0f);
     QCOMPARE(m_doc->palette(l.look(KeyBeam)->palettes.first())->values().first().toInt(), 133);
+    // Each named for its value and where it is, as a value picked on the cue page (not "Refined zoom").
+    const ShowTree::CueList *cues = m_doc->showTree()->listOfCue(m_cue);
+    const QString where = QStringLiteral(" \u00b7 %1 ").arg(m_doc->showTree()->cueLabel(*cues, cues->indexOf(m_cue)));
+    const QString zoomName = m_doc->palette(l.look(KeyZoom)->palettes.first())->name();
+    QVERIFY2(zoomName.startsWith(QStringLiteral("Zoom 25\u00b0") + where), qPrintable(zoomName));
+    const QString focusName = m_doc->palette(l.look(KeyBeam)->palettes.first())->name();
+    QVERIFY2(focusName.startsWith(QStringLiteral("Focus 52%") + where), qPrintable(focusName));
 
     // Held, the D-pad repeats: once on the press, then after 0.4 s every 80 ms.
     const ControllerScheme::Verb in = ControllerScheme::verbFor(GamepadRole::DpadUp);

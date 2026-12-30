@@ -259,6 +259,12 @@ public:
     /** The same, with @p redo to do it again after the undo (⇧⌘Z): a
      *  duplicate, a new group, a rename on the Fixtures tab. */
     void pushUndoCallback(const std::function<void()> &undo, const std::function<void()> &redo);
+    /** The same for a step another history has too (the Show Tree's): @p done
+     *  says whether it stands. Taken back there, it is passed over here. */
+    void pushUndoCallback(const std::function<void()> &undo, const std::function<void()> &redo,
+                          const std::function<bool()> &done);
+    /** Fixtures came back to the show with their places: draw them. */
+    void refreshFixturesOnPlot();
 
     /** Number-in-plot-order dialog for @p fids (the plot's right-click ▸
      *  Number…): Unit # and / or Channel from N in plot order, optionally
@@ -596,7 +602,7 @@ protected slots:
      *  Does NOT redraw/open an editor — callers decide. */
     quint32 createBarOnTruss(quint32 parentId, float offset);
 
-    /** Remove whichever fixture or truss is currently selected in the view. */
+    /** Remove Selected / Delete Selected: removeSelection(). */
     void slotRemoveSelected();
 
     /** Open the background color picker. */
@@ -993,9 +999,13 @@ private:
     enum FeatureDeleteChoice { DeleteCancel, DeleteDetach, DeleteWithFixtures };
     /** Graceful delete confirmation: names the feature, reports how many fixtures
      *  are attached, and offers Detach&Keep / Remove-fixtures-too / Cancel. With no
-     *  attached fixtures it's a plain Delete / Cancel. */
+     *  attached fixtures it's a plain Delete / Cancel. @p also: more to say,
+     *  what else uses it. */
     FeatureDeleteChoice confirmFeatureDelete(const QString &kind, const QString &name,
-                                             const QList<quint32> &fids);
+                                             const QList<quint32> &fids, const QString &also = QString());
+    /** The selected structures, targets, images and scenery, after one
+     *  question; removeSelection() takes the fixtures. */
+    void removeSelectedFeatures();
 
     /** Value snapshots of stage features for the copy/paste clipboard. The
      *  engine models are owned by MonitorProperties and may be deleted, so we
@@ -1106,8 +1116,10 @@ public:
      *  the plot, as Remove Selected does (a structure asks first), and every
      *  selected fixture with it, back to the Inventory -- one undo step.
      *  False: nothing came off (nothing selected, or the question was
-     *  cancelled). */
+     *  cancelled). In Design only: a key is easily hit. */
     bool removeSelectionWithUndo();
+    /** The same from the toolbar and the menus. */
+    bool removeSelection();
     /** ⌘N on the Lighting Studio: a new Target Position (Add Here ▸ Target
      *  Position, without the dialog) at the pointer, else mid-view, on the
      *  active layer with its Aim palette; selected, its name open in Plot

@@ -148,6 +148,13 @@ public:
     void sceneStarted();
     /** It ends by itself (Once, N times, a one-shot) rather than looping. */
     bool endsByRuns() const;
+    /** Started where its runs are over: a cue that only tracks it, come to
+     *  by Back, by a jump or first of all. It opens on its last frame (Hold)
+     *  or on nothing (Release) and never plays, until a cue sets it
+     *  (sceneStarted()). Called before its first tick. Not for a loop, nor
+     *  for a script that says itself when it is done (Fire Spread), whose
+     *  last frame is only to be had by playing it: those play. */
+    void startFinished();
     /** One cycle of a wave that loops (its script names a cycleParam), in
      *  ms; 0: it ends by itself, or has no cycle. */
     int loopCycleMs() const;
@@ -495,6 +502,13 @@ private:
      *  -1 when it has none. */
     void ownLook(QList<QColor> &colours, double &dimmer) const;
     void lookColours(QList<QColor> &colours, double &dimmer, bool *haveDimmer = nullptr) const;
+    /** sceneLookColours() as the palettes themselves. */
+    static void sceneLookPalettes(Doc *doc, quint32 sceneId, quint32 effectPaletteId,
+                                  QList<QLCPalette *> &colours, double &dimmer, bool *haveDimmer = nullptr);
+    /** Give each head its "look" (EffectScript::playsPalettes()): the look's
+     *  colours, in palettes.look.colors' order, as that head shows them.
+     *  Worked out again when the heads (@p rebuild) or the palettes change. */
+    void handLookPerHead(const QList<EffectCell> &cells, bool rebuild);
 public:
     /** The look's colours (and dimmer) the effect @p effectPaletteId in scene
      *  @p sceneId sees: its own, else the look's static ones. What an
@@ -627,6 +641,8 @@ private:
     };
     QHash<quint64, MemberAim> m_memberAims;
     QVector<QJSValue> m_cellObjects;
+    /** The palettes the cells' "look" was worked out for (handLookPerHead()). */
+    QStringList m_lookPerHead;
     /** The cells' array, kept: what the script is handed each tick is a COPY
      *  of it (Array.prototype.slice -- a block copy inside the engine), so
      *  one that sorts the list it is given still does not sort the next
@@ -691,8 +707,10 @@ private:
     QJSValue         m_state;
     ShowClock        m_elapsed;
     qint64           m_offStageMs = -1;     //!< setOffStageClock()
+    bool             m_startsFinished = false;  //!< startFinished()
+    qint64           m_aheadMs = 0;         //!< ...: how far its clock was put on, to the end of its runs
     /** Its time, ms: m_elapsed, or the off-stage clock. */
-    qint64 nowMs() const { return m_offStageMs >= 0 ? m_offStageMs : m_elapsed.elapsed(); }
+    qint64 nowMs() const { return m_aheadMs + (m_offStageMs >= 0 ? m_offStageMs : m_elapsed.elapsed()); }
     /** The clock it reads and the whole beat _beatCount counts from --
      *  set on the first tick, and again when its speed master changes. */
     mutable int      m_clockAssignment = -2;

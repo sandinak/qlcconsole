@@ -193,6 +193,10 @@ bool ShowTreeView::dockWorkbench()
     m_wb->sizes = split->sizes();
     m_wb->bench = bench;
     m_wb->docked = true;
+    // The page's PREVIEW On stage | Screens only is hidden with the page:
+    // the Workbench has the pair, and keeps to it from the first show.
+    bench->setPreviewWhere([this]() { return previewScreensOnly(); },
+                           [this](bool screens) { setPreviewScreensOnly(screens); });
     // Library | Tree | Workbench: the page's place, and more of the room.
     vsplit->hide();
     split->addWidget(bench);
@@ -412,6 +416,7 @@ bool ShowTreeView::closeWorkbench()
         disconnect(c);
     m_wb->wiring.clear();
     bench->setReturnTo(QString(), nullptr);
+    bench->setPreviewWhere(nullptr, nullptr);
     bench->clear();                 // the page lent goes back with this
     takeBackInspector();
     m_wb->docked = false;

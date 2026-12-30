@@ -74,6 +74,7 @@
 #include "contextmenus.h"
 #include "focusmenu.h"
 #include "groupedits.h"
+#include "rigdelete.h"
 #include "selectionmenu.h"
 #include "selectionhintchip.h"
 #include "whyonpanel.h"
@@ -119,6 +120,9 @@
 #include "virtualconsole.h"
 #include "vcslider.h"
 #include "vcframe.h"
+#include "showtreecontroller.h"
+#include "outputrulekeeper.h"
+#include "rigmenus.h"
 #include <QDialog>
 #include <QDialogButtonBox>
 
@@ -614,17 +618,11 @@ void FixtureManager::slotFixtureGroupRemoved(quint32 id)
         m_groupEditorId = FixtureGroup::invalidId();
     }
 
-    for (int i = 0; i < m_fixtures_tree->topLevelItemCount(); i++)
-    {
-        QTreeWidgetItem* item = m_fixtures_tree->topLevelItem(i);
-        Q_ASSERT(item != NULL);
-        QVariant var = item->data(KColumnName, PROP_GROUP);
-        if (var.isValid() && var.toUInt() == id)
-        {
-            delete item;
-            break;
-        }
-    }
+    /* Wherever it is listed: groups sit under Fixture Groups and its folders,
+       never at the top, where this used to look (the row stayed, and clicking
+       it showed the page of whichever group was open before). */
+    while (QTreeWidgetItem *item = m_fixtures_tree->groupItem(id))
+        delete item;
 
     updateGroupMenu();
 }
@@ -2094,6 +2092,8 @@ void FixtureManager::initActions()
 
     m_remapAction = new QAction(QIcon(":/remap.png"),
                                tr("Remap Fixtures…"), this);
+    m_remapAction->setToolTip(tr("For a show made in QLC+: move its scenes to another set of lights, saved as "
+                                 "a new file. Not for a show with cues."));
     connect(m_remapAction, SIGNAL(triggered(bool)),
             this, SLOT(slotRemap()));
 
@@ -2333,15 +2333,23 @@ void FixtureManager::returnToInventory(const QList<quint32> &fixtureIds)
     if (QMessageBox::question(this, tr("Return to inventory"),
             tr("Release the universe and address of %n fixture(s)?\n\n"
                "They stay in the show -- placement, groups and looks are kept -- but stop "
-               "sending DMX until they are patched again.", "", fixtureIds.size()),
+               "sending DMX until they are patched again. Undo puts the addresses back.", "",
+               fixtureIds.size()),
             QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
         return;
+    // The rig's picture holds every address: one undo step.
+    Monitor *mon = Monitor::instance();
+    const QByteArray before = mon != NULL ? mon->rigSnapshot() : QByteArray();
     int done = 0;
     foreach (quint32 fid, fixtureIds)
         if (m_doc->unpatchFixture(fid))
             done++;
     if (done > 0)
+    {
+        if (mon != NULL)
+            mon->pushRigUndo(before);
         updateView();
+    }
 }
 
 void FixtureManager::patchInventory(const QList<quint32> &fixtureIds)
@@ -2598,27 +2606,11 @@ void FixtureManager::slotAddRGBPanel()
 
 void FixtureManager::removeFixture()
 {
-    if (!ShowSettingsDialog::confirmPatchChange(m_doc, this, tr("Remove the selected fixtures from the patch")))
-        return;
-    // Ask before deletion
-    if (QMessageBox::question(this, tr("Delete Fixtures"),
-                              tr("Do you want to delete the selected items?"),
-                              QMessageBox::Yes, QMessageBox::No) == QMessageBox::No)
-    {
-        return;
-    }
-
-    QListIterator <QTreeWidgetItem*> it(m_fixtures_tree->selectedItems());
-
-    // We put items to delete in sets,
-    // so no segfault happens when the same fixture is selected twice
+    // Each id once: a light in two groups can be selected on both its rows.
     QSet <quint32> groupsToDelete;
     QSet <quint32> fixturesToDelete;
-    while (it.hasNext() == true)
+    foreach (QTreeWidgetItem *item, m_fixtures_tree->selectedItems())
     {
-        QTreeWidgetItem* item(it.next());
-        Q_ASSERT(item != NULL);
-
         // Is the item a fixture ?
         QVariant var = item->data(KColumnName, PROP_ID);
         if (var.isValid() == true)
@@ -2631,39 +2623,22 @@ void FixtureManager::removeFixture()
                 groupsToDelete << var.toUInt();
         }
     }
-
-    // delete fixture groups
+    // A row whose fixture or group has gone since is passed over.
+    QList<quint32> groups, fixtures;
     foreach (quint32 id, groupsToDelete)
-        m_doc->deleteFixtureGroup(id);
-
-    // delete fixtures
+        if (m_doc->fixtureGroup(id) != NULL)
+            groups << id;
     foreach (quint32 id, fixturesToDelete)
-    {
-        /** @todo This is REALLY bogus here, since Fixture or Doc should do
-            this. However, FixtureManager is the only place to destroy fixtures,
-            so it's rather safe to reset the fixture's address space here. */
-        Fixture* fxi = m_doc->fixture(id);
-        if (fxi == NULL)
-        {
-            /* A selected row's id no longer matching a live fixture means
-               something else removed it (or the selection went stale)
-               between building this set and getting here -- there is
-               nothing left to reset or delete for it, so this used to be a
-               hard Q_ASSERT that took the whole app down over one already-
-               gone fixture. Skip it and keep going; the others in this same
-               batch are still real. */
-            qWarning() << Q_FUNC_INFO << "Selected fixture" << id
-                       << "no longer exists; skipping its deletion";
-            continue;
-        }
-        QList<Universe*> ua = m_doc->inputOutputMap()->claimUniverses();
-        int universe = fxi->universe();
-        if (universe < ua.count())
-            ua[universe]->reset(fxi->address(), fxi->channels());
-        m_doc->inputOutputMap()->releaseUniverses();
+        if (m_doc->fixture(id) != NULL)
+            fixtures << id;
+    if (groups.isEmpty() && fixtures.isEmpty())
+        return;
+    std::sort(groups.begin(), groups.end());
+    std::sort(fixtures.begin(), fixtures.end());
 
-        m_doc->deleteFixture(id);
-    }
+    if (!ShowSettingsDialog::confirmPatchChange(m_doc, this, tr("Remove the selected fixtures from the patch")))
+        return;
+    RigDelete::ask(m_doc, fixtures, groups, this);
 }
 
 void FixtureManager::removeChannelsGroup()
@@ -3178,8 +3153,38 @@ void FixtureManager::slotFadeConfig()
     AppUtil::updateFixtureReadiness(m_doc);     // a missing modifier replaced
 }
 
+QString FixtureManager::remapRefusal(const Doc *doc)
+{
+    bool cues = false, spotted = false;
+    if (const ShowTreeController *st = doc->showTree())
+        for (const ShowTree::Production &p : st->productions())
+            for (const ShowTree::CueList &l : p.lists)
+                cues = cues || !l.cues.isEmpty();
+    if (const OutputRuleKeeper *k = doc->outputRuleKeeper())
+        for (quint32 id : k->hazards())     // more than every hazard's default, the Board operator
+            spotted = spotted || !k->spotterPeople().isEmpty()
+                      || k->spottersOf(id) != QList<quint32>({ OutputRuleKeeper::kBoardOperator });
+    if (!cues && !spotted)
+        return QString();
+    return tr("Remap Fixtures gives every light a new number and carries only a QLC+ show's scenes and "
+              "Virtual Console over to it. This show's cues, focus calls and hazard spotters would be left "
+              "on the old numbers: the wrong lights, or none.\n\n"
+              "For another model or mode, select the lights, right-click, and choose Fixture ▸ %1 "
+              "For another address, open the light's Properties.").arg(FixtureMenu::modeText().replace(QLatin1String("&&"), QLatin1String("&")));
+}
+
 void FixtureManager::slotRemap()
 {
+    const QString refusal = remapRefusal(m_doc);
+    if (!refusal.isEmpty())
+    {
+        QMessageBox box(QMessageBox::Information, tr("Remap Fixtures"),
+                        tr("Remap Fixtures can't be used on this show."), QMessageBox::Ok, this);
+        box.setObjectName(QStringLiteral("remapRefusal"));
+        box.setInformativeText(refusal);
+        box.exec();
+        return;
+    }
     if (!ShowSettingsDialog::confirmPatchChange(m_doc, this, tr("Remap fixtures")))
         return;
     FixtureRemap fxr(m_doc, this);
@@ -4559,6 +4564,12 @@ void FixtureManager::newHere()
         m_addAction->trigger();
 }
 
+void FixtureManager::refreshList()
+{
+    updateGroupMenu();
+    updateView();
+}
+
 void FixtureManager::revealRows(const QList<quint32> &fixtures, const QList<quint32> &groups)
 {
     QList<QTreeWidgetItem *> rows;
@@ -4602,8 +4613,7 @@ void FixtureManager::recordMade(Doc *doc, const QList<quint32> &fixtures, const 
     auto refresh = [](const QList<quint32> &selFixtures, const QList<quint32> &selGroups) {
         if (FixtureManager *fm = FixtureManager::instance())
         {
-            fm->updateGroupMenu();
-            fm->updateView();
+            fm->refreshList();
             fm->revealRows(selFixtures, selGroups);
         }
     };

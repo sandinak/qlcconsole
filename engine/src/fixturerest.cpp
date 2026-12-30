@@ -643,6 +643,10 @@ void FixtureRest::stopAll(Doc *doc, int fadeMs)
     // The Show Tree's cue in edit stays off too, until it is asked for.
     if (doc->showTree() != nullptr)
         doc->showTree()->holdForStop();
+    // Said as Stop All's is: the Run tab offers the cue it stopped, and
+    // timecode waits for a GO by hand.
+    if (doc->showControl() != nullptr)
+        doc->showControl()->noteFadedAndStopped();
     restAfterStop(doc);
 }
 

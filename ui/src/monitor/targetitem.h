@@ -200,6 +200,9 @@ public:
 public:
     /** Delete this target after naming the scenes that aim at it. */
     void confirmAndDelete();
+    /** What deleting @p targets would leave without an aim: the scenes and
+     *  Aim palettes, as a paragraph for the question. Empty: nothing. */
+    static QString usersText(Doc *doc, const QList<quint32> &targets);
 
 private:
 

@@ -317,10 +317,10 @@ QString AiCommandLine::placeKey() const
 
 void AiCommandLine::closeAnswer()
 {
-    if (m_shownHtml.isEmpty())
+    if (m_shownHtml.isEmpty() && m_shownMessage.isEmpty())
         return;
     // Not what has been said since: a command's help, its message.
-    if (!m_pane.isNull() && m_pane->toHtml() == m_shownHtml)
+    if (!m_pane.isNull() && !m_shownHtml.isEmpty() && m_pane->toHtml() == m_shownHtml)
     {
         m_pane->hide();
         m_pane->clear();
@@ -339,7 +339,7 @@ void AiCommandLine::movedOn()
 
 void AiCommandLine::selectionMoved()
 {
-    if (!m_shownHtml.isEmpty() && placeKey() != m_shownPlace)
+    if ((!m_shownHtml.isEmpty() || !m_shownMessage.isEmpty()) && placeKey() != m_shownPlace)
         movedOn();
 }
 
@@ -369,7 +369,11 @@ bool AiCommandLine::handle(const QString &line, const ShowTreeCommand::Context &
         update();
         return true;
     }
+    // Never sent (no API key, Operate): it goes when they move on, as an
+    // answer does, with the steps in the pane or without.
     setMessage(why, true);
+    m_shownMessage = m_message.isNull() ? QString() : m_message->text();
+    m_shownPlace = placeKey();
     return true;
 }
 

@@ -46,6 +46,13 @@ private slots:
     void stopStopsInPlace_data();
     void stopStopsInPlace();
     void aShowNeverStartsAtTheCueLastWorkedOn();
+    /** ... nor at one LOADed in Design or Rehearsal; one LOADed in Operate
+     *  is kept through a visit to Design. */
+    void aShowNeverStartsAtTheCueLoadedWhileWorking();
+    /** What lets timecode play again after a stop, and what doesn't. */
+    void timecodeWaitsUntilAGoByHand();
+    /** Fade and stop is told as Stop All is: the Run tab offers the cue. */
+    void fadeAndStopIsToldAsStopAllIs();
     void aCueThatIsntThereDoesNothing();
     void mscIsDecoded();
     void mscIsOnlyForUs();

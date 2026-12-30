@@ -1802,6 +1802,9 @@ void Scene::handleFadersEnd(MasterTimer *timer)
     const int shape = inheritedFadeShape();
     QHash<quint32, int> channelShape;
     QHash<quint32, uint> channelFadeOut;
+    // One of them on a channel, not only on a look: a Dimmer look's own fade
+    // drives nothing on lights with no dimmer channel (they stayed lit for
+    // good, a fader told to fade out over no time and nothing else).
     bool anyPositiveOverride = false;
     const QHash<quint32, PaletteFade> paletteFadeMap = paletteFades();
     for (QHash<quint32, PaletteFade>::const_iterator pit = paletteFadeMap.constBegin();
@@ -1819,9 +1822,6 @@ void Scene::handleFadersEnd(MasterTimer *timer)
         uint t = uint(qMax(0, outMs));
         if (tempoType() == Beats)
             t = beatsToTime(t, timer->beatTimeDuration());
-        if (t > 0)
-            anyPositiveOverride = true;
-
         const int cOff = QLCPalette::colorSetOffset(doc(), palettes(), pit.key());
         QList<SceneValue> vals = palette->valuesFromFixtureGroups(doc(), fixtureGroups(), this, cOff);
         vals += palette->valuesFromFixtures(doc(), fixtures(), this, cOff);
@@ -1832,7 +1832,10 @@ void Scene::handleFadersEnd(MasterTimer *timer)
                 continue;
             const quint32 hash = GenericFader::channelHash(scv.fxi, scv.channel);
             if (outMs >= 0)
+            {
                 channelFadeOut.insert(hash, t);
+                anyPositiveOverride = anyPositiveOverride || t > 0;
+            }
             if (outShape != FadeShape::Inherit)
                 channelShape.insert(hash, outShape);
         }

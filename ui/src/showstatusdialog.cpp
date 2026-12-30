@@ -145,7 +145,12 @@ void ShowStatusDialog::rebuild()
                            + it->data(0, DataRole).toString() + QLatin1Char('\n')
                            + it->text(0));
 
-    const QList<ShowStatus::Entry> entries = ShowStatus::instance()->allEntries();
+    // What counts first; one marked Not a Problem under it, and it says so.
+    QList<ShowStatus::Entry> entries, answered;
+    for (const ShowStatus::Entry &e : ShowStatus::instance()->allEntries())
+        (ShowStatus::instance()->isAccepted(e) ? answered : entries) << e;
+    const int counting = entries.count();
+    entries << answered;
     if (entries.isEmpty() && isVisible() && m_messagesBox->isHidden())
     {
         accept();                   // nothing left to fix
@@ -158,8 +163,10 @@ void ShowStatusDialog::rebuild()
     m_tree->blockSignals(true);
     const QSet<QString> shut = TreeFold::closed(m_tree);        // stay closed
     m_tree->clear();
-    foreach (const ShowStatus::Entry &e, entries)
+    for (int at = 0; at < entries.count(); ++at)
     {
+        const ShowStatus::Entry &e = entries.at(at);
+        const bool accepted = at >= counting;
         const bool actionable = !ShowStatus::instance()->actionLabel(e.key).isEmpty();
         QTreeWidgetItem *top = new QTreeWidgetItem(m_tree);
         top->setText(0, e.summary.isEmpty() ? e.key : e.summary);
@@ -170,9 +177,15 @@ void ShowStatusDialog::rebuild()
             top->setText(0, QStringLiteral("%1 · %2").arg(checkId, top->text(0)));
             top->setToolTip(0, tr("A design problem: Show Review lists it as %1.").arg(checkId));
         }
+        if (accepted)
+        {
+            top->setText(0, tr("Not a Problem · %1").arg(top->text(0)));
+            top->setToolTip(0, tr("Marked Not a Problem in Show Review (%1), so it doesn't count as not ready. "
+                                  "To count it again: Show Review, the Not a Problem filter, Reopen.").arg(checkId));
+        }
         top->setData(0, KeyRole, e.key);
         QFont boldFont = top->font(0);
-        boldFont.setBold(true);
+        boldFont.setBold(!accepted);
         top->setFont(0, boldFont);
         if (!actionable)
             top->setFlags(top->flags() & ~Qt::ItemIsSelectable);
@@ -213,7 +226,7 @@ void ShowStatusDialog::rebuild()
             if (!actionable)
                 row->setFlags(row->flags() & ~Qt::ItemIsSelectable);
         }
-        top->setExpanded(true);
+        top->setExpanded(!accepted);
         foreach (QTreeWidgetItem *g, groups)
             g->setExpanded(true);
     }
