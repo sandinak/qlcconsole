@@ -38,6 +38,7 @@
 #include "virtualconsole/vcslider.h"
 #include "virtualconsole/vcframe.h"
 #include "virtualconsole/vcclock.h"
+#include "showtreeview.h"
 #include "keytriggers.h"
 #include "commandkeys.h"
 #include "controlmap.h"
@@ -350,7 +351,9 @@ bool KeyTriggers::eventFilter(QObject *watched, QEvent *event)
         return false;
     // Building, a letter typed in the tree starts a command, whichever hit
     // has it as its key; F keys and boards fire.
-    if (m_doc->mode() == Doc::Design && CommandKeys::letterGoesInLine(QApplication::focusWidget(), ke))
+    QWidget *in = QApplication::focusWidget();
+    const ShowTreeView *tree = ShowTreeView::instance();
+    if (m_doc->mode() == Doc::Design && (CommandKeys::letterGoesInLine(in, ke) || (tree != nullptr && tree->wantsLetterOf(in, ke))))
         return false;
     if (!cm->handleKey(channel, true))
         return false;

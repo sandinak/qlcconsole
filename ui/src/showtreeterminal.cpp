@@ -237,10 +237,10 @@ QWidget *ShowTreeView::terminalWindow()
 
 QString ShowTreeView::basePlaceholder() const
 {
+    const QString says = m_lightsNamed.isEmpty() ? m_commandPlaceholder : tr("Type a look, e.g. colour Blue; Esc lets go of the lights");
     if (!m_terminal->isOpen())
-        return m_commandPlaceholder;
-    return tr("%1 earlier commands · %2").arg(QKeySequence(Qt::ALT | Qt::Key_Up).toString(QKeySequence::NativeText),
-                                              m_commandPlaceholder);
+        return says;
+    return tr("%1 earlier commands · %2").arg(QKeySequence(Qt::ALT | Qt::Key_Up).toString(QKeySequence::NativeText), says);
 }
 
 void ShowTreeView::typeExample(const QString &line)
@@ -250,7 +250,7 @@ void ShowTreeView::typeExample(const QString &line)
         runCommand(line);               // another word's help
         return;
     }
-    m_command->setText(line);
+    m_terminal->lend(line);
     CommandKeys::focusLine(m_command);
 }
 

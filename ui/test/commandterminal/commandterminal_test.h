@@ -58,6 +58,7 @@ private slots:
     void theRecordReadsAsATerminal();
     /** A click on an earlier line has it in the line, and runs nothing. */
     void anEarlierLineComesBackByAClick();
+    void escTakesTheClickedLineAway();
     /** What was typed there is the line's, but what is copied. */
     void typingInTheRecordGoesToTheLine();
     /** AI Assist's, over the line at first: then under the question. */

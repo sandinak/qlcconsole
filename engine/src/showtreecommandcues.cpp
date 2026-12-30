@@ -168,6 +168,7 @@ bool ShowTreeCommand::runOnCues(const QString &line, const Context &context, Res
         return true;
     }
     Context on = context;
+    on.lights.clear();          // the line names cues: it is about them
     on.cues = cues;
     on.cue = cues.first();
     on.list = m_st->listOfCue(on.cue)->id;

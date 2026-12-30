@@ -349,6 +349,7 @@ bool ShowTreeCommand::runOnCue(const QString &line, const Context &context, Resu
     if (acting && (sure || !name.isEmpty()))
     {
         Context on = context;
+        on.lights.clear();      // the line names a cue: it is about that
         on.cue = id;
         on.cues.clear();
         on.list = m_st->listOfCue(id)->id;
