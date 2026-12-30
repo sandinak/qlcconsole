@@ -31,11 +31,17 @@
 
 #include "virtualconsole/vcaudiotriggers.h"
 #include "virtualconsole/virtualconsole.h"
+#include "virtualconsole/vcframepageshortcut.h"
+#include "virtualconsole/vcspeeddialpreset.h"
+#include "virtualconsole/vcmatrixcontrol.h"
+#include "virtualconsole/vcxypadpreset.h"
 #include "virtualconsole/vcspeeddial.h"
 #include "virtualconsole/vccuerunner.h"
 #include "virtualconsole/vccuelist.h"
 #include "virtualconsole/vcbutton.h"
 #include "virtualconsole/vcslider.h"
+#include "virtualconsole/vcmatrix.h"
+#include "virtualconsole/vcxypad.h"
 #include "virtualconsole/vcframe.h"
 #include "virtualconsole/vcclock.h"
 #include "keytriggers.h"
@@ -63,32 +69,6 @@ QString plainText(QString text)
     text.remove(QLatin1Char('&'));
     text.remove(QStringLiteral("…"));
     return text.trimmed();
-}
-
-/** A VC widget's keys (as VirtualConsole matches them: a press drops ⌘). */
-QList<QKeySequence> vcKeys(VCWidget *w)
-{
-    QList<QKeySequence> keys;
-    if (VCButton *b = qobject_cast<VCButton *>(w))
-        keys << b->keySequence();
-    else if (VCCueList *l = qobject_cast<VCCueList *>(w))
-        keys << l->nextKeySequence() << l->previousKeySequence() << l->playbackKeySequence()
-             << l->stopKeySequence();
-    else if (VCFrame *f = qobject_cast<VCFrame *>(w))
-        keys << f->enableKeySequence() << f->nextPageKeySequence() << f->previousPageKeySequence();
-    else if (VCSlider *s = qobject_cast<VCSlider *>(w))
-        keys << s->overrideResetKeySequence() << s->playbackFlashKeySequence();
-    else if (VCSpeedDial *d = qobject_cast<VCSpeedDial *>(w))
-        keys << d->tapKeySequence() << d->multKeySequence() << d->divKeySequence()
-             << d->multDivResetKeySequence() << d->applyKeySequence();
-    else if (VCClock *c = qobject_cast<VCClock *>(w))
-        keys << c->playKeySequence() << c->resetKeySequence();
-    else if (VCAudioTriggers *a = qobject_cast<VCAudioTriggers *>(w))
-        keys << a->keySequence();
-    else if (VCCueRunner *r = qobject_cast<VCCueRunner *>(w))
-        for (int i = 0; i < int(VCCueRunner::ActionCount); ++i)
-            keys << r->keySequence(VCCueRunner::Action(i));
-    return keys;
 }
 }
 
@@ -120,6 +100,54 @@ void KeyTriggers::update()
     m_watching = want;
     if (!want)
         m_held.clear();
+}
+
+QList<QKeySequence> KeyTriggers::vcKeys(VCWidget *w)
+{
+    QList<QKeySequence> keys;
+    if (VCButton *b = qobject_cast<VCButton *>(w))
+        keys << b->keySequence();
+    else if (VCCueList *l = qobject_cast<VCCueList *>(w))
+        keys << l->nextKeySequence() << l->previousKeySequence() << l->playbackKeySequence()
+             << l->stopKeySequence();
+    else if (VCFrame *f = qobject_cast<VCFrame *>(w))
+    {
+        keys << f->enableKeySequence() << f->nextPageKeySequence() << f->previousPageKeySequence();
+        for (const VCFramePageShortcut *page : f->shortcuts())
+            keys << page->m_keySequence;
+    }
+    else if (VCSlider *s = qobject_cast<VCSlider *>(w))
+        keys << s->overrideResetKeySequence() << s->playbackFlashKeySequence();
+    else if (VCSpeedDial *d = qobject_cast<VCSpeedDial *>(w))
+    {
+        keys << d->tapKeySequence() << d->multKeySequence() << d->divKeySequence()
+             << d->multDivResetKeySequence() << d->applyKeySequence();
+        for (const VCSpeedDialPreset *preset : d->presets())
+            keys << preset->m_keySequence;
+    }
+    else if (VCClock *c = qobject_cast<VCClock *>(w))
+        keys << c->playKeySequence() << c->resetKeySequence();
+    else if (VCAudioTriggers *a = qobject_cast<VCAudioTriggers *>(w))
+        keys << a->keySequence();
+    else if (VCMatrix *m = qobject_cast<VCMatrix *>(w))
+        for (const VCMatrixControl *control : m->customControls())
+            keys << control->m_keySequence;
+    else if (VCXYPad *x = qobject_cast<VCXYPad *>(w))
+        for (const VCXYPadPreset *preset : x->presets())
+            keys << preset->m_keySequence;
+    else if (VCCueRunner *r = qobject_cast<VCCueRunner *>(w))
+        for (int i = 0; i < int(VCCueRunner::ActionCount); ++i)
+            keys << r->keySequence(VCCueRunner::Action(i));
+    return keys;
+}
+
+quint32 KeyTriggers::physicalKey(const QKeyEvent *event)
+{
+    if (event->nativeScanCode() != 0)
+        return event->nativeScanCode() | 0x80000000u;
+    if (event->nativeVirtualKey() != 0)
+        return event->nativeVirtualKey() | 0x40000000u;
+    return quint32(event->key());
 }
 
 QString KeyTriggers::focusBlocks(QWidget *focus)
@@ -229,7 +257,7 @@ KeyUse keyUse(quint32 channel)
     {
         const quint32 noCtrl = quint32(QKeyCombination(mods & ~Qt::ControlModifier, combo.key()).toCombined());
         for (VCWidget *w : vc->findChildren<VCWidget *>())
-            for (const QKeySequence &seq : vcKeys(w))
+            for (const QKeySequence &seq : KeyTriggers::vcKeys(w))
             {
                 const quint32 c = channelOf(seq);
                 if (c != 0 && (c == channel || c == noCtrl))
@@ -322,13 +350,7 @@ bool KeyTriggers::eventFilter(QObject *watched, QEvent *event)
         return false;
 
     QKeyEvent *ke = static_cast<QKeyEvent *>(event);
-    // The physical key (a Mac reports it as the virtual key), so the
-    // release finds its press even when Shift was let go first.
-    quint32 physical = quint32(ke->key());
-    if (ke->nativeScanCode() != 0)
-        physical = ke->nativeScanCode() | 0x80000000u;
-    else if (ke->nativeVirtualKey() != 0)
-        physical = ke->nativeVirtualKey() | 0x40000000u;
+    const quint32 physical = physicalKey(ke);
     ControlMap *cm = m_doc->controlMap();
     if (type == QEvent::KeyRelease)
     {

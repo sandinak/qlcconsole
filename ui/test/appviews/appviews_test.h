@@ -427,6 +427,9 @@ private slots:
     /** The footer's Grand Master never has the keyboard: not when a show
         opens, nor in Operate, so Down and Home never dim the rig. */
     void theFootersGrandMasterTakesNoKeys();
+    /** Space on the Timeline and the Design/Operate key, held down till they
+     *  repeat, act once (the keyboard fuzz test, 12-30). */
+    void aHeldKeySwitchesOnce();
 
     /** Quitting with the window still up and the Show Tree in front: the
      *  tab goes before the Doc, so its hide event (which stops its preview)

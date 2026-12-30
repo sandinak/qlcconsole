@@ -19,6 +19,9 @@
 */
 
 #include <QXmlStreamReader>
+#include <QAbstractSpinBox>
+#include <QKeySequenceEdit>
+#include <QPlainTextEdit>
 #include <QBuffer>
 #include <QXmlStreamWriter>
 #include <QApplication>
@@ -34,6 +37,9 @@
 #include <QSettings>
 #include <QKeyEvent>
 #include <QMenuBar>
+#include <QComboBox>
+#include <QLineEdit>
+#include <QTextEdit>
 #include <QToolBar>
 #include <QToolButton>
 #include <QString>
@@ -69,6 +75,7 @@
 #include "functionwizard.h"
 #include "doc.h"
 #include "deskrecord.h"
+#include "keytriggers.h"
 #include "controlmap.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
@@ -164,6 +171,24 @@ VirtualConsole::VirtualConsole(QWidget* parent, Doc* doc)
     // Use the initial mode
     slotModeChanged(m_doc->mode());
 
+    /* The keyboard, wherever it is inside the console: its widgets' keys come
+       here first (eventFilter()). Gone from the console, or from the app, the
+       releases of the keys held go elsewhere: they are let go of now. */
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
+        if (m_keyChild != nullptr)
+            m_keyChild->removeEventFilter(this);
+        const bool inside = now != nullptr && (now == this || isAncestorOf(now));
+        m_keyChild = inside && now != this ? now : nullptr;
+        if (m_keyChild != nullptr)
+            m_keyChild->installEventFilter(this);
+        if (!inside)
+            releaseKeys();
+    });
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state != Qt::ApplicationActive)
+            releaseKeys();
+    });
+
     // Nothing is selected
     updateActions();
 
@@ -184,6 +209,9 @@ VirtualConsole::VirtualConsole(QWidget* parent, Doc* doc)
 
 VirtualConsole::~VirtualConsole()
 {
+    // The keyboard leaves its widgets as they go, after this console's own
+    // members have: not heard any more.
+    disconnect(qApp, nullptr, this, nullptr);
     if (m_reviewDoc != NULL && m_reviewDoc->showReview() != NULL)
         m_reviewDoc->showReview()->setVcSource(std::function<QByteArray()>());
     s_instance = NULL;
@@ -1928,7 +1956,11 @@ void VirtualConsole::keyPressEvent(QKeyEvent* event)
         return;
     }
 
-    QKeySequence seq(event->key() | (event->modifiers() & ~Qt::ControlModifier));
+    const QKeySequence seq(event->key() | (event->modifiers() & ~Qt::ControlModifier));
+    const quint32 physical = KeyTriggers::physicalKey(event);
+    if (m_keysDown.contains(physical))
+        emit keyReleased(m_keysDown.take(physical));    // its release never came
+    m_keysDown.insert(physical, seq);
     emit keyPressed(seq);
 
     event->accept();
@@ -1942,10 +1974,65 @@ void VirtualConsole::keyReleaseEvent(QKeyEvent* event)
         return;
     }
 
-    QKeySequence seq(event->key() | event->modifiers());
-    emit keyReleased(seq);
+    /* What its press sent: with Shift let go first the release says another
+       sequence, and a Flash stayed lit. */
+    const quint32 physical = KeyTriggers::physicalKey(event);
+    if (m_keysDown.contains(physical))
+        emit keyReleased(m_keysDown.take(physical));
+    else
+        emit keyReleased(QKeySequence(event->key() | (event->modifiers() & ~Qt::ControlModifier)));
 
     event->accept();
+}
+
+void VirtualConsole::hideEvent(QHideEvent *event)
+{
+    releaseKeys();
+    QWidget::hideEvent(event);
+}
+
+void VirtualConsole::releaseKeys()
+{
+    const QHash<quint32, QKeySequence> down = m_keysDown;
+    m_keysDown.clear();
+    for (const QKeySequence &seq : down)
+        emit keyReleased(seq);
+}
+
+bool VirtualConsole::usesKey(const QKeySequence &sequence) const
+{
+    for (VCWidget *widget : m_widgetsMap)
+        if (KeyTriggers::vcKeys(widget).contains(sequence))
+            return true;
+    return false;
+}
+
+bool VirtualConsole::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched != m_keyChild || (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease))
+        return QWidget::eventFilter(watched, event);
+    QKeyEvent *key = static_cast<QKeyEvent *>(event);
+    const bool down = m_keysDown.contains(KeyTriggers::physicalKey(key));
+    if (event->type() == QEvent::KeyRelease || key->isAutoRepeat())
+    {
+        if (!down)
+            return QWidget::eventFilter(watched, event);
+        if (!key->isAutoRepeat())
+            keyReleaseEvent(key);
+        return true;
+    }
+    // Building, the keys edit; a text field takes every key it is given.
+    const QComboBox *box = qobject_cast<QComboBox *>(m_keyChild);
+    if (m_doc->mode() == Doc::Design || m_liveEdit || qobject_cast<QLineEdit *>(m_keyChild) != nullptr
+        || qobject_cast<QAbstractSpinBox *>(m_keyChild) != nullptr
+        || qobject_cast<QTextEdit *>(m_keyChild) != nullptr
+        || qobject_cast<QPlainTextEdit *>(m_keyChild) != nullptr
+        || qobject_cast<QKeySequenceEdit *>(m_keyChild) != nullptr || (box != nullptr && box->isEditable()))
+        return QWidget::eventFilter(watched, event);
+    if (key->key() == 0 || !usesKey(QKeySequence(key->key() | (key->modifiers() & ~Qt::ControlModifier))))
+        return QWidget::eventFilter(watched, event);
+    keyPressEvent(key);
+    return true;
 }
 
 /*****************************************************************************
@@ -2100,6 +2187,7 @@ void VirtualConsole::disableEdit()
 
 void VirtualConsole::slotModeChanged(Doc::Mode mode)
 {
+    releaseKeys();
     if (mode == Doc::Operate)
     { // Switch from Design mode to Operate mode
         // Hide edit tools

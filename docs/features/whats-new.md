@@ -10,10 +10,15 @@ A fix release: update before your next show.
 
 - **The footer's Grand Master no longer takes the keyboard,** so pressing
   **↓** right after a show opens can't dim the whole rig.
+- **Group masters in the Run tab don't take it either,** and a key held down
+  on the Timeline (**Space**) or for Operate (**⌘F12**) acts once.
 - **A letter typed in the Run tab no longer jumps to another cue,** in any
   mode, so **Enter** and **Load** take only the cue you picked. And after you
   pick a cue list there, **↓** moves down its cues; it no longer puts GO on
   another list. See [The Run tab](show-tree.md#the-run-tab).
+- **Virtual Console:** a Flash you hold always goes off when you let go,
+  whatever else you press meanwhile, and the keys you gave its buttons work
+  after a click in one of its lists.
 - **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
   the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
   Solo and the previews never move a curtain, kabuki or relay. The Run tab
