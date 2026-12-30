@@ -1009,6 +1009,7 @@ void ShowTreeController::flushClashes()
 
 void ShowTreeController::pushUndo(const QString &label, const QByteArray &before)
 {
+    m_namesAsRead = false;
     Snapshot step;
     step.label = label;
     step.xml = before;
@@ -7204,6 +7205,20 @@ void ShowTreeController::fillScene(Scene *scene, const ScenePlan &plan)
         scene->setPaletteFade(it.key(), it.value());
 }
 
+void ShowTreeController::nameGenerated(Function *f, const QString &name)
+{
+    if (f->name() == name)
+        return;
+    if (m_namesAsRead)
+    {
+        static const QRegularExpression mark(QStringLiteral("^(\\d+(?:\\.\\d+)*\\.)S(?=\\d)"));
+        QString before = name;
+        if (f->name() == before.replace(mark, QStringLiteral("\\1")))
+            return;
+    }
+    f->setName(name);
+}
+
 void ShowTreeController::bake()
 {
     if (m_baking)
@@ -7344,8 +7359,7 @@ void ShowTreeController::bake()
             {
                 // Sub-cues: a hidden chaser, the parent cue's step.
                 const QString name = tr("%1 · sub-cues").arg(cueLabel(*parentList, parentIndex));
-                if (chaser->name() != name)
-                    chaser->setName(name);
+                nameGenerated(chaser, name);
                 if (chaser->path(true) != folder)
                     chaser->setPath(folder);
                 if (chaser->isVisible())
@@ -7418,8 +7432,7 @@ void ShowTreeController::bake()
                     {
                         // Named after the first cue that plays it.
                         const QString name = QStringLiteral("%1 · %2").arg(collName, layerName);
-                        if (scene->name() != name)
-                            scene->setName(name);
+                        nameGenerated(scene, name);
                         if (scene->path(true) != folder)
                             scene->setPath(folder);
                         keepScenes.insert(sid);
@@ -7503,8 +7516,7 @@ void ShowTreeController::bake()
                         if (!keepScenes.contains(gid))
                         {
                             const QString name = tr("%1 · presses don't track").arg(collName);
-                            if (guard->name() != name)
-                                guard->setName(name);
+                            nameGenerated(guard, name);
                             if (guard->path(true) != folder)
                                 guard->setPath(folder);
                             keepScenes.insert(gid);
@@ -7529,8 +7541,7 @@ void ShowTreeController::bake()
                     cue.collection = coll->id();
                     m_generatedCollections.insert(coll->id());
                 }
-                if (coll->name() != collName)
-                    coll->setName(collName);
+                nameGenerated(coll, collName);
                 // A look's Collection is what a VC button fires: shown (the
                 // function pickers list it by the look's name), filed in its
                 // folder, still the tree's (locked, D13).
@@ -9297,6 +9308,7 @@ bool ShowTreeController::loadXML(QXmlStreamReader &root)
     const bool web = root.attributes().value(QStringLiteral("EditedBy")) == QLatin1String("web");
     reset();
     m_webEdited = web;
+    m_namesAsRead = true;
     loadState(root, false);
     remapLegacySectionNotes();          // a show saved with the first Section note targets
     // Q212: an older show's cue notes (and Needs work) become entries.
@@ -9400,6 +9412,7 @@ void ShowTreeController::reset()
     m_planGroupSets.clear();
     m_webEdited = false;
     m_webEditsRebuilt = false;
+    m_namesAsRead = false;
     m_targetUnits.clear();
     m_undo.clear();
     m_redo.clear();

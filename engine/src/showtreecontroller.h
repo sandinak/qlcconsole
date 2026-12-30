@@ -3560,6 +3560,12 @@ private:
     quint32 m_nextId = 1;
     bool m_baking = false;
     bool m_webEdited = false;          //!< webEdited()
+    /** Name @a f, a function bake() made. A show read with its sub-cues'
+     *  functions named as before 0.7's S ("4.1-Stomp") keeps those names
+     *  until something in it is changed: a bake comes with no edit too (a
+     *  refused line, a try let go of), and would change the show unsaid. */
+    void nameGenerated(Function *f, const QString &name);
+    bool m_namesAsRead = false;        //!< read, and nothing changed since
     bool m_webEditsRebuilt = false;    //!< webEditsRebuilt()
 };
 
