@@ -43,6 +43,10 @@ private slots:
     /** Esc: what is typed first, then the try; from the tree too. */
     void escLetsGo();
     void anotherCueLetsGo();
+    /** Let go of by anything but Esc, Let Go, keep or undo: said, once, after
+     *  the answer of the line that did it. */
+    void lettingGoIsSaid_data();
+    void lettingGoIsSaid();
     /** Screens only: tried on the screens, and the stage isn't touched. */
     void screensOnly();
     /** Stop on the page was for before: a try is seen. */

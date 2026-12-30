@@ -3429,7 +3429,7 @@ file and Undo stay as they are.
   second one.
 - **Esc** with nothing typed, **Let Go**, `try off` or **Undo** puts the cue
   back. So does anything that moves on: another cue, a GO, STOP ALL, Operate, or
-  a change you do record. Nothing of it stays on, and no palette is left over.
+  a change you do record, and the command line says that it let go. Nothing of it stays on, and no palette is left over.
 
 You can try what shows in a cue: looks, levels and effects, and `add`,
 `remove`, `delete layer`, `untrack`, `update`, `include` and `function`. Times,
