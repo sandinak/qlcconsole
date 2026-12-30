@@ -125,6 +125,12 @@ public:
      *  selected, or it was changed since). programmerSelectionChanged() says
      *  when it changes, with the lights or without. */
     PickPlace pickPlace() const;
+    /** What the plot and the Rig Overview mark, and what a click there adds
+     *  to: the lights picked in one of them. What the Show Tree, a list or a
+     *  board selects isn't outlined while designing (the owner, 2026-12-30:
+     *  "just when selecting in the rig"). In Operate, the lights being
+     *  steered wherever they were picked, but for a layer in the tree. */
+    QList<quint32> markedSelection() const;
     /** What was said and asked about lights that are all of a group's. */
     LightsAsGroup *lightsAsGroup() const { return m_lightsAsGroup; }
     void addToProgrammerSelection(const QList<quint32>& fixtureIds);

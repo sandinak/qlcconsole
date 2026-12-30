@@ -681,6 +681,60 @@ void PickedLights_Test::fromTheViewsThemselves()
     }
 }
 
+/* Gone to by typing or by a click, a layer's lights are selected and nothing is
+   drawn round them: the same as what the prompt names (the owner, 2026-12-30). */
+void PickedLights_Test::aLayerGoneToMarksNothing()
+{
+    StructureStudioView rig(m_doc, StructureStudioView::StageKind, 0);
+    run("cd Towers");
+    QCOMPARE(prompt(), QString("Towers>"));
+    const QList<quint32> towers = m_doc->programmerSelection();
+    QCOMPARE(towers.size(), 2);
+    QVERIFY(rig.highlighted().isEmpty());
+    click(row(ShowTreeView::CueNode, "Verse"));
+    click(row(ShowTreeView::LayerNode, "Towers"));
+    QCOMPARE(m_doc->programmerSelection(), towers);
+    QVERIFY(rig.highlighted().isEmpty());
+    // Picked in the view: outlined, and after the dot.
+    emit rig.fixturesSelected(towers);
+    QCOMPARE(rig.highlighted().size(), 2);
+    QCOMPARE(prompt(), QString("1.0.1 · Towers>"));
+}
+
+/* One light clicked while its cue is in the Workbench takes its whole layer:
+   that is what is outlined, not nothing. */
+void PickedLights_Test::aPickTheWorkbenchWidensStaysMarked()
+{
+    Monitor studio(nullptr, m_doc);
+    StructureStudioView rig(m_doc, StructureStudioView::StageKind, 0);
+    ProgrammingManager build(nullptr, m_doc);
+    m_view->setWorkbenchLender([&build]() { return build.lendWorkbench(); },
+                               [&build](Workbench *wb) { build.returnWorkbench(wb); });
+    const auto giveBack = qScopeGuard([this]() {
+        m_view->closeWorkbench();
+        m_view->setWorkbenchLender(nullptr, nullptr);
+    });
+    QVERIFY(m_view->openInWorkbench(m_cues.first()));
+    m_view->dockedWorkbench()->selectRow(ProgrammingOutline::Row());
+    QVERIFY(rig.highlighted().isEmpty());
+    const QList<quint32> towers = m_st->targetFixtures(m_st->cue(m_cues.first())->layers.first().target);
+    QCOMPARE(towers.size(), 2);
+    studio.pickFixtures({ towers.last() });
+    QCOMPARE(m_doc->programmerSelection(), towers);
+    QCOMPARE(rig.highlighted().size(), 2);
+    QCOMPARE(prompt(), QString("1.0.1 · Towers>"));
+    // A row clicked in the Workbench is no pick in the view.
+    studio.pickFixtures(m_booms);
+    QCOMPARE(rig.highlighted().size(), 2);
+    ProgrammingOutline::Row r;
+    r.kind = ProgrammingOutline::CueLayerRow;
+    r.id = 0;
+    r.scene = 0xFFFFFFFF;
+    m_view->dockedWorkbench()->selectRow(r);
+    QCOMPARE(m_doc->programmerSelection(), towers);
+    QVERIFY(rig.highlighted().isEmpty());
+}
+
 void PickedLights_Test::inTheTerminal()
 {
     CommandTerminal *terminal = m_view->findChild<CommandTerminal *>();

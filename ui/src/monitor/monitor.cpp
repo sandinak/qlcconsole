@@ -405,13 +405,10 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
             if (m_graphicsView != NULL && m_graphicsView->scene() != NULL)
                 m_graphicsView->scene()->update();
         });
-    // One selection (Q201): what the programmer has selected -- picked here,
-    // in the Studio, the Fixture Manager, the Workbench, a VC button -- is
-    // ringed on the plot, whichever tab is in front.
-    connect(m_doc, &Doc::programmerSelectionChanged, this, [this]() {
-        highlightFixtures(m_doc->programmerSelection());
-    });
-    highlightFixtures(m_doc->programmerSelection());
+    // One selection (Q201), marked on the plot where it was picked on it or
+    // in the Rig Overview (ProgrammerController::markedSelection()).
+    connect(m_doc, &Doc::programmerSelectionChanged, this, &Monitor::followPicks);
+    followPicks();
     // Show only: the plot still draws what a held laser or relay would do,
     // with a "held" badge on it while its output is kept safe.
     if (m_doc->outputRuleKeeper() != nullptr)
@@ -425,6 +422,8 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
             m_graphicsView->updateTargets();
             m_graphicsView->refreshItemLayerState();  // a locked light is aimed in Design only
             m_graphicsView->refreshShapeHandles();    // stretched and turned in Design only
+            if (m_marksFollow)                        // Design marks fewer
+                followPicks();
             m_graphicsView->refreshPickMarks();       // drawn in Design only
         }
     });
@@ -2636,8 +2635,15 @@ void Monitor::refreshNeedsFocus()
     }
 }
 
+void Monitor::followPicks()
+{
+    highlightFixtures(m_doc->programmer()->markedSelection());
+    m_marksFollow = true;
+}
+
 void Monitor::highlightFixtures(const QList<quint32> &ids)
 {
+    m_marksFollow = false;
     if (m_graphicsView != NULL)
         m_graphicsView->highlightFixtures(ids);
 }
@@ -2647,8 +2653,7 @@ void Monitor::showFocusFixture(quint32 fid)
     QList<quint32> ids;
     if (fid != UINT_MAX)
         ids << fid;
-    if (m_graphicsView != NULL)
-        m_graphicsView->highlightFixtures(ids);
+    highlightFixtures(ids);
     if (m_overviewView != NULL)
         m_overviewView->setHighlight(ids);
 }
@@ -4158,6 +4163,9 @@ void Monitor::showStageOverview()
             ContextMenus::RigPlace rig;
             rig.parent = ovDlg;
             rig.editable = false;
+            rig.selectFixtures = [this](const QList<quint32> &ids) {    // Select ▸
+                m_doc->programmer()->setProgrammerSelection(ids, ProgrammerController::PickedInRigView);
+            };
             rig.properties = [this](const QList<quint32> &ids) {
                 if (ids.size() == 1)
                     editFixtureProperties(ids.first());
@@ -13723,7 +13731,7 @@ void Monitor::slotViewClicked()
 
     hideFixtureItemEditor();
 
-    const QList<quint32> ids = m_graphicsView->pickAfterClick(m_doc->programmerSelection());
+    const QList<quint32> ids = m_graphicsView->pickAfterClick(m_doc->programmer()->markedSelection());
     pickFixtures(ids);
     offerSelectionHint(ids);
 }

@@ -547,6 +547,15 @@ ProgrammerController::PickPlace ProgrammerController::pickPlace() const
     return m_pickPlace;
 }
 
+QList<quint32> ProgrammerController::markedSelection() const
+{
+    const bool designing = m_doc->mode() == Doc::Design;
+    QMutexLocker locker(&m_stateMutex);
+    const bool marked = designing ? m_pickPlace == PickedOnPlot || m_pickPlace == PickedInRigView
+                                  : m_pickPlace != PickedInTree;
+    return marked ? m_programmerSelection : QList<quint32>();
+}
+
 void ProgrammerController::setProgrammerSelection(const QList<quint32>& fixtureIds, PickPlace place)
 {
     QList<quint32> deduped;

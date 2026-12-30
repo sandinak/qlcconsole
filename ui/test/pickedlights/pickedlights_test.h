@@ -64,6 +64,8 @@ private slots:
     void notAHitsKeyThere();
     void onAGreyRow();
     void fromTheViewsThemselves();
+    void aLayerGoneToMarksNothing();
+    void aPickTheWorkbenchWidensStaysMarked();
     void inTheTerminal();
     void withTheWorkbenchHere();
     void notInOperate();

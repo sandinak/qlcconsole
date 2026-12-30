@@ -88,6 +88,7 @@ private slots:
     /** White in Design, whoever picked it; orange in Operate, as before. */
     void thePlotMarksAPickInDesignOnly();
     /** Esc on the plot: its own selection and the lights picked elsewhere. */
+    void onlyAPickInAViewIsMarked();
     void escLetsGoOfEveryPick();
     /** ProgrammerController::pickPlace(). */
     void whereAPickWasMade();

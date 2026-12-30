@@ -44,6 +44,7 @@
 #include "selectionmenu.h"
 #include "showtreeview.h"
 #include "showtreecontroller.h"
+#include "programmercontroller.h"
 #include "monitor/monitor.h"
 #include "lookeditor.h"
 #include "effectdesigner.h"
@@ -252,7 +253,11 @@ bool ShowTreeView::dockWorkbench()
             r.kind = ProgrammingOutline::CueLayerRow;
             r.id = quint32(layer);
             r.scene = 0xFFFFFFFF;
+            ProgrammerController *pc = m_doc->programmer();
+            const ProgrammerController::PickPlace place = pc->pickPlace();
             b->selectRow(r);
+            // All of that layer's lights now, and picked where the one was.
+            pc->setProgrammerSelection(pc->programmerSelection(), place);
         });
     return true;
 }

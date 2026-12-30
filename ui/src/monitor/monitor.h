@@ -150,6 +150,12 @@ public:
     /** Mark the given fixtures as picked in the 2D graphics view.
      *  Passing an empty list clears all highlights. */
     void highlightFixtures(const QList<quint32> &ids);
+private:
+    /** highlightFixtures() of what the programmer has marked now. */
+    void followPicks();
+    /** The marks are those, not lights shown for another reason. */
+    bool m_marksFollow = true;
+public:
     /** Fixtures picked on the plot or in a Studio view (Q201): they become
      *  the programmer selection (everything follows it) and
      *  fixturesSelected() tells the Show Tree's Workbench. @a inRigView: in

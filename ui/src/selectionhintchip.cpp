@@ -24,6 +24,7 @@
 #include <QLabel>
 
 #include "selectionhintchip.h"
+#include "programmercontroller.h"
 #include "doc.h"
 
 SelectionHintChip::SelectionHintChip(Doc *doc, QWidget *host)
@@ -111,7 +112,9 @@ bool SelectionHintChip::accept()
     m_offering = false;         // the change below is ours, not another pick
     hide();
     emit offerChanged();
-    m_doc->setProgrammerSelection(result);
+    // Picked where the rest of them were.
+    ProgrammerController *pc = m_doc->programmer();
+    pc->setProgrammerSelection(result, pc->pickPlace());
     return true;
 }
 

@@ -499,15 +499,17 @@ reads it.
   a VC button or the command line: that is the selection, and the Workbench
   shows those fixtures' channels whichever tab is in front. The status bar
   names it.
-- **What is picked shows on the plot and in the Rig Overview**, the same in
-  both while you design: a **white outline** round each light and its group's
+- **Lights you pick on the plot or in the Rig Overview are outlined**, the same
+  in both while you design: a **white outline** round each light and its group's
   name once, **T-Spots · 8**. Where the group stands apart, each part says how
   much of it is there (**AT-W-ALL · 3 of 6**). A few loose lights are named
   one by one; a mixed pick has one name for all of it (**USTs + 2 lights**,
   or **40 lights**). On the plot, a blue count that hides picked lights has a
   white ring and says how many of its lights they are, **3/4**. The outline is
   only on the screen: it never changes the light, and there is none in
-  Operate.
+  Operate. What the Show Tree, the command line, a list or a board selects has
+  no outline, so nothing is drawn over the look you are making, and a
+  **⌘**-click in the view starts a pick of its own.
 - **Whole groups are named as groups.** Pick every fixture of Front Wash
   and the selection *is* Front Wash: the status bar says **Front Wash (6)**,
   not "6 fixtures". Both towers: **SL Tower + SR Tower (12)** (a group that

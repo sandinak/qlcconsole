@@ -151,10 +151,10 @@ StructureStudioView::StructureStudioView(Doc *doc, Kind kind, quint32 id, QWidge
         if (!m_writingSelection)
             followProgrammerSelection();
     });
-    // The whole rig opens on what is selected now.
+    // The whole rig opens on what is marked now.
     if (m_kind == StageKind)
     {
-        const QList<quint32> sel = m_doc->programmerSelection();
+        const QList<quint32> sel = m_doc->programmer()->markedSelection();
         m_highlight = QSet<quint32>(sel.begin(), sel.end());
     }
     // Q350: a curtain held while editing, or let go: drawn again.
@@ -224,6 +224,12 @@ StructureStudioView::StructureStudioView(Doc *doc, Kind kind, quint32 id, QWidge
     auto rigEdited = [this]() { m_liveDirty = true; };
     connect(m_doc, &Doc::modified, this, rigEdited);
     connect(m_doc, &Doc::modeChanged, this, rigEdited);
+    // Design marks fewer than Operate (markedSelection()).
+    if (m_kind == StageKind)
+        connect(m_doc, &Doc::modeChanged, this, [this]() {
+            if (m_highlightFollows)
+                followProgrammerSelection();
+        });
     if (MonitorProperties *props = m_doc->monitorProperties())
     {
         connect(props, &MonitorProperties::rigPropsChanged, this, rigEdited);
@@ -281,9 +287,13 @@ void StructureStudioView::reload()
 
 void StructureStudioView::followProgrammerSelection()
 {
-    QList<quint32> sel = m_doc->programmerSelection();
+    const ProgrammerController *pc = m_doc->programmer();
+    QList<quint32> sel = pc->markedSelection();
     if (m_kind != StageKind)
     {
+        // It names and tints what is selected, wherever: but for the tree's.
+        if (pc->pickPlace() != ProgrammerController::PickedInTree)
+            sel = pc->programmerSelection();
         // A structure's editor rings only what is mounted on it.
         const QList<quint32> mounted = mountedFixtures();
         const QSet<quint32> here(mounted.begin(), mounted.end());
@@ -291,10 +301,12 @@ void StructureStudioView::followProgrammerSelection()
                                  [&here](quint32 fid) { return !here.contains(fid); }), sel.end());
     }
     setHighlight(sel);
+    m_highlightFollows = true;
 }
 
 void StructureStudioView::setHighlight(const QList<quint32> &ids)
 {
+    m_highlightFollows = false;
     m_highlight = QSet<quint32>(ids.begin(), ids.end());
     m_pickNamesStale = true;
     update();
@@ -13127,7 +13139,7 @@ void StructureStudioView::mouseMoveEvent(QMouseEvent *e)
 void StructureStudioView::keyPressEvent(QKeyEvent *ev)
 {
     ProgrammerController *pc = m_doc->programmer();
-    if (m_kind == StageKind && pc != nullptr && !operating() && !pc->programmerSelection().isEmpty()
+    if (m_kind == StageKind && pc != nullptr && !operating() && !pc->markedSelection().isEmpty()
         && (pc->focusSession() == nullptr || !pc->focusSession()->isActive()))
     {
         if (ev->key() == Qt::Key_Escape && ev->modifiers() == Qt::NoModifier)
