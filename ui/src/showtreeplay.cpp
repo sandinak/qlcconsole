@@ -678,19 +678,35 @@ void ShowTreeView::sayTryEnded()
     const QString on = std::exchange(m_triedOn, QString());
     if (on.isEmpty() || m_tryEndSaid)
         return;
-    // Once what ended it has had its say: a line's own answer stays in front.
-    const QString before = m_commandMsg->text();
-    QTimer::singleShot(0, this, [this, on, before]() {
-        if (m_st.isNull() || m_st->isTrying() || m_commander->isAsking())
-            return;
+    m_tryEndedOn = on;
+    m_tryEndedOver = m_commandMsg->text();
+    QTimer::singleShot(0, this, &ShowTreeView::sayLetGo);
+}
+
+void ShowTreeView::sayLetGo()
+{
+    // Last in the row: after a line's own answer, and what sayEdit() has of the change.
+    if (m_sayPending)
+    {
+        QTimer::singleShot(0, this, &ShowTreeView::sayLetGo);
+        return;
+    }
+    const QString on = std::exchange(m_tryEndedOn, QString());
+    if (on.isEmpty() || m_st.isNull() || m_st->isTrying() || isCommandRowTaken())
+        return;
+    const QString words = tr("Let go of the try on %1.").arg(on), now = m_commandMsg->text();
+    if (now.isEmpty() || now == m_tryEndedOver)
+    {
         ShowTreeCommand::Result r;
         r.ok = true;
-        r.message = tr("Let go of the try on %1.").arg(on);
-        const QString now = m_commandMsg->text();
-        if (!now.isEmpty() && now != before)
-            r.message = now + QStringLiteral(" · ") + r.message;
+        r.message = words;
         showResult(r);
-    });
+        return;
+    }
+    const QString both = QStringLiteral("%1 · %2").arg(now, words);
+    if (now == m_typedText)
+        m_typedText = both;         // it goes when that does
+    m_commandMsg->setText(both);
 }
 
 bool ShowTreeView::letGoOfTry()
