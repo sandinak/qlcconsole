@@ -410,6 +410,8 @@ void ShowTreeView::setPreviewScreensOnly(bool on)
         m_previewStopped = false;   // back on stage: what is in edit plays
     else if (currentCueId() != invalidId())
         m_st->markEdited(currentCueId());
+    if (Workbench *bench = dockedWorkbench())
+        bench->previewWhereChanged();       // it plays the cue while it is docked
     syncPreview();
     updatePageRig();
 }

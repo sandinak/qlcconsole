@@ -2253,6 +2253,47 @@ void MainBar_Test::theShowTreesHintIsNeverFolded()
     QCoreApplication::processEvents();
 }
 
+void MainBar_Test::theProductionPickerStaysBesideALongMessage()
+{
+    if (!textHasRealWidths())
+        QSKIP("the minimal platform has no real font metrics");
+    showTab(QStringLiteral("Show Tree"));
+    ShowTreeController *st = m_app->doc()->showTree();
+    const QSize was = m_app->size();
+    st->addProduction("Dance Hysteria");
+    st->addProduction("School Assembly");
+    QWidget *tools = m_app->m_mainBar->hostedTools();
+    QVERIFY(tools != nullptr);
+    QLabel *hint = tools->findChild<QLabel *>(QStringLiteral("stDropHint"));
+    QComboBox *picker = tools->findChild<QComboBox *>(QStringLiteral("stProduction"));
+    QVERIFY(hint != nullptr && picker != nullptr);
+    for (int width : { 1440, 1280 })
+    {
+        m_app->resize(qMax(m_app->minimumSizeHint().width(), width), was.height());
+        for (const QString &text : { QString(), QStringLiteral("Changed the colour of Towers in 1.0.4 Solo, "
+                                                               "and 1.0.5, 1.0.6 and 1.0.7 track it") })
+        {
+            hint->setText(text);
+            QCoreApplication::processEvents();
+            const QString at = QString("%1 px, \"%2\"").arg(width).arg(text);
+            if (qEnvironmentVariableIsSet("QLC_SHOT_DIR") && !text.isEmpty())
+                m_app->grab().save(QString("%1/production-picker-%2.png").arg(qEnvironmentVariable("QLC_SHOT_DIR")).arg(width));
+            QVERIFY2(picker->isVisible(), qPrintable(at));
+            const QRect r(picker->mapTo(m_app, QPoint(0, 0)), picker->size());
+            QVERIFY2(m_app->rect().contains(r), qPrintable(at));
+            QVERIFY2(!text.size() || !QRect(hint->mapTo(m_app, QPoint(0, 0)), hint->size()).intersects(r),
+                     qPrintable(at));
+            // Wide enough to read which one.
+            QVERIFY2(picker->width() >= picker->fontMetrics().horizontalAdvance("Dance Hy"), qPrintable(at));
+        }
+    }
+    hint->clear();
+    while (st->canUndo())
+        st->undo();
+    m_app->resize(was);
+    QCoreApplication::processEvents();
+}
+
 /* In Operate the console's Design tools leave the bar and its search stays;
    its place in the bar and at home is as in Design. */
 void MainBar_Test::operateModeLeavesTheConsolesSearch()

@@ -560,6 +560,12 @@ namespace ShowTree
         /** Crew calls (docs/design/CREW_CALLS.md): at most one per station,
          *  in the order given. This use's, like its number. Not on hits. */
         QList<CrewCall> calls;
+        /** The empty cue + Section starts a new song with, not used yet: the
+         *  first cue added to the song is this one
+         *  (ShowTreeController::emptySongCue()), so no song opens on a GO
+         *  that changes nothing. Saved as NewSong="1", which an older build
+         *  ignores. */
+        bool newSong = false;
 
         const Look *look(const QString &key) const;
         void setLook(const Look &look);

@@ -2222,17 +2222,23 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     m_importAction = bar->actions().last();     // a bar's widget is shown and hidden by its action
     connect(m_import, &QToolButton::clicked, this, [this]() { openUpgrade(); });
     // P5: the current production -- what GO, the footer, VC and show
-    // control play.
-    bar->addSeparator();
-    m_productionLabelAction = bar->addWidget(new QLabel(tr("Production:"), this));
-    m_production = new QComboBox(this);
+    // control play. Beside the bar, as MIB is: which show GO plays stays in
+    // sight whatever a hint says (it was the first to fold into »).
+    m_productionBox = new QWidget(header);
+    m_productionBox->setObjectName("stProductionBox");
+    QHBoxLayout *productionRow = new QHBoxLayout(m_productionBox);
+    productionRow->setContentsMargins(6, 0, 0, 0);
+    productionRow->setSpacing(4);
+    productionRow->addWidget(new QLabel(tr("Production:"), m_productionBox));
+    m_production = new QComboBox(m_productionBox);
     m_production->setObjectName("stProduction");
     m_production->setToolTip(tr("The current production: what the footer GO (⌘↩), show control (QLab, OSC, "
                                 "MSC) and a Cue Runner following \"the current production\" play. Its main "
                                 "list becomes the show's main cue list; its timecode source is followed. "
                                 "A list already running keeps running."));
     m_production->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    m_productionAction = bar->addWidget(m_production);
+    m_production->setMinimumContentsLength(8);      // what it keeps on a narrow window
+    productionRow->addWidget(m_production);
     connect(m_production, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
         m_st->setCurrentProduction(m_production->itemData(index).toUInt());
     });
@@ -2263,6 +2269,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     m_previewPlayAction = bar->addWidget(m_previewPlay);
     m_previewPlayAction->setVisible(false);
     headerRow->addWidget(bar, 1);
+    headerRow->addWidget(m_productionBox);
     // Auto move-in-black: the show's one setting (Programming's Move in
     // black menu and Settings show it too). Beside the bar, not in it, so a
     // narrow window never folds it into » -- in the top bar it sits by the
@@ -4640,6 +4647,7 @@ void ShowTreeView::slotTreeChanged()
     buildTree();
     updateInspector();
     updateButtons();
+    updatePageRig();            // the page's top line has the cue's name, number and times too
     updateProductionSwitcher();
     updateBridgeBanner();
     // "In this cue list" counts what the list uses.
@@ -5926,13 +5934,8 @@ void ShowTreeView::selectPlace(const ShowTreeCommand::Context &context)
         selectCues(context.cues);
     if (context.cue != invalidId() && (context.cues.count() > 1 || selectNode(context.cue)))
         return;
-    if (QTreeWidgetItem *song = context.section.isEmpty() ? nullptr : songItem(context.list, context.section))
-    {
-        for (QTreeWidgetItem *p = song->parent(); p != nullptr; p = p->parent())
-            p->setExpanded(true);
-        m_tree->setCurrentItem(song, 0, kSelectOnly);
+    if (selectSong(context.list, context.section))
         return;
-    }
     if (context.list != invalidId() && selectNode(context.list))
         return;
     if (context.production != invalidId() && selectNode(context.production))
@@ -5950,6 +5953,17 @@ QTreeWidgetItem *ShowTreeView::songItem(quint32 list, const QString &song) const
             && (*it)->data(0, SectionRole).toString() == song)
             return *it;
     return nullptr;
+}
+
+bool ShowTreeView::selectSong(quint32 list, const QString &song)
+{
+    QTreeWidgetItem *item = song.isEmpty() ? nullptr : songItem(list, song);
+    if (item == nullptr)
+        return false;
+    for (QTreeWidgetItem *p = item->parent(); p != nullptr; p = p->parent())
+        p->setExpanded(true);
+    m_tree->setCurrentItem(item, 0, kSelectOnly);
+    return true;
 }
 
 void ShowTreeView::foldPlace(const ShowTreeCommand::Result &r)
@@ -6444,9 +6458,11 @@ void ShowTreeView::updateButtons()
     const bool looks = selectionInLooks();
     m_newCue->setText(looks ? tr("+ Hit") : tr("+ Cue"));
     m_newCue->setToolTip(looks ? tr("A new hit after the selected one, in its folder (%1)").arg(newCueKey())
+                               : kind == SectionNode ? tr("A new cue at the end of this song, numbered for you (%1)").arg(newCueKey())
                                : tr("A new cue after the selected one, numbered for you (never renumbers) (%1)").arg(newCueKey()));
     m_newCue->setEnabled(kind == ListNode || kind == CueNode || kind == LayerNode
-                         || kind == TrackedLayerNode || kind == MoveNode || kind == LookFolderNode || kind == HitsNode);
+                         || kind == TrackedLayerNode || kind == MoveNode || kind == LookFolderNode || kind == HitsNode
+                         || kind == SectionNode);
     m_addLayer->setEnabled(currentCueId() != invalidId());
     m_newHit->setEnabled(!m_st->productions().isEmpty());
     m_newSubCue->setEnabled(currentCueId() != invalidId() && !looks);
@@ -6926,10 +6942,7 @@ void ShowTreeView::updateProductionSwitcher()
 {
     // One production (Q75): nothing to switch between.
     const bool show = m_st->productions().count() > 1;
-    if (m_productionAction != nullptr)
-        m_productionAction->setVisible(show);
-    if (m_productionLabelAction != nullptr)
-        m_productionLabelAction->setVisible(show);
+    m_productionBox->setVisible(show);
     QSignalBlocker block(m_production);
     m_production->clear();
     m_production->addItem(tr("None (the main cue list)"), invalidId());
@@ -10997,13 +11010,23 @@ void ShowTreeView::slotNewCue()
     }
     if (listId == invalidId())
         return;
+    const quint32 empty = m_st->emptySongCue(listId, after);
     const quint32 id = m_st->addCue(listId, after, QString());
     if (id != invalidId())
     {
         selectNode(id);
         showCueTab(CueEditTab);      // the name is on Edit, whichever tab was last
         m_cueName->setFocus();
+        if (id == empty)
+            sayFirstOfSong(id);
     }
+}
+
+void ShowTreeView::sayFirstOfSong(quint32 cueId)
+{
+    if (const CueList *l = m_st->listOfCue(cueId))
+        m_hint->setText(tr("Cue %1 is the song's first: the empty one it came with. + Cue again adds the next")
+                            .arg(m_st->cueNumber(*l, l->indexOf(cueId))));
 }
 
 void ShowTreeView::slotAddLayer()
@@ -11432,8 +11455,83 @@ bool ShowTreeView::deleteSelected()
     return ok;
 }
 
+bool ShowTreeView::deleteSongs()
+{
+    QList<QTreeWidgetItem *> rows = m_tree->selectedItems();
+    if (rows.isEmpty() && m_tree->currentItem() != nullptr)
+        rows << m_tree->currentItem();
+    QList<Section> songs;
+    QSet<quint32> lists;
+    QStringList ids;
+    for (const QTreeWidgetItem *row : std::as_const(rows))
+        if (row->data(0, KindRole).toInt() == SectionNode)
+        {
+            const quint32 listId = row->data(0, IdRole).toUInt();
+            const QString id = row->data(0, SectionRole).toString();
+            for (const Section &s : m_st->sections(listId))
+                if (sectionRole(s) == id && !ids.contains(id))
+                {
+                    lists << listId;
+                    songs << s;
+                    ids << id;
+                }
+        }
+    if (songs.isEmpty())
+        return false;
+    // Rows under a song selected go with it; any other would be left out.
+    bool other = lists.count() > 1;
+    for (const QTreeWidgetItem *row : std::as_const(rows))
+    {
+        bool under = false;
+        for (const QTreeWidgetItem *up = row; up != nullptr && !under; up = up->parent())
+            under = up->data(0, KindRole).toInt() == SectionNode && rows.contains(const_cast<QTreeWidgetItem *>(up));
+        other = other || !under;
+    }
+    if (other)
+    {
+        m_hint->setText(tr("Nothing deleted: select only songs of one cue list, or only cues and layers"));
+        return true;
+    }
+
+    const quint32 listId = *lists.constBegin();
+    QString details;
+    const QString question = m_commander->songsQuestion(listId, songs, &details);
+    details = QStringLiteral("%1 %2").arg(details, tr("Undo brings it back.")).trimmed();
+    if (!confirm(songs.count() == 1 ? tr("Delete Song") : tr("Delete Songs"), question, details, tr("Delete")))
+        return true;
+
+    // Then the next song's row, else the one before, as after a cue.
+    QString next, before;
+    bool past = false;
+    for (const Section &s : m_st->sections(listId))
+    {
+        const bool goes = ids.contains(sectionRole(s));
+        past = past || goes;
+        if (!goes && past && next.isEmpty())
+            next = sectionRole(s);
+        else if (!goes && !past)
+            before = sectionRole(s);
+    }
+    const bool several = songs.count() > 1;
+    if (several)
+        m_st->beginBatch(tr("Delete %1 songs").arg(songs.count()));
+    bool ok = true;
+    for (const Section &s : std::as_const(songs))
+        ok = m_st->removeSong(listId, s) && ok;
+    if (several)
+        m_st->endBatch(ok);
+    if (!ok)
+        return true;
+    if (!selectSong(listId, next.isEmpty() ? before : next))
+        selectNode(listId);
+    emit deletedByHand();
+    return true;
+}
+
 void ShowTreeView::slotDelete()
 {
+    if (deleteSongs())
+        return;
     if (m_tree->selectedItems().count() > 1)
     {
         bool lists = false;
@@ -14177,6 +14275,9 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         Section song;
         if (currentSection(&song))
             renumberSongItem(menu, id, song);
+        listClipboardItems(menu, QStringLiteral("Song"));
+        menu.add(ContextMenu::Remove, tr("Delete Song…"), [this]() { slotDelete(); }, QStringLiteral("stDeleteSong"));
+        return;
     }
     menu.add(ContextMenu::Remove, tr("Delete"), [this]() { slotDelete(); });
 }
@@ -14207,7 +14308,8 @@ void ShowTreeView::listClipboardItems(ContextMenu &menu, const QString &what)
     QAction *paste = menu.add(ContextMenu::Edit, tr("Paste"), [this]() { pasteClipboard(); },
                               QStringLiteral("stPaste") + what);
     paste->setShortcut(QKeySequence::Paste);
-    paste->setEnabled(m_commander->clipboard.list != invalidId() || m_commander->clipboard.production != invalidId());
+    paste->setEnabled(m_commander->clipboard.list != invalidId() || m_commander->clipboard.production != invalidId()
+                      || !m_commander->clipboard.songs.isEmpty());
     menu.add(ContextMenu::Edit, tr("Duplicate"), [this]() { duplicateSelection(); },
              QStringLiteral("stDuplicate") + what)
         ->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
@@ -17563,8 +17665,31 @@ bool ShowTreeView::copyListOrProduction()
         clip.production = id;
         m_hint->setText(tr("Copied production “%1”: ⌘V pastes a copy beside it").arg(p->name));
     }
+    else if (currentKind() == SectionNode && !selectionInLooks())
+    {
+        QStringList names;
+        for (QTreeWidgetItemIterator it(m_tree, QTreeWidgetItemIterator::Selected); *it; ++it)
+            if ((*it)->data(0, KindRole).toInt() == SectionNode)
+            {
+                clip.songs << qMakePair((*it)->data(0, IdRole).toUInt(), (*it)->data(0, SectionRole).toString());
+                names << (*it)->text(0);
+            }
+        if (clip.songs.isEmpty())
+            return false;
+        m_hint->setText(names.count() == 1
+                            ? tr("Copied the song “%1”: ⌘V pastes it as a new last song of the selected cue list")
+                                  .arg(names.first())
+                            : tr("Copied %1 songs: ⌘V pastes them as new last songs of the selected cue list")
+                                  .arg(names.count()));
+    }
     else
+    {
+        // Said, or the next ⌘V would paste something older unannounced.
+        const QString what = tr("Not copied: select cues, layers, a song, a cue list or a production.");
+        m_hint->setText(m_commander->clipboard.isEmpty() ? what
+                            : what + QLatin1Char(' ') + tr("⌘V still pastes what was copied before."));
         return false;
+    }
     m_commander->clipboard = clip;
     return true;
 }
@@ -17601,7 +17726,33 @@ bool ShowTreeView::pasteListOrProduction(const ShowTreeCommand::Clipboard &clip)
         m_hint->setText(tr("Pasted cue list “%1”").arg(m_st->cueList(made)->name));
         return true;
     }
+    if (!clip.songs.isEmpty())
+        return pasteSongs(clip);
     return false;
+}
+
+bool ShowTreeView::pasteSongs(const ShowTreeCommand::Clipboard &clip)
+{
+    // Into the cue list selected (or the one the selected row is in); from a
+    // production's row its main list.
+    quint32 into = currentListId();
+    if (const CueList *l = m_st->cueList(into))
+        if (l->isSubCues())
+            if (const CueList *of = m_st->listOfCue(l->subOf))
+                into = of->id;
+    if (into == invalidId() || m_st->isLooks(into))
+        into = currentKind() == ProductionNode ? m_st->mainList(currentId()) : invalidId();
+    if (into == invalidId())
+    {
+        m_hint->setText(tr("Select the cue list the song goes in, or a cue in it."));
+        return false;
+    }
+    QString said;
+    const QStringList made = m_commander->pasteSongs(clip.songs, into, &said);
+    if (!made.isEmpty())
+        selectSong(into, made.last());
+    m_hint->setText(said);
+    return !made.isEmpty();
 }
 
 bool ShowTreeView::cutSelection()
@@ -17629,7 +17780,7 @@ bool ShowTreeView::pasteClipboard()
 {
     const ShowTreeCommand::Clipboard clip = m_commander->clipboard;
     const quint32 cueId = currentCueId();
-    if (clip.list != invalidId() || clip.production != invalidId())
+    if (clip.list != invalidId() || clip.production != invalidId() || !clip.songs.isEmpty())
         return pasteListOrProduction(clip);
     if (clip.isEmpty() || cueId == invalidId())
         return false;

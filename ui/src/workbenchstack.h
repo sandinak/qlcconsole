@@ -191,6 +191,9 @@ public:
     virtual bool playsItself() const { return false; }
     virtual void startOwnPreview() {}
     virtual void stopOwnPreview() {}
+    /** Off the stage, on the screens: the rig views show what is loaded
+     *  (the Show Tree's Screens only). Nothing it plays starts. */
+    virtual void showOnScreens() {}
     /** Replay its own preview, or only the layer selected (@a layerOnly,
      *  or Solo); false, with @a why, when nothing would. */
     virtual bool replayOwnPreview(bool layerOnly, QString *why)

@@ -2336,8 +2336,10 @@ JobShow jobShow(Doc *doc)
     s.list = st->addCueList(prod, QStringLiteral("Main"));
     st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration);
     s.cues << st->addSection(s.list, QStringLiteral("Opener"));    // 0.0.1
+    st->renameNode(s.cues.last(), QStringLiteral("House"));
     s.cues << st->addCue(s.list, 0, QStringLiteral("Walk-in"));    // 0.0.2
     s.cues << st->addSection(s.list, QStringLiteral("Song"));      // 1.0.1
+    st->renameNode(s.cues.last(), QStringLiteral("Intro"));
     s.cues << st->addCue(s.list, 2, QStringLiteral("Verse"));      // 1.0.2
     s.cues << st->addSection(s.list, QStringLiteral("Encore"));    // 2.0.1
     doc->controlMap()->setRunTabList(s.list);

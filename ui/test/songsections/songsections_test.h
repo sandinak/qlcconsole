@@ -40,12 +40,24 @@ private slots:
     void theListPageSuggestsAScheme();
     void plusSectionSetsTheSchemeInOneStep();
     void mergeThenRunShowsEverySection();
+    /** 0.7 review 2026-12-29: on a song's row ⌘C and ⌘D did nothing, so ⌘V
+     *  pasted what was copied before; + Cue was grey. */
+    void aSongsRowCopiesPastesAndDuplicates();
+    void plusCueOnASongsRow();
+    /** The owner's pick K, 2026-12-30. */
+    void plusCueStartsANewSongWithItsEmptyCue();
+    /** The owner's pick C, 2026-12-30: Delete on a song did nothing. */
+    void deleteOnASongAsksAndIsOneStep();
+    void deleteTakesSeveralSongsOrNone();
     void runningOrderReordersTheRun();
     void timecodeAnchorsOnThePages();
 
 private:
     /** A production of two lists, a song each: {pre, song, cue ids...}. */
     QList<quint32> twoSongs();
+    /** One list of songs Opener (1.0.1, 1.0.2), Ballad (2.0.1) and Finale
+     *  (3.0.1 to 3.0.3) after a preset 0.0.1. The list. */
+    quint32 songList();
     Doc *m_doc = nullptr;
     QList<quint32> m_fixtures;
     quint32 m_production = 0;

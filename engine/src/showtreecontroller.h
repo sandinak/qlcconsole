@@ -520,7 +520,8 @@ public:
      *  (its layers' own reusables stay shared). One undo step. Duplicate and
      *  Paste both. */
     quint32 duplicateReusableCue(quint32 reusableId);
-    /** A new cue after @a afterIndex (-1: at the top), numbered per D23. */
+    /** A new cue after @a afterIndex (-1: at the top), numbered per D23.
+     *  After a new song's empty first cue, that one (emptySongCue()). */
     quint32 addCue(quint32 listId, int afterIndex, const QString &name);
     bool removeCue(quint32 cueId);
     /** Cue @a cueId to @a toIndex: moveCues() onto the cue there (after it
@@ -585,6 +586,9 @@ public:
     bool renumberSong(quint32 listId, const ShowTree::Section &song, int start = 1, int step = 1,
                       bool wholePoints = true, QString *why = nullptr);
 private:
+    /** addCue() and addCueNumbered() in a new song: its empty first cue
+     *  @a cueId is the new one, numbered @a number (empty: as it is). */
+    quint32 useEmptySongCue(quint32 listId, quint32 cueId, const QString &number, const QString &name);
     /** Run @a op (a move or renumber in cue @a cueId's list) keeping what
      *  show control has LOADed on the list's chaser on the same cue. */
     bool keepingStandby(quint32 cueId, const std::function<bool()> &op);
@@ -612,6 +616,19 @@ public:
      *  section begins at cue @a atCue (invalid: at a new cue at the end).
      *  The section's first cue (invalid: none made). One undo step. */
     quint32 addSection(quint32 listId, const QString &name, quint32 atCue = 0xFFFFFFFF);
+    /** The empty cue a new song came with (Cue::newSong), when a cue added
+     *  after the cue at @a afterIndex of list @a listId -- or numbered
+     *  @a number -- would be the first one added to that song: that cue is
+     *  it then, and keeps its id. Invalid when the song has another cue, or
+     *  when anything is in this one: a layer, a look, a name, a note, a
+     *  time, a call, a sub-cue, a hit, a place on the script. */
+    quint32 emptySongCue(quint32 listId, int afterIndex) const;
+    quint32 emptySongCue(quint32 listId, const QString &number) const;
+    /** Song @a section of list @a listId goes: its cues with their
+     *  sub-cues, its name and note, its place in the running order. One
+     *  undo step, "Delete song". Hits stay, as with a cue deleted: a song's
+     *  in its cue list, a cue's in the production. */
+    bool removeSong(quint32 listId, const ShowTree::Section &section);
     /** Manual: the section that begins at @a headCue is no longer one (its
      *  cues join the section before). */
     bool removeSection(quint32 listId, quint32 headCue);
@@ -1191,7 +1208,8 @@ public:
     bool moveInclude(quint32 cueId, quint32 includedId, int toIndex);
 
     /** A new cue numbered @a number (D23 is not asked: the number is
-     *  given), put in number order. Invalid when the number is taken. */
+     *  given), put in number order. Invalid when the number is taken. In a
+     *  new song, its empty first cue takes the number (emptySongCue()). */
     quint32 addCueNumbered(quint32 listId, const QString &number, const QString &name);
     /** A copy of cue @a cueId after it (its own layers, looks, mode,
      *  includes and timing; never the base), numbered per D23. Songs off

@@ -19,10 +19,13 @@
 
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <QRegularExpression>
 #include <QBuffer>
 #include <QtTest>
 
 #include "showtreecontroller.h"
+#include "showtreecommand.h"
+#include "crewcalls.h"
 #include "showtreemodel.h"
 #include "fixturegroup.h"
 #include "qlcpalette.h"
@@ -102,6 +105,14 @@ QByteArray productionXml(const Production &p)
     QXmlStreamWriter w(&buffer);
     saveXML(&w, p);
     return xml;
+}
+
+/** ...without the ids of what is baked, which a delete undone makes again. */
+QByteArray showXml(const Production &p)
+{
+    QString xml = QString::fromUtf8(productionXml(p));
+    static const QRegularExpression baked(QStringLiteral(" (Collection|Chaser)=\"\\d+\""));
+    return xml.remove(baked).toUtf8();
 }
 
 Target groupTarget(quint32 g)
@@ -428,8 +439,10 @@ void ShowTreeSections_Test::controllerSectionsAndBlock()
     // + Section: 0.0.1 (setup), then 1.0.1.
     const quint32 setup = st->addSection(list, "Preshow");
     QCOMPARE(st->cue(setup)->number, QString("0.0.1"));
+    QVERIFY(st->renameNode(setup, "Setup"));
     const quint32 song = st->addSection(list, "Everybody Scream");
     QCOMPARE(st->cue(song)->number, QString("1.0.1"));
+    QVERIFY(st->renameNode(song, "Music starts"));
     // + Cue after the preshow's last cue stays in the preshow.
     const quint32 announcer = st->addCue(list, 0, "Announcer");
     QCOMPARE(st->cue(announcer)->number, QString("0.0.2"));
@@ -852,6 +865,7 @@ void ShowTreeSections_Test::usageInASection()
     const quint32 list = st->addCueList(prod, "Show");
     QVERIFY(st->setNumbering(prod, Numbering::ShowPartIteration));
     const quint32 a1 = st->addSection(list, "One");
+    QCOMPARE(st->addCue(list, 0, "One a"), a1);
     const quint32 a2 = st->addCue(list, 0, "One b");
     const quint32 b1 = st->addSection(list, "Two");
     QList<Section> secs = st->sections(list);
@@ -874,6 +888,323 @@ void ShowTreeSections_Test::usageInASection()
     QCOMPARE(all.palettes.value(blue->id()), 1);
     QCOMPARE(all.groups.value(g->id()), 3);
     QVERIFY(st->usageInSection(invalidId(), secs.at(0)).groups.isEmpty());
+}
+
+/* + Section made an empty cue, the first cue added came after it, and the
+   song opened on a GO that changed nothing (0.7 review, the owner's pick K
+   2026-12-30): the first cue added is that one. */
+void ShowTreeSections_Test::theFirstCueAddedToASongIsItsEmptyOne_data()
+{
+    QTest::addColumn<int>("numbering");
+    QTest::newRow("1.0.1") << int(Numbering::ShowPartIteration);
+    QTest::newRow("100") << int(Numbering::Hundreds);
+    QTest::newRow("free numbers") << int(Numbering::Manual);
+}
+
+void ShowTreeSections_Test::theFirstCueAddedToASongIsItsEmptyOne()
+{
+    QFETCH(int, numbering);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show", Numbering(numbering));
+    const quint32 list = st->addCueList(prod, "Show");
+    const quint32 pre = st->addCue(list, -1, "Preset");
+    const quint32 song = st->addSection(list, "Finale");
+    const CueList *l = st->cueList(list);
+    QCOMPARE(l->cues.count(), 2);
+    const QString number = st->cueNumber(*l, 1);
+    const QByteArray made = productionXml(*st->production(prod));
+
+    // Saved so, and read back so.
+    QVERIFY(made.contains("NewSong=\"1\""));
+
+    // + Cue: that one, with its number, one undo step.
+    QCOMPARE(st->emptySongCue(list, 1), song);
+    QCOMPARE(st->addCue(list, 1, "Verse"), song);
+    l = st->cueList(list);
+    QCOMPARE(l->cues.count(), 2);
+    QCOMPARE(st->cueNumber(*l, 1), number);
+    QCOMPARE(l->cues.at(1).name, QString("Verse"));
+    QVERIFY(!productionXml(*st->production(prod)).contains("NewSong"));
+    // The next one is a new cue, though the first is still empty.
+    const quint32 second = st->addCue(list, 1, QString());
+    QVERIFY(second != song && second != invalidId());
+    QCOMPARE(st->cueList(list)->cues.count(), 3);
+    QVERIFY(st->undo());
+    QVERIFY(st->undo());
+    QCOMPARE(productionXml(*st->production(prod)), made);
+
+    // Added with no name, twice: two cues, not one again and again.
+    QCOMPARE(st->addCue(list, 1, QString()), song);
+    QVERIFY(st->addCue(list, 1, QString()) != song);
+    QCOMPARE(st->cueList(list)->cues.count(), 3);
+    QVERIFY(st->undo());
+    QVERIFY(st->undo());
+
+    // After a cue of the song before: there, and the new song's stays.
+    const quint32 before = st->addCue(list, 0, "Go");
+    QVERIFY(before != song && before != pre);
+    QCOMPARE(st->cueList(list)->cues.count(), 3);
+    QCOMPARE(st->emptySongCue(list, 2), song);
+}
+
+/* Anything in it, on it or said of it, and it is a cue of the show: the
+   next one added comes after it. */
+void ShowTreeSections_Test::aFirstCueThatHoldsAnythingStays_data()
+{
+    QTest::addColumn<QString>("what");
+    for (const char *w : { "a layer", "a name", "a note", "a time", "block", "skip", "a crew call", "a sub-cue", "a hit",
+                           "a script line", "needs work", "a colour", "a Timeline action", "a timecode", "blocking",
+                           "another cue" })
+        QTest::newRow(w) << QString(w);
+}
+
+void ShowTreeSections_Test::aFirstCueThatHoldsAnythingStays()
+{
+    QFETCH(QString, what);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show", Numbering::ShowPartIteration);
+    const quint32 list = st->addCueList(prod, "Show");
+    st->addCue(list, -1, "Preset");
+    const quint32 song = st->addSection(list, "Finale");
+    QCOMPARE(st->emptySongCue(list, 1), song);
+    if (what == "a layer")
+        QVERIFY(st->addLayer(song, groupTarget(1)) != invalidId());
+    else if (what == "a name")
+        QVERIFY(st->renameNode(song, "Verse"));
+    else if (what == "block")
+        QVERIFY(st->setCueMode(song, CueMode::Block));
+    else if (what == "skip")
+        QVERIFY(st->setCuesSkipped({ song }, true));
+    else if (what == "a crew call")
+        QVERIFY(st->setCueCall(song, m_doc->crewCalls()->addStation("Fog"), "Fog", "Fog"));
+    else if (what == "a sub-cue")
+        QVERIFY(st->addSubCue(song, "Flash") != invalidId());
+    else if (what == "a hit")
+        QVERIFY(st->addHit(HitScope::Cue, song, "Bump") != invalidId());
+    else if (what == "a script line")
+    {
+        QVERIFY(st->setScriptText(prod, "Verse one", QString()));
+        QVERIFY(st->anchorCue(prod, song, 3, ShowTreeController::ScriptMark::Go));
+    }
+    else if (what == "a colour")
+        QVERIFY(st->setCuesColour({ song }, "#ff0000"));
+    else if (what == "a Timeline action")
+        QVERIFY(st->setCueTimelineAction(song, TimelineAction::Play));
+    else if (what == "a timecode")
+        QVERIFY(st->setCueTimecode(song, 5000));
+    else if (what == "another cue")
+        QVERIFY(st->duplicateCue(song) != invalidId());
+    else
+    {
+        Cue c = *st->cue(song);
+        if (what == "a time")
+            c.fadeIn = 3000;
+        else if (what == "a note")
+            c.note = "Hold for the laugh";
+        else if (what == "needs work")
+            c.needsWork = true;
+        else if (what == "blocking")
+            c.blocking = 0;
+        QVERIFY(st->setCue(c));
+    }
+
+    QCOMPARE(st->emptySongCue(list, 1), invalidId());
+    QCOMPARE(st->emptySongCue(list, QStringLiteral("1.0.7")), invalidId());
+    const int cues = int(st->cueList(list)->cues.count());
+    const quint32 made = st->addCue(list, 1, "Chorus");
+    QVERIFY(made != invalidId() && made != song);
+    QCOMPARE(int(st->cueList(list)->cues.count()), cues + 1);
+    const quint32 numbered = st->addCueNumbered(list, "1.0.9", "Bridge");
+    QVERIFY(numbered != invalidId() && numbered != song);
+    QCOMPARE(st->cueNumber(*st->cueList(list), 1), QString("1.0.1"));
+}
+
+void ShowTreeSections_Test::typedCuesStartANewSong()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show", Numbering::ShowPartIteration);
+    const quint32 list = st->addCueList(prod, "Show");
+    st->addCue(list, -1, "Preset");
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = prod;
+    ctx.list = list;
+    const QString before = QString::fromUtf8(productionXml(*st->production(prod)));
+
+    // song, cue +, cue +: the song starts with the first of them.
+    ShowTreeCommand::Result r = cmd.run("song \"Finale\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    const quint32 song = r.context.cue;
+    r = cmd.run("cue + \"Verse\"", r.context);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(r.context.cue, song);
+    QVERIFY2(r.message.contains("1.0.1") && r.message.contains("first"), qPrintable(r.message));    // it says so
+    r = cmd.run("cue + \"Chorus\"", r.context);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(numbersOf(*st->cueList(list)), QStringList({ "0.0.1", "1.0.1", "1.0.2" }));
+    while (st->canUndo() && QString::fromUtf8(productionXml(*st->production(prod))) != before)
+        st->undo();
+
+    // cue <number>: the number typed, in place of the empty one.
+    r = cmd.run("song \"Finale\"", ctx);
+    const quint32 empty = r.context.cue;
+    const ShowTreeCommand::Context inSong = r.context;
+    r = cmd.run("cue 1.1.1 \"Verse\"", inSong);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(r.context.cue, empty);
+    QCOMPARE(numbersOf(*st->cueList(list)), QStringList({ "0.0.1", "1.1.1" }));
+    QCOMPARE(st->cue(empty)->name, QString("Verse"));
+    QCOMPARE(sectionTitle(st->sections(list).last()), QString::fromUtf8("1 — Finale"));
+    QVERIFY2(r.message.contains("in place of the empty 1.0.1"), qPrintable(r.message));
+    QVERIFY(st->undo());
+    QCOMPARE(numbersOf(*st->cueList(list)), QStringList({ "0.0.1", "1.0.1" }));
+
+    // Its own number: the cue that is there, named.
+    r = cmd.run("cue 1.0.1 \"Verse\"", inSong);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(numbersOf(*st->cueList(list)), QStringList({ "0.0.1", "1.0.1" }));
+    r = cmd.run("cue 1.0.2 \"Chorus\"", r.context);
+    QCOMPARE(numbersOf(*st->cueList(list)), QStringList({ "0.0.1", "1.0.1", "1.0.2" }));
+    QVERIFY(st->undo());
+    QVERIFY(st->undo());
+
+    // Another song's number leaves this one's.
+    r = cmd.run("cue 0.0.2 \"House out\"", inSong);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(numbersOf(*st->cueList(list)), QStringList({ "0.0.1", "0.0.2", "1.0.1" }));
+}
+
+/* Delete on a song did nothing, though its menu offered it (0.7 review, the
+   owner's pick C 2026-12-30). */
+void ShowTreeSections_Test::deletingASongIsOneStep_data()
+{
+    theFirstCueAddedToASongIsItsEmptyOne_data();
+}
+
+void ShowTreeSections_Test::deletingASongIsOneStep()
+{
+    QFETCH(int, numbering);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show", Numbering(numbering));
+    const quint32 list = st->addCueList(prod, "Show");
+    st->addCue(list, -1, "Preset");
+    QHash<QString, quint32> first;
+    for (const QString &name : { QString("Opener"), QString("Ballad"), QString("Finale") })
+    {
+        first[name] = st->addSection(list, name);
+        const int at = int(st->cueList(list)->cues.count()) - 1;
+        st->addCue(list, at, name + " a");
+        st->addCue(list, at, name + " b");
+    }
+    st->addSubCue(first["Ballad"], "Flash");
+    const quint32 finale = first["Finale"];
+    st->setCueCall(finale, m_doc->crewCalls()->addStation("Fog"), "Fog", "Fog");
+    // Tonight's order: Finale first.
+    QList<RunningSong> order = st->runningOrder(prod);
+    order.move(order.count() - 1, 0);
+    QVERIFY(st->setRunningOrder(prod, order));
+    const QByteArray before = showXml(*st->production(prod));
+    Section ballad;
+    QVERIFY(st->sectionOfCue(first["Ballad"], &ballad));
+    QCOMPARE(ballad.last - ballad.first, 1);
+
+    QVERIFY(st->removeSong(list, ballad));
+    QStringList names;
+    for (const Section &s : st->sections(list))
+        if (!s.name.isEmpty())
+            names << s.name;
+    QCOMPARE(names, QStringList({ "Opener", "Finale" }));
+    QCOMPARE(st->cueList(list)->cues.count(), 5);
+    QCOMPARE(st->cue(first["Ballad"]), static_cast<const Cue *>(nullptr));
+    QCOMPARE(st->subCueList(first["Ballad"]), invalidId());
+    QCOMPARE(st->production(prod)->lists.count(), 1);
+    // The rest is as it was: the numbers, the calls, tonight's order.
+    QCOMPARE(st->cue(finale)->calls.count(), 1);
+    QStringList tonight;
+    for (const RunningSong &r : st->runningOrder(prod))
+        tonight << r.id;
+    QCOMPARE(tonight.first(), sectionId(st->sections(list).last()));
+    QVERIFY(!showXml(*st->production(prod)).contains("Ballad"));
+
+    QVERIFY(st->undo());
+    QCOMPARE(showXml(*st->production(prod)), before);
+}
+
+void ShowTreeSections_Test::typedDeleteSongAsksFirst()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show", Numbering::ShowPartIteration);
+    const quint32 list = st->addCueList(prod, "Show");
+    st->addCue(list, -1, "Preset");
+    st->addSection(list, "Opener");
+    st->addCue(list, 1, "One");
+    st->addCue(list, 1, "Two");
+    st->addSection(list, "Finale");
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = prod;
+    ctx.list = list;
+    const QByteArray before = showXml(*st->production(prod));
+
+    // By its number, its name, with its row selected, and with a cue in it.
+    ShowTreeCommand::Context row = ctx, in = ctx;
+    row.section = "1";
+    in.cue = st->cueList(list)->cues.at(2).id;
+    const QList<QPair<QString, ShowTreeCommand::Context>> ways {
+        { "delete song 1", ctx }, { "delete song \"Opener\"", ctx }, { "delete section Opener", ctx },
+        { "delete", row }, { "delete song", row }, { "delete song", in } };
+    for (const QPair<QString, ShowTreeCommand::Context> &way : ways)
+    {
+        ShowTreeCommand::Result r = cmd.run(way.first, way.second);
+        QVERIFY2(!r.ok, qPrintable(way.first));
+        QCOMPARE(r.question, QString::fromUtf8("Delete song 1 “Opener” and its 2 cues?"));
+        QCOMPARE(showXml(*st->production(prod)), before);         // asked, not done
+        r = cmd.run("n", way.second);
+        QCOMPARE(showXml(*st->production(prod)), before);
+        cmd.run(way.first, way.second);
+        r = cmd.run("y", way.second);
+        QVERIFY2(r.ok, qPrintable(r.message));
+        QVERIFY2(r.message.contains(QString::fromUtf8("song 1 “Opener” and its 2 cues")), qPrintable(r.message));
+        QCOMPARE(numbersOf(*st->cueList(list)), QStringList({ "0.0.1", "2.0.1" }));
+        QCOMPARE(r.context.section, QString("2"));                      // the next song's row
+        QCOMPARE(r.context.cue, invalidId());
+        QVERIFY(st->undo());
+        QCOMPARE(showXml(*st->production(prod)), before);
+    }
+
+    // anyway: no question. No such song: said.
+    ShowTreeCommand::Result r = cmd.run("delete song 1 anyway", ctx);
+    QVERIFY2(r.ok && r.question.isEmpty(), qPrintable(r.message));
+    QCOMPARE(numbersOf(*st->cueList(list)), QStringList({ "0.0.1", "2.0.1" }));
+    r = cmd.run("delete song 9", ctx);
+    QVERIFY(!r.ok && r.question.isEmpty());
+    QVERIFY2(r.message.contains("no song 9"), qPrintable(r.message));
+    // `delete` with a cue selected is still that cue, without a question.
+    QVERIFY(st->undo());
+    r = cmd.run("delete", in);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(numbersOf(*st->cueList(list)), QStringList({ "0.0.1", "1.0.1", "2.0.1" }));
+}
+
+void ShowTreeSections_Test::whatGoesAndStaysWithASongIsSaid()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show", Numbering::ShowPartIteration);
+    const quint32 list = st->addCueList(prod, "Show");
+    st->addSection(list, QString());
+    const quint32 one = st->addCue(list, 0, "One");
+    st->addSubCue(one, "Flash");
+    st->addSubCue(one, "Down");
+    const quint32 hit = st->addHit(HitScope::Cue, one, "Bump");
+    ShowTreeCommand cmd(m_doc, st);
+    QString more;
+    const QList<Section> songs = st->sections(list);
+    QCOMPARE(cmd.songsQuestion(list, songs, &more), QString("Delete song 0 and its 1 cue?"));
+    QVERIFY2(more.contains("2 sub-cues go too") && more.contains("Its hit stays"), qPrintable(more));
+    // As it said.
+    QVERIFY(st->removeSong(list, songs.first()));
+    QVERIFY(st->cue(hit) != nullptr);
+    QVERIFY(st->cueList(list) != nullptr && st->cueList(list)->cues.isEmpty());
 }
 
 QTEST_GUILESS_MAIN(ShowTreeSections_Test)

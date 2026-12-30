@@ -87,8 +87,10 @@ void CallingScript_Test::init()
     m_list = st->addCueList(m_prod, "Main");
     QVERIFY(st->setNumbering(m_prod, Numbering::ShowPartIteration));
     m_cues[0] = st->addSection(m_list, "Preshow");              // 0.0.1
+    st->renameNode(m_cues[0], "House");
     m_cues[1] = st->addCue(m_list, 0, "Walk-in");               // 0.0.2
     m_cues[2] = st->addSection(m_list, "Everybody Scream");     // 1.0.1
+    st->renameNode(m_cues[2], "Big hit");
     m_cues[3] = st->addCue(m_list, 2, "Hold");                  // 1.0.2
     const char *names[4] = { "House", "Walk-in", "Big hit", "Hold" };
     for (int i = 0; i < 4; ++i)

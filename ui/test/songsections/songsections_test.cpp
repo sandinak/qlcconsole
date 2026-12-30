@@ -24,10 +24,14 @@
 #include <QComboBox>
 #include <QCheckBox>
 #include <QLineEdit>
+#include <QToolButton>
 #include <QLabel>
+#include <QMenu>
 #include <QtTest>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QTimer>
+#include <QMessageBox>
 
 #include "showtreecontroller.h"
 #include "functionparent.h"
@@ -123,6 +127,24 @@ QList<quint32> ShowTreeSectionsUi_Test::twoSongs()
         st->setTargetLook(c, groupTarget(g->id()), st->lookForPalette(full->id()));
     st->setCurrentProduction(m_production);
     return { pre, song, p1, p2, s1, s2 };
+}
+
+quint32 ShowTreeSectionsUi_Test::songList()
+{
+    ShowTreeController *st = m_doc->showTree();
+    m_production = st->addProduction("Dance Hysteria", Numbering::ShowPartIteration);
+    const quint32 list = st->addCueList(m_production, "Show");
+    st->addCue(list, -1, "Preset");
+    const QList<QPair<QString, int>> songs { { "Opener", 2 }, { "Ballad", 1 }, { "Finale", 3 } };
+    for (const QPair<QString, int> &song : songs)
+    {
+        quint32 at = st->addSection(list, song.first);
+        st->renameNode(at, song.first + " 1");
+        for (int i = 2; i <= song.second; ++i)
+            at = st->addCue(list, st->cueList(list)->indexOf(at), QString("%1 %2").arg(song.first).arg(i));
+    }
+    st->setCurrentProduction(m_production);
+    return list;
 }
 
 void ShowTreeSectionsUi_Test::sectionRowsFoldInTheTree()
@@ -405,6 +427,263 @@ void ShowTreeSectionsUi_Test::runningOrderReordersTheRun()
     QVERIFY(!st->hasRunningOrder(m_production));
     runner.refresh();
     QCOMPARE(tree->topLevelItem(0)->text(0), QString("0 — 00-Preshow"));
+}
+
+namespace
+{
+QTreeWidgetItem *songRow(ShowTreeView &view, const QString &key)
+{
+    for (QTreeWidgetItem *row : sectionRows(view.tree()))
+        if (row->data(0, ShowTreeView::SectionRole).toString() == key)
+            return row;
+    return nullptr;
+}
+
+QStringList cueNumbers(ShowTreeController *st, quint32 list)
+{
+    QStringList out;
+    const CueList *l = st->cueList(list);
+    for (int i = 0; i < l->cues.count(); ++i)
+        out << st->cueNumber(*l, i);
+    return out;
+}
+
+QString hintOf(ShowTreeView &view)
+{
+    return view.findChild<QLabel *>("stDropHint")->text();
+}
+}
+
+void ShowTreeSectionsUi_Test::aSongsRowCopiesPastesAndDuplicates()
+{
+    const quint32 list = songList();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 opener = st->cueList(list)->cues.at(1).id;
+    st->addSubCue(opener, "Flash");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    // A cue copied before: what ⌘V must not give after ⌘C on the song.
+    QVERIFY(view.selectNode(st->cueList(list)->cues.at(3).id));
+    QVERIFY(view.copySelection());
+    view.tree()->setCurrentItem(songRow(view, "1"));
+    QCOMPARE(view.currentKind(), ShowTreeView::SectionNode);
+    QVERIFY(view.copySelection());
+    QVERIFY2(hintOf(view).contains("Opener"), qPrintable(hintOf(view)));
+    view.tree()->setCurrentItem(songRow(view, "3"));
+    QVERIFY(view.pasteClipboard());
+    QCOMPARE(cueNumbers(st, list), QStringList({ "0.0.1", "1.0.1", "1.0.2", "2.0.1", "3.0.1", "3.0.2", "3.0.3",
+                                                 "4.0.1", "4.0.2" }));
+    QCOMPARE(sectionTitle(st->sections(list).last()), QString::fromUtf8("4 — Opener (copy)"));
+    // Whole: the cue's sub-cue too; its row selected; one undo step.
+    QVERIFY(st->subCueList(st->cueList(list)->cues.at(7).id) != invalidId());
+    QCOMPARE(view.tree()->currentItem(), songRow(view, "4"));
+    QVERIFY(st->undo());
+    QCOMPARE(st->cueList(list)->cues.count(), 7);
+
+    // ⌘D: a copy beside the others, and the clipboard stays.
+    view.tree()->setCurrentItem(songRow(view, "2"));
+    QVERIFY(view.duplicateSelection());
+    QCOMPARE(sectionTitle(st->sections(list).last()), QString::fromUtf8("4 — Ballad (copy)"));
+    QVERIFY(st->undo());
+    view.tree()->setCurrentItem(songRow(view, "2"));
+    QVERIFY(view.pasteClipboard());
+    QCOMPARE(sectionTitle(st->sections(list).last()), QString::fromUtf8("4 — Opener (copy)"));
+    QVERIFY(st->undo());
+
+    // The menu has the three, as a list's does.
+    view.tree()->setCurrentItem(songRow(view, "2"));
+    {
+        QMenu menu;
+        view.fillTreeMenu(&menu, view.tree()->currentItem());
+        for (const char *name : { "stCopySong", "stPasteSong", "stDuplicateSong" })
+        {
+            QAction *a = menu.findChild<QAction *>(name);
+            QVERIFY2(a != nullptr && a->isEnabled(), name);
+        }
+    }
+
+    // A song that is gone by now: said, nothing pasted.
+    view.tree()->setCurrentItem(songRow(view, "2"));
+    QVERIFY(view.copySelection());
+    QVERIFY(st->removeSong(list, st->sections(list).at(2)));
+    view.tree()->setCurrentItem(songRow(view, "3"));
+    QVERIFY(!view.pasteClipboard());
+    QVERIFY2(hintOf(view).contains("isn't in the show"), qPrintable(hintOf(view)));
+}
+
+void ShowTreeSectionsUi_Test::plusCueOnASongsRow()
+{
+    const quint32 list = songList();
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->setCurrentItem(songRow(view, "1"));
+    QToolButton *plus = nullptr;
+    for (QToolButton *b : view.findChildren<QToolButton *>())
+        if (b->text() == "+ Cue")
+            plus = b;
+    QVERIFY(plus != nullptr);
+    QVERIFY(plus->isEnabled());
+    QVERIFY2(plus->toolTip().contains("this song"), qPrintable(plus->toolTip()));
+    plus->click();
+    QCOMPARE(cueNumbers(st, list), QStringList({ "0.0.1", "1.0.1", "1.0.2", "1.0.3", "2.0.1", "3.0.1", "3.0.2", "3.0.3" }));
+    QCOMPARE(view.currentCueId(), st->cueList(list)->cues.at(3).id);
+}
+
+void ShowTreeSectionsUi_Test::plusCueStartsANewSongWithItsEmptyCue()
+{
+    const quint32 list = songList();
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QToolButton *plus = nullptr;
+    for (QToolButton *b : view.findChildren<QToolButton *>())
+        if (b->text() == "+ Cue")
+            plus = b;
+    QVERIFY(plus != nullptr);
+    const QStringList before = cueNumbers(st, list);
+
+    // + Section, then + Cue: its empty first cue, said so, then the next.
+    QVERIFY(view.selectNode(list));
+    const quint32 empty = view.newSection("Encore", false);
+    QVERIFY(empty != invalidId());
+    QCOMPARE(cueNumbers(st, list), before + QStringList("4.0.1"));
+    plus->click();
+    QCOMPARE(cueNumbers(st, list), before + QStringList("4.0.1"));
+    QCOMPARE(view.currentCueId(), empty);
+    QVERIFY2(hintOf(view).contains("4.0.1") && hintOf(view).contains("first"), qPrintable(hintOf(view)));
+    plus->click();
+    QCOMPARE(cueNumbers(st, list), before + QStringList({ "4.0.1", "4.0.2" }));
+    while (st->cueList(list)->cues.count() > before.count())
+        QVERIFY(st->undo());
+
+    // The song's row, or the list's, selected; ⌘N the same, and it says what it makes.
+    QVERIFY(view.selectNode(list));
+    const quint32 again = view.newSection("Encore", false);
+    view.tree()->setCurrentItem(songRow(view, "4"));
+    QCOMPARE(view.newHereLabel(), QString("New Cue 4.0.1"));
+    QCOMPARE(view.newHere(), again);
+    QCOMPARE(cueNumbers(st, list), before + QStringList("4.0.1"));
+    while (st->cueList(list)->cues.count() > before.count())
+        QVERIFY(st->undo());
+
+    // One with something in it stays, and the cue comes after.
+    QVERIFY(view.selectNode(list));
+    const quint32 named = view.newSection("Encore", false);
+    QVERIFY(st->renameNode(named, "Blackout"));
+    QCOMPARE(view.newHereLabel(), QString("New Cue After 4.0.1"));
+    plus->click();
+    QCOMPARE(cueNumbers(st, list), before + QStringList({ "4.0.1", "4.0.2" }));
+    QCOMPARE(st->cue(named)->name, QString("Blackout"));
+}
+
+void ShowTreeSectionsUi_Test::deleteOnASongAsksAndIsOneStep()
+{
+    const quint32 list = songList();
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    const QStringList before = cueNumbers(st, list);
+    QStringList asked;
+    bool yes = false;
+    view.setConfirm([&asked, &yes](const QString &, const QString &text, const QString &more) {
+        asked << text << more;
+        return yes;
+    });
+
+    // Its menu's Delete Song…, and no: nothing changes.
+    view.tree()->setCurrentItem(songRow(view, "3"));
+    {
+        QMenu menu;
+        view.fillTreeMenu(&menu, view.tree()->currentItem());
+        QAction *a = menu.findChild<QAction *>("stDeleteSong");
+        QVERIFY(a != nullptr && a->isEnabled());
+        QCOMPARE(a->text(), QString::fromUtf8("Delete Song…"));
+        if (qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+        {
+            const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+            menu.ensurePolished();
+            menu.adjustSize();
+            menu.grab().save(shots + "/song-menu.png");
+            view.setConfirm(nullptr);               // the real question
+            QTimer::singleShot(0, &view, [&view, shots]() {
+                if (QMessageBox *box = view.findChild<QMessageBox *>())
+                {
+                    box->grab().save(shots + "/delete-song.png");
+                    box->reject();
+                }
+            });
+            view.slotDelete();
+            view.setConfirm([&asked, &yes](const QString &, const QString &text, const QString &more) {
+                asked << text << more;
+                return yes;
+            });
+        }
+        a->trigger();
+    }
+    QCOMPARE(asked.value(0), QString::fromUtf8("Delete song 3 “Finale” and its 3 cues?"));
+    QVERIFY2(asked.value(1).contains("Undo brings it back"), qPrintable(asked.value(1)));
+    QCOMPARE(cueNumbers(st, list), before);
+
+    // ⌫, and yes: the song goes, the one before is selected; one undo.
+    yes = true;
+    view.slotDelete();
+    QCOMPARE(cueNumbers(st, list), before.mid(0, 4));
+    QCOMPARE(view.tree()->currentItem(), songRow(view, "2"));
+    QVERIFY(st->undo());
+    QCOMPARE(cueNumbers(st, list), before);
+    QCOMPARE(sectionTitle(st->sections(list).last()), QString::fromUtf8("3 — Finale"));
+
+    // One in the middle: the next song is selected, and keeps its number.
+    view.tree()->setCurrentItem(songRow(view, "1"));
+    view.slotDelete();
+    QCOMPARE(cueNumbers(st, list), QStringList({ "0.0.1", "2.0.1", "3.0.1", "3.0.2", "3.0.3" }));
+    QCOMPARE(view.tree()->currentItem(), songRow(view, "2"));
+}
+
+void ShowTreeSectionsUi_Test::deleteTakesSeveralSongsOrNone()
+{
+    const quint32 list = songList();
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    const QStringList before = cueNumbers(st, list);
+    QStringList asked;
+    view.setConfirm([&asked](const QString &, const QString &text, const QString &) {
+        asked << text;
+        return true;
+    });
+    view.tree()->clearSelection();
+    view.tree()->setCurrentItem(songRow(view, "1"));
+    songRow(view, "2")->setSelected(true);
+    // A cue of a song selected goes with it.
+    songRow(view, "1")->child(0)->setSelected(true);
+    view.slotDelete();
+    QCOMPARE(asked, QStringList(QString::fromUtf8("Delete 2 songs (1 — Opener, 2 — Ballad) and their 3 cues?")));
+    QCOMPARE(cueNumbers(st, list), QStringList({ "0.0.1", "3.0.1", "3.0.2", "3.0.3" }));
+    QVERIFY(st->undo());
+    QCOMPARE(cueNumbers(st, list), before);
+
+    // A song and another song's cue: neither, and it says why.
+    asked.clear();
+    view.tree()->clearSelection();
+    view.tree()->setCurrentItem(songRow(view, "1"));
+    songRow(view, "3")->child(2)->setSelected(true);
+    view.slotDelete();
+    QVERIFY(asked.isEmpty());
+    QCOMPARE(cueNumbers(st, list), before);
+    QVERIFY2(hintOf(view).contains("Nothing deleted"), qPrintable(hintOf(view)));
 }
 
 void ShowTreeSectionsUi_Test::mergeThenRunShowsEverySection()
