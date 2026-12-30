@@ -94,6 +94,9 @@ private slots:
     void aLetterNeverMovesThePick_data();
     void aLetterNeverMovesThePick();
     void aLetterNeverPicksAnotherList();
+    void noKeyOnTheClosedBoxPicksAnotherList_data();
+    void noKeyOnTheClosedBoxPicksAnotherList();
+    void theWheelNeverPicksAnotherList();
     void aHeldSpaceIsOneGo();
     void aClickInOperatePicksShots();
     void runnersAndShowControlMirrorOneState();

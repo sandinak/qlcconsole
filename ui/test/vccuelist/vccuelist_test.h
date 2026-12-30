@@ -53,6 +53,7 @@ private slots:
     void showTreeSubGoAndBackGoThroughShowControl();
     void plainChaserStillStepsDirectly();
     void manualActivation();
+    void aLetterNeverMovesTheCuePicked();
     void keyboardNextPrevious();
     void submasterWorksAfterSliderModeRoundTrip();
 
