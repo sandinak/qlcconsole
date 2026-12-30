@@ -241,7 +241,7 @@ void AiAssist::settingsChanged()
     if (wasEnabled && !now.enabled)
     {
         // Off: nothing kept, nothing sent.
-        abortAll();
+        abortAll(true);
     }
     // An outside tool's changes go when it may no longer propose any.
     if (m_external && !canApply())
@@ -1017,7 +1017,7 @@ bool AiAssist::testConnection(const AiSettings &settings, const QString &apiKey)
  * Design / Operate (section 5a)
  ****************************************************************************/
 
-void AiAssist::abortAll()
+void AiAssist::abortAll(bool keepExternal)
 {
     const bool wasBusy = m_reply != nullptr;
     if (m_reply != nullptr)
@@ -1051,7 +1051,7 @@ void AiAssist::abortAll()
     m_provider.reset();
     m_messages.clear();
     // A proposal never outlives Design, nor what proposed it being on.
-    if (!canApply())
+    if (!keepExternal || !m_external)
         discard();
     m_commander.reset();
     if (wasBusy)

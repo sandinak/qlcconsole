@@ -265,7 +265,9 @@ private:
     void finishWithProposal(const QString &text);
     /** What is known of the setup changes: the entry points redraw. */
     void setSetup(AiSetup::State state);
-    void abortAll();
+    /** @a keepExternal: an outside tool's changes stay. Never asks the show
+     *  anything: it may be gone already as the app quits. */
+    void abortAll(bool keepExternal = false);
     void teardown();
     void audit(bool modelResident, const QString &extra);
 

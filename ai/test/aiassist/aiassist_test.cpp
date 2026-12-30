@@ -313,6 +313,18 @@ void AiAssist_Test::enable(bool on, const QString &provider)
     m_ai->settingsChanged();
 }
 
+void AiAssist_Test::theShowGoesFirst()
+{
+    // As the app quits: the show is freed, then AI Assist with the window.
+    // It crashed there on Windows, asking the show its mode.
+    enable();
+    Doc *doc = new Doc(this);
+    AiAssist *ai = new AiAssist(doc, this);
+    delete doc;
+    delete ai;
+    QVERIFY(AiAssist::instance() != ai);
+}
+
 void AiAssist_Test::claudeEffort()
 {
     AiSettings s;
