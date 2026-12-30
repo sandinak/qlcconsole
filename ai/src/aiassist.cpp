@@ -58,6 +58,8 @@ QList<Tracked> &tracked()
 const int kMaxContext = 8000;
 /** The colour palettes named in it. */
 const int kMaxColours = 60;
+/** The lights picked on the plot named in it, one by one. */
+const int kMaxPicked = 60;
 }
 
 /****************************************************************************
@@ -375,6 +377,20 @@ QString AiAssist::systemPrompt(const ShowTreeCommand::Context &selection) const
         context += QStringLiteral("\n\n[describe_cue: the selected cue, \"this cue\"]\n%1\n%2").arg(cue.message, cue.text);
     else
         context += QStringLiteral("\n\n%1").arg(tr("No cue is selected."));
+    // Picked on the plot or in a rig view: "make these blue".
+    if (!selection.lights.isEmpty())
+    {
+        const QStringList names = LightKind::targetNames(m_doc, selection.lights);
+        context += QStringLiteral("\n\n[%1]\n%2\n").arg(
+            tr("the lights the operator has picked: \"these\", \"them\", \"the selected lights\""),
+            LightKind::text(LightKind::count(m_doc, selection.lights)));
+        if (names.count() <= kMaxPicked)
+            context += tr("As the targets of one set_look or set_intensity: %1")
+                           .arg(QStringLiteral("\"%1\"").arg(names.join(QStringLiteral("\" + \""))));
+        else
+            context += tr("Too many to name one by one: use a group that has them.");
+        context += QLatin1Char('\n') + tr("A change with no lights named is about these, not the whole cue.");
+    }
     QStringList colours;
     for (const QLCPalette *p : m_doc->palettes())
         if (p->type() == QLCPalette::Color && !p->name().isEmpty() && !colours.contains(p->name())
