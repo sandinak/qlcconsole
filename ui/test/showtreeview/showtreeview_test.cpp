@@ -3987,6 +3987,7 @@ void ShowTreeView_Test::recordAsksWhenTheChoicesDiffer()
     chaser->stop(FunctionParent::master());
     settleDmx(m_doc, 3);
     m_doc->setMode(Doc::Operate);
+    st->allowOperateEdits();            // its own question: CommandPrompt_Test
     goList(m_doc, chaser);
     settleDmx(m_doc, 3);
     QVERIFY(view.selectNode(c2));
@@ -8620,6 +8621,7 @@ void ShowTreeView_Test::subCuesInTheTree()
     QCOMPARE(int(dmx.value(0)), 127);
     QCOMPARE(int(dmx.value(1)), 255);
     m_doc->setMode(Doc::Operate);
+    st->allowOperateEdits();
 
     // Typed, and help.
     QVERIFY(view.runCommand("sub \"Strobe\" subgo"));
@@ -14097,12 +14099,25 @@ void ShowTreeView_Test::aMovesTrackIsDrawnAndDragged()
         view.setWorkbenchLender(nullptr, nullptr);
     }
 
-    // Operate: nothing to drag.
+    // Operate: a drop asks, and nothing on stage follows the drag.
     view.m_tree->setCurrentItem(view.findMove(c2, ann->id()));
     m_doc->setMode(Doc::Operate);
-    QVERIFY(!track->canDrag());
-    m_doc->setMode(Doc::Design);
     QVERIFY(track->canDrag());
+    int asked = 0;
+    bool yes = false;
+    view.setConfirm([&](const QString &, const QString &, const QString &) { ++asked; return yes; });
+    const int before = st->undoDepth();
+    drag(QPointF(2, 5), false);
+    QVERIFY(track->isDragging() && !ann->isPreviewing());
+    QTest::mouseRelease(track, Qt::LeftButton, {}, track->toScreen(QPointF(2, 5)).toPoint());
+    QCOMPARE(asked, 1);
+    QCOMPARE(st->undoDepth(), before);
+    QCoreApplication::processEvents();
+    yes = true;
+    drag(QPointF(2, 5), true);
+    QCOMPARE(asked, 2);
+    QCOMPARE(st->undoDepth(), before + 1);
+    m_doc->setMode(Doc::Design);
 }
 
 QTEST_MAIN(ShowTreeView_Test)

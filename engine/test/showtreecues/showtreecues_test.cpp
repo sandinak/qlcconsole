@@ -31,6 +31,10 @@
 #include "showtreecues_test.h"
 #include "monitorproperties.h"
 #include "showtreecontroller.h"
+#include "effectscriptcache.h"
+#include "effectscriptrunner.h"
+#include "stagetarget.h"
+#include "collection.h"
 #include "crewcalls.h"
 #include "fixturegroup.h"
 #include "qlcpalette.h"
@@ -38,6 +42,12 @@
 #include "doc.h"
 
 using namespace ShowTree;
+
+void ShowTreeCues_Test::initTestCase()
+{
+    const QString resources = QStringLiteral(QLC_TEST_RESOURCE_ROOT);
+    EffectScriptCache::setSystemDirectoriesOverride(resources + "effectscripts", resources + "rgbscripts");
+}
 
 void ShowTreeCues_Test::init()
 {
@@ -706,7 +716,12 @@ void ShowTreeCues_Test::bringAndStartHereTyped()
     QVERIFY(st->undo());
     // Start Here Instead: the cues before no longer have it, said.
     depth = st->undoDepth();
-    const ShowTreeCommand::Result r = run("starthere Towers");
+    // It asks first, as the menu does; n leaves it.
+    ShowTreeCommand::Result asked = run("starthere Towers");
+    QVERIFY2(!asked.ok && asked.question.contains("will no longer have it"), qPrintable(asked.message));
+    QCOMPARE(st->undoDepth(), depth);
+    QCOMPARE(inside("1"), QString("Towers: Full | Steps: Full"));
+    const ShowTreeCommand::Result r = run("y");
     QVERIFY2(r.ok && r.message.contains("no longer in 1, 2"), qPrintable(r.message));
     QCOMPARE(inside("1"), QString("Steps: Full"));
     QCOMPARE(inside("3"), QString("Towers: Full"));
@@ -717,6 +732,239 @@ void ShowTreeCues_Test::bringAndStartHereTyped()
         QVERIFY2(!run(line).ok, line);
     select({ "2", "3" });
     QVERIFY(run("bring Steps").message.contains("one cue at a time"));
+}
+
+/* A sub-cue's number (S4) and a hit's (H3) are never taken for a slip of
+   another: delete 1.S4 used to offer delete 1.S1. */
+void ShowTreeCues_Test::aNumberIsNeverPutRight()
+{
+    cue("1");
+    cue("2");
+    QVERIFY(m_doc->showTree()->addSubCue(at("1")->id, "Sub") != invalidId());
+    select({ "1" });
+    for (const char *line : { "delete 1.S4", "delete 1.0.0.S4", "delete 1.H3", "delete S4", "skip 1.S4" })
+    {
+        const ShowTreeCommand::Result r = run(line);
+        QVERIFY2(!r.ok, line);
+        const QString other = m_cmd->suggest(line, m_ctx);
+        QVERIFY2(other.isEmpty(), qPrintable(other));
+        QVERIFY2(!r.offer.contains("S1"), qPrintable(r.offer));
+        QVERIFY2(!r.message.contains("Did you mean"), qPrintable(r.message));
+    }
+}
+
+/* A grey row (a layer carried in) and a target's move: `delete` is about the
+   row, never the whole cue. */
+void ShowTreeCues_Test::aRowThatIsNotTheCues()
+{
+    ShowTreeController *st = m_doc->showTree();
+    cue("1", { "Towers dimmer Full" });
+    cue("2");
+    select({ "2" });
+    m_ctx.onRow = "Towers";
+    ShowTreeCommand::Result r = run("delete");
+    QVERIFY2(!r.ok && r.message.contains("untrack") && r.message.contains("delete cue"), qPrintable(r.message));
+    QCOMPARE(numbers(), QString("1 2"));
+    QVERIFY(run("delete cue").ok);
+    QCOMPARE(numbers(), QString("1"));
+    QVERIFY(st->undo());
+
+    MonitorProperties *mp = m_doc->monitorProperties();
+    StageTarget *singer = mp->addStageTarget();
+    singer->setName("Singer");
+    auto own = [&]() {
+        int n = 0;
+        for (const ShowTreeController::TargetMove &m : st->cueTargetMoves(at("2")->id))
+            n += m.own ? 1 : 0;
+        return n;
+    };
+    QVERIFY(st->moveTargetTo(at("2")->id, singer->id(), QVector3D(1, 0, 1)));
+    QCOMPARE(own(), 1);
+    m_ctx.onRow = "Singer";
+    m_ctx.moveTarget = singer->id();
+    const int depth = st->undoDepth();
+    r = run("delete");
+    QVERIFY2(r.ok && r.message.contains("Singer"), qPrintable(r.message));
+    QCOMPARE(own(), 0);
+    QCOMPARE(numbers(), QString("1 2"));
+    QCOMPARE(st->undoDepth(), depth + 1);
+}
+
+/* release and release off in the same words each time, and the message says
+   which it is now. */
+void ShowTreeCues_Test::releaseSaysWhichWay()
+{
+    cue("1", { "Towers dimmer Full" });
+    select({ "1" });
+    auto on = [this]() { return at("1")->layers.first().release; };
+    ShowTreeCommand::Result r = run("release Towers off");
+    QVERIFY2(r.ok && !on() && r.message.contains("Release off"), qPrintable(r.message));
+    r = run("release Towers");
+    QVERIFY2(r.ok && on() && r.message.contains("Release on"), qPrintable(r.message));
+    r = run("release Towers on");
+    QVERIFY2(r.ok && on(), qPrintable(r.message));
+    r = run("release Towers");
+    QVERIFY2(r.ok && !on() && r.message.contains("Release off"), qPrintable(r.message));
+}
+
+/* Words after the end of these were dropped and the line said ✓. */
+void ShowTreeCues_Test::nothingDroppedFromTheLine()
+{
+    cue("1", { "Towers dimmer Full", "Steps dimmer Full" });
+    cue("2");
+    select({ "2" });
+    const QByteArray before = saved().toUtf8();
+    for (const char *line : { "release Towers 1", "untrack Towers 1", "include 1 Towers", "release Towers please" })
+    {
+        const ShowTreeCommand::Result r = run(line);
+        QVERIFY2(!r.ok, line);
+        QCOMPARE(saved().toUtf8(), before);
+    }
+    QVERIFY2(run("release Towers 1").message.contains("cue 1 release Towers"), qPrintable(run("release Towers 1").message));
+}
+
+/* With several cues selected: in every one of them, in one undo step. */
+void ShowTreeCues_Test::layerWordsActOnEveryCueSelected()
+{
+    ShowTreeController *st = m_doc->showTree();
+    cue("1", { "Towers dimmer Full" });
+    cue("2", { "Towers dimmer Half" });
+    cue("3", { "Towers dimmer Full" });
+    select({ "2", "3" });
+    int depth = st->undoDepth();
+    ShowTreeCommand::Result r = run("release Towers");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(!at("1")->layers.first().release);
+    QVERIFY(at("2")->layers.first().release && at("3")->layers.first().release);
+    QCOMPARE(st->undoDepth(), depth + 1);
+    // Off where one of them was, on where the first wasn't: all the same.
+    select({ "2" });
+    QVERIFY(run("release Towers off").ok);
+    select({ "2", "3" });
+    QVERIFY(run("release Towers").ok);
+    QVERIFY(at("2")->layers.first().release && at("3")->layers.first().release);
+
+    Collection *smoke = new Collection(m_doc);
+    smoke->setName("Smoke");
+    m_doc->addFunction(smoke);
+    depth = st->undoDepth();
+    r = run("function Smoke");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    // Set in the first; the next one has it by tracking.
+    QCOMPARE(at("2")->layers.count(), 2);
+    QVERIFY(plays("2").contains("Smoke") && plays("3").contains("Smoke"));
+    QCOMPARE(at("1")->layers.count(), 1);
+    QCOMPARE(st->undoDepth(), depth + 1);
+
+    QVERIFY(run("release Towers off").ok);
+    cue("4");
+    cue("5");
+    select({ "4", "5" });
+    depth = st->undoDepth();
+    r = run("untrack Towers");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->undoDepth(), depth + 1);
+}
+
+void ShowTreeCues_Test::oneCueWordsRefuseSeveral_data()
+{
+    QTest::addColumn<QString>("line");
+    for (const char *line : { "name Hero", "rename Hero", "link 3", "loop 3", "include 3", "reusable \"Look\"",
+                              "sub \"Late\"", "record", "add Cyc", "remove Cyc" })
+        QTest::newRow(line) << line;
+}
+
+/* One cue's by nature: it said ✓ and did it in one of those selected. */
+void ShowTreeCues_Test::oneCueWordsRefuseSeveral()
+{
+    QFETCH(QString, line);
+    cue("1", { "Towers dimmer Full" });
+    cue("2", { "Towers dimmer Half" });
+    cue("3");
+    select({ "1", "2" });
+    const QString before = saved();
+    const ShowTreeCommand::Result r = run(line);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("one cue at a time, not 2"), qPrintable(r.message));
+    QCOMPARE(saved(), before);
+}
+
+/* While OSC or MSC may fire cues by number, a renumber asks, as the dialog
+   does. */
+void ShowTreeCues_Test::renumberAsksWhileListening()
+{
+    cue("1");
+    cue("2");
+    select({ "1" });
+    bool listens = true;
+    m_cmd->setShowControlListens([&listens]() { return listens; });
+    ShowTreeCommand::Result r = run("renumber level from 10 step 5");
+    QVERIFY2(!r.ok && r.question.contains("fires cues by number"), qPrintable(r.message));
+    QCOMPARE(numbers(), QString("1 2"));
+    QVERIFY(run("y").ok);
+    QCOMPARE(numbers(), QString("10 15"));
+    QVERIFY(run("renumber level from 20 step 5 anyway").ok);
+    listens = false;
+    QVERIFY(run("renumber level from 30 step 5").ok);
+    QCOMPARE(numbers(), QString("30 35"));
+}
+
+/* Where a cue's number goes, its name does too. */
+void ShowTreeCues_Test::aCueByItsNameInEveryCommand()
+{
+    for (const char *n : { "1", "2", "3" })
+        cue(n);
+    QVERIFY(run("cue 2 rename Verse").ok);
+    QVERIFY(run("cue 3 rename Chorus Two").ok);
+    select({ "1" });
+    QVERIFY(run("skip Verse").ok);
+    QVERIFY(at("2")->skip && !at("1")->skip);
+    QVERIFY(run("fade 4 Verse thru Chorus Two").ok || run("cue Verse fade 4").ok);
+    QVERIFY(run("delete Chorus Two").ok);
+    QCOMPARE(numbers(), QString("1 2"));
+    ShowTreeCommand::Result r = run("wb Verse");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(r.context.cue, at("2")->id);
+    // A name that isn't there does nothing.
+    QVERIFY(!run("delete Bridge").ok);
+    QCOMPARE(numbers(), QString("1 2"));
+}
+
+/* An effect of the library is typed by its name before the show has used it:
+   it is made there, once, and plays. */
+void ShowTreeCues_Test::anEffectOfTheLibrary()
+{
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    QVERIFY(runner != nullptr);
+    if (runner->cache()->scriptPath("Strobe").isEmpty())
+        QFAIL("the effect library isn't there");
+    ShowTreeController *st = m_doc->showTree();
+    cue("1");
+    cue("2");
+    select({ "1", "2" });
+    const int palettes = int(m_doc->palettes().count());
+    QVERIFY(m_cmd->complete("Towers effect Stro", m_ctx).contains("Strobe"));
+    const int depth = st->undoDepth();
+    ShowTreeCommand::Result r = run("Towers effect strobe");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY2(r.message.contains("new palette “Strobe”"), qPrintable(r.message));
+    QCOMPARE(int(m_doc->palettes().count()), palettes + 1);
+    QCOMPARE(inside("1"), QString("Towers: Strobe"));
+    QCOMPARE(plays("2"), QString("Towers: Strobe"));
+    const QLCPalette *p = m_doc->palette(at("1")->layers.first().looks.first().palettes.first());
+    QCOMPARE(p->type(), QLCPalette::Effect);
+    QCOMPARE(p->scriptPath(), runner->cache()->scriptPath("Strobe"));
+    QVERIFY(!st->isInlinePalette(p->id()));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    // The next line takes the show's.
+    select({ "1" });
+    QVERIFY(run("Steps effect Strobe").ok);
+    QCOMPARE(int(m_doc->palettes().count()), palettes + 1);
+    // A failed line makes none.
+    QVERIFY(!run("Steps effect Rainbow nonsense").ok);
+    QCOMPARE(int(m_doc->palettes().count()), palettes + 1);
+    r = run("Steps effect Nowhere At All");
+    QVERIFY2(!r.ok && r.message.contains("No effect"), qPrintable(r.message));
 }
 
 void ShowTreeCues_Test::splitAndMergeTyped()

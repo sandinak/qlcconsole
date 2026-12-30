@@ -191,7 +191,7 @@ const TargetTracksView::Track *TargetTracksView::pickedTrack() const
 bool TargetTracksView::canDrag() const
 {
     const Track *k = pickedTrack();
-    return k != nullptr && k->own && !k->offStage && !k->held && m_doc->mode() == Doc::Design;
+    return k != nullptr && k->own && !k->offStage && !k->held;
 }
 
 bool TargetTracksView::overEnd(const QPointF &pos) const
@@ -303,9 +303,9 @@ void TargetTracksView::endDrag(bool keep)
     if (!was)
         return;
     unsetCursor();
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st(m_doc->showTree());     // in Operate it asks first
     const Track *k = pickedTrack();
-    if (keep && k != nullptr && m_doc->mode() == Doc::Design && st->cue(m_cue) != nullptr)
+    if (keep && k != nullptr && st->cue(m_cue) != nullptr)
     {
         st->recordTargetMoves(m_cue, { { m_picked, dropState() } });
     }
@@ -346,8 +346,7 @@ bool TargetTracksView::event(QEvent *event)
         else if (overEnd(pos))
             text = canDrag() ? tr("Drag to change where %1 goes in this cue. It snaps to a mark or a stage area; hold Shift to put it anywhere. Esc while dragging puts it back.")
                                    .arg(k != nullptr ? k->name : QString())
-                 : m_doc->mode() != Doc::Design ? tr("Moves can be changed in Design")
-                                                : tr("Moved in an earlier cue: change it there");
+                             : tr("Moved in an earlier cue: change it there");
         else if (k != nullptr && QLineF(pos, toScreen(k->from)).length() <= kGrab)
             text = tr("Where %1 comes from").arg(k->name);
         if (text.isEmpty())

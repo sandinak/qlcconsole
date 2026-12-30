@@ -205,6 +205,7 @@ QString ShowTreeCommand::deleteSong(const QString &line, Context *ctx, Result *r
         question += QLatin1Char(' ') + more;
     if (!anyway && question != m_answered)
         return question;
+    m_st->allowOperateEdits();          // one question is enough
 
     // The selection goes to the next song, else the one before.
     const QList<Section> all = m_st->sections(listId);

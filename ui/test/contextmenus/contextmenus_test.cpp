@@ -3312,16 +3312,25 @@ void ContextMenus_Test::keysMoveACueUpOrDown()
     QVERIFY(order(hit).indexOf(hit2) < order(hit).indexOf(hit));
     QVERIFY(order(hit) != hits);
 
-    // Cues of two lists, and Operate: nothing moves.
+    // Cues of two lists: nothing moves.
     const int before = st->undoDepth();
     pick({ sub, show.cue2 });
     press(Qt::Key_Up);
     QVERIFY2(view.m_hint->text().contains("different lists"), qPrintable(view.m_hint->text()));
+    // Operate: the keys ask as the menu and a drag do; no moves nothing.
     m_doc->setMode(Doc::Operate);
+    int asked = 0;
+    bool yes = false;
+    view.setConfirm([&](const QString &, const QString &, const QString &) { ++asked; return yes; });
     pick({ show.cue2 });
     press(Qt::Key_Up);
-    QVERIFY2(view.m_hint->text().contains("Design mode"), qPrintable(view.m_hint->text()));
+    QCOMPARE(asked, 1);
     QCOMPARE(st->undoDepth(), before);
+    QCoreApplication::processEvents();
+    yes = true;
+    press(Qt::Key_Up);
+    QCOMPARE(asked, 2);
+    QCOMPARE(st->undoDepth(), before + 1);
     m_doc->setMode(Doc::Design);
 }
 

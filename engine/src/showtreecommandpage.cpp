@@ -355,8 +355,6 @@ QString ShowTreeCommand::runPageSetting(const QString &word, QString rest, const
         const CueList *in = m_st->listOfCue(id);
         if (hits && (in == nullptr || !in->looks))
             return tr("override is for hits: select one, or name it (override H1).");
-        if (hits && m_doc->mode() == Doc::Operate)
-            return tr("Changes can't be made in Operate mode");
         if (!hits && in != nullptr && (in->looks || (main && in->isSubCues())))
             return main ? tr("%1 is for a cue list's own cues (not a hit or a sub-cue).").arg(word)
                         : tr("%1 is for cues, not hits.").arg(word);

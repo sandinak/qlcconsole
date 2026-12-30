@@ -623,7 +623,7 @@ bool ShowTreeController::recordTargetMoves(quint32 cueId, const QHash<quint32, S
 {
     MonitorProperties *mp = m_doc->monitorProperties();
     const CueList *list = listOfCue(cueId);
-    if (mp == nullptr || list == nullptr || list->looks)
+    if (mp == nullptr || list == nullptr || list->looks || !mayEdit())
         return false;
     const QHash<quint32, quint32> sets = allCueBlockings();
     const quint32 here = sets.value(cueId);

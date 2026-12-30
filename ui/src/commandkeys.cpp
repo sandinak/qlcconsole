@@ -450,24 +450,43 @@ bool CommandKeys::toList(QKeyEvent *ev)
     return true;
 }
 
+static const char kLettersTo[] = "commandLineKeys";
+
+void CommandKeys::takeLettersOf(QWidget *list)
+{
+    list->setProperty(kLettersTo, QVariant::fromValue<QObject *>(this));
+}
+
+bool CommandKeys::letterGoesInLine(QWidget *focus, QKeyEvent *ev)
+{
+    const CommandKeys *keys = focus == nullptr ? nullptr : qobject_cast<CommandKeys *>(focus->property(kLettersTo).value<QObject *>());
+    return keys != nullptr && keys->types(ev);
+}
+
+bool CommandKeys::types(QKeyEvent *ev) const
+{
+    if (m_line.isNull() || !m_line->isVisible() || !m_line->isEnabled() || m_line->isReadOnly())
+        return false;
+    const QString typed = ev->text();
+    if (typed.isEmpty() || !typed.at(0).isPrint())
+        return false;
+    // ⌘C is the list's; AltGr, which types a character, is Ctrl+Alt.
+    const Qt::KeyboardModifiers mods = ev->modifiers();
+    const Qt::KeyboardModifiers held = mods & (Qt::ControlModifier | Qt::MetaModifier);
+    if (held != Qt::NoModifier && (held != Qt::ControlModifier || !(mods & Qt::AltModifier)))
+        return false;
+    // No line begins with a space.
+    return !typed.at(0).isSpace() || !m_line->text().isEmpty();
+}
+
 bool CommandKeys::listKey(QKeyEvent *ev)
 {
     if (m_line.isNull() || !m_line->isVisible() || !m_line->isEnabled() || m_line->isReadOnly())
         return false;
     const Qt::KeyboardModifiers mods = ev->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier);
-    if (mods != Qt::AltModifier || (ev->key() != Qt::Key_Up && ev->key() != Qt::Key_Down))
-    {
-        const QString typed = ev->text();
-        if (typed.isEmpty() || !typed.at(0).isPrint())
-            return false;
-        // ⌘C is the list's; AltGr, which types a character, is Ctrl+Alt.
-        const Qt::KeyboardModifiers held = mods & (Qt::ControlModifier | Qt::MetaModifier);
-        if (held != Qt::NoModifier && (held != Qt::ControlModifier || !(mods & Qt::AltModifier)))
-            return false;
-        // No line begins with a space.
-        if (typed.at(0).isSpace() && m_line->text().isEmpty())
-            return false;
-    }
+    const bool earlier = mods == Qt::AltModifier && (ev->key() == Qt::Key_Up || ev->key() == Qt::Key_Down);
+    if (!earlier && !types(ev))
+        return false;
     // On from where it was, not over what was marked in it.
     if (m_line->hasSelectedText())
         m_line->end(false);

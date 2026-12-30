@@ -1336,9 +1336,8 @@ From the command line, `fade` goes right after the effect (or after its
 own colour or dimmer): `Steps effect Sinelon fade 2` (in and out),
 `Steps effect Sinelon fade in 2 out 0.5`, `fade cue` (with the cue's
 fades) or `fade atonce`. On an effect already there, `effect Sinelon fade
-2` changes only its fades and keeps its own looks. It is one undo step,
-Design mode only (typed in Operate it is refused, "Changes can't be made in
-Operate mode", as an AI plan is), and AI Assist can propose it.
+2` changes only its fades and keeps its own looks. It is one undo step, and
+AI Assist can propose it in Design.
 
 If an effect is let go while it is still fading in, it fades out from
 the point it had reached. Effect fades are saved with the show. An
@@ -1938,7 +1937,8 @@ dashed.
   To ▸**, lists the points.
 - **Where it starts isn't dragged**: it is where an earlier cue put it, and the
   link goes to that move. A grey row links to the cue that made the move.
-- In Operate it only shows.
+- In Operate the lights stay where the run has them while you drag, and the
+  drop [asks first](#changing-a-cue-while-the-show-runs).
 
 **Which moves matter to lighting.** The app works it out for each cue; there is
 nothing to set. A move that lights follow has a small beam on its row, and the
@@ -2414,8 +2414,8 @@ the tracked values (**Tracked in**, the **T** counts) after a move.
 **Undo.** Every move, typed number and renumber is one step on the tab's
 shared undo history, whatever it changed.
 
-**Operate.** These edits work in Operate as other tree edits do: they wait
-for a GO. The running list picks up the new order and numbers at the next
+**Operate.** These edits work in Operate as other tree edits do
+([it asks once](#changing-a-cue-while-the-show-runs)): they wait for a GO. The running list picks up the new order and numbers at the next
 GO.
 
 **Older shows.** Numbers are saved as typed (`Number="2.5"`,
@@ -2870,6 +2870,17 @@ plays, on GO, the live cue's own layers too. The top right says *"Operate:
 changes to this cue reach the stage on its next GO"*. This isn't Blind:
 that word, and its blue, show only while the **Blind** button is on.
 
+### Changing a cue while the show runs
+
+Every way works: dragging, the right-click menu, the keys (**⌘↑ ⌘↓**
+too), the cue's page, **Crew Calls** and the command line. The first change
+asks, *"In Operate: change the show's cues?"*, so a slip on the desk changes
+nothing. Say yes and it asks no more until you leave Operate. A delete, and a
+change to which list GO plays, still ask each time. **Rehearsal** doesn't ask,
+and running the show (GO, Load, hits, notes) never does. A control surface's
+edits, the AI Assist's plans and turning cues into sub-cues stay Design's, and
+the plot, the patch and the Timeline stay locked.
+
 **One edit doesn't wait: a palette itself.** Change a named palette (its
 own page, or **Apply to: Everywhere**) and every cue playing it follows at
 once, the live one too. To change only the cue you have open, use **This cue
@@ -3054,7 +3065,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `undo` · `undo 3` · `redo` | Takes back the last change, or the last three |
 | `renumber 0.0.3 to 0.0.5` · `renumber to 0.0.5` | Gives a cue (none named: the selected one) another number, and its place in the list. A number another cue has is refused |
 | `move 0.0.3 after 0.0.7` · `move 0.0.3 thru 0.0.5 before 1.0.1` · `move after 0.0.7` | Moves cues, numbered to fit where they land. It asks before another cue's number changes ([Putting cues in between](#putting-cues-in-between)) |
-| `renumber song` · `renumber song from 10 step 5` | **Renumber Song**: the selected song (its row, or a cue in it) from 1 by 1, or as you say |
+| `renumber song` · `renumber song from 10 step 5` | **Renumber Song**: the selected song (its row, or a cue in it) from 1 by 1, or as you say. While show control (OSC or MSC) is on it asks first, since that fires cues by number |
 | `renumber level` · `renumber level from 10 step 5` · `renumber hits` | **Renumber This Level**: the cues at the selected cue's level, the same way; the selected cue's hits **H1**, **H2**, **H3** in order |
 | `cue 4.S2` (or `cue 4.2`) | Selects sub-cue 4.S2 (when no main cue has that number) |
 | `inline` | The selected sub-cue becomes a main cue of the list, right after its cue; the sub-cues after it stay ([Sub-cue ↔ main cue](#sub-cue--main-cue)) |
@@ -3072,7 +3083,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `cue 1.0.5 thru 1.0.8` · `cue 1.0.5, 1.0.7` | Selects those cues, for the lines that follow |
 | `cue 1.0.5 thru 1.0.8 Towers dimmer 50` · `cue 1.0.5 thru 1.0.8 fade 3` | Does what follows in each of those cues, and leaves the selection where it was ([Several cues at once](#several-cues-at-once)) |
 | `update Towers dimmer 50` · `update dimmer 50` | **Update Cue**: changes the value in the cue that set it, not in this one, and says which cue that was. The short one is for the layer selected |
-| `Steps effect Sinelon colour Red` | An effect, and its own colour |
+| `Steps effect Sinelon colour Red` | An effect, and its own colour. Any effect of the library works, before the show has used it: the show then has it too, and the answer says *new palette*. Where the show has its own effect of that name, it is the show's |
 | `Steps effect speed 2` · `Steps effect Sinelon speed 2 size 40` | An effect's settings, by the names on its rows, for this cue only (it becomes the cue's own). `default` puts one back. A rate can be typed as the time one cycle takes: `speed 2s` |
 | `palette Sinelon speed 2 runs once` | The same on the effect's palette: every cue that plays it, and it says which. `runs loop`, `once` or a number |
 | `Towers gobo none` (or `off`) | None: off here |
@@ -3080,12 +3091,12 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `Steps colour #33aa55` | Reuses the palette that plays exactly that, else makes one ([how](#values-you-pick-or-type)) |
 | `Steps dimmer 45` (or `45%`) | The same for a level, 0–100 |
 | `function Haze look, House lights` | Functions played as they are, a layer each |
-| `release Towers` · `release Haze look` | Turns Release on, or off again, on the layer of those groups, or on the ▣ layer playing that function |
-| `bring Towers` · `starthere Towers` | On a layer the cue carries in (a grey row): **Bring Into This Cue**, or **Start Here Instead**, which says the cues that no longer have it |
+| `release Towers` · `release Haze look` | Turns Release on, or off again, on the layer of those groups, or on the ▣ layer playing that function. The answer says which. `release Towers on` or `off` says it yourself. With several cues selected, all of them get the same |
+| `bring Towers` · `starthere Towers` | On a layer the cue carries in (a grey row): **Bring Into This Cue**, or **Start Here Instead**, which says the cues that no longer have it. `starthere` asks first, as the menu does (`y` or `n`; `anyway` at the end skips it) |
 | `split` · `split Towers USTs` · `merge` · `merge Towers, USTs` | **Split Layer** (one per group) and **Merge Layers**: the layers selected, or the ones named |
 | `add USTs` · `add USTs to Towers` | Puts a group, set or fixture **into a layer** the cue has: the selected one, or the one on the groups after `to`. Its looks stay |
 | `remove USTs` · `remove USTs from Towers USTs` | Takes it out again; the layer's last group stays (`delete layer` takes the layer) |
-| `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As with ⌫: Undo brings them back, and it asks only [in Operate](#what-it-asks-first) |
+| `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layers (else the selected cues), always the selected cues, or the cues named. As with ⌫: Undo brings them back, and it asks only [in Operate](#what-it-asks-first). On a grey layer (carried in from an earlier cue) `delete` changes nothing and says what does: `untrack` stops it here. On a target's move it deletes the move |
 | `delete song 2` · `delete song "Ballad"` · `delete song` | **Deletes** a song and all its cues: the one named, else the one selected. It asks first (`y` does it); `delete song 2 anyway` doesn't ask |
 | `delete layer` · `delete layer Towers` · `delete layer Towers, Haze look` | Deletes the selected layer, or the selected cue's layers on those groups or playing that function |
 | `note Wait for the bow` · `note 0.0.3 "Wait for the bow"` · `note ""` | The cue's **note**, in place of the one it has; `""` takes it away. A cue named needs the text in quotes |
@@ -3133,7 +3144,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `reusable` · `reusable "Back Wash"` | **Make reusable**: the selected layer (else the cue), named as given |
 | `use Back Wash` | A use of that reusable: a layer in the selected cue, or (a reusable cue) a cue after it |
 | `unlink` | **Unlink Here**: the selected layer (else cue) keeps what it is, as its own |
-| `detach` · `detach list` | The selected layer to a plain scene; the selected list to a plain chaser |
+| `detach` · `detach list` | The selected layer to a plain scene; the selected list to a plain chaser. `detach list` asks first, as the menu does |
 | `convert` · `convert apply` | **Convert to Tracking**: what would change, in the help pane; then do it |
 | `tidy` | **Tidy Repeats** on the selected list: it plays as before |
 | `replay` | **Replay** of the selected cue, layer or hit |
@@ -3147,7 +3158,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `1.1.2.H1` · `hit 1.1.2.H1` · `hit H1` | Selects a **cue's hit by its number** in the selected list; **H1** alone is the selected cue's (with none selected, the cue on stage's). A number that isn't there says so and makes nothing. It works where a cue number does: `1.1.2.H1 rename Ahhh`, `note 1.1.2.H1 "on the breath"`, `delete H2`, `renumber 1.1.2.H3 to H1` |
 | `vcpage` | **Make VC Page** for the hits where the selected hit lives, or its folder (else the production's own hits) |
 | `adopt "Old Busk"` | **Adopt as a Hit**: a scene becomes a hit |
-| `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)) |
+| `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)). A sub-cue, a hit or a cue's name does too: `wb 1.0.2.S1`, `wb Verse` |
 | `dup` · `dup 1.0.2-1.0.4` · `dup after 1.0.5` | As Duplicate (⌘D): every cue selected or the ones named, right after the last of them, or where you say |
 | `undo` · `redo` | Undo and Redo (one history with the palettes, [Undo](#undo)) |
 | `help` · `help spread` · `?` | The language, with examples (see below) |
@@ -3224,7 +3235,7 @@ works as it is: `cd AC/DC`.
 | `cue 2.3` | **1.2.3** |
 | `cue 3` | the only cue of the song that ends in 3. If 1.1.3 and 1.2.3 both do, nothing runs and the line says both |
 | `cue 1.0.5`, `cue 2.0.1` | A whole number is itself, from anywhere |
-| `delete 2 thru 4` · `copy cue 2 to 5` · `skip 3` | The same, wherever a cue's number goes |
+| `delete 2 thru 4` · `copy cue 2 to 5` · `skip 3` | The same, wherever a cue's number goes. A cue's name does too: `skip Verse` |
 
 A short number the song doesn't have is refused, with the whole number of
 the cue elsewhere that you may have meant: it never reaches into another song
@@ -3252,7 +3263,8 @@ Select cues in the tree (⇧-click, ⌘-click), or type `cue 1.0.5 thru 1.0.8`
 wherever cues are named, `fade 3 1.0.5-1.0.8`), and the next lines act on all of
 them:
 `fade 3`, `hold 4`, `curve smooth`, `track`, `block`, `cueonly`, `skip`,
-`delete`, `copy`, `dup`, `nomib`, `needswork`, `textcolour red`. They stay
+`delete`, `copy`, `dup`, `nomib`, `needswork`, `textcolour red`,
+`release Towers`, `untrack Towers`, `function Haze look`. They stay
 selected for the line after. The same words work right after the cues, with
 nothing selected first: `cue 1.0.5 thru 1.0.8 skip`.
 
@@ -3264,7 +3276,7 @@ the first cue still reaches them. The line says which cues set it, and when
 the value tracks on into the cue after the last.
 
 A word that is one cue's by nature (`note`, `renumber`, `name`, `timecode`,
-`record`) says so and changes nothing.
+`record`, `link`, `target`, `include`, `reusable`, `use`, `sub`) says so and changes nothing.
 
 **With the mouse:** with several cues selected, the page beside the tree is
 for all of them. It has their **fades** and curve, what the next cue waits
@@ -3343,6 +3355,8 @@ was. `anyway` at the end of a line skips the question. It asks before:
   Undo brings back what was deleted.
 - **A song you delete**, in Design too: it takes all its cues with it. The
   tree asks the same. Undo brings it back.
+- **In Operate, the first change to a cue**, whatever it is
+  ([once until you leave Operate](#changing-a-cue-while-the-show-runs)).
 - **A new name that is nearly one you have:** `song Thriler` when there is a
   *Thriller* asks before it makes a second song; so do `list` and
   `production`. In quotes it is taken as you typed it. *Set 1* and *Set 2*
@@ -3431,9 +3445,10 @@ You don't have to know which of the two you clicked last:
   command half typed. The words before the line follow. **⇧** with them selects
   several, and **PgUp PgDn** go further.
 - **Letters and numbers** always go in the line, from the tree and the Library
-  too. In **Operate** they stay out of it, so a hit's own key (**Assign to
-  Control…**) still fires it. A key set on a Virtual Console button works only
-  while you are in the Virtual Console.
+  too, even one that is a hit's key: while you build, a letter starts a command
+  and an F key or a board fires the hit. In **Operate** they stay out of it, so
+  a hit's own key (**Assign to Control…**) still fires it. A key set on a
+  Virtual Console button works only while you are in the Virtual Console.
 - **← →** open and close a row in the tree while nothing is typed in the line.
   With something typed they move the cursor in it.
 

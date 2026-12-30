@@ -42,8 +42,14 @@ static QString tr(const char *text)
 
 bool ShowTreeCommand::askFirst(const QString &question, bool anyway, Result *res) const
 {
-    if (question.isEmpty() || anyway || question == m_answered)
+    if (question.isEmpty())
         return false;
+    if (anyway || question == m_answered)
+    {
+        // Answered: nothing else asks about this line, nor the next.
+        m_st->allowOperateEdits();
+        return false;
+    }
     res->ok = false;
     res->question = question;
     res->message = question;
@@ -51,9 +57,34 @@ bool ShowTreeCommand::askFirst(const QString &question, bool anyway, Result *res
     return true;
 }
 
+QString ShowTreeCommand::listeningQuestion(int cues) const
+{
+    return !m_showControlListens || !m_showControlListens()
+               ? QString()
+               : tr("Show control (OSC / MSC) is listening, and fires cues by number: whatever sends the old numbers will fire "
+                    "other cues. Change %1 numbers?").arg(cues);
+}
+
+QString ShowTreeCommand::notAfter(const QString &what, const QString &more) const
+{
+    return isCueCode(more) ? tr("“%1” ends there. In another cue: cue %2 %1.").arg(what, more)
+                           : tr("“%1” ends there: don't know “%2”.").arg(what, more);
+}
+
+QString ShowTreeCommand::oneAtATimeText(const QString &word, int count)
+{
+    return tr("%1: one cue at a time, not %2. Name it, or select just one.").arg(word).arg(count);
+}
+
+QString ShowTreeCommand::editQuestion()
+{
+    return ShowTreeController::operateEditQuestion() + QLatin1Char(' ') + ShowTreeController::operateEditDetails();
+}
+
 QString ShowTreeCommand::operateQuestion(const QString &what) const
 {
-    return m_doc->mode() == Doc::Operate ? tr("In Operate: %1?").arg(what) : QString();
+    // In Rehearsal editing is open, as in Design.
+    return m_doc->isLocked() ? tr("In Operate: %1?").arg(what) : QString();
 }
 
 QString ShowTreeCommand::deleteQuestion(const QList<quint32> &cues, const QList<QPair<quint32, quint32>> &layers) const

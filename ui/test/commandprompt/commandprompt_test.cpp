@@ -29,6 +29,8 @@
 
 #include "showtreecontroller.h"
 #include "commandclicks.h"
+#include "controlmap.h"
+#include "keytriggers.h"
 #include "commandprompt.h"
 #include "commandterminal.h"
 #include "fixturegroup.h"
@@ -708,6 +710,125 @@ void CommandPrompt_Test::aDeleteInOperateAsks()
     QVERIFY(QMetaObject::invokeMethod(m_view, "slotDelete"));
     QVERIFY(m_st->cue(rise) == nullptr);
     QVERIFY(asked.isEmpty());
+}
+
+/* On a grey row, a layer carried into the cue, delete is about the layer: it
+   used to delete the whole cue. */
+void CommandPrompt_Test::deleteOnAGreyLayer()
+{
+    const quint32 rise = cue("1.0.2");
+    QVERIFY(m_view->selectNode(cue("1.0.1")));
+    QVERIFY(run("Towers colour Blue").startsWith("✓"));
+    QVERIFY(m_view->selectNode(rise));
+    QTreeWidgetItem *parent = m_view->tree()->currentItem();
+    parent->setExpanded(true);
+    QTreeWidgetItem *grey = nullptr;
+    for (int i = 0; i < parent->childCount(); ++i)
+        if (parent->child(i)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::TrackedLayerNode)
+            grey = parent->child(i);
+    QVERIFY(grey != nullptr);
+    m_view->tree()->setCurrentItem(grey);
+    const QString said = run("delete");
+    QVERIFY2(said.contains("Towers is carried into this cue") && said.contains("untrack"), qPrintable(said));
+    QVERIFY(m_st->cue(rise) != nullptr);
+    m_view->tree()->setCurrentItem(grey);
+    QVERIFY(run("delete cue").startsWith("✓"));
+    QVERIFY(m_st->cue(rise) == nullptr);
+}
+
+void CommandPrompt_Test::editsInOperateAskOnceEveryWay_data()
+{
+    QTest::addColumn<int>("way");
+    QTest::newRow("typed") << 0;
+    QTest::newRow("a key") << 1;
+    QTest::newRow("a menu's action") << 2;
+    QTest::newRow("a drop") << 3;
+    QTest::newRow("undo") << 4;
+}
+
+/* However a cue is changed in Operate it asks the same, once; no leaves it,
+   yes does it and is the answer for the rest of the show. */
+void CommandPrompt_Test::editsInOperateAskOnceEveryWay()
+{
+    QFETCH(int, way);
+    const quint32 rise = cue("1.0.2");
+    QVERIFY(m_st->setCuesSkipped({ rise }, true));
+    QStringList asked;
+    bool yes = false;
+    m_view->setConfirm([&](const QString &, const QString &text, const QString &) {
+        asked << text;
+        return yes;
+    });
+    const QString question = ShowTreeController::operateEditQuestion();
+    auto orders = [this]() { return cues("1.0") + QString::number(m_st->undoDepth()); };
+    auto edit = [&]() {
+        QVERIFY(m_view->selectNode(rise));
+        if (way == 0)
+        {
+            const QString said = run("unskip");
+            if (said.startsWith(question))
+            {
+                asked << question;
+                run(yes ? "y" : "n");
+            }
+        }
+        else if (way == 1)
+            m_view->shiftSelectedCues(-1);
+        else if (way == 2)
+            m_view->setCuesSkipped({ rise }, false);
+        else if (way == 3)
+            m_view->dropPalettes(rise, invalidId(), { m_doc->palettes().first()->id() });
+        else
+            QVERIFY(QMetaObject::invokeMethod(m_view, "slotUndo"));
+    };
+    m_doc->setMode(Doc::Operate);
+    const QString before = orders();
+    edit();
+    QCOMPARE(asked, QStringList(question));
+    QCOMPARE(orders(), before);
+    QCoreApplication::processEvents();
+    yes = true;
+    edit();
+    QCOMPARE(asked, QStringList({ question, question }));
+    QVERIFY(orders() != before);
+    // The rest of the show: not again, whichever way.
+    QVERIFY(m_view->selectNode(cue("1.0.3")));
+    QVERIFY(m_view->shiftSelectedCues(-1));
+    QVERIFY(run("fade 4").startsWith("✓"));
+    QCOMPARE(int(asked.count()), 2);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Building, a letter typed in the tree starts a command even when the hit
+   selected has it as its key; its F key fires, and so do both in Operate. */
+void CommandPrompt_Test::aLetterStartsACommandNotAHit()
+{
+    const quint32 rise = cue("1.0.2");
+    const quint32 stab = m_st->addHit(HitScope::Cue, rise, "Stab"), hum = m_st->addHit(HitScope::Cue, rise, "Hum");
+    ControlMap *cm = m_doc->controlMap();
+    KeyTriggers keys(m_doc);
+    cm->setBinding({ ControlMap::KeyboardUniverse, quint32(Qt::Key_C), ControlMap::hit(stab), ControlMap::Momentary });
+    cm->setBinding({ ControlMap::KeyboardUniverse, ControlMap::keyChannel(Qt::Key_F5, Qt::NoModifier), ControlMap::hit(hum),
+                     ControlMap::Momentary });
+    QVERIFY(m_view->selectNode(rise));
+    m_view->activateWindow();
+    m_view->tree()->setFocus();
+    QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget *>(m_view->tree()));
+    QSignalSpy fired(cm, &ControlMap::fired), blocked(cm, &ControlMap::blocked);
+    QTest::keyClick(m_view->tree(), Qt::Key_C);
+    QCOMPARE(int(fired.count() + blocked.count()), 0);
+    QCOMPARE(m_view->commandLine()->text(), QString("c"));
+    m_view->commandLine()->clear();
+    m_view->tree()->setFocus();
+    QTest::keyClick(m_view->tree(), Qt::Key_F5);
+    QCOMPARE(int(fired.count()), 1);
+    m_doc->setMode(Doc::Operate);
+    m_view->tree()->setFocus();
+    QTest::keyClick(m_view->tree(), Qt::Key_C);
+    // The cue is not on stage: the hit answers, whether it plays or says why not.
+    QVERIFY(fired.count() + blocked.count() > 1);
+    QVERIFY(m_view->commandLine()->text().isEmpty());
+    m_doc->setMode(Doc::Design);
 }
 
 void CommandPrompt_Test::theLineMeantIsPutIn()

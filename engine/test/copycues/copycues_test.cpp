@@ -632,6 +632,12 @@ void CopyCues_Test::inASongShortNumbersAreIts()
     QVERIFY(st->setSectionName(m_list, st->sections(m_list).first(), "Opener"));
     select({ "Alpha" });
     QVERIFY(run("copy 2.1-2.2 after 3.1").question.startsWith("Make room after 1.3.1?"));
+    // While OSC or MSC listens, that new numbers matter to it: as the window.
+    QVERIFY(!run("copy 2.1-2.2 after 3.1").question.contains("Show control"));
+    m_cmd->setShowControlListens([]() { return true; });
+    QVERIFY(run("copy 2.1-2.2 after 3.1").question.endsWith("is listening, and fires cues by number."));
+    m_cmd->setShowControlListens({});
+    QVERIFY(!run("copy 2.1-2.2 after 3.1").question.isEmpty());
     QVERIFY(run("y").ok);
     QCOMPARE(cues("1.3."), QString("1.3.1 Delta, 1.3.2 Alpha, 1.3.3 Bravo, 1.3.4 Echo"));
     // Whole ones too, and another song's.
@@ -662,6 +668,11 @@ void CopyCues_Test::inOperateItAsksOnce()
     QVERIFY(run("copy 1.2.1").ok);
     m_doc->setMode(Doc::Operate);
     const QString before = cues();
+    // The first change in Operate asks if it is meant (UX-49); no more after.
+    QVERIFY(run("copy 1.2.1 after 1.3.2").question.startsWith("In Operate: change the show's cues?"));
+    QCOMPARE(cues(), before);
+    QVERIFY(run("y").ok);
+    QVERIFY(st->undoShared());
     for (const QString &line : { QStringLiteral("copy 1.2.1"), QStringLiteral("dup 1.2.1"), QStringLiteral("paste"),
                                  QStringLiteral("move 1.2.1") })
     {

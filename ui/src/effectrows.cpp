@@ -80,7 +80,7 @@ struct Here
     bool ok = false;
 };
 
-Here resolveHere(ShowTreeController *st, quint32 cueId, quint32 layerId, const Target &target, const QString &key)
+Here resolveHere(const ShowTreeByHand &st, quint32 cueId, quint32 layerId, const Target &target, const QString &key)
 {
     Here h;
     h.list = st == nullptr ? nullptr : st->listOfCue(cueId);
@@ -113,7 +113,7 @@ Here resolveHere(ShowTreeController *st, quint32 cueId, quint32 layerId, const T
 
 /* Set @a look where @a h is: the cue's own look when that is where it is
    set, else the layer (made here when it is only carried in). */
-bool setLookHere(ShowTreeController *st, quint32 cueId, quint32 layerId, const Here &h, const Look &look)
+bool setLookHere(const ShowTreeByHand &st, quint32 cueId, quint32 layerId, const Here &h, const Look &look)
 {
     if (h.value.origin == Origin::CueLook && h.value.fromCue == cueId && isEffectKey(look.key))
         return st->setCueLook(cueId, look);
@@ -184,7 +184,7 @@ QString EffectRows::valueText(const EffectScript::ParamDef &def, double value)
 QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target> &targets,
                                const QStringList &fixtureTypes)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || targets.isEmpty())
         return QString();
     QStringList names;
@@ -330,7 +330,7 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
                                         const QList<Target> &span)
 {
     QList<Row> out;
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     const QLCPalette *p = effectPalette(doc, v.look);
     if (st == nullptr || p == nullptr)
         return out;
@@ -635,7 +635,7 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
 QLCPalette *EffectRows::playing(Doc *doc, quint32 cueId, quint32 layerId, const Target &target,
                                 const QString &key)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key))
         return nullptr;
     const Here h = resolveHere(st, cueId, layerId, target, key);
@@ -645,7 +645,7 @@ QLCPalette *EffectRows::playing(Doc *doc, quint32 cueId, quint32 layerId, const 
 bool EffectRows::setParam(Doc *doc, quint32 cueId, quint32 layerId, const Target &target, const QString &key,
                           const QString &param, double value, bool clear, Scope scope, const QString &mergeKey)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key) || param.isEmpty())
         return false;
     const Here h = resolveHere(st, cueId, layerId, target, key);
@@ -748,7 +748,7 @@ quint32 EffectRows::paletteToChange(Doc *doc, quint32 cueId, quint32 layerId, co
 {
     if (forked != nullptr)
         *forked = false;
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key))
         return QLCPalette::invalidId();
     const Here h = resolveHere(st, cueId, layerId, target, key);
@@ -793,7 +793,7 @@ quint32 EffectRows::paletteToChange(Doc *doc, quint32 cueId, quint32 layerId, co
 
 quint32 EffectRows::forkSource(Doc *doc, const QLCPalette *p)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || p == nullptr || p->type() != QLCPalette::Effect || !st->isInlinePalette(p->id()))
         return QLCPalette::invalidId();
     const QLCPalette *src = doc->palette(p->effectForkOf());
@@ -817,7 +817,7 @@ QList<quint32> EffectRows::forksOf(Doc *doc, quint32 paletteId)
 
 bool EffectRows::canFoldBack(Doc *doc, quint32 cueId, quint32 layerId, const Target &target, const QString &key)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key))
         return false;
     const Here h = resolveHere(st, cueId, layerId, target, key);
@@ -829,7 +829,7 @@ bool EffectRows::canFoldBack(Doc *doc, quint32 cueId, quint32 layerId, const Tar
 
 bool EffectRows::foldBack(Doc *doc, quint32 cueId, quint32 layerId, const Target &target, const QString &key)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key))
         return false;
     const Here h = resolveHere(st, cueId, layerId, target, key);
@@ -881,7 +881,7 @@ bool EffectRows::foldBack(Doc *doc, quint32 cueId, quint32 layerId, const Target
 bool EffectRows::setFrontBehind(Doc *doc, quint32 cueId, quint32 layerId, const Target &target,
                                 const QString &key, int slot, const QColor &colour, Scope scope)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key) || slot < 0 || slot > 1 || !colour.isValid())
         return false;
     Here h = resolveHere(st, cueId, layerId, target, key);
@@ -1000,7 +1000,7 @@ bool EffectRows::setFrontBehind(Doc *doc, quint32 cueId, quint32 layerId, const 
 bool EffectRows::setStartsFrom(Doc *doc, quint32 cueId, quint32 layerId, const Target &target,
                                quint32 stageTargetId)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr)
         return false;
     const Here h = resolveHere(st, cueId, layerId, target, QString());
@@ -1039,7 +1039,7 @@ bool EffectRows::setStartsFrom(Doc *doc, quint32 cueId, quint32 layerId, const T
 QList<BoardTransport::EffectSetting> EffectRowsBoard::settings(Doc *doc, quint32 cueId, quint32 layerId)
 {
     QList<BoardTransport::EffectSetting> out;
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     ResolvedCue rc;
     if (st == nullptr || !st->resolvedCue(cueId, &rc))
         return out;
@@ -1103,7 +1103,7 @@ struct BoardChoice
 /* The layer's first effect (the look-stack order) on cue @a cueId. */
 bool firstEffect(Doc *doc, quint32 cueId, quint32 layerId, Here *here, QLCPalette **palette)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     ResolvedCue rc;
     if (st == nullptr || layerId == invalidId() || !st->resolvedCue(cueId, &rc))
         return false;
@@ -1137,7 +1137,7 @@ QList<BoardChoice> boardChoices(Doc *doc, const QLCPalette *p, int *current)
     if (current != nullptr)
         *current = -1;
     EffectScriptRunner *runner = doc == nullptr ? nullptr : doc->effectScriptRunner();
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (runner == nullptr || st == nullptr || p == nullptr || !p->wledEffect().isEmpty() || p->scriptPath().isEmpty())
         return out;
     EffectScriptCache *scache = runner->cache();
@@ -1266,7 +1266,7 @@ bool EffectRowsBoard::choose(Doc *doc, quint32 cueId, quint32 layerId, int index
     if (index < 0 || index >= all.size() || index == current)
         return false;
     const BoardChoice &c = all.at(index);
-    ShowTreeController *st = doc->showTree();
+    const ShowTreeByHand st = doc->showTree();
     /* Always a copy for this cue, so one Show Tree step undoes it whole
        (the script too), and the effect it was plays on wherever else it
        does; a one-off of this cue's own that is left unused goes. */

@@ -475,7 +475,9 @@ QString ShowTreeCommand::roomQuestion(const Put &put, const ShowTreeController::
 {
     const Room room = roomOf(put, in);
     return tr("%1 y: %2").arg(room.question, room.make) + QLatin1Char(' ')
-           + (room.points.isEmpty() ? tr("No other number fits.") : tr("n: %1").arg(room.points));
+           + (room.points.isEmpty() ? tr("No other number fits.") : tr("n: %1").arg(room.points))
+           + (m_showControlListens && m_showControlListens()
+                  ? QLatin1Char(' ') + tr("Show control (OSC / MSC) is listening, and fires cues by number.") : QString());
 }
 
 bool ShowTreeCommand::needsRoom(const QString &verb, const QList<quint32> &cues, quint32 anchor, Room *room) const

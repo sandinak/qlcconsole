@@ -1025,6 +1025,8 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
                                               at(record, bench).y() > at(play, bench).y() ? "below" : "not below"));
     const int before = st->cueList(list)->cues.size();
     QTest::qWait(100);
+    // 0.7 asks once before a cue is changed in Operate: said yes to here.
+    st->allowOperateEdits();
     QTest::mouseClick(record, Qt::LeftButton);
     QTest::qWait(1000);         // the stage, well after the click
     walk.shot("recorded");

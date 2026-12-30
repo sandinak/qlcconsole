@@ -1761,6 +1761,7 @@ void CommandPath_Test::aPasteInOperateAsksOnce()
     QVERIFY(go("cue 1.0.1").ok);
     QVERIFY(go("copy").ok);
     m_doc->setMode(Doc::Operate);
+    m_st->allowOperateEdits();
     QVERIFY(go("cue 1.0.2").ok);
     const int cues = int(m_st->cueList(m_set1)->cues.count());
     Cmd::Result r = go("paste");
@@ -1773,6 +1774,105 @@ void CommandPath_Test::aPasteInOperateAsksOnce()
     r = go("paste anyway");
     QVERIFY2(r.ok && r.question.isEmpty(), qPrintable(r.message + r.question));
     QCOMPARE(int(m_st->cueList(m_set1)->cues.count()), cues + 1);
+    m_doc->setMode(Doc::Design);
+}
+
+void CommandPath_Test::editsInOperateAskOnce_data()
+{
+    QTest::addColumn<QString>("line");
+    for (const char *line : { "fade 3", "Towers colour Blue", "skip", "name Hero", "cue 1.0.22", "cue + Out", "song Billie Jean",
+                              "move 1.0.1 after 1.1.3", "renumber to 1.0.9", "release Towers", "note Wait", "track", "undo",
+                              "cue 1.0.1 fade 3", "cue 1.0.1 thru 1.0.2 skip", "palette Blue rename Navy", "ls", "cue 1.0.1",
+                              "cd ..", "help" })
+        QTest::newRow(line) << line;
+}
+
+/* Typed in Operate, a change to a cue asks first and does nothing until y; a
+   line that only looks, or goes somewhere, never asks. */
+void CommandPath_Test::editsInOperateAskOnce()
+{
+    QFETCH(QString, line);
+    const bool edits = !QStringList({ "palette Blue rename Navy", "ls", "cue 1.0.1", "cd ..", "help" }).contains(line);
+    layerOn("1.0.2", "Towers");
+    at("/Fall/Set 1/Thriller/1.0.2");
+    m_doc->setMode(Doc::Operate);
+    auto state = [this]() { return m_st->undoDepth(); };
+    const QString before = tree();
+    const int depth = state(), palettes = int(m_doc->palettes().count());
+    Cmd::Result r = go(line);
+    if (!edits)
+    {
+        QVERIFY2(r.ok && r.question.isEmpty(), qPrintable(r.message));
+        return;
+    }
+    QVERIFY(!r.ok);
+    QCOMPARE(r.question, QString("In Operate: change the show's cues? A change reaches the stage on its cue's next GO. "
+                                 "Asked once, until you leave Operate."));
+    QCOMPARE(tree(), before);
+    QCOMPARE(state(), depth);
+    QCOMPARE(int(m_doc->palettes().count()), palettes);
+    QVERIFY(go("n").ok);
+    QCOMPARE(state(), depth);
+    QVERIFY(!go(line).question.isEmpty());
+    r = go("y");
+    QVERIFY2(r.ok && r.question.isEmpty(), qPrintable(r.message + r.question));
+    QVERIFY(state() != depth);
+}
+
+/* One yes, to this question or to a delete's own, is enough until Operate is
+   left. Rehearsal and Design don't ask. */
+void CommandPath_Test::oneYesIsForAllOfOperate()
+{
+    layerOn("1.0.2", "Towers");
+    at("/Fall/Set 1/Thriller/1.0.2");
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!go("fade 3").question.isEmpty());
+    QVERIFY(go("y").ok);
+    QVERIFY(go("fade 4").ok && go("skip").ok && go("undo").ok);
+    // A delete goes on asking, about what it deletes.
+    QCOMPARE(go("delete 1.0.1").question, QString("In Operate: delete cue 1.0.1?"));
+    QVERIFY(go("n").ok);
+    // Left, and in again: asked again; a delete's yes is a yes to this.
+    m_doc->setMode(Doc::Design);
+    QVERIFY(go("fade 5").ok);
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!go("fade 6").question.isEmpty());
+    QVERIFY(!go("delete 1.0.1").question.isEmpty());
+    QVERIFY(go("y").ok);
+    QVERIFY(go("fade 6").ok);
+    m_doc->setMode(Doc::Design);
+    // Rehearsal: editing is open.
+    m_doc->setRehearsalMode(true);
+    QVERIFY(m_doc->mode() == Doc::Operate);
+    QVERIFY(go("fade 7").ok);
+    QVERIFY(go("delete 0.0.1").ok);
+    m_doc->setMode(Doc::Design);
+    // What isn't typed or done by hand is never held up.
+    m_doc->setMode(Doc::Operate);
+    int asked = 0;
+    m_st->setOperateEditAsker([&asked]() { ++asked; return false; });
+    const quint32 cue = m_ctx.cue;
+    QVERIFY(m_st->setCuesSkipped({ cue }, true));
+    QCOMPARE(asked, 0);
+    ShowTreeByHand hand(m_st);
+    QVERIFY(!hand->setCuesSkipped({ cue }, false));
+    QVERIFY(!hand->setCuesSkipped({ cue }, false));     // the same click: one question
+    QCOMPARE(asked, 1);
+    QVERIFY(hand->isCueSkipped(cue));
+    {
+        const ShowTreeController::NeverAsk board(m_st);
+        QVERIFY(hand->setCuesSkipped({ cue }, false));
+    }
+    QCoreApplication::processEvents();
+    m_st->setOperateEditAsker([&asked]() { ++asked; return true; });
+    QVERIFY(hand->setCuesSkipped({ cue }, true));
+    QVERIFY(hand->setCuesSkipped({ cue }, false));
+    QCOMPARE(asked, 2);
+    // Nothing to change: nothing to ask.
+    m_doc->setMode(Doc::Design);
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!hand->setCuesSkipped({ cue }, false));
+    QCOMPARE(asked, 2);
     m_doc->setMode(Doc::Design);
 }
 

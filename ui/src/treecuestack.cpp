@@ -75,7 +75,7 @@ TreeCueStack::~TreeCueStack()
     stopSolo();
 }
 
-ShowTreeController *TreeCueStack::st() const
+ShowTreeByHand TreeCueStack::st() const
 {
     return m_doc != nullptr ? m_doc->showTree() : nullptr;
 }
@@ -694,7 +694,7 @@ bool TreeCueStack::dropAttributes(int layer, const QMimeData *mime, bool copy)
 {
     if (attributeDropPlan(layer, mime, copy).startsWith(QLatin1Char('!')) || st() == nullptr)
         return false;
-    ShowTreeController *c = st();
+    const ShowTreeByHand c = st();
     ResolvedCue rc;
     const QList<Row> rs = rows(&rc);
     if (layer < 0 || layer >= rs.size())

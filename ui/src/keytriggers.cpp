@@ -39,6 +39,7 @@
 #include "virtualconsole/vcframe.h"
 #include "virtualconsole/vcclock.h"
 #include "keytriggers.h"
+#include "commandkeys.h"
 #include "controlmap.h"
 #include "blackoutkeyguard.h"
 #include "doc.h"
@@ -346,6 +347,10 @@ bool KeyTriggers::eventFilter(QObject *watched, QEvent *event)
     if (channel == 0 || !cm->isBound(ControlMap::KeyboardUniverse, channel))
         return false;
     if (!focusBlocks(QApplication::focusWidget()).isEmpty())
+        return false;
+    // Building, a letter typed in the tree starts a command, whichever hit
+    // has it as its key; F keys and boards fire.
+    if (m_doc->mode() == Doc::Design && CommandKeys::letterGoesInLine(QApplication::focusWidget(), ke))
         return false;
     if (!cm->handleKey(channel, true))
         return false;

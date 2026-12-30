@@ -196,6 +196,12 @@ public:
         /** Nothing in a production is selected: @a production is only the one
          *  there is, and the line is at the top of the tree. */
         bool top = false;
+        /** The row selected is not the cue's own: a grey layer, carried in
+         *  from an earlier cue, or a target's move ("Singer → DSC"), by the
+         *  name it has. `delete` alone is about it, never the whole cue.
+         *  @a moveTarget: the target, when the move is the cue's own. */
+        QString onRow;
+        quint32 moveTarget = 0xFFFFFFFF;
         /** While a line runs: where it was typed (dirOf()), whatever the
          *  line itself has selected since. */
         Dir typedIn;
@@ -270,6 +276,7 @@ public:
     bool isAsking() const { return !m_asked.line.isEmpty(); }
     /** The question goes: the line it was about is not run. */
     void dropQuestion() { m_asked = Asked(); }
+    void setShowControlListens(const std::function<bool()> &listens) { m_showControlListens = listens; }
     /** What it asks, "Delete cue 1.0.5?"; empty: nothing. */
     QString question() const { return m_asked.question; }
     /** Neither: nothing is done, and the answer says so (Esc). */
@@ -1011,6 +1018,24 @@ private:
      *  label): @a res offers ours, or says where the button is (go, stop).
      *  False: it doesn't, or that is the name of lights in the show. */
     bool otherWord(const QString &line, const Context &context, Result *res) const;
+    /** The effect library: every effect and preset the browser lists. */
+    QStringList libraryEffectNames() const;
+    /** The show's own effects, then the library's it hasn't used yet. */
+    QStringList effectNames() const;
+    /** Make @a p run the library's effect or preset @a name. */
+    bool setLibraryEffect(QLCPalette *p, const QString &name) const;
+    /** A new effect of the show, running the library's @a name. */
+    quint32 effectFromLibrary(const QString &name);
+    /** ShowTreeController::operateEditQuestion(), as a line says it. */
+    static QString editQuestion();
+    /** Whether other gear fires cues by their numbers now (OSC, MSC): the
+     *  view says (setShowControlListens()). */
+    QString listeningQuestion(int cues) const;
+    /** @a what (a command) with @a more typed after it that it doesn't take:
+     *  how it is done in another cue, when that is a cue. */
+    QString notAfter(const QString &what, const QString &more) const;
+    static QString oneAtATimeText(const QString &word, int count);
+    std::function<bool()> m_showControlListens;
     /** "+10", "-10": a change of level. */
     static bool isLevelStep(const QString &word);
 

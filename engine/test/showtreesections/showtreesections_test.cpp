@@ -1184,6 +1184,15 @@ void ShowTreeSections_Test::typedDeleteSongAsksFirst()
     r = cmd.run("delete", in);
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(numbersOf(*st->cueList(list)), QStringList({ "0.0.1", "1.0.1", "2.0.1" }));
+
+    // In Operate its own question is the only one.
+    m_doc->setMode(Doc::Operate);
+    r = cmd.run("delete song 1", ctx);
+    QVERIFY2(r.question.startsWith("Delete song 1"), qPrintable(r.message));
+    r = cmd.run("y", ctx);
+    QVERIFY2(r.ok && r.question.isEmpty(), qPrintable(r.message));
+    QCOMPARE(numbersOf(*st->cueList(list)), QStringList({ "0.0.1", "2.0.1" }));
+    m_doc->setMode(Doc::Design);
 }
 
 void ShowTreeSections_Test::whatGoesAndStaysWithASongIsSaid()

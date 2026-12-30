@@ -91,6 +91,11 @@ public:
     bool listKey(QKeyEvent *ev);
     /** The keyboard to @a line, in a window of its own too. */
     static void focusLine(QLineEdit *line, Qt::FocusReason why = Qt::OtherFocusReason);
+    /** @a list hands its letters on by listKey(). In Design a letter or a
+     *  number typed there is the line's even when a hit has it as its key
+     *  (KeyTriggers asks letterGoesInLine()). */
+    void takeLettersOf(QWidget *list);
+    static bool letterGoesInLine(QWidget *focus, QKeyEvent *ev);
 
     /** A key in the line. True: done with it. */
     bool keyPress(QKeyEvent *ev);
@@ -176,6 +181,8 @@ private:
     void placeBlock();
 
 private:
+    /** @a ev types something that the line, as it is, would take. */
+    bool types(QKeyEvent *ev) const;
     QPointer<QLineEdit> m_line;
     QPointer<CommandCompleter> m_completer;
     QPointer<QLabel> m_mode;

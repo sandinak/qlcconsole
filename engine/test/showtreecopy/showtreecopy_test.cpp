@@ -639,6 +639,7 @@ void ShowTreeCopy_Test::aRunningListIsNotReplaced()
     Chaser *ch = qobject_cast<Chaser *>(m_doc->function(st->cueList(act2)->chaser));
     QVERIFY(ch != nullptr);
     m_doc->setMode(Doc::Operate);
+    st->allowOperateEdits();
     ch->start(m_doc->masterTimer(), FunctionParent::master());
     for (int i = 0; i < 5; ++i)
         m_doc->masterTimer()->timerTick();

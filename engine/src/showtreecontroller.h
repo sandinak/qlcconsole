@@ -23,6 +23,7 @@
 #include <functional>
 #include <vector>
 #include <QStringList>
+#include <QPointer>
 #include <QObject>
 #include <QHash>
 #include <QMap>
@@ -2116,6 +2117,46 @@ public:
      *  undo takes back whichever was done last, redo puts back whichever
      *  was undone last. */
     bool undoShared();
+
+    /************************************************************************
+     * Editing in Operate (UX-49): any way of editing a cue by hand asks
+     * once, then nothing more until Operate is left. Design and Rehearsal
+     * don't ask. Boards, the web and the app's own changes are never held up
+     * by the question; what each of those may do is its own rule.
+     ************************************************************************/
+    /** The question, and what follows it. */
+    static QString operateEditQuestion();
+    static QString operateEditDetails();
+    /** The window's way to ask (true: yes). None: never asked. */
+    void setOperateEditAsker(const std::function<bool()> &asker) { m_editAsker = asker; }
+    /** Yes was said, to this question or to another about an edit here. */
+    void allowOperateEdits();
+    /** Ask now, before an edit by hand; false: leave it. */
+    bool askToEdit();
+    /** While one lives, an edit is one typed: it is refused and the command
+     *  line asks (typedEditRefused()). */
+    class QLC_ENGINE_EXPORT TypedEdits
+    {
+    public:
+        explicit TypedEdits(ShowTreeController *st);
+        ~TypedEdits();
+        bool refused() const { return m_st->m_typedRefused; }
+
+    private:
+        Q_DISABLE_COPY(TypedEdits)
+        ShowTreeController *m_st;
+    };
+    /** While one lives nothing asks: a board's key, the app's own work. */
+    class QLC_ENGINE_EXPORT NeverAsk
+    {
+    public:
+        explicit NeverAsk(ShowTreeController *st);
+        ~NeverAsk();
+
+    private:
+        Q_DISABLE_COPY(NeverAsk)
+        ShowTreeController *m_st;
+    };
     bool redoShared();
     bool canUndoShared() const;
     bool canRedoShared() const;
@@ -3329,6 +3370,16 @@ private:
      *  undoes (true) or redoes (false) each. */
     QList<std::function<void(bool undone)>> m_batchGroups;
     int m_batchDepth = 0;
+    friend class ShowTreeByHand;
+    bool mayEdit();
+    std::function<bool()> m_editAsker;
+    int m_byHand = 0;                  //!< in a call made through a ShowTreeByHand
+    int m_neverAsk = 0;                //!< NeverAsk
+    int m_typedEdits = 0;              //!< TypedEdits
+    bool m_typedRefused = false;
+    bool m_operateEdits = false;       //!< yes was said, until Operate is left
+    bool m_askingToEdit = false;
+    bool m_editRefused = false;        //!< no was said: for the rest of this click
     QString m_batchLabel;
     QByteArray m_batchBefore;
     QList<ShowTree::Production> m_batchProductions;
@@ -3457,6 +3508,37 @@ private:
     bool m_baking = false;
     bool m_webEdited = false;          //!< webEdited()
     bool m_webEditsRebuilt = false;    //!< webEditsRebuilt()
+};
+
+/**
+ * The Show Tree, as the parts of the window hold it that a person edits cues
+ * in: a pointer that says so for as long as each call made through it runs,
+ * so that the controller can ask first in Operate (operateEditQuestion())
+ * whichever of the calls it is.
+ */
+class ShowTreeByHand
+{
+public:
+    ShowTreeByHand(ShowTreeController *st = nullptr) : m_st(st) {}
+
+    class Call
+    {
+    public:
+        explicit Call(ShowTreeController *st) : m_st(st) { if (st != nullptr) ++st->m_byHand; }
+        ~Call() { if (!m_st.isNull()) --m_st->m_byHand; }
+        ShowTreeController *operator->() const { return m_st.data(); }
+
+    private:
+        Q_DISABLE_COPY(Call)
+        QPointer<ShowTreeController> m_st;
+    };
+    Call operator->() const { return Call(m_st.data()); }
+    operator ShowTreeController *() const { return m_st.data(); }
+    ShowTreeController *data() const { return m_st.data(); }
+    bool isNull() const { return m_st.isNull(); }
+
+private:
+    QPointer<ShowTreeController> m_st;
 };
 
 /** @} */

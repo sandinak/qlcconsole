@@ -181,6 +181,7 @@ void BuildCommandBar::setHelpShown(bool shown)
 void BuildCommandBar::takeLetters(QAbstractItemView *list)
 {
     m_letters << list;
+    m_keys->takeLettersOf(list);
     list->installEventFilter(this);
 }
 
