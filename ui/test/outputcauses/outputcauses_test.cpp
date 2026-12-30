@@ -339,7 +339,8 @@ void OutputCauses_Test::backOnTheNetworkSaysWhatIsLeft()
     QVERIFY(load(m_doc, { Out(), Out(), Out{ "172.18.2.10" }, Out{ "172.18.2.10" }, Out{ "172.18.2.60" } }));
     OutputCauses::update(m_doc);
     QCOMPARE(problems().size(), 1);
-    QSignalSpy back(OutputCauses::instance(), &OutputCauses::backAgain);
+    // By name: it isn't exported from the UI library, and has no address on Windows (dllsignals_test).
+    QSignalSpy back(OutputCauses::instance(), SIGNAL(backAgain(QString)));
 
     computerIsOn(stub(), kShow);
     m_doc->inputOutputMap()->retryOfflinePatches();
