@@ -1,0 +1,250 @@
+From 84a02b328079f766c6fde9e9f74093fc55137893 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 00:09:52 +0000
+Subject: [PATCH 3/3] A stopped scene always goes out, whatever fades its looks
+ have
+
+A look's own fade out (a "pulse": fast in, slow out) keeps the scene's
+faders fading instead of dismissing them, each channel with its own time.
+A Dimmer look on lights with no dimmer channel drives no channel at all,
+so the scene had a fade out to wait for and nothing to fade: with a scene
+fade of 0 GenericFader::setFadeOut() returned with the levels where they
+were and the fader kept for good. The lights stayed lit with nothing
+playing, under every cue after it.
+
+Only a fade that lands on a channel counts now, and a fader told to fade
+out over 0 ms goes out on the next frame. The per-channel overload also
+resumes a paused fader, as the other does.
+
+Rehearsal and review of 0.7, 2026-12-29.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hvwjgEnRpqagVFcGLh
+---
+ CHANGELOG.md                     |  1 +
+ docs/dev/TEST_MAP.md             |  1 +
+ engine/src/genericfader.cpp      |  6 ++-
+ engine/src/genericfader.h        | 10 ++--
+ engine/src/scene.cpp             | 14 ++++--
+ engine/test/scene/scene_test.cpp | 80 ++++++++++++++++++++++++++++++++
+ engine/test/scene/scene_test.h   |  5 ++
+ 7 files changed, 105 insertions(+), 12 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 7f89df73..f3c459f3 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -24,6 +24,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+   Next Free** moves what is in conflict to the next free address.
+ 
+ ### Fixed
++- **Lights go out with their cue whatever fades its looks have** (safety, rehearsal and review of 0.7, 2026-12-29; in 0.6.1 too): with a fade out of its own on a Dimmer look, lights with no dimmer channel (LED bars and strips that are only red, green and blue) stayed lit once the cue, whose own Out was 0, was let go of: by a GO past it, by Stop, or by leaving it in Design. Nothing was playing, and the next cues came up over them. They go dark now, as the lights beside them do. `Scene_Test::aSceneAlwaysLetsGo`.
+ - **"No strobe" and the other channel settings follow their channel when a light's mode changes** (safety, review of 0.7, 2026-12-29; in 0.6.1 too): a channel modifier, HTP or LTP and Can fade stayed on the channel number, so after a mode change that moves the strobe the limit was on another channel and the light could strobe. They go with the channel, by its name. One whose channel the new mode doesn't have waits for it: change the mode back, or undo, and it is set again. `Doc_Test::aLimitFollowsItsChannelToTheNewMode`, `Fixture_Test::channelSettingsFollowANewDefinition`.
+ - **Blackout and the Grand Master hold a light after its mode or address changes** (safety, review of 0.7, 2026-12-29; in 0.6.1 too): a light whose dimmer moved to another channel, by a new mode, a new address in Fixture Properties or Remap Fixtures, stayed lit in a Blackout and at Grand Master 0 until the show was opened again, and what was on its old channel was dimmed in its place. The new channels are the masters' at once. A channel that is still the same one keeps its level; a new one starts at its default, as when a light is patched. A dimmer patched where another light's pan was no longer comes on at that pan's value in a Blackout. `Doc_Test::aModeChangeStaysUnderTheMasters`, `::aNewAddressStaysUnderTheMasters`, `::remappedFixturesStayUnderTheMasters`.
+ - **A flood of Hazard Kills can't freeze the app on Windows** (2026-12-25): each Kill from a board or a pad queued its own clean-up, and with hundreds of thousands waiting, Windows never let the app get through them. Now one waits, however many Kills came. Seen only in a test that sends Kills without a pause; the hazards were off throughout. `HazardArming_Test::manyKillsQueueOneFinish`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 779efefe..4cd8a455 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3026,3 +3026,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Simple Desk: closing it while it shows | Its cue list lets go of the cue stack before the engine deletes it: Windows asks the list for rows as the window hides, and crashed | **SimpleDeskEngine_Test::theCueListLetsGoBeforeTheEngine** (ui/test/simpledeskengine) | none | covered | high | Fails on d2900f896 |
+ | Mnew | Blackout and the Grand Master after a mode change | A light whose dimmer moves by a new mode, a new address in Fixture Properties or Remap Fixtures: the masters take the channel it is on now, Blackout sends 0 there, and the channel it left is no longer dimmed or scaled as 16 bits; a channel that is the same one keeps its value, a new one is at its default; a light moved over another leaves the other's channels alone | **Doc_Test::aModeChangeStaysUnderTheMasters**, **::aNewAddressStaysUnderTheMasters**, **::remappedFixturesStayUnderTheMasters**, **::aLightPassingOverAnotherLeavesItAlone** (engine/test/doc) | covered | none | high | review of 0.7, 2026-12-29 |
+ | Mnew | Channel modifiers, HTP/LTP and Can fade after a mode change | "No strobe" on a light's strobe: through a mode that moves the strobe, one that has none and back, the strobe is limited on the wire wherever it is and no other channel is; taken off by hand it stays off. By way of no definition, a renamed channel in a newer definition, another definition whose channel of that number is something else, a generic dimmer made shorter and longer, and a definition that was missing on load (by number) | **Doc_Test::aLimitFollowsItsChannelToTheNewMode** (engine/test/doc), **Fixture_Test::channelSettingsFollowANewDefinition**, **::aMissingDefinitionIsKeptNotLostOnSave** (engine/test/fixture) | covered | none | high | review of 0.7, 2026-12-29 |
++| Mnew | A stopped scene always goes out | A white look and a dimmer look with a fade out of its own on lights with no dimmer channel, the scene's own fade 0: at 0 once stopped, not left lit; the same with the scene's fade, a colour's own fade, and stopped while paused; half way through a fade, half way down | **Scene_Test::aSceneAlwaysLetsGo** (engine/test/scene) | covered | none | high | review of 0.7, 2026-12-29 |
+diff --git a/engine/src/genericfader.cpp b/engine/src/genericfader.cpp
+index cd12045b..37ef8950 100644
+--- a/engine/src/genericfader.cpp
++++ b/engine/src/genericfader.cpp
+@@ -779,7 +779,9 @@ void GenericFader::setFadeOut(bool enable, uint fadeTime)
+     if (enable)
+         m_paused = false;
+ 
+-    if (fadeTime == 0)
++    // Out in no time is still out: each channel lands on the next frame. (It
++    // returned here with the fader kept and its levels up, until STOP ALL.)
++    if (enable == false && fadeTime == 0)
+         return;
+ 
+     std::lock_guard<ChannelsLock> l(m_channelsLock);
+@@ -808,6 +810,8 @@ void GenericFader::setFadeOut(bool enable, uint fadeTime)
+ void GenericFader::setFadeOut(bool enable, uint fadeTime, const QHash<quint32, uint> &channelFadeTimes)
+ {
+     m_fadeOut = enable;
++    if (enable)
++        m_paused = false;       // as above: stopped while paused
+ 
+     std::lock_guard<ChannelsLock> l(m_channelsLock);
+     QMutableHashIterator <quint32,FadeChannel> it(m_channels);
+diff --git a/engine/src/genericfader.h b/engine/src/genericfader.h
+index f0c5ae2f..cea86af5 100644
+--- a/engine/src/genericfader.h
++++ b/engine/src/genericfader.h
+@@ -355,8 +355,8 @@ public:
+     /** Get the fade out status of this fader */
+     bool isFadingOut() const;
+ 
+-    /** Set this fader to fade out. If $fadeTime is non-zero,
+-      * all the intensity channels will be updated.
++    /** Set this fader to fade out: every channel goes over $fadeTime, or on
++      * the next frame when that is 0, and then the fader does.
+       * Enabling fade out also resumes a paused fader */
+     void setFadeOut(bool enable, uint fadeTime);
+     /** Let go over @p fadeTime: every channel, intensity too, travels from
+@@ -368,10 +368,8 @@ public:
+     /** As setFadeOut(enable, fadeTime), but honouring a per-channel fade-time
+      *  override (keyed by channelHash(fixtureID, channel), in ms). Channels
+      *  absent from @a channelFadeTimes use @a fadeTime; those present use their
+-     *  own time (0 = snap). Unlike the 2-arg overload this ALWAYS targets the
+-     *  channels, so a 0 default still drives them to 0 — needed when a scene's
+-     *  own fade-out is 0 but some looks carry a non-zero fade-out override
+-     *  (a "pulse": fast in, slow out). */
++     *  own time (0 = snap): a scene's own fade-out may be 0 with some looks
++     *  carrying a longer one (a "pulse": fast in, slow out). */
+     void setFadeOut(bool enable, uint fadeTime, const QHash<quint32, uint> &channelFadeTimes);
+ 
+     /** Re-time channels already fading, each by @p timing (given the channel,
+diff --git a/engine/src/scene.cpp b/engine/src/scene.cpp
+index d7948dae..274cf3bc 100644
+--- a/engine/src/scene.cpp
++++ b/engine/src/scene.cpp
+@@ -1573,6 +1573,9 @@ void Scene::handleFadersEnd(MasterTimer *timer)
+     // channels release over their own time while the rest use the scene fade-out.
+     // Lets a look "pulse" (e.g. snap in, release slow).
+     QHash<quint32, uint> channelFadeOut;
++    // One of them on a channel, not only on a look: a Dimmer look's own fade
++    // drives nothing on lights with no dimmer channel (they stayed lit for
++    // good, a fader told to fade out over no time and nothing else).
+     bool anyPositiveOverride = false;
+     const QHash<quint32, PaletteFade> paletteFadeMap = paletteFades();
+     for (QHash<quint32, PaletteFade>::const_iterator pit = paletteFadeMap.constBegin();
+@@ -1589,16 +1592,17 @@ void Scene::handleFadersEnd(MasterTimer *timer)
+         uint t = uint(outMs);
+         if (tempoType() == Beats)
+             t = beatsToTime(t, timer->beatTimeDuration());
+-        if (t > 0)
+-            anyPositiveOverride = true;
+-
+         const int cOff = QLCPalette::colorSetOffset(doc(), palettes(), pit.key());
+         QList<SceneValue> vals = palette->valuesFromFixtureGroups(doc(), fixtureGroups(), this, cOff);
+         vals += palette->valuesFromFixtures(doc(), fixtures(), this, cOff);
+         const QList<quint32> out = excludedFixtures(pit.key());
+         foreach (const SceneValue &scv, vals)
+-            if (!out.contains(scv.fxi))
+-                channelFadeOut.insert(GenericFader::channelHash(scv.fxi, scv.channel), t);
++        {
++            if (out.contains(scv.fxi))
++                continue;
++            channelFadeOut.insert(GenericFader::channelHash(scv.fxi, scv.channel), t);
++            anyPositiveOverride = anyPositiveOverride || t > 0;
++        }
+     }
+ 
+     /* If no fade out is needed at all, dismiss all the requested faders.
+diff --git a/engine/test/scene/scene_test.cpp b/engine/test/scene/scene_test.cpp
+index dfbe62ed..7dbc85ec 100644
+--- a/engine/test/scene/scene_test.cpp
++++ b/engine/test/scene/scene_test.cpp
+@@ -1603,4 +1603,84 @@ void Scene_Test::aTransitionIsIgnoredWhenTheTempoIsBeats()
+     QCOMPARE(levels(), QList<int>({ 0, 0, 0 }));
+ }
+ 
++/* The review of 0.7 (2026-12-29), on the owner's show: "DS3f colour #a4b727
++   dimmer 50 fade 2" stayed lit after its cue, after STOP, for good. The bars
++   have no dimmer channel, so the Dimmer look's own fade drives nothing there,
++   and with no fade out for the rest the fader was told to fade out in no time
++   -- which it took for "carry on". */
++void Scene_Test::aSceneAlwaysLetsGo_data()
++{
++    QTest::addColumn<int>("colourOutMs");           // the colour look's own fade out; -1: the scene's
++    QTest::addColumn<int>("dimmerOutMs");
++    QTest::addColumn<int>("sceneOutMs");
++    QTest::addColumn<bool>("paused");               // paused, then stopped
++    QTest::addColumn<int>("outMs");                 // out by then
++
++    QTest::newRow("no fade of its own") << -1 << -1 << 0 << false << 0;
++    QTest::newRow("a dimmer with its own fade") << -1 << 400 << 0 << false << 0;
++    QTest::newRow("the cue fades") << -1 << 400 << 200 << false << 200;
++    QTest::newRow("a colour with its own fade") << 200 << -1 << 0 << false << 200;
++    QTest::newRow("a colour with its own fade, paused") << 200 << -1 << 0 << true << 200;
++}
++
++void Scene_Test::aSceneAlwaysLetsGo()
++{
++    QFETCH(int, colourOutMs);
++    QFETCH(int, dimmerOutMs);
++    QFETCH(int, sceneOutMs);
++    QFETCH(bool, paused);
++    QFETCH(int, outMs);
++
++    Doc *doc = new Doc(this);
++    MasterTimer timer(doc);
++    Fixture *bar = new Fixture(doc);                // red, green, blue: no dimmer
++    QLCFixtureDef *def = bar->genericRGBPanelDef(1, Fixture::RGB, false);
++    bar->setFixtureDefinition(def, bar->genericRGBPanelMode(def, Fixture::RGB, false, 100, 100));
++    bar->setUniverse(0);
++    bar->setAddress(0);
++    QVERIFY(doc->addFixture(bar));
++    QLCPalette *colour = new QLCPalette(QLCPalette::Color, doc);
++    colour->setValue(QStringLiteral("#c8c8c8"));
++    QVERIFY(doc->addPalette(colour));
++    QLCPalette *dimmer = new QLCPalette(QLCPalette::Dimmer, doc);
++    dimmer->setValue(255);
++    QVERIFY(doc->addPalette(dimmer));
++
++    Scene *look = new Scene(doc);
++    look->addFixture(bar->id());
++    look->addPalette(colour->id());
++    look->addPalette(dimmer->id());
++    look->setPaletteFade(colour->id(), colourOutMs < 0 ? -1 : 0, colourOutMs);
++    look->setPaletteFade(dimmer->id(), dimmerOutMs, dimmerOutMs);
++    look->setFadeOutSpeed(uint(sceneOutMs));
++    doc->addFunction(look);
++
++    auto run = [&](int ms) {
++        int level = -1;
++        for (int i = 0; i < ms / int(MasterTimer::tick()); ++i)
++        {
++            timer.timerTick();
++            QList<Universe *> ua = doc->inputOutputMap()->claimUniverses();
++            ua[0]->processFaders();
++            level = uchar(ua[0]->preGMValues()[0]);
++            doc->inputOutputMap()->releaseUniverses(false);
++        }
++        return level;
++    };
++    look->start(&timer, FunctionParent::master());
++    QCOMPARE(run(600), 200);
++    if (paused)
++    {
++        look->setPause(true);
++        QCOMPARE(run(60), 200);
++    }
++    look->stop(FunctionParent::master());
++    if (outMs > 100)
++    {
++        const int half = run(outMs / 2);
++        QVERIFY2(half > 20 && half < 180, qPrintable(QString("halfway: %1").arg(half)));
++    }
++    QCOMPARE(run(outMs / 2 + 60), 0);
++}
++
+ QTEST_APPLESS_MAIN(Scene_Test)
+diff --git a/engine/test/scene/scene_test.h b/engine/test/scene/scene_test.h
+index 8bd653cb..8fb3ef7b 100644
+--- a/engine/test/scene/scene_test.h
++++ b/engine/test/scene/scene_test.h
+@@ -69,6 +69,11 @@ private slots:
+     void writeHTPStopWhilePaused();
+     void writeHTPTwoTicksIntensity();
+     void writeLTPReady();
++    /** A stopped scene goes out, whatever fades its looks have of their own:
++     *  also when they drive nothing on these lights (a dimmer on lights
++     *  with no dimmer channel), and when it was paused. */
++    void aSceneAlwaysLetsGo_data();
++    void aSceneAlwaysLetsGo();
+ 
+ private:
+     Doc* m_doc;
+-- 
+2.43.0
+

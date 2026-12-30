@@ -1,0 +1,432 @@
+From 875edb924fdb0966b424dd720431c3ac70d175e0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 00:09:41 +0000
+Subject: [PATCH 2/3] Channel settings follow their channel when a light's mode
+ changes
+
+A channel modifier ("LED-No Strobe"), HTP / LTP and Can fade are kept by
+channel number, and a mode change left them there: the strobe moved to
+channel 6 and its limit stayed on channel 4. Fixture::setFixtureDefinition()
+now carries them by the channel's name. One whose channel the new mode
+doesn't have is kept aside and is set again when a mode has it (Undo of a
+mode change too). A newer copy of a definition that renames a channel keeps
+it by number when it is the same kind; a light that stood in for a missing
+definition keeps them by number, as before.
+
+For main: 23e6ee9c of next, with main's own CHANGELOG and TEST_MAP lines.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hvwjgEnRpqagVFcGLh
+---
+ CHANGELOG.md                         |   1 +
+ docs/dev/TEST_MAP.md                 |   1 +
+ engine/src/fixture.cpp               | 100 +++++++++++++++++++++++++++
+ engine/src/fixture.h                 |  22 ++++++
+ engine/test/doc/doc_test.cpp         |  50 ++++++++++++++
+ engine/test/doc/doc_test.h           |   4 ++
+ engine/test/fixture/fixture_test.cpp |  65 +++++++++++++++++
+ engine/test/fixture/fixture_test.h   |   1 +
+ 8 files changed, 244 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index dfb70d9e..7f89df73 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -24,6 +24,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+   Next Free** moves what is in conflict to the next free address.
+ 
+ ### Fixed
++- **"No strobe" and the other channel settings follow their channel when a light's mode changes** (safety, review of 0.7, 2026-12-29; in 0.6.1 too): a channel modifier, HTP or LTP and Can fade stayed on the channel number, so after a mode change that moves the strobe the limit was on another channel and the light could strobe. They go with the channel, by its name. One whose channel the new mode doesn't have waits for it: change the mode back, or undo, and it is set again. `Doc_Test::aLimitFollowsItsChannelToTheNewMode`, `Fixture_Test::channelSettingsFollowANewDefinition`.
+ - **Blackout and the Grand Master hold a light after its mode or address changes** (safety, review of 0.7, 2026-12-29; in 0.6.1 too): a light whose dimmer moved to another channel, by a new mode, a new address in Fixture Properties or Remap Fixtures, stayed lit in a Blackout and at Grand Master 0 until the show was opened again, and what was on its old channel was dimmed in its place. The new channels are the masters' at once. A channel that is still the same one keeps its level; a new one starts at its default, as when a light is patched. A dimmer patched where another light's pan was no longer comes on at that pan's value in a Blackout. `Doc_Test::aModeChangeStaysUnderTheMasters`, `::aNewAddressStaysUnderTheMasters`, `::remappedFixturesStayUnderTheMasters`.
+ - **A flood of Hazard Kills can't freeze the app on Windows** (2026-12-25): each Kill from a board or a pad queued its own clean-up, and with hundreds of thousands waiting, Windows never let the app get through them. Now one waits, however many Kills came. Seen only in a test that sends Kills without a pause; the hazards were off throughout. `HazardArming_Test::manyKillsQueueOneFinish`.
+ - **A Blackout key tap heard late is still a tap** (12-24): a guarded Blackout key's hold ends only after any let-go the board already sent is delivered, so a slow frame or a busy app can't turn a tap into a blackout. `SurfaceMap_Test::aBlackoutTapHeardLateIsStillATap`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 9dcac2ac..779efefe 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3025,3 +3025,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | The plugins say a value at once | The real MIDI plugin over boards that are not there, and a virtual pad: a value read on the device's thread is said before the main thread hears it, on the line the device is on now, once, not after its input closed; a stick is not | **Midi_Test::aValueIsSaidAtOnceOnItsLine** (plugins/midi/test), **HIDRescan_Test::aButtonIsSaidAtOnce** (plugins/hid/test) | none | covered | high | A real board and pad still to try |
+ | Mnew | Simple Desk: closing it while it shows | Its cue list lets go of the cue stack before the engine deletes it: Windows asks the list for rows as the window hides, and crashed | **SimpleDeskEngine_Test::theCueListLetsGoBeforeTheEngine** (ui/test/simpledeskengine) | none | covered | high | Fails on d2900f896 |
+ | Mnew | Blackout and the Grand Master after a mode change | A light whose dimmer moves by a new mode, a new address in Fixture Properties or Remap Fixtures: the masters take the channel it is on now, Blackout sends 0 there, and the channel it left is no longer dimmed or scaled as 16 bits; a channel that is the same one keeps its value, a new one is at its default; a light moved over another leaves the other's channels alone | **Doc_Test::aModeChangeStaysUnderTheMasters**, **::aNewAddressStaysUnderTheMasters**, **::remappedFixturesStayUnderTheMasters**, **::aLightPassingOverAnotherLeavesItAlone** (engine/test/doc) | covered | none | high | review of 0.7, 2026-12-29 |
++| Mnew | Channel modifiers, HTP/LTP and Can fade after a mode change | "No strobe" on a light's strobe: through a mode that moves the strobe, one that has none and back, the strobe is limited on the wire wherever it is and no other channel is; taken off by hand it stays off. By way of no definition, a renamed channel in a newer definition, another definition whose channel of that number is something else, a generic dimmer made shorter and longer, and a definition that was missing on load (by number) | **Doc_Test::aLimitFollowsItsChannelToTheNewMode** (engine/test/doc), **Fixture_Test::channelSettingsFollowANewDefinition**, **::aMissingDefinitionIsKeptNotLostOnSave** (engine/test/fixture) | covered | none | high | review of 0.7, 2026-12-29 |
+diff --git a/engine/src/fixture.cpp b/engine/src/fixture.cpp
+index 77f61ba3..64fdac30 100644
+--- a/engine/src/fixture.cpp
++++ b/engine/src/fixture.cpp
+@@ -22,6 +22,8 @@
+ #include <QXmlStreamWriter>
+ #include <QString>
+ #include <QtMath>
++#include <algorithm>
++#include <utility>
+ #include <QDebug>
+ #include "outputrulekeeper.h"
+ #include <QMutex>
+@@ -30,6 +32,7 @@
+ #include "qlcfixturedefcache.h"
+ #include "fixturedefcheck.h"
+ #include "channelmodifier.h"
++#include "qlcmodifierscache.h"
+ #include "qlcfixturemode.h"
+ #include "qlcfixturehead.h"
+ #include "qlcfixturedef.h"
+@@ -901,10 +904,89 @@ void Fixture::checkAlias(int chIndex, uchar value)
+  * Fixture definition
+  *****************************************************************************/
+ 
++QList<Fixture::ChannelKey> Fixture::channelKeys(const QLCFixtureMode *mode)
++{
++    QList<ChannelKey> keys;
++    if (mode == NULL)
++        return keys;
++    QHash<QString, int> seen;
++    const QVector<QLCChannel *> channels = mode->channels();
++    for (const QLCChannel *channel : channels)
++    {
++        const QString name = channel != NULL ? channel->name() : QString();
++        keys << ChannelKey(name, seen[name]++);
++    }
++    return keys;
++}
++
++void Fixture::carryChannelSetups(const QList<ChannelKey> &was, const std::function<int(int)> &renamed)
++{
++    const QList<ChannelKey> now = channelKeys(m_fixtureMode);
++    if (now == was)
++        return;
++
++    QMap<ChannelKey, ChannelSetup> setups = std::exchange(m_awaySetups, {});
++    QMap<int, ChannelSetup> placed;
++    for (int i = 0; i < was.size(); ++i)
++    {
++        ChannelSetup setup;
++        setup.cantFade = m_excludeFadeIndices.contains(i);
++        setup.htp = m_forcedHTPIndices.contains(i);
++        setup.ltp = m_forcedLTPIndices.contains(i);
++        setup.modifier = m_channelModifiers.value(quint32(i), NULL);
++        if (setup.modifier != NULL)
++            setup.modifierName = setup.modifier->name();
++        setups.remove(was.at(i));
++        if (!setup.cantFade && !setup.htp && !setup.ltp && setup.modifier == NULL)
++            continue;
++        if (const int to = now.contains(was.at(i)) ? -1 : renamed(i); to >= 0)
++            placed.insert(to, setup);
++        else
++            setups.insert(was.at(i), setup);
++    }
++
++    m_excludeFadeIndices.clear();
++    m_forcedHTPIndices.clear();
++    m_forcedLTPIndices.clear();
++    m_channelModifiers.clear();
++    for (int i = 0; i < now.size(); ++i)
++        if (setups.contains(now.at(i)))
++            placed.insert(i, setups.take(now.at(i)));
++    m_awaySetups = setups;
++    Doc *doc = qobject_cast<Doc *>(parent());
++    for (auto it = placed.constBegin(); it != placed.constEnd(); ++it)
++    {
++        if (it->cantFade)
++            m_excludeFadeIndices << it.key();
++        if (it->htp)
++            m_forcedHTPIndices << it.key();
++        if (it->ltp)
++            m_forcedLTPIndices << it.key();
++        // By name: the show may have another copy of it since it went away.
++        ChannelModifier *modifier = it->modifier;
++        if (modifier != NULL && doc != NULL && doc->modifiersCache() != NULL)
++            if (ChannelModifier *current = doc->modifiersCache()->modifier(it->modifierName))
++                modifier = current;
++        if (modifier != NULL)
++            m_channelModifiers.insert(quint32(it.key()), modifier);
++    }
++}
++
+ void Fixture::setFixtureDefinition(QLCFixtureDef* fixtureDef,
+                                    QLCFixtureMode* fixtureMode)
+ {
+     invalidateGuess();
++    /* What each channel was, read before a definition of its own goes. One
++       standing in for a missing definition has the channels of the real one
++       by number, but not their names: its settings stay by number. */
++    const bool stoodIn = definitionUnavailable();
++    const QList<ChannelKey> channelsWere = m_fixtureMode != NULL ? channelKeys(m_fixtureMode) : m_keysWithoutMode;
++    struct Kind { int group; int colour; int byte; };
++    QList<Kind> kindsWere;
++    if (m_fixtureMode != NULL && fixtureDef != m_fixtureDef)
++        for (const QLCChannel *channel : m_fixtureMode->channels())
++            kindsWere << (channel != NULL ? Kind { int(channel->group()), int(channel->colour()), int(channel->controlByte()) }
++                                          : Kind { -1, -1, -1 });
+     // Given a definition: it is no longer standing in for a missing one.
+     m_unavailableManufacturer.clear();
+     m_unavailableModel.clear();
+@@ -984,9 +1066,27 @@ void Fixture::setFixtureDefinition(QLCFixtureDef* fixtureDef,
+ 
+         // Cache all head channels
+         fixtureMode->cacheHeads();
++
++        m_keysWithoutMode.clear();
++        if (!stoodIn && !channelsWere.isEmpty())
++            carryChannelSetups(channelsWere, [&](int i) {
++                /* A newer copy of its definition may call a channel something
++                   else: the same number and the same kind, and a name the old
++                   one didn't have. */
++                const QLCChannel *channel = i < kindsWere.size() ? fixtureMode->channel(quint32(i)) : NULL;
++                if (channel == NULL || int(channel->group()) != kindsWere.at(i).group
++                    || int(channel->colour()) != kindsWere.at(i).colour
++                    || int(channel->controlByte()) != kindsWere.at(i).byte)
++                    return -1;
++                const QString name = channel->name();
++                return std::any_of(channelsWere.cbegin(), channelsWere.cend(),
++                                   [&](const ChannelKey &key) { return key.first == name; }) ? -1 : i;
++            });
+     }
+     else
+     {
++        if (!stoodIn)
++            m_keysWithoutMode = channelsWere;
+         // (an own generic definition is let go, not deleted, as before:
+         // a caller clearing it may still be reading it)
+         m_fixtureDef = NULL;
+diff --git a/engine/src/fixture.h b/engine/src/fixture.h
+index b0d486d9..15fa29e1 100644
+--- a/engine/src/fixture.h
++++ b/engine/src/fixture.h
+@@ -510,6 +510,28 @@ protected:
+      *  on the project XML file */
+     QMap<quint32, ChannelModifier*> m_channelModifiers;
+ 
++    /** What is set on a channel of its own (Channel Behaviour & Modifiers). */
++    struct ChannelSetup
++    {
++        bool cantFade = false, htp = false, ltp = false;
++        ChannelModifier *modifier = NULL;
++        QString modifierName;
++    };
++    /** One per channel of @p mode: its name, and which of that name it is
++     *  (a mode may have two). */
++    typedef QPair<QString, int> ChannelKey;
++    static QList<ChannelKey> channelKeys(const QLCFixtureMode *mode);
++    /** The mode changed: what was set on channel 4, the strobe, is set on
++     *  the strobe, wherever it is now. @p was is the old mode's channels;
++     *  @p renamed gives the new channel of an old one whose name is gone
++     *  (another version of the definition), or -1. */
++    void carryChannelSetups(const QList<ChannelKey> &was, const std::function<int(int)> &renamed);
++    /** Set on a channel this mode doesn't have: back with the mode that has
++     *  it (Undo, too). Not saved. */
++    QMap<ChannelKey, ChannelSetup> m_awaySetups;
++    /** The channels the settings above are on, while it has no definition. */
++    QList<ChannelKey> m_keysWithoutMode;
++
+     /*********************************************************************
+      * Channel info
+      *********************************************************************/
+diff --git a/engine/test/doc/doc_test.cpp b/engine/test/doc/doc_test.cpp
+index 81135cbf..dd5a54b9 100644
+--- a/engine/test/doc/doc_test.cpp
++++ b/engine/test/doc/doc_test.cpp
+@@ -36,6 +36,8 @@
+ #include "collection.h"
+ #include "qlccapability.h"
+ #include "qlcchannel.h"
++#include "channelmodifier.h"
++#include "qlcmodifierscache.h"
+ #include "sequence.h"
+ #include "qlcfile.h"
+ #include "fixture.h"
+@@ -184,6 +186,8 @@ QLCFixtureDef *Doc_Test::twoModeDef()
+     const QList<QPair<QString, QList<QLCChannel *> > > modes = {
+         { "Short", { dimmer, pan, panFine, strobe } },
+         { "Long", { pan, red, green, strobe, dimmer, panFine } },
++        { "Wide", { dimmer, pan, panFine, red, green, strobe } },
++        { "Basic", { dimmer, pan } },
+     };
+     for (const auto &m : modes)
+     {
+@@ -328,6 +332,52 @@ void Doc_Test::aLightPassingOverAnotherLeavesItAlone()
+     io->setGrandMasterValue(255);
+ }
+ 
++/* The review of 0.7 (2026-12-29): "LED-No Strobe" stayed on channel 4 when
++   the strobe went to channel 6. */
++void Doc_Test::aLimitFollowsItsChannelToTheNewMode()
++{
++    ChannelModifier *noStrobe = new ChannelModifier();
++    noStrobe->setName("No strobe");
++    noStrobe->setModifierMap({ { 0, 0 }, { 255, 9 } });
++    QVERIFY(m_doc->modifiersCache()->addModifier(noStrobe));
++    QLCFixtureDef *def = twoModeDef();
++    Fixture *f = new Fixture(m_doc);
++    f->setFixtureDefinition(def, def->mode("Short"));
++    f->setChannelModifier(3, noStrobe);
++    f->setExcludeFadeChannels({ 3 });
++    f->setForcedLTPChannels({ 0 });
++    f->setForcedHTPChannels({ 1 });
++    QVERIFY(m_doc->addFixture(f));
++    QCOMPARE(outAt(0, 3, 255), 9);
++
++    f->setFixtureDefinition(def, def->mode("Wide"));
++    QCOMPARE(outAt(0, 5, 255), 9);                  // the strobe, limited
++    QCOMPARE(outAt(0, 3, 255), 255);                // red isn't
++    QCOMPARE(f->excludeFadeChannels(), QList<int>({ 5 }));
++
++    f->setFixtureDefinition(def, def->mode("Long"));
++    QCOMPARE(outAt(0, 3, 255), 9);
++    QCOMPARE(f->forcedLTPChannels(), QList<int>({ 4 }));
++    QCOMPARE(f->forcedHTPChannels(), QList<int>({ 0 }));
++
++    // A mode with no strobe, then back (Undo does the same): limited again.
++    f->setFixtureDefinition(def, def->mode("Basic"));
++    for (quint32 c = 0; c < f->channels(); ++c)
++        QVERIFY(f->channelModifier(c) == nullptr);
++    QVERIFY(f->excludeFadeChannels().isEmpty());
++    QCOMPARE(f->forcedLTPChannels(), QList<int>({ 0 }));
++    f->setFixtureDefinition(def, def->mode("Wide"));
++    QCOMPARE(outAt(0, 5, 255), 9);
++    QCOMPARE(f->excludeFadeChannels(), QList<int>({ 5 }));
++
++    // Taken off by hand in another mode: it doesn't come back.
++    f->setChannelModifier(5, nullptr);
++    f->setExcludeFadeChannels({});
++    f->setFixtureDefinition(def, def->mode("Short"));
++    QCOMPARE(outAt(0, 3, 255), 255);
++    QVERIFY(f->channelCanFade(3));
++}
++
+ void Doc_Test::normalizeComponentPath()
+ {
+      m_doc->setWorkspacePath(QDir("../../../resources/icons/png").absolutePath());
+diff --git a/engine/test/doc/doc_test.h b/engine/test/doc/doc_test.h
+index 986b30e1..a266b148 100644
+--- a/engine/test/doc/doc_test.h
++++ b/engine/test/doc/doc_test.h
+@@ -51,6 +51,10 @@ private slots:
+     /** Another light's channels are left alone, even while a light passes
+      *  over them (its universe set before its address). */
+     void aLightPassingOverAnotherLeavesItAlone();
++    /** A channel modifier ("No strobe"), HTP/LTP and Can fade stay on their
++     *  channel when a mode change moves it, and wait for it while the mode
++     *  has no such channel. */
++    void aLimitFollowsItsChannelToTheNewMode();
+ 
+     void normalizeComponentPath();
+     void denormalizeComponentPath();
+diff --git a/engine/test/fixture/fixture_test.cpp b/engine/test/fixture/fixture_test.cpp
+index d63fa1d4..467c6649 100644
+--- a/engine/test/fixture/fixture_test.cpp
++++ b/engine/test/fixture/fixture_test.cpp
+@@ -25,6 +25,7 @@
+ #include <QBuffer>
+ #include <QXmlStreamReader>
+ #include <QXmlStreamWriter>
++#include <memory>
+ 
+ #include "qlcfixturedefcache.h"
+ #include "qlcfixturemode.h"
+@@ -33,6 +34,7 @@
+ #include "qlcphysical.h"
+ #include "qlcchannel.h"
+ #include "qlccapability.h"
++#include "channelmodifier.h"
+ #include "qlcconfig.h"
+ #include "qlcfile.h"
+ 
+@@ -1257,6 +1259,7 @@ void Fixture_Test::aMissingDefinitionIsKeptNotLostOnSave()
+     QCOMPARE(fx->unavailableModel(), QString("XL-450"));
+     QCOMPARE(fx->unavailableMode(), QString("16 Channel"));
+     QCOMPARE(fx->channels(), 16u);                  // standing in, the same size
++    fx->setChannelCanFade(3, false);
+ 
+     // Saved: as what it really is, never "Generic".
+     QBuffer buf;
+@@ -1275,6 +1278,7 @@ void Fixture_Test::aMissingDefinitionIsKeptNotLostOnSave()
+     QVERIFY(def != nullptr);
+     fx->setFixtureDefinition(def, def->modes().first());
+     QVERIFY(!fx->definitionUnavailable());
++    QCOMPARE(fx->excludeFadeChannels(), QList<int>({ 3 }));  // its channels, by number
+     m_doc->deleteFixture(42);
+ 
+     // A plain generic dimmer was never standing in for anything.
+@@ -1287,6 +1291,67 @@ void Fixture_Test::aMissingDefinitionIsKeptNotLostOnSave()
+     m_doc->deleteFixture(43);
+ }
+ 
++/* The rest of Doc_Test::aLimitFollowsItsChannelToTheNewMode(). */
++void Fixture_Test::channelSettingsFollowANewDefinition()
++{
++    auto make = [](const QStringList &names) {
++        QLCFixtureDef *def = new QLCFixtureDef();
++        def->setManufacturer("Test");
++        def->setModel("Strober");
++        QLCFixtureMode *mode = new QLCFixtureMode(def);
++        mode->setName("Mode");
++        for (int i = 0; i < names.size(); ++i)
++        {
++            QLCChannel *ch = new QLCChannel();
++            ch->setName(names.at(i));
++            ch->setGroup(names.at(i).startsWith("Dim") ? QLCChannel::Intensity : QLCChannel::Shutter);
++            ch->addCapability(new QLCCapability(0, 255, names.at(i)));
++            def->addChannel(ch);
++            mode->insertChannel(ch, quint32(i));
++        }
++        def->addMode(mode);
++        return std::unique_ptr<QLCFixtureDef>(def);
++    };
++    const auto old = make({ "Dimmer", "Strobe" });
++    const auto renamed = make({ "Dimmer", "Shutter / Strobe" });
++    const auto other = make({ "Dimmer", "Dimmer Fade", "Shutter / Strobe" });
++    const auto moved = make({ "Strobe", "Dimmer" });
++    ChannelModifier limit;
++    limit.setName("No strobe");
++    Fixture f(this);
++    f.setFixtureDefinition(old.get(), old->modes().first());
++    f.setChannelModifier(1, &limit);
++
++    // A newer copy of its definition calls the channel something else.
++    f.setFixtureDefinition(renamed.get(), renamed->modes().first());
++    QCOMPARE(f.channelModifier(1), &limit);
++    f.setFixtureDefinition(old.get(), old->modes().first());
++    QCOMPARE(f.channelModifier(1), &limit);
++    // Another kind of channel has that number: never on that.
++    f.setFixtureDefinition(other.get(), other->modes().first());
++    for (quint32 c = 0; c < f.channels(); ++c)
++        QVERIFY(f.channelModifier(c) == nullptr);
++    f.setFixtureDefinition(moved.get(), moved->modes().first());
++    QCOMPARE(f.channelModifier(0), &limit);
++    QVERIFY(f.channelModifier(1) == nullptr);
++
++    // By way of no definition, as Fixture Properties goes to a dimmer.
++    f.setFixtureDefinition(nullptr, nullptr);
++    f.setFixtureDefinition(old.get(), old->modes().first());
++    QCOMPARE(f.channelModifier(1), &limit);
++    QVERIFY(f.channelModifier(0) == nullptr);
++
++    // A generic dimmer: fewer channels, and again as many.
++    Fixture dimmers(this);
++    dimmers.setChannels(6);
++    dimmers.setChannelCanFade(1, false);
++    dimmers.setChannelCanFade(5, false);
++    dimmers.setChannels(4);
++    QCOMPARE(dimmers.excludeFadeChannels(), QList<int>({ 1 }));
++    dimmers.setChannels(6);
++    QCOMPARE(dimmers.excludeFadeChannels(), QList<int>({ 1, 5 }));
++}
++
+ void Fixture_Test::theShowCacheKeepsDefinitionsOnThisComputer()
+ {
+     // Somewhere that is not this machine's real home.
+diff --git a/engine/test/fixture/fixture_test.h b/engine/test/fixture/fixture_test.h
+index 4c9f17af..3de7cfe5 100644
+--- a/engine/test/fixture/fixture_test.h
++++ b/engine/test/fixture/fixture_test.h
+@@ -35,6 +35,7 @@ private slots:
+     /** A definition not on this computer: the fixture stands in as a dimmer
+      *  but saves as what it is; and the show cache keeps definitions here. */
+     void aMissingDefinitionIsKeptNotLostOnSave();
++    void channelSettingsFollowANewDefinition();
+     void theShowCacheKeepsDefinitionsOnThisComputer();
+ 
+     void id();
+-- 
+2.43.0
+
