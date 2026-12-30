@@ -49,16 +49,16 @@
     // the joystick data channel. Only the followspot-specific person-height bias
     // and the scene-transition seeding mode are configured here.
     //
-    // followMode controls where the beam starts when this effect takes over from
-    // a previous scene:
-    //   "lastPosition" (default) — resume from the last spot position the beam
-    //       was left at, so the heads DON'T move on transitions between scenes.
-    //       Falls back to the bound followTarget (then physical centre) the very
-    //       first time, when no last position has been recorded yet.
-    //   "snapToTarget" — snap to the bound followTarget's pre-aimed position on
-    //       every transition (ignores the last spot position).
+    // followMode controls where the subject is when this effect starts on it,
+    // unless the cue itself puts the subject somewhere: then it is there
+    // (Blocking::startCue()).
+    //   "lastPosition" (default) — where a follow spot last had that subject;
+    //       where the show has it when none did yet.
+    //   "snapToTarget" — where the show has it, every time.
+    // Free-fly (no Aim look): "lastPosition" resumes from where each head's
+    // own beam was left, else its physical centre.
     effect.parameters = [
-        { name: "followMode",   label: "Follow Mode", description: "On scene change: hold the last beam position, or snap to the bound followTarget", values: ["lastPosition", "snapToTarget"], valueLabels: ["Hold Last Position", "Snap to Target"], defaultValue: 0 },
+        { name: "followMode",   label: "Follow Mode", description: "Where the subject is when a follow spot starts on them and the cue doesn't move them: where one last had them, or where the show has them", values: ["lastPosition", "snapToTarget"], valueLabels: ["Hold Last Position", "Snap to Target"], defaultValue: 0 },
         { name: "personHeight", label: "Person Height", description: "Height of the person being followed (free-fly only) -- adjusts the tilt centre", unit: "cm", min: 50, max: 250, defaultValue: 170 },
         { name: "fadeNearLimit", label: "Fade Near Limit", description: "Fade a head out over this many degrees before its pan/tilt limit, dark where it cannot reach the target (0 = off)", min: 0, max: 45, defaultValue: 0 },
         { name: "fadeWhenBlocked", label: "Fade When Blocked", description: "Fade a head out over this many milliseconds while a drape, wall, riser or tower stands between it and the subject, back when clear (0 = off)", min: 0, max: 5000, defaultValue: 0 },

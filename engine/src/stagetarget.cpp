@@ -537,6 +537,10 @@ QVector3D StageTarget::positionIn(quint32 set) const
     QMutexLocker l(&m_positionMutex);
     const Blocked *b = overrideIn(set);
     const QVector3D at = b != nullptr && b->hasOffset ? m_position + b->offset : m_position;
+    // A cue asked for as its GO will start it: where that puts it.
+    QVector3D start;
+    if (BlockingScope::startsAt(id(), start))
+        return start;
     // A move being tried goes before a flight: it is the later hand on it.
     if (m_flown && !BlockingScope::scoped() && b != &m_preview && flownAt(at))
         return m_flownTo;
@@ -564,26 +568,55 @@ void StageTarget::fly(quint32 set, const QVector3D &at)
 {
     QMutexLocker l(&m_positionMutex);
     m_previewing = false;           // it goes on from where that showed it
-    m_flown = true;
+    m_flown = m_held = true;
+    m_flownTo = m_heldTo = at;
+    m_flownFrom = m_heldFrom = recordedAt(set);
+}
+
+bool StageTarget::glide(quint32 set, const QVector3D &at, int flight)
+{
+    QMutexLocker l(&m_positionMutex);
+    if (flight != m_flight || !flownAt(recordedAt(set)))
+        return false;
     m_flownTo = at;
-    m_flownFrom = recordedAt(set);
+    return true;
+}
+
+bool StageTarget::forget()
+{
+    QMutexLocker l(&m_positionMutex);
+    const bool was = m_flown;
+    m_flown = m_held = false;
+    ++m_flight;
+    return was;
 }
 
 void StageTarget::takeFlightOf(const StageTarget *was, quint32 set)
 {
-    QVector3D to, from;
+    // Read first: never both locks at once.
+    bool flown, held;
+    QVector3D to, from, heldTo, heldFrom;
+    int flight;
     {
         QMutexLocker l(&was->m_positionMutex);
-        if (!was->m_flown)
-            return;
+        flown = was->m_flown;
         to = was->m_flownTo;
         from = was->m_flownFrom;
+        held = was->m_held;
+        heldTo = was->m_heldTo;
+        heldFrom = was->m_heldFrom;
+        flight = was->m_flight;
     }
+    setFollowed(was->isFollowed());
     QMutexLocker l(&m_positionMutex);
+    const QVector3D here = recordedAt(set);
     m_flownTo = to;
     m_flownFrom = from;
-    m_flown = true;
-    m_flown = flownAt(recordedAt(set));
+    m_flown = flown && samePlace(here, from);
+    m_heldTo = heldTo;
+    m_heldFrom = heldFrom;
+    m_held = held && samePlace(here, heldFrom);
+    m_flight = flight;
 }
 
 bool StageTarget::isFlownIn(quint32 set) const
@@ -592,12 +625,40 @@ bool StageTarget::isFlownIn(quint32 set) const
     return flownAt(recordedAt(set));
 }
 
+bool StageTarget::heldIn(quint32 set, QVector3D *at) const
+{
+    QMutexLocker l(&m_positionMutex);
+    if (!m_held || !samePlace(recordedAt(set), m_heldFrom))
+        return false;
+    if (at != nullptr)
+        *at = m_heldTo;
+    return true;
+}
+
+bool StageTarget::takeBack(quint32 set)
+{
+    QMutexLocker l(&m_positionMutex);
+    const QVector3D here = recordedAt(set);
+    if (!m_held || !samePlace(here, m_heldFrom))
+        return false;
+    const QVector3D was = flownAt(here) ? m_flownTo : here;
+    m_flown = true;
+    m_flownTo = m_heldTo;
+    m_flownFrom = m_heldFrom;
+    ++m_flight;                     // a glide back is over
+    return !samePlace(was, m_flownTo);
+}
+
 bool StageTarget::landIfMovedIn(quint32 set)
 {
     QMutexLocker l(&m_positionMutex);
-    if (!m_flown || flownAt(recordedAt(set)))
+    const QVector3D here = recordedAt(set);
+    if (m_held && !samePlace(here, m_heldFrom))
+        m_held = false;
+    if (!m_flown || flownAt(here))
         return false;
     m_flown = false;
+    ++m_flight;
     return true;
 }
 

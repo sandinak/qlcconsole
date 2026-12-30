@@ -43,8 +43,16 @@ private slots:
     void aRecordedMoveOutlivesTheFollowSpotBefore();
     void aFlownSubjectGoesWhereTheNextCuePutsIt();
     void aFlownSubjectCarriesOnWhereNoCueMovesIt();
+    void aFollowSpotStartsWhereItsCueSays_data();
+    void aFollowSpotStartsWhereItsCueSays();
+    void aPushedStickTakesOverFromACuesMove_data();
+    void aPushedStickTakesOverFromACuesMove();
+    void aCueThatPlacesTheSubjectAgainHasTheSay();
+    void aFollowSpotGoneByLeavesNoOneFlown();
     void anEditOfItsPlaceEndsAFlight();
     void anUndoOnThePlotLeavesAFlight();
+    void aDarkLightWaitsWhereTheFollowSpotWillStart_data();
+    void aDarkLightWaitsWhereTheFollowSpotWillStart();
     void aDarkLightWaitsWhereTheNextCueHasItsTarget_data();
     void aDarkLightWaitsWhereTheNextCueHasItsTarget();
     void blockingSurvivesSaveAndLoad();

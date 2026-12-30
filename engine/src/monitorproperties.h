@@ -1154,6 +1154,16 @@ public:
      *  @p fadeMs (liveBlockingChanged(), Doc). */
     bool setLiveBlocking(quint32 id, uint fadeMs = 0);
 
+    /** The targets a follow spot has had since the show was opened: the ones
+     *  that may be flown, or remember where they were (StageTarget::fly(),
+     *  heldIn()). Any thread. */
+    void noteSpotted(quint32 targetId);
+    QList<quint32> spottedTargets() const;
+    void dropSpotted(quint32 targetId);
+    /** A cue starts @p targets somewhere else than they stood, with nothing
+     *  moved in its blocking to say so: targetsStarted(). */
+    void sayTargetsStarted(const QList<quint32> &targets, uint fadeMs) { emit targetsStarted(targets, fadeMs); }
+
     /** The blocking a reader on this thread uses: an open BlockingScope's
      *  (Blind, the Studio's picker, Show Review), else liveBlocking(). */
     quint32 currentBlocking() const;
@@ -1494,6 +1504,8 @@ private:
     QMap<quint32, StageTarget*> m_stageTargets;
     QMap<quint32, QString> m_blockingSets;          ///< id -> name; 0 (Default) never in it
     std::atomic<quint32> m_liveBlocking { 0 };
+    mutable QMutex m_spottedMutex;
+    QSet<quint32> m_spotted;                        ///< spottedTargets()
 
     /********************************************************************
      * Fixture rig properties
@@ -1551,6 +1563,9 @@ signals:
     void blockingSetsChanged();
     /** liveBlocking() changed (emitted on the thread that changed it). */
     void liveBlockingChanged(quint32 from, quint32 to, uint fadeMs);
+    /** Whatever still aims at @p targets follows them there, over @p fadeMs
+     *  (emitted on the MasterTimer thread, Blocking::startCue()). */
+    void targetsStarted(const QList<quint32> &targets, uint fadeMs);
 
 public:
     void notifyStageTargetsChanged() { emit stageTargetsChanged(); }

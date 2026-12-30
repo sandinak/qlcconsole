@@ -157,6 +157,17 @@ quint32 ShowTreeController::blockingBefore(quint32 cueId) const
     return b == invalidId() ? 0 : b;
 }
 
+quint32 ShowTreeController::blockingBefore(const CueList &list, int index, const QVector<quint32> &blockings) const
+{
+    for (int i = index - 1; i >= 0; --i)
+        if (!list.cues.at(i).skip)
+            return blockings.value(i, 0);
+    if (!list.isSubCues())
+        return 0;
+    const quint32 b = cueBlocking(list.subOf);
+    return b == invalidId() ? 0 : b;
+}
+
 quint32 ShowTreeController::cueThatMoved(quint32 cueId, const StageTarget *t, const StageTarget::Blocked &state,
                                          int *n) const
 {

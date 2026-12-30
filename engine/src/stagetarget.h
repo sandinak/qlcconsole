@@ -40,6 +40,7 @@
 #include <QVector>
 #include <QHash>
 #include <QList>
+#include <atomic>
 #include <climits>
 
 class QXmlStreamReader;
@@ -370,17 +371,37 @@ public:
      *  every set that has the target where @p set does, so a cue that says
      *  nothing about it carries it on; one that puts the target somewhere
      *  else wins, as does any edit of its place. A cue read on its own (an
-     *  open BlockingScope) doesn't see it. Any thread. */
+     *  open BlockingScope) doesn't see it. It is remembered past its landing:
+     *  heldIn(). Any thread, all of these. */
     void fly(quint32 set, const QVector3D &at);
+    /** On its way back at @p at, flight @p flight; false: over, another took
+     *  its place. Where it was followed to stays remembered. */
+    bool glide(quint32 set, const QVector3D &at, int flight);
+    /** Which flight it is: another number for each start (takeBack(),
+     *  forget()), the same while a stick or a glide moves it. */
+    int flight() const { QMutexLocker l(&m_positionMutex); return m_flight; }
     /** The flight is over: it stands where the show has it. */
     void land() { QMutexLocker l(&m_positionMutex); m_flown = false; }
-    /** Over unless @p set still has it where it took off; true: it was. */
+    /** A cue, or a hand, put it somewhere: no flight, and nothing remembered
+     *  for the next follow spot. True: it was flown. */
+    bool forget();
+    /** Over, and forgotten, unless @p set still has it where it took off;
+     *  true: it was flown. */
     bool landIfMovedIn(quint32 set);
     /** @p was is this target before an undo put the rig back: go on with its
      *  flight, unless @p set now has it somewhere else. */
     void takeFlightOf(const StageTarget *was, quint32 set);
     /** It is flown, and @p set has it where it took off from. */
     bool isFlownIn(quint32 set) const;
+    /** Where a follow spot last had it, while @p set has it where that flight
+     *  took off: the next one on it starts there. False: nowhere. */
+    bool heldIn(quint32 set, QVector3D *at = nullptr) const;
+    /** Fly it to there again. True: that moved it. */
+    bool takeBack(quint32 set);
+    /** A follow spot is on it now (ProgrammerController): the next cue's
+     *  carries on. */
+    void setFollowed(bool on) { m_followed.store(on, std::memory_order_relaxed); }
+    bool isFollowed() const { return m_followed.load(std::memory_order_relaxed); }
     /** Its place in @p set as the show has it: no flight, no move tried. */
     QVector3D recordedIn(quint32 set) const;
 
@@ -426,11 +447,17 @@ private:
     const Blocked *overrideIn(quint32 set) const;
     /** recordedIn() and isFlownIn(), under the mutex. */
     QVector3D recordedAt(quint32 set) const;
-    bool flownAt(const QVector3D &recorded) const
-    { return m_flown && (recorded - m_flownFrom).lengthSquared() < 0.005f * 0.005f; }
+    static bool samePlace(const QVector3D &a, const QVector3D &b)
+    { return (a - b).lengthSquared() < 0.005f * 0.005f; }
+    bool flownAt(const QVector3D &recorded) const { return m_flown && samePlace(recorded, m_flownFrom); }
     bool m_flown = false;               ///< fly(); never saved
     QVector3D m_flownTo;
     QVector3D m_flownFrom;              ///< where the show had it when it took off
+    int m_flight = 0;                   ///< flight()
+    bool m_held = false;                ///< heldIn(); never saved
+    QVector3D m_heldTo;
+    QVector3D m_heldFrom;
+    std::atomic<bool> m_followed { false };
     bool m_previewing = false;          ///< setPreview(); never saved
     quint32 m_previewSet = 0;
     Blocked m_preview;

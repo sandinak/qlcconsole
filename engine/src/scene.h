@@ -177,6 +177,18 @@ public:
      *  @p fadeMs only for one that is still. Every request since the last
      *  write must ask it. */
     void requestReaim(uint fadeMs = 0, bool keepRunningFades = false);
+    /** requestReaim(@p fadeMs) as a cue starts, for a follow spot that stays
+     *  up into it: a light that is out (in @p ua, before the cue lights
+     *  anything) is there at once, one that is lit goes there. */
+    void requestReaimFromDark(uint fadeMs, const QList<Universe *> &ua);
+    /** One of its lights is on its way somewhere: pan or tilt still fading.
+     *  Any thread. */
+    struct AimUnderWay
+    {
+        quint32 fixture = UINT_MAX;     ///< that light, and its channels:
+        QByteArray now, going;          ///< ... pan and tilt as they are, and where they end
+    };
+    bool isAimUnderWay(AimUnderWay *which = nullptr) const;
 
     /** Re-resolve ALL (non-Effect) palettes into the EXISTING fader map on the
      *  next write(), replacing their channels in place at 0-time.
@@ -199,6 +211,10 @@ protected:
     uint m_reaimFade = 0;           ///< requestReaim(fadeMs); guarded by m_valueListMutex
     bool m_reaimKeepFades = false;  ///< requestReaim(.., keepRunningFades); the same
     bool m_repaletteRequested = false;
+    QSet<quint32> m_reaimDark;      ///< requestReaimFromDark()'s; the same
+    QSet<quint32> m_startDark;      ///< a follow spot's lights that were out as it started
+    /** With a follow spot look on a target: its lights that are out in @p ua. */
+    QSet<quint32> followLightsOut(const QList<Universe *> &ua) const;
 
     /** A group the scene plays on changed its members (any group: the
      *  diff decides): the next write() lets go of who left and fades in

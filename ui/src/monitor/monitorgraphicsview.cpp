@@ -7995,7 +7995,7 @@ void MonitorGraphicsView::landDropped(const TargetDrops &drops)
 {
     for (const QPair<quint32, QVector3D> &d : drops)
         if (StageTarget *t = m_doc->monitorProperties()->stageTarget(d.first))
-            t->land();
+            t->forget();
 }
 
 void MonitorGraphicsView::moveTargetsInBlocking(const TargetDrops &drops, quint32 set)

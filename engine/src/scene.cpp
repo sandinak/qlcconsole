@@ -39,6 +39,8 @@
 #include "doc.h"
 #include "effectscriptrunner.h"
 #include "aimsolver.h"
+#include "blocking.h"
+#include "markplanner.h"
 #include "wledfixture.h"
 #include "qlcchannel.h"
 #include "bus.h"
@@ -433,6 +435,86 @@ void Scene::requestReaim(uint fadeMs, bool keepRunningFades)
     m_reaimKeepFades = m_reaimRequested ? (m_reaimKeepFades && keepRunningFades) : keepRunningFades;
     m_reaimFade = m_reaimRequested ? qMax(m_reaimFade, fadeMs) : fadeMs;
     m_reaimRequested = true;
+}
+
+namespace
+{
+bool isPositionChannel(const Fixture *f, quint32 ch)
+{
+    const QLCChannel *c = f->channel(ch);
+    return c != nullptr && (c->group() == QLCChannel::Pan || c->group() == QLCChannel::Tilt);
+}
+}
+
+void Scene::requestReaimFromDark(uint fadeMs, const QList<Universe *> &ua)
+{
+    const QSet<quint32> out = fadeMs > 0 ? followLightsOut(ua) : QSet<quint32>();
+    requestReaim(fadeMs);
+    QMutexLocker locker(&m_valueListMutex);
+    m_reaimDark = out;
+}
+
+QSet<quint32> Scene::followLightsOut(const QList<Universe *> &ua) const
+{
+    QSet<quint32> out;
+    if (!Blocking::followOf(doc(), this).on())
+        return out;
+    QSet<quint32> ids = groupMembers();
+    for (quint32 fid : fixtures())
+        ids.insert(fid);
+    for (quint32 fid : std::as_const(ids))
+    {
+        const Fixture *f = doc()->fixture(fid);
+        if (f != nullptr && f->isPatched() && MarkPlanner::isDark(f, ua))
+            out.insert(fid);
+    }
+    return out;
+}
+
+bool Scene::isAimUnderWay(AimUnderWay *which) const
+{
+    QMutexLocker locker(&m_valueListMutex);
+    if (m_fadersMap.isEmpty())
+        return false;
+    QSet<quint32> members = groupMembers();
+    for (quint32 fid : fixtures())
+        members.insert(fid);
+    QList<quint32> ids(members.cbegin(), members.cend());
+    std::sort(ids.begin(), ids.end());          // the same one, frame after frame
+    for (quint32 fid : std::as_const(ids))
+    {
+        Fixture *f = doc()->fixture(fid);
+        const QSharedPointer<GenericFader> fader = f != nullptr ? m_fadersMap.value(f->universe())
+                                                                : QSharedPointer<GenericFader>();
+        if (fader.isNull())
+            continue;
+        QByteArray now = f->channelValues();
+        QByteArray going = now;
+        bool moving = false;
+        for (quint32 ch = 0; ch < f->channels() && int(ch) < now.size(); ++ch)
+        {
+            if (!isPositionChannel(f, ch))
+                continue;
+            FadeChannel fc;
+            const quint32 primary = FadeChannel(doc(), fid, ch).primaryChannel();
+            if (!fader->fadeOf(fid, ch, primary, fc) || fc.indexOf(ch) < 0)
+                continue;
+            const GenericFader::RunningFade rf = GenericFader::runningFade(fc);
+            moving = moving || rf.delayLeft > 0 || rf.fadeLeft > 0;
+            now[int(ch)] = char(fc.current(fc.indexOf(ch)));
+            going[int(ch)] = char(fc.target(fc.indexOf(ch)));
+        }
+        if (!moving)
+            continue;
+        if (which != nullptr)
+        {
+            which->fixture = fid;
+            which->now = now;
+            which->going = going;
+        }
+        return true;
+    }
+    return false;
 }
 
 /*********************************************************************
@@ -1640,7 +1722,7 @@ void Scene::processValue(MasterTimer *timer, QList<Universe*> ua, const PaletteF
         fc->setFadeTime(0);
         fc->setDelay(0);
     }
-    if (m_snap)
+    if (m_snap || (m_startDark.contains(scv.fxi) && isPositionChannel(fixture, scv.channel)))
     {
         fc->setFadeTime(0);
         fc->setDelay(0);
@@ -2064,6 +2146,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
             m_hitOverrideApplied = fadePriority() == int(Universe::HitOverride);
             // full build already resolves positions and palette values
             m_reaimRequested = false;
+            m_reaimDark.clear();
             m_repaletteRequested = false;
             m_regroupRequested = false;
             m_groupMembers = groupMembers();
@@ -2175,6 +2258,9 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
             // every channel of this start fades to the same beat
             m_passBeatOffset = (tempoType() == Beats) ? timer->nextBeatTimeOffset() : INT_MIN;
             m_unlit.clear();
+            // A follow spot's light that is out comes up on its subject; one
+            // that is lit goes there from where it is, over the fade.
+            m_startDark = followLightsOut(ua);
             QHash<quint32, bool> unlit;     // setColourOnly(): asked once a light
             for (int i = 0; i < stack.size(); ++i)
             {
@@ -2191,6 +2277,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                     processValue(timer, ua, stack.at(i).second, scv);
             }
             m_passBeatOffset = INT_MIN;
+            m_startDark.clear();
             m_applyTransitionIn = false;   // the start only, not a later re-aim
 
             // Its effects draw on the event loop: hold until they have
@@ -2243,6 +2330,8 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
             m_repaletteRequested = false;
             m_reaimFade = 0;
             m_reaimKeepFades = false;
+            const QSet<quint32> fromDark = m_reaimDark;
+            m_reaimDark.clear();
 
             const int lookDim = QLCPalette::lookDimmerValue(doc(), runtimePalettes());
             auto replaceOne = [&](const SceneValue &scv) {
@@ -2283,7 +2372,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                 const quint32 to = held ? was.target() : v;
                 /* A blocking change moves the heads over the cue's fade in,
                    from where they are now (BLOCKING.md). */
-                const bool running = reaimFade > 0 && held;
+                const bool running = reaimFade > 0 && held && !fromDark.contains(scv.fxi);
                 quint32 from = running ? rf.current : to;
                 quint32 current = from;
                 uint fade = from == to ? 0 : reaimFade, delay = 0;

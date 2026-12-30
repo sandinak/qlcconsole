@@ -811,11 +811,23 @@ Let go and it holds.
   at the least), never in one step.
 - **A cue that moves the subject has the say.** If the next cue has a move
   recorded for it, the lights go there over that cue's fade, whatever you
-  or **Persist** left it at, and the stick goes on from there. Going to
-  Operate, or back to Design, also starts everyone where the show has them.
-  (A follow spot that comes on after a cue without one starts by its
-  **Follow Mode**: Hold Last Position takes its subject to where you last
-  drove a beam, Snap to Target to where the show has them.)
+  or **Persist** left it at, and also when you go back to that cue later.
+  Going to Operate, or back to Design, also starts everyone where the show
+  has them.
+- **Push the stick to take over.** While the lights are still on their way
+  to where the cue puts the subject, a push takes the spot from where it is
+  at that moment, and the rest of the cue's move is dropped. If you were
+  already holding the stick over when the cue started, the cue's move goes
+  on; let go and push again, or push another way, to take it. You have it
+  until a cue moves the subject again or the follow spot ends.
+- **A follow spot that comes on in a cue that doesn't move its subject**
+  starts where a follow spot last had that subject, in this run. It never
+  starts where the lights were left on someone else. With no follow spot on
+  them yet, it starts where the show has them. To start there every time,
+  set the look's **Follow Mode** to **Snap to Target**.
+- **A light that is dark comes up on the subject.** It is already pointing
+  there as it comes up. A light that is lit moves there from where it is,
+  over the cue's fade.
 - **No controller patched**, it holds the subject where it stands, and
   says so.
 - **With no Aim look** it flies each head's angle from the stick itself
