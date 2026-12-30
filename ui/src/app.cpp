@@ -8856,7 +8856,7 @@ bool App::offerOperateAfterGo(bool held)
         return false;
     m_operateOffered = true;
     const QString offer = tr("GO played in Design. To run the show, switch to Operate: "
-                             "clicking a cue no longer puts it on stage, and the show is locked.");
+                             "clicking a cue no longer puts it on stage, and changing a cue asks first.");
     showViewNotice(held ? heldForRunText() + QStringLiteral(" ") + offer : offer,
                    tr("Switch to Operate"), [this]() {
         hideViewNotice();

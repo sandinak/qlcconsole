@@ -958,7 +958,8 @@ void ControlLearnDialog::updateText()
             ? tr("A key fires in Operate, when no text field, editor or dialog has the keyboard.")
             : tr("A key fires in Operate, and in Design while this is armed: in the Run tab's cue "
                  "list, or selected in the Show Tree. Never while a text field, editor or dialog "
-                 "has the keyboard."));
+                 "has the keyboard. In Design a letter or a number typed in the Show Tree goes in "
+                 "its command line instead: use an F key to try it from there."));
         m_keyNote->show();
     }
     if (!hasControl())

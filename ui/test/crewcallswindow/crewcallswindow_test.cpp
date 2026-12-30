@@ -482,7 +482,7 @@ void CrewCallsWindow_Test::aHandMovedMachinesCallsShow()
     QCOMPARE(said(w).at(2), QString("1.2|House out|No station|%1|%1").arg(words));
 }
 
-void CrewCallsWindow_Test::operateOnlyShows()
+void CrewCallsWindow_Test::operateAsksFirst()
 {
     CrewCallsWindow w(m_doc);
     w.show();
@@ -493,25 +493,27 @@ void CrewCallsWindow_Test::operateOnlyShows()
     QVERIFY(remove->isEnabled());
     const int steps = m_doc->showTree()->undoSteps().count();
     m_doc->setMode(Doc::Operate);
+    int asked = 0;
+    bool yes = false;
+    m_doc->showTree()->setOperateEditAsker([&]() { ++asked; return yes; });
     settle();
-    QVERIFY(w.findChild<QLabel *>("crewCallsNotice")->isVisible());
-    QVERIFY(!w.table()->item(1, CrewCallsWindow::ColStandby)->flags().testFlag(Qt::ItemIsEditable));
     QCOMPARE(w.table()->item(1, CrewCallsWindow::ColStandby)->text(), QString("House to half"));
-    QCOMPARE(w.table()->item(2, CrewCallsWindow::ColStation)->text(), QString());
-    QVERIFY(!add->isEnabled());
-    QVERIFY(!remove->isEnabled());
-    QVERIFY(remove->toolTip().contains("Operate"));
-    w.table()->setFocus();
-    QTest::keyClick(w.table(), Qt::Key_Delete);
-    w.addCall({ m_cues[1] }, m_house);
+    QVERIFY(add->isEnabled());
+    QVERIFY(remove->isEnabled());
+    // Asked, and no: they stay.
     w.removeSelected();
+    QCOMPARE(asked, 1);
     QCOMPARE(m_doc->showTree()->undoSteps().count(), steps);
     QCOMPARE(m_doc->showTree()->cueCalls(m_cues[0]).count(), 1);
-    // A rehearsal is for changing them.
-    m_doc->setRehearsalMode(true);
     settle();
-    QVERIFY(w.table()->item(1, CrewCallsWindow::ColStandby)->flags().testFlag(Qt::ItemIsEditable));
-    QVERIFY(!w.findChild<QLabel *>("crewCallsNotice")->isVisible());
+    // Yes: gone, and nothing more is asked.
+    yes = true;
+    w.table()->setCurrentCell(1, CrewCallsWindow::ColStandby);
+    w.removeSelected();
+    QCOMPARE(asked, 2);
+    QCOMPARE(m_doc->showTree()->cueCalls(m_cues[0]).count(), 0);
+    QVERIFY(m_doc->showTree()->undoShared());
+    QCOMPARE(asked, 2);
     m_doc->setMode(Doc::Design);
 }
 

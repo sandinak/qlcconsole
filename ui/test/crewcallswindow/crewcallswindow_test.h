@@ -43,7 +43,7 @@ private slots:
     void deleteClearsTheWordsPicked();
     void tabGoesFromWordsToWords();
     void aHandMovedMachinesCallsShow();
-    void operateOnlyShows();
+    void operateAsksFirst();
     /** Stage Manager's View… opens Hazards & Crew at the QR of theirs, in
      *  Operate too */
     void theStageManagersViewIsAButtonAway();

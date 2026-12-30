@@ -980,7 +980,7 @@ void ShowTreeWorkbench_Test::waysIn()
     QVERIFY(view.isWorkbenchDocked());
     QCOMPARE(qobject_cast<TreeCueStack *>(view.dockedWorkbench()->stack())->cueId(), s.c1);
     QVERIFY(!view.runCommand("wb 9"));
-    QVERIFY(view.commandMessage().contains("No cue 9"));
+    QVERIFY(view.commandMessage().contains("There is no cue 9"));
 
     // The tree beside it: another cue, and the Workbench follows.
     QVERIFY(view.selectNode(s.c2));
@@ -2959,7 +2959,10 @@ void ShowTreeWorkbench_Test::recordAsACueUndone()
     QVERIFY(rig.view->selectNode(s.c1));
     settle(m_doc);
     if (!onStage)
+    {
         m_doc->setMode(Doc::Operate);
+        m_doc->showTree()->allowOperateEdits();     // asked once, answered
+    }
     settle(m_doc);
     const QByteArray before = docXml(m_doc);
 
@@ -3069,6 +3072,7 @@ void ShowTreeWorkbench_Test::recordAsACueLeavesTheStage()
 
     rig.tabs.setCurrentWidget(rig.pm);
     m_doc->setMode(Doc::Operate);
+    m_doc->showTree()->allowOperateEdits();
     rig.pm->showFunction(other->id());
     rig.pm->workbench()->setPlayLive(true);
     const QList<int> live = settle(m_doc).mid(0, 2);
@@ -3122,6 +3126,7 @@ void ShowTreeWorkbench_Test::recordAsACueInARunningShow()
     QVERIFY(rig.view->selectNode(s.c1));
 
     m_doc->setMode(Doc::Operate);
+    m_doc->showTree()->allowOperateEdits();
     ShowControl *sc = m_doc->showControl();
     sc->setGoGuardMs(0);
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
@@ -3201,6 +3206,7 @@ void ShowTreeWorkbench_Test::recordAsACueWhileDockedLive()
     QVERIFY(rig.view->selectNode(QList<quint32>({ s.c1, s.c2, c3 }).at(selected)));
 
     m_doc->setMode(Doc::Operate);
+    m_doc->showTree()->allowOperateEdits();
     ShowControl *sc = m_doc->showControl();
     sc->setGoGuardMs(0);
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
@@ -3298,7 +3304,10 @@ void ShowTreeWorkbench_Test::recordAsACueAfterADockedCue()
     settle(m_doc);
 
     if (operate)
+    {
         m_doc->setMode(Doc::Operate);
+        m_doc->showTree()->allowOperateEdits();     // asked once, answered
+    }
     ShowControl *sc = m_doc->showControl();
     sc->setGoGuardMs(0);
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
@@ -3365,7 +3374,10 @@ void ShowTreeWorkbench_Test::recordAsACueBesideADockedCue()
     QVERIFY(rig.view->openInWorkbench(s.c2));
     settle(m_doc);
     if (operate)
+    {
         m_doc->setMode(Doc::Operate);
+        m_doc->showTree()->allowOperateEdits();     // asked once, answered
+    }
     ShowControl *sc = m_doc->showControl();
     sc->setGoGuardMs(0);
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
@@ -3529,6 +3541,7 @@ void ShowTreeWorkbench_Test::recordAsACueThenCarryOn()
     rig.tabs.setCurrentWidget(rig.view);
     QVERIFY(rig.view->selectNode(s.c1));
     m_doc->setMode(Doc::Operate);
+    m_doc->showTree()->allowOperateEdits();
     ShowControl *sc = m_doc->showControl();
     sc->setGoGuardMs(0);
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));

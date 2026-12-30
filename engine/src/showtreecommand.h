@@ -995,6 +995,8 @@ private:
     bool setLibraryEffect(QLCPalette *p, const QString &name) const;
     /** A new effect of the show, running the library's @a name. */
     quint32 effectFromLibrary(const QString &name);
+    /** ShowTreeController::operateEditQuestion(), as a line says it. */
+    static QString editQuestion();
     /** Whether other gear fires cues by their numbers now (OSC, MSC): the
      *  view says (setShowControlListens()). */
     QString listeningQuestion(int cues) const;

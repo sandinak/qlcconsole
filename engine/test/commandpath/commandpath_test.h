@@ -121,6 +121,9 @@ private slots:
     void inAndOutWithASlash();
     void aNumberThatEndsACommand();
     void aPasteInOperateAsksOnce();
+    void editsInOperateAskOnce_data();
+    void editsInOperateAskOnce();
+    void oneYesIsForAllOfOperate();
     /** time, rm, cp: our line is offered, and it runs. */
     void wordsOfOtherSystems_data();
     void wordsOfOtherSystems();

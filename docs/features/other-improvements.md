@@ -866,6 +866,8 @@ go exactly as its MIDI trigger would.
     cue (or one of its layers) its own and its hits'; a cue list its own,
     its cues' and the hits under them. A hit plays over the cue in
     preview ([What a hit does in Design](control-surfaces.md#where-a-trigger-works)).
+    A **letter or number** typed there goes in the command line instead, so
+    give a hit you try while building an **F key**.
   - A scene's or an effect's key (learned in Build) fires in Operate only.
   - In Design the menu reads **Trigger: Key · F5 · Armed…**, and the
     Control Map table says **Armed**, while a key may fire.

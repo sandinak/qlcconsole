@@ -181,7 +181,6 @@ private:
     void clearSelectedWords();
     void openInTree(int row);
     int rowOf(quint32 cue, quint32 station) const;
-    bool readOnly() const;
 
     Doc *m_doc;
     QLabel *m_listLabel;

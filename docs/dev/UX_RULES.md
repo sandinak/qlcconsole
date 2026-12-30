@@ -543,14 +543,14 @@ A QLC+ 4 show opens as it was and sends the same DMX; nothing nags or converts o
 
 ## Safety in Operate
 
-### UX-49 Operate refuses edits from every input
+### UX-49 In Operate a change asks once, the same every way
 
-In Operate, edits are refused from menus, the command line, AI Assist, the web page and the pad alike, each with a line saying so.
+A cue can be changed in Operate by typing, dragging, a menu or a key. The first change asks in one sentence, the same everywhere, and yes holds until Operate is left. AI Assist, boards and the web page make no change there, and the plot, the patch and the Timeline are locked: each refusal says so.
 
-- **Why:** 2026-11-03 (Q202): typed effect fades still worked in Operate.
-- **Check:** `aiassist_test::askInOperateSendsNothing`, `mainbar_test::operateLocksProgrammingNotTheGrandMaster`, `mainbar_test::anOperateConsolesProgrammerFaderChangesNothing`, `walker` (enforced)
-- **Right:** `"effect fade 2" in Operate: "Edits are off in Operate."`
-- **Wrong:** `the fade changes during the show`
+- **Why:** 2026-12-29 (his yes to the 0.7 review): the same edit was refused by one key and worked from the menu. Before it, 2026-11-03 (Q202): typed effect fades still worked in Operate.
+- **Check:** `aiassist_test::askInOperateSendsNothing`, `mainbar_test::operateLocksProgrammingNotTheGrandMaster`, `mainbar_test::anOperateConsolesProgrammerFaderChangesNothing`, `commandpath_test::editsInOperateAskOnce`, `commandprompt_test::editsInOperateAskOnceEveryWay`, `walker` (enforced)
+- **Right:** `⌘↑ or "fade 2" in Operate: "In Operate: change the show's cues?"`
+- **Wrong:** `⌘↑ refuses while the menu's Move Up works`
 
 ### UX-50 Esc is not a stop
 

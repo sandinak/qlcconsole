@@ -165,7 +165,7 @@ void ShowTreeView::fillMoveToMenu(QMenu *menu, quint32 cueId, quint32 targetId)
 {
     const MonitorProperties *mp = m_doc->monitorProperties();
     const StageTarget *t = mp->stageTarget(targetId);
-    menu->setEnabled(t != nullptr && m_doc->mode() == Doc::Design);
+    menu->setEnabled(t != nullptr);
     if (t == nullptr)
         return;
     BlockingScope recorded(MonitorProperties::defaultBlocking());
@@ -262,8 +262,6 @@ QString ShowTreeView::moveText(quint32 cueId, quint32 targetId) const
             out << tr("%1 leaves the stage in this cue.").arg(name);
         else if (m.held)
             out << tr("%1 is in someone's hand from this cue on.").arg(name);
-        else if (m_doc->mode() != Doc::Design)
-            out << tr("Moves can be changed in Design.");
         else
             out << tr("Drag the end of the track to change where %1 goes: it %2.")
                        .arg(name, m_st->targetMoveReachText(cueId, { targetId }).toHtmlEscaped());

@@ -42,8 +42,14 @@ static QString tr(const char *text)
 
 bool ShowTreeCommand::askFirst(const QString &question, bool anyway, Result *res) const
 {
-    if (question.isEmpty() || anyway || question == m_answered)
+    if (question.isEmpty())
         return false;
+    if (anyway || question == m_answered)
+    {
+        // Answered: nothing else asks about this line, nor the next.
+        m_st->allowOperateEdits();
+        return false;
+    }
     res->ok = false;
     res->question = question;
     res->message = question;
@@ -70,9 +76,15 @@ QString ShowTreeCommand::oneAtATimeText(const QString &word, int count)
     return tr("%1: one cue at a time, not %2. Name it, or select just one.").arg(word).arg(count);
 }
 
+QString ShowTreeCommand::editQuestion()
+{
+    return ShowTreeController::operateEditQuestion() + QLatin1Char(' ') + ShowTreeController::operateEditDetails();
+}
+
 QString ShowTreeCommand::operateQuestion(const QString &what) const
 {
-    return m_doc->mode() == Doc::Operate ? tr("In Operate: %1?").arg(what) : QString();
+    // In Rehearsal editing is open, as in Design.
+    return m_doc->isLocked() ? tr("In Operate: %1?").arg(what) : QString();
 }
 
 QString ShowTreeCommand::deleteQuestion(const QList<quint32> &cues, const QList<QPair<quint32, quint32>> &layers) const

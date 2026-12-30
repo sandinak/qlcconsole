@@ -2462,6 +2462,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
 
     // The command line (§6C): optional, hidden until asked for.
     m_commander = new ShowTreeCommand(m_doc, m_st);
+    m_st->setOperateEditAsker([view = QPointer<ShowTreeView>(this)]() {
+        return view.isNull() || view->confirm(tr("Operate"), ShowTreeController::operateEditQuestion(),
+                                              ShowTreeController::operateEditDetails(), tr("Change Cues"));
+    });
     m_commander->setRecordChooser([this](quint32 cueId, const QList<RecordSource> &choices, RecordSource *chosen) {
         return chooseRecordSource(cueId, choices, chosen);
     });
@@ -2683,6 +2687,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     setupTreeSearch();
     tree->setItemDelegate(new ShowTreeDelegate(tree));
     m_tree->installEventFilter(this);
+    if (m_keys != nullptr)
+        m_keys->takeLettersOf(m_tree);
     // A: the live bar follows what plays, on every list (4 a second, only
     // while the tab shows).
     m_liveTimer = new QTimer(this);
@@ -4094,6 +4100,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_filter->installEventFilter(this);
         v->addWidget(new KeyboardFrame(m_library, lib), 1);
         m_library->installEventFilter(this);            // a letter goes in the command line
+        if (m_keys != nullptr)
+            m_keys->takeLettersOf(m_library);
         /* UX-36: never so narrow its headings are cut ("Ungrou.", "For..")
            and a Blocking reads "…": the longest heading two levels in, with
            its arrows and an icon, fits. */
@@ -9905,6 +9913,11 @@ bool ShowTreeView::copyLookTo(quint32 cueId, const QList<quint32> &layerIds, con
         *why = tr("Type the cues by number: 1.0.5 thru 1.0.8, 2.1");
         return false;
     }
+    if (!m_st->askToEdit())
+    {
+        *why = tr("Left as it was: nothing changed.");
+        return false;
+    }
     const QScopedValueRollback<bool> typing(m_inCommand, true);
     clearTyped();
     ShowTreeCommand::Result r = m_operations->runLine(said, ctx);
@@ -10089,7 +10102,7 @@ QString ShowTreeView::updateSourceLabel(quint32 cueId, const Target &target, con
 class PickerPreview
 {
 public:
-    explicit PickerPreview(ShowTreeController *st) : m_st(st), m_base(st->undoDepth()), m_top(m_base) {}
+    explicit PickerPreview(const ShowTreeByHand &st) : m_st(st), m_base(st->undoDepth()), m_top(m_base) {}
 
     /** Show a value: @a unchanged is the value the picker opened at (no
      *  step); else @a make edits the tree. */
@@ -10121,7 +10134,7 @@ private:
             m_dead = true;
         return !m_dead;
     }
-    ShowTreeController *m_st;
+    ShowTreeByHand m_st;
     int m_base;
     int m_top;
     bool m_dead = false;
@@ -11018,11 +11031,6 @@ bool ShowTreeView::toggleSkipSelected()
 
 bool ShowTreeView::shiftSelectedCues(int by)
 {
-    if (m_doc->isLocked())
-    {
-        m_hint->setText(tr("⌘↑ and ⌘↓ move cues in Design mode only."));
-        return false;
-    }
     QList<quint32> cues;
     for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
         if ((*it)->isSelected() && (*it)->data(0, KindRole).toInt() == CueNode)
@@ -14935,7 +14943,12 @@ QStringList ShowTreeView::alsoIn(quint32 functionId, quint32 cueId) const
 
 bool ShowTreeView::sure(const QString &question, const QString &details)
 {
-    return question.isEmpty() || confirm(tr("Operate"), question, details);
+    if (question.isEmpty())
+        return true;
+    if (!confirm(tr("Operate"), question, details))
+        return false;
+    m_st->allowOperateEdits();          // one question is enough
+    return true;
 }
 
 bool ShowTreeView::confirm(const QString &title, const QString &text, const QString &details, const QString &yes)

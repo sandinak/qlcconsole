@@ -334,13 +334,11 @@ CrewCallsWindow::CrewCallsWindow(Doc *doc, QWidget *parent)
     // ⌘Z here is the Show Tree's: the calls are its cues'.
     QShortcut *undo = new QShortcut(QKeySequence::Undo, this);
     connect(undo, &QShortcut::activated, this, [this]() {
-        if (!readOnly())
-            m_doc->showTree()->undoShared();
+        ShowTreeByHand(m_doc->showTree())->undoShared();
     });
     QShortcut *redo = new QShortcut(QKeySequence::Redo, this);
     connect(redo, &QShortcut::activated, this, [this]() {
-        if (!readOnly())
-            m_doc->showTree()->redoShared();
+        ShowTreeByHand(m_doc->showTree())->redoShared();
     });
 
     m_refresh.setSingleShot(true);
@@ -409,11 +407,6 @@ QString CrewCallsWindow::summary(Doc *doc, quint32 cueId)
     return names.isEmpty() ? tr("none") : names.join(QStringLiteral(", "));
 }
 
-bool CrewCallsWindow::readOnly() const
-{
-    return m_doc->isLocked();
-}
-
 /****************************************************************************
  * What is shown
  ****************************************************************************/
@@ -473,7 +466,7 @@ void CrewCallsWindow::showEvent(QShowEvent *event)
 
 void CrewCallsWindow::fillLists()
 {
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     const quint32 prod = st->currentProduction();
     QList<quint32> lists = st->scriptLists(prod);
     // The list of a cue of another production, opened from its page.
@@ -591,7 +584,6 @@ QList<CrewCallsWindow::Row> CrewCallsWindow::rowsNow()
 void CrewCallsWindow::writeRow(int r)
 {
     const Row &row = m_rows.at(r);
-    const bool locked = readOnly();
     auto cell = [this, r](int column) {
         QTableWidgetItem *it = m_table->item(r, column);
         if (it == nullptr)
@@ -646,9 +638,9 @@ void CrewCallsWindow::writeRow(int r)
     {
         case Call:
             station->setText(stationName);
-            station->setToolTip(locked ? QString() : tr("Double-click to give this call to another station."));
-            standby->setData(HintRole, locked ? QString() : tr("Standby words"));
-            go->setData(HintRole, locked ? QString() : tr("GO words"));
+            station->setToolTip(tr("Double-click to give this call to another station."));
+            standby->setData(HintRole, tr("Standby words"));
+            go->setData(HintRole, tr("GO words"));
             standby->setToolTip(row.standby);
             go->setToolTip(row.go);
             break;
@@ -665,8 +657,8 @@ void CrewCallsWindow::writeRow(int r)
             break;
         }
         default:
-            station->setText(locked ? QString() : tr("+ Call"));
-            station->setToolTip(locked ? QString() : tr("Give this cue a call: pick the station."));
+            station->setText(tr("+ Call"));
+            station->setToolTip(tr("Give this cue a call: pick the station."));
             break;
     }
     station->setFlags(shown);
@@ -675,7 +667,7 @@ void CrewCallsWindow::writeRow(int r)
     go->setText(row.go);
     for (QTableWidgetItem *it : { standby, go })
     {
-        it->setFlags(row.kind == Call && !locked ? shown | Qt::ItemIsEditable : shown);
+        it->setFlags(row.kind == Call ? shown | Qt::ItemIsEditable : shown);
         it->setData(Qt::ForegroundRole, row.kind == Made ? QVariant(quiet) : QVariant());
     }
 }
@@ -755,8 +747,6 @@ void CrewCallsWindow::updateNotice()
                   "a standby as the cue comes up (\"House to half\") and a GO when it fires (\"House out\").");
     else if (list == nullptr || list->cues.isEmpty())
         says = tr("There are no cues to call yet. Make them in the Show Tree, and each one gets a row here.");
-    else if (readOnly())
-        says = tr("The show is running (Operate): the calls can be read here, not changed.");
     else if (m_rows.isEmpty())
         says = station() == 0 ? tr("No cue has a call yet. Untick \"Only cues with calls\" to give one its first.")
                               : tr("No cue calls %1 yet. Untick \"Only cues with calls\" to type its first call.")
@@ -796,15 +786,12 @@ void CrewCallsWindow::updateButtons()
 {
     if (m_filling)
         return;
-    const bool locked = readOnly();
-    const QString running = tr("The show is running (Operate): the calls can't be changed.");
     const QList<quint32> cues = selectedCues();
     bool left = false;
     for (quint32 cue : cues)
         left = left || !stationsLeft(cue).isEmpty();
-    m_add->setEnabled(!locked && left);
-    m_add->setToolTip(locked                               ? running
-                      : m_doc->crewCalls()->isEmpty()      ? tr("Name a crew station first (Crew Stations…).")
+    m_add->setEnabled(left);
+    m_add->setToolTip(m_doc->crewCalls()->isEmpty()        ? tr("Name a crew station first (Crew Stations…).")
                       : cues.isEmpty()                     ? tr("Click a cue first.")
                       : !left                              ? tr("Every station has a call on this cue already.")
                       : cues.count() == 1 ? tr("Give the cue a call: pick the station, then type its words.")
@@ -814,10 +801,9 @@ void CrewCallsWindow::updateButtons()
     bool made = false;
     for (const QModelIndex &i : m_table->selectionModel()->selectedIndexes())
         made = made || (i.row() < m_rows.count() && m_rows.at(i.row()).kind == Made);
-    m_remove->setEnabled(!locked && !calls.isEmpty());
+    m_remove->setEnabled(!calls.isEmpty());
     m_remove->setText(calls.count() > 1 ? tr("Remove %1 Calls").arg(calls.count()) : tr("Remove Call"));
-    m_remove->setToolTip(locked            ? running
-                         : !calls.isEmpty() ? tr("Take the call off its cue, both its standby and its GO.")
+    m_remove->setToolTip(!calls.isEmpty() ? tr("Take the call off its cue, both its standby and its GO.")
                          : made ? tr("The machine makes this call by itself (Moved by, in its fixture's properties).")
                                 : tr("Click a call first."));
 }
@@ -831,7 +817,7 @@ void CrewCallsWindow::slotItemChanged(QTableWidgetItem *item)
     if (m_filling || item == nullptr || item->row() >= m_rows.count())
         return;
     const Row row = m_rows.at(item->row());
-    if (row.kind != Call || readOnly() || (item->column() != ColStandby && item->column() != ColGo))
+    if (row.kind != Call || (item->column() != ColStandby && item->column() != ColGo))
         return;
     const QString standby = m_table->item(item->row(), ColStandby)->text().simplified();
     const QString go = m_table->item(item->row(), ColGo)->text().simplified();
@@ -855,7 +841,7 @@ void CrewCallsWindow::slotOpened(int row, int column)
 
 void CrewCallsWindow::askStation(int row, int column)
 {
-    if (readOnly() || row < 0 || row >= m_rows.count())
+    if (row < 0 || row >= m_rows.count())
         return;
     // One menu at a time: a double-click on "+ Call" asks once.
     if (findChild<QMenu *>(QStringLiteral("crewCallsStationMenu")) != nullptr)
@@ -888,7 +874,7 @@ void CrewCallsWindow::askStation(int row, int column)
 
 void CrewCallsWindow::changeStation(const Row &row, quint32 station)
 {
-    if (station == row.station || readOnly())
+    if (station == row.station)
         return;
     const Draft was = { row.cue, row.station };
     if (m_drafts.removeAll(was) > 0)
@@ -906,7 +892,7 @@ void CrewCallsWindow::changeStation(const Row &row, quint32 station)
 
 void CrewCallsWindow::addCall(const QList<quint32> &cues, quint32 station, int column)
 {
-    if (readOnly() || m_doc->crewCalls()->stationName(station).isEmpty())
+    if (m_doc->crewCalls()->stationName(station).isEmpty())
         return;
     // Another station's calls are shown: everyone's, or the new one would not be.
     if (this->station() != 0 && this->station() != station)
@@ -931,9 +917,9 @@ void CrewCallsWindow::addCall(const QList<quint32> &cues, quint32 station, int c
 void CrewCallsWindow::removeSelected()
 {
     const QList<int> at = selectedCalls();
-    if (at.isEmpty() || readOnly())
+    if (at.isEmpty())
         return;
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     QList<Row> calls;
     for (int r : at)
         calls << m_rows.at(r);
@@ -952,13 +938,11 @@ void CrewCallsWindow::removeSelected()
 /* Delete: the words of the cells picked; on a call's station, the call. */
 void CrewCallsWindow::clearSelectedWords()
 {
-    if (readOnly())
-        return;
     QMap<int, int> parts;       // row -> 1: the standby, 2: the GO, 4: the call
     for (const QModelIndex &i : m_table->selectionModel()->selectedIndexes())
         if (i.row() < m_rows.count() && m_rows.at(i.row()).kind == Call)
             parts[i.row()] |= i.column() == ColStandby ? 1 : i.column() == ColGo ? 2 : i.column() == ColStation ? 4 : 0;
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     QList<std::function<void()>> edits;
     for (auto it = parts.cbegin(); it != parts.cend(); ++it)
     {

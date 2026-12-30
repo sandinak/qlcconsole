@@ -1327,9 +1327,8 @@ From the command line, `fade` goes right after the effect (or after its
 own colour or dimmer): `Steps effect Sinelon fade 2` (in and out),
 `Steps effect Sinelon fade in 2 out 0.5`, `fade cue` (with the cue's
 fades) or `fade atonce`. On an effect already there, `effect Sinelon fade
-2` changes only its fades and keeps its own looks. It is one undo step,
-Design mode only (typed in Operate it is refused, "Changes can't be made in
-Operate mode", as an AI plan is), and AI Assist can propose it.
+2` changes only its fades and keeps its own looks. It is one undo step, and
+AI Assist can propose it in Design.
 
 If an effect is let go while it is still fading in, it fades out from
 the point it had reached. Effect fades are saved with the show. An
@@ -1925,7 +1924,8 @@ dashed.
   To ▸**, lists the points.
 - **Where it starts isn't dragged**: it is where an earlier cue put it, and the
   link goes to that move. A grey row links to the cue that made the move.
-- In Operate it only shows.
+- In Operate the lights stay where the run has them while you drag, and the
+  drop [asks first](#editing-while-the-show-runs).
 
 **Which moves matter to lighting.** The app works it out for each cue; there is
 nothing to set. A move that lights follow has a small beam on its row, and the
@@ -2365,8 +2365,8 @@ the tracked values (**Tracked in**, the **T** counts) after a move.
 **Undo.** Every move, typed number and renumber is one step on the tab's
 shared undo history, whatever it changed.
 
-**Operate.** These edits work in Operate as other tree edits do: they wait
-for a GO. The running list picks up the new order and numbers at the next
+**Operate.** These edits work in Operate as other tree edits do
+([it asks once](#editing-while-the-show-runs)): they wait for a GO. The running list picks up the new order and numbers at the next
 GO.
 
 **Older shows.** Numbers are saved as typed (`Number="2.5"`,
@@ -2811,6 +2811,16 @@ the tree doesn't touch the rig; it reaches the stage when the cue next
 plays, on GO, the live cue's own layers too. The top right says *"Operate:
 changes to this cue reach the stage on its next GO"*. This isn't Blind:
 that word, and its blue, show only while the **Blind** button is on.
+
+<a id="editing-while-the-show-runs"></a>**Changing a cue while the show
+runs.** Every way works: dragging, the right-click menu, the keys (**⌘↑ ⌘↓**
+too), the cue's page, **Crew Calls** and the command line. The first change
+asks, *"In Operate: change the show's cues?"*, so a slip on the desk changes
+nothing. Say yes and it asks no more until you leave Operate. A delete, and a
+change to which list GO plays, still ask each time. **Rehearsal** doesn't ask,
+and running the show (GO, Load, hits, notes) never does. A control surface's
+edits, the AI Assist's plans and turning cues into sub-cues stay Design's, and
+the plot, the patch and the Timeline stay locked.
 
 **One edit doesn't wait: a palette itself.** Change a named palette (its
 own page, or **Apply to: Everywhere**) and every cue playing it follows at
@@ -3275,6 +3285,8 @@ was. `anyway` at the end of a line skips the question. It asks before:
   `production … current`, `production none` and `palette … delete`. The tree
   asks the same when you use **⌫** or the menu. In Design none of them ask:
   Undo brings back what was deleted.
+- **In Operate, the first change to a cue**, whatever it is
+  ([once until you leave Operate](#editing-while-the-show-runs)).
 - **A new name that is nearly one you have:** `song Thriler` when there is a
   *Thriller* asks before it makes a second song; so do `list` and
   `production`. In quotes it is taken as you typed it. *Set 1* and *Set 2*
@@ -3331,7 +3343,9 @@ You don't have to know which of the two you clicked last:
   command half typed. The words before the line follow. **⇧** with them selects
   several, and **PgUp PgDn** go further.
 - **Letters and numbers** always go in the line, from the tree and the Library
-  too. In **Operate** they stay out of it, so a key that fires a hit still does.
+  too, even one that is a hit's key: while you build, a letter starts a command
+  and an F key or a board fires the hit. In **Operate** they stay out of it, so
+  a key that fires a hit still does.
 - **← →** open and close a row in the tree while nothing is typed in the line.
   With something typed they move the cursor in it.
 

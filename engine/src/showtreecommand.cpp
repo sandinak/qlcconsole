@@ -2000,7 +2000,22 @@ ShowTreeCommand::Result ShowTreeCommand::run(const QString &line, const Context 
     Context here = inNumbers(line, context);
     here.typedIn = dirOf(context);
     here.hasTypedIn = true;
-    Result res = runParsed(line, here);
+    Result res;
+    {
+        // In Operate the first line that changes a cue asks, once. A yes to
+        // the question of its own that a line had counts too.
+        if (m_answered == editQuestion() && !m_answered.isEmpty())
+            m_st->allowOperateEdits();
+        const ShowTreeController::TypedEdits typed(m_st);
+        res = runParsed(line, here);
+        if (typed.refused() && res.question.isEmpty())
+        {
+            res = Result();
+            res.question = res.message = editQuestion();
+            res.keepSelection = true;
+            res.context = context;
+        }
+    }
     res.context.typedIn = Dir();
     res.context.hasTypedIn = false;
     if (res.context.cue != context.cue && res.context.cue != invalidId())
@@ -2159,21 +2174,6 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     // W6: Build's command bar. The words that act on a cue, a list or the
     // run are the Show Tree's: said so, nothing changed.
     const bool buildMode = context.build != nullptr;
-    // Q202: an effect's fades are a Show Tree edit; Operate refuses it as
-    // it refuses a plan's (before the line has changed anything).
-    if (!buildMode && m_doc->mode() == Doc::Operate)
-    {
-        static const QRegularExpression quoted(QStringLiteral("\"[^\"]*\""));
-        static const QRegularExpression fadeWord(QStringLiteral("\\bfade\\b"), QRegularExpression::CaseInsensitiveOption);
-        static const QRegularExpression effectWord(QStringLiteral("\\beffect\\b"), QRegularExpression::CaseInsensitiveOption);
-        QString bare = line;
-        bare.remove(quoted);
-        if (fadeWord.match(bare).hasMatch() && effectWord.match(bare).hasMatch())
-        {
-            res.message = tr("Changes can't be made in Operate mode");
-            return res;
-        }
-    }
     if (buildMode && showTreeOnlyWord(w0))
     {
         res.message = tr("“%1” is Show Tree only: the Build tab edits the scene loaded in the Workbench. "

@@ -1714,7 +1714,7 @@ private:
     Doc *m_doc;
     /** The Doc's; guarded, so a hide event during teardown (the Doc gone
      *  first) finds it null instead of freed. */
-    QPointer<ShowTreeController> m_st;
+    ShowTreeByHand m_st;                //!< what is changed through it asks first in Operate
 
     QToolButton *m_newProduction;
     QAction *m_importAction = nullptr;          ///< Upgrade This Show… on the bar (Q90)

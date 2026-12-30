@@ -1309,14 +1309,16 @@ void OperationRegistry_Test::overrideWordRefusals()
     QVERIFY2(r.message.contains("maybe"), qPrintable(r.message));
     ctx.cue = 0xFFFFFFFF;
     QVERIFY(!reg.runLine("override", ctx).ok);
-    // not in Operate: editing is locked
+    // in Operate: asked first, like any change
     ctx.cue = st->addHit(ShowTree::HitScope::Production, ctx.production, "Blackout");
     ctx.list = st->looksSection(ctx.production);
     m_doc->setMode(Doc::Operate);
     r = reg.runLine("override", ctx);
     QVERIFY(!r.ok);
-    QVERIFY(r.message.contains("Operate"));
+    QVERIFY(r.question.contains("Operate"));
     QVERIFY(!st->isOverrideHit(ctx.cue));
+    QVERIFY(reg.runLine("y", ctx).ok);
+    QVERIFY(st->isOverrideHit(ctx.cue));
     m_doc->setMode(Doc::Design);
 }
 
@@ -1324,8 +1326,8 @@ void OperationRegistry_Test::overrideWordRefusals()
    plans can carry it": in Operate a plan of set_effect_fade or of another
    change (set_intensity) is refused with the tree and the undo history
    unchanged; back in Design the same plans change the cue, one undo step
-   each. Q202 (answered 2026-11-03): a typed effect fade line is refused in
-   Operate too, with the same message, and changes nothing. */
+   each. A typed effect fade asks there, as every typed change does (his
+   answer 2026-12-29), and changes nothing until yes. */
 void OperationRegistry_Test::aChangeWordIsRefusedInOperateAndWorksInDesign()
 {
     const ShowTreeCommand::Context ctx = smallShow();
@@ -1361,11 +1363,11 @@ void OperationRegistry_Test::aChangeWordIsRefusedInOperateAndWorksInDesign()
         QVERIFY2(r.message.contains("Operate"), qPrintable(r.message));
     }
     for (const char *line : { "Towers effect Sinelon fade 2", "Towers effect Sinelon fade in 2 out 1",
-                              "Towers effect Sinelon colour Red fade atonce" })
+                              "Towers effect Sinelon fade atonce" })
     {
         const ShowTreeCommand::Result typed = cmd.run(line, ctx);
         QVERIFY(!typed.ok);
-        QVERIFY2(typed.message.contains("Operate"), qPrintable(typed.message));
+        QVERIFY2(typed.question.contains("In Operate: change the show's cues?"), qPrintable(typed.message));
     }
     QCOMPARE(treeXml(), before);
     QCOMPARE(st->sharedUndoText(), undoBefore);

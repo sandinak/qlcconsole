@@ -988,7 +988,7 @@ quint32 EffectDesigner::saveAsPalette(const QString &name, const QString &folder
     QLCPalette *d = draft();
     if (d == nullptr || effectName().isEmpty())
         return QLCPalette::invalidId();
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     QString n = name.trimmed();
     if (n.isEmpty())
     {
@@ -1134,7 +1134,7 @@ quint32 EffectDesigner::paletteForLayer(const QString &where, bool *made)
         return saved;
     // A one-off, as Keep on this layer makes: a copy of the design, so the
     // bench goes on with its own.
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     const quint32 pid = st->createInlinePalette(QLCPalette::Effect, QVariantList(),
                                                 QStringLiteral("%1 · %2").arg(effectName(), where));
     QLCPalette *p = m_doc->palette(pid);
@@ -1155,7 +1155,7 @@ quint32 EffectDesigner::makeLayerInCue(quint32 cueId)
 {
     if (m_doc == nullptr || !whyNoLayer().isEmpty())
         return ShowTree::invalidId();
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     const CueList *list = st->listOfCue(cueId);
     if (list == nullptr || st->cue(cueId) == nullptr)
         return ShowTree::invalidId();
@@ -1286,7 +1286,7 @@ void EffectDesigner::fillMakeLayerMenu()
     menu->clear();
     if (m_doc == nullptr)
         return;
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     const QString why = whyNoLayer();
     const quint32 saved = savedPaletteForLayer();
     const QString plays = saved != QLCPalette::invalidId()
@@ -1368,7 +1368,7 @@ void EffectDesigner::updateMakeLayerButton()
     QString from;
     if (m_doc != nullptr)
     {
-        ShowTreeController *st = m_doc->showTree();
+        const ShowTreeByHand st = m_doc->showTree();
         if (const CueList *list = st->cue(m_fromCue) != nullptr ? st->listOfCue(m_fromCue) : nullptr)
             from = tr("cue %1").arg(st->cueLabel(*list, list->indexOf(m_fromCue)));
         else if (const Function *f = qobject_cast<Scene *>(m_doc->function(m_fromScene)))
@@ -1725,7 +1725,7 @@ EffectLayerHost::EffectLayerHost(Doc *doc, EffectDesigner *designer, quint32 cue
     setObjectName(QStringLiteral("effectLayerHost"));
     if (m_doc == nullptr || m_designer.isNull() || m_doc->showTree() == nullptr)
         return;
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     const CueList *list = st->listOfCue(cueId);
     // Opened on one effect's row: a pick of another kind replaces it. From
     // the layer, or its Effect row, another kind goes beside the others.
@@ -1813,7 +1813,7 @@ bool EffectLayerHost::apply(quint32 paletteId, const QList<quint32> &own)
 {
     if (m_doc == nullptr || m_doc->showTree() == nullptr)
         return false;
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     const QLCPalette *p = m_doc->palette(paletteId);
     if (p == nullptr)
         return false;

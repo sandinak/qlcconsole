@@ -23,6 +23,7 @@
 #include <QPointer>
 
 #include "layersfold.h"
+#include "showtreecontroller.h"
 #include "workbenchstack.h"
 #include "showtreemodel.h"
 
@@ -155,7 +156,7 @@ private:
     QList<Row> rows(ShowTree::ResolvedCue *resolved = nullptr) const;
     const ShowTree::CueList *list() const;
     const ShowTree::Cue *cue() const;
-    ShowTreeController *st() const;
+    ShowTreeByHand st() const;
     /** Play the Solo layer's scene (and only it), or stop it. */
     void playSolo();
     void stopSolo();

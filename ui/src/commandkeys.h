@@ -89,6 +89,11 @@ public:
      *  ⌥↑ ⌥↓ bring back a line there. True: done with it. The caller keeps it
      *  to Design: in Operate a letter may be a key that fires something. */
     bool listKey(QKeyEvent *ev);
+    /** @a list hands its letters on by listKey(). In Design a letter or a
+     *  number typed there is the line's even when a hit has it as its key
+     *  (KeyTriggers asks letterGoesInLine()). */
+    void takeLettersOf(QWidget *list);
+    static bool letterGoesInLine(QWidget *focus, QKeyEvent *ev);
 
     /** A key in the line. True: done with it. */
     bool keyPress(QKeyEvent *ev);
@@ -171,6 +176,8 @@ private:
     void placeBlock();
 
 private:
+    /** @a ev types something that the line, as it is, would take. */
+    bool types(QKeyEvent *ev) const;
     QPointer<QLineEdit> m_line;
     QPointer<CommandCompleter> m_completer;
     QPointer<QLabel> m_mode;

@@ -914,7 +914,7 @@ bool ShowTreeController::edit(const QString &label,
         QList<Production> work = m_productions;
         const QList<ReusableLayer> layersBefore = m_reusableLayers;
         const QList<ReusableCue> cuesBefore = m_reusableCues;
-        if (!change(work))
+        if (!change(work) || !mayEdit())
             return false;
         followLinks(m_productions, work);
         normalizeLooks(work);
@@ -937,7 +937,7 @@ bool ShowTreeController::edit(const QString &label,
     QList<Production> work = m_productions;
     const QList<ReusableLayer> layersBefore = m_reusableLayers;
     const QList<ReusableCue> cuesBefore = m_reusableCues;
-    if (!change(work))
+    if (!change(work) || !mayEdit())        // asked once there is something to change
         return false;
     followLinks(m_productions, work);
     normalizeLooks(work);
@@ -996,8 +996,96 @@ void ShowTreeController::pushUndo(const QString &label, const QByteArray &before
         ops->clearRedo();
 }
 
+/****************************************************************************
+ * Editing in Operate
+ ****************************************************************************/
+
+QString ShowTreeController::operateEditQuestion()
+{
+    return tr("In Operate: change the show's cues?");
+}
+
+QString ShowTreeController::operateEditDetails()
+{
+    return tr("A change reaches the stage on its cue's next GO. Asked once, until you leave Operate.");
+}
+
+void ShowTreeController::allowOperateEdits()
+{
+    m_operateEdits = m_doc->isLocked();
+}
+
+bool ShowTreeController::askToEdit()
+{
+    const ShowTreeByHand here(this);
+    return here->mayEdit();
+}
+
+bool ShowTreeController::mayEdit()
+{
+    if (!m_doc->isLocked() || m_operateEdits || m_neverAsk > 0)
+        return true;
+    if (m_typedEdits > 0)
+    {
+        m_typedRefused = true;
+        return false;
+    }
+    // While the question is up the tree stays as it is: the edit that waits
+    // for the answer was worked out on it.
+    if (m_askingToEdit)
+        return false;
+    if (m_byHand == 0 || !m_editAsker)
+        return true;
+    if (m_editRefused)
+        return false;
+    m_askingToEdit = true;
+    const bool yes = m_editAsker();
+    m_askingToEdit = false;
+    if (yes)
+    {
+        allowOperateEdits();
+        return true;
+    }
+    // One no for all that this click would do; then what was half changed on
+    // the page (a slider, a field) shows what the cue has.
+    m_editRefused = true;
+    QTimer::singleShot(0, this, [this]() {
+        m_editRefused = false;
+        emit changed();
+    });
+    return false;
+}
+
+ShowTreeController::TypedEdits::TypedEdits(ShowTreeController *st)
+    : m_st(st)
+{
+    if (st->m_typedEdits++ == 0)
+        st->m_typedRefused = false;
+}
+
+ShowTreeController::TypedEdits::~TypedEdits()
+{
+    --m_st->m_typedEdits;
+}
+
+ShowTreeController::NeverAsk::NeverAsk(ShowTreeController *st)
+    : m_st(st)
+{
+    ++st->m_neverAsk;
+}
+
+ShowTreeController::NeverAsk::~NeverAsk()
+{
+    --m_st->m_neverAsk;
+}
+
 void ShowTreeController::beginBatch(const QString &label)
 {
+    // By hand: asked before the first of it, which may make a palette or a
+    // group on the way. Typed: when it comes to an edit, as a line that only
+    // goes somewhere is a batch too.
+    if (m_batchDepth == 0 && m_typedEdits == 0)
+        mayEdit();
     if (m_batchDepth++ > 0)
         return;
     m_batchNamed.clear();
@@ -1020,6 +1108,8 @@ void ShowTreeController::endBatch(bool keep)
     // one-offs nothing uses, dropped below with the rest.
     const QList<quint32> named = m_batchNamed;
     m_batchNamed.clear();
+    if (m_editRefused || (m_typedEdits > 0 && m_typedRefused))
+        keep = false;
     const QList<std::function<void(bool)>> groups = m_batchGroups;
     m_batchGroups.clear();
     if (keep)
@@ -1654,7 +1744,9 @@ bool ShowTreeController::setListCalledAt(quint32 listId, const QHash<quint32, qi
 
 bool ShowTreeController::setListFollowTimecode(quint32 listId, bool follow)
 {
-    // Show only: switched on (or touched) by the operator in Operate.
+    // Show only: switched on (or touched) by the operator in Operate. It is
+    // how the show is run, not an edit of a cue: never asked about.
+    const NeverAsk run(this);
     if (follow && m_doc != nullptr && m_doc->mode() == Doc::Operate)
         m_tcArm.insert(listId, GenericFader::stampEpoch());
     else if (!follow)
@@ -3992,7 +4084,7 @@ bool ShowTreeController::editSets(const QString &label, const std::function<bool
     if (m_batchDepth > 0)
     {
         QList<GroupSet> work = m_groupSets;
-        if (!change(work))
+        if (!change(work) || !mayEdit())
             return false;
         m_groupSets = work;
         m_batchChanged = true;
@@ -4000,7 +4092,7 @@ bool ShowTreeController::editSets(const QString &label, const std::function<bool
     }
     const QByteArray before = snapshotXml();
     QList<GroupSet> work = m_groupSets;
-    if (!change(work))
+    if (!change(work) || !mayEdit())
         return false;
     m_groupSets = work;
     pushUndo(label, before);
@@ -5419,7 +5511,7 @@ bool ShowTreeController::applyReusable(quint32 paletteId, const QString &name, c
 
 bool ShowTreeController::makeReusable(quint32 paletteId, const QString &name, const QString &path)
 {
-    if (m_doc->palette(paletteId) == nullptr || !m_inlinePalettes.contains(paletteId))
+    if (m_doc->palette(paletteId) == nullptr || !m_inlinePalettes.contains(paletteId) || !mayEdit())
         return false;
     // One undo step (D22): the snapshot holds it as the one-off it was.
     const QByteArray before = snapshotXml();
@@ -5512,7 +5604,7 @@ bool ShowTreeController::makeReusable(const QList<quint32> &paletteIds)
     for (quint32 pid : paletteIds)
         if (m_doc->palette(pid) != nullptr && m_inlinePalettes.contains(pid) && !ids.contains(pid))
             ids << pid;
-    if (ids.isEmpty())
+    if (ids.isEmpty() || !mayEdit())
         return false;
     const QByteArray before = snapshotXml();
     QStringList names;
@@ -6168,7 +6260,7 @@ QString ShowTreeController::redoText() const
 
 bool ShowTreeController::undo()
 {
-    if (m_undo.isEmpty())
+    if (m_undo.isEmpty() || !mayEdit())
         return false;
     const Snapshot s = m_undo.takeLast();
     m_redo.append(undoStep(s));
@@ -6195,7 +6287,7 @@ void ShowTreeController::squashSince(int depth, const QString &label)
 
 bool ShowTreeController::redo()
 {
-    if (m_redo.isEmpty())
+    if (m_redo.isEmpty() || !mayEdit())
         return false;
     const Snapshot s = m_redo.takeLast();
     m_undo.append(redoStep(s));
@@ -9997,6 +10089,7 @@ QHash<quint32, QByteArray> ShowTreeController::trackedFixtureLevels(quint32 cueI
 
 void ShowTreeController::slotModeChanged()
 {
+    m_operateEdits = false;             // asked again, the next time in Operate
     // Into Design the app has stopped every function (MasterTimer
     // stopAllFunctions): what the preview ran is gone, start it afresh.
     // Into Operate the preview stops -- Live edits are blind until GO.

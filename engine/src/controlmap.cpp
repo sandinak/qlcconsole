@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <optional>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QKeySequence>
@@ -1340,6 +1341,10 @@ bool ControlMap::stringToMode(const QString &str, Mode *mode)
 
 void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
 {
+    // A board's key never waits for an answer on the screen.
+    std::optional<ShowTreeController::NeverAsk> never;
+    if (universe != KeyboardUniverse && m_doc->showTree() != nullptr)
+        never.emplace(m_doc->showTree());
     const quint64 k = key(universe, channel);
     // A stop chord's key pressed: the other key's waiting trigger is the stop's now (m_chordWait).
     DeskRecord *chordDesk = universe != KeyboardUniverse ? m_doc->deskRecord() : nullptr;
