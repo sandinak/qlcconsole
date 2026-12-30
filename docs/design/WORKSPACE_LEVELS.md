@@ -232,7 +232,7 @@ there, so it stays at every level.
 |---|---|---|---|
 | Devices: each device and universe, reachable or not, "Output held — Teaching" | shown, read-only | shown | shown |
 | Devices: Edit connection…, patch / unpatch / retarget / delete, + universe | Grey (Level 3.1) | shown | shown |
-| Universes page (QLC+'s Inputs/Outputs editor) | Grey (the sub-tab shows, its editor greyed) | shown | shown |
+| Universes page (QLC+'s Inputs/Outputs editor) | hidden | hidden (the owner's pick 2026-12-30: Devices does the same job, so it was two tabs for one) | shown, and in Classic QLC+ |
 | Show control & sync rows: OSC, MSC, MTC | Grey (Level 3.5) | shown | shown |
 | Control surfaces hub: rows, Who has it now, Triggers by place | shown, read-only | shown | shown |
 | Control surfaces hub: every Set Up…, Enable (CONTROL_SCOPES §3) | Grey (CONTROL_SCOPES already says read-only at Student; the PIN guards desk changes, Q319) | shown | shown |

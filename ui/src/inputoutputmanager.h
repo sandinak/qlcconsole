@@ -64,6 +64,9 @@ public:
     /** Which sub-tab opens with the view: Classic QLC+ the stock QLC+ page
      *  (Universes), the others Devices. */
     void showStartPage(bool classic);
+    /** The Universes sub-tab at Advanced and in Classic QLC+ only: Devices
+     *  does the same job. */
+    void syncUniversesPage();
 
     /** Select @p universe in the list, showing its patch. */
     void selectUniverse(quint32 universe);

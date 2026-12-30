@@ -41,7 +41,7 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #dot{width:12px;height:12px;border-radius:50%;background:var(--stop);flex:0 0 12px}
 #dot.on{background:var(--go2)}
 .chip{font-size:13px;font-weight:700;letter-spacing:.06em;padding:3px 9px;border-radius:99px;background:var(--line);color:var(--dim)}
-.chip.live{background:#c62828;color:#fff}
+.chip.live{background:#2e7d32;color:#fff}
 #scan{display:none;padding-top:12px;color:var(--dim)}
 #main{display:none;flex:1;flex-direction:column}
 #call{border-radius:16px;padding:14px 16px;margin:4px 0 10px;background:var(--card);border:1px solid var(--line)}

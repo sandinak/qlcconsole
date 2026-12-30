@@ -147,7 +147,9 @@ saying what is actually being visualized".
 - **The Run tab's mode chip is a button** (2026-12-23): a click does what
   the top bar's mode button does, with the same questions. DESIGN is
   outlined, as that button is: it was in the theme's highlight, which is
-  blue on many themes and read as Blind. LIVE stays red, the on-air tally.
+  blue on many themes and read as Blind. LIVE is green since 2026-12-30, as
+  the footer's LIVE has always been, here and on the phone pages (it was red,
+  the on-air tally): on Run red means trouble or STOP ALL, nothing else.
 - **The Run tab says BLIND** (2026-12-23), in a blue chip while it is on,
   because Run in a window of its own shows neither the top bar nor the
   footer. *RIG MUTED* in Design, *GO IS LIVE* in Operate; a click turns

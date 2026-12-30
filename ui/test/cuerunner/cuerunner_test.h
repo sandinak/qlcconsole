@@ -139,6 +139,7 @@ private slots:
     void theRunTabsListIsThePadsAndIsSaved();
     void theBoxNamesTheOpenedShowsProduction();
     void liveDesignAndTimecode();
+    void liveIsTheFootersGreen();
     /** GO in Blind, on the wire (docs/design/LIVE_BLIND.md): Operate's Blind
      *  view leaves GO live, Design's holds the rig while the list moves on;
      *  the BLIND chip says which. */

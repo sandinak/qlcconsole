@@ -45,7 +45,7 @@ header b{font-size:17px;white-space:nowrap}
 #song{flex:1;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #clock{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
 .chip{font-size:12px;font-weight:800;letter-spacing:.05em;padding:3px 9px;border-radius:99px;background:var(--line);color:var(--dim);white-space:nowrap}
-.chip.live{background:#c62828;color:#fff}
+.chip.live{background:#2e7d32;color:#fff}
 .chip:empty{display:none}
 #nolink{display:none;text-align:center;font-size:20px;font-weight:800;letter-spacing:.06em;color:#fff;background:var(--stop);border-radius:12px;padding:10px 8px}
 #nolink.show{display:block}

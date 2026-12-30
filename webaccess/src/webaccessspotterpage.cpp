@@ -44,7 +44,7 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #dot{width:12px;height:12px;border-radius:50%;background:var(--stop);flex:0 0 12px}
 #dot.on{background:var(--fg)}
 .chip{font-size:13px;font-weight:700;letter-spacing:.06em;padding:3px 9px;border-radius:99px;background:var(--line);color:var(--dim)}
-.chip.live{background:#c62828;color:#fff}
+.chip.live{background:#2e7d32;color:#fff}
 #change{font:inherit;font-size:15px;color:var(--dim);background:none;border:0;text-decoration:underline;padding:4px}
 #pick{display:none;flex-direction:column;gap:12px;padding-top:8px}
 #pick p{margin:4px 0;color:var(--dim)}

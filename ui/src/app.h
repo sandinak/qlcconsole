@@ -453,7 +453,8 @@ private:
     bool tabInView(const QString &label) const;
     /** Going to Operate or Rehearsal leaves the tab in front where it is.
      *  After a crash, with another tab in front, a notice says which cue the
-     *  show was on and offers the Run tab, where it can be loaded. */
+     *  show was on and offers the Run tab, where it can be loaded. A show that
+     *  stopped while it ran opens on Run, in Design, with that notice. */
     void pointToCueResume();
     /** That notice goes once the offer has, or the Run tab is in front. */
     void dropResumeNotice();
@@ -939,7 +940,8 @@ public:
     static void installSettingsTitle();
     /** A new, untitled show that starts as @p resource holds it: asks to
      *  save the open one first (false on Cancel, or when it can't be read).
-     *  Save asks for a name, so the template itself is never written. */
+     *  Save asks for a name, so the template itself is never written. Opens
+     *  on the Lighting Studio, with what was made and what to do next. */
     bool newFromTemplate(const QString &resource);
     /** The show's Hazards & Crew window at @p page (ShowSettingsDialog::
      *  Page): who watches what, the crew's stations and their phones, taken

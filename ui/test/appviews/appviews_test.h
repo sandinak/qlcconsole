@@ -354,6 +354,9 @@ private slots:
      *  unchanged, with nothing patched to an output; the open show is
      *  asked about first. */
     void newFromTemplateOpensTheClassroomStageUntitled();
+    /** It opens on the Lighting Studio, not an empty Show Tree, with one
+     *  line: what was made and what to do next */
+    void newFromTemplateOpensOnTheStudioAndSaysWhatNext();
     void newFromTemplateOpensAtStandardUnlessTeaching();
     void aNewShowLandsOnFixturesWithItsFirstStepsAsButtons();
     /** File ▸ Show Settings: a PIN keeps the show in Operate (and Live Edit

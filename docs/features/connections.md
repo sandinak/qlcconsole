@@ -7,11 +7,11 @@
 The Connections tab reworks stock QLC+'s I/O patching into one place that
 answers "how is this console actually wired," following the signal outward:
 **protocol → interface → devices heard on it → the universes they carry.**
-Two sub-tabs — **Devices** (shown above) and **Universes** (QLC+'s own
-Inputs/Outputs page) — give the same information at different levels of
-depth. Classic QLC+ opens on **Universes**; the other views on
-**Devices**. (0.3 folded the old **Overview** spreadsheet into Devices:
-its columns are By universe's, below.)
+**Devices** (shown above) does all of it. QLC+'s own Inputs/Outputs page,
+**Universes**, is a second tab beside it at the
+[Advanced level](getting-started.md#levels) and in Classic QLC+, which opens
+on it: nothing is only there. (0.3 folded the old **Overview** spreadsheet
+into Devices: its columns are By universe's, below.)
 
 **Universes** lists the open show's universes, one row each — only that
 show's, however many shows were opened before it. Its toolbar works on
@@ -338,8 +338,8 @@ Nothing changes until **OK**, and then as one step of **Undo Patch Change**;
 sends to is refused with its name (one port, one universe), and so is
 unicast with no address. In the lists, **port** is the socket on the node
 (port 1, 2…) and **universe** its Art-Net address (net:subnet:universe,
-e.g. 0:0:1). Classic QLC+'s **Universes** page keeps QLC+'s own patch
-editor.
+e.g. 0:0:1). The **Universes** page (Advanced, and Classic QLC+) keeps
+QLC+'s own patch editor.
 
 **Input profiles.** In that patch editor the row of a patched input has its
 profile: the list, **Edit**, and QLC+ 4's **New…** and **Delete**. **New…**
@@ -997,7 +997,8 @@ Connections ▸ Devices ▸ APC64 ▸ Stop needs Shift* and that board's chip
 blinks red for ten seconds; Operate goes on.
 **Add Universe** and **Delete Universe…** are on any row's right-click,
 **Undo Patch Change** and **Rescan** are above the list. The **Universes**
-tab is QLC+'s own page, kept for people who know it: nothing is only there. The computer's audio input and output device, sample rate, channels and level meter are the **Audio** box at the bottom of the pane.
+tab (Advanced, and Classic QLC+) is QLC+'s own page, kept for people who know
+it: nothing is only there. The computer's audio input and output device, sample rate, channels and level meter are the **Audio** box at the bottom of the pane.
 
 **Show control & sync ▸ Control surfaces** lists each board recognised as a
 control surface (its name, universe, profile, and whether it has a feedback

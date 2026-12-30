@@ -39,6 +39,7 @@ if(qmlui)
 else()
     list(APPEND WEBACCESS_SOURCES
         webaccess.cpp webaccess.h
+        webaccesshome.cpp webaccesshome.h
         webaccessrun.cpp webaccessrun.h webaccessrunpage.cpp
         webaccessfocus.cpp webaccessfocus.h webaccessfocuspage.cpp
         webaccessspotter.cpp webaccessspotter.h webaccessspotterpage.cpp

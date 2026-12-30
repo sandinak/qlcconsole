@@ -705,6 +705,10 @@ void App::startup(const QString &cliWorkspaceFile)
     // (createLoadProgressDialog) right after the main window appeared.
     // createLoadProgressDialog()/slotLoadProgress() detect m_startupWindow
     // is still alive and log into it instead of creating that dialog.
+    // Fixtures, where a show begins; one opened here brings its own page (it
+    // was put behind Fixtures again, a crash's Run too).
+    if (!m_recoveredUnnamed)
+        setActiveWindow(FixtureManager::staticMetaObject.className());
     openShowAtStart(workspaceFile);
     m_openingAtStart.clear();
 
@@ -727,9 +731,6 @@ void App::startup(const QString &cliWorkspaceFile)
                 clearStatusMessage();
         });
     }
-
-    // Activate FixtureManager
-    setActiveWindow(FixtureManager::staticMetaObject.className());
 }
 
 void App::enableOverscan()
@@ -3323,18 +3324,22 @@ void App::pointToCueResume()
 {
     /* After a crash only the Run tab offers the cue the show was on
        (CueRunner::refreshResume()): with another tab in front, say so and
-       offer the way there. Never a jump. */
+       offer the way there: never a jump from a tab somebody is on. */
     const QString run = tr("Run");
     if (m_doc->isKiosk() || m_cueResume == nullptr || !m_cueResume->hasOffer() || m_tab == nullptr
         || !tabInView(run) || levelHiddenTabs().contains(run))
         return;
     /* Opened again after the stop, in Design: where it was, straight away,
-       with the way back. It was said only once somebody went to Operate. */
+       with the way back. It was said only once somebody went to Operate.
+       And on Run, where the show was being run: it opened on the page it was
+       last saved on, Fixtures often (2026-12-30). Still in Design until they
+       say go. */
     if (m_doc->mode() != Doc::Operate)
     {
         const QString stopped = m_cueResume->stoppedText();
         if (stopped.isEmpty())
             return;
+        showContext(run);
         m_resumeNotice = (m_recovering ? tr("Your unsaved changes are back: Save keeps them.") + QLatin1Char(' ')
                                        : QString())
                          + stopped + QLatin1Char(' ') + tr("In Operate, Run offers to pick up there.");
@@ -3347,6 +3352,7 @@ void App::pointToCueResume()
             showContext(run);
             slotModeOperate();          // with everything it asks
         });
+        m_viewNotice->setProperty("afterStop", m_resumeNotice);
         return;
     }
     const int at = m_tab->currentIndex();
@@ -5527,6 +5533,26 @@ bool App::newFromTemplate(const QString &resource)
     if (InputOutputManager::instance() != NULL)
         InputOutputManager::instance()->updateList();
     m_doc->resetModified();
+
+    /* Open on what was made: the stage, with one line of what it is and what
+       to do next. It opened on an empty Show Tree, which showed none of it. */
+    const QString studio = tr("Lighting Studio"), tree = tr("Show Tree");
+    if (tabInView(studio) && !levelHiddenTabs().contains(studio))
+    {
+        showContext(studio);
+        QString title;
+        for (const ShowTemplate &t : showTemplates())
+            if (t.resource == resource)
+                title = t.title;
+        const QString made = title.isEmpty()
+            ? tr("A stage with %n light(s), sent to no output yet.", "", int(m_doc->fixtures().count()))
+            : tr("%1: a stage with %n light(s), sent to no output yet.", "", int(m_doc->fixtures().count())).arg(title);
+        const QString next = tr("Next: move, add and delete lights until it is your stage, then add your cues in the "
+                                "Show Tree.");
+        const bool toTree = tabInView(tree) && !levelHiddenTabs().contains(tree);
+        showViewNotice(made + QLatin1Char(' ') + next, toTree ? tr("Go to the Show Tree") : QString(),
+                       toTree ? std::function<void()>([this, tree]() { showContext(tree); }) : nullptr);
+    }
     return true;
 }
 
@@ -8900,6 +8926,7 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
     m_viewNotice->setProperty("staysOnClick", false);
     m_viewNotice->setProperty("backToCustom", false);
     m_viewNotice->setProperty("aboutFiles", false);
+    m_viewNotice->setProperty("afterStop", QVariant());
     MessageLog::instance()->add(text, false);
     setNoticeProblem(0);        // a warning it takes the place of is the footer's to count
     m_viewNoticeText->setText(text);
@@ -12412,10 +12439,13 @@ QFile::FileError App::loadShowFile(const QString &showFile, const QString &recov
         if (m_resumeNotice.isEmpty())
         {
             oweFilesNotice();
-            showViewNotice(tr("Your unsaved changes are back: Save keeps them."), tr("Save"), [this]() {
+            const QString back = tr("Your unsaved changes are back: Save keeps them.");
+            showViewNotice(back, tr("Save"), [this]() {
                 hideViewNotice();
                 slotFileSave();
             });
+            if (m_viewNotice != nullptr)
+                m_viewNotice->setProperty("afterStop", back);
         }
     }
     return error;
@@ -12499,12 +12529,34 @@ bool App::saySavedApart()
     const QString path = fresh.first().path;
     const QString show = QFileInfo(m_fileName).fileName();
     const QString when = QLocale().toString(fresh.first().when, QLocale::ShortFormat);
+    const auto open = [this, path]() { openSaveOfThisShow(path); };
+    /* Opened after a crash, the line there says where the show was and that
+       the unsaved work is back: it stays, first, with its button, and this
+       comes after it. It took that line's place. */
+    const QString stopped = m_viewNotice != nullptr && m_viewNotice->property("wanted").toBool()
+                            ? m_viewNotice->property("afterStop").toString() : QString();
+    if (!stopped.isEmpty())
+    {
+        const bool resume = m_viewNoticeText->text() == m_resumeNotice;
+        const std::function<void()> first = m_viewNoticeAction;
+        const QString both = stopped + QLatin1Char(' ')
+                             + (fresh.count() == 1
+                                    ? tr("Another computer's version of %1, from %2, is in File ▸ Earlier Saves.")
+                                          .arg(show, when)
+                                    : tr("%2 other computers' versions of %1, the last from %3, are in "
+                                         "File ▸ Earlier Saves.").arg(show, QString::number(fresh.count()), when));
+        showViewNotice(both, m_viewNoticeButton->text(), first, tr("Open the Other Version"), open);
+        m_viewNotice->setProperty("afterStop", stopped);
+        if (resume)
+            m_resumeNotice = both;
+        return true;
+    }
     showViewNotice(fresh.count() == 1
                        ? tr("Two computers saved %1 before either had the other's. The other version, from %2, is in "
                             "File ▸ Earlier Saves.").arg(show, when)
                        : tr("Two computers saved %1 before either had the other's. %2 other versions, the last from %3, "
                             "are in File ▸ Earlier Saves.").arg(show, QString::number(fresh.count()), when),
-                   tr("Open the Other Version"), [this, path]() { openSaveOfThisShow(path); });
+                   tr("Open the Other Version"), open);
     return true;
 }
 

@@ -116,6 +116,9 @@ const QList<LevelRegistry::Row> &LevelRegistry::rows()
            already on Settings ▸ Performance, at Standard: not moved up. */
         makeRow("settings.engine",      L::Advanced, L::Grey, tr("The engine's timing: its frame rate, output thread "
                                                                  "priority and diagnostics")),
+        /* QLC+'s own page beside Devices, which does all it does: two tabs
+           for one job, in two sets of words (2026-12-30). */
+        makeRow("connections.universes", L::Advanced, L::Fold, tr("Connections ▸ Universes, QLC+'s own page beside Devices")),
         makeRow("values.rawbesidenames", L::Advanced, L::Grey, tr("Raw values beside palette names")),
     };
     return table;

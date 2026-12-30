@@ -46,6 +46,9 @@ private slots:
     /** Stop all / Blackout / Blind / Design|Operate, in the top bar and in
      *  the status bar: the same actions either way */
     void theShowControlsWorkInBothPlacements();
+    /** The words Stop All, Blackout and Blind in a wide window (not in the
+     *  status bar, nor where icons only is picked), in one place on every tab */
+    void theShowControlsSayTheirNamesInAWideWindow();
     void theModeButtonSwitchesBothWaysAndKeepsItsGuards();
     void theModeMenusDesignAsksAsTheButton();
     /* Bench 12-17: a board's SHIFT + Design/Operate back to Design is the

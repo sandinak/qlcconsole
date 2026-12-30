@@ -68,7 +68,7 @@ universe's address-usage grid. A fixture's info includes its **Connection**
 below), and, for an unpatched one, "Unpatched — in the inventory".
 
 Pick several fixtures, or a folder of them, and the pane says what they are
-(*8 SlimPAR Pro H USB. No address yet: they wait in the Inventory.*) with the
+(*8 × SlimPAR Pro H USB. No address yet: they wait in the Inventory.*) with the
 next steps as buttons, the same ones their right-click menu has: **Patch 8
 Fixtures…**, **Place on the Plot** (or **Show on the Plot** once they are),
 **New Fixture Group from Selection…** and **Fixture Properties…**.

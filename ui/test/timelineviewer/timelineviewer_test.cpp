@@ -574,6 +574,85 @@ void TimelineViewer_Test::aCreepStoppedLateComesBack()
     QVERIFY(v.m_player->playbackState() != QMediaPlayer::PlayingState);
 }
 
+void TimelineViewer_Test::itFoldsAwayWhereThereIsNoVideo()
+{
+    ShowFunction *sf = makeShowWithClip();
+    QVERIFY(sf != nullptr);
+    Show *withVideo = m_show;
+    QVERIFY(sm()->viewerDock()->isVisible());
+    Show *lights = new Show(m_app->doc());
+    lights->setName(QStringLiteral("Without a video"));
+    QVERIFY(m_app->doc()->addFunction(lights));
+    sm()->updateShowsCombo();
+    auto pick = [this](Show *show) {
+        sm()->m_showsCombo->setCurrentIndex(sm()->m_showsCombo->findData(show->id()));
+        settle();
+        return sm()->m_show == show;
+    };
+
+    // Another timeline, with no video: folded, the tracks have its room; back with the first.
+    QVERIFY(pick(lights));
+    QVERIFY(!sm()->viewerDock()->isVisible());
+    QVERIFY(sm()->m_viewerRow->isHidden());
+    QVERIFY(pick(withVideo));
+    QVERIFY(sm()->viewerDock()->isVisible());
+
+    // The rig stays, with the whole strip.
+    sm()->setRigShown(true);
+    QVERIFY(pick(lights));
+    QVERIFY(!sm()->viewerDock()->isVisible());
+    QVERIFY(sm()->rigPane()->isVisible());
+    QVERIFY(sm()->rigPane()->width() >= sm()->m_viewerRow->width() - 4);
+
+    // Saved and opened again on that timeline: folded still, and back with a video.
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("fold.qxw"));
+    const quint32 lightsId = lights->id(), videoId = withVideo->id();
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    bringShowsForward();
+    lights = qobject_cast<Show *>(m_app->doc()->function(lightsId));
+    withVideo = qobject_cast<Show *>(m_app->doc()->function(videoId));
+    QVERIFY(lights != nullptr && withVideo != nullptr);
+    QVERIFY(pick(lights));
+    QVERIFY(!sm()->viewerDock()->isVisible());
+    QVERIFY(pick(withVideo));
+    QVERIFY(sm()->viewerDock()->isVisible());
+    sm()->setRigShown(false);
+
+    // Its one clip taken off: folded; undone: back.
+    m_show = withVideo;
+    sm()->pushUndoSnapshot();
+    Track *track = m_show->tracks().first();
+    track->removeShowFunction(track->showFunctions().first());
+    sm()->updateMultiTrackView();
+    settle();
+    QVERIFY(!sm()->viewerDock()->isVisible());
+    sm()->slotUndo();
+    settle();
+    QVERIFY(sm()->viewerDock()->isVisible());
+
+    // Asked for where there is none (View ▸ Video): there, until another timeline.
+    QVERIFY(pick(lights));
+    QVERIFY(!sm()->viewerDock()->isVisible());
+    QAction *video = sm()->m_viewVideoAction;
+    emit qobject_cast<QMenu *>(sm()->m_toolbar->findChild<QToolButton *>(QStringLiteral("timelineViewMenu"))->menu())
+        ->aboutToShow();
+    QVERIFY(!video->isChecked());
+    video->trigger();
+    settle();
+    QVERIFY(sm()->viewerDock()->isVisible());
+    sm()->updateMultiTrackView();
+    settle();
+    QVERIFY(sm()->viewerDock()->isVisible());
+
+    // Hidden by its ×: hidden on every timeline, a video on it or not.
+    sm()->viewerDock()->findChild<QToolButton *>(QStringLiteral("viewerHide"))->click();
+    QVERIFY(pick(withVideo));
+    QVERIFY(!sm()->viewerDock()->isVisible());
+}
+
 void TimelineViewer_Test::noVideoUnderThePlayheadSaysSo()
 {
     QVERIFY(makeShowWithClip() != nullptr);

@@ -1426,8 +1426,19 @@ void BenchWalk_Test::s2cSpaceNeverGoesFromAFieldOrTheCheck()
     walk.shot("before-the-house-opens", go->window());
     QString to = space();
     SEE(2, quiet(), "Space on Before the House Opens (from Design): no GO", result(to) + "; then " + where(m_app));
-    if (doc->mode() != Doc::Operate && (go = visibleButton("preshowGoOperate")) != nullptr)
+    /* Space pressed the button with the keyboard: Go to Operate, or Stay in
+       Design while a line is Not ready (the owner's pick, 2026-12-30), which
+       closes the page. Then the mode button again, and Go to Operate. */
+    if (doc->mode() != Doc::Operate)
+    {
+        if (visibleButton("preshowGoOperate") == nullptr)
+        {
+            QVERIFY(activate(m_app));
+            QTest::mouseClick(mode, Qt::LeftButton);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT((go = visibleButton("preshowGoOperate")) != nullptr, 3000);
         QTest::mouseClick(go, Qt::LeftButton);
+    }
     dialogs.paused = false;
     QTRY_COMPARE(doc->mode(), Doc::Operate);
     QVERIFY(clickTab(tabs, "Run"));             // Operate leaves the tab in front

@@ -66,7 +66,8 @@ qlcconsole -h                       # every option
 
 To start on the show you had open last, tick **Settings ▸ qlcconsole ▸ Open
 the last show** (this computer's, off at first). It opens the top
-of **File ▸ Open Recent**; a show named with **-o** is opened instead.
+of **File ▸ Open Recent**; a show named with **-o** is opened instead. Either
+way the app opens on the page the show was saved on.
 Hold **Shift** while the app starts to skip it once, for a show that will
 not load. If that show has moved or been deleted, the footer says **Last
 show not found** and the app starts empty.
@@ -109,6 +110,9 @@ tablet and setting up users.
   stays as it was, and at the **Standard** level, so the Workbench and the
   tabs a pro uses are there (a Teaching show keeps its saved level). Nothing
   in it is patched to an output, so it sends nothing until you patch it.
+  It opens on the stage it made, in the **Lighting Studio**, and a line above
+  the tabs says what is in it and what comes next, with **Go to the Show
+  Tree** for when the stage is yours.
 - **.qxw** (stock QLC+) opens fine, and **Save** writes a show back in the
   format it was opened in. **Save As** offers it too (**QLC+ 4
   Workspaces**), and starts on it for a show opened from a .qxw. A .qxw
@@ -132,7 +136,10 @@ tablet and setting up users.
   it as *Show*.qlcc.autosave-*date-time*, **Cancel** opens nothing. At
   start-up the question is in the start-up window. Recovered, a line at the
   top says so (**Save** keeps the work), and where the show was when it
-  stopped, with **Go to Operate**. Nothing writes over the
+  stopped, with **Go to Operate**. A show that stopped in Operate opens on
+  the **Run** tab, still in Design until you say go. When another computer
+  saved its own version meanwhile, the line says that too, after the rest,
+  with **Open the Other Version**. Nothing writes over the
   copy before you answer. Opening a show is something you do on purpose, so
   it asks in Operate too. Saving, or a clean quit, removes the copy.
 - **A show never saved** has its recovery copy in your user folder. The next
@@ -327,8 +334,9 @@ The measurements, charts and method are on the
    programmer strip's Highlight, Flash, Park…); in a narrow window, what
    doesn't fit is under **»**. On the right, the show controls:
    **Stop All** (the panic button; its arrow offers **Fade and stop**),
-   **Blackout** and **Blind** (icons only, so they fit at 1024 wide: hover
-   one for its name and shortcut), and one **mode button** that reads the
+   **Blackout** and **Blind** (with their names in a wide window; in a
+   narrower one icons only, so they fit at 1024 wide: hover one for its name
+   and shortcut), and one **mode button** that reads the
    mode you are in, **Design** or **Operate** (green), and switches to the
    other when clicked. **Blackout** lights red and **Blind** blue while they
    are on (in Operate, Blind shows the cue you are editing on the screens
@@ -371,9 +379,8 @@ The measurements, charts and method are on the
 instead, at its right end beside Ready and the other show chips: the top
 is then the tab's own tools alone. It changes at once, no restart, and the
 shortcuts are the same either way (⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux) Stop all, ⌘F12 Design / Operate).
-There, they are icons only (their tooltips name them) unless
-**Settings ▸ Appearance ▸ Toolbar style** is **Text only**, and the footer's own
-BLACKOUT chip step aside for them. A tab moved to a window of its own
+There, they are icons only (their tooltips name them), and the footer's own
+BLACKOUT chip steps aside for them. A tab moved to a window of its own
 keeps its tools at its own top.
 
 The tabs follow the order a show is built in:
@@ -508,7 +515,7 @@ to a class carries its level to every student's computer.
   Add menu, its Power, DMX, Network and Owner views, and **Edit Focus
   Calls** and the Venues. **Venue Focus…** and **Practice** stay.
   Connections is read, not changed: the universe's settings, **Undo
-  Patch Change**, **Test** and the **Universes** page are greyed, nothing
+  Patch Change** and **Test** are greyed, nothing
   is renamed in place, and the right-click offers the patch list (with one
   greyed line for the rest); **Rescan** stays. Show control & sync (OSC,
   MIDI Show Control, timecode) and web access are greyed, and so is each
@@ -532,7 +539,9 @@ to a class carries its level to every student's computer.
   Performance's **Engine** (frame rate, output thread priority, Copy Engine
   Diagnostics: [The engine](system-tuning.md#the-engine-advanced-level)).
   The Show Tree's layer rows show the raw value beside a palette's name
-  (*Warm Red [#FF2000]*, *Half [DMX 128]*). The footer says nothing at Standard or Advanced:
+  (*Warm Red [#FF2000]*, *Half [DMX 128]*). Connections has QLC+'s own
+  **Universes** page beside **Devices**, which does everything it does. The
+  footer says nothing at Standard or Advanced:
   View ▸ Workspace has the ticked level.
 
 Nothing is ever a dead end. A greyed item, in a menu, on a toolbar or on

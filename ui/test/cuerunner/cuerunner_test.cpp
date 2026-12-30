@@ -3122,6 +3122,41 @@ void CueRunner_Test::liveDesignAndTimecode()
     m_doc->setMode(Doc::Design);
 }
 
+/* LIVE was red here and green in the footer: with STAGE AT RISK and STOP ALL
+   beside it, red was up all night. Green in every theme (Red Shift has its own
+   colours), as the footer's. */
+void CueRunner_Test::liveIsTheFootersGreen()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 600);
+    runner.show();
+    QLabel *chip = runner.findChild<QLabel *>("crMode");
+    QVERIFY(chip != nullptr);
+    m_doc->setMode(Doc::Operate);
+    const int was = StateColours::theme();
+    auto back = qScopeGuard([this, was]() {
+        StateColours::setTheme(was);
+        m_doc->setMode(Doc::Design);
+    });
+    // The chip's own colour, as drawn: left of its word.
+    auto drawn = [chip]() {
+        const QImage img = chip->grab().toImage();
+        return img.pixelColor(int(3 * img.devicePixelRatio()), img.height() / 2);
+    };
+    runner.refresh();
+    QCOMPARE(chip->text(), QString("LIVE"));
+    QCOMPARE(drawn().name(), StateColours::fill(StateColours::Live).name());
+    QVERIFY2(drawn().green() > drawn().red(), qPrintable(drawn().name()));
+    // Another theme: its own, at once.
+    for (int theme : { 0, 4, 5 })          // App::ThemeDefault, ThemeRedShift, ThemeVSCodeDark
+    {
+        StateColours::setTheme(theme);
+        QCOMPARE(chip->text(), QString("LIVE"));
+        QCOMPARE(drawn().name(), StateColours::fill(StateColours::Live).name());
+    }
+}
+
 void CueRunner_Test::theNextCueAtATimecodeAndItsCountdown()
 {
     show();

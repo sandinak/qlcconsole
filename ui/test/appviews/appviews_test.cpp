@@ -8104,6 +8104,31 @@ void AppViews_Test::qlcPlus4SettingsAreBroughtOverFromSettings()
     QVERIFY(!bring->isEnabled());           // nothing left to bring
 }
 
+void AppViews_Test::newFromTemplateOpensOnTheStudioAndSaysWhatNext()
+{
+    auto front = [this]() {
+        return m_app->m_tab->tabBar()->tabData(m_app->m_tab->currentIndex()).toString();
+    };
+    for (const App::ShowTemplate &t : App::showTemplates())
+    {
+        m_app->clearDocument();
+        m_app->showContext("Fixtures");
+        QVERIFY(m_app->newFromTemplate(t.resource));
+        QCOMPARE(front(), QString("Lighting Studio"));
+        QVERIFY(m_app->m_viewNotice->property("wanted").toBool());
+        const QString said = m_app->m_viewNoticeText->text();
+        QVERIFY2(said.startsWith(t.title) && said.contains("Next:")
+                 && said.contains(QString("%1 light").arg(m_app->doc()->fixtures().count())), qPrintable(said));
+        QVERIFY(!m_app->doc()->isModified());
+    }
+    // What comes next is one press away, and the line goes with it.
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Go to the Show Tree"));
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(front(), QString("Show Tree"));
+    QVERIFY(!m_app->m_viewNotice->property("wanted").toBool());
+    m_app->clearDocument();
+}
+
 void AppViews_Test::newFromTemplateOpensAtStandardUnlessTeaching()
 {
     const QString resource = App::showTemplates().first().resource;

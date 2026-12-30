@@ -392,7 +392,8 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
         QCOMPARE(sc->blindButton()->defaultAction(), m_app->m_controlBlindAction);
         QCOMPARE(m_app->m_controlPanicAction->shortcut(), App::stopAllShortcut());
         QCOMPARE(m_app->m_modeToggleAction->shortcut(), QKeySequence("CTRL+F12"));
-        // Icons only, the word and the shortcut in the tooltip and the accessible name.
+        // Icons only at this width, the word and the shortcut in the tooltip and the accessible name.
+        QVERIFY(m_app->width() < ShowControls::wideFrom());
         for (QToolButton *b : { sc->stopAllButton(), sc->blackoutButton(), sc->blindButton() })
         {
             QCOMPARE(b->toolButtonStyle(), Qt::ToolButtonIconOnly);
@@ -415,7 +416,7 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
         // None of them folded away into a » menu, even in a full footer.
         QToolButton *ext = sc->findChild<QToolButton *>(QStringLiteral("qt_toolbar_ext_button"));
         QVERIFY(ext == nullptr || !ext->isVisible());
-        // Words beside the icons at the top; icons alone in the status bar.
+        // Icons alone in a narrow window, and in the status bar.
         QCOMPARE(sc->toolButtonStyle(), Qt::ToolButtonIconOnly);
 
         // Blackout and Blind: click on, click off.
@@ -496,6 +497,74 @@ void MainBar_Test::aBoardsShiftedModeKeyLeavesOperateWithoutAsking()
     answerLeaveOperate(true);
     sc->modeButton()->click();
     QTRY_COMPARE(doc->mode(), Doc::Design);
+}
+
+/* Stop everything, Blackout and Blind were three icons with no words on every
+   page. In a wide window each has its word, in the same place on every tab. */
+void MainBar_Test::theShowControlsSayTheirNamesInAWideWindow()
+{
+    ShowControls *sc = m_app->m_showControls;
+    const QSize was = m_app->size();
+    const int labels = m_app->tabLabelMode();
+    auto back = qScopeGuard([this, was, labels]() {
+        m_app->setTabLabelMode(labels);
+        m_app->setShowControlsPlacement(App::ShowControlsInTopBar);
+        m_app->resize(was);
+        QCoreApplication::processEvents();
+    });
+    const QList<QToolButton *> three = { sc->stopAllButton(), sc->blackoutButton(), sc->blindButton() };
+    // Qt's » for what doesn't fit: one stayed over Stop All after a resize.
+    auto folded = [sc]() {
+        QToolButton *ext = sc->findChild<QToolButton *>(QStringLiteral("qt_toolbar_ext_button"));
+        return ext != nullptr && ext->isVisible();
+    };
+    // Its word drawn whole: room for it beside the icon.
+    auto wordy = [](const QToolButton *b) {
+        return b->toolButtonStyle() == Qt::ToolButtonTextBesideIcon
+               && b->width() >= b->iconSize().width() + b->fontMetrics().horizontalAdvance(b->text());
+    };
+    m_app->resize(1600, 900);
+    QCoreApplication::processEvents();
+    QList<int> at;
+    for (const QString &tab : { QStringLiteral("Fixtures"), QStringLiteral("Lighting Studio"),
+                                QStringLiteral("Show Tree"), QStringLiteral("Shows"), QStringLiteral("Run") })
+    {
+        showTab(tab);
+        QCoreApplication::processEvents();
+        QList<int> here;
+        for (QToolButton *b : three)
+        {
+            QVERIFY2(b->isVisible() && wordy(b), qPrintable(tab + ' ' + b->text()));
+            here << b->mapTo(m_app, QPoint(0, 0)).x();
+        }
+        QVERIFY2(at.isEmpty() || at == here, qPrintable(tab + ": the show controls moved"));
+        at = here;
+        QVERIFY2(!folded(), qPrintable(tab));
+    }
+    QCOMPARE(three.at(0)->text(), QStringLiteral("Stop All"));
+    QCOMPARE(three.at(1)->text(), QStringLiteral("Blackout"));
+    QCOMPARE(three.at(2)->text(), QStringLiteral("Blind"));
+
+    // Icons only, picked in Settings, is icons only here too; so is the status bar.
+    m_app->setTabLabelMode(App::TabIconOnly);
+    QCoreApplication::processEvents();
+    QCOMPARE(three.at(0)->toolButtonStyle(), Qt::ToolButtonIconOnly);
+    m_app->setTabLabelMode(App::TabAuto);
+    QCoreApplication::processEvents();
+    QVERIFY(wordy(three.at(0)) && !folded());
+    m_app->setShowControlsPlacement(App::ShowControlsInStatusBar);
+    QCoreApplication::processEvents();
+    QCOMPARE(three.at(0)->toolButtonStyle(), Qt::ToolButtonIconOnly);
+    m_app->setShowControlsPlacement(App::ShowControlsInTopBar);
+    QCoreApplication::processEvents();
+    QVERIFY(wordy(three.at(0)) && !folded());
+
+    // A narrow window: the icons, so the tab keeps its own tools.
+    m_app->resize(1280, 800);
+    QCoreApplication::processEvents();
+    for (QToolButton *b : three)
+        QCOMPARE(b->toolButtonStyle(), Qt::ToolButtonIconOnly);
+    QVERIFY(!folded());
 }
 
 void MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards()
@@ -617,8 +686,9 @@ void MainBar_Test::theKeyActionsStayOnTheBarAt1024()
             const QRect r(w->mapTo(m_app, QPoint(0, 0)), w->size());
             QVERIFY2(m_app->rect().contains(r), qPrintable(at + ": cut off " + w->objectName()));
         }
-        // The icons are small: no word beside Stop, Blackout or Blind.
-        QVERIFY2(sc->width() < 200, qPrintable(at + QStringLiteral(": show controls %1 wide").arg(sc->width())));
+        // The icons are small, with no word beside Stop, Blackout or Blind until the window is wide.
+        QVERIFY2(sc->width() < (sz.width() < ShowControls::wideFrom() ? 200 : 300),
+                 qPrintable(at + QStringLiteral(": show controls %1 wide").arg(sc->width())));
         // Nothing of the controls folded into a » menu.
         QToolButton *ext = sc->findChild<QToolButton *>(QStringLiteral("qt_toolbar_ext_button"));
         QVERIFY2(ext == nullptr || !ext->isVisible(), qPrintable(at));

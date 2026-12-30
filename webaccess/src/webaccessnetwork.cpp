@@ -323,7 +323,7 @@ QString WebAccessNetwork::getHTML()
                  "</style>\n";
 
     QString bodyHTML = "<div class=\"controlBar\">\n"
-                       "<a class=\"button button-blue\" href=\"/\"><span>" + tr("Back") + "</span></a>\n"
+                       "<a class=\"button button-blue\" href=\"/virtualConsole\"><span>" + tr("Back") + "</span></a>\n"
                        "<div class=\"swInfo\">" + QString(APPNAME) + " " + QString(APPVERSION) + "</div>\n"
                        "</div>\n";
 

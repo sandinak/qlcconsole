@@ -337,7 +337,7 @@ QString WebAccessConfiguration::getHTML(Doc *doc, WebAccessAuth *auth)
                        "<input id=\"submitTrigger\" type=\"submit\"></form>"
 
                        "<div class=\"controlBar\">\n"
-                       "<a class=\"button button-blue\" href=\"/\"><span>" + tr("Back") + "</span></a>\n" +
+                       "<a class=\"button button-blue\" href=\"/virtualConsole\"><span>" + tr("Back") + "</span></a>\n" +
                        extraButtons +
                        "<div class=\"swInfo\">" + QString(APPNAME) + " " + QString(APPVERSION) + "</div>"
                        "</div>\n";

@@ -132,9 +132,8 @@ public:
     /** @p action follows @p key from now on (put on it now). */
     void bind(QAction *action, const QString &key);
     void bind(QWidget *widget, const QString &key);
-    /** A whole page the level greys (a Settings page, Connections'
-     *  Universes page; WORKSPACE_LEVELS.md §4): a banner goes at the top of
-     *  @p page's box layout, saying the level with its own Switch button,
+    /** A whole page the level greys (a Settings page; WORKSPACE_LEVELS.md
+     *  §4): a banner goes at the top of @p page's box layout, saying the level with its own Switch button,
      *  and every other child of the page is greyed under @p key, so what it
      *  holds can still be read. Call it once the page is built. A page with
      *  no box layout is greyed whole, with no banner. */

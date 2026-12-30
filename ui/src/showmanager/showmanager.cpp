@@ -331,6 +331,9 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             m_viewerDock->setVisible(m_viewerShown);
         else
             m_viewerShown = true;
+        // Put back by hand: here to be seen, video or none.
+        if (!out && m_viewerShown && m_show != NULL)
+            m_viewerAskedOn = m_show->id();
         syncViewerRow();
         updateViewer();
     });
@@ -840,7 +843,10 @@ void ShowManager::initToolbar()
     m_viewVideoAction->setObjectName(QStringLiteral("viewVideo"));
     m_viewVideoAction->setCheckable(true);
     m_viewVideoAction->setToolTip(tr("The viewer above the tracks: the frame under the playhead"));
-    connect(m_viewVideoAction, &QAction::triggered, this, [this](bool on) { setViewerShown(on); });
+    connect(m_viewVideoAction, &QAction::triggered, this, [this](bool on) {
+        m_viewerAskedOn = on && m_show != NULL ? m_show->id() : Function::invalidId();
+        setViewerShown(on);
+    });
     m_viewRigAction = viewButtonMenu->addAction(tr("Rig"));
     m_viewRigAction->setObjectName(QStringLiteral("viewRig"));
     m_viewRigAction->setCheckable(true);
@@ -5353,6 +5359,7 @@ void ShowManager::slotDocClearing()
     // The next show says how its viewer is, or has none until it has a video.
     m_viewerStateFromShow = false;
     m_viewerPreferred.clear();
+    m_viewerAskedOn = Function::invalidId();
     m_viewerHeight = 0;
     m_rigWidth = 0;
     setRigShown(false);
@@ -5370,6 +5377,7 @@ void ShowManager::slotDocLoaded()
        sends loaded()) has the last word: loadViewerState(). */
     if (!m_viewerStateFromShow)
         setViewerShown(docHasVideoClips());
+    foldViewer();
 }
 
 void ShowManager::slotFunctionRemoved(quint32 id)
@@ -5568,6 +5576,7 @@ void ShowManager::updateMultiTrackView()
             }
         }
     }
+    foldViewer();
     updateViewer();
 
     /** Set first track active */
@@ -5755,6 +5764,7 @@ void ShowManager::setViewerShown(bool shown)
     if (m_viewerDock == nullptr)
         return;
     m_viewerShown = shown;
+    m_viewerFolded = false;
     if (!shown)
     {
         m_viewerDock->putBack();
@@ -5771,6 +5781,23 @@ void ShowManager::setViewerShown(bool shown)
         m_viewerDock->show();
     syncViewerRow();
     updateViewer();
+}
+
+void ShowManager::foldViewer()
+{
+    if (m_viewerDock == nullptr)
+        return;
+    const quint32 here = m_show != NULL ? m_show->id() : Function::invalidId();
+    if (m_viewerAskedOn != here)
+        m_viewerAskedOn = Function::invalidId();
+    const bool video = videoClipCount() > 0;
+    if (m_viewerShown && !video && m_viewerAskedOn == Function::invalidId() && !m_viewerDock->isBrokenOut())
+    {
+        setViewerShown(false);
+        m_viewerFolded = true;
+    }
+    else if (m_viewerFolded && video)
+        setViewerShown(true);
 }
 
 void ShowManager::syncViewerRow(bool reapply)
@@ -5903,10 +5930,11 @@ void ShowManager::saveViewerState(QXmlStreamWriter *doc) const
     if (doc == nullptr || m_viewerDock == nullptr)
         return;
     // A show that never had a viewer: nothing, so its file does not change.
-    if (!m_viewerShown && !m_rigShown && !m_viewerStateFromShow && !docHasVideoClips())
+    if (!m_viewerShown && !m_viewerFolded && !m_rigShown && !m_viewerStateFromShow && !docHasVideoClips())
         return;
     doc->writeStartElement(KXMLViewer);
-    doc->writeAttribute(QStringLiteral("Visible"), m_viewerShown ? QStringLiteral("1") : QStringLiteral("0"));
+    doc->writeAttribute(QStringLiteral("Visible"), m_viewerShown || m_viewerFolded ? QStringLiteral("1")
+                                                                                   : QStringLiteral("0"));
     const int h = viewerHeight();
     if (h > 0)
         doc->writeAttribute(QStringLiteral("Height"), QString::number(h));
@@ -5950,6 +5978,7 @@ void ShowManager::loadViewerState(const QXmlStreamAttributes &attrs)
     syncViewerRow(true);
     if (shown && out)
         m_viewerDock->breakOut();
+    foldViewer();
 }
 
 QList<QPair<Track *, ShowFunction *> > ShowManager::videosAt(quint32 ms) const
@@ -6003,7 +6032,7 @@ void ShowManager::noteVideoPlaced()
 {
     // The first video on this timeline opens the viewer; later ones leave
     // it as the operator has it.
-    if (!m_viewerShown && videoClipCount() == 1)
+    if (!m_viewerShown && (m_viewerFolded || videoClipCount() == 1))
         setViewerShown(true);
     else
         updateViewer();

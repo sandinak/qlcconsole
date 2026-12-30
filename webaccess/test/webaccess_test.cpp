@@ -38,6 +38,8 @@
 #include <type_traits>
 #include <QMutex>
 #include <QSemaphore>
+#include <QRegularExpression>
+#include <QColor>
 #include <QThread>
 #include <QPointer>
 #if defined(Q_OS_UNIX)
@@ -57,6 +59,8 @@
 #include "webaccessspotter.h"
 #include "webaccesscrew.h"
 #include "webaccesscalls.h"
+#include "webaccessfocus.h"
+#include "webaccesshome.h"
 #include "crewcalls.h"
 #include "readycheck.h"
 #include "mastertimer.h"
@@ -2041,8 +2045,18 @@ void WebAccess_Test::aPageFromTheCrewNetworkGetsThePhonePagesOnly()
         const QByteArray reply = get(path);
         QVERIFY2(reply.startsWith("HTTP/1.1 200"), (path + ": " + reply.left(200)).constData());
     }
+    // The plain address: a button for each of those, and no way to the others.
+    {
+        const QByteArray plain = get("/");
+        QVERIFY2(plain.startsWith("HTTP/1.1 200"), plain.left(200).constData());
+        const QString page = WebAccessHome::html(WebAccessHome::CrewNetwork);
+        for (const char *there : { "href=\"/crew\"", "href=\"/spotter\"", "href=\"/calls\"" })
+            QVERIFY2(page.contains(QLatin1String(there)), there);
+        QCOMPARE(page.count(QStringLiteral("href=")), 3);
+        QVERIFY(plain.contains("Content-Length: " + QByteArray::number(page.toUtf8().size())));
+    }
     // Nothing else: the VC, the Run page, the rest, and the same in disguise.
-    for (const QByteArray &path : { QByteArray("/"), QByteArray("/run"), QByteArray("/simpleDesk"),
+    for (const QByteArray &path : { QByteArray("/virtualConsole"), QByteArray("/run"), QByteArray("/simpleDesk"),
                                     QByteArray("/focus"), QByteArray("/config"), QByteArray("/crew/../config"),
                                     QByteArray("/qlcplusWS?x"), QByteArray("/CREW"), QByteArray("/%2e%2e/config"),
                                     QByteArray("/%63onfig"), QByteArray("/spotter/x"), QByteArray("/calls/x") })
@@ -3911,10 +3925,71 @@ void WebAccess_Test::theUploadPickersTakeOnlyFixtureFiles()
     const QByteArray after = reply.mid(form, 400);
     QVERIFY(after.contains("accept=\".qxf,.d4\""));
     QVERIFY(after.contains("name=\"qlcfxi\""));
-    // the project picker on the main page takes a show, not a fixture
-    const QByteArray main = http("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    // the project picker on the Virtual Console's page takes a show, not a fixture
+    const QByteArray main = http("GET /virtualConsole HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
     QVERIFY(main.contains("accept=\".qxw\""));
     QVERIFY(!main.contains("accept=\".qxf"));
+}
+
+/* A phone at the plain address got QLC+'s old page (Load project, Simple Desk,
+   Configuration, "Widget not supported"), with no way to the pages made for
+   it. A button for each of those now; the old page is a link down, and what
+   goes back to it finds it. */
+void WebAccess_Test::thePlainAddressHasAButtonForEachPhonePage()
+{
+    startWeb(false);
+    auto get = [this](const QByteArray &path) {
+        return http("GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    };
+    const QByteArray page = get("/");
+    QVERIFY2(page.startsWith("HTTP/1.1 200"), page.left(60).constData());
+    QVERIFY(page.contains("width=device-width"));            // sized for a phone
+    QVERIFY(!page.contains("/loadProject"));
+    QStringList names;
+    int from = 0;
+    const QRegularExpression button(QStringLiteral("<a class=\"page\" href=\"([^\"]+)\"><b>([^<]+)</b><span>([^<]+)</span>"));
+    const QString text = QString::fromUtf8(page);
+    for (QRegularExpressionMatch m = button.match(text, from); m.hasMatch(); m = button.match(text, from))
+    {
+        names << m.captured(2);
+        from = int(m.capturedEnd());
+        // Each opens its page, and not the old one.
+        const QByteArray there = get(m.captured(1).toLatin1());
+        QVERIFY2(there.startsWith("HTTP/1.1 200"), qPrintable(m.captured(1)));
+        QVERIFY2(!there.contains("/loadProject"), qPrintable(m.captured(1)));
+    }
+    QCOMPARE(names, QStringList({ "Run", "Crew", "Spotter", "Stage manager", "Focus" }));
+
+    // The old page, one link down; Simple Desk and Configuration go back to it.
+    QVERIFY(page.contains("href=\"/virtualConsole\""));
+    const QByteArray old = get("/virtualConsole");
+    QVERIFY(old.contains("/loadProject"));
+    QVERIFY(old.contains("href=\"/simpleDesk\""));
+    QVERIFY(old.contains("href=\"/config\""));
+    for (const QByteArray &path : { QByteArray("/simpleDesk"), QByteArray("/config") })
+        QVERIFY2(get(path).contains("href=\"/virtualConsole\""), path.constData());
+
+    // Before anybody has an account only Configuration opens: the page says so.
+    const QString first = WebAccessHome::html(WebAccessHome::FirstAdmin);
+    QCOMPARE(first.count(QStringLiteral("href=")), 1);
+    QVERIFY(first.contains(QStringLiteral("href=\"/config\"")));
+}
+
+/* LIVE on the phone pages was red, the colour of their STOP: green, as in
+   the app. */
+void WebAccess_Test::liveIsGreenOnEveryPhonePage()
+{
+    const QMap<QString, QString> pages = { { "run", WebAccessRun::html() }, { "crew", WebAccessCrew::html() },
+                                           { "spotter", WebAccessSpotter::html() }, { "calls", WebAccessCalls::html() },
+                                           { "focus", WebAccessFocus::html() } };
+    const QRegularExpression chip(QStringLiteral("\\.chip\\.live\\{background:(#[0-9a-f]{6});color:(#[0-9a-f]{3,6})\\}"));
+    for (auto it = pages.constBegin(); it != pages.constEnd(); ++it)
+    {
+        const QRegularExpressionMatch m = chip.match(it.value());
+        QVERIFY2(m.hasMatch(), qPrintable(it.key()));
+        const QColor c(m.captured(1));
+        QVERIFY2(c.green() > c.red() && c.green() > c.blue(), qPrintable(it.key() + ' ' + m.captured(1)));
+    }
 }
 
 // Changelog (4.14.4): the keypad page has Enter and Clear, and what its Enter sends
