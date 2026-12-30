@@ -2421,8 +2421,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     MainBar::registerTabTools(this, header);
 
     /* The programmer's tools (board Q228): Build's strip, the same class --
-       Highlight, Flash, Park, Move in Black, Beat and Tap, Save Positions,
-       Snapshot and the jog speed -- under the header, so a show is
+       Highlight, Flash, Park, Beat and Tap, Save Positions, Snapshot and the
+       jog speed (Move in Black is the header's MIB) -- under the header, so a show is
        programmed from here without going to Build. It acts on the
        programmer selection, as in Build. */
     {
@@ -2430,6 +2430,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         host.workbench = [this]() { return dockedWorkbench(); };
         host.noScene = tr("Snapshot bakes the live output into a scene open in the Workbench. "
                           "In the Show Tree, Record makes a cue of what is on stage.");
+        host.moveInBlack = false;       // the header has MIB
         m_programmerStrip = new ProgrammerStrip(m_doc, host, this);
         m_programmerStrip->setObjectName(QStringLiteral("stProgrammerStrip"));
         main->addWidget(m_programmerStrip);
@@ -5510,7 +5511,8 @@ void ShowTreeView::buildTree()
                         ci->setText(LooksCol, names.join(QStringLiteral(", ")));
                     }
                 }
-                // A follow spot in it: "follow", lit while it follows.
+                // A follow spot in it: "follow spot", lit while it follows. Not
+                // "follow": that is the next cue playing by itself.
                 QVariantList followPals;
                 for (const Layer &layer : cue.layers)
                     for (const Look &l : layer.looks)
@@ -5520,10 +5522,10 @@ void ShowTreeView::buildTree()
                                 followPals << pid;
                 if (!followPals.isEmpty())
                 {
-                    badges << tr("follow");
+                    badges << followSpotBadge();
                     badgeTip = QStringList({ badgeTip, tr("Follow spot: while this cue plays, the stick moves "
                                                           "the subject it follows and every head follows it. "
-                                                          "\"follow\" lights while it does.") })
+                                                          "\"follow spot\" lights while it does.") })
                                .join(QStringLiteral("\n\n")).trimmed();
                     ci->setData(FlagsCol, FollowPalettesRole, followPals);
                 }
@@ -5687,8 +5689,8 @@ void ShowTreeView::buildTree()
                                     layerFollow << pid;
                         if (!layerFollow.isEmpty())
                         {
-                            yi->setText(FlagsCol, yi->text(FlagsCol).isEmpty() ? tr("follow")
-                                        : yi->text(FlagsCol) + QStringLiteral(", ") + tr("follow"));
+                            yi->setText(FlagsCol, yi->text(FlagsCol).isEmpty() ? followSpotBadge()
+                                        : yi->text(FlagsCol) + QStringLiteral(", ") + followSpotBadge());
                             yi->setData(FlagsCol, FollowPalettesRole, layerFollow);
                         }
                     }
@@ -6366,6 +6368,8 @@ void ShowTreeView::slotTreeSelectionChanged()
     // GO lets go). The same one again -- a rebuild, a page put back -- is
     // not.
     const quint32 picked = currentCueId();
+    if (picked != invalidId() && picked != m_usageCue && !m_libraryDropping)
+        releaseLibraryOrder(picked);
     if (picked != invalidId() && (m_selectedBefore.isEmpty() || m_selectedBefore.last() != picked))
     {
         m_selectedBefore.removeAll(picked);
@@ -12331,6 +12335,14 @@ QStringList ShowTreeView::cueLayerItems() const
 bool ShowTreeView::dropMime(quint32 cueId, quint32 layerId, const QMimeData *mime, bool separate,
                             const Target &target, bool stayOnCue, bool child)
 {
+    // The Library's rows stay where they are for the next drag from it, the
+    // cue this drop selects included.
+    const QScopedValueRollback<bool> dropping(m_libraryDropping, true);
+    m_recentHeld = true;
+    const auto held = qScopeGuard([this]() {
+        if (currentCueId() != invalidId())
+            m_usageCue = currentCueId();
+    });
     m_lastDropFailure = dropRefusal(cueId, layerId, mime, target, child);
     if (!m_lastDropFailure.isEmpty() || !acceptsDrop(cueId, layerId, mime, target, child))
         return false;
@@ -15419,6 +15431,7 @@ void ShowTreeView::noteRecentFromMime(const QMimeData *mime)
 {
     if (mime == nullptr)
         return;
+    m_recentHeld = true;                // dragged from the Library, in Build
     auto note = [this, mime](const char *type, int noted) {
         for (quint32 id : idsFromMime(mime, type))
         {
@@ -15445,6 +15458,8 @@ void ShowTreeView::noteRecentFromMime(const QMimeData *mime)
 void ShowTreeView::noteRecent(int kind, quint32 id, const QString &label)
 {
     Q_UNUSED(label)
+    if (!m_libraryDropping)
+        m_recentHeld = false;           // used some other way than by dragging it
     // A picked Stage Group is itself in the Library, not the set that holds it.
     if (kind == LibSet)
         if (const GroupSet *gs = m_st->groupSet(id); gs != nullptr && gs->stage != 0)
@@ -15556,6 +15571,7 @@ void ShowTreeView::reloadLibrary()
         noteShutLibrarySections();
     const bool first = m_library->topLevelItemCount() == 0;
 
+    const LibraryPlace place = libraryPlace();
     m_library->clear();
     auto section = [this](const QString &name, int order) {
         QTreeWidgetItem *s = new QTreeWidgetItem(m_library);
@@ -15684,12 +15700,17 @@ void ShowTreeView::reloadLibrary()
     };
 
     QTreeWidgetItem *recent = section(tr("Recent"), 0);
-    for (const auto &r : m_recent)
+    if (!m_recentHeld)
+        m_recentShown = m_recent;
+    for (const auto &r : std::as_const(m_recentShown))
         add(recent, r.first, r.second);
+    m_libraryStale = m_recentHeld && m_recentShown != m_recent;
 
     // Fills a Library section with what @a u counts: most used first, then
-    // by kind (groups, then values) and name.
-    auto fillUsage = [this, &add](QTreeWidgetItem *into, const ShowTreeController::Usage &u) {
+    // by kind (groups, then values) and name. That order holds until another
+    // cue is picked (rows jumped under the mouse at every drop): @a place is
+    // whose it is, and what is new goes at the end.
+    auto fillUsage = [this, &add](QTreeWidgetItem *into, const ShowTreeController::Usage &u, const QString &place) {
         struct Entry { int kind; quint32 id; int count; };
         QList<Entry> entries;
         for (auto it = u.sets.constBegin(); it != u.sets.constEnd(); ++it)
@@ -15724,6 +15745,21 @@ void ShowTreeView::reloadLibrary()
                 return a.first.kind < b.first.kind;
             return a.second->text(0).compare(b.second->text(0), Qt::CaseInsensitive) < 0;
         });
+        QList<QPair<int, quint32>> &held = m_usageOrder[place];
+        QList<QPair<int, quint32>> fresh;
+        for (const auto &m : made)
+        {
+            const QPair<int, quint32> key(m.first.kind, m.first.id);
+            fresh << key;
+            if (!held.contains(key))
+                held << key;
+        }
+        std::stable_sort(made.begin(), made.end(), [&held](const QPair<Entry, QTreeWidgetItem *> &a,
+                                                           const QPair<Entry, QTreeWidgetItem *> &b) {
+            return held.indexOf(qMakePair(a.first.kind, a.first.id)) < held.indexOf(qMakePair(b.first.kind, b.first.id));
+        });
+        for (int i = 0; i < made.count() && !m_libraryStale; ++i)
+            m_libraryStale = fresh.at(i) != qMakePair(made.at(i).first.kind, made.at(i).first.id);
         for (const auto &m : made)
             into->removeChild(m.second);
         for (const auto &m : made)
@@ -15749,7 +15785,7 @@ void ShowTreeView::reloadLibrary()
             QTreeWidgetItem *inSong = section(tr("In this song: %1").arg(sectionTitle(sec)), 4);
             inSong->setData(0, PathRole, QStringLiteral("In this song"));
             inSong->setToolTip(0, tr("What this song section of the cue list uses, most used first."));
-            fillUsage(inSong, m_st->usageInSection(listId, sec));
+            fillUsage(inSong, m_st->usageInSection(listId, sec), QStringLiteral("song ") + m_librarySection);
         }
     }
 
@@ -15757,7 +15793,8 @@ void ShowTreeView::reloadLibrary()
     // used first -- a song mostly reuses its own vocabulary.
     m_libraryList = currentListId();
     if (m_libraryList != invalidId())
-        fillUsage(section(tr("In this cue list"), 3), m_st->usageInList(m_libraryList));
+        fillUsage(section(tr("In this cue list"), 3), m_st->usageInList(m_libraryList),
+                  QStringLiteral("list %1").arg(m_libraryList));
     QTreeWidgetItem *pinned = section(tr("Pinned"), 1);
     for (const auto &p : m_pinned)
         add(pinned, p.first, p.second);
@@ -16013,6 +16050,7 @@ void ShowTreeView::reloadLibrary()
     applyNoteMarks();           // the ✎ on Library rows that have notes
     if (!m_filter->text().isEmpty())
         slotFilterChanged(m_filter->text());
+    keepLibraryPlace(place);
     /* Board Q264: an effect just saved from the designer is named here.
        The row is opened to type by the LAST reload of the burst: the
        designer's preview scene leaving the show, the palette added and the
@@ -16028,6 +16066,70 @@ void ShowTreeView::reloadLibrary()
             startLibraryRename();
         }
     }
+}
+
+/* Another cue picked: the Library's rows go in order again. Reloaded only
+   when that changes something -- a pick must stay quick. */
+void ShowTreeView::releaseLibraryOrder(quint32 cue)
+{
+    m_usageCue = cue;
+    m_usageOrder.clear();
+    m_recentHeld = false;
+    if (m_libraryStale)
+        m_libraryTimer->start();
+}
+
+ShowTreeView::LibraryPlace ShowTreeView::libraryPlace() const
+{
+    LibraryPlace out;
+    // The row in hand (the one last dragged), else the top one.
+    QTreeWidgetItem *row = m_library->currentItem();
+    if (row == nullptr || !m_library->viewport()->rect().intersects(m_library->visualItemRect(row)))
+        row = m_library->itemAt(QPoint(2, 2));
+    if (row == nullptr)
+        return out;
+    out.y = m_library->visualItemRect(row).top();
+    out.scroll = m_library->verticalScrollBar()->value();
+    for (; row != nullptr; row = row->parent())
+        out.path.prepend(qMakePair(row->data(0, KindRole).toInt(),
+                                   row->data(0, IdRole).toUInt() != 0 ? row->data(0, IdRole).toString()
+                                                                       : row->data(0, PathRole).toString()));
+    return out;
+}
+
+/* The rows rebuilt: the one at @a place is back where it was in the view, with
+   rows come or gone over it. */
+void ShowTreeView::keepLibraryPlace(const LibraryPlace &place)
+{
+    if (place.path.isEmpty())
+        return;
+    QTreeWidgetItem *at = m_library->invisibleRootItem();
+    for (const auto &step : place.path)
+    {
+        QTreeWidgetItem *next = nullptr;
+        for (int i = 0; i < at->childCount() && next == nullptr; ++i)
+        {
+            QTreeWidgetItem *c = at->child(i);
+            const QString id = c->data(0, IdRole).toUInt() != 0 ? c->data(0, IdRole).toString()
+                                                                : c->data(0, PathRole).toString();
+            if (c->data(0, KindRole).toInt() == step.first && id == step.second)
+                next = c;
+        }
+        if (next == nullptr)
+            break;
+        at = next;
+    }
+    QScrollBar *bar = m_library->verticalScrollBar();
+    m_library->doItemsLayout();
+    bar->setValue(place.scroll);
+    if (at == m_library->invisibleRootItem())
+        return;
+    const QRect r = m_library->visualItemRect(at);
+    if (!r.isValid())
+        return;
+    const int off = r.top() - place.y;
+    bar->setValue(bar->value() + (m_library->verticalScrollMode() == QAbstractItemView::ScrollPerPixel
+                                      ? off : off / qMax(1, r.height())));
 }
 
 void ShowTreeView::noteShutLibrarySections()

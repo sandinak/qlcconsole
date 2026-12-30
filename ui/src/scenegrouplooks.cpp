@@ -57,6 +57,7 @@
 #include "monitorproperties.h"
 #include "fixturegroup.h"
 #include "stagetarget.h"
+#include "palettenaming.h"
 #include "qlcpalette.h"
 #include "aimsolver.h"
 #include "fixture.h"
@@ -575,6 +576,8 @@ QString SceneGroupLooks::lookLabel(quint32 paletteId) const
                    .arg(type).arg(p->intValue1()).arg(p->intValue2()); break;
         case QLCPalette::Aim:
             name = type; break;
+        case QLCPalette::Dimmer:
+            name = PaletteNaming::dimmerName(p->intValue1()); break;
         default:
             name = QString("%1 %2").arg(type).arg(p->intValue1()); break;
         }

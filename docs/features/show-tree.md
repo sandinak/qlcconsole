@@ -111,7 +111,7 @@ from the Library lands in the tree right beside it.
     that plays the next by itself says **↧ N s** under F.
   - **F** (Flags) — the rest, in words: **base**, **skip**, **no MIB**, **focus** (a [venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show)),
     **⊕ N** (includes N), **×N** (reusable, N uses), **mix**, **VC ×N**,
-    **follow** (a [follow spot](stage-targets.md#moving-a-follow-spot) in
+    **follow spot** (a [follow spot](stage-targets.md#moving-a-follow-spot) in
     the cue and on its layer: green while it follows, orange when no stick
     is bound to move it).
 
@@ -242,11 +242,11 @@ it is for. Below the Advanced level it is behind **More Cue Settings ▸**.
 ### The programmer strip
 
 Under the toolbar is the **programmer strip**: Highlight, Flash, **Park ▾**
-(Park selected fixtures, Unpark All), **Move in Black ▾** (Mark selected,
-Unmark All, Auto move-in-black, Lead time), **Beat ▾** (Internal beat on,
+(Park selected fixtures, Unpark All), **Beat ▾** (Internal beat on,
 BPM, Speed Masters…), **Tap**, **Save Positions** and **More ▾**
 (Snapshot live output into the scene, Jog speed). Build's top bar is the
-same widget, so the two tabs agree: both act on the programmer selection
+same widget, with **Move in Black ▾** as well (here it is **MIB**, in the
+header), so the two tabs agree: both act on the programmer selection
 (fixtures picked in the Lighting Studio's 2D plot, the Library or the
 Workbench) and on the same state: park, highlight, move in black and the
 beat. In Design, picking a layer in the tree selects its lights, so
@@ -3651,6 +3651,9 @@ sight.
 - **In this cue list**: what the selected list already uses, most used
   first, for example *"Towers ×6"*. It shows while a list or one of its cues
   is selected.
+
+  The rows of these three stay where they are while you drag from the
+  Library, whatever the count beside them says, until you pick another cue.
 - **Pinned**: right-click anything → **Pin** (★). This is kept on this
   computer.
 - **All**:
@@ -4894,16 +4897,14 @@ cue that only brings its level up shows that, never the look of the cue
 you skipped.
 
 It is one setting of the show. Its switch is the Show Tree's **MIB**
-button; the programmer strip's **Move in Black ▾** (Build's and the Show
-Tree's) shows and changes the same setting:
+button; **Move in Black ▾** in Build shows and changes the same setting:
 
 - **The Show Tree's header: MIB**, at its right end, just left of Stop
   all, Blackout and Blind. Click
   it to turn it on (it lights up) or off. Its arrow holds the same switch
   and the **Lead time**. While it is moving lights, it says how many:
   *MIB · 3*.
-- **The programmer strip's Move in black ▾** (a row under the Show Tree's
-  toolbar, and Build's top bar): **Auto move-in-black** and **Lead time**,
+- **Build's Move in Black ▾**, in its top bar: **Auto move-in-black** and **Lead time**,
   with marking lights by hand. While Auto is on it reads **Move in Black ·
   Auto** (see [The Build tab](build.md#layout)).
 

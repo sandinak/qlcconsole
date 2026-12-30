@@ -64,7 +64,7 @@ MoveInBlackButton::MoveInBlackButton(Doc *doc, QWidget *parent)
     wa->setDefaultWidget(row);
     menu->addAction(wa);
     menu->addSeparator();
-    QAction *note = menu->addAction(tr("Saved with the show (also under Move in Black and in Settings)"));
+    QAction *note = menu->addAction(tr("Saved with the show (also under Move in Black in Build)"));
     note->setEnabled(false);
     setMenu(menu);
 
@@ -135,8 +135,7 @@ void MoveInBlackButton::sync()
     QString tip = tr("Auto move-in-black: while the show runs, look ahead to the next cue and "
                      "pre-position any dark mover it will reveal, if the next cue is at least "
                      "the lead time away (now %1 s). The arrow sets the lead time. Saved with "
-                     "the show; the same switch as the programmer strip's Move in Black and "
-                     "Settings → General → Show Tree.").arg(lead, 0, 'f', 1);
+                     "the show; the same switch as Move in Black in Build.").arg(lead, 0, 'f', 1);
     if (on)
         tip += QLatin1Char('\n') + (presets > 0
             ? tr("Pre-positioning %n head(s) in black for the next cue.", "", presets)

@@ -2593,7 +2593,8 @@ void ShowTreeView_Test::theLibraryShowsWhatTheListUses()
     // An edit counts at once.
     st->setLayerLook(b1, st->addLayer(b1, groupTarget(towers->id())), st->lookForPalette(half));
     QCoreApplication::processEvents();
-    QCOMPARE(view.inListItems(), QStringList({ "Half ×2", "Towers (2) ×1", "USTs (2) ×1" }));
+    // ... with the rows where they were until another cue is picked.
+    QCOMPARE(view.inListItems(), QStringList({ "USTs (2) ×1", "Half ×2", "Towers (2) ×1" }));
     // The filter narrows it too.
     view.findChild<QLineEdit *>("stLibraryFilter")->setText("Tow");
     bool shown = false;
@@ -2656,7 +2657,96 @@ void ShowTreeView_Test::theLibraryShowsWhatTheSongUses()
     // An edit in the song counts at once.
     st->setLayerLook(s2, st->addLayer(s2, groupTarget(towers->id())), st->lookForPalette(half));
     QCoreApplication::processEvents();
+    // ... and the rows stay where they were until another cue is picked.
+    QCOMPARE(view.inSongItems(), QStringList({ "USTs (2) ×1", "Half ×2", "Towers (2) ×1" }));
+    QVERIFY(view.selectNode(s1));
+    QVERIFY(view.selectNode(s2));
+    QCoreApplication::processEvents();
     QCOMPARE(view.inSongItems(), QStringList({ "Half ×2", "Towers (2) ×1", "USTs (2) ×1" }));
+}
+
+/* Rows re-sorted at every drop and jumped under the mouse: dragging from the
+   Library, onto one cue after another, leaves them where they are, and in the
+   same place in the view. Another cue picked puts them in order. */
+void ShowTreeView_Test::theLibraryStaysPutWhileDragging()
+{
+    QList<FixtureGroup *> groups;
+    for (int i = 0; i < 30; ++i)
+        groups << group(QStringLiteral("Group %1").arg(i, 2, 10, QChar('0')), i % 6, 1);
+    const quint32 full = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("P");
+    const quint32 list = st->addCueList(prod, "A", ListMode::Tracking);
+    QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));
+    // Filled first: a new song's empty cue gives its place to the next one added.
+    const quint32 c1 = st->addSection(list, "Song");
+    for (int i = 0; i < 12; ++i)
+        st->addLayer(c1, groupTarget(groups.at(i)->id()));
+    st->setLayerLook(c1, st->cue(c1)->layers.first().id, st->lookForPalette(full));
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 c3 = st->addCue(list, 1, "Three");
+    QVERIFY(c1 != c2 && c2 != c3);
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1300, 420);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    auto names = [](const QStringList &rows) {
+        QStringList out;
+        for (const QString &r : rows)
+            out << r.section(QStringLiteral(" ×"), 0, 0);
+        return out;
+    };
+    const QStringList before = names(view.inSongItems());
+    const QStringList listBefore = names(view.inListItems());
+    QCOMPARE(before.count(), 13);
+    QTreeWidget *lib = view.library();
+    auto songRow = [&](const QString &name) -> QTreeWidgetItem * {
+        for (int i = 0; i < lib->topLevelItemCount(); ++i)
+            if (lib->topLevelItem(i)->text(0).startsWith("In this song"))
+                for (int k = 0; k < lib->topLevelItem(i)->childCount(); ++k)
+                    if (lib->topLevelItem(i)->child(k)->text(0).startsWith(name))
+                        return lib->topLevelItem(i)->child(k);
+        return nullptr;
+    };
+    auto drag = [&](const QString &name, quint32 onto) {
+        QTreeWidgetItem *row = songRow(name);
+        if (row == nullptr)
+            return false;
+        lib->clearSelection();
+        lib->setCurrentItem(row);
+        row->setSelected(true);
+        lib->scrollToItem(row, QAbstractItemView::PositionAtCenter);
+        const int y = lib->visualItemRect(row).top();
+        QScopedPointer<QMimeData> mime(view.librarySelectionMime());
+        if (!view.dropMime(onto, ShowTree::invalidId(), mime.data()))
+            return false;
+        QCoreApplication::processEvents();
+        row = songRow(name);
+        if (row == nullptr || qAbs(lib->visualItemRect(row).top() - y) >= lib->visualItemRect(row).height())
+        {
+            qWarning() << name << "was at" << y << "and is at" << (row != nullptr ? lib->visualItemRect(row).top() : -1);
+            return false;
+        }
+        return true;
+    };
+    // The last one three times over: first by use, and still last here.
+    QVERIFY(drag("Group 11", c2));
+    QCOMPARE(names(view.inSongItems()), before);
+    QVERIFY(drag("Group 11", c3));                  // another cue: the drop picks it, nobody did
+    QCOMPARE(names(view.inSongItems()), before);
+    QCOMPARE(names(view.inListItems()), listBefore);
+    QVERIFY(view.inSongItems().last().endsWith("×3") || view.inSongItems().contains("Group 11 (1) ×3"));
+    QVERIFY(drag("Group 07", c2));
+    QCOMPARE(names(view.inSongItems()), before);
+
+    // A cue picked: most used first again.
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QCOMPARE(names(view.inSongItems()).first(), QString("Group 11 (1)"));
+    QCOMPARE(view.recentItems().first(), QString("Group 07 (1)"));
 }
 
 void ShowTreeView_Test::theCommandLine()
@@ -11231,7 +11321,7 @@ void ShowTreeView_Test::needsWorkInTheTree()
 }
 
 /* "visual indication somewhere ... of followspot enable and activity": a cue
-   (and its layer) with a follow spot says "follow" under Flags, lit while it
+   (and its layer) with a follow spot says "follow spot" under Flags, lit while it
    follows, in the warning colour when no stick can move it. */
 void ShowTreeView_Test::followSpotFlagInTheTree()
 {
@@ -11255,23 +11345,23 @@ void ShowTreeView_Test::followSpotFlagInTheTree()
     tree->expandAll();
     QTreeWidgetItem *cue = cueRow(tree, c1);
     QVERIFY(cue != nullptr);
-    QVERIFY(cue->text(ShowTreeView::FlagsCol).split(", ").contains("follow"));
+    QVERIFY(cue->text(ShowTreeView::FlagsCol).split(", ").contains("follow spot"));
     QVERIFY(cue->toolTip(ShowTreeView::FlagsCol).contains("Follow spot"));
-    QVERIFY(!cueRow(tree, c0)->text(ShowTreeView::FlagsCol).contains("follow"));
+    QVERIFY(!cueRow(tree, c0)->text(ShowTreeView::FlagsCol).contains("follow spot"));
     QTreeWidgetItem *layerRow = nullptr;
     for (QTreeWidgetItemIterator it(tree); *it; ++it)
         if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LayerNode
             && (*it)->data(0, ShowTreeView::IdRole).toUInt() == layer)
             layerRow = *it;
     QVERIFY(layerRow != nullptr);
-    QVERIFY(layerRow->text(ShowTreeView::FlagsCol).contains("follow"));
+    QVERIFY(layerRow->text(ShowTreeView::FlagsCol).contains("follow spot"));
 
     // Not following: plain.
     auto lit = [](QTreeWidgetItem *row) {
-        return row->data(ShowTreeView::FlagsCol, ShowTreeView::LitPiecesRole).toStringList().contains("follow");
+        return row->data(ShowTreeView::FlagsCol, ShowTreeView::LitPiecesRole).toStringList().contains("follow spot");
     };
     auto warned = [](QTreeWidgetItem *row) {
-        return row->data(ShowTreeView::FlagsCol, ShowTreeView::WarnPiecesRole).toStringList().contains("follow");
+        return row->data(ShowTreeView::FlagsCol, ShowTreeView::WarnPiecesRole).toStringList().contains("follow spot");
     };
     QVERIFY(!lit(cue) && !warned(cue));
 
@@ -11305,9 +11395,18 @@ void ShowTreeView_Test::followSpotFlagInTheTree()
     set(Status::Moving);
     bool green = false;
     for (const auto &p : ShowTreeView::flagPieces(tree->indexFromItem(cue, ShowTreeView::FlagsCol), Qt::gray))
-        if (p.first == "follow")
+        if (p.first == "follow spot")
             green = p.second == ShowTreeView::litColour();
     QVERIFY(green);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        view.resize(1280, 760);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QCoreApplication::processEvents();
+        view.grab().save(shots + "/show-tree-follow-spot.png");
+    }
     pc->m_followStatus = Status();
     st->stopPreview();
 }

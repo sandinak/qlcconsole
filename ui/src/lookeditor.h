@@ -424,6 +424,7 @@ private:
      *  a colour wheel or ring. */
     void fillColourMacros(const QLCPalette *p);
     QLabel *m_dimmerValue;
+    void showDimmerLevel(int v);
     QLabel *m_dimmerCap;       //!< capability name at current intensity (strobe etc.)
     VCXYPadArea *m_xyPad;
     QComboBox   *m_aimTargetCombo;  //!< stage target for Aim palettes

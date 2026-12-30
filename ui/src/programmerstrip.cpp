@@ -215,7 +215,10 @@ ProgrammerStrip::ProgrammerStrip(Doc *doc, const Host &host, QWidget *parent)
     addWidget(m_highlightBtn);
     addWidget(m_flashBtn);
     addWidget(parkMenu);
-    addWidget(m_markMenu);
+    if (host.moveInBlack)
+        addWidget(m_markMenu);
+    else
+        m_markMenu->hide();
     {
         QWidget *stretch = new QWidget(this);
         stretch->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
