@@ -116,6 +116,8 @@ public:
      *  move above it (reorder), "!why" when they can't. */
     QString layerDropPlan(int layer, const QMimeData *mime) const;
     bool dropLayerRows(int layer, const QMimeData *mime);
+    QString mergePlanOn(int layer, const QMimeData *mime, bool copy) const override;
+    bool mergeOn(int layer, const QMimeData *mime) override;
     bool showMenu(int layer, int attribute, const QPoint &globalPos) override;
     /** Layer @p layer's menu into @p menu (showMenu's, before it shows) */
     void fillLayerMenu(QMenu *menu, int layer);

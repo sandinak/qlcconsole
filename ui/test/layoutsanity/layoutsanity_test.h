@@ -65,6 +65,7 @@ private slots:
      *  a macOS appearance switch or a test's setPalette makes it), light
      *  again, and dark from Settings ▸ Appearance (UX review). */
     void theCueReuseRowShots();
+    void theShowTreePagesDontExplain();
     /** Every theme's Link colour is 4.5:1 on its page and in a field; on
      *  each page of the app window every visible label with a link draws it
      *  in the Link colour its text reads now, after a theme switch and after

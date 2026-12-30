@@ -371,12 +371,12 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
                  : kind == QLatin1String("Color") ? tr("Colour")
                  : kind == QLatin1String("Matrix") ? tr("Colour, pixel by pixel")
                  : kind == QLatin1String("Dimmer") ? tr("Intensity")
-                 : kind == QLatin1String("Beam") ? tr("Beam (zoom, focus, iris)")
-                 : tr("What its script writes");
+                 : kind == QLatin1String("Beam") ? tr("Beam (zoom, focus, iris)") : QString();
         r.tip = tr("What changes on stage while this effect runs. The layer's own %1 is what it moves over.")
                 .arg(kind == QLatin1String("Position") ? tr("position")
                      : kind == QLatin1String("Dimmer") ? tr("intensity") : tr("look"));
-        out << r;
+        if (!r.text.isEmpty())      // a script of no one kind: nothing to say
+            out << r;
     }
 
     // Where it starts: a spread out from a point (Fire Spread) starts at

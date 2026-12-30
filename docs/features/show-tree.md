@@ -138,7 +138,8 @@ from the Library lands in the tree right beside it.
   and the **Hits** row over it, wears a yellow **lightning bolt**; a layer
   wears what it lights (a fixture, a group), and a cue has no picture, so a
   hit is never taken for either. A hit a VC button fires shows **VC ×1**.
-- **Right: the page** for what is selected:
+- **Right: the page** for what is selected. It has names, values and what is
+  wrong; how it works is on the **ⓘ** at its top, and on mouseovers:
   - **A production** shows whether it is **current**, its **main list**
     and its **timecode** source ([Productions](#productions)).
   - **A cue list** shows its mode and base cue, **Follow timecode** and
@@ -288,7 +289,7 @@ shows.
 - **One context bar.** A cue or layer page starts with one bar: **EDITING**
   and the cue whole, what it is (*CUE · Track · ↑3s ↓2s · hold GO*),
   **Focus**, **ⓘ** (its list and production, layers, what is on the rig,
-  what fires it), **PREVIEW On stage | Screens only**, **Play**, **Replay**
+  what fires it; on a layer, what its lights can't do and what to drop there), **PREVIEW On stage | Screens only**, **Play**, **Replay**
   and **Solo**. EDITING is green when the stage shows what you edit and amber when
   a GO holds the stage. When the stage doesn't show it, it is grey and says
   why: **NOT ON STAGE** (Operate, or stopped), **SCREENS ONLY**, or, in
@@ -759,6 +760,8 @@ Preshow (⌥: a layer for each group)"*.
 - **To change the order**, drag a layer up or down, in the tree or in
   the opened **Layers** on the cue page: a line shows where it goes. Where two layers set
   the same thing on the same light, the lower one wins. **⌥** makes a copy.
+- **To make two layers one**, drag a layer onto the middle of another: that
+  row lights up, and they [merge](#split-and-merge-layers).
 
 **Without dragging.** In the Library, **Return** (or a double-click) does
 what a drop on the tree's selection would:
@@ -795,7 +798,14 @@ it is set, the change carries on to the cues it tracks into.
 
   Both are greyed until two or more layers of **one** cue are selected (a
   grey ⤳ row or a layer of another cue in the selection greys them). The
-  merged layer is selected, and it is one undo step. Merge is **refused,
+  merged layer is selected, and it is one undo step.
+
+  Or **drag a layer onto another** of the same cue, in the tree, in the cue
+  page's **Layers** or in the Workbench: over the middle of a row it lights
+  up and the two merge; over its top or bottom edge a line shows, and the
+  layer goes there instead. The layer you drop on keeps its place and name.
+
+  Merge is **refused,
   with the reason**, rather than guessed, when:
   - they set an attribute differently (*"Towers sets Colour to Blue, USTs to
     Red"*);
@@ -815,7 +825,7 @@ several — and the page edits them **together**:
   already are, carries them all);
 - each attribute row shows the value they **share** (grey when it comes
   from elsewhere) or *mixed*; *8 of 12 lights* adds up the ones that have
-  that attribute, and what none of them has is one line, as on one layer;
+  that attribute, and what none of them has is on the **ⓘ**, as on one layer;
 - whatever you set there — a palette dropped on the page, **⋯ → Set to**,
   **Level…**, **Colour…**, **None**, **Clear**, Spread / Grouping / Cross —
   goes on **every** selected layer, in one undo step;
@@ -920,7 +930,8 @@ Red* — US is Red and still at Base; the rest of Steps stays White.
 - A child must be **inside** its parent. If it isn't, the hint says so:
   *"Floor isn't part of Steps: a child layer is on part of its parent"*.
 - **It sets only what it sets.** The parent lights the rest of it, and its
-  page shows those values grey: *"Base — from Steps (parent)"*. Cue looks
+  page shows those values grey: *"Base — from Steps (parent)"*. The line over
+  its rows names it: *"A child layer of Steps"*. Cue looks
   reach the parent, not the child.
 - **No show-through.** Where the child sets something, the parent doesn't
   light it there at all. A child at 20% under a parent at full is at 20%,
@@ -969,9 +980,9 @@ don't run into what follows:
 | Beam | a beam | A title row of its own; Zoom and Focus / Frost / Iris indented under it, each resolving on its own |
 | *kind* effect | script | One section per effect kind (Colour effect, Position effect…), plus an **Effect** row to add one; indented under each, what it runs on and each of its settings ([Effects](#effects)) |
 
-**Only what these lights can do has a row.** What none of them has is one
-grey line at the end: *"These lights have no pan, tilt, gobo or zoom."* Add
-one light that has it and the row is there. A value set anyway, or tracked in
+**Only what these lights can do has a row.** What none of them has is on the
+page's **ⓘ** and on the mouseover of *Contains*: *"These lights have no pan,
+tilt, gobo or zoom."* Add one light that has it and the row is there. A value set anyway, or tracked in
 from an earlier cue, keeps its row, so you can see it and clear it.
 
 **Lights that don't move** (pars, profiles) say where they point in place of
@@ -1227,7 +1238,8 @@ Spread and Grouping are under Position:
 - **Runs on**: the groups it drives and how many fixtures — *"Towers ·
   2 fixtures (Pars hold still and keep the colour and level)"* when some of
   them can't run it. An effect on the cue names every layer it runs across.
-- **Moves**: what changes on stage (Position, Colour, Intensity, Beam).
+- **Moves**: what changes on stage (Position, Colour, Intensity, Beam); not
+  there for a script that is no one of those.
 - **Colours** (a colour effect): its own colours, else the layer's Colour
   it plays in.
 - **Each setting** (speed, size, direction, lengths in the units of
@@ -2193,10 +2205,11 @@ them, and `copy Towers from 1.0.2` puts the layer in each. With two selected,
 (`copy to 1.0.5`) needs one cue selected, and says so.
 
 **Dragging a layer.** Press on a layer row and drag it: onto a **cue**, a
-sub-cue or a **hit** row it joins that cue, at the end; onto another **layer
-row** it lands before that row (the row's upper half) or after it (its lower
-half); a line between the rows, or a frame round the cue, shows where, and
-the line under the tree says what will happen. Hold **⌥** to copy instead of
+sub-cue or a **hit** row it joins that cue, at the end; to the top or bottom
+edge of another **layer row** it lands before or after that row, with a line
+to show where; onto the middle of a layer of its own cue the row lights up
+and the two [merge](#split-and-merge-layers). The line under the tree says
+what will happen, and why when they can't. Hold **⌥** to copy instead of
 move. Select several layers (⌘-click) to drag them together. Dropping a layer
 on a list or production does nothing. A click without moving only selects the
 row; the drag starts when you move past the system's drag distance. A move is
@@ -2870,8 +2883,9 @@ effect](effects.md#stack-a-movement-and-an-intensity-effect).
 
 In the docked Workbench, **drag a look's row onto another layer** to move
 it there (⌥ copies), one undo step; press and drag moves, ⇧/⌘-click
-selects several. **Drag a layer row** onto another of the cue's own layers
-to put it above that one (below the last: it plays last); moving a layer to
+selects several. **Drag a layer row** between the cue's own layers to change their order (below the
+last: it plays last), or onto one to
+[merge](#split-and-merge-layers) the two; moving a layer to
 another cue is the tree's drag, or Cut and Paste. **Renaming** (Return, F2) selects the cue's words, not
 its number: type to rename. A cue with no name yet opens with the cursor after
 its number and nothing selected. Backspace or click into the number to change
@@ -3767,7 +3781,7 @@ reusables are reusable *arrangements*.
   added to a reusable cue — and
   every use changes, in one undo step. The tree marks each use **⟲** with
   how many there are; the page says *"Reusable layer Back Wash — used in 3
-  place(s): an edit here is an edit to all"*.
+  place(s), all change together"*.
   In a show saved before an effect's fades were shared, the uses can have
   fades of their own: each keeps them, as saved, until Show Review's
   **CUE-18** Fix makes them one.
@@ -4822,7 +4836,7 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | **Return** / **F2** (in the tree) | Rename the row in place; Return keeps, Esc leaves it |
 | **⌘N** | New here: the next cue, or a production, cue list or hit, by what is selected ([New here](#new-here)) |
 | **⌘C** / **⌘X** / **⌘V** / **⌘D** (in the tree) | Copy cues or layers / cut layers / paste after (into) the selected cue, or after the selected layer (a cut moves) / duplicate. It asks before another cue's number changes ([Putting cues in between](#putting-cues-in-between)) |
-| Drag a layer row onto a cue, a hit or another layer row | Move it there (before a row in its upper half, after it in its lower); **⌥** copies |
+| Drag a layer row onto a cue, a hit or another layer row | Move it there (before or after a layer row, by the edge nearest); onto the middle of a layer of the same cue, merge the two; **⌥** copies |
 | **⌘R** | Replay: the cue selected, from the end of the cue before |
 | **⌘/** (in the tree), or the tick on a cue row | Skip the selected cues, or put them back ([Skipping cues](#skipping-cues)) |
 | **⌘↑** / **⌘↓** (in the tree) | Move the selected cues, or hits, up or down one place, in Design ([Reordering and numbering](#reordering-and-numbering)) |

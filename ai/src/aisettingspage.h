@@ -21,6 +21,7 @@
 #include <QWidget>
 
 #include "aisettings.h"
+#include "aisetup.h"
 
 class QPushButton;
 class QCheckBox;
@@ -36,7 +37,8 @@ class QLabel;
 /**
  * Settings ▸ AI Assist (docs/design/AI_ASSIST.md section 5): the toggle,
  * provider, endpoint, model, API key (cloud providers; kept in the
- * keychain), what is sent, the timeout and Test connection -- with a plain
+ * keychain), what is sent, the timeout and Test connection -- with the
+ * steps to set up what a test finds missing (AiSetup), and a plain
  * note whenever the show's context would leave this computer. One page of
  * Settings, which calls apply() as each thing on it is changed.
  */
@@ -61,7 +63,17 @@ private slots:
     void slotTest();
     void updateState();
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
 private:
+    /** What the last test found (Unknown: none since the settings it was
+     *  about changed): the steps under the button. */
+    void setSetup(AiSetup::State state, const QStringList &models = QStringList());
+    /** A provider with a server on this computer, on, and the page up: is
+     *  it there? Asked without a press of the button. */
+    void testQuietly();
+
     QCheckBox *m_enabled;
     QComboBox *m_provider;
     QLineEdit *m_endpoint;
@@ -72,6 +84,10 @@ private:
     QSpinBox *m_timeout;
     QPushButton *m_test;
     QLabel *m_testResult;
+    /** What to set up and how (AiSetup::steps()); hidden when nothing. */
+    QLabel *m_setupSteps;
+    AiSetup::State m_setup = AiSetup::Unknown;
+    QStringList m_models;
     QLabel *m_cloudNote;
     /** The MCP server (P3). */
     QCheckBox *m_mcp;

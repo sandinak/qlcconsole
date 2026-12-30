@@ -20,12 +20,16 @@
 #include <QNetworkReply>
 #include <QJsonDocument>
 #include <QJsonArray>
+#include <QRegularExpression>
 #include <QThread>
 #include <QHash>
 #include <QTimer>
 #include <QDebug>
 
 #include "operationregistry.h"
+#include "lightkind.h"
+#include "showtreecontroller.h"
+#include "qlcpalette.h"
 #include "aiassist.h"
 
 namespace
@@ -51,7 +55,9 @@ QList<Tracked> &tracked()
 }
 
 /** The context sent with "summary": capped, never the show file. */
-const int kMaxContext = 6000;
+const int kMaxContext = 8000;
+/** The colour palettes named in it. */
+const int kMaxColours = 60;
 }
 
 /****************************************************************************
@@ -174,6 +180,7 @@ AiAssist::AiAssist(Doc *doc, QObject *parent)
 {
     qRegisterMetaType<AiAssist::Answer>();
     qRegisterMetaType<AiAssist::Step>();
+    qRegisterMetaType<AiSetup::State>();
     m_settings = AiSettings::load();
     m_operate = doc->mode() == Doc::Operate;
     connect(doc, &Doc::modeChanged, this, &AiAssist::slotModeChanged);
@@ -221,12 +228,70 @@ void AiAssist::settingsChanged()
     const bool wasEnabled = m_settings.enabled;
     m_settings = now;
     m_unreachable.clear();
+    m_setup = AiSetup::Unknown;
+    m_models.clear();
+    m_checked.invalidate();
     if (wasEnabled && !now.enabled)
     {
         // Off: nothing kept, nothing sent.
         abortAll();
     }
     emit availabilityChanged();
+}
+
+void AiAssist::setSetup(AiSetup::State state)
+{
+    if (state == m_setup)
+        return;
+    m_setup = state;
+    emit availabilityChanged();
+}
+
+void AiAssist::checkSetup()
+{
+    if (!isAvailable() || m_doc->mode() == Doc::Operate || m_reply != nullptr || m_checkReply != nullptr)
+        return;
+    if (m_checked.isValid() && m_checked.elapsed() < 1000)
+        return;
+    m_checked.start();
+    if (m_settings.provider == QLatin1String("anthropic"))
+    {
+        if (AiKeychain::read(m_settings.provider).isEmpty())
+            setSetup(AiSetup::NoKey);
+        else if (m_setup == AiSetup::NoKey)
+            setSetup(AiSetup::Unknown);
+        return;
+    }
+    if (m_settings.sendsOffMachine() || !checkGuard("checkSetup"))
+        return;
+    std::shared_ptr<AiProvider> p(
+        AiProvider::create(m_settings, m_settings.provider == QLatin1String("ollama")
+                                           ? QString() : AiKeychain::read(m_settings.provider)).release());
+    QNetworkRequest req = p->modelsRequest();
+    req.setTransferTimeout(5000);
+    QNetworkReply *r = network()->get(req);
+    AiResources::track(r, QStringLiteral("setup check"));
+    AiSetup::watchRefusal(r);
+    m_checkReply = r;
+    const AiSettings asked = m_settings;
+    connect(r, &QNetworkReply::finished, this, [this, r, p, asked]() {
+        r->deleteLater();
+        if (r != m_checkReply)
+            return;
+        m_checkReply = nullptr;
+        if (asked != m_settings)
+            return;                         // about what it was set to before
+        const QByteArray body = r->readAll();
+        AiSetup::State state = AiSetup::fromReply(asked, AiSetup::replyError(r),
+                                                  r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), body);
+        if (state == AiSetup::Ready)
+        {
+            QString error;
+            m_models = p->parseModels(body, &error);
+            state = AiSetup::fromModels(asked, body, m_models);
+        }
+        setSetup(state);
+    });
 }
 
 int AiAssist::guardViolations()
@@ -288,10 +353,35 @@ QString AiAssist::systemPrompt(const ShowTreeCommand::Context &selection) const
         "and make_cue_list change which cue or list later steps act on. Use only names the show has "
         "(ask the read-only tools first when unsure). Answer briefly, in plain lighting-crew language, "
         "from what the tools return; don't invent fixtures, groups, palettes or cues.");
+    s += QStringLiteral("\n\n") + tr(
+        "\"This cue\", \"here\", or no cue named at all: the selected cue. It is already selected, so the "
+        "change tools act on it as it is: never ask which cue, never ask for it to be selected, and "
+        "don't call make_cue for it. \"The washes\", \"the spots\", \"the beams\" and the like are kinds of "
+        "light: describe_cue says which of the cue's layers are which. For a request about them, change "
+        "every layer it lists for that kind and nothing else, with their names exactly as it gives them: "
+        "names joined by + go together as the targets of one set_look (one layer); names separated by "
+        "commas are separate layers, so one set_look with each: true does several single names. "
+        "Don't ask the operator for something the console can tell you, and don't answer a request for a "
+        "change with commands to type: propose it. When a request could mean two things, propose the "
+        "likelier one and say in one sentence what you took it to mean; they can discard it.");
     if (m_settings.sendShowContext != QLatin1String("summary"))
         return s;
     OperationRegistry reg(m_doc);
+    // What the question is most likely about first: a long show is cut at
+    // the end, where the fixture list is.
     QString context;
+    const OperationRegistry::Result cue = reg.run(QStringLiteral("describe_cue"), QJsonObject(), selection);
+    if (cue.ok)
+        context += QStringLiteral("\n\n[describe_cue: the selected cue, \"this cue\"]\n%1\n%2").arg(cue.message, cue.text);
+    else
+        context += QStringLiteral("\n\n%1").arg(tr("No cue is selected."));
+    QStringList colours;
+    for (const QLCPalette *p : m_doc->palettes())
+        if (p->type() == QLCPalette::Color && !p->name().isEmpty() && !colours.contains(p->name())
+            && colours.count() < kMaxColours)
+            colours << p->name();
+    if (!colours.isEmpty())
+        context += QStringLiteral("\n\n[colour palettes]\n%1").arg(colours.join(QStringLiteral(", ")));
     for (const char *name : { "show_summary", "list_groups", "list_fixtures" })
     {
         const OperationRegistry::Result r = reg.run(QLatin1String(name), QJsonObject(), selection);
@@ -304,6 +394,13 @@ QString AiAssist::systemPrompt(const ShowTreeCommand::Context &selection) const
         context += QStringLiteral("\n(cut; call the tools for the rest)");
     }
     return s + QStringLiteral("\n\nThe show now:") + context;
+}
+
+QString AiAssist::placeText(const ShowTreeCommand::Context &selection) const
+{
+    const ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList *list = st != nullptr ? st->listOfCue(selection.cue) : nullptr;
+    return list == nullptr ? QString() : tr("cue %1").arg(st->cueLabel(*list, list->indexOf(selection.cue)));
 }
 
 QString AiAssist::syntaxReference()
@@ -339,7 +436,12 @@ bool AiAssist::ask(const QString &question, const ShowTreeCommand::Context &sele
     if (m_settings.provider == QLatin1String("anthropic") || m_settings.provider == QLatin1String("openai-compatible"))
         key = AiKeychain::read(m_settings.provider);
     if (m_settings.provider == QLatin1String("anthropic") && key.isEmpty())
-        return refuse(tr("No API key for Anthropic (Settings ▸ AI Assist)"));
+    {
+        setSetup(AiSetup::NoKey);
+        return refuse(tr("No API key for Claude (Settings ▸ AI Assist)"));
+    }
+    if (m_setup == AiSetup::NoKey)
+        setSetup(AiSetup::Unknown);
     m_provider = AiProvider::create(m_settings, key);
     m_selection = selection;
     m_system = systemPrompt(selection);
@@ -360,8 +462,10 @@ bool AiAssist::ask(const QString &question, const ShowTreeCommand::Context &sele
     q.text = question.trimmed();
     m_messages << q;
     m_round = 0;
+    m_toldToCall = false;
     m_answer = Answer();
     m_answer.question = q.text;
+    m_answer.place = placeText(selection);
     discard();                          // a new question: the old proposal goes
     sendRound();
     emit busyChanged(true);
@@ -376,6 +480,7 @@ void AiAssist::sendRound()
     QNetworkReply *r = network()->post(m_provider->chatRequest(),
                                        m_provider->chatBody(m_system, m_messages, tools()));
     AiResources::track(r, QStringLiteral("request"));
+    AiSetup::watchRefusal(r);
     m_reply = r;
     connect(r, &QNetworkReply::finished, this, &AiAssist::handleReply);
 }
@@ -390,11 +495,12 @@ void AiAssist::handleReply()
     if (r->error() != QNetworkReply::NoError)
     {
         const QByteArray body = r->readAll();
-        QString why = r->errorString();
+        const QNetworkReply::NetworkError failure = AiSetup::replyError(r);
+        QString why = AiSetup::replyErrorText(r);
         const AiTurn t = m_provider->parseChat(body);
-        if (!t.error.isEmpty())
+        if (!body.isEmpty() && !t.error.isEmpty())
             why = t.error;
-        if (r->error() == QNetworkReply::OperationCanceledError)
+        if (failure == QNetworkReply::OperationCanceledError)
             why = tr("No answer from %1 in %2 s").arg(m_settings.endpoint).arg(m_settings.timeoutSec);
         // No HTTP answer at all (refused, no such host, timed out, closed):
         // the provider is down, not merely unhappy with the question.
@@ -403,9 +509,19 @@ void AiAssist::handleReply()
             m_unreachable = tr("Can't reach %1: %2").arg(m_settings.endpoint, why);
             emit availabilityChanged();
         }
+        const AiSetup::State setup = AiSetup::fromReply(m_settings, failure,
+            r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), body);
+        if (AiSetup::isMissing(setup))
+        {
+            // Not a riddle: what is missing, and the steps to put it right.
+            setSetup(setup);
+            why = AiSetup::summary(setup, m_settings);
+            m_answer.setupSteps = setupSteps();
+        }
         finish(false, why);
         return;
     }
+    setSetup(AiSetup::Ready);
     if (!m_unreachable.isEmpty())
     {
         m_unreachable.clear();
@@ -419,6 +535,25 @@ void AiAssist::handleReply()
     }
     if (turn.calls.isEmpty())
     {
+        // A change written out as text ("set_look> targets: ...") proposes
+        // nothing: said once, so the operator needn't ask again.
+        bool written = false;
+        for (const OperationRegistry::Operation *op : OperationRegistry::changeOperations())
+            written = written || turn.text.contains(op->name);
+        if (written && m_answer.proposal.isEmpty() && !m_toldToCall)
+        {
+            m_toldToCall = true;
+            // Its text left out: with that before it, a model repeats it.
+            for (int i = m_messages.count() - 1; i >= 0; --i)
+                if (m_messages.at(i).role == AiMessage::User)
+                {
+                    m_messages[i].text += QStringLiteral("\n\n") + tr(
+                        "(To change anything, call the tool: a call written out as text proposes nothing.)");
+                    break;
+                }
+            sendRound();
+            return;
+        }
         finishWithProposal(turn.text);
         return;
     }
@@ -455,6 +590,7 @@ void AiAssist::handleReply()
     said.role = AiMessage::Assistant;
     said.text = turn.text;
     said.calls = turn.calls;
+    said.raw = turn.raw;
     OperationRegistry reg(m_doc);
 
     if (!changes.isEmpty())
@@ -474,10 +610,7 @@ void AiAssist::handleReply()
         }
         if (errors.isEmpty())
             for (const AiToolCall &c : changes)
-            {
-                const OperationRegistry::Operation *op = OperationRegistry::operation(c.name);
-                m_answer.proposal << Step { c.name, c.args, op->cliSyntax(c.args), op->describe(c.args) };
-            }
+                m_answer.proposal << onTheirLayers(c);
         m_messages << said;
         for (const AiToolCall &c : turn.calls)
         {
@@ -523,6 +656,81 @@ void AiAssist::handleReply()
         m_messages << result;
     }
     sendRound();
+}
+
+QList<AiAssist::Step> AiAssist::onTheirLayers(const AiToolCall &call) const
+{
+    auto step = [](const QString &name, const QJsonObject &args) {
+        const OperationRegistry::Operation *op = OperationRegistry::operation(name);
+        return Step { name, args, op->cliSyntax(args), op->describe(args) };
+    };
+    const QList<Step> asIs { step(call.name, call.args) };
+    const bool intensity = call.name == QLatin1String("set_intensity");
+    if ((!intensity && call.name != QLatin1String("set_look")) || call.args.value(QLatin1String("each")).toBool())
+        return asIs;
+    // "As one layer" is the operator's to say: a model sends each: false
+    // with nobody having asked for it.
+    static const QRegularExpression oneLayer(QStringLiteral("\\b(one|same|single) layer|\\btogether\\b|\\b(join|merge|combine)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    if (m_answer.question.contains(oneLayer))
+        return asIs;
+    // After a step that may go to another cue, the selected one says nothing.
+    for (const Step &s : m_answer.proposal)
+        if (s.name != QLatin1String("set_look") && s.name != QLatin1String("set_intensity"))
+            return asIs;
+    QStringList left;
+    for (const QJsonValue &v : call.args.value(QLatin1String("targets")).toArray())
+        left << v.toString().trimmed();
+    if (left.count() < 2)
+        return asIs;
+
+    QStringList singles;
+    QList<QStringList> joined;
+    for (const LightKind::Layer &layer : LightKind::cueLayers(m_doc, m_selection.cue))
+    {
+        QStringList rest = left;
+        bool all = !layer.targets.isEmpty();
+        for (const QString &t : layer.targets)
+        {
+            const int at = rest.indexOf(QRegularExpression(QRegularExpression::anchoredPattern(QRegularExpression::escape(t)),
+                                                           QRegularExpression::CaseInsensitiveOption));
+            all = all && at >= 0;
+            if (at >= 0)
+                rest.removeAt(at);
+        }
+        if (!all)
+            continue;
+        left = rest;
+        if (layer.targets.count() == 1)
+            singles << layer.targets.first();
+        else
+            joined << layer.targets;
+    }
+    // One with no layer of its own yet, or all of one layer: as asked.
+    if (!left.isEmpty() || singles.count() + joined.count() < 2)
+        return asIs;
+
+    QJsonObject args = call.args;
+    if (intensity)
+    {
+        args.insert(QStringLiteral("looks"), QJsonArray { QJsonObject {
+            { QStringLiteral("attribute"), QStringLiteral("dimmer") }, { QStringLiteral("value"), args.take(QStringLiteral("level")) } } });
+    }
+    QList<Step> out;
+    if (!singles.isEmpty())
+    {
+        args.insert(QStringLiteral("targets"), QJsonArray::fromStringList(singles));
+        if (singles.count() > 1)
+            args.insert(QStringLiteral("each"), true);
+        out << step(QStringLiteral("set_look"), args);
+        args.remove(QStringLiteral("each"));
+    }
+    for (const QStringList &layer : joined)
+    {
+        args.insert(QStringLiteral("targets"), QJsonArray::fromStringList(layer));
+        out << step(QStringLiteral("set_look"), args);
+    }
+    return out;
 }
 
 void AiAssist::finishWithProposal(const QString &text)
@@ -671,6 +879,7 @@ int AiAssist::proposeExternal(const QString &name, const QJsonObject &args, cons
         m_proposalQuestion = tr("%1 (MCP)").arg(who);
         m_answer = Answer();
         m_answer.question = tr("%1 over MCP").arg(who);
+        m_answer.place = placeText(m_proposalSelection);
     }
     m_answer.ok = true;
     m_answer.proposal << Step { op->name, args, op->cliSyntax(args), op->describe(args) };
@@ -707,6 +916,7 @@ bool AiAssist::testConnection(const AiSettings &settings, const QString &apiKey)
     req.setTransferTimeout(capMs + 1000);          // the backstop; the timer below says why
     QNetworkReply *r = network()->get(req);
     AiResources::track(r, QStringLiteral("connection test"));
+    AiSetup::watchRefusal(r);
     m_testReply = r;
     m_testTimedOut = false;
     if (m_testTimer == nullptr)
@@ -731,19 +941,25 @@ bool AiAssist::testConnection(const AiSettings &settings, const QString &apiKey)
         r->deleteLater();
         QString error;
         QStringList models;
+        const QByteArray body = r->readAll();
+        const QNetworkReply::NetworkError failure = AiSetup::replyError(r);
+        AiSetup::State setup = AiSetup::fromReply(settings, failure,
+            r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), body);
         if (r->error() != QNetworkReply::NoError)
         {
-            const QByteArray body = r->readAll();
             p->parseModels(body, &error);
-            if (m_testTimedOut || r->error() == QNetworkReply::TimeoutError)
+            if (m_testTimedOut || failure == QNetworkReply::TimeoutError)
                 error = tr("no answer within %1 s").arg(qMax(1, capMs / 1000));
-            else if (r->error() == QNetworkReply::OperationCanceledError)
+            else if (failure == QNetworkReply::OperationCanceledError)
                 error = tr("cancelled");
             else if (error.isEmpty() || error == AiSettings::tr("The server's answer isn't JSON"))
-                error = r->errorString();
+                error = AiSetup::replyErrorText(r);
         }
         else
-            models = p->parseModels(r->readAll(), &error);
+        {
+            models = p->parseModels(body, &error);
+            setup = AiSetup::fromModels(settings, body, models);
+        }
         const bool ok = error.isEmpty();
         if (settings.endpoint == m_settings.endpoint && settings.provider == m_settings.provider)
         {
@@ -759,7 +975,14 @@ bool AiAssist::testConnection(const AiSettings &settings, const QString &apiKey)
             msg = tr("Connected (%n model(s)); \"%1\" isn't one of them", "", models.count()).arg(settings.model);
         else
             msg = tr("Connected: %n model(s)", "", models.count());
-        emit connectionTested(ok, models, msg);
+        // The saved settings: what the command lines say follows too.
+        if (settings == m_settings)
+        {
+            if (ok)
+                m_models = models;
+            setSetup(setup);
+        }
+        emit connectionTested(ok, models, msg, setup);
     });
     return true;
 }
@@ -787,7 +1010,14 @@ void AiAssist::abortAll()
         if (m_testTimer != nullptr)
             m_testTimer->stop();
         // The page must hear back, or its Test button stays grey.
-        emit connectionTested(false, QStringList(), tr("Test cancelled."));
+        emit connectionTested(false, QStringList(), tr("Test cancelled."), AiSetup::Unknown);
+    }
+    if (m_checkReply != nullptr)
+    {
+        QNetworkReply *r = m_checkReply;
+        m_checkReply = nullptr;
+        r->disconnect(this);
+        r->abort();
     }
     // The replies are the manager's children: they go with it, now.
     delete m_nam;
