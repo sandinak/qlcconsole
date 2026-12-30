@@ -2092,6 +2092,12 @@ private:
     bool m_planFed = false;                  //!< this inspector pass fed it a line aim
 
     LookEditor *m_lookEditor = nullptr;
+    /** The cue selected when its palette was opened (invalid: none was). */
+    quint32 m_paletteCue = ShowTree::invalidId();
+    /** Close it; the tree has the keyboard if it was in there. */
+    void closePalettePage();
+    /** Another cue is selected: the palette opened at the one before closes. */
+    void leavePalettePage();
 
     // Library
     QLineEdit *m_filter = nullptr;

@@ -207,7 +207,8 @@ from the Library lands in the tree right beside it.
   palette is edited from the Library. Its **Used by** line says where the
   palette is used (*"Used by: 6 cue(s), 2 hit(s) · 1 VC button"*); click
   *which* for the list, and a cue or look to go there. **↩ Back** at its
-  top, or **Esc**, closes it; what you changed stays. At the
+  top, or **Esc**, closes it, and so does going to another cue or hit;
+  what you changed stays. At the
   bottom, full width, is **[the command line](#the-command-line)**, which
   is always there, and opens to a terminal under the tree.
 
@@ -1023,7 +1024,8 @@ Each row shows its value, where it comes from, and four controls:
   tab (the Build tab's, see
   [The inline Look Editor](build.md#the-inline-look-editor)). A
   named palette is shared, and the editor says so: changing it changes every
-  cue and scene that uses it.
+  cue and scene that uses it. It closes when you go to another cue, so a
+  change meant for that one isn't made to a palette left open.
 - **⋯** opens a menu:
   - **Set to** (or **Set in This Cue**, for a grey value): any palette of
     that kind, the ones you used recently first.

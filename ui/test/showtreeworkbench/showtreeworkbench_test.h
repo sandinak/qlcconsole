@@ -108,6 +108,7 @@ private slots:
      *  time (a palette, then ↩ Show Tree, the layer selected); undocked,
      *  the Look Editor under the page closes (↩ Back too). */
     void escBacksOutInTheShowTree();
+    void aPaletteClosesOnAnotherCue();
 
     /** W3_SHOTS=<dir> W3_SHOW_06=<copy of DanceHysteria-0.6.qlcc>
      *  W3_SHOW_01=<copy of DanceHysteria-0.1.qlcc>: real-cue pictures. */

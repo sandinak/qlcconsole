@@ -4279,12 +4279,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         if (id != m_lookEditor->paletteId())
             return;
         QTimer::singleShot(0, this, [this, id]() {
-            if (m_lookEditor->paletteId() != id || m_doc->palette(id) != nullptr)
-                return;
-            const bool typing = m_lookEditor->isAncestorOf(QApplication::focusWidget());
-            editPalette(QLCPalette::invalidId());
-            if (typing)
-                m_tree->setFocus(Qt::OtherFocusReason);
+            if (m_lookEditor->paletteId() == id && m_doc->palette(id) == nullptr)
+                closePalettePage();
         });
     });
     if (m_doc->monitorProperties() != nullptr)
@@ -6541,6 +6537,7 @@ void ShowTreeView::slotTreeSelectionChanged()
         applyTreeSearch();
     clearCommandError();
     dropPassedAnswer();
+    leavePalettePage();
 #ifdef QLC_AI_ASSIST
     // An answer of AI Assist's was about where they were.
     if (m_ai != nullptr)
@@ -12942,6 +12939,27 @@ void ShowTreeView::editPalette(quint32 paletteId)
                                : tr("A shared palette: changing it changes every cue and scene that uses it"));
     updateUsedBy(paletteId);
     m_lookEditor->show();
+    m_paletteCue = currentCueId();
+}
+
+void ShowTreeView::closePalettePage()
+{
+    const bool typing = m_lookEditor->isAncestorOf(QApplication::focusWidget());
+    editPalette(QLCPalette::invalidId());
+    if (typing)
+        m_tree->setFocus(Qt::OtherFocusReason);
+}
+
+/* On to another cue (or hit): the palette opened at the one before closes, a
+   shared one or a one-off (owner's choice, 2026-12-30). Left open it took half
+   of every cue's page, and a change meant for the cue in front changed every
+   cue that uses it. Another layer of the same cue, a song or a list keeps it.
+   A docked Workbench loads the other cue, which closes its own. */
+void ShowTreeView::leavePalettePage()
+{
+    const quint32 cue = currentCueId();
+    if (!m_lookEditor->isHidden() && cue != invalidId() && cue != m_paletteCue)
+        closePalettePage();
 }
 
 void ShowTreeView::keyPressEvent(QKeyEvent *ev)

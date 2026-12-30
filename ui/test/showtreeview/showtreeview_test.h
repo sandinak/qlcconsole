@@ -272,6 +272,7 @@ private slots:
     void anotherShowDropsTheLinesAnswerAndItsQuestion();
     /** A palette that undo took away isn't left open to edit. */
     void aPaletteUndoneClosesItsPage();
+    void aPalettesPageClosesOnAnotherCue();
     /** Moving on by mouse or arrows, the last line's answer goes; the line's
      *  own move keeps it, and a question waits. */
     void anAnswerGoesWhenTheSelectionMovesOn();

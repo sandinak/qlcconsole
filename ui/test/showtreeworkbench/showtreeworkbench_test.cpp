@@ -1905,6 +1905,27 @@ void ShowTreeWorkbench_Test::escBacksOutInTheShowTree()
     QCOMPARE(view.currentCueId(), s.c2);
 }
 
+/* Docked: a palette opened over a layer's page goes when the tree goes to
+   another cue, as the page's own does undocked. */
+void ShowTreeWorkbench_Test::aPaletteClosesOnAnotherCue()
+{
+    const Show s = SHOW();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.openInWorkbench(s.c2, s.towersLayer2));
+    Workbench *bench = view.dockedWorkbench();
+    QVERIFY(bench != nullptr);
+    view.editPalette(s.half);
+    QCOMPARE(bench->currentPaletteId(), s.half);
+    QVERIFY(view.selectNode(s.c1));
+    QVERIFY(view.isWorkbenchDocked());
+    QVERIFY(bench->currentPaletteId() != s.half);
+    QVERIFY(bench->currentPage() != Workbench::LookPage);
+    QVERIFY(view.m_lookEditor->isHidden());
+}
+
 void ShowTreeWorkbench_Test::theEditIsAllThatShowsOverARunningList()
 {
     const Show s = SHOW();
