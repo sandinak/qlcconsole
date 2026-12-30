@@ -77,6 +77,8 @@ public:
 signals:
     /** Return pressed, or the field left with the note changed or not. */
     void editingFinished();
+    /** Return pressed: committed, and it has let go of the keyboard. */
+    void returnPressed();
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;

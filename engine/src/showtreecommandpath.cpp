@@ -687,6 +687,28 @@ bool ShowTreeCommand::findDir(const QString &path, const Dir &from, Dir *dir, QS
         if (found.isEmpty() && at.list != invalidId())
             found = numbered(at);
         const bool several = found.isEmpty() && !unclear.isEmpty() && (word.contains(QLatin1Char(' ')) || songHas(word, at));
+        // A layer that tracks into the cue is a grey row there, before a
+        // song, a list or a production of its name somewhere else.
+        if (wander && found.isEmpty() && !several && nothing == nullptr && at.cues.count() == 1)
+        {
+            QList<Dir> grey;
+            ResolvedCue cue;
+            if (m_st->resolvedCue(at.cues.first(), &cue))
+                for (const ResolvedLayer &l : cue.layers)
+                    if (!l.own)
+                        grey << dirOfRows(QList<quint32>(), { qMakePair(l.fromCue, l.layerId) });
+            const QList<Dir> tracked = namedAt(text, i, grey, names, &end);
+            Dir inCue = at;
+            inCue.layers.clear();
+            if (tracked.count() == 1 && !tracked.first().layers.isEmpty() && named(inCue).isEmpty())
+            {
+                const Dir &from = tracked.first();
+                const QString name = dirName(from), number = numbersOf(*m_st->listOfCue(from.cues.first()), from.cues);
+                if (why != nullptr)
+                    *why = tr("%1 is tracked from %2. To go there: cd %2/%1.").arg(name, number);
+                return false;
+            }
+        }
         for (Dir up = at; wander && found.isEmpty() && !several && !up.isTop(); )
         {
             up = dirAbove(up);
@@ -1131,8 +1153,12 @@ bool ShowTreeCommand::runPath(const QString &line, const Context &context, Resul
     res->context.recentPalettes = context.recentPalettes;
     res->keepSelection = false;
     res->wentTo = true;
+    // Out of its cue list by a name alone: all of the path, as the prompt may
+    // read the same (a list called as a layer is).
+    const bool away = here.list != invalidId() && to.list != here.list && !typed.isEmpty() && typed != QLatin1String("~")
+                      && typed != QLatin1String("-") && !typed.startsWith(QLatin1Char('/')) && !typed.startsWith(QLatin1Char('.'));
     res->message = to.isTop() ? QStringLiteral("/: %1").arg(dirWords(to))
-                              : QStringLiteral("%1: %2").arg(dirName(to), dirWords(to));
+                              : QStringLiteral("%1: %2").arg(away ? path(to) : dirName(to), dirWords(to));
     return true;
 }
 

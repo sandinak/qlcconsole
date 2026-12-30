@@ -37,7 +37,9 @@ using namespace ShowTree;
  *  drawn path, a picture or words). */
 static bool canType(const EffectScript::ParamDef &def)
 {
-    return def.type.isEmpty() && !def.name.startsWith(QLatin1String("__"));
+    // Every row with a value; many scripts say of a number that it is a "float".
+    return def.type != QLatin1String("path") && def.type != QLatin1String("text") && def.type != QLatin1String("image")
+           && !def.name.startsWith(QLatin1String("__"));
 }
 
 /** The words a "(0=fwd, 1=rev)" switch spells out, by value. */
@@ -59,16 +61,45 @@ static QString runsWord()
     return QStringLiteral("runs");
 }
 
+static QString speedWord()
+{
+    return QStringLiteral("speed");
+}
+
+/** How fast effect @a p goes, whatever its row calls it ("Cycles per second",
+ *  "Flicker rate"): what its script names speed, else the rate of its cycle.
+ *  False: it has none, or a row of it reads Speed. */
+static bool speedOf(const QLCPalette *p, EffectScript::ParamDef *def)
+{
+    const QString cycle = EffectOrigin::scriptCycleParam(p->scriptPath());
+    int best = 0;
+    for (const EffectScript::ParamDef &pd : EffectOrigin::scriptParams(p->scriptPath()))
+    {
+        if (!canType(pd))
+            continue;
+        if (EffectRows::paramLabel(pd).compare(speedWord(), Qt::CaseInsensitive) == 0)
+            return false;
+        const int good = pd.name == speedWord() ? 3 : pd.name == cycle ? 2 : pd.name == QLatin1String("rate") ? 1 : 0;
+        if (good > best)
+        {
+            best = good;
+            *def = pd;
+        }
+    }
+    return best > 0;
+}
+
 bool EffectTyped::find(const QLCPalette *p, const QString &name, EffectScript::ParamDef *def)
 {
-    if (p != nullptr && p->type() == QLCPalette::Effect)
-        for (const EffectScript::ParamDef &pd : EffectOrigin::scriptParams(p->scriptPath()))
-            if (canType(pd) && EffectRows::paramLabel(pd).compare(name, Qt::CaseInsensitive) == 0)
-            {
-                *def = pd;
-                return true;
-            }
-    return false;
+    if (p == nullptr || p->type() != QLCPalette::Effect)
+        return false;
+    for (const EffectScript::ParamDef &pd : EffectOrigin::scriptParams(p->scriptPath()))
+        if (canType(pd) && EffectRows::paramLabel(pd).compare(name, Qt::CaseInsensitive) == 0)
+        {
+            *def = pd;
+            return true;
+        }
+    return name.compare(speedWord(), Qt::CaseInsensitive) == 0 && speedOf(p, def);
 }
 
 QString EffectTyped::read(const QLCPalette *p, const EffectScript::ParamDef &def, const QString &text,
@@ -139,6 +170,8 @@ ShowTreeCommand::EffectSettings EffectTyped::settings(Doc *doc)
         for (const EffectScript::ParamDef &pd : EffectOrigin::scriptParams(p->scriptPath()))
             if (canType(pd))
                 out << EffectRows::paramLabel(pd);
+        if (EffectScript::ParamDef speed; speedOf(p, &speed))
+            out << speedWord();
         out << runsWord();
         return out;
     };

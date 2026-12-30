@@ -722,7 +722,7 @@ cue + "Out" block
 - `list "…"` makes a **Tracking** list in the selected production (or the
   only one), as **+ Cue List** does.
 - Each `cue +` adds a cue after the selected one and selects it, so the
-  lines after it act on that cue.
+  lines after it act on that cue. `cue + after 1.0.1` puts it after another.
 - `Towers dimmer 100` in 1.0.1 brings the tracked Towers layer into the cue,
   keeping its Blue.
 - Every line is one undo step.
@@ -2079,7 +2079,8 @@ keeps your answer; **Settings** (⌘,) ▸ **Editing** ▸
 **Duplicate in a tracking list** changes it (Ask, + Cue or Duplicate).
 It isn't asked where a new cue would play differently (after a Cue-only
 cue, or one that releases a layer), in a Non-tracking list, for hits,
-sub-cues or several cues. Typed `dup` asks the same way. On a **layer**,
+sub-cues or several cues. Typed `dup` never asks: it makes the copy, and
+says that `cue +` makes one that tracks instead. On a **layer**,
 Duplicate, ⌘D and `dup` duplicate its cue: a cue has one layer on a group,
 so there is nowhere in it for a second one.
 
@@ -3015,6 +3016,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 - **One undo step each.** Every command is one undo step. A command that
   fails part way changes nothing: the line stays, and the reason shows in
   red over it, with a **✕** in the terminal.
+- **After one that didn't run**, all of it is selected: type the next one and
+  it takes its place, or click a cue in the tree, which selects it. To put the
+  line right, press **→** or click in it. **⇧↑** brings it back later.
 - **Quotes only when needed.** A name needs no quotes where it can only be
   the name: `cue + Big chorus block`, `section Everybody Scream`,
   `palette colour Amber 2 #ffb000 in 01-Song`. What may follow the name
@@ -3027,7 +3031,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
   shell's does: `1.0.2>`, or `Towers>` with a layer selected. That is what is
   selected in the tree, always, and a command acts on it ([Where the line
   is](#where-the-line-is)). It leaves the selection on what it made or
-  touched.
+  touched: on a layer, `fade 2`, `undo` and `help` leave you on that layer.
+  A look typed with only the cue selected goes on all of it, and the line says
+  so: *dimmer 50 on the whole cue*.
 - **Several cues at once.** Select them in the tree, or name them first:
   `cue 1.0.5 thru 1.0.8`. The words then act on every one of them, as the
   right-click menu does, in one undo step ([below](#several-cues-at-once)).
@@ -3057,6 +3063,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `cue 1.0.9 "Verse"` | Makes cue 1.0.9 with that name. On a cue there is, the quotes say it is a name: it is renamed |
 | `cue 1.0.2 fade 3` · `cue 1.0.2 Towers colour Blue` · `cue Verse skip` | Does what follows in that cue, and selects it. A cue's name never changes this way: `cue 1.0.2 Hero` puts `cue 1.0.2 rename Hero` in the line, to run with **Enter** |
 | `cue + "Verse"` | A new cue after the selected one, numbered as + Cue does (from a sub-cue: after its cue) |
+| `cue + after 1.0.4` · `cue + Verse before 1.0.4` | A new cue there, wherever you are, with a point number where no whole one is free. By a cue's name too: `cue + after Chorus`. A name with that in it goes in quotes: `cue + "after 1.0.4"` |
 | `sub "Hit"` · `sub + "Sweep" follow 0.5` · `sub "Strobe" subgo` | A **sub-cue** of the selected cue (after the selected sub-cue); Auto-follow after 0.5 s, or Sub GO |
 | `follow 1.5` · `subgo` | The selected sub-cue auto-follows after 1.5 s, or waits for Sub GO |
 | `subend loop` · `subend stop` | At the end of the cue's sub-cues, Sub GO goes to .1 again, or does nothing |
@@ -3097,7 +3104,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `cue 1.0.5 thru 1.0.8 Towers dimmer 50` · `cue 1.0.5 thru 1.0.8 fade 3` | Does what follows in each of those cues, and leaves the selection where it was ([Several cues at once](#several-cues-at-once)) |
 | `update Towers dimmer 50` · `update dimmer 50` | **Update Cue**: changes the value in the cue that set it, not in this one, and says which cue that was. The short one is for the layer selected |
 | `Steps effect Sinelon colour Red` | An effect, and its own colour. Any effect of the library works, before the show has used it: the show then has it too, and the answer says *new palette*. Where the show has its own effect of that name, it is the show's |
-| `Steps effect speed 2` · `Steps effect Sinelon speed 2 size 40` | An effect's settings, by the names on its rows, for this cue only (it becomes the cue's own). `default` puts one back. A rate can be typed as the time one cycle takes: `speed 2s` |
+| `Steps effect speed 2` · `Steps effect Sinelon speed 2 size 40` | An effect's settings, by the names on its rows, for this cue only (it becomes the cue's own). `default` puts one back. A rate can be typed as the time one cycle takes: `speed 2s`. `speed` is how fast any effect goes, also one whose row calls it *Cycles per second* or *Flicker rate*. A setting it hasn't: the line lists those it has |
 | `palette Sinelon speed 2 runs once` | The same on the effect's palette: every cue that plays it, and it says which. `runs loop`, `once` or a number |
 | `Towers gobo none` (or `off`) | None: off here |
 | `Towers gobo clear` | Clear: inherit again (`effect none` / `clear` covers every effect there) |
@@ -3175,7 +3182,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `vcpage` | **Make VC Page** for the hits where the selected hit lives, or its folder (else the production's own hits) |
 | `adopt "Old Busk"` | **Adopt as a Hit**: a scene becomes a hit |
 | `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)). A sub-cue, a hit or a cue's name does too: `wb 1.0.2.S1`, `wb Verse` |
-| `dup` · `dup 1.0.2-1.0.4` · `dup after 1.0.5` | As Duplicate (⌘D): every cue selected or the ones named, right after the last of them, or where you say |
+| `dup` · `dup 1.0.2-1.0.4` · `dup after 1.0.5` | As **Duplicate**: every cue selected or the ones named, right after the last of them, or where you say. Always the copy, without the question ⌘D asks in a tracking list |
 | `undo` · `redo` | Undo and Redo (one history with the palettes, [Undo](#undo)) |
 | `help` · `help spread` · `?` | The language, with examples (see below) |
 | `clear` (or `cls`) | Empties what the line shows, never the show |
@@ -3218,7 +3225,7 @@ there already.
 | `cd 1` | In a list: to its song 1. In a song, or a cue of it: to that song's cue 1, as `cue 1` does (no such cue: to song 1) |
 | `cd 1.0.2` · `cd 2 thru 4` | To that cue, or those |
 | `cd Verse` | To the cue of that name: this song's, else this list's, else any. A song or a list called that comes first; two cues of the name in one place, and it says both |
-| `cd Towers` · `cd H1` | In a cue: to its layer on the Towers, to its hit |
+| `cd Towers` · `cd H1` | In a cue: to its layer on the Towers, to its hit. A grey one, carried in from another cue: it says which, and stays |
 | `cd ..` · `cd ../..` · `..` | One up, from a cue to its song; two up |
 | `cd /` · `cd /Fall` | To the top; from the top down |
 | `cd` | To the production's main list |
@@ -3242,7 +3249,8 @@ songs of a set, the cues of a song, a cue's layers and what each plays),
 `ls Set 2` what is in there, and `pwd` says the whole path. After `cd `,
 `ls ` and `open `, **Tab** lists the places, one level at a time, then the
 cues and layers near; a click on a row puts it in. A name with a `/` in it
-works as it is: `cd AC/DC`.
+works as it is: `cd AC/DC`. Out of the cue list by a name alone, the answer is
+the whole path.
 
 **A cue's short number means this song's.** In Thriller, song 1:
 
@@ -3538,6 +3546,9 @@ You don't have to know which of the two you clicked last:
 - **← →** open and close a row in the tree while nothing is typed in the line.
   With something typed they move the cursor in it. From the line **←** folds the
   cue you are on and stops there; in the tree it goes on up to the song.
+- **Return in a field of the page** (a name, a time, a note) takes what you
+  typed and gives the keyboard back to the tree, in Operate too. So after
+  **+ Cue**, a name and Return, what you type next is a command.
 
 A few keys do belong to one or the other, because they mean something else in
 each: **Return** runs the line or renames the row, and **⌫** deletes a letter or

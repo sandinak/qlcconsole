@@ -197,7 +197,7 @@ CommandClicks::Ways CommandClicks::stripWays(const BoardTransport::StripItem &it
 bool CommandClicks::isActive() const
 {
     if (m_line.isNull() || m_line->isReadOnly() || m_doc->mode() != Doc::Design || m_line->text().trimmed().isEmpty()
-        || !(m_line->hasFocus() || m_leaving))
+        || !(m_line->hasFocus() || m_leaving) || (m_idle && m_idle()))
         return false;
     read();
     return m_reads;

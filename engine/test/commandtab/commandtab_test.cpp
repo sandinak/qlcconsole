@@ -554,6 +554,8 @@ void CommandTab_Test::cuesWhateverIsSelected_data()
     QTest::newRow("replace") << "replace Low with High " << "1 2" << "replace Low with High 1";
     QTest::newRow("delete") << "delete cue " << "1 2" << "delete cue 4";
     QTest::newRow("select") << "cue " << "1 2" << "cue 4";
+    QTest::newRow("a new one, where") << "cue + after " << "1 2" << "cue + after 4";
+    QTest::newRow("a new one, by a name, where") << "cue + Bridge before " << "1 2" << "cue + Bridge before 4";
 }
 
 /* The owner's: `copy cue ` and Tab gave "to", and no cue. With nothing

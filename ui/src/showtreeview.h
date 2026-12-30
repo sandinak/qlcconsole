@@ -1208,7 +1208,7 @@ public:
      *  after it plays the same and still follows later edits to it, where
      *  a copy sets every value again ("= tracked"). On a layer, its cue. The setting (Settings
      *  ▸ Show Tree) or "Don't ask again" answers for it. Anything else:
-     *  duplicateSelection(). */
+     *  duplicateSelection(). `dup` typed never asks: it is the copy. */
     bool duplicateOrAddCue();
     enum DuplicateChoice { DuplicateCancel, DuplicateAddCue, DuplicateCopy };
     /** QSettings key of the answer: "ask" (default), "cue" or "copy". */
@@ -1643,8 +1643,12 @@ private:
     quint32 currentListId() const;
     bool eventFilter(QObject *obj, QEvent *ev) override;
     /** Esc that nothing took: the docked Workbench backs out (to the page:
-     *  ↩ Show Tree), else the Look Editor under the page closes. */
+     *  ↩ Show Tree), else the Look Editor under the page closes. And Return
+     *  in a field of the page: back to the tree. */
     void keyPressEvent(QKeyEvent *ev) override;
+    /** @a w is a field of the page (a name, a time) with a value it can take:
+     *  Return there gives the keyboard back to the tree. */
+    bool isPageField(const QWidget *w) const;
     /** Esc's first job: the docked Workbench backs out a level, else the
      *  Look Editor closes. False: nothing to back out of. */
     bool backOutOneLevel();
@@ -2294,15 +2298,11 @@ private:
     /** Copies of @a cues after @a anchor (@a verb: paste, dup), asking for
      *  room first; empty: cancelled. @a said: how they went in, for the hint. */
     QList<quint32> pasteCuesAfter(const QString &verb, const QList<quint32> &cues, quint32 anchor, QString *said);
-    QString m_roomSaid;         //!< the cues that got new numbers, for `dup` typed
     /** The plan dialog of Convert to tracking and Tidy repeats: @a text,
      *  @a lines in a list (object name @a listName), Cancel and @a okText.
      *  True: accepted. */
     bool askPlan(const QString &title, const QString &text, const QStringList &lines, const QString &okText,
                  const QString &listName);
-    /** Whether ⌘D on cue @a cueId would set again what a + Cue after it
-     *  tracks (duplicateOrAddCue()). */
-    bool duplicateWouldRestate(quint32 cueId) const;
     FunctionOpener m_functionOpener;
     SheetRunner m_sheetRunner;
     ConverterRunner m_converterRunner;
@@ -2391,9 +2391,6 @@ private:
     bool runForCues(const QString &line, const QList<quint32> &cues);
     /** What a line came to, on the command line's message. */
     void showResult(const ShowTreeCommand::Result &result);
-    /** `dup` typed (@a line) where ⌘D asks: duplicateOrAddCue(), said on the
-     *  command line. */
-    bool runDuplicate(const QString &line);
     /** A line that failed (@a r): the spell-check's correction goes in the
      *  line, else the assistant is asked (*sent). True: handled. */
     bool oneLineFallback(const QString &line, const ShowTreeCommand::Context &ctx, ShowTreeCommand::Result *r,

@@ -821,6 +821,20 @@ private:
      *  a group's, a fixture's or a layer's. */
     bool readPut(const QString &verb, QString text, const ShowTree::CueList *list, const Context &ctx,
                  const std::function<bool(const QString &)> &isLights, Put *put, QString *why) const;
+    /** The cue @a by names, a number, a name or a path, that something goes
+     *  @a word (before, after) of. False: @a why, for the line @a typed
+     *  before that word. */
+    bool cueToGoBy(const QString &by, const QString &word, const QString &typed, const Context &ctx, quint32 *anchor,
+                   QString *why) const;
+    /** Where `cue + [<name>] before|after <cue> [<name>]` puts it. */
+    struct NewCueAt
+    {
+        quint32 anchor = 0xFFFFFFFF;        //!< invalid: the line doesn't say
+        QString word;                       //!< before, after
+    };
+    /** Takes the place out of @a rest, what follows `cue +` (@a verb): its
+     *  name and modes are left. Empty, or why it can't go there. */
+    QString takeNewCuePlace(QString *rest, const QString &verb, const Context &ctx, NewCueAt *to) const;
     /** `copy <several cues> to <a number that is free>` (@a text, from the
      *  verb on), into @a put. */
     bool readPutAt(const QString &text, const ShowTree::CueList *list, const Context &ctx, Put *put, QString *why) const;

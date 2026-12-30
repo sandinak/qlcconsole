@@ -111,6 +111,12 @@ public:
      *  run again (a y or n), only the end of looking through them. */
     void ran(const QString &line, bool keep = true);
     const QStringList &history() const { return m_history; }
+    /** The line in it didn't run: it stays there, all of it selected, so the
+     *  next one typed takes its place, from the list too. A key or a click that
+     *  moves the cursor in it goes on with it. */
+    void refused();
+    /** It stands there still, as it was refused: nothing is half typed. */
+    bool isRefused() const { return m_refused; }
     /** Keeps them on this computer from now on, under @a setting, and has the
      *  ones that are there: as a shell's, they outlive the app. */
     void keepHistory(const QString &setting);
@@ -128,6 +134,8 @@ signals:
     /** A key in the line moved the list, which hasn't the keyboard: a screen
      *  reader doesn't say so by itself. */
     void listMoved();
+    /** isRefused() changed. */
+    void refusedChanged();
 
 protected:
     bool eventFilter(QObject *obj, QEvent *ev) override;
@@ -141,6 +149,7 @@ private:
         bool inclusive = false;     //!< the character it lands on goes too
     };
 
+    void setRefused(bool refused);
     /** ⌃ and @a ev's key are the line's to have. */
     bool isControl(const QKeyEvent *ev) const;
     /** @a ev is undo (or redo) in an empty line with no typing to undo: the
@@ -200,6 +209,7 @@ private:
     QString m_put;                  //!< the line as it was put there
     QString m_draft;                //!< what was being typed before: ↓ past the last
     QString m_needle;               //!< what ⌃R looks for
+    bool m_refused = false;         //!< the line didn't run
 
     bool m_cutLast = false;         //!< the key before this one cut: the next adds to it
     bool m_own = false;             //!< the change to the line is this one's

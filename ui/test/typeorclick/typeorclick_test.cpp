@@ -1240,6 +1240,223 @@ void TypeOrClick_Test::leftInTheLineStaysInTheCue()
     QCOMPARE(tree->currentItem(), row->parent());
 }
 
+/* The next command went into the field: a cue called "Verse 1Towers colour Red". */
+void TypeOrClick_Test::returnInAFieldGivesTheKeyboardBack()
+{
+    QLineEdit *command = m_view->commandLine();
+    QTreeWidget *tree = m_view->tree();
+    m_view->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_view));
+    auto typed = [](const QString &text) {
+        QTest::keyClicks(QApplication::focusWidget(), text);
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Return);
+    };
+    // + Cue, its name, and on.
+    select({ "1.0.5" });
+    find<QAbstractButton>("stNewCue")->click();
+    const quint32 made = m_view->currentCueId();
+    QVERIFY(made != cue("1.0.5"));
+    QCOMPARE(QApplication::focusWidget(), find<QLineEdit>("stCueName"));
+    typed("Verse 1");
+    QCOMPARE(m_st->cue(made)->name, QString("Verse 1"));
+    QCOMPARE(QApplication::focusWidget(), tree);
+    typed("Towers colour Red");
+    QCOMPARE(m_st->cue(made)->name, QString("Verse 1"));
+    QCOMPARE(m_st->cue(made)->layers.count(), 1);
+
+    // Its times, and those of several cues on their page.
+    select({ "1.0.2" });
+    enter("stCueFadeIn", "3");
+    QCOMPARE(fadeIns({ "1.0.2" }), QString("3"));
+    QCOMPARE(QApplication::focusWidget(), tree);
+    typed("cue 1.0.4");
+    QCOMPARE(fadeIns({ "1.0.2" }), QString("3"));
+    QCOMPARE(m_view->currentCueId(), cue("1.0.4"));
+    select({ "1.0.1", "1.0.2" });
+    enter("stSeveralFadeIn", "1");
+    QCOMPARE(QApplication::focusWidget(), tree);
+    QCOMPARE(fadeIns({ "1.0.1", "1.0.2" }), QString("1 1"));
+    QCOMPARE(tree->selectedItems().count(), 2);
+
+    // A note: no part had it.
+    select({ "1.0.2" });
+    find<QWidget>("stCueNote")->setFocus();
+    typed("Slowly");
+    QCOMPARE(m_st->cue(cue("1.0.2"))->note, QString("Slowly"));
+    QCOMPARE(QApplication::focusWidget(), tree);
+
+    // Typed, dup leaves it in the line.
+    type("dup points");
+    QTest::keyClick(command, Qt::Key_Return);
+    QVERIFY(m_view->currentCueId() != cue("1.0.2"));
+    QCOMPARE(QApplication::focusWidget(), command);
+
+    // In Operate a cue's number was its fade.
+    m_doc->setMode(Doc::Operate);
+    m_st->allowOperateEdits();
+    select({ "1.0.4" });
+    enter("stCueFadeIn", "2");
+    QCOMPARE(QApplication::focusWidget(), tree);
+    QTest::keyClicks(tree, "4");
+    QCOMPARE(fadeIns({ "1.0.4" }), QString("2"));
+    m_doc->setMode(Doc::Design);
+}
+
+/* Every field of every page, not only the ones it was seen on. */
+void TypeOrClick_Test::returnInEveryField()
+{
+    QTreeWidget *tree = m_view->tree();
+    m_view->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_view));
+    QWidget *pages = find<QWidget>("stInspector");
+    const quint32 id = cue("1.0.2"), layer = m_st->cue(id)->layers.first().id;
+    const quint32 list = m_st->listOfCue(id)->id;
+    int fields = 0;
+    auto all = [&](const char *page) {
+        QStringList names;
+        for (QWidget *w : pages->findChildren<QWidget *>())
+            if ((qobject_cast<QAbstractSpinBox *>(w) || qobject_cast<QLineEdit *>(w)) && w->focusPolicy() != Qt::NoFocus
+                && w->focusProxy() == nullptr && w->isVisible() && w->isEnabled() && !w->objectName().isEmpty())
+                names << w->objectName();
+        for (const QString &name : std::as_const(names))
+        {
+            QWidget *w = pages->findChild<QWidget *>(name);
+            if (w == nullptr || !w->isVisible())
+                continue;
+            w->setFocus();
+            QVERIFY2(w->hasFocus(), qPrintable(name));
+            QTest::keyClick(w, Qt::Key_Return);
+            QVERIFY2(tree->hasFocus(), qPrintable(QString("%1: %2").arg(page, name)));
+            ++fields;
+        }
+    };
+    select({ "1.0.2" });
+    all("cue");
+    select({ "1.0.1", "1.0.2" });
+    all("cues");
+    QVERIFY(m_view->selectNode(layer, id));
+    all("layer");
+    QVERIFY(m_st->setNumbering(m_st->productions().first().id, ShowTree::Numbering::ShowPartIteration));
+    const QList<ShowTree::Section> songs = m_st->sections(list);
+    QVERIFY(!songs.isEmpty() && m_view->selectSong(list, ShowTree::sectionId(songs.first())));
+    all("song");
+    QVERIFY(m_view->selectNode(list));
+    all("list");
+    QVERIFY(m_view->selectNode(m_st->productions().first().id));
+    all("production");
+    QVERIFY(fields > 6);
+}
+
+/* fade, undo and help moved it up to the cue, and the next look went on all of it. */
+void TypeOrClick_Test::aLayerIsKept()
+{
+    const quint32 id = cue("1.0.2");
+    const quint32 layer = m_st->cue(id)->layers.first().id;
+    auto run = [this](const QString &line) {
+        type(line);
+        QTest::keyClick(m_view->commandLine(), Qt::Key_Return);
+    };
+    QVERIFY(m_view->selectNode(layer, id));
+    for (const char *line : { "fade 2", "help fade", "undo", "redo", "block", "skip" })
+    {
+        run(line);
+        QVERIFY2(m_view->currentId() == layer, line);
+        QCOMPARE(m_view->currentCueId(), id);
+    }
+    QCOMPARE(fadeIns({ "1.0.2" }), QString("2"));
+    run("dimmer 50");
+    QVERIFY(m_st->cue(id)->look(ShowTree::KeyDimmer) == nullptr);
+    QVERIFY(m_st->cue(id)->layer(layer)->look(ShowTree::KeyDimmer) != nullptr);
+    QVERIFY2(said().startsWith("✓ dimmer 50") && !said().contains("whole cue"), qPrintable(said()));
+    // Its cue by its number is its cue, and what is set there says so.
+    run("cue 1.0.2");
+    QCOMPARE(m_view->currentKind(), int(ShowTreeView::CueNode));
+    run("dimmer 25");
+    QVERIFY(m_st->cue(id)->look(ShowTree::KeyDimmer) != nullptr);
+    QVERIFY2(said().startsWith("✓ dimmer 25 on the whole cue"), qPrintable(said()));
+    // Gone, by an undo: the cue it was in.
+    run("Cyc colour Blue");
+    const quint32 cyc = m_view->currentId();
+    QVERIFY(m_st->cue(id)->layer(cyc) != nullptr);
+    run("undo");
+    QCOMPARE(m_view->currentId(), id);
+}
+
+/* It stood in the line: clicks were for it, and the next command went on its end. */
+void TypeOrClick_Test::aLineThatFailedIsNotInTheWay()
+{
+    QLineEdit *command = m_view->commandLine();
+    QTreeWidget *tree = m_view->tree();
+    CommandClicks *clicks = m_view->commandClicks();
+    m_view->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_view));
+    auto fails = [&](const QString &text) {
+        type(text);
+        QTest::keyClick(command, Qt::Key_Return);
+        QCOMPARE(line(), text);
+        QCOMPARE(command->selectedText(), text);
+        QVERIFY(!clicks->isActive());
+    };
+    select({ "1.0.2" });
+    // Typed over.
+    fails("Towers dimmer");
+    if (qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+    {
+        QTest::qWait(50);
+        QVERIFY(m_view->grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + "/command-line-refused.png"));
+    }
+    QTest::keyClicks(command, "fade 2");
+    QCOMPARE(line(), QString("fade 2"));
+    QTest::keyClick(command, Qt::Key_Return);
+    QCOMPARE(fadeIns({ "1.0.2" }), QString("2"));
+    // A click picks the cue, and a letter typed there begins a new line.
+    fails("Towers dimmer");
+    clickCue("1.0.4");
+    QCOMPARE(m_view->currentCueId(), cue("1.0.4"));
+    QVERIFY(tree->hasFocus());
+    QTest::keyClicks(tree, "f");
+    QVERIFY(command->hasFocus());
+    QTest::keyClicks(command, "ade 3");
+    QCOMPARE(line(), QString("fade 3"));
+    // What didn't run can be had back.
+    QTest::keyClick(command, Qt::Key_Up, Qt::ShiftModifier);
+    QCOMPARE(line(), QString("Towers dimmer"));
+    // Put right it is half typed again: a click goes in it.
+    fails("Towers colour");
+    QTest::keyClick(command, Qt::Key_End);
+    QVERIFY(clicks->isActive());
+    fails("Towers colour");
+    QTest::keyClick(command, Qt::Key_End);
+    QTest::keyClicks(command, " Red");
+    QTest::keyClick(command, Qt::Key_Return);
+    QCOMPARE(line(), QString());
+    // Offered in its place, it runs with Enter, and is as easily left.
+    type("Towers colur Red");
+    QTest::keyClick(command, Qt::Key_Return);
+    QCOMPARE(line(), QString("Towers colour Red"));
+    QVERIFY(!clicks->isActive());
+    clickCue("1.0.5");
+    QCOMPARE(m_view->currentCueId(), cue("1.0.5"));
+    QTest::keyClicks(tree, "u");
+    QCOMPARE(line(), QString("u"));
+}
+
+void TypeOrClick_Test::norIsItInBuild()
+{
+    ProgrammingManager build(nullptr, m_doc);
+    build.resize(1400, 900);
+    build.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&build));
+    QLineEdit *command = build.commandBar()->line();
+    command->setFocus();
+    QTest::keyClicks(command, "Towers dimmer");
+    QTest::keyClick(command, Qt::Key_Return);
+    QCOMPARE(command->selectedText(), QString("Towers dimmer"));
+    QVERIFY(!build.commandBar()->clicks()->isActive());
+    QTest::keyClicks(command, "u");
+    QCOMPARE(command->text(), QString("u"));
+}
+
 void TypeOrClick_Test::buildsListAndItsLineShareTheKeyboard()
 {
     for (const char *name : { "Wash", "Wash 2", "Wash 3" })

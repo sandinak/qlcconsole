@@ -434,7 +434,7 @@ void CommandPath_Test::aNameThatIsntThere_data()
     QTest::newRow("a layer's slip") << "/Fall/Set 1/Thriller/1.0.2" << "cd Towrs" << "is called “Towrs”" << "cd Towers";
     // In a cue, only what is in it.
     QTest::newRow("no cue in a cue") << "/Fall/Set 1" << "cd 1.0.2/1.0.1" << "is called “1.0.1”" << "";
-    QTest::newRow("a layer of another cue") << "/Fall/Set 1/Thriller/1.1.3" << "cd Towers" << "is called “Towers”" << "";
+    QTest::newRow("a layer of another cue") << "/Fall/Set 1/Thriller/1.1.3" << "cd Towers" << "Towers is tracked from 1.0.2." << "";
     QTest::newRow("no such song") << "/Fall/Set 1" << "cd 9" << "is called “9”" << "";
     QTest::newRow("ls too") << "/Fall" << "ls Set 9" << "is called “Set 9”" << "";
     QTest::newRow("pwd takes nothing") << "/Fall" << "pwd now" << "then nothing more" << "";
@@ -498,6 +498,41 @@ void CommandPath_Test::cdBackToWhereItWas()
     QVERIFY(m_st->removeCueList(m_set2));
     QVERIFY(!go("cd -").ok);
     QCOMPARE(here(), QString("/Spring"));
+}
+
+/* cd Towers, in a cue that only tracks Towers, went to a list of that name in
+   another production; the prompt read the same, and the next cue was made there. */
+void CommandPath_Test::aTrackedLayerIsNoOtherList()
+{
+    const quint32 autumn = m_st->addProduction("Autumn", Numbering::ShowPartIteration);
+    const quint32 list = m_st->addCueList(autumn, "Towers", ListMode::Tracking);
+    m_st->addCueNumbered(list, "1.0.1", QString());
+    layerOn("1.0.2", "Towers");
+    at("/Fall/Set 1/Thriller/1.1.3");
+    for (const char *line : { "cd Towers", "cd towers", "open Towers", "ls Towers", "cd \"Towers\"" })
+    {
+        const Cmd::Result r = go(line);
+        QVERIFY2(!r.ok, line);
+        QCOMPARE(r.message, QString("Towers is tracked from 1.0.2. To go there: cd 1.0.2/Towers."));
+        QCOMPARE(here(), QString("/Fall/Set 1/Thriller/1.1.3"));
+        QCOMPARE(int(m_cmd->classifyFailure(line, m_ctx, r.unparsed).kind), int(Cmd::Failure::Typo));
+    }
+    QVERIFY(go("cd 1.0.2/Towers").ok);
+    QCOMPARE(here(), QString("/Fall/Set 1/Thriller/1.0.2/Towers"));
+    // Its own there, the row it is in; and one it has not: the list, whole.
+    layerOn("1.1.3", "Towers");
+    at("/Fall/Set 1/Thriller/1.1.3");
+    QVERIFY(go("cd Towers").ok);
+    QCOMPARE(here(), QString("/Fall/Set 1/Thriller/1.1.3/Towers"));
+    at("/Fall/Set 1/Thriller/1.0.1");
+    Cmd::Result r = go("cd Towers");
+    QVERIFY(r.ok);
+    QVERIFY2(r.message.startsWith("/Autumn/Towers: "), qPrintable(r.message));
+    // The next list of its own production, by its name: whole as well.
+    r = go("cd /Fall/Set 1");
+    QVERIFY2(r.message.startsWith("Set 1: "), qPrintable(r.message));
+    r = go("cd Set 2");
+    QVERIFY2(r.message.startsWith("/Fall/Set 2: "), qPrintable(r.message));
 }
 
 void CommandPath_Test::lsListsAndSelectsNothing()
@@ -706,6 +741,97 @@ void CommandPath_Test::newCuesGoInTheSong()
     r = go("renumber 1.1.3 to 7");
     QVERIFY2(r.ok, qPrintable(r.message));
     QVERIFY(cueOf("1.1.7") != invalidId() && cueOf("1.1.3") == invalidId());
+}
+
+/* cue + after 1.0.2 made a cue called "after 1.0.2" after the one selected. */
+void CommandPath_Test::aNewCueGoesWhereItSays_data()
+{
+    QTest::addColumn<QString>("from");
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("number");
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<QString>("says");
+    QTest::newRow("after") << "1.0.1" << "cue + after 1.2.5" << "1.2.6" << "" << "New cue 1.2.6, after 1.2.5 Preshow";
+    QTest::newRow("no number free") << "1.2.5" << "cue + after 1.0.1" << "1.0.1.5" << "" << "New cue 1.0.1.5, after 1.0.1";
+    QTest::newRow("before") << "2.0.1" << "cue + before 1.0.2" << "1.0.1.5" << "" << "New cue 1.0.1.5, before 1.0.2 Verse";
+    QTest::newRow("before, a number is free") << "1.0.1" << "cue + before 2.0.7" << "2.0.2" << "" << "before 2.0.7 Chorus";
+    QTest::newRow("before a song's first: in that song") << "1.0.1" << "cue + before 2.0.1" << "2.0.0" << "" << "before 2.0.1 Big Finish";
+    QTest::newRow("a name before it") << "1.0.1" << "cue + Bridge after 1.2.5" << "1.2.6" << "Bridge" << "New cue 1.2.6 Bridge, after 1.2.5";
+    QTest::newRow("in quotes") << "1.0.1" << "cue + \"Bridge\" after 1.2.5 block" << "1.2.6" << "Bridge" << "";
+    QTest::newRow("a name behind it") << "1.0.1" << "cue + after 1.2.5 \"Bridge\" cueonly" << "1.2.6" << "Bridge" << "";
+    QTest::newRow("cue, and in capitals") << "1.0.1" << "CUE + AFTER CUE 1.2.5" << "1.2.6" << "" << "";
+    QTest::newRow("by a name") << "1.0.1" << "cue + Bridge before Verse" << "1.0.1.5" << "Bridge" << "before 1.0.2 Verse";
+    QTest::newRow("the song's short number") << "1.0.1" << "cue + after 2.5" << "1.2.6" << "" << "after 1.2.5";
+    QTest::newRow("from another list") << "/Fall/Set 2/Encore/1.0.1" << "cue + after /Fall/Set 1/Thriller/1.2.5" << "1.2.6" << "" << "";
+    // Its own name, with the word in it.
+    QTest::newRow("a name") << "1.2.5" << "cue + After Party" << "1.2.6" << "After Party" << "New cue 1.2.6 After Party";
+    QTest::newRow("a name, in quotes") << "1.2.5" << "cue + \"after 1.0.1\"" << "1.2.6" << "after 1.0.1" << "";
+    QTest::newRow("a name in quotes, with a place") << "1.0.1" << "cue + \"The day before\" after 1.2.5" << "1.2.6" << "The day before" << "";
+}
+
+void CommandPath_Test::aNewCueGoesWhereItSays()
+{
+    QFETCH(QString, from);
+    QFETCH(QString, line);
+    QFETCH(QString, number);
+    QFETCH(QString, name);
+    QFETCH(QString, says);
+    nameCues();
+    QVERIFY(go("cd " + (from.startsWith('/') ? from : "/Fall/Set 1/" + from)).ok);
+    const QStringList before = numbers();
+    const Cmd::Result r = go(line);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY2(r.message.contains(says), qPrintable(r.message));
+    // One more, there, and no other cue has another number.
+    QStringList now = numbers();
+    QCOMPARE(now.count(), before.count() + 1);
+    QVERIFY2(now.removeOne(number), qPrintable(numbers().join(' ')));
+    QCOMPARE(now, before);
+    QCOMPARE(m_ctx.cue, cueOf(number));
+    QCOMPARE(m_st->cue(m_ctx.cue)->name, name);
+    if (line.endsWith("block"))
+        QCOMPARE(int(m_st->cue(m_ctx.cue)->mode), int(CueMode::Block));
+    if (line.endsWith("cueonly"))
+        QCOMPARE(int(m_st->cue(m_ctx.cue)->mode), int(CueMode::CueOnly));
+    m_st->undoShared();
+    QCOMPARE(numbers(), before);
+}
+
+void CommandPath_Test::aNewCueSaysWhyNot_data()
+{
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("says");
+    QTest::newRow("no such cue") << "cue + after 1.0.9"
+        << "There is no cue 1.0.9 to put it after. If that is its name, use quotes: cue + \"after 1.0.9\".";
+    QTest::newRow("no such cue, a name") << "cue + Look before 7.0.1" << "cue + \"Look before 7.0.1\"";
+    QTest::newRow("no such name") << "cue + \"Bridge\" after Nobody" << "No cue is called “Nobody”.";
+    QTest::newRow("which") << "cue + after" << "After which cue? As cue + after 1.0.5.";
+    QTest::newRow("several") << "cue + after 1.0.1 thru 1.1.3" << "One cue to put it after: 1.0.1 thru 1.1.3 is 3.";
+    QTest::newRow("a song") << "cue + after AC/DC" << "is no cue: name the one to put it after";
+    QTest::newRow("two of a name") << "cue + before Chorus" << "type 1.1.3 or 2.0.7";
+    QTest::newRow("a hit") << "cue + after 1.0.1.H1" << "is a hit, and a cue goes after a cue.";
+    QTest::newRow("a sub-cue") << "cue + after 1.0.1.S1" << "is a sub-cue";
+    QTest::newRow("two names") << "cue + Bridge after 1.0.1 Verse" << "don't know “Verse”";
+    // A number is a place: neither made nor renamed "after 1.0.1".
+    QTest::newRow("a new number") << "cue 1.0.7 after 1.0.1" << "cue 1.0.7, or cue + after 1.0.1.";
+    QTest::newRow("a cue there is") << "cue 1.1.3 after 1.0.1" << "move 1.1.3 after 1.0.1.";
+}
+
+void CommandPath_Test::aNewCueSaysWhyNot()
+{
+    QFETCH(QString, line);
+    QFETCH(QString, says);
+    nameCues();
+    at("/Fall/Set 1/Thriller/1.0.1");
+    QVERIFY(go("sub \"Push\"").ok);
+    QVERIFY(m_st->addHit(HitScope::Cue, cueOf("1.0.1"), "Clap") != invalidId());
+    QVERIFY(go("cd /Fall/Set 1/Preshow/0.0.1").ok);
+    const QString before = tree();
+    const Cmd::Result r = go(line);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains(says), qPrintable(r.message));
+    QVERIFY(r.needsQuotes);                         // said whole: no "Did you mean"
+    QCOMPARE(tree(), before);
 }
 
 void CommandPath_Test::aRangeInASong()
@@ -1560,6 +1686,8 @@ void CommandPath_Test::whatIsWrongIsSaid_data()
     QTest::newRow("a level, in percent") << "Towers dimmer 101%" << "A level is 0 to 100, not 101%." << "";
     QTest::newRow("no word") << "zzyzx" << "Don't know “zzyzx”. Type help for every word." << "";
     QTest::newRow("nearly a word") << "skipp" << "Don't know “skipp”. Did you mean “skip”? (help skip) Type help for every word." << "skip";
+    QTest::newRow("off") << "Towers off" << "" << "Towers out";
+    QTest::newRow("a palette alone") << "Towers blue" << "" << "Towers colour Blue";
     QTest::newRow("dim stays dim") << "Towers dim 50 col blu" << "" << "Towers dim 50 colour Blue";
     QTest::newRow("palette, and more") << "palette Blue delete now" << "palette <name> delete [anyway] -- then nothing more" << "";
 }

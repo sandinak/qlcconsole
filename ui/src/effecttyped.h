@@ -35,7 +35,8 @@ class Doc;
 /**
  * An effect's settings on the Show Tree's command line, by the names its rows
  * under a layer show (EffectRows): `Steps effect speed 2` for this cue,
- * `palette Sinelon speed 2 runs once` wherever it plays. The same change as
+ * `palette Sinelon speed 2 runs once` wherever it plays. `speed` is how fast
+ * it goes on every effect, whatever its row calls that. The same change as
  * on the row, with its words, limits and undo step.
  */
 class EffectTyped

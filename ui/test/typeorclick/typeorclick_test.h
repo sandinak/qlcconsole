@@ -82,6 +82,11 @@ private slots:
     void anUndoGoesBackToTheCueBefore();
     void theTreeAndTheLineShareTheKeyboard();
     void leftInTheLineStaysInTheCue();
+    void returnInAFieldGivesTheKeyboardBack();
+    void returnInEveryField();
+    void aLayerIsKept();
+    void aLineThatFailedIsNotInTheWay();
+    void norIsItInBuild();
     void buildsListAndItsLineShareTheKeyboard();
     void clearEmptiesWhatTheLineShows();
     void viAndWhatEscIsForOnTheScreen();

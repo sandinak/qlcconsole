@@ -194,6 +194,7 @@ CommandKeys::CommandKeys(QLineEdit *line, CommandCompleter *completer, QObject *
     m_block->hide();
 
     connect(line, &QLineEdit::textChanged, this, [this]() {
+        setRefused(false);
         // Put there by something else (a click in the tree, a paste, the line
         // ran): what comes next is typed.
         if (m_normal && !m_own)
@@ -203,6 +204,12 @@ CommandKeys::CommandKeys(QLineEdit *line, CommandCompleter *completer, QObject *
             showMode();
         }
         placeBlock();
+    });
+    // Not all of it any more, by a key or the mouse in it: it is being put
+    // right. (Left, it is all unselected.)
+    connect(line, &QLineEdit::selectionChanged, this, [this]() {
+        if (m_refused && m_line->hasFocus() && m_line->selectedText() != m_line->text())
+            setRefused(false);
     });
     connect(line, &QLineEdit::cursorPositionChanged, this, [this]() {
         if (m_normal && !m_own)
@@ -291,6 +298,14 @@ bool CommandKeys::eventFilter(QObject *obj, QEvent *ev)
                 [[fallthrough]];
             }
             case QEvent::FocusIn:
+                if (m_refused && ev->type() == QEvent::FocusIn)
+                {
+                    if (static_cast<QFocusEvent *>(ev)->reason() == Qt::MouseFocusReason)
+                        setRefused(false);
+                    else
+                        m_line->selectAll();
+                }
+                [[fallthrough]];
             case QEvent::Paint:         // it has scrolled by then
             case QEvent::Resize:
                 if (m_normal || (m_block != nullptr && m_block->isVisible()))
@@ -478,7 +493,7 @@ bool CommandKeys::types(QKeyEvent *ev) const
     if (held != Qt::NoModifier && (held != Qt::ControlModifier || !(mods & Qt::AltModifier)))
         return false;
     // No line begins with a space.
-    return !typed.at(0).isSpace() || !m_line->text().isEmpty();
+    return !typed.at(0).isSpace() || !(m_line->text().isEmpty() || m_refused);
 }
 
 bool CommandKeys::listKey(QKeyEvent *ev)
@@ -489,8 +504,9 @@ bool CommandKeys::listKey(QKeyEvent *ev)
     const bool earlier = mods == Qt::AltModifier && (ev->key() == Qt::Key_Up || ev->key() == Qt::Key_Down);
     if (!earlier && !types(ev))
         return false;
-    // On from where it was, not over what was marked in it.
-    if (m_line->hasSelectedText())
+    // On from where it was, not over what was marked in it; over one that
+    // didn't run.
+    if (m_line->hasSelectedText() && !m_refused)
         m_line->end(false);
     focusLine(m_line);
     handOn(ev, m_line);
@@ -668,6 +684,22 @@ void CommandKeys::ran(const QString &line, bool keep)
     m_needle.clear();
 }
 
+void CommandKeys::refused()
+{
+    if (m_line.isNull() || m_line->text().isEmpty())
+        return;
+    m_line->selectAll();
+    setRefused(true);
+}
+
+void CommandKeys::setRefused(bool refused)
+{
+    if (refused == m_refused)
+        return;
+    m_refused = refused;
+    emit refusedChanged();
+}
+
 bool CommandKeys::recall(int by)
 {
     if (m_history.isEmpty())
@@ -680,7 +712,11 @@ bool CommandKeys::recall(int by)
     m_needle.clear();
     const int count = int(m_history.count());
     if (by < 0)
-        m_at = m_at < 0 ? count - 1 : qMax(0, m_at - 1);
+    {
+        // One that didn't run is in the line already.
+        const bool last = m_at < 0 && count > 1 && m_history.last() == now;
+        m_at = m_at < 0 ? count - (last ? 2 : 1) : qMax(0, m_at - 1);
+    }
     else if (m_at < 0)
         return true;
     else

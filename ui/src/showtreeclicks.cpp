@@ -29,6 +29,7 @@
 #include "showtreecontroller.h"
 #include "showtreecommand.h"
 #include "commandclicks.h"
+#include "commandkeys.h"
 #include "commandterminal.h"
 #include "showtreeview.h"
 #include "stagetarget.h"
@@ -41,6 +42,8 @@ using Cmd = ShowTreeCommand;
 void ShowTreeView::setupCommandClicks()
 {
     m_clicks = new CommandClicks(m_doc, m_command, m_commander, [this]() { return commandContext(); }, this);
+    m_clicks->setIdle([this]() { return m_keys->isRefused(); });
+    connect(m_keys, &CommandKeys::refusedChanged, m_clicks, &CommandClicks::refresh);
 
     m_clicks->watch(m_tree, [this](const QTreeWidgetItem *item) {
         const quint32 id = item->data(0, IdRole).toUInt(), cueId = item->data(0, CueRole).toUInt();

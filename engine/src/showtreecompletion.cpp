@@ -585,6 +585,16 @@ bool ShowTreeCommand::read(const QString &head, const Context &context, Reading 
     out->reads = form(w).read(head, fits, looksAt, &next);
     if (!out->reads)
         return false;
+    // cue + after …: a cue there is, though the new one may be called "after".
+    static const QRegularExpression newCueAt(QStringLiteral("^cue\\s*\\+(?:.*\\s)?(?:before|after)(\\s.*)?$"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    if (const QRegularExpressionMatch m = newCueAt.match(head.trimmed()); m.hasMatch())
+    {
+        if (m.captured(1).isEmpty() && next.places.contains(QStringLiteral("cue")))
+            next.words.clear();
+        next.words.removeAll(QStringLiteral("before"));
+        next.words.removeAll(QStringLiteral("after"));
+    }
     out->places = next.places;
     out->forms = next.forms;
     out->words = QSet<QString>(next.words.begin(), next.words.end());
