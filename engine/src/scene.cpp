@@ -1573,6 +1573,9 @@ void Scene::handleFadersEnd(MasterTimer *timer)
     // channels release over their own time while the rest use the scene fade-out.
     // Lets a look "pulse" (e.g. snap in, release slow).
     QHash<quint32, uint> channelFadeOut;
+    // One of them on a channel, not only on a look: a Dimmer look's own fade
+    // drives nothing on lights with no dimmer channel (they stayed lit for
+    // good, a fader told to fade out over no time and nothing else).
     bool anyPositiveOverride = false;
     const QHash<quint32, PaletteFade> paletteFadeMap = paletteFades();
     for (QHash<quint32, PaletteFade>::const_iterator pit = paletteFadeMap.constBegin();
@@ -1589,16 +1592,17 @@ void Scene::handleFadersEnd(MasterTimer *timer)
         uint t = uint(outMs);
         if (tempoType() == Beats)
             t = beatsToTime(t, timer->beatTimeDuration());
-        if (t > 0)
-            anyPositiveOverride = true;
-
         const int cOff = QLCPalette::colorSetOffset(doc(), palettes(), pit.key());
         QList<SceneValue> vals = palette->valuesFromFixtureGroups(doc(), fixtureGroups(), this, cOff);
         vals += palette->valuesFromFixtures(doc(), fixtures(), this, cOff);
         const QList<quint32> out = excludedFixtures(pit.key());
         foreach (const SceneValue &scv, vals)
-            if (!out.contains(scv.fxi))
-                channelFadeOut.insert(GenericFader::channelHash(scv.fxi, scv.channel), t);
+        {
+            if (out.contains(scv.fxi))
+                continue;
+            channelFadeOut.insert(GenericFader::channelHash(scv.fxi, scv.channel), t);
+            anyPositiveOverride = anyPositiveOverride || t > 0;
+        }
     }
 
     /* If no fade out is needed at all, dismiss all the requested faders.
