@@ -267,6 +267,8 @@ public:
         /** The question isn't yes or no: what it takes, each by its words or
          *  its number from 1 (`n` leaves it). */
         QStringList choices;
+        /** `try`: the cue in context is to be seen, so on stage if it may. */
+        bool tried = false;
         /** The line only answered the question before it (y, n): not a line
          *  to recall. */
         bool answer = false;
@@ -295,6 +297,9 @@ public:
     bool isAsking() const { return !m_asked.line.isEmpty(); }
     /** How many answers it takes by number, from 1; 0: y or n. */
     int choices() const { return int(m_asked.choices.count()); }
+    /** What is tried, as it was typed: "Towers colour Blue, Steps dimmer 20";
+     *  empty: nothing. */
+    QString triedText() const { return hasTried() ? m_tried.lines.join(QStringLiteral(", ")) : QString(); }
     /** The question goes: the line it was about is not run. */
     void dropQuestion() { m_asked = Asked(); }
     void setShowControlListens(const std::function<bool()> &listens) { m_showControlListens = listens; }
@@ -1060,6 +1065,14 @@ private:
     /** "+10", "-10": a change of level. */
     static bool isLevelStep(const QString &word);
 
+    // try, keep: showtreecommandtry.cpp
+    /** `try <line>`, `try off`, `keep`. False: @a line is none of them. */
+    bool runTry(const QString &line, const Context &context, Result *res);
+    /** What is said of @a line, one that try takes; else why it doesn't. */
+    QString whyNotTried(const QString &line, const Context &context) const;
+    /** The line in `try <line>`; empty: it is no such line, or none yet. */
+    QString triedLine(const QString &head) const;
+
     // Sure? (showtreecommandsure.cpp)
     /** @a res asks @a question: true, and nothing is to be done. False: there
      *  is none, `y` answered it, or @a anyway was typed. */
@@ -1182,6 +1195,16 @@ private:
     /** Which of several groups of the same lights it is, till the app quits:
      *  their lights, and the one that was picked. */
     QHash<QString, quint32> m_groupMeant;
+    bool m_sure = false;        //!< asked already, or nothing is recorded: askFirst() doesn't
+    /** The lines tried, and where each was typed: `keep` runs them. */
+    struct Tried
+    {
+        QStringList lines;
+        QList<Context> at;
+        quint64 stamp = 0;      //!< ShowTreeController::tryStamp() of them
+    };
+    Tried m_tried;
+    bool hasTried() const { return m_st->isTrying() && m_tried.stamp == m_st->tryStamp(); }
     /** Where the last `cd` or `song` left from: `cd -` goes back there. */
     Dir m_dirBefore;
     bool m_hasDirBefore = false;

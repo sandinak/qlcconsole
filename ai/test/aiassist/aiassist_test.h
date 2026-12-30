@@ -85,6 +85,7 @@ private slots:
     // P2: changes, proposed, confirmed, one undo step
     void proposalShowsAppliesAndUndoesInOneStep();
     void thisCueAndItsWashes();
+    void thesePickedLights();
     void anAnswerGoesWhenYouMoveOn();
     void oneLineFallbackSendsTheParserError();
     void oneLineFallbackProposesACorrectedCommand();
