@@ -47,7 +47,7 @@ class QWidget;
  * whenever its own condition changes. Anything that wants to show overall
  * readiness (today: App's footer) asks for the worst currently-registered
  * entry (worst()) and renders whatever it says, generically -- it does not
- * need to know "output.dangling" or any other key exists, so a future
+ * need to know "output.offnetwork" or any other key exists, so a future
  * source needs no footer changes at all, only a setStatus()/clearStatus()
  * call of its own.
  */

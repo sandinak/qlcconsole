@@ -3367,7 +3367,7 @@ void ShowReview_Test::aFooterEntryIsAnsweredByItsFindings()
     // Something else listed with them, nothing listed, or an entry of the show as it runs.
     QVERIFY(!sr->footerAccepted(key, QStringList(items) << "Wash — 2 fixture(s)", QVariantList(data) << "Wash"));
     QVERIFY(!sr->footerAccepted(key, QStringList(), QVariantList()));
-    QVERIFY(!sr->footerAccepted("output.dangling", items, data));
+    QVERIFY(!sr->footerAccepted("output.offnetwork", items, data));
     QVERIFY(!sr->footerAccepted("fixtures.unpatched", items, data));
 
     // A third Spot: what was answered is not what it is now.
@@ -3412,7 +3412,7 @@ void ShowReview_Test::footerFoldsUnderCatalogIds()
     QCOMPARE(ShowReview::footerCheckId("universes.nooutput"), QStringLiteral("PAT-06"));
     QCOMPARE(ShowReview::footerCheckId("effects.failed"), QStringLiteral("FX-07"));
     // Runtime: the footer's only.
-    QVERIFY(ShowReview::footerCheckId("output.dangling").isEmpty());
+    QVERIFY(ShowReview::footerCheckId("output.offnetwork").isEmpty());
     QVERIFY(ShowReview::footerCheckId("input.devices").isEmpty());
     QVERIFY(ShowReview::footerCheckId("simpledesk.held").isEmpty());
     // Every id a footer entry maps to that is built is in the catalog once.
