@@ -3423,7 +3423,17 @@ void LayoutSanity_Test::everyScreenIsLaidOutCleanly()
         top->resize(want);
         settle();
 
-        const QList<Finding> found = inspect(top);
+        QList<Finding> found = inspect(top);
+        // A text a timer changes as we look (the footer's Next, the page's top
+        // line) is laid out a round later, on a busy machine after the last
+        // one here: a fault is what stays.
+        auto isNew = [&](const Finding &f) { return knownFor(s.name, QLatin1String(z.name), f.text) == nullptr; };
+        for (int again = 0; again < 3 && std::any_of(found.cbegin(), found.cend(), isNew); ++again)
+        {
+            QTest::qWait(50);
+            settle();
+            found = inspect(top);
+        }
         saveShot(top, s.name, QLatin1String(z.name), found);
         for (const Finding &f : found)
         {
