@@ -2127,9 +2127,9 @@ is one undo step. A list copied beside its original doesn't follow timecode
 (its cues keep their times): both would go at each time. Tick **Follow
 timecode** on the one that should. A copied list that uses a reusable layer or cue keeps
 using the *same* one: the reusable is shared, not copied, so editing it
-still changes every use. The hits at a list's cues are copied with it. The
-hits of the list itself, and the production's, are copied with the production
-only (*not its hit*).
+still changes every use. The hits at a song's or a list's cues are copied
+with it. A hit of the song or the list itself, and the production's, are
+copied with the production only (*not its hit*).
 
 **Copy, cut and paste.** In the tree, **⌘C** copies the selected cues
 (several: ⌘-click them), **⌘V** pastes them right after the selected cue, in
