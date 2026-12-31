@@ -19,6 +19,8 @@ A fix release: update before your next show.
 - **Virtual Console:** a Flash you hold always goes off when you let go,
   whatever else you press meanwhile, and the keys you gave its buttons work
   after a click in one of its lists.
+- **New Collection, New EFX and the rest no longer crash** in the Functions
+  tab when the heading of another kind of function is selected.
 - **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
   the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
   Solo and the previews never move a curtain, kabuki or relay. The Run tab
