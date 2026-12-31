@@ -39,6 +39,7 @@ Shows open as they did in 0.6.1, with nothing to convert.
 
 ### Fixed
 
+- **Simple Desk: a channel let go of on any universe but the first goes back to its light's default** (found by the crash hunt, 2026-12-31; in 0.6.1 too); it went to 0. And letting go of one on a universe that was deleted no longer crashes the app. `SimpleDeskEngine_Test::aUniverseDeletedUnderHeldLevels`, `GenericDMXSource_Test::aUniverseDeletedUnderASource`.
 - **The RGB Matrix editor no longer crashes the app when "None" is picked as the fixture group** (found by the crash hunt, 2026-12-31; in 0.6.1 too). `Crashes_Test::aMatrixWithItsGroupTakenAway`.
 - **Return or Space after Locate no longer resets the light** (found by the crash hunt, 2026-12-31; in 0.6.1 too): Locate in Fixture Properties greys itself while it flashes the light, and the keyboard went on to the next button. On a light with a Reset and no Identify, as most moving lights, that is Reset. It goes to the window now, as after Identify. `Monitor_Test::returnAfterLocateNeverResetsTheLight`.
 - **Return or Space after Identify no longer resets the light** (found walking the 0.6.2 build, 2026-12-31; in 0.6.1 too): Identify greys itself as it is clicked, and the keyboard went on to the next button, Reset. It now goes to the window: Space does nothing, Return is OK (Close in the small window of a light not on the plot yet). `Monitor_Test::returnAfterIdentifyNeverResetsTheLight`.

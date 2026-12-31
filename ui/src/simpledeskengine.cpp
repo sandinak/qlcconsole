@@ -379,6 +379,16 @@ void SimpleDeskEngine::writeDMX(MasterTimer *timer, QList<Universe *> ua)
 {
     QMutexLocker locker(&m_mutex);
 
+    if (int(ua.count()) != m_universeCount)
+    {
+        // The fader of a universe deleted went with it: one brought back
+        // gets its own, and the levels still held.
+        while (!m_fadersMap.isEmpty() && m_fadersMap.lastKey() >= quint32(ua.count()))
+            m_fadersMap.remove(m_fadersMap.lastKey());
+        m_universeCount = int(ua.count());
+        setChanged(true);
+    }
+
     if (m_commandQueue.isEmpty() == false)
     {
         for (int i = 0; i < m_commandQueue.count(); i++)
@@ -429,17 +439,15 @@ void SimpleDeskEngine::writeDMX(MasterTimer *timer, QList<Universe *> ua)
                 quint32 channel = command.second;
                 quint32 universe = channel >> 9;
                 QSharedPointer<GenericFader> fader = m_fadersMap.value(universe, QSharedPointer<GenericFader>());
-                if (!fader.isNull())
+                if (!fader.isNull())        // so the universe is there
                 {
                     FadeChannel fc(m_doc, Fixture::invalidId(), channel);
                     Fixture *fixture = m_doc->fixture(fc.fixture());
                     quint32 chIndex = fc.channel();
                     fader->remove(&fc);
 
-                    if (fixture != NULL && fixture->crossUniverse() && channel > 511)
-                        channel -= 512;
-
-                    ua[universe]->reset(channel & 0x01FF, 1);
+                    channel &= 0x01FF;      // on its universe
+                    ua[universe]->reset(int(channel), 1);
 
                     if (fixture != NULL)
                     {

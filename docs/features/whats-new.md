@@ -37,6 +37,8 @@ A fix release: update before your next show.
   out, no longer crashes the app.
 - **The RGB Matrix editor** no longer crashes when None is picked as the
   fixture group.
+- **Simple Desk:** a channel you let go of goes back to its light's default
+  on every universe. Past the first it went to 0.
 - **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
   the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
   Solo and the previews never move a curtain, kabuki or relay. The Run tab
