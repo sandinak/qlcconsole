@@ -35,6 +35,7 @@
 #define private public
 #define protected public
 #include "app.h"
+#include "audiosettingspanel.h"
 #include "functionmanager.h"
 #include "functionstreewidget.h"
 #include "monitor.h"
@@ -54,15 +55,16 @@
 namespace
 {
 /** A whole show with one light, as the web page sends it */
-QString anotherShow()
+QString anotherShow(const QString &beat = QString())
 {
     return QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE Workspace>\n"
                           "<Workspace xmlns=\"http://www.qlcplus.org/Workspace\" CurrentWindow=\"FixtureManager\">\n"
                           "<Creator><Name>Q Light Controller Plus</Name><Version>4.14.4</Version></Creator>\n"
-                          "<Engine><InputOutputMap><Universe Name=\"Universe 1\" ID=\"0\"/></InputOutputMap>"
+                          "<Engine><InputOutputMap><Universe Name=\"Universe 1\" ID=\"0\"/>%1</InputOutputMap>"
                           "<Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>Generic</Mode>"
                           "<ID>7</ID><Name>From the web</Name><Universe>0</Universe><Address>40</Address>"
-                          "<Channels>1</Channels></Fixture></Engine>\n</Workspace>\n");
+                          "<Channels>1</Channels></Fixture></Engine>\n</Workspace>\n")
+        .arg(beat.isEmpty() ? QString() : QStringLiteral("<BeatGenerator BeatType=\"%1\" BPM=\"0\"/>").arg(beat));
 }
 }
 
@@ -200,6 +202,33 @@ void Crashes_Test::anotherShowWhileALightFlashes()
     QCOMPARE(doc->inputOutputMap()->universes().first()->faders().size(), 1);
     QTRY_VERIFY_WITH_TIMEOUT(studio->m_locateSessions.isEmpty(), 10000);
     QCOMPARE(doc->inputOutputMap()->universes().first()->faders().size(), 0);
+}
+
+void Crashes_Test::anotherShowWhileTheBeatIsFromTheAudioInput()
+{
+    Doc *doc = m_app->doc();
+    InputOutputMap *map = doc->inputOutputMap();
+    map->setBeatGeneratorType(InputOutputMap::Audio);
+    QVERIFY(!doc->existingAudioInputCapture().isNull());
+    // One that takes its beat there too: it listens, as the first did.
+    m_app->slotLoadDocFromMemory(anotherShow(QStringLiteral("Audio")));
+    QCOMPARE(map->beatGeneratorType(), InputOutputMap::Audio);
+    QVERIFY(!doc->existingAudioInputCapture().isNull());
+    // Another audio input chosen in Settings: it goes on with that one.
+    AudioSettingsPanel settings(doc);
+    settings.changed();
+    QCOMPARE(map->beatGeneratorType(), InputOutputMap::Audio);
+    QVERIFY(!doc->existingAudioInputCapture().isNull());
+    QVERIFY(map->audioInputBlockMs() > 0);
+    // One with its own beat, and one that says nothing of it.
+    m_app->slotLoadDocFromMemory(anotherShow(QStringLiteral("Internal")));
+    QCOMPARE(map->beatGeneratorType(), InputOutputMap::Internal);
+    map->setBeatGeneratorType(InputOutputMap::Audio);
+    m_app->slotLoadDocFromMemory(anotherShow());
+    QCOMPARE(map->beatGeneratorType(), InputOutputMap::Disabled);
+    QVERIFY(doc->existingAudioInputCapture().isNull());
+    // And the app is shut with it on (cleanup()).
+    map->setBeatGeneratorType(InputOutputMap::Audio);
 }
 
 void Crashes_Test::aNewFunctionWithAnotherKindsHeadingSelected_data()

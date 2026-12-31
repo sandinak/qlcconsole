@@ -1092,6 +1092,9 @@ QSharedPointer<AudioCapture> Doc::existingAudioInputCapture() const
 
 void Doc::destroyAudioCapture()
 {
+    // The beat first, while what it listens to is still there.
+    if (m_ioMap != NULL && m_ioMap->beatGeneratorType() == InputOutputMap::Audio)
+        m_ioMap->setBeatGeneratorType(InputOutputMap::Disabled);
     if (m_inputCapture.isNull() == false)
     {
         qDebug() << "Destroying audio capture";

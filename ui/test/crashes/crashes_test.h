@@ -41,6 +41,9 @@ private slots:
     /** Locate on a light, then another show: its flashing ended on a
      *  universe that was gone, and the app crashed or hung. */
     void anotherShowWhileALightFlashes();
+    /** The beat taken from the audio input, then another show, another
+     *  input, and the app shut: the input went and the beat kept using it. */
+    void anotherShowWhileTheBeatIsFromTheAudioInput();
     /** Functions tab: a heading or a folder of another kind selected, then
      *  each of the New buttons. */
     void aNewFunctionWithAnotherKindsHeadingSelected_data();
