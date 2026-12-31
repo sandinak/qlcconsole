@@ -1802,6 +1802,10 @@ private slots:
     void updateFollowChip();
     /** The pad's role chip, from PadRun. */
     void updatePadRoleChip();
+    /** A key held down is one press for every action of the main window,
+     *  but Undo, Redo and the zooms. */
+    void oneActionPerPress();
+
     /** QLC_FSPOT_PROBE: the follow spot's stick on stderr, once a second. */
     void startFollowSpotProbe();
 

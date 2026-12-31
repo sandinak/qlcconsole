@@ -662,12 +662,17 @@ void FixtureGroupEditor::slotNameEdited(const QString& text)
 
 void FixtureGroupEditor::slotXSpinValueChanged(int value)
 {
+    // Return in the box says it again, unchanged: that is no edit.
+    if (value == m_grp->size().width())
+        return;
     m_grp->setSize(QSize(value, m_grp->size().height()));
     updateTable();
 }
 
 void FixtureGroupEditor::slotYSpinValueChanged(int value)
 {
+    if (value == m_grp->size().height())
+        return;
     m_grp->setSize(QSize(m_grp->size().width(), value));
     updateTable();
 }

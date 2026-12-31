@@ -2691,6 +2691,75 @@ void ProgrammingManager_Test::deletingAPaletteSaysWhereItIsUsed()
     QTRY_VERIFY(tree->m_foldersMap.contains("Palettes/Empty") == false);
 }
 
+/* Every edit Build's palette list takes in place is one step on the history it
+   shares with the Show Tree, as the Library's own are: a palette or a folder
+   renamed with F2, a folder deleted (what is in it moves up), a palette or a
+   folder dropped into another. Undo did nothing after any of them. */
+void ProgrammingManager_Test::anEditInThePaletteListIsUndone()
+{
+    auto palette = [this](const QString &name, const QString &path) {
+        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer, m_doc);
+        p->setName(name);
+        m_doc->addPalette(p);
+        p->setPath(path);
+        return p->id();
+    };
+    const quint32 full = palette("Full", QString());
+    const quint32 low = palette("Low", "Palettes/Dim/");
+    const quint32 out = palette("Out", "Palettes/Dim/Off/");
+    const quint32 warm = palette("Warm", "Palettes/Wash/");
+
+    ProgrammingManager mgr(nullptr, m_doc);
+    FunctionsTreeWidget *tree = mgr.m_paletteTree;
+    tree->setPaletteTypesFirst(false);
+    tree->updateTree();
+    auto state = [&]() {
+        QStringList all;
+        for (quint32 id : { full, low, out, warm })
+            all << m_doc->palette(id)->name() + '@' + m_doc->palette(id)->path();
+        return all.join(' ');
+    };
+    const QString before = state();
+    auto undone = [&](const char *what, const QString &after) {
+        QCoreApplication::processEvents();
+        if (state() != after)
+            return QString("%1: %2").arg(what, state());
+        const int steps = int(m_doc->paletteOps()->undoSteps().size());
+        mgr.slotUndo();
+        QCoreApplication::processEvents();
+        if (state() != before)
+            return QString("%1, undone: %2").arg(what, state());
+        if (steps != 1)
+            return QString("%1: %2 steps").arg(what).arg(steps);
+        return QString();
+    };
+
+    tree->paletteItem(m_doc->palette(full))->setText(0, "Bright");
+    QCOMPARE(undone("a palette renamed",
+                    "Bright@ Low@Palettes/Dim/ Out@Palettes/Dim/Off/ Warm@Palettes/Wash/"), QString());
+    tree->m_foldersMap.value("Palettes/Dim")->setText(0, "Dark");
+    QCOMPARE(undone("a folder renamed",
+                    "Full@ Low@Palettes/Dark/ Out@Palettes/Dark/Off/ Warm@Palettes/Wash/"), QString());
+    QVERIFY(mgr.deleteTreeFolder(tree, tree->m_foldersMap.value("Palettes/Dim"), false));
+    QCOMPARE(undone("a folder deleted",
+                    "Full@ Low@ Out@Palettes/Off/ Warm@Palettes/Wash/"), QString());
+    QVERIFY(mgr.deleteTreeFolder(tree, tree->m_foldersMap.value("Palettes/Dim/Off"), false));
+    QCOMPARE(undone("a folder in a folder deleted",
+                    "Full@ Low@Palettes/Dim/ Out@Palettes/Dim/ Warm@Palettes/Wash/"), QString());
+    QScopedPointer<QMimeData> mime(treeMimeData(tree, { tree->paletteItem(m_doc->palette(full)) }));
+    QVERIFY(tree->dropMimeOn(mime.data(), tree->m_foldersMap.value("Palettes/Wash")));
+    QCOMPARE(undone("a palette filed",
+                    "Full@Palettes/Wash/ Low@Palettes/Dim/ Out@Palettes/Dim/Off/ Warm@Palettes/Wash/"), QString());
+    mime.reset(treeMimeData(tree, { tree->m_foldersMap.value("Palettes/Dim") }));
+    QVERIFY(tree->dropMimeOn(mime.data(), tree->m_foldersMap.value("Palettes/Wash")));
+    QCOMPARE(undone("a folder filed",
+                    "Full@ Low@Palettes/Wash/Dim/ Out@Palettes/Wash/Dim/Off/ Warm@Palettes/Wash/"), QString());
+    mime.reset(treeMimeData(tree, { tree->m_foldersMap.value("Palettes/Dim/Off") }));
+    QVERIFY(tree->dropMimeOn(mime.data(), nullptr));
+    QCOMPARE(undone("a folder taken out of its folder",
+                    "Full@ Low@Palettes/Dim/ Out@Palettes/Off/ Warm@Palettes/Wash/"), QString());
+}
+
 void ProgrammingManager_Test::paletteFoldersHoldAnyTypeInBothViews()
 {
     auto palette = [this](QLCPalette::PaletteType type, const QString &name, const QString &path) {

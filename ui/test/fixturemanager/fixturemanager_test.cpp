@@ -15,6 +15,7 @@
   limitations under the License.
 */
 
+#include <QSpinBox>
 #include <QtTest>
 #include <QToolButton>
 #include "../common/fixtureeditor.h"
@@ -2795,6 +2796,28 @@ void FixtureManager_Test::theGroupMenuKeepsOneActionPerGroup()
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QCOMPARE(mgr.m_groupMenu->actions().size(), perRefresh);
     QCOMPARE(mgr.m_groupMenu->findChildren<QAction *>(Qt::FindDirectChildrenOnly).size(), once);
+}
+
+void FixtureManager_Test::returnInAGroupsSizeIsNoEdit()
+{
+    FixtureGroup *grp = new FixtureGroup(m_doc);
+    grp->setName("Bars");
+    grp->setSize(QSize(4, 2));
+    QVERIFY(m_doc->addFixtureGroup(grp));
+    FixtureGroupEditor ed(grp, m_doc, nullptr);
+    ed.show();
+    m_doc->resetModified();
+
+    for (QSpinBox *box : { ed.m_xSpin, ed.m_ySpin })
+        QTest::keyClick(box, Qt::Key_Return);
+    QVERIFY(!m_doc->isModified());
+    QCOMPARE(grp->size(), QSize(4, 2));
+
+    ed.m_xSpin->selectAll();
+    QTest::keyClicks(ed.m_xSpin, "5");
+    QTest::keyClick(ed.m_ySpin, Qt::Key_Up);
+    QCOMPARE(grp->size(), QSize(5, 3));
+    QVERIFY(m_doc->isModified());
 }
 
 QTEST_MAIN(FixtureManager_Test)

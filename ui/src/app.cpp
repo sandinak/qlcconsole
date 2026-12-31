@@ -1628,6 +1628,21 @@ void App::init()
     // QLC_FSPOT_PROBE=1: the follow spot's stick, said once a second.
     if (qEnvironmentVariableIntValue("QLC_FSPOT_PROBE") == 1)
         startFollowSpotProbe();
+
+    oneActionPerPress();
+}
+
+void App::oneActionPerPress()
+{
+    // Undo, Redo and a zoom go on while their keys are held.
+    QList<QKeySequence> walk = QKeySequence::keyBindings(QKeySequence::Undo) + QKeySequence::keyBindings(QKeySequence::Redo)
+            + QKeySequence::keyBindings(QKeySequence::ZoomIn) + QKeySequence::keyBindings(QKeySequence::ZoomOut);
+    walk << QKeySequence(Qt::CTRL | Qt::Key_Left) << QKeySequence(Qt::CTRL | Qt::Key_Right);
+    // Every other one is done once: ⌘1 held down made a scene for each repeat,
+    // and a lock went on and off.
+    for (QAction *action : findChildren<QAction *>())
+        if (!walk.contains(action->shortcut()))
+            action->setAutoRepeat(false);
 }
 
 void App::startFollowSpotProbe()

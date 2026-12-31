@@ -4316,6 +4316,26 @@ void AppViews_Test::aHeldKeySwitchesOnce()
     hold(Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
     QCOMPARE(plays.count(), 1);
 
+    // ⌘1 in Functions: one scene, not one for each repeat.
+    m_app->showContext("Functions");
+    QVERIFY(FunctionManager::instance()->isVisible());
+    FunctionManager::instance()->m_tree->setFocus();
+    const int functions = int(doc->functions().size());
+    hold(Qt::Key_1, Qt::ControlModifier, QString());
+    QCOMPARE(int(doc->functions().size()), functions + 1);
+    // As every action of the window, but Undo, Redo and the timeline's zoom.
+    QStringList repeats;
+    for (QAction *action : m_app->findChildren<QAction *>())
+        if (action->autoRepeat() && !action->shortcut().isEmpty())
+            repeats << action->shortcut().toString(QKeySequence::PortableText);
+    repeats.removeDuplicates();
+    for (const QString &walks : { QKeySequence(QKeySequence::Undo).toString(QKeySequence::PortableText),
+                                  QStringLiteral("Ctrl+Left"), QStringLiteral("Ctrl+Right") })
+        QVERIFY2(repeats.removeAll(walks) > 0, qPrintable(walks));
+    for (const QKeySequence &redo : QKeySequence::keyBindings(QKeySequence::Redo))
+        repeats.removeAll(redo.toString(QKeySequence::PortableText));
+    QVERIFY2(repeats.isEmpty(), qPrintable(repeats.join(' ')));
+
     QSignalSpy switches(m_app->m_modeToggleAction, &QAction::triggered);
     hold(Qt::Key_F12, Qt::ControlModifier, QString());
     QCOMPARE(switches.count(), 1);

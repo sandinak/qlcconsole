@@ -180,6 +180,9 @@ private slots:
     void groupsAreByNameUnderTheAddressSort();
     void aClickedSortIsKeptForTheNextStart();
     void remapIsRefusedOnAShowWithCues();
+    /** Return in a group's Width or Height, nothing typed: no edit, so the
+     *  show isn't marked changed (2026-12-31). */
+    void returnInAGroupsSizeIsNoEdit();
 
 private:
     Doc* m_doc;
