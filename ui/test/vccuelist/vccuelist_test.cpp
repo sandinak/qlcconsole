@@ -22,6 +22,8 @@
 #include <QXmlStreamWriter>
 #include <QTreeWidgetItem>
 #include <QTreeWidget>
+#include <QApplication>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QDir>
 #include <QHeaderView>
@@ -881,6 +883,48 @@ void VCCueList_Test::manualActivation()
     timer->timerTick();
     QCOMPARE(timer->runningFunctions(), 2);
     QCOMPARE(timer->m_functionList[1], s1);
+}
+
+/* As in Run (the owner, 2026-12-30): a letter typed on the list went to the cue
+   that starts with it (Qt's type-ahead), and Play then started there. Operate
+   only: the list takes no keys in Design. */
+void VCCueList_Test::aLetterNeverMovesTheCuePicked()
+{
+    QWidget w;
+    w.resize(700, 400);
+    VCCueList cl(&w, m_doc);
+    cl.resize(QSize(700, 400));
+    Chaser *c = createChaser(m_doc);
+    c->setDuration(Function::infiniteSpeed());
+    cl.setChaser(c->id());
+    m_doc->setMode(Doc::Operate);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+
+    // Each letter a search of its own: Qt joins those typed close together.
+    const int interval = QApplication::keyboardInputInterval();
+    QApplication::setKeyboardInputInterval(0);
+    auto restore = qScopeGuard([interval]() { QApplication::setKeyboardInputInterval(interval); });
+    QTreeWidgetItem *third = cl.m_tree->topLevelItem(2);
+    // Whichever column was clicked: Qt looks in that one.
+    for (int column = 0; column < cl.m_tree->columnCount(); ++column)
+    {
+        cl.m_tree->setCurrentItem(third, column);
+        for (char key = 'a'; key <= 'z'; ++key)
+        {
+            QTest::keyClick(cl.m_tree, key, Qt::NoModifier, 2);
+            QVERIFY2(cl.m_tree->currentItem() == third,
+                     qPrintable(QString("'%1' on column %2 moved it").arg(QLatin1Char(key)).arg(column)));
+        }
+    }
+    QVERIFY(!c->isRunning());
+    // Play starts at the cue picked; the arrows still move it.
+    cl.slotPlayback();
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(c->isRunning());
+    QCOMPARE(c->currentStepIndex(), 2);
+    QTest::keyClick(cl.m_tree, Qt::Key_Up);
+    QCOMPARE(cl.m_tree->indexOfTopLevelItem(cl.m_tree->currentItem()), 1);
 }
 
 void VCCueList_Test::keyboardNextPrevious()

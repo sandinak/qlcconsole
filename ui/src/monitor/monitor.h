@@ -999,7 +999,7 @@ private:
     struct LocateSession;
     QHash<quint32, LocateSession *> m_locateSessions;
     /** Stops and deletes every in-progress locateFixture() session -- called
-     *  from the destructor. Defined next to LocateSession's own definition
+     *  as the show is shut and from the destructor. Defined next to LocateSession's own definition
      *  (needs the complete type to actually delete each one). */
     void cancelAllLocateSessions();
 

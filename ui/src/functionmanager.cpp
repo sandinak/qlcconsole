@@ -525,7 +525,7 @@ void FunctionManager::applyToolbarLabelMode()
         m_addButton->setToolButtonStyle(style);
 }
 
-QString FunctionManager::getSelectedFolderPath()
+QString FunctionManager::getSelectedFolderPath(bool forPalette)
 {
     // Determine the folder path based on current selection
     QString folderPath;
@@ -537,8 +537,15 @@ QString FunctionManager::getSelectedFolderPath()
 
         if (!itemPath.isEmpty())
         {
-            // Selected item is a folder
-            folderPath = itemPath;
+            /* A folder, by its place inside its kind, as a function in it
+               gives below: "Chaser/Songs" is "Songs" and the heading
+               "Chaser/" is no folder. Taken whole, a new collection with a
+               chaser heading selected had a path the tree has no place for,
+               and crashed it. A palettes folder is only for a palette,
+               which takes the path whole. */
+            const bool palettes = FunctionsTreeWidget::itemNodeKind(item) == FunctionsTreeWidget::PaletteNode;
+            if (palettes == forPalette)
+                folderPath = forPalette ? itemPath : itemPath.section(QLatin1Char('/'), 1);
         }
         else
         {
@@ -870,7 +877,7 @@ void FunctionManager::slotAddPalette()
 
     // Drop it into the selected palette folder, if any. getSelectedFolderPath()
     // returns a path only when a Palettes-category folder/leaf is selected.
-    const QString folderPath = getSelectedFolderPath();
+    const QString folderPath = getSelectedFolderPath(true);
     if (folderPath.isEmpty() == false && folderPath.startsWith(QStringLiteral("Palettes")))
         palette->setPath(folderPath);
 

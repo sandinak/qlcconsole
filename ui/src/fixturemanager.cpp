@@ -3153,9 +3153,10 @@ bool FixtureManager::editDefinitionAndMode(QWidget *parent, Doc *doc, quint32 fi
             }
             else
             {
-                /* Generic dimmer */
-                fxi->setFixtureDefinition(NULL, NULL);
-                fxi->setChannels(af.channels());
+                /* Generic dimmer, straight from what it was: with no mode in
+                   between, the plot asked it for its heads and crashed. */
+                QLCFixtureDef *generic = fxi->genericDimmerDef(af.channels());
+                fxi->setFixtureDefinition(generic, fxi->genericDimmerMode(generic, af.channels()));
             }
 
             // Emit changed signal

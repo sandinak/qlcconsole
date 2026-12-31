@@ -2858,6 +2858,98 @@ void CueRunner_Test::aLetterNeverPicksAnotherList()
     QCOMPARE(changed.count(), 1);
 }
 
+/* The box keeps the keyboard after a pick: Down, meant for the cues, then put
+   GO on another list (the keyboard check, 2026-12-30). Those keys are the cue
+   list's; the box is still opened from the keyboard. */
+void CueRunner_Test::noKeyOnTheClosedBoxPicksAnotherList_data()
+{
+    QTest::addColumn<int>("size");
+    QTest::addColumn<bool>("operate");
+    QTest::newRow("Run, Design") << int(CueRunner::Full) << false;
+    QTest::newRow("Run, Operate") << int(CueRunner::Full) << true;
+    QTest::newRow("VC list, Operate") << int(CueRunner::List) << true;
+}
+
+void CueRunner_Test::noKeyOnTheClosedBoxPicksAnotherList()
+{
+    QFETCH(int, size);
+    QFETCH(bool, operate);
+    const QList<quint32> ids = show();
+    CueRunner runner(m_doc, CueRunner::Size(size));
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.activateWindow();
+    m_doc->setMode(operate ? Doc::Operate : Doc::Design);
+    QComboBox *follow = runner.findChild<QComboBox *>("crFollow");
+    QVERIFY(follow != nullptr);
+    // The middle of three, so there is one to go to either way.
+    runner.setFollow(ids[0]);
+    runner.refresh();
+    QCOMPARE(follow->currentIndex(), 1);
+    QCOMPARE(follow->count(), 3);
+    m_doc->resetModified();
+    QSignalSpy changed(&runner, &CueRunner::followChanged);
+    for (Qt::Key key : { Qt::Key_Down, Qt::Key_Up, Qt::Key_End, Qt::Key_Home, Qt::Key_PageDown, Qt::Key_PageUp })
+        for (Qt::KeyboardModifiers mods : { Qt::KeyboardModifiers(Qt::NoModifier),
+                                            Qt::KeyboardModifiers(Qt::ShiftModifier) })
+        {
+            follow->setFocus();
+            QTest::keyClick(follow, key, mods);
+            QVERIFY2(follow->currentIndex() == 1 && changed.isEmpty() && runner.follow() == ids[0],
+                     qPrintable(QKeySequence(int(mods) | key).toString()));
+        }
+    QVERIFY(!m_doc->isModified());
+
+    // They move the cue picked instead, and a number goes to the cue box.
+    QTreeWidget *tree = runner.cueTree();
+    clickRow(tree, rowFor(tree, "1"));
+    follow->setFocus();
+    QTest::keyClick(follow, Qt::Key_Down);
+    QVERIFY(tree->hasFocus());
+    QVERIFY(tree->currentItem() == rowFor(tree, "2"));
+    if (size == CueRunner::Full)
+    {
+        follow->setFocus();
+        QTest::keyClick(follow, Qt::Key_3);
+        QCOMPARE(runner.loadCueEdit()->text(), QString("3"));
+    }
+
+    // Opened from the keyboard, the arrows and Enter pick one.
+    follow->setFocus();
+    QTest::keyClick(follow, Qt::Key_Down, Qt::AltModifier);
+    QTRY_VERIFY(follow->view()->isVisible());
+    QTest::keyClick(follow->view(), Qt::Key_Down);
+    QTest::keyClick(follow->view(), Qt::Key_Return);
+    QTRY_COMPARE(changed.count(), 1);
+    QCOMPARE(runner.follow(), ids[6]);
+}
+
+void CueRunner_Test::theWheelNeverPicksAnotherList()
+{
+    const QList<quint32> ids = show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    m_doc->setMode(Doc::Operate);
+    runner.setFollow(ids[0]);
+    runner.refresh();
+    QComboBox *follow = runner.findChild<QComboBox *>("crFollow");
+    QVERIFY(follow != nullptr);
+    QCOMPARE(follow->currentIndex(), 1);
+    QSignalSpy changed(&runner, &CueRunner::followChanged);
+    const QPointF at = follow->rect().center();
+    for (int notch : { 120, -120, -120 })
+    {
+        QWheelEvent ev(at, follow->mapToGlobal(at), QPoint(), QPoint(0, notch), Qt::NoButton, Qt::NoModifier,
+                       Qt::NoScrollPhase, false);
+        QApplication::sendEvent(follow, &ev);
+        QCOMPARE(follow->currentIndex(), 1);
+    }
+    QCOMPARE(changed.count(), 0);
+}
+
 /* Pictures (QLC_SHOT_DIR): the Run tab in Operate with a row picked and
    another on standby -- the Load box beside Back -- at three sizes. */
 void CueRunner_Test::aClickInOperatePicksShots()

@@ -1106,6 +1106,9 @@ QSharedPointer<AudioCapture> Doc::existingAudioInputCapture() const
 
 void Doc::destroyAudioCapture()
 {
+    // The beat first, while what it listens to is still there.
+    if (m_ioMap != NULL && m_ioMap->beatGeneratorType() == InputOutputMap::Audio)
+        m_ioMap->setBeatGeneratorType(InputOutputMap::Disabled);
     if (m_inputCapture.isNull() == false)
     {
         qDebug() << "Destroying audio capture";
@@ -2173,6 +2176,11 @@ bool Doc::updateFixtureChannelCapabilities(quint32 id, QList<int> forcedHTP, QLi
         m_outputRuleKeeper->markNow(id);
     // get exclusive access to the universes list
     QList<Universe *> universes = inputOutputMap()->claimUniverses();
+    if (fixture->universe() >= quint32(universes.count()))
+    {
+        inputOutputMap()->releaseUniverses(false);
+        return false;       // its universe was deleted
+    }
     Universe *universe = universes.at(fixture->universe());
     quint32 fxAddress = fixture->address();
 

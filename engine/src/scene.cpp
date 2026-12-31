@@ -87,6 +87,14 @@ Scene::Scene(Doc* doc)
 
 Scene::~Scene()
 {
+    /* Held as a flash, or let go of a moment ago: the timer asks for its
+       levels each frame until the frame after unFlash(). Not once it is gone
+       (deleted, or its show shut, with the key or the pad still down), and
+       what it lit goes with it. */
+    MasterTimer *timer = doc() != NULL ? doc()->masterTimer() : NULL;
+    if (timer != NULL)
+        timer->unregisterDMXSource(this);
+    dismissAllFaders();
 }
 
 QIcon Scene::getIcon() const
@@ -1564,7 +1572,8 @@ void Scene::writeDMX(MasterTimer *timer, QList<Universe *> ua)
             {
                 FadeChannel fc(doc(), sv.fxi, sv.channel);
                 quint32 universe = fc.universe();
-                if (universe == Universe::invalid())
+                // Universe::invalid() too, or one deleted with lights in it
+                if (universe >= quint32(ua.count()))
                     continue;
 
                 QSharedPointer<GenericFader> fader = m_fadersMap.value(universe, QSharedPointer<GenericFader>());

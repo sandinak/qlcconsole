@@ -95,6 +95,16 @@ const QString cfLabelOrangeStyle =
 const QString cfLabelNoStyle =
         "QLabel { border: 1px solid; border-radius: 3px; font: bold; }";
 
+/** The cues, without Qt's type-ahead: a letter typed on the list went to the
+ *  next cue that starts with it, and Play, or Enter, then played that cue. A
+ *  cue is picked by a click or the arrows, never by a letter (Run's list too). */
+class CueListTree final : public QTreeWidget
+{
+public:
+    using QTreeWidget::QTreeWidget;
+    void keyboardSearch(const QString &) override {}
+};
+
 VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
     , m_chaserID(Function::invalidId())
     , m_nextPrevBehavior(DefaultRunFirst)
@@ -151,7 +161,7 @@ VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
     QVBoxLayout *vbox = new QVBoxLayout();
 
     /* Create a list for scenes (cues) */
-    m_tree = new QTreeWidget(this);
+    m_tree = new CueListTree(this);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
     m_follow = new CueListFollow(m_tree);
     //m_tree->setAlternatingRowColors(true);

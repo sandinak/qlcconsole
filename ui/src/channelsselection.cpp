@@ -180,7 +180,9 @@ void ChannelsSelection::updateFixturesTree()
         {
             topItem = new QTreeWidgetItem();
             topItems.append(topItem);
-            topItem->setText(KColumnName, m_doc->inputOutputMap()->universes().at(uni)->name());
+            // A universe deleted with lights in it has no name left
+            const QString name = m_doc->inputOutputMap()->getUniverseNameByIndex(int(uni));
+            topItem->setText(KColumnName, name.isEmpty() ? tr("Universe %1").arg(uni + 1) : name);
             topItem->setText(KColumnID, QString::number(uni));
         }
 

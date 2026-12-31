@@ -38,6 +38,7 @@
 #include <QPushButton>
 #include <QLineEdit>
 #include <QKeyEvent>
+#include <QWheelEvent>
 #include <QFrame>
 #include <QPlainTextEdit>
 #include <QAction>
@@ -881,21 +882,50 @@ public:
     void keyboardSearch(const QString &) override {}
 };
 
-/** Which list the runner plays: the same. A letter typed on the closed box
- *  picked the next list that starts with it at once, and GO played it. (Its
- *  open list still finds a row by its letters: nothing is picked by that.) */
+/** Which list the runner plays: picked in its open list, never on the closed
+ *  box, which keeps the keyboard after a pick. There a letter, an arrow,
+ *  Home, End, a Page key and (off the Mac) the wheel each went to another
+ *  list at once, and GO played it. Those keys are the cue list's instead. */
 class FollowBox final : public QComboBox
 {
 public:
     using QComboBox::QComboBox;
+    /** The cue list its keys go to. */
+    std::function<QWidget *()> cues;
+
 protected:
     void keyPressEvent(QKeyEvent *ev) override
     {
-        const QString text = ev->text();
-        if (ev->key() != Qt::Key_Space && !text.isEmpty() && text.at(0).isPrint())
-            return;     // taken, for nothing
-        QComboBox::keyPressEvent(ev);
+        bool moves = false;
+        switch (ev->key())
+        {
+            case Qt::Key_Down:
+                moves = !ev->modifiers().testFlag(Qt::AltModifier);     // Alt+Down opens it
+                break;
+            case Qt::Key_Up:
+            case Qt::Key_Home:
+            case Qt::Key_End:
+            case Qt::Key_PageUp:
+            case Qt::Key_PageDown:
+                moves = true;
+                break;
+            default:
+                moves = ev->key() != Qt::Key_Space && !ev->text().isEmpty() && ev->text().at(0).isPrint();
+                break;
+        }
+        if (!moves)
+        {
+            QComboBox::keyPressEvent(ev);
+            return;
+        }
+        if (QWidget *list = cues ? cues() : nullptr)
+        {
+            list->setFocus();
+            QCoreApplication::sendEvent(list, ev);
+        }
+        ev->accept();
     }
+    void wheelEvent(QWheelEvent *ev) override { ev->ignore(); }
 };
 
 class CueRunnerHandle final : public QWidget
@@ -1186,7 +1216,9 @@ void CueRunner::makeButtons()
 
 void CueRunner::makeFollowBox()
 {
-    m_followBox = new FollowBox(this);
+    FollowBox *box = new FollowBox(this);
+    box->cues = [this]() { return m_tree; };
+    m_followBox = box;
     m_followBox->setObjectName(QStringLiteral("crFollow"));
     m_followBox->setToolTip(m_size == Full
         ? tr("Which cue list the Run tab, its GO and the game controller's GO play: the current production's "

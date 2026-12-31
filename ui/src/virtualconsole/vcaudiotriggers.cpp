@@ -352,6 +352,8 @@ void VCAudioTriggers::writeDMX(MasterTimer *timer, QList<Universe *> universes)
             int absAddress = m_volumeBar->m_absDmxChannels.at(i);
             //quint32 address = absAddress & 0x01FF;
             quint32 universe = absAddress >> 9;
+            if (universe >= quint32(universes.count()))
+                continue;       // deleted
             if (universe != lastUniverse)
             {
                 fader = m_fadersMap.value(universe, QSharedPointer<GenericFader>());
@@ -382,6 +384,8 @@ void VCAudioTriggers::writeDMX(MasterTimer *timer, QList<Universe *> universes)
                 int absAddress = sb->m_absDmxChannels.at(i);
                 //quint32 address = absAddress & 0x01FF;
                 quint32 universe = absAddress >> 9;
+                if (universe >= quint32(universes.count()))
+                    continue;       // deleted
                 if (universe != lastUniverse)
                 {
                     fader = m_fadersMap.value(universe, QSharedPointer<GenericFader>());

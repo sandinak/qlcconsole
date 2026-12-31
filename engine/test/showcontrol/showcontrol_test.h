@@ -54,6 +54,7 @@ private slots:
     /** Fade and stop is told as Stop All is: the Run tab offers the cue. */
     void fadeAndStopIsToldAsStopAllIs();
     void aCueThatIsntThereDoesNothing();
+    void nothingStartsWhileAShowIsStillOpening();
     void mscIsDecoded();
     void mscIsOnlyForUs();
     void mscFromAPatchedInputFiresTheCue();

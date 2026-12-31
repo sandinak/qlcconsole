@@ -118,7 +118,9 @@ void AudioSettingsPanel::changed()
 {
     if (m_preview->isChecked())
         m_preview->setChecked(false);
+    const InputOutputMap::BeatGeneratorType beat = m_doc->inputOutputMap()->beatGeneratorType();
     m_doc->destroyAudioCapture();       // reopened with what was chosen
+    m_doc->inputOutputMap()->setBeatGeneratorType(beat);    // a beat taken from it: from the new one
 }
 
 void AudioSettingsPanel::slotInput(int index)

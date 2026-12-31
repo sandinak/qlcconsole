@@ -173,6 +173,7 @@
 #include <memory>
 #include <atomic>
 #include <QProgressDialog>
+#include <QThread>
 #include <QDialogButtonBox>
 #include <QListWidget>
 #include "deskrecord.h"
@@ -10888,6 +10889,52 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
     return QFile::NoError;
 }
 
+QWidget *App::openOnTop()
+{
+    if (QWidget *menu = QApplication::activePopupWidget())
+        return menu;
+    if (QWidget *dialog = QApplication::activeModalWidget())
+        return dialog;
+    // Not modal, yet what opened it waits for it (Fixture Properties).
+    for (QWidget *w : QApplication::topLevelWidgets())
+        if (w->isVisible() && w->property("ownLoop").toBool())
+            return w;
+    return nullptr;
+}
+
+bool App::anythingOpen() const
+{
+    /* The loop level: 1 is the app's own. Above it something is open, or was
+       just shut and what opened it has yet to carry on. */
+    return m_startupWindow != nullptr || m_loadProgressDialog != nullptr || m_doc->loadStatus() == Doc::Loading
+           || openOnTop() != nullptr || QThread::currentThread()->loopLevel() > 1;
+}
+
+void App::openWaitingShow()
+{
+    if (m_waitingShow.isEmpty())
+        return;
+    if (anythingOpen())
+    {
+        if (m_waitingShowClock.elapsed() > 30000)
+        {
+            m_waitingShow.clear();
+            showViewNotice(tr("A show was sent from the web page, but it could not be opened over what is open here. "
+                              "Close it, then send the show again."), QString(), nullptr);
+            return;
+        }
+        // As Escape does: what opened it ends as cancelled. A long job is waited for.
+        QWidget *w = openOnTop();
+        if (w != nullptr && qobject_cast<QProgressDialog *>(w) == nullptr)
+            w->close();
+        QTimer::singleShot(50, this, &App::openWaitingShow);
+        return;
+    }
+    const QString xml = m_waitingShow;
+    m_waitingShow.clear();
+    slotLoadDocFromMemory(xml);
+}
+
 void App::slotLoadDocFromMemory(QString xmlData)
 {
     if (xmlData.isEmpty())
@@ -10932,6 +10979,21 @@ void App::slotLoadDocFromMemory(QString xmlData)
     if (doc.dtdName() != KXMLQLCWorkspace)
     {
         qWarning() << Q_FUNC_INFO << "XML doesn't have a Workspace tag: the show is left as it was";
+        return;
+    }
+
+    /* Never from under a menu, a dialog or a load in progress: each has the
+       show's fixtures, functions and rows in hand, and went on with them
+       after they were deleted. */
+    if (anythingOpen())
+    {
+        const bool waiting = !m_waitingShow.isEmpty();
+        m_waitingShow = xmlData;
+        if (!waiting)
+        {
+            m_waitingShowClock.start();
+            openWaitingShow();
+        }
         return;
     }
 
