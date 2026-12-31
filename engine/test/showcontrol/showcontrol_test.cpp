@@ -593,6 +593,22 @@ void ShowControl_Test::oscIsDecoded()
     QCOMPARE(both.at(1).command, ShowControl::Go);
 }
 
+void ShowControl_Test::aBundleSizeIsCheckedAgainstWhatIsThere()
+{
+    // One good message, then a size that isn't true: the good one is heard.
+    const QByteArray good = bundle({ osc("/go") });
+    for (const quint32 size : { 0x7FFFFFFFu, 0x7FFFFFF0u, 0x80000000u, 0xFFFFFFFFu, 0u, 1000u, 9u })
+    {
+        QByteArray d = good;
+        const quint32 be = qToBigEndian(size);
+        d.append(reinterpret_cast<const char *>(&be), 4);
+        d.append(8, '\0');
+        const QList<ShowControl::Request> l = ShowControl::parseOsc(d);
+        QVERIFY2(l.count() == 1, qPrintable(QString::number(size, 16)));
+        QCOMPARE(l.first().command, ShowControl::Go);
+    }
+}
+
 void ShowControl_Test::oscFiresTheCue()
 {
     MasterTimer *timer = m_doc->masterTimer();
@@ -1358,6 +1374,13 @@ void ShowControl_Test::aGoSendsOscAndMscWithTheCueNumber()
     QVERIFY(ShowControl::parseMsc(got.at(1).data, 3, &back));
     QCOMPARE(back.command, ShowControl::Go);
     QCOMPARE(back.cue, QString("12.5"));
+
+    // Only digits and points go into a message; nothing left, no message (a
+    // GO with no number would be the next cue).
+    QCOMPARE(ShowControl::mscGo(3, QString::fromUtf8("1\xc3\xb7" "2.5a\n")), QByteArray::fromHex("f07f03020101" "31322e35" "f7"));
+    QVERIFY(ShowControl::mscGo(3, QStringLiteral("Act two")).isEmpty());
+    for (const ShowControl::OutMessage &m : sc->outMessagesFor(c, 1, QStringLiteral("Act two")))
+        QVERIFY(m.kind != ShowControl::OutMessage::Msc);
 
     // GO with no cue plays the next one: it is sent too (the cue it played).
     got.clear();
