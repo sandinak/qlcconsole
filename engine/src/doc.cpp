@@ -2065,6 +2065,11 @@ bool Doc::updateFixtureChannelCapabilities(quint32 id, QList<int> forcedHTP, QLi
         m_outputRuleKeeper->markNow(id);
     // get exclusive access to the universes list
     QList<Universe *> universes = inputOutputMap()->claimUniverses();
+    if (fixture->universe() >= quint32(universes.count()))
+    {
+        inputOutputMap()->releaseUniverses(false);
+        return false;       // its universe was deleted
+    }
     Universe *universe = universes.at(fixture->universe());
     quint32 fxAddress = fixture->address();
 
