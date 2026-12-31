@@ -1110,6 +1110,16 @@ void Updates_Test::windowsScript()
     const QString quiet = UpdateInstaller::windowsScript("C:/t/setup.exe", 1, "C:/q", "C:/q/q.exe",
                                                          false, "C:/s.qxw");
     QVERIFY(quiet.contains("start \"\"") == false);
+    // Windows' own tools, by where Windows keeps them.
+    for (const char *tool : { "tasklist", "find", "ping" })
+    {
+        const QString name = QString::fromLatin1(tool);
+        QCOMPARE(s.count(name), 1);
+        QVERIFY2(s.contains(QStringLiteral("\"%SystemRoot%\\System32\\%1.exe\"").arg(name)), tool);
+    }
+    // A % in a show's name is part of it.
+    QVERIFY(UpdateInstaller::windowsScript("C:/t/setup.exe", 1, "C:/q", "C:/q/q.exe", true, "C:/%TEMP% 100%.qxw")
+                .contains("-o \"C:\\%%TEMP%% 100%%.qxw\""));
 }
 
 void Updates_Test::dialogStates()
