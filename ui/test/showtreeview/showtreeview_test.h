@@ -309,6 +309,8 @@ private slots:
     void blindIsSaidOnlyWhileBlindIsOn();
     void whatAnEditInOperateReaches();
     void theContextBarNeverCutsItsText();
+    /** A page nobody touches is left alone: it was laid out for ever */
+    void aPageAtRestIsNotLaidOutAgain();
     void screensOnlyKeepsTheStage();
     void previewInDesignIsASettingThatCanFollowTheRun();
     void theStudentCuePageIsNameLightsTiming();

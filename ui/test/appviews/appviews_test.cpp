@@ -3054,6 +3054,54 @@ void AppViews_Test::pagesSquashWithTheWindow()
     }
 }
 
+void AppViews_Test::everyTabComesToRest()
+{
+    /* A page that asks for a new layout as it is laid out is never done: the
+       Show Tree's was not from 2026-12-25 to 12-31, a processor's whole time
+       with a cue or layer picked. */
+    struct Counter final : public QObject
+    {
+        QHash<QObject *, int> layouts;
+        bool eventFilter(QObject *o, QEvent *e) override
+        {
+            if (e->type() == QEvent::LayoutRequest)
+                ++layouts[o];
+            return false;
+        }
+    } counter;
+    m_app->setWorkspaceView(App::ConsoleView);
+    m_app->resize(1200, 760);
+    const bool wasShown = m_app->isVisible();
+    m_app->show();
+    auto hide = qScopeGuard([this, wasShown]() { m_app->setVisible(wasShown); });
+    ShowTreeController *st = m_app->doc()->showTree();
+    const quint32 prod = st->addProduction("At rest");
+    const quint32 cue = st->addCue(st->addCueList(prod, "Main", ShowTree::ListMode::Tracking), -1, "Opening");
+    auto gone = qScopeGuard([st, prod]() { st->removeProduction(prod); });
+    bool picked = false;
+    for (int i = 0; i < m_app->m_tab->count(); i++)
+    {
+        m_app->m_tab->setCurrentIndex(i);
+        ShowTreeView *tree = ShowTreeView::instance();
+        if (tree != nullptr && tree->isVisible())
+        {
+            QVERIFY(tree->selectNode(cue));
+            picked = true;
+        }
+        QTest::qWait(150);
+        counter.layouts.clear();
+        qApp->installEventFilter(&counter);
+        QTest::qWait(100);
+        qApp->removeEventFilter(&counter);
+        for (auto it = counter.layouts.cbegin(); it != counter.layouts.cend(); ++it)
+            QVERIFY2(it.value() <= 10, qPrintable(QString("%1: %2 %3 laid out %4 times in 100 ms")
+                                                      .arg(m_app->m_tab->tabBar()->tabData(i).toString(),
+                                                           it.key()->metaObject()->className(), it.key()->objectName())
+                                                      .arg(it.value())));
+    }
+    QVERIFY(picked);        // the Show Tree's page was among them
+}
+
 /****************************************************************************
  * Show only (Output Rules)
  ****************************************************************************/

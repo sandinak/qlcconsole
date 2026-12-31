@@ -39,6 +39,7 @@
 
 #include <QtMath>
 #include "headlayout.h"
+#include "apputil.h"
 #include "pickmark.h"
 #include "monitorfixtureitem.h"
 #include "monitorgraphicsview.h"
@@ -2191,7 +2192,7 @@ void MonitorFixtureItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         return;
     }
 
-    QAction *chosen = menu.exec(event->screenPos());
+    QAction *chosen = AppUtil::execMenuFor(&menu, this, event->screenPos());
     if (chosen == NULL)
     {
         event->accept();

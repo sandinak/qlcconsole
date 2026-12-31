@@ -327,6 +327,8 @@ private slots:
     /** "resize still has problems": no qlcconsole page holds the window
      *  wide (a page narrower than it is cut off on the right). */
     void pagesSquashWithTheWindow();
+    /** No page lays itself out again and again when nobody touches it */
+    void everyTabComesToRest();
     /** M1 (RC6): Connections ▸ Universes lists the open show's universes,
      *  no more: opening shows (File ▸ Open: clearDocument() + loadXML())
      *  added a show's worth of rows each time, and a rename went by row

@@ -15475,6 +15475,46 @@ void ShowTreeView_Test::aRenamedCueIsRenamedInTheContextBar()
    stage; grey: not; amber: held by a GO; blue: only while Blind is on), the cue whole, what it is, ⓘ,
    PREVIEW On stage | Screens only, Play, Solo -- and a STAGE line only while
    the stage shows something else. */
+void ShowTreeView_Test::aPageAtRestIsNotLaidOutAgain()
+{
+    /* The bar on top of a cue's and a layer's page asked for a new layout each
+       time it was laid out: with one picked, the app was never done, and kept
+       a processor busy for as long as it was (2026-12-31). */
+    struct Counter final : public QObject
+    {
+        QHash<QObject *, int> layouts;
+        bool eventFilter(QObject *o, QEvent *e) override
+        {
+            if (e->type() == QEvent::LayoutRequest)
+                ++layouts[o];
+            return false;
+        }
+    } counter;
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 cue = st->addCue(list, -1, "Opening");
+    const quint32 layer = st->addLayer(cue, groupTarget(towers->id()));
+    QVERIFY(st->setTargetLook(cue, groupTarget(towers->id()), st->lookForPalette(dimmer(255, "Full"))));
+    ShowTreeView view(nullptr, m_doc);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    for (quint32 node : { cue, layer })
+        for (int width : { 1500, 1000, 700 })       // the bar on one row, on two and on three
+        {
+            view.resize(width, 700);
+            QVERIFY(view.selectNode(node));
+            QTest::qWait(100);
+            counter.layouts.clear();
+            qApp->installEventFilter(&counter);
+            QTest::qWait(60);
+            qApp->removeEventFilter(&counter);
+            for (auto it = counter.layouts.cbegin(); it != counter.layouts.cend(); ++it)
+                QVERIFY2(it.value() <= 5, qPrintable(QString("%1 laid out %2 times in 60 ms, %3 px wide")
+                                                         .arg(it.key()->objectName()).arg(it.value()).arg(width)));
+        }
+}
+
 void ShowTreeView_Test::theContextBarSaysWhatIsInEditAndOnStage()
 {
     FixtureGroup *towers = group("Towers", 0, 2);
