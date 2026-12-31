@@ -242,7 +242,8 @@ QString StageMachines::heldText(Fixture *fixture, const Chaser *list) const
     const QByteArray now = levelsNow(fixture);
     const QString where = tr("%1: %2").arg(fixture->name(), poseText(fixture, now));
     // The desk is over a Park.
-    if (m_doc->outputRuleKeeper()->deskMovesMachine(fixture->id()))
+    const OutputRuleKeeper *rules = m_doc->outputRuleKeeper();     // null while the show closes (~Doc)
+    if (rules != nullptr && rules->deskMovesMachine(fixture->id()))
         return tr("%1, set on Simple Desk").arg(where);
     if (m_doc->programmer()->isFixtureParked(fixture->id()))
         return tr("%1, parked").arg(where);
@@ -373,7 +374,9 @@ QString StageMachines::moves(const Chaser *list, int step, int subCue, bool jump
             if (int(c.key()) < then.size())
                 then[int(c.key())] = char(c.value());
         // The Simple Desk is over the cue: what it holds stays.
-        const QMap<quint32, uchar> desk = m_doc->outputRuleKeeper()->deskMachineLevels(fx->id());
+        const OutputRuleKeeper *rules = m_doc->outputRuleKeeper();     // null while the show closes (~Doc)
+        const QMap<quint32, uchar> desk = rules != nullptr ? rules->deskMachineLevels(fx->id())
+                                                           : QMap<quint32, uchar>();
         for (auto c = desk.constBegin(); c != desk.constEnd(); ++c)
             if (int(c.key()) < then.size())
                 then[int(c.key())] = char(c.value());
