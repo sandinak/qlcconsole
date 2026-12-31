@@ -26,9 +26,12 @@
 #include "outputrulekeeper.h"
 #include "fadechannel.h"
 #include "audiocapture.h"
+#include "qlcfile.h"
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <QFile>
+#include <QRegularExpression>
 
 static const int TICK_INTERVAL_MS = EffectScriptRunner::kTickMs; // ~50 Hz, matches MasterTimer default
 // GC one effect instance every N ticks (round-robin). At 5 (~100 ms) a rig of N
@@ -135,6 +138,7 @@ EffectScriptRunner::EffectScriptRunner(Doc *doc)
     : QObject(doc)
     , m_doc(doc)
     , m_stageBeams(doc)
+    , m_tape(doc)
 {
     m_cache.rescan();
     m_presetCache.rescan();
@@ -150,6 +154,13 @@ EffectScriptRunner::EffectScriptRunner(Doc *doc)
     m_tickTimer.start();
     // Operate wants the full rate at once, not at the next idle tick.
     connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode) { updateTickRate(); });
+    // What was tried out in Design never comes back on a show's Rewind.
+    connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode) { m_tape.erase(); });
+    connect(m_doc, &Doc::paletteAdded, this, [this](quint32 pid) {
+        if (!m_tape.isRunning() && playsTape(m_doc->palette(pid)))
+            m_tape.setRunning(true);
+    });
+    connect(m_doc, &Doc::loaded, this, &EffectScriptRunner::lookForTape);
 
     // Destroy all JS engines before Qt's object tree tears down — QJSEngine
     // V4 GC teardown is expensive and blocks the main thread for seconds.
@@ -376,6 +387,8 @@ void EffectScriptRunner::stopAtOnce()
     }
     for (quint32 sid : std::as_const(sceneIds))
         destroyInstancesForScene(sid, false);
+    // Stopped is stopped: nothing from before it can be played back.
+    m_tape.erase();
 }
 
 void EffectScriptRunner::slotDocCleared()
@@ -398,12 +411,72 @@ void EffectScriptRunner::slotDocCleared()
     // palettes that are about to be destroyed).
     qDeleteAll(m_parked);
     m_parked.clear();
+    m_tape.setRunning(false);
 }
 
 void EffectScriptRunner::slotPaletteRemoved(quint32 paletteId)
 {
     // The look is gone — so is any engine parked under it.
     discardParked(paletteId);
+}
+
+// ---------------------------------------------------------------------------
+// The show's last seconds (OutputTape)
+// ---------------------------------------------------------------------------
+
+bool EffectScriptRunner::playsTape(const QLCPalette *palette)
+{
+    if (palette == nullptr || palette->type() != QLCPalette::Effect || palette->scriptPath().isEmpty())
+        return false;
+    const QString path = palette->scriptPath();
+    auto known = m_tapeScripts.constFind(path);
+    if (known == m_tapeScripts.constEnd())
+    {
+        // Off its text, as the script list is read: no engine for a yes or no.
+        bool plays = false;
+        QFile file(path);
+        if (!QLCFile::isOnlineOnly(path) && file.open(QIODevice::ReadOnly | QIODevice::Text))
+        {
+            static const QRegularExpression says(QStringLiteral("\\beffect\\.tape\\s*=\\s*true"));
+            plays = says.match(QString::fromUtf8(file.readAll())).hasMatch();
+        }
+        known = m_tapeScripts.insert(path, plays);
+    }
+    return known.value();
+}
+
+void EffectScriptRunner::lookForTape()
+{
+    bool wanted = false;
+    const QList<QLCPalette *> palettes = m_doc->palettes();
+    for (const QLCPalette *p : palettes)
+        if (playsTape(p))
+        {
+            wanted = true;
+            break;
+        }
+    for (const EffectInstance *inst : std::as_const(m_instances))
+        wanted = wanted || inst->wantsTape();
+    m_tape.setRunning(wanted);
+}
+
+void EffectScriptRunner::handTape(EffectInstance *inst)
+{
+    if (!inst->wantsTape())
+        return;
+    m_tape.setRunning(true);
+    m_tape.follow();
+    inst->setTape(&m_tape);
+    // The heads a follow spot has now, which stay with their person.
+    QSet<quint32> followed;
+    for (const EffectInstance *other : std::as_const(m_instances))
+        if (other->isFollowSpot() && !other->isFadingOut())
+        {
+            const QHash<quint32, QPointF> heads = other->lastIntentDegrees();
+            for (auto it = heads.constBegin(); it != heads.constEnd(); ++it)
+                followed.insert(it.key());
+        }
+    inst->setFollowed(followed);
 }
 
 void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
@@ -612,6 +685,7 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
     {
         inst->setLastSpotPositions(m_lastSpotDeg);
         inst->setDataChannels(m_dataChannels);
+        handTape(inst);
         inst->runTick();
         if (!inst->isValid())
             noteFailure(inst->effectPaletteId(), inst->error());
@@ -1248,6 +1322,12 @@ void EffectScriptRunner::slotTick()
 
     m_stageBeams.begin(ShowClock::nowMs());
 
+    // Once a second: an effect given its script, or gone, since.
+    if (++m_tapeTick % (1000 / kTickMs) == 0)
+        lookForTape();
+    if (m_tape.isRunning())
+        m_tape.follow();
+
     QMutexLocker locker(&m_instanceMutex);
     bool anyTicked = false;
     for (EffectInstance *inst : m_instances)
@@ -1263,6 +1343,7 @@ void EffectScriptRunner::slotTick()
         anyTicked = true;
         inst->setLastSpotPositions(m_lastSpotDeg);
         inst->setDataChannels(m_dataChannels);
+        handTape(inst);
         const bool ending = !inst->runDone() && !inst->isFadingOut() && inst->endsByRuns();
         if (ending)
             inst->setEndsItsHit(playsForHitsOnly(inst));
@@ -1584,6 +1665,26 @@ void EffectScriptRunner::discardParked(quint32 paletteId)
 
 static const quint64 kAnyScene = quint64(0xFFFFFFFFu) << 32;
 
+QList<EffectInstance::DmxWrite> EffectScriptRunner::tapeWrites(const EffectInstance *inst) const
+{
+    const QList<EffectInstance::DmxWrite> all = inst->dmxWrites();
+    QList<EffectInstance::DmxWrite> out;
+    out.reserve(all.size());
+    for (EffectInstance::DmxWrite w : all)
+    {
+        const float depth = m_sizeMaster * (inst->splitRelease() ? inst->depthFor(w.fixtureId, w.channel)
+                                                                 : inst->depth());
+        /* A wheel or a gobo is one or the other, never part way: on the way
+           back to the show it changes half way there, not at the end of it. */
+        if (w.snap && depth < 0.5f && inst->isFadingOut())
+            continue;
+        if (!w.snap)
+            w.depth *= depth;
+        out.append(w);
+    }
+    return out;
+}
+
 void EffectScriptRunner::publishWrites()
 {
     QList<EffectInstance::DmxWrite> combined;
@@ -1624,7 +1725,7 @@ void EffectScriptRunner::publishWrites()
             const int from = int(combined.size());
             published << inst;
             publishedFrom << from;
-            combined += inst->dmxWrites();
+            combined += inst->wantsTape() ? tapeWrites(inst) : inst->dmxWrites();
             if (inst->overHit() > 0)
                 for (int i = from; i < int(combined.size()); ++i)
                     combined[i].over = inst->overHit();
@@ -1656,7 +1757,9 @@ void EffectScriptRunner::publishWrites()
                     if (!combined.at(i).multiply)
                         combined[i].scale = -1.0f;      // its value, not a share of the look's
             const float depth = inst->depth() * m_sizeMaster;
-            if (inst->wantsBeams())
+            if (inst->wantsTape())
+                ;       // tapeWrites() has each one's
+            else if (inst->wantsBeams())
             {
                 for (int i = from; i < int(combined.size()); ++i)
                     combined[i].depth = m_sizeMaster
@@ -1934,7 +2037,9 @@ void EffectScriptRunner::writeDMX(MasterTimer *timer, QList<Universe*> universes
             }
             if (hold)
             {
-                held.prepend(w);
+                // A Show-only fixture is never on the tape: marked since.
+                if (!w.tape)
+                    held.prepend(w);
                 writes.removeAt(i);
             }
         }
@@ -1954,6 +2059,16 @@ void EffectScriptRunner::writeDMX(MasterTimer *timer, QList<Universe*> universes
                 apart[(w.over << kOverShift) | bits].append(w);
         from.removeIf(isOver);
     };
+    /* What plays the tape: over the other effects, so that a level of theirs
+       does not scale it, on faders that say so (Universe::recordTape()). */
+    const auto isTape = [](const EffectInstance::DmxWrite &w) { return w.tape; };
+    if (std::any_of(writes.cbegin(), writes.cend(), isTape))
+    {
+        for (const EffectInstance::DmxWrite &w : std::as_const(writes))
+            if (w.tape)
+                apart[(w.over << kOverShift) | kTapeFader].append(w);
+        writes.removeIf(isTape);
+    }
     takeOver(writes, 0);
     takeOver(held, kHeldFader);
 
@@ -2021,15 +2136,32 @@ void EffectScriptRunner::writeDMX(MasterTimer *timer, QList<Universe*> universes
             // scenes are Override, and one started after this fader was
             // made used to cover its effects (Universe::requestTopFader()).
             // An override hit's: over that hit, under one fired later.
-            fader = (key >> kOverShift) > 0 ? uni->requestFader(Universe::HitOverride)
-                                            : uni->requestTopFader(Universe::Override);
+            const bool tape = (key & kTapeFader) != 0;
+            fader = ((key & ~kTapeFader) >> kOverShift) > 0 ? uni->requestFader(Universe::HitOverride)
+                                                            : uni->requestTopFader(Universe::Override, tape ? 2 : 1);
             fader->setName(QStringLiteral("EffectScript"));
+            fader->setPlaysTape(tape);
             fader->setDoc(m_doc);        // unpatched fixtures: shown, not sent
             // Show only: the writes are sorted by their scenes' gates above
             // -- the held fader holds; the other is stamped channel by
             // channel with its writes' scenes' stamps (below).
             fader->setHoldsShowOnly(key & kHeldFader);
             next[key];
+        }
+
+        /* The low byte of a pan goes with its high one: mixed apart on the way
+           in or out, it saw-tooths. */
+        if (w.fine && !next[key].isEmpty())
+        {
+            FadeChannel &high = next[key].last();
+            if (high.fixture() == w.fixtureId && high.channelCount() == 1
+                && int(high.addressInUniverse()) + 1 == w.addr)
+            {
+                high.addChannel(w.channel);
+                high.setTarget(w.value, 1);
+                high.setCurrent(w.value, 1);
+                continue;
+            }
         }
 
         FadeChannel fc(m_doc, w.fixtureId, w.channel);
@@ -2080,8 +2212,15 @@ void EffectScriptRunner::writeDMX(MasterTimer *timer, QList<Universe*> universes
 
     QHash<int, uchar> strobing;
     for (const EffectInstance::DmxWrite &w : std::as_const(writes))
-        if (w.steady >= 0 && w.universeId >= 0 && w.addr >= 0 && w.addr < UNIVERSE_SIZE)
-            strobing.insert((w.universeId << 9) | w.addr, uchar(w.steady));
+    {
+        if (w.steady < 0 || w.universeId < 0 || w.addr < 0 || w.addr >= UNIVERSE_SIZE)
+            continue;
+        // A level goes by itself: each frame starts it at nothing.
+        if (w.tape && w.universeId < universes.size() && universes.at(w.universeId) != nullptr
+            && (universes.at(w.universeId)->channelCapabilities(ushort(w.addr)) & Universe::HTP))
+            continue;
+        strobing.insert((w.universeId << 9) | w.addr, uchar(w.steady));
+    }
     // After the faders let go, or a universe's thread could write it back.
     if (!m_strobing.isEmpty() || !strobing.isEmpty())
         steadyStrobes(universes, strobing);

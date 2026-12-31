@@ -347,8 +347,9 @@ float EffectInstance::upDepth() const
 bool EffectInstance::finishesEarlyGo() const
 {
     const QLCPalette *pal = m_doc->palette(m_effectPaletteId);
+    // (What the show had, over the next cue: a Stutter ends with its own.)
     return pal != nullptr && !m_script.isOneShot() && !m_script.cycleParam().isEmpty()
-           && pal->finishesEarlyGo(!endsByRuns());
+           && !m_script.wantsTape() && pal->finishesEarlyGo(!endsByRuns());
 }
 
 bool EffectInstance::hasTail() const
@@ -441,6 +442,7 @@ bool EffectInstance::playLoopOut(QJSValue &inputs)
 
 void EffectInstance::sceneStarted()
 {
+    m_reelDue = true;       // pressed again: the last seconds are other ones now
     if (!EffectRuns::resolve(m_paramValues, m_script.isOneShot(), m_scriptRelease).loops())
         restartRun();
 }
@@ -750,6 +752,8 @@ void EffectInstance::runTick()
     QJSValue inputs   = buildInputsObject();
     if (m_script.wantsCaught())
         addCaught(inputs, cells);
+    if (m_script.wantsTape())
+        threadTape(cells);
     /* Whole cycles with the host's spread: each head waits at the floor,
        then plays its cycles floor to floor and holds there (phaseFull =
        _time × rate + phase is then the run's start plus the head's own
@@ -1321,6 +1325,256 @@ double EffectInstance::stepRate(bool onBeat) const
     return steps.perBeat.at(ok ? qBound(0, qRound(division), int(steps.perBeat.size()) - 1) : 0);
 }
 
+/****************************************************************************
+ * The show's last seconds (OutputTape)
+ ****************************************************************************/
+
+void EffectInstance::threadTape(const QList<EffectCell> &cells)
+{
+    for (int i = 0; i < cells.size() && i < m_cellObjects.size(); ++i)
+    {
+        const auto facts = m_facts.constFind(cells.at(i).fixtureId);
+        if (facts != m_facts.constEnd() && facts->hasPanTilt && !m_cellObjects.at(i).isUndefined())
+            m_cellObjects[i].setProperty(QStringLiteral("followSpot"), m_followed.contains(cells.at(i).fixtureId));
+    }
+    if (m_tape == nullptr)
+        return;
+    m_tapeNow = ShowClock::nowMs();
+    const int patch = m_tape->patchVersion();
+    if (m_reelDue)
+    {
+        m_reelDue = false;
+        m_reel = m_tape->reel(m_tapeNow);
+        m_reelPatch = patch;
+        m_tapeLights.clear();
+    }
+    else if (patch != m_reelPatch)
+    {
+        // Other lights are at those addresses now: none of it is theirs.
+        m_reel = OutputTape::Reel();
+        m_reelPatch = patch;
+        m_tapeLights.clear();
+    }
+}
+
+const TapeLight &EffectInstance::tapeLight(const Fixture *fx) const
+{
+    auto it = m_tapeLights.find(fx->id());
+    if (it == m_tapeLights.end())
+        it = m_tapeLights.insert(fx->id(), OutputTape::lightOf(fx));
+    return it.value();
+}
+
+void EffectInstance::playTape(const Fixture *fx, int head, double back, float depth,
+                              QList<DmxWrite> &writes) const
+{
+    if (m_tape == nullptr || !fx->isPatched() || !std::isfinite(back))
+        return;
+    const int universe = int(fx->universe());
+    const qint64 at = m_reel.pressed - qint64(qBound(0.0, back, 3600.0) * 1000.0);
+    // Head after head asks for the same one.
+    if (m_tapeFrameUniverse != universe || m_tapeFrameAt != at)
+    {
+        m_tapeFrame = m_reel.at(universe, at);
+        m_tapeFrameUniverse = universe;
+        m_tapeFrameAt = at;
+    }
+    const QByteArray &frame = m_tapeFrame;
+    if (frame.isEmpty())
+        return;                 // nothing was kept: the show plays on
+    /* Where a pan goes when it is let go of with nothing else to set it: to
+       what the show under the tape has now. */
+    auto now = m_tapeShows.constFind(universe);
+    if (now == m_tapeShows.constEnd())
+        now = m_tapeShows.insert(universe, m_tape->at(universe, m_tapeNow));
+    const QByteArray &show = now->size() < frame.size() ? frame : now.value();
+    const int base = int(fx->address());
+    const auto play = [&](const QVector<TapeChannel> &channels) {
+        for (const TapeChannel &c : channels)
+        {
+            const int addr = base + int(c.channel);
+            if (addr >= frame.size() || !m_tape->has(universe, addr))
+                continue;
+            DmxWrite w{universe, addr, uchar(frame.at(addr)), fx->id(), c.channel, /*replace=*/true};
+            w.tape = true;
+            w.fine = c.fine;
+            w.snap = c.kind == TapeChannel::Step;
+            if (!w.snap)
+                w.depth = depth;
+            w.steady = uchar(show.at(addr));
+            writes.append(w);
+        }
+    };
+    const TapeLight &light = tapeLight(fx);
+    if (head >= 0 && head < light.heads.size())
+        play(light.heads.at(head));
+    else if (head < 0)
+        for (const QVector<TapeChannel> &channels : light.heads)
+            play(channels);
+    if (!light.shared.isEmpty() && !m_tapeShared.contains(fx->id()))
+    {
+        m_tapeShared.insert(fx->id());
+        play(light.shared);
+    }
+}
+
+const EffectInstance::EchoFrames &EffectInstance::echoFrames(int universe, double share, double every) const
+{
+    for (const EchoFrames &e : std::as_const(m_echoes))
+        if (e.universe == universe && e.share == share && e.every == every)
+            return e;
+    EchoFrames e;
+    e.universe = universe;
+    e.share = share;
+    e.every = every;
+    e.frames << m_tape->at(universe, m_tapeNow);
+    e.shares << 1.0f;
+    // Until an echo of full is dark, or the tape is out: before it there was
+    // nothing (at() would say the oldest there is).
+    const qint64 begins = m_tape->begins(universe);
+    static constexpr int kMostEchoes = 40;
+    double left = share;
+    for (int k = 1; k <= kMostEchoes && left * 255.0 >= 1.0 && k * every * 1000.0 <= UniverseTape::kLengthMs; ++k)
+    {
+        const qint64 then = m_tapeNow - qint64(k * every * 1000.0);
+        if (then < begins)
+            break;
+        e.frames << m_tape->at(universe, then);
+        e.shares << float(left);
+        left *= share;
+    }
+    m_echoes.append(e);
+    return m_echoes.constLast();
+}
+
+namespace
+{
+/** What of @p channels is lit in @p frame: its dimmers times each other and
+ *  its strongest emitter, 0 with a shutter shut. Channels of the light at
+ *  @p base. */
+struct TapeLit
+{
+    float level = 1.0f;         ///< dimmers; 1 without
+    float peak = -1.0f;         ///< the strongest emitter; -1 without
+    bool dimmer = false;
+    float all() const { return level * (peak < 0.0f ? 1.0f : peak); }
+};
+TapeLit litOf(const QVector<TapeChannel> &channels, const QByteArray &frame, int base)
+{
+    TapeLit lit;
+    for (const TapeChannel &c : channels)
+    {
+        const int addr = base + int(c.channel);
+        if (c.fine || addr >= frame.size())
+            continue;
+        const uchar v = uchar(frame.at(addr));
+        if (!c.closed.isEmpty() && c.closed.at(v) != 0)
+            lit.level = 0.0f;
+        else if (c.kind == TapeChannel::Level)
+        {
+            lit.level *= float(v) / 255.0f;
+            lit.dimmer = true;
+        }
+        else if (c.kind == TapeChannel::Emitter)
+            lit.peak = qMax(lit.peak, float(v) / 255.0f);
+    }
+    return lit;
+}
+}
+
+void EffectInstance::echoTape(const Fixture *fx, int head, double share, double every, float depth,
+                              QList<DmxWrite> &writes) const
+{
+    if (m_tape == nullptr || !fx->isPatched() || !std::isfinite(share) || !std::isfinite(every))
+        return;
+    const int universe = int(fx->universe());
+    const EchoFrames &echo = echoFrames(universe, qBound(0.0, share, 0.95), qBound(0.05, every, 8.0));
+    if (echo.frames.constFirst().isEmpty())
+        return;
+    const int base = int(fx->address());
+    const TapeLight &light = tapeLight(fx);
+
+    const auto write = [&](const TapeChannel &c, uchar value) {
+        const int addr = base + int(c.channel);
+        if (addr >= UNIVERSE_SIZE || !m_tape->has(universe, addr))
+            return;
+        DmxWrite w{universe, addr, value, fx->id(), c.channel, /*replace=*/true};
+        w.tape = true;
+        w.fine = c.fine;
+        w.depth = depth;
+        w.steady = uchar(echo.frames.constFirst().at(addr));
+        writes.append(w);
+    };
+    /* The levels and colours of @p channels as echo @p k has them, @p by of
+       that: on its dimmer, or on its colours where it has none. Cut down,
+       never rounded up: the last echo ends in the dark. */
+    const auto writeEcho = [&](const QVector<TapeChannel> &channels, const TapeLit &lit, int k, float by) {
+        const QByteArray &frame = echo.frames.at(k);
+        bool scaled = false;
+        for (const TapeChannel &c : channels)
+        {
+            const int addr = base + int(c.channel);
+            if (addr >= frame.size() || (c.kind != TapeChannel::Level && c.kind != TapeChannel::Emitter
+                                         && c.kind != TapeChannel::Filter))
+                continue;
+            float v = float(uchar(frame.at(addr)));
+            if (c.kind == TapeChannel::Level && !c.fine)
+            {
+                v *= scaled ? 1.0f : by;
+                scaled = true;
+            }
+            else if (c.kind == TapeChannel::Emitter && !lit.dimmer)
+                v *= by;
+            write(c, uchar(qBound(0, int(v + 1e-3f), 255)));
+        }
+    };
+
+    /* What the heads share (a master dimmer) at the strongest of its echoes
+       and now: a head's own echo is then so much of that. */
+    int master = 0;
+    QVarLengthArray<float, 48> shared;
+    for (int k = 0; k < echo.frames.size(); ++k)
+    {
+        const TapeLit lit = litOf(light.shared, echo.frames.at(k), base);
+        shared.append(echo.shares.at(k) * lit.level);
+        if (shared.at(k) > shared.at(master) + 1e-4f)
+            master = k;
+    }
+    const float up = shared.at(master);
+    if (up <= 0.0f)
+        return;
+    const TapeLit sharedLit = litOf(light.shared, echo.frames.at(master), base);
+    if (master > 0 && sharedLit.dimmer && !m_tapeShared.contains(fx->id()))
+    {
+        m_tapeShared.insert(fx->id());
+        writeEcho(light.shared, sharedLit, master, echo.shares.at(master));
+    }
+    const int first = qMax(0, head), last = head < 0 ? int(light.heads.size()) - 1 : head;
+    for (int h = first; h <= last && h < light.heads.size(); ++h)
+    {
+        const QVector<TapeChannel> &channels = light.heads.at(h);
+        int best = 0;
+        float most = -1.0f;
+        TapeLit winner;
+        for (int k = 0; k < echo.frames.size(); ++k)
+        {
+            const TapeLit lit = litOf(channels, echo.frames.at(k), base);
+            const float level = shared.at(k) * lit.all();
+            // The light now, unless an echo is brighter by a step.
+            if (level > most + (k == 0 ? 0.0f : 0.5f / 255.0f))
+            {
+                best = k;
+                most = level;
+                winner = lit;
+            }
+        }
+        if (best == 0 && master == 0)
+            continue;               // it is the brightest it has been: as it is
+        if (winner.dimmer || winner.peak >= 0.0f)
+            writeEcho(channels, winner, best, shared.at(best) / up);
+    }
+}
+
 int EffectInstance::resolvedDurationMs() const
 {
     // 1. Look override — a positive per-effect duration on the palette wins
@@ -1330,6 +1584,14 @@ int EffectInstance::resolvedDurationMs() const
         const int ov = int(pal->effectParamValues().value(QStringLiteral("__durationMs"), 0.0));
         if (ov > 0)
             return ov;
+    }
+
+    // It is as long as what it plays (Rewind: so many seconds, at a speed).
+    if (m_script.runTime().isValid())
+    {
+        const double speed = m_script.runTime().speed.isEmpty() ? 1.0 : paramValue(m_script.runTime().speed);
+        const double ms = paramValue(m_script.runTime().of) * 1000.0 / (speed > 0.0 ? speed : 1.0);
+        return int(qBound(20.0, ms, 600000.0));
     }
 
     // 2. Cue / chase timing, per the script's syncTo. A step's length, once
@@ -1517,6 +1779,16 @@ QList<quint32> EffectInstance::typeFiltered(QList<quint32> fxIds) const
         }), fxIds.end());
         if (types.size() == 1)
             return fxIds;
+    }
+
+    // "tape": what a tape may have (OutputTape::takes()), every kind of light.
+    if (types.contains(QLatin1String("tape")))
+    {
+        fxIds.erase(std::remove_if(fxIds.begin(), fxIds.end(), [this](quint32 fid) {
+            const Fixture *fxi = m_doc->fixture(fid);
+            return fxi == nullptr || fxi->fixtureMode() == nullptr || tapeLight(fxi).isEmpty();
+        }), fxIds.end());
+        return fxIds;
     }
 
     /* "strobe": what the Strobe effect drives (FixtureRest::takesStrobe()),
@@ -3721,7 +3993,7 @@ namespace IntentKey
    times a head, and a step rig has 6,144 heads a tick. */
 enum Key { R, G, B, W, A, UV, Dimmer, Level, Pan, Tilt, PanSpin, TiltSpin,
            AimX, AimY, AimZ, Zoom, Focus, Iris, Frost, Gobo, Pattern,
-           ShutterOpen, StrobeRate, Strobe, Count };
+           ShutterOpen, StrobeRate, Strobe, Tape, Echo, EchoEvery, Count };
 
 /** @p name's place, or -1 for a key the host knows nothing of (which it
  *  ignores, as it always has). By its length and then its letters, not a
@@ -3754,6 +4026,8 @@ static int of(QStringView n)
         if (is(u"zoom")) return Zoom;
         if (is(u"iris")) return Iris;
         if (is(u"gobo")) return Gobo;
+        if (is(u"tape")) return Tape;
+        if (is(u"echo")) return Echo;
         return -1;
     case 5:
         if (is(u"level")) return Level;
@@ -3769,6 +4043,8 @@ static int of(QStringView n)
         return -1;
     case 8:
         return is(u"tiltSpin") ? TiltSpin : -1;
+    case 9:
+        return is(u"echoEvery") ? EchoEvery : -1;
     case 10:
         return is(u"strobeRate") ? StrobeRate : -1;
     case 11:
@@ -3883,6 +4159,10 @@ EffectInstance::parseIntents(const QJSValue &intents,
        claim that much again on every dark tick. */
     writes.reserve(m_writeHint);
     m_lastIntentDeg.clear();
+    m_tapeShared.clear();
+    m_echoes.clear();
+    m_tapeShows.clear();
+    m_tapeFrameUniverse = -1;
 
     /* The places an answer's keys go, made ONCE for the tick and only the
        places the last answer used put back: a fresh row of them a head cost
@@ -3965,7 +4245,8 @@ EffectInstance::parseIntents(const QJSValue &intents,
         /* The effect's own Colour and Dimmer (an effect that doesn't take
            the look's colours: a ballyhoo, a gobo chase), on every answer
            that doesn't give its own (runTick() works them out). */
-        if (own != nullptr)
+        const bool onTape = m_script.wantsTape() && (said[IntentKey::Tape].set || said[IntentKey::Echo].set);
+        if (own != nullptr && !onTape)
         {
             if (!own->colours.isEmpty() && !said[IntentKey::R].set
                 && !said[IntentKey::G].set && !said[IntentKey::B].set)
@@ -4022,6 +4303,15 @@ EffectInstance::parseIntents(const QJSValue &intents,
            view -- a look on the inventory can be seen before it is patched. */
         if (!fxi || !fxi->fixtureMode())
             continue;
+        // Light the show had: read off the tape and written whole.
+        if (onTape)
+        {
+            if (said[IntentKey::Tape].set)
+                playTape(fxi, head, said[IntentKey::Tape].v, envelope, writes);
+            else
+                echoTape(fxi, head, said[IntentKey::Echo].v, said[IntentKey::EchoEvery].v, envelope, writes);
+            continue;
+        }
         // The set of channels this CELL owns: just this head's channels for a
         // multi-head/pixel fixture, or the whole fixture for a single-head one.
         // Colour + colour-scaled-dimmer writes target only these, so a pixel

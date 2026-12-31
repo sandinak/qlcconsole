@@ -38,6 +38,8 @@ struct Defs
     bool fromTarget = false;
     bool runsBySteps = false;
     bool catches = false;
+    bool playsTape = false;
+    EffectScript::RunTime runTime;
 };
 
 const Defs &defsFor(const QString &path)
@@ -58,6 +60,8 @@ const Defs &defsFor(const QString &path)
         d.release = s.onFinish() == QLatin1String("release");
         d.fromTarget = s.wantsTargetDistance();
         d.catches = s.wantsCaught();
+        d.playsTape = s.wantsTape();
+        d.runTime = s.runTime();
         d.runsBySteps = !s.isOneShot() && s.runSteps().isValid();
         if (!s.isOneShot())
             d.cycleParam = s.cycleParam();
@@ -114,6 +118,43 @@ bool EffectOrigin::scriptStartsFromTarget(const QString &path)
 bool EffectOrigin::scriptCatches(const QString &path)
 {
     return !path.isEmpty() && defsFor(path).catches;
+}
+
+bool EffectOrigin::scriptPlaysTape(const QString &path)
+{
+    return !path.isEmpty() && defsFor(path).playsTape;
+}
+
+double EffectOrigin::scriptRunSeconds(const QString &path, const QMap<QString, double> &values)
+{
+    if (path.isEmpty() || !defsFor(path).runTime.isValid())
+        return 0.0;
+    const Defs &d = defsFor(path);
+    double of = 0.0, speed = 1.0;
+    for (const EffectScript::ParamDef &pd : d.params)
+    {
+        if (pd.name == d.runTime.of)
+            of = values.value(pd.name, pd.defaultValue);
+        else if (pd.name == d.runTime.speed)
+            speed = values.value(pd.name, pd.defaultValue);
+    }
+    return speed > 0.0 ? of / speed : 0.0;
+}
+
+QString EffectOrigin::scriptRunTimeText(const QString &path)
+{
+    if (path.isEmpty() || !defsFor(path).runTime.isValid())
+        return QString();
+    const Defs &d = defsFor(path);
+    QString of, speed;
+    for (const EffectScript::ParamDef &pd : d.params)
+    {
+        if (pd.name == d.runTime.of)
+            of = pd.displayLabel();
+        else if (pd.name == d.runTime.speed)
+            speed = pd.displayLabel();
+    }
+    return speed.isEmpty() ? of : tr("%1 at its %2").arg(of, speed);
 }
 
 bool EffectOrigin::scriptRunsBySteps(const QString &path)

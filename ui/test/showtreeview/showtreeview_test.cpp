@@ -18254,6 +18254,53 @@ void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
     QVERIFY(st->cue(c1)->layer(l1)->look(key)->own.isEmpty());
 }
 
+/* Rewind on the layer page: a layer with pars and a hazer says it plays the
+   pars back and that the hazer stays live; how long one run is follows How
+   Far Back and Speed, until a Length is set. It is an effect of its own kind,
+   so the layer keeps its colour and level. */
+void ShowTreeView_Test::aRewindSaysHowLongItIsAndWhatStaysLive()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    Fixture *hazer = new Fixture(m_doc);
+    hazer->setName("Hazer");
+    hazer->setChannels(1);
+    hazer->setAddress(400);
+    QVERIFY(m_doc->addFixture(hazer));
+    hazer->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+
+    QLCPalette *fx = scriptEffect(m_doc, "Rewind", "rewind.js");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Again");
+    Target t;
+    t.groups << pars->id();
+    t.fixtures << hazer->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { colour(Qt::red, "Red") }));
+    QVERIFY(view.dropPalettes(c1, l1, { fx->id() }));
+    const QString key = st->keyForPalette(fx->id());
+    QCOMPARE(key, QString("Effect.Other"));
+    QVERIFY(st->cue(c1)->layer(l1)->look(KeyColour) != nullptr);
+    const QString runsOn = EffectRows::runsOnText(m_doc, key, { t }, QStringList("tape"));
+    QVERIFY2(runsOn.contains("2 fixtures") && runsOn.contains("Hazer is never on the tape: it stays live"),
+             qPrintable(runsOn));
+
+    const auto runs = [&]() {
+        view.selectNode(c1);
+        view.selectNode(l1, c1);
+        return rowFor(view.attributeRows(), "Runs");
+    };
+    QVERIFY2(runs().contains("Once (2.50 s) · then releases"), qPrintable(runs()));
+    QVERIFY(rowFor(view.attributeRows(), "Moving Lights").contains("Follow Spots Stay Live"));
+    fx->setEffectParamValue("howFar", 6.0);
+    fx->setEffectParamValue("speed", 2.0);
+    QVERIFY2(runs().contains("Once (3 s)"), qPrintable(runs()));
+    fx->setEffectParamValue(EffectRuns::lengthKey(), 1000.0);
+    QVERIFY2(!runs().contains("s)"), qPrintable(runs()));
+}
+
 /* Catch on the layer page: a layer with a spot and pars says it runs on the
    pars, and that the spot is what they catch; A Person brings a row that
    says who, picked there (the layer's Aim target). */

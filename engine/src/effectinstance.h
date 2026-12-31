@@ -47,6 +47,7 @@
 
 #include "followspotframing.h"
 #include "lightcatch.h"
+#include "outputtape.h"
 #include "showclock.h"
 #include <memory>
 
@@ -100,6 +101,9 @@ public:
                                  //       its last value), so the runner sends it as it lets go
         int     over = 0;        // > 0: it plays for an override hit, over that hit's own
                                  // values: the runner's place for it (overHit())
+        bool    tape = false;    // light the show had (OutputTape): written over the other
+                                 // effects, on a fader the tape does not record
+        bool    fine = false;    // the tape's: the low byte of the write before it
     };
 
     EffectInstance(Doc *doc, quint32 sceneId, quint32 effectPaletteId);
@@ -120,6 +124,13 @@ public:
     void setStageBeams(StageBeams *stage) { m_stage = stage; }
     /** It reacts to beams (see above). */
     bool wantsBeams() const { return m_script.wantsCaught(); }
+    /** The show's last seconds, for an effect that plays them back
+     *  (EffectScript::wantsTape()): its runner's. Without one (Blind: what
+     *  was on stage is not the blind look's past) it writes nothing. */
+    void setTape(OutputTape *tape) { m_tape = tape; }
+    bool wantsTape() const { return m_script.wantsTape(); }
+    /** The fixtures a follow spot is pointing now (wantsTape() only). */
+    void setFollowed(const QSet<quint32> &fixtures) { m_followed = fixtures; }
     /** The moving lights of @p stage in the scenes it plays, whatever kind
      *  of light the effect itself drives. */
     QList<quint32> sceneMovers(StageBeams &stage) const;
@@ -746,6 +757,37 @@ private:
      *  of them, and when it was last asked (nowMs(); -1: not yet). */
     void addCaught(QJSValue &inputs, const QList<EffectCell> &cells);
     StageBeams      *m_stage = nullptr;
+    /** EffectScript::wantsTape(): the runner's tape, what this run plays of
+     *  it, and what of each light (OutputTape::lightOf()). */
+    void threadTape(const QList<EffectCell> &cells);
+    const TapeLight &tapeLight(const Fixture *fx) const;
+    /** Light @p fx's head @p head as it was @p back seconds before the run. */
+    void playTape(const Fixture *fx, int head, double back, float depth, QList<DmxWrite> &writes) const;
+    /** ...or its echoes: one each @p every seconds, each @p share of the last. */
+    void echoTape(const Fixture *fx, int head, double share, double every, float depth,
+                  QList<DmxWrite> &writes) const;
+    /** Echoes of a universe, this tick: now first, then one an echo. */
+    struct EchoFrames
+    {
+        int universe = -1;
+        double share = 0.0, every = 0.0;
+        QVector<QByteArray> frames;
+        QVector<float> shares;
+    };
+    const EchoFrames &echoFrames(int universe, double share, double every) const;
+    OutputTape      *m_tape = nullptr;
+    OutputTape::Reel m_reel;
+    bool             m_reelDue = true;      ///< it starts, or starts again: a new one
+    int              m_reelPatch = -1;      ///< the patch it was taken under
+    qint64           m_tapeNow = 0;
+    QSet<quint32>    m_followed;
+    mutable QHash<quint32, TapeLight> m_tapeLights;
+    mutable QSet<quint32> m_tapeShared;     ///< what its heads share is written, this tick
+    mutable QVector<EchoFrames> m_echoes;   ///< this tick's
+    mutable QHash<int, QByteArray> m_tapeShows; ///< the show itself, a universe: this tick's
+    mutable QByteArray m_tapeFrame;         ///< the last one played off m_reel: this tick's...
+    mutable int m_tapeFrameUniverse = -1;   ///< ...of this universe (-1: none)
+    mutable qint64 m_tapeFrameAt = 0;       ///< ...and this moment
     std::unique_ptr<LightCatch> m_catch;
     qint64           m_caughtMs = -1;
     mutable double   m_startBeat = 0;

@@ -180,14 +180,18 @@ QMenu *EffectRunsMenu::add(QMenu *menu, Doc *doc, const QList<quint32> &palettes
                                                    : tr("Length: auto…"));
     len->setObjectName(QStringLiteral("effectRunLengthAction"));
     const bool steps = EffectOrigin::scriptRunsBySteps(first->scriptPath());
+    // A Rewind's: what it plays back, at its speed.
+    const QString own = EffectOrigin::scriptRunTimeText(first->scriptPath());
     len->setToolTip(steps ? tr("One run's length: auto is one zip or flash; with a time set it repeats until then")
+                    : !own.isEmpty() ? tr("One run's length: auto is %1; with a time set it plays as much in that time").arg(own)
                           : tr("One run's length: auto is the cue's time"));
     len->setEnabled(!now.loops());
-    QObject::connect(len, &QAction::triggered, sub, [doc, effects, now, steps, dialogParent]() {
+    QObject::connect(len, &QAction::triggered, sub, [doc, effects, now, steps, own, dialogParent]() {
         // units-ok: seconds, not a length
         bool ok = false;
         const double s = QInputDialog::getDouble(dialogParent, tr("Length"),
                                                  steps ? tr("One run, in seconds (0 = auto: one zip or flash):")
+                                                 : !own.isEmpty() ? tr("One run, in seconds (0 = auto: %1):").arg(own)
                                                        : tr("One run, in seconds (0 = auto: the cue's time):"),
                                                  now.lengthMs / 1000.0, 0.0, 600.0, 1, &ok);
         if (ok)

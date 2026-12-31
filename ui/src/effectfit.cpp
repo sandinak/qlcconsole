@@ -27,6 +27,7 @@
 #include "colourmix.h"
 #include "fixturerest.h"
 #include "lightcatch.h"
+#include "outputtape.h"
 
 #define tr(s) QCoreApplication::translate("EffectFit", s)
 
@@ -43,6 +44,7 @@ EffectFit::Caps EffectFit::capsOf(const Fixture *fixture)
     c.freeRotate = FreeRotation::canSpin(fixture);
     c.strobe = FixtureRest::takesStrobe(fixture);
     c.fixed = LightCatch::catches(fixture);
+    c.tape = OutputTape::takes(fixture);
     c.laser = FixtureRest::hasLaserPatterns(fixture);
     for (quint32 i = 0; i < fixture->channels(); ++i)
     {
@@ -208,6 +210,8 @@ bool EffectFit::typesMatch(const QStringList &types, const Caps &c)
             return true;
         if (tl == QLatin1String("laser") && c.laser)
             return true;
+        if (tl == QLatin1String("tape") && c.tape)
+            return true;
     }
     return false;
 }
@@ -246,6 +250,8 @@ EffectFit::Result EffectFit::fit(const Need &need, const Targets &targets)
         if (r.runsOn < r.of && need.types == QStringList(QStringLiteral("freerotate")))
             r.why = tr("Runs on %1 of %2 fixtures (%3 have no free rotation)")
                     .arg(r.runsOn).arg(r.of).arg(r.of - r.runsOn);
+        else if (r.runsOn < r.of && need.types.contains(QLatin1String("tape")))
+            r.why = tr("Runs on %1 of %2 fixtures (hazards and machines stay live)").arg(r.runsOn).arg(r.of);
         else if (r.runsOn < r.of)
             r.why = tr("Runs on %1 of %2 fixtures").arg(r.runsOn).arg(r.of);
         return r;
@@ -266,6 +272,8 @@ EffectFit::Result EffectFit::fit(const Need &need, const Targets &targets)
                      "moving lights are what it catches")
                 : tr("Needs a light that cannot point (a par, an uplight, a step bar): "
                      "moving lights are what it catches");
+    else if (need.types.contains(QLatin1String("tape")))
+        r.why = tr("Needs a light: a hazard, a fogger, a curtain or a machine is never played back");
     else
     {
         QStringList what;

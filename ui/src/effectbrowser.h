@@ -24,6 +24,7 @@
 
 #include "effectfit.h"
 
+class QJSValue;
 class QListWidgetItem;
 class QListWidget;
 class QComboBox;
@@ -155,6 +156,8 @@ public:
     };
     /** A preview for @p scriptPath, now (and its trail, for a position one). */
     Preview previewFrame(const QString &scriptPath);
+    /** ...and at @p t seconds. */
+    Preview previewFrame(const QString &scriptPath, double t);
     Preview frame(const QString &scriptPath) const { return m_frames.value(scriptPath); }
 
 private:
@@ -162,6 +165,9 @@ private:
     struct Run;
     /** The preview of @p run at @p t seconds. */
     Preview previewWith(Run *run, double t, bool steer = false);
+    /** What @p answers (a tape effect's: Rewind, Echo) make of a small show at
+     *  @p t, pressed at @p press. */
+    Preview previewTape(const QJSValue &answers, double t, double press) const;
     /** A matrix effect's preview at @p t: on a pixel box (previewWith()
      *  hands those over here). */
     Preview previewMatrix(Run *run, double t);

@@ -50,6 +50,10 @@ A plain slider sets those once, so a running cue takes them straight back.
 To move a head by slider over a cue, tick **Monitor the selected channels**
 in the slider's properties: it then sits at step 10.
 
+Of the effects, [**Rewind**, **Freeze**, **Stutter** and **Echo**](effects.md#time)
+go over the others: what they play back is the finished light, other effects
+in it.
+
 Channels held from the Virtual Console are planned as a step of their own,
 right under the Simple Desk. That isn't built yet.
 

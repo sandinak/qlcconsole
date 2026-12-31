@@ -53,6 +53,8 @@ const int EntryRole = Qt::UserRole + 10;    ///< index into m_entries
 const int PathRole  = Qt::UserRole + 11;    ///< preview script path
 
 const int kLights = 16;
+/** A tape effect's preview (Rewind): so long of the show, then of it, s. */
+const double kTapeLive = 2.2, kTapePlayed = 2.4;
 
 /** A script's number, or 0: it may say undefined, or worse. */
 double num(const QJSValue &v)
@@ -906,6 +908,11 @@ void EffectBrowser::tickPreviews()
 
 EffectBrowser::Preview EffectBrowser::previewFrame(const QString &path)
 {
+    return previewFrame(path, m_clock.elapsed() / 1000.0);
+}
+
+EffectBrowser::Preview EffectBrowser::previewFrame(const QString &path, double t)
+{
     QSharedPointer<Run> run = m_runs.value(path);
     if (!m_runs.contains(path))
     {
@@ -918,7 +925,7 @@ EffectBrowser::Preview EffectBrowser::previewFrame(const QString &path)
     }
     if (run.isNull())
         return Preview();
-    Preview pv = previewWith(run.data(), m_clock.elapsed() / 1000.0, m_steered.contains(path));
+    Preview pv = previewWith(run.data(), t, m_steered.contains(path));
     if (pv.kind == Preview::Lights && pv.lights.isEmpty())
     {
         m_runs.insert(path, QSharedPointer<Run>());     // it gave nothing usable
@@ -937,7 +944,7 @@ EffectBrowser::Preview EffectBrowser::previewFrame(const QString &path)
         if (joystick)
         {
             m_steered.insert(path);
-            pv = previewWith(run.data(), m_clock.elapsed() / 1000.0, true);
+            pv = previewWith(run.data(), t, true);
         }
     }
     return pv;
@@ -1064,6 +1071,14 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
         inputs.setProperty(QStringLiteral("_dt"), run->tickedAt < 0.0 ? 0.0 : qBound(0.0, t - run->tickedAt, 1.0));
         run->tickedAt = t;
     }
+    /* Rewind, Freeze, Stutter: a show to play back, and the effect pressed in
+       it over and over. (Echo stays on: previewTape().) */
+    const double press = std::floor(t / (kTapeLive + kTapePlayed)) * (kTapeLive + kTapePlayed) + kTapeLive;
+    if (run->script.wantsTape())
+    {
+        inputs.setProperty(QStringLiteral("_time"), qMax(0.0, t - press));
+        inputs.setProperty(QStringLiteral("phase"), qBound(0.0, (t - press) / kTapePlayed, 1.0));
+    }
 
     auto colourJS = [eng](const QColor &c) {
         QJSValue o = eng->newObject();
@@ -1094,6 +1109,8 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
                                                  eng->newObject());
     if (!result.isArray())
         return pv;
+    if (run->script.wantsTape())
+        return previewTape(result, t, press);
 
     /* What kind of effect it is, from what it sends: pan/tilt or an aim
        point is a position effect, a gobo slot a gobo one, an iris or zoom a
@@ -1210,6 +1227,41 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
                      ? m_previewColours.value(0, QColor(Qt::red)) : QColor(255, 235, 200);
         else
             out[i] = QColor(30, 30, 34);
+    }
+    return pv;
+}
+
+EffectBrowser::Preview EffectBrowser::previewTape(const QJSValue &answers, double t, double press) const
+{
+    /* The show under it: a light that runs left to right, each time in the
+       next colour. Backwards, held or doubled, it can be seen to be. */
+    const auto show = [this](int light, double at) {
+        const double runs = at / 1.5 + 1000.0;      // (the past of the first one too)
+        const double head = (runs - std::floor(runs)) * (kLights + 2.0) - 1.0;
+        const double lit = qBound(0.0, 1.5 - std::fabs(light - head) / 1.4, 1.0);
+        const QColor c = m_previewColours.value(int(std::floor(runs)) % qMax(1, int(m_previewColours.size())),
+                                                QColor(Qt::red));
+        return QVector<double>{ c.red() * lit, c.green() * lit, c.blue() * lit };
+    };
+    Preview pv;
+    pv.lights.resize(kLights);
+    for (int i = 0; i < kLights; ++i)
+    {
+        const QJSValue o = answers.property(quint32(i));
+        QVector<double> c = show(i, t);
+        if (o.hasProperty(QStringLiteral("tape")) && t >= press)
+            c = show(i, press - num(o.property(QStringLiteral("tape"))));
+        const double share = num(o.property(QStringLiteral("echo")));
+        const double every = num(o.property(QStringLiteral("echoEvery")));
+        double left = share;
+        for (int k = 1; every > 0.0 && left > 0.03 && k <= 40; ++k, left *= share)
+        {
+            const QVector<double> was = show(i, t - k * every);
+            for (int e = 0; e < 3; ++e)
+                c[e] = qMax(c.at(e), was.at(e) * left);
+        }
+        pv.lights[i] = QColor(qBound(30, qRound(c.at(0)), 255), qBound(30, qRound(c.at(1)), 255),
+                              qBound(34, qRound(c.at(2)), 255));
     }
     return pv;
 }

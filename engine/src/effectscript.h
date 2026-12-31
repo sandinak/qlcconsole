@@ -212,6 +212,22 @@ public:
      *  as "_caught", by the look's catches and reach. Declared as
      *  `effect.catches = true`. */
     bool        wantsCaught() const { return m_wantsCaught; }
+    /** It plays the show's last seconds back (Rewind, OutputTape): it runs
+     *  on what a tape may have (the fixture type "tape"), each head gets
+     *  "followSpot" (a follow spot is pointing it now), and it answers with
+     *  "tape" (as it was that many seconds before the run began) or "echo"
+     *  and "echoEvery". Declared as `effect.tape = true`. */
+    bool        wantsTape() const { return m_wantsTape; }
+    /** One run of it is as long as param @c of seconds, played at param
+     *  @c speed's rate, unless the look sets a Length: declared as
+     *  `effect.runTime = { of: "back", speed: "speed" }` (one-shots). */
+    struct RunTime
+    {
+        QString of;
+        QString speed;
+        bool isValid() const { return !of.isEmpty(); }
+    };
+    const RunTime &runTime() const { return m_runTime; }
     /** It reads the cue's time as "_cueTime" (seconds): the look's Length,
      *  else the chase step or Show Tree cue it plays in, else its
      *  naturalDurationMs -- what a one-shot's run length is. Declared as
@@ -401,6 +417,8 @@ private:
     QString     m_mirrorPairsParam;
     bool        m_wantsFloorFollow = false;
     bool        m_wantsCaught = false;
+    bool        m_wantsTape = false;
+    RunTime     m_runTime;
     bool        m_wantsCueTime = false;
     bool        m_playsPalettes = false;
     bool        m_endsWhenDone = false;
