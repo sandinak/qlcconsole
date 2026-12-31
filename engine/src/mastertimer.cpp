@@ -22,6 +22,7 @@
 #include <QSettings>
 #include <time.h>
 #include <QMutexLocker>
+#include <QSet>
 #include <cmath>
 #include <utility>
 #include <chrono>
@@ -174,6 +175,7 @@ void MasterTimer::stop()
     QMutexLocker locker(&m_functionListMutex);
     m_functionList.clear();
     m_startQueue.clear();
+    m_putOff.clear();
 }
 
 void MasterTimer::timerTick(bool wakeUniverses)
@@ -459,6 +461,7 @@ void MasterTimer::removeFunction(Function* function)
         QMutexLocker locker(&m_functionListMutex);
         const bool ticking = m_functionList.contains(function);
         m_startQueue.removeAll(function);
+        m_putOff.removeAll(function);
         m_functionList.removeAll(function);
         if (ticking && function->isRunning())
         {
@@ -639,7 +642,8 @@ void MasterTimer::timerTickFunctions(QList<Universe *> universes)
                                                         &function->rehearsalGate());
                 if (function->stopped() == false && m_stopAllFunctions == false)
                 {
-                    if (firstIteration)
+                    // (One whose new start was put off to this tick runs from the start queue below.)
+                    if (firstIteration && m_putOff.contains(function) == false)
                         timedWrite(function);
                 }
                 else
@@ -676,6 +680,11 @@ void MasterTimer::timerTickFunctions(QList<Universe *> universes)
 
     // Start queued functions. The recursive lock is already held; write() below
     // may call startFunction() (which re-locks on this thread) — that is fine.
+    /* Each function starts once a tick. Two Scripts that start each other
+       would otherwise keep this loop, and so the output, for ever: the second
+       start waits for the next tick -- or, stopping everything, is dropped. */
+    QSet<Function*> startedNow;
+    m_putOff.clear();
     while (m_startQueue.size() > 0)
     {
         QList<Function*> startQueue(m_startQueue);
@@ -683,6 +692,15 @@ void MasterTimer::timerTickFunctions(QList<Universe *> universes)
 
         foreach (Function* f, startQueue)
         {
+            if (startedNow.contains(f))
+            {
+                if (m_stopAllFunctions)
+                    f->stop(FunctionParent::master());
+                else if (m_putOff.contains(f) == false)
+                    m_putOff.append(f);
+                continue;
+            }
+            startedNow.insert(f);
             f->refreshPreviewGate();
             GenericFader::CreationScope faderScope(&f->previewGate(), &f->showStamp(), f->id(),
                                                     &f->rehearsalGate());
@@ -701,6 +719,7 @@ void MasterTimer::timerTickFunctions(QList<Universe *> universes)
             emit functionStarted(f->id());
         }
     }
+    m_startQueue = m_putOff;
 
     if (functionListHasChanged)
         emit functionListChanged();
