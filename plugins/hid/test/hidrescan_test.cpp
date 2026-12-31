@@ -19,7 +19,9 @@
 #include <algorithm>
 #include <atomic>
 #include <thread>
+#include <QDir>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -645,6 +647,16 @@ public:
         } while (t.elapsed() < ms);
         return QByteArray();
     }
+    /** How many handles on it are open, this one included */
+    int opened() const
+    {
+        int n = 0;
+        const QString real = QFileInfo(path).canonicalFilePath();
+        const QDir fds(QStringLiteral("/proc/self/fd"));
+        for (const QString &name : fds.entryList(QDir::Files | QDir::System | QDir::NoDotAndDotDot))
+            n += QFile::symLinkTarget(fds.filePath(name)) == real;
+        return n;
+    }
     QTemporaryDir dir;
     QString path;
     int fd = -1;
@@ -720,20 +732,31 @@ void HIDRescan_Test::aHungInterfaceHoldsNothingUp()
     for (int i = 0; i < 16; i++)
         QCOMPARE(got.at(got.size() - 17 + i),
                  QByteArray(1, char(0)) + QByteArray(1, char(i)) + QByteArray(32, char(1000 & 0x7f)));
+    while (!fifo.next(300).isEmpty()) {}
     // Hung for good: gone in a moment all the same
     QElapsedTimer t;
     t.start();
     {
         HIDDMXDevice iface(nullptr, 0, QStringLiteral("USB DMX"), fifo.path);
+        iface.openOutput();
         for (int i = 1; i <= 1000 && t.elapsed() < 1000; i++)
         {
             iface.outputDMX(QByteArray(512, char(i & 0x7f)));
             QThread::usleep(200);
         }
+        iface.closeOutput();
         t.start();
     }
     QVERIFY2(t.elapsed() < 3000, qPrintable(QString("%1 ms").arg(t.elapsed())));
-    while (!fifo.next(300).isEmpty()) {}
+    /* It answers after all, when it may be another's already: what was left
+       for it is not sent any more, "output off" least of all, and the handle
+       is closed. */
+    QCOMPARE(fifo.opened(), 2);
+    int off = 0;
+    for (QByteArray report = fifo.next(); !report.isEmpty(); report = fifo.next(300))
+        off += report.at(1) == 16 && report.at(2) == 0;
+    QCOMPARE(off, 0);
+    QTRY_COMPARE_WITH_TIMEOUT(fifo.opened(), 1, 2000);
 #else
     QSKIP("a FIFO for the interface: Linux only");
 #endif

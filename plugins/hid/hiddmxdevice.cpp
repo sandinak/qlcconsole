@@ -24,6 +24,7 @@
   #include <unistd.h>
 #endif
 
+#include <atomic>
 #include <thread>
 
 #include <QApplication>
@@ -68,7 +69,10 @@ struct HIDDMXDevice::Writer
     }
 
     /** What waits is still sent, for @a ms at most. False: the interface
-     *  hangs, and the thread closes it if it ever comes back. */
+     *  hangs. The handle is the thread's from here: if its write ever comes
+     *  back it sends nothing more, as the interface may be somebody else's
+     *  by then (plugged in again), and closes it. It uses nothing but what
+     *  is in here, so the plugin and the app can go meanwhile. */
     bool finish(int ms)
     {
         QMutexLocker locker(&lock);
@@ -87,7 +91,7 @@ struct HIDDMXDevice::Writer
         {
             while (jobs.isEmpty() && !quit)
                 wake.wait(&lock);
-            if (jobs.isEmpty())
+            if (jobs.isEmpty() || left)
                 break;
             const Job job = jobs.takeFirst();
             locker.unlock();
@@ -108,7 +112,7 @@ struct HIDDMXDevice::Writer
         for (int i = 0; i < 16; i++)
         {
             const int startOff = i * 32;
-            if (startOff >= universe.size())
+            if (startOff >= universe.size() || left)
                 return;
 
             QByteArray chunk = universe.mid(startOff, 32);
@@ -129,7 +133,7 @@ struct HIDDMXDevice::Writer
     QList<Job> jobs;
     bool quit = false;
     bool done = false;          // the thread has ended
-    bool left = false;          // nobody waits for it any more
+    std::atomic_bool left { false };    // nobody waits for it any more; set under the lock
     hid_device *const handle;
     QByteArray sent;            // the thread's own
 };
