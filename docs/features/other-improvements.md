@@ -933,7 +933,11 @@ go exactly as its MIDI trigger would.
   a cue list's GO…) is refused: *"F9 is already used by Virtual Console
   Button "House lights"."* If a VC key is set later to one a trigger has,
   the Virtual Console wins while it has the keyboard, as in QLC+; anywhere
-  else the trigger fires.
+  else the trigger fires. In Operate a VC key works wherever the keyboard is
+  on the console, a cue list or a fader you clicked included (the list keeps
+  the keys no widget has), but not in a text or number field. A **Flash**
+  held by its key goes off when the key is let go, and at once if the
+  keyboard goes to another tab, field or app.
 - **Older builds.** A key trigger is saved as a `Key` attribute; a build
   without key triggers leaves it out and loads the rest. QLC+ 4 skips the
   Control Map as before.

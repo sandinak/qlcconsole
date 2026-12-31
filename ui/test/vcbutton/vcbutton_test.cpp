@@ -25,6 +25,9 @@
 #include <QtTest>
 #include <QMenu>
 #include <QPushButton>
+#include <QVBoxLayout>
+#include <QTreeWidget>
+#include <QLineEdit>
 #include <QMimeData>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -38,6 +41,7 @@
 #include "qlcmacros.h"
 #include "vcbutton.h"
 #include "vcframe.h"
+#include "vccuelist.h"
 #include "scene.h"
 #include "collection.h"
 #include "chaser.h"
@@ -666,6 +670,173 @@ void VCButton_Test::flash()
     QCOMPARE(btn.state(), VCButton::Inactive);
 
     m_doc->setMode(Doc::Design);
+}
+
+namespace
+{
+/* The console in a window with the keyboard, a frame in it and in that a
+   Flash button on Shift+H and on a board's pad. */
+struct FlashInAFrame
+{
+    FlashInAFrame(Doc *doc)
+        : vc(VirtualConsole::instance())
+        , look(new Scene(doc))
+    {
+        QVBoxLayout *column = new QVBoxLayout(&window);
+        column->addWidget(vc);
+        field = new QLineEdit(&window);
+        column->addWidget(field);
+        doc->addFunction(look);
+        frame = new VCFrame(vc->contents(), doc);
+        vc->setupWidget(frame, vc->contents());
+        button = new VCButton(frame, doc);
+        vc->setupWidget(button, frame);
+        button->setFunction(look->id());
+        button->setAction(VCButton::Flash);
+        button->setKeySequence(QKeySequence(Qt::SHIFT | Qt::Key_H));
+        button->setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, 5)));
+        doc->setMode(Doc::Operate);
+        window.show();
+        window.activateWindow();
+    }
+    ~FlashInAFrame() { vc->setParent(nullptr); }    // cleanup() deletes it
+
+    QWidget window;
+    VirtualConsole *vc;
+    Scene *look;
+    QLineEdit *field;
+    VCFrame *frame;
+    VCButton *button;
+};
+}
+
+void VCButton_Test::aHeldFlashKeyIsAlwaysLetGo_data()
+{
+    QTest::addColumn<QString>("what");
+    for (const char *what : { "let go", "Shift let go first", "Ctrl held with it", "a field has the keyboard",
+                              "another page", "Design", "frame disabled" })
+        QTest::newRow(what) << QString::fromLatin1(what);
+}
+
+void VCButton_Test::aHeldFlashKeyIsAlwaysLetGo()
+{
+    QFETCH(QString, what);
+    FlashInAFrame f(m_doc);
+    QVERIFY(QTest::qWaitForWindowActive(&f.window));
+    f.vc->contents()->setFocus();
+    QWidget *at = QApplication::focusWidget();
+    QCOMPARE(at, static_cast<QWidget *>(f.vc->contents()));
+
+    const Qt::KeyboardModifiers held = what == QLatin1String("Ctrl held with it")
+                                           ? Qt::ShiftModifier | Qt::ControlModifier : Qt::KeyboardModifiers(Qt::ShiftModifier);
+    QTest::keyPress(at, Qt::Key_H, held);
+    QCOMPARE(f.button->state(), VCButton::Active);
+    QVERIFY(f.look->flashing());
+
+    if (what == QLatin1String("Shift let go first"))
+        QTest::keyRelease(at, Qt::Key_H, Qt::NoModifier);
+    else if (what == QLatin1String("a field has the keyboard"))
+        f.field->setFocus();
+    else if (what == QLatin1String("another page"))
+        f.vc->hide();
+    else if (what == QLatin1String("Design"))
+        m_doc->setMode(Doc::Design);
+    else
+    {
+        if (what == QLatin1String("frame disabled"))
+            f.frame->setDisableState(true);
+        QTest::keyRelease(at, Qt::Key_H, held);
+    }
+    QVERIFY2(!f.look->flashing(), "the light stayed on");
+    QCOMPARE(f.button->state(), VCButton::Inactive);
+
+    // And the next press works.
+    m_doc->setMode(Doc::Operate);
+    f.vc->show();
+    f.frame->setDisableState(false);
+    f.vc->contents()->setFocus();
+    QTest::keyPress(f.vc->contents(), Qt::Key_H, Qt::ShiftModifier);
+    QVERIFY(f.look->flashing());
+    QTest::keyRelease(f.vc->contents(), Qt::Key_H, Qt::ShiftModifier);
+    QVERIFY(!f.look->flashing());
+}
+
+void VCButton_Test::aHeldFlashPadIsAlwaysLetGo_data()
+{
+    QTest::addColumn<QString>("what");
+    for (const char *what : { "let go", "Design", "frame disabled" })
+        QTest::newRow(what) << QString::fromLatin1(what);
+}
+
+void VCButton_Test::aHeldFlashPadIsAlwaysLetGo()
+{
+    QFETCH(QString, what);
+    FlashInAFrame f(m_doc);
+    f.button->slotInputValueChanged(0, 5, 127);
+    QVERIFY(f.look->flashing());
+    if (what == QLatin1String("Design"))
+        m_doc->setMode(Doc::Design);
+    else if (what == QLatin1String("frame disabled"))
+        f.frame->setDisableState(true);
+    f.button->slotInputValueChanged(0, 5, 0);
+    QVERIFY2(!f.look->flashing(), "the light stayed on");
+    QCOMPARE(f.button->state(), VCButton::Inactive);
+}
+
+void VCButton_Test::theConsolesKeysWorkFromAListInIt()
+{
+    FlashInAFrame f(m_doc);
+    m_doc->setMode(Doc::Design);
+    Chaser *bumps = new Chaser(m_doc);
+    m_doc->addFunction(bumps);
+    for (int i = 0; i < 4; ++i)
+        bumps->addStep(ChaserStep(f.look->id()));
+    VCCueList *list = new VCCueList(f.vc->contents(), m_doc);
+    f.vc->setupWidget(list, f.vc->contents());
+    list->setChaser(bumps->id());
+    QLineEdit *text = new QLineEdit(f.vc->contents());
+    text->show();
+    f.button->setKeySequence(QKeySequence(Qt::Key_H));
+    Scene *second = new Scene(m_doc);
+    m_doc->addFunction(second);
+    VCButton *down = new VCButton(f.vc->contents(), m_doc);
+    f.vc->setupWidget(down, f.vc->contents());
+    down->setFunction(second->id());
+    down->setAction(VCButton::Flash);
+    down->setKeySequence(QKeySequence(Qt::Key_Down));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(QTest::qWaitForWindowActive(&f.window));
+
+    QTreeWidget *rows = list->findChild<QTreeWidget *>();
+    QVERIFY(rows != nullptr && rows->topLevelItemCount() == 4);
+    QTest::qWait(400);              // the list's own late rebuild (UPDATE_TIMEOUT) is over
+    rows->setCurrentItem(rows->topLevelItem(2));
+    rows->setFocus();
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(rows));
+    // A letter, and an arrow the list would take for itself.
+    QTest::keyPress(rows, Qt::Key_H);
+    QVERIFY2(f.look->flashing(), "H did nothing with the cue list in front");
+    QTest::keyRelease(rows, Qt::Key_H);
+    QVERIFY(!f.look->flashing());
+    QTest::keyPress(rows, Qt::Key_Down);
+    QVERIFY2(second->flashing(), "Down did nothing with the cue list in front");
+    QTest::keyRelease(rows, Qt::Key_Down);
+    QVERIFY(!second->flashing());
+    QCOMPARE(rows->currentIndex().row(), 2);
+    // A key no widget has is the list's own.
+    QTest::keyClick(rows, Qt::Key_Up);
+    QCOMPARE(rows->currentIndex().row(), 1);
+    // Text is text.
+    text->setFocus();
+    QTest::keyClick(text, Qt::Key_H);
+    QCOMPARE(text->text(), QStringLiteral("h"));
+    QVERIFY(!f.look->flashing());
+    // Building, the keys are the list's: a Flash does nothing.
+    m_doc->setMode(Doc::Design);
+    rows->setFocus();
+    QTest::keyPress(rows, Qt::Key_Down);
+    QVERIFY(!second->flashing());
+    QTest::keyRelease(rows, Qt::Key_Down);
 }
 
 /* Phase R: a desk that comes back may dump "pressed" for its buttons. Inside

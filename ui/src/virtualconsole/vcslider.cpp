@@ -431,6 +431,7 @@ void VCSlider::slotModeChanged(Doc::Mode mode)
     }
     else
     {
+        flashPlayback(false);       // held into Design: its release does nothing there
         enableWidgetUI(false);
         if (needsDMXSource)
         {
@@ -2565,11 +2566,20 @@ QString VCSlider::bottomLabelText()
 
 void VCSlider::slotInputValueChanged(quint32 universe, quint32 channel, uchar value)
 {
+    quint32 pagedCh = (page() << 16) | channel;
+
+    /* The flash's release is always taken: its frame disabled or its page
+       turned while the pad was held, the fader stayed at full. */
+    if (value == 0 && m_playbackIsFlashing && acceptsInput() == false)
+    {
+        QSharedPointer<QLCInputSource> flash = inputSource(flashButtonInputSourceId);
+        if (!flash.isNull() && flash->universe() == universe && flash->channel() == pagedCh)
+            flashPlayback(false);
+    }
+
     /* Don't let input data through in design mode or if disabled */
     if (acceptsInput() == false)
         return;
-
-    quint32 pagedCh = (page() << 16) | channel;
 
     if (checkInputSource(universe, pagedCh, value, sender(), sliderInputSourceId))
     {
