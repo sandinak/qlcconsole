@@ -780,6 +780,7 @@ void ShowFiles_Test::saveAsToAnotherFolderTakesThePictures()
     QVERIFY(save(m_app, root.absoluteFilePath(QStringLiteral("nowhere/at/all/Tour.qlcc")))
             != QFile::NoError);
     QCOMPARE(m_app->doc()->workspacePath(), folderBefore);
+    QVERIFY(!QFile::exists(root.absoluteFilePath(QStringLiteral("nowhere"))));     // nor a picture copied there
 }
 
 /* A step of a test, said on stderr (the App's own message handler takes
