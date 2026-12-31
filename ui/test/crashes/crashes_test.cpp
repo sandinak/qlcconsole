@@ -46,7 +46,10 @@
 #include "collection.h"
 #include "doc.h"
 #include "fixture.h"
+#include "genericfader.h"
+#include "inputoutputmap.h"
 #include "scene.h"
+#include "universe.h"
 
 namespace
 {
@@ -56,7 +59,8 @@ QString anotherShow()
     return QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE Workspace>\n"
                           "<Workspace xmlns=\"http://www.qlcplus.org/Workspace\" CurrentWindow=\"FixtureManager\">\n"
                           "<Creator><Name>Q Light Controller Plus</Name><Version>4.14.4</Version></Creator>\n"
-                          "<Engine><Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>Generic</Mode>"
+                          "<Engine><InputOutputMap><Universe Name=\"Universe 1\" ID=\"0\"/></InputOutputMap>"
+                          "<Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>Generic</Mode>"
                           "<ID>7</ID><Name>From the web</Name><Universe>0</Universe><Address>40</Address>"
                           "<Channels>1</Channels></Fixture></Engine>\n</Workspace>\n");
 }
@@ -171,6 +175,31 @@ void Crashes_Test::aShowFromTheWebUnderAnOpenWindow()
     QTRY_VERIFY(doc->fixture(7) != nullptr);
     QCOMPARE(doc->fixtures().size(), 1);
     QCOMPARE(doc->fixture(7)->name(), QStringLiteral("From the web"));
+}
+
+void Crashes_Test::anotherShowWhileALightFlashes()
+{
+    Doc *doc = m_app->doc();
+    Fixture *f = new Fixture(doc);
+    f->setUniverse(3);      // the show opened next has one universe
+    f->setChannels(1);
+    QVERIFY(doc->addFixture(f));
+    QCOMPARE(doc->inputOutputMap()->universesCount(), 4U);
+    m_app->showContext(QStringLiteral("Lighting Studio"));
+    Monitor *studio = Monitor::instance();
+    QVERIFY(studio != nullptr);
+    studio->locateFixture(f->id());
+    QCOMPARE(studio->m_locateSessions.size(), 1);
+    m_app->slotLoadDocFromMemory(anotherShow());
+    QCOMPARE(doc->inputOutputMap()->universesCount(), 1U);
+    QVERIFY(studio->m_locateSessions.isEmpty());
+    QTest::qWait(1000);
+    // The next Locate starts, and lets go of its light.
+    const quint32 light = doc->fixtures().first()->id();
+    studio->locateFixture(light);
+    QCOMPARE(doc->inputOutputMap()->universes().first()->faders().size(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(studio->m_locateSessions.isEmpty(), 10000);
+    QCOMPARE(doc->inputOutputMap()->universes().first()->faders().size(), 0);
 }
 
 void Crashes_Test::aNewFunctionWithAnotherKindsHeadingSelected_data()

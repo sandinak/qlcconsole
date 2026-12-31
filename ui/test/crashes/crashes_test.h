@@ -38,6 +38,9 @@ private slots:
      *  what is open is shut first, then the show is opened. */
     void aShowFromTheWebUnderAnOpenWindow_data();
     void aShowFromTheWebUnderAnOpenWindow();
+    /** Locate on a light, then another show: its flashing ended on a
+     *  universe that was gone, and the app crashed or hung. */
+    void anotherShowWhileALightFlashes();
     /** Functions tab: a heading or a folder of another kind selected, then
      *  each of the New buttons. */
     void aNewFunctionWithAnotherKindsHeadingSelected_data();
