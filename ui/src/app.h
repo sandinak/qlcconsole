@@ -677,6 +677,9 @@ private:
 
 private:
     void initDoc();
+    /** Connections, just made: what listens for other apps (made with the show,
+     *  before any tab), and where its pages' buttons go. */
+    void connectConnectionsTab();
 
 private:
     class ShowControlListener *m_showControlListener = nullptr;

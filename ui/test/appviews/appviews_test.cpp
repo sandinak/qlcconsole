@@ -7985,6 +7985,26 @@ void AppViews_Test::unsavedChangesListsWhatChanged()
     QCOMPARE(journal->stepCount(), 0);
 }
 
+void AppViews_Test::connectionsTurnsOnWhatListens()
+{
+    // Greyed for good until 2026-12-31: the page was made after what it switches on.
+    for (const char *name : { "scOscEnabled", "scMscEnabled" })
+    {
+        QWidget *box = m_app->findChild<QWidget *>(QLatin1String(name));
+        QVERIFY2(box != nullptr, name);
+        QVERIFY2(box->isEnabledTo(box->parentWidget()), name);
+    }
+    QTabWidget *tabs = m_app->m_tab;
+    QWidget *io = InputOutputManager::instance();
+    QVERIFY(io != nullptr);
+    QWidget *before = tabs->currentWidget();
+    tabs->setCurrentIndex(tabs->indexOf(io) == 0 ? 1 : 0);
+    QVERIFY(tabs->currentWidget() != io);
+    QVERIFY(QMetaObject::invokeMethod(io, "connectionsRequested"));
+    QCOMPARE(tabs->currentWidget(), io);
+    tabs->setCurrentWidget(before);
+}
+
 void AppViews_Test::quittingWithTheShowTreeShowing()
 {
     QTabWidget *tabs = m_app->m_tab;

@@ -899,6 +899,7 @@ void App::init()
         m_startupWindow->beginStep(tr("Building workspace"));
     QWidget* w = new InputOutputManager(m_tab, m_doc);
     addTab(w, QIcon(":/input_output.png"), tr("Connections"));
+    connectConnectionsTab();
     if (PatchLock *lock = PatchLock::of(w))
         connect(lock, &PatchLock::designRequested, this, &App::slotModeDesign);
     w = new FixtureManager(m_tab, m_doc);
@@ -1737,6 +1738,17 @@ Doc *App::doc()
     return m_doc;
 }
 
+void App::connectConnectionsTab()
+{
+    InputOutputManager *io = InputOutputManager::instance();
+    if (io == NULL)
+        return;
+    io->setShowControlListener(m_showControlListener);
+    connect(io, &InputOutputManager::virtualConsoleRequested, this, [this]() { showContext(tr("Virtual Console")); });
+    // A Set Up… in Control ▸ Control Surfaces… whose place is in Connections (Web access, the patch).
+    connect(io, &InputOutputManager::connectionsRequested, this, [this, io]() { switchToTabContaining(io); });
+}
+
 void App::initDoc()
 {
     Q_ASSERT(m_doc == NULL);
@@ -1875,16 +1887,7 @@ void App::initDoc()
     /* Cues fired from outside (QLab): OSC on a port of our own, MSC on a
        patched MIDI input (docs/design/SHOW_CONTROL_DESIGN.md). */
     m_showControlListener = new ShowControlListener(m_doc, this);
-    if (InputOutputManager::instance() != NULL)
-        InputOutputManager::instance()->setShowControlListener(m_showControlListener);
-    if (InputOutputManager::instance() != NULL)
-    {
-        connect(InputOutputManager::instance(), &InputOutputManager::virtualConsoleRequested,
-                this, [this]() { showContext(tr("Virtual Console")); });
-        // A Set Up… in Control ▸ Control Surfaces… whose place is in Connections (Web access, the patch).
-        InputOutputManager *io = InputOutputManager::instance();
-        connect(io, &InputOutputManager::connectionsRequested, this, [this, io]() { switchToTabContaining(io); });
-    }
+    // Its page in Connections is given it once that is made: connectConnectionsTab().
 
     /* Web access the show asked for and couldn't have (its port in use):
        in the footer until it runs or is turned off. */

@@ -431,6 +431,10 @@ private slots:
      *  repeat, act once (the keyboard fuzz test, 12-30). */
     void aHeldKeySwitchesOnce();
 
+    /** Connections in the running app: OSC in and MIDI Show Control in can be
+     *  turned on, and what leads there gets there. */
+    void connectionsTurnsOnWhatListens();
+
     /** Quitting with the window still up and the Show Tree in front: the
      *  tab goes before the Doc, so its hide event (which stops its preview)
      *  doesn't land on a freed Doc. Last: it deletes the app. */
