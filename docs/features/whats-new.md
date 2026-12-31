@@ -24,8 +24,8 @@ A fix release: update before your next show.
 - **A show sent from the web page shuts what is open first,** such as Fixture
   Properties; it no longer changes the show underneath and crashes.
 - **Identify and Reset in Fixture Properties** no longer rename each other,
-  or crash the app, and Return or Space after Identify no longer resets the
-  light.
+  or crash the app, and Return or Space after Locate or Identify no longer
+  resets the light.
 - **A light on the plot can be made a Generic dimmer;** choosing Generic in
   its properties no longer crashes.
 - **A GO from a board, phone or clock while a show is still opening** is

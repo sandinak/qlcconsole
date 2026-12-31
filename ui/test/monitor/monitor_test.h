@@ -195,6 +195,7 @@ private slots:
     void fixturePropertiesFindItIsUnderDmx();
     void fixturePropertiesIdentifyAndResetSayTheyRun();
     void returnAfterIdentifyNeverResetsTheLight();
+    void returnAfterLocateNeverResetsTheLight();
     /** A WLED's string of LEDs shows what a string has, none of a hung
      *  light's aim rows; a mover keeps them (shots with QLC_SHOT_DIR). */
     void aWledStringIsNotAimedInFixtureProperties();

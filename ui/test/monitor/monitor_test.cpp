@@ -22375,8 +22375,9 @@ void Monitor_Test::oneUndoPutsBackAWholeMixedDrag()
 }
 
 /* A staged fixture whose definition has a Maintenance channel with Reset and
- * Identify, so the test dialogs grow their DMX buttons. */
-static Fixture *stagedWithMaintenance(Doc *doc, FixtureCleanup *cleanup)
+ * Identify (or with Reset alone, as most moving lights), so the test dialogs
+ * grow their DMX buttons. */
+static Fixture *stagedWithMaintenance(Doc *doc, FixtureCleanup *cleanup, bool withIdentify = true)
 {
     QLCFixtureDef *def = new QLCFixtureDef();
     def->setManufacturer("Test");
@@ -22392,7 +22393,7 @@ static Fixture *stagedWithMaintenance(Doc *doc, FixtureCleanup *cleanup)
     QLCCapability *reset = new QLCCapability(200, 209);
     reset->setName("Reset");
     QLCCapability *ident = new QLCCapability(210, 219);
-    ident->setName("Identify");
+    ident->setName(withIdentify ? "Identify" : "Lamp on");
     ctl->addCapability(reset);
     ctl->addCapability(ident);
     def->addChannel(dim);
@@ -37253,6 +37254,52 @@ void Monitor_Test::returnAfterIdentifyNeverResetsTheLight()
         }
     }
     QTRY_COMPARE_WITH_TIMEOUT(int(uni->preGMValue(control)), 0, 2000);
+}
+
+/* Locate, the button before them, the same: on a light with a Reset and no
+   Identify, as most moving lights, Return or Space after it was Reset. */
+void Monitor_Test::returnAfterLocateNeverResetsTheLight()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    for (bool withIdentify : { false, true })
+    {
+        FixtureCleanup cleanup(m_doc);
+        Fixture *f = stagedWithMaintenance(m_doc, &cleanup, withIdentify);
+        QVERIFY(f != nullptr);
+        QVERIFY(m_doc->patchFixture(f->id(), 0, 440));
+        Universe *uni = m_doc->inputOutputMap()->universes().first();
+        const int control = int(f->address()) + 1;
+        QTRY_COMPARE_WITH_TIMEOUT(int(uni->preGMValue(control)), 0, 4000);
+        InventoryRig rig;
+        QVERIFY(rig.build(m_doc));
+        for (Qt::Key key : { Qt::Key_Space, Qt::Key_Return })
+        {
+            bool located = false;
+            int after = -1;
+            QTimer::singleShot(0, this, [&]() {
+                QWidget *dlg = modalOrFixtureEditor();
+                if (dlg == nullptr)
+                    return;
+                QPushButton *locate = dlg->findChild<QPushButton *>(QStringLiteral("fixtureLocate"));
+                const bool same = (findButtonByText(dlg, QStringLiteral("Identify")) != nullptr) == withIdentify
+                    && findButtonByText(dlg, QStringLiteral("Reset")) != nullptr;
+                dlg->activateWindow();
+                if (locate != nullptr && same && QTest::qWaitForWindowActive(dlg))
+                {
+                    locate->setFocus(Qt::MouseFocusReason);
+                    locate->click();
+                    located = !locate->isEnabled();         // it flashes
+                    QTest::keyClick(dlg->windowHandle(), key);
+                    after = int(uni->preGMValue(control));
+                }
+                dlg->close();
+            });
+            rig.mon->showFixtureItemEditor(f->id());
+            QVERIFY(located);
+            QCOMPARE(after, 0);         // neither Reset's value nor Identify's
+        }
+    }
 }
 
 void Monitor_Test::aLiveHeadsTurnIsSaidFirst()

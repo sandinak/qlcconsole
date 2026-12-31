@@ -11514,11 +11514,11 @@ void Monitor::sendMaintenance(quint32 fxId, int channel, uchar value)
     });
 }
 
-/* An Identify or Reset button while its value is out. Greyed with the
-   keyboard on it, Qt hands the keyboard to the next button -- Reset, after
-   Identify -- and Return or Space would press that one. The keyboard goes to
-   the window itself first: Space does nothing, Return is OK, as before the
-   click. */
+/* Locate, Identify or Reset while it runs. Greyed with the keyboard on it,
+   Qt hands the keyboard to the next button -- Reset, after Identify, or
+   after Locate on a light with no Identify -- and Return or Space would
+   press that one. The keyboard goes to the window itself first: Space does
+   nothing, Return is OK, as before the click. */
 static void greyMaintenanceButton(QPushButton *btn)
 {
     if (btn->window()->focusWidget() == btn)
@@ -15004,7 +15004,7 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
         locateStep = 1;  // step 1 = first "on" phase just started
         locateSrc = std::make_shared<FixtureLocate>(fxi, m_doc);
         locateSrc->setOn(true);
-        locateBtn->setEnabled(false);
+        greyMaintenanceButton(locateBtn);
         locateTimer->setInterval(300);
         locateTimer->start();
     });
