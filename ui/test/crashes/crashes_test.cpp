@@ -795,9 +795,9 @@ void Crashes_Test::aPieceFarOffTheStage()
     MonitorProperties *mp = m_app->doc()->monitorProperties();
     Truss *truss = mp->addTruss();
     truss->setLength(3.0f);
-    for (float far : { 1.0e8f, -1.0e8f, std::numeric_limits<float>::infinity() })
+    for (float farSide : { 1.0e8f, -1.0e8f, std::numeric_limits<float>::infinity() })
     {
-        truss->setOrigin(QVector3D(far, 2.0f, 4.0f));
+        truss->setOrigin(QVector3D(farSide, 2.0f, 4.0f));
         StructureStudioView view(m_app->doc(), StructureStudioView::StageKind, 0);
         view.setPlane(StructureStudioView::Angled);
         view.resize(400, 300);

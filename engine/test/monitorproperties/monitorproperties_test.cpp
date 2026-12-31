@@ -3811,12 +3811,12 @@ void MonitorProperties_Test::aPositionIsWrittenAgainstTheStageMarks()
     for (MeasurementUnits::LengthUnit u : { MeasurementUnits::Metres, MeasurementUnits::Feet, MeasurementUnits::Millimetres })
     {
         QVERIFY(MP::formatStageOffset(o, u).startsWith(QStringLiteral("CL")));
-        MP::StageOffset far;
-        far.across = far.upstage = far.height = std::numeric_limits<float>::infinity();
+        MP::StageOffset farSide;
+        farSide.across = farSide.upstage = farSide.height = std::numeric_limits<float>::infinity();
         MP::StageOffset edge;
         edge.across = edge.upstage = edge.height = 2.0e6f;
         for (auto style : { MP::CompactOffset, MP::SpokenOffset })
-            QCOMPARE(MP::formatStageOffset(far, u, style), MP::formatStageOffset(edge, u, style));
+            QCOMPARE(MP::formatStageOffset(farSide, u, style), MP::formatStageOffset(edge, u, style));
     }
 }
 
