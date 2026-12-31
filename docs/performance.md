@@ -510,8 +510,8 @@ hold the engine to it.
 ### The performance guard: `make perf`
 
 **When it runs:** nightly (`tools/perf/nightly.sh` at 03:15 on ender, only
-when `main` moved since the last measured night and no gate or benchmark
-is running), and once per release, on a quiet machine, as a step of
+when `main` moved since the last measured night, after any gate on the
+machine and never beside one), and once per release, on a quiet machine, as a step of
 cutting it ([RELEASE.md](dev/RELEASE.md)); not on every change. A
 regression it finds is bisected across the release's merges (each merge
 a gated commit on `main`) and fixed before the release ships. Between
@@ -826,8 +826,11 @@ git clone https://github.com/sandinak/qlcconsole.git ~/git/perf-nightly/qlcconso
 On a Mac, a LaunchAgent in `~/Library/LaunchAgents/org.qlcconsole.perf-nightly.plist`
 with `ProgramArguments` `/bin/sh` and the script's path and
 `StartCalendarInterval` `Hour` 3, `Minute` 15, loaded with
-`launchctl bootstrap gui/$(id -u) <the plist>`. It skips a night when a
-gate, a soak or a sweep is running, or the machine is busy.
+`launchctl bootstrap gui/$(id -u) <the plist>`. It takes the machine's
+gate lock (`~/gates/.gatelock`, as a pool gate does) before it builds, so it
+waits while a gate or a Linux leg runs there, and none starts until it is
+done. It skips the night after 4 hours without the lock (`PERF_LOCK_WAIT`
+seconds), or when a soak or a sweep is running.
 
 Each night leaves `~/git/perf-nightly/latest.txt`, whose first line is
 `perf=N host=<class> rev=<sha> date=<when>`, the run's folder under
