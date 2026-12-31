@@ -79,6 +79,14 @@ Scene::Scene(Doc* doc)
 
 Scene::~Scene()
 {
+    /* Held as a flash, or let go of a moment ago: the timer asks for its
+       levels each frame until the frame after unFlash(). Not once it is gone
+       (deleted, or its show shut, with the key or the pad still down), and
+       what it lit goes with it. */
+    MasterTimer *timer = doc() != NULL ? doc()->masterTimer() : NULL;
+    if (timer != NULL)
+        timer->unregisterDMXSource(this);
+    dismissAllFaders();
 }
 
 QIcon Scene::getIcon() const

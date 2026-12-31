@@ -57,8 +57,13 @@ CueStack::CueStack(Doc* doc)
 CueStack::~CueStack()
 {
     //qDebug() << Q_FUNC_INFO << (void*) this;
-    Q_ASSERT(isStarted() == false);
-    Q_ASSERT(isFlashing() == false);
+    // Its flash button still held: the timer would ask it once more.
+    MasterTimer *timer = doc() != NULL ? doc()->masterTimer() : NULL;
+    if (timer != NULL)
+        timer->unregisterDMXSource(this);
+    foreach (QSharedPointer<GenericFader> fader, m_fadersMap)
+        if (!fader.isNull())
+            fader->requestDelete();
     m_cues.clear(); // Crashes without this, WTF?!
 }
 

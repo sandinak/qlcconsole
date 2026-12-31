@@ -35,20 +35,34 @@
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
 #define protected public
+#include "addchannelsgroup.h"
 #include "addfixture.h"
 #include "app.h"
 #include "audiosettingspanel.h"
+#include "channelsselection.h"
 #include "fixturemanager.h"
+#include "fixtureremap.h"
 #include "functionmanager.h"
 #include "functionstreewidget.h"
+#include "mastertimer.h"
 #include "monitor.h"
 #include "monitorgraphicsview.h"
+#include "simpledesk.h"
+#include "simpledeskengine.h"
+#include "vcslider.h"
+#include "vcxypad.h"
+#include "vcxypadarea.h"
+#include "vcxypadfixture.h"
+#include "vcxypadproperties.h"
 #undef protected
 #undef private
 
 #include "crashes_test.h"
+#include "channelsgroup.h"
 #include "chaser.h"
 #include "collection.h"
+#include "cue.h"
+#include "cuestack.h"
 #include "doc.h"
 #include "fixture.h"
 #include "genericfader.h"
@@ -58,6 +72,7 @@
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
 #include "scene.h"
+#include "script.h"
 #include "universe.h"
 
 namespace
@@ -210,6 +225,187 @@ void Crashes_Test::anotherShowWhileALightFlashes()
     QCOMPARE(doc->inputOutputMap()->universes().first()->faders().size(), 1);
     QTRY_VERIFY_WITH_TIMEOUT(studio->m_locateSessions.isEmpty(), 10000);
     QCOMPARE(doc->inputOutputMap()->universes().first()->faders().size(), 0);
+}
+
+/** A Flash button held -- a key, or a pad that latches -- as its scene is
+ *  deleted, or as another show is opened. The output timer went on asking the
+ *  scene that was gone for its levels. */
+void Crashes_Test::aSceneHeldAsAFlashThenDeleted()
+{
+    Doc *doc = m_app->doc();
+    MasterTimer *timer = doc->masterTimer();
+    QVERIFY(timer->running());
+    auto held = [doc, timer]() {
+        Fixture *f = new Fixture(doc);
+        f->setChannels(1);
+        if (!doc->addFixture(f))
+            return static_cast<Scene *>(nullptr);
+        Scene *scene = new Scene(doc);
+        scene->setValue(f->id(), 0, 255);
+        doc->addFunction(scene);
+        scene->flash(timer, false, false);      // VCButton's, Flash
+        return scene;
+    };
+    auto sources = [timer]() {
+        QMutexLocker locker(&timer->m_dmxSourceListMutex);
+        return timer->m_dmxSourceList;
+    };
+    Universe *universe = doc->inputOutputMap()->universes().first();
+
+    Scene *scene = held();
+    QVERIFY(scene != nullptr);
+    const DMXSource *gone = scene;
+    QVERIFY(sources().contains(gone));
+    QTRY_COMPARE(int(universe->postGMValue(0)), 255);
+    QVERIFY(doc->deleteFunction(scene->id()));
+    QVERIFY(!sources().contains(gone));
+    QTRY_COMPARE(int(universe->postGMValue(0)), 0);     // nothing left hanging
+    QVERIFY(doc->deleteFixture(doc->fixtures().first()->id()));
+
+    scene = held();
+    QVERIFY(scene != nullptr);
+    gone = scene;
+    QTRY_VERIFY(!universe->faders().isEmpty());
+    m_app->slotLoadDocFromMemory(anotherShow());
+    QCOMPARE(doc->fixtures().first()->name(), QStringLiteral("From the web"));
+    QVERIFY(!sources().contains(gone));
+    QTest::qWait(100);
+}
+
+/** A Simple Desk cue list playing, then another show: the app waited for the
+ *  output timer to end it, and had stopped that timer itself. (On the old
+ *  code this test never ends.) */
+void Crashes_Test::anotherShowWhileSimpleDeskPlays()
+{
+    Doc *doc = m_app->doc();
+    SimpleDeskEngine *desk = SimpleDesk::instance()->m_engine;
+    CueStack *stack = desk->cueStack(0);
+    QVERIFY(stack != nullptr);
+    Cue cue(QStringLiteral("One"));
+    cue.setValue(0, 255);
+    stack->appendCue(cue);
+    stack->start();
+    stack->nextCue();
+    QTRY_VERIFY(stack->isStarted());
+    QTRY_COMPARE(int(doc->inputOutputMap()->universes().first()->postGMValue(0)), 255);
+    m_app->slotLoadDocFromMemory(anotherShow());
+    QCOMPARE(doc->fixtures().first()->name(), QStringLiteral("From the web"));
+    QTRY_COMPARE(int(doc->inputOutputMap()->universes().first()->postGMValue(0)), 0);
+
+    // And held on its flash button, then its show is shut.
+    stack = desk->cueStack(0);
+    stack->appendCue(cue);
+    stack->setFlashing(true);
+    const DMXSource *gone = stack;
+    QTRY_VERIFY(stack->isStarted());
+    m_app->slotLoadDocFromMemory(anotherShow());
+    QMutexLocker locker(&doc->masterTimer()->m_dmxSourceListMutex);
+    QVERIFY(!doc->masterTimer()->m_dmxSourceList.contains(gone));
+}
+
+/** The last universe can be deleted with lights in it (the app asks, and says
+ *  they lose their output). Whatever plays or is opened with them then does
+ *  without: each of these took a universe that was no longer in the list. */
+void Crashes_Test::aUniverseDeletedWithLightsInIt()
+{
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    MasterTimer *timer = doc->masterTimer();
+    auto light = [doc](quint32 universe) {
+        Fixture *f = new Fixture(doc);
+        f->setUniverse(universe);
+        f->setChannels(2);
+        doc->addFixture(f);
+        return f->id();
+    };
+    const quint32 here = light(0);
+    const quint32 gone = light(4);
+    QCOMPARE(iom->universesCount(), 5U);
+    const uint goneAt = 4 << 9;
+
+    // Held by hand on the desk, and in a cue list of its own.
+    SimpleDeskEngine *desk = SimpleDesk::instance()->m_engine;
+    desk->setValue(goneAt, 200);
+    Cue cue(QStringLiteral("One"));
+    cue.setValue(goneAt + 1, 255);
+    CueStack *stack = desk->cueStack(0);
+    stack->appendCue(cue);
+    // A level slider, an XY pad.
+    VCSlider slider(m_app, doc);
+    slider.addLevelChannel(gone, 0);
+    slider.setSliderMode(VCSlider::Level);
+    VCXYPad pad(m_app, doc);
+    VCXYPadFixture head(doc);
+    head.setHead(GroupHead(gone, 0));
+    pad.appendFixture(head);
+    QTRY_COMPARE(int(iom->universe(4)->postGMValue(0)), 200);
+
+    QVERIFY(iom->removeUniverse(4));
+
+    stack->start();
+    stack->nextCue();
+    slider.setLevelValue(100);
+    pad.m_area->setPosition(QPointF(20, 20));
+    Scene *scene = new Scene(doc);
+    scene->setValue(gone, 0, 255);
+    scene->setValue(here, 0, 255);
+    doc->addFunction(scene);
+    scene->flash(timer, false, false);
+    Script *script = new Script(doc);
+    script->setData(QStringLiteral("setfixture:%1 ch:0 val:100\nwait:1s").arg(gone));
+    doc->addFunction(script);
+    script->start(timer, FunctionParent::master());
+    // Still sending: the scene's other light comes up.
+    QTRY_COMPARE(int(iom->universe(0)->postGMValue(0)), 255);
+    QTest::qWait(200);
+    scene->unFlash(timer);
+    QTRY_COMPARE(int(iom->universe(0)->postGMValue(0)), 0);
+    script->stop(FunctionParent::master());
+    SimpleDesk::instance()->clearContents();
+
+    // The three dialogs that list lights by universe.
+    ChannelsGroup group(doc);
+    AddChannelsGroup groupDialog(m_app, doc, &group);
+    ChannelsSelection channels(doc, m_app);
+    FixtureRemap remap(doc, m_app);
+    bool named = false;
+    for (QTreeWidgetItemIterator it(channels.m_channelsTree); *it != nullptr; ++it)
+        named = named || (*it)->text(0) == QStringLiteral("Universe 5");
+    QVERIFY(named);
+    QVERIFY(!doc->updateFixtureChannelCapabilities(gone, QList<int>() << 0, QList<int>()));
+    QVERIFY(doc->updateFixtureChannelCapabilities(here, QList<int>() << 0, QList<int>()));
+}
+
+/** The XY pad's properties, Presets: the pad there moved with a light in its
+ *  list that has no address. The output thread stayed on that row for good,
+ *  and the app with it. */
+void Crashes_Test::theXYPadsPageWithALightNotPatched()
+{
+    Doc *doc = m_app->doc();
+    Fixture *kept = new Fixture(doc);
+    kept->setChannels(2);
+    kept->setPatched(false);
+    QVERIFY(doc->addFixture(kept));
+    VCXYPad pad(m_app, doc);
+    VCXYPadFixture head(doc);
+    head.setHead(GroupHead(kept->id(), 0));
+    pad.appendFixture(head);
+    {
+        VCXYPadProperties page(&pad, doc);
+        page.m_tab->setCurrentIndex(2);
+        page.m_xyArea->setPosition(QPointF(30, 40));
+        QTRY_VERIFY(!page.m_xyArea->m_changed);
+    }
+    // The next frames go out.
+    Fixture *f = new Fixture(doc);
+    f->setChannels(1);
+    f->setAddress(10);
+    QVERIFY(doc->addFixture(f));
+    Scene *scene = new Scene(doc);
+    scene->setValue(f->id(), 0, 255);
+    doc->addFunction(scene);
+    scene->flash(doc->masterTimer(), false, false);
+    QTRY_COMPARE(int(doc->inputOutputMap()->universes().first()->postGMValue(10)), 255);
 }
 
 void Crashes_Test::aLightOnThePlotMadeAGenericDimmer()

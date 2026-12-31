@@ -27,6 +27,8 @@ A fix release: update before your next show.
   its properties no longer crashes.
 - **A GO from a board, phone or clock while a show is still opening** is
   refused; it could crash the app. ALL OFF is always taken.
+- **Another show can be opened with a Flash button held** or a Simple Desk
+  cue list playing. The first could crash the app, the second hung it.
 - **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
   the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
   Solo and the previews never move a curtain, kabuki or relay. The Run tab
