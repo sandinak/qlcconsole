@@ -31,6 +31,7 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QFile>
+#include <QFileInfo>
 #include <QRegularExpression>
 
 static const int TICK_INTERVAL_MS = EffectScriptRunner::kTickMs; // ~50 Hz, matches MasterTimer default
@@ -433,9 +434,13 @@ bool EffectScriptRunner::playsTape(const QLCPalette *palette)
     if (known == m_tapeScripts.constEnd())
     {
         // Off its text, as the script list is read: no engine for a yes or no.
+        // A show file names it: a script's size at most, never a device.
+        static constexpr qint64 kLargest = 2 * 1024 * 1024;
         bool plays = false;
+        const QFileInfo info(path);
         QFile file(path);
-        if (!QLCFile::isOnlineOnly(path) && file.open(QIODevice::ReadOnly | QIODevice::Text))
+        if (info.isFile() && info.size() <= kLargest && !QLCFile::isOnlineOnly(path)
+            && file.open(QIODevice::ReadOnly | QIODevice::Text))
         {
             static const QRegularExpression says(QStringLiteral("\\beffect\\.tape\\s*=\\s*true"));
             plays = says.match(QString::fromUtf8(file.readAll())).hasMatch();

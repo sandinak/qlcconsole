@@ -47,6 +47,7 @@ private slots:
     void aFollowSpotStaysWithItsPerson();
     void stutterRepeatsTheLastMoment();
     void aFlashComesAgainDimmerToTheDark();
+    void anEchoHasNothingFromBeforeTheTape();
     void anEchoKeepsItsColorAndNeverDimsTheLight();
     void anEchoLeavesTheAimAlone();
     void aBarEchoesCellByCell();

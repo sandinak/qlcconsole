@@ -556,6 +556,33 @@ void OutputTape_Test::aFlashComesAgainDimmerToTheDark()
     echo->stop(FunctionParent::master());
 }
 
+void OutputTape_Test::anEchoHasNothingFromBeforeTheTape()
+{
+    /* On stage as the tape began: before that there is nothing to repeat, and
+       the light is dark until its first echo is due. */
+    Fixture *l = led(m_doc, 0);
+    Scene *echo = layer(m_doc, { l }, { effect(m_doc, "echo.js", { { "rate", 2.0 }, { "keeps", 50 } }) });
+    m_player->play([](qint64) { return QHash<int, uchar>{ { 0, 255 } }; });
+    m_show->wait(3000);
+    m_doc->effectScriptRunner()->stopAtOnce();
+    const qint64 at = m_show->now();
+    m_player->play([at](qint64 ms) { return QHash<int, uchar>{ { 0, uchar(ms <= at + 100 ? 255 : 0) } }; });
+    m_show->step(8);
+    echo->start(m_doc->masterTimer(), FunctionParent::master());
+    m_show->step(4);
+    int first = 0, most = 0;
+    while (m_show->now() < at + 900)
+    {
+        m_show->step();
+        const int r = out(m_doc, l, 0);
+        if (r > 0 && first == 0)
+            first = int(m_show->now() - at);
+        most = qMax(most, r);
+    }
+    QVERIFY2(first >= 500 && first <= 580, qPrintable(QString::number(first)));
+    QCOMPARE(most, 127);
+}
+
 void OutputTape_Test::anEchoKeepsItsColorAndNeverDimsTheLight()
 {
     /* A par at full on its dimmer, blue at a third: a red flash comes back

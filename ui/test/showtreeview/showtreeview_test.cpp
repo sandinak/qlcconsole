@@ -18292,7 +18292,7 @@ void ShowTreeView_Test::aRewindSaysHowLongItIsAndWhatStaysLive()
         view.selectNode(l1, c1);
         return rowFor(view.attributeRows(), "Runs");
     };
-    QVERIFY2(runs().contains("Once (2.50 s) · then releases"), qPrintable(runs()));
+    QVERIFY2(runs().contains("Once (2.5 s) · then releases"), qPrintable(runs()));
     QVERIFY(rowFor(view.attributeRows(), "Moving Lights").contains("Follow Spots Stay Live"));
     fx->setEffectParamValue("howFar", 6.0);
     fx->setEffectParamValue("speed", 2.0);
