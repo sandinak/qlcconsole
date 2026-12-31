@@ -82,11 +82,11 @@ private:
 /// project. It is a fast, non-blocking HTTP server.
 /** qlcconsole: it lives on its own thread (QHttpServerThread), and every
     one of its methods is that thread's. Its sockets and connections never
-    leave it: what it hears goes out by queued signals with a connection id
-    (newRequest(), webSocketDataReady(), webSocketConnectionClose()), and
-    what is answered comes back through link() by that id (QHttpResponse,
-    QHttpConnection). The phones' fast path (setFastHandler()) is the one
-    thing answered on this thread itself. */
+    leave it: what it hears goes out by signals with a connection id
+    (newRequest(), webSocketDataReady(), webSocketConnectionClose()), sent on
+    this thread, and what is answered comes back through link() by that id
+    (QHttpResponse, QHttpConnection). The phones' fast path
+    (setFastHandler()) is the one thing answered on this thread itself. */
 class QHttpServer final : public QObject
 {
     Q_OBJECT
@@ -184,11 +184,12 @@ public:
 
     /// From the answering thread (by link()), by connection id: a response's
     /// bytes (@p last: closed after them), a WebSocket accepted, a message
-    /// to a page, a page dropped. Nothing for a connection that is gone.
+    /// to a page, a page dropped (@p why goes to the log). Nothing for a
+    /// connection that is gone.
     void deliver(quint64 connection, const QByteArray &bytes, bool last);
     void upgrade(quint64 connection);
     void webSocketWrite(quint64 connection, const QString &message);
-    void drop(quint64 connection);
+    void drop(quint64 connection, const QString &why = QString());
 
     /// How many connections are open (tests)
     int connectionCount() const;

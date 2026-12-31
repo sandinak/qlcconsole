@@ -22,6 +22,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QHostAddress>
+#include <QMutexLocker>
 #include <QPointer>
 #include <QProcess>
 #include <QSettings>
@@ -101,11 +102,14 @@ WebAccessBase::WebAccessBase(Doc *doc, VirtualConsole *vcInstance, SimpleDesk *s
     QHttpServer *server = m_net->server();
     m_link = server->link();
     qRegisterMetaType<QHttpRequest *>();
-    connect(server, &QHttpServer::newRequest, this, &WebAccessBase::slotNetRequest, Qt::QueuedConnection);
+    /* Heard on the network thread, where they are counted and put in line
+       (hear()): one event each to this thread is work before any of it is
+       answered, and on a slower computer that alone kept GO waiting. */
+    connect(server, &QHttpServer::newRequest, this, &WebAccessBase::slotNetRequest, Qt::DirectConnection);
     connect(server, &QHttpServer::webSocketDataReady, this, &WebAccessBase::slotNetWebSocketText,
-            Qt::QueuedConnection);
+            Qt::DirectConnection);
     connect(server, &QHttpServer::webSocketConnectionClose, this, &WebAccessBase::slotNetWebSocketClose,
-            Qt::QueuedConnection);
+            Qt::DirectConnection);
 
     const QHostAddress address = bindAddress.isNull() ? defaultBindAddress() : bindAddress;
     const quint16 port = portNumber ? portNumber : DEFAULT_PORT_NUMBER;
@@ -180,6 +184,7 @@ bool WebAccessBase::networkThreadElevated() const
     return m_net != nullptr && m_net->elevated();
 }
 
+/* On the network thread, these three and hear(). */
 void WebAccessBase::slotNetRequest(QHttpRequest *req, quint64 connection, bool keepAlive)
 {
     if (req != nullptr)
@@ -188,19 +193,6 @@ void WebAccessBase::slotNetRequest(QHttpRequest *req, quint64 connection, bool k
 
 void WebAccessBase::slotNetWebSocketText(quint64 connection, QString data, int fast)
 {
-    QHttpConnection *conn = m_handles.value(connection, nullptr);
-    // Gone, or let go of here (dropped): no longer heard.
-    if (conn == nullptr || conn->isDropped())
-        return;
-    int &waiting = m_textsWaiting[connection];
-    if (waiting >= kMostWaiting)
-    {
-        qWarning().noquote() << "Web access: the page at" << conn->peerAddress().toString()
-                             << "sends faster than it can be answered, and is closed";
-        conn->drop();
-        return;
-    }
-    ++waiting;
     hear({ Heard::Text, connection, nullptr, false, data, fast });
 }
 
@@ -211,34 +203,84 @@ void WebAccessBase::slotNetWebSocketClose(quint64 connection)
 
 void WebAccessBase::hear(const Heard &what)
 {
-    m_heard.enqueue(what);
-    // The first of this turn: the timer comes round once the loop has.
-    if (!m_turn.isActive())
+    bool wake = false;
+    bool tooMany = false;
     {
-        m_turnUsedNs = 0;
-        m_turn.start();
+        QMutexLocker locker(&m_heardMutex);
+        if (what.kind == Heard::Text)
+        {
+            int &waiting = m_textsWaiting[what.connection];
+            // Being closed: no longer heard.
+            if (waiting > kMostWaiting)
+                return;
+            tooMany = ++waiting > kMostWaiting;
+        }
+        if (!tooMany)
+        {
+            m_heard.enqueue(what);
+            wake = !m_awake;
+            m_awake = true;
+        }
     }
-    answerHeard();
+    if (wake)
+        QMetaObject::invokeMethod(this, &WebAccessBase::slotNextTurn, Qt::QueuedConnection);
+    if (!tooMany)
+        return;
+
+    // Posted: its socket is in the middle of this message.
+    const quint64 connection = what.connection;
+    m_link->post([connection](QHttpServer *s) {
+        s->drop(connection, QStringLiteral("sends faster than it can be answered, and is closed"));
+    });
 }
 
 void WebAccessBase::slotNextTurn()
 {
     m_turnUsedNs = 0;
-    if (m_heard.isEmpty())
-        return;
+    {
+        QMutexLocker locker(&m_heardMutex);
+        m_awake = !m_heard.isEmpty();
+        if (!m_awake)
+            return;
+    }
     // Before they are answered: one that opens a dialog hears the rest meanwhile.
     m_turn.start();
     answerHeard();
 }
 
+bool WebAccessBase::nextHeard(Heard *next)
+{
+    QMutexLocker locker(&m_heardMutex);
+    while (!m_heard.isEmpty())
+    {
+        *next = m_heard.dequeue();
+        if (next->kind == Heard::Request)
+            return true;
+        const auto waiting = m_textsWaiting.find(next->connection);
+        if (next->kind == Heard::Close)
+        {
+            if (waiting != m_textsWaiting.end())
+                m_textsWaiting.erase(waiting);
+            return true;
+        }
+        // Too many of them, and the page is being closed: the rest go unanswered.
+        if (waiting == m_textsWaiting.end() || waiting.value() > kMostWaiting)
+            continue;
+        if (--waiting.value() == 0)
+            m_textsWaiting.erase(waiting);
+        return true;
+    }
+    return false;
+}
+
 void WebAccessBase::answerHeard()
 {
     const QPointer<WebAccessBase> alive(this);
-    while (!m_heard.isEmpty() && m_turnUsedNs < qint64(kPagesTurnMs) * 1000000)
+    Heard next;
+    QElapsedTimer took;
+    took.start();
+    while (m_turnUsedNs < qint64(kPagesTurnMs) * 1000000 && nextHeard(&next))
     {
-        const Heard next = m_heard.dequeue();
-        QElapsedTimer took;
-        took.start();
         switch (next.kind)
         {
         case Heard::Request:
@@ -251,8 +293,6 @@ void WebAccessBase::answerHeard()
             break;
         }
         case Heard::Text:
-            if (--m_textsWaiting[next.connection] <= 0)
-                m_textsWaiting.remove(next.connection);
             answerText(next.connection, next.text, next.fast);
             break;
         case Heard::Close:
@@ -263,6 +303,7 @@ void WebAccessBase::answerHeard()
         if (alive.isNull())
             return;
         m_turnUsedNs += took.nsecsElapsed();
+        took.start();
     }
 }
 
