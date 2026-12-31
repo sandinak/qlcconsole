@@ -399,6 +399,7 @@ private slots:
     void anEffectsSpeedTyped();
     void aReusedEffectIsNamedByEffectAndGroup();
     void aFireSpreadShowsItsColoursAndWhereItStarts();
+    void aRingStartsWhereTheFollowSpotIs();
     void aCatchSaysWhoItCatchesAndWhatItRunsOn();
     void anEffectRowEditUndoesAsOneStep();
     void effectRowLiveShots();

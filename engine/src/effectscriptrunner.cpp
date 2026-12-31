@@ -1659,7 +1659,7 @@ void EffectScriptRunner::publishWrites()
             if (inst->wantsBeams())
             {
                 for (int i = from; i < int(combined.size()); ++i)
-                    combined[i].depth = m_sizeMaster
+                    combined[i].depth = m_sizeMaster * combined.at(i).mix
                         * (combined.at(i).multiply ? inst->depthOfShare(combined.at(i))
                                                    : inst->depthFor(combined.at(i).fixtureId, combined.at(i).channel));
             }
@@ -1669,12 +1669,13 @@ void EffectScriptRunner::publishWrites()
                 for (int i = from; i < int(combined.size()); ++i)
                     if (!combined.at(i).snap)
                         combined[i].depth = inst->depthFor(combined.at(i).fixtureId,
-                                                           combined.at(i).channel) * m_sizeMaster;
+                                                           combined.at(i).channel) * m_sizeMaster
+                                            * combined.at(i).mix;
             }
             else if (depth < 1.0f)
                 for (int i = from; i < int(combined.size()); ++i)
                     if (!combined.at(i).snap)
-                        combined[i].depth = depth;
+                        combined[i].depth = depth * combined.at(i).mix;
             for (quint32 sid : inst->tickedScenes())
                 drawn.insert((quint64(sid) << 32) | inst->effectPaletteId());
         }
@@ -2136,6 +2137,10 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
     QList<EffectInstance::DmxWrite> composed;
     QList<float> mul;
     QList<bool> haveSet;
+    /* What is under a channel is scaled by this too: the levels of an effect
+       above one that goes over it part way (DmxWrite::mixed), which scale
+       what that one goes over, and not that one. */
+    QHash<int, float> under;
     composed.reserve(writes.size());
     mul.reserve(writes.size());
     haveSet.reserve(writes.size());
@@ -2163,7 +2168,44 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
         }
         const int i = found;
         EffectInstance::DmxWrite &c = composed[i];
-        if (w.scale >= 0)
+        if (w.mixed && !haveSet.at(i))
+        {
+            // Over levels alone: over what they leave there.
+            if (c.multiply)
+            {
+                under.insert(i, mul.at(i));
+                c.value = w.value;
+                c.depth = w.depth;
+            }
+            else
+            {
+                const float was = c.base * mul.at(i);
+                const float a = 1.0f - (1.0f - c.depth) * (1.0f - w.depth);
+                c.value = a <= 0.0f ? c.value
+                        : uchar(qBound(0, qRound((was * c.depth * (1.0f - w.depth) + w.value * w.depth) / a), 255));
+                c.depth = a;
+            }
+            mul[i] = 1.0f;
+            c.replace = true;
+            c.htp = c.multiply = false;
+            c.mixed = true;
+            haveSet[i] = true;
+        }
+        else if (c.mixed && w.scale >= 0)
+        {
+            /* A level under it in the list: of what is there with it over
+               it. One that sets its own base (a Breathe's dimmer) has that
+               under it instead. */
+            if (!w.multiply)
+            {
+                const float a = 1.0f - (1.0f - c.depth) * (1.0f - w.depth);
+                c.value = a <= 0.0f ? c.value
+                        : uchar(qBound(0, qRound((c.value * c.depth + w.base * w.depth * (1.0f - c.depth)) / a), 255));
+                c.depth = a;
+            }
+            mul[i] *= wScale;
+        }
+        else if (w.scale >= 0)
         {
             mul[i] *= wScale;
             /* A level with a dimmer on a head with none (Spotlight Chase
@@ -2200,6 +2242,7 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
                     c.depth = qMax(c.depth, w.depth);
             }
             c.replace = c.replace || w.replace;
+            c.mixed = c.mixed || w.mixed;
             c.htp = c.htp && w.htp;
             c.multiply = false;             // a value set: scaled, not what is under
             haveSet[i] = true;
@@ -2217,7 +2260,7 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
         }
         // Part way: what is under it is scaled by the dimmers too.
         if (c.depth < 1.0f)
-            c.scale = mul.at(i);
+            c.scale = mul.at(i) * under.value(i, 1.0f);
         if (mul.at(i) == 1.0f && haveSet.at(i))
             continue;
         const int from = haveSet.at(i) ? c.value : c.base;

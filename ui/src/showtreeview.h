@@ -2059,6 +2059,7 @@ private:
         ShowTree::ResolvedLayer layer;
         QString key, carried;
         QList<ShowTree::Target> span;
+        quint32 cueId = ShowTree::invalidId();
         quint32 palette;
         QList<EffectRows::Row> rows;
         QList<EffectRowWidgets> widgets;    //!< one per row; empty where folded away

@@ -9303,7 +9303,7 @@ int ShowTreeView::addEffectRows(int row, quint32 cueId, quint32 layerId, const T
        at Student and Standard until opened (the session keeps it), the page
        as built at Advanced. Closed, it counts the ones set away from their
        default. */
-    QList<EffectRows::Row> all = EffectRows::rows(m_doc, rl, key, v, originText(v), span);
+    QList<EffectRows::Row> all = EffectRows::rows(m_doc, rl, key, v, originText(v), span, cueId);
     std::stable_partition(all.begin(), all.end(), [](const EffectRows::Row &r) { return !(r.editable && r.def.tune); });
     const ShowLevel *lv = ShowLevel::instance();
     const bool foldTune = lv->applies() && lv->effectiveLevel() != ShowLevel::Advanced;
@@ -9314,6 +9314,7 @@ int ShowTreeView::addEffectRows(int row, quint32 cueId, quint32 layerId, const T
     block.key = key;
     block.carried = originText(v);
     block.span = span;
+    block.cueId = cueId;
     block.palette = fxId;
     block.rows = all;
     block.tuneOpen = tuneOpen;
@@ -9544,7 +9545,7 @@ bool ShowTreeView::refreshEffectRows(const QList<quint32> &palettes)
             found = true;
             QList<EffectRows::Row> now = EffectRows::rows(m_doc, block.layer, block.key,
                                                           block.layer.values.value(block.key), block.carried,
-                                                          block.span);
+                                                          block.span, block.cueId);
             std::stable_partition(now.begin(), now.end(),
                                   [](const EffectRows::Row &r) { return !(r.editable && r.def.tune); });
             if (now.count() != block.rows.count())
@@ -9690,7 +9691,8 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
     }
     if (r.id == QLatin1String("frontBehind"))
     {
-        /* Fire Spread's Front and Behind, always here: a swatch each, the
+        /* The effect's two colours by its own names (Fire Spread's Front and
+           Behind, Ring's Ring and Tail), always here: a swatch each, the
            colour picked in the docked picker, seeded with what plays. */
         QWidget *cell = new QWidget(m_rowsHost);
         QHBoxLayout *h = new QHBoxLayout(cell);
@@ -9702,7 +9704,7 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
             QPushButton *b = new QPushButton(cell);
             b->setObjectName(i == 0 ? QStringLiteral("stEffectFront:%1").arg(key)
                                     : QStringLiteral("stEffectBehind:%1").arg(key));
-            const QString name = i == 0 ? tr("Front") : tr("Behind");
+            const QString name = r.colourNames.value(i);
             if (colour.isValid())
             {
                 QPixmap pm(16, 16);
@@ -9768,8 +9770,11 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
         std::sort(targets.begin(), targets.end(), [](const StageTarget *a, const StageTarget *b) {
             return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
         });
+        // Said on each: the one a follow spot is on takes the effect along.
+        const QHash<quint32, QString> followed = EffectRows::followedTargets(m_doc, cueId);
         for (const StageTarget *t : targets)
-            combo->addItem(t->name(), QVariant::fromValue(t->id()));
+            combo->addItem(followed.contains(t->id()) ? tr("%1 (follow spot)").arg(t->name()) : t->name(),
+                           QVariant::fromValue(t->id()));
         const int at = combo->findData(QVariant::fromValue(r.targetId));
         combo->setCurrentIndex(at < 0 ? 0 : at);
         combo->setToolTip(targets.isEmpty()

@@ -86,6 +86,7 @@
 #include "fadetimespin.h"
 #include "effectrunsmenu.h"
 #include "effectscriptrunner.h"
+#include "effectpresetcache.h"
 #include "functionmanager.h"
 #include "chasereditor.h"
 #include "noteedit.h"
@@ -18252,6 +18253,111 @@ void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
         QVERIFY(st->undoShared());
     QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
     QVERIFY(st->cue(c1)->layer(l1)->look(key)->own.isEmpty());
+}
+
+/* Ring on the layer page: it starts from the layer's target, and when a
+   follow spot is on that target in the same cue the page says that the two go
+   together, on the ring's layer and on the spot's. Its two colours are always
+   there, by its own names. With QLC_SHOT_DIR: the page as it looks. */
+void ShowTreeView_Test::aRingStartsWhereTheFollowSpotIs()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *steps = group("Steps", 0, 4);
+    Fixture *s1 = placedSpot(m_doc, "S1", -2), *s2 = placedSpot(m_doc, "S2", 2);
+    FixtureGroup *spots = new FixtureGroup(m_doc);
+    spots->setName("Spots");
+    m_doc->addFixtureGroup(spots);
+    spots->assignFixture(s1->id());
+    spots->assignFixture(s2->id());
+    // Heartbeat as the list gives it: Ring with that preset's settings.
+    EffectPresetCache *presets = m_doc->effectScriptRunner()->presetCache();
+    presets->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectpresets"));
+    QLCPalette *ring = scriptEffect(m_doc, "Heartbeat", "ring.js");
+    const EffectPresetCache::Preset beat = presets->preset("Heartbeat");
+    QVERIFY(!beat.params.isEmpty());
+    ring->setEffectPreset(beat.name);
+    for (auto it = beat.params.constBegin(); it != beat.params.constEnd(); ++it)
+        ring->setEffectParamValue(it.key(), it.value());
+    QLCPalette *follow = scriptEffect(m_doc, "Followspot", "followspot.js");
+    QVERIFY(follow->isFollowSpotEffect());
+    MonitorProperties *mp = m_doc->monitorProperties();
+    StageTarget *witch = mp->addStageTarget();
+    witch->setName("Witch");
+    witch->setPosition(QVector3D(2, 3, 0));
+    StageTarget *mark = mp->addStageTarget();
+    mark->setName("Mark");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Witch casts");
+    Target on;
+    on.groups << spots->id();
+    const quint32 l1 = st->addLayer(c1, on);
+    on.groups = { steps->id() };
+    const quint32 l2 = st->addLayer(c1, on);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { follow->id() }));
+    QVERIFY(view.dropPalettes(c1, l2, { ring->id() }));
+    const QString key = st->keyForPalette(ring->id());
+    QVERIFY(view.selectNode(l2, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Starts from"), QString("Starts from | Centre stage | no Aim look"));
+    // One Colours row, a swatch for each of its colours by its own names.
+    QCOMPARE(view.attributeRows().filter("Colours | ").count(), 1);
+    QCOMPARE(rowFor(view.attributeRows(), "Colours"), QString("Colours | — (none: it plays white) | "));
+    QPushButton *first = view.findChild<QPushButton *>(QString("stEffectFront:%1").arg(key));
+    QPushButton *second = view.findChild<QPushButton *>(QString("stEffectBehind:%1").arg(key));
+    QVERIFY(first != nullptr && second != nullptr);
+    QCOMPARE(first->text(), QString("+ Ring"));
+    QCOMPARE(second->text(), QString("+ Tail"));
+    QVERIFY(first->isEnabled() && !second->isEnabled());
+
+    // The spot on the Witch: the list says so, and so does the row once the
+    // ring starts there.
+    QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l1, Target(), witch->id()));
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l2, c1));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QComboBox *from = view.findChild<QComboBox *>(QString("stEffectStartsFrom:%1").arg(key));
+    QVERIFY(from != nullptr);
+    QVERIFY(from->findText("Witch (follow spot)") > 0);
+    QVERIFY(from->findText("Mark") > 0);
+    QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l2, Target(), mark->id()));
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l2, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Starts from"), QString("Starts from | Mark | "));
+    QVERIFY(view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Goes with it"), QString("Goes with it | — (no effect yet) | "));
+    QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l2, Target(), witch->id()));
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l2, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Starts from"),
+             QString("Starts from | Witch | moves with the follow spot (Spots)"));
+    QVERIFY(view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Goes with it"), QString("Goes with it | Heartbeat on Steps | "));
+
+    // A ring's colour, and one undo step that says which.
+    const int undos = st->undoSteps().count();
+    QVERIFY(EffectRows::setFrontBehind(m_doc, c1, l2, Target(), key, 0, QColor("#ff2020")));
+    QCOMPARE(st->undoSteps().count(), undos + 1);
+    QVERIFY(EffectRows::setFrontBehind(m_doc, c1, l2, Target(), key, 1, QColor("#8000ff")));
+    QCOMPARE(st->cue(c1)->layer(l2)->look(key)->own.count(), 2);
+
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shotDir.isEmpty())
+    {
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 860), QSize(1470, 956) })
+        {
+            view.resize(sz);
+            for (quint32 layer : { l2, l1 })
+            {
+                QVERIFY(view.selectNode(layer, c1));
+                QTest::qWait(300);
+                view.grab().save(QStringLiteral("%1/ring-%2-%3x%4.png").arg(shotDir, layer == l2 ? "layer" : "spot")
+                                 .arg(sz.width()).arg(sz.height()));
+            }
+        }
+    }
 }
 
 /* Catch on the layer page: a layer with a spot and pars says it runs on the

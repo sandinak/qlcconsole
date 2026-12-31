@@ -100,6 +100,9 @@ public:
                                  //       its last value), so the runner sends it as it lets go
         int     over = 0;        // > 0: it plays for an override hit, over that hit's own
                                  // values: the runner's place for it (overHit())
+        bool    mixed = false;   // the script's own "mix": over what is under it, by
+        float   mix = 1.0f;      //      this much (depth starts as this, and the
+                                 //      effect's own fade takes its share of it)
     };
 
     EffectInstance(Doc *doc, quint32 sceneId, quint32 effectPaletteId);
@@ -477,6 +480,13 @@ private:
     QJSValue buildFixturesArray(const QList<EffectCell> &cells, int gridCols, int gridRows);
     struct FixtureFacts;
     void readFixtureFacts(const Fixture *fxi, FixtureFacts &f) const;
+    /** Where a cell stands: its own place for a pixel fixture's head (asked
+     *  once a fixture, kept in @p headsAt), its middle for a one-head light. */
+    QVector3D headPlace(const EffectCell &cell, const FixtureFacts &f,
+                        QHash<quint32, QVector<QVector3D>> &headsAt) const;
+    /** effect.startPoint: "_startFrom", "_startOrder" and "_startFar",
+     *  worked out again when the start or the heads' places changed. */
+    void measureFromStart(const QList<EffectCell> &cells, bool placesChanged);
     /* Both fill @p obj, making it the first time: a member's aim object is
        kept and changed in place, so the cells that hold it are told once
        and not again (naming a property on 6,144 cells a tick was most of
@@ -694,6 +704,12 @@ private:
     QHash<quint32, qint64> m_leaving;   //!< setLeaving()
     QString m_scriptPath;
     bool m_letGoAsTail = false;     //!< setLetGoAsTail()
+    /** The answer's "mix": its writes from @p from on, only that far over
+     *  what is under them; letGoOfMixed(): those it had to scale instead,
+     *  put out once it is done with them. */
+    void mixOver(QList<DmxWrite> &writes, int from, float mix, Fixture *fxi,
+                 const QList<quint32> &headChannels) const;
+    void letGoOfMixed(QList<DmxWrite> &writes) const;
     /** A tail's look on the heads its wave plays: @p writes gains what the
      *  look set there and the wave does not (DmxWrite::heldWith). */
     void holdLookUnderTail(QList<DmxWrite> &writes) const;
@@ -746,6 +762,13 @@ private:
      *  of them, and when it was last asked (nowMs(); -1: not yet). */
     void addCaught(QJSValue &inputs, const QList<EffectCell> &cells);
     StageBeams      *m_stage = nullptr;
+    QVector3D        m_startAt;             //!< where it starts from now (measureFromStart())
+    bool             m_startAimed = false, m_startBuilt = false;
+    QVector<QPointF> m_startPlaces;         //!< where each cell stands on the floor (metres)
+    QVector<qint32>  m_startHeads;          //!< the cells there are
+    double           m_startFar = 0.0;
+    QJSValue         m_startFrom, m_startOrder;
+    mutable QHash<quint64, QPair<DmxWrite, int>> m_mixedLast;   //!< mixOver()'s scaled ones, and the ticks since
     std::unique_ptr<LightCatch> m_catch;
     qint64           m_caughtMs = -1;
     mutable double   m_startBeat = 0;
