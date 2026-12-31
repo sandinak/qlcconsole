@@ -236,7 +236,14 @@ QLCFixtureDef *FixtureIndex::install(QLCFixtureDefCache *cache, const Entry &ent
     if (QLCFixtureDef *have = cache->fixtureDef(probe.manufacturer(), probe.model()))
         return have;
 
-    if (!cache->storeFixtureDef(fileName(entry), QString::fromUtf8(data)))
+    /* Another light's file may have this name already ("Par 56" and "Par-56";
+       capitals alone, on a Mac or Windows): it stays, this one gets a number. */
+    const QDir folder = QLCFixtureDefCache::userDefinitionDirectory();
+    const QString plain = fileName(entry);
+    QString name = plain;
+    for (int n = 2; folder.exists(name); ++n)
+        name = QStringLiteral("%1-%2.qxf").arg(plain.chopped(4)).arg(n);
+    if (!cache->storeFixtureDef(name, QString::fromUtf8(data)))
     {
         if (error)
             *error = tr("%1 %2 couldn't be saved in your Fixtures folder (%3).")
