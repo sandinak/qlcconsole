@@ -322,7 +322,7 @@ private:
      *  to start. Both are guarded by m_functionListMutex. */
     QList <Function*> m_functionList;
     QList <Function*> m_startQueue;
-    /** Of the start queue: those started a second time within the last tick,
+    /** Of the start queue: those started again and again within the last tick,
      *  put off to the next one. Guarded by m_functionListMutex. */
     QList <Function*> m_putOff;
 
