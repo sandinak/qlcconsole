@@ -102,7 +102,7 @@ QString HazardRecord::recordText(const QString &line) const
 
 void HazardRecord::slotHazardLogged(const QString &stamped)
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();     // wall clock: the record says when
     if (!m_showSaid)
     {
         m_showSaid = true;

@@ -30,6 +30,7 @@
 
 #include "../../../engine/test/common/stdprelude.h"
 #include "../common/fakewled.h"
+#include "../../../plugins/interfaces/steadyclock.h"
 #define private public
 #define protected public
 #include "wleddiscovery.h"
@@ -590,7 +591,7 @@ void WledDiscovery_Test::aWledAtANewAddressIsFollowed()
     d.mac = "e08cfef992e0";
     d.ip = "127.0.0.105";
     d.name = "WLED";
-    d.seenAt = QDateTime::currentMSecsSinceEpoch();
+    d.seenAt = SteadyClock::ms();
     found.m_devices.insert(d.mac, d);
     found.reconcile();
     QCOMPARE(found.moves().size(), 1);

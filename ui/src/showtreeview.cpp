@@ -133,6 +133,7 @@
 #include "focuscallsdialog.h"
 #include "focusmenu.h"
 #include "showtreeview.h"
+#include "steadyclock.h"
 #include "workbenchstack.h"
 #include "layersfold.h"
 #include "morefold.h"
@@ -19869,7 +19870,7 @@ QList<QPair<QRect, QVariantMap>> ShowTreeView::layoutLookChips(const QRect &rect
 
 void ShowTreeView::noteTreeTouched()
 {
-    m_treeTouchedAt = QDateTime::currentMSecsSinceEpoch();
+    m_treeTouchedAt = SteadyClock::ms();
 }
 
 void ShowTreeView::refreshLiveCues()
@@ -19904,7 +19905,7 @@ void ShowTreeView::markLiveRows()
     /* Auto-reveal: the new live cue scrolled into view -- never selected --
        unless a hand was on the tree in the last kRevealQuietMs. */
     const bool quiet = m_treeTouchedAt < 0
-                       || QDateTime::currentMSecsSinceEpoch() - m_treeTouchedAt > kRevealQuietMs;
+                       || SteadyClock::ms() - m_treeTouchedAt > kRevealQuietMs;
     if (!quiet || fresh.isEmpty())
         return;
     for (QTreeWidgetItemIterator it(m_tree); *it; ++it)

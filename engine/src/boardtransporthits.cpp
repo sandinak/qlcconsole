@@ -41,6 +41,7 @@
  */
 
 #include "boardtransport.h"
+#include "steadyclock.h"
 #include "showtreecontroller.h"
 #include "surfacelayout.h"
 #include "fixturerest.h"
@@ -226,7 +227,7 @@ void BoardTransport::moveHitFader(quint32 universe, const SurfaceLayout &l, int 
         return;
     if (hitFixtures(hit).isEmpty())
     {
-        const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+        const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
         if (!m_noJobAt.contains(universe) || now - m_noJobAt.value(universe) >= 2000)
         {
             m_noJobAt.insert(universe, now);

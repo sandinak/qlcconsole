@@ -33,6 +33,7 @@
 #include <qmath.h>
 
 #include "inputoutputmap.h"
+#include "steadyclock.h"
 #include "iodeferral.h"
 #include <QTimer>
 #include <QThread>
@@ -2556,7 +2557,7 @@ void InputOutputMap::startFeedbackHold(quint32 universe)
         if (m_holds.contains(universe))
             return;
         FeedbackHold h;
-        h.quietUntil = QDateTime::currentMSecsSinceEpoch() + kReplugQuietMs;
+        h.quietUntil = SteadyClock::ms() + kReplugQuietMs;
         m_holds.insert(universe, h);
         m_holdCount.store(int(m_holds.size()));
     }
@@ -2574,7 +2575,7 @@ void InputOutputMap::slotBoardSpoke(quint32 universe, const QByteArray &)
 
 void InputOutputMap::slotFeedbackHoldTick()
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     QList<quint32> ready;
     {
         QMutexLocker locker(&m_feedbackMutex);

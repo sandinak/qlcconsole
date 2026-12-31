@@ -213,6 +213,7 @@ FocusCallsDialog::FocusCallsDialog(Doc *doc, QWidget *parent)
         if (!askPracticeLevel(this, lo, hi))
             return;
         QString why;
+        // wall clock: only a seed
         if (!startPractice(lo, hi, quint32(QDateTime::currentMSecsSinceEpoch()), &why))
         {
             QMessageBox::information(this, windowTitle(), why);
@@ -441,6 +442,7 @@ void FocusCallsDialog::practice(Doc *doc, QWidget *parent)
     if (!askPracticeLevel(parent, lo, hi))
         return;
     QString why;
+    // wall clock: only a seed
     if (startPracticeFor(doc, doc->programmer()->focusCalls()->calls(), lo, hi,
                          quint32(QDateTime::currentMSecsSinceEpoch()), &why).isEmpty())
     {

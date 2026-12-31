@@ -30,6 +30,7 @@
 #include <algorithm>
 
 #include "outputrulekeeper.h"
+#include "steadyclock.h"
 #include "inputoutputmap.h"
 #include "fixturerest.h"
 #include "qlcchannel.h"
@@ -7383,7 +7384,7 @@ void OutputRuleKeeper::noteHandOnHazard(quint32 fixtureId)
         burst = it.value().burst;
         name = it.value().name;
     }
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     if (now - m_handSaidAt.value(fixtureId, 0) < 5000)
         return;
     m_handSaidAt.insert(fixtureId, now);

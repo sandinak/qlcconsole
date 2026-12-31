@@ -189,6 +189,7 @@ void ControllerKeepAlive::setClock(std::function<qint64()> clock)
 
 qint64 ControllerKeepAlive::now() const
 {
+    // wall clock on purpose: it runs on while the computer sleeps, and that gap is what is looked for
     return m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
 }
 

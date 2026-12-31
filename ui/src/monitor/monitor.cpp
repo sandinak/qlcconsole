@@ -185,6 +185,7 @@
 #include "outputpatch.h"
 #include "qlccapability.h"
 #include "monitor.h"
+#include "steadyclock.h"
 #include "plotnumbering.h"
 #include "showreview.h"
 #include "showlevel.h"
@@ -6416,7 +6417,7 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
     };
     auto undoStack = QSharedPointer<QList<StudioUndo>>::create();
     auto pushUndoFor = [this, undoStack](const QString &field) {
-        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const qint64 now = SteadyClock::ms();
         if (!field.isEmpty() && !undoStack->isEmpty() && undoStack->last().field == field
             && now - undoStack->last().at < 1500)
         {

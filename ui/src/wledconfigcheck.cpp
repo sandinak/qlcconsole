@@ -25,6 +25,7 @@
 #include <QSettings>
 
 #include "wledconfigcheck.h"
+#include "steadyclock.h"
 #include "monitorproperties.h"
 #include "truss.h"
 #include "wleddevicewrite.h"
@@ -721,7 +722,7 @@ void WledConfigCheck::noteWrite(const QString &ip, const QString &text, bool bus
     w.text = text;
     w.busy = busy;
     w.failed = failed;
-    w.at = QDateTime::currentMSecsSinceEpoch();
+    w.at = SteadyClock::ms();
     m_writes[ip] = w;
     emit writeChanged(ip);
     publishWrites();
@@ -769,7 +770,7 @@ QString WledConfigCheck::writeStatus(const QString &ip, bool *busy) const
 {
     const Write w = m_writes.value(ip);
     // A result is news for two minutes; then there is nothing to say.
-    const bool stale = !w.busy && QDateTime::currentMSecsSinceEpoch() - w.at > 120000;
+    const bool stale = !w.busy && SteadyClock::ms() - w.at > 120000;
     if (busy != nullptr)
         *busy = w.busy;
     return stale ? QString() : w.text;

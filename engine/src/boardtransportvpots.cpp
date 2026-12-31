@@ -50,6 +50,7 @@
 #include <algorithm>
 
 #include "boardtransport.h"
+#include "steadyclock.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
 #include "refinesession.h"
@@ -281,7 +282,7 @@ bool BoardTransport::vpotPartShown(quint32 universe, int strip) const
         if (vpotFamily(universe) == VPots::Position)
         {
             const quint64 k = keyOf(universe, layer);
-            const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+            const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
             if (!m_cueVPotShownAt.contains(k) || now - m_cueVPotShownAt.value(k) >= kVPotShowMs)
                 return false;
         }
@@ -294,7 +295,7 @@ bool BoardTransport::vpotPartShown(quint32 universe, int strip) const
     const quint64 k = keyOf(universe, quint32(m_layerOffset.value(universe, 0) + strip));
     if (!m_vpotShownAt.contains(k))
         return false;
-    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
     return now - m_vpotShownAt.value(k) < kVPotShowMs;
 }
 
@@ -424,7 +425,7 @@ bool BoardTransport::vpotInput(quint32 universe, const SurfaceLayout &l, quint32
         return true;
     }
     const int at = m_layerOffset.value(universe, 0) + strip;
-    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
     m_vpotShownAt.insert(keyOf(universe, quint32(at)), now);
     if (family == VPots::Position)
         QTimer::singleShot(kVPotShowMs + 50, this, [this, universe]() { refresh(universe); });
@@ -571,7 +572,7 @@ bool BoardTransport::layerVPotInput(quint32 universe, const SurfaceLayout &l, in
         return true;
     }
     const quint64 k = keyOf(universe, layer);
-    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
     m_cueVPotShownAt.insert(k, now);
     if (family == VPots::Position)
         QTimer::singleShot(kVPotShowMs + 50, this, [this, universe]() { refresh(universe); });

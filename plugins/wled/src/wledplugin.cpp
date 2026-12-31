@@ -35,6 +35,7 @@
 #include <QCoreApplication>
 
 #include "wledplugin.h"
+#include "steadyclock.h"
 #include "../../../engine/src/wledpalettes.h"
 #include "wledstate.h"
 
@@ -307,7 +308,7 @@ void WledPlugin::markClosingSent(quint32 universe, const QString &ip, const QJso
         if (d.ip == ip)
         {
             d.sent = state;
-            d.postedAt = QDateTime::currentMSecsSinceEpoch();
+            d.postedAt = SteadyClock::ms();
         }
 }
 
@@ -586,7 +587,7 @@ void WledPlugin::tick(bool kicked)
     QList<QPair<quint32, int> > due, ask;
     qint64 wait = -1;                   // a paced state's time to go, soonest
     {
-        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const qint64 now = SteadyClock::ms();
         QMutexLocker locker(&m_mutex);
         for (auto it = m_targets.begin(); it != m_targets.end(); ++it)
         {
@@ -866,7 +867,7 @@ void WledPlugin::send(quint32 universe, int index)
         Target &t = it.value();
         Device &d = t.devices[index];
         ip = d.ip;
-        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const qint64 now = SteadyClock::ms();
         state = paced(WledState::decode(t.data, t.addressOf(d), t.channelsOf(d), m_sendInterval),
                       d.sent, d.postedAt, now, m_sendInterval);
         const bool sameLayout = d.layoutGen == d.sentLayoutGen;
@@ -913,7 +914,7 @@ void WledPlugin::send(quint32 universe, int index)
                                 s.sentRev = r.second ? 1 : 0;
             }
             else
-                d.retryAt = QDateTime::currentMSecsSinceEpoch() + retryMs;
+                d.retryAt = SteadyClock::ms() + retryMs;
         }
         // What changed while it was on its way goes now, not next tick.
         if (ok)
@@ -1061,7 +1062,7 @@ void WledPlugin::poll(quint32 universe, int index)
                 }
             }
             else
-                d.retryAt = QDateTime::currentMSecsSinceEpoch() + retryMs;
+                d.retryAt = SteadyClock::ms() + retryMs;
         }
         // Its layout's own ways, kept: a run that ends mid-Reverse (a crash)
         // does not leave the next one taking the turned-round ways for them.
@@ -1162,7 +1163,7 @@ void WledPlugin::pollLive()
                         px << (v.toString().right(6).toUInt(nullptr, 16) & 0xFFFFFF);
                     changed = (px != t.pixels);
                     t.pixels = px;
-                    t.pixelsAt = QDateTime::currentMSecsSinceEpoch();
+                    t.pixelsAt = SteadyClock::ms();
                 }
             }
             if (changed)
@@ -1191,7 +1192,7 @@ QVector<quint32> WledPlugin::targetPixels(quint32 universe) const
     QMutexLocker locker(&m_mutex);
     auto it = m_targets.constFind(universe);
     if (it == m_targets.constEnd()
-        || QDateTime::currentMSecsSinceEpoch() - it.value().pixelsAt > liveStaleMs)
+        || SteadyClock::ms() - it.value().pixelsAt > liveStaleMs)
         return QVector<quint32>();
     return it.value().pixels;
 }

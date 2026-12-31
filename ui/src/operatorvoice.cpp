@@ -32,6 +32,7 @@
 #include "programmercontroller.h"
 #include "controllerscheme.h"
 #include "operatorvoice.h"
+#include "steadyclock.h"
 
 namespace
 {
@@ -387,7 +388,7 @@ QString CommandVoice::deviceArgument()
     const QString name = outputDevice();
     if (name.isEmpty() || !sendsToDevices())
         return QString();
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     if (m_listedAt < 0 || now - m_listedAt >= m_checkInterval)
     {
         m_devices = outputDeviceList(m_program);

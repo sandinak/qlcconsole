@@ -25,6 +25,7 @@
 #include <QSet>
 
 #include "wleddiscovery.h"
+#include "steadyclock.h"
 #include "wledconfigcheck.h"
 #include "monitorproperties.h"
 #include "qlcfixturedefcache.h"
@@ -313,13 +314,13 @@ bool WledDiscovery::isRunning() const
 
 void WledDiscovery::browseSoon()
 {
-    if (isRunning() && QDateTime::currentMSecsSinceEpoch() - m_lastBrowse > 5000)
+    if (isRunning() && SteadyClock::ms() - m_lastBrowse > 5000)
         browseNow();
 }
 
 void WledDiscovery::browseNow()
 {
-    m_lastBrowse = QDateTime::currentMSecsSinceEpoch();
+    m_lastBrowse = SteadyClock::ms();
     reconcile();                        // what has gone quiet goes first
     const QByteArray query = browseQuery();
     if (m_sender)
@@ -369,7 +370,7 @@ void WledDiscovery::browseNow()
 
 void WledDiscovery::receive(const QByteArray &packet, const QHostAddress &from)
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     bool touched = false;
     foreach (const Answer &a, parseResponse(packet))
     {
@@ -432,7 +433,7 @@ void WledDiscovery::takeInfo(const QString &ip, const QString &host, const QByte
     d.leds = leds.value(QStringLiteral("count")).toInt();
     d.rgbw = leds.value(QStringLiteral("rgbw")).toBool();
     d.version = info.value(QStringLiteral("ver")).toString();
-    d.seenAt = QDateTime::currentMSecsSinceEpoch();
+    d.seenAt = SteadyClock::ms();
     const QString key = keyOf(d);
     // Whatever stood at that IP before is this one now.
     for (auto it = m_devices.begin(); it != m_devices.end();)
@@ -525,7 +526,7 @@ void WledDiscovery::reconcile()
         return;
 
     // Gone quiet: not answered for three rounds.
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     const qint64 quiet = 3LL * m_timer->interval() + 10000;
     for (auto it = m_devices.begin(); it != m_devices.end();)
     {

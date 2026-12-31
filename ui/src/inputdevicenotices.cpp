@@ -21,6 +21,7 @@
 #include <QPushButton>
 
 #include "inputdevicenotices.h"
+#include "steadyclock.h"
 #include "controlowners.h"
 #include "inputoutputmap.h"
 #include "ioplugincache.h"
@@ -421,7 +422,7 @@ bool InputDeviceNotices::confirmRepatch(QWidget *parent, Doc *doc, quint32 unive
 
 qint64 InputDeviceNotices::now() const
 {
-    return m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    return m_clock ? m_clock() : SteadyClock::ms();
 }
 
 void InputDeviceNotices::slotDropped(quint32 universe, const QString &plugin, const QString &device)

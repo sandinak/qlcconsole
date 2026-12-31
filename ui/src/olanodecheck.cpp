@@ -30,6 +30,7 @@
 #include <algorithm>
 
 #include "olanodecheck.h"
+#include "steadyclock.h"
 #include "universepatcher.h"
 #include "inputoutputmap.h"
 #include "outputpatch.h"
@@ -370,7 +371,7 @@ bool OlaNodeCheck::isNotOla(const QString &ip) const
 
 void OlaNodeCheck::checkNow()
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     QSet<QString> ips;
     foreach (const Target &t, targets(m_doc))
         ips.insert(t.ip);
@@ -388,7 +389,7 @@ void OlaNodeCheck::probe(const QString &ip)
 {
     if (ip.isEmpty())
         return;
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     if (m_asked.contains(ip) && now - m_asked.value(ip) < ProbeAgainMs)
         return;
     fetch(ip);
@@ -417,7 +418,7 @@ void OlaNodeCheck::fetch(const QString &ip)
 {
     if (m_reads.contains(ip))
         return;                 // already being read
-    m_asked[ip] = QDateTime::currentMSecsSinceEpoch();
+    m_asked[ip] = SteadyClock::ms();
     m_reads.insert(ip, Read());
     get(ip, QStringLiteral("/json/server_stats"), [this, ip](bool ok, const QJsonObject &stats) {
         /* olad says who it is; anything else on that port is not OLA. */
@@ -495,7 +496,7 @@ void OlaNodeCheck::finish(const QString &ip, bool isOla)
             qDebug() << "[OLA node]" << ip << "no longer answers on port" << m_webPort;
         m_nodes.remove(ip);
         m_said.remove(ip);
-        m_notOla.insert(ip, QDateTime::currentMSecsSinceEpoch());
+        m_notOla.insert(ip, SteadyClock::ms());
     }
     reevaluate();
     // The connection settings follow an address being typed, in the show or not.

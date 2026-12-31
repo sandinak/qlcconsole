@@ -40,6 +40,7 @@
 #include <cmath>
 
 #include "structurestudioview.h"
+#include "steadyclock.h"
 #include "hazardviz.h"
 #include "onview.h"
 #include "outputrulekeeper.h"
@@ -538,8 +539,8 @@ QColor StructureStudioView::gelled(const QColor &light, const QColor &gel)
                   light.blue() * gel.blue() / 255);
 }
 
-/** The process's CPU time in ns (every thread: the render fans out); wall
- *  clock where there is no process clock. */
+/** The process's CPU time in ns (every thread: the render fans out); time
+ *  passed where there is no process clock. */
 qint64 StructureStudioView::processCpuNs()
 {
 #if defined(Q_OS_UNIX) && defined(CLOCK_PROCESS_CPUTIME_ID)
@@ -547,7 +548,7 @@ qint64 StructureStudioView::processCpuNs()
     if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts) == 0)
         return qint64(ts.tv_sec) * 1000000000LL + qint64(ts.tv_nsec);
 #endif
-    return QDateTime::currentMSecsSinceEpoch() * 1000000LL;
+    return SteadyClock::ms() * 1000000LL;
 }
 
 void StructureStudioView::setLiveValues(bool on)

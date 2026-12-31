@@ -145,6 +145,7 @@
 #include "speedmastersfooter.h"
 #include "updatemanager.h"
 #include "app.h"
+#include "steadyclock.h"
 #include "recoverycopy.h"
 #include "earliersaves.h"
 #include "effectrowsboard.h"
@@ -1600,10 +1601,10 @@ void App::startFollowSpotProbe()
        after the show is open, so a follow spot is on. */
     QTimer *probe = new QTimer(this);
     probe->setInterval(1000);
-    const qint64 started = QDateTime::currentMSecsSinceEpoch();
+    const qint64 started = SteadyClock::ms();
     const QString goCue = qEnvironmentVariable("QLC_FSPOT_PROBE_GO");
     connect(probe, &QTimer::timeout, this, [this, started, goCue]() {
-        const qint64 t = (QDateTime::currentMSecsSinceEpoch() - started) / 1000;
+        const qint64 t = (SteadyClock::ms() - started) / 1000;
         if (!goCue.isEmpty() && t == 3)
         {
             ShowControl::Request go;
@@ -16114,7 +16115,7 @@ void App::noteTabSwitch(QWidget *page)
 
     /* The same two tabs, back and forth, 6 times in 2 minutes: Shift-click
        puts one in a window of its own (when that is on). */
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     m_tabSwitches.append(qMakePair(page, now));
     while (!m_tabSwitches.isEmpty() && now - m_tabSwitches.first().second > 2 * 60 * 1000)
         m_tabSwitches.removeFirst();

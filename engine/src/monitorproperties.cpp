@@ -36,6 +36,7 @@
 #include <QLocale>
 #include <QScopedValueRollback>
 #include "monitorproperties.h"
+#include "steadyclock.h"
 #include "fixture.h"
 #include "blocking.h"
 #include "righeads.h"
@@ -246,7 +247,7 @@ QByteArray MonitorProperties::snapshot(const Doc *mainDocument) const
 
 void MonitorProperties::freeRetired(bool all)
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     for (int i = m_retired.count() - 1; i >= 0; --i)
     {
         // Long enough for any DMX frame that found one to be done with it.
@@ -276,7 +277,7 @@ bool MonitorProperties::restoreSnapshot(const QByteArray &snap, const Doc *mainD
         return false;
 
     freeRetired(false);
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     auto retireList = [this, now](const auto &objs) {
         if (!objs.isEmpty())
             m_retired.append(qMakePair(now, std::function<void()>([objs]() { qDeleteAll(objs); })));
