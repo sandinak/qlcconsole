@@ -1123,9 +1123,11 @@ void App::init()
         connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged,
                 this, &App::updateVenueFooter);
         // One picked after a damaged show opened: its hazards have no spotters either.
+        // Quitting puts the venue away too, and the rules are gone before it.
         connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged, this, [this]() {
-            if (m_doc->outputRuleKeeper()->spottersLost())
-                m_doc->outputRuleKeeper()->spottersNotRead();
+            OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+            if (keeper != nullptr && keeper->spottersLost())
+                keeper->spottersNotRead();
         });
         // Another venue: its own boards are expected, the last one's are not.
         connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged,

@@ -138,7 +138,8 @@ private slots:
     void theCrashLineStaysBesideAnotherComputersVersion();
     /** Save, Don't Save, Cancel, of a show named by its file. */
     void theSaveQuestionNamesTheShowAndItsButtons();
-    /** Last: quitting (~App) is a clean close too. Deletes the App. */
+    /** Last: quitting (~App) is a clean close too, with a venue applied.
+     *  Deletes the App. */
     void quittingLeavesNothingToResume();
     /** After it: apps of its own, started as main() starts one. */
     void startedOnAShowItOpensOnItsPageAndOnRunAfterACrash();
