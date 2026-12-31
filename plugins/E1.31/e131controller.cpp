@@ -18,6 +18,7 @@
 */
 
 #include "e131controller.h"
+#include "udpreadpass.h"
 
 #include <QMutexLocker>
 #include <QVariant>
@@ -607,7 +608,8 @@ void E131Controller::processPendingPackets()
     QUdpSocket* socket = qobject_cast<QUdpSocket*>(sender());
     Q_ASSERT(socket != NULL);
 
-    while (socket->hasPendingDatagrams())
+    UdpReadPass pass;
+    while (pass.goesOn() && socket->hasPendingDatagrams())
     {
         QByteArray datagram;
         QHostAddress senderAddress;

@@ -19,7 +19,6 @@
 #include <QSignalSpy>
 #include <QRegularExpression>
 #include <QNetworkInterface>
-#include <QNetworkDatagram>
 #include <QUdpSocket>
 #include <QElapsedTimer>
 #include <QLoggingCategory>
@@ -27,6 +26,8 @@
 #include <thread>
 
 #include "unicastline.h"
+#include <QNetworkDatagram>
+#include "udpstorm.h"
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
 #include "e131_test.h"
@@ -580,6 +581,24 @@ void E131_Test::aUnicastSourceDrivesTheInput()
     QCOMPARE(channelsOf(spy), Channels() << qMakePair(1, 128));
 }
 
+/* A network storm (a cable looped back into its own switch): the input was
+   read until none was left, which was never, and GO waited behind it. */
+void E131_Test::aStormLeavesTheConsoleAlive()
+{
+    QObject owner;
+    E131Controller *ctrl = testController(&owner, {});
+    ctrl->addUniverse(4, E131Controller::Input);
+    const quint16 port = freeUdpPort();
+    ctrl->setInputUCastPort(4, port);
+    ctrl->setInputMulticast(4, false);
+    E131Packetizer source { QString() };
+    QByteArray packet;
+    source.setupE131Dmx(packet, 5, 100, QByteArray(512, char(9)));
+    const int turns = UdpStorm::turnsDuring(port, packet);
+    QVERIFY2(turns >= UdpStorm::kAlive, qPrintable(QString("%1 turns in a second").arg(turns)));
+    QVERIFY(ctrl->getPacketReceivedNumber() > 0);
+}
+
 void E131_Test::anInputFollowsItsMulticastAddress()
 {
     QObject owner;
@@ -605,6 +624,89 @@ void E131_Test::anInputFollowsItsMulticastAddress()
     E131Packetizer(QString()).setupE131Dmx(packet, 1, 100, QByteArray(1, char(50)));
     QUdpSocket().writeDatagram(packet, QHostAddress::LocalHost, port);
     QTRY_VERIFY2_WITH_TIMEOUT(spy.count() == 1, "the unicast port no longer listens", 3000);
+}
+
+/* The computer's address on a line's network becomes another one while the
+   show runs (DHCP; a USB network adapter unplugged and back in is the same
+   to a socket): the output was dead and the input deaf until each universe
+   was patched again. */
+void E131_Test::aLineFollowsItsInterface()
+{
+    QNetworkInterface loop;
+    foreach (const QNetworkInterface &i, QNetworkInterface::allInterfaces())
+        foreach (const QNetworkAddressEntry &e, i.addressEntries())
+            if (e.ip() == QHostAddress(QHostAddress::LocalHost) && e.prefixLength() == 8)
+                loop = i;
+    if (!loop.isValid())
+        QSKIP("no loopback interface with 127.0.0.1/8 here");
+
+    // A line made as 127.0.0.5, an address the interface no longer has
+    E131Plugin plugin;
+    E131IO io;
+    io.iface = loop;
+    io.address.setIp(QHostAddress("127.0.0.5"));
+    io.address.setPrefixLength(8);
+    io.controller = nullptr;
+    plugin.m_IOmapping = QList<E131IO>() << io;
+    QVERIFY(plugin.openOutput(0, 2));
+    QVERIFY(plugin.openInput(0, 4));
+    E131Controller *ctrl = plugin.m_IOmapping.at(0).controller;
+    const quint16 port = freeUdpPort();
+    ctrl->setInputUCastPort(4, port);
+    ctrl->setInputMulticast(4, false);
+
+    // What the app does every few seconds
+    plugin.refreshTransmitGate();
+    QCOMPARE(ctrl->getNetworkIP(), QString("127.0.0.5"));       // the line keeps its name
+    QCOMPARE(ctrl->m_UdpSocket->localAddress(), QHostAddress(QHostAddress::LocalHost));
+
+    QUdpSocket node;
+    QVERIFY(node.bind(QHostAddress::LocalHost, 0));
+    ctrl->setOutputMulticast(2, false);
+    ctrl->setOutputUCastAddress(2, "127.0.0.1");
+    ctrl->setOutputUCastPort(2, node.localPort());
+    plugin.writeUniverse(2, 0, QByteArray(3, char(7)), true);
+    QVERIFY2(node.hasPendingDatagrams() || node.waitForReadyRead(3000), "nothing came out");
+    QCOMPARE(node.receiveDatagram().senderAddress(), QHostAddress(QHostAddress::LocalHost));
+
+    QSignalSpy spy(ctrl, SIGNAL(valueChanged(quint32,quint32,quint32,uchar)));
+    QByteArray packet;
+    E131Packetizer(QString()).setupE131Dmx(packet, 5, 100, QByteArray(1, char(50)));
+    QUdpSocket().writeDatagram(packet, QHostAddress::LocalHost, port);
+    QTRY_VERIFY2_WITH_TIMEOUT(spy.count() == 1, "the input is deaf", 3000);
+
+    // Nothing changed since: the sockets stay
+    QUdpSocket *out = ctrl->m_UdpSocket.data();
+    plugin.refreshTransmitGate();
+    QCOMPARE(ctrl->m_UdpSocket.data(), out);
+
+    // The system took the interface away and gave it back as another one
+    ctrl->m_interface = QNetworkInterface();
+    plugin.refreshTransmitGate();
+    QCOMPARE(ctrl->m_UdpSocket.data(), out);                    // nothing to follow
+    plugin.closeOutput(0, 2);
+    plugin.closeInput(0, 4);
+}
+
+/* A network appears mid-show: its line is added while every universe's
+   thread reads the list. It must not move in memory under them. */
+void E131_Test::aNewNetworkMovesNoLineUnderTheSenders()
+{
+    E131Plugin plugin;
+    plugin.m_IOmapping = QList<E131IO>();
+    plugin.m_ifaceScan.invalidate();
+    QVERIFY(plugin.outputs().count() > 0);
+    const E131IO *first = &plugin.m_IOmapping.constFirst();
+    for (int i = 0; i < 20; i++)
+    {
+        // The networks here are all known: forget the last one, it "appears"
+        E131IO gone = plugin.m_IOmapping.last();
+        plugin.m_IOmapping.last().address.setIp(QHostAddress(QString("99.0.0.%1").arg(i + 1)));
+        plugin.m_ifaceScan.invalidate();
+        plugin.outputs();
+        QCOMPARE(plugin.m_IOmapping.last().address.ip(), gone.address.ip());
+    }
+    QCOMPARE(&plugin.m_IOmapping.constFirst(), first);
 }
 
 /* Universe 21 sends without a pause, as its thread does, while others are
@@ -708,66 +810,4 @@ void E131_Test::aNewNetworkLeavesTheLinesInPlace()
     const QStringList lines = plugin.outputs();
     QVERIFY2(lines.count() > 1, "this computer has no IPv4 address at all");
     QCOMPARE(lines.first(), QString("99.0.0.1"));
-}
-
-/* The computer's address on a line's network becomes another one while the
-   show runs (DHCP; a USB network adapter unplugged and back in is the same
-   to a socket): the output was dead and the input deaf until each universe
-   was patched again. */
-void E131_Test::aLineFollowsItsInterface()
-{
-    QNetworkInterface loop;
-    foreach (const QNetworkInterface &i, QNetworkInterface::allInterfaces())
-        foreach (const QNetworkAddressEntry &e, i.addressEntries())
-            if (e.ip() == QHostAddress(QHostAddress::LocalHost) && e.prefixLength() == 8)
-                loop = i;
-    if (!loop.isValid())
-        QSKIP("no loopback interface with 127.0.0.1/8 here");
-
-    // A line made as 127.0.0.5, an address the interface no longer has
-    E131Plugin plugin;
-    E131IO io;
-    io.iface = loop;
-    io.address.setIp(QHostAddress("127.0.0.5"));
-    io.address.setPrefixLength(8);
-    io.controller = nullptr;
-    plugin.m_IOmapping = QList<E131IO>() << io;
-    QVERIFY(plugin.openOutput(0, 2));
-    QVERIFY(plugin.openInput(0, 4));
-    E131Controller *ctrl = plugin.m_IOmapping.at(0).controller;
-    const quint16 port = freeUdpPort();
-    ctrl->setInputUCastPort(4, port);
-    ctrl->setInputMulticast(4, false);
-
-    // What the app does every few seconds
-    plugin.refreshTransmitGate();
-    QCOMPARE(ctrl->getNetworkIP(), QString("127.0.0.5"));       // the line keeps its name
-    QCOMPARE(ctrl->m_UdpSocket->localAddress(), QHostAddress(QHostAddress::LocalHost));
-
-    QUdpSocket node;
-    QVERIFY(node.bind(QHostAddress::LocalHost, 0));
-    ctrl->setOutputMulticast(2, false);
-    ctrl->setOutputUCastAddress(2, "127.0.0.1");
-    ctrl->setOutputUCastPort(2, node.localPort());
-    plugin.writeUniverse(2, 0, QByteArray(3, char(7)), true);
-    QVERIFY2(node.hasPendingDatagrams() || node.waitForReadyRead(3000), "nothing came out");
-    QCOMPARE(node.receiveDatagram().senderAddress(), QHostAddress(QHostAddress::LocalHost));
-
-    QSignalSpy spy(ctrl, SIGNAL(valueChanged(quint32,quint32,quint32,uchar)));
-    QByteArray packet;
-    E131Packetizer(QString()).setupE131Dmx(packet, 5, 100, QByteArray(1, char(50)));
-    QUdpSocket().writeDatagram(packet, QHostAddress::LocalHost, port);
-    QTRY_VERIFY2_WITH_TIMEOUT(spy.count() == 1, "the input is deaf", 3000);
-
-    // Nothing changed since: the sockets stay
-    QUdpSocket *out = ctrl->m_UdpSocket.data();
-    plugin.refreshTransmitGate();
-    QCOMPARE(ctrl->m_UdpSocket.data(), out);
-
-    // The system took the interface away and gave it back as another one
-    ctrl->m_interface = QNetworkInterface();
-    plugin.refreshTransmitGate();
-    QCOMPARE(ctrl->m_UdpSocket.data(), out);                    // nothing to follow
-    plugin.closeOutput(0, 2);
-    plugin.closeInput(0, 4);
 }

@@ -64,18 +64,17 @@ private slots:
     /** What an sACN source sends reaches the input: the right universe,
      *  the channels that changed, a short packet's channels only. */
     void aUnicastSourceDrivesTheInput();
+    void aStormLeavesTheConsoleAlive();
     /** An input moved to another multicast group listens there; one on a
      *  unicast port is left alone by it. */
     void anInputFollowsItsMulticastAddress();
+    void aLineFollowsItsInterface();
+    void aNewNetworkMovesNoLineUnderTheSenders();
     /** Patching while the other universes send. */
     void patchingWhileSendingIsSafe();
 
     /** A network that appears mid-show never renumbers the patched lines. */
     void aNewNetworkLeavesTheLinesInPlace();
-
-    /** The computer's address on a line's network becomes another one, or a
-     *  USB network adapter comes back: the line's sockets are made again */
-    void aLineFollowsItsInterface();
 };
 
 #endif

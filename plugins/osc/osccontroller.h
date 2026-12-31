@@ -47,6 +47,19 @@ static const int kMaxOSCPaths = 4096;
 static const int kMaxOSCValues = 512;
 static const int kMaxOSCPathLength = 255;
 
+typedef QList<QPair<QString, QByteArray> > OSCMessages;
+
+/** An input's socket, with the messages of the last datagram not handed on
+ *  yet: one bundle can hold thousands, more than one turn's work. */
+class OSCInputSocket : public QUdpSocket
+{
+public:
+    explicit OSCInputSocket(QObject *parent) : QUdpSocket(parent) {}
+    OSCMessages unheard;
+    /** The rest is asked for already (OSCController::readFrom()) */
+    bool again = false;
+};
+
 typedef struct _uinfo
 {
     QSharedPointer<QUdpSocket> inputSocket;
@@ -169,6 +182,10 @@ protected:
 
 private:
     void handlePacket(QUdpSocket* socket, QByteArray const& datagram, QHostAddress const& senderAddress);
+    void handleMessage(QUdpSocket *socket, const QString &path, const QByteArray &values);
+    /** What waits on @a socket, for as long as UdpReadPass allows; the rest
+     *  at the next turn of the event loop */
+    void readFrom(OSCInputSocket *socket);
 
 private slots:
     /** Async event raised when new packets have been received */

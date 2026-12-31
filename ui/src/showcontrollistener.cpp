@@ -25,6 +25,7 @@
 #include "showcontrollistener.h"
 #include "padrun.h"
 #include "inputoutputmap.h"
+#include "udpreadpass.h"
 #include "showcontrol.h"
 #include "doc.h"
 
@@ -169,7 +170,8 @@ void ShowControlListener::bindOsc()
 
 void ShowControlListener::slotReadyRead()
 {
-    while (m_socket->hasPendingDatagrams())
+    UdpReadPass pass;
+    while (pass.goesOn() && m_socket->hasPendingDatagrams())
     {
         const QNetworkDatagram d = m_socket->receiveDatagram();
         if (!d.isValid())

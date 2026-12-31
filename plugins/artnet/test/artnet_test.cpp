@@ -28,6 +28,7 @@
 #include <chrono>
 
 #include "unicastline.h"
+#include "udpstorm.h"
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
 #include "artnet_test.h"
@@ -2842,6 +2843,25 @@ void ArtNet_Test::artDmxInputEmitsChangedChannels()
     ctrl->handlePacket(pkt, QHostAddress("172.18.2.10"));
     QCOMPARE(values.count(), 5);
     QCOMPARE(ctrl->getPacketReceivedNumber(), before + 3);
+}
+
+/* A network storm (a cable looped back into its own switch sends every
+   broadcast round for ever): the socket was read until nothing was left,
+   which was never, and GO, Stop and the keyboard waited behind it. */
+void ArtNet_Test::aStormLeavesTheConsoleAlive()
+{
+    ArtNetPlugin plugin;
+    plugin.m_IOmapping.clear();
+    QUdpSocket *socket = new QUdpSocket(&plugin);
+    QVERIFY(socket->bind(QHostAddress::LocalHost, 0));
+    connect(socket, SIGNAL(readyRead()), &plugin, SLOT(slotReadyRead()));
+    ArtNetPacketizer ap;
+    QByteArray pkt;
+    ap.setupArtNetDmx(pkt, 3, QByteArray(512, char(7)));
+    const int turns = UdpStorm::turnsDuring(socket->localPort(), pkt);
+    QVERIFY2(turns >= UdpStorm::kAlive, qPrintable(QString("%1 turns in a second").arg(turns)));
+    // What was left over is read too: nothing stays stuck in the socket
+    QTRY_VERIFY_WITH_TIMEOUT(!socket->hasPendingDatagrams(), 5000);
 }
 
 void ArtNet_Test::artTimeCodeParsesEveryRate()

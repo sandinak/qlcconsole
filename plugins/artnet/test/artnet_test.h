@@ -148,6 +148,7 @@ private slots:
      *  a node saw the sequence jump by 18). */
     void dmxSequenceCountsPerNode();
     void artDmxInputEmitsChangedChannels();
+    void aStormLeavesTheConsoleAlive();
     void artTimeCodeParsesEveryRate();
     void artTimeCodeReachesTheTimecodeFollow();
     void pollTimerFollowsOutputs();

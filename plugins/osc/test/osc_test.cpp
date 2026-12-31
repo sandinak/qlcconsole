@@ -24,6 +24,7 @@
 #include <limits>
 
 #include "hostilecase.h"
+#include "udpstorm.h"
 #include "osc_test.h"
 #include "oscpacketizer.h"
 
@@ -287,6 +288,26 @@ void OSC_Test::aLoopbackSenderDrivesTheInput()
     QCOMPARE(spy.first().at(4).toString(), QString("/1/go"));
 }
 
+/* Messages that come faster than they are read (a looped cable, a phone app
+   gone mad): the input was read until none was left, which was never, and
+   GO, Stop and the keyboard waited behind it. */
+void OSC_Test::aStormLeavesTheConsoleAlive()
+{
+    OSCController c(QStringLiteral("127.0.0.1"), OSCController::Input, 0);
+    c.addUniverse(0, OSCController::Input);
+    const quint16 port = freeUdpPort();
+    c.setInputPort(0, port);
+    const int turns = UdpStorm::turnsDuring(port, floatMessage("/1/fader1", 0.5f));
+    QVERIFY2(turns >= UdpStorm::kAlive, qPrintable(QString("%1 turns in a second").arg(turns)));
+    QVERIFY(c.getPacketReceivedNumber() > 0);
+
+    // It's over: the input works on.
+    QSignalSpy spy(&c, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)));
+    QUdpSocket tx;
+    QTRY_VERIFY_WITH_TIMEOUT(tx.writeDatagram(floatMessage("/1/after", 1.0f), QHostAddress::LocalHost, port) > 0
+                             && spy.count() > 0 && spy.last().at(4).toString() == QString("/1/after"), 5000);
+}
+
 namespace
 {
     float floatAt(const QByteArray &d, int at)
@@ -444,6 +465,86 @@ void OSC_Test::onlyChangedChannelsAreSent()
     // Held off the rig network: nothing
     c.m_held.store(true);
     dmx[1] = char(1);
+    c.sendDmx(1, dmx);
+    QVERIFY(nextDatagram(rx, 50).isEmpty());
+}
+
+/* One bundle of thousands of messages: all of them handed on, in order, and
+   not in one go. */
+void OSC_Test::aBigBundleIsHeardInTurns()
+{
+    OSCController c(QStringLiteral("127.0.0.1"), OSCController::Input, 0);
+    c.addUniverse(0, OSCController::Input);
+    const quint16 port = freeUdpPort();
+    c.setInputPort(0, port);
+
+    const int n = 300;              // a Mac sends no datagram over 9 KB
+    QByteArray bundle = bundleHeader();
+    for (int i = 0; i < n; i++)
+    {
+        const QByteArray msg = floatMessage(QByteArray("/f/") + QByteArray::number(i), 1.0f);
+        bundle += be32(quint32(msg.size())) + msg;
+    }
+    QVERIFY(bundle.size() < 9000);
+
+    int turns = 0;
+    m_heard.clear();
+    // By name: the plugin's signals are its own DLL's
+    QVERIFY(connect(&c, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)),
+                    this, SLOT(slotHeard(quint32,quint32,quint32,uchar,QString))));
+    QTimer tick;
+    connect(&tick, &QTimer::timeout, this, [&turns]() { turns++; });
+    tick.start(5);
+    QUdpSocket tx;
+    QCOMPARE(tx.writeDatagram(bundle, QHostAddress::LocalHost, port), qint64(bundle.size()));
+    QTRY_COMPARE_WITH_TIMEOUT(int(m_heard.size()), n, 10000);
+    // 0.15 s of work at least: more than one turn meanwhile
+    QVERIFY2(turns >= 5, qPrintable(QString("%1 turns").arg(turns)));
+    for (int i = 0; i < n; i++)
+        QCOMPARE(m_heard.at(i), QString("/f/%1").arg(i));
+}
+
+void OSC_Test::slotHeard(quint32, quint32, quint32, uchar, const QString &key)
+{
+    m_heard << key;
+    QThread::usleep(500);               // what the show does with it
+}
+
+/* The network is away while a fade runs, and comes back: only changes are
+   sent, and one that never left counted as sent, so that light stayed where
+   it was for good. */
+void OSC_Test::aChangeThatDidNotGoIsStillOwed()
+{
+    QUdpSocket rx;
+    QVERIFY(rx.bind(QHostAddress::LocalHost, 0));
+    OSCController c(QStringLiteral("127.0.0.1"), OSCController::Output, 0);
+    c.addUniverse(1, OSCController::Output);
+    c.setOutputPort(1, rx.localPort());
+
+    // No system sends to port 0: refused, as every send is with no network.
+    c.getUniverseInfo(1)->outputPort = 0;
+    QByteArray dmx(512, '\0');
+    dmx[3] = char(200);
+    dmx[7] = char(100);
+    for (int i = 0; i < 5; i++)
+        c.sendDmx(1, dmx);
+    // No target at all is the same.
+    c.getUniverseInfo(1)->outputAddress = QHostAddress();
+    c.sendDmx(1, dmx);
+    QCOMPARE(c.getPacketSentNumber(), quint64(0));
+
+    c.getUniverseInfo(1)->outputAddress = QHostAddress::LocalHost;
+    c.getUniverseInfo(1)->outputPort = rx.localPort();
+    c.sendDmx(1, dmx);
+    QString path;
+    QByteArray values;
+    QVERIFY2(parseOne(nextDatagram(rx), path, values), "the change was never sent");
+    QCOMPARE(path, QString("/1/dmx/3"));
+    QCOMPARE(values, QByteArray(1, char(200)));
+    QVERIFY(parseOne(nextDatagram(rx), path, values));
+    QCOMPARE(path, QString("/1/dmx/7"));
+
+    // Sent now, so not again.
     c.sendDmx(1, dmx);
     QVERIFY(nextDatagram(rx, 50).isEmpty());
 }
@@ -695,45 +796,6 @@ void OSC_Test::aNewNetworkLeavesTheLinesInPlace()
     const QStringList lines = plugin.outputs();
     QVERIFY2(lines.count() > 1, "this computer has no IPv4 address at all");
     QCOMPARE(lines.first(), QString("99.0.0.1"));
-}
-
-/* The network is away while a fade runs, and comes back: only changes are
-   sent, and one that never left counted as sent, so that light stayed where
-   it was for good. */
-void OSC_Test::aChangeThatDidNotGoIsStillOwed()
-{
-    QUdpSocket rx;
-    QVERIFY(rx.bind(QHostAddress::LocalHost, 0));
-    OSCController c(QStringLiteral("127.0.0.1"), OSCController::Output, 0);
-    c.addUniverse(1, OSCController::Output);
-    c.setOutputPort(1, rx.localPort());
-
-    // No system sends to port 0: refused, as every send is with no network.
-    c.getUniverseInfo(1)->outputPort = 0;
-    QByteArray dmx(512, '\0');
-    dmx[3] = char(200);
-    dmx[7] = char(100);
-    for (int i = 0; i < 5; i++)
-        c.sendDmx(1, dmx);
-    // No target at all is the same.
-    c.getUniverseInfo(1)->outputAddress = QHostAddress();
-    c.sendDmx(1, dmx);
-    QCOMPARE(c.getPacketSentNumber(), quint64(0));
-
-    c.getUniverseInfo(1)->outputAddress = QHostAddress::LocalHost;
-    c.getUniverseInfo(1)->outputPort = rx.localPort();
-    c.sendDmx(1, dmx);
-    QString path;
-    QByteArray values;
-    QVERIFY2(parseOne(nextDatagram(rx), path, values), "the change was never sent");
-    QCOMPARE(path, QString("/1/dmx/3"));
-    QCOMPARE(values, QByteArray(1, char(200)));
-    QVERIFY(parseOne(nextDatagram(rx), path, values));
-    QCOMPARE(path, QString("/1/dmx/7"));
-
-    // Sent now, so not again.
-    c.sendDmx(1, dmx);
-    QVERIFY(nextDatagram(rx, 50).isEmpty());
 }
 
 /* The computer's address on a line's network becomes another one while the

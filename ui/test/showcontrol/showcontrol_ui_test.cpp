@@ -34,6 +34,7 @@
 #include <QtTest>
 #include <QElapsedTimer>
 
+#include "../../../engine/test/common/udpstorm.h"
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
 #include "chasereditor.h"
@@ -204,6 +205,22 @@ void ShowControlUi_Test::oscFromTheNetworkFiresTheCue()
     c->stop(FunctionParent::master());
     for (int i = 0; i < 3; ++i)
         m_doc->masterTimer()->timerTick();
+}
+
+/* A cue command that comes faster than it is read (QLab in a loop, a cable
+   looped back into its own switch): the port was read until none was left,
+   which was never, and GO, Stop and the keyboard waited behind it. */
+void ShowControlUi_Test::aStormLeavesTheConsoleAlive()
+{
+    makeList(3);
+    ShowControlListener listener(m_doc);
+    const int port = listenOnAFreePort(listener);
+    QVERIFY2(port > 0, qPrintable(listener.status()));
+    const int turns = UdpStorm::turnsDuring(quint16(port), osc("/cue/9/start"));
+    QVERIFY2(turns >= UdpStorm::kAlive, qPrintable(QString("%1 turns in a second").arg(turns)));
+    QVERIFY(listener.lastCommand().contains("cue 9"));
+    ShowControlListener::setSettings(false, port, true, 1);
+    listener.apply();
 }
 
 /* The chaser editor: a step's cue typed in its Cue column, the rest showing

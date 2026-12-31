@@ -19,9 +19,11 @@
 
 #include <QMutexLocker>
 #include <QByteArray>
+#include <QPointer>
 #include <QDebug>
 
 #include "osccontroller.h"
+#include "udpreadpass.h"
 #include "utils.h"
 
 OSCController::OSCController(QString ipaddr, Type type, quint32 line, QObject *parent)
@@ -182,7 +184,7 @@ QSharedPointer<QUdpSocket> OSCController::getInputSocket(quint16 port)
             return info.inputSocket;
     }
 
-    QSharedPointer<QUdpSocket> inputSocket(new QUdpSocket(this));
+    QSharedPointer<QUdpSocket> inputSocket(new OSCInputSocket(this));
     /* Listen on this controller's own interface only: binding Any let a
        sender on any network the computer is on (the venue Wi-Fi) drive the
        input of a controller meant for one interface. */
@@ -447,55 +449,78 @@ void OSCController::handlePacket(QUdpSocket* socket, QByteArray const& datagram,
     Q_UNUSED(senderAddress);
 #endif
 
-    QList< QPair<QString, QByteArray> > messages = m_packetizer->parsePacket(datagram);
+    const OSCMessages messages = m_packetizer->parsePacket(datagram);
+    for (const QPair<QString, QByteArray> &msg : messages)
+        handleMessage(socket, msg.first, msg.second);
+    m_packetReceived++;
+}
 
-    QListIterator <QPair<QString,QByteArray> > it(messages);
-    while (it.hasNext() == true)
+void OSCController::handleMessage(QUdpSocket *socket, const QString &path, const QByteArray &values)
+{
+    qDebug() << "[OSC] message has path:" << path << "values:" << values.length();
+    if (values.isEmpty() || path.length() > kMaxOSCPathLength)
+        return;
+    const int count = qMin(int(values.length()), kMaxOSCValues);
+
+    for (QMap<quint32, UniverseInfo>::iterator it = m_universeMap.begin(); it != m_universeMap.end(); ++it)
     {
-        QPair <QString,QByteArray> msg(it.next());
-
-        QString path = msg.first;
-        QByteArray values = msg.second;
-
-        qDebug() << "[OSC] message has path:" << path << "values:" << values.length();
-        if (values.isEmpty() || path.length() > kMaxOSCPathLength)
-            continue;
-        const int count = qMin(int(values.length()), kMaxOSCValues);
-
-        for (QMap<quint32, UniverseInfo>::iterator it = m_universeMap.begin(); it != m_universeMap.end(); ++it)
+        quint32 universe = it.key();
+        UniverseInfo& info = it.value();
+        if (info.inputSocket == socket)
         {
-            quint32 universe = it.key();
-            UniverseInfo& info = it.value();
-            if (info.inputSocket == socket)
+            if (values.length() > 1)
             {
-                if (values.length() > 1)
+                // a sender inventing paths must not grow this forever
+                if (info.multipartCache.contains(path) || info.multipartCache.size() < kMaxOSCPaths)
+                    info.multipartCache[path] = values;
+                for (int i = 0; i < count; i++)
                 {
-                    // a sender inventing paths must not grow this forever
-                    if (info.multipartCache.contains(path) || info.multipartCache.size() < kMaxOSCPaths)
-                        info.multipartCache[path] = values;
-                    for (int i = 0; i < count; i++)
-                    {
-                        QString modPath = QString("%1_%2").arg(path).arg(i);
-                        emit valueChanged(universe, m_line, getHash(modPath), (uchar)values.at(i), modPath);
-                    }
+                    QString modPath = QString("%1_%2").arg(path).arg(i);
+                    emit valueChanged(universe, m_line, getHash(modPath), (uchar)values.at(i), modPath);
                 }
-                else
-                    emit valueChanged(universe, m_line, getHash(path), (uchar)values.at(0), path);
             }
+            else
+                emit valueChanged(universe, m_line, getHash(path), (uchar)values.at(0), path);
         }
     }
-    m_packetReceived++;
 }
 
 void OSCController::processPendingPackets()
 {
-    QUdpSocket *socket = qobject_cast<QUdpSocket *>(sender());
-    QByteArray datagram;
-    QHostAddress senderAddress;
-    while (socket->hasPendingDatagrams())
+    // Every socket this is connected to is one of these (getInputSocket()).
+    readFrom(static_cast<OSCInputSocket *>(sender()));
+}
+
+void OSCController::readFrom(OSCInputSocket *socket)
+{
+    const QPointer<OSCInputSocket> open(socket);
+    UdpReadPass pass;
+    while (!open.isNull() && pass.goesOn())
     {
-        datagram.resize(socket->pendingDatagramSize());
-        socket->readDatagram(datagram.data(), datagram.size(), &senderAddress);
-        handlePacket(socket, datagram, senderAddress);
+        if (!socket->unheard.isEmpty())
+        {
+            const QPair<QString, QByteArray> msg = socket->unheard.takeFirst();
+            handleMessage(socket, msg.first, msg.second);
+        }
+        else if (socket->hasPendingDatagrams())
+        {
+            QByteArray datagram;
+            datagram.resize(socket->pendingDatagramSize());
+            socket->readDatagram(datagram.data(), datagram.size());
+            socket->unheard = m_packetizer->parsePacket(datagram);
+            m_packetReceived++;
+        }
+        else
+            return;
     }
+    /* Out of time with messages of a bundle left: Qt says nothing more until
+       a datagram is read, so the rest is asked for here, after everything
+       else that waits has had its turn. */
+    if (open.isNull() || socket->again)
+        return;
+    socket->again = true;
+    QTimer::singleShot(0, socket, [this, socket]() {
+        socket->again = false;
+        readFrom(socket);
+    });
 }

@@ -19,6 +19,7 @@
 #define OSC_TEST_H
 
 #include <QObject>
+#include <QStringList>
 
 /* Hostile network input to the OSC plugin: what one UDP datagram from
    anyone on the show network can do. Loopback only. */
@@ -46,12 +47,15 @@ private slots:
     /** At most a universe of values a message, and no path over 255 letters */
     void aHugeMessageIsCutShort();
     void aLoopbackSenderDrivesTheInput();
+    void aStormLeavesTheConsoleAlive();
+    void aBigBundleIsHeardInTurns();
 
     /* What it sends and where (coverage campaign): to sockets of the test's
        own on 127.0.0.1, nothing else. */
     void dmxAndGenericMessageLayout();
     void universeDefaultsAndTheirReturns();
     void onlyChangedChannelsAreSent();
+    void aChangeThatDidNotGoIsStillOwed();
     void feedbackKeepsMultiValuePaths();
     void multiValueInputIsSplitPerValue();
     /** Show control out: a ready packet leaves the line's socket for the
@@ -69,12 +73,14 @@ private slots:
 
     /** A network that appears mid-show never renumbers the patched lines. */
     void aNewNetworkLeavesTheLinesInPlace();
-
-    /** A change the network refused is sent when it takes it again */
-    void aChangeThatDidNotGoIsStillOwed();
-    /** The computer's address on a line's network becomes another one: the
-     *  line's sockets are made again */
     void aLineFollowsItsAddress();
+
+public slots:
+    /** valueChanged() of aBigBundleIsHeardInTurns()'s controller */
+    void slotHeard(quint32 universe, quint32 input, quint32 channel, uchar value, const QString &key);
+
+private:
+    QStringList m_heard;
 };
 
 #endif

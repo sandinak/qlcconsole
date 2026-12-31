@@ -9,6 +9,7 @@ add_executable(artnet_test WIN32 MACOSX_BUNDLE
 )
 target_include_directories(artnet_test PRIVATE
     ../../interfaces
+    ../../../engine/test/common
     ../src
 )
 

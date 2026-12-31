@@ -25,6 +25,7 @@
 #include "shortcutwing.h"
 #include "programwing.h"
 #include "enttecwing.h"
+#include "udpreadpass.h"
 #include "wing.h"
 
 /*****************************************************************************
@@ -281,7 +282,8 @@ void EnttecWing::removeDevice(Wing* device)
 
 void EnttecWing::slotReadSocket()
 {
-    while (m_socket->hasPendingDatagrams() == true)
+    UdpReadPass pass;
+    while (pass.goesOn() && m_socket->hasPendingDatagrams() == true)
     {
         QHostAddress sender;
         QByteArray data;

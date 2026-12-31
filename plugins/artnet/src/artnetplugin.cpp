@@ -27,6 +27,7 @@
 
 #include "artnetplugin.h"
 #include "unicastline.h"
+#include "udpreadpass.h"
 #include "artnetnodesetup.h"
 #include "configureartnet.h"
 
@@ -115,6 +116,11 @@ void ArtNetPlugin::init()
     }
 
     std::sort(discovered.begin(), discovered.end(), addressCompare);
+    /* Room for every network there could be, taken before anything is sent:
+       the universe threads read this list as they send, and a network that
+       appears mid-show must not move it to a bigger place under them. */
+    if (m_IOmapping.isEmpty())
+        m_IOmapping.reserve(256);
     m_IOmapping.append(discovered);
 }
 
@@ -997,7 +1003,8 @@ void ArtNetPlugin::slotReadyRead()
     QUdpSocket* udpSocket = qobject_cast<QUdpSocket*>(sender());
     Q_ASSERT(udpSocket != NULL);
 
-    for (;;)
+    UdpReadPass pass;
+    while (pass.goesOn())
     {
         /* The socket is shared with the universe threads writing DMX to it:
            read under its lock (Ported from upstream 5bffa939). Not held
