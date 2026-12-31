@@ -246,6 +246,17 @@ public:
     /** Saved only when it differs from a new show's */
     void saveXML(QXmlStreamWriter *doc) const;
     void loadXML(QXmlStreamReader &root);
+    /** The show's file broke off before this was read to its end
+     *  (Doc::loadXML()): who spots its hazards, and how long they may run,
+     *  isn't known. Every hazard has nobody on its list, and never fires
+     *  until its spotters are set again -- never the Board operator alone,
+     *  which is what a hazard with no list means in a whole file. Again when
+     *  a venue brings hazards of its own (App): for those alone. */
+    void spottersNotRead();
+    /** Whether the show open now broke off there (spottersNotRead()) */
+    bool spottersLost() const { return m_spottersLost; }
+    /** What to say of it, empty for a show with no hazards */
+    QString spottersLostText() const;
     /** True when OnAtOpen fixtures are being held at full right now */
     bool onAtOpenArmed() const;
 
@@ -1494,6 +1505,9 @@ private:
     class QTimer *m_phoneLapse = nullptr;
     bool m_rotationUnsaved = false;
     bool m_identityMadeAtLoad = false;
+    bool m_spottersLost = false;
+    /** The hazards that has been done for: one given its spotters since keeps them */
+    QSet<quint32> m_spottersLostFor;
     QString m_copyShowId;
     QHash<quint32, QString> m_copyTokens;
     /** Named spotter id -> its hold (1..kMaxSpotters), kept while they are

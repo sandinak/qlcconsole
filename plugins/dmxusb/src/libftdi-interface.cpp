@@ -127,8 +127,8 @@ QList<DMXInterface *> LibFTDIInterface::interfaces(QList<DMXInterface *> discove
 
         char ser[256];
         memset(ser, 0, 256);
-        char nme[256];
-        char vend[256];
+        char nme[256] = { 0 };
+        char vend[256] = { 0 };
 
         ftdi_usb_get_strings(&ftdi, dev, vend, 256, nme, 256, ser, 256);
 
@@ -409,7 +409,9 @@ QByteArray LibFTDIInterface::read(int size)
 
     QByteArray array;
     int read = ftdi_read_data(&m_handle, buffer, size);
-    array = QByteArray((char*)buffer, read);
+    // An error (unplugged, a stall) is negative, which QByteArray takes for "a string".
+    if (read > 0)
+        array = QByteArray((char*)buffer, read);
 
     free(buffer);
 

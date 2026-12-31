@@ -122,6 +122,9 @@ void QHttpResponse::writeHeaders()
             m_last = true;
     }
 
+    // No page of another site may show this one inside its own.
+    writeHeader("X-Frame-Options", "DENY");
+
     // Sun, 06 Nov 1994 08:49:37 GMT - RFC 822. Use QLocale::c() so english is used for month and
     // day.
     if (!m_sentDate)

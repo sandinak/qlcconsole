@@ -19,6 +19,7 @@
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
 #include "doc.h"
+#include "qlcfile.h"
 
 EffectScriptEditor::EffectScriptEditor(const QString &filePath, Doc *doc, QWidget *parent)
     : QDialog(parent)
@@ -82,15 +83,13 @@ void EffectScriptEditor::reloadFromDisk()
 
 void EffectScriptEditor::save()
 {
-    QFile f(m_path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
+    QString why;
+    if (QLCFile::writeWhole(m_path, m_edit->toPlainText().toUtf8(), &why) != QFile::NoError)
     {
         QMessageBox::warning(this, tr("Save"),
-            tr("Could not write \"%1\". Check folder permissions.").arg(m_path));
+            tr("Could not write \"%1\": %2. The script on disk is as it was.").arg(m_path, why));
         return;
     }
-    f.write(m_edit->toPlainText().toUtf8());
-    f.close();
 
     // Rescan so the picker + running effects pick up the edited script.
     if (m_doc != nullptr && m_doc->effectScriptRunner() != nullptr

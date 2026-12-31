@@ -699,7 +699,9 @@ void InputOutputManager::selectUniverse(quint32 universe)
 
 void InputOutputManager::slotAudioInputChanged()
 {
+    const InputOutputMap::BeatGeneratorType beat = m_ioMap->beatGeneratorType();
     m_doc->destroyAudioCapture();
+    m_ioMap->setBeatGeneratorType(beat);    // a beat taken from the audio input: from the new one
 }
 
 void InputOutputManager::slotUndoAvailabilityChanged()

@@ -1202,6 +1202,13 @@ void Function::start(MasterTimer* timer, FunctionParent source, quint32 startTim
 
     Q_ASSERT(timer != NULL);
 
+    /* A show still opening plays nothing. The window with the progress says
+       so to a mouse, but a board, a phone, a clock or OSC arrives while it
+       is drawn, and the timer would read cues, scenes and lists that are
+       being filled in on this thread. Doc::loaded is when they are whole. */
+    if (doc() != NULL && doc()->loadStatus() == Doc::Loading)
+        return;
+
     bool again = false;
     {
         QMutexLocker sourcesLocker(&m_sourcesMutex);

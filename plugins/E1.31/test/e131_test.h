@@ -47,6 +47,10 @@ private slots:
        never read past (the Art-Net fuzz findings, matrix 2, checked here
        too); a valid one parses as before. */
     void dmxPacketsAreBoundedByTheDatagramAndAUniverse();
+    /** A preview stream, and a stream's last packets, move nothing. */
+    void previewAndEndedStreamsAreNotLevels();
+    /** The multicast socket hears every network; the line has one. */
+    void onlyTheLinesNetworkIsHeard();
 
     /* What goes on the wire (coverage campaign): the packet's layers, and
        where each universe sends by default and as configured. */

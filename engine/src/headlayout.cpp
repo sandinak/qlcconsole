@@ -502,10 +502,8 @@ bool HeadLayoutLibrary::save(const HeadLayout &layout)
     QDir dir = userDirectory();
     if (!dir.exists())
         dir.mkpath(".");
-    QFile f(dir.absoluteFilePath(safeFileNameFor(layout.key)));
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    if (QLCFile::writeWhole(dir.absoluteFilePath(safeFileNameFor(layout.key)), toJson(layout)) != QFile::NoError)
         return false;
-    f.write(toJson(layout));
     {
         QMutexLocker lock(&cacheLock());
         cache().insert(layout.key, layout);

@@ -315,7 +315,7 @@ WebAccessRun::Result WebAccessRun::setGrand(int percent, bool unlocked)
 
 WebAccessRun::Result WebAccessRun::nudgeGrand(int delta, bool unlocked)
 {
-    return setGrand(byteToPercent(m_doc->inputOutputMap()->grandMasterValue()) + delta, unlocked);
+    return setGrand(byteToPercent(m_doc->inputOutputMap()->grandMasterValue()) + qBound(-100, delta, 100), unlocked);
 }
 
 WebAccessRun::Result WebAccessRun::nudgeMaster(quint32 groupId, int delta, bool unlocked)
@@ -327,7 +327,7 @@ WebAccessRun::Result WebAccessRun::nudgeMaster(quint32 groupId, int delta, bool 
     FixtureGroup *g = m_doc->fixtureGroup(groupId);
     if (g == nullptr || !g->hasMaster())
         return NothingToDo;
-    return setMaster(groupId, byteToPercent(g->masterLevel()) + delta, unlocked);
+    return setMaster(groupId, byteToPercent(g->masterLevel()) + qBound(-100, delta, 100), unlocked);
 }
 
 WebAccessRun::Result WebAccessRun::standby(int direction, bool unlocked)

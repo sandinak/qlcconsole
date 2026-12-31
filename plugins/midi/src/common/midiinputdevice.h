@@ -59,6 +59,12 @@ public:
      *  bytes belong to it. */
     bool inSysEx() const { return m_sysEx.inProgress(); }
 
+    /** Whether a driver's packet is SysEx: the start of a message, or the
+     *  next part of one. A packet that starts with another message ends a
+     *  SysEx that never finished (its sender was unplugged in the middle),
+     *  and is heard as the message it is. */
+    bool isSysExPacket(const uchar *data, int length);
+
 signals:
     void valueChanged(const QVariant& uid, ushort channel, uchar value);
 

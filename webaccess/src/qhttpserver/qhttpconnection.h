@@ -30,6 +30,7 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QTimer>
 #include <QHostAddress>
 #include <QTcpSocket>
 
@@ -80,6 +81,7 @@ Q_SIGNALS:
 
 private Q_SLOTS:
     void parseRequest();
+    void slotStalled();
     void socketDisconnected();
     void invalidateRequest();
 
@@ -110,6 +112,19 @@ private:
     QString m_currentHeaderField;
     QString m_currentHeaderValue;
     bool m_keepAlive = true;
+
+    /** A page has QHttpServer::kStallMs to ask, and as long again to take its
+     *  answer or ask something else; what moves meanwhile buys it more time
+     *  (slotStalled()). Not for a WebSocket. */
+    void waitForPage();
+    QTimer *m_stallTimer = nullptr;
+    qint64 m_moved = 0;             ///< body and answer bytes since the last look
+    int m_unanswered = 0;           ///< requests handed on, their answers not here yet
+    /** The body of the request being read: what it may hold, what it holds */
+    quint64 m_bodyLimit = 0;
+    quint64 m_bodyHeld = 0;
+    /** The body is here, or never will be: off the server's count */
+    void bodyArrived();
 
     /*************************************************************************
      * WebSocket methods

@@ -455,8 +455,9 @@ void OSCController::handlePacket(QUdpSocket* socket, QByteArray const& datagram,
         QByteArray values = msg.second;
 
         qDebug() << "[OSC] message has path:" << path << "values:" << values.length();
-        if (values.isEmpty())
+        if (values.isEmpty() || path.length() > kMaxOSCPathLength)
             continue;
+        const int count = qMin(int(values.length()), kMaxOSCValues);
 
         for (QMap<quint32, UniverseInfo>::iterator it = m_universeMap.begin(); it != m_universeMap.end(); ++it)
         {
@@ -469,7 +470,7 @@ void OSCController::handlePacket(QUdpSocket* socket, QByteArray const& datagram,
                     // a sender inventing paths must not grow this forever
                     if (info.multipartCache.contains(path) || info.multipartCache.size() < kMaxOSCPaths)
                         info.multipartCache[path] = values;
-                    for (int i = 0; i < values.length(); i++)
+                    for (int i = 0; i < count; i++)
                     {
                         QString modPath = QString("%1_%2").arg(path).arg(i);
                         emit valueChanged(universe, m_line, getHash(modPath), (uchar)values.at(i), modPath);

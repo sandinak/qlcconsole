@@ -1092,6 +1092,9 @@ QSharedPointer<AudioCapture> Doc::existingAudioInputCapture() const
 
 void Doc::destroyAudioCapture()
 {
+    // The beat first, while what it listens to is still there.
+    if (m_ioMap != NULL && m_ioMap->beatGeneratorType() == InputOutputMap::Audio)
+        m_ioMap->setBeatGeneratorType(InputOutputMap::Disabled);
     if (m_inputCapture.isNull() == false)
     {
         qDebug() << "Destroying audio capture";
@@ -2062,6 +2065,11 @@ bool Doc::updateFixtureChannelCapabilities(quint32 id, QList<int> forcedHTP, QLi
         m_outputRuleKeeper->markNow(id);
     // get exclusive access to the universes list
     QList<Universe *> universes = inputOutputMap()->claimUniverses();
+    if (fixture->universe() >= quint32(universes.count()))
+    {
+        inputOutputMap()->releaseUniverses(false);
+        return false;       // its universe was deleted
+    }
     Universe *universe = universes.at(fixture->universe());
     quint32 fxAddress = fixture->address();
 
@@ -2905,9 +2913,18 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     if (markRead && groupIdMark != FixtureGroup::invalidId())
         m_fixtureGroupIdMark = qMax(m_fixtureGroupIdMark, groupIdMark);
 
+    /* Whether the hazards' spotters have been read, or their place in the file
+       is past (saveXML(): the show control and the tree come after them). */
+    bool spottersRead = false;
+
     while (doc.readNextStartElement())
     {
+        const qint64 line = doc.lineNumber();
+        const QString tag = doc.name().toString();
+        const QString called = doc.attributes().value(QLatin1String("Name")).toString();
+        bool read = true;
         //qDebug() << "Doc tag:" << doc.name();
+        spottersRead = spottersRead || doc.name() == KXMLQLCShowControl || doc.name() == KXMLQLCShowTree;
         if (doc.name() == KXMLFixture)
         {
             Fixture::loader(doc, this);
@@ -2927,7 +2944,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         }
         else if (doc.name() == KXMLQLCFixtureGroup)
         {
-            FixtureGroup::loader(doc, this);
+            read = FixtureGroup::loader(doc, this);
             reportProgress(tr("Loading fixture groups"));
         }
         else if (doc.name() == KXMLQLCChannelsGroup)
@@ -2942,7 +2959,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         else if (doc.name() == KXMLQLCFunction)
         {
             //qDebug() << doc.attributes().value("Name").toString();
-            Function::loader(doc, this);
+            read = Function::loader(doc, this);
             reportProgress(tr("Loading functions"));
         }
         else if (doc.name() == KXMLQLCBus)
@@ -3010,6 +3027,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         else if (doc.name() == KXMLQLCOutputRuleSettings)
         {
             m_outputRuleKeeper->loadXML(doc);
+            spottersRead = !doc.hasError();
         }
         else if (doc.name() == KXMLQLCShutterAutoOpen)
         {
@@ -3054,6 +3072,20 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
             qWarning() << Q_FUNC_INFO << "Unknown engine tag:" << doc.name();
             doc.skipCurrentElement();
         }
+
+        /* One that couldn't be read (an id that is none, a type this release
+           doesn't know) leaves the reader standing at its start: past it, or
+           its end would pass for the engine's, and all that comes after it
+           in the file would be lost. */
+        if (doc.isStartElement())
+        {
+            doc.skipCurrentElement();
+            read = false;
+        }
+        if (!read && !doc.hasError())
+            appendToErrorLog(tr("<b>%1</b> (line %2 of the show file) can't be read and is left out. "
+                                "Saving the show takes it out of the file too.")
+                             .arg(called.isEmpty() ? tag : called.toHtmlEscaped()).arg(line));
     }
 
     // Palette folders from an older show, now the whole show is read.
@@ -3098,6 +3130,10 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
             m_timecodeSource->setSourceUniverse(-1);
     }
 
+    // Cut before who spots its hazards: none fires until that is set again.
+    if (doc.hasError() && !spottersRead)
+        m_outputRuleKeeper->spottersNotRead();
+
     /* The Show-only fixtures are known now (the I/O map is read before
        them): N3 holds their universes' hardware outputs (outputpatch.h),
        then output is let go. */
@@ -3119,6 +3155,9 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     {
         qWarning() << Q_FUNC_INFO << "XML error at line" << doc.lineNumber() << ":" << doc.errorString();
         appendToErrorLog(damagedFileMessage(doc));
+        const QString hazards = m_outputRuleKeeper->spottersLostText();
+        if (!hazards.isEmpty())
+            appendToErrorLog(hazards.toHtmlEscaped());
         return false;
     }
 

@@ -437,6 +437,8 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
     connect(m_doc, &Doc::functionChanged, m_scopeTimer, kick);
     // The rig's history is the show's: a new or opened show starts clean
     // (an undo would put back, or delete by id, another show's fixtures).
+    // A light still flashing (Locate) goes with its show.
+    connect(m_doc, &Doc::clearing, this, &Monitor::cancelAllLocateSessions);
     connect(m_doc, &Doc::cleared, this, [this]() {
         if (m_graphicsView != NULL)
             m_graphicsView->clearUndoHistory();
@@ -1609,6 +1611,7 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
 
     // The status line: what an edit did that the plot can't show.
     m_noticeLabel = new QLabel(footer);
+    m_noticeLabel->setTextFormat(Qt::PlainText);
     m_noticeLabel->setObjectName(QStringLiteral("plotNotice"));
     m_noticeLabel->setStyleSheet("QLabel { color: #e0a030; }");
     m_noticeLabel->setVisible(false);
@@ -5905,6 +5908,7 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
     insp->setObjectName("studioInspector");
     QVBoxLayout *iv = new QVBoxLayout(insp);
     QLabel *inspTitle = new QLabel(tr("(no fixture selected)"), insp);
+    inspTitle->setTextFormat(Qt::PlainText);
     { QFont tf = inspTitle->font(); tf.setBold(true); inspTitle->setFont(tf); }
     inspTitle->setWordWrap(true);
     iv->addWidget(inspTitle);
@@ -11221,8 +11225,12 @@ public:
 
     ~FixtureLocate()
     {
-        if (m_universe && !m_fader.isNull())
+        if (m_universe == nullptr || m_fader.isNull())
+            return;
+        // Only a universe that is still there: another show's take its place.
+        if (m_doc->inputOutputMap()->claimUniverses().contains(m_universe))
             m_universe->dismissFader(m_fader);
+        m_doc->inputOutputMap()->releaseUniverses(false);
     }
 
     void setOn(bool on)
@@ -13844,6 +13852,7 @@ int Monitor::execFixtureEditor(QDialog &dlg, const QList<quint32> &fids, quint32
         dlg.resize(want.expandedTo(dlg.minimumSizeHint()));
     }
     dlg.setModal(false);
+    dlg.setProperty("ownLoop", true);   // App::openOnTop()
     QEventLoop loop;
     connect(&dlg, &QDialog::finished, &loop, &QEventLoop::quit);
     connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);

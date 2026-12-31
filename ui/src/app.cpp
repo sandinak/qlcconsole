@@ -135,6 +135,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QTimer>
 #include "measurementunits.h"
 #include "effectscriptrunner.h"
@@ -144,6 +145,7 @@
 #include <memory>
 #include <atomic>
 #include <QProgressDialog>
+#include <QThread>
 #include <QDialogButtonBox>
 #include <QListWidget>
 #include "deskrecord.h"
@@ -1007,6 +1009,13 @@ void App::init()
         // The venue applied, in the footer (board Q129).
         connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged,
                 this, &App::updateVenueFooter);
+        // One picked after a damaged show opened: its hazards have no spotters either.
+        // Quitting puts the venue away too, and the rules are gone before it.
+        connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged, this, [this]() {
+            OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+            if (keeper != nullptr && keeper->spottersLost())
+                keeper->spottersNotRead();
+        });
         // Said once: an old venue file applied without fixture types (Q133).
         connect(pc->venueCorrections(), &VenueCorrections::note, this, [this](const QString &text) {
             showViewNotice(text);
@@ -7685,6 +7694,8 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
     if (m_viewNotice == nullptr)
         return;
     m_viewNotice->setStyleSheet(QString());     // showInputDeviceNotice() may have tinted it
+    // (Device and fixture names go in it as they are.)
+    m_viewNoticeText->setTextFormat(Qt::PlainText);
     m_viewNoticeText->setText(text);
     m_viewNoticeAction = action;
     m_viewNoticeButton->setText(buttonText);
@@ -8829,15 +8840,21 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
             /* The venue it was last focused for, from the file beside it:
                applied over the show's own calibration, never into it. */
             m_doc->programmer()->venueCorrections()->setShowFile(show, true);
+            // The room's own hazards too, when their spotters are in the part that is missing.
+            if (m_doc->outputRuleKeeper()->spottersLost())
+                m_doc->outputRuleKeeper()->spottersNotRead();
             updateVenueFooter();
             if (damaged && m_noGui == false)
             {
                 QTimer::singleShot(0, this, [this, damagedLine]() {
-                    QMessageBox::warning(this, tr("Damaged show file"),
-                        tr("This show file is damaged or incomplete (line %1). It was opened "
-                           "as far as it could be read: what came after that point is missing.\n\n"
-                           "The original is kept as it is. Save asks for a new name; "
-                           "to replace the original, choose its name there.").arg(damagedLine));
+                    QString said = tr("This show file is damaged or incomplete (line %1). It was opened "
+                                      "as far as it could be read: what came after that point is missing.\n\n"
+                                      "The original is kept as it is. Save asks for a new name; "
+                                      "to replace the original, choose its name there.").arg(damagedLine);
+                    const QString hazards = m_doc->outputRuleKeeper()->spottersLostText();
+                    if (!hazards.isEmpty())
+                        said += QStringLiteral("\n\n") + hazards;
+                    QMessageBox::warning(this, tr("Damaged show file"), said);
                 });
             }
             /* Which venue, asked only when it isn't clear (board Q294,
@@ -9171,6 +9188,13 @@ bool App::writeShowRoot(QXmlStreamWriter &doc) const
     return newRoot;
 }
 
+/* A show is written to memory first, where QXmlStreamWriter::hasError() can
+   mean one thing: a character XML can't hold (the vertical tab of a name
+   pasted from Word), which it leaves out. All the rest is there, so it is no
+   reason not to save: taken for a full disk, it kept the show from ever being
+   saved again, and from having a recovery copy. */
+static const char *const KLeftOut = "has a name or note with a character no file can hold; saved without that character";
+
 QFile::FileError App::saveXML(const QString& fileName, bool autosave)
 {
     /* A save (not an autosave or a copy) makes this file the show, so its
@@ -9188,13 +9212,18 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
     if (!autosave)
         m_doc->setWorkspacePath(QFileInfo(fileName).absolutePath());
 
-    QString tempFileName(fileName);
-    tempFileName += ".temp";
-    QFile file(tempFileName);
-    if (file.open(QIODevice::WriteOnly) == false)
-        return file.error();
+    /* Opened before anything is made of the show: a place that can't be
+       written says so before a picture is copied there. It is the old file
+       still until commit() puts the whole new one in its place. */
+    QSaveFile file(fileName);
+    if (!file.open(QIODevice::WriteOnly))
+    {
+        qWarning() << "Could not write" << fileName << "-" << file.errorString();
+        return file.error() == QFile::NoError ? QFile::OpenError : file.error();
+    }
 
-    QXmlStreamWriter doc(&file);
+    QByteArray xml;
+    QXmlStreamWriter doc(&xml);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
 
@@ -9290,37 +9319,14 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
 
     /* End the document and close all the open elements */
     doc.writeEndDocument();
-    // A short write (a full disk, a volume gone) must never replace the
-    // show it was to replace: the old file stays, and the save says so.
-    bool written = writtenWhole(doc, &file);
-#ifdef Q_OS_UNIX
-    // Flush just this file's data to disk before the atomic rename below.
-    // A global sync() flushes EVERY dirty buffer system-wide and blocks the
-    // UI thread — seconds of beachball when the workspace lives on a slow or
-    // external volume (e.g. /Volumes/Ext). fsync() on this fd only writes our
-    // ~tens-of-KB workspace, which is milliseconds.
-    if (file.handle() != -1)
-        written = fsync(file.handle()) == 0 && written;
-#endif
-    file.close();
-    if (!written || file.error() != QFile::NoError)
+    if (doc.hasError())
+        qWarning() << fileName << KLeftOut;
+    // A short write (a full disk, a volume gone) never replaces the show it
+    // was to replace: the old file stays, and the save says so.
+    if (file.write(xml) != xml.size() || !file.commit())
     {
-        qWarning() << "Could not write" << tempFileName << "-" << file.errorString() << "; kept" << fileName;
-        QFile::remove(tempFileName);
-        return QFile::WriteError;
-    }
-
-    // Save to actual requested file name
-    QFile currFile(fileName);
-    if (currFile.exists() && !currFile.remove())
-    {
-        qWarning() << "Could not erase" << fileName;
-        return currFile.error();
-    }
-    if (!file.rename(fileName))
-    {
-        qWarning() << "Could not rename" << tempFileName << "to" << fileName;
-        return file.error();
+        qWarning() << "Could not write" << fileName << "-" << file.errorString() << "; kept as it was";
+        return file.error() == QFile::NoError ? QFile::WriteError : file.error();
     }
 
     if (!autosave)
@@ -9378,6 +9384,52 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
     return QFile::NoError;
 }
 
+QWidget *App::openOnTop()
+{
+    if (QWidget *menu = QApplication::activePopupWidget())
+        return menu;
+    if (QWidget *dialog = QApplication::activeModalWidget())
+        return dialog;
+    // Not modal, yet what opened it waits for it (Fixture Properties).
+    for (QWidget *w : QApplication::topLevelWidgets())
+        if (w->isVisible() && w->property("ownLoop").toBool())
+            return w;
+    return nullptr;
+}
+
+bool App::anythingOpen() const
+{
+    /* The loop level: 1 is the app's own. Above it something is open, or was
+       just shut and what opened it has yet to carry on. */
+    return m_startupWindow != nullptr || m_loadProgressDialog != nullptr || m_doc->loadStatus() == Doc::Loading
+           || openOnTop() != nullptr || QThread::currentThread()->loopLevel() > 1;
+}
+
+void App::openWaitingShow()
+{
+    if (m_waitingShow.isEmpty())
+        return;
+    if (anythingOpen())
+    {
+        if (m_waitingShowClock.elapsed() > 30000)
+        {
+            m_waitingShow.clear();
+            showViewNotice(tr("A show was sent from the web page, but it could not be opened over what is open here. "
+                              "Close it, then send the show again."), QString(), nullptr);
+            return;
+        }
+        // As Escape does: what opened it ends as cancelled. A long job is waited for.
+        QWidget *w = openOnTop();
+        if (w != nullptr && qobject_cast<QProgressDialog *>(w) == nullptr)
+            w->close();
+        QTimer::singleShot(50, this, &App::openWaitingShow);
+        return;
+    }
+    const QString xml = m_waitingShow;
+    m_waitingShow.clear();
+    slotLoadDocFromMemory(xml);
+}
+
 void App::slotLoadDocFromMemory(QString xmlData)
 {
     if (xmlData.isEmpty())
@@ -9422,6 +9474,21 @@ void App::slotLoadDocFromMemory(QString xmlData)
     if (doc.dtdName() != KXMLQLCWorkspace)
     {
         qWarning() << Q_FUNC_INFO << "XML doesn't have a Workspace tag: the show is left as it was";
+        return;
+    }
+
+    /* Never from under a menu, a dialog or a load in progress: each has the
+       show's fixtures, functions and rows in hand, and went on with them
+       after they were deleted. */
+    if (anythingOpen())
+    {
+        const bool waiting = !m_waitingShow.isEmpty();
+        m_waitingShow = xmlData;
+        if (!waiting)
+        {
+            m_waitingShowClock.start();
+            openWaitingShow();
+        }
         return;
     }
 
@@ -10491,14 +10558,6 @@ QString App::autosaveFilePath() const
     return m_fileName + ".autosave";
 }
 
-bool App::writtenWhole(const QXmlStreamWriter &writer, QFileDevice *file)
-{
-    if (file == nullptr)
-        return false;
-    const bool flushed = file->flush();
-    return !writer.hasError() && flushed && file->error() == QFileDevice::NoError;
-}
-
 void App::autosaveFailed(const QString &why)
 {
     // Never silent: a designer working for hours believes a recovery copy
@@ -10531,17 +10590,8 @@ void App::slotAutosave()
     qDebug() << "[Autosave] Saving to" << autosavePath;
 
     // Save to autosave file (similar to saveXML but without changing m_fileName)
-    QString tempFileName = autosavePath + ".temp";
-    QFile file(tempFileName);
-    if (file.open(QIODevice::WriteOnly) == false)
-    {
-        qWarning() << "[Autosave] Failed to open file for writing:" << tempFileName;
-        autosaveFailed(tr("couldn't open %1 (%2)").arg(QDir::toNativeSeparators(tempFileName),
-                                                      file.errorString()));
-        return;
-    }
-
-    QXmlStreamWriter doc(&file);
+    QByteArray xml;
+    QXmlStreamWriter doc(&xml);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
     doc.writeStartDocument();
@@ -10568,37 +10618,13 @@ void App::slotAutosave()
 
     doc.writeEndElement();
     doc.writeEndDocument();
+    if (doc.hasError())
+        qWarning() << "[Autosave]" << autosavePath << KLeftOut;
     // A short write keeps the last good recovery copy, and the chip says so.
-    bool written = writtenWhole(doc, &file);
-#ifdef Q_OS_UNIX
-    // fsync this file only — a global sync() beachballs the UI on external
-    // volumes (see saveXML). Autosave runs on a timer, so an inline global
-    // sync() would periodically freeze the app too.
-    if (file.handle() != -1)
-        written = fsync(file.handle()) == 0 && written;
-#endif
-    file.close();
-    if (!written || file.error() != QFile::NoError)
+    QString why;
+    if (QLCFile::writeWhole(autosavePath, xml, &why) != QFile::NoError)
     {
-        qWarning() << "[Autosave] Could not write" << tempFileName << "-" << file.errorString();
-        QFile::remove(tempFileName);
-        autosaveFailed(tr("couldn't write %1 (%2)").arg(QDir::toNativeSeparators(tempFileName),
-                                                       file.errorString()));
-        return;
-    }
-
-    // Move temp file to actual autosave file
-    QFile autosaveFile(autosavePath);
-    if (autosaveFile.exists() && !autosaveFile.remove())
-    {
-        qWarning() << "[Autosave] Could not remove old autosave file:" << autosavePath;
-        autosaveFailed(tr("couldn't replace %1").arg(QDir::toNativeSeparators(autosavePath)));
-        return;
-    }
-    if (!file.rename(autosavePath))
-    {
-        qWarning() << "[Autosave] Could not rename temp file to:" << autosavePath;
-        autosaveFailed(tr("couldn't write %1").arg(QDir::toNativeSeparators(autosavePath)));
+        autosaveFailed(tr("couldn't write %1 (%2)").arg(QDir::toNativeSeparators(autosavePath), why));
         return;
     }
 
@@ -13899,12 +13925,12 @@ void App::showTeachingMenu()
     menu.addAction(tr("What Teaching Mode Does"), this, []() {
         HelpBrowser::open(QStringLiteral("teaching.md"));
     });
-    if (!teach->link().isEmpty())
+    if (const QUrl handout = teach->handout(); !handout.isEmpty())
     {
-        const QString link = teach->link();
         menu.addAction(teach->lesson().isEmpty() ? tr("Lesson Handout")
                                                  : tr("Lesson %1 handout").arg(teach->lesson()),
-                       this, [link]() { QDesktopServices::openUrl(QUrl::fromUserInput(link)); });
+                       this, [handout]() { QDesktopServices::openUrl(handout); })
+            ->setToolTip(handout.toDisplayString());
     }
     /* The PIN opens the higher levels until the show is closed (Q341,
        Q342): from here, rather than a new menu item. */

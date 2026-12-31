@@ -34,6 +34,23 @@ private slots:
     void init();
     void cleanup();
 
+    /** A show sent from the web page with something open over this one:
+     *  what is open is shut first, then the show is opened. */
+    void aShowFromTheWebUnderAnOpenWindow_data();
+    void aShowFromTheWebUnderAnOpenWindow();
+    /** Locate on a light, then another show: its flashing ended on a
+     *  universe that was gone, and the app crashed or hung. */
+    void anotherShowWhileALightFlashes();
+    void aSceneHeldAsAFlashThenDeleted();
+    void anotherShowWhileSimpleDeskPlays();
+    void aUniverseDeletedWithLightsInIt();
+    void theXYPadsPageWithALightNotPatched();
+    /** Fixture Properties: a light on the plot made a Generic dimmer. For a
+     *  moment it had no mode at all, and the plot asked it for its heads. */
+    void aLightOnThePlotMadeAGenericDimmer();
+    /** The beat taken from the audio input, then another show, another
+     *  input, and the app shut: the input went and the beat kept using it. */
+    void anotherShowWhileTheBeatIsFromTheAudioInput();
     /** Functions tab: a heading or a folder of another kind selected, then
      *  each of the New buttons. */
     void aNewFunctionWithAnotherKindsHeadingSelected_data();

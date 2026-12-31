@@ -21,6 +21,10 @@
 #include <QTcpSocket>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
+
+#include <climits>
+#include <utility>
 
 #include "utils.h"
 #include "os2lplugin.h"
@@ -135,6 +139,18 @@ quint32 OS2LPlugin::universe() const
 
 bool OS2LPlugin::enableTCPServer(bool enable)
 {
+    // Opening again closes the first one, so its port is free.
+    if (m_tcpServer != NULL)
+    {
+        while (!m_heard.isEmpty())
+            drop(m_heard.first());
+        disconnect(m_tcpServer, SIGNAL(newConnection()), this, SLOT(slotProcessNewTCPConnection()));
+        m_tcpServer->close();
+        m_tcpServer->deleteLater();     // (one of its connections may have asked for this)
+        m_tcpServer = NULL;
+        qDebug() << "[OS2L] stop listening on TCP";
+    }
+
     if (enable)
     {
         m_tcpServer = new QTcpServer(this);
@@ -147,111 +163,125 @@ bool OS2LPlugin::enableTCPServer(bool enable)
         connect(m_tcpServer, SIGNAL(newConnection()), this, SLOT(slotProcessNewTCPConnection()));
         qDebug() << "[OS2L] listening on TCP port" << m_hostPort;
     }
-    else
-    {
-        if (m_tcpServer == NULL)
-            return true;
-
-        disconnect(m_tcpServer, SIGNAL(newConnection()), this, SLOT(slotProcessNewTCPConnection()));
-        m_tcpServer->close();
-        delete m_tcpServer;
-        m_tcpServer = NULL;
-        qDebug() << "[OS2L] stop listening on TCP";
-    }
 
     return true;
 }
 
 quint16 OS2LPlugin::getHash(QString channel)
 {
-    quint16 hash;
-    if (m_hashMap.contains(channel))
-        hash = m_hashMap[channel];
-    else
-    {
-        /** No existing hash found. Add a new key to the table */
-        hash = Utils::getChecksum(channel.toUtf8());
+    const auto it = m_hashMap.constFind(channel);
+    if (it != m_hashMap.constEnd())
+        return it.value();
+
+    /** No existing hash found. Add a new key to the table, if it's a name a
+     *  person would give (the hash comes out the same without it) */
+    const quint16 hash = Utils::getChecksum(channel.toUtf8());
+    if (channel.size() <= kLongestName && m_hashMap.size() < kMostNames)
         m_hashMap[channel] = hash;
-    }
 
     return hash;
 }
 
 void OS2LPlugin::slotProcessNewTCPConnection()
 {
-    qDebug() << Q_FUNC_INFO;
-    QTcpSocket *clientConnection = m_tcpServer->nextPendingConnection();
-    if (clientConnection == NULL)
-        return;
+    while (m_tcpServer != NULL)
+    {
+        QTcpSocket *socket = m_tcpServer->nextPendingConnection();
+        if (socket == NULL)
+            return;
 
-    QHostAddress senderAddress = clientConnection->peerAddress();
-    qDebug() << "[slotProcessNewTCPConnection] Host connected:" << senderAddress.toString();
-    connect(clientConnection, SIGNAL(readyRead()), this, SLOT(slotProcessTCPPackets()));
-    connect(clientConnection, SIGNAL(disconnected()), this, SLOT(slotProcessTCPPackets()));
+        qDebug() << "[OS2L] Host connected:" << socket->peerAddress().toString();
+        // One program sends OS2L. Past a few, the one quiet for longest goes.
+        while (m_heard.size() >= kMostConnections)
+            drop(m_heard.first());
+        m_heard.append(socket);
+        socket->setReadBufferSize(kLongestMessage);
+        connect(socket, SIGNAL(readyRead()), this, SLOT(slotProcessTCPPackets()));
+        connect(socket, SIGNAL(disconnected()), this, SLOT(slotHostDisconnected()));
+    }
+}
+
+void OS2LPlugin::drop(QTcpSocket *socket)
+{
+    socket->disconnect(this);
+    m_heard.removeAll(socket);
+    m_leftOver.remove(socket);
+    socket->abort();
+    socket->deleteLater();
 }
 
 void OS2LPlugin::slotHostDisconnected()
 {
-    QTcpSocket *socket = (QTcpSocket *)sender();
-    QHostAddress senderAddress = socket->peerAddress();
-    qDebug() << "Host with address" << senderAddress.toString() << "disconnected!";
+    QTcpSocket *socket = qobject_cast<QTcpSocket *>(sender());
+    if (socket == NULL || !m_heard.contains(socket))
+        return;
+
+    qDebug() << "[OS2L] Host disconnected:" << socket->peerAddress().toString();
+    if (readMessages(socket))       // what it said last
+        drop(socket);
 }
 
 void OS2LPlugin::slotProcessTCPPackets()
 {
-    QTcpSocket *socket = (QTcpSocket *)sender();
-    if (socket == NULL)
+    QTcpSocket *socket = qobject_cast<QTcpSocket *>(sender());
+    if (socket == NULL || !m_heard.contains(socket))
         return;
 
-    QHostAddress senderAddress = QHostAddress(socket->peerAddress().toIPv4Address());
+    m_heard.removeAll(socket);
+    m_heard.append(socket);
+    readMessages(socket);
+}
 
-    while (1)
+bool OS2LPlugin::readMessages(QTcpSocket *socket)
+{
+    // Each connection keeps its own half message. What a message does may
+    // close this input (a new port, another show): @c still says it's here.
+    const QPointer<QTcpSocket> still(socket);
+
+    while (!still.isNull() && m_heard.contains(socket))
     {
-        m_packetLeftOver.append(socket->readAll());
+        QByteArray &waiting = m_leftOver[socket];
+        waiting.append(socket->read(kLongestMessage - waiting.size()));
 
-        int endIndex = m_packetLeftOver.indexOf("}");
-        if (endIndex == -1)
+        const qsizetype end = waiting.indexOf('}');
+        if (end == -1)
         {
-            if (socket->bytesAvailable())
-                continue;
-            else
-                break;
+            if (waiting.size() < kLongestMessage)
+                return true;
+            qWarning() << "[OS2L] No message is this long: closing the connection from" << socket->peerAddress().toString();
+            drop(socket);
+            return false;
         }
 
-        QByteArray message = m_packetLeftOver.left(endIndex + 1);
-        m_packetLeftOver.remove(0, endIndex + 1);
-        QJsonDocument json = QJsonDocument::fromJson(message);
+        const QByteArray message = waiting.left(end + 1);
+        waiting.remove(0, end + 1);
+        handleMessage(message);
+    }
+    return false;
+}
 
-        qDebug() << "[TCP] Received" << message.length() << "bytes from" << senderAddress.toString();
-        QJsonObject jsonObj = json.object();
-        QJsonValue jEvent = jsonObj.value("evt");
-        if (jEvent.isUndefined())
+void OS2LPlugin::handleMessage(const QByteArray &message)
+{
+    const QJsonObject json = QJsonDocument::fromJson(message).object();
+    const QString event = json.value("evt").toString();
+
+    if (event == "btn")
+    {
+        const QString name = json.value("name").toString();
+        const uchar value = json.value("state").toString() == "off" ? 0 : 255;
+        emit valueChanged(m_inputUniverse, 0, getHash(name), value, name.left(kLongestName));
+    }
+    else if (event == "cmd")
+    {
+        const int id = json.value("id").toInt(-1);
+        if (id < 0 || id > USHRT_MAX)
             return;
-
-        QString event = jEvent.toString();
-
-        if (event == "btn")
-        {
-            QJsonValue jName = jsonObj.value("name");
-            QJsonValue jState = jsonObj.value("state");
-            qDebug() << "Got button event with name" << jName.toString() << "and state" << jState.toString();
-            uchar value = jState.toString() == "off" ? 0 : 255;
-            emit valueChanged(m_inputUniverse, 0, getHash(jName.toString()), value, jName.toString());
-        }
-        else if (event == "cmd")
-        {
-            QJsonValue jId = jsonObj.value("id");
-            QJsonValue jParam = jsonObj.value("param");
-            qDebug() << "Got CMD message" << jId.toInt() << "with param" << jParam.toDouble();
-            quint32 channel = quint32(jId.toInt());
-            QString cmd = QString("cmd%1").arg(channel);
-            emit valueChanged(m_inputUniverse, 0, quint32(jId.toInt()), uchar(jParam.toDouble()), cmd);
-        }
-        else if (event == "beat")
-        {
-           qDebug() << "Got beat message" << message;
-           emit valueChanged(m_inputUniverse, 0, 8341, 255, "beat");
-        }
+        const uchar value = uchar(qBound(0.0, json.value("param").toDouble(), 255.0));
+        emit valueChanged(m_inputUniverse, 0, quint32(id), value, QString("cmd%1").arg(id));
+    }
+    else if (event == "beat")
+    {
+        emit valueChanged(m_inputUniverse, 0, 8341, 255, "beat");
     }
 }
 
@@ -290,7 +320,6 @@ void OS2LPlugin::setParameter(quint32 universe, quint32 line, Capability type,
             m_hostPort = quint16(value.toUInt());
 
             /** restart the TCP server and listen on new port */
-            enableTCPServer(false);
             enableTCPServer(true);
         }
     }

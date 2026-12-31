@@ -153,6 +153,8 @@ bool ScriptRunner::write(MasterTimer *timer, QList<Universe *> universes)
         while (!m_fixtureValueQueue.isEmpty())
         {
             FixtureValue val = m_fixtureValueQueue.dequeue();
+            if (val.m_universe >= quint32(universes.count()))
+                continue;       // no such universe (any more)
 
             QSharedPointer<GenericFader> fader = m_fadersMap.value(val.m_universe, QSharedPointer<GenericFader>());
             if (fader.isNull())

@@ -32,6 +32,7 @@
 #include "structurestudioview.h"
 #include "monitorgraphicsview.h"
 #include "patchinventorydialog.h"
+#include "devicehttp.h"
 #include "colourswatchbutton.h"
 #include "monitorproperties.h"
 #include "fixturefields.h"
@@ -1698,7 +1699,7 @@ void FixtureFields::readSprinkleSegments()
     }
     if (m_nam == nullptr)
     {
-        m_nam = new QNetworkAccessManager(this);
+        m_nam = new DeviceHttp(this);
         m_nam->setProxy(QNetworkProxy::NoProxy);    // WLEDs are on the show LAN
     }
     const QString ip = fx->ipAddress();

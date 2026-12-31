@@ -549,14 +549,16 @@ void VCXYPadProperties::writeDMX(MasterTimer *timer, QList<Universe *> universes
     if (m_YInvertedRadio->isChecked())
         y = qreal(1) - y;
 
-    QTreeWidgetItemIterator it(m_tree);
-    while (*it != NULL)
+    // Every row stepped over, also the one skipped: a light that is gone, or
+    // has no address, held the output thread here for good.
+    for (QTreeWidgetItemIterator it(m_tree); *it != NULL; ++it)
     {
         QVariant var((*it)->data(KColumnFixture, Qt::UserRole));
         VCXYPadFixture fixture(m_doc, var);
         fixture.arm();
         quint32 universe = fixture.universe();
-        if (universe == Universe::invalid())
+        // Universe::invalid() too, or one deleted with the light in it
+        if (universe >= quint32(universes.count()))
             continue;
 
         QSharedPointer<GenericFader> fader = m_fadersMap.value(universe, QSharedPointer<GenericFader>());
@@ -567,7 +569,6 @@ void VCXYPadProperties::writeDMX(MasterTimer *timer, QList<Universe *> universes
         }
         fixture.writeDMX(x, y, fader, universes[universe]);
         fixture.disarm();
-        ++it;
     }
 }
 

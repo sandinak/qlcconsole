@@ -46,6 +46,7 @@ private slots:
     void page();
     void bcd();
     void cache();
+    void wingsKeptHaveALimit();
 };
 
 #endif

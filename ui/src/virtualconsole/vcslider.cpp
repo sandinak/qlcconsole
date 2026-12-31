@@ -1900,6 +1900,8 @@ void VCSlider::writeDMXLevel(MasterTimer *timer, QList<Universe *> universes)
                 continue;
 
             quint32 universe = fxi->universe();
+            if (universe >= quint32(universes.count()))
+                continue;       // deleted with the light in it
 
             // Guard only the map lookup/insert; the fader QSharedPointer keeps
             // the entry alive for the per-channel work below without the lock.
@@ -2546,7 +2548,7 @@ void VCSlider::slotSliderMoved(int value)
  *****************************************************************************/
 void VCSlider::setBottomLabelText(const QString& text)
 {
-    m_bottomLabel->setText(text);
+    m_bottomLabel->setText(AppUtil::safeText(text));
 }
 
 QString VCSlider::bottomLabelText()
