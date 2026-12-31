@@ -397,11 +397,13 @@ void QHttpServer::webSocketWrite(quint64 connection, const QString &message)
         conn->webSocketWrite(message);
 }
 
-void QHttpServer::drop(quint64 connection)
+void QHttpServer::drop(quint64 connection, const QString &why)
 {
     QHttpSocketConnection *conn = find(connection);
     if (conn == nullptr || conn->isDropped())
         return;
+    if (!why.isEmpty())
+        qWarning().noquote() << "Web access: the page at" << conn->peerAddress().toString() << why;
     if (conn->isWebSocket() && m_gone)
         m_gone(connection);
     conn->drop();

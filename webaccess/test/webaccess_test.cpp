@@ -1025,6 +1025,18 @@ void WebAccess_Test::fiftyClientsGetEveryChange()
     }
 }
 
+/* One text message as a page sends it (RFC 6455: masked), under 126 bytes */
+static QByteArray maskedTextFrame(const QByteArray &text)
+{
+    const QByteArray mask = QByteArrayLiteral("\x01\x02\x03\x04");
+    QByteArray frame = QByteArrayLiteral("\x81");
+    frame += char(0x80 | text.size());
+    frame += mask;
+    for (int i = 0; i < text.size(); ++i)
+        frame += char(text.at(i) ^ mask.at(i & 3));
+    return frame;
+}
+
 /* Pages stuck in a loop, asking without waiting for an answer: everything
    queued for this thread is delivered before its timers and keys, so GO had
    no turn for as long as they went on, and for as long again after. */
@@ -1036,15 +1048,7 @@ void WebAccess_Test::pagesThatNeverPauseLeaveTheConsoleAlive()
     QLoggingCategory::setFilterRules(QStringLiteral("default.debug=false"));
     const auto rules = qScopeGuard([]() { QLoggingCategory::setFilterRules(QString()); });
 
-    // One masked text frame (RFC 6455), twenty at a time
-    const QByteArray ask = QByteArrayLiteral("QLC+API|getFunctionsList");
-    const QByteArray mask = QByteArrayLiteral("\x01\x02\x03\x04");
-    QByteArray frame = QByteArrayLiteral("\x81");
-    frame += char(0x80 | ask.size());
-    frame += mask;
-    for (int i = 0; i < ask.size(); ++i)
-        frame += char(ask.at(i) ^ mask.at(i & 3));
-    const QByteArray asks = frame.repeated(20);
+    const QByteArray asks = maskedTextFrame(QByteArrayLiteral("QLC+API|getFunctionsList")).repeated(20);
 
     const int forMs = 1500;
     std::atomic<int> on { 2 };
@@ -1052,39 +1056,100 @@ void WebAccess_Test::pagesThatNeverPauseLeaveTheConsoleAlive()
     std::vector<std::thread> pages;
     for (int i = 0; i < 2; ++i)
         pages.emplace_back([&, port = m_port]() {
-            QTcpSocket page;
-            page.connectToHost(QHostAddress::LocalHost, port);
-            page.write("GET /qlcplusWS HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                       "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n");
-            if (page.waitForReadyRead(5000) && page.readAll().startsWith("HTTP/1.1 101"))
-                ++opened;
             QElapsedTimer t;
             t.start();
-            while (t.elapsed() < forMs && page.state() == QAbstractSocket::ConnectedState)
+            // One too far behind is closed, and opens again as a page does.
+            while (t.elapsed() < forMs)
             {
-                page.write(asks);
-                while (page.bytesToWrite() > 0 && t.elapsed() < forMs && page.waitForBytesWritten(50)) {}
-                page.readAll();
+                QTcpSocket page;
+                page.connectToHost(QHostAddress::LocalHost, port);
+                page.write("GET /qlcplusWS HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                           "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n");
+                if (page.waitForReadyRead(5000) && page.readAll().startsWith("HTTP/1.1 101"))
+                    ++opened;
+                while (t.elapsed() < forMs && page.state() == QAbstractSocket::ConnectedState)
+                {
+                    page.write(asks);
+                    while (page.bytesToWrite() > 0 && t.elapsed() < forMs && page.waitForBytesWritten(50)) {}
+                    page.readAll();
+                }
+                page.abort();
             }
             --on;
-            page.abort();
         });
     int turns = 0;
+    qint64 longest = 0;
+    QElapsedTimer all, since;
+    all.start();
+    since.start();
     QEventLoop loop;
     QTimer tick;
     connect(&tick, &QTimer::timeout, &loop, [&]() {
-        if (on.load() > 0)
-            ++turns;
-        else
+        longest = qMax(longest, since.restart());
+        ++turns;
+        if (on.load() == 0)
             loop.quit();
     });
     tick.start(10);
     loop.exec();
+    const qint64 took = all.elapsed();
     for (std::thread &p : pages)
         p.join();
-    QCOMPARE(opened.load(), 2);
-    // A third of what a free thread has. (14 in 1.5 s before; some 140 now.)
-    QVERIFY2(turns >= forMs / 30, qPrintable(QString("%1 turns in %2 ms").arg(turns).arg(forMs)));
+    const QString what = QString("%1 turns in %2 ms, the longest wait %3 ms, %4 pages opened")
+                                 .arg(turns).arg(took).arg(longest).arg(opened.load());
+    if (qEnvironmentVariableIsSet("QLC_WEB_TURNS"))
+        qInfo().noquote() << what;
+    QVERIFY2(opened.load() >= 2, qPrintable(what));
+    // A third of what a free thread has. (6 in 1.5 s before; some 140 now.)
+    QVERIFY2(turns >= forMs / 30, qPrintable(what));
+}
+
+/* Each message was an event of its own to this thread, all of them delivered
+   before a key: on a slower computer that alone kept GO waiting, whatever
+   was answered. It is woken once, and finds them in line. */
+void WebAccess_Test::whatPagesSendWhileTheConsoleIsBusyWakesItOnce()
+{
+    const int n = 3000;
+    startWeb(false);
+    QLoggingCategory::setFilterRules(QStringLiteral("default.debug=false"));
+    const auto rules = qScopeGuard([]() { QLoggingCategory::setFilterRules(QString()); });
+    QTcpSocket page;
+    page.connectToHost(QHostAddress::LocalHost, m_port);
+    QTRY_COMPARE_WITH_TIMEOUT(page.state(), QAbstractSocket::ConnectedState, 5000);
+    page.write("GET /qlcplusWS HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+               "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n");
+    QTRY_VERIFY_WITH_TIMEOUT(page.bytesAvailable() > 0, 5000);
+    QVERIFY(page.readAll().startsWith("HTTP/1.1 101"));
+
+    struct Wakes : QObject
+    {
+        int n = 0;
+        bool eventFilter(QObject *, QEvent *e) override
+        {
+            n += e->type() == QEvent::MetaCall ? 1 : 0;
+            return false;
+        }
+    } wakes;
+    m_web->installEventFilter(&wakes);
+
+    // Busy from here: no event of this thread's is delivered until they are all in.
+    page.write(maskedTextFrame(QByteArrayLiteral("QLC+API|getFunctionType|999999")).repeated(n));
+    while (page.bytesToWrite() > 0)
+        QVERIFY(page.waitForBytesWritten(5000));
+    QThread::msleep(500);
+    QCOMPARE(wakes.n, 0);
+
+    const QByteArray answer = QByteArrayLiteral("QLC+API|getFunctionType|Undefined");
+    int answered = 0;
+    QByteArray got;
+    connect(&page, &QTcpSocket::readyRead, this, [&]() {
+        got += page.readAll();
+        answered = got.count(answer);
+    });
+    QTRY_COMPARE_WITH_TIMEOUT(answered, n, 20000);
+    // More only where some came in after the first were answered.
+    QVERIFY2(wakes.n >= 1 && wakes.n < 100, qPrintable(QString("woken %1 times for %2").arg(wakes.n).arg(n)));
+    m_web->removeEventFilter(&wakes);
 }
 
 /* More than one turn's worth at once: all of it answered, in the order it
