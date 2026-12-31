@@ -554,5 +554,8 @@ void E131Plugin::refreshTransmitGate()
 {
     for (const E131IO &io : m_IOmapping)
         if (io.controller != NULL)
+        {
+            io.controller->followInterface();
             io.controller->refreshTransmitGate();
+        }
 }

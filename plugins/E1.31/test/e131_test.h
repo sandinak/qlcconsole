@@ -72,6 +72,10 @@ private slots:
 
     /** A network that appears mid-show never renumbers the patched lines. */
     void aNewNetworkLeavesTheLinesInPlace();
+
+    /** The computer's address on a line's network becomes another one, or a
+     *  USB network adapter comes back: the line's sockets are made again */
+    void aLineFollowsItsInterface();
 };
 
 #endif
