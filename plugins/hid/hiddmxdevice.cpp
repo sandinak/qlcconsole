@@ -24,17 +24,115 @@
   #include <unistd.h>
 #endif
 
+#include <thread>
+
 #include <QApplication>
 #include <QByteArray>
+#include <QDeadlineTimer>
+#include <QMutex>
 #include <QObject>
 #include <QString>
 #include <QDebug>
 #include <QFile>
+#include <QWaitCondition>
 
 #include "hiddmxdevice.h"
 #include "qlcmacros.h"
 #include "hidapi.h"
 #include "hidplugin.h"
+
+struct HIDDMXDevice::Writer
+{
+    /** What the interface is to be told, in order */
+    struct Job
+    {
+        bool mode;              // data is an interface mode, else a frame
+        QByteArray data;
+        bool force;             // a frame: every channel, changed or not
+    };
+
+    explicit Writer(hid_device *h) : handle(h), sent(512, char(0)) {}
+
+    /** Any thread; never waits for the interface */
+    void add(const Job &job)
+    {
+        QMutexLocker locker(&lock);
+        if (!job.mode && !jobs.isEmpty() && !jobs.last().mode)
+        {
+            jobs.last().data = job.data;
+            jobs.last().force |= job.force;
+        }
+        else
+            jobs.append(job);
+        wake.wakeAll();
+    }
+
+    /** What waits is still sent, for @a ms at most. False: the interface
+     *  hangs, and the thread closes it if it ever comes back. */
+    bool finish(int ms)
+    {
+        QMutexLocker locker(&lock);
+        quit = true;
+        wake.wakeAll();
+        const QDeadlineTimer deadline(ms);
+        while (!done && wake.wait(&lock, deadline)) {}
+        left = !done;
+        return done;
+    }
+
+    void run()
+    {
+        QMutexLocker locker(&lock);
+        for (;;)
+        {
+            while (jobs.isEmpty() && !quit)
+                wake.wait(&lock);
+            if (jobs.isEmpty())
+                break;
+            const Job job = jobs.takeFirst();
+            locker.unlock();
+            if (job.mode)
+                hid_write(handle, (const unsigned char *)job.data.constData(), size_t(job.data.size()));
+            else
+                sendFrame(job.data, job.force);
+            locker.relock();
+        }
+        done = true;
+        if (left)
+            hid_close(handle);
+        wake.wakeAll();
+    }
+
+    void sendFrame(const QByteArray &universe, bool force)
+    {
+        for (int i = 0; i < 16; i++)
+        {
+            const int startOff = i * 32;
+            if (startOff >= universe.size())
+                return;
+
+            QByteArray chunk = universe.mid(startOff, 32);
+            if (chunk.size() < 32)
+                chunk.append(QByteArray(32 - chunk.size(), char(0)));
+            if (force == false && chunk == sent.mid(startOff, 32))
+                continue;
+            sent.replace(startOff, 32, chunk);
+
+            chunk.prepend(char(i));
+            chunk.prepend(char(0));
+            hid_write(handle, (const unsigned char *)chunk.constData(), size_t(chunk.size()));
+        }
+    }
+
+    QMutex lock;
+    QWaitCondition wake;
+    QList<Job> jobs;
+    bool quit = false;
+    bool done = false;          // the thread has ended
+    bool left = false;          // nobody waits for it any more
+    hid_device *const handle;
+    QByteArray sent;            // the thread's own
+};
 
 HIDDMXDevice::HIDDMXDevice(HIDPlugin* parent, quint32 line, const QString &name, const QString& path)
     : HIDDevice(parent, line, name, path)
@@ -55,8 +153,12 @@ HIDDMXDevice::~HIDDMXDevice()
        a reader that never returns holds it there. */
     if (isRunning())
         wait();
-    if (m_handle != nullptr)
+    if (m_handle == nullptr)
+        return;
+    if (m_writer->finish(1000))
         hid_close(m_handle);
+    else
+        qWarning() << Q_FUNC_INFO << m_name << "takes nothing: left to close by itself";
 }
 
 void HIDDMXDevice::init()
@@ -69,10 +171,12 @@ void HIDDMXDevice::init()
     if (!m_handle)
         return;
 
+    m_writer = std::make_shared<Writer>(m_handle);
+    std::thread([writer = m_writer]() { writer->run(); }).detach();
+
     /** Reset channels when opening the interface: */
-    m_dmx_cmp.fill(0, 512);
     m_dmx_in_cmp.fill(0, 512);
-    outputDMX(m_dmx_cmp, true);
+    outputDMX(QByteArray(512, char(0)), true);
 }
 
 /*****************************************************************************
@@ -200,28 +304,7 @@ void HIDDMXDevice::outputDMX(const QByteArray &universe, bool forceWrite)
     if (m_handle == nullptr)
         return;
 
-    for (int i = 0; i < 16; i++)
-    {
-        int startOff = i * 32;
-        if (startOff >= universe.size())
-            return;
-
-        QByteArray chunk = universe.mid(startOff, 32);
-        if (chunk.size() < 32)
-            chunk.append(QByteArray(32 - chunk.size(), (char)0x0));
-
-        if (forceWrite == true || chunk != m_dmx_cmp.mid(startOff, 32))
-        {
-            /** Save different data to m_dmx_cmp */
-            m_dmx_cmp.replace(startOff, 32, chunk);
-
-            chunk.prepend((char)i);
-            chunk.prepend((char)0x0);
-
-            /** Output new data */
-            hid_write(m_handle, (const unsigned char *)chunk.data(), chunk.size());
-        }
-    }
+    m_writer->add({ false, universe, forceWrite });
 }
 
 /*****************************************************************************
@@ -241,15 +324,13 @@ void HIDDMXDevice::updateMode()
     if (m_mode & DMX_MODE_MERGER)
         driver_mode += 1;
 
-    unsigned char buffer[34];
-
-    memset(buffer, 0, 34);
-    buffer[1] = 16;
-    buffer[2] = driver_mode;
+    QByteArray buffer(34, char(0));
+    buffer[1] = char(16);
+    buffer[2] = char(driver_mode);
 
     if (m_handle == nullptr)
         return;     // could not be opened: nothing to write to or to read
-    hid_write(m_handle, buffer, 34);
+    m_writer->add({ true, buffer, false });
 
     /**
     *  Start / stop input polling thread based on whether the input is activated.
