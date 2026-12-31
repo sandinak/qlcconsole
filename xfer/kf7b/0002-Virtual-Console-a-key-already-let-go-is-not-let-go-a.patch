@@ -1,0 +1,45 @@
+From bf69b0baeeec7f139d7178139d4859a82bec1805 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 01:21:13 +0000
+Subject: [PATCH 2/2] Virtual Console: a key already let go is not let go again
+
+With the console's tools in the main bar, its search box is outside the
+console: as it took the keyboard the console let go of the keys held, then
+the box passed on the real key-up and the console, with no press to match,
+sent the release a second time. A release whose press isn't down here now
+does nothing. ControlSearch_Test::typingPressesAndChangesNothing.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hvxiDtJZeWtnoFLbvV
+---
+ ui/src/virtualconsole/virtualconsole.cpp | 11 ++++-------
+ 1 file changed, 4 insertions(+), 7 deletions(-)
+
+diff --git a/ui/src/virtualconsole/virtualconsole.cpp b/ui/src/virtualconsole/virtualconsole.cpp
+index c39b82e3..448e9318 100644
+--- a/ui/src/virtualconsole/virtualconsole.cpp
++++ b/ui/src/virtualconsole/virtualconsole.cpp
+@@ -2175,16 +2175,13 @@ void VirtualConsole::keyReleaseEvent(QKeyEvent* event)
+     }
+ 
+     /* What its press sent: with Shift let go first the release says another
+-       sequence, and a Flash stayed lit. */
++       sequence, and a Flash stayed lit. A key not down here says nothing: it
++       was pressed elsewhere, or let go of already (releaseKeys()) -- the
++       search box in the main bar passes on the release of a key held as it
++       took the keyboard, and each release went out twice. */
+     const quint32 physical = KeyTriggers::physicalKey(event);
+     if (m_keysDown.contains(physical))
+         emit keyReleased(m_keysDown.take(physical));
+-    else
+-    {
+-        const QKeySequence seq = KeyTriggers::vcSequence(event->key(), event->modifiers());
+-        if (!seq.isEmpty())
+-            emit keyReleased(seq);
+-    }
+ 
+     event->accept();
+ }
+-- 
+2.43.0
+
