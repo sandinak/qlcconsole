@@ -61,6 +61,11 @@ private slots:
     /** What the plugin keeps for the show file: only what differs from
      *  the default; its writes and feedback reach the controller */
     void pluginKeepsOnlyWhatDiffersFromTheDefault();
+    /** A change the network refused is sent when it takes it again */
+    void aChangeThatDidNotGoIsStillOwed();
+    /** The computer's address on a line's network becomes another one: the
+     *  line's sockets are made again */
+    void aLineFollowsItsAddress();
 };
 
 #endif
