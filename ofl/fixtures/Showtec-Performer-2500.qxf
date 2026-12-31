@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/showtec/performer-2500</Name>
+  <Version>1.3.2</Version>
+  <Author>purple, Luke Nelson</Author>
+ </Creator>
+ <Manufacturer>Showtec</Manufacturer>
+ <Model>Performer 2500</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Master Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Master Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Warm White" Preset="IntensityWhite"/>
+ <Channel Name="Warm White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Natural White" Preset="IntensityWhite"/>
+ <Channel Name="Natural White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="CCT">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="35">Color temperature 2700K</Capability>
+  <Capability Min="36" Max="60">Color temperature 3000K</Capability>
+  <Capability Min="61" Max="85">Color temperature 3200K</Capability>
+  <Capability Min="86" Max="110">Color temperature 3400K</Capability>
+  <Capability Min="111" Max="135">Color temperature 3600K</Capability>
+  <Capability Min="136" Max="160">Color temperature 3800K</Capability>
+  <Capability Min="161" Max="185">Color temperature 4000K</Capability>
+  <Capability Min="186" Max="210">Color temperature 4200K</Capability>
+  <Capability Min="211" Max="235">Color temperature 4500K</Capability>
+  <Capability Min="236" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="9" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="10" Max="99" Preset="StrobeFreqRange" Res1="0" Res2="25">Strobe 0…25Hz</Capability>
+  <Capability Min="100" Max="109" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="110" Max="179" Preset="SlowToFast">Lightning strobe effect 0…25Hz</Capability>
+  <Capability Min="180" Max="189" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="190" Max="255" Preset="StrobeFreqRange" Res1="0" Res2="25">Random strobe 0…25Hz</Capability>
+ </Channel>
+ <Mode Name="1-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+ </Mode>
+ <Mode Name="2-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+ </Mode>
+ <Mode Name="3-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Warm White</Channel>
+  <Channel Number="2">Natural White</Channel>
+ </Mode>
+ <Mode Name="6-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Warm White</Channel>
+  <Channel Number="3">Warm White fine</Channel>
+  <Channel Number="4">Natural White</Channel>
+  <Channel Number="5">Natural White fine</Channel>
+ </Mode>
+ <Mode Name="8-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Master Dimmer fine</Channel>
+  <Channel Number="2">Warm White</Channel>
+  <Channel Number="3">Warm White fine</Channel>
+  <Channel Number="4">Natural White</Channel>
+  <Channel Number="5">Natural White fine</Channel>
+  <Channel Number="6">CCT</Channel>
+  <Channel Number="7">Strobe</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="6959" ColourTemperature="0"/>
+  <Dimensions Weight="10" Width="450" Height="380" Depth="470"/>
+  <Lens Name="Fresnel" DegreesMin="10" DegreesMax="60"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="265"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/robert-juliat/613sx</Name>
+  <Version>1.3.2</Version>
+  <Author>dariovideo</Author>
+ </Creator>
+ <Manufacturer>Robert Juliat</Manufacturer>
+ <Model>613SX</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Mode Name="Dimmer">
+  <Channel Number="0">Dimmer</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Tungsten T19" Lumens="21000" ColourTemperature="3050"/>
+  <Dimensions Weight="11" Width="330" Height="415" Depth="565"/>
+  <Lens Name="Other" DegreesMin="28" DegreesMax="54"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="Other" PowerConsumption="1000"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,414 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/eurolite/multiflood-pro-ip-smd-rgbw</Name>
+  <Version>1.3.2</Version>
+  <Author>T. Hartwig</Author>
+ </Creator>
+ <Manufacturer>Eurolite</Manufacturer>
+ <Model>Multiflood Pro IP SMD RGBW</Model>
+ <Type>Strobe</Type>
+ <Channel Name="RGBW Strobe">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="250" Preset="StrobeSlowToFast">Strobe 0…100% speed</Capability>
+  <Capability Min="251" Max="254" Preset="ColorMacro" Res1="#ffffff">RGBW</Capability>
+  <Capability Min="255" Max="255">Strobe (Special, RGBW full on)</Capability>
+ </Channel>
+ <Channel Name="Red Strobe">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Red</Colour>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="250" Preset="StrobeSlowToFast">Strobe 0…100% speed</Capability>
+  <Capability Min="251" Max="255">Red bright</Capability>
+ </Channel>
+ <Channel Name="Green Strobe">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Green</Colour>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="250" Preset="StrobeSlowToFast">Strobe 0…100% speed</Capability>
+  <Capability Min="251" Max="255">Green bright</Capability>
+ </Channel>
+ <Channel Name="Blue Strobe">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Blue</Colour>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="250" Preset="StrobeSlowToFast">Strobe 0…100% speed</Capability>
+  <Capability Min="251" Max="255">Blue bright</Capability>
+ </Channel>
+ <Channel Name="White Strobe">
+  <Group Byte="0">Intensity</Group>
+  <Colour>White</Colour>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="250" Preset="StrobeSlowToFast">Strobe 0…100% speed</Capability>
+  <Capability Min="251" Max="255">White bright</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Strobe Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="255">Strobe duration short…long</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="4">No function</Capability>
+  <Capability Min="5" Max="255" Preset="StrobeSlowToFast">Strobe 0…100% speed</Capability>
+ </Channel>
+ <Channel Name="Random Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="255" Preset="StrobeRandom">Random strobe</Capability>
+ </Channel>
+ <Channel Name="Internal Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="255">Internal Programs</Capability>
+ </Channel>
+ <Channel Name="Program Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Color Presets">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="17" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="18" Max="25" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="26" Max="33" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="34" Max="41" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="42" Max="49" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="50" Max="57" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="58" Max="65" Preset="ColorMacro" Res1="#ff9999">Light red</Capability>
+  <Capability Min="66" Max="73" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="74" Max="81" Preset="ColorMacro" Res1="#99ff99">Light green</Capability>
+  <Capability Min="82" Max="89" Preset="ColorMacro" Res1="#9999ff">Light blue</Capability>
+  <Capability Min="90" Max="97" Preset="ColorMacro" Res1="#ffaa00">Orange</Capability>
+  <Capability Min="98" Max="105" Preset="ColorMacro" Res1="#ffffff">Full white (RGBW)</Capability>
+  <Capability Min="106" Max="113" Preset="ColorMacro" Res1="#ffffff">White (RGB)</Capability>
+  <Capability Min="114" Max="121" Preset="ColorMacro" Res1="#ffff99">Light yellow</Capability>
+  <Capability Min="122" Max="128" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade</Capability>
+  <Capability Min="129" Max="160">Auto program 1</Capability>
+  <Capability Min="161" Max="192">Auto program 2</Capability>
+  <Capability Min="193" Max="224" Preset="SlowToFast">Program 1 slow…fast</Capability>
+  <Capability Min="225" Max="255" Preset="SlowToFast">Program 2 slow…fast</Capability>
+ </Channel>
+ <Channel Name="Red 1" Preset="IntensityRed"/>
+ <Channel Name="Red 2" Preset="IntensityRed"/>
+ <Channel Name="Red 3" Preset="IntensityRed"/>
+ <Channel Name="Red 4" Preset="IntensityRed"/>
+ <Channel Name="Red 5" Preset="IntensityRed"/>
+ <Channel Name="Red 6" Preset="IntensityRed"/>
+ <Channel Name="Red Master" Preset="IntensityRed"/>
+ <Channel Name="Red Background" Preset="IntensityRed"/>
+ <Channel Name="Green 1" Preset="IntensityGreen"/>
+ <Channel Name="Green 2" Preset="IntensityGreen"/>
+ <Channel Name="Green 3" Preset="IntensityGreen"/>
+ <Channel Name="Green 4" Preset="IntensityGreen"/>
+ <Channel Name="Green 5" Preset="IntensityGreen"/>
+ <Channel Name="Green 6" Preset="IntensityGreen"/>
+ <Channel Name="Green Master" Preset="IntensityGreen"/>
+ <Channel Name="Green Background" Preset="IntensityGreen"/>
+ <Channel Name="Blue 1" Preset="IntensityBlue"/>
+ <Channel Name="Blue 2" Preset="IntensityBlue"/>
+ <Channel Name="Blue 3" Preset="IntensityBlue"/>
+ <Channel Name="Blue 4" Preset="IntensityBlue"/>
+ <Channel Name="Blue 5" Preset="IntensityBlue"/>
+ <Channel Name="Blue 6" Preset="IntensityBlue"/>
+ <Channel Name="Blue Master" Preset="IntensityBlue"/>
+ <Channel Name="Blue Background" Preset="IntensityBlue"/>
+ <Channel Name="White 1" Preset="IntensityWhite"/>
+ <Channel Name="White 2" Preset="IntensityWhite"/>
+ <Channel Name="White 3" Preset="IntensityWhite"/>
+ <Channel Name="White 4" Preset="IntensityWhite"/>
+ <Channel Name="White 5" Preset="IntensityWhite"/>
+ <Channel Name="White 6" Preset="IntensityWhite"/>
+ <Channel Name="White Master" Preset="IntensityWhite"/>
+ <Channel Name="White Background" Preset="IntensityWhite"/>
+ <Mode Name="4-channel">
+  <Channel Number="0">Red Master</Channel>
+  <Channel Number="1">Green Master</Channel>
+  <Channel Number="2">Blue Master</Channel>
+  <Channel Number="3">White Master</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="5-channel">
+  <Channel Number="0">RGBW Strobe</Channel>
+  <Channel Number="1">Red Strobe</Channel>
+  <Channel Number="2">Green Strobe</Channel>
+  <Channel Number="3">Blue Strobe</Channel>
+  <Channel Number="4">White Strobe</Channel>
+ </Mode>
+ <Mode Name="7-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobe Duration</Channel>
+  <Channel Number="2">Strobe</Channel>
+  <Channel Number="3">Random Strobe</Channel>
+  <Channel Number="4">Internal Programs</Channel>
+  <Channel Number="5">Program Speed</Channel>
+  <Channel Number="6">Color Presets</Channel>
+ </Mode>
+ <Mode Name="13-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red Master</Channel>
+  <Channel Number="2">Green Master</Channel>
+  <Channel Number="3">Blue Master</Channel>
+  <Channel Number="4">White Master</Channel>
+  <Channel Number="5">Strobe</Channel>
+  <Channel Number="6">Internal Programs</Channel>
+  <Channel Number="7">Program Speed</Channel>
+  <Channel Number="8">Color Presets</Channel>
+  <Channel Number="9">Red Background</Channel>
+  <Channel Number="10">Green Background</Channel>
+  <Channel Number="11">Blue Background</Channel>
+  <Channel Number="12">White Background</Channel>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="15-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red Master</Channel>
+  <Channel Number="2">Green Master</Channel>
+  <Channel Number="3">Blue Master</Channel>
+  <Channel Number="4">White Master</Channel>
+  <Channel Number="5">Strobe Duration</Channel>
+  <Channel Number="6">Strobe</Channel>
+  <Channel Number="7">Random Strobe</Channel>
+  <Channel Number="8">Internal Programs</Channel>
+  <Channel Number="9">Program Speed</Channel>
+  <Channel Number="10">Color Presets</Channel>
+  <Channel Number="11">Red Background</Channel>
+  <Channel Number="12">Green Background</Channel>
+  <Channel Number="13">Blue Background</Channel>
+  <Channel Number="14">White Background</Channel>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="31-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red 1</Channel>
+  <Channel Number="2">Green 1</Channel>
+  <Channel Number="3">Blue 1</Channel>
+  <Channel Number="4">White 1</Channel>
+  <Channel Number="5">Red 2</Channel>
+  <Channel Number="6">Green 2</Channel>
+  <Channel Number="7">Blue 2</Channel>
+  <Channel Number="8">White 2</Channel>
+  <Channel Number="9">Red 3</Channel>
+  <Channel Number="10">Green 3</Channel>
+  <Channel Number="11">Blue 3</Channel>
+  <Channel Number="12">White 3</Channel>
+  <Channel Number="13">Red 4</Channel>
+  <Channel Number="14">Green 4</Channel>
+  <Channel Number="15">Blue 4</Channel>
+  <Channel Number="16">White 4</Channel>
+  <Channel Number="17">Red 5</Channel>
+  <Channel Number="18">Green 5</Channel>
+  <Channel Number="19">Blue 5</Channel>
+  <Channel Number="20">White 5</Channel>
+  <Channel Number="21">Red 6</Channel>
+  <Channel Number="22">Green 6</Channel>
+  <Channel Number="23">Blue 6</Channel>
+  <Channel Number="24">White 6</Channel>
+  <Channel Number="25">Strobe Duration</Channel>
+  <Channel Number="26">Strobe</Channel>
+  <Channel Number="27">Random Strobe</Channel>
+  <Channel Number="28">Internal Programs</Channel>
+  <Channel Number="29">Program Speed</Channel>
+  <Channel Number="30">Color Presets</Channel>
+  <Head>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+  </Head>
+  <Head>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+  </Head>
+  <Head>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="1320× 0.4W SMD 5050 RGBW LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="12.5" Width="490" Height="285" Depth="160"/>
+  <Lens Name="Other" DegreesMin="120" DegreesMax="120"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="3" Height="2"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="315"/>
+ </Physical>
+</FixtureDefinition>

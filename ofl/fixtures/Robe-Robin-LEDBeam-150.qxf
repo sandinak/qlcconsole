@@ -1,0 +1,263 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/robe/robin-ledbeam-150</Name>
+  <Version>1.3.2</Version>
+  <Author>Felix Edelmann</Author>
+ </Creator>
+ <Manufacturer>Robe</Manufacturer>
+ <Model>Robin LEDBeam 150</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Pan" Default="128" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Default="128" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Pan/Tilt Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0">Pan/tilt movement fast</Capability>
+  <Capability Min="1" Max="255" Preset="FastToSlow">Pan/tilt movement fast…slow (or Time 0.1…25.5s)</Capability>
+ </Channel>
+ <Channel Name="Special Functions">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="19">No function</Capability>
+  <Capability Min="20" Max="24">Display on</Capability>
+  <Capability Min="25" Max="29">Display off</Capability>
+  <Capability Min="30" Max="34">RGBW color mixing mode</Capability>
+  <Capability Min="35" Max="39">CMY color mixing mode</Capability>
+  <Capability Min="40" Max="44">Pan/Tilt speed mode</Capability>
+  <Capability Min="45" Max="49">Pan/Tilt time mode</Capability>
+  <Capability Min="50" Max="54">lackout while pan/tilt moving</Capability>
+  <Capability Min="55" Max="59">Disabled blackout while pan/tilt moving</Capability>
+  <Capability Min="60" Max="64">Dimmer curve - square law</Capability>
+  <Capability Min="65" Max="69">Dimmer curve - linear</Capability>
+  <Capability Min="70" Max="74">Fans mode: Auto</Capability>
+  <Capability Min="75" Max="79">Fans mode: High</Capability>
+  <Capability Min="80" Max="84">White point 8000K ON</Capability>
+  <Capability Min="85" Max="89">White point 8000K OFF</Capability>
+  <Capability Min="90" Max="94">Fans mode: Quiet</Capability>
+  <Capability Min="95" Max="139">No function</Capability>
+  <Capability Min="140" Max="149" Preset="ResetPanTilt">Pan/Tilt reset</Capability>
+  <Capability Min="150" Max="159" Preset="ResetZoom">Zoom reset</Capability>
+  <Capability Min="160" Max="169">No function</Capability>
+  <Capability Min="170" Max="171">Tungsten effect simulation (750W) On</Capability>
+  <Capability Min="172" Max="173">Tungsten effect simulation (1000W) On</Capability>
+  <Capability Min="174" Max="175">Tungsten effect simulation (1200W) On</Capability>
+  <Capability Min="176" Max="177">Tungsten effect simulation (2000W) On</Capability>
+  <Capability Min="178" Max="179">Tungsten effect simulation (2500W) On</Capability>
+  <Capability Min="180" Max="181">Tungsten effect simulation Off</Capability>
+  <Capability Min="182" Max="199">No function</Capability>
+  <Capability Min="200" Max="209" Preset="ResetAll">Total fixture reset</Capability>
+  <Capability Min="210" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Virtual Color Wheel">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="2" Preset="ColorMacro" Res1="#ff7600">Filter 4 (Medium Bastard Amber)</Capability>
+  <Capability Min="3" Max="4" Preset="ColorMacro" Res1="#ff2f00">Filter 25 (Sunset Red)</Capability>
+  <Capability Min="5" Max="6" Preset="ColorMacro" Res1="#ff0d00">Filter 19 (Fire)</Capability>
+  <Capability Min="7" Max="8" Preset="ColorMacro" Res1="#ff0000">Filter 26 (Bright Red)</Capability>
+  <Capability Min="9" Max="10" Preset="ColorMacro" Res1="#750061">Filter 58 (Lavender)</Capability>
+  <Capability Min="11" Max="12" Preset="ColorMacro" Res1="#017cc0">Filter 68 (Sky Blue)</Capability>
+  <Capability Min="13" Max="14" Preset="ColorMacro" Res1="#ff4a08">Filter 36 (Medium Pink)</Capability>
+  <Capability Min="15" Max="16" Preset="ColorMacro" Res1="#45f500">Filter 89 (Moss Green)</Capability>
+  <Capability Min="17" Max="18" Preset="ColorMacro" Res1="#bbe200">Filter 88 (Lime Green)</Capability>
+  <Capability Min="19" Max="20" Preset="ColorMacro" Res1="#027f07">Filter 90 (Dark Yellow Green)</Capability>
+  <Capability Min="21" Max="22" Preset="ColorMacro" Res1="#ff001b">Filter 49 (Medium Purple)</Capability>
+  <Capability Min="23" Max="24" Preset="ColorMacro" Res1="#dec0ff">Filter 52 (Light Lavender)</Capability>
+  <Capability Min="25" Max="26" Preset="ColorMacro" Res1="#dfa400">Filter 102 (Light Amber)</Capability>
+  <Capability Min="27" Max="28" Preset="ColorMacro" Res1="#bf9000">Filter 103 (Straw)</Capability>
+  <Capability Min="29" Max="30" Preset="ColorMacro" Res1="#87f0eb">Filter 140 (Summer Blue)</Capability>
+  <Capability Min="31" Max="32" Preset="ColorMacro" Res1="#1dff00">Filter 124 (Dark Green)</Capability>
+  <Capability Min="33" Max="34" Preset="ColorMacro" Res1="#f20101">Filter 106 (Primary Red)</Capability>
+  <Capability Min="35" Max="36" Preset="ColorMacro" Res1="#ff430b">Filter 111 (Dark Pink)</Capability>
+  <Capability Min="37" Max="38" Preset="ColorMacro" Res1="#00ecc8">Filter 115 (Peacock Blue)</Capability>
+  <Capability Min="39" Max="40" Preset="ColorMacro" Res1="#bd009a">Filter 126 (Mauve)</Capability>
+  <Capability Min="41" Max="42" Preset="ColorMacro" Res1="#b3faf4">Filter 117 (Steel Blue)</Capability>
+  <Capability Min="43" Max="44" Preset="ColorMacro" Res1="#02e0eb">Filter 118 (Light Blue)</Capability>
+  <Capability Min="45" Max="46" Preset="ColorMacro" Res1="#62ff00">Filter 122 (Fern Green)</Capability>
+  <Capability Min="47" Max="48" Preset="ColorMacro" Res1="#ff1002">Filter 182 (Light Red)</Capability>
+  <Capability Min="49" Max="50" Preset="ColorMacro" Res1="#a5ff00">Filter 121 (Filter Green)</Capability>
+  <Capability Min="51" Max="52" Preset="ColorMacro" Res1="#ff000d">Filter 128 (Bright Pink)</Capability>
+  <Capability Min="53" Max="54" Preset="ColorMacro" Res1="#64fbd2">Filter 131 (Marine Blue)</Capability>
+  <Capability Min="55" Max="56" Preset="ColorMacro" Res1="#00a0dc">Filter 132 (Medium Blue)</Capability>
+  <Capability Min="57" Max="58" Preset="ColorMacro" Res1="#a65300">Filter 134 (Golden Amber)</Capability>
+  <Capability Min="59" Max="60" Preset="ColorMacro" Res1="#fba874">Filter 135 (Deep Golden Amber)</Capability>
+  <Capability Min="61" Max="62" Preset="ColorMacro" Res1="#f1bfe5">Filter 136 (Pale Lavender)</Capability>
+  <Capability Min="63" Max="64" Preset="ColorMacro" Res1="#b695fd">Filter 137 (Special Lavender)</Capability>
+  <Capability Min="65" Max="66" Preset="ColorMacro" Res1="#dcffa0">Filter 138 (Pale Green)</Capability>
+  <Capability Min="67" Max="68" Preset="ColorMacro" Res1="#a100c0">Filter 798 (Chrysalis Pink)</Capability>
+  <Capability Min="69" Max="70" Preset="ColorMacro" Res1="#01d4e9">Filter 141 (Bright Blue)</Capability>
+  <Capability Min="71" Max="72" Preset="ColorMacro" Res1="#be6b00">Filter 147 (Apricot)</Capability>
+  <Capability Min="73" Max="74" Preset="ColorMacro" Res1="#ff1471">Filter 148 (Bright Rose)</Capability>
+  <Capability Min="75" Max="76" Preset="ColorMacro" Res1="#ffcaa8">Filter 152 (Pale Gold)</Capability>
+  <Capability Min="77" Max="78" Preset="ColorMacro" Res1="#ffb2ba">Filter 154 (Pale Rose)</Capability>
+  <Capability Min="79" Max="80" Preset="ColorMacro" Res1="#f17692">Filter 157 (Pink)</Capability>
+  <Capability Min="81" Max="82" Preset="ColorMacro" Res1="#63bed1">Filter 143 (Pale Navy Blue)</Capability>
+  <Capability Min="83" Max="84" Preset="ColorMacro" Res1="#d39906">Filter 162 (Bastard Amber)</Capability>
+  <Capability Min="85" Max="86" Preset="ColorMacro" Res1="#ff1b00">Filter 164 (Flame Red)</Capability>
+  <Capability Min="87" Max="88" Preset="ColorMacro" Res1="#1cadff">Filter 165 (Daylight Blue)</Capability>
+  <Capability Min="89" Max="90" Preset="ColorMacro" Res1="#fcdcf1">Filter 169 (Lilac Tint)</Capability>
+  <Capability Min="91" Max="92" Preset="ColorMacro" Res1="#e6aadd">Filter 170 (Deep Lavender)</Capability>
+  <Capability Min="93" Max="94" Preset="ColorMacro" Res1="#00dcdc">Filter 172 (Lagoon Blue)</Capability>
+  <Capability Min="95" Max="96" Preset="ColorMacro" Res1="#bf8af2">Filter 194 (Surprise Pink)</Capability>
+  <Capability Min="97" Max="98" Preset="ColorMacro" Res1="#882bb5">Filter 180 (Dark Lavender)</Capability>
+  <Capability Min="99" Max="100" Preset="ColorMacro" Res1="#1800ff">Filter 181 (Congo Blue)</Capability>
+  <Capability Min="101" Max="102" Preset="ColorMacro" Res1="#83a9e7">Filter 197 (Alice Blue)</Capability>
+  <Capability Min="103" Max="104" Preset="ColorMacro" Res1="#c3e1fb">Filter 201 (100% cold)</Capability>
+  <Capability Min="105" Max="106" Preset="ColorMacro" Res1="#d7f1fe">Filter 202 (50% cold)</Capability>
+  <Capability Min="107" Max="108" Preset="ColorMacro" Res1="#eafcfe">Filter 203 (25% cold)</Capability>
+  <Capability Min="109" Max="110" Preset="ColorMacro" Res1="#fac488">Filter 204 (100% warm)</Capability>
+  <Capability Min="111" Max="112" Preset="ColorMacro" Res1="#9adcae">Filter 219 (Fluorescent Green)</Capability>
+  <Capability Min="113" Max="114" Preset="ColorMacro" Res1="#fcead6">Filter 206 (25% warm)</Capability>
+  <Capability Min="115" Max="116" Preset="ColorMacro" Res1="#e587b9">Filter 247 (Filter Minus Green)</Capability>
+  <Capability Min="117" Max="118" Preset="ColorMacro" Res1="#ffe2e6">Filter 248 (Half Minus Green)</Capability>
+  <Capability Min="119" Max="120" Preset="ColorMacro" Res1="#cde6fa">Filter 281 (75% cold)</Capability>
+  <Capability Min="121" Max="122" Preset="ColorMacro" Res1="#fec68b">Filter 285 (75% warm)</Capability>
+  <Capability Min="123" Max="124" Preset="ColorMacro" Res1="#5ac7e4">Filter 352 (Glacier Blue)</Capability>
+  <Capability Min="125" Max="126" Preset="ColorMacro" Res1="#61e8e2">Filter 353 (Lighter Blue)</Capability>
+  <Capability Min="127" Max="128" Preset="ColorMacro" Res1="#f94f02">Filter 507 (Madge)</Capability>
+  <Capability Min="129" Max="130" Preset="ColorMacro" Res1="#ff7701">Filter 778 (Millennium Gold)</Capability>
+  <Capability Min="131" Max="132" Preset="ColorMacro" Res1="#ff3ca2">Filter 793 (Vanity Fair)</Capability>
+  <Capability Min="133" Max="235">Raw DMX</Capability>
+  <Capability Min="236" Max="245" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade slow…fast</Capability>
+  <Capability Min="246" Max="255" Preset="SlowToFast">Color jump slow…fast</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Cyan" Preset="IntensityCyan"/>
+ <Channel Name="Cyan fine" Preset="IntensityCyanFine"/>
+ <Channel Name="Magenta" Preset="IntensityMagenta"/>
+ <Channel Name="Magenta fine" Preset="IntensityMagentaFine"/>
+ <Channel Name="Yellow" Preset="IntensityYellow"/>
+ <Channel Name="Yellow fine" Preset="IntensityYellowFine"/>
+ <Channel Name="CTC" Preset="ColorCTCMixer"/>
+ <Channel Name="Color Mix Control">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="9">Virtual Color Wheel has priority</Capability>
+  <Capability Min="10" Max="19">Highest values have priority</Capability>
+  <Capability Min="20" Max="29">Lowest values have priority</Capability>
+  <Capability Min="30" Max="39">Multiply wheel and color mix</Capability>
+  <Capability Min="40" Max="49">Add wheel and color mix</Capability>
+  <Capability Min="50" Max="59">Subtract color mix from wheel</Capability>
+  <Capability Min="60" Max="69">Substract wheel from color mix</Capability>
+  <Capability Min="70" Max="128">No function</Capability>
+  <Capability Min="129" Max="129">Virtual Color Wheel has priority</Capability>
+  <Capability Min="130" Max="254">Crossfade between wheel and color mix</Capability>
+  <Capability Min="255" Max="255">Color mix has priority</Capability>
+ </Channel>
+ <Channel Name="Zoom" Default="128" Preset="BeamZoomBigSmall"/>
+ <Channel Name="Zoom fine" Preset="BeamZoomFine"/>
+ <Channel Name="Shutter / Strobe" Default="32">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="31" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="32" Max="63" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="64" Max="95" Preset="StrobeFreqRange" Res1="0.3" Res2="20">Strobe 0.3…20Hz</Capability>
+  <Capability Min="96" Max="127" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="128" Max="143" Preset="RampUpSlowToFast">Ramp up strobe slow…fast</Capability>
+  <Capability Min="144" Max="159" Preset="RampDownSlowToFast">Ramp down strobe slow…fast</Capability>
+  <Capability Min="160" Max="191" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="192" Max="223" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="224" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="No Function" Preset="NoFunction"/>
+ <Channel Name="No Function 2" Preset="NoFunction"/>
+ <Mode Name="1 – Standard 16bit RGBW">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Special Functions</Channel>
+  <Channel Number="6">Virtual Color Wheel</Channel>
+  <Channel Number="7">Red</Channel>
+  <Channel Number="8">Red fine</Channel>
+  <Channel Number="9">Green</Channel>
+  <Channel Number="10">Green fine</Channel>
+  <Channel Number="11">Blue</Channel>
+  <Channel Number="12">Blue fine</Channel>
+  <Channel Number="13">White</Channel>
+  <Channel Number="14">White fine</Channel>
+  <Channel Number="15">CTC</Channel>
+  <Channel Number="16">Color Mix Control</Channel>
+  <Channel Number="17">Zoom</Channel>
+  <Channel Number="18">Zoom fine</Channel>
+  <Channel Number="19">Shutter / Strobe</Channel>
+  <Channel Number="20">Dimmer</Channel>
+  <Channel Number="21">Dimmer fine</Channel>
+ </Mode>
+ <Mode Name="2 – Reduced 8bit RGBW">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Special Functions</Channel>
+  <Channel Number="6">Virtual Color Wheel</Channel>
+  <Channel Number="7">Red</Channel>
+  <Channel Number="8">Green</Channel>
+  <Channel Number="9">Blue</Channel>
+  <Channel Number="10">White</Channel>
+  <Channel Number="11">CTC</Channel>
+  <Channel Number="12">Color Mix Control</Channel>
+  <Channel Number="13">Zoom</Channel>
+  <Channel Number="14">Dimmer</Channel>
+ </Mode>
+ <Mode Name="1 – Standard 16bit CMY">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Special Functions</Channel>
+  <Channel Number="6">Virtual Color Wheel</Channel>
+  <Channel Number="7">Cyan</Channel>
+  <Channel Number="8">Cyan fine</Channel>
+  <Channel Number="9">Magenta</Channel>
+  <Channel Number="10">Magenta fine</Channel>
+  <Channel Number="11">Yellow</Channel>
+  <Channel Number="12">Yellow fine</Channel>
+  <Channel Number="13">No Function</Channel>
+  <Channel Number="14">No Function 2</Channel>
+  <Channel Number="15">CTC</Channel>
+  <Channel Number="16">Color Mix Control</Channel>
+  <Channel Number="17">Zoom</Channel>
+  <Channel Number="18">Zoom fine</Channel>
+  <Channel Number="19">Shutter / Strobe</Channel>
+  <Channel Number="20">Dimmer</Channel>
+  <Channel Number="21">Dimmer fine</Channel>
+ </Mode>
+ <Mode Name="2 – Reduced 8bit CMY">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Special Functions</Channel>
+  <Channel Number="6">Virtual Color Wheel</Channel>
+  <Channel Number="7">Cyan</Channel>
+  <Channel Number="8">Magenta</Channel>
+  <Channel Number="9">Yellow</Channel>
+  <Channel Number="10">No Function</Channel>
+  <Channel Number="11">CTC</Channel>
+  <Channel Number="12">Color Mix Control</Channel>
+  <Channel Number="13">Zoom</Channel>
+  <Channel Number="14">Shutter / Strobe</Channel>
+  <Channel Number="15">Dimmer</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="7x RGBW LEDs" Lumens="1380" ColourTemperature="0"/>
+  <Dimensions Weight="5.7" Width="244" Height="329" Depth="190"/>
+  <Lens Name="Other" DegreesMin="3.8" DegreesMax="60"/>
+  <Focus Type="Head" PanMax="450" TiltMax="228"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="220"/>
+ </Physical>
+</FixtureDefinition>

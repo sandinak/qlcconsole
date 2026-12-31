@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/epsilon/duo-q-beam-bar</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Epsilon</Manufacturer>
+ <Model>Duo Q-Beam Bar</Model>
+ <Type>LED Bar (Beams)</Type>
+ <Channel Name="Internal Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="19">No function</Capability>
+  <Capability Min="20" Max="29">Built-in program Show 1</Capability>
+  <Capability Min="30" Max="39">Built-in program Show 2</Capability>
+  <Capability Min="40" Max="49">Built-in program Show 3</Capability>
+  <Capability Min="50" Max="59">Built-in program Show 4</Capability>
+  <Capability Min="60" Max="69">Built-in program Show 5</Capability>
+  <Capability Min="70" Max="79">Built-in program Show 6</Capability>
+  <Capability Min="80" Max="89">Built-in program Show 7</Capability>
+  <Capability Min="90" Max="99">Built-in program Show 8</Capability>
+  <Capability Min="100" Max="109">Built-in program Show 9</Capability>
+  <Capability Min="110" Max="119">Built-in program Show 10</Capability>
+  <Capability Min="120" Max="139">No function</Capability>
+  <Capability Min="140" Max="255">Sound active mode (sound sensitivity low…high)</Capability>
+ </Channel>
+ <Channel Name="Master Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Program Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="14">No function</Capability>
+  <Capability Min="15" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Left Bar Tilt" Default="180" Preset="PositionTilt"/>
+ <Channel Name="Right Bar Tilt" Default="180" Preset="PositionTilt"/>
+ <Channel Name="Left Bar Speed" Preset="SpeedPanTiltSlowFast"/>
+ <Channel Name="Right Bar Speed" Preset="SpeedPanTiltSlowFast"/>
+ <Channel Name="LED 1 Red" Preset="IntensityRed"/>
+ <Channel Name="LED 2 Red" Preset="IntensityRed"/>
+ <Channel Name="LED 3 Red" Preset="IntensityRed"/>
+ <Channel Name="LED 4 Red" Preset="IntensityRed"/>
+ <Channel Name="LED 5 Red" Preset="IntensityRed"/>
+ <Channel Name="LED 6 Red" Preset="IntensityRed"/>
+ <Channel Name="LED 7 Red" Preset="IntensityRed"/>
+ <Channel Name="LED 8 Red" Preset="IntensityRed"/>
+ <Channel Name="LED 1 Green" Preset="IntensityGreen"/>
+ <Channel Name="LED 2 Green" Preset="IntensityGreen"/>
+ <Channel Name="LED 3 Green" Preset="IntensityGreen"/>
+ <Channel Name="LED 4 Green" Preset="IntensityGreen"/>
+ <Channel Name="LED 5 Green" Preset="IntensityGreen"/>
+ <Channel Name="LED 6 Green" Preset="IntensityGreen"/>
+ <Channel Name="LED 7 Green" Preset="IntensityGreen"/>
+ <Channel Name="LED 8 Green" Preset="IntensityGreen"/>
+ <Channel Name="LED 1 Blue" Preset="IntensityBlue"/>
+ <Channel Name="LED 2 Blue" Preset="IntensityBlue"/>
+ <Channel Name="LED 3 Blue" Preset="IntensityBlue"/>
+ <Channel Name="LED 4 Blue" Preset="IntensityBlue"/>
+ <Channel Name="LED 5 Blue" Preset="IntensityBlue"/>
+ <Channel Name="LED 6 Blue" Preset="IntensityBlue"/>
+ <Channel Name="LED 7 Blue" Preset="IntensityBlue"/>
+ <Channel Name="LED 8 Blue" Preset="IntensityBlue"/>
+ <Channel Name="LED 1 White" Preset="IntensityWhite"/>
+ <Channel Name="LED 2 White" Preset="IntensityWhite"/>
+ <Channel Name="LED 3 White" Preset="IntensityWhite"/>
+ <Channel Name="LED 4 White" Preset="IntensityWhite"/>
+ <Channel Name="LED 5 White" Preset="IntensityWhite"/>
+ <Channel Name="LED 6 White" Preset="IntensityWhite"/>
+ <Channel Name="LED 7 White" Preset="IntensityWhite"/>
+ <Channel Name="LED 8 White" Preset="IntensityWhite"/>
+ <Mode Name="1-channel">
+  <Channel Number="0">Internal Programs</Channel>
+ </Mode>
+ <Mode Name="36-channel">
+  <Channel Number="0">Left Bar Tilt</Channel>
+  <Channel Number="1">Left Bar Speed</Channel>
+  <Channel Number="2">Right Bar Tilt</Channel>
+  <Channel Number="3">Right Bar Speed</Channel>
+  <Channel Number="4">LED 1 Red</Channel>
+  <Channel Number="5">LED 1 Green</Channel>
+  <Channel Number="6">LED 1 Blue</Channel>
+  <Channel Number="7">LED 1 White</Channel>
+  <Channel Number="8">LED 2 Red</Channel>
+  <Channel Number="9">LED 2 Green</Channel>
+  <Channel Number="10">LED 2 Blue</Channel>
+  <Channel Number="11">LED 2 White</Channel>
+  <Channel Number="12">LED 3 Red</Channel>
+  <Channel Number="13">LED 3 Green</Channel>
+  <Channel Number="14">LED 3 Blue</Channel>
+  <Channel Number="15">LED 3 White</Channel>
+  <Channel Number="16">LED 4 Red</Channel>
+  <Channel Number="17">LED 4 Green</Channel>
+  <Channel Number="18">LED 4 Blue</Channel>
+  <Channel Number="19">LED 4 White</Channel>
+  <Channel Number="20">LED 5 Red</Channel>
+  <Channel Number="21">LED 5 Green</Channel>
+  <Channel Number="22">LED 5 Blue</Channel>
+  <Channel Number="23">LED 5 White</Channel>
+  <Channel Number="24">LED 6 Red</Channel>
+  <Channel Number="25">LED 6 Green</Channel>
+  <Channel Number="26">LED 6 Blue</Channel>
+  <Channel Number="27">LED 6 White</Channel>
+  <Channel Number="28">LED 7 Red</Channel>
+  <Channel Number="29">LED 7 Green</Channel>
+  <Channel Number="30">LED 7 Blue</Channel>
+  <Channel Number="31">LED 7 White</Channel>
+  <Channel Number="32">LED 8 Red</Channel>
+  <Channel Number="33">LED 8 Green</Channel>
+  <Channel Number="34">LED 8 Blue</Channel>
+  <Channel Number="35">LED 8 White</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="40-channel">
+  <Channel Number="0">Left Bar Tilt</Channel>
+  <Channel Number="1">Left Bar Speed</Channel>
+  <Channel Number="2">Right Bar Tilt</Channel>
+  <Channel Number="3">Right Bar Speed</Channel>
+  <Channel Number="4">Master Dimmer</Channel>
+  <Channel Number="5">Internal Programs</Channel>
+  <Channel Number="6">Program Speed</Channel>
+  <Channel Number="7">Strobe</Channel>
+  <Channel Number="8">LED 1 Red</Channel>
+  <Channel Number="9">LED 1 Green</Channel>
+  <Channel Number="10">LED 1 Blue</Channel>
+  <Channel Number="11">LED 1 White</Channel>
+  <Channel Number="12">LED 2 Red</Channel>
+  <Channel Number="13">LED 2 Green</Channel>
+  <Channel Number="14">LED 2 Blue</Channel>
+  <Channel Number="15">LED 2 White</Channel>
+  <Channel Number="16">LED 3 Red</Channel>
+  <Channel Number="17">LED 3 Green</Channel>
+  <Channel Number="18">LED 3 Blue</Channel>
+  <Channel Number="19">LED 3 White</Channel>
+  <Channel Number="20">LED 4 Red</Channel>
+  <Channel Number="21">LED 4 Green</Channel>
+  <Channel Number="22">LED 4 Blue</Channel>
+  <Channel Number="23">LED 4 White</Channel>
+  <Channel Number="24">LED 5 Red</Channel>
+  <Channel Number="25">LED 5 Green</Channel>
+  <Channel Number="26">LED 5 Blue</Channel>
+  <Channel Number="27">LED 5 White</Channel>
+  <Channel Number="28">LED 6 Red</Channel>
+  <Channel Number="29">LED 6 Green</Channel>
+  <Channel Number="30">LED 6 Blue</Channel>
+  <Channel Number="31">LED 6 White</Channel>
+  <Channel Number="32">LED 7 Red</Channel>
+  <Channel Number="33">LED 7 Green</Channel>
+  <Channel Number="34">LED 7 Blue</Channel>
+  <Channel Number="35">LED 7 White</Channel>
+  <Channel Number="36">LED 8 Red</Channel>
+  <Channel Number="37">LED 8 Green</Channel>
+  <Channel Number="38">LED 8 Blue</Channel>
+  <Channel Number="39">LED 8 White</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="8 × 10W CREE RGBW LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="8.7" Width="1065" Height="95" Depth="177"/>
+  <Lens Name="Other" DegreesMin="3" DegreesMax="3"/>
+  <Focus Type="Head" PanMax="0" TiltMax="180"/>
+  <Layout Width="9" Height="1"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="110"/>
+ </Physical>
+</FixtureDefinition>

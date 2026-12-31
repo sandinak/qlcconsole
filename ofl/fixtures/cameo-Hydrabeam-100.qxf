@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/cameo/hydrabeam-100</Name>
+  <Version>1.3.2</Version>
+  <Author>Felix Edelmann, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>cameo</Manufacturer>
+ <Model>Hydrabeam 100</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Auto Modes">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="7">No function</Capability>
+  <Capability Min="8" Max="30">Show mode 1</Capability>
+  <Capability Min="31" Max="53">Show mode 2</Capability>
+  <Capability Min="54" Max="76">Show mode 3</Capability>
+  <Capability Min="77" Max="99">Show mode 4</Capability>
+  <Capability Min="100" Max="122" Preset="Alias">
+   Sound control
+   <Alias Mode="3-channel" Channel="Auto Mode Speed" With="Sound Sensitivity"/>
+   <Alias Mode="14-channel" Channel="Auto Mode Speed" With="Sound Sensitivity"/>
+  </Capability>
+  <Capability Min="123" Max="199">No function</Capability>
+  <Capability Min="200" Max="224" Preset="ResetAll">Reset</Capability>
+  <Capability Min="225" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Channel Name="Auto Mode Speed" Default="127">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Pan" Default="127" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Default="127" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Default="127" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Default="127" Preset="PositionTiltFine"/>
+ <Channel Name="Head Speed" Default="127" Preset="SpeedPanTiltSlowFast"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="30">No function</Capability>
+  <Capability Min="31" Max="45" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="46" Max="60" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="61" Max="75" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="76" Max="90" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="91" Max="105" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#00ff00">Red + Green</Capability>
+  <Capability Min="106" Max="120" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#0000ff">Red + Blue</Capability>
+  <Capability Min="121" Max="135" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ffffff">Red + White</Capability>
+  <Capability Min="136" Max="150" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#0000ff">Green + Blue</Capability>
+  <Capability Min="151" Max="165" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#ffffff">Green + White</Capability>
+  <Capability Min="166" Max="180" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#ffffff">Blue + White</Capability>
+  <Capability Min="181" Max="195">Red + Green + Blue</Capability>
+  <Capability Min="196" Max="210">Red + Green + White</Capability>
+  <Capability Min="211" Max="225">Red + Blue + White</Capability>
+  <Capability Min="226" Max="240">Green + Blue + White</Capability>
+  <Capability Min="241" Max="255">Red + Green + Blue + White</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Mode Name="3-channel">
+  <Channel Number="0">Auto Modes</Channel>
+  <Channel Number="1">Auto Mode Speed</Channel>
+  <Channel Number="2">Dimmer</Channel>
+ </Mode>
+ <Mode Name="6-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Tilt</Channel>
+  <Channel Number="2">Head Speed</Channel>
+  <Channel Number="3">Dimmer</Channel>
+  <Channel Number="4">Strobe</Channel>
+  <Channel Number="5">Color Macros</Channel>
+ </Mode>
+ <Mode Name="9-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Tilt</Channel>
+  <Channel Number="2">Head Speed</Channel>
+  <Channel Number="3">Dimmer</Channel>
+  <Channel Number="4">Strobe</Channel>
+  <Channel Number="5">Red</Channel>
+  <Channel Number="6">Green</Channel>
+  <Channel Number="7">Blue</Channel>
+  <Channel Number="8">White</Channel>
+ </Mode>
+ <Mode Name="12-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Head Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Strobe</Channel>
+  <Channel Number="7">Color Macros</Channel>
+  <Channel Number="8">Red</Channel>
+  <Channel Number="9">Green</Channel>
+  <Channel Number="10">Blue</Channel>
+  <Channel Number="11">White</Channel>
+ </Mode>
+ <Mode Name="14-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Head Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Strobe</Channel>
+  <Channel Number="7">Color Macros</Channel>
+  <Channel Number="8">Auto Modes</Channel>
+  <Channel Number="9">Auto Mode Speed</Channel>
+  <Channel Number="10">Red</Channel>
+  <Channel Number="11">Green</Channel>
+  <Channel Number="12">Blue</Channel>
+  <Channel Number="13">White</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="1.9" Width="160" Height="240" Depth="100"/>
+  <Lens Name="Other" DegreesMin="4.5" DegreesMax="4.5"/>
+  <Focus Type="Head" PanMax="540" TiltMax="270"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="20"/>
+ </Physical>
+</FixtureDefinition>

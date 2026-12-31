@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/lupo/superpanelpro-60-dual-color-hard</Name>
+  <Version>1.3.2</Version>
+  <Author>Dyami Caliri</Author>
+ </Creator>
+ <Manufacturer>Lupo</Manufacturer>
+ <Model>SuperpanelPRO Dual Color 60 Hard</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="CCT" Preset="ColorCTCMixer"/>
+ <Channel Name="CCT fine">
+  <Group Byte="1">Beam</Group>
+  <Capability Min="0" Max="255">Fine adjustment for CCT</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="255" Preset="StrobeFreqRange" Res1="1" Res2="25">Strobe 1…25Hz</Capability>
+ </Channel>
+ <Channel Name="Strobe 2">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="255" Preset="StrobeFreqRange" Res1="1" Res2="25">Strobe 1…25Hz</Capability>
+ </Channel>
+ <Channel Name="Strobe fine">
+  <Group Byte="1">Shutter</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Strobe 2</Capability>
+ </Channel>
+ <Mode Name="CCT 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">CCT</Channel>
+ </Mode>
+ <Mode Name="CCT + Strobe 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">CCT</Channel>
+  <Channel Number="2">Strobe</Channel>
+ </Mode>
+ <Mode Name="CCT 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">CCT</Channel>
+  <Channel Number="3">CCT fine</Channel>
+ </Mode>
+ <Mode Name="CCT + Strobe 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">CCT</Channel>
+  <Channel Number="3">CCT fine</Channel>
+  <Channel Number="4">Strobe 2</Channel>
+  <Channel Number="5">Strobe fine</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="9" Width="650" Height="340" Depth="110"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="400"/>
+ </Physical>
+</FixtureDefinition>

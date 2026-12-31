@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/eurolite/led-tl-4-qcl</Name>
+  <Version>1.3.2</Version>
+  <Author>Clemens Mair</Author>
+ </Creator>
+ <Manufacturer>Eurolite</Manufacturer>
+ <Model>LED TL-4 QCL</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Master Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe" Preset="ShutterStrobeSlowFast"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="UV" Preset="IntensityUV"/>
+ <Channel Name="Color Presets">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="19" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="20" Max="29" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="30" Max="39" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="40" Max="49" Preset="ColorMacro" Res1="#8800ff">UV</Capability>
+  <Capability Min="50" Max="59" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="60" Max="69" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="70" Max="79" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="80" Max="89" Preset="ColorMacro" Res1="#c04d00">Dark orange</Capability>
+  <Capability Min="90" Max="99" Preset="ColorMacro" Res1="#88ff00">Green yellow</Capability>
+  <Capability Min="100" Max="109" Preset="ColorMacro" Res1="#ff8888">Salmon</Capability>
+  <Capability Min="110" Max="119" Preset="ColorMacro" Res1="#1d9cce">Turquoise</Capability>
+  <Capability Min="120" Max="129" Preset="ColorMacro" Res1="#88ff88">Light green</Capability>
+  <Capability Min="130" Max="139" Preset="ColorMacro" Res1="#ff8800">Orange</Capability>
+  <Capability Min="140" Max="149" Preset="ColorMacro" Res1="#cc61cc">Lavender</Capability>
+  <Capability Min="150" Max="159" Preset="ColorMacro" Res1="#52aeff">Light blue</Capability>
+  <Capability Min="160" Max="169" Preset="ColorMacro" Res1="#000088">Dark blue</Capability>
+  <Capability Min="170" Max="179" Preset="ColorMacro" Res1="#ff88ff">Pink</Capability>
+  <Capability Min="180" Max="255" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+ </Channel>
+ <Channel Name="Auto Mode / Sound Control">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="69" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade slow…fast</Capability>
+  <Capability Min="70" Max="129" Preset="SlowToFast">Color jump slow…fast</Capability>
+  <Capability Min="130" Max="189" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade sound-controlled (sound sensitivity low…high)</Capability>
+  <Capability Min="190" Max="255">Color jump sound-controlled (sound sensitivity low…high)</Capability>
+ </Channel>
+ <Mode Name="3-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+ </Mode>
+ <Mode Name="4-channel 1">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">UV</Channel>
+ </Mode>
+ <Mode Name="4-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Color Presets</Channel>
+  <Channel Number="3">Auto Mode / Sound Control</Channel>
+ </Mode>
+ <Mode Name="8-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">UV</Channel>
+  <Channel Number="6">Color Presets</Channel>
+  <Channel Number="7">Auto Mode / Sound Control</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="4× 8W 4in1 QCL RGB+UV LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="1.3" Width="145" Height="130" Depth="155"/>
+  <Lens Name="Other" DegreesMin="13" DegreesMax="30"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="15"/>
+ </Physical>
+</FixtureDefinition>

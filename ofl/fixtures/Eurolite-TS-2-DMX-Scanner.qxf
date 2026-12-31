@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/eurolite/ts-2</Name>
+  <Version>1.3.2</Version>
+  <Author>oxim, Luke Nelson</Author>
+ </Creator>
+ <Manufacturer>Eurolite</Manufacturer>
+ <Model>TS-2 DMX-Scanner</Model>
+ <Type>Scanner</Type>
+ <Channel Name="Pan" Preset="PositionPan"/>
+ <Channel Name="Tilt" Preset="PositionTilt"/>
+ <Channel Name="Color Wheel">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="17" Preset="ColorMacro" Res1="#ffffff">Open</Capability>
+  <Capability Min="18" Max="35" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="36" Max="53" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="54" Max="71" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="72" Max="89" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="90" Max="107" Preset="ColorMacro" Res1="#ff8000">Orange</Capability>
+  <Capability Min="108" Max="125" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="126" Max="143" Preset="ColorMacro" Res1="#ff0080">Pink</Capability>
+  <Capability Min="144" Max="161" Preset="ColorMacro" Res1="#00ff80">Light Green</Capability>
+  <Capability Min="162" Max="179" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="180" Max="197" Preset="ColorMacro" Res1="#ff8000">Orange</Capability>
+  <Capability Min="198" Max="215" Preset="ColorMacro" Res1="#ffff80">Light Yellow</Capability>
+  <Capability Min="216" Max="233" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="234" Max="251" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#0000ff">Red and Blue</Capability>
+  <Capability Min="252" Max="255" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#00ff00">Yellow and Green</Capability>
+ </Channel>
+ <Channel Name="Gobo Wheel">
+  <Group Byte="0">Gobo</Group>
+  <Capability Min="0" Max="6" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="7" Max="13" Preset="GoboMacro">Gobo 1</Capability>
+  <Capability Min="14" Max="20" Preset="GoboMacro">Gobo 2</Capability>
+  <Capability Min="21" Max="27" Preset="GoboMacro">Gobo 3</Capability>
+  <Capability Min="28" Max="34" Preset="GoboMacro">Gobo 4</Capability>
+  <Capability Min="35" Max="41" Preset="GoboMacro">Gobo 5</Capability>
+  <Capability Min="42" Max="48" Preset="GoboMacro">Gobo 6</Capability>
+  <Capability Min="49" Max="55" Preset="GoboMacro">Gobo 7</Capability>
+  <Capability Min="56" Max="62" Preset="GoboMacro">Gobo 8</Capability>
+  <Capability Min="63" Max="69" Preset="GoboMacro">Gobo 9</Capability>
+  <Capability Min="70" Max="76" Preset="GoboMacro">Gobo 10</Capability>
+  <Capability Min="77" Max="83" Preset="GoboMacro">Gobo 11</Capability>
+  <Capability Min="84" Max="90" Preset="GoboMacro">Gobo 12</Capability>
+  <Capability Min="91" Max="112" Preset="GoboMacro">Closed</Capability>
+  <Capability Min="113" Max="127" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="128" Max="238" Preset="GoboMacro">Closed … Open (Strobe-effect with increasing speed)</Capability>
+  <Capability Min="239" Max="255" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+ </Channel>
+ <Channel Name="Lamp">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="0">Intensity off</Capability>
+  <Capability Min="1" Max="254">No function</Capability>
+  <Capability Min="255" Max="255">Intensity bright</Capability>
+ </Channel>
+ <Mode Name="5-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Tilt</Channel>
+  <Channel Number="2">Color Wheel</Channel>
+  <Channel Number="3">Gobo Wheel</Channel>
+  <Channel Number="4">Lamp</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="4" Width="195" Height="290" Depth="295"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Mirror" PanMax="130" TiltMax="90"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="115"/>
+ </Physical>
+</FixtureDefinition>

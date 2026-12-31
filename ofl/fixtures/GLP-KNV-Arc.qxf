@@ -1,0 +1,4775 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/glp/knv-arc</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann, Ryan Goodwin</Author>
+ </Creator>
+ <Manufacturer>GLP</Manufacturer>
+ <Model>KNV Arc</Model>
+ <Type>Effect</Type>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="White fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Shutter / Strobe" Default="255">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="4" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="5" Max="39" Preset="RampUpSlowToFast">Ramp up strobe slow…fast</Capability>
+  <Capability Min="40" Max="74" Preset="RampDownSlowToFast">Ramp down strobe slow…fast</Capability>
+  <Capability Min="75" Max="109" Preset="SlowToFast">Ramp up and down strobe slow…fast</Capability>
+  <Capability Min="110" Max="144" Preset="StrobeSlowToFast">Strobe slow…fast (Double flash)</Capability>
+  <Capability Min="145" Max="179" Preset="StrobeSlowToFast">Strobe slow…fast (Random pixel)</Capability>
+  <Capability Min="180" Max="214" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="215" Max="249" Preset="StrobeFreqRange" Res1="0.289" Res2="16.67">Strobe 0.289…16.67Hz</Capability>
+  <Capability Min="250" Max="252">Strobe (Hyperspeed)</Capability>
+  <Capability Min="253" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Control / Settings">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="11">Idle</Capability>
+  <Capability Min="12" Max="38">No function</Capability>
+  <Capability Min="39" Max="41">Dimmer Flash Off (hold 3s)</Capability>
+  <Capability Min="42" Max="44">Dimmer Flash On (hold 3s)</Capability>
+  <Capability Min="45" Max="47">No function</Capability>
+  <Capability Min="48" Max="50">Dimming curve Soft (hold 3s)</Capability>
+  <Capability Min="51" Max="53">Dimming curve Linear (hold 3s)</Capability>
+  <Capability Min="54" Max="56">No function</Capability>
+  <Capability Min="57" Max="59">Extra Shutter RGBW (hold 3s)</Capability>
+  <Capability Min="60" Max="62">Extra Shutter RGB only (hold 3s)</Capability>
+  <Capability Min="63" Max="65">Extra Shutter White only (hold 3s)</Capability>
+  <Capability Min="66" Max="68">No function</Capability>
+  <Capability Min="69" Max="71">Fan mode regulated (hold 3s)</Capability>
+  <Capability Min="72" Max="74">Fan mode high (hold 3s)</Capability>
+  <Capability Min="75" Max="77">Fan mode medium (hold 3s)</Capability>
+  <Capability Min="78" Max="80">Fan mode low (hold 3s)</Capability>
+  <Capability Min="81" Max="83">No function</Capability>
+  <Capability Min="84" Max="86">Display On (hold 3s)</Capability>
+  <Capability Min="87" Max="89">Display Off (hold 3s)</Capability>
+  <Capability Min="90" Max="92">Display Auto (hold 3s)</Capability>
+  <Capability Min="93" Max="95">Display invert Off (hold 3s)</Capability>
+  <Capability Min="96" Max="98">Display invert On (hold 3s)</Capability>
+  <Capability Min="99" Max="101">No DMX = Capture scene (hold 3s)</Capability>
+  <Capability Min="102" Max="104">No DMX = Stand-alone (hold 3s)</Capability>
+  <Capability Min="105" Max="107">No DMX = Blackout (hold 3s)</Capability>
+  <Capability Min="108" Max="110">No DMX = Hold (hold 3s)</Capability>
+  <Capability Min="111" Max="113">Test pattern On (hold 3s)</Capability>
+  <Capability Min="114" Max="116">Test pattern Off (hold 3s)</Capability>
+  <Capability Min="117" Max="119">Rotation Off (hold 3s)</Capability>
+  <Capability Min="120" Max="122">Rotation 90° (hold 3s)</Capability>
+  <Capability Min="123" Max="125">Rotation 180° (hold 3s)</Capability>
+  <Capability Min="126" Max="128">Rotation 270° (hold 3s)</Capability>
+  <Capability Min="129" Max="131">Pixel mirror Off (hold 3s)</Capability>
+  <Capability Min="132" Max="134">Pixel mirror On (hold 3s)</Capability>
+  <Capability Min="135" Max="137">White output limitation Off (hold 3s)</Capability>
+  <Capability Min="138" Max="140">White output limitation 80% (hold 3s)</Capability>
+  <Capability Min="141" Max="143">White output limitation 60% (hold 3s)</Capability>
+  <Capability Min="144" Max="146">White output limitation 40% (hold 3s)</Capability>
+  <Capability Min="147" Max="149">White output limitation 20% (hold 3s)</Capability>
+  <Capability Min="150" Max="152">White output limitation 10% (hold 3s)</Capability>
+  <Capability Min="153" Max="158">No function</Capability>
+  <Capability Min="159" Max="161">RGB output limitation Off (hold 3s)</Capability>
+  <Capability Min="162" Max="164">RGB output limitation 80% (hold 3s)</Capability>
+  <Capability Min="165" Max="167">RGB output limitation 60% (hold 3s)</Capability>
+  <Capability Min="168" Max="170">RGB output limitation 40% (hold 3s)</Capability>
+  <Capability Min="171" Max="173">RGB output limitation 20% (hold 3s)</Capability>
+  <Capability Min="174" Max="176">RGB output limitation 10% (hold 3s)</Capability>
+  <Capability Min="177" Max="251">No function</Capability>
+  <Capability Min="252" Max="255">Reboot fixture (hold 3s)</Capability>
+ </Channel>
+ <Channel Name="Red Pixel 1" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 1 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 2" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 2 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 3" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 3 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 4" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 4 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 5" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 5 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 6" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 6 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 7" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 7 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 8" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 8 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 9" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 9 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 10" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 10 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 11" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 11 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 12" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 12 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 13" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 13 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 14" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 14 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 15" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 15 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 16" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 16 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 17" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 17 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 18" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 18 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 19" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 19 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 20" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 20 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 21" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 21 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 22" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 22 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 23" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 23 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 24" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 24 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Red Pixel 25" Preset="IntensityRed"/>
+ <Channel Name="Red Pixel 25 fine" Preset="IntensityRedFine"/>
+ <Channel Name="Green Pixel 1" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 1 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 2" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 2 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 3" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 3 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 4" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 4 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 5" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 5 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 6" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 6 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 7" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 7 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 8" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 8 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 9" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 9 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 10" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 10 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 11" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 11 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 12" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 12 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 13" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 13 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 14" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 14 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 15" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 15 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 16" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 16 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 17" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 17 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 18" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 18 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 19" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 19 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 20" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 20 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 21" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 21 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 22" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 22 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 23" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 23 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 24" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 24 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Green Pixel 25" Preset="IntensityGreen"/>
+ <Channel Name="Green Pixel 25 fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Blue Pixel 1" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 1 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 2" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 2 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 3" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 3 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 4" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 4 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 5" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 5 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 6" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 6 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 7" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 7 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 8" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 8 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 9" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 9 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 10" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 10 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 11" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 11 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 12" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 12 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 13" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 13 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 14" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 14 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 15" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 15 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 16" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 16 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 17" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 17 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 18" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 18 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 19" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 19 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 20" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 20 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 21" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 21 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 22" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 22 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 23" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 23 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 24" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 24 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Blue Pixel 25" Preset="IntensityBlue"/>
+ <Channel Name="Blue Pixel 25 fine" Preset="IntensityBlueFine"/>
+ <Channel Name="White Pixel 1" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 1 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 2" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 2 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 3" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 3 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 4" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 4 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 5" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 5 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 6" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 6 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 7" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 7 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 8" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 8 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 9" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 9 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 10" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 10 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 11" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 11 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 12" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 12 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 13" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 13 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 14" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 14 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 15" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 15 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 16" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 16 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 17" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 17 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 18" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 18 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 19" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 19 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 20" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 20 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 21" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 21 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 22" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 22 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 23" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 23 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 24" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 24 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="White Pixel 25" Preset="IntensityWhite"/>
+ <Channel Name="White Pixel 25 fine" Preset="IntensityWhiteFine"/>
+ <Channel Name="Layer 2 Master">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="0">Transparent</Capability>
+  <Capability Min="1" Max="255">Intensity off…bright</Capability>
+ </Channel>
+ <Channel Name="Layer 2 Master fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Layer 2 Master</Capability>
+ </Channel>
+ <Channel Name="Layer 3 Master">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="0">Transparent</Capability>
+  <Capability Min="1" Max="255">Intensity off…bright</Capability>
+ </Channel>
+ <Channel Name="Layer 3 Master fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Layer 3 Master</Capability>
+ </Channel>
+ <Channel Name="Layer 1 Red" Preset="IntensityRed"/>
+ <Channel Name="Layer 2 Red" Preset="IntensityRed"/>
+ <Channel Name="Layer 3 Red" Preset="IntensityRed"/>
+ <Channel Name="Layer 1 Green" Preset="IntensityGreen"/>
+ <Channel Name="Layer 2 Green" Preset="IntensityGreen"/>
+ <Channel Name="Layer 3 Green" Preset="IntensityGreen"/>
+ <Channel Name="Layer 1 Blue" Preset="IntensityBlue"/>
+ <Channel Name="Layer 2 Blue" Preset="IntensityBlue"/>
+ <Channel Name="Layer 3 Blue" Preset="IntensityBlue"/>
+ <Channel Name="Layer 1 White" Preset="IntensityWhite"/>
+ <Channel Name="Layer 2 White" Preset="IntensityWhite"/>
+ <Channel Name="Layer 3 White" Preset="IntensityWhite"/>
+ <Channel Name="White LEDs Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="RGB LEDs Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="White LEDs Flash Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 7…650ms</Capability>
+ </Channel>
+ <Channel Name="RGB LEDs Flash Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 7…650ms</Capability>
+ </Channel>
+ <Channel Name="Layer 2 Flash Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 7…650ms</Capability>
+ </Channel>
+ <Channel Name="Layer 3 Flash Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 7…650ms</Capability>
+ </Channel>
+ <Channel Name="White LEDs Flash Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="1" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="2" Max="250" Preset="StrobeFreqRange" Res1="0.289" Res2="16.67">Strobe 0.289…16.67Hz</Capability>
+  <Capability Min="251" Max="252">Strobe (Hyperspeed)</Capability>
+  <Capability Min="253" Max="255" Preset="ShutterOpen">Shutter open (Continuously on)</Capability>
+ </Channel>
+ <Channel Name="RGB LEDs Flash Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="1" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="2" Max="250" Preset="StrobeFreqRange" Res1="0.289" Res2="16.67">Strobe 0.289…16.67Hz</Capability>
+  <Capability Min="251" Max="252">Strobe (Hyperspeed)</Capability>
+  <Capability Min="253" Max="255" Preset="ShutterOpen">Shutter open (Continuously on)</Capability>
+ </Channel>
+ <Channel Name="Layer 2 Flash Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="1" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="2" Max="250" Preset="StrobeFreqRange" Res1="0.289" Res2="16.67">Strobe 0.289…16.67Hz</Capability>
+  <Capability Min="251" Max="252">Strobe (Hyperspeed)</Capability>
+  <Capability Min="253" Max="255" Preset="ShutterOpen">Shutter open (Continuously on)</Capability>
+ </Channel>
+ <Channel Name="Layer 3 Flash Rate">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="1" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="2" Max="250" Preset="StrobeFreqRange" Res1="0.289" Res2="16.67">Strobe 0.289…16.67Hz</Capability>
+  <Capability Min="251" Max="252">Strobe (Hyperspeed)</Capability>
+  <Capability Min="253" Max="255" Preset="ShutterOpen">Shutter open (Continuously on)</Capability>
+ </Channel>
+ <Channel Name="White LEDs FX Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="1">Effect speed stop</Capability>
+  <Capability Min="2" Max="253" Preset="SlowToFast">Effect speed slow…fast</Capability>
+  <Capability Min="254" Max="255">Effect speed stop</Capability>
+ </Channel>
+ <Channel Name="RGB LEDs FX Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="1">Effect speed stop</Capability>
+  <Capability Min="2" Max="253" Preset="SlowToFast">Effect speed slow…fast</Capability>
+  <Capability Min="254" Max="255">Effect speed stop</Capability>
+ </Channel>
+ <Channel Name="Layer 2 FX Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="1">Effect speed stop</Capability>
+  <Capability Min="2" Max="253" Preset="SlowToFast">Effect speed slow…fast</Capability>
+  <Capability Min="254" Max="255">Effect speed stop</Capability>
+ </Channel>
+ <Channel Name="Layer 3 FX Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="1">Effect speed stop</Capability>
+  <Capability Min="2" Max="253" Preset="SlowToFast">Effect speed slow…fast</Capability>
+  <Capability Min="254" Max="255">Effect speed stop</Capability>
+ </Channel>
+ <Channel Name="White LEDs Flare Effect">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="49" Preset="SlowToFast">Flare effect slow…fast</Capability>
+  <Capability Min="50" Max="59">No function</Capability>
+  <Capability Min="60" Max="109" Preset="SlowToFast">Flare effect slow…fast (random)</Capability>
+  <Capability Min="110" Max="119">No function</Capability>
+  <Capability Min="120" Max="169" Preset="SlowToFast">Flare effect slow…fast (random pixel)</Capability>
+  <Capability Min="170" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="RGB LEDs Flare Effect">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="49" Preset="SlowToFast">Flare effect slow…fast</Capability>
+  <Capability Min="50" Max="59">No function</Capability>
+  <Capability Min="60" Max="109" Preset="SlowToFast">Flare effect slow…fast (random)</Capability>
+  <Capability Min="110" Max="119">No function</Capability>
+  <Capability Min="120" Max="169" Preset="SlowToFast">Flare effect slow…fast (random pixel)</Capability>
+  <Capability Min="170" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Layer 2 Flare Effect">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="49" Preset="SlowToFast">Flare effect slow…fast</Capability>
+  <Capability Min="50" Max="59">No function</Capability>
+  <Capability Min="60" Max="109" Preset="SlowToFast">Flare effect slow…fast (random)</Capability>
+  <Capability Min="110" Max="119">No function</Capability>
+  <Capability Min="120" Max="169" Preset="SlowToFast">Flare effect slow…fast (random pixel)</Capability>
+  <Capability Min="170" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Layer 3 Flare Effect">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="49" Preset="SlowToFast">Flare effect slow…fast</Capability>
+  <Capability Min="50" Max="59">No function</Capability>
+  <Capability Min="60" Max="109" Preset="SlowToFast">Flare effect slow…fast (random)</Capability>
+  <Capability Min="110" Max="119">No function</Capability>
+  <Capability Min="120" Max="169" Preset="SlowToFast">Flare effect slow…fast (random pixel)</Capability>
+  <Capability Min="170" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="White LEDs FX Selection">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="2">FX Off</Capability>
+  <Capability Min="3" Max="5" Preset="Alias">
+   Sync strobe - circle mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="6" Max="8" Preset="Alias">
+   Sync strobe - 4 dot mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="9" Max="11" Preset="Alias">
+   Sync strobe - 1 dot mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="12" Max="14" Preset="Alias">
+   Random strobe - all
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="15" Max="17" Preset="Alias">
+   Random strobe - circle mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="18" Max="20" Preset="Alias">
+   Random strobe - 4 dot mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="21" Max="23" Preset="Alias">
+   Random strobe - 1 dot mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="24" Max="26" Preset="Alias">
+   Lite in/out - all
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="27" Max="29" Preset="Alias">
+   Lite in/out - circle mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="30" Max="32" Preset="Alias">
+   Lite in/out - 4 dot mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="33" Max="35" Preset="Alias">
+   Lite in/out - 1 dot mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="36" Max="38" Preset="Alias">
+   Snake
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="39" Max="41" Preset="Alias">
+   Raindrops
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="42" Max="44" Preset="Alias">
+   Random pixel
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="45" Max="47" Preset="Alias">
+   Random fake x 2
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="48" Max="50" Preset="Alias">
+   Random fake x 4
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="51" Max="53" Preset="Alias">
+   Line
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="54" Max="56" Preset="Alias">
+   Double line
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="57" Max="59" Preset="Alias">
+   Corner to corner line
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="60" Max="62" Preset="Alias">
+   Tilted double lines
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="63" Max="65" Preset="Alias">
+   Tilted double lines in to out
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="66" Max="68" Preset="Alias">
+   Center line running dot
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="69" Max="71" Preset="Alias">
+   Middle line running dot
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="72" Max="74" Preset="Alias">
+   Outer line running dot
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="75" Max="77" Preset="Alias">
+   Corner to corner
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="78" Max="80" Preset="Alias">
+   Arrow
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="81" Max="83" Preset="Alias">
+   Wave
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="84" Max="86" Preset="Alias">
+   Wheel
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="87" Max="89" Preset="Alias">
+   Half wheel
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="90" Max="92" Preset="Alias">
+   Circling dot
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="93" Max="95" Preset="Alias">
+   Outer circle
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="96" Max="98" Preset="Alias">
+   Inner circle
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="99" Max="101" Preset="Alias">
+   Outer 4 dots
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="102" Max="104" Preset="Alias">
+   Outer single dot
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="105" Max="107" Preset="Alias">
+   Middle single dot
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="108" Max="110" Preset="Alias">
+   Spinning 2x1 dots
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="111" Max="113" Preset="Alias">
+   Asymmetrical 4 dots
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="114" Max="116" Preset="Alias">
+   Symmetrical 4 dots
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="117" Max="119" Preset="Alias">
+   Square
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="120" Max="122" Preset="Alias">
+   Inside out
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="123" Max="125" Preset="Alias">
+   Inside out 2
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="126" Max="128" Preset="Alias">
+   Abstract 1
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="129" Max="131" Preset="Alias">
+   Abstract 2
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="132" Max="134" Preset="Alias">
+   Abstract 3
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="135" Max="137" Preset="Alias">
+   Hash tag
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="138" Max="140" Preset="Alias">
+   Flip flop
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="141" Max="143" Preset="Alias">
+   Jumping slash
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="144" Max="146" Preset="Alias">
+   Jumping 'L'
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="147" Max="149" Preset="Alias">
+   Jumping pins
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="150" Max="255" Preset="Alias">
+   Off - No Strobe or FX
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+   <Alias Mode="White strobe with FX, RGB 25-pixel" Channel="White LEDs Flash Rate" With="White LEDs FX Speed"/>
+  </Capability>
+ </Channel>
+ <Channel Name="RGB LEDs FX Selection">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="2">FX Off</Capability>
+  <Capability Min="3" Max="5" Preset="Alias">
+   Sync strobe - circle mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="6" Max="8" Preset="Alias">
+   Sync strobe - 4 dot mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="9" Max="11" Preset="Alias">
+   Sync strobe - 1 dot mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="12" Max="14" Preset="Alias">
+   Random strobe - all
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="15" Max="17" Preset="Alias">
+   Random strobe - circle mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="18" Max="20" Preset="Alias">
+   Random strobe - 4 dot mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="21" Max="23" Preset="Alias">
+   Random strobe - 1 dot mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="24" Max="26" Preset="Alias">
+   Lite in/out - all
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="27" Max="29" Preset="Alias">
+   Lite in/out - circle mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="30" Max="32" Preset="Alias">
+   Lite in/out - 4 dot mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="33" Max="35" Preset="Alias">
+   Lite in/out - 1 dot mask
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="36" Max="38" Preset="Alias">
+   Snake
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="39" Max="41" Preset="Alias">
+   Raindrops
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="42" Max="44" Preset="Alias">
+   Random pixel
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="45" Max="47" Preset="Alias">
+   Random fake x 2
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="48" Max="50" Preset="Alias">
+   Random fake x 4
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="51" Max="53" Preset="Alias">
+   Line
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="54" Max="56" Preset="Alias">
+   Double line
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="57" Max="59" Preset="Alias">
+   Corner to corner line
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="60" Max="62" Preset="Alias">
+   Tilted double lines
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="63" Max="65" Preset="Alias">
+   Tilted double lines in to out
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="66" Max="68" Preset="Alias">
+   Center line running dot
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="69" Max="71" Preset="Alias">
+   Middle line running dot
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="72" Max="74" Preset="Alias">
+   Outer line running dot
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="75" Max="77" Preset="Alias">
+   Corner to corner
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="78" Max="80" Preset="Alias">
+   Arrow
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="81" Max="83" Preset="Alias">
+   Wave
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="84" Max="86" Preset="Alias">
+   Wheel
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="87" Max="89" Preset="Alias">
+   Half wheel
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="90" Max="92" Preset="Alias">
+   Circling dot
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="93" Max="95" Preset="Alias">
+   Outer circle
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="96" Max="98" Preset="Alias">
+   Inner circle
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="99" Max="101" Preset="Alias">
+   Outer 4 dots
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="102" Max="104" Preset="Alias">
+   Outer single dot
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="105" Max="107" Preset="Alias">
+   Middle single dot
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="108" Max="110" Preset="Alias">
+   Spinning 2x1 dots
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="111" Max="113" Preset="Alias">
+   Asymmetrical 4 dots
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="114" Max="116" Preset="Alias">
+   Symmetrical 4 dots
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="117" Max="119" Preset="Alias">
+   Square
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="120" Max="122" Preset="Alias">
+   Inside out
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="123" Max="125" Preset="Alias">
+   Inside out 2
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="126" Max="128" Preset="Alias">
+   Abstract 1
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="129" Max="131" Preset="Alias">
+   Abstract 2
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="132" Max="134" Preset="Alias">
+   Abstract 3
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="135" Max="137" Preset="Alias">
+   Hash tag
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="138" Max="140" Preset="Alias">
+   Flip flop
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="141" Max="143" Preset="Alias">
+   Jumping slash
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="144" Max="146" Preset="Alias">
+   Jumping 'L'
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="147" Max="149" Preset="Alias">
+   Jumping pins
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+  <Capability Min="150" Max="255" Preset="Alias">
+   Off - No Strobe or FX
+   <Alias Mode="White strobe with FX, RGB with FX" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+   <Alias Mode="RGB strobe with FX, White 25-pixel" Channel="RGB LEDs Flash Rate" With="RGB LEDs FX Speed"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Layer 2 FX Selection">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="2">FX Off</Capability>
+  <Capability Min="3" Max="5" Preset="Alias">
+   Sync strobe - circle mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="6" Max="8" Preset="Alias">
+   Sync strobe - 4 dot mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="9" Max="11" Preset="Alias">
+   Sync strobe - 1 dot mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="12" Max="14" Preset="Alias">
+   Random strobe - all
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="15" Max="17" Preset="Alias">
+   Random strobe - circle mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="18" Max="20" Preset="Alias">
+   Random strobe - 4 dot mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="21" Max="23" Preset="Alias">
+   Random strobe - 1 dot mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="24" Max="26" Preset="Alias">
+   Lite in/out - all
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="27" Max="29" Preset="Alias">
+   Lite in/out - circle mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="30" Max="32" Preset="Alias">
+   Lite in/out - 4 dot mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="33" Max="35" Preset="Alias">
+   Lite in/out - 1 dot mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="36" Max="38" Preset="Alias">
+   Snake
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="39" Max="41" Preset="Alias">
+   Raindrops
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="42" Max="44" Preset="Alias">
+   Random pixel
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="45" Max="47" Preset="Alias">
+   Random fake x 2
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="48" Max="50" Preset="Alias">
+   Random fake x 4
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="51" Max="53" Preset="Alias">
+   Line
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="54" Max="56" Preset="Alias">
+   Double line
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="57" Max="59" Preset="Alias">
+   Corner to corner line
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="60" Max="62" Preset="Alias">
+   Tilted double lines
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="63" Max="65" Preset="Alias">
+   Tilted double lines in to out
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="66" Max="68" Preset="Alias">
+   Center line running dot
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="69" Max="71" Preset="Alias">
+   Middle line running dot
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="72" Max="74" Preset="Alias">
+   Outer line running dot
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="75" Max="77" Preset="Alias">
+   Corner to corner
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="78" Max="80" Preset="Alias">
+   Arrow
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="81" Max="83" Preset="Alias">
+   Wave
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="84" Max="86" Preset="Alias">
+   Wheel
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="87" Max="89" Preset="Alias">
+   Half wheel
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="90" Max="92" Preset="Alias">
+   Circling dot
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="93" Max="95" Preset="Alias">
+   Outer circle
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="96" Max="98" Preset="Alias">
+   Inner circle
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="99" Max="101" Preset="Alias">
+   Outer 4 dots
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="102" Max="104" Preset="Alias">
+   Outer single dot
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="105" Max="107" Preset="Alias">
+   Middle single dot
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="108" Max="110" Preset="Alias">
+   Spinning 2x1 dots
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="111" Max="113" Preset="Alias">
+   Asymmetrical 4 dots
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="114" Max="116" Preset="Alias">
+   Symmetrical 4 dots
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="117" Max="119" Preset="Alias">
+   Square
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="120" Max="122" Preset="Alias">
+   Inside out
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="123" Max="125" Preset="Alias">
+   Inside out 2
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="126" Max="128" Preset="Alias">
+   Abstract 1
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="129" Max="131" Preset="Alias">
+   Abstract 2
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="132" Max="134" Preset="Alias">
+   Abstract 3
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="135" Max="137" Preset="Alias">
+   Hash tag
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="138" Max="140" Preset="Alias">
+   Flip flop
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="141" Max="143" Preset="Alias">
+   Jumping slash
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="144" Max="146" Preset="Alias">
+   Jumping 'L'
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="147" Max="149" Preset="Alias">
+   Jumping pins
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+  <Capability Min="150" Max="255" Preset="Alias">
+   Off - No Strobe or FX
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 2 Flash Rate" With="Layer 2 FX Speed"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Layer 3 FX Selection">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="2">FX Off</Capability>
+  <Capability Min="3" Max="5" Preset="Alias">
+   Sync strobe - circle mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="6" Max="8" Preset="Alias">
+   Sync strobe - 4 dot mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="9" Max="11" Preset="Alias">
+   Sync strobe - 1 dot mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="12" Max="14" Preset="Alias">
+   Random strobe - all
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="15" Max="17" Preset="Alias">
+   Random strobe - circle mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="18" Max="20" Preset="Alias">
+   Random strobe - 4 dot mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="21" Max="23" Preset="Alias">
+   Random strobe - 1 dot mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="24" Max="26" Preset="Alias">
+   Lite in/out - all
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="27" Max="29" Preset="Alias">
+   Lite in/out - circle mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="30" Max="32" Preset="Alias">
+   Lite in/out - 4 dot mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="33" Max="35" Preset="Alias">
+   Lite in/out - 1 dot mask
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="36" Max="38" Preset="Alias">
+   Snake
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="39" Max="41" Preset="Alias">
+   Raindrops
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="42" Max="44" Preset="Alias">
+   Random pixel
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="45" Max="47" Preset="Alias">
+   Random fake x 2
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="48" Max="50" Preset="Alias">
+   Random fake x 4
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="51" Max="53" Preset="Alias">
+   Line
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="54" Max="56" Preset="Alias">
+   Double line
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="57" Max="59" Preset="Alias">
+   Corner to corner line
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="60" Max="62" Preset="Alias">
+   Tilted double lines
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="63" Max="65" Preset="Alias">
+   Tilted double lines in to out
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="66" Max="68" Preset="Alias">
+   Center line running dot
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="69" Max="71" Preset="Alias">
+   Middle line running dot
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="72" Max="74" Preset="Alias">
+   Outer line running dot
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="75" Max="77" Preset="Alias">
+   Corner to corner
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="78" Max="80" Preset="Alias">
+   Arrow
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="81" Max="83" Preset="Alias">
+   Wave
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="84" Max="86" Preset="Alias">
+   Wheel
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="87" Max="89" Preset="Alias">
+   Half wheel
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="90" Max="92" Preset="Alias">
+   Circling dot
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="93" Max="95" Preset="Alias">
+   Outer circle
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="96" Max="98" Preset="Alias">
+   Inner circle
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="99" Max="101" Preset="Alias">
+   Outer 4 dots
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="102" Max="104" Preset="Alias">
+   Outer single dot
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="105" Max="107" Preset="Alias">
+   Middle single dot
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="108" Max="110" Preset="Alias">
+   Spinning 2x1 dots
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="111" Max="113" Preset="Alias">
+   Asymmetrical 4 dots
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="114" Max="116" Preset="Alias">
+   Symmetrical 4 dots
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="117" Max="119" Preset="Alias">
+   Square
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="120" Max="122" Preset="Alias">
+   Inside out
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="123" Max="125" Preset="Alias">
+   Inside out 2
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="126" Max="128" Preset="Alias">
+   Abstract 1
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="129" Max="131" Preset="Alias">
+   Abstract 2
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="132" Max="134" Preset="Alias">
+   Abstract 3
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="135" Max="137" Preset="Alias">
+   Hash tag
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="138" Max="140" Preset="Alias">
+   Flip flop
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="141" Max="143" Preset="Alias">
+   Jumping slash
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="144" Max="146" Preset="Alias">
+   Jumping 'L'
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="147" Max="149" Preset="Alias">
+   Jumping pins
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+  <Capability Min="150" Max="255" Preset="Alias">
+   Off - No Strobe or FX
+   <Alias Mode="Multi-layer RGBW with FX" Channel="Layer 3 Flash Rate" With="Layer 3 FX Speed"/>
+  </Capability>
+ </Channel>
+ <Channel Name="White LEDs FX Crossfade Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="1">Effect duration instant</Capability>
+  <Capability Min="2" Max="127">Effect duration short…long (Crossfade)</Capability>
+  <Capability Min="128" Max="255">Effect duration long…short (Crossfade and tail)</Capability>
+ </Channel>
+ <Channel Name="RGB LEDs FX Crossfade Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="1">Effect duration instant</Capability>
+  <Capability Min="2" Max="127">Effect duration short…long (Crossfade)</Capability>
+  <Capability Min="128" Max="255">Effect duration long…short (Crossfade and tail)</Capability>
+ </Channel>
+ <Channel Name="Layer 2 FX Crossfade Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="1">Effect duration instant</Capability>
+  <Capability Min="2" Max="127">Effect duration short…long (Crossfade)</Capability>
+  <Capability Min="128" Max="255">Effect duration long…short (Crossfade and tail)</Capability>
+ </Channel>
+ <Channel Name="Layer 3 FX Crossfade Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="1">Effect duration instant</Capability>
+  <Capability Min="2" Max="127">Effect duration short…long (Crossfade)</Capability>
+  <Capability Min="128" Max="255">Effect duration long…short (Crossfade and tail)</Capability>
+ </Channel>
+ <Channel Name="White LEDs Orientation">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="4">Off</Capability>
+  <Capability Min="5" Max="9">Rotate 90°</Capability>
+  <Capability Min="10" Max="14">Rotate 180°</Capability>
+  <Capability Min="15" Max="19">Rotate 270°</Capability>
+  <Capability Min="20" Max="24">Horizontal flip</Capability>
+  <Capability Min="25" Max="29">Rotate 90° &amp; vertical flip</Capability>
+  <Capability Min="30" Max="34">Rotate 180° &amp; horizontal flip</Capability>
+  <Capability Min="35" Max="39">Rotate 270° &amp; vertical flip</Capability>
+  <Capability Min="40" Max="44">Off</Capability>
+  <Capability Min="45" Max="49">Random rotate &amp; flip</Capability>
+  <Capability Min="50" Max="54">Random position</Capability>
+  <Capability Min="55" Max="59">Fix 90° rotation &amp; random position</Capability>
+  <Capability Min="60" Max="64">Fix 180° rotation &amp; random position</Capability>
+  <Capability Min="65" Max="69">Fix 270° rotation &amp; random position</Capability>
+  <Capability Min="70" Max="74">Off</Capability>
+  <Capability Min="75" Max="79">Bounce</Capability>
+  <Capability Min="80" Max="84">Bounce &amp; rotate 90°</Capability>
+  <Capability Min="85" Max="89">Bounce &amp; rotate 180°</Capability>
+  <Capability Min="90" Max="94">Bounce &amp; rotate 270°</Capability>
+  <Capability Min="95" Max="99">Off</Capability>
+  <Capability Min="100" Max="104">Rotate CCW at end</Capability>
+  <Capability Min="105" Max="109">Rotate CW at end</Capability>
+  <Capability Min="110" Max="114">Random rotate at end</Capability>
+  <Capability Min="115" Max="134">Off</Capability>
+  <Capability Min="135" Max="139">Rotate 90° (reversed direction)</Capability>
+  <Capability Min="140" Max="144">Rotate 180° (reversed direction)</Capability>
+  <Capability Min="145" Max="149">Rotate 270° (reversed direction)</Capability>
+  <Capability Min="150" Max="154">Horizontal flip (reversed direction)</Capability>
+  <Capability Min="155" Max="159">Rotate 90° &amp; vertical flip (reversed direction)</Capability>
+  <Capability Min="160" Max="164">Rotate 180° &amp; horizontal flip (reversed direction)</Capability>
+  <Capability Min="165" Max="169">Rotate 270° &amp; vertical flip (reversed direction)</Capability>
+  <Capability Min="170" Max="174">Off</Capability>
+  <Capability Min="175" Max="179">Random Rotate &amp; flip (reversed direction)</Capability>
+  <Capability Min="180" Max="184">Random position (reversed direction)</Capability>
+  <Capability Min="185" Max="189">Fix 90° rotation &amp; random position (reversed direction)</Capability>
+  <Capability Min="190" Max="194">Fix 180° rotation &amp; random position (reversed direction)</Capability>
+  <Capability Min="195" Max="199">Fix 270° rotation &amp; random position (reversed direction)</Capability>
+  <Capability Min="200" Max="204">Off</Capability>
+  <Capability Min="205" Max="209">Bounce (reversed direction)</Capability>
+  <Capability Min="210" Max="214">Bounce &amp; rotate 90° (reversed direction)</Capability>
+  <Capability Min="215" Max="219">Bounce &amp; rotate 180° (reversed direction)</Capability>
+  <Capability Min="220" Max="224">Bounce &amp; rotate 270° (reversed direction)</Capability>
+  <Capability Min="225" Max="229">Off</Capability>
+  <Capability Min="230" Max="234">Rotate CCW at end (reversed direction)</Capability>
+  <Capability Min="235" Max="239">Rotate CW at end (reversed direction)</Capability>
+  <Capability Min="240" Max="244">Random rotate at end (reversed direction)</Capability>
+  <Capability Min="245" Max="255">Off</Capability>
+ </Channel>
+ <Channel Name="RGB LEDs Orientation">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="4">Off</Capability>
+  <Capability Min="5" Max="9">Rotate 90°</Capability>
+  <Capability Min="10" Max="14">Rotate 180°</Capability>
+  <Capability Min="15" Max="19">Rotate 270°</Capability>
+  <Capability Min="20" Max="24">Horizontal flip</Capability>
+  <Capability Min="25" Max="29">Rotate 90° &amp; vertical flip</Capability>
+  <Capability Min="30" Max="34">Rotate 180° &amp; horizontal flip</Capability>
+  <Capability Min="35" Max="39">Rotate 270° &amp; vertical flip</Capability>
+  <Capability Min="40" Max="44">Off</Capability>
+  <Capability Min="45" Max="49">Random rotate &amp; flip</Capability>
+  <Capability Min="50" Max="54">Random position</Capability>
+  <Capability Min="55" Max="59">Fix 90° rotation &amp; random position</Capability>
+  <Capability Min="60" Max="64">Fix 180° rotation &amp; random position</Capability>
+  <Capability Min="65" Max="69">Fix 270° rotation &amp; random position</Capability>
+  <Capability Min="70" Max="74">Off</Capability>
+  <Capability Min="75" Max="79">Bounce</Capability>
+  <Capability Min="80" Max="84">Bounce &amp; rotate 90°</Capability>
+  <Capability Min="85" Max="89">Bounce &amp; rotate 180°</Capability>
+  <Capability Min="90" Max="94">Bounce &amp; rotate 270°</Capability>
+  <Capability Min="95" Max="99">Off</Capability>
+  <Capability Min="100" Max="104">Rotate CCW at end</Capability>
+  <Capability Min="105" Max="109">Rotate CW at end</Capability>
+  <Capability Min="110" Max="114">Random rotate at end</Capability>
+  <Capability Min="115" Max="134">Off</Capability>
+  <Capability Min="135" Max="139">Rotate 90° (reversed direction)</Capability>
+  <Capability Min="140" Max="144">Rotate 180° (reversed direction)</Capability>
+  <Capability Min="145" Max="149">Rotate 270° (reversed direction)</Capability>
+  <Capability Min="150" Max="154">Horizontal flip (reversed direction)</Capability>
+  <Capability Min="155" Max="159">Rotate 90° &amp; vertical flip (reversed direction)</Capability>
+  <Capability Min="160" Max="164">Rotate 180° &amp; horizontal flip (reversed direction)</Capability>
+  <Capability Min="165" Max="169">Rotate 270° &amp; vertical flip (reversed direction)</Capability>
+  <Capability Min="170" Max="174">Off</Capability>
+  <Capability Min="175" Max="179">Random Rotate &amp; flip (reversed direction)</Capability>
+  <Capability Min="180" Max="184">Random position (reversed direction)</Capability>
+  <Capability Min="185" Max="189">Fix 90° rotation &amp; random position (reversed direction)</Capability>
+  <Capability Min="190" Max="194">Fix 180° rotation &amp; random position (reversed direction)</Capability>
+  <Capability Min="195" Max="199">Fix 270° rotation &amp; random position (reversed direction)</Capability>
+  <Capability Min="200" Max="204">Off</Capability>
+  <Capability Min="205" Max="209">Bounce (reversed direction)</Capability>
+  <Capability Min="210" Max="214">Bounce &amp; rotate 90° (reversed direction)</Capability>
+  <Capability Min="215" Max="219">Bounce &amp; rotate 180° (reversed direction)</Capability>
+  <Capability Min="220" Max="224">Bounce &amp; rotate 270° (reversed direction)</Capability>
+  <Capability Min="225" Max="229">Off</Capability>
+  <Capability Min="230" Max="234">Rotate CCW at end (reversed direction)</Capability>
+  <Capability Min="235" Max="239">Rotate CW at end (reversed direction)</Capability>
+  <Capability Min="240" Max="244">Random rotate at end (reversed direction)</Capability>
+  <Capability Min="245" Max="255">Off</Capability>
+ </Channel>
+ <Channel Name="Layer 2 Orientation">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="4">Off</Capability>
+  <Capability Min="5" Max="9">Rotate 90°</Capability>
+  <Capability Min="10" Max="14">Rotate 180°</Capability>
+  <Capability Min="15" Max="19">Rotate 270°</Capability>
+  <Capability Min="20" Max="24">Horizontal flip</Capability>
+  <Capability Min="25" Max="29">Rotate 90° &amp; vertical flip</Capability>
+  <Capability Min="30" Max="34">Rotate 180° &amp; horizontal flip</Capability>
+  <Capability Min="35" Max="39">Rotate 270° &amp; vertical flip</Capability>
+  <Capability Min="40" Max="44">Off</Capability>
+  <Capability Min="45" Max="49">Random rotate &amp; flip</Capability>
+  <Capability Min="50" Max="54">Random position</Capability>
+  <Capability Min="55" Max="59">Fix 90° rotation &amp; random position</Capability>
+  <Capability Min="60" Max="64">Fix 180° rotation &amp; random position</Capability>
+  <Capability Min="65" Max="69">Fix 270° rotation &amp; random position</Capability>
+  <Capability Min="70" Max="74">Off</Capability>
+  <Capability Min="75" Max="79">Bounce</Capability>
+  <Capability Min="80" Max="84">Bounce &amp; rotate 90°</Capability>
+  <Capability Min="85" Max="89">Bounce &amp; rotate 180°</Capability>
+  <Capability Min="90" Max="94">Bounce &amp; rotate 270°</Capability>
+  <Capability Min="95" Max="99">Off</Capability>
+  <Capability Min="100" Max="104">Rotate CCW at end</Capability>
+  <Capability Min="105" Max="109">Rotate CW at end</Capability>
+  <Capability Min="110" Max="114">Random rotate at end</Capability>
+  <Capability Min="115" Max="134">Off</Capability>
+  <Capability Min="135" Max="139">Rotate 90° (reversed direction)</Capability>
+  <Capability Min="140" Max="144">Rotate 180° (reversed direction)</Capability>
+  <Capability Min="145" Max="149">Rotate 270° (reversed direction)</Capability>
+  <Capability Min="150" Max="154">Horizontal flip (reversed direction)</Capability>
+  <Capability Min="155" Max="159">Rotate 90° &amp; vertical flip (reversed direction)</Capability>
+  <Capability Min="160" Max="164">Rotate 180° &amp; horizontal flip (reversed direction)</Capability>
+  <Capability Min="165" Max="169">Rotate 270° &amp; vertical flip (reversed direction)</Capability>
+  <Capability Min="170" Max="174">Off</Capability>
+  <Capability Min="175" Max="179">Random Rotate &amp; flip (reversed direction)</Capability>
+  <Capability Min="180" Max="184">Random position (reversed direction)</Capability>
+  <Capability Min="185" Max="189">Fix 90° rotation &amp; random position (reversed direction)</Capability>
+  <Capability Min="190" Max="194">Fix 180° rotation &amp; random position (reversed direction)</Capability>
+  <Capability Min="195" Max="199">Fix 270° rotation &amp; random position (reversed direction)</Capability>
+  <Capability Min="200" Max="204">Off</Capability>
+  <Capability Min="205" Max="209">Bounce (reversed direction)</Capability>
+  <Capability Min="210" Max="214">Bounce &amp; rotate 90° (reversed direction)</Capability>
+  <Capability Min="215" Max="219">Bounce &amp; rotate 180° (reversed direction)</Capability>
+  <Capability Min="220" Max="224">Bounce &amp; rotate 270° (reversed direction)</Capability>
+  <Capability Min="225" Max="229">Off</Capability>
+  <Capability Min="230" Max="234">Rotate CCW at end (reversed direction)</Capability>
+  <Capability Min="235" Max="239">Rotate CW at end (reversed direction)</Capability>
+  <Capability Min="240" Max="244">Random rotate at end (reversed direction)</Capability>
+  <Capability Min="245" Max="255">Off</Capability>
+ </Channel>
+ <Channel Name="Layer 3 Orientation">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="4">Off</Capability>
+  <Capability Min="5" Max="9">Rotate 90°</Capability>
+  <Capability Min="10" Max="14">Rotate 180°</Capability>
+  <Capability Min="15" Max="19">Rotate 270°</Capability>
+  <Capability Min="20" Max="24">Horizontal flip</Capability>
+  <Capability Min="25" Max="29">Rotate 90° &amp; vertical flip</Capability>
+  <Capability Min="30" Max="34">Rotate 180° &amp; horizontal flip</Capability>
+  <Capability Min="35" Max="39">Rotate 270° &amp; vertical flip</Capability>
+  <Capability Min="40" Max="44">Off</Capability>
+  <Capability Min="45" Max="49">Random rotate &amp; flip</Capability>
+  <Capability Min="50" Max="54">Random position</Capability>
+  <Capability Min="55" Max="59">Fix 90° rotation &amp; random position</Capability>
+  <Capability Min="60" Max="64">Fix 180° rotation &amp; random position</Capability>
+  <Capability Min="65" Max="69">Fix 270° rotation &amp; random position</Capability>
+  <Capability Min="70" Max="74">Off</Capability>
+  <Capability Min="75" Max="79">Bounce</Capability>
+  <Capability Min="80" Max="84">Bounce &amp; rotate 90°</Capability>
+  <Capability Min="85" Max="89">Bounce &amp; rotate 180°</Capability>
+  <Capability Min="90" Max="94">Bounce &amp; rotate 270°</Capability>
+  <Capability Min="95" Max="99">Off</Capability>
+  <Capability Min="100" Max="104">Rotate CCW at end</Capability>
+  <Capability Min="105" Max="109">Rotate CW at end</Capability>
+  <Capability Min="110" Max="114">Random rotate at end</Capability>
+  <Capability Min="115" Max="134">Off</Capability>
+  <Capability Min="135" Max="139">Rotate 90° (reversed direction)</Capability>
+  <Capability Min="140" Max="144">Rotate 180° (reversed direction)</Capability>
+  <Capability Min="145" Max="149">Rotate 270° (reversed direction)</Capability>
+  <Capability Min="150" Max="154">Horizontal flip (reversed direction)</Capability>
+  <Capability Min="155" Max="159">Rotate 90° &amp; vertical flip (reversed direction)</Capability>
+  <Capability Min="160" Max="164">Rotate 180° &amp; horizontal flip (reversed direction)</Capability>
+  <Capability Min="165" Max="169">Rotate 270° &amp; vertical flip (reversed direction)</Capability>
+  <Capability Min="170" Max="174">Off</Capability>
+  <Capability Min="175" Max="179">Random Rotate &amp; flip (reversed direction)</Capability>
+  <Capability Min="180" Max="184">Random position (reversed direction)</Capability>
+  <Capability Min="185" Max="189">Fix 90° rotation &amp; random position (reversed direction)</Capability>
+  <Capability Min="190" Max="194">Fix 180° rotation &amp; random position (reversed direction)</Capability>
+  <Capability Min="195" Max="199">Fix 270° rotation &amp; random position (reversed direction)</Capability>
+  <Capability Min="200" Max="204">Off</Capability>
+  <Capability Min="205" Max="209">Bounce (reversed direction)</Capability>
+  <Capability Min="210" Max="214">Bounce &amp; rotate 90° (reversed direction)</Capability>
+  <Capability Min="215" Max="219">Bounce &amp; rotate 180° (reversed direction)</Capability>
+  <Capability Min="220" Max="224">Bounce &amp; rotate 270° (reversed direction)</Capability>
+  <Capability Min="225" Max="229">Off</Capability>
+  <Capability Min="230" Max="234">Rotate CCW at end (reversed direction)</Capability>
+  <Capability Min="235" Max="239">Rotate CW at end (reversed direction)</Capability>
+  <Capability Min="240" Max="244">Random rotate at end (reversed direction)</Capability>
+  <Capability Min="245" Max="255">Off</Capability>
+ </Channel>
+ <Channel Name="White LEDs FX Offset">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Effect parameter 0…100%</Capability>
+ </Channel>
+ <Channel Name="RGB LEDs FX Offset">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Effect parameter 0…100%</Capability>
+ </Channel>
+ <Channel Name="Layer 2 FX Offset">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Effect parameter 0…100%</Capability>
+ </Channel>
+ <Channel Name="Layer 3 FX Offset">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Effect parameter 0…100%</Capability>
+ </Channel>
+ <Channel Name="White LEDs FX Length">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Effect parameter 0…100%</Capability>
+ </Channel>
+ <Channel Name="RGB LEDs FX Length">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Effect parameter 0…100%</Capability>
+ </Channel>
+ <Channel Name="Layer 2 FX Length">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Effect parameter 0…100%</Capability>
+ </Channel>
+ <Channel Name="Layer 3 FX Length">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Effect parameter 0…100%</Capability>
+ </Channel>
+ <Channel Name="RGB LEDs FX Color Generator">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="19">Random all pixels RGBCMY</Capability>
+  <Capability Min="20" Max="29">Random single pixel RGBCMY</Capability>
+  <Capability Min="30" Max="39">Random all pixels bright colors</Capability>
+  <Capability Min="40" Max="49">Random single pixel bright colors</Capability>
+  <Capability Min="50" Max="59" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#0000ff">Red / Blue</Capability>
+  <Capability Min="60" Max="69" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#00ff00">Red / Green</Capability>
+  <Capability Min="70" Max="79" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#00ff00">Blue / Green</Capability>
+  <Capability Min="80" Max="89" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#ff00ff">Yellow / Magenta</Capability>
+  <Capability Min="90" Max="99" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#00ffff">Yellow / Cyan</Capability>
+  <Capability Min="100" Max="109" Preset="ColorDoubleMacro" Res1="#00ffff" Res2="#ff00ff">Cyan / Magenta</Capability>
+  <Capability Min="110" Max="119" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#0000ff">Yellow / Blue</Capability>
+  <Capability Min="120" Max="129" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#ff00ff">Green / Magenta</Capability>
+  <Capability Min="130" Max="139">Red / Green / Blue</Capability>
+  <Capability Min="140" Max="149">Red / Yellow / Blue</Capability>
+  <Capability Min="150" Max="159">Red / Green / Blue / Yellow / Magenta / Cyan</Capability>
+  <Capability Min="160" Max="169">Red / Green / Blue - Horizontal line</Capability>
+  <Capability Min="170" Max="179">Red / Green / Blue - Vertical line</Capability>
+  <Capability Min="180" Max="219">Color fade stop</Capability>
+  <Capability Min="220" Max="229" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade slow…fast</Capability>
+  <Capability Min="230" Max="239">Lite in</Capability>
+  <Capability Min="240" Max="249">Lite out</Capability>
+  <Capability Min="250" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Layer 2 FX Color Generator">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="19">Random all pixels RGBCMY</Capability>
+  <Capability Min="20" Max="29">Random single pixel RGBCMY</Capability>
+  <Capability Min="30" Max="39">Random all pixels bright colors</Capability>
+  <Capability Min="40" Max="49">Random single pixel bright colors</Capability>
+  <Capability Min="50" Max="59" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#0000ff">Red / Blue</Capability>
+  <Capability Min="60" Max="69" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#00ff00">Red / Green</Capability>
+  <Capability Min="70" Max="79" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#00ff00">Blue / Green</Capability>
+  <Capability Min="80" Max="89" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#ff00ff">Yellow / Magenta</Capability>
+  <Capability Min="90" Max="99" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#00ffff">Yellow / Cyan</Capability>
+  <Capability Min="100" Max="109" Preset="ColorDoubleMacro" Res1="#00ffff" Res2="#ff00ff">Cyan / Magenta</Capability>
+  <Capability Min="110" Max="119" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#0000ff">Yellow / Blue</Capability>
+  <Capability Min="120" Max="129" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#ff00ff">Green / Magenta</Capability>
+  <Capability Min="130" Max="139">Red / Green / Blue</Capability>
+  <Capability Min="140" Max="149">Red / Yellow / Blue</Capability>
+  <Capability Min="150" Max="159">Red / Green / Blue / Yellow / Magenta / Cyan</Capability>
+  <Capability Min="160" Max="169">Red / Green / Blue - Horizontal line</Capability>
+  <Capability Min="170" Max="179">Red / Green / Blue - Vertical line</Capability>
+  <Capability Min="180" Max="219">Color fade stop</Capability>
+  <Capability Min="220" Max="229" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade slow…fast</Capability>
+  <Capability Min="230" Max="239">Lite in</Capability>
+  <Capability Min="240" Max="249">Lite out</Capability>
+  <Capability Min="250" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Layer 3 FX Color Generator">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="19">Random all pixels RGBCMY</Capability>
+  <Capability Min="20" Max="29">Random single pixel RGBCMY</Capability>
+  <Capability Min="30" Max="39">Random all pixels bright colors</Capability>
+  <Capability Min="40" Max="49">Random single pixel bright colors</Capability>
+  <Capability Min="50" Max="59" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#0000ff">Red / Blue</Capability>
+  <Capability Min="60" Max="69" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#00ff00">Red / Green</Capability>
+  <Capability Min="70" Max="79" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#00ff00">Blue / Green</Capability>
+  <Capability Min="80" Max="89" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#ff00ff">Yellow / Magenta</Capability>
+  <Capability Min="90" Max="99" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#00ffff">Yellow / Cyan</Capability>
+  <Capability Min="100" Max="109" Preset="ColorDoubleMacro" Res1="#00ffff" Res2="#ff00ff">Cyan / Magenta</Capability>
+  <Capability Min="110" Max="119" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#0000ff">Yellow / Blue</Capability>
+  <Capability Min="120" Max="129" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#ff00ff">Green / Magenta</Capability>
+  <Capability Min="130" Max="139">Red / Green / Blue</Capability>
+  <Capability Min="140" Max="149">Red / Yellow / Blue</Capability>
+  <Capability Min="150" Max="159">Red / Green / Blue / Yellow / Magenta / Cyan</Capability>
+  <Capability Min="160" Max="169">Red / Green / Blue - Horizontal line</Capability>
+  <Capability Min="170" Max="179">Red / Green / Blue - Vertical line</Capability>
+  <Capability Min="180" Max="219">Color fade stop</Capability>
+  <Capability Min="220" Max="229" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade slow…fast</Capability>
+  <Capability Min="230" Max="239">Lite in</Capability>
+  <Capability Min="240" Max="249">Lite out</Capability>
+  <Capability Min="250" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="White LEDs Shutter / Strobe" Default="255">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="4" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="5" Max="39" Preset="RampUpSlowToFast">Ramp up strobe slow…fast</Capability>
+  <Capability Min="40" Max="74" Preset="RampDownSlowToFast">Ramp down strobe slow…fast</Capability>
+  <Capability Min="75" Max="109" Preset="SlowToFast">Ramp up and down strobe slow…fast</Capability>
+  <Capability Min="110" Max="144" Preset="StrobeSlowToFast">Strobe slow…fast (Double flash)</Capability>
+  <Capability Min="145" Max="179" Preset="StrobeSlowToFast">Strobe slow…fast (Pixel flare effect)</Capability>
+  <Capability Min="180" Max="214" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="215" Max="249" Preset="StrobeFreqRange" Res1="0.289" Res2="16.67">Strobe 0.289…16.67Hz</Capability>
+  <Capability Min="250" Max="252">Strobe (Hyperspeed)</Capability>
+  <Capability Min="253" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="RGB LEDs Shutter / Strobe" Default="255">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="4" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="5" Max="39" Preset="RampUpSlowToFast">Ramp up strobe slow…fast</Capability>
+  <Capability Min="40" Max="74" Preset="RampDownSlowToFast">Ramp down strobe slow…fast</Capability>
+  <Capability Min="75" Max="109" Preset="SlowToFast">Ramp up and down strobe slow…fast</Capability>
+  <Capability Min="110" Max="144" Preset="StrobeSlowToFast">Strobe slow…fast (Double flash)</Capability>
+  <Capability Min="145" Max="179" Preset="StrobeSlowToFast">Strobe slow…fast (Pixel flare effect)</Capability>
+  <Capability Min="180" Max="214" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="215" Max="249" Preset="StrobeFreqRange" Res1="0.289" Res2="16.67">Strobe 0.289…16.67Hz</Capability>
+  <Capability Min="250" Max="252">Strobe (Hyperspeed)</Capability>
+  <Capability Min="253" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Mode Name="RGBW 16-bit">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Red fine</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Green fine</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">Blue fine</Channel>
+  <Channel Number="6">White</Channel>
+  <Channel Number="7">White fine</Channel>
+  <Channel Number="8">Shutter / Strobe</Channel>
+  <Channel Number="9">Control / Settings</Channel>
+ </Mode>
+ <Mode Name="White strobe with FX, RGB with FX">
+  <Channel Number="0">White LEDs Dimmer</Channel>
+  <Channel Number="1">White LEDs Flash Duration</Channel>
+  <Channel Number="2">White LEDs Flash Rate</Channel>
+  <Channel Number="3">White LEDs Flare Effect</Channel>
+  <Channel Number="4">White LEDs FX Selection</Channel>
+  <Channel Number="5">White LEDs FX Crossfade Time</Channel>
+  <Channel Number="6">White LEDs Orientation</Channel>
+  <Channel Number="7">White LEDs FX Offset</Channel>
+  <Channel Number="8">White LEDs FX Length</Channel>
+  <Channel Number="9">RGB LEDs Dimmer</Channel>
+  <Channel Number="10">RGB LEDs Flash Duration</Channel>
+  <Channel Number="11">RGB LEDs Flash Rate</Channel>
+  <Channel Number="12">Red</Channel>
+  <Channel Number="13">Green</Channel>
+  <Channel Number="14">Blue</Channel>
+  <Channel Number="15">RGB LEDs Flare Effect</Channel>
+  <Channel Number="16">RGB LEDs FX Selection</Channel>
+  <Channel Number="17">RGB LEDs FX Crossfade Time</Channel>
+  <Channel Number="18">RGB LEDs Orientation</Channel>
+  <Channel Number="19">RGB LEDs FX Offset</Channel>
+  <Channel Number="20">RGB LEDs FX Length</Channel>
+  <Channel Number="21">RGB LEDs FX Color Generator</Channel>
+  <Channel Number="22">Control / Settings</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGB strobe with FX, White 25-pixel">
+  <Channel Number="0">RGB LEDs Dimmer</Channel>
+  <Channel Number="1">RGB LEDs Flash Duration</Channel>
+  <Channel Number="2">RGB LEDs Flash Rate</Channel>
+  <Channel Number="3">Red</Channel>
+  <Channel Number="4">Green</Channel>
+  <Channel Number="5">Blue</Channel>
+  <Channel Number="6">RGB LEDs Flare Effect</Channel>
+  <Channel Number="7">RGB LEDs FX Selection</Channel>
+  <Channel Number="8">RGB LEDs FX Crossfade Time</Channel>
+  <Channel Number="9">RGB LEDs Orientation</Channel>
+  <Channel Number="10">RGB LEDs FX Offset</Channel>
+  <Channel Number="11">RGB LEDs FX Length</Channel>
+  <Channel Number="12">RGB LEDs FX Color Generator</Channel>
+  <Channel Number="13">White Pixel 1</Channel>
+  <Channel Number="14">White Pixel 2</Channel>
+  <Channel Number="15">White Pixel 3</Channel>
+  <Channel Number="16">White Pixel 4</Channel>
+  <Channel Number="17">White Pixel 5</Channel>
+  <Channel Number="18">White Pixel 6</Channel>
+  <Channel Number="19">White Pixel 7</Channel>
+  <Channel Number="20">White Pixel 8</Channel>
+  <Channel Number="21">White Pixel 9</Channel>
+  <Channel Number="22">White Pixel 10</Channel>
+  <Channel Number="23">White Pixel 11</Channel>
+  <Channel Number="24">White Pixel 12</Channel>
+  <Channel Number="25">White Pixel 13</Channel>
+  <Channel Number="26">White Pixel 14</Channel>
+  <Channel Number="27">White Pixel 15</Channel>
+  <Channel Number="28">White Pixel 16</Channel>
+  <Channel Number="29">White Pixel 17</Channel>
+  <Channel Number="30">White Pixel 18</Channel>
+  <Channel Number="31">White Pixel 19</Channel>
+  <Channel Number="32">White Pixel 20</Channel>
+  <Channel Number="33">White Pixel 21</Channel>
+  <Channel Number="34">White Pixel 22</Channel>
+  <Channel Number="35">White Pixel 23</Channel>
+  <Channel Number="36">White Pixel 24</Channel>
+  <Channel Number="37">White Pixel 25</Channel>
+  <Channel Number="38">White LEDs Shutter / Strobe</Channel>
+  <Channel Number="39">Control / Settings</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>14</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>15</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>16</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>17</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>19</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>20</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>21</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>18</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>22</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>24</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>25</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>26</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>23</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>27</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>29</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>30</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>31</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>28</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>32</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>34</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>35</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>36</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>33</Channel>
+   <Channel>38</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="White strobe with FX, RGB 25-pixel">
+  <Channel Number="0">White LEDs Dimmer</Channel>
+  <Channel Number="1">White LEDs Flash Duration</Channel>
+  <Channel Number="2">White LEDs Flash Rate</Channel>
+  <Channel Number="3">White LEDs Flare Effect</Channel>
+  <Channel Number="4">White LEDs FX Selection</Channel>
+  <Channel Number="5">White LEDs FX Crossfade Time</Channel>
+  <Channel Number="6">White LEDs Orientation</Channel>
+  <Channel Number="7">White LEDs FX Offset</Channel>
+  <Channel Number="8">White LEDs FX Length</Channel>
+  <Channel Number="9">Red Pixel 1</Channel>
+  <Channel Number="10">Green Pixel 1</Channel>
+  <Channel Number="11">Blue Pixel 1</Channel>
+  <Channel Number="12">Red Pixel 2</Channel>
+  <Channel Number="13">Green Pixel 2</Channel>
+  <Channel Number="14">Blue Pixel 2</Channel>
+  <Channel Number="15">Red Pixel 3</Channel>
+  <Channel Number="16">Green Pixel 3</Channel>
+  <Channel Number="17">Blue Pixel 3</Channel>
+  <Channel Number="18">Red Pixel 4</Channel>
+  <Channel Number="19">Green Pixel 4</Channel>
+  <Channel Number="20">Blue Pixel 4</Channel>
+  <Channel Number="21">Red Pixel 5</Channel>
+  <Channel Number="22">Green Pixel 5</Channel>
+  <Channel Number="23">Blue Pixel 5</Channel>
+  <Channel Number="24">Red Pixel 6</Channel>
+  <Channel Number="25">Green Pixel 6</Channel>
+  <Channel Number="26">Blue Pixel 6</Channel>
+  <Channel Number="27">Red Pixel 7</Channel>
+  <Channel Number="28">Green Pixel 7</Channel>
+  <Channel Number="29">Blue Pixel 7</Channel>
+  <Channel Number="30">Red Pixel 8</Channel>
+  <Channel Number="31">Green Pixel 8</Channel>
+  <Channel Number="32">Blue Pixel 8</Channel>
+  <Channel Number="33">Red Pixel 9</Channel>
+  <Channel Number="34">Green Pixel 9</Channel>
+  <Channel Number="35">Blue Pixel 9</Channel>
+  <Channel Number="36">Red Pixel 10</Channel>
+  <Channel Number="37">Green Pixel 10</Channel>
+  <Channel Number="38">Blue Pixel 10</Channel>
+  <Channel Number="39">Red Pixel 11</Channel>
+  <Channel Number="40">Green Pixel 11</Channel>
+  <Channel Number="41">Blue Pixel 11</Channel>
+  <Channel Number="42">Red Pixel 12</Channel>
+  <Channel Number="43">Green Pixel 12</Channel>
+  <Channel Number="44">Blue Pixel 12</Channel>
+  <Channel Number="45">Red Pixel 13</Channel>
+  <Channel Number="46">Green Pixel 13</Channel>
+  <Channel Number="47">Blue Pixel 13</Channel>
+  <Channel Number="48">Red Pixel 14</Channel>
+  <Channel Number="49">Green Pixel 14</Channel>
+  <Channel Number="50">Blue Pixel 14</Channel>
+  <Channel Number="51">Red Pixel 15</Channel>
+  <Channel Number="52">Green Pixel 15</Channel>
+  <Channel Number="53">Blue Pixel 15</Channel>
+  <Channel Number="54">Red Pixel 16</Channel>
+  <Channel Number="55">Green Pixel 16</Channel>
+  <Channel Number="56">Blue Pixel 16</Channel>
+  <Channel Number="57">Red Pixel 17</Channel>
+  <Channel Number="58">Green Pixel 17</Channel>
+  <Channel Number="59">Blue Pixel 17</Channel>
+  <Channel Number="60">Red Pixel 18</Channel>
+  <Channel Number="61">Green Pixel 18</Channel>
+  <Channel Number="62">Blue Pixel 18</Channel>
+  <Channel Number="63">Red Pixel 19</Channel>
+  <Channel Number="64">Green Pixel 19</Channel>
+  <Channel Number="65">Blue Pixel 19</Channel>
+  <Channel Number="66">Red Pixel 20</Channel>
+  <Channel Number="67">Green Pixel 20</Channel>
+  <Channel Number="68">Blue Pixel 20</Channel>
+  <Channel Number="69">Red Pixel 21</Channel>
+  <Channel Number="70">Green Pixel 21</Channel>
+  <Channel Number="71">Blue Pixel 21</Channel>
+  <Channel Number="72">Red Pixel 22</Channel>
+  <Channel Number="73">Green Pixel 22</Channel>
+  <Channel Number="74">Blue Pixel 22</Channel>
+  <Channel Number="75">Red Pixel 23</Channel>
+  <Channel Number="76">Green Pixel 23</Channel>
+  <Channel Number="77">Blue Pixel 23</Channel>
+  <Channel Number="78">Red Pixel 24</Channel>
+  <Channel Number="79">Green Pixel 24</Channel>
+  <Channel Number="80">Blue Pixel 24</Channel>
+  <Channel Number="81">Red Pixel 25</Channel>
+  <Channel Number="82">Green Pixel 25</Channel>
+  <Channel Number="83">Blue Pixel 25</Channel>
+  <Channel Number="84">RGB LEDs Shutter / Strobe</Channel>
+  <Channel Number="85">Control / Settings</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>45</Channel>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>48</Channel>
+   <Channel>49</Channel>
+   <Channel>50</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>51</Channel>
+   <Channel>52</Channel>
+   <Channel>53</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>57</Channel>
+   <Channel>58</Channel>
+   <Channel>59</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>60</Channel>
+   <Channel>61</Channel>
+   <Channel>62</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>63</Channel>
+   <Channel>64</Channel>
+   <Channel>65</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>54</Channel>
+   <Channel>55</Channel>
+   <Channel>56</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>66</Channel>
+   <Channel>67</Channel>
+   <Channel>68</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>72</Channel>
+   <Channel>73</Channel>
+   <Channel>74</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>75</Channel>
+   <Channel>76</Channel>
+   <Channel>77</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>78</Channel>
+   <Channel>79</Channel>
+   <Channel>80</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>69</Channel>
+   <Channel>70</Channel>
+   <Channel>71</Channel>
+   <Channel>84</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>81</Channel>
+   <Channel>82</Channel>
+   <Channel>83</Channel>
+   <Channel>84</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="Multi-layer RGBW with FX">
+  <Channel Number="0">Layer 1 Red</Channel>
+  <Channel Number="1">Layer 1 Green</Channel>
+  <Channel Number="2">Layer 1 Blue</Channel>
+  <Channel Number="3">Layer 1 White</Channel>
+  <Channel Number="4">Layer 2 Master</Channel>
+  <Channel Number="5">Layer 2 Master fine</Channel>
+  <Channel Number="6">Layer 2 Flash Duration</Channel>
+  <Channel Number="7">Layer 2 Flash Rate</Channel>
+  <Channel Number="8">Layer 2 Flare Effect</Channel>
+  <Channel Number="9">Layer 2 Red</Channel>
+  <Channel Number="10">Layer 2 Green</Channel>
+  <Channel Number="11">Layer 2 Blue</Channel>
+  <Channel Number="12">Layer 2 White</Channel>
+  <Channel Number="13">Layer 2 FX Selection</Channel>
+  <Channel Number="14">Layer 2 FX Crossfade Time</Channel>
+  <Channel Number="15">Layer 2 Orientation</Channel>
+  <Channel Number="16">Layer 2 FX Offset</Channel>
+  <Channel Number="17">Layer 2 FX Length</Channel>
+  <Channel Number="18">Layer 2 FX Color Generator</Channel>
+  <Channel Number="19">Layer 3 Master</Channel>
+  <Channel Number="20">Layer 3 Master fine</Channel>
+  <Channel Number="21">Layer 3 Flash Duration</Channel>
+  <Channel Number="22">Layer 3 Flash Rate</Channel>
+  <Channel Number="23">Layer 3 Flare Effect</Channel>
+  <Channel Number="24">Layer 3 Red</Channel>
+  <Channel Number="25">Layer 3 Green</Channel>
+  <Channel Number="26">Layer 3 Blue</Channel>
+  <Channel Number="27">Layer 3 White</Channel>
+  <Channel Number="28">Layer 3 FX Selection</Channel>
+  <Channel Number="29">Layer 3 FX Crossfade Time</Channel>
+  <Channel Number="30">Layer 3 Orientation</Channel>
+  <Channel Number="31">Layer 3 FX Offset</Channel>
+  <Channel Number="32">Layer 3 FX Length</Channel>
+  <Channel Number="33">Layer 3 FX Color Generator</Channel>
+  <Channel Number="34">Control / Settings</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW 25-pixel 8-bit">
+  <Channel Number="0">Red Pixel 1</Channel>
+  <Channel Number="1">Green Pixel 1</Channel>
+  <Channel Number="2">Blue Pixel 1</Channel>
+  <Channel Number="3">White Pixel 1</Channel>
+  <Channel Number="4">Red Pixel 2</Channel>
+  <Channel Number="5">Green Pixel 2</Channel>
+  <Channel Number="6">Blue Pixel 2</Channel>
+  <Channel Number="7">White Pixel 2</Channel>
+  <Channel Number="8">Red Pixel 3</Channel>
+  <Channel Number="9">Green Pixel 3</Channel>
+  <Channel Number="10">Blue Pixel 3</Channel>
+  <Channel Number="11">White Pixel 3</Channel>
+  <Channel Number="12">Red Pixel 4</Channel>
+  <Channel Number="13">Green Pixel 4</Channel>
+  <Channel Number="14">Blue Pixel 4</Channel>
+  <Channel Number="15">White Pixel 4</Channel>
+  <Channel Number="16">Red Pixel 5</Channel>
+  <Channel Number="17">Green Pixel 5</Channel>
+  <Channel Number="18">Blue Pixel 5</Channel>
+  <Channel Number="19">White Pixel 5</Channel>
+  <Channel Number="20">Red Pixel 6</Channel>
+  <Channel Number="21">Green Pixel 6</Channel>
+  <Channel Number="22">Blue Pixel 6</Channel>
+  <Channel Number="23">White Pixel 6</Channel>
+  <Channel Number="24">Red Pixel 7</Channel>
+  <Channel Number="25">Green Pixel 7</Channel>
+  <Channel Number="26">Blue Pixel 7</Channel>
+  <Channel Number="27">White Pixel 7</Channel>
+  <Channel Number="28">Red Pixel 8</Channel>
+  <Channel Number="29">Green Pixel 8</Channel>
+  <Channel Number="30">Blue Pixel 8</Channel>
+  <Channel Number="31">White Pixel 8</Channel>
+  <Channel Number="32">Red Pixel 9</Channel>
+  <Channel Number="33">Green Pixel 9</Channel>
+  <Channel Number="34">Blue Pixel 9</Channel>
+  <Channel Number="35">White Pixel 9</Channel>
+  <Channel Number="36">Red Pixel 10</Channel>
+  <Channel Number="37">Green Pixel 10</Channel>
+  <Channel Number="38">Blue Pixel 10</Channel>
+  <Channel Number="39">White Pixel 10</Channel>
+  <Channel Number="40">Red Pixel 11</Channel>
+  <Channel Number="41">Green Pixel 11</Channel>
+  <Channel Number="42">Blue Pixel 11</Channel>
+  <Channel Number="43">White Pixel 11</Channel>
+  <Channel Number="44">Red Pixel 12</Channel>
+  <Channel Number="45">Green Pixel 12</Channel>
+  <Channel Number="46">Blue Pixel 12</Channel>
+  <Channel Number="47">White Pixel 12</Channel>
+  <Channel Number="48">Red Pixel 13</Channel>
+  <Channel Number="49">Green Pixel 13</Channel>
+  <Channel Number="50">Blue Pixel 13</Channel>
+  <Channel Number="51">White Pixel 13</Channel>
+  <Channel Number="52">Red Pixel 14</Channel>
+  <Channel Number="53">Green Pixel 14</Channel>
+  <Channel Number="54">Blue Pixel 14</Channel>
+  <Channel Number="55">White Pixel 14</Channel>
+  <Channel Number="56">Red Pixel 15</Channel>
+  <Channel Number="57">Green Pixel 15</Channel>
+  <Channel Number="58">Blue Pixel 15</Channel>
+  <Channel Number="59">White Pixel 15</Channel>
+  <Channel Number="60">Red Pixel 16</Channel>
+  <Channel Number="61">Green Pixel 16</Channel>
+  <Channel Number="62">Blue Pixel 16</Channel>
+  <Channel Number="63">White Pixel 16</Channel>
+  <Channel Number="64">Red Pixel 17</Channel>
+  <Channel Number="65">Green Pixel 17</Channel>
+  <Channel Number="66">Blue Pixel 17</Channel>
+  <Channel Number="67">White Pixel 17</Channel>
+  <Channel Number="68">Red Pixel 18</Channel>
+  <Channel Number="69">Green Pixel 18</Channel>
+  <Channel Number="70">Blue Pixel 18</Channel>
+  <Channel Number="71">White Pixel 18</Channel>
+  <Channel Number="72">Red Pixel 19</Channel>
+  <Channel Number="73">Green Pixel 19</Channel>
+  <Channel Number="74">Blue Pixel 19</Channel>
+  <Channel Number="75">White Pixel 19</Channel>
+  <Channel Number="76">Red Pixel 20</Channel>
+  <Channel Number="77">Green Pixel 20</Channel>
+  <Channel Number="78">Blue Pixel 20</Channel>
+  <Channel Number="79">White Pixel 20</Channel>
+  <Channel Number="80">Red Pixel 21</Channel>
+  <Channel Number="81">Green Pixel 21</Channel>
+  <Channel Number="82">Blue Pixel 21</Channel>
+  <Channel Number="83">White Pixel 21</Channel>
+  <Channel Number="84">Red Pixel 22</Channel>
+  <Channel Number="85">Green Pixel 22</Channel>
+  <Channel Number="86">Blue Pixel 22</Channel>
+  <Channel Number="87">White Pixel 22</Channel>
+  <Channel Number="88">Red Pixel 23</Channel>
+  <Channel Number="89">Green Pixel 23</Channel>
+  <Channel Number="90">Blue Pixel 23</Channel>
+  <Channel Number="91">White Pixel 23</Channel>
+  <Channel Number="92">Red Pixel 24</Channel>
+  <Channel Number="93">Green Pixel 24</Channel>
+  <Channel Number="94">Blue Pixel 24</Channel>
+  <Channel Number="95">White Pixel 24</Channel>
+  <Channel Number="96">Red Pixel 25</Channel>
+  <Channel Number="97">Green Pixel 25</Channel>
+  <Channel Number="98">Blue Pixel 25</Channel>
+  <Channel Number="99">White Pixel 25</Channel>
+  <Channel Number="100">Shutter / Strobe</Channel>
+  <Channel Number="101">Control / Settings</Channel>
+  <Head>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+  </Head>
+  <Head>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+  </Head>
+  <Head>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+  </Head>
+  <Head>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+  </Head>
+  <Head>
+   <Channel>48</Channel>
+   <Channel>49</Channel>
+   <Channel>50</Channel>
+   <Channel>51</Channel>
+  </Head>
+  <Head>
+   <Channel>52</Channel>
+   <Channel>53</Channel>
+   <Channel>54</Channel>
+   <Channel>55</Channel>
+  </Head>
+  <Head>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+  </Head>
+  <Head>
+   <Channel>56</Channel>
+   <Channel>57</Channel>
+   <Channel>58</Channel>
+   <Channel>59</Channel>
+  </Head>
+  <Head>
+   <Channel>64</Channel>
+   <Channel>65</Channel>
+   <Channel>66</Channel>
+   <Channel>67</Channel>
+  </Head>
+  <Head>
+   <Channel>68</Channel>
+   <Channel>69</Channel>
+   <Channel>70</Channel>
+   <Channel>71</Channel>
+  </Head>
+  <Head>
+   <Channel>72</Channel>
+   <Channel>73</Channel>
+   <Channel>74</Channel>
+   <Channel>75</Channel>
+  </Head>
+  <Head>
+   <Channel>60</Channel>
+   <Channel>61</Channel>
+   <Channel>62</Channel>
+   <Channel>63</Channel>
+  </Head>
+  <Head>
+   <Channel>76</Channel>
+   <Channel>77</Channel>
+   <Channel>78</Channel>
+   <Channel>79</Channel>
+  </Head>
+  <Head>
+   <Channel>84</Channel>
+   <Channel>85</Channel>
+   <Channel>86</Channel>
+   <Channel>87</Channel>
+  </Head>
+  <Head>
+   <Channel>88</Channel>
+   <Channel>89</Channel>
+   <Channel>90</Channel>
+   <Channel>91</Channel>
+  </Head>
+  <Head>
+   <Channel>92</Channel>
+   <Channel>93</Channel>
+   <Channel>94</Channel>
+   <Channel>95</Channel>
+  </Head>
+  <Head>
+   <Channel>80</Channel>
+   <Channel>81</Channel>
+   <Channel>82</Channel>
+   <Channel>83</Channel>
+  </Head>
+  <Head>
+   <Channel>96</Channel>
+   <Channel>97</Channel>
+   <Channel>98</Channel>
+   <Channel>99</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="RGBW 25-pixel 16-bit">
+  <Channel Number="0">Red Pixel 1</Channel>
+  <Channel Number="1">Red Pixel 1 fine</Channel>
+  <Channel Number="2">Green Pixel 1</Channel>
+  <Channel Number="3">Green Pixel 1 fine</Channel>
+  <Channel Number="4">Blue Pixel 1</Channel>
+  <Channel Number="5">Blue Pixel 1 fine</Channel>
+  <Channel Number="6">White Pixel 1</Channel>
+  <Channel Number="7">White Pixel 1 fine</Channel>
+  <Channel Number="8">Red Pixel 2</Channel>
+  <Channel Number="9">Red Pixel 2 fine</Channel>
+  <Channel Number="10">Green Pixel 2</Channel>
+  <Channel Number="11">Green Pixel 2 fine</Channel>
+  <Channel Number="12">Blue Pixel 2</Channel>
+  <Channel Number="13">Blue Pixel 2 fine</Channel>
+  <Channel Number="14">White Pixel 2</Channel>
+  <Channel Number="15">White Pixel 2 fine</Channel>
+  <Channel Number="16">Red Pixel 3</Channel>
+  <Channel Number="17">Red Pixel 3 fine</Channel>
+  <Channel Number="18">Green Pixel 3</Channel>
+  <Channel Number="19">Green Pixel 3 fine</Channel>
+  <Channel Number="20">Blue Pixel 3</Channel>
+  <Channel Number="21">Blue Pixel 3 fine</Channel>
+  <Channel Number="22">White Pixel 3</Channel>
+  <Channel Number="23">White Pixel 3 fine</Channel>
+  <Channel Number="24">Red Pixel 4</Channel>
+  <Channel Number="25">Red Pixel 4 fine</Channel>
+  <Channel Number="26">Green Pixel 4</Channel>
+  <Channel Number="27">Green Pixel 4 fine</Channel>
+  <Channel Number="28">Blue Pixel 4</Channel>
+  <Channel Number="29">Blue Pixel 4 fine</Channel>
+  <Channel Number="30">White Pixel 4</Channel>
+  <Channel Number="31">White Pixel 4 fine</Channel>
+  <Channel Number="32">Red Pixel 5</Channel>
+  <Channel Number="33">Red Pixel 5 fine</Channel>
+  <Channel Number="34">Green Pixel 5</Channel>
+  <Channel Number="35">Green Pixel 5 fine</Channel>
+  <Channel Number="36">Blue Pixel 5</Channel>
+  <Channel Number="37">Blue Pixel 5 fine</Channel>
+  <Channel Number="38">White Pixel 5</Channel>
+  <Channel Number="39">White Pixel 5 fine</Channel>
+  <Channel Number="40">Red Pixel 6</Channel>
+  <Channel Number="41">Red Pixel 6 fine</Channel>
+  <Channel Number="42">Green Pixel 6</Channel>
+  <Channel Number="43">Green Pixel 6 fine</Channel>
+  <Channel Number="44">Blue Pixel 6</Channel>
+  <Channel Number="45">Blue Pixel 6 fine</Channel>
+  <Channel Number="46">White Pixel 6</Channel>
+  <Channel Number="47">White Pixel 6 fine</Channel>
+  <Channel Number="48">Red Pixel 7</Channel>
+  <Channel Number="49">Red Pixel 7 fine</Channel>
+  <Channel Number="50">Green Pixel 7</Channel>
+  <Channel Number="51">Green Pixel 7 fine</Channel>
+  <Channel Number="52">Blue Pixel 7</Channel>
+  <Channel Number="53">Blue Pixel 7 fine</Channel>
+  <Channel Number="54">White Pixel 7</Channel>
+  <Channel Number="55">White Pixel 7 fine</Channel>
+  <Channel Number="56">Red Pixel 8</Channel>
+  <Channel Number="57">Red Pixel 8 fine</Channel>
+  <Channel Number="58">Green Pixel 8</Channel>
+  <Channel Number="59">Green Pixel 8 fine</Channel>
+  <Channel Number="60">Blue Pixel 8</Channel>
+  <Channel Number="61">Blue Pixel 8 fine</Channel>
+  <Channel Number="62">White Pixel 8</Channel>
+  <Channel Number="63">White Pixel 8 fine</Channel>
+  <Channel Number="64">Red Pixel 9</Channel>
+  <Channel Number="65">Red Pixel 9 fine</Channel>
+  <Channel Number="66">Green Pixel 9</Channel>
+  <Channel Number="67">Green Pixel 9 fine</Channel>
+  <Channel Number="68">Blue Pixel 9</Channel>
+  <Channel Number="69">Blue Pixel 9 fine</Channel>
+  <Channel Number="70">White Pixel 9</Channel>
+  <Channel Number="71">White Pixel 9 fine</Channel>
+  <Channel Number="72">Red Pixel 10</Channel>
+  <Channel Number="73">Red Pixel 10 fine</Channel>
+  <Channel Number="74">Green Pixel 10</Channel>
+  <Channel Number="75">Green Pixel 10 fine</Channel>
+  <Channel Number="76">Blue Pixel 10</Channel>
+  <Channel Number="77">Blue Pixel 10 fine</Channel>
+  <Channel Number="78">White Pixel 10</Channel>
+  <Channel Number="79">White Pixel 10 fine</Channel>
+  <Channel Number="80">Red Pixel 11</Channel>
+  <Channel Number="81">Red Pixel 11 fine</Channel>
+  <Channel Number="82">Green Pixel 11</Channel>
+  <Channel Number="83">Green Pixel 11 fine</Channel>
+  <Channel Number="84">Blue Pixel 11</Channel>
+  <Channel Number="85">Blue Pixel 11 fine</Channel>
+  <Channel Number="86">White Pixel 11</Channel>
+  <Channel Number="87">White Pixel 11 fine</Channel>
+  <Channel Number="88">Red Pixel 12</Channel>
+  <Channel Number="89">Red Pixel 12 fine</Channel>
+  <Channel Number="90">Green Pixel 12</Channel>
+  <Channel Number="91">Green Pixel 12 fine</Channel>
+  <Channel Number="92">Blue Pixel 12</Channel>
+  <Channel Number="93">Blue Pixel 12 fine</Channel>
+  <Channel Number="94">White Pixel 12</Channel>
+  <Channel Number="95">White Pixel 12 fine</Channel>
+  <Channel Number="96">Red Pixel 13</Channel>
+  <Channel Number="97">Red Pixel 13 fine</Channel>
+  <Channel Number="98">Green Pixel 13</Channel>
+  <Channel Number="99">Green Pixel 13 fine</Channel>
+  <Channel Number="100">Blue Pixel 13</Channel>
+  <Channel Number="101">Blue Pixel 13 fine</Channel>
+  <Channel Number="102">White Pixel 13</Channel>
+  <Channel Number="103">White Pixel 13 fine</Channel>
+  <Channel Number="104">Red Pixel 14</Channel>
+  <Channel Number="105">Red Pixel 14 fine</Channel>
+  <Channel Number="106">Green Pixel 14</Channel>
+  <Channel Number="107">Green Pixel 14 fine</Channel>
+  <Channel Number="108">Blue Pixel 14</Channel>
+  <Channel Number="109">Blue Pixel 14 fine</Channel>
+  <Channel Number="110">White Pixel 14</Channel>
+  <Channel Number="111">White Pixel 14 fine</Channel>
+  <Channel Number="112">Red Pixel 15</Channel>
+  <Channel Number="113">Red Pixel 15 fine</Channel>
+  <Channel Number="114">Green Pixel 15</Channel>
+  <Channel Number="115">Green Pixel 15 fine</Channel>
+  <Channel Number="116">Blue Pixel 15</Channel>
+  <Channel Number="117">Blue Pixel 15 fine</Channel>
+  <Channel Number="118">White Pixel 15</Channel>
+  <Channel Number="119">White Pixel 15 fine</Channel>
+  <Channel Number="120">Red Pixel 16</Channel>
+  <Channel Number="121">Red Pixel 16 fine</Channel>
+  <Channel Number="122">Green Pixel 16</Channel>
+  <Channel Number="123">Green Pixel 16 fine</Channel>
+  <Channel Number="124">Blue Pixel 16</Channel>
+  <Channel Number="125">Blue Pixel 16 fine</Channel>
+  <Channel Number="126">White Pixel 16</Channel>
+  <Channel Number="127">White Pixel 16 fine</Channel>
+  <Channel Number="128">Red Pixel 17</Channel>
+  <Channel Number="129">Red Pixel 17 fine</Channel>
+  <Channel Number="130">Green Pixel 17</Channel>
+  <Channel Number="131">Green Pixel 17 fine</Channel>
+  <Channel Number="132">Blue Pixel 17</Channel>
+  <Channel Number="133">Blue Pixel 17 fine</Channel>
+  <Channel Number="134">White Pixel 17</Channel>
+  <Channel Number="135">White Pixel 17 fine</Channel>
+  <Channel Number="136">Red Pixel 18</Channel>
+  <Channel Number="137">Red Pixel 18 fine</Channel>
+  <Channel Number="138">Green Pixel 18</Channel>
+  <Channel Number="139">Green Pixel 18 fine</Channel>
+  <Channel Number="140">Blue Pixel 18</Channel>
+  <Channel Number="141">Blue Pixel 18 fine</Channel>
+  <Channel Number="142">White Pixel 18</Channel>
+  <Channel Number="143">White Pixel 18 fine</Channel>
+  <Channel Number="144">Red Pixel 19</Channel>
+  <Channel Number="145">Red Pixel 19 fine</Channel>
+  <Channel Number="146">Green Pixel 19</Channel>
+  <Channel Number="147">Green Pixel 19 fine</Channel>
+  <Channel Number="148">Blue Pixel 19</Channel>
+  <Channel Number="149">Blue Pixel 19 fine</Channel>
+  <Channel Number="150">White Pixel 19</Channel>
+  <Channel Number="151">White Pixel 19 fine</Channel>
+  <Channel Number="152">Red Pixel 20</Channel>
+  <Channel Number="153">Red Pixel 20 fine</Channel>
+  <Channel Number="154">Green Pixel 20</Channel>
+  <Channel Number="155">Green Pixel 20 fine</Channel>
+  <Channel Number="156">Blue Pixel 20</Channel>
+  <Channel Number="157">Blue Pixel 20 fine</Channel>
+  <Channel Number="158">White Pixel 20</Channel>
+  <Channel Number="159">White Pixel 20 fine</Channel>
+  <Channel Number="160">Red Pixel 21</Channel>
+  <Channel Number="161">Red Pixel 21 fine</Channel>
+  <Channel Number="162">Green Pixel 21</Channel>
+  <Channel Number="163">Green Pixel 21 fine</Channel>
+  <Channel Number="164">Blue Pixel 21</Channel>
+  <Channel Number="165">Blue Pixel 21 fine</Channel>
+  <Channel Number="166">White Pixel 21</Channel>
+  <Channel Number="167">White Pixel 21 fine</Channel>
+  <Channel Number="168">Red Pixel 22</Channel>
+  <Channel Number="169">Red Pixel 22 fine</Channel>
+  <Channel Number="170">Green Pixel 22</Channel>
+  <Channel Number="171">Green Pixel 22 fine</Channel>
+  <Channel Number="172">Blue Pixel 22</Channel>
+  <Channel Number="173">Blue Pixel 22 fine</Channel>
+  <Channel Number="174">White Pixel 22</Channel>
+  <Channel Number="175">White Pixel 22 fine</Channel>
+  <Channel Number="176">Red Pixel 23</Channel>
+  <Channel Number="177">Red Pixel 23 fine</Channel>
+  <Channel Number="178">Green Pixel 23</Channel>
+  <Channel Number="179">Green Pixel 23 fine</Channel>
+  <Channel Number="180">Blue Pixel 23</Channel>
+  <Channel Number="181">Blue Pixel 23 fine</Channel>
+  <Channel Number="182">White Pixel 23</Channel>
+  <Channel Number="183">White Pixel 23 fine</Channel>
+  <Channel Number="184">Red Pixel 24</Channel>
+  <Channel Number="185">Red Pixel 24 fine</Channel>
+  <Channel Number="186">Green Pixel 24</Channel>
+  <Channel Number="187">Green Pixel 24 fine</Channel>
+  <Channel Number="188">Blue Pixel 24</Channel>
+  <Channel Number="189">Blue Pixel 24 fine</Channel>
+  <Channel Number="190">White Pixel 24</Channel>
+  <Channel Number="191">White Pixel 24 fine</Channel>
+  <Channel Number="192">Red Pixel 25</Channel>
+  <Channel Number="193">Red Pixel 25 fine</Channel>
+  <Channel Number="194">Green Pixel 25</Channel>
+  <Channel Number="195">Green Pixel 25 fine</Channel>
+  <Channel Number="196">Blue Pixel 25</Channel>
+  <Channel Number="197">Blue Pixel 25 fine</Channel>
+  <Channel Number="198">White Pixel 25</Channel>
+  <Channel Number="199">White Pixel 25 fine</Channel>
+  <Channel Number="200">Shutter / Strobe</Channel>
+  <Channel Number="201">Control / Settings</Channel>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+  </Head>
+  <Head>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+  </Head>
+  <Head>
+   <Channel>48</Channel>
+   <Channel>49</Channel>
+   <Channel>50</Channel>
+   <Channel>51</Channel>
+   <Channel>52</Channel>
+   <Channel>53</Channel>
+   <Channel>54</Channel>
+   <Channel>55</Channel>
+  </Head>
+  <Head>
+   <Channel>56</Channel>
+   <Channel>57</Channel>
+   <Channel>58</Channel>
+   <Channel>59</Channel>
+   <Channel>60</Channel>
+   <Channel>61</Channel>
+   <Channel>62</Channel>
+   <Channel>63</Channel>
+  </Head>
+  <Head>
+   <Channel>64</Channel>
+   <Channel>65</Channel>
+   <Channel>66</Channel>
+   <Channel>67</Channel>
+   <Channel>68</Channel>
+   <Channel>69</Channel>
+   <Channel>70</Channel>
+   <Channel>71</Channel>
+  </Head>
+  <Head>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+  </Head>
+  <Head>
+   <Channel>72</Channel>
+   <Channel>73</Channel>
+   <Channel>74</Channel>
+   <Channel>75</Channel>
+   <Channel>76</Channel>
+   <Channel>77</Channel>
+   <Channel>78</Channel>
+   <Channel>79</Channel>
+  </Head>
+  <Head>
+   <Channel>88</Channel>
+   <Channel>89</Channel>
+   <Channel>90</Channel>
+   <Channel>91</Channel>
+   <Channel>92</Channel>
+   <Channel>93</Channel>
+   <Channel>94</Channel>
+   <Channel>95</Channel>
+  </Head>
+  <Head>
+   <Channel>96</Channel>
+   <Channel>97</Channel>
+   <Channel>98</Channel>
+   <Channel>99</Channel>
+   <Channel>100</Channel>
+   <Channel>101</Channel>
+   <Channel>102</Channel>
+   <Channel>103</Channel>
+  </Head>
+  <Head>
+   <Channel>104</Channel>
+   <Channel>105</Channel>
+   <Channel>106</Channel>
+   <Channel>107</Channel>
+   <Channel>108</Channel>
+   <Channel>109</Channel>
+   <Channel>110</Channel>
+   <Channel>111</Channel>
+  </Head>
+  <Head>
+   <Channel>80</Channel>
+   <Channel>81</Channel>
+   <Channel>82</Channel>
+   <Channel>83</Channel>
+   <Channel>84</Channel>
+   <Channel>85</Channel>
+   <Channel>86</Channel>
+   <Channel>87</Channel>
+  </Head>
+  <Head>
+   <Channel>112</Channel>
+   <Channel>113</Channel>
+   <Channel>114</Channel>
+   <Channel>115</Channel>
+   <Channel>116</Channel>
+   <Channel>117</Channel>
+   <Channel>118</Channel>
+   <Channel>119</Channel>
+  </Head>
+  <Head>
+   <Channel>128</Channel>
+   <Channel>129</Channel>
+   <Channel>130</Channel>
+   <Channel>131</Channel>
+   <Channel>132</Channel>
+   <Channel>133</Channel>
+   <Channel>134</Channel>
+   <Channel>135</Channel>
+  </Head>
+  <Head>
+   <Channel>136</Channel>
+   <Channel>137</Channel>
+   <Channel>138</Channel>
+   <Channel>139</Channel>
+   <Channel>140</Channel>
+   <Channel>141</Channel>
+   <Channel>142</Channel>
+   <Channel>143</Channel>
+  </Head>
+  <Head>
+   <Channel>144</Channel>
+   <Channel>145</Channel>
+   <Channel>146</Channel>
+   <Channel>147</Channel>
+   <Channel>148</Channel>
+   <Channel>149</Channel>
+   <Channel>150</Channel>
+   <Channel>151</Channel>
+  </Head>
+  <Head>
+   <Channel>120</Channel>
+   <Channel>121</Channel>
+   <Channel>122</Channel>
+   <Channel>123</Channel>
+   <Channel>124</Channel>
+   <Channel>125</Channel>
+   <Channel>126</Channel>
+   <Channel>127</Channel>
+  </Head>
+  <Head>
+   <Channel>152</Channel>
+   <Channel>153</Channel>
+   <Channel>154</Channel>
+   <Channel>155</Channel>
+   <Channel>156</Channel>
+   <Channel>157</Channel>
+   <Channel>158</Channel>
+   <Channel>159</Channel>
+  </Head>
+  <Head>
+   <Channel>168</Channel>
+   <Channel>169</Channel>
+   <Channel>170</Channel>
+   <Channel>171</Channel>
+   <Channel>172</Channel>
+   <Channel>173</Channel>
+   <Channel>174</Channel>
+   <Channel>175</Channel>
+  </Head>
+  <Head>
+   <Channel>176</Channel>
+   <Channel>177</Channel>
+   <Channel>178</Channel>
+   <Channel>179</Channel>
+   <Channel>180</Channel>
+   <Channel>181</Channel>
+   <Channel>182</Channel>
+   <Channel>183</Channel>
+  </Head>
+  <Head>
+   <Channel>184</Channel>
+   <Channel>185</Channel>
+   <Channel>186</Channel>
+   <Channel>187</Channel>
+   <Channel>188</Channel>
+   <Channel>189</Channel>
+   <Channel>190</Channel>
+   <Channel>191</Channel>
+  </Head>
+  <Head>
+   <Channel>160</Channel>
+   <Channel>161</Channel>
+   <Channel>162</Channel>
+   <Channel>163</Channel>
+   <Channel>164</Channel>
+   <Channel>165</Channel>
+   <Channel>166</Channel>
+   <Channel>167</Channel>
+  </Head>
+  <Head>
+   <Channel>192</Channel>
+   <Channel>193</Channel>
+   <Channel>194</Channel>
+   <Channel>195</Channel>
+   <Channel>196</Channel>
+   <Channel>197</Channel>
+   <Channel>198</Channel>
+   <Channel>199</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="25× 30W White LEDs, 400× 0.25W RGB LEDs" Lumens="55030" ColourTemperature="5000"/>
+  <Dimensions Weight="9.7" Width="250" Height="250" Depth="180"/>
+  <Lens Name="Other" DegreesMin="120" DegreesMax="120"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="13" Height="10"/>
+  <Technical DmxConnector="Other" PowerConsumption="800"/>
+ </Physical>
+</FixtureDefinition>

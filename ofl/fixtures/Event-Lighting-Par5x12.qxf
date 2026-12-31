@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/event-lighting/par5x12</Name>
+  <Version>1.3.2</Version>
+  <Author>Felix Edelmann</Author>
+ </Creator>
+ <Manufacturer>Event Lighting</Manufacturer>
+ <Model>Par5x12</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="UV" Preset="IntensityUV"/>
+ <Channel Name="Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="19">Strobe sound-controlled</Capability>
+  <Capability Min="20" Max="255" Preset="StrobeFreqRange" Res1="1" Res2="30">Strobe 1…30Hz</Capability>
+ </Channel>
+ <Channel Name="Strobe 2">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="255" Preset="StrobeFreqRange" Res1="1" Res2="30">Strobe 1…30Hz</Capability>
+ </Channel>
+ <Channel Name="Color Temperature" Preset="ColorCTCMixer"/>
+ <Channel Name="Color Macro / Temperature">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="19">No function</Capability>
+  <Capability Min="20" Max="39" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ffff00">Red … Yellow</Capability>
+  <Capability Min="40" Max="59" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#00ff00">Yellow … Green</Capability>
+  <Capability Min="60" Max="79" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#00ffff">Green … Cyan</Capability>
+  <Capability Min="80" Max="99" Preset="ColorDoubleMacro" Res1="#00ffff" Res2="#0000ff">Cyan … Blue</Capability>
+  <Capability Min="100" Max="119" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#ff00ff">Blue … Magenta</Capability>
+  <Capability Min="120" Max="139" Preset="ColorDoubleMacro" Res1="#ff00ff" Res2="#ff0000">Magenta … Red</Capability>
+  <Capability Min="140" Max="159" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ffffff">Red … White</Capability>
+  <Capability Min="160" Max="179" Preset="ColorDoubleMacro" Res1="#ffffff" Res2="#0000ff">White … Blue</Capability>
+  <Capability Min="180" Max="200" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="201" Max="255">Color temperature warm…cold</Capability>
+ </Channel>
+ <Channel Name="Auto Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="49">Color jump (RGBWAUV colors)</Capability>
+  <Capability Min="50" Max="90">Color jump (36 colors)</Capability>
+  <Capability Min="91" Max="131" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (RGBWAUV colors, RGBW model)</Capability>
+  <Capability Min="132" Max="172" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (36 colors)</Capability>
+  <Capability Min="173" Max="213" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (Macros)</Capability>
+  <Capability Min="214" Max="255" Preset="Alias">
+   Sound-active mode
+   <Alias Mode="12-channel" Channel="Program Speed" With="Sound Sensitivity"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Program Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Channel Name="Dimmer Curve">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="9">Use dimmer curve from control board setting</Capability>
+  <Capability Min="10" Max="57">16bit linear dimmer 1</Capability>
+  <Capability Min="58" Max="106">16bit non-linear dimmer 2</Capability>
+  <Capability Min="107" Max="155">16bit non-linear dimmer 3</Capability>
+  <Capability Min="156" Max="204">16bit non-linear dimmer 4</Capability>
+  <Capability Min="205" Max="255">8bit linear dimmer 5</Capability>
+ </Channel>
+ <Mode Name="2-channel">
+  <Channel Number="0">Color Temperature</Channel>
+  <Channel Number="1">Intensity</Channel>
+ </Mode>
+ <Mode Name="3-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+ </Mode>
+ <Mode Name="6-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+  <Channel Number="4">Amber</Channel>
+  <Channel Number="5">UV</Channel>
+ </Mode>
+ <Mode Name="8-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+  <Channel Number="4">Amber</Channel>
+  <Channel Number="5">UV</Channel>
+  <Channel Number="6">Intensity</Channel>
+  <Channel Number="7">Strobe</Channel>
+ </Mode>
+ <Mode Name="12-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+  <Channel Number="4">Amber</Channel>
+  <Channel Number="5">UV</Channel>
+  <Channel Number="6">Intensity</Channel>
+  <Channel Number="7">Strobe 2</Channel>
+  <Channel Number="8">Color Macro / Temperature</Channel>
+  <Channel Number="9">Auto Programs</Channel>
+  <Channel Number="10">Program Speed</Channel>
+  <Channel Number="11">Dimmer Curve</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="5× 12W RGBWAUV LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="1.9" Width="207" Height="227" Depth="120"/>
+  <Lens Name="Other" DegreesMin="30" DegreesMax="30"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="50"/>
+ </Physical>
+</FixtureDefinition>

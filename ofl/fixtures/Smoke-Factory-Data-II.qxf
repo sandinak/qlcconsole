@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/smoke-factory/data-ii</Name>
+  <Version>1.3.2</Version>
+  <Author>WaldperlachFabi</Author>
+ </Creator>
+ <Manufacturer>Smoke Factory</Manufacturer>
+ <Model>Data II</Model>
+ <Type>Smoke</Type>
+ <Channel Name="Pump">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Fog weak…strong</Capability>
+ </Channel>
+ <Channel Name="Fan">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Speed slow…fast</Capability>
+ </Channel>
+ <Mode Name="2ch">
+  <Channel Number="0">Pump</Channel>
+  <Channel Number="1">Fan</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="12.8" Width="585" Height="230" Depth="247"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="2600"/>
+ </Physical>
+</FixtureDefinition>

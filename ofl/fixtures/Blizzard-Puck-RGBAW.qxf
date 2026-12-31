@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/blizzard/puck-rgbaw</Name>
+  <Version>1.3.2</Version>
+  <Author>smokris</Author>
+ </Creator>
+ <Manufacturer>Blizzard</Manufacturer>
+ <Model>Puck RGBAW</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 2">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="15">Intensity off</Capability>
+  <Capability Min="16" Max="255">Intensity dark…bright</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="Color Snap">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="255">Color Snap on</Capability>
+ </Channel>
+ <Channel Name="Color Snap Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Color Fade">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="255">Color Fade on</Capability>
+ </Channel>
+ <Channel Name="Color Fade Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Sound Control">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="127">No function</Capability>
+  <Capability Min="128" Max="255">Sound Control (sound sensitivity low…high)</Capability>
+ </Channel>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="4" Preset="ColorMacro" Res1="#ff0000">R</Capability>
+  <Capability Min="5" Max="8" Preset="ColorMacro" Res1="#00ff00">G</Capability>
+  <Capability Min="9" Max="12" Preset="ColorMacro" Res1="#0000ff">B</Capability>
+  <Capability Min="13" Max="16" Preset="ColorMacro" Res1="#ffbf00">A</Capability>
+  <Capability Min="17" Max="20" Preset="ColorMacro" Res1="#ffffff">W</Capability>
+  <Capability Min="21" Max="24" Preset="ColorMacro" Res1="#ffff00">RG</Capability>
+  <Capability Min="25" Max="28" Preset="ColorMacro" Res1="#ff00ff">RB</Capability>
+  <Capability Min="29" Max="31" Preset="ColorMacro" Res1="#ff6000">RA</Capability>
+  <Capability Min="32" Max="35" Preset="ColorMacro" Res1="#ff8080">RW</Capability>
+  <Capability Min="36" Max="39" Preset="ColorMacro" Res1="#00ffff">GB</Capability>
+  <Capability Min="40" Max="43" Preset="ColorMacro" Res1="#92ff00">GA</Capability>
+  <Capability Min="44" Max="47" Preset="ColorMacro" Res1="#80ff80">GW</Capability>
+  <Capability Min="48" Max="51" Preset="ColorMacro" Res1="#ffbfff">BA</Capability>
+  <Capability Min="52" Max="55" Preset="ColorMacro" Res1="#8080ff">BW</Capability>
+  <Capability Min="56" Max="59" Preset="ColorMacro" Res1="#ffdf80">AW</Capability>
+  <Capability Min="60" Max="62" Preset="ColorMacro" Res1="#ffdfff">BAW</Capability>
+  <Capability Min="63" Max="66" Preset="ColorMacro" Res1="#baff5d">GAW</Capability>
+  <Capability Min="67" Max="70" Preset="ColorMacro" Res1="#80ffff">GBW</Capability>
+  <Capability Min="71" Max="74" Preset="ColorMacro" Res1="#92ff92">GBA</Capability>
+  <Capability Min="75" Max="78" Preset="ColorMacro" Res1="#ff9555">RAW</Capability>
+  <Capability Min="79" Max="82" Preset="ColorMacro" Res1="#ff80ff">RBW</Capability>
+  <Capability Min="83" Max="86" Preset="ColorMacro" Res1="#ff6080">RBA</Capability>
+  <Capability Min="87" Max="90" Preset="ColorMacro" Res1="#ffff80">RGW</Capability>
+  <Capability Min="91" Max="93" Preset="ColorMacro" Res1="#ffdf00">RGA</Capability>
+  <Capability Min="94" Max="97" Preset="ColorMacro" Res1="#ffffff">RGB</Capability>
+  <Capability Min="98" Max="101" Preset="ColorMacro" Res1="#ffdf80">RGBA</Capability>
+  <Capability Min="102" Max="105" Preset="ColorMacro" Res1="#ffffff">RGBW</Capability>
+  <Capability Min="106" Max="109" Preset="ColorMacro" Res1="#ffea55">RGAW</Capability>
+  <Capability Min="110" Max="113" Preset="ColorMacro" Res1="#ff95aa">RBAW</Capability>
+  <Capability Min="114" Max="117" Preset="ColorMacro" Res1="#baffba">GBAW</Capability>
+  <Capability Min="118" Max="120" Preset="ColorMacro" Res1="#ffeaaa">RGBAW</Capability>
+  <Capability Min="121" Max="255" Preset="SlowToFast">Color jump slow…fast</Capability>
+ </Channel>
+ <Mode Name="12-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">Amber</Channel>
+  <Channel Number="6">White</Channel>
+  <Channel Number="7">Color Snap</Channel>
+  <Channel Number="8">Color Snap Speed</Channel>
+  <Channel Number="9">Color Fade</Channel>
+  <Channel Number="10">Color Fade Speed</Channel>
+  <Channel Number="11">Sound Control</Channel>
+ </Mode>
+ <Mode Name="5-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">Amber</Channel>
+  <Channel Number="4">White</Channel>
+ </Mode>
+ <Mode Name="3-channel">
+  <Channel Number="0">Dimmer 2</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Color Macros</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="198x 10mm RGBWA LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="1.8" Width="210" Height="210" Depth="64"/>
+  <Lens Name="Other" DegreesMin="21" DegreesMax="32"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="20"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/cameo/ioda-600-rgb</Name>
+  <Version>1.3.2</Version>
+  <Author>Felix Edelmann</Author>
+ </Creator>
+ <Manufacturer>cameo</Manufacturer>
+ <Model>IODA 600 RGB</Model>
+ <Type>Laser</Type>
+ <Channel Name="Program">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9" Preset="ShutterClose">Shutter closed (Laser off)</Capability>
+  <Capability Min="10" Max="59">Auto mode: Cartoon graphics</Capability>
+  <Capability Min="60" Max="109">Auto mode: Beam graphics</Capability>
+  <Capability Min="110" Max="159">Sound mode: Beam graphics</Capability>
+  <Capability Min="160" Max="209">Sound mode: Cartoon graphics</Capability>
+  <Capability Min="210" Max="255">DMX mode</Capability>
+ </Channel>
+ <Channel Name="Color Presets">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="7">RGB</Capability>
+  <Capability Min="8" Max="15" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="16" Max="23" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="24" Max="31" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="32" Max="39" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="40" Max="47" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="48" Max="55" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="56" Max="63" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="64" Max="127" Preset="SlowToFast">Color jump slow…fast</Capability>
+  <Capability Min="128" Max="191" Preset="SlowToFast">Multiple color mode slow…fast</Capability>
+  <Capability Min="192" Max="255" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade slow…fast</Capability>
+ </Channel>
+ <Channel Name="Pattern Select">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="1">Pattern 1</Capability>
+  <Capability Min="2" Max="3">Pattern 2</Capability>
+  <Capability Min="4" Max="5">Pattern 3</Capability>
+  <Capability Min="6" Max="7">Pattern 4</Capability>
+  <Capability Min="8" Max="9">Pattern 5</Capability>
+  <Capability Min="10" Max="11">Pattern 6</Capability>
+  <Capability Min="12" Max="13">Pattern 7</Capability>
+  <Capability Min="14" Max="15">Pattern 8</Capability>
+  <Capability Min="16" Max="17">Pattern 9</Capability>
+  <Capability Min="18" Max="19">Pattern 10</Capability>
+  <Capability Min="20" Max="21">Pattern 11</Capability>
+  <Capability Min="22" Max="23">Pattern 12</Capability>
+  <Capability Min="24" Max="25">Pattern 13</Capability>
+  <Capability Min="26" Max="27">Pattern 14</Capability>
+  <Capability Min="28" Max="29">Pattern 15</Capability>
+  <Capability Min="30" Max="31">Pattern 16</Capability>
+  <Capability Min="32" Max="33">Pattern 17</Capability>
+  <Capability Min="34" Max="35">Pattern 18</Capability>
+  <Capability Min="36" Max="37">Pattern 19</Capability>
+  <Capability Min="38" Max="39">Pattern 20</Capability>
+  <Capability Min="40" Max="41">Pattern 21</Capability>
+  <Capability Min="42" Max="43">Pattern 22</Capability>
+  <Capability Min="44" Max="45">Pattern 23</Capability>
+  <Capability Min="46" Max="47">Pattern 24</Capability>
+  <Capability Min="48" Max="49">Pattern 25</Capability>
+  <Capability Min="50" Max="51">Pattern 26</Capability>
+  <Capability Min="52" Max="53">Pattern 27</Capability>
+  <Capability Min="54" Max="55">Pattern 28</Capability>
+  <Capability Min="56" Max="57">Pattern 29</Capability>
+  <Capability Min="58" Max="59">Pattern 30</Capability>
+  <Capability Min="60" Max="61">Pattern 31</Capability>
+  <Capability Min="62" Max="63">Pattern 32</Capability>
+  <Capability Min="64" Max="65">Pattern 33</Capability>
+  <Capability Min="66" Max="67">Pattern 34</Capability>
+  <Capability Min="68" Max="69">Pattern 35</Capability>
+  <Capability Min="70" Max="71">Pattern 36</Capability>
+  <Capability Min="72" Max="73">Pattern 37</Capability>
+  <Capability Min="74" Max="75">Pattern 38</Capability>
+  <Capability Min="76" Max="77">Pattern 39</Capability>
+  <Capability Min="78" Max="79">Pattern 40</Capability>
+  <Capability Min="80" Max="81">Pattern 41</Capability>
+  <Capability Min="82" Max="83">Pattern 42</Capability>
+  <Capability Min="84" Max="85">Pattern 43</Capability>
+  <Capability Min="86" Max="87">Pattern 44</Capability>
+  <Capability Min="88" Max="89">Pattern 45</Capability>
+  <Capability Min="90" Max="91">Pattern 46</Capability>
+  <Capability Min="92" Max="93">Pattern 47</Capability>
+  <Capability Min="94" Max="95">Pattern 48</Capability>
+  <Capability Min="96" Max="97">Pattern 49</Capability>
+  <Capability Min="98" Max="99">Pattern 50</Capability>
+  <Capability Min="100" Max="101">Pattern 51</Capability>
+  <Capability Min="102" Max="103">Pattern 52</Capability>
+  <Capability Min="104" Max="105">Pattern 53</Capability>
+  <Capability Min="106" Max="107">Pattern 54</Capability>
+  <Capability Min="108" Max="109">Pattern 55</Capability>
+  <Capability Min="110" Max="111">Pattern 56</Capability>
+  <Capability Min="112" Max="113">Pattern 57</Capability>
+  <Capability Min="114" Max="115">Pattern 58</Capability>
+  <Capability Min="116" Max="117">Pattern 59</Capability>
+  <Capability Min="118" Max="119">Pattern 60</Capability>
+  <Capability Min="120" Max="121">Pattern 61</Capability>
+  <Capability Min="122" Max="123">Pattern 62</Capability>
+  <Capability Min="124" Max="125">Pattern 63</Capability>
+  <Capability Min="126" Max="127">Pattern 64</Capability>
+  <Capability Min="128" Max="129">Pattern 65</Capability>
+  <Capability Min="130" Max="131">Pattern 66</Capability>
+  <Capability Min="132" Max="133">Pattern 67</Capability>
+  <Capability Min="134" Max="135">Pattern 68</Capability>
+  <Capability Min="136" Max="137">Pattern 69</Capability>
+  <Capability Min="138" Max="139">Pattern 70</Capability>
+  <Capability Min="140" Max="141">Pattern 71</Capability>
+  <Capability Min="142" Max="143">Pattern 72</Capability>
+  <Capability Min="144" Max="145">Pattern 73</Capability>
+  <Capability Min="146" Max="147">Pattern 74</Capability>
+  <Capability Min="148" Max="149">Pattern 75</Capability>
+  <Capability Min="150" Max="151">Pattern 76</Capability>
+  <Capability Min="152" Max="153">Pattern 77</Capability>
+  <Capability Min="154" Max="155">Pattern 78</Capability>
+  <Capability Min="156" Max="157">Pattern 79</Capability>
+  <Capability Min="158" Max="159">Pattern 80</Capability>
+  <Capability Min="160" Max="161">Pattern 81</Capability>
+  <Capability Min="162" Max="163">Pattern 82</Capability>
+  <Capability Min="164" Max="165">Pattern 83</Capability>
+  <Capability Min="166" Max="167">Pattern 84</Capability>
+  <Capability Min="168" Max="169">Pattern 85</Capability>
+  <Capability Min="170" Max="171">Pattern 86</Capability>
+  <Capability Min="172" Max="173">Pattern 87</Capability>
+  <Capability Min="174" Max="175">Pattern 88</Capability>
+  <Capability Min="176" Max="177">Pattern 89</Capability>
+  <Capability Min="178" Max="179">Pattern 90</Capability>
+  <Capability Min="180" Max="181">Pattern 91</Capability>
+  <Capability Min="182" Max="183">Pattern 92</Capability>
+  <Capability Min="184" Max="185">Pattern 93</Capability>
+  <Capability Min="186" Max="187">Pattern 94</Capability>
+  <Capability Min="188" Max="189">Pattern 95</Capability>
+  <Capability Min="190" Max="191">Pattern 96</Capability>
+  <Capability Min="192" Max="193">Pattern 97</Capability>
+  <Capability Min="194" Max="195">Pattern 98</Capability>
+  <Capability Min="196" Max="197">Pattern 99</Capability>
+  <Capability Min="198" Max="199">Pattern 100</Capability>
+  <Capability Min="200" Max="201">Pattern 101</Capability>
+  <Capability Min="202" Max="203">Pattern 102</Capability>
+  <Capability Min="204" Max="205">Pattern 103</Capability>
+  <Capability Min="206" Max="207">Pattern 104</Capability>
+  <Capability Min="208" Max="209">Pattern 105</Capability>
+  <Capability Min="210" Max="211">Pattern 106</Capability>
+  <Capability Min="212" Max="213">Pattern 107</Capability>
+  <Capability Min="214" Max="215">Pattern 108</Capability>
+  <Capability Min="216" Max="217">Pattern 109</Capability>
+  <Capability Min="218" Max="219">Pattern 110</Capability>
+  <Capability Min="220" Max="221">Pattern 111</Capability>
+  <Capability Min="222" Max="223">Pattern 112</Capability>
+  <Capability Min="224" Max="225">Pattern 113</Capability>
+  <Capability Min="226" Max="227">Pattern 114</Capability>
+  <Capability Min="228" Max="229">Pattern 115</Capability>
+  <Capability Min="230" Max="231">Pattern 116</Capability>
+  <Capability Min="232" Max="233">Pattern 117</Capability>
+  <Capability Min="234" Max="235">Pattern 118</Capability>
+  <Capability Min="236" Max="237">Pattern 119</Capability>
+  <Capability Min="238" Max="239">Pattern 120</Capability>
+  <Capability Min="240" Max="241">Pattern 121</Capability>
+  <Capability Min="242" Max="243">Pattern 122</Capability>
+  <Capability Min="244" Max="245">Pattern 123</Capability>
+  <Capability Min="246" Max="247">Pattern 124</Capability>
+  <Capability Min="248" Max="249">Pattern 125</Capability>
+  <Capability Min="250" Max="251">Pattern 126</Capability>
+  <Capability Min="252" Max="253">Pattern 127</Capability>
+  <Capability Min="254" Max="255">Pattern 128</Capability>
+ </Channel>
+ <Channel Name="Rotation">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="127" Preset="RotationIndexed">Rotation 0…360°</Capability>
+  <Capability Min="128" Max="159" Preset="SlowToFast">Bidirectional rotation slow…fast</Capability>
+  <Capability Min="160" Max="191" Preset="SlowToFast">Bidirectional rotation pos. 2 slow…fast</Capability>
+  <Capability Min="192" Max="223" Preset="RotationClockwiseSlowToFast">Rotation CW slow…fast</Capability>
+  <Capability Min="224" Max="255" Preset="RotationCounterClockwiseSlowToFast">Rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="X Axis Rolling">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="127" Preset="RotationIndexed">Rotation 0…360°</Capability>
+  <Capability Min="128" Max="159" Preset="SlowToFast">Bidirectional rolling slow…fast</Capability>
+  <Capability Min="160" Max="191" Preset="SlowToFast">Bidirectional rolling reverse slow…fast</Capability>
+  <Capability Min="192" Max="223" Preset="RotationClockwiseSlowToFast">Rotation CW slow…fast</Capability>
+  <Capability Min="224" Max="255" Preset="RotationCounterClockwiseSlowToFast">Rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Y Axis Rolling">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="127" Preset="RotationIndexed">Rotation 0…360°</Capability>
+  <Capability Min="128" Max="159" Preset="SlowToFast">Bidirectional rolling slow…fast</Capability>
+  <Capability Min="160" Max="191" Preset="SlowToFast">Bidirectional rolling reverse slow…fast</Capability>
+  <Capability Min="192" Max="223" Preset="RotationClockwiseSlowToFast">Rotation CW slow…fast</Capability>
+  <Capability Min="224" Max="255" Preset="RotationCounterClockwiseSlowToFast">Rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="X Axis Moving">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="127">Beam position left…right</Capability>
+  <Capability Min="128" Max="159" Preset="SlowToFast">Auto moving forward slow…fast</Capability>
+  <Capability Min="160" Max="191" Preset="SlowToFast">Auto moving backward slow…fast</Capability>
+  <Capability Min="192" Max="223" Preset="SlowToFast">Auto moving backward 2 slow…fast</Capability>
+  <Capability Min="224" Max="255" Preset="SlowToFast">Auto bidirectional moving slow…fast</Capability>
+ </Channel>
+ <Channel Name="Y Axis Moving">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="127">Beam position top…bottom</Capability>
+  <Capability Min="128" Max="159" Preset="SlowToFast">Auto moving downward slow…fast</Capability>
+  <Capability Min="160" Max="191" Preset="SlowToFast">Auto moving upward slow…fast</Capability>
+  <Capability Min="192" Max="223" Preset="SlowToFast">Auto moving downward 2 slow…fast</Capability>
+  <Capability Min="224" Max="255" Preset="SlowToFast">Auto bidirectional moving slow…fast</Capability>
+ </Channel>
+ <Channel Name="Zoom">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="127" Preset="BigToSmall">Zoom wide…narrow</Capability>
+  <Capability Min="128" Max="191" Preset="SlowToFast">Decreasing auto zooming slow…fast</Capability>
+  <Capability Min="192" Max="255" Preset="SlowToFast">Increasing auto zooming slow…fast</Capability>
+ </Channel>
+ <Channel Name="Drawing">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="127" Preset="SlowToFast">Auto drawing slow…fast</Capability>
+  <Capability Min="128" Max="255" Preset="SlowToFast">Auto drawing + de-drawing slow…fast</Capability>
+ </Channel>
+ <Channel Name="Scanning Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="127" Preset="FastToSlow">Speed fast…slow</Capability>
+  <Capability Min="128" Max="255" Preset="FastToSlow">Speed fast…slow (With gaps)</Capability>
+ </Channel>
+ <Mode Name="4-channel">
+  <Channel Number="0">Program</Channel>
+  <Channel Number="1">Color Presets</Channel>
+  <Channel Number="2">Pattern Select</Channel>
+  <Channel Number="3">Zoom</Channel>
+ </Mode>
+ <Mode Name="11-channel">
+  <Channel Number="0">Program</Channel>
+  <Channel Number="1">Color Presets</Channel>
+  <Channel Number="2">Pattern Select</Channel>
+  <Channel Number="3">Rotation</Channel>
+  <Channel Number="4">X Axis Rolling</Channel>
+  <Channel Number="5">Y Axis Rolling</Channel>
+  <Channel Number="6">X Axis Moving</Channel>
+  <Channel Number="7">Y Axis Moving</Channel>
+  <Channel Number="8">Zoom</Channel>
+  <Channel Number="9">Drawing</Channel>
+  <Channel Number="10">Scanning Speed</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="110 mW red laser (637 nm), 120 mW green DPSS laser (532 nm), 400 mW blue laser (447 nm)" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="5.8" Width="188" Height="201" Depth="210"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="100"/>
+ </Physical>
+</FixtureDefinition>

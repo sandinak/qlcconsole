@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/chauvet-dj/slimpar-pro-h-usb</Name>
+  <Version>1.3.2</Version>
+  <Author>Felix Edelmann</Author>
+ </Creator>
+ <Manufacturer>Chauvet DJ</Manufacturer>
+ <Model>SlimPAR Pro H USB</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="UV" Preset="IntensityUV"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="255" Preset="StrobeFreqRange" Res1="0" Res2="31">Strobe 0…31Hz</Capability>
+ </Channel>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="255">Color Macros</Capability>
+ </Channel>
+ <Channel Name="Mode">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="31">No function</Capability>
+  <Capability Min="32" Max="63">Ramp up strobe</Capability>
+  <Capability Min="64" Max="95">Ramp down strobe</Capability>
+  <Capability Min="96" Max="127">Pulse strobe</Capability>
+  <Capability Min="128" Max="159" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade</Capability>
+  <Capability Min="160" Max="191">Color jump (6 colors)</Capability>
+  <Capability Min="192" Max="223">Color jump (32 colors)</Capability>
+  <Capability Min="224" Max="249" Preset="Alias">
+   Sound control (6 colors)
+   <Alias Mode="12-channel" Channel="Program Speed" With="Sound Sensitivity"/>
+  </Capability>
+  <Capability Min="250" Max="255" Preset="Alias">
+   Sound control (32 colors)
+   <Alias Mode="12-channel" Channel="Program Speed" With="Sound Sensitivity"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Program Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Channel Name="Dimmer Speed">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="51">Default dimmer speed</Capability>
+  <Capability Min="52" Max="101">Dimmer speed off</Capability>
+  <Capability Min="102" Max="152">Dimmer speed fast</Capability>
+  <Capability Min="153" Max="203">Dimmer speed 50%</Capability>
+  <Capability Min="204" Max="255">Dimmer speed slow</Capability>
+ </Channel>
+ <Mode Name="6-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">Amber</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">UV</Channel>
+ </Mode>
+ <Mode Name="7-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">Amber</Channel>
+  <Channel Number="5">White</Channel>
+  <Channel Number="6">UV</Channel>
+ </Mode>
+ <Mode Name="12-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">Amber</Channel>
+  <Channel Number="5">White</Channel>
+  <Channel Number="6">UV</Channel>
+  <Channel Number="7">Strobe</Channel>
+  <Channel Number="8">Color Macros</Channel>
+  <Channel Number="9">Mode</Channel>
+  <Channel Number="10">Program Speed</Channel>
+  <Channel Number="11">Dimmer Speed</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="1827" ColourTemperature="0"/>
+  <Dimensions Weight="3.3" Width="235" Height="290" Depth="98"/>
+  <Lens Name="Other" DegreesMin="24" DegreesMax="24"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="98"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/hong-yi/hy-g60</Name>
+  <Version>1.3.2</Version>
+  <Author>DJMaxone.de</Author>
+ </Creator>
+ <Manufacturer>Hong Yi</Manufacturer>
+ <Model>HY-G60</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Pan" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Color Wheel">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="10" Preset="ColorMacro" Res1="#ffffff">Open</Capability>
+  <Capability Min="11" Max="21" Preset="ColorDoubleMacro" Res1="#ffffff" Res2="#ff0000">Split Open / Red</Capability>
+  <Capability Min="22" Max="32" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="33" Max="43" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ffaa00">Split Red / Orange</Capability>
+  <Capability Min="44" Max="54" Preset="ColorMacro" Res1="#ffaa00">Orange</Capability>
+  <Capability Min="55" Max="65" Preset="ColorDoubleMacro" Res1="#ffaa00" Res2="#ffff00">Split Orange / Yellow</Capability>
+  <Capability Min="66" Max="76" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="77" Max="87" Preset="ColorDoubleMacro" Res1="#ffff00" Res2="#19ff00">Split Yellow / Green</Capability>
+  <Capability Min="88" Max="98" Preset="ColorMacro" Res1="#19ff00">Green</Capability>
+  <Capability Min="99" Max="109" Preset="ColorDoubleMacro" Res1="#19ff00" Res2="#0000ff">Split Green / Blue</Capability>
+  <Capability Min="110" Max="120" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="121" Max="131" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#ff01fb">Split Blue / Purple</Capability>
+  <Capability Min="132" Max="142" Preset="ColorMacro" Res1="#ff01fb">Purple</Capability>
+  <Capability Min="143" Max="153" Preset="ColorDoubleMacro" Res1="#ff01fb" Res2="#00fbff">Split Purple / Cyan</Capability>
+  <Capability Min="154" Max="159" Preset="ColorMacro" Res1="#00fbff">Cyan</Capability>
+  <Capability Min="160" Max="207" Preset="RotationClockwiseSlowToFast">Color Wheel rotation CW slow…fast</Capability>
+  <Capability Min="208" Max="255" Preset="RotationCounterClockwiseSlowToFast">Color Wheel rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Gobo Wheel">
+  <Group Byte="0">Gobo</Group>
+  <Capability Min="0" Max="9" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="10" Max="19" Preset="GoboMacro">Gobo 1</Capability>
+  <Capability Min="20" Max="29" Preset="GoboMacro">Gobo 2</Capability>
+  <Capability Min="30" Max="39" Preset="GoboMacro">Gobo 3</Capability>
+  <Capability Min="40" Max="49" Preset="GoboMacro">Gobo 4</Capability>
+  <Capability Min="50" Max="59" Preset="GoboMacro">Gobo 5</Capability>
+  <Capability Min="60" Max="69" Preset="GoboMacro">Gobo 6</Capability>
+  <Capability Min="70" Max="79" Preset="GoboMacro">Gobo 7</Capability>
+  <Capability Min="80" Max="89" Preset="GoboShakeMacro">Gobo 7 shake</Capability>
+  <Capability Min="90" Max="99" Preset="GoboShakeMacro">Gobo 6 shake</Capability>
+  <Capability Min="100" Max="109" Preset="GoboShakeMacro">Gobo 5 shake</Capability>
+  <Capability Min="110" Max="119" Preset="GoboShakeMacro">Gobo 4 shake</Capability>
+  <Capability Min="120" Max="129" Preset="GoboShakeMacro">Gobo 3 shake</Capability>
+  <Capability Min="130" Max="139" Preset="GoboShakeMacro">Gobo 2 shake</Capability>
+  <Capability Min="140" Max="149" Preset="GoboShakeMacro">Gobo 1 shake</Capability>
+  <Capability Min="150" Max="202" Preset="RotationClockwiseSlowToFast">Gobo Wheel rotation CW slow…fast</Capability>
+  <Capability Min="203" Max="255" Preset="RotationCounterClockwiseSlowToFast">Gobo Wheel rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Shutter / Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Pan/Tilt Speed" Preset="SpeedPanTiltSlowFast"/>
+ <Channel Name="Internal Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="50">No function</Capability>
+  <Capability Min="51" Max="151">Fast Moving</Capability>
+  <Capability Min="152" Max="255">Sound Control</Capability>
+ </Channel>
+ <Channel Name="Reset">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="254">No function</Capability>
+  <Capability Min="255" Max="255" Preset="ResetAll">Reset</Capability>
+ </Channel>
+ <Mode Name="11-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Color Wheel</Channel>
+  <Channel Number="5">Gobo Wheel</Channel>
+  <Channel Number="6">Shutter / Strobe</Channel>
+  <Channel Number="7">Dimmer</Channel>
+  <Channel Number="8">Pan/Tilt Speed</Channel>
+  <Channel Number="9">Internal Programs</Channel>
+  <Channel Number="10">Reset</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="60W white LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="4.5" Width="170" Height="190" Depth="150"/>
+  <Lens Name="Other" DegreesMin="12" DegreesMax="12"/>
+  <Focus Type="Head" PanMax="540" TiltMax="180"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="100"/>
+ </Physical>
+</FixtureDefinition>

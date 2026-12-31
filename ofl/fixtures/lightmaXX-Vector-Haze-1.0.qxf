@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/lightmaxx/vector-haze-1-0</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>lightmaXX</Manufacturer>
+ <Model>Vector Haze 1.0</Model>
+ <Type>Hazer</Type>
+ <Channel Name="Fan Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Haze Output">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Haze weak…strong</Capability>
+ </Channel>
+ <Mode Name="2-channel">
+  <Channel Number="0">Fan Speed</Channel>
+  <Channel Number="1">Haze Output</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="16.7" Width="495" Height="235" Depth="405"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin and 5-pin" PowerConsumption="1100"/>
+ </Physical>
+</FixtureDefinition>

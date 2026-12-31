@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/contest/irledflat-5x12SIXb</Name>
+  <Version>1.3.2</Version>
+  <Author>Pascal Denis, Felix Edelmann, JonahKr</Author>
+ </Creator>
+ <Manufacturer>Contest</Manufacturer>
+ <Model>IrLEDFLAT 5x12SIXb</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="UV" Preset="IntensityUV"/>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe" Preset="ShutterStrobeSlowFast"/>
+ <Channel Name="Dimmer / Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="189">Intensity off…bright</Capability>
+  <Capability Min="190" Max="250" Preset="StrobeFreqRange" Res1="0" Res2="50">Strobe 0…50Hz</Capability>
+  <Capability Min="251" Max="255">Intensity bright</Capability>
+ </Channel>
+ <Channel Name="Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="10" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="11" Max="15" Preset="ColorMacro" Res1="#ffaa00">Orange</Capability>
+  <Capability Min="16" Max="20" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="21" Max="25" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="26" Max="30" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="31" Max="35" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="36" Max="40" Preset="ColorMacro" Res1="#faadf0">Pink</Capability>
+  <Capability Min="41" Max="45" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="46" Max="50" Preset="ColorMacro" Res1="#ffffff">White (cold)</Capability>
+  <Capability Min="51" Max="55" Preset="ColorMacro" Res1="#ffffff">White (warm)</Capability>
+  <Capability Min="56" Max="60" Preset="ColorMacro" Res1="#ffffff">Full White</Capability>
+  <Capability Min="61" Max="65" Preset="ColorMacro" Res1="#ffc8d2">Light Pink</Capability>
+  <Capability Min="66" Max="70" Preset="ColorMacro" Res1="#fdd5b1">Light Apricot</Capability>
+  <Capability Min="71" Max="75" Preset="ColorMacro" Res1="#e1b150">Light Ocre</Capability>
+  <Capability Min="76" Max="80" Preset="ColorMacro" Res1="#134d24">Green Pearl</Capability>
+  <Capability Min="81" Max="85" Preset="ColorMacro" Res1="#dee2d9">Grey Pearl</Capability>
+  <Capability Min="86" Max="90" Preset="ColorMacro" Res1="#009b7d">Green Veronese</Capability>
+  <Capability Min="91" Max="95" Preset="ColorMacro" Res1="#03787c">Blue Lagon</Capability>
+  <Capability Min="96" Max="100" Preset="ColorMacro" Res1="#46b4f0">Sky Blue</Capability>
+  <Capability Min="101" Max="105" Preset="ColorMacro" Res1="#00e1eb">Light Blue</Capability>
+  <Capability Min="106" Max="110" Preset="ColorMacro" Res1="#2a52be">Cerulean Blue</Capability>
+  <Capability Min="111" Max="115">Fluo</Capability>
+  <Capability Min="116" Max="120">Candy</Capability>
+  <Capability Min="121" Max="125" Preset="ColorMacro" Res1="#ffbf00">Amber</Capability>
+  <Capability Min="126" Max="130" Preset="ColorMacro" Res1="#fad6a5">Sunset</Capability>
+  <Capability Min="131" Max="135" Preset="ColorMacro" Res1="#3e0694">Ultra violet</Capability>
+  <Capability Min="136" Max="140">Ultra Green</Capability>
+  <Capability Min="141" Max="145">Ultra blue</Capability>
+  <Capability Min="146" Max="150">Ultra Pink</Capability>
+  <Capability Min="151" Max="155">Ultra Light</Capability>
+  <Capability Min="156" Max="160" Preset="Alias">
+   Macro 1
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="161" Max="165" Preset="Alias">
+   Macro 2
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="166" Max="170" Preset="Alias">
+   Macro 3
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="171" Max="175" Preset="Alias">
+   Macro 4
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="176" Max="180" Preset="Alias">
+   Macro 5
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="181" Max="185" Preset="Alias">
+   Macro 6
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="186" Max="190" Preset="Alias">
+   Macro 7
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="191" Max="195" Preset="Alias">
+   Macro 8
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="196" Max="200" Preset="Alias">
+   Macro 9
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="201" Max="205" Preset="Alias">
+   Macro 10
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="206" Max="210" Preset="Alias">
+   Macro 11
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="211" Max="215" Preset="Alias">
+   Macro 12
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="216" Max="220" Preset="Alias">
+   Macro 13
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="221" Max="225" Preset="Alias">
+   Macro 14
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Macro Speed"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Macro Speed"/>
+  </Capability>
+  <Capability Min="226" Max="233" Preset="Alias">
+   Macro 1 music-sensitive
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Mic Sensitivity"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Mic Sensitivity"/>
+  </Capability>
+  <Capability Min="234" Max="241" Preset="Alias">
+   Macro 7 music-sensitive
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Mic Sensitivity"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Mic Sensitivity"/>
+  </Capability>
+  <Capability Min="242" Max="249" Preset="Alias">
+   Macro 11 music-sensitive
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Mic Sensitivity"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Mic Sensitivity"/>
+  </Capability>
+  <Capability Min="250" Max="255" Preset="Alias">
+   Macro 14 music-sensitive
+   <Alias Mode="Macros / Dimmer" Channel="Dimmer" With="Mic Sensitivity"/>
+   <Alias Mode="RGBWAUV / Dimmer / Strobe / Macros" Channel="Dimmer" With="Mic Sensitivity"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Macro Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Mic Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Mode Name="Macros / Dimmer">
+  <Channel Number="0">Macros</Channel>
+  <Channel Number="1">Dimmer</Channel>
+ </Mode>
+ <Mode Name="RGBD">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">Dimmer / Strobe</Channel>
+ </Mode>
+ <Mode Name="RGBDW">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">Dimmer / Strobe</Channel>
+  <Channel Number="4">White</Channel>
+ </Mode>
+ <Mode Name="RGBWAUV">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+  <Channel Number="4">Amber</Channel>
+  <Channel Number="5">UV</Channel>
+ </Mode>
+ <Mode Name="RGBWAUV / Dimmer and Strobe">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+  <Channel Number="4">Amber</Channel>
+  <Channel Number="5">UV</Channel>
+  <Channel Number="6">Dimmer / Strobe</Channel>
+ </Mode>
+ <Mode Name="RGBWAUV / Dimmer / Strobe">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+  <Channel Number="4">Amber</Channel>
+  <Channel Number="5">UV</Channel>
+  <Channel Number="6">Dimmer</Channel>
+  <Channel Number="7">Strobe</Channel>
+ </Mode>
+ <Mode Name="RGBWAUV / Dimmer / Strobe / Macros">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+  <Channel Number="4">Amber</Channel>
+  <Channel Number="5">UV</Channel>
+  <Channel Number="6">Dimmer</Channel>
+  <Channel Number="7">Strobe</Channel>
+  <Channel Number="8">Macros</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="5x 12W RGBAWUV LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="2.8" Width="240" Height="265" Depth="110"/>
+  <Lens Name="Other" DegreesMin="40" DegreesMax="40"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="80"/>
+ </Physical>
+</FixtureDefinition>

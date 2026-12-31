@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/etc/source-four-led-series-2-tungsten-hd</Name>
+  <Version>1.3.2</Version>
+  <Author>Dyami Caliri</Author>
+ </Creator>
+ <Manufacturer>ETC</Manufacturer>
+ <Model>Source Four LED Series 2 Tungsten HD</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Red Orange" Preset="IntensityRed"/>
+ <Channel Name="Mint" Preset="IntensityLime"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Indigo" Preset="IntensityIndigo"/>
+ <Channel Name="Intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="1" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Fan Control">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0">Fan auto</Capability>
+  <Capability Min="1" Max="255" Preset="RotationClockwiseSlowToFast">Rotation CW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Hue">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Generic</Capability>
+ </Channel>
+ <Channel Name="Hue fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Hue</Capability>
+ </Channel>
+ <Channel Name="Saturation">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Generic</Capability>
+ </Channel>
+ <Channel Name="Color Point">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="1">Color temperature 3200K</Capability>
+  <Capability Min="2" Max="253">Color temperature 2725…6450K</Capability>
+  <Capability Min="254" Max="255">Color temperature 5600K</Capability>
+ </Channel>
+ <Channel Name="Red Emulated" Preset="IntensityRed"/>
+ <Channel Name="Green Emulated" Preset="IntensityGreen"/>
+ <Channel Name="Blue Emulated" Preset="IntensityBlue"/>
+ <Channel Name="Tint">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="1">Neutral white</Capability>
+  <Capability Min="2" Max="127">Full plus-green to neutral white</Capability>
+  <Capability Min="128" Max="128">Neutral white</Capability>
+  <Capability Min="129" Max="255">Neutral white to full magenta</Capability>
+ </Channel>
+ <Channel Name="Plus 7 Control">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="127">Individual color adjust disabled</Capability>
+  <Capability Min="128" Max="255">Individual color adjust enabled</Capability>
+ </Channel>
+ <Channel Name="No Function" Preset="NoFunction"/>
+ <Channel Name="No Function 2" Preset="NoFunction"/>
+ <Channel Name="No Function 3" Preset="NoFunction"/>
+ <Channel Name="No Function 4" Preset="NoFunction"/>
+ <Channel Name="No Function 5" Preset="NoFunction"/>
+ <Mode Name="Studio">
+  <Channel Number="0">Intensity</Channel>
+  <Channel Number="1">Color Point</Channel>
+  <Channel Number="2">Tint</Channel>
+  <Channel Number="3">No Function</Channel>
+  <Channel Number="4">Strobe</Channel>
+  <Channel Number="5">Fan Control</Channel>
+ </Mode>
+ <Mode Name="Direct">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Red Orange</Channel>
+  <Channel Number="2">Mint</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">Indigo</Channel>
+  <Channel Number="5">Intensity</Channel>
+  <Channel Number="6">Strobe</Channel>
+  <Channel Number="7">Fan Control</Channel>
+ </Mode>
+ <Mode Name="HSI">
+  <Channel Number="0">Hue</Channel>
+  <Channel Number="1">Hue fine</Channel>
+  <Channel Number="2">Saturation</Channel>
+  <Channel Number="3">Intensity</Channel>
+  <Channel Number="4">Strobe</Channel>
+  <Channel Number="5">Fan Control</Channel>
+ </Mode>
+ <Mode Name="HSIC">
+  <Channel Number="0">Hue</Channel>
+  <Channel Number="1">Hue fine</Channel>
+  <Channel Number="2">Saturation</Channel>
+  <Channel Number="3">Intensity</Channel>
+  <Channel Number="4">Strobe</Channel>
+  <Channel Number="5">Fan Control</Channel>
+  <Channel Number="6">Color Point</Channel>
+ </Mode>
+ <Mode Name="RGB">
+  <Channel Number="0">Red Emulated</Channel>
+  <Channel Number="1">Green Emulated</Channel>
+  <Channel Number="2">Blue Emulated</Channel>
+  <Channel Number="3">No Function</Channel>
+  <Channel Number="4">Strobe</Channel>
+  <Channel Number="5">Fan Control</Channel>
+ </Mode>
+ <Mode Name="HSI Plus 7">
+  <Channel Number="0">Hue</Channel>
+  <Channel Number="1">Hue fine</Channel>
+  <Channel Number="2">Saturation</Channel>
+  <Channel Number="3">Intensity</Channel>
+  <Channel Number="4">Strobe</Channel>
+  <Channel Number="5">Fan Control</Channel>
+  <Channel Number="6">No Function</Channel>
+  <Channel Number="7">Plus 7 Control</Channel>
+  <Channel Number="8">Red</Channel>
+  <Channel Number="9">Red Orange</Channel>
+  <Channel Number="10">Mint</Channel>
+  <Channel Number="11">Blue</Channel>
+  <Channel Number="12">Indigo</Channel>
+  <Channel Number="13">No Function 2</Channel>
+  <Channel Number="14">No Function 3</Channel>
+ </Mode>
+ <Mode Name="HSIC Plus 7">
+  <Channel Number="0">Hue</Channel>
+  <Channel Number="1">Hue fine</Channel>
+  <Channel Number="2">Saturation</Channel>
+  <Channel Number="3">Intensity</Channel>
+  <Channel Number="4">Strobe</Channel>
+  <Channel Number="5">Fan Control</Channel>
+  <Channel Number="6">Color Point</Channel>
+  <Channel Number="7">No Function</Channel>
+  <Channel Number="8">Plus 7 Control</Channel>
+  <Channel Number="9">Red</Channel>
+  <Channel Number="10">Red Orange</Channel>
+  <Channel Number="11">Mint</Channel>
+  <Channel Number="12">Blue</Channel>
+  <Channel Number="13">Indigo</Channel>
+  <Channel Number="14">No Function 2</Channel>
+  <Channel Number="15">No Function 3</Channel>
+ </Mode>
+ <Mode Name="RGB Plus 7">
+  <Channel Number="0">Red Emulated</Channel>
+  <Channel Number="1">Green Emulated</Channel>
+  <Channel Number="2">Blue Emulated</Channel>
+  <Channel Number="3">No Function</Channel>
+  <Channel Number="4">Strobe</Channel>
+  <Channel Number="5">Fan Control</Channel>
+  <Channel Number="6">No Function 2</Channel>
+  <Channel Number="7">Plus 7 Control</Channel>
+  <Channel Number="8">Red</Channel>
+  <Channel Number="9">No Function 3</Channel>
+  <Channel Number="10">Mint</Channel>
+  <Channel Number="11">Blue</Channel>
+  <Channel Number="12">Indigo</Channel>
+  <Channel Number="13">No Function 4</Channel>
+  <Channel Number="14">No Function 5</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="60× 5-color Lumileds LUXEON® Rebel LED" Lumens="11512" ColourTemperature="0"/>
+  <Dimensions Weight="8.3" Width="338" Height="615" Depth="631"/>
+  <Lens Name="Other" DegreesMin="5" DegreesMax="90"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="208"/>
+ </Physical>
+</FixtureDefinition>

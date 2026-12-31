@@ -1,0 +1,551 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/kino-flo/celeb-250-led-dmx</Name>
+  <Version>1.3.2</Version>
+  <Author>Dyami Caliri</Author>
+ </Creator>
+ <Manufacturer>Kino Flo</Manufacturer>
+ <Model>Celeb 250 LED DMX</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="Tungsten" Preset="IntensityDimmer"/>
+ <Channel Name="Tungsten fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Daylight" Preset="IntensityDimmer"/>
+ <Channel Name="Daylight fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Color Temperature" Preset="ColorCTCMixer"/>
+ <Channel Name="Color Temperature fine">
+  <Group Byte="1">Beam</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Color Temperature</Capability>
+ </Channel>
+ <Channel Name="Color Temperature 2" Preset="ColorCTCMixer"/>
+ <Channel Name="Color Temperature 2 fine">
+  <Group Byte="1">Beam</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Color Temperature 2</Capability>
+ </Channel>
+ <Channel Name="Gel">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="3">No function</Capability>
+  <Capability Min="4" Max="5" Preset="ColorMacro" Res1="#fc8004">KF Candle Flame</Capability>
+  <Capability Min="6" Max="7" Preset="ColorMacro" Res1="#ffffcc">KF Flo Warm White</Capability>
+  <Capability Min="8" Max="9" Preset="ColorMacro" Res1="#ccffff">KF Flo Cool White</Capability>
+  <Capability Min="10" Max="11" Preset="ColorMacro" Res1="#ff9933">KF LP Sodium Vpr</Capability>
+  <Capability Min="12" Max="13" Preset="ColorMacro" Res1="#ccccff">KF Mercury Vpr</Capability>
+  <Capability Min="14" Max="15" Preset="ColorMacro" Res1="#9bc2e6">KF 20K Blue Sky</Capability>
+  <Capability Min="16" Max="17" Preset="ColorMacro" Res1="#92d050">KF Green Screen</Capability>
+  <Capability Min="18" Max="19" Preset="ColorMacro" Res1="#0070c0">KF Blue Screen</Capability>
+  <Capability Min="20" Max="21" Preset="ColorMacro" Res1="#ff99cc">Smokey Pink</Capability>
+  <Capability Min="22" Max="23" Preset="ColorMacro" Res1="#cc00ff">Dark Magenta</Capability>
+  <Capability Min="24" Max="25" Preset="ColorMacro" Res1="#ff33cc">Bright Rose</Capability>
+  <Capability Min="26" Max="27" Preset="ColorMacro" Res1="#ff66cc">Pale Salmon</Capability>
+  <Capability Min="28" Max="29" Preset="ColorMacro" Res1="#ff6699">Light Rose</Capability>
+  <Capability Min="30" Max="31" Preset="ColorMacro" Res1="#ff9999">Light Salmon</Capability>
+  <Capability Min="32" Max="33" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="34" Max="35" Preset="ColorMacro" Res1="#ff66cc">Pink</Capability>
+  <Capability Min="36" Max="37" Preset="ColorMacro" Res1="#ff7c80">Rosy Amber</Capability>
+  <Capability Min="38" Max="39" Preset="ColorMacro" Res1="#ff5050">Pale Red</Capability>
+  <Capability Min="40" Max="41" Preset="ColorMacro" Res1="#ff3300">Scarlet</Capability>
+  <Capability Min="42" Max="43" Preset="ColorMacro" Res1="#ff9933">Loving Amber</Capability>
+  <Capability Min="44" Max="45" Preset="ColorMacro" Res1="#ff7c80">Pale Rose</Capability>
+  <Capability Min="46" Max="47" Preset="ColorMacro" Res1="#ff5050">Medium Red</Capability>
+  <Capability Min="48" Max="49" Preset="ColorMacro" Res1="#ffcc00">Gold Tint</Capability>
+  <Capability Min="50" Max="51" Preset="ColorMacro" Res1="#ffcc99">M Bastard Amber</Capability>
+  <Capability Min="52" Max="53" Preset="ColorMacro" Res1="#ff3300">Bright Red</Capability>
+  <Capability Min="54" Max="55" Preset="ColorMacro" Res1="#ff6600">Flame Red</Capability>
+  <Capability Min="56" Max="57" Preset="ColorMacro" Res1="#ff0000">Primary Red</Capability>
+  <Capability Min="58" Max="59" Preset="ColorMacro" Res1="#ff5050">Light Red</Capability>
+  <Capability Min="60" Max="61" Preset="ColorMacro" Res1="#f96435">Dark Salmon</Capability>
+  <Capability Min="62" Max="63" Preset="ColorMacro" Res1="#f95427">Fire</Capability>
+  <Capability Min="64" Max="65" Preset="ColorMacro" Res1="#ee6612">Sunset Red</Capability>
+  <Capability Min="66" Max="67" Preset="ColorMacro" Res1="#f0b31c">Pale Gold</Capability>
+  <Capability Min="68" Max="69" Preset="ColorMacro" Res1="#f68276">English Rose</Capability>
+  <Capability Min="70" Max="71" Preset="ColorMacro" Res1="#f3a25f">Bastard Amber</Capability>
+  <Capability Min="72" Max="73" Preset="ColorMacro" Res1="#f4ae74">Surprise Peach</Capability>
+  <Capability Min="74" Max="75" Preset="ColorMacro" Res1="#f8a714">Deep Gld Amber</Capability>
+  <Capability Min="76" Max="77" Preset="ColorMacro" Res1="#f3c003">Dark Amber</Capability>
+  <Capability Min="78" Max="79" Preset="ColorMacro" Res1="#f98545">Apricot</Capability>
+  <Capability Min="80" Max="81" Preset="ColorMacro" Res1="#f98545">Gold Amber</Capability>
+  <Capability Min="82" Max="83" Preset="ColorMacro" Res1="#fecaba">Cosmetic Peach</Capability>
+  <Capability Min="84" Max="85" Preset="ColorMacro" Res1="#ef7903">Deep Orange</Capability>
+  <Capability Min="86" Max="87" Preset="ColorMacro" Res1="#bb6209">Chocolate</Capability>
+  <Capability Min="88" Max="89" Preset="ColorMacro" Res1="#e55809">Orange</Capability>
+  <Capability Min="90" Max="91" Preset="ColorMacro" Res1="#f0fed2">White Flame</Capability>
+  <Capability Min="92" Max="93" Preset="ColorMacro" Res1="#f9cf59">Medium Amber</Capability>
+  <Capability Min="94" Max="95" Preset="ColorMacro" Res1="#f7d36d">Pale Amber Gold</Capability>
+  <Capability Min="96" Max="97" Preset="ColorMacro" Res1="#fd8c4d">Chrome Orange</Capability>
+  <Capability Min="98" Max="99" Preset="ColorMacro" Res1="#fafcaa">Straw Tint</Capability>
+  <Capability Min="100" Max="101" Preset="ColorMacro" Res1="#fffc79">Straw</Capability>
+  <Capability Min="102" Max="103" Preset="ColorMacro" Res1="#f6f000">Deep Straw</Capability>
+  <Capability Min="104" Max="105" Preset="ColorMacro" Res1="#f3c003">Deep Amber</Capability>
+  <Capability Min="106" Max="107" Preset="ColorMacro" Res1="#fddb5f">Light Amber</Capability>
+  <Capability Min="108" Max="109" Preset="ColorMacro" Res1="#fffb37">Yellow</Capability>
+  <Capability Min="110" Max="111" Preset="ColorMacro" Res1="#fdfda1">Medium Yellow</Capability>
+  <Capability Min="112" Max="113" Preset="ColorMacro" Res1="#ffff66">Spring Yellow</Capability>
+  <Capability Min="114" Max="115" Preset="ColorMacro" Res1="#fdfda1">Pale Yellow</Capability>
+  <Capability Min="116" Max="117" Preset="ColorMacro" Res1="#8ffc0c">Lime Green</Capability>
+  <Capability Min="118" Max="119" Preset="ColorMacro" Res1="#b9fd67">Pale Green</Capability>
+  <Capability Min="120" Max="121" Preset="ColorMacro" Res1="#92d050">Leaf Green</Capability>
+  <Capability Min="122" Max="123" Preset="ColorMacro" Res1="#00cc66">Fern Green</Capability>
+  <Capability Min="124" Max="125" Preset="ColorMacro" Res1="#00ff00">Primary Green</Capability>
+  <Capability Min="126" Max="127" Preset="ColorMacro" Res1="#05fc10">Moss Green</Capability>
+  <Capability Min="128" Max="129" Preset="ColorMacro" Res1="#91fb03">Dark Y Green</Capability>
+  <Capability Min="130" Max="131" Preset="ColorMacro" Res1="#03df03">Dark Green</Capability>
+  <Capability Min="132" Max="133" Preset="ColorMacro" Res1="#4088fe">Marine Blue</Capability>
+  <Capability Min="134" Max="135" Preset="ColorMacro" Res1="#0099ff">Peacock Blue</Capability>
+  <Capability Min="136" Max="137" Preset="ColorMacro" Res1="#3399ff">Med Blue-Green</Capability>
+  <Capability Min="138" Max="139" Preset="ColorMacro" Res1="#89c4ff">Sp Steel Blue</Capability>
+  <Capability Min="140" Max="141" Preset="ColorMacro" Res1="#4bd1fb">Lagoon Blue</Capability>
+  <Capability Min="142" Max="143" Preset="ColorMacro" Res1="#c1e0ff">Steel Blue</Capability>
+  <Capability Min="144" Max="145" Preset="ColorMacro" Res1="#c1eaff">Lighter Blue</Capability>
+  <Capability Min="146" Max="147" Preset="ColorMacro" Res1="#92d6f8">Summer Blue</Capability>
+  <Capability Min="148" Max="149" Preset="ColorMacro" Res1="#c1e0ff">Light Blue</Capability>
+  <Capability Min="150" Max="151" Preset="ColorMacro" Res1="#3a7bfc">Moonlight Blue</Capability>
+  <Capability Min="152" Max="153" Preset="ColorMacro" Res1="#aec1fc">Pale Blue</Capability>
+  <Capability Min="154" Max="155" Preset="ColorMacro" Res1="#6387f9">Pale Navy Blue</Capability>
+  <Capability Min="156" Max="157" Preset="ColorMacro" Res1="#99ccff">Mist Blue</Capability>
+  <Capability Min="158" Max="159" Preset="ColorMacro" Res1="#0066cc">Bright Blue</Capability>
+  <Capability Min="160" Max="161" Preset="ColorMacro" Res1="#2190ff">True Blue</Capability>
+  <Capability Min="162" Max="163" Preset="ColorMacro" Res1="#2994ff">Dark Steel Blue</Capability>
+  <Capability Min="164" Max="165" Preset="ColorMacro" Res1="#99ccff">Daylight Blue</Capability>
+  <Capability Min="166" Max="167" Preset="ColorMacro" Res1="#006f6c">Slate Blue</Capability>
+  <Capability Min="168" Max="169" Preset="ColorMacro" Res1="#2994ff">Medium Blue</Capability>
+  <Capability Min="170" Max="171" Preset="ColorMacro" Res1="#5badff">Sky Blue</Capability>
+  <Capability Min="172" Max="173" Preset="ColorMacro" Res1="#acaefe">Paler Lavender</Capability>
+  <Capability Min="174" Max="175" Preset="ColorMacro" Res1="#7b7efd">Alice Blue</Capability>
+  <Capability Min="176" Max="177" Preset="ColorMacro" Res1="#8859fd">Special Lavender</Capability>
+  <Capability Min="178" Max="179" Preset="ColorMacro" Res1="#af83fd">Pale Violet</Capability>
+  <Capability Min="180" Max="181" Preset="ColorMacro" Res1="#7c58fe">Just Blue</Capability>
+  <Capability Min="182" Max="183" Preset="ColorMacro" Res1="#9b39fd">Violet</Capability>
+  <Capability Min="184" Max="185" Preset="ColorMacro" Res1="#5c41fd">Dark Blue</Capability>
+  <Capability Min="186" Max="187" Preset="ColorMacro" Res1="#fb6efe">Surprise Pink</Capability>
+  <Capability Min="188" Max="189" Preset="ColorMacro" Res1="#2b08fc">Deeper Blue</Capability>
+  <Capability Min="190" Max="191" Preset="ColorMacro" Res1="#745dfd">Special M Blue</Capability>
+  <Capability Min="192" Max="193" Preset="ColorMacro" Res1="#b694fa">Zenith Blue</Capability>
+  <Capability Min="194" Max="195" Preset="ColorMacro" Res1="#cdb6fc">Light Lavender</Capability>
+  <Capability Min="196" Max="197" Preset="ColorMacro" Res1="#745dfd">Palace Blue</Capability>
+  <Capability Min="198" Max="199" Preset="ColorMacro" Res1="#d77def">Lilac Tint</Capability>
+  <Capability Min="200" Max="201" Preset="ColorMacro" Res1="#5c41fd">Deep Blue</Capability>
+  <Capability Min="202" Max="203" Preset="ColorMacro" Res1="#ba35ef">Lavender Tint</Capability>
+  <Capability Min="204" Max="205" Preset="ColorMacro" Res1="#d37ff5">Pale Lavender</Capability>
+  <Capability Min="206" Max="207" Preset="ColorMacro" Res1="#a011d9">Dark Lavender</Capability>
+  <Capability Min="208" Max="209" Preset="ColorMacro" Res1="#a011d9">Lavender</Capability>
+  <Capability Min="210" Max="211" Preset="ColorMacro" Res1="#780da3">Deep Lavender</Capability>
+  <Capability Min="212" Max="213" Preset="ColorMacro" Res1="#471aee">Congo Blue</Capability>
+  <Capability Min="214" Max="215" Preset="ColorMacro" Res1="#da10d0">Rose Purple</Capability>
+  <Capability Min="216" Max="217" Preset="ColorMacro" Res1="#f0346a">Mauve</Capability>
+  <Capability Min="218" Max="219" Preset="ColorMacro" Res1="#f35b86">Rose Pink</Capability>
+  <Capability Min="220" Max="221" Preset="ColorMacro" Res1="#f46c93">Follies Pink</Capability>
+  <Capability Min="222" Max="223" Preset="ColorMacro" Res1="#f2548c">Bright Pink</Capability>
+  <Capability Min="224" Max="225" Preset="ColorMacro" Res1="#f577a4">Middle Rose</Capability>
+  <Capability Min="226" Max="227" Preset="ColorMacro" Res1="#f8a6c3">Medium Pink</Capability>
+  <Capability Min="228" Max="229" Preset="ColorMacro" Res1="#fcd4e2">Light Pink</Capability>
+  <Capability Min="230" Max="231" Preset="ColorMacro" Res1="#f2548c">Dark Pink</Capability>
+  <Capability Min="232" Max="233" Preset="ColorMacro" Res1="#fdd3d3">Flesh Pink</Capability>
+  <Capability Min="234" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Green-Magenta Point">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="10">Neutral</Capability>
+  <Capability Min="11" Max="20">Full minus green</Capability>
+  <Capability Min="21" Max="119">-99%…-1%</Capability>
+  <Capability Min="120" Max="145">Neutral</Capability>
+  <Capability Min="146" Max="244">1%…99%</Capability>
+  <Capability Min="245" Max="255">Full plus green</Capability>
+ </Channel>
+ <Channel Name="Hue">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0…360°</Capability>
+ </Channel>
+ <Channel Name="Hue fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Hue</Capability>
+ </Channel>
+ <Channel Name="Saturation">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0…100%</Capability>
+ </Channel>
+ <Channel Name="Saturation fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Saturation</Capability>
+ </Channel>
+ <Channel Name="Effect">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="19">Candle</Capability>
+  <Capability Min="20" Max="29">Fire</Capability>
+  <Capability Min="30" Max="39">TV</Capability>
+  <Capability Min="40" Max="49">Police</Capability>
+  <Capability Min="50" Max="59">Lightning</Capability>
+  <Capability Min="60" Max="69">Paparazzi</Capability>
+  <Capability Min="70" Max="79">Pulse</Capability>
+  <Capability Min="80" Max="89">Scroll</Capability>
+  <Capability Min="90" Max="255">Reserved</Capability>
+ </Channel>
+ <Channel Name="FX Param 1">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Generic</Capability>
+ </Channel>
+ <Channel Name="FX Param 2">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Generic</Capability>
+ </Channel>
+ <Channel Name="FX Param 3">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Generic</Capability>
+ </Channel>
+ <Channel Name="FX Param 4">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Generic</Capability>
+ </Channel>
+ <Channel Name="FX Param 5">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Generic</Capability>
+ </Channel>
+ <Channel Name="CIE x">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0…0.85</Capability>
+ </Channel>
+ <Channel Name="CIE x fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for CIE x</Capability>
+ </Channel>
+ <Channel Name="CIE y">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0…0.85</Capability>
+ </Channel>
+ <Channel Name="CIE y fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for CIE y</Capability>
+ </Channel>
+ <Channel Name="CIE x2">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0…0.85</Capability>
+ </Channel>
+ <Channel Name="CIE x2 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for CIE x2</Capability>
+ </Channel>
+ <Channel Name="CIE y2">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0…0.85</Capability>
+ </Channel>
+ <Channel Name="CIE y2 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for CIE y2</Capability>
+ </Channel>
+ <Channel Name="Crossfade">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">CCT … Color Mix</Capability>
+ </Channel>
+ <Channel Name="Crossfade fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Crossfade</Capability>
+ </Channel>
+ <Mode Name="P1 DIMMING &amp; CCT">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+ </Mode>
+ <Mode Name="P2 HSI + CCT, Gel 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Green-Magenta Point</Channel>
+  <Channel Number="3">Gel</Channel>
+  <Channel Number="4">Hue</Channel>
+  <Channel Number="5">Saturation</Channel>
+ </Mode>
+ <Mode Name="P3 CCT, RGB 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Green-Magenta Point</Channel>
+  <Channel Number="3">Red</Channel>
+  <Channel Number="4">Green</Channel>
+  <Channel Number="5">Blue</Channel>
+ </Mode>
+ <Mode Name="P4 FX 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Effect</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">FX Param 1</Channel>
+  <Channel Number="4">FX Param 2</Channel>
+  <Channel Number="5">FX Param 3</Channel>
+  <Channel Number="6">FX Param 4</Channel>
+  <Channel Number="7">FX Param 5</Channel>
+ </Mode>
+ <Mode Name="P5 CIE xy 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">CIE x</Channel>
+  <Channel Number="2">CIE y</Channel>
+ </Mode>
+ <Mode Name="P6 CCT 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Green-Magenta Point</Channel>
+ </Mode>
+ <Mode Name="P7 HSI &amp; CCT, Gel 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Green-Magenta Point</Channel>
+  <Channel Number="4">Gel</Channel>
+  <Channel Number="5">Hue</Channel>
+  <Channel Number="6">Saturation</Channel>
+ </Mode>
+ <Mode Name="P8 CCT, RGB 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Green-Magenta Point</Channel>
+  <Channel Number="4">Red</Channel>
+  <Channel Number="5">Green</Channel>
+  <Channel Number="6">Blue</Channel>
+ </Mode>
+ <Mode Name="P9 FX 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Effect</Channel>
+  <Channel Number="3">Color Temperature</Channel>
+  <Channel Number="4">FX Param 1</Channel>
+  <Channel Number="5">FX Param 2</Channel>
+  <Channel Number="6">FX Param 3</Channel>
+  <Channel Number="7">FX Param 4</Channel>
+  <Channel Number="8">FX Param 5</Channel>
+ </Mode>
+ <Mode Name="P10 CIE xy 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">CIE x</Channel>
+  <Channel Number="3">CIE y</Channel>
+ </Mode>
+ <Mode Name="P11 CCT 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Green-Magenta Point</Channel>
+ </Mode>
+ <Mode Name="P12 CCT 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Green-Magenta Point</Channel>
+ </Mode>
+ <Mode Name="P13 Gel 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Gel</Channel>
+ </Mode>
+ <Mode Name="P14 Gel 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Gel</Channel>
+ </Mode>
+ <Mode Name="P15 HSI &amp; CCT 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Hue</Channel>
+  <Channel Number="3">Saturation</Channel>
+ </Mode>
+ <Mode Name="P16 HSI &amp; CCT 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Hue</Channel>
+  <Channel Number="5">Hue fine</Channel>
+  <Channel Number="6">Saturation</Channel>
+  <Channel Number="7">Saturation fine</Channel>
+ </Mode>
+ <Mode Name="P17 RGB &amp; CCT 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+ </Mode>
+ <Mode Name="P18 RGB &amp; CCT 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Red</Channel>
+  <Channel Number="5">Red fine</Channel>
+  <Channel Number="6">Green</Channel>
+  <Channel Number="7">Green fine</Channel>
+  <Channel Number="8">Blue</Channel>
+  <Channel Number="9">Blue fine</Channel>
+ </Mode>
+ <Mode Name="P19 CIE xy 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">CIE x</Channel>
+  <Channel Number="2">CIE y</Channel>
+ </Mode>
+ <Mode Name="P20 CIE xy 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">CIE x</Channel>
+  <Channel Number="3">CIE x fine</Channel>
+  <Channel Number="4">CIE y</Channel>
+  <Channel Number="5">CIE y fine</Channel>
+ </Mode>
+ <Mode Name="P21 FX 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Effect</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">FX Param 1</Channel>
+  <Channel Number="4">FX Param 2</Channel>
+  <Channel Number="5">FX Param 3</Channel>
+  <Channel Number="6">FX Param 4</Channel>
+  <Channel Number="7">FX Param 5</Channel>
+ </Mode>
+ <Mode Name="P22 FX 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Effect</Channel>
+  <Channel Number="3">Color Temperature</Channel>
+  <Channel Number="4">Color Temperature fine</Channel>
+  <Channel Number="5">FX Param 1</Channel>
+  <Channel Number="6">FX Param 2</Channel>
+  <Channel Number="7">FX Param 3</Channel>
+  <Channel Number="8">FX Param 4</Channel>
+  <Channel Number="9">FX Param 5</Channel>
+ </Mode>
+ <Mode Name="P23 xfade CCT &amp; HSI 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Green-Magenta Point</Channel>
+  <Channel Number="3">Crossfade</Channel>
+  <Channel Number="4">Color Temperature 2</Channel>
+  <Channel Number="5">Hue</Channel>
+  <Channel Number="6">Saturation</Channel>
+ </Mode>
+ <Mode Name="P24 xfade CCT &amp; HSI 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Green-Magenta Point</Channel>
+  <Channel Number="5">Crossfade</Channel>
+  <Channel Number="6">Crossfade fine</Channel>
+  <Channel Number="7">Color Temperature 2</Channel>
+  <Channel Number="8">Color Temperature 2 fine</Channel>
+  <Channel Number="9">Hue</Channel>
+  <Channel Number="10">Hue fine</Channel>
+  <Channel Number="11">Saturation</Channel>
+  <Channel Number="12">Saturation fine</Channel>
+ </Mode>
+ <Mode Name="P25 xfade CCT &amp; RBG 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Green-Magenta Point</Channel>
+  <Channel Number="3">Crossfade</Channel>
+  <Channel Number="4">Color Temperature 2</Channel>
+  <Channel Number="5">Red</Channel>
+  <Channel Number="6">Green</Channel>
+  <Channel Number="7">Blue</Channel>
+ </Mode>
+ <Mode Name="P26 xfade CCT &amp; RBG 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Green-Magenta Point</Channel>
+  <Channel Number="5">Crossfade</Channel>
+  <Channel Number="6">Crossfade fine</Channel>
+  <Channel Number="7">Color Temperature 2</Channel>
+  <Channel Number="8">Color Temperature 2 fine</Channel>
+  <Channel Number="9">Red</Channel>
+  <Channel Number="10">Red fine</Channel>
+  <Channel Number="11">Green</Channel>
+  <Channel Number="12">Green fine</Channel>
+  <Channel Number="13">Blue</Channel>
+  <Channel Number="14">Blue fine</Channel>
+ </Mode>
+ <Mode Name="P27 xfade CIE xy1 &amp; CIE xy2 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">CIE x</Channel>
+  <Channel Number="2">CIE y</Channel>
+  <Channel Number="3">Crossfade</Channel>
+  <Channel Number="4">CIE x2</Channel>
+  <Channel Number="5">CIE y2</Channel>
+ </Mode>
+ <Mode Name="P28 xfade CIE xy1 &amp; CIE xy2 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">CIE x</Channel>
+  <Channel Number="3">CIE x fine</Channel>
+  <Channel Number="4">CIE y</Channel>
+  <Channel Number="5">CIE y fine</Channel>
+  <Channel Number="6">Crossfade</Channel>
+  <Channel Number="7">Crossfade fine</Channel>
+  <Channel Number="8">CIE x2</Channel>
+  <Channel Number="9">CIE x2 fine</Channel>
+  <Channel Number="10">CIE y2</Channel>
+  <Channel Number="11">CIE y2 fine</Channel>
+ </Mode>
+ <Mode Name="P29 xfade CCT &amp; TDRGB 8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Green-Magenta Point</Channel>
+  <Channel Number="3">Crossfade</Channel>
+  <Channel Number="4">Tungsten</Channel>
+  <Channel Number="5">Daylight</Channel>
+  <Channel Number="6">Red</Channel>
+  <Channel Number="7">Green</Channel>
+  <Channel Number="8">Blue</Channel>
+ </Mode>
+ <Mode Name="P30 xfade CCT &amp; TDRGB 16bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Color Temperature fine</Channel>
+  <Channel Number="4">Green-Magenta Point</Channel>
+  <Channel Number="5">Crossfade</Channel>
+  <Channel Number="6">Crossfade fine</Channel>
+  <Channel Number="7">Tungsten</Channel>
+  <Channel Number="8">Tungsten fine</Channel>
+  <Channel Number="9">Daylight</Channel>
+  <Channel Number="10">Daylight fine</Channel>
+  <Channel Number="11">Red</Channel>
+  <Channel Number="12">Red fine</Channel>
+  <Channel Number="13">Green</Channel>
+  <Channel Number="14">Green fine</Channel>
+  <Channel Number="15">Blue</Channel>
+  <Channel Number="16">Blue fine</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="6.8" Width="610" Height="360" Depth="130"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="144"/>
+ </Physical>
+</FixtureDefinition>

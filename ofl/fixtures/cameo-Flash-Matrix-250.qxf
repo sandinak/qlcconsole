@@ -1,0 +1,425 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/cameo/flash-matrix-250</Name>
+  <Version>1.3.2</Version>
+  <Author>Felix Edelmann</Author>
+ </Creator>
+ <Manufacturer>cameo</Manufacturer>
+ <Model>Flash Matrix 250</Model>
+ <Type>Strobe</Type>
+ <Channel Name="Master Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Master Dimmer Invert">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Invert Dimmer (Switch active and inactive LEDs) 0…100%</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="255" Preset="StrobeFreqRange" Res1="1" Res2="30">Strobe 1…30Hz</Capability>
+ </Channel>
+ <Channel Name="Strobe 2">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="6" Max="10" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="11" Max="33" Preset="PulseSlowToFast">Random pulse strobe slow…fast</Capability>
+  <Capability Min="34" Max="56" Preset="RampUpSlowToFast">Random ramp up strobe slow…fast</Capability>
+  <Capability Min="57" Max="79" Preset="RampDownSlowToFast">Random ramp down strobe slow…fast</Capability>
+  <Capability Min="80" Max="102" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="103" Max="127">Strobe 5…1s (break effect)</Capability>
+  <Capability Min="128" Max="250" Preset="StrobeFreqRange" Res1="1" Res2="30">Strobe 1…30Hz</Capability>
+  <Capability Min="251" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Flash Duration">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Strobe duration 0…512ms</Capability>
+ </Channel>
+ <Channel Name="Auto Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="28">Auto Program 1</Capability>
+  <Capability Min="29" Max="51">Auto Program 2</Capability>
+  <Capability Min="52" Max="74">Auto Program 3</Capability>
+  <Capability Min="75" Max="97">Auto Program 4</Capability>
+  <Capability Min="98" Max="120">Auto Program 5</Capability>
+  <Capability Min="121" Max="143">Auto Program 6</Capability>
+  <Capability Min="144" Max="166">Auto Program 7</Capability>
+  <Capability Min="167" Max="189">Auto Program 8</Capability>
+  <Capability Min="190" Max="212">Auto Program 9</Capability>
+  <Capability Min="213" Max="235">Auto Program 10</Capability>
+  <Capability Min="236" Max="255">Auto Program 11</Capability>
+ </Channel>
+ <Channel Name="Auto Programs / Sound Mode">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="23">Auto Program 1</Capability>
+  <Capability Min="24" Max="41">Auto Program 2</Capability>
+  <Capability Min="42" Max="89">Auto Program 3</Capability>
+  <Capability Min="90" Max="107">Auto Program 4</Capability>
+  <Capability Min="108" Max="125">Auto Program 5</Capability>
+  <Capability Min="126" Max="143">Auto Program 6</Capability>
+  <Capability Min="144" Max="161">Auto Program 7</Capability>
+  <Capability Min="162" Max="179">Auto Program 8</Capability>
+  <Capability Min="180" Max="197">Auto Program 9</Capability>
+  <Capability Min="198" Max="215">Auto Program 10</Capability>
+  <Capability Min="216" Max="233">Auto Program 11</Capability>
+  <Capability Min="234" Max="255" Preset="Alias">
+   Sound Mode
+   <Alias Mode="5-channel" Channel="Program Speed" With="Sound Sensitivity"/>
+   <Alias Mode="30-channel" Channel="Program Speed" With="Sound Sensitivity"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Program Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Channel Name="Pattern Type">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="131">Letters</Capability>
+  <Capability Min="132" Max="255">Numbers &amp; Symbols</Capability>
+ </Channel>
+ <Channel Name="Pattern Select" Default="160">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="4">A / 0</Capability>
+  <Capability Min="5" Max="9">B / 1</Capability>
+  <Capability Min="10" Max="14">C / 2</Capability>
+  <Capability Min="15" Max="19">D / 3</Capability>
+  <Capability Min="20" Max="24">E / 4</Capability>
+  <Capability Min="25" Max="29">F / 5</Capability>
+  <Capability Min="30" Max="34">G / 6</Capability>
+  <Capability Min="35" Max="39">H / 7</Capability>
+  <Capability Min="40" Max="44">I / 8</Capability>
+  <Capability Min="45" Max="49">J / 9</Capability>
+  <Capability Min="50" Max="54">K / +</Capability>
+  <Capability Min="55" Max="59">L / -</Capability>
+  <Capability Min="60" Max="64">M / :</Capability>
+  <Capability Min="65" Max="69">N / %</Capability>
+  <Capability Min="70" Max="74">O / !</Capability>
+  <Capability Min="75" Max="79">P / ?</Capability>
+  <Capability Min="80" Max="84">Q / =</Capability>
+  <Capability Min="85" Max="89">R / &lt;</Capability>
+  <Capability Min="90" Max="94">S / &gt;</Capability>
+  <Capability Min="95" Max="99">T / ^</Capability>
+  <Capability Min="100" Max="104">U / ˅</Capability>
+  <Capability Min="105" Max="109">V / [</Capability>
+  <Capability Min="110" Max="114">W / ]</Capability>
+  <Capability Min="115" Max="119">X / ↑</Capability>
+  <Capability Min="120" Max="124">Y / →</Capability>
+  <Capability Min="125" Max="129">Z / ←</Capability>
+  <Capability Min="130" Max="134">Empty / ↓</Capability>
+  <Capability Min="135" Max="139">Empty / ↖</Capability>
+  <Capability Min="140" Max="144">Empty / ↗</Capability>
+  <Capability Min="145" Max="149">Empty / ↙</Capability>
+  <Capability Min="150" Max="154">Empty / ↘</Capability>
+  <Capability Min="155" Max="159">Empty / All on</Capability>
+  <Capability Min="160" Max="255">Empty / Empty</Capability>
+ </Channel>
+ <Channel Name="Pattern Speed / Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="5">Effect speed stop</Capability>
+  <Capability Min="6" Max="47">Position: 0° / 45° / 90° / 135° / 180° / 225° / 270° / 315°</Capability>
+  <Capability Min="48" Max="69">Effect speed stop</Capability>
+  <Capability Min="70" Max="101" Preset="SlowToFast">Effect speed slow…fast (downwards)</Capability>
+  <Capability Min="102" Max="133" Preset="SlowToFast">Effect speed slow…fast (upwards)</Capability>
+  <Capability Min="134" Max="165" Preset="SlowToFast">Effect speed slow…fast (rightwards)</Capability>
+  <Capability Min="166" Max="197" Preset="SlowToFast">Effect speed slow…fast (leftwards)</Capability>
+  <Capability Min="198" Max="229">Effect speed stop</Capability>
+  <Capability Min="230" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Channel Name="Pattern Transition">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="255">Effect duration 0…5s</Capability>
+ </Channel>
+ <Channel Name="Pattern Effect">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="127">Fade low…high</Capability>
+  <Capability Min="128" Max="255">Wake low…high</Capability>
+ </Channel>
+ <Channel Name="Pattern Invert / Swap">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="5">No function</Capability>
+  <Capability Min="6" Max="84">Invert</Capability>
+  <Capability Min="85" Max="163">Swap</Capability>
+  <Capability Min="164" Max="255">Invert and Swap</Capability>
+ </Channel>
+ <Channel Name="Dimmer LED (1, 1)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (1, 2)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (1, 3)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (1, 4)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (1, 5)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (2, 1)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (2, 2)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (2, 3)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (2, 4)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (2, 5)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (3, 1)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (3, 2)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (3, 3)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (3, 4)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (3, 5)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (4, 1)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (4, 2)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (4, 3)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (4, 4)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (4, 5)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (5, 1)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (5, 2)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (5, 3)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (5, 4)" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer LED (5, 5)" Preset="IntensityDimmer"/>
+ <Mode Name="1-channel">
+  <Channel Number="0">Auto Programs</Channel>
+ </Mode>
+ <Mode Name="2-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Strobe 2</Channel>
+ </Mode>
+ <Mode Name="3-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Strobe 2</Channel>
+  <Channel Number="2">Flash Duration</Channel>
+ </Mode>
+ <Mode Name="5-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Strobe 2</Channel>
+  <Channel Number="2">Flash Duration</Channel>
+  <Channel Number="3">Auto Programs / Sound Mode</Channel>
+  <Channel Number="4">Program Speed</Channel>
+ </Mode>
+ <Mode Name="9-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Strobe 2</Channel>
+  <Channel Number="2">Pattern Type</Channel>
+  <Channel Number="3">Pattern Select</Channel>
+  <Channel Number="4">Pattern Speed / Sound Sensitivity</Channel>
+  <Channel Number="5">Pattern Transition</Channel>
+  <Channel Number="6">Pattern Effect</Channel>
+  <Channel Number="7">Pattern Invert / Swap</Channel>
+  <Channel Number="8">Master Dimmer Invert</Channel>
+ </Mode>
+ <Mode Name="25-channel">
+  <Channel Number="0">Dimmer LED (1, 1)</Channel>
+  <Channel Number="1">Dimmer LED (2, 1)</Channel>
+  <Channel Number="2">Dimmer LED (3, 1)</Channel>
+  <Channel Number="3">Dimmer LED (4, 1)</Channel>
+  <Channel Number="4">Dimmer LED (5, 1)</Channel>
+  <Channel Number="5">Dimmer LED (1, 2)</Channel>
+  <Channel Number="6">Dimmer LED (2, 2)</Channel>
+  <Channel Number="7">Dimmer LED (3, 2)</Channel>
+  <Channel Number="8">Dimmer LED (4, 2)</Channel>
+  <Channel Number="9">Dimmer LED (5, 2)</Channel>
+  <Channel Number="10">Dimmer LED (1, 3)</Channel>
+  <Channel Number="11">Dimmer LED (2, 3)</Channel>
+  <Channel Number="12">Dimmer LED (3, 3)</Channel>
+  <Channel Number="13">Dimmer LED (4, 3)</Channel>
+  <Channel Number="14">Dimmer LED (5, 3)</Channel>
+  <Channel Number="15">Dimmer LED (1, 4)</Channel>
+  <Channel Number="16">Dimmer LED (2, 4)</Channel>
+  <Channel Number="17">Dimmer LED (3, 4)</Channel>
+  <Channel Number="18">Dimmer LED (4, 4)</Channel>
+  <Channel Number="19">Dimmer LED (5, 4)</Channel>
+  <Channel Number="20">Dimmer LED (1, 5)</Channel>
+  <Channel Number="21">Dimmer LED (2, 5)</Channel>
+  <Channel Number="22">Dimmer LED (3, 5)</Channel>
+  <Channel Number="23">Dimmer LED (4, 5)</Channel>
+  <Channel Number="24">Dimmer LED (5, 5)</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>10</Channel>
+  </Head>
+  <Head>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+  </Head>
+  <Head>
+   <Channel>13</Channel>
+  </Head>
+  <Head>
+   <Channel>14</Channel>
+  </Head>
+  <Head>
+   <Channel>15</Channel>
+  </Head>
+  <Head>
+   <Channel>16</Channel>
+  </Head>
+  <Head>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+  </Head>
+  <Head>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+  </Head>
+  <Head>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>22</Channel>
+  </Head>
+  <Head>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>24</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="30-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Flash Duration</Channel>
+  <Channel Number="3">Auto Programs / Sound Mode</Channel>
+  <Channel Number="4">Program Speed</Channel>
+  <Channel Number="5">Dimmer LED (1, 1)</Channel>
+  <Channel Number="6">Dimmer LED (2, 1)</Channel>
+  <Channel Number="7">Dimmer LED (3, 1)</Channel>
+  <Channel Number="8">Dimmer LED (4, 1)</Channel>
+  <Channel Number="9">Dimmer LED (5, 1)</Channel>
+  <Channel Number="10">Dimmer LED (1, 2)</Channel>
+  <Channel Number="11">Dimmer LED (2, 2)</Channel>
+  <Channel Number="12">Dimmer LED (3, 2)</Channel>
+  <Channel Number="13">Dimmer LED (4, 2)</Channel>
+  <Channel Number="14">Dimmer LED (5, 2)</Channel>
+  <Channel Number="15">Dimmer LED (1, 3)</Channel>
+  <Channel Number="16">Dimmer LED (2, 3)</Channel>
+  <Channel Number="17">Dimmer LED (3, 3)</Channel>
+  <Channel Number="18">Dimmer LED (4, 3)</Channel>
+  <Channel Number="19">Dimmer LED (5, 3)</Channel>
+  <Channel Number="20">Dimmer LED (1, 4)</Channel>
+  <Channel Number="21">Dimmer LED (2, 4)</Channel>
+  <Channel Number="22">Dimmer LED (3, 4)</Channel>
+  <Channel Number="23">Dimmer LED (4, 4)</Channel>
+  <Channel Number="24">Dimmer LED (5, 4)</Channel>
+  <Channel Number="25">Dimmer LED (1, 5)</Channel>
+  <Channel Number="26">Dimmer LED (2, 5)</Channel>
+  <Channel Number="27">Dimmer LED (3, 5)</Channel>
+  <Channel Number="28">Dimmer LED (4, 5)</Channel>
+  <Channel Number="29">Dimmer LED (5, 5)</Channel>
+  <Head>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+  </Head>
+  <Head>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+  </Head>
+  <Head>
+   <Channel>9</Channel>
+  </Head>
+  <Head>
+   <Channel>10</Channel>
+  </Head>
+  <Head>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+  </Head>
+  <Head>
+   <Channel>13</Channel>
+  </Head>
+  <Head>
+   <Channel>14</Channel>
+  </Head>
+  <Head>
+   <Channel>15</Channel>
+  </Head>
+  <Head>
+   <Channel>16</Channel>
+  </Head>
+  <Head>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+  </Head>
+  <Head>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+  </Head>
+  <Head>
+   <Channel>21</Channel>
+  </Head>
+  <Head>
+   <Channel>22</Channel>
+  </Head>
+  <Head>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>24</Channel>
+  </Head>
+  <Head>
+   <Channel>25</Channel>
+  </Head>
+  <Head>
+   <Channel>26</Channel>
+  </Head>
+  <Head>
+   <Channel>27</Channel>
+  </Head>
+  <Head>
+   <Channel>28</Channel>
+  </Head>
+  <Head>
+   <Channel>29</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="25x 6W LEDs (cool white)" Lumens="9216" ColourTemperature="0"/>
+  <Dimensions Weight="4" Width="305" Height="310" Depth="105"/>
+  <Lens Name="Other" DegreesMin="50" DegreesMax="50"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="5" Height="5"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="125"/>
+ </Physical>
+</FixtureDefinition>

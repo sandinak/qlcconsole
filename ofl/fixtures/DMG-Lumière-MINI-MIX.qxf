@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/dmg-lumiere/mini-mix</Name>
+  <Version>1.3.2</Version>
+  <Author>Dyami Caliri</Author>
+ </Creator>
+ <Manufacturer>DMG Lumière</Manufacturer>
+ <Model>MINI MIX</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Color Temperature">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="11">Color temperature 1700K</Capability>
+  <Capability Min="12" Max="12">Color temperature 1750K</Capability>
+  <Capability Min="13" Max="242">Color temperature 1750…9950K</Capability>
+  <Capability Min="243" Max="243">Color temperature 9950K</Capability>
+  <Capability Min="244" Max="255">Color temperature 10000K</Capability>
+ </Channel>
+ <Channel Name="Green-Magenta Point">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="10">Neutral</Capability>
+  <Capability Min="11" Max="15">Full minus green</Capability>
+  <Capability Min="16" Max="114">-99%…-1%</Capability>
+  <Capability Min="115" Max="140">Neutral</Capability>
+  <Capability Min="141" Max="239">1%…99%</Capability>
+  <Capability Min="240" Max="255">Full plus green</Capability>
+ </Channel>
+ <Channel Name="White Base Color">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="127">Color temperature 3200K</Capability>
+  <Capability Min="128" Max="255">Color temperature 5600K</Capability>
+ </Channel>
+ <Channel Name="Memory # Hundreds">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="24">0</Capability>
+  <Capability Min="25" Max="49">1</Capability>
+  <Capability Min="50" Max="74">2</Capability>
+  <Capability Min="75" Max="99">3</Capability>
+  <Capability Min="100" Max="124">4</Capability>
+  <Capability Min="125" Max="149">5</Capability>
+  <Capability Min="150" Max="174">6</Capability>
+  <Capability Min="175" Max="199">7</Capability>
+  <Capability Min="200" Max="224">8</Capability>
+  <Capability Min="225" Max="255">9</Capability>
+ </Channel>
+ <Channel Name="Memory # Tens">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="24">0</Capability>
+  <Capability Min="25" Max="49">1</Capability>
+  <Capability Min="50" Max="74">2</Capability>
+  <Capability Min="75" Max="99">3</Capability>
+  <Capability Min="100" Max="124">4</Capability>
+  <Capability Min="125" Max="149">5</Capability>
+  <Capability Min="150" Max="174">6</Capability>
+  <Capability Min="175" Max="199">7</Capability>
+  <Capability Min="200" Max="224">8</Capability>
+  <Capability Min="225" Max="255">9</Capability>
+ </Channel>
+ <Channel Name="Memory # Singles">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="24">0</Capability>
+  <Capability Min="25" Max="49">1</Capability>
+  <Capability Min="50" Max="74">2</Capability>
+  <Capability Min="75" Max="99">3</Capability>
+  <Capability Min="100" Max="124">4</Capability>
+  <Capability Min="125" Max="149">5</Capability>
+  <Capability Min="150" Max="174">6</Capability>
+  <Capability Min="175" Max="199">7</Capability>
+  <Capability Min="200" Max="224">8</Capability>
+  <Capability Min="225" Max="255">9</Capability>
+ </Channel>
+ <Channel Name="Hue">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="37">0°</Capability>
+  <Capability Min="38" Max="218">0-360°</Capability>
+  <Capability Min="219" Max="255">360°</Capability>
+ </Channel>
+ <Channel Name="Hue fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Hue</Capability>
+ </Channel>
+ <Channel Name="Saturation">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="26">0%</Capability>
+  <Capability Min="27" Max="224">1-99%</Capability>
+  <Capability Min="225" Max="255">100%</Capability>
+ </Channel>
+ <Channel Name="Hue Gel">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">-10…10</Capability>
+ </Channel>
+ <Channel Name="Saturation Gel">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">-20…20</Capability>
+ </Channel>
+ <Channel Name="Colorspace X Position">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0.0…0.8</Capability>
+ </Channel>
+ <Channel Name="Colorspace X Position fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Colorspace X Position</Capability>
+ </Channel>
+ <Channel Name="Colorspace Y Position">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0.0…0.8</Capability>
+ </Channel>
+ <Channel Name="Colorspace Y Position fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Colorspace Y Position</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="Lime" Preset="IntensityLime"/>
+ <Channel Name="Control">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="10">No function</Capability>
+  <Capability Min="11" Max="20">Dimmer curve linear</Capability>
+  <Capability Min="21" Max="30">Dimmer curve square</Capability>
+  <Capability Min="31" Max="40">Dimmer curve s curve</Capability>
+  <Capability Min="41" Max="50">Dimmer curve Tungsten</Capability>
+  <Capability Min="51" Max="60">No function</Capability>
+  <Capability Min="61" Max="80">CRMX unlink</Capability>
+  <Capability Min="81" Max="90">No function</Capability>
+  <Capability Min="91" Max="100">Bluetooth on</Capability>
+  <Capability Min="101" Max="110">Bluetooth off</Capability>
+  <Capability Min="111" Max="120">No function</Capability>
+  <Capability Min="121" Max="130">RDM off</Capability>
+  <Capability Min="131" Max="140">RDM on</Capability>
+  <Capability Min="141" Max="150">Slew Off</Capability>
+  <Capability Min="151" Max="160">Slew Set</Capability>
+  <Capability Min="161" Max="170">Save in myMIX</Capability>
+  <Capability Min="171" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Effects Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Cross Fade to Color">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">CCT … Color Mix</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="16" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="17" Max="255" Preset="StrobeFreqRange" Res1="1" Res2="17.8">Strobe 1…17.8Hz</Capability>
+ </Channel>
+ <Mode Name="1: White 8-bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Green-Magenta Point</Channel>
+ </Mode>
+ <Mode Name="2: Color 8-bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">White Base Color</Channel>
+  <Channel Number="2">Hue</Channel>
+  <Channel Number="3">Saturation</Channel>
+ </Mode>
+ <Mode Name="3: Gel 8-bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Memory # Hundreds</Channel>
+  <Channel Number="2">Memory # Tens</Channel>
+  <Channel Number="3">Memory # Singles</Channel>
+  <Channel Number="4">White Base Color</Channel>
+  <Channel Number="5">Hue Gel</Channel>
+  <Channel Number="6">Saturation Gel</Channel>
+ </Mode>
+ <Mode Name="4: Pro 8-bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Memory # Hundreds</Channel>
+  <Channel Number="2">Memory # Tens</Channel>
+  <Channel Number="3">Memory # Singles</Channel>
+  <Channel Number="4">Color Temperature</Channel>
+  <Channel Number="5">Green-Magenta Point</Channel>
+  <Channel Number="6">Hue</Channel>
+  <Channel Number="7">Saturation</Channel>
+  <Channel Number="8">White Base Color</Channel>
+  <Channel Number="9">Hue Gel</Channel>
+  <Channel Number="10">Saturation Gel</Channel>
+  <Channel Number="11">Effects Speed</Channel>
+  <Channel Number="12">Colorspace X Position</Channel>
+  <Channel Number="13">Colorspace Y Position</Channel>
+  <Channel Number="14">Strobe</Channel>
+  <Channel Number="15">Control</Channel>
+ </Mode>
+ <Mode Name="5: Pro 16-bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Memory # Hundreds</Channel>
+  <Channel Number="3">Memory # Tens</Channel>
+  <Channel Number="4">Memory # Singles</Channel>
+  <Channel Number="5">Color Temperature</Channel>
+  <Channel Number="6">Green-Magenta Point</Channel>
+  <Channel Number="7">Hue</Channel>
+  <Channel Number="8">Hue fine</Channel>
+  <Channel Number="9">Saturation</Channel>
+  <Channel Number="10">White Base Color</Channel>
+  <Channel Number="11">Hue Gel</Channel>
+  <Channel Number="12">Saturation Gel</Channel>
+  <Channel Number="13">Effects Speed</Channel>
+  <Channel Number="14">Colorspace X Position</Channel>
+  <Channel Number="15">Colorspace X Position fine</Channel>
+  <Channel Number="16">Colorspace Y Position</Channel>
+  <Channel Number="17">Colorspace Y Position fine</Channel>
+  <Channel Number="18">Strobe</Channel>
+  <Channel Number="19">Control</Channel>
+ </Mode>
+ <Mode Name="6: Full 8-bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Color Temperature</Channel>
+  <Channel Number="2">Green-Magenta Point</Channel>
+  <Channel Number="3">Cross Fade to Color</Channel>
+  <Channel Number="4">Red</Channel>
+  <Channel Number="5">Green</Channel>
+  <Channel Number="6">Blue</Channel>
+  <Channel Number="7">White</Channel>
+  <Channel Number="8">Amber</Channel>
+  <Channel Number="9">Lime</Channel>
+  <Channel Number="10">Strobe</Channel>
+  <Channel Number="11">Control</Channel>
+ </Mode>
+ <Mode Name="7: Full 16-bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Dimmer fine</Channel>
+  <Channel Number="2">Color Temperature</Channel>
+  <Channel Number="3">Green-Magenta Point</Channel>
+  <Channel Number="4">Cross Fade to Color</Channel>
+  <Channel Number="5">Red</Channel>
+  <Channel Number="6">Green</Channel>
+  <Channel Number="7">Blue</Channel>
+  <Channel Number="8">White</Channel>
+  <Channel Number="9">Amber</Channel>
+  <Channel Number="10">Lime</Channel>
+  <Channel Number="11">Strobe</Channel>
+  <Channel Number="12">Control</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="2.56" Width="585" Height="205" Depth="37"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="100"/>
+ </Physical>
+</FixtureDefinition>

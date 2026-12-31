@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/showtec/shark-the-meg-hybrid-one</Name>
+  <Version>1.3.2</Version>
+  <Author>David Huss, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Showtec</Manufacturer>
+ <Model>Shark The Meg Hybrid One</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Pan" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Pan/Tilt Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="225" Preset="FastToSlow">Pan/tilt movement fast…slow</Capability>
+  <Capability Min="226" Max="235">Blackout on PT move</Capability>
+  <Capability Min="236" Max="245">Blackout on Color/Gobo move</Capability>
+  <Capability Min="246" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Shutter / Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="31" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="32" Max="63" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="64" Max="95" Preset="StrobeFreqRange" Res1="0" Res2="25">Strobe sound-controlled 0…25Hz</Capability>
+  <Capability Min="96" Max="127" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="128" Max="144" Preset="PulseSlowToFast">Pulse strobe slow…fast</Capability>
+  <Capability Min="145" Max="159" Preset="PulseFastToSlow">Pulse strobe fast…slow</Capability>
+  <Capability Min="160" Max="191" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="192" Max="223" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="224" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Focus" Preset="BeamFocusNearFar"/>
+ <Channel Name="Zoom" Preset="BeamZoomSmallBig"/>
+ <Channel Name="Channel Functions">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="79">No function</Capability>
+  <Capability Min="80" Max="84" Preset="ResetAll">Reset all motors off (hold 3s)</Capability>
+  <Capability Min="85" Max="87" Preset="ResetPanTilt">Reset pan &amp; tilt off (hold 3s)</Capability>
+  <Capability Min="88" Max="90" Preset="ResetColor">Reset color wheel off (hold 3s)</Capability>
+  <Capability Min="91" Max="93" Preset="ResetGobo">Reset gobo wheel off (hold 3s)</Capability>
+  <Capability Min="94" Max="96">No function</Capability>
+  <Capability Min="97" Max="99" Preset="ResetMotors">Reset other motors off (hold 3s)</Capability>
+  <Capability Min="100" Max="108">Auto program 1</Capability>
+  <Capability Min="109" Max="117">Auto program 2</Capability>
+  <Capability Min="118" Max="126">Auto program 3</Capability>
+  <Capability Min="127" Max="135">Auto program 4</Capability>
+  <Capability Min="136" Max="144">Auto program 5</Capability>
+  <Capability Min="145" Max="153">Auto program 6</Capability>
+  <Capability Min="154" Max="162">Auto program 7</Capability>
+  <Capability Min="163" Max="171">Auto program 8</Capability>
+  <Capability Min="172" Max="180">Sound program 1</Capability>
+  <Capability Min="181" Max="189">Sound program 2</Capability>
+  <Capability Min="190" Max="198">Sound program 3</Capability>
+  <Capability Min="199" Max="207">Sound program 4</Capability>
+  <Capability Min="208" Max="216">Sound program 5</Capability>
+  <Capability Min="217" Max="225">Sound program 6</Capability>
+  <Capability Min="226" Max="234">Sound program 7</Capability>
+  <Capability Min="235" Max="255">Sound program 8</Capability>
+ </Channel>
+ <Channel Name="Color Wheel">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="4" Preset="ColorMacro" Res1="#ffffff">Open</Capability>
+  <Capability Min="5" Max="9">Open … Color 1</Capability>
+  <Capability Min="10" Max="14">Color 1</Capability>
+  <Capability Min="15" Max="19">Color 1 … Color 2</Capability>
+  <Capability Min="20" Max="24">Color 2</Capability>
+  <Capability Min="25" Max="29">Color 2 … Color 3</Capability>
+  <Capability Min="30" Max="34">Color 3</Capability>
+  <Capability Min="35" Max="39">Color 3 … Color 4</Capability>
+  <Capability Min="40" Max="44">Color 4</Capability>
+  <Capability Min="45" Max="49">Color 4 … Color 5</Capability>
+  <Capability Min="50" Max="54">Color 5</Capability>
+  <Capability Min="55" Max="59">Color 5 … Color 6</Capability>
+  <Capability Min="60" Max="64">Color 6</Capability>
+  <Capability Min="65" Max="69">Color 6 … Color 7</Capability>
+  <Capability Min="70" Max="74">Color 7</Capability>
+  <Capability Min="75" Max="79">Color 7 … Color 8</Capability>
+  <Capability Min="80" Max="84">Color 8</Capability>
+  <Capability Min="85" Max="89">Color 8 … Color 9</Capability>
+  <Capability Min="90" Max="127">Color 9</Capability>
+  <Capability Min="128" Max="189" Preset="RotationClockwiseFastToSlow">Color Wheel rotation CW fast…slow</Capability>
+  <Capability Min="190" Max="193" Preset="RotationStop">Color Wheel rotation stop</Capability>
+  <Capability Min="194" Max="255" Preset="RotationCounterClockwiseSlowToFast">Color Wheel rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Gobo Wheel 1">
+  <Group Byte="0">Gobo</Group>
+  <Capability Min="0" Max="9" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="10" Max="19" Preset="GoboMacro">Gobo 1</Capability>
+  <Capability Min="20" Max="29" Preset="GoboMacro">Gobo 2</Capability>
+  <Capability Min="30" Max="39" Preset="GoboMacro">Gobo 3</Capability>
+  <Capability Min="40" Max="49" Preset="GoboMacro">Gobo 4</Capability>
+  <Capability Min="50" Max="59" Preset="GoboMacro">Gobo 5</Capability>
+  <Capability Min="60" Max="69" Preset="GoboMacro">Gobo 6</Capability>
+  <Capability Min="70" Max="79" Preset="GoboMacro">Gobo 7</Capability>
+  <Capability Min="80" Max="99" Preset="GoboShakeMacro">Gobo 1 shake slow…fast</Capability>
+  <Capability Min="100" Max="119" Preset="GoboShakeMacro">Gobo 2 shake slow…fast</Capability>
+  <Capability Min="120" Max="139" Preset="GoboShakeMacro">Gobo 3 shake slow…fast</Capability>
+  <Capability Min="140" Max="159" Preset="GoboShakeMacro">Gobo 4 shake slow…fast</Capability>
+  <Capability Min="160" Max="179" Preset="GoboShakeMacro">Gobo 5 shake slow…fast</Capability>
+  <Capability Min="180" Max="199" Preset="GoboShakeMacro">Gobo 6 shake slow…fast</Capability>
+  <Capability Min="200" Max="219" Preset="GoboShakeMacro">Gobo 7 shake slow…fast</Capability>
+  <Capability Min="220" Max="255" Preset="RotationClockwiseSlowToFast">Gobo Wheel 1 rotation CW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Gobo Rotation">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="3">No function</Capability>
+  <Capability Min="4" Max="127" Preset="RotationClockwiseFastToSlow">Gobo stencil rotation CW fast…slow</Capability>
+  <Capability Min="128" Max="131" Preset="RotationStop">Gobo stencil rotation stop</Capability>
+  <Capability Min="132" Max="255" Preset="RotationCounterClockwiseSlowToFast">Gobo stencil rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Gobo Wheel 2">
+  <Group Byte="0">Gobo</Group>
+  <Capability Min="0" Max="9" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="10" Max="19" Preset="GoboMacro">Gobo 1</Capability>
+  <Capability Min="20" Max="29" Preset="GoboMacro">Gobo 2</Capability>
+  <Capability Min="30" Max="39" Preset="GoboMacro">Gobo 3</Capability>
+  <Capability Min="40" Max="49" Preset="GoboMacro">Gobo 4</Capability>
+  <Capability Min="50" Max="59" Preset="GoboMacro">Gobo 5</Capability>
+  <Capability Min="60" Max="69" Preset="GoboMacro">Gobo 6</Capability>
+  <Capability Min="70" Max="79" Preset="GoboMacro">Gobo 7</Capability>
+  <Capability Min="80" Max="89" Preset="GoboMacro">Gobo 8</Capability>
+  <Capability Min="90" Max="99" Preset="GoboMacro">Gobo 9</Capability>
+  <Capability Min="100" Max="109" Preset="GoboMacro">Gobo 10</Capability>
+  <Capability Min="110" Max="119" Preset="GoboMacro">Gobo 11</Capability>
+  <Capability Min="120" Max="129" Preset="GoboMacro">Gobo 12</Capability>
+  <Capability Min="130" Max="137" Preset="GoboShakeMacro">Gobo 1 shake slow…fast</Capability>
+  <Capability Min="138" Max="145" Preset="GoboShakeMacro">Gobo 2 shake slow…fast</Capability>
+  <Capability Min="146" Max="153" Preset="GoboShakeMacro">Gobo 3 shake slow…fast</Capability>
+  <Capability Min="154" Max="161" Preset="GoboShakeMacro">Gobo 4 shake slow…fast</Capability>
+  <Capability Min="162" Max="169" Preset="GoboShakeMacro">Gobo 5 shake slow…fast</Capability>
+  <Capability Min="170" Max="177" Preset="GoboShakeMacro">Gobo 6 shake slow…fast</Capability>
+  <Capability Min="178" Max="185" Preset="GoboShakeMacro">Gobo 7 shake slow…fast</Capability>
+  <Capability Min="186" Max="193" Preset="GoboShakeMacro">Gobo 8 shake slow…fast</Capability>
+  <Capability Min="194" Max="201" Preset="GoboShakeMacro">Gobo 9 shake slow…fast</Capability>
+  <Capability Min="202" Max="209" Preset="GoboShakeMacro">Gobo 10 shake slow…fast</Capability>
+  <Capability Min="210" Max="217" Preset="GoboShakeMacro">Gobo 11 shake slow…fast</Capability>
+  <Capability Min="218" Max="225" Preset="GoboShakeMacro">Gobo 12 shake slow…fast</Capability>
+  <Capability Min="226" Max="255" Preset="RotationClockwiseSlowToFast">Gobo Wheel 2 rotation CW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Prism">
+  <Group Byte="0">Prism</Group>
+  <Capability Min="0" Max="63" Preset="PrismEffectOff">Prism Off</Capability>
+  <Capability Min="64" Max="127" Preset="PrismEffectOn">Prism (Prism On (3-facet))</Capability>
+  <Capability Min="128" Max="191" Preset="PrismEffectOn">Prism CW slow…fast (Manual does not specify rotation direction)</Capability>
+  <Capability Min="192" Max="255" Preset="PrismEffectOn">Prism stop</Capability>
+ </Channel>
+ <Channel Name="Frost">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="127">Frost off</Capability>
+  <Capability Min="128" Max="255">Frost high</Capability>
+ </Channel>
+ <Channel Name="Color Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Time short…long (Color Change Time)</Capability>
+ </Channel>
+ <Channel Name="Gobo Time">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Time short…long (Gobo change time)</Capability>
+ </Channel>
+ <Mode Name="8-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Tilt</Channel>
+  <Channel Number="2">Pan/Tilt Speed</Channel>
+  <Channel Number="3">Dimmer</Channel>
+  <Channel Number="4">Shutter / Strobe</Channel>
+  <Channel Number="5">Focus</Channel>
+  <Channel Number="6">Zoom</Channel>
+  <Channel Number="7">Channel Functions</Channel>
+ </Mode>
+ <Mode Name="16-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Shutter / Strobe</Channel>
+  <Channel Number="7">Color Wheel</Channel>
+  <Channel Number="8">Gobo Wheel 1</Channel>
+  <Channel Number="9">Gobo Rotation</Channel>
+  <Channel Number="10">Gobo Wheel 2</Channel>
+  <Channel Number="11">Focus</Channel>
+  <Channel Number="12">Zoom</Channel>
+  <Channel Number="13">Prism</Channel>
+  <Channel Number="14">Frost</Channel>
+  <Channel Number="15">Channel Functions</Channel>
+ </Mode>
+ <Mode Name="18-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Shutter / Strobe</Channel>
+  <Channel Number="7">Color Wheel</Channel>
+  <Channel Number="8">Gobo Wheel 1</Channel>
+  <Channel Number="9">Gobo Rotation</Channel>
+  <Channel Number="10">Gobo Wheel 2</Channel>
+  <Channel Number="11">Focus</Channel>
+  <Channel Number="12">Zoom</Channel>
+  <Channel Number="13">Prism</Channel>
+  <Channel Number="14">Frost</Channel>
+  <Channel Number="15">Channel Functions</Channel>
+  <Channel Number="16">Color Time</Channel>
+  <Channel Number="17">Gobo Time</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="3075" ColourTemperature="0"/>
+  <Dimensions Weight="9.85" Width="283" Height="165" Depth="435"/>
+  <Lens Name="Motorised Lens" DegreesMin="3.8" DegreesMax="15.8"/>
+  <Focus Type="Head" PanMax="540" TiltMax="210"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="200"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/griven/kolorado-4000</Name>
+  <Version>1.3.2</Version>
+  <Author>David Olvera</Author>
+ </Creator>
+ <Manufacturer>Griven</Manufacturer>
+ <Model>Kolorado 4000</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Lamp On/Off">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="126" Preset="LampOn">Lamp on</Capability>
+  <Capability Min="127" Max="255" Preset="LampOff">Lamp off</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Default="128">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="6" Max="127">Intensity off…bright</Capability>
+  <Capability Min="128" Max="159" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="160" Max="191" Preset="StrobeSlowToFast">Strobe slow…fast (Mechanical)</Capability>
+  <Capability Min="192" Max="239" Preset="StrobeFreqRange" Res1="1" Res2="20">Strobe 1…20Hz (Electronic)</Capability>
+  <Capability Min="240" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Yellow" Preset="IntensityYellow"/>
+ <Channel Name="Cyan" Preset="IntensityCyan"/>
+ <Channel Name="Magenta" Preset="IntensityMagenta"/>
+ <Mode Name="2-channel">
+  <Channel Number="0">Lamp On/Off</Channel>
+  <Channel Number="1">Dimmer</Channel>
+ </Mode>
+ <Mode Name="5-channel">
+  <Channel Number="0">Lamp On/Off</Channel>
+  <Channel Number="1">Dimmer</Channel>
+  <Channel Number="2">Yellow</Channel>
+  <Channel Number="3">Cyan</Channel>
+  <Channel Number="4">Magenta</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="HMI 4000W SE G38" Lumens="380000" ColourTemperature="6000"/>
+  <Dimensions Weight="53" Width="620" Height="821" Depth="623"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="Other" PowerConsumption="4000"/>
+ </Physical>
+</FixtureDefinition>

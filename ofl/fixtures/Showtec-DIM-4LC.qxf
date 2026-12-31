@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/showtec/dim-4lc</Name>
+  <Version>1.3.2</Version>
+  <Author>Paul Rogalski</Author>
+ </Creator>
+ <Manufacturer>Showtec</Manufacturer>
+ <Model>DIM-4LC</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Dimmer 1" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 2" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 3" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 4" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer Master" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Dimmer 1/2" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer 3/4" Preset="IntensityDimmer"/>
+ <Channel Name="Switch 1">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="127">Intensity off</Capability>
+  <Capability Min="128" Max="255">Intensity bright</Capability>
+ </Channel>
+ <Channel Name="Switch 2">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="127">Intensity off</Capability>
+  <Capability Min="128" Max="255">Intensity bright</Capability>
+ </Channel>
+ <Channel Name="Switch 3">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="127">Intensity off</Capability>
+  <Capability Min="128" Max="255">Intensity bright</Capability>
+ </Channel>
+ <Channel Name="Switch 4">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="127">Intensity off</Capability>
+  <Capability Min="128" Max="255">Intensity bright</Capability>
+ </Channel>
+ <Channel Name="Switch Master">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="127">Intensity off</Capability>
+  <Capability Min="128" Max="255">Intensity bright</Capability>
+ </Channel>
+ <Channel Name="Switch 1/2">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="127">Intensity off</Capability>
+  <Capability Min="128" Max="255">Intensity bright</Capability>
+ </Channel>
+ <Channel Name="Switch 3/4">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="127">Intensity off</Capability>
+  <Capability Min="128" Max="255">Intensity bright</Capability>
+ </Channel>
+ <Mode Name="1-channel Dimmer">
+  <Channel Number="0">Dimmer Master</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="1-channel Switch">
+  <Channel Number="0">Switch Master</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="2-channel Dimmer">
+  <Channel Number="0">Dimmer 1/2</Channel>
+  <Channel Number="1">Dimmer 3/4</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="2-channel Switch">
+  <Channel Number="0">Switch 1/2</Channel>
+  <Channel Number="1">Switch 3/4</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="4-channel Dimmer">
+  <Channel Number="0">Dimmer 1</Channel>
+  <Channel Number="1">Dimmer 2</Channel>
+  <Channel Number="2">Dimmer 3</Channel>
+  <Channel Number="3">Dimmer 4</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="4-channel Switch">
+  <Channel Number="0">Switch 1</Channel>
+  <Channel Number="1">Switch 2</Channel>
+  <Channel Number="2">Switch 3</Channel>
+  <Channel Number="3">Switch 4</Channel>
+  <Head>
+   <Channel>0</Channel>
+  </Head>
+  <Head>
+   <Channel>1</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+  </Head>
+  <Head>
+   <Channel>3</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="3.5" Width="275" Height="220" Depth="82"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="4" Height="1"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="3000"/>
+ </Physical>
+</FixtureDefinition>

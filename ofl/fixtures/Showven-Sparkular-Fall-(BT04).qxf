@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/showven/sparkular-fall</Name>
+  <Version>1.3.2</Version>
+  <Author>Alejo Cervera</Author>
+ </Creator>
+ <Manufacturer>Showven</Manufacturer>
+ <Model>Sparkular Fall (BT04)</Model>
+ <Type>Effect</Type>
+ <Channel Name="Fountain">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="15">Fountain off</Capability>
+  <Capability Min="16" Max="135">Fountain level low</Capability>
+  <Capability Min="136" Max="255">Fountain level high</Capability>
+ </Channel>
+ <Channel Name="Control">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="10">Pre-Heat OFF</Capability>
+  <Capability Min="11" Max="19">No function</Capability>
+  <Capability Min="20" Max="40">Emergency Stop</Capability>
+  <Capability Min="41" Max="59">No function</Capability>
+  <Capability Min="60" Max="80">Clear Material</Capability>
+  <Capability Min="81" Max="239">No function</Capability>
+  <Capability Min="240" Max="255">Pre-Heat ON</Capability>
+ </Channel>
+ <Mode Name="Default">
+  <Channel Number="0">Fountain</Channel>
+  <Channel Number="1">Control</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="6" Width="192" Height="208" Depth="192"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="400"/>
+ </Physical>
+</FixtureDefinition>

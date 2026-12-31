@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/eurolite/led-svf-1</Name>
+  <Version>1.3.2</Version>
+  <Author>Felix Edelmann</Author>
+ </Creator>
+ <Manufacturer>Eurolite</Manufacturer>
+ <Model>LED SVF-1</Model>
+ <Type>Flower</Type>
+ <Channel Name="Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="12">Program 1</Capability>
+  <Capability Min="13" Max="25">Program 2</Capability>
+  <Capability Min="26" Max="38">Program 3</Capability>
+  <Capability Min="39" Max="51">Program 4</Capability>
+  <Capability Min="52" Max="64">Program 5</Capability>
+  <Capability Min="65" Max="77">Program 6</Capability>
+  <Capability Min="78" Max="90">Program 7</Capability>
+  <Capability Min="91" Max="103">Program 8</Capability>
+  <Capability Min="104" Max="116">Program 9</Capability>
+  <Capability Min="117" Max="129">Program 10</Capability>
+  <Capability Min="130" Max="142">Program 11</Capability>
+  <Capability Min="143" Max="155">Program 12</Capability>
+  <Capability Min="156" Max="168">Program 13</Capability>
+  <Capability Min="169" Max="181">Program 14</Capability>
+  <Capability Min="182" Max="194">Program 15</Capability>
+  <Capability Min="195" Max="214">All programs looping</Capability>
+  <Capability Min="215" Max="255">Sound Control</Capability>
+ </Channel>
+ <Channel Name="Program Speed" Default="132">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="10" Preset="ShutterClose">Shutter closed (All LEDs off)</Capability>
+  <Capability Min="11" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Mode Name="2-Channel">
+  <Channel Number="0">Programs</Channel>
+  <Channel Number="1">Program Speed</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED 5mm" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="6" Width="580" Height="325" Depth="625"/>
+  <Lens Name="Other" DegreesMin="25" DegreesMax="25"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="60"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/chauvet-dj/hurricane-1600</Name>
+  <Version>1.3.2</Version>
+  <Author>GM</Author>
+ </Creator>
+ <Manufacturer>Chauvet DJ</Manufacturer>
+ <Model>Hurricane 1600</Model>
+ <Type>Smoke</Type>
+ <Channel Name="Fog Output">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="5">Fog off</Capability>
+  <Capability Min="6" Max="255">Fog 0…100%</Capability>
+ </Channel>
+ <Mode Name="1-channel">
+  <Channel Number="0">Fog Output</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="6" Width="348" Height="312" Depth="253"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="1580"/>
+ </Physical>
+</FixtureDefinition>

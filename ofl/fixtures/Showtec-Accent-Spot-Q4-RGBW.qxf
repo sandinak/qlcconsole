@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/showtec/accent-spot-q4-rgbw</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Showtec</Manufacturer>
+ <Model>Accent Spot Q4 RGBW</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="Master Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Linear Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="10" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="11" Max="255" Preset="StrobeFreqRange" Res1="0" Res2="20">Strobe 0…20Hz</Capability>
+ </Channel>
+ <Channel Name="FX Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="10" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="11" Max="255" Preset="StrobeFreqRange" Res1="0" Res2="20">Random strobe 0…20Hz</Capability>
+ </Channel>
+ <Channel Name="CCT">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="24">Color temperature 1800K</Capability>
+  <Capability Min="25" Max="39">Color temperature 2200K</Capability>
+  <Capability Min="40" Max="54">Color temperature 2700K</Capability>
+  <Capability Min="55" Max="69">Color temperature 3000K</Capability>
+  <Capability Min="70" Max="84">Color temperature 3200K</Capability>
+  <Capability Min="85" Max="99">Color temperature 4000K</Capability>
+  <Capability Min="100" Max="114">Color temperature 4500K</Capability>
+  <Capability Min="115" Max="129">Color temperature 5000K</Capability>
+  <Capability Min="130" Max="144">Color temperature 5600K</Capability>
+  <Capability Min="145" Max="159">Color temperature 6000K</Capability>
+  <Capability Min="160" Max="174">Color temperature 6500K</Capability>
+  <Capability Min="175" Max="189">Color temperature 7000K</Capability>
+  <Capability Min="190" Max="204">Color temperature 8000K</Capability>
+  <Capability Min="205" Max="255">Color temperature 10000K</Capability>
+ </Channel>
+ <Channel Name="Color Presets">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="7">No function</Capability>
+  <Capability Min="8" Max="13" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="14" Max="20" Preset="ColorMacro" Res1="#fe4548">Lexiconian Red</Capability>
+  <Capability Min="21" Max="27" Preset="ColorMacro" Res1="#fe6e73">Lush Peach Sunsets</Capability>
+  <Capability Min="28" Max="34" Preset="ColorMacro" Res1="#ff3200">Neon Red</Capability>
+  <Capability Min="35" Max="41" Preset="ColorMacro" Res1="#ff9600">Orange</Capability>
+  <Capability Min="42" Max="48" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="49" Max="55" Preset="ColorMacro" Res1="#fcfe3a">Citrus Yellow</Capability>
+  <Capability Min="56" Max="62" Preset="ColorMacro" Res1="#77fe82">Fairy Green</Capability>
+  <Capability Min="63" Max="69" Preset="ColorMacro" Res1="#58fe5f">Fake Ground Green</Capability>
+  <Capability Min="70" Max="76" Preset="ColorMacro" Res1="#26fe2a">Viber Green</Capability>
+  <Capability Min="77" Max="83" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="84" Max="90" Preset="ColorMacro" Res1="#00ff32">Neon Green</Capability>
+  <Capability Min="91" Max="97" Preset="ColorMacro" Res1="#00ff96">Nightpaw</Capability>
+  <Capability Min="98" Max="104" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="105" Max="111" Preset="ColorMacro" Res1="#35fcfe">Anime Sky Light Blue</Capability>
+  <Capability Min="112" Max="118" Preset="ColorMacro" Res1="#56fbfe">Neon Poolside</Capability>
+  <Capability Min="119" Max="125" Preset="ColorMacro" Res1="#75acfe">Summer Azure</Capability>
+  <Capability Min="126" Max="132" Preset="ColorMacro" Res1="#4144fe">Vibrant Sea Glass</Capability>
+  <Capability Min="133" Max="139" Preset="ColorMacro" Res1="#2628fe">Excel Blue</Capability>
+  <Capability Min="140" Max="146" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="147" Max="153" Preset="ColorMacro" Res1="#4b00ff">Perceptive Azure</Capability>
+  <Capability Min="154" Max="160" Preset="ColorMacro" Res1="#a000ff">Purple</Capability>
+  <Capability Min="161" Max="167" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="168" Max="174" Preset="ColorMacro" Res1="#ff00af">Magenta Rose</Capability>
+  <Capability Min="175" Max="181" Preset="ColorMacro" Res1="#ff0064">Fuchsia</Capability>
+  <Capability Min="182" Max="188" Preset="ColorMacro" Res1="#fe287f">Flaming Melon</Capability>
+  <Capability Min="189" Max="195" Preset="ColorMacro" Res1="#fe2840">Rosanna Red</Capability>
+  <Capability Min="196" Max="202" Preset="ColorMacro" Res1="#fe162f">Vogue Red</Capability>
+  <Capability Min="203" Max="209" Preset="ColorMacro" Res1="#ff0019">Chaos Red</Capability>
+  <Capability Min="210" Max="216" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="217" Max="223" Preset="ColorMacro" Res1="#f6fecb">Warm White</Capability>
+  <Capability Min="224" Max="230" Preset="ColorMacro" Res1="#a8b0fe">Cold White</Capability>
+  <Capability Min="231" Max="255" Preset="ColorMacro" Res1="#f4f9fe">RGBW White</Capability>
+ </Channel>
+ <Channel Name="Effect">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="31">Color jump (1)</Capability>
+  <Capability Min="32" Max="47">Color jump (2)</Capability>
+  <Capability Min="48" Max="63">Color jump (3)</Capability>
+  <Capability Min="64" Max="79">Color jump (4)</Capability>
+  <Capability Min="80" Max="95">Color jump (5)</Capability>
+  <Capability Min="96" Max="111">Color jump (6)</Capability>
+  <Capability Min="112" Max="127">Color jump (7)</Capability>
+  <Capability Min="128" Max="143">Color jump (8)</Capability>
+  <Capability Min="144" Max="159" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (1)</Capability>
+  <Capability Min="160" Max="175" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (2)</Capability>
+  <Capability Min="176" Max="191" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (3)</Capability>
+  <Capability Min="192" Max="207" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (4)</Capability>
+  <Capability Min="208" Max="223" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (5)</Capability>
+  <Capability Min="224" Max="239" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (6)</Capability>
+  <Capability Min="240" Max="255" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (7)</Capability>
+ </Channel>
+ <Channel Name="Effect Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Sound Control">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="50">Sound sensitivity off</Capability>
+  <Capability Min="51" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Mode Name="4-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+ </Mode>
+ <Mode Name="6-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Linear Strobe</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">White</Channel>
+ </Mode>
+ <Mode Name="12-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Linear Strobe</Channel>
+  <Channel Number="2">FX Strobe</Channel>
+  <Channel Number="3">CCT</Channel>
+  <Channel Number="4">Color Presets</Channel>
+  <Channel Number="5">Effect</Channel>
+  <Channel Number="6">Effect Speed</Channel>
+  <Channel Number="7">Sound Control</Channel>
+  <Channel Number="8">Red</Channel>
+  <Channel Number="9">Green</Channel>
+  <Channel Number="10">Blue</Channel>
+  <Channel Number="11">White</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="1× 25W RGBW LED" Lumens="572" ColourTemperature="0"/>
+  <Dimensions Weight="1.7" Width="160" Height="105" Depth="245"/>
+  <Lens Name="Other" DegreesMin="4.5" DegreesMax="4.5"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="21"/>
+ </Physical>
+</FixtureDefinition>

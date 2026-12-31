@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/ignition/teatro-led-spot-100-fr</Name>
+  <Version>1.3.2</Version>
+  <Author>Victor Hampel, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Ignition</Manufacturer>
+ <Model>Teatro LED Spot 100 FR</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Shutter">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="9" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="10" Max="19" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="20" Max="29" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="30" Max="119">Strobe 3.27…0.03s</Capability>
+  <Capability Min="120" Max="149">Ramp up strobe 42.6…0.12s</Capability>
+  <Capability Min="150" Max="179">Ramp down strobe 42.6…0.12s</Capability>
+  <Capability Min="180" Max="229" Preset="StrobeRandom">Random strobe</Capability>
+  <Capability Min="230" Max="235">Strobe (Single flash 30 ms)</Capability>
+  <Capability Min="236" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Functions">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="14">No function</Capability>
+  <Capability Min="15" Max="24">Smooth: off (hold 5s)</Capability>
+  <Capability Min="25" Max="26">Smooth: 1 (25ms) (hold 5s)</Capability>
+  <Capability Min="27" Max="28">Smooth: 2 (50ms) (hold 5s)</Capability>
+  <Capability Min="29" Max="30">Smooth: 3 (75ms) (hold 5s)</Capability>
+  <Capability Min="31" Max="32">Smooth: 4 (100ms, default) (hold 5s)</Capability>
+  <Capability Min="33" Max="34">Smooth: 5 (125ms) (hold 5s)</Capability>
+  <Capability Min="35" Max="36">Smooth: 6 (150ms) (hold 5s)</Capability>
+  <Capability Min="37" Max="38">Smooth: 7 (175ms) (hold 5s)</Capability>
+  <Capability Min="39" Max="40">Smooth: 8 (200ms) (hold 5s)</Capability>
+  <Capability Min="41" Max="42">Smooth: 9 (225ms) (hold 5s)</Capability>
+  <Capability Min="43" Max="44">Smooth: 10 (250ms) (hold 5s)</Capability>
+  <Capability Min="45" Max="46">Smooth: 11 (275ms) (hold 5s)</Capability>
+  <Capability Min="47" Max="48">Smooth: 12 (300ms) (hold 5s)</Capability>
+  <Capability Min="49" Max="50">Smooth: 13 (325ms) (hold 5s)</Capability>
+  <Capability Min="51" Max="52">Smooth: 14 (350ms) (hold 5s)</Capability>
+  <Capability Min="53" Max="54">Smooth: 15 (375ms) (hold 5s)</Capability>
+  <Capability Min="55" Max="56">Smooth: 16 (400ms) (hold 5s)</Capability>
+  <Capability Min="57" Max="58">Smooth: 17 (425ms) (hold 5s)</Capability>
+  <Capability Min="59" Max="60">Smooth: 18 (450ms) (hold 5s)</Capability>
+  <Capability Min="61" Max="62">Smooth: 19 (475ms) (hold 5s)</Capability>
+  <Capability Min="63" Max="64">Smooth: 20 (500ms) (hold 5s)</Capability>
+  <Capability Min="65" Max="74">Gamma correction: quadratic (default) (hold 5s)</Capability>
+  <Capability Min="75" Max="84">Gamma correction: linear (hold 5s)</Capability>
+  <Capability Min="85" Max="104">Output frequency: 610Hz (default) (hold 5s)</Capability>
+  <Capability Min="105" Max="105">Output frequency: 800Hz (hold 5s)</Capability>
+  <Capability Min="106" Max="106">Output frequency: 1000Hz (hold 5s)</Capability>
+  <Capability Min="107" Max="107">Output frequency: 1500Hz (hold 5s)</Capability>
+  <Capability Min="108" Max="108">Output frequency: 2000Hz (hold 5s)</Capability>
+  <Capability Min="109" Max="109">Output frequency: 2500Hz (hold 5s)</Capability>
+  <Capability Min="110" Max="110">Output frequency: 3000Hz (hold 5s)</Capability>
+  <Capability Min="111" Max="111">Output frequency: 3500Hz (hold 5s)</Capability>
+  <Capability Min="112" Max="112">Output frequency: 4000Hz (hold 5s)</Capability>
+  <Capability Min="113" Max="113">Output frequency: 4500Hz (hold 5s)</Capability>
+  <Capability Min="114" Max="114">Output frequency: 5000Hz (hold 5s)</Capability>
+  <Capability Min="115" Max="115">Output frequency: 5500Hz (hold 5s)</Capability>
+  <Capability Min="116" Max="116">Output frequency: 6000Hz (hold 5s)</Capability>
+  <Capability Min="117" Max="117">Output frequency: 6500Hz (hold 5s)</Capability>
+  <Capability Min="118" Max="118">Output frequency: 7000Hz (hold 5s)</Capability>
+  <Capability Min="119" Max="119">Output frequency: 7500Hz (hold 5s)</Capability>
+  <Capability Min="120" Max="120">Output frequency: 8000Hz (hold 5s)</Capability>
+  <Capability Min="121" Max="121">Output frequency: 8500Hz (hold 5s)</Capability>
+  <Capability Min="122" Max="122">Output frequency: 9000Hz (hold 5s)</Capability>
+  <Capability Min="123" Max="123">Output frequency: 9500Hz (hold 5s)</Capability>
+  <Capability Min="124" Max="124">Output frequency: 10000Hz (hold 5s)</Capability>
+  <Capability Min="125" Max="125">Output frequency: 11000Hz (hold 5s)</Capability>
+  <Capability Min="126" Max="126">Output frequency: 12000Hz (hold 5s)</Capability>
+  <Capability Min="127" Max="127">Output frequency: 13000Hz (hold 5s)</Capability>
+  <Capability Min="128" Max="128">Output frequency: 14000Hz (hold 5s)</Capability>
+  <Capability Min="129" Max="129">Output frequency: 15000Hz (hold 5s)</Capability>
+  <Capability Min="130" Max="130">Output frequency: 16000Hz (hold 5s)</Capability>
+  <Capability Min="131" Max="131">Output frequency: 17000Hz (hold 5s)</Capability>
+  <Capability Min="132" Max="132">Output frequency: 18000Hz (hold 5s)</Capability>
+  <Capability Min="133" Max="133">Output frequency: 19000Hz (hold 5s)</Capability>
+  <Capability Min="134" Max="134">Output frequency: 20000Hz (hold 5s)</Capability>
+  <Capability Min="135" Max="144">Boost: on (default) (hold 5s)</Capability>
+  <Capability Min="145" Max="154">Boost: off (hold 5s)</Capability>
+  <Capability Min="155" Max="164">Display stand-by: off (default) (hold 5s)</Capability>
+  <Capability Min="165" Max="174">Display stand-by: on (hold 5s)</Capability>
+  <Capability Min="175" Max="176">No DMX action: keep last DMX (default) (hold 5s)</Capability>
+  <Capability Min="177" Max="178">No DMX action: blackout (hold 5s)</Capability>
+  <Capability Min="179" Max="180">No DMX action: LED on @ 100% (ZOOM @ 50%) (hold 5s)</Capability>
+  <Capability Min="181" Max="182">No DMX action: LED on @ 60% (ZOOM @ 50%) (hold 5s)</Capability>
+  <Capability Min="183" Max="184">No DMX action: custom (default: Dimmer 255; Shutter 015; Zoom 128) (hold 5s)</Capability>
+  <Capability Min="185" Max="194">No function</Capability>
+  <Capability Min="195" Max="204">No function</Capability>
+  <Capability Min="205" Max="214">No function</Capability>
+  <Capability Min="215" Max="224">No function</Capability>
+  <Capability Min="225" Max="234">No function</Capability>
+  <Capability Min="235" Max="239">Fan mode: standard (hold 5s)</Capability>
+  <Capability Min="240" Max="244">Fan mode: silent (default) (hold 5s)</Capability>
+  <Capability Min="245" Max="248">Zoom mode: standard (hold 5s)</Capability>
+  <Capability Min="249" Max="252">Zoom mode: silent (default) (hold 5s)</Capability>
+  <Capability Min="253" Max="255">Set all default values (hold 5s)</Capability>
+ </Channel>
+ <Channel Name="Zoom" Preset="BeamZoomSmallBig"/>
+ <Channel Name="Reset">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="255" Preset="ResetZoom">Reset Zoom (hold 3s)</Capability>
+ </Channel>
+ <Mode Name="2-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Zoom</Channel>
+ </Mode>
+ <Mode Name="6-channel">
+  <Channel Number="0">Shutter</Channel>
+  <Channel Number="1">Dimmer</Channel>
+  <Channel Number="2">Dimmer fine</Channel>
+  <Channel Number="3">Functions</Channel>
+  <Channel Number="4">Zoom</Channel>
+  <Channel Number="5">Reset</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="3000"/>
+  <Dimensions Weight="5.2" Width="214" Height="188" Depth="315"/>
+  <Lens Name="Ø 112mm Fresnel lens" DegreesMin="17" DegreesMax="82"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="150"/>
+ </Physical>
+</FixtureDefinition>

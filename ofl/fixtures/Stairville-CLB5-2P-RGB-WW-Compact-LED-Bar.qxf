@@ -1,0 +1,308 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/stairville/clb5-2p-rgb-ww-compact-led-par</Name>
+  <Version>1.3.2</Version>
+  <Author>Murph, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Stairville</Manufacturer>
+ <Model>CLB5 2P RGB WW Compact LED Bar</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="4" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="5" Max="255" Preset="StrobeFreqRange" Res1="0" Res2="20">Strobe 0…20Hz</Capability>
+ </Channel>
+ <Channel Name="Auto Shows">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="7">Generic</Capability>
+  <Capability Min="8" Max="15" Preset="Alias">
+   Auto show 01
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="16" Max="23" Preset="Alias">
+   Auto show 02
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="24" Max="31" Preset="Alias">
+   Auto show 03
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="32" Max="39" Preset="Alias">
+   Auto show 04
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="40" Max="47" Preset="Alias">
+   Auto show 05
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="48" Max="55" Preset="Alias">
+   Auto show 06
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="56" Max="63" Preset="Alias">
+   Auto show 07
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="64" Max="71" Preset="Alias">
+   Auto show 08
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="72" Max="79" Preset="Alias">
+   Auto show 09
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="80" Max="87" Preset="Alias">
+   Auto show 10
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="88" Max="95" Preset="Alias">
+   Auto show 11
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="96" Max="103" Preset="Alias">
+   Auto show 12
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="104" Max="111" Preset="Alias">
+   Auto show 13
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="112" Max="119" Preset="Alias">
+   Auto show 14
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="120" Max="127" Preset="Alias">
+   Auto show 15
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="128" Max="135" Preset="Alias">
+   Auto show 16
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="136" Max="143" Preset="Alias">
+   Auto show 17
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="144" Max="151" Preset="Alias">
+   Auto show 18
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="152" Max="159" Preset="Alias">
+   Auto show 19
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="160" Max="167" Preset="Alias">
+   Auto show 20
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="168" Max="175" Preset="Alias">
+   Auto show 21
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="176" Max="183" Preset="Alias">
+   Auto show 22
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="184" Max="191" Preset="Alias">
+   Auto show 23
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="192" Max="199" Preset="Alias">
+   Auto show 24
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="200" Max="207" Preset="Alias">
+   Auto show 25
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="208" Max="215" Preset="Alias">
+   Auto show 26
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="216" Max="223" Preset="Alias">
+   Auto show 27
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="224" Max="231" Preset="Alias">
+   Auto show 28
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="232" Max="239" Preset="Alias">
+   Auto show 29
+   <Alias Mode="12-channel" Channel="Color Macros" With="Show Speed"/>
+  </Capability>
+  <Capability Min="240" Max="255" Preset="Alias">
+   Sound-controlled show
+   <Alias Mode="12-channel" Channel="Color Macros" With="Sound Shows"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="15" Preset="ColorMacro" Res1="#000000">Black</Capability>
+  <Capability Min="16" Max="31" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="32" Max="47" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="48" Max="63" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="64" Max="79" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="80" Max="95" Preset="ColorMacro" Res1="#ff9600">Orange</Capability>
+  <Capability Min="96" Max="111" Preset="ColorMacro" Res1="#ffb400">Light Orange</Capability>
+  <Capability Min="112" Max="127" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="128" Max="143" Preset="ColorMacro" Res1="#ff00ff">Magenta</Capability>
+  <Capability Min="144" Max="159" Preset="ColorMacro" Res1="#ff00bc">Pink</Capability>
+  <Capability Min="160" Max="175" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="176" Max="191" Preset="ColorMacro" Res1="#ffd2d2">Light Red</Capability>
+  <Capability Min="192" Max="207" Preset="ColorMacro" Res1="#d2ffd2">Light Green</Capability>
+  <Capability Min="208" Max="223" Preset="ColorMacro" Res1="#d2d2ff">Light Blue</Capability>
+  <Capability Min="224" Max="239" Preset="ColorMacro" Res1="#ffd861">Amber</Capability>
+  <Capability Min="240" Max="255" Preset="ColorMacro" Res1="#ffffff">Full White</Capability>
+ </Channel>
+ <Channel Name="Show Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Sound Shows">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="8">Sound show 01</Capability>
+  <Capability Min="9" Max="17">Sound show 02</Capability>
+  <Capability Min="18" Max="26">Sound show 03</Capability>
+  <Capability Min="27" Max="35">Sound show 04</Capability>
+  <Capability Min="36" Max="44">Sound show 05</Capability>
+  <Capability Min="45" Max="53">Sound show 06</Capability>
+  <Capability Min="54" Max="62">Sound show 07</Capability>
+  <Capability Min="63" Max="71">Sound show 08</Capability>
+  <Capability Min="72" Max="80">Sound show 09</Capability>
+  <Capability Min="81" Max="89">Sound show 10</Capability>
+  <Capability Min="90" Max="98">Sound show 11</Capability>
+  <Capability Min="99" Max="107">Sound show 12</Capability>
+  <Capability Min="108" Max="116">Sound show 13</Capability>
+  <Capability Min="117" Max="125">Sound show 14</Capability>
+  <Capability Min="126" Max="134">Sound show 15</Capability>
+  <Capability Min="135" Max="143">Sound show 16</Capability>
+  <Capability Min="144" Max="152">Sound show 17</Capability>
+  <Capability Min="153" Max="161">Sound show 18</Capability>
+  <Capability Min="162" Max="170">Sound show 19</Capability>
+  <Capability Min="171" Max="179">Sound show 20</Capability>
+  <Capability Min="180" Max="188">Sound show 21</Capability>
+  <Capability Min="189" Max="197">Sound show 22</Capability>
+  <Capability Min="198" Max="206">Sound show 23</Capability>
+  <Capability Min="207" Max="215">Sound show 24</Capability>
+  <Capability Min="216" Max="224">Sound show 25</Capability>
+  <Capability Min="225" Max="233">Sound show 26</Capability>
+  <Capability Min="234" Max="242">Sound show 27</Capability>
+  <Capability Min="243" Max="251">Sound show 28</Capability>
+  <Capability Min="252" Max="255">Sound show 29</Capability>
+ </Channel>
+ <Channel Name="Red Spot 1" Preset="IntensityRed"/>
+ <Channel Name="Red Spot 2" Preset="IntensityRed"/>
+ <Channel Name="Red Master" Preset="IntensityRed"/>
+ <Channel Name="Green Spot 1" Preset="IntensityGreen"/>
+ <Channel Name="Green Spot 2" Preset="IntensityGreen"/>
+ <Channel Name="Green Master" Preset="IntensityGreen"/>
+ <Channel Name="Blue Spot 1" Preset="IntensityBlue"/>
+ <Channel Name="Blue Spot 2" Preset="IntensityBlue"/>
+ <Channel Name="Blue Master" Preset="IntensityBlue"/>
+ <Channel Name="Warm White Spot 1" Preset="IntensityWhite"/>
+ <Channel Name="Warm White Spot 2" Preset="IntensityWhite"/>
+ <Channel Name="Warm White Master" Preset="IntensityWhite"/>
+ <Mode Name="4-channel">
+  <Channel Number="0">Red Master</Channel>
+  <Channel Number="1">Green Master</Channel>
+  <Channel Number="2">Blue Master</Channel>
+  <Channel Number="3">Warm White Master</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="8-channel">
+  <Channel Number="0">Red Spot 1</Channel>
+  <Channel Number="1">Green Spot 1</Channel>
+  <Channel Number="2">Blue Spot 1</Channel>
+  <Channel Number="3">Warm White Spot 1</Channel>
+  <Channel Number="4">Red Spot 2</Channel>
+  <Channel Number="5">Green Spot 2</Channel>
+  <Channel Number="6">Blue Spot 2</Channel>
+  <Channel Number="7">Warm White Spot 2</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="10-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red Spot 1</Channel>
+  <Channel Number="2">Green Spot 1</Channel>
+  <Channel Number="3">Blue Spot 1</Channel>
+  <Channel Number="4">Warm White Spot 1</Channel>
+  <Channel Number="5">Red Spot 2</Channel>
+  <Channel Number="6">Green Spot 2</Channel>
+  <Channel Number="7">Blue Spot 2</Channel>
+  <Channel Number="8">Warm White Spot 2</Channel>
+  <Channel Number="9">Strobe</Channel>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="12-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red Spot 1</Channel>
+  <Channel Number="2">Green Spot 1</Channel>
+  <Channel Number="3">Blue Spot 1</Channel>
+  <Channel Number="4">Warm White Spot 1</Channel>
+  <Channel Number="5">Red Spot 2</Channel>
+  <Channel Number="6">Green Spot 2</Channel>
+  <Channel Number="7">Blue Spot 2</Channel>
+  <Channel Number="8">Warm White Spot 2</Channel>
+  <Channel Number="9">Auto Shows</Channel>
+  <Channel Number="10">Color Macros</Channel>
+  <Channel Number="11">Strobe</Channel>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+  </Head>
+  <Head>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="14× 4W RGBWW LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="3.5" Width="473" Height="253" Depth="67"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="2" Height="1"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="60"/>
+ </Physical>
+</FixtureDefinition>

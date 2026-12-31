@@ -1,0 +1,553 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/kelvin/epos-300</Name>
+  <Version>1.3.2</Version>
+  <Author>Bjorn</Author>
+ </Creator>
+ <Manufacturer>Kelvin</Manufacturer>
+ <Model>Epos 300</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Main intensity" Preset="IntensityDimmer"/>
+ <Channel Name="Main intensity fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Output type">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="0">Constant output</Capability>
+  <Capability Min="1" Max="255">Maximum output</Capability>
+ </Channel>
+ <Channel Name="CCT" Preset="ColorCTCMixer"/>
+ <Channel Name="CCT fine">
+  <Group Byte="1">Beam</Group>
+  <Capability Min="0" Max="255">Fine adjustment for CCT</Capability>
+ </Channel>
+ <Channel Name="Green-magenta point">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="0">Neutral</Capability>
+  <Capability Min="1" Max="255">-0.027 to 0.027</Capability>
+ </Channel>
+ <Channel Name="Green-magenta point fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Green-magenta point</Capability>
+ </Channel>
+ <Channel Name="Hue">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0.0 to 360.0</Capability>
+ </Channel>
+ <Channel Name="Hue fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Hue</Capability>
+ </Channel>
+ <Channel Name="Saturation">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="0">Default 100%</Capability>
+  <Capability Min="1" Max="255">0% to 100%</Capability>
+ </Channel>
+ <Channel Name="Saturation fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Saturation</Capability>
+ </Channel>
+ <Channel Name="Intensity">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="0">Default 50%</Capability>
+  <Capability Min="1" Max="255">0% to 100%</Capability>
+ </Channel>
+ <Channel Name="Intensity fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Intensity</Capability>
+ </Channel>
+ <Channel Name="HSI Colorspace">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="0">Device</Capability>
+  <Capability Min="1" Max="1">sRGB/Rec. 709</Capability>
+  <Capability Min="2" Max="2">Adobe RGB</Capability>
+  <Capability Min="3" Max="3">Adobe Wide</Capability>
+  <Capability Min="4" Max="4">ProPhoto</Capability>
+  <Capability Min="5" Max="5">DCI P3</Capability>
+  <Capability Min="6" Max="255">Rec. 2020</Capability>
+ </Channel>
+ <Channel Name="HSI Device white point" Preset="ColorCTCMixer"/>
+ <Channel Name="HSI Device white point fine">
+  <Group Byte="1">Beam</Group>
+  <Capability Min="0" Max="255">Fine adjustment for HSI Device white point</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Red fine" Preset="IntensityRedFine"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Green fine" Preset="IntensityGreenFine"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Blue fine" Preset="IntensityBlueFine"/>
+ <Channel Name="RGB Colorspace">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="0">Device</Capability>
+  <Capability Min="1" Max="1">sRGB/Rec. 709</Capability>
+  <Capability Min="2" Max="2">Adobe RGB</Capability>
+  <Capability Min="3" Max="3">Adobe Wide</Capability>
+  <Capability Min="4" Max="4">ProPhoto</Capability>
+  <Capability Min="5" Max="5">DCI P3</Capability>
+  <Capability Min="6" Max="255">Rec. 2020</Capability>
+ </Channel>
+ <Channel Name="RGB Device white point" Preset="ColorCTCMixer"/>
+ <Channel Name="RGB Device white point fine">
+  <Group Byte="1">Beam</Group>
+  <Capability Min="0" Max="255">Fine adjustment for RGB Device white point</Capability>
+ </Channel>
+ <Channel Name="x">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0.0 to 0.8</Capability>
+ </Channel>
+ <Channel Name="x fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for x</Capability>
+ </Channel>
+ <Channel Name="y">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0.0 to 0.8</Capability>
+ </Channel>
+ <Channel Name="y fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for y</Capability>
+ </Channel>
+ <Channel Name="Brand and Category">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="0">Rosco CalColor</Capability>
+  <Capability Min="1" Max="1">Rosco Cinelux</Capability>
+  <Capability Min="2" Max="2">Rosco Color Correction</Capability>
+  <Capability Min="3" Max="3">Lee 0 Series</Capability>
+  <Capability Min="4" Max="4">Lee 100 Series</Capability>
+  <Capability Min="5" Max="5">Lee 200 and 300 Series</Capability>
+  <Capability Min="6" Max="6">Lee 500 Series</Capability>
+  <Capability Min="7" Max="7">Lee 700 Series</Capability>
+  <Capability Min="8" Max="255">Lee Color Correction</Capability>
+ </Channel>
+ <Channel Name="Gel Index">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See gel overview</Capability>
+ </Channel>
+ <Channel Name="Base CCT" Preset="ColorCTCMixer"/>
+ <Channel Name="Base CCT fine">
+  <Group Byte="1">Beam</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Base CCT</Capability>
+ </Channel>
+ <Channel Name="Selected effect">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="1">Fire</Capability>
+  <Capability Min="2" Max="2">CCT chase</Capability>
+  <Capability Min="3" Max="3">Color chase</Capability>
+  <Capability Min="4" Max="4">Pulse</Capability>
+  <Capability Min="5" Max="5">Strobe</Capability>
+  <Capability Min="6" Max="6">Lightning</Capability>
+  <Capability Min="7" Max="255">Dimming</Capability>
+ </Channel>
+ <Channel Name="Effect state">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0">Effect speed stop</Capability>
+  <Capability Min="1" Max="255">Effect speed 100%</Capability>
+ </Channel>
+ <Channel Name="Parameter 1">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See effects overview</Capability>
+ </Channel>
+ <Channel Name="Parameter 1 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Parameter 1</Capability>
+ </Channel>
+ <Channel Name="Parameter 2">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See effects overview</Capability>
+ </Channel>
+ <Channel Name="Parameter 2 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Parameter 2</Capability>
+ </Channel>
+ <Channel Name="Parameter 3">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See effects overview</Capability>
+ </Channel>
+ <Channel Name="Parameter 3 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Parameter 3</Capability>
+ </Channel>
+ <Channel Name="Parameter 4">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See effects overview</Capability>
+ </Channel>
+ <Channel Name="Parameter 4 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Parameter 4</Capability>
+ </Channel>
+ <Channel Name="Parameter 5">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See effects overview</Capability>
+ </Channel>
+ <Channel Name="Parameter 5 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Parameter 5</Capability>
+ </Channel>
+ <Channel Name="Parameter 6">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See effects overview</Capability>
+ </Channel>
+ <Channel Name="Parameter 6 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Parameter 6</Capability>
+ </Channel>
+ <Channel Name="Parameter 7">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See effects overview</Capability>
+ </Channel>
+ <Channel Name="Parameter 7 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Parameter 7</Capability>
+ </Channel>
+ <Channel Name="Parameter 8">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See effects overview</Capability>
+ </Channel>
+ <Channel Name="Parameter 8 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Parameter 8</Capability>
+ </Channel>
+ <Channel Name="Parameter 9">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See effects overview</Capability>
+ </Channel>
+ <Channel Name="Parameter 9 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Parameter 9</Capability>
+ </Channel>
+ <Channel Name="Parameter 10">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See effects overview</Capability>
+ </Channel>
+ <Channel Name="Parameter 10 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Parameter 10</Capability>
+ </Channel>
+ <Channel Name="Parameter 11">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See effects overview</Capability>
+ </Channel>
+ <Channel Name="Parameter 11 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Parameter 11</Capability>
+ </Channel>
+ <Channel Name="Parameter 12">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See effects overview</Capability>
+ </Channel>
+ <Channel Name="Parameter 12 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Parameter 12</Capability>
+ </Channel>
+ <Channel Name="Parameter 13">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">See effects overview</Capability>
+ </Channel>
+ <Channel Name="Parameter 13 fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Parameter 13</Capability>
+ </Channel>
+ <Channel Name="Crossfade">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">0.0 to 1.0</Capability>
+ </Channel>
+ <Channel Name="Crossfade fine">
+  <Group Byte="1">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Fine adjustment for Crossfade</Capability>
+ </Channel>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="Amber fine" Preset="IntensityAmberFine"/>
+ <Channel Name="Cyan" Preset="IntensityCyan"/>
+ <Channel Name="Cyan fine" Preset="IntensityCyanFine"/>
+ <Channel Name="Lime" Preset="IntensityLime"/>
+ <Channel Name="Lime fine" Preset="IntensityLimeFine"/>
+ <Mode Name="CCT 8bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Output type</Channel>
+  <Channel Number="2">CCT</Channel>
+  <Channel Number="3">Green-magenta point</Channel>
+ </Mode>
+ <Mode Name="CCT 16bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Main intensity fine</Channel>
+  <Channel Number="2">Output type</Channel>
+  <Channel Number="3">CCT</Channel>
+  <Channel Number="4">CCT fine</Channel>
+  <Channel Number="5">Green-magenta point</Channel>
+  <Channel Number="6">Green-magenta point fine</Channel>
+ </Mode>
+ <Mode Name="HSI 8bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Output type</Channel>
+  <Channel Number="2">Hue</Channel>
+  <Channel Number="3">Saturation</Channel>
+  <Channel Number="4">Intensity</Channel>
+  <Channel Number="5">HSI Colorspace</Channel>
+  <Channel Number="6">HSI Device white point</Channel>
+ </Mode>
+ <Mode Name="HSI 16bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Main intensity fine</Channel>
+  <Channel Number="2">Output type</Channel>
+  <Channel Number="3">Hue</Channel>
+  <Channel Number="4">Hue fine</Channel>
+  <Channel Number="5">Saturation</Channel>
+  <Channel Number="6">Saturation fine</Channel>
+  <Channel Number="7">Intensity</Channel>
+  <Channel Number="8">Intensity fine</Channel>
+  <Channel Number="9">HSI Colorspace</Channel>
+  <Channel Number="10">HSI Device white point</Channel>
+  <Channel Number="11">HSI Device white point fine</Channel>
+ </Mode>
+ <Mode Name="RGB 8bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Output type</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">RGB Colorspace</Channel>
+  <Channel Number="6">RGB Device white point</Channel>
+ </Mode>
+ <Mode Name="RGB 16bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Main intensity fine</Channel>
+  <Channel Number="2">Output type</Channel>
+  <Channel Number="3">Red</Channel>
+  <Channel Number="4">Red fine</Channel>
+  <Channel Number="5">Green</Channel>
+  <Channel Number="6">Green fine</Channel>
+  <Channel Number="7">Blue</Channel>
+  <Channel Number="8">Blue fine</Channel>
+  <Channel Number="9">RGB Colorspace</Channel>
+  <Channel Number="10">RGB Device white point</Channel>
+  <Channel Number="11">RGB Device white point fine</Channel>
+ </Mode>
+ <Mode Name="XY 8bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Output type</Channel>
+  <Channel Number="2">x</Channel>
+  <Channel Number="3">y</Channel>
+ </Mode>
+ <Mode Name="XY 16bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Main intensity fine</Channel>
+  <Channel Number="2">Output type</Channel>
+  <Channel Number="3">x</Channel>
+  <Channel Number="4">x fine</Channel>
+  <Channel Number="5">y</Channel>
+  <Channel Number="6">y fine</Channel>
+ </Mode>
+ <Mode Name="Gel 8bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Output type</Channel>
+  <Channel Number="2">Brand and Category</Channel>
+  <Channel Number="3">Gel Index</Channel>
+  <Channel Number="4">Base CCT</Channel>
+ </Mode>
+ <Mode Name="Gel 16bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Main intensity fine</Channel>
+  <Channel Number="2">Output type</Channel>
+  <Channel Number="3">Brand and Category</Channel>
+  <Channel Number="4">Gel Index</Channel>
+  <Channel Number="5">Base CCT</Channel>
+  <Channel Number="6">Base CCT fine</Channel>
+ </Mode>
+ <Mode Name="CCT and HSI 8bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Output type</Channel>
+  <Channel Number="2">CCT</Channel>
+  <Channel Number="3">Green-magenta point</Channel>
+  <Channel Number="4">Crossfade</Channel>
+  <Channel Number="5">Hue</Channel>
+  <Channel Number="6">Saturation</Channel>
+  <Channel Number="7">Intensity</Channel>
+  <Channel Number="8">HSI Colorspace</Channel>
+  <Channel Number="9">HSI Device white point</Channel>
+ </Mode>
+ <Mode Name="CCT and HSI 16bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Main intensity fine</Channel>
+  <Channel Number="2">Output type</Channel>
+  <Channel Number="3">CCT</Channel>
+  <Channel Number="4">CCT fine</Channel>
+  <Channel Number="5">Green-magenta point</Channel>
+  <Channel Number="6">Green-magenta point fine</Channel>
+  <Channel Number="7">Crossfade</Channel>
+  <Channel Number="8">Crossfade fine</Channel>
+  <Channel Number="9">Hue</Channel>
+  <Channel Number="10">Hue fine</Channel>
+  <Channel Number="11">Saturation</Channel>
+  <Channel Number="12">Saturation fine</Channel>
+  <Channel Number="13">Intensity</Channel>
+  <Channel Number="14">Intensity fine</Channel>
+  <Channel Number="15">HSI Colorspace</Channel>
+  <Channel Number="16">HSI Device white point</Channel>
+  <Channel Number="17">HSI Device white point fine</Channel>
+ </Mode>
+ <Mode Name="CCT and RGB 8bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Output type</Channel>
+  <Channel Number="2">CCT</Channel>
+  <Channel Number="3">Green-magenta point</Channel>
+  <Channel Number="4">Crossfade</Channel>
+  <Channel Number="5">Red</Channel>
+  <Channel Number="6">Green</Channel>
+  <Channel Number="7">Blue</Channel>
+  <Channel Number="8">RGB Colorspace</Channel>
+  <Channel Number="9">RGB Device white point</Channel>
+ </Mode>
+ <Mode Name="CCT and RGB 16bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Main intensity fine</Channel>
+  <Channel Number="2">Output type</Channel>
+  <Channel Number="3">CCT</Channel>
+  <Channel Number="4">CCT fine</Channel>
+  <Channel Number="5">Green-magenta point</Channel>
+  <Channel Number="6">Green-magenta point fine</Channel>
+  <Channel Number="7">Crossfade</Channel>
+  <Channel Number="8">Crossfade fine</Channel>
+  <Channel Number="9">Red</Channel>
+  <Channel Number="10">Red fine</Channel>
+  <Channel Number="11">Green</Channel>
+  <Channel Number="12">Green fine</Channel>
+  <Channel Number="13">Blue</Channel>
+  <Channel Number="14">Blue fine</Channel>
+  <Channel Number="15">RGB Colorspace</Channel>
+  <Channel Number="16">RGB Device white point</Channel>
+  <Channel Number="17">RGB Device white point fine</Channel>
+ </Mode>
+ <Mode Name="RGBACL 8bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Output type</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">Amber</Channel>
+  <Channel Number="6">Cyan</Channel>
+  <Channel Number="7">Lime</Channel>
+ </Mode>
+ <Mode Name="RGBACL 16bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Main intensity fine</Channel>
+  <Channel Number="2">Output type</Channel>
+  <Channel Number="3">Red</Channel>
+  <Channel Number="4">Red fine</Channel>
+  <Channel Number="5">Green</Channel>
+  <Channel Number="6">Green fine</Channel>
+  <Channel Number="7">Blue</Channel>
+  <Channel Number="8">Blue fine</Channel>
+  <Channel Number="9">Amber</Channel>
+  <Channel Number="10">Amber fine</Channel>
+  <Channel Number="11">Cyan</Channel>
+  <Channel Number="12">Cyan fine</Channel>
+  <Channel Number="13">Lime</Channel>
+  <Channel Number="14">Lime fine</Channel>
+ </Mode>
+ <Mode Name="Effect 8bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Output type</Channel>
+  <Channel Number="2">Selected effect</Channel>
+  <Channel Number="3">Effect state</Channel>
+  <Channel Number="4">Parameter 1</Channel>
+  <Channel Number="5">Parameter 2</Channel>
+  <Channel Number="6">Parameter 3</Channel>
+  <Channel Number="7">Parameter 4</Channel>
+  <Channel Number="8">Parameter 5</Channel>
+  <Channel Number="9">Parameter 6</Channel>
+  <Channel Number="10">Parameter 7</Channel>
+  <Channel Number="11">Parameter 8</Channel>
+  <Channel Number="12">Parameter 9</Channel>
+  <Channel Number="13">Parameter 10</Channel>
+  <Channel Number="14">Parameter 11</Channel>
+  <Channel Number="15">Parameter 12</Channel>
+  <Channel Number="16">Parameter 13</Channel>
+ </Mode>
+ <Mode Name="Effect 16bit">
+  <Channel Number="0">Main intensity</Channel>
+  <Channel Number="1">Main intensity fine</Channel>
+  <Channel Number="2">Output type</Channel>
+  <Channel Number="3">Selected effect</Channel>
+  <Channel Number="4">Effect state</Channel>
+  <Channel Number="5">Parameter 1</Channel>
+  <Channel Number="6">Parameter 1 fine</Channel>
+  <Channel Number="7">Parameter 2</Channel>
+  <Channel Number="8">Parameter 2 fine</Channel>
+  <Channel Number="9">Parameter 3</Channel>
+  <Channel Number="10">Parameter 3 fine</Channel>
+  <Channel Number="11">Parameter 4</Channel>
+  <Channel Number="12">Parameter 4 fine</Channel>
+  <Channel Number="13">Parameter 5</Channel>
+  <Channel Number="14">Parameter 5 fine</Channel>
+  <Channel Number="15">Parameter 6</Channel>
+  <Channel Number="16">Parameter 6 fine</Channel>
+  <Channel Number="17">Parameter 7</Channel>
+  <Channel Number="18">Parameter 7 fine</Channel>
+  <Channel Number="19">Parameter 8</Channel>
+  <Channel Number="20">Parameter 8 fine</Channel>
+  <Channel Number="21">Parameter 9</Channel>
+  <Channel Number="22">Parameter 9 fine</Channel>
+  <Channel Number="23">Parameter 10</Channel>
+  <Channel Number="24">Parameter 10 fine</Channel>
+  <Channel Number="25">Parameter 11</Channel>
+  <Channel Number="26">Parameter 11 fine</Channel>
+  <Channel Number="27">Parameter 12</Channel>
+  <Channel Number="28">Parameter 12 fine</Channel>
+  <Channel Number="29">Parameter 13</Channel>
+  <Channel Number="30">Parameter 13 fine</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="4.7" Width="136" Height="140" Depth="265"/>
+  <Lens Name="Other" DegreesMin="55" DegreesMax="93"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="300"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/showven/sparkular</Name>
+  <Version>1.3.2</Version>
+  <Author>Alejo Cervera</Author>
+ </Creator>
+ <Manufacturer>Showven</Manufacturer>
+ <Model>Sparkular (BT01)</Model>
+ <Type>Effect</Type>
+ <Channel Name="Fountain">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="15">Fountain Off</Capability>
+  <Capability Min="16" Max="39">Height 1</Capability>
+  <Capability Min="40" Max="63">Height 2</Capability>
+  <Capability Min="64" Max="87">Height 3</Capability>
+  <Capability Min="88" Max="111">Height 4</Capability>
+  <Capability Min="112" Max="135">Height 5</Capability>
+  <Capability Min="136" Max="159">Height 6</Capability>
+  <Capability Min="160" Max="183">Height 7</Capability>
+  <Capability Min="184" Max="207">Height 8</Capability>
+  <Capability Min="208" Max="231">Height 9</Capability>
+  <Capability Min="232" Max="255">Height 10</Capability>
+ </Channel>
+ <Channel Name="Control">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="10">Pre-Heat OFF</Capability>
+  <Capability Min="11" Max="19">No function</Capability>
+  <Capability Min="20" Max="40">EMERGENCY STOP</Capability>
+  <Capability Min="41" Max="59">No function</Capability>
+  <Capability Min="60" Max="80">Clear Material</Capability>
+  <Capability Min="81" Max="239">No function</Capability>
+  <Capability Min="240" Max="255">Pre-Heat ON</Capability>
+ </Channel>
+ <Mode Name="Default">
+  <Channel Number="0">Fountain</Channel>
+  <Channel Number="1">Control</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Other" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="8.5" Width="200" Height="215" Depth="285"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="365"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/clf/hera</Name>
+  <Version>1.3.2</Version>
+  <Author>Guigui</Author>
+ </Creator>
+ <Manufacturer>CLF</Manufacturer>
+ <Model>Hera</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="UV" Preset="IntensityUV"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="19">No function</Capability>
+  <Capability Min="20" Max="24" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="25" Max="64" Preset="StrobeFreqRange" Res1="20" Res2="0">Strobe 20…0Hz</Capability>
+  <Capability Min="65" Max="69" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="70" Max="84" Preset="RampUpFastToSlow">Ramp up strobe fast…slow</Capability>
+  <Capability Min="85" Max="89" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="90" Max="104" Preset="RampDownFastToSlow">Ramp down strobe fast…slow</Capability>
+  <Capability Min="105" Max="109" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="110" Max="124" Preset="StrobeRandomFastToSlow">Random strobe fast…slow</Capability>
+  <Capability Min="125" Max="129" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="130" Max="144" Preset="RampUpFastToSlow">Random ramp up strobe fast…slow</Capability>
+  <Capability Min="145" Max="149" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="150" Max="164" Preset="RampDownFastToSlow">Random ramp down strobe fast…slow</Capability>
+  <Capability Min="165" Max="169" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="170" Max="184" Preset="FastToSlow">Burst strobe effect fast…slow (Burst pulse)</Capability>
+  <Capability Min="185" Max="189" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="190" Max="204" Preset="FastToSlow">Random burst strobe effect fast…slow (Burst pulse)</Capability>
+  <Capability Min="205" Max="209" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="210" Max="224" Preset="PulseFastToSlow">Pulse strobe fast…slow (Sine wave)</Capability>
+  <Capability Min="225" Max="229" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="230" Max="244" Preset="FastToSlow">Burst strobe effect fast…slow</Capability>
+  <Capability Min="245" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Color Temperature" Preset="ColorCTCMixer"/>
+ <Channel Name="Color Wheel Effect">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="4">No function</Capability>
+  <Capability Min="5" Max="255" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade</Capability>
+ </Channel>
+ <Channel Name="Auto Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="19">Auto program 1</Capability>
+  <Capability Min="20" Max="29">Auto program 2</Capability>
+  <Capability Min="30" Max="39">Auto program 3</Capability>
+  <Capability Min="40" Max="49">Auto program 4</Capability>
+  <Capability Min="50" Max="59">Auto program 5</Capability>
+  <Capability Min="60" Max="69">Auto program 6</Capability>
+  <Capability Min="70" Max="79">Auto program 7</Capability>
+  <Capability Min="80" Max="89">Auto program 8</Capability>
+  <Capability Min="90" Max="99">Auto program 9</Capability>
+  <Capability Min="100" Max="109">Auto program 10 (cycle 1-10)</Capability>
+  <Capability Min="110" Max="119">Custom program 1</Capability>
+  <Capability Min="120" Max="129">Custom program 2</Capability>
+  <Capability Min="130" Max="139">Custom program 3</Capability>
+  <Capability Min="140" Max="149">Custom program 4</Capability>
+  <Capability Min="150" Max="159">Custom program 5</Capability>
+  <Capability Min="160" Max="169">Custom program 6</Capability>
+  <Capability Min="170" Max="179">Custom program 7</Capability>
+  <Capability Min="180" Max="189">Custom program 8</Capability>
+  <Capability Min="190" Max="199">Custom program 9</Capability>
+  <Capability Min="200" Max="255">Custom program 10</Capability>
+ </Channel>
+ <Channel Name="Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="255" Preset="SlowToFast">Speed slow…fast (Auto speed or dimmer speed)</Capability>
+ </Channel>
+ <Channel Name="Fixture Control Settings">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="94">No function</Capability>
+  <Capability Min="95" Max="99">Manual calibration output mode (hold 3s)</Capability>
+  <Capability Min="100" Max="104">Raw color output mode (hold 3s)</Capability>
+  <Capability Min="105" Max="109">No function</Capability>
+  <Capability Min="110" Max="114">Normal dimming, speed of changes unrestricted (hold 3s)</Capability>
+  <Capability Min="115" Max="119">No function</Capability>
+  <Capability Min="120" Max="124">Smooth dimming, speed of changes restricted slightly (hold 3s)</Capability>
+  <Capability Min="125" Max="129">No function</Capability>
+  <Capability Min="130" Max="134">1600 Hz refresh rate (hold 3s)</Capability>
+  <Capability Min="135" Max="139">11200 Hz refresh rate (hold 3s)</Capability>
+  <Capability Min="140" Max="144">12400 Hz refresh rate (hold 3s)</Capability>
+  <Capability Min="145" Max="149">14800 Hz refresh rate (hold 3s)</Capability>
+  <Capability Min="150" Max="154">No function</Capability>
+  <Capability Min="155" Max="159">WDMX on (hold 3s)</Capability>
+  <Capability Min="160" Max="164">No function</Capability>
+  <Capability Min="165" Max="169">WDMX off (hold 3s)</Capability>
+  <Capability Min="170" Max="174">No function</Capability>
+  <Capability Min="175" Max="179" Preset="ResetAll">WDMX reset (hold 3s)</Capability>
+  <Capability Min="180" Max="249">No function</Capability>
+  <Capability Min="250" Max="255">Illuminate display</Capability>
+ </Channel>
+ <Channel Name="Hue">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Hue</Capability>
+ </Channel>
+ <Channel Name="Saturation">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Saturation</Capability>
+ </Channel>
+ <Channel Name="Value">
+  <Group Byte="0">Intensity</Group>
+  <Colour>Generic</Colour>
+  <Capability Min="0" Max="255">Value</Capability>
+ </Channel>
+ <Channel Name="Intensity" Preset="IntensityDimmer"/>
+ <Mode Name="4-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+ </Mode>
+ <Mode Name="5-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+ </Mode>
+ <Mode Name="6-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+  <Channel Number="4">Amber</Channel>
+  <Channel Number="5">UV</Channel>
+ </Mode>
+ <Mode Name="7-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">Amber</Channel>
+  <Channel Number="6">UV</Channel>
+ </Mode>
+ <Mode Name="8-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">Amber</Channel>
+  <Channel Number="6">UV</Channel>
+  <Channel Number="7">Strobe</Channel>
+ </Mode>
+ <Mode Name="11-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">Strobe</Channel>
+  <Channel Number="6">Color Temperature</Channel>
+  <Channel Number="7">Color Wheel Effect</Channel>
+  <Channel Number="8">Auto Programs</Channel>
+  <Channel Number="9">Speed</Channel>
+  <Channel Number="10">Fixture Control Settings</Channel>
+ </Mode>
+ <Mode Name="13-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+  <Channel Number="4">White</Channel>
+  <Channel Number="5">Amber</Channel>
+  <Channel Number="6">UV</Channel>
+  <Channel Number="7">Strobe</Channel>
+  <Channel Number="8">Color Temperature</Channel>
+  <Channel Number="9">Color Wheel Effect</Channel>
+  <Channel Number="10">Auto Programs</Channel>
+  <Channel Number="11">Speed</Channel>
+  <Channel Number="12">Fixture Control Settings</Channel>
+ </Mode>
+ <Mode Name="HSV">
+  <Channel Number="0">Hue</Channel>
+  <Channel Number="1">Saturation</Channel>
+  <Channel Number="2">Value</Channel>
+ </Mode>
+ <Mode Name="HSI">
+  <Channel Number="0">Hue</Channel>
+  <Channel Number="1">Saturation</Channel>
+  <Channel Number="2">Intensity</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="12× RGBWAUV LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="3.8" Width="260" Height="290" Depth="180"/>
+  <Lens Name="Other" DegreesMin="30" DegreesMax="30"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="121"/>
+ </Physical>
+</FixtureDefinition>

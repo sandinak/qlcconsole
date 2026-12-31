@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/aputure/c300d</Name>
+  <Version>1.3.2</Version>
+  <Author>alexis, Luke Nelson</Author>
+ </Creator>
+ <Manufacturer>Aputure</Manufacturer>
+ <Model>LS C300d</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Mode Selection">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="127">Manual Mode</Capability>
+  <Capability Min="128" Max="255">FX Mode</Capability>
+ </Channel>
+ <Channel Name="FX Control">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="19">Paparazzi</Capability>
+  <Capability Min="20" Max="39">Fireworks</Capability>
+  <Capability Min="40" Max="59">Faulty bulb</Capability>
+  <Capability Min="60" Max="79" Preset="Alias">
+   Lightning
+   <Alias Mode="5-channel" Channel="No Function" With="Lightning Mode Options"/>
+  </Capability>
+  <Capability Min="80" Max="99">TV</Capability>
+  <Capability Min="100" Max="119">Pulsing</Capability>
+  <Capability Min="120" Max="139">Strobe</Capability>
+  <Capability Min="140" Max="159" Preset="Alias">
+   Explosion
+   <Alias Mode="5-channel" Channel="No Function" With="Explosion Mode Options"/>
+  </Capability>
+  <Capability Min="160" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="FX Frequency Control">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="19">Effect speed 10% (1)</Capability>
+  <Capability Min="20" Max="39">Effect speed 20% (2)</Capability>
+  <Capability Min="40" Max="59">Effect speed 30% (3)</Capability>
+  <Capability Min="60" Max="79">Effect speed 40% (4)</Capability>
+  <Capability Min="80" Max="99">Effect speed 50% (5)</Capability>
+  <Capability Min="100" Max="119">Effect speed 60% (6)</Capability>
+  <Capability Min="120" Max="139">Effect speed 70% (7)</Capability>
+  <Capability Min="140" Max="159">Effect speed 80% (8)</Capability>
+  <Capability Min="160" Max="179">Effect speed 90% (9)</Capability>
+  <Capability Min="180" Max="199">Effect speed 100% (10)</Capability>
+  <Capability Min="200" Max="219">Effect speed -100% (R)</Capability>
+  <Capability Min="220" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Lightning Mode Options">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="127">Single Trigger</Capability>
+  <Capability Min="128" Max="255">Cycle Mode</Capability>
+ </Channel>
+ <Channel Name="Explosion Mode Options">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="127">Single Trigger</Capability>
+  <Capability Min="128" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="No Function" Preset="NoFunction"/>
+ <Mode Name="5-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Mode Selection</Channel>
+  <Channel Number="2">FX Control</Channel>
+  <Channel Number="3">FX Frequency Control</Channel>
+  <Channel Number="4">No Function</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="5" Width="216" Height="345" Depth="298"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="350"/>
+ </Physical>
+</FixtureDefinition>

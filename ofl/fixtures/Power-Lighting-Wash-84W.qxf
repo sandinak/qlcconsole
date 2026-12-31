@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/powerlighting/wash-84w</Name>
+  <Version>1.3.2</Version>
+  <Author>Millumin, CypGit</Author>
+ </Creator>
+ <Manufacturer>Power Lighting</Manufacturer>
+ <Model>Wash 84W</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Pan" Default="127" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Default="255" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Default="127" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Default="255" Preset="PositionTiltFine"/>
+ <Channel Name="Movement Speed" Preset="SpeedPanTiltFastSlow"/>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer / Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="7" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="8" Max="134">Intensity off…bright</Capability>
+  <Capability Min="135" Max="239" Preset="StrobeFreqRange" Res1="0" Res2="40">Strobe 0…40Hz</Capability>
+  <Capability Min="240" Max="255" Preset="ShutterClose">Shutter closed</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="RGBW Presets">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="4">No function</Capability>
+  <Capability Min="5" Max="44">static</Capability>
+  <Capability Min="45" Max="49">No function</Capability>
+  <Capability Min="50" Max="94">Color jump (cut)</Capability>
+  <Capability Min="95" Max="99">No function</Capability>
+  <Capability Min="100" Max="149" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (smooth)</Capability>
+  <Capability Min="150" Max="154">No function</Capability>
+  <Capability Min="155" Max="255" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade (soft)</Capability>
+ </Channel>
+ <Channel Name="RGBW Presets / Chase">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade</Capability>
+ </Channel>
+ <Channel Name="Chase Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="6">No function</Capability>
+  <Capability Min="7" Max="65">Strobe</Capability>
+  <Capability Min="66" Max="69">No function</Capability>
+  <Capability Min="70" Max="128" Preset="StrobeRandom">Random strobe</Capability>
+  <Capability Min="129" Max="132">No function</Capability>
+  <Capability Min="133" Max="191">Ramp up strobe</Capability>
+  <Capability Min="192" Max="195">No function</Capability>
+  <Capability Min="196" Max="255">Ramp down strobe</Capability>
+ </Channel>
+ <Channel Name="Music control">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="127">Sound sensitivity off</Capability>
+  <Capability Min="128" Max="255">Sound sensitivity high</Capability>
+ </Channel>
+ <Channel Name="Sound Effects">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Music controlled programs</Capability>
+ </Channel>
+ <Channel Name="Reset">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="149">No function</Capability>
+  <Capability Min="150" Max="200" Preset="ResetAll">Reset</Capability>
+  <Capability Min="201" Max="255">No function</Capability>
+ </Channel>
+ <Mode Name="9-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Tilt</Channel>
+  <Channel Number="2">Dimmer / Strobe</Channel>
+  <Channel Number="3">Red</Channel>
+  <Channel Number="4">Green</Channel>
+  <Channel Number="5">Blue</Channel>
+  <Channel Number="6">White</Channel>
+  <Channel Number="7">Movement Speed</Channel>
+  <Channel Number="8">Reset</Channel>
+ </Mode>
+ <Mode Name="13-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Movement Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Red</Channel>
+  <Channel Number="7">Green</Channel>
+  <Channel Number="8">Blue</Channel>
+  <Channel Number="9">White</Channel>
+  <Channel Number="10">RGBW Presets</Channel>
+  <Channel Number="11">Strobe</Channel>
+  <Channel Number="12">Music control</Channel>
+ </Mode>
+ <Mode Name="14-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Movement Speed</Channel>
+  <Channel Number="5">Dimmer / Strobe</Channel>
+  <Channel Number="6">Red</Channel>
+  <Channel Number="7">Green</Channel>
+  <Channel Number="8">Blue</Channel>
+  <Channel Number="9">White</Channel>
+  <Channel Number="10">RGBW Presets / Chase</Channel>
+  <Channel Number="11">Chase Speed</Channel>
+  <Channel Number="12">Sound Effects</Channel>
+  <Channel Number="13">Reset</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="2.7" Width="177" Height="230" Depth="177"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Head" PanMax="540" TiltMax="270"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="90"/>
+ </Physical>
+</FixtureDefinition>

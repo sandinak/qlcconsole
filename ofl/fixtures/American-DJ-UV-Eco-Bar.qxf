@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/american-dj/uv-eco-bar</Name>
+  <Version>1.3.2</Version>
+  <Author>Nikita</Author>
+ </Creator>
+ <Manufacturer>American DJ</Manufacturer>
+ <Model>UV Eco Bar</Model>
+ <Type>Other</Type>
+ <Channel Name="Dimmer" Preset="IntensityUV"/>
+ <Channel Name="Strobing">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="5" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="6" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Dimmer Curve">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="20">No Dimmer Curve</Capability>
+  <Capability Min="21" Max="40">Dimmer Curve 1</Capability>
+  <Capability Min="41" Max="60">Dimmer Curve 2</Capability>
+  <Capability Min="61" Max="80">Dimmer Curve 3</Capability>
+  <Capability Min="81" Max="100">Dimmer Curve 4</Capability>
+  <Capability Min="101" Max="255">Delay Mode Control (works in conjunction with Delay Mode in the main settings menu)</Capability>
+ </Channel>
+ <Mode Name="3-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobing</Channel>
+  <Channel Number="2">Dimmer Curve</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="2.4" Width="1000" Height="60" Depth="115"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="60"/>
+ </Physical>
+</FixtureDefinition>

@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/panasonic/pt-rz120l</Name>
+  <Version>1.3.2</Version>
+  <Author>Walter Ponce, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Panasonic</Manufacturer>
+ <Model>PT-RZ120L</Model>
+ <Type>Other</Type>
+ <Channel Name="Light Output" Preset="IntensityDimmer"/>
+ <Channel Name="Input Select (1)">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="7">No function</Capability>
+  <Capability Min="8" Max="15">RGB1</Capability>
+  <Capability Min="16" Max="23">RGB2</Capability>
+  <Capability Min="24" Max="31">No function</Capability>
+  <Capability Min="32" Max="39">DVI-D</Capability>
+  <Capability Min="40" Max="47">HDMI</Capability>
+  <Capability Min="48" Max="55">Digital Link</Capability>
+  <Capability Min="56" Max="63">SDI</Capability>
+  <Capability Min="64" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Input Select (2 / User)">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="7">No function</Capability>
+  <Capability Min="8" Max="15">RGB1</Capability>
+  <Capability Min="16" Max="23">RGB2</Capability>
+  <Capability Min="24" Max="31">DVI-D</Capability>
+  <Capability Min="32" Max="39">HDMI</Capability>
+  <Capability Min="40" Max="47">Digital Link</Capability>
+  <Capability Min="48" Max="55">SDI</Capability>
+  <Capability Min="56" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Lens Position">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="31">No function</Capability>
+  <Capability Min="32" Max="63">Move to home position</Capability>
+  <Capability Min="64" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Lens H Shift" Default="128">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="31">Lens adjustment -100…-50%</Capability>
+  <Capability Min="32" Max="63">Lens adjustment -50…-1%</Capability>
+  <Capability Min="64" Max="95">Lens adjustment -1…-0.1%</Capability>
+  <Capability Min="96" Max="159">Lens adjustment 0%</Capability>
+  <Capability Min="160" Max="191">Lens adjustment 0.1…1%</Capability>
+  <Capability Min="192" Max="223">Lens adjustment 1…50%</Capability>
+  <Capability Min="224" Max="255">Lens adjustment 50…100%</Capability>
+ </Channel>
+ <Channel Name="Lens V Shift" Default="128">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="31">Lens adjustment -100…-50%</Capability>
+  <Capability Min="32" Max="63">Lens adjustment -50…-1%</Capability>
+  <Capability Min="64" Max="95">Lens adjustment -1…-0.1%</Capability>
+  <Capability Min="96" Max="159">Lens adjustment 0%</Capability>
+  <Capability Min="160" Max="191">Lens adjustment 0.1…1%</Capability>
+  <Capability Min="192" Max="223">Lens adjustment 1…50%</Capability>
+  <Capability Min="224" Max="255">Lens adjustment 50…100%</Capability>
+ </Channel>
+ <Channel Name="Lens Focus" Default="128">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="31">Lens adjustment -100…-50%</Capability>
+  <Capability Min="32" Max="63">Lens adjustment -50…-1%</Capability>
+  <Capability Min="64" Max="95">Lens adjustment -1…-0.1%</Capability>
+  <Capability Min="96" Max="159">Lens adjustment 0%</Capability>
+  <Capability Min="160" Max="191">Lens adjustment 0.1…1%</Capability>
+  <Capability Min="192" Max="223">Lens adjustment 1…50%</Capability>
+  <Capability Min="224" Max="255">Lens adjustment 50…100%</Capability>
+ </Channel>
+ <Channel Name="Lens Zoom" Default="128">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="31">Lens adjustment -100…-50%</Capability>
+  <Capability Min="32" Max="63">Lens adjustment -50…-1%</Capability>
+  <Capability Min="64" Max="95">Lens adjustment -1…-0.1%</Capability>
+  <Capability Min="96" Max="159">Lens adjustment 0%</Capability>
+  <Capability Min="160" Max="191">Lens adjustment 0.1…1%</Capability>
+  <Capability Min="192" Max="223">Lens adjustment 1…50%</Capability>
+  <Capability Min="224" Max="255">Lens adjustment 50…100%</Capability>
+ </Channel>
+ <Channel Name="Lens Function Select">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="31">Lens H Shift</Capability>
+  <Capability Min="32" Max="47">Lens V Shift</Capability>
+  <Capability Min="48" Max="63">Lens Focus</Capability>
+  <Capability Min="64" Max="79">Lens Zoom</Capability>
+  <Capability Min="80" Max="95">Move to home position</Capability>
+  <Capability Min="96" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Lens Control" Default="100">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="31">Lens adjustment -100…-50%</Capability>
+  <Capability Min="32" Max="63">Lens adjustment -50…-1%</Capability>
+  <Capability Min="64" Max="95">Lens adjustment -1…-0.1%</Capability>
+  <Capability Min="96" Max="127">Lens adjustment 0%</Capability>
+  <Capability Min="128" Max="159">Lens adjustment 0.1…1%</Capability>
+  <Capability Min="160" Max="191">Lens adjustment 1…50%</Capability>
+  <Capability Min="192" Max="223">Lens adjustment 50…100%</Capability>
+  <Capability Min="224" Max="255">Execute command action</Capability>
+ </Channel>
+ <Channel Name="Power" Default="128">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="63">Standby</Capability>
+  <Capability Min="64" Max="191">No function</Capability>
+  <Capability Min="192" Max="255">Power on</Capability>
+ </Channel>
+ <Channel Name="Shutter" Default="128">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="63" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="64" Max="191">No function</Capability>
+  <Capability Min="192" Max="255" Preset="ShutterClose">Shutter closed</Capability>
+ </Channel>
+ <Channel Name="Fade in" Default="255">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="15">Effect duration instant</Capability>
+  <Capability Min="16" Max="31">Effect duration 0.5s</Capability>
+  <Capability Min="32" Max="47">Effect duration 1s</Capability>
+  <Capability Min="48" Max="63">Effect duration 1.5s</Capability>
+  <Capability Min="64" Max="79">Effect duration 2s</Capability>
+  <Capability Min="80" Max="95">Effect duration 2.5s</Capability>
+  <Capability Min="96" Max="111">Effect duration 3s</Capability>
+  <Capability Min="112" Max="127">Effect duration 3.5s</Capability>
+  <Capability Min="128" Max="143">Effect duration 4s</Capability>
+  <Capability Min="144" Max="159">Effect duration 5s</Capability>
+  <Capability Min="160" Max="175">Effect duration 7s</Capability>
+  <Capability Min="176" Max="191">Effect duration 10s</Capability>
+  <Capability Min="192" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Fade out" Default="255">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="15">Effect duration instant</Capability>
+  <Capability Min="16" Max="31">Effect duration 0.5s</Capability>
+  <Capability Min="32" Max="47">Effect duration 1s</Capability>
+  <Capability Min="48" Max="63">Effect duration 1.5s</Capability>
+  <Capability Min="64" Max="79">Effect duration 2s</Capability>
+  <Capability Min="80" Max="95">Effect duration 2.5s</Capability>
+  <Capability Min="96" Max="111">Effect duration 3s</Capability>
+  <Capability Min="112" Max="127">Effect duration 3.5s</Capability>
+  <Capability Min="128" Max="143">Effect duration 4s</Capability>
+  <Capability Min="144" Max="159">Effect duration 5s</Capability>
+  <Capability Min="160" Max="175">Effect duration 7s</Capability>
+  <Capability Min="176" Max="191">Effect duration 10s</Capability>
+  <Capability Min="192" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Geometry" Default="255">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="15">Off</Capability>
+  <Capability Min="16" Max="31">Keystone</Capability>
+  <Capability Min="32" Max="47">Curved correction</Capability>
+  <Capability Min="48" Max="63">PC-1</Capability>
+  <Capability Min="64" Max="79">PC-2</Capability>
+  <Capability Min="80" Max="95">PC-3</Capability>
+  <Capability Min="96" Max="111">Corner correction</Capability>
+  <Capability Min="112" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Custom Masking" Default="255">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="31">off</Capability>
+  <Capability Min="32" Max="63">PC-1</Capability>
+  <Capability Min="64" Max="95">PC-2</Capability>
+  <Capability Min="96" Max="127">PC-3</Capability>
+  <Capability Min="128" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Freeze" Default="255">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="31">No function</Capability>
+  <Capability Min="32" Max="95">off</Capability>
+  <Capability Min="96" Max="159">No function</Capability>
+  <Capability Min="160" Max="223">off</Capability>
+  <Capability Min="224" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Color">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="31">No function</Capability>
+  <Capability Min="32" Max="63">Factory default setting</Capability>
+  <Capability Min="64" Max="65">Maintenance -31</Capability>
+  <Capability Min="66" Max="127">Maintenance -30…-1</Capability>
+  <Capability Min="128" Max="129">Maintenance 0</Capability>
+  <Capability Min="130" Max="189">Maintenance 1…30</Capability>
+  <Capability Min="190" Max="191">Maintenance 31</Capability>
+  <Capability Min="192" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Tint">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="31">No function</Capability>
+  <Capability Min="32" Max="63">Factory default setting</Capability>
+  <Capability Min="64" Max="65">Maintenance -31</Capability>
+  <Capability Min="66" Max="127">Maintenance -30…-1</Capability>
+  <Capability Min="128" Max="129">Maintenance 0</Capability>
+  <Capability Min="130" Max="189">Maintenance 1…30</Capability>
+  <Capability Min="190" Max="191">Maintenance 31</Capability>
+  <Capability Min="192" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Raster Pattern">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="15">No function</Capability>
+  <Capability Min="16" Max="31">off</Capability>
+  <Capability Min="32" Max="47">white</Capability>
+  <Capability Min="48" Max="63">yellow</Capability>
+  <Capability Min="64" Max="79">cyan</Capability>
+  <Capability Min="80" Max="95">green</Capability>
+  <Capability Min="96" Max="111">magenta</Capability>
+  <Capability Min="112" Max="127">red</Capability>
+  <Capability Min="128" Max="143">blue</Capability>
+  <Capability Min="144" Max="159">black</Capability>
+  <Capability Min="160" Max="175">User logo</Capability>
+  <Capability Min="176" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Enable/Disable">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="127">Disable</Capability>
+  <Capability Min="128" Max="255">Enable</Capability>
+ </Channel>
+ <Mode Name="1">
+  <Channel Number="0">Shutter</Channel>
+  <Channel Number="1">Input Select (1)</Channel>
+  <Channel Number="2">Lens Function Select</Channel>
+  <Channel Number="3">Lens Control</Channel>
+  <Channel Number="4">Power</Channel>
+  <Channel Number="5">Light Output</Channel>
+  <Channel Number="6">Enable/Disable</Channel>
+  <Channel Number="7">Fade in</Channel>
+  <Channel Number="8">Fade out</Channel>
+  <Channel Number="9">Custom Masking</Channel>
+  <Channel Number="10">Geometry</Channel>
+ </Mode>
+ <Mode Name="2">
+  <Channel Number="0">Light Output</Channel>
+  <Channel Number="1">Input Select (2 / User)</Channel>
+  <Channel Number="2">Lens Position</Channel>
+  <Channel Number="3">Lens H Shift</Channel>
+  <Channel Number="4">Lens V Shift</Channel>
+  <Channel Number="5">Lens Focus</Channel>
+  <Channel Number="6">Lens Zoom</Channel>
+  <Channel Number="7">Power</Channel>
+  <Channel Number="8">Geometry</Channel>
+  <Channel Number="9">Custom Masking</Channel>
+  <Channel Number="10">Enable/Disable</Channel>
+ </Mode>
+ <Mode Name="Additional user channels">
+  <Channel Number="0">Freeze</Channel>
+  <Channel Number="1">Color</Channel>
+  <Channel Number="2">Tint</Channel>
+  <Channel Number="3">Raster Pattern</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="Laser Diode" Lumens="12000" ColourTemperature="0"/>
+  <Dimensions Weight="22.8" Width="498" Height="200" Depth="538"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="Other" PowerConsumption="1100"/>
+ </Physical>
+</FixtureDefinition>

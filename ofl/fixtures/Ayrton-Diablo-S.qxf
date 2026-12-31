@@ -1,0 +1,402 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/ayrton/diablo-s</Name>
+  <Version>1.3.2</Version>
+  <Author>Felix Edelmann</Author>
+ </Creator>
+ <Manufacturer>Ayrton</Manufacturer>
+ <Model>Diablo-S</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Pan" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Pan/Tilt Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="225" Preset="FastToSlow">Pan/tilt movement fast…slow</Capability>
+  <Capability Min="226" Max="235">Blackout by movement</Capability>
+  <Capability Min="236" Max="245">Blackout by all wheel changing</Capability>
+  <Capability Min="246" Max="255">No function</Capability>
+ </Channel>
+ <Channel Name="Shutter / Strobe" Default="11">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="10" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="11" Max="20" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="21" Max="117" Preset="StrobeFreqRange" Res1="1" Res2="25">Strobe 1…25Hz</Capability>
+  <Capability Min="118" Max="126" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="127" Max="180">Pulse strobe</Capability>
+  <Capability Min="181" Max="191" Preset="ShutterOpen">Shutter open</Capability>
+  <Capability Min="192" Max="245" Preset="StrobeRandomSlowToFast">Random strobe slow…fast</Capability>
+  <Capability Min="246" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityDimmerFine"/>
+ <Channel Name="Chase Pattern">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="19">Chase 1</Capability>
+  <Capability Min="20" Max="29">Chase 2</Capability>
+  <Capability Min="30" Max="39">Chase 3</Capability>
+  <Capability Min="40" Max="49">Chase 4</Capability>
+  <Capability Min="50" Max="255">Reserved</Capability>
+ </Channel>
+ <Channel Name="Chase Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="125" Preset="FastToSlow">Effect speed reverse fast…slow</Capability>
+  <Capability Min="126" Max="130">Effect speed stop</Capability>
+  <Capability Min="131" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Chase Fade">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255">Time instant…long</Capability>
+ </Channel>
+ <Channel Name="Zoom" Preset="BeamZoomSmallBig"/>
+ <Channel Name="Zoom fine" Preset="BeamZoomFine"/>
+ <Channel Name="Focus" Preset="BeamFocusNearFar"/>
+ <Channel Name="Focus fine" Preset="BeamFocusFine"/>
+ <Channel Name="Auto Focus">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="50">No function</Capability>
+  <Capability Min="51" Max="100">Focus 5m</Capability>
+  <Capability Min="101" Max="150">Focus 7.5m</Capability>
+  <Capability Min="151" Max="200">Focus 10m</Capability>
+  <Capability Min="201" Max="255">Focus 15m</Capability>
+ </Channel>
+ <Channel Name="Auto Focus fine" Preset="BeamFocusFine"/>
+ <Channel Name="Color Wheel">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="3" Preset="ColorMacro" Res1="#ffffff">Open</Capability>
+  <Capability Min="4" Max="7" Preset="ColorMacro" Res1="#7db0db">CTB</Capability>
+  <Capability Min="8" Max="11" Preset="ColorMacro" Res1="#a3639c">Magenta</Capability>
+  <Capability Min="12" Max="15" Preset="ColorMacro" Res1="#1a3885">Congo Blue</Capability>
+  <Capability Min="16" Max="19" Preset="ColorMacro" Res1="#00a13b">Green</Capability>
+  <Capability Min="20" Max="23" Preset="ColorMacro" Res1="#e87817">Orange</Capability>
+  <Capability Min="24" Max="27" Preset="ColorMacro" Res1="#0091fa">Blue</Capability>
+  <Capability Min="28" Max="31" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="32" Max="127" Preset="ColorWheelIndex">Color Wheel rotation 0…360°</Capability>
+  <Capability Min="128" Max="189" Preset="RotationClockwiseFastToSlow">Color Wheel rotation CW fast…slow</Capability>
+  <Capability Min="190" Max="193" Preset="RotationStop">Color Wheel rotation stop</Capability>
+  <Capability Min="194" Max="255" Preset="RotationCounterClockwiseSlowToFast">Color Wheel rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Color Wheel fine" Preset="ColorWheelFine"/>
+ <Channel Name="Cyan" Preset="IntensityCyan"/>
+ <Channel Name="Cyan fine" Preset="IntensityCyanFine"/>
+ <Channel Name="Magenta" Preset="IntensityMagenta"/>
+ <Channel Name="Magenta fine" Preset="IntensityMagentaFine"/>
+ <Channel Name="Yellow" Preset="IntensityYellow"/>
+ <Channel Name="Yellow fine" Preset="IntensityYellowFine"/>
+ <Channel Name="CTO" Preset="ColorCTOMixer"/>
+ <Channel Name="CTO fine">
+  <Group Byte="1">Beam</Group>
+  <Capability Min="0" Max="255">Fine adjustment for CTO</Capability>
+ </Channel>
+ <Channel Name="Gobo Wheel">
+  <Group Byte="0">Gobo</Group>
+  <Capability Min="0" Max="9" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="10" Max="19" Preset="GoboMacro">Gobo 1</Capability>
+  <Capability Min="20" Max="29" Preset="GoboMacro">Gobo 2</Capability>
+  <Capability Min="30" Max="39" Preset="GoboMacro">Gobo 3</Capability>
+  <Capability Min="40" Max="49" Preset="GoboMacro">Gobo 4</Capability>
+  <Capability Min="50" Max="59" Preset="GoboMacro">Gobo 5</Capability>
+  <Capability Min="60" Max="69" Preset="GoboMacro">Gobo 6</Capability>
+  <Capability Min="70" Max="77" Preset="GoboMacro">Gobo 7</Capability>
+  <Capability Min="78" Max="93" Preset="GoboShakeMacro">Gobo 1 shake slow…fast</Capability>
+  <Capability Min="94" Max="109" Preset="GoboShakeMacro">Gobo 2 shake slow…fast</Capability>
+  <Capability Min="110" Max="125" Preset="GoboShakeMacro">Gobo 3 shake slow…fast</Capability>
+  <Capability Min="126" Max="141" Preset="GoboShakeMacro">Gobo 4 shake slow…fast</Capability>
+  <Capability Min="142" Max="157" Preset="GoboShakeMacro">Gobo 5 shake slow…fast</Capability>
+  <Capability Min="158" Max="173" Preset="GoboShakeMacro">Gobo 6 shake slow…fast</Capability>
+  <Capability Min="174" Max="189" Preset="GoboShakeMacro">Gobo 7 shake slow…fast</Capability>
+  <Capability Min="190" Max="221" Preset="RotationClockwiseFastToSlow">Gobo Wheel rotation CW fast…slow</Capability>
+  <Capability Min="222" Max="223" Preset="RotationStop">Gobo Wheel rotation stop</Capability>
+  <Capability Min="224" Max="255" Preset="RotationCounterClockwiseSlowToFast">Gobo Wheel rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Gobo Rotation">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="127" Preset="RotationIndexed">Gobo stencil rotation 0…360°</Capability>
+  <Capability Min="128" Max="189" Preset="RotationClockwiseFastToSlow">Gobo stencil rotation CW fast…slow</Capability>
+  <Capability Min="190" Max="193" Preset="RotationStop">Gobo stencil rotation stop</Capability>
+  <Capability Min="194" Max="255" Preset="RotationCounterClockwiseSlowToFast">Gobo stencil rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Gobo Rotation fine" Preset="GoboIndexFine"/>
+ <Channel Name="Animation Wheel">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="7">Open</Capability>
+  <Capability Min="8" Max="127" Preset="RotationClockwiseFastToSlow">Animation Wheel rotation CW fast…slow</Capability>
+  <Capability Min="128" Max="135" Preset="RotationStop">Animation Wheel rotation stop</Capability>
+  <Capability Min="136" Max="255" Preset="RotationCounterClockwiseSlowToFast">Animation Wheel rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Iris">
+  <Group Byte="0">Beam</Group>
+  <Capability Min="0" Max="191">Iris 100…15% open</Capability>
+  <Capability Min="192" Max="223" Preset="FastToSlow">Iris Pulse closing fast…slow</Capability>
+  <Capability Min="224" Max="255" Preset="SlowToFast">Iris Pulse opening slow…fast</Capability>
+ </Channel>
+ <Channel Name="Iris fine" Preset="ShutterIrisFine"/>
+ <Channel Name="Prism">
+  <Group Byte="0">Prism</Group>
+  <Capability Min="0" Max="127" Preset="PrismEffectOff">No function</Capability>
+  <Capability Min="128" Max="255" Preset="PrismEffectOn">Prism (5-facet)</Capability>
+ </Channel>
+ <Channel Name="Prism Rotation">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="127" Preset="RotationIndexed">Prism rotation 0…360°</Capability>
+  <Capability Min="128" Max="189" Preset="RotationClockwiseFastToSlow">Prism rotation CW fast…slow</Capability>
+  <Capability Min="190" Max="193" Preset="RotationStop">Prism rotation stop</Capability>
+  <Capability Min="194" Max="255" Preset="RotationCounterClockwiseSlowToFast">Prism rotation CCW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Prism Rotation fine">
+  <Group Byte="1">Speed</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Prism Rotation</Capability>
+ </Channel>
+ <Channel Name="Blade 1A Insertion">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="255">Blade 1 insertion out…in</Capability>
+ </Channel>
+ <Channel Name="Blade 1A Insertion fine">
+  <Group Byte="1">Shutter</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Blade 1A Insertion</Capability>
+ </Channel>
+ <Channel Name="Blade 1B Insertion">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="255">Blade 1 insertion out…in</Capability>
+ </Channel>
+ <Channel Name="Blade 1B Insertion fine">
+  <Group Byte="1">Shutter</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Blade 1B Insertion</Capability>
+ </Channel>
+ <Channel Name="Blade 2A Insertion">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="255">Blade 2 insertion out…in</Capability>
+ </Channel>
+ <Channel Name="Blade 2A Insertion fine">
+  <Group Byte="1">Shutter</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Blade 2A Insertion</Capability>
+ </Channel>
+ <Channel Name="Blade 2B Insertion">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="255">Blade 2 insertion out…in</Capability>
+ </Channel>
+ <Channel Name="Blade 2B Insertion fine">
+  <Group Byte="1">Shutter</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Blade 2B Insertion</Capability>
+ </Channel>
+ <Channel Name="Blade 3A Insertion">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="255">Blade 3 insertion out…in</Capability>
+ </Channel>
+ <Channel Name="Blade 3A Insertion fine">
+  <Group Byte="1">Shutter</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Blade 3A Insertion</Capability>
+ </Channel>
+ <Channel Name="Blade 3B Insertion">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="255">Blade 3 insertion out…in</Capability>
+ </Channel>
+ <Channel Name="Blade 3B Insertion fine">
+  <Group Byte="1">Shutter</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Blade 3B Insertion</Capability>
+ </Channel>
+ <Channel Name="Blade 4A Insertion">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="255">Blade 4 insertion out…in</Capability>
+ </Channel>
+ <Channel Name="Blade 4A Insertion fine">
+  <Group Byte="1">Shutter</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Blade 4A Insertion</Capability>
+ </Channel>
+ <Channel Name="Frost">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Frost off…high</Capability>
+ </Channel>
+ <Channel Name="Blade 4B Insertion">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="255">Blade 4 insertion out…in</Capability>
+ </Channel>
+ <Channel Name="Blade 4B Insertion fine">
+  <Group Byte="1">Shutter</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Blade 4B Insertion</Capability>
+ </Channel>
+ <Channel Name="Blade System Rotation" Default="127">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="255" Preset="RotationIndexed">Blade system rotation -45…45°</Capability>
+ </Channel>
+ <Channel Name="Blade System Rotation fine" Default="255">
+  <Group Byte="1">Shutter</Group>
+  <Capability Min="0" Max="255">Fine adjustment for Blade System Rotation</Capability>
+ </Channel>
+ <Channel Name="Maintenance / Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="4">No function</Capability>
+  <Capability Min="5" Max="9">Display Off</Capability>
+  <Capability Min="10" Max="14">Display On</Capability>
+  <Capability Min="15" Max="19">Display Invert Off</Capability>
+  <Capability Min="20" Max="24">Display Invert On</Capability>
+  <Capability Min="25" Max="29">Auto fan control mode</Capability>
+  <Capability Min="30" Max="34">Stage fan control mode</Capability>
+  <Capability Min="35" Max="39">Studio fan control mode</Capability>
+  <Capability Min="40" Max="44">Silence fan control mode</Capability>
+  <Capability Min="45" Max="49">Square Law</Capability>
+  <Capability Min="50" Max="54">Linear</Capability>
+  <Capability Min="55" Max="59">1.2K</Capability>
+  <Capability Min="60" Max="64">2.4K</Capability>
+  <Capability Min="65" Max="69">16K</Capability>
+  <Capability Min="70" Max="74">Gobo correction Off</Capability>
+  <Capability Min="75" Max="79">Gobo correction On</Capability>
+  <Capability Min="80" Max="84" Preset="ResetAll">All motor reset</Capability>
+  <Capability Min="85" Max="87" Preset="ResetPanTilt">Scan motor reset</Capability>
+  <Capability Min="88" Max="90" Preset="ResetColor">Colors motor reset</Capability>
+  <Capability Min="91" Max="93" Preset="ResetGobo">Gobo motor reset</Capability>
+  <Capability Min="94" Max="96">No function</Capability>
+  <Capability Min="97" Max="99" Preset="ResetMotors">Other motor reset</Capability>
+  <Capability Min="100" Max="119">Internal program 1 (Scene 1…8 of EEPROM)</Capability>
+  <Capability Min="120" Max="139">Internal program 2 (Scene 9…16 of EEPROM)</Capability>
+  <Capability Min="140" Max="159">Internal program 3 (Scene 17…24 of EEPROM)</Capability>
+  <Capability Min="160" Max="179">Internal program 4 (Scene 25…32 of EEPROM)</Capability>
+  <Capability Min="180" Max="199">Internal program 5 (Scene 33…40 of EEPROM)</Capability>
+  <Capability Min="200" Max="219">Internal program 6 (Scene 41…48 of EEPROM)</Capability>
+  <Capability Min="220" Max="239">Internal program 7 (Scene 49…56 of EEPROM)</Capability>
+  <Capability Min="240" Max="255">Internal program 8 (Scene 57…64 of EEPROM)</Capability>
+ </Channel>
+ <Mode Name="Standard">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Shutter / Strobe</Channel>
+  <Channel Number="6">Dimmer</Channel>
+  <Channel Number="7">Chase Pattern</Channel>
+  <Channel Number="8">Chase Speed</Channel>
+  <Channel Number="9">Chase Fade</Channel>
+  <Channel Number="10">Zoom</Channel>
+  <Channel Number="11">Focus</Channel>
+  <Channel Number="12">Auto Focus</Channel>
+  <Channel Number="13">Auto Focus fine</Channel>
+  <Channel Number="14">Color Wheel</Channel>
+  <Channel Number="15">Cyan</Channel>
+  <Channel Number="16">Magenta</Channel>
+  <Channel Number="17">Yellow</Channel>
+  <Channel Number="18">CTO</Channel>
+  <Channel Number="19">Gobo Wheel</Channel>
+  <Channel Number="20">Gobo Rotation</Channel>
+  <Channel Number="21">Animation Wheel</Channel>
+  <Channel Number="22">Iris</Channel>
+  <Channel Number="23">Prism</Channel>
+  <Channel Number="24">Prism Rotation</Channel>
+  <Channel Number="25">Frost</Channel>
+  <Channel Number="26">Blade 1A Insertion</Channel>
+  <Channel Number="27">Blade 1B Insertion</Channel>
+  <Channel Number="28">Blade 2A Insertion</Channel>
+  <Channel Number="29">Blade 2B Insertion</Channel>
+  <Channel Number="30">Blade 3A Insertion</Channel>
+  <Channel Number="31">Blade 3B Insertion</Channel>
+  <Channel Number="32">Blade 4A Insertion</Channel>
+  <Channel Number="33">Blade 4B Insertion</Channel>
+  <Channel Number="34">Blade System Rotation</Channel>
+  <Channel Number="35">Maintenance / Programs</Channel>
+ </Mode>
+ <Mode Name="Basic">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Tilt</Channel>
+  <Channel Number="2">Pan/Tilt Speed</Channel>
+  <Channel Number="3">Shutter / Strobe</Channel>
+  <Channel Number="4">Dimmer</Channel>
+  <Channel Number="5">Chase Pattern</Channel>
+  <Channel Number="6">Chase Speed</Channel>
+  <Channel Number="7">Chase Fade</Channel>
+  <Channel Number="8">Zoom</Channel>
+  <Channel Number="9">Focus</Channel>
+  <Channel Number="10">Auto Focus</Channel>
+  <Channel Number="11">Auto Focus fine</Channel>
+  <Channel Number="12">Color Wheel</Channel>
+  <Channel Number="13">Cyan</Channel>
+  <Channel Number="14">Magenta</Channel>
+  <Channel Number="15">Yellow</Channel>
+  <Channel Number="16">CTO</Channel>
+  <Channel Number="17">Gobo Wheel</Channel>
+  <Channel Number="18">Gobo Rotation</Channel>
+  <Channel Number="19">Animation Wheel</Channel>
+  <Channel Number="20">Iris</Channel>
+  <Channel Number="21">Prism</Channel>
+  <Channel Number="22">Prism Rotation</Channel>
+  <Channel Number="23">Frost</Channel>
+  <Channel Number="24">Blade 1A Insertion</Channel>
+  <Channel Number="25">Blade 1B Insertion</Channel>
+  <Channel Number="26">Blade 2A Insertion</Channel>
+  <Channel Number="27">Blade 2B Insertion</Channel>
+  <Channel Number="28">Blade 3A Insertion</Channel>
+  <Channel Number="29">Blade 3B Insertion</Channel>
+  <Channel Number="30">Blade 4A Insertion</Channel>
+  <Channel Number="31">Blade 4B Insertion</Channel>
+  <Channel Number="32">Blade System Rotation</Channel>
+  <Channel Number="33">Maintenance / Programs</Channel>
+ </Mode>
+ <Mode Name="Extended">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Shutter / Strobe</Channel>
+  <Channel Number="6">Dimmer</Channel>
+  <Channel Number="7">Dimmer fine</Channel>
+  <Channel Number="8">Chase Pattern</Channel>
+  <Channel Number="9">Chase Speed</Channel>
+  <Channel Number="10">Chase Fade</Channel>
+  <Channel Number="11">Zoom</Channel>
+  <Channel Number="12">Zoom fine</Channel>
+  <Channel Number="13">Focus</Channel>
+  <Channel Number="14">Focus fine</Channel>
+  <Channel Number="15">Auto Focus</Channel>
+  <Channel Number="16">Auto Focus fine</Channel>
+  <Channel Number="17">Color Wheel</Channel>
+  <Channel Number="18">Color Wheel fine</Channel>
+  <Channel Number="19">Cyan</Channel>
+  <Channel Number="20">Cyan fine</Channel>
+  <Channel Number="21">Magenta</Channel>
+  <Channel Number="22">Magenta fine</Channel>
+  <Channel Number="23">Yellow</Channel>
+  <Channel Number="24">Yellow fine</Channel>
+  <Channel Number="25">CTO</Channel>
+  <Channel Number="26">CTO fine</Channel>
+  <Channel Number="27">Gobo Wheel</Channel>
+  <Channel Number="28">Gobo Rotation</Channel>
+  <Channel Number="29">Gobo Rotation fine</Channel>
+  <Channel Number="30">Animation Wheel</Channel>
+  <Channel Number="31">Iris</Channel>
+  <Channel Number="32">Iris fine</Channel>
+  <Channel Number="33">Prism</Channel>
+  <Channel Number="34">Prism Rotation</Channel>
+  <Channel Number="35">Prism Rotation fine</Channel>
+  <Channel Number="36">Frost</Channel>
+  <Channel Number="37">Blade 1A Insertion</Channel>
+  <Channel Number="38">Blade 1A Insertion fine</Channel>
+  <Channel Number="39">Blade 1B Insertion</Channel>
+  <Channel Number="40">Blade 1B Insertion fine</Channel>
+  <Channel Number="41">Blade 2A Insertion</Channel>
+  <Channel Number="42">Blade 2A Insertion fine</Channel>
+  <Channel Number="43">Blade 2B Insertion</Channel>
+  <Channel Number="44">Blade 2B Insertion fine</Channel>
+  <Channel Number="45">Blade 3A Insertion</Channel>
+  <Channel Number="46">Blade 3A Insertion fine</Channel>
+  <Channel Number="47">Blade 3B Insertion</Channel>
+  <Channel Number="48">Blade 3B Insertion fine</Channel>
+  <Channel Number="49">Blade 4A Insertion</Channel>
+  <Channel Number="50">Blade 4A Insertion fine</Channel>
+  <Channel Number="51">Blade 4B Insertion</Channel>
+  <Channel Number="52">Blade 4B Insertion fine</Channel>
+  <Channel Number="53">Blade System Rotation</Channel>
+  <Channel Number="54">Blade System Rotation fine</Channel>
+  <Channel Number="55">Maintenance / Programs</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="White LED" Lumens="17500" ColourTemperature="6500"/>
+  <Dimensions Weight="21.8" Width="365" Height="592" Depth="211"/>
+  <Lens Name="Other" DegreesMin="6.7" DegreesMax="53"/>
+  <Focus Type="Head" PanMax="540" TiltMax="270"/>
+  <Technical DmxConnector="5-pin" PowerConsumption="550"/>
+ </Physical>
+</FixtureDefinition>

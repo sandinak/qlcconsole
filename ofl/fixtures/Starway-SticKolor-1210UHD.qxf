@@ -1,0 +1,808 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/starway/stickolor-1210uhd</Name>
+  <Version>1.3.2</Version>
+  <Author>Robin</Author>
+ </Creator>
+ <Manufacturer>Starway</Manufacturer>
+ <Model>SticKolor 1210UHD</Model>
+ <Type>LED Bar (Beams)</Type>
+ <Channel Name="Master Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Strobe" Preset="ShutterStrobeSlowFast"/>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="17" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="18" Max="25" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="26" Max="33" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="34" Max="41" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="42" Max="49" Preset="ColorMacro" Res1="#ffbf00">Amber</Capability>
+  <Capability Min="50" Max="57" Preset="ColorMacro" Res1="#8800ff">UV</Capability>
+  <Capability Min="58" Max="65" Preset="ColorDoubleMacro" Res1="#ff8080" Res2="#8800ff">RW + UV</Capability>
+  <Capability Min="66" Max="73" Preset="ColorDoubleMacro" Res1="#ff6000" Res2="#8800ff">RA + UV</Capability>
+  <Capability Min="74" Max="81" Preset="ColorMacro" Res1="#ffdfff">BWA</Capability>
+  <Capability Min="82" Max="89" Preset="ColorDoubleMacro" Res1="#8080ff" Res2="#8800ff">BW + UV</Capability>
+  <Capability Min="90" Max="97" Preset="ColorDoubleMacro" Res1="#ff80ff" Res2="#8800ff">RBW + UV</Capability>
+  <Capability Min="98" Max="105" Preset="ColorDoubleMacro" Res1="#ff6080" Res2="#8800ff">RBA + UV</Capability>
+  <Capability Min="106" Max="113" Preset="ColorDoubleMacro" Res1="#ff9555" Res2="#8800ff">RWA + UV</Capability>
+  <Capability Min="114" Max="121" Preset="ColorMacro" Res1="#baffba">GBWA</Capability>
+  <Capability Min="122" Max="129" Preset="ColorDoubleMacro" Res1="#ffeaaa" Res2="#8800ff">RGBW + UV</Capability>
+  <Capability Min="130" Max="137">Dream</Capability>
+  <Capability Min="138" Max="145">Meteor</Capability>
+  <Capability Min="146" Max="153" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade</Capability>
+  <Capability Min="154" Max="161">Color jump</Capability>
+  <Capability Min="162" Max="169">Flow 1</Capability>
+  <Capability Min="170" Max="177">Flow 2</Capability>
+  <Capability Min="178" Max="185">Flow 3</Capability>
+  <Capability Min="186" Max="193">Flow 4</Capability>
+  <Capability Min="194" Max="201">Flow 5</Capability>
+  <Capability Min="202" Max="209">Flow 6</Capability>
+  <Capability Min="210" Max="217">Flow 7</Capability>
+  <Capability Min="218" Max="225">Flow 8</Capability>
+  <Capability Min="226" Max="233">Flow 9</Capability>
+  <Capability Min="234" Max="241">Flow 10</Capability>
+  <Capability Min="242" Max="255" Preset="Alias">
+   Sound-control
+   <Alias Mode="10-channel" Channel="Macro Speed" With="Sound Sensitivity"/>
+   <Alias Mode="76-channel" Channel="Macro Speed" With="Sound Sensitivity"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Macro Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Sound Sensitivity">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Sound sensitivity low…high</Capability>
+ </Channel>
+ <Channel Name="Red 1" Preset="IntensityRed"/>
+ <Channel Name="Red 2" Preset="IntensityRed"/>
+ <Channel Name="Red 3" Preset="IntensityRed"/>
+ <Channel Name="Red 4" Preset="IntensityRed"/>
+ <Channel Name="Red 5" Preset="IntensityRed"/>
+ <Channel Name="Red 6" Preset="IntensityRed"/>
+ <Channel Name="Red 7" Preset="IntensityRed"/>
+ <Channel Name="Red 8" Preset="IntensityRed"/>
+ <Channel Name="Red 9" Preset="IntensityRed"/>
+ <Channel Name="Red 10" Preset="IntensityRed"/>
+ <Channel Name="Red 11" Preset="IntensityRed"/>
+ <Channel Name="Red 12" Preset="IntensityRed"/>
+ <Channel Name="Red Master" Preset="IntensityRed"/>
+ <Channel Name="Green 1" Preset="IntensityGreen"/>
+ <Channel Name="Green 2" Preset="IntensityGreen"/>
+ <Channel Name="Green 3" Preset="IntensityGreen"/>
+ <Channel Name="Green 4" Preset="IntensityGreen"/>
+ <Channel Name="Green 5" Preset="IntensityGreen"/>
+ <Channel Name="Green 6" Preset="IntensityGreen"/>
+ <Channel Name="Green 7" Preset="IntensityGreen"/>
+ <Channel Name="Green 8" Preset="IntensityGreen"/>
+ <Channel Name="Green 9" Preset="IntensityGreen"/>
+ <Channel Name="Green 10" Preset="IntensityGreen"/>
+ <Channel Name="Green 11" Preset="IntensityGreen"/>
+ <Channel Name="Green 12" Preset="IntensityGreen"/>
+ <Channel Name="Green Master" Preset="IntensityGreen"/>
+ <Channel Name="Blue 1" Preset="IntensityBlue"/>
+ <Channel Name="Blue 2" Preset="IntensityBlue"/>
+ <Channel Name="Blue 3" Preset="IntensityBlue"/>
+ <Channel Name="Blue 4" Preset="IntensityBlue"/>
+ <Channel Name="Blue 5" Preset="IntensityBlue"/>
+ <Channel Name="Blue 6" Preset="IntensityBlue"/>
+ <Channel Name="Blue 7" Preset="IntensityBlue"/>
+ <Channel Name="Blue 8" Preset="IntensityBlue"/>
+ <Channel Name="Blue 9" Preset="IntensityBlue"/>
+ <Channel Name="Blue 10" Preset="IntensityBlue"/>
+ <Channel Name="Blue 11" Preset="IntensityBlue"/>
+ <Channel Name="Blue 12" Preset="IntensityBlue"/>
+ <Channel Name="Blue Master" Preset="IntensityBlue"/>
+ <Channel Name="White 1" Preset="IntensityWhite"/>
+ <Channel Name="White 2" Preset="IntensityWhite"/>
+ <Channel Name="White 3" Preset="IntensityWhite"/>
+ <Channel Name="White 4" Preset="IntensityWhite"/>
+ <Channel Name="White 5" Preset="IntensityWhite"/>
+ <Channel Name="White 6" Preset="IntensityWhite"/>
+ <Channel Name="White 7" Preset="IntensityWhite"/>
+ <Channel Name="White 8" Preset="IntensityWhite"/>
+ <Channel Name="White 9" Preset="IntensityWhite"/>
+ <Channel Name="White 10" Preset="IntensityWhite"/>
+ <Channel Name="White 11" Preset="IntensityWhite"/>
+ <Channel Name="White 12" Preset="IntensityWhite"/>
+ <Channel Name="White Master" Preset="IntensityWhite"/>
+ <Channel Name="Amber 1" Preset="IntensityAmber"/>
+ <Channel Name="Amber 2" Preset="IntensityAmber"/>
+ <Channel Name="Amber 3" Preset="IntensityAmber"/>
+ <Channel Name="Amber 4" Preset="IntensityAmber"/>
+ <Channel Name="Amber 5" Preset="IntensityAmber"/>
+ <Channel Name="Amber 6" Preset="IntensityAmber"/>
+ <Channel Name="Amber 7" Preset="IntensityAmber"/>
+ <Channel Name="Amber 8" Preset="IntensityAmber"/>
+ <Channel Name="Amber 9" Preset="IntensityAmber"/>
+ <Channel Name="Amber 10" Preset="IntensityAmber"/>
+ <Channel Name="Amber 11" Preset="IntensityAmber"/>
+ <Channel Name="Amber 12" Preset="IntensityAmber"/>
+ <Channel Name="Amber Master" Preset="IntensityAmber"/>
+ <Channel Name="UV 1" Preset="IntensityUV"/>
+ <Channel Name="UV 2" Preset="IntensityUV"/>
+ <Channel Name="UV 3" Preset="IntensityUV"/>
+ <Channel Name="UV 4" Preset="IntensityUV"/>
+ <Channel Name="UV 5" Preset="IntensityUV"/>
+ <Channel Name="UV 6" Preset="IntensityUV"/>
+ <Channel Name="UV 7" Preset="IntensityUV"/>
+ <Channel Name="UV 8" Preset="IntensityUV"/>
+ <Channel Name="UV 9" Preset="IntensityUV"/>
+ <Channel Name="UV 10" Preset="IntensityUV"/>
+ <Channel Name="UV 11" Preset="IntensityUV"/>
+ <Channel Name="UV 12" Preset="IntensityUV"/>
+ <Channel Name="UV Master" Preset="IntensityUV"/>
+ <Mode Name="6-channel">
+  <Channel Number="0">Red Master</Channel>
+  <Channel Number="1">Green Master</Channel>
+  <Channel Number="2">Blue Master</Channel>
+  <Channel Number="3">White Master</Channel>
+  <Channel Number="4">Amber Master</Channel>
+  <Channel Number="5">UV Master</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="8-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Red Master</Channel>
+  <Channel Number="3">Green Master</Channel>
+  <Channel Number="4">Blue Master</Channel>
+  <Channel Number="5">White Master</Channel>
+  <Channel Number="6">Amber Master</Channel>
+  <Channel Number="7">UV Master</Channel>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="10-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Red Master</Channel>
+  <Channel Number="3">Green Master</Channel>
+  <Channel Number="4">Blue Master</Channel>
+  <Channel Number="5">White Master</Channel>
+  <Channel Number="6">Amber Master</Channel>
+  <Channel Number="7">UV Master</Channel>
+  <Channel Number="8">Color Macros</Channel>
+  <Channel Number="9">Macro Speed</Channel>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="72-channel">
+  <Channel Number="0">Red 1</Channel>
+  <Channel Number="1">Green 1</Channel>
+  <Channel Number="2">Blue 1</Channel>
+  <Channel Number="3">White 1</Channel>
+  <Channel Number="4">Amber 1</Channel>
+  <Channel Number="5">UV 1</Channel>
+  <Channel Number="6">Red 2</Channel>
+  <Channel Number="7">Green 2</Channel>
+  <Channel Number="8">Blue 2</Channel>
+  <Channel Number="9">White 2</Channel>
+  <Channel Number="10">Amber 2</Channel>
+  <Channel Number="11">UV 2</Channel>
+  <Channel Number="12">Red 3</Channel>
+  <Channel Number="13">Green 3</Channel>
+  <Channel Number="14">Blue 3</Channel>
+  <Channel Number="15">White 3</Channel>
+  <Channel Number="16">Amber 3</Channel>
+  <Channel Number="17">UV 3</Channel>
+  <Channel Number="18">Red 4</Channel>
+  <Channel Number="19">Green 4</Channel>
+  <Channel Number="20">Blue 4</Channel>
+  <Channel Number="21">White 4</Channel>
+  <Channel Number="22">Amber 4</Channel>
+  <Channel Number="23">UV 4</Channel>
+  <Channel Number="24">Red 5</Channel>
+  <Channel Number="25">Green 5</Channel>
+  <Channel Number="26">Blue 5</Channel>
+  <Channel Number="27">White 5</Channel>
+  <Channel Number="28">Amber 5</Channel>
+  <Channel Number="29">UV 5</Channel>
+  <Channel Number="30">Red 6</Channel>
+  <Channel Number="31">Green 6</Channel>
+  <Channel Number="32">Blue 6</Channel>
+  <Channel Number="33">White 6</Channel>
+  <Channel Number="34">Amber 6</Channel>
+  <Channel Number="35">UV 6</Channel>
+  <Channel Number="36">Red 7</Channel>
+  <Channel Number="37">Green 7</Channel>
+  <Channel Number="38">Blue 7</Channel>
+  <Channel Number="39">White 7</Channel>
+  <Channel Number="40">Amber 7</Channel>
+  <Channel Number="41">UV 7</Channel>
+  <Channel Number="42">Red 8</Channel>
+  <Channel Number="43">Green 8</Channel>
+  <Channel Number="44">Blue 8</Channel>
+  <Channel Number="45">White 8</Channel>
+  <Channel Number="46">Amber 8</Channel>
+  <Channel Number="47">UV 8</Channel>
+  <Channel Number="48">Red 9</Channel>
+  <Channel Number="49">Green 9</Channel>
+  <Channel Number="50">Blue 9</Channel>
+  <Channel Number="51">White 9</Channel>
+  <Channel Number="52">Amber 9</Channel>
+  <Channel Number="53">UV 9</Channel>
+  <Channel Number="54">Red 10</Channel>
+  <Channel Number="55">Green 10</Channel>
+  <Channel Number="56">Blue 10</Channel>
+  <Channel Number="57">White 10</Channel>
+  <Channel Number="58">Amber 10</Channel>
+  <Channel Number="59">UV 10</Channel>
+  <Channel Number="60">Red 11</Channel>
+  <Channel Number="61">Green 11</Channel>
+  <Channel Number="62">Blue 11</Channel>
+  <Channel Number="63">White 11</Channel>
+  <Channel Number="64">Amber 11</Channel>
+  <Channel Number="65">UV 11</Channel>
+  <Channel Number="66">Red 12</Channel>
+  <Channel Number="67">Green 12</Channel>
+  <Channel Number="68">Blue 12</Channel>
+  <Channel Number="69">White 12</Channel>
+  <Channel Number="70">Amber 12</Channel>
+  <Channel Number="71">UV 12</Channel>
+  <Head>
+   <Channel>0</Channel>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+  </Head>
+  <Head>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+  </Head>
+  <Head>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+  </Head>
+  <Head>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+  </Head>
+  <Head>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+  </Head>
+  <Head>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+  </Head>
+  <Head>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+  </Head>
+  <Head>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+  </Head>
+  <Head>
+   <Channel>48</Channel>
+   <Channel>49</Channel>
+   <Channel>50</Channel>
+   <Channel>51</Channel>
+   <Channel>52</Channel>
+   <Channel>53</Channel>
+  </Head>
+  <Head>
+   <Channel>54</Channel>
+   <Channel>55</Channel>
+   <Channel>56</Channel>
+   <Channel>57</Channel>
+   <Channel>58</Channel>
+   <Channel>59</Channel>
+  </Head>
+  <Head>
+   <Channel>60</Channel>
+   <Channel>61</Channel>
+   <Channel>62</Channel>
+   <Channel>63</Channel>
+   <Channel>64</Channel>
+   <Channel>65</Channel>
+  </Head>
+  <Head>
+   <Channel>66</Channel>
+   <Channel>67</Channel>
+   <Channel>68</Channel>
+   <Channel>69</Channel>
+   <Channel>70</Channel>
+   <Channel>71</Channel>
+  </Head>
+ </Mode>
+ <Mode Name="76-channel">
+  <Channel Number="0">Master Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Red 1</Channel>
+  <Channel Number="3">Green 1</Channel>
+  <Channel Number="4">Blue 1</Channel>
+  <Channel Number="5">White 1</Channel>
+  <Channel Number="6">Amber 1</Channel>
+  <Channel Number="7">UV 1</Channel>
+  <Channel Number="8">Red 2</Channel>
+  <Channel Number="9">Green 2</Channel>
+  <Channel Number="10">Blue 2</Channel>
+  <Channel Number="11">White 2</Channel>
+  <Channel Number="12">Amber 2</Channel>
+  <Channel Number="13">UV 2</Channel>
+  <Channel Number="14">Red 3</Channel>
+  <Channel Number="15">Green 3</Channel>
+  <Channel Number="16">Blue 3</Channel>
+  <Channel Number="17">White 3</Channel>
+  <Channel Number="18">Amber 3</Channel>
+  <Channel Number="19">UV 3</Channel>
+  <Channel Number="20">Red 4</Channel>
+  <Channel Number="21">Green 4</Channel>
+  <Channel Number="22">Blue 4</Channel>
+  <Channel Number="23">White 4</Channel>
+  <Channel Number="24">Amber 4</Channel>
+  <Channel Number="25">UV 4</Channel>
+  <Channel Number="26">Red 5</Channel>
+  <Channel Number="27">Green 5</Channel>
+  <Channel Number="28">Blue 5</Channel>
+  <Channel Number="29">White 5</Channel>
+  <Channel Number="30">Amber 5</Channel>
+  <Channel Number="31">UV 5</Channel>
+  <Channel Number="32">Red 6</Channel>
+  <Channel Number="33">Green 6</Channel>
+  <Channel Number="34">Blue 6</Channel>
+  <Channel Number="35">White 6</Channel>
+  <Channel Number="36">Amber 6</Channel>
+  <Channel Number="37">UV 6</Channel>
+  <Channel Number="38">Red 7</Channel>
+  <Channel Number="39">Green 7</Channel>
+  <Channel Number="40">Blue 7</Channel>
+  <Channel Number="41">White 7</Channel>
+  <Channel Number="42">Amber 7</Channel>
+  <Channel Number="43">UV 7</Channel>
+  <Channel Number="44">Red 8</Channel>
+  <Channel Number="45">Green 8</Channel>
+  <Channel Number="46">Blue 8</Channel>
+  <Channel Number="47">White 8</Channel>
+  <Channel Number="48">Amber 8</Channel>
+  <Channel Number="49">UV 8</Channel>
+  <Channel Number="50">Red 9</Channel>
+  <Channel Number="51">Green 9</Channel>
+  <Channel Number="52">Blue 9</Channel>
+  <Channel Number="53">White 9</Channel>
+  <Channel Number="54">Amber 9</Channel>
+  <Channel Number="55">UV 9</Channel>
+  <Channel Number="56">Red 10</Channel>
+  <Channel Number="57">Green 10</Channel>
+  <Channel Number="58">Blue 10</Channel>
+  <Channel Number="59">White 10</Channel>
+  <Channel Number="60">Amber 10</Channel>
+  <Channel Number="61">UV 10</Channel>
+  <Channel Number="62">Red 11</Channel>
+  <Channel Number="63">Green 11</Channel>
+  <Channel Number="64">Blue 11</Channel>
+  <Channel Number="65">White 11</Channel>
+  <Channel Number="66">Amber 11</Channel>
+  <Channel Number="67">UV 11</Channel>
+  <Channel Number="68">Red 12</Channel>
+  <Channel Number="69">Green 12</Channel>
+  <Channel Number="70">Blue 12</Channel>
+  <Channel Number="71">White 12</Channel>
+  <Channel Number="72">Amber 12</Channel>
+  <Channel Number="73">UV 12</Channel>
+  <Channel Number="74">Color Macros</Channel>
+  <Channel Number="75">Macro Speed</Channel>
+  <Head>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+   <Channel>7</Channel>
+  </Head>
+  <Head>
+   <Channel>8</Channel>
+   <Channel>9</Channel>
+   <Channel>10</Channel>
+   <Channel>11</Channel>
+   <Channel>12</Channel>
+   <Channel>13</Channel>
+  </Head>
+  <Head>
+   <Channel>14</Channel>
+   <Channel>15</Channel>
+   <Channel>16</Channel>
+   <Channel>17</Channel>
+   <Channel>18</Channel>
+   <Channel>19</Channel>
+  </Head>
+  <Head>
+   <Channel>20</Channel>
+   <Channel>21</Channel>
+   <Channel>22</Channel>
+   <Channel>23</Channel>
+   <Channel>24</Channel>
+   <Channel>25</Channel>
+  </Head>
+  <Head>
+   <Channel>26</Channel>
+   <Channel>27</Channel>
+   <Channel>28</Channel>
+   <Channel>29</Channel>
+   <Channel>30</Channel>
+   <Channel>31</Channel>
+  </Head>
+  <Head>
+   <Channel>32</Channel>
+   <Channel>33</Channel>
+   <Channel>34</Channel>
+   <Channel>35</Channel>
+   <Channel>36</Channel>
+   <Channel>37</Channel>
+  </Head>
+  <Head>
+   <Channel>38</Channel>
+   <Channel>39</Channel>
+   <Channel>40</Channel>
+   <Channel>41</Channel>
+   <Channel>42</Channel>
+   <Channel>43</Channel>
+  </Head>
+  <Head>
+   <Channel>44</Channel>
+   <Channel>45</Channel>
+   <Channel>46</Channel>
+   <Channel>47</Channel>
+   <Channel>48</Channel>
+   <Channel>49</Channel>
+  </Head>
+  <Head>
+   <Channel>50</Channel>
+   <Channel>51</Channel>
+   <Channel>52</Channel>
+   <Channel>53</Channel>
+   <Channel>54</Channel>
+   <Channel>55</Channel>
+  </Head>
+  <Head>
+   <Channel>56</Channel>
+   <Channel>57</Channel>
+   <Channel>58</Channel>
+   <Channel>59</Channel>
+   <Channel>60</Channel>
+   <Channel>61</Channel>
+  </Head>
+  <Head>
+   <Channel>62</Channel>
+   <Channel>63</Channel>
+   <Channel>64</Channel>
+   <Channel>65</Channel>
+   <Channel>66</Channel>
+   <Channel>67</Channel>
+  </Head>
+  <Head>
+   <Channel>68</Channel>
+   <Channel>69</Channel>
+   <Channel>70</Channel>
+   <Channel>71</Channel>
+   <Channel>72</Channel>
+   <Channel>73</Channel>
+  </Head>
+ </Mode>
+ <Physical>
+  <Bulb Type="10W RGBWAUV LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="6.2" Width="900" Height="140" Depth="150"/>
+  <Lens Name="Other" DegreesMin="50" DegreesMax="50"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Layout Width="12" Height="1"/>
+  <Technical DmxConnector="3-pin and 5-pin" PowerConsumption="145"/>
+ </Physical>
+</FixtureDefinition>

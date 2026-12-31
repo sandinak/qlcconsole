@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/eurolite/led-tha-100f</Name>
+  <Version>1.3.2</Version>
+  <Author>RAZAKANIRINA</Author>
+ </Creator>
+ <Manufacturer>Eurolite</Manufacturer>
+ <Model>LED THA-100F</Model>
+ <Type>Dimmer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Dimmer Curve">
+  <Group Byte="0">Maintenance</Group>
+  <Capability Min="0" Max="15">Control Board setting</Capability>
+  <Capability Min="16" Max="45">Linear (halogen)</Capability>
+  <Capability Min="46" Max="75">Square (halogen)</Capability>
+  <Capability Min="76" Max="105">Inverse (halogen)</Capability>
+  <Capability Min="106" Max="135">S-shaped (halogen)</Capability>
+  <Capability Min="136" Max="165">Linear (LED)</Capability>
+  <Capability Min="166" Max="195">Square (LED)</Capability>
+  <Capability Min="196" Max="225">Inverse (LED)</Capability>
+  <Capability Min="226" Max="255">S-shaped (LED)</Capability>
+ </Channel>
+ <Mode Name="3-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Dimmer Curve</Channel>
+ </Mode>
+ <Mode Name="1-channel">
+  <Channel Number="0">Dimmer</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="COB warm white 100W LED" Lumens="0" ColourTemperature="3200"/>
+  <Dimensions Weight="5.5" Width="305" Height="370" Depth="387"/>
+  <Lens Name="Other" DegreesMin="10" DegreesMax="50"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin and 5-pin" PowerConsumption="120"/>
+ </Physical>
+</FixtureDefinition>

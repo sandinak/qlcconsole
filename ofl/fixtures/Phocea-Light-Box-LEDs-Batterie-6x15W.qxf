@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/phocea-light/box-leds-batterie-6x15w</Name>
+  <Version>1.3.2</Version>
+  <Author>STUDIO5, Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>Phocea Light</Manufacturer>
+ <Model>Box LEDs Batterie 6x15W</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Channel Name="UV" Preset="IntensityUV"/>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Mode">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9">No function</Capability>
+  <Capability Min="10" Max="49">Color selection</Capability>
+  <Capability Min="50" Max="99">No function</Capability>
+  <Capability Min="100" Max="169" Preset="Alias">
+   No function
+   <Alias Mode="10-channel" Channel="Color" With="Program Speed"/>
+  </Capability>
+  <Capability Min="170" Max="209" Preset="Alias">
+   Color jump sound-controlled
+   <Alias Mode="10-channel" Channel="Color" With="Program Speed"/>
+  </Capability>
+  <Capability Min="210" Max="239" Preset="Alias">
+   Sound pulse + strobe
+   <Alias Mode="10-channel" Channel="Color" With="Program Speed"/>
+  </Capability>
+  <Capability Min="240" Max="255" Preset="Alias">
+   Sound strobe
+   <Alias Mode="10-channel" Channel="Color" With="Program Speed"/>
+  </Capability>
+ </Channel>
+ <Channel Name="Color" Preset="ColorMacro"/>
+ <Channel Name="Program Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Mode Name="6-channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+  <Channel Number="4">Amber</Channel>
+  <Channel Number="5">UV</Channel>
+ </Mode>
+ <Mode Name="10-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Red</Channel>
+  <Channel Number="3">Green</Channel>
+  <Channel Number="4">Blue</Channel>
+  <Channel Number="5">White</Channel>
+  <Channel Number="6">Amber</Channel>
+  <Channel Number="7">UV</Channel>
+  <Channel Number="8">Mode</Channel>
+  <Channel Number="9">Color</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="6× 15W RGBWA+UV LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="2.4" Width="170" Height="230" Depth="170"/>
+  <Lens Name="Other" DegreesMin="30" DegreesMax="35"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="Other" PowerConsumption="110"/>
+ </Physical>
+</FixtureDefinition>

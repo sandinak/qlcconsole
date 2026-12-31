@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/uking/mini-led-spot-25w</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>U`King</Manufacturer>
+ <Model>Mini LED Spot 25W</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Pan" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Pan/Tilt Speed" Preset="SpeedPanTiltFastSlow"/>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe" Preset="ShutterStrobeSlowFast"/>
+ <Channel Name="Color Macros">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="9" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="10" Max="19">Color 1</Capability>
+  <Capability Min="20" Max="29">Color 2</Capability>
+  <Capability Min="30" Max="39">Color 3</Capability>
+  <Capability Min="40" Max="49">Color 4</Capability>
+  <Capability Min="50" Max="59">Color 5</Capability>
+  <Capability Min="60" Max="69">Color 6</Capability>
+  <Capability Min="70" Max="79">Color 7</Capability>
+  <Capability Min="80" Max="89">Color 8</Capability>
+  <Capability Min="90" Max="99">Color 9</Capability>
+  <Capability Min="100" Max="109">Color 10</Capability>
+  <Capability Min="110" Max="119">Color 11</Capability>
+  <Capability Min="120" Max="129">Color 12</Capability>
+  <Capability Min="130" Max="139">Color 13</Capability>
+  <Capability Min="140" Max="149">Color 14</Capability>
+  <Capability Min="150" Max="255" Preset="SlowToFast">Color jump slow…fast</Capability>
+ </Channel>
+ <Channel Name="Gobo Wheel">
+  <Group Byte="0">Gobo</Group>
+  <Capability Min="0" Max="9" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+  <Capability Min="10" Max="19" Preset="GoboMacro">Gobo 1</Capability>
+  <Capability Min="20" Max="29" Preset="GoboMacro">Gobo 2</Capability>
+  <Capability Min="30" Max="39" Preset="GoboMacro">Gobo 3</Capability>
+  <Capability Min="40" Max="49" Preset="GoboMacro">Gobo 4</Capability>
+  <Capability Min="50" Max="59" Preset="GoboMacro">Gobo 5</Capability>
+  <Capability Min="60" Max="69" Preset="GoboMacro">Gobo 6</Capability>
+  <Capability Min="70" Max="79" Preset="GoboMacro">Gobo 7</Capability>
+  <Capability Min="80" Max="89" Preset="GoboShakeMacro">Gobo 7 shake</Capability>
+  <Capability Min="90" Max="99" Preset="GoboShakeMacro">Gobo 6 shake</Capability>
+  <Capability Min="100" Max="109" Preset="GoboShakeMacro">Gobo 5 shake</Capability>
+  <Capability Min="110" Max="119" Preset="GoboShakeMacro">Gobo 4 shake</Capability>
+  <Capability Min="120" Max="129" Preset="GoboShakeMacro">Gobo 3 shake</Capability>
+  <Capability Min="130" Max="139" Preset="GoboShakeMacro">Gobo 2 shake</Capability>
+  <Capability Min="140" Max="149" Preset="GoboShakeMacro">Gobo 1 shake</Capability>
+  <Capability Min="150" Max="255" Preset="RotationClockwiseSlowToFast">Gobo Wheel rotation CW slow…fast</Capability>
+ </Channel>
+ <Channel Name="Auto Programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="30">No function</Capability>
+  <Capability Min="31" Max="60" Preset="SlowToFast">Auto Program 1 slow…fast</Capability>
+  <Capability Min="61" Max="90" Preset="SlowToFast">Auto Program 2 slow…fast</Capability>
+  <Capability Min="91" Max="120" Preset="SlowToFast">Auto Program 3 slow…fast</Capability>
+  <Capability Min="121" Max="150" Preset="SlowToFast">Auto Program 4 slow…fast</Capability>
+  <Capability Min="151" Max="180">Sound Program 1 (sound sensitivity low…high)</Capability>
+  <Capability Min="181" Max="210">Sound Program 2 (sound sensitivity low…high)</Capability>
+  <Capability Min="211" Max="255" Preset="ResetAll">System reset (hold 5s)</Capability>
+ </Channel>
+ <Mode Name="10-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Strobe</Channel>
+  <Channel Number="7">Color Macros</Channel>
+  <Channel Number="8">Gobo Wheel</Channel>
+  <Channel Number="9">Auto Programs</Channel>
+ </Mode>
+ <Mode Name="7-channel">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Tilt</Channel>
+  <Channel Number="2">Dimmer</Channel>
+  <Channel Number="3">Strobe</Channel>
+  <Channel Number="4">Color Macros</Channel>
+  <Channel Number="5">Gobo Wheel</Channel>
+  <Channel Number="6">Auto Programs</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="10W RGBW LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="2.8" Width="178" Height="250" Depth="178"/>
+  <Lens Name="Other" DegreesMin="0" DegreesMax="0"/>
+  <Focus Type="Head" PanMax="540" TiltMax="220"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="25"/>
+ </Physical>
+</FixtureDefinition>

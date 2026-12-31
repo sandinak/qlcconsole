@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/showtec/archi-painter-24-8-q4</Name>
+  <Version>1.3.2</Version>
+  <Author>1st truc</Author>
+ </Creator>
+ <Manufacturer>Showtec</Manufacturer>
+ <Model>Archi Painter 24/8 Q4</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Channel Name="White" Preset="IntensityWhite"/>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe" Preset="ShutterStrobeSlowFast"/>
+ <Channel Name="Functions">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="4">No function</Capability>
+  <Capability Min="5" Max="9" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="10" Max="14" Preset="ColorMacro" Res1="#ffff00">Yellow</Capability>
+  <Capability Min="15" Max="19" Preset="ColorMacro" Res1="#e5aa70">Fawn</Capability>
+  <Capability Min="20" Max="24" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="25" Max="29" Preset="ColorMacro" Res1="#00ffff">Cyan</Capability>
+  <Capability Min="30" Max="34" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="35" Max="39" Preset="ColorMacro" Res1="#aa00ff">Purple</Capability>
+  <Capability Min="40" Max="44" Preset="ColorMacro" Res1="#ffbbdd">Rosiness</Capability>
+  <Capability Min="45" Max="49" Preset="ColorMacro" Res1="#ffaa00">Amber</Capability>
+  <Capability Min="50" Max="54" Preset="ColorMacro" Res1="#ff00cc">Pink</Capability>
+  <Capability Min="55" Max="59" Preset="ColorMacro" Res1="#88bb88">Tin Green</Capability>
+  <Capability Min="60" Max="64" Preset="ColorMacro" Res1="#66ccff">Baby blue</Capability>
+  <Capability Min="65" Max="69" Preset="ColorMacro" Res1="#ffffff">White 1</Capability>
+  <Capability Min="70" Max="74" Preset="ColorMacro" Res1="#ffffff">White 2</Capability>
+  <Capability Min="75" Max="79" Preset="ColorMacro" Res1="#ffffff">White 3</Capability>
+  <Capability Min="80" Max="89">Program 2</Capability>
+  <Capability Min="90" Max="99">Program 3</Capability>
+  <Capability Min="100" Max="109">Program 4</Capability>
+  <Capability Min="110" Max="119">Program 5</Capability>
+  <Capability Min="120" Max="129">Program 6</Capability>
+  <Capability Min="130" Max="139">Program 7</Capability>
+  <Capability Min="140" Max="149">Program 8</Capability>
+  <Capability Min="150" Max="159">Program 9</Capability>
+  <Capability Min="160" Max="169">Program 10</Capability>
+  <Capability Min="170" Max="179">Program 11</Capability>
+  <Capability Min="180" Max="189">Program 12</Capability>
+  <Capability Min="190" Max="199">Program 13</Capability>
+  <Capability Min="200" Max="209">Program 14</Capability>
+  <Capability Min="210" Max="219">Program 15</Capability>
+  <Capability Min="220" Max="229">Program 16</Capability>
+  <Capability Min="230" Max="239">Program 17</Capability>
+  <Capability Min="240" Max="255">Program 18</Capability>
+ </Channel>
+ <Channel Name="Program Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Mode Name="2-Channel">
+  <Channel Number="0">Functions</Channel>
+  <Channel Number="1">Program Speed</Channel>
+ </Mode>
+ <Mode Name="4-Channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+ </Mode>
+ <Mode Name="6-Channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+  <Channel Number="4">Dimmer</Channel>
+  <Channel Number="5">Strobe</Channel>
+ </Mode>
+ <Mode Name="8-Channel">
+  <Channel Number="0">Red</Channel>
+  <Channel Number="1">Green</Channel>
+  <Channel Number="2">Blue</Channel>
+  <Channel Number="3">White</Channel>
+  <Channel Number="4">Dimmer</Channel>
+  <Channel Number="5">Strobe</Channel>
+  <Channel Number="6">Functions</Channel>
+  <Channel Number="7">Program Speed</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="24× 8W RGBW LEDs" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="16" Width="430" Height="425" Depth="265"/>
+  <Lens Name="Other" DegreesMin="45" DegreesMax="45"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="140"/>
+ </Physical>
+</FixtureDefinition>

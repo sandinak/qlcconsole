@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/american-dj/quad-phase-hp</Name>
+  <Version>1.3.2</Version>
+  <Author>Flo Edelmann</Author>
+ </Creator>
+ <Manufacturer>American DJ</Manufacturer>
+ <Model>Quad Phase HP</Model>
+ <Type>Flower</Type>
+ <Channel Name="Color">
+  <Group Byte="0">Colour</Group>
+  <Capability Min="0" Max="16" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="17" Max="33" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="34" Max="50" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="51" Max="67" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="68" Max="84" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#00ff00">Red + Green</Capability>
+  <Capability Min="85" Max="101" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#0000ff">Red + Blue</Capability>
+  <Capability Min="102" Max="118" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#ffffff">Red + White</Capability>
+  <Capability Min="119" Max="135" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#0000ff">Green + Blue</Capability>
+  <Capability Min="136" Max="152" Preset="ColorDoubleMacro" Res1="#00ff00" Res2="#ffffff">Green + White</Capability>
+  <Capability Min="153" Max="169" Preset="ColorDoubleMacro" Res1="#0000ff" Res2="#ffffff">Blue + White</Capability>
+  <Capability Min="170" Max="186">Red + Green + Blue</Capability>
+  <Capability Min="187" Max="203">Red + Green + White</Capability>
+  <Capability Min="204" Max="220">Red + Blue + White</Capability>
+  <Capability Min="221" Max="237">Green + Blue + White</Capability>
+  <Capability Min="238" Max="255">Red + Green + Blue + White</Capability>
+ </Channel>
+ <Channel Name="Rotation" Default="128">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="9" Preset="RotationStop">Rotation stop</Capability>
+  <Capability Min="10" Max="120" Preset="RotationClockwiseFastToSlow">Rotation CW fast…slow</Capability>
+  <Capability Min="121" Max="134" Preset="RotationStop">Rotation stop</Capability>
+  <Capability Min="135" Max="245" Preset="RotationCounterClockwiseSlowToFast">Rotation CCW slow…fast</Capability>
+  <Capability Min="246" Max="249" Preset="RotationStop">Rotation stop</Capability>
+  <Capability Min="250" Max="255">Sound Control</Capability>
+ </Channel>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0">No Strobe</Capability>
+  <Capability Min="1" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Shutter">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="15" Preset="ShutterClose">Shutter closed</Capability>
+  <Capability Min="16" Max="255" Preset="ShutterOpen">Shutter open</Capability>
+ </Channel>
+ <Mode Name="4-channel">
+  <Channel Number="0">Color</Channel>
+  <Channel Number="1">Rotation</Channel>
+  <Channel Number="2">Strobe</Channel>
+  <Channel Number="3">Shutter</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="4" Width="198" Height="279" Depth="312"/>
+  <Lens Name="Other" DegreesMin="65" DegreesMax="65"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="64"/>
+ </Physical>
+</FixtureDefinition>

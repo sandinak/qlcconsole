@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>OFL – https://open-fixture-library.org/acoustic-control/par-180-cob-3in1</Name>
+  <Version>1.3.2</Version>
+  <Author>Sergio Collantes</Author>
+ </Creator>
+ <Manufacturer>Acoustic Control</Manufacturer>
+ <Model>PAR 180 COB 3in1</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Dimmer" Preset="IntensityDimmer"/>
+ <Channel Name="Strobe">
+  <Group Byte="0">Shutter</Group>
+  <Capability Min="0" Max="0">No function</Capability>
+  <Capability Min="1" Max="255" Preset="StrobeSlowToFast">Strobe slow…fast</Capability>
+ </Channel>
+ <Channel Name="Mode">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="50">Manual Mode</Capability>
+  <Capability Min="51" Max="100">Color jump</Capability>
+  <Capability Min="101" Max="150" Preset="GenericPicture" Res1="Others/rainbow.png">Color fade</Capability>
+  <Capability Min="151" Max="200">Sound Activate</Capability>
+  <Capability Min="201" Max="255">Strobe (Color)</Capability>
+ </Channel>
+ <Channel Name="FX Speed">
+  <Group Byte="0">Speed</Group>
+  <Capability Min="0" Max="255" Preset="SlowToFast">Effect speed slow…fast</Capability>
+ </Channel>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Mode Name="7-channel">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Strobe</Channel>
+  <Channel Number="2">Mode</Channel>
+  <Channel Number="3">FX Speed</Channel>
+  <Channel Number="4">Red</Channel>
+  <Channel Number="5">Green</Channel>
+  <Channel Number="6">Blue</Channel>
+ </Mode>
+ <Physical>
+  <Bulb Type="3× 30W COB RGB LED" Lumens="0" ColourTemperature="0"/>
+  <Dimensions Weight="1.5" Width="220" Height="220" Depth="90"/>
+  <Lens Name="Other" DegreesMin="80" DegreesMax="80"/>
+  <Focus Type="Fixed" PanMax="0" TiltMax="0"/>
+  <Technical DmxConnector="3-pin" PowerConsumption="150"/>
+ </Physical>
+</FixtureDefinition>
