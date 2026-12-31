@@ -140,6 +140,13 @@ public:
      *  cached answer. */
     void refreshTransmitGate();
 
+    /** Make the sockets again when the computer's address on this line's
+     *  network is another one now (DHCP): they are bound to one that is
+     *  gone, so nothing goes out or comes in. Nothing happens while the
+     *  interface is away, or on another network. Main thread: the plugin's
+     *  refreshTransmitGate(), every few seconds. */
+    void followInterface();
+
     /** Send one ready OSC packet to @a address:@a port from this line's
      *  output socket (show control out). False when it didn't go. */
     bool sendPacket(const QByteArray &packet, const QHostAddress &address, quint16 port);
@@ -166,8 +173,14 @@ signals:
     void valueChanged(quint32 universe, quint32 input, quint32 channel, uchar value, QString key);
 
 private:
-    /** The controller IP address as QHostAddress */
+    /** The controller IP address as QHostAddress: the line's name */
     QHostAddress m_ipAddr;
+    /** The address the sockets are bound to: m_ipAddr, or the one its
+     *  interface has now on the same network (followInterface()) */
+    QHostAddress m_boundAddr;
+    /** The interface that had m_ipAddr, and that network's prefix length */
+    QString m_ifaceName;
+    int m_prefix = -1;
 
     /** The plugin whose rig network gate applies (the parent), or NULL.
      *  DMX output from a line not on the show's rig networks is held: see
