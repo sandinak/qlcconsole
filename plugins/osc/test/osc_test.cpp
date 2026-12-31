@@ -16,6 +16,7 @@
 */
 
 #include <QtTest>
+#include <QNetworkProxy>
 #include <QUdpSocket>
 #include <QRandomGenerator>
 #include <QtEndian>
@@ -662,8 +663,10 @@ void OSC_Test::aChangeThatDidNotGoIsStillOwed()
     c.addUniverse(1, OSCController::Output);
     c.setOutputPort(1, rx.localPort());
 
-    // No system sends to port 0: refused, as every send is with no network.
-    c.getUniverseInfo(1)->outputPort = 0;
+    /* Every send refused, as with no network: Qt itself won't send UDP
+       through a web proxy. (To port 0 won't do: Windows takes that.) */
+    c.m_outputSocket->close();
+    c.m_outputSocket->setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), 1));
     QByteArray dmx(512, '\0');
     dmx[3] = char(200);
     dmx[7] = char(100);
@@ -674,8 +677,9 @@ void OSC_Test::aChangeThatDidNotGoIsStillOwed()
     c.sendDmx(1, dmx);
     QCOMPARE(c.getPacketSentNumber(), quint64(0));
 
+    // The network is back.
+    c.m_outputSocket->setProxy(QNetworkProxy::NoProxy);
     c.getUniverseInfo(1)->outputAddress = QHostAddress::LocalHost;
-    c.getUniverseInfo(1)->outputPort = rx.localPort();
     c.sendDmx(1, dmx);
     QString path;
     QByteArray values;
