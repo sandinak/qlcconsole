@@ -47,6 +47,8 @@
 #include "mastertimer.h"
 #include "monitor.h"
 #include "monitorgraphicsview.h"
+#include "rgbmatrix.h"
+#include "rgbmatrixeditor.h"
 #include "simpledesk.h"
 #include "simpledeskengine.h"
 #include "vcslider.h"
@@ -537,6 +539,43 @@ void Crashes_Test::aNewFunctionWithAnotherKindsHeadingSelected()
     stray->setPath("Chaser/");
     QVERIFY(doc->addFunction(stray));
     QVERIFY(tree->functionItem(stray) != nullptr);
+}
+
+/* "None" picked as the group in the RGB Matrix editor: the preview's dots went
+   with its picture, and once more with the next pattern, or as it closed. */
+void Crashes_Test::aMatrixWithItsGroupTakenAway()
+{
+    Doc *doc = m_app->doc();
+    FixtureGroup *group = new FixtureGroup(doc);
+    group->setSize(QSize(3, 1));
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *light = new Fixture(doc);
+        light->setChannels(1);
+        light->setAddress(quint32(10 + i));
+        QVERIFY(doc->addFixture(light));
+        group->assignHead(QLCPoint(i, 0), GroupHead(light->id(), 0));
+    }
+    QVERIFY(doc->addFixtureGroup(group));
+    RGBMatrix *matrix = new RGBMatrix(doc);
+    matrix->setAlgorithm(RGBAlgorithm::algorithm(doc, QStringLiteral("Plain Color")));
+    matrix->setFixtureGroup(group->id());
+    QVERIFY(doc->addFunction(matrix));
+    {
+        RGBMatrixEditor editor(nullptr, matrix, doc);
+        QCOMPARE(int(editor.m_previewHash.size()), 3);
+        const int none = editor.m_fixtureGroupCombo->findText(editor.tr("None"));
+        QVERIFY(none >= 0);
+        editor.slotFixtureGroupActivated(none);
+        QCOMPARE(int(editor.m_previewHash.size()), 0);
+        QVERIFY(!editor.m_previewTimer->isActive());
+        editor.slotPatternActivated(editor.m_patternCombo->currentIndex());
+        // The group again, then none, and closed.
+        editor.slotFixtureGroupActivated(editor.m_fixtureGroupCombo->findData(group->id()));
+        QCOMPARE(int(editor.m_previewHash.size()), 3);
+        editor.slotFixtureGroupActivated(none);
+    }
+    m_app->clearDocument();
 }
 
 QTEST_MAIN(Crashes_Test)

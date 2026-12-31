@@ -55,6 +55,8 @@ private slots:
      *  each of the New buttons. */
     void aNewFunctionWithAnotherKindsHeadingSelected_data();
     void aNewFunctionWithAnotherKindsHeadingSelected();
+    /** RGB Matrix editor: no fixture group, then another pattern. */
+    void aMatrixWithItsGroupTakenAway();
 
 private:
     App *m_app = nullptr;

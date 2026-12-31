@@ -35,6 +35,8 @@ A fix release: update before your next show.
 - **A universe deleted with lights still in it** no longer crashes the app.
 - **A song paused the moment it starts**, or given another file while it fades
   out, no longer crashes the app.
+- **The RGB Matrix editor** no longer crashes when None is picked as the
+  fixture group.
 - **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
   the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
   Solo and the previews never move a curtain, kabuki or relay. The Run tab
