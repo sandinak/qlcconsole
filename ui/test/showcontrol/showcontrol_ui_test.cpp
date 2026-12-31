@@ -540,8 +540,10 @@ void ShowControlUi_Test::theTimecodeSourceAndHealth()
 
     // LTC from the audio input is a source of its own in the same list, and
     // the readout says where the code came from. (Not picked here: that
-    // would open the audio input.)
+    // would open the audio input.) It is followed once universe 2 has
+    // stopped: the source that rolls keeps the show.
     QVERIFY(source->findData(TimecodeSource::LtcUniverse) > 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!tc->isRunning(), 5000);
     tc->updateTimeCode(quint32(TimecodeSource::LtcUniverse), 7200000, 25);
     QTest::qWait(220);
     tc->updateTimeCode(quint32(TimecodeSource::LtcUniverse), 7200040, 25);
