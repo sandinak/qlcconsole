@@ -367,8 +367,12 @@ private:
         quint16 uidTotal = 0;
         QStringList uids;
         QSet<QString> seen;
+        quint64 serial = 0;     //! when its last block came: the oldest goes first
     };
     QHash<QString, TodAssembly> m_todAssembly;
+    quint64 m_todSerial = 0;
+    /** Devices in one port's table: more than its line can hold */
+    static const int kMostUids = 2000;
 
     /** Map of the QLC+ universes transmitted/received by this
      *  controller, with the related, specific parameters */

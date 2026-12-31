@@ -3397,6 +3397,32 @@ void ArtNet_Test::rdmTodInBlocksIsSaidOnce()
     QVERIFY(rdm.last().at(2).toMap().value("TOD_NAK").toBool());
 }
 
+void ArtNet_Test::rdmTodInBlocksOutlastsManyHalfTables()
+{
+    QObject owner;
+    QList<QNetworkDatagram> sink;
+    ArtNetController *ctrl = sinkController(&owner, &sink);
+    QSignalSpy rdm(ctrl, SIGNAL(rdmValueChanged(quint32,quint32,QVariantMap)));
+    const QHostAddress node("172.18.2.218");
+
+    /* Half tables that never finish, before and after a node's first block:
+       the oldest of them makes room, not the one being read. */
+    for (int i = 0; i < 200; ++i)
+        QVERIFY(ctrl->handlePacket(todBlock(2 + i, { "4d4800000001" }, 2, 0), QHostAddress("172.18.2.30")));
+    QVERIFY(ctrl->handlePacket(todBlock(1, { "7a7000000001", "7a7000000002" }, 3, 0), node));
+    for (int i = 0; i < 40; ++i)
+        QVERIFY(ctrl->handlePacket(todBlock(300 + i, { "4d4800000001" }, 2, 0), QHostAddress("172.18.2.30")));
+    QCOMPARE(rdm.count(), 0);
+    QVERIFY(ctrl->handlePacket(todBlock(1, { "7a7000000003" }, 3, 1), node));
+    QCOMPARE(rdm.count(), 1);
+    QCOMPARE(rdm.last().at(2).toMap().value("DISCOVERY_COUNT").toInt(), 3);
+
+    /* A table longer than any line's is not kept for */
+    const auto pending = ctrl->m_todAssembly.size();
+    QVERIFY(ctrl->handlePacket(todBlock(9, { "7a7000000001" }, 60000, 0), node));
+    QCOMPARE(ctrl->m_todAssembly.size(), pending);
+}
+
 void ArtNet_Test::rdmRepliesNameThePatchedUniverse()
 {
     QObject owner;

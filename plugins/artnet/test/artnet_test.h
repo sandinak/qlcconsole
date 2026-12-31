@@ -165,6 +165,7 @@ private slots:
     void rdmToAPortNeedsNoPatch();
     void rdmTodControlFlushBytes();
     void rdmTodInBlocksIsSaidOnce();
+    void rdmTodInBlocksOutlastsManyHalfTables();
     void rdmRepliesNameThePatchedUniverse();
     void rdmTodAssemblyStaysBounded();
     void pollTickDrivesTheNodeWatchAndOffSubnetPolls();

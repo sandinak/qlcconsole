@@ -406,6 +406,41 @@ void EffectInstance_Test::aOneShotScriptCanLoop()
     m_palette->removeEffectParamValue("__durationMs");
 }
 
+void EffectInstance_Test::anAnswerLongerThanItIsIsNotRead()
+{
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixtureGroup(m_group->id());
+    QTemporaryDir dir;
+    QFile js(dir.filePath("steady.js"));
+    QVERIFY(js.open(QIODevice::WriteOnly));
+    js.write("(function() { return { apiVersion: 1, name: 'Steady', tick: function(fixtures) {"
+             " return fixtures.map(function() { return { dimmer: 1 }; }); } }; })()");
+    js.close();
+    m_palette->setScriptPath(js.fileName());
+    EffectInstance inst(m_doc, scene->id(), m_palette->id());
+    inst.runTick();
+    QJSEngine *engine = inst.m_script.engine();
+    QVERIFY(engine != nullptr);
+
+    const QJSValue good = engine->evaluate("({ keys: ['dimmer'], values: new Float64Array([1, 0.5, 0]) })");
+    QVERIFY(inst.packedAnswers(good).valid);
+    QCOMPARE(inst.packedAnswers(good).rows, 3);
+    const QJSValue later = engine->evaluate(
+        "({ keys: ['dimmer'], values: new Float64Array(new ArrayBuffer(32), 16, 2) })");
+    QVERIFY(inst.packedAnswers(later).valid);
+    QCOMPARE(inst.packedAnswers(later).rows, 2);
+    for (const char *words : { "0, 4", "16, 2", "32, 1", "-8, 1", "4, 1", "0, -1", "0, NaN", "NaN, 1",
+                               "0, Infinity", "Infinity, 0", "0, 2305843009213693953", "0, 1e300" })
+    {
+        const QStringList w = QString::fromLatin1(words).split(", ");
+        const QJSValue bad = engine->evaluate(
+            QStringLiteral("({ keys: ['dimmer'], values: { BYTES_PER_ELEMENT: 8, buffer: new ArrayBuffer(24),"
+                           " byteOffset: %1, length: %2 } })").arg(w.at(0), w.at(1)));
+        QVERIFY2(!inst.packedAnswers(bad).valid, words);
+    }
+}
+
 /* "when selecting an effect .. sometimes it doesn't apply on selection": a
    look with a Fade Out kept its old engine releasing through syncScene, and
    the create after took it back -- the old script played on. */

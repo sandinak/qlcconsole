@@ -714,6 +714,9 @@ bool ArtNetController::handleArtNetTodData(const QByteArray &datagram, const QHo
     ArtNetPacketizer::TodBlock block;
     if (m_packetizer->processTODblock(datagram, block) == false)
         return false;
+    // One port's line holds 512 channels: no table is longer than this.
+    if (block.uidTotal > kMostUids)
+        return true;
 
     /* A table of devices: the node speaks RDM, whatever its Status1. */
     makeRoomFor(senderAddress);
@@ -734,8 +737,15 @@ bool ArtNetController::handleArtNetTodData(const QByteArray &datagram, const QHo
         /* Bounded: a stream of half tables (lost blocks, a fuzzer) never
            grows this past a few dozen pending ones. */
         if (m_todAssembly.contains(key) == false && m_todAssembly.size() >= 64)
-            m_todAssembly.clear();
+        {
+            auto oldest = m_todAssembly.begin();
+            for (auto it = m_todAssembly.begin(); it != m_todAssembly.end(); ++it)
+                if (it->serial < oldest->serial)
+                    oldest = it;
+            m_todAssembly.erase(oldest);
+        }
         TodAssembly &a = m_todAssembly[key];
+        a.serial = ++m_todSerial;
         if (block.blockCount == 0)
         {
             a.uids.clear();
