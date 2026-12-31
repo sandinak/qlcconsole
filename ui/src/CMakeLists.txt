@@ -389,6 +389,7 @@ add_library(${module_name}
     systemtuning.cpp systemtuninghost.cpp systemtuning.h
     systemtuningpage.cpp systemtuningpage.h
     showstatusdialog.cpp showstatusdialog.h
+    wrappedrow.h
     showfeatures.cpp showfeatures.h
     showlevel.cpp showlevel.h levelregistry.cpp levelregistry.h
     showreviewpanel.cpp showreviewpanel.h showreviewmarker.cpp showreviewmarker.h

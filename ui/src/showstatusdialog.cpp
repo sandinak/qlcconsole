@@ -32,6 +32,7 @@
 #include "showstatus.h"
 #include "showreview.h"
 #include "showreviewpanel.h"
+#include "wrappedrow.h"
 #include "treefold.h"
 
 namespace
@@ -61,6 +62,7 @@ ShowStatusDialog::ShowStatusDialog(QWidget *parent)
     m_tree->setHeaderHidden(true);
     m_tree->setColumnCount(1);
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    WrappedRow::on(m_tree, 0);          // the advice is a sentence: all of it, at any width
     lay->addWidget(m_tree);
     TreeFoldButtons::above(m_tree);
 

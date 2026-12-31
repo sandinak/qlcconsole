@@ -585,6 +585,10 @@ App::~App()
     if (m_mainBar != NULL)
         m_mainBar->setHosting(false);
 
+    /* The Run tab, no singleton either: left to the tab widget it outlived the
+       show, listening to it go, and let go of its hits with no show there. */
+    delete findChild<CueRunner *>(QStringLiteral("runTab"));
+
     if (Monitor::instance() != NULL)
         delete Monitor::instance();
 
@@ -646,9 +650,36 @@ App::~App()
     m_blindEffects = nullptr;
 
     if (m_doc != NULL)
+    {
+        stopShowingTheShow();
         delete m_doc;
+    }
 
     m_doc = NULL;
+}
+
+void App::stopShowingTheShow()
+{
+    /* The windows opened over this one (DMX Monitor, Crew Calls, Unsaved
+       Changes, a board's log…) read the show: gone before it is. The menus
+       read it only when they open. */
+    QList<QPointer<QWidget>> windows;
+    for (QWidget *w : findChildren<QWidget *>(Qt::FindDirectChildrenOnly))
+        if (w->isWindow() && qobject_cast<QMenu *>(w) == nullptr)
+            windows << w;
+    for (const QPointer<QWidget> &w : std::as_const(windows))
+        delete w.data();
+    m_dmxMonitor = nullptr;
+    m_loadProgressDialog = nullptr;
+
+    /* ~Doc empties the show with parts of it already freed (its timer, its
+       output rules), and says so signal by signal. The footer still answered:
+       the stage chip asked where the curtain was, and quitting crashed
+       (2026-12-30). Nothing the show says from here on is for the window. */
+    QList<QObject *> said = m_doc->findChildren<QObject *>();
+    said << m_doc << m_doc->inputOutputMap() << ShowStatus::instance() << OutputCauses::instance();
+    for (QObject *from : std::as_const(said))
+        disconnect(from, nullptr, this, nullptr);
 }
 
 void App::startup(const QString &cliWorkspaceFile)
@@ -3858,6 +3889,7 @@ void App::initActions()
     m_modeToggleAction = new QAction(QIcon(":/operate.png"), tr("&Operate"), this);
     m_modeToggleAction->setToolTip(tr("Switch to operate mode"));
     m_modeToggleAction->setShortcut(OperateLock::modeShortcut());
+    m_modeToggleAction->setAutoRepeat(false);   // held down: once, not to and fro
     connect(m_modeToggleAction, SIGNAL(triggered(bool)), this, SLOT(slotModeToggle()));
 
     /* The mode button's ▾ (REHEARSAL_MODE.md B): the three modes by name.
@@ -3908,6 +3940,7 @@ void App::initActions()
     m_controlFullScreenAction = new QAction(QIcon(":/fullscreen.png"), tr("Full Screen"), this);
     m_controlFullScreenAction->setObjectName(QStringLiteral("viewFullScreen"));
     m_controlFullScreenAction->setCheckable(true);
+    m_controlFullScreenAction->setAutoRepeat(false);
 #if defined(Q_OS_MACOS)
     m_controlFullScreenAction->setShortcuts({ QKeySequence(Qt::META | Qt::CTRL | Qt::Key_F),
                                               QKeySequence(Qt::CTRL | Qt::Key_F11) });

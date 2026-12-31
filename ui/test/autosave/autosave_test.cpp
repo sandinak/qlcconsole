@@ -1194,7 +1194,8 @@ void Autosave_Test::atStartUpItIsAskedInTheStartUpWindow()
     poll.setInterval(10);
     connect(&poll, &QTimer::timeout, this, [&]() {
         QWidget *row = window->findChild<QWidget *>("StartupQuestion");
-        if (row == nullptr)
+        // Its layout shows it by a posted event: a tick can come before that.
+        if (row == nullptr || !row->isVisible())
             return;
         poll.stop();
         QVERIFY(qobject_cast<QMessageBox *>(modalOrFixtureEditor()) == nullptr);

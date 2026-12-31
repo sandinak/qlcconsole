@@ -12752,12 +12752,18 @@ void ShowTreeView_Test::oneCommandLineSpellChecksAndHintsAtAi()
     QVERIFY(line->text().isEmpty());
     QVERIFY(view.isHelpShown());
 
-    // Plain words, AI Assist off in Settings: the way to turn it on.
+    // Plain words, AI Assist off in Settings: the way to turn it on. Built
+    // without it, nothing is said of it: there is no such page in Settings.
     ShowTreeController *st = m_doc->showTree();
     const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
     QVERIFY(view.selectNode(st->addCue(list, -1, "One")));
     QVERIFY(!view.runCommand("please make everything blue"));
+#ifdef QLC_AI_ASSIST
     QVERIFY2(view.commandMessage().contains("Settings ▸ AI Assist"), qPrintable(view.commandMessage()));
+#else
+    QVERIFY(!view.commandMessage().isEmpty());
+    QVERIFY2(!view.commandMessage().contains("AI Assist"), qPrintable(view.commandMessage()));
+#endif
     // One word of nonsense: just the parser's answer.
     QVERIFY(!view.runCommand("xyzzy"));
     QVERIFY(!view.commandMessage().contains("Settings"));
@@ -12765,7 +12771,12 @@ void ShowTreeView_Test::oneCommandLineSpellChecksAndHintsAtAi()
     // (not a silent fail).
     m_doc->setMode(Doc::Operate);
     QVERIFY(!view.runCommand("please make everything blue"));
+#ifdef QLC_AI_ASSIST
     QVERIFY2(view.commandMessage().contains("Design mode"), qPrintable(view.commandMessage()));
+#else
+    QVERIFY(!view.commandMessage().isEmpty());
+    QVERIFY2(!view.commandMessage().contains("AI Assist"), qPrintable(view.commandMessage()));
+#endif
     QVERIFY(!view.commandMessage().contains("Asking"));
     m_doc->setMode(Doc::Design);
     QVERIFY(!view.commandLine()->placeholderText().contains("AI Assist"));
