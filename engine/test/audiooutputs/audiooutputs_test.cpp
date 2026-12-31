@@ -21,8 +21,15 @@
 #include "mastertimer.h"
 #include "doc.h"
 
+#include <QAudioDevice>
+#include <QAudioFormat>
+#include <QAudioSink>
+#include <QIODevice>
+#include <QMutex>
+
 #define private public
 #include "audio.h"
+#include "audiorenderer_qt6.h"
 #undef private
 
 namespace
@@ -131,6 +138,38 @@ void AudioOutputs_Test::eachPlaysOutputIsDeleted()
 
     m_doc->deleteFunction(song->id());
     QTRY_COMPARE_WITH_TIMEOUT(s_alive.load(), 0, 2000);
+}
+
+void AudioOutputs_Test::anotherFileWhileItFadesOut()
+{
+    Audio *song = new Audio(m_doc);
+    song->m_sourceFileName = QStringLiteral("a song.wav");
+    song->m_decoder = new SilentDecoder(Q_INT64_C(1) << 40);
+    song->setTotalDuration(3600000);
+    song->setFadeOutSpeed(60000);
+    QVERIFY(m_doc->addFunction(song));
+    song->start(m_doc->masterTimer(), FunctionParent::master());
+    QTRY_VERIFY(song->m_audio_out != nullptr && song->m_audio_out->isRunning());
+    // As the song's editor does before it takes the file
+    QVERIFY(song->stopAndWait());
+    QVERIFY(song->m_audio_out->isRunning());        // fading
+
+    song->setSourceFileName(QStringLiteral("/nowhere/another song.wav"));
+    QVERIFY(song->m_audio_out == nullptr);
+    QVERIFY(song->m_decoder == nullptr);
+    QTRY_COMPARE(s_alive.load(), 0);
+    m_doc->deleteFunction(song->id());
+}
+
+void AudioOutputs_Test::pausedAsItsOutputOpens()
+{
+    // The real output, not started: there is no sound card open yet
+    AudioRendererQt6 output(QString(), m_doc);
+    AudioRenderer *asTheSongDoes = &output;
+    asTheSongDoes->suspend();
+    QVERIFY(output.m_suspended);
+    asTheSongDoes->resume();
+    QVERIFY(!output.m_suspended);
 }
 
 QTEST_MAIN(AudioOutputs_Test)
