@@ -95,7 +95,8 @@ private slots:
      *  beside the autosave; opening the show after a crash offers it, a
      *  clean close (another show, New) leaves nothing to offer. */
     void aCrashLeavesTheLiveCueACleanCloseDoesNot();
-    /** Last: quitting (~App) is a clean close too. Deletes the App. */
+    /** Last: quitting (~App) is a clean close too, with a venue applied.
+     *  Deletes the App. */
     void quittingLeavesNothingToResume();
 
 private:

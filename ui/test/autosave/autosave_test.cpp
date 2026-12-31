@@ -49,6 +49,8 @@
 #include "fixturegroup.h"
 #include "fixture.h"
 #include "doc.h"
+#include "programmercontroller.h"
+#include "venuecorrections.h"
 #include "startupwindow.h"
 #include "showtreecontroller.h"
 #include "showcontrol.h"
@@ -1395,6 +1397,10 @@ void Autosave_Test::quittingLeavesNothingToResume()
     QVERIFY(QFile::exists(record));
     // Quit: closeEvent() only lets it go in Design.
     m_app->doc()->setMode(Doc::Design);
+    // With a venue applied: it is put away after what listens to it has gone.
+    VenueCorrections *venues = m_app->doc()->programmer()->venueCorrections();
+    QVERIFY(venues->setActiveVenue(venues->addVenue("Hall")));
+    QVERIFY(venues->isActive());
     delete m_app;
     m_app = nullptr;
     QVERIFY(!QFile::exists(record));

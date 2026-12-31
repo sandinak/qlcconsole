@@ -1009,9 +1009,11 @@ void App::init()
         connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged,
                 this, &App::updateVenueFooter);
         // One picked after a damaged show opened: its hazards have no spotters either.
+        // Quitting puts the venue away too, and the rules are gone before it.
         connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged, this, [this]() {
-            if (m_doc->outputRuleKeeper()->spottersLost())
-                m_doc->outputRuleKeeper()->spottersNotRead();
+            OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+            if (keeper != nullptr && keeper->spottersLost())
+                keeper->spottersNotRead();
         });
         // Said once: an old venue file applied without fixture types (Q133).
         connect(pc->venueCorrections(), &VenueCorrections::note, this, [this](const QString &text) {
