@@ -38,6 +38,7 @@ private slots:
     void aFileForAnotherFixtureIsRefused();
     void installWritesTheUserFolderAndLoads();
     void installNeverOverwritesADefinitionAlreadyHere();
+    void twoLightsWithOneFileNameAreBothKept();
     void fileNamesAreSafe();
     void aListOverAWeekOldIsStale();
     void everyIndexedDefinitionLoads();

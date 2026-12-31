@@ -167,7 +167,13 @@ QString UpdateInstaller::windowsScript(const QString &installer, qint64 pid,
                                        bool relaunch, const QString &show)
 {
     // Windows paths whatever this was built on (the test runs everywhere).
-    auto win = [](QString p) { return p.replace(QLatin1Char('/'), QLatin1Char('\\')); };
+    // A % in a name is one, not the start of a variable's.
+    auto win = [](QString p) {
+        return p.replace(QLatin1Char('/'), QLatin1Char('\\')).replace(QLatin1Char('%'), QLatin1String("%%"));
+    };
+    /* Windows' own tools by their own folder: by name alone, one of the same
+       name beside the show would be run in their place. */
+    const QString sys = QStringLiteral("\"%SystemRoot%\\System32\\%1.exe\"");
     const QString inst = win(installer);
     const QString dir = win(installDir);
     const QString app = win(exe);
@@ -177,11 +183,12 @@ QString UpdateInstaller::windowsScript(const QString &installer, qint64 pid,
           << QStringLiteral("set /a waited=0")
           // Wait for qlcconsole (this pid) to end -- five minutes at most.
           << QStringLiteral(":wait")
-          << QStringLiteral("tasklist /FI \"PID eq %1\" 2>NUL | find \"%1\" >NUL").arg(pid)
+          << sys.arg(QStringLiteral("tasklist")) + QStringLiteral(" /FI \"PID eq %1\" 2>NUL | ").arg(pid)
+                 + sys.arg(QStringLiteral("find")) + QStringLiteral(" \"%1\" >NUL").arg(pid)
           << QStringLiteral("if errorlevel 1 goto install")
           << QStringLiteral("set /a waited+=1")
           << QStringLiteral("if %waited% GEQ 300 exit /b 1")
-          << QStringLiteral("ping -n 2 127.0.0.1 >NUL")
+          << sys.arg(QStringLiteral("ping")) + QStringLiteral(" -n 2 127.0.0.1 >NUL")
           << QStringLiteral("goto wait")
           << QStringLiteral(":install")
           // NSIS: /S silent; /D= the folder, last and unquoted by its rules.

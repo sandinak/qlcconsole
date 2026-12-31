@@ -1979,6 +1979,7 @@ void CueRunner::buildFullLayout()
             l->addWidget(*caption);
             *title = new QLabel(f);
             (*title)->setObjectName(QLatin1String(name) + QStringLiteral("Name"));
+            (*title)->setTextFormat(Qt::PlainText);     // a cue's name is its name
             (*title)->setFont(glanceFont);
             (*title)->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
             (*title)->setMinimumWidth(1);
@@ -2000,6 +2001,7 @@ void CueRunner::buildFullLayout()
         standbyLay = static_cast<QVBoxLayout *>(m_standbyPane->layout());
         m_standbyInfo = new QLabel(m_standbyPane);
         m_standbyInfo->setObjectName(QStringLiteral("crStandbyInfo"));
+        m_standbyInfo->setTextFormat(Qt::PlainText);    // the cue's note with it
         m_standbyInfo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         m_standbyInfo->setMinimumWidth(1);
         m_standbyInfo->setAlignment(Qt::AlignRight | Qt::AlignVCenter);

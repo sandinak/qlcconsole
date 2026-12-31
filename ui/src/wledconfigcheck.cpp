@@ -26,6 +26,7 @@
 
 #include "wledconfigcheck.h"
 #include "steadyclock.h"
+#include "devicehttp.h"
 #include "monitorproperties.h"
 #include "truss.h"
 #include "wleddevicewrite.h"
@@ -144,7 +145,7 @@ QString protocolName(int port)
 WledConfigCheck::WledConfigCheck(Doc *doc, QObject *parent)
     : QObject(parent)
     , m_doc(doc)
-    , m_nam(new QNetworkAccessManager(this))
+    , m_nam(new DeviceHttp(this))
     , m_timer(new QTimer(this))
 {
     if (s_instance == nullptr)

@@ -1483,6 +1483,40 @@ void ArtNet_Test::sameSubnetNodeIsNotFlagged()
     plugin.m_IOmapping.clear();
 }
 
+void ArtNet_Test::aSenderOnAnotherNetworkIsNotOurs()
+{
+    ArtNetPlugin plugin;
+    QSharedPointer<QUdpSocket> sock(new QUdpSocket());
+    QList<QNetworkDatagram> sink;
+    QNetworkInterface other;
+    if (showNetLine(plugin, sock, &sink, &other) == false)
+        QSKIP("needs a broadcast-capable IPv4 interface");
+    // The show's line on some other interface; this one is the venue's Wi-Fi.
+    plugin.m_IOmapping[0].iface = QNetworkInterface();
+    ArtNetIO wifi;
+    wifi.iface = other;
+    wifi.address.setIp(QHostAddress("10.9.9.2"));
+    wifi.address.setPrefixLength(24);
+    wifi.controller = nullptr;
+    plugin.m_IOmapping.append(wifi);
+
+    const QHostAddress node("172.18.2.10");
+    plugin.handlePacket(pollReplyFrom("172.18.2.10"), node, uint(other.index()));
+    QCOMPARE(plugin.discoveredDevices().count(), 0);
+    // Where it came in isn't known, or on this computer itself: by its address.
+    plugin.handlePacket(pollReplyFrom("172.18.2.10"), node, 0);
+    QCOMPARE(plugin.discoveredDevices().count(), 1);
+    for (const QNetworkInterface &i : QNetworkInterface::allInterfaces())
+        if (i.flags().testFlag(QNetworkInterface::IsLoopBack))
+            plugin.handlePacket(pollReplyFrom("172.18.2.11"), QHostAddress("172.18.2.11"), uint(i.index()));
+    QCOMPARE(plugin.discoveredDevices().count(), 2);
+    // Both on one network: either way in will do.
+    plugin.m_IOmapping[1].address = plugin.m_IOmapping[0].address;
+    plugin.handlePacket(pollReplyFrom("172.18.2.12"), QHostAddress("172.18.2.12"), uint(other.index()));
+    QCOMPARE(plugin.discoveredDevices().count(), 3);
+    plugin.m_IOmapping.clear();
+}
+
 void ArtNet_Test::ipProgIsNeverSentToAnUnreachableNode()
 {
     ArtNetPlugin plugin;
@@ -3073,6 +3107,51 @@ void ArtNet_Test::pollReplyLayout()
     }
 }
 
+void ArtNet_Test::nodesKeptHaveALimit()
+{
+    QObject owner;
+    QList<QNetworkDatagram> sink;
+    ArtNetController *ctrl = sinkController(&owner, &sink);
+    // The one node a universe goes to, heard once, long before the rest.
+    ctrl->addUniverse(0, ArtNetController::Output);
+    ctrl->setOutputIPAddress(0, "172.18.2.10");
+    const QHostAddress ours("172.18.2.10");
+    QVERIFY(ctrl->handlePacket(pollReplyFrom("172.18.2.10"), ours));
+    for (quint32 i = 0; i < 3000; ++i)
+    {
+        const QHostAddress from(0x0A000001u + i);
+        QVERIFY(ctrl->handlePacket(pollReplyFrom(from.toString()), from));
+    }
+    QVERIFY2(ctrl->getNodesList().size() <= 512, qPrintable(QString::number(ctrl->getNodesList().size())));
+    QCOMPARE(ctrl->m_nodeWatch.nodeCount(), int(ctrl->getNodesList().size()));
+    QVERIFY(ctrl->m_portsHeard.size() <= 512 && ctrl->m_rdmFlags.size() <= 512);
+    QVERIFY(ctrl->getNodesList().contains(ours));
+    QVERIFY(ctrl->getNodesList().contains(QHostAddress(0x0A000001u + 2999)));      // the newest
+}
+
+void ArtNet_Test::anAskerIsAnsweredOnceASecond()
+{
+    QObject owner;
+    QList<QNetworkDatagram> sink;
+    ArtNetController *ctrl = sinkController(&owner, &sink);
+    ctrl->addUniverse(0, ArtNetController::Input);
+    ctrl->addUniverse(1, ArtNetController::Input);
+    sink.clear();
+    const QByteArray poll = QByteArray::fromHex(kArtPollBytes);
+    for (int i = 0; i < 50; ++i)
+        QVERIFY(ctrl->handlePacket(poll, QHostAddress("172.18.2.50")));
+    QCOMPARE(sink.count(), 2);
+    QVERIFY(ctrl->handlePacket(poll, QHostAddress("172.18.2.51")));      // another's own
+    QCOMPARE(sink.count(), 4);
+    for (quint32 i = 0; i < 500; ++i)
+        ctrl->handlePacket(poll, QHostAddress(0x0A000001u + i));
+    QVERIFY2(sink.count() <= 2 * 64, qPrintable(QString::number(sink.count())));
+    ctrl->m_pollsAnswered[QHostAddress("172.18.2.50")] -= 1000;          // a second later
+    sink.clear();
+    QVERIFY(ctrl->handlePacket(poll, QHostAddress("172.18.2.50")));
+    QVERIFY(sink.count() <= 2);
+}
+
 void ArtNet_Test::pollIsAnsweredOncePerUniverse()
 {
     QObject owner;
@@ -3336,6 +3415,32 @@ void ArtNet_Test::rdmTodInBlocksIsSaidOnce()
     QVERIFY(ctrl->handlePacket(nak, node));
     QCOMPARE(rdm.count(), 4);
     QVERIFY(rdm.last().at(2).toMap().value("TOD_NAK").toBool());
+}
+
+void ArtNet_Test::rdmTodInBlocksOutlastsManyHalfTables()
+{
+    QObject owner;
+    QList<QNetworkDatagram> sink;
+    ArtNetController *ctrl = sinkController(&owner, &sink);
+    QSignalSpy rdm(ctrl, SIGNAL(rdmValueChanged(quint32,quint32,QVariantMap)));
+    const QHostAddress node("172.18.2.218");
+
+    /* Half tables that never finish, before and after a node's first block:
+       the oldest of them makes room, not the one being read. */
+    for (int i = 0; i < 200; ++i)
+        QVERIFY(ctrl->handlePacket(todBlock(2 + i, { "4d4800000001" }, 2, 0), QHostAddress("172.18.2.30")));
+    QVERIFY(ctrl->handlePacket(todBlock(1, { "7a7000000001", "7a7000000002" }, 3, 0), node));
+    for (int i = 0; i < 40; ++i)
+        QVERIFY(ctrl->handlePacket(todBlock(300 + i, { "4d4800000001" }, 2, 0), QHostAddress("172.18.2.30")));
+    QCOMPARE(rdm.count(), 0);
+    QVERIFY(ctrl->handlePacket(todBlock(1, { "7a7000000003" }, 3, 1), node));
+    QCOMPARE(rdm.count(), 1);
+    QCOMPARE(rdm.last().at(2).toMap().value("DISCOVERY_COUNT").toInt(), 3);
+
+    /* A table longer than any line's is not kept for */
+    const auto pending = ctrl->m_todAssembly.size();
+    QVERIFY(ctrl->handlePacket(todBlock(9, { "7a7000000001" }, 60000, 0), node));
+    QCOMPARE(ctrl->m_todAssembly.size(), pending);
 }
 
 void ArtNet_Test::rdmRepliesNameThePatchedUniverse()

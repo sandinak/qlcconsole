@@ -3802,10 +3802,15 @@ EffectInstance::PackedAnswers EffectInstance::packedAnswers(const QJSValue &answ
         || !buffer.isObject())
         return p;
     p.bytes = m_script.engine()->fromScriptValue<QByteArray>(buffer);
-    const qint64 offset = qint64(values.property(QStringLiteral("byteOffset")).toNumber());
-    const qint64 count = qint64(values.property(QStringLiteral("length")).toNumber());
-    if (offset < 0 || count < 0 || offset % qint64(sizeof(double)) != 0
-        || offset + count * qint64(sizeof(double)) > p.bytes.size())
+    // The answer's own words: whole numbers that fit, or it is no answer.
+    const double at0 = values.property(QStringLiteral("byteOffset")).toNumber();
+    const double many = values.property(QStringLiteral("length")).toNumber();
+    if (!(at0 >= 0 && at0 <= p.bytes.size() && many >= 0 && many <= p.bytes.size()))
+        return p;
+    const qint64 offset = qint64(at0);
+    const qint64 count = qint64(many);
+    if (offset % qint64(sizeof(double)) != 0
+        || offset > p.bytes.size() || count > (p.bytes.size() - offset) / qint64(sizeof(double)))
         return p;
     for (int k = 0; k < nKeys; ++k)
         p.places.append(IntentKey::of(keys.property(quint32(k)).toString()));

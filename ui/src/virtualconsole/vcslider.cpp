@@ -2551,7 +2551,7 @@ void VCSlider::slotSliderMoved(int value)
  *****************************************************************************/
 void VCSlider::setBottomLabelText(const QString& text)
 {
-    m_bottomLabel->setText(text);
+    m_bottomLabel->setText(AppUtil::safeText(text));
 }
 
 QString VCSlider::bottomLabelText()

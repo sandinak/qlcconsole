@@ -36,6 +36,7 @@
 
 #include "wledplugin.h"
 #include "steadyclock.h"
+#include "devicehttp.h"
 #include "../../../engine/src/wledpalettes.h"
 #include "wledstate.h"
 
@@ -54,7 +55,7 @@ WledPlugin::~WledPlugin()
 
 void WledPlugin::init()
 {
-    m_nam = new QNetworkAccessManager(this);
+    m_nam = new DeviceHttp(this);
     /* A WLED is on the show LAN, never behind a proxy -- and asking the
        system proxy settings (WinHTTP auto-detect on Windows) on every
        request, up to ten a second, costs the GUI thread. */
@@ -740,7 +741,8 @@ bool WledPlugin::sameLook(QJsonObject a, QJsonObject b)
 QVector<WledLayoutStore::Segment> WledPlugin::segmentsOf(const QJsonArray &seg)
 {
     QVector<WledLayoutStore::Segment> out;
-    for (int i = 0; i < seg.size(); i++)
+    // (WLED itself has at most 32.)
+    for (int i = 0; i < seg.size() && i < 64; i++)
     {
         const QJsonObject o = seg.at(i).toObject();
         WledLayoutStore::Segment s;
@@ -1158,9 +1160,11 @@ void WledPlugin::pollLive()
                     /* "FF8000" each, brightness already applied; a white
                        channel, where there is one, is already added in. */
                     QVector<quint32> px;
-                    px.reserve(leds.size());
-                    for (const QJsonValue &v : leds)
-                        px << (v.toString().right(6).toUInt(nullptr, 16) & 0xFFFFFF);
+                    // (WLED sends at most 256 of them, 1,024 or 4,096 on newer chips.)
+                    const qsizetype count = qMin(leds.size(), qsizetype(4096));
+                    px.reserve(count);
+                    for (qsizetype i = 0; i < count; i++)
+                        px << (leds.at(i).toString().right(6).toUInt(nullptr, 16) & 0xFFFFFF);
                     changed = (px != t.pixels);
                     t.pixels = px;
                     t.pixelsAt = SteadyClock::ms();

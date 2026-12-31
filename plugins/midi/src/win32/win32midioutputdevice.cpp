@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QElapsedTimer>
 #include <QDebug>
 
 #include "win32midioutputdevice.h"
@@ -177,31 +178,36 @@ void Win32MidiOutputDevice::writeSysEx(QByteArray message)
     if (isOpen() == false)
         return;
 
-    MIDIHDR midiHdr;
+    /* On the heap: a driver that never gives the message back keeps both. */
+    struct Sending { MIDIHDR header; QByteArray data; };
+    Sending *sending = new Sending();
+    sending->data = message;
+    sending->header.lpData = LPSTR(sending->data.data());
+    sending->header.dwBufferLength = DWORD(sending->data.size());
 
-    /* Store pointer in MIDIHDR */
-    midiHdr.lpData = (LPSTR)message.data();
-
-    /* Store its size in the MIDIHDR */
-    midiHdr.dwBufferLength = message.length();
-
-    /* Flags must be set to 0 */
-    midiHdr.dwFlags = 0;
-
-    UINT err;
-    /* Prepare the buffer and MIDIHDR */
-    err = midiOutPrepareHeader(m_handle,  &midiHdr, sizeof(MIDIHDR));
-    if (!err)
+    if (midiOutPrepareHeader(m_handle, &sending->header, sizeof(MIDIHDR)) != MMSYSERR_NOERROR)
     {
-        /* Output the SysEx message */
-        err = midiOutLongMsg(m_handle, &midiHdr, sizeof(MIDIHDR));
-        if (err)
-            qDebug() << "Error while sending SysEx message";
-
-        /* Unprepare the buffer and MIDIHDR */
-        while (MIDIERR_STILLPLAYING == midiOutUnprepareHeader(m_handle, &midiHdr, sizeof(MIDIHDR)))
-        {
-            /* Should put a delay in here rather than a busy-wait */
-        }
+        delete sending;
+        return;
     }
+    if (midiOutLongMsg(m_handle, &sending->header, sizeof(MIDIHDR)) != MMSYSERR_NOERROR)
+        qDebug() << "Error while sending SysEx message";
+
+    /* Wait until it is out: about 3 bytes a millisecond on a real MIDI line.
+       A device that stopped answering must not stop the app. */
+    QElapsedTimer waited;
+    waited.start();
+    const qint64 most = 250 + sending->data.size() / 2;
+    MMRESULT result;
+    while ((result = midiOutUnprepareHeader(m_handle, &sending->header, sizeof(MIDIHDR))) == MIDIERR_STILLPLAYING
+           && waited.elapsed() < most)
+        Sleep(1);
+    if (result == MIDIERR_STILLPLAYING)
+    {
+        qWarning() << "MIDI output" << name() << "doesn't take its SysEx message";
+        midiOutReset(m_handle);     // gives every message back
+        result = midiOutUnprepareHeader(m_handle, &sending->header, sizeof(MIDIHDR));
+    }
+    if (result != MIDIERR_STILLPLAYING)
+        delete sending;
 }

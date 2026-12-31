@@ -60,6 +60,8 @@ private slots:
     void mscOnlyOnTheChosenInput();
     void theTimecodeSourceIsSavedWithTheShow();
     void oscIsDecoded();
+    /** A bundle that says one of its messages is longer than what is there */
+    void aBundleSizeIsCheckedAgainstWhatIsThere();
     void oscFiresTheCue();
     void removingTheMainListForgetsIt();
     void skippedStepsArePassedOver();

@@ -764,6 +764,8 @@ void SimpleDesk::releaseUniverse(int index)
 
 void SimpleDesk::resetUniverse(int index)
 {
+    if (index < 0 || index >= m_universesCombo->count())
+        return;
     m_universesCombo->setCurrentIndex(index);
     resetUniverse();
 }

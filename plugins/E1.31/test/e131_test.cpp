@@ -811,3 +811,47 @@ void E131_Test::aNewNetworkLeavesTheLinesInPlace()
     QVERIFY2(lines.count() > 1, "this computer has no IPv4 address at all");
     QCOMPARE(lines.first(), QString("99.0.0.1"));
 }
+
+void E131_Test::previewAndEndedStreamsAreNotLevels()
+{
+    E131Packetizer p("02:00:00:00:00:01");
+    QByteArray full;
+    p.setupE131Dmx(full, 7, 100, QByteArray(4, char(0x33)));
+    QByteArray dmx;
+    quint32 universe = 0;
+    QVERIFY(p.fillDMXdata(full, dmx, universe));
+    for (int options : { 0x80, 0x40, 0xC0 })
+    {
+        QByteArray d = full;
+        d[112] = char(options);
+        QVERIFY(p.checkPacket(d));
+        QVERIFY2(!p.fillDMXdata(d, dmx, universe), qPrintable(QString::number(options, 16)));
+        QVERIFY(dmx.isEmpty());
+    }
+    // Its other bits (Force_Synchronization, reserved) don't matter.
+    full[112] = char(0x20);
+    QVERIFY(p.fillDMXdata(full, dmx, universe));
+}
+
+void E131_Test::onlyTheLinesNetworkIsHeard()
+{
+    QNetworkAddressEntry address;
+    address.setIp(QHostAddress("172.18.2.219"));
+    address.setPrefixLength(24);
+    // A line on an interface that isn't one of this computer's now.
+    E131Controller away(QNetworkInterface(), address, 0);
+    QVERIFY(away.arrivedHere(0));                       // not said
+    bool other = false;
+    for (const QNetworkInterface &i : QNetworkInterface::allInterfaces())
+    {
+        const bool self = i.flags().testFlag(QNetworkInterface::IsLoopBack);
+        for (int again = 0; again < 2; ++again)
+            QCOMPARE(away.arrivedHere(uint(i.index())), self);
+        E131Controller here(i, address, 0);
+        QVERIFY(here.arrivedHere(uint(i.index())));
+        other = other || !self;
+    }
+    QVERIFY(!away.arrivedHere(987654));
+    if (!other)
+        QSKIP("no network but this computer itself");
+}

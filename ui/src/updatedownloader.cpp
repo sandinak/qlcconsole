@@ -23,6 +23,7 @@
 #include <QFileInfo>
 #include <QDebug>
 #include <QDir>
+#include <QRegularExpression>
 
 #include "updatedownloader.h"
 
@@ -73,7 +74,16 @@ void UpdateDownloader::start(const UpdateRelease &release, int assetIndex, const
 
     QString folder = dir;
     if (folder.isEmpty())
+    {
+        // So is the version, and what was in that folder goes.
+        static const QRegularExpression plain(QStringLiteral("^[A-Za-z0-9._+-]{1,64}$"));
+        if (!plain.match(release.version).hasMatch() || release.version.contains(QLatin1String("..")))
+        {
+            fail(tr("The release's version is not one qlcconsole knows."));
+            return;
+        }
         folder = QDir::temp().filePath(QStringLiteral("qlcconsole-update-%1").arg(release.version));
+    }
     QDir d(folder);
     if (d.exists())
         d.removeRecursively();

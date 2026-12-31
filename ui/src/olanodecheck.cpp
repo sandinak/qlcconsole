@@ -31,6 +31,7 @@
 
 #include "olanodecheck.h"
 #include "steadyclock.h"
+#include "devicehttp.h"
 #include "universepatcher.h"
 #include "inputoutputmap.h"
 #include "outputpatch.h"
@@ -73,7 +74,7 @@ QString signature(const OlaNodeCheck::Finding &f)
 OlaNodeCheck::OlaNodeCheck(Doc *doc, QObject *parent)
     : QObject(parent)
     , m_doc(doc)
-    , m_nam(new QNetworkAccessManager(this))
+    , m_nam(new DeviceHttp(this))
     , m_timer(new QTimer(this))
 {
     if (s_instance == nullptr)
@@ -438,8 +439,10 @@ void OlaNodeCheck::fetch(const QString &ip)
             m_reads[ip].list = list;
             QList<int> ids;
             const QJsonArray unis = list.value(QStringLiteral("universes")).toArray();
+            // Each is a question of its own: no node here has more.
             for (const QJsonValue &v : unis)
-                ids << v.toObject().value(QStringLiteral("id")).toInt();
+                if (ids.size() < 512)
+                    ids << v.toObject().value(QStringLiteral("id")).toInt();
             if (ids.isEmpty())
             {
                 finish(ip, true);

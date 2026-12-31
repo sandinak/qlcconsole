@@ -33,6 +33,7 @@ private slots:
     void aFewLostFramesAreNot();
     /** Writes going through again for a while clear it, once. */
     void itClearsOnceWritesHaveGoneThroughAWhile();
+    void aLongReplyIsReadWhole();
 
     /** Review 10 (R9-1 on real widgets): OutputPatch::closeLine() hands the
      *  widget the closing frame (Show-only channels at safe) and closes the
@@ -64,6 +65,16 @@ private slots:
     /** What the wire carries: message header, port, data, end byte. */
     void eachProPortSendsItsOwnMessage();
     void twoProsKeepTheirInputApart();
+
+    /** DMX received on one port of a widget is input, and never goes out on
+     *  another port of it, whatever the console sends there. */
+    void whatAPortReceivesIsNeverSentOnAnother();
+    /** RDM and other start codes on the line are not channel levels. */
+    void onlyChannelLevelsAreInput();
+    /** Bytes that start no message are dropped, not kept for ever. */
+    void bytesThatAreNoMessageAreNotKept();
+    /** MIDI in on a Pro Mk2: running status, clock bytes, any cut. */
+    void midiIsHeardHoweverItIsCut();
 };
 
 #endif

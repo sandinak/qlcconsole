@@ -133,6 +133,9 @@ private slots:
     /** A one-shot script told to loop (or repeat) starts each run afresh;
      *  left as it is, it runs once. */
     void aOneShotScriptCanLoop();
+    /** Answers as numbers that say they are longer than they are, or start
+     *  past their end, are not read. */
+    void anAnswerLongerThanItIsIsNotRead();
     void anotherEffectPickedPlaysAtOnceDespiteARelease();
 
     /** Effect fades (0.4): the depth ramps 0 -> 1 over the fade in and

@@ -28,6 +28,7 @@
 #define OS2L_DEFAULT_PORT 9996
 
 class QTcpServer;
+class QTcpSocket;
 
 class OS2LPlugin final : public QLCIOPlugin
 {
@@ -86,6 +87,20 @@ protected slots:
     void slotProcessTCPPackets();
 
 protected:
+    /** The longest message read, in bytes: a connection that sends more
+     *  without ending one is closed */
+    static const int kLongestMessage = 64 * 1024;
+    /** The names kept with their channel, and the longest of them */
+    static const int kMostNames = 4096;
+    static const int kLongestName = 256;
+    static const int kMostConnections = 8;
+
+    /** Every whole message @a socket has sent; false when it's gone */
+    bool readMessages(QTcpSocket *socket);
+    void handleMessage(const QByteArray &message);
+    /** Hang up on @a socket and forget it */
+    void drop(QTcpSocket *socket);
+
     /** Universe selected for this plugin */
     quint32 m_inputUniverse;
 
@@ -102,7 +117,10 @@ protected:
       */
     QHash<QString, quint16> m_hashMap;
 
-    QByteArray m_packetLeftOver;
+    /** The open connections, the one heard from last at the end */
+    QList<QTcpSocket *> m_heard;
+    /** The start of a message each one hasn't finished */
+    QHash<QTcpSocket *, QByteArray> m_leftOver;
 
     /*********************************************************************
      * Configuration

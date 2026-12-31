@@ -19,6 +19,7 @@
 
 #include <QSettings>
 #include <algorithm>
+#include <utility>
 #include <QNetworkDatagram>
 #include <QMutexLocker>
 #include <QDebug>
@@ -1046,6 +1047,26 @@ void ArtNetPlugin::handlePacket(QByteArray const& datagram,
                 io.controller->handlePacket(datagram, senderAddress);
                 return;
             }
+        }
+    }
+
+    /* It came in on another of this computer's networks: a sender from the
+       show's network is not there, whatever address it gives. (One on both,
+       or arriving on this computer itself, goes on.) */
+    if (interfaceIndex != 0)
+    {
+        bool elsewhere = false, there = false;
+        for (const ArtNetIO &io : std::as_const(m_IOmapping))
+        {
+            if (uint(io.iface.index()) != interfaceIndex || io.iface.flags().testFlag(QNetworkInterface::IsLoopBack))
+                continue;
+            elsewhere = true;
+            there = there || senderAddress.isInSubnet(io.address.ip(), io.address.prefixLength());
+        }
+        if (elsewhere && !there)
+        {
+            qDebug() << "[ArtNet] Packet from" << senderAddress.toString() << "on another network's interface -- ignored";
+            return;
         }
     }
 

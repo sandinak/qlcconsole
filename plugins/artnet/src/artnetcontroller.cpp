@@ -25,6 +25,8 @@
 #include <QDateTime>
 #include <QStringList>
 #include <QDebug>
+#include <iterator>
+#include <utility>
 
 #define POLL_INTERVAL_MS   3000
 #define SEND_INTERVAL_MS   2000
@@ -548,6 +550,32 @@ quint32 ArtNetController::universeForPort(const QHostAddress &node, quint32 port
     return broadcastMatch != UINT_MAX ? broadcastMatch : portAddress;
 }
 
+void ArtNetController::makeRoomFor(const QHostAddress &sender)
+{
+    if (m_rdmFlags.contains(sender) || m_rdmFlags.size() < kMostNodes)
+        return;
+    QSet<QHostAddress> sentTo;
+    for (const UniverseInfo &info : std::as_const(m_universeMap))
+        if (info.type & Output)
+            sentTo << info.outputAddress;
+    // The one heard from longest ago; one a universe is sent to goes last.
+    QHostAddress oldest;
+    qint64 oldestMs = 0;
+    for (auto it = m_rdmFlags.constBegin(); it != m_rdmFlags.constEnd(); ++it)
+    {
+        const qint64 ms = m_nodeWatch.lastReplyMs(it.key()) + (sentTo.contains(it.key()) ? (Q_INT64_C(1) << 40) : 0);
+        if (oldest.isNull() || ms < oldestMs)
+        {
+            oldest = it.key();
+            oldestMs = ms;
+        }
+    }
+    m_rdmFlags.remove(oldest);
+    m_portsHeard.remove(oldest);
+    m_nodesList.remove(oldest);
+    m_nodeWatch.forget(oldest);
+}
+
 bool ArtNetController::handleArtNetPollReply(QByteArray const& datagram, QHostAddress const& senderAddress)
 {
     ArtNetNodeInfo newNode;
@@ -561,6 +589,7 @@ bool ArtNetController::handleArtNetPollReply(QByteArray const& datagram, QHostAd
     qDebug() << "[ArtNet] ArtPollReply received";
 #endif
 
+    makeRoomFor(senderAddress);
     /* Always refresh. This used to insert only on first sight, so a node that
        was renamed, re-addressed or changed status kept showing whatever it
        happened to be saying the first time we heard it -- despite announcing
@@ -580,7 +609,7 @@ bool ArtNetController::handleArtNetPollReply(QByteArray const& datagram, QHostAd
         if ((newNode.portTypes[p] & 0x80) == 0)
             continue;
         const int pa = (newNode.netSwitch << 8) | (newNode.subSwitch << 4) | newNode.swOut[p];
-        if (!seen.contains(pa))
+        if (!seen.contains(pa) && seen.size() < kMostPorts)
         {
             seen.insert(pa);
             portsChanged = true;
@@ -607,6 +636,15 @@ bool ArtNetController::handleArtNetPoll(QByteArray const& datagram, QHostAddress
 #if _DEBUG_RECEIVED_PACKETS
     qDebug() << "[ArtNet] ArtPoll received";
 #endif
+    ++m_packetReceived;
+    /* One round of answers to each asker a second (they ask every few), and
+       to so many of them: a small question, a long answer. */
+    const qint64 now = nowMs();
+    for (auto it = m_pollsAnswered.begin(); it != m_pollsAnswered.end();)
+        it = now - it.value() >= 1000 ? m_pollsAnswered.erase(it) : std::next(it);
+    if (m_pollsAnswered.contains(senderAddress) || m_pollsAnswered.size() >= kMostAskers)
+        return true;
+    m_pollsAnswered.insert(senderAddress, now);
     QByteArray pollReplyPacket;
     for (QMap<quint32, UniverseInfo>::iterator it = m_universeMap.begin(); it != m_universeMap.end(); ++it)
     {
@@ -618,7 +656,6 @@ bool ArtNetController::handleArtNetPoll(QByteArray const& datagram, QHostAddress
         if (writeDatagram(QNetworkDatagram(pollReplyPacket, senderAddress, ARTNET_PORT)) > 0)
             ++m_packetSent;
     }
-    ++m_packetReceived;
     return true;
 }
 
@@ -677,8 +714,12 @@ bool ArtNetController::handleArtNetTodData(const QByteArray &datagram, const QHo
     ArtNetPacketizer::TodBlock block;
     if (m_packetizer->processTODblock(datagram, block) == false)
         return false;
+    // One port's line holds 512 channels: no table is longer than this.
+    if (block.uidTotal > kMostUids)
+        return true;
 
     /* A table of devices: the node speaks RDM, whatever its Status1. */
+    makeRoomFor(senderAddress);
     m_rdmFlags[senderAddress].todHeard();
     if (m_nodesList.contains(senderAddress))
         m_nodesList[senderAddress].rdmCapable = true;
@@ -696,8 +737,15 @@ bool ArtNetController::handleArtNetTodData(const QByteArray &datagram, const QHo
         /* Bounded: a stream of half tables (lost blocks, a fuzzer) never
            grows this past a few dozen pending ones. */
         if (m_todAssembly.contains(key) == false && m_todAssembly.size() >= 64)
-            m_todAssembly.clear();
+        {
+            auto oldest = m_todAssembly.begin();
+            for (auto it = m_todAssembly.begin(); it != m_todAssembly.end(); ++it)
+                if (it->serial < oldest->serial)
+                    oldest = it;
+            m_todAssembly.erase(oldest);
+        }
         TodAssembly &a = m_todAssembly[key];
+        a.serial = ++m_todSerial;
         if (block.blockCount == 0)
         {
             a.uids.clear();

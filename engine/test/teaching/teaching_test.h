@@ -44,6 +44,8 @@ private slots:
     void unknownAttributesAreKept();
     /** A new show is off again; loading does not modify the show */
     void clearContentsResets();
+    /** The handout opened is a web page, whatever the show says. */
+    void aHandoutIsAWebPage();
     /** A whole show file carries it, and a file without it loads as off */
     void aShowFileCarriesIt();
     /** The copy's own settings are written; the open show is untouched */

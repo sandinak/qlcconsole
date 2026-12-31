@@ -400,4 +400,34 @@ void Script_Test::programsRunOnlyWhenAllowed()
     Script::setProgramsAllowed(false);
 }
 
+void Script_Test::scriptsThatStartEachOtherTakeTurns()
+{
+    Script *a = new Script(m_doc);
+    Script *b = new Script(m_doc);
+    m_doc->addFunction(a);
+    m_doc->addFunction(b);
+    a->setData(QString("stoponexit:false\nstartfunction:%1\n").arg(b->id()));
+    b->setData(QString("stoponexit:false\nstartfunction:%1\n").arg(a->id()));
+    QSignalSpy started(m_doc->masterTimer(), SIGNAL(functionStarted(quint32)));
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    // Each tick ends, whatever they start: a few starts each, no more.
+    for (int i = 0; i < 10; ++i)
+    {
+        started.clear();
+        tick(m_doc, 1);
+        QVERIFY2(started.count() <= 20, qPrintable(QString("tick %1: %2 starts").arg(i).arg(started.count())));
+    }
+    QVERIFY(started.count() > 0);   // still at it
+
+    // Stop all functions, as the timer's thread runs them
+    m_doc->masterTimer()->start();
+    QTest::qWait(60);
+    m_doc->masterTimer()->stopAllFunctions();
+    QCOMPARE(m_doc->masterTimer()->runningFunctions(), 0);
+    started.clear();
+    QTest::qWait(60);
+    QCOMPARE(started.count(), 0);
+    m_doc->masterTimer()->stop();
+}
+
 QTEST_MAIN(Script_Test)
