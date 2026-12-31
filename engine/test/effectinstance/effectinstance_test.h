@@ -299,6 +299,10 @@ private slots:
     void strobeStopsWhenTheEffectGoes();
     void strobeRangeReadsTheDefinition();
     void aTailHoldsEachPixelsOwnColourOnce();
+    /** A look's script, and the helpers it needs, are read only from a file
+     *  of a script's size; anything else is refused with the reason. */
+    void onlyAScriptFileIsReadAsOne_data();
+    void onlyAScriptFileIsReadAsOne();
 
 private:
     Doc          *m_doc = nullptr;
