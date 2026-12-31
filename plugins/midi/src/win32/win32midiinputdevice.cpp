@@ -83,6 +83,8 @@ Win32MidiInputDevice::Win32MidiInputDevice(const QVariant& uid, const QString& n
 Win32MidiInputDevice::~Win32MidiInputDevice()
 {
     qDebug() << Q_FUNC_INFO;
+    // Its messages come to this object (MidiInProc) for as long as it is open.
+    close();
 }
 
 bool Win32MidiInputDevice::open()
