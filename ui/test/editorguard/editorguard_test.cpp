@@ -20,6 +20,8 @@
 #include <QtTest>
 #include <QPointer>
 #include <QPushButton>
+#include <QTimer>
+#include <QMessageBox>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define protected public
@@ -50,6 +52,9 @@
 #include "audio.h"
 #include "show.h"
 #include "efx.h"
+#include "paletteops.h"
+#include "usedby.h"
+#include "qlcpalette.h"
 #include "doc.h"
 #undef private
 #undef protected
@@ -283,6 +288,91 @@ void EditorGuard_Test::theFunctionsWindowClosesTheEditor()
 
     m_doc->setMode(Doc::Operate);
     m_doc->setMode(Doc::Design);
+}
+
+/* Delete in the Functions list, with the question answered Yes: a folder of
+   palettes (each palette that went rebuilt the list under the loop, and the
+   app crashed), a folder with folders in it, and a pick of both kinds. */
+void EditorGuard_Test::deleteTakesWhatItNames()
+{
+    auto scene = [this](const QString &name, const QString &path) {
+        Function *f = make(Function::SceneType);
+        f->setName(name);
+        f->setPath(path);
+        return f->id();
+    };
+    const quint32 dawn = scene("Dawn", ""), noon = scene("Noon", "Act 1"), dusk = scene("Dusk", "Act 1/Late");
+    const quint32 night = scene("Night", "Act 2");
+    auto palette = [this](const QString &name, const QString &folder) {
+        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer, m_doc);
+        p->setName(name);
+        m_doc->addPalette(p);
+        if (!folder.isEmpty())
+            m_doc->paletteOps()->move({ p->id() }, folder);
+        return p->id();
+    };
+    const quint32 full = palette("Full", ""), low = palette("Low", "Dim"), out = palette("Out", "Dim/Off");
+    m_doc->paletteOps()->clearUndo();
+
+    // A cue uses one of them.
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Play"), "Act One");
+    const quint32 cue = st->addCue(list, -1, "Opening");
+    ShowTree::Target t;
+    t.fixtures << m_doc->fixtures().first()->id();
+    st->setLayerLook(cue, st->addLayer(cue, t), st->lookForPalette(low));
+    QVERIFY(!UsedBy::paletteLines(m_doc, low).isEmpty());
+
+    FunctionManager fm(nullptr, m_doc);
+    fm.resize(1000, 700);
+    fm.show();
+    fm.m_tree->updateTree();
+    QString asked;
+    auto remove = [&](const QStringList &rows) {
+        asked.clear();
+        fm.m_tree->clearSelection();
+        for (QTreeWidgetItemIterator it(fm.m_tree); *it != nullptr; ++it)
+            if (rows.contains((*it)->text(0)))
+                (*it)->setSelected(true);
+        QTimer::singleShot(0, this, [&asked]() {
+            QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (box == nullptr)
+                return;
+            asked = box->text();
+            box->button(QMessageBox::Yes)->click();
+        });
+        fm.slotDelete();
+    };
+
+    remove({ "Dim" });
+    QVERIFY(m_doc->palette(low) == nullptr);
+    QVERIFY(m_doc->palette(out) == nullptr);
+    QVERIFY(m_doc->palette(full) != nullptr);
+    // Asked and done as in Build and the Library: the cue is named, no look is
+    // left that points at nothing, and one Undo there brings it all back.
+    QVERIFY2(asked.contains("Opening"), qPrintable(asked));
+    QVERIFY2(asked.contains("Out"), qPrintable(asked));
+    QVERIFY(st->undoShared());
+    QVERIFY(m_doc->palette(low) != nullptr);
+    QVERIFY(m_doc->palette(out) != nullptr);
+    QVERIFY(!UsedBy::paletteLines(m_doc, low).isEmpty());
+
+    // A folder and a scene beside it: both, and the folder's folder with it.
+    fm.m_tree->updateTree();
+    remove({ "Act 1", "Dawn" });
+    for (const char *name : { "Dawn", "Act 1", "Noon", "Dusk" })
+        QVERIFY2(asked.contains(name), qPrintable(asked));
+    QVERIFY(!asked.contains("Night"));
+    QVERIFY(m_doc->function(dawn) == nullptr);
+    QVERIFY(m_doc->function(noon) == nullptr);
+    QVERIFY(m_doc->function(dusk) == nullptr);
+    QVERIFY(m_doc->function(night) != nullptr);
+
+    // The last function, its folder and its type's heading picked together.
+    remove({ "Night", "Act 2", "Scene", "Full" });
+    QVERIFY(m_doc->function(night) == nullptr);
+    QVERIFY(m_doc->palette(full) == nullptr);
+    QVERIFY(m_doc->palette(low) != nullptr);
 }
 
 /* A sequence's editor is two: its steps and its bound scene's channels.
