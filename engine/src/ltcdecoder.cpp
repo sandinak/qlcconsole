@@ -58,6 +58,8 @@ void LtcDecoder::reset()
     m_lastFrameEnd = 0;
     m_haveLastFrame = false;
     m_fps = 0;
+    m_haveBelieved = false;
+    m_haveRead = false;
 }
 
 void LtcDecoder::process(const int16_t *samples, int count, int stride)
@@ -202,17 +204,47 @@ void LtcDecoder::sync(uint64_t at)
         fps = m_fps;           // one missed frame: the rate we had
     else
         m_fps = fps;
-    if (fps == 0)
-        return;                // the first frame: rate not known yet
-    if (f.dropFrame)
-        fps = 30;
-    f.fps = fps;
+    f.fps = f.dropFrame ? 30 : fps;    // 0: the first frame, rate not known yet
 
-    if (f.hours > 23 || f.minutes > 59 || f.seconds > 59 || f.frames >= fps)
+    if (f.hours > 23 || f.minutes > 59 || f.seconds > 59 || f.frames >= (f.fps > 0 ? f.fps : 30))
         return;
+
+    // One that goes on from neither may be a frame that got hurt: the next one says.
+    const bool sure = (m_haveBelieved && follows(m_believed, f)) || (m_haveRead && follows(m_read, f));
+    m_read = f;
+    m_haveRead = true;
+    if (!sure || fps == 0)
+        return;
+    m_believed = f;
+    m_haveBelieved = true;
 
     if (m_callback != nullptr)
         m_callback(m_context, f);
+}
+
+int64_t LtcDecoder::frameNumber(const Frame &frame)
+{
+    const int fps = frame.fps > 0 ? frame.fps : 30;
+    int64_t n = fps * (3600LL * frame.hours + 60LL * frame.minutes + frame.seconds) + frame.frames;
+    if (frame.dropFrame)
+    {
+        const int totalMinutes = 60 * frame.hours + frame.minutes;
+        n -= 2LL * (totalMinutes - totalMinutes / 10);
+    }
+    return n;
+}
+
+bool LtcDecoder::follows(const Frame &from, const Frame &f) const
+{
+    if (from.dropFrame != f.dropFrame || f.fps == 0)
+        return false;
+    Frame before = from;
+    before.fps = f.fps;        // the very first one was read before the rate was known
+    const int64_t went = frameNumber(f) - frameNumber(before);
+    const int64_t due = int64_t(double(f.endSample - from.endSample) / (double(m_period) * 80.0) + 0.5);
+    // A frame either way, and room for a drifting deck over a long gap.
+    const int64_t room = 1 + (due / 25 < 2 ? due / 25 : 2);
+    return went >= due - room && went <= due + room;
 }
 
 uint32_t LtcDecoder::toMilliseconds(const Frame &frame, bool plusOneFrame)

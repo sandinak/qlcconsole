@@ -39,6 +39,12 @@
  * is the 80 bits that end in the sync word 0011 1111 1111 1101. The frame
  * rate is measured from the samples between two frames, so the first frame
  * after a start or a dropout is held back until the second arrives.
+ *
+ * LTC carries no check of its own: a click, a splice or a dropped buffer can
+ * spell a whole frame that names any time of day. So a frame that doesn't
+ * follow on from the code read so far waits for the next one, and is only
+ * believed when that one goes on from it (a locate is one frame late, a
+ * frame that got hurt is never heard).
  */
 class QLC_ENGINE_EXPORT LtcDecoder
 {
@@ -77,6 +83,9 @@ private:
     void bit(int value, uint64_t at);
     void sync(uint64_t at);
     int field(int start, int bits) const;
+    static int64_t frameNumber(const Frame &frame);
+    /** @a f, read now, is where the code that was at @a from has got to. */
+    bool follows(const Frame &from, const Frame &f) const;
 
     int m_rate;
     FrameCallback m_callback;
@@ -105,6 +114,10 @@ private:
     uint64_t m_lastFrameEnd;
     bool m_haveLastFrame;
     int m_fps;
+
+    // The code so far: the last frame handed on, and the last one read
+    Frame m_believed, m_read;
+    bool m_haveBelieved, m_haveRead;
 };
 
 /** @} */
