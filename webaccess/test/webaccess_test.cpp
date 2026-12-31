@@ -2192,6 +2192,11 @@ void WebAccess_Test::aPageFromTheCrewNetworkGetsThePhonePagesOnly()
     QVERIFY(WebAccess::phonePageCommand(QStringLiteral("QLC+CREW|ack|12")));
     // Never the Run page's PIN: its tries and lockout are the operator's.
     QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+RUN|pin|4321")));
+    // What the log may show of a command: never the secret in it.
+    for (const char *secret : { "QLC+RUN|pin|4321", "QLC+RUN|at|120|pin|4321", "QLC+SPOT|pin|4321",
+                                "QLC+SPOT|pair|a|1|4321", "QLC+AUTH|ADD_USER|me|4321|3" })
+        QVERIFY2(!WebAccess::loggable(QString::fromLatin1(secret)).contains(QStringLiteral("4321")), secret);
+    QCOMPARE(WebAccess::loggable(QStringLiteral("QLC+RUN|at|120|go")), QStringLiteral("QLC+RUN|at|120|go"));
     QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+RUN|go")));
     QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+CMD|opMode")));
     QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+FOCUS|hello")));
@@ -3801,6 +3806,16 @@ void WebAccess_Test::aLateGoFromThePageIsNotPlayed()
         ws->sendTextMessage(QStringLiteral("QLC+RUN|at|%1|back").arg(QLatin1String(bad)));
         QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|back|late")));
     }
+    // One inside another is no press at all, however many: nothing said, nothing played.
+    {
+        const QString again = stamp();
+        heard.clear();
+        ws->sendTextMessage(QStringLiteral("QLC+RUN|") + QStringLiteral("at|%1|").arg(again).repeated(5000)
+                            + QStringLiteral("back"));
+        ws->sendTextMessage(QStringLiteral("QLC+RUN|beat"));
+        QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|beat|")));
+        QVERIFY(!heardAn(heard, QStringLiteral("RUN|ack|")));
+    }
     QCOMPARE(played.size(), 1);
     // Companion and a wired remote send no stamp: as ever.
     ws->sendTextMessage(QStringLiteral("QLC+RUN|back"));
@@ -5037,8 +5052,17 @@ void WebAccess_Test::theCrewPinLetsASpottersPhoneInAndNoFurther()
     {
         WebAccess *srv = m_web;
         const QHostAddress phone(QStringLiteral("10.250.0.9"));
-        QCOMPARE(srv->checkCrewPin(phone, QStringLiteral("card"), QStringLiteral("9753"), true), QStringLiteral("ok"));
-        QCOMPARE(srv->checkCrewPin(phone, QStringLiteral("card"), QStringLiteral("9753"), false), QStringLiteral("bad"));
+        bool crewPin = false;
+        QCOMPARE(srv->checkCrewPin(phone, QStringLiteral("card"), QStringLiteral("9753"), &crewPin), QStringLiteral("ok"));
+        QVERIFY(crewPin);
+        QCOMPARE(srv->checkCrewPin(phone, QStringLiteral("card"), QStringLiteral("9753")), QStringLiteral("bad"));
+        // While its tries are locked out the crew PIN is not looked at either: right or wrong, the same answer.
+        const QHostAddress other(QStringLiteral("10.250.0.10"));
+        for (int i = 0; i < 6; ++i)
+            srv->checkCrewPin(other, QString(), QStringLiteral("0000"), &crewPin);
+        crewPin = false;
+        QCOMPARE(srv->checkCrewPin(other, QString(), QStringLiteral("9753"), &crewPin), QStringLiteral("locked"));
+        QVERIFY(!crewPin);
     }
     // With the phones off a name picks a spotter: the crew PIN is then no spotter's.
     plan = k->spotterPlan();

@@ -88,6 +88,9 @@ public:
      *  spotter's PIN included (QLC+SPOT|pin) -- never QLC+RUN| */
     static bool phonePageCommand(const QString &data);
 
+    /** A page's command as the log may show it: no PIN, token or password */
+    static QString loggable(const QString &data);
+
     /** A spotter's PIN (the show's) from the crew network: "ok", "bad" or
      *  "locked", by its own count (CrewPinGate), never the Run page's
      *  (WebAccessRun::checkPin()): the console's PIN stays usable on the
@@ -95,7 +98,7 @@ public:
      *  (WebAccessSpotter::pairingKey()), what makes it known. With no show
      *  PIN set: "ok", counted nowhere, nobody made known. @p crewPin: it is
      *  the crew PIN (WebAccessSpotter::crewPinOpens()), right as well. */
-    QString checkCrewPin(const QHostAddress &peer, const QString &pairing, const QString &pin, bool crewPin = false);
+    QString checkCrewPin(const QHostAddress &peer, const QString &pairing, const QString &pin, bool *crewPin = nullptr);
 
 protected:
     void forgetConnection(QHttpConnection *conn) override;
