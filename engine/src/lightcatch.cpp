@@ -424,10 +424,10 @@ const QVector<LightCatch::Caught> &LightCatch::point(StageBeams &stage, const QV
         // Nowhere near it: passed over whole.
         const bool floor = l.stands && !l.glows;
         const QVector3D dir = l.glows ? kHouse : l.dir;
-        const float far = l.glows ? StageBeams::reach() : l.thrown + wide;
+        const float reach = l.glows ? StageBeams::reach() : l.thrown + wide;
         const QVector3D from = at - l.centre;
         const bool nearUnder = floor && std::hypot(from.x(), from.y()) < l.round + wide + kFloorPool;
-        const float along = qBound(0.0f, QVector3D::dotProduct(from, dir), far);
+        const float along = qBound(0.0f, QVector3D::dotProduct(from, dir), reach);
         const bool nearLight = (l.throws || l.glows)
                                && (from - dir * along).length() < l.round + wide + kMostPool;
         if (!nearUnder && !nearLight)
@@ -446,7 +446,7 @@ const QVector<LightCatch::Caught> &LightCatch::point(StageBeams &stage, const QV
             if (nearLight && best < 1.0f)
             {
                 const QVector3D to = at - p.head;
-                const float s = qBound(0.0f, QVector3D::dotProduct(to, dir), far);
+                const float s = qBound(0.0f, QVector3D::dotProduct(to, dir), reach);
                 best = qMax(best, shareAt((to - dir * s).lengthSquared(), wide, poolAt(s, l.tanHalf)));
             }
             if (best <= 0.0f)

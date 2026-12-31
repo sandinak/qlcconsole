@@ -281,10 +281,10 @@ void Throw_Test::theSlowestLightSetsHowFastItCanGo()
     QVERIFY2(both >= Flight::leastS() && both < 2.0, qPrintable(QString::number(both)));
     QVERIFY(Flight::slowestS(m_doc, { mirror->id() }, e, s) <= both);
     // Right under the light it has to turn much faster than far from it.
-    Flight::Ends far = e;
-    far.from.setY(-12);
-    far.to.setY(-12);
-    QVERIFY(Flight::slowestS(m_doc, { head->id() }, far, s) <= both);
+    Flight::Ends downstage = e;
+    downstage.from.setY(-12);
+    downstage.to.setY(-12);
+    QVERIFY(Flight::slowestS(m_doc, { head->id() }, downstage, s) <= both);
     QCOMPARE(Flight::slowestS(m_doc, {}, e, s), 0.0);
     // Over the roof, where a hung light can't point however slow it goes: that is said, not a long time.
     Flight::Ends roof;
@@ -310,12 +310,12 @@ void Throw_Test::aParAnswersInItsLightAndNotBesideIt()
         QVERIFY2(levelOf(c.point(stage, QVector3D(0, 0, z), 0.6f)) > 0.99f, qPrintable(QString("%1 m up").arg(z)));
     QCOMPARE(c.point(stage, QVector3D(0, 0, 3), 0.6f).first().r, 1.0f);      // it has a place on the plot
     // Beside it: less, then nothing; over the light, nothing.
-    const float near = levelOf(c.point(stage, QVector3D(0.8f, 0, 1.5f), 0.6f));
-    QVERIFY2(near > 0.05f && near < 0.99f, qPrintable(QString::number(near)));
+    const float part = levelOf(c.point(stage, QVector3D(0.8f, 0, 1.5f), 0.6f));
+    QVERIFY2(part > 0.05f && part < 0.99f, qPrintable(QString::number(part)));
     QCOMPARE(levelOf(c.point(stage, QVector3D(3, 0, 1.5f), 0.6f)), 0.0f);
     QCOMPARE(levelOf(c.point(stage, QVector3D(0, 0, 8), 0.6f)), 0.0f);
     // A bigger ball reaches further.
-    QVERIFY(levelOf(c.point(stage, QVector3D(0.8f, 0, 1.5f), 1.0f)) > near);
+    QVERIFY(levelOf(c.point(stage, QVector3D(0.8f, 0, 1.5f), 1.0f)) > part);
 }
 
 void Throw_Test::theStepsAnswerUnderItHoweverHighItIs()

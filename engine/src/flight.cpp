@@ -207,9 +207,9 @@ double Flight::slowestS(Doc *doc, const QList<quint32> &movers, const Ends &ends
             f.pan << double(to.panDeg);
             f.tilt << double(to.tiltDeg);
             const QVector3D from = at - frame.position;
-            const double far = qMax(0.5, double(from.length()));
-            f.across << qMin(1.0, std::hypot(double(from.x()), double(from.y())) / far);
-            f.off << qRadiansToDegrees(half + std::atan(double(s.sizeM) / far));
+            const double away = qMax(0.5, double(from.length()));
+            f.across << qMin(1.0, std::hypot(double(from.x()), double(from.y())) / away);
+            f.off << qRadiansToDegrees(half + std::atan(double(s.sizeM) / away));
             f.reaches = f.reaches && double(-to.marginDeg) <= f.off.last();
         }
         if (f.speed <= 0.0)
