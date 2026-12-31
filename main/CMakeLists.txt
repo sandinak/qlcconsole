@@ -40,8 +40,20 @@ if(APPLE)
     # the deployed .app bundle. Without this, audio input silently gets no signal
     # on a dev binary. (The bundle uses its own Contents/Info.plist; the embedded
     # copy is harmless there.)
+    # The copy is filled in as the bundle's is (platforms/macos/CMakeLists.txt):
+    # a crash report reads the version from it, and the raw file made ender's
+    # reports say __QLC_VERSION__ and __QLC_BUILD__ (2026-12-30).
+    set(_qlc_plist_src "${CMAKE_SOURCE_DIR}/platforms/macos/Info.plist")
+    set(_qlc_plist "${CMAKE_CURRENT_BINARY_DIR}/Info.embedded.plist")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_qlc_plist_src}")
+    file(READ "${_qlc_plist_src}" _qlc_plist_text)
+    string(REPLACE "__QLC_VERSION__" "${QLCCONSOLE_VERSION}" _qlc_plist_text "${_qlc_plist_text}")
+    string(REPLACE "__QLC_BUILD__" "${QLCCONSOLE_REV}" _qlc_plist_text "${_qlc_plist_text}")
+    # Rewritten only when it changes; a change relinks the program.
+    file(GENERATE OUTPUT "${_qlc_plist}" CONTENT "${_qlc_plist_text}")
     target_link_options(${module_name} PRIVATE
-        "LINKER:-sectcreate,__TEXT,__info_plist,${CMAKE_SOURCE_DIR}/platforms/macos/Info.plist")
+        "LINKER:-sectcreate,__TEXT,__info_plist,${_qlc_plist}")
+    set_property(TARGET ${module_name} APPEND PROPERTY LINK_DEPENDS "${_qlc_plist}")
 endif()
 
 if(WIN32)
