@@ -18,6 +18,7 @@
 #include <QXmlStreamReader>
 #include <QHostAddress>
 #include <QTreeWidget>
+#include <QTextLayout>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest>
@@ -595,26 +596,35 @@ void OutputCauses_Test::theAdviceWrapsToTheWindow()
     QVERIFY(load(m_doc, { Out(), Out() }));
     OutputCauses::update(m_doc);
     ShowStatusDialog dlg;
-    dlg.resize(420, 400);
+    dlg.resize(dlg.minimumSizeHint().width(), 400);
     dlg.show();
     QTreeWidget *tree = dlg.tree();
     QTreeWidgetItem *advice = tree->topLevelItem(0)->child(0);
     QCOMPARE(advice->text(0), problems().first().detail);
-    const int line = tree->visualItemRect(tree->topLevelItem(0)->child(1)).height();
-    // As tall as all of it wrapped to the row, in the font it is shown in.
-    auto wrapped = [tree, advice]() {
-        const QRect row = tree->visualItemRect(advice);
-        const QRect all = QFontMetrics(advice->font(0)).boundingRect(QRect(0, 0, row.width(), 10000),
-                                                                     Qt::TextWordWrap, advice->text(0));
-        return row.height() >= all.height();
+    auto height = [tree, advice]() { return tree->visualItemRect(advice).height(); };
+    // The lines all of it takes at the row's width, in the row's own font:
+    // every system has another one, so no width or height is a fixed number.
+    auto lines = [tree, advice]() {
+        const int margin = tree->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, tree) + 1;
+        QTextLayout text(advice->text(0), advice->font(0));
+        text.beginLayout();
+        for (QTextLine line = text.createLine(); line.isValid(); line = text.createLine())
+            line.setLineWidth(tree->visualItemRect(advice).width() - 2 * margin);
+        text.endLayout();
+        return text.lineCount();
     };
-    QTRY_VERIFY(tree->visualItemRect(advice).height() >= 2 * line - 6);
-    QVERIFY(wrapped());
+    const int one = QFontMetrics(advice->font(0)).height();
+    QTRY_VERIFY(lines() > 1 && height() >= lines() * one);
+    const int narrow = height();
+    const int half = tree->width() / 2;
     dlg.resize(1900, 400);
-    QTRY_COMPARE(tree->visualItemRect(advice).height(), line);
-    dlg.resize(300, 400);
-    QTRY_VERIFY(tree->visualItemRect(advice).height() >= 3 * line - 12);
-    QVERIFY(wrapped());
+    QTRY_VERIFY(lines() == 1 && height() < 2 * one);
+    // Narrower than the window goes: its hint and its buttons hold it, at
+    // another width in each font. The list itself can.
+    tree->setFixedWidth(half);
+    QTRY_VERIFY2(height() > narrow && height() >= lines() * one,
+                 qPrintable(QStringLiteral("%1 high for %2 lines of %3; it was %4 in the narrowest window")
+                                .arg(height()).arg(lines()).arg(one).arg(narrow)));
 }
 
 /* QLC_SHOT_DIR (the gate's --shots): Show readiness and Before the House
