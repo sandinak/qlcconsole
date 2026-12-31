@@ -21,6 +21,8 @@ A fix release: update before your next show.
   after a click in one of its lists.
 - **New Collection, New EFX and the rest no longer crash** in the Functions
   tab when the heading of another kind of function is selected.
+- **A show sent from the web page shuts what is open first,** such as Fixture
+  Properties; it no longer changes the show underneath and crashes.
 - **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
   the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
   Solo and the previews never move a curtain, kabuki or relay. The Run tab

@@ -13844,6 +13844,7 @@ int Monitor::execFixtureEditor(QDialog &dlg, const QList<quint32> &fids, quint32
         dlg.resize(want.expandedTo(dlg.minimumSizeHint()));
     }
     dlg.setModal(false);
+    dlg.setProperty("ownLoop", true);   // App::openOnTop()
     QEventLoop loop;
     connect(&dlg, &QDialog::finished, &loop, &QEventLoop::quit);
     connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);

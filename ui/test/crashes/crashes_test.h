@@ -34,6 +34,10 @@ private slots:
     void init();
     void cleanup();
 
+    /** A show sent from the web page with something open over this one:
+     *  what is open is shut first, then the show is opened. */
+    void aShowFromTheWebUnderAnOpenWindow_data();
+    void aShowFromTheWebUnderAnOpenWindow();
     /** Functions tab: a heading or a folder of another kind selected, then
      *  each of the New buttons. */
     void aNewFunctionWithAnotherKindsHeadingSelected_data();

@@ -21,8 +21,14 @@
    the few steps a person takes to get there. On the old code the test
    program itself crashes. */
 
+#include <QAction>
 #include <QApplication>
+#include <QDialog>
+#include <QDoubleSpinBox>
+#include <QMenu>
+#include <QMessageBox>
 #include <QSettings>
+#include <QTimer>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -31,6 +37,7 @@
 #include "app.h"
 #include "functionmanager.h"
 #include "functionstreewidget.h"
+#include "monitor.h"
 #undef protected
 #undef private
 
@@ -38,7 +45,22 @@
 #include "chaser.h"
 #include "collection.h"
 #include "doc.h"
+#include "fixture.h"
 #include "scene.h"
+
+namespace
+{
+/** A whole show with one light, as the web page sends it */
+QString anotherShow()
+{
+    return QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE Workspace>\n"
+                          "<Workspace xmlns=\"http://www.qlcplus.org/Workspace\" CurrentWindow=\"FixtureManager\">\n"
+                          "<Creator><Name>Q Light Controller Plus</Name><Version>4.14.4</Version></Creator>\n"
+                          "<Engine><Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>Generic</Mode>"
+                          "<ID>7</ID><Name>From the web</Name><Universe>0</Universe><Address>40</Address>"
+                          "<Channels>1</Channels></Fixture></Engine>\n</Workspace>\n");
+}
+}
 
 void Crashes_Test::initTestCase()
 {
@@ -63,6 +85,92 @@ void Crashes_Test::cleanup()
 {
     delete m_app;
     m_app = nullptr;
+}
+
+void Crashes_Test::aShowFromTheWebUnderAnOpenWindow_data()
+{
+    QTest::addColumn<QString>("open");
+    QTest::newRow("Fixture Properties") << "properties";
+    QTest::newRow("Fixture Properties of two") << "two";
+    QTest::newRow("a menu") << "menu";
+    QTest::newRow("a question") << "question";
+    QTest::newRow("a question from Fixture Properties") << "both";
+    QTest::newRow("nothing") << "";
+}
+
+void Crashes_Test::aShowFromTheWebUnderAnOpenWindow()
+{
+    QFETCH(QString, open);
+    Doc *doc = m_app->doc();
+    QList<quint32> lights;
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *f = new Fixture(doc);
+        f->setName(QStringLiteral("Light %1").arg(i));
+        f->setAddress(quint32(i * 4));
+        f->setChannels(4);
+        QVERIFY(doc->addFixture(f));
+        lights << f->id();
+    }
+    m_app->showContext(QStringLiteral("Lighting Studio"));
+
+    // As the web page's request arrives: from the event loop of what is open.
+    bool sent = false;
+    QTimer::singleShot(300, m_app, [this, &sent]() {
+        sent = true;
+        m_app->slotLoadDocFromMemory(anotherShow());
+    });
+    // Left open by the load, as it used to be: a person edits on, and shuts it, with a show that is gone.
+    bool shutByHand = false;
+    QTimer person;
+    connect(&person, &QTimer::timeout, m_app, [&sent, &shutByHand]() {
+        QWidget *w = QApplication::activePopupWidget();
+        if (w == nullptr)
+            w = QApplication::activeModalWidget();
+        for (QWidget *t : QApplication::topLevelWidgets())
+            if (w == nullptr && t->isVisible() && qobject_cast<QDialog *>(t) != nullptr
+                && t->windowTitle().startsWith(QStringLiteral("Fixture Properties")))
+                w = t;
+        if (!sent || w == nullptr)
+            return;
+        shutByHand = true;
+        for (QDoubleSpinBox *box : w->findChildren<QDoubleSpinBox *>())
+            box->stepUp();
+        w->close();
+    });
+    person.start(1500);
+    if (open == "properties")
+        Monitor::instance()->editFixturesProperties({ lights.first() });
+    else if (open == "two")
+        Monitor::instance()->editFixturesProperties(lights);
+    else if (open == "both")
+    {
+        QTimer::singleShot(100, m_app, []() {
+            QMessageBox::question(QApplication::activeWindow(), "Sure?", "Sure?", QMessageBox::Yes | QMessageBox::No);
+        });
+        Monitor::instance()->editFixturesProperties({ lights.first() });
+    }
+    else if (open == "menu")
+    {
+        QMenu menu(m_app);
+        menu.addAction("One");
+        QCOMPARE(menu.exec(QPoint(200, 200)), static_cast<QAction *>(nullptr));
+    }
+    else if (open == "question")
+        QCOMPARE(QMessageBox::question(m_app, "Sure?", "Sure?", QMessageBox::Yes | QMessageBox::No), QMessageBox::No);
+
+    // What was open is shut, as cancelled, with the show it was opened on...
+    person.stop();
+    if (!open.isEmpty())
+    {
+        QVERIFY(sent);
+        QVERIFY(!shutByHand);
+        QVERIFY(doc->fixture(lights.first()) != nullptr);
+    }
+    // ...and the show sent is then opened.
+    QTRY_VERIFY(doc->fixture(7) != nullptr);
+    QCOMPARE(doc->fixtures().size(), 1);
+    QCOMPARE(doc->fixture(7)->name(), QStringLiteral("From the web"));
 }
 
 void Crashes_Test::aNewFunctionWithAnotherKindsHeadingSelected_data()
