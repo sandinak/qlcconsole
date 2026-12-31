@@ -26,6 +26,7 @@
 #include <QAudioDevice>
 #include <QAudioSink>
 #include <QIODevice>
+#include <QMutex>
 
 class Doc;
 
@@ -75,6 +76,10 @@ public:
     void run() override;
 
 private:
+    /** Opened on the renderer's own thread, which takes a while; Pause may
+     *  come before it is there: said, then, for when it is */
+    QMutex m_sinkMutex;
+    bool m_suspended = false;
     QAudioSink *m_audioSink;
     QIODevice *m_output;
     QAudioFormat m_format;

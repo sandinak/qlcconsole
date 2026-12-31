@@ -30,6 +30,8 @@ A fix release: update before your next show.
 - **Another show can be opened with a Flash button held** or a Simple Desk
   cue list playing. The first could crash the app, the second hung it.
 - **A universe deleted with lights still in it** no longer crashes the app.
+- **A song paused the moment it starts**, or given another file while it fades
+  out, no longer crashes the app.
 - **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
   the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
   Solo and the previews never move a curtain, kabuki or relay. The Run tab
@@ -48,6 +50,8 @@ A fix release: update before your next show.
 - **Lighting Studio:** a click no longer moves a light, Undo puts a dragged
   light back in every view, and zoomed in, a crowded piece shows its lights.
   See [Lighting Studio](lighting-studio.md).
+- **Delete in the Functions tab** no longer crashes on a folder of palettes. It
+  names the cues that use a palette, and Undo in the Show Tree brings it back.
 
 ## 0.6.1 (December 2026)
 

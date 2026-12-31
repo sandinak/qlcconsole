@@ -209,12 +209,18 @@ void AudioRendererQt6::reset()
 
 void AudioRendererQt6::suspend()
 {
-    m_audioSink->suspend();
+    QMutexLocker locker(&m_sinkMutex);
+    m_suspended = true;
+    if (m_audioSink != NULL)
+        m_audioSink->suspend();
 }
 
 void AudioRendererQt6::resume()
 {
-    m_audioSink->resume();
+    QMutexLocker locker(&m_sinkMutex);
+    m_suspended = false;
+    if (m_audioSink != NULL)
+        m_audioSink->resume();
 }
 
 void AudioRendererQt6::run()
@@ -223,18 +229,17 @@ void AudioRendererQt6::run()
     {
         qDebug() << "Creating audio sink on" << m_deviceInfo.description();
 
-        m_audioSink = new QAudioSink(m_deviceInfo, m_format);
-
-        if (m_audioSink == NULL)
-        {
-            qWarning() << "Cannot open audio output stream from device" << m_deviceInfo.description();
-            return;
-        }
-
-        m_audioSink->setBufferSize(8192 * 8);
-        m_output = m_audioSink->start();
+        QAudioSink *sink = new QAudioSink(m_deviceInfo, m_format);
+        sink->setBufferSize(8192 * 8);
+        m_output = sink->start();
         m_bytesWritten = 0;
-        m_processedUsecsBase = m_audioSink->processedUSecs();
+        m_processedUsecsBase = sink->processedUSecs();
+        {
+            QMutexLocker locker(&m_sinkMutex);
+            m_audioSink = sink;
+            if (m_suspended)
+                sink->suspend();
+        }
 
         if (m_audioSink->error() != QAudio::NoError)
         {
