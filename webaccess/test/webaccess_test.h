@@ -399,6 +399,9 @@ private slots:
 
     /* Many clients: a phone per crew member (make perf, "web") */
     void fiftyClientsGetEveryChange();
+    void pagesThatNeverPauseLeaveTheConsoleAlive();
+    void whatAPageSendsIsAnsweredInOrder();
+    void aPhoneThatTakesNothingIsLetGo();
     void cpuPerBroadcast();
 
 private:

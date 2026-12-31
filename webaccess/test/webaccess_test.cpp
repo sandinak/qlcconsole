@@ -23,6 +23,7 @@
 #include <QJsonDocument>
 #include <QScopeGuard>
 #include <QJsonObject>
+#include <QLoggingCategory>
 #include <QTcpSocket>
 #include <QTcpServer>
 #include <QWebSocket>
@@ -31,6 +32,7 @@
 #include <QDir>
 #include <functional>
 #include <thread>
+#include <vector>
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -54,6 +56,7 @@
 #define protected public
 #include "webaccess.h"
 #include "webaccessbase.h"
+#include "qhttpconnection.h"
 #include "webaccesscontroller.h"
 #include "webaccessrun.h"
 #include "webaccessspotter.h"
@@ -781,6 +784,134 @@ void WebAccess_Test::fiftyClientsGetEveryChange()
         ws->close();
         ws->deleteLater();
     }
+}
+
+/* Pages stuck in a loop, asking without waiting for an answer: everything
+   queued for this thread is delivered before its timers and keys, so GO had
+   no turn for as long as they went on, and for as long again after. */
+void WebAccess_Test::pagesThatNeverPauseLeaveTheConsoleAlive()
+{
+    for (int i = 0; i < 10; ++i)
+        m_doc->addFunction(new Scene(m_doc));
+    startWeb(false);
+    QLoggingCategory::setFilterRules(QStringLiteral("default.debug=false"));
+    const auto rules = qScopeGuard([]() { QLoggingCategory::setFilterRules(QString()); });
+
+    // One masked text frame (RFC 6455), twenty at a time
+    const QByteArray ask = QByteArrayLiteral("QLC+API|getFunctionsList");
+    const QByteArray mask = QByteArrayLiteral("\x01\x02\x03\x04");
+    QByteArray frame = QByteArrayLiteral("\x81");
+    frame += char(0x80 | ask.size());
+    frame += mask;
+    for (int i = 0; i < ask.size(); ++i)
+        frame += char(ask.at(i) ^ mask.at(i & 3));
+    const QByteArray asks = frame.repeated(20);
+
+    const int forMs = 1500;
+    std::atomic<int> on { 2 };
+    std::atomic<int> opened { 0 };
+    std::vector<std::thread> pages;
+    for (int i = 0; i < 2; ++i)
+        pages.emplace_back([&, port = m_port]() {
+            QTcpSocket page;
+            page.connectToHost(QHostAddress::LocalHost, port);
+            page.write("GET /qlcplusWS HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                       "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n");
+            if (page.waitForReadyRead(5000) && page.readAll().startsWith("HTTP/1.1 101"))
+                ++opened;
+            QElapsedTimer t;
+            t.start();
+            while (t.elapsed() < forMs && page.state() == QAbstractSocket::ConnectedState)
+            {
+                page.write(asks);
+                while (page.bytesToWrite() > 0 && t.elapsed() < forMs && page.waitForBytesWritten(50)) {}
+                page.readAll();
+            }
+            --on;
+            page.abort();
+        });
+    int turns = 0;
+    QEventLoop loop;
+    QTimer tick;
+    connect(&tick, &QTimer::timeout, &loop, [&]() {
+        if (on.load() > 0)
+            ++turns;
+        else
+            loop.quit();
+    });
+    tick.start(10);
+    loop.exec();
+    for (std::thread &p : pages)
+        p.join();
+    QCOMPARE(opened.load(), 2);
+    // A third of what a free thread has. (14 in 1.5 s before; some 140 now.)
+    QVERIFY2(turns >= forMs / 30, qPrintable(QString("%1 turns in %2 ms").arg(turns).arg(forMs)));
+}
+
+/* More than one turn's worth at once: all of it answered, in the order it
+   was sent, and the page's close after it. */
+void WebAccess_Test::whatAPageSendsIsAnsweredInOrder()
+{
+    const int n = 3000;
+    QList<quint32> ids;
+    for (int i = 0; i < 20; ++i)
+    {
+        Scene *s = new Scene(m_doc);
+        s->setName(QString("Scene %1").arg(i));
+        m_doc->addFunction(s);
+        ids << s->id();
+    }
+    startWeb(false);
+    QLoggingCategory::setFilterRules(QStringLiteral("default.debug=false"));
+    const auto rules = qScopeGuard([]() { QLoggingCategory::setFilterRules(QString()); });
+    QVector<int> none;
+    QWebSocket *ws = openClients(1, &none).first();
+    QStringList got;
+    connect(ws, &QWebSocket::textMessageReceived, this, [&got](const QString &m) { got << m; });
+    for (int i = 0; i < n; ++i)
+        ws->sendTextMessage(QStringLiteral("QLC+API|getFunctionType|%1").arg(i % 3 == 0 ? ids.at(i % 20) : 999999));
+    QTRY_COMPARE_WITH_TIMEOUT(int(got.size()), n, 20000);
+    for (int i = 0; i < n; ++i)
+        QCOMPARE(got.at(i), QStringLiteral("QLC+API|getFunctionType|%1").arg(i % 3 == 0 ? "Scene" : "Undefined"));
+    ws->close();
+    QTRY_COMPARE_WITH_TIMEOUT(int(m_web->m_webSocketsList.size()), 0, 5000);
+    ws->deleteLater();
+}
+
+/* A phone out of the Wi-Fi's reach closes nothing and takes nothing: what
+   was sent to it piled up in memory until the system gave it up. */
+void WebAccess_Test::aPhoneThatTakesNothingIsLetGo()
+{
+    startWeb(false);
+    QLoggingCategory::setFilterRules(QStringLiteral("default.debug=false"));
+    const auto rules = qScopeGuard([]() { QLoggingCategory::setFilterRules(QString()); });
+    QTcpSocket phone;
+    phone.setReadBufferSize(1024);
+    phone.connectToHost(QHostAddress::LocalHost, m_port);
+    QTRY_COMPARE_WITH_TIMEOUT(phone.state(), QAbstractSocket::ConnectedState, 5000);
+    phone.write("GET /qlcplusWS HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(int(m_web->m_webSocketsList.size()), 1, 5000);
+    QVector<int> none;
+    QWebSocket *other = nullptr;
+    {
+        // One that does read stays, whatever is sent.
+        QUrl url(QStringLiteral("ws://127.0.0.1:%1/qlcplusWS").arg(m_port));
+        other = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
+        other->open(url);
+        QTRY_COMPARE_WITH_TIMEOUT(int(m_web->m_webSocketsList.size()), 2, 5000);
+    }
+    const QString big(512 * 1024, QLatin1Char('x'));
+    for (int i = 0; i < 80 && m_web->m_webSocketsList.size() > 1; ++i)
+    {
+        for (QHttpConnection *conn : std::as_const(m_web->m_webSocketsList))
+            conn->webSocketWrite(big);
+        QTest::qWait(10);
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(int(m_web->m_webSocketsList.size()), 1, 2000);
+    QCOMPARE(other->state(), QAbstractSocket::ConnectedState);
+    other->close();
+    other->deleteLater();
 }
 
 /* Report only (QLC_PERF_REPORT, as engine/test/hotpath): this thread's CPU

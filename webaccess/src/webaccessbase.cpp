@@ -19,8 +19,10 @@
 
 #include <QDebug>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QHostAddress>
+#include <QPointer>
 #include <QProcess>
 #include <QSettings>
 #include <QTcpServer>
@@ -93,6 +95,9 @@ WebAccessBase::WebAccessBase(Doc *doc, VirtualConsole *vcInstance, SimpleDesk *s
                 keeper->phoneGone(conn);
         });
     });
+    m_turn.setSingleShot(true);
+    m_turn.setInterval(0);
+    connect(&m_turn, &QTimer::timeout, this, &WebAccessBase::slotNextTurn);
     QHttpServer *server = m_net->server();
     m_link = server->link();
     qRegisterMetaType<QHttpRequest *>();
@@ -145,6 +150,10 @@ WebAccessBase::~WebAccessBase()
 #if defined(Q_WS_X11) || defined(Q_OS_LINUX)
     delete m_netConfig;
 #endif
+    m_turn.stop();
+    for (const Heard &h : std::as_const(m_heard))
+        delete h.req;
+    m_heard.clear();
     /* Each page's handle here, and what it carried: the sockets are gone
        already. */
     const QList<QHttpConnection *> conns = m_handles.values();
@@ -173,16 +182,91 @@ bool WebAccessBase::networkThreadElevated() const
 
 void WebAccessBase::slotNetRequest(QHttpRequest *req, quint64 connection, bool keepAlive)
 {
-    if (req == nullptr)
-        return;
-    QHttpResponse *resp = new QHttpResponse(m_link, connection, keepAlive, req->localAddress(),
-                                            QHostAddress(req->remoteAddress()));
-    slotHandleHTTPRequest(req, resp);
-    // Answered (the response has gone, or is a WebSocket): the request is ours to let go.
-    req->deleteLater();
+    if (req != nullptr)
+        hear({ Heard::Request, connection, req, keepAlive, QString(), 0 });
 }
 
 void WebAccessBase::slotNetWebSocketText(quint64 connection, QString data, int fast)
+{
+    QHttpConnection *conn = m_handles.value(connection, nullptr);
+    // Gone, or let go of here (dropped): no longer heard.
+    if (conn == nullptr || conn->isDropped())
+        return;
+    int &waiting = m_textsWaiting[connection];
+    if (waiting >= kMostWaiting)
+    {
+        qWarning().noquote() << "Web access: the page at" << conn->peerAddress().toString()
+                             << "sends faster than it can be answered, and is closed";
+        conn->drop();
+        return;
+    }
+    ++waiting;
+    hear({ Heard::Text, connection, nullptr, false, data, fast });
+}
+
+void WebAccessBase::slotNetWebSocketClose(quint64 connection)
+{
+    hear({ Heard::Close, connection, nullptr, false, QString(), 0 });
+}
+
+void WebAccessBase::hear(const Heard &what)
+{
+    m_heard.enqueue(what);
+    // The first of this turn: the timer comes round once the loop has.
+    if (!m_turn.isActive())
+    {
+        m_turnUsedNs = 0;
+        m_turn.start();
+    }
+    answerHeard();
+}
+
+void WebAccessBase::slotNextTurn()
+{
+    m_turnUsedNs = 0;
+    if (m_heard.isEmpty())
+        return;
+    // Before they are answered: one that opens a dialog hears the rest meanwhile.
+    m_turn.start();
+    answerHeard();
+}
+
+void WebAccessBase::answerHeard()
+{
+    const QPointer<WebAccessBase> alive(this);
+    while (!m_heard.isEmpty() && m_turnUsedNs < qint64(kPagesTurnMs) * 1000000)
+    {
+        const Heard next = m_heard.dequeue();
+        QElapsedTimer took;
+        took.start();
+        switch (next.kind)
+        {
+        case Heard::Request:
+        {
+            QHttpResponse *resp = new QHttpResponse(m_link, next.connection, next.keepAlive, next.req->localAddress(),
+                                                    QHostAddress(next.req->remoteAddress()));
+            slotHandleHTTPRequest(next.req, resp);
+            // Answered (the response has gone, or is a WebSocket): the request is ours to let go.
+            next.req->deleteLater();
+            break;
+        }
+        case Heard::Text:
+            if (--m_textsWaiting[next.connection] <= 0)
+                m_textsWaiting.remove(next.connection);
+            answerText(next.connection, next.text, next.fast);
+            break;
+        case Heard::Close:
+            if (QHttpConnection *conn = m_handles.take(next.connection))
+                slotHandleWebSocketClose(conn);
+            break;
+        }
+        if (alive.isNull())
+            return;
+        m_turnUsedNs += took.nsecsElapsed();
+    }
+}
+
+void WebAccessBase::answerText(quint64 connection, const QString &data, int fast)
 {
     QHttpConnection *conn = m_handles.value(connection, nullptr);
     // A page let go of here (dropped) is no longer heard.
@@ -193,13 +277,6 @@ void WebAccessBase::slotNetWebSocketText(quint64 connection, QString data, int f
     m_phoneFast = fast;
     slotHandleWebSocketRequest(conn, data);
     m_phoneFast = outer;
-}
-
-void WebAccessBase::slotNetWebSocketClose(quint64 connection)
-{
-    QHttpConnection *conn = m_handles.take(connection);
-    if (conn != nullptr)
-        slotHandleWebSocketClose(conn);
 }
 
 int WebAccessBase::phoneFastPath(OutputRuleKeeper *keeper, quint64 connection, const QString &text, QString *reply)

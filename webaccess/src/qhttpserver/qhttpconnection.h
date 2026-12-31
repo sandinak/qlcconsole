@@ -119,6 +119,8 @@ public:
     /// the request's bytes, kept unread, go to the WebSocket handshake.
     /// False: no upgrade waits here (none asked, or it was cut).
     bool enableWebSocket();
+    /// The most that waits for a page that takes nothing (bytes)
+    static const qint64 kMostUnsent = 8 * 1024 * 1024;
     /// The server goes first (its destructor): nothing is told it from here.
     void forgetServer() { m_server = nullptr; }
     void webSocketWrite(const QString &message);

@@ -519,8 +519,19 @@ void QHttpSocketConnection::webSocketWrite(const QString &message)
 {
     qDebug() << "[webSocketWrite] message length:" << message.size() << "message:" << message;
 
-    if (m_webSocket && m_webSocket->state() == QAbstractSocket::ConnectedState)
-        m_webSocket->sendTextMessage(message);
+    if (!m_webSocket || m_webSocket->state() != QAbstractSocket::ConnectedState)
+        return;
+    /* A phone out of the Wi-Fi's reach closes nothing: what is sent to it
+       waits here, all of it, until the system gives the connection up (some
+       15 minutes). One this far behind is let go; its page opens again. */
+    if (m_webSocket->bytesToWrite() > kMostUnsent)
+    {
+        qWarning().noquote() << "Web access: the page at" << m_webSocket->peerAddress().toString()
+                             << "no longer takes what it is sent, and is closed";
+        m_webSocket->abort();
+        return;
+    }
+    m_webSocket->sendTextMessage(message);
 }
 
 /*****************************************************************************
