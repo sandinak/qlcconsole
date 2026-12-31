@@ -238,6 +238,38 @@ void OSC_Test::manyPathsDoNotGrowMemoryWithoutBound()
              qPrintable(QString("%1 paths kept").arg(info->multipartCache.size())));
 }
 
+/* One datagram can carry thousands of values, or a path of thousands of
+   letters: each value is a change of its own for the app, and one message
+   held it for more than a second. */
+void OSC_Test::aHugeMessageIsCutShort()
+{
+    OSCController c(QStringLiteral("127.0.0.1"), OSCController::Input, 0);
+    c.addUniverse(0, OSCController::Input);
+    c.setInputPort(0, freeUdpPort());
+    UniverseInfo *info = c.getUniverseInfo(0);
+    QVERIFY(info != nullptr && info->inputSocket);
+    QSignalSpy spy(&c, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)));
+    auto message = [](const QByteArray &path, int n) {
+        QByteArray one;
+        const float f = 1.0f;
+        quint32 bits;
+        memcpy(&bits, &f, 4);
+        one = be32(bits);
+        return QByteArray(oscString(path) + oscString("," + QByteArray(n, 'f')) + one.repeated(n));
+    };
+    c.handlePacket(info->inputSocket.data(), message("/dmx", 512), QHostAddress::LocalHost);
+    QCOMPARE(int(spy.count()), 512);                    // a universe at once: all of it
+    QCOMPARE(spy.last().at(4).toString(), QString("/dmx_511"));
+    spy.clear();
+    c.handlePacket(info->inputSocket.data(), message("/dmx", 6500), QHostAddress::LocalHost);
+    QCOMPARE(int(spy.count()), 512);
+    spy.clear();
+    c.handlePacket(info->inputSocket.data(), message("/" + QByteArray(254, 'a'), 1), QHostAddress::LocalHost);
+    QCOMPARE(int(spy.count()), 1);
+    c.handlePacket(info->inputSocket.data(), message("/" + QByteArray(255, 'a'), 1), QHostAddress::LocalHost);
+    QCOMPARE(int(spy.count()), 1);
+}
+
 /* Behaviour, not a bug: anyone who can send UDP to the port drives the
    input -- there is no allow-list of senders. This pins what loopback does
    so a future allow-list has a test to change. */

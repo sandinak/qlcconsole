@@ -41,6 +41,11 @@
 /** The most distinct OSC paths kept per cache (far more than any real
  *  control surface sends). */
 static const int kMaxOSCPaths = 4096;
+/** A message with more values than a universe has channels, or a longer path
+ *  than this, comes from nothing that plays a show. One datagram can hold
+ *  thousands of values, and each is a change of its own for the app. */
+static const int kMaxOSCValues = 512;
+static const int kMaxOSCPathLength = 255;
 
 typedef struct _uinfo
 {
