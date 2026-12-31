@@ -179,6 +179,8 @@ private:
     /** Port @p i's DMX (or MIDI) from its latest buffer: the thread's
      *  output pass for one port */
     void sendPort(int i);
+    /** The frame of every port open for output (what changed of it) */
+    void sendOpenPorts();
 
     /** Review 10 H1: what an output port was given last is on the wire.
      *  Thread running: two of its output passes after now (one in flight

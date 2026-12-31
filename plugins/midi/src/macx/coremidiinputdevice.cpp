@@ -176,7 +176,7 @@ void CoreMidiInputDevice::close()
     if (m_inPort == 0)
         return;
 
-    OSStatus s = MIDIPortDisconnectSource(m_inPort, 0);
+    OSStatus s = MIDIPortDisconnectSource(m_inPort, m_source);
     if (s != 0)
         qWarning() << Q_FUNC_INFO << "Unable to disconnect input source in" << name();
 

@@ -64,6 +64,7 @@ private slots:
 
     /** What the wire carries: message header, port, data, end byte. */
     void eachProPortSendsItsOwnMessage();
+    void theLightsDontWaitForAnRdmAnswer();
     void twoProsKeepTheirInputApart();
 
     /** DMX received on one port of a widget is input, and never goes out on
