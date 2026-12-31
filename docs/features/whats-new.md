@@ -22,6 +22,10 @@ A fix release: update before your next show.
 - **Lights go out with their cue,** whatever fades its looks have.
 - **A follow spot never changes where the show has its subject.** See
   [Stage targets](stage-targets.md#moving-a-follow-spot).
+- **Surprises on show night:** sACN and OSC go on when the computer gets a
+  new address or its network adapter is put back, a crackle on the timecode
+  cable never jumps the show, and a song whose sound output is unplugged still
+  ends, so the cue that waits for it plays.
 - **Show Review warns about a laser that may not be held off.** See
   [Show Review](show-review.md).
 - **Lighting Studio:** a click no longer moves a light, Undo puts a dragged
