@@ -69,6 +69,10 @@ public:
     /** Stop the runner */
     void stop();
 
+    /** Clips about to be deleted from the show: not looked at again. What
+     *  one of them started plays on to its end. Between frames only. */
+    void letGo(const QList<ShowFunction *> &clips);
+
     /** Current playhead position in ms (internal or external clock). */
     quint32 currentTime() const { return m_elapsedTime; }
 

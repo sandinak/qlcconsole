@@ -269,9 +269,9 @@ MonitorInventoryPanel::MonitorInventoryPanel(Doc *doc, MonitorGraphicsView *view
        Auto fixtures shown as their closest look, or not: their icons. */
     if (m_doc != NULL)
     {
-        connect(m_doc, &Doc::fixtureAdded, this, [this](quint32) { reload(); });
-        connect(m_doc, &Doc::fixtureRemoved, this, [this](quint32) { reload(); });
-        connect(m_doc, &Doc::fixtureChanged, this, [this](quint32) { reload(); });
+        connect(m_doc, &Doc::fixtureAdded, this, [this](quint32) { showChanged(); });
+        connect(m_doc, &Doc::fixtureRemoved, this, [this](quint32) { showChanged(); });
+        connect(m_doc, &Doc::fixtureChanged, this, [this](quint32) { showChanged(); });
         connect(m_doc, &Doc::stageLooksChanged, this, [this]() { reload(); });
         connect(m_doc, &Doc::fixtureGroupAdded, this, [this](quint32) { queueReload(); });
         connect(m_doc, &Doc::fixtureGroupRemoved, this, [this](quint32) { queueReload(); });
@@ -496,6 +496,20 @@ void MonitorInventoryPanel::buildContextMenu(QMenu *menu, QTreeWidgetItem *item)
         place.looseFixtures = lights;
         m_view->buildItemMenu(menu, QStringLiteral("fixture"), item->data(0, ROLE_PLACED).toUInt(), place);
     }
+}
+
+void MonitorInventoryPanel::showChanged()
+{
+    /* Many at once (999 lights added): the list is made for the first and
+       once more for all the rest. */
+    if (m_justReloaded)
+    {
+        queueReload();
+        return;
+    }
+    reload();
+    m_justReloaded = true;
+    QTimer::singleShot(0, this, [this]() { m_justReloaded = false; });
 }
 
 void MonitorInventoryPanel::queueReload()

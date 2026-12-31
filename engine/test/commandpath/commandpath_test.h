@@ -136,6 +136,9 @@ private slots:
     void playIsNotTyped_data();
     void playIsNotTyped();
     void aNameBeforeAnotherSystemsWord();
+    /** Each line that copies, with a cue selected that was deleted since. */
+    void aSelectedCueThatIsGone_data();
+    void aSelectedCueThatIsGone();
 
 private:
     using Cmd = ShowTreeCommand;

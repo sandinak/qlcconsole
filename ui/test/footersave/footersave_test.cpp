@@ -549,6 +549,32 @@ void FooterSave_Test::savingTakesANameTypedInTheTree()
     QCOMPARE(m_app->focusWidget(), static_cast<QWidget *>(view->tree()));
 }
 
+void FooterSave_Test::closeAsksAboutANameTypedInTheTree()
+{
+    const quint32 cue = cueOnItsPage();
+    QVERIFY(cue != ShowTree::invalidId());
+    QVERIFY(!m_app->doc()->isModified());
+    QTreeWidget *tree = ShowTreeView::instance()->tree();
+    tree->setFocus(Qt::MouseFocusReason);
+    QTest::keyClick(tree, Qt::Key_F2);
+    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()) != nullptr);
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClicks(QApplication::focusWidget(), "Typed, then closed");
+    bool asked = false;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, [&asked]() {
+        if (QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        {
+            asked = true;
+            box->reject();
+        }
+    });
+    answer.start(20);
+    QVERIFY(!m_app->saveModifiedDoc("Close"));      // it closed, the name gone
+    QVERIFY(asked);
+    QCOMPARE(m_app->doc()->showTree()->cue(cue)->name, QString("Typed, then closed"));
+}
+
 void FooterSave_Test::theAutosaveTakesANoteButNotHalfANumber()
 {
     const quint32 cue = cueOnItsPage();

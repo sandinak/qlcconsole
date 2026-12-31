@@ -5637,6 +5637,10 @@ void ShowTree_Test::cueTimingCommands()
     QVERIFY(!cmd.run("fade", ctx).ok);
     QVERIFY(!cmd.run("fade soon", ctx).ok);
     QVERIFY(!cmd.run("fade in", ctx).ok);
+    // Not a time: "nan" and "inf" read as numbers, and a slip of the key.
+    QVERIFY(!cmd.run("fade nan", ctx).ok);
+    QVERIFY(!cmd.run("fade 1609739082", ctx).ok);
+    QVERIFY(!cmd.run("fade 3/99999999", ctx).ok);
 
     // A new cue takes the fades of the cue it follows.
     r = cmd.run("cue + \"Two\"", ctx);
@@ -5662,6 +5666,8 @@ void ShowTree_Test::cueTimingCommands()
     QCOMPARE(st->cue(c2)->hold, Function::infiniteSpeed());
     QVERIFY(!cmd.run("hold soon", ctx).ok);
     QVERIFY(!cmd.run("hold -2", ctx).ok);
+    QVERIFY(!cmd.run("hold nan", ctx).ok);
+    QVERIFY(!cmd.run("follow 99999999", ctx).ok);
 
     // section "name": + Section, a new song numbered x.0.1.
     st->setNumbering(ctx.production, Numbering::ShowPartIteration);

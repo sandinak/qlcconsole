@@ -52,6 +52,7 @@ private slots:
     void saveAppearanceDefaultsImage();
     void saveWindowState();
     void loadWindowState();
+    void aDamagedPositionStaysInReach();
     void resize();
     void move();
     void paint();

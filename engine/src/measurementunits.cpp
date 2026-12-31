@@ -89,6 +89,13 @@ namespace
         return s;
     }
 
+    /* A damaged show's length: not a number, or more millimetres than are
+       kept (2000 km). */
+    double countable(double mm)
+    {
+        return qIsNaN(mm) ? 0.0 : qBound(-2.0e9, mm, 2.0e9);
+    }
+
     bool isWhole(double v)
     {
         return qAbs(v - std::round(v)) < 1e-6;
@@ -395,7 +402,7 @@ int MeasurementUnits::toStoredMm(double mm)
 {
     // Half up, and past the float noise of adding feet and inches back up
     // (26' 10.5" is 8191.4999... or 8191.5000...1 depending on the sum).
-    return qRound(mm + 1e-6);
+    return qRound(countable(mm) + 1e-6);
 }
 
 /*****************************************************************************
@@ -496,6 +503,7 @@ double MeasurementUnits::parseSpeed(const QString &text, LengthUnit unit, bool *
 
 QString MeasurementUnits::formatLength(double mm, LengthUnit unit)
 {
+    mm = countable(mm);
     // An offset (stage left of centre, below the deck) keeps its sign.
     if (mm < 0.0)
     {

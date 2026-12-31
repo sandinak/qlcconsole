@@ -83,6 +83,9 @@ private:
     void armForShow();
     /** Every bar starts its functions as this widget (AudioBar::setParentId()) */
     void syncBarParents();
+    /** Listen to the audio input there is, for the bars there are, and let go
+     *  of what it listened to; false: only that */
+    void listen(bool on);
 
 public:
 
@@ -93,7 +96,8 @@ signals:
     void captureEnabled(bool enabled);
 
 protected slots:
-    void slotDisplaySpectrum(double *spectrumBands, int size, double maxMagnitude, quint32 power);
+    void slotDisplaySpectrum(const QVector<double> &spectrumBands, double maxMagnitude, quint32 power);
+    void slotAudioCaptureRestarted();
     void slotVolumeChanged(int volume);
     void slotUpdateVolumeSlider(int volume);
     /** Capture could not start (e.g. macOS microphone permission): untoggle and
@@ -106,7 +110,11 @@ protected:
     QLabel *m_label;
     AudioTriggerWidget *m_spectrum;
     ClickAndGoSlider *m_volumeSlider;
-    AudioCapture *m_inputCapture;
+    /** What it listens to (gone when the audio input is changed), and the
+     *  bands it asked for: 0, none. Only those are let go of, or another's
+     *  would be. */
+    QWeakPointer<AudioCapture> m_inputCapture;
+    int m_inputBands = 0;
 
     AudioBar *m_volumeBar;
     QList <AudioBar *> m_spectrumBars;

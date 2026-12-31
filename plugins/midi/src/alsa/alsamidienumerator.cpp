@@ -27,6 +27,7 @@
 #include "alsamidiinputthread.h"
 #include "alsamidienumerator.h"
 #include "midienumerator.h"
+#include "midilocks.h"
 #include "midiusbid.h"
 #include "alsamidiutil.h"
 
@@ -193,6 +194,7 @@ void MidiEnumeratorPrivate::rescan()
                 {
                     AlsaMidiOutputDevice* dev = new AlsaMidiOutputDevice(
                                     uid, name, address, m_alsa, m_address, this);
+                    QMutexLocker locker(MidiOutputsLock::mutex());
                     m_outputDevices << dev;
                     changed = true;
                 }
@@ -206,6 +208,8 @@ void MidiEnumeratorPrivate::rescan()
 
     foreach (MidiOutputDevice* dev, destroyOutputs)
     {
+        // Not while a universe that goes out over MIDI writes to it
+        QMutexLocker locker(MidiOutputsLock::mutex());
         m_outputDevices.removeAll(dev);
         delete dev;
         changed = true;

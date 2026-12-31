@@ -2071,4 +2071,26 @@ void CommandPath_Test::aNameBeforeAnotherSystemsWord()
     QCOMPARE(levelOf("1.0.2", "Back"), 50);
 }
 
+void CommandPath_Test::aSelectedCueThatIsGone_data()
+{
+    QTest::addColumn<QString>("line");
+    for (const char *line : { "dup", "dup before 1.0.1", "copy to 1.0.9", "copy after 1.0.1", "move after 1.0.1", "copy" })
+        QTest::newRow(line) << QString(line);
+}
+
+void CommandPath_Test::aSelectedCueThatIsGone()
+{
+    QFETCH(QString, line);
+    at("/Fall/Set 1/Thriller");
+    m_ctx.cue = cueOf("1.1.3");
+    m_ctx.cues = { cueOf("1.0.2"), m_ctx.cue };
+    for (quint32 id : QList<quint32>(m_ctx.cues))
+        QVERIFY(m_st->removeCue(id));
+    const QStringList before = numbers();
+    const Cmd::Result r = go(line);
+    QVERIFY2(!r.ok, qPrintable(r.message));
+    QVERIFY(!r.message.isEmpty());
+    QCOMPARE(numbers(), before);
+}
+
 QTEST_GUILESS_MAIN(CommandPath_Test)

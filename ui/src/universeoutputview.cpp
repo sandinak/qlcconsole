@@ -389,7 +389,8 @@ void UniverseOutputView::paintMark(QPainter &p, Kind kind, const QRect &cell, in
 
 /* What the colours mean: one small entry a kind, laid out in as many lines as
    the width needs. */
-struct LegendEntry { UniverseOutputView::Kind kind; const char *text; };
+/** @a kind: a UniverseOutputView::Kind, or -1 the fixture's outline, -2 the overlap's */
+struct LegendEntry { int kind; const char *text; };
 
 static const LegendEntry *legendEntries(int *n)
 {
@@ -404,8 +405,8 @@ static const LegendEntry *legendEntries(int *n)
         { UniverseOutputView::Pan, QT_TRANSLATE_NOOP("UniverseOutputView", "Pan") },
         { UniverseOutputView::Tilt, QT_TRANSLATE_NOOP("UniverseOutputView", "Tilt") },
         { UniverseOutputView::Gobo, QT_TRANSLATE_NOOP("UniverseOutputView", "Other (gobo, mode…)") },
-        { UniverseOutputView::Kind(-1), QT_TRANSLATE_NOOP("UniverseOutputView", "One fixture (outlined)") },
-        { UniverseOutputView::Kind(-2), QT_TRANSLATE_NOOP("UniverseOutputView", "Overlap (two fixtures)") },
+        { -1, QT_TRANSLATE_NOOP("UniverseOutputView", "One fixture (outlined)") },
+        { -2, QT_TRANSLATE_NOOP("UniverseOutputView", "Overlap (two fixtures)") },
     };
     *n = int(sizeof(e) / sizeof(e[0]));
     return e;
@@ -449,8 +450,7 @@ void UniverseOutputView::paintLegend(QPainter &p, int top)
             y += LEGEND_ROW;
         }
         const QRect sw(x, y + 2, 12, 12);
-        const Kind k = e[i].kind;
-        if (int(k) == -1)
+        if (e[i].kind == -1)
         {
             // A fixture's outline round its run of channels.
             p.fillRect(sw, QColor(34, 36, 42));
@@ -458,21 +458,21 @@ void UniverseOutputView::paintLegend(QPainter &p, int top)
             p.setBrush(Qt::NoBrush);
             p.drawRect(sw.adjusted(0, 0, -1, -1));
         }
-        else if (int(k) == -2)
+        else if (e[i].kind == -2)
         {
             p.fillRect(sw, QColor(235, 60, 60, 110));
             p.setPen(QPen(QColor(235, 60, 60), 2));
             p.setBrush(Qt::NoBrush);
             p.drawRect(sw.adjusted(1, 1, -1, -1));
         }
-        else if (k == Pan || k == Tilt || k == Gobo)
+        else if (e[i].kind == Pan || e[i].kind == Tilt || e[i].kind == Gobo)
         {
             p.fillRect(sw, QColor(44, 48, 58));
-            paintMark(p, k == Gobo ? OtherKind : k, sw, 128);
+            paintMark(p, e[i].kind == Gobo ? OtherKind : Kind(e[i].kind), sw, 128);
         }
         else
         {
-            p.fillRect(sw, fillFor(k, 255));
+            p.fillRect(sw, fillFor(Kind(e[i].kind), 255));
         }
         p.setPen(QColor(150, 154, 166));
         p.drawText(QRect(x + 16, y, w - 16, LEGEND_ROW), Qt::AlignLeft | Qt::AlignVCenter, label);

@@ -255,6 +255,60 @@ int outAt(Doc *doc, int address)
 }
 }
 
+/* The last universe deleted with a level held on it, then the level let go
+   of; and on any universe but the first, a channel let go of goes back to
+   its light's own default. */
+void SimpleDeskEngine_Test::aUniverseDeletedUnderHeldLevels()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->addUniverse());
+    const int last = int(iom->universesCount()) - 1;
+    QVERIFY(last > 0);
+    auto took = qScopeGuard([&]() { while (int(iom->universesCount()) > last) iom->removeUniverse(int(iom->universesCount()) - 1); });
+    const uint at = uint(last) * 512 + 40;
+    auto out = [&](int address) { return int(iom->universes().at(last)->preGMValue(address)); };
+
+    QLCFixtureDef *def = new QLCFixtureDef();
+    auto freeDef = qScopeGuard([def]() { delete def; });
+    def->setManufacturer("Test"); def->setModel("Rests half way");
+    QLCChannel *zoom = new QLCChannel();
+    zoom->setName("Zoom"); zoom->setGroup(QLCChannel::Beam); zoom->setDefaultValue(77);
+    def->addChannel(zoom);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("1"); mode->insertChannel(zoom, 0);
+    def->addMode(mode);
+    Fixture *light = new Fixture(m_doc);
+    light->setName("Zoom");
+    light->setFixtureDefinition(def, mode);
+    light->setUniverse(quint32(last));
+    light->setAddress(40);
+    QVERIFY(m_doc->addFixture(light));
+    auto gone = qScopeGuard([this, light]() { m_doc->deleteFixture(light->id()); });
+
+    SimpleDeskEngine eng(m_doc);
+    QVERIFY(eng.setValue(at, 200));
+    writeDesk(m_doc, &eng);
+    QCOMPARE(out(40), 200);
+    eng.resetChannel(at);
+    writeDesk(m_doc, &eng);
+    QCOMPARE(out(40), 77);
+
+    // Deleted with a level held on it, and brought back: still held.
+    QVERIFY(eng.setValue(at, 180));
+    writeDesk(m_doc, &eng);
+    QVERIFY(iom->removeUniverse(last));
+    writeDesk(m_doc, &eng);
+    QVERIFY(iom->addUniverse());
+    writeDesk(m_doc, &eng);
+    QCOMPARE(out(40), 180);
+
+    // Deleted, then let go of: no crash.
+    QVERIFY(iom->removeUniverse(last));
+    eng.resetChannel(at);
+    writeDesk(m_doc, &eng);
+    QVERIFY(!eng.hasChannel(at));
+}
+
 void SimpleDeskEngine_Test::theDeskIsOverParkAndEndsWithTheShow()
 {
     Fixture *f = addPlain(m_doc, "Wash", 10);

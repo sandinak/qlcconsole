@@ -8031,7 +8031,7 @@ void AppViews_Test::theDmxMonitorIsInClassic()
     fx2->setUniverse(1);
     fx2->setAddress(0);
     QVERIFY(doc->addFixture(fx2));
-    QCOMPARE(mon->shownFixtures().count(), 2);
+    QTRY_COMPARE(mon->shownFixtures().count(), 2);
     // One universe at a time.
     mon->setUniverse(doc->inputOutputMap()->getUniverseID(1));
     QCOMPARE(mon->shownFixtures(), QList<quint32>() << fx2->id());

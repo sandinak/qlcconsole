@@ -41,8 +41,10 @@ private slots:
     /** Locate on a light, then another show: its flashing ended on a
      *  universe that was gone, and the app crashed or hung. */
     void anotherShowWhileALightFlashes();
+    void aBoardsUndoWaitsForAnOpenWindow();
     void aSceneHeldAsAFlashThenDeleted();
     void anotherShowWhileSimpleDeskPlays();
+    void aPlaybackSelectedThenANarrowerWindow();
     void aUniverseDeletedWithLightsInIt();
     void theXYPadsPageWithALightNotPatched();
     /** Fixture Properties: a light on the plot made a Generic dimmer. For a
@@ -55,6 +57,23 @@ private slots:
      *  each of the New buttons. */
     void aNewFunctionWithAnotherKindsHeadingSelected_data();
     void aNewFunctionWithAnotherKindsHeadingSelected();
+    /** Build's list of groups is rebuilt once for many new lights. */
+    void manyLightsAtOnce();
+    /** The Rig View does not wait for the Timeline's songs to be read. */
+    void theRigIsDrawnWhileSongsAreRead();
+    /** Expand All in Fixtures: the columns are fitted once, not once a row. */
+    void expandAllInABigFixtureList();
+    /** Add RGB Panel: its group changes once, not once for each head. */
+    void aBigRgbPanel();
+    /** View > DMX Monitor open while a show is opened: its boxes are made
+     *  once for the lot, not all of them again at each fixture. */
+    void aBigShowWithTheDmxMonitorOpen();
+    /** A truss of a damaged show, far off the stage, in the rig view. */
+    void aPieceFarOffTheStage();
+    /** Connections open on the last universe, then a show with fewer. */
+    void aShowWithFewerUniversesUnderConnections();
+    /** RGB Matrix editor: no fixture group, then another pattern. */
+    void aMatrixWithItsGroupTakenAway();
 
 private:
     App *m_app = nullptr;

@@ -1026,6 +1026,18 @@ void App::init()
            the strips are the Workbench's layers, SEL selects a row, UNDO is
            Build's, SHIFT + F1 / F2 add a scene / an EFX. */
         BoardTransport *bt = m_doc->controlMap() != nullptr ? m_doc->controlMap()->transport() : nullptr;
+        if (bt != nullptr)
+            bt->setOpenWindow([app = QPointer<App>(this)]() {
+                if (app.isNull())
+                    return QString();
+                // Not a list a field drops down (the command line's, as one types).
+                if (qobject_cast<QMenu *>(QApplication::activePopupWidget()) != nullptr)
+                    return tr("the open menu");
+                const QWidget *w = dialogOnTop();
+                if (w == nullptr)
+                    return QString();
+                return w->windowTitle().isEmpty() ? tr("the question on screen") : w->windowTitle();
+            });
         if (Workbench *bench = pm->workbench(); bench != nullptr && bt != nullptr)
         {
             QPointer<Workbench> b(bench);
@@ -5116,6 +5128,13 @@ void App::commitTyping()
     if (!list.isNull())
     {
         field->clearFocus();
+        /* The list's page renames its thing a moment later, once the row is
+           closed: now, or the save (and a quit after it) went without the
+           name. Not in Operate, where the page may ask first: a save a
+           signal asked for waits for nobody. */
+        for (QPointer<QWidget> page = list.data(); !page.isNull() && page != this && m_doc->mode() != Doc::Operate;
+             page = page->parentWidget())
+            QCoreApplication::sendPostedEvents(page, QEvent::MetaCall);
         if (!field.isNull() && field->isVisible())
             field->setFocus(Qt::ActiveWindowFocusReason);
         else if (!list.isNull() && QApplication::focusWidget() == nullptr)
@@ -10924,6 +10943,11 @@ QWidget *App::openOnTop()
 {
     if (QWidget *menu = QApplication::activePopupWidget())
         return menu;
+    return dialogOnTop();
+}
+
+QWidget *App::dialogOnTop()
+{
     if (QWidget *dialog = QApplication::activeModalWidget())
         return dialog;
     // Not modal, yet what opened it waits for it (Fixture Properties).

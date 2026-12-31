@@ -19,7 +19,11 @@
 
 #include <QTest>
 #include <QCoreApplication>
+#include <QSemaphore>
 #include <QSignalSpy>
+#include <QThread>
+#include <atomic>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -30,6 +34,7 @@
 
 #define private public
 #include "midi_test.h"
+#include "midilocks.h"
 #include "midiprotocol.h"
 #include "midiusbid.h"
 #include "midimtcdecoder.h"
@@ -428,6 +433,34 @@ void Midi_Test::aValueIsSaidAtOnceOnItsLine()
     plugin.closeInput(0, 0);
     send(QStringLiteral("Two"), 131, 0);
     QCOMPARE(said.size(), 3);
+}
+
+/* CoreMIDI calls on its own thread and may still be in a call as the port is
+   closed: a board pulled out mid-message freed the device under it. The close
+   waits for that call, and one that comes later finds nobody. */
+void Midi_Test::aDeviceClosesOnceTheDriversCallIsDone()
+{
+    int device = 0;             // whatever the driver was given
+    QVERIFY(!MidiLiveInputs::read(&device, []() { QFAIL("never opened"); }));
+
+    MidiLiveInputs::add(&device);
+    QSemaphore inside, goOn;
+    std::atomic<bool> done(false);
+    std::unique_ptr<QThread> driver(QThread::create([&]() {
+        MidiLiveInputs::read(&device, [&]() {
+            inside.release();
+            goOn.tryAcquire(1, 5000);
+            QThread::msleep(50);
+            done = true;
+        });
+    }));
+    driver->start();
+    QVERIFY(inside.tryAcquire(1, 5000));
+    goOn.release();
+    MidiLiveInputs::remove(&device);
+    QVERIFY(done);
+    QVERIFY(!MidiLiveInputs::read(&device, []() { QFAIL("closed"); }));
+    QVERIFY(driver->wait(5000));
 }
 
 QTEST_MAIN(Midi_Test)

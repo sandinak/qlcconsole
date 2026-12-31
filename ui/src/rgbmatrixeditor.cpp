@@ -881,7 +881,7 @@ void RGBMatrixEditor::slotFixtureGroupActivated(int index)
     {
         m_matrix->setFixtureGroup(FixtureGroup::invalidId());
         m_previewTimer->stop();
-        m_scene->clear();
+        createPreviewItems();   // its dots go with it: the scene alone cleared left them to be freed twice
     }
 }
 

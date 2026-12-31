@@ -12036,8 +12036,9 @@ void ShowTreeView::slotDelete()
             return;
         }
     }
+    // Read before a question: a board's jog moves the selection while one is open.
     const NodeKind kind = currentKind();
-    const quint32 id = currentId();
+    const quint32 id = currentId(), cueId = currentCueId();
     switch (kind)
     {
         case ProductionNode:
@@ -12075,16 +12076,19 @@ void ShowTreeView::slotDelete()
             emit deletedByHand();
         break;
         case LayerNode:
-            if (!sure(m_commander->deleteQuestion(QList<quint32>(), { qMakePair(currentCueId(), id) }), tr("Undo brings it back.")))
+            if (!sure(m_commander->deleteQuestion(QList<quint32>(), { qMakePair(cueId, id) }), tr("Undo brings it back.")))
                 break;
-            m_st->removeLayer(currentCueId(), id);
+            m_st->removeLayer(cueId, id);
             emit deletedByHand();
         break;
         case MoveNode:
+        {
+            const quint32 target = m_tree->currentItem()->data(0, TargetRole).toUInt();
             if (!sure(m_commander->operateQuestion(tr("delete %1").arg(m_tree->currentItem()->text(0))), tr("Undo brings it back.")))
                 break;
-            if (m_st->deleteTargetMoves(currentCueId(), { m_tree->currentItem()->data(0, TargetRole).toUInt() }))
+            if (m_st->deleteTargetMoves(cueId, { target }))
                 emit deletedByHand();
+        }
         break;
         default:
         break;

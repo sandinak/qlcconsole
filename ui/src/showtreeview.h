@@ -1106,7 +1106,7 @@ public:
         ResolveScope(const ResolveScope &) = delete;
         ResolveScope &operator=(const ResolveScope &) = delete;
     private:
-        const ShowTreeView *m_view;
+        const ShowTreeView *m_view = nullptr;
     };
     /** The tree's badge column (the second): its width, kept as the tree
      *  pane is resized, set by dragging the line between the columns and
@@ -1752,24 +1752,24 @@ private:
      *  alone (ShowTreeController::setPreviewSolo); left with the cue. */
     void syncSolo(quint32 cueId);
 
-    Doc *m_doc;
+    Doc *m_doc = nullptr;
     /** The Doc's; guarded, so a hide event during teardown (the Doc gone
      *  first) finds it null instead of freed. */
     ShowTreeByHand m_st;                //!< what is changed through it asks first in Operate
 
-    QToolButton *m_newProduction;
+    QToolButton *m_newProduction = nullptr;
     QAction *m_importAction = nullptr;          ///< Upgrade This Show… on the bar (Q90)
     QAction *m_newProductionAction = nullptr;   ///< on the bar while there's no production (Q96)
-    QToolButton *m_newList;
-    QToolButton *m_newCue;
-    QToolButton *m_addLayer;
-    QToolButton *m_delete;
-    QToolButton *m_undo;
-    QToolButton *m_redo;
-    QToolButton *m_import;
-    QToolButton *m_record;
-    QToolButton *m_merge;
-    QLabel *m_hint;
+    QToolButton *m_newList = nullptr;
+    QToolButton *m_newCue = nullptr;
+    QToolButton *m_addLayer = nullptr;
+    QToolButton *m_delete = nullptr;
+    QToolButton *m_undo = nullptr;
+    QToolButton *m_redo = nullptr;
+    QToolButton *m_import = nullptr;
+    QToolButton *m_record = nullptr;
+    QToolButton *m_merge = nullptr;
+    QLabel *m_hint = nullptr;
     QString m_lastDropFailure;      //!< why the last refused drop did nothing
     struct StepOffer
     {
@@ -1848,9 +1848,9 @@ private:
     bool m_fittingColumns = false;
 
     // Inspector
-    QStackedWidget *m_pages;
-    QLabel *m_emptyPage;
-    QWidget *m_listPage;
+    QStackedWidget *m_pages = nullptr;
+    QLabel *m_emptyPage = nullptr;
+    QWidget *m_listPage = nullptr;
     QScrollArea *m_listScroll = nullptr;   //!< the list page's scroll area, the page in m_pages
     /** P5: the production page (current, main list, timecode) and the
      *  header's switcher of the current production. */
@@ -1878,24 +1878,24 @@ public:
     /** Auto move-in-black (MIB) in the bar */
     class MoveInBlackButton *moveInBlackButton() const { return m_moveInBlack; }
 private:
-    QLabel *m_listTitle;
+    QLabel *m_listTitle = nullptr;
     QToolButton *m_listAbout = nullptr;
-    QComboBox *m_listMode;
-    QComboBox *m_listBase;
-    QLabel *m_listInfo;
-    QWidget *m_cuePage;
+    QComboBox *m_listMode = nullptr;
+    QComboBox *m_listBase = nullptr;
+    QLabel *m_listInfo = nullptr;
+    QWidget *m_cuePage = nullptr;
     /** Several cues (or hits) selected: one page for all of them. */
     SeveralCuesPage *m_several = nullptr;
-    QLineEdit *m_cueNumber;
-    QLineEdit *m_cueName;
+    QLineEdit *m_cueNumber = nullptr;
+    QLineEdit *m_cueName = nullptr;
     /** The cue's own note and its Needs work: under the page, over the notes
      *  added to it, whichever tab is up (ShowNotesPane::setCueRow()). */
     QWidget *m_cueNoteRow = nullptr;
     void syncCueNoteRow();
-    NoteEdit *m_cueNote;
-    QComboBox *m_cueMode;
-    QCheckBox *m_cueBase;
-    QCheckBox *m_cueMix;
+    NoteEdit *m_cueNote = nullptr;
+    QComboBox *m_cueMode = nullptr;
+    QCheckBox *m_cueBase = nullptr;
+    QCheckBox *m_cueMix = nullptr;
     QCheckBox *m_cueSkip = nullptr;
     /** Q328: Fast -- no double-GO guard after the cue (ShowTree::Cue::fast). */
     QCheckBox *m_cueFast = nullptr;
@@ -1940,15 +1940,15 @@ private:
     QToolButton *m_listColour = nullptr;
     /** What a Text colour button shows: @a own, else (dimmed) @a inherited. */
     void showColourButton(QToolButton *button, const QString &own, const QString &inherited);
-    QListWidget *m_cueIncludes;
-    QToolButton *m_includeAdd;
-    QToolButton *m_includeRemove;
-    QToolButton *m_includeUp;
-    QToolButton *m_includeDown;
-    QDoubleSpinBox *m_cueFadeIn;
-    QDoubleSpinBox *m_cueFadeOut;
+    QListWidget *m_cueIncludes = nullptr;
+    QToolButton *m_includeAdd = nullptr;
+    QToolButton *m_includeRemove = nullptr;
+    QToolButton *m_includeUp = nullptr;
+    QToolButton *m_includeDown = nullptr;
+    QDoubleSpinBox *m_cueFadeIn = nullptr;
+    QDoubleSpinBox *m_cueFadeOut = nullptr;
     QComboBox *m_cueCurve = nullptr;    //!< the fades' curve (FadeShape)
-    QDoubleSpinBox *m_cueHold;
+    QDoubleSpinBox *m_cueHold = nullptr;
     QWidget *m_cueFollowRow = nullptr;
     /* Then (showtreelink.cpp): the cue after this one -- the next, another
        (Link), or back round to an earlier one (Loop). */
@@ -2021,8 +2021,8 @@ public:
      *  @a cueId: the right-clicked cue (invalid: the current one). */
     bool convertSelectedCues(int toMain = -1, quint32 cueId = ShowTree::invalidId());
 private:
-    QLabel *m_cueLooks;
-    QListWidget *m_cueLayers;
+    QLabel *m_cueLooks = nullptr;
+    QListWidget *m_cueLayers = nullptr;
     /** "No layers yet": a cue with none says where they come from. */
     QLabel *m_cueNoLayers = nullptr;
     /** "4 layers here, 4 tracked in ▸": the list above, folded. */
@@ -2032,18 +2032,18 @@ private:
     quint32 m_cueLayersPeek = 0xFFFFFFFF;
     /** The list, its folded line or the empty cue's one, as they now are. */
     void showCueLayers();
-    QLabel *m_cueNext;
+    QLabel *m_cueNext = nullptr;
     QLabel *m_cueTracked = nullptr;     //!< what tracks in, value by value
-    QWidget *m_layerPage;
-    QLabel *m_layerTitle;
-    QLabel *m_layerContents;
-    QCheckBox *m_layerRelease;
+    QWidget *m_layerPage = nullptr;
+    QLabel *m_layerTitle = nullptr;
+    QLabel *m_layerContents = nullptr;
+    QCheckBox *m_layerRelease = nullptr;
     /** The "This cue" strip under Play / Solo: what the layer does in this
      *  cue (Release), apart from the preview's tools. */
     QWidget *m_layerThisCue = nullptr;
     ShowTree::Target m_layerReleaseTarget;     //!< a carried-in layer's, for Release
-    QGridLayout *m_rows;
-    QWidget *m_rowsHost;
+    QGridLayout *m_rows = nullptr;
+    QWidget *m_rowsHost = nullptr;
     QStringList m_rowText;
     QString m_layerLacks;       //!< what no light in the open layer can do: the ⓘ's words
     /** The layer page's effects as shown, for refreshEffectRows(). */
@@ -2108,7 +2108,7 @@ private:
 
     // Library
     QLineEdit *m_filter = nullptr;
-    QTreeWidget *m_library;
+    QTreeWidget *m_library = nullptr;
     class ProgrammerStrip *m_programmerStrip = nullptr;
     QWidget *m_libraryPane = nullptr;       //!< filter, + Palette and m_library
     QSplitter *m_mainSplit = nullptr; //!< Library | tree | page

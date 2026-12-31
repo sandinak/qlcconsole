@@ -94,9 +94,7 @@ void App::answerSignal()
     {
         /* An open menu or dialog is closed first, as Escape does, so what
            opened it ends as cancelled and not in the middle of quitting. */
-        QWidget *w = QApplication::activePopupWidget();
-        if (w == nullptr)
-            w = QApplication::activeModalWidget();
+        QWidget *w = openOnTop();
         if (w != nullptr && m_signalCloses < SIGNAL_MAX_CLOSES)
         {
             ++m_signalCloses;

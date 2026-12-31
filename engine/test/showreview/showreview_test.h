@@ -57,6 +57,7 @@ private slots:
     void fix14();
     void fix15();
     void fix15Geometry();
+    void aLightOfADamagedShowIsInNoDeck();
     void fix16();
     void fix16Rows();
     void fix18();

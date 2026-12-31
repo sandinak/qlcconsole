@@ -100,6 +100,7 @@ private slots:
     /** Handed to the console: the tracks let go; taken back, what belongs
      *  at that moment plays (on timecode the clock has run on) */
     void aSuspendedTimelineLetsGoAndComesBackInPlace();
+    void clipsDeletedAsItPlays();
 
 private:
     Doc *m_doc;

@@ -3587,6 +3587,69 @@ void ShowTreeView_Test::whileTheShowRunsTheQuestionDefaultsToCancel()
     QCOMPARE(asked, 6);
 }
 
+/* A board's jog moves the tree's selection while a question is open: yes
+   then took the move of the cue the jog was on, or nothing. */
+void ShowTreeView_Test::aQuestionIsAboutTheRowItNamed()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main", ShowTree::ListMode::Tracking);
+    QList<quint32> cues;
+    for (int i = 0; i < 3; ++i)
+        cues << st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    StageTarget *who = m_doc->monitorProperties()->addStageTarget();
+    const quint32 target = who->id();
+    QVERIFY(st->moveTargetTo(cues[0], target, QVector3D(1, 1, 0)));
+    QVERIFY(st->moveTargetTo(cues[2], target, QVector3D(3, 1, 0)));
+    Target light;
+    light.fixtures << 7;
+    const quint32 layer = st->addLayer(cues[0], light, "Wash");
+    QVERIFY(layer != ShowTree::invalidId());
+
+    ShowTreeView view(nullptr, m_doc);
+    view.show();
+    view.tree()->expandAll();
+    m_doc->setMode(Doc::Operate);
+    auto design = qScopeGuard([this]() { m_doc->setMode(Doc::Design); });
+    auto rowUnder = [&view](quint32 cue, ShowTreeView::NodeKind kind) {
+        QTreeWidgetItem *found = nullptr;
+        for (QTreeWidgetItemIterator it(view.tree()); *it && found == nullptr; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == kind)
+            {
+                view.tree()->setCurrentItem(*it);
+                if (view.currentCueId() == cue)
+                    found = *it;
+            }
+        return found;
+    };
+    auto moves = [st, target](quint32 cue) {
+        for (const ShowTreeController::TargetMove &m : st->cueTargetMoves(cue))
+            if (m.target == target)
+                return m.own;
+        return false;
+    };
+    QVERIFY(moves(cues[0]) && moves(cues[2]));
+
+    // The jog goes on to the last cue's own move before the yes
+    int asked = 0;
+    view.setConfirm([&](const QString &, const QString &text, const QString &) {
+        ++asked;
+        return text.contains("delete") && rowUnder(cues[2], ShowTreeView::MoveNode) != nullptr;
+    });
+    QVERIFY(rowUnder(cues[0], ShowTreeView::MoveNode) != nullptr);
+    view.slotDelete();
+    QCOMPARE(asked, 1);
+    QVERIFY(!moves(cues[0]));
+    QVERIFY(moves(cues[2]));
+
+    // A layer the same
+    m_doc->setMode(Doc::Design);        // one question lasts until Design
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(rowUnder(cues[0], ShowTreeView::LayerNode) != nullptr);
+    view.slotDelete();
+    QCOMPARE(asked, 2);
+    QCOMPARE(int(st->cue(cues[0])->layers.count()), 0);
+}
+
 /* A rebuild cleared the view and filled it again: every edit, undo and
    redo laid out and painted the whole tree, most of an undo on CoupDeGras
    once the rest was fast (2026-12-19). Now it is built off the view and
@@ -10720,6 +10783,59 @@ void ShowTreeView_Test::captureFromTheOpaqueRow()
     QVERIFY(m_doc->showTree()->undo());
     view.tree()->expandAll();
     QVERIFY(layerRow(view.tree(), "Haze") != nullptr);
+}
+
+/* Upgrade this show in Operate, and no to "change the show's cues?": the
+   window says what was not done, and nothing was. So with a scene captured
+   into palettes, and with a production made. */
+void ShowTreeView_Test::upgradeRefusedInOperateChangesNothing()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    Scene *haze = nullptr;
+    EFX *efx = nullptr;
+    Chaser *chaser = oldShow(m_doc, towers->id(), dimmer(255, "Full"), &haze, &efx);
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    int refused = 0;
+    view.setConfirm([&](const QString &title, const QString &, const QString &) {
+        if (title != QLatin1String("Operate"))
+            return true;
+        ++refused;
+        return false;
+    });
+    QString said;
+    view.setConverterRunner([&](ShowConverter *c) {
+        c->setChosen(chaser->id(), true);
+        said = c->convert().join(QLatin1Char('\n'));
+    });
+    auto things = [this]() {
+        return QList<qsizetype>{ m_doc->functions().size(), m_doc->palettes().size(), m_doc->showTree()->productions().size() };
+    };
+    auto design = qScopeGuard([this]() { m_doc->setMode(Doc::Design); });
+
+    const QList<qsizetype> before = things();
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(view.openUpgrade().isEmpty());
+    QCOMPARE(refused, 1);
+    QVERIFY2(said.contains(ShowTreeController::operateEditsRefused()), qPrintable(said));
+    QCOMPARE(things(), before);
+    QVERIFY(!st->canUndo());
+    QCoreApplication::processEvents();              // the no holds for one click
+    QCOMPARE(ShowTreeByHand(st)->addProduction("Spring"), invalidId());
+    QCOMPARE(refused, 2);
+
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(view.openUpgrade().size(), 1);
+    const QList<qsizetype> upgraded = things();
+    const quint64 last = st->undoStamp();
+    ShowTreeController::CapturePlan plan;
+    m_doc->setMode(Doc::Operate);
+    QCoreApplication::processEvents();
+    QVERIFY(!ShowTreeByHand(st)->captureIntoPalettes(haze->id(), &plan));
+    QCOMPARE(refused, 3);
+    QCOMPARE(plan.why, ShowTreeController::operateEditsRefused());
+    QCOMPARE(things(), upgraded);
+    QCOMPARE(st->undoStamp(), last);
 }
 
 /* Upgrade this show (§3.7, the File menu and the banner): every chaser and

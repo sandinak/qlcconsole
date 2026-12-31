@@ -53,6 +53,7 @@
 #include "doc.h"
 #include "app.h"
 #include "itemicons.h"
+#include "treecolumns.h"
 
 #define KColumnName         0
 #define KColumnAddress      1
@@ -835,8 +836,9 @@ void FixtureRemap::slotRemoveRemap()
 void FixtureRemap::slotUpdateConnections()
 {
     remapWidget->update();
-    m_sourceTree->resizeColumnToContents(KColumnName);
-    m_targetTree->resizeColumnToContents(KColumnName);
+    // Once for all the rows Expand All opens.
+    TreeColumns::fitSoon(m_sourceTree, KColumnName);
+    TreeColumns::fitSoon(m_targetTree, KColumnName);
 }
 
 void FixtureRemap::slotSourceSelectionChanged()

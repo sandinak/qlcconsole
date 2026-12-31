@@ -2135,6 +2135,8 @@ public:
     /** The question, and what follows it. */
     static QString operateEditQuestion();
     static QString operateEditDetails();
+    /** What didn't happen, and why, when that was answered with no */
+    static QString operateEditsRefused();
     /** The window's way to ask (true: yes). None: never asked. */
     void setOperateEditAsker(const std::function<bool()> &asker) { m_editAsker = asker; }
     /** Yes was said, to this question or to another about an edit here. */

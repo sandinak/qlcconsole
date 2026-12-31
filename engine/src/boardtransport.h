@@ -300,6 +300,11 @@ public:
     };
     void setBuildHandler(const BuildHandler &handler);
     void clearBuildHandler() { setBuildHandler(BuildHandler()); }
+    /** The title of the window open over the app, one that must be shut
+     *  before anything else is done there ("" none): UNDO waits for it, as
+     *  the keyboard's does. */
+    void setOpenWindow(const std::function<QString()> &title) { m_openWindow = title; }
+    QString openWindow() const { return m_openWindow ? m_openWindow() : QString(); }
     /** Build mode's strip @p strip: its Workbench layer (false: none). */
     bool buildLayerOn(quint32 universe, int strip, BuildLayer *layer) const;
 
@@ -845,6 +850,7 @@ private:
     QSet<quint32> m_lampsSwept;
     TimelineHandler m_timeline;
     EditHandler m_edit;
+    std::function<QString()> m_openWindow;
     TypingHandler m_typing;
     bool m_wasTyping = false;
     BuildHandler m_build;

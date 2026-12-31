@@ -371,6 +371,10 @@ public:
      *  No-op when the show is not running. */
     void seekRunning(quint32 ms);
 
+    /** Clips about to be deleted: a run of this show lets go of them. Between
+     *  frames (Track::removeShowFunction() and removeTrack() call it). */
+    void letGoOfClips(const QList<ShowFunction *> &clips);
+
     /** Push the current external absolute position (ms) to the runner. */
     void setExternalTime(quint32 ms);
 

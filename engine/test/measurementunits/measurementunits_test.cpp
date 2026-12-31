@@ -163,6 +163,24 @@ void MeasurementUnits_Test::parseWeightInvalid()
     QVERIFY(!ok);
 }
 
+/* A damaged show's length: not a number, or more millimetres than are kept.
+   Shown somehow, and the app goes on. */
+void MeasurementUnits_Test::aDamagedLengthIsStillShown()
+{
+    for (MU::LengthUnit u : { MU::Millimetres, MU::Centimetres, MU::Metres, MU::Inches, MU::Feet })
+    {
+        QCOMPARE(MU::formatLength(qQNaN(), u), MU::formatLength(0.0, u));
+        for (double mm : { qInf(), 1.0e300, 1.0e18 })
+        {
+            QCOMPARE(MU::formatLength(mm, u), MU::formatLength(2.0e9, u));
+            QCOMPARE(MU::formatLength(-mm, u), QLatin1Char('-') + MU::formatLength(2.0e9, u));
+        }
+    }
+    QCOMPARE(MU::toStoredMm(qQNaN()), 0);
+    QCOMPARE(MU::toStoredMm(1.0e300), 2000000000);
+    QCOMPARE(MU::toStoredMm(-qInf()), -2000000000);
+}
+
 void MeasurementUnits_Test::formatLength_data()
 {
     QTest::addColumn<double>("mm");

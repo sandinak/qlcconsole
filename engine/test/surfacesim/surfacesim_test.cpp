@@ -7761,6 +7761,53 @@ void SurfaceSim_Test::theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips()
     m_doc->setMode(Doc::Design);
 }
 
+/* A window open over the app holds what it is about: UNDO took a light just
+   added from under its own Fixture Properties, and OK wrote to it. As Cmd-Z
+   does, UNDO waits: in the Show Tree's history and in Build's. */
+void SurfaceSim_Test::undoWaitsForAnOpenWindow()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    QSignalSpy said(bt, &BoardTransport::said);
+    QSignalSpy refused(bt, &BoardTransport::refused);
+    QString open;
+    bt->setOpenWindow([&open]() { return open; });
+    const auto letGo = qScopeGuard([bt]() { bt->setOpenWindow(nullptr); bt->clearBuildHandler(); });
+    const quint32 cue = st->cueList(m_doc->controlMap()->runTabList())->cues.at(0).id;
+    st->pickCue(cue);
+    QVERIFY(st->renameNode(cue, QStringLiteral("Renamed")));
+    const int steps = st->undoSteps().size();
+    QVERIFY(steps > 0);
+    QVERIFY(xtKey(xt, kXtAudio));
+    QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+
+    open = QStringLiteral("Fixture Properties");
+    QVERIFY(xtKey(xt, kXtUndo));
+    QCOMPARE(st->undoSteps().size(), steps);
+    QCOMPARE(refused.size(), 1);
+    QVERIFY2(lastSaid(said).contains(open), qPrintable(lastSaid(said)));
+    open.clear();
+    QVERIFY(xtKey(xt, kXtUndo));
+    QCOMPARE(st->undoSteps().size(), steps - 1);
+
+    int undone = 0;
+    BoardTransport::BuildHandler h;
+    h.undoText = []() { return QStringLiteral("add light"); };
+    h.undo = [&undone]() { ++undone; return QStringLiteral("add light"); };
+    bt->setBuildHandler(h);
+    QVERIFY(xtKey(xt, 65));                         // A.INST: Build mode
+    QCOMPARE(bt->mode(u), BoardTransport::Build);
+    open = QStringLiteral("Fixture Properties");
+    QVERIFY(xtKey(xt, kXtUndo));
+    QCOMPARE(undone, 0);
+    open.clear();
+    QVERIFY(xtKey(xt, kXtUndo));
+    QCOMPARE(undone, 1);
+}
+
 void SurfaceSim_Test::theXTouchsBuildModeIsTheWorkbenchsLayers()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);

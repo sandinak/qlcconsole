@@ -34,6 +34,7 @@
 #include "universe.h"
 #include "qlcfile.h"
 #include "show.h"
+#include "betweenframes.h"
 #include "doc.h"
 #include "speedmasters.h"
 #include "genericfader.h"
@@ -203,8 +204,14 @@ bool Show::copyExactlyFrom(const Show *show)
     }
 
     {
-        QMutexLocker locker(&m_tracksMutex);
-        foreach (quint32 id, m_tracks.keys())
+        BetweenFrames hold(doc());
+        QList<quint32> ids;
+        {
+            QMutexLocker locker(&m_tracksMutex);
+            ids = m_tracks.keys();
+        }
+        // Not under m_tracksMutex: removeTrack() takes a run's lock first
+        for (quint32 id : std::as_const(ids))
             removeTrack(id);
     }
     m_markers.clear();
@@ -301,6 +308,7 @@ bool Show::addTrack(Track *track, quint32 id)
 {
     Q_ASSERT(track != NULL);
 
+    BetweenFrames hold(doc());      // before the lock: a frame takes them in that order
     QMutexLocker locker(&m_tracksMutex);
 
     // No ID given, this method can assign one
@@ -309,6 +317,7 @@ bool Show::addTrack(Track *track, quint32 id)
 
      track->setId(id);
      track->setShowId(this->id());
+     track->setShow(this);
      m_tracks[id] = track;
 
      // The track's intensity attribute starts at its submaster (a loaded or
@@ -321,6 +330,11 @@ bool Show::addTrack(Track *track, quint32 id)
 
 bool Show::removeTrack(quint32 id)
 {
+    BetweenFrames hold(doc());
+    // A run of this show holds the track's clips. Before m_tracksMutex: a
+    // run takes the two in that order.
+    if (const Track *going = track(id))
+        letGoOfClips(going->showFunctions());
     QMutexLocker locker(&m_tracksMutex);
     if (m_tracks.contains(id) == true)
     {
@@ -807,6 +821,13 @@ void Show::setTimecodeFollow(bool enable)
 bool Show::timecodeFollow() const
 {
     return m_timecodeFollow;
+}
+
+void Show::letGoOfClips(const QList<ShowFunction *> &clips)
+{
+    QMutexLocker rlock(&m_runnerMutex);
+    if (m_runner != NULL)
+        m_runner->letGo(clips);
 }
 
 void Show::setExternalTime(quint32 ms)

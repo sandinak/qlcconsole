@@ -2843,7 +2843,8 @@ void OutputRuleKeeper::changeFiring(const std::function<void()> &change, const Q
         any = wasDry != nowDry;
         wet = !(wasDry - nowDry).isEmpty();
         // A new mode starts over: nothing in it was switched yet.
-        m_madeLive = mode == showMode() ? (m_madeLive | (wasDry - nowDry)) - nowDry : QSet<quint32>();
+        const QSet<quint32> made = wasDry - nowDry;
+        m_madeLive = mode == showMode() ? (m_madeLive | made) - nowDry : QSet<quint32>();
     }
     if (any)
     {

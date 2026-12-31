@@ -2730,11 +2730,12 @@ void FixtureManager_Test::aShowLoadBuildsEachListOnce()
         w.writeEndDocument();
     }
 
+    // Before the lists: they tell of themselves as they go, too.
+    int groupRebuilds = 0, inventoryRebuilds = 0, managerSorts = 0;
     FixtureManager mgr(nullptr, m_doc);
     FixtureGroupSource groups(m_doc);
     MonitorInventoryPanel inventory(m_doc, nullptr);
 
-    int groupRebuilds = 0, inventoryRebuilds = 0, managerSorts = 0;
     connect(groups.model(), &QAbstractItemModel::modelReset, this, [&]() { groupRebuilds++; });
     connect(inventory.m_tree->model(), &QAbstractItemModel::modelReset,
             this, [&]() { inventoryRebuilds++; });

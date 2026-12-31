@@ -34,6 +34,7 @@
 #include <QInputDialog>
 #include <QTextDocument>
 #include <QFileDialog>
+#include <QBuffer>
 #include <QPdfWriter>
 #include <QPageSize>
 #include <QSaveFile>
@@ -45,6 +46,7 @@
 #include <QLabel>
 
 #include "programmercontroller.h"
+#include "qlcfile.h"
 #include "monitorproperties.h"
 #include "performerfill.h"
 #include "venuecorrections.h"
@@ -1183,19 +1185,26 @@ bool FocusCallsDialog::writeReport(Doc *doc, const QString &venue, const QString
     const QString suffix = QFileInfo(path).suffix().toLower();
     if (suffix == QLatin1String("pdf"))
     {
-        QPdfWriter pdf(path);
-        pdf.setTitle(tr("Focus report: %1").arg(venue));
-        pdf.setCreator(QStringLiteral("qlcconsole"));
-        // Landscape: ten columns read across the page.
-        pdf.setPageLayout(QPageLayout(QPageSize(QPageSize::Letter), QPageLayout::Landscape,
-                                      QMarginsF(12, 12, 12, 12), QPageLayout::Millimeter));
-        QTextDocument page;
-        page.setHtml(FocusReport::html(doc, venue, show));
-        page.print(&pdf);
-        if (!QFileInfo::exists(path))
+        // Drawn first, then written whole: a QPdfWriter says nothing of a
+        // file it can't write, and leaves half of one on a full disk.
+        QBuffer pages;
+        pages.open(QIODevice::WriteOnly);
+        {
+            QPdfWriter pdf(&pages);
+            pdf.setTitle(tr("Focus report: %1").arg(venue));
+            pdf.setCreator(QStringLiteral("qlcconsole"));
+            // Landscape: ten columns read across the page.
+            pdf.setPageLayout(QPageLayout(QPageSize(QPageSize::Letter), QPageLayout::Landscape,
+                                          QMarginsF(12, 12, 12, 12), QPageLayout::Millimeter));
+            QTextDocument page;
+            page.setHtml(FocusReport::html(doc, venue, show));
+            page.print(&pdf);
+        }
+        QString error;
+        if (QLCFile::writeWhole(path, pages.data(), &error) != QFile::NoError)
         {
             if (why != nullptr)
-                *why = tr("Cannot write %1.").arg(QDir::toNativeSeparators(path));
+                *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), error);
             return false;
         }
         return true;

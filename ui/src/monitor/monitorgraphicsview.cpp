@@ -4387,7 +4387,8 @@ double MonitorGraphicsView::structureCoverageByItsFixtures(const QString &kind, 
            truss it barely touches. Measured at 129 px wide for a 300 mm
            fixture whose body is about 29 -- almost all of it text. */
         const QRectF icon = it.value()->mapRectToScene(it.value()->iconRect());
-        const QRectF r = icon.intersected(hostRect);
+        // Within what a region can count: a damaged show's lights stand anywhere.
+        const QRectF r = icon.intersected(hostRect).intersected(QRectF(-1.0e8, -1.0e8, 2.0e8, 2.0e8));
         if (r.isEmpty() == false)
         {
             covered += r.toAlignedRect();

@@ -24,6 +24,7 @@
 #include "mastertimer.h"                // MasterTimer::timerTick()
 #include "universe.h"
 #include "showrunner.h"
+#include "show.h"
 #undef protected
 #undef private
 #include "qlcfixturedef.h"
@@ -39,7 +40,6 @@
 #include "qlcfile.h"
 #include "../iopluginstub/iopluginstub.h"
 #include "fixture.h"
-#include "show.h"
 #include "track.h"
 #include "scene.h"
 #include "chaser.h"
@@ -866,6 +866,32 @@ void ShowRunner_Test::aStopHereMarkerStopsTheShowOnIt()
     rig.show->setCycle(false, 300, 800);
     rig.show->stop(FunctionParent::master());
     rig.tick(2);
+}
+
+void ShowRunner_Test::clipsDeletedAsItPlays()
+{
+    Rig rig(this);
+    rig.doc->setLastLookEnabled(false);
+    Track *t = rig.track(rig.scene(rig.dims[0], 200), 0, 400);
+    rig.item(t, rig.scene(rig.dims[1], 200), 400, 400);
+    rig.item(t, rig.scene(rig.dims[2], 200), 800, 400);
+    Track *other = rig.track(rig.scene(rig.dims[3], 200), 600, 1000);
+    rig.start();
+    rig.playTo(200);
+    QCOMPARE(rig.levels(), (QList<int> { 200, 0, 0, 0 }));
+
+    /* The one that plays, the one after it and the other track go. The run
+       had them in its list: it read them there after they were deleted. */
+    QVERIFY(t->removeShowFunction(t->showFunctions().at(1)));
+    QVERIFY(t->removeShowFunction(t->showFunctions().at(0)));
+    QVERIFY(rig.show->removeTrack(other->id()));
+    QCOMPARE(rig.show->m_runner->m_timeFunctions, t->showFunctions());
+    rig.tick(100 / MasterTimer::tick());
+    QCOMPARE(rig.levels(), (QList<int> { 200, 0, 0, 0 }));      // to its end
+    rig.tick(300 / MasterTimer::tick());
+    QCOMPARE(rig.levels(), (QList<int> { 0, 0, 0, 0 }));
+    rig.tick(300 / MasterTimer::tick());
+    QCOMPARE(rig.levels(), (QList<int> { 0, 0, 200, 0 }));      // at its own time
 }
 
 QTEST_GUILESS_MAIN(ShowRunner_Test)

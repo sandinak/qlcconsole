@@ -35,7 +35,11 @@ private slots:
 
     void initial();
     void startStop();
+    void aSecondShowKeepsTheRunningFrameRate();
     void startStopFunction();
+    /** Something that starts a function again as it stops (a cue list
+     *  playing, a listener) while it is deleted: not left in the timer. */
+    void aDeletedFunctionStartedAgainAsItStops();
     void registerUnregisterDMXSource();
     /** An external beat that comes in while a tick runs is the next
      *  tick's beat, not lost at the end of this one (TSan L4). */

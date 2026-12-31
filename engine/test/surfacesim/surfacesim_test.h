@@ -360,6 +360,7 @@ private slots:
        for a hazard's or a muted layer, never in the Board Log, never
        waiting for a frame being built; dark again back in Cues. */
     void aStripsMeterIsWhatItsLayerPutsOutNow();
+    void undoWaitsForAnOpenWindow();
     void aHitsMeterLastsAsLongAsItsLights();
     void theHitFireHitTakesNextIsNamedOnItsStripAndTheDisplay();
     void outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt();

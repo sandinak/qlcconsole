@@ -74,6 +74,7 @@
 #include "changejournal.h"
 #include "wledfixture.h"
 #include "doc.h"
+#include "betweenframes.h"
 #include "surfacesetup.h"
 #include "powerlimiter.h"
 #include "groupmasters.h"
@@ -476,7 +477,9 @@ void Doc::clearContents()
     QListIterator <quint32> funcit(m_functions.keys());
     while (funcit.hasNext() == true)
     {
+        BetweenFrames hold(this);
         Function* func = m_functions.take(funcit.next());
+        hold.done();
         if (func == NULL)
             continue;
         emit functionRemoved(func->id());
@@ -495,7 +498,9 @@ void Doc::clearContents()
     QListIterator <quint32> palIt(m_palettes.keys());
     while (palIt.hasNext() == true)
     {
+        BetweenFrames hold(this);
         QLCPalette *palette = m_palettes.take(palIt.next());
+        hold.done();
         QLCPalette::touchLooks();
         emit paletteRemoved(palette->id());
         delete palette;
@@ -514,7 +519,9 @@ void Doc::clearContents()
     QListIterator <quint32> grpit(m_fixtureGroups.keys());
     while (grpit.hasNext() == true)
     {
+        BetweenFrames hold(this);
         FixtureGroup* grp = m_fixtureGroups.take(grpit.next());
+        hold.done();
         quint32 grpID = grp->id();
         delete grp;
         emit fixtureGroupRemoved(grpID);
@@ -524,13 +531,16 @@ void Doc::clearContents()
     QListIterator <quint32> fxit(m_fixtures.keys());
     while (fxit.hasNext() == true)
     {
+        BetweenFrames hold(this);
         Fixture* fxi = m_fixtures.take(fxit.next());
+        m_fixturesListCacheUpToDate = false;
+        hold.done();
         quint32 fxID = fxi->id();
         // Invalidate the cached fixtures() list BEFORE emitting: the fixture is
         // already out of m_fixtures, so a listener that calls fixtures() during
         // the signal rebuilds from the live map and never sees this freed
-        // pointer (was a use-after-free / shutdown crash).
-        m_fixturesListCacheUpToDate = false;
+        // pointer (was a use-after-free / shutdown crash). Nor does a frame:
+        // marked while none is worked out.
         delete fxi;
         QLCPalette::touchLooks();
         emit fixtureRemoved(fxID);
@@ -1089,6 +1099,7 @@ void Doc::revertProgrammer()
 
 QSharedPointer<AudioCapture> Doc::audioInputCapture() const
 {
+    QMutexLocker locker(&m_inputCaptureMutex);
     if (!m_inputCapture)
     {
         qDebug() << "Creating new audio capture";
@@ -1101,6 +1112,7 @@ QSharedPointer<AudioCapture> Doc::audioInputCapture() const
 
 QSharedPointer<AudioCapture> Doc::existingAudioInputCapture() const
 {
+    QMutexLocker locker(&m_inputCaptureMutex);
     return m_inputCapture;
 }
 
@@ -1109,11 +1121,22 @@ void Doc::destroyAudioCapture()
     // The beat first, while what it listens to is still there.
     if (m_ioMap != NULL && m_ioMap->beatGeneratorType() == InputOutputMap::Audio)
         m_ioMap->setBeatGeneratorType(InputOutputMap::Disabled);
-    if (m_inputCapture.isNull() == false)
+    // Out of the Doc under the lock; it goes (and waits for its thread) after
+    QSharedPointer<AudioCapture> last;
     {
-        qDebug() << "Destroying audio capture";
-        m_inputCapture.clear();
+        QMutexLocker locker(&m_inputCaptureMutex);
+        last.swap(m_inputCapture);
     }
+    if (!last.isNull())
+        qDebug() << "Destroying audio capture";
+}
+
+void Doc::restartAudioCapture()
+{
+    const InputOutputMap::BeatGeneratorType beat = m_ioMap->beatGeneratorType();
+    destroyAudioCapture();
+    m_ioMap->setBeatGeneratorType(beat);    // a beat taken from the audio input: from the new one
+    emit audioCaptureRestarted();
 }
 
 /*****************************************************************************
@@ -1537,8 +1560,10 @@ bool Doc::addFixture(Fixture* fixture, quint32 id, bool crossUniverse)
     }
 
     fixture->setID(id);
+    BetweenFrames hold(this);
     m_fixtures.insert(id, fixture);
     m_fixturesListCacheUpToDate = false;
+    hold.done();
 
     /* Patch fixture change signals thru Doc */
     connect(fixture, SIGNAL(changed(quint32)),
@@ -1838,6 +1863,7 @@ bool Doc::patchFixtures(const QList<FixturePatch> &patches, QString *why)
     QSet<quint32> moving;
     foreach (const FixturePatch &p, patches)
         moving.insert(p.fixtureId);
+    BetweenFrames hold(this);
     QMutableHashIterator <quint32, quint32> it(m_addresses);
     while (it.hasNext() == true)
     {
@@ -1845,6 +1871,7 @@ bool Doc::patchFixtures(const QList<FixturePatch> &patches, QString *why)
         if (moving.contains(it.value()))
             it.remove();
     }
+    hold.done();
 
     QList<quint32> firsts;          // patched for the first time (from the inventory)
     foreach (const FixturePatch &p, patches)
@@ -1987,9 +2014,12 @@ bool Doc::deleteFixture(quint32 id)
 {
     if (m_fixtures.contains(id) == true)
     {
+        // Taken out between two frames: none reads it after this, and it can go.
+        BetweenFrames hold(this);
         Fixture* fxi = m_fixtures.take(id);
-        Q_ASSERT(fxi != NULL);
         m_fixturesListCacheUpToDate = false;
+        hold.done();
+        Q_ASSERT(fxi != NULL);
         clearFixturePairs(fxi, inputOutputMap());
         m_patchedChannels.remove(id);
 
@@ -2045,11 +2075,13 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
     QListIterator <quint32> fxit(m_fixtures.keys());
     while (fxit.hasNext() == true)
     {
+        BetweenFrames hold(this);
         Fixture* fxi = m_fixtures.take(fxit.next());
+        m_fixturesListCacheUpToDate = false;
+        hold.done();
         disconnect(fxi, SIGNAL(changed(quint32)),
                    this, SLOT(slotFixtureChanged(quint32)));
         delete fxi;
-        m_fixturesListCacheUpToDate = false;
     }
     m_latestFixtureId = 0;
     // What each channel was: one that is the same after keeps its value.
@@ -2134,8 +2166,10 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
                 newFixture->setChannelModifier(s, chMod);
         }
 
+        BetweenFrames hold(this);
         m_fixtures.insert(id, newFixture);
         m_fixturesListCacheUpToDate = false;
+        hold.done();
 
         /* Patch fixture change signals thru Doc */
         connect(newFixture, SIGNAL(changed(quint32)),
@@ -2224,6 +2258,10 @@ QList<Fixture*> const& Doc::fixtures() const
 {
     if (!m_fixturesListCacheUpToDate)
     {
+        // By whichever thread asks first, and one at a time.
+        QMutexLocker locker(&m_fixturesListMutex);
+        if (m_fixturesListCacheUpToDate)
+            return m_fixturesListCache;
         // Sort fixtures by id
         QMap <quint32, Fixture*> fixturesMap;
         QHashIterator <quint32, Fixture*> hashIt(m_fixtures);
@@ -2233,7 +2271,7 @@ QList<Fixture*> const& Doc::fixtures() const
             fixturesMap.insert(hashIt.key(), hashIt.value());
         }
         const_cast<QList<Fixture*>&>(m_fixturesListCache) = fixturesMap.values();
-        const_cast<bool&>(m_fixturesListCacheUpToDate) = true;
+        m_fixturesListCacheUpToDate = true;
     }
     return m_fixturesListCache;
 }
@@ -2392,7 +2430,9 @@ bool Doc::addFixtureGroup(FixtureGroup* grp, quint32 id)
     else
     {
         grp->setId(id);
+        BetweenFrames hold(this);
         m_fixtureGroups[id] = grp;
+        hold.done();
 
         /* Patch fixture group change signals thru Doc */
         connect(grp, SIGNAL(changed(quint32)),
@@ -2410,7 +2450,9 @@ bool Doc::deleteFixtureGroup(quint32 id)
 {
     if (m_fixtureGroups.contains(id) == true)
     {
+        BetweenFrames hold(this);
         FixtureGroup* grp = m_fixtureGroups.take(id);
+        hold.done();
         Q_ASSERT(grp != NULL);
 
         // Its lights stay in the groups made of it.
@@ -2603,7 +2645,10 @@ bool Doc::addPalette(QLCPalette *palette, quint32 id)
     else
     {
         palette->setID(id);
+        palette->m_inDoc = this;
+        BetweenFrames hold(this);
         m_palettes[id] = palette;
+        hold.done();
 
         QLCPalette::touchLooks();
         emit paletteAdded(id);
@@ -2617,7 +2662,10 @@ bool Doc::deletePalette(quint32 id)
 {
     if (m_palettes.contains(id) == true)
     {
+        // Out between two frames: none reads it after this, and it can go.
+        BetweenFrames hold(this);
         QLCPalette *palette = m_palettes.take(id);
+        hold.done();
         Q_ASSERT(palette != NULL);
 
         // Detach from any scene that references this palette so no
@@ -2721,8 +2769,10 @@ bool Doc::addFunction(Function* func, quint32 id)
                 func, SLOT(slotFixtureRemoved(quint32)));
 
         // Place the function in the map and assign it the new ID
+        BetweenFrames hold(this);
         m_functions[id] = func;
         func->setID(id);
+        hold.done();
         emit functionAdded(id);
         setModified();
 
@@ -2771,13 +2821,19 @@ bool Doc::deleteFunction(quint32 id)
         // stopped there -- while it is still in the Doc, so anything its
         // stopping asks the Doc about (a chaser's steps) is still found.
         masterTimer()->removeFunction(func);
+        BetweenFrames hold(this);
         m_functions.remove(id);
+        hold.done();
 
         if (m_startupFunctionId == id)
             m_startupFunctionId = Function::invalidId();
 
         emit functionRemoved(id);
         setModified();
+        /* Once more, now that nothing finds it: whatever plays it (a cue list
+           that reached it, a listener that starts it again as it stops) may
+           have started it since, and the timer would tick it freed. */
+        masterTimer()->removeFunction(func);
         delete func;
 
         return true;
@@ -2931,6 +2987,7 @@ MonitorProperties *Doc::monitorProperties()
     if (m_monitorProps == NULL)
     {
         m_monitorProps = new MonitorProperties();
+        m_monitorProps->setInDoc(this);
         /* A target on a light stands where the light is (FloorFollow). */
         m_monitorProps->setFixturePointResolver([this](quint32 fid, QVector3D &at) {
             return FloorFollow::markPoint(this, fid, at);

@@ -212,9 +212,11 @@ void BeatTracker::setFormat(int sampleRate,
     m_sampleRate = sampleRate;
     m_frameSize  = bufferSize;
     m_channels   = channels;
-    m_fftSize    = nextPowerOfTwo(m_frameSize);
-
-    allocateFft();
+    if (nextPowerOfTwo(m_frameSize) != m_fftSize)
+    {
+        m_fftSize = nextPowerOfTwo(m_frameSize);
+        allocateFft();
+    }
 
     m_window.clear();
     initWindow();

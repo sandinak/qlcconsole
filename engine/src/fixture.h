@@ -765,7 +765,7 @@ public:
      *      control is held down.
      *    - HazardRunning (fog, haze, a 3R/3B/4 laser): armed with a press
      *      of the spotter's Arm control, it stays armed until their Kill. */
-    enum Behaviour
+    enum Behaviour : int
     {
         LightBehaviour = 0,
         MachineryBehaviour,
