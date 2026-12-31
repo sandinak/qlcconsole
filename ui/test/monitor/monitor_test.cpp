@@ -37195,6 +37195,66 @@ void Monitor_Test::fixturePropertiesIdentifyAndResetSayTheyRun()
     QCOMPARE(changed, QStringList({ QStringLiteral("fixtureIdentify|Identifying…|0"), QStringLiteral("fixtureReset|Resetting…|0") }));
 }
 
+/* Identify greys itself as it is clicked, and the keyboard went on to the
+   next button, Reset: Return or Space right after the click reset the light.
+   In Fixture Properties and in the small window of a light that has no place
+   on the plot yet. */
+void Monitor_Test::returnAfterIdentifyNeverResetsTheLight()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    FixtureCleanup cleanup(m_doc);
+    Fixture *f = stagedWithMaintenance(m_doc, &cleanup);
+    QVERIFY(f != nullptr);
+    QVERIFY(m_doc->patchFixture(f->id(), 0, 440));
+    const int held = Monitor::maintenanceHoldMs();
+    Monitor::setMaintenanceHoldMs(150);
+    auto restoreHold = qScopeGuard([held]() { Monitor::setMaintenanceHoldMs(held); });
+    Universe *uni = m_doc->inputOutputMap()->universes().first();
+    const int control = int(f->address()) + 1;
+
+    for (bool placed : { true, false })
+    {
+        InventoryRig rig;
+        QVERIFY(rig.build(m_doc));
+        for (Qt::Key key : { Qt::Key_Space, Qt::Key_Return, Qt::Key_Enter })
+        {
+            QTRY_COMPARE_WITH_TIMEOUT(int(uni->preGMValue(control)), 0, 2000);
+            QString title, reset;
+            int sent = -1, after = -1;
+            QTimer::singleShot(0, this, [&]() {
+                QWidget *dlg = modalOrFixtureEditor();
+                if (dlg == nullptr)
+                    return;
+                title = dlg->windowTitle();
+                QPushButton *identify = findButtonByText(dlg, QStringLiteral("Identify"));
+                QPushButton *resetBtn = findButtonByText(dlg, QStringLiteral("Reset"));
+                dlg->activateWindow();
+                if (identify != nullptr && resetBtn != nullptr && QTest::qWaitForWindowActive(dlg))
+                {
+                    identify->setFocus(Qt::MouseFocusReason);
+                    identify->click();
+                    sent = int(uni->preGMValue(control));
+                    QTest::keyClick(dlg->windowHandle(), key);
+                    after = int(uni->preGMValue(control));
+                    reset = resetBtn->text();
+                }
+                dlg->close();
+            });
+            if (placed)
+                rig.mon->showFixtureItemEditor(f->id());
+            else
+                rig.mon->showFixturePropertiesById(f->id());
+            const QByteArray at = (title + QLatin1Char(' ') + QKeySequence(key).toString()).toUtf8();
+            QCOMPARE(title.startsWith(QStringLiteral("Fixture Properties")), placed);
+            QVERIFY2(sent == 214, at.constData());          // Identify's own value
+            QVERIFY2(after != 204, at.constData());         // never Reset's
+            QVERIFY2(reset == QStringLiteral("Reset"), at.constData());
+        }
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(int(uni->preGMValue(control)), 0, 2000);
+}
+
 void Monitor_Test::aLiveHeadsTurnIsSaidFirst()
 {
     TurnRig rig;

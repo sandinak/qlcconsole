@@ -194,6 +194,7 @@ private slots:
      *  Controls tab; Height offset on Place, Laser class on Fixture. */
     void fixturePropertiesFindItIsUnderDmx();
     void fixturePropertiesIdentifyAndResetSayTheyRun();
+    void returnAfterIdentifyNeverResetsTheLight();
     /** A WLED's string of LEDs shows what a string has, none of a hung
      *  light's aim rows; a mover keeps them (shots with QLC_SHOT_DIR). */
     void aWledStringIsNotAimedInFixtureProperties();
