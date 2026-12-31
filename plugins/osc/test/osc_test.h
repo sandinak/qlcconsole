@@ -43,6 +43,8 @@ private slots:
 
     void theInputListensOnlyOnItsInterface();
     void manyPathsDoNotGrowMemoryWithoutBound();
+    /** At most a universe of values a message, and no path over 255 letters */
+    void aHugeMessageIsCutShort();
     void aLoopbackSenderDrivesTheInput();
 
     /* What it sends and where (coverage campaign): to sockets of the test's
