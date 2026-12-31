@@ -110,6 +110,11 @@ class QLC_UI_EXPORT App final : public QMainWindow
 public:
     App();
     ~App();
+private:
+    /** ~App(), just before the show goes: the windows still open on it are
+     *  deleted, and nothing it says as it closes reaches this window. */
+    void stopShowingTheShow();
+public:
     /** @param workspaceFile If non-empty, loaded through the same
      *         StartupWindow used for the rest of boot -- see the comment
      *         on the StartupWindow member -- instead of main() loading it

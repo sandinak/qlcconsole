@@ -558,6 +558,9 @@ Monitor::~Monitor()
 
     saveSettings();
 
+    // The Rig Overview is the main window's child, but asks here: gone first.
+    delete m_overviewDlg;
+
     /* Reset the singleton instance */
     Monitor::s_instance = NULL;
 }
