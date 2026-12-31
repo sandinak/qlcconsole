@@ -1,0 +1,63 @@
+From c93e928f8ea06186f91f9629238830ceb22c9a1b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 03:33:15 +0000
+Subject: [PATCH] EffectEnds test: read each frame as it was sent
+
+GitHub's Mac failed fadeAndStopFadesWhatAnEffectHolds (an override hit)
+with one dark frame in the middle of the fade (PR 313's run). The lights
+never went dark: Fade and stop puts every light's rest value in between
+two frames, from its own thread, and the next frame is built from nothing
+before it is sent. The test read the universe's values after the frame,
+and on a slow machine that read came after the rest values.
+
+It now keeps the frame Universe::universeWritten() says was sent. With
+2 ms put between the frame and the read, the old test failed the same way
+in 1 run of 3 here; the new one passed 20 of 20.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hzq6gp239UY4Avky9v
+---
+ engine/test/effectends/effectends_test.cpp | 12 +++++++++---
+ engine/test/effectends/effectends_test.h   |  2 ++
+ 2 files changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/engine/test/effectends/effectends_test.cpp b/engine/test/effectends/effectends_test.cpp
+index ca3893c49..94744f18a 100644
+--- a/engine/test/effectends/effectends_test.cpp
++++ b/engine/test/effectends/effectends_test.cpp
+@@ -123,10 +123,16 @@ void EffectEnds_Test::init()
+     ShowTreeController *st = m_doc->showTree();
+     m_list = st->addCueList(st->addProduction("Show"), "Main");
+     m_doc->inputOutputMap()->setBlackout(false);
+-    m_show = std::make_unique<SteppedShow>(m_doc, [this](const QList<Universe *> &unis) {
+-        const QByteArray out = unis.at(0)->preGMValues();
++    /* Each frame as it was sent, not the universe's values after it: a stop
++       puts every light at rest between two frames, on its own thread, and a
++       read that came after that saw one dark frame that never went out. */
++    m_sent = QByteArray(512, char(0));
++    connect(m_doc->inputOutputMap()->universe(0), &Universe::universeWritten, this,
++            [this](quint32, const QByteArray &frame) { m_sent.replace(0, frame.size(), frame); },
++            Qt::DirectConnection);      // on the tick's thread, where it is read
++    m_show = std::make_unique<SteppedShow>(m_doc, [this](const QList<Universe *> &) {
+         QMutexLocker locker(&m_framesMutex);
+-        m_frames << Level{ int(uchar(out.at(0))), int(uchar(out.at(10))), int(uchar(out.at(20))) };
++        m_frames << Level{ int(uchar(m_sent.at(0))), int(uchar(m_sent.at(10))), int(uchar(m_sent.at(20))) };
+     });
+ }
+ 
+diff --git a/engine/test/effectends/effectends_test.h b/engine/test/effectends/effectends_test.h
+index 0dba3b88a..60e7895de 100644
+--- a/engine/test/effectends/effectends_test.h
++++ b/engine/test/effectends/effectends_test.h
+@@ -94,6 +94,8 @@ private:
+     quint32 m_both = 0, m_strips = 0, m_list = 0;
+     QLCPalette *m_full = nullptr;
+     std::unique_ptr<SteppedShow> m_show;
++    /** The last frame that went out (the tick's thread only). */
++    QByteArray m_sent;
+     QMutex m_framesMutex;
+     QList<Level> m_frames;
+ };
+-- 
+2.43.0
+
