@@ -520,6 +520,12 @@ void Audio::write(MasterTimer* timer, QList<Universe *> universes)
         }
         if (m_audio_out->isEos())
             slotEndOfStream();
+        /* Its output is gone (unplugged), or never opened, and won't say the
+           sound ended: over when it would have been. What waits for its end
+           goes on. */
+        else if ((m_audio_out->isStuck() || !m_audio_out->isRunning())
+                 && totalDuration() > 0 && elapsed() >= totalDuration())
+            slotEndOfStream();
     }
 }
 

@@ -30,7 +30,8 @@ void MidiMtcDecoder::reset()
 {
     for (int i = 0; i < 8; i++)
         m_pieces[i] = 0;
-    m_seenMask = 0;
+    m_up = 0;
+    m_down = 0;
     m_hours = 0;
     m_minutes = 0;
     m_seconds = 0;
@@ -56,16 +57,26 @@ bool MidiMtcDecoder::feedQuarterFrame(uchar data)
     int piece = (data >> 4) & 0x07;
     uchar nibble = data & 0x0F;
 
-    m_pieces[piece] = nibble;
-    m_seenMask |= (1 << piece);
+    // The same piece handed over twice is one piece.
+    if (((m_up > 0 && piece == m_up - 1) || (m_down > 0 && piece == 8 - m_down)) && m_pieces[piece] == nibble)
+        return false;
 
-    // A group is complete when the last piece (7, hours MS + rate) arrives.
-    // Require that we have also seen piece 0 since the last completion so we
-    // never assemble a half-populated time after a mid-stream port open.
-    if (piece == 7 && (m_seenMask & 0x01))
+    m_pieces[piece] = nibble;
+
+    /* A time is its eight pieces one after another, none missing. A piece
+       that got lost (a flaky cable, MIDI over Wi-Fi) must not be made up
+       from the time before it: over a second or a minute turning, old
+       pieces and new ones name a time up to 16 seconds, or 16 minutes, from
+       here, and a cue in between would fire by itself. The time after it is
+       whole again two frames later. */
+    m_up = piece == m_up ? m_up + 1 : (piece == 0 ? 1 : 0);
+    m_down = piece == 7 - m_down ? m_down + 1 : (piece == 7 ? 1 : 0);
+    if (m_up == 8 || m_down == 8)
     {
         recomputeFromPieces();
-        m_seenMask = 0;
+        // Played backwards the last piece is the first one: the time as named.
+        m_frameOffset = m_up == 8 ? 2 : 0;
+        m_up = m_down = 0;
         return true;
     }
 
@@ -79,7 +90,6 @@ void MidiMtcDecoder::recomputeFromPieces()
     m_minutes =  m_pieces[4]        | ((m_pieces[5] & 0x03) << 4);
     m_hours   =  m_pieces[6]        | ((m_pieces[7] & 0x01) << 4);
     m_rateCode = (m_pieces[7] >> 1) & 0x03;
-    m_frameOffset = 2;
 }
 
 bool MidiMtcDecoder::feedFullFrame(const QByteArray &sysex)
@@ -100,7 +110,7 @@ bool MidiMtcDecoder::feedFullFrame(const QByteArray &sysex)
     m_frames   = d[8] & 0x1F;
     // Full-frame carries the exact locate position; no 2-frame offset.
     m_frameOffset = 0;
-    m_seenMask = 0;
+    m_up = m_down = 0;
     return true;
 }
 
