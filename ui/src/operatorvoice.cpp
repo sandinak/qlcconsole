@@ -452,7 +452,8 @@ void CommandVoice::start(const QString &text, const QString &device)
     // To the output chosen: the headsets' feed, say.
     if (!device.isEmpty())
         args << QStringLiteral("-a") << device;
-    p->start(m_program, args << text);
+    // (A light named "-o x" is said, not an option.)
+    p->start(m_program, args << (text.startsWith(QLatin1Char('-')) ? QLatin1Char(' ') + text : text));
 }
 
 void CommandVoice::stopNow()
