@@ -1,16 +1,16 @@
 # Throw: a light that isn't there — design
 
-2026-12-27, for 0.8, after the February show. Asked for: another feature
-after Catch, *"new and fresh and exciting"*. Six ideas were made playable
-and the owner picked this one to design. Nothing here is built.
+Designed 2026-12-27, built from 2026-12-31 (PR #230). Asked for: another
+feature after Catch, *"new and fresh and exciting"*; six ideas were made
+playable and the owner picked this one, then: *"lets build the rest"*. It
+stays out of 0.7 (the February show) unless the owner asks for it there.
 
-It stands on Catch (draft PR #226: `StageBeams`, `LightCatch`, CATCH.md) and
-can't start before that is on `next`.
+It stands on Catch (`StageBeams`, `LightCatch`, [CATCH.md](CATCH.md)).
 
 ## What it is
 
-One effect a layer can carry, **Throw** (the *Spread* tab, beside Fire
-Spread and Spell Spread). A ball of light flies from one place on the stage
+One effect a layer can carry, **Throw** (listed under **Dimmer**, beside
+Catch: every light can take part). A ball of light flies from one place on the stage
 to another. There is no such light: the rig plays it. Each fixed light comes
 up as the ball passes through its light, the steps glow under it, the moving
 lights hold their beams on it, and it bursts where it lands.
@@ -37,6 +37,7 @@ On the layer page, with the effect:
 | **From** | who or what throws it: a stage target | *Above the target*: it drops out of the air |
 | **To** | the layer's Aim target, picked here too (as Fire Spread's *Starts from*) | the layer's Aim |
 | **Flight Time** | seconds in the air | 1.1 s |
+| **Keeps up** | the shortest flight the moving lights here can follow, or the one that can't: *Every moving light here, from 0.6 s* | said, not set |
 | **Size** | how far from the ball a light still answers | 2' |
 | **When It Lands** | **Bursts** (a ring runs out from there and is gone), **Stays** (the light rests there while the layer plays), **Goes Out** | Bursts |
 
@@ -62,8 +63,7 @@ as the follow spot's Floor Radius).
    top. The same time gives the same place, so a picture of a cue at any
    time is right, and two layers with the same settings throw the same ball.
 2. **From** is read once, as it leaves; **To** is read all the way, so it
-   lands on someone who is walking. A **Staff** throws from its top, at the
-   tilt it is held at; a candle from its flame; a person from their chest; a
+   lands on someone who is walking. A **Staff** throws from its top; a candle from its flame; a person from their chest; a
    structure or a place from itself. **To** is where an Aim look would point
    (`AimSolver::aimPointFor()`).
 3. **Which fixed lights answer it.** Catch's own places, with the ball in
@@ -93,10 +93,16 @@ as the follow spot's Floor Radius).
    that isn't there yet is dark, never a beam swinging across the stage after
    it. Its share is read from `StageBeams`, where the head is now, not where
    its DMX says. Heads simply aim at the ball: aiming ahead of it was tried
-   and gained nothing (below).
-5. **Never above the layer.** All of it is a share of what the layer gives
-   each light, its Dimmer and colors. A light the ball isn't near keeps what
-   is under the layer, as Fire Spread's do.
+   and gained nothing (below). A head **goes on turning** past the end of its
+   pan (`AimSolver::solveNear()`, `solveAlong()`): the usual answer jumps a
+   whole turn where the bearing passes the seam, and a head that spins round
+   in the middle of a throw loses the ball. It ends where the layer's own Aim
+   points it, so it doesn't move again when the ball has landed.
+5. **The layer's colors and Dimmer are the ball's.** Wherever they stand in
+   the look (`QLCPalette::effectOwnsLook()`), they are never painted on the
+   lights: a Dimmer beside a Throw would have every light up before the ball
+   came. A light goes from what is under the layer to the ball and back
+   (the intent `over`), and is never brighter than the layer's Dimmer.
 6. **It starts at once.** A cue's fade in doesn't dim a throw: over a 2 s
    fade, a 1.1 s throw would land half lit. The cue's fade out, the layer's
    fader, the Grand Master, Blackout and STOP ALL take it as they take any
@@ -105,8 +111,8 @@ as the follow spot's Floor Radius).
    back (`state.done`), and the effect's Runs is **Once** by default. As a
    hit it is up for its run, by the rules every hit has (Hold is the least
    time it is up). Stays goes on until the layer goes.
-8. **Which lights.** Lights only (`LightCatch::catches()` for the fixed
-   ones): never a laser, a flame, a relay, a hazer or a curtain. A silk
+8. **Which lights.** Every light, fixed or moving, and lights only
+   (`LightCatch::isLight()`): never a laser, a flame, a relay, a hazer or a curtain. A silk
    flame that should light as the ball lands goes on a layer of its own with
    the look's **Delay** at the Wind Up plus the Flight Time, and Fire Spread
    the same way. Pyro and flame stay on their own keys with their spotters.
@@ -162,14 +168,18 @@ settled.
   `effect.targets`, `QLCPalette::effectTargetBindings()`, saved as
   `<EffectTargetBinding>`. No shipped effect uses it and only the look
   editor shows it, so the layer page gets a row for it. No new XML.
-- **Plot and Rig Overview**: while its layer is picked in Design, a dashed
-  line of the path and a circle the Size of the ball at the middle of it.
-  From and To are the targets themselves, so they move by dragging them.
+- **Plot and Rig Overview** (`FlightPath`): while its cue or look is open in
+  Design, a dashed line of the path and a circle the Size of the ball at the
+  middle of it. From and To are the targets themselves, so they move by
+  dragging them.
+- **The Cue's Time**: the ball lands exactly as the cue's time is up, so the
+  next cue can be what it sets off. Its burst is then that cue's to give:
+  one in the same look is cut by the change.
 - **Blind** works it out from the blind look (`BlindEffects`), as Catch does.
 - **Cost**: one point against each light, where Catch does one per beam, so
   no more than a Catch with one beam. Nothing when no Throw plays.
-- 0.7 opens a show with one and plays its layer without the effect. To be
-  checked, as for any new effect (the show-file tests).
+- An app without Throw opens a show with one and plays its layer without the
+  effect: the lights then just show the layer's color and Dimmer.
 
 ## To settle on the engine
 
@@ -181,21 +191,21 @@ settled.
   and it leaves out how a head speeds up and brakes. Time one truss spot on
   the bench before the page tells anyone what keeps up.
 - **The beam's edge in haze.** Two or three beams that cross on the ball
-  make the ball. With one, it is a follow spot on nothing: the page should
-  say so when a layer has a single moving light.
+  make the ball. With one, it is a follow spot on nothing: the page says so
+  when a layer has a single moving light and nothing else.
 
 ## Tests
 
 `Throw_Test` (engine/test/throw): the place at any time, From read once and
 To followed; a par answers with the ball inside its light and not beside it;
 step cells answer under a ball 9' up; a head is dark until its beam is there
-and lit from then on; a cue's fade in doesn't dim it; `state.done` after the
-burst and never with Stays; a hit lasts its run; a drape stops it; no laser,
-flame, relay, hazer or curtain moves a channel; Blind reads the blind look;
-nothing is worked out without one. `ShowTreeView_Test`: the From and To
-rows, *Above the target*, the line about the slowest light. `EffectFit_Test`:
-where it is offered, and its preview. Every cue of a copy of the show the
-same with it in the build.
+and lit from then on; a cue's fade in doesn't dim it; over after the burst
+and never with Stays; The Cue's Time lands it on time; a drape stops it; no
+laser, flame, relay, hazer or curtain takes part; Blind reads the blind look;
+nothing is worked out without one. `AimSolver_Test`: a head goes on past its
+seam. `ThrowLayer_Test` (ui/test/throwlayer): the layer page's rows, Undo, a
+later cue's own From, and the way it goes on the plot and in the rig view.
+`EffectFit_Test`: where it is offered, and its preview.
 
 ## In parts
 

@@ -154,6 +154,13 @@ QHash<quint32, QByteArray> BlindEffects::apply(QHash<quint32, QByteArray> levels
         const QLCChannel *ch = fx->channel(w.channel);
         const bool htp = !w.replace && ch != nullptr && ch->group() == QLCChannel::Intensity;
         const uchar now = uchar(bytes.at(int(w.channel)));
+        if (w.depth < 1.0f && !w.multiply)
+        {
+            // Part of the way over what is under it, as FadeChannel::Mix.
+            const float under = float(now) * (w.scale >= 0.0f ? w.scale : 1.0f);
+            bytes[int(w.channel)] = char(qBound(0, qRound(under + (float(w.value) - under) * qMax(0.0f, w.depth)), 255));
+            continue;
+        }
         bytes[int(w.channel)] = char(htp ? qMax(now, w.value) : w.value);
     }
     if (wantsBeams())

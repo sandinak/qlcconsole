@@ -43,6 +43,7 @@ EffectFit::Caps EffectFit::capsOf(const Fixture *fixture)
     c.freeRotate = FreeRotation::canSpin(fixture);
     c.strobe = FixtureRest::takesStrobe(fixture);
     c.fixed = LightCatch::catches(fixture);
+    c.light = LightCatch::isLight(fixture);
     c.laser = FixtureRest::hasLaserPatterns(fixture);
     for (quint32 i = 0; i < fixture->channels(); ++i)
     {
@@ -206,6 +207,8 @@ bool EffectFit::typesMatch(const QStringList &types, const Caps &c)
             return true;
         if (tl == QLatin1String("strobe") && c.strobe)
             return true;
+        if (tl == QLatin1String("light") && c.light)
+            return true;
         if (tl == QLatin1String("laser") && c.laser)
             return true;
     }
@@ -266,6 +269,8 @@ EffectFit::Result EffectFit::fit(const Need &need, const Targets &targets)
                      "moving lights are what it catches")
                 : tr("Needs a light that cannot point (a par, an uplight, a step bar): "
                      "moving lights are what it catches");
+    else if (need.types.contains(QLatin1String("light")))
+        r.why = tr("Needs a light: lasers, flames, hazers and curtains never take part");
     else
     {
         QStringList what;

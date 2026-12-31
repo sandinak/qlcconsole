@@ -241,6 +241,10 @@ public:
     /** Whether @p effect takes the look's colours and dimmer as its input
      *  (reads palettes.look), so the Colour/Dimmer under it are its own. */
     static bool effectUsesLookColours(const QLCPalette *effect);
+    /** Whether the look's Colour and Dimmer are @p effect's wherever they
+     *  stand in its list (a Throw: they are the ball's), never painted on
+     *  the lights by themselves: painted, every light would be up already. */
+    static bool effectOwnsLook(const QLCPalette *effect);
     static bool isEffectScoped(Doc *doc, const QList<quint32> &orderedPalettes, quint32 paletteId);
 
     /*********************************************************************

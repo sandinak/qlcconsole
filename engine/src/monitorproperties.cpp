@@ -3549,6 +3549,17 @@ QVector3D MonitorProperties::handPoint(const StageTarget *p, quint32 blocking) c
                      feet.z() + p->effectivePersonHeight() * kHandShare);
 }
 
+QVector3D MonitorProperties::propTop(const StageTarget *t, quint32 blocking) const
+{
+    if (t == nullptr || !StageTarget::isHandPropKind(t->kind()))
+        return targetAimPoint(t, false, blocking);
+    QVector3D at = targetPosition(t, blocking);
+    if (t->kind() == StageTarget::Kind::Staff)
+        if (const StageTarget *holder = targetHolder(t, blocking))
+            at.setZ(holderFeet(holder, blocking).z() + 0.02f);      // held upright, its foot by theirs
+    return at + QVector3D(0.0f, 0.0f, t->propLength());
+}
+
 void MonitorProperties::setTargetHold(StageTarget *t, quint32 blocking, int hold, quint32 holder)
 {
     if (t == nullptr)

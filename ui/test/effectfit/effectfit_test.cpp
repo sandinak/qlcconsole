@@ -286,6 +286,53 @@ void EffectFit_Test::catchPreviewsABeamSweepingPast()
     }
 }
 
+/* Throw is for every light, fixed or moving; a hazer or a curtain is none. */
+void EffectFit_Test::throwRunsOnEveryLight()
+{
+    Fixture *a = kind(m_doc, "par"), *b = kind(m_doc, "dimmer"), *mover = kind(m_doc, "mover");
+    QVERIFY(a && b && mover);
+    const EffectFit::Need need = needOf(m_doc, "Throw");
+    QCOMPARE(need.types, QStringList("light"));
+    EffectFit::Result r = EffectFit::fit(need, EffectFit::targetsOf(m_doc, { a->id(), b->id(), mover->id() }));
+    QVERIFY(r.fits);
+    QCOMPARE(r.runsOn, 3);
+    QCOMPARE(EffectScriptCache::categoryForTypes(need.types), QString("Dimmer"));
+    EffectFit::Caps none;               // a laser, a hazer, a curtain
+    none.rgb = none.dimmer = true;
+    QVERIFY(!EffectFit::typesMatch(need.types, none));
+}
+
+/* Its preview: the ball goes along the row, so a light is up while one far
+   from it isn't, and further along a moment later. */
+void EffectFit_Test::throwPreviewsTheBallGoingPast()
+{
+    LookEditor ed(m_doc);
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, m_doc);
+    QVERIFY(m_doc->addPalette(look));
+    ed.setPalette(look->id());
+    EffectBrowser *browser = ed.m_effectBrowser;
+    QVERIFY(browser != nullptr);
+    const QString path = m_doc->effectScriptRunner()->cache()->scriptPath("Throw");
+    QVERIFY(!path.isEmpty());
+    // The brightest light, and how bright, over one throw.
+    QSet<int> brightest;
+    bool dark = false;
+    QTRY_VERIFY_WITH_TIMEOUT([&]() {
+        const EffectBrowser::Preview p = browser->previewFrame(path);
+        int at = 0;
+        for (int i = 1; i < p.lights.size(); ++i)
+            if (p.lights.at(i).value() > p.lights.at(at).value())
+                at = i;
+        if (!p.lights.isEmpty() && p.lights.at(at).value() > 120)
+        {
+            brightest << at;
+            for (const QColor &c : p.lights)
+                dark = dark || c.value() < 10;
+        }
+        return brightest.size() >= 4 && dark;
+    }(), 6000);
+}
+
 void EffectFit_Test::noTargetsListsEverything()
 {
     const EffectFit::Targets none = EffectFit::targetsOf(m_doc, QList<quint32>());

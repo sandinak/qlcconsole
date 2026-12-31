@@ -47,6 +47,9 @@
 
 #include "followspotframing.h"
 #include "lightcatch.h"
+#include "effectruns.h"
+#include "flight.h"
+#include "grouphead.h"
 #include "showclock.h"
 #include <memory>
 
@@ -119,7 +122,15 @@ public:
      *  Without one (worked out off the stage) nothing is ever caught. */
     void setStageBeams(StageBeams *stage) { m_stage = stage; }
     /** It reacts to beams (see above). */
-    bool wantsBeams() const { return m_script.wantsCaught(); }
+    bool wantsBeams() const { return m_script.wantsCaught() || m_script.flies(); }
+    /** What it plays is a share of the lights' own level (Catch). */
+    bool catches() const { return m_script.wantsCaught(); }
+    /** It throws a ball of light (EffectScript::flies()): it starts at once,
+     *  whatever its cue's fade in is. */
+    bool flies() const { return m_script.flies(); }
+    /** Where that ball was at the last tick, and the ends of its flight. */
+    Flight::Place ballNow() const { return m_ball; }
+    Flight::Ends flightEnds() const { return m_flightEnds; }
     /** The moving lights of @p stage in the scenes it plays, whatever kind
      *  of light the effect itself drives. */
     QList<quint32> sceneMovers(StageBeams &stage) const;
@@ -503,6 +514,10 @@ private:
     /** The Colour/Dimmer palettes under this effect (its own); @p dimmer
      *  -1 when it has none. */
     void ownLook(QList<QColor> &colours, double &dimmer) const;
+    /** ownLook() of one that takes them all (QLCPalette::effectOwnsLook());
+     *  @p dimmer -1: none. */
+    static void ballLook(const Doc *doc, const QList<quint32> &pals, quint32 effectPaletteId,
+                         QList<QLCPalette *> &colours, double &dimmer);
     void lookColours(QList<QColor> &colours, double &dimmer, bool *haveDimmer = nullptr) const;
     /** sceneLookColours() as the palettes themselves. */
     static void sceneLookPalettes(Doc *doc, quint32 sceneId, quint32 effectPaletteId,
@@ -580,6 +595,7 @@ private:
      *  to hold both forms of answer to the same DMX). */
     bool m_numberAnswers = true;
     friend class LightCatch_Test;
+    friend class Throw_Test;
     static bool isPackedAnswer(const QJSValue &answer);
 
     QList<DmxWrite> parseIntents(const QJSValue &intents,
@@ -745,6 +761,43 @@ private:
     /** EffectScript::wantsCaught(): the runner's beams, what the cells catch
      *  of them, and when it was last asked (nowMs(); -1: not yet). */
     void addCaught(QJSValue &inputs, const QList<EffectCell> &cells);
+    /** EffectScript::flies(): "_light" (where the ball is), "_caught" (how
+     *  much of each cell is on it) and "_dt". Who throws it is read until it
+     *  leaves, where it lands all the way. */
+    void addFlight(QJSValue &inputs, const QList<EffectCell> &cells);
+    Flight::Settings flightSettings() const;
+    Flight::Ends     m_flightEnds;
+    Flight::Place    m_ball;
+    int              m_flightRun = -1;      //!< the run whose ball has left; -1: none yet
+    /** Pan and tilt (fixture degrees) @p member points at the ball with, now
+     *  at @p world: on from where it pointed last, never a turn round
+     *  because the bearing passed a seam (AimSolver::solveAlong()). */
+    bool followBall(const GroupHead &member, const QVector3D &world, float &panDeg, float &tiltDeg) const;
+    mutable QHash<GroupHead, QPointF> m_following;
+    int              m_followingRun = -1;   //!< the run they follow
+    /** "_dt": the seconds since the last tick. */
+    void addTickLength(QJSValue &inputs);
+    void setCatchCells(const QList<EffectCell> &cells);
+    /** "_caught": @p caught as numbers, four a head (null: all 0). */
+    void handCaught(QJSValue &inputs, const QVector<LightCatch::Caught> *caught, int cells) const;
+    /** A head's answer that goes "over" what is under it by a share
+     *  (IntentKey::Over, a Throw's): its writes, from @p first of @p writes
+     *  on, made that share of the way from what is under it. @p level: its
+     *  dimmer (0..1). */
+    void layOver(QList<DmxWrite> &writes, int first, Fixture *fxi, int head,
+                 const QList<quint32> &channels, float share, float level) const;
+    /** ...and once every head is read: a pixel bar whose one dimmer was down
+     *  has it up now, so the rest of its cells are written dark. */
+    void darkenRest(QList<DmxWrite> &writes) const;
+    /** What a light the ball touches had before it did. */
+    struct Under
+    {
+        float level = 0.0f;         ///< how far up its dimmer was (0..1), read off the output
+        quint64 tick = 0;           ///< the last tick (m_factsTick) it was touched
+    };
+    float underLevel(const Fixture *fxi, quint32 dimmer) const;
+    mutable QHash<quint32, Under> m_under;
+    mutable QHash<quint32, QSet<int> > m_barLit;    //!< this tick: such bars' cells the ball is on
     StageBeams      *m_stage = nullptr;
     std::unique_ptr<LightCatch> m_catch;
     qint64           m_caughtMs = -1;
@@ -843,6 +896,12 @@ private:
      *  timing (per syncTo) → the script's naturalDurationMs. See
      *  docs/design/EFFECT_LIFECYCLE_DESIGN.md. */
     int resolvedDurationMs() const;
+    /** The cue's or chase step's time (ms), per the script's syncTo; 0: it
+     *  has none. */
+    int cueTimeMs() const;
+    /** How it runs (EffectRuns), with the script's own for what isn't set.
+     *  A ball that Stays where it lands goes on until its layer goes. */
+    EffectRuns::Settings runSettings() const;
 
     bool             m_fadingOut = false;   //!< in a release fade after the look stopped
     uint             m_fadeOutMs = 0;

@@ -1004,6 +1004,9 @@ void SceneGroupLooks::reload()
         const bool takesColours = QLCPalette::effectUsesLookColours(currentEffect);
         it->setToolTip(LookColName,
             isEffect    ? tr("Effect. Colours/dimmers nested under it are its own.")
+            : !feedsEffect && QLCPalette::isEffectScoped(m_doc, pals, pid)
+                           ? tr("The thrown light's own colour/level (this look has a Throw) — not painted on the "
+                                "fixtures directly.")
             : !feedsEffect ? tr("The look's own: lights the fixtures directly, and feeds every "
                                 "effect that has no colour or dimmer of its own.")
             : takesColours ? tr("The effect above's own colour/level — not painted on the "

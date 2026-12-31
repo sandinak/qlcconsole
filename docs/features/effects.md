@@ -521,6 +521,7 @@ the layer's level like any other.
 | **Lightning Spread** | Lightning from the look's Aim target: one blast out in every direction that flickers out, or a static generator's arcs crawling out from the centre |
 | **Sparkle** | Random fixtures flash and fade like stars |
 | **Spotlight Chase** | A hot spot chases across the rig, with a dimmer trail |
+| **Throw** | A ball of light flies from one target to another: the lights it passes come up, the moving lights follow it, and it bursts where it lands (see [Throw](#throw)) |
 | **Wave** | A travelling sine wave across the fixtures |
 | **Strobe** | Flashes any light: by its own strobe where it has one, by level where it has none |
 
@@ -642,6 +643,80 @@ What counts:
   the par up when the beam arrives, not when the cue fires, and a closed
   curtain or a wall in the way stops it.
 - **Lasers, flames, hazers, curtains and relays never take part.**
+
+The Grand Master, Blackout, the layer's fader and STOP ALL work as they do
+on any effect.
+
+### Throw
+
+**Throw** sends a ball of light flying across the stage: a spell, a lantern
+someone hurls, a shooting star. There is no such light. The rig plays it:
+each par comes up as the ball passes through its light, the steps glow
+under it, the moving lights hold their beams on it, and it bursts where it
+lands.
+
+![A ball of light on its way across the stage: the beams of the moving lights cross on it in the air, the pars under it are up and the ones it hasn't reached are dark](../images/effects-throw.png)
+
+1. Put the lights that should play it on one layer: moving lights, pars,
+   uplights, step bars, or all of them.
+2. Add **Throw** to it.
+3. On **To**, pick the target it lands on. That is the layer's Aim look.
+4. On **From**, pick who throws it.
+
+While the cue is open in Design, a dashed line on the plot and in the Rig
+Overview shows the way it goes, with a circle the Size of the ball at the
+middle of it. Drag either target and the line goes with it.
+
+| Setting | Does |
+|---|---|
+| **Colours** | **The Light** is the ball as it flies, **The Landing** the burst: the layer's first and second Colour. With none it burns as a fire does |
+| **From** | Who or what throws it. A staff throws from its top, a candle from its flame, a person from their chest. **Above the target**: nobody does, and it drops out of the air |
+| **To** | Where it lands. If the target moves while the ball is in the air, it lands where they are by then |
+| **Flight Time** | How long it is in the air, in seconds (1.1) |
+| **Size** | How near the ball a light has all of it (2'). Further off it fades out over the light's own pool |
+| **When It Lands** | **Bursts**: a ring of light runs out from there and is gone. **Stays**: the light rests there for as long as the layer plays. **Goes Out**: it is gone |
+
+**Keeps up**, under Flight Time, is the shortest flight your moving lights
+can follow all the way, and names any that can't point at all of it. A light that falls behind goes dark until it is on
+the ball again, so a throw that is too fast loses beams; it never swings one
+across the stage behind the ball.
+
+Under **More Effect Settings**:
+
+| Setting | Does |
+|---|---|
+| **Wind Up** | How long it gathers where it starts before it flies: time for the moving lights to get there (0.3 s) |
+| **Arc** | How high over a straight line it goes, at the middle of the way (3') |
+| **Trail** | How long a light takes to go back once the ball has passed (0.35 s) |
+| **Moving Lights** | **Follow It**, or **Leave Them** where the layer has them |
+| **Timed By** | The Flight Time, or **The Cue's Time**: it lands as the cue's time is up, so the next cue can be what it sets off |
+| **Burst Reach** | How far the ring runs from where it lands (15') |
+| **Flicker** | 0% a steady light, 100% a flame (40%) |
+
+What to know:
+
+- **The layer's Colour and Dimmer are the ball's.** They never light the
+  lights by themselves, or every light would be up before it came. Until the
+  ball reaches a light, that light shows what is under the layer, and it goes
+  back to that behind it. The ball is never brighter than the layer's Dimmer.
+- **It starts at once.** A cue's fade in doesn't dim it: over a 2 second
+  fade, a 1 second throw would land half lit.
+- **Runs** is **Once**: it is thrown when the cue or the hit goes, and is
+  over when the last light has gone back. On **Stays** it goes when its layer
+  does.
+- **Two moving lights or more.** Beams that cross are what makes the ball in
+  the haze. One alone is a beam with nothing at the end of it.
+- **A moving light on the floor upstage shines through the ball at the
+  house.** Leave it out of the layer if that is more than you want.
+- **It goes by the plot**, as [Catch](#catch) does: a light has to be placed
+  on it and pointed the way it really is. A light on the floor or in a step
+  answers as the ball goes over it, however high; a closed curtain or a wall
+  in the way stops it.
+- **Something that should go off as it lands**, a silk flame or a Fire
+  Spread, goes on a layer of its own with the look's **Delay** at the Wind Up
+  plus the Flight Time.
+- **Lasers, flames, hazers, curtains and relays never take part.** Real
+  flame and pyro stay on their own keys, with their spotters.
 
 The Grand Master, Blackout, the layer's fader and STOP ALL work as they do
 on any effect.

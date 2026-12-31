@@ -280,9 +280,10 @@ a depth line before it is built.
     layer with an Aim, five settings, the rest folded). One effect: a ball of
     light flies from a target to the layer's Aim, the fixed lights and steps
     answer as it passes, the moving lights hold on it, it bursts where it
-    lands. Stands on Catch (PR #226). Design:
-    [THROW.md](../design/THROW.md). About one Catch. *Carried Light* and
-    *Passing Light* follow it.
+    lands. **Built 12-31** (the owner: "lets build the rest"), PR #230,
+    kept out of 0.7 unless the owner asks for it there. Design:
+    [THROW.md](../design/THROW.md). *Carried Light* and *Passing Light*
+    follow it.
 14. **A follow spot that leaves a trail** (owner, 2026-12-27: "Paint that
     follows followspot can be a setting on followspot"; ROI: a dancer paints
     the steps with color, from the point the follow spot already moves; depth:

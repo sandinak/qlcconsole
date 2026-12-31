@@ -40,6 +40,7 @@
 #include <cmath>
 
 #include "structurestudioview.h"
+#include "flightpath.h"
 #include "steadyclock.h"
 #include "hazardviz.h"
 #include "onview.h"
@@ -1199,6 +1200,14 @@ void StructureStudioView::setTargetScope(bool all, const QSet<quint32> &ids)
     m_targetScopeAll = all;
     m_targetScope = ids;
     update();
+}
+
+void StructureStudioView::setThrowing(const QList<quint32> &scenes)
+{
+    if (scenes.isEmpty() && m_throwing.isEmpty())
+        return;
+    m_throwing = scenes;
+    update();                   // a setting of the one shown may have changed too
 }
 
 bool StructureStudioView::fixtureShown(quint32 fid) const
@@ -12632,6 +12641,13 @@ void StructureStudioView::paintEvent(QPaintEvent *)
     drawStageMarks(p, stageLinesCovered() ? MarksFaint : MarksOver);
     drawHazards(p);      // the hazards' state and effect, over the rig
     drawOperatorMark(p);
+    for (const FlightPath::Way &w : FlightPath::ways(m_doc, m_throwing))
+    {
+        QPolygonF line;
+        for (const QVector3D &at : w.points)
+            line << w2s(at);
+        FlightPath::draw(p, line, double(w.size) * m_scale);
+    }
     drawTargetPositions(p);
     drawUnsavedMarks(p);
     /* The rulers are read over the rig, so they go over it: painted before

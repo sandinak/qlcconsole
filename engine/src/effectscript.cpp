@@ -165,6 +165,7 @@ bool EffectScript::read(const QString &path)
     m_mirrorPairsParam.clear();
     m_wantsFloorFollow = false;
     m_wantsCaught = false;
+    m_flies = false;
     m_wantsCueTime = false;
     m_playsPalettes = false;
     m_endsWhenDone = false;
@@ -335,6 +336,7 @@ bool EffectScript::parseMeta()
     m_mirrorPairsParam = jsText(m_script.property("mirrorPairs"));
     m_wantsFloorFollow = m_script.property("floorFollow").toBool();
     m_wantsCaught = m_script.property("catches").toBool();
+    m_flies = m_script.property("flies").toBool();
     m_wantsCueTime = m_script.property("cueTime").toBool();
     m_playsPalettes = m_script.property("playsPalettes").toBool();
     m_endsWhenDone = m_script.property("endsWhenDone").toBool();
@@ -391,6 +393,8 @@ bool EffectScript::parseMeta()
             TargetDef def;
             def.name        = jsText(item.property("name"));
             def.description = jsText(item.property("description"));
+            def.label       = jsText(item.property("label"));
+            def.none        = jsText(item.property("none"));
             def.optional    = item.property("optional").toBool();
             if (!def.name.isEmpty())
                 m_targets.append(def);

@@ -233,6 +233,8 @@ public:
      *  they're in scope for the cue"): @a all, or those in @a ids. */
     void setTargetScope(bool all, const QSet<quint32> &ids);
     bool targetInScope(quint32 targetId) const;
+    /** As MonitorGraphicsView::setThrowing(). */
+    void setThrowing(const QList<quint32> &scenes);
 
     /** Line of sight in the rig views: a beam stops at the first solid
      *  feature in its way -- a tower, a truss -- as it always does at
@@ -559,6 +561,7 @@ private:
     bool layerShown(quint32 layerId) const;
     bool m_targetScopeAll = true;
     QSet<quint32> m_targetScope;
+    QList<quint32> m_throwing;      ///< setThrowing()
     bool fixtureShown(quint32 fid) const;
     void collectPointsFor(QList<QVector3D> &pts, Kind kind, quint32 id) const;
     /** collectPoints() for the floor grid, which a frame needs every time:

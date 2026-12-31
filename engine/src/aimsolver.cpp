@@ -245,7 +245,17 @@ QList<GroupHead> AimSolver::aimMembers(Doc *doc, const Scene *scene, quint32 pal
     return out;
 }
 
-AimSolver::Solution AimSolver::solve(const Frame &frame, const QVector3D &targetWorld)
+namespace
+{
+/* Every way of pointing at the same place: solve()'s first answer, and the
+   tilt mirrored through home, which goes with half a turn of pan. */
+struct Ways
+{
+    float pan, tilt, flippedTilt;
+};
+}
+
+static Ways waysTo(const AimSolver::Frame &frame, const QVector3D &targetWorld)
 {
     const float dx = targetWorld.x() - frame.position.x();
     const float dy = targetWorld.y() - frame.position.y();
@@ -267,7 +277,7 @@ AimSolver::Solution AimSolver::solve(const Frame &frame, const QVector3D &target
     while (relativePan >  180.0f) relativePan -= 360.0f;
     while (relativePan < -180.0f) relativePan += 360.0f;
 
-    float panRaw = turnPan(frame, relativePan);
+    float panRaw = AimSolver::turnPan(frame, relativePan);
     // Floor mount = hung fixture flipped 180° about horizontal → pan sense
     // reverses (and tilt negates). The panInvert flag toggles from there.
     bool invertPan = frame.panInvert;
@@ -287,13 +297,6 @@ AimSolver::Solution AimSolver::solve(const Frame &frame, const QVector3D &target
         tiltRaw = frame.tiltMax / 2.0f + (90.0f + elevDeg) + frame.tiltOffsetDeg;
     if (frame.tiltInvert) tiltRaw = frame.tiltMax - tiltRaw;
 
-    /* Every way of pointing at the same place: the same pan a whole turn
-       either side, or half a turn round with the tilt mirrored through home.
-       Invert maps x to max - x on both axes, which commutes with all of these,
-       so they can be taken after it. */
-    auto marginOf = [&](float pan, float tilt) {
-        return qMin(qMin(pan, frame.panMax - pan), qMin(tilt, frame.tiltMax - tilt));
-    };
     /* The tilt mirrored through home is the GEOMETRY mirrored: the
        calibration offset is added after it, the same way, whichever way the
        head points. Mirroring the whole value (tiltMax - tilt) mirrored the
@@ -302,21 +305,37 @@ AimSolver::Solution AimSolver::solve(const Frame &frame, const QVector3D &target
        tiltMax - tilt + 2 ofs; invert turns the sign of the 2 ofs. */
     const float flippedTilt = frame.tiltMax - tiltRaw
                               + (frame.tiltInvert ? -2.0f : 2.0f) * frame.tiltOffsetDeg;
-    float bestPan = panRaw, bestTilt = tiltRaw;
-    float best = marginOf(panRaw, tiltRaw);
+    return { panRaw, tiltRaw, flippedTilt };
+}
+
+/* Degrees to spare before the nearest limit. */
+static float marginOf(const AimSolver::Frame &frame, float pan, float tilt)
+{
+    return qMin(qMin(pan, frame.panMax - pan), qMin(tilt, frame.tiltMax - tilt));
+}
+
+AimSolver::Solution AimSolver::solve(const Frame &frame, const QVector3D &targetWorld)
+{
+    /* Every way of pointing at the same place: the same pan a whole turn
+       either side, or half a turn round with the tilt mirrored through home.
+       Invert maps x to max - x on both axes, which commutes with all of these,
+       so they can be taken after it. */
+    const Ways w = waysTo(frame, targetWorld);
+    float bestPan = w.pan, bestTilt = w.tilt;
+    float best = marginOf(frame, w.pan, w.tilt);
     if (best < 0.0f)
     {
         for (int k = -2; k <= 2; ++k)
         {
             if (k == 0)
                 continue;
-            const float pan = panRaw + 180.0f * float(k);
-            const float tilt = (k % 2 != 0) ? flippedTilt : tiltRaw;
+            const float pan = w.pan + 180.0f * float(k);
+            const float tilt = (k % 2 != 0) ? w.flippedTilt : w.tilt;
             /* A real improvement only. Mirroring leaves the tilt shortfall
                exactly as it was, so when tilt is what is out of range the two
                tie -- and a tie decided by rounding swung an unreachable head
                half a turn for nothing. */
-            const float m = marginOf(pan, tilt);
+            const float m = marginOf(frame, pan, tilt);
             if (m > best + 0.01f)
             {
                 best = m;
@@ -330,6 +349,65 @@ AimSolver::Solution AimSolver::solve(const Frame &frame, const QVector3D &target
     out.panDeg = qBound(0.0f, bestPan, frame.panMax);
     out.tiltDeg = qBound(0.0f, bestTilt, frame.tiltMax);
     out.marginDeg = best;
+    return out;
+}
+
+AimSolver::Solution AimSolver::solveNear(const Frame &frame, const QVector3D &targetWorld, float panDeg,
+                                         float tiltDeg)
+{
+    const Ways w = waysTo(frame, targetWorld);
+    float bestPan = w.pan, bestTilt = w.tilt, best = -1e9f, bestTurn = 0.0f;
+    // (Two whole turns either side: no head has more than 720 degrees of pan.)
+    for (int k = -4; k <= 4; ++k)
+    {
+        const float pan = w.pan + 180.0f * float(k), tilt = k % 2 != 0 ? w.flippedTilt : w.tilt;
+        const float margin = marginOf(frame, pan, tilt);
+        // Both turn at once: it takes as long as the longer of the two.
+        const float turn = qMax(qAbs(pan - panDeg), qAbs(tilt - tiltDeg));
+        const bool in = margin >= 0.0f, bestIn = best >= 0.0f;
+        if (in != bestIn ? in : in ? turn < bestTurn : margin > best)
+        {
+            best = margin;
+            bestTurn = turn;
+            bestPan = pan;
+            bestTilt = tilt;
+        }
+    }
+    Solution out;
+    out.panDeg = qBound(0.0f, bestPan, frame.panMax);
+    out.tiltDeg = qBound(0.0f, bestTilt, frame.tiltMax);
+    out.marginDeg = best;
+    return out;
+}
+
+QVector<AimSolver::Solution> AimSolver::solveAlong(const Frame &frame, const QVector<QVector3D> &path)
+{
+    QVector<Solution> out;
+    if (path.isEmpty())
+        return out;
+    // Back from the end of it, for each way of pointing there.
+    const Solution there = solve(frame, path.last());
+    float leastTurn = 0.0f;
+    for (int k : { 0, -1, 1, -2, 2, -3, 3, -4, 4 })
+    {
+        const Solution last = solveNear(frame, path.last(), there.panDeg + 180.0f * float(k),
+                                        k % 2 != 0 ? frame.tiltMax - there.tiltDeg : there.tiltDeg);
+        QVector<Solution> one(path.size());
+        one.last() = last;
+        float most = 0.0f;              // the hardest turn from one point to the next
+        for (int i = int(path.size()) - 2; i >= 0; --i)
+        {
+            one[i] = solveNear(frame, path.at(i), one.at(i + 1).panDeg, one.at(i + 1).tiltDeg);
+            most = qMax(most, qMax(qAbs(one.at(i).panDeg - one.at(i + 1).panDeg),
+                                   qAbs(one.at(i).tiltDeg - one.at(i + 1).tiltDeg)));
+        }
+        // Another way only where it is a real gain: it ends turned away from the Aim's.
+        if (out.isEmpty() || most < leastTurn - 45.0f)
+        {
+            out = one;
+            leastTurn = most;
+        }
+    }
     return out;
 }
 

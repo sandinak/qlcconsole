@@ -29,13 +29,8 @@ void StructureStudioView::drawHandProp(const StageTarget *t, QPainter &p) const
     if (props == nullptr || t == nullptr || !props->targetOnStage(t))
         return;
     const QVector3D at = props->targetPosition(t);       // in the blocking shown
-    const StageTarget *holder = props->targetHolder(t);
-    const float len = t->propLength();
-    float bottom = at.z();
-    if (holder != nullptr && t->kind() == StageTarget::Kind::Staff)
-        bottom = props->holderFeet(holder).z() + 0.02f;
-    const QVector3D b(at.x(), at.y(), bottom);
-    const QVector3D top(at.x(), at.y(), bottom + len);
+    const QVector3D top = props->propTop(t);             // where a Throw from it starts, too
+    const QVector3D b(at.x(), at.y(), top.z() - t->propLength());
 
     if (t->kind() == StageTarget::Kind::Staff)
     {

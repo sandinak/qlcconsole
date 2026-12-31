@@ -611,6 +611,7 @@ PaletteOps::State PaletteOps::capture(quint32 id) const
     s.goboValues = p->goboValues();
     s.paramValues = p->effectParamValues();
     s.paramStrings = p->effectStringParams();
+    s.paramTargets = p->effectTargetBindings();
     QBuffer buffer(&s.xml);
     buffer.open(QIODevice::WriteOnly);
     QXmlStreamWriter w(&buffer);
@@ -687,6 +688,11 @@ void PaletteOps::apply(const QList<State> &states, const QStringList &folders)
             have->setEffectParamValues(s.paramValues);
             for (auto it = s.paramStrings.constBegin(); it != s.paramStrings.constEnd(); ++it)
                 have->setEffectStringParam(it.key(), it.value());
+            const QStringList slotsNow = have->effectTargetBindings().keys();
+            for (const QString &slot : slotsNow)
+                have->clearEffectTargetBinding(slot);
+            for (auto it = s.paramTargets.constBegin(); it != s.paramTargets.constEnd(); ++it)
+                have->setEffectTargetBinding(it.key(), it.value());
             if (m_doc->effectScriptRunner() != nullptr)
                 m_doc->effectScriptRunner()->updateEffectParams(s.id);
         }
@@ -926,7 +932,8 @@ bool PaletteOps::effectParamStep(const QString &label, const QList<quint32> &pal
     {
         State after = capture(b.id);
         after.params = true;
-        differs = differs || after.paramValues != b.paramValues || after.paramStrings != b.paramStrings;
+        differs = differs || after.paramValues != b.paramValues || after.paramStrings != b.paramStrings
+                  || after.paramTargets != b.paramTargets;
         st.after << after;
     }
     if (!differs)

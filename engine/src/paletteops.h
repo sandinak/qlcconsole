@@ -322,6 +322,7 @@ private:
         bool params = false;
         QMap<QString, double> paramValues;
         QMap<QString, QString> paramStrings;
+        QMap<QString, quint32> paramTargets;    //!< its target slots (who throws a ball)
         QString colourMacro;
         QString colourSource;     ///< a gel or temperature (QLCPalette::colourSource())
         QString goboName;

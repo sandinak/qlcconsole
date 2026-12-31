@@ -122,8 +122,8 @@ QString EffectScriptCache::categoryForTypes(const QStringList &ft)
     if (ft.contains(QStringLiteral("rgb"))   || ft.contains(QStringLiteral("rgbw"))
         || ft.contains(QStringLiteral("color")) || ft.contains(QStringLiteral("colorwheel")))
         return QStringLiteral("Color");
-    // Any light that cannot point, by level (Catch).
-    if (ft.contains(QStringLiteral("fixed")))
+    // Any light that cannot point, by level (Catch); any light (Throw).
+    if (ft.contains(QStringLiteral("fixed")) || ft.contains(QStringLiteral("light")))
         return QStringLiteral("Dimmer");
     if (ft.contains(QStringLiteral("moving")) || ft.contains(QStringLiteral("mover"))
         || ft.contains(QStringLiteral("pantilt")) || ft.contains(QStringLiteral("freerotate")))
