@@ -149,6 +149,68 @@ void Midi_Test::mtcPartialIgnored()
     QCOMPARE(dec.seconds(), 10);
 }
 
+/* A flaky cable, or MIDI over a busy Wi-Fi: some quarter frames never come.
+   Whichever they are, no time is ever read that the source is not at (a cue
+   between here and there would fire by itself). */
+void Midi_Test::mtcLostPiecesNameNoTime()
+{
+    // 30 fps, a time every two frames, from 00:00:58:00 to 00:01:20:00: a
+    // minute and every ten's worth of seconds turn on the way.
+    QList<uchar> stream;
+    QList<int> at;                      // the frame each quarter frame was sent at
+    for (int frame = 58 * 30; frame < 80 * 30; frame += 2)
+    {
+        uchar qf[8];
+        buildQuarterFrames(0, frame / 1800, (frame / 30) % 60, frame % 30, 3, qf);
+        for (int i = 0; i < 8; ++i)
+        {
+            stream << qf[i];
+            at << frame + i / 4;
+        }
+    }
+    int read = 0, off = 0;
+    quint32 seed = 7;
+    auto roll = [&seed](int of) { seed = seed * 1103515245u + 12345u; return int((seed >> 16) % quint32(of)); };
+    // One piece lost at every place there is, then runs of losses at random.
+    for (int run = 0; run < stream.size() + 400; ++run)
+    {
+        MidiMtcDecoder dec;
+        for (int i = 0; i < stream.size(); ++i)
+        {
+            const bool lost = run < stream.size() ? i == run : roll(12) == 0;
+            if (lost || !dec.feedQuarterFrame(stream.at(i)))
+                continue;
+            ++read;
+            const qint64 now = qint64(at.at(i)) * 1000 / 30;
+            if (qAbs(qint64(dec.milliseconds()) - now) > 150)
+                ++off;
+        }
+    }
+    QVERIFY(read > 100000);             // it still reads the whole ones
+    QCOMPARE(off, 0);
+}
+
+/* A piece handed over twice is one piece; and played backwards (7 to 0) a
+   time is whole at its first piece, which is the moment it names. */
+void Midi_Test::mtcTwiceAndBackwards()
+{
+    MidiMtcDecoder dec;
+    uchar qf[8];
+    buildQuarterFrames(0, 0, 10, 0, 3, qf);
+    int times = 0;
+    for (int i = 0; i < 8; ++i)
+        for (int k = 0; k < 2; ++k)
+            times += dec.feedQuarterFrame(qf[i]) ? 1 : 0;
+    QCOMPARE(times, 1);
+    QCOMPARE(dec.milliseconds(), quint32(10067));
+
+    dec.reset();
+    for (int i = 7; i > 0; --i)
+        QVERIFY(!dec.feedQuarterFrame(qf[i]));
+    QVERIFY(dec.feedQuarterFrame(qf[0]));
+    QCOMPARE(dec.milliseconds(), quint32(10000));
+}
+
 /* MIDI Show Control arrives as SysEx, and a driver can hand one message
    over in pieces: it's put back together whole, F0 to F7. */
 void Midi_Test::sysExIsPutBackTogether()

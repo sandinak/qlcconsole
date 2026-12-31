@@ -34,6 +34,8 @@ private slots:
     void mtcQuarterFrame();
     void mtcFullFrame();
     void mtcPartialIgnored();
+    void mtcLostPiecesNameNoTime();
+    void mtcTwiceAndBackwards();
     void sysExIsPutBackTogether();
     void aMessageAfterAnUnfinishedSysExIsHeard();
     void aChannelOutOfRangeIsHeldToOne();

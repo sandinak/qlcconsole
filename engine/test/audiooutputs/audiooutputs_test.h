@@ -26,6 +26,8 @@ private slots:
      *  its end, faded out or restarted, each is deleted again. */
     void eachPlaysOutputIsDeleted_data();
     void eachPlaysOutputIsDeleted();
+    void aSongWhoseOutputIsGoneStillEnds_data();
+    void aSongWhoseOutputIsGoneStillEnds();
 
 private:
     class Doc *m_doc = nullptr;

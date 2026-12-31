@@ -64,6 +64,9 @@ private slots:
      *  overlap, never a tunnel) and its address/prefix: Patch aims an sACN
      *  plot node by them, as an Art-Net one; the load path is unchanged */
     void lineForUnicastFindsTheNodesNetwork();
+    /** The computer's address on a line's network becomes another one, or a
+     *  USB network adapter comes back: the line's sockets are made again */
+    void aLineFollowsItsInterface();
 };
 
 #endif
