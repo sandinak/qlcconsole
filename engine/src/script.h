@@ -24,6 +24,7 @@
 #include <QStringList>
 #include <QObject>
 #include <QMap>
+#include <atomic>
 #include "function.h"
 
 class GenericFader;
@@ -294,10 +295,14 @@ private:
     bool m_stopOnExit;           //! add (true) or do not add (false) functions to m_startedFunctions
     int m_currentCommand;        //! Current command line being handled
     quint32 m_waitCount;         //! Timer ticks to wait before executing the next line
-    Function* m_waitFunction;      //! Function to wait for before executing the next line
+    /* Functions by their id, never a pointer: one may be deleted while this
+       runs. The slots answer on the main thread, the rest is the timer's. */
+    std::atomic<quint32> m_waitFunction; //! Function to wait for before executing the next line
+    std::atomic<bool> m_waitForStop { false }; //! ...to stop (true) or to start (false)
+    std::atomic<bool> m_waitOver { false }; //! It did
     QList < QList<QStringList> > m_lines; //! Raw data parsed into lines of tokens
     QMap <QString,int> m_labels; //! Labels and their line numbers
-    QList <Function*> m_startedFunctions; //! Functions started by this script
+    QList <quint32> m_startedFunctions; //! Functions started by this script
     QList <int> m_syntaxErrorLines;
     /** Started only by a preview (the Workbench, the Show Tree): runs nothing */
     bool m_previewOnly = false;

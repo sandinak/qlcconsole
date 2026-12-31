@@ -2911,6 +2911,10 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
 
     while (doc.readNextStartElement())
     {
+        const qint64 line = doc.lineNumber();
+        const QString tag = doc.name().toString();
+        const QString called = doc.attributes().value(QLatin1String("Name")).toString();
+        bool read = true;
         //qDebug() << "Doc tag:" << doc.name();
         spottersRead = spottersRead || doc.name() == KXMLQLCShowControl || doc.name() == KXMLQLCShowTree;
         if (doc.name() == KXMLFixture)
@@ -2932,7 +2936,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         }
         else if (doc.name() == KXMLQLCFixtureGroup)
         {
-            FixtureGroup::loader(doc, this);
+            read = FixtureGroup::loader(doc, this);
             reportProgress(tr("Loading fixture groups"));
         }
         else if (doc.name() == KXMLQLCChannelsGroup)
@@ -2947,7 +2951,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         else if (doc.name() == KXMLQLCFunction)
         {
             //qDebug() << doc.attributes().value("Name").toString();
-            Function::loader(doc, this);
+            read = Function::loader(doc, this);
             reportProgress(tr("Loading functions"));
         }
         else if (doc.name() == KXMLQLCBus)
@@ -3060,6 +3064,20 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
             qWarning() << Q_FUNC_INFO << "Unknown engine tag:" << doc.name();
             doc.skipCurrentElement();
         }
+
+        /* One that couldn't be read (an id that is none, a type this release
+           doesn't know) leaves the reader standing at its start: past it, or
+           its end would pass for the engine's, and all that comes after it
+           in the file would be lost. */
+        if (doc.isStartElement())
+        {
+            doc.skipCurrentElement();
+            read = false;
+        }
+        if (!read && !doc.hasError())
+            appendToErrorLog(tr("<b>%1</b> (line %2 of the show file) can't be read and is left out. "
+                                "Saving the show takes it out of the file too.")
+                             .arg(called.isEmpty() ? tag : called.toHtmlEscaped()).arg(line));
     }
 
     // Palette folders from an older show, now the whole show is read.
