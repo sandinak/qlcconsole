@@ -301,6 +301,8 @@ private slots:
     void aQrPairsAPhoneToItsSpotterAlone();
     void aPhoneIsThereOnlyWhileItBeats();
     void webAccessGoneTakesItsPhonesWithIt();
+    /** In a show with no PIN no phone holds or arms; KILL works */
+    void noPinNoPhoneHoldsOrArms();
     void aPageWithoutThePinIsNoPhone();
     /** H2: with the show's phones on no phone picks by name (the names are
      *  not even sent), and with no PIN set none can hold, arm or kill,

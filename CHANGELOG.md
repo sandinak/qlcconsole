@@ -12,6 +12,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+- **A phone holds or arms a hazard only in a show with a PIN** (safety, review of every way in, 2026-12-31). With no PIN a spotter's phone reads **NO PIN SET**; its **KILL** still works. Show Review lists such a hazard as an error, since it never fires, not a warning. **If your spotters use phones, set a PIN in Show Settings before you update.** `WebAccess_Test::noPinNoPhoneHoldsOrArms`, `PageScript_Test::theSpotterPageOfAShowWithNoPin`.
 - **Control surfaces can't hold the console up** (review of every way in, 2026-12-31): what a Mackie Control or OpenDeck board sends has limits, and MIDI going out on Linux to two boards at once no longer mixes. `SurfaceSim_Test::aSlowBoardIsNotWaitedForForever`.
 
 ## [0.6.2] - 2026-12-31
