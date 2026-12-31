@@ -101,16 +101,11 @@ uchar ChannelModifier::getValue(uchar dmxValue) const
 
 QFile::FileError ChannelModifier::saveXML(const QString &fileName) const
 {
-    QFile::FileError error;
-
     if (fileName.isEmpty() == true)
         return QFile::OpenError;
 
-    QFile file(fileName);
-    if (file.open(QIODevice::WriteOnly) == false)
-        return file.error();
-
-    QXmlStreamWriter doc(&file);
+    QByteArray xml;
+    QXmlStreamWriter doc(&xml);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
     QLCFile::writeXMLHeader(&doc, KXMLQLCChannelModifierDocument);
@@ -128,11 +123,9 @@ QFile::FileError ChannelModifier::saveXML(const QString &fileName) const
     }
 
     /* End the document and close all the open elements */
-    error = QFile::NoError;
     doc.writeEndDocument();
-    file.close();
 
-    return error;
+    return QLCFile::writeWhole(fileName, xml);
 }
 
 QFile::FileError ChannelModifier::loadXML(const QString &fileName, Type type)

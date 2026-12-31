@@ -47,6 +47,14 @@ VideoProvider::VideoProvider(Doc *doc, QObject *parent)
             this, SLOT(slotFunctionAdded(quint32)));
     connect(m_doc, SIGNAL(functionRemoved(quint32)),
             this, SLOT(slotFunctionRemoved(quint32)));
+    connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode mode)
+    {
+        if (mode != Doc::Operate)
+            return;
+        // Ready before its cue: a stream takes a moment to open.
+        for (VideoWidget *vw : std::as_const(m_videoMap))
+            vw->openWaiting();
+    });
 }
 
 VideoProvider::~VideoProvider()
@@ -86,6 +94,19 @@ bool VideoProvider::audienceShown(quint32 id)
         return false;
     VideoWidget *vw = s_instance->m_videoMap.value(id, NULL);
     return vw != NULL && vw->outputWidget() != NULL && vw->outputWidget()->isVisible();
+}
+
+bool VideoProvider::isWaiting(const QString &source)
+{
+    if (s_instance == NULL || !source.contains(QLatin1String("://")))
+        return false;
+    for (auto it = s_instance->m_videoMap.constBegin(); it != s_instance->m_videoMap.constEnd(); ++it)
+    {
+        Video *video = qobject_cast<Video *>(s_instance->m_doc->function(it.key()));
+        if (video != NULL && it.value()->isWaiting() && video->sourceUrl() == source)
+            return true;
+    }
+    return false;
 }
 
 void VideoProvider::reroute()
@@ -179,12 +200,34 @@ VideoWidget::VideoWidget(Video *video, QObject *parent)
     connect(m_video, SIGNAL(requestBrightnessVolumeAdjust(qreal)),
             this, SLOT(slotBrightnessVolumeAdjust(qreal)));
 
-    QString sourceURL = m_video->sourceUrl();
-    if (sourceURL.contains("://"))
-        m_videoPlayer->setSource(QUrl(sourceURL));
-    else
-        m_videoPlayer->setSource(QUrl::fromLocalFile(sourceURL));
-    qDebug() << "Video source URL:" << sourceURL;
+    setSource(m_video->sourceUrl());
+}
+
+void VideoWidget::setSource(const QString &source)
+{
+    const QUrl url = source.contains("://") ? QUrl(source) : QUrl::fromLocalFile(source);
+    /* Setting it opens it. A show being opened, in Design, doesn't call on
+       other computers by itself: a stream waits for Operate, or for its
+       first play. */
+    const Doc *doc = m_video->doc();
+    if (!url.isLocalFile() && doc != NULL && doc->loadStatus() == Doc::Loading && doc->mode() == Doc::Design)
+    {
+        m_waiting = url;
+        m_videoPlayer->setSource(QUrl());
+        return;
+    }
+    m_waiting.clear();
+    m_videoPlayer->setSource(url);
+    qDebug() << "Video source URL:" << url;
+}
+
+void VideoWidget::openWaiting()
+{
+    if (m_waiting.isEmpty())
+        return;
+    const QUrl url = m_waiting;
+    m_waiting.clear();
+    m_videoPlayer->setSource(url);
 }
 
 QVideoSink *VideoWidget::playingSink() const
@@ -278,12 +321,7 @@ void VideoWidget::reroute()
 
 void VideoWidget::slotSourceUrlChanged(QString url)
 {
-    qDebug() << "Video source URL changed:" << url;
-
-    if (url.contains("://"))
-        m_videoPlayer->setSource(QUrl(url));
-    else
-        m_videoPlayer->setSource(QUrl::fromLocalFile(url));
+    setSource(url);
 }
 
 void VideoWidget::slotTotalTimeChanged(qint64 duration)
@@ -380,6 +418,7 @@ void VideoWidget::slotPlaybackVideo()
     if (toScreen)
         showOnScreen();
 
+    openWaiting();
     if (m_videoPlayer->isSeekable())
         m_videoPlayer->setPosition(m_video->elapsed());
     else

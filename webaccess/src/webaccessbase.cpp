@@ -21,6 +21,7 @@
 #include <QDir>
 #include <QFile>
 #include <QHostAddress>
+#include <QHostInfo>
 #include <QProcess>
 #include <QSettings>
 #include <QTcpServer>
@@ -558,6 +559,39 @@ bool WebAccessBase::isLocalRequest(const QHttpRequest *req) const
     return host.isEmpty() || isLoopbackHostName(host);
 }
 
+void WebAccessBase::closePagesOf(const QString &username, const QHttpConnection *except)
+{
+    const QList<QHttpConnection *> pages = m_webSocketsList;
+    for (QHttpConnection *page : pages)
+    {
+        WebAccessUser *user = static_cast<WebAccessUser *>(page->userData);
+        if (page == except || user == nullptr || user->username != username)
+            continue;
+        user->level = GUEST_LEVEL;      // now, whatever is still on its way
+        page->drop();
+    }
+}
+
+/* Whether @a host can't be a name somebody else gave this computer. A page
+   of the open Internet whose name was pointed here has that name as its
+   Host: only an address, a name of a local network, or this computer's own
+   is a console's. */
+static bool isConsoleName(QString host)
+{
+    host = host.toLower();
+    while (host.endsWith(QLatin1Char('.')))
+        host.chop(1);
+    QHostAddress address;
+    if (address.setAddress(host) || isLoopbackHostName(host) || !host.contains(QLatin1Char('.')))
+        return true;
+    for (const char *local : { ".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain", ".test" })
+        if (host.endsWith(QLatin1String(local)))
+            return true;
+    const QString own = QHostInfo::localHostName().toLower();
+    const QString domain = QHostInfo::localDomainName().toLower();
+    return host == own || (!own.isEmpty() && !domain.isEmpty() && host == own + QLatin1Char('.') + domain);
+}
+
 bool WebAccessBase::originAllowed(const QHttpRequest *req) const
 {
     if (req == nullptr)
@@ -571,13 +605,18 @@ bool WebAccessBase::originAllowed(const QHttpRequest *req) const
         return false;           // "null" (a sandboxed page, a file://) included
     if (isLoopbackHostName(o.host()))
         return true;
+    if (!isConsoleName(o.host()))
+        return false;
     // Same origin: the page was served by this console, under the name the
     // browser asked for.
     const QString host = req->header(QStringLiteral("host")).trimmed().toLower();
     const int defaultPort = o.scheme() == QLatin1String("https") ? 443 : 80;
+    QString name = o.host().toLower();
+    if (name.contains(QLatin1Char(':')))        // IPv6: in brackets, as in the address bar
+        name = QLatin1Char('[') + name + QLatin1Char(']');
     const QString originHostPort = o.port(defaultPort) == defaultPort
-            ? o.host().toLower() : QStringLiteral("%1:%2").arg(o.host().toLower()).arg(o.port());
-    const QString originHostPortExplicit = QStringLiteral("%1:%2").arg(o.host().toLower()).arg(o.port(defaultPort));
+            ? name : QStringLiteral("%1:%2").arg(name).arg(o.port());
+    const QString originHostPortExplicit = QStringLiteral("%1:%2").arg(name).arg(o.port(defaultPort));
     return host == originHostPort || host == originHostPortExplicit;
 }
 
@@ -990,6 +1029,7 @@ bool WebAccessBase::handleCommonWebSocketCommand(QHttpConnection *conn, WebAcces
             }
 
             m_auth->addUser(username, password, (WebAccessUserLevel)level);
+            closePagesOf(username, conn);       // a new password: signed in again
         }
         else if (cmdList.at(1) == "DEL_USER")
         {
@@ -997,7 +1037,10 @@ bool WebAccessBase::handleCommonWebSocketCommand(QHttpConnection *conn, WebAcces
                 return true;
             QString username = cmdList.at(2);
             if (!username.isEmpty())
+            {
                 m_auth->deleteUser(username);
+                closePagesOf(username);
+            }
         }
         else if (cmdList.at(1) == "SET_USER_LEVEL")
         {
@@ -1021,6 +1064,7 @@ bool WebAccessBase::handleCommonWebSocketCommand(QHttpConnection *conn, WebAcces
             }
 
             m_auth->setUserLevel(username, (WebAccessUserLevel)level);
+            closePagesOf(username);
         }
         else
         {

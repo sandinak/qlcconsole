@@ -25,6 +25,7 @@
 
 #include "hidrescan_test.h"
 #include "fakehidbackend.h"
+#include "hiddmxdevice.h"
 #include "hidplugin.h"
 
 namespace
@@ -529,6 +530,20 @@ void HIDRescan_Test::aButtonIsSaidAtOnce()
     m_plugin->closeInput(0, 0);
     send(button, 0);
     QCOMPARE(m_atOnce.load(), 1);
+}
+
+void HIDRescan_Test::anInterfaceThatDoesNotOpenIsLeftAlone()
+{
+    // No permission, or in use elsewhere: listed, patched, and never opened
+    HIDDMXDevice iface(nullptr, 0, QStringLiteral("USB DMX"), QStringLiteral("/dev/no-such-interface"));
+    QVERIFY(iface.openFailed());
+    iface.openOutput();
+    iface.outputDMX(QByteArray(512, char(200)));
+    iface.closeOutput();
+    iface.openInput();
+    QTest::qWait(50);
+    QVERIFY(!iface.isRunning());
+    iface.closeInput();
 }
 
 QTEST_MAIN(HIDRescan_Test)

@@ -2639,6 +2639,101 @@ void HazardArming_Test::theBoardOperatorAloneIsEnough()
     m_doc->setMode(Doc::Design);
 }
 
+void HazardArming_Test::aCutShowsHazardsNeverFireOnTheBoardAlone()
+{
+    K *k = m_doc->outputRuleKeeper();
+    // The jet needs a spotter as well; the hazer is the Board operator's.
+    const quint32 hazer = named("Hazer")->id(), jet = named("CO2 jet")->id();
+    const quint32 a = k->addSpotter(QStringLiteral("SP1"));
+    QVERIFY(k->setSpottersOf(jet, { K::kBoardOperator, a }));
+    QByteArray xml;
+    {
+        QXmlStreamWriter w(&xml);
+        m_doc->saveXML(&w);
+    }
+    const auto nobodyOn = [k](quint32 id) { return k->spottersOf(id) == QList<quint32>({ K::kNoSpotter }); };
+    const auto open = [this](const QByteArray &show, bool whole) {
+        m_doc->clearContents();
+        QXmlStreamReader r(show);
+        QVERIFY(r.readNextStartElement());
+        QCOMPARE(m_doc->loadXML(r), whole);
+        m_doc->outputRuleKeeper()->rebuild();
+    };
+    /* A cue list built (again) in it, the hazer out and then full. In
+       Operate, armed by the Board operator: what comes out at the second. */
+    int out = -1;
+    const auto armAndPlay = [&]() {
+        out = -1;
+        ShowTreeController *st = m_doc->showTree();
+        const quint32 list = st->addCueList(st->addProduction(QStringLiteral("Again")), QStringLiteral("Main"));
+        for (const char *level : { "Out", "Full" })
+        {
+            const quint32 cue = st->addCue(list, int(st->cueList(list)->cues.size()) - 1, QLatin1String(level));
+            for (const QLCPalette *p : m_doc->palettes())
+                for (const FixtureGroup *g : m_doc->fixtureGroups())
+                    if (p->name() == QLatin1String(level) && g->name() == QLatin1String("Hazer"))
+                    {
+                        ShowTree::Target target;
+                        target.groups << g->id();
+                        QVERIFY(st->setTargetLook(cue, target, st->lookForPalette(p->id())));
+                    }
+        }
+        m_chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(list)->chaser));
+        QVERIFY(m_chaser != nullptr);
+        m_doc->controlMap()->setRunTabList(list);
+        k->rebuild();
+        m_doc->setMode(Doc::Operate);
+        k->armHazards();
+        go();
+        waitForCheck();
+        go();
+        waitForCheck();
+        out = at("Hazer");
+        QVERIFY(!k->armedFor(jet));
+        m_chaser->stop(FunctionParent::master());
+        tick(3);
+        m_doc->setMode(Doc::Design);
+    };
+    const qsizetype settings = xml.indexOf("<OutputRuleSettings"), tree = xml.indexOf("<ShowTree");
+    QVERIFY(settings > 0 && tree > settings);
+
+    open(xml, true);
+    QVERIFY(!k->spottersLost() && k->spottersLostText().isEmpty());
+    QCOMPARE(k->spottersOf(jet), QList<quint32>({ K::kBoardOperator, a }));
+    QCOMPARE(k->spottersOf(hazer), QList<quint32>({ K::kBoardOperator }));
+    armAndPlay();
+    QCOMPARE(out, 255);
+
+    // Cut before them, and in the middle of them: nobody clears either one.
+    for (qsizetype cut : { settings - 3, xml.indexOf("<Hazard ", settings) + 12 })
+    {
+        open(xml.left(cut), false);
+        armAndPlay();
+        QCOMPARE(out, 0);
+        QVERIFY(nobodyOn(hazer) && nobodyOn(jet));
+        QVERIFY(k->spottersLost());
+        QVERIFY(!k->spottersLostText().isEmpty());
+        QVERIFY(m_doc->errorLog().contains(k->spottersLostText().toHtmlEscaped()));
+
+        // Given its spotters again, it fires as it did; another venue's rig coming in leaves it so.
+        open(xml.left(cut), false);
+        QVERIFY(k->setSpottersOf(hazer, { K::kBoardOperator }));
+        k->spottersNotRead();
+        QVERIFY(!nobodyOn(hazer) && nobodyOn(jet));
+        armAndPlay();
+        QCOMPARE(out, 255);
+    }
+
+    // Cut after them: they were read, and stand.
+    open(xml.left(tree + 14), false);
+    QVERIFY(!k->spottersLost());
+    QCOMPARE(k->spottersOf(hazer), QList<quint32>({ K::kBoardOperator }));
+    QCOMPARE(k->spottersOf(jet), QList<quint32>({ K::kBoardOperator, a }));
+    // And the next show, whole, has none of it.
+    open(xml, true);
+    QVERIFY(!k->spottersLost() && !nobodyOn(hazer));
+}
+
 void HazardArming_Test::everySpotterOnTheListMustHold()
 {
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));

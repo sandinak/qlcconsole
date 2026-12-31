@@ -26,6 +26,14 @@ private slots:
      *  its end, faded out or restarted, each is deleted again. */
     void eachPlaysOutputIsDeleted_data();
     void eachPlaysOutputIsDeleted();
+    void aSongWhoseOutputIsGoneStillEnds_data();
+    void aSongWhoseOutputIsGoneStillEnds();
+
+    /** A song given another file while it still fades out after its stop: its
+     *  output, which reads the old file, goes first. */
+    void anotherFileWhileItFadesOut();
+    /** Paused before the sound card is open. */
+    void pausedAsItsOutputOpens();
 
 private:
     class Doc *m_doc = nullptr;

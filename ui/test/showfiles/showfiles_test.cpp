@@ -776,6 +776,7 @@ void ShowFiles_Test::saveAsToAnotherFolderTakesThePictures()
     QVERIFY(save(m_app, root.absoluteFilePath(QStringLiteral("nowhere/at/all/Tour.qlcc")))
             != QFile::NoError);
     QCOMPARE(m_app->doc()->workspacePath(), folderBefore);
+    QVERIFY(!QFile::exists(root.absoluteFilePath(QStringLiteral("nowhere"))));     // nor a picture copied there
 }
 
 /* A step of a test, said on stderr (the App's own message handler takes
@@ -901,13 +902,24 @@ void ShowFiles_Test::saveAsOfAShowOnPhonesRenewsOnlyOnceWritten()
     QVERIFY(originalBytes.contains(QStringLiteral("Show=\"%1\"").arg(show).toUtf8()));
     QVERIFY(originalBytes.contains(token.toUtf8()));
 
-    /* Save As where it cannot be written (a folder in the way of the file it
-       writes first): nothing renewed, so a Save after it writes the show's
-       own into the original -- the printed card still pairs. */
-    QVERIFY(root.mkpath(QStringLiteral("Bad/Tour.qlcc.temp")));
+    /* Save As where it cannot be written (a link to a drive that has gone; on
+       Windows a read-only file): nothing renewed, so a Save after it writes
+       the show's own into the original -- the printed card still pairs. */
+    QVERIFY(root.mkpath(QStringLiteral("Bad")));
+    const QString bad = root.absoluteFilePath(QStringLiteral("Bad/Tour.qlcc"));
+#ifdef Q_OS_WIN
+    {
+        QFile f(bad);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+    }
+    QVERIFY(QFile::setPermissions(bad, QFile::ReadOwner | QFile::ReadUser));
+    const auto writable = qScopeGuard([bad]() { QFile::setPermissions(bad, QFile::ReadOwner | QFile::WriteOwner); });
+#else
+    QVERIFY(QFile::link(root.absoluteFilePath(QStringLiteral("Gone/Tour.qlcc")), bad));
+#endif
     step(QStringLiteral("phones: Save As that fails"));
     QStringList asked;
-    QVERIFY(saveAsTo(m_app, root.absoluteFilePath(QStringLiteral("Bad/Tour.qlcc")), &asked) != QFile::NoError);
+    QVERIFY(saveAsTo(m_app, bad, &asked) != QFile::NoError);
     QVERIFY2(!asked.join(QLatin1Char('\n')).contains(QStringLiteral("STUCK")), qPrintable(asked.join('\n')));
     QVERIFY2(asked.join(QLatin1Char('\n')).contains(QStringLiteral("new QR codes")), qPrintable(asked.join('\n')));
     step(QStringLiteral("phones: failed Save As done"));

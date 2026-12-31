@@ -22,6 +22,7 @@
 #include <QXmlStreamWriter>
 #include <QFrame>
 #include <QtTest>
+#include <QLabel>
 #include <QMenu>
 #include <QSet>
 
@@ -441,6 +442,23 @@ void VCFrame_Test::mouseMoveEvent()
     QVERIFY(child.isBottomFrame() == false);
     child.mouseMoveEvent(&ev);
     QCOMPARE(child.pos(), QPoint(0, 0));
+}
+
+void VCFrame_Test::aCaptionOpensNoFile()
+{
+    QWidget w;
+    VCFrame frame(&w, m_doc);
+    frame.setHeaderVisible(true);
+    frame.setCaption(QStringLiteral("Mains <img src=\"/nowhere/x.png\">"));
+    QCOMPARE(frame.caption(), QStringLiteral("Mains <img src=\"/nowhere/x.png\">"));
+    QLabel *shown = nullptr;
+    for (QLabel *l : frame.findChildren<QLabel *>())
+        if (l->text().contains(QLatin1String("Mains")))
+            shown = l;
+    QVERIFY(shown != nullptr);
+    QVERIFY(!shown->text().contains(QLatin1String("<img")));
+    frame.setCaption(QStringLiteral("<b>Mains</b>"));
+    QCOMPARE(shown->text(), QStringLiteral("<b>Mains</b>"));
 }
 
 QTEST_MAIN(VCFrame_Test)

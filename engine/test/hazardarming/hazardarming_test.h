@@ -121,6 +121,9 @@ private slots:
      *  press after the call (spotter 2, not on it, counts for nothing);
      *  each phone sees its own READY; any one letting go cuts it. */
     void everySpotterOnTheListMustHold();
+    /** A show cut short before who spots its hazards: nobody does, and none
+     *  fires until that is set again. A cut after it changes nothing. */
+    void aCutShowsHazardsNeverFireOnTheBoardAlone();
     /** A GO with one spotter of the list not holding skips the burst. */
     void aGoWithOneSpotterMissingSkips();
     /** Q411: a Running hazard armed by a phone spotter (and the Board

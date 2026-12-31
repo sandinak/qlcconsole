@@ -5790,6 +5790,12 @@ void ShowManager::updateViewer(qint64 ms)
         return;
     }
     viewer->follow(nullptr);
+    if (VideoProvider::isWaiting(video->sourceUrl()))
+    {
+        viewer->setSource(QString());
+        viewer->setMessage(tr("From the network: shown here once it has played"));
+        return;
+    }
     viewer->setSource(video->sourceUrl());
     viewer->showFrameAt(pos);
 }

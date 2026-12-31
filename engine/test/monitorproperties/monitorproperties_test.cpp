@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -1620,6 +1621,19 @@ void MonitorProperties_Test::patternPicturesAreKeptWithTheShow()
     QCOMPARE(back.trusses().count(), 1);
     QCOMPARE(QFileInfo(back.trusses().first()->sockPattern()).canonicalFilePath(),
              QFileInfo(show.filePath("images/stones-2.jpg")).canonicalFilePath());
+
+    // Only a picture is copied.
+    for (const char *name : { "notes", "notes.txt" })
+    {
+        writeFile(other.filePath(name), "text");
+        t->setSockPattern(other.filePath(name));
+        QVERIFY(!save().contains("images/" + QByteArray(name)));
+        QVERIFY2(!QFile::exists(show.filePath("images/" + QString::fromLatin1(name))), name);
+    }
+    // One with no ending is one by what is in it.
+    QVERIFY(QImage(2, 2, QImage::Format_RGB32).save(other.filePath("backdrop"), "PNG"));
+    t->setSockPattern(other.filePath("backdrop"));
+    QVERIFY(save().contains("SockPattern=\"images/backdrop\""));
 }
 
 void MonitorProperties_Test::savingTheShowKeepsItsPatternPictures()

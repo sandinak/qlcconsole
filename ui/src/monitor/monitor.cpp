@@ -437,6 +437,8 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
     connect(m_doc, &Doc::functionChanged, m_scopeTimer, kick);
     // The rig's history is the show's: a new or opened show starts clean
     // (an undo would put back, or delete by id, another show's fixtures).
+    // A light still flashing (Locate) goes with its show.
+    connect(m_doc, &Doc::clearing, this, &Monitor::cancelAllLocateSessions);
     connect(m_doc, &Doc::cleared, this, [this]() {
         if (m_graphicsView != NULL)
             m_graphicsView->clearUndoHistory();
@@ -1609,6 +1611,7 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
 
     // The status line: what an edit did that the plot can't show.
     m_noticeLabel = new QLabel(footer);
+    m_noticeLabel->setTextFormat(Qt::PlainText);
     m_noticeLabel->setObjectName(QStringLiteral("plotNotice"));
     m_noticeLabel->setStyleSheet("QLabel { color: #e0a030; }");
     m_noticeLabel->setVisible(false);
@@ -5905,6 +5908,7 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
     insp->setObjectName("studioInspector");
     QVBoxLayout *iv = new QVBoxLayout(insp);
     QLabel *inspTitle = new QLabel(tr("(no fixture selected)"), insp);
+    inspTitle->setTextFormat(Qt::PlainText);
     { QFont tf = inspTitle->font(); tf.setBold(true); inspTitle->setFont(tf); }
     inspTitle->setWordWrap(true);
     iv->addWidget(inspTitle);
@@ -11221,8 +11225,12 @@ public:
 
     ~FixtureLocate()
     {
-        if (m_universe && !m_fader.isNull())
+        if (m_universe == nullptr || m_fader.isNull())
+            return;
+        // Only a universe that is still there: another show's take its place.
+        if (m_doc->inputOutputMap()->claimUniverses().contains(m_universe))
             m_universe->dismissFader(m_fader);
+        m_doc->inputOutputMap()->releaseUniverses(false);
     }
 
     void setOn(bool on)
@@ -11506,6 +11514,18 @@ void Monitor::sendMaintenance(quint32 fxId, int channel, uchar value)
         }
         doc->inputOutputMap()->releaseUniverses(false);
     });
+}
+
+/* Locate, Identify or Reset while it runs. Greyed with the keyboard on it,
+   Qt hands the keyboard to the next button -- Reset, after Identify, or
+   after Locate on a light with no Identify -- and Return or Space would
+   press that one. The keyboard goes to the window itself first: Space does
+   nothing, Return is OK, as before the click. */
+static void greyMaintenanceButton(QPushButton *btn)
+{
+    if (btn->window()->focusWidget() == btn)
+        btn->window()->setFocus(Qt::OtherFocusReason);
+    btn->setEnabled(false);
 }
 
 class TrussStripWidget : public QWidget
@@ -12797,7 +12817,7 @@ void Monitor::showFixturePropertiesById(quint32 fxId)
                     if (!fxi->isPatched())
                         return;
                     sendMaintenance(fxi->id(), ch, val);
-                    btn->setEnabled(false); btn->setText(sentLabel);
+                    greyMaintenanceButton(btn); btn->setText(sentLabel);
                     QTimer::singleShot(maintenanceHoldMs(), btn, [btn, label]() {
                         btn->setEnabled(true); btn->setText(label);
                     });
@@ -13844,6 +13864,7 @@ int Monitor::execFixtureEditor(QDialog &dlg, const QList<quint32> &fids, quint32
         dlg.resize(want.expandedTo(dlg.minimumSizeHint()));
     }
     dlg.setModal(false);
+    dlg.setProperty("ownLoop", true);   // App::openOnTop()
     QEventLoop loop;
     connect(&dlg, &QDialog::finished, &loop, &QEventLoop::quit);
     connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);
@@ -14985,7 +15006,7 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
         locateStep = 1;  // step 1 = first "on" phase just started
         locateSrc = std::make_shared<FixtureLocate>(fxi, m_doc);
         locateSrc->setOn(true);
-        locateBtn->setEnabled(false);
+        greyMaintenanceButton(locateBtn);
         locateTimer->setInterval(300);
         locateTimer->start();
     });
@@ -15539,9 +15560,9 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                     identBtn->setToolTip(refusal);
                 }
                 const int iCh = identifyCh; const uchar iVal = identifyVal;
-                connect(identBtn, &QPushButton::clicked, [&, iCh, iVal]() {
-                    sendMaintenance(fxi->id(), iCh, iVal);
-                    identBtn->setEnabled(false);
+                connect(identBtn, &QPushButton::clicked, &dlg, [this, identBtn, fxId_dlg, iCh, iVal]() {
+                    sendMaintenance(fxId_dlg, iCh, iVal);
+                    greyMaintenanceButton(identBtn);
                     identBtn->setText(tr("Identifying…"));
                     QTimer::singleShot(maintenanceHoldMs(), identBtn, [identBtn]() {
                         identBtn->setEnabled(true);
@@ -15563,9 +15584,9 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                     resetBtn->setToolTip(refusal);
                 }
                 const int rCh = resetCh; const uchar rVal = resetVal;
-                connect(resetBtn, &QPushButton::clicked, [&, rCh, rVal]() {
-                    sendMaintenance(fxi->id(), rCh, rVal);
-                    resetBtn->setEnabled(false);
+                connect(resetBtn, &QPushButton::clicked, &dlg, [this, resetBtn, fxId_dlg, rCh, rVal]() {
+                    sendMaintenance(fxId_dlg, rCh, rVal);
+                    greyMaintenanceButton(resetBtn);
                     resetBtn->setText(tr("Resetting…"));
                     QTimer::singleShot(maintenanceHoldMs(), resetBtn, [resetBtn]() {
                         resetBtn->setEnabled(true);

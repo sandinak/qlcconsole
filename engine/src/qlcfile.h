@@ -137,6 +137,17 @@ public:
     static bool writeXMLHeader(QXmlStreamWriter *xml, const QString& content, const QString& author = QString());
 
     /**
+     * Write @p contents as the whole of the file at @p path, in one step.
+     * The file there stays as it was until all of this is on the disk: a
+     * full disk, a folder gone or a crash leaves the old one, never a
+     * cut-off one. A link is followed: what it points at is written.
+     *
+     * @param why What went wrong, in words
+     * @return NoError when it is written
+     */
+    static QFile::FileError writeWhole(const QString &path, const QByteArray &contents, QString *why = nullptr);
+
+    /**
      * Get a string that gives a textual description for the given file
      * error code.
      *

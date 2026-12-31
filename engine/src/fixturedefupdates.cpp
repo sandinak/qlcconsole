@@ -79,7 +79,7 @@ namespace
         f.setDirectWriteFallback(false);
         if (!f.open(QIODevice::WriteOnly))
             return false;
-        if (f.write(bytes) != bytes.size())
+        if (f.write(bytes) != bytes.size() || !f.flush())
         {
             f.cancelWriting();
             return false;

@@ -54,12 +54,12 @@ AudioCapture::AudioCapture (QObject* parent)
     QVariant var = settings.value(SETTINGS_AUDIO_INPUT_SRATE);
 
     if (var.isValid() == true)
-        m_sampleRate = var.toInt();
+        m_sampleRate = qBound(8000, var.toInt(), 192000);
 
     var = settings.value(SETTINGS_AUDIO_INPUT_CHANNELS);
 
     if (var.isValid() == true)
-        m_channels = var.toInt();
+        m_channels = qBound(1, var.toInt(), 32);
 
     qDebug() << "[AudioCapture] initialize" << m_sampleRate << m_channels;
 
@@ -345,6 +345,20 @@ void AudioCapture::processData()
 }
 
 
+void AudioCapture::makeRoomForFormat()
+{
+    QMutexLocker locker(&m_mutex);
+    m_channels = qMax(1u, m_channels);
+    const unsigned int size = m_bufferSize * m_channels;
+    if (size != m_captureSize)
+    {
+        delete[] m_audioBuffer;
+        m_audioBuffer = new int16_t[size]();
+        m_captureSize = size;
+    }
+    m_beatTracker->setFormat(int(m_sampleRate), int(m_bufferSize), int(m_channels));
+}
+
 void AudioCapture::run()
 {
     qDebug() << "[AudioCapture] start capture";
@@ -356,6 +370,7 @@ void AudioCapture::run()
         qWarning() << "[AudioCapture] Could not initialize audio capture, abandon";
         return;
     }
+    makeRoomForFormat();
 
     while (!m_userStop)
     {

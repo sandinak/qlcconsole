@@ -15,6 +15,7 @@
   limitations under the License.
 */
 
+#include <QImageReader>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QCryptographicHash>
@@ -99,11 +100,26 @@ namespace
         return f.readAll();
     }
 
+    /* Whether @p path is an effect or RGB script: what a look names goes into
+       the show with it, and that must be a script, never some other file. */
+    bool isScriptFile(const QString &path)
+    {
+        static const qint64 kLargest = 2 * 1024 * 1024;
+        const QFileInfo info(path);
+        if (!info.isFile() || info.size() > kLargest
+            || info.suffix().compare(QLatin1String("js"), Qt::CaseInsensitive) != 0)
+            return false;
+        const QString text = QString::fromUtf8(readFile(path));
+        static const QRegularExpression frame(QStringLiteral("\\b(?:tick|rgbMap)\\b"));
+        static const QRegularExpression object(QStringLiteral("\\b(?:effect|algo|testAlgo)\\b"));
+        return text.contains(frame) && text.contains(object);
+    }
+
     bool writeFile(const QString &path, const QByteArray &bytes)
     {
         QDir().mkpath(QFileInfo(path).absolutePath());
         QFile part(path + QStringLiteral(".part"));
-        if (!part.open(QIODevice::WriteOnly) || part.write(bytes) != bytes.size())
+        if (!part.open(QIODevice::WriteOnly) || part.write(bytes) != bytes.size() || !part.flush())
             return false;
         part.close();
         QFile::remove(path);
@@ -254,6 +270,16 @@ bool ShowEmbedding::isShippedScript(const QString &path, bool rgb)
         if (isUnder(path, sys.absoluteFilePath(s)))
             return true;
     return false;
+}
+
+bool ShowEmbedding::isPicture(const QString &path)
+{
+    static const QStringList endings = {
+        QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("gif"),
+        QStringLiteral("bmp"), QStringLiteral("webp"), QStringLiteral("tif"), QStringLiteral("tiff"),
+        QStringLiteral("heic"), QStringLiteral("svg"), QStringLiteral("pdf")
+    };
+    return endings.contains(QFileInfo(path).suffix().toLower()) || QImageReader(path).canRead();
 }
 
 QString ShowEmbedding::workingDirectory() const
@@ -915,9 +941,16 @@ void ShowEmbedding::collect()
             }
             continue;
         }
+        if (!path.endsWith(QLatin1String(".js"), Qt::CaseInsensitive))
+            continue;               // only .js files are scripts
         const bool rgb = EffectScriptCache::isRgbScriptPath(path);
         if (isShippedScript(path, rgb) && !isShowCopy(path))
             continue;
+        if (!isScriptFile(path))
+        {
+            qWarning() << "[ShowEmbedding]" << p->name() << "names a file that is not an effect: not kept in the show";
+            continue;
+        }
         it.kind = rgb ? RGBScript : EffectScript;
         it.file = QFileInfo(path).fileName();
         if (rgb)
@@ -1478,7 +1511,7 @@ QMap<QString, QString> ShowEmbedding::transferPictures(const QStringList &extra)
             places.insert(abs, rel);     // in the show's folder: the same place
             takenBy.insert(rel, abs);
         }
-        else
+        else if (isPicture(abs))
             elsewhere << abs;
     }
     auto bytesOf = [](const QString &path) {

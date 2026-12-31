@@ -214,6 +214,24 @@ void Teaching_Test::unknownAttributesAreKept()
     QVERIFY2(xml.contains("FutureThing=\"yes\""), qPrintable(xml));
 }
 
+void Teaching_Test::aHandoutIsAWebPage()
+{
+    TeachingSettings *t = m_doc->teachingSettings();
+    QVERIFY(t->handout().isEmpty());
+    for (const char *page : { "https://example.org/lesson-06/", "http://example.org/a.pdf", "example.org/lesson" })
+    {
+        t->setLesson("3.6", QLatin1String(page));
+        QVERIFY2(t->handout().scheme().startsWith("http") && t->handout().host() == "example.org", page);
+    }
+    for (const char *other : { "/Applications/Some.app", "file:///tmp/a.html", "\\\\host\\share\\handout.exe",
+                               "smb://host/share", "C:/handout.exe", "someapp:open?x=1", "https://", " " })
+    {
+        t->setLesson("3.6", QLatin1String(other));
+        QVERIFY2(t->handout().isEmpty(), other);
+        QCOMPARE(t->link(), QString(QLatin1String(other)));     // kept, as typed
+    }
+}
+
 void Teaching_Test::clearContentsResets()
 {
     TeachingSettings *t = m_doc->teachingSettings();

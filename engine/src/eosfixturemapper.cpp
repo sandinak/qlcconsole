@@ -20,7 +20,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QFile>
 #include <QDir>
 
@@ -93,11 +92,7 @@ bool EosFixtureMapper::saveMap(const QString &path) const
         root.insert(k, o);
     }
     QDir().mkpath(QFileInfo(path).absolutePath());
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly))
-        return false;
-    f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    return f.commit();
+    return QLCFile::writeWhole(path, QJsonDocument(root).toJson(QJsonDocument::Indented)) == QFile::NoError;
 }
 
 QString EosFixtureMapper::key(const QString &manufacturer, const QString &model)

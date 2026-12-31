@@ -69,6 +69,7 @@
 #include "effectruns.h"
 #include "fadetimespin.h"
 #include "effectbrowser.h"
+#include "qlcfile.h"
 #include "qlcfixturedefcache.h"
 #include "wledfixture.h"
 #include "effectinstance.h"
@@ -5397,14 +5398,12 @@ void LookEditor::slotExportEffect()
     if (!path.endsWith(".qxfx"))
         path += ".qxfx";
 
-    QFile out(path);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Text))
+    QString why;
+    if (QLCFile::writeWhole(path, QJsonDocument(obj).toJson(QJsonDocument::Indented), &why) != QFile::NoError)
     {
-        QMessageBox::warning(this, tr("Export Effect"),
-            tr("Could not write \"%1\".").arg(path));
+        QMessageBox::warning(this, tr("Export Effect"), tr("Could not write \"%1\": %2.").arg(path, why));
         return;
     }
-    out.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
     QMessageBox::information(this, tr("Export Effect"),
         tr("Exported to \"%1\".").arg(QFileInfo(path).fileName()));
 }
@@ -5463,15 +5462,12 @@ void LookEditor::slotImportEffect()
         }
         QDir udir = EffectScriptCache::userScriptsDirectory();
         udir.mkpath(".");
-        QFile js(udir.filePath(base + ".js"));
-        if (!js.open(QIODevice::WriteOnly | QIODevice::Text))
+        QString why;
+        if (QLCFile::writeWhole(udir.filePath(base + ".js"), source.toUtf8(), &why) != QFile::NoError)
         {
-            QMessageBox::warning(this, tr("Import Effect"),
-                tr("Could not install the script. Check folder permissions."));
+            QMessageBox::warning(this, tr("Import Effect"), tr("Could not install the script: %1.").arg(why));
             return;
         }
-        js.write(source.toUtf8());
-        js.close();
         scache->rescan();
     }
 

@@ -1588,6 +1588,29 @@ void Doc_Test::loadTruncated()
     QVERIFY(!m_doc->errorLog().contains(QStringLiteral("damaged")));
 }
 
+void Doc_Test::whatCantBeReadIsLeftOutAlone()
+{
+    const auto scene = [](const QString &id, const QString &type) {
+        return QString("<Function ID=\"%1\" Type=\"%2\" Name=\"S%1\"><Speed FadeIn=\"0\" FadeOut=\"0\" Duration=\"0\"/></Function>").arg(id, type);
+    };
+    const auto group = [](const QString &id) {
+        return QString("<FixtureGroup ID=\"%1\"><Name>G%1</Name><Size X=\"1\" Y=\"1\"/></FixtureGroup>").arg(id);
+    };
+    for (const QString &bad : { scene("1", "Hologram"), scene("4294967295", "Scene"), group("one") })
+    {
+        m_doc->clearContents();
+        QXmlStreamReader xml("<Engine>" + group("0") + scene("0", "Scene") + bad + group("2") + scene("2", "Scene")
+                             + "<Palette ID=\"3\" Type=\"Dimmer\" Name=\"Half\" Value=\"128\"/></Engine>");
+        xml.readNextStartElement();
+        QVERIFY(m_doc->loadXML(xml));
+        QVERIFY2(m_doc->function(0) != nullptr && m_doc->function(2) != nullptr, qPrintable(bad));
+        QVERIFY(m_doc->fixtureGroup(0) != nullptr && m_doc->fixtureGroup(2) != nullptr);
+        QVERIFY(m_doc->palette(3) != nullptr);
+        QCOMPARE(m_doc->functions().size(), 2);
+        QVERIFY2(m_doc->errorLog().contains("left out"), qPrintable(m_doc->errorLog()));
+    }
+}
+
 void Doc_Test::loadUniverseOutOfRange_data()
 {
     QTest::addColumn<QString>("universe");

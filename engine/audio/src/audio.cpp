@@ -134,7 +134,11 @@ void Audio::setTotalDuration(quint32 msec)
 
 bool Audio::setSourceFileName(QString filename)
 {
-    releasePrimedOutput();     // it reads the old file's decoder
+    /* Every output that reads the old file's decoder goes first: one held
+       for a count-in, and one that still fades out after the song was
+       stopped (it went on reading the decoder deleted here). */
+    releasePrimedOutput();
+    releaseOutput();
     if (m_sourceFileName.isEmpty() == false)
     {
         // unload previous source
@@ -519,6 +523,12 @@ void Audio::write(MasterTimer* timer, QList<Universe *> universes)
                 m_audio_out->setFadeOut(fadeOutSpeed());
         }
         if (m_audio_out->isEos())
+            slotEndOfStream();
+        /* Its output is gone (unplugged), or never opened, and won't say the
+           sound ended: over when it would have been. What waits for its end
+           goes on. */
+        else if ((m_audio_out->isStuck() || !m_audio_out->isRunning())
+                 && totalDuration() > 0 && elapsed() >= totalDuration())
             slotEndOfStream();
     }
 }

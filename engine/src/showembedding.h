@@ -230,6 +230,10 @@ public:
     static QString sha256(const QByteArray &bytes);
     /** Whether @p path is one of the app's own (shipped) scripts. */
     static bool isShippedScript(const QString &path, bool rgb);
+    /** Whether the file @p path is a picture, by its name or by what is in
+     *  it. Only pictures are copied into a show's folder, and only .js files
+     *  are put in a show as scripts. */
+    static bool isPicture(const QString &path);
     /** The show's working folder, empty when it has none. */
     QString workingDirectory() const;
 

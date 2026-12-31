@@ -19,6 +19,27 @@ A fix release: update before your next show.
 - **Virtual Console:** a Flash you hold always goes off when you let go,
   whatever else you press meanwhile, and the keys you gave its buttons work
   after a click in one of its lists.
+- **New Collection, New EFX and the rest no longer crash** in the Functions
+  tab when the heading of another kind of function is selected.
+- **A show sent from the web page shuts what is open first,** such as Fixture
+  Properties; it no longer changes the show underneath and crashes.
+- **Identify and Reset in Fixture Properties** no longer rename each other,
+  or crash the app.
+- **After Identify, Locate or Reset, Return or Space no longer presses
+  another button** (safety).
+- **A light on the plot can be made a Generic dimmer;** choosing Generic in
+  its properties no longer crashes.
+- **A GO from a board, phone or clock while a show is still opening** is
+  refused; it could crash the app. ALL OFF is always taken.
+- **Another show can be opened with a Flash button held** or a Simple Desk
+  cue list playing. The first could crash the app, the second hung it.
+- **A universe deleted with lights still in it** no longer crashes the app.
+- **A song paused the moment it starts**, or given another file while it fades
+  out, no longer crashes the app.
+- **The RGB Matrix editor** no longer crashes when None is picked as the
+  fixture group.
+- **Simple Desk:** a channel you let go of goes back to its light's default
+  on every universe. Past the first it went to 0.
 - **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
   the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
   Solo and the previews never move a curtain, kabuki or relay. The Run tab
@@ -28,11 +49,24 @@ A fix release: update before your next show.
 - **Lights go out with their cue,** whatever fades its looks have.
 - **A follow spot never changes where the show has its subject.** See
   [Stage targets](stage-targets.md#moving-a-follow-spot).
+- **Surprises on show night:** sACN and OSC go on when the computer gets a
+  new address or its network adapter is put back, a crackle on the timecode
+  cable never jumps the show, and a song whose sound output is unplugged still
+  ends, so the cue that waits for it plays.
+- **A damaged show's hazards wait for their spotters** (safety): none fires
+  until you have set who spots it again.
+- **Saving survives a full disk,** and an invisible character pasted into a
+  name or note. The old file stays until the new one is all there.
+- **Safer with other people's networks, devices and show files.** The web
+  pages may ask for the PIN once more, and a show from someone else can't take
+  a file of yours with it when you save it.
 - **Show Review warns about a laser that may not be held off.** See
   [Show Review](show-review.md).
 - **Lighting Studio:** a click no longer moves a light, Undo puts a dragged
   light back in every view, and zoomed in, a crowded piece shows its lights.
   See [Lighting Studio](lighting-studio.md).
+- **Delete in the Functions tab** no longer crashes on a folder of palettes. It
+  names the cues that use a palette, and Undo in the Show Tree brings it back.
 
 ## 0.6.1 (December 2026)
 

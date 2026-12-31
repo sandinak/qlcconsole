@@ -266,6 +266,9 @@ struct RouteScope
 
 bool ShowControl::run(const Request &request, Route route)
 {
+    if (refusedWhileOpening(request))
+        return false;
+
     /* Rehearse: a GO is scored, not sent (setRehearse()); the clock's own
        GOs are parked. ALL OFF is never its to take. */
     if (request.command != AllOff)
@@ -315,6 +318,17 @@ bool ShowControl::allOff(Route route)
     Request r;
     r.command = AllOff;
     return run(r, route);
+}
+
+bool ShowControl::refusedWhileOpening(const Request &request)
+{
+    // ALL OFF is never refused.
+    if (m_doc == nullptr || request.command == AllOff || m_doc->loadStatus() != Doc::Loading)
+        return false;
+    const QString line = tr("%1: the show is still opening").arg(commandName(request.command));
+    emit commandHandled(line, false);
+    emit commandFrom(m_source, m_sourceUniverse, line, false);
+    return true;
 }
 
 /*****************************************************************************
@@ -545,7 +559,7 @@ bool ShowControl::execute(const Request &request)
         return done;
     };
 
-    if (m_doc == nullptr)
+    if (m_doc == nullptr || refusedWhileOpening(request))
         return false;
 
     if (request.command == AllOff)
@@ -1267,7 +1281,8 @@ void parseOscPacket(const QByteArray &d, QList<ShowControl::Request> *out, int d
         while (pos + 4 <= d.size())
         {
             qint32 size;
-            if (!oscInt32(d, pos, &size) || size <= 0 || pos + size > d.size())
+            // (Not pos + size: a size near the largest there is would wrap.)
+            if (!oscInt32(d, pos, &size) || size <= 0 || size > d.size() - pos)
                 return;
             parseOscPacket(d.mid(pos, size), out, depth + 1);
             pos += size;
@@ -1335,6 +1350,16 @@ QByteArray ShowControl::oscMessage(const QString &path)
 
 QByteArray ShowControl::mscGo(int deviceId, const QString &cue)
 {
+    /* A cue number is digits and points: anything else would end the message
+       early, or be one of its own. With none left, nothing is sent: a GO
+       without a number is "the next cue". */
+    QByteArray number;
+    for (const QChar c : cue)
+        if ((c >= QLatin1Char('0') && c <= QLatin1Char('9')) || c == QLatin1Char('.'))
+            number.append(c.toLatin1());
+    if (number.isEmpty())
+        return QByteArray();
+
     QByteArray b;
     b.append(char(0xF0));
     b.append(char(0x7F));
@@ -1342,7 +1367,7 @@ QByteArray ShowControl::mscGo(int deviceId, const QString &cue)
     b.append(char(0x02));       // MSC
     b.append(char(0x01));       // lighting
     b.append(char(0x01));       // GO
-    b.append(cue.toLatin1());
+    b.append(number);
     b.append(char(0xF7));
     return b;
 }
@@ -1374,7 +1399,8 @@ QList<ShowControl::OutMessage> ShowControl::outMessagesFor(const Chaser *chaser,
         m.kind = OutMessage::Msc;
         m.line = m_out.mscOutput;
         m.data = mscGo(m_out.mscDevice, cue);
-        list << m;
+        if (!m.data.isEmpty())
+            list << m;
     }
     return list;
 }

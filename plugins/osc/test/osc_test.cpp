@@ -16,6 +16,7 @@
 */
 
 #include <QtTest>
+#include <QNetworkProxy>
 #include <QUdpSocket>
 #include <QRandomGenerator>
 #include <QtEndian>
@@ -236,6 +237,38 @@ void OSC_Test::manyPathsDoNotGrowMemoryWithoutBound()
     }
     QVERIFY2(info->multipartCache.size() <= 4096,
              qPrintable(QString("%1 paths kept").arg(info->multipartCache.size())));
+}
+
+/* One datagram can carry thousands of values, or a path of thousands of
+   letters: each value is a change of its own for the app, and one message
+   held it for more than a second. */
+void OSC_Test::aHugeMessageIsCutShort()
+{
+    OSCController c(QStringLiteral("127.0.0.1"), OSCController::Input, 0);
+    c.addUniverse(0, OSCController::Input);
+    c.setInputPort(0, freeUdpPort());
+    UniverseInfo *info = c.getUniverseInfo(0);
+    QVERIFY(info != nullptr && info->inputSocket);
+    QSignalSpy spy(&c, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)));
+    auto message = [](const QByteArray &path, int n) {
+        QByteArray one;
+        const float f = 1.0f;
+        quint32 bits;
+        memcpy(&bits, &f, 4);
+        one = be32(bits);
+        return QByteArray(oscString(path) + oscString("," + QByteArray(n, 'f')) + one.repeated(n));
+    };
+    c.handlePacket(info->inputSocket.data(), message("/dmx", 512), QHostAddress::LocalHost);
+    QCOMPARE(int(spy.count()), 512);                    // a universe at once: all of it
+    QCOMPARE(spy.last().at(4).toString(), QString("/dmx_511"));
+    spy.clear();
+    c.handlePacket(info->inputSocket.data(), message("/dmx", 6500), QHostAddress::LocalHost);
+    QCOMPARE(int(spy.count()), 512);
+    spy.clear();
+    c.handlePacket(info->inputSocket.data(), message("/" + QByteArray(254, 'a'), 1), QHostAddress::LocalHost);
+    QCOMPARE(int(spy.count()), 1);
+    c.handlePacket(info->inputSocket.data(), message("/" + QByteArray(255, 'a'), 1), QHostAddress::LocalHost);
+    QCOMPARE(int(spy.count()), 1);
 }
 
 /* Behaviour, not a bug: anyone who can send UDP to the port drives the
@@ -617,4 +650,82 @@ void OSC_Test::anOutputWithNoTargetSaysSo()
     plugin.closeOutput(0, 3);
     QVERIFY(plugin.outputProblems(0, 3).isEmpty());
     plugin.closeOutput(1, 4);
+}
+
+/* The network is away while a fade runs, and comes back: only changes are
+   sent, and one that never left counted as sent, so that light stayed where
+   it was for good. */
+void OSC_Test::aChangeThatDidNotGoIsStillOwed()
+{
+    QUdpSocket rx;
+    QVERIFY(rx.bind(QHostAddress::LocalHost, 0));
+    OSCController c(QStringLiteral("127.0.0.1"), OSCController::Output, 0);
+    c.addUniverse(1, OSCController::Output);
+    c.setOutputPort(1, rx.localPort());
+
+    /* Every send refused, as with no network: Qt itself won't send UDP
+       through a web proxy. (To port 0 won't do: Windows takes that.) */
+    c.m_outputSocket->close();
+    c.m_outputSocket->setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), 1));
+    QByteArray dmx(512, '\0');
+    dmx[3] = char(200);
+    dmx[7] = char(100);
+    for (int i = 0; i < 5; i++)
+        c.sendDmx(1, dmx);
+    // No target at all is the same.
+    c.getUniverseInfo(1)->outputAddress = QHostAddress();
+    c.sendDmx(1, dmx);
+    QCOMPARE(c.getPacketSentNumber(), quint64(0));
+
+    // The network is back.
+    c.m_outputSocket->setProxy(QNetworkProxy::NoProxy);
+    c.getUniverseInfo(1)->outputAddress = QHostAddress::LocalHost;
+    c.sendDmx(1, dmx);
+    QString path;
+    QByteArray values;
+    QVERIFY2(parseOne(nextDatagram(rx), path, values), "the change was never sent");
+    QCOMPARE(path, QString("/1/dmx/3"));
+    QCOMPARE(values, QByteArray(1, char(200)));
+    QVERIFY(parseOne(nextDatagram(rx), path, values));
+    QCOMPARE(path, QString("/1/dmx/7"));
+
+    // Sent now, so not again.
+    c.sendDmx(1, dmx);
+    QVERIFY(nextDatagram(rx, 50).isEmpty());
+}
+
+/* The computer's address on a line's network becomes another one while the
+   show runs (DHCP): the output was dead and the input deaf until each
+   universe was patched again. */
+void OSC_Test::aLineFollowsItsAddress()
+{
+    OSCPlugin plugin;
+    OSCIO io;
+    io.IPAddress = "127.0.0.1";
+    io.controller = nullptr;
+    plugin.m_IOmapping = QList<OSCIO>() << io;
+    QVERIFY(plugin.openInput(0, 4));
+    OSCController *c = plugin.m_IOmapping.at(0).controller;
+    const quint16 port = freeUdpPort();
+    c->setInputPort(4, port);
+    if (c->m_prefix <= 0)
+        QSKIP("no 127.0.0.1 here");
+    // It was 127.0.0.5 when the line was made; the interface has 127.0.0.1 now
+    c->m_ipAddr = QHostAddress("127.0.0.5");
+    c->m_boundAddr = c->m_ipAddr;
+    c->m_outputSocket->close();
+    c->getUniverseInfo(4)->inputSocket->close();
+
+    plugin.refreshTransmitGate();
+    QCOMPARE(c->m_outputSocket->localAddress(), QHostAddress(QHostAddress::LocalHost));
+    QSignalSpy spy(c, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)));
+    QUdpSocket tx;
+    tx.writeDatagram(floatMessage("/1/go", 1.0f), QHostAddress::LocalHost, port);
+    QTRY_VERIFY2_WITH_TIMEOUT(spy.count() >= 1, "the input is deaf", 3000);
+
+    // Nothing changed since: the sockets stay
+    QUdpSocket *out = c->m_outputSocket.data();
+    plugin.refreshTransmitGate();
+    QCOMPARE(c->m_outputSocket.data(), out);
+    plugin.closeInput(0, 4);
 }

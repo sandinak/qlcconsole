@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QElapsedTimer>
 #include <QSignalSpy>
 
 #include "timecodesource.h"
@@ -83,6 +84,48 @@ void TimecodeSource_Test::overrideFilter()
     QCOMPARE(tc.isRunning(), true);
     QCOMPARE(tc.positionMs(), quint32(7000));
     QCOMPARE(tc.lastUniverse(), qint32(1));
+}
+
+/* Any source, and two of them play at once (a DAW on two ports, LTC beside
+   MTC): the time stays with the one that is rolling. It leapt from one to
+   the other and back with every message, and each leap forward is a GO. */
+void TimecodeSource_Test::twoAtOnceIsOne()
+{
+    TimecodeSource tc;
+    tc.updateTimeCode(3, 10000, 25);
+    quint32 last = 10000;
+    for (int i = 1; i <= 50; ++i)
+    {
+        tc.updateTimeCode(7, 600000 + quint32(i) * 40, 30);
+        QCOMPARE(tc.positionMs(), last);
+        QCOMPARE(tc.fps(), 25);
+        last = 10000 + quint32(i) * 40;
+        tc.updateTimeCode(3, last, 25);
+        QCOMPARE(tc.positionMs(), last);
+    }
+    QCOMPARE(tc.lastUniverse(), qint32(3));
+
+    // The first one stops: the other has the show.
+    QTRY_VERIFY_WITH_TIMEOUT(!tc.isRunning(), SHOW_TC_HOLD_MS * 3);
+    tc.updateTimeCode(7, 700000, 30);
+    QCOMPARE(tc.positionMs(), quint32(700000));
+
+    // One that is parked (the same time again and again) gives it up too.
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < SHOW_TC_HOLD_MS * 3 && tc.lastUniverse() == 7)
+    {
+        tc.updateTimeCode(7, 700000, 30);
+        tc.updateTimeCode(3, 20000 + quint32(t.elapsed()), 25);
+        QTest::qWait(10);
+    }
+    QCOMPARE(tc.lastUniverse(), qint32(3));
+    QVERIFY(t.elapsed() >= SHOW_TC_HOLD_MS / 2);
+
+    // Picked by hand: that one at once.
+    tc.setSourceUniverse(7);
+    tc.updateTimeCode(7, 800000, 30);
+    QCOMPARE(tc.positionMs(), quint32(800000));
 }
 
 /* One verdict for the chip, the calibration dialog and Connections; the

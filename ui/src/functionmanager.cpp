@@ -51,6 +51,8 @@
 #include "audioplugincache.h"
 #include "sortmemory.h"
 #include "functionmanager.h"
+#include "paletteops.h"
+#include "usedby.h"
 #include "contextmenus.h"
 #include "rgbmatrixeditor.h"
 #include "functionwizard.h"
@@ -523,7 +525,7 @@ void FunctionManager::applyToolbarLabelMode()
         m_addButton->setToolButtonStyle(style);
 }
 
-QString FunctionManager::getSelectedFolderPath()
+QString FunctionManager::getSelectedFolderPath(bool forPalette)
 {
     // Determine the folder path based on current selection
     QString folderPath;
@@ -535,8 +537,15 @@ QString FunctionManager::getSelectedFolderPath()
 
         if (!itemPath.isEmpty())
         {
-            // Selected item is a folder
-            folderPath = itemPath;
+            /* A folder, by its place inside its kind, as a function in it
+               gives below: "Chaser/Songs" is "Songs" and the heading
+               "Chaser/" is no folder. Taken whole, a new collection with a
+               chaser heading selected had a path the tree has no place for,
+               and crashed it. A palettes folder is only for a palette,
+               which takes the path whole. */
+            const bool palettes = FunctionsTreeWidget::itemNodeKind(item) == FunctionsTreeWidget::PaletteNode;
+            if (palettes == forPalette)
+                folderPath = forPalette ? itemPath : itemPath.section(QLatin1Char('/'), 1);
         }
         else
         {
@@ -868,7 +877,7 @@ void FunctionManager::slotAddPalette()
 
     // Drop it into the selected palette folder, if any. getSelectedFolderPath()
     // returns a path only when a Palettes-category folder/leaf is selected.
-    const QString folderPath = getSelectedFolderPath();
+    const QString folderPath = getSelectedFolderPath(true);
     if (folderPath.isEmpty() == false && folderPath.startsWith(QStringLiteral("Palettes")))
         palette->setPath(folderPath);
 
@@ -912,9 +921,7 @@ void FunctionManager::slotClone()
 
 void FunctionManager::slotDelete()
 {
-    bool isFolder = false;
-    QListIterator <QTreeWidgetItem*> it(m_tree->selectedItems());
-    if (it.hasNext() == false)
+    if (m_tree->selectedItems().isEmpty())
         return;
 
     // What the Show Tree made is deleted there (D13): with its cue list.
@@ -934,50 +941,63 @@ void FunctionManager::slotDelete()
             return;
     }
 
-    QString msg;
-    QTreeWidgetItem *firstItem = m_tree->selectedItems().first();
-
-    if (firstItem->childCount() > 0 || firstItem->text(COL_PATH).isEmpty() == false)
-        isFolder = true;
-
-    if (isFolder == true)
-        msg = tr("Do you want to DELETE folder:") + QString("\n");
-    else
-        msg = tr("Do you want to DELETE functions:") + QString("\n");
-
-    // Append functions' names to the message
-    while (it.hasNext() == true)
+    // What is asked is what goes: the functions picked by themselves, the
+    // folders picked with everything in them, and the palettes of both.
+    QStringList names, folders;
+    QList<quint32> palettes;
+    const QList<QTreeWidgetItem*> selected = m_tree->selectedItems();
+    for (QTreeWidgetItem *item : selected)
     {
-        QTreeWidgetItem *item = it.next();
-        msg.append(item->text(COL_NAME));
-        if (it.hasNext())
-            msg.append(", ");
-
-        if (item->childCount() > 0)
+        if (m_tree->indexOfTopLevelItem(item) >= 0)
+            continue;       // a type's heading is no folder
+        if (m_tree->itemFunctionId(item) != Function::invalidId())
         {
-            msg.append("\n" + tr("(This will also DELETE: "));
-            for (int i = 0; i < item->childCount(); i++)
-            {
-                QTreeWidgetItem *child = item->child(i);
-                if (i > 0) msg.append(", ");
-                msg.append(child->text(COL_NAME));
-            }
-            msg.append(")");
+            names << item->text(COL_NAME);
+            continue;
         }
+        const quint32 pid = m_tree->itemPaletteId(item);
+        const QList<quint32> in = pid != QLCPalette::invalidId() ? QList<quint32>{ pid } : m_tree->palettesInFolder(item);
+        for (quint32 id : in)
+            if (!palettes.contains(id))
+                palettes << id;
+        if (!in.isEmpty())
+            continue;
+        QString folder = item->text(COL_NAME);
+        QStringList inside;
+        QList<QTreeWidgetItem*> rows{ item };
+        while (!rows.isEmpty())
+        {
+            QTreeWidgetItem *row = rows.takeFirst();
+            if (m_tree->itemFunctionId(row) != Function::invalidId())
+                inside << row->text(COL_NAME);
+            for (int i = 0; i < row->childCount(); ++i)
+                rows << row->child(i);
+        }
+        if (!inside.isEmpty())
+            folder += QStringLiteral("\n") + tr("(This will also DELETE: ") + inside.join(QStringLiteral(", ")) + QLatin1Char(')');
+        folders << folder;
     }
+    QStringList ask;
+    if (!names.isEmpty())
+        ask << tr("Do you want to DELETE functions:") + QLatin1Char('\n') + names.join(QStringLiteral(", "));
+    if (!folders.isEmpty())
+        ask << tr("Do you want to DELETE folder:") + QLatin1Char('\n') + folders.join(QLatin1Char('\n'));
+    // This tab has no undo of its own.
+    if (!ask.isEmpty())
+        ask << tr("This can't be undone.");
+    // As Build and the Library ask: every cue, look and scene that uses it.
+    if (!palettes.isEmpty())
+        ask << UsedBy::deletePalettesQuestion(m_doc, palettes) + QLatin1Char(' ')
+               + tr("(Undo is in Build and the Show Tree, not on this tab.)");
+    if (ask.isEmpty())
+        return;
 
     // Ask for user's confirmation
-    if (QMessageBox::question(this, tr("Delete Functions"), msg,
-                              QMessageBox::Yes, QMessageBox::No)
+    if (QMessageBox::question(this, tr("Delete Functions"), ask.join(QStringLiteral("\n\n")),
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
             == QMessageBox::Yes)
     {
-        if (isFolder)
-        {
-            m_tree->deleteFolder(m_tree->selectedItems().first());
-            m_doc->setModified();
-        }
-        else
-            deleteSelectedFunctions();
+        deleteSelectedFunctions();
         updateActionStatus();
         deleteCurrentEditor();
     }
@@ -1125,23 +1145,37 @@ void FunctionManager::deleteSelectedFunctions()
     // Doc::deletePalette() emits paletteRemoved, which rebuilds the whole tree
     // and destroys every QTreeWidgetItem in it — including the ones this
     // selection snapshot still points at. So palettes are collected by ID here
-    // and deleted in a second pass, after the last item pointer has been used.
+    // and deleted last, after the last item pointer has been used.
     // (Deleting a Function does NOT rebuild the tree, so those still own their
     // items and delete them by hand, as upstream does.)
     QList<quint32> paletteIds;
+    QList<QTreeWidgetItem*> functionRows, folderRows;
 
-    QListIterator <QTreeWidgetItem*> it(m_tree->selectedItems());
-    while (it.hasNext() == true)
+    // Sorted out before anything goes: a row's parent may be picked too. A
+    // type's heading is no folder: it goes when its last function does.
+    const QList<QTreeWidgetItem*> selected = m_tree->selectedItems();
+    for (QTreeWidgetItem *item : selected)
     {
-        QTreeWidgetItem* item(it.next());
-
+        if (m_tree->indexOfTopLevelItem(item) >= 0)
+            continue;
         const quint32 pid = m_tree->itemPaletteId(item);
         if (pid != QLCPalette::invalidId())
-        {
             paletteIds.append(pid);
-            continue;
+        else if (m_tree->itemFunctionId(item) != Function::invalidId())
+            functionRows.append(item);
+        else
+        {
+            paletteIds.append(m_tree->palettesInFolder(item));
+            bool inside = false;
+            for (QTreeWidgetItem *up = item->parent(); up != NULL; up = up->parent())
+                inside |= up->isSelected() && m_tree->indexOfTopLevelItem(up) < 0;
+            if (!inside)
+                folderRows.append(item);
         }
+    }
 
+    for (QTreeWidgetItem *item : std::as_const(functionRows))
+    {
         quint32 fid = m_tree->itemFunctionId(item);
         Function *func = m_doc->function(fid);
         if (func == NULL)
@@ -1193,10 +1227,17 @@ void FunctionManager::deleteSelectedFunctions()
         }
     }
 
-    // Second pass: every deletePalette() rebuilds the tree from scratch, so no
-    // item pointer from the loop above may be touched from here on.
-    foreach (quint32 pid, paletteIds)
-        m_doc->deletePalette(pid);
+    // A folder of palettes goes when they do: it is drawn from their paths.
+    for (QTreeWidgetItem *folder : std::as_const(folderRows))
+        if (m_tree->palettesInFolder(folder).isEmpty())
+            m_tree->deleteFolder(folder);
+
+    // Every palette removed rebuilds the tree from scratch, so no item pointer
+    // may be touched from here on. The same delete as Build's and the
+    // Library's: out of every cue and look that uses it, and one step their
+    // Undo brings back.
+    if (!paletteIds.isEmpty())
+        m_doc->paletteOps()->remove(paletteIds);
 }
 
 void FunctionManager::setOpenOnSelect(bool open)

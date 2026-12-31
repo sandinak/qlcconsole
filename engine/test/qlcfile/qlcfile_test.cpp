@@ -22,6 +22,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QRegularExpression>
+#include <QDirIterator>
 
 #if defined(WIN32) || defined(Q_OS_WIN)
 #else
@@ -30,6 +32,7 @@
 #endif
 
 #include "qlcfile_test.h"
+#include "../common/smalldisk.h"
 #include "qlcfile.h"
 #include "qlcconfig.h"
 #include "effectscriptcache.h"
@@ -38,6 +41,210 @@
 #include "headlayout.h"
 #include "gobolibrary.h"
 #include "networkgearcatalog.h"
+#include "eosfixturemapper.h"
+#include "venuecorrections.h"
+#include "qlcinputchannel.h"
+#include "qlcinputprofile.h"
+#include "opendecklink.h"
+#include "pageset.h"
+#include "doc.h"
+
+void QLCFile_Test::aFileIsWrittenWholeOrNotAtAll()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("mine.json");
+    const auto contents = [](const QString &of) {
+        QFile f(of);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("can't be read");
+    };
+    const QByteArray good(5000, 'a'), big(90000, 'b');
+    QCOMPARE(QLCFile::writeWhole(path, good), QFile::NoError);
+    QCOMPARE(contents(path), good);
+
+    // A folder that isn't there: said, and why.
+    QString why;
+    QVERIFY(QLCFile::writeWhole(dir.filePath("gone/mine.json"), good, &why) != QFile::NoError);
+    QVERIFY(!why.isEmpty());
+
+    {
+        SmallDisk disk(20000);
+        if (!disk.isSmall())
+            QSKIP("no way to fill the disk here");
+        // The old way, as it was: the good one is gone.
+        const QString old = dir.filePath("old.json");
+        QVERIFY(QFile::copy(path, old));
+        QFile f(old);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(big);
+        f.close();
+        QVERIFY(contents(old) != good && contents(old) != big);
+        QVERIFY(QFile::remove(old));
+
+        why.clear();
+        QVERIFY(QLCFile::writeWhole(path, big, &why) != QFile::NoError);
+        QVERIFY(!why.isEmpty());
+        QCOMPARE(contents(path), good);
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden), QStringList{ "mine.json" });
+
+        // A user's preset, the same way.
+        EffectPresetCache presets;
+        EffectPresetCache::Preset preset;
+        preset.name = "Mine";
+        preset.script = "circle";
+        QVERIFY(presets.savePreset(preset));
+        const QString file = EffectPresetCache::userPresetsDirectory().absoluteFilePath("Mine.json");
+        const QByteArray was = contents(file);
+        QVERIFY(was.contains("circle"));
+        preset.description = QString(90000, QLatin1Char('c'));
+        QVERIFY(!presets.savePreset(preset));
+        QCOMPARE(contents(file), was);
+        QVERIFY(QFile::remove(file));
+    }
+
+    {
+        // Little enough to wait in a buffer: only the last write of all finds
+        // the disk full. (Qt 6.8.1's commit() takes the cut-off file as whole.)
+        SmallDisk disk(4096);
+        why.clear();
+        QVERIFY(QLCFile::writeWhole(path, QByteArray(10000, 'd'), &why) != QFile::NoError);
+        QVERIFY(!why.isEmpty());
+        QCOMPARE(contents(path), good);
+    }
+
+#ifndef Q_OS_WIN
+    // A link is followed: it stays one, and what it points at is written.
+    const QString link = dir.filePath("link.json");
+    QVERIFY(QFile::link(path, link));
+    QCOMPARE(QLCFile::writeWhole(link, big), QFile::NoError);
+    QVERIFY(QFileInfo(link).isSymLink());
+    QCOMPARE(contents(path), big);
+#endif
+}
+
+/* Each kind of file with a save of its own, too big for the disk: said, and
+   the good one there stays. */
+void QLCFile_Test::aFullDiskKeepsEachKind_data()
+{
+    QTest::addColumn<QString>("kind");
+    for (const char *kind : { "pages", "eos", "board", "venues", "profile" })
+        QTest::newRow(kind) << QString(kind);
+}
+
+void QLCFile_Test::aFullDiskKeepsEachKind()
+{
+    QFETCH(QString, kind);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QString path = dir.filePath("mine");
+    if (kind == "venues")
+        path = VenueCorrections::sidecarPath(dir.filePath("mine.qlcc"));
+
+    // Saves one with @p many things in it.
+    const auto save = [&](int many) {
+        if (kind == "pages")
+        {
+            PageSet set = PageSet::builtIns().value(0);
+            set.setName(QString(many * 100, QLatin1Char('n')));
+            return set.save(path);
+        }
+        if (kind == "eos")
+        {
+            QLCFixtureDefCache cache;
+            EosFixtureMapper map(&cache);
+            EosFixtureChoice choice;
+            choice.manufacturer = "Maker";
+            choice.model = "Light";
+            for (int i = 0; i < many; ++i)
+                map.setChoice(QString("Maker|Light %1").arg(i), choice);
+            return map.saveMap(path);
+        }
+        if (kind == "board")
+        {
+            OpenDeckLink::Tables tables;
+            tables.insert("buttons", QList<int>(many * 100, 1));
+            return OpenDeckLink::saveBackup(path, "Board", tables);
+        }
+        if (kind == "venues")
+        {
+            Doc doc(this);
+            VenueCorrections venues(&doc);
+            // Made before the show has a file, so each isn't saved as it is made.
+            for (int i = 0; i < many; ++i)
+                venues.addVenue(QString("Venue %1").arg(i));
+            venues.setShowFile(dir.filePath("mine.qlcc"), false);
+            return venues.save();
+        }
+        QLCInputProfile profile;
+        profile.setManufacturer("Maker");
+        profile.setModel("Board");
+        for (int i = 0; i < many; ++i)
+        {
+            QLCInputChannel *ch = new QLCInputChannel;
+            ch->setName(QString("Fader %1").arg(i));
+            profile.insertChannel(quint32(i), ch);
+        }
+        return profile.saveXML(path);
+    };
+    const auto contents = [&path]() {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("can't be read");
+    };
+
+    QVERIFY(save(1));
+    const QByteArray good = contents();
+    QVERIFY(good.size() > 50 && good.size() < 15000);
+    {
+        SmallDisk disk(16384);
+        if (!disk.isSmall())
+            QSKIP("no way to fill the disk here");
+        QVERIFY(!save(400));
+    }
+    QCOMPARE(contents(), good);
+    QVERIFY(save(400));
+    QVERIFY(contents().size() > 20000);
+}
+
+/* A write() first goes to a buffer, so what it returns says nothing yet of
+   the last 16 KB, and commit() in Qt 6.8.1 (GitHub's Linux build) doesn't
+   look at what became of them. So: whoever commits a file flushes it first,
+   and looks. Read from the source, for only that Qt shows it. */
+void QLCFile_Test::everySaveLooksAtItsLastPart()
+{
+    const QDir root(SOURCE_ROOT_DIR);
+    QVERIFY(root.exists("engine/src/qlcfile.cpp"));
+    static const QRegularExpression file(QStringLiteral("QSaveFile\\s+(\\w+)\\s*[({;]"));
+    QStringList wrong;
+    int seen = 0;
+    for (const char *folder : { "engine", "ui", "plugins", "webaccess", "main", "launcher", "fixtureeditor" })
+    {
+        QDirIterator it(root.filePath(folder), { "*.cpp", "*.h", "*.mm" }, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext())
+        {
+            const QString path = it.next();
+            if (path.contains("/test/"))
+                continue;
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            const QString code = QString::fromUtf8(f.readAll());
+            QRegularExpressionMatchIterator m = file.globalMatch(code);
+            while (m.hasNext())
+            {
+                const QRegularExpressionMatch one = m.next();
+                const QString name = one.captured(1);
+                const qsizetype commit = code.indexOf(name + ".commit()", one.capturedEnd());
+                const qsizetype flush = code.indexOf(name + ".flush()", one.capturedEnd());
+                ++seen;
+                if (commit < 0 || flush < 0 || flush > commit)
+                    wrong << QString("%1:%2").arg(root.relativeFilePath(path))
+                                 .arg(code.left(one.capturedStart()).count(QLatin1Char('\n')) + 1);
+            }
+        }
+    }
+    QVERIFY(seen >= 3);
+    QVERIFY2(wrong.isEmpty(), qPrintable("no flush() before commit(): " + wrong.join(", ")
+                                         + " (QLCFile::writeWhole() does it)"));
+}
 
 void QLCFile_Test::XMLReader()
 {

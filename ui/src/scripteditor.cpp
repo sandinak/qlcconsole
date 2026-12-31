@@ -221,7 +221,8 @@ void ScriptEditor::slotContentsChanged()
 
 void ScriptEditor::slotFunctionStopped(quint32 id)
 {
-    if (id == m_script->id())
+    // Said by the timer's thread: the script may be gone when it gets here.
+    if (!m_script.isNull() && id == m_script->id())
     {
         m_testPlayButton->blockSignals(true);
         m_testPlayButton->setChecked(false);

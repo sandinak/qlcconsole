@@ -171,6 +171,8 @@ private:
 private:
     /** Map used to lookup a GenericFader instance for a Universe ID */
     QMap<quint32, QSharedPointer<GenericFader> > m_fadersMap;
+    /** How many universes the last frame had */
+    int m_universeCount = 0;
 };
 
 /** @} */

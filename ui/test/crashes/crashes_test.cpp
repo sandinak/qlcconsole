@@ -1,0 +1,581 @@
+/*
+  Q Light Controller Plus - qlcconsole
+  crashes_test.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+/* Crashes found by driving the app with random hands (2026-12-31), each as
+   the few steps a person takes to get there. On the old code the test
+   program itself crashes. */
+
+#include <QAction>
+#include <QApplication>
+#include <QDialog>
+#include <QDoubleSpinBox>
+#include <QMenu>
+#include <QMessageBox>
+#include <QSettings>
+#include <QTimer>
+#include <QTreeWidgetItemIterator>
+#include <QtTest>
+
+#include "../../../engine/test/common/stdprelude.h"
+#define private public
+#define protected public
+#include "addchannelsgroup.h"
+#include "addfixture.h"
+#include "app.h"
+#include "audiosettingspanel.h"
+#include "channelsselection.h"
+#include "fixturemanager.h"
+#include "fixtureremap.h"
+#include "functionmanager.h"
+#include "functionstreewidget.h"
+#include "mastertimer.h"
+#include "monitor.h"
+#include "monitorgraphicsview.h"
+#include "rgbmatrix.h"
+#include "rgbmatrixeditor.h"
+#include "simpledesk.h"
+#include "simpledeskengine.h"
+#include "vcslider.h"
+#include "vcxypad.h"
+#include "vcxypadarea.h"
+#include "vcxypadfixture.h"
+#include "vcxypadproperties.h"
+#undef protected
+#undef private
+
+#include "crashes_test.h"
+#include "channelsgroup.h"
+#include "chaser.h"
+#include "collection.h"
+#include "cue.h"
+#include "cuestack.h"
+#include "doc.h"
+#include "fixture.h"
+#include "genericfader.h"
+#include "inputoutputmap.h"
+#include "monitorproperties.h"
+#include "qlcchannel.h"
+#include "qlcfixturedef.h"
+#include "qlcfixturemode.h"
+#include "scene.h"
+#include "script.h"
+#include "universe.h"
+
+namespace
+{
+/** A whole show with one light, as the web page sends it */
+QString anotherShow(const QString &beat = QString())
+{
+    return QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE Workspace>\n"
+                          "<Workspace xmlns=\"http://www.qlcplus.org/Workspace\" CurrentWindow=\"FixtureManager\">\n"
+                          "<Creator><Name>Q Light Controller Plus</Name><Version>4.14.4</Version></Creator>\n"
+                          "<Engine><InputOutputMap><Universe Name=\"Universe 1\" ID=\"0\"/>%1</InputOutputMap>"
+                          "<Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>Generic</Mode>"
+                          "<ID>7</ID><Name>From the web</Name><Universe>0</Universe><Address>40</Address>"
+                          "<Channels>1</Channels></Fixture></Engine>\n</Workspace>\n")
+        .arg(beat.isEmpty() ? QString() : QStringLiteral("<BeatGenerator BeatType=\"%1\" BPM=\"0\"/>").arg(beat));
+}
+}
+
+void Crashes_Test::initTestCase()
+{
+    // Never the user's settings and files, nor a controller of this machine.
+    QVERIFY(m_home.isValid() && m_plugins.isValid());
+    qputenv("HOME", m_home.path().toUtf8());
+    qputenv("USERPROFILE", m_home.path().toUtf8());
+    qputenv("QLC_IOPLUGIN_DIR", m_plugins.path().toLocal8Bit());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_home.filePath("settings"));
+}
+
+void Crashes_Test::init()
+{
+    m_app = new App();
+    m_app->init();
+    m_app->showNormal();
+    m_app->resize(1440, 900);
+}
+
+void Crashes_Test::cleanup()
+{
+    delete m_app;
+    m_app = nullptr;
+}
+
+void Crashes_Test::aShowFromTheWebUnderAnOpenWindow_data()
+{
+    QTest::addColumn<QString>("open");
+    QTest::newRow("Fixture Properties") << "properties";
+    QTest::newRow("Fixture Properties of two") << "two";
+    QTest::newRow("a menu") << "menu";
+    QTest::newRow("a question") << "question";
+    QTest::newRow("a question from Fixture Properties") << "both";
+    QTest::newRow("nothing") << "";
+}
+
+void Crashes_Test::aShowFromTheWebUnderAnOpenWindow()
+{
+    QFETCH(QString, open);
+    Doc *doc = m_app->doc();
+    QList<quint32> lights;
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *f = new Fixture(doc);
+        f->setName(QStringLiteral("Light %1").arg(i));
+        f->setAddress(quint32(i * 4));
+        f->setChannels(4);
+        QVERIFY(doc->addFixture(f));
+        lights << f->id();
+    }
+    m_app->showContext(QStringLiteral("Lighting Studio"));
+
+    // As the web page's request arrives: from the event loop of what is open.
+    bool sent = false;
+    QTimer::singleShot(300, m_app, [this, &sent]() {
+        sent = true;
+        m_app->slotLoadDocFromMemory(anotherShow());
+    });
+    // Left open by the load, as it used to be: a person edits on, and shuts it, with a show that is gone.
+    bool shutByHand = false;
+    QTimer person;
+    connect(&person, &QTimer::timeout, m_app, [&sent, &shutByHand]() {
+        QWidget *w = QApplication::activePopupWidget();
+        if (w == nullptr)
+            w = QApplication::activeModalWidget();
+        for (QWidget *t : QApplication::topLevelWidgets())
+            if (w == nullptr && t->isVisible() && qobject_cast<QDialog *>(t) != nullptr
+                && t->windowTitle().startsWith(QStringLiteral("Fixture Properties")))
+                w = t;
+        if (!sent || w == nullptr)
+            return;
+        shutByHand = true;
+        for (QDoubleSpinBox *box : w->findChildren<QDoubleSpinBox *>())
+            box->stepUp();
+        w->close();
+    });
+    person.start(1500);
+    if (open == "properties")
+        Monitor::instance()->editFixturesProperties({ lights.first() });
+    else if (open == "two")
+        Monitor::instance()->editFixturesProperties(lights);
+    else if (open == "both")
+    {
+        QTimer::singleShot(100, m_app, []() {
+            QMessageBox::question(QApplication::activeWindow(), "Sure?", "Sure?", QMessageBox::Yes | QMessageBox::No);
+        });
+        Monitor::instance()->editFixturesProperties({ lights.first() });
+    }
+    else if (open == "menu")
+    {
+        QMenu menu(m_app);
+        menu.addAction("One");
+        QCOMPARE(menu.exec(QPoint(200, 200)), static_cast<QAction *>(nullptr));
+    }
+    else if (open == "question")
+        QCOMPARE(QMessageBox::question(m_app, "Sure?", "Sure?", QMessageBox::Yes | QMessageBox::No), QMessageBox::No);
+
+    // What was open is shut, as cancelled, with the show it was opened on...
+    person.stop();
+    if (!open.isEmpty())
+    {
+        QVERIFY(sent);
+        QVERIFY(!shutByHand);
+        QVERIFY(doc->fixture(lights.first()) != nullptr);
+    }
+    // ...and the show sent is then opened.
+    QTRY_VERIFY(doc->fixture(7) != nullptr);
+    QCOMPARE(doc->fixtures().size(), 1);
+    QCOMPARE(doc->fixture(7)->name(), QStringLiteral("From the web"));
+}
+
+void Crashes_Test::anotherShowWhileALightFlashes()
+{
+    Doc *doc = m_app->doc();
+    Fixture *f = new Fixture(doc);
+    f->setUniverse(3);      // the show opened next has one universe
+    f->setChannels(1);
+    QVERIFY(doc->addFixture(f));
+    QCOMPARE(doc->inputOutputMap()->universesCount(), 4U);
+    m_app->showContext(QStringLiteral("Lighting Studio"));
+    Monitor *studio = Monitor::instance();
+    QVERIFY(studio != nullptr);
+    studio->locateFixture(f->id());
+    QCOMPARE(studio->m_locateSessions.size(), 1);
+    m_app->slotLoadDocFromMemory(anotherShow());
+    QCOMPARE(doc->inputOutputMap()->universesCount(), 1U);
+    QVERIFY(studio->m_locateSessions.isEmpty());
+    QTest::qWait(1000);
+    // The next Locate starts, and lets go of its light.
+    const quint32 light = doc->fixtures().first()->id();
+    studio->locateFixture(light);
+    QCOMPARE(doc->inputOutputMap()->universes().first()->faders().size(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(studio->m_locateSessions.isEmpty(), 10000);
+    QCOMPARE(doc->inputOutputMap()->universes().first()->faders().size(), 0);
+}
+
+/** A Flash button held -- a key, or a pad that latches -- as its scene is
+ *  deleted, or as another show is opened. The output timer went on asking the
+ *  scene that was gone for its levels. */
+void Crashes_Test::aSceneHeldAsAFlashThenDeleted()
+{
+    Doc *doc = m_app->doc();
+    MasterTimer *timer = doc->masterTimer();
+    QVERIFY(timer->running());
+    auto held = [doc, timer]() {
+        Fixture *f = new Fixture(doc);
+        f->setChannels(1);
+        if (!doc->addFixture(f))
+            return static_cast<Scene *>(nullptr);
+        Scene *scene = new Scene(doc);
+        scene->setValue(f->id(), 0, 255);
+        doc->addFunction(scene);
+        scene->flash(timer, false, false);      // VCButton's, Flash
+        return scene;
+    };
+    auto sources = [timer]() {
+        QMutexLocker locker(&timer->m_dmxSourceListMutex);
+        return timer->m_dmxSourceList;
+    };
+    Universe *universe = doc->inputOutputMap()->universes().first();
+
+    Scene *scene = held();
+    QVERIFY(scene != nullptr);
+    const DMXSource *gone = scene;
+    QVERIFY(sources().contains(gone));
+    QTRY_COMPARE(int(universe->postGMValue(0)), 255);
+    QVERIFY(doc->deleteFunction(scene->id()));
+    QVERIFY(!sources().contains(gone));
+    QTRY_COMPARE(int(universe->postGMValue(0)), 0);     // nothing left hanging
+    QVERIFY(doc->deleteFixture(doc->fixtures().first()->id()));
+
+    scene = held();
+    QVERIFY(scene != nullptr);
+    gone = scene;
+    QTRY_VERIFY(!universe->faders().isEmpty());
+    m_app->slotLoadDocFromMemory(anotherShow());
+    QCOMPARE(doc->fixtures().first()->name(), QStringLiteral("From the web"));
+    QVERIFY(!sources().contains(gone));
+    QTest::qWait(100);
+}
+
+/** A Simple Desk cue list playing, then another show: the app waited for the
+ *  output timer to end it, and had stopped that timer itself. (On the old
+ *  code this test never ends.) */
+void Crashes_Test::anotherShowWhileSimpleDeskPlays()
+{
+    Doc *doc = m_app->doc();
+    SimpleDeskEngine *desk = SimpleDesk::instance()->m_engine;
+    CueStack *stack = desk->cueStack(0);
+    QVERIFY(stack != nullptr);
+    Cue cue(QStringLiteral("One"));
+    cue.setValue(0, 255);
+    stack->appendCue(cue);
+    stack->start();
+    stack->nextCue();
+    QTRY_VERIFY(stack->isStarted());
+    QTRY_COMPARE(int(doc->inputOutputMap()->universes().first()->postGMValue(0)), 255);
+    m_app->slotLoadDocFromMemory(anotherShow());
+    QCOMPARE(doc->fixtures().first()->name(), QStringLiteral("From the web"));
+    QTRY_COMPARE(int(doc->inputOutputMap()->universes().first()->postGMValue(0)), 0);
+
+    // And held on its flash button, then its show is shut.
+    stack = desk->cueStack(0);
+    stack->appendCue(cue);
+    stack->setFlashing(true);
+    const DMXSource *gone = stack;
+    QTRY_VERIFY(stack->isStarted());
+    m_app->slotLoadDocFromMemory(anotherShow());
+    QMutexLocker locker(&doc->masterTimer()->m_dmxSourceListMutex);
+    QVERIFY(!doc->masterTimer()->m_dmxSourceList.contains(gone));
+}
+
+/** The last universe can be deleted with lights in it (the app asks, and says
+ *  they lose their output). Whatever plays or is opened with them then does
+ *  without: each of these took a universe that was no longer in the list. */
+void Crashes_Test::aUniverseDeletedWithLightsInIt()
+{
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    MasterTimer *timer = doc->masterTimer();
+    auto light = [doc](quint32 universe) {
+        Fixture *f = new Fixture(doc);
+        f->setUniverse(universe);
+        f->setChannels(2);
+        doc->addFixture(f);
+        return f->id();
+    };
+    const quint32 here = light(0);
+    const quint32 gone = light(4);
+    QCOMPARE(iom->universesCount(), 5U);
+    const uint goneAt = 4 << 9;
+
+    // Held by hand on the desk, and in a cue list of its own.
+    SimpleDeskEngine *desk = SimpleDesk::instance()->m_engine;
+    desk->setValue(goneAt, 200);
+    Cue cue(QStringLiteral("One"));
+    cue.setValue(goneAt + 1, 255);
+    CueStack *stack = desk->cueStack(0);
+    stack->appendCue(cue);
+    // A level slider, an XY pad.
+    VCSlider slider(m_app, doc);
+    slider.addLevelChannel(gone, 0);
+    slider.setSliderMode(VCSlider::Level);
+    VCXYPad pad(m_app, doc);
+    VCXYPadFixture head(doc);
+    head.setHead(GroupHead(gone, 0));
+    pad.appendFixture(head);
+    QTRY_COMPARE(int(iom->universe(4)->postGMValue(0)), 200);
+
+    QVERIFY(iom->removeUniverse(4));
+
+    stack->start();
+    stack->nextCue();
+    slider.setLevelValue(100);
+    pad.m_area->setPosition(QPointF(20, 20));
+    Scene *scene = new Scene(doc);
+    scene->setValue(gone, 0, 255);
+    scene->setValue(here, 0, 255);
+    doc->addFunction(scene);
+    scene->flash(timer, false, false);
+    Script *script = new Script(doc);
+    script->setData(QStringLiteral("setfixture:%1 ch:0 val:100\nwait:1s").arg(gone));
+    doc->addFunction(script);
+    script->start(timer, FunctionParent::master());
+    // Still sending: the scene's other light comes up.
+    QTRY_COMPARE(int(iom->universe(0)->postGMValue(0)), 255);
+    QTest::qWait(200);
+    scene->unFlash(timer);
+    QTRY_COMPARE(int(iom->universe(0)->postGMValue(0)), 0);
+    script->stop(FunctionParent::master());
+    SimpleDesk::instance()->clearContents();
+
+    // The three dialogs that list lights by universe.
+    ChannelsGroup group(doc);
+    AddChannelsGroup groupDialog(m_app, doc, &group);
+    ChannelsSelection channels(doc, m_app);
+    FixtureRemap remap(doc, m_app);
+    bool named = false;
+    for (QTreeWidgetItemIterator it(channels.m_channelsTree); *it != nullptr; ++it)
+        named = named || (*it)->text(0) == QStringLiteral("Universe 5");
+    QVERIFY(named);
+    QVERIFY(!doc->updateFixtureChannelCapabilities(gone, QList<int>() << 0, QList<int>()));
+    QVERIFY(doc->updateFixtureChannelCapabilities(here, QList<int>() << 0, QList<int>()));
+}
+
+/** The XY pad's properties, Presets: the pad there moved with a light in its
+ *  list that has no address. The output thread stayed on that row for good,
+ *  and the app with it. */
+void Crashes_Test::theXYPadsPageWithALightNotPatched()
+{
+    Doc *doc = m_app->doc();
+    Fixture *kept = new Fixture(doc);
+    kept->setChannels(2);
+    kept->setPatched(false);
+    QVERIFY(doc->addFixture(kept));
+    VCXYPad pad(m_app, doc);
+    VCXYPadFixture head(doc);
+    head.setHead(GroupHead(kept->id(), 0));
+    pad.appendFixture(head);
+    {
+        VCXYPadProperties page(&pad, doc);
+        page.m_tab->setCurrentIndex(2);
+        page.m_xyArea->setPosition(QPointF(30, 40));
+        QTRY_VERIFY(!page.m_xyArea->m_changed);
+    }
+    // The next frames go out.
+    Fixture *f = new Fixture(doc);
+    f->setChannels(1);
+    f->setAddress(10);
+    QVERIFY(doc->addFixture(f));
+    Scene *scene = new Scene(doc);
+    scene->setValue(f->id(), 0, 255);
+    doc->addFunction(scene);
+    scene->flash(doc->masterTimer(), false, false);
+    QTRY_COMPARE(int(doc->inputOutputMap()->universes().first()->postGMValue(10)), 255);
+}
+
+void Crashes_Test::aLightOnThePlotMadeAGenericDimmer()
+{
+    Doc *doc = m_app->doc();
+    QLCFixtureDef *par = new QLCFixtureDef;
+    par->setManufacturer(QStringLiteral("Test Works"));
+    par->setModel(QStringLiteral("Par"));
+    QLCFixtureMode *mode = new QLCFixtureMode(par);
+    mode->setName(QStringLiteral("Two"));
+    for (const char *name : { "Red", "Green" })
+    {
+        QLCChannel *ch = new QLCChannel;
+        ch->setName(QLatin1String(name));
+        par->addChannel(ch);
+        mode->insertChannel(ch, mode->channels().size());
+    }
+    par->addMode(mode);
+    Fixture *f = new Fixture(doc);
+    f->setName(QStringLiteral("Spare"));
+    f->setFixtureDefinition(par, mode);
+    QVERIFY(doc->addFixture(f));
+    doc->monitorProperties()->setFixturePosition(f->id(), 0, 0, QVector3D(1000, 1000, 0));
+    m_app->showContext(QStringLiteral("Lighting Studio"));
+    Monitor *studio = Monitor::instance();
+    QVERIFY(studio != nullptr);
+    studio->updateView();
+    QVERIFY(studio->m_graphicsView->m_fixtures.contains(f->id()));
+
+    // Its Properties, Generic > Generic picked, five channels, OK.
+    bool picked = false;
+    QTimer::singleShot(0, this, [&picked]() {
+        AddFixture *dlg = qobject_cast<AddFixture *>(QApplication::activeModalWidget());
+        QVERIFY(dlg != nullptr);
+        for (QTreeWidgetItemIterator it(dlg->m_tree); *it != nullptr; ++it)
+            if ((*it)->text(0) == QLatin1String("Generic") && (*it)->parent() != nullptr
+                && (*it)->parent()->text(0) == QLatin1String("Generic"))
+                dlg->m_tree->setCurrentItem(*it);
+        picked = dlg->fixtureDef() == nullptr;
+        dlg->m_channelsSpin->setValue(5);
+        dlg->accept();
+    });
+    QVERIFY(FixtureManager::editDefinitionAndMode(m_app, doc, f->id()));
+    QVERIFY(picked);
+    QCOMPARE(f->channels(), 5U);
+    QCOMPARE(f->heads(), 5);
+    QCOMPARE(f->fixtureDef()->model(), QStringLiteral("Generic"));
+    QCOMPARE(f->name(), QStringLiteral("Spare"));
+}
+
+void Crashes_Test::anotherShowWhileTheBeatIsFromTheAudioInput()
+{
+    Doc *doc = m_app->doc();
+    InputOutputMap *map = doc->inputOutputMap();
+    map->setBeatGeneratorType(InputOutputMap::Audio);
+    QVERIFY(!doc->existingAudioInputCapture().isNull());
+    // One that takes its beat there too: it listens, as the first did.
+    m_app->slotLoadDocFromMemory(anotherShow(QStringLiteral("Audio")));
+    QCOMPARE(map->beatGeneratorType(), InputOutputMap::Audio);
+    QVERIFY(!doc->existingAudioInputCapture().isNull());
+    // Another audio input chosen in Settings: it goes on with that one.
+    AudioSettingsPanel settings(doc);
+    settings.changed();
+    QCOMPARE(map->beatGeneratorType(), InputOutputMap::Audio);
+    QVERIFY(!doc->existingAudioInputCapture().isNull());
+    QVERIFY(map->audioInputBlockMs() > 0);
+    // One with its own beat, and one that says nothing of it.
+    m_app->slotLoadDocFromMemory(anotherShow(QStringLiteral("Internal")));
+    QCOMPARE(map->beatGeneratorType(), InputOutputMap::Internal);
+    map->setBeatGeneratorType(InputOutputMap::Audio);
+    m_app->slotLoadDocFromMemory(anotherShow());
+    QCOMPARE(map->beatGeneratorType(), InputOutputMap::Disabled);
+    QVERIFY(doc->existingAudioInputCapture().isNull());
+    // And the app is shut with it on (cleanup()).
+    map->setBeatGeneratorType(InputOutputMap::Audio);
+}
+
+void Crashes_Test::aNewFunctionWithAnotherKindsHeadingSelected_data()
+{
+    QTest::addColumn<QString>("selected");
+    QTest::addColumn<QString>("folder");
+    QTest::newRow("the chasers' heading") << "Chaser/" << "";
+    QTest::newRow("a folder of chasers") << "Chaser/Songs" << "Songs";
+    QTest::newRow("a scene in a folder") << "" << "Acts";
+}
+
+void Crashes_Test::aNewFunctionWithAnotherKindsHeadingSelected()
+{
+    QFETCH(QString, selected);
+    QFETCH(QString, folder);
+    Doc *doc = m_app->doc();
+    Chaser *chaser = new Chaser(doc);
+    chaser->setName("Chase");
+    chaser->setPath("Songs");
+    QVERIFY(doc->addFunction(chaser));
+    Scene *scene = new Scene(doc);
+    scene->setName("Look");
+    scene->setPath("Acts");
+    QVERIFY(doc->addFunction(scene));
+
+    FunctionManager *manager = FunctionManager::instance();
+    QVERIFY(manager != nullptr);
+    FunctionsTreeWidget *tree = manager->m_tree;
+    QTreeWidgetItem *row = selected.isEmpty() ? tree->functionItem(scene) : tree->m_foldersMap.value(selected);
+    QVERIFY(row != nullptr);
+    const struct { void (FunctionManager::*add)(); Function::Type type; } adds[] = {
+        { &FunctionManager::slotAddCollection, Function::CollectionType },
+        { &FunctionManager::slotAddEFX, Function::EFXType },
+        { &FunctionManager::slotAddRGBMatrix, Function::RGBMatrixType },
+    };
+    for (const auto &a : adds)
+    {
+        tree->clearSelection();
+        row->setSelected(true);
+        const QList<Function *> before = doc->functions();
+        (manager->*a.add)();
+        Function *made = nullptr;
+        for (Function *f : doc->functions())
+            if (!before.contains(f))
+                made = f;
+        QVERIFY(made != nullptr);
+        QCOMPARE(made->type(), a.type);
+        QCOMPARE(made->path(true), folder);
+        QVERIFY(tree->functionItem(made) != nullptr);
+    }
+
+    // A show saved by a build that kept such a path opens too.
+    Collection *stray = new Collection(doc);
+    stray->setPath("Chaser/");
+    QVERIFY(doc->addFunction(stray));
+    QVERIFY(tree->functionItem(stray) != nullptr);
+}
+
+/* "None" picked as the group in the RGB Matrix editor: the preview's dots went
+   with its picture, and once more with the next pattern, or as it closed. */
+void Crashes_Test::aMatrixWithItsGroupTakenAway()
+{
+    Doc *doc = m_app->doc();
+    FixtureGroup *group = new FixtureGroup(doc);
+    group->setSize(QSize(3, 1));
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *light = new Fixture(doc);
+        light->setChannels(1);
+        light->setAddress(quint32(10 + i));
+        QVERIFY(doc->addFixture(light));
+        group->assignHead(QLCPoint(i, 0), GroupHead(light->id(), 0));
+    }
+    QVERIFY(doc->addFixtureGroup(group));
+    RGBMatrix *matrix = new RGBMatrix(doc);
+    matrix->setAlgorithm(RGBAlgorithm::algorithm(doc, QStringLiteral("Plain Color")));
+    matrix->setFixtureGroup(group->id());
+    QVERIFY(doc->addFunction(matrix));
+    {
+        RGBMatrixEditor editor(nullptr, matrix, doc);
+        QCOMPARE(int(editor.m_previewHash.size()), 3);
+        const int none = editor.m_fixtureGroupCombo->findText(editor.tr("None"));
+        QVERIFY(none >= 0);
+        editor.slotFixtureGroupActivated(none);
+        QCOMPARE(int(editor.m_previewHash.size()), 0);
+        QVERIFY(!editor.m_previewTimer->isActive());
+        editor.slotPatternActivated(editor.m_patternCombo->currentIndex());
+        // The group again, then none, and closed.
+        editor.slotFixtureGroupActivated(editor.m_fixtureGroupCombo->findData(group->id()));
+        QCOMPARE(int(editor.m_previewHash.size()), 3);
+        editor.slotFixtureGroupActivated(none);
+    }
+    m_app->clearDocument();
+}
+
+QTEST_MAIN(Crashes_Test)

@@ -201,8 +201,13 @@ void AlsaMidiInputThread::readEvent()
         AlsaMidiInputDevice* device = NULL;
         snd_seq_event_t* ev = NULL;
 
-        /* Receive an event */
-        snd_seq_event_input(m_alsa, &ev);
+        /* Receive an event. None when they came faster than they were read
+           (-ENOSPC: the kernel dropped some): the next ones are read. */
+        const int left = snd_seq_event_input(m_alsa, &ev);
+        if (left == -ENOSPC)
+            continue;
+        if (left < 0 || ev == NULL)
+            break;
 
         // Find a device matching the event's address. If one isn't
         // found, skip this event, since we're not interested in it.

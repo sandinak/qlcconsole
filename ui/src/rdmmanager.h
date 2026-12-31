@@ -21,6 +21,7 @@
 #define RDMMANAGER_H
 
 #include <QThread>
+#include <QMutex>
 
 #include "ui_rdmmanager.h"
 
@@ -110,6 +111,12 @@ private:
 
     /** FIFO for discovery binary search */
     QList<DiscoveryInfo> m_discoveryList;
+    /** Guards m_discoveryList: run() reads it, the answers change it */
+    QMutex m_discoveryMutex;
+    /** Ranges halved in this search, and the most: a line full of devices
+     *  takes a few hundred */
+    int m_splits = 0;
+    static const int kMostSplits = 4000;
 
     /** State variable to sync between a request and its answer */
     RequestState m_requestState;
