@@ -616,12 +616,7 @@ bool QLCFixtureDefCache::cacheForShows(const QLCFixtureDef *def) const
     if (old.open(QIODevice::ReadOnly) && old.readAll() == bytes)
         return true;                        // already the same
     old.close();
-    QFile dst(to + QStringLiteral(".part"));
-    if (!dst.open(QIODevice::WriteOnly) || dst.write(bytes) != bytes.size())
-        return QFile::exists(to);
-    dst.close();
-    QFile::remove(to);
-    return QFile::rename(to + QStringLiteral(".part"), to);
+    return QLCFile::writeWhole(to, bytes) == QFile::NoError || QFile::exists(to);
 }
 
 QLCFixtureDef *QLCFixtureDefCache::substitute(QLCFixtureDef *def)

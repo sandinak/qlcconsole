@@ -103,6 +103,11 @@ public:
                                    const QList<quint32> &fixtureGroupIds,
                                    const QList<quint32> &functionIds,
                                    const QList<quint32> &paletteIds = QList<quint32>());
+
+    /** The ids that groups @p theirs get in @p doc, to add them under: their
+     *  own where nothing here has it, else one of nobody's. All at once, so
+     *  that a group can name another that is still to come. */
+    static QHash<quint32, quint32> groupIdsIn(Doc *doc, const QList<quint32> &theirs);
 };
 
 /** @} */

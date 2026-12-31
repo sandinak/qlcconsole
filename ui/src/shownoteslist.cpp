@@ -43,6 +43,7 @@
 #include <QSignalBlocker>
 
 #include "apputil.h"
+#include "qlcfile.h"
 #include "shownoteslist.h"
 #include "shownotespane.h"
 #include "showtreecontroller.h"
@@ -385,15 +386,7 @@ bool ShowNotesList::exportTo(const QString &path, QString *error)
         || path.endsWith(QLatin1String(".markdown"), Qt::CaseInsensitive)
         || path.endsWith(QLatin1String(".txt"), Qt::CaseInsensitive))
     {
-        QFile f(path);
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        {
-            if (error != nullptr)
-                *error = f.errorString();
-            return false;
-        }
-        f.write(toMarkdown().toUtf8());
-        return true;
+        return QLCFile::writeWhole(path, toMarkdown().toUtf8(), error) == QFile::NoError;
     }
     QPdfWriter writer(path);
     writer.setPageSize(QPageSize(QPageSize::A4));

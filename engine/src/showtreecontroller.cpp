@@ -9042,6 +9042,67 @@ void ShowTreeController::saveState(QXmlStreamWriter *doc, bool snapshot) const
     doc->writeEndElement();
 }
 
+/** An id a tree can have. Higher ones are nobody's: a damaged file's. */
+static bool isUsableId(quint32 id)
+{
+    return id < 0xF0000000;
+}
+
+/** Productions as a damaged file (or a hand edit) left them, made ones that can
+ *  be worked with: each list, cue and layer has an id of its own (@a newId
+ *  gives one to those with none, or with another's), and no cue is a sub-cue
+ *  of itself, however far round: such a list of sub-cues becomes a cue list.
+ *  True when it changed any. */
+static bool mend(QList<Production> &productions, const std::function<quint32()> &newId)
+{
+    bool mended = false;
+    const auto own = [&mended, &newId](quint32 &id, QSet<quint32> &taken) {
+        if (!isUsableId(id) || taken.contains(id))
+        {
+            id = newId();
+            mended = true;
+        }
+        taken.insert(id);
+    };
+    QSet<quint32> seenProductions, seenLists, seenCues, seenLayers;
+    for (Production &p : productions)
+    {
+        own(p.id, seenProductions);
+        for (CueList &l : p.lists)
+        {
+            own(l.id, seenLists);
+            for (Cue &c : l.cues)
+            {
+                own(c.id, seenCues);
+                for (Layer &layer : c.layers)
+                    own(layer.id, seenLayers);
+            }
+        }
+        QHash<quint32, int> listOf;         // a cue's list, by its place
+        for (int i = 0; i < p.lists.count(); ++i)
+            for (const Cue &c : std::as_const(p.lists.at(i).cues))
+                listOf.insert(c.id, i);
+        for (int i = 0; i < p.lists.count(); ++i)
+        {
+            QSet<int> inside { i };
+            for (int at = i; p.lists.at(at).isSubCues();)
+            {
+                at = listOf.value(p.lists.at(at).subOf, -1);
+                if (at < 0)
+                    break;
+                if (inside.contains(at))
+                {
+                    p.lists[i].subOf = invalidId();
+                    mended = true;
+                    break;
+                }
+                inside.insert(at);
+            }
+        }
+    }
+    return mended;
+}
+
 void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
 {
     m_productions.clear();
@@ -9051,7 +9112,9 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
     m_notes.clear();
     m_snapshotHasDetachedLists = false;
     m_snapshotDetachedLists.clear();
-    const quint32 next = root.attributes().value(KXMLShowTreeNextId).toString().toUInt();
+    quint32 next = root.attributes().value(KXMLShowTreeNextId).toString().toUInt();
+    if (!isUsableId(next))
+        next = 1;
     if (!snapshot)
     {
         m_outsideMain.clear();
@@ -9251,32 +9314,36 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
     numberHitButtons(QList<Production>(), m_productions);
 
     // Ids above anything in the tree, whatever the file said.
+    const auto above = [this](quint32 id) {
+        if (isUsableId(id))
+            m_nextId = qMax(m_nextId, id + 1);
+    };
     for (const Note &n : m_notes)
-        m_nextId = qMax(m_nextId, n.id + 1);
+        above(n.id);
     for (const GroupSet &gs : m_groupSets)
-        m_nextId = qMax(m_nextId, gs.id + 1);
+        above(gs.id);
     for (const ReusableLayer &r : m_reusableLayers)
-        m_nextId = qMax(m_nextId, r.id + 1);
+        above(r.id);
     for (const ReusableCue &r : m_reusableCues)
     {
-        m_nextId = qMax(m_nextId, r.id + 1);
+        above(r.id);
         for (const Layer &layer : r.layers)
-            m_nextId = qMax(m_nextId, layer.id + 1);
+            above(layer.id);
     }
     for (const Production &p : m_productions)
     {
-        m_nextId = qMax(m_nextId, p.id + 1);
+        above(p.id);
         for (const CueList &l : p.lists)
         {
-            m_nextId = qMax(m_nextId, l.id + 1);
+            above(l.id);
             const QVector<quint32> blockings = listBlockings(l);
             int ci = 0;
             for (const Cue &c : l.cues)
             {
                 const quint32 cueBlocking = blockings.value(ci++, 0);
-                m_nextId = qMax(m_nextId, c.id + 1);
+                above(c.id);
                 for (const Layer &layer : c.layers)
-                    m_nextId = qMax(m_nextId, layer.id + 1);
+                    above(layer.id);
                 // A hit's Collection, as the file left it: flashes as a hit,
                 // with its fades.
                 if (l.looks)
@@ -9294,6 +9361,8 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
             }
         }
     }
+    if (!snapshot && mend(m_productions, [this]() { return newId(); }))
+        qWarning() << Q_FUNC_INFO << "ids missing or given twice in the show file: new ones given";
 }
 
 bool ShowTreeController::loadXML(QXmlStreamReader &root)

@@ -550,5 +550,9 @@ shipped scripts for colour/position patterns.
   downstage — `pan/tilt` are fixture-local degrees the host maps to DMX; floor
   positions in `pos`/aim are metres with `+x` = stage-right, `+y` = upstage.
 - **Don't fight the scene:** emit only the channels you own; omit the rest.
+- **Come to an end:** reading the script in may take 5 seconds, a `tick()` 2
+  and an RGB script's `rgbMap()` 1. One that runs over is stopped, the footer
+  names it, and it isn't run again until its file changes. Those are for a
+  loop that never finishes: a tick should take well under a millisecond.
 - **No `Date`/`Math.random`:** use `inputs._time`, `inputs._beat`, `state`, or
   the fixture index instead.

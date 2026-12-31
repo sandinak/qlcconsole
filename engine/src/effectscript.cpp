@@ -6,6 +6,7 @@
 */
 
 #include "effectscript.h"
+#include "scriptwatch.h"
 
 namespace
 {
@@ -20,10 +21,13 @@ QString jsText(const QJSValue &v)
 #include "effectscriptcache.h"
 
 #include <QRegularExpression>
+#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
+#include <QHash>
 #include <QMap>
+#include <QPair>
 #include <QDebug>
 
 // --- RGBScript compatibility host (see loadRGBScript) ------------------------
@@ -105,7 +109,41 @@ EffectScript::EffectScript()
 {
 }
 
+/* The scripts that had to be stopped, as their files were then: every GO of
+   their cue would hold the window up again (main thread only, as load()). */
+static QHash<QString, QPair<QDateTime, QString> > s_neverEnd;
+
+void EffectScript::neverEnds(const QString &why)
+{
+    qWarning() << "[EffectScript]" << m_filePath << why;
+    m_valid = false;
+    m_error = why;
+    s_neverEnd.insert(m_filePath, qMakePair(QFileInfo(m_filePath).lastModified(), why));
+}
+
 bool EffectScript::load(const QString &path)
+{
+    const auto known = s_neverEnd.constFind(path);
+    if (known != s_neverEnd.constEnd() && known.value().first == QFileInfo(path).lastModified())
+    {
+        m_valid = false;
+        m_filePath = path;
+        m_error = known.value().second;
+        return false;
+    }
+    s_neverEnd.remove(path);
+
+    const ScriptWatch watch(&m_engine, ScriptWatch::kLoadMs);
+    const bool read = this->read(path);
+    if (watch.stopped())
+    {
+        neverEnds(watch.why());
+        return false;
+    }
+    return read;
+}
+
+bool EffectScript::read(const QString &path)
 {
     m_valid = false;
     m_filePath = path;
@@ -231,6 +269,13 @@ bool EffectScript::load(const QString &path)
     return true;
 }
 
+/** How long a list in the manifest is: never the two thousand million a script
+ *  can say it has, each of which would be read */
+static int lengthOf(const QJSValue &list)
+{
+    return int(qMin(list.property(QStringLiteral("length")).toUInt(), 4096u));
+}
+
 bool EffectScript::parseMeta()
 {
     m_apiVersion = m_script.property("apiVersion").toInt();
@@ -281,7 +326,7 @@ bool EffectScript::parseMeta()
             m_runSteps.timing = jsText(rs.property("timing"));
             m_runSteps.division = jsText(rs.property("division"));
             const QJSValue per = rs.property("perBeat");
-            for (int i = 0; i < qMin(32, per.property("length").toInt()); ++i)
+            for (int i = 0; i < qMin(32, lengthOf(per)); ++i)
                 m_runSteps.perBeat << per.property(i).toNumber();
         }
     }
@@ -304,7 +349,7 @@ bool EffectScript::parseMeta()
     QJSValue inArr = m_script.property("inputs");
     if (inArr.isArray())
     {
-        int len = inArr.property("length").toInt();
+        int len = lengthOf(inArr);
         for (int i = 0; i < len; ++i)
         {
             QJSValue item = inArr.property(i);
@@ -321,7 +366,7 @@ bool EffectScript::parseMeta()
     QJSValue palArr = m_script.property("palettes");
     if (palArr.isArray())
     {
-        int len = palArr.property("length").toInt();
+        int len = lengthOf(palArr);
         for (int i = 0; i < len; ++i)
         {
             QJSValue item = palArr.property(i);
@@ -339,7 +384,7 @@ bool EffectScript::parseMeta()
     QJSValue tgtArr = m_script.property("targets");
     if (tgtArr.isArray())
     {
-        int len = tgtArr.property("length").toInt();
+        int len = lengthOf(tgtArr);
         for (int i = 0; i < len; ++i)
         {
             QJSValue item = tgtArr.property(i);
@@ -356,7 +401,7 @@ bool EffectScript::parseMeta()
     QJSValue prArr = m_script.property("parameters");
     if (prArr.isArray())
     {
-        int len = prArr.property("length").toInt();
+        int len = lengthOf(prArr);
         for (int i = 0; i < len; ++i)
         {
             QJSValue item = prArr.property(i);
@@ -374,14 +419,14 @@ bool EffectScript::parseMeta()
             QJSValue vals = item.property("values");
             if (vals.isArray())
             {
-                int vlen = vals.property("length").toInt();
+                int vlen = lengthOf(vals);
                 for (int vi = 0; vi < vlen; ++vi)
                     def.enumValues << vals.property(vi).toString();
             }
             // valueLabels: what a person reads for each value, when the script's own
             // value names are identifiers ("lastPosition" -> "Hold last position").
             QJSValue valLabels = item.property("valueLabels");
-            if (valLabels.isArray() && valLabels.property("length").toInt() == def.enumValues.size())
+            if (valLabels.isArray() && lengthOf(valLabels) == def.enumValues.size())
             {
                 for (int vi = 0; vi < def.enumValues.size(); ++vi)
                     def.enumValues[vi] = valLabels.property(vi).toString();
@@ -389,14 +434,14 @@ bool EffectScript::parseMeta()
             QJSValue aliases = item.property("aliases");
             if (aliases.isArray())
             {
-                int alen = aliases.property("length").toInt();
+                int alen = lengthOf(aliases);
                 for (int ai = 0; ai < alen; ++ai)
                     def.aliases << aliases.property(ai).toString();
             }
             QJSValue when = item.property("activeWhen");
             if (when.isArray())
             {
-                const int wlen = when.property("length").toInt();
+                const int wlen = lengthOf(when);
                 for (int wi = 0; wi < wlen; ++wi)
                 {
                     QJSValue cj = when.property(wi);
@@ -405,7 +450,7 @@ bool EffectScript::parseMeta()
                     for (const char *key : { "is", "not" })
                     {
                         QJSValue arr = cj.property(key);
-                        const int n = arr.isArray() ? arr.property("length").toInt() : 0;
+                        const int n = arr.isArray() ? lengthOf(arr) : 0;
                         for (int k = 0; k < n; ++k)
                             (key[0] == 'i' ? c.is : c.notIn) << arr.property(k).toNumber();
                     }
@@ -426,7 +471,7 @@ bool EffectScript::parseMeta()
     QJSValue dcArr = m_script.property("dataChannels");
     if (dcArr.isArray())
     {
-        int len = dcArr.property("length").toInt();
+        int len = lengthOf(dcArr);
         for (int i = 0; i < len; ++i)
         {
             const QString ch = dcArr.property(i).toString().trimmed();
@@ -439,7 +484,7 @@ bool EffectScript::parseMeta()
     QJSValue ftArr = m_script.property("fixtureTypes");
     if (ftArr.isArray())
     {
-        int len = ftArr.property("length").toInt();
+        int len = lengthOf(ftArr);
         for (int i = 0; i < len; ++i)
         {
             const QString t = ftArr.property(i).toString().trimmed();
@@ -470,7 +515,7 @@ bool EffectScript::loadRGBScript()
     QJSValue props = algo.property("properties");
     if (props.isArray())
     {
-        const int len = props.property("length").toInt();
+        const int len = lengthOf(props);
         for (int i = 0; i < len; ++i)
         {
             const QString spec = props.property(i).toString();
@@ -596,14 +641,28 @@ QJSValue EffectScript::callTick(const QJSValue &fixtures,
 
     QJSValueList args;
     args << fixtures << inputs << palettes << params << state << data;
+    const ScriptWatch watch(&m_engine);
     QJSValue result = m_tickFn.call(args);
+    if (watch.stopped())
+    {
+        neverEnds(watch.why());
+        return QJSValue();
+    }
 
     if (result.isError())
     {
-        qWarning() << "[EffectScript]" << m_filePath
-                   << "tick() error:" << result.toString();
+        // Each error once, not fifty times a second, and a script that never throws the same twice not for ever.
+        const QString error = result.toString();
+        ++m_threw;
+        if (error != m_tickError && m_errorsSaid < 20)
+        {
+            ++m_errorsSaid;
+            qWarning() << "[EffectScript]" << m_filePath << "tick() error:" << error;
+        }
+        m_tickError = error;
         return QJSValue();
     }
+    m_threw = 0;
     return result;
 }
 

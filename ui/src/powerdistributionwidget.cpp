@@ -55,6 +55,7 @@
 #include "powerdistribution.h"
 #include "treefold.h"
 #include "venue.h"
+#include "qlcfile.h"
 #include "inputoutputmap.h"
 #include "universe.h"
 #include "fixture.h"
@@ -1953,6 +1954,12 @@ void PowerDistributionWidget::slotImportVenue()
         return;
     settings.setValue(QStringLiteral("venue/lastdir"), QFileInfo(path).absolutePath());
 
+    const QString damage = QLCFile::damage(path);
+    if (!damage.isEmpty())
+    {
+        QMessageBox::warning(this, tr("Import Venue"), damage + QLatin1Char(' ') + tr("Nothing was imported."));
+        return;
+    }
     const QStringList sections = Venue::sectionsInFile(path);
     if (sections.isEmpty())
     {

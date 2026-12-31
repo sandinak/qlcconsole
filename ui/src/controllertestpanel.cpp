@@ -51,6 +51,7 @@
 #include "focuscontrolmap.h"
 #include "padrun.h"
 #include "controlmap.h"
+#include "qlcfile.h"
 #include "showtreecontroller.h"
 #include "ioplugincache.h"
 #include "qlcioplugin.h"
@@ -644,14 +645,9 @@ void ControllerTestPanel::saveLog()
                                                       tr("Text files (*.txt)"));
     if (path.isEmpty())
         return;
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
-    {
-        QMessageBox::warning(this, tr("Save Controller Test"),
-                             tr("Could not write %1: %2").arg(path, file.errorString()));
-        return;
-    }
-    file.write(logText().toUtf8());
+    QString why;
+    if (QLCFile::writeWhole(path, logText().toUtf8(), &why, QIODevice::Text) != QFile::NoError)
+        QMessageBox::warning(this, tr("Save Controller Test"), tr("Could not write %1: %2").arg(path, why));
 }
 
 /*****************************************************************************

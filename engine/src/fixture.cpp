@@ -1928,7 +1928,15 @@ bool Fixture::loader(QXmlStreamReader &root, Doc* doc)
     Fixture* fxi = new Fixture(doc);
     Q_ASSERT(fxi != NULL);
 
-    if (fxi->loadXML(root, doc, doc->fixtureDefCache()) == true)
+    const bool read = fxi->loadXML(root, doc, doc->fixtureDefCache());
+    if (read && root.hasError())
+    {
+        /* The file ends, or breaks, inside it: without its address or mode it
+           would stand at channel 1, under another light's control. */
+        qWarning() << Q_FUNC_INFO << "Fixture" << fxi->name() << "is only partly there; left out";
+        delete fxi;
+    }
+    else if (read)
     {
         if (doc->addFixture(fxi, fxi->id(), fxi->crossUniverse()) == true)
         {
@@ -2237,8 +2245,11 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
         }
     }
 
-    /* Number of channels */
-    if (channels <= 0)
+    /* Number of channels. No light has more than some universes of them (a
+       WLED's most is 2048 LEDs); a damaged number, or a negative one, had
+       that many made one by one, and the show never finished opening. */
+    static const quint32 mostChannels = 32 * UNIVERSE_SIZE;
+    if (channels <= 0 || channels > mostChannels)
     {
         doc->appendToErrorLog(QString("%1 channels of fixture <b>%2</b> are out of bounds")
                               .arg(QString::number(channels))

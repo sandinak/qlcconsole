@@ -276,6 +276,7 @@ add_library(${module_name} SHARED
     controlsurfaceengine.cpp controlsurfaceengine.h
     lastlookeffect.cpp lastlookeffect.h
     effectscript.cpp effectscript.h
+    scriptwatch.cpp scriptwatch.h
     effectscriptcache.cpp effectscriptcache.h
     lookstackcheck.cpp lookstackcheck.h
     effectpresetcache.cpp effectpresetcache.h

@@ -27,6 +27,7 @@
 
 #include "webaccessauth.h"
 #include "qlcconfig.h"
+#include "qlcfile.h"
 
 #include "qhttprequest.h"
 #include "qhttpresponse.h"
@@ -93,14 +94,8 @@ bool WebAccessAuth::savePasswordsFile() const
     if (m_passwordsFile.isEmpty())
         return false;
 
-    QFile file(m_passwordsFile);
-
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
-        return false;
-    // Its owner's only, before anything is in it.
-    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-
-    QTextStream stream(&file);
+    QByteArray lines;
+    QTextStream stream(&lines);
 
     foreach (QString username, m_passwords.keys())
     {
@@ -113,7 +108,20 @@ bool WebAccessAuth::savePasswordsFile() const
             << user.passwordSalt << Qt::endl;
     }
 
-    return true;
+    stream.flush();
+    /* Its owner's only, from its first byte: writeWhole() gives the new file
+       the rights of the one there, so there is one. */
+    const QFileDevice::Permissions owners = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
+    QFile there(m_passwordsFile);
+    const bool made = there.open(QIODevice::WriteOnly | QIODevice::NewOnly, owners);
+    there.close();
+    if (!made)
+        QFile::setPermissions(m_passwordsFile, owners);
+    if (QLCFile::writeWhole(m_passwordsFile, lines) == QFile::NoError)
+        return true;
+    if (made)
+        QFile::remove(m_passwordsFile);
+    return false;
 }
 
 WebAccessUser WebAccessAuth::authenticateRequest(const QHttpRequest* req, QHttpResponse* res) const

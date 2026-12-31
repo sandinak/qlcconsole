@@ -31,6 +31,7 @@
 
 #include "csvfield.h"
 #include "monitorproperties.h"
+#include "qlcfile.h"
 #include "qlcioplugin.h"
 #include "inputoutputmap.h"
 #include "qlcfixturemode.h"
@@ -582,21 +583,7 @@ QByteArray PatchList::toXlsx(GroupBy by) const
 
 bool PatchList::writeXlsx(const QString &path, GroupBy by, QString *error) const
 {
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-    {
-        if (error != nullptr)
-            *error = file.errorString();
-        return false;
-    }
-    const QByteArray data = toXlsx(by);
-    if (file.write(data) != data.size())
-    {
-        if (error != nullptr)
-            *error = file.errorString();
-        return false;
-    }
-    return true;
+    return QLCFile::writeWhole(path, toXlsx(by), error) == QFile::NoError;
 }
 
 QString PatchList::toHtml(const QString &title, GroupBy by) const

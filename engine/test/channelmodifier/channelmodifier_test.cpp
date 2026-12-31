@@ -18,8 +18,11 @@
 */
 
 #include <QtTest>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QFile>
+
+#include "../common/smalldisk.h"
 
 #define protected public
 #define private public
@@ -82,6 +85,35 @@ void ChannelModifier_Test::upperHalfValues()
     QCOMPARE(high.getValue(199), uchar(248));
     QCOMPARE(high.getValue(200), uchar(250));
     QCOMPARE(high.getValue(255), uchar(255));
+}
+
+void ChannelModifier_Test::aFullDiskKeepsTheCurve()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("Mine.qxmt");
+    const auto contents = [&path]() {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    };
+    ChannelModifier mod;
+    mod.setName("Mine");
+    mod.setModifierMap({ { 0, 0 }, { 255, 128 } });
+    QCOMPARE(mod.saveXML(path), QFile::NoError);
+    const QByteArray good = contents();
+    QVERIFY(!good.isEmpty());
+
+    QList<QPair<uchar, uchar> > map;
+    for (int i = 0; i < 256; ++i)
+        map << QPair<uchar, uchar>(uchar(i), uchar(255 - i));
+    mod.setModifierMap(map);
+    {
+        SmallDisk disk(4096);
+        if (!disk.isSmall())
+            QSKIP("no way to fill the disk here");
+        QVERIFY(mod.saveXML(path) != QFile::NoError);
+    }
+    QCOMPARE(contents(), good);
 }
 
 void ChannelModifier_Test::saveLoad()

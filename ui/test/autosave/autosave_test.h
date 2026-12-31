@@ -50,6 +50,9 @@ private slots:
     /** Open Recent on an entry that is a folder now: refused before the
      *  save question, Open… starts File ▸ Open in it, nothing is cleared */
     void openRecentOnAFolderRefusesItAndOffersOpenThere();
+    /** A file that is no show (empty, another kind, not even text): named and
+     *  said before the open show is cleared, which stays with its changes */
+    void aFileThatIsNoShowLeavesTheOpenOne();
     /** -o with a folder, or a file that is gone: said in the bar above the
      *  tabs (Open… there), nothing read, nothing written */
     void startUpWithAFolderSaysSoAndOpensNothing();
@@ -59,6 +62,10 @@ private slots:
     /** Both recovery copies carry the show's definitions, scripts and level */
     void aRecoveryCopyCarriesWhatTheShowDoes();
     void aSaveThatCannotWriteKeepsTheShowAndSaysSo();
+    /** A name or note pasted with a character no file can hold (a vertical
+     *  tab from Word, half an emoji) saves without it, and so does the
+     *  recovery copy: it kept the show from ever being saved again */
+    void aPastedInvisibleCharacterNeverStopsASave();
     /** A save puts the new show in the old one's place in one step, by a
      *  temporary name of its own: there is always a show there */
     void thereIsAShowOnDiskAllThroughASave();
@@ -131,7 +138,8 @@ private slots:
     void theCrashLineStaysBesideAnotherComputersVersion();
     /** Save, Don't Save, Cancel, of a show named by its file. */
     void theSaveQuestionNamesTheShowAndItsButtons();
-    /** Last: quitting (~App) is a clean close too. Deletes the App. */
+    /** Last: quitting (~App) is a clean close too, with a venue applied.
+     *  Deletes the App. */
     void quittingLeavesNothingToResume();
     /** After it: apps of its own, started as main() starts one. */
     void startedOnAShowItOpensOnItsPageAndOnRunAfterACrash();

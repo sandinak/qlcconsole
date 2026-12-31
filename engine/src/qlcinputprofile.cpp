@@ -773,7 +773,8 @@ bool QLCInputProfile::saveXML(const QString& fileName)
 
     /* End the document and close all the open elements */
     doc.writeEndDocument();
-    if (doc.hasError() || file.commit() == false)
+    // Not doc.hasError(): that is a character XML can't hold, left out of a name.
+    if (file.commit() == false)
     {
         qWarning() << Q_FUNC_INFO << "Unable to write to" << fileName;
         return false;

@@ -189,11 +189,8 @@ QString NetworkGearCatalog::saveUserModel(const NetworkGearModel &model)
     QString base = model.displayName().trimmed();
     base.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9 ._+-]")), QStringLiteral("_"));
     const QString path = userDirectory().absoluteFilePath(base + ".json");
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return QString();
-    f.write(QJsonDocument(o).toJson(QJsonDocument::Indented));
-    return path;
+    return QLCFile::writeWhole(path, QJsonDocument(o).toJson(QJsonDocument::Indented)) == QFile::NoError
+        ? path : QString();
 }
 
 int NetworkGearCatalog::transportFromName(const QString &name)

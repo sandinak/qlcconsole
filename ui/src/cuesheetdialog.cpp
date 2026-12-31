@@ -33,6 +33,7 @@
 #include "cuesheetdialog.h"
 #include "app.h"
 #include "doc.h"
+#include "qlcfile.h"
 
 CueSheetDialog::CueSheetDialog(Doc *doc, quint32 productionId, QWidget *parent)
     : QDialog(parent)
@@ -145,14 +146,7 @@ QString CueSheetDialog::suggestedName(const QString &ext) const
 bool CueSheetDialog::saveCsv(const QString &path, QString *error) const
 {
     const QString csv = page() == TrackingPage ? m_sheet.trackingCsv() : m_sheet.cueCsv();
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(csv.toUtf8()) < 0)
-    {
-        if (error != nullptr)
-            *error = file.errorString();
-        return false;
-    }
-    return true;
+    return QLCFile::writeWhole(path, csv.toUtf8(), error) == QFile::NoError;
 }
 
 bool CueSheetDialog::saveXlsx(const QString &path, QString *error) const

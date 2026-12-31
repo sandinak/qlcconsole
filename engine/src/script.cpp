@@ -66,7 +66,7 @@ const QStringList knownKeywords(QStringList() << "ch" << "val" << "arg");
 Script::Script(Doc* doc) : Function(doc, Function::ScriptType)
     , m_currentCommand(0)
     , m_waitCount(0)
-    , m_waitFunction(NULL)
+    , m_waitFunction(Function::invalidId())
 {
     setName(tr("New Script"));
 }
@@ -359,7 +359,8 @@ void Script::preRun(MasterTimer *timer)
 {
     // Reset
     m_waitCount = 0;
-    m_waitFunction = NULL;
+    m_waitFunction = Function::invalidId();
+    m_waitOver = false;
     m_currentCommand = 0;
     m_startedFunctions.clear();
     m_stopOnExit = true;
@@ -403,7 +404,7 @@ void Script::write(MasterTimer *timer, QList<Universe *> universes)
         }
 
         // In case a wait command is the last command, don't stop the script prematurely
-        if (m_currentCommand >= m_lines.size() && m_waitCount == 0 && m_waitFunction == NULL)
+        if (m_currentCommand >= m_lines.size() && m_waitCount == 0 && m_waitFunction == Function::invalidId())
             stop(FunctionParent::master());
     }
 
@@ -415,8 +416,10 @@ void Script::write(MasterTimer *timer, QList<Universe *> universes)
 void Script::postRun(MasterTimer *timer, QList<Universe *> universes)
 {
     // Stop all functions started by this script
-    foreach (Function *function, m_startedFunctions)
-        function->stop(FunctionParent::master());
+    const Doc *doc = qobject_cast<Doc *>(parent());
+    for (quint32 id : std::as_const(m_startedFunctions))
+        if (Function *function = doc != NULL ? doc->function(id) : NULL)
+            function->stop(FunctionParent::master());
 
     m_startedFunctions.clear();
 
@@ -433,10 +436,17 @@ bool Script::waiting()
         m_waitCount--;
         return true;
     }
-    else if (m_waitFunction != NULL)
+    else if (m_waitFunction != Function::invalidId())
     {
-        // Still waiting for the function to start/stop.
-        return true;
+        const quint32 id = m_waitFunction;
+        const Doc *doc = qobject_cast<Doc *>(parent());
+        // Still waiting for the function to start/stop, unless it was deleted.
+        if (!m_waitOver && doc != NULL && doc->function(id) != NULL)
+            return true;
+        if (m_waitForStop)
+            m_startedFunctions.removeAll(id);
+        m_waitFunction = Function::invalidId();
+        m_waitOver = false;
     }
     // Not waiting.
     return false;
@@ -611,7 +621,7 @@ QString Script::handleStartFunction(const QList<QStringList>& tokens, MasterTime
 
         if (m_stopOnExit)
         {
-            m_startedFunctions << function;
+            m_startedFunctions << id;
         }
         return QString();
     }
@@ -641,7 +651,7 @@ QString Script::handleStopFunction(const QList <QStringList>& tokens)
     {
         function->stop(FunctionParent::master());
 
-        m_startedFunctions.removeAll(function);
+        m_startedFunctions.removeAll(id);
         return QString();
     }
     else
@@ -739,16 +749,22 @@ QString Script::handleWaitFunction(const QList<QStringList> &tokens, bool start)
     {
         if (!function->isRunning())
         {
-            m_waitFunction = function;
-            connect(m_waitFunction, SIGNAL(running(quint32)), this, SLOT(slotWaitFunctionStarted(quint32)));
+            m_waitOver = false;
+            m_waitForStop = false;
+            m_waitFunction = id;
+            connect(function, SIGNAL(running(quint32)), this, SLOT(slotWaitFunctionStarted(quint32)),
+                    Qt::ConnectionType(Qt::AutoConnection | Qt::SingleShotConnection));
         }
     }
     else
     {
         if (!function->stopped())
         {
-            m_waitFunction = function;
-            connect(m_waitFunction, SIGNAL(stopped(quint32)), this, SLOT(slotWaitFunctionStopped(quint32)));
+            m_waitOver = false;
+            m_waitForStop = true;
+            m_waitFunction = id;
+            connect(function, SIGNAL(stopped(quint32)), this, SLOT(slotWaitFunctionStopped(quint32)),
+                    Qt::ConnectionType(Qt::AutoConnection | Qt::SingleShotConnection));
         }
     }
 
@@ -757,19 +773,14 @@ QString Script::handleWaitFunction(const QList<QStringList> &tokens, bool start)
 
 void Script::slotWaitFunctionStarted(quint32 fid)
 {
-    if (m_waitFunction != NULL && m_waitFunction->id() == fid) {
-        disconnect(m_waitFunction, SIGNAL(running(quint32)), this, SLOT(slotWaitFunctionStarted(quint32)));
-        m_waitFunction = NULL;
-    }
+    if (m_waitFunction == fid && !m_waitForStop)
+        m_waitOver = true;
 }
 
 void Script::slotWaitFunctionStopped(quint32 fid)
 {
-    if (m_waitFunction != NULL && m_waitFunction->id() == fid) {
-        disconnect(m_waitFunction, SIGNAL(stopped(quint32)), this, SLOT(slotWaitFunctionStopped(quint32)));
-        m_startedFunctions.removeAll(m_waitFunction);
-        m_waitFunction = NULL;
-    }
+    if (m_waitFunction == fid && m_waitForStop)
+        m_waitOver = true;
 }
 
 QString Script::handleSetFixture(const QList<QStringList>& tokens, QList<Universe *> universes)
@@ -926,13 +937,11 @@ QString Script::handleJump(const QList<QStringList>& tokens)
         m_currentCommand = lineNumber;
 
         // cleanup m_startedFunctions to avoid infinite growth
-        QList<Function*>::iterator it = m_startedFunctions.begin();
-        while (it != m_startedFunctions.end()) {
-            if ((*it)->stopped())
-                it = m_startedFunctions.erase(it);
-            else
-                ++it;
-        }
+        const Doc *doc = qobject_cast<Doc *>(parent());
+        m_startedFunctions.removeIf([doc](quint32 id) {
+            const Function *function = doc != NULL ? doc->function(id) : NULL;
+            return function == NULL || function->stopped();
+        });
 
         return QString();
     }

@@ -30,6 +30,7 @@
 
 #include "controllerkeepalive.h"
 #include "programmercontroller.h"
+#include "qlcfile.h"
 #include "showtreecontroller.h"
 #include "function.h"
 #include "qlcinputprofile.h"
@@ -2819,14 +2820,8 @@ bool DeskRecord::reviewNeedsAttention() const
 
 bool DeskRecord::exportTo(const QString &path, QString *error) const
 {
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-    {
-        if (error != nullptr)
-            *error = file.errorString();
-        return false;
-    }
-    QXmlStreamWriter w(&file);
+    QByteArray xml;
+    QXmlStreamWriter w(&xml);
     w.setAutoFormatting(true);
     w.writeStartDocument();
     w.writeStartElement(kFileRoot);
@@ -2860,14 +2855,7 @@ bool DeskRecord::exportTo(const QString &path, QString *error) const
     }
     w.writeEndElement();
     w.writeEndDocument();
-    file.close();
-    if (file.error() != QFile::NoError)
-    {
-        if (error != nullptr)
-            *error = file.errorString();
-        return false;
-    }
-    return true;
+    return QLCFile::writeWhole(path, xml, error) == QFile::NoError;
 }
 
 bool DeskRecord::readFile(const QString &path, DeskFile *out, QString *error)

@@ -356,10 +356,18 @@ public:
     /** Create a fresh empty state object in this engine. */
     QJSValue newState();
 
+    /** The error its tick() ends in, frame after frame, so it plays nothing:
+     *  empty while it answers (one bad frame is not said) */
+    QString tickError() const { return m_threw >= 10 ? m_tickError : QString(); }
+
     /** Access the engine (e.g. to build JS arg objects). */
     QJSEngine *engine() const { return const_cast<QJSEngine*>(&m_engine); }
 
 private:
+    /** load(), but for the watch on its time (ScriptWatch) */
+    bool read(const QString &path);
+    /** It never came to an end: said, and not run again till its file changes */
+    void neverEnds(const QString &why);
     bool parseMeta();
 
     /** Wrap a QLC+ RGBScript (rgbMap/rgbMapStepCount API) as an effect: parse its
@@ -371,6 +379,9 @@ private:
     QJSEngine m_engine;
     QJSValue  m_script;   // the object returned by the IIFE
     QJSValue  m_tickFn;   // the tick() function ref
+    QString   m_tickError;          //!< what tick() last threw
+    int       m_threw = 0;          //!< how many times running
+    int       m_errorsSaid = 0;     //!< in the log
     int       m_packedSaid = -1;  //!< what __packedAnswers was last set to (-1: never)
 
     QString     m_filePath;

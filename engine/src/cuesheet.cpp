@@ -27,6 +27,7 @@
 #include <QHash>
 
 #include "showtreecontroller.h"
+#include "qlcfile.h"
 #include "showtreemodel.h"
 #include "xlsxwriter.h"
 #include "qlcpalette.h"
@@ -465,14 +466,7 @@ QByteArray CueSheet::trackingXlsx() const
 
 bool CueSheet::writeFile(const QString &path, const QByteArray &data, QString *error)
 {
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(data) != data.size())
-    {
-        if (error != nullptr)
-            *error = file.errorString();
-        return false;
-    }
-    return true;
+    return QLCFile::writeWhole(path, data, error) == QFile::NoError;
 }
 
 bool CueSheet::writeCueXlsx(const QString &path, QString *error) const

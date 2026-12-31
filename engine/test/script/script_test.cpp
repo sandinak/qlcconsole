@@ -351,6 +351,53 @@ void Script_Test::waitingForAFunction()
     tick(m_doc, 2);
 }
 
+/* A function whose memory, once deleted, is nobody's and says so: what still
+   uses it crashes here, not some other day. */
+class Gone final : public Function
+{
+public:
+    explicit Gone(Doc *doc) : Function(doc, Function::SceneType) {}
+    static void *operator new(std::size_t size) { return ::operator new(size); }
+    static void operator delete(void *memory, std::size_t size) { memset(memory, 0xee, size); }
+};
+
+void Script_Test::aFunctionDeletedMeanwhile()
+{
+    Fixture *fxi = new Fixture(m_doc);
+    fxi->setAddress(0);
+    fxi->setUniverse(0);
+    fxi->setChannels(2);
+    m_doc->addFixture(fxi);
+    const auto gone = [&]() {
+        Function *function = new Gone(m_doc);
+        m_doc->addFunction(function);
+        return function->id();
+    };
+    const quint32 started = gone(), jumped = gone(), waited = gone(), never = gone();
+    Script *scr = new Script(m_doc);
+    m_doc->addFunction(scr);
+    scr->setData(QString("startfunction:%1\nstartfunction:%2\nwait:0.1\njump:on\nlabel:on\nstartfunction:%3\n"
+                         "waitfunctionstop:%3\nsetfixture:%5 ch:0 val:30\nwaitfunctionstart:%4\n"
+                         "setfixture:%5 ch:0 val:40\nwait:1s\n")
+                 .arg(started).arg(jumped).arg(waited).arg(never).arg(fxi->id()));
+    scr->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(m_doc, 2);
+    QVERIFY(m_doc->function(started)->isRunning() && m_doc->function(jumped)->isRunning());
+    QVERIFY(m_doc->deleteFunction(jumped));
+    tick(m_doc, 10);                                // jumps: looks through those it started
+    QVERIFY(m_doc->function(waited)->isRunning());
+    QVERIFY(m_doc->deleteFunction(waited));
+    tick(m_doc, 3);
+    QCOMPARE(level(m_doc, 0), 30);                  // it isn't running any more
+    QVERIFY(m_doc->deleteFunction(never));
+    tick(m_doc, 3);
+    QCOMPARE(level(m_doc, 0), 40);                  // it never will: no reason to wait for ever
+    QVERIFY(m_doc->deleteFunction(started));
+    scr->stop(FunctionParent::master());            // stops those it started
+    tick(m_doc, 3);
+    QVERIFY(!scr->isRunning());
+}
+
 void Script_Test::anUnreadableWaitDoesNotHang()
 {
     /* "random(5)" has no upper bound: getValueFromString says it couldn't

@@ -18,6 +18,8 @@
 */
 
 #include <QtTest>
+#include <QGuiApplication>
+#include <QClipboard>
 #include "../common/fixtureeditor.h"
 #include <QSettings>
 #include <QTemporaryDir>
@@ -54,6 +56,8 @@
 #include "qlcfixturemode.h"
 #include "qlcchannel.h"
 #include "doc.h"
+#include "programmercontroller.h"
+#include "venuecorrections.h"
 #include "startupwindow.h"
 #include "recoverycopy.h"
 #include "qlcfile.h"
@@ -410,6 +414,48 @@ void Autosave_Test::thereIsAShowOnDiskAllThroughASave()
     QCOMPARE(gone.load(), 0);
     QVERIFY(QDir().rmdir(show + ".temp"));
     QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList{ "Always.qlcc" });
+}
+
+void Autosave_Test::aPastedInvisibleCharacterNeverStopsASave()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Pasted.qlcc");
+    Doc *doc = m_app->doc();
+    m_app->clearDocument();
+    auto tidy = qScopeGuard([this]() { m_app->clearDocument(); });
+
+    // As it comes in: a field keeps what was pasted, and shows nothing of it.
+    QLineEdit field;
+    QGuiApplication::clipboard()->setText(QStringLiteral("House") + QChar(0x0b) + QStringLiteral("to half"));
+    field.paste();
+    QCOMPARE(field.text().size(), 13);
+    const QStringList names = { field.text(), QStringLiteral("Feed") + QChar(0x0c) + QStringLiteral("er"),
+                                QStringLiteral("Half") + QChar(0xd83d) + QStringLiteral("smile"),
+                                QStringLiteral("No") + QChar(0xffff) + QStringLiteral("char") };
+    for (int i = 0; i < names.size(); ++i)
+        QVERIFY(addNamedFixture(doc, names.at(i), i * 10) != nullptr);
+
+    QCOMPARE(m_app->saveXML(show), QFile::NoError);
+    QVERIFY(!doc->isModified());
+    doc->setModified();
+    m_app->slotAutosave();
+    QVERIFY(m_app->m_statusDirtyLabel != nullptr);
+    QVERIFY(m_app->m_statusDirtyLabel->text() != QString("⚠ Autosave failed"));
+    const QString copy = m_app->autosaveFilePath();
+    QVERIFY(QFile::exists(copy));
+
+    // Everything is in both, less the characters.
+    const QStringList kept = { "Feeder", "Halfsmile", "Houseto half", "Nochar" };
+    for (const QString &file : { show, copy })
+    {
+        m_app->clearDocument();
+        QCOMPARE(m_app->loadXML(file), QFile::NoError);
+        QVERIFY(m_app->damagedFile().isEmpty());
+        QStringList got = fixtureNames(doc);
+        got.sort();
+        QCOMPARE(got, kept);
+    }
 }
 
 void Autosave_Test::anUntitledShowsRecoveryCopyIsWhereStartUpLooks()
@@ -836,6 +882,76 @@ void Autosave_Test::fileOpenGoesIntoAFolderAndNeverOpensOne()
     });
     QCOMPARE(m_app->pickImportFile("Import", QStringList{ "Workspaces (*.qlcc *.qxw)" }), QString());
     QCOMPARE(importMode, int(QFileDialog::ExistingFile));
+}
+
+void Autosave_Test::aFileThatIsNoShowLeavesTheOpenOne()
+{
+    FolderCase c;
+    keepAShowOpen(m_app, c);
+    auto tidy = qScopeGuard([this]() {
+        m_app->doc()->clearContents();
+        m_app->doc()->resetModified();
+        m_app->setFileName(QString());
+    });
+    const auto file = [&c](const QString &name, const QByteArray &contents) {
+        QFile f(c.dir.filePath(name));
+        if (!f.open(QIODevice::WriteOnly) || f.write(contents) != contents.size())
+            return QString();
+        return f.fileName();
+    };
+    const QByteArray head("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    const QList<QPair<QString, QString>> cases = {
+        { file("Empty.qlcc", QByteArray()),
+          "“Empty.qlcc” is empty: it has 0 bytes. The copy or save that made it never finished." },
+        { file("Picture.qlcc", QByteArray::fromHex("89504e470d0a1a0a0000000d49484452")),
+          "“Picture.qlcc” is not a show: nothing in it can be read as one." },
+        { file("Spot.qlcc", head + "<!DOCTYPE FixtureDefinition>\n<FixtureDefinition/>\n"),
+          "“Spot.qlcc” is a fixture definition, not a show." },
+        { file("Kept.qlcv", head + "<!DOCTYPE QlcVenues>\n<QlcVenues/>\n"),
+          "“Kept.qlcv” keeps a show's venues. Open the show beside it: they come with it." },
+        { file("Page.qlcc", "<html><body>Sign in to download</body></html>"), "“Page.qlcc” is not a show." },
+        { file("Zeros.qlcc", QByteArray(4096, '\0')),
+          "“Zeros.qlcc” is not a show: nothing in it can be read as one." },
+    };
+    QStringList said;
+    for (const auto &one : cases)
+    {
+        QVERIFY(!one.first.isEmpty());
+        said.clear();
+        onModal([&said](QWidget *w) {
+            QMessageBox *box = qobject_cast<QMessageBox *>(w);
+            if (box == nullptr)
+                return false;
+            said << box->text();
+            box->accept();
+            return true;
+        });
+        m_app->slotRecentFileClicked(recentAction(one.first));
+        QCOMPARE(said, QStringList{ one.second });
+        verifyNothingTouched(m_app, c);
+        // By name (-o, a page's upload): the same, with no question.
+        QCOMPARE(m_app->loadXML(one.first), QFile::ReadError);
+        QCOMPARE(m_app->m_loadRefusal, one.second);
+        verifyNothingTouched(m_app, c);
+    }
+
+    // A save that failed says what stays, whatever it failed at.
+    for (QFile::FileError error : { QFile::WriteError, QFile::PermissionsError, QFile::RenameError })
+    {
+        said.clear();
+        onModal([&said](QWidget *w) {
+            QMessageBox *box = qobject_cast<QMessageBox *>(w);
+            if (box == nullptr)
+                return false;
+            said << box->text();
+            box->accept();
+            return true;
+        });
+        QVERIFY(!m_app->handleFileError(error, c.show));
+        QCOMPARE(said.size(), 1);
+        QVERIFY2(said.first().contains("The copy already on disk was kept as it was"), qPrintable(said.first()));
+        QVERIFY2(!said.first().contains("unknown", Qt::CaseInsensitive), qPrintable(said.first()));
+    }
 }
 
 void Autosave_Test::openRecentOnAFolderRefusesItAndOffersOpenThere()
@@ -2445,6 +2561,10 @@ void Autosave_Test::quittingLeavesNothingToResume()
     QVERIFY(QFile::exists(record));
     // Quit: closeEvent() only lets it go in Design.
     m_app->doc()->setMode(Doc::Design);
+    // With a venue applied: it is put away after what listens to it has gone.
+    VenueCorrections *venues = m_app->doc()->programmer()->venueCorrections();
+    QVERIFY(venues->setActiveVenue(venues->addVenue("Hall")));
+    QVERIFY(venues->isActive());
     delete m_app;
     m_app = nullptr;
     QVERIFY(!QFile::exists(record));

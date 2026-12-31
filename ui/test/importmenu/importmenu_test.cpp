@@ -24,6 +24,7 @@
 #include <QTemporaryDir>
 #include <QXmlStreamWriter>
 #include <QFile>
+#include <functional>
 
 #include "importmenu_test.h"
 #include "doc.h"
@@ -314,6 +315,110 @@ void ImportMenu_Test::fixtureListImportAddsFixtures()
         names << fxi->name();
     QVERIFY(names.contains(QStringLiteral("Imported dimmer 1")));
     QVERIFY(names.contains(QStringLiteral("Imported dimmer 2")));
+}
+
+/* The words of the message @p run ends with; empty: it shows none. */
+static QString messageOf(const std::function<void()> &run)
+{
+    QString said;
+    QTimer answer;
+    QObject::connect(&answer, &QTimer::timeout, [&said]() {
+        if (QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        {
+            said = box->text();
+            box->accept();
+        }
+    });
+    answer.start(20);
+    run();
+    return said;
+}
+
+/* Export fixtures' own file: @p lights on universe 5, and a group of them. */
+static QByteArray fixturesList(int lights)
+{
+    Doc scratch(nullptr);
+    QByteArray out;
+    QXmlStreamWriter xml(&out);
+    QLCFile::writeXMLHeader(&xml, KXMLQLCFixturesList);
+    FixtureGroup *group = new FixtureGroup(&scratch);
+    group->setName("Listed");
+    scratch.addFixtureGroup(group, 0);
+    for (int i = 0; i < lights; ++i)
+    {
+        Fixture *f = new Fixture(&scratch);
+        f->setName(QStringLiteral("Listed %1").arg(i));
+        f->setUniverse(4);
+        f->setAddress(i);
+        f->setChannels(1);
+        scratch.addFixture(f);
+        f->saveXML(&xml);
+        group->assignFixture(f->id());
+    }
+    group->saveXML(&xml);
+    xml.writeEndDocument();
+    return out;
+}
+
+void ImportMenu_Test::aFixturesListsGroupsHoldItsLights()
+{
+    Doc *doc = m_app->doc();
+    m_app->clearDocument();
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *f = new Fixture(doc);
+        f->setName(QStringLiteral("Mine %1").arg(i));
+        f->setUniverse(i == 2 ? 4 : 0);
+        f->setAddress(i);           // the last one is where the list's third light goes
+        f->setChannels(1);
+        QVERIFY(doc->addFixture(f));
+    }
+    FixtureGroup *mine = new FixtureGroup(doc);
+    mine->setName("My group");
+    QVERIFY(doc->addFixtureGroup(mine, 0));
+
+    QTemporaryDir dir;
+    const QString path = dir.filePath("rig.qxfl");
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly) && file.write(fixturesList(5)) > 0);
+    file.close();
+    const QString said = messageOf([&]() { m_app->importFixtureListFile(path); });
+    QVERIFY2(said.contains("Listed 2 (5.3)"), qPrintable(said));
+
+    QCOMPARE(doc->fixtures().count(), 7);
+    FixtureGroup *listed = nullptr;
+    for (FixtureGroup *g : doc->fixtureGroups())
+        if (g->name() == "Listed")
+            listed = g;
+    QVERIFY(listed != nullptr);
+    QCOMPARE(doc->fixtureGroup(0), mine);
+    QStringList names;
+    for (quint32 id : listed->fixtureList())
+        names << (doc->fixture(id) != nullptr ? doc->fixture(id)->name() : QStringLiteral("none"));
+    names.sort();
+    QCOMPARE(names, QStringList({ "Listed 0", "Listed 1", "Listed 3", "Listed 4" }));
+    m_app->clearDocument();
+}
+
+void ImportMenu_Test::aCutOffFixturesListImportsNothing()
+{
+    Doc *doc = m_app->doc();
+    m_app->clearDocument();
+    doc->resetModified();
+    QTemporaryDir dir;
+    const QString path = dir.filePath("rig.qxfl");
+    const QByteArray whole = fixturesList(5);
+    for (int cut : { 0, 60, int(whole.indexOf("Listed 3")), int(whole.indexOf("<FixtureGroup")), int(whole.size()) - 20 })
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(whole.left(cut)) == cut);
+        file.close();
+        const QString said = messageOf([&]() { m_app->importFixtureListFile(path); });
+        QVERIFY2(said.contains("rig.qxfl") && said.contains("Nothing was imported"), qPrintable(QString::number(cut) + said));
+        QCOMPARE(doc->fixtures().count(), 0);
+        QCOMPARE(doc->fixtureGroups().count(), 0);
+        QVERIFY(!doc->isModified());
+    }
 }
 
 void ImportMenu_Test::importedCopiesPointAtTheImportedObjects()

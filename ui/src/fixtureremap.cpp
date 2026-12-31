@@ -265,6 +265,15 @@ QString FixtureRemap::createImportDialog()
 void FixtureRemap::slotImportFixtures()
 {
     QString fileName = createImportDialog();
+    if (fileName.isEmpty())
+        return;
+    const QString damage = QLCFile::damage(fileName);
+    if (!damage.isEmpty())
+    {
+        QMessageBox::warning(this, tr("Import Fixtures List"),
+                             damage + QLatin1Char(' ') + tr("Nothing was imported."));
+        return;
+    }
 
     QMessageBox msgBox(this);
     msgBox.setText(tr("Do you want to automatically connect fixtures with the same name?"));

@@ -22,6 +22,7 @@
 #define FIXTUREGROUP_H
 
 #include <QObject>
+#include <QHash>
 #include <QList>
 #include <QSize>
 #include <QMap>
@@ -220,6 +221,13 @@ public:
     void restoreState(const QSize& sz,
                       const QMap<QLCPoint, GroupHead>& heads,
                       const QMap<QLCPoint, quint32>& subGroups);
+
+    /** Another show's group, on its way into this one: the fixtures and
+     *  groups it names go from the ids they had there to those they have
+     *  here, all at once (one at a time, a light whose new id was another's
+     *  old one was left out, and its place kept the old id: another light of
+     *  this show). What has no new id is taken out. */
+    void renumber(const QHash<quint32, quint32>& fixtures, const QHash<quint32, quint32>& groups);
 
     /** Emit a single changed() notification. Use after a batch of mutations
      *  performed with signals blocked, to refresh listeners just once. */

@@ -59,6 +59,13 @@ private slots:
      *  fixtures to the show. */
     void fixtureListImportAddsFixtures();
 
+    /** Its groups hold its own lights, not this show's of the same numbers;
+     *  what can't come in is named */
+    void aFixturesListsGroupsHoldItsLights();
+
+    /** Cut off anywhere: nothing of it is taken, and the message says so */
+    void aCutOffFixturesListImportsNothing();
+
     /** UX-69: File ▸ Import of a workspace whose ids are taken here: the
      *  imported scene plays the imported group, looks and exclusions, the
      *  Sequence its imported scene, the effect the imported palette, the

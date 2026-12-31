@@ -133,6 +133,9 @@ private slots:
      *  comes on because fewer have to clear it now. */
     void rehearsalHasAListOfItsOwn();
     void theRehearsalListIsSavedOnlyWhenItDiffers();
+    /** A show cut short before who spots its hazards: nobody does, and none
+     *  fires until that is set again. A cut after it changes nothing. */
+    void aCutShowsHazardsNeverFireOnTheBoardAlone();
     /** Show Review on Dry or Live and the lists per mode. */
     void showReviewSaysWhatIsOddAboutAMode();
     void armedOnlyOnceEverySpotterHasArmed();
