@@ -64,6 +64,9 @@ private slots:
     void oneOpenPerPathHoweverOftenItRescans();
     void oneScanAtATime();
     void thePluginGoesWithAnOpenStuck();
+    /** A USB DMX interface that could not be opened (no permission, in use)
+     *  takes a patch and frames without a word: it crashed the app. */
+    void anInterfaceThatDoesNotOpenIsLeftAlone();
 
 public slots:
     /** inputReadAtOnce(), on the pad's own thread */
