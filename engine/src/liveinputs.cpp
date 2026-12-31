@@ -103,7 +103,7 @@ QString LiveInputs::problem(const Input &input, int except) const
     if (input.name.trimmed().isEmpty())
         return tr("It needs a name.");
     if (input.name != OscValues::plainLabel(input.name))
-        return tr("A name is one line of at most %1 letters.").arg(kLongestName);
+        return tr("A name is one line of at most %1 letters.").arg(longestName());
     const int named = indexOf(input.name);
     if (named >= 0 && named != except)
         return tr("There is a live input called %1 already.").arg(m_rows.at(named).input.name);
@@ -115,8 +115,8 @@ QString LiveInputs::problem(const Input &input, int except) const
     if (!std::isfinite(input.low) || !std::isfinite(input.high)
         || std::fabs(input.high - input.low) < 1e-9)
         return tr("The numbers for nothing and for full must differ.");
-    if (except < 0 && m_rows.size() >= kMostInputs)
-        return tr("A show has at most %1 live inputs.").arg(kMostInputs);
+    if (except < 0 && m_rows.size() >= mostInputs())
+        return tr("A show has at most %1 live inputs.").arg(mostInputs());
     return QString();
 }
 
@@ -130,7 +130,7 @@ QString LiveInputs::freeName(const QString &wanted) const
     for (int n = 2;; ++n)
     {
         const QString tail = QStringLiteral(" %1").arg(n);
-        const QString name = OscValues::plainLabel(base.left(kLongestName - tail.size())) + tail;
+        const QString name = OscValues::plainLabel(base.left(longestName() - tail.size())) + tail;
         if (indexOf(name) < 0)
             return name;
     }
@@ -266,7 +266,7 @@ void LiveInputs::hear(const QString &address, double value, const QString &label
     auto stray = m_strays.find(address);
     if (stray == m_strays.end())
     {
-        if (m_strays.size() >= kMostStrays)
+        if (m_strays.size() >= mostStrays())
         {
             // Room for it: the one quiet for longest goes.
             auto oldest = m_strays.begin();
@@ -285,15 +285,15 @@ void LiveInputs::hear(const QString &address, double value, const QString &label
 
 bool LiveInputs::isHeard(const Row &row, qint64 now)
 {
-    return row.tried || (row.at >= 0 && now - row.at < kQuietMs);
+    return row.tried || (row.at >= 0 && now - row.at < quietMs());
 }
 
 double LiveInputs::levelOf(const Row &row, qint64 now)
 {
-    if (row.at < 0 || (row.input.quiet == Falls && now - row.at >= kQuietMs))
-        return row.tried ? kTryLevel : 0.0;
+    if (row.at < 0 || (row.input.quiet == Falls && now - row.at >= quietMs()))
+        return row.tried ? tryLevel() : 0.0;
     const double share = (row.raw - row.input.low) / (row.input.high - row.input.low);
-    return qMax(row.tried ? kTryLevel : 0.0, qBound(0.0, share, 1.0));
+    return qMax(row.tried ? tryLevel() : 0.0, qBound(0.0, share, 1.0));
 }
 
 double LiveInputs::level(const QString &name) const
@@ -336,7 +336,7 @@ QList<LiveInputs::Stray> LiveInputs::strays() const
     const qint64 now = ShowClock::nowMs();
     QList<Stray> out;
     for (auto it = m_strays.constBegin(); it != m_strays.constEnd(); ++it)
-        if (now - it->at < kStrayMs)
+        if (now - it->at < strayMs())
             out << Stray{ it.key(), it->label, it->from, it->raw, now - it->at };
     std::sort(out.begin(), out.end(), [](const Stray &a, const Stray &b) {
         const int c = naturalCompare(a.address, b.address);

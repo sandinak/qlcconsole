@@ -336,7 +336,7 @@ void LiveInputsUi_Test::aFloodAndGarbage()
     // The one that matters is heard in the middle of it.
     QTRY_VERIFY_WITH_TIMEOUT((out.writeDatagram(OscSay::message("/a", 1.0f), here, quint16(port)),
                               in->heard("Mark")), kSoon);
-    QVERIFY(in->strays().size() <= LiveInputs::kMostStrays);
+    QVERIFY(in->strays().size() <= LiveInputs::mostStrays());
     QVERIFY(in->strays().size() > 0);
     QVERIFY(listener.refused().contains("isn't an OSC message"));
 }
@@ -650,7 +650,7 @@ void LiveInputsUi_Test::tryIsHeldAndOnlyInDesign()
     hold->setDown(true);
     emit hold->pressed();
     QVERIFY(in->heard("Mark"));
-    QCOMPARE(in->level("Mark"), LiveInputs::kTryLevel);
+    QCOMPARE(in->level("Mark"), LiveInputs::tryLevel());
     hold->setDown(false);
     emit hold->released();
     QVERIFY(!in->heard("Mark"));
@@ -675,7 +675,7 @@ void LiveInputsUi_Test::tryIsHeldAndOnlyInDesign()
 void LiveInputsUi_Test::aFullList()
 {
     LiveInputs *in = m_doc->liveInputs();
-    for (int i = 0; i < LiveInputs::kMostInputs - 1; ++i)
+    for (int i = 0; i < LiveInputs::mostInputs() - 1; ++i)
         QVERIFY(in->add(row(QString("Row %1").arg(i), QString("/r/%1").arg(i))) >= 0);
     in->hear("/s/1", 0.5, "One", "10.0.0.5");
     in->hear("/s/2", 0.5, "Two", "10.0.0.5");
@@ -684,8 +684,8 @@ void LiveInputsUi_Test::aFullList()
     QString said;
     inTheWindow([&said](QDialog *d) { said = static_cast<QMessageBox *>(d)->text(); });
     page.findChild<QPushButton *>("liveInputsAddAll")->click();
-    QCOMPARE(in->count(), LiveInputs::kMostInputs);
-    QVERIFY2(said.contains(QString::number(LiveInputs::kMostInputs)), qPrintable(said));
+    QCOMPARE(in->count(), LiveInputs::mostInputs());
+    QVERIFY2(said.contains(QString::number(LiveInputs::mostInputs())), qPrintable(said));
     QVERIFY(!page.findChild<QPushButton *>("liveInputsNew")->isEnabled());
 }
 

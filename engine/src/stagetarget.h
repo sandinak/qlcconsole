@@ -209,10 +209,10 @@ public:
 
     /** The mics this one is heard on, by live input name (LiveInputs): the
      *  Voices effect lights them while one of them is up. A person can have
-     *  two; a hand-held can be two people's. At most kMostMics. Main thread. */
+     *  two; a hand-held can be two people's. At most mostMics(). Main thread. */
     QStringList mics() const { return m_mics; }
     void setMics(const QStringList &names);
-    static constexpr int kMostMics = 8;
+    static constexpr int mostMics() { return 8; }
 
     /** Where on a person light is aimed, as a share of their height: the
      *  chest. */

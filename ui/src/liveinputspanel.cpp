@@ -192,7 +192,7 @@ public:
 
         m_name = new QLineEdit(input.name, this);
         m_name->setObjectName(QStringLiteral("liveInputName"));
-        m_name->setMaxLength(LiveInputs::kLongestName);
+        m_name->setMaxLength(LiveInputs::longestName());
         m_name->setToolTip(LiveInputsPanel::tr("What it is called everywhere in the show. Whoever uses it follows "
                                                "a new name."));
         form->addRow(LiveInputsPanel::tr("Name:"), m_name);
@@ -241,7 +241,7 @@ public:
         m_quiet->addItem(LiveInputsPanel::tr("Stays Where It Was"), int(LiveInputs::Holds));
         m_quiet->setCurrentIndex(m_quiet->findData(int(input.quiet)));
         m_quiet->setToolTip(LiveInputsPanel::tr("Its value once nothing has been heard for %1 seconds.")
-                                .arg(LiveInputs::kQuietMs / 1000));
+                                .arg(LiveInputs::quietMs() / 1000));
         form->addRow(LiveInputsPanel::tr("When it goes quiet:"), m_quiet);
 
         m_why = new QLabel(this);
@@ -738,7 +738,7 @@ void LiveInputsPanel::slotSelectionChanged()
     const int at = current();
     const bool design = m_doc->mode() == Doc::Design;
     const QString pick = at < 0 ? tr("Pick a row first.") : QString();
-    m_new->setEnabled(m_doc->liveInputs()->count() < LiveInputs::kMostInputs);
+    m_new->setEnabled(m_doc->liveInputs()->count() < LiveInputs::mostInputs());
     m_edit->setEnabled(at >= 0);
     m_edit->setToolTip(at < 0 ? pick : tr("Its name, its address and what its numbers mean."));
     m_whose->setEnabled(at >= 0);
@@ -748,7 +748,7 @@ void LiveInputsPanel::slotSelectionChanged()
     m_try->setEnabled(at >= 0 && design);
     m_try->setToolTip(at < 0 ? pick
                       : design ? tr("While you hold it, everything that uses this input is as if it were at %1%: "
-                                    "see it with no mixer in the room.").arg(qRound(LiveInputs::kTryLevel * 100))
+                                    "see it with no mixer in the room.").arg(qRound(LiveInputs::tryLevel() * 100))
                                : tr("Only in Design."));
     m_add->setEnabled(!m_strays->selectedItems().isEmpty());
     m_add->setToolTip(m_add->isEnabled() ? tr("A row for each one picked. A person on the plot with the same name "
@@ -946,7 +946,7 @@ void LiveInputsPanel::updateStrays()
         const LiveInputs::Stray &s = strays.at(i);
         put(it, StrayName, Qt::DisplayRole, s.label.isEmpty() ? tr("(no name)") : s.label);
         put(it, StrayFrom, Qt::DisplayRole, s.from);
-        put(it, StrayLevel, RoleHeard, s.agoMs < LiveInputs::kQuietMs);
+        put(it, StrayLevel, RoleHeard, s.agoMs < LiveInputs::quietMs());
         put(it, StrayLevel, RoleLevel, qRound(qBound(0.0, s.value, 1.0) * 1000.0));
         put(it, StrayLevel, Qt::ToolTipRole, tr("It sent %1").arg(QString::number(s.value, 'g', 4)));
     }
@@ -994,7 +994,7 @@ void LiveInputsPanel::addStrays(const QStringList &addresses)
     if (left > 0)
         QMessageBox::information(this, tr("Live Inputs"),
                                  tr("%n left out: a show has at most %1 live inputs.", "", left)
-                                     .arg(LiveInputs::kMostInputs));
+                                     .arg(LiveInputs::mostInputs()));
 }
 
 void LiveInputsPanel::slotAdd()

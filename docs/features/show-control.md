@@ -1121,9 +1121,9 @@ They are in **Connections ▸ Devices ▸ Show control & sync ▸ Live inputs**:
    computer's own setting. If the mixer's app runs on another computer, pick
    the network it is on under **From**; anything from another network is not
    read. The line under it says where the other app sends to.
-2. In the mixer's app, turn on sending. In StudioLive MIDI Controller that is
-   **Preferences ▸ Send input levels to a lighting app (OSC)**, with the
-   address and port from step 1.
+2. In the mixer's app, turn on sending. In StudioLive MIDI Controller, open its
+   Preferences window and tick **Send input levels to a lighting app (OSC)**,
+   with the address and port from step 1.
 3. What arrives shows up at the bottom, under **Heard now, not in the list**.
    Pick rows and **Add**, or **Add All** (2). The names come from the mixer.
 4. **Whose Mic** (3) says whose it is. A [person on the

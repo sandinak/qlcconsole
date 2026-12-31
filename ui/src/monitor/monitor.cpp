@@ -9445,7 +9445,7 @@ void Monitor::slotEditTarget(quint32 tid)
     connect(micsMenu, &QMenu::aboutToShow, &dlg, [&, micsMenu, micsBtn]() {
         micsMenu->clear();
         LiveInputsPanel::fillMicsMenu(micsMenu, m_doc, chosenMics, [&, micsBtn](const QStringList &mics) {
-            chosenMics = mics.mid(0, StageTarget::kMostMics);
+            chosenMics = mics.mid(0, StageTarget::mostMics());
             micsBtn->setText(LiveInputsPanel::micsText(chosenMics));
         });
     });

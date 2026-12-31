@@ -315,10 +315,10 @@ void LiveInputs_Test::quietIsNotZero()
     QVERIFY(live->add(held) >= 0);
     live->hear("/falls", 0.7, QString(), "a");
     live->hear("/held", 0.7, QString(), "a");
-    ShowClock::setTestMs(100000 + LiveInputs::kQuietMs - 1);
+    ShowClock::setTestMs(100000 + LiveInputs::quietMs() - 1);
     QVERIFY(live->heard("Falls") && live->heard("Held"));
     QCOMPARE(live->level("Falls"), 0.7);
-    ShowClock::setTestMs(100000 + LiveInputs::kQuietMs);
+    ShowClock::setTestMs(100000 + LiveInputs::quietMs());
     // Both say they are not heard; what is left is each one's own choice.
     QVERIFY(!live->heard("Falls") && !live->heard("Held") && !live->anyHeard());
     QCOMPARE(live->level("Falls"), 0.0);
@@ -345,7 +345,7 @@ void LiveInputs_Test::whatNoRowWantsIsOffered()
     QVERIFY(live->heard("Glinda"));
     QCOMPARE(live->level("Glinda"), 0.1);
     // One that has stopped is let go.
-    ShowClock::setTestMs(100000 + LiveInputs::kStrayMs);
+    ShowClock::setTestMs(100000 + LiveInputs::strayMs());
     QVERIFY(live->strays().isEmpty());
     // An address that can't be one isn't kept.
     live->hear("no slash", 1.0, QString(), "a");
@@ -365,12 +365,12 @@ void LiveInputs_Test::whatIsKeptHasAnEnd()
             live->hear("/studiolive/line/1", 0.5, "Elphaba", "a");
     }
     const QList<LiveInputs::Stray> strays = live->strays();
-    QCOMPARE(strays.size(), LiveInputs::kMostStrays);
+    QCOMPARE(strays.size(), LiveInputs::mostStrays());
     // The one that goes on is not pushed out by those that don't.
     QVERIFY(std::any_of(strays.begin(), strays.end(),
                         [](const LiveInputs::Stray &s) { return s.label == "Elphaba"; }));
     // Rows too.
-    for (int i = 0; i < LiveInputs::kMostInputs; ++i)
+    for (int i = 0; i < LiveInputs::mostInputs(); ++i)
         QVERIFY(live->add(row("R" + QString::number(i), "/r/" + QString::number(i))) >= 0);
     QCOMPARE(live->add(row("One more", "/more")), -1);
     QVERIFY(!live->problem(row("One more", "/more")).isEmpty());
@@ -436,7 +436,7 @@ void LiveInputs_Test::tryingOneIsForDesign()
     live->add(row("Elphaba", "/1"));
     QVERIFY(live->setTried("Elphaba", true));
     QVERIFY(live->heard("Elphaba"));
-    QCOMPARE(live->level("Elphaba"), LiveInputs::kTryLevel);
+    QCOMPARE(live->level("Elphaba"), LiveInputs::tryLevel());
     QVERIFY(live->state(0).tried);
     // Louder for real wins.
     live->hear("/1", 0.95, QString(), "a");
@@ -516,7 +516,7 @@ void LiveInputs_Test::aDamagedFileIsHeldToTheRules()
     m_doc->clearErrorLog();
     QVERIFY(load(m_doc, xml));
     const QStringList names = m_doc->liveInputs()->names();
-    QCOMPARE(names.size(), LiveInputs::kMostInputs);
+    QCOMPARE(names.size(), LiveInputs::mostInputs());
     QCOMPARE(names.mid(0, 3), QStringList({ "Good", "Nan", "N0" }));
     QCOMPARE(m_doc->liveInputs()->inputs().at(1).high, 1.0);
     QVERIFY(!m_doc->errorLog().isEmpty());
@@ -528,8 +528,8 @@ void LiveInputs_Test::aDamagedFileIsHeldToTheRules()
     StageTarget target(0);
     QXmlStreamReader r(t);
     QVERIFY(r.readNextStartElement() && target.loadXML(r));
-    QCOMPARE(target.mics().size(), StageTarget::kMostMics);
-    QVERIFY(target.mics().first().size() <= LiveInputs::kLongestName);
+    QCOMPARE(target.mics().size(), StageTarget::mostMics());
+    QVERIFY(target.mics().first().size() <= LiveInputs::longestName());
 }
 
 void LiveInputs_Test::onlyLightsMayFollow()

@@ -47,7 +47,7 @@ class Doc;
  * stage target never knows who sends it.
  *
  * The rows are saved with the show; what is heard never is. Everything kept
- * from the network has an end (kMostInputs, kMostStrays). It fires nothing,
+ * from the network has an end (mostInputs(), mostStrays()). It fires nothing,
  * and never reaches a hazard: mayDrive().
  *
  * Main thread.
@@ -84,13 +84,13 @@ public:
     };
 
     /** The most rows a show has. */
-    static constexpr int kMostInputs = 128;
+    static constexpr int mostInputs() { return 128; }
     /** The longest name. */
-    static constexpr int kLongestName = 64;
+    static constexpr int longestName() { return 64; }
     /** Not heard for this long: quiet. Senders repeat themselves. */
-    static constexpr int kQuietMs = 2000;
+    static constexpr int quietMs() { return 2000; }
     /** What Try gives a row. */
-    static constexpr double kTryLevel = 0.8;
+    static constexpr double tryLevel() { return 0.8; }
 
     /*********************************************************************
      * The rows
@@ -163,12 +163,12 @@ public:
         qint64 agoMs = 0;
     };
     /** The most kept, and for how long after the last word of one. */
-    static constexpr int kMostStrays = 128;
-    static constexpr int kStrayMs = 30000;
+    static constexpr int mostStrays() { return 128; }
+    static constexpr int strayMs() { return 30000; }
     /** The strays now, by address (numbers in order: 2 before 10). */
     QList<Stray> strays() const;
 
-    /** Row @p name as if it were heard at kTryLevel, until @p on is false.
+    /** Row @p name as if it were heard at tryLevel(), until @p on is false.
      *  Refused in Operate; let go of when the show goes there. */
     bool setTried(const QString &name, bool on);
 

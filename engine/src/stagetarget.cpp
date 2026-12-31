@@ -123,8 +123,8 @@ bool StageTarget::loadXML(QXmlStreamReader &root)
         else if (root.name() == KXMLStageTargetMic)
         {
             // An older build skips it.
-            if (mics.size() < kMostMics)
-                mics << root.attributes().value(KXMLStageTargetName).toString().left(LiveInputs::kLongestName);
+            if (mics.size() < mostMics())
+                mics << root.attributes().value(KXMLStageTargetName).toString().left(LiveInputs::longestName());
         }
         else if (root.name() == KXMLStageTargetBlocked)
         {
@@ -194,7 +194,7 @@ void StageTarget::setMics(const QStringList &names)
     m_mics.clear();
     for (const QString &name : names)
         if (!name.trimmed().isEmpty() && !m_mics.contains(name, Qt::CaseInsensitive)
-            && m_mics.size() < kMostMics)
+            && m_mics.size() < mostMics())
             m_mics << name;
 }
 

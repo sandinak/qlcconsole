@@ -800,7 +800,7 @@ void VoiceLights_Test::withoutAMixerTheLayerPlaysAsItIs()
     // The network goes, in the middle of the song. What sings now nobody knows.
     mixer.on = false;
     int least = 255;
-    show.run(LiveInputs::kQuietMs + 1500, [&]() { least = qMin(least, output(m_doc, left, 0)); });
+    show.run(LiveInputs::quietMs() + 1500, [&]() { least = qMin(least, output(m_doc, left, 0)); });
     QVERIFY(asItIs());
     QCOMPARE(least, 200);                       // she was not dark for a frame
 }
@@ -1092,7 +1092,7 @@ void VoiceLights_Test::aScriptAsksForLiveInputs()
     QCOMPARE(output(m_doc, p, 0), 255);
     // Not heard is not silent.
     mixer.on = false;
-    show.run(LiveInputs::kQuietMs + 100);
+    show.run(LiveInputs::quietMs() + 100);
     QCOMPARE(output(m_doc, p, 0), 64);
     stop(asks);
     show.run(100);
