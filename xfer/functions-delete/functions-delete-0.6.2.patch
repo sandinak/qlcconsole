@@ -1,0 +1,479 @@
+From e94b1f7401447871dee5152c383dab4ddb7221e9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 02:53:58 +0000
+Subject: [PATCH] Functions tab: Delete takes what it names, and a palette
+ folder never crashes
+
+Delete on a folder of palettes walked the tree's rows while each palette
+that went rebuilt the tree: a use after free, with the show unsaved. The
+palettes now go last, by id, for the folder and the folders in it.
+
+A palette deleted there was called a function, and the cues that use it
+were left with a look that was gone. It now asks as Build and the Library
+do, goes through PaletteOps, and Undo in the Show Tree brings it back.
+
+A folder picked with other rows deleted the first folder only, though all
+were named in the question.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hvxiDtJZeWtnoFLbvV
+---
+ CHANGELOG.md                             |   2 +
+ docs/dev/TEST_MAP.md                     |   1 +
+ docs/features/whats-new.md               |   2 +
+ ui/src/functionmanager.cpp               | 134 ++++++++++++++---------
+ ui/src/functionstreewidget.cpp           |  45 +++++---
+ ui/src/functionstreewidget.h             |   5 +
+ ui/test/editorguard/editorguard_test.cpp |  90 +++++++++++++++
+ ui/test/editorguard/editorguard_test.h   |   1 +
+ 8 files changed, 215 insertions(+), 65 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 7fdcdada..fb9c4ba2 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -39,6 +39,8 @@ Shows open as they did in 0.6.1, with nothing to convert.
+ 
+ ### Fixed
+ 
++- **Delete on a folder of palettes no longer crashes** (keyboard fuzz test, 2026-12-31; in 0.6.1 too): in the **Functions** tab, **Delete** on a folder in its **Palettes** list, answered **Yes**, could end the app with the show unsaved. Every palette in the folder, and in the folders in it, now goes. `EditorGuard_Test::deleteTakesWhatItNames`.
++- **Delete in the Functions tab says what it takes, and takes it all** (keyboard fuzz test, 2026-12-31; in 0.6.1 too): a palette was called a function, the cues that use it weren't named, and they were left with a look that was gone. It now asks as **Build** and the Library do, naming each cue, takes the palette out of them, and **Undo** in the Show Tree brings it back. With a folder and other rows selected, only the first folder went, though all were named. **No** is the answer **Return** gives. `EditorGuard_Test::deleteTakesWhatItNames`.
+ - **A letter typed in Run never moves the cue picked** (safety, the owner, 2026-12-30; in 0.6.1 too): the list went to the next cue that starts with that letter, in Design and in Operate, so **Enter** or **Load** then put a cue nobody picked on standby. A letter typed on the box that names the cue list changed the list **GO** plays. Letters do nothing in either now, in the Run tab and on a Virtual Console Cue Runner. Click a cue, use the arrows or type its number. Keys given to hits and hazards work as before. `CueRunner_Test::aLetterNeverMovesThePick`, `::aLetterNeverPicksAnotherList`.
+ - **Only a pick in its open list changes the cue list Run plays** (safety, 2026-12-30; in 0.6.1 too): the box that names the list kept the keyboard after a pick, so **↓** pressed to move down the cues put **GO** on another cue list at once, in Operate too. **↑**, **Home**, **End** and the Page keys did the same, and so did the mouse wheel over the box on Windows and Linux. Those keys now go to the cue list, and the wheel does nothing there. Click the box, or press **⌥↓** on it, to pick another list. `CueRunner_Test::noKeyOnTheClosedBoxPicksAnotherList`, `::theWheelNeverPicksAnotherList`.
+ - **A letter typed on a Virtual Console Cue List never moves the cue picked** (safety, as in Run, 2026-12-30; in 0.6.1 too): in Operate it went to the next cue that starts with that letter, and **Play** then started there. Click a cue or use the arrows. `VCCueList_Test::aLetterNeverMovesTheCuePicked`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index c2707362..78fbeef4 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3039,3 +3039,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M3962 | A held Virtual Console Flash is always let go | Its key held, then Shift let go first, Ctrl held with it, another field, another page, Design, its frame disabled; a board's pad into Design and with its frame disabled; a playback fader's flash the same ways, pressed twice and with a pad's pressure: off, back where it was, and the next press works | **VCButton_Test::aHeldFlashKeyIsAlwaysLetGo**, **::aHeldFlashPadIsAlwaysLetGo** (ui/test/vcbutton), **VCSlider_Test::aHeldFlashGoesBackWhereItWas** (ui/test/vcslider) | none | covered | high | Keyboard fuzz test, 2026-12-30 |
+ | M3963 | Virtual Console keys with a list in front | A cue list on the console has the keyboard in Operate: a letter and an arrow given to buttons fire them and leave its row alone; an arrow nobody has moves the row; a text field keeps its letter; in Design neither fires | **VCButton_Test::theConsolesKeysWorkFromAListInIt** (ui/test/vcbutton) | none | covered | high | Keyboard fuzz test, 2026-12-30 |
+ | M3964 | A key held down switches once | Space on the Timeline and Ctrl+F12, each held till it repeats five times: one Play, one change to Operate | **AppViews_Test::aHeldKeySwitchesOnce** (ui/test/appviews) | none | covered | high | Keyboard fuzz test, 2026-12-30 |
++| Mnew | Delete in the Functions list takes what it names | Functions tab, answered Yes: a folder of palettes with a folder in it (no crash, the cue that uses one is named, its look goes too, and the shared Undo brings all of it back); a folder of scenes with a folder in it and a scene beside it; the last scene, its folder and its heading together | **EditorGuard_Test::deleteTakesWhatItNames** (ui/test/editorguard) | none | covered | high | Keyboard fuzz test, 2026-12-31 |
+diff --git a/docs/features/whats-new.md b/docs/features/whats-new.md
+index f979daef..7ed31311 100644
+--- a/docs/features/whats-new.md
++++ b/docs/features/whats-new.md
+@@ -33,6 +33,8 @@ A fix release: update before your next show.
+ - **Lighting Studio:** a click no longer moves a light, Undo puts a dragged
+   light back in every view, and zoomed in, a crowded piece shows its lights.
+   See [Lighting Studio](lighting-studio.md).
++- **Delete in the Functions tab** no longer crashes on a folder of palettes. It
++  names the cues that use a palette, and Undo in the Show Tree brings it back.
+ 
+ ## 0.6.1 (December 2026)
+ 
+diff --git a/ui/src/functionmanager.cpp b/ui/src/functionmanager.cpp
+index 87d613e1..258061d2 100644
+--- a/ui/src/functionmanager.cpp
++++ b/ui/src/functionmanager.cpp
+@@ -51,6 +51,8 @@
+ #include "audioplugincache.h"
+ #include "sortmemory.h"
+ #include "functionmanager.h"
++#include "paletteops.h"
++#include "usedby.h"
+ #include "contextmenus.h"
+ #include "rgbmatrixeditor.h"
+ #include "functionwizard.h"
+@@ -912,9 +914,7 @@ void FunctionManager::slotClone()
+ 
+ void FunctionManager::slotDelete()
+ {
+-    bool isFolder = false;
+-    QListIterator <QTreeWidgetItem*> it(m_tree->selectedItems());
+-    if (it.hasNext() == false)
++    if (m_tree->selectedItems().isEmpty())
+         return;
+ 
+     // What the Show Tree made is deleted there (D13): with its cue list.
+@@ -934,50 +934,63 @@ void FunctionManager::slotDelete()
+             return;
+     }
+ 
+-    QString msg;
+-    QTreeWidgetItem *firstItem = m_tree->selectedItems().first();
+-
+-    if (firstItem->childCount() > 0 || firstItem->text(COL_PATH).isEmpty() == false)
+-        isFolder = true;
+-
+-    if (isFolder == true)
+-        msg = tr("Do you want to DELETE folder:") + QString("\n");
+-    else
+-        msg = tr("Do you want to DELETE functions:") + QString("\n");
+-
+-    // Append functions' names to the message
+-    while (it.hasNext() == true)
++    // What is asked is what goes: the functions picked by themselves, the
++    // folders picked with everything in them, and the palettes of both.
++    QStringList names, folders;
++    QList<quint32> palettes;
++    const QList<QTreeWidgetItem*> selected = m_tree->selectedItems();
++    for (QTreeWidgetItem *item : selected)
+     {
+-        QTreeWidgetItem *item = it.next();
+-        msg.append(item->text(COL_NAME));
+-        if (it.hasNext())
+-            msg.append(", ");
+-
+-        if (item->childCount() > 0)
++        if (m_tree->indexOfTopLevelItem(item) >= 0)
++            continue;       // a type's heading is no folder
++        if (m_tree->itemFunctionId(item) != Function::invalidId())
+         {
+-            msg.append("\n" + tr("(This will also DELETE: "));
+-            for (int i = 0; i < item->childCount(); i++)
+-            {
+-                QTreeWidgetItem *child = item->child(i);
+-                if (i > 0) msg.append(", ");
+-                msg.append(child->text(COL_NAME));
+-            }
+-            msg.append(")");
++            names << item->text(COL_NAME);
++            continue;
++        }
++        const quint32 pid = m_tree->itemPaletteId(item);
++        const QList<quint32> in = pid != QLCPalette::invalidId() ? QList<quint32>{ pid } : m_tree->palettesInFolder(item);
++        for (quint32 id : in)
++            if (!palettes.contains(id))
++                palettes << id;
++        if (!in.isEmpty())
++            continue;
++        QString folder = item->text(COL_NAME);
++        QStringList inside;
++        QList<QTreeWidgetItem*> rows{ item };
++        while (!rows.isEmpty())
++        {
++            QTreeWidgetItem *row = rows.takeFirst();
++            if (m_tree->itemFunctionId(row) != Function::invalidId())
++                inside << row->text(COL_NAME);
++            for (int i = 0; i < row->childCount(); ++i)
++                rows << row->child(i);
+         }
++        if (!inside.isEmpty())
++            folder += QStringLiteral("\n") + tr("(This will also DELETE: ") + inside.join(QStringLiteral(", ")) + QLatin1Char(')');
++        folders << folder;
+     }
++    QStringList ask;
++    if (!names.isEmpty())
++        ask << tr("Do you want to DELETE functions:") + QLatin1Char('\n') + names.join(QStringLiteral(", "));
++    if (!folders.isEmpty())
++        ask << tr("Do you want to DELETE folder:") + QLatin1Char('\n') + folders.join(QLatin1Char('\n'));
++    // This tab has no undo of its own.
++    if (!ask.isEmpty())
++        ask << tr("This can't be undone.");
++    // As Build and the Library ask: every cue, look and scene that uses it.
++    if (!palettes.isEmpty())
++        ask << UsedBy::deletePalettesQuestion(m_doc, palettes) + QLatin1Char(' ')
++               + tr("(Undo is in Build and the Show Tree, not on this tab.)");
++    if (ask.isEmpty())
++        return;
+ 
+     // Ask for user's confirmation
+-    if (QMessageBox::question(this, tr("Delete Functions"), msg,
+-                              QMessageBox::Yes, QMessageBox::No)
++    if (QMessageBox::question(this, tr("Delete Functions"), ask.join(QStringLiteral("\n\n")),
++                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+             == QMessageBox::Yes)
+     {
+-        if (isFolder)
+-        {
+-            m_tree->deleteFolder(m_tree->selectedItems().first());
+-            m_doc->setModified();
+-        }
+-        else
+-            deleteSelectedFunctions();
++        deleteSelectedFunctions();
+         updateActionStatus();
+         deleteCurrentEditor();
+     }
+@@ -1125,23 +1138,37 @@ void FunctionManager::deleteSelectedFunctions()
+     // Doc::deletePalette() emits paletteRemoved, which rebuilds the whole tree
+     // and destroys every QTreeWidgetItem in it — including the ones this
+     // selection snapshot still points at. So palettes are collected by ID here
+-    // and deleted in a second pass, after the last item pointer has been used.
++    // and deleted last, after the last item pointer has been used.
+     // (Deleting a Function does NOT rebuild the tree, so those still own their
+     // items and delete them by hand, as upstream does.)
+     QList<quint32> paletteIds;
++    QList<QTreeWidgetItem*> functionRows, folderRows;
+ 
+-    QListIterator <QTreeWidgetItem*> it(m_tree->selectedItems());
+-    while (it.hasNext() == true)
++    // Sorted out before anything goes: a row's parent may be picked too. A
++    // type's heading is no folder: it goes when its last function does.
++    const QList<QTreeWidgetItem*> selected = m_tree->selectedItems();
++    for (QTreeWidgetItem *item : selected)
+     {
+-        QTreeWidgetItem* item(it.next());
+-
++        if (m_tree->indexOfTopLevelItem(item) >= 0)
++            continue;
+         const quint32 pid = m_tree->itemPaletteId(item);
+         if (pid != QLCPalette::invalidId())
+-        {
+             paletteIds.append(pid);
+-            continue;
++        else if (m_tree->itemFunctionId(item) != Function::invalidId())
++            functionRows.append(item);
++        else
++        {
++            paletteIds.append(m_tree->palettesInFolder(item));
++            bool inside = false;
++            for (QTreeWidgetItem *up = item->parent(); up != NULL; up = up->parent())
++                inside |= up->isSelected() && m_tree->indexOfTopLevelItem(up) < 0;
++            if (!inside)
++                folderRows.append(item);
+         }
++    }
+ 
++    for (QTreeWidgetItem *item : std::as_const(functionRows))
++    {
+         quint32 fid = m_tree->itemFunctionId(item);
+         Function *func = m_doc->function(fid);
+         if (func == NULL)
+@@ -1193,10 +1220,17 @@ void FunctionManager::deleteSelectedFunctions()
+         }
+     }
+ 
+-    // Second pass: every deletePalette() rebuilds the tree from scratch, so no
+-    // item pointer from the loop above may be touched from here on.
+-    foreach (quint32 pid, paletteIds)
+-        m_doc->deletePalette(pid);
++    // A folder of palettes goes when they do: it is drawn from their paths.
++    for (QTreeWidgetItem *folder : std::as_const(folderRows))
++        if (m_tree->palettesInFolder(folder).isEmpty())
++            m_tree->deleteFolder(folder);
++
++    // Every palette removed rebuilds the tree from scratch, so no item pointer
++    // may be touched from here on. The same delete as Build's and the
++    // Library's: out of every cue and look that uses it, and one step their
++    // Undo brings back.
++    if (!paletteIds.isEmpty())
++        m_doc->paletteOps()->remove(paletteIds);
+ }
+ 
+ void FunctionManager::setOpenOnSelect(bool open)
+diff --git a/ui/src/functionstreewidget.cpp b/ui/src/functionstreewidget.cpp
+index 8fbb746d..7ba759af 100644
+--- a/ui/src/functionstreewidget.cpp
++++ b/ui/src/functionstreewidget.cpp
+@@ -809,6 +809,10 @@ void FunctionsTreeWidget::deleteFolder(QTreeWidgetItem *item)
+     if (item == NULL)
+         return;
+ 
++    // The palettes in it go last, by id: whoever shows this tree rebuilds it
++    // as each one is removed, and no row may be touched after that.
++    const QList<quint32> palettes = palettesInFolder(item);
++
+     QList<QTreeWidgetItem*> childrenList;
+     for (int i = 0; i < item->childCount(); i++)
+         childrenList.append(item->child(i));
+@@ -817,20 +821,11 @@ void FunctionsTreeWidget::deleteFolder(QTreeWidgetItem *item)
+     while (it.hasNext() == true)
+     {
+         QTreeWidgetItem *child = it.next();
+-        if (itemNodeKind(child) == PaletteNode && child->text(COL_PATH).isEmpty())
+-        {
+-            // Palette leaf: detach from any scenes, then drop it.
+-            const quint32 pid = itemPaletteId(child);
+-            if (pid != QLCPalette::invalidId())
+-            {
+-                m_doc->deletePalette(pid);
+-                delete child;
+-            }
++        if (itemNodeKind(child) == PaletteNode)
+             continue;
+-        }
+ 
+         quint32 fid = child->data(COL_NAME, Qt::UserRole).toUInt();
+-        if (fid != Function::invalidId() && itemNodeKind(child) == FunctionNode)
++        if (fid != Function::invalidId())
+         {
+             // The Show Tree's own goes with its cue list, there (D13).
+             if (m_doc->showTree()->isGenerated(fid))
+@@ -842,12 +837,32 @@ void FunctionsTreeWidget::deleteFolder(QTreeWidgetItem *item)
+             deleteFolder(child);
+     }
+ 
+-    QString name = item->text(COL_PATH);
+-
+-    if (m_foldersMap.contains(name))
+-        m_foldersMap.remove(name);
++    // With the folders in it (only a palette folder still has any).
++    const QString path = strippedPath(item->text(COL_PATH));
++    foreach (const QString &key, m_foldersMap.keys())
++        if (pathIsUnder(strippedPath(key), path))
++            m_foldersMap.remove(key);
+ 
+     delete item;
++
++    foreach (quint32 pid, palettes)
++        m_doc->deletePalette(pid);
++}
++
++QList<quint32> FunctionsTreeWidget::palettesInFolder(const QTreeWidgetItem *item) const
++{
++    QList<quint32> out;
++    if (item == NULL)
++        return out;
++    for (int i = 0; i < item->childCount(); i++)
++    {
++        const quint32 pid = itemPaletteId(item->child(i));
++        if (pid != QLCPalette::invalidId())
++            out << pid;
++        else
++            out << palettesInFolder(item->child(i));
++    }
++    return out;
+ }
+ 
+ QString FunctionsTreeWidget::paletteFolderPathFor(const QTreeWidgetItem* item) const
+diff --git a/ui/src/functionstreewidget.h b/ui/src/functionstreewidget.h
+index a8b2774f..a903e128 100644
+--- a/ui/src/functionstreewidget.h
++++ b/ui/src/functionstreewidget.h
+@@ -216,8 +216,13 @@ private:
+ public:
+     void addFolder();
+ 
++    /** Deletes a folder's row with every function and palette in it. The rows
++     *  may all be new ones after this: hold no item across it. */
+     void deleteFolder(QTreeWidgetItem *item);
+ 
++    /** The palettes in a folder and in the folders under it. */
++    QList<quint32> palettesInFolder(const QTreeWidgetItem *item) const;
++
+     /** True if $item is a user folder (not a type category, the Palettes
+      *  category, a function or a palette): something that can be renamed,
+      *  deleted or dragged into another folder. */
+diff --git a/ui/test/editorguard/editorguard_test.cpp b/ui/test/editorguard/editorguard_test.cpp
+index fdf47a0b..14e45883 100644
+--- a/ui/test/editorguard/editorguard_test.cpp
++++ b/ui/test/editorguard/editorguard_test.cpp
+@@ -20,6 +20,8 @@
+ #include <QtTest>
+ #include <QPointer>
+ #include <QPushButton>
++#include <QTimer>
++#include <QMessageBox>
+ 
+ #include "../../../engine/test/common/stdprelude.h"
+ #define protected public
+@@ -50,6 +52,9 @@
+ #include "audio.h"
+ #include "show.h"
+ #include "efx.h"
++#include "paletteops.h"
++#include "usedby.h"
++#include "qlcpalette.h"
+ #include "doc.h"
+ #undef private
+ #undef protected
+@@ -285,6 +290,91 @@ void EditorGuard_Test::theFunctionsWindowClosesTheEditor()
+     m_doc->setMode(Doc::Design);
+ }
+ 
++/* Delete in the Functions list, with the question answered Yes: a folder of
++   palettes (each palette that went rebuilt the list under the loop, and the
++   app crashed), a folder with folders in it, and a pick of both kinds. */
++void EditorGuard_Test::deleteTakesWhatItNames()
++{
++    auto scene = [this](const QString &name, const QString &path) {
++        Function *f = make(Function::SceneType);
++        f->setName(name);
++        f->setPath(path);
++        return f->id();
++    };
++    const quint32 dawn = scene("Dawn", ""), noon = scene("Noon", "Act 1"), dusk = scene("Dusk", "Act 1/Late");
++    const quint32 night = scene("Night", "Act 2");
++    auto palette = [this](const QString &name, const QString &folder) {
++        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer, m_doc);
++        p->setName(name);
++        m_doc->addPalette(p);
++        if (!folder.isEmpty())
++            m_doc->paletteOps()->move({ p->id() }, folder);
++        return p->id();
++    };
++    const quint32 full = palette("Full", ""), low = palette("Low", "Dim"), out = palette("Out", "Dim/Off");
++    m_doc->paletteOps()->clearUndo();
++
++    // A cue uses one of them.
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 list = st->addCueList(st->addProduction("Play"), "Act One");
++    const quint32 cue = st->addCue(list, -1, "Opening");
++    ShowTree::Target t;
++    t.fixtures << m_doc->fixtures().first()->id();
++    st->setLayerLook(cue, st->addLayer(cue, t), st->lookForPalette(low));
++    QVERIFY(!UsedBy::paletteLines(m_doc, low).isEmpty());
++
++    FunctionManager fm(nullptr, m_doc);
++    fm.resize(1000, 700);
++    fm.show();
++    fm.m_tree->updateTree();
++    QString asked;
++    auto remove = [&](const QStringList &rows) {
++        asked.clear();
++        fm.m_tree->clearSelection();
++        for (QTreeWidgetItemIterator it(fm.m_tree); *it != nullptr; ++it)
++            if (rows.contains((*it)->text(0)))
++                (*it)->setSelected(true);
++        QTimer::singleShot(0, this, [&asked]() {
++            QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
++            if (box == nullptr)
++                return;
++            asked = box->text();
++            box->button(QMessageBox::Yes)->click();
++        });
++        fm.slotDelete();
++    };
++
++    remove({ "Dim" });
++    QVERIFY(m_doc->palette(low) == nullptr);
++    QVERIFY(m_doc->palette(out) == nullptr);
++    QVERIFY(m_doc->palette(full) != nullptr);
++    // Asked and done as in Build and the Library: the cue is named, no look is
++    // left that points at nothing, and one Undo there brings it all back.
++    QVERIFY2(asked.contains("Opening"), qPrintable(asked));
++    QVERIFY2(asked.contains("Out"), qPrintable(asked));
++    QVERIFY(st->undoShared());
++    QVERIFY(m_doc->palette(low) != nullptr);
++    QVERIFY(m_doc->palette(out) != nullptr);
++    QVERIFY(!UsedBy::paletteLines(m_doc, low).isEmpty());
++
++    // A folder and a scene beside it: both, and the folder's folder with it.
++    fm.m_tree->updateTree();
++    remove({ "Act 1", "Dawn" });
++    for (const char *name : { "Dawn", "Act 1", "Noon", "Dusk" })
++        QVERIFY2(asked.contains(name), qPrintable(asked));
++    QVERIFY(!asked.contains("Night"));
++    QVERIFY(m_doc->function(dawn) == nullptr);
++    QVERIFY(m_doc->function(noon) == nullptr);
++    QVERIFY(m_doc->function(dusk) == nullptr);
++    QVERIFY(m_doc->function(night) != nullptr);
++
++    // The last function, its folder and its type's heading picked together.
++    remove({ "Night", "Act 2", "Scene", "Full" });
++    QVERIFY(m_doc->function(night) == nullptr);
++    QVERIFY(m_doc->palette(full) == nullptr);
++    QVERIFY(m_doc->palette(low) != nullptr);
++}
++
+ /* A sequence's editor is two: its steps and its bound scene's channels.
+    The bound scene going first leaves the steps editor in place and the
+    scene editor cut off; the sequence going takes both. */
+diff --git a/ui/test/editorguard/editorguard_test.h b/ui/test/editorguard/editorguard_test.h
+index ad6d8b6a..b618e465 100644
+--- a/ui/test/editorguard/editorguard_test.h
++++ b/ui/test/editorguard/editorguard_test.h
+@@ -38,6 +38,7 @@ private slots:
+     void eachEditorLetsGoOfItsFunction_data();
+     void eachEditorLetsGoOfItsFunction();
+     void theFunctionsWindowClosesTheEditor();
++    void deleteTakesWhatItNames();
+     void aSequenceEditorLetsGoOfItsBoundScene();
+     void theLookEditorForgetsItsScene();
+     void theTimecodeDialogForgetsItsShow();
+-- 
+2.43.0
+
