@@ -1147,6 +1147,15 @@ void WebAccess_Test::passwordFileRoundTrip()
     QVERIFY(!auth.setUserLevel("never-was", VC_ONLY_LEVEL));
     QVERIFY(auth.setUserLevel("desk", VC_ONLY_LEVEL));
     QVERIFY(auth.savePasswordsFile());
+#ifdef Q_OS_UNIX
+    // Its owner's only: a new file, and one that others could read
+    const QFileDevice::Permissions others = QFileDevice::ReadGroup | QFileDevice::WriteGroup
+                                          | QFileDevice::ReadOther | QFileDevice::WriteOther;
+    QCOMPARE(QFile::permissions(path) & others, QFileDevice::Permissions());
+    QVERIFY(QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::ReadGroup | QFileDevice::ReadOther));
+    QVERIFY(auth.savePasswordsFile());
+    QCOMPARE(QFile::permissions(path) & others, QFileDevice::Permissions());
+#endif
 
     // Salted per user: one password, two users, two hashes
     auth.addUser("twin1", "same", VC_ONLY_LEVEL);
@@ -1180,6 +1189,7 @@ void WebAccess_Test::passwordFileRoundTrip()
     nowhere.loadPasswordsFile(m_home.filePath("no/such/dir/passwd"));
     nowhere.addUser("admin", "x", SUPER_ADMIN_LEVEL);
     QVERIFY(!nowhere.savePasswordsFile());
+    QVERIFY(!QFile::exists(m_home.filePath("no/such/dir/passwd")));
 }
 
 void WebAccess_Test::basicAuthChecksTheCredentials()

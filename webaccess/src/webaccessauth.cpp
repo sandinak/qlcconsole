@@ -109,11 +109,19 @@ bool WebAccessAuth::savePasswordsFile() const
     }
 
     stream.flush();
-    if (QLCFile::writeWhole(m_passwordsFile, lines) != QFile::NoError)
-        return false;
-    // Its owner's only.
-    QFile::setPermissions(m_passwordsFile, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-    return true;
+    /* Its owner's only, from its first byte: writeWhole() gives the new file
+       the rights of the one there, so there is one. */
+    const QFileDevice::Permissions owners = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
+    QFile there(m_passwordsFile);
+    const bool made = there.open(QIODevice::WriteOnly | QIODevice::NewOnly, owners);
+    there.close();
+    if (!made)
+        QFile::setPermissions(m_passwordsFile, owners);
+    if (QLCFile::writeWhole(m_passwordsFile, lines) == QFile::NoError)
+        return true;
+    if (made)
+        QFile::remove(m_passwordsFile);
+    return false;
 }
 
 WebAccessUser WebAccessAuth::authenticateRequest(const QHttpRequest* req, QHttpResponse* res) const
