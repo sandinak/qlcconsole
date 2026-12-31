@@ -101,6 +101,8 @@
     var NOTHING = 0.004;        // under a DMX step
     var MOST = 24;              // rings about at once, at most
     var TAILS = 32;             // steps from the ring's colour to its tail's
+    var KINDS = 64;             // kindOf()'s, at most
+    var STEPS = 1024;           // steps across a ring
 
     var num = SPREAD.num;
     function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -175,7 +177,7 @@
         if (K !== undefined && K.kind.length === fixtures.length && --K.good > 0)
             return K;
         var n = fixtures.length;
-        K = { kind: new Int8Array(n), rep: {}, wheels: [], good: 50, table: {}, key: "" };
+        K = { kind: new Int8Array(n), rep: {}, wheels: [], good: 50, table: null, key: "" };
         for (var i = 0; i < n; i++) {
             var k = fixtures[i] ? kindOf(fixtures[i]) : -1;
             K.kind[i] = k;
@@ -188,32 +190,57 @@
         return K;
     }
     function shown(K, k, tail, c1, c2, inten) {
-        var t = K.table[k];
-        if (t === undefined)
-            t = K.table[k] = new Array(TAILS + 1);
-        var o = t[tail];
-        if (o === undefined) {
-            var u = tail / TAILS;
-            var c = { r: Math.round(c1.r + (c2.r - c1.r) * u), g: Math.round(c1.g + (c2.g - c1.g) * u),
-                      b: Math.round(c1.b + (c2.b - c1.b) * u) };
-            // (A wheel keeps the ring's own colour: it can't fade to the tail's.)
-            o = t[tail] = SPREAD.light(K.rep[k], c, inten, false, c1);
+        var u = tail / TAILS;
+        var c = { r: Math.round(c1.r + (c2.r - c1.r) * u), g: Math.round(c1.g + (c2.g - c1.g) * u),
+                  b: Math.round(c1.b + (c2.b - c1.b) * u) };
+        // (A wheel keeps the ring's own colour: it can't fade to the tail's.)
+        var o = SPREAD.light(K.rep[k], c, inten, false, c1);
+        return [num(o.r, NaN), num(o.g, NaN), num(o.b, NaN), num(o.w, NaN), num(o.dimmer, NaN)];
+    }
+    /* All of them, one after another: five numbers (OVER's, NaN for one a
+       light is not sent) by kind and step. */
+    function shownTable(K, c1, c2, inten) {
+        var T = new Float64Array(KINDS * (TAILS + 1) * 5);
+        for (var k in K.rep)
+            for (var t = 0; t <= TAILS; t++)
+                T.set(shown(K, Number(k), t, c1, c2, inten), (k * (TAILS + 1) + t) * 5);
+        return T;
+    }
+    /* The ring's light from its front to its back, in STEPS: read from here
+       a head, not worked out. */
+    function profile(soft, state) {
+        var p = state.profile;
+        if (p === undefined || p.soft !== soft) {
+            p = state.profile = { soft: soft, at: new Float64Array(STEPS + 2) };
+            for (var i = 0; i < STEPS; i++)
+                p.at[i] = SPREAD.ring(i, STEPS, soft);
         }
-        return o;
+        return p.at;
     }
 
     var OVER = ["r", "g", "b", "w", "dimmer", "mix"];
     var LAYER = ["dimmer", "level"];
 
-    /* A block of answers, a row a head, cleared (null: the host takes only
-       an object a head). */
+    /* A block of answers, a row a head. */
     function block(keys, n, state) {
-        if (typeof __packedAnswers === "undefined" || __packedAnswers !== true)
-            return null;
         var P = state.block;
         if (P === undefined || P.keys !== keys || P.values.length !== n * keys.length)
             P = state.block = { keys: keys, values: new Float64Array(n * keys.length) };
         return P;
+    }
+    /* The block as the host takes it, or an object a head for one that takes
+       no block. */
+    function answer(P, n) {
+        if (typeof __packedAnswers !== "undefined" && __packedAnswers === true)
+            return P;
+        var out = new Array(n), m = P.keys.length;
+        for (var i = 0; i < n; i++) {
+            var a = out[i] = {};
+            for (var j = 0; j < m; j++)
+                if (P.values[i * m + j] === P.values[i * m + j])
+                    a[P.keys[j]] = P.values[i * m + j];
+        }
+        return out;
     }
 
     effect.tick = function(fixtures, inputs, palettes, params, state) {
@@ -246,7 +273,7 @@
         var key = [c1.r, c1.g, c1.b, c2.r, c2.g, c2.b, inten].join();
         if (K.key !== key) {
             K.key = key;
-            K.table = {};
+            K.table = shownTable(K, c1, c2, inten);
         }
         if (inputs._startFrom !== state.startBuffer) {
             state.startBuffer = inputs._startFrom;
@@ -255,15 +282,18 @@
         }
         var now = state.start;
 
-        // How lit each head is, and how far into its ring it stands: only those a ring is on.
-        var S = state.scratch;
-        if (S === undefined || S.lit.length !== n)
-            S = state.scratch = { lit: new Float64Array(n), into: new Float64Array(n), touched: [] };
-        var lit = S.lit, into = S.into, touched = S.touched;
-        for (var z = 0; z < touched.length; z++)
-            lit[touched[z]] = 0;
-        touched.length = 0;
-
+        /* The answers, a ring at a time: a head under two rings has the one
+           that lights it more. In the layer's own Colour every light starts
+           down at Between Rings; else only those a ring is on are answered. */
+        var between = share(params.between, 0);
+        var top = Math.max(between, inten) - between;
+        var P = block(layer ? LAYER : OVER, n, state), vals = P.values;
+        if (layer)
+            vals.set(atRest(n, K, between, state));
+        else
+            vals.fill(NaN);
+        var prof = profile(soft, state), kind = K.kind, T = K.table, fades = c2 !== c1;
+        var was = -1, red = NaN, green = NaN, blue = NaN, white = NaN, dimmer = NaN, more = false;
         var last = 0;           // when the last ring there is will be over, in seconds from its beat
         for (var q = R.length - 1; q >= 0; q--) {
             var ring = R[q];
@@ -294,22 +324,56 @@
                 var mid = (a + b) >> 1;
                 if (d[order[mid]] < lo - 1e-4) a = mid + 1; else b = mid;
             }
-            for (var m = a; m < order.length; m++) {
+            var perM = STEPS / w, level = ring.level, less = weaker / far, count = order.length;
+            var from = inward ? lo : front;     // the front; behind it is into the ring
+            hi += 1e-4;
+            for (var m = a; m < count; m++) {
                 var i = order[m], di = d[i];
-                if (di > hi + 1e-4)
+                if (di > hi)
                     break;
-                if (K.kind[i] < 0)
+                var k = kind[i];
+                if (k < 0)
                     continue;
-                var behind = Math.max(0, inward ? di - lo : front - di);
-                var v = SPREAD.ring(behind, w, soft) * ring.level * (1 - weaker * Math.min(1, di / far));
+                var x = (inward ? di - from : from - di) * perM;
+                x = x > 0 ? x + 0.5 | 0 : 0;
+                if (x > STEPS)
+                    continue;
+                var v = prof[x] * level;
                 if (di > far)
-                    v *= Math.max(0, 1 - (di - far) / w);       // past its reach it dies away
-                if (v <= lit[i] || v < NOTHING)
+                    v *= (1 - weaker) * Math.max(0, 1 - (di - far) / w);    // past its reach it dies away
+                else
+                    v *= 1 - less * di;
+                if (v < NOTHING)
                     continue;
-                if (lit[i] === 0)
-                    touched.push(i);
-                lit[i] = v;
-                into[i] = behind / w;
+                if (layer) {
+                    v = between + top * v;
+                    var at1 = i * 2 + ((k & 9) === 9 ? 1 : 0);
+                    if (v > vals[at1])
+                        vals[at1] = v;
+                    continue;
+                }
+                var j = i * 6;
+                if (v <= vals[j + 5])
+                    continue;
+                var t = (k * (TAILS + 1) + (fades ? x * TAILS / STEPS + 0.5 | 0 : 0)) * 5;
+                if (t !== was) {
+                    // Nearest first, so heads side by side mostly show the same.
+                    was = t;
+                    red = T[t];
+                    green = T[t + 1];
+                    blue = T[t + 2];
+                    white = T[t + 3];
+                    dimmer = T[t + 4];
+                    more = white === white || dimmer === dimmer;
+                }
+                vals[j] = red;
+                vals[j + 1] = green;
+                vals[j + 2] = blue;
+                if (more) {
+                    vals[j + 3] = white;
+                    vals[j + 4] = dimmer;
+                }
+                vals[j + 5] = v;
             }
         }
         /* Runs: Once: until the last ring is off the last light, not just
@@ -322,74 +386,33 @@
         } else
             state.__staggerLag = 0;
 
-        if (layer)
-            return ofTheLayer(n, fixtures, K, lit, touched, share(params.between, 0), inten, state);
-
-        var P = block(OVER, n, state), out = null, k, o, t2, j;
-        if (P !== null)
-            P.values.fill(NaN);
-        else {
-            out = new Array(n);
-            for (j = 0; j < n; j++)
-                out[j] = {};
-        }
         // A colour wheel turns to the ring's colour once, in the dark or not,
         // not there and back a beat.
-        for (j = 0; j < K.wheels.length; j++)
-            if (lit[K.wheels[j]] === 0)
-                put(P, out, K.wheels[j], shown(K, K.kind[K.wheels[j]], 0, c1, c2, inten), 0);
-        for (t2 = 0; t2 < touched.length; t2++) {
-            j = touched[t2];
-            k = K.kind[j];
-            o = shown(K, k, c2 === c1 ? 0 : Math.round(into[j] * TAILS), c1, c2, inten);
-            put(P, out, j, o, lit[j]);
-        }
-        return P !== null ? P : out;
+        if (!layer)
+            for (var h = 0; h < K.wheels.length; h++) {
+                var g = K.wheels[h] * 6;
+                if (vals[g + 5] >= 0)
+                    continue;
+                for (var e = 0; e < 5; e++)
+                    vals[g + e] = T[kind[K.wheels[h]] * (TAILS + 1) * 5 + e];
+                vals[g + 5] = 0;
+            }
+        return answer(P, n);
     };
-
-    function put(P, out, i, o, mix) {
-        if (P === null) {
-            var a = { mix: mix };
-            for (var key in o)
-                a[key] = o[key];
-            out[i] = a;
-            return;
-        }
-        var v = P.values, j = i * 6;
-        if (o.r !== undefined) { v[j] = o.r; v[j + 1] = o.g; v[j + 2] = o.b; }
-        if (o.w !== undefined) v[j + 3] = o.w;
-        if (o.dimmer !== undefined) v[j + 4] = o.dimmer;
-        v[j + 5] = mix;
-    }
 
     /* In the layer's own Colour: its light, up where a ring is and down at
        Between Rings elsewhere. A pixel of a bar with one dimmer for all of
        them by its own colour's level, everything else by its dimmer. */
-    function ofTheLayer(n, fixtures, K, lit, touched, between, inten, state) {
-        var top = Math.max(between, inten);
-        var P = block(LAYER, n, state), i;
-        if (P === null) {
-            var out = new Array(n);
-            for (i = 0; i < n; i++) {
-                var k = K.kind[i], lv = between + (top - between) * lit[i];
-                out[i] = k < 0 ? {} : (k & 9) === 9 ? { level: lv } : { dimmer: lv };
-            }
-            return out;
-        }
-        var v = P.values, rest = state.rest;
+    function atRest(n, K, between, state) {
+        var rest = state.rest;
         if (rest === undefined || rest.kinds !== K.kind || rest.between !== between) {
             rest = state.rest = { kinds: K.kind, between: between, values: new Float64Array(n * 2) };
             rest.values.fill(NaN);
-            for (i = 0; i < n; i++)
+            for (var i = 0; i < n; i++)
                 if (K.kind[i] >= 0)
                     rest.values[i * 2 + ((K.kind[i] & 9) === 9 ? 1 : 0)] = between;
         }
-        v.set(rest.values);
-        for (var t = 0; t < touched.length; t++) {
-            i = touched[t];
-            v[i * 2 + ((K.kind[i] & 9) === 9 ? 1 : 0)] = between + (top - between) * lit[i];
-        }
-        return P;
+        return rest.values;
     }
 
     return effect;

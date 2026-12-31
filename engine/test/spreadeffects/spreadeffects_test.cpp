@@ -2487,8 +2487,11 @@ void SpreadEffects_Test::theStepBarsTickCost()
     QVERIFY(measure("Lightning Spread, generator", kScripts + "lightning-spread.js", genSet, 4000, false, &genRig));
     std::shared_ptr<Rig> ballRig, ringRig;
     QVERIFY(measure("Mirror Ball, turning", kScripts + "mirror-ball.js", {}, 4000, true, &ballRig));
-    const QVariantMap ringSet = { { "beat", 1 }, { "rate", 1.0 } };
-    QVERIFY(measure("Ring, a heartbeat in its own colour", kScripts + "ring.js", ringSet, 4000, true, &ringRig));
+    const QVariantMap ringSet = { { "beat", 1 }, { "rate", 1.0 }, { "ringTime", 0.6 } };
+    // A quick ring from 0.2 s into a beat, so it is over most of the steps in
+    // the few ticks a debug build times: with a few pixels lit it looks cheap.
+    // (Later than 0.25 s in, no ring sets out until the next beat.)
+    QVERIFY(measure("Ring, a heartbeat in its own colour", kScripts + "ring.js", ringSet, 4200, true, &ringRig));
 
 #ifdef QT_NO_DEBUG
     const QString build = QStringLiteral("release");
