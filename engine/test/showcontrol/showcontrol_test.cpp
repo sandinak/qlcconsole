@@ -18,6 +18,7 @@
 */
 
 #include <QXmlStreamReader>
+#include <QBuffer>
 #include <QXmlStreamWriter>
 #include <QSignalSpy>
 #include <QtEndian>
@@ -350,6 +351,65 @@ void ShowControl_Test::aCueThatIsntThereDoesNothing()
     for (int i = 0; i < 3; ++i)
         timer->timerTick();
     QVERIFY(!c->isRunning());
+}
+
+/** A GO from a board, a phone or a clock is heard while a show opens (its
+ *  progress is drawn, and what waits is delivered then). It started a list
+ *  that was half read, on the timer's thread, while the rest was put in. */
+void ShowControl_Test::nothingStartsWhileAShowIsStillOpening()
+{
+    makeList(20, "Main");
+    QBuffer file;
+    QVERIFY(file.open(QIODevice::ReadWrite));
+    {
+        QXmlStreamWriter xml(&file);
+        xml.writeStartDocument();
+        QVERIFY(m_doc->saveXML(&xml));
+        xml.writeEndDocument();
+    }
+    file.seek(0);
+
+    Doc another(nullptr);
+    ShowControl *sc = another.showControl();
+    MasterTimer *timer = another.masterTimer();
+    QSignalSpy handled(sc, &ShowControl::commandHandled);
+    int asked = 0;
+    connect(&another, &Doc::loadProgress, this, [&]() {
+        for (Function *f : another.functions())
+        {
+            if (f->type() != Function::ChaserType)
+                continue;
+            ++asked;
+            ShowControl::Request go;
+            go.command = ShowControl::Go;
+            go.chaser = f->id();
+            QVERIFY(!sc->run(go, ShowControl::RouteControlMap));
+            f->start(timer, FunctionParent::master());      // a hit's button
+            QVERIFY(!f->isRunning());
+            QVERIFY(f->sources().isEmpty());
+        }
+        QVERIFY(sc->allOff(ShowControl::RouteControlMap));  // never refused
+        timer->timerTick();
+        QCOMPARE(timer->runningFunctions(), 0);
+    });
+
+    QXmlStreamReader xml(&file);
+    QVERIFY(xml.readNextStartElement());
+    QVERIFY(another.loadXML(xml));
+    QVERIFY(asked > 0);
+    QVERIFY(handled.first().first().toString().contains("still opening"));
+    QCOMPARE(timer->runningFunctions(), 0);
+
+    // Open: the same GO plays.
+    const QList<Function*> lists = another.functionsByType(Function::ChaserType);
+    QCOMPARE(lists.size(), 1);
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    go.chaser = lists.first()->id();
+    QVERIFY(sc->run(go, ShowControl::RouteControlMap));
+    timer->timerTick();
+    QVERIFY(lists.first()->isRunning());
+    lists.first()->stopAndWait();
 }
 
 void ShowControl_Test::mscIsDecoded()

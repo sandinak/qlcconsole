@@ -23,6 +23,7 @@
 #include <QMutexLocker>
 #include <QVariant>
 #include <QDebug>
+#include <QThread>
 
 #include "simpledeskengine.h"
 #include "genericfader.h"
@@ -110,19 +111,26 @@ void SimpleDeskEngine::clearContents()
 {
     qDebug() << Q_FUNC_INFO;
 
-    // Stop all cuestacks and wait for each of them to stop
+    /* Stop all cuestacks. The timer's next frame ends each of them; when it
+       isn't running (App::clearDocument() stops it before it gets here) no
+       frame ever comes, and waiting for one hung the app for good: what they
+       light is let go of as they are deleted. */
+    MasterTimer *timer = m_doc->masterTimer();
     foreach (CueStack* cs, m_cueStacks)
     {
         cs->stop();
-        while (cs->isStarted() == true) { /* NOP */ }
+        while (cs->isStarted() && !cs->isFlashing() && timer != NULL && timer->running())
+            QThread::msleep(1);
     }
 
+    // Deleted with the lock let go: each takes the timer's list of sources,
+    // which the timer holds as it asks this engine (writeDMX()).
     QMutexLocker locker(&m_mutex);
-    foreach (CueStack* cs, m_cueStacks)
-        delete cs;
+    const QList<CueStack*> gone = m_cueStacks.values();
     m_cueStacks.clear();
     m_values.clear();
     locker.unlock();
+    qDeleteAll(gone);
     emit heldChannelsChanged();
 }
 
@@ -465,6 +473,8 @@ void SimpleDeskEngine::writeDMX(MasterTimer *timer, QList<Universe *> ua)
             int uni = it.key() >> 9;
             int address = it.key();
             uchar value = it.value();
+            if (uni >= ua.count())
+                continue;       // deleted with its levels held
             GenericFader::ChannelRef fc = getFader(ua, uni, Fixture::invalidId(), address);
             fc->setCurrent(value);
             fc->setTarget(value);

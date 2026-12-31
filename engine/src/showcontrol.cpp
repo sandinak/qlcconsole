@@ -266,6 +266,9 @@ struct RouteScope
 
 bool ShowControl::run(const Request &request, Route route)
 {
+    if (refusedWhileOpening(request))
+        return false;
+
     /* Rehearse: a GO is scored, not sent (setRehearse()); the clock's own
        GOs are parked. ALL OFF is never its to take. */
     if (request.command != AllOff)
@@ -315,6 +318,17 @@ bool ShowControl::allOff(Route route)
     Request r;
     r.command = AllOff;
     return run(r, route);
+}
+
+bool ShowControl::refusedWhileOpening(const Request &request)
+{
+    // ALL OFF is never refused.
+    if (m_doc == nullptr || request.command == AllOff || m_doc->loadStatus() != Doc::Loading)
+        return false;
+    const QString line = tr("%1: the show is still opening").arg(commandName(request.command));
+    emit commandHandled(line, false);
+    emit commandFrom(m_source, m_sourceUniverse, line, false);
+    return true;
 }
 
 /*****************************************************************************
@@ -545,7 +559,7 @@ bool ShowControl::execute(const Request &request)
         return done;
     };
 
-    if (m_doc == nullptr)
+    if (m_doc == nullptr || refusedWhileOpening(request))
         return false;
 
     if (request.command == AllOff)

@@ -10,9 +10,26 @@ A fix release: update before your next show.
 
 - **The footer's Grand Master no longer takes the keyboard,** so pressing
   **↓** right after a show opens can't dim the whole rig.
+- **Group masters in the Run tab don't take it either,** and a key held down
+  on the Timeline (**Space**) or for Operate (**⌘F12**) acts once.
 - **A letter typed in the Run tab no longer jumps to another cue,** in any
-  mode, so **Enter** and **Load** take only the cue you picked. See
-  [The Run tab](show-tree.md#the-run-tab).
+  mode, so **Enter** and **Load** take only the cue you picked. And after you
+  pick a cue list there, **↓** moves down its cues; it no longer puts GO on
+  another list. See [The Run tab](show-tree.md#the-run-tab).
+- **Virtual Console:** a Flash you hold always goes off when you let go,
+  whatever else you press meanwhile, and the keys you gave its buttons work
+  after a click in one of its lists.
+- **New Collection, New EFX and the rest no longer crash** in the Functions
+  tab when the heading of another kind of function is selected.
+- **A show sent from the web page shuts what is open first,** such as Fixture
+  Properties; it no longer changes the show underneath and crashes.
+- **A light on the plot can be made a Generic dimmer;** choosing Generic in
+  its properties no longer crashes.
+- **A GO from a board, phone or clock while a show is still opening** is
+  refused; it could crash the app. ALL OFF is always taken.
+- **Another show can be opened with a Flash button held** or a Simple Desk
+  cue list playing. The first could crash the app, the second hung it.
+- **A universe deleted with lights still in it** no longer crashes the app.
 - **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
   the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
   Solo and the previews never move a curtain, kabuki or relay. The Run tab
