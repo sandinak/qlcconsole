@@ -91,6 +91,9 @@ public:
 
     /** Hand the page the App's show-control listener (created after this). */
     void setShowControlListener(class ShowControlListener *listener);
+    void setLiveInputListener(class LiveInputListener *listener);
+    /** Devices, on the Show control & sync row @p key ("live"). */
+    void showSyncSection(const QString &key);
 
     /** Match the main window's icon/text display preference
      *  (workspace/tabLabelMode) — mirrors Monitor::applyToolbarLabelMode(). */

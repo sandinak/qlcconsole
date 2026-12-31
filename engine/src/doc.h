@@ -259,6 +259,7 @@ private:
     class ShowOperate *m_operate = nullptr;
     class HitButtons *m_hitButtons = nullptr;
     class CrewCalls *m_crewCalls = nullptr;
+    class LiveInputs *m_liveInputs = nullptr;
     class ReadyCheck *m_readyCheck = nullptr;
     class StageMachines *m_stageMachines = nullptr;
     class TeachingSettings *m_teaching = nullptr;
@@ -1382,6 +1383,8 @@ public:
     /** The show's crew stations and their phones' live state
      *  (docs/design/CREW_CALLS.md); saved with the show */
     class CrewCalls *crewCalls() const { return m_crewCalls; }
+    /** Named values other apps send while the show runs (LIVE_INPUTS.md) */
+    class LiveInputs *liveInputs() const { return m_liveInputs; }
     /** "Are you ready?": every crew station and hazard spotter asked at once
      *  (live, never saved) */
     class ReadyCheck *readyCheck() const { return m_readyCheck; }

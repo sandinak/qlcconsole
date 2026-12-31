@@ -6219,7 +6219,7 @@ void ConnectionsTree::addShowControlRows()
        input), but they are settings of this show, not a plugin's line. */
     QTreeWidgetItem *branch = new QTreeWidgetItem(m_tree);
     branch->setText(COL_NAME, tr("Show control & sync"));
-    branch->setText(COL_DETAIL, tr("cue commands and timecode from outside (QLab, a sound desk), web access"));
+    branch->setText(COL_DETAIL, tr("cue commands, live inputs and timecode from outside (QLab, a sound desk), web access"));
     branch->setData(COL_NAME, ROLE_KIND, KIND_SHOWCONTROL_BRANCH);
     branch->setData(COL_NAME, ROLE_UNIVERSE, Universe::invalid());
     branch->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
@@ -6240,7 +6240,7 @@ void ConnectionsTree::addShowControlRows()
             addSurfaceRows(row);
     }
     branch->setToolTip(COL_NAME, tr("Where the show is run from outside: boards, cue commands, "
-                                    "timecode and web access. Pick a row to set it up."));
+                                    "live inputs, timecode and web access. Pick a row to set it up."));
 }
 
 void ConnectionsTree::explainBranches()
@@ -6310,6 +6310,9 @@ QString ConnectionsTree::showControlTip(const QString &key)
         return tr("Cue commands arriving over the network as OSC (QLab, a sound desk).");
     if (key == QLatin1String("msc"))
         return tr("MIDI Show Control: cue commands from a lighting or sound desk over MIDI.");
+    if (key == QLatin1String("live"))
+        return tr("Numbers other apps send while the show runs, such as how loud each microphone is. Effects use "
+                  "them by name; they never fire a cue.");
     if (key == QLatin1String("mtc"))
         return tr("MIDI timecode: the clock a show is locked to, and whether it is arriving.");
     if (key == QLatin1String("web"))

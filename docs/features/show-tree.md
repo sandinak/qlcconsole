@@ -1304,6 +1304,11 @@ layer's lights that can't point: **Runs on** says how many, and that the
 rest are what they catch. With **Catches: A Person** a **Person** row says
 who (the layer's Aim target; *Nobody* until you pick one).
 
+**Voices** ([what it does](effects.md#voices)) adds **Singers**, who has a
+mic in the [live inputs](show-control.md#live-inputs-levels-from-the-mixer),
+and **Only for**: *Anybody who sings*, or one person (the layer's Aim
+target).
+
 **An effect on the cue is one effect across its layers.** Drop it on the
 cue (or `cue look effect Sinelon`): a Sinelon runs across the stage as one,
 over every layer of the cue's own, laid out by where the fixtures stand.

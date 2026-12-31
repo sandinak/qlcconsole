@@ -26,6 +26,7 @@
 #include "outputrulekeeper.h"
 #include "fadechannel.h"
 #include "audiocapture.h"
+#include "liveinputs.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -1246,6 +1247,18 @@ void EffectScriptRunner::slotTick()
         publishMidiData();
     }
 
+    // Live inputs too, while an effect that asks for them plays.
+    if (std::any_of(m_instances.cbegin(), m_instances.cend(),
+                    [](const EffectInstance *inst) { return inst->wantsLiveData(); }))
+    {
+        const LiveInputs *live = m_doc->liveInputs();
+        m_dataChannels.insert(QStringLiteral("live"), live->scriptData());
+        m_inputDirty = m_inputDirty || live->stamp() != m_liveStamp;
+        m_liveStamp = live->stamp();
+    }
+    else
+        m_dataChannels.remove(QStringLiteral("live"));
+
     m_stageBeams.begin(ShowClock::nowMs());
 
     QMutexLocker locker(&m_instanceMutex);
@@ -1659,9 +1672,10 @@ void EffectScriptRunner::publishWrites()
             if (inst->wantsBeams())
             {
                 for (int i = from; i < int(combined.size()); ++i)
-                    combined[i].depth = m_sizeMaster
-                        * (combined.at(i).multiply ? inst->depthOfShare(combined.at(i))
-                                                   : inst->depthFor(combined.at(i).fixtureId, combined.at(i).channel));
+                    if (!combined.at(i).whole || inst->isFadingOut())
+                        combined[i].depth = m_sizeMaster
+                            * (combined.at(i).multiply ? inst->depthOfShare(combined.at(i))
+                                                       : inst->depthFor(combined.at(i).fixtureId, combined.at(i).channel));
             }
             else if (inst->splitRelease())
             {

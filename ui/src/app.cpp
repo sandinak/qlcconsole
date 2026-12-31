@@ -222,6 +222,7 @@
 #include "webpageshere.h"
 #include "whyonpanel.h"
 #include "showcontrollistener.h"
+#include "liveinputlistener.h"
 #include "showwebaccess.h"
 #include "chaserstep.h"
 #include "showcontrol.h"
@@ -995,6 +996,7 @@ void App::init()
         m_startupWindow->beginStep(tr("Building workspace"));
     QWidget* w = new InputOutputManager(m_tab, m_doc);
     addTab(w, QIcon(":/input_output.png"), tr("Connections"));
+    connectConnectionsTab();
     if (PatchLock *lock = PatchLock::of(w))
         connect(lock, &PatchLock::designRequested, this, &App::slotModeDesignAsked);
     w = new FixtureManager(m_tab, m_doc);
@@ -2123,6 +2125,19 @@ Doc *App::doc()
     return m_doc;
 }
 
+void App::connectConnectionsTab()
+{
+    InputOutputManager *io = InputOutputManager::instance();
+    if (io == NULL)
+        return;
+    io->setShowControlListener(m_showControlListener);
+    io->setLiveInputListener(m_liveInputListener);
+    connect(io, &InputOutputManager::settingsRequested, this, [this](const QString &page) { openSettings(page); });
+    connect(io, &InputOutputManager::virtualConsoleRequested, this, [this]() { showContext(tr("Virtual Console")); });
+    // A Set Up… in Control ▸ Control Surfaces… whose place is in Connections (Web access, the patch).
+    connect(io, &InputOutputManager::connectionsRequested, this, [this, io]() { switchToTabContaining(io); });
+}
+
 void App::initDoc()
 {
     Q_ASSERT(m_doc == NULL);
@@ -2291,18 +2306,11 @@ void App::initDoc()
     /* Cues fired from outside (QLab): OSC on a port of our own, MSC on a
        patched MIDI input (docs/design/SHOW_CONTROL_DESIGN.md). */
     m_showControlListener = new ShowControlListener(m_doc, this);
-    if (InputOutputManager::instance() != NULL)
-        InputOutputManager::instance()->setShowControlListener(m_showControlListener);
-    if (InputOutputManager::instance() != NULL)
-    {
-        connect(InputOutputManager::instance(), &InputOutputManager::settingsRequested,
-                this, [this](const QString &page) { openSettings(page); });
-        connect(InputOutputManager::instance(), &InputOutputManager::virtualConsoleRequested,
-                this, [this]() { showContext(tr("Virtual Console")); });
-        // A Set Up… in Control ▸ Control Surfaces… whose place is in Connections (Web access, the patch).
-        InputOutputManager *io = InputOutputManager::instance();
-        connect(io, &InputOutputManager::connectionsRequested, this, [this, io]() { switchToTabContaining(io); });
-    }
+
+    /* Numbers other apps send while the show runs (a mixer's levels), on a
+       port of their own (docs/design/LIVE_INPUTS.md). */
+    m_liveInputListener = new LiveInputListener(m_doc, this);
+    // Their page in Connections is given them once it is made: connectConnectionsTab().
 
     /* Web access the show asked for and couldn't have (its port in use):
        in the footer until it runs or is turned off ("webaccess.port", one of
@@ -2721,6 +2729,16 @@ void App::initDoc()
     connect(OutputCauses::instance(), &OutputCauses::backAgain, this, [this](const QString &text) {
         statusBar()->showMessage(text, 15000);
     });
+    ShowStatus::instance()->setAction("liveinputs.quiet", tr("Open Live Inputs"),
+        [this](QWidget *parent, const QVariantList &) {
+            InputOutputManager *io = InputOutputManager::instance();
+            if (io == NULL)
+                return;
+            if (QDialog *dlg = qobject_cast<QDialog *>(parent))
+                dlg->accept();
+            switchToTabContaining(io);
+            io->showSyncSection(QStringLiteral("live"));
+        });
     // The Fixture Manager's universe rows: "Show in Connections".
     ShowStatus::instance()->setAction("connections.universe", tr("Show in Connections"), openConnections);
     /* The fixes that change what the level keeps for Standard (WORKSPACE_

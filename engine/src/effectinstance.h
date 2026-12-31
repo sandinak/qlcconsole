@@ -47,6 +47,8 @@
 
 #include "followspotframing.h"
 #include "lightcatch.h"
+#include "voicelights.h"
+#include "grouphead.h"
 #include "showclock.h"
 #include <memory>
 
@@ -85,6 +87,8 @@ public:
         float   depth = 1.0f;    // < 1: the effect fading in or out (depth()) -- written
                                  //      that far from what is under it to @value
                                  //      (FadeChannel::Mix); set by the runner
+        bool    whole = false;   // never part way to what is under it while its effect
+                                 //       plays: a light sent to a person (Voices)
         bool    snap = false;    // a value that means nothing part way (a spin speed,
                                  // its stop): never mixed by depth, written whole
         bool    waiting = false; // a wave that has not reached its head yet
@@ -119,7 +123,9 @@ public:
      *  Without one (worked out off the stage) nothing is ever caught. */
     void setStageBeams(StageBeams *stage) { m_stage = stage; }
     /** It reacts to beams (see above). */
-    bool wantsBeams() const { return m_script.wantsCaught(); }
+    bool wantsBeams() const { return m_script.sharesLevel(); }
+    /** It asks for the live inputs as data (dataChannels: ["live"]). */
+    bool wantsLiveData() const { return m_script.dataChannelKeys().contains(QLatin1String("live")); }
     /** The moving lights of @p stage in the scenes it plays, whatever kind
      *  of light the effect itself drives. */
     QList<quint32> sceneMovers(StageBeams &stage) const;
@@ -580,6 +586,7 @@ private:
      *  to hold both forms of answer to the same DMX). */
     bool m_numberAnswers = true;
     friend class LightCatch_Test;
+    friend class VoiceLights_Test;
     static bool isPackedAnswer(const QJSValue &answer);
 
     QList<DmxWrite> parseIntents(const QJSValue &intents,
@@ -667,6 +674,10 @@ private:
     /** Which can catch a beam (LightCatch::catches()), for the type "fixed",
      *  kept the same way with what the show says the light is. */
     mutable QHash<quint32, QPair<const void *, bool>> m_canCatch;
+    /** What a script that follows live inputs may drive (LiveInputs::mayDrive()),
+     *  asked again every second: what a fixture is said to be can change. */
+    mutable QHash<quint32, bool> m_mayFollow;
+    mutable qint64 m_mayFollowMs = -1;
     mutable QStringList m_typesLower;       //!< fixtureTypes(), lowered once
     mutable bool m_typesLowerBuilt = false;
     /* A colour wheel's slots (ColourMix::wheels()), by fixture and the mode
@@ -748,6 +759,29 @@ private:
     StageBeams      *m_stage = nullptr;
     std::unique_ptr<LightCatch> m_catch;
     qint64           m_caughtMs = -1;
+    /** EffectScript::wantsVoices(): how lit each cell is by who sings, and
+     *  where a pointing one goes, as "_voices". */
+    void addVoices(QJSValue &inputs, const QList<EffectCell> &cells);
+    /** The people it lights: the layer's Aim target when that one has a
+     *  mic, else every stage target with one. */
+    QList<StageTarget *> voicePeople() const;
+    /** What each light that points could do for each of them, again where
+     *  something moved. */
+    void reachPeople(const QList<StageTarget *> &people, const QVector<QVector3D> &at, qint64 now);
+    /** The first Aim look's target of the layer, or none. */
+    StageTarget *aimTarget() const;
+    std::unique_ptr<VoiceLights> m_voices;
+    qint64           m_voicesMs = -1;
+    bool             m_voicesPlaced = false;    //!< m_voiceMovers are the cells' of now
+    QVector<GroupHead> m_voiceMovers;           //!< each head or arm that points
+    QVector<VoiceLights::Mover> m_voiceSpeeds;
+    QVector<int>     m_voiceOf;                 //!< by cell: its place in m_voiceMovers, -1 cannot point
+    QVector<quint32> m_voicePeople;             //!< what m_voiceReach is for: who, and where
+    QVector<QVector3D> m_voiceAt;
+    QVector<VoiceLights::Reach> m_voiceReach;   //!< a row of people for each mover
+    QVector<QVector3D> m_voiceAim;              //!< ... and the point it aims at
+    quint64          m_voiceSight = 0;
+    qint64           m_voiceReachMs = 0;
     mutable double   m_startBeat = 0;
     /** Own speed: the effect's time, run at its "__ownRate" (×1 = as
      *  made). Summed tick by tick so a rate change never jumps the

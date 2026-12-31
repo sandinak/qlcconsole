@@ -1106,6 +1106,48 @@ decided (can change): nudging the selected layer's dimmer from a dial is not
 built; web access has no selection to act on (it lives in the Build tab), and
 Design edits are not remote-controlled.
 
+## Live inputs: levels from the mixer
+
+A **live input** is a number another app sends while the show runs, such as
+how loud each microphone is. An effect uses it by name:
+[Voices](effects.md#voices) lights whoever is singing. A live input never
+fires a cue, and it never reaches a hazard, a relay, a curtain or a laser.
+
+They are in **Connections ▸ Devices ▸ Show control & sync ▸ Live inputs**:
+
+![The Live inputs page: four singers in the list, each with whose mic it is, a level and when it was heard, and two more arriving that are not in the list yet](../images/connections-live-inputs.png)
+
+1. Tick **Listen on port** (1). It is off until you do, and it is this
+   computer's own setting. If the mixer's app runs on another computer, pick
+   the network it is on under **From**; anything from another network is not
+   read. The line under it says where the other app sends to.
+2. In the mixer's app, turn on sending. In StudioLive MIDI Controller that is
+   **Preferences ▸ Send input levels to a lighting app (OSC)**, with the
+   address and port from step 1.
+3. What arrives shows up at the bottom, under **Heard now, not in the list**.
+   Pick rows and **Add**, or **Add All** (2). The names come from the mixer.
+4. **Whose Mic** (3) says whose it is. A [person on the
+   plot](stage-targets.md) with the same name as the channel gets it by
+   itself. The same choice is in the person's own **Edit Target** window,
+   under **Mic**. One person can have two, and two people can share one.
+
+**Hold to Try** is for when there is no mixer in the room: while you hold it,
+everything that uses that input is as if it were loud. Only in Design.
+
+**Edit…** has the row's name (whoever uses it follows a new one), its OSC
+address, which numbers mean nothing and full, and what it does once nothing
+has been heard for 2 seconds: fall to nothing, or stay where it was.
+
+The list is saved with the show, at most 128 rows. What was heard is not.
+
+If people in the show have a mic and nothing is heard, the footer says so.
+
+**From another app**: send one OSC message for each input, over and over, at
+least once a second: any address, a number first (type `f`, `d` or `i`), and
+if you like its name after it as text, such as `/studiolive/line/5 0.82
+"Elphaba"`. Bundles are read too. An OSC message to **OSC in**'s port is a
+cue command; one to this port never is.
+
 ## Checking the hookup
 
 **Connections → Devices → Show control & sync** says whether OSC is listening —

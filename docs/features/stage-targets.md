@@ -59,7 +59,9 @@ Targets are created on the Lighting Studio plot (Top, Front or Side):
    (a riser, truss or tower, for a plain or a Structure-kind target; or a
    **Light** in the floor -- see [A target on a light](#a-target-on-a-light-a-focus-point)),
    a per-target aim-height override, size
-   (for Area, Drum Kit and the band kinds), and color.
+   (for Area, Drum Kit and the band kinds), and color. Once the show has
+   [live inputs](show-control.md#live-inputs-levels-from-the-mixer) there is
+   a **Mic** too: whose microphone it is, for [Voices](effects.md#voices).
 3. An Aim palette named after the target is created for you automatically
    (unless one already exists) — an **Aim** palette, not a Pan/Tilt one,
    specifically because Pan/Tilt carries fixed angles and won't follow the

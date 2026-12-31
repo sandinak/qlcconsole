@@ -60,6 +60,9 @@ add_library(${module_name} SHARED
     showoperate.cpp showoperate.h
     hitbuttons.cpp hitbuttons.h
     crewcalls.cpp crewcalls.h
+    liveinputs.cpp liveinputs.h
+    oscvalues.cpp oscvalues.h
+    voicelights.cpp voicelights.h
     readycheck.cpp readycheck.h
     stagemachines.cpp stagemachines.h
     teachingsettings.cpp teachingsettings.h

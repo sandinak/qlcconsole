@@ -37,6 +37,9 @@
 #include "floorfollow.h"
 #include "fountain.h"
 #include "stagetarget.h"
+#include "liveinputs.h"
+#include "movespeed.h"
+#include "aimsolver.h"
 #include "scenevalue.h"
 #include "universe.h"
 
@@ -750,6 +753,8 @@ void EffectInstance::runTick()
     QJSValue inputs   = buildInputsObject();
     if (m_script.wantsCaught())
         addCaught(inputs, cells);
+    if (m_script.wantsVoices())
+        addVoices(inputs, cells);
     /* Whole cycles with the host's spread: each head waits at the floor,
        then plays its cycles floor to floor and holds there (phaseFull =
        _time × rate + phase is then the run's start plus the head's own
@@ -1475,6 +1480,27 @@ QList<quint32> EffectInstance::typeFiltered(QList<quint32> fxIds) const
     if (fxIds.isEmpty())
         return {};
 
+    /* What comes in from another app drives lights and nothing else: never
+       a hazard, a relay, a curtain (LIVE_INPUTS.md). Here, whatever the
+       script says it is for. */
+    if (m_script.followsLiveInputs())
+    {
+        const qint64 now = ShowClock::nowMs();
+        if (m_mayFollowMs < 0 || now - m_mayFollowMs >= 1000 || now < m_mayFollowMs)
+        {
+            m_mayFollow.clear();
+            m_mayFollowMs = now;
+        }
+        fxIds.removeIf([this](quint32 fid) {
+            auto known = m_mayFollow.constFind(fid);
+            if (known == m_mayFollow.constEnd())
+                known = m_mayFollow.insert(fid, LiveInputs::mayDrive(m_doc->fixture(fid)));
+            return !known.value();
+        });
+        if (fxIds.isEmpty())
+            return {};
+    }
+
     if (!m_typesLowerBuilt)
     {
         /* The script's kinds, lowered once: a fixtureTypes() list and a
@@ -1484,7 +1510,8 @@ QList<quint32> EffectInstance::typeFiltered(QList<quint32> fxIds) const
             m_typesLower << t.toLower();
     }
     const QStringList &types = m_typesLower;
-    if (types.isEmpty())
+    // "light": any light; what isn't one is left out above.
+    if (types.isEmpty() || (m_script.followsLiveInputs() && types.contains(QLatin1String("light"))))
         return fxIds;
     /* "floor": the floor lights under the follow spot's subject
        (FloorFollow), only while the look brings them up at all. */
@@ -1987,24 +2014,30 @@ EffectInstance::effectiveCells(int &gridCols, int &gridRows) const
     return m_looseCells;
 }
 
-bool EffectInstance::aimCentre(QVector3D *centre) const
+StageTarget *EffectInstance::aimTarget() const
 {
     const MonitorProperties *mp = m_doc->monitorProperties();
     Scene *sc = qobject_cast<Scene*>(m_doc->function(m_sceneId));
     if (mp == nullptr || sc == nullptr)
-        return false;
+        return nullptr;
     for (quint32 spid : sc->runtimePalettes())
     {
         QLCPalette *ap = m_doc->palette(spid);
         if (ap == nullptr || ap->type() != QLCPalette::Aim)
             continue;
         if (StageTarget *st = mp->stageTarget(ap->stageTargetId()))
-        {
-            *centre = mp->targetPosition(st);   // where it stands in this blocking
-            return true;                // first Aim look wins, as for Stage Shape
-        }
+            return st;                  // first Aim look wins, as for Stage Shape
     }
-    return false;
+    return nullptr;
+}
+
+bool EffectInstance::aimCentre(QVector3D *centre) const
+{
+    const StageTarget *st = aimTarget();
+    if (st == nullptr)
+        return false;
+    *centre = m_doc->monitorProperties()->targetPosition(st);   // where it stands in this blocking
+    return true;
 }
 
 QList<EffectInstance::SpreadDot> EffectInstance::spreadPreview(QPointF *centre, bool *hasCentre) const
@@ -2403,6 +2436,8 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
     // Where they stand is where they catch from.
     if (moved && m_catch)
         m_catch->moved();
+    if (moved || rebuild)
+        m_voicesPlaced = false;
 
     /* The floor lights under the subject (effect.floorFollow: the follow
        spot's): each floor cell's "floorLevel", 0..1, by the look's Floor
@@ -3069,6 +3104,181 @@ void EffectInstance::addCaught(QJSValue &inputs, const QList<EffectCell> &cells)
     inputs.setProperty("_caught", m_script.engine()->toScriptValue(out));
 }
 
+QList<StageTarget *> EffectInstance::voicePeople() const
+{
+    if (StageTarget *one = aimTarget())
+        if (!one->mics().isEmpty())
+            return { one };
+    QList<StageTarget *> out;
+    if (const MonitorProperties *mp = m_doc->monitorProperties())
+        for (StageTarget *t : mp->stageTargets())
+            if (!t->mics().isEmpty())
+                out << t;
+    return out;
+}
+
+void EffectInstance::reachPeople(const QList<StageTarget *> &people, const QVector<QVector3D> &at, qint64 now)
+{
+    const BeamOcclusion::Model &sight = m_stage->sight();
+    QVector<quint32> who;
+    for (const StageTarget *t : people)
+        who << t->id();
+    /* A new layout, or once a second for what nothing here is told of (a
+       head's calibration, its zoom, how tall somebody is): everyone. Else
+       only who moved: a person who is followed walks fifty times a second. */
+    const bool all = who != m_voicePeople || sight.signature() != m_voiceSight || now - m_voiceReachMs >= 1000
+                     || now < m_voiceReachMs || m_voiceReach.size() != m_voiceMovers.size() * who.size();
+    const QVector<QVector3D> was = m_voiceAt;
+    m_voicePeople = who;
+    m_voiceAt = at;
+    if (all)
+    {
+        m_voiceSight = sight.signature();
+        m_voiceReachMs = now;
+        m_voiceReach = QVector<VoiceLights::Reach>(m_voiceMovers.size() * who.size());
+        m_voiceAim = QVector<QVector3D>(m_voiceReach.size());
+    }
+    else if (at == was)
+        return;
+    for (int m = 0; m < m_voiceMovers.size(); ++m)
+    {
+        const GroupHead &head = m_voiceMovers.at(m);
+        AimSolver::Frame frame;
+        const bool placed = AimSolver::frameFor(m_doc, head, frame);
+        for (int i = 0; i < who.size(); ++i)
+        {
+            if (!all && at.at(i) == was.at(i))
+                continue;
+            VoiceLights::Reach &r = m_voiceReach[m * who.size() + i];
+            r = VoiceLights::Reach();
+            if (!placed)
+                continue;
+            // As an Aim look at them points it: no jump where the layer's own
+            // aim is at the same person, and the mixer comes or goes.
+            const QVector3D point = AimSolver::aimPointFor(m_doc, head, people.at(i), false);
+            const AimSolver::Solution to = AimSolver::solve(frame, point);
+            r.pan = to.panDeg;
+            r.tilt = to.tiltDeg;
+            r.can = to.reachable() && !AimSolver::lineOfSight(m_doc, sight, head.fxi, frame.position, point).blocked;
+            m_voiceAim[m * who.size() + i] = point;
+        }
+    }
+}
+
+/* "_voices": a Float32Array's bytes, four numbers a head in the order of the
+   fixtures -- the share (0..1) of the layer's level it has, and the point on
+   the stage it aims at (metres; not a number: the layer's own aim). As
+   "_caught", numbers and not an object a head. */
+void EffectInstance::addVoices(QJSValue &inputs, const QList<EffectCell> &cells)
+{
+    const qint64 now = nowMs();
+    const double seconds = m_voicesMs < 0 ? 0.0 : double(qBound(qint64(0), now - m_voicesMs, qint64(1000))) / 1000.0;
+    m_voicesMs = now;
+
+    QByteArray out(cells.size() * qsizetype(4 * sizeof(float)), '\0');
+    float *v = reinterpret_cast<float *>(out.data());
+    const float none = std::numeric_limits<float>::quiet_NaN();
+    for (int i = 0; i < cells.size(); ++i)
+    {
+        v[i * 4] = 1.0f;            // the layer as it is
+        v[i * 4 + 1] = v[i * 4 + 2] = v[i * 4 + 3] = none;
+    }
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    if (m_stage != nullptr && mp != nullptr)
+    {
+        if (!m_catch)
+            m_catch.reset(new LightCatch(m_doc));
+        if (!m_voices)
+            m_voices.reset(new VoiceLights);
+        if (!m_voicesPlaced || m_voiceOf.size() != cells.size())
+        {
+            m_voicesPlaced = true;
+            QVector<LightCatch::Cell> heads;
+            heads.reserve(cells.size());
+            QHash<GroupHead, int> known;
+            QHash<quint32, bool> points;
+            m_voiceMovers.clear();
+            m_voiceSpeeds.clear();
+            m_voiceReach.clear();
+            m_voiceOf.fill(-1, cells.size());
+            for (int i = 0; i < cells.size(); ++i)
+            {
+                const EffectCell &c = cells.at(i);
+                heads << LightCatch::Cell{ c.fixtureId, c.head };
+                const Fixture *fx = m_doc->fixture(c.fixtureId);
+                if (!points.contains(c.fixtureId))
+                    points.insert(c.fixtureId, fx != nullptr && fx->fixtureMode() != nullptr
+                                                   && !FloorFollow::cannotPoint(fx));
+                if (!points.value(c.fixtureId))
+                    continue;
+                const GroupHead member(c.fixtureId, AimSolver::isArm(fx, c.head) ? c.head : -1);
+                if (!known.contains(member))
+                {
+                    known.insert(member, int(m_voiceMovers.size()));
+                    m_voiceMovers << member;
+                    m_voiceSpeeds << VoiceLights::Mover{ (quint64(member.fxi) << 32) | quint32(member.head + 1),
+                                                         MoveSpeed::degreesPerSecond(fx) };
+                }
+                m_voiceOf[i] = known.value(member);
+            }
+            m_catch->setCells(heads);
+        }
+
+        const LiveInputs *live = m_doc->liveInputs();
+        const QList<StageTarget *> people = voicePeople();
+        const int n = int(people.size());
+        QVector<VoiceLights::Person> voices;
+        QVector<QVector3D> at;
+        for (const StageTarget *t : people)
+        {
+            VoiceLights::Person p;
+            p.id = t->id();
+            const QStringList mics = t->mics();
+            for (const QString &mic : mics)
+            {
+                p.level = qMax(p.level, live->level(mic));
+                p.heard = p.heard || live->heard(mic);
+            }
+            voices << p;
+            at << mp->targetPosition(t);    // where they stand in this blocking
+        }
+        reachPeople(people, at, now);
+        const VoiceLights::Settings s = VoiceLights::Settings::fromParams(m_paramValues);
+        m_voices->step(seconds, s, voices, m_voiceSpeeds, m_voiceReach);
+
+        const double reach = m_paramValues.value(LightCatch::reachKey(), 100.0) / 100.0;
+        const QVector<float> &in = m_catch->people(*m_stage, at, reach);
+        QVector<int> lit;                   // who there is any light to give for
+        for (int i = 0; i < n; ++i)
+            if (m_voices->lit(i) > 0.0)
+                lit << i;
+        const double whole = m_voices->whole();
+        for (int c = 0; c < cells.size(); ++c)
+        {
+            double most = whole;
+            const int m = m_voiceOf.at(c);
+            if (m >= 0)
+            {
+                const VoiceLights::Held &held = m_voices->held(m);
+                if (held.person >= 0)
+                {
+                    most = qMax(most, m_voices->lit(held.person));
+                    const QVector3D &to = m_voiceAim.at(m * n + held.person);
+                    v[c * 4 + 1] = to.x();
+                    v[c * 4 + 2] = to.y();
+                    v[c * 4 + 3] = to.z();
+                }
+                v[c * 4] = float(s.level(most) * held.open);
+                continue;
+            }
+            for (int i : std::as_const(lit))
+                most = qMax(most, double(in.at(c * n + i)) * m_voices->lit(i));
+            v[c * 4] = float(s.level(most));
+        }
+    }
+    inputs.setProperty("_voices", m_script.engine()->toScriptValue(out));
+}
+
 QJSValue EffectInstance::buildInputsObject() const
 {
     QJSValue obj = m_script.engine()->newObject();
@@ -3704,6 +3914,8 @@ QJSValue EffectInstance::buildDataChannelsObject() const
     {
         if (!subscribed.isEmpty() && !subscribed.contains(it.key()))
             continue; // skip unsubscribed channels
+        if (it.key() == QLatin1String("live") && subscribed.isEmpty())
+            continue; // live inputs only for who asks: it is then kept off hazards
         QJSValue chObj = m_script.engine()->newObject();
         const QVariantMap &vm = it.value();
         for (auto vit = vm.constBegin(); vit != vm.constEnd(); ++vit)
@@ -3989,7 +4201,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
             }
             /* Catch's answer is a share of the light's level: of the
                effect's own Dimmer too. */
-            if (own->dimmer >= 0.0 && m_script.wantsCaught()
+            if (own->dimmer >= 0.0 && m_script.sharesLevel()
                 && (said[IntentKey::Dimmer].set || said[IntentKey::Level].set))
             {
                 const int place = said[IntentKey::Dimmer].set ? IntentKey::Dimmer : IntentKey::Level;
@@ -4114,13 +4326,19 @@ EffectInstance::parseIntents(const QJSValue &intents,
             writes.append(w);
         }
 
+        /* Voices sends a light to a person dark and opens it there: part way
+           between them and what is under it (its cue's fade) is nobody. */
+        const bool wholeAim = m_script.wantsVoices();
         // Pan
         if (havePan)
         {
             spotDeg.setX(panDeg); spotPan = true;
             const QList<SceneValue> svs = fxi->positionToValues(QLCChannel::Pan, panDeg, false, armHead);
             for (const SceneValue &sv : svs)
+            {
                 writes.append({uniIdx, addrBase + (int)sv.channel, sv.value, fxid, sv.channel});
+                writes.last().whole = wholeAim;
+            }
         }
 
         // Tilt
@@ -4129,7 +4347,10 @@ EffectInstance::parseIntents(const QJSValue &intents,
             spotDeg.setY(tiltDeg); spotTilt = true;
             const QList<SceneValue> svs = fxi->positionToValues(QLCChannel::Tilt, tiltDeg, false, armHead);
             for (const SceneValue &sv : svs)
+            {
                 writes.append({uniIdx, addrBase + (int)sv.channel, sv.value, fxid, sv.channel});
+                writes.last().whole = wholeAim;
+            }
         }
 
         if (spotPan || spotTilt)
@@ -4157,7 +4378,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
            sets that level, and it can be read there (see "level" below);
            else a dimmer like any other's. */
         auto ofItsLevel = [this, fxi, fid](quint32 c) {
-            if (!m_script.wantsCaught() || !hasSceneBaseValue(fid, c))
+            if (!m_script.sharesLevel() || !hasSceneBaseValue(fid, c))
                 return false;
             const QLCChannel *ch = fxi->channel(c);
             return fxi->forcedHTPChannels().contains(int(c))

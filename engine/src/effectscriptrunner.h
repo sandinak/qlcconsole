@@ -386,6 +386,7 @@ private:
     /** Named real-time data channels updated by external sources (joystick, beat…).
      *  Accessed only from the main thread; no mutex needed. */
     QHash<QString, QVariantMap> m_dataChannels;
+    quint64 m_liveStamp = 0;        ///< LiveInputs::stamp() of the last tick
 
     /** Live MIDI note state fed to the "midi" data channel for note-reactive
      *  effects (MIDI Keys/Flash/Puddles/Comet). Updated in slotInputValueChanged

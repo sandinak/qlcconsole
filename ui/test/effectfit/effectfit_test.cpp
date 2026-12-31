@@ -80,6 +80,8 @@ Fixture *kind(Doc *doc, const QString &which)
     if (which == "spinner") return add(doc, "Cameo/Cameo-Movo-Beam-100.qxf", "15 Channel");
     if (which == "twoarm")  return add(doc, "Junman/Junman-2-Head.qxf", "16 Channel");
     if (which == "sharpy")  return add(doc, "Clay_Paky/Clay-Paky-Sharpy.qxf", "Vector");
+    if (which == "hazer")   return add(doc, "Antari/Antari-Z-1000-MKII.qxf", "1 Channel");
+    if (which == "laser")   return add(doc, "Laserworld/Laserworld-EL-200RGY.qxf", "Default");
     if (which == "dimmer")
     {
         Fixture *d = new Fixture(doc);
@@ -165,6 +167,11 @@ void EffectFit_Test::whatFitsWhat_data()
     QTest::newRow("bar / Color Catch") << "bar" << "Color Catch" << true;
     QTest::newRow("dimmer / Color Catch") << "dimmer" << "Color Catch" << false;
     QTest::newRow("mover / Color Catch") << "mover" << "Color Catch" << false;
+    // Voices: any light, one that points and one that doesn't.
+    for (const char *f : { "wled", "mover", "par", "bar", "spinner", "twoarm", "sharpy", "dimmer" })
+        QTest::newRow(qPrintable(QString("%1 / Voices").arg(f))) << f << "Voices" << true;
+    QTest::newRow("hazer / Voices") << "hazer" << "Voices" << false;
+    QTest::newRow("laser / Voices") << "laser" << "Voices" << false;
 }
 
 void EffectFit_Test::whatFitsWhat()
@@ -284,6 +291,38 @@ void EffectFit_Test::catchPreviewsABeamSweepingPast()
         QVERIFY2(shades.size() > 1, qPrintable(name + ": every light alike"));
         QTRY_VERIFY(browser->previewFrame(path).lights != first.lights);
     }
+}
+
+/* Voices follows the live inputs: lights, and never what is a danger or a
+   machine. It is a dimmer effect, and its preview is two people taking
+   turns: never all up, never all down, and not the same a moment later. */
+void EffectFit_Test::voicesRunsOnLightsAndPreviewsSinging()
+{
+    Fixture *a = kind(m_doc, "par"), *mover = kind(m_doc, "mover"), *hazer = kind(m_doc, "hazer");
+    QVERIFY(a && mover && hazer);
+    const EffectFit::Need need = needOf(m_doc, "Voices");
+    QCOMPARE(need.types, QStringList("light"));
+    QCOMPARE(EffectScriptCache::categoryForTypes(need.types), QString("Dimmer"));
+    const EffectFit::Result r = EffectFit::fit(need, EffectFit::targetsOf(m_doc, { a->id(), mover->id(), hazer->id() }));
+    QVERIFY(r.fits);
+    QCOMPARE(r.runsOn, 2);
+    const EffectFit::Result none = EffectFit::fit(need, EffectFit::targetsOf(m_doc, { hazer->id() }));
+    QVERIFY(!none.fits);
+    QVERIFY2(none.why.contains("a light"), qPrintable(none.why));
+
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, m_doc);
+    QVERIFY(m_doc->addPalette(look));
+    LookEditor ed(m_doc);
+    ed.setPalette(look->id());
+    EffectBrowser *browser = ed.m_effectBrowser;
+    const QString path = m_doc->effectScriptRunner()->cache()->scriptPath("Voices");
+    const EffectBrowser::Preview first = browser->previewFrame(path);
+    QCOMPARE(first.kind, EffectBrowser::Preview::Lights);
+    QSet<QRgb> shades;
+    for (const QColor &c : first.lights)
+        shades << c.rgb();
+    QVERIFY(shades.size() > 1);
+    QTRY_VERIFY(browser->previewFrame(path).lights != first.lights);
 }
 
 void EffectFit_Test::noTargetsListsEverything()

@@ -502,6 +502,17 @@ void InputOutputManager::setShowControlListener(ShowControlListener *listener)
     m_showControlPage->setListener(listener);
 }
 
+void InputOutputManager::setLiveInputListener(LiveInputListener *listener)
+{
+    m_showControlPage->setLiveInputListener(listener);
+}
+
+void InputOutputManager::showSyncSection(const QString &key)
+{
+    m_ioTabs->setCurrentWidget(m_devicesTree);
+    m_devicesTree->selectShowControlRow(key);
+}
+
 void InputOutputManager::applyToolbarLabelMode()
 {
     // Mirror App::TabLabelMode: 0 = Icon+Text (-> text under icon),

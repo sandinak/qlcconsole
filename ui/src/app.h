@@ -776,9 +776,13 @@ private:
 
 private:
     void initDoc();
+    /** Connections, just made: what listens for other apps (made with the show,
+     *  before any tab), and where its pages' buttons go. */
+    void connectConnectionsTab();
 
 private:
     class ShowControlListener *m_showControlListener = nullptr;
+    class LiveInputListener *m_liveInputListener = nullptr;
     Doc* m_doc;
 
     /** Device-agnostic control-surface engine + the PMJ Black 1 overlay

@@ -27,6 +27,7 @@
 #include "colourmix.h"
 #include "fixturerest.h"
 #include "lightcatch.h"
+#include "liveinputs.h"
 
 #define tr(s) QCoreApplication::translate("EffectFit", s)
 
@@ -42,6 +43,7 @@ EffectFit::Caps EffectFit::capsOf(const Fixture *fixture)
     c.heads = qMax(1, mode->heads().size());
     c.freeRotate = FreeRotation::canSpin(fixture);
     c.strobe = FixtureRest::takesStrobe(fixture);
+    c.light = LiveInputs::mayDrive(fixture);
     c.fixed = LightCatch::catches(fixture);
     c.laser = FixtureRest::hasLaserPatterns(fixture);
     for (quint32 i = 0; i < fixture->channels(); ++i)
@@ -206,6 +208,8 @@ bool EffectFit::typesMatch(const QStringList &types, const Caps &c)
             return true;
         if (tl == QLatin1String("strobe") && c.strobe)
             return true;
+        if (tl == QLatin1String("light") && c.light)
+            return true;
         if (tl == QLatin1String("laser") && c.laser)
             return true;
     }
@@ -287,6 +291,8 @@ EffectFit::Result EffectFit::fit(const Need &need, const Targets &targets)
                 w = tr("a UV channel");
             else if (t == QLatin1String("strobe"))
                 w = tr("a light to flash (lasers are left out)");
+            else if (t == QLatin1String("light"))
+                w = tr("a light (not a hazer, a relay, a curtain or a laser)");
             else if (t == QLatin1String("laser"))
                 w = tr("a laser with a pattern channel");
             else

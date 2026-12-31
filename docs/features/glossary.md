@@ -158,6 +158,7 @@ app's.
 | **Page** | A set of jobs a board's faders and knobs switch to (Colour, Move). [Pages](control-surfaces.md#pages) |
 | **Pick up** | A fader does nothing until it meets the value it edits, so nothing jumps. [A fader is picked up](control-surfaces.md#a-fader-is-picked-up-before-it-follows) |
 | **Board Log** | The last messages in and out of a board, by control name. [A board's menu](control-surfaces.md#a-boards-menu-and-its-board-log) |
+| **Live input** | A number another app sends while the show runs, such as how loud a mic is, used by its name. [Live inputs](show-control.md#live-inputs-levels-from-the-mixer) |
 | **Trigger** | A control (a key, a pad, an OSC message) that fires a cue, hit or scene. [Where a trigger works](control-surfaces.md#where-a-trigger-works) |
 | **Pad Run** | A game controller as the show's GO, armed with two buttons so a dropped pad does nothing. [Pad Run](show-control.md#go-from-the-game-controller-pad-run) |
 | **Phone Run page** | A web page with GO, Back and Stop, off until the show allows it. [The Run page](other-improvements.md#the-run-page-phone-and-tablet) |
