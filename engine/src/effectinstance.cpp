@@ -44,6 +44,7 @@
 
 #include <QJSValueIterator>
 #include <algorithm>
+#include <array>
 #include <QVarLengthArray>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -1418,6 +1419,9 @@ void EffectInstance::playTape(const Fixture *fx, int head, double back, float de
     }
 }
 
+/** The most echoes of one moment (echoFrames()). */
+static constexpr int kMostEchoes = 40;
+
 const EffectInstance::EchoFrames &EffectInstance::echoFrames(int universe, double share, double every) const
 {
     for (const EchoFrames &e : std::as_const(m_echoes))
@@ -1432,7 +1436,6 @@ const EffectInstance::EchoFrames &EffectInstance::echoFrames(int universe, doubl
     // Until an echo of full is dark, or the tape is out: before it there was
     // nothing (at() would say the oldest there is).
     const qint64 begins = m_tape->begins(universe);
-    static constexpr int kMostEchoes = 40;
     double left = share;
     for (int k = 1; k <= kMostEchoes && left * 255.0 >= 1.0 && k * every * 1000.0 <= UniverseTape::kLengthMs; ++k)
     {
@@ -1532,15 +1535,16 @@ void EffectInstance::echoTape(const Fixture *fx, int head, double share, double 
     /* What the heads share (a master dimmer) at the strongest of its echoes
        and now: a head's own echo is then so much of that. */
     int master = 0;
-    QVarLengthArray<float, 48> shared;
-    for (int k = 0; k < echo.frames.size(); ++k)
+    std::array<float, kMostEchoes + 1> shared{};        // now, and each echo
+    const int taps = qMin(int(echo.frames.size()), int(shared.size()));
+    for (int k = 0; k < taps; ++k)
     {
         const TapeLit lit = litOf(light.shared, echo.frames.at(k), base);
-        shared.append(echo.shares.at(k) * lit.level);
-        if (shared.at(k) > shared.at(master) + 1e-4f)
+        shared[k] = echo.shares.at(k) * lit.level;
+        if (shared[k] > shared[master] + 1e-4f)
             master = k;
     }
-    const float up = shared.at(master);
+    const float up = shared[master];
     if (up <= 0.0f)
         return;
     const TapeLit sharedLit = litOf(light.shared, echo.frames.at(master), base);
@@ -1556,10 +1560,10 @@ void EffectInstance::echoTape(const Fixture *fx, int head, double share, double 
         int best = 0;
         float most = -1.0f;
         TapeLit winner;
-        for (int k = 0; k < echo.frames.size(); ++k)
+        for (int k = 0; k < taps; ++k)
         {
             const TapeLit lit = litOf(channels, echo.frames.at(k), base);
-            const float level = shared.at(k) * lit.all();
+            const float level = shared[k] * lit.all();
             // The light now, unless an echo is brighter by a step.
             if (level > most + (k == 0 ? 0.0f : 0.5f / 255.0f))
             {
@@ -1571,7 +1575,7 @@ void EffectInstance::echoTape(const Fixture *fx, int head, double share, double 
         if (best == 0 && master == 0)
             continue;               // it is the brightest it has been: as it is
         if (winner.dimmer || winner.peak >= 0.0f)
-            writeEcho(channels, winner, best, shared.at(best) / up);
+            writeEcho(channels, winner, best, shared[best] / up);
     }
 }
 
