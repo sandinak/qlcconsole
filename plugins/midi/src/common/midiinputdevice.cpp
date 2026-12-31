@@ -60,3 +60,19 @@ void MidiInputDevice::feedSysEx(const uchar *data, int length)
             emit sysExReceived(uid(), message);
     }
 }
+
+bool MidiInputDevice::isSysExPacket(const uchar *data, int length)
+{
+    if (data == nullptr || length <= 0)
+        return false;
+    const uchar first = data[0];
+    if (first == 0xF0)
+        return true;
+    if (!m_sysEx.inProgress())
+        return false;
+    if (first < 0x80 || first == 0xF7)
+        return true;
+    if (first < 0xF8)               // (real-time may come in between)
+        m_sysEx.reset();
+    return false;
+}

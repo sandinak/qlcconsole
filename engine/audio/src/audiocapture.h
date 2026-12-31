@@ -138,6 +138,10 @@ public:
 protected:
     void stop();
 
+    /** A device that can't do the format asked for gives its own, with more
+     *  channels maybe: the block must hold what initialize() ended up with. */
+    void makeRoomForFormat();
+
     /*!
      * Reads up to \b maxSize uint16 from \b the input interface device.
      * Returns an array of the bytes read, or an empty array if an error occurred.

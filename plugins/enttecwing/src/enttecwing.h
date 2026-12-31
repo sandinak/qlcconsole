@@ -36,6 +36,7 @@ class QUdpSocket;
 class EnttecWing final : public QLCIOPlugin
 {
     Q_OBJECT
+    friend class Wing_Test;
     Q_INTERFACES(QLCIOPlugin)
     Q_PLUGIN_METADATA(IID QLCIOPlugin_iid)
 
@@ -129,6 +130,13 @@ protected:
 
     /** Add a newly-created device to the plugin's list of devices */
     void addDevice(Wing* device);
+
+    /** The most wings the plugin lists: anything on the network can say
+     *  it is one */
+    static const int kMostWings = 32;
+
+    /** What a wing at @a sender sent: a new one gets a line of its own */
+    void received(const QHostAddress& sender, const QByteArray& data);
 
     /** Remove a specific device from the plugin */
     void removeDevice(Wing* device);

@@ -56,7 +56,8 @@ constexpr unsigned char kVendorInterfaceOutRequestType =
 UDMXDevice::UDMXDevice(struct libusb_device* device, libusb_device_descriptor *desc, QObject* parent)
     : QThread(parent)
     , m_device(device)
-    , m_descriptor(desc)
+    , m_productString(desc != NULL ? desc->iProduct : 0)
+    , m_product(desc != NULL ? desc->idProduct : 0)
     , m_handle(NULL)
     , m_running(false)
     , m_universe(QByteArray(DMX_CHANNELS, 0))
@@ -119,7 +120,7 @@ void UDMXDevice::extractName()
         int len = 0;
 
         /* Extract the name */
-        len = libusb_get_string_descriptor_ascii(handle, m_descriptor->iProduct,
+        len = libusb_get_string_descriptor_ascii(handle, m_productString,
                                                (uchar*) &buf, sizeof(buf));
         if (len > 0)
         {
@@ -181,7 +182,7 @@ bool UDMXDevice::open()
         int ret = libusb_open(m_device, &m_handle);
         if (ret < 0)
         {
-            qWarning() << "Unable to open uDMX with idProduct:" << m_descriptor->idProduct;
+            qWarning() << "Unable to open uDMX with idProduct:" << m_product;
             m_handle = NULL;
         }
     }

@@ -17,11 +17,14 @@
   limitations under the License.
 */
 
+#include <QSignalSpy>
 #include <QTest>
 
 #define protected public
 #include "wing.h"
 #undef protected
+
+#include "enttecwing.h"
 
 #include "wing_test.h"
 
@@ -202,4 +205,21 @@ void Wing_Test::cache()
 
     es.setCacheValue(3, uchar(255));
     QCOMPARE(es.cacheValue(3), uchar(0));
+}
+
+void Wing_Test::wingsKeptHaveALimit()
+{
+    EnttecWing plugin;      // told what a wing sent without a socket
+    QByteArray playback("WODD");
+    playback.append(char(0x01)).append(char(0x01));     // firmware, a playback wing
+    playback.append(QByteArray(32, char(0)));
+    for (quint32 i = 1; i <= 200; ++i)
+        plugin.received(QHostAddress(quint32(0x0A000000 + i)), playback);
+    QCOMPARE(int(plugin.inputs().size()), 32);
+
+    // One it has is still heard.
+    QSignalSpy heard(&plugin, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)));
+    playback[15] = char(200);       // its first fader
+    plugin.received(QHostAddress(quint32(0x0A000001)), playback);
+    QVERIFY(heard.count() > 0);
 }
