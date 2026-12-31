@@ -2170,12 +2170,13 @@ void VirtualConsole::keyReleaseEvent(QKeyEvent* event)
     }
 
     /* What its press sent: with Shift let go first the release says another
-       sequence, and a Flash stayed lit. */
+       sequence, and a Flash stayed lit. A key not down here says nothing: it
+       was pressed elsewhere, or let go of already (releaseKeys()) -- the
+       search box in the main bar passes on the release of a key held as it
+       took the keyboard, and each release went out twice. */
     const quint32 physical = KeyTriggers::physicalKey(event);
     if (m_keysDown.contains(physical))
         emit keyReleased(m_keysDown.take(physical));
-    else
-        emit keyReleased(QKeySequence(event->key() | (event->modifiers() & ~Qt::ControlModifier)));
 
     event->accept();
 }
