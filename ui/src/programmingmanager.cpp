@@ -421,6 +421,7 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
     connect(copySc, SIGNAL(activated()), this, SLOT(slotCopy()));
     QShortcut *pasteSc = new QShortcut(QKeySequence::Paste, this);
     pasteSc->setContext(Qt::WidgetWithChildrenShortcut);
+    pasteSc->setAutoRepeat(false);          // held down: one copy, not one for each repeat
     connect(pasteSc, SIGNAL(activated()), this, SLOT(slotPaste()));
 
     // ⌘F: Build's one search, as ⌘F finds in the Show Tree's Library.

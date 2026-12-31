@@ -3865,6 +3865,7 @@ void App::initActions()
     m_modeToggleAction = new QAction(QIcon(":/operate.png"), tr("&Operate"), this);
     m_modeToggleAction->setToolTip(tr("Switch to operate mode"));
     m_modeToggleAction->setShortcut(OperateLock::modeShortcut());
+    m_modeToggleAction->setAutoRepeat(false);   // held down: once, not to and fro
     connect(m_modeToggleAction, SIGNAL(triggered(bool)), this, SLOT(slotModeToggle()));
 
     /* The mode button's ▾ (REHEARSAL_MODE.md B): the three modes by name.
@@ -3884,6 +3885,7 @@ void App::initActions()
     });
     m_modeRehearsalAction->setObjectName(QStringLiteral("modeRehearsal"));
     m_modeRehearsalAction->setShortcut(QKeySequence(QStringLiteral("CTRL+ALT+F12")));
+    m_modeRehearsalAction->setAutoRepeat(false);    // held down: once
     m_modeRehearsalAction->setToolTip(tr("Rehearsal mode: the show runs for real with editing open"));
     addAction(m_modeRehearsalAction);      // the shortcut works from anywhere
     m_modeOperateAction = m_modeMenu->addAction(tr("Operate"), this, [this]() {
@@ -3915,6 +3917,7 @@ void App::initActions()
     m_controlFullScreenAction = new QAction(QIcon(":/fullscreen.png"), tr("Full Screen"), this);
     m_controlFullScreenAction->setObjectName(QStringLiteral("viewFullScreen"));
     m_controlFullScreenAction->setCheckable(true);
+    m_controlFullScreenAction->setAutoRepeat(false);
 #if defined(Q_OS_MACOS)
     m_controlFullScreenAction->setShortcuts({ QKeySequence(Qt::META | Qt::CTRL | Qt::Key_F),
                                               QKeySequence(Qt::CTRL | Qt::Key_F11) });

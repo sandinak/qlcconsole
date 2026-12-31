@@ -50,6 +50,20 @@ private slots:
     void customMenu();
     void toggle();
     void flash();
+    /** The keyboard fuzz test (12-30): a Flash's key held down, and Shift let
+     *  go first, Ctrl held with it, the keyboard gone elsewhere, another page
+     *  in front, Design, its frame disabled: the light goes off every time. */
+    void aHeldFlashKeyIsAlwaysLetGo_data();
+    void aHeldFlashKeyIsAlwaysLetGo();
+    /** The same for a pad on a board: Design, or its frame disabled. */
+    void aHeldFlashPadIsAlwaysLetGo_data();
+    void aHeldFlashPadIsAlwaysLetGo();
+    /** The console's keys work while a cue list or a fader in it has the
+     *  keyboard; keys it has no use for stay the list's, and a text field
+     *  keeps them all. */
+    void theConsolesKeysWorkFromAListInIt();
+    /** 0.7: ⌘ (Ctrl) with a letter is the app's, never the widget's on it. */
+    void commandAndALetterIsNotTheLetter();
     void stopAllIsTheOneAllOffPath();
     void stepButtonsOnATreeListGoThroughTheOneGoPath();
     void stepButtonsOnAPlainChaserStepDirectly();
