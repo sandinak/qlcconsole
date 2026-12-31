@@ -152,6 +152,31 @@ private:
     qint64 m_bytes = 0;
     qint16 m_level = 32767;
 };
+
+/** An output unplugged in the middle of a song, or one that never opens. */
+class GoneOutput final : public AudioRenderer
+{
+public:
+    explicit GoneOutput(int takes) : m_takes(takes) {}
+    ~GoneOutput() override { stop(); }
+    bool initialize(quint32, int, AudioFormat) override { return true; }
+    qint64 latency() const override { return 0; }
+    void drain() override {}
+    void reset() override {}
+    void suspend() override {}
+    void resume() override {}
+    void run() override
+    {
+        if (m_takes > 0)
+            AudioRenderer::run();
+    }
+
+protected:
+    qint64 writeAudio(unsigned char *, qint64 size) override { return m_takes > 0 && m_takes-- > 1 ? size : 0; }
+
+private:
+    int m_takes;
+};
 }
 
 void AudioOutputs_Test::init()
@@ -258,6 +283,37 @@ void AudioOutputs_Test::aFadeOutEndsInSilence()
     // The rest of the last buffer used to come out at full level.
     QCOMPARE(s_last.load(), 0);
     QVERIFY2(!s_rose.load(), "the sound came back up during its fade out");
+    m_doc->deleteFunction(song->id());
+}
+
+void AudioOutputs_Test::aSongWhoseOutputIsGoneStillEnds_data()
+{
+    QTest::addColumn<int>("takes");
+    QTest::addColumn<uint>("fadeOut");
+    QTest::newRow("unplugged") << 5 << 0u;
+    QTest::newRow("unplugged, a fade at its end") << 5 << 500u;
+    QTest::newRow("never opened") << 0 << 0u;
+}
+
+/* The sound output is unplugged in the middle of a song: it takes nothing
+   any more and never says the song ended, so the song played on for ever and
+   whatever waits for its end waited with it. It ends when it would have. */
+void AudioOutputs_Test::aSongWhoseOutputIsGoneStillEnds()
+{
+    QFETCH(int, takes);
+    QFETCH(uint, fadeOut);
+    Audio::setRendererFactory([takes](Audio *) -> AudioRenderer * { return new GoneOutput(takes); });
+    Audio *song = new Audio(m_doc);
+    song->m_decoder = new SteadyDecoder(44100 * 4 * 3);     // three seconds
+    song->setTotalDuration(3000);
+    song->setFadeOutSpeed(fadeOut);
+    QVERIFY(m_doc->addFunction(song));
+    QElapsedTimer t;
+    song->start(m_doc->masterTimer(), FunctionParent::master());
+    QTRY_VERIFY_WITH_TIMEOUT(song->isRunning(), 5000);
+    t.start();
+    QTRY_VERIFY_WITH_TIMEOUT(!song->isRunning(), 10000);
+    QVERIFY2(t.elapsed() > 2000, qPrintable(QString("cut after %1 ms").arg(t.elapsed())));
     m_doc->deleteFunction(song->id());
 }
 

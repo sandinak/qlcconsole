@@ -32,6 +32,8 @@ private slots:
     void aSongFadesOutAtItsOwnEnd();
     /** Faded to nothing it stays there: no burst at full level after it */
     void aFadeOutEndsInSilence();
+    void aSongWhoseOutputIsGoneStillEnds_data();
+    void aSongWhoseOutputIsGoneStillEnds();
 
 private:
     class Doc *m_doc = nullptr;

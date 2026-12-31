@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QElapsedTimer>
 #include <QDebug>
 #include <QMutexLocker>
 #include <cstring>
@@ -26,6 +27,7 @@
 
 AudioRenderer::AudioRenderer (QObject* parent)
     : QThread (parent)
+    , m_stuck(false)
     , m_looped(false)
     , m_fadeStep(0.0)
     , m_userStop(true)
@@ -159,6 +161,9 @@ void AudioRenderer::run()
     audioDataRead = 0;
     bool sourceEofReached = false;
     quint32 eosWaitCycles = 0;
+    QElapsedTimer taken;            // since the output last took anything
+    taken.start();
+    m_stuck.store(false);
 
     int sampleSize = m_adec->audioParameters().sampleSize();
     if (sampleSize > 2)
@@ -274,6 +279,11 @@ void AudioRenderer::run()
                     }
                 }
                 audioDataWritten = writeAudio(audioData, audioDataRead);
+                if (audioDataWritten > 0)
+                {
+                    taken.restart();
+                    m_stuck.store(false);
+                }
                 if (audioDataWritten < audioDataRead)
                 {
                     pendingAudioBytes = audioDataRead - audioDataWritten;
@@ -287,7 +297,16 @@ void AudioRenderer::run()
                 audioDataWritten = writeAudio(audioData + (audioDataRead - pendingAudioBytes), pendingAudioBytes);
                 pendingAudioBytes -= audioDataWritten;
                 if (audioDataWritten == 0)
+                {
+                    if (taken.hasExpired(kStuckMs))
+                        m_stuck.store(true);
                     usleep(15000);
+                }
+                else
+                {
+                    taken.restart();
+                    m_stuck.store(false);
+                }
             }
             //qDebug() << "[Cycle] read:" << audioDataRead << ", written:" << audioDataWritten << ", pending:" << pendingAudioBytes;
         }

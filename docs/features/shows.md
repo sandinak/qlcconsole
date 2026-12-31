@@ -642,7 +642,9 @@ audio settings (the one audio triggers use), at 24, 25, 29.97 drop-frame
 and 30 fps, either polarity; the rate is found by itself. The chip then
 reads **LTC** instead of MTC, and it is followed like the others: locates,
 seeks, and the look freezes when the sound stops. A cable pulled or a
-song restarted is caught up within two frames of the code coming back.
+song restarted is caught up within three frames of the code coming back. A
+click or a crackle on the cable is never taken for a time: a new place
+counts once the next frame follows it.
 
 - Feed it a line-level signal, not a microphone. A hot or distorted square
   is fine; a signal under about half a percent of full scale is taken for

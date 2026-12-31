@@ -39,6 +39,8 @@ private slots:
     void mtcQuarterFrame();
     void mtcFullFrame();
     void mtcPartialIgnored();
+    void mtcLostPiecesNameNoTime();
+    void mtcTwiceAndBackwards();
     void sysExIsPutBackTogether();
     /** Which listed ports are boards that are here: not offline, not
      *  another program's test-bench port (MidiEndpointFilter). */

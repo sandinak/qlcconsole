@@ -404,6 +404,64 @@ void Ltc_Test::jump()
     QVERIFY(same(got.frames.back(), { 0, 42, 0, 22, false }));
 }
 
+void Ltc_Test::aClickNamesNoTime_data()
+{
+    QTest::addColumn<int>("kind");
+    QTest::newRow("the cable crackles") << 0;
+    QTest::newRow("a buffer cut short") << 1;
+    QTest::newRow("a buffer played twice") << 2;
+    QTest::newRow("a moment of nothing") << 3;
+}
+
+/* LTC has no check of its own: a few hurt milliseconds can spell a whole
+   frame, sync word and all, that names any time of day. It must never be
+   handed on: a cue between here and there would fire by itself. */
+void Ltc_Test::aClickNamesNoTime()
+{
+    QFETCH(int, kind);
+    unsigned seed = 1;
+    auto roll = [&seed](int of) { seed = seed * 1664525u + 1013904223u; return int((seed >> 8) % unsigned(of)); };
+    size_t read = 0;
+    for (int run = 0; run < 400; ++run)
+    {
+        Got got;
+        LtcDecoder d;
+        d.setSampleRate(48000);
+        d.setCallback(collect, &got);
+        Encoder enc(48000, 25.0);
+        std::vector<int16_t> audio;
+        Code c = { 0, 10, roll(58), roll(25), false };
+        const qint64 start = LtcDecoder::toMilliseconds({ c.h, c.m, c.s, c.f, false, 25, 0 });
+        for (int i = 0; i < 25; i++)
+        {
+            enc.frame(c, audio);
+            c = next(c, 25);
+        }
+        const size_t at = size_t(5 * 1920 + roll(15 * 1920));
+        const int n = 10 + roll(140);               // up to 3 ms
+        const auto here = audio.begin() + long(at);
+        if (kind == 0 || kind == 3)
+            for (int i = 0; i < n; i++)
+                audio[at + size_t(i)] = kind == 3 ? int16_t(0) : int16_t(roll(24000) - 12000);
+        else if (kind == 1)
+            audio.erase(here, here + n);
+        else
+        {
+            const std::vector<int16_t> again(here - n * 4, here - n * 3);
+            audio.insert(here, again.begin(), again.end());
+        }
+        feed(d, audio);
+        read += got.frames.size();
+        for (const LtcDecoder::Frame &f : got.frames)
+        {
+            const qint64 ms = LtcDecoder::toMilliseconds(f);
+            QVERIFY2(ms >= start - 80 && ms <= start + 25 * 40 + 80,
+                     qPrintable(QString("run %1: %2 ms away").arg(run).arg(ms - start)));
+        }
+    }
+    QVERIFY2(read > 400 * 18, qPrintable(QString::number(read)));    // and it goes on reading
+}
+
 void Ltc_Test::milliseconds()
 {
     LtcDecoder::Frame f;
