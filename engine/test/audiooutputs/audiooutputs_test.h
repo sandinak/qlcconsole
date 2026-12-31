@@ -29,6 +29,12 @@ private slots:
     void aSongWhoseOutputIsGoneStillEnds_data();
     void aSongWhoseOutputIsGoneStillEnds();
 
+    /** A song given another file while it still fades out after its stop: its
+     *  output, which reads the old file, goes first. */
+    void anotherFileWhileItFadesOut();
+    /** Paused before the sound card is open. */
+    void pausedAsItsOutputOpens();
+
 private:
     class Doc *m_doc = nullptr;
 };

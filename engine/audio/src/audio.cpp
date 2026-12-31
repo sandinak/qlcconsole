@@ -134,7 +134,11 @@ void Audio::setTotalDuration(quint32 msec)
 
 bool Audio::setSourceFileName(QString filename)
 {
-    releasePrimedOutput();     // it reads the old file's decoder
+    /* Every output that reads the old file's decoder goes first: one held
+       for a count-in, and one that still fades out after the song was
+       stopped (it went on reading the decoder deleted here). */
+    releasePrimedOutput();
+    releaseOutput();
     if (m_sourceFileName.isEmpty() == false)
     {
         // unload previous source
