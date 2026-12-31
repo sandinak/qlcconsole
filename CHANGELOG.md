@@ -12,6 +12,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+- **Control surfaces can't hold the console up** (review of every way in, 2026-12-31): what a Mackie Control or OpenDeck board sends has limits, and MIDI going out on Linux to two boards at once no longer mixes. `SurfaceSim_Test::aSlowBoardIsNotWaitedForForever`.
+
 ## [0.6.2] - 2026-12-31
 
 0.6.2 is a fix release for shows in use. If you only read one line: Blackout
