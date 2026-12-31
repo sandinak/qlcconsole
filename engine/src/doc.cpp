@@ -629,7 +629,7 @@ QString Doc::keepWithShow(const QString& filePath, const QString& subdir) const
                 return dest;
             continue;
         }
-        if (out.open(QIODevice::WriteOnly) && out.write(bytes) == bytes.size())
+        if (out.open(QIODevice::WriteOnly) && out.write(bytes) == bytes.size() && out.flush())
             return dest;
         out.remove();
         return filePath;

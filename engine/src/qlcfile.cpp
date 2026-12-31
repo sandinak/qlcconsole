@@ -117,8 +117,11 @@ bool QLCFile::writeXMLHeader(QXmlStreamWriter *xml, const QString &content, cons
 
 QFile::FileError QLCFile::writeWhole(const QString &path, const QByteArray &contents, QString *why)
 {
+    /* flush() asked for itself: write() only fills a buffer at first, and
+       commit() in Qt 6.8.1 doesn't look at what became of the last 16 KB. */
     QSaveFile file(path);
-    if (file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size() && file.commit())
+    if (file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size() && file.flush()
+        && file.commit())
         return QFile::NoError;
     qWarning() << Q_FUNC_INFO << "Could not write" << path << "-" << file.errorString();
     if (why != nullptr)

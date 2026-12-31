@@ -9318,7 +9318,8 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         qWarning() << fileName << KLeftOut;
     // A short write (a full disk, a volume gone) never replaces the show it
     // was to replace: the old file stays, and the save says so.
-    if (file.write(xml) != xml.size() || !file.commit())
+    // (flush() by itself: see QLCFile::writeWhole().)
+    if (file.write(xml) != xml.size() || !file.flush() || !file.commit())
     {
         qWarning() << "Could not write" << fileName << "-" << file.errorString() << "; kept as it was";
         return file.error() == QFile::NoError ? QFile::WriteError : file.error();

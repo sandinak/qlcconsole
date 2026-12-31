@@ -103,7 +103,7 @@ namespace
     {
         QDir().mkpath(QFileInfo(path).absolutePath());
         QFile part(path + QStringLiteral(".part"));
-        if (!part.open(QIODevice::WriteOnly) || part.write(bytes) != bytes.size())
+        if (!part.open(QIODevice::WriteOnly) || part.write(bytes) != bytes.size() || !part.flush())
             return false;
         part.close();
         QFile::remove(path);
