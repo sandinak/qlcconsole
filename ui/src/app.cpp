@@ -7683,6 +7683,8 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
     if (m_viewNotice == nullptr)
         return;
     m_viewNotice->setStyleSheet(QString());     // showInputDeviceNotice() may have tinted it
+    // (Device and fixture names go in it as they are.)
+    m_viewNoticeText->setTextFormat(Qt::PlainText);
     m_viewNoticeText->setText(text);
     m_viewNoticeAction = action;
     m_viewNoticeButton->setText(buttonText);
@@ -13897,12 +13899,12 @@ void App::showTeachingMenu()
     menu.addAction(tr("What Teaching Mode Does"), this, []() {
         HelpBrowser::open(QStringLiteral("teaching.md"));
     });
-    if (!teach->link().isEmpty())
+    if (const QUrl handout = teach->handout(); !handout.isEmpty())
     {
-        const QString link = teach->link();
         menu.addAction(teach->lesson().isEmpty() ? tr("Lesson Handout")
                                                  : tr("Lesson %1 handout").arg(teach->lesson()),
-                       this, [link]() { QDesktopServices::openUrl(QUrl::fromUserInput(link)); });
+                       this, [handout]() { QDesktopServices::openUrl(handout); })
+            ->setToolTip(handout.toDisplayString());
     }
     /* The PIN opens the higher levels until the show is closed (Q341,
        Q342): from here, rather than a new menu item. */
