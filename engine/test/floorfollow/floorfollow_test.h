@@ -46,6 +46,10 @@ private slots:
     void offLeavesTheFloorToTheScene();
     void aFloorLightEasesOverFloorFade();
     void anUplightDimsByItsDimmer();
+    /* The trail behind the subject (Leaves a Trail). */
+    void aTrailGoesOutOverTheTrailTime();
+    void aTrailThatStaysPaintsTheStep();
+    void theTrailChangedWhileItPlays();
 
     /* Phase 2: a target on a light, and what focusing to it keeps. */
     void aTargetOnALightStandsOnItsTop();

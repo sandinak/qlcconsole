@@ -126,6 +126,9 @@ Fixture *add(Doc *doc, QLCFixtureDef *def, const QString &mode, const QString &n
     return f;
 }
 
+/* Leaves a Trail (followspot.js's "floorTrail"). */
+enum Trail { kTrailOff = 0, kTrailFades, kTrailStays };
+
 QLCPalette *followPalette(Doc *doc, int mode, double radiusCm, double fadeMs)
 {
     QLCPalette *p = new QLCPalette(QLCPalette::Effect, doc);
@@ -531,6 +534,9 @@ void FloorFollow_Test::theScriptDeclaresTheFloor()
     const FloorFollow::Settings s = FloorFollow::fromParams(defaults);
     QCOMPARE(s.mode, int(FloorFollow::Off));
     QVERIFY(qAbs(s.radiusM - FloorFollow::kDefaultRadiusM) < 1e-6);   // a float in the script's defs
+    // The trail: Off for every older show, and only with the floor lights.
+    QCOMPARE(defaults.value("floorTrail", -1.0), double(kTrailOff));
+    QCOMPARE(defaults.value("trailTime", -1.0), 4.0);
     // Another script does not take the floor.
     EffectScript other;
     QVERIFY(other.load(kScripts + "spell-spread.js"));
@@ -783,6 +789,150 @@ void FloorFollow_Test::anUplightDimsByItsDimmer()
     const QHash<quint64, double> g = scalesAt(inst, 1020);
     QCOMPARE(g.value(key(a->id(), 0), -1.0), 0.0);
     QVERIFY(!g.contains(key(b->id(), 0)));
+}
+
+/* Leaves a Trail, Fades: a light the subject has left goes out over the
+   Trail Time and no other time -- not Floor Fade's, shorter or longer. */
+void FloorFollow_Test::aTrailGoesOutOverTheTrailTime()
+{
+    QLCFixtureDef *upDef = lightDef(m_doc, false);
+    Fixture *uplight = add(m_doc, upDef, QString(), "Uplight", 0, QVector3D(0, 3000, 0));
+    const QPointF at = FloorFollow::cellPoints(m_doc, uplight->id()).first();
+    const QVector3D on(float(at.x()), float(at.y()), 0.0f);
+    for (double floorFade : { 0.0, 300.0, 5000.0 })
+    {
+        Show show = followShow(m_doc, { uplight }, on, FloorFollow::WithinRadius, 45.72, floorFade);
+        show.follow->setEffectParamValue("floorTrail", kTrailFades);
+        show.follow->setEffectParamValue("trailTime", 2);
+        EffectInstance inst(m_doc, show.scene->id(), show.follow->id());
+        QVERIFY2(inst.isValid(), qPrintable(inst.error()));
+        QVERIFY(!scalesAt(inst, 1000).contains(key(uplight->id(), 0)));     // full
+        show.subject->setPosition(on + QVector3D(0.0f, 3.0f, 0.0f));
+        qint64 ms = 1000;
+        for (int i = 1; i < 20; ++i)
+        {
+            ms += 100;
+            const double now = scalesAt(inst, ms).value(key(uplight->id(), 0), 1.0);
+            QVERIFY2(qAbs(now - (1.0 - 0.05 * i)) < 0.01,
+                     qPrintable(QString("Floor Fade %1, tick %2: %3").arg(floorFade).arg(i).arg(now)));
+        }
+        for (int i = 0; i < 3; ++i)
+            ms += 100, scalesAt(inst, ms);
+        QCOMPARE(scalesAt(inst, ms + 100).value(key(uplight->id(), 0), -1.0), 0.0);
+    }
+}
+
+/* Leaves a Trail, Stays: the subject walks from cell 10 of a step to cell
+   50 and off it. Every cell they passed stays up, for good; one at the edge
+   of the radius stays as far up as it came; the far ends stay down. The
+   next run starts with a clean floor. */
+void FloorFollow_Test::aTrailThatStaysPaintsTheStep()
+{
+    QLCFixtureDef *stepDef = loadDef(m_doc, kData + "PHS-Chorus-Step-Row-64.qxf");
+    QVERIFY(stepDef != nullptr);
+    Fixture *bar = add(m_doc, stepDef, "ALL", "DS1 #1", 0, QVector3D(6000, 2000, 0));
+    QVERIFY(bar != nullptr);
+    const QVector<QPointF> pts = FloorFollow::cellPoints(m_doc, bar->id());
+    QCOMPARE(pts.size(), 64);
+    const double r = 0.15;      // cells 33 mm apart: 4 or 5 each way full
+    auto stand = [&](Show &show, double cell, double off = 0.0) {
+        const QPointF p = pts.at(int(cell));
+        show.subject->setPosition(QVector3D(float(p.x()), float(p.y() + off), 0.0f));
+    };
+    Show show = followShow(m_doc, { bar }, QVector3D(float(pts.at(10).x()), float(pts.at(10).y()), 0.0f),
+                           FloorFollow::WithinRadius, r * 100.0);
+    show.follow->setEffectParamValue("floorTrail", kTrailStays);
+    qint64 ms = 1000;
+    {
+        EffectInstance inst(m_doc, show.scene->id(), show.follow->id());
+        QVERIFY2(inst.isValid(), qPrintable(inst.error()));
+        for (int cell = 10; cell <= 50; ++cell)
+        {
+            stand(show, cell);
+            scalesAt(inst, ms += 20);
+        }
+        stand(show, 50, 3.0);       // off the step
+        scalesAt(inst, ms += 20);
+        const QHash<quint64, double> f = scalesAt(inst, ms += 60000);
+        int part = 0;
+        for (int p = 0; p < 64; ++p)
+        {
+            double want = 0.0;      // the nearest they came to it
+            for (int cell = 10; cell <= 50; ++cell)
+                want = qMax(want, FloorFollow::level(QLineF(pts.at(p), pts.at(cell)).length(), r));
+            const double got = f.value(key(bar->id(), quint32(p * 3)), 1.0);
+            QVERIFY2(qAbs(got - want) < 0.01, qPrintable(QString("cell %1 at %2, want %3").arg(p).arg(got).arg(want)));
+            if (p >= 10 && p <= 50)
+                QCOMPARE(got, 1.0);
+            part += want > 0.0 && want < 1.0 ? 1 : 0;
+        }
+        QVERIFY(part > 0);
+        QCOMPARE(f.value(key(bar->id(), 0), -1.0), 0.0);
+        QCOMPARE(f.value(key(bar->id(), 63 * 3), -1.0), 0.0);
+        // Still played with nobody near it: the trail is not a frozen frame.
+        QVERIFY(!inst.canIdle());
+    }
+    // The cue again: only where they stand now.
+    stand(show, 40);
+    EffectInstance again(m_doc, show.scene->id(), show.follow->id());
+    const QHash<quint64, double> g = scalesAt(again, 1000);
+    QCOMPARE(g.value(key(bar->id(), 20 * 3), -1.0), 0.0);
+    QVERIFY(!g.contains(key(bar->id(), 40 * 3)));
+
+    /* Passed quicker than Floor Fade brings a cell up: it still comes all
+       the way up behind them. */
+    show.follow->setEffectParamValue(FloorFollow::fadeKey(), 1000);
+    stand(show, 5);
+    EffectInstance quick(m_doc, show.scene->id(), show.follow->id());
+    scalesAt(quick, ms = 1000);
+    stand(show, 40);
+    const double soon = scalesAt(quick, ms += 20).value(key(bar->id(), 40 * 3), 1.0);
+    QVERIFY2(soon < 0.1, qPrintable(QString::number(soon)));
+    stand(show, 40, 3.0);
+    for (int i = 0; i < 12; ++i)
+        scalesAt(quick, ms += 100);
+    QVERIFY(!scalesAt(quick, ms += 20).contains(key(bar->id(), 40 * 3)));
+}
+
+/* Leaves a Trail changed while the follow spot plays, as the layer page
+   does it: Off as it always was, then on from where the lights are, then
+   Off again wipes the floor over Floor Fade. */
+void FloorFollow_Test::theTrailChangedWhileItPlays()
+{
+    QLCFixtureDef *upDef = lightDef(m_doc, false);
+    Fixture *a = add(m_doc, upDef, QString(), "Uplight A", 0, QVector3D(-2000, 3000, 0));
+    Fixture *b = add(m_doc, upDef, QString(), "Uplight B", 10, QVector3D(2000, 3000, 0));
+    const QPointF pa = FloorFollow::cellPoints(m_doc, a->id()).first();
+    const QPointF pb = FloorFollow::cellPoints(m_doc, b->id()).first();
+    const QVector3D onA(float(pa.x()), float(pa.y()), 0.0f), onB(float(pb.x()), float(pb.y()), 0.0f);
+    Show show = followShow(m_doc, { a, b }, onA, FloorFollow::WithinRadius, 45.72, 1000);
+    EffectInstance inst(m_doc, show.scene->id(), show.follow->id());
+    QVERIFY(inst.isValid());
+    auto set = [&](int trail) {
+        show.follow->setEffectParamValue("floorTrail", trail);
+        inst.reloadParamsFromPalette();
+    };
+    auto level = [&](Fixture *f, qint64 ms) { return scalesAt(inst, ms).value(key(f->id(), 0), 1.0); };
+
+    // No trail in the look: down over Floor Fade, as before there was one.
+    QCOMPARE(level(a, 1000), 1.0);
+    show.subject->setPosition(onB);
+    QVERIFY(qAbs(level(a, 1100) - 0.9) < 0.01);
+    QVERIFY(qAbs(level(a, 1200) - 0.8) < 0.01);
+    // Stays, half way down: it stops there.
+    set(kTrailStays);
+    QVERIFY(qAbs(level(a, 1300) - 0.8) < 0.01);
+    QVERIFY(qAbs(level(a, 9000) - 0.8) < 0.01);
+    // Fades: from there, over the Trail Time (4 s when the look says nothing).
+    set(kTrailFades);
+    QVERIFY(qAbs(level(a, 9100) - 0.775) < 0.01);
+    // Off: down at Floor Fade's pace again.
+    set(kTrailOff);
+    QVERIFY(qAbs(level(a, 9200) - 0.675) < 0.01);
+    for (qint64 ms = 9300; ms < 10300; ms += 100)
+        level(a, ms);
+    QCOMPARE(level(a, 10300), 0.0);
+    QCOMPARE(level(b, 10400), 1.0);     // under them: up
 }
 
 void FloorFollow_Test::aTargetOnALightStandsOnItsTop()

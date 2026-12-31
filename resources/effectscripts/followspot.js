@@ -22,7 +22,7 @@
     // Each floor cell gets fixture.floorLevel, 0..1: how far up it comes
     // for where the subject stands (Floor Lights, Floor Radius).
     effect.floorFollow = true;
-    effect.notes = "Maps joystick X/Y axes to pan and tilt so you can fly moving heads live. This effect controls POSITION — it never touches colour, and it touches the dimmer only when Fade Near Limit or Fade When Blocked is set, so the scene's own Color/Dimmer palettes otherwise retain control. Fade Near Limit dims a head as the target nears the edge of what it can point at, reaching dark where it cannot follow, so it goes out rather than sticking lit at its limit. Fade When Blocked takes a head out, over that many milliseconds, while something solid on stage -- a closed drape, a wall, a riser, a tower -- stands between it and the subject, and brings it back once the way is clear. Framing sizes the beam from the followed Person's Height -- Head & Shoulders, Waist Up or Full Body -- and keeps the top of the beam just over their head; Framing Size makes it looser or tighter; Custom uses the Width On Subject, which zooms each head that has a zoom so its beam is that wide where it lands on the subject, whatever the throw -- a near head zooms out, a far one in -- within the lens's range. D-pad Left and Right close and open the beam while it plays (the Framing Size, the Width on Subject, or the beam angle when no size is set); Save Positions keeps it. Top Speed is how fast the subject moves on the stage with the left stick at full throw (a brisk walk by default); the right stick moves it finer (Fine Stick, a share of Top Speed) and the two add; Response Curve makes the stick fine near the centre; D-pad Up and Down step the speed (x0.25 to x2) while it plays. Deadzone is the controller's (HID device profile). Person Height biases the tilt centre so the beam lands at the subject's head. Bind the followTarget slot to a stage target to seed the initial position from a pre-set Aim palette. Floor Lights brings up the lights in the floor under the subject as they walk -- LED bars in the steps, uplights on the deck: any light that cannot point and sits in or on what people walk on, put in this look. Within Radius lights every floor light (each cell of a bar on its own) near the subject, full within the Floor Radius and out at twice it; Off leaves them to the scene. Floor Fade is how long a floor light takes to come up or go down. It scales what the scene gives those lights, so their colour and level stay the scene's.";
+    effect.notes = "Maps joystick X/Y axes to pan and tilt so you can fly moving heads live. This effect controls POSITION — it never touches colour, and it touches the dimmer only when Fade Near Limit or Fade When Blocked is set, so the scene's own Color/Dimmer palettes otherwise retain control. Fade Near Limit dims a head as the target nears the edge of what it can point at, reaching dark where it cannot follow, so it goes out rather than sticking lit at its limit. Fade When Blocked takes a head out, over that many milliseconds, while something solid on stage -- a closed drape, a wall, a riser, a tower -- stands between it and the subject, and brings it back once the way is clear. Framing sizes the beam from the followed Person's Height -- Head & Shoulders, Waist Up or Full Body -- and keeps the top of the beam just over their head; Framing Size makes it looser or tighter; Custom uses the Width On Subject, which zooms each head that has a zoom so its beam is that wide where it lands on the subject, whatever the throw -- a near head zooms out, a far one in -- within the lens's range. D-pad Left and Right close and open the beam while it plays (the Framing Size, the Width on Subject, or the beam angle when no size is set); Save Positions keeps it. Top Speed is how fast the subject moves on the stage with the left stick at full throw (a brisk walk by default); the right stick moves it finer (Fine Stick, a share of Top Speed) and the two add; Response Curve makes the stick fine near the centre; D-pad Up and Down step the speed (x0.25 to x2) while it plays. Deadzone is the controller's (HID device profile). Person Height biases the tilt centre so the beam lands at the subject's head. Bind the followTarget slot to a stage target to seed the initial position from a pre-set Aim palette. Floor Lights brings up the lights in the floor under the subject as they walk -- LED bars in the steps, uplights on the deck: any light that cannot point and sits in or on what people walk on, put in this look. Within Radius lights every floor light (each cell of a bar on its own) near the subject, full within the Floor Radius and out at twice it; Off leaves them to the scene. Floor Fade is how long a floor light takes to come up or go down. Leaves a Trail keeps the floor lights they have walked over up behind them: Fades lets each one go out over the Trail Time, Stays keeps them until the cue ends, so they paint the steps as they walk. It scales what the scene gives those lights, so their colour and level stay the scene's.";
 
     // The host injects joystick data automatically when a HID profile is active.
     // Manual input bindings (x / y) are kept as a fallback for non-HID controllers.
@@ -78,6 +78,9 @@
         { name: "floorLights", label: "Floor Lights", description: "Bring up the lights in the floor under the subject as they walk (step bars, uplights): every one within the radius, or none", values: ["off", "withinRadius"], valueLabels: ["Off", "Within Radius"], defaultValue: 0 },
         { name: "floorRadius", label: "Floor Radius", description: "How near the subject a floor light comes up full: it fades out by twice this distance", unit: "cm", min: 5, max: 600, defaultValue: 45.72, activeWhen: [{ param: "floorLights", not: [0] }] },
         { name: "floorFade", label: "Floor Fade", description: "How long a floor light takes to come up or go down as the subject walks, in milliseconds (0 = at once)", min: 0, max: 5000, defaultValue: 300, activeWhen: [{ param: "floorLights", not: [0] }] },
+        // The trail: what a floor light does once the subject has walked on.
+        { name: "floorTrail", label: "Leaves a Trail", description: "What the floor lights do once the subject has walked on: go down (Off), fade out behind them over the Trail Time, or stay up until the cue ends", values: ["off", "fades", "stays"], valueLabels: ["Off", "Fades", "Stays"], defaultValue: 0, activeWhen: [{ param: "floorLights", not: [0] }] },
+        { name: "trailTime", label: "Trail Time", description: "How long a floor light takes to go out behind the subject, in seconds", unit: "s", min: 0.5, max: 60, defaultValue: 4, activeWhen: [{ param: "floorLights", not: [0] }, { param: "floorTrail", is: [1] }] },
         { name: "responseCurve", description: "Response Curve (0 = speed follows the stick evenly; higher = fine near the centre, Top Speed only at full throw)", unit: "%", min: 0, max: 100, defaultValue: 40 }
     ];
 
@@ -150,15 +153,34 @@
         // gives it (fixture.floorLevel) over Floor Fade, kept per cell.
         var floorOn = params.floorLights !== undefined && params.floorLights > 0;
         var floorFade = params.floorFade !== undefined ? params.floorFade : 300;
+        // The trail (Leaves a Trail): how far each cell has been walked
+        // over, kept as the subject goes on -- all of it (Stays), or down
+        // over the Trail Time (Fades). A run starts with a clean floor.
+        var trail = floorOn && params.floorTrail !== undefined ? Math.round(params.floorTrail) : 0;
+        var trailTime = params.trailTime > 0 ? params.trailTime : 4;
         function floorIntent(f) {
-            var key = "floor_" + f.id + "_" + (f.head !== undefined ? f.head : -1);
+            var cell = f.id + "_" + (f.head !== undefined ? f.head : -1);
+            var key = "floor_" + cell, trailKey = "trail_" + cell;
             if (!floorOn || f.floorLevel === undefined) {
                 delete state[key];
+                delete state[trailKey];
                 return {};
             }
             var want = Math.max(0, Math.min(1, f.floorLevel));
             var lv = state[key] !== undefined ? state[key] : want;
-            if (floorFade > 0) {
+            if (trail > 0) {
+                // Switched on while it plays: from where the light is.
+                var left = state[trailKey] !== undefined ? state[trailKey] : lv;
+                if (trail === 1)
+                    left -= dt / trailTime;
+                want = state[trailKey] = Math.max(want, left);
+            } else if (state[trailKey] !== undefined) {
+                delete state[trailKey];
+            }
+            if (trail > 0 && lv > want) {
+                // On its way out: at the trail's own pace, not Floor Fade's.
+                lv = want;
+            } else if (floorFade > 0) {
                 var stepBy = dt * 1000 / floorFade;
                 lv = lv < want ? Math.min(want, lv + stepBy) : Math.max(want, lv - stepBy);
             } else {

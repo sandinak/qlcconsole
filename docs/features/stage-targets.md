@@ -855,6 +855,18 @@ ms by default; 0 is at once). It scales what the scene gives the light, so
 its colour and level stay the look's: a light right under the subject is
 handed straight back to the scene.
 
+**Leaves a Trail** is what those lights do once the subject has walked on:
+
+- **Off** (the default) -- they go down over Floor Fade.
+- **Fades** -- they go out behind the subject over the **Trail Time** (4
+  seconds by default).
+- **Stays** -- they stay up until the cue ends, so a dancer paints the steps
+  as they cross them. The next time the cue plays, the floor starts clean.
+
+The colour is the layer's own, the same as without a trail. A light the
+subject only passed near stays as far up as they brought it. Change **Stays**
+to **Off** while the cue plays and the floor clears over Floor Fade.
+
 A floor light is a light that **cannot point** (no pan or tilt) rigged in
 or on what people walk on: on a riser or a step (its face, its top, inside
 a clear-topped step), standing on a deck, or placed on the floor (no more

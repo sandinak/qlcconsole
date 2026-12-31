@@ -61,6 +61,14 @@ No new model, tab or playback path: it is the follow spot's own effect
   emitters), `dimmer` on a one-cell light (its master, else its colour). At
   full it writes nothing: the scene's own level, colour and fades. A cell
   that starts under the subject starts full (no fade up from dark).
+- **Leaves a Trail** (`floorTrail`, 2026-12-31; the owner, 2026-12-27:
+  *"Paint that follows followspot can be a setting on followspot"*): Off,
+  Fades, Stays. All in the script: each cell keeps how far it has been
+  walked over (the most `floorLevel` it was handed), down over the **Trail
+  Time** for Fades, for the run for Stays, and eases up to that over Floor
+  Fade; going out it follows the trail's own pace, never Floor Fade's. Off
+  is every older show. A run's state is new, so the cue starts with a clean
+  floor.
 - **Not touched**: the movers' aim, the follow spot's motion and its
   status, the floor lights' colour. A floor light gets no aim object (the
   host skips it).
