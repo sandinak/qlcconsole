@@ -357,7 +357,7 @@ class Gone final : public Function
 {
 public:
     explicit Gone(Doc *doc) : Function(doc, Function::SceneType) {}
-    static void *operator new(std::size_t size) { return ::operator new(size); }
+    static Q_NEVER_INLINE void *operator new(std::size_t size) { return ::operator new(size); }
     static void operator delete(void *memory, std::size_t size) { memset(memory, 0xee, size); }
 };
 
