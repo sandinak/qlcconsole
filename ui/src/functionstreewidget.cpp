@@ -557,11 +557,10 @@ QTreeWidgetItem* FunctionsTreeWidget::parentItem(const Function* function)
 
     // Empty sub-path: function lives at the top of its type category.
     // folderItem("") can't locate the category node (it's keyed as "RGB Matrix/"),
-    // so fall back to the category we just ensured exists above.
-    if (function->path(true).isEmpty())
-        return m_foldersMap.value(QString(basePath + "/"), nullptr);
-
-    return NULL;
+    // so fall back to the category we just ensured exists above. A path it has
+    // no place for (one that ends in "/") goes there too: a function always
+    // has a parent.
+    return m_foldersMap.value(QString(basePath + "/"), nullptr);
 }
 
 quint32 FunctionsTreeWidget::itemFunctionId(const QTreeWidgetItem* item) const
