@@ -41,8 +41,6 @@ private slots:
     void itSaysHowFastTheLightsCanFollow();
     void onStaysItGoesWithItsLayer();
     void theWayItGoesIsDrawnInDesign();
-    /** docs/images/effects-throw.png, with QLC_SHOT_DIR set. */
-    void theHelpPagesPicture();
 
 private:
     Doc *m_doc = nullptr;

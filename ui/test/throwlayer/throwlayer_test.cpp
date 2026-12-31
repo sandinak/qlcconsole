@@ -19,7 +19,6 @@
 
 #include <QComboBox>
 #include <QImage>
-#include <QScopeGuard>
 #include <memory>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -33,7 +32,6 @@
 
 #include "throwlayer_test.h"
 #include "../../../engine/test/common/stagerig.h"
-#include "../../../engine/test/common/steppedshow.h"
 #include "effectscriptcache.h"
 #include "effectscriptrunner.h"
 #include "fixturegroup.h"
@@ -355,56 +353,6 @@ void ThrowLayer_Test::theWayItGoesIsDrawnInDesign()
     rig.setThrowing(open);
     QVERIFY2(picture(&rig) != bare, "the rig view looks the same with the way it goes and without");
     shoot(&rig, "throw-rig");
-}
-
-/* Half way over: the beams cross on it, the pars under it are up. */
-void ThrowLayer_Test::theHelpPagesPicture()
-{
-    if (qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
-        QSKIP("a picture for the help page: QLC_SHOT_DIR says where");
-    Truss *back = pipeAt(m_doc, -3.5f), *front = pipeAt(m_doc, 1.0f);
-    QList<Fixture *> lights;
-    for (int k = 0; k < 6; ++k)
-        lights << spot(m_doc, back, -3.5f + 1.4f * float(k), quint32(100 + 10 * k));
-    for (int k = 0; k < 8; ++k)
-        lights << par(m_doc, front, -3.5f + float(k), quint32(10 * k));
-    const StageTarget *witch = target(m_doc, "Witch", QVector3D(-3.5f, 1, 0), StageTarget::Kind::Person),
-                      *mark = target(m_doc, "Mark", QVector3D(3.5f, 1, 0.5f));
-    QLCPalette *aim = new QLCPalette(QLCPalette::Aim, m_doc), *fx = effect(m_doc, "throw.js");
-    aim->setStageTargetId(mark->id());
-    m_doc->addPalette(aim);
-    fx->setEffectParamValue(EffectRuns::runsKey(), 1);
-    fx->setEffectTargetBinding(Flight::fromSlot(), witch->id());
-    Scene *scene = layer(m_doc, lights, { aim, fx });
-
-    const bool speed = StructureStudioView::moveSpeed();
-    StructureStudioView::setMoveSpeed(false);       // the time here is stepped, not the view's own
-    const auto asItWas = qScopeGuard([speed]() { StructureStudioView::setMoveSpeed(speed); });
-    StructureStudioView rig(m_doc, StructureStudioView::StageKind, 0);
-    rig.setLocked(true);
-    rig.setLiveValues(true);
-    rig.setAmbient(0.0);
-    rig.setPlane(StructureStudioView::Angled);
-    rig.setStandOnCentreStage(true);
-    rig.resize(1100, 760);
-    rig.reload();
-    rig.show();
-
-    m_doc->setMode(Doc::Operate);
-    SteppedShow show(m_doc);
-    scene->start(m_doc->masterTimer(), FunctionParent::master());
-    show.wait(300 + 680);
-    const QByteArray now = *m_doc->inputOutputMap()->universe(0)->postGMValues();
-    for (Fixture *f : lights)
-        f->setChannelValues(now);
-    StructureStudioView::Camera cam = rig.camera();
-    cam.zoomed = true;                  // a little closer than Fit
-    cam.scale *= 1.2;
-    cam.origin += QPointF(-20.0, 70.0);
-    rig.setCamera(cam);
-    rig.m_liveDirty = true;
-    QTest::qWait(300);
-    shoot(&rig, "effects-throw");
 }
 
 QTEST_MAIN(ThrowLayer_Test)
