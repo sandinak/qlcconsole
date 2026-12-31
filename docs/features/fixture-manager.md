@@ -1979,7 +1979,7 @@ A spotter other than the Board operator holds and arms from **their
 phone** over the show Wi-Fi. They open **this computer's address/spotter**
 on their phone (web access on and reachable from the network:
 **Settings ▸ Web Pages**, as for
-the Run page; the show's PIN when it has one), pick their name, and see:
+the Run page; the show needs a PIN, and they type it), pick their name, and see:
 
 - **The call** for their own hazards, large: **STANDBY** (amber), **READY**
   (yellow), **ACTIVE** (red, coming out now), **REFUSED**, **CUT**, with the words
@@ -2035,8 +2035,9 @@ itself is stuck, not the phone. One phone holds (and arms for) a spotter at a
 time: a second phone on the same spotter only watches (**Held on another
 phone**). The call, REFUSED (held before the call), the span, **Spotter
 may resume** and the Burst limit work for each spotter exactly as for
-the Hazard hold. Show Review warns when a spotter's phone holds a hazard
-and the show has no PIN (anyone on the Wi-Fi could hold it): give the
+the Hazard hold. **In a show with no PIN no phone holds or arms**, since
+anyone on the Wi-Fi could be that phone: the page says **NO PIN SET**, its
+**KILL** still works, and Show Review lists the hazard as an error. Give the
 show a PIN in Settings ▸ Operate & PIN. Changing the PIN locks every phone again
 and lets its hold and arm go. A changed spotter list, Kill, the emergency
 stop and every disarm want each phone lifted before its next press
@@ -2114,8 +2115,8 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
     the Stage left phone*.
 14. Open **Show Review**. Expected: no FIX-22 error for *CO2 jet* or
     *Flame left*. Clear the show PIN in Settings ▸ Operate & PIN and review again.
-    Expected: a FIX-22 warning that they are held from a spotter's phone
-    with no PIN. Untick every chip on *Flame left*: Show Review errors
+    Expected: a FIX-22 error that they are held from a spotter's phone
+    with no PIN, and phone 1 reads **NO PIN SET**. Untick every chip on *Flame left*: Show Review errors
     **it has no spotter: it never fires**.
 15. Show network when there (board Q437). Unplug this computer from the
     show network so it is on the house Wi-Fi only, open
