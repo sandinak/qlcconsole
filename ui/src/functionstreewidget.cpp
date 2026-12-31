@@ -808,6 +808,10 @@ void FunctionsTreeWidget::deleteFolder(QTreeWidgetItem *item)
     if (item == NULL)
         return;
 
+    // The palettes in it go last, by id: whoever shows this tree rebuilds it
+    // as each one is removed, and no row may be touched after that.
+    const QList<quint32> palettes = palettesInFolder(item);
+
     QList<QTreeWidgetItem*> childrenList;
     for (int i = 0; i < item->childCount(); i++)
         childrenList.append(item->child(i));
@@ -816,20 +820,11 @@ void FunctionsTreeWidget::deleteFolder(QTreeWidgetItem *item)
     while (it.hasNext() == true)
     {
         QTreeWidgetItem *child = it.next();
-        if (itemNodeKind(child) == PaletteNode && child->text(COL_PATH).isEmpty())
-        {
-            // Palette leaf: detach from any scenes, then drop it.
-            const quint32 pid = itemPaletteId(child);
-            if (pid != QLCPalette::invalidId())
-            {
-                m_doc->deletePalette(pid);
-                delete child;
-            }
+        if (itemNodeKind(child) == PaletteNode)
             continue;
-        }
 
         quint32 fid = child->data(COL_NAME, Qt::UserRole).toUInt();
-        if (fid != Function::invalidId() && itemNodeKind(child) == FunctionNode)
+        if (fid != Function::invalidId())
         {
             // The Show Tree's own goes with its cue list, there (D13).
             if (m_doc->showTree()->isGenerated(fid))
@@ -841,12 +836,32 @@ void FunctionsTreeWidget::deleteFolder(QTreeWidgetItem *item)
             deleteFolder(child);
     }
 
-    QString name = item->text(COL_PATH);
-
-    if (m_foldersMap.contains(name))
-        m_foldersMap.remove(name);
+    // With the folders in it (only a palette folder still has any).
+    const QString path = strippedPath(item->text(COL_PATH));
+    foreach (const QString &key, m_foldersMap.keys())
+        if (pathIsUnder(strippedPath(key), path))
+            m_foldersMap.remove(key);
 
     delete item;
+
+    foreach (quint32 pid, palettes)
+        m_doc->deletePalette(pid);
+}
+
+QList<quint32> FunctionsTreeWidget::palettesInFolder(const QTreeWidgetItem *item) const
+{
+    QList<quint32> out;
+    if (item == NULL)
+        return out;
+    for (int i = 0; i < item->childCount(); i++)
+    {
+        const quint32 pid = itemPaletteId(item->child(i));
+        if (pid != QLCPalette::invalidId())
+            out << pid;
+        else
+            out << palettesInFolder(item->child(i));
+    }
+    return out;
 }
 
 QString FunctionsTreeWidget::paletteFolderPathFor(const QTreeWidgetItem* item) const

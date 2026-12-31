@@ -215,7 +215,8 @@ void VideoEditor::slotPreviewToggled(bool state)
 
 void VideoEditor::slotPreviewStopped(quint32 id)
 {
-    if (id == m_video->id())
+    // Said by the timer's thread: the video may be gone when it gets here.
+    if (!m_video.isNull() && id == m_video->id())
     {
         m_previewButton->blockSignals(true);
         m_previewButton->setChecked(false);

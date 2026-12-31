@@ -48,6 +48,8 @@ A fix release: update before your next show.
 - **Lighting Studio:** a click no longer moves a light, Undo puts a dragged
   light back in every view, and zoomed in, a crowded piece shows its lights.
   See [Lighting Studio](lighting-studio.md).
+- **Delete in the Functions tab** no longer crashes on a folder of palettes. It
+  names the cues that use a palette, and Undo in the Show Tree brings it back.
 
 ## 0.6.1 (December 2026)
 
