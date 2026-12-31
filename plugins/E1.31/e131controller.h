@@ -24,6 +24,7 @@
 #include <QByteArray>
 #include <QMap>
 #include <atomic>
+#include <QHash>
 #include <QPair>
 #include <QElapsedTimer>
 #include <climits>
@@ -111,6 +112,15 @@ public:
      *  and by the plugin's refreshTransmitGate(); sendDmx() only reads the
      *  cached answer. */
     void refreshTransmitGate();
+
+    /** Make the sockets again when what they were made for has changed: a
+     *  USB network adapter unplugged and plugged back in is another
+     *  interface to the system (multicast has nowhere to go and an input
+     *  hears nothing), and an address renewed as another one of the same
+     *  network leaves them bound to one that is gone. Nothing happens
+     *  while the interface is away, or on another network. Main thread:
+     *  the plugin's refreshTransmitGate(), every few seconds. */
+    void followInterface();
 
     /** Return the controller IP address */
     QString getNetworkIP();
@@ -206,11 +216,19 @@ private:
 private:
     QSharedPointer<QUdpSocket> getInputSocket(bool multicast, QHostAddress const& address, quint16 port);
 
+    /** The output's socket, bound to m_boundAddr, multicast by m_interface */
+    QSharedPointer<QUdpSocket> makeOutputSocket();
+
 private:
-    /** The network interface associated to this controller */
+    /** The network interface associated to this controller, as it is now */
     QNetworkInterface m_interface;
-    /** The controller IP address as QHostAddress */
+    /** The controller IP address as QHostAddress: the line's name */
     QHostAddress m_ipAddr;
+    /** Its network's prefix length (-1: not known) */
+    int m_prefix;
+    /** The address the sockets are bound to: m_ipAddr, or the one the
+     *  interface has now on the same network (followInterface()) */
+    QHostAddress m_boundAddr;
 
     /** The plugin whose rig network gate applies (the parent), or NULL.
      *  A line not on the show's rig networks sends nothing: see
@@ -244,6 +262,12 @@ private:
     /** Mutex to handle the change of output IP address or in general
      *  variables that could be used to transmit/receive data */
     QMutex m_dataMutex;
+
+    /** Whether a packet that came in on interface @a interfaceIndex can be
+     *  from this line's network, not another one this computer is on */
+    bool arrivedHere(uint interfaceIndex);
+    /** The answers for the other interfaces, and when each was worked out */
+    QHash<uint, QPair<bool, qint64> > m_arrivals;
 
 private slots:
     /** Async event raised when new packets have been received */

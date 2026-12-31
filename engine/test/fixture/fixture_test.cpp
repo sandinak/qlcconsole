@@ -1036,6 +1036,28 @@ void Fixture_Test::loadMoreChannelsThanAUniverse()
     QCOMPARE(m_doc->fixtures().size(), 0);
 }
 
+/* A damaged number of channels: that many were made one by one, and the
+   show never finished opening. */
+void Fixture_Test::loadChannelsNoFixtureHas()
+{
+    for (const char *channels : { "-1", "65536", "2147483647", "4294967295" })
+    {
+        const QByteArray xml = QByteArray("<Fixture><Name>Big</Name><ID>7</ID><Universe>0</Universe><Address>0</Address>"
+                                          "<Channels>") + channels + "</Channels></Fixture>";
+        QXmlStreamReader reader(xml);
+        reader.readNextStartElement();
+        QElapsedTimer took;
+        took.start();
+        QVERIFY(Fixture::loader(reader, m_doc));
+        QVERIFY2(took.elapsed() < 1000, channels);
+        QVERIFY(m_doc->fixture(7) != nullptr);
+        QCOMPARE(m_doc->fixture(7)->channels(), quint32(1));
+        QVERIFY(m_doc->errorLog().contains("out of bounds"));
+        QVERIFY(m_doc->deleteFixture(7));
+        m_doc->clearErrorLog();
+    }
+}
+
 void Fixture_Test::loadWrongID()
 {
     QBuffer buffer;

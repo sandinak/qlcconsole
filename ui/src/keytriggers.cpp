@@ -143,6 +143,23 @@ QList<QKeySequence> KeyTriggers::vcKeys(VCWidget *w)
     return keys;
 }
 
+QKeySequence KeyTriggers::vcSequence(int key, Qt::KeyboardModifiers modifiers)
+{
+    /* No widget's key has ⌘ (Ctrl): the dialog that gives them drops it. A
+       press with it was matched without it, so ⌘X ran what X does. */
+    if (modifiers.testFlag(Qt::ControlModifier))
+    {
+#if defined(Q_OS_MACOS)
+        return QKeySequence();
+#else
+        // AltGr comes as Ctrl+Alt: a letter typed with it is still one.
+        if (!modifiers.testFlag(Qt::AltModifier))
+            return QKeySequence();
+#endif
+    }
+    return QKeySequence(QKeyCombination(modifiers & ~Qt::ControlModifier, Qt::Key(key)));
+}
+
 quint32 KeyTriggers::physicalKey(const QKeyEvent *event)
 {
     if (event->nativeScanCode() != 0)
@@ -254,15 +271,15 @@ KeyUse keyUse(quint32 channel)
                 }
     }
 
-    // A Virtual Console widget's key (a press there drops ⌘, as VC does).
+    // A Virtual Console widget's key, as a press there is matched.
     if (VirtualConsole *vc = VirtualConsole::instance())
     {
-        const quint32 noCtrl = quint32(QKeyCombination(mods & ~Qt::ControlModifier, combo.key()).toCombined());
+        const quint32 pressed = channelOf(KeyTriggers::vcSequence(combo.key(), mods));
         for (VCWidget *w : vc->findChildren<VCWidget *>())
             for (const QKeySequence &seq : KeyTriggers::vcKeys(w))
             {
                 const quint32 c = channelOf(seq);
-                if (c != 0 && (c == channel || c == noCtrl))
+                if (c != 0 && (c == channel || c == pressed))
                 {
                     use.kind = KeyUse::VCKey;
                     use.what = VCWidget::typeToString(w->type());

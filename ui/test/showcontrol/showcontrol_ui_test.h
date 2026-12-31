@@ -37,6 +37,7 @@ private slots:
     void cleanupTestCase();
 
     void oscFromTheNetworkFiresTheCue();
+    void aStormLeavesTheConsoleAlive();
     void theChaserEditorSetsCuesAndTheList();
 
     // Connections' Show control & sync page

@@ -27,6 +27,7 @@
 
 #include "showtreecontroller.h"
 #include "paletteops.h"
+#include "steadyclock.h"
 #include "show.h"
 #include "function.h"
 #include "scene.h"
@@ -868,7 +869,7 @@ bool PaletteOps::valueStep(const QString &label, const QList<quint32> &paletteId
     if (!differs)
         return false;
 
-    const qint64 at = QDateTime::currentMSecsSinceEpoch();
+    const qint64 at = SteadyClock::ms();
     if (extendsTop(mergeKey, at, held))
     {
         Step &top = m_undo.last();
@@ -938,7 +939,7 @@ bool PaletteOps::effectParamStep(const QString &label, const QList<quint32> &pal
     };
 
     // The same one palette, further on (an encoder's gesture): keep where it started.
-    const qint64 at = QDateTime::currentMSecsSinceEpoch();
+    const qint64 at = SteadyClock::ms();
     if (!mergeKey.isEmpty() && st.after.size() == 1 && !m_undo.isEmpty() && m_undo.last().mergeKey == mergeKey
         && at - m_undo.last().mergeAt < 1500 && m_redo.isEmpty()
         && m_undo.last().after.size() == 1 && m_undo.last().after.first().id == st.after.first().id)
@@ -1015,7 +1016,7 @@ bool PaletteOps::recordSceneStep(const QString &label, const QList<QSharedPointe
     if (was.isEmpty())
         return false;
 
-    const qint64 at = QDateTime::currentMSecsSinceEpoch();
+    const qint64 at = SteadyClock::ms();
     if (extendsTop(mergeKey, at, held))
     {
         Step &top = m_undo.last();
@@ -1112,7 +1113,7 @@ bool PaletteOps::sceneValueStep(const QString &label, const QList<quint32> &scen
         st.scenesAfter << qMakePair(scenesBefore.first().first, sceneSnapshot(scenesBefore.first().first));
     }
     st.foldersBefore = st.foldersAfter = m_emptyFolders;
-    st.mergeAt = QDateTime::currentMSecsSinceEpoch();
+    st.mergeAt = SteadyClock::ms();
     st.stamp = nextUndoStamp();
     m_undo << st;
     while (m_undo.count() > kUndoLimit)
@@ -1178,7 +1179,7 @@ bool PaletteOps::sceneStepMaking(const QString &label, const QList<quint32> &sce
     if (st.scenesBefore.isEmpty())
         return false;
     st.foldersBefore = st.foldersAfter = m_emptyFolders;
-    st.mergeAt = QDateTime::currentMSecsSinceEpoch();
+    st.mergeAt = SteadyClock::ms();
     st.stamp = nextUndoStamp();
     m_undo << st;
     while (m_undo.count() > kUndoLimit)

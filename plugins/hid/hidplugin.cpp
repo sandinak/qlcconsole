@@ -677,7 +677,11 @@ HIDPlugin::~HIDPlugin()
 #endif
     while (m_devices.isEmpty() == false)
     {
-        HIDDevice *dev = m_devices.takeFirst();
+        HIDDevice *dev = nullptr;
+        {
+            QMutexLocker locker(&m_outputsLock);
+            dev = m_devices.takeFirst();
+        }
         /* A reader stuck in a call cannot be deleted under it: left, as
            the process is closing anyway. */
         if (dev->stopReading(500))
@@ -891,6 +895,7 @@ void HIDPlugin::writeUniverse(quint32 universe, quint32 output, const QByteArray
 
     if (output != QLCIOPlugin::invalidLine())
     {
+        QMutexLocker locker(&m_outputsLock);
         HIDDevice *dev = deviceOutput(output);
         if (dev != NULL)
             dev->outputDMX(data);
@@ -1198,7 +1203,10 @@ void HIDPlugin::dropDevice(HIDDevice *dev)
 {
     if (m_trace != nullptr && dev->axisCount() >= 0)
         m_trace->gone(dev);
-    m_devices.removeAll(dev);
+    {
+        QMutexLocker locker(&m_outputsLock);
+        m_devices.removeAll(dev);
+    }
     m_deviceIds.remove(dev);
     m_diagnosticsStarted.remove(dev);
     emit deviceRemoved(dev);
@@ -1301,7 +1309,10 @@ void HIDPlugin::applyScan(const QList<HIDFound> &found, const QSet<QString> &sta
                 tr("Unable to open %1. Make sure the udev rule is installed.").arg(dev->name()),
                 QMessageBox::Ok, QMessageBox::Ok);
         }
-        m_devices.append(dev);
+        {
+            QMutexLocker locker(&m_outputsLock);
+            m_devices.append(dev);
+        }
         emit deviceAdded(dev);
         changed = true;
     }
@@ -1468,7 +1479,10 @@ void HIDPlugin::applyOpened(const QString &path, quint64 job, HIDDevice *dev)
            patch on it -- stays the same; configurationChanged() reopens it. */
         qDebug() << Q_FUNC_INFO << "reconnected:" << dev->name();
         const int index = m_devices.indexOf(old);
-        m_devices[index] = dev;
+        {
+            QMutexLocker locker(&m_outputsLock);
+            m_devices[index] = dev;
+        }
         if (m_trace != nullptr && old->axisCount() >= 0)
             m_trace->gone(old);
         if (m_trace != nullptr && dev->axisCount() >= 0)
@@ -1489,7 +1503,10 @@ void HIDPlugin::applyOpened(const QString &path, quint64 job, HIDDevice *dev)
     {
         if (m_trace != nullptr && dev->axisCount() >= 0)
             m_trace->arrived(dev, opened.serial);
-        m_devices.append(dev);
+        {
+            QMutexLocker locker(&m_outputsLock);
+            m_devices.append(dev);
+        }
         emit deviceAdded(dev);
         setupDiagnostics(dev);
         changed = true;
@@ -1642,7 +1659,10 @@ void HIDPlugin::addDevice(HIDDevice* device)
     Q_ASSERT(device != NULL);
 
     device->setLine(quint32(m_devices.count()));
-    m_devices.append(device);
+    {
+        QMutexLocker locker(&m_outputsLock);
+        m_devices.append(device);
+    }
     deviceId(device);
     if (m_trace != nullptr && device->axisCount() >= 0)
         m_trace->arrived(device, QString());
@@ -1655,7 +1675,10 @@ void HIDPlugin::removeDevice(HIDDevice* device)
 {
     Q_ASSERT(device != NULL);
 
-    m_devices.removeAll(device);
+    {
+        QMutexLocker locker(&m_outputsLock);
+        m_devices.removeAll(device);
+    }
 
     m_deviceIds.remove(device);
     emit deviceRemoved(device);

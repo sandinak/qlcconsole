@@ -24,8 +24,10 @@
 #include <QHash>
 #include <QHostAddress>
 #include <QList>
+#include <QQueue>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 
 #include <memory>
 
@@ -136,6 +138,9 @@ protected:
     /** True when @a path (as the page asks for it) is a picture the show
      *  puts on the page: only those are served from outside the web folder */
     virtual bool isShowImage(const QString &path) const;
+    /** Close every open page signed in as @a username but @a except: the
+     *  account's password or level changed, or it's gone. */
+    void closePagesOf(const QString &username, const QHttpConnection *except = nullptr);
     bool authenticateRequest(QHttpRequest *req, QHttpResponse *resp, WebAccessUser &user);
     bool acceptWebSocket(QHttpResponse *resp, const WebAccessUser &user);
     QByteArray extractProjectXml(const QHttpRequest *req) const;
@@ -189,6 +194,8 @@ private slots:
     void slotNetRequest(QHttpRequest *req, quint64 connection, bool keepAlive);
     void slotNetWebSocketText(quint64 connection, QString data, int fast);
     void slotNetWebSocketClose(quint64 connection);
+    /** The next turn of the event loop: what waits is answered */
+    void slotNextTurn();
 
 protected slots:
     virtual void slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp) = 0;
@@ -220,6 +227,31 @@ protected:
      *  too, until their close comes) */
     QHash<quint64, QHttpConnection *> m_handles;
     int m_phoneFast = 0;
+
+    /** What the network thread sent and is not answered yet, in order. The
+        pages get kPagesTurnMs of each turn of the event loop and no more:
+        everything queued for this thread is delivered before its timers and
+        keys, so pages that ask without a pause would keep GO waiting. */
+    struct Heard
+    {
+        enum Kind { Request, Text, Close } kind;
+        quint64 connection;
+        QHttpRequest *req;      // Request
+        bool keepAlive;         // Request
+        QString text;           // Text
+        int fast;               // Text
+    };
+    static const int kPagesTurnMs = 10;
+    /** A page this many messages behind asks without waiting for an answer
+        (a page stuck in a loop): it is let go, and opens again. */
+    static const int kMostWaiting = 5000;
+    QQueue<Heard> m_heard;
+    QHash<quint64, int> m_textsWaiting;     // by connection, in m_heard
+    QTimer m_turn;
+    qint64 m_turnUsedNs = 0;
+    void hear(const Heard &what);
+    void answerHeard();
+    void answerText(quint64 connection, const QString &data, int fast);
     bool m_pendingProjectLoaded;
     /** A loopback visitor is this computer's operator. The tests turn it off
      *  to stand in for a visitor from the network, which loopback can't. */

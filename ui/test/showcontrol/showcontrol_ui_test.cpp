@@ -34,6 +34,7 @@
 #include <QtTest>
 #include <QElapsedTimer>
 
+#include "../../../engine/test/common/udpstorm.h"
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
 #include "chasereditor.h"
@@ -204,6 +205,22 @@ void ShowControlUi_Test::oscFromTheNetworkFiresTheCue()
     c->stop(FunctionParent::master());
     for (int i = 0; i < 3; ++i)
         m_doc->masterTimer()->timerTick();
+}
+
+/* A cue command that comes faster than it is read (QLab in a loop, a cable
+   looped back into its own switch): the port was read until none was left,
+   which was never, and GO, Stop and the keyboard waited behind it. */
+void ShowControlUi_Test::aStormLeavesTheConsoleAlive()
+{
+    makeList(3);
+    ShowControlListener listener(m_doc);
+    const int port = listenOnAFreePort(listener);
+    QVERIFY2(port > 0, qPrintable(listener.status()));
+    const int turns = UdpStorm::turnsDuring(quint16(port), osc("/cue/9/start"));
+    QVERIFY2(turns >= UdpStorm::kAlive, qPrintable(QString("%1 turns in a second").arg(turns)));
+    QVERIFY(listener.lastCommand().contains("cue 9"));
+    ShowControlListener::setSettings(false, port, true, 1);
+    listener.apply();
 }
 
 /* The chaser editor: a step's cue typed in its Cue column, the rest showing
@@ -456,6 +473,12 @@ void ShowControlUi_Test::aCommandReceivedShowsAsLast()
     QVERIFY(oscLast->text().contains(QRegularExpression("^\\d\\d:\\d\\d:\\d\\d")));
     QCOMPARE(mscLast->text(), QString("Nothing received yet."));
 
+    // Shown as it was sent, not laid out as HTML, and never a whole datagram.
+    QVERIFY2(sendUntil(osc("/x<b>bold</b>" + QByteArray(2000, 'y')), "/x<b>bold</b>yyy"), qPrintable(oscLast->text()));
+    QCOMPARE(oscLast->textFormat(), Qt::PlainText);
+    QCOMPARE(mscLast->textFormat(), Qt::PlainText);
+    QVERIFY2(oscLast->text().size() < 200, qPrintable(oscLast->text()));
+
     // An address that isn't a cue command says what it was.
     QVERIFY2(sendUntil(osc("/qlab/hello"), "/qlab/hello"), qPrintable(oscLast->text()));
     QVERIFY(oscLast->text().contains("not a cue command"));
@@ -540,8 +563,10 @@ void ShowControlUi_Test::theTimecodeSourceAndHealth()
 
     // LTC from the audio input is a source of its own in the same list, and
     // the readout says where the code came from. (Not picked here: that
-    // would open the audio input.)
+    // would open the audio input.) It is followed once universe 2 has
+    // stopped: the source that rolls keeps the show.
     QVERIFY(source->findData(TimecodeSource::LtcUniverse) > 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!tc->isRunning(), 5000);
     tc->updateTimeCode(quint32(TimecodeSource::LtcUniverse), 7200000, 25);
     QTest::qWait(220);
     tc->updateTimeCode(quint32(TimecodeSource::LtcUniverse), 7200040, 25);

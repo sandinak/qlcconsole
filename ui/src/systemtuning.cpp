@@ -678,7 +678,7 @@ std::atomic<qint64> s_lastFullCheck{0};
 
 void SystemTuning::noteFullCheck()
 {
-    s_lastFullCheck.store(QDateTime::currentMSecsSinceEpoch());
+    s_lastFullCheck.store(QDateTime::currentMSecsSinceEpoch());     // wall clock: shown as a time
 }
 
 QDateTime SystemTuning::lastFullCheck()

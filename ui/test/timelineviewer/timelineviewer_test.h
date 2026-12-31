@@ -40,6 +40,9 @@ private slots:
     void cleanupTestCase();
     void init();
 
+    /** A show that is opened calls on no other computer for its clips until
+     *  Operate, or until one is played. */
+    void aStreamWaitsForOperateOrPlay();
     /** Hidden on a show with no video; the first video placed on the
      *  timeline opens it, above the tracks */
     void theFirstVideoOpensTheViewer();

@@ -18,7 +18,9 @@
 */
 
 #include "e131controller.h"
+#include "udpreadpass.h"
 
+#include <QNetworkDatagram>
 #include <QMutexLocker>
 #include <QVariant>
 #include <QDebug>
@@ -42,21 +44,79 @@ E131Controller::E131Controller(QNetworkInterface const& iface, QNetworkAddressEn
     , m_testNowMs(-1)
     , m_interface(iface)
     , m_ipAddr(address.ip())
+    , m_prefix(address.prefixLength())
+    , m_boundAddr(address.ip())
     , m_packetSent(0)
     , m_packetReceived(0)
     , m_line(line)
-    , m_UdpSocket(new QUdpSocket(this))
     , m_packetizer(new E131Packetizer(iface.hardwareAddress()))
 {
     qDebug() << Q_FUNC_INFO;
     m_gate = qobject_cast<QLCIOPlugin *>(parent);
     refreshTransmitGate();
     m_clock.start();
-    m_UdpSocket->bind(m_ipAddr, 0);
+    m_UdpSocket = makeOutputSocket();
+    followInterface();          // the line may be older than the interface is
+}
+
+QSharedPointer<QUdpSocket> E131Controller::makeOutputSocket()
+{
+    QSharedPointer<QUdpSocket> socket(new QUdpSocket(this));
+    socket->bind(m_boundAddr, 0);
     // Output multicast on the correct interface
-    m_UdpSocket->setMulticastInterface(m_interface);
+    socket->setMulticastInterface(m_interface);
     // Don't send multicast to self
-    m_UdpSocket->setSocketOption(QAbstractSocket::MulticastLoopbackOption, false);
+    socket->setSocketOption(QAbstractSocket::MulticastLoopbackOption, false);
+    return socket;
+}
+
+void E131Controller::followInterface()
+{
+    if (m_interface.name().isEmpty())
+        return;
+    const QNetworkInterface now = QNetworkInterface::interfaceFromName(m_interface.name());
+    if (now.isValid() == false)
+        return;                         // unplugged
+    QHostAddress address;
+    foreach (const QNetworkAddressEntry &entry, now.addressEntries())
+    {
+        if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol)
+            continue;
+        if (entry.ip() == m_ipAddr)
+        {
+            address = m_ipAddr;
+            break;
+        }
+        if (address.isNull() && m_prefix > 0 && entry.ip().isInSubnet(m_ipAddr, m_prefix))
+            address = entry.ip();
+    }
+    // No address yet, or only one of another network: not this line's
+    if (address.isNull())
+        return;
+    if (now.index() == m_interface.index() && address == m_boundAddr)
+        return;
+
+    qWarning() << "[E1.31] line" << m_ipAddr.toString() << "is on" << now.humanReadableName()
+               << "as" << address.toString() << "again: its sockets are made again";
+    {
+        QMutexLocker locker(&m_dataMutex);
+        m_interface = now;
+        m_boundAddr = address;
+        m_UdpSocket = makeOutputSocket();
+        // All of them let go first: getInputSocket() shares one that is there
+        for (auto it = m_universeMap.begin(); it != m_universeMap.end(); ++it)
+            it.value().inputSocket.clear();
+        for (auto it = m_universeMap.begin(); it != m_universeMap.end(); ++it)
+        {
+            UniverseInfo &info = it.value();
+            if ((info.type & Input) == 0)
+                continue;
+            info.inputSocket = info.inputMulticast
+                ? getInputSocket(true, info.inputMcastAddress, E131_DEFAULT_PORT)
+                : getInputSocket(false, m_boundAddr, info.inputUcastPort);
+        }
+    }
+    refreshTransmitGate();
 }
 
 E131Controller::~E131Controller()
@@ -138,7 +198,7 @@ void E131Controller::setInputMulticast(quint32 universe, bool multicast)
     if (multicast)
         info.inputSocket = getInputSocket(true, info.inputMcastAddress, E131_DEFAULT_PORT);
     else
-        info.inputSocket = getInputSocket(false, m_ipAddr, info.inputUcastPort);
+        info.inputSocket = getInputSocket(false, m_boundAddr, info.inputUcastPort);
 }
 
 QSharedPointer<QUdpSocket> E131Controller::getInputSocket(bool multicast, QHostAddress const& address, quint16 port)
@@ -163,7 +223,7 @@ QSharedPointer<QUdpSocket> E131Controller::getInputSocket(bool multicast, QHostA
     }
     else
     {
-        inputSocket->bind(m_ipAddr, port, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint);
+        inputSocket->bind(m_boundAddr, port, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint);
     }
 
     connect(inputSocket.data(), SIGNAL(readyRead()),
@@ -212,7 +272,7 @@ void E131Controller::setInputUCastPort(quint32 universe, quint16 port)
     if (!info.inputMulticast)
     {
         info.inputSocket.clear();
-        info.inputSocket = getInputSocket(false, m_ipAddr, info.inputUcastPort);
+        info.inputSocket = getInputSocket(false, m_boundAddr, info.inputUcastPort);
     }
 }
 
@@ -386,7 +446,7 @@ quint64 E131Controller::getPacketReceivedNumber()
 
 void E131Controller::refreshTransmitGate()
 {
-    m_held.store(m_gate != NULL && m_gate->transmitAllowedFrom(m_ipAddr.toIPv4Address()) == false,
+    m_held.store(m_gate != NULL && m_gate->transmitAllowedFrom(m_boundAddr.toIPv4Address()) == false,
                  std::memory_order_relaxed);
 }
 
@@ -544,17 +604,43 @@ QList<QLCIOPlugin::OutputTrouble> E131Controller::outputTroubles(quint32 univers
     return out;
 }
 
+bool E131Controller::arrivedHere(uint interfaceIndex)
+{
+    if (interfaceIndex == 0 || interfaceIndex == uint(m_interface.index()))
+        return true;
+    /* The multicast socket hears every network this computer is on. Asking
+       the system about one costs too much for each packet: once in a while. */
+    const qint64 now = nowMs();
+    const auto known = m_arrivals.constFind(interfaceIndex);
+    if (known != m_arrivals.constEnd() && now - known->second < 5000)
+        return known->first;
+    if (m_arrivals.size() > 64)
+        m_arrivals.clear();
+    const QNetworkInterface from = QNetworkInterface::interfaceFromIndex(int(interfaceIndex));
+    // This computer itself, or another way onto the same network.
+    bool here = from.flags().testFlag(QNetworkInterface::IsLoopBack);
+    for (const QNetworkAddressEntry &a : from.addressEntries())
+        for (const QNetworkAddressEntry &b : m_interface.addressEntries())
+            here = here || (a.ip().protocol() == QAbstractSocket::IPv4Protocol
+                            && b.ip().protocol() == QAbstractSocket::IPv4Protocol
+                            && a.ip().isInSubnet(b.ip(), b.prefixLength()));
+    m_arrivals.insert(interfaceIndex, qMakePair(here, now));
+    return here;
+}
+
 void E131Controller::processPendingPackets()
 {
     QUdpSocket* socket = qobject_cast<QUdpSocket*>(sender());
     Q_ASSERT(socket != NULL);
 
-    while (socket->hasPendingDatagrams())
+    UdpReadPass pass;
+    while (pass.goesOn() && socket->hasPendingDatagrams())
     {
-        QByteArray datagram;
-        QHostAddress senderAddress;
-        datagram.resize(socket->pendingDatagramSize());
-        socket->readDatagram(datagram.data(), datagram.size(), &senderAddress);
+        const QNetworkDatagram received = socket->receiveDatagram();
+        if (!received.isValid() || !arrivedHere(received.interfaceIndex()))
+            continue;
+        QByteArray datagram = received.data();
+        const QHostAddress senderAddress = received.senderAddress();
 
         QByteArray dmxData;
         quint32 e131universe;

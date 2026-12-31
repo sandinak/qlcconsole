@@ -23,6 +23,7 @@
 #include <QObject>
 #include <QByteArray>
 #include <QString>
+#include <QUrl>
 #include <QXmlStreamAttributes>
 
 #include "qlcengine_export.h"
@@ -90,6 +91,9 @@ public:
     /** Lesson number ("3.6") and the page of its handout; both optional. */
     QString lesson() const { return m_lesson; }
     QString link() const { return m_link; }
+    /** link() as a web page to open; empty when it is anything else (a file,
+     *  a program): the show came from somebody, and one click opens it. */
+    QUrl handout() const;
     void setLesson(const QString &lesson, const QString &link);
 
     /** How Rehearse (board Q445) calls and scores the cues: kept with the

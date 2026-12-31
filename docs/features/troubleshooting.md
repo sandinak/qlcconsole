@@ -297,6 +297,18 @@ won't run here, but saving keeps it as it was, so it plays again on a
 computer that has the script. Put the script in **RGBScripts** in your
 user folder, or open the show from a .qlcc that carries it.
 
+**The footer says an effect "ran for 2 seconds without coming to an end"
+or that its script "ends in an error every time".** The script has a fault, and
+the effect plays nothing. The rest of the show goes on. Put another effect
+on the look, or, for a script of your own, correct it and save it: it is
+tried again the next time the look plays.
+
+**"… (line N of the show file) can't be read and is left out."** One
+function or group in the file is damaged, or is of a kind this release
+doesn't know. The rest of the show is open. Saving takes that one out of the
+file, so keep a copy first if you may need it (**File ▸ Save As**, or
+**Earlier Saves**).
+
 **"This show file is damaged or incomplete (line N)."** The file ends
 early or breaks at that line: a copy cut short, a disk that filled up
 while saving, a hand edit. Everything before that line is open; what came
@@ -304,7 +316,9 @@ after it is missing, and the footer keeps the message until you close the
 show. The file itself is left as it is: **Save** asks for a new name
 (it offers *show (recovered)*), so a plain Save can't replace the whole
 show with the part that was read. Look at **File ▸ Earlier Saves** first:
-the saves before it are there. (Then a backup, the `.autosave` beside it, a
+the saves before it are there. If the message says who spots the hazards
+is missing too, none of them fires until you set that again in **Settings ▸
+Hazards**. (Then a backup, the `.autosave` beside it, a
 copy on another computer.) To replace the original anyway, pick its name in
 the Save dialog.
 

@@ -77,9 +77,11 @@ public:
      *  ControlOwners names (refusal() says the same as a sentence). */
     static QString appUse(quint32 channel, QString *where = nullptr);
 
-    /** A Virtual Console widget's keys (as VirtualConsole matches them: a
-     *  press drops ⌘), the unset ones empty. */
+    /** A Virtual Console widget's keys, the unset ones empty. */
     static QList<QKeySequence> vcKeys(VCWidget *widget);
+    /** What a press of @a key is to the Virtual Console's widgets; empty
+     *  with ⌘ (Ctrl) held: that is the app's, never a widget's. */
+    static QKeySequence vcSequence(int key, Qt::KeyboardModifiers modifiers);
     /** The key under the finger (a Mac reports it as the virtual key), so a
      *  release finds its press even when Shift was let go first. */
     static quint32 physicalKey(const QKeyEvent *event);

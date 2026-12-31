@@ -617,6 +617,9 @@ void UpdateChecker::slotFinished()
             if (ok)
                 until = QDateTime::currentDateTimeUtc().addSecs(secs);
         }
+        // GitHub never asks for more than an hour or so: a wrong answer must
+        // not stop the checks for good.
+        until = qMin(until, QDateTime::currentDateTimeUtc().addDays(1));
         settings.setValue(SETTINGS_RETRYAFTER, until);
         finish(RateLimited, tr("GitHub asked for a pause; try again after %1.")
                                 .arg(QLocale().toString(until.toLocalTime(), QLocale::ShortFormat)));

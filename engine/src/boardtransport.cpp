@@ -26,6 +26,7 @@
 #include <QRegularExpression>
 
 #include "boardtransport.h"
+#include "steadyclock.h"
 #include "hitbuttons.h"
 #include "deskrecord.h"
 #include "programmercontroller.h"
@@ -1264,7 +1265,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             const bool vpot = s.vpots.contains(channel);
             if (!vpot && value == 0)
                 return;     // a key's release
-            const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+            const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
             if (!m_noJobAt.contains(universe) || now - m_noJobAt.value(universe) >= 2000)
             {
                 m_noJobAt.insert(universe, now);
@@ -1829,7 +1830,7 @@ void BoardTransport::sendMotor(quint32 universe, quint32 fader, int level)
 {
     const quint64 k = keyOf(universe, fader);
     m_sent.insert(k, level);
-    m_sentAt.insert(k, m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch());
+    m_sentAt.insert(k, m_clock ? m_clock() : SteadyClock::ms());
     send(universe, fader, uchar(level));
 }
 
@@ -1846,7 +1847,7 @@ int BoardTransport::motorAt(quint32 universe, quint32 fader, uchar value) const
     const InputOutputMap *iom = m_doc->inputOutputMap();
     if (at < 0 || iom == nullptr || iom->faderFact(universe, fader) != FaderFact::Motorised)
         return -1;
-    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
     if (m_sentAt.contains(k) && now - m_sentAt.value(k) < kMotorTravelMs)
         return -1;
     return qAbs(int(value) - at) <= kFaderStep ? at : -1;
@@ -1962,7 +1963,7 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
         return;
     }
     // The faster it turns the further a click goes (clicks closer than 30, 60, 120 ms: x8, x4, x2).
-    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
     const qint64 gap = m_lastJog.contains(universe) ? now - m_lastJog.value(universe) : 1000;
     m_lastJog.insert(universe, now);
     const bool fine = m_fineJog.contains(universe);
@@ -1991,7 +1992,7 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
        second of the last) adds to where the spin has it, plus what has
        played since on the wall clock. However late the clicks arrive, the
        seek lands at their sum. */
-    const qint64 wall = QDateTime::currentMSecsSinceEpoch();
+    const qint64 wall = SteadyClock::ms();
     const bool inSpin = m_spinTo >= 0 && wall - m_spinLast >= 0 && wall - m_spinLast < 1000;
     if (playing || (inSpin && m_spinPlaying))
     {
@@ -2038,7 +2039,7 @@ void BoardTransport::flushJog()
     const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
     if (playing && m_doc->mode() == Doc::Operate)
         return;
-    const qint64 wall = QDateTime::currentMSecsSinceEpoch();
+    const qint64 wall = SteadyClock::ms();
     /* The last seek restarted the show and it is not running again yet (the
        master timer's next tick, late under load): a seek now would only move
        the cursor and the show would start at the old place. Wait for it (a

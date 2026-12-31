@@ -30,6 +30,7 @@
 #endif
 
 #include "qlcfile_test.h"
+#include "../common/smalldisk.h"
 #include "qlcfile.h"
 #include "qlcconfig.h"
 #include "effectscriptcache.h"
@@ -38,6 +39,79 @@
 #include "headlayout.h"
 #include "gobolibrary.h"
 #include "networkgearcatalog.h"
+
+void QLCFile_Test::aFileIsWrittenWholeOrNotAtAll()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("mine.json");
+    const auto contents = [](const QString &of) {
+        QFile f(of);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("can't be read");
+    };
+    const QByteArray good(5000, 'a'), big(90000, 'b');
+    QCOMPARE(QLCFile::writeWhole(path, good), QFile::NoError);
+    QCOMPARE(contents(path), good);
+
+    // A folder that isn't there: said, and why.
+    QString why;
+    QVERIFY(QLCFile::writeWhole(dir.filePath("gone/mine.json"), good, &why) != QFile::NoError);
+    QVERIFY(!why.isEmpty());
+
+    {
+        SmallDisk disk(20000);
+        if (!disk.isSmall())
+            QSKIP("no way to fill the disk here");
+        // The old way, as it was: the good one is gone.
+        const QString old = dir.filePath("old.json");
+        QVERIFY(QFile::copy(path, old));
+        QFile f(old);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(big);
+        f.close();
+        QVERIFY(contents(old) != good && contents(old) != big);
+        QVERIFY(QFile::remove(old));
+
+        why.clear();
+        QVERIFY(QLCFile::writeWhole(path, big, &why) != QFile::NoError);
+        QVERIFY(!why.isEmpty());
+        QCOMPARE(contents(path), good);
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden), QStringList{ "mine.json" });
+
+        // A user's preset, the same way.
+        EffectPresetCache presets;
+        EffectPresetCache::Preset preset;
+        preset.name = "Mine";
+        preset.script = "circle";
+        QVERIFY(presets.savePreset(preset));
+        const QString file = EffectPresetCache::userPresetsDirectory().absoluteFilePath("Mine.json");
+        const QByteArray was = contents(file);
+        QVERIFY(was.contains("circle"));
+        preset.description = QString(90000, QLatin1Char('c'));
+        QVERIFY(!presets.savePreset(preset));
+        QCOMPARE(contents(file), was);
+        QVERIFY(QFile::remove(file));
+    }
+
+#ifndef Q_OS_WIN
+    // A link is followed: it stays one, and what it points at is written.
+    const QString link = dir.filePath("link.json");
+    QVERIFY(QFile::link(path, link));
+    QCOMPARE(QLCFile::writeWhole(link, big), QFile::NoError);
+    QVERIFY(QFileInfo(link).isSymLink());
+    QCOMPARE(contents(path), big);
+#endif
+}
+
+void QLCFile_Test::aVersionTooLongToCountIsNoOldOne()
+{
+    for (const char *min : { "2147483648.0", "99999999999999999999.0", "0.99999999999999999999" })
+    {
+        QCOMPARE(QLCFile::compareVersions("0.7.0", min), -1);
+        QVERIFY(!QLCFile::loadRefusal(min, "0.7.0").isEmpty());
+    }
+    QCOMPARE(QLCFile::compareVersions("0.7.10", "0.7.9"), 1);
+}
 
 void QLCFile_Test::XMLReader()
 {

@@ -919,7 +919,9 @@ it is; each entry's file dialog shows only that kind:
 - **Fixtures &amp; patch**
   - **QLC+ Fixtures List (.qxfl)…** — the fixtures and groups of a list
     saved with **Fixtures ▸ Export fixtures** (**Fixtures ▸ Import
-    fixtures** does the same).
+    fixtures** does the same). A light whose DMX address is taken in this
+    show stays out, and is named when it's done. A list that's cut off or
+    damaged brings in nothing, and the message says where it breaks off.
 - **Any Supported File…** — one dialog for all of them; the importer is
   picked by the file's extension, as the single Import used to do.
 

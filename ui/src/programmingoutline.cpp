@@ -2161,6 +2161,8 @@ void ProgrammingOutline::keyPressEvent(QKeyEvent *event)
     case Qt::Key_Delete:
     case Qt::Key_Backspace:
     {
+        if (event->isAutoRepeat())
+            return;                     // held down: once, never row after row
         // W3: a cue's attribute row clears that value (it inherits again).
         if (m_mode == Stack && m_stack != nullptr && cur != nullptr
             && rowOf(cur).kind == AttributeRow)

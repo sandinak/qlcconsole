@@ -21,6 +21,7 @@
 #include <algorithm>
 
 #include "changejournal.h"
+#include "steadyclock.h"
 #include "showtreecontroller.h"
 #include "paletteops.h"
 #include "doc.h"
@@ -45,7 +46,7 @@ void ChangeJournal::markSaved()
 void ChangeJournal::noteModified()
 {
     m_mods.fetchAndAddRelaxed(1);
-    m_lastMod.storeRelaxed(QDateTime::currentMSecsSinceEpoch());
+    m_lastMod.storeRelaxed(SteadyClock::ms());
 }
 
 void ChangeJournal::noteArea(Kind kind, const QString &what, Jump jump, quint32 id)
@@ -60,7 +61,7 @@ void ChangeJournal::noteArea(Kind kind, const QString &what, Jump jump, quint32 
     a.what = what;
     a.subject.jump = jump;
     a.subject.id = id;
-    a.when = QDateTime::currentMSecsSinceEpoch();
+    a.when = QDateTime::currentMSecsSinceEpoch();     // wall clock: the list shows it
     m_areas << a;
     // The modification that follows is this one, not an unknown one.
     ++m_explained;
@@ -104,7 +105,7 @@ QList<ChangeJournal::Step> ChangeJournal::currentSteps() const
    fresh (the view's selection is still the thing edited). */
 void ChangeJournal::scan()
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();     // wall clock: the list shows it
     for (const Step &s : currentSteps())
     {
         if (m_meta.contains(s.stamp))
@@ -132,7 +133,7 @@ void ChangeJournal::stepsChanged()
 {
     scan();
     const int mods = m_mods.loadRelaxed();
-    if (mods != m_scanMods && QDateTime::currentMSecsSinceEpoch() - m_lastMod.loadRelaxed() < 200)
+    if (mods != m_scanMods && SteadyClock::ms() - m_lastMod.loadRelaxed() < 200)
         m_explained += mods - m_scanMods;
     m_scanMods = mods;
 }

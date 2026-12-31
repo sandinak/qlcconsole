@@ -110,14 +110,7 @@ QFile::FileError ChannelModifier::saveXML(const QString &fileName) const
     if (fileName.isEmpty() == true)
         return QFile::OpenError;
 
-    QFile file(fileName);
-    if (file.open(QIODevice::WriteOnly) == false)
-        return file.error();
-
-    write(&file);
-    file.close();
-
-    return QFile::NoError;
+    return QLCFile::writeWhole(fileName, toXML());
 }
 
 void ChannelModifier::write(QIODevice *device) const

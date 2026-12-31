@@ -26,6 +26,7 @@
 #include <QTimer>
 
 #include "surfaceboardlog.h"
+#include "steadyclock.h"
 #include "boardlogfile.h"
 #include "inputoutputmap.h"
 #include "qlcinputchannel.h"
@@ -98,7 +99,7 @@ SurfaceBoardLog::SurfaceBoardLog(Doc *doc, QObject *parent)
                    Every message it sends is an IN line; for 10 s they are
                    counted, and the count said, so "nothing" is written down too. */
                 note(universe, tr("Listening for 10 s: every message %1 sends now is an IN line below").arg(device));
-                const qint64 until = QDateTime::currentMSecsSinceEpoch() + m_listenMs;
+                const qint64 until = SteadyClock::ms() + m_listenMs;
                 m_listenUntil.insert(universe, until);
                 m_heardAfterReplug.insert(universe, 0);
                 QTimer::singleShot(m_listenMs + 50, this, [this, universe, device, until]() {
@@ -263,14 +264,14 @@ void SurfaceBoardLog::add(quint32 universe, Direction dir, const QByteArray &byt
     if (dir == In)
     {
         auto until = m_listenUntil.constFind(universe);
-        if (until != m_listenUntil.constEnd() && QDateTime::currentMSecsSinceEpoch() <= *until)
+        if (until != m_listenUntil.constEnd() && SteadyClock::ms() <= *until)
             m_heardAfterReplug[universe] += 1;
         if (m_silent.remove(universe))
             emit heardAgain(universe, false);
     }
     QList<Entry> &list = m_entries[universe];
     Entry e;
-    e.msecs = QDateTime::currentMSecsSinceEpoch();
+    e.msecs = QDateTime::currentMSecsSinceEpoch();     // wall clock: the log's own time
     e.dir = dir;
     e.bytes = bytes;
     e.text = text;
@@ -299,7 +300,7 @@ void SurfaceBoardLog::logSysExOut(quint32 universe, const QByteArray &message, b
 void SurfaceBoardLog::notePort(const QString &text)
 {
     Entry e;
-    e.msecs = QDateTime::currentMSecsSinceEpoch();
+    e.msecs = QDateTime::currentMSecsSinceEpoch();     // wall clock: the log's own time
     e.dir = Note;
     e.text = text;
     m_ports << e;
@@ -315,6 +316,7 @@ void SurfaceBoardLog::logMessage(const QString &text, bool problem)
         return;
     QString line = text;
     line.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    // wall clock: the file's own time
     emit fileLine(QStringLiteral("messages"), QDateTime::currentMSecsSinceEpoch(),
                   (problem ? QStringLiteral("PROBLEM  ") : QStringLiteral("--       ")) + line);
 }
@@ -323,7 +325,7 @@ void SurfaceBoardLog::clear(quint32 universe)
 {
     // The window's view goes; the file keeps its history and says so.
     Entry e;
-    e.msecs = QDateTime::currentMSecsSinceEpoch();
+    e.msecs = QDateTime::currentMSecsSinceEpoch();     // wall clock: the log's own time
     e.text = QStringLiteral("-- cleared --");
     toFile(boardName(universe), e);
     m_entries.remove(universe);

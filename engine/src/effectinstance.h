@@ -108,6 +108,8 @@ public:
     /** Why it is not valid, in a few words: the look is gone, no effect is
      *  chosen, or the script's own lastError(). */
     QString error() const;
+    /** What its script's tick() throws every frame (EffectScript::tickError()) */
+    QString tickError() const { return m_script.tickError(); }
 
     quint32 sceneId()         const { return m_sceneId; }
     quint32 effectPaletteId() const { return m_effectPaletteId; }

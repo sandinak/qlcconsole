@@ -25,6 +25,8 @@
 #include <QSet>
 
 #include "wleddiscovery.h"
+#include "steadyclock.h"
+#include "devicehttp.h"
 #include "wledconfigcheck.h"
 #include "monitorproperties.h"
 #include "qlcfixturedefcache.h"
@@ -129,7 +131,7 @@ QString shortIp(const QString &to, const QString &from)
 WledDiscovery::WledDiscovery(Doc *doc, QObject *parent)
     : QObject(parent)
     , m_doc(doc)
-    , m_nam(new QNetworkAccessManager(this))
+    , m_nam(new DeviceHttp(this))
     , m_timer(new QTimer(this))
 {
     if (s_instance == nullptr)
@@ -179,10 +181,11 @@ QList<WledDiscovery::Answer> WledDiscovery::parseResponse(const QByteArray &p)
     if ((flags & 0x8000) == 0)
         return out;                 // a question, not an answer
     const int qd = u16(p, 4);
-    const int records = u16(p, 6) + u16(p, 8) + u16(p, 10);
+    // (A few for each WLED it speaks for: no packet needs to say more.)
+    const int records = qMin(u16(p, 6) + u16(p, 8) + u16(p, 10), 8 * kMostAnswers);
     int pos = 12;
     bool ok = true;
-    for (int i = 0; i < qd && ok; i++)
+    for (int i = 0; i < qd && ok && i < kMostAnswers; i++)
     {
         readName(p, pos, &ok);
         pos += 4;
@@ -313,13 +316,13 @@ bool WledDiscovery::isRunning() const
 
 void WledDiscovery::browseSoon()
 {
-    if (isRunning() && QDateTime::currentMSecsSinceEpoch() - m_lastBrowse > 5000)
+    if (isRunning() && SteadyClock::ms() - m_lastBrowse > 5000)
         browseNow();
 }
 
 void WledDiscovery::browseNow()
 {
-    m_lastBrowse = QDateTime::currentMSecsSinceEpoch();
+    m_lastBrowse = SteadyClock::ms();
     reconcile();                        // what has gone quiet goes first
     const QByteArray query = browseQuery();
     if (m_sender)
@@ -369,14 +372,23 @@ void WledDiscovery::browseNow()
 
 void WledDiscovery::receive(const QByteArray &packet, const QHostAddress &from)
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     bool touched = false;
-    foreach (const Answer &a, parseResponse(packet))
+    if (m_asked.size() > kMostDevices)
+        for (auto it = m_asked.begin(); it != m_asked.end();)
+            it = now - it.value() > kInfoStaleMs ? m_asked.erase(it) : std::next(it);
+    // A WLED answers for itself, a router for the few behind it.
+    foreach (const Answer &a, parseResponse(packet).mid(0, kMostAnswers))
     {
         QString ip = a.ip;
         if (ip.isEmpty() && from.protocol() == QAbstractSocket::IPv4Protocol)
             ip = QHostAddress(from.toIPv4Address()).toString();     // it answered from there
         if (ip.isEmpty())
+            continue;
+        // One device on the network: never this computer (unless it says so itself), never a group.
+        const QHostAddress at(ip);
+        if (at.isNull() || at.isMulticast() || at.isBroadcast() || at == QHostAddress(QHostAddress::AnyIPv4)
+            || (at.isLoopback() && !from.isLoopback()))
             continue;
         if (a.port != 0 && a.port != 80)
             ip += QStringLiteral(":%1").arg(a.port);
@@ -400,7 +412,11 @@ void WledDiscovery::receive(const QByteArray &packet, const QHostAddress &from)
         }
         if (now - m_asked.value(ip) < kAskAgainMs)
             continue;
+        // The rest are asked when they answer the next question.
+        if (m_asking >= kMostAsking || m_asked.size() >= 2 * kMostDevices)
+            continue;
         m_asked.insert(ip, now);
+        ++m_asking;
         // Asked once for what it is.
         QNetworkRequest req(QUrl(WledConfigCheck::baseUrl(ip) + QStringLiteral("/json/info")));
         req.setTransferTimeout(kInfoTimeoutMs);
@@ -408,6 +424,7 @@ void WledDiscovery::receive(const QByteArray &packet, const QHostAddress &from)
         const QString host = a.instance;
         connect(r, &QNetworkReply::finished, this, [this, r, ip, host]() {
             r->deleteLater();
+            --m_asking;
             if (r->error() == QNetworkReply::NoError)
                 takeInfo(ip, host, r->readAll());
         });
@@ -432,7 +449,7 @@ void WledDiscovery::takeInfo(const QString &ip, const QString &host, const QByte
     d.leds = leds.value(QStringLiteral("count")).toInt();
     d.rgbw = leds.value(QStringLiteral("rgbw")).toBool();
     d.version = info.value(QStringLiteral("ver")).toString();
-    d.seenAt = QDateTime::currentMSecsSinceEpoch();
+    d.seenAt = SteadyClock::ms();
     const QString key = keyOf(d);
     // Whatever stood at that IP before is this one now.
     for (auto it = m_devices.begin(); it != m_devices.end();)
@@ -442,6 +459,8 @@ void WledDiscovery::takeInfo(const QString &ip, const QString &host, const QByte
         else
             ++it;
     }
+    if (m_devices.size() >= kMostDevices && !m_devices.contains(key))
+        return;
     m_devices.insert(key, d);
     reconcile();
 }
@@ -525,7 +544,7 @@ void WledDiscovery::reconcile()
         return;
 
     // Gone quiet: not answered for three rounds.
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     const qint64 quiet = 3LL * m_timer->interval() + 10000;
     for (auto it = m_devices.begin(); it != m_devices.end();)
     {

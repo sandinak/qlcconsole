@@ -184,7 +184,9 @@ QTreeWidgetItem *FixtureRemap::getUniverseItem(Doc *doc, quint32 universe, QTree
     if (topItem == NULL)
     {
         topItem = new QTreeWidgetItem(tree);
-        topItem->setText(KColumnName, doc->inputOutputMap()->universes().at(universe)->name());
+        // A universe deleted with lights in it has no name left
+        const QString name = doc->inputOutputMap()->getUniverseNameByIndex(int(universe));
+        topItem->setText(KColumnName, name.isEmpty() ? tr("Universe %1").arg(universe + 1) : name);
         topItem->setText(KColumnUniverse, QString::number(universe));
         topItem->setText(KColumnID, QString::number(Function::invalidId()));
         topItem->setExpanded(true);
@@ -265,6 +267,15 @@ QString FixtureRemap::createImportDialog()
 void FixtureRemap::slotImportFixtures()
 {
     QString fileName = createImportDialog();
+    if (fileName.isEmpty())
+        return;
+    const QString damage = QLCFile::damage(fileName);
+    if (!damage.isEmpty())
+    {
+        QMessageBox::warning(this, tr("Import Fixtures List"),
+                             damage + QLatin1Char(' ') + tr("Nothing was imported."));
+        return;
+    }
 
     QMessageBox msgBox(this);
     msgBox.setText(tr("Do you want to automatically connect fixtures with the same name?"));

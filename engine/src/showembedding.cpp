@@ -104,15 +104,25 @@ namespace
         return f.readAll();
     }
 
+    /* Whether @p path is an effect or RGB script: what a look names goes into
+       the show with it, and that must be a script, never some other file. */
+    bool isScriptFile(const QString &path)
+    {
+        static const qint64 kLargest = 2 * 1024 * 1024;
+        const QFileInfo info(path);
+        if (!info.isFile() || info.size() > kLargest
+            || info.suffix().compare(QLatin1String("js"), Qt::CaseInsensitive) != 0)
+            return false;
+        const QString text = QString::fromUtf8(readFile(path));
+        static const QRegularExpression frame(QStringLiteral("\\b(?:tick|rgbMap)\\b"));
+        static const QRegularExpression object(QStringLiteral("\\b(?:effect|algo|testAlgo)\\b"));
+        return text.contains(frame) && text.contains(object);
+    }
+
     bool writeFile(const QString &path, const QByteArray &bytes)
     {
         QDir().mkpath(QFileInfo(path).absolutePath());
-        QFile part(path + QStringLiteral(".part"));
-        if (!part.open(QIODevice::WriteOnly) || part.write(bytes) != bytes.size())
-            return false;
-        part.close();
-        QFile::remove(path);
-        return QFile::rename(path + QStringLiteral(".part"), path);
+        return QLCFile::writeWhole(path, bytes) == QFile::NoError;
     }
 
     /* Bytes that come back from CDATA exactly as they went in: UTF-8 text,
@@ -125,7 +135,8 @@ namespace
         for (char c : bytes)
             if (uchar(c) < 0x20 && c != '\n' && c != '\t')
                 return false;
-        return QString::fromUtf8(bytes).toUtf8() == bytes;
+        const QString text = QString::fromUtf8(bytes);
+        return !text.contains(QChar(0xfffe)) && !text.contains(QChar(0xffff)) && text.toUtf8() == bytes;
     }
 
     QString safeFileName(const QString &name)
@@ -1073,6 +1084,11 @@ void ShowEmbedding::collect()
         const bool rgb = EffectScriptCache::isRgbScriptPath(path);
         if (isShippedScript(path, rgb) && !isShowCopy(path))
             continue;
+        if (!isScriptFile(path))
+        {
+            qWarning() << "[ShowEmbedding]" << p->name() << "names a file that is not an effect: not kept in the show";
+            continue;
+        }
         it.kind = rgb ? RGBScript : EffectScript;
         it.file = QFileInfo(path).fileName();
         if (rgb)

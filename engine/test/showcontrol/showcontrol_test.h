@@ -54,12 +54,15 @@ private slots:
     /** Fade and stop is told as Stop All is: the Run tab offers the cue. */
     void fadeAndStopIsToldAsStopAllIs();
     void aCueThatIsntThereDoesNothing();
+    void nothingStartsWhileAShowIsStillOpening();
     void mscIsDecoded();
     void mscIsOnlyForUs();
     void mscFromAPatchedInputFiresTheCue();
     void mscOnlyOnTheChosenInput();
     void theTimecodeSourceIsSavedWithTheShow();
     void oscIsDecoded();
+    /** A bundle that says one of its messages is longer than what is there */
+    void aBundleSizeIsCheckedAgainstWhatIsThere();
     void oscFiresTheCue();
     void removingTheMainListForgetsIt();
     void skippedStepsArePassedOver();

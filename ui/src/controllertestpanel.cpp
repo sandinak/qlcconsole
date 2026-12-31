@@ -44,12 +44,14 @@
 
 #include "hitbuttons.h"
 #include "controllertestpanel.h"
+#include "steadyclock.h"
 #include "controllerjobs.h"
 #include "programmercontroller.h"
 #include "controllerkeepalive.h"
 #include "focuscontrolmap.h"
 #include "padrun.h"
 #include "controlmap.h"
+#include "qlcfile.h"
 #include "showtreecontroller.h"
 #include "ioplugincache.h"
 #include "qlcioplugin.h"
@@ -643,14 +645,9 @@ void ControllerTestPanel::saveLog()
                                                       tr("Text files (*.txt)"));
     if (path.isEmpty())
         return;
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
-    {
-        QMessageBox::warning(this, tr("Save Controller Test"),
-                             tr("Could not write %1: %2").arg(path, file.errorString()));
-        return;
-    }
-    file.write(logText().toUtf8());
+    QString why;
+    if (QLCFile::writeWhole(path, logText().toUtf8(), &why, QIODevice::Text) != QFile::NoError)
+        QMessageBox::warning(this, tr("Save Controller Test"), tr("Could not write %1: %2").arg(path, why));
 }
 
 /*****************************************************************************
@@ -1094,7 +1091,7 @@ void ControllerTestPanel::feedPicture(QLCIOPlugin *plugin, quint32 input, const 
 {
     if (m_shown.plugin.isNull() || plugin != m_shown.plugin.data() || input != m_shown.input)
         return;
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     /* A back paddle (GamepadLayout::extraButtonName(): "M1 (left
        paddle)"), sent: the picture draws the paddles from now on. A pad
        that never sends one never shows them. */

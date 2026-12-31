@@ -40,6 +40,10 @@ private slots:
 
     void onlyAQlccEmbeds();
     void savesExactBytesOfWhatIsNotShipped();
+    /** A look may name any path: only a script's content is kept. */
+    void onlyAScriptGoesInAsOne();
+    /** A script with a character XML can't hold comes back byte for byte */
+    void aScriptNoXmlCanHoldComesBackExact();
     void aCleanComputerOpensTheShowComplete();
     void installPutsTheShowsCopiesOnThisComputer();
     void identicalCopiesSayNothing();

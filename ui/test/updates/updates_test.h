@@ -60,6 +60,7 @@ private slots:
     void policyDisablesEverything();
 
     void downloadVerified();
+    void aVersionThatIsNoVersionIsRefused();
     void downloadShaMismatchRefused();
     void downloadWithoutSumsRefused();
 

@@ -25,20 +25,15 @@
 #include "venue.h"
 #include "powerdistribution.h"
 #include "doc.h"
+#include "qlcfile.h"
 
 bool Venue::exportToFile(Doc *doc, const QString &path, int sections)
 {
     if (doc == NULL)
         return false;
 
-    QFile file(path);
-    if (file.open(QIODevice::WriteOnly | QIODevice::Text) == false)
-    {
-        qWarning() << Q_FUNC_INFO << "cannot write venue file" << path << file.errorString();
-        return false;
-    }
-
-    QXmlStreamWriter w(&file);
+    QByteArray xml;
+    QXmlStreamWriter w(&xml);
     w.setAutoFormatting(true);
     w.writeStartDocument();
     w.writeStartElement(KXMLVenue);
@@ -50,8 +45,7 @@ bool Venue::exportToFile(Doc *doc, const QString &path, int sections)
 
     w.writeEndElement();    // Venue
     w.writeEndDocument();
-    file.close();
-    return true;
+    return QLCFile::writeWhole(path, xml, nullptr, QIODevice::Text) == QFile::NoError;
 }
 
 bool Venue::importFromFile(Doc *doc, const QString &path)
@@ -59,6 +53,13 @@ bool Venue::importFromFile(Doc *doc, const QString &path)
     if (doc == NULL)
         return false;
 
+    // It takes the place of what the show has: whole, or not at all.
+    const QString damage = QLCFile::damage(path);
+    if (!damage.isEmpty())
+    {
+        qWarning() << Q_FUNC_INFO << "cannot read venue file" << path << damage;
+        return false;
+    }
     QFile file(path);
     if (file.open(QIODevice::ReadOnly | QIODevice::Text) == false)
     {

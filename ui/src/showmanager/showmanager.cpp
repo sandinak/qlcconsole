@@ -83,6 +83,7 @@
 #include "treefold.h"
 #include "videoeditor.h"
 #include "showmanager.h"
+#include "steadyclock.h"
 #include "showcontrol.h"
 #include "timelinecues.h"
 #include "controlmap.h"
@@ -4165,7 +4166,7 @@ void ShowManager::boardSeek(quint32 ms)
         m_show->start(m_doc->masterTimer(), functionParent(), ms);
         claimForShow();
         m_boardSeekTo = ms;
-        m_boardSeekAtMs = QDateTime::currentMSecsSinceEpoch();
+        m_boardSeekAtMs = SteadyClock::ms();
     }
     m_showview->resumeFollow();
     // The eased playhead too: its next frame must not ease it back to where the show was.
@@ -5065,7 +5066,7 @@ void ShowManager::slotUpdateTimeAndCursor(quint32 msec_time)
        click would count from there). */
     if (m_boardSeekAtMs > 0)
     {
-        const qint64 since = QDateTime::currentMSecsSinceEpoch() - m_boardSeekAtMs;
+        const qint64 since = SteadyClock::ms() - m_boardSeekAtMs;
         if (since >= 0 && since < 1000 && qAbs(qint64(msec_time) - qint64(m_boardSeekTo)) > 1000)
             return;
     }
@@ -6168,6 +6169,12 @@ void ShowManager::updateViewer(qint64 ms)
         return;
     }
     viewer->follow(nullptr);
+    if (VideoProvider::isWaiting(video->sourceUrl()))
+    {
+        viewer->setSource(QString());
+        viewer->setMessage(tr("From the network: shown here once it has played"));
+        return;
+    }
     viewer->setSource(video->sourceUrl());
     viewer->showFrameAt(pos);
 }

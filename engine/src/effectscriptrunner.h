@@ -378,7 +378,8 @@ private:
      * is a different effect and always starts clean. Main thread only.
      */
     QHash<quint32, EffectInstance*> m_parked;
-    QHash<quint32, QString> m_failures;     ///< effect look -> why it would not start
+    QHash<quint32, QString> m_failures;     ///< effect look -> why it would not start, or was stopped
+    void noteFailure(quint32 effectPaletteId, const QString &why);
 
     bool m_registered = false;
 

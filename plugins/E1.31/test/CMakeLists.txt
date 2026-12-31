@@ -6,6 +6,7 @@ add_executable(e131_test WIN32 MACOSX_BUNDLE
 )
 target_include_directories(e131_test PRIVATE
     ../../interfaces
+    ../../../engine/test/common
     ..
 )
 

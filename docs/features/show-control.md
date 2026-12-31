@@ -1123,7 +1123,8 @@ timecode is taken from: MTC on a MIDI input, or Art-Net TimeCode on an
 Art-Net input, or LTC played into the audio input (see
 [Following timecode](shows.md#following-timecode)) (the same choice as the footer's **MTC** chip) and
 saves that choice with the show (it's a universe of the show's patch; a
-show that names a universe it doesn't have follows any), and shows the
+show that names a universe it doesn't have follows any; with two coming in
+at once it stays with the one that was rolling until that one stops), and shows the
 code as it arrives with its **sync health**: healthy, usable or
 unstable, from how fast it runs against real time, its jitter and how
 often it updates.

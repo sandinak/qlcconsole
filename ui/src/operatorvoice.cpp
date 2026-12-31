@@ -32,6 +32,7 @@
 #include "programmercontroller.h"
 #include "controllerscheme.h"
 #include "operatorvoice.h"
+#include "steadyclock.h"
 
 namespace
 {
@@ -387,7 +388,7 @@ QString CommandVoice::deviceArgument()
     const QString name = outputDevice();
     if (name.isEmpty() || !sendsToDevices())
         return QString();
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     if (m_listedAt < 0 || now - m_listedAt >= m_checkInterval)
     {
         m_devices = outputDeviceList(m_program);
@@ -452,7 +453,8 @@ void CommandVoice::start(const QString &text, const QString &device)
     // To the output chosen: the headsets' feed, say.
     if (!device.isEmpty())
         args << QStringLiteral("-a") << device;
-    p->start(m_program, args << text);
+    // (A light named "-o x" is said, not an option.)
+    p->start(m_program, args << (text.startsWith(QLatin1Char('-')) ? QLatin1Char(' ') + text : text));
 }
 
 void CommandVoice::stopNow()

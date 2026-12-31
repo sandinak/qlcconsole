@@ -388,6 +388,34 @@ static bool followsAtAll(const Doc *doc, quint32 from, quint32 target, QSet<quin
     return false;
 }
 
+void FixtureGroup::renumber(const QHash<quint32, quint32>& fixtures, const QHash<quint32, quint32>& groups)
+{
+    QMap<QLCPoint, GroupHead> heads;
+    QMap<QLCPoint, quint32> tags;
+    for (auto it = m_heads.constBegin(); it != m_heads.constEnd(); ++it)
+    {
+        const auto fixture = fixtures.constFind(it.value().fxi);
+        if (fixture == fixtures.constEnd())
+            continue;
+        heads.insert(it.key(), GroupHead(fixture.value(), it.value().head));
+        const quint32 tag = m_headSubGroup.value(it.key(), 0);
+        if (tag == 0)
+            continue;
+        // A block from a group that didn't come along is still a block, with
+        // the number of no group here.
+        const quint32 group = tag - 1;
+        tags.insert(it.key(), groups.contains(group) ? subGroupTagFor(groups.value(group)) : (tag | 0x80000000u));
+    }
+    QList<quint32> follows;
+    for (quint32 gid : std::as_const(m_follows))
+        if (groups.contains(gid))
+            follows << groups.value(gid);
+    m_heads = heads;
+    m_headSubGroup = tags;
+    m_follows = follows;
+    emit changed(this->id());
+}
+
 void FixtureGroup::setFollows(const QList<quint32> &groupIds)
 {
     const Doc *d = doc();

@@ -206,16 +206,18 @@ QStringList ConfigImport::allSections()
 ConfigImport::Source ConfigImport::readSource(const QString &path)
 {
     Source src;
+    /* What it is comes before opening it: opening can already wait for ever
+       (a pipe), or sign in to another machine. */
     QFile file(path);
-    if (path.isEmpty() || !file.open(QIODevice::ReadOnly))
-    {
-        src.error = tr("%1 can't be opened").arg(path);
-        return src;
-    }
-    if (!path.endsWith(QLatin1String(".qxw"), Qt::CaseInsensitive)
+    if (!path.isEmpty() && !path.endsWith(QLatin1String(".qxw"), Qt::CaseInsensitive)
         && !path.endsWith(QLatin1String(".qlcc"), Qt::CaseInsensitive))
     {
         src.error = tr("%1 isn't a show file (.qxw)").arg(QFileInfo(path).fileName());
+        return src;
+    }
+    if (path.isEmpty() || !QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly))
+    {
+        src.error = tr("%1 can't be opened").arg(path);
         return src;
     }
     QXmlStreamReader r(&file);

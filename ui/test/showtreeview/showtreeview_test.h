@@ -427,6 +427,10 @@ private slots:
     void theBarsButtonsStartAtTheLeftOnALineOfTheirOwn();
     void targetMovesAreRowsUnderTheirCues();
     void aMovesTrackIsDrawnAndDragged();
+    /** Keyboard fuzz test, 2026-12-30: one press is one edit however long it
+     *  is held, and while the show runs Space and Return keep the cue. */
+    void aHeldKeyEditsOnce();
+    void whileTheShowRunsTheQuestionDefaultsToCancel();
 
 private:
     quint32 dimmer(int level, const QString &name);

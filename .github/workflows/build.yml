@@ -19,6 +19,10 @@ on:
         required: false
         default: ""
 
+# Building and testing only reads the repository.
+permissions:
+  contents: read
+
 # A newer push to the same train or ci/ branch replaces its queued or running
 # run; main's and next's runs are never cancelled (each SHA of a release line
 # keeps its own result).

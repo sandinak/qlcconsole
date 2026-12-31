@@ -56,11 +56,22 @@ private slots:
     /* Malformed input */
     void shortCommandsDoNotCrash();
     void unknownWidgetIdsDoNotCrash();
+    /** What is no widget's number moves no widget, and a universe that is
+     *  not there resets nothing. */
+    void whatIsNotThereChangesNothing();
     void aMalformedUrlDoesNotAbort();
     /** The Pi's network page: an SSID or a password typed there is one
      *  nmcli argument, never split into several (red team, RC8 leftover). */
     void networkSettingsAreSingleArguments();
     void aHugeUploadIsRefusedEarly();
+    /** Only a show or a fixture sent in may be big, and all that is still
+     *  arriving has one limit together. */
+    void onlyAnUploadMayBeBig();
+    /** A page that never finishes asking, or never takes its answer, is hung
+     *  up on; a slow upload and an open page are not. */
+    void aPageThatStallsIsHungUpOn();
+    void aMessageTooLongClosesThePage();
+    void connectionsHaveALimit();
     void shutdownWithALiveClientIsClean();
 
     /* RC8 */
@@ -68,9 +79,17 @@ private slots:
     void withoutAuthTheNetworkCanLookButNotTouch();
     void aRebindingNameIsNotThisComputer();
     void aFormOnAnotherSiteCannotLoadAProject();
+    /** A page under a name somebody else gave this computer is another
+     *  site's, whatever its Host says; this computer's own names are not. */
+    void aConsoleIsKnownByItsOwnNames();
     void theFirstAdminComesFromThisComputer();
     void itListensWhereItIsTold();
     void systemCommandsNeedAnAdmin();
+    /** An account deleted, or given another level or password: its open
+     *  pages lose what they could do at once, and close. */
+    void aChangedAccountsPagesClose();
+    void wrongPasswordsAreCounted();
+    void passwordsAreNotLogged();
     void uploadNamesAreSanitised();
 
     /* The password file and Basic authentication, WebAccessAuth on its own
@@ -169,6 +188,9 @@ private slots:
     /** Two lasers, two phones, the whole list by GO: armed once, on from
      *  the setup cue through the next ones; armed late; one phone gone. */
     void twoPhonesClearTwoLasersThroughTheShow();
+    /** A page is asked for the PIN the show has now: one that got in before a
+     *  PIN was set, or with the PIN before, is asked again. */
+    void aNewPinIsAskedOfAPageThatWasIn();
     void tooManyWrongPinsLockTheGate();
     void stateReachesThePage();
     void holdAndResumeAreWebCommands();
@@ -399,6 +421,9 @@ private slots:
 
     /* Many clients: a phone per crew member (make perf, "web") */
     void fiftyClientsGetEveryChange();
+    void pagesThatNeverPauseLeaveTheConsoleAlive();
+    void whatAPageSendsIsAnsweredInOrder();
+    void aPhoneThatTakesNothingIsLetGo();
     void cpuPerBroadcast();
 
 private:

@@ -543,11 +543,7 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
             qWarning() << "[EffectScriptRunner] instance invalid for palette" << pid;
             const QString why = inst->error();
             delete inst;
-            if (m_failures.value(pid) != why)
-            {
-                m_failures.insert(pid, why);
-                emit failuresChanged();
-            }
+            noteFailure(pid, why);
             continue;
         }
         if (m_failures.remove(pid) > 0)
@@ -617,10 +613,20 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
         inst->setLastSpotPositions(m_lastSpotDeg);
         inst->setDataChannels(m_dataChannels);
         inst->runTick();
+        if (!inst->isValid())
+            noteFailure(inst->effectPaletteId(), inst->error());
     }
     if (!fresh.isEmpty() || !m_failures.isEmpty())
         publishWrites();
     updateAudioSubscription();
+}
+
+void EffectScriptRunner::noteFailure(quint32 effectPaletteId, const QString &why)
+{
+    if (m_failures.value(effectPaletteId) == why)
+        return;
+    m_failures.insert(effectPaletteId, why);
+    emit failuresChanged();
 }
 
 void EffectScriptRunner::syncScene(quint32 sceneId)
@@ -1260,7 +1266,14 @@ void EffectScriptRunner::slotTick()
         const bool ending = !inst->runDone() && !inst->isFadingOut() && inst->endsByRuns();
         if (ending)
             inst->setEndsItsHit(playsForHitsOnly(inst));
+        const bool worked = inst->isValid(), threw = !inst->tickError().isEmpty();
         inst->runTick();
+        if (worked && !inst->isValid())
+            noteFailure(inst->effectPaletteId(), inst->error());    // it never came to an end
+        else if (!inst->tickError().isEmpty() && !threw)
+            noteFailure(inst->effectPaletteId(), QStringLiteral("its script ends in an error every time: %1").arg(inst->tickError()));
+        else if (threw && inst->tickError().isEmpty() && m_failures.remove(inst->effectPaletteId()) > 0)
+            emit failuresChanged();                                 // it answers again
         ended = ended || (ending && inst->runDone());
 
         // Capture the pan/tilt the script just produced so a later scene (whose

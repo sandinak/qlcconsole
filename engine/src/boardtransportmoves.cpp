@@ -41,6 +41,7 @@
  */
 
 #include "boardtransport.h"
+#include "steadyclock.h"
 #include "showtreecontroller.h"
 #include "monitorproperties.h"
 #include "surfacelayout.h"
@@ -275,7 +276,7 @@ void BoardTransport::moveMoveFader(quint32 universe, const SurfaceLayout &l, int
     if (st == nullptr || !moveOf(st, cue, stripMove(universe, strip), &m))
         return;
     const QString name = moveName(m.target);
-    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
     auto sayOnce = [this, universe, now](const QString &text) {
         // A fader sends a value a step: said now and then, never a flood.
         if (!m_noJobAt.contains(universe) || now - m_noJobAt.value(universe) >= 2000)

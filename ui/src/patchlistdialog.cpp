@@ -33,7 +33,6 @@
 #include <QPrintDialog>
 #include <QPrinter>
 #include <QMessageBox>
-#include <QTextStream>
 #include <QClipboard>
 #include <QComboBox>
 #include <QFileInfo>
@@ -48,6 +47,7 @@
 
 #include "patchlabelsdialog.h"
 #include "patchlistdialog.h"
+#include "qlcfile.h"
 #include "rigmenus.h"
 #include "contextmenus.h"
 #include "app.h"
@@ -370,16 +370,7 @@ QTreeWidgetItem *PatchListDialog::itemFor(const QString &name) const
 
 bool PatchListDialog::saveCsv(const QString &path, QString *error) const
 {
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
-    {
-        if (error != NULL)
-            *error = file.errorString();
-        return false;
-    }
-    QTextStream out(&file);
-    out << shown().toCsv(groupBy());
-    return true;
+    return QLCFile::writeWhole(path, shown().toCsv(groupBy()).toUtf8(), error, QIODevice::Text) == QFile::NoError;
 }
 
 bool PatchListDialog::saveXlsx(const QString &path, QString *error) const

@@ -22,6 +22,8 @@
 #ifndef HIDDMXDEVICE_H
 #define HIDDMXDEVICE_H
 
+#include <memory>
+
 #include <QObject>
 
 #include "hiddevice.h"
@@ -144,8 +146,13 @@ private:
     /** Last universe data that has been received */
     QByteArray m_dmx_in_cmp;
 
-    /** Last universe data that has been output */
-    QByteArray m_dmx_cmp;
+    /** Everything sent to the interface goes by a thread of its own: a write
+     *  waits for the interface's answer, which one on a hung USB hub never
+     *  gives, and the caller is a universe's thread with its frame locked --
+     *  Blackout, Kill and every other universe waited behind it. A frame not
+     *  taken yet is replaced by the next. */
+    struct Writer;
+    std::shared_ptr<Writer> m_writer;
 
     /** device handle for the interface */
     hid_device *m_handle;

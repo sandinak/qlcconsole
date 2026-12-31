@@ -44,6 +44,7 @@
 #include <QTimer>
 
 #include "boardtransport.h"
+#include "steadyclock.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
@@ -251,7 +252,7 @@ bool BoardTransport::designOnly(quint32 universe, const SurfaceLayout &l, const 
     if (m_doc->mode() == Doc::Design)
         return false;
     // A fader sends a value a step: said once in a while, never a flood.
-    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
     if (!m_refusedAt.contains(universe) || now - m_refusedAt.value(universe) >= 2000)
     {
         m_refusedAt.insert(universe, now);
@@ -295,7 +296,7 @@ void BoardTransport::moveLayerFader(quint32 universe, const SurfaceLayout &l, in
     if (layer == kNone && mode(universe) == Build && buildLayerOn(universe, strip, nullptr))
     {
         // A scene's, an effect's... row: the fader has no job (decided 2026-12-13); said now and then.
-        const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+        const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
         if (!m_noJobAt.contains(universe) || now - m_noJobAt.value(universe) >= 2000)
         {
             m_noJobAt.insert(universe, now);
@@ -576,7 +577,7 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
 
 void BoardTransport::flashEnter(quint32 universe)
 {
-    m_enterFlashAt.insert(universe, m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch());
+    m_enterFlashAt.insert(universe, m_clock ? m_clock() : SteadyClock::ms());
     lampKeys(universe);
     QTimer::singleShot(kEnterFlashMs + 20, this, [this, universe]() { lampKeys(universe); });
 }
@@ -849,7 +850,7 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
         if (design && (pending || effectPickPending(universe)))
             return L::Engaged;
         // ENTER with nothing to store: lit for a moment (flashEnter()).
-        const qint64 t = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+        const qint64 t = m_clock ? m_clock() : SteadyClock::ms();
         return m_enterFlashAt.contains(universe) && t - m_enterFlashAt.value(universe) < kEnterFlashMs
                    ? L::On : L::Dark;
     }

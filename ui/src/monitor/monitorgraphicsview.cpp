@@ -63,6 +63,7 @@
 #include "monitorproperties.h"
 #include <cmath>
 #include "monitorgraphicsview.h"
+#include "steadyclock.h"
 #include "itemicons.h"
 #include "hazardviz.h"
 #include "onview.h"
@@ -13937,7 +13938,7 @@ void MonitorGraphicsView::rebuildEmissionOverlay()
             const double rate = starTurnRate(fx, vals);
             if (rate != 0.0)
                 turning = true;
-            o.turn = qDegreesToRadians(rate * (QDateTime::currentMSecsSinceEpoch() % 3600000) / 1000.0);
+            o.turn = qDegreesToRadians(rate * (SteadyClock::ms() % 3600000) / 1000.0);
             outs << o;
             sig += QStringLiteral("%1:%2:%3:%4,%5,%6:%7,%8,%9;")
                        .arg(fid).arg(live.name()).arg(dim)

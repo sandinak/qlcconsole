@@ -35,6 +35,8 @@
 #include <QCoreApplication>
 
 #include "wledplugin.h"
+#include "steadyclock.h"
+#include "devicehttp.h"
 #include "../../../engine/src/wledpalettes.h"
 #include "wledstate.h"
 
@@ -53,7 +55,7 @@ WledPlugin::~WledPlugin()
 
 void WledPlugin::init()
 {
-    m_nam = new QNetworkAccessManager(this);
+    m_nam = new DeviceHttp(this);
     /* A WLED is on the show LAN, never behind a proxy -- and asking the
        system proxy settings (WinHTTP auto-detect on Windows) on every
        request, up to ten a second, costs the GUI thread. */
@@ -307,7 +309,7 @@ void WledPlugin::markClosingSent(quint32 universe, const QString &ip, const QJso
         if (d.ip == ip)
         {
             d.sent = state;
-            d.postedAt = QDateTime::currentMSecsSinceEpoch();
+            d.postedAt = SteadyClock::ms();
         }
 }
 
@@ -586,7 +588,7 @@ void WledPlugin::tick(bool kicked)
     QList<QPair<quint32, int> > due, ask;
     qint64 wait = -1;                   // a paced state's time to go, soonest
     {
-        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const qint64 now = SteadyClock::ms();
         QMutexLocker locker(&m_mutex);
         for (auto it = m_targets.begin(); it != m_targets.end(); ++it)
         {
@@ -739,7 +741,8 @@ bool WledPlugin::sameLook(QJsonObject a, QJsonObject b)
 QVector<WledLayoutStore::Segment> WledPlugin::segmentsOf(const QJsonArray &seg)
 {
     QVector<WledLayoutStore::Segment> out;
-    for (int i = 0; i < seg.size(); i++)
+    // (WLED itself has at most 32.)
+    for (int i = 0; i < seg.size() && i < 64; i++)
     {
         const QJsonObject o = seg.at(i).toObject();
         WledLayoutStore::Segment s;
@@ -866,7 +869,7 @@ void WledPlugin::send(quint32 universe, int index)
         Target &t = it.value();
         Device &d = t.devices[index];
         ip = d.ip;
-        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const qint64 now = SteadyClock::ms();
         state = paced(WledState::decode(t.data, t.addressOf(d), t.channelsOf(d), m_sendInterval),
                       d.sent, d.postedAt, now, m_sendInterval);
         const bool sameLayout = d.layoutGen == d.sentLayoutGen;
@@ -913,7 +916,7 @@ void WledPlugin::send(quint32 universe, int index)
                                 s.sentRev = r.second ? 1 : 0;
             }
             else
-                d.retryAt = QDateTime::currentMSecsSinceEpoch() + retryMs;
+                d.retryAt = SteadyClock::ms() + retryMs;
         }
         // What changed while it was on its way goes now, not next tick.
         if (ok)
@@ -1061,7 +1064,7 @@ void WledPlugin::poll(quint32 universe, int index)
                 }
             }
             else
-                d.retryAt = QDateTime::currentMSecsSinceEpoch() + retryMs;
+                d.retryAt = SteadyClock::ms() + retryMs;
         }
         // Its layout's own ways, kept: a run that ends mid-Reverse (a crash)
         // does not leave the next one taking the turned-round ways for them.
@@ -1157,12 +1160,14 @@ void WledPlugin::pollLive()
                     /* "FF8000" each, brightness already applied; a white
                        channel, where there is one, is already added in. */
                     QVector<quint32> px;
-                    px.reserve(leds.size());
-                    for (const QJsonValue &v : leds)
-                        px << (v.toString().right(6).toUInt(nullptr, 16) & 0xFFFFFF);
+                    // (WLED sends at most 256 of them, 1,024 or 4,096 on newer chips.)
+                    const qsizetype count = qMin(leds.size(), qsizetype(4096));
+                    px.reserve(count);
+                    for (qsizetype i = 0; i < count; i++)
+                        px << (leds.at(i).toString().right(6).toUInt(nullptr, 16) & 0xFFFFFF);
                     changed = (px != t.pixels);
                     t.pixels = px;
-                    t.pixelsAt = QDateTime::currentMSecsSinceEpoch();
+                    t.pixelsAt = SteadyClock::ms();
                 }
             }
             if (changed)
@@ -1191,7 +1196,7 @@ QVector<quint32> WledPlugin::targetPixels(quint32 universe) const
     QMutexLocker locker(&m_mutex);
     auto it = m_targets.constFind(universe);
     if (it == m_targets.constEnd()
-        || QDateTime::currentMSecsSinceEpoch() - it.value().pixelsAt > liveStaleMs)
+        || SteadyClock::ms() - it.value().pixelsAt > liveStaleMs)
         return QVector<quint32>();
     return it.value().pixels;
 }

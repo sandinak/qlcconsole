@@ -1861,6 +1861,13 @@ void CueRunner_Test::theGlanceSaysWhatIsOnStageAndOnStandby()
     QLabel *name = runner.findChild<QLabel *>("crOnStageName");
     QVERIFY(name != nullptr);
     QVERIFY(QFontInfo(name->font()).pixelSize() >= 2 * QFontInfo(runner.font()).pixelSize());
+    // A name is shown as it was typed, markup and all.
+    for (const char *label : { "crOnStageName", "crStandbyName", "crStandbyInfo" })
+    {
+        QLabel *l = runner.findChild<QLabel *>(label);
+        QVERIFY2(l != nullptr, label);
+        QCOMPARE(l->textFormat(), Qt::PlainText);
+    }
 
     runner.chaser()->setPause(true);
     settle(2);

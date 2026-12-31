@@ -111,6 +111,14 @@ bool EditKeys::eventFilter(QObject *obj, QEvent *ev)
         return true;
     }
 
+    /* Held down, a key repeats: one press, one Delete, Duplicate or Paste,
+       not a row for every repeat. Said as taken, so it goes nowhere else. */
+    if (ke->isAutoRepeat() && (verb == Remove || verb == Duplicate || verb == Paste))
+    {
+        ev->accept();
+        return true;
+    }
+
     switch (verb)
     {
     case Remove:    m_verbs.remove();    break;

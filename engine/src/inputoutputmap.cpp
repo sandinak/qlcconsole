@@ -33,6 +33,7 @@
 #include <qmath.h>
 
 #include "inputoutputmap.h"
+#include "steadyclock.h"
 #include "iodeferral.h"
 #include <QTimer>
 #include <QThread>
@@ -2556,7 +2557,7 @@ void InputOutputMap::startFeedbackHold(quint32 universe)
         if (m_holds.contains(universe))
             return;
         FeedbackHold h;
-        h.quietUntil = QDateTime::currentMSecsSinceEpoch() + kReplugQuietMs;
+        h.quietUntil = SteadyClock::ms() + kReplugQuietMs;
         m_holds.insert(universe, h);
         m_holdCount.store(int(m_holds.size()));
     }
@@ -2574,7 +2575,7 @@ void InputOutputMap::slotBoardSpoke(quint32 universe, const QByteArray &)
 
 void InputOutputMap::slotFeedbackHoldTick()
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     QList<quint32> ready;
     {
         QMutexLocker locker(&m_feedbackMutex);
@@ -3700,6 +3701,7 @@ void InputOutputMap::setBeatGeneratorType(InputOutputMap::BeatGeneratorType type
     {
         m_inputCapture->unregisterBandsNumber(4);
         disconnect(m_inputCapture, SIGNAL(beatDetected()), this, SLOT(slotProcessBeat()));
+        m_inputCapture = NULL;      // the Doc's, and gone with the show
     }
 
     m_beatGeneratorType = type;
@@ -3735,7 +3737,8 @@ void InputOutputMap::setBeatGeneratorType(InputOutputMap::BeatGeneratorType type
         break;
         case Disabled:
         default:
-            m_doc->masterTimer()->setBeatSourceType(MasterTimer::None);
+            if (m_doc->masterTimer() != NULL)       // gone already as the app quits
+                m_doc->masterTimer()->setBeatSourceType(MasterTimer::None);
             setBpmNumber(0);
         break;
     }

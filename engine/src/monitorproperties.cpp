@@ -36,6 +36,7 @@
 #include <QLocale>
 #include <QScopedValueRollback>
 #include "monitorproperties.h"
+#include "steadyclock.h"
 #include "fixture.h"
 #include "blocking.h"
 #include "righeads.h"
@@ -246,7 +247,7 @@ QByteArray MonitorProperties::snapshot(const Doc *mainDocument) const
 
 void MonitorProperties::freeRetired(bool all)
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     for (int i = m_retired.count() - 1; i >= 0; --i)
     {
         // Long enough for any DMX frame that found one to be done with it.
@@ -276,7 +277,7 @@ bool MonitorProperties::restoreSnapshot(const QByteArray &snap, const Doc *mainD
         return false;
 
     freeRetired(false);
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     auto retireList = [this, now](const auto &objs) {
         if (!objs.isEmpty())
             m_retired.append(qMakePair(now, std::function<void()>([objs]() { qDeleteAll(objs); })));
@@ -4504,12 +4505,14 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
                Depth (all older readers understand), the exact value -- a
                stage converted between metres and feet -- in Exact*. Read as
                a number, not an int: "32.8084" read with toInt() was 0. */
+            // One no stage has (a damaged number): the default, too.
             auto extent = [&tAttrs](const QString &exact, const QString &whole, double def) {
+                double v = def;
                 if (tAttrs.hasAttribute(exact))
-                    return QLocale::c().toDouble(tAttrs.value(exact).toString());
-                if (tAttrs.hasAttribute(whole))
-                    return QLocale::c().toDouble(tAttrs.value(whole).toString());
-                return def;
+                    v = QLocale::c().toDouble(tAttrs.value(exact).toString());
+                else if (tAttrs.hasAttribute(whole))
+                    v = QLocale::c().toDouble(tAttrs.value(whole).toString());
+                return v >= 0 && v <= 100000 ? v : def;
             };
             double w = extent(KXMLQLCMonitorGridExactWidth, KXMLQLCMonitorGridWidth, 5);
             double h = extent(KXMLQLCMonitorGridExactHeight, KXMLQLCMonitorGridHeight, 3);

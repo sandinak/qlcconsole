@@ -43,6 +43,8 @@ private slots:
        the circuits travel, this show's fixture assignments don't. */
     void venueFileCarriesCircuitsNotFixtures();
     void venueFileRefusesWhatIsNotAVenue();
+    /** Cut off anywhere: the show keeps the power it has */
+    void aCutOffVenueFileReplacesNothing();
 };
 
 #endif

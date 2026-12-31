@@ -349,6 +349,11 @@ signals:
     void commandHeld(const QString &text, quint32 chaserId, ShowControl::Route route);
 
 private:
+    /** True, and said (commandHandled()), when @a request comes while the
+     *  show is still opening: a board, a phone, a clock or OSC can send one
+     *  then, and its cue list may be half read. ALL OFF never is. */
+    bool refusedWhileOpening(const Request &request);
+
     qint64 guardNow() const;
     /** True, with the words, when the guard holds @a request (rules 1-4). */
     bool holds(const Request &request, Route route, QString *text, quint32 *chaserId);

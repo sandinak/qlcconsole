@@ -38,7 +38,7 @@ qint64 MessageLog::add(const QString &text, bool problem)
 {
     if (text.trimmed().isEmpty())
         return 0;
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();     // wall clock: the list says when
     int at = -1;
     for (int i = m_entries.size() - 1; i >= 0 && at < 0; --i)
         if (m_entries.at(i).problem && !m_entries.at(i).seen && m_entries.at(i).text == text)

@@ -133,6 +133,7 @@
 #include "focuscallsdialog.h"
 #include "focusmenu.h"
 #include "showtreeview.h"
+#include "steadyclock.h"
 #include "workbenchstack.h"
 #include "layersfold.h"
 #include "morefold.h"
@@ -2699,9 +2700,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         connect(copySc, &QShortcut::activated, this, [this]() { copySelection(); });
         QShortcut *cutSc = new QShortcut(QKeySequence::Cut, m_tree);
         cutSc->setContext(Qt::WidgetShortcut);
+        cutSc->setAutoRepeat(false);        // held down: once, never cue after cue
         connect(cutSc, &QShortcut::activated, this, [this]() { cutSelection(); });
         QShortcut *pasteSc = new QShortcut(QKeySequence::Paste, m_tree);
         pasteSc->setContext(Qt::WidgetShortcut);
+        pasteSc->setAutoRepeat(false);
         connect(pasteSc, &QShortcut::activated, this, [this]() { pasteClipboard(); });
         // ⌘] / ⌘[: indent / outdent, as outliners do -- the selected cues
         // become sub-cues of the first, the selected sub-cues main cues.
@@ -4201,6 +4204,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     {
         QShortcut *sc = new QShortcut(key, m_tree);
         sc->setContext(Qt::WidgetShortcut);
+        sc->setAutoRepeat(false);           // held down: once, never cue after cue
         connect(sc, &QShortcut::activated, this, &ShowTreeView::slotDelete);
     }
 
@@ -12039,7 +12043,9 @@ void ShowTreeView::slotDelete()
         case ProductionNode:
             if (QMessageBox::question(this, tr("Delete production"),
                                       tr("Delete this production and everything it plays? "
-                                         "(Undo brings it back.)")) == QMessageBox::Yes)
+                                         "(Undo brings it back.)"), QMessageBox::Yes | QMessageBox::No,
+                                      m_doc->isLocked() ? QMessageBox::No : QMessageBox::NoButton)
+                == QMessageBox::Yes)
                 m_st->removeProduction(id);
         break;
         case ListNode:
@@ -12052,7 +12058,9 @@ void ShowTreeView::slotDelete()
                     m_st->removeCueList(id);
             }
             else if (QMessageBox::question(this, tr("Delete cue list"),
-                                      tr("Delete this cue list and its cues? (Undo brings it back.)"))
+                                      tr("Delete this cue list and its cues? (Undo brings it back.)"),
+                                      QMessageBox::Yes | QMessageBox::No,
+                                      m_doc->isLocked() ? QMessageBox::No : QMessageBox::NoButton)
                 == QMessageBox::Yes)
                 m_st->removeCueList(id);
         break;
@@ -15344,6 +15352,10 @@ bool ShowTreeView::confirm(const QString &title, const QString &text, const QStr
         box.setInformativeText(details);
     if (!yes.isEmpty())
         box.button(QMessageBox::Ok)->setText(yes);
+    /* While the show runs, Cancel has the keyboard: Space is GO and Return
+       is Next there, and a hand on them must not say yes to a delete. */
+    if (m_doc->isLocked())
+        box.setDefaultButton(QMessageBox::Cancel);
     return box.exec() == QMessageBox::Ok;
 }
 
@@ -19869,7 +19881,7 @@ QList<QPair<QRect, QVariantMap>> ShowTreeView::layoutLookChips(const QRect &rect
 
 void ShowTreeView::noteTreeTouched()
 {
-    m_treeTouchedAt = QDateTime::currentMSecsSinceEpoch();
+    m_treeTouchedAt = SteadyClock::ms();
 }
 
 void ShowTreeView::refreshLiveCues()
@@ -19904,7 +19916,7 @@ void ShowTreeView::markLiveRows()
     /* Auto-reveal: the new live cue scrolled into view -- never selected --
        unless a hand was on the tree in the last kRevealQuietMs. */
     const bool quiet = m_treeTouchedAt < 0
-                       || QDateTime::currentMSecsSinceEpoch() - m_treeTouchedAt > kRevealQuietMs;
+                       || SteadyClock::ms() - m_treeTouchedAt > kRevealQuietMs;
     if (!quiet || fresh.isEmpty())
         return;
     for (QTreeWidgetItemIterator it(m_tree); *it; ++it)

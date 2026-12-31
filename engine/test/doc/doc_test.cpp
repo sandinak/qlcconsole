@@ -1796,6 +1796,17 @@ void Doc_Test::loadTruncated()
                                             .arg(xmlReader.lineNumber())),
              qPrintable(m_doc->errorLog()));
 
+    // Wherever in it the cut is: never a fixture at an address, or with a size, that isn't its own.
+    const qsizetype end = whole.indexOf("</Fixture>", cut);
+    for (qsizetype at = cut + 1; at < end; at += 7)
+    {
+        m_doc->clearContents();
+        QXmlStreamReader r(whole.left(at));
+        r.readNextStartElement();
+        QVERIFY(!m_doc->loadXML(r));
+        QCOMPARE(m_doc->fixtures().size(), 3);
+    }
+
     // The whole file: true, and nothing said.
     m_doc->clearContents();
     buffer.open(QIODevice::ReadOnly | QIODevice::Text);
@@ -1804,6 +1815,108 @@ void Doc_Test::loadTruncated()
     QVERIFY(m_doc->loadXML(wholeReader) == true);
     QCOMPARE(m_doc->fixtures().size(), 6);
     QVERIFY(!m_doc->errorLog().contains(QStringLiteral("damaged")));
+}
+
+void Doc_Test::whatCantBeReadIsLeftOutAlone()
+{
+    const auto scene = [](const QString &id, const QString &type) {
+        return QString("<Function ID=\"%1\" Type=\"%2\" Name=\"S%1\"><Speed FadeIn=\"0\" FadeOut=\"0\" Duration=\"0\"/></Function>").arg(id, type);
+    };
+    const auto group = [](const QString &id) {
+        return QString("<FixtureGroup ID=\"%1\"><Name>G%1</Name><Size X=\"1\" Y=\"1\"/></FixtureGroup>").arg(id);
+    };
+    for (const QString &bad : { scene("1", "Hologram"), scene("4294967295", "Scene"), group("one") })
+    {
+        m_doc->clearContents();
+        QXmlStreamReader xml("<Engine>" + group("0") + scene("0", "Scene") + bad + group("2") + scene("2", "Scene")
+                             + "<Palette ID=\"3\" Type=\"Dimmer\" Name=\"Half\" Value=\"128\"/></Engine>");
+        xml.readNextStartElement();
+        QVERIFY(m_doc->loadXML(xml));
+        QVERIFY2(m_doc->function(0) != nullptr && m_doc->function(2) != nullptr, qPrintable(bad));
+        QVERIFY(m_doc->fixtureGroup(0) != nullptr && m_doc->fixtureGroup(2) != nullptr);
+        QVERIFY(m_doc->palette(3) != nullptr);
+        QCOMPARE(m_doc->functions().size(), 2);
+        QVERIFY2(m_doc->errorLog().contains("left out"), qPrintable(m_doc->errorLog()));
+    }
+}
+
+void Doc_Test::aFunctionNeverPlaysItself()
+{
+    const auto collection = [](int id, const QList<int> &plays) {
+        QString xml = QString("<Function ID=\"%1\" Type=\"Collection\" Name=\"C%1\">").arg(id);
+        for (int i = 0; i < plays.count(); ++i)
+            xml += QString("<Step Number=\"%1\">%2</Step>").arg(i).arg(plays.at(i));
+        return xml + "</Function>";
+    };
+    const auto chaser = [](int id, const QList<int> &plays) {
+        QString xml = QString("<Function ID=\"%1\" Type=\"Chaser\" Name=\"L%1\"><Speed FadeIn=\"0\" FadeOut=\"0\" Duration=\"0\"/>"
+                              "<Direction>Forward</Direction><RunOrder>Loop</RunOrder>").arg(id);
+        for (int i = 0; i < plays.count(); ++i)
+            xml += QString("<Step Number=\"%1\" FadeIn=\"0\" Hold=\"0\" FadeOut=\"0\">%2</Step>").arg(i).arg(plays.at(i));
+        return xml + "</Function>";
+    };
+    const QString scene = "<Function ID=\"9\" Type=\"Scene\" Name=\"S\"><Speed FadeIn=\"0\" FadeOut=\"0\" Duration=\"0\"/></Function>";
+    const QString show = "<Function ID=\"6\" Type=\"Show\" Name=\"T\"><TimeDivision Type=\"Time\" BPM=\"120\"/>"
+                         "<Track ID=\"0\" Name=\"One\" isMute=\"0\"><ShowFunction ID=\"7\" StartTime=\"0\" Duration=\"1000\"/></Track></Function>";
+    /* Collections 1 and 2 hold each other, and 3 holds 1 from outside; the
+       cue list 4 has a cue (5) that plays the list; the show 6 has a clip of
+       a list (7) that plays the show. */
+    QXmlStreamReader xml("<Engine>" + collection(1, { 2, 9 }) + collection(2, { 9, 1 }) + collection(3, { 1, 9 })
+                         + chaser(4, { 5, 9 }) + collection(5, { 9, 4 }) + show + chaser(7, { 6, 9 }) + scene + "</Engine>");
+    xml.readNextStartElement();
+    QVERIFY(m_doc->loadXML(xml));
+    QCOMPARE(m_doc->functions().size(), 8);
+    for (const Function *function : m_doc->functions())
+        QVERIFY2(function->id() == 6 || !function->contains(function->id()), qPrintable(function->name()));   // a show counts itself
+    QCOMPARE(m_doc->function(1)->components(), (QList<quint32> { 2, 9 }));
+    QCOMPARE(m_doc->function(2)->components(), (QList<quint32> { 9 }));
+    QCOMPARE(m_doc->function(3)->components(), (QList<quint32> { 1, 9 }));
+    QCOMPARE(m_doc->function(4)->components(), (QList<quint32> { 5, 9 }));      // the list keeps its cues
+    QCOMPARE(m_doc->function(5)->components(), (QList<quint32> { 9 }));
+    QVERIFY(m_doc->function(6)->contains(7));
+    QCOMPARE(m_doc->function(7)->components(), (QList<quint32> { 9 }));
+}
+
+void Doc_Test::aTreesIdsAreItsOwn()
+{
+    /* A list with no id, a cue and a layer with another's, sub-cues of a cue
+       that is one of them, and a next id that is none. */
+    QXmlStreamReader xml(QStringLiteral(
+        "<Engine><ShowTree NextId=\"4294967295\" Current=\"1\"><Production ID=\"1\" Name=\"P\" MainList=\"2\">"
+        "<CueList ID=\"-7\" Name=\"Main\" Mode=\"Tracking\">"
+        "<Cue ID=\"3\" Number=\"1\" Name=\"A\"><Layer ID=\"4\" Groups=\"0\"/><Layer ID=\"4\" Groups=\"1\"/></Cue>"
+        "<Cue ID=\"3\" Number=\"2\" Name=\"B\"/></CueList>"
+        "<SubCues ID=\"6\" Name=\"Round\" Start=\"Own\" Cue=\"8\"><Cue ID=\"7\" Number=\"1\" Name=\"C\"/></SubCues>"
+        "<SubCues ID=\"9\" Name=\"About\" Start=\"Own\" Cue=\"7\"><Cue ID=\"8\" Number=\"1\" Name=\"D\"/></SubCues>"
+        "<SubCues ID=\"10\" Name=\"Fine\" Start=\"Own\" Cue=\"3\"><Cue ID=\"11\" Number=\"1\" Name=\"E\"/></SubCues>"
+        "</Production></ShowTree></Engine>"));
+    xml.readNextStartElement();
+    QVERIFY(m_doc->loadXML(xml));
+    QCOMPARE(m_doc->showTree()->productions().size(), 1);
+    const ShowTree::Production p = m_doc->showTree()->productions().first();
+    QCOMPARE(p.lists.size(), 4);
+    QSet<quint32> lists, cues, layers;
+    for (const ShowTree::CueList &l : p.lists)
+    {
+        QVERIFY2(l.id != ShowTree::invalidId() && !lists.contains(l.id), qPrintable(l.name));
+        lists << l.id;
+        for (const ShowTree::Cue &c : l.cues)
+        {
+            QVERIFY2(c.id != ShowTree::invalidId() && !cues.contains(c.id), qPrintable(c.name));
+            cues << c.id;
+            for (const ShowTree::Layer &layer : c.layers)
+            {
+                QVERIFY(layer.id != ShowTree::invalidId() && !layers.contains(layer.id));
+                layers << layer.id;
+            }
+        }
+    }
+    QCOMPARE(cues.size(), 5);
+    QCOMPARE(layers.size(), 2);
+    QCOMPARE(p.lists.at(0).cues.at(0).id, 3u);          // the first keeps it
+    QVERIFY(!p.lists.at(1).isSubCues());                // in the open, not lost
+    QCOMPARE(p.lists.at(2).subOf, 7u);
+    QCOMPARE(p.lists.at(3).subOf, 3u);                  // as it was
 }
 
 void Doc_Test::loadUniverseOutOfRange_data()

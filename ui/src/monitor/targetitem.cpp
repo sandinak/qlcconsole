@@ -26,6 +26,7 @@
 #include "scene.h"
 #include "monitorproperties.h"
 #include "targetitem.h"
+#include "steadyclock.h"
 #include "itemlock.h"
 #include "stagemarklabel.h"
 #include "stagetarget.h"
@@ -908,7 +909,7 @@ void TargetItem::paintHandProp(QPainter *painter, bool selected, const QColor &c
     if (m_target->kind() == StageTarget::Kind::Candle && m_doc != nullptr)
         flame = HandProps::flameFor(CandleRemote::of(m_doc)->stateFor(m_target));
     HandProps::paint(painter, m_target->kind(), flame, m_feet, m_crown, m_pxPerMetre, col, selected,
-                     QDateTime::currentMSecsSinceEpoch());
+                     SteadyClock::ms());
     if (m_target->kind() == StageTarget::Kind::Candle)
     {
         // What was sent, not what a candle in a pocket did (the help says so).

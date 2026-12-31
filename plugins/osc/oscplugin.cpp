@@ -93,6 +93,11 @@ void OSCPlugin::init()
         }
     }
     std::sort(discovered.begin(), discovered.end(), addressCompare);
+    /* Room for every network there could be, taken before anything is sent:
+       the universe threads read this list as they send, and a network that
+       appears mid-show must not move it to a bigger place under them. */
+    if (m_IOmapping.isEmpty())
+        m_IOmapping.reserve(256);
     m_IOmapping.append(discovered);
 }
 
@@ -430,5 +435,8 @@ void OSCPlugin::refreshTransmitGate()
 {
     for (const OSCIO &io : m_IOmapping)
         if (io.controller != NULL)
+        {
+            io.controller->followInterface();
             io.controller->refreshTransmitGate();
+        }
 }
