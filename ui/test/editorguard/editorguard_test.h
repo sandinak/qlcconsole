@@ -38,6 +38,7 @@ private slots:
     void eachEditorLetsGoOfItsFunction_data();
     void eachEditorLetsGoOfItsFunction();
     void theFunctionsWindowClosesTheEditor();
+    void aPlayingScriptGoesUnderItsEditor();
     void deleteTakesWhatItNames();
     void aSequenceEditorLetsGoOfItsBoundScene();
     void theLookEditorForgetsItsScene();

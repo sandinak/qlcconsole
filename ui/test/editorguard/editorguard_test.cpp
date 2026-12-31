@@ -55,6 +55,7 @@
 #include "paletteops.h"
 #include "usedby.h"
 #include "qlcpalette.h"
+#include "mastertimer.h"
 #include "doc.h"
 #undef private
 #undef protected
@@ -238,6 +239,14 @@ void EditorGuard_Test::eachEditorLetsGoOfItsFunction()
     QVERIFY(ed->isEnabled());
     QVERIFY(!letGo());
 
+    // Its last word, said by the timer's thread, still on its way as it goes
+    // (2026-12-31: another show opened while a script played in its editor).
+    int told = 0;
+    for (const char *slot : { "slotFunctionStopped", "slotPreviewStopped" })
+        if (ed->metaObject()->indexOfSlot(QByteArray(slot) + "(quint32)") >= 0)
+            told += QMetaObject::invokeMethod(ed, slot, Qt::QueuedConnection, Q_ARG(quint32, fid));
+    QCOMPARE(told, type == Function::ScriptType || type == Function::AudioType || type == Function::VideoType ? 1 : 0);
+
     if (cleared)
         m_doc->clearContents();
     else
@@ -288,6 +297,28 @@ void EditorGuard_Test::theFunctionsWindowClosesTheEditor()
 
     m_doc->setMode(Doc::Operate);
     m_doc->setMode(Doc::Design);
+}
+
+/* A script playing in its editor as it goes: its own stop, said by the timer's
+   thread, gets here after it. Where the host keeps the editor a moment longer
+   (Build, as another show opens) that crashed the app. */
+void EditorGuard_Test::aPlayingScriptGoesUnderItsEditor()
+{
+    Script *script = qobject_cast<Script *>(make(Function::ScriptType));
+    QVERIFY(script != nullptr);
+    script->setData("wait:60s\n");
+    m_doc->masterTimer()->start();
+    QScopedPointer<ScriptEditor> ed(new ScriptEditor(nullptr, script, m_doc));
+    ed->show();
+    ed->m_testPlayButton->click();
+    QTRY_VERIFY(script->isRunning());
+
+    // As App::clearDocument() does it, before another show.
+    m_doc->masterTimer()->stop();
+    m_doc->clearContents();
+    QVERIFY(ed->m_script.isNull());
+    QTest::qWait(50);
+    QVERIFY(ed->isHidden());
 }
 
 /* Delete in the Functions list, with the question answered Yes: a folder of
