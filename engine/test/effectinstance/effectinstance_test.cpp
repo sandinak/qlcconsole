@@ -7777,3 +7777,55 @@ void EffectInstance_Test::everyBundledParamHasAShortReadableLabel()
         }
     QVERIFY(sawMode);
 }
+
+void EffectInstance_Test::onlyAScriptFileIsReadAsOne_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<QString>("why");       // empty: it is read
+
+    QTest::newRow("a script") << "script.js" << "";
+    QTest::newRow("a folder") << "folder.js" << "its script is not a script file";
+    QTest::newRow("too big") << "big.js" << "its script is larger than 2 MB";
+    QTest::newRow("not there") << "none.js" << "its script cannot be opened";
+    QTest::newRow("a big helper") << "helped.js" << "it needs huge.js, which is not installed";
+}
+
+void EffectInstance_Test::onlyAScriptFileIsReadAsOne()
+{
+    QFETCH(QString, file);
+    QFETCH(QString, why);
+
+    QTemporaryDir dir;
+    const auto write = [&dir](const QString &name, const QByteArray &text) {
+        QFile f(dir.filePath(name));
+        return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+    };
+    const auto script = [](const QByteArray &name) -> QByteArray {
+        return "(function() { var effect = {}; effect.apiVersion = 1; effect.name = \"" + name + "\";\n"
+               " effect.fixtureTypes = [\"dimmer\"];\n"
+               " effect.tick = function(fixtures, p, palettes) { palettes.look; return []; };\n"
+               " return effect; })()\n";
+    };
+    const QByteArray filler(3 * 1024 * 1024, ' ');
+    QVERIFY(write("script.js", script("script")));
+    QVERIFY(write("big.js", script("big") + filler));
+    QVERIFY(write("helped.js", "// effect.requires = ['huge']\n" + script("helped")));
+    QVERIFY(QDir(dir.path()).mkdir("lib"));
+    QVERIFY(write("lib/huge.js", filler));
+    QVERIFY(QDir(dir.path()).mkdir("folder.js"));
+
+    const QString path = dir.filePath(file);
+    EffectScript effect;
+    QCOMPARE(effect.load(path), why.isEmpty());
+    QCOMPARE(effect.lastError(), why);
+
+    // The other readers of a look's script: does it take the look's colours,
+    // and what the effect list says of it.
+    const bool itself = why.isEmpty() || file == "helped.js";
+    m_palette->setScriptPath(path);
+    QCOMPARE(QLCPalette::effectUsesLookColours(m_palette), itself);
+    EffectScriptCache cache;
+    cache.addDirectory(QDir(dir.path()));
+    QCOMPARE(cache.scriptMeta(QFileInfo(file).completeBaseName()).fixtureTypes,
+             itself ? QStringList("dimmer") : QStringList());
+}

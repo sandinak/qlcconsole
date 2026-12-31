@@ -12,6 +12,9 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+### Fixed
+- **An effect runs only a script file** (found 2026-12-31): a look whose script is some other kind of file, or one far too big for a script (over 2 MB), says so in place of trying to run it, and so does a helper it needs. The effect list, Export Effect and the script editor read scripts the same way, and the editor no longer offers Save for a file it couldn't read, which put an empty script in its place. A sound is played only from a file. `EffectInstance_Test::onlyAScriptFileIsReadAsOne`, `EffectFit_Test::aFileTooBigForAScriptIsLeftAlone`, `AudioMessage_Test::onlyAFileGetsADecoder`.
+
 ## [0.6.2] - 2026-12-31
 
 0.6.2 is a fix release for shows in use. If you only read one line: Blackout

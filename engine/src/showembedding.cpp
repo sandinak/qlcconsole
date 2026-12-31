@@ -104,9 +104,8 @@ namespace
        the show with it, and that must be a script, never some other file. */
     bool isScriptFile(const QString &path)
     {
-        static const qint64 kLargest = 2 * 1024 * 1024;
         const QFileInfo info(path);
-        if (!info.isFile() || info.size() > kLargest
+        if (!info.isFile() || info.size() > EffectScriptCache::kLargestScript
             || info.suffix().compare(QLatin1String("js"), Qt::CaseInsensitive) != 0)
             return false;
         const QString text = QString::fromUtf8(readFile(path));

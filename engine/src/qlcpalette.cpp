@@ -1171,11 +1171,10 @@ bool QLCPalette::effectUsesLookColours(const QLCPalette *effect)
     if (it != known.constEnd())
         return it.value();
     bool uses = path.endsWith(QLatin1String("wled-device.js"));
-    QFile f(path);
-    if (!uses && f.open(QIODevice::ReadOnly))
+    if (!uses)
     {
-        const QByteArray src = f.readAll();
-        uses = src.contains("palettes.look") || src.contains("WLED.segment");
+        const QString src = EffectScriptCache::source(path);
+        uses = src.contains(QLatin1String("palettes.look")) || src.contains(QLatin1String("WLED.segment"));
     }
     known.insert(path, uses);
     return uses;
