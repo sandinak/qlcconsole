@@ -34,6 +34,9 @@
 #include "freerotation.h"
 #include "floorfollow.h"
 #include "lightcatch.h"
+#include "shadowcast.h"
+#include "stagepoints.h"
+#include "blocking.h"
 #include "palettenaming.h"
 #include "monitorproperties.h"
 #include "stagetarget.h"
@@ -182,7 +185,7 @@ QString EffectRows::valueText(const EffectScript::ParamDef &def, double value)
 }
 
 QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target> &targets,
-                               const QStringList &fixtureTypes)
+                               const QStringList &fixtureTypes, bool shadow)
 {
     const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || targets.isEmpty())
@@ -255,7 +258,9 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
            say that, not only what they lack. Only where moving is all it
            does; one that also fades or colours them still does that. */
         QString what;
-        if (fixed)          // Catch: what can point is what it catches
+        if (shadow)         // what can point is aimed by somebody else
+            what = (one ? tr("%1 can point, so it is left alone") : tr("%1 can point, so they are left alone")).arg(who);
+        else if (fixed)     // Catch: what can point is what it catches
             what = (onlyMovers ? tr("%1 can point: caught, not catching") : tr("not %1")).arg(who);
         else if (attr == KeyPosition && !spins && !runs.isEmpty())
         {
@@ -290,7 +295,11 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
         for (quint32 f : fixtures)
             if (!misses.contains(f) && !doc->monitorProperties()->containsFixture(f))
                 loose.fixtures << f;
-        if (!loose.fixtures.isEmpty())
+        if (!loose.fixtures.isEmpty() && shadow)
+            count += loose.fixtures.count() == 1
+                     ? tr(" · %1 is not on the plot, so it never throws the shadow").arg(st->targetLabel(loose))
+                     : tr(" · %1 are not on the plot, so they never throw the shadow").arg(st->targetLabel(loose));
+        else if (!loose.fixtures.isEmpty())
             count += loose.fixtures.count() == 1
                      ? tr(" · %1 is not on the plot, so it never catches").arg(st->targetLabel(loose))
                      : tr(" · %1 are not on the plot, so they never catch").arg(st->targetLabel(loose));
@@ -325,9 +334,94 @@ static void aimTargetRow(Doc *doc, const ResolvedLayer &layer, EffectRows::Row &
     r.inherited = !r.origin.isEmpty();
 }
 
+/* The colour parts of light @p part, in words: "red and blue". */
+static QString partText(int part)
+{
+    QStringList on;
+    if (part & ShadowCast::Red)
+        on << EffectRows::tr("red");
+    if (part & ShadowCast::Green)
+        on << EffectRows::tr("green");
+    if (part & ShadowCast::Blue)
+        on << EffectRows::tr("blue");
+    return on.count() < 2 ? on.value(0) : EffectRows::tr("%1 and %2").arg(on.first(), on.last());
+}
+
+EffectRows::Row EffectRows::shadowMark(Doc *doc, const ResolvedLayer &layer, const QList<Target> &span,
+                                       quint32 cueId, int what, double heightCm)
+{
+    Row r;
+    r.id = QStringLiteral("mark");
+    r.label = tr("Mark");
+    r.tip = tr("Where to stand for a shadow that tall, the nearest place to where they stand now. Nearer to the "
+               "light is taller, nearer to the cyc is shorter. It goes by the plot: where the lights, the cyc and "
+               "the person are on it, and which way the lights point.");
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
+    MonitorProperties *mp = doc == nullptr ? nullptr : doc->monitorProperties();
+    if (st == nullptr || mp == nullptr)
+        return r;
+    // Where everybody stands in this cue, whatever the plot shows now.
+    const quint32 set = st->cueBlocking(cueId);
+    BlockingScope scope(set == invalidId() ? mp->currentBlocking() : set);
+
+    QList<quint32> fixtures;
+    for (const Target &t : span.count() > 1 ? span : QList<Target>{ layer.target })
+        for (quint32 f : st->targetFixtures(t))
+            if (!fixtures.contains(f))
+                fixtures << f;
+    Row aim;
+    aimTargetRow(doc, layer, aim);
+    r.targetId = aim.targetId;
+    const StageTarget *t = mp->stageTarget(r.targetId);
+    const QString who = t == nullptr ? QString() : t->name();
+    const QString them = who.isEmpty() ? tr("the person") : who;
+    const ShadowCast::Person person = ShadowCast::personAt(mp, t);
+    const float height = float(heightCm / 100.0);
+    const ShadowCast::Plan plan = ShadowCast(doc).plan(fixtures, what, height, person);
+
+    QStringList say;
+    if (plan.there())
+    {
+        const Fixture *fx = doc->fixture(plan.lights.first().fixture);
+        r.mark = plan.mark;
+        const float off = std::hypot(plan.mark.x() - plan.lights.first().from.x(),
+                                     plan.mark.y() - plan.lights.first().from.y());
+        const bool on = plan.walk <= StagePoints::reach();
+        r.canMove = person.there && !on;
+        const QString where = tr("%1, %2 from %3").arg(StagePoints::placeText(mp, plan.mark, r.targetId),
+                                                       ShadowCast::about(off),
+                                                       fx == nullptr ? tr("the light") : fx->name());
+        if (person.there && on)
+            say << tr("%1 is on it: %2.").arg(them, where);
+        else
+            say << QStringLiteral("%1.").arg(where);
+    }
+    // How tall it is now, so a drag on the plot can be judged by it.
+    const bool asked = plan.there() && !r.canMove;          // on the mark: as tall as asked
+    if (person.there && !asked && plan.here.lands)
+        say << tr("Where %1 stands now it is %2 tall.").arg(them, ShadowCast::about(plan.here.height));
+    else if (person.there && !asked && !plan.lights.isEmpty() && plan.problem != ShadowCast::NoScreen)
+        say << tr("Where %1 stands now there is none.").arg(them);
+    if (t != nullptr && !person.there)
+        say << tr("%1 is off stage in this cue.").arg(who);
+    else if (t == nullptr && plan.problem != ShadowCast::NoLights && plan.problem != ShadowCast::NoScreen)
+        say << tr("For someone %1 tall.").arg(ShadowCast::about(person.tall));
+    say << ShadowCast::remarks(doc, plan, what, height, who);
+    if (plan.lights.count() > 1)
+    {
+        QStringList parts;
+        for (const ShadowCast::Light &l : plan.lights)
+            if (const Fixture *fx = doc->fixture(l.fixture))
+                parts << tr("%1 is %2").arg(fx->name(), partText(l.part));
+        say << tr("%1.").arg(parts.join(QStringLiteral(", ")));
+    }
+    r.text = say.join(QLatin1Char(' '));
+    return r;
+}
+
 QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, const QString &key,
                                         const ResolvedValue &v, const QString &carried,
-                                        const QList<Target> &span)
+                                        const QList<Target> &span, quint32 cueId)
 {
     QList<Row> out;
     const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
@@ -351,7 +445,8 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
             targets = span;
         else
             targets << layer.target;
-        r.text = runsOnText(doc, key, targets, EffectOrigin::scriptFixtureTypes(p->scriptPath()));
+        r.text = runsOnText(doc, key, targets, EffectOrigin::scriptFixtureTypes(p->scriptPath()),
+                            EffectOrigin::scriptThrowsShadow(p->scriptPath()));
         QStringList contents;
         for (const Target &t : targets)
             contents << st->targetContents(t);
@@ -481,6 +576,8 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
              "the palette itself, in every cue.)").arg(p->name());
     const QList<EffectScript::ParamDef> defs = EffectOrigin::scriptParams(p->scriptPath());
     const QString switchParam = frontBehindParam(defs);
+    const bool shadow = EffectOrigin::scriptThrowsShadow(p->scriptPath());
+    int shadowWhat = 0;
     for (const EffectScript::ParamDef &pd : defs)
     {
         if (pd.name.startsWith(QLatin1String("__")) || pd.type == QLatin1String("path")
@@ -572,6 +669,24 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
                          "follow spot moves too). With nobody picked nothing is caught. The lights here cannot "
                          "point, so picking one moves nothing.");
             out << who;
+        }
+
+        // Shadow: whose it is and where they have to stand, right under how
+        // tall it should be.
+        if (shadow && pd.name == ShadowCast::whatKey())
+            shadowWhat = int(std::lround(r.value));
+        if (shadow && pd.name == ShadowCast::heightKey())
+        {
+            Row who;
+            who.label = tr("Person");
+            who.noTarget = tr("Nobody");
+            aimTargetRow(doc, layer, who);
+            who.tip = tr("Whose shadow it is: the layer's Aim look (a target from Lighting Studio, one a follow "
+                         "spot moves too). With nobody picked the mark is worked out for someone of a usual "
+                         "height. The lights here cannot point, so picking one moves nothing.");
+            out << who;
+            if (cueId != invalidId())
+                out << shadowMark(doc, layer, span, cueId, shadowWhat, r.value);
         }
 
         // Fire Spread's Front and Behind colours, right under its Colours

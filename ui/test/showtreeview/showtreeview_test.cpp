@@ -155,6 +155,9 @@
 #include "monitorproperties.h"
 #include "blockingview.h"
 #include "stagetarget.h"
+#include "measurementunits.h"
+#include "shadowcast.h"
+#include "scenery.h"
 #include "targettracksview.h"
 #include "contextmenus.h"
 #include "qlcphysical.h"
@@ -18336,6 +18339,160 @@ void ShowTreeView_Test::aCatchSaysWhoItCatchesAndWhatItRunsOn()
     const QLabel *reach = view.findChild<QLabel *>("stReach:" + KeyPosition);
     QVERIFY(reach != nullptr);
     QCOMPARE(reach->text(), QString("used by the effect"));
+}
+
+/* Shadow on the layer page: who it is, the mark to stand on, how tall it is
+   where they stand now, and Move ... There, which puts them on it in this cue
+   (one undo); the words follow a drag on the plot and the height's slider. */
+void ShowTreeView_Test::aShadowGivesTheMarkToStandOn()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    const MeasurementUnits::LengthUnit was = MeasurementUnits::preferredLength();
+    MeasurementUnits::setPreferredLength(MeasurementUnits::Metres);
+    const auto units = qScopeGuard([was]() { MeasurementUnits::setPreferredLength(was); });
+    MonitorProperties *mp = m_doc->monitorProperties();
+    // A cyc 7 m high, two pars on the floor 6 m from it, pointing up it.
+    Scenery *cyc = mp->addScenery();
+    cyc->setKind(Scenery::Cyclorama);
+    cyc->setName("Cyc");
+    cyc->setOriginX(0.0f);
+    cyc->setOriginY(0.0f);
+    cyc->setWidth(12.0f);
+    cyc->setHeight(7.0f);
+    FixtureGroup *pars = group("Floor Pars", 0, 2);
+    const QList<quint32> lights = pars->fixtureList();
+    for (int i = 0; i < 2; ++i)
+    {
+        mp->setFixturePosition(lights.at(i), 0, 0, QVector3D(i * 2000 - 1000, 6000, 0.2f));
+        FixtureRigProps rp = mp->fixtureRigProps(lights.at(i));
+        rp.fixedAim = true;
+        rp.panZeroDir = 180.0f;
+        rp.aimDown = -25.0f;
+        mp->setFixtureRigProps(lights.at(i), rp);
+    }
+    StageTarget *ada = mp->addStageTarget();
+    ada->setName("Ada");
+    ada->setKind(StageTarget::Kind::Person);
+    ada->setPersonHeight(1.75f);
+    ada->setX(-1.0f);
+    ada->setY(1.0f);
+
+    QLCPalette *fx = scriptEffect(m_doc, "Shadow", "shadow.js");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Before"), c2 = st->addCue(list, 0, "Shadow");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c2, t);
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 860);
+    QVERIFY(view.dropPalettes(c2, l1, { fx->id() }));
+    const QString key = st->keyForPalette(fx->id());
+    auto page = [&]() {
+        QVERIFY(view.selectNode(c2));
+        QVERIFY(view.selectNode(l1, c2));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    };
+    auto mark = [&]() { return rowFor(view.attributeRows(), "Mark"); };
+    auto button = [&]() { return view.findChild<QPushButton *>(QString("stEffectMarkMove:%1").arg(key)); };
+    page();
+    // Nobody picked: worked out for somebody, and nobody to move.
+    QCOMPARE(rowFor(view.attributeRows(), "Person"), QString("Person | Nobody | no Aim look"));
+    QVERIFY2(mark().contains("For someone 1.75 m tall."), qPrintable(mark()));
+    QVERIFY(button() != nullptr && button()->isHidden());
+
+    QVERIFY(EffectRows::setStartsFrom(m_doc, c2, l1, Target(), ada->id()));
+    page();
+    QCOMPARE(rowFor(view.attributeRows(), "Person"), QString("Person | Ada | "));
+    // Which light, how far from it, and what it is now.
+    const QList<quint32> ids = lights;
+    const ShadowCast::Plan plan = ShadowCast(m_doc).plan(ids, 0, 4.88f, ShadowCast::personAt(mp, ada));
+    QVERIFY(plan.there());
+    QVERIFY2(mark().contains("from " + m_doc->fixture(plan.lights.first().fixture)->name()), qPrintable(mark()));
+    QVERIFY2(mark().contains("Where Ada stands now it is " + ShadowCast::about(plan.here.height) + " tall."),
+             qPrintable(mark()));
+    QCOMPARE(button()->text(), QString("Move Ada There"));
+    QVERIFY(!button()->isHidden());
+    if (const QString dir = qEnvironmentVariable("QLC_SHOT_DIR"); !dir.isEmpty())
+    {
+        // In feet, as the app shows it out of the box.
+        MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        page();
+        QVERIFY(QDir().mkpath(dir) && view.grab().save(QDir(dir).filePath("layer-page.png")));
+        MeasurementUnits::setPreferredLength(MeasurementUnits::Metres);
+        page();
+    }
+
+    // Dragged on the plot: the page says so where it is.
+    const QPointer<QLabel> says = view.findChild<QLabel *>(QString("stEffectMark:%1").arg(key));
+    QVERIFY(says != nullptr);
+    const QString before = says->text();
+    ada->setY(2.0f);
+    mp->notifyStageTargetsChanged();
+    QTRY_VERIFY(!says.isNull() && says->text() != before);
+    QVERIFY(mark().contains(says->text()));
+
+    // Another height, while the slider moves: before it lets go.
+    EffectParamSlider *slider = view.findChild<EffectParamSlider *>(QString("stLive:%1/height").arg(key));
+    QVERIFY(slider != nullptr);
+    const QString first = says->text();
+    slider->setValue(slider->positionOf(400.0));
+    QVERIFY(slider->previewing());
+    QVERIFY(!says.isNull() && says->text() != first);
+    view.slotUndo();
+    QTest::qWait(700);
+    page();
+
+    // Onto it, in this cue: the cue before keeps her where she was.
+    ShowFeatures::instance()->setOn(ShowFeatures::Blocking, true);
+    page();
+    const ShadowCast::Plan from = ShadowCast(m_doc).plan(ids, 0, 4.88f, ShadowCast::personAt(mp, ada));
+    QTest::mouseClick(button(), Qt::LeftButton);
+    QCoreApplication::processEvents();
+    QVERIFY((mp->targetPosition(ada, st->cueBlocking(c2)) - from.mark).length() < 0.01f);
+    QVERIFY((mp->targetPosition(ada, st->cueBlocking(c1)) - QVector3D(-1, 2, 0)).length() < 0.01f);
+    page();
+    QVERIFY2(mark().contains("Ada is on it"), qPrintable(mark()));
+    QVERIFY(button() == nullptr || button()->isHidden());
+    QVERIFY(st->undoShared());
+    QVERIFY((mp->targetPosition(ada, st->cueBlocking(c2)) - QVector3D(-1, 2, 0)).length() < 0.01f);
+
+    // A show without Blocking: she stands there in every cue. One undo too.
+    ShowFeatures::instance()->setOn(ShowFeatures::Blocking, false);
+    page();
+    QVERIFY2(button()->toolTip().contains("doesn't use Blocking"), qPrintable(button()->toolTip()));
+    QTest::mouseClick(button(), Qt::LeftButton);
+    QCoreApplication::processEvents();
+    QVERIFY((ada->position() - from.mark).length() < 0.01f);
+    QCOMPARE(st->cueBlocking(c2), MonitorProperties::defaultBlocking());
+    QVERIFY(st->undoShared());
+    QVERIFY((ada->position() - QVector3D(-1, 2, 0)).length() < 0.01f);
+    // While the show runs it asks first, as every edit of the tree does.
+    int asked = 0;
+    st->setOperateEditAsker([&asked]() { ++asked; return false; });
+    m_doc->setMode(Doc::Operate);
+    page();
+    QTest::mouseClick(button(), Qt::LeftButton);
+    QCoreApplication::processEvents();
+    QCOMPARE(asked, 1);
+    QVERIFY((ada->position() - QVector3D(-1, 2, 0)).length() < 0.01f);
+    m_doc->setMode(Doc::Design);
+    page();
+    QVERIFY(st->redoShared());
+    QVERIFY((ada->position() - from.mark).length() < 0.01f);
+    ShowFeatures::instance()->reset();
+
+    // Nothing to throw it on: the reason, and no button.
+    mp->removeScenery(cyc->id());
+    page();
+    QVERIFY2(mark().contains("no cyc, wall or drape"), qPrintable(mark()));
+    QVERIFY(button() != nullptr && button()->isHidden());
+
+    // What can point is left alone, not "caught".
+    const QString runsOn = EffectRows::runsOnText(m_doc, key, { t }, QStringList("fixed"), true);
+    QVERIFY2(runsOn.startsWith("Floor Pars · 2 fixtures"), qPrintable(runsOn));
 }
 
 /* Review fixes (F8): an undo pressed while a slider's move still settles

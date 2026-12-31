@@ -487,9 +487,9 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
                 // Back with its live controls: its Aim looks aim for them.
                 syncFollowSizesLive(existing);
                 // With a depth fade: back up from where it had got to.
-                if (existing->wantsBeams())
+                if (existing->givesShare())
                     existing->setBefore(m_stageBeams.before(scene->writtenFixtures(pid), ShowClock::nowMs()));
-                effectFadeIn(existing, scene, pid, 0, existing->wantsBeams(), m_doc);
+                effectFadeIn(existing, scene, pid, 0, existing->givesShare(), m_doc);
                 emit effectStarted(pid);
             }
             else
@@ -553,10 +553,9 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
            before this GO sent it anywhere (keepStage()). */
         inst->setStageBeams(&m_stageBeams);
         if (inst->wantsBeams())
-        {
             m_stageBeams.watch(m_stageBeams.movers(), ShowClock::nowMs());
+        if (inst->givesShare())
             inst->setBefore(m_stageBeams.before(scene->writtenFixtures(pid), ShowClock::nowMs()));
-        }
 
         // Its fade in: its depth comes up from 0 with its scene's start.
         effectFadeIn(inst, scene, pid, qint64(scene->elapsed()), true, m_doc);
@@ -1002,11 +1001,11 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release,
                         upMs = -1;
                 }
             }
-            /* A share of the lights' level (Catch): where nothing else keeps
+            /* A share of the lights' level (Catch, Shadow): where nothing else keeps
                a light up, the share is held till its level is out; where
                something does, it is eased back to that
                (EffectInstance::depthOfShare()). */
-            if (sc != nullptr && !persistent && !inst->isFadingOut() && inst->wantsBeams())
+            if (sc != nullptr && !persistent && !inst->isFadingOut() && inst->givesShare())
             {
                 fadeOutMs = qMax(fadeOutMs, startedFade(sc, false, m_doc));
                 if (fadeOutMs > 0)
@@ -1349,6 +1348,16 @@ void EffectScriptRunner::slotTick()
         steadyStrobes(ua, QHash<int, uchar>());
     }
 
+    quint64 shadows = 0;
+    for (const EffectInstance *inst : std::as_const(m_instances))
+        if (inst->shadowStamp() != 0)
+            shadows = quint64(qHash(shadows, size_t(inst->shadowStamp())));
+    if (shadows != m_shadowStamps)
+    {
+        m_shadowStamps = shadows;
+        emit shadowsChanged();
+    }
+
     // Last: a hit may let go on it.
     if (ended)
         emit runsEnded();
@@ -1474,6 +1483,18 @@ bool EffectScriptRunner::isPlaying(quint32 paletteId) const
 {
     const EffectInstance *inst = instanceForPalette(paletteId);
     return inst != nullptr && !inst->isFadingOut();
+}
+
+QList<EffectInstance::Shadow> EffectScriptRunner::shadows() const
+{
+    QList<EffectInstance::Shadow> out;
+    for (const EffectInstance *inst : m_instances)
+    {
+        EffectInstance::Shadow s;
+        if (inst->shadow(s))
+            out << s;
+    }
+    return out;
 }
 
 bool EffectScriptRunner::setParamOverride(quint32 paletteId, const QString &param, double value)
@@ -1656,7 +1677,7 @@ void EffectScriptRunner::publishWrites()
                     if (!combined.at(i).multiply)
                         combined[i].scale = -1.0f;      // its value, not a share of the look's
             const float depth = inst->depth() * m_sizeMaster;
-            if (inst->wantsBeams())
+            if (inst->givesShare())
             {
                 for (int i = from; i < int(combined.size()); ++i)
                     combined[i].depth = m_sizeMaster

@@ -53,6 +53,7 @@
 #include "movespeed.h"
 
 #include "beamoptics.h"
+#include "figureshadow.h"
 #include "rhiraster.h"
 #include "stageplatform.h"
 #include "scenery.h"
@@ -824,6 +825,12 @@ private:
     /** Every fixture's channel values as of the start of this frame, so one
      *  paint shows one instant instead of tearing across the rig. */
     void takeLiveSnapshot() const;
+    /** The Shadows playing, and everybody drawn who may stand in their
+     *  lights: nothing with none (docs/design/SHADOW.md). */
+    void takeShadows() const;
+    mutable QList<EffectInstance::Shadow> m_shadows;
+    mutable QSet<quint32> m_shadowLights;
+    mutable QVector<FigureShadow::Body> m_shadowBodies;
     QByteArray liveValuesFor(class Fixture *fx) const;
     /** What a fixture is DRAWN from: live output when anything is driving
      *  it, otherwise the selected look. */
@@ -1383,7 +1390,8 @@ private:
     void drawBeamCone(QPainter &p, const QVector3D &apex, const QVector3D &dir,
                       double halfAngleRad, const QColor &colour, double level,
                       double haze = 1.0,
-                      const BeamOptics::Optics *optics = nullptr) const;
+                      const BeamOptics::Optics *optics = nullptr,
+                      bool throwsShadow = false) const;
     /** Where a beam ends, as a ring of world points: on the surface it lands
      *  on, the cone's own edge rays cut by that surface -- a circle straight
      *  down, an oval stretched along the beam when it arrives at an angle.

@@ -83,6 +83,7 @@ public:
         bool gobo = false;
         bool beam = false;
         bool matrix = false;
+        bool shadow = false;       ///< throws a person's shadow (Shadow)
         QStringList types;          ///< a script's declared fixtureTypes (lowercase)
     };
     /** A WLED device effect (listed under WLED). */

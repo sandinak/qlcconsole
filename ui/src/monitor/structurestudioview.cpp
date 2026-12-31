@@ -73,6 +73,7 @@
 #include "qlcfixturemode.h"
 #include "qlcchannel.h"
 #include "qlcphysical.h"
+#include "effectscriptrunner.h"
 #include "doc.h"
 #include "qlceventpos.h"
 #include "scene.h"
@@ -238,6 +239,10 @@ StructureStudioView::StructureStudioView(Doc *doc, Kind kind, quint32 id, QWidge
         // A candle lit or put out by its remote (CandleRemote).
         connect(CandleRemote::of(m_doc), &CandleRemote::changed, this, [this]() { m_liveDirty = true; update(); });
     }
+    // Another light, or another mark: a frame of its own, as no value changes.
+    if (m_kind == StageKind && m_doc->effectScriptRunner() != nullptr)
+        connect(m_doc->effectScriptRunner(), &EffectScriptRunner::shadowsChanged, this,
+                [this]() { m_liveDirty = true; update(); });
     if (FocusSession *fs = (m_doc->programmer() != nullptr) ? m_doc->programmer()->focusSession() : nullptr)
     {
         connect(fs, &FocusSession::started, this, rigEdited);
@@ -6364,7 +6369,8 @@ void StructureStudioView::drawStarField(QPainter &p, quint32 fid, const Fixture 
 void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                                       const QVector3D &dir, double halfAngleRad,
                                       const QColor &colour, double level,
-                                      double haze, const BeamOptics::Optics *optics) const
+                                      double haze, const BeamOptics::Optics *optics,
+                                      bool throwsShadow) const
 {
     const bool gobo = optics != nullptr && !optics->mask.isNull();
     if (level <= 0.004 || dir.isNull())
@@ -6562,6 +6568,23 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
         if (h && levelLook)
             landings.append(BeamLanding{ s, apex + ray * float(run) });
     }
+
+    /* A light of a Shadow: whoever stands in it is cut out of its pool,
+       which is laid ray by ray for it, in the world. */
+    QVector<FigureShadow::Part> bodies;
+    if (throwsShadow)
+        for (const FigureShadow::Body &b : std::as_const(m_shadowBodies))
+            FigureShadow::add(apex, d, halfA, b, bodies);
+    split = split || !bodies.isEmpty();
+    auto litPiece = [&](const FigureShadow::Corner &a, const FigureShadow::Corner &b, const FigureShadow::Corner &c,
+                        double lift, const QColor &lit) {
+        const QVector<FigureShadow::Piece> pieces = FigureShadow::cut(a, b, c, apex, bodies);
+        for (const FigureShadow::Piece &pc : pieces)
+            for (int i = 1; i + 1 < pc.size(); ++i)
+                emitLightTri(w2s(pc[0].q), w2s(pc[i].q), w2s(pc[i + 1].q), viewDepth(pc[0].q) + lift,
+                             viewDepth(pc[i].q) + lift, viewDepth(pc[i + 1].q) + lift,
+                             pc[0].a, pc[i].a, pc[i + 1].a, lit, p);
+    };
 
     /* Seen level -- a side or front elevation -- a riser stands across the
        beam as a flat cut-out, and the light in the air behind it, the side
@@ -6773,6 +6796,12 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                 return;                                   // so is this one
             if (pt[i] < 0.04 && pt[j] < 0.04 && pt[k] < 0.04)
                 return;                                   // all metal here
+            if (!bodies.isEmpty())
+            {
+                litPiece({ meshQ.at(i), pt[i] }, { meshQ.at(j), pt[j] }, { meshQ.at(k), pt[k] },
+                         pz[i] - viewDepth(meshQ.at(i)), cellColFor(surf[i]));
+                return;
+            }
             emitLightTri(px[i], px[j], px[k], pz[i], pz[j], pz[k],
                          pt[i], pt[j], pt[k], cellColFor(surf[i]), p);
         };
@@ -6796,6 +6825,11 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
             const double fa = fadeOf(a), fb = fadeOf(b), fc = fadeOf(c);
             if (fa < 0.04 && fb < 0.04 && fc < 0.04)
                 continue;
+            if (!bodies.isEmpty())
+            {
+                litPiece({ a.q, fa }, { b.q, fb }, { c.q, fc }, poolLift(a.surf, a.normal), cellColFor(a.surf));
+                continue;
+            }
             emitLightTri(w2s(a.q), w2s(b.q), w2s(c.q),
                          viewDepth(a.q) + poolLift(a.surf, a.normal),
                          viewDepth(b.q) + poolLift(b.surf, b.normal),
@@ -10025,14 +10059,15 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
                 if (sources.isEmpty() && !special)
                 {
                     const double level = fixedLevel;
-                    drawBeamCone(p, apex, dir, half, live, level, 1.0, &optics);
+                    drawBeamCone(p, apex, dir, half, live, level, 1.0, &optics, m_shadowLights.contains(fid));
                     beamsOut() << FrameBeam{ apex, dir.normalized(), half,
                                                beamThrow(apex, dir.normalized()),
                                                live, level };
                 }
                 for (const BarLight &bl : sources)
                 {
-                    drawBeamCone(p, bl.at, dir, half, bl.colour, bl.level, 1.0, &optics);
+                    drawBeamCone(p, bl.at, dir, half, bl.colour, bl.level, 1.0, &optics,
+                                 m_shadowLights.contains(fid));
                     beamsOut() << FrameBeam{ bl.at, dir.normalized(), half,
                                                beamThrow(bl.at, dir.normalized()),
                                                bl.colour, bl.level };
@@ -12260,6 +12295,44 @@ QByteArray StructureStudioView::pictureValues(Fixture *fx) const
  *
  * QByteArray is copy-on-write, so taking the whole rig's values up front costs
  * a refcount per fixture and gives every frame a single consistent instant. */
+void StructureStudioView::takeShadows() const
+{
+    m_shadows.clear();
+    m_shadowLights.clear();
+    m_shadowBodies.clear();
+    const EffectScriptRunner *runner = m_doc == nullptr ? nullptr : m_doc->effectScriptRunner();
+    if (runner == nullptr || m_kind != StageKind)
+        return;
+    m_shadows = runner->shadows();
+    if (m_shadows.isEmpty())
+        return;
+    for (const EffectInstance::Shadow &s : std::as_const(m_shadows))
+        for (const ShadowCast::Light &l : s.plan.lights)
+            m_shadowLights.insert(l.fixture);
+
+    // Everybody drawStageFigures() draws, where it draws them.
+    const MonitorProperties *props = m_doc->monitorProperties();
+    for (const StageTarget *t : props->stageTargets())
+    {
+        if (t == nullptr || !layerShown(t->layerId()) || !targetInScope(t->id()))
+            continue;
+        if (t->isPerformerLine())
+        {
+            for (const PerformerFill::Performer &pf : PerformerFill::people(m_doc->monitorProperties(), t))
+                m_shadowBodies << FigureShadow::Body{ pf.feet, pf.height, pf.facing };
+            continue;
+        }
+        if (t->kind() != StageTarget::Kind::Person)
+            continue;
+        const QVector3D aim = props->targetAimPoint(t, true);
+        const QVector3D foot(aim.x(), aim.y(), aim.z() - props->targetAimHeight(t, true));
+        m_shadowBodies << FigureShadow::Body{ foot, props->targetFigureHeight(t),
+                                              PerformerFill::isPerformer(m_doc->monitorProperties(), t)
+                                                  ? PerformerFill::facingAt(m_doc->monitorProperties(), foot.x(), foot.y())
+                                                  : QVector2D(0.0f, 1.0f) };
+    }
+}
+
 void StructureStudioView::takeLiveSnapshot() const
 {
     m_liveSnapshot.clear();
@@ -12595,6 +12668,7 @@ void StructureStudioView::paintEvent(QPaintEvent *)
     }
     else
         m_liveSnapshot.clear();
+    takeShadows();
     rebuildOverlapWarnings();
 
     QPainter p(this);
@@ -12632,6 +12706,9 @@ void StructureStudioView::paintEvent(QPaintEvent *)
     drawStageMarks(p, stageLinesCovered() ? MarksFaint : MarksOver);
     drawHazards(p);      // the hazards' state and effect, over the rig
     drawOperatorMark(p);
+    if (m_kind == StageKind && !m_shadows.isEmpty() && m_doc->mode() == Doc::Design)
+        FigureShadow::drawMarks(p, m_doc, m_shadows, roomInk(QColor(255, 196, 0)),
+                                [this](const QVector3D &q) { return w2s(q); });
     drawTargetPositions(p);
     drawUnsavedMarks(p);
     /* The rulers are read over the rig, so they go over it: painted before

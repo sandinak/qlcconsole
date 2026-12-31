@@ -74,6 +74,11 @@ public:
         QString noTarget;
         /** "frontBehind": the colours are the layer's, not the effect's own. */
         bool fromLayer = false;
+        /** "mark": where Shadow's person (targetId) has to stand, and whether
+         *  they can be put there: somebody is picked, there is a mark, and
+         *  they aren't on it. */
+        QVector3D mark;
+        bool canMove = false;
     };
 
     /** Where a setting changed on the layer page goes. */
@@ -86,10 +91,18 @@ public:
     /** The rows under effect @p v (an Effect look, resolved) on @p layer.
      *  @p carried: where the look itself comes from when it is not this
      *  cue's own ("tracked from 1 One"; empty: own). @p span: the layers it
-     *  is ONE effect with (D10; fewer than two: just this one). */
+     *  is ONE effect with (D10; fewer than two: just this one). @p cueId:
+     *  the cue it is read in, for a Shadow's Mark (where people stand in
+     *  it); none: no Mark row. */
     static QList<Row> rows(Doc *doc, const ShowTree::ResolvedLayer &layer, const QString &key,
                            const ShowTree::ResolvedValue &v, const QString &carried,
-                           const QList<ShowTree::Target> &span);
+                           const QList<ShowTree::Target> &span, quint32 cueId = 0xFFFFFFFF);
+
+    /** A Shadow's "mark" row for a shadow @p heightCm high: which light
+     *  throws it, where to stand, how tall it is where they stand now, and
+     *  what stops it. */
+    static Row shadowMark(Doc *doc, const ShowTree::ResolvedLayer &layer, const QList<ShowTree::Target> &span,
+                          quint32 cueId, int what, double heightCm);
 
     /** "Runs on" alone (the cue page's cue-level effects): "Left + Right ·
      *  4 fixtures", or "Spots · 8 fixtures (Front Pars hold still and keep
@@ -97,9 +110,10 @@ public:
      *  @p fixtureTypes "freerotate" (Free Spin) the rest are those with no
      *  free rotation; with "fixed" (Catch), those that can point: "Pars ·
      *  4 fixtures (Spots can point: caught, not catching)", and the ones
-     *  the plot has no place for, which never catch. */
+     *  the plot has no place for, which never catch. @p shadow: it is a
+     *  Shadow, which leaves those alone. */
     static QString runsOnText(Doc *doc, const QString &key, const QList<ShowTree::Target> &targets,
-                              const QStringList &fixtureTypes = QStringList());
+                              const QStringList &fixtureTypes = QStringList(), bool shadow = false);
 
     /** The effect palette a look plays (null: none). */
     static QLCPalette *effectPalette(Doc *doc, const ShowTree::Look &look);

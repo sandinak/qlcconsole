@@ -212,6 +212,15 @@ public:
      *  as "_caught", by the look's catches and reach. Declared as
      *  `effect.catches = true`. */
     bool        wantsCaught() const { return m_wantsCaught; }
+    /** It throws a person's shadow on the scenery (the Shadow effect,
+     *  ShadowCast): it runs on lights that cannot point ("fixed"), and each
+     *  tick gets which of them throw it, and in which parts of the layer's
+     *  colour, as "_shadow", by the look's what and height. Declared as
+     *  `effect.shadow = true`. */
+    bool        wantsShadow() const { return m_wantsShadow; }
+    /** What it answers as a dimmer or a level is a share of the light's own
+     *  level, never part way over it as its cue fades. */
+    bool        givesShare() const { return m_wantsCaught || m_wantsShadow; }
     /** It reads the cue's time as "_cueTime" (seconds): the look's Length,
      *  else the chase step or Show Tree cue it plays in, else its
      *  naturalDurationMs -- what a one-shot's run length is. Declared as
@@ -401,6 +410,7 @@ private:
     QString     m_mirrorPairsParam;
     bool        m_wantsFloorFollow = false;
     bool        m_wantsCaught = false;
+    bool        m_wantsShadow = false;
     bool        m_wantsCueTime = false;
     bool        m_playsPalettes = false;
     bool        m_endsWhenDone = false;

@@ -1064,6 +1064,22 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
         inputs.setProperty(QStringLiteral("_dt"), run->tickedAt < 0.0 ? 0.0 : qBound(0.0, t - run->tickedAt, 1.0));
         run->tickedAt = t;
     }
+    if (run->script.wantsShadow())
+    {
+        // One light alone, then its three colours from three (Shadow).
+        QVector<float> parts(kLights, float(ShadowCast::Dark));
+        if (std::fmod(t, 6.0) < 3.0)
+            parts[kLights / 2] = float(ShadowCast::All);
+        else
+        {
+            parts[kLights / 2 - 3] = float(ShadowCast::Red);
+            parts[kLights / 2] = float(ShadowCast::Green);
+            parts[kLights / 2 + 3] = float(ShadowCast::Blue);
+        }
+        inputs.setProperty(QStringLiteral("_shadow"),
+                           eng->toScriptValue(QByteArray(reinterpret_cast<const char *>(parts.constData()),
+                                                         parts.size() * qsizetype(sizeof(float)))));
+    }
 
     auto colourJS = [eng](const QColor &c) {
         QJSValue o = eng->newObject();
@@ -1204,7 +1220,7 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
             const double open = qBound(0.0, num(o.property(QStringLiteral("shutterOpen"))), 1.0);
             out[i] = QColor(qRound(255 * open), qRound(250 * open), qRound(235 * open));
         }
-        else if (run->script.wantsCaught())
+        else if (run->script.givesShare())
             // Nothing said: the light as its layer has it, not a dark one.
             out[i] = run->script.fixtureTypes().contains(QStringLiteral("color"))
                      ? m_previewColours.value(0, QColor(Qt::red)) : QColor(255, 235, 200);

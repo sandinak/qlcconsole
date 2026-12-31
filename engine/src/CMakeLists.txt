@@ -238,6 +238,7 @@ add_library(${module_name} SHARED
     followspotdrive.cpp followspotdrive.h
     floorfollow.cpp floorfollow.h
     lightcatch.cpp lightcatch.h
+    shadowcast.cpp shadowcast.h
     stagebeams.cpp stagebeams.h
     focusobservation.cpp focusobservation.h
     followspotframing.cpp followspotframing.h

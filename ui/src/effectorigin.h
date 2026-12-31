@@ -85,6 +85,10 @@ public:
      *  (`effect.catches`: Catch, Color Catch): it runs on lights that cannot
      *  point, and the layer page asks who the person is. */
     static bool scriptCatches(const QString &path);
+    /** Whether the script at @p path throws a person's shadow
+     *  (`effect.shadow`: Shadow): the layer page asks who the person is and
+     *  gives the mark to stand on. */
+    static bool scriptThrowsShadow(const QString &path);
     /** Whether the script at @p path plays in steps (EffectScript::runSteps():
      *  a zip, a flash): Once with its Length on auto is one of them. */
     static bool scriptRunsBySteps(const QString &path);

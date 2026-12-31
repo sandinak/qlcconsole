@@ -400,6 +400,7 @@ private slots:
     void aReusedEffectIsNamedByEffectAndGroup();
     void aFireSpreadShowsItsColoursAndWhereItStarts();
     void aCatchSaysWhoItCatchesAndWhatItRunsOn();
+    void aShadowGivesTheMarkToStandOn();
     void anEffectRowEditUndoesAsOneStep();
     void effectRowLiveShots();
     void aColourChaseShowsItsColoursAndACueEffectItsLayers();

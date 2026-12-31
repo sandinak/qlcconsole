@@ -942,6 +942,9 @@ public:
     StageTarget::Blocked targetStateAt(quint32 cueId, quint32 targetId, const QVector3D &at) const;
     /** Target @a targetId goes to @a at from cue @a cueId on: one step. */
     bool moveTargetTo(quint32 cueId, quint32 targetId, const QVector3D &at);
+    /** Target @a targetId's home goes to @a at, for every cue that leaves it
+     *  there, as a drag on the plot does (StageTarget::moveHome()): one step. */
+    bool moveTargetHome(quint32 targetId, const QVector3D &at);
     /** ... goes off stage, until a cue moves it back on. */
     bool sendTargetOffStage(quint32 cueId, quint32 targetId);
     /** A move in the words the command line takes it in: "Target Announcer

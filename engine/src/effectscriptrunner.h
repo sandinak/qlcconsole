@@ -156,6 +156,9 @@ public:
      *********************************************************************/
     /** Whether effect @p paletteId plays now (an instance, not releasing). */
     bool isPlaying(quint32 paletteId) const;
+    /** The shadows playing now (the Shadow effect): what the rig view, the
+     *  plot and the layer's page show. Nothing is worked out here. */
+    QList<EffectInstance::Shadow> shadows() const;
     /** Play @p param of effect @p paletteId at @p value (a script param, or
      *  EffectInstance::spreadOverrideKey() / hueOverrideKey()); false when
      *  it doesn't play. */
@@ -245,6 +248,8 @@ signals:
     void effectStopped(quint32 paletteId);
     /** An override was set or cleared on it. */
     void overridesChanged(quint32 paletteId);
+    /** shadows() says something else. */
+    void shadowsChanged();
 
 private:
     /** @p leftOnly: a running scene started again -- only the effects whose
@@ -340,6 +345,7 @@ private:
      *  long shows (each runTick() allocates a fresh fixtures array). Spreading it
      *  one-per-tick avoids a synchronized GC burst across all instances. */
     int m_gcCursor = 0;
+    quint64 m_shadowStamps = 0;     //!< the ones shadowsChanged() told of
     int m_gcTick = 0;
     //!< Set when fresh input (midi/audio/joystick) arrives; lets slotTick wake
     //!< input-reactive effects that idled on an empty frame. Starts true so the

@@ -161,6 +161,10 @@ void EffectFit_Test::whatFitsWhat_data()
     QTest::newRow("bar / Catch") << "bar" << "Catch" << true;
     QTest::newRow("mover / Catch") << "mover" << "Catch" << false;
     QTest::newRow("twoarm / Catch") << "twoarm" << "Catch" << false;
+    // Shadow: the same lights, and never one that is aimed by another layer.
+    QTest::newRow("par / Shadow") << "par" << "Shadow" << true;
+    QTest::newRow("dimmer / Shadow") << "dimmer" << "Shadow" << true;
+    QTest::newRow("mover / Shadow") << "mover" << "Shadow" << false;
     QTest::newRow("par / Color Catch") << "par" << "Color Catch" << true;
     QTest::newRow("bar / Color Catch") << "bar" << "Color Catch" << true;
     QTest::newRow("dimmer / Color Catch") << "dimmer" << "Color Catch" << false;
@@ -284,6 +288,41 @@ void EffectFit_Test::catchPreviewsABeamSweepingPast()
         QVERIFY2(shades.size() > 1, qPrintable(name + ": every light alike"));
         QTRY_VERIFY(browser->previewFrame(path).lights != first.lights);
     }
+}
+
+/* Shadow is filed with the dimmer effects too; with nothing but movers it says
+   what throws a shadow, not what Catch catches. Its preview is one light
+   alone, then a red, a green and a blue one. */
+void EffectFit_Test::shadowNeedsALightThatStandsStill()
+{
+    Fixture *a = kind(m_doc, "par"), *mover = kind(m_doc, "mover");
+    QVERIFY(a && mover);
+    const EffectFit::Need need = needOf(m_doc, "Shadow");
+    QCOMPARE(EffectScriptCache::categoryForTypes(need.types), QString("Dimmer"));
+    QCOMPARE(EffectFit::fit(need, EffectFit::targetsOf(m_doc, { a->id(), mover->id() })).runsOn, 1);
+    const EffectFit::Result r = EffectFit::fit(need, EffectFit::targetsOf(m_doc, { mover->id() }));
+    QVERIFY(!r.fits);
+    QVERIFY2(r.why.contains("throws the shadow") && !r.why.contains("catch"), qPrintable(r.why));
+
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, m_doc);
+    QVERIFY(m_doc->addPalette(look));
+    LookEditor ed(m_doc);
+    ed.setPalette(look->id());
+    EffectBrowser *browser = ed.m_effectBrowser;
+    QVERIFY(browser != nullptr);
+    const QString path = m_doc->effectScriptRunner()->cache()->scriptPath("Shadow");
+    QVERIFY(!path.isEmpty());
+    QHash<QRgb, int> one, three;
+    for (const QColor &c : browser->previewFrame(path).lights)
+        ++one[c.rgb()];
+    QCOMPARE(one.size(), 2);
+    QVERIFY(one.values().contains(1));
+    QTRY_VERIFY_WITH_TIMEOUT(([&]() {
+        three.clear();
+        for (const QColor &c : browser->previewFrame(path).lights)
+            ++three[c.rgb()];
+        return three.values().contains(13) && three.size() > 2;
+    })(), 8000);
 }
 
 void EffectFit_Test::noTargetsListsEverything()

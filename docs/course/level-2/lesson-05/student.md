@@ -166,6 +166,28 @@ point keep a jagged glow and arcs crawl out from them now and then, never
 past the **Reach**. Set **Runs** to **Once** and a burst ends when the last
 head is out.
 
+## A shadow as tall as you say: Shadow
+
+**Shadow** turns the question round. Instead of walking the performer up and
+down until their shadow looks right, you say how tall it should be and get
+the mark.
+
+1. In a Block cue, put two or three pars that stand on the floor, downstage of
+   a performer and pointing up the cyc, on a layer with a Colour. Pick
+   **Shadow** as the effect.
+2. On the layer's page pick the performer on the **Person** row and set
+   **Shadow Height** to 15 ft (4.5 m).
+3. Read the **Mark** row: which light, and how far from it to stand. Click
+   **Move … There**, then open the Rig Overview (⇧⌘R) and look at the cyc.
+4. Drag the performer toward the light on the plot, then toward the cyc. Which
+   way does the shadow grow? Why?
+
+The reason is similar triangles. Light travels in straight lines, so the
+shadow is as much taller than the performer as the cyc is farther from the
+light than they are: halfway between a light on the floor and the cyc, twice
+as tall. Then set **What** to **In Colour** with three colour pars side by
+side, and explain why the shadow of the *red* light is cyan.
+
 ## Props in a hand: a staff in one cue, gone in a later one
 
 A **Staff** or a **Candle** target can be carried. Who holds it is part of

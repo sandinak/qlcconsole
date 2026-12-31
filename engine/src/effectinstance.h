@@ -47,6 +47,7 @@
 
 #include "followspotframing.h"
 #include "lightcatch.h"
+#include "shadowcast.h"
 #include "showclock.h"
 #include <memory>
 
@@ -120,6 +121,23 @@ public:
     void setStageBeams(StageBeams *stage) { m_stage = stage; }
     /** It reacts to beams (see above). */
     bool wantsBeams() const { return m_script.wantsCaught(); }
+    /** Its dimmer is a share of the light's level (EffectScript::givesShare()). */
+    bool givesShare() const { return m_script.givesShare(); }
+    /** The shadow it throws, for the views and the layer's page. */
+    struct Shadow
+    {
+        quint32 palette = UINT_MAX;
+        QList<quint32> scenes;          ///< it plays in
+        quint32 target = UINT_MAX;      ///< whose, the layer's Aim; UINT_MAX: nobody picked
+        float height = 0.0f;            ///< asked for, metres over the deck
+        int what = 0;
+        ShadowCast::Plan plan;
+    };
+    /** False when it isn't one that throws a shadow, or hasn't ticked yet. */
+    bool shadow(Shadow &out) const;
+    /** Another number each time the lights or the mark change; 0: it throws
+     *  no shadow. */
+    quint32 shadowStamp() const { return m_shadowStamp; }
     /** The moving lights of @p stage in the scenes it plays, whatever kind
      *  of light the effect itself drives. */
     QList<quint32> sceneMovers(StageBeams &stage) const;
@@ -423,6 +441,8 @@ public:
     /** The look's Aim target, the centre for spreading out from or round
      *  it. False when the look has none. */
     bool aimCentre(QVector3D *centre) const;
+    /** The look's Aim target itself, or nullptr. */
+    const StageTarget *aimTarget() const;
 
     /** Host scene's actuation level [0..1]: ramps 0→1 over the scene's fade-in,
      *  then holds at 1. Applied to the effect's intensity/colour output so the
@@ -747,6 +767,25 @@ private:
     void addCaught(QJSValue &inputs, const QList<EffectCell> &cells);
     StageBeams      *m_stage = nullptr;
     std::unique_ptr<LightCatch> m_catch;
+    /** EffectScript::wantsShadow(): which lights throw it, worked out when
+     *  the settings, the lights or where the person is set to stand change;
+     *  kept while the person walks or is flown, and when a curtain moves as
+     *  long as they still can. */
+    void addShadow(QJSValue &inputs, const QList<EffectCell> &cells);
+    void planShadow(const QList<EffectCell> &cells);
+    bool             m_shadowPlanned = false;
+    quint32          m_shadowStamp = 0;     //!< shadowStamp()
+    ShadowCast::Plan m_shadowPlan;
+    QList<quint32>   m_shadowOf;            //!< the lights it was picked from
+    quint64          m_shadowRig = 0;       //!< where they are and point
+    quint64          m_shadowSight = 0;     //!< what stands on the stage
+    qint64           m_shadowLookedMs = 0;
+    int              m_shadowWhat = -1;
+    float            m_shadowHeight = 0.0f;
+    quint32          m_shadowTarget = UINT_MAX;
+    quint32          m_shadowBlocking = 0;  //!< the one it started in
+    QVector3D        m_shadowPlace;         //!< where that has them, no follow spot's flight
+    float            m_shadowTall = 0.0f;
     qint64           m_caughtMs = -1;
     mutable double   m_startBeat = 0;
     /** Own speed: the effect's time, run at its "__ownRate" (×1 = as

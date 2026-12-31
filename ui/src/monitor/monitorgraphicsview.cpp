@@ -141,6 +141,8 @@
 #include "function.h"
 #include "programmercontroller.h"
 #include "focussession.h"
+#include "effectscriptrunner.h"
+#include "figureshadow.h"
 #include "doc.h"
 
 /** Half the fixture icon's cell size (scene px). Subtract from a scene point to
@@ -183,6 +185,15 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
     // The hazards' state and effect, polled only while the plot is shown.
     m_hazardViz = new HazardViz(m_doc, this);
     connect(m_hazardViz, &HazardViz::changed, this, [this]() { viewport()->update(); });
+    // A Shadow's mark (drawShadowMarks()): another one, or somebody on it now.
+    if (EffectScriptRunner *runner = m_doc->effectScriptRunner())
+    {
+        connect(runner, &EffectScriptRunner::shadowsChanged, this, [this]() { viewport()->update(); });
+        connect(m_doc->monitorProperties(), &MonitorProperties::stageTargetsChanged, this, [this, runner]() {
+            if (!runner->shadows().isEmpty())
+                viewport()->update();
+        });
+    }
 
     // What the lights on the plot show now, in its corner (it scrolls under it).
     m_onView = new OnViewTag(m_doc, this);
@@ -1146,6 +1157,7 @@ void MonitorGraphicsView::drawForeground(QPainter *painter, const QRectF &rect)
         painter->drawPath(m_hoverPath);
         painter->restore();
     }
+    drawShadowMarks(painter);
     drawPickMarks(painter);
     if (!m_hazardViz->hasHazards())
         return;
@@ -9236,6 +9248,26 @@ void MonitorGraphicsView::refreshPickMarks()
     for (auto it = m_countBadges.constBegin(); it != m_countBadges.constEnd(); ++it)
         writeCount(it.key());
     viewport()->update();
+}
+
+void MonitorGraphicsView::drawShadowMarks(QPainter *painter)
+{
+    const EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    if (runner == nullptr || m_doc->mode() != Doc::Design)
+        return;
+    const QList<EffectInstance::Shadow> shadows = runner->shadows();
+    if (shadows.isEmpty())
+        return;
+    // On the screen, whatever the zoom.
+    const QTransform toView = viewportTransform();
+    painter->save();
+    painter->resetTransform();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setFont(QApplication::font());
+    FigureShadow::drawMarks(*painter, m_doc, shadows, QColor(255, 196, 0), [this, &toView](const QVector3D &q) {
+        return toView.map(projectMm(double(q.x()) * 1000.0, double(q.y()) * 1000.0, double(q.z()) * 1000.0));
+    });
+    painter->restore();
 }
 
 void MonitorGraphicsView::drawPickMarks(QPainter *painter)

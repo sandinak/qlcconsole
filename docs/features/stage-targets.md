@@ -864,7 +864,9 @@ Aim look aims it up at the subject like any other head.
 
 Other lights can follow the subject too: a **Catch** effect with **Catches:
 A Person** on any layer brings up the pars whose light they walk through
-([Catch](effects.md#catch)).
+([Catch](effects.md#catch)). A **Shadow** effect throws the subject's shadow on
+the cyc: flown nearer to the light it grows, nearer to the cyc it shrinks
+([Shadow](effects.md#shadow)).
 
 ### Where the operator stands
 
