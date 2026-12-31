@@ -455,6 +455,30 @@ void ShowEmbedding_Test::savesExactBytesOfWhatIsNotShipped()
     delete doc;
 }
 
+void ShowEmbedding_Test::aScriptNoXmlCanHoldComesBackExact()
+{
+    for (const QString &note : { QString(QChar(0xffff)), QString(QChar(0xfffe)), QString(QChar(0x0b)),
+                                 QStringLiteral("]]>"), QString::fromUtf8("é ▸ 😀") })
+    {
+        newComputer();
+        write(userRgb(), rgbJs(note));
+        Doc *doc = startDoc();
+        RGBMatrix *m = new RGBMatrix(doc);
+        m->setAlgorithm(doc->rgbScriptsCache()->script("My RGB"));
+        doc->addFunction(m);
+        const QString path = m_root->filePath("shows/B/show.qlcc");
+        save(doc, path, true);
+        delete doc;
+        newComputer();
+        doc = startDoc();
+        QVERIFY(doc->showEmbedding()->readWorkspace(path));
+        const QList<ShowEmbedding::Item> items = doc->showEmbedding()->items();
+        QCOMPARE(items.size(), 1);
+        QCOMPARE(items.first().bytes, rgbJs(note));
+        delete doc;
+    }
+}
+
 void ShowEmbedding_Test::aCleanComputerOpensTheShowComplete()
 {
     const QString path = buildShow();

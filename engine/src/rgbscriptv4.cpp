@@ -28,9 +28,11 @@
 #include <QCoreApplication>
 // cppcheck-suppress missingIncludeSystem
 #include <QMutex>
+#include <QSet>
 #include <QWaitCondition>
 
 #include "rgbscriptv4.h"
+#include "scriptwatch.h"
 
 #include "rgbscriptscache.h"
 #include "qlcconfig.h"
@@ -41,6 +43,12 @@
  ****************************************************************************/
 
 JSThread* RGBScript::s_jsThread = NULL;
+
+/* The scripts that had to be stopped (ScriptWatch), by their text: one that
+   never came to an end while it was read in, and one that did not in a call
+   -- that one keeps its name and properties, so a matrix with it saves as it
+   was, but is not run again. On the scripts' thread only. */
+static QSet<QString> s_neverReadsIn, s_neverEnds;
 
 // Guards creation/teardown of the single shared JS thread so concurrent
 // first-use is race-free.
@@ -230,7 +238,19 @@ bool RGBScript::evaluate()
 
     initEngine();
 
+    // One that had to be stopped is not tried again: every copy of a matrix reads its script.
+    if (s_neverReadsIn.contains(m_contents))
+        return false;
+
+    const ScriptWatch watch(s_jsThread->engine, ScriptWatch::kLoadMs);
     m_script = s_jsThread->engine->evaluate(m_contents, m_fileName);
+    if (watch.stopped())
+    {
+        qWarning() << m_fileName << watch.why();
+        s_neverReadsIn.insert(m_contents);
+        m_script = QJSValue();
+        return false;
+    }
     if (m_script.isError())
     {
         displayError(m_script, m_fileName);
@@ -275,6 +295,20 @@ bool RGBScript::evaluate()
     }
 }
 
+bool RGBScript::neverEnds() const
+{
+    return !s_neverEnds.isEmpty() && s_neverEnds.contains(m_contents);
+}
+
+bool RGBScript::stopped(const ScriptWatch &watch) const
+{
+    if (!watch.stopped())
+        return false;
+    qWarning() << m_fileName << watch.why();
+    s_neverEnds.insert(m_contents);
+    return true;
+}
+
 void RGBScript::displayError(QJSValue e, const QString& fileName)
 {
     if (e.isError())
@@ -300,12 +334,15 @@ int RGBScript::rgbMapStepCount(const QSize& size)
         return retVal;
     }
 
-    if (m_rgbMapStepCount.isCallable() == false)
+    if (m_rgbMapStepCount.isCallable() == false || neverEnds())
         return -1;
 
     QJSValueList args;
     args << size.width() << size.height();
+    const ScriptWatch watch(s_jsThread->engine);
     QJSValue value = m_rgbMapStepCount.call(args);
+    if (stopped(watch))
+        return -1;
     if (value.isError())
     {
         displayError(value, m_fileName);
@@ -332,7 +369,7 @@ void RGBScript::rgbMapSetColors(const QVector<uint> &colors)
     if (m_rgbMap.isUndefined() == true)
         return;
 
-    if (m_rgbMapSetColors.isCallable() == false)
+    if (m_rgbMapSetColors.isCallable() == false || neverEnds())
         return;
 
     int accColors = acceptColors();
@@ -345,7 +382,10 @@ void RGBScript::rgbMapSetColors(const QVector<uint> &colors)
     QJSValueList args;
     args << jsRawColors;
 
+    const ScriptWatch watch(s_jsThread->engine);
     QJSValue value = m_rgbMapSetColors.call(args);
+    if (stopped(watch))
+        return;
     if (value.isError())
         displayError(value, m_fileName);
     noteAcceptColors();
@@ -362,10 +402,13 @@ QVector<uint> RGBScript::rgbMapGetColors()
 
     QVector<uint> colArray;
 
-    if (m_rgbMap.isUndefined() == true)
+    if (m_rgbMap.isUndefined() == true || neverEnds())
         return colArray;
 
+    const ScriptWatch watch(s_jsThread->engine);
     QJSValue colors = m_rgbMapGetColors.call();
+    if (stopped(watch))
+        return colArray;
     if (!colors.isError() && colors.isArray())
     {
         QVariantList arr = colors.toVariant().toList();
@@ -398,7 +441,7 @@ void RGBScript::rgbMap(const QSize& size, uint rgb, int step, RGBMap &map)
         return;
     }
 
-    if (m_rgbMap.isUndefined() == true)
+    if (m_rgbMap.isUndefined() == true || neverEnds())
         return;
 
     struct Busy
@@ -412,12 +455,29 @@ void RGBScript::rgbMap(const QSize& size, uint rgb, int step, RGBMap &map)
     QJSValueList args;
     args << size.width() << size.height() << rgb << step;
 
+    const ScriptWatch watch(s_jsThread->engine, ScriptWatch::kMapMs);
     QJSValue yarray(m_rgbMap.call(args));
+    if (stopped(watch))
+        return;
     if (yarray.isError())
         displayError(yarray, m_fileName);
 
+    /* A list set at one far place is that long: "map[1e9] = ..." would be
+       copied out a thousand million times. Nothing bigger than the most a
+       matrix is asked for. */
+    const auto tooLong = [](const QJSValue &list) {
+        return list.isArray() && list.property(QStringLiteral("length")).toUInt() > 100000;
+    };
+    bool huge = tooLong(yarray);
+    for (int y = 0; !huge && yarray.isArray() && y < size.height(); ++y)
+        huge = tooLong(yarray.property(quint32(y)));
+
     // Check the matrix to be a valid matrix
-    if (yarray.isArray())
+    if (huge)
+    {
+        qWarning() << m_fileName << "returned a map far bigger than the matrix";
+    }
+    else if (yarray.isArray())
     {
         QVariantList yvArray = yarray.toVariant().toList();
         int ylen = yvArray.length();
@@ -553,8 +613,13 @@ QHash<QString, QString> RGBScript::propertiesAsStrings()
         QJSValue readMethod = m_script.property(cap.m_readMethod);
         if (readMethod.isCallable())
         {
+            if (neverEnds())
+                break;
             QJSValueList args;
+            const ScriptWatch watch(s_jsThread->engine);
             QJSValue value = readMethod.call(args);
+            if (stopped(watch))
+                break;
             if (value.isError())
                 displayError(value, m_fileName);
             else if (!value.isUndefined())
@@ -585,7 +650,12 @@ bool RGBScript::setProperty(QString propertyName, QString value)
             }
             QJSValueList args;
             args << value;
+            if (neverEnds())
+                return false;
+            const ScriptWatch watch(s_jsThread->engine);
             QJSValue written = writeMethod.call(args);
+            if (stopped(watch))
+                return false;
             if (written.isError())
             {
                 displayError(written, m_fileName);
@@ -622,7 +692,12 @@ QString RGBScript::property(QString propertyName) const
                 return QString();
             }
             QJSValueList args;
+            if (neverEnds())
+                return QString();
+            const ScriptWatch watch(s_jsThread->engine);
             QJSValue value = readMethod.call(args);
+            if (stopped(watch))
+                return QString();
             if (value.isError())
             {
                 displayError(value, m_fileName);

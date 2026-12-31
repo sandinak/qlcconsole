@@ -6,6 +6,7 @@
 */
 
 #include "hidprofile.h"
+#include "qlcfile.h"
 
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
@@ -175,14 +176,8 @@ bool HIDProfile::save() const
 
 bool HIDProfile::saveTo(const QString &path) const
 {
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-    {
-        qWarning() << "[HIDProfile] cannot write" << path;
-        return false;
-    }
-
-    QXmlStreamWriter xml(&file);
+    QByteArray bytes;
+    QXmlStreamWriter xml(&bytes);
     xml.setAutoFormatting(true);
     xml.writeStartDocument();
     xml.writeDTD(QLatin1String("<!DOCTYPE HIDProfile>"));
@@ -254,6 +249,8 @@ bool HIDProfile::saveTo(const QString &path) const
     xml.writeEndElement(); // HIDProfile
     xml.writeEndDocument();
 
+    if (QLCFile::writeWhole(path, bytes) != QFile::NoError)
+        return false;
     qDebug() << "[HIDProfile] saved:" << path;
     return true;
 }

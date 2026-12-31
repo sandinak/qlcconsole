@@ -36,6 +36,7 @@
 #include <QRandomGenerator>
 
 #include "qlcfixturemode.h"
+#include "qlcfile.h"
 #include "qlcfixturedef.h"
 #include "qlccapability.h"
 #include "qlcchannel.h"
@@ -645,10 +646,7 @@ QString Doc::keepWithShow(const QString& filePath, const QString& subdir) const
                 return dest;
             continue;
         }
-        if (out.open(QIODevice::WriteOnly) && out.write(bytes) == bytes.size())
-            return dest;
-        out.remove();
-        return filePath;
+        return QLCFile::writeWhole(dest, bytes) == QFile::NoError ? dest : filePath;
     }
     return filePath;
 }
@@ -3051,9 +3049,18 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     if (markRead && fixtureIdMark != Fixture::invalidId())
         m_fixtureIdMark = qMax(m_fixtureIdMark, fixtureIdMark);
 
+    /* Whether the hazards' spotters have been read, or their place in the file
+       is past (saveXML(): the show control and the tree come after them). */
+    bool spottersRead = false;
+
     while (doc.readNextStartElement())
     {
+        const qint64 line = doc.lineNumber();
+        const QString tag = doc.name().toString();
+        const QString called = doc.attributes().value(QLatin1String("Name")).toString();
+        bool read = true;
         //qDebug() << "Doc tag:" << doc.name();
+        spottersRead = spottersRead || doc.name() == KXMLQLCShowControl || doc.name() == KXMLQLCShowTree;
         if (doc.name() == KXMLFixture)
         {
             Fixture::loader(doc, this);
@@ -3073,7 +3080,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         }
         else if (doc.name() == KXMLQLCFixtureGroup)
         {
-            FixtureGroup::loader(doc, this);
+            read = FixtureGroup::loader(doc, this);
             reportProgress(tr("Loading fixture groups"));
         }
         else if (doc.name() == KXMLQLCChannelsGroup)
@@ -3088,7 +3095,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         else if (doc.name() == KXMLQLCFunction)
         {
             //qDebug() << doc.attributes().value("Name").toString();
-            Function::loader(doc, this);
+            read = Function::loader(doc, this);
             reportProgress(tr("Loading functions"));
         }
         else if (doc.name() == KXMLQLCBus)
@@ -3156,6 +3163,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         else if (doc.name() == KXMLQLCOutputRuleSettings)
         {
             m_outputRuleKeeper->loadXML(doc);
+            spottersRead = !doc.hasError();
         }
         else if (doc.name() == KXMLQLCShutterAutoOpen)
         {
@@ -3204,6 +3212,20 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
             qWarning() << Q_FUNC_INFO << "Unknown engine tag:" << doc.name();
             doc.skipCurrentElement();
         }
+
+        /* One that couldn't be read (an id that is none, a type this release
+           doesn't know) leaves the reader standing at its start: past it, or
+           its end would pass for the engine's, and all that comes after it
+           in the file would be lost. */
+        if (doc.isStartElement())
+        {
+            doc.skipCurrentElement();
+            read = false;
+        }
+        if (!read && !doc.hasError())
+            appendToErrorLog(tr("<b>%1</b> (line %2 of the show file) can't be read and is left out. "
+                                "Saving the show takes it out of the file too.")
+                             .arg(called.isEmpty() ? tag : called.toHtmlEscaped()).arg(line));
     }
 
     // Palette folders from an older show, now the whole show is read.
@@ -3259,6 +3281,10 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
             m_timecodeSource->setSourceUniverse(-1);
     }
 
+    // Cut before who spots its hazards: none fires until that is set again.
+    if (doc.hasError() && !spottersRead)
+        m_outputRuleKeeper->spottersNotRead();
+
     /* The Show-only fixtures are known now (the I/O map is read before
        them): N3 holds their universes' hardware outputs (outputpatch.h),
        then output is let go. */
@@ -3281,6 +3307,9 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     {
         qWarning() << Q_FUNC_INFO << "XML error at line" << doc.lineNumber() << ":" << doc.errorString();
         appendToErrorLog(damagedFileMessage(doc));
+        const QString hazards = m_outputRuleKeeper->spottersLostText();
+        if (!hazards.isEmpty())
+            appendToErrorLog(hazards.toHtmlEscaped());
         return false;
     }
 
@@ -3447,8 +3476,96 @@ QString Doc::errorLog()
     return m_errorLog;
 }
 
+/** What @a function plays: a collection's members, a chaser's steps, a
+ *  show's clips. */
+static QList<quint32> playedBy(const Function *function)
+{
+    switch (function->type())
+    {
+        case Function::CollectionType:
+        case Function::ChaserType:
+            return function->components();
+        case Function::ShowType:
+        {
+            QList<quint32> ids;
+            for (const Track *track : static_cast<const Show *>(function)->tracks())
+                for (const ShowFunction *clip : track->showFunctions())
+                    ids << clip->functionID();
+            return ids;
+        }
+        default:
+            return QList<quint32>();
+    }
+}
+
+static void dropPlayed(Function *function, quint32 id)
+{
+    if (Collection *collection = qobject_cast<Collection *>(function))
+    {
+        collection->removeFunction(id);
+    }
+    else if (Chaser *chaser = qobject_cast<Chaser *>(function))
+    {
+        for (int i = chaser->stepsCount() - 1; i >= 0; --i)
+            if (chaser->stepAt(i)->fid == id)
+                chaser->removeStep(i);
+    }
+    else if (Show *show = qobject_cast<Show *>(function))
+    {
+        for (Track *track : show->tracks())
+            for (ShowFunction *clip : track->showFunctions())
+                if (clip->functionID() == id)
+                    track->removeShowFunction(clip, true);
+    }
+}
+
+/** Take out of what was loaded each step, member or clip that would have a
+ *  function play itself, however far round: only a damaged file (or a hand
+ *  edit) holds one, and nothing that follows a function to what it plays
+ *  would ever come to its end. */
+static void cutFunctionLoops(const Doc *doc)
+{
+    struct Step { Function *function; QList<quint32> plays; int next; };
+    QSet<quint32> done, open;
+    // From the top down, so a cue list keeps its cues and the cue loses the list.
+    for (Function::Type type : { Function::ShowType, Function::ChaserType, Function::CollectionType })
+        for (Function *top : doc->functions())
+        {
+            if (top->type() != type || done.contains(top->id()))
+                continue;
+            QList<Step> path { { top, playedBy(top), 0 } };
+            open.insert(top->id());
+            while (!path.isEmpty())
+            {
+                Step &at = path.last();
+                if (at.next == at.plays.count())
+                {
+                    open.remove(at.function->id());
+                    done.insert(at.function->id());
+                    path.removeLast();
+                    continue;
+                }
+                const quint32 id = at.plays.at(at.next++);
+                Function *played = doc->function(id);
+                if (open.contains(id))
+                {
+                    qWarning() << Q_FUNC_INFO << at.function->name() << "would play itself, through"
+                               << (played != NULL ? played->name() : QString()) << ": taken out";
+                    dropPlayed(at.function, id);
+                }
+                else if (played != NULL && !done.contains(id))
+                {
+                    open.insert(id);
+                    path << Step { played, playedBy(played), 0 };
+                }
+            }
+        }
+}
+
 void Doc::postLoad()
 {
+    cutFunctionLoops(this);
+
     QListIterator <Function*> functionit(functions());
     while (functionit.hasNext() == true)
     {

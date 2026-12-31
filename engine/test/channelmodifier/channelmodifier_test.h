@@ -33,6 +33,8 @@ private slots:
     /** Values above 127 come out exactly, ascending and descending (they
      *  went float -> char directly, undefined: UBSan, matrix 2). */
     void upperHalfValues();
+    /** On a full disk the curve that was there stays, and the save says so */
+    void aFullDiskKeepsTheCurve();
     void saveLoad();
 };
 

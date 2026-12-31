@@ -40,6 +40,9 @@ private slots:
     void setFixtureWritesItsChannel();
     void waitsJumpsAndBlackout();
     void waitingForAFunction();
+    /** One it started, and one it waits for, deleted meanwhile: the script goes
+     *  on, and stops nothing that is gone (it kept pointers to them) */
+    void aFunctionDeletedMeanwhile();
     void anUnreadableWaitDoesNotHang();
     void programsRunOnlyWhenAllowed();
 

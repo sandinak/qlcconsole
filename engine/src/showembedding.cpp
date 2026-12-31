@@ -107,12 +107,7 @@ namespace
     bool writeFile(const QString &path, const QByteArray &bytes)
     {
         QDir().mkpath(QFileInfo(path).absolutePath());
-        QFile part(path + QStringLiteral(".part"));
-        if (!part.open(QIODevice::WriteOnly) || part.write(bytes) != bytes.size())
-            return false;
-        part.close();
-        QFile::remove(path);
-        return QFile::rename(path + QStringLiteral(".part"), path);
+        return QLCFile::writeWhole(path, bytes) == QFile::NoError;
     }
 
     /* Bytes that come back from CDATA exactly as they went in: UTF-8 text,
@@ -125,7 +120,8 @@ namespace
         for (char c : bytes)
             if (uchar(c) < 0x20 && c != '\n' && c != '\t')
                 return false;
-        return QString::fromUtf8(bytes).toUtf8() == bytes;
+        const QString text = QString::fromUtf8(bytes);
+        return !text.contains(QChar(0xfffe)) && !text.contains(QChar(0xffff)) && text.toUtf8() == bytes;
     }
 
     QString safeFileName(const QString &name)

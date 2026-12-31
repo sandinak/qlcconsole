@@ -116,6 +116,11 @@ public:
     /** The same, for a show held in memory (a web-access upload, an
      *  import): checked before anything is cleared */
     static QString showDataRefusal(const QByteArray &xml);
+    /** Why the file at @p path is no show at all, in words with its name:
+     *  empty, unreadable, or something else (a fixture definition, a
+     *  picture...). Empty for a show, a damaged one too: it opens as far as
+     *  it can be read. Reads only as far as the root. */
+    static QString notAShow(const QString &path);
     /** The rule itself: @p minVersion (the root's attribute, empty: none)
      *  against @p appRelease */
     static QString loadRefusal(const QString &minVersion, const QString &appRelease);
@@ -135,6 +140,19 @@ public:
      * @return true on success, false on failure
      */
     static bool writeXMLHeader(QXmlStreamWriter *xml, const QString& content, const QString& author = QString());
+
+    /**
+     * Write @p contents as the whole of the file at @p path, in one step.
+     * The file there stays as it was until all of this is on the disk: a
+     * full disk, a folder gone or a crash leaves the old one, never a
+     * cut-off one. A link is followed: what it points at is written.
+     *
+     * @param why What went wrong, in words
+     * @param with QIODevice::Text for text (Windows' line ends)
+     * @return NoError when it is written
+     */
+    static QFile::FileError writeWhole(const QString &path, const QByteArray &contents, QString *why = nullptr,
+                                       QIODevice::OpenMode with = {});
 
     /**
      * Get a string that gives a textual description for the given file

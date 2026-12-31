@@ -3683,11 +3683,11 @@ void FixtureManager::slotExport()
 {
     QString fileName = createDialog(false);
 
-    QFile file(fileName);
-    if (file.open(QIODevice::WriteOnly) == false)
+    if (fileName.isEmpty())
         return;
 
-    QXmlStreamWriter doc(&file);
+    QByteArray xml;
+    QXmlStreamWriter doc(&xml);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
     QLCFile::writeXMLHeader(&doc, KXMLQLCFixturesList);
@@ -3709,7 +3709,10 @@ void FixtureManager::slotExport()
     }
 
     doc.writeEndDocument();
-    file.close();
+    QString why;
+    if (QLCFile::writeWhole(fileName, xml, &why) != QFile::NoError)
+        QMessageBox::warning(this, tr("Export Fixtures List"),
+                             tr("Could not write %1: %2").arg(QDir::toNativeSeparators(fileName), why));
 }
 
 void FixtureManager::copySelectionIntoGroup(FixtureGroup* target,

@@ -40,6 +40,8 @@ private slots:
 
     void onlyAQlccEmbeds();
     void savesExactBytesOfWhatIsNotShipped();
+    /** A script with a character XML can't hold comes back byte for byte */
+    void aScriptNoXmlCanHoldComesBackExact();
     void aCleanComputerOpensTheShowComplete();
     void installPutsTheShowsCopiesOnThisComputer();
     void identicalCopiesSayNothing();

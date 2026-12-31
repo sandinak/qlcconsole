@@ -208,6 +208,8 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         m_onAtOpenWhen = defaultOnAtOpenWhen();
         // Another show's spotters are its own (board Q403 A, H1).
         m_plan = SpotterPlan();
+        m_spottersLost = false;
+        m_spottersLostFor.clear();
         {
             // So is what its hazards start as.
             QMutexLocker locker(&m_hazardMutex);
@@ -977,6 +979,34 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
     applyTypes(types, false, false, nullptr);
     // The hazards read with their holds when laid.
     scheduleRebuild();
+}
+
+void OutputRuleKeeper::spottersNotRead()
+{
+    m_spottersLost = true;
+    foreach (const Fixture *fx, m_doc->fixtures())
+        if (FixtureRest::isHazard(fx) && !m_spottersLostFor.contains(fx->id()))
+        {
+            m_spottersLostFor.insert(fx->id());
+            m_plan.lists.insert(fx->id(), { kNoSpotter });
+            m_plan.rehearsalLists.remove(fx->id());
+        }
+    m_plan.generation = ++m_planGen;
+    assignHolds();
+    scheduleRebuild();
+}
+
+QString OutputRuleKeeper::spottersLostText() const
+{
+    int n = 0;
+    if (m_spottersLost)
+    {
+        foreach (const Fixture *fx, m_doc->fixtures())
+            n += FixtureRest::isHazard(fx) ? 1 : 0;
+    }
+    return n == 0 ? QString()
+                  : tr("Who spots the show's hazards is part of what is missing. None of them fires until it has its "
+                       "spotters again (Settings ▸ Hazards).");
 }
 
 bool OutputRuleKeeper::onAtOpenArmed() const

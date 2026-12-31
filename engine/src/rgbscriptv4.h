@@ -32,6 +32,7 @@ class QJSEngine;
 class QDir;
 
 class JSThread;
+class ScriptWatch;
 
 /** @addtogroup engine_functions Functions
  * @{
@@ -85,6 +86,12 @@ public:
 private:
     static void initEngine();
     static void cleanupEngine();
+
+    /** Whether a call of this script had to be stopped before (ScriptWatch):
+     *  it is not run again. On the scripts' thread, as is the next. */
+    bool neverEnds() const;
+    /** Whether the call @p watch was made for had to be stopped now */
+    bool stopped(const ScriptWatch &watch) const;
 
     /** Handle an error after evaluate() or call() of a script */
     static void displayError(QJSValue e, const QString& fileName);

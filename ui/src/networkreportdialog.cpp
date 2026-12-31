@@ -26,12 +26,12 @@
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QClipboard>
-#include <QTextStream>
 #include <QFile>
 
 #include "networkreportdialog.h"
 #include "monitorproperties.h"
 #include "doc.h"
+#include "qlcfile.h"
 
 NetworkReportDialog::NetworkReportDialog(Doc *doc, QWidget *parent)
     : QDialog(parent)
@@ -63,16 +63,7 @@ NetworkReportDialog::NetworkReportDialog(Doc *doc, QWidget *parent)
 
 bool NetworkReportDialog::saveCsv(const QString &path, QString *error) const
 {
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
-    {
-        if (error != NULL)
-            *error = file.errorString();
-        return false;
-    }
-    QTextStream out(&file);
-    out << m_report.toCsv(m_unit);
-    return true;
+    return QLCFile::writeWhole(path, m_report.toCsv(m_unit).toUtf8(), error, QIODevice::Text) == QFile::NoError;
 }
 
 void NetworkReportDialog::slotCopy()

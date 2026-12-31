@@ -107,6 +107,14 @@ private slots:
     /** A file cut short loads what came before the cut, and says so:
      *  loadXML() is false and the error log names the line (F2). */
     void loadTruncated();
+    /** One function, or group, that can't be read loses nothing that comes
+     *  after it, and is said */
+    void whatCantBeReadIsLeftOutAlone();
+    /** Functions that would play themselves, straight or round about: cut
+     *  where they come round, and only there */
+    void aFunctionNeverPlaysItself();
+    /** A Show Tree with ids gone, given twice or going round: each its own */
+    void aTreesIdsAreItsOwn();
     /** A fixture on a universe the show can't have (past the limit,
      *  negative, not a number) loads unpatched, said, at once -- not a
      *  hang adding universes up to it, nor an abort (F1). */

@@ -20,6 +20,7 @@
 
 #include <QXmlStreamReader>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QXmlStreamWriter>
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -27,6 +28,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QSet>
 
 #ifdef QT_XML_LIB
@@ -144,6 +146,18 @@ bool QLCFile::writeXMLHeader(QXmlStreamWriter *xml, const QString &content, cons
     xml->writeEndElement(); // close KXMLQLCCreator
 
     return true;
+}
+
+QFile::FileError QLCFile::writeWhole(const QString &path, const QByteArray &contents, QString *why,
+                                     QIODevice::OpenMode with)
+{
+    QSaveFile file(path);
+    if (file.open(QIODevice::WriteOnly | with) && file.write(contents) == contents.size() && file.commit())
+        return QFile::NoError;
+    qWarning() << Q_FUNC_INFO << "Could not write" << path << "-" << file.errorString();
+    if (why != nullptr)
+        *why = file.errorString();
+    return file.error() == QFile::NoError ? QFile::WriteError : file.error();
 }
 
 QString QLCFile::errorString(QFile::FileError error)
@@ -599,8 +613,9 @@ int QLCFile::compareVersions(const QString &a, const QString &b)
         {
             // The leading digits of each part (N4).
             int n = 0, i = 0;
+            // As high as it goes, however long: never round again to an old one.
             while (i < p.size() && p.at(i).isDigit())
-                n = n * 10 + p.at(i++).digitValue();
+                n = qMin(100000000, n) * 10 + p.at(i++).digitValue();
             out << n;
         }
         while (out.size() < 4)
@@ -659,6 +674,35 @@ QString QLCFile::showLoadRefusal(const QString &path)
         return QString();
     QXmlStreamReader r(&file);
     return rootRefusal(r);
+}
+
+QString QLCFile::notAShow(const QString &path)
+{
+    const auto tr = [](const char *text) { return QCoreApplication::translate("QLCFile", text); };
+    const QString name = QFileInfo(path).fileName();
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return tr("“%1” can't be read: %2.").arg(name, file.errorString());
+    if (file.size() == 0 && file.atEnd())
+        return tr("“%1” is empty: it has 0 bytes. The copy or save that made it never finished.").arg(name);
+
+    QXmlStreamReader r(&file);
+    while (!r.atEnd() && !r.isStartElement())
+        if (r.readNext() == QXmlStreamReader::DTD && r.dtdName() == QLatin1String("Workspace"))
+            return QString();
+    if (!r.isStartElement())
+        return tr("“%1” is not a show: nothing in it can be read as one.").arg(name);
+
+    static const QHash<QString, const char *> kinds = {
+        { QStringLiteral("FixtureDefinition"), QT_TRANSLATE_NOOP("QLCFile", "“%1” is a fixture definition, not a show.") },
+        { QStringLiteral("InputProfile"), QT_TRANSLATE_NOOP("QLCFile", "“%1” is a controller's profile, not a show.") },
+        { QStringLiteral("ChannelModifier"), QT_TRANSLATE_NOOP("QLCFile", "“%1” is a channel modifier, not a show.") },
+        { QStringLiteral("Workspace"), QT_TRANSLATE_NOOP("QLCFile", "“%1” can't be read as a show: its first lines are "
+                                                                     "damaged.") },
+        { QStringLiteral("QlcVenues"), QT_TRANSLATE_NOOP("QLCFile", "“%1” keeps a show's venues. Open the show beside it: "
+                                                                     "they come with it.") },
+    };
+    return tr(kinds.value(r.name().toString(), "“%1” is not a show.")).arg(name);
 }
 
 QString QLCFile::showDataRefusal(const QByteArray &xml)

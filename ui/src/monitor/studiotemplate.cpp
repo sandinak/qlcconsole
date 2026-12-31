@@ -99,15 +99,8 @@ bool StudioTemplate::saveGroup(Doc *doc, quint32 groupId, const QString &filePat
     root["pitchY"]    = double(g.pitchY);
     root["roles"]     = roles;
 
-    QFile f(filePath);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-    {
-        if (error) *error = f.errorString();
-        return false;
-    }
-    f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    f.close();
-    return true;
+    return QLCFile::writeWhole(filePath, QJsonDocument(root).toJson(QJsonDocument::Indented), error)
+           == QFile::NoError;
 }
 
 static QJsonObject loadRoot(const QString &filePath)
@@ -270,12 +263,7 @@ QString StudioTemplate::saveToLibrary(Doc *doc, quint32 groupId, const QString &
     if (!root.isEmpty())
     {
         root["name"] = name.trimmed().isEmpty() ? stem : name.trimmed();
-        QFile f(path);
-        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        {
-            f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-            f.close();
-        }
+        QLCFile::writeWhole(path, QJsonDocument(root).toJson(QJsonDocument::Indented));
     }
     return path;
 }
@@ -302,14 +290,8 @@ QString StudioTemplate::renameInLibrary(const QString &filePath, const QString &
     while (QFile::exists(newPath) && newPath != filePath)
         newPath = dir.absoluteFilePath(QString("%1_%2.json").arg(stem).arg(n++));
 
-    QFile f(newPath);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-    {
-        if (error) *error = f.errorString();
+    if (QLCFile::writeWhole(newPath, QJsonDocument(root).toJson(QJsonDocument::Indented), error) != QFile::NoError)
         return QString();
-    }
-    f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    f.close();
     if (newPath != filePath)
         QFile::remove(filePath);
     return newPath;
