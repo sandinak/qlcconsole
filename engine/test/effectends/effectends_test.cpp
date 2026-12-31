@@ -123,10 +123,16 @@ void EffectEnds_Test::init()
     ShowTreeController *st = m_doc->showTree();
     m_list = st->addCueList(st->addProduction("Show"), "Main");
     m_doc->inputOutputMap()->setBlackout(false);
-    m_show = std::make_unique<SteppedShow>(m_doc, [this](const QList<Universe *> &unis) {
-        const QByteArray out = unis.at(0)->preGMValues();
+    /* Each frame as it was sent, not the universe's values after it: a stop
+       puts every light at rest between two frames, on its own thread, and a
+       read that came after that saw one dark frame that never went out. */
+    m_sent = QByteArray(512, char(0));
+    connect(m_doc->inputOutputMap()->universe(0), &Universe::universeWritten, this,
+            [this](quint32, const QByteArray &frame) { m_sent.replace(0, frame.size(), frame); },
+            Qt::DirectConnection);      // on the tick's thread, where it is read
+    m_show = std::make_unique<SteppedShow>(m_doc, [this](const QList<Universe *> &) {
         QMutexLocker locker(&m_framesMutex);
-        m_frames << Level{ int(uchar(out.at(0))), int(uchar(out.at(10))), int(uchar(out.at(20))) };
+        m_frames << Level{ int(uchar(m_sent.at(0))), int(uchar(m_sent.at(10))), int(uchar(m_sent.at(20))) };
     });
 }
 
