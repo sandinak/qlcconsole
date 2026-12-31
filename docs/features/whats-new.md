@@ -23,6 +23,8 @@ A fix release: update before your next show.
   tab when the heading of another kind of function is selected.
 - **A show sent from the web page shuts what is open first,** such as Fixture
   Properties; it no longer changes the show underneath and crashes.
+- **A light on the plot can be made a Generic dimmer;** choosing Generic in
+  its properties no longer crashes.
 - **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
   the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
   Solo and the previews never move a curtain, kabuki or relay. The Run tab

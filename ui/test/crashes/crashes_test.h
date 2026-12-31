@@ -41,6 +41,9 @@ private slots:
     /** Locate on a light, then another show: its flashing ended on a
      *  universe that was gone, and the app crashed or hung. */
     void anotherShowWhileALightFlashes();
+    /** Fixture Properties: a light on the plot made a Generic dimmer. For a
+     *  moment it had no mode at all, and the plot asked it for its heads. */
+    void aLightOnThePlotMadeAGenericDimmer();
     /** The beat taken from the audio input, then another show, another
      *  input, and the app shut: the input went and the beat kept using it. */
     void anotherShowWhileTheBeatIsFromTheAudioInput();

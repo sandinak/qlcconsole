@@ -29,16 +29,20 @@
 #include <QMessageBox>
 #include <QSettings>
 #include <QTimer>
+#include <QTreeWidgetItemIterator>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
 #define protected public
+#include "addfixture.h"
 #include "app.h"
 #include "audiosettingspanel.h"
+#include "fixturemanager.h"
 #include "functionmanager.h"
 #include "functionstreewidget.h"
 #include "monitor.h"
+#include "monitorgraphicsview.h"
 #undef protected
 #undef private
 
@@ -49,6 +53,10 @@
 #include "fixture.h"
 #include "genericfader.h"
 #include "inputoutputmap.h"
+#include "monitorproperties.h"
+#include "qlcchannel.h"
+#include "qlcfixturedef.h"
+#include "qlcfixturemode.h"
 #include "scene.h"
 #include "universe.h"
 
@@ -202,6 +210,54 @@ void Crashes_Test::anotherShowWhileALightFlashes()
     QCOMPARE(doc->inputOutputMap()->universes().first()->faders().size(), 1);
     QTRY_VERIFY_WITH_TIMEOUT(studio->m_locateSessions.isEmpty(), 10000);
     QCOMPARE(doc->inputOutputMap()->universes().first()->faders().size(), 0);
+}
+
+void Crashes_Test::aLightOnThePlotMadeAGenericDimmer()
+{
+    Doc *doc = m_app->doc();
+    QLCFixtureDef *par = new QLCFixtureDef;
+    par->setManufacturer(QStringLiteral("Test Works"));
+    par->setModel(QStringLiteral("Par"));
+    QLCFixtureMode *mode = new QLCFixtureMode(par);
+    mode->setName(QStringLiteral("Two"));
+    for (const char *name : { "Red", "Green" })
+    {
+        QLCChannel *ch = new QLCChannel;
+        ch->setName(QLatin1String(name));
+        par->addChannel(ch);
+        mode->insertChannel(ch, mode->channels().size());
+    }
+    par->addMode(mode);
+    Fixture *f = new Fixture(doc);
+    f->setName(QStringLiteral("Spare"));
+    f->setFixtureDefinition(par, mode);
+    QVERIFY(doc->addFixture(f));
+    doc->monitorProperties()->setFixturePosition(f->id(), 0, 0, QVector3D(1000, 1000, 0));
+    m_app->showContext(QStringLiteral("Lighting Studio"));
+    Monitor *studio = Monitor::instance();
+    QVERIFY(studio != nullptr);
+    studio->updateView();
+    QVERIFY(studio->m_graphicsView->m_fixtures.contains(f->id()));
+
+    // Its Properties, Generic > Generic picked, five channels, OK.
+    bool picked = false;
+    QTimer::singleShot(0, this, [&picked]() {
+        AddFixture *dlg = qobject_cast<AddFixture *>(QApplication::activeModalWidget());
+        QVERIFY(dlg != nullptr);
+        for (QTreeWidgetItemIterator it(dlg->m_tree); *it != nullptr; ++it)
+            if ((*it)->text(0) == QLatin1String("Generic") && (*it)->parent() != nullptr
+                && (*it)->parent()->text(0) == QLatin1String("Generic"))
+                dlg->m_tree->setCurrentItem(*it);
+        picked = dlg->fixtureDef() == nullptr;
+        dlg->m_channelsSpin->setValue(5);
+        dlg->accept();
+    });
+    QVERIFY(FixtureManager::editDefinitionAndMode(m_app, doc, f->id()));
+    QVERIFY(picked);
+    QCOMPARE(f->channels(), 5U);
+    QCOMPARE(f->heads(), 5);
+    QCOMPARE(f->fixtureDef()->model(), QStringLiteral("Generic"));
+    QCOMPARE(f->name(), QStringLiteral("Spare"));
 }
 
 void Crashes_Test::anotherShowWhileTheBeatIsFromTheAudioInput()
