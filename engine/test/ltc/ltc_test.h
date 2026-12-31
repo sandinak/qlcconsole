@@ -36,6 +36,8 @@ private slots:
     void milliseconds();
     void followPath();
     void sourceIsSaved();
+    /** The block grows to what the input really gives. */
+    void anInputWithMoreChannelsFits();
 };
 
 #endif

@@ -214,6 +214,7 @@ VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
        in sight however far the list scrolls; shown only for a list with
        sections. */
     m_sectionLabel = new QLabel(this);
+    m_sectionLabel->setTextFormat(Qt::PlainText);
     m_sectionLabel->setObjectName(QStringLiteral("cueListSection"));
     m_sectionLabel->setTextFormat(Qt::PlainText);
     m_sectionLabel->setMinimumWidth(0);
@@ -229,6 +230,7 @@ VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
     /* What GO plays next (docs/design/SHOW_CONTROL_DESIGN.md): the standby cue, with
        its name and note, so the operator never has to work it out. */
     m_standbyLabel = new QLabel(this);
+    m_standbyLabel->setTextFormat(Qt::PlainText);
     m_standbyLabel->setObjectName(QStringLiteral("cueListStandby"));
     m_standbyLabel->setTextFormat(Qt::PlainText);
     m_standbyLabel->setMinimumWidth(0);
@@ -1444,7 +1446,8 @@ void VCCueList::slotItemChanged(QTreeWidgetItem *item, int column)
 void VCCueList::slotStepNoteChanged(int idx, QString note)
 {
     Chaser *ch = chaser();
-    if (ch == NULL)
+    // (A web page's: its list may be longer than this one is by now.)
+    if (ch == NULL || idx < 0 || idx >= ch->stepsCount())
         return;
     ChaserStep step = ch->steps().at(idx);
     step.note = note;

@@ -1450,6 +1450,10 @@ void FocusCallsUi_Test::aMissingVoiceOutputFallsBackToTheSystem()
     QVERIFY(OperatorVoice::outputDeviceId().isEmpty());
     sayAndWait("Fixture 6, T6.", ControllerScheme::WherePriority);
     QCOMPARE(log().last(), QString("|Fixture 6, T6."));
+
+    // A light's name that looks like an option is still a name.
+    sayAndWait("-a 74 is dead.", ControllerScheme::WherePriority);
+    QCOMPARE(log().last(), QString("| -a 74 is dead."));
 #endif
 }
 

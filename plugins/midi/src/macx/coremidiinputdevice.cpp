@@ -42,7 +42,7 @@ static void MidiInProc(const MIDIPacketList* pktList, void* readProcRefCon,
         // SysEx has a packet to itself, and a long one goes on into the
         // next packets (data bytes with no status): put it back together
         // (MIDI Show Control, full-frame MTC).
-        if (packet->length > 0 && (packet->data[0] == MIDI_SYSEX || self->inSysEx()))
+        if (self->isSysExPacket(packet->data, int(packet->length)))
         {
             self->feedSysEx(packet->data, int(packet->length));
             packet = MIDIPacketNext(packet);

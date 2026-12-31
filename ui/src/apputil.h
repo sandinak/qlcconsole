@@ -45,6 +45,15 @@ class Scene;
 
 namespace AppUtil
 {
+    /**
+     * @p text for a label or a tooltip, which draw what looks like HTML as
+     * HTML. Names and notes come from shows and devices, and one that would
+     * have a file or a network share opened (a picture, a style sheet) comes
+     * back as the plain words it was typed as; anything else as it is.
+     * Tooltips go through it by themselves (installToolTipKeeper()).
+     */
+    QString safeText(const QString &text);
+
     /************************************************************************
      * Widget visibility helper
      ************************************************************************/

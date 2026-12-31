@@ -174,6 +174,22 @@ private:
 
     int readData(QByteArray &payload, bool &isMIDI, int RDM = None);
 
+    friend class DMXUSB_Test;
+    /** Bytes received and not yet handed out: this widget's only (an
+     *  incomplete packet waits here for the rest) */
+    QByteArray m_readBuffer;
+
+    /** Levels received: valueChanged() for those that differ from the last */
+    void receiveDmx(const QByteArray &levels);
+    /** MIDI received, whole messages or not: valueChanged() for each */
+    void receiveMidi(const QByteArray &bytes);
+    /** The levels received last: never an output port's data */
+    QByteArray m_receivedDmx;
+    /** The MIDI message being received: its status (0: none), its first
+     *  data byte (-1: not yet) */
+    uchar m_midiStatus = 0;
+    int m_midiData1 = -1;
+
 private:
     /** Flag that indicates if the input/output thread is running */
     bool m_isThreadRunning;

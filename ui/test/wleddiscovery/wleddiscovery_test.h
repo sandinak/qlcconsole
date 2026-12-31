@@ -33,6 +33,12 @@ private slots:
     void theQuestionAsksForWleds();
     /** A fixture name becomes the name WLED takes for mDNS. */
     void hostNamesAreWhatWledTakes();
+    /** One packet (and a whole network) has it ask only so much. */
+    void aPacketFullOfAnswersAsksAFew();
+    /** What answers at a device's address: too much, too slow, or sending it
+     *  somewhere else is given up; only a device's own pages are asked. */
+    void aDevicesAnswerIsHeldToASmallOne();
+    void onlyAnAddressIsAsked();
     /** Only the show's rig networks are asked while the gate holds. */
     void onlyRigNetworksAreAskedWhileTheGateHolds();
     /** A WLED found and not in the show is a greyed Inventory row; right-

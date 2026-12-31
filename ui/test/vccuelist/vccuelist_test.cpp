@@ -690,6 +690,22 @@ void VCCueList_Test::aGoWaitingForItsBeatShowsOnNext()
     m_doc->setMode(Doc::Design);
 }
 
+void VCCueList_Test::aNoteForAStepThatIsGoneIsDropped()
+{
+    QWidget w;
+    VCCueList cl(&w, m_doc);
+    Chaser *c = createChaser(m_doc);
+    cl.setChaser(c->id());
+    const int steps = c->stepsCount();
+    for (const int idx : { -1, steps, 999999 })
+        cl.slotStepNoteChanged(idx, QStringLiteral("late"));
+    QCOMPARE(c->stepsCount(), steps);
+    for (const ChaserStep &step : c->steps())
+        QCOMPARE(step.note, QString());
+    cl.slotStepNoteChanged(steps - 1, QStringLiteral("last"));
+    QCOMPARE(c->steps().last().note, QStringLiteral("last"));
+}
+
 void VCCueList_Test::nextPrevious()
 {
     QWidget w;

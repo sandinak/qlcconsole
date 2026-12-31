@@ -24,6 +24,7 @@
 #include <QByteArray>
 #include <QMap>
 #include <atomic>
+#include <QHash>
 #include <QPair>
 #include <QElapsedTimer>
 #include <climits>
@@ -242,6 +243,12 @@ private:
     /** Mutex to handle the change of output IP address or in general
      *  variables that could be used to transmit/receive data */
     QMutex m_dataMutex;
+
+    /** Whether a packet that came in on interface @a interfaceIndex can be
+     *  from this line's network, not another one this computer is on */
+    bool arrivedHere(uint interfaceIndex);
+    /** The answers for the other interfaces, and when each was worked out */
+    QHash<uint, QPair<bool, qint64> > m_arrivals;
 
 private slots:
     /** Async event raised when new packets have been received */

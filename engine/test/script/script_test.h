@@ -45,6 +45,9 @@ private slots:
     void aFunctionDeletedMeanwhile();
     void anUnreadableWaitDoesNotHang();
     void programsRunOnlyWhenAllowed();
+    /** Two scripts that start each other take turns, a tick each: the output
+     *  goes on, and Stop all functions stops them. */
+    void scriptsThatStartEachOtherTakeTurns();
 
 private:
     class Doc *m_doc = nullptr;

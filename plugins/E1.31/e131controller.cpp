@@ -19,6 +19,7 @@
 
 #include "e131controller.h"
 
+#include <QNetworkDatagram>
 #include <QMutexLocker>
 #include <QVariant>
 #include <QDebug>
@@ -523,6 +524,30 @@ QList<QPair<quint32, QString> > E131Controller::outputProblems(quint32 universe)
     return out;
 }
 
+bool E131Controller::arrivedHere(uint interfaceIndex)
+{
+    if (interfaceIndex == 0 || interfaceIndex == uint(m_interface.index()))
+        return true;
+    /* The multicast socket hears every network this computer is on. Asking
+       the system about one costs too much for each packet: once in a while. */
+    const qint64 now = nowMs();
+    const auto known = m_arrivals.constFind(interfaceIndex);
+    if (known != m_arrivals.constEnd() && now - known->second < 5000)
+        return known->first;
+    if (m_arrivals.size() > 64)
+        m_arrivals.clear();
+    const QNetworkInterface from = QNetworkInterface::interfaceFromIndex(int(interfaceIndex));
+    // This computer itself, or another way onto the same network.
+    bool here = from.flags().testFlag(QNetworkInterface::IsLoopBack);
+    for (const QNetworkAddressEntry &a : from.addressEntries())
+        for (const QNetworkAddressEntry &b : m_interface.addressEntries())
+            here = here || (a.ip().protocol() == QAbstractSocket::IPv4Protocol
+                            && b.ip().protocol() == QAbstractSocket::IPv4Protocol
+                            && a.ip().isInSubnet(b.ip(), b.prefixLength()));
+    m_arrivals.insert(interfaceIndex, qMakePair(here, now));
+    return here;
+}
+
 void E131Controller::processPendingPackets()
 {
     QUdpSocket* socket = qobject_cast<QUdpSocket*>(sender());
@@ -530,10 +555,11 @@ void E131Controller::processPendingPackets()
 
     while (socket->hasPendingDatagrams())
     {
-        QByteArray datagram;
-        QHostAddress senderAddress;
-        datagram.resize(socket->pendingDatagramSize());
-        socket->readDatagram(datagram.data(), datagram.size(), &senderAddress);
+        const QNetworkDatagram received = socket->receiveDatagram();
+        if (!received.isValid() || !arrivedHere(received.interfaceIndex()))
+            continue;
+        QByteArray datagram = received.data();
+        const QHostAddress senderAddress = received.senderAddress();
 
         QByteArray dmxData;
         quint32 e131universe;
