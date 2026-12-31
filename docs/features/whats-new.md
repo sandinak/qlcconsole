@@ -25,6 +25,8 @@ A fix release: update before your next show.
   Properties; it no longer changes the show underneath and crashes.
 - **A light on the plot can be made a Generic dimmer;** choosing Generic in
   its properties no longer crashes.
+- **A GO from a board, phone or clock while a show is still opening** is
+  refused; it could crash the app. ALL OFF is always taken.
 - **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
   the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
   Solo and the previews never move a curtain, kabuki or relay. The Run tab

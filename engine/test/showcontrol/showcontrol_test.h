@@ -41,6 +41,7 @@ private slots:
     void loadPutsACueOnStandby();
     void pauseResumeStopAndAllOff();
     void aCueThatIsntThereDoesNothing();
+    void nothingStartsWhileAShowIsStillOpening();
     void mscIsDecoded();
     void mscIsOnlyForUs();
     void mscFromAPatchedInputFiresTheCue();
