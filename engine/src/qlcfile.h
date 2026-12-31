@@ -121,6 +121,10 @@ public:
      *  picture...). Empty for a show, a damaged one too: it opens as far as
      *  it can be read. Reads only as far as the root. */
     static QString notAShow(const QString &path);
+    /** Why the XML file at @p path can't be taken whole, in words with its
+     *  name: unreadable, empty, or where it breaks off. Empty when it reads
+     *  to its end. An import asks this before it changes anything. */
+    static QString damage(const QString &path);
     /** The rule itself: @p minVersion (the root's attribute, empty: none)
      *  against @p appRelease */
     static QString loadRefusal(const QString &minVersion, const QString &appRelease);

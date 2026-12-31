@@ -55,6 +55,7 @@
 #include "qlcfixturedef.h"
 #include "qlcchannel.h"
 #include "qlcfile.h"
+#include "qxwimporter.h"
 
 #include "createfixturegroup.h"
 #include "creategroupsdialog.h"
@@ -3583,12 +3584,23 @@ void FixtureManager::slotImport()
     QString fileName = createDialog(true);
     if (fileName.isEmpty())
         return;
-    importFixtureList(m_doc, fileName);
+    QString said;
+    importFixtureList(m_doc, fileName, &said);
     updateView();
+    if (!said.isEmpty())
+        QMessageBox::warning(this, tr("Import Fixtures List"), said);
 }
 
-int FixtureManager::importFixtureList(Doc *doc, const QString &fileName)
+int FixtureManager::importFixtureList(Doc *doc, const QString &fileName, QString *said)
 {
+    // Whole, or not at all: half a rig is no rig, and nothing would say so.
+    const QString damage = QLCFile::damage(fileName);
+    if (said != nullptr)
+        *said = damage.isEmpty() ? tr("“%1” is not a Fixtures List.").arg(QFileInfo(fileName).fileName())
+                                 : damage + QLatin1Char(' ') + tr("Nothing was imported.");
+    if (!damage.isEmpty())
+        return -1;
+
     /* N2 (outputpatch.h, review 16 F2): one marking scope for an imported fixture list --
        all Show only before a non-network output is held. */
     InputOutputMap::ShowOnlyMarks showOnlyMarks(doc != nullptr ? doc->inputOutputMap() : nullptr);
@@ -3620,6 +3632,9 @@ int FixtureManager::importFixtureList(Doc *doc, const QString &fileName)
     }
 
     int added = 0;
+    QHash<quint32, quint32> fixtureIds;     // in the list, and here
+    QList<FixtureGroup *> groups;
+    QStringList leftOut;
     while (reader->readNextStartElement())
     {
         if (reader->name() == KXMLFixture)
@@ -3629,23 +3644,30 @@ int FixtureManager::importFixtureList(Doc *doc, const QString &fileName)
 
             if (fxi->loadXML(*reader, doc, doc->fixtureDefCache()) == true)
             {
+                const quint32 theirs = fxi->id();
                 if (doc->addFixture(fxi /*, fxi->id()*/) == true)
                 {
                     /* Success */
                     qDebug() << Q_FUNC_INFO << "Fixture" << fxi->name() << "successfully created.";
+                    fixtureIds.insert(theirs, fxi->id());
                     ++added;
                 }
                 else
                 {
-                    /* Doc is full */
+                    /* Its address is taken, or past the last universe */
                     qWarning() << Q_FUNC_INFO << "Fixture" << fxi->name() << "cannot be created.";
+                    leftOut << tr("%1 (%2.%3): its DMX address is taken or can't be used")
+                                    .arg(fxi->name()).arg(fxi->universe() + 1).arg(fxi->address() + 1);
                     delete fxi;
                 }
             }
             else
             {
                 qWarning() << Q_FUNC_INFO << "Fixture" << fxi->name() << "cannot be loaded.";
+                leftOut << tr("%1: it can't be read").arg(fxi->name());
                 delete fxi;
+                if (reader->isStartElement())
+                    reader->skipCurrentElement();
             }
         }
         else if (reader->name() == KXMLQLCFixtureGroup)
@@ -3655,13 +3677,15 @@ int FixtureManager::importFixtureList(Doc *doc, const QString &fileName)
 
             if (grp->loadXML(*reader) == true)
             {
-                doc->addFixtureGroup(grp, grp->id());
-                ++added;
+                groups << grp;
             }
             else
             {
                 qWarning() << Q_FUNC_INFO << "FixtureGroup" << grp->name() << "cannot be loaded.";
+                leftOut << tr("A fixture group that can't be read");
                 delete grp;
+                if (reader->isStartElement())
+                    reader->skipCurrentElement();
             }
         }
         else if (reader->name() == KXMLQLCCreator)
@@ -3676,6 +3700,30 @@ int FixtureManager::importFixtureList(Doc *doc, const QString &fileName)
         }
     }
     QLCFile::releaseXMLReader(reader);
+
+    /* The groups, of the lights as they are numbered here: the list's own
+       numbers are other lights of this show. */
+    QList<quint32> theirs;
+    for (const FixtureGroup *grp : std::as_const(groups))
+        theirs << grp->id();
+    const QHash<quint32, quint32> groupIds = QxwImporter::groupIdsIn(doc, theirs);
+    for (FixtureGroup *grp : std::as_const(groups))
+    {
+        const quint32 id = groupIds.value(grp->id());
+        grp->renumber(fixtureIds, groupIds);
+        if (doc->addFixtureGroup(grp, id))
+            ++added;
+        else
+        {
+            leftOut << tr("%1: a second group with its number").arg(grp->name());
+            delete grp;
+        }
+    }
+    if (said != nullptr)
+        *said = leftOut.isEmpty() ? QString()
+                                  : tr("%n item(s) left out:", "", int(leftOut.size())) + QStringLiteral("\n\n")
+                                        + leftOut.mid(0, 20).join(QLatin1Char('\n'))
+                                        + (leftOut.size() > 20 ? QStringLiteral("\n…") : QString());
     return added;
 }
 

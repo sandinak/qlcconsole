@@ -5739,7 +5739,9 @@ Doc *App::loadScratchDoc(const QString &fileName, QString &error)
 
     if (loaded == false)
     {
-        error = tr("%1 could not be loaded").arg(fileName);
+        const QString damage = QLCFile::damage(fileName);
+        error = damage.isEmpty() ? tr("%1 could not be loaded").arg(fileName)
+                                 : damage + QLatin1Char(' ') + tr("Nothing was imported.");
         delete scratchDoc;
         return NULL;
     }
@@ -5995,19 +5997,18 @@ void App::importFixtureListFile(const QString &path)
 {
     if (!ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Import fixtures into the patch")))
         return;
-    const int added = FixtureManager::importFixtureList(m_doc, path);
-    if (added < 0)
+    QString said;
+    if (FixtureManager::importFixtureList(m_doc, path, &said) >= 0)
     {
-        QMessageBox::warning(this, tr("Import"),
-                             tr("%1 is not a Fixtures List").arg(QDir::toNativeSeparators(path)));
-        return;
+        if (FixtureManager::instance() != NULL)
+            FixtureManager::instance()->updateView();
+        if (InputOutputManager::instance() != NULL)
+            InputOutputManager::instance()->updateList();
+        if (Monitor::instance() != NULL)
+            Monitor::instance()->updateView();
     }
-    if (FixtureManager::instance() != NULL)
-        FixtureManager::instance()->updateView();
-    if (InputOutputManager::instance() != NULL)
-        InputOutputManager::instance()->updateList();
-    if (Monitor::instance() != NULL)
-        Monitor::instance()->updateView();
+    if (!said.isEmpty())
+        QMessageBox::warning(this, tr("Import"), said);
 }
 
 void App::showImportSummary(const QxwImportResult &result, const QStringList &before,

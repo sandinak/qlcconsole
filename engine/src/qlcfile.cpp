@@ -705,6 +705,22 @@ QString QLCFile::notAShow(const QString &path)
     return tr(kinds.value(r.name().toString(), "“%1” is not a show.")).arg(name);
 }
 
+QString QLCFile::damage(const QString &path)
+{
+    const auto tr = [](const char *text) { return QCoreApplication::translate("QLCFile", text); };
+    const QString name = QFileInfo(path).fileName();
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return tr("“%1” can't be read: %2.").arg(name, file.errorString());
+    if (file.size() == 0 && file.atEnd())
+        return tr("“%1” is empty: it has 0 bytes. The copy or save that made it never finished.").arg(name);
+    QXmlStreamReader r(&file);
+    while (!r.atEnd())
+        r.readNext();
+    return r.hasError() ? tr("“%1” is damaged or incomplete (line %2: %3).").arg(name).arg(r.lineNumber()).arg(r.errorString())
+                        : QString();
+}
+
 QString QLCFile::showDataRefusal(const QByteArray &xml)
 {
     QXmlStreamReader r(xml);

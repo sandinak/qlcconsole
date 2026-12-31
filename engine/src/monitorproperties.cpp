@@ -4504,12 +4504,14 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
                Depth (all older readers understand), the exact value -- a
                stage converted between metres and feet -- in Exact*. Read as
                a number, not an int: "32.8084" read with toInt() was 0. */
+            // One no stage has (a damaged number): the default, too.
             auto extent = [&tAttrs](const QString &exact, const QString &whole, double def) {
+                double v = def;
                 if (tAttrs.hasAttribute(exact))
-                    return QLocale::c().toDouble(tAttrs.value(exact).toString());
-                if (tAttrs.hasAttribute(whole))
-                    return QLocale::c().toDouble(tAttrs.value(whole).toString());
-                return def;
+                    v = QLocale::c().toDouble(tAttrs.value(exact).toString());
+                else if (tAttrs.hasAttribute(whole))
+                    v = QLocale::c().toDouble(tAttrs.value(whole).toString());
+                return v >= 0 && v <= 100000 ? v : def;
             };
             double w = extent(KXMLQLCMonitorGridExactWidth, KXMLQLCMonitorGridWidth, 5);
             double h = extent(KXMLQLCMonitorGridExactHeight, KXMLQLCMonitorGridHeight, 3);

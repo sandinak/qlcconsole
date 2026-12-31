@@ -44,6 +44,7 @@ private slots:
     void saveKeepsALink();
     /** On a full disk the definition that was there stays, and the save says so */
     void aFullDiskKeepsTheDefinition();
+    void anAvolitesFileIsReadWholeOrNotAtAll();
     void saveLoadXML();
     void everySaveIsTheNextVersion();
 };

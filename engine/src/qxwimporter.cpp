@@ -281,6 +281,30 @@ static quint32 mapGroup(MonitorProperties *src, MonitorProperties *dst,
     return mapped;
 }
 
+QHash<quint32, quint32> QxwImporter::groupIdsIn(Doc *doc, const QList<quint32> &theirs)
+{
+    QHash<quint32, quint32> ids;
+    QSet<quint32> given;
+    // Free: no group has it, and nothing still names one that was deleted.
+    for (quint32 id : theirs)
+        if (doc->isFixtureGroupIdFree(id))
+        {
+            ids.insert(id, id);
+            given.insert(id);
+        }
+    quint32 next = 0;
+    for (quint32 id : theirs)
+    {
+        if (ids.contains(id))
+            continue;
+        while (given.contains(next) || !doc->isFixtureGroupIdFree(next))
+            ++next;
+        ids.insert(id, next);
+        given.insert(next);
+    }
+    return ids;
+}
+
 QxwImportResult QxwImporter::import(Doc *sourceDoc, Doc *targetDoc,
                                      const QList<quint32> &fixtureIds,
                                      const QList<quint32> &fixtureGroupIds,
@@ -449,6 +473,7 @@ QxwImportResult QxwImporter::import(Doc *sourceDoc, Doc *targetDoc,
 
     /*** 3. Clone fixture groups, remapping each head's fixture ID to match
      *      what fixtures actually got imported as. ***/
+    const QHash<quint32, quint32> groupIds = groupIdsIn(targetDoc, allGroups.values());
     foreach (quint32 oldId, allGroups)
     {
         FixtureGroup *src = sourceDoc->fixtureGroup(oldId);
@@ -462,22 +487,14 @@ QxwImportResult QxwImporter::import(Doc *sourceDoc, Doc *targetDoc,
             continue;
         }
 
-        QMap<QLCPoint, GroupHead> oldHeads = copy->headsMap();
-        for (auto it = oldHeads.constBegin(); it != oldHeads.constEnd(); ++it)
-        {
-            GroupHead remapped(fixtureMap.value(it.value().fxi, it.value().fxi), it.value().head);
-            copy->assignHead(it.key(), remapped);
-        }
-
-        // Taken by a group, or still named by what a deleted one left behind.
-        bool collides = !targetDoc->isFixtureGroupIdFree(oldId);
-        if (targetDoc->addFixtureGroup(copy, collides ? FixtureGroup::invalidId() : oldId) == false)
+        copy->renumber(fixtureMap, groupIds);
+        if (targetDoc->addFixtureGroup(copy, groupIds.value(oldId)) == false)
         {
             result.warnings << QObject::tr("Skipped fixture group \"%1\": could not be placed.").arg(src->name());
             delete copy;
             continue;
         }
-        if (collides == true)
+        if (copy->id() != oldId)
             result.idsRemapped++;
         groupMap.insert(oldId, copy->id());
         result.fixtureGroupsImported++;

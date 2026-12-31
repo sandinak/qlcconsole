@@ -17,6 +17,9 @@
 #include "monitorproperties.h"
 #include "powerdistribution.h"
 #include "fixture.h"
+#include "fixturegroup.h"
+#include "grouphead.h"
+#include "qlcpoint.h"
 #include "collection.h"
 #include "chaser.h"
 #include "chaserstep.h"
@@ -466,6 +469,76 @@ void QxwImporter_Test::chaserStepsAndEfxHeadsFollowRemaps()
     QVERIFY(m_target->fixture(movedFx) != NULL);
     QCOMPARE(m_target->fixture(movedFx)->name(), QString("Mover"));
     QCOMPARE(m_target->fixture(0)->name(), QString("House"));
+}
+
+void QxwImporter_Test::groupsKeepTheirLightsThroughChainedRemaps()
+{
+    const auto light = [](Doc *doc, const QString &name, quint32 id, quint32 universe) {
+        Fixture *f = new Fixture(doc);
+        f->setName(name);
+        f->setUniverse(universe);
+        f->setAddress(id);
+        f->setChannels(1);
+        QVERIFY(doc->addFixture(f, id));
+    };
+    // Here: ten lights and two groups. Theirs: twenty, in one group, which another follows.
+    for (int i = 0; i < 10; ++i)
+        light(m_target, QStringLiteral("Mine %1").arg(i), i, 0);
+    for (quint32 id : { 0u, 1u })
+    {
+        FixtureGroup *mine = new FixtureGroup(m_target);
+        mine->setName(QStringLiteral("My group %1").arg(id));
+        QVERIFY(m_target->addFixtureGroup(mine, id));
+        QVERIFY(mine->assignFixture(id));
+    }
+    FixtureGroup *row = new FixtureGroup(m_source), *all = new FixtureGroup(m_source), *old = new FixtureGroup(m_source);
+    for (int i = 0; i < 20; ++i)
+        light(m_source, QStringLiteral("Theirs %1").arg(i), i, 1);
+    row->setName("Row");
+    row->setSize(QSize(20, 1));
+    QVERIFY(m_source->addFixtureGroup(row, 0));
+    for (int i = 0; i < 20; ++i)
+        QVERIFY(row->assignHead(QLCPoint(i, 0), GroupHead(i, 0)));
+    all->setName("All");
+    QVERIFY(m_source->addFixtureGroup(all, 1));
+    all->setFollows({ 0 });
+    QCOMPARE(all->headList().size(), 20);
+    // One whose followed group stays behind keeps the lights, and follows nothing here.
+    old->setName("Alone");
+    QVERIFY(m_source->addFixtureGroup(old, 2));
+    old->setFollows({ 1 });
+
+    QList<quint32> lights;
+    for (int i = 0; i < 20; ++i)
+        lights << i;
+    QxwImporter::import(m_source, m_target, lights, { 0, 1 }, {});
+    const auto named = [this](const QString &name) -> FixtureGroup * {
+        for (FixtureGroup *g : m_target->fixtureGroups())
+            if (g->name() == name)
+                return g;
+        return nullptr;
+    };
+    row = named("Row");
+    all = named("All");
+    QVERIFY(row != nullptr && all != nullptr);
+    for (int i = 0; i < 20; ++i)
+    {
+        const Fixture *f = m_target->fixture(row->head(QLCPoint(i, 0)).fxi);
+        QVERIFY(f != nullptr);
+        QCOMPARE(f->name(), QStringLiteral("Theirs %1").arg(i));
+    }
+    QCOMPARE(all->follows(), QList<quint32> { row->id() });
+    QList<quint32> followed = all->fixtureList(), own = row->fixtureList();
+    std::sort(followed.begin(), followed.end());
+    std::sort(own.begin(), own.end());
+    QCOMPARE(followed, own);
+
+    QxwImporter::import(m_source, m_target, {}, { 2 }, {});
+    old = named("Alone");
+    QVERIFY(old != nullptr);
+    QVERIFY(old->follows().isEmpty());
+    QCOMPARE(old->headList().size(), 20);
+    QCOMPARE(named("My group 1")->fixtureList(), QList<quint32> { 1 });
 }
 
 QTEST_APPLESS_MAIN(QxwImporter_Test)

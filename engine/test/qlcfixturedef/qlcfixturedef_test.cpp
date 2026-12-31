@@ -23,6 +23,7 @@
 
 #include "qlcfixturedef_test.h"
 #include "../common/smalldisk.h"
+#include "avolitesd4parser.h"
 #include "qlcfixturedefcache.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
@@ -382,6 +383,50 @@ void QLCFixtureDef_Test::saveKeepsALink()
     QVERIFY(first.open(QIODevice::ReadOnly));
     QCOMPARE(first.readAll(), before);
 #endif
+}
+
+/* A Fixture Editor import from Avolites (.d4). Cut off, it was taken for a
+   whole one with what it had so far; a mode without a name, or a channel at
+   three offsets, ended the reading there and the rest was left out. */
+void QLCFixtureDef_Test::anAvolitesFileIsReadWholeOrNotAtAll()
+{
+    const QByteArray whole =
+        "<?xml version=\"1.0\"?><Fixture Name=\"Spot\" Company=\"Made up\"><Control>"
+        "<Attribute ID=\"Dimmer\" Name=\"Dimmer\" Group=\"I\"><Function Name=\"Dimmer\" Dmx=\"0~65535\"/></Attribute>"
+        "<Attribute ID=\"Red\" Name=\"Red\" Group=\"C\"><Function Name=\"Red\" Dmx=\"0~255\"/></Attribute>"
+        "</Control>"
+        "<Mode><Include><Attribute ID=\"Red\" ChannelOffset=\"0\"/></Include></Mode>"
+        "<Mode Name=\"Odd\"><Include><Attribute ID=\"Dimmer\" ChannelOffset=\"0,1,2\"/>"
+        "<Attribute ID=\"Red\" ChannelOffset=\"3\"/></Include></Mode>"
+        "<Mode Name=\"Full\"><Include><Attribute ID=\"Dimmer\" ChannelOffset=\"0,1\"/>"
+        "<Attribute ID=\"Red\" ChannelOffset=\"2\"/></Include></Mode></Fixture>";
+    QTemporaryDir dir;
+    const QString path = dir.filePath("spot.d4");
+    const auto read = [&path](const QByteArray &bytes, QLCFixtureDef &def, QString *why) {
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size())
+            return false;
+        f.close();
+        AvolitesD4Parser parser;
+        const bool ok = parser.loadXML(path, &def);
+        *why = parser.lastError();
+        return ok;
+    };
+    QString why;
+    QLCFixtureDef def;
+    QVERIFY2(read(whole, def, &why), qPrintable(why));
+    QCOMPARE(def.channels().count(), 3);
+    QCOMPARE(def.modes().count(), 2);
+    QVERIFY(def.mode("Odd") != nullptr && def.mode("Full") != nullptr);
+    QCOMPARE(def.mode("Odd")->channels().count(), 1);
+    QCOMPARE(def.mode("Full")->channels().count(), 3);
+
+    for (int cut : { int(whole.indexOf("</Control>")), int(whole.indexOf("<Mode Name=\"Full\"")), int(whole.size()) - 5 })
+    {
+        QLCFixtureDef half;
+        QVERIFY2(!read(whole.left(cut), half, &why), qPrintable(QString::number(cut)));
+        QVERIFY2(why.contains("damaged or incomplete"), qPrintable(why));
+    }
 }
 
 void QLCFixtureDef_Test::aFullDiskKeepsTheDefinition()

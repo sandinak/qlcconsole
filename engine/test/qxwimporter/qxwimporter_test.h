@@ -56,6 +56,9 @@ private slots:
         collection keeps every member (remaps that chain, 1 to 2 and 2 to
         3, used to drop one), a chaser's steps, an EFX's heads */
     void collectionMembersFollowChainedRemaps();
+    /** A group keeps its own lights when their new numbers are others' old
+     *  ones, and goes on following the group it followed */
+    void groupsKeepTheirLightsThroughChainedRemaps();
     void chaserStepsAndEfxHeadsFollowRemaps();
 
 private:

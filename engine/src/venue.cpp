@@ -53,6 +53,13 @@ bool Venue::importFromFile(Doc *doc, const QString &path)
     if (doc == NULL)
         return false;
 
+    // It takes the place of what the show has: whole, or not at all.
+    const QString damage = QLCFile::damage(path);
+    if (!damage.isEmpty())
+    {
+        qWarning() << Q_FUNC_INFO << "cannot read venue file" << path << damage;
+        return false;
+    }
     QFile file(path);
     if (file.open(QIODevice::ReadOnly | QIODevice::Text) == false)
     {
