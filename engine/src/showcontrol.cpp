@@ -1627,7 +1627,8 @@ void parseOscPacket(const QByteArray &d, QList<ShowControl::Request> *out, int d
         while (pos + 4 <= d.size())
         {
             qint32 size;
-            if (!oscInt32(d, pos, &size) || size <= 0 || pos + size > d.size())
+            // (Not pos + size: a size near the largest there is would wrap.)
+            if (!oscInt32(d, pos, &size) || size <= 0 || size > d.size() - pos)
                 return;
             parseOscPacket(d.mid(pos, size), out, depth + 1);
             pos += size;
@@ -1703,6 +1704,16 @@ QByteArray ShowControl::oscMessage(const QString &path)
 
 QByteArray ShowControl::mscGo(int deviceId, const QString &cue)
 {
+    /* A cue number is digits and points: anything else would end the message
+       early, or be one of its own. With none left, nothing is sent: a GO
+       without a number is "the next cue". */
+    QByteArray number;
+    for (const QChar c : cue)
+        if ((c >= QLatin1Char('0') && c <= QLatin1Char('9')) || c == QLatin1Char('.'))
+            number.append(c.toLatin1());
+    if (number.isEmpty())
+        return QByteArray();
+
     QByteArray b;
     b.append(char(0xF0));
     b.append(char(0x7F));
@@ -1710,7 +1721,7 @@ QByteArray ShowControl::mscGo(int deviceId, const QString &cue)
     b.append(char(0x02));       // MSC
     b.append(char(0x01));       // lighting
     b.append(char(0x01));       // GO
-    b.append(cue.toLatin1());
+    b.append(number);
     b.append(char(0xF7));
     return b;
 }
@@ -1742,7 +1753,8 @@ QList<ShowControl::OutMessage> ShowControl::outMessagesFor(const Chaser *chaser,
         m.kind = OutMessage::Msc;
         m.line = m_out.mscOutput;
         m.data = mscGo(m_out.mscDevice, cue);
-        list << m;
+        if (!m.data.isEmpty())
+            list << m;
     }
     return list;
 }

@@ -192,8 +192,11 @@ void ShowControlListener::slotReadyRead()
 
 QString ShowControlListener::stamp(const QString &what, bool done)
 {
+    // An address or a cue can be a whole datagram long: enough to know it by.
+    const int most = 120;
+    const QString shown = what.size() > most ? what.left(most) + QChar(0x2026) : what;
     return QStringLiteral("%1  %2%3").arg(QTime::currentTime().toString(QStringLiteral("HH:mm:ss")),
-                                         done ? QString() : tr("(not done) "), what);
+                                         done ? QString() : tr("(not done) "), shown);
 }
 
 void ShowControlListener::slotCommandHandled(const QString &what, bool done)

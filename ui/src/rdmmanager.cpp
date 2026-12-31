@@ -18,6 +18,7 @@
 */
 
 #include <QDebug>
+#include <QMutexLocker>
 #include <QMessageBox>
 
 #include "rdmmanager.h"
@@ -349,6 +350,7 @@ void RDMWorker::runDiscovery(quint32 uni, quint32 line)
     info.startUID = 0;
     info.endUID = (qulonglong(BROADCAST_ESTA_ID) << 32) + qulonglong(BROADCAST_DEVICE_ID);
     m_discoveryList.append(info);
+    m_splits = 0;
 
     m_requestState = StateDiscoveryStart;
     start();
@@ -395,13 +397,13 @@ void RDMWorker::getUidInfo(quint32 uni, quint32 line, QString UID, UIDInfo &info
     m_fixtureInfo += "<TABLE COLS='4' WIDTH='100%'>";
 
     // Fixture title
-    m_fixtureInfo += title.arg(info.name).arg(UID);
+    m_fixtureInfo += title.arg(info.name.toHtmlEscaped()).arg(UID.toHtmlEscaped());
 
     // Manufacturer
-    m_fixtureInfo += genInfo.arg(tr("Manufacturer")).arg(info.manufacturer);
-    m_fixtureInfo += genInfo.arg(tr("Model")).arg(info.name);
+    m_fixtureInfo += genInfo.arg(tr("Manufacturer")).arg(info.manufacturer.toHtmlEscaped());
+    m_fixtureInfo += genInfo.arg(tr("Model")).arg(info.name.toHtmlEscaped());
     //info += genInfo.arg(tr("Mode")).arg(m_fixtureMode->name());
-    m_fixtureInfo += genInfo.arg(tr("Type")).arg(info.params.value("TYPE").toString());
+    m_fixtureInfo += genInfo.arg(tr("Type")).arg(info.params.value("TYPE").toString().toHtmlEscaped());
 
     // Universe
     m_fixtureInfo += genInfo.arg(tr("Universe")).arg(info.universe + 1);
@@ -509,13 +511,16 @@ void RDMWorker::run()
                         QString::number(m_discoveryList.at(i).startUID, 16) <<
                         QString::number(m_discoveryList.at(i).endUID, 16);
 #endif
+                // (slotRDMDataReady() changes the list, on another thread.)
+                QMutexLocker locker(&m_discoveryMutex);
                 if (m_discoveryList.isEmpty())
                 {
                     m_requestState = StateDiscoveryEnd;
                     break;
                 }
 
-                DiscoveryInfo info = m_discoveryList.first();
+                const DiscoveryInfo info = m_discoveryList.first();
+                locker.unlock();
                 qDebug() << "Discovery - CONTINUE between" << QString::number(info.startUID, 16)
                          << "and" << QString::number(info.endUID, 16);
                 m_plugin->sendRDMCommand(m_universe, m_line, DISCOVERY_COMMAND,
@@ -630,7 +635,7 @@ void RDMWorker::slotRDMDataReady(quint32 universe, quint32 line, QVariantMap dat
     {
         QString pidInfo;
         for (QVariantMap::const_iterator it = data.begin(); it != data.end(); ++it)
-            pidInfo += QString("<b>%1</b>: %2<br>").arg(it.key()).arg(it.value().toString());
+            pidInfo += QString("<b>%1</b>: %2<br>").arg(it.key().toHtmlEscaped(), it.value().toString().toHtmlEscaped());
 
         emit pidInfoReady(pidInfo);
         m_requestState = StateNone;
@@ -640,8 +645,11 @@ void RDMWorker::slotRDMDataReady(quint32 universe, quint32 line, QVariantMap dat
     // check the signal reason
     if (data.contains("DISCOVERY_COUNT"))
     {
-        if (m_discoveryList.count())
-            m_discoveryList.removeFirst();
+        {
+            QMutexLocker locker(&m_discoveryMutex);
+            if (m_discoveryList.count())
+                m_discoveryList.removeFirst();
+        }
 
         int count = data.value("DISCOVERY_COUNT").toInt();
         for (int i = 0; i < count; i++)
@@ -667,12 +675,24 @@ void RDMWorker::slotRDMDataReady(quint32 universe, quint32 line, QVariantMap dat
     }
     else if (data.contains("DISCOVERY_ERRORS"))
     {
+        QMutexLocker locker(&m_discoveryMutex);
         if (m_discoveryList.isEmpty())
             return;
 
         // Discovery errors mean collisions and/or bad checksum.
         // Split the current range into two branches
-        DiscoveryInfo currentRange = m_discoveryList.first();
+        const DiscoveryInfo currentRange = m_discoveryList.first();
+        /* One UID alone can't collide, and a line where everything does has
+           something on it that is no RDM device: no use asking further. */
+        if (currentRange.startUID >= currentRange.endUID || ++m_splits > kMostSplits)
+        {
+            if (m_splits > kMostSplits)
+                m_discoveryList.clear();
+            else
+                m_discoveryList.removeFirst();
+            m_requestState = m_discoveryList.isEmpty() ? StateDiscoveryEnd : StateDiscoveryContinue;
+            return;
+        }
         DiscoveryInfo lowerRange, upperRange;
 
         qulonglong midPosition = ((currentRange.startUID & (0x0000800000000000-1)) +
@@ -696,6 +716,9 @@ void RDMWorker::slotRDMDataReady(quint32 universe, quint32 line, QVariantMap dat
     {
         // No reply means a dead branch. Remove it and continue on other branches.
         qDebug() << "Discovery: no reply";
+        QMutexLocker locker(&m_discoveryMutex);
+        if (m_discoveryList.isEmpty())
+            return;         // another line's search
         m_discoveryList.removeFirst();
         if (m_discoveryList.isEmpty())
             m_requestState = StateDiscoveryEnd;
@@ -727,6 +750,7 @@ void RDMWorker::slotRDMDataReady(quint32 universe, quint32 line, QVariantMap dat
                 info.dmxAddress = it.value().toUInt();
                 m_uidMap[UID] = info;
                 emit uidFound(UID, info);
+                QMutexLocker locker(&m_discoveryMutex);
                 if (m_discoveryList.isEmpty())
                 {
                     m_requestState = StateDiscoveryEnd;
@@ -747,7 +771,7 @@ void RDMWorker::slotRDMDataReady(quint32 universe, quint32 line, QVariantMap dat
                 quint16 cIndex = info.params.value("PERS_CURRENT").toUInt();
                 quint16 pIndex = data.value("PERS_INDEX").toUInt();
                 quint16 channels = data.value("PERS_CHANNELS").toUInt();
-                QString label = it.value().toString();
+                const QString label = it.value().toString().toHtmlEscaped();     // the device's own words
 
                 m_fixtureInfo += QString("<TR><TD CLASS='emphasis'>%1 %2 %3</TD><TD>%4</TD>")
                                 .arg(tr("Personality")).arg(pIndex)
@@ -780,7 +804,7 @@ void RDMWorker::slotRDMDataReady(quint32 universe, quint32 line, QVariantMap dat
             else if (key == "SLOT_DESC")
             {
                 quint16 slotId = data.value("SLOT_ID").toUInt();
-                QString label = it.value().toString();
+                const QString label = it.value().toString().toHtmlEscaped();     // the device's own words
 
                 qDebug() << "SLOT label" << label;
 
@@ -826,7 +850,7 @@ void RDMWorker::slotRDMDataReady(quint32 universe, quint32 line, QVariantMap dat
                     quint16 pid = data.value("PID_INFO").toUInt();
                     QString sPid = QString("%1").arg(pid, 4, 16, QChar('0'));
                     m_fixtureInfo += QString("<TR><TD CLASS='emphasis' COLSPAN='4'>PID: 0x%1 (%2)</TD></TR>")
-                            .arg(sPid.toUpper()).arg(it.value().toString());
+                            .arg(sPid.toUpper()).arg(it.value().toString().toHtmlEscaped());
                 }
                 else if (m_requestState == StateReadSinglePid)
                 {

@@ -160,6 +160,12 @@ public:
      *  and its universe's output aimed there, as one undo step. */
     bool follow(QWidget *parent, quint32 fixtureId);
 
+    /** What one packet, and the whole network, may have it do: far more than
+     *  a rig's WLEDs, and no more than this computer can carry. */
+    static constexpr int kMostAnswers = 32;
+    static constexpr int kMostAsking = 64;
+    static constexpr int kMostDevices = 512;
+
 signals:
     /** What has been found, or what of it is in the show, changed. */
     void changed();
@@ -181,6 +187,7 @@ private:
     QList<QUdpSocket *> m_sockets;
     QHash<QString, Device> m_devices;           ///< key -> device (with its info)
     QHash<QString, qint64> m_asked;             ///< ip -> when its info was asked
+    int m_asking = 0;                           ///< asked and not answered yet
     QStringList m_lastPublished;
     qint64 m_lastBrowse = 0;
 };

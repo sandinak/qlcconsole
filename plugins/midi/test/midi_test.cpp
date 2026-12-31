@@ -215,6 +215,60 @@ void Midi_Test::sysExIsPutBackTogether()
     QVERIFY(!a.inProgress());
 }
 
+/* A board unplugged in the middle of a SysEx message leaves it open: its next
+   key press must be a key press, not more of that message. */
+void Midi_Test::aMessageAfterAnUnfinishedSysExIsHeard()
+{
+    FakeMidi::list({ QStringLiteral("Board") });
+    MidiPlugin plugin;
+    plugin.init();
+    MidiInputDevice *dev = FakeMidi::input(QStringLiteral("Board"));
+    QVERIFY(dev != nullptr);
+    QSignalSpy whole(dev, &MidiInputDevice::sysExReceived);
+    auto packet = [dev](const QByteArray &b) {
+        const uchar *d = reinterpret_cast<const uchar *>(b.constData());
+        const bool sysEx = dev->isSysExPacket(d, int(b.size()));
+        if (sysEx)
+            dev->feedSysEx(d, int(b.size()));
+        return sysEx;
+    };
+    const QByteArray note = QByteArray::fromHex("903c7f"), start = QByteArray::fromHex("f07f0102"),
+                     rest = QByteArray::fromHex("010131f7");
+    QVERIFY(!packet(note));
+    QVERIFY(packet(start));
+    QVERIFY(packet(rest));
+    QCOMPARE(whole.count(), 1);
+
+    // The clock may tick in between.
+    QVERIFY(packet(start));
+    QVERIFY(!packet(QByteArray::fromHex("f8")));
+    QVERIFY(packet(rest));
+    QCOMPARE(whole.count(), 2);
+
+    // Cut off: the note is a note, and so is all that follows.
+    QVERIFY(packet(start));
+    QVERIFY(!packet(note));
+    QVERIFY(!dev->inSysEx());
+    QVERIFY(!packet(note));
+    QVERIFY(!packet(rest));
+    QCOMPARE(whole.count(), 2);
+}
+
+void Midi_Test::aChannelOutOfRangeIsHeldToOne()
+{
+    FakeMidi::list({ QStringLiteral("Board") });
+    MidiPlugin plugin;
+    plugin.init();
+    MidiInputDevice *dev = FakeMidi::input(QStringLiteral("Board"));
+    QVERIFY(dev != nullptr);
+    dev->setMidiChannel(5);
+    QCOMPARE(dev->midiChannel(), 5);
+    dev->setMidiChannel(-7);
+    QCOMPARE(dev->midiChannel(), 0);
+    dev->setMidiChannel(1000000);
+    QCOMPARE(dev->midiChannel(), MAX_MIDI_CHANNELS);
+}
+
 void Midi_Test::onlyBoardsThatAreHereAreLines()
 {
     using MidiEndpointFilter::Endpoint;

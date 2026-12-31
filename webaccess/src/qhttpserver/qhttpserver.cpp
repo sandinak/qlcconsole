@@ -332,6 +332,32 @@ void QHttpServer::adopt(QHttpSocketConnection *conn)
     connect(conn, &QHttpSocketConnection::requestReady, this, &QHttpServer::newRequest);
 }
 
+bool QHttpServer::makeRoomFor(const QHostAddress &peer)
+{
+    int all = 0;
+    int same = 0;
+    QHttpSocketConnection *oldest = nullptr;
+    for (const QPointer<QHttpSocketConnection> &p : std::as_const(m_connections))
+    {
+        QHttpSocketConnection *c = p.data();
+        if (c == nullptr || c->isDropped())
+            continue;
+        ++all;
+        if (c->peerAddress().isEqual(peer))
+            ++same;
+        if (!c->isWebSocket() && (oldest == nullptr || c->id() < oldest->id()))
+            oldest = c;
+    }
+    if (same >= kMaxConnectionsOnePeer && !peer.isLoopback())
+        return false;
+    if (all < kMaxConnections)
+        return true;
+    if (oldest == nullptr)
+        return false;
+    oldest->drop();
+    return true;
+}
+
 QHttpSocketConnection *QHttpServer::find(quint64 connection) const
 {
     return m_connections.value(connection).data();
@@ -426,6 +452,13 @@ void CustomTcpServer::incomingConnection(qintptr handle)
             said.insert(peer);
             qInfo().noquote() << "Web access: a page from" << peer << "refused (not the show network)";
         }
+        socket->abort();
+        socket->deleteLater();
+        return;
+    }
+
+    if (!m_owner->makeRoomFor(socket->peerAddress()))
+    {
         socket->abort();
         socket->deleteLater();
         return;

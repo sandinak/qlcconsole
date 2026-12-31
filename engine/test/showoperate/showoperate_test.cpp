@@ -19,6 +19,7 @@
 
 
 #include <QtTest>
+#include <QElapsedTimer>
 #include <QBuffer>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
@@ -65,6 +66,12 @@ void ShowOperate_Test::aBadHashOpensNothing()
     QVERIFY(!ShowPin::verify("1234", "pbkdf2-sha256$0$c2FsdA==$AAAA"));
     QVERIFY(!ShowPin::verify("1234", "pbkdf2-sha256$x$c2FsdA==$AAAA"));
     QVERIFY(!ShowPin::verify("1234", "pbkdf2-sha256$1000$$AAAA"));
+    // One that asks for hours of work is refused at once
+    QElapsedTimer t;
+    t.start();
+    QVERIFY(!ShowPin::verify("1234", "pbkdf2-sha256$10000000$c2FsdA==$AAAA"));
+    QVERIFY(!ShowPin::verify("1234", "pbkdf2-sha256$2147483647$c2FsdA==$AAAA"));
+    QVERIFY2(t.elapsed() < 500, qPrintable(QString::number(t.elapsed())));
     // A hash cut short
     const QString h = ShowPin::hash("1234");
     QVERIFY(!ShowPin::verify("1234", h.left(h.size() - 4)));

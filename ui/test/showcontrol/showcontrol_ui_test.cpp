@@ -456,6 +456,12 @@ void ShowControlUi_Test::aCommandReceivedShowsAsLast()
     QVERIFY(oscLast->text().contains(QRegularExpression("^\\d\\d:\\d\\d:\\d\\d")));
     QCOMPARE(mscLast->text(), QString("Nothing received yet."));
 
+    // Shown as it was sent, not laid out as HTML, and never a whole datagram.
+    QVERIFY2(sendUntil(osc("/x<b>bold</b>" + QByteArray(2000, 'y')), "/x<b>bold</b>yyy"), qPrintable(oscLast->text()));
+    QCOMPARE(oscLast->textFormat(), Qt::PlainText);
+    QCOMPARE(mscLast->textFormat(), Qt::PlainText);
+    QVERIFY2(oscLast->text().size() < 200, qPrintable(oscLast->text()));
+
     // An address that isn't a cue command says what it was.
     QVERIFY2(sendUntil(osc("/qlab/hello"), "/qlab/hello"), qPrintable(oscLast->text()));
     QVERIFY(oscLast->text().contains("not a cue command"));

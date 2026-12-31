@@ -45,6 +45,8 @@ const char *kPinScheme = "pbkdf2-sha256";
    from the file a little, they can't make a short PIN strong. Kept low
    enough that checking one is instant. */
 const int kPinIterations = 20000;
+/* The most a show file may ask for: each try is worked out while the console waits */
+const int kMaxPinIterations = 1000000;
 
 /* PBKDF2-HMAC-SHA256, one 32-byte block (RFC 8018). */
 QByteArray pbkdf2(const QByteArray &password, const QByteArray &salt, int iterations)
@@ -91,7 +93,7 @@ bool ShowPin::verify(const QString &pin, const QString &stored)
         return false;
     bool ok = false;
     const int iterations = parts.at(1).toInt(&ok);
-    if (!ok || iterations < 1 || iterations > 10000000)
+    if (!ok || iterations < 1 || iterations > kMaxPinIterations)
         return false;
     const QByteArray salt = QByteArray::fromBase64(parts.at(2).toLatin1());
     const QByteArray want = QByteArray::fromBase64(parts.at(3).toLatin1());

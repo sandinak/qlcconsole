@@ -193,6 +193,15 @@ public:
     /// How many connections are open (tests)
     int connectionCount() const;
 
+    /// The most open at once: far more than a show's phones and boards need
+    static constexpr int kMaxConnections = 128;
+    /// ...and from one address other than this computer's own
+    static constexpr int kMaxConnectionsOnePeer = 64;
+    /// How long a page that sends (or takes) next to nothing is waited for
+    static constexpr int kStallMs = 20000;
+    /// The same, for the connections from now on (tests)
+    void setStallMs(int ms) { m_stallMs = ms; }
+
 Q_SIGNALS:
     /// A request, complete (its body too): answer it with a QHttpResponse on
     /// the answering thread, which owns @p request now.
@@ -204,6 +213,9 @@ private:
     friend class CustomTcpServer;
     friend class QHttpSocketConnection;
     void adopt(QHttpSocketConnection *conn);
+    /** Room for one more connection from @a peer. Full, the oldest that is
+     *  no open page (no WebSocket) is hung up on to make it. */
+    bool makeRoomFor(const QHostAddress &peer);
     QHttpSocketConnection *find(quint64 connection) const;
     void webSocketText(QHttpSocketConnection *conn, const QString &text);
     void webSocketClosed(QHttpSocketConnection *conn);
@@ -220,6 +232,8 @@ private:
     QThread *m_answerThread = nullptr;
     FastHandler m_fast;
     std::function<void(quint64)> m_gone;
+    int m_stallMs = kStallMs;
+    quint64 m_bodiesArriving = 0;   ///< bytes of the requests still being read
 };
 
 /// The thread web access listens and talks on (qlcconsole): the highest

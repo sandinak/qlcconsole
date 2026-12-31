@@ -1482,6 +1482,40 @@ void ArtNet_Test::sameSubnetNodeIsNotFlagged()
     plugin.m_IOmapping.clear();
 }
 
+void ArtNet_Test::aSenderOnAnotherNetworkIsNotOurs()
+{
+    ArtNetPlugin plugin;
+    QSharedPointer<QUdpSocket> sock(new QUdpSocket());
+    QList<QNetworkDatagram> sink;
+    QNetworkInterface other;
+    if (showNetLine(plugin, sock, &sink, &other) == false)
+        QSKIP("needs a broadcast-capable IPv4 interface");
+    // The show's line on some other interface; this one is the venue's Wi-Fi.
+    plugin.m_IOmapping[0].iface = QNetworkInterface();
+    ArtNetIO wifi;
+    wifi.iface = other;
+    wifi.address.setIp(QHostAddress("10.9.9.2"));
+    wifi.address.setPrefixLength(24);
+    wifi.controller = nullptr;
+    plugin.m_IOmapping.append(wifi);
+
+    const QHostAddress node("172.18.2.10");
+    plugin.handlePacket(pollReplyFrom("172.18.2.10"), node, uint(other.index()));
+    QCOMPARE(plugin.discoveredDevices().count(), 0);
+    // Where it came in isn't known, or on this computer itself: by its address.
+    plugin.handlePacket(pollReplyFrom("172.18.2.10"), node, 0);
+    QCOMPARE(plugin.discoveredDevices().count(), 1);
+    for (const QNetworkInterface &i : QNetworkInterface::allInterfaces())
+        if (i.flags().testFlag(QNetworkInterface::IsLoopBack))
+            plugin.handlePacket(pollReplyFrom("172.18.2.11"), QHostAddress("172.18.2.11"), uint(i.index()));
+    QCOMPARE(plugin.discoveredDevices().count(), 2);
+    // Both on one network: either way in will do.
+    plugin.m_IOmapping[1].address = plugin.m_IOmapping[0].address;
+    plugin.handlePacket(pollReplyFrom("172.18.2.12"), QHostAddress("172.18.2.12"), uint(other.index()));
+    QCOMPARE(plugin.discoveredDevices().count(), 3);
+    plugin.m_IOmapping.clear();
+}
+
 void ArtNet_Test::ipProgIsNeverSentToAnUnreachableNode()
 {
     ArtNetPlugin plugin;
@@ -3051,6 +3085,51 @@ void ArtNet_Test::pollReplyLayout()
         QVERIFY(info.macAddress.startsWith(mac.isEmpty() ? "00:00:00" : mac));
         QVERIFY(info.macAddress.endsWith("00:00:00"));
     }
+}
+
+void ArtNet_Test::nodesKeptHaveALimit()
+{
+    QObject owner;
+    QList<QNetworkDatagram> sink;
+    ArtNetController *ctrl = sinkController(&owner, &sink);
+    // The one node a universe goes to, heard once, long before the rest.
+    ctrl->addUniverse(0, ArtNetController::Output);
+    ctrl->setOutputIPAddress(0, "172.18.2.10");
+    const QHostAddress ours("172.18.2.10");
+    QVERIFY(ctrl->handlePacket(pollReplyFrom("172.18.2.10"), ours));
+    for (quint32 i = 0; i < 3000; ++i)
+    {
+        const QHostAddress from(0x0A000001u + i);
+        QVERIFY(ctrl->handlePacket(pollReplyFrom(from.toString()), from));
+    }
+    QVERIFY2(ctrl->getNodesList().size() <= 512, qPrintable(QString::number(ctrl->getNodesList().size())));
+    QCOMPARE(ctrl->m_nodeWatch.nodeCount(), int(ctrl->getNodesList().size()));
+    QVERIFY(ctrl->m_portsHeard.size() <= 512 && ctrl->m_rdmFlags.size() <= 512);
+    QVERIFY(ctrl->getNodesList().contains(ours));
+    QVERIFY(ctrl->getNodesList().contains(QHostAddress(0x0A000001u + 2999)));      // the newest
+}
+
+void ArtNet_Test::anAskerIsAnsweredOnceASecond()
+{
+    QObject owner;
+    QList<QNetworkDatagram> sink;
+    ArtNetController *ctrl = sinkController(&owner, &sink);
+    ctrl->addUniverse(0, ArtNetController::Input);
+    ctrl->addUniverse(1, ArtNetController::Input);
+    sink.clear();
+    const QByteArray poll = QByteArray::fromHex(kArtPollBytes);
+    for (int i = 0; i < 50; ++i)
+        QVERIFY(ctrl->handlePacket(poll, QHostAddress("172.18.2.50")));
+    QCOMPARE(sink.count(), 2);
+    QVERIFY(ctrl->handlePacket(poll, QHostAddress("172.18.2.51")));      // another's own
+    QCOMPARE(sink.count(), 4);
+    for (quint32 i = 0; i < 500; ++i)
+        ctrl->handlePacket(poll, QHostAddress(0x0A000001u + i));
+    QVERIFY2(sink.count() <= 2 * 64, qPrintable(QString::number(sink.count())));
+    ctrl->m_pollsAnswered[QHostAddress("172.18.2.50")] -= 1000;          // a second later
+    sink.clear();
+    QVERIFY(ctrl->handlePacket(poll, QHostAddress("172.18.2.50")));
+    QVERIFY(sink.count() <= 2);
 }
 
 void ArtNet_Test::pollIsAnsweredOncePerUniverse()

@@ -21,6 +21,7 @@
 #include <QXmlStreamWriter>
 #include <vector>
 
+#include "audiocapture.h"
 #include "ltcdecoder.h"
 #include "ltcreceiver.h"
 #include "timecodesource.h"
@@ -501,6 +502,46 @@ void Ltc_Test::sourceIsSaved()
         r.readNext();
     QVERIFY(b.loadXML(r));
     QCOMPARE(b.sourceUniverse(), TimecodeSource::LtcUniverse);
+}
+
+/* An input that gives eight channels when two were asked for, as an audio
+   interface does; it hands over whole blocks of what it says it has. */
+class EightChannelInput final : public AudioCapture
+{
+public:
+    ~EightChannelInput() override { stop(); }
+    void setVolume(qreal) override {}
+    void end() { stop(); }
+    QAtomicInt blocks;
+
+protected:
+    bool initialize() override { m_channels = 8; m_sampleRate = 48000; return true; }
+    void uninitialize() override {}
+    void suspend() override {}
+    void resume() override {}
+    qint64 latency() const override { return 0; }
+    bool readAudio(int maxSize) override
+    {
+        if (unsigned(maxSize) != m_bufferSize * m_channels)
+            return false;
+        for (int i = 0; i < maxSize; ++i)
+            m_audioBuffer[i] = int16_t(i % 8 == 0 ? 8000 : 0);
+        blocks.fetchAndAddRelaxed(1);
+        QThread::msleep(2);
+        return true;
+    }
+};
+
+void Ltc_Test::anInputWithMoreChannelsFits()
+{
+    EightChannelInput input;
+    input.registerBandsNumber(8);
+    if (!input.isRunning())
+        input.start();
+    QTRY_VERIFY(input.blocks.loadRelaxed() > 5);
+    QCOMPARE(input.captureSize(), 2048u * 8u);
+    input.end();
+    QVERIFY(!input.isRunning());
 }
 
 QTEST_MAIN(Ltc_Test)

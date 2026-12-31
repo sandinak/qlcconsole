@@ -84,6 +84,7 @@ VCShowControl::VCShowControl(QWidget *parent, Doc *doc)
     QHBoxLayout *head = new QHBoxLayout();
     head->setSpacing(4);
     m_nameLabel = new QLabel(tr("No show"), this);
+    m_nameLabel->setTextFormat(Qt::PlainText);
     QFont nf = qApp->font();
     nf.setBold(true);
     m_nameLabel->setFont(nf);
@@ -103,6 +104,7 @@ VCShowControl::VCShowControl(QWidget *parent, Doc *doc)
     v->addWidget(m_timeLabel);
 
     m_sectionLabel = new QLabel(this);
+    m_sectionLabel->setTextFormat(Qt::PlainText);
     m_sectionLabel->setAlignment(Qt::AlignCenter);
     v->addWidget(m_sectionLabel);
 

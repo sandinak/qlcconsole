@@ -28,6 +28,7 @@
 
 #include <cmath>
 
+#include "videoprovider.h"
 #include "videofilmstrip.h"
 
 namespace
@@ -179,7 +180,7 @@ FilmstripService::StripPtr FilmstripService::lookup(const QString &source) const
 
 FilmstripService::StripPtr FilmstripService::request(const QString &source)
 {
-    if (source.isEmpty())
+    if (source.isEmpty() || VideoProvider::isWaiting(source))
         return StripPtr();
     qint64 size = -1, mtime = -1;
     if (!source.contains(QLatin1String("://")))

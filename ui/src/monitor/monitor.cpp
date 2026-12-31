@@ -1697,6 +1697,7 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
 
     // The status line: what an edit did that the plot can't show.
     m_noticeLabel = new QLabel(footer);
+    m_noticeLabel->setTextFormat(Qt::PlainText);
     m_noticeLabel->setObjectName(QStringLiteral("plotNotice"));
     m_noticeLabel->setStyleSheet(noticeStyle());
     m_noticeLabel->setVisible(false);
@@ -6381,6 +6382,7 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
     insp->setObjectName("studioInspector");
     QVBoxLayout *iv = new QVBoxLayout(insp);
     QLabel *inspTitle = new QLabel(tr("(no fixture selected)"), insp);
+    inspTitle->setTextFormat(Qt::PlainText);
     { QFont tf = inspTitle->font(); tf.setBold(true); inspTitle->setFont(tf); }
     inspTitle->setWordWrap(true);
     iv->addWidget(inspTitle);

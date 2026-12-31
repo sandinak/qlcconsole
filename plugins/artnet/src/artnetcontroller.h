@@ -339,6 +339,17 @@ private:
     /** Helper class used to create or parse ArtNet packets */
     QScopedPointer<ArtNetPacketizer> m_packetizer;
 
+    /** The nodes remembered, each one's ports, and those answered in one
+     *  second: more than any rig has, however many senders there seem to be */
+    static const int kMostNodes = 512;
+    static const int kMostPorts = 1024;
+    static const int kMostAskers = 64;
+    /** Forget the node heard from longest ago when @a sender is new and
+     *  there are kMostNodes */
+    void makeRoomFor(const QHostAddress &sender);
+    /** When each asker's ArtPoll was answered (nowMs()) */
+    QHash<QHostAddress, qint64> m_pollsAnswered;
+
     /** Map of the ArtNet nodes discovered with ArtPoll */
     QHash<QHostAddress, ArtNetNodeInfo> m_nodesList;
     /** Every output Port-Address each node has said it listens on: a new

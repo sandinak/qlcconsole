@@ -26,6 +26,11 @@
 #include <QXmlStreamWriter>
 #include <QJsonArray>
 #include <QDir>
+#include <QTemporaryDir>
+
+#ifdef Q_OS_UNIX
+#include <sys/stat.h>
+#endif
 
 #include "configimport_test.h"
 #include "operationregistry.h"
@@ -180,6 +185,14 @@ void ConfigImport_Test::notAShowFile()
     QVERIFY(!ConfigImport::readSource(sample("notashow.qxw")).ok);
     QVERIFY(!ConfigImport::readSource(sample("nope.qxw")).ok);
     QVERIFY(!ConfigImport::readSource(sample("CMakeLists.txt")).ok);
+    QVERIFY(!ConfigImport::readSource(QString()).ok);
+#ifdef Q_OS_UNIX
+    // A pipe has no end to wait for: it isn't opened.
+    QTemporaryDir dir;
+    const QString pipe = dir.filePath("pipe.qxw");
+    QCOMPARE(::mkfifo(QFile::encodeName(pipe).constData(), 0600), 0);
+    QVERIFY(!ConfigImport::readSource(pipe).ok);
+#endif
     ConfigImport::Options o;
     o.file = sample("nope.qxw");
     QVERIFY(!ConfigImport::plan(m_doc, o).ok());

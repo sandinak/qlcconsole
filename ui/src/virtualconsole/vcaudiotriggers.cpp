@@ -83,7 +83,7 @@ VCAudioTriggers::VCAudioTriggers(QWidget* parent, Doc* doc)
     connect(m_button, SIGNAL(toggled(bool)), this, SLOT(slotEnableButtonToggled(bool)));
 
     m_label = new QLabel(this);
-    m_label->setText(this->caption());
+    m_label->setText(AppUtil::safeText(caption()));
     QString txtColor = "white";
     if (m_hasCustomForegroundColor)
         txtColor = this->foregroundColor().name();
@@ -508,7 +508,7 @@ bool VCAudioTriggers::copyFrom(const VCWidget *widget)
 void VCAudioTriggers::setCaption(const QString &text)
 {
     if (m_label != NULL)
-        m_label->setText(text);
+        m_label->setText(AppUtil::safeText(text));
 
     VCWidget::setCaption(text);
 }

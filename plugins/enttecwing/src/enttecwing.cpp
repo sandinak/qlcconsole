@@ -285,26 +285,32 @@ void EnttecWing::slotReadSocket()
     {
         QHostAddress sender;
         QByteArray data;
-        Wing* wing;
 
         /* Read data from socket */
         data.resize(m_socket->pendingDatagramSize());
         m_socket->readDatagram(data.data(), data.size(), &sender);
+        received(sender, data);
+    }
+}
 
-        /* Check, whether we already have a device from this address */
-        wing = device(sender, Wing::resolveType(data));
-        if (wing == NULL)
-        {
-            /* New address. Create a new device. */
-            wing = createWing(this, sender, data);
-            if (wing != NULL)
-                addDevice(wing);
-        }
-        else
-        {
-            // Since creating a wing already does parseData, don't do it again
-            wing->parseData(data);
-        }
+void EnttecWing::received(const QHostAddress& sender, const QByteArray& data)
+{
+    /* Check, whether we already have a device from this address */
+    Wing* wing = device(sender, Wing::resolveType(data));
+    if (wing == NULL)
+    {
+        if (m_devices.size() >= kMostWings)
+            return;     // each is an input line in the list: no rig has more
+
+        /* New address. Create a new device. */
+        wing = createWing(this, sender, data);
+        if (wing != NULL)
+            addDevice(wing);
+    }
+    else
+    {
+        // Since creating a wing already does parseData, don't do it again
+        wing->parseData(data);
     }
 }
 

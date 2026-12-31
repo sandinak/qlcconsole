@@ -48,7 +48,7 @@ and the PIN opens the others (below).
 **Let real output through (instructor)** on the same page opens the held
 outputs again (network and hardware). Use it on the teacher's own show when a lesson does run lights.
 
-**Lesson** and **Handout link** are optional. A link adds "Lesson 3.6 handout"
+**Lesson** and **Handout link** are optional. A link to a web page adds "Lesson 3.6 handout"
 to the chip's menu.
 
 ## Instructor settings

@@ -260,12 +260,13 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
 
     WebAccessUser *user = static_cast<WebAccessUser*>(conn->userData);
 
-    /* The PIN and a spotter's QR token are secrets: never in the -d log
-       (safety review N3). */
+    /* The PIN, a spotter's QR token, an account's password and the Wi-Fi's
+       are secrets: never in the -d log (safety review N3). */
     if (data.startsWith(QLatin1String("QLC+SPOT|pair|")) || data.startsWith(QLatin1String("QLC+RUN|pin|"))
         || data.startsWith(QLatin1String("QLC+SPOT|pin|"))
         || data.startsWith(QLatin1String("QLC+CREW|pair|")) || data.startsWith(QLatin1String("QLC+CREW|calls|"))
-        || data.startsWith(QLatin1String("QLC+CREW|pin|")))
+        || data.startsWith(QLatin1String("QLC+CREW|pin|"))
+        || data.startsWith(QLatin1String("QLC+AUTH|")) || data.startsWith(QLatin1String("QLC+SYS|")))
         qDebug() << "[websocketDataHandler]" << data.section(QLatin1Char('|'), 0, 1) << "|(hidden)";
     else
         qDebug() << "[websocketDataHandler]" << data;
@@ -677,7 +678,10 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
      *  Commands start with the widget ID,
      *  followed by specific parameters */
 
-    quint32 widgetID = cmdList[0].toUInt();
+    bool isId = false;
+    const quint32 widgetID = cmdList[0].toUInt(&isId);
+    if (!isId)
+        return;         // no number is no widget, not widget 0
     VCWidget *widget = m_vc->widget(widgetID);
     uchar value = 0;
     if (cmdList.count() > 1)
@@ -883,6 +887,13 @@ void WebAccess::forgetConnection(QHttpConnection *conn)
         m_focus->setClients(m_focusClients.count());
 }
 
+bool WebAccess::runUnlocked(QHttpConnection *conn) const
+{
+    const auto it = m_runUnlocked.constFind(conn);
+    return it != m_runUnlocked.constEnd() && !it.value().isEmpty()
+            && it.value() == m_doc->operateSettings()->pinHash();
+}
+
 void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, const QStringList &cmdList)
 {
     // With accounts (-wa) the Run page needs one that may press VC buttons;
@@ -933,7 +944,8 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
         switch (m_run->checkPin(pin))
         {
             case WebAccessRun::PinOk:
-                m_runUnlocked.insert(conn);
+                // Which PIN it was: a new one, or another show, asks again.
+                m_runUnlocked.insert(conn, m_doc->operateSettings()->pinHash());
                 m_spotter->setUnlocked(conn);
                 conn->webSocketWrite(QStringLiteral("RUN|pin|ok"));
                 break;
@@ -956,7 +968,7 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
         const int level = cmdList.value(3).toInt(&okLevel);
         if (!okId || !okLevel)
             return;
-        result = m_run->setMaster(id, level, m_runUnlocked.contains(conn));
+        result = m_run->setMaster(id, level, runUnlocked(conn));
     }
     else if (what == QLatin1String("grand"))
     {
@@ -965,7 +977,7 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
         const int level = cmdList.value(2).toInt(&ok);
         if (!ok)
             return;
-        result = m_run->setGrand(level, m_runUnlocked.contains(conn));
+        result = m_run->setGrand(level, runUnlocked(conn));
     }
     else if (what == QLatin1String("nudge"))
     {
@@ -977,7 +989,7 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
             const int delta = cmdList.value(3).toInt(&ok);
             if (!ok)
                 return;
-            result = m_run->nudgeGrand(delta, m_runUnlocked.contains(conn));
+            result = m_run->nudgeGrand(delta, runUnlocked(conn));
         }
         else if (cmdList.value(2) == QLatin1String("master"))
         {
@@ -986,7 +998,7 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
             const int delta = cmdList.value(4).toInt(&ok);
             if (!okId || !ok)
                 return;
-            result = m_run->nudgeMaster(id, delta, m_runUnlocked.contains(conn));
+            result = m_run->nudgeMaster(id, delta, runUnlocked(conn));
         }
         else
         {
@@ -999,7 +1011,7 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
         const QString dir = cmdList.value(2);
         if (dir != QLatin1String("next") && dir != QLatin1String("prev"))
             return;
-        result = m_run->standby(dir == QLatin1String("next") ? 1 : -1, m_runUnlocked.contains(conn));
+        result = m_run->standby(dir == QLatin1String("next") ? 1 : -1, runUnlocked(conn));
     }
     else if (what == QLatin1String("hit"))
     {
@@ -1008,21 +1020,21 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
         const quint32 id = cmdList.count() > 2 ? cmdList.at(2).toUInt(&ok) : UINT_MAX;
         if (!ok)
             return;
-        result = m_run->hit(id, m_runUnlocked.contains(conn));
+        result = m_run->hit(id, runUnlocked(conn));
     }
     else if (what == QLatin1String("blackout"))
     {
-        result = m_run->blackout(cmdList.value(2, QStringLiteral("toggle")), m_runUnlocked.contains(conn));
+        result = m_run->blackout(cmdList.value(2, QStringLiteral("toggle")), runUnlocked(conn));
     }
     else if (what == QLatin1String("blind"))
     {
         // QLC+RUN|blind[|on|off|toggle]: Design's Blind (Q229)
-        result = m_run->blind(cmdList.value(2, QStringLiteral("toggle")), m_runUnlocked.contains(conn));
+        result = m_run->blind(cmdList.value(2, QStringLiteral("toggle")), runUnlocked(conn));
     }
     else if (what == QLatin1String("solo"))
     {
         // QLC+RUN|solo|off|toggle|next|prev|<layer id>: a layer of the previewed cue (Q229)
-        result = m_run->solo(cmdList.value(2, QStringLiteral("toggle")), m_runUnlocked.contains(conn));
+        result = m_run->solo(cmdList.value(2, QStringLiteral("toggle")), runUnlocked(conn));
     }
     else if (what == QLatin1String("note"))
     {
@@ -1041,7 +1053,7 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
         }
         else
         {
-            result = m_run->walkNote(cueId, cmdList.mid(3).join(QLatin1Char('|')), m_runUnlocked.contains(conn));
+            result = m_run->walkNote(cueId, cmdList.mid(3).join(QLatin1Char('|')), runUnlocked(conn));
             if (result == WebAccessRun::Done)
                 m_runNoteAt.insert(conn, m_noteClock.elapsed());
         }
@@ -1049,7 +1061,7 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
     else
     {
         // QLC+RUN|go[|<cue>[|<list>]] -- a cue, on a list, by number
-        result = m_run->command(what, m_runUnlocked.contains(conn), cmdList.value(2), cmdList.value(3));
+        result = m_run->command(what, runUnlocked(conn), cmdList.value(2), cmdList.value(3));
     }
     QString answer;
     switch (result)
@@ -1094,7 +1106,7 @@ void WebAccess::handleFocusCommand(QHttpConnection *conn, WebAccessUser *user, c
         return;
     }
 
-    const bool unlocked = m_runUnlocked.contains(conn);
+    const bool unlocked = runUnlocked(conn);
     WebAccessRun::Result result;
     if (what == QLatin1String("nudge"))
     {
