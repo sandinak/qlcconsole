@@ -38,6 +38,7 @@ struct Defs
     bool fromTarget = false;
     bool runsBySteps = false;
     bool catches = false;
+    bool bounces = false;
 };
 
 const Defs &defsFor(const QString &path)
@@ -58,6 +59,7 @@ const Defs &defsFor(const QString &path)
         d.release = s.onFinish() == QLatin1String("release");
         d.fromTarget = s.wantsTargetDistance();
         d.catches = s.wantsCaught();
+        d.bounces = s.wantsBounce();
         d.runsBySteps = !s.isOneShot() && s.runSteps().isValid();
         if (!s.isOneShot())
             d.cycleParam = s.cycleParam();
@@ -114,6 +116,11 @@ bool EffectOrigin::scriptStartsFromTarget(const QString &path)
 bool EffectOrigin::scriptCatches(const QString &path)
 {
     return !path.isEmpty() && defsFor(path).catches;
+}
+
+bool EffectOrigin::scriptBounces(const QString &path)
+{
+    return !path.isEmpty() && defsFor(path).bounces;
 }
 
 bool EffectOrigin::scriptRunsBySteps(const QString &path)

@@ -9556,7 +9556,7 @@ bool ShowTreeView::refreshEffectRows(const QList<quint32> &palettes)
                     return false;
                 // The rest (what it runs on, its colours, its fork) has no
                 // value a fader moves: changed, it is another page.
-                if (!a.editable && (a.text != z.text || a.origin != z.origin || a.tip != z.tip
+                if (!a.editable && !(a.follows && z.follows) && (a.text != z.text || a.origin != z.origin || a.tip != z.tip
                                     || a.palettes != z.palettes))
                     return false;
             }
@@ -9575,7 +9575,7 @@ bool ShowTreeView::refreshEffectRows(const QList<quint32> &palettes)
             if (r.editable && r.def.tune && qAbs(r.value - double(r.def.defaultValue)) > 1e-6)
                 ++set;
             const EffectRowWidgets &w = block.widgets.at(i);
-            if (!r.editable || w.value.isNull()
+            if (!(r.editable || r.follows) || w.value.isNull()
                 || (r.value == was.value && r.text == was.text && r.origin == was.origin && r.tip == was.tip
                     && r.inactive == was.inactive))
                 continue;

@@ -103,6 +103,7 @@ public:
     };
 
     EffectInstance(Doc *doc, quint32 sceneId, quint32 effectPaletteId);
+    ~EffectInstance();
 
     bool isValid() const { return m_script.isValid(); }
     /** Why it is not valid, in a few words: the look is gone, no effect is
@@ -114,12 +115,17 @@ public:
     quint32 sceneId()         const { return m_sceneId; }
     quint32 effectPaletteId() const { return m_effectPaletteId; }
 
-    /** Where the moving lights' beams are, for an effect that reacts to them
-     *  (EffectScript::wantsCaught()): its runner's, shared by all it runs.
-     *  Without one (worked out off the stage) nothing is ever caught. */
+    /** Where the moving lights' beams are, for an effect that goes by them
+     *  (EffectScript::sharesLevel()): its runner's, shared by all it runs.
+     *  Without one (worked out off the stage) nothing is ever caught, and a
+     *  head of a Bounce counts as where it was sent. */
     void setStageBeams(StageBeams *stage) { m_stage = stage; }
-    /** It reacts to beams (see above). */
-    bool wantsBeams() const { return m_script.wantsCaught(); }
+    /** It goes by the beams (see above). */
+    bool wantsBeams() const { return m_script.sharesLevel(); }
+    /** @p w points a head of a Bounce: it is all of the way there or none
+     *  of it (the board's Effect size fader takes the levels down, never an
+     *  aim part way). */
+    bool aimsWhole(const DmxWrite &w) const;
     /** The moving lights of @p stage in the scenes it plays, whatever kind
      *  of light the effect itself drives. */
     QList<quint32> sceneMovers(StageBeams &stage) const;
@@ -244,7 +250,7 @@ public:
     float depthOfShare(const DmxWrite &w) const;
     /** What each light was sent just before this started, by channel
      *  (StageBeams::before()). */
-    void setBefore(const QHash<quint32, QByteArray> &values) { m_before = values; }
+    void setBefore(const QHash<quint32, QByteArray> &values) { m_before = values; m_wasDark.clear(); }
     bool isFadingOut() const   { return m_fadingOut; }
     bool fadeOutDone() const;
 
@@ -423,6 +429,8 @@ public:
     /** The look's Aim target, the centre for spreading out from or round
      *  it. False when the look has none. */
     bool aimCentre(QVector3D *centre) const;
+    /** The same target, where a light aims for it: a person's chest. */
+    bool aimPoint(QVector3D *point) const;
 
     /** Host scene's actuation level [0..1]: ramps 0→1 over the scene's fade-in,
      *  then holds at 1. Applied to the effect's intensity/colour output so the
@@ -667,6 +675,9 @@ private:
     /** Which can catch a beam (LightCatch::catches()), for the type "fixed",
      *  kept the same way with what the show says the light is. */
     mutable QHash<quint32, QPair<const void *, bool>> m_canCatch;
+    /** Which can pass a beam on (BounceRoute::passes()), for the type
+     *  "pointing", kept the same way. */
+    mutable QHash<quint32, QPair<const void *, bool>> m_canPass;
     mutable QStringList m_typesLower;       //!< fixtureTypes(), lowered once
     mutable bool m_typesLowerBuilt = false;
     /* A colour wheel's slots (ColourMix::wheels()), by fixture and the mode
@@ -748,6 +759,18 @@ private:
     StageBeams      *m_stage = nullptr;
     std::unique_ptr<LightCatch> m_catch;
     qint64           m_caughtMs = -1;
+    /** "_dt": the seconds since the last tick, whatever its speed is. */
+    void addSince(QJSValue &inputs);
+    /** EffectScript::wantsBounce(): the route its lights pass the beam by,
+     *  handed over as one object, made again only when the route or the
+     *  cells are; and where each of them points. */
+    void addBounce(QJSValue &inputs, const QList<EffectCell> &cells);
+    struct Bounce;
+    std::unique_ptr<Bounce> m_bounce;
+    /** Nothing was to be seen of this head (an arm, else -1) as it started:
+     *  it goes to its first place, and its first colour, at once. */
+    bool wasDark(quint32 fixtureId, int arm) const;
+    mutable QHash<quint64, bool> m_wasDark;
     mutable double   m_startBeat = 0;
     /** Own speed: the effect's time, run at its "__ownRate" (×1 = as
      *  made). Summed tick by tick so a rate change never jumps the

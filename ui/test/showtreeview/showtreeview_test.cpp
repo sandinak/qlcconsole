@@ -18338,6 +18338,97 @@ void ShowTreeView_Test::aCatchSaysWhoItCatchesAndWhatItRunsOn()
     QCOMPARE(reach->text(), QString("used by the effect"));
 }
 
+/* Bounce's page: how many of its lights the beam goes round and how fast
+   their heads keep up, and which are left out, and why. */
+void ShowTreeView_Test::aBounceSaysWhichLightsItGoesRound()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Spot");
+    def->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("std");
+    const QLCChannel::Group groups[] = { QLCChannel::Pan, QLCChannel::Tilt, QLCChannel::Intensity };
+    for (quint32 i = 0; i < 3; ++i)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QStringList({ "Pan", "Tilt", "Dimmer" }).at(int(i)));
+        ch->setGroup(groups[i]);
+        ch->setControlByte(QLCChannel::MSB);
+        def->addChannel(ch);
+        mode->insertChannel(ch, i);
+    }
+    QLCPhysical ph;
+    ph.setFocusPanMax(540);
+    ph.setFocusTiltMax(270);
+    ph.setLensDegreesMin(4);
+    ph.setLensDegreesMax(4);
+    mode->setPhysical(ph);
+    def->addMode(mode);
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->setGridUnits(MonitorProperties::Meters);
+    mp->setGridSize(QVector3D(12, 6, 10));
+    Target t;
+    QList<quint32> spots;
+    for (int i = 0; i < 5; ++i)
+    {
+        Fixture *spot = new Fixture(m_doc);
+        spot->setName(QString("Spot %1").arg(i + 1));
+        spot->setFixtureDefinition(def, mode);
+        spot->setAddress(quint32(400 + i * 4));
+        QVERIFY(m_doc->addFixture(spot));
+        spots << spot->id();
+        t.fixtures << spot->id();
+    }
+    QLCPalette *fx = scriptEffect(m_doc, "Bounce", "bounce.js");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Bounce");
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fx->id() }));
+    auto row = [&]() {
+        view.selectNode(c1);
+        view.selectNode(l1, c1);
+        return rowFor(view.attributeRows(), "Goes round");
+    };
+    // Nobody is on the plot: it says so, and does nothing.
+    QVERIFY2(row().contains("No two of these lights can pass a beam on") && row().contains("5 left out"), qPrintable(row()));
+
+    // Four hang round the stage, over everybody's heads; the fifth has no place.
+    const QVector3D at[] = { { 1000, 3000, 5 }, { 5000, 2500, 5 }, { 5500, 6000, 5 }, { 1500, 6500, 5 } };
+    FixtureRigProps rp;
+    rp.mountingType = Truss::TopHung;
+    for (int i = 0; i < 4; ++i)
+    {
+        mp->setFixtureRigProps(spots.at(i), rp);
+        mp->setFixturePosition(spots.at(i), 0, 0, at[i]);
+    }
+    const QString four = row();
+    QVERIFY2(four.contains("4 lights") && four.contains("bounces a second") && four.contains("1 left out"), qPrintable(four));
+    const QString key = st->keyForPalette(fx->id());
+    auto tip = [&]() {
+        const ShowTree::ResolvedLayer rl = st->resolved(*st->cueList(list)).at(0).layers.first();
+        for (const EffectRows::Row &r : EffectRows::rows(m_doc, rl, key, rl.values.value(key), QString(), {}))
+            if (r.id == "bounceRoute")
+                return r.tip;
+        return QString();
+    };
+    QVERIFY2(tip().contains("Spot 5: not on the plot"), qPrintable(tip()));
+
+    // The same way every round: no head moves.
+    fx->setEffectParamValue("path", 1.0);
+    QVERIFY2(row().contains("at any speed"), qPrintable(row()));
+    // Quicker than the heads are: said.
+    fx->setEffectParamValue("path", 0.0);
+    fx->setEffectParamValue("timing", 1.0);
+    fx->setEffectParamValue("speed", 10.0);
+    QVERIFY2(row().contains("Speed is over that"), qPrintable(row()));
+    fx->setEffectParamValue("speed", 0.5);
+    QVERIFY2(!row().contains("Speed is over that"), qPrintable(row()));
+}
+
 /* Review fixes (F8): an undo pressed while a slider's move still settles
    takes that move back (it is not re-applied after); a fork carried into a
    later cue offers no fold back there (only where it is set); a colour

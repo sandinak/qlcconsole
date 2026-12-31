@@ -47,7 +47,7 @@ class EffectRows
 public:
     struct Row
     {
-        QString id;             //!< "runsOn", "moves", "colours", "runs", or the param's name
+        QString id;             //!< "runsOn", "moves", "colours", "runs", "bounceRoute", or the param's name
         QString label;          //!< "Runs on", "Chase speed"
         QString text;           //!< "Towers · 12 fixtures", "3"
         QString origin;         //!< empty: this cue's own; else where it comes from
@@ -55,6 +55,10 @@ public:
         bool inherited = false; //!< grey and italic
         /** A script parameter that can be set here (numbers and lists). */
         bool editable = false;
+        /** Nothing to set, but what it says goes by the settings under it
+         *  (how fast a Bounce's heads keep up): said anew in its place as
+         *  one of them moves. */
+        bool follows = false;
         EffectScript::ParamDef def;
         double value = 0.0;
         /** The script's cycle rate (effect.cycleParam: "Cycles per second"). */

@@ -11,6 +11,7 @@
 
 #include <QCoreApplication>
 #include <QRegularExpression>
+#include <QPointer>
 #include <QSet>
 #include <algorithm>
 #include <cmath>
@@ -32,6 +33,7 @@
 #include "qlcpalette.h"
 #include "fixture.h"
 #include "freerotation.h"
+#include "bounceroute.h"
 #include "floorfollow.h"
 #include "lightcatch.h"
 #include "palettenaming.h"
@@ -194,6 +196,8 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
     const bool spins = fixtureTypes.contains(QStringLiteral("freerotate"), Qt::CaseInsensitive);
     // Catch runs on what cannot point; the rest of the layer is what it catches.
     const bool fixed = fixtureTypes.contains(QStringLiteral("fixed"), Qt::CaseInsensitive);
+    // Bounce runs on moving lights: never a laser, though it can point.
+    const bool passes = fixtureTypes.contains(QStringLiteral("pointing"), Qt::CaseInsensitive);
     bool onlyMovers = true;
     for (const Target &t : targets)
     {
@@ -219,6 +223,12 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
                 misses << f;
                 onlyMovers = onlyMovers && fxi != nullptr && !FloorFollow::cannotPoint(fxi);
             }
+        }
+        else if (passes)
+        {
+            for (quint32 f : st->targetFixtures(t))
+                if (!BounceRoute::passes(doc->fixture(f)) && !misses.contains(f))
+                    misses << f;
         }
         else if (!attr.isEmpty())
             for (quint32 f : st->lookMisses(t, attr))
@@ -325,6 +335,98 @@ static void aimTargetRow(Doc *doc, const ResolvedLayer &layer, EffectRows::Row &
     r.inherited = !r.origin.isEmpty();
 }
 
+/** Bounce: how many of the lights of @p targets the beam goes round, how fast
+ *  their heads keep up, and which are left out and why (BounceRoute, by the
+ *  plot and the stage as they are now). */
+static EffectRows::Row bounceRow(Doc *doc, ShowTreeController *st, const QList<Target> &targets,
+                                 const QHash<QString, double> &params, quint32 effectId)
+{
+    EffectRows::Row r;
+    r.id = QStringLiteral("bounceRoute");
+    r.follows = true;
+    r.label = EffectRows::tr("Goes round");
+
+    // Kept between looks at the page: it is worked out again only when the
+    // lights, the stage or its settings change.
+    static QPointer<Doc> of;
+    static std::unique_ptr<BounceRoute> route;
+    if (of != doc || route == nullptr)
+    {
+        of = doc;
+        route.reset(new BounceRoute(doc));
+    }
+    Target whole;
+    QList<quint32> fids;
+    for (const Target &t : targets)
+    {
+        whole.sets << t.sets;
+        whole.groups << t.groups;
+        whole.fixtures << t.fixtures;
+        for (quint32 f : st->targetFixtures(t))
+            if (!fids.contains(f))
+                fids << f;
+    }
+    const QVector<GroupHead> lights = BounceRoute::headsOf(doc, fids);
+    route->work(lights, BounceRoute::settingsFrom(params, effectId), true);
+
+    // A two-arm light is left out only when neither of its arms has a turn.
+    QHash<quint32, int> why;
+    for (int i = 0; i < lights.size(); ++i)
+    {
+        auto it = why.find(lights.at(i).fxi);
+        if (it == why.end())
+            why.insert(lights.at(i).fxi, route->why(i));
+        else if (route->why(i) == BounceRoute::HasTurn)
+            *it = BounceRoute::HasTurn;
+    }
+    QHash<int, QList<quint32>> out;
+    int left = 0;
+    for (quint32 f : std::as_const(fids))
+        if (const int w = why.value(f, BounceRoute::HasTurn); w != BounceRoute::HasTurn)
+        {
+            out[w] << f;
+            ++left;
+        }
+    auto named = [st, &whole](const QList<quint32> &some) {
+        const QString who = st->partLabel(whole, some);
+        return who.isEmpty() ? EffectRows::tr("%1 lights").arg(some.count()) : who;
+    };
+    QStringList reasons;
+    if (const QList<quint32> some = out.value(BounceRoute::NotOnPlot); !some.isEmpty())
+        reasons << EffectRows::tr("%1: not on the plot").arg(named(some));
+    if (const QList<quint32> some = out.value(BounceRoute::NoWay); !some.isEmpty())
+        reasons << EffectRows::tr("%1: no way there and on that reaches, is clear and stays off the audience")
+                       .arg(named(some));
+    if (const QList<quint32> some = out.value(BounceRoute::TooMany); !some.isEmpty())
+        reasons << EffectRows::tr("%1: past the first %2 lights").arg(named(some)).arg(BounceRoute::mostLights());
+
+    const int held = int(std::lround(params.value(QStringLiteral("held"), 1.0)));
+    const double slowest = route->quickestMs(held) * BounceRoute::careful();
+    const double most = slowest > 0.0 ? 1000.0 / slowest : 0.0;
+    if (route->round() < 2)
+        r.text = EffectRows::tr("No two of these lights can pass a beam on: it does nothing here");
+    else
+    {
+        // A two-arm light is two of them.
+        const bool arms = route->round() > int(why.size()) - left;
+        r.text = (arms ? EffectRows::tr("%1 beams") : EffectRows::tr("%1 lights")).arg(route->round());
+        r.text += most <= 0.0 ? EffectRows::tr(" · at any speed: no head moves")
+                              : EffectRows::tr(" · up to %1 bounces a second").arg(int(std::floor(qMax(1.0, most))));
+        if (params.value(QStringLiteral("timing"), 0.0) >= 0.5 && most > 0.0
+            && params.value(QStringLiteral("speed"), 2.0) > most)
+            r.text += EffectRows::tr(" · Speed is over that: some come up late or stay dark");
+    }
+    if (left > 0)
+        r.text += EffectRows::tr(" · %1 left out").arg(left);
+    r.tip = EffectRows::tr("The lights the beam is passed round, with the stage as it is set now, and how fast the "
+                           "slowest of their heads gets to its next turn (reckoned with heads slower than the rig "
+                           "views draw them). For faster music set Path to Same Each Round: then no head moves.");
+    if (!reasons.isEmpty())
+        r.tip += QStringLiteral("\n") + EffectRows::tr("Left out, and dark:") + QStringLiteral("\n")
+                 + reasons.join(QLatin1Char('\n'));
+    return r;
+}
+
 QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, const QString &key,
                                         const ResolvedValue &v, const QString &carried,
                                         const QList<Target> &span)
@@ -377,6 +479,16 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
                      : kind == QLatin1String("Dimmer") ? tr("intensity") : tr("look"));
         if (!r.text.isEmpty())      // a script of no one kind: nothing to say
             out << r;
+    }
+
+    // Which of its lights the beam goes round.
+    if (EffectOrigin::scriptBounces(p->scriptPath()))
+    {
+        QHash<QString, double> params;
+        const QMap<QString, double> set = p->effectParamValues();
+        for (const EffectScript::ParamDef &pd : EffectOrigin::scriptParams(p->scriptPath()))
+            params.insert(pd.name, set.value(pd.name, double(pd.defaultValue)));
+        out << bounceRow(doc, st, span.count() > 1 ? span : QList<Target>{ layer.target }, params, p->id());
     }
 
     // Where it starts: a spread out from a point (Fire Spread) starts at

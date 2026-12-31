@@ -85,6 +85,10 @@ public:
      *  (`effect.catches`: Catch, Color Catch): it runs on lights that cannot
      *  point, and the layer page asks who the person is. */
     static bool scriptCatches(const QString &path);
+    /** Whether the script at @p path passes one beam from light to light
+     *  (`effect.bounces`: Bounce): the layer page says how many of its
+     *  lights the beam goes round, and which are left out. */
+    static bool scriptBounces(const QString &path);
     /** Whether the script at @p path plays in steps (EffectScript::runSteps():
      *  a zip, a flash): Once with its Length on auto is one of them. */
     static bool scriptRunsBySteps(const QString &path);

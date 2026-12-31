@@ -1659,9 +1659,11 @@ void EffectScriptRunner::publishWrites()
             if (inst->wantsBeams())
             {
                 for (int i = from; i < int(combined.size()); ++i)
-                    combined[i].depth = m_sizeMaster
-                        * (combined.at(i).multiply ? inst->depthOfShare(combined.at(i))
-                                                   : inst->depthFor(combined.at(i).fixtureId, combined.at(i).channel));
+                    if (!combined.at(i).snap)
+                        combined[i].depth = (inst->aimsWhole(combined.at(i)) ? 1.0f : m_sizeMaster)
+                            * (combined.at(i).multiply ? inst->depthOfShare(combined.at(i))
+                                                       : inst->depthFor(combined.at(i).fixtureId,
+                                                                        combined.at(i).channel));
             }
             else if (inst->splitRelease())
             {

@@ -317,6 +317,7 @@ const QVector<StageBeams::Beam> &StageBeams::beamsOf(quint32 fid)
         Beam &b = known.beams[out++];
         ++m_workedOut;
         b.fixture = fid;
+        b.head = head;
         light(fx, m_scratch, head, b.level, b.r, b.g, b.b);
         const double deg = RigHeads::beamAngle(fx, m_scratch);
         b.tanHalf = float(qTan(qDegreesToRadians((deg > 0.0 ? deg : AreaCover::defaultBeamDegrees()) * 0.5)));
