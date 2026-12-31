@@ -151,6 +151,8 @@ QString EffectTyped::read(const QLCPalette *p, const EffectScript::ParamDef &def
         QString bare = t;
         if (bare.endsWith(QLatin1Char('%')) || bare.endsWith(QChar(0x00B0)))
             bare.chop(1);
+        else if (def.unit == QLatin1String("s") && seconds.hasMatch())      // "1.1 s", as it is shown
+            bare = seconds.captured(1);
         *value = bare.toDouble(&ok);
     }
     if (!ok || std::isnan(*value) || (def.max > def.min && (*value < double(def.min) - 1e-6 || *value > double(def.max) + 1e-6)))
@@ -207,7 +209,10 @@ ShowTreeCommand::EffectSettings EffectTyped::settings(Doc *doc)
             // As its row reads, where that is the whole of it.
             const double v = set.value(pd.name);
             QString said;
-            for (const QString &way : { EffectRows::valueText(pd, v), QString::number(v, 'g', 6) })
+            QString shown = EffectRows::valueText(pd, v);
+            if (pd.unit == QLatin1String("s"))
+                shown.remove(QLatin1Char(' '));     // 1.1s: no quotes to type
+            for (const QString &way : { shown, QString::number(v, 'g', 6) })
             {
                 double back = 0.0;
                 bool clear = false;

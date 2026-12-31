@@ -39,6 +39,7 @@ private slots:
     void aLaterCueThrowsItFromSomewhereElse();
     void itsColoursAreTheLightAndTheLanding();
     void itSaysHowFastTheLightsCanFollow();
+    void secondsReadAsSeconds();
     void onStaysItGoesWithItsLayer();
     void theWayItGoesIsDrawnInDesign();
 

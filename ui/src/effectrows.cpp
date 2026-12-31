@@ -167,6 +167,8 @@ QString EffectRows::valueText(const EffectScript::ParamDef &def, double value)
         return number(value) + QStringLiteral("%");
     if (def.unit == QString(QChar(0x00B0)))     // an angle
         return number(value) + QString(QChar(0x00B0));
+    if (def.unit == QLatin1String("s"))
+        return tr("%1 s").arg(number(value));
     // A switch the script spells out: "Reverse direction (0=fwd, 1=rev)".
     static const QRegularExpression pair(QStringLiteral("(-?\\d+)\\s*=\\s*([A-Za-z][\\w-]*)"));
     if (same(value, std::round(value)))
@@ -344,8 +346,9 @@ QString EffectRows::lightsText(Doc *doc, const QList<Target> &targets)
     // Of a layer of many groups (Contains lists them) only who does what: the
     // names would push it off the end of the line.
     QString text = who.join(QStringLiteral(", "));
-    if (names.count() <= 2)
-        text = QStringLiteral("%1 · %2").arg(names.join(QStringLiteral(" + ")), text);
+    // Counted as shown: one target can be eight groups.
+    if (const QString on = names.join(QStringLiteral(" + ")); on.count(QStringLiteral(" + ")) < 2)
+        text = QStringLiteral("%1 · %2").arg(on, text);
     if (!loose.fixtures.isEmpty())
         text += loose.fixtures.count() == 1
                 ? tr(" · %1 is not on the plot, so it takes no part").arg(st->targetLabel(loose))

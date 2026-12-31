@@ -39,6 +39,7 @@
 #include "showtreeview.h"
 #include "stagetarget.h"
 #include "effectrows.h"
+#include "effecttyped.h"
 #include "flightpath.h"
 #include "collection.h"
 #include "flight.h"
@@ -168,6 +169,18 @@ void ThrowLayer_Test::itSaysWhoFollowsItAndWhoAnswersIt()
     }
     QCOMPARE(EffectRows::runsOnText(m_doc, t.key, three, QStringList("light")),
              QString("1 moving light follows it, 2 fixed lights answer it"));
+    // The same where the layer holds them as one target of three groups.
+    Target groups;
+    for (const Fixture *f : { t.spots.at(0), t.pars.at(0), t.pars.at(1) })
+    {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(QString("Only %1").arg(f->name()));
+        g->assignFixture(f->id());
+        m_doc->addFixtureGroup(g);
+        groups.groups << g->id();
+    }
+    QCOMPARE(EffectRows::runsOnText(m_doc, t.key, { groups }, QStringList("light")),
+             QString("1 moving light follows it, 2 fixed lights answer it"));
     // It goes by the plot, and lasers take no part.
     Fixture *loose = add(m_doc, "Loose Par", { kDim, kRed, kGreen, kBlue }, 200);
     QVERIFY2(runsOn({ t.pars.at(0), loose }).contains("Loose Par is not on the plot, so it takes no part"),
@@ -292,6 +305,31 @@ void ThrowLayer_Test::itSaysHowFastTheLightsCanFollow()
     // Moving lights left alone: nothing to keep up.
     QVERIFY(EffectRows::setParam(m_doc, t.cue, t.layer, Target(), t.key, "movers", 1.0));
     QVERIFY(t.row("Keeps up").isEmpty());
+}
+
+void ThrowLayer_Test::secondsReadAsSeconds()
+{
+    Tossed t(m_doc);
+    QVERIFY2(t.row("Flight Time").contains("1.1 s"), qPrintable(t.row("Flight Time")));
+    // And are typed as they are shown, or bare.
+    const auto settings = EffectTyped::settings(m_doc);
+    const auto type = [&](const char *value, QString *said) {
+        QSet<quint32> made;
+        return settings.set(t.cue, t.layer, t.key, "Flight Time", value, &made, said);
+    };
+    QString said;
+    for (const char *typed : { "2.5 s", "3.5s", "4.5" })
+    {
+        QCOMPARE(type(typed, &said), QString());
+        QCOMPARE(said, QString("Flight Time %1 s").arg(QString(typed).left(3)));
+        QVERIFY2(t.row("Flight Time").contains(QString(typed).left(3) + " s"), qPrintable(t.row("Flight Time")));
+    }
+    QCOMPARE(type("20 s", &said), QString("Flight Time is from 0.2 s to 10 s (not “20 s”)."));
+    // The line a mouse move could have been: no quotes round it.
+    QLCPalette *slower = t.fx->createCopy();
+    slower->setEffectParamValue("flightTime", 2.5);
+    QVERIFY(m_doc->addPalette(slower));
+    QCOMPARE(settings.typed(t.fx->id(), slower->id()), QString("flight time 2.5s"));
 }
 
 void ThrowLayer_Test::onStaysItGoesWithItsLayer()
