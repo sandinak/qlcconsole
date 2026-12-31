@@ -2905,9 +2905,14 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     if (markRead && groupIdMark != FixtureGroup::invalidId())
         m_fixtureGroupIdMark = qMax(m_fixtureGroupIdMark, groupIdMark);
 
+    /* Whether the hazards' spotters have been read, or their place in the file
+       is past (saveXML(): the show control and the tree come after them). */
+    bool spottersRead = false;
+
     while (doc.readNextStartElement())
     {
         //qDebug() << "Doc tag:" << doc.name();
+        spottersRead = spottersRead || doc.name() == KXMLQLCShowControl || doc.name() == KXMLQLCShowTree;
         if (doc.name() == KXMLFixture)
         {
             Fixture::loader(doc, this);
@@ -3010,6 +3015,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         else if (doc.name() == KXMLQLCOutputRuleSettings)
         {
             m_outputRuleKeeper->loadXML(doc);
+            spottersRead = !doc.hasError();
         }
         else if (doc.name() == KXMLQLCShutterAutoOpen)
         {
@@ -3098,6 +3104,10 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
             m_timecodeSource->setSourceUniverse(-1);
     }
 
+    // Cut before who spots its hazards: none fires until that is set again.
+    if (doc.hasError() && !spottersRead)
+        m_outputRuleKeeper->spottersNotRead();
+
     /* The Show-only fixtures are known now (the I/O map is read before
        them): N3 holds their universes' hardware outputs (outputpatch.h),
        then output is let go. */
@@ -3119,6 +3129,9 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     {
         qWarning() << Q_FUNC_INFO << "XML error at line" << doc.lineNumber() << ":" << doc.errorString();
         appendToErrorLog(damagedFileMessage(doc));
+        const QString hazards = m_outputRuleKeeper->spottersLostText();
+        if (!hazards.isEmpty())
+            appendToErrorLog(hazards.toHtmlEscaped());
         return false;
     }
 

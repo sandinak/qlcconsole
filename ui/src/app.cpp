@@ -1007,6 +1007,11 @@ void App::init()
         // The venue applied, in the footer (board Q129).
         connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged,
                 this, &App::updateVenueFooter);
+        // One picked after a damaged show opened: its hazards have no spotters either.
+        connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged, this, [this]() {
+            if (m_doc->outputRuleKeeper()->spottersLost())
+                m_doc->outputRuleKeeper()->spottersNotRead();
+        });
         // Said once: an old venue file applied without fixture types (Q133).
         connect(pc->venueCorrections(), &VenueCorrections::note, this, [this](const QString &text) {
             showViewNotice(text);
@@ -8827,15 +8832,21 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
             /* The venue it was last focused for, from the file beside it:
                applied over the show's own calibration, never into it. */
             m_doc->programmer()->venueCorrections()->setShowFile(show, true);
+            // The room's own hazards too, when their spotters are in the part that is missing.
+            if (m_doc->outputRuleKeeper()->spottersLost())
+                m_doc->outputRuleKeeper()->spottersNotRead();
             updateVenueFooter();
             if (damaged && m_noGui == false)
             {
                 QTimer::singleShot(0, this, [this, damagedLine]() {
-                    QMessageBox::warning(this, tr("Damaged show file"),
-                        tr("This show file is damaged or incomplete (line %1). It was opened "
-                           "as far as it could be read: what came after that point is missing.\n\n"
-                           "The original is kept as it is. Save asks for a new name; "
-                           "to replace the original, choose its name there.").arg(damagedLine));
+                    QString said = tr("This show file is damaged or incomplete (line %1). It was opened "
+                                      "as far as it could be read: what came after that point is missing.\n\n"
+                                      "The original is kept as it is. Save asks for a new name; "
+                                      "to replace the original, choose its name there.").arg(damagedLine);
+                    const QString hazards = m_doc->outputRuleKeeper()->spottersLostText();
+                    if (!hazards.isEmpty())
+                        said += QStringLiteral("\n\n") + hazards;
+                    QMessageBox::warning(this, tr("Damaged show file"), said);
                 });
             }
             /* Which venue, asked only when it isn't clear (board Q294,
@@ -9169,6 +9180,13 @@ bool App::writeShowRoot(QXmlStreamWriter &doc) const
     return newRoot;
 }
 
+/* A show is written to memory first, where QXmlStreamWriter::hasError() can
+   mean one thing: a character XML can't hold (the vertical tab of a name
+   pasted from Word), which it leaves out. All the rest is there, so it is no
+   reason not to save: taken for a full disk, it kept the show from ever being
+   saved again, and from having a recovery copy. */
+static const char *const KLeftOut = "has a name or note with a character no file can hold; saved without that character";
+
 QFile::FileError App::saveXML(const QString& fileName, bool autosave)
 {
     /* A save (not an autosave or a copy) makes this file the show, so its
@@ -9186,13 +9204,8 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
     if (!autosave)
         m_doc->setWorkspacePath(QFileInfo(fileName).absolutePath());
 
-    QString tempFileName(fileName);
-    tempFileName += ".temp";
-    QFile file(tempFileName);
-    if (file.open(QIODevice::WriteOnly) == false)
-        return file.error();
-
-    QXmlStreamWriter doc(&file);
+    QByteArray xml;
+    QXmlStreamWriter doc(&xml);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
 
@@ -9288,38 +9301,13 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
 
     /* End the document and close all the open elements */
     doc.writeEndDocument();
-    // A short write (a full disk, a volume gone) must never replace the
-    // show it was to replace: the old file stays, and the save says so.
-    bool written = writtenWhole(doc, &file);
-#ifdef Q_OS_UNIX
-    // Flush just this file's data to disk before the atomic rename below.
-    // A global sync() flushes EVERY dirty buffer system-wide and blocks the
-    // UI thread — seconds of beachball when the workspace lives on a slow or
-    // external volume (e.g. /Volumes/Ext). fsync() on this fd only writes our
-    // ~tens-of-KB workspace, which is milliseconds.
-    if (file.handle() != -1)
-        written = fsync(file.handle()) == 0 && written;
-#endif
-    file.close();
-    if (!written || file.error() != QFile::NoError)
-    {
-        qWarning() << "Could not write" << tempFileName << "-" << file.errorString() << "; kept" << fileName;
-        QFile::remove(tempFileName);
-        return QFile::WriteError;
-    }
-
-    // Save to actual requested file name
-    QFile currFile(fileName);
-    if (currFile.exists() && !currFile.remove())
-    {
-        qWarning() << "Could not erase" << fileName;
-        return currFile.error();
-    }
-    if (!file.rename(fileName))
-    {
-        qWarning() << "Could not rename" << tempFileName << "to" << fileName;
-        return file.error();
-    }
+    if (doc.hasError())
+        qWarning() << fileName << KLeftOut;
+    // A short write (a full disk, a volume gone) never replaces the show it
+    // was to replace: the old file stays, and the save says so.
+    const QFile::FileError error = QLCFile::writeWhole(fileName, xml);
+    if (error != QFile::NoError)
+        return error;
 
     if (!autosave)
     {
@@ -10489,14 +10477,6 @@ QString App::autosaveFilePath() const
     return m_fileName + ".autosave";
 }
 
-bool App::writtenWhole(const QXmlStreamWriter &writer, QFileDevice *file)
-{
-    if (file == nullptr)
-        return false;
-    const bool flushed = file->flush();
-    return !writer.hasError() && flushed && file->error() == QFileDevice::NoError;
-}
-
 void App::autosaveFailed(const QString &why)
 {
     // Never silent: a designer working for hours believes a recovery copy
@@ -10529,17 +10509,8 @@ void App::slotAutosave()
     qDebug() << "[Autosave] Saving to" << autosavePath;
 
     // Save to autosave file (similar to saveXML but without changing m_fileName)
-    QString tempFileName = autosavePath + ".temp";
-    QFile file(tempFileName);
-    if (file.open(QIODevice::WriteOnly) == false)
-    {
-        qWarning() << "[Autosave] Failed to open file for writing:" << tempFileName;
-        autosaveFailed(tr("couldn't open %1 (%2)").arg(QDir::toNativeSeparators(tempFileName),
-                                                      file.errorString()));
-        return;
-    }
-
-    QXmlStreamWriter doc(&file);
+    QByteArray xml;
+    QXmlStreamWriter doc(&xml);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
     doc.writeStartDocument();
@@ -10566,37 +10537,13 @@ void App::slotAutosave()
 
     doc.writeEndElement();
     doc.writeEndDocument();
+    if (doc.hasError())
+        qWarning() << "[Autosave]" << autosavePath << KLeftOut;
     // A short write keeps the last good recovery copy, and the chip says so.
-    bool written = writtenWhole(doc, &file);
-#ifdef Q_OS_UNIX
-    // fsync this file only — a global sync() beachballs the UI on external
-    // volumes (see saveXML). Autosave runs on a timer, so an inline global
-    // sync() would periodically freeze the app too.
-    if (file.handle() != -1)
-        written = fsync(file.handle()) == 0 && written;
-#endif
-    file.close();
-    if (!written || file.error() != QFile::NoError)
+    QString why;
+    if (QLCFile::writeWhole(autosavePath, xml, &why) != QFile::NoError)
     {
-        qWarning() << "[Autosave] Could not write" << tempFileName << "-" << file.errorString();
-        QFile::remove(tempFileName);
-        autosaveFailed(tr("couldn't write %1 (%2)").arg(QDir::toNativeSeparators(tempFileName),
-                                                       file.errorString()));
-        return;
-    }
-
-    // Move temp file to actual autosave file
-    QFile autosaveFile(autosavePath);
-    if (autosaveFile.exists() && !autosaveFile.remove())
-    {
-        qWarning() << "[Autosave] Could not remove old autosave file:" << autosavePath;
-        autosaveFailed(tr("couldn't replace %1").arg(QDir::toNativeSeparators(autosavePath)));
-        return;
-    }
-    if (!file.rename(autosavePath))
-    {
-        qWarning() << "[Autosave] Could not rename temp file to:" << autosavePath;
-        autosaveFailed(tr("couldn't write %1").arg(QDir::toNativeSeparators(autosavePath)));
+        autosaveFailed(tr("couldn't write %1 (%2)").arg(QDir::toNativeSeparators(autosavePath), why));
         return;
     }
 

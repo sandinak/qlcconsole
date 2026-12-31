@@ -18,6 +18,8 @@
 */
 
 #include <QtTest>
+#include <QGuiApplication>
+#include <QClipboard>
 #include "../common/fixtureeditor.h"
 #include <QSettings>
 #include <QTemporaryDir>
@@ -297,29 +299,6 @@ void Autosave_Test::aModifiedShowWritesARecoveryCopyThatLoadsBack()
    autosave, the error (naming the file) for a save. */
 void Autosave_Test::aSaveThatCannotWriteKeepsTheShowAndSaysSo()
 {
-    // A writer whose writes don't reach the file: not "written whole".
-    {
-        QTemporaryDir tmp;
-        QFile ro(tmp.filePath("ro.xml"));
-        QVERIFY(ro.open(QIODevice::WriteOnly));
-        ro.write("x");
-        ro.close();
-        QVERIFY(ro.open(QIODevice::ReadOnly));
-        QXmlStreamWriter w(&ro);
-        w.writeStartDocument();
-        w.writeTextElement("A", QString(64, QLatin1Char('a')));
-        w.writeEndDocument();
-        QVERIFY(!App::writtenWhole(w, &ro));
-        ro.close();
-        QFile ok(tmp.filePath("ok.xml"));
-        QVERIFY(ok.open(QIODevice::WriteOnly));
-        QXmlStreamWriter w2(&ok);
-        w2.writeStartDocument();
-        w2.writeTextElement("A", "b");
-        w2.writeEndDocument();
-        QVERIFY(App::writtenWhole(w2, &ok));
-    }
-
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString folder = dir.filePath("locked");
@@ -367,6 +346,48 @@ void Autosave_Test::aSaveThatCannotWriteKeepsTheShowAndSaysSo()
     QVERIFY(m_app->m_statusDirtyLabel != nullptr);
     QCOMPARE(m_app->m_statusDirtyLabel->text(), QString("⚠ Autosave failed"));
     QVERIFY(m_app->m_statusDirtyLabel->toolTip().contains("Save the show"));
+}
+
+void Autosave_Test::aPastedInvisibleCharacterNeverStopsASave()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Pasted.qlcc");
+    Doc *doc = m_app->doc();
+    m_app->clearDocument();
+    auto tidy = qScopeGuard([this]() { m_app->clearDocument(); });
+
+    // As it comes in: a field keeps what was pasted, and shows nothing of it.
+    QLineEdit field;
+    QGuiApplication::clipboard()->setText(QStringLiteral("House") + QChar(0x0b) + QStringLiteral("to half"));
+    field.paste();
+    QCOMPARE(field.text().size(), 13);
+    const QStringList names = { field.text(), QStringLiteral("Feed") + QChar(0x0c) + QStringLiteral("er"),
+                                QStringLiteral("Half") + QChar(0xd83d) + QStringLiteral("smile"),
+                                QStringLiteral("No") + QChar(0xffff) + QStringLiteral("char") };
+    for (int i = 0; i < names.size(); ++i)
+        QVERIFY(addNamedFixture(doc, names.at(i), i * 10) != nullptr);
+
+    QCOMPARE(m_app->saveXML(show), QFile::NoError);
+    QVERIFY(!doc->isModified());
+    doc->setModified();
+    m_app->slotAutosave();
+    QVERIFY(m_app->m_statusDirtyLabel != nullptr);
+    QVERIFY(m_app->m_statusDirtyLabel->text() != QString("⚠ Autosave failed"));
+    const QString copy = m_app->autosaveFilePath();
+    QVERIFY(QFile::exists(copy));
+
+    // Everything is in both, less the characters.
+    const QStringList kept = { "Feeder", "Halfsmile", "Houseto half", "Nochar" };
+    for (const QString &file : { show, copy })
+    {
+        m_app->clearDocument();
+        QCOMPARE(m_app->loadXML(file), QFile::NoError);
+        QVERIFY(m_app->damagedFile().isEmpty());
+        QStringList got = fixtureNames(doc);
+        got.sort();
+        QCOMPARE(got, kept);
+    }
 }
 
 void Autosave_Test::anUntitledShowsRecoveryCopyIsWhereStartUpLooks()

@@ -20,6 +20,7 @@
 
 #include <QXmlStreamReader>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QXmlStreamWriter>
 #include <QCoreApplication>
 #include <QFile>
@@ -112,6 +113,17 @@ bool QLCFile::writeXMLHeader(QXmlStreamWriter *xml, const QString &content, cons
     xml->writeEndElement(); // close KXMLQLCCreator
 
     return true;
+}
+
+QFile::FileError QLCFile::writeWhole(const QString &path, const QByteArray &contents, QString *why)
+{
+    QSaveFile file(path);
+    if (file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size() && file.commit())
+        return QFile::NoError;
+    qWarning() << Q_FUNC_INFO << "Could not write" << path << "-" << file.errorString();
+    if (why != nullptr)
+        *why = file.errorString();
+    return file.error() == QFile::NoError ? QFile::WriteError : file.error();
 }
 
 QString QLCFile::errorString(QFile::FileError error)

@@ -27,6 +27,7 @@
 
 #include "webaccessauth.h"
 #include "qlcconfig.h"
+#include "qlcfile.h"
 
 #include "qhttprequest.h"
 #include "qhttpresponse.h"
@@ -93,12 +94,8 @@ bool WebAccessAuth::savePasswordsFile() const
     if (m_passwordsFile.isEmpty())
         return false;
 
-    QFile file(m_passwordsFile);
-
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
-        return false;
-
-    QTextStream stream(&file);
+    QByteArray lines;
+    QTextStream stream(&lines);
 
     foreach (QString username, m_passwords.keys())
     {
@@ -111,7 +108,8 @@ bool WebAccessAuth::savePasswordsFile() const
             << user.passwordSalt << Qt::endl;
     }
 
-    return true;
+    stream.flush();
+    return QLCFile::writeWhole(m_passwordsFile, lines) == QFile::NoError;
 }
 
 WebAccessUser WebAccessAuth::authenticateRequest(const QHttpRequest* req, QHttpResponse* res) const

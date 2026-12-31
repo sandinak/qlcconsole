@@ -1246,10 +1246,6 @@ public:
      * @return QFile::NoError if successful.
      */
     QFile::FileError saveXML(const QString& fileName, bool autosave = false);
-    /** Whether everything written to @a file through @a writer reached it
-     *  (no writer error, the flush took): a save that wasn't never replaces
-     *  the file it was to replace. */
-    static bool writtenWhole(const QXmlStreamWriter &writer, QFileDevice *file);
 
     /** Save As's file types: qlcconsole's .qlcc, QLC+ 4's .qxw, any file. */
     static QStringList saveAsFilters();
