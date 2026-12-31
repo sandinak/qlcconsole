@@ -46,6 +46,8 @@
 #include <QPainter>
 #include <QStyleOptionGraphicsItem>
 #include <QVideoWidget>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QVideoSink>
 #include <functional>
 
@@ -388,6 +390,59 @@ void TimelineViewer_Test::theFirstVideoOpensTheViewer()
     sm()->slotFunctionDropped(second->id(), 8000, m_show->tracks().first());
     settle();
     QVERIFY(!sm()->viewerShown());
+}
+
+void TimelineViewer_Test::aStreamWaitsForOperateOrPlay()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    // The other computer: counts who calls, answers nothing.
+    QTcpServer other;
+    QVERIFY(other.listen(QHostAddress::LocalHost));
+    int calls = 0;
+    connect(&other, &QTcpServer::newConnection, this, [&]() {
+        while (QTcpSocket *s = other.nextPendingConnection())
+        {
+            ++calls;
+            s->disconnectFromHost();
+        }
+    });
+    const QString url = QStringLiteral("http://127.0.0.1:%1/clip.mp4").arg(other.serverPort());
+    Doc *doc = m_app->doc();
+    QXmlStreamReader xml(QStringLiteral("<Engine><Function ID=\"7\" Type=\"Video\" Name=\"Camera\">"
+                                        "<Source>%1</Source></Function></Engine>").arg(url));
+    QVERIFY(xml.readNextStartElement());
+    QVERIFY(doc->loadXML(xml, false));
+    Video *camera = qobject_cast<Video *>(doc->function(7));
+    QVERIFY(camera != nullptr);
+    QCOMPARE(camera->sourceUrl(), url);
+    // The show opened, and the clip under the playhead: nobody called.
+    m_show = new Show(doc);
+    QVERIFY(doc->addFunction(m_show));
+    m_show->addTrack(new Track());
+    sm()->updateShowsCombo();
+    sm()->m_showsCombo->setCurrentIndex(sm()->m_showsCombo->findData(m_show->id()));
+    settle();
+    sm()->slotFunctionDropped(camera->id(), 0, m_show->tracks().first());
+    settle();
+    moveTo(100);
+    QTest::qWait(400);
+    QCOMPARE(calls, 0);
+    QVERIFY(VideoProvider::isWaiting(url));
+    // Operate: ready for its cue.
+    doc->setMode(Doc::Operate);
+    QVERIFY(waitUntil([&]() { return calls > 0; }, 8000));
+    QVERIFY(!VideoProvider::isWaiting(url));
+    doc->setMode(Doc::Design);
+
+    // One a person types in is opened there and then.
+    calls = 0;
+    const QString typed = QStringLiteral("http://127.0.0.1:%1/typed.mp4").arg(other.serverPort());
+    Video *mine = new Video(doc);
+    mine->setSourceUrl(typed);
+    QVERIFY(doc->addFunction(mine));
+    QVERIFY(!VideoProvider::isWaiting(typed));
+    QVERIFY(waitUntil([&]() { return calls > 0; }, 8000));
 }
 
 void TimelineViewer_Test::aStoppedPlayheadShowsItsFrame()
