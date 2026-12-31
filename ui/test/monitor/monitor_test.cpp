@@ -40636,6 +40636,50 @@ void Monitor_Test::fixturePropertiesFindItIsUnderDmx()
     QCOMPARE(s.inRow, QStringList({ "fixtureLocate" }));
 }
 
+/* Pressed, each greys itself and says what it does until the value is taken
+   back. They held their own button by a place on the stack that something
+   else had by then: another button changed, or the app crashed. */
+void Monitor_Test::fixturePropertiesIdentifyAndResetSayTheyRun()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    FixtureCleanup cleanup(m_doc);
+    Fixture *f = stagedWithMaintenance(m_doc, &cleanup);
+    QVERIFY(f != nullptr);
+    QVERIFY(m_doc->patchFixture(f->id(), 0, 440));
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+
+    bool found = false;
+    QStringList before, after;
+    auto buttons = [](QWidget *dlg) {
+        QStringList l;
+        for (const QPushButton *b : dlg->findChildren<QPushButton *>())
+            l << b->objectName() + '|' + b->text() + '|' + QString::number(b->isEnabled());
+        return l;
+    };
+    driveDialog([&](QWidget *dlg) {
+        QPushButton *identify = dlg->findChild<QPushButton *>(QStringLiteral("fixtureIdentify"));
+        QPushButton *reset = dlg->findChild<QPushButton *>(QStringLiteral("fixtureReset"));
+        if (identify == nullptr || reset == nullptr)
+            return false;
+        found = true;
+        before = buttons(dlg);
+        identify->click();
+        reset->click();
+        after = buttons(dlg);
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(f->id());
+    QVERIFY(found);
+    QStringList changed;
+    for (int i = 0; i < before.size() && before.size() == after.size(); ++i)
+        if (before.at(i) != after.at(i))
+            changed << after.at(i);
+    QVERIFY2(changed.size() == 2, qPrintable(changed.join(QStringLiteral("; "))));
+    QCOMPARE(changed, QStringList({ QStringLiteral("fixtureIdentify|Identifying…|0"), QStringLiteral("fixtureReset|Resetting…|0") }));
+}
+
 void Monitor_Test::aLiveHeadsTurnIsSaidFirst()
 {
     TurnRig rig;

@@ -16643,8 +16643,8 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                     identBtn->setToolTip(refusal);
                 }
                 const int iCh = identifyCh; const uchar iVal = identifyVal;
-                connect(identBtn, &QPushButton::clicked, [&, iCh, iVal]() {
-                    sendMaintenance(fxi->id(), iCh, iVal);
+                connect(identBtn, &QPushButton::clicked, &dlg, [this, identBtn, fxId_dlg, iCh, iVal]() {
+                    sendMaintenance(fxId_dlg, iCh, iVal);
                     identBtn->setEnabled(false);
                     identBtn->setText(tr("Identifying…"));
                     QTimer::singleShot(maintenanceHoldMs(), identBtn, [identBtn]() {
@@ -16667,8 +16667,8 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                     resetBtn->setToolTip(refusal);
                 }
                 const int rCh = resetCh; const uchar rVal = resetVal;
-                connect(resetBtn, &QPushButton::clicked, [&, rCh, rVal]() {
-                    sendMaintenance(fxi->id(), rCh, rVal);
+                connect(resetBtn, &QPushButton::clicked, &dlg, [this, resetBtn, fxId_dlg, rCh, rVal]() {
+                    sendMaintenance(fxId_dlg, rCh, rVal);
                     resetBtn->setEnabled(false);
                     resetBtn->setText(tr("Resetting…"));
                     QTimer::singleShot(maintenanceHoldMs(), resetBtn, [resetBtn]() {
