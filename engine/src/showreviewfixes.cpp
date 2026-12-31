@@ -28,7 +28,9 @@
    Kind: Fix (one-click, done by the Review panel, safe and unambiguous),
    Go There (the finding's jump opens the place), Manual (says why it can't
    be automatic). Anything that changes how the show behaves in a way a
-   person should decide is never Fix; hazards are Go There at most. */
+   person should decide is never Fix; hazards are Go There at most. One that
+   changes how a cue plays and has one answer (CUE-18) is a Fix for that row
+   alone (kAlone): never in Fix All Safe, and a double-click only goes there. */
 
 namespace {
 
@@ -39,8 +41,11 @@ struct Row
     /** A hazard or safety decision: its Fix is for that finding alone, never
      *  Fix All Safe or a Fix over several rows (ShowReview::isSafetyFix()) */
     bool safety = false;
+    /** Not safety, but it changes how a cue plays: that finding alone too. */
+    bool alone = false;
 };
 constexpr bool kSafety = true;
+constexpr bool kAlone = true;
 
 const QHash<QString, Row> &rows()
 {
@@ -57,11 +62,11 @@ const QHash<QString, Row> &rows()
     { "FIX-30", { F::GoThere, tr("Open the show on the computer that has the modifier and save it there: the show then carries it. Or put its .qxmt file in this computer's modifier folder (the footer's entry names it) and open the show again, or choose another modifier in Fixtures ▸ Channel Behaviour & Modifiers….") } },
     { "FIX-02", { F::GoThere, tr("Open the definition of %f in the Fixture Editor and fix what it lists, or pick a corrected definition for the fixture.") } },
     { "FIX-03", { F::GoThere, tr("Double-click it to see what changes and which cues use it, then update the definition of %f. Undo puts the old one back.") } },
-    { "FIX-05", { F::GoThere, tr("Put %f on the plot: drop it on the stage in Rig Overview so focus calls can aim it.") } },
+    { "FIX-05", { F::GoThere, tr("Put %f on the plot: drop it on the stage in the Lighting Studio so focus calls can aim it.") } },
     { "FIX-07", { F::GoThere, tr("Enter lumens and watts on the definition of %f, Physical tab, so the plot and power checks stop guessing.") } },
     { "FIX-08", { F::GoThere, tr("Mark %f as working again in Fixtures, or take it out of the scenes and cues that still use it.") } },
     { "FIX-14", { F::GoThere, tr("Give each of %f its own name: Fix runs the footer's Number Them (Name 2, Name 3), or rename them in Fixtures.") } },
-    { "FIX-15", { F::GoThere, tr("Raise %f above the floor in Rig Overview (its height), or move it out of the set piece it sits inside.") } },
+    { "FIX-15", { F::GoThere, tr("Raise %f above the floor in the Lighting Studio (its height), or move it out of the set piece it sits inside.") } },
     { "FIX-16", { F::GoThere, tr("Set %f's height on the plot, or tell the plot which deck it is on, so it isn't drawn on the floor row.") } },
     { "FIX-17", { F::GoThere, tr("Fit a picture to the gobo slots of %f in Gobo Wheels, or leave it: only the preview is plain.") } },
     { "FIX-18", { F::GoThere, tr("Set the beam angle and the pan/tilt range on the definition of %f, Physical tab, so the plot can draw its beam.") } },
@@ -71,12 +76,12 @@ const QHash<QString, Row> &rows()
     { "FIX-26", { F::GoThere, tr("Look at the real %f with every channel at 0, on its key switch until you have. Then mark its channels in the Fixture Editor's Hazard tab, or accept this once you have seen it dark. Safety: never changed for you."), kSafety } },
     { "FIX-27", { F::GoThere, tr("Open the definition of %f in the Fixture Editor, Hazard tab, and confirm each channel against its manual. Safety: never confirmed for you."), kSafety } },
     { "FIX-28", { F::GoThere, tr("Find the value that turns %f off in its manual, or by trying it with the key switch in reach, and set it in the Fixture Editor's Hazard tab. Until then use its key switch. Safety: never guessed for you."), kSafety } },
-    { "FIX-22", { F::GoThere, tr("Give each hazard the spotters who must hold it (Show Settings ▸ Hazards), and this computer the keys its Board operator holds, arms and kills with (Control ▸ Control Surfaces… ▸ Hazards). Safety: only you can decide who holds it."), kSafety } },
+    { "FIX-22", { F::GoThere, tr("Give each hazard the spotters who must hold it (Settings ▸ Hazards), and this computer the keys its Board operator holds, arms and kills with (Control ▸ Control Surfaces… ▸ Hazards). Safety: only you can decide who holds it."), kSafety } },
     { "FIX-23", { F::GoThere, tr("Look at %f in Fixtures and check it is a hazard (fog, haze, pyro, a switch) with its safe state set. A guessed one is best said by its definition: the Fixture Editor's Hazard tab. Safety: its spotters are never changed for you."), kSafety } },
-    { "FIX-29", { F::OneClick, tr("Fix (this finding alone, never Fix All Safe) puts what the row says on %f, here and at every venue, and takes the row away: nothing gets less protected. Then check them in Show Settings ▸ Hazards."), kSafety } },
+    { "FIX-29", { F::OneClick, tr("Fix (this finding alone, never Fix All Safe) puts what the row says on %f, here and at every venue, and takes the row away: nothing gets less protected. Then check them in Settings ▸ Hazards."), kSafety } },
     { "FIX-25", { F::GoThere, tr("In the cue after the one that fires the burst, set the hazard to Out, or accept it if it is meant to stay up. Safety: never changed for you."), kSafety } },
     { "FIX-24", { F::GoThere, tr("Take the effect off the hazard %f in its cue, or make it a plain on and off. Safety: never changed for you."), kSafety } },
-    { "FIX-31", { F::GoThere, tr("Choose the crew station that moves %f: Fixture Properties, Moved by. Stations are named in Show Settings ▸ Crew.") } },
+    { "FIX-31", { F::GoThere, tr("Choose the crew station that moves %f: Fixture Properties, Moved by. Stations are named in Settings ▸ Crew & Phones.") } },
     { "FX-02", { F::GoThere, tr("Point the RGB matrix at lights that mix colour, or change the look to a dimmer or chase.") } },
     { "FX-03", { F::GoThere, tr("Open the effect and give it something to move: more than one step, a size above 0, a speed above 0.") } },
     { "FX-07", { F::GoThere, tr("Choose a script for the effect look in its scene, or install the script it names on this computer.") } },
@@ -109,24 +114,24 @@ const QHash<QString, Row> &rows()
     { "CUE-05", { F::GoThere, tr("Set an auto-follow time on the cue, or turn auto-follow off so it waits for GO.") } },
     { "CUE-06", { F::GoThere, tr("Renumber one of the cues sharing the number, so each GO lands where you mean.") } },
     { "CUE-07", { F::GoThere, tr("Un-skip the cue, or delete it if it is never coming back.") } },
-    { "CUE-08", { F::GoThere, tr("Fix the base cue as listed: it is the state every cue below tracks from.") } },
+    { "CUE-08", { F::GoThere, tr("A released layer goes back to the list's base cue. Choose a cue before the release as Base cue on the list's page, and don't skip it; if going dark is what you want, mark it Not a Problem.") } },
     { "CUE-11", { F::GoThere, tr("Break the include loop or re-point the dangling reference at a list that still exists.") } },
-    { "CUE-12", { F::GoThere, tr("Play the reusable copy in the cue, not the original, or mark the original as used here on purpose.") } },
-    { "CUE-13", { F::GoThere, tr("Put a Cue Runner or a button for this list on the board, or delete the list.") } },
-    { "CUE-15", { F::GoThere, tr("Add a Sub GO to the board for this list, or take the Sub GO cue out.") } },
-    { "CUE-17", { F::GoThere, tr("Make the press a plain hit: switch off tracking and repeat on it, so it lets go when released.") } },
-    { "CUE-18", { F::GoThere, tr("Share the fade times with the reusable (Share Fades) so a change is made once.") } },
+    { "CUE-12", { F::GoThere, tr("Point what it names (a button, a chaser, the Timeline) at the Show Tree list instead of the old chaser, so it plays the show as it is now.") } },
+    { "CUE-13", { F::GoThere, tr("Put a Cue Runner or a button for this list on the Virtual Console, or delete the list.") } },
+    { "CUE-15", { F::GoThere, tr("Put a Cue Runner that shows Sub GO on the Virtual Console, or set the sub-cues to Auto-follow. If you run the show from the Run tab or a show board, mark it Not a Problem.") } },
+    { "CUE-17", { F::GoThere, tr("Give the press a cue of its own and set Release After This Cue on its layer, so nothing after it presses it again. Take it out of a chase that comes round.") } },
+    { "CUE-18", { F::OneClick, tr("Fix (this finding alone) gives every use the first use's fades, as one undo step. Uses that had others fade differently from then on: open the cue first to see which is right."), !kSafety, kAlone } },
     { "CUE-19", { F::GoThere, tr("Set the cue to Auto-follow (Next cue plays on), or loop a number of times instead.") } },
-    { "VC-01", { F::GoThere, tr("Two hits drive the same place: give each its own place on the board, or let one win by order and mark it meant.") } },
-    { "VC-02", { F::GoThere, tr("A narrow hit is overridden by a wider one: reorder them on the board, or remove the overridden one.") } },
+    { "VC-01", { F::GoThere, tr("Give the two hits different lights, or different places (a cue, a song, the list), or mark it Not a Problem when they are never on together.") } },
+    { "VC-02", { F::GoThere, tr("Nothing to fix if that is what you want: the hit in the narrower place plays while its place is live. If not, put one of the two on another Virtual Console button.") } },
     { "VC-13", { F::GoThere, tr("Open the cue it fights. Light different fixtures with the busk look, or park the cue list (footer, Overrides) while you busk; nothing is blocked.") } },
-    { "VC-03", { F::GoThere, tr("Give the hit a button, key or input so someone can fire it, or delete it.") } },
-    { "VC-04", { F::GoThere, tr("Attach a function to the button in the board map, or delete the button.") } },
-    { "VC-05", { F::GoThere, tr("Give one of the two buttons a different key in the board map.") } },
-    { "VC-06", { F::GoThere, tr("Re-learn one of the two controls on a different input in the board map.") } },
+    { "VC-03", { F::GoThere, tr("Right-click the hit, Assign to Control…, and press a key on a board or the keyboard; or put it on a Virtual Console button. Delete it if nobody needs it.") } },
+    { "VC-04", { F::GoThere, tr("Attach a function to it on the Virtual Console, or delete it there.") } },
+    { "VC-05", { F::GoThere, tr("Give one of the two a different key on the Virtual Console.") } },
+    { "VC-06", { F::GoThere, tr("Give one of the two a different input on the Virtual Console.") } },
     { "VC-07", { F::GoThere, tr("Patch an input for that universe in Connections ▸ Devices, or re-learn the control on an input that exists.") } },
-    { "VC-08", { F::GoThere, tr("Point the Cue Runner at a cue list in the board map, or delete it.") } },
-    { "VC-09", { F::GoThere, tr("Check the Cue List on the upgraded chaser still plays the steps you expect, in the board map.") } },
+    { "VC-08", { F::GoThere, tr("Point the Cue Runner at a cue list in its properties on the Virtual Console, or delete it.") } },
+    { "VC-09", { F::GoThere, tr("On the Virtual Console, put a Cue Runner on the Show Tree list in place of this Cue List: it still plays the old chaser.") } },
     { "CTL-01", { F::GoThere, tr("Plug the stop device back in, or learn a new emergency stop in Control ▸ Control Surfaces… ▸ All Surfaces ▸ Control Map ▸ Emergency Stop…. Safety: never changed for you."), kSafety } },
     { "MOV-01", { F::GoThere, tr("Move the head in the dark (a blackout step first), or fade it; a head moving in light shows on the audience.") } },
     { "MOV-02", { F::GoThere, tr("Give the head time in black before the move: lengthen the dark step, or move after the light fades.") } },
@@ -184,6 +189,18 @@ bool ShowReview::isSafetyFix(const QString &checkId)
     return it != rows().constEnd() && it->safety;
 }
 
+bool ShowReview::fixesAlone(const QString &checkId)
+{
+    const auto it = rows().constFind(checkId);
+    return it != rows().constEnd() && (it->safety || it->alone);
+}
+
+bool ShowReview::changesHowItPlays(const QString &checkId)
+{
+    const auto it = rows().constFind(checkId);
+    return it != rows().constEnd() && it->alone;
+}
+
 ReviewFinding::FixKind ShowReview::fixKind(const ReviewFinding &finding)
 {
     const auto it = rows().constFind(finding.check);
@@ -214,6 +231,9 @@ bool ShowReview::oneClickApplies(const ReviewFinding &finding)
     // An old show's hazard type row: named by its key (its fixtures may all be away).
     if (finding.check == QLatin1String("FIX-29"))
         return !finding.jumpData.isEmpty();
+    // A reusable's fades: the cue it is used in first, then the reusable.
+    if (finding.check == QLatin1String("CUE-18"))
+        return finding.jumpData.count() > 1;
     // PAT-01 / PAT-02 move one fixture: each needs fixture targets.
     if (finding.check != QLatin1String("PAT-01") && finding.check != QLatin1String("PAT-02"))
         return false;

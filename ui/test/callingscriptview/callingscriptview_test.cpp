@@ -168,6 +168,29 @@ void CallingScriptView_Test::cueHereCallsTheSelectedWord()
     QCOMPARE(view.sheet().markerCount(), 0);
 }
 
+void CallingScriptView_Test::theCueMenuHasSubCuesUnderTheirCue()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 a = st->addSubCue(m_cues[1], "Hands");
+    const quint32 b = st->addSubCue(m_cues[1], "Heads", a);
+    QVERIFY(a != Function::invalidId() && b != Function::invalidId());
+    CallingScriptView view(m_doc, m_prod);
+    const QComboBox *menu = nullptr;
+    for (const QComboBox *c : view.findChildren<QComboBox *>())
+        if (c->findData(m_cues[0]) >= 0)
+            menu = c;
+    QVERIFY(menu != nullptr);
+    QStringList shown;
+    for (int i = 0; i < menu->count(); ++i)
+        shown << menu->itemText(i);
+    const ShowTree::CueList *list = st->cueList(m_list);
+    QVERIFY(list != nullptr);
+    const QString cue = st->cueNumber(*list, 1);
+    QCOMPARE(shown, QStringList() << st->cueNumber(*list, 0) + "  House" << cue + "  Walk-in"
+             << "    " + cue + ".S1  Hands" << "    " + cue + ".S2  Heads"
+             << st->cueNumber(*list, 2) + "  Finale");
+}
+
 void CallingScriptView_Test::droppingACueFromTheTreeOnAWord()
 {
     CallingScriptView view(m_doc, m_prod);
@@ -683,8 +706,9 @@ void CallingScriptView_Test::pictures()
     const quint32 list = st->addCueList(prod, "Production Show");
     QVERIFY(st->setNumbering(prod, Numbering::ShowPartIteration));
     const quint32 setup = st->addSection(list, "Startup");
+    st->renameNode(setup, "House");
     st->addCue(list, 0, "Preshow");
-    st->addSection(list, "Everybody Scream");
+    st->renameNode(st->addSection(list, "Everybody Scream"), "Big hit");
     st->addCue(list, 2, "Ahhs");
     st->addSection(list, "Lets Dance");
     st->addCueList(prod, "Band");                       // two lists: the picker shows

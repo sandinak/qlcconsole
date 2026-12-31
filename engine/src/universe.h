@@ -571,8 +571,11 @@ public:
      *  to the requested pause state */
     void setFaderPause(quint32 functionID, bool enable);
 
-    /** Set a fade out time to every fader of this universe.
-     *  This is used from the fadeAndStopAll functionality */
+    /** Every function's fader of this universe fades out over @p fadeTime,
+     *  whatever its function's own time (GenericFader::fadeAndStop()); what
+     *  an effect or an override hit has on the wire fades from there.
+     *  This is used from the fadeAndStopAll functionality, which stops the
+     *  effects themselves after it. */
     void setFaderFadeOut(int fadeTime);
 
     /** STOP ALL: no function's fader fades out any more, the ones already on
@@ -1041,6 +1044,11 @@ private:
      *  go, and who it was is kept a while for letGo(). Under m_fadersMutex. */
     void noteDeparted(const QSharedPointer<GenericFader> &fader);
 
+    /** Fade and stop: the channels effects write and override hits cover
+     *  go, at the level on the wire, onto one fader that setFaderFadeOut()
+     *  fades. Under m_frameMutex and m_fadersMutex. */
+    void freezeForFadeOut();
+
     /** Per channel: the token (GenericFader::token()) of the fader that let
      *  go of it last, and the frame it did */
     std::unique_ptr<std::atomic<quint32>[]> m_letGoBy;
@@ -1192,6 +1200,12 @@ public:
      *  its own thread (a board's level meters, BoardTransport, ten times a
      *  second on the main thread, where a key's press waits behind it). */
     bool tryPreGMValues(QByteArray *out) const;
+
+    /** One finished frame, both ways: before the Grand Master and Blackout
+     *  into @p before, as sent into @p sent. As tryPreGMValues(): false, and
+     *  both as they were, while a frame is being built (what an effect that
+     *  reacts to the stage reads, StageBeams, on the main thread). */
+    bool tryFrames(QByteArray *before, QByteArray *sent) const;
 
     /**
      * Get the current pre-Grand-Master value (used by functions and everyone

@@ -14,7 +14,7 @@ app's.
 | **Stage left / stage right (SL / SR)** | The performers' left / right as they face the audience. |
 | **Centre line, DSC / CL** | The line down the middle of the stage; downstage centre is where it meets the front. [Stage marks](lighting-studio.md#stage-marks-centre-line-curtain-line-number-line) |
 | **Curtain line** | Where the main curtain hangs, across the stage (also the setting line; the plaster line is the proscenium's). On the plot it is in **Show ▸ Stage Lines**. |
-| **Number line** | A line across the front of the stage numbered out from the centre, in the units set in **Settings ▸ Units**, for spiking and focusing. The plot's own is in **Show ▸ Stage Lines**; a real one laid on the floor is **Add ▸ Add Scenery ▸ Number Line…**. |
+| **Number line** | A line across the front of the stage numbered out from the centre, in the units set in **Settings ▸ Appearance ▸ Units**, for spiking and focusing. The plot's own is in **Show ▸ Stage Lines**; a real one laid on the floor is **Add ▸ Add Scenery ▸ Number Line…**. |
 | **Apron** | The stage downstage of the curtain line. On the main deck's plot layer, with its depth and front curve. |
 | **Stage pieces** | The centre line and DSC mark, curtain line, number line and apron: each shown, locked and moved on its own. |
 | **Cyc (cyclorama)** | The large cloth across the back of the stage, lit to fill the background with colour. |
@@ -110,7 +110,7 @@ app's.
 | **Move in black (MIB)** | Turning a light to its next place while it is dark, so the audience never sees it swing. [Move in black](show-tree.md#move-in-black) |
 | **Fade / hold / follow** | How long a change takes / how long a cue waits before the next plays by itself / a cue that plays by itself. |
 | **Delay / fade curve** | How long one look waits after GO before it fades / whether a fade runs straight, or starts or ends gently. [Fade curves and delays](show-tree.md#fade-curves-and-delays) |
-| **Sub-cue** | A cue inside a cue (1.0.2.1) for stomps and stings within a section; **Sub GO** steps them. [Sub-cues](show-tree.md#sub-cues) |
+| **Sub-cue** | A cue inside a cue (1.0.2.S1) for stomps and stings within a section; **Sub GO** steps them. [Sub-cues](show-tree.md#sub-cues) |
 | **Hit** | A look kept ready to fire by hand over the running list, for busking; where it lives is when it can fire. [Hits](show-tree.md#hits-busking) |
 | **What wins** | Which of two things asking for one light you see. [What wins](what-wins.md) |
 | **Override hit** | A hit that wins over everything on its lights, brightness too. |

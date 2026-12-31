@@ -1389,6 +1389,49 @@ void PlotAlignment_Test::studioRulersPaintOverTheRig()
     QVERIFY2(differ == 0, qPrintable(QStringLiteral("the deck paints over %1 ruler px").arg(differ)));
 }
 
+void PlotAlignment_Test::rulerNumbersKeepApart()
+{
+    const QFontMetrics fm(QApplication::font());
+    for (qreal apart : { 3.0, 7.0, 12.0, 18.0, 30.0, 60.0 })
+        for (bool fromCentre : { false, true })
+        {
+            QVector<MonitorGraphicsView::RulerTick> ticks;
+            const int first = fromCentre ? -40 : 0;
+            for (int v = first; v <= 40; ++v)
+            {
+                MonitorGraphicsView::RulerTick t;
+                t.value = v;
+                t.pixel = 40.0 + (v - first) * apart;
+                t.label = fromCentre && v == 0 ? QStringLiteral("CL") : QString::number(qAbs(v));
+                t.major = v % 5 == 0;
+                ticks << t;
+            }
+            const QSet<int> got = MonitorRuler::numberedTicks(ticks, fm, fromCentre);
+            QVERIFY(!got.isEmpty());
+            qreal end = -1e9;
+            QList<int> values;
+            for (int i = 0; i < ticks.size(); ++i)
+            {
+                if (!got.contains(i))
+                    continue;
+                const auto &t = ticks.at(i);
+                const qreal w = fm.horizontalAdvance(t.label);
+                // As paintEvent() places them: on the tick, CL beside its own.
+                const qreal from = fromCentre && t.value == 0.0 ? t.pixel + 2 : t.pixel - w / 2;
+                QVERIFY2(from > end + 2, qPrintable(QStringLiteral("%1 px apart: %2 touches the one before")
+                                                        .arg(apart).arg(t.label)));
+                end = from + w;
+                values << qRound(t.value);
+            }
+            // The zero is there, and the rest are a round step apart.
+            QVERIFY(values.contains(0));
+            if (apart >= 60.0)
+                QVERIFY2(values.size() >= ticks.size() - 1, qPrintable(QString::number(values.size())));
+            for (int v : values)
+                QVERIFY(apart >= 30.0 || v % 2 == 0 || v % 5 == 0);
+        }
+}
+
 /* The three zeros: in the Rig Overview the ruler counts across the stage
    from the centre line, as the plot's ruler and the target readouts do --
    or from the ⌖ origin when one is set. It counted from the stage's corner. */

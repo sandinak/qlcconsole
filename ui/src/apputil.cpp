@@ -23,6 +23,9 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QMessageBox>
+#include <QTextDocument>
+#include <QGraphicsView>
+#include <QGraphicsItem>
 #include <QTextStream>
 #include <QSettings>
 #include <QProcess>
@@ -78,6 +81,7 @@
 #include "qlcfixturemode.h"
 #include "qlcphysical.h"
 #include "showstatus.h"
+#include "outputcauses.h"
 #include "showembedding.h"
 #include "channelmodifier.h"
 #include "qlcmodifierscache.h"
@@ -91,6 +95,34 @@
 #include "wledfixture.h"
 #include "universe.h"
 #include "qlcfixturedefcache.h"
+
+/****************************************************************************
+ * Text from elsewhere
+ ****************************************************************************/
+
+QString AppUtil::safeText(const QString &text)
+{
+    if (!text.contains(QLatin1Char('<')) || !Qt::mightBeRichText(text))
+        return text;
+    /* What Qt would open: a picture, a background, a style sheet. The app's
+       own (":/icon.png", qrc:) and one the text carries itself are fine. */
+    static const QRegularExpression named(
+        QStringLiteral("\\b(?:src|background)\\s*+=\\s*+[\"']?+\\s*+(?!:/|qrc:|data:)"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression style(QStringLiteral(
+        "<\\s*link\\b|@import|url\\s*\\("
+        // the same, spelled with an entity or an escape
+        "|style\\s*=\\s*(?:\"[^\"]*[&\\\\]|'[^']*[&\\\\]|[^\\s\"'>]*[&\\\\])|<\\s*style\\b[^<]*\\\\"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (!text.contains(named) && !text.contains(style))
+        return text;
+    // Spelled out, so that asking again changes nothing.
+    QString plain = Qt::convertFromPlainText(text, Qt::WhiteSpaceNormal);
+    plain.replace(QLatin1Char('='), QLatin1String("&#61;"));
+    plain.replace(QLatin1Char('('), QLatin1String("&#40;"));
+    plain.replace(QLatin1Char('@'), QLatin1String("&#64;"));
+    return plain;
+}
 
 /****************************************************************************
  * Application identity
@@ -114,7 +146,14 @@ QIcon AppUtil::applicationIcon(const QString &name)
 void AppUtil::setApplicationIdentity(const QString &name)
 {
     QGuiApplication::setDesktopFileName(name);
-#if !defined(Q_OS_MACOS)
+#if defined(Q_OS_MACOS)
+    /* The Dock takes the bundle's icon: right for qlcconsole, and the same
+       one for the Fixture Editor, which runs from inside that bundle. A
+       program with a Dock picture of its own puts it up here. */
+    const QString dock = QStringLiteral(":/dockicon/%1.png").arg(name);
+    if (QFile::exists(dock))
+        QApplication::setWindowIcon(QIcon(dock));
+#else
     QApplication::setWindowIcon(applicationIcon(name));
 #endif
 }
@@ -286,7 +325,40 @@ public:
             return;
         }
         QProxyStyle::drawPrimitive(element, option, painter, widget);
+        if (option != nullptr && painter != nullptr
+            && (element == PE_IndicatorCheckBox || element == PE_IndicatorItemViewItemCheck))
+            outlineTickBox(element, option, painter);
     }
+
+    /* An empty tick box on a dark theme. Fusion's edge is a shade of the
+       page's own colour (#1e222a on #262b33), so a setting that is off read
+       as plain text; an edge at 3:1 on the page, as a control's has to be.
+       macOS draws its own boxes. */
+    void outlineTickBox(PrimitiveElement element, const QStyleOption *option, QPainter *painter) const
+    {
+        if (baseStyle() == nullptr || baseStyle()->name().compare(QLatin1String("fusion"), Qt::CaseInsensitive) != 0)
+            return;
+        // Fusion's own mark for the keyboard's box stays.
+        if ((option->state & State_HasFocus) && (option->state & State_KeyboardFocusChange))
+            return;
+        QColor page = option->palette.color(QPalette::Active, element == PE_IndicatorItemViewItemCheck
+                                                                  ? QPalette::Base : QPalette::Window);
+        page.setAlpha(255);
+        if (!isDark(page))
+            return;
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        painter->translate(0.5, 0.5);
+        painter->setPen(edgeOn(page, option->palette.color(QPalette::Active, QPalette::WindowText),
+                               (option->state & State_Enabled) ? 3.0 : 2.0));
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRect(option->rect.adjusted(0, 0, -1, -1));
+        painter->restore();
+    }
+
+    static bool isDark(const QColor &page);
+    /** @p ink moved toward @p page as far as @p ratio to 1 allows. */
+    static QColor edgeOn(const QColor &page, QColor ink, double ratio);
 
     QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size,
                            const QWidget *widget) const override
@@ -419,11 +491,28 @@ protected:
         QWidget *w = static_cast<QWidget *>(obj);
         if (w->toolTipDuration() < 0)
             w->setToolTipDuration(AppUtil::toolTipKeepMs());
+        // A name in it that opens a file is shown as it is typed instead.
+        if (const QString safe = AppUtil::safeText(w->toolTip()); safe != w->toolTip())
+            w->setToolTip(safe);
+        const QHelpEvent *help = static_cast<QHelpEvent *>(event);
+        if (QGraphicsView *scene = qobject_cast<QGraphicsView *>(w->parentWidget()))
+        {
+            for (QGraphicsItem *item : scene->items(help->pos()))
+                if (const QString safe = AppUtil::safeText(item->toolTip()); safe != item->toolTip())
+                    item->setToolTip(safe);
+            return false;
+        }
         QAbstractItemView *view = w->parentWidget() != nullptr
                 ? qobject_cast<QAbstractItemView *>(w->parentWidget()) : nullptr;
         if (view == nullptr || view->viewport() != w)
             return false;
-        const QPoint at = static_cast<QHelpEvent *>(event)->globalPos();
+        const QPoint at = help->globalPos();
+        const QString tip = view->indexAt(help->pos()).data(Qt::ToolTipRole).toString();
+        if (const QString safe = AppUtil::safeText(tip); safe != tip)
+        {
+            QToolTip::showText(at, safe, w, QRect(), AppUtil::toolTipKeepMs());
+            return true;
+        }
         QPointer<QWidget> viewport(w);
         QTimer::singleShot(0, this, [viewport, at]() {
             if (viewport == nullptr || QToolTip::isVisible() == false)
@@ -743,12 +832,31 @@ QString filledIn(QString sheet)
 }
 } // namespace
 
+bool AppStyle::isDark(const QColor &page)
+{
+    return styleLuminance(page) < 0.18;
+}
+
+QColor AppStyle::edgeOn(const QColor &page, QColor ink, double ratio)
+{
+    ink.setAlpha(255);
+    return towardBack(ink, page, { page }, ratio);
+}
+
 QColor AppUtil::quietTextColor(const QPalette &pal)
 {
+    /* Asked for every row of a tree, and by its delegate as it paints: worked
+       out once for a palette. */
+    static qint64 key = 0;
+    static QColor quiet;
+    if (key == pal.cacheKey() && quiet.isValid())
+        return quiet;
     const QColor window = solid(pal.color(QPalette::Active, QPalette::Window));
-    return towardBack(solid(pal.color(QPalette::Active, QPalette::WindowText)), window,
-                      { window, solid(pal.color(QPalette::Active, QPalette::Base)),
-                        solid(pal.color(QPalette::Active, QPalette::Button)) }, 4.6);
+    quiet = towardBack(solid(pal.color(QPalette::Active, QPalette::WindowText)), window,
+                       { window, solid(pal.color(QPalette::Active, QPalette::Base)),
+                         solid(pal.color(QPalette::Active, QPalette::Button)) }, 4.6);
+    key = pal.cacheKey();
+    return quiet;
 }
 
 void AppUtil::setThemedSheet(QWidget *widget, const QString &sheet)
@@ -1077,6 +1185,270 @@ int AppUtil::sendOnNodePorts(Doc *doc, const QVariantList &universes, std::funct
     return before.size();
 }
 
+QString AppUtil::rangesText(QList<int> numbers)
+{
+    std::sort(numbers.begin(), numbers.end());
+    numbers.erase(std::unique(numbers.begin(), numbers.end()), numbers.end());
+    if (numbers.isEmpty())
+        return QString();
+    QStringList runs;
+    for (int i = 0; i < numbers.size();)
+    {
+        int j = i;
+        while (j + 1 < numbers.size() && numbers.at(j + 1) == numbers.at(j) + 1)
+            ++j;
+        if (j - i >= 2)
+            runs << QCoreApplication::translate("AppUtil", "%1 to %2", "numbers").arg(numbers.at(i)).arg(numbers.at(j));
+        else
+            for (int k = i; k <= j; ++k)
+                runs << QString::number(numbers.at(k));
+        i = j + 1;
+    }
+    QString text = runs.takeLast();
+    if (!runs.isEmpty())
+        text = QCoreApplication::translate("AppUtil", "%1 and %2", "a list's last two").arg(runs.join(QStringLiteral(", ")), text);
+    return text;
+}
+
+QString AppUtil::outputSummary(const QString &key, int count)
+{
+    if (key == QLatin1String("wled.targets"))
+        return QCoreApplication::translate("AppUtil", "%n WLED device(s) not answering or on weak Wi-Fi", "", count);
+    if (key == QLatin1String("universes.nooutput"))
+        return QCoreApplication::translate("AppUtil", "%n universe(s) with fixtures but no output", "", count);
+    if (key == QLatin1String("wled.route"))
+        return QCoreApplication::translate("AppUtil", "%n WLED(s) on a universe that doesn't reach them", "", count);
+    if (key == QLatin1String("network.route"))
+        return QCoreApplication::translate("AppUtil", "%n network fixture(s) on a universe that doesn't reach them", "", count);
+    return QCoreApplication::translate("AppUtil", "%n network output problem(s)", "", count);
+}
+
+QList<ShowStatus::Entry> AppUtil::outputEntries(Doc *doc)
+{
+    QList<ShowStatus::Entry> found;
+    auto add = [&found](const char *key, const QString &detail, const QStringList &items,
+                        const QVariantList &data) {
+        if (items.isEmpty())
+            return;
+        ShowStatus::Entry e;
+        e.key = QLatin1String(key);
+        e.severity = ShowStatus::Warning;
+        e.summary = outputSummary(e.key, items.count());
+        e.detail = detail;
+        e.items = items;
+        e.itemData = data;
+        found << e;
+    };
+
+    /* WLED lanterns that do not answer, or answer on a weak signal -- asked
+       by the WLED output itself, every few seconds. */
+    {
+        QStringList items;
+        QVariantList ips;
+        QLCIOPlugin *wled = doc->ioPluginCache() != NULL
+                          ? doc->ioPluginCache()->plugin(QStringLiteral("WLED")) : NULL;
+        if (wled != NULL)
+        {
+            foreach (const QString &problem, wled->targetProblems())
+            {
+                const QString ip = problem.section(QStringLiteral(" — "), 0, 0);
+                QStringList names;
+                foreach (Fixture *fx, doc->fixtures())
+                    if (fx != NULL && fx->connection() == Fixture::Network && fx->ipAddress() == ip)
+                        names << fx->name();
+                /* A backup lantern has no fixture of its own: it is named
+                   after the universe it mirrors ("Lantern SL backup"). */
+                if (names.isEmpty())
+                {
+                    InputOutputMap *io = doc->inputOutputMap();
+                    foreach (Universe *u, io->universes())
+                        for (int i = 0; u != NULL && i < u->outputPatchesCount(); i++)
+                        {
+                            OutputPatch *op = u->outputPatch(i);
+                            if (op == NULL || op->pluginName() != QLatin1String("WLED"))
+                                continue;
+                            const QMap<QString, QVariant> pp = op->getPluginParameters();
+                            bool backup = false;
+                            for (auto it = pp.constBegin(); it != pp.constEnd(); ++it)
+                                backup = backup || (it.key().startsWith(QLatin1String("outputIP"))
+                                                    && it.key() != QLatin1String("outputIP")
+                                                    && it.value().toString().trimmed() == ip);
+                            if (!backup)
+                                continue;
+                            foreach (Fixture *fx, doc->fixtures())
+                                if (fx != NULL && fx->isPatched() && fx->universe() == u->id())
+                                    names << QCoreApplication::translate("AppUtil", "%1 backup")
+                                                 .arg(fx->name());
+                        }
+                }
+                items << (names.isEmpty() ? problem
+                                          : QString("%1 (%2)").arg(names.join(", "), problem));
+                ips << ip;
+            }
+        }
+        add("wled.targets",
+            QCoreApplication::translate("AppUtil", "Checked every few seconds. Weaker than -75 dBm "
+                                        "drops on stage Wi-Fi."),
+            items, ips);
+    }
+
+    /* A universe fixtures are patched on, with nowhere to send it. */
+    {
+        InputOutputMap *io = doc->inputOutputMap();
+        QMap<quint32, int> used;
+        foreach (Fixture *fx, doc->fixtures())
+            if (fx != NULL && fx->isPatched() && fx->universe() < io->universesCount())
+                used[fx->universe()]++;
+        QStringList items;
+        QVariantList universes;
+        for (auto it = used.constBegin(); it != used.constEnd(); ++it)
+        {
+            if (io->outputPatchesCount(it.key()) > 0)
+                continue;
+            const QString name = io->getUniverseNameByIndex(it.key());
+            items << QCoreApplication::translate("AppUtil", "Universe %1%2 — %n fixture(s)", "", it.value())
+                         .arg(it.key() + 1)
+                         .arg(name.isEmpty() ? QString() : QString(" (%1)").arg(name));
+            universes << it.key();
+        }
+        add("universes.nooutput",
+            QCoreApplication::translate("AppUtil", "What they send goes nowhere. Give each "
+                                        "an output in Connections."),
+            items, universes);
+    }
+
+    /* A WLED driven by its own API on a universe that doesn't reach it (an
+       Art-Net one, say, from before Add Fixture gave it a universe of its
+       own): its looks go somewhere else and the WLED never changes. */
+    {
+        InputOutputMap *io = doc->inputOutputMap();
+        QStringList items;
+        QVariantList ids;
+        foreach (Fixture *fx, doc->fixtures())
+        {
+            QString detail;
+            const PatchPlanner::WledRoute r = PatchPlanner::wledRoute(doc, fx, &detail);
+            if (r == PatchPlanner::WledRouted || r == PatchPlanner::WledNotPatched)
+                continue;
+            QString uni = io->getUniverseNameByID(fx->universe());
+            if (uni.isEmpty())
+                uni = QCoreApplication::translate("AppUtil", "Universe %1").arg(fx->universe() + 1);
+            QString line;
+            switch (r)
+            {
+            case PatchPlanner::WledNoOutput:
+                line = QCoreApplication::translate("AppUtil", "%1 is on %2, which has no output: "
+                                                   "nothing reaches the WLED").arg(fx->name(), uni);
+                break;
+            case PatchPlanner::WledOtherOutput:
+                line = QCoreApplication::translate("AppUtil", "%1 is on %2, which goes out as %3: "
+                                                   "nothing reaches the WLED")
+                           .arg(fx->name(), uni,
+                                detail == QLatin1String("ArtNet") ? QStringLiteral("Art-Net")
+                                : detail == QLatin1String("E1.31") ? QStringLiteral("sACN")
+                                                                   : detail);
+                break;
+            case PatchPlanner::WledOtherIp:
+                line = detail.isEmpty()
+                    ? QCoreApplication::translate("AppUtil", "%1 is on %2, which is sent to another "
+                                                  "WLED, not to %3").arg(fx->name(), uni, fx->ipAddress())
+                    : QCoreApplication::translate("AppUtil", "%1 is on %2, which is sent to %3, not "
+                                                  "to its IP %4")
+                          .arg(fx->name(), uni, detail, fx->ipAddress());
+                break;
+            case PatchPlanner::WledOutOfOrder:
+                line = QCoreApplication::translate("AppUtil", "%1 spans %2 universes, which go out as "
+                                                   "universes %3: the WLED takes them one after another")
+                           .arg(fx->name()).arg(WledFixture::universeCount(fx)).arg(detail);
+                break;
+            default:
+                line = QCoreApplication::translate("AppUtil", "%1: its universe sends other channels "
+                                                   "than its own (its mode or address changed)")
+                           .arg(fx->name());
+                break;
+            }
+            /* Patched as its LEDs, it is the other way round: it hears
+               Art-Net or sACN (or DDP), never the WLED output. */
+            if (WledFixture::sendsDdp(fx) && WledFixture::isPixelMode(fx)
+                && r == PatchPlanner::WledOtherOutput)
+                line = QCoreApplication::translate("AppUtil", "%1 is sent its LEDs by DDP, but %2 goes "
+                                                   "out as %3: it needs the DDP output")
+                           .arg(fx->name(), uni,
+                                detail == QLatin1String("ArtNet") ? QStringLiteral("Art-Net")
+                                : detail == QLatin1String("E1.31") ? QStringLiteral("sACN")
+                                                                   : detail);
+            else if (WledFixture::isPixelMode(fx) && r == PatchPlanner::WledOtherOutput
+                && detail == QLatin1String("WLED"))
+                line = QCoreApplication::translate("AppUtil", "%1 is patched as its LEDs, but %2 goes out "
+                                                   "through WLED's API: it needs Art-Net or sACN")
+                           .arg(fx->name(), uni);
+            items << line;
+            ids << fx->id();
+        }
+        add("wled.route",
+            QCoreApplication::translate("AppUtil", "A WLED driven by its own API hears only a "
+                                        "universe sent to its IP through the WLED output; one "
+                                        "patched as its LEDs, only Art-Net or sACN universes sent "
+                                        "to it, one after another (or, by DDP, its universes "
+                                        "through the DDP output). Give It Its Own Universe moves "
+                                        "each to its own (one undo)."),
+            items, ids);
+    }
+
+    /* An Art-Net or sACN network fixture on a universe that doesn't reach
+       its IP (UX-67): a universe unicast somewhere else, sent by DMX USB,
+       OSC or WLED, or broadcast on another network -- moved there by hand,
+       or left from before Add Fixture sent it where it is heard. */
+    {
+        InputOutputMap *io = doc->inputOutputMap();
+        QStringList items;
+        QVariantList ids;
+        foreach (Fixture *fx, doc->fixtures())
+        {
+            QString detail;
+            const PatchPlanner::NetRoute r = PatchPlanner::networkRoute(doc, fx, &detail);
+            if (r == PatchPlanner::NetRouted || r == PatchPlanner::NetNotPatched)
+                continue;
+            QString uni = io->getUniverseNameByID(fx->universe());
+            if (uni.isEmpty())
+                uni = QCoreApplication::translate("AppUtil", "Universe %1").arg(fx->universe() + 1);
+            const QString ip = fx->ipAddress().trimmed();
+            QString line;
+            switch (r)
+            {
+            case PatchPlanner::NetNoOutput:
+                line = QCoreApplication::translate("AppUtil", "%1 is on %2, which has no output: "
+                                                   "nothing reaches %3").arg(fx->name(), uni, ip);
+                break;
+            case PatchPlanner::NetOtherOutput:
+                line = QCoreApplication::translate("AppUtil", "%1 is on %2, which goes out as %3: "
+                                                   "nothing reaches %4")
+                           .arg(fx->name(), uni, detail, ip);
+                break;
+            case PatchPlanner::NetOtherIp:
+                line = detail.isEmpty()
+                    ? QCoreApplication::translate("AppUtil", "%1 is on %2, which doesn't reach %3")
+                          .arg(fx->name(), uni, ip)
+                    : QCoreApplication::translate("AppUtil", "%1 is on %2, which is sent to %3, not "
+                                                  "to its IP %4").arg(fx->name(), uni, detail, ip);
+                break;
+            default:
+                line = QCoreApplication::translate("AppUtil", "%1 is on %2, which goes out on %3: "
+                                                   "it doesn't reach %4").arg(fx->name(), uni, detail, ip);
+                break;
+            }
+            items << line;
+            ids << fx->id();
+        }
+        add("network.route",
+            QCoreApplication::translate("AppUtil", "It hears only a universe sent to its IP or "
+                                        "broadcast on its network. Send to Its IP fixes it "
+                                        "(one undo)."),
+            items, ids);
+    }
+    return found;
+}
+
 void AppUtil::updateFixtureReadiness(Doc *doc)
 {
     if (doc == NULL)
@@ -1322,63 +1694,6 @@ void AppUtil::updateFixtureReadiness(Doc *doc)
                 items, files, groups);
     }
 
-    /* WLED lanterns that do not answer, or answer on a weak signal -- asked
-       by the WLED output itself, every few seconds. */
-    {
-        QStringList items;
-        QVariantList ips;
-        QLCIOPlugin *wled = doc->ioPluginCache() != NULL
-                          ? doc->ioPluginCache()->plugin(QStringLiteral("WLED")) : NULL;
-        if (wled != NULL)
-        {
-            foreach (const QString &problem, wled->targetProblems())
-            {
-                const QString ip = problem.section(QStringLiteral(" — "), 0, 0);
-                QStringList names;
-                foreach (Fixture *fx, doc->fixtures())
-                    if (fx != NULL && fx->connection() == Fixture::Network && fx->ipAddress() == ip)
-                        names << fx->name();
-                /* A backup lantern has no fixture of its own: it is named
-                   after the universe it mirrors ("Lantern SL backup"). */
-                if (names.isEmpty())
-                {
-                    InputOutputMap *io = doc->inputOutputMap();
-                    foreach (Universe *u, io->universes())
-                        for (int i = 0; u != NULL && i < u->outputPatchesCount(); i++)
-                        {
-                            OutputPatch *op = u->outputPatch(i);
-                            if (op == NULL || op->pluginName() != QLatin1String("WLED"))
-                                continue;
-                            const QMap<QString, QVariant> pp = op->getPluginParameters();
-                            bool backup = false;
-                            for (auto it = pp.constBegin(); it != pp.constEnd(); ++it)
-                                backup = backup || (it.key().startsWith(QLatin1String("outputIP"))
-                                                    && it.key() != QLatin1String("outputIP")
-                                                    && it.value().toString().trimmed() == ip);
-                            if (!backup)
-                                continue;
-                            foreach (Fixture *fx, doc->fixtures())
-                                if (fx != NULL && fx->isPatched() && fx->universe() == u->id())
-                                    names << QCoreApplication::translate("AppUtil", "%1 backup")
-                                                 .arg(fx->name());
-                        }
-                }
-                items << (names.isEmpty() ? problem
-                                          : QString("%1 (%2)").arg(names.join(", "), problem));
-                ips << ip;
-            }
-        }
-        if (items.isEmpty())
-            status->clearStatus("wled.targets");
-        else
-            status->setStatus("wled.targets", ShowStatus::Warning,
-                QCoreApplication::translate("AppUtil", "%n WLED device(s) not answering or on weak Wi-Fi",
-                                            "", items.count()),
-                QCoreApplication::translate("AppUtil", "Checked every few seconds. Weaker than -75 dBm "
-                                            "drops on stage Wi-Fi."),
-                items, ips);
-    }
-
     /* Game controllers that stopped answering while the HID plugin opened
        them (a pad switching USB mode, held "busy" by the system): skipped;
        the show runs on meanwhile. The call that hangs may never return
@@ -1410,232 +1725,8 @@ void AppUtil::updateFixtureReadiness(Doc *doc)
                 items);
     }
 
-    /* Network outputs in trouble, as their plugins judge it -- sends that
-       keep failing, Art-Net nodes that stopped answering, node ports that
-       report a fault (QLCIOPlugin::outputProblems()). Asked per patch so
-       each line can say which universes it hits and the fix can open the
-       first of them in Connections; one line per problem, not per universe,
-       because fifty universes behind one dead node are one problem. */
-    {
-        InputOutputMap *io = doc->inputOutputMap();
-        QStringList order;
-        QMap<QString, QList<quint32> > hit;
-        foreach (Universe *u, io->universes())
-        {
-            if (u == NULL)
-                continue;
-            for (int i = 0; i < u->outputPatchesCount(); i++)
-            {
-                OutputPatch *op = u->outputPatch(i);
-                /* WLED says its own, by fixture name, above: its
-                   outputProblems() are for its rows in Connections. */
-                if (op == NULL || op->plugin() == NULL
-                    || op->plugin()->name() == QLatin1String("WLED"))
-                    continue;
-                foreach (const QString &problem, op->plugin()->outputProblems(op->output(), u->id()))
-                {
-                    if (hit.contains(problem) == false)
-                        order << problem;
-                    if (hit[problem].contains(u->id()) == false)
-                        hit[problem] << u->id();
-                }
-            }
-        }
-        QStringList items;
-        QVariantList universes;
-        foreach (const QString &problem, order)
-        {
-            const QList<quint32> &unis = hit[problem];
-            QStringList nums;
-            foreach (quint32 id, unis)
-                nums << QString::number(id + 1);
-            items << (unis.count() == 1
-                ? QCoreApplication::translate("AppUtil", "%1 (universe %2)").arg(problem, nums.first())
-                : QCoreApplication::translate("AppUtil", "%1 (universes %2)").arg(problem, nums.join(", ")));
-            universes << unis.first();
-        }
-        if (items.isEmpty())
-            status->clearStatus("outputs.problems");
-        else
-            status->setStatus("outputs.problems", ShowStatus::Warning,
-                QCoreApplication::translate("AppUtil", "%n network output problem(s)",
-                                            "", items.count()),
-                QCoreApplication::translate("AppUtil", "Outputs that can't send, Art-Net nodes that "
-                                            "stopped answering, and node ports reporting a "
-                                            "fault. Each shows once it has lasted, and clears "
-                                            "once it has stayed fixed."),
-                items, universes);
-    }
-
-    /* A universe fixtures are patched on, with nowhere to send it. */
-    {
-        InputOutputMap *io = doc->inputOutputMap();
-        QMap<quint32, int> used;
-        foreach (Fixture *fx, doc->fixtures())
-            if (fx != NULL && fx->isPatched() && fx->universe() < io->universesCount())
-                used[fx->universe()]++;
-        QStringList items;
-        QVariantList universes;
-        for (auto it = used.constBegin(); it != used.constEnd(); ++it)
-        {
-            if (io->outputPatchesCount(it.key()) > 0)
-                continue;
-            const QString name = io->getUniverseNameByIndex(it.key());
-            items << QCoreApplication::translate("AppUtil", "Universe %1%2 — %n fixture(s)", "", it.value())
-                         .arg(it.key() + 1)
-                         .arg(name.isEmpty() ? QString() : QString(" (%1)").arg(name));
-            universes << it.key();
-        }
-        if (items.isEmpty())
-            status->clearStatus("universes.nooutput");
-        else
-            status->setStatus("universes.nooutput", ShowStatus::Warning,
-                QCoreApplication::translate("AppUtil", "%n universe(s) with fixtures but no output",
-                                            "", items.count()),
-                QCoreApplication::translate("AppUtil", "What they send goes nowhere. Give each "
-                                            "an output in Connections."),
-                items, universes);
-    }
-
-    /* A WLED driven by its own API on a universe that doesn't reach it (an
-       Art-Net one, say, from before Add Fixture gave it a universe of its
-       own): its looks go somewhere else and the WLED never changes. */
-    {
-        InputOutputMap *io = doc->inputOutputMap();
-        QStringList items;
-        QVariantList ids;
-        foreach (Fixture *fx, doc->fixtures())
-        {
-            QString detail;
-            const PatchPlanner::WledRoute r = PatchPlanner::wledRoute(doc, fx, &detail);
-            if (r == PatchPlanner::WledRouted || r == PatchPlanner::WledNotPatched)
-                continue;
-            QString uni = io->getUniverseNameByID(fx->universe());
-            if (uni.isEmpty())
-                uni = QCoreApplication::translate("AppUtil", "Universe %1").arg(fx->universe() + 1);
-            QString line;
-            switch (r)
-            {
-            case PatchPlanner::WledNoOutput:
-                line = QCoreApplication::translate("AppUtil", "%1 is on %2, which has no output: "
-                                                   "nothing reaches the WLED").arg(fx->name(), uni);
-                break;
-            case PatchPlanner::WledOtherOutput:
-                line = QCoreApplication::translate("AppUtil", "%1 is on %2, which goes out as %3: "
-                                                   "nothing reaches the WLED")
-                           .arg(fx->name(), uni,
-                                detail == QLatin1String("ArtNet") ? QStringLiteral("Art-Net")
-                                : detail == QLatin1String("E1.31") ? QStringLiteral("sACN")
-                                                                   : detail);
-                break;
-            case PatchPlanner::WledOtherIp:
-                line = detail.isEmpty()
-                    ? QCoreApplication::translate("AppUtil", "%1 is on %2, which is sent to another "
-                                                  "WLED, not to %3").arg(fx->name(), uni, fx->ipAddress())
-                    : QCoreApplication::translate("AppUtil", "%1 is on %2, which is sent to %3, not "
-                                                  "to its IP %4")
-                          .arg(fx->name(), uni, detail, fx->ipAddress());
-                break;
-            case PatchPlanner::WledOutOfOrder:
-                line = QCoreApplication::translate("AppUtil", "%1 spans %2 universes, which go out as "
-                                                   "universes %3: the WLED takes them one after another")
-                           .arg(fx->name()).arg(WledFixture::universeCount(fx)).arg(detail);
-                break;
-            default:
-                line = QCoreApplication::translate("AppUtil", "%1: its universe sends other channels "
-                                                   "than its own (its mode or address changed)")
-                           .arg(fx->name());
-                break;
-            }
-            /* Patched as its LEDs, it is the other way round: it hears
-               Art-Net or sACN (or DDP), never the WLED output. */
-            if (WledFixture::sendsDdp(fx) && WledFixture::isPixelMode(fx)
-                && r == PatchPlanner::WledOtherOutput)
-                line = QCoreApplication::translate("AppUtil", "%1 is sent its LEDs by DDP, but %2 goes "
-                                                   "out as %3: it needs the DDP output")
-                           .arg(fx->name(), uni,
-                                detail == QLatin1String("ArtNet") ? QStringLiteral("Art-Net")
-                                : detail == QLatin1String("E1.31") ? QStringLiteral("sACN")
-                                                                   : detail);
-            else if (WledFixture::isPixelMode(fx) && r == PatchPlanner::WledOtherOutput
-                && detail == QLatin1String("WLED"))
-                line = QCoreApplication::translate("AppUtil", "%1 is patched as its LEDs, but %2 goes out "
-                                                   "through WLED's API: it needs Art-Net or sACN")
-                           .arg(fx->name(), uni);
-            items << line;
-            ids << fx->id();
-        }
-        if (items.isEmpty())
-            status->clearStatus("wled.route");
-        else
-            status->setStatus("wled.route", ShowStatus::Warning,
-                QCoreApplication::translate("AppUtil", "%n WLED(s) on a universe that doesn't reach them",
-                                            "", items.count()),
-                QCoreApplication::translate("AppUtil", "A WLED driven by its own API hears only a "
-                                            "universe sent to its IP through the WLED output; one "
-                                            "patched as its LEDs, only Art-Net or sACN universes sent "
-                                            "to it, one after another (or, by DDP, its universes "
-                                            "through the DDP output). Give It Its Own Universe moves "
-                                            "each to its own (one undo)."),
-                items, ids);
-    }
-
-    /* An Art-Net or sACN network fixture on a universe that doesn't reach
-       its IP (UX-67): a universe unicast somewhere else, sent by DMX USB,
-       OSC or WLED, or broadcast on another network -- moved there by hand,
-       or left from before Add Fixture sent it where it is heard. */
-    {
-        InputOutputMap *io = doc->inputOutputMap();
-        QStringList items;
-        QVariantList ids;
-        foreach (Fixture *fx, doc->fixtures())
-        {
-            QString detail;
-            const PatchPlanner::NetRoute r = PatchPlanner::networkRoute(doc, fx, &detail);
-            if (r == PatchPlanner::NetRouted || r == PatchPlanner::NetNotPatched)
-                continue;
-            QString uni = io->getUniverseNameByID(fx->universe());
-            if (uni.isEmpty())
-                uni = QCoreApplication::translate("AppUtil", "Universe %1").arg(fx->universe() + 1);
-            const QString ip = fx->ipAddress().trimmed();
-            QString line;
-            switch (r)
-            {
-            case PatchPlanner::NetNoOutput:
-                line = QCoreApplication::translate("AppUtil", "%1 is on %2, which has no output: "
-                                                   "nothing reaches %3").arg(fx->name(), uni, ip);
-                break;
-            case PatchPlanner::NetOtherOutput:
-                line = QCoreApplication::translate("AppUtil", "%1 is on %2, which goes out as %3: "
-                                                   "nothing reaches %4")
-                           .arg(fx->name(), uni, detail, ip);
-                break;
-            case PatchPlanner::NetOtherIp:
-                line = detail.isEmpty()
-                    ? QCoreApplication::translate("AppUtil", "%1 is on %2, which doesn't reach %3")
-                          .arg(fx->name(), uni, ip)
-                    : QCoreApplication::translate("AppUtil", "%1 is on %2, which is sent to %3, not "
-                                                  "to its IP %4").arg(fx->name(), uni, detail, ip);
-                break;
-            default:
-                line = QCoreApplication::translate("AppUtil", "%1 is on %2, which goes out on %3: "
-                                                   "it doesn't reach %4").arg(fx->name(), uni, detail, ip);
-                break;
-            }
-            items << line;
-            ids << fx->id();
-        }
-        if (items.isEmpty())
-            status->clearStatus("network.route");
-        else
-            status->setStatus("network.route", ShowStatus::Warning,
-                QCoreApplication::translate("AppUtil", "%n network fixture(s) on a universe that "
-                                            "doesn't reach them", "", items.count()),
-                QCoreApplication::translate("AppUtil", "It hears only a universe sent to its IP or "
-                                            "broadcast on its network. Send to Its IP fixes it "
-                                            "(one undo)."),
-                items, ids);
-    }
+    /* The outputs: what goes nowhere, why, and what that explains */
+    OutputCauses::update(doc);
 
     /* A universe unicast to an Art-Net node that answers, on a Port-Address
        none of its ports listens to (a new universe 17 goes out on 0:1:1;
@@ -1926,7 +2017,7 @@ void AppUtil::updateShowEmbeddingStatus(Doc *doc)
         foreach (const ShowEmbedding::Item &it, e->differences())
         {
             items << QStringLiteral("%1 — %2").arg(it.displayName(),
-                                                   ShowEmbedding::newerText(e->newer(it)));
+                                                   e->newerText(it));
             keys << it.key();
         }
         if (items.isEmpty())

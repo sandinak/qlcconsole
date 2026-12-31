@@ -8,28 +8,8 @@ what to change.
 
 ## Settings ▸ Performance
 
-**During Operate** has the settings the app applies itself:
-
-| Setting | What it does | Default |
-|---|---|---|
-| **Run at full speed** | macOS: no App Nap and no idle sleep. Windows: no power throttling (EcoQoS) and no idle sleep. Only while the show is in Operate. | On |
-| **Keep the display awake** | The screen doesn't sleep or lock when idle either, while in Operate. Needs **Run at full speed**. | On |
-| **Say in Show Status…** | The footer warns during Operate when an item marked ● below is off. | On |
-
-**DMX output ▸ Universe threads** says how the system runs the threads
-that compute and send each universe: **Standard** (ordinary threads),
-**Responsive** (macOS: a higher quality of service) or **Real-time**
-(macOS: a time-constraint thread; Linux: real-time priority, when the user
-may have it). It is saved on this computer, not in the show, and applies
-when you press OK. Real-time is the default on macOS and Linux; Windows has
-no choice yet. On a Mac, a very large show runs as Standard even when this
-is set to Real-time, because that many real-time threads would hold up the
-DMX timer. The limit depends on the Mac's performance cores: 905 universes
-with 10 of them at 50 frames a second, 430 with 4. A line under the box says
-when a show is past it. Starting the app with `QLC_UNIVERSE_SCHED=standard`, `qos`
-or `rt` overrides it for that run, and the box says so.
-
-**This computer** lists what helps the timer, one line each:
+**System Check** lists what helps the timer on this computer and what could
+get in the way, one line each:
 
 - **OK**: set up for steady output.
 - **Can improve**: select it to see why, and the command or the steps.
@@ -41,12 +21,33 @@ or `rt` overrides it for that run, and the box says so.
 An item marked **●** is important: the footer says so during Operate.
 **Check Again** looks again after you change something.
 
+**During Operate** has the settings the app applies itself:
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Run at full speed** | macOS: no App Nap and no idle sleep. Windows: no power throttling (EcoQoS) and no idle sleep. Only while the show is in Operate. | On |
+| **Keep the display awake** | The screen doesn't sleep or lock when idle either, while in Operate. Needs **Run at full speed**. | On |
+| **Say in Show Status…** | The footer warns during Operate when an item the check marks ● is off. | On |
+
+**DMX Output ▸ Universe threads** says how the system runs the threads
+that compute and send each universe: **Standard** (ordinary threads),
+**Responsive** (macOS: a higher quality of service) or **Real-time**
+(macOS: a time-constraint thread; Linux: real-time priority, when the user
+may have it). It is saved on this computer, not in the show, and applies
+at once. Real-time is the default on macOS and Linux; Windows has
+no choice yet, so it has no **DMX Output** part. On a Mac, a very large show runs as Standard even when this
+is set to Real-time, because that many real-time threads would hold up the
+DMX timer. The limit depends on the Mac's performance cores: 905 universes
+with 10 of them at 50 frames a second, 430 with 4. A line under the box says
+when a show is past it. Starting the app with `QLC_UNIVERSE_SCHED=standard`, `qos`
+or `rt` overrides it for that run, and the box says so.
+
 The app never changes a system setting that needs an administrator, and
 never asks for a password. Those are yours to do, with the command shown.
 
-## The engine (Settings ▸ Advanced, Advanced level)
+## The engine (Advanced level)
 
-At the **Advanced** level, **Settings ▸ Advanced ▸ Engine** sets two
+At the **Advanced** level, **Settings ▸ Performance ▸ Engine** sets two
 things for this computer, and both take effect the next time the app
 starts (the engine never changes its frame mid-show):
 

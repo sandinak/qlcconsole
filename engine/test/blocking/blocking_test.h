@@ -34,6 +34,27 @@ private slots:
     /** A new show's follow-spot cue starts on its own subject, not where
      *  the last show's beam was left (Hold Last Position is per show). */
     void aNewShowsFollowSpotStartsOnItsOwnSubject();
+    /** Flying a spot never writes where the show has its subject: not in
+     *  the cue it is flown in, not in the ones after. */
+    void aHeadGoesSteadilyWhereACueHasItsTarget();
+    void flyingASpotNeverWritesTheShow_data();
+    void flyingASpotNeverWritesTheShow();
+    void aRecordedMoveOutlivesTheFollowSpotBefore_data();
+    void aRecordedMoveOutlivesTheFollowSpotBefore();
+    void aFlownSubjectGoesWhereTheNextCuePutsIt();
+    void aFlownSubjectCarriesOnWhereNoCueMovesIt();
+    void aFollowSpotStartsWhereItsCueSays_data();
+    void aFollowSpotStartsWhereItsCueSays();
+    void aPushedStickTakesOverFromACuesMove_data();
+    void aPushedStickTakesOverFromACuesMove();
+    void aCueThatPlacesTheSubjectAgainHasTheSay();
+    void aFollowSpotGoneByLeavesNoOneFlown();
+    void anEditOfItsPlaceEndsAFlight();
+    void anUndoOnThePlotLeavesAFlight();
+    void aDarkLightWaitsWhereTheFollowSpotWillStart_data();
+    void aDarkLightWaitsWhereTheFollowSpotWillStart();
+    void aDarkLightWaitsWhereTheNextCueHasItsTarget_data();
+    void aDarkLightWaitsWhereTheNextCueHasItsTarget();
     void blockingSurvivesSaveAndLoad();
     void anOldShowLoadsWithDefaultAndPlaysTheSame();
     void showReviewSaysWhenABlockingIsOutOfReach();
@@ -41,6 +62,15 @@ private slots:
     void aRecordedMoveChangesThatCueAndTheOnesAfter();
     void aSharedSetIsCopiedForTheCueRecorded();
     void sendingHomeAndDeletingAMove();
+    /** Cues copied, moved, swapped and deleted: each keeps its own moves,
+     *  and no other target moves for it. */
+    void aCueTakesOnlyItsOwnMovesAlong_data();
+    void aCueTakesOnlyItsOwnMovesAlong();
+    void aSetNamedByCuesStaysWhole();
+    void aMoveSaidAgainIsNotLost();
+    /** A sub-cue's move comes with the cue that is copied, and no other. */
+    void aSubCuesMoveComesWithItsCue();
+    void inOperateWhatIsOnStageStays();
     void movingTheHomeLeavesRecordedPlaces();
     void recordingEndsWithItsCueAndDesign();
     void theStickInDesignMovesTheHomeUnlessRecording();

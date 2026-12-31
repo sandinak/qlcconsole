@@ -179,8 +179,8 @@ public:
      *      held -- refused, the cue does not advance -- until the cue that
      *      GO started has visibly begun (Q328, "the guard follows the
      *      cue"): the list's runner has started it AND goBegunMs() (250 ms)
-     *      have passed; never longer than goGuardMs() (Settings ▸ General
-     *      ▸ Show Controls, "Double-GO guard", 1.0 s by default; 0 turns
+     *      have passed; never longer than goGuardMs() (Settings ▸ This Show,
+     *      "Double-GO guard", 1.0 s by default; 0 turns
      *      it off). decided: a cue with a wait before its fade has begun
      *      when its wait starts, not when its fade does, so a delayed cue
      *      never holds GO for its whole delay. A cue marked Fast
@@ -300,10 +300,21 @@ public:
     static constexpr int catchUpGapMs() { return 500; }
     /** Rule 7: a repeat sooner than this, ms, is a bounce, not a press. */
     static constexpr int pressMs() { return 50; }
-    /** The window, ms; 0: off. Off in the engine alone: the console sets
-     *  it from Settings (App, "showcontrol/goGuardMs"). */
+    /** The window, ms; 0: off. The show's own (Settings ▸ This Show, saved
+     *  with it), or this computer's for a show that has none. */
     int goGuardMs() const;
+    /** This computer's window, from before a show kept its own: the console
+     *  sets it (App, "showcontrol/goGuardMs"). None, and off, in the engine
+     *  alone. */
     void setGoGuardMs(int ms);
+    /** The show's own window: it holds a second GO the same way on every
+     *  computer that opens it. */
+    void setShowGoGuardMs(int ms);
+    /** A show read from a file that says none (one saved before 0.7) takes
+     *  the computer's, and keeps saying none until it is changed. A new
+     *  show says what it has when it is saved. Until reset(). */
+    void setGoGuardFromComputer(bool on);
+    bool goGuardFromComputer() const;
     /** GO, Back, Sub GO, Sub Back and Stop: held and timed (rule 3). */
     static bool isGuarded(Command command)
     {
@@ -338,6 +349,11 @@ signals:
     void commandHeld(const QString &text, quint32 chaserId, ShowControl::Route route);
 
 private:
+    /** True, and said (commandHandled()), when @a request comes while the
+     *  show is still opening: a board, a phone, a clock or OSC can send one
+     *  then, and its cue list may be half read. ALL OFF never is. */
+    bool refusedWhileOpening(const Request &request);
+
     qint64 guardNow() const;
     /** True, with the words, when the guard holds @a request (rules 1-4). */
     bool holds(const Request &request, Route route, QString *text, quint32 *chaserId);
@@ -370,7 +386,12 @@ private:
         bool held = false;      ///< one of them was held by rule 1
     };
     mutable QMutex m_guardMutex;            ///< a command may arrive on a plugin's thread
-    int m_goGuardMs = 0;
+    int m_goGuardMs = -1;                   ///< this computer's, ms (-1: none said)
+    int m_showGoGuardMs = -1;               ///< the show's (-1: it has none)
+    bool m_goGuardFromComputer = false;
+    /** goGuardMs(), with the lock held */
+    int guardMs() const { return qMax(0, m_showGoGuardMs >= 0 ? m_showGoGuardMs : m_goGuardMs); }
+    void guardChanged();
     QHash<quint32, GuardMark> m_guardMarks; ///< cue list -> the last command carried out
     QHash<quint32, QHash<int, GoPresses>> m_goPresses;  ///< cue list -> route -> its presses
     QString m_heldText;
@@ -406,7 +427,7 @@ public:
     /** The cue GO with no cue goes to next, on a stopped list; -1: none.
      *  For a LOADed sub-cue, its parent step (loadedSubCue() says which). */
     int loadedStep(quint32 chaserId) const { return m_loaded.value(chaserId).step; }
-    /** The sub-cue LOADed in loadedStep() (LOAD 4.2); -1 for a main cue,
+    /** The sub-cue LOADed in loadedStep() (LOAD 4.S2); -1 for a main cue,
      *  or none. */
     int loadedSubCue(quint32 chaserId) const { return m_loaded.value(chaserId).subCue; }
     /** The LOADed cue of @a chaserId is now step @a step (its cue moved
@@ -427,6 +448,33 @@ public:
     /** Everything is about to stop (Stop All, Fade and stop): outside
      *  Operate each list playing keeps its place, as with Stop. */
     void keepPlaces();
+    /** Fade and stop stopped everything: said as Stop All's is
+     *  (cueListStopped()), so the Run tab offers the cue it stopped, and
+     *  timecode waits for a GO by hand (below). */
+    void noteFadedAndStopped();
+
+    /*********************************************************************
+     * Timecode after a stop (the owner's pick, 2026-12-30)
+     *
+     * Nothing a stop ended comes back by itself. What timecode plays waits
+     * for a hand:
+     *  - after Stop, the GOs timecode takes on that list, until a GO by hand
+     *    (any route but RouteTimecode) on it;
+     *  - after Stop All or Fade and stop, every list's, and the start of a
+     *    Show timeline on Follow, until a GO by hand on any list;
+     *  - Follow timecode switched on again, or the timeline played by hand,
+     *    is a hand's go-ahead as well.
+     * Reset, and a list let go of when the next production starts, hold
+     * nothing. A stop in Design or Rehearsal is forgotten on entering
+     * Operate; one in Operate is kept through a visit to Design.
+     *********************************************************************/
+    /** Is timecode waiting for a hand on cue list @a chaserId; with none
+     *  named, since everything was stopped (a timeline on Follow)? Any
+     *  thread. */
+    bool timecodeWaits(quint32 chaserId = UINT_MAX) const;
+    /** A hand's go-ahead: over for everything a Stop All held, and for
+     *  @a chaserId's own stop. Any thread. */
+    void letTimecodePlay(quint32 chaserId = UINT_MAX);
     /** The steps the standby and the stopped places are on (-1: none), and
      *  put back after the list's cues moved: each still the same cue. */
     QList<int> heldSteps(quint32 chaserId) const
@@ -450,7 +498,7 @@ public:
     int standbySubCue(const Chaser *chaser) const;
 
     /** Cue @a step (sub-cue @a subCue, -1 for the cue itself) of
-     *  @a chaser as a command names it: "4", "4.2". */
+     *  @a chaser as a command names it: "4", "4.S2". */
     static QString cueName(const Chaser *chaser, int step, int subCue);
     /** The words after its number: a Show Tree cue's function is named
      *  "1.0.2-Chorus", so just "Chorus". Empty: no such cue. */
@@ -490,12 +538,16 @@ signals:
     void cueTaken(ShowControl::Command command, quint32 chaserId, int fromStep, int fromSub,
                   int step, int sub);
 
-    /** A Stop or Reset stopped (or let go of) @a chaserId's list; UINT_MAX:
-     *  All Off stopped every list. Once per command, when carried out (the
+    /** A Stop or Reset stopped (or let go of) @a chaserId's list, or the next
+     *  production's first GO did (letGoFinished()); UINT_MAX: All Off, or Fade
+     *  and stop, stopped every list. Once per command, when carried out (the
      *  crash-resume record, CueResume, follows it with cueTaken()). */
     void cueListStopped(quint32 chaserId);
     /** ToStart on @a chaserId: its first cue is next. */
     void wentToStart(quint32 chaserId);
+    /** What timecode plays began or stopped waiting for a hand
+     *  (timecodeWaits()). On the thread of the command. */
+    void timecodeWaitsChanged();
 
     /** A GO, Back, Sub GO or Sub Back is about to put a cue on stage, from
      *  anywhere (a key, the Run tab, OSC, MSC, the VC): emitted before it
@@ -664,6 +716,12 @@ public:
     quint32 subGoHeldHit() const { return m_subGoHeld.isEmpty() ? UINT_MAX : m_subGoHeld.last().first; }
     /** How many Flash hits Sub GO holds down now. */
     int subGoHeldCount() const { return m_subGoHeld.size(); }
+    /** The hit @a hitId, started by a control that keeps no watch on it (Sub
+     *  GO, a phone, Companion): when its place ends -- GO moves on -- it is
+     *  let go over its fade out, as a VC button's. A hazard's, a relay's or
+     *  a curtain's has no time of its own and would stay on. Main thread
+     *  only; call it where the hit is started. */
+    void letGoWithItsPlace(quint32 hitId);
 
 private:
     /** Sub GO on @a chaser's cue @a cue, which has no sub-cues: its hits,
@@ -671,10 +729,13 @@ private:
     bool subGoHit(Chaser *chaser, const QString &cue, Route route, QString *line);
     /** subGoHit(), with the line said for it: what it fired, or why not. */
     bool subGoHitOutcome(Chaser *chaser, const QString &cue, Route route, QString *line);
-    /** Hits Sub GO started whose cue is no longer live: let go; and GO
+    /** Hits of m_endWithPlace whose place is no longer live: let go; and GO
      *  leaving the cue starts its hits' turns over. */
     void letGoDisarmedHits();
-    /** ALL OFF: forget the hits Sub GO started and holds. Main thread only. */
+    /** Hear when a hit's place ends (letGoDisarmedHits()). */
+    void watchHitPlaces();
+    /** ALL OFF: forget the hits Sub GO holds and those that end with their
+     *  place. Main thread only. */
     void clearSubGoHits();
 
     HitFlashOf m_hitFlashOf;
@@ -682,7 +743,7 @@ private:
     quint32 m_subGoList = UINT_MAX;     ///< its cue list
     int m_subGoTurn = 0;                ///< the next of them
     QList<QPair<quint32, Route>> m_subGoHeld;   ///< Flash hits held Sub GOs play, and their routes
-    QSet<quint32> m_subGoStarted;       ///< hits Sub GO started (they end with their cue)
+    QSet<quint32> m_endWithPlace;       ///< started by Sub GO or a phone: letGoWithItsPlace()
     bool m_subGoMomentary = false;      ///< run() of a Request with held: its hit plays as a Flash
 
 private slots:
@@ -704,6 +765,7 @@ private:
     {
         int step = -1;
         int subCue = -1;                ///< a LOADed sub-cue of step; -1: none
+        bool atWork = false;            ///< LOADed in Design or Rehearsal: not the show's
     };
     QHash<quint32, Standby> m_loaded;   ///< chaser id -> cue on standby
     QHash<quint32, Standby> m_stoppedAt; ///< ... -> the cue Stop left it on, in Operate
@@ -717,6 +779,18 @@ private:
         else
             places[chaserId].step = step;
     }
+    /** What timecode plays waits: @a chaserId's list was stopped, UINT_MAX
+     *  every one (timecodeWaits()). */
+    void holdTimecode(quint32 chaserId);
+    mutable QMutex m_waitsMutex;        ///< guards the one below (a Stop comes on any thread)
+    /** Lists stopped by Stop (UINT_MAX: Stop All) and no GO by hand since ->
+     *  stopped in Design or Rehearsal: not the show's. */
+    QHash<quint32, bool> m_timecodeWaits;
+    /** @a starting is about to be the first list of its production to play:
+     *  each list of another production with no cue left to go to, only
+     *  holding its last one, lets go (the owner's pick, 2026-12-30). Their
+     *  names; empty: none. */
+    QString letGoFinished(const Chaser *starting);
     /** Operate itself, not Rehearsal. */
     bool inShow() const;
     /** Where a stopped @a chaserId stands (stoppedStep()). */

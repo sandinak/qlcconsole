@@ -65,7 +65,7 @@ const int BaseTipRole = Qt::UserRole + 41;
 const int BackwashKeyRole = Qt::UserRole + 42;
 
 /* The flags column, badge by badge: a warning's badge in the warning colour,
-   a lit one ("follow" while it follows) in the lit colour, the others (Mix, Track, skip...) in the row's own. One colour for the
+   a lit one ("follow spot" while it follows) in the lit colour, the others (Mix, Track, skip...) in the row's own. One colour for the
    whole cell painted "Mix" orange beside "⚠ cyc". */
 class FlagsDelegate final : public QStyledItemDelegate
 {
@@ -373,7 +373,7 @@ QString ShowTreeView::hazardBadge(const QList<quint32> &hazards, QString *tip) c
         if (list.isEmpty())
         {
             nobody = true;
-            tips << tr("%1 has no spotter, so it never fires. Give it one in File ▸ Show Settings ▸ Hazards.").arg(hazard);
+            tips << tr("%1 has no spotter, so it never fires. Give it one in Settings ▸ Hazards.").arg(hazard);
             continue;
         }
         for (quint32 s : list)
@@ -406,7 +406,7 @@ void ShowTreeView::refreshFollowBadgesIn(QTreeWidgetItem *root)
         return;
     using Status = ProgrammerController::FollowSpotStatus;
     const Status st = m_doc->programmer()->followSpotStatus();
-    const QString badge = tr("follow");
+    const QString badge = followSpotBadge();
     for (QTreeWidgetItem *item : treeRows(root))
     {
         const QVariantList pals = item->data(FlagsCol, FollowPalettesRole).toList();

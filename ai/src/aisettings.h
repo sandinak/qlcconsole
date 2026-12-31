@@ -41,11 +41,16 @@ public:
     QString provider = QStringLiteral("ollama");     //!< ollama | openai-compatible | anthropic
     QString endpoint = QStringLiteral("http://localhost:11434");
     QString model = QStringLiteral("qwen3.6:35b-a3b-mtp-q4_K_M");
+    /** How hard Claude thinks: one of effortLevels(model), or empty for
+     *  the model's own. */
+    QString effort;
     QString sendShowContext = QStringLiteral("summary");    //!< none | summary
     int timeoutSec = 60;
+    /** US dollars a month for Claude, by AiUsage's estimate (0: no limit). */
+    int monthlyLimit = 0;
     /** The MCP server (P3): AI tools on this computer (Claude Code, Claude
-     *  Desktop, a local agent) use the show's operations. Needs AI Assist
-     *  on; only in Design. */
+     *  Desktop, a local agent) use the show's operations. A switch of
+     *  its own, AI Assist on or off; only in Design. */
     bool mcpEnabled = false;
     /** ...and may propose changes (shown here, applied by the operator). */
     bool mcpChanges = false;
@@ -58,6 +63,34 @@ public:
     static QString providerName(const QString &provider);
     /** The endpoint a provider starts with. */
     static QString defaultEndpoint(const QString &provider);
+    /** The model a provider starts with (empty: the server's own list
+     *  says; Test connection). */
+    static QString defaultModel(const QString &provider);
+
+    /** The endpoint and model @a provider was last set to, or starts with:
+     *  each provider has its own, so picking one never keeps another's. */
+    static QString endpointFor(const QString &provider);
+    static QString modelFor(const QString &provider);
+    /** Keep them for @a provider (empty: back to what it starts with). */
+    static void remember(const QString &provider, const QString &endpoint, const QString &model);
+
+    /** The effort levels a Claude model takes, least first (empty: it has
+     *  none, or isn't known). What Anthropic's effort page says, and for a
+     *  model newer than this build what its list of models said. */
+    static QStringList effortLevels(const QString &model);
+    /** The level @a model uses when none is asked for; empty: not known. */
+    static QString defaultEffort(const QString &model);
+    static QString effortName(const QString &level);
+    /** Keep the levels in a reply to Anthropic's /v1/models. */
+    static void learnEffortLevels(const QByteArray &models);
+    /** The level to send: effort, when the provider and model take it. */
+    QString effortToSend() const;
+    /** The level the model works at: the one sent, else its own. */
+    QString effortInUse() const;
+    /** Room for an answer at @a level: thinking counts as output, and takes
+     *  its time. */
+    static int effortMaxTokens(const QString &level);
+    static int effortTimeoutSec(const QString &level);
 
     /** A provider whose model runs somewhere else (the show context leaves
      *  this computer): anthropic, or any endpoint not on this computer. */

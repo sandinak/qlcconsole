@@ -63,7 +63,8 @@ public:
         Blind,      //!< edits don't reach the stage
         Muted,      //!< secondary text
         Rehearse,   //!< Rehearsal mode: the show runs, editing open (REHEARSAL_MODE.md)
-        Safe        //!< a hazard that can't fire: SAFE, KEPT OFF, LOCKED OUT
+        Safe,       //!< a hazard that can't fire: SAFE, KEPT OFF, LOCKED OUT
+        Advanced    //!< the name of a setting only Advanced shows unfolded (FieldRow)
     };
     Q_ENUM(Role)
 
@@ -79,6 +80,8 @@ public:
      *  sets it; a widget never needs to. Emits changed(). */
     static void setTheme(int theme);
     static int theme();
+    /** Red Shift is on: no colour of its own anywhere, the booth stays dark. */
+    static bool isRedShift();
 
     /** The role's text colour on @p page (the application palette when none
      *  is given): 4.5:1 or better on its Window, Base and AlternateBase. */

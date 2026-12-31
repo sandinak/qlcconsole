@@ -109,9 +109,9 @@ another venue's rig. Use groups for house lights.
 
 ## Universes: slots, the room's patch, not ours
 
-Change a universe's **Slot** here, on the **Connections ▸ Universes**
-toolbar (beside **Universe name**) or in the universe pane on
-**Connections ▸ Devices** (under **Name**): **Tour** or **House**. It says which kind of fixture you mean to
+Change a universe's **Slot** here or in the universe pane on
+**Connections ▸ Devices** (under **Name**; at Advanced also on the
+**Connections ▸ Universes** toolbar): **Tour** or **House**. It says which kind of fixture you mean to
 put there ("U1 to U4 Tour, U5 and U6 House"). The clash check lists a
 house fixture in a Tour slot and a tour fixture in a House slot.
 
@@ -155,7 +155,7 @@ patch; **Not ours** and the clash check work either way.
   the show's house fixtures in** when there are any (while the venue is
   applied).
 - **Universes**: each universe with its **Slot** (Tour or House; change
-  it here or on the **Connections ▸ Universes** toolbar), its **Output in this
+  it here or in **Connections ▸ Devices**), its **Output in this
   venue** (the venue's own, or the show's), and **Not ours** (type
   `all`, a range such as `401-512`, or several: `1-24, 500-512`).
 - **Keep this patch for Lincoln HS** makes the outputs on the
@@ -279,7 +279,7 @@ changed.
 
 The venue page (**Rig and Universes…**) has a **Room** box:
 
-- what the room is lined up on and how far it is moved, in Settings ▸
+- what the room is lined up on and how far it is moved, in Settings ▸ Appearance ▸
   Units ("The room stands 10' 0" toward stage right and 6' 9" upstage
   of where its file has it"); a venue made before this says **Not lined
   up with this show**;
@@ -316,7 +316,7 @@ these five say whether the room is ready; each names the steps that do it.
    **Room** says **Lined up** on the room's centre line and its upstage
    drape (steps 11 and 12). Measure where your drape hangs against the
    room's and type the distance in **Drape downstage of … by**; it is
-   shown and typed in Settings ▸ Units (feet and inches by default).
+   shown and typed in Settings ▸ Appearance ▸ Units (feet and inches by default).
 2. **The house roles are filled.** **Roles** ▸ **Fill Roles…**: House
    Lights, Stage Wash Front, Stage Wash Top and Work each list lights, and
    **Flash** shows they are the right ones; a role the room has none of
@@ -434,7 +434,7 @@ Each role's row lists the room's lights suggested for it and why:
 2. a moving light is left for you to add by hand;
 3. a CYC (its model) is Cyc;
 4. otherwise where it hangs, with the room lined up: more than 3 ft (in
-   your **Settings ▸ Units**) downstage of the curtain line is Stage
+   your **Settings ▸ Appearance ▸ Units**) downstage of the curtain line is Stage
    Wash Front; over the stage and above 10 ft is Stage Wash Top; lower
    is Side.
 

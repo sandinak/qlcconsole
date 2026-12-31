@@ -163,6 +163,11 @@ TreeSearchRow::TreeSearchRow(QWidget *search, TreeFoldButtons *fold, QWidget *la
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 }
 
+void TreeSearchRow::setFirst(QWidget *button)
+{
+    m_find->insertWidget(0, button);
+}
+
 QSize TreeSearchRow::minimumSizeHint() const
 {
     // As narrow as its two lines go, whichever way it is now.

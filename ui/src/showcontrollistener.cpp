@@ -25,6 +25,7 @@
 #include "showcontrollistener.h"
 #include "padrun.h"
 #include "inputoutputmap.h"
+#include "udpreadpass.h"
 #include "showcontrol.h"
 #include "doc.h"
 
@@ -169,7 +170,8 @@ void ShowControlListener::bindOsc()
 
 void ShowControlListener::slotReadyRead()
 {
-    while (m_socket->hasPendingDatagrams())
+    UdpReadPass pass;
+    while (pass.goesOn() && m_socket->hasPendingDatagrams())
     {
         const QNetworkDatagram d = m_socket->receiveDatagram();
         if (!d.isValid())
@@ -192,8 +194,11 @@ void ShowControlListener::slotReadyRead()
 
 QString ShowControlListener::stamp(const QString &what, bool done)
 {
+    // An address or a cue can be a whole datagram long: enough to know it by.
+    const int most = 120;
+    const QString shown = what.size() > most ? what.left(most) + QChar(0x2026) : what;
     return QStringLiteral("%1  %2%3").arg(QTime::currentTime().toString(QStringLiteral("HH:mm:ss")),
-                                         done ? QString() : tr("(not done) "), what);
+                                         done ? QString() : tr("(not done) "), shown);
 }
 
 void ShowControlListener::slotCommandHandled(const QString &what, bool done)

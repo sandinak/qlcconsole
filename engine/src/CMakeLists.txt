@@ -55,7 +55,7 @@ add_library(${module_name} SHARED
     layerrides.cpp layerrides.h
     grandmasterpickup.h
     encoderbank.cpp encoderbank.h
-    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp boardtransportmoves.cpp boardtransportmeters.cpp
+    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp boardtransportmoves.cpp boardtransportmeters.cpp boardtransporttyping.cpp
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
     hitbuttons.cpp hitbuttons.h
@@ -70,6 +70,7 @@ add_library(${module_name} SHARED
     vcindex.cpp vcindex.h
     showreviewcli.cpp showreviewcli.h
     operationregistry.cpp operationregistry.h
+    lightkind.cpp lightkind.h
     configimport.cpp configimport.h
     teachinglog.cpp teachinglog.h
     teachingglossary.cpp teachingglossary.h
@@ -110,8 +111,23 @@ add_library(${module_name} SHARED
     speedmasters.cpp speedmasters.h
     showcontrol.cpp showcontrol.h
     showtreecommand.cpp showtreecommand.h
+    showtreecommandcopy.cpp
+    showtreecommandsongs.cpp
+    showtreecommandput.cpp
+    showtreecommandcues.cpp
+    showtreecompletion.cpp
+    commandform.cpp commandform.h
+    showtreecommandpage.cpp
+    showtreecommandlights.cpp
+    showtreecommandpath.cpp
+    showtreecommandsure.cpp
+    showtreecommandeffects.cpp
+    showtreecommandtyped.cpp
+    showtreecommandtry.cpp
+    showtreecommandchange.cpp
     showtreecontroller.cpp showtreecontroller.h
     showtreereplay.cpp
+    showtreetry.cpp
     showtreebridge.cpp
     showtreeconvert.cpp
     showtreelooks.cpp
@@ -181,6 +197,7 @@ add_library(${module_name} SHARED
     outputpatch.cpp outputpatch.h
     patchplanner.cpp patchplanner.h
     structureduplicate.cpp structureduplicate.h
+    deletedrig.cpp deletedrig.h
     qlccapability.cpp qlccapability.h
     qlcchannel.cpp qlcchannel.h
     qlcclipboard.cpp qlcclipboard.h
@@ -220,6 +237,8 @@ add_library(${module_name} SHARED
     focussession.cpp focussession.h
     followspotdrive.cpp followspotdrive.h
     floorfollow.cpp floorfollow.h
+    lightcatch.cpp lightcatch.h
+    stagebeams.cpp stagebeams.h
     focusobservation.cpp focusobservation.h
     followspotframing.cpp followspotframing.h
     followspotmover.cpp followspotmover.h
@@ -257,6 +276,7 @@ add_library(${module_name} SHARED
     controlsurfaceengine.cpp controlsurfaceengine.h
     lastlookeffect.cpp lastlookeffect.h
     effectscript.cpp effectscript.h
+    scriptwatch.cpp scriptwatch.h
     effectscriptcache.cpp effectscriptcache.h
     lookstackcheck.cpp lookstackcheck.h
     effectpresetcache.cpp effectpresetcache.h
@@ -271,6 +291,7 @@ add_library(${module_name} SHARED
     fixtureindex.cpp fixtureindex.h
     programmercontroller.cpp programmercontroller.h
     selectionshape.cpp selectionshape.h
+    lightsasgroup.cpp lightsasgroup.h
     scene.cpp scene.h
     scenevalue.cpp scenevalue.h
     scriptwrapper.h

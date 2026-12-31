@@ -19,6 +19,7 @@
 #define CONNECTIONSTREE_H
 
 #include <QString>
+#include <QHash>
 #include <QSet>
 #include <QVariant>
 #include <QPair>
@@ -420,6 +421,7 @@ private:
     struct OutputLegCells
     {
         QString out, ip, uni, uniDefault, mode, tip, key, plugin;
+        QString names;              //!< the node's and the interface's, for the search
         QString id;                 //!< ConnectionEditor::legIdentity()
         QStringList trouble, warnings;
         int pick = 0;               //!< ConnectionEditor::LegPick
@@ -439,6 +441,39 @@ private:
     void addAnotherOutput(quint32 universe);
     /** Universes whose output rows were folded away by hand (By universe). */
     QSet<quint32> m_foldedUniverses;
+
+    /** The search above the list, as Fixtures has: a row shows while it,
+     *  a row above it or a row under it has the words in a column on
+     *  screen (not Carries, which counts), or is the node, interface or
+     *  protocol of that name. */
+    class QLineEdit *m_search = nullptr;
+    /** Whether the list on screen is a searched one: its open branches
+     *  are the search's, not to be kept by the next rebuild. */
+    bool m_searchShown = false;
+    /** Hide the rows the search does not find (none, with no words). A
+     *  rebuild calls it, so a search holds through the five-second tick,
+     *  with @p folds: the branches opened and closed by hand meanwhile. */
+    void applySearch(const QHash<QString, bool> &folds = QHash<QString, bool>());
+    /** Which branches of the searched list are open, by path, for the
+     *  rebuild about to happen; nothing when there is no search. */
+    QHash<QString, bool> searchFolds() const;
+    /** Keep which branches of the wiring are open (m_expanded), by path. */
+    void rememberExpanded();
+
+    /** By universe: the column a click on the header sorts the universes
+     *  by (-1: number order) and which way. Kept in the settings. */
+    int m_sortColumn = -1;
+    bool m_sortDescending = false;
+    /** A click on a header: by it, then the other way, then number order. */
+    void slotHeaderClicked(int column);
+    /** Put the universe rows in m_sortColumn's order, keeping what is open,
+     *  picked and current (By universe; nothing in the wiring). */
+    void sortUniverseRows();
+    /** The arrow on the sorted column, By universe only. */
+    void showSortIndicator();
+    /** m_sortColumn while it is on screen By universe, else -1: a column
+     *  taken off the list sorts nothing until it is back. */
+    int sortColumnInUse() const;
 
     /** The patch columns By universe can show, by key ("output", "ip", "u",
      *  "mode", "input", "profile", "feedback", "pt"). */

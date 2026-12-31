@@ -19,6 +19,7 @@
 #include <QStringList>
 
 #include "showfeatures.h"
+#include "blockingview.h"
 
 Q_GLOBAL_STATIC(ShowFeatures, s_features)
 
@@ -56,7 +57,30 @@ void ShowFeatures::setOn(Feature f, bool on)
 
 void ShowFeatures::reset()
 {
-    setOffSet(QSet<int>());
+    start(QSet<int>(), QSet<int>());
+}
+
+/* Told of when only what the show starts without moves, too: that is what
+   makes a workspace Custom, and a Settings row off its default. */
+void ShowFeatures::start(const QSet<int> &without, const QSet<int> &off)
+{
+    const bool moved = m_startsOff != without;
+    m_startsOff = without;
+    if (m_off != off)
+        setOffSet(off);
+    else if (moved)
+        emit changed();
+}
+
+QSet<int> ShowFeatures::startsOff(Doc *doc)
+{
+    return BlockingView::usedByShow(doc) ? QSet<int>() : QSet<int>{ int(Blocking) };
+}
+
+void ShowFeatures::restoreDefaults(Doc *doc)
+{
+    const QSet<int> without = startsOff(doc);
+    start(without, without);
 }
 
 void ShowFeatures::setOffSet(const QSet<int> &off)
@@ -83,6 +107,7 @@ QString ShowFeatures::key(Feature f)
     case Review:          return QStringLiteral("Review");
     case ControlSurfaces: return QStringLiteral("ControlSurfaces");
     case FocusCalls:      return QStringLiteral("FocusCalls");
+    case Blocking:        return QStringLiteral("Blocking");
     default:              return QString();
     }
 }
@@ -99,6 +124,7 @@ QString ShowFeatures::label(Feature f)
     case Review:          return tr("Show Review");
     case ControlSurfaces: return tr("Control Surfaces");
     case FocusCalls:      return tr("Focus Calls");
+    case Blocking:        return tr("Blocking");
     default:              return QString();
     }
 }
@@ -130,26 +156,56 @@ QString ShowFeatures::description(Feature f)
     case FocusCalls:
         return tr("Venue Focus…, Edit Focus Calls… and a venue focus cue, in the Lighting Studio, "
                   "the Show Tree and the Run tab");
+    case Blocking:
+        return tr("Named sets of where the performers stand, chosen cue by cue: the cue page's Blocking "
+                  "row, the Lighting Studio's Blocking button and the Library's Blocking folder. Cues "
+                  "that use one still do, and Record Moves in Cue stays");
     default:
         return QString();
     }
 }
 
-QString ShowFeatures::offAttribute() const
+QString ShowFeatures::toAttribute(const QSet<int> &features)
 {
     QStringList out;
     for (int f = 0; f < FeatureCount; ++f)
-        if (m_off.contains(f))
+        if (features.contains(f))
             out << key(Feature(f));
     return out.join(QLatin1Char('|'));
 }
 
-void ShowFeatures::setFromOffAttribute(const QString &attr)
+QSet<int> ShowFeatures::fromAttribute(const QString &attr)
 {
-    QSet<int> off;
+    QSet<int> out;
     const QStringList keys = attr.split(QLatin1Char('|'), Qt::SkipEmptyParts);
     for (int f = 0; f < FeatureCount; ++f)
         if (keys.contains(key(Feature(f))))
-            off.insert(f);
-    setOffSet(off);
+            out.insert(f);
+    return out;
+}
+
+/* Asked of the show as it is saved, not as it was opened: a show that has
+   come to use blocking with the switch off says so, or it would open on. */
+QString ShowFeatures::offAttribute(Doc *doc) const
+{
+    return toAttribute(QSet<int>(m_off).subtract(startsOff(doc)));
+}
+
+QString ShowFeatures::onAttribute(Doc *doc) const
+{
+    return toAttribute(startsOff(doc).subtract(m_off));
+}
+
+void ShowFeatures::setFromAttributes(const QString &off, const QString &on)
+{
+    m_saidOn = fromAttribute(on);
+    start(QSet<int>(), fromAttribute(off));
+}
+
+void ShowFeatures::loaded(Doc *doc)
+{
+    const QSet<int> without = startsOff(doc);
+    const QSet<int> off = QSet<int>(m_off).unite(QSet<int>(without).subtract(m_saidOn));
+    m_saidOn.clear();
+    start(without, off);
 }

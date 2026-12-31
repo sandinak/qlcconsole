@@ -41,7 +41,8 @@ private slots:
     void stackedStripsAreNotAnOverlap();
     /** Bars stood on end side by side along a truss are not an overlap. */
     void uprightBarsSideBySideAreNotAnOverlap();
-    /** A selected fixture's edge is the selection's, whatever the room. */
+    /** In Operate a selected fixture's edge is the selection's, whatever the
+     *  room. */
     void aSelectedFixtureKeepsItsEdge();
 
     /** The invariant, on the pixels: a school stage rig (stage-show.qlcc,
@@ -57,10 +58,14 @@ private slots:
     /** The whole rig selected: no name is written over another (as painted,
      *  checked against every name the view wanted to write). */
     void selectedNamesNeverOverlap();
+    void aSelectedNameIsLargeAndBesideItsLight();
     /** Work light, House and Dim as before: a clashing mover's edges and
      *  aim stub in the warning red at every level, a selected strip in the
      *  mint at Dim and above (not in a Blackout). */
     void aboveDimTheClashAndTheSelectionAreAsBefore();
+    /** Picked while designing: a white outline at every room level and one
+     *  name, the light's own colours left alone; not in Operate. */
+    void aPickIsOutlinedAndNotTinted();
     /** Q260: in a Blackout a clashing pair shows no red and a selection no
      *  edge, in pixels at three window sizes; at Dim both are drawn. */
     void aBlackoutHasNoClashRedAndNoSelectionEdge();

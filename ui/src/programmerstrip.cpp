@@ -215,7 +215,10 @@ ProgrammerStrip::ProgrammerStrip(Doc *doc, const Host &host, QWidget *parent)
     addWidget(m_highlightBtn);
     addWidget(m_flashBtn);
     addWidget(parkMenu);
-    addWidget(m_markMenu);
+    if (host.moveInBlack)
+        addWidget(m_markMenu);
+    else
+        m_markMenu->hide();
     {
         QWidget *stretch = new QWidget(this);
         stretch->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
@@ -576,9 +579,9 @@ void ProgrammerStrip::slotSnapshotLive()
     }
 
     if (QMessageBox::question(this, tr("Snapshot into \"%1\"").arg(scene->name()),
-            tr("Bake the current live output of %1 fixture(s) (%2 channel values) "
+            tr("Bake the current live output of %1 (%2 channel values) "
                "into this scene as static values? Existing values on those "
-               "channels are overwritten.").arg(fixCount).arg(captured.count()),
+               "channels are overwritten.").arg(tr("%n fixture(s)", "", int(fixCount))).arg(captured.count()),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
 

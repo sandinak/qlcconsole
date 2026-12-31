@@ -66,7 +66,7 @@ Switch roles after each part.
 
 3. Click **1.0.6 Dance Break**, then **+ Cue**, type `Fan` and press
    **Return**. On its **Tracking** tab set **Mode** to **Block**.
-4. Drag **Truss-Spots** (Groups → Trusses) onto the dashed box, then
+4. Drag **Truss-Spots** (Groups → Trusses) onto the cue's page, then
    **White** and **Full** onto its row.
    - *You should see:* the four truss spots on, pointing wherever they
      rest: no position yet (Lesson 1.3).
@@ -94,7 +94,7 @@ Switch roles after each part.
 7. The Fan is a **Block** cue, so nothing tracks into it, and the spots
    would swing onto the line lit (Lesson 1.3's mark). So turn them in the
    cue before it, in the dark. Click **1.0.6 Dance Break**. Drag
-   **Truss-Spots** onto the dashed box, then **Out** and **Riser Line**,
+   **Truss-Spots** onto the cue's page, then **Out** and **Riser Line**,
    each onto the **Truss-Spots** row.
    - *You should see:* a **Truss-Spots** layer in the Dance Break, aimed
      and dark. When the Fan opens them they are already on the line.
@@ -107,8 +107,8 @@ Switch roles after each part.
      row: the fan tracks in.
 9. Click the grey **Truss-Spots** row. On its **Spread** row, click **⋯ →
    −5**.
-   - *You should see:* **Spread: −5**, the layer is the Button's own now,
-     and the top bar reads **Changed: 1.0.8 Button**. The beams cross. In
+   - *You should see:* **Spread: −5**, and the layer is the Button's own
+     now: 1.0.7 Fan is as it was. The beams cross. In
      the plan view each beam is a line from its light to its point on the
      line, so the cross is lines crossing; with Grouping set, lights that
      move together share a colour and a caption counts the crossings.
@@ -119,7 +119,7 @@ Switch roles after each part.
    - *You should see:* red beams. The spots have no colour mixing: their
      colour wheel and their colour ring each turn to the slot nearest
      red.
-11. Type `1` in **Fade in** and press **Return**: on GO, the beams sweep
+11. Type `1` in **Fades: In** and press **Return**: on GO, the beams sweep
     from the fan into the cross over one second.
 
 ![The button](../../images/lesson-2-5/rig-button.png)
@@ -135,7 +135,7 @@ Switch roles after each part.
 
 | Problem | Try |
 |---|---|
-| The beams don't move onto the line | Drop **Riser Line** on the **Truss-Spots** row, not the dashed box. |
+| The beams don't move onto the line | Drop **Riser Line** on the **Truss-Spots** row, not beside it on the page. |
 | The spots swing onto the line when the Fan plays | Mark them (step 7), in the cue before the Fan. |
 | The fan crossed too | You set −5 in the Fan. Undo (⌘Z), click **1.0.8 Button**, and set it there. |
 | No **Spread** row | It shows only under a Position that aims at a line. Check the row says **Aim Riser Line**. |
@@ -151,7 +151,7 @@ Switch roles after each part.
 3. Undo (⌘Z) back to your fan. Which looks best on the last line, and
    why?
 4. Fan the upstage beams too. In **1.0.7 Fan**, drag **USTs**
-   (Groups) onto the dashed box, **White** and **Full** onto its row, and
+   (Groups) onto the cue's page, **White** and **Full** onto its row, and
    **Riser Line** onto the row. The eight beams aim at the singers on the
    line, each to a place along it. Why would the USTs and the truss spots
    make a stronger fan together than either alone?
@@ -171,7 +171,8 @@ Cross without the line, so the same fan works on any line.
 4. Change the Formation in the Show Tree's Library and look at the plan again. Which cues
    changed with it, and why is that the point of a palette?
 
-**Blocking and props (optional).** Blocking is a named set of stage target
+**Blocking and props (optional).** Turn it on first: **View ▸ Workspace ▸
+Custom…**, tick **Blocking**. Blocking is a named set of stage target
 places that a cue picks: the cue page's **Blocking** row, and the Lighting
 Studio's **Blocking ▾** to see and move one. Who holds a **Staff** or
 **Candle** is part of it: right-click the prop ▸ **Held By** ▸ a person,

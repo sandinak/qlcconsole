@@ -94,6 +94,12 @@ private slots:
      *  offered) and keeps the made one once saved. */
     void saveAsOfAShowOnPhonesRenewsOnlyOnceWritten();
 
+    /** Save As of a show with spotters on phones asks what the new file is:
+     *  a new version of the show (first, and Return's) keeps its QR codes, a
+     *  new show gets its own, Cancel writes nothing. A show without phones,
+     *  or never saved, is asked nothing. */
+    void saveAsANewVersionKeepsThePrintedCards();
+
     /** File ▸ Collect for Transfer…: every picture the show uses (truss
      *  socks, tower faces, plot images), from the show's own
      *  images/ or from anywhere else, is copied into the folder's images/

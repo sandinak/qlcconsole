@@ -82,9 +82,9 @@ On the projector, the class telling you what to click:
 
 1. Click **1.0.1 Verse**, then its **StepTops** row on the page: the
    layer's own page, one row per attribute.
-2. On the **Colour** row, **⋯ → Set to → Lavender**. Read the note in the top bar
-   aloud: *"Changed: 1.0.1 Verse, 1.0.2 Chorus"*. "Why did the chorus
-   change? (*StepTops tracks into it.*)"
+2. On the **Colour** row, **⋯ → Set to → Lavender**. Read the note at the
+   bottom, over the command line, aloud: *"Also changed 1.0.2 Chorus"*. "Why
+   did the chorus change? (*StepTops tracks into it.*)"
 3. On the **Dimmer** row, **⋯ → Level…**, type **40**, Apply. The row says
    *40% · 1.0.1 Verse StepTops* and **Make reusable**: "40% isn't one of
    our palettes, so it's a **one-off**, just for this layer."
@@ -105,8 +105,8 @@ Stop there; the students do the rest, including the scream.
 | You see | Likely cause | Say |
 |---|---|---|
 | No ⋯ buttons | The cue's page is showing, not the layer's | "Click the **StepTops** row on the page first." |
-| The palette went on the wrong layer | Dropped on a row instead of the dashed area (or the other way) | "Undo, and read the note in the top bar while you drag: it says where it goes." |
-| The Scream's rows have no colour after the drop | Red was dropped on the grey row of another layer | "Drop it on the **dashed area**, below the rows." |
+| The palette went on the wrong layer | Dropped on a row instead of the cue's page (or the other way) | "Undo, and read the note in the top bar while you drag: it says where it goes." |
+| The Scream's rows have no colour after the drop | Red was dropped on the grey row of another layer | "Drop it on the **cue's page**, below the rows." |
 | "My chorus changed too!" | Tracking | "Good! StepTops carries on until a cue changes it." |
 | A strip with a slider at the bottom | **Level…** | "Type 40 and click Apply." |
 
@@ -115,8 +115,8 @@ Stop there; the students do the rest, including the scream.
 - "Which feels colder, the old verse or the new one? Why?"
 - "Why does the row say *1.0.1 Verse StepTops* after 40%?" (*It's a
   one-off value, just for this layer, until you make it reusable.*)
-- "What's the difference between dropping Red on a row and on the dashed
-  area?" (*A row: that layer only. The dashed area: a cue look, every
+- "What's the difference between dropping Red on a row and on the cue's
+  page?" (*A row: that layer only. The cue's page: a cue look, every
   layer of the cue that doesn't have its own colour.*)
 
 ## 5. Share (5 min)

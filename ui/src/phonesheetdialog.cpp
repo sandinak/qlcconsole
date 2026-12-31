@@ -37,6 +37,7 @@
 #include "showoperate.h"
 #include "qrencoder.h"
 #include "crewcalls.h"
+#include "showwebaccess.h"
 #include "doc.h"
 
 namespace
@@ -93,33 +94,52 @@ const char *kStyle =
 QTextDocument *PhoneSheetPrint::document(const PhoneSheetPage &page)
 {
     const PhoneSheet &s = page.sheet;
-    const bool spotter = s.role == PhoneSheet::Spotter;
+    const bool spotter = s.role == PhoneSheet::Spotter, manager = s.role == PhoneSheet::StageManager;
     QTextDocument *doc = new QTextDocument;
     doc->setDocumentMargin(0);
     doc->setUseDesignMetrics(true);
     doc->setDefaultStyleSheet(QLatin1String(kStyle));
     doc->addResource(QTextDocument::ImageResource, QUrl(QStringLiteral("qr")), qrImage(page.link));
+    // The Wi-Fi's own code, when its name is known: joined first, so it is 1.
+    const QImage join = qrImage(page.wifi.code());
+    const bool wifi = !join.isNull();
+    if (wifi)
+        doc->addResource(QTextDocument::ImageResource, QUrl(QStringLiteral("wifi")), join);
 
     // Who, and how their phone gets in.
     QString h = QStringLiteral("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr><td valign=\"top\">");
     h += QStringLiteral("<p style=\"font-size:15px\">%1</p>")
-             .arg(esc((spotter ? tr("SPOTTER") : tr("CREW"))
+             .arg(esc((spotter ? tr("SPOTTER") : manager ? tr("EVERY CALL") : tr("CREW"))
                       + (page.show.isEmpty() ? QString() : QStringLiteral(" · ") + page.show)));
     h += QStringLiteral("<p style=\"font-size:38px; font-weight:bold; margin-bottom:8px\">%1</p>").arg(esc(s.name));
     h += QStringLiteral("<ol>%1</ol>")
-             .arg(list({ esc(tr("Join the show's Wi-Fi: ______________________")),
-                         esc(tr("Scan the code with your phone's camera and open the page.")),
+             .arg(list({ wifi ? tr("Scan code 1 with your phone's camera and join the Wi-Fi: %1")
+                                    .arg(QStringLiteral("<b>%1</b>").arg(esc(page.wifi.name)))
+                         : page.wifi.isSet() ? esc(tr("Join the Wi-Fi: %1").arg(page.wifi.name))
+                                             : esc(tr("Join the show's Wi-Fi: ______________________")),
+                         wifi ? esc(tr("Scan code 2 and open the page."))
+                              : esc(tr("Scan the code with your phone's camera and open the page.")),
                          page.pin.isEmpty()
                              ? esc(tr("Type the PIN: ____________"))
                              : tr("Type the PIN: %1")
                                    .arg(QStringLiteral("<span style=\"font-size:28px; font-weight:bold\">&nbsp;%1</span>")
                                             .arg(esc(page.pin))),
-                         esc(tr("Keep the page open and the phone awake.")) }));
-    h += QStringLiteral("</td><td width=\"250\" align=\"center\" valign=\"top\"><img src=\"qr\" width=\"230\" "
-                        "height=\"230\"/><br/><span style=\"font-size:11px\">%1</span></td></tr></table>")
-             .arg(esc(page.address));
+                         manager ? esc(tr("Keep the page open. Set Auto-Lock to Never while you call, so the screen "
+                                          "stays on."))
+                                 : esc(tr("Keep the page open and the phone awake.")) }));
+    // Two codes side by side are apart enough that a camera takes one of them.
+    const int side = wifi ? 190 : 230;
+    if (wifi)
+        h += QStringLiteral("</td><td width=\"%1\" align=\"center\" valign=\"top\"><b>%2</b><br/><img src=\"wifi\" "
+                            "width=\"%3\" height=\"%3\"/><br/><span style=\"font-size:11px\">%4</span>")
+                 .arg(side + 30).arg(esc(tr("1. Join the Wi-Fi"))).arg(side).arg(esc(page.wifi.name));
+    h += QStringLiteral("</td><td width=\"%1\" align=\"center\" valign=\"top\">%2<img src=\"qr\" width=\"%3\" "
+                        "height=\"%3\"/><br/><span style=\"font-size:11px\">%4</span></td></tr></table>")
+             .arg(side + 20)
+             .arg(wifi ? QStringLiteral("<b>%1</b><br/>").arg(esc(tr("2. Open your page"))) : QString())
+             .arg(side).arg(esc(page.address));
 
-    h += QStringLiteral("<h2>%1</h2>").arg(esc(tr("What you do")));
+    h += QStringLiteral("<h2>%1</h2>").arg(esc(manager ? tr("What you see") : tr("What you do")));
     if (!s.job.isEmpty())
         h += QStringLiteral("<p style=\"font-size:16px\">%1</p>").arg(esc(s.job));
     if (spotter)
@@ -170,13 +190,27 @@ QTextDocument *PhoneSheetPrint::document(const PhoneSheetPage &page)
             h += QStringLiteral("<ul>%1</ul>").arg(list(how));
         }
     }
+    else if (manager)
+        h += QStringLiteral("<ul>%1</ul>")
+                 .arg(list({ tr("<b>On stage</b>: the cue that is on, what it called, and curtains still moving."),
+                             tr("<b>Next</b>: the cue the next GO plays, its note, and everyone in it. Green is "
+                                "standing by. Amber has not answered yet. Dashed has no phone: call them on headset."),
+                             tr("<b>Coming up</b>: the cues after it, and who each one calls."),
+                             tr("On an iPad, the script or every cue is beside them, and follows along."),
+                             tr("It only looks. Nothing on it plays a cue or answers for anybody.") }))
+             + QStringLiteral("<p>%1</p>").arg(esc(tr("Have the calling script on paper too, in case the Wi-Fi goes. On "
+                                                      "the console: Show Tree ▸ More ▸ Cue Sheet… ▸ Calling Script… ▸ "
+                                                      "PDF…")));
     else
         h += QStringLiteral("<ul>%1</ul>")
                  .arg(list({ tr("<b>STANDBY</b> on your phone: get ready, then tap <b>Standing by</b>."),
                              tr("<b>GO</b> on your phone: do it.") }));
 
-    h += QStringLiteral("<h2>%1</h2>").arg(esc(spotter ? tr("Cues to watch for") : tr("Your cues")));
-    if (s.cues.isEmpty())
+    if (!manager)
+        h += QStringLiteral("<h2>%1</h2>").arg(esc(spotter ? tr("Cues to watch for") : tr("Your cues")));
+    if (manager)
+        ;   // everybody's: the calling script has them
+    else if (s.cues.isEmpty())
         h += QStringLiteral("<p>%1</p>").arg(esc(spotter ? tr("No cue uses your hazards yet.")
                                                          : tr("No cue has a call for you yet.")));
     else
@@ -245,11 +279,16 @@ void PhoneSheetPrint::paint(QPainter *painter, const QRect &area, const PhoneShe
     painter->setPen(Qt::black);
     const QRect foot(0, kHeight + 4, kWidth, kFooter - 4);
     painter->drawLine(foot.topLeft(), foot.topRight());
-    painter->drawText(foot, Qt::AlignLeft | Qt::AlignVCenter,
-                      tr("%1, page %2 of %3. Made %4: cues change, so check the date.")
-                          .arg(page.sheet.name).arg(index + 1).arg(pages)
-                          .arg(QLocale().toString(QDateTime::currentDateTime(), QLocale::ShortFormat)));
-    painter->drawText(foot, Qt::AlignRight | Qt::AlignVCenter, tr("Lost it? Tell the board operator: it needs a New QR."));
+    // A line each: side by side, a long name ran into the words at the right.
+    const bool manager = page.sheet.role == PhoneSheet::StageManager;
+    const QString made = QLocale().toString(QDateTime::currentDateTime(), QLocale::ShortFormat);
+    painter->drawText(foot, Qt::AlignLeft | Qt::AlignTop,
+                      (manager ? tr("%1, page %2 of %3. Made %4.") : tr("%1, page %2 of %3. Made %4: cues change, so check the date."))
+                          .arg(page.sheet.name).arg(index + 1).arg(pages).arg(made));
+    // The stage manager's code is no secret of its own: only another PIN stops a lost one.
+    painter->drawText(foot, Qt::AlignLeft | Qt::AlignBottom,
+                      manager ? tr("Lost it? Tell the board operator: the crew PIN must change.")
+                              : tr("Lost it? Tell the board operator: it needs a New QR."));
     painter->restore();
 }
 
@@ -327,12 +366,25 @@ PhoneSheetDialog::PhoneSheetDialog(Doc *doc, const QList<PhoneSheetPage> &pages,
         name->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
         name->setCheckState(Qt::Checked);
         m_table->setItem(r, NameCol, name);
-        QTableWidgetItem *role = new QTableWidgetItem(s.role == PhoneSheet::Spotter ? tr("Spotter") : tr("Crew"));
+        const bool manager = s.role == PhoneSheet::StageManager;
+        QTableWidgetItem *role = new QTableWidgetItem(s.role == PhoneSheet::Spotter ? tr("Spotter")
+                                                      : manager                     ? tr("Every call")
+                                                                                    : tr("Crew"));
         role->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         m_table->setItem(r, RoleCol, role);
-        QTableWidgetItem *cues = new QTableWidgetItem(s.cues.isEmpty() ? tr("none yet") : QString::number(s.cues.size()));
+        QTableWidgetItem *cues = new QTableWidgetItem(manager            ? tr("all")
+                                                      : s.cues.isEmpty() ? tr("none yet")
+                                                                         : QString::number(s.cues.size()));
         cues->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         m_table->setItem(r, CuesCol, cues);
+        if (manager)
+        {
+            // The same page for everyone who calls: there are no words of theirs to keep.
+            QTableWidgetItem *job = new QTableWidgetItem(tr("Calls the show"));
+            job->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+            m_table->setItem(r, JobCol, job);
+            continue;
+        }
         QLineEdit *job = new QLineEdit(s.job, m_table);
         job->setMaxLength(300);
         job->setReadOnly(readOnly);
@@ -371,10 +423,23 @@ PhoneSheetDialog::PhoneSheetDialog(Doc *doc, const QList<PhoneSheetPage> &pages,
         refresh();
     });
 
+    m_wifi = PhoneWifi::on(PhoneWifi::networkOf(doc->webAccess()));
+    m_wifiNote = new QLabel(this);
+    m_wifiNote->setObjectName(QStringLiteral("phoneSheetWifi"));
+    m_wifiNote->setWordWrap(true);
+    const QString problem = PhoneWifi::passwordProblem(m_wifi.password);
+    m_wifiNote->setText(!m_wifi.isSet()
+        ? tr("No Wi-Fi name yet, so each sheet has a line to write it on. With its name and password in Settings ▸ "
+             "Network, each sheet has a code that joins it.")
+        : problem.isEmpty() ? tr("Wi-Fi: %1. A code that joins it is on every sheet.").arg(m_wifi.name)
+                            : tr("Wi-Fi: %1. %2 Put it right in Settings ▸ Network.").arg(m_wifi.name, problem));
+    root->addWidget(m_wifiNote);
+
     const QString address = pages.isEmpty() ? QString() : QUrl(pages.first().address).authority();
     QLabel *where = new QLabel(tr("The codes open this computer, at %1. Print on the computer that runs the show, "
-                                  "on the show's network, and print again if that address changes. "
-                                  "A lost sheet has a code and the PIN on it: press New QR for that person.").arg(address), this);
+                                  "while it is on that network, and print again if the address changes. "
+                                  "A lost sheet has a code and the PIN on it: press New QR for that person (the stage manager's: "
+                                  "change the crew PIN).").arg(address), this);
     where->setObjectName(QStringLiteral("phoneSheetWhere"));
     where->setWordWrap(true);
     root->addWidget(where);
@@ -449,8 +514,10 @@ QList<PhoneSheetPage> PhoneSheetDialog::chosen() const
         if (m_table->item(r, NameCol)->checkState() != Qt::Checked)
             continue;
         PhoneSheetPage p = m_pages.at(r);
-        p.sheet.job = qobject_cast<QLineEdit *>(m_table->cellWidget(r, JobCol))->text().simplified();
+        if (const QLineEdit *job = qobject_cast<QLineEdit *>(m_table->cellWidget(r, JobCol)))
+            p.sheet.job = job->text().simplified();
         p.pin = m_pin->text();
+        p.wifi = m_wifi;
         out << p;
     }
     return out;
@@ -462,7 +529,8 @@ QHash<QString, QString> PhoneSheetDialog::changedJobs() const
     for (int r = 0; r < m_pages.size(); ++r)
     {
         const PhoneSheet &s = m_pages.at(r).sheet;
-        const QString now = qobject_cast<QLineEdit *>(m_table->cellWidget(r, JobCol))->text().simplified();
+        const QLineEdit *job = qobject_cast<QLineEdit *>(m_table->cellWidget(r, JobCol));
+        const QString now = job != nullptr ? job->text().simplified() : s.job;
         if (now != s.job)
             out.insert(PhoneSheet::key(s.role, s.id), now);
     }

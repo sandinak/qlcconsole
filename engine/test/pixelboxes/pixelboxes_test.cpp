@@ -914,11 +914,9 @@ void PixelBoxes_Test::aOnceBreatheTrackedIntoANewColourStaysDone()
         run(20);
         after = qMax(after, level());
     }
-    /* Known, not from this change (review NIT 5): a Once that does not
-       Persist is let go with its scene and made afresh for the next one,
-       so it breathes again. Pinned here: an XPASS says it was fixed. */
-    if (!persist)
-        QEXPECT_FAIL("", "a non-Persist Once is made afresh with the new scene and breathes again", Continue);
+    /* One that does not Persist is let go with its scene and made afresh for
+       the next one: that one starts where its run is over
+       (EffectInstance::startFinished()), it does not breathe again. */
     QVERIFY2(after <= 4, qPrintable(QString("the 600 ms after the GO rose to %1").arg(after)));
 }
 
@@ -1337,18 +1335,32 @@ void PixelBoxes_Test::aMoverNeverFinishesPastItsCue()
     const Fixture *wash = fixture("SR AT Wash 1");
     const int pan = int(wash->channelNumber(QLCChannel::Pan, QLCChannel::MSB));
     const auto at = [&]() { return int(uchar(sends(wash->name(), pan, 1).at(0))); };
+    /* Frame by frame: a loaded Mac came back from a 40 ms wait with the whole
+       fade behind it, and where the head ended up read as a jump. */
+    m_doc->masterTimer()->stop();
+    m_byHand = true;
+    m_born.clear();
+    m_own.clear();
+    m_now = 0;
     go();
-    run(900);
-    const int before = at();
+    play(900);
+    const QList<EffectInstance *> &playing = m_doc->effectScriptRunner()->m_instances;
+    QCOMPARE(playing.size(), 1);
+    int last = at(), ms = 0;
     go();
-    run(40);
-    QVERIFY2(qAbs(at() - before) < 25, qPrintable(QString("%1 -> %2").arg(before).arg(at())));    // no jump
-    for (const EffectInstance *inst : std::as_const(m_doc->effectScriptRunner()->m_instances))
-        QVERIFY(inst->leaving().isEmpty());
-    QTRY_VERIFY_WITH_TIMEOUT(m_doc->effectScriptRunner()->m_instances.isEmpty(), 3000);
-    run(200);
+    for (; ms < 3000 && !playing.isEmpty(); ms += 20)
+    {
+        play(20);
+        for (const EffectInstance *inst : playing)
+            QVERIFY(inst->leaving().isEmpty());
+        const int now = at();                       // on the fade it moves 4 at most, a jump is 20 and more
+        QVERIFY2(qAbs(now - last) < 10, qPrintable(QString("%1 -> %2 at %3 ms").arg(last).arg(now).arg(ms)));
+        last = now;
+    }
+    QVERIFY2(ms <= 700, qPrintable(QString("still moving at %1 ms").arg(ms)));    // gone with the cue's fade
+    play(200);
     const int there = at();
-    run(300);
+    play(300);
     QCOMPARE(at(), there);                          // still, at the next cue's position
 }
 

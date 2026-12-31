@@ -51,6 +51,9 @@ private slots:
      *  in both units. */
     void theCentreLineIsTheReadoutsCentre_data();
     void theCentreLineIsTheReadoutsCentre();
+    /** Zoomed out, the rulers' numbers never touch: every 2nd, 5th or 10th
+     *  has one, the ticks stay. They ran together as "2829303132". */
+    void rulerNumbersKeepApart();
     /** A target's readout reads the same distance the rulers do. */
     void theReadoutAgreesWithTheRuler();
     /** A quarter turn re-places the fixtures with everything else. */

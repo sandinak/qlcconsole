@@ -37,6 +37,7 @@
 #include <QFile>
 #include <QDir>
 #include <QScopeGuard>
+#include <QApplication>
 #include <QHeaderView>
 #include <QtMath>
 #include <QtTest>
@@ -53,6 +54,8 @@
 #include "ioplugincache.h"
 #include "iopluginstub.h"
 #include "blindstyle.h"
+#include "statecolours.h"
+#include <QScreen>
 #include "qlcfile.h"
 #include "timecodesource.h"
 #include "inputoutputmap.h"
@@ -69,6 +72,7 @@
 #include "cuerunner.h"
 #include "timelinecues.h"
 #include "functionparent.h"
+#include "fixturerest.h"
 #include "show.h"
 #include "cuelistfollow.h"
 #include "crewcalls.h"
@@ -108,6 +112,7 @@
 #include "showsettingsdialog.h"
 #include "showoperate.h"
 #include "../common/padframe.h"
+#include "apputil.h"
 
 using namespace ShowTree;
 
@@ -1149,7 +1154,7 @@ void CueRunner_Test::theRunnerShowsTheListAndItsSubCues()
     QCOMPARE(two->text(1), QString("2"));
     QCOMPARE(two->text(2), QString("Two"));
     QCOMPARE(two->childCount(), 2);
-    QCOMPARE(two->child(0)->text(1), QString("2.1"));
+    QCOMPARE(two->child(0)->text(1), QString("2.S1"));
     QCOMPARE(two->child(0)->text(3), QString("Sub GO"));     // GO plays cue 2 itself (0.7)
     QCOMPARE(two->child(1)->text(3), QString("Sub GO"));
     // Stopped: GO plays cue 1.
@@ -1773,7 +1778,7 @@ void CueRunner_Test::goSubGoBackAndWhatChanges()
     QCOMPARE(int(v[0]), 255);
     QCOMPARE(int(v[1]), 127);
     QCOMPARE(runner.nowText(), QString("▶ 2 Two"));
-    QCOMPARE(runner.subNextText(), QString("SUB NEXT 2.1 Hit: B → Full"));
+    QCOMPARE(runner.subNextText(), QString("SUB NEXT 2.S1 Hit: B → Full"));
     // From cue 2's own look to cue 3 (cue 2's own state): nothing.
     QCOMPARE(runner.nextText(), QString("NEXT 3 Three: no change"));
     QTreeWidget *tree = runner.cueTree();
@@ -1789,8 +1794,8 @@ void CueRunner_Test::goSubGoBackAndWhatChanges()
     runner.refresh();
     QCOMPARE(int(v[0]), 255);
     QCOMPARE(int(v[1]), 255);
-    QCOMPARE(runner.nowText(), QString("▶ 2 Two · 2.1 Hit"));
-    QCOMPARE(runner.subNextText(), QString("SUB NEXT 2.2 Down: A → Half"));
+    QCOMPARE(runner.nowText(), QString("▶ 2 Two · 2.S1 Hit"));
+    QCOMPARE(runner.subNextText(), QString("SUB NEXT 2.S2 Down: A → Half"));
     // From 2.1 (A Full, B Full) to cue 3 (cue 2's own state): only B.
     QCOMPARE(runner.nextText(), QString("NEXT 3 Three: B → Half"));
     QCOMPARE(tree->topLevelItem(1)->child(0)->text(0), QString("▶"));
@@ -1856,6 +1861,13 @@ void CueRunner_Test::theGlanceSaysWhatIsOnStageAndOnStandby()
     QLabel *name = runner.findChild<QLabel *>("crOnStageName");
     QVERIFY(name != nullptr);
     QVERIFY(QFontInfo(name->font()).pixelSize() >= 2 * QFontInfo(runner.font()).pixelSize());
+    // A name is shown as it was typed, markup and all.
+    for (const char *label : { "crOnStageName", "crStandbyName", "crStandbyInfo" })
+    {
+        QLabel *l = runner.findChild<QLabel *>(label);
+        QVERIFY2(l != nullptr, label);
+        QCOMPARE(l->textFormat(), Qt::PlainText);
+    }
 
     runner.chaser()->setPause(true);
     settle(2);
@@ -2030,6 +2042,49 @@ void CueRunner_Test::aStopInOperateOffersTheCueBack()
     m_doc->setMode(Doc::Design);
 }
 
+void CueRunner_Test::fadeAndStopOffersTheCueBack()
+{
+    show();
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.goButton()->click();
+    settle();
+    runner.goButton()->click();
+    settle();
+    runner.refresh();
+    QVERIFY(!runner.isRecoveryShown());
+
+    m_doc->masterTimer()->start();              // it waits for the ticks
+    FixtureRest::stopAll(m_doc, 1000);
+    m_doc->masterTimer()->stop();
+    QTRY_VERIFY(runner.isRecoveryShown());
+    QCOMPARE(runner.recovery(), CueRunner::RecoverStopAll);
+    QVERIFY2(runner.recoveryText().startsWith("Stopped everything at 2 Two"), qPrintable(runner.recoveryText()));
+    QCOMPARE(runner.recoveryButton()->text(), QString("Load 2 as Standby"));
+    runner.refresh();
+    QVERIFY(runner.isRecoveryShown());
+    QVERIFY(!runner.chaser()->isRunning());
+    runner.recoveryButton()->click();
+    runner.refresh();
+    QVERIFY(!runner.chaser()->isRunning());     // nothing plays before GO
+    QVERIFY2(runner.standbyName().contains("2 Two"), qPrintable(runner.standbyName()));
+    runner.goButton()->click();
+    settle();
+    runner.refresh();
+    QVERIFY2(runner.onStageName().contains("2 Two"), qPrintable(runner.onStageName()));
+    QVERIFY(!runner.isRecoveryShown());
+
+    // Back to the top (Reset): no place is kept, so none is offered.
+    ShowControl::Request reset;
+    reset.command = ShowControl::Reset;
+    reset.chaser = runner.chaser()->id();
+    QVERIFY(m_doc->showControl()->run(reset, ShowControl::RouteMsc));
+    settle(3);
+    QCoreApplication::processEvents();
+    QVERIFY2(!runner.isRecoveryShown(), qPrintable(runner.recoveryText()));
+    m_doc->setMode(Doc::Design);
+}
+
 void CueRunner_Test::aBackInOperateOffersTheCueItLeft()
 {
     show();
@@ -2183,13 +2238,13 @@ void CueRunner_Test::clickLoadsDoubleClickJumps()
     Chaser *ch = runner.chaser();
 
     // Click 2.2: LOAD -- STANDBY, and GO plays it (its cue first).
-    QTreeWidgetItem *s22 = rowFor(tree, "2.2");
+    QTreeWidgetItem *s22 = rowFor(tree, "2.S2");
     QVERIFY(s22 != nullptr);
     emit tree->itemClicked(s22, 1);
     runner.refresh();
     QCOMPARE(m_doc->showControl()->loadedStep(ch->id()), 1);
     QCOMPARE(m_doc->showControl()->loadedSubCue(ch->id()), 1);
-    QCOMPARE(rowFor(tree, "2.2")->text(0), QString("▷ STANDBY"));
+    QCOMPARE(rowFor(tree, "2.S2")->text(0), QString("▷ STANDBY"));
     // Q115: all of it, a sub-cue's indent and bold included -- not "▷ STA…".
     {
         const QFontMetrics fm(s22->font(0));
@@ -2197,7 +2252,7 @@ void CueRunner_Test::clickLoadsDoubleClickJumps()
         const int need = fm.horizontalAdvance(s22->text(0)) + 6;
         QVERIFY2(room >= need, qPrintable(QString("%1 < %2").arg(room).arg(need)));
     }
-    QVERIFY(runner.nextText().startsWith("▷ STANDBY 2.2 Down: "));
+    QVERIFY(runner.nextText().startsWith("▷ STANDBY 2.S2 Down: "));
     runner.go();
     settle();
     QCOMPARE(ch->currentStepIndex(), 1);
@@ -2208,7 +2263,7 @@ void CueRunner_Test::clickLoadsDoubleClickJumps()
     settle();
     QCOMPARE(ch->currentStepIndex(), 2);
     // Double-click 2.1: its cue, then it.
-    emit tree->itemDoubleClicked(rowFor(tree, "2.1"), 1);
+    emit tree->itemDoubleClicked(rowFor(tree, "2.S1"), 1);
     settle();
     QCOMPARE(ch->currentStepIndex(), 1);
     QCOMPARE(ch->currentSubCueIndex(), 0);
@@ -2676,7 +2731,7 @@ void CueRunner_Test::aClickInOperateOnlyPicksTheCue()
     QCOMPARE(sc->loadedStep(ch->id()), 1);
     QCOMPARE(sc->loadedSubCue(ch->id()), 1);
     QVERIFY(box->text().isEmpty());
-    QCOMPARE(runner.pickedRowCue(), QString("2.2"));
+    QCOMPARE(runner.pickedRowCue(), QString("2.S2"));
 
     // No such cue: said in the box, nothing loaded.
     QTest::keyClicks(box, "9.9");
@@ -2706,6 +2761,193 @@ void CueRunner_Test::aClickInOperateOnlyPicksTheCue()
     QCOMPARE(sc->loadedStep(ch->id()), 2);
     runner.stop();
     runner.hide();
+}
+
+/* The owner, 2026-12-30: a letter typed in Run jumped to the cue that starts
+   with it (Qt's type-ahead), so Enter or Load then took a cue nobody picked.
+   No letter moves the pick, in any mode, on any runner. */
+void CueRunner_Test::aLetterNeverMovesThePick_data()
+{
+    QTest::addColumn<int>("size");
+    QTest::addColumn<bool>("operate");
+    QTest::newRow("Run, Design") << int(CueRunner::Full) << false;
+    QTest::newRow("Run, Operate") << int(CueRunner::Full) << true;
+    QTest::newRow("VC list, Design") << int(CueRunner::List) << false;
+    QTest::newRow("VC list, Operate") << int(CueRunner::List) << true;
+}
+
+void CueRunner_Test::aLetterNeverMovesThePick()
+{
+    QFETCH(int, size);
+    QFETCH(bool, operate);
+    show();
+    CueRunner runner(m_doc, CueRunner::Size(size));
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.activateWindow();
+    m_doc->setMode(operate ? Doc::Operate : Doc::Design);
+    QTreeWidget *tree = runner.cueTree();
+    Chaser *ch = runner.chaser();
+    ShowControl *sc = m_doc->showControl();
+    runner.go();
+    settle();
+    clickRow(tree, rowFor(tree, "3"));
+    runner.refresh();
+    const int standby = sc->standbyStep(ch);
+    const int onStage = ch->currentStepIndex();
+
+    // Each letter a search of its own: Qt joins those typed close together.
+    const int interval = QApplication::keyboardInputInterval();
+    QApplication::setKeyboardInputInterval(0);
+    auto restore = qScopeGuard([interval]() { QApplication::setKeyboardInputInterval(interval); });
+    tree->setFocus();
+    // Whichever column was clicked: Qt looks in that one.
+    for (int column = 0; column < tree->columnCount(); ++column)
+    {
+        tree->setCurrentItem(rowFor(tree, "3"), column);
+        const Qt::KeyboardModifiers shift = column == 2 ? Qt::ShiftModifier : Qt::NoModifier;   // Name
+        for (int key = 0; key < (shift ? 52 : 26); ++key)
+        {
+            const char c = char('a' + key % 26);
+            QTest::keyClick(tree, c, key < 26 ? Qt::KeyboardModifiers(Qt::NoModifier) : shift, 2);
+            QVERIFY2(tree->currentItem() == rowFor(tree, "3") && runner.pickedRowCue() == "3",
+                     qPrintable(QString("'%1' on column %2 went to cue %3").arg(QLatin1Char(c)).arg(column)
+                                .arg(runner.pickedRowCue())));
+        }
+    }
+    QCOMPARE(sc->standbyStep(ch), standby);
+    QCOMPARE(ch->currentStepIndex(), onStage);
+    if (size != CueRunner::Full)
+        return;
+    QCOMPARE(runner.loadButton()->text(), QString("Load 3"));
+    QVERIFY(runner.loadCueEdit()->text().isEmpty());
+    // Enter takes the cue picked, and the arrows and a number still work.
+    QTest::keyClick(tree, Qt::Key_Return);
+    QCOMPARE(sc->loadedStep(ch->id()), 2);
+    QTest::keyClick(tree, Qt::Key_Up);
+    QVERIFY(runner.pickedRowCue() != QString("3"));
+    QTest::keyClicks(tree, "2");
+    QCOMPARE(runner.loadCueEdit()->text(), QString("2"));
+}
+
+/* The same for the box that says which list GO plays: a letter typed on it,
+   closed, went to the list that starts with it, at once. */
+void CueRunner_Test::aLetterNeverPicksAnotherList()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.activateWindow();
+    m_doc->setMode(Doc::Operate);
+    QComboBox *follow = runner.findChild<QComboBox *>("crFollow");
+    QVERIFY(follow != nullptr);
+    QVERIFY(follow->isVisible());
+    QCOMPARE(follow->currentIndex(), 0);
+    QSignalSpy changed(&runner, &CueRunner::followChanged);
+    follow->setFocus();
+    for (int i = 0; i < follow->count(); ++i)
+        QTest::keyClicks(follow, follow->itemText(i).remove(QLatin1Char(' ')));     // Space is GO in Run
+    QCOMPARE(follow->currentIndex(), 0);
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(runner.follow(), invalidId());
+    // The mouse still picks one.
+    emit follow->activated(1);
+    QCOMPARE(changed.count(), 1);
+}
+
+/* The box keeps the keyboard after a pick: Down, meant for the cues, then put
+   GO on another list (the keyboard check, 2026-12-30). Those keys are the cue
+   list's; the box is still opened from the keyboard. */
+void CueRunner_Test::noKeyOnTheClosedBoxPicksAnotherList_data()
+{
+    QTest::addColumn<int>("size");
+    QTest::addColumn<bool>("operate");
+    QTest::newRow("Run, Design") << int(CueRunner::Full) << false;
+    QTest::newRow("Run, Operate") << int(CueRunner::Full) << true;
+    QTest::newRow("VC list, Operate") << int(CueRunner::List) << true;
+}
+
+void CueRunner_Test::noKeyOnTheClosedBoxPicksAnotherList()
+{
+    QFETCH(int, size);
+    QFETCH(bool, operate);
+    const QList<quint32> ids = show();
+    CueRunner runner(m_doc, CueRunner::Size(size));
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.activateWindow();
+    m_doc->setMode(operate ? Doc::Operate : Doc::Design);
+    QComboBox *follow = runner.findChild<QComboBox *>("crFollow");
+    QVERIFY(follow != nullptr);
+    // The middle of three, so there is one to go to either way.
+    runner.setFollow(ids[0]);
+    runner.refresh();
+    QCOMPARE(follow->currentIndex(), 1);
+    QCOMPARE(follow->count(), 3);
+    m_doc->resetModified();
+    QSignalSpy changed(&runner, &CueRunner::followChanged);
+    for (Qt::Key key : { Qt::Key_Down, Qt::Key_Up, Qt::Key_End, Qt::Key_Home, Qt::Key_PageDown, Qt::Key_PageUp })
+        for (Qt::KeyboardModifiers mods : { Qt::KeyboardModifiers(Qt::NoModifier),
+                                            Qt::KeyboardModifiers(Qt::ShiftModifier) })
+        {
+            follow->setFocus();
+            QTest::keyClick(follow, key, mods);
+            QVERIFY2(follow->currentIndex() == 1 && changed.isEmpty() && runner.follow() == ids[0],
+                     qPrintable(QKeySequence(int(mods) | key).toString()));
+        }
+    QVERIFY(!m_doc->isModified());
+
+    // They move the cue picked instead, and a number goes to the cue box.
+    QTreeWidget *tree = runner.cueTree();
+    clickRow(tree, rowFor(tree, "1"));
+    follow->setFocus();
+    QTest::keyClick(follow, Qt::Key_Down);
+    QVERIFY(tree->hasFocus());
+    QVERIFY(tree->currentItem() == rowFor(tree, "2"));
+    if (size == CueRunner::Full)
+    {
+        follow->setFocus();
+        QTest::keyClick(follow, Qt::Key_3);
+        QCOMPARE(runner.loadCueEdit()->text(), QString("3"));
+    }
+
+    // Opened from the keyboard, the arrows and Enter pick one.
+    follow->setFocus();
+    QTest::keyClick(follow, Qt::Key_Down, Qt::AltModifier);
+    QTRY_VERIFY(follow->view()->isVisible());
+    QTest::keyClick(follow->view(), Qt::Key_Down);
+    QTest::keyClick(follow->view(), Qt::Key_Return);
+    QTRY_COMPARE(changed.count(), 1);
+    QCOMPARE(runner.follow(), ids[6]);
+}
+
+void CueRunner_Test::theWheelNeverPicksAnotherList()
+{
+    const QList<quint32> ids = show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    m_doc->setMode(Doc::Operate);
+    runner.setFollow(ids[0]);
+    runner.refresh();
+    QComboBox *follow = runner.findChild<QComboBox *>("crFollow");
+    QVERIFY(follow != nullptr);
+    QCOMPARE(follow->currentIndex(), 1);
+    QSignalSpy changed(&runner, &CueRunner::followChanged);
+    const QPointF at = follow->rect().center();
+    for (int notch : { 120, -120, -120 })
+    {
+        QWheelEvent ev(at, follow->mapToGlobal(at), QPoint(), QPoint(0, notch), Qt::NoButton, Qt::NoModifier,
+                       Qt::NoScrollPhase, false);
+        QApplication::sendEvent(follow, &ev);
+        QCOMPARE(follow->currentIndex(), 1);
+    }
+    QCOMPARE(changed.count(), 0);
 }
 
 /* Pictures (QLC_SHOT_DIR): the Run tab in Operate with a row picked and
@@ -2761,7 +3003,7 @@ void CueRunner_Test::runnersAndShowControlMirrorOneState()
     settle();
     full.refresh();
     compact.refresh();
-    QCOMPARE(full.nowText(), QString("▶ 2 Two · 2.1 Hit"));
+    QCOMPARE(full.nowText(), QString("▶ 2 Two · 2.S1 Hit"));
     QCOMPARE(compact.nowText(), full.nowText());
     // OSC /subgo.
     QByteArray osc("/subgo");
@@ -2773,7 +3015,7 @@ void CueRunner_Test::runnersAndShowControlMirrorOneState()
     settle();
     full.refresh();
     compact.refresh();
-    QCOMPARE(full.nowText(), QString("▶ 2 Two · 2.2 Down"));
+    QCOMPARE(full.nowText(), QString("▶ 2 Two · 2.S2 Down"));
     QCOMPARE(compact.nowText(), full.nowText());
 }
 
@@ -3075,6 +3317,41 @@ void CueRunner_Test::liveDesignAndTimecode()
     m_doc->setMode(Doc::Design);
 }
 
+/* LIVE was red here and green in the footer: with STAGE AT RISK and STOP ALL
+   beside it, red was up all night. Green in every theme (Red Shift has its own
+   colours), as the footer's. */
+void CueRunner_Test::liveIsTheFootersGreen()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 600);
+    runner.show();
+    QLabel *chip = runner.findChild<QLabel *>("crMode");
+    QVERIFY(chip != nullptr);
+    m_doc->setMode(Doc::Operate);
+    const int was = StateColours::theme();
+    auto back = qScopeGuard([this, was]() {
+        StateColours::setTheme(was);
+        m_doc->setMode(Doc::Design);
+    });
+    // The chip's own colour, as drawn: left of its word.
+    auto drawn = [chip]() {
+        const QImage img = chip->grab().toImage();
+        return img.pixelColor(int(3 * img.devicePixelRatio()), img.height() / 2);
+    };
+    runner.refresh();
+    QCOMPARE(chip->text(), QString("LIVE"));
+    QCOMPARE(drawn().name(), StateColours::fill(StateColours::Live).name());
+    QVERIFY2(drawn().green() > drawn().red(), qPrintable(drawn().name()));
+    // Another theme: its own, at once.
+    for (int theme : { 0, 4, 5 })          // App::ThemeDefault, ThemeRedShift, ThemeVSCodeDark
+    {
+        StateColours::setTheme(theme);
+        QCOMPARE(chip->text(), QString("LIVE"));
+        QCOMPARE(drawn().name(), StateColours::fill(StateColours::Live).name());
+    }
+}
+
 void CueRunner_Test::theNextCueAtATimecodeAndItsCountdown()
 {
     show();
@@ -3101,6 +3378,41 @@ void CueRunner_Test::theNextCueAtATimecodeAndItsCountdown()
     m_doc->timecodeSource()->updateTimeCode(0, 11000, 30);   // passed: nothing left
     runner.refresh();
     QVERIFY(next->isHidden());
+}
+
+void CueRunner_Test::aStoppedListsTimecodeWaitsForGo()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 lid = ShowTree::invalidId();
+    st->productionOfChaser(runner.chaser()->id(), &lid);
+    QVERIFY(st->setListFollowTimecode(lid, true));
+    QVERIFY(st->setCueTimecode(st->cueList(lid)->cues[1].id, 10000));
+    m_doc->setMode(Doc::Operate);
+    QLabel *next = runner.findChild<QLabel *>("crTimecodeNext");
+    m_doc->timecodeSource()->updateTimeCode(0, 4000, 30);
+    runner.goButton()->click();
+    settle();
+    runner.refresh();
+    QVERIFY2(next->text().endsWith("in 6 s"), qPrintable(next->text()));
+    QVERIFY(!next->font().bold());
+
+    runner.stop();
+    settle(3);
+    runner.refresh();
+    QVERIFY(!next->isHidden());
+    QVERIFY2(next->text().endsWith("at 00:00:10:00, waits for GO"), qPrintable(next->text()));
+    QVERIFY(next->font().bold());
+    QVERIFY(next->toolTip().contains("press GO"));
+
+    runner.goButton()->click();
+    settle();
+    runner.refresh();
+    QVERIFY2(next->text().endsWith("in 6 s"), qPrintable(next->text()));
+    QVERIFY(!next->font().bold());
+    QVERIFY(next->toolTip().isEmpty());
+    m_doc->setMode(Doc::Design);
 }
 
 /* A list on the Show timeline: under it, where the timeline is and the
@@ -3652,7 +3964,7 @@ void CueRunner_Test::textColoursOnEveryLine()
     QCOMPARE(runner.textColour("now"), onRunner("#43a047"));
     QCOMPARE(runner.textColour("subnext"), onRunner("#1e88e5"));         // 2.2: its cue's
     // Done: grey, whatever its colour.
-    QCOMPARE(tree->topLevelItem(0)->foreground(2).color(), runner.palette().color(QPalette::Disabled, QPalette::Text));
+    QCOMPARE(tree->topLevelItem(0)->foreground(2).color(), AppUtil::quietTextColor(tree->palette()));
 
     // None anywhere: the theme's again.
     QVERIFY(st->setListColour(ids[0], QString()));
@@ -4335,6 +4647,155 @@ void CueRunner_Test::aRebuiltListForgetsTheRowItFollowed()
     for (void *p : ReusedRow::freed())
         ::operator delete(p);
     ReusedRow::freed().clear();
+}
+
+void CueRunner_Test::thePlayingRowIsPaintedWhole()
+{
+    // Enough cues that nothing else in the window moves between two GOs: that redrew the list, and hid it.
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show");
+    const quint32 list = st->addCueList(prod, "Song");
+    for (int i = 0; i < 8; ++i)
+        st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    st->setCurrentProduction(prod);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1280, 760);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    QTreeWidget *tree = runner.cueTree();
+    m_doc->setMode(Doc::Operate);
+    runner.refresh();
+    QTest::qWait(50);
+    /* What is on the screen now, in the empty end of each cell: grab() would
+       paint the row again and always find it right. */
+    auto band = [&](const QString &cue) {
+        QApplication::processEvents();
+        const QImage win = runner.screen()->grabWindow(runner.winId()).toImage();
+        const QColor live = StateColours::fill(StateColours::Live, tree->palette());
+        const int y = tree->visualItemRect(rowFor(tree, cue)).center().y();
+        QStringList out;
+        for (int c : { 0, 1, 2, 3 })
+        {
+            const int x = tree->columnViewportPosition(c) + tree->columnWidth(c) - 6;
+            const QPoint at = tree->viewport()->mapTo(&runner, QPoint(x, y)) * win.devicePixelRatio();
+            if (win.pixelColor(at) == live)
+                out << QString::number(c);
+        }
+        return out.join(QLatin1Char(' '));
+    };
+    const QString whole = QStringLiteral("0 1 2 3");
+    QCOMPARE(band("1"), QString());
+    for (int playing = 1; playing <= 6; ++playing)
+    {
+        runner.go();
+        settle();
+        runner.refresh();
+        QCOMPARE(runner.chaser()->currentStepIndex(), playing - 1);
+        QCOMPARE(band(QString::number(playing)), whole);
+        QCOMPARE(band(QString::number(playing + 1)), QString());
+        if (playing > 1)
+            QCOMPARE(band(QString::number(playing - 1)), QString());
+    }
+    for (int playing : { 5, 4 })
+    {
+        runner.back();
+        settle();
+        runner.refresh();
+        QCOMPARE(runner.chaser()->currentStepIndex(), playing - 1);
+        QCOMPARE(band(QString::number(playing)), whole);
+        QCOMPARE(band(QString::number(playing + 1)), QString());
+    }
+}
+
+void CueRunner_Test::theNameColumnComesFirst()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Long");
+    const quint32 list = st->addCueList(prod, "Song");
+    for (int i = 0; i < 8; ++i)
+    {
+        const quint32 id = st->addCue(list, i - 1, QString("House to half and preshow %1").arg(i + 1));
+        Cue c = *st->cue(id);
+        c.note = "burst on the second count of eight, watch the wings";
+        c.fadeIn = 2000;
+        c.hold = 200;
+        QVERIFY(st->setCue(c));
+    }
+    st->setCurrentProduction(prod);
+    QStringList hover;
+    for (CueRunner::Size size : { CueRunner::Full, CueRunner::List })
+    {
+        CueRunner runner(m_doc, size);
+        if (size != CueRunner::Full)
+            runner.setFollow(list);
+        runner.resize(size == CueRunner::Full ? 900 : 560, 640);
+        runner.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&runner));
+        runner.refresh();
+        QTest::qWait(50);
+        QTreeWidget *tree = runner.cueTree();
+        QVERIFY(tree != nullptr);
+        const QHeaderView *h = tree->header();
+        const int longest = static_cast<QAbstractItemView *>(tree)->sizeHintForColumn(2);
+        // All of it, or all that Note and Timing down to their heads can give.
+        const int least = tree->columnWidth(0) + tree->columnWidth(1) + h->sectionSizeHint(3) + h->sectionSizeHint(4);
+        const int want = qMin(qMin(longest, tree->viewport()->width() / 2), tree->viewport()->width() - least);
+        QVERIFY2(want > 100, qPrintable(QString::number(want)));
+        QVERIFY2(tree->columnWidth(2) >= want - 1,
+                 qPrintable(QString("size %1: the name has %2 px of %3 (Timing %4, Note %5)").arg(int(size))
+                                .arg(tree->columnWidth(2)).arg(want).arg(tree->columnWidth(3)).arg(tree->columnWidth(4))));
+        // What gave way is whole on hover.
+        hover << tree->topLevelItem(0)->toolTip(4);
+    }
+    const QString note = "burst on the second count of eight, watch the wings";
+    QCOMPARE(hover, QStringList({ note, note }));
+}
+
+void CueRunner_Test::theNextCueIsBroughtIntoView()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Long");
+    const quint32 list = st->addCueList(prod, "Song");
+    for (int i = 0; i < 40; ++i)
+        st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    st->setCurrentProduction(prod);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(900, 560);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    QTreeWidget *tree = runner.cueTree();
+    runner.refresh();
+    QApplication::processEvents();
+    auto inView = [&](const QString &cue, int after) {
+        runner.refresh();
+        QApplication::processEvents();
+        const QRect r = tree->visualItemRect(rowFor(tree, cue));
+        return r.top() >= 0 && r.bottom() + after * r.height() <= tree->viewport()->height();
+    };
+    QVERIFY(!inView("30", 0));
+    // By its number, whatever the list shows.
+    for (const char *cue : { "30", "12", "13" })
+    {
+        runner.loadCueEdit()->setText(cue);
+        QTest::keyClick(runner.loadCueEdit(), Qt::Key_Return);
+        QVERIFY2(inView(cue, 2), cue);
+    }
+    // One in view already: the list stays where it is.
+    const int was = tree->verticalScrollBar()->value();
+    runner.loadCueEdit()->setText("14");
+    QTest::keyClick(runner.loadCueEdit(), Qt::Key_Return);
+    QVERIFY(inView("14", 2));
+    QCOMPARE(tree->verticalScrollBar()->value(), was);
+    // Into the show: the cue the first GO plays, wherever the list was left.
+    runner.load("1");
+    tree->verticalScrollBar()->setValue(tree->verticalScrollBar()->maximum());
+    QVERIFY(!inView("1", 0));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(inView("1", 2));
+    // A hand on it since is left alone.
+    QTest::qWait(50);
+    tree->verticalScrollBar()->setValue(tree->verticalScrollBar()->maximum());
+    QVERIFY(!inView("1", 0));
 }
 
 QTEST_MAIN(CueRunner_Test)

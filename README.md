@@ -126,7 +126,7 @@ Side views, with plot symbols, locks per object and per layer, and
 **Plot layers** that follow the rig. The **Stage** layer holds the stage
 marks (centre line, **curtain line**, **number line**) and the **apron**,
 so every target reads in crew terms (*SL 2.4 · US 3.1*, in the units
-set in **Settings ▸ Units**). **Stage
+set in **Settings ▸ Appearance ▸ Units**). **Stage
 targets** (a mark, a riser, a soloist) let moving heads aim at places
 instead of pan and tilt values. The **Rig Overview** (⇧⌘R, the picture at
 the top) is the show seen from the house: beams that land where they're

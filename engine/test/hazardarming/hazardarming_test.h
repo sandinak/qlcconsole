@@ -133,6 +133,9 @@ private slots:
      *  comes on because fewer have to clear it now. */
     void rehearsalHasAListOfItsOwn();
     void theRehearsalListIsSavedOnlyWhenItDiffers();
+    /** A show cut short before who spots its hazards: nobody does, and none
+     *  fires until that is set again. A cut after it changes nothing. */
+    void aCutShowsHazardsNeverFireOnTheBoardAlone();
     /** Show Review on Dry or Live and the lists per mode. */
     void showReviewSaysWhatIsOddAboutAMode();
     void armedOnlyOnceEverySpotterHasArmed();
@@ -412,6 +415,7 @@ private slots:
     /** Armed, a Running hazard is on from its cue and stays on across
      *  cues; the Kill turns it off the same frame and disarms. */
     void armedRunningStaysOnUntilKill();
+    void holdAtEndNeverHoldsAHazard();
     /** Reached unarmed: skipped; arming then fires nothing until the next
      *  GO whose cue sets it. */
     /** The Simple Desk at 0 on a hazard's channel: off the same frame,
@@ -566,6 +570,7 @@ private slots:
      *  fire nothing; reached by the Run's GO, they fire. */
     void aSubCueStartedAloneNeverFires();
     void aSubCueTheRunBringsStillFires();
+    void theCuesThatFireAHazardNameItsSubCues();
     /** 2: a step already being taken keeps its own (no) stamp. */
     void aStepInFlightKeepsItsOwnStamp();
     /** 3: a GO while Fade and stop fades keeps its stamp: its steps are

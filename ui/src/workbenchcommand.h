@@ -34,6 +34,10 @@ class QLineEdit;
 class QMimeData;
 class QLabel;
 class Doc;
+class QAbstractItemView;
+class CommandCompleter;
+class CommandClicks;
+class CommandKeys;
 class AiCommandLine;
 
 /** @addtogroup ui_functions
@@ -76,36 +80,51 @@ public:
         std::function<bool()> workbenchLent;
         /** `palette … edit`, a palette just made: show it in Build. */
         std::function<void(quint32 paletteId)> showPalette;
+        /** The list ↑ ↓ in the line move: Build's own, as it shows now. */
+        std::function<QAbstractItemView *()> list;
     };
 
     BuildCommandBar(Doc *doc, const Host &host, QWidget *parent = nullptr);
     ~BuildCommandBar();
 
     QLineEdit *line() const { return m_line; }
+    /** Tab, and the list of choices over the line. */
+    CommandCompleter *completer() const { return m_completer; }
+    /** Clicks in Build's lists, and a board's SELECT, into a half-typed
+     *  line (UX-92). */
+    CommandClicks *clicks() const { return m_clicks; }
     OperationRegistry *operations() const { return m_operations; }
-    /** The message under the line (the last result). */
+    /** The message over the line (the last result). */
     QString message() const;
     /** The help pane's text (rich text); empty when not shown. */
     QString helpHtml() const;
     bool isHelpShown() const;
-    bool isSyntaxShown() const;
-    void setSyntaxShown(bool shown);
+    /** Every word with examples: the ? button, ? typed first, F1. */
+    void setHelpShown(bool shown);
+    /** A letter typed in @a list goes in the line (in Design), as one typed
+     *  in the Show Tree's tree does. */
+    void takeLetters(QAbstractItemView *list);
     void focusLine();
 
     /** Run one line, as Return does. True: it worked (the line clears). */
     bool runLine(const QString &line);
+    /** ⌘Z (not @a undo: ⇧⌘Z) in the line took back @a what; empty: there
+     *  was nothing. The message says so, as `undo` typed does. */
+    void sayUndone(bool undo, const QString &what);
 
     /** The mime a looks line's groups, fixtures, sets and palettes make --
      *  what a drop of them is. The caller owns it; null: nothing. */
     static QMimeData *mimeFor(const ShowTreeCommand::BuildEdit &edit);
-    /** The one-line syntax shown under the bar. */
-    static QString grammar();
 
 protected:
     bool eventFilter(QObject *obj, QEvent *ev) override;
 
 private:
     void setMessage(const QString &text, bool ok);
+    /** `clear`, ⌃L: nothing over the line but what waits for an answer. */
+    void clearOutput();
+    /** Where a line runs: Build, @a edit taking what it means. */
+    ShowTreeCommand::Context context(ShowTreeCommand::BuildEdit *edit) const;
 
     Doc *m_doc;
     Host m_host;
@@ -113,17 +132,19 @@ private:
     OperationRegistry *m_operations = nullptr;
     QLineEdit *m_line = nullptr;
     QLabel *m_message = nullptr;
-    QLabel *m_syntax = nullptr;
-    QToolButton *m_syntaxButton = nullptr;
+    QToolButton *m_helpButton = nullptr;
     QTextBrowser *m_help = nullptr;
+    CommandCompleter *m_completer = nullptr;
+    CommandClicks *m_clicks = nullptr;
+    CommandKeys *m_keys = nullptr;
+    QList<QObject *> m_letters;             //!< takeLetters()
+    ShowTreeCommand::BuildEdit m_tabEdit;   //!< Tab's own: nothing is put in it
     /* AI Assist in the line (null without QLC_AI_ASSIST). Declared either
        way: QLC_AI_ASSIST is the ui library's own define, so a test built
        without it saw a smaller class, and the bar it made on its stack was
        written past -- glibc's "double free or corruption" in layoutsanity
        on Linux (gate 043j). */
     AiCommandLine *m_ai = nullptr;
-    QStringList m_history;
-    int m_historyAt = -1;
     /** "Did you mean": what was typed, and the fix put in its place (Esc
      *  puts it back). */
     QString m_suggestedFrom;

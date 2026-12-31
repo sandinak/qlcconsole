@@ -18,13 +18,18 @@
   limitations under the License.
 */
 
+#include <QTimeZone>
+#include <QLocale>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <iostream>
 #include <QString>
 #include <QDebug>
+#include <QFileInfo>
 #include <QFile>
+#include <QDir>
 
+#include "qlcfixturedefcache.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "qlcchannel.h"
@@ -72,6 +77,8 @@ QLCFixtureDef& QLCFixtureDef::operator=(const QLCFixtureDef& fixture)
         m_model = fixture.m_model;
         m_type = fixture.m_type;
         m_author = fixture.m_author;
+        m_version = fixture.m_version;
+        m_versionOf = fixture.m_versionOf;
 
         /* Clear all channels */
         while (m_channels.isEmpty() == false)
@@ -197,6 +204,22 @@ void QLCFixtureDef::setAuthor(const QString& author)
 QString QLCFixtureDef::author() const
 {
     return m_author;
+}
+
+QString QLCFixtureDef::Version::text() const
+{
+    if (!isValid())
+        return QString();
+    if (!saved.isValid())
+        return QObject::tr("version %1").arg(number);
+    return QObject::tr("version %1, %2").arg(number)
+        .arg(QLocale().toString(saved.toLocalTime(), QLocale::ShortFormat));
+}
+
+void QLCFixtureDef::setVersion(const Version &version)
+{
+    m_version = version;
+    m_versionOf = m_manufacturer + QLatin1Char('|') + m_model;
 }
 
 void QLCFixtureDef::checkLoaded(QString mapPath)
@@ -433,28 +456,49 @@ void QLCFixtureDef::clear()
     m_manufacturer.clear();
     m_model.clear();
     m_author.clear();
+    m_version = Version();
+    m_versionOf.clear();
     m_type = Dimmer;
     m_physical = QLCPhysical();
     m_hazard = HazardMarks();
 }
 
-QFile::FileError QLCFixtureDef::saveXML(const QString& fileName)
+/* The file to write for @p fileName. Through a link, the one it points at: a
+   library linked into a synced folder stays linked, where replacing the link
+   kept the edit on this computer. A link into the app's own definitions (never
+   written), or to nothing, is replaced with a file of its own. */
+static QString savePath(const QString &fileName)
 {
-    QFile::FileError error;
+    const QFileInfo fi(fileName);
+    if (!fi.isSymLink())
+        return fileName;
+    const QString target = fi.canonicalFilePath();
+    const QString app = QLCFixtureDefCache::systemDefinitionDirectory().canonicalPath();
+    if (target.isEmpty() || (!app.isEmpty() && target.startsWith(app + QLatin1Char('/'))))
+        return fileName;
+    return target;
+}
 
-    if (fileName.isEmpty() == true)
+QFile::FileError QLCFixtureDef::saveXML(const QString& name)
+{
+    if (name.isEmpty() == true)
         return QFile::OpenError;
+    const QString fileName = savePath(name);
 
-    QString tempFileName(fileName);
-    tempFileName += ".temp";
-    QFile file(tempFileName);
-    if (file.open(QIODevice::WriteOnly) == false)
-        return file.error();
-
-    QXmlStreamWriter doc(&file);
+    QByteArray xml;
+    QXmlStreamWriter doc(&xml);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
     QLCFile::writeXMLHeader(&doc, KXMLQLCFixtureDefDocument, author());
+
+    if (m_version.isValid())
+    {
+        doc.writeStartElement(KXMLQLCFixtureDefVersion);
+        if (m_version.saved.isValid())
+            doc.writeAttribute(KXMLQLCFixtureDefVersionSaved, m_version.saved.toUTC().toString(Qt::ISODate));
+        doc.writeCharacters(QString::number(m_version.number));
+        doc.writeEndElement();
+    }
 
     doc.writeTextElement(KXMLQLCFixtureDefManufacturer, m_manufacturer);
     doc.writeTextElement(KXMLQLCFixtureDefModel, m_model);
@@ -476,23 +520,48 @@ QFile::FileError QLCFixtureDef::saveXML(const QString& fileName)
     m_hazard.saveXML(&doc);
 
     /* End the document and close all the open elements */
-    error = QFile::NoError;
     doc.writeEndDocument();
-    file.close();
 
-    // Save to actual requested file name
-    QFile currFile(fileName);
-    if (currFile.exists() && !currFile.remove())
-    {
-        qWarning() << "Could not erase" << fileName;
-        return currFile.error();
-    }
-    if (!file.rename(fileName))
-    {
-        qWarning() << "Could not rename" << tempFileName << "to" << fileName;
-        return file.error();
-    }
+    if (!QFileInfo(fileName).isSymLink())
+        return QLCFile::writeWhole(fileName, xml);
 
+    // The link is replaced, never written through: only once the file that takes its place is whole.
+    const QString whole = fileName + QStringLiteral(".temp");
+    const QFile::FileError error = QLCFile::writeWhole(whole, xml);
+    if (error != QFile::NoError)
+        return error;
+    if (!QFile::remove(fileName) || !QFile::rename(whole, fileName))
+    {
+        qWarning() << "Could not rename" << whole << "to" << fileName;
+        return QFile::RenameError;
+    }
+    return QFile::NoError;
+}
+
+QFile::FileError QLCFixtureDef::saveNextVersion(const QString &fileName)
+{
+    const Version was = m_version;
+    const QString wasOf = m_versionOf;
+
+    Version next;
+    if (wasOf == m_manufacturer + QLatin1Char('|') + m_model)
+        next.number = was.number;
+    next.number++;
+    /* To the second, as it is written. Always later than the one before,
+       even if this computer's clock is behind the one that saved that: a
+       higher number with an earlier date means two copies that were edited
+       apart (FixtureDefUpdates::compareVersionNumbers()). */
+    next.saved = QDateTime::fromSecsSinceEpoch(QDateTime::currentSecsSinceEpoch(), QTimeZone::UTC);
+    if (next.number > 1 && was.saved.isValid() && next.saved <= was.saved)
+        next.saved = was.saved.addSecs(1);
+
+    setVersion(next);
+    const QFile::FileError error = saveXML(fileName);
+    if (error != QFile::NoError)
+    {
+        m_version = was;
+        m_versionOf = wasOf;
+    }
     return error;
 }
 
@@ -570,12 +639,17 @@ bool QLCFixtureDef::loadXML(QXmlStreamReader& doc)
         // Reset current state before parsing to avoid duplicate append if the same
         // fixture definition instance is loaded more than once.
         clear();
+        Version version;
 
         while (doc.readNextStartElement())
         {
             if (doc.name() == KXMLQLCCreator)
             {
                 loadCreator(doc);
+            }
+            else if (doc.name() == KXMLQLCFixtureDefVersion)
+            {
+                version = readVersion(doc);
             }
             else if (doc.name() == KXMLQLCFixtureDefManufacturer)
             {
@@ -645,6 +719,7 @@ bool QLCFixtureDef::loadXML(QXmlStreamReader& doc)
             }
         }
 
+        setVersion(version);
         retval = true;
     }
     else
@@ -660,6 +735,15 @@ bool QLCFixtureDef::loadXML(QXmlStreamReader& doc)
         return false;
 
     return retval;
+}
+
+QLCFixtureDef::Version QLCFixtureDef::readVersion(QXmlStreamReader &doc)
+{
+    Version v;
+    v.saved = QDateTime::fromString(doc.attributes().value(KXMLQLCFixtureDefVersionSaved).toString(),
+                                    Qt::ISODate).toUTC();
+    v.number = qMax(0, doc.readElementText(QXmlStreamReader::SkipChildElements).trimmed().toInt());
+    return v;
 }
 
 bool QLCFixtureDef::loadCreator(QXmlStreamReader &doc)

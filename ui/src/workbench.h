@@ -132,6 +132,17 @@ public:
      *  and how; an empty @a label clears it. W3 docks the Workbench in the
      *  Show Tree with this. */
     void setReturnTo(const QString &label, const std::function<void()> &go);
+    /** Docked in the Show Tree: its PREVIEW On stage | Screens only holds
+     *  here too, and the pair is in the header beside Play. @a screensOnly:
+     *  how it stands; @a set: choose. On Screens only nothing loaded here
+     *  goes on stage by itself (a cue shows in the rig views); Play and
+     *  Replay ask for the stage, so they put it back to On stage, as on a
+     *  cue's page. Empty: no such choice (Build). */
+    void setPreviewWhere(const std::function<bool()> &screensOnly, const std::function<void(bool)> &set);
+    /** The choice changed (here, in Settings, or Auto following a run). */
+    void previewWhereChanged();
+    /** Design, on Screens only: what is loaded stays off the stage. */
+    bool staysOffStage() const;
     /** Docked (setReturnTo() set): the band over the header naming it,
      *  "Workbench · 0.0.4 What time is it" (bench NX9: in the Show Tree it
      *  couldn't be told apart). Empty: not docked. */
@@ -180,17 +191,25 @@ public:
     /** Selection ▸ New Layer from Selection (selectionmenu.h): a new scene
      *  layer on @a fixtures after the selected one (a Show Tree cue: a
      *  layer targeting them), selected, the fixtures its target. One undo
-     *  step. False: nothing made (newLayerBlocker() says why). */
-    bool newLayerFromFixtures(const QList<quint32> &fixtures);
+     *  step. False: nothing made (newLayerBlocker() says why). @a as: what
+     *  they go on as (null: the groups they are, SelectionShape); @a after:
+     *  the layer it goes after instead, -1 the end. */
+    bool newLayerFromFixtures(const QList<quint32> &fixtures, const class SelectionShape *as = nullptr,
+                              int after = SelectedLayer);
     /** Why newLayerFromFixtures() can't ("" it can). */
     QString newLayerBlocker(const QList<quint32> &fixtures) const;
     /** Selection ▸ Add to Current Layer: @a fixtures added to the selected
-     *  layer's targets (a scene loaded alone: the scene). One undo step. */
-    bool addFixturesToCurrentLayer(const QList<quint32> &fixtures);
+     *  layer's targets (a scene loaded alone: the scene), or to layer @a to.
+     *  @a as: as above. One undo step. */
+    bool addFixturesToCurrentLayer(const QList<quint32> &fixtures, const class SelectionShape *as = nullptr,
+                                   int to = SelectedLayer);
     /** Why addFixturesToCurrentLayer() can't ("" it can). */
     QString addToLayerBlocker(const QList<quint32> &fixtures) const;
     /** The layer Add to Current Layer adds to (-1: none). */
     int currentLayer() const;
+    /** The selected layer (-1: none). */
+    int selectedLayer() const;
+    static constexpr int SelectedLayer = -2;
     /** Its name, as its row has it (empty: none selected). */
     QString currentLayerName() const;
 
@@ -282,6 +301,9 @@ public:
     /** The width a docked effect designer wants (px): the layers column steps
      *  aside when it would leave less (columnFloor in fitDesigner()). */
     static constexpr int kDesignerWants = 560;
+    /** What the layers column is given beside it, at least (px): room for its
+     *  header's lines whatever they say just now. */
+    static constexpr int kLayersWant = 480;
     /** A designer is the editor pane: Build's add-bar fit leaves the split alone. */
     bool designerHasTheWidth() const { return m_designing; }
     QWidget *effectPane() const
@@ -311,7 +333,19 @@ public:
     /** The line that says the rows selected cannot be edited together (empty: hidden). */
     QString selectionNote() const;
 
+    /** Docked beside the Show Tree on one of its cues, whose layers are in
+     *  the tree already: the rows and what goes with them (the hint, + Scene,
+     *  ▲ ▼...) are away behind one line, "4 layers here, 4 tracked in ▸",
+     *  under a header two rows high, and the page has the width. */
+    bool rowsFolded() const { return m_rowsFolded; }
+    class LayersFold *layersFold() const { return m_layersFold; }
+    /** What shows needs more than a page's width: the rows beside it, an
+     *  effect being designed, a function's own editor. */
+    bool wantsRoom() const;
+
 signals:
+    /** wantsRoom() may have changed. */
+    void roomWanted();
     /** What a board's Build mode shows changed: what is loaded, its
      *  layers, the row selected. */
     void boardStateChanged();
@@ -336,6 +370,7 @@ signals:
 protected:
     void showEvent(QShowEvent *ev) override;
     void resizeEvent(QResizeEvent *ev) override;
+    bool eventFilter(QObject *watched, QEvent *ev) override;
     void hideEvent(QHideEvent *ev) override;
 public:
     /** RC8, "GO holds previews" (ShowTreeController::stageTakenForRun):
@@ -383,6 +418,11 @@ private:
     /** The header, the add bar and the overview, as the stack now is. */
     void updateHeader();
     void updateDockBand();
+    /** The rows folded or not, as what is loaded, where, and the line say. */
+    void updateRowsFold();
+    void layOutHeader(bool compact);
+    /** The keyboard to the rows (folded: to the line they are behind). */
+    void focusRows();
     void updateAddBar();
     void updateOverview();
     void updateScenePage();
@@ -414,9 +454,7 @@ private:
     void removeSelectedLayers();
     void moveSelectedLayer(int delta);
     void openSelected();
-    /** The selected layer (-1: none) and its groups' / fixtures' members. */
-    int selectedLayer() const;
-
+    /** Its groups' / fixtures' members. */
     QList<quint32> layerGroups(int layer) const;
     /** The heads of layer @a layer's targets: its groups' layouts, then
      *  every head of its fixed fixtures. */
@@ -476,6 +514,14 @@ private:
     QToolButton *m_playBtn = nullptr;
     QWidget *m_lockedBanner = nullptr;
     class QVBoxLayout *m_headerLayout = nullptr;
+    QWidget *m_header = nullptr;
+    class QHBoxLayout *m_crumbRow = nullptr;
+    class QHBoxLayout *m_titleRow = nullptr;
+    class LayersFold *m_layersFold = nullptr;
+    QWidget *m_layersBar = nullptr;     //!< its line; + Scene and + Effect too while the rows are folded
+    class QHBoxLayout *m_addBarLayout = nullptr;
+    QWidget *m_foldedHead = nullptr;    //!< over the page: the header while the rows are folded
+    bool m_rowsFolded = false;
 
     // Rows + add bar
     ProgrammingOutline *m_rows = nullptr;
@@ -560,6 +606,13 @@ private:
     QPointer<QWidget> m_lentPane;
     QToolButton *m_soloBtn = nullptr;
     QToolButton *m_replayBtn = nullptr;
+    // PREVIEW On stage | Screens only (docked): the Show Tree's own choice.
+    QToolButton *m_onStageBtn = nullptr;
+    QToolButton *m_screensOnlyBtn = nullptr;
+    std::function<bool()> m_screensOnly;
+    std::function<void(bool)> m_setScreensOnly;
+    /** Play or Replay on Screens only: On stage again, and any hold gone. */
+    void takeStage();
     bool m_ownPreview = false;          //!< the back end plays it (playsItself())
     static EffectPaneFactory s_effectPane;
 
@@ -584,6 +637,8 @@ private:
     bool m_benchPane = false;
     QList<int> m_splitBeforeDesign;     // the split to give back when the designer leaves
     bool m_designing = false;           // a designer is the editor pane (fitDesigner())
+    int m_designFloor = 0;              // the column's floor for this designer: only ever grows
+    bool m_refitQueued = false;         // fitDesigner() is asked for once the column has laid out
     bool m_designDragged = false;       // the person moved the handle meanwhile: theirs, kept
     /** The layers row the pane's designer belongs to (ProgrammingOutline's
      *  KeyRole): clicking another row asks before dropping the draft. */

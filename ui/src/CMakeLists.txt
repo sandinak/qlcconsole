@@ -27,16 +27,25 @@ add_library(${module_name}
     dmxmonitorwindow.cpp dmxmonitorwindow.h
     addrgbpanel.cpp addrgbpanel.h addrgbpanel.ui
     app.cpp app.h
-    appsettings.cpp appsettings.h
+    appsettings.cpp appsettings.h appsettingspages.cpp
+    networkpicture.cpp networkpicture.h
+    outputcauses.cpp outputcauses.h
+    phonewifi.cpp phonewifi.h
+    webpageshere.cpp webpageshere.h
+    settingspage.cpp settingspage.h settingssidebar.cpp settingssidebar.h
     appsignals.cpp
+    recoverycopy.cpp recoverycopy.h
+    earliersaves.cpp earliersaves.h
     signalwatcher.cpp signalwatcher.h
     controllertestpanel.cpp controllertestpanel.h
     mappingcheck.cpp mappingcheck.h
     apputil.cpp apputil.h
     menubutton.cpp menubutton.h
     windowspace.cpp windowspace.h
+    fixtureeditorlink.cpp fixtureeditorlink.h
     contextmenus.cpp contextmenus.h
     rigmenus.cpp rigmenus.h
+    fixturecard.cpp fixturecard.h
     menusections.cpp menusections.h
     cuechooser.cpp cuechooser.h
     groupedits.cpp groupedits.h
@@ -83,6 +92,7 @@ add_library(${module_name}
     fixtureconsole.cpp fixtureconsole.h
     fixturecreator.cpp fixturecreator.h
     groupundo.cpp groupundo.h
+    rigdelete.cpp rigdelete.h
     firststeps.cpp firststeps.h
     fixturegroupeditor.cpp fixturegroupeditor.h fixturegroupeditor.ui
     fixturemanager.cpp fixturemanager.h
@@ -90,6 +100,8 @@ add_library(${module_name}
     fixtureremap.cpp fixtureremap.h fixtureremap.ui
     fixtureselection.cpp fixtureselection.h fixtureselection.ui
     fixturetreewidget.cpp fixturetreewidget.h
+    fieldrow.cpp fieldrow.h
+    severalcuespage.cpp severalcuespage.h
     flowlayout.cpp flowlayout.h
     functioneditorguard.cpp functioneditorguard.h
     functionliveeditdialog.cpp functionliveeditdialog.h
@@ -118,6 +130,8 @@ add_library(${module_name}
     inputoutputpatcheditor.cpp inputoutputpatcheditor.h inputoutputpatcheditor.ui
     inputprofileeditor.cpp inputprofileeditor.h inputprofileeditor.ui
     inputselectionwidget.cpp inputselectionwidget.h inputselectionwidget.ui
+    keyboardframe.cpp keyboardframe.h
+    underpanes.cpp underpanes.h
     knobwidget.cpp knobwidget.h
     livecapturedialog.cpp livecapturedialog.h
     timecodecalibrationdialog.cpp timecodecalibrationdialog.h
@@ -177,6 +191,7 @@ add_library(${module_name}
     monitor/rhiraster.cpp monitor/rhiraster.h
     monitor/fixturevisualtraits.cpp monitor/fixturevisualtraits.h
     monitor/lanternpixels.cpp monitor/lanternpixels.h
+    monitor/pickmark.cpp monitor/pickmark.h
     monitor/pixelpathdecor.cpp monitor/pixelpathdecor.h
     monitor/freestringhandles.cpp monitor/freestringhandles.h
     monitor/monitorgraphicsview_freestring.cpp
@@ -200,7 +215,6 @@ add_library(${module_name}
     pmjoverlay.cpp pmjoverlay.h
     pmjlamplogdialog.cpp pmjlamplogdialog.h
     positiontool.cpp positiontool.h positiontool.ui
-    preferencesdialog.cpp preferencesdialog.h
     rdmmanager.cpp rdmmanager.h rdmmanager.ui
     rdmsession.cpp rdmsession.h
     rdmdevicesdialog.cpp rdmdevicesdialog.h
@@ -218,6 +232,7 @@ add_library(${module_name}
     effectfit.cpp effectfit.h
     effectorigin.cpp effectorigin.h
     effectrows.cpp effectrows.h effectrowsboard.h
+    effecttyped.cpp effecttyped.h
     effectparamslider.cpp effectparamslider.h
     attributesections.cpp attributesections.h
     effectrunsmenu.cpp effectrunsmenu.h
@@ -243,6 +258,7 @@ add_library(${module_name}
     speedmastersfooter.cpp speedmastersfooter.h
     speedmasterspanel.cpp speedmasterspanel.h
     spreadpreview.cpp spreadpreview.h
+    layerreach.cpp layerreach.h
     lineformation.cpp lineformation.h
     linespreadpreview.cpp linespreadpreview.h
     lineplanview.cpp lineplanview.h
@@ -293,6 +309,13 @@ add_library(${module_name}
     loadbreakdown.cpp loadbreakdown.h
     programmingoutline.cpp programmingoutline.h
     treefold.cpp treefold.h
+    commandclicks.cpp commandclicks.h
+    commandcompleter.cpp commandcompleter.h
+    commandkeys.cpp commandkeys.h
+    commandmessage.cpp commandmessage.h
+    commandprompt.cpp commandprompt.h
+    commandpaste.cpp
+    commandterminal.cpp commandterminal.h
     workbenchcommand.cpp workbenchcommand.h
     splitterhandles.cpp splitterhandles.h
     workbench.cpp workbench.h workbenchencoders.cpp
@@ -300,16 +323,18 @@ add_library(${module_name}
     selectionmenu.cpp selectionmenu.h
     selectionhintchip.cpp selectionhintchip.h
     previewkeep.h
+    layersfold.cpp layersfold.h
     morefold.cpp morefold.h
     showtreeview.cpp showtreeview.h
     blockingview.cpp blockingview.h
     refinepanel.cpp refinepanel.h
     operatorvoice.cpp operatorvoice.h
-    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreelink.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp showtreetargetmoves.cpp treecuestack.cpp treecuestack.h
+    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreelink.cpp showtreelibraryfold.cpp foldstrip.cpp foldstrip.h showtreeclicks.cpp showtreecuepage.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp showtreeterminal.cpp showtreelights.cpp showtreetargetmoves.cpp treecuestack.cpp treecuestack.h
     shownotespane.cpp shownotespane.h shownoteslist.cpp shownoteslist.h
     importsheet.cpp importsheet.h
     showconverter.cpp showconverter.h
     cuerunner.cpp cuerunner.h
+    cutlabel.h
     listrehearse.cpp listrehearse.h
     hazardviz.cpp hazardviz.h
     hazardpanel.cpp hazardpanel.h
@@ -364,6 +389,7 @@ add_library(${module_name}
     systemtuning.cpp systemtuninghost.cpp systemtuning.h
     systemtuningpage.cpp systemtuningpage.h
     showstatusdialog.cpp showstatusdialog.h
+    wrappedrow.h
     showfeatures.cpp showfeatures.h
     showlevel.cpp showlevel.h levelregistry.cpp levelregistry.h
     showreviewpanel.cpp showreviewpanel.h showreviewmarker.cpp showreviewmarker.h
@@ -377,7 +403,7 @@ add_library(${module_name}
     readycheckpanel.cpp readycheckpanel.h
     phoneqrsheet.cpp phoneqrsheet.h
     phonesheetdialog.cpp phonesheetdialog.h
-    cuecallsdialog.cpp cuecallsdialog.h
+    crewcallswindow.cpp crewcallswindow.h
     definitionupdatesdialog.cpp definitionupdatesdialog.h
     simpledesk.cpp simpledesk.h
     simpledeskengine.cpp simpledeskengine.h
@@ -453,6 +479,9 @@ if(APPLE)
     # WindowSpace's macOS side: a dialog stays on its main window's Space.
     target_sources(${module_name} PRIVATE windowspace_mac.mm)
     set_source_files_properties(windowspace_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    # The Window menu brings the Fixture Editor, another program, in front.
+    target_sources(${module_name} PRIVATE fixtureeditorlink_mac.mm)
+    set_source_files_properties(fixtureeditorlink_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     # The Brother P-touch over USB and Bluetooth (ptouchprinter.cpp): Brother has no Mac printer driver.
     target_sources(${module_name} PRIVATE ptouchusb_mac.mm ptouchbluetooth_mac.mm)
     set_source_files_properties(ptouchusb_mac.mm ptouchbluetooth_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

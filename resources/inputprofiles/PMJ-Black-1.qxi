@@ -112,51 +112,61 @@
   <Name>1-Down</Name>
   <Type>Button</Type>
   <Feedback LowerValue="15" UpperValue="127"/>
+  <Role>Hit 1</Role>
  </Channel>
  <Channel Number="32898">
   <Name>2-Down</Name>
   <Type>Button</Type>
   <Feedback LowerValue="15" UpperValue="127"/>
+  <Role>Hit 2</Role>
  </Channel>
  <Channel Number="32899">
   <Name>3-Down</Name>
   <Type>Button</Type>
   <Feedback LowerValue="15" UpperValue="127"/>
+  <Role>Hit 3</Role>
  </Channel>
  <Channel Number="32900">
   <Name>4-Down</Name>
   <Type>Button</Type>
   <Feedback LowerValue="15" UpperValue="127"/>
+  <Role>Hit 4</Role>
  </Channel>
  <Channel Number="32901">
   <Name>5-Down</Name>
   <Type>Button</Type>
   <Feedback LowerValue="15" UpperValue="127"/>
+  <Role>Hit 5</Role>
  </Channel>
  <Channel Number="32902">
   <Name>6-Down</Name>
   <Type>Button</Type>
   <Feedback LowerValue="15" UpperValue="127"/>
+  <Role>Hit 6</Role>
  </Channel>
  <Channel Number="32903">
   <Name>7-Down</Name>
   <Type>Button</Type>
   <Feedback LowerValue="15" UpperValue="127"/>
+  <Role>Hit 7</Role>
  </Channel>
  <Channel Number="32904">
   <Name>8-Down</Name>
   <Type>Button</Type>
   <Feedback LowerValue="15" UpperValue="127"/>
+  <Role>Hit 8</Role>
  </Channel>
  <Channel Number="32905">
   <Name>9-Down</Name>
   <Type>Button</Type>
   <Feedback LowerValue="15" UpperValue="127"/>
+  <Role>Hit 9</Role>
  </Channel>
  <Channel Number="32906">
   <Name>10-Down</Name>
   <Type>Button</Type>
   <Feedback LowerValue="15" UpperValue="127"/>
+  <Role>Hit 10</Role>
  </Channel>
  <Channel Number="32907">
   <Name>Back</Name>

@@ -228,6 +228,9 @@ public:
      *  it to one (UINT_MAX: all). Changes are announced by problemsChanged().
      *  See SendHealth and ArtNetNodeWatch for when each is said. */
     QList<QPair<quint32, QString> > outputProblems(quint32 universe = UINT_MAX);
+    /** The same, each with the address it is about and whether that is gone
+     *  (not reached, or no longer answering) or a fault a node reports. */
+    QList<QLCIOPlugin::OutputTrouble> outputTroubles(quint32 universe);
 
     /** Whether where @a universe goes has answered since this line opened;
      *  @a target, when given, is its address. A broadcast nobody has answered
@@ -271,7 +274,7 @@ private:
 
     /** outputProblems(), optionally without the send-health ones (which
      *  reportSendResult() logs itself) */
-    QList<QPair<quint32, QString> > problems(quint32 universe, bool withSends);
+    QList<QPair<quint32, QLCIOPlugin::OutputTrouble> > problems(quint32 universe, bool withSends);
 
     /** Close one poll interval in the node watch; log and announce what
      *  changed. Split from the sending so it can be tested without a packet
@@ -336,6 +339,17 @@ private:
     /** Helper class used to create or parse ArtNet packets */
     QScopedPointer<ArtNetPacketizer> m_packetizer;
 
+    /** The nodes remembered, each one's ports, and those answered in one
+     *  second: more than any rig has, however many senders there seem to be */
+    static const int kMostNodes = 512;
+    static const int kMostPorts = 1024;
+    static const int kMostAskers = 64;
+    /** Forget the node heard from longest ago when @a sender is new and
+     *  there are kMostNodes */
+    void makeRoomFor(const QHostAddress &sender);
+    /** When each asker's ArtPoll was answered (nowMs()) */
+    QHash<QHostAddress, qint64> m_pollsAnswered;
+
     /** Map of the ArtNet nodes discovered with ArtPoll */
     QHash<QHostAddress, ArtNetNodeInfo> m_nodesList;
     /** Every output Port-Address each node has said it listens on: a new
@@ -353,8 +367,12 @@ private:
         quint16 uidTotal = 0;
         QStringList uids;
         QSet<QString> seen;
+        quint64 serial = 0;     //! when its last block came: the oldest goes first
     };
     QHash<QString, TodAssembly> m_todAssembly;
+    quint64 m_todSerial = 0;
+    /** Devices in one port's table: more than its line can hold */
+    static const int kMostUids = 2000;
 
     /** Map of the QLC+ universes transmitted/received by this
      *  controller, with the related, specific parameters */

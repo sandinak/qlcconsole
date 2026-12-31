@@ -100,6 +100,7 @@ private slots:
      *  nothing, so a drag only selected it): dropped on another own layer
      *  it moves above it; the bottom is below the last. */
     void layerRowsDragToReorder();
+    void aLayerRowDroppedOntoAnotherMerges();
     /** Esc on a group's layout: ← Back to the scene (or to the rows'
      *  page); on a ▣ opened layer: ↩ to the collection, the row selected. */
     void escBacksOutOfALayoutAndAnOpenedLayer();
@@ -107,6 +108,7 @@ private slots:
      *  time (a palette, then ↩ Show Tree, the layer selected); undocked,
      *  the Look Editor under the page closes (↩ Back too). */
     void escBacksOutInTheShowTree();
+    void aPaletteClosesOnAnotherCue();
 
     /** W3_SHOTS=<dir> W3_SHOW_06=<copy of DanceHysteria-0.6.qlcc>
      *  W3_SHOW_01=<copy of DanceHysteria-0.1.qlcc>: real-cue pictures. */
@@ -115,6 +117,10 @@ private slots:
      *  1920x1080: lists the pane's controls; QLC_SHOT_DIR also shoots it. */
     void aBusyCourseCueAtThreeSizes();
     void theCuePageIsTabbedInTheWorkbench();
+    /** Beside the tree the layers are one line ("1 layer here, 1 tracked
+     *  in"), the bench in the page's place; opened, the rows as before. */
+    void theLayersAreOneLineBesideTheTree();
+    void theFoldedWorkbenchFollowsTheTreesPick();
     void openingSeveralSelectedLayersEditsThemAll();
     void aCountThatChangesOffScreenFitsItsTab();
     void theTrackedListWrapsAtASmallSize();
@@ -128,11 +134,18 @@ private slots:
      *  look left standing under them; the run comes back on leaving. */
     void theEditIsAllThatShowsOverARunningList();
     void theCameraTagSaysWhatIsOnView();
+    void theCameraTagNeverNamesAStoppingShowsChild();
+    void theCameraTagNeverCallsAnEndingPreviewLive();
     void stopAllStaysStoppedUntilACueIsClicked_data();
     void stopAllStaysStoppedUntilACueIsClicked();
     void stopThenGoStaysOnTheCueInTheTree();
     void stopAllStaysStoppedWithThePreviewOnAuto();
     void stopAllStaysStoppedInSolo();
+    /** 0.7 review 2026-12-29: PREVIEW Screens only let go once the
+     *  Workbench was docked; the next cue clicked lit the rig. */
+    void screensOnlyHoldsWithTheWorkbenchOpen();
+    void screensOnlyHoldsAfterARunAndAStopAll();
+    void screensOnlyHoldsForAnEffectAndSolo();
     void inRehearsalAClickStaysOffTheStage_data();
     void inRehearsalAClickStaysOffTheStage();
     /** UX-61 / F-04, bench D8: Build's Workbench has Record as a Cue only

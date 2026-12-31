@@ -466,6 +466,22 @@ QList<quint32> EffectDesigner::savedTryOnGroups(Doc *doc)
     return out;
 }
 
+/* On a layer, kept or saved, the pane stays open on the effect it made: letting
+   go of the draft left an empty pane with every button greyed. A moment later,
+   once the host has put it on its layer and the draft's preview is gone. Not
+   for the bench: Save opens the effect's name to type in the Library, and
+   another draft in the show would close it. */
+static void stayOnWhatWasKept(EffectDesigner *ed, Doc *doc)
+{
+    QObject::connect(ed, &EffectDesigner::effectChosen, ed, [ed, doc](quint32 pid, const QList<quint32> &own) {
+        QTimer::singleShot(0, ed, [ed, doc, pid, own]() {
+            const QLCPalette *p = doc->palette(pid);
+            if (ed->draftId() == QLCPalette::invalidId() && p != nullptr && p->type() == QLCPalette::Effect)
+                ed->setEffect(pid, own);
+        });
+    });
+}
+
 void EffectDesigner::plugIntoWorkbench()
 {
     Workbench::setEffectPaneFactory([](Workbench *wb, const Workbench::EffectRequest &req, QWidget *parent)
@@ -484,6 +500,7 @@ void EffectDesigner::plugIntoWorkbench()
                Workbench's own preview -- so In Context / Solo here is the
                cue's Solo, not a second one. */
             ed->setObjectName(QStringLiteral("workbenchLayerDesigner"));
+            stayOnWhatWasKept(ed, wb->doc());
             new EffectLayerHost(wb->doc(), ed, req.cueId, req.layerId, req.target, req.key, ed);
             ed->setSolo(wb->isSolo());
             connect(ed, &EffectDesigner::soloChanged, wb, [bench](bool solo) {
@@ -971,7 +988,7 @@ quint32 EffectDesigner::saveAsPalette(const QString &name, const QString &folder
     QLCPalette *d = draft();
     if (d == nullptr || effectName().isEmpty())
         return QLCPalette::invalidId();
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     QString n = name.trimmed();
     if (n.isEmpty())
     {
@@ -1117,7 +1134,7 @@ quint32 EffectDesigner::paletteForLayer(const QString &where, bool *made)
         return saved;
     // A one-off, as Keep on this layer makes: a copy of the design, so the
     // bench goes on with its own.
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     const quint32 pid = st->createInlinePalette(QLCPalette::Effect, QVariantList(),
                                                 QStringLiteral("%1 · %2").arg(effectName(), where));
     QLCPalette *p = m_doc->palette(pid);
@@ -1138,7 +1155,7 @@ quint32 EffectDesigner::makeLayerInCue(quint32 cueId)
 {
     if (m_doc == nullptr || !whyNoLayer().isEmpty())
         return ShowTree::invalidId();
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     const CueList *list = st->listOfCue(cueId);
     if (list == nullptr || st->cue(cueId) == nullptr)
         return ShowTree::invalidId();
@@ -1269,7 +1286,7 @@ void EffectDesigner::fillMakeLayerMenu()
     menu->clear();
     if (m_doc == nullptr)
         return;
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     const QString why = whyNoLayer();
     const quint32 saved = savedPaletteForLayer();
     const QString plays = saved != QLCPalette::invalidId()
@@ -1351,7 +1368,7 @@ void EffectDesigner::updateMakeLayerButton()
     QString from;
     if (m_doc != nullptr)
     {
-        ShowTreeController *st = m_doc->showTree();
+        const ShowTreeByHand st = m_doc->showTree();
         if (const CueList *list = st->cue(m_fromCue) != nullptr ? st->listOfCue(m_fromCue) : nullptr)
             from = tr("cue %1").arg(st->cueLabel(*list, list->indexOf(m_fromCue)));
         else if (const Function *f = qobject_cast<Scene *>(m_doc->function(m_fromScene)))
@@ -1453,6 +1470,9 @@ void EffectDesigner::startPreview()
 {
     if (m_doc == nullptr || m_doc->mode() != Doc::Design || !isVisible())
         return;
+    // Docked in the Show Tree on Screens only: the stage keeps what it has.
+    if (m_offStage && m_offStage())
+        return;
     // Held by a GO while the show runs; with none running, it plays again.
     if (m_heldByRun && !m_doc->showTree()->listsRunning().isEmpty())
         return;
@@ -1463,6 +1483,15 @@ void EffectDesigner::startPreview()
     f->start(m_doc->masterTimer(), designerParent());
     m_previewStarted = true;
     m_lastSignature.clear();
+    updateHeader();
+}
+
+void EffectDesigner::previewWhereChanged()
+{
+    if (m_offStage && m_offStage())
+        stopPreview();
+    else if (m_doc != nullptr && !m_doc->showTree()->stopHeld())
+        startPreview();
     updateHeader();
 }
 
@@ -1605,6 +1634,8 @@ QString EffectDesigner::previewText() const
         return isBench() ? tr("Pick groups to Try on, to see it on the rig") : tr("No fixtures to play on");
     if (effectName().isEmpty())
         return tr("Pick an effect: it plays at once on %n fixture(s)", "", heads);
+    if (!isPreviewing() && m_offStage && m_offStage())
+        return tr("Screens only: not on the rig. On stage, above, plays it.");
     if (!isPreviewing() && m_heldByRun)
         return tr("■ Held — GO took the stage. An edit previews it over the show.");
     if (!isPreviewing())
@@ -1708,7 +1739,7 @@ EffectLayerHost::EffectLayerHost(Doc *doc, EffectDesigner *designer, quint32 cue
     setObjectName(QStringLiteral("effectLayerHost"));
     if (m_doc == nullptr || m_designer.isNull() || m_doc->showTree() == nullptr)
         return;
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     const CueList *list = st->listOfCue(cueId);
     // Opened on one effect's row: a pick of another kind replaces it. From
     // the layer, or its Effect row, another kind goes beside the others.
@@ -1796,7 +1827,7 @@ bool EffectLayerHost::apply(quint32 paletteId, const QList<quint32> &own)
 {
     if (m_doc == nullptr || m_doc->showTree() == nullptr)
         return false;
-    ShowTreeController *st = m_doc->showTree();
+    const ShowTreeByHand st = m_doc->showTree();
     const QLCPalette *p = m_doc->palette(paletteId);
     if (p == nullptr)
         return false;
@@ -1827,9 +1858,11 @@ bool EffectLayerHost::apply(quint32 paletteId, const QList<quint32> &own)
     any |= set(look);
     st->endBatch(any);
     m_applied = m_applied || any;
-    // The next keep edits what this one left (a one-off edited in place).
+    // The next keep edits what this one left (a one-off edited in place), as
+    // from its row: given another kind it is replaced, never listed twice.
     if (any)
     {
+        m_replacesOtherKind = true;
         m_previous = look;
         m_previousOwn = true;
     }

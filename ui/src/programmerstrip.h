@@ -64,6 +64,9 @@ public:
         std::function<Workbench *()> workbench;
         /** What Snapshot says when there is no scene open here. */
         QString noScene;
+        /** The Move in Black drop-down: not where the MIB button is, which is
+         *  the same switch and lead time. */
+        bool moveInBlack = true;
     };
 
     ProgrammerStrip(Doc *doc, const Host &host, QWidget *parent = nullptr);

@@ -22,6 +22,7 @@
 #define CHASER_H
 
 #include <QMutex>
+#include <atomic>
 #include "qlcengine_export.h"
 #include <QColor>
 #include <QList>
@@ -300,14 +301,20 @@ public:
      *  steps less a head); empty when it isn't a chase. */
     QList<ChaserStep> subCueSteps(int index) const;
     /** Sub-cue @a subIndex of step @a index: the inner step's own cue
-     *  number, else "<parent>.<n>" counting from 1 ("4.2"). Empty for one
-     *  that isn't there. */
+     *  number, else its place counting from 1, with its cue's and an S:
+     *  "4.S2". Empty for one that isn't there. What is saved, and sent to
+     *  other gear, is "4.2" (ShowTree::plainCueNumber()). */
     QString subCue(int index, int subIndex) const;
-    /** The sub-cue whose cue is @a cue (cuesMatch()): true and its step and
+    /** The same from cue @a parent's number and the inner step's @a own
+     *  (empty: none): "4", "4.2" -> "4.S2"; an own number that isn't one of
+     *  cue @a parent's is as it is. */
+    static QString subCueText(const QString &parent, const QString &own, int subIndex);
+    /** The sub-cue @a cue names, "4.S2" or "4.2" (cuesMatch()): true and its step and
      *  sub-cue in @a index and @a subIndex; false for none. Sub-cues only. */
     bool findSubCue(const QString &cue, int *index, int *subIndex) const;
     /** A cue by number as show control reads one: a step (its sub-cue -1)
-     *  -- a main cue numbered "4.1" wins -- else a sub-cue. */
+     *  -- a main cue numbered "4.1" wins -- else a sub-cue; "4.S1" is only
+     *  the sub-cue. */
     bool findCueOrSubCue(const QString &cue, int *index, int *subIndex) const;
 
     /** The sub-cue playing in the step playing: its chase's step, or -1
@@ -349,10 +356,16 @@ public:
     void setSubCueHead(bool head);
     bool subCueHead() const { return m_subCueHead; }
     /** At the last sub-cue, Sub GO goes to the first again (the cue's
-     *  "At the end: Loop to .1"); else it does nothing (Stop). Saved as
+     *  "At the end: Loop to S1"); else it does nothing (Stop). Saved as
      *  SubCueEnd="Loop", which an older build ignores. */
     void setSubCueLoop(bool loop);
     bool subCueLoop() const { return m_subCueLoop; }
+    /** A Show Tree list (0.7): the last cue it plays stays up when its
+     *  auto-follow time runs out, as GO there leaves it (ShowControl::
+     *  holdAtLastCue()), instead of the list ending dark and the next GO
+     *  playing cue 1. Set at each bake, not saved; any other chaser ends. */
+    void setHoldsAtEnd(bool holds) { m_holdsAtEnd = holds; }
+    bool holdsAtEnd() const { return m_holdsAtEnd; }
     /** The step playing is held as sub-cues and is on the cue's own look
      *  (its chase has a head, on step 0): Sub GO plays the first sub-cue. */
     bool isOnCueOwnLook() const;
@@ -379,6 +392,7 @@ private:
     bool m_subCueFollow = false;
     bool m_subCueHead = false;
     bool m_subCueLoop = false;
+    std::atomic<bool> m_holdsAtEnd { false };
     bool m_restarting = false;
 
 public:

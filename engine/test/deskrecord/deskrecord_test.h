@@ -52,6 +52,8 @@ private slots:
     void sameControlDeskWins();
     void showFallbackOnlyForARoleThisComputerLacks();
     void perComputerTickTurnsOneRoleOff();
+    /** An export that doesn't fit leaves the desk file that was there */
+    void aFullDiskKeepsTheDeskFile();
     void teacherLockFreezesRecord();
     void onePinUnlocksOneChange();
     void exportImportRoundTrip();

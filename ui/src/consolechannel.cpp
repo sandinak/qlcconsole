@@ -903,7 +903,8 @@ void ConsoleChannel::slotControlClicked()
                          "QGroupBox::indicator:checked { image: url(:/checkbox_full.png) } "
                          "QGroupBox::indicator:unchecked { image: url(:/checkbox_empty.png) }";
         QString ssSelected = QString("QGroupBox { background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #D9D730, stop: 1 #AFAD27); "
-                                 "border: 1px solid gray; border-radius: 4px; margin-top: %1px; margin-right: 1px; } " +
+                                 "border: 1px solid gray; border-radius: 4px; margin-top: %1px; margin-right: 1px; } "
+                                 "QLabel { color: #1c1c1c; } " +  // colour-ok: the strip is light in every theme
                                  (isCheckable()?common:"")).arg(topMargin);
         setChannelStyleSheet(ssSelected);
         m_selected = true;

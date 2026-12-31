@@ -18,6 +18,7 @@
 */
 
 #include "boardcueedit.h"
+#include "steadyclock.h"
 #include "showtreecontroller.h"
 #include "refinesession.h"
 #include "encoderbank.h"
@@ -290,7 +291,7 @@ bool BoardCueEdit::aim(quint32 fixtureId, float dPan, float dTilt, QString *why)
 
 float BoardCueEdit::accelFor(int key, bool fine)
 {
-    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
     if (!fine && key == m_accelSlot && now - m_accelAt < kAccelMs)
         m_accel = qMin(kMaxAccel, m_accel * 1.5f);
     else

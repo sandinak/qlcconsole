@@ -64,7 +64,24 @@ name via `.qxf` — color wheel vs CMY vs RGB), `apply_palette`, `record_cue`, `
 Authoring: `patch_fixture(def, mode, universe, address, count, spacing)`, `create_scene`,
 `create_chaser(steps, timing)`, `create_group`.
 Read-only: `list_fixtures`, `list_functions`, `describe_function`, `find_conflicts`,
-`find_unused_functions`, `show_summary`.
+`find_unused_functions`, `show_summary`, `describe_cue`.
+
+### What a question is told (`ai/sendShowContext` = `summary`)
+The selected cue comes first, because "this cue" and "the washes" are what
+people say (the owner, 2026-12-29: *make all the washes in this cue blue*
+came back with a question). `describe_cue` gives the cue's played layers, tracked
+ones too, which of them are the washes, spots, beams..., and each one's looks;
+its quoted names are targets a change operation takes. Then the lights picked on
+the plot or in a rig view ("these"), by the names a target takes, the colour palettes,
+the summary, the groups and the fixtures, cut at the end at 8,000
+characters. What a light is comes from `LightKind` (`engine/src/lightkind.h`),
+which the fixture icons use too. The prompt says: never ask which cue; propose the
+likelier reading and say it, since a proposal can be discarded.
+
+An answer in words leaves the pane when the operator moves on (a command that
+ran, another selection, Close, Esc); a proposal only by Apply or Discard (Esc),
+or a new question. Another command runs and leaves it waiting; Enter never
+applies one a help page has covered, it shows it again.
 
 ## 5. Settings (QSettings, group `ai/`)
 
@@ -81,6 +98,11 @@ Read-only: `list_fixtures`, `list_functions`, `describe_function`, `find_conflic
   **never** in QSettings/plist.
 - Settings UI: one page with toggle, provider, endpoint, model, "Test connection", and a clear
   note when a cloud provider is selected that show context leaves the machine.
+- What is missing is said with the steps to put it right (`AiSetup`): not installed, not running,
+  model missing, no server, no key, key refused. The command line looks for a model on this
+  computer (its list of models; nothing about the show) as the line is gone to, and its hint
+  offers plain words only when the model isn't known to be missing. A server elsewhere is never
+  asked before a question. Nothing is installed or started unless the operator clicks it.
 
 ## 5a. Mode gating (Design vs Operate)
 

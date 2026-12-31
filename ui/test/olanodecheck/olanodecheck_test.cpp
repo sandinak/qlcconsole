@@ -378,6 +378,41 @@ void OlaNodeCheck_Test::aNodeIsReadAndWhatIsWrongIsInTheFooter()
     QVERIFY(footer("ola.config").key.isEmpty());
 }
 
+void OlaNodeCheck_Test::aNodeIsAskedOnlySoMuch()
+{
+    FakeOlad olad;
+    olad.seed(capture());
+    QVERIFY(olad.listen(QHostAddress::LocalHost));
+    OlaNodeCheck check(m_doc);
+    check.setWebPort(olad.serverPort());
+
+    QJsonObject list = capture().value("universe_plugin_list").toObject();
+    QJsonArray unis;
+    for (int i = 1; i <= 3000; ++i)
+    {
+        unis << QJsonObject{ { "id", i }, { "name", "u" } };
+        olad.answers.insert(QStringLiteral("/json/universe_info?id=%1").arg(i),
+                            QJsonDocument(QJsonObject{ { "id", i }, { "name", "u" } }).toJson());
+    }
+    list["universes"] = unis;
+    olad.answers["/json/universe_plugin_list"] = QJsonDocument(list).toJson();
+    check.probe("127.0.0.1");
+    QTRY_VERIFY_WITH_TIMEOUT(check.node("127.0.0.1"), 20000);
+    QCOMPARE(olad.requests.filter("universe_info").size(), 512);
+
+    // Far too long for a node's answer: given up, so it is not one.
+    FakeOlad other;
+    QJsonObject stats = capture().value("server_stats").toObject();
+    stats["more"] = QString(3 * 1024 * 1024, QLatin1Char('x'));
+    other.seed(capture());
+    other.answers["/json/server_stats"] = QJsonDocument(stats).toJson();
+    QVERIFY(other.listen(QHostAddress::LocalHost));
+    OlaNodeCheck again(m_doc);
+    again.setWebPort(other.serverPort());
+    again.probe("127.0.0.1");
+    QTRY_VERIFY(again.isNotOla("127.0.0.1"));
+}
+
 void OlaNodeCheck_Test::theConnectionSettingsSayItAsItIsTyped()
 {
     QVERIFY2(loadPlugins(m_doc), "the Art-Net and E1.31 plugins did not load");

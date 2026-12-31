@@ -101,6 +101,10 @@ private slots:
      *  then every head is at rest (nothing written) and state.done; the
      *  same seed gives the same burst, another seed another. */
     void lightningSpreadBurstsOutAndFlickersOut();
+    /** What a burst keeps of each head from tick to tick never shows: a
+     *  run stepped on, jumped ahead and taken back says at every moment
+     *  what a run asked for that moment alone does. */
+    void lightningSpreadBurstIsTheSameHoweverTimeRuns();
     /** Run Once (At the end: Hold, Length auto) a burst ends when the last
      *  head has flickered out and holds that rest; on Loop it bursts once
      *  and stays at rest. */

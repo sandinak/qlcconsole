@@ -154,7 +154,7 @@ keyboard and say it, then tap **NOTE** (or press Return).
   the cue.*, and on the console the voice says it and the pad buzzes.
 - A note changes no output, so it does not need **Allow GO from the
   phone Run page**: it works with that off. It does need a show PIN:
-  without one the box says *Set a show PIN (File ▸ Show Settings…) to
+  without one the box says *Set a show PIN (Settings ▸ Operate & PIN) to
   send notes.*, and NOTE is greyed until the page has been given the PIN.
 - The note is about the cue the page showed: if the walk followed a GO
   before you sent it, it is not kept (*The walk moved to cue 6: note not
@@ -167,11 +167,11 @@ keyboard and say it, then tap **NOTE** (or press Return).
 
 ## Setting up
 
-1. On the console: **Connections ▸ Devices ▸ Show control &amp; sync ▸ Web
-   access**. Tick **Start web access with this show** and **Reachable from
-   other devices on the network**. The QR code beside **Open:** is the Run
-   page's address.
-2. **File ▸ Show Settings…**: tick **Allow GO from the phone Run page**
+1. On the console: **Settings ▸ Web Pages**. Tick **Start web pages with this
+   show** and set **Every page opens on** to **The show's network only**. The
+   Run page's QR code is in **Connections ▸ Devices ▸ Show control &amp;
+   sync ▸ Web access**, beside **Open:**.
+2. **Settings ▸ Crew & Phones**: tick **Allow GO from the phone Run page**
    (or the Run tab's **Phone GO** button, in Operate too, behind the
    show's PIN). The focus remote follows the same switch. Set a PIN if the show
    network isn't only yours.
@@ -568,8 +568,8 @@ for and note each result.
     step 9.
     *Expected:* the page fills the screen and the sticks work as in
     Desktop Mode.
-13. **Teaching.** On the console, open a Teaching show (File ▸ Show
-    Settings ▸ Teaching mode, instructor settings left as they are) and
+13. **Teaching.** On the console, open a Teaching show (Settings ▸
+    Teaching ▸ Teaching mode, instructor settings left as they are) and
     arm and press LT + A on **/run**.
     *Expected:* the blue TEACHING chip shows, and the line under the
     section reads "Teaching: real output held · show control out held:

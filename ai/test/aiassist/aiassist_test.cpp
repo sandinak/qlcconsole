@@ -26,10 +26,18 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTextBrowser>
+#include <QGuiApplication>
+#include <QClipboard>
+#include <QFocusEvent>
 #include <QToolButton>
 #include <QAction>
 #include <QHBoxLayout>
+#include <QFormLayout>
+#include <QAbstractItemView>
+#include <QApplication>
 #include <QCheckBox>
+#include <QProxyStyle>
+#include <QSpinBox>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QPushButton>
@@ -45,7 +53,11 @@
 #include "aiprovider.h"
 #include "aisettings.h"
 #include "aiassist.h"
+#include "aiusage.h"
+#include "operationregistry.h"
 #include "showtreecontroller.h"
+#include "showembedding.h"
+#include "qlcfile.h"
 #include "inputoutputmap.h"
 #include "fixturegroup.h"
 #include "qlcpalette.h"
@@ -229,6 +241,24 @@ AiSettings ollamaAt(const QString &endpoint)
     s.endpoint = endpoint;
     return s;
 }
+
+struct Bar
+{
+    QWidget bar;
+    QHBoxLayout *row;
+    QLineEdit *line;
+    QTextBrowser pane;
+    QLabel *msg;
+    std::unique_ptr<AiCommandLine> cl;
+    Bar()
+    {
+        row = new QHBoxLayout(&bar);
+        line = new QLineEdit(&bar);
+        row->addWidget(line);
+        msg = new QLabel(&bar);
+        cl.reset(new AiCommandLine(line, &pane, msg, nullptr));
+    }
+};
 }
 
 /****************************************************************************
@@ -282,6 +312,271 @@ void AiAssist_Test::enable(bool on, const QString &provider)
     s.model = kModel;
     s.save();
     m_ai->settingsChanged();
+}
+
+void AiAssist_Test::theShowGoesFirst()
+{
+    // As the app quits: the show is freed, then AI Assist with the window.
+    // It crashed there on Windows, asking the show its mode.
+    enable();
+    Doc *doc = new Doc(this);
+    AiAssist *ai = new AiAssist(doc, this);
+    delete doc;
+    delete ai;
+    QVERIFY(AiAssist::instance() != ai);
+}
+
+void AiAssist_Test::claudeUsage()
+{
+    // What the counts cost: Opus 5.6 at $4 in, $5 kept, $0.20 read back, $20 out.
+    const QByteArray usage = "\"usage\":{\"input_tokens\":1000000,\"cache_creation_input_tokens\":1000000,"
+                             "\"cache_read_input_tokens\":1000000,\"output_tokens\":100000}";
+    const AiUsage::Tokens t = AiUsage::fromReply("{" + usage + "}");
+    bool known = false;
+    QCOMPARE(AiUsage::cost("claude-opus-5-6", t, &known), 4 + 5 + 0.2 + 2);
+    QVERIFY(known);
+    AiUsage::Tokens some;
+    some.input = 1000000;
+    QCOMPARE(AiUsage::cost("claude-haiku-4-5-20251001", some), 1.0);
+    QCOMPARE(AiUsage::cost("claude-haiku-5-5", some), 0.5);     // a long question's price
+    some.input = 100000;
+    QCOMPARE(AiUsage::cost("claude-haiku-5-5", some), 0.01);
+    // One this build has no price for: the dearest, never a near name's.
+    some.input = 1000000;
+    QCOMPARE(AiUsage::cost("claude-opus-5-9", some, &known), 15.0);
+    QVERIFY(!known);
+    QVERIFY(AiUsage::fromReply("{\"error\":{\"message\":\"no\"}}").isEmpty());
+
+    // The same for each question, so kept between them: the tools.
+    AiSettings s;
+    s.enabled = true;
+    s.provider = "anthropic";
+    s.endpoint = m_server->endpoint();
+    s.model = "claude-opus-5-6";
+    s.monthlyLimit = 20;
+    const QJsonObject body = QJsonDocument::fromJson(AiProvider::create(s, "k")->chatBody("sys", {}, AiAssist::tools())).object();
+    QVERIFY(body.contains("cache_control"));
+    QVERIFY(body.value("tools").toArray().last().toObject().contains("cache_control"));
+    QVERIFY(!body.value("tools").toArray().first().toObject().contains("cache_control"));
+
+    // Asked: counted, on the page as it comes in.
+    m_keys.insert("anthropic", "k");
+    s.save();
+    m_ai->settingsChanged();
+    AiSettingsPage page;
+    QLabel *line = page.findChild<QLabel *>("aiUsage");
+    QSpinBox *limit = page.findChild<QSpinBox *>("aiMonthlyLimit");
+    QVERIFY(line && limit && !line->isHidden() && !limit->isHidden());
+    QVERIFY2(line->text().contains("Nothing asked"), qPrintable(line->text()));
+    const QByteArray reply = "{\"content\":[{\"type\":\"text\",\"text\":\"Two.\"}],\"stop_reason\":\"end_turn\"," + usage + "}";
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    QString why;
+    m_server->queueJson("/v1/messages", reply);
+    QVERIFY2(m_ai->ask("how many movers", ShowTreeCommand::Context(), &why), qPrintable(why));
+    QTRY_COMPARE_WITH_TIMEOUT(answered.count(), 1, 5000);
+    QCOMPARE(AiUsage::month().questions, 1);
+    QCOMPARE(AiUsage::month().usd, 11.2);
+    QVERIFY2(line->text().contains("$11.20"), qPrintable(line->text()));
+    QVERIFY(AiUsage::warning(AiSettings::load()).isEmpty());
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        // A month as it may look, not the round counts above.
+        const QString month = "ai/usage/" + QDate::currentDate().toString("yyyy-MM");
+        QSettings().setValue(month + "/usd", 0.42);
+        QSettings().setValue(month + "/questions", 12);
+        page.findChild<QLineEdit *>("aiEndpoint")->setText(AiSettings::defaultEndpoint("anthropic"));
+        page.resize(620, 640);
+        page.show();
+        QTest::qWait(50);
+        QPixmap shot(page.size() * 2);
+        shot.setDevicePixelRatio(2);
+        page.render(&shot);
+        shot.save(shots + "/settings-usage.png");
+        page.hide();
+        QSettings().setValue(month + "/usd", 11.2);
+        QSettings().setValue(month + "/questions", 1);
+    }
+
+    // Past the limit: nothing more is sent, until it is raised.
+    m_server->queueJson("/v1/messages", reply);
+    QVERIFY(m_ai->ask("how many pars", ShowTreeCommand::Context(), &why));
+    QTRY_COMPARE_WITH_TIMEOUT(answered.count(), 2, 5000);
+    QCOMPARE(AiUsage::month().usd, 22.4);
+    const int sent = m_server->requests.count();
+    QVERIFY(!m_ai->ask("and spots", ShowTreeCommand::Context(), &why));
+    QVERIFY2(why.contains("limit of $20 is used up"), qPrintable(why));
+    QCOMPARE(m_server->requests.count(), sent);
+    s.monthlyLimit = 25;                        // 22.40 of 25: nearly
+    QVERIFY(!AiUsage::isOver(s));
+    QVERIFY2(AiUsage::warning(s).contains("$22.40"), qPrintable(AiUsage::warning(s)));
+    // A model here costs nothing: neither counted nor held.
+    s.provider = "ollama";
+    s.monthlyLimit = 20;
+    QVERIFY(!AiUsage::isOver(s));
+    // Another month starts from nothing.
+    QCOMPARE(AiUsage::month(QDate::currentDate().addMonths(1)).usd, 0.0);
+}
+
+void AiAssist_Test::claudeEffort()
+{
+    AiSettings s;
+    s.provider = "anthropic";
+    s.model = "claude-opus-5-6";
+    auto body = [&s]() {
+        return QJsonDocument::fromJson(AiProvider::create(s, "k")->chatBody("sys", {}, {})).object();
+    };
+    // Nothing picked: the model's own, and nothing sent.
+    QCOMPARE(s.effortInUse(), QStringLiteral("medium"));
+    QVERIFY(!body().contains("output_config"));
+    QCOMPARE(body().value("max_tokens").toInt(), 16000);
+    // Picked: sent, with room for the thinking.
+    s.effort = "max";
+    QCOMPARE(body().value("output_config").toObject().value("effort").toString(), QStringLiteral("max"));
+    QCOMPARE(body().value("max_tokens").toInt(), 64000);
+    // Never one the model would refuse.
+    s.model = "claude-haiku-4-5-20251001";
+    QVERIFY(!body().contains("output_config"));
+    QVERIFY(s.effortInUse().isEmpty());
+    s.model = "claude-opus-4-6";
+    s.effort = "xhigh";
+    QVERIFY(!body().contains("output_config"));
+    QCOMPARE(s.effortInUse(), QStringLiteral("high"));
+    // Nor to anything that isn't Claude.
+    s.provider = "openai-compatible";
+    s.effort = "high";
+    QVERIFY(!body().contains("output_config"));
+
+    // A model newer than this build: its levels from Anthropic's own list.
+    QVERIFY(AiSettings::effortLevels("claude-new-9").isEmpty());
+    AiSettings::learnEffortLevels("{\"data\":[{\"id\":\"claude-new-9\",\"capabilities\":{\"effort\":{"
+                                  "\"supported\":true,\"max\":{\"supported\":false},\"high\":{\"supported\":true},"
+                                  "\"low\":{\"supported\":true}}}}]}");
+    QCOMPARE(AiSettings::effortLevels("claude-new-9"), QStringList({ "low", "high" }));
+    QVERIFY(AiSettings::defaultEffort("claude-new-9").isEmpty());
+
+    // The page.
+    m_keys.insert("anthropic", "k");
+    s = AiSettings();
+    s.enabled = true;
+    s.provider = "anthropic";
+    s.endpoint = AiSettings::defaultEndpoint("anthropic");
+    s.model = "claude-opus-5-6";
+    s.save();
+    m_ai->settingsChanged();
+    AiSettingsPage page;
+    QComboBox *effort = page.findChild<QComboBox *>("aiEffort");
+    QComboBox *model = page.findChild<QComboBox *>("aiModel");
+    QComboBox *provider = page.findChild<QComboBox *>("aiProvider");
+    QSpinBox *timeout = page.findChild<QSpinBox *>("aiTimeout");
+    QVERIFY(effort && model && provider && timeout);
+    QVERIFY(!effort->isHidden());
+    QCOMPARE(effort->count(), 5);
+    QVERIFY2(effort->currentText().startsWith("Medium"), qPrintable(effort->currentText()));
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        page.resize(620, 560);
+        page.show();
+        QTest::qWait(50);
+        QPixmap shot(page.size() * 2);
+        shot.setDevicePixelRatio(2);
+        page.render(&shot);
+        shot.save(shots + "/settings-claude.png");
+        page.hide();
+    }
+    effort->setCurrentIndex(effort->findData("max"));
+    QCOMPARE(timeout->value(), 600);            // time to think, too
+    page.apply();
+    QCOMPARE(AiSettings::load().effort, QStringLiteral("max"));
+    effort->setCurrentIndex(effort->findData("low"));
+    QCOMPARE(timeout->value(), 60);
+    timeout->setValue(400);                     // set by hand: kept
+    effort->setCurrentIndex(effort->findData("high"));
+    effort->setCurrentIndex(effort->findData("low"));
+    QCOMPARE(timeout->value(), 400);
+    // A model without the level, and back.
+    model->setEditText("claude-haiku-4-5-20251001");
+    QVERIFY(effort->isHidden());
+    model->setEditText("claude-opus-5");
+    QCOMPARE(effort->currentData().toString(), QStringLiteral("low"));
+    QVERIFY2(effort->itemText(2).contains("own"), qPrintable(effort->itemText(2)));
+    provider->setCurrentIndex(provider->findData("ollama"));
+    QVERIFY(effort->isHidden());
+    page.apply();
+    QVERIFY(AiSettings::load().effortInUse().isEmpty());
+}
+
+namespace
+{
+/** A form as macOS lays it out: fields stay the width they were made. */
+class MacFormStyle : public QProxyStyle
+{
+public:
+    int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget,
+                  QStyleHintReturn *data) const override
+    {
+        return hint == SH_FormLayoutFieldGrowthPolicy ? int(QFormLayout::FieldsStayAtSizeHint)
+                                                      : QProxyStyle::styleHint(hint, option, widget, data);
+    }
+};
+}
+
+void AiAssist_Test::modelNamesFit()
+{
+    const QString longest = "claude-sonnet-4-5-20250929-longer";
+    enable();
+    m_server->queueJson("/api/tags", QString("{\"models\":[{\"name\":\"a\"},{\"name\":\"%1\"}]}").arg(longest).toUtf8());
+    MacFormStyle mac;
+    AiSettingsPage page;
+    // The form asks its page's style.
+    page.setStyle(&mac);
+    page.resize(page.minimumSizeHint().width(), 700);
+    page.show();
+    QComboBox *model = page.findChild<QComboBox *>("aiModel");
+    QTRY_COMPARE_WITH_TIMEOUT(model->count(), 2, 5000);
+    const int need = model->fontMetrics().horizontalAdvance(longest);
+    QVERIFY2(model->lineEdit()->width() >= need,
+             qPrintable(QString("%1 px for %2 (page %3)").arg(model->lineEdit()->width()).arg(need).arg(page.width())));
+    model->showPopup();
+    QTRY_VERIFY(model->view()->isVisible());
+    QVERIFY2(model->view()->viewport()->width() >= need, qPrintable(QString::number(model->view()->viewport()->width())));
+    model->hidePopup();
+}
+
+void AiAssist_Test::noModelIsSaidNotSent()
+{
+    // A server with no model picked: "model is required" is all it would say.
+    AiSettings s;
+    s.enabled = true;
+    s.provider = "openai-compatible";
+    s.endpoint = m_server->endpoint();
+    s.model.clear();
+    s.save();
+    m_ai->settingsChanged();
+    m_server->requests.clear();
+    QString why;
+    QVERIFY(!m_ai->ask("make the towers blue", ShowTreeCommand::Context(), &why));
+    QVERIFY2(why.contains("No model is chosen"), qPrintable(why));
+    QVERIFY(m_server->requests.isEmpty());
+    QCOMPARE(m_ai->setupState(), AiSetup::ModelMissing);
+    const QString steps = m_ai->setupSteps();
+    QVERIFY2(steps.contains("ai:settings") && steps.contains("Test connection"), qPrintable(steps));
+    QVERIFY(!steps.contains("ollama pull"));
+
+    // The list it has, no name set: still nothing chosen, and it says which.
+    QCOMPARE(AiSetup::fromModels(s, "{\"data\":[{\"id\":\"zeta\"}]}", { "zeta" }), AiSetup::ModelMissing);
+    QVERIFY(AiSetup::steps(AiSetup::ModelMissing, s, { "zeta" }, true).contains("zeta"));
+    // Ollama with the name rubbed out: no "ollama pull" of nothing.
+    AiSettings o;
+    o.model.clear();
+    QVERIFY(!AiSetup::steps(AiSetup::ModelMissing, o, QStringList(), false).contains("ollama pull"));
+
+    // Picked: nothing is said to be missing.
+    s.model = "zeta";
+    s.save();
+    m_ai->settingsChanged();
+    QCOMPARE(m_ai->setupState(), AiSetup::Unknown);
 }
 
 void AiAssist_Test::overlappingPars()
@@ -472,6 +767,23 @@ void AiAssist_Test::anthropicParse()
     QCOMPARE(t.text, QStringLiteral("Checking."));
     QCOMPARE(t.calls.count(), 1);
     QCOMPARE(t.calls.first().args.value("function").toString(), QStringLiteral("Song"));
+
+    // A reply with thinking goes back as it came, blocks in order.
+    const AiTurn thought = p->parseChat("{\"content\":[{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"sig\"},"
+                                        "{\"type\":\"tool_use\",\"id\":\"tu_1\",\"name\":\"show_summary\",\"input\":{}}],"
+                                        "\"stop_reason\":\"tool_use\"}");
+    QVERIFY(thought.ok);
+    AiMessage said;
+    said.role = AiMessage::Assistant;
+    said.calls = thought.calls;
+    said.raw = thought.raw;
+    const QJsonArray msgs = QJsonDocument::fromJson(p->chatBody("s", { said }, QList<AiTool>())).object()
+                                .value("messages").toArray();
+    QCOMPARE(msgs.first().toObject().value("content").toArray(), thought.raw);
+    // Cut off or declined: said, and no half call taken.
+    QVERIFY(!p->parseChat("{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"set_look\",\"input\":{}}],"
+                          "\"stop_reason\":\"max_tokens\"}").ok);
+    QVERIFY(!p->parseChat("{\"content\":[],\"stop_reason\":\"refusal\"}").ok);
     QVERIFY(!p->parseChat("{\"type\":\"error\",\"error\":{\"message\":\"bad key\"}}").ok);
 }
 
@@ -585,14 +897,44 @@ void AiAssist_Test::settingsPage()
     provider->setCurrentIndex(provider->findData("anthropic"));
     QCOMPARE(endpoint->text(), QStringLiteral("https://api.anthropic.com"));   // followed the provider
     QVERIFY(!key->isHidden());
-    QVERIFY(note->text().contains("leave this one"));
+    QVERIFY(note->text().contains("leave this computer"));
     endpoint->setText("http://my.server:9000");
     provider->setCurrentIndex(provider->findData("ollama"));
-    QCOMPARE(endpoint->text(), QStringLiteral("http://my.server:9000"));      // typed: kept
+    QCOMPARE(endpoint->text(), AiSettings::defaultEndpoint("ollama"));        // its own, never the last one's
+
+    // An address and a model typed for Ollama aren't Claude's: Claude brings
+    // its own, and Ollama's come back with it.
+    QComboBox *model = page.findChild<QComboBox *>("aiModel");
+    endpoint->setText("http://my.server:9000");
+    model->setEditText("llama3");
+    provider->setCurrentIndex(provider->findData("openai-compatible"));
+    QCOMPARE(endpoint->text(), AiSettings::defaultEndpoint("openai-compatible"));
+    QVERIFY(model->currentText().isEmpty());
+    AiSettings::remember("anthropic", QString(), QString());
+    provider->setCurrentIndex(provider->findData("anthropic"));
+    QCOMPARE(endpoint->text(), QStringLiteral("https://api.anthropic.com"));
+    QCOMPARE(model->currentText(), AiSettings::defaultModel("anthropic"));
+    provider->setCurrentIndex(provider->findData("ollama"));
+    QCOMPARE(endpoint->text(), QStringLiteral("http://my.server:9000"));
+    QCOMPARE(model->currentText(), QStringLiteral("llama3"));
     QVERIFY(note->text().contains("another computer"));
     page.apply();
     QCOMPARE(AiSettings::load().endpoint, QStringLiteral("http://my.server:9000"));
     QVERIFY(AiSettings::load().enabled);
+
+    // Back to defaults: none is remembered.
+    page.restoreDefaults();
+    QCOMPARE(AiSettings::load(), AiSettings());
+    QCOMPARE(AiSettings::endpointFor("ollama"), AiSettings::defaultEndpoint("ollama"));
+
+    // Saved by a build that kept the last one's address: put right.
+    {
+        QSettings old;
+        old.remove("ai/providers");
+        old.setValue("ai/provider", "anthropic");
+        old.setValue("ai/endpoint", "http://localhost:11500");
+    }
+    QCOMPARE(AiSettings::load().endpoint, QStringLiteral("https://api.anthropic.com"));
 }
 
 /****************************************************************************
@@ -713,8 +1055,8 @@ void AiAssist_Test::providerDownGreysTheEntry()
     QVERIFY(m_ai->unreachableReason().contains(QString::number(port)));
     QVERIFY(avail.count() >= 1);
 
-    // The command line keeps saying it takes plain words: a down provider
-    // doesn't take that away (a retry is one Enter).
+    // The command line stops saying it takes plain words while the model is
+    // known not to be there (a line of them still asks: a retry is one Enter).
     QWidget bar;
     QHBoxLayout *row = new QHBoxLayout(&bar);
     QLineEdit *line = new QLineEdit(&bar);
@@ -722,12 +1064,285 @@ void AiAssist_Test::providerDownGreysTheEntry()
     QTextBrowser pane;
     QLabel msg(&bar);
     AiCommandLine cl(line, &pane, &msg, &bar);
-    QVERIFY(line->placeholderText().contains("AI Assist"));
-    // Back up: a good connection test lifts it.
+    QVERIFY(!line->placeholderText().contains("AI Assist"));
+    // Set to another server: not known to be missing.
     s.endpoint = m_server->endpoint();
     s.save();
     m_ai->settingsChanged();
     QVERIFY(line->placeholderText().contains("AI Assist"));
+}
+
+/* What is missing is told apart, each with its steps: from what the server
+   answered and whether Ollama is on this computer. */
+void AiAssist_Test::setupStates()
+{
+    AiSettings s;
+    s.enabled = true;
+    const auto refused = QNetworkReply::ConnectionRefusedError;
+    AiSetup::setInstalledProbe([]() { return false; });
+    QCOMPARE(AiSetup::fromReply(s, refused, 0, QByteArray()), AiSetup::NotInstalled);
+    AiSetup::setInstalledProbe([]() { return true; });
+    QCOMPARE(AiSetup::fromReply(s, refused, 0, QByteArray()), AiSetup::NotRunning);
+    AiSettings remote = s;
+    remote.endpoint = "http://10.1.2.3:11434";
+    QCOMPARE(AiSetup::fromReply(remote, refused, 0, QByteArray()), AiSetup::NoServer);
+    // Slow, or closed on us: nothing to set up.
+    QCOMPARE(AiSetup::fromReply(s, QNetworkReply::OperationCanceledError, 0, QByteArray()), AiSetup::Unknown);
+    QCOMPARE(AiSetup::fromReply(s, QNetworkReply::RemoteHostClosedError, 0, QByteArray()), AiSetup::Unknown);
+    QCOMPARE(AiSetup::fromReply(s, QNetworkReply::ContentNotFoundError, 404,
+                                "{\"error\":{\"message\":\"model \\\"x\\\" not found, try pulling it first\"}}"),
+             AiSetup::ModelMissing);
+    QCOMPARE(AiSetup::fromReply(s, QNetworkReply::ContentNotFoundError, 404, "404 page not found"), AiSetup::Unknown);
+    QCOMPARE(AiSetup::fromReply(s, QNetworkReply::AuthenticationRequiredError, 401, QByteArray()), AiSetup::KeyRefused);
+
+    const QByteArray list = "{\"models\":[{\"name\":\"llama3:latest\"}]}";
+    s.model = "llama3";
+    QCOMPARE(AiSetup::fromModels(s, list, { "llama3:latest" }), AiSetup::Ready);
+    s.model = "other";
+    QCOMPARE(AiSetup::fromModels(s, list, { "llama3:latest" }), AiSetup::ModelMissing);
+    QCOMPARE(AiSetup::fromModels(s, "{}", QStringList()), AiSetup::Unknown);
+
+    // Each says what it is and what to do.
+    const auto steps = [](AiSetup::State st, const AiSettings &set) { return AiSetup::steps(st, set, { "llama3:latest" }, false); };
+    QVERIFY(steps(AiSetup::NotInstalled, s).contains("https://ollama.com/download"));
+    QVERIFY(steps(AiSetup::NotInstalled, s).contains("ollama pull other"));
+    QVERIFY(!steps(AiSetup::NotRunning, s).contains("ollama.com/download"));
+    QVERIFY(steps(AiSetup::ModelMissing, s).contains("llama3:latest"));
+    QVERIFY(steps(AiSetup::ModelMissing, s).contains("ollama pull other"));
+    QVERIFY(steps(AiSetup::NoServer, remote).contains("10.1.2.3"));
+    AiSettings claude;
+    claude.provider = "anthropic";
+    QVERIFY(steps(AiSetup::NoKey, claude).contains("platform.claude.com/keys"));
+    QVERIFY(steps(AiSetup::NoKey, claude).contains("platform.claude.com/spending/billing"));
+    // Which window you type in, on a plan: not this line.
+    QVERIFY(steps(AiSetup::NoKey, claude).contains("not on this line"));
+    QVERIFY(steps(AiSetup::Ready, s).isEmpty());
+    QVERIFY(steps(AiSetup::Unknown, s).isEmpty());
+    // The page has no link to itself.
+    QVERIFY(steps(AiSetup::NotInstalled, s).contains("ai:settings"));
+    QVERIFY(!AiSetup::steps(AiSetup::NotInstalled, s, QStringList(), true).contains("ai:settings"));
+    // The link that copies the command.
+    QVERIFY(AiSetup::followLink("ai:copy:ollama%20pull%20other"));
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("ollama pull other"));
+    QVERIFY(!AiSetup::followLink("ai:settings"));
+    AiSetup::setInstalledProbe(nullptr);
+
+    // QLC_SHOT_DIR: each case as the pane shows it.
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        s = AiSettings();
+        s.enabled = true;
+        const QList<QPair<QString, QString>> cases {
+            { "1-not-installed", AiSetup::steps(AiSetup::NotInstalled, s, QStringList(), false) },
+            { "2-not-running", AiSetup::steps(AiSetup::NotRunning, s, QStringList(), false) },
+            { "3-model-missing", AiSetup::steps(AiSetup::ModelMissing, s, { "llama3:latest" }, false) },
+            { "4-no-server", AiSetup::steps(AiSetup::NoServer, remote, QStringList(), false) },
+            { "5-claude-no-key", AiSetup::steps(AiSetup::NoKey, claude, QStringList(), false) } };
+        for (const auto &c : cases)
+        {
+            QTextBrowser pane;
+            pane.resize(900, 210);
+            pane.setHtml("<p><b>? make the towers blue for the chorus</b></p>" + c.second);
+            pane.show();
+            QTest::qWait(30);
+            pane.grab().save(shots + "/pane-" + c.first + ".png");
+        }
+    }
+}
+
+namespace
+{
+/** A reply as Qt 6.9.3 on a Mac makes one when nothing listens: a GET that
+    says nothing, a POST with an error it has no name for. */
+class MuteReply : public QNetworkReply
+{
+public:
+    explicit MuteReply(const QUrl &url) { setUrl(url); open(QIODevice::ReadOnly); }
+    void fail(NetworkError error, const QString &text)
+    {
+        setError(error, text);
+        setFinished(true);
+        emit finished();
+    }
+    void abort() override
+    {
+        if (!isFinished())
+            fail(OperationCanceledError, "Operation canceled");
+    }
+protected:
+    qint64 readData(char *, qint64) override { return -1; }
+};
+}
+
+/* Whatever Qt makes of a refused connection, it is told as one, at once;
+   a server that is there and slow is left alone. */
+void AiAssist_Test::aRefusalIsToldAsOne()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    const QUrl url(QStringLiteral("http://127.0.0.1:%1/api/tags").arg(server.serverPort()));
+    MuteReply slow(url);
+    AiSetup::watchRefusal(&slow);
+    QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 5000);
+    QTest::qWait(100);
+    QVERIFY(!slow.isFinished());
+    slow.abort();
+    QCOMPARE(AiSetup::replyError(&slow), QNetworkReply::OperationCanceledError);
+    server.close();
+
+    MuteReply get(url);
+    AiSetup::watchRefusal(&get);
+    QTRY_VERIFY_WITH_TIMEOUT(get.isFinished(), 5000);
+    QCOMPARE(AiSetup::replyError(&get), QNetworkReply::ConnectionRefusedError);
+    QCOMPARE(AiSetup::replyErrorText(&get), QStringLiteral("Connection refused"));
+
+    MuteReply post(QUrl("http://model.invalid/api/chat"));
+    AiSetup::watchRefusal(&post);
+    post.fail(QNetworkReply::UnknownNetworkError, "Connection refused");
+    QCOMPARE(AiSetup::replyError(&post), QNetworkReply::ConnectionRefusedError);
+    MuteReply other(QUrl("http://model.invalid/api/chat"));
+    other.fail(QNetworkReply::UnknownNetworkError, "Network unreachable");
+    QCOMPARE(AiSetup::replyError(&other), QNetworkReply::UnknownNetworkError);
+}
+
+/* The line looks as it is gone to: Ollama not there, no hint; plain words
+   get the steps in the pane; there again, the hint is back. Nothing about
+   the show goes with the look, and a model elsewhere isn't looked for. */
+void AiAssist_Test::lineShowsWhatIsMissing()
+{
+    QTcpServer probe;
+    QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = probe.serverPort();
+    probe.close();
+    AiSetup::setInstalledProbe([]() { return true; });
+    AiSettings s = ollamaAt(QStringLiteral("http://127.0.0.1:%1").arg(port));
+    s.save();
+    m_ai->settingsChanged();
+    Bar b;
+    const ShowTreeCommand::Context ctx = smallShow();
+    QVERIFY(b.line->placeholderText().contains("AI Assist"));      // not known yet
+    QFocusEvent in(QEvent::FocusIn);
+    QCoreApplication::sendEvent(b.line, &in);
+    QTRY_COMPARE_WITH_TIMEOUT(m_ai->setupState(), AiSetup::NotRunning, 5000);
+    QVERIFY(!b.line->placeholderText().contains("AI Assist"));
+
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    QVERIFY(b.cl->fallback("make the towers blue", "Don't know “make”.", ctx));
+    QVERIFY(answered.wait(5000));
+    QVERIFY2(b.pane.toPlainText().contains("Ollama isn't running"), qPrintable(b.pane.toPlainText()));
+    QVERIFY(b.pane.toPlainText().contains("Ask again"));
+    QVERIFY2(b.msg->text().contains("Ollama isn't running"), qPrintable(b.msg->text()));
+    QSignalSpy settings(m_ai, &AiAssist::settingsRequested);
+    emit b.pane.anchorClicked(QUrl("ai:settings"));
+    QCOMPARE(settings.count(), 1);
+
+    // There, without the model; then with it.
+    enable();
+    m_server->queueJson("/api/tags", "{\"models\":[{\"name\":\"llama3:latest\"}]}");
+    QCoreApplication::sendEvent(b.line, &in);
+    QTRY_COMPARE_WITH_TIMEOUT(m_ai->setupState(), AiSetup::ModelMissing, 5000);
+    QVERIFY(m_ai->setupSteps().contains("llama3:latest"));
+    QVERIFY(!b.line->placeholderText().contains("AI Assist"));
+    m_server->clearQueue();
+    m_server->queueJson("/api/tags", "{\"models\":[{\"name\":\"qwen3.6:35b-a3b-mtp-q4_K_M\"}]}");
+    QTest::qWait(1100);                                 // once a second at most
+    QCoreApplication::sendEvent(b.line, &in);
+    QTRY_COMPARE_WITH_TIMEOUT(m_ai->setupState(), AiSetup::Ready, 5000);
+    QVERIFY(b.line->placeholderText().contains("AI Assist"));
+    for (const FakeModelServer::Request &r : m_server->requests)
+        QVERIFY(r.path == "/api/tags" && r.body.isEmpty());
+
+    // Off, in Operate, or a model elsewhere: nobody is asked.
+    const int before = m_server->count("/api/tags");
+    m_doc->setMode(Doc::Operate);
+    QTest::qWait(1100);
+    QCoreApplication::sendEvent(b.line, &in);
+    m_doc->setMode(Doc::Design);
+    enable(false);
+    QCoreApplication::sendEvent(b.line, &in);
+    s.endpoint = "http://model.invalid:11434";
+    s.save();
+    m_ai->settingsChanged();
+    QCoreApplication::sendEvent(b.line, &in);
+    QTest::qWait(100);
+    QCOMPARE(m_server->count("/api/tags"), before);
+    QCOMPARE(m_ai->setupState(), AiSetup::Unknown);
+    AiSetup::setInstalledProbe(nullptr);
+}
+
+/* Claude with no key: the line and the page give the steps to one; the
+   model follows the provider; a list that comes in never changes the model
+   that is set. */
+void AiAssist_Test::claudeWithoutAKey()
+{
+    enable(true, "anthropic");
+    Bar b;
+    const ShowTreeCommand::Context ctx = smallShow();
+    QString note;
+    QVERIFY(!b.cl->fallback("make the towers blue", "Don't know “make”.", ctx, &note));
+    QVERIFY2(note.contains("API key"), qPrintable(note));
+    QVERIFY(b.pane.toHtml().contains("platform.claude.com/keys"));
+    QCOMPARE(m_server->requests.count(), 0);
+
+    // Asked with "?": the steps and what the line says of them go when the
+    // operator selects something else.
+    ShowTreeCommand::Context at = ctx;
+    b.cl->setSelectionProvider([&at]() { return at; });
+    QVERIFY(b.cl->handle("? make the towers blue", ctx));
+    QVERIFY2(b.msg->text().contains("API key"), qPrintable(b.msg->text()));
+    QVERIFY(!b.pane.isHidden());
+    b.cl->selectionMoved();                  // where it was: stays
+    QVERIFY(b.msg->text().contains("API key"));
+    at.cue = 0xFFFFFFFF;
+    b.cl->selectionMoved();
+    QVERIFY(b.pane.isHidden());
+    QVERIFY2(b.msg->text().isEmpty(), qPrintable(b.msg->text()));
+
+    // Operate says so in the line alone: it goes too.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(b.cl->handle("? make the towers blue", ctx));
+    QVERIFY(!b.msg->text().isEmpty());
+    b.cl->movedOn();
+    QVERIFY2(b.msg->text().isEmpty(), qPrintable(b.msg->text()));
+    m_doc->setMode(Doc::Design);
+
+    enable();
+    m_server->queueJson("/api/tags", "{\"models\":[{\"name\":\"llama3:latest\"},{\"name\":\"zeta\"}]}");
+    AiSettingsPage page;
+    QComboBox *provider = page.findChild<QComboBox *>("aiProvider");
+    QComboBox *model = page.findChild<QComboBox *>("aiModel");
+    QLabel *steps = page.findChild<QLabel *>("aiSetupSteps");
+    QVERIFY(provider && model && steps);
+    QVERIFY(steps->isHidden());
+    QSignalSpy picked(model, &QComboBox::currentIndexChanged);
+    page.show();                                        // looks by itself
+    QTRY_VERIFY_WITH_TIMEOUT(!steps->isHidden(), 5000);
+    QVERIFY2(steps->text().contains("ollama pull " + kModel), qPrintable(steps->text()));
+    QCOMPARE(model->count(), 2);
+    QCOMPARE(model->currentText(), kModel);
+    QCOMPARE(picked.count(), 0);
+    if (!qEnvironmentVariable("QLC_SHOT_DIR").isEmpty())
+    {
+        page.resize(760, 760);
+        QTest::qWait(50);
+        page.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + "/settings-model-missing.png");
+    }
+    AiSettings::remember("anthropic", QString(), QString());    // what enable() saved
+    provider->setCurrentIndex(provider->findData("anthropic"));
+    QCOMPARE(model->currentText(), QStringLiteral("claude-opus-5-6"));
+    QVERIFY(steps->text().contains("platform.claude.com/keys"));
+    QVERIFY(!steps->isHidden());
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        page.resize(760, 760);
+        QTest::qWait(50);
+        page.grab().save(shots + "/settings-claude-no-key.png");
+    }
+    provider->setCurrentIndex(provider->findData("ollama"));
+    QCOMPARE(model->currentText(), kModel);
 }
 
 void AiAssist_Test::testConnectionListsModels()
@@ -1098,24 +1713,6 @@ void propose(FakeModelServer *server, const QByteArray &reply, const QString &te
     server->queueJson(kChat, reply);
     server->queueJson(kChat, textReply(text));
 }
-
-struct Bar
-{
-    QWidget bar;
-    QHBoxLayout *row;
-    QLineEdit *line;
-    QTextBrowser pane;
-    QLabel *msg;
-    std::unique_ptr<AiCommandLine> cl;
-    Bar()
-    {
-        row = new QHBoxLayout(&bar);
-        line = new QLineEdit(&bar);
-        row->addWidget(line);
-        msg = new QLabel(&bar);
-        cl.reset(new AiCommandLine(line, &pane, msg, nullptr));
-    }
-};
 }
 
 void AiAssist_Test::proposalShowsAppliesAndUndoesInOneStep()
@@ -1172,6 +1769,227 @@ void AiAssist_Test::proposalShowsAppliesAndUndoesInOneStep()
     QVERIFY(st->undoShared());
     QCOMPARE(treeXml(), before);
     QCOMPARE(st->sharedUndoText(), undoBefore);
+}
+
+/* The owner's question of 2026-12-29, "make all the washes in this cue
+   blue": the prompt says which cue is meant, what its layers are and which
+   of them are the washes, so there is nothing to ask back. */
+void AiAssist_Test::thisCueAndItsWashes()
+{
+    enable();
+    ShowTreeCommand::Context ctx = smallShow();
+    QVERIFY(m_ai->systemPrompt(ShowTreeCommand::Context()).contains("No cue is selected."));
+    ShowTreeCommand cmd(m_doc, m_doc->showTree());
+    for (const char *line : { "Towers dimmer 100", "name \"Washes\"", "Steps dimmer 50" })
+    {
+        const ShowTreeCommand::Result r = cmd.run(QLatin1String(line), ctx);
+        QVERIFY2(r.ok, qPrintable(r.message));
+        ctx = r.context;
+        ctx.layer = r.layer;
+    }
+    const QString p = m_ai->systemPrompt(ctx);
+    QVERIFY2(p.contains("[describe_cue: the selected cue, \"this cue\"]\nCue 1"), qPrintable(p));
+    QVERIFY2(p.contains("The washes (2 in all): \"Washes\"\n"), qPrintable(p));
+    QVERIFY(p.contains("[colour palettes]\nBlue"));
+    QVERIFY(p.contains("never ask which cue"));
+    // First what the question is about: a long show is cut at its end.
+    QVERIFY(p.indexOf("[describe_cue") < p.indexOf("[show_summary]"));
+
+    Bar b;
+    propose(m_server, toolReply("set_look", QJsonObject { { "targets", QJsonArray { "Washes" } },
+                                                          { "looks", QJsonArray { look("colour", "Blue") } } }));
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    QVERIFY(b.cl->handle("? make all the washes in this cue blue", ctx));
+    QVERIFY(answered.wait(5000));
+    const AiAssist::Answer a = answered.first().first().value<AiAssist::Answer>();
+    QCOMPARE(a.proposal.count(), 1);
+    QCOMPARE(a.proposal.first().command, QStringLiteral("Washes colour Blue"));
+    // It says where, before anything changes.
+    QVERIFY2(b.pane.toPlainText().contains("Proposed changes to cue 1"), qPrintable(b.pane.toPlainText()));
+
+    ShowTreeController *st = m_doc->showTree();
+    // But the ids of the scenes made of the cue: an undo makes them anew.
+    const QRegularExpression generated(QStringLiteral("<Generated [^>]*>"));
+    const QString before = QString::fromUtf8(treeXml()).remove(generated);
+    QVERIFY(b.cl->applyProposal());
+    const ShowTree::Cue *c = st->cue(ctx.cue);
+    QCOMPARE(c->layers.count(), 2);          // the layer they had, no new one
+    QVERIFY(c->layers.at(0).look(ShowTree::KeyColour) != nullptr);
+    QVERIFY(c->layers.at(1).look(ShowTree::KeyColour) == nullptr);
+    QVERIFY(st->undoShared());
+    QCOMPARE(QString::fromUtf8(treeXml()).remove(generated), before);
+
+    // What the real model sent (2026-12-29): both layers without "each".
+    // They keep their own layers; and a call written as text is asked again.
+    m_server->clearQueue();
+    m_server->queueJson(kChat, textReply("set_look> targets: [\"Washes\", \"Steps\"], looks: [...]"));
+    m_server->queueJson(kChat, toolReply("set_look", QJsonObject { { "targets", QJsonArray { "washes", "Steps" } },
+                                                                   { "looks", QJsonArray { look("colour", "Blue") } } }));
+    m_server->queueJson(kChat, textReply("Both blue."));
+    answered.clear();
+    m_server->requests.clear();
+    QVERIFY(b.cl->handle("? the washes and the steps blue", ctx) && answered.wait(5000));
+    QCOMPARE(m_server->count(kChat), 3);
+    // Asked afresh: with its own text before it the model only repeats it.
+    const QJsonArray again = m_server->requests.at(1).json().value("messages").toArray();
+    QCOMPARE(again.count(), m_server->requests.at(0).json().value("messages").toArray().count());
+    QVERIFY(again.last().toObject().value("content").toString().contains("the washes and the steps blue"));
+    QVERIFY(again.last().toObject().value("content").toString().contains("call the tool"));
+    AiAssist::Answer two = answered.first().first().value<AiAssist::Answer>();
+    QCOMPARE(two.proposal.count(), 1);
+    QCOMPARE(two.proposal.first().command, QStringLiteral("Washes, Steps colour Blue"));
+    QVERIFY(b.cl->applyProposal());
+    QCOMPARE(st->cue(ctx.cue)->layers.count(), 2);
+    QVERIFY(st->undoShared());
+    // A level too, and "each": false that nobody asked for.
+    propose(m_server, toolsReply({ { "set_intensity", QJsonObject { { "targets", QJsonArray { "Washes", "Steps" } }, { "level", 30 } } },
+                                   { "set_look", QJsonObject { { "targets", QJsonArray { "Washes", "Steps" } }, { "each", false },
+                                                               { "looks", QJsonArray { look("colour", "Blue") } } } } }));
+    answered.clear();
+    QVERIFY(b.cl->handle("? both at 30", ctx) && answered.wait(5000));
+    two = answered.first().first().value<AiAssist::Answer>();
+    QCOMPARE(two.proposal.count(), 2);
+    QCOMPARE(two.proposal.at(0).command, QStringLiteral("Washes, Steps dimmer 30"));
+    QCOMPARE(two.proposal.at(1).command, QStringLiteral("Washes, Steps colour Blue"));
+    // Asked for one layer: one layer.
+    propose(m_server, toolReply("set_look", QJsonObject { { "targets", QJsonArray { "Towers", "Steps" } },
+                                                          { "looks", QJsonArray { look("colour", "Blue") } } }));
+    answered.clear();
+    QVERIFY(b.cl->handle("? towers and steps blue as one layer", ctx) && answered.wait(5000));
+    two = answered.first().first().value<AiAssist::Answer>();
+    QCOMPARE(two.proposal.first().command, QStringLiteral("Towers Steps colour Blue"));
+    m_ai->discard();
+
+    // "Send nothing of the show" sends none of it.
+    QSettings().setValue("ai/sendShowContext", "none");
+    m_ai->settingsChanged();
+    QVERIFY(!m_ai->systemPrompt(ctx).contains("[describe_cue"));
+    QVERIFY(!m_ai->systemPrompt(ctx).contains("[colour palettes]"));
+}
+
+/* Lights picked on the plot are "these": a whole group by its name, a light
+   of a group by its own. */
+void AiAssist_Test::thesePickedLights()
+{
+    enable();
+    ShowTreeCommand::Context ctx = smallShow();
+    QVERIFY(!m_ai->systemPrompt(ctx).contains("has picked"));
+    auto fixture = [this](const QString &name) {
+        for (const Fixture *fx : m_doc->fixtures())
+            if (fx->name() == name)
+                return fx->id();
+        return Fixture::invalidId();
+    };
+    ctx.lights = { fixture("T1"), fixture("T2") };
+    QString p = m_ai->systemPrompt(ctx);
+    QVERIFY2(p.contains("has picked: \"these\", \"them\", \"the selected lights\"]\n2 dimmers\n"), qPrintable(p));
+    QVERIFY2(p.contains("set_intensity: \"Towers\"\n"), qPrintable(p));
+    ctx.lights = { fixture("T1"), fixture("S1") };
+    p = m_ai->systemPrompt(ctx);
+    QVERIFY2(p.contains("set_intensity: \"T1\" + \"S1\"\n"), qPrintable(p));
+
+    // What it proposes with those names is on them, in the selected cue.
+    propose(m_server, toolReply("set_look", QJsonObject { { "targets", QJsonArray { "T1", "S1" } },
+                                                          { "looks", QJsonArray { look("colour", "Blue") } } }));
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    QVERIFY(m_ai->ask("make these blue", ctx));
+    QVERIFY(answered.wait(5000));
+    ShowTreeCommand::Result r;
+    QVERIFY2(m_ai->apply(QList<int>(), nullptr, &r), qPrintable(r.message));
+    const ShowTree::Cue *c = m_doc->showTree()->cue(ctx.cue);
+    QCOMPARE(c->layers.count(), 1);
+    const QList<quint32> lit = m_doc->showTree()->targetFixtures(c->layers.first().target);
+    QCOMPARE(QSet<quint32>(lit.begin(), lit.end()), QSet<quint32>(ctx.lights.begin(), ctx.lights.end()));
+
+    QSettings().setValue("ai/sendShowContext", "none");
+    m_ai->settingsChanged();
+    QVERIFY(!m_ai->systemPrompt(ctx).contains("has picked"));
+}
+
+/* An answer in words goes when the operator moves on, or closes it; a
+   question in flight and a proposal stay. */
+void AiAssist_Test::anAnswerGoesWhenYouMoveOn()
+{
+    enable();
+    ShowTreeCommand::Context ctx = smallShow();
+    Bar b;
+    ShowTreeCommand::Context at = ctx;
+    b.cl->setSelectionProvider([&at]() { return at; });
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    auto ask = [&]() {
+        m_server->clearQueue();
+        m_server->queueJson(kChat, textReply("I don't know."));
+        answered.clear();
+        return b.cl->handle("? why", ctx) && answered.wait(5000);
+    };
+    auto shown = [&b]() { return !b.pane.isHidden() && b.pane.toPlainText().contains("I don't know."); };
+
+    QVERIFY(ask());
+    QVERIFY(shown());
+    QVERIFY(!b.msg->text().isEmpty());
+    b.cl->selectionMoved();                  // where it was: stays
+    QVERIFY(shown());
+    at.cue = 0xFFFFFFFF;                         // elsewhere: goes, message and all
+    b.cl->selectionMoved();
+    QVERIFY(b.pane.isHidden());
+    QVERIFY(b.msg->text().isEmpty());
+
+    QVERIFY(ask());
+    QVERIFY(shown());
+    b.cl->movedOn();                         // a command ran
+    QVERIFY(b.pane.isHidden());
+
+    QVERIFY(ask());
+    QVERIFY(b.pane.toHtml().contains("ai:close"));
+    emit b.pane.anchorClicked(QUrl("ai:close"));
+    QVERIFY(b.pane.isHidden());
+
+    // What a command has put there since is not ours to take away.
+    QVERIFY(ask());
+    b.pane.setHtml("<p>The help</p>");
+    b.msg->setText("Added");
+    b.cl->movedOn();
+    QVERIFY(!b.pane.isHidden());
+    QCOMPARE(b.msg->text(), QStringLiteral("Added"));
+
+    // A failure is an answer too.
+    m_server->clearQueue();
+    m_server->queue(kChat, FakeModelServer::Response { 500, "{}", false, 0, false });
+    answered.clear();
+    QVERIFY(b.cl->handle("? why", ctx) && answered.wait(5000));
+    QVERIFY(!b.pane.isHidden());
+    b.cl->movedOn();
+    QVERIFY(b.pane.isHidden());
+    QVERIFY(b.msg->text().isEmpty());
+
+    // In flight: stays.
+    enable();
+    m_server->clearQueue();
+    m_server->hold(kChat);
+    QVERIFY(b.cl->handle("? why", ctx));
+    b.cl->movedOn();
+    QVERIFY(b.cl->isAsking());
+    QVERIFY(b.msg->text().startsWith("Asking"));
+    m_ai->cancel();
+
+    // A proposal: stays until it is applied; then what it says goes too.
+    propose(m_server, toolReply("set_intensity", QJsonObject { { "targets", QJsonArray { "Towers" } }, { "level", 50 } }));
+    answered.clear();
+    QVERIFY(b.cl->handle("? towers at half", ctx) && answered.wait(5000));
+    QVERIFY(m_ai->hasProposal());
+    b.cl->movedOn();
+    at.cue = ctx.cue;
+    b.cl->selectionMoved();
+    QVERIFY(m_ai->hasProposal());
+    QVERIFY(!b.pane.isHidden());
+    // The plan's own move of the selection doesn't take "Applied" away.
+    connect(b.cl.get(), &AiCommandLine::applied, &b.bar, [&]() { at.layer = 77; b.cl->selectionMoved(); });
+    QVERIFY(b.cl->applyProposal());
+    QVERIFY(!b.pane.isHidden());
+    QVERIFY(b.pane.toPlainText().contains("Applied 1 change"));
+    at.layer = 78;
+    b.cl->selectionMoved();
+    QVERIFY(b.pane.isHidden());
 }
 
 /* One command line: a line that is not a command goes to the assistant with
@@ -1375,6 +2193,81 @@ void AiAssist_Test::proposalLeavesWhatIsTyped()
     m_ai->discard();
 }
 
+void AiAssist_Test::aProposalWaitsWhileYouWork()
+{
+    // "when running ai commands can I keep typing for other commands?"
+    // (the owner, 2026-12-30).
+    enable();
+    const ShowTreeCommand::Context ctx = smallShow();
+    ShowTreeController *st = m_doc->showTree();
+    Bar b;
+    const QByteArray reply = toolReply("duplicate_cue", QJsonObject());
+    propose(m_server, reply);
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    QVERIFY(b.cl->handle("? duplicate this cue", ctx));
+    QVERIFY(answered.wait(5000));
+    QVERIFY(b.cl->isProposalShown());
+
+    // The step is in the line, selected: what they type takes its place.
+    QCOMPARE(b.line->text(), QStringLiteral("dup points"));
+    QTest::keyClicks(b.line, "cue 2");
+    QCOMPARE(b.line->text(), QStringLiteral("cue 2"));
+
+    // Their command is theirs to run, and the proposal waits in the pane.
+    QVERIFY(!b.cl->handle("cue 2", ctx));
+    b.line->clear();
+    b.cl->movedOn();
+    QVERIFY(m_ai->hasProposal());
+    QVERIFY(b.cl->isProposalShown());
+    // The same words typed now are a command of their own.
+    QVERIFY(!b.cl->handle("dup points", ctx));
+    QVERIFY(m_ai->hasProposal());
+
+    // Under a help page, Return and Esc show it again before they act on it.
+    const QByteArray before = treeXml();
+    for (int esc = 0; esc < 2; ++esc)
+    {
+        b.pane.setHtml("<p>Help</p>");
+        QVERIFY(!b.cl->isProposalShown());
+        QVERIFY(esc ? b.cl->cancel() : b.cl->handle("", ctx));
+        QVERIFY(b.cl->isProposalShown());
+        QVERIFY2(b.msg->text().contains("still waiting"), qPrintable(b.msg->text()));
+        QCOMPARE(treeXml(), before);
+    }
+
+    // Applied, with another cue selected: on the cue it was asked about.
+    const ShowTree::CueList *list = st->listOfCue(ctx.cue);
+    QVERIFY(list != nullptr);
+    const quint32 listId = list->id;
+    auto order = [st, listId]() {
+        QList<quint32> ids;
+        for (const ShowTree::Cue &c : st->cueList(listId)->cues)
+            ids << c.id;
+        return ids;
+    };
+    QList<quint32> was = order();
+    ShowTreeCommand::Context other = ctx;
+    other.cue = was.at(was.first() == ctx.cue ? 1 : 0);
+    QVERIFY(b.cl->handle("", other));
+    QVERIFY(!m_ai->hasProposal());
+    const QList<quint32> now = order();
+    QCOMPARE(now.count(), was.count() + 1);
+    // The copy stands after its own cue.
+    QVERIFY(!was.contains(now.at(now.indexOf(ctx.cue) + 1)));
+
+    // Its cue deleted meanwhile: refused, in words that say so.
+    answered.clear();
+    propose(m_server, reply);
+    QVERIFY(b.cl->handle("? duplicate this cue", ctx));
+    QVERIFY(answered.wait(5000));
+    QVERIFY(st->removeCue(ctx.cue));
+    const QByteArray gone = treeXml();
+    QVERIFY(b.cl->handle("", other));
+    QVERIFY2(b.msg->text().contains("isn't in the show any more"), qPrintable(b.msg->text()));
+    QCOMPARE(treeXml(), gone);
+    QVERIFY(b.cl->cancel());
+}
+
 void AiAssist_Test::decliningChangesNothing()
 {
     enable();
@@ -1390,7 +2283,7 @@ void AiAssist_Test::decliningChangesNothing()
     // A single step goes in the line as typed; Esc discards it.
     QVERIFY(b.cl->handle("? duplicate this cue", ctx));
     QVERIFY(answered.wait(5000));
-    QCOMPARE(b.line->text(), QStringLiteral("dup"));
+    QCOMPARE(b.line->text(), QStringLiteral("dup points"));
     QVERIFY(b.cl->cancel());
     QVERIFY(!m_ai->hasProposal());
     QVERIFY(b.line->text().isEmpty());
@@ -1406,15 +2299,7 @@ void AiAssist_Test::decliningChangesNothing()
     emit b.pane.anchorClicked(QUrl("ai:discard"));
     QVERIFY(!m_ai->hasProposal());
 
-    // Typing something else drops it: the line runs as typed.
-    answered.clear();
-    propose(m_server, reply);
-    QVERIFY(b.cl->handle("? duplicate this cue", ctx));
-    QVERIFY(answered.wait(5000));
-    QVERIFY(!b.cl->handle("cue 2", ctx));
-    QVERIFY(!m_ai->hasProposal());
-
-    // A new question drops it too.
+    // A new question drops it.
     answered.clear();
     propose(m_server, reply);
     QVERIFY(b.cl->handle("? duplicate this cue", ctx));
@@ -1715,7 +2600,7 @@ void AiAssist_Test::goldenPrompts_data()
         { "cue + \"Outro\"", "Towers dimmer 20" });
     row("mode", "make this cue cue-only", { { "set_cue_mode", QJsonObject { { "mode", "cueonly" } } } }, { "cueonly" });
     row("skip", "skip cue 2", { { "skip_cues", QJsonObject { { "cues", QJsonArray { "2" } } } } }, { "skip 2" });
-    row("dup", "duplicate this cue", { { "duplicate_cue", QJsonObject() } }, { "dup" });
+    row("dup", "duplicate this cue", { { "duplicate_cue", QJsonObject() } }, { "dup points" });
     row("record", "record what's selected as a new cue", { { "record_cue", QJsonObject { { "source", "selected" } } } },
         { "record selected" });
     row("name", "towers at full and call the layer Hero",
@@ -1860,6 +2745,93 @@ void AiAssist_Test::liveOllamaChangeSmoke()
     QVERIFY(done.wait(30000));
     qInfo().noquote() << "Operate teardown clean:" << done.first().first().toBool();
     QVERIFY(done.first().first().toBool());
+}
+
+/* A real show, by hand only: QLC_AI_LIVE_SHOW=show.qlcc
+   [QLC_AI_LIVE_CUE=0.0.1] [QLC_AI_LIVE_PROMPT=…] prints what the model is
+   told and, with QLC_AI_LIVE_OLLAMA, what it proposes. QLC_AI_LIVE_REPLIES
+   (files, comma-separated) answers with recorded replies instead, and
+   QLC_AI_LIVE_BODIES (a folder) keeps what was sent. Nothing is saved. */
+void AiAssist_Test::liveShowQuestion()
+{
+    const QString file = qEnvironmentVariable("QLC_AI_LIVE_SHOW");
+    if (file.isEmpty())
+        QSKIP("set QLC_AI_LIVE_SHOW to ask about a real show");
+    QVERIFY(m_doc->showEmbedding()->readWorkspace(file));
+    m_doc->showEmbedding()->apply(QFileInfo(file).absolutePath());
+    QXmlStreamReader *xml = QLCFile::getXMLReader(file);
+    QVERIFY(xml != nullptr);
+    while (!xml->atEnd() && xml->readNext() != QXmlStreamReader::DTD) { }
+    QVERIFY(xml->readNextStartElement());
+    while (xml->readNextStartElement())
+    {
+        if (xml->name() == QLatin1String("Engine"))
+            m_doc->loadXML(*xml, false);
+        else
+            xml->skipCurrentElement();
+    }
+    QLCFile::releaseXMLReader(xml);
+
+    ShowTreeController *st = m_doc->showTree();
+    const QString number = qEnvironmentVariable("QLC_AI_LIVE_CUE", QStringLiteral("0.0.1"));
+    ShowTreeCommand::Context ctx;
+    for (const ShowTree::Production &p : st->productions())
+        for (const ShowTree::CueList &held : p.lists)
+            if (const ShowTree::CueList *l = st->cueList(held.id))
+                for (int i = 0; i < l->cues.count() && ctx.cue == 0xFFFFFFFF; ++i)
+                    if (st->cueNumber(*l, i) == number)
+                    {
+                        ctx.production = p.id;
+                        ctx.list = l->id;
+                        ctx.cue = l->cues.at(i).id;
+                    }
+    QVERIFY(ctx.cue != 0xFFFFFFFF);
+
+    const QString endpoint = qEnvironmentVariable("QLC_AI_LIVE_OLLAMA");
+    AiSettings s;
+    s.enabled = true;
+    s.endpoint = endpoint.isEmpty() ? m_server->endpoint() : endpoint;
+    s.model = qEnvironmentVariable("QLC_AI_LIVE_MODEL", kModel);
+    s.timeoutSec = 300;
+    s.save();
+    m_ai->settingsChanged();
+    qInfo().noquote() << m_ai->systemPrompt(ctx);
+    for (const QString &f : qEnvironmentVariable("QLC_AI_LIVE_REPLIES").split(',', Qt::SkipEmptyParts))
+    {
+        QFile r(f);
+        QVERIFY2(r.open(QIODevice::ReadOnly), qPrintable(f));
+        m_server->queueJson(kChat, r.readAll());
+    }
+    const QByteArray before = treeXml();
+    QSignalSpy answered(m_ai, &AiAssist::answered);
+    QElapsedTimer t;
+    t.start();
+    QVERIFY(m_ai->ask(qEnvironmentVariable("QLC_AI_LIVE_PROMPT", QStringLiteral("make all the washes in this cue blue")), ctx));
+    QVERIFY(answered.wait(300000));
+    const AiAssist::Answer a = answered.first().first().value<AiAssist::Answer>();
+    for (int i = 0; i < m_server->requests.count() && qEnvironmentVariableIsSet("QLC_AI_LIVE_BODIES"); ++i)
+    {
+        QFile out(QStringLiteral("%1/body-%2.json").arg(qEnvironmentVariable("QLC_AI_LIVE_BODIES")).arg(i + 1));
+        QVERIFY(out.open(QIODevice::WriteOnly));
+        out.write(m_server->requests.at(i).body);
+    }
+    qInfo().noquote() << "in" << t.elapsed() << "ms; read:" << a.commands.join(", ");
+    for (const AiAssist::Step &step : a.proposal)
+        qInfo().noquote() << "proposed:" << step.command << "--" << step.description;
+    qInfo().noquote() << "answer:" << a.text;
+    QCOMPARE(treeXml(), before);
+    if (a.proposal.isEmpty())
+        return;
+    ShowTreeCommand::Result r;
+    QVERIFY2(m_ai->apply(QList<int>(), nullptr, &r), qPrintable(r.message));
+    qInfo().noquote() << "applied:" << r.message;
+    qInfo().noquote() << OperationRegistry(m_doc).run("describe_cue", QJsonObject(), ctx).text;
+    if (treeXml() == before)
+        return;                 // it was so already
+    // But the ids of the scenes made of the cues: an undo makes them anew.
+    const QRegularExpression generated(QStringLiteral("<Generated [^>]*>"));
+    QVERIFY(st->undoShared());
+    QCOMPARE(QString::fromUtf8(treeXml()).remove(generated), QString::fromUtf8(before).remove(generated));
 }
 
 QTEST_MAIN(AiAssist_Test)

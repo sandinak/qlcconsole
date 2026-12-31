@@ -1435,7 +1435,7 @@ bool ControlMap::putSpottersOn(quint32 universe, QString *summary, QList<Binding
     const QList<OutputRuleKeeper::Spotter> people = k != nullptr ? k->spotterPeople() : QList<OutputRuleKeeper::Spotter>();
     if (people.isEmpty())
     {
-        tell(tr("The show has no spotters yet: add them in File ▸ Show Settings ▸ Hazards."));
+        tell(tr("The show has no spotters yet: add them in Settings ▸ Hazards."));
         return false;
     }
     InputOutputMap *iom = m_doc->inputOutputMap();

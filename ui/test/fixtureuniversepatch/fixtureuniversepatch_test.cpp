@@ -491,8 +491,10 @@ void FixtureUniversePatch_Test::aFixtureRowsMenuIsUnchanged()
     QVERIFY(fx != nullptr);
     selectOnly(mgr, fx);
 
-    const QStringList texts = rightClick(mgr, fx);
+    QStringList texts = rightClick(mgr, fx);
     QVERIFY2(!texts.isEmpty(), "the context menu never appeared");
+    // First what the light is, its universe's output too: to read, nothing to patch with.
+    QVERIFY2(texts.takeFirst().startsWith("Probe\n"), "the menu doesn't start with the light's details");
     foreach (const QString &t, texts)
         QVERIFY2((!t.contains("output", Qt::CaseInsensitive)
                   || t == "Output Rules…")      // the fixture's own (relays, house lights)

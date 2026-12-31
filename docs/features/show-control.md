@@ -55,7 +55,8 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
   the next never plays cue 1 by surprise. **Stop** stops
   the list there, as on any cue: the next GO brings that cue back. Back, a cue loaded or
   asked for by number, a cue with **Then ▸ Go to cue** and a list that
-  loops go as ever.
+  loops go as ever. A last cue with an **Auto-follow** time stays up too:
+  it has nothing to go on to, so the list no longer ends dark by itself.
 - Editing a list while it runs — a cue deleted, recorded or pasted before
   the one on stage — leaves the cue on stage where it is; the next GO
   plays the cue after it. A cue LOADed on standby stays the one loaded.
@@ -131,6 +132,8 @@ started has **begun** is **held**. The first plays; the second does nothing.
 - Each cue list has its own guard: a GO on the main list doesn't hold a
   GO on a parallel list.
 - A list following timecode GOs at its cues' times; those are never held.
+  After a stop they wait for a GO that isn't timecode's
+  ([Cues at a timecode](shows.md#cues-at-a-timecode)).
 
 Every surface says the same thing at the same moment, naming why and
 whose GO was taken:
@@ -147,10 +150,12 @@ is on. The pad rumbles once, long, only when the held press was its own: a
 Back held from a board (the PMJ, a FaderPort), a key or OSC never buzzes a
 pad nobody pressed. It stays a few seconds.
 
-Set the time in **Settings ▸ General ▸ Show Controls ▸ Double-GO guard**
+Set the time in **Settings ▸ This Show ▸ Double-GO guard**
 (up to 5 s, in tenths): the longest a GO is held, and the whole window
-for Back, Sub GO, Sub Back and Stop. **Off** (0) turns it off. It belongs
-to this computer, not the show; a cue's **Fast** belongs to the show.
+for Back, Sub GO, Sub Back and Stop. **Off** (0) turns it off. It is saved
+with the show, as a cue's **Fast** is, so GO is the same on every computer
+that runs it. A show saved before 0.7 has none of its own and uses the one
+this computer had, until you change it.
 
 ## GO from the game controller (Pad Run)
 
@@ -352,11 +357,11 @@ Every hit in the Show Tree already has a button on the game controller and on
 the boards below. A button always plays the same hit of the cue you are in:
 it never moves when you add or delete another hit, and it never takes turns.
 
-| Hit | Game controller, armed, RT held | X-Touch, X-Touch One | MaizeDMX | nanoKONTROL2 |
-|---|---|---|---|---|
-| The cue's **H1** to **H4** | A, B, X, Y | MARKER, NUDGE, CYCLE, DROP | keys 1 to 4 | S 1 to 4 |
-| The cue's **H5** and up | none | none | keys 5 to 10 | S 5 to 8 |
-| **Show 1** and up | D-pad ▲ ▶ ▼ ◀ (1 to 4) | none | ◁ 1 to 10 | R 1 to 8 |
+| Hit | Game controller, armed, RT held | X-Touch, X-Touch One | MaizeDMX | PMJ Blackout X1 | nanoKONTROL2 |
+|---|---|---|---|---|---|
+| The cue's **H1** to **H4** | A, B, X, Y | MARKER, NUDGE, CYCLE, DROP | keys 1 to 4 | 1-Down to 4-Down | S 1 to 4 |
+| The cue's **H5** and up | none | none | keys 5 to 10 | 5-Down to 10-Down | S 5 to 8 |
+| **Show 1** and up | D-pad ▲ ▶ ▼ ◀ (1 to 4) | none | ◁ 1 to 10 | none | R 1 to 8 |
 
 - **H1** is the hit numbered [H1](show-tree.md#hits-busking) in the cue that is
   on. **Show 1** is a hit that belongs to a song, a cue list, the production
@@ -367,7 +372,8 @@ it never moves when you add or delete another hit, and it never takes turns.
   [Hold](show-tree.md#hits-busking), then fades out by itself; an effect set
   to run once plays to its end.
 - **The lamps:** dim when the key has a hit to play, bright while it plays,
-  dark when it has none.
+  dark when it has none. The PMJ's keys always glow a little, so there a key
+  is lit when it has a hit to play and blinks while it plays.
 - **In Design** the buttons play the hits of the cue you are viewing, over
   that cue, as a preview: machinery and hazards stay as they are. The game
   controller has to be armed there too.
@@ -612,9 +618,9 @@ the microphone on the phone's keyboard and say it. Then press **NOTE**
   phone: take it back on the laptop.* Undo on the laptop does. In the
   Notes pane the note is by **Phone**.
 - A note changes the show but no output, so it works with **Allow GO from
-  the phone Run page** off. It needs a show PIN: set one in **File ▸ Show
-  Settings…**, and type it on the phone when the page asks. Without one
-  the box says *Set a show PIN (File ▸ Show Settings…) to send notes.*
+  the phone Run page** off. It needs a show PIN: set one in **Settings ▸
+  Operate & PIN**, and type it on the phone when the page asks. Without one
+  the box says *Set a show PIN (Settings ▸ Operate & PIN) to send notes.*
 - One note a second from a phone, up to 500 characters each. With the pad
   not walking, the page says so and keeps nothing.
 
@@ -737,7 +743,7 @@ button to **Pad: Run**. Connect one pad at a time, and check that
 
 1. On the laptop, in the Show Tree, drop a colour palette (for example
    **Blue**, from the Library's palettes) on the first layer of the main
-   list's cue 2. In **File ▸ Show Settings…** set a PIN (for example
+   list's cue 2. In **Settings ▸ Operate & PIN** set a PIN (for example
    **4321**) and leave **Allow GO from the phone Run page** off (a note
    does not need it). On a phone, open the Run page (the QR code beside
    **Open:** in **Connections ▸ Devices ▸ Show control & sync ▸ Web
@@ -830,14 +836,14 @@ GO still goes on to cue 5.
   it would. If cue 4 has a hold of its own, it follows on to 5 when that
   runs out. A chase set to **GO on the beat** holds a Sub GO for the beat
   too.
-- **Numbering.** A sub-cue is its cue's number, a dot, and its place in the
-  chase — 4.1, 4.2… (grey, in the editor) — unless the step has a cue
+- **Numbering.** A sub-cue is its cue's number, a dot, an S and its place
+  in the chase — 4.S1, 4.S2… (grey, in the editor) — unless the step has a cue
   number of its own in that chase, which it keeps.
 - **Where you see them.** The Virtual Console cue list shows the same
   nesting, with the sub-cue playing highlighted under its cue; a cue list
   with a Sub GO step gets **Sub GO** and **Sub Back** buttons, and clicking
   a sub-cue plays it (its cue first, if that isn't the one playing). The
-  footer reads **Sub: 4.2 · Next: 5** while sub-cues are left, or
+  footer reads **Sub: 4.S2 · Next: 5** while sub-cues are left, or
   **Sub: (end of 4)**; its menu has Sub GO and Sub Back.
 - **Keys.** **Sub GO** is ⌥⌘↩ and **Sub Back** ⌥⌘⇧↩ (Ctrl+Alt+Enter and
   Ctrl+Alt+Shift+Enter), in every window, on the main cue list — beside GO
@@ -855,18 +861,19 @@ One level only: a sub-cue's own chase steps run on their own timing.
 
 ### Sub-cues from QLab
 
-- **By number.** `/cue/4.2/go`, `/go 4.2` and MSC GO 4.2 play sub-cue 4.2
-  — cue 4 first, if another cue is playing or the list is stopped. A main
-  cue numbered "4.2" of its own wins; otherwise "4.2" is sub-cue 2 of cue
-  4, or a sub-cue whose own number is 4.2.
+- **By number.** `/cue/4.2/go`, `/go 4.2` and MSC GO 4.2 play sub-cue
+  4.S2 — cue 4 first, if another cue is playing or the list is stopped. A
+  main cue numbered "4.2" of its own wins; otherwise "4.2" is sub-cue 4.S2.
+  Digits and dots are all MSC can send. `/go 4.S2` works too, and is only
+  the sub-cue. What this console sends out has the plain number, 4.2.
 - **Sub GO and Sub Back** over OSC: `/subgo` and `/subback` (send them from
   a QLab Network cue). They step the cue playing, as ⌥⌘↩ does; an
   argument is ignored. MSC has no Sub GO command — send a numbered GO
   (GO 4.2) instead.
 - **LOAD 4.2** (`/cue/4.2/load`, MSC LOAD) puts the sub-cue on standby:
-  **Next:** in the footer and in the cue list shows it — "Next: 4.2 —
+  **Next:** in the footer and in the cue list shows it — "Next: 4.S2 —
   Wash" — and the next GO plays it. The Run tab loads a sub-cue too.
-- **STOP 4.2** stops the list only when 4.2 is the sub-cue playing.
+- **STOP 4.2** stops the list only when 4.S2 is the sub-cue playing.
 - When Sub GO can't, **Connections → Devices → Show control & sync** says why:
   "cue 1 has no sub-cues on Sub GO", "end of 4", "4 is at its first
   sub-cue".
@@ -876,7 +883,7 @@ One level only: a sub-cue's own chase steps run on their own timing.
 | Command | What happens |
 |---|---|
 | **GO** | With a cue: that cue (or sub-cue, 4.2). Without: the cue on standby (LOAD) if there is one, else the next not skipped. If the list isn't playing: the cue it stopped on, or the first if it hasn't been stopped partway. Starts the list if it's stopped. A chase set to **GO on the beat** still waits for its beat. |
-| **LOAD** | Puts a cue on standby: the next GO without a cue goes there. Nothing changes on stage. |
+| **LOAD** | Puts a cue on standby: the next GO without a cue goes there. Nothing changes on stage. One loaded in Design or Rehearsal (a click on a cue in Run) is let go of on entering Operate (0.7): a show starts at its first cue. |
 | **STOP** | Stops the list in place: the next GO brings the same cue back. With a cue, only if that cue is the one playing. |
 | **BACK** | The cue before the one playing (past skipped ones). |
 | **SUB GO** / **SUB BACK** | The next / previous [sub-cue](#sub-cues) of the cue playing; nothing at the ends. |
@@ -888,7 +895,7 @@ One level only: a sub-cue's own chase steps run on their own timing.
 
 If qlcconsole stops in the middle of a show without closing it — a crash,
 a force-quit, the battery or the power — open the same show again (with
-**Open the Last Show at Start** in Settings ▸ General it opens by itself)
+**Open the last show** in Settings ▸ qlcconsole it opens by itself)
 and switch to **Operate**. The **Run** tab says where the show was:
 
 > The show was at cue 2.3.1 (Main) when it stopped. Load it?
@@ -943,7 +950,7 @@ it by. A recovered autosave of the show counts as the show: open it with
 | `/cue/12.5/start`, `/cue/12.5/go` | GO cue 12.5 |
 | `/cue/12.5/load`, `/load 12.5` | LOAD cue 12.5 |
 | `/cue/12.5/stop` | STOP, if cue 12.5 is playing |
-| `/go 4.2`, `/cue/4.2/go` | GO sub-cue 4.2 (cue 4 first if need be) |
+| `/go 4.2`, `/cue/4.2/go` | GO sub-cue 4.S2 (cue 4 first if need be) |
 | `/subgo`, `/subback` | Sub GO, Sub Back in the cue playing |
 | `/stop`, `/pause`, `/resume`, `/reset`, `/back` | as named |
 | `/subgo`, `/subback` | SUB GO / SUB BACK |
@@ -1025,11 +1032,10 @@ apply.
 
 ### Set it up
 
-1. In qlcconsole: **Connections ▸ Devices ▸ Show control &amp; sync ▸ Web
-   access**, tick **Start web access with this show** and **Reachable from
-   other devices on the network** (Companion on the same computer needs only
-   the first).
-2. **File ▸ Show Settings…**, tick **Allow GO from the phone Run page**.
+1. In qlcconsole: **Settings ▸ Web Pages**, tick **Start web pages with this
+   show** and set **Every page opens on** to **The show's network only**
+   (Companion on the same computer needs only the tick).
+2. **Settings ▸ Crew & Phones**, tick **Allow GO from the phone Run page**.
    This is off in every show until you do. If the show has a PIN, you give it
    to Companion in the connection's settings.
 3. In Companion, **Settings ▸ Developer modules path**: the `tools` folder's
@@ -1053,7 +1059,9 @@ module (decided: can change); use it with the show's PIN instead.
   needs no PIN: a locked Companion or phone can always stop the list.
 - **Hits.** A key fires the hit as a Virtual Console button does: only a hit
   that is armed, the **narrowest** armed place wins, and only in Operate;
-  press again to let it go. There are 32 numbered hit keys and one that
+  press again to let it go. A hit still on when its place ends (GO moves on)
+  lets go over its **Fade out**, a relay's or a curtain's too; one left on
+  some other way can still be let go from its key. There are 32 numbered hit keys and one that
   fires "the armed hit". A key lights red while its hit is on and blue
   while it is armed.
 - **ALL OFF** (the **ALL OFF (hold 1 s)** key) stops everything, in any mode,
@@ -1115,7 +1123,8 @@ timecode is taken from: MTC on a MIDI input, or Art-Net TimeCode on an
 Art-Net input, or LTC played into the audio input (see
 [Following timecode](shows.md#following-timecode)) (the same choice as the footer's **MTC** chip) and
 saves that choice with the show (it's a universe of the show's patch; a
-show that names a universe it doesn't have follows any), and shows the
+show that names a universe it doesn't have follows any; with two coming in
+at once it stays with the one that was rolling until that one stops), and shows the
 code as it arrives with its **sync health**: healthy, usable or
 unstable, from how fast it runs against real time, its jitter and how
 often it updates.
@@ -1126,12 +1135,14 @@ exported MIDI file) or a tap per section set the starts, and **ripple** /
 **stretch** shift everything after a cut. See [Song sections on the
 timecode](show-tree.md#song-sections-on-the-timecode).
 
-The page's **Web access** section starts the web server (the Virtual
-Console in a browser) whenever this show opens, on the port you pick; see
+The page's **Web access** section has the addresses to open, the Run page's
+QR code, and how it stands. **Web Pages in Settings…** goes to where it is
+turned on, **[Settings ▸ Web Pages](settings.md#web-pages)**: the web server (the
+Virtual Console in a browser) then starts whenever this show opens, on the
+port you pick; see
 [Web access saved with the show](other-improvements.md#web-access-saved-with-the-show).
-Who can reach it is the choice beside **Reachable from other devices**:
-**All networks**, **Show network only**, or **Show network when there, else
-all (testing)**, which answers on the show network only whenever this
+**Every page opens on** says who can reach it; **The show's network, else
+all** answers on the show network only whenever this
 computer is on it and on every network while it is not. **Status** says
 which in words, such as *Reachable from the show network only
 (172.18.2.0/24)* or *No show network: reachable from every network, for
@@ -1144,7 +1155,7 @@ lights, a follow spot, the fly rail. Each of those is a **crew station**,
 and its operator gets the calls on their own phone, beside the console's
 cue list.
 
-**Name the stations.** **File ▸ Show Settings ▸ Crew**: type a name
+**Name the stations.** **Settings ▸ Crew & Phones ▸ Edit…**: type a name
 (**House**, **Fly rail**, **Spot 1**) and **Add**: the station is in the
 show at once and its QR shows beside the list with the address it opens.
 Adding one starts web access if it is off, as the spotters' phones do:
@@ -1160,19 +1171,23 @@ the QR again on the show network. **Rename**,
 **⌘Z** takes back the last, **Cancel** every one, and a phone that paired
 meanwhile is let go.
 
+The list's last row is the **stage manager's**: its QR opens [every call as it
+comes up](#the-stage-managers-view).
+
 **Print Sheets…** makes a page for each phone user: see [A sheet for each
 phone user](#a-sheet-for-each-phone-user).
 
-**The phones' network.** The **Phones' network** row at the top of the Crew
-tab says which network the crew's and spotters' phones are on. It lists
-this computer's network interfaces with their address and subnet
-(*en7 · 10.20.0.1/24*), after **Automatic (show network, else all)**,
-which is what a show has until you pick one: the show network when this
-computer is on it, else every network. Pick the crew network and **Apply**:
+**The phones' network.** **Settings ▸ Web Pages ▸ Phones join** says which
+network the crew's and spotters' phones are on. It lists this computer's
+network interfaces with their address (*en7, 10.20.0.1*), after
+**Automatic (the show's network)**, which is what a show has until you pick
+one: the show network when this computer is on it, else every network. The
+Crew and Hazards tabs say which it is. Pick the crew network:
 
 - the crew and spotter pages answer on this computer's address there, and
   every crew and spotter QR, its caption and the printed sheets use that address;
-- a phone on the crew network gets the **crew and spotter pages only**:
+- a phone on the crew network gets the **crew, stage manager's and spotter
+  pages only**:
   the Virtual Console, the Run page and the rest stay where web access's
   reach puts them (the show network, or this computer alone);
 - the show saves the **subnet** (10.20.0.0/24), not the interface's name:
@@ -1180,7 +1195,7 @@ computer is on it, else every network. Pick the crew network and **Apply**:
   subnet;
 - the Hazards tab uses the same setting and says where it is set; it has
   no picker of its own while a network is picked.
-- with **Show network only** (or Show network when there) and this
+- with **The show's network only** (or **The show's network, else all**) and this
   computer not on the show network but on the crew network, web access
   now starts on the crew network's address alone, for the phone pages;
   the console's own pages are then for this computer only. It never
@@ -1237,24 +1252,51 @@ apart from the house Wi-Fi and the rig:
 5. **Ideally a separate network port from Art-Net / sACN**: phone traffic
    never shares the rig's wire, and unplugging one never takes the other.
 
-Then pick that interface in **Show Settings ▸ Crew ▸ Phones' network**,
-**Apply**, and print the cards.
+Then pick that interface in **Settings ▸ Web Pages ▸ Phones join**, type the
+Wi-Fi's name and password in **Settings ▸ Network ▸ Phones' Wi-Fi** (a button
+under the pick goes there), and print the cards: each then has a code that
+joins the Wi-Fi beside the one that opens the page.
 
 **The crew PIN** is the crew's own: **Set Crew PIN…** on the Crew tab (4 to
 8 digits, typed twice). A phone sees nothing of the show until it is given;
 with none set the tab says *Set a crew PIN so phones can join* and every
-crew phone stays locked. It unlocks the crew page and nothing else: not the
+crew phone stays locked. It unlocks the crew page and the [stage manager's
+view](#the-stage-managers-view) and nothing else: not the
 phone Run page (GO, the grand master), not a spotter's page. The show's
 PIN, in turn, does not unlock a crew page. Changing or removing the crew
 PIN locks every crew phone again. It is saved with the show, hashed like
 the show's PIN. The list says which stations have a phone
 answering now (**phone: connected**).
 
-**Give a cue its calls.** In the Show Tree, select the cue, **Notes** tab,
-**Calls** row, **Calls…**: a row per station with its **Standby** words
-("House to half") and its **GO** words ("House out"). Leave a row empty for
-no call. Each change is one undo step, and the calls are saved with the
-show (an older build opens the show without them).
+**Give the cues their calls.** **Window ▸ Crew Calls…** is one table of
+every cue's calls, in the cue list's order under its songs: the cue, the
+**Station**, its **Standby** words ("House to half") and its **GO** words
+("House out"). Click a cell and type; **Tab** goes on to the next words.
+
+- A cue nobody is called for has **+ Call** in its row: click it, pick the
+  station and type. **Add Call** does the same for the cue you are on, or for
+  all the cues you have picked.
+- **Calls for** shows one station instead of **Everyone**. Every cue then
+  has a row to type that station's words in, so a whole fly plot goes in
+  without the mouse.
+- **Only cues with calls** leaves out the rest.
+- **Remove Call** takes the picked calls off their cues. **Delete** clears
+  only the words you are on. A call with no words left is no call.
+- Double-click a call's station to give the call to another one, or the
+  cue's number or name to see that cue in the Show Tree.
+- Calls in grey are made by a [curtain pulled by
+  hand](fixture-manager.md#a-curtain-pulled-by-hand): the cue moves it, so
+  the cue calls it. **No station** there means nobody is called for that
+  move yet.
+
+The window stays open beside your work, and follows it. Each change is one
+undo step (⌘Z works in it), and the calls are saved with the show (an older
+build opens the show without them). In **Operate** the first
+change asks, [as any change to a cue does](show-tree.md#changing-a-cue-while-the-show-runs);
+[Rehearsal mode](getting-started.md#rehearsal-mode) doesn't ask. From one cue, the
+**Calls…** button on its page in the Show Tree (**Edit** tab, **Cueing**
+row; at Student behind **More Cue Settings**) opens the same window at that
+cue.
 
 **On the phone.** The operator scans the station's QR: the page (`/crew`)
 asks for the PIN once, then shows
@@ -1282,6 +1324,54 @@ hazard interlock, only something you can see before you go.
 **On paper**: the cue sheet's Notes cell carries each cue's calls, and the
 printed sheet ends with **Calls by station** — a table per station, in
 running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-sheet)).
+
+### The stage manager's view
+
+Everything the stage manager calls, as it comes up, on a phone or an iPad
+beside them. It follows the console by itself. **It only looks**: there is no
+GO on it, and it answers for nobody.
+
+**Open it.** In **Window ▸ Crew Calls…** press **Stage Manager's View…**, or go
+to **Settings ▸ Crew & Phones ▸ Edit…** and pick **Stage manager, sees every
+call**, the last in the list. Scan the QR and type the **crew PIN** once. No
+camera? Type the address under the QR. Everyone who calls can have it open: an
+assistant, or the board operator on a second screen.
+
+| It shows | What is in it |
+|---|---|
+| **On stage** (green) | The cue that is on, how long it has been on, and what it called. A [curtain pulled by hand](fixture-manager.md#a-curtain-pulled-by-hand) says **Moving…** until its station presses **Done**, even when later cues have gone. A cue with [sub-cues](show-tree.md#sub-cues) also says what **Sub GO** plays next, and the spotter of a hazard it fires |
+| **Next** (amber) | The cue the next GO plays, its note, and a line for everyone in it with what they have answered. The corner sums it up: *Waiting for Fly rail*, *Waiting for 2 of 5*, *Everyone has answered* |
+| **Coming up** | The cues after it, who each one calls, and the ones that follow by themselves |
+| **Script** or **All cues** (iPad) | The [calling script](show-tree.md#the-calling-script) with its GO and standby marks, or every cue of the list. It moves on with the show. Scroll ahead to read: it stays there until the next cue, or tap **Back to now** |
+
+What each line under **Next** says:
+
+| It says | It means |
+|---|---|
+| **Standing by ✓** | They pressed **Standing by** on their phone |
+| **Not yet** | Their phone is there; they have not answered |
+| **No phone** | Nobody can answer: call them on headset |
+| **Armed ✓**, **Holding ✓** (yellow, as on the spotter's phone) | A [hazard's spotter](fixture-manager.md#spotters) has cleared it: it can fire |
+| **Not armed**, **Not holding**, **Must let go first** | The spotter still has something to do |
+| **Holds at Sub GO** | A flame or jet in one of the cue's sub-cues: its spotter holds when that sub-cue is called, so nothing to wait for yet |
+| **Locked out** (green outline) | Hazards are locked out at the console: it can't fire |
+| **Never fires** (red) | The hazard has no spotter: it will not fire in this cue |
+| **Parked** | It is left out for now, so there is nothing to wait for |
+
+A hazard that only a sub-cue fires is listed with its cue, by the
+sub-cue's number: *Laser, in 4.2*. As on the Run tab, a missing answer never holds GO.
+
+- **Keep the screen on.** In the iPad's own Settings app, under **Display &
+  Brightness ▸ Auto-Lock**, pick **Never** while you call. The page can't do
+  that for you. If **Never** is grey or missing, turn off Low Power Mode; a
+  school's managed iPad may not allow it.
+- **NO LINK, THIS MAY BE OLD** in red, with the rest greyed: it has not heard
+  from the console for a second and a half. It comes back by itself when the
+  Wi-Fi does. Call from the paper meanwhile.
+- **Anybody with the crew PIN can open it**, a crew phone too. To shut out a
+  lost phone, change the crew PIN.
+- **On paper as well**: print the [calling
+  script](show-tree.md#the-calling-script) before the show.
 
 ### Ready check: are you ready?
 
@@ -1314,7 +1404,7 @@ button:
   within three seconds, the answer stands. Later than that, the phone asks
   again.
 - **A follow spot on a game controller** at the desk has no phone. Add a
-  station for its operator (**File ▸ Show Settings ▸ Crew**, *Follow
+  station for its operator (**Settings ▸ Crew & Phones ▸ Edit…**, *Follow
   spot*) and tick it by hand, or let them scan its QR and answer on their
   own phone.
 - **Ask Again** clears every answer and asks everyone. **End Check** stops
@@ -1325,18 +1415,18 @@ spotters still arm on their own phones, as ever.
 
 ### Check it on two phones
 
-1. Open a show with a cue list of at least three cues. In **File ▸ Show
-   Settings ▸ Crew** press **Set Crew PIN…** and type 4321 twice. Type
+1. Open a show with a cue list of at least three cues. In **Settings ▸
+   Crew & Phones ▸ Edit…** press **Set Crew PIN…** and type 4321 twice. Type
    **House**, **Add**, type **Fly rail**, **Add**. Expected, with no Apply:
    the list reads **House — phone: none** and House's QR shows beside it.
-2. Close Show Settings. In the Show Tree select the **second** cue, open its
-   **Notes** tab, press **Calls…**, type *House to half* under Standby and
-   *House out* under GO on the **House** row, **OK**. The Calls row reads
-   **House**.
-3. Phone 1: scan House's QR (Show Settings ▸ Crew, House selected). The page
+2. Close both windows. Open **Window ▸ Crew Calls…**, click **+ Call** on
+   the **second** cue, pick **House**, type *House to half*, press **Tab**,
+   type *House out* and press **Return**. The line under the table says
+   *1 call on 1 cue. House: 1, Fly rail: 0*.
+3. Phone 1: scan House's QR (Settings ▸ Crew & Phones ▸ Edit…, House selected). The page
    asks for the crew PIN; type 4321, **Unlock**. Expected: the header says
    **House**, the big box says **NO CALL**, and **COMING UP** lists *House
-   to half — cue 2*. Show Settings ▸ Crew now says **House — phone:
+   to half — cue 2*. Settings ▸ Crew & Phones ▸ Edit… now says **House — phone:
    connected**.
 4. Phone 2: scan **Fly rail**'s QR but do not give the PIN. Expected: only
    the PIN box; nothing of the show, not even the station's name.
@@ -1352,7 +1442,7 @@ spotters still arm on their own phones, as ever.
    shows **STANDBY** with a plain **Standing by** button again (not ✓), and
    the Run tab's NEXT row says **House — no ack**.
 9. Turn phone 1's Wi-Fi off. Expected: within two seconds a red **NO LINK**
-   banner on the phone, and Show Settings ▸ Crew says **House — phone:
+   banner on the phone, and Settings ▸ Crew & Phones ▸ Edit… says **House — phone:
    none**.
 10. Turn phone 1's Wi-Fi back on and type the PIN on phone 2. On the
     **Run** tab press **Ready Check**. Expected: a blue *are you ready?* box
@@ -1364,10 +1454,12 @@ spotters still arm on their own phones, as ever.
 
 ### A sheet for each phone user
 
-**File ▸ Show Settings ▸ Crew** (or **Hazards**) **▸ Print Sheets…** makes a
+**Settings ▸ Crew & Phones ▸ Edit…** (or **Hazards**) **▸ Print Sheets…** makes a
 page to hand to each person with a phone, crew and spotters alike:
 
-- their **QR code** and the address it opens, and the **crew PIN**;
+- their **QR code** and the address it opens, and the **crew PIN**. With the
+  Wi-Fi's name set (**Settings ▸ Network ▸ Wi-Fi name**), a first code joins
+  the Wi-Fi and the second opens the page;
 - **what they do**, in your own words (type it in the window; it is kept
   with the show), then the buttons their phone has. A spotter's page names
   each hazard they watch, who else must clear it, and its clearance and
@@ -1392,9 +1484,14 @@ a line to write it on. With none set, **Set Crew PIN…** is in the window.
 codes open that computer's address, which the window shows. Print again if
 the address changes, or when the cues do: each page has its date.
 
+**The stage manager's sheet** has their QR and the PIN, and what [their
+view](#the-stage-managers-view) shows. The cues are on their [calling
+script](show-tree.md#the-calling-script).
+
 **A lost sheet** has both the code and the PIN on it. Press **New QR** for
 that person: the lost one then opens nothing, and a phone that used it is let
-go. Then print them another.
+go. Then print them another. The stage manager's has no **New QR**: change the
+crew PIN.
 
 **QR Codes Only…** puts every phone's QR on one sheet to cut up (*Crew:
 House*, *Spotter: Alex*), twelve to a page, with no PIN on it. Both go

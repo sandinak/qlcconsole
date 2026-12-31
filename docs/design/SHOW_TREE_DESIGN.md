@@ -56,7 +56,7 @@ Each has a recommendation; the rest of the doc is written to it.
 | D20 | **Library panel** | One tree of everything / sections | **Recent · In this cue list · Pinned · All** (with one filter box over all four). What a song uses is in the first two; All is for finding a thing the first time. (§6A) | ok |
 | D21 | **One-off values** (extends D11) | — | Set inline from the picker (a colour swatch, a % slider) → an **unnamed palette owned by the layer**, shown at once in **Recent** as "Green-ish · 1.0.1 Towers". Dropping it on a second layer reuses it and **offers to name it** (Make reusable); unnamed it never appears in All. **Changed 2026-10-17:** the picker first reuses an exact named palette; a one-off's row has **Make reusable** right by it, one click, named per the show's pattern ("Intensity 31%"). (§10.11) | ok |
 | D22 | **How edits land** | Straight into the selected cue / an Eos-style programmer with Update / Record | **Straight into the selected cue**, one undo step per action. Two explicit extras: in the picker, a **tracked** value offers *Set in this cue* or **Update cue 1.0.0** (where it was set, so the change tracks on from there); and **Record as new cue** freezes everything on stage into a new Block cue. A staged programmer can come later if wanted; it doubles every edit's steps. | ok |
-| D23 | **Numbering an inserted cue** | Renumber / next free / point cue | **Next whole number in the last place if free, else a point cue** (`0.0.4` + `0.0.5` taken → `0.0.4.5`), skipping numbers its sub-cues use (`0.0.4.1`…). **Never renumber automatically**: QLab and show control address cues by number. *(2026-10-22: a list's order is its number order -- a typed number moves the cue, a dragged cue gets a D23 number between its new neighbours (`numberBetween()`), and **Renumber this level…** renumbers when asked; docs/features/show-tree.md "Reordering and numbering".)* A new list's first cue takes its number from the list's leading digits (`01-Everybody Scream` → `1.0.0`). |ok  |
+| D23 | **Numbering an inserted cue** | Renumber / next free / point cue | **Next whole number in the last place if free, else a point cue** (`0.0.4` + `0.0.5` taken → `0.0.4.5`), skipping numbers its sub-cues use (`0.0.4.1`…). **Never renumber automatically**: QLab and show control address cues by number. *(2026-10-22: a list's order is its number order -- a typed number moves the cue, a dragged cue gets a D23 number between its new neighbours (`numberBetween()`), and **Renumber this level…** renumbers when asked; docs/features/show-tree.md "Reordering and numbering".)* *(2026-12-29, the owner: cues put in between by `copy`, `dup`, `paste` or `move` (and ⌘V, ⌘D) with no whole number free **ask**, naming both results: `y` makes room, `n` takes the point numbers, Esc does nothing. Nothing still renumbers unasked: `pasteInsertion()` / `moveInsertion()` say what would change, `InsertNumbers` which way; "Putting cues in between".)* A new list's first cue takes its number from the list's leading digits (`01-Everybody Scream` → `1.0.0`). |ok  |
 | D24 | **Command line** | No / P1 / later | **Yes, after P1 (with P2), optional.** It calls the same operations as the mouse (one op layer, so it's cheap); tiny grammar, Tab completion from the Library, hint line under it. Not in P1, which must prove the mouse path first. (§6C) | ok |
 | D25 | **Sub-cues in the tree** | — | Per SUBCUES_DESIGN.md and D9: a cue's children are its layers **and** its sub-cues (4.1, 4.2…), each with its own layers, fade, wait and **Auto-follow / Sub GO**. 4.2 starts from 4.1; sub-cue changes are cue-only, so cue 5 starts from cue 4's own state wherever Sub GO got to. Origin label "from sub-cue 4.1". (§3C) | ok |
 | D26 | **Cue runner: where it lives** | Replace the VC Cue List widget / beside it | **One runner component with two homes**: a full-screen **Run** tab (operator view: big targets, keyboard GO, nothing else to bump) and a **Cue Runner** Virtual Console widget placed on VC pages beside faders/buttons/speed masters, in two sizes — **compact** (current, next, big GO + Sub GO) and **list** (the full runner with sub-cues and the "what changes" line). Several widgets may each follow a different cue list or production. Both mirror the same state; footer GO, keyboard and QLab/OSC/MSC drive the same runner. The existing **VC Cue List widget stays** for plain chasers (old shows unchanged); for Show Tree productions the Cue Runner widget replaces it, with **Swap widget** on a page. (§6B) |ok  |
@@ -238,9 +238,11 @@ its own in the cascade: set, inherited, tracked and released separately.
   fixture type gets its slot picked once in the palette editor.
 - **Mixed targets.** A layer on a group or set that mixes fixtures with and
   without the capability applies the look only to those that have it; the
-  rest ignore it (no error, no DMX). The value shows **"applies to 4 of 8
-  fixtures"** with a hover listing which group has it (AT-All = AT-Spots ×4
-  Focus Spot ✓, AT-W-ALL ×4 XL-450 ✗). Same for zoom, prism, etc.
+  rest ignore it (no error, no DMX). The value shows **"AT-Spots only"** (or
+  "4 of 8 lights"; "applies to 4 of 8" until 0.7) with a hover listing which
+  don't have it (AT-All = AT-Spots ×4 Focus Spot ✓, AT-W-ALL ×4 XL-450 ✗).
+  Same for zoom, prism, etc. What none of them has is no row
+  ([LAYER_PAGE_ROWS.md](LAYER_PAGE_ROWS.md)).
 - **An effect can own a gobo.** A beam effect (DanceHysteria's "Gobo Chase")
   holds its own child Gobo look, which applies inside the effect only; the
   layer's Gobo stays underneath (D5's "effect's own looks" rule, unchanged).
@@ -631,7 +633,7 @@ auto-increments; multi-select drags; edits are live with no commit step.
 | Cue look vs layer look | The drop hint says where it lands and **what it reaches** ("reaches 2 of 3 layers (1 sets its own)") before release; values show "from Cue 1.0.1" |
 | Where does a one-off colour go? | A palette already playing it is reused; else into the layer as an unnamed palette, and into Recent, with **Make reusable** (one click, named and filed as the show's) on its row. No folder to choose |
 | Changing a tracked value — here or where it came from? | The picker asks: *Set in this cue* / *Update cue 1.0.0* |
-| A gobo that "doesn't work" on half the rig | "applies to 4 of 8 fixtures", with which group lacks it |
+| A gobo that "doesn't work" on half the rig | "AT-Spots only", and a hover with the lights that lack it |
 | Spread numbers | Live plan view + order strip while dragging the slider; defaults match "evenly spread" |
 | Sub-cues vs cues | Indented under their cue everywhere (tree, sheet, runner) with Sub GO / auto badges; the hint says "cue-only: 1.0.4 starts from 1.0.3's own state" |
 | Fear of breaking it | Every action is one undo; Inspect mode is read-only; the Run tab has nothing to bump |
@@ -1047,8 +1049,10 @@ the gaps.
   itself stays whole and deterministic (cheap, 10.4); it now records the
   cues whose Collection it changed (`lastBakeChanged()`), and the tests
   check the two agree on §3 edits (the chain is a superset: a cue in it
-  whose layer sets the value itself doesn't change). The tab shows
-  "Changed: …" after each edit.
+  whose layer sets the value itself doesn't change). The
+  command line's answer row says how many cues it reached besides the
+  edited one, "Also changed 22 other cues", their names on its mouseover
+  (0.7; it was "Changed: …" with a list, in the top bar).
 - **Update cue X (D22).** `valueSource()` walks a value back — Tracked and
   Base by `fromCue`, Included into the included cue, and on through
   that cue's own origin — to the cue whose layer (or cue look) sets it;

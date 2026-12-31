@@ -668,6 +668,16 @@ void Updates_Test::checkRateLimited()
     QCOMPARE(spy.count(), 2);       // answered at once
     QCOMPARE(c.status(), UpdateChecker::RateLimited);
     QCOMPARE(m_server->requests.count(), 1);
+
+    // A day at the most, whatever the answer says.
+    QSettings().remove("updates/retryAfter");
+    r.headers.last().second = "99999999999";
+    m_server->route("/releases", r);
+    c.check();
+    QVERIFY(spy.wait(10000));
+    QCOMPARE(c.status(), UpdateChecker::RateLimited);
+    QVERIFY(c.retryAfter() > QDateTime::currentDateTimeUtc());
+    QVERIFY(c.retryAfter() <= QDateTime::currentDateTimeUtc().addDays(1));
 }
 
 void Updates_Test::checkOffline()
@@ -804,6 +814,23 @@ void Updates_Test::downloadVerified()
     QFile f(d.filePath());
     QVERIFY(f.open(QIODevice::ReadOnly));
     QCOMPARE(f.readAll(), kDmgBody);
+}
+
+/* The version names the download's folder, which is emptied first. */
+void Updates_Test::aVersionThatIsNoVersionIsRefused()
+{
+    UpdateRelease rel = UpdateChecker::parseReleases(releasesJson(m_server->base())).at(1);
+    UpdateDownloader d;
+    QSignalSpy done(&d, &UpdateDownloader::finished);
+    for (const char *version : { "9.9.9+/../x", "9.9.9/x", "..", "", "9.9.9\\x", "9.9.9 x" })
+    {
+        rel.version = QString::fromLatin1(version);
+        done.clear();
+        d.start(rel, 0);
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(done.first().at(0).toBool(), false);
+        QVERIFY(done.first().at(1).toString().contains("version"));
+    }
 }
 
 void Updates_Test::downloadShaMismatchRefused()
@@ -1083,6 +1110,16 @@ void Updates_Test::windowsScript()
     const QString quiet = UpdateInstaller::windowsScript("C:/t/setup.exe", 1, "C:/q", "C:/q/q.exe",
                                                          false, "C:/s.qxw");
     QVERIFY(quiet.contains("start \"\"") == false);
+    // Windows' own tools, by where Windows keeps them.
+    for (const char *tool : { "tasklist", "find", "ping" })
+    {
+        const QString name = QString::fromLatin1(tool);
+        QCOMPARE(s.count(name), 1);
+        QVERIFY2(s.contains(QStringLiteral("\"%SystemRoot%\\System32\\%1.exe\"").arg(name)), tool);
+    }
+    // A % in a show's name is part of it.
+    QVERIFY(UpdateInstaller::windowsScript("C:/t/setup.exe", 1, "C:/q", "C:/q/q.exe", true, "C:/%TEMP% 100%.qxw")
+                .contains("-o \"C:\\%%TEMP%% 100%%.qxw\""));
 }
 
 void Updates_Test::dialogStates()

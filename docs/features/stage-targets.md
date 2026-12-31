@@ -2,7 +2,7 @@
 
 > Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
 
-Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Units**.
+Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Appearance ▸ Units**.
 
 ## Why
 
@@ -345,6 +345,10 @@ the front rank on the apron. **Blocking** keeps one target for them and
 moves it per cue, so the same look ("Front Rank warm") lights them
 wherever they are. Theatre calls the places *spike marks*.
 
+A new show starts without it: tick **Blocking** in **View ▸ Workspace ▸
+Custom…**. A show that already uses it opens with it on
+([Features](getting-started.md#features)).
+
 - **A blocking** is a named set of target places. **Default** is where the
   targets stand when nothing says otherwise. Another blocking ("Apron
   number") moves some targets; the rest stay where Default has them. A
@@ -397,7 +401,8 @@ To move it in a cue:
    names the cue and what will change: *RECORDING MOVES IN 1.1.2 Solo Start:
    changes 16 cues, 1.1.2 to 6.0.1*.
 3. Drag the target to where it goes. That cue and the ones after it change,
-   until one that moves the target again. Cues before it never do.
+   until one that moves the target again. Cues before it never do. Move, copy
+   or delete such a cue later, and only the target it moves goes with it.
 4. Click **Done**. Picking another cue, another tab, or going to Operate turns
    it off too.
 
@@ -627,7 +632,7 @@ head swings its pan right round whatever the turn. So a follow spot on a
 front truss just inside the grid still counts as out front, and a head
 whose seam is within 10° of the stage's edge counts as on it. The turn never changes on its
 own: not when a calibration is nudged, the head moves a little, the grid
-is resized or Settings ▸ Units changes. The app looks at it only at clear
+is resized or Settings ▸ Appearance ▸ Units changes. The app looks at it only at clear
 moments in Design — a head placed or dragged on the plot, a position typed
 in Fixture Properties, a fixture patched for the first time out of the
 inventory — and changes it then only when the stage now crosses the seam,
@@ -794,6 +799,9 @@ Let go and it holds.
   before.
 - **The subject keeps its height.** A person standing on a riser stays on
   it while you walk them across the floor.
+- **Flying a spot never changes the show.** Where you drive the subject is
+  yours for that moment; the show keeps every place you gave it, in this
+  cue and in every other, whether you save during it, after it or not at all.
 - **Across cues nothing jumps.** A layer that tracks into the next cue
   (the same subject followed there) carries on from where the stick left
   it. With **Persist across restarts** ticked on the follow-spot look, the
@@ -801,8 +809,26 @@ Let go and it holds.
   cue that follows it starts from there -- the line then says *·
   persists*. Otherwise, when the follow spot is released, the subject
   glides back to where the show has it over the cue's fade (half a second
-  at the least), never in one step. Flying a spot in a cue never changes
-  the saved show.
+  at the least), never in one step.
+- **A cue that moves the subject has the say.** If the next cue has a move
+  recorded for it, the lights go there over that cue's fade, whatever you
+  or **Persist** left it at, and also when you go back to that cue later.
+  Going to Operate, or back to Design, also starts everyone where the show
+  has them.
+- **Push the stick to take over.** While the lights are still on their way
+  to where the cue puts the subject, a push takes the spot from where it is
+  at that moment, and the rest of the cue's move is dropped. If you were
+  already holding the stick over when the cue started, the cue's move goes
+  on; let go and push again, or push another way, to take it. You have it
+  until a cue moves the subject again or the follow spot ends.
+- **A follow spot that comes on in a cue that doesn't move its subject**
+  starts where a follow spot last had that subject, in this run. It never
+  starts where the lights were left on someone else. With no follow spot on
+  them yet, it starts where the show has them. To start there every time,
+  set the look's **Follow Mode** to **Snap to Target**.
+- **A light that is dark comes up on the subject.** It is already pointing
+  there as it comes up. A light that is lit moves there from where it is,
+  over the cue's fade.
 - **No controller patched**, it holds the subject where it stands, and
   says so.
 - **With no Aim look** it flies each head's angle from the stick itself
@@ -836,6 +862,10 @@ than 1' 8" up). A light on a truss, a pipe, a tower or a hanger never is.
 A **mover on the floor** is not a floor light either: it points, so the
 Aim look aims it up at the subject like any other head.
 
+Other lights can follow the subject too: a **Catch** effect with **Catches:
+A Person** on any layer brings up the pars whose light they walk through
+([Catch](effects.md#catch)).
+
 ### Where the operator stands
 
 A spot operator is not always out front: a side tower, a balcony rail, a
@@ -849,7 +879,7 @@ and right is their right. Nobody turns the picture round in their head.
   Each one sets where they stand, which way they face and a usual eye
   height. Change **facing** in 15° steps for an operator who stands at an
   angle (0° looks upstage, 90° toward stage left), and **eye** for their
-  height above the stage floor, in the unit **Settings → Units** picks. The
+  height above the stage floor, in the unit **Settings ▸ Appearance ▸ Units** picks. The
   row says whose it is: *For DUALSHOCK 4 in Main Hall*.
 - **From the pad**: hold the **left stick click (LS, L3)** and push either
   stick toward centre stage as you stand, then let go of the click. The
@@ -891,11 +921,11 @@ Where you see it:
 ### How fast, and how fine
 
 A follow spot moves at the speed its look sets, measured on the stage, in
-the unit **Settings → Units** picks. Open the Followspot effect (Build's
+the unit **Settings ▸ Appearance ▸ Units** picks. Open the Followspot effect (Build's
 Workbench, or the cue's layer in the Show Tree):
 
 - **Top Speed** -- how fast the subject moves with the left stick pushed
-  all the way: a brisk walk by default (6 ft/s, shown in your Settings ▸ Units). Raise it for a
+  all the way: a brisk walk by default (6 ft/s, shown in your Settings ▸ Appearance ▸ Units). Raise it for a
   dancer who runs, lower it for a lecture. It takes a speed typed in any
   unit (6 ft/s, 1.8 m/s).
 - **Fine Stick** -- the right stick moves the subject too, at this share of
@@ -941,7 +971,7 @@ plays, a step at a time: the **Framing Size** ten points a step, the
 the **Beam Angle** a degree or more. Never past what the lenses can do:
 when every head is at its widest (or narrowest) the footer says so --
 *◎ Follow: … · stick · Width 9' (widest)* -- and the pad goes no further
-that way. The footer says the size in the unit **Settings → Units** picks
+that way. The footer says the size in the unit **Settings ▸ Appearance ▸ Units** picks
 (*Waist Up 110%*, *Width 4' 6"*, *Beam 13°*). It is for the run.
 **Save Positions** (enabled by the pad's change alone) keeps it in the look
 it was made on -- the Workbench's, or a running cue's -- as one undo step:
@@ -978,10 +1008,10 @@ Where you can see it:
   *Not playing* when it isn't on.
 - **The rig view**: the subject ringed, with a line from each head to it,
   in the same colours.
-- **The Show Tree**: **follow** under Flags on the cue and its layer, lit
+- **The Show Tree**: **follow spot** under Flags on the cue and its layer, lit
   green while it follows.
 
-Person Height, Width on Subject and the footer's size show in the unit **Settings → Units**
+Person Height, Width on Subject and the footer's size show in the unit **Settings ▸ Appearance ▸ Units**
 picks (5' 7" in feet), and take a length typed in any unit: 5' 6", 5.5 ft,
 66 in, `1.676 m`. So do the target editor's heights.
 

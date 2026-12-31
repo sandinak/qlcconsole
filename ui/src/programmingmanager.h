@@ -339,11 +339,13 @@ private:
      *  first deletion rebuilds the outline and invalidates every item pointer. */
 public:     // the canon's builders (contextmenus.cpp) use it
     void deleteFunctions(const QList<quint32> &fids);
-private:
     /** Delete $fids (no question) as one step on the shared history: Undo
      *  brings them back with their ids, in every collection, chaser, show,
-     *  VC button and cue list that had them. */
-    void deleteFunctionsUndoably(const QList<quint32> &fids);
+     *  VC button and cue list that had them. The Timeline's Delete show…
+     *  goes this way too. */
+    static void deleteFunctionsUndoably(Doc *doc, const QList<quint32> &fids);
+private:
+    void deleteFunctionsUndoably(const QList<quint32> &fids) { deleteFunctionsUndoably(m_doc, fids); }
 
     /** Delete the user folder $item of $tree. Its functions/palettes and
      *  sub-folders move up into the parent folder — nothing is deleted. A
@@ -376,6 +378,7 @@ private:
     QWidget *m_libraryHolder = nullptr;     //!< where the Show Tree's Library is lent to
     class QVBoxLayout *m_libraryLayout = nullptr;
     bool m_libraryLent = false;
+    QList<int> m_navSizes;                  //!< the navigator's split before the Library was folded
     QLabel *m_outlineHint = nullptr;  //!< what a drag would do / what the outline is
     QToolButton *m_addFuncBtn; //!< "+ New" dropdown
     class QSplitter *m_mainSplit = nullptr;

@@ -75,7 +75,7 @@ TreeCueStack::~TreeCueStack()
     stopSolo();
 }
 
-ShowTreeController *TreeCueStack::st() const
+ShowTreeByHand TreeCueStack::st() const
 {
     return m_doc != nullptr ? m_doc->showTree() : nullptr;
 }
@@ -252,17 +252,9 @@ QStringList TreeCueStack::infoLines() const
         head.insert(head.size() - 1, tr("hold %1").arg(seconds(ShowTreeController::hitHoldMs(*c))));
     lines << head.join(QStringLiteral(" · "));
 
-    int own = 0, carried = 0;
-    ResolvedCue rc;
-    const QList<Row> rs = rows(&rc);
-    for (const Row &r : rs)
-        (r.layerId != ShowTree::invalidId() ? own : carried)++;
-    QString layersLine = tr("%n own layer(s)", "", own);
-    if (carried > 0)
-        layersLine += QStringLiteral(" · ") + tr("%n carried in (grey)", "", carried);
+    // (Its layers are counted on the line over the rows: LayersFold.)
     if (!c->looks.isEmpty())
-        layersLine += QStringLiteral(" · ") + tr("%n cue look(s)", "", int(c->looks.size()));
-    lines << layersLine;
+        lines << tr("%n cue look(s)", "", int(c->looks.size()));
 
     if (!c->includes.isEmpty())
     {
@@ -274,11 +266,7 @@ QStringList TreeCueStack::infoLines() const
     }
     if (c->mixOverlap)
         lines << tr("≈ Layers mix where they overlap (as its chaser did)");
-    if (c->skip)
-        lines << tr("Skipped: GO passes over it");
-    if (c->reusable != ShowTree::invalidId())
-        lines << tr("⟲ A use of the reusable cue “%1”: an edit changes every use")
-                     .arg(st()->reusableName(c->reusable));
+    lines << flagLines();
     if (!c->note.isEmpty())
         lines << tr("Note: %1").arg(c->note);
     if (l->looks && m_view != nullptr)
@@ -288,6 +276,29 @@ QStringList TreeCueStack::infoLines() const
                                : tr("Fired by: %1").arg(by.join(QStringLiteral(", "))));
     }
     return lines;
+}
+
+QStringList TreeCueStack::flagLines() const
+{
+    QStringList lines;
+    const Cue *c = cue();
+    if (c == nullptr)
+        return lines;
+    if (c->skip)
+        lines << tr("Skipped: GO passes over it");
+    if (c->reusable != ShowTree::invalidId())
+        lines << tr("⟲ A use of the reusable cue “%1”: an edit changes every use")
+                     .arg(st()->reusableName(c->reusable));
+    return lines;
+}
+
+LayersFold::Counts TreeCueStack::layerCounts() const
+{
+    ResolvedCue rc;
+    const Cue *c = cue();
+    if (c == nullptr || !st()->resolvedCue(m_cue, &rc))
+        return LayersFold::Counts();
+    return LayersFold::countsOf(int(c->layers.size()), rc);
 }
 
 quint32 TreeCueStack::previewFunction() const
@@ -381,7 +392,7 @@ QList<WorkbenchStack::Layer> TreeCueStack::layers() const
                               : v.look.none ? tr("off") : QString();
                     a.inherited = v.origin != Origin::Own;
                     if (a.inherited && m_view != nullptr)
-                        a.origin = m_view->originText(*l, v);
+                        a.origin = m_view->originText(v);
                     a.palette = v.look.palettes.value(0, Function::invalidId());
                     layer.attributes << a;
                 }
@@ -683,7 +694,7 @@ bool TreeCueStack::dropAttributes(int layer, const QMimeData *mime, bool copy)
 {
     if (attributeDropPlan(layer, mime, copy).startsWith(QLatin1Char('!')) || st() == nullptr)
         return false;
-    ShowTreeController *c = st();
+    const ShowTreeByHand c = st();
     ResolvedCue rc;
     const QList<Row> rs = rows(&rc);
     if (layer < 0 || layer >= rs.size())
@@ -786,11 +797,46 @@ QString TreeCueStack::layerDropPlan(int layer, const QMimeData *mime) const
             return QStringLiteral("!") + tr("A layer carried in isn't moved: it isn't this cue's own.");
     if (layer >= 0 && layer < rs.size() && rs.at(layer).layerId == ShowTree::invalidId())
         return QStringLiteral("!") + tr("Drop above one of this cue's own layers.");
-    if (from.size() == 1 && (from.first() == layer || (layer < 0 && from.first() == rs.size() - 1)))
+    // The cue's own come first, then what is carried in: the bottom is its
+    // last own layer's place.
+    int end = rs.size();
+    while (end > 0 && rs.at(end - 1).layerId == ShowTree::invalidId())
+        --end;
+    if (from.size() == 1 && (from.first() == layer || from.first() == (layer < 0 ? end : layer) - 1))
         return QStringLiteral("!") + tr("Already there.");
     if (layer >= 0 && from.contains(layer))
         return QStringLiteral("!") + tr("Already there.");
     return layer >= 0 ? tr("Move above “%1”").arg(layers().at(layer).label) : tr("Move to the bottom (it plays last)");
+}
+
+/* Onto a layer's own row, not between two: merged into it, as in the tree. */
+QString TreeCueStack::mergePlanOn(int layer, const QMimeData *mime, bool copy) const
+{
+    const QList<Row> rs = rows();
+    if (m_view.isNull() || mime == nullptr || layer < 0 || layer >= rs.size())
+        return QString();
+    QList<ShowTreeView::LayerRef> refs;
+    for (int i : layerIndexes(mime))
+    {
+        if (i < 0 || i >= rs.size() || rs.at(i).layerId == ShowTree::invalidId())
+            return QString();
+        refs << qMakePair(m_cue, rs.at(i).layerId);
+    }
+    bool refused = false;
+    const QString hint = m_view->layerMergeHint(refs, m_cue, rs.at(layer).layerId, copy, &refused);
+    return refused ? QStringLiteral("!") + hint : hint;
+}
+
+bool TreeCueStack::mergeOn(int layer, const QMimeData *mime)
+{
+    const QString plan = mergePlanOn(layer, mime, false);
+    if (plan.isEmpty() || plan.startsWith(QLatin1Char('!')))
+        return false;
+    const QList<Row> rs = rows();
+    QList<ShowTreeView::LayerRef> refs;
+    for (int i : layerIndexes(mime))
+        refs << qMakePair(m_cue, rs.at(i).layerId);
+    return m_view->dropLayersOnto(refs, m_cue, rs.at(layer).layerId, /*stayOnCue*/ true);
 }
 
 bool TreeCueStack::dropLayerRows(int layer, const QMimeData *mime)
@@ -819,6 +865,8 @@ bool TreeCueStack::dropLayerRows(int layer, const QMimeData *mime)
         if (a < 0)
             continue;
         int to = layer < 0 ? int(now.size()) - 1 : at;
+        while (layer < 0 && to >= 0 && now.at(to).layerId == ShowTree::invalidId())
+            --to;                       // below its own, above what is carried in
         if (to < 0)
             continue;
         if (layer >= 0 && a < to)
@@ -941,7 +989,7 @@ void TreeCueStack::fillLayerMenu(QMenu *out, int layer)
         place.cut = inTree(&ShowTreeView::cutSelection);
         place.copy = inTree(&ShowTreeView::copySelection);
         place.paste = inTree(&ShowTreeView::pasteClipboard);
-        place.duplicate = inTree(&ShowTreeView::duplicateSelection);
+        place.duplicate = inTree(&ShowTreeView::duplicateOrAddCue);
         place.remove = [this, layer]() { removeLayers({ layer }); };
     }
     m_view->fillLayerMenu(menu, m_cue, lid, lid == ShowTree::invalidId() ? t : Target(), place);
@@ -1037,6 +1085,15 @@ void TreeCueStack::startOwnPreview()
     // never stops in between.
     st()->previewCue(m_cue);
     stopSolo();
+}
+
+void TreeCueStack::showOnScreens()
+{
+    // As a cue picked on the tree's own page with Screens only.
+    if (m_playing || (st() != nullptr && st()->previewedCue() == m_cue))
+        stopOwnPreview();
+    if (st() != nullptr)
+        st()->markEdited(m_cue);
 }
 
 bool TreeCueStack::replayOwnPreview(bool layerOnly, QString *why)

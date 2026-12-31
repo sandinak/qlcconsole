@@ -19,12 +19,21 @@
 #include <algorithm>
 #include <atomic>
 #include <thread>
+#include <QDir>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTimer>
+#ifdef Q_OS_LINUX
+  #include <fcntl.h>
+  #include <sys/stat.h>
+  #include <unistd.h>
+#endif
 
 #include "hidrescan_test.h"
 #include "fakehidbackend.h"
+#include "hiddmxdevice.h"
 #include "hidplugin.h"
 
 namespace
@@ -507,6 +516,49 @@ void HIDRescan_Test::thePluginGoesWithAnOpenStuck()
     QTRY_COMPARE_WITH_TIMEOUT(HIDPlugin::workerThreads(), 0, 5000);
 }
 
+namespace
+{
+std::atomic<bool> s_writing { false };
+std::atomic<int> s_deletedMidFrame { 0 };
+
+/** A USB DMX interface that takes its time over a frame */
+class SlowInterface final : public HIDDevice
+{
+public:
+    explicit SlowInterface(HIDPlugin *plugin)
+        : HIDDevice(plugin, 0, QStringLiteral("USB DMX"), QStringLiteral("usb-dmx")) {}
+    ~SlowInterface() override
+    {
+        if (s_writing)
+            s_deletedMidFrame++;
+    }
+    bool hasOutput() const override { return true; }
+    bool readEvent() override { return true; }
+    void outputDMX(const QByteArray &, bool) override
+    {
+        s_writing = true;
+        QThread::msleep(100);
+        s_writing = false;
+    }
+};
+}
+
+void HIDRescan_Test::anInterfaceUnpluggedMidFrameWaitsForIt()
+{
+    s_deletedMidFrame = 0;
+    HIDPlugin plugin;
+    SlowInterface *iface = new SlowInterface(&plugin);
+    plugin.addDevice(iface);
+    std::thread universe([&plugin]() { plugin.writeUniverse(0, 0, QByteArray(512, char(9)), true); });
+    QTRY_VERIFY_WITH_TIMEOUT(s_writing.load(), 2000);
+    plugin.removeDevice(iface);
+    universe.join();
+    QCOMPARE(s_deletedMidFrame.load(), 0);
+    // Gone: nothing to write to
+    plugin.writeUniverse(0, 0, QByteArray(512, char(9)), true);
+    QVERIFY(!s_writing);
+}
+
 void HIDRescan_Test::slotReadAtOnce(quint32 line, quint32 channel, uchar value)
 {
     Q_UNUSED(value)
@@ -551,6 +603,163 @@ void HIDRescan_Test::aButtonIsSaidAtOnce()
     m_plugin->closeInput(0, 0);
     send(button, 0);
     QCOMPARE(m_atOnce.load(), 1);
+}
+
+void HIDRescan_Test::anInterfaceThatDoesNotOpenIsLeftAlone()
+{
+    // No permission, or in use elsewhere: listed, patched, and never opened
+    HIDDMXDevice iface(nullptr, 0, QStringLiteral("USB DMX"), QStringLiteral("/dev/no-such-interface"));
+    QVERIFY(iface.openFailed());
+    iface.openOutput();
+    iface.outputDMX(QByteArray(512, char(200)));
+    iface.closeOutput();
+    iface.openInput();
+    QTest::qWait(50);
+    QVERIFY(!iface.isRunning());
+    iface.closeInput();
+}
+
+#ifdef Q_OS_LINUX
+namespace
+{
+/** A USB DMX interface that is a FIFO: what it is told can be read, and
+ *  once it is full it takes nothing, as one on a hung USB hub. */
+class FifoInterface
+{
+public:
+    FifoInterface() : path(dir.filePath("usb-dmx"))
+    {
+        ::mkfifo(path.toLocal8Bit().constData(), 0600);
+        fd = ::open(path.toLocal8Bit().constData(), O_RDWR | O_NONBLOCK);
+    }
+    ~FifoInterface() { ::close(fd); }
+    /** The next report it is sent, empty when there is none within 2 s */
+    QByteArray next(int ms = 2000)
+    {
+        QByteArray report(34, char(0));
+        QElapsedTimer t;
+        t.start();
+        do
+        {
+            if (::read(fd, report.data(), size_t(report.size())) == report.size())
+                return report;
+            QThread::msleep(1);
+        } while (t.elapsed() < ms);
+        return QByteArray();
+    }
+    /** How many handles on it are open, this one included */
+    int opened() const
+    {
+        int n = 0;
+        const QString real = QFileInfo(path).canonicalFilePath();
+        const QDir fds(QStringLiteral("/proc/self/fd"));
+        for (const QString &name : fds.entryList(QDir::Files | QDir::System | QDir::NoDotAndDotDot))
+            n += QFile::symLinkTarget(fds.filePath(name)) == real;
+        return n;
+    }
+    QTemporaryDir dir;
+    QString path;
+    int fd = -1;
+};
+}
+#endif
+
+void HIDRescan_Test::whatAnInterfaceIsSent()
+{
+#ifdef Q_OS_LINUX
+    FifoInterface fifo;
+    QVERIFY(fifo.fd >= 0);
+    {
+        HIDDMXDevice iface(nullptr, 0, QStringLiteral("USB DMX"), fifo.path);
+        QVERIFY(!iface.openFailed());
+        // Opened: all sixteen chunks, at nought
+        for (int i = 0; i < 16; i++)
+            QCOMPARE(fifo.next(), QByteArray(1, char(0)) + QByteArray(1, char(i)) + QByteArray(32, char(0)));
+        iface.openOutput();
+        const QByteArray mode = fifo.next();
+        QCOMPARE(int(mode.at(1)), 16);
+        QCOMPARE(int(mode.at(2)), 2);
+        // Only what changed
+        QByteArray dmx(512, char(0));
+        dmx[40] = char(200);
+        iface.outputDMX(dmx);
+        QByteArray chunk = fifo.next();
+        QCOMPARE(int(chunk.at(1)), 1);
+        QCOMPARE(uchar(chunk.at(2 + 8)), uchar(200));
+        iface.outputDMX(dmx);
+        QVERIFY(fifo.next(50).isEmpty());
+        // The closing frame goes out before the interface is closed
+        iface.outputDMX(QByteArray(512, char(0)));
+        iface.closeOutput();
+    }
+    QCOMPARE(fifo.next(), QByteArray(1, char(0)) + QByteArray(1, char(1)) + QByteArray(32, char(0)));
+    const QByteArray mode = fifo.next();
+    QCOMPARE(int(mode.at(1)), 16);
+    QCOMPARE(int(mode.at(2)), 0);
+#else
+    QSKIP("a FIFO for the interface: Linux only");
+#endif
+}
+
+void HIDRescan_Test::aHungInterfaceHoldsNothingUp()
+{
+#ifdef Q_OS_LINUX
+    FifoInterface fifo;
+    QVERIFY(fifo.fd >= 0);
+    std::atomic<bool> through { false };
+    std::atomic<bool> closed { false };
+    std::thread universe([&]() {
+        HIDDMXDevice iface(nullptr, 0, QStringLiteral("USB DMX"), fifo.path);
+        iface.openOutput();
+        for (int i = 1; i <= 1000; i++)         // half a megabyte: more than it holds
+            iface.outputDMX(QByteArray(512, char(i & 0x7f)));
+        iface.closeOutput();
+        through = true;
+        while (!closed)
+            QThread::msleep(5);
+        // ...and closing it doesn't wait for ever either
+    });
+    const bool inTime = QTest::qWaitFor([&through]() { return through.load(); }, 3000);
+    // It answers again: what it gets last is the last frame, whole
+    QList<QByteArray> got;
+    for (QByteArray report = fifo.next(); !report.isEmpty(); report = fifo.next(300))
+        got << report;
+    closed = true;
+    universe.join();
+    QVERIFY2(inTime, "a universe waited for the interface");
+    QVERIFY(got.size() > 17);
+    QCOMPARE(int(got.last().at(1)), 16);                       // the mode, after it
+    for (int i = 0; i < 16; i++)
+        QCOMPARE(got.at(got.size() - 17 + i),
+                 QByteArray(1, char(0)) + QByteArray(1, char(i)) + QByteArray(32, char(1000 & 0x7f)));
+    while (!fifo.next(300).isEmpty()) {}
+    // Hung for good: gone in a moment all the same
+    QElapsedTimer t;
+    t.start();
+    {
+        HIDDMXDevice iface(nullptr, 0, QStringLiteral("USB DMX"), fifo.path);
+        iface.openOutput();
+        for (int i = 1; i <= 1000 && t.elapsed() < 1000; i++)
+        {
+            iface.outputDMX(QByteArray(512, char(i & 0x7f)));
+            QThread::usleep(200);
+        }
+        iface.closeOutput();
+        t.start();
+    }
+    QVERIFY2(t.elapsed() < 3000, qPrintable(QString("%1 ms").arg(t.elapsed())));
+    /* It answers after all, when it may be another's already: what was left
+       for it is not sent any more, "output off" least of all, and the handle
+       is closed. */
+    QCOMPARE(fifo.opened(), 2);
+    int off = 0;
+    for (QByteArray report = fifo.next(); !report.isEmpty(); report = fifo.next(300))
+        off += report.at(1) == 16 && report.at(2) == 0;
+    QCOMPARE(off, 0);
+    QTRY_COMPARE_WITH_TIMEOUT(fifo.opened(), 1, 2000);
+#else
+    QSKIP("a FIFO for the interface: Linux only");
+#endif
 }
 
 QTEST_MAIN(HIDRescan_Test)

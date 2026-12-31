@@ -34,6 +34,7 @@
 #include <QLabel>
 #include <QMenu>
 
+#include "apputil.h"
 #include "showfeatures.h"
 #include "controlcollisionbox.h"
 #include "controllearndialog.h"
@@ -475,7 +476,7 @@ void ControlLearnDialog::updateRow(QTreeWidgetItem *row)
     row->setText(1, who);
     row->setToolTip(1, who);
     // This computer's (the desk, the pad, the app's keys): greyed, never taken.
-    row->setForeground(1, fixed ? palette().brush(QPalette::Disabled, QPalette::Text)
+    row->setForeground(1, fixed ? QBrush(AppUtil::quietTextColor(palette()))
                                 : palette().brush(QPalette::Active, QPalette::Text));
     QFont f = row->font(0);
     f.setBold(hasControl() && u == m_universe && c == m_channel);
@@ -958,7 +959,8 @@ void ControlLearnDialog::updateText()
             ? tr("A key fires in Operate, when no text field, editor or dialog has the keyboard.")
             : tr("A key fires in Operate, and in Design while this is armed: in the Run tab's cue "
                  "list, or selected in the Show Tree. Never while a text field, editor or dialog "
-                 "has the keyboard."));
+                 "has the keyboard. In Design a letter or a number typed in the Show Tree goes in "
+                 "its command line instead: use an F key to try it from there."));
         m_keyNote->show();
     }
     if (!hasControl())

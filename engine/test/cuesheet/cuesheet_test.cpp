@@ -113,8 +113,10 @@ void CueSheet_Test::buildShow()
     m_list = st->addCueList(m_prod, "Main");
     QVERIFY(st->setNumbering(m_prod, Numbering::ShowPartIteration));
     m_cues[0] = st->addSection(m_list, "Preshow");              // 0.0.1
+    st->renameNode(m_cues[0], "House");
     m_cues[1] = st->addCue(m_list, 0, "Walk-in");               // 0.0.2
     m_cues[2] = st->addSection(m_list, "Everybody Scream");     // 1.0.1
+    st->renameNode(m_cues[2], "Big hit");
     m_cues[3] = st->addCue(m_list, 2, "Hold");                  // 1.0.2
 
     for (int i = 0; i < 4; ++i)
@@ -299,7 +301,7 @@ void CueSheet_Test::subCuesHitsAndTimes()
     for (const CueSheet::Row &r : b.rows)
         if (r.kind != CueSheet::Row::Section)
             numbers << r.number;
-    QCOMPARE(numbers, QStringList({ "0.0.1", "0.0.2", "1.0.1", "1.0.1.1", "1.0.2" }));
+    QCOMPARE(numbers, QStringList({ "0.0.1", "0.0.2", "1.0.1", "1.0.1.S1", "1.0.2" }));
 
     const CueSheet::Row *skip = nullptr, *sr = nullptr, *flash = nullptr;
     for (const CueSheet::Row &r : b.rows)

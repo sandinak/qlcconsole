@@ -136,6 +136,14 @@ bool PhoneSheet::hasMustHold() const
     return std::any_of(hazards.cbegin(), hazards.cend(), [](const Hazard &h) { return h.mustHold; });
 }
 
+PhoneSheet PhoneSheet::stageManager()
+{
+    PhoneSheet p;
+    p.role = StageManager;
+    p.name = QObject::tr("Stage manager");
+    return p;
+}
+
 QString PhoneSheet::key(Role role, quint32 id)
 {
     return (role == Crew ? QStringLiteral("crew:%1") : QStringLiteral("spotter:%1")).arg(id);

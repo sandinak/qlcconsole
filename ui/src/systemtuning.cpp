@@ -23,6 +23,7 @@
 #include <QThreadPool>
 #include <QPromise>
 #include <QFile>
+#include <QHostAddress>
 #include <QDir>
 #include <memory>
 #include <atomic>
@@ -31,6 +32,7 @@
 #include "systemprobe.h"
 #include "showstatus.h"
 #include "inputoutputmap.h"
+#include "networkroute.h"
 #include "outputpatch.h"
 #include "qlcioplugin.h"
 #include "universe.h"
@@ -125,8 +127,11 @@ SystemTuning::Probe SystemTuning::probeDoc(const Doc *doc)
                     continue;
                 p.networkOutputs++;
                 /* Kept for a network that isn't here, or held: it opens
-                   nothing, so it neither sends nor fails */
-                if (op->isPending())
+                   nothing, so it neither sends nor fails. One whose own
+                   address just went (the cable out) isn't refused either. */
+                const QHostAddress from(op->outputName());
+                if (op->isPending() || (!from.isNull() && !from.isLoopback()
+                                        && NetworkRoute::networkForLine(op->outputName()).isEmpty()))
                 {
                     p.waitingOutputs++;
                     continue;
@@ -231,7 +236,7 @@ QList<SystemTuning::Item> SystemTuning::check(const Probe &p)
                 it.status = CanImprove;
                 it.important = true;
                 it.state = tr("turned off on this computer");
-                it.howTo = tr("Settings ▸ Advanced ▸ Engine ▸ Output thread priority: Real-time "
+                it.howTo = tr("Settings ▸ Performance ▸ Engine ▸ Output thread priority: Real-time "
                               "(Advanced level), then start the app again.");
             break;
             case MasterTimer::SchedulingRefused:
@@ -673,7 +678,7 @@ std::atomic<qint64> s_lastFullCheck{0};
 
 void SystemTuning::noteFullCheck()
 {
-    s_lastFullCheck.store(QDateTime::currentMSecsSinceEpoch());
+    s_lastFullCheck.store(QDateTime::currentMSecsSinceEpoch());     // wall clock: shown as a time
 }
 
 QDateTime SystemTuning::lastFullCheck()

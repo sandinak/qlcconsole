@@ -148,7 +148,9 @@ where a performer stands for a number. The app's **blocking** is the same
 idea for stage targets. Why it matters: a look aimed at "Front Rank" keeps
 working when the front rank moves to the apron, because the cue moves the
 target, not the look. If a group asks how to light the same people in a
-different place, show the cue page's **Blocking** row and the Lighting
+different place, turn **Blocking** on (**View ▸ Workspace ▸
+Custom…**; a new show starts without it), then show the cue page's
+**Blocking** row and the Lighting
 Studio's **Record Moves in Cue** (orange bar: *RECORDING MOVES IN …*). A drag
 without it moves the target's home in every cue that doesn't move it: the
 usual surprise, and the reason the switch exists. Not part of the hands-on; see the help's Stage Targets ▸ Blocking.
@@ -178,13 +180,13 @@ Every step of the handout is run by the course test (`ui/test/courseshow`,
 `levelTwoWithTheMouse`, `lessonTwoFiveExtension`) on the real app,
 offscreen: the drops and their hints, the Riser Line drop, the rows under
 Position (Aim Riser Line, the order strip, the plan view, *Spread: +5 —
-the Aim look's*), the grey row's **Spread ⋯ → −5** and **Changed: 1.0.8
-Button**, the Fade in typed, and what the spots send: their pan and tilt
+the Aim look's*), the grey row's **Spread ⋯ → −5**, which stays in
+**1.0.8 Button**, the Fade in typed, and what the spots send: their pan and tilt
 before the aim, on the fan and crossed; their colour wheel and colour
 ring moving from White's slots to Red's. The extension (Spread 0, Pairs)
 is checked the same way.
 
-The extension's step 4 is run too: **USTs** (Groups) on the dashed box,
+The extension's step 4 is run too: **USTs** (Groups) on the cue's page,
 **White** and **Full**, **Riser Line** on the row: all eight beams light
 white and aim at places along the line (several different aims, a pan
 spread across them), as the truss spots do.

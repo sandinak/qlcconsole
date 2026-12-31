@@ -32,6 +32,8 @@ class QPushButton;
  * Cmd/Ctrl-click to add one, an entry's own row for all of its items) and
  * press the action button, or double-click one row. The list follows
  * ShowStatus as problems are fixed, and closes itself when none are left.
+ * What an entry explains (ShowStatus::Part) is under it, shut, by how many
+ * there are; one the user opened stays open as the list changes.
  *
  * Under it, Recent messages: what the footer and the line above the tabs
  * said, with when, newest first (MessageLog). Opening the window is seeing

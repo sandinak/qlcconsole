@@ -151,6 +151,8 @@ public:
     static void recordMade(Doc *doc, const QList<quint32> &fixtures, const QList<quint32> &groups,
                            const QList<quint32> &srcFixtures = QList<quint32>(),
                            const QList<quint32> &srcGroups = QList<quint32>());
+    /** Draw the list again: fixtures or groups came or went in one go. */
+    void refreshList();
     /** Select these rows (the first current) and scroll it into view only as
      *  far as needed; folders above them open, nothing else moves. */
     void revealRows(const QList<quint32> &fixtures, const QList<quint32> &groups);
@@ -222,6 +224,15 @@ private:
 
     /** The right pane of an empty show: its first steps as buttons. */
     void showFirstSteps();
+    /** The right pane of several rows, or of a folder: what is picked, and
+     *  the steps the right-click menu has for it as buttons (Patch 8
+     *  Fixtures…, Place on the Plot). */
+    void showPicked();
+    /** The fixtures and fixture groups @p rows stand for: the rows
+     *  themselves, and what is in a folder. @p universes: how many universe
+     *  rows are among them. */
+    void pickedUnder(const QList<QTreeWidgetItem *> &rows, QList<quint32> *fixtureIds,
+                     QList<quint32> *groupIds, int *universes) const;
 
     /** Stage a fixture in the inventory: no universe, no address. */
     void addToInventory();
@@ -407,6 +418,7 @@ private:
     quint32 m_groupEditorId; //!< id of the group m_groupEditor is editing
     int m_currentTabIndex;
     FirstSteps* m_firstSteps = nullptr; //!< rightmost pane: an empty show's first steps
+    FirstSteps* m_picked = nullptr; //!< rightmost pane: several rows, or a folder: what they are, and the next steps
     PowerDistributionWidget* m_power; //!< rightmost pane: circuits + live load
     UniverseUsageWidget* m_universeUsage; //!< rightmost pane: per-universe address grid
 
@@ -459,9 +471,11 @@ public:
 
     /** Add the fixtures and groups of the Fixtures List @p fileName (a
      *  .qxfl, as Export fixtures writes) to @p doc. Returns how many came
-     *  in, or -1 when the file isn't a readable Fixtures List. Used by the
-     *  Fixtures menu's Import fixtures and File ▸ Import. */
-    static int importFixtureList(Doc *doc, const QString &fileName);
+     *  in, or -1 when the file isn't a readable Fixtures List, a damaged one
+     *  too: nothing of it is taken. @p said gets why, or what was left out,
+     *  in words; empty when all of it came in. Used by the Fixtures menu's
+     *  Import fixtures and File ▸ Import. */
+    static int importFixtureList(Doc *doc, const QString &fileName, QString *said = nullptr);
 
 private:
 
@@ -483,6 +497,14 @@ private slots:
     void slotResetFixture();
     void slotFadeConfig();
     void slotRemap();
+
+public:
+    /** Why Remap Fixtures… must not run on @p doc: it renumbers every light,
+     *  and cues, focus calls and hazard spotters name lights by number.
+     *  Empty: it may. */
+    static QString remapRefusal(const Doc *doc);
+
+private slots:
     void slotPatchList();
     void slotUnGroup();
     void slotGroupSelected(QAction* action);

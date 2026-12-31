@@ -46,6 +46,7 @@
 #include "stagetarget.h"
 #include "truss.h"
 #include "shapehandles.h"
+#include "pickmark.h"
 
 class ContextMenu;
 class StageTarget;
@@ -655,6 +656,10 @@ public:
     void moveTargetsInBlocking(const TargetDrops &drops, quint32 set);
     void moveTargetHomes(const TargetDrops &drops);
     void recordTargetsInCue(const TargetDrops &drops, quint32 cue);
+    /** Dropped while a follow spot had them somewhere else (they are drawn
+     *  there): the hand has them now, and what is written is worked out from
+     *  where the show has them. */
+    void landDropped(const TargetDrops &drops);
     /** Run @p change on a set standing as the blocking shown does, and
      *  record what it changed in @p cue: one step, on the plot's undo and
      *  the Show Tree's. False when nothing changed. */
@@ -1027,6 +1032,10 @@ public:
     void mountInFountain(quint32 fid, quint32 baseId);
     /** Do @p change to the rig as one undo step. */
     void withRigUndo(const std::function<void()> &change);
+    /** The same where a function will not do (RigStep): what happens until
+     *  closeRigStep() is one step, the editors it opens too. */
+    QByteArray openRigStep();
+    void closeRigStep(const QByteArray &before);
     /** Run @p change; whatever steps it records are undone together. */
     void asOneUndo(const std::function<void()> &change);
     /** Lock Stage Group “name” for the outermost one @p gid is in. */
@@ -1116,8 +1125,20 @@ public:
      *  Pass visible=false to hide the pin. */
     void setFollowSpotPin(bool visible, float xMeters, float yMeters);
 
-    /** Highlight (orange border) a set of fixtures by ID; clears previous highlights. */
+    /** Mark a set of fixtures as picked, by ID; clears the marks before. In
+     *  Design: an outline, a ring round a blue count that hides some, and
+     *  their name (PickMark, PickNames). */
     void highlightFixtures(const QList<quint32> &ids);
+    /** Design or Operate, a group renamed: draw the marks again. */
+    void refreshPickMarks();
+    /** The lights @a band (scene coordinates) touches: the ones behind a blue
+     *  count and on a locked layer too -- a lock holds where a light hangs, not
+     *  whether it can be picked -- but none on a hidden layer. */
+    QList<quint32> lightsInBand(const QRectF &band) const;
+    /** What is picked after the last click or lasso, @a before being what was
+     *  before it: with Ctrl (Cmd) or Shift the rest stays, else it is only what
+     *  was clicked or lassoed. */
+    QList<quint32> pickAfterClick(const QList<quint32> &before);
     /** Q201: outline the fixtures the selection chip offers to add. */
     void setHintedFixtures(const QList<quint32> &ids);
     /** The last rubber band dragged, in scene coordinates (null: the last
@@ -1249,6 +1270,8 @@ protected:
 
 public:
     class HazardViz *hazardViz() const { return m_hazardViz; }
+    /** What the camera tag takes at the plot's foot, the gaps round it too. */
+    int onViewTagRoom() const;
 
 private:
     static QList<QPair<QString, quint32> > objectsOf(const QList<QGraphicsItem *> &items);
@@ -1319,8 +1342,9 @@ public:
     void addUndoKeys(QWidget *w);
     /** Undo the last fixture move (Cmd/Ctrl+Z). */
     void undoLastMove();
-    /** Redo the last step undone, when it can be (Cmd/Ctrl+Shift+Z): only
-     *  steps recorded with a way forward (pushUndoCallback(undo, redo)). */
+    /** Redo the last step undone, when it can be (Cmd/Ctrl+Shift+Z): a step
+     *  recorded with a way forward (pushUndoCallback(undo, redo)), and every
+     *  change to the rig itself (rigStep()). */
     void redoLast();
     /** True while fixtureMoved() is for a fixture the person did not place:
      *  an undo putting it back, a truss carrying it. */
@@ -1348,6 +1372,10 @@ public:
      *  makes or takes fixtures: it runs in Design only (in Operate Ctrl+Z
      *  leaves it on the history). */
     void pushUndoCallback(const std::function<void()> &undo, const std::function<void()> &redo);
+    /** The same for a step another history has too: @p done says whether it
+     *  stands. Taken back (or done again) there, it is passed over here. */
+    void pushUndoCallback(const std::function<void()> &undo, const std::function<void()> &redo,
+                          const std::function<bool()> &done);
     /** Forget every step, undone ones too: the show they were made in has
      *  gone (Doc::cleared), and its ids mean other things in the next. */
     void clearUndoHistory();
@@ -1762,6 +1790,7 @@ private:
     bool m_drawOrderQueued = false;
     bool m_drawnByList = false;     ///< the z values are applyDrawOrder()'s
     int  m_rigUndoDepth = 0;        ///< withRigUndo() inside withRigUndo(): one step
+    bool m_rigStepOpen = false;     ///< openRigStep() took a picture: rigStep() entries are in it
     PlatformItem *newPlatformItem(class StagePlatform *p);
     /** A stage piece being dragged: the rig before it, and how far the
      *  piece's line was from the pointer when it was taken hold of. */
@@ -1967,7 +1996,8 @@ private:
         QList<quint32> pastedGroupIds;      ///< fixture groups
         QByteArray rigBefore;                       ///< type == RigEdit
         std::function<void()> callback;             ///< type == Callback
-        std::function<void()> redo;                 ///< type == Callback, optional
+        std::function<void()> redo;                 ///< does it again after the undo, optional
+        std::function<bool()> done;                 ///< type == Callback, optional: whether it stands
         bool designOnly = false;                    ///< undo/redo only in Design
         bool beforeLock = false;                    ///< made before the show's patch was locked
         StructureDuplicate::Undo dupUndo;           ///< type == DuplicateSetup
@@ -1991,6 +2021,9 @@ private:
     void pushUndo(UndoEntry e);
     /** Put back what one entry recorded. */
     void undoOne(const UndoEntry &entry);
+    /** Whether a rig snapshot (m_rigSnapshotter) holds all @p entry changed:
+     *  undone, it can be done again by putting the snapshot back. */
+    static bool rigStep(const UndoEntry &entry);
 
     /** Set by mouseDoubleClickEvent; suppresses the viewClicked emission on
      *  the paired mouseReleaseEvent so it doesn't immediately close the editor
@@ -2195,6 +2228,34 @@ private:
     QSet<quint32> m_buriedByOwnFixtures;
     /** Count badges, keyed "kind:id". */
     QHash<QString, class QGraphicsItemGroup *> m_countBadges;
+    /** The lights each of them stands for. */
+    QHash<QString, QList<quint32> > m_countedFixtures;
+    /** The number on @p key's badge: "17", or "3/4" when some are picked. */
+    void writeCount(const QString &key);
+
+    /** The picked lights (highlightFixtures()), and what they are called:
+     *  looked up again when m_pickNamesStale. */
+    QSet<quint32> m_picked;
+    PickNames m_pickNames;
+    bool m_pickNamesStale = true;
+    /** Where the last frame's rings and names were: once they move, all of
+     *  the plot is drawn again. */
+    QList<QRectF> m_pickPlaces;
+    /** The rings round the counts that hide picked lights, and the names. */
+    void drawPickMarks(QPainter *painter);
+    bool picksMarked() const;
+
+    /** The lights the plot's own selection takes in: the selected ones and,
+     *  with @a counted, those behind the count of a structure selected with
+     *  its parts (hidden, they can't be selected themselves). */
+    QList<quint32> lightsSelected(bool counted) const;
+    /** The groups a selected item brings whole: a structure's own parts, a
+     *  built assembly. */
+    QSet<quint32> groupsSelectedWhole() const;
+    /** At the last press: lightsSelected(), and whether it was with Ctrl or
+     *  Shift. */
+    QList<quint32> m_pressLights;
+    bool m_pressAdds = false;
     /** Whether @p viewPos (viewport pixels) is on @p badge's disc as drawn. */
     bool countBadgeHit(class QGraphicsItemGroup *badge, const QPoint &viewPos) const;
 

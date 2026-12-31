@@ -64,6 +64,12 @@ docs/design/DEPTH_PLAN.md, on next):
 | Show files move between desks and venues; boards known by USB ID | PR #55 | built; pool `--strict` not run |
 | Test orientation: aim level at centre stage | PR #54 | `--strict` pending |
 | A printed sheet for each phone user, and the crew PIN for spotters (owner, 12-24) | `claude/project-thread-bm4c82` | built, after PR #141; pool `--strict` not run |
+| The cue Edit page in rows, Blocking on or off per show, Advanced in teal, curves drawn (owner, 12-27; docs/design/CUE_PAGE_ROWS.md) | PR #222 | on `next` since Dec 28 |
+| The layer page: a row no light in the layer can do folds into one line, Position on fixed lights says where they point, "Spots only" on a mixed layer, no Shutter row (UX-87, UX-93; owner, 12-27; docs/design/LAYER_PAGE_ROWS.md) | PR #222 | on `next` since Dec 28 (the Dec 29 train) |
+| The cue page's second round: layers one line beside the tree that has them, on the page and in the docked Workbench; Cue and Cueing together, with Calls; notes under every tab (UX-94; owner, 12-28; docs/design/CUE_PAGE_ROWS.md) | PR #246 | on `next` since Dec 29 |
+| Less to read on the Show Tree's pages: the explanations are on the ⓘ and mouseovers (UX-77; owner, 12-29; docs/design/CUE_PAGE_ROWS.md#less-to-read) | PR #255 | on `next` since Dec 29 |
+| The top bar's "Changed: …" list is a count by the command line, "Also changed 22 other cues" (owner, 12-30; docs/design/CUE_PAGE_ROWS.md#less-to-read) | PR #295 | on `next` since Dec 30 |
+| Stage at Risk by cause: off the show's network is one problem, with the universes under it (owner, 12-30; docs/features/other-improvements.md#one-cause-one-line) | PR #296 | built, for the next train |
 | Operate stays on the current tab, no jump to Run (owner, 12-21) | its own thread | being built |
 | Depth plan D3 to D6 (depth rows, the seven-control budget, a command per Tune setting, next-depth tips, walker click budgets) | after G2, depth-plan thread | not started |
 
@@ -99,6 +105,7 @@ docs/design/DEPTH_PLAN.md, on next):
 
 | Item | Branch / PR | State |
 |---|---|---|
+| Catch and Color Catch: lights that can't point come up, duck or take the colour as a moving light's beam sweeps through theirs, or as a person walks through it (asked 2026-12-27, [design](../design/CATCH.md); ROI: a look other desks need a tracking system or hand-built zones for, from the plot and follow spot code we have; two effects in the list, no new model, tab or menu item) | `claude/project-thread-yqmjqy` | built 12-27, PR #226; every cue of the February show plays the same; pool `--strict` left |
 | Heights from the stage deck; house floors (flat, rake, pit) | PR #41 | strict gate=0, CI green; ready |
 | Engine fixes and picks from upstream QLC+ (reviewed to 1bd1e92c1) | PR #42 | needs pool `--strict` |
 | Matrix Veins effect (rising lightning veins, near and far) | PR #43 | built; preview video in project files |
@@ -109,15 +116,26 @@ docs/design/DEPTH_PLAN.md, on next):
 | Cue Link and Loop (docs/design/CUE_LINK_LOOP.md, console parity G4; ROI: a pre-show that repeats until GO, the depth plan's failed task 4, on the cue model we have: one row, two command words, no menu item) | `claude/project-thread-ty62gs` | built; pool `--strict` left |
 | Web fixture library, phase 1 (Search online in Add Fixture, nightly index) | `claude/project-thread-65mcj8` | built 12-16 |
 | Behringer X-Touch One as the board that runs the show: GO, Back, STOP + ▶▶, Grand Master, H1 to H4, the next cue on its screen (owner's ask 2026-12-24; ROI: a small, cheap desk whose screen says what GO will do; a board type on the models we have, no menu item) | `claude/project-thread-tuwtt3`, on PR #188 and PR #180 | built 12-25; pool `--strict` and a real board left ([what only a real one can say](../features/control-surfaces.md#what-only-a-real-x-touch-one-can-say)) |
+| `try` on the command line: a change to the selected cue seen and not recorded, `keep` or Esc (docs/features/show-tree.md "Try a change"; owner's ask 2026-12-29; ROI: a look is judged on stage before it is in the show, with nothing to undo) | `claude/project-thread-qlybub`, on PR #263 | built 12-30; pool `--strict` left |
+| The command line's review (his pick 2026-12-29, "Bugs and all five"; ROI: a slip in Operate asks before it deletes, and an Eos or shell user's words work): eight bugs, questions in Operate, `cue 1.0.2 fade 3`, new things said; then `at 50`, `full`, `+10`, `3/5` and words like `rm`; then pasting several lines | `claude/project-thread-t76056`, PR #263 for the first part | built 12-29; pool `--strict` left |
 | Seven more typed commands in the Show Tree: delete, renumber and move, cues named after fade / hold / modes, note and needswork, a layer's groups, renumber song, cue times (his pick 2026-12-22; ROI: no reaching for the mouse in the middle of typing a song; words in the one command line, no menu item) | `claude/project-thread-sywee3` | built, on top of the song rename branch; needs pool `--strict` |
+| Tab on the command line says what can come next (docs/features/show-tree.md "Tab completion"; owner's ask 2026-12-27; ROI: a cue is typed without knowing the words or a name's spelling, and every new command completes from its row in the table with nothing more written; one list over the line, in the tree and in Build, no menu item) | `claude/project-thread-89fc7s`, PR #233 | built 12-27; pool `--strict` left |
+| Typing and the mouse, balanced (UX-92; owner's asks 2026-12-27, "we want to be as comprehensive in this fix as we can"; ROI: a run of cues changed in one line or one page, and whichever hand is free works: a menu action shows its line, a click or a board's SELECT goes into a line half typed; words in the one command line, one page, no menu item) | `claude/project-thread-p8n0c6`, PR #232 | built 12-27; pool `--strict` left; what has no line on purpose is in "Later" below |
+| The command line edits as a terminal does: Ctrl-U and the emacs keys, vi by choice, ↑ keeps a half-typed line (docs/features/show-tree.md "Editing the line"; owner's ask 2026-12-28; ROI: hands that know a shell fix a line without reaching for the mouse; keys in the one command line and one row in Settings, no menu item) | `claude/project-thread-i3ev1n`, on PRs #232 and #223 | built; pool `--strict` left |
+| Where the command line is, on its prompt: production, set (cue list), song and the cue or layer selected as a path, `cd`, `ls`, `pwd`, `open` (or `.`) and `close`, a cue's short number inside a song, and `copy to …` from there or `copy 1.2.3 to` a song, cue list or cue by name (docs/features/show-tree.md "Where the line is"; owner's asks 2026-12-28 and 29; ROI: a song is written without typing its number in every line, and the prompt says what `delete` will reach; the tree's selection shown as a path, no new state, no menu item) | PR #243; `open` and `close` on `claude/project-thread-32fqvi` | on next since 2026-12-29; `open` built, pool `--strict` left |
+| Cues put in between by typing: `copy`, `dup`, `paste` and `move` with `before` or `after`, a dash for `thru`, room made or point numbers taken as you answer, and the same question for ⌘V and ⌘D (docs/features/show-tree.md "Putting cues in between"; owner's asks 2026-12-29; ROI: a run of cues goes into the middle of a song in one line, without renumbering by hand first; words in the one command line, no menu item) | `claude/project-thread-8t5jc1` | built 12-29; pool `--strict` left |
+| Copy one thing onto another by typing: cue, layer, look, times, hit, song, list, production, with a question before anything is replaced; `replace` a palette, `swap` two cues or groups, `move layer … to`; Copy Colour to Cues… by mouse (his ask 2026-12-27; ROI: a look, a song or last year's show carried over in one line; words in the one command line and one item on a look's menu, no menu bar item) | `claude/project-thread-8t5jc1`, PR #234, on top of PR #233 | built; pool `--strict` left |
 | Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
 | Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
 | Locked and Mounted, Stage Groups and their icons in the Lighting Studio (his ask 2026-12-22; ROI: placing and locking a rig works one way everywhere, no light dragged off by accident; on the existing plot and Plot layers, no new menu bar item) | `claude/project-thread-xf3lvs` | built; pool `--strict` left |
 | Run tab organized: hazards, spotters, crew, remotes and Parked in a column of their own, the next cue's hazards under NEXT and in Calls, a stage picture on a big screen, and a Hazards widget for the Virtual Console (his ask 2026-12-23; ROI: the operator sees every spotter and hazard before GO; it moves what was there, adds no tab or menu bar item) | on PRs #147, #149, #150, #104, #105 | built 12-24; pool `--strict`, a Mac and real phones left. Later: Dry or Live badges, *sent in Setup*, the hand-pulled curtain's Done button |
 | Ready Check on Run: ask every crew and spotter phone *are you ready?* at once (his ask 2026-12-23; ROI: 5 minutes to test a whole show at a competition, and one press says who is missing; on the crew calls and spotters we have, one button, no menu item) | `claude/project-thread-keemu4` | built; pool `--strict` and real phones left |
+| Crew Calls window: every cue's calls in one table, Window ▸ Crew Calls… (his ask 2026-12-28; ROI: a whole show's calls typed and checked in one place, not a cue at a time; on the crew calls we have, replaces their dialog, one menu item) | `claude/project-thread-8iuprn` | built 12-28; pool `--strict` left |
+| Stage manager's view on a phone or iPad: on stage now, the next cue with every station's standby and who stood by, what is coming, the script beside it (his ask and pick 2026-12-28; ROI: the SM calls from one page instead of paper and the Run tab; it only looks, on the crew phones' web page) | `claude/project-thread-8iuprn`, after the window | built 12-28; pool `--strict` and a real iPad left |
 | Hazards: none fires in Design, drawn SAFE / SKIPPED / NO SPOTTER on the rig views, going into Operate disarms (his ask 2026-12-23; ROI: a cue with a laser can be designed and seen without firing it; on the existing rig views, no menu item) | `claude/project-thread-yopye9`, on PR #132 | built 12-24; pool `--strict` left |
 | Hazards: Dry or Live per hazard and mode, a dry run plays its cue and its spotters and nothing comes out, FIRES FOR REAL / DRY RUN alerts on Run, the footer and the phones (his ask 2026-12-23; ROI: rehearse a confetti cue without spending it; one button in Run's Hazards box) | `claude/project-thread-yopye9-dry`, on PR #150 and PR #141 | built 12-24; in by January 10 fully tested or left out; Dry/Live on the Hazards page and who must clear per mode are the phone spotters' branch; pool `--strict`, real units left |
 | Two kinds of group: a cue picks a Stage Group, fixture groups follow the groups they are made of, no more Sets (his pick 2026-12-22; ROI: one less thing to learn, and a name says what it does; replaces a model, adds none) | PR #79, on PR #77 | built 12-22 with his three picks (Studio Groups folded in; ask on removing, tell on adding; Effects run across); pool `--strict`, and a 0.7 file in the 0.6.0 app, left |
+| Settings in one window: the app's, this computer's and this show's pages, what is off its default, a picture of the network, Phones join and the Wi-Fi code on sheets (his asks 2026-12-27; ROI: one place to look instead of three, and "why is nothing going out" is answered by looking; replaces the General and Advanced tabs, the Show Settings boxes and Connections' web access box, no new menu item) | `claude/project-thread-286xxp`, after PR #223 | merged 12-28 and 12-29 (PRs #223, #247); Web Pages under This Show, with a footer line the first time a show turns them on here (his ask 12-29), built 12-29. Left: one network per venue; View ▸ Tips goes; Custom… into Tabs & Features |
 
 **Waiting on the owner:**
 - **Web fixture library phase 2** (Share a definition to OFL / QLC+): the
@@ -245,7 +263,17 @@ a depth line before it is built.
     the show before load-in, and it promotes the feature; depth: Standard).
     The picture is the small half and can go first. Best after item 10, so
     what is saved is in perspective.
-12. **Throw: a light that isn't there** (owner, 2026-12-27, picked from six
+12. **Import a show from an older ETC Express/Expression or Strand desk**
+    (owner, 2026-12-27, for after the February show; ROI: a school replacing
+    an old desk keeps its patch, groups, cues and subs, on the Eos import we
+    have; depth: Standard, no new idea to learn). These desks save USITT
+    ASCII, and `EosAsciiParser` already reads the standard's own `Patch`,
+    `Group`, `Cue` and `Sub` records; no file from one of them has been
+    tried. To scope first: get a few real show files, see which of each
+    maker's extra records matter, and name the desks in **File ▸ Import**.
+    When it ships, the site's Coming from Eos page drops its untested route
+    through the Eos software ("Older ETC and Strand desks").
+13. **Throw: a light that isn't there** (owner, 2026-12-27, picked from six
     playable ideas after Catch, https://claude.ai/artifact/CNufdSCwJxFpNVNkMU7Loj;
     ROI: a spell, a thrown lantern or a shooting star from the lights a show
     has, by the plot instead of a chase timed by hand; depth: drop it on a
@@ -255,14 +283,14 @@ a depth line before it is built.
     lands. Stands on Catch (PR #226). Design:
     [THROW.md](../design/THROW.md). About one Catch. *Carried Light* and
     *Passing Light* follow it.
-13. **A follow spot that leaves a trail** (owner, 2026-12-27: "Paint that
+14. **A follow spot that leaves a trail** (owner, 2026-12-27: "Paint that
     follows followspot can be a setting on followspot"; ROI: a dancer paints
     the steps with color, from the point the follow spot already moves; depth:
     one setting beside Floor Lights). **Leaves a Trail**: Off, Fades, Stays
     (until the cue changes), in the layer's color. Catch's *A Person* with a
     long Trail already does the fading one. Takes the place of the bigger
     *Paint* (any color anywhere on the floor, solved over the rig).
-14. **Live inputs: one way in for data from other apps** (owner, 2026-12-27:
+15. **Live inputs: one way in for data from other apps** (owner, 2026-12-27:
     "we really should consider a consistent method to import data from other
     things like that .. not sure it should integrate directly"; to design
     before anything is built; ROI: a mixer, a tracker, a camera or a sensor
@@ -330,6 +358,39 @@ companion. The Rig Overview is good enough for what the app is for.
   Desk faders in Rehearsal, and Lock Out Hazards): one flame or CO₂ with the
   gas shut off and one laser in its case. The rules and what stops it are in
   [SIMPLE_DESK_FIRE.md](../design/SIMPLE_DESK_FIRE.md).
+
+- **The command line, further** (from the owner's ask of 2026-12-27, "tab
+  complete will need to be fairly intelligent and useful for cli to really
+  become awesome"; what is built is in 0.7 above). Each wants an ROI line
+  first:
+  - **See it before Enter.** The palette marked in Tab's list shown on the
+    layer as you step (Design only, like Replay), and what was there back on
+    Esc. The most useful of these; to settle first: what it does on a cue
+    that is on stage.
+  - **The rest of the word in grey** in the line itself as you type, taken
+    with **→**. Tab's list already has it one key away, so only if typing
+    without looking up proves slow.
+  - **An order that learns.** Today's comes from the show (the cue's layers,
+    recent palettes, the list's own). It could also count what is typed most
+    in this show, and offer the line typed after this one last time.
+  - **The jog wheel through the list,** SELECT to take one, for a hand
+    already on the board.
+- **Typing and the mouse: what has no typed line yet** (the pass over every
+  Show Tree menu action and page setting, 2026-12-27; the rest is built, see
+  UX-92 in 0.7 above). Each wants an ROI line first:
+  - **Worth a line later:** deleting a whole cue list or production, a
+    layer's place in its cue, muting or soloing a layer in the preview,
+    where a song starts on timecode and which of its cues move with it,
+    which universe a production's timecode comes from, saving the stage
+    targets as a blocking, *Light on the Cyc: Not Meant* on a cue.
+  - **Set up once, by eye:** Capture into Palettes, Convert to…, the calling
+    script, the Cue Sheet, a control learned from a board. The dialog shows
+    what the choice does; a line would hide it.
+  - **Tidying the Library:** pins, folders of functions, old sets.
+  - **On purpose, never typed:** GO, Back and STOP (a slip while typing must
+    not play a cue), Focus This Cue and Rehearse (they move real lights with
+    hands on), and a spotter's or a hazard's settings (read in full before
+    they are changed).
 
 - **Print labels from a phone** (owner, 2026-12-22: "could be useful down
   the line, we can consider it"). A portable P-touch CUBE Plus (PT-P710BT)
@@ -939,8 +1000,8 @@ ShowTreeView. Decided: a copied list shares the reusables its cues use (can
 change); a list's Hits are not copied with it, a production's are; list /
 production notes (not cue notes) stay with the original. Tests: showtree_test
 duplicateAndPasteListProductionReusableCue, showtreeview_test
-listsProductionsAndReusableCuesDuplicateCopyAndPaste. Leftover: the command
-line has no `copy list`.
+listsProductionsAndReusableCuesDuplicateCopyAndPaste. Typed since 2026-12-27:
+`copy list "Act 1" to "Act 2"`, `copy production "Fall" to "Spring"`.
 
 ## The tree and the rig in step (rigsync, 2026-11-04) — built, leftovers
 
@@ -1613,7 +1674,7 @@ docs/features/other-improvements.md). Open, each "decided (can change)":
 - "Any game controller" takes the first free pad by the plugin's kind or a
   profile with gamepad roles; it keeps the one it has while it stays.
 - Patching the universe by hand to a device not in its list replaces the
-  list; undo of a patch does not restore a slot.
+  list; undo of the patch puts it back (since 2026-12-29).
 - The offer names one pad at a time (the notice line holds one); a pad is
   offered once per universe while it stays.
 - Not verified on hardware yet: the Linux joystick layout for xpad and

@@ -19,7 +19,6 @@
 #include <QTreeWidgetItem>
 #include <QGuiApplication>
 #include <QApplication>
-#include <QTextStream>
 #include <QPushButton>
 #include <QFileDialog>
 #include <QTreeWidget>
@@ -34,6 +33,7 @@
 #include <QFile>
 
 #include "bulkresultdialog.h"
+#include "qlcfile.h"
 
 BulkResultDialog::BulkResultDialog(const QString &title, const QString &summary, QWidget *parent)
     : QDialog(parent)
@@ -163,13 +163,8 @@ void BulkResultDialog::saveText()
                                                       tr("Text files (*.txt)"));
     if (path.isEmpty())
         return;
-    QFile file(path);
-    if (file.open(QIODevice::WriteOnly | QIODevice::Text) == false)
-    {
+    if (QLCFile::writeWhole(path, plainText().toUtf8(), nullptr, QIODevice::Text) != QFile::NoError)
         QMessageBox::warning(this, tr("Save as Text"), tr("Could not write %1.").arg(path));
-        return;
-    }
-    QTextStream(&file) << plainText();
 }
 
 void BulkResultDialog::fitToScreen()

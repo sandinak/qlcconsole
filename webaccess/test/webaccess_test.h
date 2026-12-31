@@ -56,11 +56,22 @@ private slots:
     /* Malformed input */
     void shortCommandsDoNotCrash();
     void unknownWidgetIdsDoNotCrash();
+    /** What is no widget's number moves no widget, and a universe that is
+     *  not there resets nothing. */
+    void whatIsNotThereChangesNothing();
     void aMalformedUrlDoesNotAbort();
     /** The Pi's network page: an SSID or a password typed there is one
      *  nmcli argument, never split into several (red team, RC8 leftover). */
     void networkSettingsAreSingleArguments();
     void aHugeUploadIsRefusedEarly();
+    /** Only a show or a fixture sent in may be big, and all that is still
+     *  arriving has one limit together. */
+    void onlyAnUploadMayBeBig();
+    /** A page that never finishes asking, or never takes its answer, is hung
+     *  up on; a slow upload and an open page are not. */
+    void aPageThatStallsIsHungUpOn();
+    void aMessageTooLongClosesThePage();
+    void connectionsHaveALimit();
     void shutdownWithALiveClientIsClean();
 
     /* RC8 */
@@ -68,9 +79,17 @@ private slots:
     void withoutAuthTheNetworkCanLookButNotTouch();
     void aRebindingNameIsNotThisComputer();
     void aFormOnAnotherSiteCannotLoadAProject();
+    /** A page under a name somebody else gave this computer is another
+     *  site's, whatever its Host says; this computer's own names are not. */
+    void aConsoleIsKnownByItsOwnNames();
     void theFirstAdminComesFromThisComputer();
     void itListensWhereItIsTold();
     void systemCommandsNeedAnAdmin();
+    /** An account deleted, or given another level or password: its open
+     *  pages lose what they could do at once, and close. */
+    void aChangedAccountsPagesClose();
+    void wrongPasswordsAreCounted();
+    void passwordsAreNotLogged();
     void uploadNamesAreSanitised();
 
     /* The password file and Basic authentication, WebAccessAuth on its own
@@ -88,7 +107,7 @@ private slots:
      *  server listens follows This computer / All networks / Show network
      *  only. */
     void phonesGetUsableAddressesShowNetworkFirst();
-    /** Show Settings ▸ Crew ▸ Phones' network: saved as its subnet (not
+    /** Settings ▸ Web Pages ▸ Phones join: saved as its subnet (not
      *  the interface's name), found on whichever interface of this computer
      *  is on it, the QRs' address; not here: said, and no address; where it
      *  listens; Automatic as before. */
@@ -169,6 +188,9 @@ private slots:
     /** Two lasers, two phones, the whole list by GO: armed once, on from
      *  the setup cue through the next ones; armed late; one phone gone. */
     void twoPhonesClearTwoLasersThroughTheShow();
+    /** A page is asked for the PIN the show has now: one that got in before a
+     *  PIN was set, or with the PIN before, is asked again. */
+    void aNewPinIsAskedOfAPageThatWasIn();
     void tooManyWrongPinsLockTheGate();
     void stateReachesThePage();
     void holdAndResumeAreWebCommands();
@@ -177,6 +199,8 @@ private slots:
     void aPageNeedsAnAccountWithAccounts();
     void thePageDrivesAShowTreeCueListThroughTheOneGoPath();
     void theUploadPickersTakeOnlyFixtureFiles();
+    void thePlainAddressHasAButtonForEachPhonePage();
+    void liveIsGreenOnEveryPhonePage();
     void theKeypadPageSendsChannelsToTheDesk();
     void aSliderTopLabelIsEscapedInThePage();
 
@@ -186,6 +210,7 @@ private slots:
     void dialTurnsAddUpAndClampAtTheEnds();
     void aDialWalksTheStandbyCue();
     void aHitFiresAtTheNarrowestArmedPlace();
+    void aHitFiredFromThePageEndsWithItsPlace();
     /** The state names the hit RT fires next in the console pad's words
      *  (PadRun::hitText()), at every turn; the page's "hit" with no id
      *  takes the console pad's turn, so what both name is what fires. */
@@ -352,6 +377,24 @@ private slots:
     void theShowPinDoesNotUnlockACrewPage();
     void theCrewPinDoesNotUnlockTheRunPage();
 
+    /* The stage manager's view at /calls (docs/design/CREW_CALLS.md) */
+    void theCallsPageIsServed();
+    /** Every station's call on the next cue with who has stood by, what is
+     *  on stage and for how long, and what comes after; it follows GO, and
+     *  its own words move and answer nothing */
+    void theStageManagerSeesEveryCallAsItComesUp();
+    /** A curtain pulled by hand says Moving until its station's Done, and a
+     *  laser's spotter Not armed until they arm */
+    void theStageManagerSeesMovesAndHazards();
+    void hazardsInSubCuesReachTheirSpotters();
+    /** The calling script and every cue, once, again when they change (after
+     *  the show is left alone a moment), and not for a GO */
+    void theStageManagerGetsTheScriptAndEveryCue();
+    /** The crew PIN lets it in and nothing else does; it is then no
+     *  station's phone, and a new PIN locks it again */
+    void theStageManagersViewNeedsTheCrewPin();
+    void theStageManagersViewSaysThereIsNoCueList();
+
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();
     void theGamepadTablesAreTheConsoles();
@@ -378,6 +421,10 @@ private slots:
 
     /* Many clients: a phone per crew member (make perf, "web") */
     void fiftyClientsGetEveryChange();
+    void pagesThatNeverPauseLeaveTheConsoleAlive();
+    void whatPagesSendWhileTheConsoleIsBusyWakesItOnce();
+    void whatAPageSendsIsAnsweredInOrder();
+    void aPhoneThatTakesNothingIsLetGo();
     void cpuPerBroadcast();
 
 private:
@@ -406,6 +453,9 @@ private:
     /** Crew calls: House called on the next cue ("Secret standby"), PIN
      *  4321, the server up; returns that cue */
     quint32 crewShow();
+    /** A stage manager's view (/calls), beating, with the crew PIN given
+     *  unless @p pin is empty */
+    class QWebSocket *callsPage(QStringList *heard, const QString &pin = QStringLiteral("4321"));
     static bool heardAn(const QStringList &heard, const QString &prefix);
     QString wsRoundTrip(const QStringList &commands, const QByteArray &origin = QByteArray());
 

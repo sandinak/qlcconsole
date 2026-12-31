@@ -47,7 +47,7 @@ class QWidget;
  * whenever its own condition changes. Anything that wants to show overall
  * readiness (today: App's footer) asks for the worst currently-registered
  * entry (worst()) and renders whatever it says, generically -- it does not
- * need to know "output.dangling" or any other key exists, so a future
+ * need to know "output.offnetwork" or any other key exists, so a future
  * source needs no footer changes at all, only a setStatus()/clearStatus()
  * call of its own.
  */
@@ -57,6 +57,22 @@ class ShowStatus : public QObject
 
 public:
     enum Severity { Ok, Warning, Error };
+
+    /** Something an entry explains: the same fault seen from another side,
+     *  that goes when its cause does, so it is shown under it and never
+     *  counted as one more problem. */
+    struct Part
+    {
+        QString key;            //!< the entry it is without its cause: its fixes are that one's
+        QString title;          //!< how many, and which: "37 universes: 1 to 36 and 40"
+        QStringList items;      //!< each of them, one line
+        QVariantList itemData;  //!< as Entry::itemData
+
+        bool operator==(const Part &o) const
+        {
+            return key == o.key && title == o.title && items == o.items && itemData == o.itemData;
+        }
+    };
 
     struct Entry
     {
@@ -76,6 +92,16 @@ public:
         QStringList itemGroups; //!< optional, parallel to @a items: a heading
                                  //!< each sits under in the detail dialog
                                  //!< ("Local", "Included"); empty = none
+        QList<Part> parts;      //!< optional: what this one explains
+                                //!< (OutputCauses), each shut under its title
+                                //!< in the detail dialog
+
+        bool operator==(const Entry &o) const
+        {
+            return key == o.key && severity == o.severity && summary == o.summary && detail == o.detail
+                   && items == o.items && itemData == o.itemData && itemGroups == o.itemGroups
+                   && parts == o.parts;
+        }
     };
 
     /** Fixes a problem: runs on the items the user picked in the detail
@@ -91,10 +117,18 @@ public:
                    const QVariantList &itemData = QVariantList(),
                    const QStringList &itemGroups = QStringList());
 
+    /** The entries whose key @p owned says are the caller's are @p entries
+     *  now, no others: what one look at the whole finds, in one changed()
+     *  (a cause and what it explains are never both listed on the way).
+     *  True when anything changed. */
+    bool replace(const std::function<bool(const QString &key)> &owned, const QList<Entry> &entries);
+
     /** What the detail dialog offers for entry @p key's items: a button
      *  labelled @p label (and a double-click) that runs @p action on the
      *  selected ones. Set once by whoever can fix the problem; it outlives
-     *  the entry coming and going. */
+     *  the entry coming and going. A key with more after a ':' (one entry
+     *  for each interface that is away, "output.device:...") has the fixes
+     *  of what comes before it. */
     void setAction(const QString &key, const QString &label, const Action &action);
     /** A further fix for @p key's items, offered beside the first (a
      *  broken file: repair it, or delete it). */
@@ -133,22 +167,41 @@ public:
     /** The single worst entry currently registered. Severity is Ok and
      *  summary/detail are empty when nothing is registered. */
     Entry worst() const;
-    /** Every entry currently registered, worst-severity first. */
+    /** Every entry currently registered: the worst first, and of those the
+     *  one that explains the most (its parts) */
     QList<Entry> allEntries() const;
+
+    /** How an entry marked Not a Problem in Show Review is known
+     *  (ReadyLight sets it: ShowReview::footerAccepted()). None set: no
+     *  entry is. */
+    typedef std::function<bool(const Entry &entry)> AcceptedTest;
+    void setAcceptedTest(const AcceptedTest &test);
+    /** Everything @p entry lists was marked Not a Problem: it stays listed,
+     *  says so, and counts for nothing. */
+    bool isAccepted(const Entry &entry) const;
+    /** Whether @p entry is a reason the show is not ready: neither a note
+     *  (Ok) nor marked Not a Problem. */
+    bool counts(const Entry &entry) const { return entry.severity != Ok && !isAccepted(entry); }
+    /** The entries marked Not a Problem, by key. */
+    QStringList acceptedKeys() const;
+    /** What was marked Not a Problem changed: emits changed(). */
+    void acceptedChanged() { emit changed(); }
 
 signals:
     /** Fires whenever any entry is set or cleared with a value different
-     *  from what it already held. Connect this instead of polling to keep
+     *  from what it already held, or is marked Not a Problem or no longer. Connect this instead of polling to keep
      *  a footer/status widget in sync. */
     void changed();
 
 private:
     ShowStatus();
+    static QString actionKey(const QString &key) { return key.section(QLatin1Char(':'), 0, 0); }
 
     QMap<QString, Entry> m_entries;
     QMap<QString, QList<QPair<QString, Action> > > m_actions;
     QMap<QString, QString> m_actionLevels;
     QMap<QString, QStringList> m_anyLevel;      ///< setActionAnyLevel()
+    AcceptedTest m_accepted;
 };
 
 #endif

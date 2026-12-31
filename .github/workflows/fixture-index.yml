@@ -28,8 +28,10 @@ on:
         type: boolean
         default: true
 
+# The job that runs the two libraries' own code (npm, the export) can only
+# read; the one that publishes runs nothing of theirs.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: fixture-index
@@ -40,11 +42,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: QLC+ fixture library
         uses: actions/checkout@v4
         with:
           repository: mcallegari/qlcplus
+          persist-credentials: false
           ref: master
           path: upstream/qlcplus
           sparse-checkout: resources/fixtures
@@ -53,6 +58,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: OpenLightingProject/open-fixture-library
+          persist-credentials: false
           ref: master
           path: upstream/ofl
 
@@ -93,12 +99,30 @@ jobs:
           echo "fixtures listed: $n"
           test "$n" -ge 1500
 
+      - name: Hand it to the publishing job
+        uses: actions/upload-artifact@v4
+        with:
+          name: fixture-index
+          path: ${{ runner.temp }}/site
+          retention-days: 3
+
+  publish:
+    needs: index
+    if: >-
+      github.event_name == 'schedule'
+      || (github.event_name == 'push' && github.ref == 'refs/heads/next')
+      || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fixture-index
+          path: ${{ runner.temp }}/site
+
       - name: Publish to the fixture-library branch
         id: publish
-        if: >-
-          github.event_name == 'schedule'
-          || (github.event_name == 'push' && github.ref == 'refs/heads/next')
-          || (github.event_name == 'workflow_dispatch' && inputs.publish)
         run: |
           cd "$RUNNER_TEMP/site"
           cat > README.md <<'EOF'
@@ -120,7 +144,6 @@ jobs:
       # What the app reads, read back the way the app does (at the commit,
       # so a CDN cache can't hide a bad publish).
       - name: Check the published index
-        if: steps.publish.outcome == 'success'
         run: |
           url="https://raw.githubusercontent.com/${{ github.repository }}/${{ steps.publish.outputs.sha }}/fixture-index.json"
           for i in 1 2 3 4 5 6; do curl -fsSL "$url" -o /tmp/published.json && break; sleep 10; done

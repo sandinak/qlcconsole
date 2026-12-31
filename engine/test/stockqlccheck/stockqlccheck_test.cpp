@@ -87,6 +87,10 @@ void StockQlcCheck_Test::settingsQlcPlusDoesNotNeedAreQuiet()
 {
     QVERIFY(lossesOf("<Workspace><Engine><ShutterAutoOpen Enabled='1'/>"
                      "<MoveInBlack Auto='1' DarkGapMs='800'/></Engine></Workspace>").isEmpty());
+    // The double-GO guard every new show has; its cues sent to other gear is the Show Tree's.
+    QVERIFY(lossesOf("<Workspace><Engine><ShowControl GoGuard='1000'/></Engine></Workspace>").isEmpty());
+    QCOMPARE(lossesOf("<Workspace><Engine><ShowControl GoGuard='1000'><Out Osc='1'/></ShowControl></Engine></Workspace>"),
+             QStringList() << "the Show Tree");
 }
 
 /* A fixture group QLC+ 4 reads; its master (0.4) it skips: said, with how

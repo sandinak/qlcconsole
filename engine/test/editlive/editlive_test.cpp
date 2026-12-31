@@ -18,6 +18,7 @@
 */
 
 #include <QSignalSpy>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QtTest>
 
@@ -605,6 +606,32 @@ void EditLive_Test::designTurnsItOff()
     QVERIFY(!m_doc->controlMap()->surfacePages()->isLive());
 }
 
+/* Rehearsal and Operate are one Doc::mode(): the switch between them left
+   Edit Live and a ridden layer on over the show. */
+void EditLive_Test::goingOnToOperateFromRehearsalTurnsItOff()
+{
+    m_doc->setRehearsalMode(true);
+    go();
+    QVERIFY(m_live->setOn(true));
+    m_selection = { m_spot };
+    QVERIFY(m_apc->set(QStringLiteral("#16"), 60));
+    QVERIFY(m_apc->set(QStringLiteral("#16"), 70));
+    QVERIFY(m_live->hasTrims());
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    const quint32 pars = layerOn(m_doc->showTree()->cue(m_c1), groupTarget(m_pars))->id;
+    QVERIFY(rides->ride(pars, 64));
+    QVERIFY(rides->hasRides());
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_doc->isLocked());
+    QVERIFY(!m_live->isOn());
+    QVERIFY(!m_live->hasTrims());
+    QVERIFY(!rides->hasRides());
+    // The other way keeps it: a rehearsal goes on from the show as it stands.
+    QVERIFY(m_live->setOn(true));
+    m_doc->setRehearsalMode(true);
+    QVERIFY(m_live->isOn());
+}
+
 /*****************************************************************************
  * The review of d01a79bfb (and of 4835ca7c4 below): most fail there;
  * the guards are named in the header
@@ -733,6 +760,59 @@ void EditLive_Test::someHeadsWithOneResultAreOneException()
     std::sort(both.begin(), both.end());
     QCOMPARE(both, QList<quint32>({ m_par1, m_par2 }));
     QVERIFY(qAbs(lookValue(child, KeyColour, 0) - 128) <= 3);
+}
+
+/* 0.7 review (12-29): a level stored from the X-Touch or Edit Live was always
+   "Edit Live level", so the Library's rows read the same. Named as a value
+   picked on the cue page is (D21): its value, then its cue and layer; an
+   exception by its light, a fan by both its ends. */
+void EditLive_Test::aStoredValueIsNamedForWhatItIsAndWhere()
+{
+    ShowTreeController *st = m_doc->showTree();
+    using T = QLCPalette;
+    const QChar deg(0x00B0);
+    QCOMPARE(st->oneOffValue(T::Dimmer, { 199 }), QStringLiteral("78%"));
+    QCOMPARE(st->oneOffValue(T::Dimmer, { 77 }, 204), QStringLiteral("30% to 80%"));
+    QCOMPARE(st->oneOffValue(T::Color, { T::colorToString(Qt::red, Qt::black) }), QStringLiteral("Red-ish"));
+    QCOMPARE(st->oneOffValue(T::PanTilt, { 270, 135 }), QStringLiteral("Pan 270%1 Tilt 135%1").arg(deg));
+    QCOMPARE(st->oneOffValue(T::Zoom, { 25.5 }), QStringLiteral("Zoom 25.5%1").arg(deg));
+    QCOMPARE(st->oneOffValue(T::Beam, { 102, 0, 0 }), QStringLiteral("Focus 40%"));
+    QCOMPARE(st->oneOffValue(T::Beam, { 102, 51, 0 }), QStringLiteral("Focus 40% Frost 20%"));
+
+    auto label = [st](quint32 cueId) {
+        const ShowTree::CueList *l = st->listOfCue(cueId);
+        return st->cueLabel(*l, l->indexOf(cueId));
+    };
+    auto nameOf = [this](const ShowTree::Layer *l, const QString &key) {
+        const Look *look = l != nullptr ? l->look(key) : nullptr;
+        const QLCPalette *p = look != nullptr ? m_doc->palette(look->palettes.value(0)) : nullptr;
+        return p != nullptr ? p->name() : QString();
+    };
+    const QString dot = QStringLiteral(" \u00b7 ");
+    m_doc->setMode(Doc::Operate);
+    go();
+    QVERIFY(m_live->setOn(true));
+    // The movers' level fan moved as one.
+    m_selection = { m_spot2, m_spot3 };
+    QVERIFY(m_live->adjust(EncoderBank::IntensityBank, 0, -5, false));
+    QString why;
+    QVERIFY2(m_live->store(&why), qPrintable(why));
+    const QString movers = nameOf(layerOn(st->cue(m_c1), groupTarget(m_movers)), KeyDimmer);
+    QVERIFY2(QRegularExpression(QStringLiteral("^\\d+% to \\d+%$")).match(movers.section(dot, 0, 0)).hasMatch(),
+             qPrintable(movers));
+    QCOMPARE(movers.section(dot, 1), label(m_c1) + QStringLiteral(" Movers"));
+    // One par of cue 2's three: an exception, named by its light.
+    go();
+    m_selection = { m_par1 };
+    trimRed(0, 64);
+    QVERIFY2(m_live->store(&why), qPrintable(why));
+    const QString par = nameOf(childOf(m_c2, m_pars, m_par1), KeyColour);
+    QVERIFY2(par.section(dot, 0, 0).endsWith(QStringLiteral("-ish")), qPrintable(par));
+    QCOMPARE(par.section(dot, 1), label(m_c2) + QLatin1Char(' ') + m_doc->fixture(m_par1)->name());
+    // Still one-offs, and none of them called what it was.
+    for (const QLCPalette *p : m_doc->palettes())
+        QVERIFY2(!p->name().startsWith(QStringLiteral("Edit Live")), qPrintable(p->name()));
+    QVERIFY(st->isInlinePalette(layerOn(st->cue(m_c1), groupTarget(m_movers))->look(KeyDimmer)->palettes.first()));
 }
 
 void EditLive_Test::twoKindsOfMoverStoreEachTheirOwnAngle()

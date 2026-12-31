@@ -26,6 +26,7 @@
 #include "scene.h"
 #include "monitorproperties.h"
 #include "targetitem.h"
+#include "steadyclock.h"
 #include "itemlock.h"
 #include "stagemarklabel.h"
 #include "stagetarget.h"
@@ -908,7 +909,7 @@ void TargetItem::paintHandProp(QPainter *painter, bool selected, const QColor &c
     if (m_target->kind() == StageTarget::Kind::Candle && m_doc != nullptr)
         flame = HandProps::flameFor(CandleRemote::of(m_doc)->stateFor(m_target));
     HandProps::paint(painter, m_target->kind(), flame, m_feet, m_crown, m_pxPerMetre, col, selected,
-                     QDateTime::currentMSecsSinceEpoch());
+                     SteadyClock::ms());
     if (m_target->kind() == StageTarget::Kind::Candle)
     {
         // What was sent, not what a candle in a pocket did (the help says so).
@@ -1001,6 +1002,39 @@ void TargetItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
  *  last had and nothing says why. So name the scenes before asking, because
  *  "2 scenes use this" is the fact that decides the answer.
  */
+QString TargetItem::usersText(Doc *doc, const QList<quint32> &targets)
+{
+    // Palettes aiming there, and the scenes that use them.
+    QList<quint32> boundPalettes;
+    foreach (QLCPalette *pal, doc->palettes())
+    {
+        if (pal != NULL && targets.contains(pal->stageTargetId()))
+            boundPalettes << pal->id();
+    }
+    if (boundPalettes.isEmpty())
+        return QString();
+
+    QStringList sceneNames;
+    foreach (Function *f, doc->functions())
+    {
+        Scene *sc = qobject_cast<Scene *>(f);
+        if (sc == NULL)
+            continue;
+        foreach (quint32 pid, sc->palettes())
+        {
+            if (boundPalettes.contains(pid))
+            { sceneNames << sc->name(); break; }
+        }
+    }
+    if (sceneNames.isEmpty() == false)
+        return tr("\n\n%n scene(s) aim at it: %1.\n"
+                  "They will keep the Aim look but it will no longer "
+                  "resolve, so those fixtures hold their last position.",
+                  "", sceneNames.size()).arg(sceneNames.join(", "));
+    return tr("\n\n%n Aim palette(s) point at it and will stop "
+              "resolving.", "", boundPalettes.size());
+}
+
 void TargetItem::confirmAndDelete()
 {
     if (m_doc == NULL || m_target == NULL)
@@ -1011,45 +1045,9 @@ void TargetItem::confirmAndDelete()
         return;
 
     const quint32 tid = m_target->id();
-    const QString tname = m_target->name();
-
-    // Palettes aiming here, and the scenes that use them.
-    QList<quint32> boundPalettes;
-    foreach (QLCPalette *pal, m_doc->palettes())
-    {
-        if (pal != NULL && pal->stageTargetId() == tid)
-            boundPalettes << pal->id();
-    }
-
-    QStringList sceneNames;
-    if (boundPalettes.isEmpty() == false)
-    {
-        foreach (Function *f, m_doc->functions())
-        {
-            Scene *sc = qobject_cast<Scene *>(f);
-            if (sc == NULL)
-                continue;
-            foreach (quint32 pid, sc->palettes())
-            {
-                if (boundPalettes.contains(pid))
-                { sceneNames << sc->name(); break; }
-            }
-        }
-    }
-
-    QString question = tr("Delete target \"%1\"?").arg(tname);
-    if (sceneNames.isEmpty() == false)
-    {
-        question += tr("\n\n%n scene(s) aim at it: %1.\n"
-                       "They will keep the Aim look but it will no longer "
-                       "resolve, so those fixtures hold their last position.",
-                       "", sceneNames.size()).arg(sceneNames.join(", "));
-    }
-    else if (boundPalettes.isEmpty() == false)
-    {
-        question += tr("\n\n%n Aim palette(s) point at it and will stop "
-                       "resolving.", "", boundPalettes.size());
-    }
+    const QString question = tr("Delete target \"%1\"?").arg(m_target->name())
+                             + usersText(m_doc, { tid }) + QStringLiteral("\n\n")
+                             + tr("Undo puts it back as it was.");
 
     if (QMessageBox::question(scene() != nullptr ? scene()->views().value(0) : nullptr,
                               tr("Delete target"), question,
@@ -1064,8 +1062,15 @@ void TargetItem::confirmAndDelete()
     MonitorGraphicsView *view =
         qobject_cast<MonitorGraphicsView *>(scene() ? scene()->views().value(0) : nullptr);
     Doc *doc = m_doc;
-    props->removeStageTarget(tid);
-    doc->setModified();
-    if (view != nullptr)
-        QMetaObject::invokeMethod(view, "updateTargets", Qt::QueuedConnection);
+    auto remove = [props, tid, doc]() {
+        props->removeStageTarget(tid);
+        doc->setModified();
+    };
+    if (view == nullptr)
+    {
+        remove();
+        return;
+    }
+    view->withRigUndo(remove);
+    QMetaObject::invokeMethod(view, "updateTargets", Qt::QueuedConnection);
 }

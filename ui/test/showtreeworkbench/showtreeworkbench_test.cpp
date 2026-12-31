@@ -46,6 +46,10 @@
 #include <QDoubleSpinBox>
 #include <QShortcut>
 #include <QtTest>
+#include <QElapsedTimer>
+#include <QThread>
+#include <atomic>
+#include <thread>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -53,11 +57,14 @@
 #include "app.h"
 #include "programmingmanager.h"
 #include "programmingoutline.h"
+#include "showfeatures.h"
 #include "showtreeview.h"
 #include "treecuestack.h"
 #include "onview.h"
 #include "workbench.h"
 #include "workbenchstack.h"
+#include "layersfold.h"
+#include "shownotespane.h"
 #include "lookeditor.h"
 #undef protected
 #undef private
@@ -213,6 +220,10 @@ void ShowTreeWorkbench_Test::init()
     // The course show loads at Student; a test that fails before it can say so must
     // not leave the next one at Student too (the level is the registry on Windows).
     ShowLevel::instance()->setLevel(ShowLevel::Standard);
+    // These tests look at the Workbench's own rows, which are behind one line
+    // in the Show Tree (0.7): opened here, folded again by the tests of that.
+    QSettings().setValue("showtree/layersOpen/workbench", true);
+    QSettings().remove("showtree/layersOpen/page");
     m_doc = new Doc(this);
     m_fixtures.clear();
     for (int i = 0; i < 6; ++i)
@@ -268,7 +279,7 @@ void ShowTreeWorkbench_Test::openShowsTheCue()
     QCOMPARE(stack->kindText(), QString("Cue"));
     QCOMPARE(bench->m_title->text(), QString("2 Two"));
     QVERIFY2(bench->m_crumb->text().contains("P › L"), qPrintable(bench->m_crumb->text()));
-    QVERIFY2(bench->m_info->text().contains("1 own layer(s) · 1 carried in"), qPrintable(bench->m_info->text()));
+    QCOMPARE(bench->layersFold()->text(), QString("1 layer here, 1 tracked in ▾"));
     QVERIFY(bench->m_backBtn->isVisible());
     QCOMPARE(bench->m_backBtn->text(), QString("↩ Show Tree"));
 
@@ -625,6 +636,85 @@ void ShowTreeWorkbench_Test::layerRowsDragToReorder()
     QVERIFY(st->undo());
 }
 
+/* Onto a layer's row they merge, as in the tree (the owner, 2026-12-29); by
+   its top or bottom edge it goes above or below it. */
+void ShowTreeWorkbench_Test::aLayerRowDroppedOntoAnotherMerges()
+{
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    Target other;
+    other.fixtures << m_fixtures[4];
+    const quint32 third = st->addLayer(s.c1, other);
+    QVERIFY(st->setLayerLook(s.c1, third, st->lookForPalette(s.full)));
+    // Two sets Towers on its own: a merge in One would change it.
+    QVERIFY(st->removeLayer(s.c2, s.towersLayer2));
+    st->clearUndo();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.openInWorkbench(s.c1));
+    Workbench *bench = view.dockedWorkbench();
+    ProgrammingOutline *rows = bench->rows();
+    auto layerWith = [&](quint32 id) {
+        const QList<WorkbenchStack::Layer> all = bench->stack()->layers();
+        for (int i = 0; i < all.size(); ++i)
+            if (all.at(i).layerId == id)
+                return i;
+        return -1;
+    };
+    auto rect = [&](quint32 id) { return rows->visualItemRect(rows->layerItem(layerWith(id))); };
+    QString said;
+    connect(rows, &ProgrammingOutline::hintChanged, this, [&said](const QString &t) { said = t; });
+    auto over = [&](QMimeData *mime, const QPoint &at) {
+        QDragEnterEvent enter(dragPos(at), Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(rows->viewport(), &enter);
+        QDragMoveEvent move(dragPos(at), Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(rows->viewport(), &move);
+        return move.isAccepted();
+    };
+    auto drop = [&](QMimeData *mime, const QPoint &at) {
+        over(mime, at);
+        QDropEvent d(QPointF(at), Qt::MoveAction | Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(rows->viewport(), &d);
+    };
+    QScopedPointer<QMimeData> mime(rows->mimeData({ rows->layerItem(layerWith(third)) }));
+
+    // The middle of Towers' row: it lights up, and says so.
+    QVERIFY2(over(mime.data(), rect(s.towersLayer1).center()), qPrintable(said));
+    QVERIFY2(said.startsWith("Merge “") && said.endsWith("” into “Towers”"), qPrintable(said));
+    QCOMPARE(rows->layerMark().top(), rect(s.towersLayer1).top());
+    QCOMPARE(rows->layerMark().height(), rect(s.towersLayer1).height());
+    // Its top edge: a line above it.
+    QVERIFY(over(mime.data(), rect(s.towersLayer1).topLeft() + QPoint(60, 1)));
+    QVERIFY2(said.startsWith("Move above “Towers”"), qPrintable(said));
+    QCOMPARE(rows->layerMark().height(), 1);
+    // USTs is at another level: refused, with the reason, no mark.
+    QVERIFY(!over(mime.data(), rect(s.ustsLayer1).center()));
+    QVERIFY2(said.contains("Full") && said.contains("Half"), qPrintable(said));
+    QVERIFY(rows->layerMark().isNull());
+
+    // Its bottom edge: under Towers, above the next of the cue's own.
+    drop(mime.data(), rect(s.towersLayer1).bottomLeft() + QPoint(60, -1));
+    QCOMPARE(st->cue(s.c1)->layers.at(1).id, third);
+    QCOMPARE(st->undoSteps().count(), 1);
+    QVERIFY(st->undo());
+    QTRY_COMPARE(layerWith(third), 2);
+    QTRY_VERIFY(rows->layerItem(2) != nullptr);
+    st->clearUndo();
+
+    // Dropped on it: one layer, in Towers' place, one undo step.
+    mime.reset(rows->mimeData({ rows->layerItem(layerWith(third)) }));
+    drop(mime.data(), rect(s.towersLayer1).center());
+    QCOMPARE(st->cue(s.c1)->layers.count(), 2);
+    QCOMPARE(st->cue(s.c1)->layers.first().id, s.towersLayer1);
+    QCOMPARE(st->cue(s.c1)->layers.first().target.fixtures, other.fixtures);
+    QVERIFY(rows->layerMark().isNull());
+    QCOMPARE(st->undoSteps().count(), 1);
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(s.c1)->layers.count(), 3);
+}
+
 void ShowTreeWorkbench_Test::trackedRowsReadOnly()
 {
     const Show s = SHOW();
@@ -683,8 +773,11 @@ void ShowTreeWorkbench_Test::editorPane()
     QVERIFY(inspector != nullptr);
 
     // Nothing selected: the cue's own page (number, mode, fades...).
-    QCOMPARE(bench->lentPane(), static_cast<QWidget *>(inspector));
+    QVERIFY(bench->lentPane() != nullptr && bench->lentPane()->isAncestorOf(inspector));
     QVERIFY(bench->isAncestorOf(inspector));
+    // Its notes come along, under it.
+    QVERIFY(bench->lentPane()->isAncestorOf(view.notesPane()));
+    QVERIFY(view.notesPane()->isVisible());
     QCOMPARE(inspector->currentWidget(), view.m_cuePage);
     QVERIFY(inspector->isVisible());
 
@@ -701,7 +794,7 @@ void ShowTreeWorkbench_Test::editorPane()
     const int usts = layerNamed(stack, "USTs");
     QVERIFY(bench->selectRow(row(ProgrammingOutline::CueLayerRow, 0xFFFFFFFF, quint32(usts))));
     QCOMPARE(view.currentKind(), ShowTreeView::TrackedLayerNode);
-    QVERIFY2(view.m_layerTitle->text().contains("tracked from 1 One"), qPrintable(view.m_layerTitle->text()));
+    QVERIFY2(view.m_layerTitle->text().startsWith("Tracked from 1 One"), qPrintable(view.m_layerTitle->text()));
 
     // A value: its palette in the Look Editor at full height, on the layer.
     QVERIFY(bench->selectRow(row(ProgrammingOutline::AttributeRow, quint32(towers), 0)));
@@ -887,7 +980,7 @@ void ShowTreeWorkbench_Test::waysIn()
     QVERIFY(view.isWorkbenchDocked());
     QCOMPARE(qobject_cast<TreeCueStack *>(view.dockedWorkbench()->stack())->cueId(), s.c1);
     QVERIFY(!view.runCommand("wb 9"));
-    QVERIFY(view.commandMessage().contains("No cue 9"));
+    QVERIFY(view.commandMessage().contains("There is no cue 9"));
 
     // The tree beside it: another cue, and the Workbench follows.
     QVERIFY(view.selectNode(s.c2));
@@ -1322,7 +1415,10 @@ void ShowTreeWorkbench_Test::replayIsOnThePagesTheMenusAndTheWorkbench()
     type("0.25");
     QCOMPARE(st->cue(s.c2)->fadeIn, 250u);
     QCOMPARE(replayed.count(), 0);
-    play(m_doc, ShowTreeController::kAutoReplayMs + 150);
+    // Half a second later; more on a busy machine, whose clock runs on
+    // between two looks at the timer (GitHub's Windows, 2026-12-28).
+    for (int i = 0; i < 200 && replayed.count() == 0; ++i)
+        play(m_doc, 50);
     QCOMPARE(replayed.count(), 1);
     QCOMPARE(over(), c2All);
     QCOMPARE(replayed.count(), 1);
@@ -1809,6 +1905,27 @@ void ShowTreeWorkbench_Test::escBacksOutInTheShowTree()
     QCOMPARE(view.currentCueId(), s.c2);
 }
 
+/* Docked: a palette opened over a layer's page goes when the tree goes to
+   another cue, as the page's own does undocked. */
+void ShowTreeWorkbench_Test::aPaletteClosesOnAnotherCue()
+{
+    const Show s = SHOW();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.openInWorkbench(s.c2, s.towersLayer2));
+    Workbench *bench = view.dockedWorkbench();
+    QVERIFY(bench != nullptr);
+    view.editPalette(s.half);
+    QCOMPARE(bench->currentPaletteId(), s.half);
+    QVERIFY(view.selectNode(s.c1));
+    QVERIFY(view.isWorkbenchDocked());
+    QVERIFY(bench->currentPaletteId() != s.half);
+    QVERIFY(bench->currentPage() != Workbench::LookPage);
+    QVERIFY(view.m_lookEditor->isHidden());
+}
+
 void ShowTreeWorkbench_Test::theEditIsAllThatShowsOverARunningList()
 {
     const Show s = SHOW();
@@ -2023,6 +2140,103 @@ void ShowTreeWorkbench_Test::theCameraTagSaysWhatIsOnView()
     OnView::setBlindView(false);
     chaser->stop(FunctionParent::master());
     m_doc->setMode(Doc::Design);
+}
+
+namespace
+{
+/** A function that is slow to stop: Function::stop() has dropped its parent, not
+ *  yet marked it stopped, and holds its lock until the tag is being asked. */
+class SlowToStop final : public Function
+{
+public:
+    explicit SlowToStop(Doc *doc) : Function(doc, Function::Undefined) {}
+    Function *createCopy(Doc *, bool) override { return nullptr; }
+    std::atomic<bool> stopping{false};
+    std::atomic<bool> looking{false};
+
+protected:
+    void stopRequested() override
+    {
+        stopping = true;
+        QElapsedTimer t;
+        t.start();
+        while (!looking && t.elapsed() < 2000)
+            QThread::usleep(50);
+        QThread::msleep(5);     // the look is at this function by now
+    }
+};
+
+/** A function that ends by itself while the tag looks at it: as the tag asks
+ *  whether it is a Timeline's show (the cast asks metaObject()), after it
+ *  asked whether it was stopped. */
+class EndsAtALook final : public Function
+{
+public:
+    explicit EndsAtALook(Doc *doc) : Function(doc, Function::Undefined) {}
+    Function *createCopy(Doc *, bool) override { return nullptr; }
+    const QMetaObject *metaObject() const override
+    {
+        if (endNow)
+        {
+            endNow = false;
+            const_cast<EndsAtALook *>(this)->stop(FunctionParent(FunctionParent::Function, id()));
+        }
+        return Function::metaObject();
+    }
+    mutable bool endNow = false;
+};
+}
+
+/* A show stopping while the tag looks (train gate, 2026-12-29): the timer
+   thread stopped the show's scene between "is it stopped?" and "did a parent
+   start it?", and for one look the scene read as playing by itself. */
+void ShowTreeWorkbench_Test::theCameraTagNeverNamesAStoppingShowsChild()
+{
+    SlowToStop *wash = new SlowToStop(m_doc);
+    wash->setName("Wash");
+    QVERIFY(m_doc->addFunction(wash));
+    const FunctionParent parent(FunctionParent::Function, wash->id() + 1000);
+
+    for (int i = 0; i < 10; ++i)
+    {
+        wash->stopping = false;
+        wash->looking = false;
+        wash->start(m_doc->masterTimer(), parent);
+        settle(m_doc, 2);
+        QVERIFY(wash->isRunning());
+        QCOMPARE(OnView::now(m_doc).text(), QString("Nothing playing"));    // its parent's to name
+
+        std::thread timer([wash, parent]() { wash->stop(parent); });
+        while (!wash->stopping)
+            QThread::usleep(50);
+        wash->looking = true;
+        const QString seen = OnView::now(m_doc).text();
+        timer.join();
+        QCOMPARE(seen, QString("Nothing playing"));
+        settle(m_doc, 2);
+        QVERIFY(!wash->isRunning());
+    }
+}
+
+/* The same for a preview: one that ends by itself (a song, a Once effect)
+   let go of its preview while the tag looked, and read as LIVE. */
+void ShowTreeWorkbench_Test::theCameraTagNeverCallsAnEndingPreviewLive()
+{
+    EndsAtALook *strobe = new EndsAtALook(m_doc);
+    strobe->setName("Strobe");
+    QVERIFY(m_doc->addFunction(strobe));
+    strobe->start(m_doc->masterTimer(), FunctionParent::preview(1));
+    settle(m_doc, 2);
+    QVERIFY(strobe->isRunning());
+    QCOMPARE(OnView::now(m_doc).text(), QString("PREVIEW \u00b7 Strobe"));
+
+    strobe->endNow = true;
+    QCOMPARE(OnView::now(m_doc).text(), QString("PREVIEW \u00b7 Strobe"));
+    QVERIFY(!strobe->endNow);
+    QVERIFY(strobe->stopped());
+    QCOMPARE(OnView::now(m_doc).text(), QString("Nothing playing"));
+    settle(m_doc, 2);
+    QVERIFY(!strobe->isRunning());
 }
 
 /* STOP ALL in Design with a cue open in the Workbench (thread 2026-12-23):
@@ -2269,6 +2483,183 @@ void ShowTreeWorkbench_Test::stopAllStaysStoppedInSolo()
     QCOMPARE(bench->m_playBtn->text(), QString("Play"));
     bench->m_playBtn->click();
     QCOMPARE(settle(m_doc, 4).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
+    view.hide();
+}
+
+namespace
+{
+/* Ticks and the event loop, as the stops land; then what the rig gets. */
+QList<int> rig(Doc *doc)
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        settle(doc, 2);
+        QCoreApplication::processEvents();
+    }
+    return settle(doc, 2).mid(0, 4);
+}
+
+void clickRow(ShowTreeView &view, quint32 id, quint32 cueId = 0xFFFFFFFF)
+{
+    QTreeWidgetItem *item = view.findItem(id, cueId);
+    QVERIFY(item != nullptr);
+    for (QTreeWidgetItem *up = item->parent(); up != nullptr; up = up->parent())
+        up->setExpanded(true);
+    view.m_tree->scrollToItem(item);
+    const QRect r = view.m_tree->visualItemRect(item);
+    QVERIFY(r.isValid());
+    QTest::mouseClick(view.m_tree->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(r.left() + 20, r.center().y()));
+}
+}
+
+void ShowTreeWorkbench_Test::screensOnlyHoldsWithTheWorkbenchOpen()
+{
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    const QList<int> dark({ 0, 0, 0, 0 }), one({ 255, 255, 128, 128 }), two({ 51, 51, 128, 128 });
+    ShowTreeView view(nullptr, m_doc);
+    auto back = qScopeGuard([&view]() { view.setPreviewScreensOnly(false); });
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setPreviewScreensOnly(true);
+    clickRow(view, s.c1);
+    QCOMPARE(rig(m_doc), dark);
+
+    // Opened in the Workbench, and the next cue clicked: the rig views go
+    // with it, no light does.
+    QVERIFY(view.openInWorkbench(s.c1));
+    Workbench *bench = view.dockedWorkbench();
+    QCOMPARE(rig(m_doc), dark);
+    clickRow(view, s.c2);
+    QVERIFY(view.isWorkbenchDocked());
+    QCOMPARE(rig(m_doc), dark);
+    QCOMPARE(st->editedCue(), s.c2);
+    clickRow(view, s.towersLayer2, s.c2);
+    QCOMPARE(rig(m_doc), dark);
+    clickRow(view, s.c1);
+    QCOMPARE(rig(m_doc), dark);
+    QCOMPARE(st->editedCue(), s.c1);
+
+    // It says so, with the page's own pair (that one is hidden).
+    QToolButton *stage = bench->findChild<QToolButton *>("workbenchOnStage");
+    QToolButton *screens = bench->findChild<QToolButton *>("workbenchScreensOnly");
+    QVERIFY(stage != nullptr && screens != nullptr);
+    QVERIFY(stage->isVisible() && screens->isVisible() && screens->isEnabled());
+    QVERIFY(screens->isChecked() && !stage->isChecked());
+    QCOMPARE(bench->m_onRig->text(), QString("Not on stage"));
+    QCOMPARE(bench->m_playBtn->text(), QString("Play"));
+    if (qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+        view.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + "/screens-only-docked.png");
+
+    // An edit shows in the rig views, not on the rig.
+    st->setLayerLook(s.c1, s.ustsLayer1, st->lookForPalette(s.low));
+    QCOMPARE(rig(m_doc), dark);
+    QVERIFY(st->undo());
+
+    // On stage: the cue in the Workbench plays, and the next one clicked.
+    stage->click();
+    QVERIFY(!view.previewScreensOnly());
+    QCOMPARE(rig(m_doc), one);
+    clickRow(view, s.c2);
+    QCOMPARE(rig(m_doc), two);
+    screens->click();
+    QVERIFY(view.previewScreensOnly());
+    QCOMPARE(rig(m_doc), dark);
+
+    // Play asks for the stage, as on a cue's page: the preview is On stage.
+    bench->m_playBtn->click();
+    QCOMPARE(rig(m_doc), two);
+    QVERIFY(!view.previewScreensOnly());
+    QVERIFY(stage->isChecked());
+
+    // Closed again: the page's pair has it as it was left.
+    screens->click();
+    QCOMPARE(rig(m_doc), dark);
+    QVERIFY(view.closeWorkbench());
+    QCOMPARE(rig(m_doc), dark);
+    QVERIFY(view.previewScreensOnly());
+    clickRow(view, s.c1);
+    QCOMPARE(rig(m_doc), dark);
+
+    // Build's own Workbench has no such pair.
+    Workbench alone(m_doc);
+    alone.show();
+    QVERIFY(!alone.findChild<QToolButton *>("workbenchScreensOnly")->isVisible());
+    view.hide();
+}
+
+void ShowTreeWorkbench_Test::screensOnlyHoldsAfterARunAndAStopAll()
+{
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    const QList<int> dark({ 0, 0, 0, 0 }), one({ 255, 255, 128, 128 }), two({ 51, 51, 128, 128 });
+    ShowTreeView view(nullptr, m_doc);
+    auto back = qScopeGuard([&view]() { view.setPreviewScreensOnly(false); });
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setPreviewScreensOnly(true);
+    QVERIFY(view.openInWorkbench(s.c2));
+    Workbench *bench = view.dockedWorkbench();
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
+
+    // The list runs: its look stays, whatever is clicked.
+    m_doc->showControl()->go(chaser, 0);
+    QCOMPARE(rig(m_doc), one);
+    clickRow(view, s.c1);
+    clickRow(view, s.c2);
+    QCOMPARE(rig(m_doc), one);
+    QVERIFY(chaser->isRunning());
+
+    // STOP ALL, then a click: dark, and On stage is still not GO.
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    QCOMPARE(rig(m_doc), dark);
+    clickRow(view, s.c1);
+    QCOMPARE(rig(m_doc), dark);
+    clickRow(view, s.c2);
+    QCOMPARE(rig(m_doc), dark);
+
+    // Replay asks for the stage, as Play does.
+    bench->replayPicked();
+    QVERIFY(!view.previewScreensOnly());
+    for (int i = 0; i < 100 && st->isReplaying(); ++i)
+        play(m_doc, 50);
+    QCOMPARE(play(m_doc, 200), two);
+
+    // Operate never previews, whichever is on.
+    m_doc->setMode(Doc::Operate);
+    rig(m_doc);
+    clickRow(view, s.c1);
+    QCOMPARE(rig(m_doc), dark);
+    QVERIFY(!bench->findChild<QToolButton *>("workbenchScreensOnly")->isEnabled());
+    m_doc->setMode(Doc::Design);
+    view.hide();
+}
+
+void ShowTreeWorkbench_Test::screensOnlyHoldsForAnEffectAndSolo()
+{
+    const Show s = SHOW();
+    const QList<int> dark({ 0, 0, 0, 0 });
+    ShowTreeView view(nullptr, m_doc);
+    auto back = qScopeGuard([&view]() { view.setPreviewScreensOnly(false); });
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setPreviewScreensOnly(true);
+    QVERIFY(view.openInWorkbench(s.c2, s.towersLayer2));
+    Workbench *bench = view.dockedWorkbench();
+    bench->m_soloBtn->click();
+    QVERIFY(bench->isSolo());
+    QCOMPARE(rig(m_doc), dark);
+    // Play: the layer soloed, alone.
+    bench->m_playBtn->click();
+    QCOMPARE(rig(m_doc), QList<int>({ 51, 51, 0, 0 }));
+    bench->findChild<QToolButton *>("workbenchScreensOnly")->click();
+    QCOMPARE(rig(m_doc), dark);
+    bench->m_soloBtn->click();
+    QVERIFY(!bench->isSolo());
+    QCOMPARE(rig(m_doc), dark);
     view.hide();
 }
 
@@ -2766,7 +3157,10 @@ void ShowTreeWorkbench_Test::recordAsACueUndone()
     QVERIFY(rig.view->selectNode(s.c1));
     settle(m_doc);
     if (!onStage)
+    {
         m_doc->setMode(Doc::Operate);
+        m_doc->showTree()->allowOperateEdits();     // asked once, answered
+    }
     settle(m_doc);
     const QByteArray before = docXml(m_doc);
 
@@ -2876,6 +3270,7 @@ void ShowTreeWorkbench_Test::recordAsACueLeavesTheStage()
 
     rig.tabs.setCurrentWidget(rig.pm);
     m_doc->setMode(Doc::Operate);
+    m_doc->showTree()->allowOperateEdits();
     rig.pm->showFunction(other->id());
     rig.pm->workbench()->setPlayLive(true);
     const QList<int> live = settle(m_doc).mid(0, 2);
@@ -2929,6 +3324,7 @@ void ShowTreeWorkbench_Test::recordAsACueInARunningShow()
     QVERIFY(rig.view->selectNode(s.c1));
 
     m_doc->setMode(Doc::Operate);
+    m_doc->showTree()->allowOperateEdits();
     ShowControl *sc = m_doc->showControl();
     sc->setGoGuardMs(0);
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
@@ -3008,6 +3404,7 @@ void ShowTreeWorkbench_Test::recordAsACueWhileDockedLive()
     QVERIFY(rig.view->selectNode(QList<quint32>({ s.c1, s.c2, c3 }).at(selected)));
 
     m_doc->setMode(Doc::Operate);
+    m_doc->showTree()->allowOperateEdits();
     ShowControl *sc = m_doc->showControl();
     sc->setGoGuardMs(0);
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
@@ -3105,7 +3502,10 @@ void ShowTreeWorkbench_Test::recordAsACueAfterADockedCue()
     settle(m_doc);
 
     if (operate)
+    {
         m_doc->setMode(Doc::Operate);
+        m_doc->showTree()->allowOperateEdits();     // asked once, answered
+    }
     ShowControl *sc = m_doc->showControl();
     sc->setGoGuardMs(0);
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
@@ -3172,7 +3572,10 @@ void ShowTreeWorkbench_Test::recordAsACueBesideADockedCue()
     QVERIFY(rig.view->openInWorkbench(s.c2));
     settle(m_doc);
     if (operate)
+    {
         m_doc->setMode(Doc::Operate);
+        m_doc->showTree()->allowOperateEdits();     // asked once, answered
+    }
     ShowControl *sc = m_doc->showControl();
     sc->setGoGuardMs(0);
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
@@ -3336,6 +3739,7 @@ void ShowTreeWorkbench_Test::recordAsACueThenCarryOn()
     rig.tabs.setCurrentWidget(rig.view);
     QVERIFY(rig.view->selectNode(s.c1));
     m_doc->setMode(Doc::Operate);
+    m_doc->showTree()->allowOperateEdits();
     ShowControl *sc = m_doc->showControl();
     sc->setGoGuardMs(0);
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
@@ -3458,9 +3862,9 @@ void ShowTreeWorkbench_Test::recordAsACueGoesInTheSelectedList()
     const quint32 songs = st->addProduction("Dance");
     const quint32 set = st->addCueList(songs, "Set", ListMode::Tracking);
     QVERIFY(st->setNumbering(songs, ShowTree::Numbering::ShowPartIteration));
-    st->addSection(set, "Entrance");
+    st->renameNode(st->addSection(set, "Entrance"), "In");
     st->addCue(set, 1, "A");
-    st->addSection(set, "Finale");
+    st->renameNode(st->addSection(set, "Finale"), "Out");
     st->addCue(set, 3, "B");
     Scene *take = liveScene(m_doc, m_fixtures[4], "Take", 77);
     RecordRig rig(m_doc);
@@ -3695,6 +4099,21 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
         QTest::qWait(300);
         Workbench *bench = view->dockedWorkbench();
         QVERIFY(bench != nullptr);
+        // Beside the tree the layers are one line: the page has the width.
+        bench->layersFold()->setOpen(false);
+        QTest::qWait(150);
+        QVERIFY(bench->layersFold()->isVisible());
+        QVERIFY(!bench->rows()->isVisible());
+        QWidget *cuePage = view->findChild<QWidget *>("stInspector");
+        QVERIFY(cuePage != nullptr && cuePage->isVisible());
+        QVERIFY2(cuePage->width() > bench->width() * 9 / 10,
+                 qPrintable(QStringLiteral("the page has %1 of %2").arg(cuePage->width()).arg(bench->width())));
+        if (!shots.isEmpty())
+            QVERIFY(app->grab().save(QDir(shots).filePath(
+                QStringLiteral("cue-workbench-folded-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+        // Opened, as a click on it does.
+        bench->layersFold()->setOpen(true);
+        QTest::qWait(150);
         bench->rows()->expandAll();
         QStringList seen;
         for (QWidget *c : bench->findChildren<QWidget *>())
@@ -3733,6 +4152,19 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
         view->showCueTab(ShowTreeView::CueEditTab);
         QVERIFY(view->closeWorkbench());
         qInfo().noquote() << "[WBPANE]" << tag << "closed";
+        if (!shots.isEmpty())
+        {
+            // The Library beside the tree, open and folded away.
+            for (bool folded : { false, true })
+            {
+                view->setLibraryFolded(folded);
+                QTest::qWait(150);
+                QVERIFY(app->grab().save(QDir(shots).filePath(QStringLiteral("library-%1-%2.png")
+                    .arg(folded ? QStringLiteral("folded") : QStringLiteral("open"), tag))));
+            }
+            view->setLibraryFolded(false);
+            QTest::qWait(100);
+        }
     }
     app->doc()->resetModified();
     qInfo().noquote() << "[WBPANE] deleting the app";
@@ -3740,11 +4172,13 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
     qInfo().noquote() << "[WBPANE] app deleted";
 }
 
-/* Tab the cue page in the docked Workbench (Edit | Tracking | Timing | Notes):
+/* Tab the cue page in the docked Workbench (Edit | Tracking | Timing):
    header and layer rows stay put, every control the page had is one tab click
    away -- found by its objectName -- and the tree's own page shows them all. */
 void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
 {
+    // An App made by a test before this one started a show without Blocking.
+    ShowFeatures::instance()->setOn(ShowFeatures::Blocking, true);
     const Show s = SHOW();
     ShowTreeView view(nullptr, m_doc);
     view.resize(1024, 640);
@@ -3800,14 +4234,16 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
     QVERIFY(!tabs->isAncestorOf(bench->rows()) && !bench->rows()->isAncestorOf(tabs));
 
     const QMap<ShowTreeView::CueTab, QStringList> byTab = {
-        { ShowTreeView::CueEditTab, { "stCueNumber", "stCueName", "stCueColour", "stCueLayers", "stCueFadeIn", "stCueFadeOut",
-                                      "stCueCurve", "stCueFollowRow", "stCueBlocking" } },
+        { ShowTreeView::CueEditTab, { "stCueNumber", "stCueName", "stCueColour", "stCueFadeIn", "stCueFadeOut",
+                                      "stCueCurve", "stCueFollowRow", "stCueCallsEdit", "stCueBlocking" } },
         { ShowTreeView::CueTrackingTab, { "stCueMode", "stCueBase", "stCueMix", "stCueIncludes",
                                           "stIncludeAdd", "stCueTracked" } },
         { ShowTreeView::CueTimingTab, { "stCueTimecode", "stCueSkip",
                                         "stCueFast", "stCueNoMib" } },
-        { ShowTreeView::CueNotesTab, { "stCueNote", "stCueNeedsWork", "stCueFocusCall", "stCueRefine" } },
     };
+    // Along the bottom of every tab (0.7, the owner: "we can keep notes in the
+    // bottom across all tabs").
+    const QStringList always = { "stCueNote", "stCueNeedsWork", "stNoteInput", "stNoteAdd" };
     // Edit's Tune it rows (text colour, blocking) are behind More Cue
     // Settings at Standard (the depth plan, D1): opened, as a person would.
     view.setCueMoreOpen(true);
@@ -3824,6 +4260,13 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
             QVERIFY2(w != nullptr, qPrintable(name));
             QVERIFY2(w->isVisibleTo(&view), qPrintable(name + " not shown on its tab"));
         }
+        for (const QString &name : always)
+        {
+            QWidget *w = view.findChild<QWidget *>(name);
+            QVERIFY2(w != nullptr, qPrintable(name));
+            QVERIFY2(w->isVisibleTo(&view), qPrintable(name + " is not under this tab"));
+            QVERIFY2(w->mapTo(&view, QPoint()).y() > tabs->mapTo(&view, QPoint(0, tabs->height())).y(), qPrintable(name));
+        }
         // ...and what the other tabs hold is not.
         for (auto other = byTab.cbegin(); other != byTab.cend(); ++other)
             if (other.key() != it.key())
@@ -3836,13 +4279,12 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
     // What needs a look says so in its tab: the carried-in layers count.
     QVERIFY2(tabs->tabText(int(ShowTreeView::CueTrackingTab)).contains(QStringLiteral("Tracking · ")),
              qPrintable(tabs->tabText(int(ShowTreeView::CueTrackingTab))));
-    // Needs work puts a mark on Notes.
-    view.showCueTab(ShowTreeView::CueNotesTab);
-    QCOMPARE(tabs->tabText(int(ShowTreeView::CueNotesTab)), QStringLiteral("Notes"));
+    // No tab for the notes: they are under all three, Needs work with them.
+    QCOMPARE(tabs->count(), int(ShowTreeView::CueTabCount));
+    QCheckBox *needsWork = view.findChild<QCheckBox *>("stCueNeedsWork");
+    QVERIFY(needsWork != nullptr && !needsWork->isChecked());
     QVERIFY(m_doc->showTree()->setCuesNeedsWork({ s.c2 }, true));
-    QTest::qWait(50);
-    QVERIFY2(tabs->tabText(int(ShowTreeView::CueNotesTab)).contains(QStringLiteral("●")),
-             qPrintable(tabs->tabText(int(ShowTreeView::CueNotesTab))));
+    QTRY_VERIFY(needsWork->isChecked());
 
     // The last tab is remembered, for the session: close, open again.
     view.showCueTab(ShowTreeView::CueTimingTab);
@@ -3858,6 +4300,116 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
     QVERIFY(view.selectNode(s.c1));
     QVERIFY(view.findChild<QWidget *>("stCueSkip")->isVisibleTo(&view));
     view.showCueTab(ShowTreeView::CueEditTab);     // leave the next test its default
+}
+
+/* Beside the Show Tree a Workbench on a cue does not list its layers again
+   (0.7, the owner, 2026-12-28: "why do we list layers .. it's literally in the
+   show tree next to it?"): one line says how many and where from, the bench
+   takes the page's place and width, and a click on the line has the rows as
+   before, remembered. */
+void ShowTreeWorkbench_Test::theLayersAreOneLineBesideTheTree()
+{
+    QSettings().remove("showtree/layersOpen/workbench");      // a computer that never opened it
+    const Show s = SHOW();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1440, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(s.c2));
+    QCoreApplication::processEvents();
+    QStackedWidget *pages = view.findChild<QStackedWidget *>("stInspector");
+    QVERIFY(pages != nullptr);
+    const int pageLeft = pages->mapTo(&view, QPoint()).x();
+    const int treeWidth = view.m_tree->width();
+
+    QVERIFY(view.openInWorkbench(s.c2));
+    Workbench *bench = view.dockedWorkbench();
+    QVERIFY(bench != nullptr);
+    LayersFold *line = bench->layersFold();
+    QTRY_VERIFY(line->isVisible());
+    QVERIFY(!line->isOpen());
+    QCOMPARE(line->text(), QString("1 layer here, 1 tracked in ▸"));
+    QCOMPARE(line->accessibleName(), QString("Layers, folded: 1 layer here, 1 tracked in"));
+    QVERIFY(bench->rowsFolded());
+    QVERIFY(!bench->rows()->isVisible());
+    // Where the page stood, as wide, and the tree keeps its width.
+    QCoreApplication::processEvents();
+    QCOMPARE(view.m_tree->width(), treeWidth);
+    QVERIFY2(qAbs(pages->mapTo(&view, QPoint()).x() - pageLeft) <= 8,
+             qPrintable(QString("the page went from %1 to %2").arg(pageLeft).arg(pages->mapTo(&view, QPoint()).x())));
+    // ↩ Show Tree and what it is open on are still said.
+    QVERIFY(bench->m_backBtn->isVisible());
+    QVERIFY2(bench->m_dockBand->text().contains("2 Two"), qPrintable(bench->m_dockBand->text()));
+    // Adding is not listing: + Scene and + Effect are on the line meanwhile.
+    QToolButton *addEffect = bench->findChild<QToolButton *>("workbenchAddEffect");
+    QToolButton *addScene = bench->findChild<QToolButton *>("workbenchAddScene");
+    QVERIFY(addEffect->isVisible() && addScene->isVisible());
+    QVERIFY(addEffect->isEnabled());
+    QCOMPARE(addEffect->mapTo(bench, QPoint()).y(), line->mapTo(bench, QPoint()).y());
+    QVERIFY(addScene->mapTo(bench, QPoint()).x() > line->mapTo(bench, QPoint(line->width() - 1, 0)).x());
+    // The page's own list is not a second place for them.
+    QVERIFY(!view.cueLayerList()->isVisibleTo(&view));
+    QVERIFY(!view.findChild<QWidget *>("stCueLayersFold")->isVisibleTo(&view));
+
+    // Hidden, the rows still follow the cue: a layer more, counted.
+    Target floor;
+    floor.fixtures << m_fixtures[4];
+    QVERIFY(m_doc->showTree()->addLayer(s.c2, floor) != invalidId());
+    QTRY_COMPARE(line->text(), QString("2 layers here, 1 tracked in ▸"));
+    QTRY_COMPARE(bench->rows()->topLevelItemCount(), 3);
+
+    // One click has the rows, as before; the next cue and the next Workbench
+    // open the same way.
+    QTest::mouseClick(line, Qt::LeftButton);
+    QTRY_VERIFY(bench->rows()->isVisible());
+    QVERIFY(!bench->rowsFolded());
+    QCOMPARE(line->text(), QString("2 layers here, 1 tracked in ▾"));
+    QVERIFY(QSettings().value("showtree/layersOpen/workbench").toBool());
+    QVERIFY(bench->rows()->layerItem(layerNamed(bench->stack(), "USTs")) != nullptr);
+    // ...and back under the rows, first on their bar, in the same order.
+    QWidget *bar = bench->findChild<QWidget *>("workbenchAddBar");
+    QVERIFY(bar->isAncestorOf(addScene) && bar->isAncestorOf(addEffect));
+    QCoreApplication::processEvents();
+    QVERIFY(addScene->x() < addEffect->x());
+    QVERIFY(addEffect->x() < bench->findChild<QToolButton *>("workbenchUp")->x());
+    QTest::mouseClick(line, Qt::LeftButton);
+    QTRY_VERIFY(!bench->rows()->isVisible());
+    QVERIFY(view.openInWorkbench(s.c1));
+    QTRY_COMPARE(line->text(), QString("2 layers here ▸"));
+    QVERIFY(!bench->rows()->isVisible());
+
+    // Closed, everything is back where it was.
+    QVERIFY(view.closeWorkbench());
+    QCoreApplication::processEvents();
+    QCOMPARE(view.m_tree->width(), treeWidth);
+    QVERIFY(view.findChild<QWidget *>("stCueLayersFold")->isVisibleTo(&view));
+}
+
+/* With the rows folded the tree is where a layer is picked: Solo and the pane
+   follow the tree, and picking the cue lets the layer go again (else Solo
+   plays a layer nobody sees selected). */
+void ShowTreeWorkbench_Test::theFoldedWorkbenchFollowsTheTreesPick()
+{
+    QSettings().remove("showtree/layersOpen/workbench");
+    const Show s = SHOW();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1440, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.openInWorkbench(s.c1));
+    Workbench *bench = view.dockedWorkbench();
+    QVERIFY(bench != nullptr && bench->rowsFolded());
+
+    QVERIFY(view.selectNode(s.towersLayer1, s.c1));
+    QTRY_COMPARE(bench->selectedLayer(), layerNamed(bench->stack(), "Towers"));
+    QStackedWidget *pages = view.findChild<QStackedWidget *>("stInspector");
+    QCOMPARE(pages->currentWidget(), view.m_layerPage);
+    QVERIFY(pages->isVisible());
+
+    QVERIFY(view.selectNode(s.c1));
+    QTRY_COMPARE(bench->selectedLayer(), -1);
+    QVERIFY(pages->isVisible());
+    QVERIFY(view.findChild<QWidget *>("stCueNumber")->isVisibleTo(&view));
 }
 
 /* The Tracking tab's count changes while the tabs are off screen (the list's

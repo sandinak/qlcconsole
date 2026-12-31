@@ -22,6 +22,8 @@
 
 #include <QPointer>
 
+#include "layersfold.h"
+#include "showtreecontroller.h"
 #include "workbenchstack.h"
 #include "showtreemodel.h"
 
@@ -74,6 +76,11 @@ public:
     QString kindText() const override;
     QString where() const override;
     QStringList infoLines() const override;
+    /** Those of infoLines() that say an edit here does more than it seems,
+     *  or that the cue never plays: they stay when the rest is folded. */
+    QStringList flagLines() const;
+    /** Its layers, by where they come from. */
+    LayersFold::Counts layerCounts() const;
     quint32 previewFunction() const override;
     QList<Layer> layers() const override;
 
@@ -110,6 +117,8 @@ public:
      *  move above it (reorder), "!why" when they can't. */
     QString layerDropPlan(int layer, const QMimeData *mime) const;
     bool dropLayerRows(int layer, const QMimeData *mime);
+    QString mergePlanOn(int layer, const QMimeData *mime, bool copy) const override;
+    bool mergeOn(int layer, const QMimeData *mime) override;
     bool showMenu(int layer, int attribute, const QPoint &globalPos) override;
     /** Layer @p layer's menu into @p menu (showMenu's, before it shows) */
     void fillLayerMenu(QMenu *menu, int layer);
@@ -124,6 +133,7 @@ public:
     bool playsItself() const override { return true; }
     void startOwnPreview() override;
     void stopOwnPreview() override;
+    void showOnScreens() override;
     bool replayOwnPreview(bool layerOnly, QString *why) override;
     QString ownPreviewText() const override;
     bool ownPreviewHeld() const override;
@@ -147,7 +157,7 @@ private:
     QList<Row> rows(ShowTree::ResolvedCue *resolved = nullptr) const;
     const ShowTree::CueList *list() const;
     const ShowTree::Cue *cue() const;
-    ShowTreeController *st() const;
+    ShowTreeByHand st() const;
     /** Play the Solo layer's scene (and only it), or stop it. */
     void playSolo();
     void stopSolo();

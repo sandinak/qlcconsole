@@ -26,6 +26,7 @@
 #include <QVBoxLayout>
 #include <QDateTime>
 #include <QResizeEvent>
+#include <QStyle>
 #include <QKeyEvent>
 #include <QCheckBox>
 #include <QPixmap>
@@ -76,7 +77,10 @@ ShowNotesPane::ShowNotesPane(Doc *doc, QWidget *parent)
 {
     setObjectName(QStringLiteral("stNotesPane"));
     QVBoxLayout *v = new QVBoxLayout(this);
-    v->setContentsMargins(4, 4, 4, 4);
+    m_layout = v;
+    // Its edges are the page's, above it.
+    v->setContentsMargins(style()->pixelMetric(QStyle::PM_LayoutLeftMargin), 4,
+                          style()->pixelMetric(QStyle::PM_LayoutRightMargin), 4);
     v->setSpacing(4);
 
     QHBoxLayout *head = new QHBoxLayout();
@@ -127,15 +131,17 @@ ShowNotesPane::ShowNotesPane(Doc *doc, QWidget *parent)
 
     m_input = new QPlainTextEdit(this);
     m_input->setObjectName(QStringLiteral("stNoteInput"));
-    m_input->setPlaceholderText(tr("Add a note — Return adds, Shift+Return for a new line"));
+    m_input->setPlaceholderText(tr("Add a note (Return adds it)"));
+    m_input->setToolTip(tr("What you were thinking, what to fix: it is kept with what is selected, dated and "
+                           "open until ticked done. Return adds it, Shift+Return starts a new line."));
     m_input->setTabChangesFocus(true);
     {
         const int line = m_input->fontMetrics().lineSpacing();
         m_input->setFixedHeight(line * 2 + 12);
     }
     m_input->installEventFilter(this);
-    v->addWidget(m_input);
 
+    // The box and its buttons on one line: the page above has the rest.
     QHBoxLayout *buttons = new QHBoxLayout();
     buttons->setContentsMargins(0, 0, 0, 0);
     m_snapshot = new QPushButton(tr("Snapshot the View"), this);
@@ -147,9 +153,9 @@ ShowNotesPane::ShowNotesPane(Doc *doc, QWidget *parent)
     m_add->setObjectName(QStringLiteral("stNoteAdd"));
     m_add->setToolTip(tr("Adds the note, dated and signed with Your name (Show Review), open until ticked done"));
     connect(m_add, &QPushButton::clicked, this, [this]() { submit(false); });
-    buttons->addStretch(1);
-    buttons->addWidget(m_snapshot);
-    buttons->addWidget(m_add);
+    buttons->addWidget(m_input, 1);
+    buttons->addWidget(m_add, 0, Qt::AlignTop);
+    buttons->addWidget(m_snapshot, 0, Qt::AlignTop);
     v->addLayout(buttons);
 
     if (ShowTreeController *st = controller())
@@ -177,6 +183,31 @@ void ShowNotesPane::resizeEvent(QResizeEvent *event)
         fitToNotes();
 }
 
+void ShowNotesPane::setCueRow(QWidget *row)
+{
+    m_cueRow = row;
+    row->setParent(this);
+    row->setVisible(m_cueRowShown);
+    m_layout->insertWidget(1, row);
+    // Its field opens up while it is typed in.
+    for (QWidget *w : row->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        w->installEventFilter(this);
+}
+
+void ShowNotesPane::showCueRow(bool shown)
+{
+    if (m_cueRow == nullptr || m_cueRowShown == shown)
+        return;
+    m_cueRowShown = shown;
+    m_cueRow->setVisible(shown);
+    refresh();
+}
+
+bool ShowNotesPane::cueRowShown() const
+{
+    return m_cueRowShown;
+}
+
 void ShowNotesPane::fitToNotes()
 {
     /* A fixed share of the column held ~120 px of nothing under "No notes
@@ -195,6 +226,8 @@ void ShowNotesPane::fitToNotes()
             cap = qMax(cap, qMin(fh, line * 18));
         }
     const int h = qMax(line, qMin(content, cap));
+    // Nothing in it: no room for it.
+    m_scroll->setVisible(!m_shown.isEmpty() || !m_empty->isHidden());
     if (m_scroll->minimumHeight() != h || m_scroll->maximumHeight() != h)
         m_scroll->setFixedHeight(h);
     QLayout *l = layout();
@@ -259,18 +292,21 @@ void ShowNotesPane::refresh()
     if (!have)
     {
         m_title->setText(tr("Notes"));
-        m_empty->setText(tr("Select a cue, a layer, a list, a section, or a palette, reusable or group set in the Library, to see its notes and add one."));
+        m_empty->setText(tr("Pick a cue, a layer or a list to see its notes."));
+        m_empty->setToolTip(tr("A section has notes too, and so do a palette, a reusable and a group set in the "
+                               "Library."));
         m_empty->show();
     }
     else
     {
         m_title->setText(tr("Notes — %1").arg(st->noteTargetLabel(probe)));
-        const QList<Note> list = st->notes(m_kind, m_target);
-        m_empty->setText(tr("No notes yet. Type one below: what you were thinking, what to fix."));
-        m_empty->setVisible(list.isEmpty());
+        // None: the box below says what one is for, and nothing is drawn here.
+        m_empty->hide();
         int at = 1;
-        for (const Note &n : list)
+        for (const Note &n : st->notes(m_kind, m_target))
         {
+            if (n.cueNote && m_cueRowShown && !n.view.valid)
+                continue;       // the field above (with a snapshot: an entry, to see it)
             m_entries->insertWidget(at++, entryWidget(n));
             m_shown << n.id;
         }
@@ -444,6 +480,9 @@ bool ShowNotesPane::eventFilter(QObject *watched, QEvent *event)
             return true;
         }
     }
+    // The cue's note opened up or closed: the pane is taller or shorter.
+    if (m_cueRowShown && event->type() == QEvent::Resize && watched->parent() == m_cueRow)
+        QMetaObject::invokeMethod(this, [this]() { fitToNotes(); }, Qt::QueuedConnection);
     return QWidget::eventFilter(watched, event);
 }
 

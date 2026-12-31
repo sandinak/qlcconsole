@@ -32,6 +32,7 @@
 #undef private
 
 #include "deskrecord_test.h"
+#include "../common/smalldisk.h"
 #include "controllerkeepalive.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
@@ -671,6 +672,31 @@ void DeskRecord_Test::perComputerTickTurnsOneRoleOff()
 /*****************************************************************************
  * The record
  *****************************************************************************/
+
+void DeskRecord_Test::aFullDiskKeepsTheDeskFile()
+{
+    D *desk = m_doc->deskRecord();
+    learn(D::Go, 0, kGo);
+    QTemporaryDir dir;
+    const QString path = dir.filePath("desk.qlcdesk");
+    QString error;
+    QVERIFY2(desk->exportTo(path, &error), qPrintable(error));
+    const auto contents = [&path]() {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    };
+    const QByteArray good = contents();
+    QVERIFY(good.contains("Role"));
+    learn(D::Stop, 0, kStop);
+    {
+        SmallDisk disk(64);
+        if (!disk.isSmall())
+            QSKIP("no way to fill the disk here");
+        QVERIFY(!desk->exportTo(path, &error));
+        QVERIFY(!error.isEmpty());
+    }
+    QCOMPARE(contents(), good);
+}
 
 void DeskRecord_Test::teacherLockFreezesRecord()
 {

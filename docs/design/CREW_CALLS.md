@@ -122,6 +122,43 @@ the Run tab has the same Done. The serial is the call's own, so a late Done
 never lands on a newer call. Until then the curtain is "called open", never
 "open"; GO does not wait. Live only, like the acks.
 
+### The stage manager's view (`/calls`, 0.7)
+
+The owner, 2026-12-28: "would be useful for the SM to have a visual set of
+calls and cues as they come up .. like a phone interface or ipad interface";
+built as drawn (his pick the same day). `WebAccessCalls`
+(webaccess/src/webaccesscalls.{h,cpp}, the page in webaccesscallspage.cpp)
+says what is on, next and coming; `WebAccessCrew` decides who may see it and
+when, as for a station's phone. Choices:
+
+- *It only looks.* The page sends who it is, the PIN and its heartbeat. No GO:
+  the operator's hand is on that, and a tablet passed around backstage is no
+  place for it. No answering for a station either: a **Standing by** the stage
+  manager could press would no longer mean that the station did.
+- *The crew PIN, and no secret of its own.* What it shows is what the crew's
+  phones show, all of them together. So the QR is `/calls?w=<show id>`, the
+  address works typed, nothing new is saved in the show, and a lost card means
+  a new PIN. The show id only makes it a known page to the PIN count (§3).
+- *One line an answer, in words.* `st` picks the colour, the word says it: no
+  meaning is in the colour alone. A station with no phone is waited for like
+  any other (*call it on headset*): nobody has said they are ready.
+- *Hazards with the calls*, by spotter: the stage manager waits for them too.
+  The words are the Run tab's (`WebAccessCalls::hazardRow()`) and the colours
+  the spotter's phone's: armed is yellow, green is only what can't fire. What a
+  sub-cue fires is with its cue, by the sub-cue's number.
+- *Two messages.* `CREW|state|` as the show runs; `CREW|book|` (the script and
+  every cue) when a page opens and once the show has been left alone 700 ms
+  after a change, because it reads every cue.
+- *How long the cue has been on* comes as an age in ms, counted on by the page:
+  the tablet's clock is not the console's.
+- An iPad on its side has the script or every cue beside the calls; upright,
+  under them; a phone has the calls alone.
+
+Messages: `QLC+CREW|calls|<show id>` (empty: typed by hand) in place of
+`pair`; replies `CREW|state|{calls:true, on, next, later, …}` and
+`CREW|book|{script, cues}`, both in webaccesscalls.h. Their presence is
+`CrewCalls::hasPhone(kStageManager)`.
+
 ## 4. The console
 
 - **Show Settings ▸ Crew** (a tab of the dialog the spotters live in; no
@@ -129,9 +166,33 @@ never lands on a newer call. Until then the curtain is "called open", never
   connected / no phone*), Add / Rename / Remove / New QR, the selected
   station's QR and the address it opens, **Set Crew PIN…** / **Remove Crew
   PIN**, and status lines (web access, crew PIN, show network). **Start web access**
-  when it is off. Read-only in Operate (the QRs still show).
-- **The cue page** (Show Tree): a **Calls** row, *House, Fly rail* or
-  *none*, and **Calls…**: a table of station, standby text, GO text.
+  when it is off. Read-only in Operate (the QRs still show). The last row is
+  the stage manager's view: not a station, so its QR is all it has. The Crew
+  Calls window's **Stage Manager's View…** opens the tab there.
+- **Window ▸ Crew Calls…** (`ui/src/crewcallswindow.{h,cpp}`, 0.7; the
+  owner, 2026-12-28: "we should have a window or menu item for calls if we're
+  gonna manage them.. having that buried in the cue stack makes it really
+  hard to find"): every call of a cue list in one table, a row per call (cue,
+  name, station, standby, GO) under the list's songs, typed in place. The
+  menu item is one more, which UX-44 wants a reason for: the calls had no
+  way in but a cue's page, one cue at a time. Choices:
+  - *A row per call, not a column per station.* Three stations are six
+    columns of words; most cells would be empty. Picking one station
+    (**Calls for**) gives the other reading: every cue with a row for that
+    station's words.
+  - *Not a dialog with OK.* Not modal, one per window, each edit one undo
+    step; it follows edits made elsewhere, but never under a cell being
+    typed in.
+  - *A call without words is only in the window.* `setCueCalls()` keeps none,
+    so a new call is a draft until it has some, and one whose words are
+    cleared is a draft again.
+  - Calls a hand-moved machine makes (§3) show among the typed ones, muted
+    (`CrewCalls::movesOnPaper()`), and one nobody is called for says **No
+    station**.
+  - Read-only while the show runs (`Doc::isLocked()`); Rehearsal edits. It
+    has no live state: who stood by is the Run tab's.
+- **The cue page** (Show Tree): **Calls** in the **Cueing** row (Edit tab), *House, Fly rail* or
+  *none*, and **Calls…**: the same window, at that cue.
 - **The Run tab**: a **Calls** column (shown when the show has stations).
   Each cue lists its stations; on the NEXT cue each says *✓* (standing by),
   *no ack* or *no phone*; an ack lasts only while its cue is NEXT.

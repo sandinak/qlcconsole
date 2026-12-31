@@ -128,11 +128,18 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
                 next = now;
             return next != now ? L::Live : L::Dark;
         }
+    const int sel = int(s.sel.indexOf(channel));
+    // A command half typed: SEL is lit where its strip can go in the line (typeStrip()).
+    if (sel >= 0 && isTyping())
+    {
+        const StripItem item = stripItem(universe, sel);
+        if (!item.isEmpty())
+            return m_typing.fits && m_typing.fits(item) ? L::Live : L::Dark;
+    }
     // Show Tree / Build mode's strips and keys (boardtransportedit.cpp).
     if (isEditMode(mode(universe)))
         return editLamp(universe, channel);
     // The strips (pressStrip(), the MUTE flash in handleInput()).
-    const int sel = int(s.sel.indexOf(channel));
     if (!timeline)
     {
         if (sel >= 0)

@@ -4,6 +4,57 @@
 
 The latest changes, newest first. Each links to the guide with the detail.
 
+## 0.6.2 (December 2026)
+
+A fix release: update before your next show.
+
+- **The footer's Grand Master no longer takes the keyboard,** so pressing
+  **↓** right after a show opens can't dim the whole rig.
+- **Group masters in the Run tab don't take it either,** and a key held down
+  on the Timeline (**Space**) or for Operate (**⌘F12**) acts once.
+- **A letter typed in the Run tab no longer jumps to another cue,** in any
+  mode, so **Enter** and **Load** take only the cue you picked. And after you
+  pick a cue list there, **↓** moves down its cues; it no longer puts GO on
+  another list. See [The Run tab](show-tree.md#the-run-tab).
+- **Virtual Console:** a Flash you hold always goes off when you let go,
+  whatever else you press meanwhile, and the keys you gave its buttons work
+  after a click in one of its lists.
+- **New Collection, New EFX and the rest no longer crash** in the Functions
+  tab when the heading of another kind of function is selected.
+- **A show sent from the web page shuts what is open first,** such as Fixture
+  Properties; it no longer changes the show underneath and crashes.
+- **Identify and Reset in Fixture Properties** no longer rename each other,
+  or crash the app.
+- **A light on the plot can be made a Generic dimmer;** choosing Generic in
+  its properties no longer crashes.
+- **A GO from a board, phone or clock while a show is still opening** is
+  refused; it could crash the app. ALL OFF is always taken.
+- **Another show can be opened with a Flash button held** or a Simple Desk
+  cue list playing. The first could crash the app, the second hung it.
+- **A universe deleted with lights still in it** no longer crashes the app.
+- **A song paused the moment it starts**, or given another file while it fades
+  out, no longer crashes the app.
+- **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
+  the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
+  Solo and the previews never move a curtain, kabuki or relay. The Run tab
+  says where each curtain is held.
+- **A light stays under Blackout and the Grand Master** after its mode or
+  address changes, and **"No strobe"** follows its channel to a new mode.
+- **Lights go out with their cue,** whatever fades its looks have.
+- **A follow spot never changes where the show has its subject.** See
+  [Stage targets](stage-targets.md#moving-a-follow-spot).
+- **Surprises on show night:** sACN and OSC go on when the computer gets a
+  new address or its network adapter is put back, a crackle on the timecode
+  cable never jumps the show, and a song whose sound output is unplugged still
+  ends, so the cue that waits for it plays.
+- **Show Review warns about a laser that may not be held off.** See
+  [Show Review](show-review.md).
+- **Lighting Studio:** a click no longer moves a light, Undo puts a dragged
+  light back in every view, and zoomed in, a crowded piece shows its lights.
+  See [Lighting Studio](lighting-studio.md).
+- **Delete in the Functions tab** no longer crashes on a folder of palettes. It
+  names the cues that use a palette, and Undo in the Show Tree brings it back.
+
 ## 0.6.1 (December 2026)
 
 A fix release: update before your next show.
@@ -57,7 +108,7 @@ A fix release: update before your next show.
   head and every pixel of a bar flickers on its own; the rig no longer
   shows bands and diagonal stripes running across the bars. See
   [Fire Spread](effects.md#fire-spread).
-- **Turn features off per show.** **View ▸ Workspace ▸ Tabs & Features…**
+- **Turn features off per show.** **View ▸ Workspace ▸ Custom…**
   puts away Venues, the power estimate, the Grand Master, speed masters,
   engine load, Show Review, control surfaces or focus calls for one show,
   and a right-click on the footer shows or hides its chips. The emergency
@@ -96,7 +147,7 @@ A fix release: update before your next show.
 The first public release since 0.4.3: it carries 0.4.4 through 0.4.13
 (their sections follow). New since 0.4.12:
 
-- **Choose your tabs.** **View ▸ Workspace ▸ Tabs…** picks the tabs a show
+- **Choose your tabs.** **View ▸ Workspace ▸ Custom…** picks the tabs a show
   uses, saved with the show; Run and Connections always stay. The Simple
   Desk opens when you want it: **Window ▸ Simple Desk**. See
   [Views](getting-started.md#views).
@@ -295,7 +346,7 @@ This section covers 0.4.5 through 0.4.12.
   head. The D-pad opens and closes the beam while it plays. See [How big:
   framing and the iris](stage-targets.md#how-big-framing-and-the-iris).
 - **Speed on the stage, and a fine stick.** **Top Speed** is how fast the
-  subject moves at full stick, in Settings ▸ Units (a brisk walk by
+  subject moves at full stick, in Settings ▸ Appearance ▸ Units (a brisk walk by
   default). **Fine Stick** adds the right stick at a share of it, and
   **Response Curve** keeps the centre fine. **D-pad Up / Down** step the
   speed while it plays; the footer's Follow chip says so. The spot moves
@@ -412,7 +463,7 @@ This section covers 0.4.5 through 0.4.12.
 
 ### The rig and the plot
 
-- **Every length follows Settings ▸ Units**, feet and inches by default.
+- **Every length follows Settings ▸ Appearance ▸ Units**, feet and inches by default.
   Fields take fractions, decimals or another unit (`3/8"`, `12' 6"`),
   and every label, report and focus call does the same.
 - **Aiming.** An Aim at an Area covers the area; each arm of a multi-arm
@@ -524,7 +575,7 @@ This section covers 0.4.5 through 0.4.12.
   [The DMX Monitor](getting-started.md#the-dmx-monitor).
 - **QLC+ 4's settings, if you want them.** The first start that finds
   them asks once whether to bring over QLC+ 4's recent shows, I/O and
-  plugin preferences and interface preferences; **Settings ▸ General ▸
+  plugin preferences and interface preferences; **Settings ▸ qlcconsole ▸
   QLC+ 4** does it later. QLC+ 4 is never changed. See [Your QLC+ 4
   settings](coming-from-qlc4.md#your-qlc-4-settings).
 - **48 more fixture definitions from QLC+**, and the library now follows
@@ -532,8 +583,8 @@ This section covers 0.4.5 through 0.4.12.
 - **New and Delete input profiles** beside Edit in the universe's patch
   editor, as QLC+ 4 had them. See [Input
   profiles](connections.md#editing-a-connection).
-- **Start new shows in Classic.** **Settings ▸ General ▸ Start new shows
-  in the Classic view**. See [Views](getting-started.md#views).
+- **Start new shows in Classic.** **Settings ▸ qlcconsole ▸
+  Start new shows in the Classic view**. See [Views](getting-started.md#views).
 - **Report a Bug.** **Help ▸ Troubleshooting ▸ Report a Bug…** opens a
   GitHub issue filled in with what happened and the app's details, minus
   anything private; your browser files it. See [Reporting a
@@ -615,8 +666,8 @@ their house lights, relays and subs.
   anything. Pages on other sites can't send it commands. See [Web
   access](other-improvements.md#web-access).
 - **Scripts run programs only when you say so.** A Script's
-  `systemcommand` needs **Settings ▸ Advanced ▸ Allow scripts to run
-  programs** (off by default), never runs for a show loaded over the web,
+  `systemcommand` needs **Settings ▸ Updates & Security ▸ Let scripts
+  run programs on this computer** (off by default), never runs for a show loaded over the web,
   and previews in Build and the Show Tree never run scripts. See
   [Security](troubleshooting.md#security).
 
@@ -838,7 +889,7 @@ their house lights, relays and subs.
   **Appearance** tab in Settings, out of the View menu; your choices carry
   over. **View** is now only what you look at: **Workspace**, **Address
   Tool**, **Rig Overview…** and **Quick Focus…**. See
-  [Appearance settings](other-improvements.md#appearance-settings).
+  [Appearance settings](settings.md#appearance).
 - **File ▸ Import is a menu of file types**: **QLC+ / qlcconsole
   Workspace**, **ETC Eos Show (ASCII .asc)** and **QLC+ Fixtures List
   (.qxfl)**, each with a file dialog for that kind, then **Any Supported
@@ -1017,7 +1068,7 @@ their house lights, relays and subs.
   on a rig with outputs. See [Readiness footer](other-improvements.md#readiness-footer).
 - **Same show, same output.** A show saved by QLC+ 4.x opens with
   **Auto-open shutters** off, so it sends the DMX it sends in QLC+. Shows
-  made in qlcconsole keep it on. Turn it on in Settings ▸ Advanced. See
+  made in qlcconsole keep it on. Turn it on in Settings ▸ Output. See
   [Auto-open shutters](other-improvements.md#auto-open-shutters).
 - **The stock sample imports the same.** A chase of scenes with their own
   fades now plays in the cue list as in the chaser (it used to run at
@@ -1144,7 +1195,7 @@ their house lights, relays and subs.
   Tree's Library): **Ignore Blackout** (it holds through Blind too),
   **Ignore the Grand Master**, **Switch (relay)** — on at 50 %, off below,
   never faded — and **On when not in use**. When those come on is the
-  show's setting in **Settings ▸ Advanced ▸ Output**: when you switch to
+  show's setting in **Settings ▸ Output**: when you switch to
   Operate (the default) or when the show opens. Fixtures with rules carry
   an amber badge. See [Output rules](fixture-manager.md#output-rules).
 - **Edit one definition from several fixtures.** Select fixtures, or a
@@ -1223,8 +1274,8 @@ their house lights, relays and subs.
 
 ### Controllers
 
-- **Controller test** (Quick focus's setup; Settings ▸ Advanced ▸ Game
-  controllers) lists every input a game controller sends as it arrives.
+- **Controller test** (Quick focus's setup; now in **Control ▸ Control
+  Surfaces…**) lists every input a game controller sends as it arrives.
   Quick focus says when the controller is paused, and why. A controller
   keeps working with qlcconsole behind other windows, is found again when
   switched back on or after the Mac sleeps, and every Xbox model is read
@@ -1305,7 +1356,8 @@ their house lights, relays and subs.
   from a level alone: give it White at Full and it opens its shutter, as a
   lighting console does. A shutter look (Closed, Strobe...) still wins, and
   a light with no level stays as it is. It is on for new shows (0.3.0:
-  off for a show saved by QLC+), saved with the show, and turned off in the new **Settings → Advanced** tab,
+  off for a show saved by QLC+), saved with the show, and turned off in the new **Settings → Advanced** tab
+  (now **Settings ▸ Output**),
   which also now holds the effect script editor choice and the Show control
   (QLab) button. See [Auto-open shutters](other-improvements.md#auto-open-shutters).
 

@@ -74,6 +74,7 @@
 #include "effectruns.h"
 #include "fadetimespin.h"
 #include "effectbrowser.h"
+#include "qlcfile.h"
 #include "qlcfixturedefcache.h"
 #include "wledfixture.h"
 #include "effectinstance.h"
@@ -194,6 +195,7 @@ protected:
 #include "spreadpreview.h"
 #include "formationeditor.h"
 #include "fadeshape.h"
+#include "itemicons.h"
 #include "morefold.h"
 
 namespace
@@ -383,7 +385,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     m_backButton = new QToolButton(this);
     m_backButton->setObjectName(QStringLiteral("lookBack"));
     m_backButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    m_backButton->setStyleSheet(QStringLiteral("QToolButton { color: #e0b44a; }"));
+    AppUtil::setThemedSheet(m_backButton, QStringLiteral("QToolButton { color: @ink:#e0b44a@; }"));
     m_backButton->hide();
     connect(m_backButton, &QToolButton::clicked, this, &LookEditor::backRequested);
     nameRow->addWidget(m_backButton);
@@ -498,12 +500,13 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     moreLay->addWidget(new QLabel(tr("Curve"), m_fadeMoreRow));
     m_fadeCurve = new QComboBox(m_fadeMoreRow);
     m_fadeCurve->setObjectName("lookFadeCurve");
-    m_fadeCurve->addItem(tr("the cue's"), int(FadeShape::Inherit));
+    m_fadeCurve->setIconSize(QSize(20, 20));
+    m_fadeCurve->addItem(ItemIcons::fadeCurveIcon(FadeShape::Inherit), tr("the cue's"), int(FadeShape::Inherit));
     m_fadeCurve->setItemData(0, tr("The curve of the cue that plays the scene; straight anywhere else."),
                              Qt::ToolTipRole);
     for (int shape = FadeShape::Linear; shape <= FadeShape::EaseOut; ++shape)
     {
-        m_fadeCurve->addItem(FadeShape::label(shape), shape);
+        m_fadeCurve->addItem(ItemIcons::fadeCurveIcon(shape), FadeShape::label(shape), shape);
         m_fadeCurve->setItemData(m_fadeCurve->count() - 1, FadeShape::hint(shape), Qt::ToolTipRole);
     }
     connect(m_fadeCurve, QOverload<int>::of(&QComboBox::activated), this, &LookEditor::slotFadeShapeChanged);
@@ -698,7 +701,8 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     dtop->addWidget(new QLabel(tr("Intensity"), dimmer));
     dtop->addStretch();
     m_dimmerValue = new QLabel("0", dimmer);
-    m_dimmerValue->setMinimumWidth(32);
+    m_dimmerValue->setObjectName("lookDimmerValue");
+    m_dimmerValue->setMinimumWidth(40);
     dtop->addWidget(m_dimmerValue);
     m_dimmerBar = new CapabilityBar(dimmer);
     m_dimmerBar->setObjectName("lookDimmer");
@@ -1853,7 +1857,7 @@ void LookEditor::setPalette(quint32 paletteId)
         }
         m_dimmerBar->setRegions(regions);
         m_dimmerBar->setValue(p->intValue1());
-        m_dimmerValue->setText(QString::number(p->intValue1()));
+        showDimmerLevel(p->intValue1());
         m_dimmerCap->setText(capabilityNameAt(ich, p->intValue1()));
         m_stack->setCurrentIndex(m_pageDimmer);
         setMaximumHeight(340);
@@ -3035,9 +3039,17 @@ void LookEditor::slotStrobeChanged(int pct)
     emit paletteChanged(m_paletteId);
 }
 
+/* A level reads in percent, as in the tree and typed; 0 to 255 on hover. */
+void LookEditor::showDimmerLevel(int v)
+{
+    m_dimmerValue->setText(QStringLiteral("%1%").arg(PaletteNaming::dimmerPercent(v)));
+    m_dimmerValue->setToolTip(tr("DMX %1 of 255").arg(v));
+    m_dimmerBar->setToolTip(m_dimmerValue->toolTip());
+}
+
 void LookEditor::slotDimmerChanged(int v)
 {
-    m_dimmerValue->setText(QString::number(v));
+    showDimmerLevel(v);
     m_dimmerCap->setText(capabilityNameAt(
         representativeChannel(QLCChannel::Intensity), v));
     if (m_loading)
@@ -5708,14 +5720,12 @@ void LookEditor::slotExportEffect()
     if (!path.endsWith(".qxfx"))
         path += ".qxfx";
 
-    QFile out(path);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Text))
+    QString why;
+    if (QLCFile::writeWhole(path, QJsonDocument(obj).toJson(QJsonDocument::Indented), &why) != QFile::NoError)
     {
-        QMessageBox::warning(this, tr("Export Effect"),
-            tr("Could not write \"%1\".").arg(path));
+        QMessageBox::warning(this, tr("Export Effect"), tr("Could not write \"%1\": %2.").arg(path, why));
         return;
     }
-    out.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
     QMessageBox::information(this, tr("Export Effect"),
         tr("Exported to \"%1\".").arg(QFileInfo(path).fileName()));
 }
@@ -5774,15 +5784,12 @@ void LookEditor::slotImportEffect()
         }
         QDir udir = EffectScriptCache::userScriptsDirectory();
         udir.mkpath(".");
-        QFile js(udir.filePath(base + ".js"));
-        if (!js.open(QIODevice::WriteOnly | QIODevice::Text))
+        QString why;
+        if (QLCFile::writeWhole(udir.filePath(base + ".js"), source.toUtf8(), &why) != QFile::NoError)
         {
-            QMessageBox::warning(this, tr("Import Effect"),
-                tr("Could not install the script. Check folder permissions."));
+            QMessageBox::warning(this, tr("Import Effect"), tr("Could not install the script: %1.").arg(why));
             return;
         }
-        js.write(source.toUtf8());
-        js.close();
         scache->rescan();
     }
 

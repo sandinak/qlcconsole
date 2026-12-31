@@ -95,6 +95,16 @@ const QString cfLabelOrangeStyle =
 const QString cfLabelNoStyle =
         "QLabel { border: 1px solid; border-radius: 3px; font: bold; }";
 
+/** The cues, without Qt's type-ahead: a letter typed on the list went to the
+ *  next cue that starts with it, and Play, or Enter, then played that cue. A
+ *  cue is picked by a click or the arrows, never by a letter (Run's list too). */
+class CueListTree final : public QTreeWidget
+{
+public:
+    using QTreeWidget::QTreeWidget;
+    void keyboardSearch(const QString &) override {}
+};
+
 VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
     , m_chaserID(Function::invalidId())
     , m_nextPrevBehavior(DefaultRunFirst)
@@ -151,7 +161,7 @@ VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
     QVBoxLayout *vbox = new QVBoxLayout();
 
     /* Create a list for scenes (cues) */
-    m_tree = new QTreeWidget(this);
+    m_tree = new CueListTree(this);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
     m_follow = new CueListFollow(m_tree);
     //m_tree->setAlternatingRowColors(true);
@@ -214,6 +224,7 @@ VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
        in sight however far the list scrolls; shown only for a list with
        sections. */
     m_sectionLabel = new QLabel(this);
+    m_sectionLabel->setTextFormat(Qt::PlainText);
     m_sectionLabel->setObjectName(QStringLiteral("cueListSection"));
     m_sectionLabel->setTextFormat(Qt::PlainText);
     m_sectionLabel->setMinimumWidth(0);
@@ -229,6 +240,7 @@ VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
     /* What GO plays next (docs/design/SHOW_CONTROL_DESIGN.md): the standby cue, with
        its name and note, so the operator never has to work it out. */
     m_standbyLabel = new QLabel(this);
+    m_standbyLabel->setTextFormat(Qt::PlainText);
     m_standbyLabel->setObjectName(QStringLiteral("cueListStandby"));
     m_standbyLabel->setTextFormat(Qt::PlainText);
     m_standbyLabel->setMinimumWidth(0);
@@ -307,7 +319,7 @@ VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
     hbox->addWidget(m_nextButton);
 
     /* Sub-cues (docs/design/SUBCUES_DESIGN.md): shown when a step is a chase held as
-       sub-cues -- Sub GO steps through 4.1, 4.2... while GO goes to 5. */
+       sub-cues -- Sub GO steps through 4.S1, 4.S2... while GO goes to 5. */
     m_subBackButton = new QToolButton(this);
     m_subBackButton->setObjectName(QStringLiteral("cueListSubBack"));
     m_subBackButton->setText(tr("Sub Back"));
@@ -323,7 +335,7 @@ VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
     m_subGoButton->setText(tr("Sub GO"));
     m_subGoButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_subGoButton->setFixedHeight(32);
-    m_subGoButton->setToolTip(tr("The next sub-cue of the cue playing (4.1, 4.2...); "
+    m_subGoButton->setToolTip(tr("The next sub-cue of the cue playing (4.S1, 4.S2...); "
                                  "GO goes on to the next cue"));
     m_subGoButton->setVisible(false);
     connect(m_subGoButton, &QToolButton::clicked, this, &VCCueList::slotSubGo);
@@ -621,7 +633,7 @@ void VCCueList::updateStepList()
             // Skipped: GO passes over it. Shown, not changed, here.
             QFont f = m_tree->font();
             f.setStrikeOut(true);
-            const QBrush grey = m_tree->palette().brush(QPalette::Disabled, QPalette::Text);
+            const QBrush grey = AppUtil::quietTextColor(m_tree->palette());
             for (int col = 0; col <= COL_CUE; ++col)
             {
                 item->setFont(col, f);
@@ -669,7 +681,7 @@ void VCCueList::updateStepList()
                 item->setText(COL_DURATION, QString());
         }
 
-        /* A chase step: its steps under it as sub-cues (4.1, 4.2...),
+        /* A chase step: its steps under it as sub-cues (4.S1, 4.S2...),
            read-only; a Sub GO one open, so they're in sight. */
         const int stepIndex = index - 1;
         if (ch->subCueChase(stepIndex) != NULL)
@@ -693,7 +705,7 @@ void VCCueList::updateStepList()
                     f.setStrikeOut(true);
                     child->setFont(COL_NAME, f);
                 }
-                const QBrush grey = m_tree->palette().brush(QPalette::Disabled, QPalette::Text);
+                const QBrush grey = AppUtil::quietTextColor(m_tree->palette());
                 if (subs.at(j).cueNumber.trimmed().isEmpty())
                     child->setForeground(COL_CUE, grey);
                 child->setForeground(COL_NAME, subs.at(j).skip ? grey
@@ -754,7 +766,7 @@ void VCCueList::updateStandby()
         text = tr("Next: (end of the list)");
     else
     {
-        // A sub-cue a show controller LOADed (LOAD 4.2): its number, and
+        // A sub-cue a show controller LOADed (LOAD 4.S2): its number, and
         // its own step's name and note.
         loadedSub = next == m_doc->showControl()->loadedStep(ch->id())
                     ? m_doc->showControl()->standbySubCue(ch) : -1;
@@ -1448,7 +1460,8 @@ void VCCueList::slotItemChanged(QTreeWidgetItem *item, int column)
 void VCCueList::slotStepNoteChanged(int idx, QString note)
 {
     Chaser *ch = chaser();
-    if (ch == NULL)
+    // (A web page's: its list may be longer than this one is by now.)
+    if (ch == NULL || idx < 0 || idx >= ch->stepsCount())
         return;
     ChaserStep step = ch->steps().at(idx);
     step.note = note;

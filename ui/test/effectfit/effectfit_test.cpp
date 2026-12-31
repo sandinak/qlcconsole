@@ -155,6 +155,16 @@ void EffectFit_Test::whatFitsWhat_data()
     QTest::newRow("par / Free Spin") << "par" << "Free Spin" << false;
     QTest::newRow("wled / Free Spin") << "wled" << "Free Spin" << false;
     QTest::newRow("bar / Free Spin") << "bar" << "Free Spin" << false;
+    // Catch: a light that cannot point; Color Catch wants colour in it too.
+    QTest::newRow("par / Catch") << "par" << "Catch" << true;
+    QTest::newRow("dimmer / Catch") << "dimmer" << "Catch" << true;
+    QTest::newRow("bar / Catch") << "bar" << "Catch" << true;
+    QTest::newRow("mover / Catch") << "mover" << "Catch" << false;
+    QTest::newRow("twoarm / Catch") << "twoarm" << "Catch" << false;
+    QTest::newRow("par / Color Catch") << "par" << "Color Catch" << true;
+    QTest::newRow("bar / Color Catch") << "bar" << "Color Catch" << true;
+    QTest::newRow("dimmer / Color Catch") << "dimmer" << "Color Catch" << false;
+    QTest::newRow("mover / Color Catch") << "mover" << "Color Catch" << false;
 }
 
 void EffectFit_Test::whatFitsWhat()
@@ -223,6 +233,57 @@ void EffectFit_Test::freeSpinRunsOnHeadsThatFreeRotate()
     const EffectFit::Result none = EffectFit::fit(need, EffectFit::targetsOf(m_doc, { sharpy->id(), par->id() }));
     QVERIFY(!none.fits);
     QVERIFY2(none.why.contains("free (endless) pan or tilt rotation"), qPrintable(none.why));
+}
+
+/* Catch on a layer of spots and pars: it runs on the pars, the spots are
+   what they catch. It is filed with the dimmer effects, Color Catch with the
+   colour ones, and with nothing but movers it says why it is not offered. */
+void EffectFit_Test::catchRunsOnLightsThatCannotPoint()
+{
+    Fixture *a = kind(m_doc, "par"), *b = kind(m_doc, "dimmer");
+    Fixture *mover = kind(m_doc, "mover"), *sharpy = kind(m_doc, "sharpy");
+    QVERIFY(a && b && mover && sharpy);
+    const EffectFit::Targets t = EffectFit::targetsOf(m_doc, { a->id(), b->id(), mover->id(), sharpy->id() });
+    const EffectFit::Need level = needOf(m_doc, "Catch"), colour = needOf(m_doc, "Color Catch");
+    QCOMPARE(level.types, QStringList("fixed"));
+    EffectFit::Result r = EffectFit::fit(level, t);
+    QVERIFY(r.fits);
+    QCOMPARE(r.runsOn, 2);
+    QCOMPARE(r.of, 4);
+    r = EffectFit::fit(colour, t);
+    QVERIFY(r.fits);
+    QCOMPARE(r.runsOn, 1);
+    QCOMPARE(EffectScriptCache::categoryForTypes(level.types), QString("Dimmer"));
+    QCOMPARE(EffectScriptCache::categoryForTypes(colour.types), QString("Color"));
+    r = EffectFit::fit(level, EffectFit::targetsOf(m_doc, { mover->id(), sharpy->id() }));
+    QVERIFY(!r.fits);
+    QVERIFY2(r.why.contains("cannot point"), qPrintable(r.why));
+}
+
+/* Its preview in the effect list: a beam goes over the row, so some lights
+   are up while others are not, and not the same ones a moment later. */
+void EffectFit_Test::catchPreviewsABeamSweepingPast()
+{
+    EffectScriptCache *cache = m_doc->effectScriptRunner()->cache();
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, m_doc);
+    QVERIFY(m_doc->addPalette(look));
+    LookEditor ed(m_doc);
+    ed.setPalette(look->id());
+    EffectBrowser *browser = ed.m_effectBrowser;
+    QVERIFY(browser != nullptr);
+    for (const QString &name : { QString("Catch"), QString("Color Catch") })
+    {
+        const QString path = cache->scriptPath(name);
+        QVERIFY2(!path.isEmpty(), qPrintable(name));
+        const EffectBrowser::Preview first = browser->previewFrame(path);
+        QCOMPARE(first.kind, EffectBrowser::Preview::Lights);
+        QCOMPARE(first.lights.size(), 16);
+        QSet<QRgb> shades;
+        for (const QColor &c : first.lights)
+            shades << c.rgb();
+        QVERIFY2(shades.size() > 1, qPrintable(name + ": every light alike"));
+        QTRY_VERIFY(browser->previewFrame(path).lights != first.lights);
+    }
 }
 
 void EffectFit_Test::noTargetsListsEverything()

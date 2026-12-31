@@ -20,11 +20,15 @@
 #ifndef KEYTRIGGERS_H
 #define KEYTRIGGERS_H
 
+#include <QKeySequence>
 #include <QObject>
 #include <QHash>
+#include <QList>
 
 #include "qlcui_export.h"
 
+class QKeyEvent;
+class VCWidget;
 class QWidget;
 class Doc;
 
@@ -72,6 +76,15 @@ public:
      *  "Button \"GO\""), and @a where (empty: nothing). The Keyboard owner
      *  ControlOwners names (refusal() says the same as a sentence). */
     static QString appUse(quint32 channel, QString *where = nullptr);
+
+    /** A Virtual Console widget's keys, the unset ones empty. */
+    static QList<QKeySequence> vcKeys(VCWidget *widget);
+    /** What a press of @a key is to the Virtual Console's widgets; empty
+     *  with ⌘ (Ctrl) held: that is the app's, never a widget's. */
+    static QKeySequence vcSequence(int key, Qt::KeyboardModifiers modifiers);
+    /** The key under the finger (a Mac reports it as the virtual key), so a
+     *  release finds its press even when Shift was let go first. */
+    static quint32 physicalKey(const QKeyEvent *event);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

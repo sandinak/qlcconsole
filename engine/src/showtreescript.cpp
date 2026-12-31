@@ -740,6 +740,7 @@ QList<quint32> ShowTreeController::makeScriptCues(quint32 productionId, quint32 
                 while (at < l->cues.count() && compareCueNumbers(cueNumberAt(*l, at), c.number) <= 0)
                     ++at;
                 l->cues.insert(at, c);
+                takeFadesBefore(*l, at);
                 ScriptAnchor a;
                 a.cue = c.id;
                 a.go = sc.direction.offset;

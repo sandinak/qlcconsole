@@ -73,14 +73,16 @@
 
 SimpleDesk* SimpleDesk::s_instance = NULL;
 
+/* The strips are light in every theme, so a channel's number is dark on
+   them: a dark theme's own pale text was 1.2:1 there. */
 QString ssEven =  "QGroupBox { background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #C3D1C9, stop: 1 #AFBBB4); "
-                 " border: 1px solid gray; border-radius: 4px; }";
+                 " border: 1px solid gray; border-radius: 4px; } QLabel { color: #1c1c1c; }";  // colour-ok: the strip is light in every theme
 QString ssOdd = "QGroupBox { background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #D6D5E0, stop: 1 #A7A6AF); "
-                 " border: 1px solid gray; border-radius: 4px; }";
+                 " border: 1px solid gray; border-radius: 4px; } QLabel { color: #1c1c1c; }";  // colour-ok: the strip is light in every theme
 QString ssNone = "QGroupBox { background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #D6D2D0, stop: 1 #AFACAB); "
-                 " border: 1px solid gray; border-radius: 4px; }";
+                 " border: 1px solid gray; border-radius: 4px; } QLabel { color: #1c1c1c; }";  // colour-ok: the strip is light in every theme
 QString ssOverride = "QGroupBox { background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #FF2D2D, stop: 1 #FF5050); "
-                     " border: 1px solid gray; border-radius: 4px; }";
+                     " border: 1px solid gray; border-radius: 4px; } QLabel { color: #1c1c1c; }";  // colour-ok: the strip is light in every theme
 
 /*****************************************************************************
  * Initialization
@@ -762,6 +764,8 @@ void SimpleDesk::releaseUniverse(int index)
 
 void SimpleDesk::resetUniverse(int index)
 {
+    if (index < 0 || index >= m_universesCombo->count())
+        return;
     m_universesCombo->setCurrentIndex(index);
     resetUniverse();
 }

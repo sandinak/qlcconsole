@@ -48,6 +48,7 @@
 #include <cmath>
 
 #include "boardtransport.h"
+#include "steadyclock.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
@@ -371,7 +372,7 @@ void BoardTransport::moveFixtureFader(quint32 universe, const SurfaceLayout &l, 
                                                  || (handBefore >= now - 1 && int(value) <= now));
         if (qAbs(int(value) - now) > 6 && !crossed)
         {
-            const qint64 t = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+            const qint64 t = m_clock ? m_clock() : SteadyClock::ms();
             if (!m_noJobAt.contains(universe) || t - m_noJobAt.value(universe) >= 2000)
             {
                 m_noJobAt.insert(universe, t);
@@ -972,7 +973,7 @@ void BoardTransport::moveEffectFader(quint32 universe, const SurfaceLayout &l, i
                                                  || (handBefore >= now - 1 && int(value) <= now));
         if (qAbs(int(value) - now) > 6 && !crossed)
         {
-            const qint64 t = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+            const qint64 t = m_clock ? m_clock() : SteadyClock::ms();
             if (!m_noJobAt.contains(universe) || t - m_noJobAt.value(universe) >= 2000)
             {
                 m_noJobAt.insert(universe, t);

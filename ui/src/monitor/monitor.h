@@ -147,13 +147,20 @@ public:
      *  rulers and readouts here and in every Studio window */
     void unitsChanged();
 
-    /** Highlight the given fixtures (orange border) in the 2D graphics view.
+    /** Mark the given fixtures as picked in the 2D graphics view.
      *  Passing an empty list clears all highlights. */
     void highlightFixtures(const QList<quint32> &ids);
+private:
+    /** highlightFixtures() of what the programmer has marked now. */
+    void followPicks();
+    /** The marks are those, not lights shown for another reason. */
+    bool m_marksFollow = true;
+public:
     /** Fixtures picked on the plot or in a Studio view (Q201): they become
      *  the programmer selection (everything follows it) and
-     *  fixturesSelected() tells the Show Tree's Workbench. */
-    void pickFixtures(const QList<quint32> &ids);
+     *  fixturesSelected() tells the Show Tree's Workbench. @a inRigView: in
+     *  a Studio view, not on the plot. */
+    void pickFixtures(const QList<quint32> &ids, bool inRigView = false);
     /** Q201: the near-miss chip on the plot for the pick @a ids. */
     void offerSelectionHint(const QList<quint32> &ids);
     class SelectionHintChip *selectionHint() const { return m_selectionHint; }
@@ -258,6 +265,12 @@ public:
     /** The same, with @p redo to do it again after the undo (⇧⌘Z): a
      *  duplicate, a new group, a rename on the Fixtures tab. */
     void pushUndoCallback(const std::function<void()> &undo, const std::function<void()> &redo);
+    /** The same for a step another history has too (the Show Tree's): @p done
+     *  says whether it stands. Taken back there, it is passed over here. */
+    void pushUndoCallback(const std::function<void()> &undo, const std::function<void()> &redo,
+                          const std::function<bool()> &done);
+    /** Fixtures came back to the show with their places: draw them. */
+    void refreshFixturesOnPlot();
 
     /** Number-in-plot-order dialog for @p fids (the plot's right-click ▸
      *  Number…): Unit # and / or Channel from N in plot order, optionally
@@ -406,11 +419,14 @@ public:
      *  fixture that's still flashing cancels it early. No-op for an invalid id. */
     void locateFixture(quint32 fxId);
 
-    /** Locate appearance, shared with the Preferences page that sets it.
-     *  Read at flash time so a change applies to the next Locate. */
+    /** Locate appearance (Settings ▸ Editing). Read at flash time so a
+     *  change applies to the next Locate. */
     static QColor locateColor();
     static int    locateIntensity();
     static int    locateFlashes();
+    static void   setLocateColor(const QColor &color);
+    static void   setLocateIntensity(int level);
+    static void   setLocateFlashes(int count);
 
     /** Flash every fixture in @p ids at once -- a group Locate. Public for the
      *  same reason locateFixture() is: Fixtures & Groups and the studio canvas
@@ -487,6 +503,8 @@ public:
     /** ⇧⌘R: open it -- or, when it is the window in front, close it. Open
      *  behind others, it is brought forward rather than shut unseen. */
     void toggleStageOverview();
+    /** The Rig Overview's window; null while it is closed. */
+    const QWidget *stageOverviewWindow() const;
     /** Rig Overview saved views (named cameras, saved with the show). */
     /** The patch problems the DMX overlay outlines: fixture -> (colour, what). */
     QHash<quint32, QPair<QColor, QString> > patchProblems() const;
@@ -590,7 +608,7 @@ protected slots:
      *  Does NOT redraw/open an editor — callers decide. */
     quint32 createBarOnTruss(quint32 parentId, float offset);
 
-    /** Remove whichever fixture or truss is currently selected in the view. */
+    /** Remove Selected / Delete Selected: removeSelection(). */
     void slotRemoveSelected();
 
     /** Open the background color picker. */
@@ -895,6 +913,7 @@ protected:
      *  blocking the plot shows and a drag edits -- and the banner over the
      *  plot that says so when it is not Default. */
     class QToolButton *m_blockingBtn = nullptr;
+    QAction   *m_blockingAct = nullptr;     ///< the button's place in the toolbar: hidden with Blocking off
     void fillBlockingMenu(class QMenu *menu);
     /** Over the plot while a drag changes something else than homes: what,
      *  how many cues, and Done. */
@@ -917,14 +936,28 @@ protected:
     QLabel    *m_readoutLabel = nullptr;     ///< live X/Y coordinate readout
     QWidget   *m_footerRow = nullptr;        ///< the footer's bar and the readout
     class ShrinkableBar *m_footerBar = nullptr;
+    /** View and the turn button: in the footer's bar, or in
+     *  m_footerViewBar on the readout's line when the bar can't hold them. */
+    QWidget   *m_footerView = nullptr;
+    class ShrinkableBar *m_footerViewBar = nullptr;
+    int        m_footerViewAt = 0;           ///< where in the bar's row it goes back
+    int        m_footerViewMore = 0;         ///< px the row is wider with it than their sum
     /** The readout beside the footer's controls when they all fit whole,
-     *  else on a line of its own under them (UX-34). */
+     *  else on a line of its own under them (UX-34), with m_footerView
+     *  beside it when the controls don't fit on theirs. */
     void fitFooterReadout();
     /** The footer's status line: what an edit did that the plot can't show
      *  (fixtures pasted unpatched). Clears itself after a while. */
     QLabel    *m_noticeLabel = nullptr;
     QTimer    *m_noticeTimer = nullptr;
     void showNotice(const QString &text);
+    /** The notice in the footer's row where it fits whole, else over the
+     *  foot of the plot: showing it never changes the plot's size. */
+    void placeNotice();
+    /** Its words' colour, and @a backing under them where it is over the plot. */
+    static QString noticeStyle(const QColor &backing = QColor());
+    /** What the notice adds to the footer row's width now (0: not in it). */
+    int noticeInRow() const;
     class QToolButton *m_offStageBtn = nullptr;  ///< footer "N off stage" warning
     QLabel    *m_modeLabel = nullptr;        ///< prominent current-mode chip
     /** Refresh the footer mode chip from the POV / overlay / Build state. */
@@ -966,7 +999,7 @@ private:
     struct LocateSession;
     QHash<quint32, LocateSession *> m_locateSessions;
     /** Stops and deletes every in-progress locateFixture() session -- called
-     *  from the destructor. Defined next to LocateSession's own definition
+     *  as the show is shut and from the destructor. Defined next to LocateSession's own definition
      *  (needs the complete type to actually delete each one). */
     void cancelAllLocateSessions();
 
@@ -979,9 +1012,13 @@ private:
     enum FeatureDeleteChoice { DeleteCancel, DeleteDetach, DeleteWithFixtures };
     /** Graceful delete confirmation: names the feature, reports how many fixtures
      *  are attached, and offers Detach&Keep / Remove-fixtures-too / Cancel. With no
-     *  attached fixtures it's a plain Delete / Cancel. */
+     *  attached fixtures it's a plain Delete / Cancel. @p also: more to say,
+     *  what else uses it. */
     FeatureDeleteChoice confirmFeatureDelete(const QString &kind, const QString &name,
-                                             const QList<quint32> &fids);
+                                             const QList<quint32> &fids, const QString &also = QString());
+    /** The selected structures, targets, images and scenery, after one
+     *  question; removeSelection() takes the fixtures. */
+    void removeSelectedFeatures();
 
     /** Value snapshots of stage features for the copy/paste clipboard. The
      *  engine models are owned by MonitorProperties and may be deleted, so we
@@ -1092,8 +1129,10 @@ public:
      *  the plot, as Remove Selected does (a structure asks first), and every
      *  selected fixture with it, back to the Inventory -- one undo step.
      *  False: nothing came off (nothing selected, or the question was
-     *  cancelled). */
+     *  cancelled). In Design only: a key is easily hit. */
     bool removeSelectionWithUndo();
+    /** The same from the toolbar and the menus. */
+    bool removeSelection();
     /** ⌘N on the Lighting Studio: a new Target Position (Add Here ▸ Target
      *  Position, without the dialog) at the pointer, else mid-view, on the
      *  active layer with its Aim palette; selected, its name open in Plot

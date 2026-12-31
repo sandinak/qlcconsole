@@ -144,8 +144,15 @@ Tops topsRunning(const Doc *doc, const ShowTreeController *st, const QSet<quint3
     Tops t;
     for (Function *f : doc->functions())
     {
-        // One told to stop ends at the next tick: gone already.
-        if (f == nullptr || !f->isRunning() || f->stopped() || known.contains(f->id()) || f->startedAsChild())
+        /* One told to stop ends at the next tick: gone already. Asked last:
+           Function::stop() drops the parent and sets the stop under one
+           lock, so a child seen without its parent is seen as stopped, and
+           so is a preview seen without its. The other way round a child read
+           as playing by itself, and a preview as LIVE, for one look. */
+        if (f == nullptr || !f->isRunning() || known.contains(f->id()) || f->startedAsChild())
+            continue;
+        const bool preview = f->startedOnlyByPreview();
+        if (f->stopped())
             continue;
         if (const Show *show = qobject_cast<const Show *>(f))
         {
@@ -153,7 +160,7 @@ Tops topsRunning(const Doc *doc, const ShowTreeController *st, const QSet<quint3
             continue;
         }
         const QString named = treeName(st, f);
-        (f->startedOnlyByPreview() ? t.edits : t.others) << (named.isEmpty() ? f->name() : named);
+        (preview ? t.edits : t.others) << (named.isEmpty() ? f->name() : named);
     }
     t.timelines.sort();
     t.edits.sort();

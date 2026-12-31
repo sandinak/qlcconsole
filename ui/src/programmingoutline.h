@@ -22,10 +22,12 @@
 
 #include <QTreeWidget>
 #include <QVariantMap>
+#include <QPointer>
 #include <QList>
 #include <QSet>
 
 #include "workbenchstack.h"
+#include "qlcui_export.h"
 
 class QMimeData;
 class QTimer;
@@ -56,7 +58,7 @@ class Doc;
  *
  * A view of what the show already holds: no file format of its own.
  */
-class ProgrammingOutline final : public QTreeWidget
+class QLC_UI_EXPORT ProgrammingOutline final : public QTreeWidget
 {
     Q_OBJECT
 
@@ -117,6 +119,12 @@ public:
     void rebuild();
     /** Rebuild soon, once for a burst of changes. */
     void scheduleRebuild();
+    /** The rows are folded away but still what @a beside works with (what is
+     *  selected, what a board shows): while it is on screen they keep up as
+     *  if they were too. Null: only while they show. */
+    void keepUpBeside(QWidget *beside);
+    /** Rebuild now what was put off while nothing of it was on screen. */
+    void catchUp();
 
     void setFilterText(const QString &text);
     /** Expand / collapse every row (⌘→ / ⌘←). */
@@ -167,6 +175,7 @@ public:
 
     /** What dropping @a mime at @a pos would do (empty: nothing), and how
      *  (@a toScene, @a atPalette, @a folder), as the drop takes it. */
+    QRect layerMark() const { return m_layerMark; }
     QString dropPlan(const QMimeData *mime, const QPoint &pos, bool copy,
                      quint32 *toScene = nullptr, quint32 *atPalette = nullptr,
                      QString *folder = nullptr) const;
@@ -225,6 +234,8 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void startDrag(Qt::DropActions actions) override;
+    void paintEvent(QPaintEvent *event) override;
 
 public:
     /** The right-click menu for @p clicked (and the selection) into @p menu,
@@ -267,6 +278,7 @@ private:
     bool m_building = false;
     bool m_hintOnly = false;    //!< only the empty-state sentence is shown
     bool m_dirty = true;
+    QPointer<QWidget> m_beside;         //!< keepUpBeside()
     QString m_filter;
     QVariantMap m_expanded;      //!< row key -> open, as last left
     int m_badgeWidth = 0;
@@ -274,6 +286,13 @@ private:
 
     // W2
     void trackSelectionOrder();
+    /** Cue layers dragged over @a pos: the layer they go onto or above (-1:
+     *  the end). True: onto its row, so they merge. */
+    bool layerDropAt(const QPoint &pos, const QMimeData *mime, bool copy, int *layer, QString *plan) const;
+    /** Their mark: a row lit (they merge) or a line between two; null: none. */
+    void setLayerMark(const QRect &rect);
+    QRect m_layerMark;
+    QString m_mergeRefused;          //!< why the merge under the pointer can't be made
     /** Scenes / functions dropped on a chaser row: its steps (W2). */
     QString chaserDropPlan(const QList<quint32> &functionIds, quint32 chaserId) const;
     QStringList m_selectionOrder;    //!< keys of selected rows, as picked

@@ -254,11 +254,20 @@ WebAccessRun::Result WebAccessRun::hit(quint32 hitId, bool unlocked)
         hitId = st->hitOnButton(HitButtons::cueHit(1));
     if (!st->allHits().contains(hitId))
         return NothingToDo;
-    if (!st->armedTier(st->allHits()).contains(hitId) && padHitRole(hitId) == GamepadRole::None)
-        return NothingToDo;
     Function *f = m_doc->function(st->lookFunction(hitId));
     if (f == nullptr)
         return NothingToDo;
+    const bool may = st->armedTier(st->allHits()).contains(hitId) || padHitRole(hitId) != GamepadRole::None;
+    if (!may)
+    {
+        /* Only a start is held back: one still on after its place ended can
+           always be let go, as a board's key does. One a timeline or a chase
+           plays is not this button's to stop. */
+        if (!f->isRunning() || f->startedAsChild())
+            return NothingToDo;
+        f->stop(FunctionParent::master());
+        return Done;
+    }
     // One running (a toggle on, or a one-shot still going): this lets it go.
     if (f->isRunning())
     {
@@ -268,6 +277,9 @@ WebAccessRun::Result WebAccessRun::hit(quint32 hitId, bool unlocked)
         return Done;
     }
     f->start(m_doc->masterTimer(), FunctionParent::master());
+    // GO moves on: it goes too, as a VC button's (a relay's or a hazard's
+    // has no time of its own, and stayed on).
+    m_doc->showControl()->letGoWithItsPlace(hitId);
     return Done;
 }
 
@@ -311,7 +323,7 @@ WebAccessRun::Result WebAccessRun::setGrand(int percent, bool unlocked)
 
 WebAccessRun::Result WebAccessRun::nudgeGrand(int delta, bool unlocked)
 {
-    return setGrand(byteToPercent(m_doc->inputOutputMap()->grandMasterValue()) + delta, unlocked);
+    return setGrand(byteToPercent(m_doc->inputOutputMap()->grandMasterValue()) + qBound(-100, delta, 100), unlocked);
 }
 
 WebAccessRun::Result WebAccessRun::nudgeMaster(quint32 groupId, int delta, bool unlocked)
@@ -323,7 +335,7 @@ WebAccessRun::Result WebAccessRun::nudgeMaster(quint32 groupId, int delta, bool 
     FixtureGroup *g = m_doc->fixtureGroup(groupId);
     if (g == nullptr || !g->hasMaster())
         return NothingToDo;
-    return setMaster(groupId, byteToPercent(g->masterLevel()) + delta, unlocked);
+    return setMaster(groupId, byteToPercent(g->masterLevel()) + qBound(-100, delta, 100), unlocked);
 }
 
 WebAccessRun::Result WebAccessRun::standby(int direction, bool unlocked)
@@ -673,8 +685,8 @@ QByteArray WebAccessRun::stateJson() const
     QJsonArray status;
     for (const ShowStatus::Entry &e : ShowStatus::instance()->allEntries())
     {
-        if (e.severity == ShowStatus::Ok)
-            continue;
+        if (!ShowStatus::instance()->counts(e))
+            continue;               // a note, or marked Not a Problem
         QJsonObject so;
         so[QStringLiteral("level")] = e.severity == ShowStatus::Error ? QStringLiteral("error") : QStringLiteral("warning");
         so[QStringLiteral("text")] = e.summary;

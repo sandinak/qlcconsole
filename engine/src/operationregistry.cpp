@@ -42,6 +42,7 @@
 #include "showoperate.h"
 #include "collection.h"
 #include "qlcpalette.h"
+#include "lightkind.h"
 #include "cuesheet.h"
 #include "fixture.h"
 #include "chaser.h"
@@ -119,7 +120,11 @@ QString fixtureLine(const Fixture *fx)
         def = QStringLiteral("%1 %2").arg(fx->fixtureDef()->manufacturer(), fx->fixtureDef()->model());
     if (fx->fixtureMode() != nullptr)
         def += QStringLiteral(" (%1)").arg(fx->fixtureMode()->name());
-    return QStringLiteral("%1 · %2 · %3").arg(fx->name(), def.trimmed(), addressText(fx));
+    const LightKind::Kind kind = LightKind::of(fx);
+    QString line = QStringLiteral("%1 · %2 · %3").arg(fx->name(), def.trimmed(), addressText(fx));
+    if (kind != LightKind::Other)
+        line += QStringLiteral(" · ") + LightKind::name(kind);
+    return line;
 }
 
 /** The function @a name names (its name, ignoring case, or "#12"); null and
@@ -360,7 +365,7 @@ QJsonObject namesProperty(const QString &description, int minItems = 1)
     return p;
 }
 
-const QString kCuePattern = QStringLiteral("^[0-9]+(\\.[0-9]+)*$");
+const QString kCuePattern = QStringLiteral("^[0-9]+(\\.[0-9]+)*(\\.S[0-9]+(\\.[0-9]+)*)?$");
 
 QJsonObject cueNumberProperty(const QString &description)
 {
@@ -787,7 +792,7 @@ void appendChangeOperations(QList<OperationRegistry::Operation> &ops)
         op.title = R::tr("Duplicate the selected cue");
         op.description = R::tr("Duplicates the selected cue right after it (numbered for you).");
         op.schema = strictSchema(QJsonObject());
-        op.cliSyntax = [](const QJsonObject &) { return QStringLiteral("dup"); };
+        op.cliSyntax = [](const QJsonObject &) { return QStringLiteral("dup points"); };     // no other cue's number changes
         op.describe = [](const QJsonObject &) { return R::tr("Duplicate the selected cue"); };
         add(op);
     }
@@ -1312,24 +1317,7 @@ void appendLiveOperations(QList<OperationRegistry::Operation> &ops)
         op.schema = strictSchema({ { QStringLiteral("on"), QJsonObject { { QStringLiteral("type"), QStringLiteral("boolean") },
                                                                           { QStringLiteral("description"), R::tr("false: a plain hit again") } } } });
         op.readOnly = false;
-        op.cliWord = QStringLiteral("override");
-        op.cliHelp = QStringLiteral("override [on|off]");
-        op.parse = [](const QStringList &words, QJsonObject *out, QString *why) {
-            if (words.count() > 1)
-            {
-                *why = R::tr("override [on|off]");
-                return false;
-            }
-            if (words.isEmpty() || words.first().compare(QLatin1String("on"), Qt::CaseInsensitive) == 0)
-                return true;
-            if (words.first().compare(QLatin1String("off"), Qt::CaseInsensitive) == 0)
-            {
-                out->insert(QStringLiteral("on"), false);
-                return true;
-            }
-            *why = R::tr("override [on|off]");
-            return false;
-        };
+        // Typed, it is the grammar's: `override [off] [<hit>…]` (showtreecommandpage.cpp).
         op.validate = [](Doc *doc, const QJsonObject &) {
             return doc->showTree() == nullptr ? R::tr("The show has no Show Tree") : QString();
         };
@@ -1416,6 +1404,113 @@ quint32 timecodeList(ShowTreeController *st, const ShowTreeCommand::Context &sel
     const quint32 prod = st->currentProduction() != kInvalid ? st->currentProduction()
                          : (st->productions().isEmpty() ? kInvalid : st->productions().first().id);
     return prod == kInvalid ? kInvalid : st->mainList(prod);
+}
+
+/** A layer as a command line names it: its parts, one layer ('+'). */
+QString layerNames(const QStringList &targets)
+{
+    QStringList w;
+    for (const QString &t : targets)
+        w << QStringLiteral("\"%1\"").arg(t);
+    return w.join(QStringLiteral(" + "));
+}
+
+/** The cue numbered @a number of the selected cue's list, else the sub-cue
+ *  there (1.0.2.S1, or 1.0.2.1 as it was); the selected cue when none is named; invalid and @a why when there is none. */
+quint32 cueToDescribe(const OperationRegistry::Context &ctx, const QString &number, QString *why)
+{
+    typedef OperationRegistry R;
+    const ShowTreeController *st = ctx.doc->showTree();
+    if (number.isEmpty())
+    {
+        if (ctx.selection.cue != kInvalid && st->cue(ctx.selection.cue) != nullptr)
+            return ctx.selection.cue;
+        *why = R::tr("No cue is selected: say which, lights 1.0.1");
+        return kInvalid;
+    }
+    const quint32 listId = timecodeList(ctx.doc->showTree(), ctx.selection);
+    if (const ShowTree::CueList *l = st->cueList(listId))
+        for (int i = 0; i < l->cues.count(); ++i)
+            if (st->cueNumber(*l, i) == number)
+                return l->cues.at(i).id;
+    if (const ShowTree::CueList *l = st->cueList(listId))
+        for (quint32 id : st->cuesWithSubCues(*l))
+        {
+            const ShowTree::CueList *of = st->listOfCue(id);
+            if (of->isSubCues() && ShowTree::answersTo(st->cueNumber(*of, of->indexOf(id)), number))
+                return id;
+        }
+    *why = R::tr("No cue %1 in this list").arg(number);
+    return kInvalid;
+}
+
+/** What is on stage in cue @a cueId: which of its layers are the washes, the
+ *  spots..., then each layer, what it lights and does. */
+QString cueLightsText(const OperationRegistry::Context &ctx, quint32 cueId)
+{
+    typedef OperationRegistry R;
+    const ShowTreeController *st = ctx.doc->showTree();
+    const QList<LightKind::Layer> layers = LightKind::cueLayers(ctx.doc, cueId);
+    if (layers.isEmpty())
+        return R::tr("Nothing is lit in this cue.");
+
+    QStringList lines;
+    for (LightKind::Kind kind : { LightKind::Wash, LightKind::Spot, LightKind::Beam, LightKind::MovingHead,
+                                  LightKind::Bar, LightKind::Strobe, LightKind::Laser, LightKind::Dimmer,
+                                  LightKind::Practical })
+    {
+        QStringList names;
+        QSet<quint32> lights;           // one in two layers is one light
+        for (const LightKind::Layer &l : layers)
+        {
+            const bool part = l.kind != kind && l.parts.contains(kind);
+            if (l.targets.isEmpty() || (l.kind != kind && !part))
+                continue;
+            names << layerNames(part ? l.parts.value(kind) : l.targets);
+            for (quint32 id : l.fixtures)
+                if (!part || LightKind::of(ctx.doc->fixture(id)) == kind)
+                    lights << id;
+        }
+        names.removeDuplicates();
+        if (!names.isEmpty())
+            lines << R::tr("The %1 (%2 in all): %3")
+                         .arg(LightKind::name(kind, 2)).arg(lights.count()).arg(names.join(QStringLiteral(", ")));
+    }
+
+    lines << R::tr("Layers:");
+    for (const LightKind::Layer &l : layers)
+    {
+        QStringList bits;
+        if (l.targets.isEmpty())
+            bits << R::tr("plays %1").arg(l.label);
+        else
+        {
+            QString who = layerNames(l.targets);
+            const QString lights = LightKind::text(l.lights);
+            // Its name, its groups: whichever the names above don't say.
+            if (l.contents != l.targets.join(QStringLiteral(" + ")))
+                who += QStringLiteral(" (%1)").arg(l.contents);
+            else if (l.label != l.contents)
+                who += QStringLiteral(" (%1)").arg(l.label);
+            bits << who;
+            if (!lights.isEmpty())
+                bits << lights;
+        }
+        if (!l.looks.isEmpty())
+            bits << l.looks.join(QStringLiteral(", "));
+        if (!l.own)
+        {
+            const ShowTree::CueList *from = st->listOfCue(l.fromCue);
+            bits << (from == nullptr ? R::tr("carried in")
+                                     : R::tr("carried in from cue %1").arg(st->cueNumber(*from, from->indexOf(l.fromCue))));
+        }
+        const bool picked = l.id != kInvalid && l.own
+                            && (ctx.selection.layer == l.id || ctx.selection.layers.contains(qMakePair(cueId, l.id)));
+        if (picked && ctx.selection.cue == cueId)
+            bits << R::tr("selected");
+        lines << QStringLiteral("  ") + bits.join(QStringLiteral(" · "));
+    }
+    return lines.join(QLatin1Char('\n'));
 }
 
 void appendTimecodeOperations(QList<OperationRegistry::Operation> &ops)
@@ -1670,7 +1765,8 @@ QList<OperationRegistry::Operation> buildCatalog()
         Op op;
         op.name = QStringLiteral("list_groups");
         op.title = R::tr("List groups");
-        op.description = R::tr("Lists the fixture groups (with their folder) and how many fixtures each has.");
+        op.description = R::tr("Lists the fixture groups (with their folder), how many fixtures each has and what "
+                               "kind of light they are (wash, spot, beam, LED bar...).");
         op.schema = objectSchema();
         op.cliWord = QStringLiteral("groups");
         op.cliHelp = QStringLiteral("groups");
@@ -1681,7 +1777,10 @@ QList<OperationRegistry::Operation> buildCatalog()
             for (const FixtureGroup *g : ctx.doc->fixtureGroups())
             {
                 const QString where = g->path().isEmpty() ? QString() : g->path() + QLatin1Char('/');
-                lines << R::tr("%1%2 · %n fixture(s)", "", g->fixtureList().count()).arg(where, g->name());
+                QString line = R::tr("%1%2 · %n fixture(s)", "", g->fixtureList().count()).arg(where, g->name());
+                if (!g->fixtureList().isEmpty())
+                    line += QStringLiteral(" · ") + LightKind::text(LightKind::count(ctx.doc, g->fixtureList()));
+                lines << line;
             }
             lines.sort(Qt::CaseInsensitive);
             return answer(R::tr("%n group(s)", "", lines.count()), lines.join(QLatin1Char('\n')));
@@ -1835,6 +1934,51 @@ QList<OperationRegistry::Operation> buildCatalog()
             return p.isEmpty() ? QStringLiteral("cues") : QStringLiteral("cues %1").arg(p);
         };
         op.describe = [](const QJsonObject &) { return R::tr("Show the cue sheet"); };
+        ops << op;
+    }
+    {
+        Op op;
+        op.name = QStringLiteral("describe_cue");
+        op.title = R::tr("What a cue lights");
+        op.description = R::tr("What is on stage in a cue (the selected one when none is given): which of its "
+                               "layers are the washes, the spots, the beams, the LED bars..., then every layer, "
+                               "tracked ones too, with its lights and its looks (colour, dimmer, effect...). A "
+                               "name in quotes is what set_look and set_intensity take as a target; names "
+                               "joined by + are one layer.");
+        op.schema = objectSchema({ { QStringLiteral("cue"), stringProperty(R::tr("The cue's number; none: the selected cue")) } });
+        op.cliWord = QStringLiteral("lights");
+        op.cliHelp = QStringLiteral("lights [<cue>]");
+        op.everyday = true;
+        op.validate = [](Doc *doc, const QJsonObject &) {
+            return doc->showTree() == nullptr ? R::tr("The show has no Show Tree") : QString();
+        };
+        op.parse = [](const QStringList &w, QJsonObject *a, QString *why) {
+            static const QRegularExpression number(QStringLiteral("^\\d[\\w.]*$"));
+            if (w.count() > 1 || (w.count() == 1 && !w.first().contains(number)))
+            {
+                *why = R::tr("takes a cue's number");
+                return false;
+            }
+            return restInto("cue", w, a, why);
+        };
+        op.execute = [](R::Context &ctx, const QJsonObject &a) {
+            QString why;
+            const quint32 id = cueToDescribe(ctx, arg(a, "cue"), &why);
+            if (id == kInvalid)
+                return refusal(why);
+            const ShowTreeController *st = ctx.doc->showTree();
+            const ShowTree::CueList *list = st->listOfCue(id);
+            const QString label = list != nullptr ? st->cueLabel(*list, list->indexOf(id)) : QString();
+            return answer(R::tr("Cue %1").arg(label), cueLightsText(ctx, id));
+        };
+        op.cliSyntax = [](const QJsonObject &a) {
+            const QString c = arg(a, "cue");
+            return c.isEmpty() ? QStringLiteral("lights") : QStringLiteral("lights %1").arg(c);
+        };
+        op.describe = [](const QJsonObject &a) {
+            const QString c = arg(a, "cue");
+            return c.isEmpty() ? R::tr("What the selected cue lights") : R::tr("What cue %1 lights").arg(c);
+        };
         ops << op;
     }
     {
@@ -2354,6 +2498,8 @@ QString OperationRegistry::resolveLine(const QString &line, QJsonObject *args, Q
             QJsonObject a;
             if (!op.parse(words.mid(1), &a, &err))
             {
+                if (op.everyday)
+                    break;
                 if (why != nullptr)
                     *why = err;
                 return op.name;

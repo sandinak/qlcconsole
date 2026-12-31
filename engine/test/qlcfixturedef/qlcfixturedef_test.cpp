@@ -17,9 +17,14 @@
   limitations under the License.
 */
 
+#include <QRegularExpression>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include "qlcfixturedef_test.h"
+#include "../common/smalldisk.h"
+#include "avolitesd4parser.h"
+#include "qlcfixturedefcache.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "qlcchannel.h"
@@ -319,6 +324,148 @@ void QLCFixtureDef_Test::copy()
     delete copy;
 }
 
+/* dink's library is links into a synced folder: saving one kept the edit on
+   that computer, in a loose file where the link was (2026-12-27). */
+void QLCFixtureDef_Test::saveKeepsALink()
+{
+#ifdef Q_OS_WIN
+    QSKIP("a .lnk is not a symbolic link");
+#else
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("synced")) && QDir(dir.path()).mkpath(QStringLiteral("app")));
+    const QString real = dir.filePath(QStringLiteral("synced/a.qxf"));
+    const QString link = dir.filePath(QStringLiteral("app/a.qxf"));
+
+    QLCFixtureDef def;
+    QLCChannel *ch = new QLCChannel();
+    ch->setName(QStringLiteral("Dimmer"));
+    QVERIFY(def.addChannel(ch));
+    QLCFixtureMode *mode = new QLCFixtureMode(&def);
+    mode->setName(QStringLiteral("1 Channel"));
+    mode->insertChannel(ch, 0);
+    QVERIFY(def.addMode(mode));
+    def.setManufacturer(QStringLiteral("Make"));
+    def.setModel(QStringLiteral("Before"));
+    def.setType(QLCFixtureDef::Laser);
+    QCOMPARE(def.saveXML(real), QFile::NoError);
+    QVERIFY(QFile::link(real, link));
+
+    def.setModel(QStringLiteral("After"));
+    QCOMPARE(def.saveXML(link), QFile::NoError);
+    QVERIFY(QFileInfo(link).isSymLink());
+    QLCFixtureDef read;
+    QCOMPARE(read.loadXML(real), QFile::NoError);
+    QCOMPARE(read.model(), QStringLiteral("After"));
+    // Nothing left beside either.
+    QCOMPARE(QDir(dir.filePath(QStringLiteral("app"))).entryList(QDir::Files | QDir::Hidden).size(), 1);
+    QCOMPARE(QDir(dir.filePath(QStringLiteral("synced"))).entryList(QDir::Files | QDir::Hidden).size(), 1);
+
+    // One that points nowhere becomes a file, as before.
+    const QString dead = dir.filePath(QStringLiteral("app/b.qxf"));
+    QVERIFY(QFile::link(dir.filePath(QStringLiteral("gone.qxf")), dead));
+    QCOMPARE(def.saveXML(dead), QFile::NoError);
+    QVERIFY(!QFileInfo(dead).isSymLink());
+
+    // The app's own definitions are never written: the link goes, not the file.
+    const QDir shipped = QLCFixtureDefCache::systemDefinitionDirectory();
+    const QFileInfoList own = shipped.entryInfoList({ QStringLiteral("*.qxf") }, QDir::Files);
+    if (own.isEmpty())
+        QSKIP("no definitions of the app's here");
+    QFile first(own.first().absoluteFilePath());
+    QVERIFY(first.open(QIODevice::ReadOnly));
+    const QByteArray before = first.readAll();
+    first.close();
+    const QString toApp = dir.filePath(QStringLiteral("app/c.qxf"));
+    QVERIFY(QFile::link(own.first().absoluteFilePath(), toApp));
+    QCOMPARE(def.saveXML(toApp), QFile::NoError);
+    QVERIFY(!QFileInfo(toApp).isSymLink());
+    QVERIFY(first.open(QIODevice::ReadOnly));
+    QCOMPARE(first.readAll(), before);
+#endif
+}
+
+/* A Fixture Editor import from Avolites (.d4). Cut off, it was taken for a
+   whole one with what it had so far; a mode without a name, or a channel at
+   three offsets, ended the reading there and the rest was left out. */
+void QLCFixtureDef_Test::anAvolitesFileIsReadWholeOrNotAtAll()
+{
+    const QByteArray whole =
+        "<?xml version=\"1.0\"?><Fixture Name=\"Spot\" Company=\"Made up\"><Control>"
+        "<Attribute ID=\"Dimmer\" Name=\"Dimmer\" Group=\"I\"><Function Name=\"Dimmer\" Dmx=\"0~65535\"/></Attribute>"
+        "<Attribute ID=\"Red\" Name=\"Red\" Group=\"C\"><Function Name=\"Red\" Dmx=\"0~255\"/></Attribute>"
+        "</Control>"
+        "<Mode><Include><Attribute ID=\"Red\" ChannelOffset=\"0\"/></Include></Mode>"
+        "<Mode Name=\"Odd\"><Include><Attribute ID=\"Dimmer\" ChannelOffset=\"0,1,2\"/>"
+        "<Attribute ID=\"Red\" ChannelOffset=\"3\"/></Include></Mode>"
+        "<Mode Name=\"Full\"><Include><Attribute ID=\"Dimmer\" ChannelOffset=\"0,1\"/>"
+        "<Attribute ID=\"Red\" ChannelOffset=\"2\"/></Include></Mode></Fixture>";
+    QTemporaryDir dir;
+    const QString path = dir.filePath("spot.d4");
+    const auto read = [&path](const QByteArray &bytes, QLCFixtureDef &def, QString *why) {
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size())
+            return false;
+        f.close();
+        AvolitesD4Parser parser;
+        const bool ok = parser.loadXML(path, &def);
+        *why = parser.lastError();
+        return ok;
+    };
+    QString why;
+    QLCFixtureDef def;
+    QVERIFY2(read(whole, def, &why), qPrintable(why));
+    QCOMPARE(def.channels().count(), 3);
+    QCOMPARE(def.modes().count(), 2);
+    QVERIFY(def.mode("Odd") != nullptr && def.mode("Full") != nullptr);
+    QCOMPARE(def.mode("Odd")->channels().count(), 1);
+    QCOMPARE(def.mode("Full")->channels().count(), 3);
+
+    for (int cut : { int(whole.indexOf("</Control>")), int(whole.indexOf("<Mode Name=\"Full\"")), int(whole.size()) - 5 })
+    {
+        QLCFixtureDef half;
+        QVERIFY2(!read(whole.left(cut), half, &why), qPrintable(QString::number(cut)));
+        QVERIFY2(why.contains("damaged or incomplete"), qPrintable(why));
+    }
+}
+
+void QLCFixtureDef_Test::aFullDiskKeepsTheDefinition()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("Mine-Spot.qxf");
+    const auto contents = [&path]() {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    };
+    QLCFixtureDef def;
+    def.setManufacturer("Mine");
+    def.setModel("Spot");
+    def.setType(QLCFixtureDef::MovingHead);
+    QCOMPARE(def.saveXML(path), QFile::NoError);
+    const QByteArray good = contents();
+    QVERIFY(good.contains("</FixtureDefinition>"));
+
+    for (int i = 0; i < 400; ++i)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QStringLiteral("Channel %1").arg(i));
+        QVERIFY(def.addChannel(ch));
+    }
+    {
+        SmallDisk disk(8192);
+        if (!disk.isSmall())
+            QSKIP("no way to fill the disk here");
+        QVERIFY(def.saveXML(path) != QFile::NoError);
+    }
+    QCOMPARE(contents(), good);
+    QCOMPARE(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden), QStringList{ "Mine-Spot.qxf" });
+
+    // Room again: saved.
+    QCOMPARE(def.saveXML(path), QFile::NoError);
+    QVERIFY(contents().contains("Channel 399") && contents().contains("</FixtureDefinition>"));
+}
+
 void QLCFixtureDef_Test::saveLoadXML()
 {
     const QString path("qlcfixturedef_test_saveXML.qxf");
@@ -359,6 +506,91 @@ void QLCFixtureDef_Test::saveLoadXML()
     delete def2;
     QFile::remove(path);
     QVERIFY(QFile::exists(path) == false);
+}
+
+/* The Fixture Editor's Save: 1, 2, 3, each with when it was saved; and a
+   file that never had one says so. */
+void QLCFixtureDef_Test::everySaveIsTheNextVersion()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath("laser.qxf");
+    auto text = [&path]() {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+    };
+
+    QLCFixtureDef def;
+    def.setManufacturer("Foobar");
+    def.setModel("Laser");
+    QLCChannel *ch = new QLCChannel();
+    ch->setName("Whatever");
+    def.addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(&def);
+    mode->setName("Barfoo");
+    def.addMode(mode);
+    mode->insertChannel(ch, 0);
+
+    // Written as it is: no version, and no tag for one.
+    QCOMPARE(def.saveXML(path), QFile::NoError);
+    QVERIFY(!text().contains("DefinitionVersion"));
+    QLCFixtureDef none;
+    QCOMPARE(none.loadXML(path), QFile::NoError);
+    QVERIFY(!none.version().isValid());
+    QVERIFY(none.version().text().isEmpty());
+
+    // Its first save by the editor, and the next from the file.
+    const QDateTime before = QDateTime::currentDateTimeUtc().addSecs(-1);
+    QCOMPARE(none.saveNextVersion(path), QFile::NoError);
+    QCOMPARE(none.version().number, 1);
+    QVERIFY(none.version().saved >= before && none.version().saved <= before.addSecs(60));
+    QLCFixtureDef again;
+    QCOMPARE(again.loadXML(path), QFile::NoError);
+    QCOMPARE(again.version().number, 1);
+    QCOMPARE(again.version().saved, none.version().saved);
+    QCOMPARE(again.manufacturer(), QString("Foobar"));
+    QCOMPARE(again.modes().size(), 1);
+    QCOMPARE(again.saveNextVersion(path), QFile::NoError);
+    QCOMPARE(again.version().number, 2);
+    QVERIFY(again.version().saved > none.version().saved);      // the same second, all the same
+    QVERIFY2(again.version().text().startsWith("version 2, "), qPrintable(again.version().text()));
+
+    // A copy has the same version; a plain save (a show's, a backup's) too.
+    QLCFixtureDef copy(&again);
+    QCOMPARE(copy.version().number, 2);
+    QCOMPARE(copy.saveXML(path), QFile::NoError);
+    QLCFixtureDef same;
+    QCOMPARE(same.loadXML(path), QFile::NoError);
+    QCOMPARE(same.version().number, 2);
+    QCOMPARE(same.version().saved, again.version().saved);
+
+    // This computer's clock is behind the one that saved the last: later still.
+    QLCFixtureDef::Version ahead;
+    ahead.number = 5;
+    ahead.saved = QDateTime::currentDateTimeUtc().addDays(1);
+    same.setVersion(ahead);
+    QCOMPARE(same.saveNextVersion(path), QFile::NoError);
+    QCOMPARE(same.version().number, 6);
+    QVERIFY(same.version().saved > ahead.saved);
+
+    // A save that fails is not a version.
+    QVERIFY(same.saveNextVersion(dir.filePath("nowhere/laser.qxf")) != QFile::NoError);
+    QCOMPARE(same.version().number, 6);
+
+    // Under another name it is another fixture: 1.
+    same.setModel("Laser II");
+    QCOMPARE(same.saveNextVersion(path), QFile::NoError);
+    QCOMPARE(same.version().number, 1);
+    QCOMPARE(same.saveNextVersion(path), QFile::NoError);
+    QCOMPARE(same.version().number, 2);
+
+    // A tag nobody can read is no version, and the rest still loads.
+    QString broken = text();
+    broken.replace(QRegularExpression("<DefinitionVersion[^>]*>2<"), "<DefinitionVersion Saved=\"soon\">two<");
+    QVERIFY(broken.contains(">two<"));
+    QLCFixtureDef odd;
+    QVERIFY(odd.loadXMLData(broken.toUtf8()));
+    QVERIFY(!odd.version().isValid());
+    QCOMPARE(odd.model(), QString("Laser II"));
 }
 
 QTEST_APPLESS_MAIN(QLCFixtureDef_Test)

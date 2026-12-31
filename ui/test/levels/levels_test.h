@@ -100,10 +100,13 @@ private slots:
     void aGreyedMenuItemOrToolButtonAnswersAClick();
     /** A greyed page's banner says its level, and its Switch raises it. */
     void aGreyedPagesBannerSwitches();
+    /** Connections ▸ Universes: Advanced, and Classic QLC+, only */
+    void universesIsOnlyAtAdvanced();
     /** Advanced adds no tab and no menu entry: its own rows are greyed
-     *  boxes in Settings (and the follow-ups' switch points). */
+     *  boxes in Settings (and the follow-ups' switch points; Connections'
+     *  Universes page is the one other thing). */
     void advancedAddsOnlyInsideSettingsAndHelp();
-    /** Settings ▸ Advanced ▸ Engine (Q343): greyed at Standard and never
+    /** Settings ▸ Performance ▸ Engine (Q343): greyed at Standard and never
      *  written there; at Advanced its frame rate and priority are saved for
      *  the next start; a rate that is not a whole number of ms is snapped;
      *  the diagnostics say the frame rate and the universes. */

@@ -206,11 +206,23 @@ public:
      *  and floorRadius -- worked out again when the subject or the heads
      *  move. Declared as `effect.floorFollow = true`. */
     bool        wantsFloorFollow() const { return m_wantsFloorFollow; }
+    /** It reacts to where moving lights' beams, or a person, are (the Catch
+     *  effects, LightCatch): it runs on lights that cannot point (the
+     *  fixture type "fixed"), and each tick gets what each head has caught
+     *  as "_caught", by the look's catches and reach. Declared as
+     *  `effect.catches = true`. */
+    bool        wantsCaught() const { return m_wantsCaught; }
     /** It reads the cue's time as "_cueTime" (seconds): the look's Length,
      *  else the chase step or Show Tree cue it plays in, else its
      *  naturalDurationMs -- what a one-shot's run length is. Declared as
      *  `effect.cueTime = true`. */
     bool        wantsCueTime() const { return m_wantsCueTime; }
+    /** It plays the look's colour palettes themselves (Palette Steps): each
+     *  head gets "look", the look's colours as that head shows them as a
+     *  layer's Colour (its white, amber and UV, a gel by its own emitters),
+     *  and what it answers is the head's colour, black included. Declared as
+     *  `effect.playsPalettes = true`. */
+    bool        playsPalettes() const { return m_playsPalettes; }
     /** A run of Once (At the end: Hold) with its Length on auto ends when the script says it
      *  is done (state.done), not at the cue's time: Fire Spread ends when
      *  the fire has reached every head, and holds (At the end: Hold) as it
@@ -344,10 +356,18 @@ public:
     /** Create a fresh empty state object in this engine. */
     QJSValue newState();
 
+    /** The error its tick() ends in, frame after frame, so it plays nothing:
+     *  empty while it answers (one bad frame is not said) */
+    QString tickError() const { return m_threw >= 10 ? m_tickError : QString(); }
+
     /** Access the engine (e.g. to build JS arg objects). */
     QJSEngine *engine() const { return const_cast<QJSEngine*>(&m_engine); }
 
 private:
+    /** load(), but for the watch on its time (ScriptWatch) */
+    bool read(const QString &path);
+    /** It never came to an end: said, and not run again till its file changes */
+    void neverEnds(const QString &why);
     bool parseMeta();
 
     /** Wrap a QLC+ RGBScript (rgbMap/rgbMapStepCount API) as an effect: parse its
@@ -359,6 +379,9 @@ private:
     QJSEngine m_engine;
     QJSValue  m_script;   // the object returned by the IIFE
     QJSValue  m_tickFn;   // the tick() function ref
+    QString   m_tickError;          //!< what tick() last threw
+    int       m_threw = 0;          //!< how many times running
+    int       m_errorsSaid = 0;     //!< in the log
     int       m_packedSaid = -1;  //!< what __packedAnswers was last set to (-1: never)
 
     QString     m_filePath;
@@ -377,7 +400,9 @@ private:
     bool        m_wantsFloorPlace = false;
     QString     m_mirrorPairsParam;
     bool        m_wantsFloorFollow = false;
+    bool        m_wantsCaught = false;
     bool        m_wantsCueTime = false;
+    bool        m_playsPalettes = false;
     bool        m_endsWhenDone = false;
     QString     m_hostSpreadParam;
     QStringList m_fixtureTypes;

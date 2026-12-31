@@ -23,7 +23,7 @@ definitions), else the finished course show. The last line is
 ## What it walks
 
 `tools/uxwalk/uxwalk.cpp` (built only with `-DQLC_UXWALK=ON`; `make ux-walk`
-configures `build-uxwalk/`) loads the show with Settings ▸ Units set first,
+configures `build-uxwalk/`) loads the show with Settings ▸ Appearance ▸ Units set first,
 then walks one or more groups:
 
 | group | what |
@@ -61,7 +61,7 @@ From the rule book (ids as in `ux_rules.json`):
 - every rule with a `patterns.forbid_regex` over `ui_text`, applied to the
   app's own words (labels, buttons, menu items, tooltips, titles, headers,
   messages -- not the show's names in lists), as written there;
-- **UX-01** lengths follow Settings ▸ Units: no metric length while Feet,
+- **UX-01** lengths follow Settings ▸ Appearance ▸ Units: no metric length while Feet,
   no imperial while Millimetres (units_test's patterns, tuned; a text that
   shows both kinds is about units and is skipped);
 - **UX-07 / UX-08** Title Case for menu items and buttons

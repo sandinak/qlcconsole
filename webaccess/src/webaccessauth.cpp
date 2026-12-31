@@ -27,6 +27,7 @@
 
 #include "webaccessauth.h"
 #include "qlcconfig.h"
+#include "qlcfile.h"
 
 #include "qhttprequest.h"
 #include "qhttpresponse.h"
@@ -93,12 +94,8 @@ bool WebAccessAuth::savePasswordsFile() const
     if (m_passwordsFile.isEmpty())
         return false;
 
-    QFile file(m_passwordsFile);
-
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
-        return false;
-
-    QTextStream stream(&file);
+    QByteArray lines;
+    QTextStream stream(&lines);
 
     foreach (QString username, m_passwords.keys())
     {
@@ -111,7 +108,20 @@ bool WebAccessAuth::savePasswordsFile() const
             << user.passwordSalt << Qt::endl;
     }
 
-    return true;
+    stream.flush();
+    /* Its owner's only, from its first byte: writeWhole() gives the new file
+       the rights of the one there, so there is one. */
+    const QFileDevice::Permissions owners = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
+    QFile there(m_passwordsFile);
+    const bool made = there.open(QIODevice::WriteOnly | QIODevice::NewOnly, owners);
+    there.close();
+    if (!made)
+        QFile::setPermissions(m_passwordsFile, owners);
+    if (QLCFile::writeWhole(m_passwordsFile, lines) == QFile::NoError)
+        return true;
+    if (made)
+        QFile::remove(m_passwordsFile);
+    return false;
 }
 
 WebAccessUser WebAccessAuth::authenticateRequest(const QHttpRequest* req, QHttpResponse* res) const
@@ -142,11 +152,43 @@ WebAccessUser WebAccessAuth::authenticateRequest(const QHttpRequest* req, QHttpR
     QString username = authentication.left(colonIndex);
     QString password = authentication.mid(colonIndex + 1);
 
-    QMap<QString, WebAccessUser>::const_iterator userIterator = m_passwords.find(username);
-    if (userIterator == m_passwords.end() || ! this->verifyPassword(password, *userIterator))
+    if (tooManyTries(req->remoteAddress()))
         return WebAccessUser();
 
+    QMap<QString, WebAccessUser>::const_iterator userIterator = m_passwords.find(username);
+    if (userIterator == m_passwords.end() || ! this->verifyPassword(password, *userIterator))
+    {
+        wrongTry(req->remoteAddress());
+        return WebAccessUser();
+    }
+
     return *userIterator;
+}
+
+bool WebAccessAuth::tooManyTries(const QString &address) const
+{
+    const auto it = m_tries.constFind(address);
+    if (it == m_tries.constEnd())
+        return false;
+    if (it->since.hasExpired(kTriesMs))
+    {
+        m_tries.erase(it);
+        return false;
+    }
+    return it->wrong >= kMaxTries;
+}
+
+void WebAccessAuth::wrongTry(const QString &address) const
+{
+    // Addresses are cheap: no more of them kept than a show network has.
+    if (!m_tries.contains(address) && m_tries.size() >= 256)
+        m_tries.erase(m_tries.constBegin());
+    Tries &t = m_tries[address];
+    if (t.wrong++ == 0)
+        t.since.start();
+    if (t.wrong == kMaxTries)
+        qWarning().noquote() << "Web access:" << kMaxTries << "wrong passwords from" << address
+                             << "- it is not listened to for a minute";
 }
 
 void WebAccessAuth::addUser(const QString& username, const QString& password, WebAccessUserLevel level)

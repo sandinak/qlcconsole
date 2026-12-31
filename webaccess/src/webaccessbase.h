@@ -24,8 +24,11 @@
 #include <QHash>
 #include <QHostAddress>
 #include <QList>
+#include <QMutex>
+#include <QQueue>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 
 #include <memory>
 
@@ -136,6 +139,9 @@ protected:
     /** True when @a path (as the page asks for it) is a picture the show
      *  puts on the page: only those are served from outside the web folder */
     virtual bool isShowImage(const QString &path) const;
+    /** Close every open page signed in as @a username but @a except: the
+     *  account's password or level changed, or it's gone. */
+    void closePagesOf(const QString &username, const QHttpConnection *except = nullptr);
     bool authenticateRequest(QHttpRequest *req, QHttpResponse *resp, WebAccessUser &user);
     bool acceptWebSocket(QHttpResponse *resp, const WebAccessUser &user);
     QByteArray extractProjectXml(const QHttpRequest *req) const;
@@ -184,11 +190,13 @@ protected:
     virtual void forgetConnection(QHttpConnection *conn);
 
 private slots:
-    /** The network thread's traffic, here: a request (answered by
-     *  slotHandleHTTPRequest()), a WebSocket's text and its close, by id */
+    /** What the network thread hears, on that thread: a request (answered
+     *  by slotHandleHTTPRequest()), a WebSocket's text and its close, by id */
     void slotNetRequest(QHttpRequest *req, quint64 connection, bool keepAlive);
     void slotNetWebSocketText(quint64 connection, QString data, int fast);
     void slotNetWebSocketClose(quint64 connection);
+    /** The next turn of the event loop: what waits is answered */
+    void slotNextTurn();
 
 protected slots:
     virtual void slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp) = 0;
@@ -220,6 +228,38 @@ protected:
      *  too, until their close comes) */
     QHash<quint64, QHttpConnection *> m_handles;
     int m_phoneFast = 0;
+
+    /** What the network thread heard and is not answered yet, in order. The
+        pages get kPagesTurnMs of each turn of the event loop and no more:
+        everything queued for this thread is delivered before its timers and
+        keys, so pages that ask without a pause would keep GO waiting. For
+        the same reason it is put in line there, not sent here an event at a
+        time: this thread is woken once, however much comes. */
+    struct Heard
+    {
+        enum Kind { Request, Text, Close } kind;
+        quint64 connection;
+        QHttpRequest *req;      // Request
+        bool keepAlive;         // Request
+        QString text;           // Text
+        int fast;               // Text
+    };
+    static const int kPagesTurnMs = 10;
+    /** A page this many messages behind asks without waiting for an answer
+        (a page stuck in a loop): it is let go, and opens again. */
+    static const int kMostWaiting = 5000;
+    QMutex m_heardMutex;                    // these three, on both threads
+    QQueue<Heard> m_heard;
+    /** By connection, how many of its texts are in m_heard; one more than
+        kMostWaiting: it is being closed, and they are not answered */
+    QHash<quint64, int> m_textsWaiting;
+    bool m_awake = false;                   // slotNextTurn() is on its way
+    QTimer m_turn;
+    qint64 m_turnUsedNs = 0;
+    void hear(const Heard &what);
+    bool nextHeard(Heard *next);
+    void answerHeard();
+    void answerText(quint64 connection, const QString &data, int fast);
     bool m_pendingProjectLoaded;
     /** A loopback visitor is this computer's operator. The tests turn it off
      *  to stand in for a visitor from the network, which loopback can't. */

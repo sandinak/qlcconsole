@@ -96,6 +96,11 @@ void E131Plugin::init()
         }
     }
     std::sort(discovered.begin(), discovered.end(), addressCompare);
+    /* Room for every network there could be, taken before anything is sent:
+       the universe threads read this list as they send, and a network that
+       appears mid-show must not move it to a bigger place under them. */
+    if (m_IOmapping.isEmpty())
+        m_IOmapping.reserve(256);
     m_IOmapping.append(discovered);
 }
 
@@ -331,6 +336,14 @@ QStringList E131Plugin::outputProblems(quint32 output, quint32 universe) const
     return out;
 }
 
+QList<QLCIOPlugin::OutputTrouble> E131Plugin::outputTroubles(quint32 output, quint32 universe) const
+{
+    if (output >= quint32(m_IOmapping.count()))
+        return QList<OutputTrouble>();
+    E131Controller *ctrl = m_IOmapping.at(int(output)).controller;
+    return ctrl != NULL ? ctrl->outputTroubles(universe) : QList<OutputTrouble>();
+}
+
 void E131Plugin::writeUniverse(quint32 universe, quint32 output, const QByteArray &data, bool dataChanged)
 {
     Q_UNUSED(dataChanged)
@@ -546,5 +559,8 @@ void E131Plugin::refreshTransmitGate()
 {
     for (const E131IO &io : m_IOmapping)
         if (io.controller != NULL)
+        {
+            io.controller->followInterface();
             io.controller->refreshTransmitGate();
+        }
 }

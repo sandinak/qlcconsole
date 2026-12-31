@@ -108,8 +108,8 @@ by hand, and which fixture type and mode it was. It also holds the room's
 
 **Still at the venue?** It is asked only when the venue isn't clear. When you
 open a show whose applied venue was last changed more than 20 hours ago:
-with **Venues** turned off for the show (View ▸ Workspace ▸ Tabs &
-Features…) nothing is asked; with only one venue on file, that one is used;
+with **Venues** turned off for the show (View ▸ Workspace ▸
+Custom…) nothing is asked; with only one venue on file, that one is used;
 with several, the one whose room output this network reaches is used, and
 the status bar says so. Otherwise the laptop asks "Still at Lincoln HS?" in
 a window that stays in front of every other and opens on the main window's
@@ -391,8 +391,8 @@ when the light was focused again since you opened the menu.
 
 ## Practice: scramble and focus back
 
-For the classroom, and only in a [Teaching mode](teaching.md) show (File ▸
-Show Settings…): without it the scramble is not offered. A **scramble** knocks every moving head in the focus
+For the classroom, and only in a [Teaching mode](teaching.md) show
+(Settings ▸ Teaching): without it the scramble is not offered. A **scramble** knocks every moving head in the focus
 calls off its target by a random amount of pan and tilt. You focus them
 back, call by call, as you would in a new room, and you are scored on how
 many degrees off each light ends up, how long it takes and how many saves
@@ -430,11 +430,11 @@ Put the focus at the top of a pre-show cue list, so the list and the focus
 are one checklist:
 
 1. Make a cue for it (its looks are the preset: work light, or the first
-   call's lights parked at their point) and tick **Make this a venue
-   focus cue** on its cue page (or choose it from the **Focus ▾** menu in
-   the cue page's header, or in the Workbench's header). The F column
-   says **focus**. It is greyed, saying why, until the show has focus
-   calls.
+   call's lights parked at their point) and choose **Make This a Venue
+   Focus Cue** from the **Focus ▾** menu in the cue page's header, or in
+   the Workbench's. The F column says **focus**, and the cue's page says
+   it is one. The menu line is greyed, saying why, until the show has
+   focus calls.
 2. **GO** onto it in Operate. The cue's looks play and the focus calls are
    **armed**: nothing moves yet. The laptop says a line that depends on the
    pad's role, and the cue page, the Run tab and the footer say **Venue
@@ -468,6 +468,11 @@ are one checklist:
    date, so an old room is never corrected by mistake. Typing holds the
    clock. With no venue applied there is nothing to confirm, so A is not
    used for it.
+   If it can't begin, the Run tab and the cue's page say why in place of
+   "waiting for the controller". When the show has no focus calls, or none
+   of them has a light, there is nothing to wait for: they and the footer
+   say "Venue focus: this show has no focus calls. GO for the next cue",
+   Start Venue Focus is away, and **⌘↩** is GO again.
 4. Work the calls as below. To finish: in the Tools role **Menu**, or
    **RT** on the last call; in the Run role hold **LT** and press **Menu**
    (a Menu tap does nothing, and RT on the last call only says "Last

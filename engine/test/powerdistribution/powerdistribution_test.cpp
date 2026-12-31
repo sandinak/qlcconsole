@@ -444,7 +444,7 @@ void PowerDistribution_Test::venueFileRefusesWhatIsNotAVenue()
     QVERIFY(!Venue::importFromFile(NULL, dir.filePath("x.venue")));
 
     // Nowhere to write, nothing to read
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("cannot write venue file"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Could not write .*no/such/dir/x.venue"));
     QVERIFY(!Venue::exportToFile(&show, dir.filePath("no/such/dir/x.venue"), Venue::AllSections));
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression("cannot read venue file"));
     QVERIFY(!Venue::importFromFile(&show, dir.filePath("missing.venue")));
@@ -484,6 +484,38 @@ void PowerDistribution_Test::venueFileRefusesWhatIsNotAVenue()
     QCOMPARE(show.powerDistribution()->sources().count(), 1);
     QCOMPARE(show.powerDistribution()->sources()[0].name, QString("Later"));
     QCOMPARE(show.powerDistribution()->sources()[0].circuits.count(), 2);
+}
+
+void PowerDistribution_Test::aCutOffVenueFileReplacesNothing()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath("house.venue");
+    Doc house(this);
+    house.powerDistribution()->sources().append(distro());
+    QVERIFY(Venue::exportToFile(&house, path, Venue::AllSections));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray whole = f.readAll();
+    f.close();
+
+    Doc show(this);
+    PowerSource own;
+    own.name = "Tour Distro";
+    show.powerDistribution()->sources().append(own);
+    show.resetModified();
+    for (const char *upTo : { "<PowerDistribution", "House Distro", "SR Circuit", "SL Circuit", "</Venue" })
+    {
+        const int at = whole.indexOf(upTo);
+        QVERIFY2(at > 0, upTo);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(whole.left(at));
+        f.close();
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("cannot read venue file"));
+        QVERIFY2(!Venue::importFromFile(&show, path), upTo);
+        QVERIFY(!show.isModified());
+        QCOMPARE(show.powerDistribution()->sources().count(), 1);
+        QCOMPARE(show.powerDistribution()->sources()[0].name, QString("Tour Distro"));
+    }
 }
 
 QTEST_MAIN(PowerDistribution_Test)

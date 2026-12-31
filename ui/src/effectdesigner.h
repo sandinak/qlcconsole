@@ -21,6 +21,7 @@
 #ifndef EFFECTDESIGNER_H
 #define EFFECTDESIGNER_H
 
+#include <functional>
 #include <QPointer>
 #include <QDialog>
 #include <QWidget>
@@ -210,6 +211,11 @@ public:
     /** The hidden scene the preview runs (invalid when there's no draft). */
     quint32 previewSceneId() const { return m_sceneId; }
     bool isPreviewing() const;
+    /** In a Workbench docked in the Show Tree: true from @a offStage while
+     *  its PREVIEW is on Screens only, and nothing here goes on the rig. */
+    void setOffStage(const std::function<bool()> &offStage) { m_offStage = offStage; }
+    /** That choice changed: off the rig, or on it (not after a STOP ALL). */
+    void previewWhereChanged();
     /** What the status line says ("▶ On the rig: 6 heads"). */
     QString previewText() const;
 
@@ -329,6 +335,7 @@ private:
     bool m_previewStarted = false;
     /** RC8: a GO took the stage -- no preview until an edit asks again. */
     bool m_heldByRun = false;
+    std::function<bool()> m_offStage;
     /** The show was saved (not modified) when this draft was made: Cancel
      *  puts it back that way. */
     bool m_cleanAtStart = false;

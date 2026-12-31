@@ -146,7 +146,7 @@ when someone has chosen to run the show.
   no show. 2 — Ignore Blackout and Ignore the Grand Master. 3 — a relay is
   on or off; never dimmed or faded, and the Grand Master can't switch it
   off. 4 — on its own (On when not in use) when you switch to Operate,
-  which is the show's setting in Settings ▸ Advanced ▸ Output.
+  which is the show's setting in Settings ▸ Output.
 
 ## How this lesson was checked
 

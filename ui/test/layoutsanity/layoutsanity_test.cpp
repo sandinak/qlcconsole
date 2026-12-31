@@ -814,7 +814,7 @@ QList<Screen> screens()
             })
          << tab(QStringLiteral("Show Tree"), [](App *app, QWidget *) {
                 // Notes: a note on one cue, then a cue with none (the walker's
-                // UX-34: "No notes yet" drawn under the note just taken down).
+                // UX-34: the note just taken down still drawn).
                 ShowTreeController *st = docOf(app)->showTree();
                 QList<quint32> cues;
                 for (const ShowTree::Production &p : st->productions())
@@ -1034,10 +1034,10 @@ QList<Screen> screens()
          << screen(QStringLiteral("Universe patch editor"), [](App *app) -> QWidget * {
                 return new InputOutputPatchEditor(nullptr, 0, docOf(app)->inputOutputMap(), docOf(app));
             })
-         << screen(QStringLiteral("Preferences"), [](App *app) -> QWidget * {
+         << screen(QStringLiteral("Settings"), [](App *app) -> QWidget * {
                 return new AppSettings(app);
             })
-         << screen(QStringLiteral("Show Settings"), [](App *app) -> QWidget * {
+         << screen(QStringLiteral("Hazards & Crew"), [](App *app) -> QWidget * {
                 return new ShowSettingsDialog(docOf(app));
             })
          << screen(QStringLiteral("Show Status"), [](App *) -> QWidget * {
@@ -1510,6 +1510,11 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
         t.groups << doc->fixtureGroups().first()->id();
     else
         t.fixtures = someFixtures(doc);
+    // A row is there only for what a light in the layer can do: one with a
+    // gobo, a zoom and the rest is needed to see them all.
+    for (const FixtureGroup *g : doc->fixtureGroups())
+        if (g->name() == QLatin1String("AT-Spots") && !t.groups.contains(g->id()))
+            t.groups << g->id();
     const quint32 layer = st->addLayer(cue, t);
     QVERIFY(layer != ShowTree::invalidId());
     for (const quint32 pid : { paletteOf(doc, QLCPalette::Color), paletteOf(doc, QLCPalette::Dimmer),
@@ -1593,7 +1598,7 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
             const QPalette pal = host->palette();
             const double text = contrast(pal.color(QPalette::WindowText).rgb(), got);
             QVERIFY2(text >= 4.5, qPrintable(QStringLiteral("%1: text contrast %2").arg(what).arg(text)));
-            const QRgb grey = pal.color(QPalette::Disabled, QPalette::Text).rgb();
+            const QRgb grey = AppUtil::quietTextColor(pal).rgb();
             const double onBand = contrast(grey, got), onPage = contrast(grey, pal.color(QPalette::Window).rgb());
             QVERIFY2(onBand >= onPage * 0.75 || onBand >= 3.0,
                      qPrintable(QStringLiteral("%1: grey contrast %2 (page %3)").arg(what).arg(onBand).arg(onPage)));
@@ -1650,7 +1655,7 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
             const QRgb stripBg = stripImg.pixel(qRound(4 * stripImg.devicePixelRatio()), stripImg.height() / 2);
             QVERIFY2(closeTo(stripBg, bandColour(strip->palette(), 0).rgb()), qPrintable(where + ": the strip has no band"));
 
-            /* Its links ("Steps (12)", "Make reusable…") read on the page and
+            /* Its links ("Steps (12)", "Make Reusable…") read on the page and
                in a field (WCAG AA) and are drawn in the theme's Link colour,
                after a theme change too -- the dark themes had kept a dark blue. */
             {
@@ -1674,19 +1679,18 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
                                                          .arg(where, link.name())));
             }
 
-            // Notes, none: the header, the one "No notes yet" line, the add box.
+            // Notes, none: the header, then the add box, and no hole between.
             ShowNotesPane *notes = view->notesPane();
             QLabel *nTitle = notes->findChild<QLabel *>(QStringLiteral("stNotesTitle"));
-            QLabel *nEmpty = notes->findChild<QLabel *>(QStringLiteral("stNotesEmpty"));
             QWidget *nInput = notes->findChild<QWidget *>(QStringLiteral("stNoteInput"));
-            QVERIFY(nTitle != nullptr && nEmpty != nullptr && nInput != nullptr);
-            QVERIFY2(nEmpty->isVisible(), qPrintable(where + ": no \"No notes yet\" line"));
+            QVERIFY(nTitle != nullptr && nInput != nullptr);
+            QVERIFY2(nInput->isVisible(), qPrintable(where + ": nowhere to add a note"));
             const int top = nTitle->mapTo(notes, QPoint(0, nTitle->height())).y();
             const int box = nInput->mapTo(notes, QPoint()).y();
             const int line = notes->fontMetrics().lineSpacing();
-            const int gap = box - top - nEmpty->height();
+            const int gap = box - top;
             QVERIFY2(gap <= line, qPrintable(QStringLiteral("%1: %2 px between the notes' header and the add box "
-                                                            "past the \"No notes yet\" line (a line is %3)")
+                                                            "(a line is %3)")
                                                  .arg(where).arg(gap).arg(line)));
 
             // His screen and up: the rows through the effect without scrolling.
@@ -1721,6 +1725,157 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
     }
 }
 
+/* UX-77: every cue, hit and layer of the course's show, on every tab, and its
+   productions, cue lists, songs and hits: the page has names, values and what is wrong, and no line on how it works (owner,
+   2026-12-29: "no one is gonna read all that"). */
+void LayoutSanity_Test::theCommandLinesAnswerReads()
+{
+    QVERIFY(tab(QStringLiteral("Show Tree")).make(m_app) != nullptr);
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    const int oldTheme = m_app->theme();
+    auto cleanup = qScopeGuard([&]() {
+        m_app->setTheme(oldTheme);
+        view->runCommand(QStringLiteral("clear"));
+        settle();
+    });
+    QLabel *said = view->findChild<QLabel *>(QStringLiteral("stCommandMessage"));
+    QVERIFY(said != nullptr);
+    QStringList bad;
+    auto reads = [&](int theme, const char *when) {
+        const QColor ink = said->palette().color(QPalette::WindowText), paper = qApp->palette().color(QPalette::Window);
+        if (StateColours::contrast(ink, paper) < 4.5)
+            bad << QStringLiteral("theme %1, %2: %3 on %4").arg(theme).arg(QLatin1String(when), ink.name(), paper.name());
+    };
+    for (int theme : { App::ThemeTan, App::ThemeBlue, App::ThemeQLCOriginal, App::ThemeRedShift, App::ThemeVSCodeDark })
+    {
+        m_app->setTheme(theme);
+        settle();
+        reads(theme, "as picked");
+        view->showTyped(QStringLiteral("cd /"), QStringLiteral("Also changed 1.0.2 Chorus"));
+        reads(theme, "an edit's line");
+        QVERIFY(view->runCommand(QStringLiteral("cd /")));
+        reads(theme, "a line's answer");
+        QVERIFY(!view->runCommand(QStringLiteral("cd nowhere at all")));
+        view->showTyped(QStringLiteral("cd /"));
+        reads(theme, "an edit's line after an error");
+    }
+    QVERIFY2(bad.isEmpty(), qPrintable(bad.join(QLatin1Char('\n'))));
+}
+
+void LayoutSanity_Test::theShowTreePagesDontExplain()
+{
+    QVERIFY(tab(QStringLiteral("Show Tree")).make(m_app) != nullptr);
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    ShowTreeController *st = m_app->doc()->showTree();
+    m_app->resize(1440, 900);
+    const ShowTreeView::CueTab oldTab = view->cueTab();
+    // A row picked selects its fixtures and plays its cue: put back what was
+    // selected, and nothing playing (the footer test reads both).
+    const QList<quint32> oldSelection = m_app->doc()->programmerSelection();
+    auto cleanup = qScopeGuard([&]() {
+        view->setCueMoreOpen(false);
+        view->showCueTab(oldTab);
+        st->stopPreview();
+        m_app->doc()->setProgrammerSelection(oldSelection);
+        m_app->resize(1280, 800);
+        settle();
+    });
+    view->setCueMoreOpen(true);
+
+    // Lists of names, as long as what they list.
+    const QStringList names = { QStringLiteral("stCueTracked"), QStringLiteral("stCueNext"), QStringLiteral("stCueLooks"),
+                                QStringLiteral("stLayerContents"), QStringLiteral("stFixed"),
+                                QStringLiteral("stListInfo") };
+    const int most = 12;
+    QSet<QString> wordy;
+    int pages = 0;
+    auto look = [&](const char *pageName, const QString &at) {
+        QCoreApplication::processEvents();
+        QWidget *page = view->findChild<QWidget *>(pageName);
+        QVERIFY2(page != nullptr && page->isVisible(), qPrintable(at));
+        ++pages;
+        for (const QLabel *l : page->findChildren<QLabel *>())
+        {
+            if (!l->isVisible() || names.contains(l->objectName()))
+                continue;
+            QTextDocument d;
+            d.setHtml(l->text());
+            const QString said = (Qt::mightBeRichText(l->text()) ? d.toPlainText() : l->text()).simplified();
+            if (said.split(QLatin1Char(' ')).count() > most)
+                wordy << QStringLiteral("%1: %2").arg(at, said);
+        }
+        // What was taken off is there to ask for.
+        int asks = 0;
+        for (const QToolButton *b : page->findChildren<QToolButton *>())
+            if (b->text() == QStringLiteral("ⓘ") && b->isVisible())
+            {
+                ++asks;
+                QVERIFY2(!b->toolTip().isEmpty(), qPrintable(at));
+            }
+        QVERIFY2(asks == 1, qPrintable(at));
+    };
+    for (const ShowTree::Production &p : st->productions())
+        for (const ShowTree::CueList &l : p.lists)
+        {
+            const QList<ShowTree::ResolvedCue> on = st->resolved(l);
+            for (int i = 0; i < l.cues.count(); ++i)
+            {
+                const quint32 cue = l.cues.at(i).id;
+                const QString name = st->cueLabel(l, i);
+                QVERIFY2(view->selectNode(cue), qPrintable(name));
+                for (int t = 0; t < ShowTreeView::CueTabCount; ++t)
+                {
+                    view->showCueTab(ShowTreeView::CueTab(t));
+                    look("stCuePage", QStringLiteral("cue %1, tab %2").arg(name).arg(t));
+                    if (QTest::currentTestFailed())
+                        return;
+                }
+                for (const ShowTree::ResolvedLayer &rl : on.at(i).layers)
+                {
+                    if (rl.own ? !view->selectNode(rl.layerId, cue) : !view->selectTracked(cue, rl.target.signature()))
+                        continue;       // a hit's, folded away
+                    look("stLayerPage", QStringLiteral("%1 in cue %2").arg(st->targetLabel(rl.target), name));
+                    if (QTest::currentTestFailed())
+                        return;
+                }
+            }
+        }
+    QVERIFY2(pages > 60, qPrintable(QString::number(pages)));
+
+    // The rows above the cues: a page each, its own ⓘ beside the title.
+    QTreeWidget *tree = view->findChild<QTreeWidget *>(QStringLiteral("stTree"));
+    QVERIFY(tree != nullptr);
+    const QList<QPair<int, QString>> about = { { ShowTreeView::ProductionNode, QStringLiteral("stProdAbout") },
+                                               { ShowTreeView::ListNode, QStringLiteral("stListAbout") },
+                                               { ShowTreeView::SectionNode, QStringLiteral("stSectionAbout") },
+                                               { -1, QStringLiteral("stListAbout") } };      // the Hits: a list of looks
+    for (const QPair<int, QString> &one : about)
+    {
+        QTreeWidgetItem *row = nullptr;
+        for (QTreeWidgetItemIterator it(tree); *it != nullptr && row == nullptr; ++it)
+        {
+            const int kind = (*it)->data(0, ShowTreeView::KindRole).toInt();
+            const bool hits = kind == ShowTreeView::ListNode && st->isLooks((*it)->data(0, ShowTreeView::IdRole).toUInt());
+            if ((hits ? -1 : kind) == one.first)
+                row = *it;
+        }
+        QVERIFY2(row != nullptr, qPrintable(one.second));
+        const QString name = row->text(0);
+        tree->setCurrentItem(row);
+        look("stInspector", name);
+        if (QTest::currentTestFailed())
+            return;
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+            QVERIFY(m_app->grab().save(QStringLiteral("%1/treepage-%2.png").arg(shots).arg(one.first)));
+        const QToolButton *b = view->findChild<QToolButton *>(one.second);
+        QVERIFY2(b != nullptr && b->isVisible() && b->toolTip().split(QLatin1Char(' ')).count() > most, qPrintable(name));
+    }
+    QVERIFY2(wordy.isEmpty(), qPrintable(QStringList(wordy.cbegin(), wordy.cend()).join(QLatin1Char('\n'))));
+}
+
 void LayoutSanity_Test::theCueReuseRowShots()
 {
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -1730,7 +1885,7 @@ void LayoutSanity_Test::theCueReuseRowShots()
     QVERIFY(tab(QStringLiteral("Show Tree")).make(m_app) != nullptr);
     ShowTreeView *view = ShowTreeView::instance();
     QVERIFY(view != nullptr);
-    // A cue that is not reusable: its Reuse row offers "Make reusable…".
+    // A cue that is not reusable: its Reuse row offers "Make Reusable…".
     ShowTreeController *st = m_app->doc()->showTree();
     quint32 cue = ShowTree::invalidId();
     for (const ShowTree::Production &p : st->productions())
@@ -1740,9 +1895,11 @@ void LayoutSanity_Test::theCueReuseRowShots()
                     cue = c.id;
     QVERIFY(cue != ShowTree::invalidId());
     QVERIFY(view->selectNode(cue));
+    view->setCueMoreOpen(true);     // the Links row is under More Cue Settings
     const int oldTheme = m_app->theme();
     const QPalette light = QApplication::palette();
     auto cleanup = qScopeGuard([&]() {
+        view->setCueMoreOpen(false);
         QApplication::setPalette(light);
         m_app->setTheme(oldTheme);
         m_app->resize(1280, 800);
@@ -1872,7 +2029,7 @@ void LayoutSanity_Test::everyLinkReadsInBothThemes()
 
     const int oldTheme = m_app->theme();
     const QPalette light = QApplication::palette();
-    /* The cue page's links include "Make reusable…", behind More Cue
+    /* The cue page's links include "Make Reusable…", behind More Cue
        Settings at Standard (the depth plan, D1): open, so it is read. */
     if (ShowTreeView::instance() != nullptr)
         ShowTreeView::instance()->setCueMoreOpen(true);
@@ -1921,7 +2078,7 @@ void LayoutSanity_Test::everyLinkReadsInBothThemes()
         settle();
     }
     qInfo().noquote() << "links checked:" << checked.join(QStringLiteral(", "));
-    // The UX review's case is among them: the cue page's "Make reusable…".
+    // The UX review's case is among them: the cue page's "Make Reusable…".
     QVERIFY2(checked.contains(QStringLiteral("stCueReuse")), qPrintable(checked.join(QStringLiteral(", "))));
     QVERIFY2(failures.isEmpty(), qPrintable(QLatin1Char('\n') + failures.join(QLatin1Char('\n'))));
 }
@@ -2095,10 +2252,10 @@ void LayoutSanity_Test::aLongBuildBarReplyWrapsAndLeavesTheLine()
     bar.resize(700, 200);
     bar.show();
     settle();
-    // The line keeps most of the bar, the reply sits under it whole, and the
+    // The line keeps most of the bar, the reply sits over it whole, and the
     // bar's own minimum does not grow with the text.
     QVERIFY2(line->width() >= 300, qPrintable(QString::number(line->width())));
-    QVERIFY(msg->geometry().top() >= line->geometry().bottom());
+    QVERIFY(msg->geometry().bottom() <= line->mapTo(&bar, QPoint(0, 0)).y());
     QVERIFY(msg->height() >= 2 * msg->fontMetrics().height());
     QVERIFY2(bar.minimumSizeHint().width() < 700, qPrintable(QString::number(bar.minimumSizeHint().width())));
 }
@@ -2163,9 +2320,7 @@ void LayoutSanity_Test::theWebAccessStatusIsReadable()
             settle();
             QLabel *status = page->findChild<QLabel *>(QStringLiteral("scWebStatus"));
             QGroupBox *box = page->findChild<QGroupBox *>(QStringLiteral("scWebGroup"));
-            QCheckBox *network = page->findChild<QCheckBox *>(QStringLiteral("scWebNetwork"));
-            QComboBox *reach = page->findChild<QComboBox *>(QStringLiteral("scWebReach"));
-            QVERIFY(status != nullptr && box != nullptr && network != nullptr && reach != nullptr);
+            QVERIFY(status != nullptr && box != nullptr);
             scroll.ensureWidgetVisible(status);
             settle();
             const QString at = QStringLiteral("%1 %2x%3").arg(QLatin1String(st.name)).arg(sz.width()).arg(sz.height());
@@ -2178,9 +2333,7 @@ void LayoutSanity_Test::theWebAccessStatusIsReadable()
                 QVERIFY(box->grab().save(out.absoluteFilePath(QStringLiteral("web-access-box-") + file)));
                 QVERIFY(scroll.grab().save(out.absoluteFilePath(QStringLiteral("web-access-page-") + file)));
             }
-            // The boxes show the setting, and the status says that same reach.
-            QCOMPARE(network->isChecked(), st.network);
-            QCOMPARE(reach->currentData().toInt(), int(st.reach));
+            // The status says the reach Settings ▸ Web Pages has.
             const bool saysShow = status->text().contains(QStringLiteral("show network only"), Qt::CaseInsensitive);
             const bool showOnly = st.on && (st.reach == ShowWebAccess::ShowNetworkOnly
                                             || (st.reach == ShowWebAccess::ShowNetworkWhenThere
@@ -3421,7 +3574,17 @@ void LayoutSanity_Test::everyScreenIsLaidOutCleanly()
         top->resize(want);
         settle();
 
-        const QList<Finding> found = inspect(top);
+        QList<Finding> found = inspect(top);
+        // A text a timer changes as we look (the footer's Next, the page's top
+        // line) is laid out a round later, on a busy machine after the last
+        // one here: a fault is what stays.
+        auto isNew = [&](const Finding &f) { return knownFor(s.name, QLatin1String(z.name), f.text) == nullptr; };
+        for (int again = 0; again < 3 && std::any_of(found.cbegin(), found.cend(), isNew); ++again)
+        {
+            QTest::qWait(50);
+            settle();
+            found = inspect(top);
+        }
         saveShot(top, s.name, QLatin1String(z.name), found);
         for (const Finding &f : found)
         {

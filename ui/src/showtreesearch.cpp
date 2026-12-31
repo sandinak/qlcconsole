@@ -38,6 +38,7 @@
 #include <functional>
 
 #include "showtreecontroller.h"
+#include "keyboardframe.h"
 #include "statecolours.h"
 #include "showtreeview.h"
 #include "treefold.h"
@@ -90,7 +91,7 @@ void ShowTreeView::setupTreeSearch()
                                                 [this]() { foldAll(false); });
     v->addWidget(new TreeSearchRow(m_treeSearch, fold, m_needsWorkButton, m_treePane));
     setupNeedsWorkBar(v);
-    v->addWidget(m_tree, 1);
+    v->addWidget(new KeyboardFrame(m_tree, m_treePane), 1);
 
     m_treeSearchTimer = new QTimer(this);
     m_treeSearchTimer->setSingleShot(true);
@@ -181,7 +182,7 @@ void ShowTreeView::updateNeedsWorkBar()
         m_needsWorkOnly ? tr("Only the cues that need work are listed. Click to list every cue again.")
         : left > 0      ? tr("List only the cues that need work, under their songs. It only looks: nothing is "
                              "changed or played.")
-                        : tr("No cue needs work. Tick Needs work on a cue's page (its Notes tab) to come back "
+                        : tr("No cue needs work. Tick Needs work under a cue's page to come back "
                              "to it later."));
     {
         QSignalBlocker block(m_needsWorkButton);

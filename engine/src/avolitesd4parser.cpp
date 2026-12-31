@@ -143,6 +143,7 @@ bool AvolitesD4Parser::loadXML(const QString& path, QLCFixtureDef *fixtureDef)
     if (doc == NULL || doc->device() == NULL || doc->hasError())
     {
         m_lastError = QString("Unable to read from %1").arg(path);
+        QLCFile::releaseXMLReader(doc);
         return false;
     }
 
@@ -150,6 +151,7 @@ bool AvolitesD4Parser::loadXML(const QString& path, QLCFixtureDef *fixtureDef)
     if (doc->readNextStartElement() == false || doc->name() != KD4TagFixture)
     {
         m_lastError = "wrong document format";
+        QLCFile::releaseXMLReader(doc);
         return false;
     }
 
@@ -157,6 +159,7 @@ bool AvolitesD4Parser::loadXML(const QString& path, QLCFixtureDef *fixtureDef)
     if ((!attrs.hasAttribute(KD4TagName)) || (!attrs.hasAttribute(KD4TagCompany)))
     {
         m_lastError = "the document doesn't have the required attributes";
+        QLCFile::releaseXMLReader(doc);
         return false;
     }
 
@@ -169,8 +172,7 @@ bool AvolitesD4Parser::loadXML(const QString& path, QLCFixtureDef *fixtureDef)
         if (doc->name() == KD4TagControl)
         {
             // Parse a channel
-            if (parseChannel(doc, fixtureDef) == false)
-                return false;
+            parseChannel(doc, fixtureDef);
         }
         else if (doc->name() == KD4TagMode)
         {
@@ -191,6 +193,14 @@ bool AvolitesD4Parser::loadXML(const QString& path, QLCFixtureDef *fixtureDef)
             qWarning() << Q_FUNC_INFO << "Unknown D4 tag:" << doc->name().toString();
             doc->skipCurrentElement();
         }
+    }
+
+    // Cut off or damaged: half of a definition looks like a whole one.
+    if (doc->hasError())
+    {
+        m_lastError = QString("%1 is damaged or incomplete (line %2: %3)").arg(path).arg(doc->lineNumber()).arg(doc->errorString());
+        QLCFile::releaseXMLReader(doc);
+        return false;
     }
 
     fixtureDef->setType(guessType(fixtureDef));
@@ -526,7 +536,10 @@ bool AvolitesD4Parser::parseMode(QXmlStreamReader *doc, QLCFixtureDef *fixtureDe
     QString name = doc->attributes().value(KD4TagModeName).toString();
 
     if (name.isEmpty())
+    {
+        doc->skipCurrentElement();      // it alone: the modes after it are read
         return false;
+    }
 
     QLCFixtureMode *mode = new QLCFixtureMode(fixtureDef);
     mode->setName(name);
@@ -686,7 +699,10 @@ void AvolitesD4Parser::parseInclude(QXmlStreamReader *doc, QLCFixtureMode *mode)
                     QStringList offsetValues = offset.split(KD4TagModeChannelSeparator);
                     // if there's more than 2 addresses, or less than 2, bail out, don't know how to handle this, shouldn't happen ever.
                     if (offsetValues.size() > 2 || offsetValues.size() < 2)
+                    {
+                        doc->skipCurrentElement();
                         continue;
+                    }
 
                     // Add this one
                     channelList.insert(offsetValues.value(0).toInt(), m_channels.value(modeID));

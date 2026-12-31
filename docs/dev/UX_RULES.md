@@ -40,21 +40,21 @@ that have one. Change both files together.
 | Units & numbers | UX-01, UX-02, UX-03, UX-04, UX-05, UX-06, UX-63 | 7 | 5 |
 | Words | UX-07, UX-08, UX-09, UX-10, UX-11, UX-12, UX-13, UX-14, UX-15, UX-16, UX-17, UX-18, UX-19, UX-77, UX-84 | 15 | 9 |
 | Context-awareness | UX-20, UX-21, UX-22, UX-23, UX-24, UX-25, UX-82 | 7 | 6 |
-| Feedback & state | UX-26, UX-27, UX-28, UX-29, UX-30, UX-31, UX-32, UX-33, UX-85 | 9 | 7 |
-| Layout | UX-34, UX-35, UX-36, UX-37, UX-38, UX-39, UX-40, UX-78, UX-79, UX-80, UX-81 | 11 | 9 |
-| Consistency across views | UX-41, UX-42, UX-43, UX-44, UX-45, UX-46, UX-47, UX-48, UX-83 | 9 | 7 |
+| Feedback & state | UX-26, UX-27, UX-28, UX-29, UX-30, UX-31, UX-32, UX-33, UX-85, UX-89 | 10 | 8 |
+| Layout | UX-34, UX-35, UX-36, UX-37, UX-38, UX-39, UX-40, UX-78, UX-79, UX-80, UX-81, UX-90, UX-94 | 13 | 11 |
+| Consistency across views | UX-41, UX-42, UX-43, UX-44, UX-45, UX-46, UX-47, UX-48, UX-83, UX-91 | 10 | 8 |
 | Safety in Operate | UX-49, UX-50, UX-51, UX-52, UX-53, UX-54, UX-55, UX-56 | 8 | 6 |
 | Teaching & course voice | UX-57, UX-58, UX-59, UX-60 | 4 | 1 |
-| Ease of use | UX-61, UX-62, UX-64, UX-65, UX-66, UX-76, UX-86 | 7 | 1 |
+| Ease of use | UX-61, UX-62, UX-64, UX-65, UX-66, UX-76, UX-86, UX-87, UX-88, UX-92, UX-93 | 11 | 5 |
 | Does what it says | UX-67, UX-68, UX-69, UX-70, UX-71, UX-72, UX-73, UX-74, UX-75 | 9 | 3 |
 
-Main check: 54 tests, 23 review, 6 walker, 3 manual. 54 of 86 enforced.
+Main check: 62 tests, 23 review, 6 walker, 3 manual. 62 of 94 enforced.
 
 ## Units & numbers
 
-### UX-01 Every length follows Settings ▸ Units
+### UX-01 Every length follows Settings ▸ Appearance ▸ Units
 
-Every length a person reads or types (field, label, tooltip, menu, report, CSV, web page, voice) is in the unit chosen in Settings ▸ Units, feet and inches by default.
+Every length a person reads or types (field, label, tooltip, menu, report, CSV, web page, voice) is in the unit chosen in Settings ▸ Appearance ▸ Units, feet and inches by default.
 
 - **Why:** 2026-11-06: Set Mounting Height… asked "Height above the floor (metres):" on a feet show, after the same field was fixed on 2026-10-27 (Q174). About 55 call sites keyed off the grid unit; he: "we keep finding places where it exists". 2026-11-07: the walker once checked flow F-08 step 3 ("Set Mounting Height… (0 mm)") against the unit the shard started in; F-08 step 1 switches Units to Millimetres, so "0 mm" was right. The walker now records the unit in force at each screen.
 - **Check:** `units_test::noUnitWrittenIntoAString`, `units_test::textFollowsThePreference`, `units_test::dialogsFollowThePreference`, `menuwords_test::noLengthIsMetresOnly`, `walker` (enforced)
@@ -489,7 +489,7 @@ Right-clicking an object anywhere gives the place's own items on top, one separa
 
 ### UX-43 One selection everywhere
 
-The plot, Workbench, Fixtures, Flash/Park/Highlight and the pad act on one selection, like an Eos magic sheet.
+The plot, the rig view, the Show Tree, Workbench, Fixtures, Flash/Park/Highlight and the pad act on one selection, like an Eos magic sheet; the plot and the rig view mark the lights picked in either the same way, and nothing the tree, a list or a board selects.
 
 - **Why:** 2026-11-02 (Q201): each view kept its own selection.
 - **Check:** `selectionsync_test` (enforced)
@@ -543,14 +543,14 @@ A QLC+ 4 show opens as it was and sends the same DMX; nothing nags or converts o
 
 ## Safety in Operate
 
-### UX-49 Operate refuses edits from every input
+### UX-49 In Operate a change asks once, the same every way
 
-In Operate, edits are refused from menus, the command line, AI Assist, the web page and the pad alike, each with a line saying so.
+A cue can be changed in Operate by typing, dragging, a menu or a key. The first change asks in one sentence, the same everywhere, and yes holds until Operate is left. AI Assist, boards and the web page make no change there, and the plot, the patch and the Timeline are locked: each refusal says so.
 
-- **Why:** 2026-11-03 (Q202): typed effect fades still worked in Operate.
-- **Check:** `aiassist_test::askInOperateSendsNothing`, `mainbar_test::operateLocksProgrammingNotTheGrandMaster`, `mainbar_test::anOperateConsolesProgrammerFaderChangesNothing`, `walker` (enforced)
-- **Right:** `"effect fade 2" in Operate: "Edits are off in Operate."`
-- **Wrong:** `the fade changes during the show`
+- **Why:** 2026-12-29 (his yes to the 0.7 review): the same edit was refused by one key and worked from the menu. Before it, 2026-11-03 (Q202): typed effect fades still worked in Operate.
+- **Check:** `aiassist_test::askInOperateSendsNothing`, `mainbar_test::operateLocksProgrammingNotTheGrandMaster`, `mainbar_test::anOperateConsolesProgrammerFaderChangesNothing`, `commandpath_test::editsInOperateAskOnce`, `commandprompt_test::editsInOperateAskOnceEveryWay`, `walker` (enforced)
+- **Right:** `⌘↑ or "fade 2" in Operate: "In Operate: change the show's cues?"`
+- **Wrong:** `⌘↑ refuses while the menu's Move Up works`
 
 ### UX-50 Esc is not a stop
 
@@ -590,7 +590,7 @@ A controller dropping out or coming back is announced, and warnings, refusals, "
 
 ### UX-54 Remote GO is off until the show allows it
 
-A GO from the phone or web page is refused until Show Settings allow remote GO, and the Operate PIN still applies.
+A GO from the phone or web page is refused until the show allows it (Settings ▸ Crew & Phones), and the Operate PIN still applies.
 
 - **Why:** 2026-11-03 (Q204).
 - **Check:** `appviews_test::aWebGoIsRefusedUntilTheShowAllowsIt`, `appviews_test::aPinKeepsTheShowInOperate` (enforced)
@@ -795,10 +795,10 @@ Where a change can make the operator's job simpler, that counts for it: it raise
 
 ### UX-77 Labels are names, descriptions are tooltips
 
-A row, field or form label is a short name (a few words, no identifier, no sentence); the long explanation is its tooltip, and a value that is still long wraps instead of running off the edge.
+A row, field or form label is a short name (a few words, no identifier, no sentence); the long explanation is its tooltip, and a value that is still long wraps instead of running off the edge. A page someone works on shows names, values and what is wrong, and no line on how it works: that is a mouseover, the page's ⓘ or the help. What an edit did is a count (Also changed 22 other cues), the names its mouseover.
 
-- **Why:** 2026-11-08: the Show Tree's followspot rows read "On scene change: hold the last beam position, or snap to the bound followTarget" and ran off the right edge, clipped; a combo showed "lastPosition".
-- **Check:** `effectinstance_test::everyBundledParamHasAShortReadableLabel`, `lookeditor_test::aParamReadsTheSameInTheLookEditorAndTheShowTree` (enforced)
+- **Why:** 2026-11-08: the Show Tree's followspot rows read "On scene change: hold the last beam position, or snap to the bound followTarget" and ran off the right edge, clipped; a combo showed "lastPosition". 2026-12-29, of the cue and layer pages: "all the stuff below the cue is superfluous I thin .. no one is gonna read all that". 2026-12-30, of a list of cue names after every edit: "what's thsi top line about changed.. does it need to be there.. semes like clutter".
+- **Check:** `effectinstance_test::everyBundledParamHasAShortReadableLabel`, `lookeditor_test::aParamReadsTheSameInTheLookEditorAndTheShowTree`, `layoutsanity_test::theShowTreePagesDontExplain` (enforced)
 - **Not yet checked:** the Look Editor's palette-slot rows, and the wrap-instead-of-clip layout half.
 - **Right:** `Follow Mode: Hold Last Position (the sentence in the tooltip)`
 - **Wrong:** `On scene change: hold the last beam position, or snap to the bound followTarget`
@@ -1027,7 +1027,7 @@ Budget 2 clicks. From: 0.4.1 Known issue; CHANGELOG; course level 3 lesson 9. Ru
 
 | # | Screen | Control | You see | Clicks |
 |---|---|---|---|---|
-| 1 | File ▸ Open Recent | the show (a newer autosave beside it), then Recover | Recover the autosave from Show.qlcc? ▸ Recover | 2 |
+| 1 | File ▸ Open Recent | the show (a newer autosave beside it), then Recover | Recover the unsaved changes from …? ▸ Recover | 2 |
 ### F-11 Add a WLED string and play its effects
 
 Budget 28 clicks. From: 2026-11-07 his office WLED test (UX-67 to UX-72). Rules: UX-67, UX-68, UX-70, UX-72, UX-66.
@@ -1146,5 +1146,77 @@ A feature has a one-action default path (Use it), at most five named choices on 
 
 - **Why:** 2026-12-19, approving the 0.7 depth plan: "I wanna balance advanced effects like those against usability .. given the large feature set .. I think this is becoming a critical path .. how we make this tool useful with simple work .. as well as for complex people." The 2026-12-20 critical pass counted about 13 main controls on the Standard cue page, with the lights' drop box below the fold at 1280x800.
 - **Check:** `showtreeview_test::theStudentCuePageIsNameLightsTiming`, `review` (enforced)
-- **Right:** `Cue page at Standard: Number, Name, Layers, Cue looks, Fade in, Fade out, Next cue plays on, More Cue Settings (6) ▸`
-- **Wrong:** `Text colour, Reuse and Blocking above the fades, the drop box for lights below the fold`
+- **Right:** `Cue page at Standard: Number, Name, In, Out, Next cue plays on, More Cue Settings (6) ▸, Layers, Cue looks`
+- **Wrong:** `Text colour, Reuse and Curve open on the page, the lights below the fold`
+
+### UX-87 Set the intent, not the channel
+
+A person sets what they want to see (a colour, a level, a strobe, an aim) and the app works out which of each light's channels make it, using the light's own where it has one and another way where it hasn't. A channel is never a setting of its own on a cue, a layer or an effect; only the raw tools (Simple Desk, the channel console, a fixture's Test) show channels.
+
+- **Why:** 2026-12-23: "the code should be smart enough to handle that case .. strobe should almost be it's own configurable setting per cue ( or an effect probably better ) and that takes advantage of any strobing feature per fixture". Built as the Strobe effect; the layer page still had a Shutter row that set the channel. 2026-12-27: "we're not gonna operate them as a separate channel .. eg it was interpreted by intent .. vs discrtely set", and "lets make sure that makes it into the rules for the design of this tool so we don't rehash again". A shutter opens by itself on a light given a level (auto-open), a strobe is the Strobe effect: the shutter channel where the light has one, by level where it has none. What a show already sets on such a channel keeps its row, so nothing set is hidden.
+- **Check:** `showtreeview_test::whatNoLightHasFoldsAndWhatIsSetStays`, `showtreeview_test::noStrobePaletteToMake`, `effectinstance_test::strobeUsesEachLightsOwn`, `review` (enforced)
+- **Right:** `Effect: Strobe, 3 flashes a second, on spots with a strobe channel and pars without one`
+- **Wrong:** `Shutter: 135 on the layer page, or a Strobe row that only some of the layer's lights answer`
+
+### UX-88 Draw a shape, don't only name it
+
+A choice between shapes (a fade curve) draws each one beside its name, in the closed box as well as in the list, wherever it is picked.
+
+- **Why:** 2026-12-27, of the cue's Curve: "also for fade curve.. can we show it as well as say it". The box said Straight, Smooth, Ease in, Ease out, and only a mouseover said what they do.
+- **Check:** `itemicons_test::aFadeCurveShowsItsShape`, `showtreeview_test::aLooksDelayAndCurveFromItsMenu` (enforced)
+- **Right:** `Curve: a small drawn S, then "Smooth"`
+- **Wrong:** `Curve: "Smooth", its shape in a tooltip`
+
+### UX-89 What a drop lands on lights up
+
+While something is dragged, what it would land on (the page, the row, the line between two rows) lights up; there is no separate box to drop on, and a list with nothing in it says in one grey line what to drag there.
+
+- **Why:** 2026-12-27, of the cue page's dashed box: "I don't think we need the target space anymore ?", then "when we DO that kinda drag .. would be good to hilight the target when we get to it.. so we know what's happening".
+- **Check:** `showtreeview_test::aDragLightsUpWhatItLandsOn`, `showtreeview_test::dropsOnTheCuePage`, `showtreeview_test::theCuePagesLayersAreReorderedByDragging` (enforced)
+- **Right:** `Towers dragged over cue 2's row: the row lights up`
+- **Wrong:** `A dashed "Drop groups here" box at the end of the page`
+
+### UX-90 A line of buttons starts at the left
+
+Buttons that wrap to a line of their own start at the left edge, under what they belong to, never alone at the right.
+
+- **Why:** 2026-12-27, of the bar over the cue page in a narrow window: "why are the buttons at the top right justified. . seems off .. should be left or centered?"
+- **Check:** `showtreeview_test::theBarsButtonsStartAtTheLeftOnALineOfTheirOwn` (enforced)
+- **Right:** `EDITING 1.3.1 Verse 2, and under it from the left edge PREVIEW [Play] [Screens Only]`
+- **Wrong:** `The same buttons on their own line against the right edge`
+
+### UX-91 Advanced is teal, and says why
+
+The name of a setting that only the Advanced level shows unfolded is teal, its value and control are not, and its mouseover starts "Advanced:" and says what it is for; where a whole box is Advanced, its heading is, once. No tags or badges.
+
+- **Why:** 2026-12-27: "we should note what is advanced in the view somehow so it's clear to the user at least on first pass.. also how does a user know what advanced unlocks .. can we have a mouseover?", then of an ADV tag: "adv seems a bit much .. can we use color to denote ?"
+- **Check:** `showtreeview_test::theCuePageSaysWhatIsAdvanced`, `fieldrow_test::anAdvancedNameIsTealInEveryTheme`, `settingswindow_test::whatIsAdvancedSaysSo`, `review` (enforced)
+- **Right:** `Then, in teal; mouseover "Advanced: jump to another cue, or loop back to an earlier one. Folded at Standard (View ▸ Workspace)."`
+- **Wrong:** `Then [ADV]`
+
+### UX-92 Type it or click it
+
+Anything a person can type they can also do with the mouse, even if it takes more clicks, and both use the same words, ask the same question before an overwrite, give the same result and are the same one Undo step. Typing is for speed (ranges, repeats, one thing onto many), the mouse for work done by eye, and after a menu action the command line shows what could have been typed.
+
+- **Why:** 2026-12-27, of copying one cue onto another by typing: "we wanna start to think about more of workflow like that where cli will distinctly be easier .. but also do we need to balance with mouse based workflow or do we limit the users to certain actions certain ways." The answer to balancing them by this rule: "yes". Copying one look to other cues had neither way.
+- **Check:** `showtreecues_test::whatTheMouseDidHasItsLine`, `typeorclick_test::theLineShowsAfterAMenuAction`, `typeorclick_test::aTimeGoesToAllOfThem`, `review` (enforced)
+- **Right:** `Right-click a look ▸ Copy Colour to Cues…, then under the tree: copy Towers colour to 1.0.5 thru 1.0.8`
+- **Wrong:** `With a layer selected, Duplicate in the menu says it pasted a layer and changes nothing, while dup typed copies its cue`
+
+### UX-93 A row only where a light can answer it
+
+A page about some lights shows a setting only when at least one of them can do it; what none can do has no row, and the page's ⓘ and a mouseover name it. A setting only some can do says whose it is by name (Spots only), a fact that can't be set here (where a fixed light points) is said and not offered as a control, and a value already set or tracked in always keeps its row.
+
+- **Why:** 2026-12-27: "for things that can have certain attributes .. are we not displaying those in a layre .. for instance .. if I have a par can .. it's aim is fixed .. that might be useful .. but it's not editable .. it also probably doesn't have a gobo .. but it might". A layer of pars had eight rows, five of them empty.
+- **Check:** `showtreeview_test::whatNoLightHasFoldsAndWhatIsSetStays`, `showtreeview_test::fixedLightsSayWhereTheyPoint`, `layerreach_test::whatTheyLackIsOneSentence`, `review` (enforced)
+- **Right:** `Position: Fixed: all 4 point centre stage. Show on the Plot. And on the ⓘ: These lights have no gobo, zoom, focus, frost or iris.`
+- **Wrong:** `Gobo, Zoom and Focus / Frost / Iris rows, each empty, on four pars; "applies to 8 of 12"`
+
+### UX-94 Don't list what the list beside it shows
+
+A page beside a list or a tree does not list the same things again: it has one line that counts them and says where they come from, which opens the full list for someone who wants the detail and stays as it was left. What only the page could do, such as adding an effect, stays in reach without opening it.
+
+- **Why:** 2026-12-28: "in show tree workbench .. why do we list layres .. it's literally in the show tree next to it?", and of one folded line in its place: "folding is fine". A cue's layers were on screen three times, and the page had a third of the window.
+- **Check:** `showtreeworkbench_test::theLayersAreOneLineBesideTheTree`, `showtreeview_test::theCuePagesLayersAreOneLine`, `review` (enforced)
+- **Right:** `4 layers here, 4 tracked in ▸   + Scene   + Effect ▾`
+- **Wrong:** `The tree's eight layers, and beside them the same eight in a column of their own`

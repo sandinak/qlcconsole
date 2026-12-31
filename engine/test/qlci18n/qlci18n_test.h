@@ -30,6 +30,9 @@ private slots:
     void defaultLocale();
     void translationFilePath();
     void loadTranslation();
+
+    /** "8 fixtures" and "1 fixture", never "8 fixture(s)", in English. */
+    void aCountReadsAsAPersonWouldSayIt();
 };
 
 #endif

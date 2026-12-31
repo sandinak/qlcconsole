@@ -92,9 +92,10 @@ Switch roles after each part.
    row and **(4)** its **⋯**.
 
 5. On the **Colour** row, click **⋯ → Set to → Lavender**.
-   - *You should see:* the row reads **Lavender**, and the top bar
-     reads **Changed: 1.0.1 Verse, 1.0.2 Chorus**. The chorus changed too,
-     because StepTops tracks into it.
+   - *You should see:* the row reads **Lavender**, and at the bottom, over
+     the command line, **Also changed 1.0.2 Chorus**. The chorus changed
+     too, because StepTops tracks into it. (After it is the line you could
+     have typed to do the same.)
 6. On the **Dimmer** row, click **⋯ → Level…**. A strip opens at the
    bottom of the Show Tree with a slider and a box; type **40** and click
    **Apply** (or press Return).
@@ -110,7 +111,7 @@ Switch roles after each part.
 ![The level and Make reusable](../../images/lesson-1-2/make-reusable.png)
 
    **(1)** the new colour, **(2)** the level you set, **(3)** **Make
-   reusable**, and **(4)** what changed.
+   reusable**, and **(4)** the other cue that changed with it.
 
 8. **Try Undo.** Press ⌘Z three times and the verse is warm again; press
    ⇧⌘Z three times and it's cool again. Every change can be stepped back
@@ -124,15 +125,15 @@ Switch roles after each part.
    `Scream` and press **Return**.
    - *You should see:* **1.0.3 Scream**, with grey rows for everything
      tracking in from the earlier cues.
-10. From **Groups → Trusses**, drag **TrussW-RGB** onto the dashed box
+10. From **Groups → Trusses**, drag **TrussW-RGB** onto the cue's page
     under **Layers**. Then, from **Groups → Lanterns**, drag **Lanterns**
-    onto the dashed box as well.
+    onto the cue's page as well.
     - *You should see:* two new rows, **TrussW-RGB** and **Lanterns**,
       with no colour yet.
-11. Drag **Red** (Palettes → Colour) onto the **dashed box** itself, not
+11. Drag **Red** (Palettes → Colour) onto the **cue's page** itself, not
     onto a row. While you drag, the top bar reads *"Red → cue look on
     1.0.3 Scream: reaches 2 of 2 layers"*. Then drag **Full** (Palettes →
-    Dimmer) onto the dashed box the same way.
+    Dimmer) onto the cue's page the same way.
     - *You should see:* **Cue looks: Colour: Red, Dimmer: Full**, both
       rows reading **Red, Full**, and the stage flooded red.
 
@@ -156,7 +157,7 @@ Switch roles after each part.
 |---|---|
 | There are no ⋯ buttons | The ⋯ buttons are on the layer's page, so click the **StepTops** row on the cue's page first. |
 | The Level strip is still open at the bottom | Click **Apply** to use the level, or **Cancel** (Esc) to leave the row as it was. |
-| Red went onto only one layer | It was dropped on a row. Undo (⌘Z) and drop it on the **dashed box**. |
+| Red went onto only one layer | It was dropped on a row. Undo (⌘Z) and drop it on the **cue's page**. |
 | The rows in Scream are still empty after the drop | Check that **1.0.3 Scream** is the cue selected in the tree. |
 | Something else went wrong | Undo (⌘Z) one step at a time. |
 
@@ -167,8 +168,7 @@ Switch roles after each part.
    the Show Tree and click **Apply**.
    The row shows its code, like **#6a0dad-ish**, with **Make reusable**.
    Is it better than Lavender? If not, undo it.
-2. **A puzzle.** Click **1.0.0 Pose** and drag **Green** onto its dashed
-   box. The top bar reads *"reaches 0 of 1 layers"*. Why didn't the cyc
+2. **A puzzle.** Click **1.0.0 Pose** and drag **Green** onto its page. The top bar reads *"reaches 0 of 1 layers"*. Why didn't the cyc
    turn green? (Undo afterwards.)
 3. Give the **chorus** a new mood with **⋯ → Set to** on its Steps row.
    What does it say now?

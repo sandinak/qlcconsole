@@ -58,8 +58,9 @@ Roles: Driver, Navigator, Designer. Switch after each part.
 
    ![The layer's page](../../images/lesson-1-2/layer-page.png)
 
-5. On the **Colour** row: **⋯ → Set to → Lavender**. The top bar reads
-   *Changed: 1.0.1 Verse, 1.0.2 Chorus*: StepTops tracks into the chorus.
+5. On the **Colour** row: **⋯ → Set to → Lavender**. The row over the
+   command line, at the bottom, says *Also changed 1.0.2 Chorus*: StepTops
+   tracks into the chorus.
 6. On the **Dimmer** row: **⋯ → Level…**, type **40**, click **Apply**.
    The row reads *40% · 1.0.1 Verse StepTops*: a one-off value.
 7. Click **Make reusable**. 40% is now a palette in the Library.
@@ -72,11 +73,11 @@ Roles: Driver, Navigator, Designer. Switch after each part.
    ![The cool verse](../../images/lesson-1-2/rig-verse-lavender.png)
 
 9. Click **1.0.2 Chorus**, then **+ Cue**, type `Scream`, press **Return**.
-10. Drag **TrussW-RGB** (Groups → Trusses) onto the dashed box under
-    **Layers**, then **Lanterns** (Groups → Lanterns) onto the dashed box.
-11. Drag **Red** onto the **dashed box itself**, not a row. The top bar
+10. Drag **TrussW-RGB** (Groups → Trusses) onto the cue's page (not
+    onto a row), then **Lanterns** (Groups → Lanterns) the same way.
+11. Drag **Red** onto the **cue's page itself**, not a row. The top bar
     reads *reaches 2 of 2 layers*.
-12. Drag **Full** onto the dashed box the same way. Both rows read **Red,
+12. Drag **Full** onto the cue's page the same way. Both rows read **Red,
     Full**; the stage floods red.
 
     ![The Scream's cue looks](../../images/lesson-1-2/cue-looks.png)
@@ -86,7 +87,7 @@ Roles: Driver, Navigator, Designer. Switch after each part.
 14. **File ▸ Save As** → `Lesson1-2-yourname.qlcc`.
 
 **Stuck?** No ⋯ buttons: click the StepTops row first. Red went onto one
-layer only: ⌘Z and drop it on the dashed box. Anything else: the app's
+layer only: ⌘Z and drop it on the cue's page. Anything else: the app's
 help covers the tab you're in.
 
 {% include inapp.html do="Help on what you're looking at" path="Help ▸ qlcconsole Help" mac="F1" win="F1" see="It opens on the page for what you're looking at. On a Mac laptop, hold **fn** and press F1." %}

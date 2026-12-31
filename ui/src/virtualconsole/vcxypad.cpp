@@ -414,7 +414,8 @@ void VCXYPad::writeXYFixtures(MasterTimer *timer, QList<Universe *> universes)
         if (fixture.isEnabled())
         {
             quint32 universe = fixture.universe();
-            if (universe == Universe::invalid())
+            // Universe::invalid() too, or one deleted with the light in it
+            if (universe >= quint32(universes.count()))
                 continue;
 
             QSharedPointer<GenericFader> fader = m_fadersMap.value(universe, QSharedPointer<GenericFader>());

@@ -22,6 +22,7 @@
     <file alias="help/coming-from-qlc4.md">../../docs/features/coming-from-qlc4.md</file>
     <file alias="help/coming-from-eos.md">../../docs/features/coming-from-eos.md</file>
     <file alias="help/show-tree.md">../../docs/features/show-tree.md</file>
+    <file alias="help/settings.md">../../docs/features/settings.md</file>
     <file alias="help/shortcuts.md">../../docs/features/shortcuts.md</file>
     <file alias="help/shows.md">../../docs/features/shows.md</file>
     <file alias="help/show-control.md">../../docs/features/show-control.md</file>
@@ -37,6 +38,7 @@
     <file alias="help/windows-lab.md">../../docs/features/windows-lab.md</file>
     <file alias="help/whats-new.md">../../docs/features/whats-new.md</file>
     <file alias="help/EFFECTSCRIPT_API.md">../../docs/dev/EFFECTSCRIPT_API.md</file>
+    <file alias="images/settings-window.png">../../docs/images/settings-window.png</file>
     <file alias="images/what-wins.png">../../docs/images/what-wins.png</file>
     <file alias="images/board-apc40-mkii.png">../../docs/images/board-apc40-mkii.png</file>
     <file alias="images/board-apc64.png">../../docs/images/board-apc64.png</file>
@@ -52,9 +54,11 @@
     <file alias="images/run-tab-standby.png">../../docs/images/run-tab-standby.png</file>
     <file alias="images/show-review-panel.png">../../docs/images/show-review-panel.png</file>
     <file alias="images/before-the-house-opens.png">../../docs/images/before-the-house-opens.png</file>
+    <file alias="images/command-tab.png">../../docs/images/command-tab.png</file>
     <file alias="images/connections-by-universe.png">../../docs/images/connections-by-universe.png</file>
     <file alias="images/connections-devices-tab.png">../../docs/images/connections-devices-tab.png</file>
     <file alias="images/early-go-waves.png">../../docs/images/early-go-waves.png</file>
+    <file alias="images/effects-catch.png">../../docs/images/effects-catch.png</file>
     <file alias="images/effects-stack-checker.png">../../docs/images/effects-stack-checker.png</file>
     <file alias="images/fixture-editor-hazard.png">../../docs/images/fixture-editor-hazard.png</file>
     <file alias="images/fixture-manager-grid-editor.png">../../docs/images/fixture-manager-grid-editor.png</file>

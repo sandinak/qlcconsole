@@ -53,6 +53,7 @@
 #include <QFile>
 #include <QElapsedTimer>
 #include <QScopeGuard>
+#include <QInputDialog>
 #include <QTimer>
 #include <QMessageBox>
 #include "showfeatures.h"
@@ -66,6 +67,8 @@
 #include "showtreemodel.h"
 #include "showtreeview.h"
 #include "contextmenus.h"
+#include "crewcallswindow.h"
+#include "crewcalls.h"
 #include "updatechecker.h"
 #include "lookeditor.h"
 #include "showreviewpanel.h"
@@ -73,14 +76,23 @@
 #include "showtreecontroller.h"
 #include <QtMath>
 #include "appviews_test.h"
+#include "fixtureeditorlink.h"
+#include "windowlistserver.h"
+#include <QMutex>
+#include <QThread>
 #include "venuemenu.h"
 #include "controlmappanel.h"
 #include "controllearndialog.h"
 #include "showsettingsdialog.h"
+#include "crewsettingspage.h"
 #include "patchinventorydialog.h"
 #include "showoperate.h"
 #include "teachingsettings.h"
 #include "focusmenu.h"
+#include "focuscallcue.h"
+#include "focuscalls.h"
+#include "focussession.h"
+#include "focusmodepanel.h"
 #include "venuecorrections.h"
 #include "programmercontroller.h"
 #include "rigowner.h"
@@ -114,10 +126,13 @@
 #define protected public
 #include "readylight.h"
 #include "statecolours.h"
+#include "groupedits.h"
 #include "app.h"
 #include "patchlock.h"
 #include "dmxmonitorwindow.h"
 #include "appsettings.h"
+#include "settingspage.h"
+#include "settingssidebar.h"
 #include "shutterautoopen.h"
 #include "measurementunits.h"
 #include "functionmanager.h"
@@ -137,6 +152,7 @@
 #include "showlevel.h"
 #include "addfixture.h"
 #include "inputoutputmanager.h"
+#include "connectionstree.h"
 #include "timecodesource.h"
 #include "pmjoverlay.h"
 #include "controlmap.h"
@@ -164,8 +180,11 @@
 #include "networkroute.h"
 #include "outputpatch.h"
 #include "iopluginstub.h"
+#include "stageplatform.h"
+#include "apputil.h"
 #include "ioplugincache.h"
 #include "qlcfile.h"
+#include "outputcauses.h"
 #include "showstatus.h"
 #include "inputdevicenotices.h"
 #include "speedmastersfooter.h"
@@ -429,6 +448,178 @@ void AppViews_Test::theWindowMenuFindsAndPutsBackBrokenOutViews()
     QCOMPARE(tabs->count(), views);
 }
 
+static QStringList openWindowItems(App *app)
+{
+    app->listOpenWindows();
+    // As the menu has them, not as the app's own list does.
+    QStringList out;
+    foreach (QAction *a, app->m_windowMenu->actions())
+        if (a->objectName() == QLatin1String("windowOpen"))
+            out << a->text();
+    return out;
+}
+
+void AppViews_Test::theWindowMenuListsEveryOpenWindow()
+{
+    m_app->show();
+    const QStringList before = openWindowItems(m_app);
+    QCOMPARE(m_app->m_windowOpenSeparator->isVisible(), !before.isEmpty());
+
+    // One of each kind the app opens, and what is no window to look for.
+    m_app->slotDmxMonitor();
+    QDialog dialog(m_app);
+    dialog.setWindowTitle(QStringLiteral("Lights & Sound[*]"));
+    dialog.show();
+    QWidget panel(m_app, Qt::Tool);
+    panel.setWindowTitle(QStringLiteral("A Panel"));
+    panel.show();
+    QWidget unnamed(m_app, Qt::Tool);
+    unnamed.show();
+    QWidget closed(m_app, Qt::Window);
+    closed.setWindowTitle(QStringLiteral("Not Open"));
+    QMenu popup(m_app);
+    popup.setWindowTitle(QStringLiteral("A Menu"));
+    popup.addAction(QStringLiteral("x"));
+    popup.popup(QPoint(0, 0));
+
+    QStringList now = openWindowItems(m_app);
+    popup.close();
+    foreach (const QString &was, before)
+        now.removeOne(was);
+    QCOMPARE(now, QStringList({ "A Panel", "DMX Monitor", "Lights && Sound" }));
+    QVERIFY(m_app->m_windowOpenSeparator->isVisible());
+
+    // Below the Rig Overview, above Put Back in Main Window.
+    const QList<QAction *> items = m_app->m_windowMenu->actions();
+    QVERIFY(items.indexOf(m_app->m_windowOpen.first()) > items.indexOf(m_app->m_rigOverviewAction));
+    QVERIFY(items.indexOf(m_app->m_windowOpen.last()) < items.indexOf(m_app->m_windowDockMenu->menuAction()));
+
+    // The item brings its window forward, out of the Dock too, and the one in
+    // front is ticked.
+    const auto item = [this](const QString &text) {
+        foreach (QAction *a, m_app->m_windowOpen)
+            if (a->text() == text)
+                return a;
+        return static_cast<QAction *>(nullptr);
+    };
+    QWidget *dmx = m_app->m_dmxMonitor;
+    QVERIFY(dmx != nullptr);
+    dmx->showMinimized();
+    QVERIFY(dmx->isMinimized());
+    openWindowItems(m_app);
+    QVERIFY2(item("DMX Monitor") != nullptr, "minimized, a window is still open");
+    item("DMX Monitor")->trigger();
+    QVERIFY(!dmx->isMinimized());
+    QTRY_VERIFY(dmx->isActiveWindow());
+    openWindowItems(m_app);
+    QVERIFY(item("DMX Monitor")->isChecked());
+    QVERIFY(!item("A Panel")->isChecked());
+    item("A Panel")->trigger();
+    QTRY_VERIFY(panel.isActiveWindow());
+
+    /* A tab in its own window, and the Rig Overview, have their items above:
+       not listed twice. */
+    m_app->slotDetachContext(1);
+    const QString label = m_app->detachedContexts().value(0);
+    Monitor::instance()->showStageOverview();
+    QVERIFY(Monitor::instance()->stageOverviewWindow()->isVisible());
+    now = openWindowItems(m_app);
+    foreach (const QString &was, before)
+        now.removeOne(was);
+    QCOMPARE(now, QStringList({ "A Panel", "DMX Monitor", "Lights && Sound" }));
+    Monitor::instance()->toggleStageOverview();
+    reattach(m_app, label);
+
+    // Closed, they go; picking one that closed while the menu was open is safe.
+    QAction *stale = item("Lights && Sound");
+    dialog.close();
+    panel.close();
+    dmx->close();
+    unnamed.close();
+    stale->trigger();
+    QVERIFY(!dialog.isVisible());
+    foreach (DetachedContext *dw, m_app->findChildren<DetachedContext *>())
+        dw->close();
+    foreach (QWidget *w, QApplication::topLevelWidgets())
+        if (w->windowTitle() == QLatin1String("Rig Overview"))
+            w->close();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCOMPARE(openWindowItems(m_app), before);
+}
+
+void AppViews_Test::theWindowMenuListsTheFixtureEditorsDefinitions()
+{
+    /* The editor's end runs on a thread of its own here, as it is a program
+       of its own there: the menu waits for its answer. */
+    QString name = QStringLiteral("qlc-appviews-%1").arg(QCoreApplication::applicationPid());
+#ifndef Q_OS_WIN
+    // A short absolute path: the gate gives each test a long TMPDIR, too
+    // long for a Unix socket.
+    name.prepend(QStringLiteral("/tmp/"));
+#endif
+    FixtureEditorLink::setServerName(name);
+    auto realAgain = qScopeGuard([]() { FixtureEditorLink::setServerName(QString()); });
+
+    const QStringList without = openWindowItems(m_app);     // nobody answers
+    QVERIFY(without.filter("Fixture Editor").isEmpty());
+
+    QMutex lock;
+    WindowListServer::List open;
+    QList<int> shown;
+    QThread thread;
+    QObject there;
+    there.moveToThread(&thread);
+    thread.start();
+    WindowListServer *server = nullptr;
+    bool listening = false;
+    QMetaObject::invokeMethod(&there, [&]() {
+        server = new WindowListServer([&]() { QMutexLocker l(&lock); return open; },
+                                      [&](int id) { QMutexLocker l(&lock); shown << id; });
+        listening = server->listen(name);
+    }, Qt::BlockingQueuedConnection);
+    auto stop = qScopeGuard([&]() {
+        QMetaObject::invokeMethod(&there, [&]() { delete server; }, Qt::BlockingQueuedConnection);
+        thread.quit();
+        thread.wait();
+    });
+    QVERIFY(listening);
+    const auto shownNow = [&]() { QMutexLocker l(&lock); return shown; };
+    const auto editorItems = [this]() {
+        openWindowItems(m_app);
+        QList<QAction *> out;
+        foreach (QAction *a, m_app->m_windowOpen)
+            if (a->text().startsWith("Fixture Editor"))
+                out << a;
+        return out;
+    };
+
+    // Open with nothing in it: itself.
+    QList<QAction *> items = editorItems();
+    QCOMPARE(items.size(), 1);
+    QCOMPARE(items.at(0)->text(), QString("Fixture Editor"));
+    items.at(0)->trigger();
+    QTRY_COMPARE(shownNow(), QList<int>({ 0 }));
+
+    // A line for each definition, by name; picked, that one is asked for.
+    {
+        QMutexLocker l(&lock);
+        open << qMakePair(4, QStringLiteral("Chauvet Hurricane")) << qMakePair(7, QStringLiteral("Martin MAC & Co"));
+    }
+    items = editorItems();
+    QCOMPARE(items.size(), 2);
+    QCOMPARE(items.at(0)->text(), QStringLiteral("Fixture Editor — Chauvet Hurricane"));
+    QCOMPARE(items.at(1)->text(), QStringLiteral("Fixture Editor — Martin MAC && Co"));
+    items.at(1)->trigger();
+    QTRY_COMPARE(shownNow(), QList<int>({ 0, 7 }));
+
+    // Gone (quit, or crashed): no line, and no wait.
+    QMetaObject::invokeMethod(&there, [&]() { delete server; server = nullptr; }, Qt::BlockingQueuedConnection);
+    QElapsedTimer clock;
+    clock.start();
+    QVERIFY(editorItems().isEmpty());
+    QVERIFY2(clock.elapsed() < 150, qPrintable(QString::number(clock.elapsed())));
+}
+
 /* Functions has no tab ("I keep hitting it by mistake instead of
    Programming"), but opens from the Window menu in its own window; closed,
    it is put away again -- not made a tab. */
@@ -483,7 +674,7 @@ void AppViews_Test::shiftClickBreaksATabOutDoubleClickDoesNot()
         QTRY_COMPARE(tabs->count(), count);
     }
 
-    /* Turned off in Settings ▸ Appearance ▸ Window (it left the Window
+    /* Turned off in Settings ▸ Appearance (it left the Window
        menu, a preference not a window): a Shift-click is just a click. */
     QVERIFY(m_app->menuBar()->findChild<QAction *>("windowShiftClick") == nullptr);
     {
@@ -878,6 +1069,18 @@ void AppViews_Test::helpOpensOnWhatIsInFront()
 
     QVERIFY(m_app->m_helpContextAction != nullptr);
     QVERIFY(m_app->m_helpContextAction->shortcuts().contains(QKeySequence(Qt::Key_F1)));
+    /* Pressed, it opens: with the system's help key F1 as well (Windows,
+       Linux) the item held it twice, and an "ambiguous" key does nothing. */
+    m_app->show();
+    m_app->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
+    QSignalSpy pressed(m_app->m_helpContextAction, &QAction::triggered);
+    QTest::keyClick(m_app, Qt::Key_F1);
+    QCOMPARE(pressed.count(), 1);
+    HelpBrowser *byKey = HelpBrowser::open(QStringLiteral("troubleshooting.md"));
+    QVERIFY(byKey != nullptr);
+    byKey->close();
+    m_app->activateWindow();
     QMenu *help = m_app->menuBar()->findChild<QMenu *>("helpMenu");
     QVERIFY(help != nullptr);
     QStringList items;
@@ -1067,14 +1270,11 @@ void AppViews_Test::noTwoApplicationShortcutsShareAKey()
     foreach (QAction *a, m_app->findChildren<QAction *>())
         if (a->shortcutContext() == Qt::ApplicationShortcut)
         {
-            // One action's own list may say a key twice (F1 and HelpContents).
-            QSet<QKeySequence> own;
+            /* One action's own list too: F1 and HelpContents, one key on
+               Windows and Linux, were let off here, and F1 did nothing. */
             foreach (const QKeySequence &k, a->shortcuts())
-                if (!k.isEmpty() && !own.contains(k))
-                {
-                    own.insert(k);
+                if (!k.isEmpty())
                     owners.insert(k, a->objectName().isEmpty() ? a->text() : a->objectName());
-                }
         }
     foreach (QShortcut *sc, m_app->findChildren<QShortcut *>())
         if (sc->context() == Qt::ApplicationShortcut && !sc->key().isEmpty())
@@ -1124,6 +1324,190 @@ void AppViews_Test::theRigOverviewOpensWithoutTakingYouToTheStudio()
     QVERIFY(dock->isWindow());
     mon->m_overviewDlg->close();
     QTRY_VERIFY(dock.isNull());
+}
+
+void AppViews_Test::anOpenCrewCallsWindowIsInTheMenuOnce()
+{
+    const auto inMenu = [this]() {
+        m_app->listOpenWindows();
+        QStringList out;
+        foreach (QAction *a, m_app->m_windowMenu->actions())
+            if (a->text().contains(QLatin1String("Crew Calls")))
+                out << a->objectName();
+        return out;
+    };
+    m_app->show();
+    const QStringList own { QStringLiteral("windowCrewCalls") };
+    QCOMPARE(inMenu(), own);
+    QAction *calls = nullptr;
+    foreach (QAction *a, m_app->m_windowMenu->actions())
+        if (a->objectName() == own.first())
+            calls = a;
+    QVERIFY(calls != nullptr);
+    calls->trigger();
+    QPointer<CrewCallsWindow> w = m_app->findChild<CrewCallsWindow *>();
+    QVERIFY(w != nullptr);
+    QVERIFY(w->isVisible());
+    QCOMPARE(inMenu(), own);
+    w->showMinimized();
+    QCOMPARE(inMenu(), own);
+    calls->trigger();
+    QVERIFY(!w->isMinimized());
+    QVERIFY(w->isVisible());
+    w->close();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCOMPARE(inMenu(), own);
+}
+
+void AppViews_Test::theWindowMenuOpensCrewCalls()
+{
+    QMenu *windowMenu = m_app->menuBar()->findChild<QMenu *>("windowMenu");
+    QVERIFY(windowMenu != nullptr);
+    QAction *calls = nullptr;
+    for (QAction *a : windowMenu->actions())
+        if (a->objectName() == "windowCrewCalls")
+            calls = a;
+    QVERIFY(calls != nullptr);
+    QCOMPARE(calls->text(), QString("Crew Calls…"));
+    // Under the Rig Overview, at the simplest level too.
+    const QList<QAction *> items = windowMenu->actions();
+    QCOMPARE(items.indexOf(calls), items.indexOf(m_app->m_rigOverviewAction) + 1);
+    const int level = ShowLevel::instance()->level();
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    windowMenu->aboutToShow();
+    QVERIFY(calls->isVisible());
+    QVERIFY(calls->isEnabled());
+    QVERIFY(m_app->requestLevel(ShowLevel::Level(level)));
+
+    ShowTreeController *st = m_app->doc()->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Spring Show"), "Main");
+    const quint32 one = st->addCue(list, -1, "Preshow");
+    const quint32 two = st->addCue(list, 0, "House out");
+    const quint32 house = m_app->doc()->crewCalls()->addStation("House");
+    QVERIFY(st->setCueCall(two, house, "House to half", "House out"));
+
+    // From any tab, and it stays there: a window of its own, over nothing.
+    m_app->showContext("Fixtures");
+    const int tab = m_app->m_tab->currentIndex();
+    calls->trigger();
+    QPointer<CrewCallsWindow> w = m_app->findChild<CrewCallsWindow *>();
+    QVERIFY(w != nullptr);
+    QVERIFY(w->isVisible());
+    QVERIFY(w->isWindow());
+    QVERIFY(!w->isModal());
+    QCOMPARE(m_app->m_tab->currentIndex(), tab);
+    QCOMPARE(w->listId(), list);
+    QCOMPARE(w->table()->rowCount(), 2);
+    // Asked for again: the same one.
+    calls->trigger();
+    QCOMPARE(m_app->findChildren<CrewCallsWindow *>().count(), 1);
+    // A cue double-clicked is shown in the Show Tree.
+    QVERIFY(QTest::qWaitForWindowExposed(w));
+    const QRect cell = w->table()->visualItemRect(w->table()->item(0, CrewCallsWindow::ColName));
+    QTest::mouseClick(w->table()->viewport(), Qt::LeftButton, Qt::NoModifier, cell.center());
+    QTest::mouseDClick(w->table()->viewport(), Qt::LeftButton, Qt::NoModifier, cell.center());
+    QCOMPARE(m_app->m_tab->tabBar()->tabData(m_app->m_tab->currentIndex()).toString(), QString("Show Tree"));
+    QCOMPARE(ShowTreeView::instance()->currentCueId(), one);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        windowMenu->popup(m_app->mapToGlobal(QPoint(200, 24)));
+        QCoreApplication::processEvents();
+        QVERIFY(windowMenu->grab().save(QDir(dir).filePath("window-menu.png")));
+        windowMenu->close();
+        // Over the Show Tree, where it opens, at the three sizes a layout is looked at in.
+        const quint32 rail = m_app->doc()->crewCalls()->addStation("Fly rail");
+        const quint32 spot = m_app->doc()->crewCalls()->addStation("Spot 1");
+        const QStringList names = { "Curtain up", "Verse 1", "Chorus", "Verse 2", "Bridge", "Blackout", "Bows" };
+        quint32 last = two;
+        for (int i = 0; i < names.count(); ++i)
+        {
+            last = st->addCue(list, 1 + i, names.at(i));
+            if (i % 3 == 0)
+                QVERIFY(st->setCueCall(last, rail, "Main drape, " + names.at(i).toLower(), "Drape"));
+            if (i % 2 == 0)
+                QVERIFY(st->setCueCall(last, spot, "Spot 1 on the singer, stage left", "Spot 1"));
+        }
+        for (const QSize &size : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+        {
+            m_app->resize(size);
+            w->showCue(two);
+            QTest::qWait(50);
+            QPixmap both = m_app->grab();
+            QPainter painter(&both);
+            painter.drawPixmap(w->pos() - m_app->pos(), w->grab());
+            painter.end();
+            QVERIFY(both.save(QDir(dir).filePath(QString("crew-calls-app-%1.png").arg(size.width()))));
+        }
+    }
+    w->close();
+    QTRY_VERIFY(w.isNull());
+}
+
+void AppViews_Test::theStageManagersViewOpensOnTheirRow()
+{
+    // More stations than the list shows at once: their row is the last.
+    CrewCalls *crew = m_app->doc()->crewCalls();
+    const int before = crew->stations().count();
+    for (int i = 0; i < 14; ++i)
+        QVERIFY(crew->addStation(QString("Deck %1").arg(i + 1)) != 0);
+    QCOMPARE(crew->stations().count(), before + 14);
+    for (QAction *a : m_app->menuBar()->findChild<QMenu *>("windowMenu")->actions())
+        if (a->objectName() == "windowCrewCalls")
+            a->trigger();
+    QPointer<CrewCallsWindow> w = m_app->findChild<CrewCallsWindow *>();
+    QVERIFY(w != nullptr);
+
+    // What the window that opened has picked, and whether it can be seen.
+    QString picked;
+    bool seen = false;
+    int tab = -1;
+    auto look = [&](ShowSettingsDialog *d) {
+        QListWidget *list = d->crewPage()->stationList();
+        tab = d->tabs()->currentIndex();
+        picked = list->currentItem() != nullptr ? list->currentItem()->text() : QString();
+        seen = list->currentItem() != nullptr
+               && list->viewport()->rect().contains(list->visualItemRect(list->currentItem()));
+    };
+    auto press = [&](const char *button) {
+        picked.clear();
+        seen = false;
+        tab = -1;
+        if (m_app->doc()->mode() == Doc::Design)    // it waits there for OK
+            QTimer::singleShot(100, m_app, [&]() {
+                if (ShowSettingsDialog *d = qobject_cast<ShowSettingsDialog *>(QApplication::activeModalWidget()))
+                {
+                    look(d);
+                    d->reject();
+                }
+            });
+        w->findChild<QPushButton *>(button)->click();
+        if (m_app->doc()->mode() == Doc::Design)
+            return;
+        if (ShowSettingsDialog *d = m_app->findChild<ShowSettingsDialog *>())
+        {
+            QCoreApplication::processEvents();
+            look(d);
+            delete d;
+        }
+    };
+    press("crewCallsManager");
+    QCOMPARE(tab, int(ShowSettingsDialog::Crew));
+    QVERIFY2(picked.startsWith("Stage manager"), qPrintable(picked));
+    QVERIFY(seen);
+    // The button for the crew itself opens on the first of them, as before.
+    press("crewCallsStations");
+    QCOMPARE(tab, int(ShowSettingsDialog::Crew));
+    QVERIFY2(picked.startsWith(crew->stations().first().name), qPrintable(picked));
+
+    m_app->doc()->setMode(Doc::Operate);
+    press("crewCallsManager");
+    const QString inOperate = picked;
+    const bool seenInOperate = seen;
+    m_app->doc()->setMode(Doc::Design);
+    QVERIFY2(inOperate.startsWith("Stage manager"), qPrintable(inOperate));
+    QVERIFY(seenInOperate);
+    w->close();
 }
 
 void AppViews_Test::aShowsDefinitionsComeFromTheShowCache()
@@ -1319,7 +1703,7 @@ void AppViews_Test::settingsChoosesTheUnits()
         AppSettings dlg(m_app);
         QComboBox *units = dlg.findChild<QComboBox *>(QStringLiteral("settingsUnitsCombo"));
         QCOMPARE(units->currentData().toInt(), int(MeasurementUnits::Inches));
-        dlg.reject();   // Cancel keeps it
+        dlg.reject();   // Esc closes it; nothing to take back
     }
     QCOMPARE(MeasurementUnits::preferredLength(), MeasurementUnits::Inches);
     MeasurementUnits::setPreferredLength(MeasurementUnits::Millimetres);
@@ -1389,7 +1773,7 @@ void AppViews_Test::reopenLastShowCheckboxRoundTrips()
     QVERIFY(!App::reopenLastShow());
 }
 
-/* Settings ▸ General ▸ Software Update: the channels are named for what
+/* Settings ▸ Updates & Security: the channels are named for what
    is published -- Stable, and Beta (a GitHub pre-release) -- not after a
    feature that was once only in the betas ("Pre-releases too (e.g. Show
    Tree)" outlived the Show Tree betas by a dozen releases). */
@@ -1406,41 +1790,24 @@ void AppViews_Test::theUpdateChannelsAreStableAndBeta()
     dlg.reject();
 }
 
-void AppViews_Test::settingsAdvancedHoldsAutoOpen()
+/* Auto-open shutters is the show's: on This Show ▸ Output, put on or off as
+   it is ticked, whichever way the window closes. */
+void AppViews_Test::settingsOutputHoldsAutoOpen()
 {
     ShutterAutoOpen *ao = m_app->doc()->shutterAutoOpen();
     QVERIFY(ao->isEnabled());
+    m_app->doc()->resetModified();
     {
         AppSettings dlg(m_app);
-        QTabWidget *tabs = dlg.findChild<QTabWidget *>(QStringLiteral("settingsTabs"));
-        QVERIFY(tabs != nullptr);
-        // General, Appearance, Advanced, Performance; AI Assist after them
-        // when it is built in (QLC_AI_ASSIST).
-        QVERIFY(tabs->count() == 4 || (tabs->count() == 5 && tabs->tabText(4) == QStringLiteral("AI Assist")));
-        QCOMPARE(tabs->tabText(3), QStringLiteral("Performance"));
-        QVERIFY(tabs->widget(3)->findChild<QTreeWidget *>(QStringLiteral("tuningItems")) != nullptr);
-        QCOMPARE(tabs->tabText(1), QStringLiteral("Appearance"));
-        QCOMPARE(tabs->tabText(2), QStringLiteral("Advanced"));
-        QWidget *adv = tabs->widget(2);
-        QCheckBox *box = adv->findChild<QCheckBox *>(QStringLiteral("settingsAutoOpenShutters"));
+        QCheckBox *box = dlg.page(QStringLiteral("output"))
+                             ->findChild<QCheckBox *>(QStringLiteral("settingsAutoOpenShutters"));
         QVERIFY(box != nullptr);
         QVERIFY(box->isChecked());
-        // The expert settings moved there; everyday ones stay on General.
         // Show control is set up in Connections ▸ Devices only (Q84).
-        QVERIFY(adv->findChild<QPushButton *>(QStringLiteral("settingsOpenShowControl")) == nullptr);
-        QVERIFY(adv->findChild<QComboBox *>(QStringLiteral("settingsUnitsCombo")) == nullptr);
-        QVERIFY(tabs->widget(0)->findChild<QComboBox *>(QStringLiteral("settingsUnitsCombo")) != nullptr);
-        dlg.showAdvanced();
-        QCOMPARE(tabs->currentIndex(), 2);
-
+        QVERIFY(dlg.findChild<QPushButton *>(QStringLiteral("settingsOpenShowControl")) == nullptr);
         box->setChecked(false);
-        dlg.reject();                   // Cancel keeps it
-    }
-    QVERIFY(ao->isEnabled());
-    {
-        AppSettings dlg(m_app);
-        dlg.findChild<QCheckBox *>(QStringLiteral("settingsAutoOpenShutters"))->setChecked(false);
-        dlg.accept();
+        QVERIFY(ao->isEnabled() == false);
+        dlg.reject();                   // Esc closes it, and takes nothing back
     }
     QVERIFY(ao->isEnabled() == false);
     QVERIFY(m_app->doc()->isModified());
@@ -1475,8 +1842,7 @@ void AppViews_Test::settingsAppearanceHoldsHowTheWindowLooks()
 
     {
         AppSettings dlg(m_app);
-        QTabWidget *tabs = dlg.findChild<QTabWidget *>(QStringLiteral("settingsTabs"));
-        QWidget *look = tabs->widget(1);
+        QWidget *look = dlg.page(QStringLiteral("appearance"));
         QCOMPARE(look->objectName(), QStringLiteral("settingsAppearance"));
         QComboBox *theme = look->findChild<QComboBox *>("settingsTheme");
         QComboBox *style = look->findChild<QComboBox *>("settingsToolbarStyle");
@@ -1490,8 +1856,9 @@ void AppViews_Test::settingsAppearanceHoldsHowTheWindowLooks()
         QGroupBox *footer = look->findChild<QGroupBox *>("settingsFooter");
         QVERIFY(footer != nullptr);
         QVERIFY(footer->findChildren<QCheckBox *>().isEmpty());
-        // Toolbar style is here only, not on General.
-        QVERIFY(tabs->widget(0)->findChild<QComboBox *>("settingsToolbarStyle") == nullptr);
+        // Tips are here too (the owner, 2026-12-27), and in one place.
+        QCOMPARE(dlg.findChildren<QCheckBox *>("settingsShowTips").count(), 1);
+        QVERIFY(look->findChild<QCheckBox *>("settingsShowTips") != nullptr);
 
         theme->setCurrentIndex(theme->findData(int(App::ThemeRedShift)));
         style->setCurrentIndex(style->findData(int(App::TabTextOnly)));
@@ -1505,26 +1872,31 @@ void AppViews_Test::settingsAppearanceHoldsHowTheWindowLooks()
     QCOMPARE(settings.value("workspace/theme").toInt(), int(App::ThemeRedShift));
     QCOMPARE(m_app->tabLabelMode(), int(App::TabTextOnly));
     QCOMPARE(settings.value("workspace/tabLabelMode").toInt(), int(App::TabTextOnly));
-    QVERIFY(m_app->footerChipShown(App::FooterGrandMaster));    // OK leaves the chips alone
+    QVERIFY(m_app->footerChipShown(App::FooterGrandMaster));    // the chips are left alone
     QCOMPARE(SpeedMastersFooter::beatStyle(), SpeedMasterButton::Bar);
     QCOMPARE(SpeedMastersFooter::beatWhen(), SpeedMastersFooter::Always);
 
-    // Cancel keeps what is set.
+    // Opened again: what is set, marked, and ↺ goes back to the default.
     {
         AppSettings dlg(m_app);
+        SettingsPage *look = dlg.page(QStringLiteral("appearance"));
         QComboBox *theme = dlg.findChild<QComboBox *>("settingsTheme");
         QCOMPARE(theme->currentData().toInt(), int(App::ThemeRedShift));
-        theme->setCurrentIndex(theme->findData(int(App::ThemeBlue)));
+        QToolButton *back = look->backButton(theme);
+        QVERIFY(back != nullptr && !back->isHidden());
+        back->click();
+        QCOMPARE(theme->currentData().toInt(), int(App::ThemeDefault));
+        QVERIFY(back->isHidden());
         dlg.reject();
     }
-    QCOMPARE(m_app->theme(), int(App::ThemeRedShift));
+    QCOMPARE(m_app->theme(), int(App::ThemeDefault));
 }
 
 /* Findability (board Q65): the footer chips were once in Settings ▸
    Appearance ▸ Footer; someone who looks there is told where they are now
    (View ▸ Footer, or a right-click on the footer). Walk the real path -- the File menu's
-   Settings… action, the Appearance tab, the Footer group box -- and open
-   the dialog through the menu action itself, not the AppSettings
+   Settings… action, the Appearance page in the list, the Footer group box --
+   and open the window through the menu action itself, not the AppSettings
    constructor. A future rename or move of any of the three breaks this. */
 void AppViews_Test::footerChipsAreFindableFromSettingsAppearance()
 {
@@ -1542,17 +1914,20 @@ void AppViews_Test::footerChipsAreFindableFromSettingsAppearance()
     QCOMPARE(settingsAction->text(), QString("&Settings…"));   // the menu text as shown
 
     QVERIFY(settingsAction->isEnabled());
-    bool sawAppearanceTab = false, sawFooterGroup = false;
+    bool sawAppearancePage = false, sawFooterGroup = false;
     QTimer::singleShot(100, m_app, [&]() {
         AppSettings *dlg = m_app->findChild<AppSettings *>();
         QVERIFY(dlg != nullptr);
-        QTabWidget *tabs = dlg->findChild<QTabWidget *>(QStringLiteral("settingsTabs"));
-        QVERIFY(tabs != nullptr);
-        // Its place: the second tab, named as it reads.
-        QWidget *appearance = tabs->widget(1);
-        sawAppearanceTab = (appearance != nullptr
-                             && appearance->objectName() == QStringLiteral("settingsAppearance")
-                             && tabs->tabText(1) == QString("Appearance"));
+        // Its place: in the list, named as it reads, opened by a click there.
+        const QList<QTreeWidgetItem *> found = dlg->sidebar()->findItems(QStringLiteral("Appearance"), Qt::MatchExactly | Qt::MatchRecursive);
+        QWidget *appearance = dlg->page(QStringLiteral("appearance"));
+        if (found.count() == 1)
+        {
+            dlg->sidebar()->scrollToItem(found.first());
+            QTest::mouseClick(dlg->sidebar()->viewport(), Qt::LeftButton, Qt::NoModifier,
+                              dlg->sidebar()->visualItemRect(found.first()).center());
+            sawAppearancePage = dlg->currentPage() == QStringLiteral("appearance") && appearance->isVisible();
+        }
         if (appearance != nullptr)
         {
             QGroupBox *footer = appearance->findChild<QGroupBox *>(QStringLiteral("settingsFooter"));
@@ -1567,8 +1942,8 @@ void AppViews_Test::footerChipsAreFindableFromSettingsAppearance()
         dlg->reject();
     });
     settingsAction->trigger();
-    QVERIFY2(sawAppearanceTab, "Settings… opened on a tab named Appearance, second in the dialog");
-    QVERIFY2(sawFooterGroup, "the Appearance tab has a Footer group that says where the chips are chosen");
+    QVERIFY2(sawAppearancePage, "Settings… lists a page named Appearance, and a click opens it");
+    QVERIFY2(sawFooterGroup, "the Appearance page has a Footer group that says where the chips are chosen");
 }
 
 void AppViews_Test::theViewMenuIsOnlyViews()
@@ -1676,6 +2051,11 @@ void AppViews_Test::rigNetworkFooterSaysWhyOutputIsHeld()
     QVERIFY(alarm);
     st.networkOutputs = 3;
     QVERIFY(App::rigNetworkFooterText(st).startsWith("1 of 3 outputs held — not on the rig network"));
+    st.heldByConnection = 1;
+    QCOMPARE(App::rigNetworkFooterText(st, &alarm),
+             QString("Output held — Send DMX is off for its connection (Settings ▸ Network). 1 of 3 network outputs."));
+    QVERIFY(alarm);
+    st.heldByConnection = 0;
     st.state = S::NotSet;
     QVERIFY(App::rigNetworkFooterText(st, &alarm).startsWith("Rig network not set"));
     QVERIFY(alarm == false);
@@ -1749,9 +2129,6 @@ void AppViews_Test::rigNetworkFooterSaysWhyOutputIsHeld()
 
 void AppViews_Test::rigNetworkSettingsRoundTrip()
 {
-    QSettings settings;
-    const QVariant before = settings.value(App::rigNetworkGateSettingKey());
-
     m_app->clearDocument();
     InputOutputMap *iom = m_app->doc()->inputOutputMap();
     iom->setRigNetworks(QStringList() << "172.18.0.0/20");
@@ -1760,48 +2137,31 @@ void AppViews_Test::rigNetworkSettingsRoundTrip()
     {
         AppSettings dlg(m_app);
         QLineEdit *edit = dlg.findChild<QLineEdit *>("settingsRigNetworks");
-        QCheckBox *only = dlg.findChild<QCheckBox *>("settingsRigNetworkOnly");
         QLabel *error = dlg.findChild<QLabel *>("settingsRigNetworksError");
         QPushButton *anyway = dlg.findChild<QPushButton *>("settingsTransmitAnyway");
-        QDialogButtonBox *box = dlg.findChild<QDialogButtonBox *>();
-        QVERIFY(edit && only && error && anyway && box);
+        QVERIFY(edit && error && anyway);
         QCOMPARE(edit->text(), QString("172.18.0.0/20"));
-        QVERIFY(only->isChecked());
         QVERIFY(anyway->isEnabled());
 
-        // Validated as typed: OK waits for something that parses
+        // Validated as typed: the show takes only what parses
         edit->setText("172.18.0.0/20, 172.18/20");
-        QVERIFY(error->isHidden() == false);
         QVERIFY(error->text().contains("172.18/20"));
-        QVERIFY(box->button(QDialogButtonBox::Ok)->isEnabled() == false);
+        emit edit->editingFinished();
+        QCOMPARE(iom->rigNetworks(), QStringList() << "172.18.0.0/20");
 
         edit->setText("172.18.0.0/20, 10.20.1.9/16");
-        QVERIFY(error->isHidden());
-        QVERIFY(box->button(QDialogButtonBox::Ok)->isEnabled());
-        only->setChecked(false);
-        dlg.accept();
+        QVERIFY(error->text().isEmpty());
+        dlg.accept();       // what is typed and not yet taken is taken
     }
     QCOMPARE(iom->rigNetworks(), QStringList() << "172.18.0.0/20" << "10.20.0.0/16");
     QVERIFY(m_app->doc()->isModified());   // the networks are the show's
-    QVERIFY(iom->transmitGateEnabled() == false);
-    QCOMPARE(QSettings().value(App::rigNetworkGateSettingKey()).toBool(), false);
 
     {
         AppSettings dlg(m_app);
         QCOMPARE(dlg.findChild<QLineEdit *>("settingsRigNetworks")->text(),
                  QString("172.18.0.0/20, 10.20.0.0/16"));
-        QVERIFY(dlg.findChild<QCheckBox *>("settingsRigNetworkOnly")->isChecked() == false);
-        dlg.findChild<QCheckBox *>("settingsRigNetworkOnly")->setChecked(true);
-        dlg.reject();   // Cancel changes nothing
+        dlg.reject();
     }
-    QVERIFY(iom->transmitGateEnabled() == false);
-
-    {
-        AppSettings dlg(m_app);
-        dlg.findChild<QCheckBox *>("settingsRigNetworkOnly")->setChecked(true);
-        dlg.accept();
-    }
-    QVERIFY(iom->transmitGateEnabled());
 
     // A show with none but network patches is offered its own, not given them
     m_app->clearDocument();
@@ -1833,10 +2193,10 @@ void AppViews_Test::rigNetworkSettingsRoundTrip()
         QVERIFY(edit->placeholderText().contains("172.18.2.0/24"));
         QPushButton *use = dlg.findChild<QPushButton *>("settingsRigUseSuggested");
         QVERIFY(use != nullptr);
+        QVERIFY(iom->rigNetworks().isEmpty());
         use->click();
         QCOMPARE(edit->text(), QString("172.18.2.0/24"));
-        dlg.reject();
-        QVERIFY(iom->rigNetworks().isEmpty());
+        QCOMPARE(iom->rigNetworks(), QStringList() << "172.18.2.0/24");
     }
     iom->forgetOfflinePatches(0);
     iom->setRigNetworks(QStringList());
@@ -1845,11 +2205,6 @@ void AppViews_Test::rigNetworkSettingsRoundTrip()
     stub->m_nameOverride.clear();
     stub->m_lineNames.clear();
     stub->m_openOutputs.clear();
-
-    if (before.isValid())
-        settings.setValue(App::rigNetworkGateSettingKey(), before);
-    else
-        settings.remove(App::rigNetworkGateSettingKey());
 }
 
 void AppViews_Test::aControllerComingAndGoingIsSaid()
@@ -1897,8 +2252,15 @@ void AppViews_Test::aControllerComingAndGoingIsSaid()
     QVERIFY(inFooter);
     // Said once, in its own words: not also as an interface "not present".
     foreach (const ShowStatus::Entry &e, ShowStatus::instance()->allEntries())
-        QVERIFY2(e.key != QLatin1String("output.dangling") || e.summary.contains(pad) == false,
-                 qPrintable(e.summary));
+    {
+        if (OutputCauses::isKey(e.key) == false)
+            continue;
+        QStringList said(e.items);
+        said << e.summary;
+        foreach (const ShowStatus::Part &p, e.parts)
+            said << p.title << p.items;
+        QVERIFY2(said.filter(pad).isEmpty(), qPrintable(e.key + ": " + said.join(" / ")));
+    }
 
     stub->m_lineNames = QStringList() << "Keyboard" << pad;
     stub->configure();
@@ -2304,7 +2666,7 @@ void AppViews_Test::aWebGoIsRefusedUntilTheShowAllowsIt()
     QVERIFY(!list->isRunning());
     QVERIFY(!handled.isEmpty());
     QVERIFY(!handled.last().at(1).toBool());
-    QVERIFY(handled.last().at(0).toString().contains(QStringLiteral("remote GO is off")));
+    QVERIFY(handled.last().at(0).toString().contains(QStringLiteral("GO from phones is off")));
     // ...while the console's own routes are not asked
     QVERIFY(sc->run(r, ShowControl::RouteKey));
     QTRY_VERIFY_WITH_TIMEOUT(list->isRunning(), 5000);
@@ -2328,7 +2690,7 @@ void AppViews_Test::aWebGoIsRefusedUntilTheShowAllowsIt()
     QTRY_VERIFY_WITH_TIMEOUT(!list->isRunning(), 5000);
     // Every other page command still asks.
     QVERIFY(!sc->run(r, ShowControl::RouteWeb));
-    QVERIFY(handled.last().at(0).toString().contains(QStringLiteral("remote GO is off")));
+    QVERIFY(handled.last().at(0).toString().contains(QStringLiteral("GO from phones is off")));
     QVERIFY(!list->isRunning());
 }
 
@@ -2565,9 +2927,9 @@ void AppViews_Test::renamingAFixtureInTheTreeIsARigStep()
 }
 
 /* CHANGELOG 0.2.2, Output rules: "On when not in use (full whenever nothing
-   sets it, from the switch to Operate or when the show opens: Settings ▸
-   Advanced ▸ Output)". */
-void AppViews_Test::settingsAdvancedHoldsOnWhenNotInUse()
+   sets it, from the switch to Operate or when the show opens)", now in
+   Settings ▸ Output, under the show. */
+void AppViews_Test::settingsOutputHoldsOnWhenNotInUse()
 {
     Doc *doc = m_app->doc();
     OutputRuleKeeper *keeper = doc->outputRuleKeeper();
@@ -2601,18 +2963,10 @@ void AppViews_Test::settingsAdvancedHoldsOnWhenNotInUse()
     };
     {
         AppSettings dlg(m_app);
-        QTabWidget *tabs = dlg.findChild<QTabWidget *>(QStringLiteral("settingsTabs"));
-        QVERIFY(tabs != nullptr);
-        QVERIFY(tabs->widget(2)->findChild<QComboBox *>(QStringLiteral("settingsOnAtOpenWhen")) != nullptr);
+        QVERIFY(dlg.page(QStringLiteral("output"))
+                    ->findChild<QComboBox *>(QStringLiteral("settingsOnAtOpenWhen")) != nullptr);
+        QVERIFY(!doc->isModified());    // looking changes nothing
         QVERIFY(pick(dlg, OutputRuleKeeper::OnAtShowOpen));
-        dlg.reject();                   // Cancel leaves it
-    }
-    QCOMPARE(keeper->onAtOpenWhen(), OutputRuleKeeper::OnAtOperate);
-    QVERIFY(!doc->isModified());
-    {
-        AppSettings dlg(m_app);
-        QVERIFY(pick(dlg, OutputRuleKeeper::OnAtShowOpen));
-        dlg.accept();
     }
     QCOMPARE(keeper->onAtOpenWhen(), OutputRuleKeeper::OnAtShowOpen);
     QVERIFY(keeper->onAtOpenArmed());   // on now, with no switch to Operate
@@ -3885,6 +4239,274 @@ void AppViews_Test::theGrandMasterFollowsItsFaderAtOnce()
     QVERIFY(!m_app->m_statusGrandMasterSlider->toolTip().contains(QStringLiteral("move it to")));
 }
 
+void AppViews_Test::theFootersGrandMasterTakesNoKeys()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("keys.qxw");
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    const uchar wasGm = iom->grandMasterValue();
+    auto restore = qScopeGuard([=, this]() {
+        doc->setMode(Doc::Design);
+        iom->setGrandMasterValue(wasGm);
+        doc->resetModified();
+    });
+    m_app->clearDocument();
+    m_app->show();
+    QSlider *footer = m_app->m_statusGrandMasterSlider;
+    QVERIFY(footer->isVisible());
+    // Not by a click, Tab, or Qt picking who has it.
+    QCOMPARE(footer->focusPolicy(), Qt::NoFocus);
+    iom->setGrandMasterValue(255);
+
+    // What a person presses for a list, five times, and Home.
+    auto stays = [&]() {
+        m_app->activateWindow();
+        if (!QTest::qWaitForWindowActive(m_app))
+            return false;
+        for (int i = 0; i < 6; ++i)
+            if (QWidget *has = QApplication::focusWidget())
+                QTest::keyClick(has, i < 5 ? Qt::Key_Down : Qt::Key_Home);
+        return QApplication::focusWidget() != footer && int(iom->grandMasterValue()) == 255;
+    };
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    QVERIFY(stays());
+    for (const char *name : { "Fixtures", "Show Tree", "Run" })
+        for (Doc::Mode mode : { Doc::Operate, Doc::Design })
+        {
+            m_app->showContext(name);
+            doc->setMode(mode);
+            QVERIFY2(stays(), name);
+        }
+}
+
+void AppViews_Test::aHeldKeySwitchesOnce()
+{
+    Doc *doc = m_app->doc();
+    auto restore = qScopeGuard([=, this]() {
+        doc->setMode(Doc::Design);
+        doc->resetModified();
+    });
+    m_app->clearDocument();
+    doc->clearProgrammerValues();       // else going to Operate asks about them
+    m_app->show();
+    m_app->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
+    m_app->showContext("Shows");
+    ShowManager *timeline = m_app->findChild<ShowManager *>();
+    QVERIFY(timeline != nullptr && timeline->isVisible());
+
+    auto hold = [this](Qt::Key key, Qt::KeyboardModifiers mods, const QString &text) {
+        auto at = [this]() { return QApplication::focusWidget() != nullptr ? QApplication::focusWidget() : m_app; };
+        QTest::simulateEvent(at(), true, key, mods, text, false);
+        for (int i = 0; i < 5; ++i)
+            QTest::simulateEvent(at(), true, key, mods, text, true);
+        QTest::simulateEvent(at(), false, key, mods, text, false);
+    };
+    QAction *play = nullptr;
+    for (QAction *action : timeline->findChildren<QAction *>())
+        if (action->shortcut() == QKeySequence(Qt::Key_Space))
+            play = action;
+    QVERIFY(play != nullptr);
+    timeline->setFocus();
+    play->setEnabled(true);
+    QSignalSpy plays(play, &QAction::triggered);
+    hold(Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+    QCOMPARE(plays.count(), 1);
+
+    QSignalSpy switches(m_app->m_modeToggleAction, &QAction::triggered);
+    hold(Qt::Key_F12, Qt::ControlModifier, QString());
+    QCOMPARE(switches.count(), 1);
+    QCOMPARE(doc->mode(), Doc::Operate);
+}
+
+void AppViews_Test::thePageInFrontHasTheKeyboard()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("keys.qxw");
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    const uchar wasGm = iom->grandMasterValue();
+    auto restore = qScopeGuard([=, this]() {
+        doc->setMode(Doc::Design);
+        iom->setGrandMasterValue(wasGm);
+        doc->resetModified();
+    });
+    m_app->clearDocument();
+    m_app->show();
+    m_app->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
+    iom->setGrandMasterValue(255);
+
+    QSlider *footer = m_app->m_statusGrandMasterSlider;
+    QVERIFY(footer->isVisible());
+    // Nor by a click or Tab.
+    QCOMPARE(footer->focusPolicy(), Qt::NoFocus);
+
+    auto onPage = [this](QWidget *page) {
+        QWidget *has = QApplication::focusWidget();
+        return has != nullptr && has->isVisible() && (has == page || page->isAncestorOf(has));
+    };
+    auto keysOnly = [&](const char *when) {
+        // What a person presses for a list, five times, and Home.
+        for (int i = 0; i < 5; ++i)
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Down);
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Home);
+        if (int(iom->grandMasterValue()) != 255)
+            qWarning() << when << "Grand Master" << iom->grandMasterValue();
+        return int(iom->grandMasterValue()) == 255;
+    };
+
+    for (const char *name : { "Fixtures", "Show Tree" })
+    {
+        m_app->showContext(name);
+        QCOMPARE(m_app->saveXML(path), QFile::NoError);
+        // As Qt left it: the footer, or nothing, has it when the show opens.
+        for (QWidget *before : { static_cast<QWidget *>(footer), static_cast<QWidget *>(nullptr) })
+        {
+            if (before != nullptr)
+                before->setFocus();
+            else if (QWidget *has = m_app->focusWidget())
+                has->clearFocus();
+            QCOMPARE(m_app->loadXML(path), QFile::NoError);
+            // Offscreen, a window that closes hands the front to nobody.
+            m_app->activateWindow();
+            QVERIFY(QTest::qWaitForWindowActive(m_app));
+            QWidget *page = m_app->m_tab->currentWidget();
+            QTRY_VERIFY2(onPage(page), name);
+            QVERIFY2(keysOnly(name), name);
+        }
+    }
+
+    // Operate and back, from each: the tab stays in front, and so do the keys.
+    for (const char *name : { "Show Tree", "Run", "Fixtures", "Virtual Console" })
+    {
+        m_app->showContext(name);
+        QWidget *page = m_app->m_tab->currentWidget();
+        QTRY_VERIFY2(onPage(page), name);
+        for (Doc::Mode mode : { Doc::Operate, Doc::Design })
+        {
+            footer->setFocus();
+            doc->setMode(mode);
+            QCOMPARE(m_app->m_tab->currentWidget(), page);
+            QTRY_VERIFY2(onPage(page), name);
+            QVERIFY2(keysOnly(name), name);
+        }
+    }
+
+    // In the Show Tree it is the tree, so the arrows walk the cues at once.
+    m_app->showContext("Show Tree");
+    QTreeWidget *tree = m_app->m_tab->currentWidget()->findChild<QTreeWidget *>("stTree");
+    QVERIFY(tree != nullptr);
+    tree->setFocus();
+    footer->setFocus();
+    doc->setMode(Doc::Operate);
+    QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget *>(tree));
+    doc->setMode(Doc::Design);
+
+    // The first time it comes to the front too: Qt gives the first button
+    // there, on Run the box that says what the list follows.
+    for (const char *name : { "Show Tree", "Run" })
+    {
+        m_app->showContext(name);
+        QWidget *page = m_app->m_tab->currentWidget();
+        m_app->showContext("Fixtures");
+        page->setProperty("keyboardPlaced", QVariant());
+        if (QWidget *last = page->focusWidget())
+            last->clearFocus();
+        m_app->showContext(name);
+        QTRY_COMPARE(QApplication::focusWidget(), page->findChild<QTreeWidget *>("stTree") != nullptr
+                                                      ? static_cast<QWidget *>(tree) : page);
+    }
+
+    // The Virtual Console's keys work as soon as it comes to the front, with
+    // no click on it first.
+    doc->setMode(Doc::Operate);
+    m_app->showContext("Virtual Console");
+    VirtualConsole *vc = VirtualConsole::instance();
+    QTRY_VERIFY(onPage(vc));
+    QSignalSpy pressed(vc, SIGNAL(keyPressed(const QKeySequence&)));
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Q);
+    QCOMPARE(pressed.count(), 1);
+    doc->setMode(Doc::Design);
+
+    // A field the person is typing in keeps it.
+    m_app->showContext("Show Tree");
+    QLineEdit *search = m_app->m_tab->currentWidget()->findChild<QLineEdit *>("stTreeSearch");
+    QVERIFY(search != nullptr);
+    search->setFocus();
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(search));
+    doc->setMode(Doc::Operate);
+    QTest::qWait(20);
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(search));
+}
+
+void AppViews_Test::aVenueFocusCueWithNothingToBeginGoesOn()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    FocusCallCue *fcc = doc->programmer()->focusCallCue();
+    auto restore = qScopeGuard([this, doc]() {
+        doc->programmer()->focusSession()->stop();
+        delete FocusModePanel::instance();
+        doc->setMode(Doc::Design);
+        m_app->clearDocument();
+        doc->resetModified();
+        m_app->hideViewNotice();
+    });
+    const quint32 prod = st->addProduction("Spring");
+    const quint32 list = st->addCueList(prod, "Pre-show", ShowTree::ListMode::NonTracking);
+    const quint32 focus = st->addCue(list, -1, "Focus");
+    const quint32 house = st->addCue(list, 0, "House to half");
+    QVERIFY(st->setCuesFocusCall({ focus }, true));
+    st->setCurrentProduction(prod);
+    doc->showControl()->setMainCueList(st->cueList(list)->chaser);
+    // The owner's show has this: a call that was made and never filled in.
+    doc->programmer()->focusCalls()->setCalls({ FocusCall() });
+    m_app->show();
+    doc->setMode(Doc::Operate);
+    m_app->m_cueGoAction->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(fcc->isArmed(), 5000);
+    QCOMPARE(st->runningCue(list), focus);
+    QCOMPARE(m_app->m_statusStandby->text(),
+             QString("Venue focus: the show's focus calls have no lights. GO for the next cue"));
+
+    // GO's key again: on to the next cue. It did nothing, for good.
+    m_app->m_cueGoAction->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(list), house, 5000);
+    QTRY_VERIFY(!fcc->isArmed());
+    QVERIFY(!m_app->m_statusStandby->text().contains("Venue focus"));
+
+    // A light and a point to call: back on the cue, the key begins the calls.
+    Fixture *fx = new Fixture(doc);
+    fx->setName("Spot");
+    fx->setChannels(1);
+    fx->setAddress(0);
+    QVERIFY(doc->addFixture(fx));
+    FixtureGroup *group = new FixtureGroup(doc);
+    group->setName("Spots");
+    group->assignFixture(fx->id(), QLCPoint(0, 0));
+    QVERIFY(doc->addFixtureGroup(group));
+    FocusCall call;
+    call.groups << group->id();
+    doc->programmer()->focusCalls()->setCalls({ call });
+    m_app->m_cueBackAction->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(fcc->isArmed(), 5000);
+    QVERIFY2(m_app->m_statusStandby->text().contains("waiting for the controller"),
+             qPrintable(m_app->m_statusStandby->text()));
+    const quint32 at = st->runningCue(list);
+    m_app->m_cueGoAction->trigger();
+    // This one can't be aimed: refused, and it says so rather than going on.
+    QVERIFY(!fcc->refusal().isEmpty());
+    QVERIFY2(m_app->m_statusStandby->text().contains("didn't begin"), qPrintable(m_app->m_statusStandby->text()));
+    QTest::qWait(200);
+    QCOMPARE(st->runningCue(list), at);
+}
+
 QTEST_MAIN(AppViews_Test)
 
 /* WCAG relative luminance and contrast. */
@@ -3903,7 +4525,7 @@ static double contrast(QRgb a, QRgb b)
     return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
 }
 
-void AppViews_Test::theDropAreaReadsInEveryTheme()
+void AppViews_Test::theEmptyCuesLineReadsInEveryTheme()
 {
     ShowTreeController *st = m_app->doc()->showTree();
     const quint32 list = st->addCueList(st->addProduction("P"), "L");
@@ -3911,9 +4533,9 @@ void AppViews_Test::theDropAreaReadsInEveryTheme()
     ShowTreeView *view = ShowTreeView::instance();
     QVERIFY(view != nullptr);
     QVERIFY(view->selectNode(cue));
-    QLabel *zone = view->findChild<QLabel *>("stCueDropZone");
-    QVERIFY(zone != nullptr);
-    zone->resize(420, 90);
+    QLabel *line = view->findChild<QLabel *>("stCueNoLayers");
+    QVERIFY(line != nullptr);
+    line->resize(420, 40);
 
     const int was = m_app->theme();
     const int themes[] = { App::ThemeDefault, App::ThemeTan, App::ThemeBlue,
@@ -3924,7 +4546,7 @@ void AppViews_Test::theDropAreaReadsInEveryTheme()
         QCoreApplication::processEvents();
         // The words, against what is behind them: the commonest colour is
         // the page, the one furthest from it the text.
-        const QImage img = zone->grab().toImage();
+        const QImage img = line->grab().toImage();
         QHash<QRgb, int> counts;
         for (int y = 0; y < img.height(); ++y)
             for (int x = 0; x < img.width(); ++x)
@@ -4200,7 +4822,7 @@ void AppViews_Test::eachWorkspaceViewShowsItsTabs()
         QVERIFY(dlg.findChild<QComboBox *>("settingsWorkspaceView") == nullptr);
         dlg.accept();
     }
-    QCOMPARE(m_app->workspaceView(), App::ClassicView);   // OK left it alone
+    QCOMPARE(m_app->workspaceView(), App::ClassicView);   // Settings left it alone
     toAll->trigger();
     QCOMPARE(m_app->workspaceView(), App::EverythingView);
     QVERIFY(toAll->isChecked());
@@ -4559,10 +5181,11 @@ void AppViews_Test::runAndConnectionsCantBeUnchecked()
 
 /* Findability (board Q293): the feature shipped in 0.5.2 with tests for what
    it does but nothing testing that a person can find it. Walk the path a
-   person clicks -- the menu bar's View menu, its Workspace submenu, "Tabs &
-   Features…" in its place there -- and trigger the real menu action (not
-   App::slotChooseTabs() by hand) to check it opens the real dialog, titled
-   as the menu calls it. A future rename or move of the item breaks this. */
+   person clicks -- the menu bar's View menu, its Workspace submenu, "Custom…"
+   in its place there (it was "Tabs & Features…" at the foot of the menu until
+   0.7) -- and trigger the real menu action (not App::slotChooseTabs() by hand)
+   to check it opens the real dialog. A future rename or move of the item
+   breaks this. */
 void AppViews_Test::tabsAndFeaturesIsFindableFromViewWorkspace()
 {
     QMenu *view = nullptr;
@@ -4586,15 +5209,16 @@ void AppViews_Test::tabsAndFeaturesIsFindableFromViewWorkspace()
     foreach (QAction *a, workspace->actions())
         if (a->objectName() == QStringLiteral("viewTabsAction"))
             tabsAndFeatures = a;
-    QVERIFY2(tabsAndFeatures != nullptr, "Tabs & Features… sits in the Workspace submenu");
-    QCOMPARE(tabsAndFeatures->text(), QString("Tabs && Features…"));
+    QVERIFY2(tabsAndFeatures != nullptr, "Custom… sits in the Workspace submenu");
+    QCOMPARE(tabsAndFeatures->text(), QString("Custom…"));
 
-    // Its place in the submenu: last, after the three view choices and the
-    // separator that sets it apart from them.
+    // Its place in the submenu: the fourth choice, right after Everything and
+    // ticked like the other three; the levels follow, after a separator.
     const QList<QAction *> items = workspace->actions();
-    QCOMPARE(items.last(), tabsAndFeatures);
-    QVERIFY2(items.size() >= 2 && items.at(items.size() - 2)->isSeparator(),
-             "a separator sets Tabs & Features… apart from the view choices");
+    QCOMPARE(items.indexOf(tabsAndFeatures), 3);
+    QCOMPARE(items.at(2)->objectName(), QString("viewWorkspaceEverything"));
+    QVERIFY(tabsAndFeatures->isCheckable());
+    QVERIFY(items.at(4)->isSeparator());
 
     // Triggering the menu item itself -- not calling slotChooseTabs() --
     // opens the real dialog.
@@ -4614,7 +5238,226 @@ void AppViews_Test::tabsAndFeaturesIsFindableFromViewWorkspace()
     QVERIFY2(opened, "the menu item opened the Tabs & Features dialog");
 }
 
-/* View ▸ Workspace ▸ Tabs & Features…, as a person uses it: tick or untick
+/* View ▸ Workspace ▸ Custom…, as a person uses it: @p act runs in the open
+   window with its tabs list and its buttons, and closes it. */
+static bool inCustomWindow(App *app, const std::function<void(QDialog *, QListWidget *, QDialogButtonBox *)> &act)
+{
+    bool ran = false;
+    QTimer::singleShot(100, app, [&]() {
+        QDialog *dlg = app->findChild<QDialog *>("chooseTabsDialog");
+        if (dlg == nullptr)
+            return;
+        QListWidget *list = dlg->findChild<QListWidget *>("chooseTabsList");
+        QDialogButtonBox *box = dlg->findChild<QDialogButtonBox *>("chooseTabsButtons");
+        if (list != nullptr && box != nullptr)
+        {
+            act(dlg, list, box);
+            ran = true;
+        }
+        if (dlg->isVisible())
+            dlg->reject();
+    });
+    app->menuBar()->findChild<QAction *>("viewTabsAction")->trigger();
+    return ran;
+}
+
+/* The ticked choices of View ▸ Workspace, the levels left out. */
+static QStringList tickedWorkspace(App *app)
+{
+    QStringList out;
+    foreach (QAction *a, app->menuBar()->findChild<QMenu *>("viewWorkspaceMenu")->actions())
+    {
+        if (a->isSeparator())
+            break;
+        if (a->isChecked())
+            out << a->text();
+    }
+    return out;
+}
+
+static void tickTab(QListWidget *list, const QString &tab, bool on)
+{
+    for (int i = 0; i < list->count(); ++i)
+        if (list->item(i)->data(Qt::UserRole).toString() == tab)
+            list->item(i)->setCheckState(on ? Qt::Checked : Qt::Unchecked);
+}
+
+static QStringList tickedTabs(QListWidget *list)
+{
+    QStringList out;
+    for (int i = 0; i < list->count(); ++i)
+        if (!(list->item(i)->flags() & Qt::ItemIsUserCheckable) || list->item(i)->checkState() == Qt::Checked)
+            out << list->item(i)->data(Qt::UserRole).toString();
+    return out;
+}
+
+void AppViews_Test::customIsTickedOnceTheWorkspaceIsChanged()
+{
+    m_app->clearDocument();
+    auto back = qScopeGuard([this]() {
+        m_app->clearDocument();
+        m_app->setWorkspaceView(App::ConsoleView);
+        m_app->setTabLabelMode(App::TabIconAndText);
+        m_app->doc()->resetModified();
+    });
+    const struct { App::WorkspaceView view; QString name; } views[] = {
+        { App::ConsoleView, "qlcconsole" }, { App::EverythingView, "Everything" } };
+    for (const auto &v : views)
+    {
+        m_app->setWorkspaceView(v.view);
+        const QStringList own = barTexts(m_app);
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ v.name }));
+        // Opened and cancelled, or OK with nothing changed: still the view's.
+        QVERIFY(inCustomWindow(m_app, [](QDialog *dlg, QListWidget *, QDialogButtonBox *) { dlg->reject(); }));
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ v.name }));
+        QVERIFY(inCustomWindow(m_app, [](QDialog *dlg, QListWidget *, QDialogButtonBox *) { dlg->accept(); }));
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ v.name }));
+
+        // A tab changed: Custom…, and only it.
+        QVERIFY(inCustomWindow(m_app, [](QDialog *dlg, QListWidget *list, QDialogButtonBox *) {
+            tickTab(list, "Fixtures", false);
+            dlg->accept();
+        }));
+        QVERIFY(!barTexts(m_app).contains("Fixtures"));
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+        // Opened again and cancelled: still Custom….
+        QVERIFY(inCustomWindow(m_app, [](QDialog *dlg, QListWidget *, QDialogButtonBox *) { dlg->reject(); }));
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+        // Restore Defaults: the view it was made from.
+        QVERIFY(inCustomWindow(m_app, [](QDialog *, QListWidget *, QDialogButtonBox *box) {
+            box->button(QDialogButtonBox::RestoreDefaults)->click();
+        }));
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ v.name }));
+        QCOMPARE(barTexts(m_app), own);
+
+        // A feature off is a change too; on again, it is the view's.
+        ShowFeatures::instance()->setOn(ShowFeatures::Power, false);
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+        ShowFeatures::instance()->setOn(ShowFeatures::Power, true);
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ v.name }));
+    }
+
+    // Classic shows QLC+'s own tabs whatever the show asks: Classic is ticked.
+    m_app->setWorkspaceView(App::ConsoleView);
+    m_app->setCustomTabs({ "Fixtures", "Run" });
+    m_app->setWorkspaceView(App::ClassicView);
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Classic QLC+" }));
+    QVERIFY(inCustomWindow(m_app, [](QDialog *dlg, QListWidget *, QDialogButtonBox *) { dlg->reject(); }));
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Classic QLC+" }));
+
+    // Saved with the show: ticked again as it opens, and not in the next one.
+    m_app->setWorkspaceView(App::EverythingView);
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+    QTemporaryDir dir;
+    const QString path = dir.filePath("custom.qxw");
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    m_app->clearDocument();
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "qlcconsole" }));
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+}
+
+void AppViews_Test::pickingAViewPutsCustomAwayAndBack()
+{
+    m_app->resize(1400, 860);
+    m_app->show();
+    m_app->clearDocument();
+    m_app->setWorkspaceView(App::ConsoleView);
+    auto back = qScopeGuard([this]() {
+        m_app->clearDocument();
+        m_app->setWorkspaceView(App::ConsoleView);
+        m_app->setTabLabelMode(App::TabIconAndText);
+        m_app->doc()->resetModified();
+    });
+    QAction *toClassic = m_app->menuBar()->findChild<QAction *>("viewWorkspaceClassic");
+    QAction *toConsole = m_app->menuBar()->findChild<QAction *>("viewWorkspaceConsole");
+    QAction *toAll = m_app->menuBar()->findChild<QAction *>("viewWorkspaceEverything");
+    QVERIFY(toClassic && toConsole && toAll);
+    ShowFeatures *sf = ShowFeatures::instance();
+    const QStringList console = barTexts(m_app);
+    const QStringList chosen = { "Connections", "Virtual Console", "Fixtures", "Run" };
+    m_app->setCustomTabs(chosen);
+    sf->setOn(ShowFeatures::Power, false);
+    const QSet<int> chosenOff = sf->offSet();
+    QVERIFY(!sf->isDefault());
+    QCOMPARE(barTexts(m_app), chosen);
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+
+    // The view it was made from, picked: that view, not a pick that does nothing.
+    m_app->doc()->resetModified();
+    toConsole->trigger();
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "qlcconsole" }));
+    QCOMPARE(barTexts(m_app), console);
+    QVERIFY(sf->isDefault());
+    QVERIFY(m_app->doc()->isModified());
+    QVERIFY(m_app->m_viewNotice->isVisible());
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Back to Custom"));
+
+    // Another view after it, and Classic: the way back is still there.
+    toAll->trigger();
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Everything" }));
+    QCOMPARE(barTexts(m_app).size(), 10);
+    toClassic->trigger();
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Classic QLC+" }));
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+    toAll->trigger();
+    QVERIFY(m_app->m_viewNotice->isVisible());
+    QVERIFY2(m_app->m_viewNoticeText->text().contains("Everything view"),
+             qPrintable(m_app->m_viewNoticeText->text()));
+    viewShot(m_app, "view-back-to-custom.png");
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+    QCOMPARE(m_app->workspaceView(), App::ConsoleView);         // what it was made from
+    QCOMPARE(barTexts(m_app), chosen);
+    QCOMPARE(sf->offSet(), chosenOff);
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+
+    // Custom… itself, after another view: its window opens on the show's own
+    // set. Cancel stays in the view picked; OK is Custom again.
+    toAll->trigger();
+    QStringList offered;
+    QVERIFY(inCustomWindow(m_app, [&offered](QDialog *dlg, QListWidget *list, QDialogButtonBox *) {
+        offered = tickedTabs(list);
+        dlg->reject();
+    }));
+    QCOMPARE(offered, chosen);
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Everything" }));
+    QCOMPARE(barTexts(m_app).size(), 10);
+    QVERIFY(sf->isDefault());
+    QVERIFY(m_app->m_viewNotice->isVisible());
+    QVERIFY(inCustomWindow(m_app, [](QDialog *dlg, QListWidget *, QDialogButtonBox *) { dlg->accept(); }));
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+    QCOMPARE(barTexts(m_app), chosen);
+    QCOMPARE(sf->offSet(), chosenOff);
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+
+    // A jump to a tab the set leaves out opens it in a window; the view under
+    // the set, which Restore Defaults goes back to, is not changed by it.
+    m_app->showContext("Lighting Studio");
+    QCOMPARE(m_app->workspaceView(), App::ConsoleView);
+    QCOMPARE(barTexts(m_app), chosen);
+    DetachedContext *window = nullptr;
+    foreach (DetachedContext *dw, m_app->findChildren<DetachedContext *>())
+        if (dw->centralWidget() == Monitor::instance())
+            window = dw;
+    QVERIFY(window != nullptr);
+    window->close();
+    QVERIFY(inCustomWindow(m_app, [](QDialog *, QListWidget *, QDialogButtonBox *box) {
+        box->button(QDialogButtonBox::RestoreDefaults)->click();
+    }));
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "qlcconsole" }));
+
+    // Another show: nothing kept from the last one, nothing offered.
+    m_app->setCustomTabs(chosen);
+    toAll->trigger();
+    m_app->clearDocument();
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+    toAll->trigger();
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Everything" }));
+}
+
+/* View ▸ Workspace ▸ Custom…, as a person uses it: tick or untick
    the features named (by their row), then OK. False when the page has no
    features list. */
 static QMenu *rightClickFooter(App *app, const QPoint &at);
@@ -4696,7 +5539,8 @@ static bool chooseFeaturesAnswering(App *app, const QMap<QString, bool> &want, c
 }
 
 static const QStringList kFeatureRows = { "Venues", "Power Estimate", "Grand Master", "Speed Masters",
-                                          "Engine Load", "Show Review", "Control Surfaces", "Focus Calls" };
+                                          "Engine Load", "Show Review", "Control Surfaces", "Focus Calls",
+                                          "Blocking" };
 
 static QMap<QString, bool> allFeatures(bool on)
 {
@@ -4866,6 +5710,7 @@ void AppViews_Test::everyFeatureSwitchRespondsThroughTheDialog()
     };
     doc->resetModified();
 
+    ShowFeatures::instance()->reset();          // Blocking too: a new show starts without it
     // Whether what @p row owns is shown now, as the person sees it.
     auto shown = [&](const QString &row) {
         if (row == "Venues")
@@ -4900,6 +5745,18 @@ void AppViews_Test::everyFeatureSwitchRespondsThroughTheDialog()
         }
         if (row == "Focus Calls")
             return focusShown("focusVenue") && focusShown("focusEditCalls") && !runFocus->isHidden();
+        if (row == "Blocking")
+        {
+            // Its action, not the button: a full toolbar holds that in its ».
+            // The Studio's toolbar is on the window's bar, not in the Studio.
+            QToolButton *plot = m_app->findChild<QToolButton *>("blockingButton");
+            const QToolBar *bar = plot != nullptr ? qobject_cast<QToolBar *>(plot->parentWidget()) : nullptr;
+            if (bar != nullptr)
+                for (const QAction *a : bar->actions())
+                    if (bar->widgetForAction(const_cast<QAction *>(a)) == plot)
+                        return a->isVisible();
+            return false;
+        }
         return false;
     };
     // Only @p off (if any) is away; every other feature still shown.
@@ -5032,6 +5889,144 @@ void AppViews_Test::turningVenuesOffAsksWhileAVenueIsApplied()
     QVERIFY(vc->venueNames().contains(name));       // cleared, not deleted
 }
 
+/* Blocking is the one feature a new show starts without (the owner,
+   2026-12-27: "if someone doesn't need it it doesn't need to appear"). A show
+   that uses it opens with it on; what the person chose is saved with the
+   show; a show left as it started says nothing in its file. */
+void AppViews_Test::aNewShowStartsWithoutBlocking()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    m_app->setWorkspaceView(App::ConsoleView);
+    ShowFeatures *sf = ShowFeatures::instance();
+    auto back = qScopeGuard([this]() { m_app->clearDocument(); });
+    // What the file says of its features ("FeaturesOn=Blocking").
+    auto said = [this, &dir](const char *name) {
+        const QString path = dir.filePath(name);
+        if (m_app->saveXML(path) != QFile::NoError)
+            return QString("not saved");
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly))
+            return QString("not read");
+        const QString xml = QString::fromUtf8(f.readAll());
+        QStringList out;
+        static const QRegularExpression re("Features(On|Off)=\"([^\"]*)\"");
+        for (auto it = re.globalMatch(xml); it.hasNext(); )
+        {
+            const QRegularExpressionMatch m = it.next();
+            out << m.captured(1) + "=" + m.captured(2);
+        }
+        return out.join(QLatin1Char(' '));
+    };
+    m_app->clearDocument();
+    QVERIFY(!sf->on(ShowFeatures::Blocking));
+    QVERIFY(sf->isDefault());
+    QVERIFY(sf->on(ShowFeatures::Venues) && sf->on(ShowFeatures::FocusCalls));
+    QCOMPARE(said("new.qxw"), QString());
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "qlcconsole" }));    // Blocking off is no change
+
+    // Turned on before anything uses it: kept.
+    QVERIFY(chooseFeatures(m_app, { { "Blocking", true } }));
+    QVERIFY(sf->on(ShowFeatures::Blocking));
+    QVERIFY(!sf->isDefault());
+    QCOMPARE(tickedWorkspace(m_app), QStringList({ "Custom…" }));
+    QCOMPARE(said("asked.qxw"), QString("On=Blocking"));
+
+    // A show that uses it: on, with nothing to say.
+    MonitorProperties *mp = m_app->doc()->monitorProperties();
+    QVERIFY(mp->addBlockingSet("Apron number") != 0);
+    QCOMPARE(said("used.qxw"), QString());
+    // ... and turned off there: said, and the set stays in the show.
+    QVERIFY(chooseFeatures(m_app, { { "Blocking", false } }));
+    QCOMPARE(said("off.qxw"), QString("Off=Blocking"));
+
+    struct { const char *file; bool on; bool isDefault; int sets; } cases[] = {
+        { "asked.qxw", true, false, 0 }, { "new.qxw", false, true, 0 },
+        { "used.qxw", true, true, 1 },   { "off.qxw", false, false, 1 },
+        { "new.qxw", false, true, 0 },   // whatever the last show had
+    };
+    for (const auto &c : cases)
+    {
+        m_app->clearDocument();             // as File ▸ Open does
+        QCOMPARE(m_app->loadXML(dir.filePath(c.file)), QFile::NoError);
+        QVERIFY2(sf->on(ShowFeatures::Blocking) == c.on, c.file);
+        QVERIFY2(sf->isDefault() == c.isDefault, c.file);
+        QVERIFY2(m_app->doc()->monitorProperties()->blockingSets().count() == c.sets, c.file);
+        QVERIFY2(!m_app->doc()->isModified(), c.file);
+        QCOMPARE(tickedWorkspace(m_app), QStringList({ c.isDefault ? "qlcconsole" : "Custom…" }));
+    }
+}
+
+/* Custom… and the feature that doesn't start on: a view picked, Back to
+   Custom and Restore Defaults all go by what this show starts with. */
+void AppViews_Test::aPickedViewHasTheFeaturesTheShowStartsWith()
+{
+    m_app->resize(1400, 860);
+    m_app->show();
+    m_app->clearDocument();
+    m_app->setWorkspaceView(App::ConsoleView);
+    auto back = qScopeGuard([this]() {
+        m_app->clearDocument();
+        m_app->setWorkspaceView(App::ConsoleView);
+        m_app->setTabLabelMode(App::TabIconAndText);
+        m_app->doc()->resetModified();
+    });
+    ShowFeatures *sf = ShowFeatures::instance();
+    QAction *toConsole = m_app->menuBar()->findChild<QAction *>("viewWorkspaceConsole");
+    QVERIFY(toConsole != nullptr);
+    const QStringList stock({ "qlcconsole" }), custom({ "Custom…" });
+
+    // A new show, Blocking turned on: a view picked turns it off again...
+    QVERIFY(chooseFeatures(m_app, { { "Blocking", true } }));
+    QCOMPARE(tickedWorkspace(m_app), custom);
+    toConsole->trigger();
+    QCOMPARE(tickedWorkspace(m_app), stock);
+    QVERIFY(!sf->on(ShowFeatures::Blocking));
+    QVERIFY(m_app->m_viewNotice->isVisible());
+    // ...Back to Custom brings it back, and so does nothing else.
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(tickedWorkspace(m_app), custom);
+    QVERIFY(sf->on(ShowFeatures::Blocking));
+    const auto restoreDefaults = [this]() {
+        return inCustomWindow(m_app, [](QDialog *, QListWidget *, QDialogButtonBox *box) {
+            box->button(QDialogButtonBox::RestoreDefaults)->click();
+        });
+    };
+    QVERIFY(restoreDefaults());
+    QCOMPARE(tickedWorkspace(m_app), stock);
+    QVERIFY(!sf->on(ShowFeatures::Blocking));
+
+    // Turned on and then used: a show with Blocking on is now this show as it
+    // comes, so a view picked keeps it on and leaves nothing to come back to.
+    QVERIFY(chooseFeatures(m_app, { { "Blocking", true } }));
+    QVERIFY(m_app->doc()->monitorProperties()->addBlockingSet("Apron number") != 0);
+    toConsole->trigger();
+    QCOMPARE(tickedWorkspace(m_app), stock);
+    QVERIFY(sf->on(ShowFeatures::Blocking));
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+
+    // Tabs of its own put away there: Blocking stays on all the way.
+    m_app->setCustomTabs({ "Fixtures", "Run" });
+    toConsole->trigger();
+    QCOMPARE(tickedWorkspace(m_app), stock);
+    QVERIFY(sf->on(ShowFeatures::Blocking));
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(tickedWorkspace(m_app), custom);
+    QVERIFY(sf->on(ShowFeatures::Blocking));
+    QVERIFY(restoreDefaults());
+    QCOMPARE(tickedWorkspace(m_app), stock);
+    QVERIFY(sf->on(ShowFeatures::Blocking));
+
+    // And Restore Defaults alone, used since it was turned on: not Custom.
+    m_app->clearDocument();
+    QVERIFY(chooseFeatures(m_app, { { "Blocking", true } }));
+    QVERIFY(m_app->doc()->monitorProperties()->addBlockingSet("Apron number") != 0);
+    QCOMPARE(tickedWorkspace(m_app), custom);
+    QVERIFY(restoreDefaults());
+    QCOMPARE(tickedWorkspace(m_app), stock);
+    QVERIFY(sf->on(ShowFeatures::Blocking));
+}
+
 void AppViews_Test::featuresAreSavedWithTheShow()
 {
     QTemporaryDir dir;
@@ -5042,7 +6037,7 @@ void AppViews_Test::featuresAreSavedWithTheShow()
     auto back = qScopeGuard([this]() { m_app->clearDocument(); });
     QAction *viewVenue = m_app->findChild<QAction *>(QStringLiteral("viewVenueAction"));
     QVERIFY(viewVenue != nullptr);
-    // Saved with everything on: nothing written (an older show reads the same).
+    // Saved as it started: nothing written (an older show reads the same).
     QCOMPARE(m_app->saveXML(plain), QFile::NoError);
     {
         QFile f(plain);
@@ -5060,7 +6055,7 @@ void AppViews_Test::featuresAreSavedWithTheShow()
         QVERIFY2(xml.contains("FeaturesOff=\"Venues|Review\""), xml.left(600).constData());
     }
 
-    m_app->clearDocument();             // a new show: every feature on
+    m_app->clearDocument();             // a new show: both on
     QVERIFY(viewVenue->isVisible());
     QVERIFY(!m_app->m_venueChip->isHidden());
     QCOMPARE(m_app->loadXML(path), QFile::NoError);
@@ -5867,7 +6862,7 @@ void AppViews_Test::rightClickingAFooterItemHidesIt()
     item = viewFooterItem(m_app, "gm");
     QVERIFY(!item->isEnabled());
     QCOMPARE(item->text(), QStringLiteral("Grand Master (off for this show)"));
-    QVERIFY2(item->toolTip().contains("Tabs & Features"), qPrintable(item->toolTip()));
+    QVERIFY2(item->toolTip().contains("View ▸ Workspace ▸ Custom…"), qPrintable(item->toolTip()));
 }
 
 void AppViews_Test::viewFooterSaysWhatHasNothingToShow()
@@ -6668,6 +7663,182 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     stub->m_openOutputs.clear();
 }
 
+void AppViews_Test::aProblemMarkedNotAProblemIsNotRed()
+{
+    m_app->clearDocument();
+    m_app->clearStatusMessage();
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    ShowStatus *status = ShowStatus::instance();
+    QLabel *chip = m_app->findChild<QLabel *>("footerReadiness");
+    ReadyLight *rl = ReadyLight::instance();
+    QVERIFY(chip != nullptr && rl != nullptr);
+    QLabel badge;                       // the Run tab's
+    rl->attach(&badge);
+    // A rig: universe 1 has an output.
+    QDir stubDir(QStringLiteral("../../../engine/test/iopluginstub"));
+    stubDir.setFilter(QDir::Files);
+    stubDir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    IOPluginCache *cache = doc->ioPluginCache();
+    if (cache->plugin(QStringLiteral("I/O Plugin Stub")) == nullptr)
+        cache->load(stubDir);
+    IOPluginStub *stub = static_cast<IOPluginStub *>(cache->plugin(QStringLiteral("I/O Plugin Stub")));
+    QVERIFY2(stub != nullptr, "the I/O plugin stub did not load");
+    QVERIFY(iom->setOutputPatch(0, stub->name(), "", 0, false, 0));
+    // A light on the floor, inside a deck.
+    StagePlatform *deck = doc->monitorProperties()->addPlatform();
+    deck->setName(QStringLiteral("Deck SR"));
+    deck->setOriginX(2.0f);
+    deck->setOriginY(2.0f);
+    deck->setWidth(2.4f);
+    deck->setDepth(1.2f);
+    deck->setHeight(0.61f);
+    QLCFixtureDef *def = doc->fixtureDefCache()->fixtureDef(QStringLiteral("Test"), QStringLiteral("Floor Bar"));
+    if (def == nullptr)
+    {
+        def = new QLCFixtureDef();
+        def->setManufacturer(QStringLiteral("Test"));
+        def->setModel(QStringLiteral("Floor Bar"));
+        def->setType(QLCFixtureDef::Dimmer);
+        QLCChannel *level = new QLCChannel();
+        level->setName(QStringLiteral("Dimmer"));
+        level->setGroup(QLCChannel::Intensity);
+        level->setPreset(QLCChannel::IntensityDimmer);
+        QVERIFY(def->addChannel(level));
+        QLCFixtureMode *mode = new QLCFixtureMode(def);
+        mode->setName(QStringLiteral("1 Channel"));
+        QVERIFY(mode->insertChannel(level, 0));
+        QLCPhysical phy;
+        phy.setWidth(510);
+        phy.setHeight(205);
+        phy.setDepth(102);
+        mode->setPhysical(phy);
+        QVERIFY(def->addMode(mode));
+        QVERIFY(doc->fixtureDefCache()->addFixtureDef(def));
+    }
+    Fixture *fx = new Fixture(doc);
+    fx->setName(QStringLiteral("UST-2"));
+    fx->setFixtureDefinition(def, def->modes().first());
+    QVERIFY(doc->addFixture(fx));
+    doc->monitorProperties()->setFixturePosition(fx->id(), 0, 0, QVector3D(3000, 1870, 0));
+    FixtureRigProps lying = doc->monitorProperties()->fixtureRigProps(fx->id());
+    lying.mountingType = Truss::FloorMounted;
+    lying.studioMount = 0;
+    doc->monitorProperties()->setFixtureRigProps(fx->id(), lying);
+    for (const ShowStatus::Entry &e : status->allEntries())
+        status->clearStatus(e.key);
+    AppUtil::updatePlacementStatus(doc);
+    // The light's own look (the event loop's) stays out of it: every line ready.
+    rl->apply({});
+    QCOMPARE(status->allEntries().count(), 1);
+    QCOMPARE(chip->text(), QString::fromUtf8("✕ STAGE AT RISK"));
+    QCOMPARE(badge.text(), chip->text());
+
+    // Marked Not a Problem, with a note.
+    ShowReview *sr = doc->showReview();
+    ShowReview::Options o;
+    o.checks << "FIX-15";
+    QList<ReviewFinding> f = sr->run(o).findings;
+    QCOMPARE(f.count(), 1);
+    QVERIFY(sr->accept(f.first(), "It lights the deck from under it", "Ava"));
+    QCOMPARE(chip->text(), QString::fromUtf8("◉ READY"));
+    QCOMPARE(badge.text(), chip->text());
+    QVERIFY2(chip->toolTip().contains("1 marked Not a Problem"), qPrintable(chip->toolTip()));
+    QVERIFY2(!chip->toolTip().contains("UST-2"), qPrintable(chip->toolTip()));
+    // It is still listed, and says it is answered.
+    {
+        ShowStatusDialog dlg;
+        QTreeWidget *tree = dlg.findChild<QTreeWidget *>();
+        QVERIFY(tree != nullptr);
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QVERIFY2(tree->topLevelItem(0)->text(0).startsWith("Not a Problem"), qPrintable(tree->topLevelItem(0)->text(0)));
+        QVERIFY(tree->topLevelItem(0)->text(0).contains("FIX-15"));
+        // Something that counts goes above it.
+        status->setStatus("test.problem", ShowStatus::Warning, "A test problem");
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        QCOMPARE(tree->topLevelItem(0)->text(0), QString("A test problem"));
+    }
+    QCOMPARE(chip->text(), QString::fromUtf8("▲ CHECK 1"));
+    status->clearStatus("test.problem");
+    QCOMPARE(chip->text(), QString::fromUtf8("◉ READY"));
+
+    // Further in since: the next check says it changed, and it counts again.
+    doc->monitorProperties()->setFixturePosition(fx->id(), 0, 0, QVector3D(3000, 2500, 0));
+    f = sr->run(o).findings;
+    QCOMPARE(f.count(), 1);
+    QVERIFY2(f.first().state == ReviewFinding::Changed, qPrintable(f.first().message));
+    AppUtil::updatePlacementStatus(doc);
+    QCOMPARE(chip->text(), QString::fromUtf8("✕ STAGE AT RISK"));
+    // Answered again, then reopened: red at once.
+    f = sr->run(o).findings;
+    QCOMPARE(f.count(), 1);
+    QCOMPARE(f.first().state, ReviewFinding::Changed);
+    QVERIFY(sr->accept(f.first(), "Still from under it", "Ava"));
+    QCOMPARE(chip->text(), QString::fromUtf8("◉ READY"));
+    QVERIFY(sr->reopen(f.first()));
+    QCOMPARE(chip->text(), QString::fromUtf8("✕ STAGE AT RISK"));
+    QCOMPARE(badge.text(), chip->text());
+
+    QVERIFY(iom->setOutputPatch(0, KOutputNone, "", QLCIOPlugin::invalidLine(), false, 0));
+    m_app->clearDocument();
+    stub->m_openOutputs.clear();
+}
+
+/* An output given on Connections ▸ Devices, not on the old Universes page:
+   "1 universe with fixtures but no output" stayed up until a fixture changed. */
+void AppViews_Test::anOutputGivenInConnectionsClearsTheFooter()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    QDir stubDir(QStringLiteral("../../../engine/test/iopluginstub"));
+    stubDir.setFilter(QDir::Files);
+    stubDir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    IOPluginCache *cache = doc->ioPluginCache();
+    if (cache->plugin(QStringLiteral("I/O Plugin Stub")) == nullptr)
+        cache->load(stubDir);
+    IOPluginStub *stub = static_cast<IOPluginStub *>(cache->plugin(QStringLiteral("I/O Plugin Stub")));
+    QVERIFY2(stub != nullptr, "the I/O plugin stub did not load");
+    while (iom->universesCount() < 2)
+        QVERIFY(iom->addUniverse());
+    // Universe 2 has an output, so this is a rig and universe 1 a problem.
+    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 1, false, 0));
+    auto noOutput = []() {
+        for (const ShowStatus::Entry &e : ShowStatus::instance()->allEntries())
+            if (e.key == QLatin1String("universes.nooutput"))
+                return true;
+        return false;
+    };
+    Fixture *fx = new Fixture(doc);
+    fx->setChannels(4);
+    fx->setUniverse(0);
+    fx->setAddress(0);
+    QVERIFY(doc->addFixture(fx));
+    QTRY_VERIFY(noOutput());
+
+    // Devices: the interface's line, patched to universe 1 (the one it offers first).
+    ConnectionsTree tree(doc);
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, []() {
+        if (QInputDialog *box = qobject_cast<QInputDialog *>(QApplication::activeModalWidget()))
+            box->accept();
+    });
+    answer.start(20);
+    tree.patchUniverseTo(stub->name(), 0, true);
+    answer.stop();
+    QCOMPARE(iom->outputPatchesCount(0), 1);
+    QTRY_VERIFY2(!noOutput(), "still \"no output\" after universe 1 got one");
+
+    // Taken away again, it says so.
+    QVERIFY(iom->setOutputPatch(0, KOutputNone, "", QLCIOPlugin::invalidLine(), false, 0));
+    QTRY_VERIFY(noOutput());
+
+    // Outputs outlive a new show: the next test starts with none.
+    QVERIFY(iom->setOutputPatch(1, KOutputNone, "", QLCIOPlugin::invalidLine(), false, 0));
+    m_app->clearDocument();
+    stub->m_openOutputs.clear();
+}
+
 void AppViews_Test::theUniverseListMirrorsEachShowOpened()
 {
     QTemporaryDir dir;
@@ -6912,7 +8083,7 @@ void AppViews_Test::aShowOpensLockedWhenTheUserAsks()
     m_app->clearDocument();
 }
 
-/* QLC+ 4's settings (LegacySettings): Settings ▸ General offers them when
+/* QLC+ 4's settings (LegacySettings): Settings ▸ qlcconsole offers them when
    QLC+ 4 left some (here the test's own file, QLC_QLCPLUS_SETTINGS, set by
    ui/test/common/testsettings.cpp), asks, copies, and File ▸ Open Recent
    shows the shows at once. The start-up offer itself is skipped offscreen. */
@@ -6973,6 +8144,31 @@ void AppViews_Test::qlcPlus4SettingsAreBroughtOverFromSettings()
     QVERIFY(!bring->isEnabled());           // nothing left to bring
 }
 
+void AppViews_Test::newFromTemplateOpensOnTheStudioAndSaysWhatNext()
+{
+    auto front = [this]() {
+        return m_app->m_tab->tabBar()->tabData(m_app->m_tab->currentIndex()).toString();
+    };
+    for (const App::ShowTemplate &t : App::showTemplates())
+    {
+        m_app->clearDocument();
+        m_app->showContext("Fixtures");
+        QVERIFY(m_app->newFromTemplate(t.resource));
+        QCOMPARE(front(), QString("Lighting Studio"));
+        QVERIFY(m_app->m_viewNotice->property("wanted").toBool());
+        const QString said = m_app->m_viewNoticeText->text();
+        QVERIFY2(said.startsWith(t.title) && said.contains("Next:")
+                 && said.contains(QString("%1 light").arg(m_app->doc()->fixtures().count())), qPrintable(said));
+        QVERIFY(!m_app->doc()->isModified());
+    }
+    // What comes next is one press away, and the line goes with it.
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Go to the Show Tree"));
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(front(), QString("Show Tree"));
+    QVERIFY(!m_app->m_viewNotice->property("wanted").toBool());
+    m_app->clearDocument();
+}
+
 void AppViews_Test::newFromTemplateOpensAtStandardUnlessTeaching()
 {
     const QString resource = App::showTemplates().first().resource;
@@ -7014,6 +8210,34 @@ void AppViews_Test::newFromTemplateOpensAtStandardUnlessTeaching()
     QVERIFY(m_app->doc()->teachingSettings()->enabled());
     QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Student);
     m_app->clearDocument();
+}
+
+void AppViews_Test::aNoticeHasAnotherWayBesideUndo()
+{
+    int undone = 0, other = 0;
+    auto say = [&]() {
+        GroupEdits::tell("New layer in Cue 12: USTs", [&undone]() { ++undone; }, "Just the 6 Lights",
+                         [&other]() { ++other; });
+    };
+    say();
+    QCOMPARE(m_app->m_viewNoticeText->text(), QString("New layer in Cue 12: USTs"));
+    QVERIFY(!m_app->m_viewNotice->isHidden());
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Undo"));
+    QCOMPARE(m_app->m_viewNoticeButton2->text(), QString("Just the 6 Lights"));
+    QVERIFY(!m_app->m_viewNoticeButton2->isHidden());
+    m_app->m_viewNoticeButton2->click();
+    QCOMPARE(other, 1);
+    QVERIFY(m_app->m_viewNotice->isHidden());
+    say();
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(undone, 1);
+    QCOMPARE(other, 1);
+    QVERIFY(m_app->m_viewNotice->isHidden());
+    // The next one, with only Undo: the other way is not left there.
+    GroupEdits::tell("“Dim 6” added to “Front”", [&undone]() { ++undone; });
+    QVERIFY(m_app->m_viewNoticeButton2->isHidden());
+    QVERIFY(!m_app->m_viewNoticeButton->isHidden());
+    m_app->hideViewNotice();
 }
 
 void AppViews_Test::everyTemplateOpensSafeAndComplete_data()
@@ -7248,6 +8472,7 @@ void AppViews_Test::newFromTemplateOpensTheClassroomStageUntitled()
     QColor rgb, wauv;
     QVERIFY(QLCPalette::stringToColor(flesh->value().toString(), rgb, wauv));
     QCOMPARE(rgb, QColor(255, 205, 170));
+    QVERIFY(!doc->showControl()->goGuardFromComputer());        // a new show's guard is its own
     // Untitled and unchanged: Save asks where; nothing to save on close
     QVERIFY(m_app->fileName().isEmpty());
     QVERIFY(!doc->isModified());
@@ -7345,32 +8570,31 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
     QAction *settingsAction = m_app->findChild<QAction *>("fileShowSettings");
     QVERIFY(settingsAction != nullptr && settingsAction->isEnabled());
 
-    // Show Settings: a PIN (a short one is asked again), and Open in Operate
+    // Settings ▸ Operate & PIN: a PIN (a short one is asked again), and Open
+    // in Operate. Each works as it is done.
     {
-        ShowSettingsDialog dlg(doc, m_app);
+        AppSettings dlg(m_app);
         QPushButton *set = dlg.findChild<QPushButton *>("showSettingsSetPin");
         QPushButton *remove = dlg.findChild<QPushButton *>("showSettingsRemovePin");
         QCheckBox *openIn = dlg.findChild<QCheckBox *>("showSettingsOpenInOperate");
-        QVERIFY(set && remove && openIn);
+        QCheckBox *lock = dlg.findChild<QCheckBox *>("showSettingsLockDesign");
+        QVERIFY(set && remove && openIn && lock);
         QVERIFY(!remove->isEnabled());
+        QVERIFY(!lock->isEnabled());        // of which PIN?
         ShowSettingsDialog::testAnswers() = { "12", "2468", "1357" };   // too short; no match
         set->click();
-        QVERIFY(!dlg.pinWillBeSet());
+        QVERIFY(!doc->operateSettings()->hasPin());
         ShowSettingsDialog::testAnswers() = { "2468", "2468" };
         set->click();
-        QVERIFY(dlg.pinWillBeSet());
+        QVERIFY(doc->operateSettings()->hasPin());
         QVERIFY(remove->isEnabled());
         openIn->setChecked(true);
         QCheckBox *remote = dlg.findChild<QCheckBox *>("showSettingsRemoteGo");
         QVERIFY(remote != nullptr && !remote->isChecked());
         remote->setChecked(true);
         // Setting a PIN never ticks the Design lock: it is ticked by hand
-        QCheckBox *lock = dlg.findChild<QCheckBox *>("showSettingsLockDesign");
-        QVERIFY(lock != nullptr && lock->isEnabled() && !lock->isChecked());
+        QVERIFY(lock->isEnabled() && !lock->isChecked());
         lock->setChecked(true);
-        // The PIN is in the show at once (its own step, Cancel takes it back); the rest waits for OK
-        QVERIFY(doc->operateSettings()->hasPin());
-        QVERIFY(!doc->operateSettings()->remoteGo());
         dlg.accept();
     }
     QVERIFY(doc->operateSettings()->remoteGo());
@@ -7381,10 +8605,15 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
 
     QVERIFY(doc->operateSettings()->locksDesign());
 
-    // Operate: locked. No settings, no Live Edit
+    // Operate: locked. The show's settings only to read, no Live Edit
     m_app->slotModeOperate();
     QCOMPARE(doc->mode(), Doc::Operate);
-    QVERIFY(!settingsAction->isEnabled());
+    {
+        AppSettings dlg(m_app);
+        QVERIFY(dlg.page(QStringLiteral("operate"))->isReadOnly());
+        QVERIFY(!dlg.findChild<QPushButton *>("showSettingsRemovePin")->isEnabled());
+        QVERIFY(!dlg.findChild<QCheckBox *>("showSettingsLockDesign")->isEnabled());
+    }
     QAction *liveEdit = nullptr;
     for (QAction *a : m_app->findChildren<QAction *>())
         if (a->text() == QObject::tr("Live Edit a Function"))
@@ -7402,20 +8631,26 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
     ShowSettingsDialog::testAnswers() = { "2468" };
     m_app->slotModeToggle();
     QCOMPARE(doc->mode(), Doc::Design);
-    QVERIFY(settingsAction->isEnabled());
 
-    // Changing the PIN asks for the current one first
+    // Taking the PIN off asks for it first, and so does changing it
     {
-        ShowSettingsDialog dlg(doc, m_app);
+        AppSettings dlg(m_app);
+        QPushButton *set = dlg.findChild<QPushButton *>("showSettingsSetPin");
+        QPushButton *remove = dlg.findChild<QPushButton *>("showSettingsRemovePin");
         ShowSettingsDialog::testAnswers() = { "0000" };
-        dlg.findChild<QPushButton *>("showSettingsRemovePin")->click();
-        QVERIFY(dlg.pinWillBeSet());
+        remove->click();
+        QVERIFY(doc->operateSettings()->hasPin());
+        ShowSettingsDialog::testAnswers() = { "0000", "1357", "1357" };
+        set->click();
+        QVERIFY(doc->operateSettings()->checkPin("2468"));
         ShowSettingsDialog::testAnswers() = { "2468" };
-        dlg.findChild<QPushButton *>("showSettingsRemovePin")->click();
-        QVERIFY(!dlg.pinWillBeSet());
-        dlg.reject();       // Cancel: the show keeps its PIN
+        remove->click();
+        QVERIFY(!doc->operateSettings()->hasPin());
+        ShowSettingsDialog::testAnswers() = { "2468", "2468" };
+        set->click();
     }
-    QVERIFY(doc->operateSettings()->hasPin());
+    QVERIFY(doc->operateSettings()->checkPin("2468"));
+    QVERIFY(doc->operateSettings()->locksDesign());
 
     // Saved with the show; it opens in Operate, still locked
     QTemporaryDir dir;
@@ -7629,6 +8864,63 @@ void AppViews_Test::operateOffersBeforeTheHouseOpensFirst()
     QVERIFY(PreshowCheck::shared() == nullptr || !PreshowCheck::shared()->isVisible());
 }
 
+/* From Rehearsal the way to Operate skipped the page, and what a mode change
+   does: the footer still said editing was open, and Blind stayed on. */
+void AppViews_Test::rehearsalToOperateOffersThePageToo()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    App::setPreshowOfferEnabled(true);
+    auto cleanup = qScopeGuard([this]() {
+        App::setPreshowOfferEnabled(false);
+        if (PreshowCheck *p = PreshowCheck::shared())
+        {
+            p->offerOperate(nullptr);
+            p->close();
+        }
+        if (m_app->doc()->mode() == Doc::Operate)
+            m_app->slotModeDesign();
+        m_app->clearDocument();
+    });
+    Fixture *fx = new Fixture(doc);
+    fx->setName("Lamp");
+    fx->setAddress(0);
+    fx->setUniverse(0);
+    fx->setChannels(1);
+    QVERIFY(doc->addFixture(fx));
+
+    m_app->slotModeRehearsal();             // going in: not offered
+    QVERIFY(doc->isRehearsalMode());
+    QVERIFY(PreshowCheck::shared() == nullptr || !PreshowCheck::shared()->isVisible());
+    QVERIFY(m_app->statusBar()->currentMessage().contains(QStringLiteral("editing is open")));
+    m_app->setBlindView(true);
+    QVERIFY(m_app->m_controlBlindAction->isChecked());
+
+    m_app->slotModeOperate();
+    QVERIFY(doc->isRehearsalMode());
+    PreshowCheck *page = PreshowCheck::shared();
+    QVERIFY(page != nullptr && page->isVisible() && page->isOfferingOperate());
+    QStringList buttons;
+    for (const QPushButton *b : page->findChildren<QPushButton *>())
+        buttons << b->text();
+    QVERIFY2(buttons.contains(QStringLiteral("Stay in Rehearsal")), qPrintable(buttons.join(QLatin1Char('|'))));
+    // Closed: still in Rehearsal, and it is offered again.
+    page->close();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY(doc->isRehearsalMode());
+    m_app->slotModeOperate();
+    page = PreshowCheck::shared();
+    QVERIFY(page != nullptr && page->isOfferingOperate());
+    page->goOperateButton()->click();
+    QVERIFY(doc->isLocked());
+    QVERIFY(!m_app->m_controlBlindAction->isChecked());
+    QVERIFY(!m_app->statusBar()->currentMessage().contains(QStringLiteral("editing is open")));
+    // Passed for this show, whichever way: not offered again.
+    m_app->slotModeRehearsal();
+    m_app->slotModeOperate();
+    QVERIFY(doc->isLocked());
+}
+
 /* Control ▸ Live Edit is on in Operate unless the show's PIN locks Design
    (getting-started.md, Show settings), and it follows the lock while the
    show stays in Operate: a locked show loaded from web access in Operate
@@ -7692,7 +8984,7 @@ void AppViews_Test::liveEditFollowsTheLockInOperate()
     QVERIFY(!liveEdit->isEnabled());
 }
 
-/* Changelog: Open in Operate (File ▸ Show Settings) with no PIN: the saved
+/* Changelog: Open in Operate (Settings ▸ Operate & PIN) with no PIN: the saved
    show loads in Operate and Design is one click away, no prompt; a show
    without it loads in Design and stays there. */
 void AppViews_Test::openInOperateWithoutAPinLoadsInOperateAndLeavesFreely()
@@ -7717,9 +9009,9 @@ void AppViews_Test::openInOperateWithoutAPinLoadsInOperateAndLeavesFreely()
     QCOMPARE(doc->mode(), Doc::Design);
     QVERIFY(!doc->operateSettings()->openInOperate());
 
-    // Ticked in Show Settings (no PIN): saved with the show.
+    // Ticked in Settings (no PIN): saved with the show.
     {
-        ShowSettingsDialog dlg(doc, m_app);
+        AppSettings dlg(m_app);
         QCheckBox *openIn = dlg.findChild<QCheckBox *>("showSettingsOpenInOperate");
         QVERIFY(openIn != nullptr);
         openIn->setChecked(true);
@@ -7842,90 +9134,58 @@ void AppViews_Test::teachingModeIsGuardedByThePin()
         m_app->clearDocument();
     });
 
+    AppSettings dlg(m_app);
+    auto tick = [&dlg](const char *name, bool on, const QStringList &answers = QStringList()) {
+        ShowSettingsDialog::testAnswers() = answers;
+        QCheckBox *box = dlg.findChild<QCheckBox *>(name);
+        box->setChecked(on);
+        return box->isChecked();        // what the page says after it
+    };
+    QCheckBox *allow = dlg.findChild<QCheckBox *>("showSettingsAllowOutput");
+    QVERIFY(allow != nullptr);
+
     // No PIN: ticking and unticking just works
-    {
-        ShowSettingsDialog dlg(doc, m_app);
-        QCheckBox *teaching = dlg.findChild<QCheckBox *>("showSettingsTeaching");
-        QCheckBox *allow = dlg.findChild<QCheckBox *>("showSettingsAllowOutput");
-        QVERIFY(teaching && allow);
-        QVERIFY(!allow->isEnabled());           // only in a teaching show
-        teaching->setChecked(true);
-        QVERIFY(allow->isEnabled());
-        QVERIFY(!doc->teachingSettings()->enabled());       // nothing until OK
-        dlg.accept();
-    }
+    QVERIFY(!allow->isEnabled());           // only in a teaching show
+    QVERIFY(tick("showSettingsTeaching", true));
+    QVERIFY(allow->isEnabled());
     QVERIFY(doc->teachingSettings()->enabled());
     QVERIFY(doc->teachingSettings()->holdsOutput());
     QVERIFY(doc->operateSettings()->setPin("2468"));
     doc->operateSettings()->setLockDesign(false);       // the PIN is for Teaching
     doc->resetModified();
 
-    // Off needs the PIN: wrong, or none, leaves it on and the dialog open
-    {
-        ShowSettingsDialog dlg(doc, m_app);
-        QCheckBox *teaching = dlg.findChild<QCheckBox *>("showSettingsTeaching");
-        teaching->setChecked(false);
-        ShowSettingsDialog::testAnswers() = { "1111" };
-        dlg.accept();
-        QVERIFY(dlg.result() != QDialog::Accepted);
-        QVERIFY(doc->teachingSettings()->enabled());
-        ShowSettingsDialog::testAnswers().clear();
-        dlg.accept();
-        QVERIFY(doc->teachingSettings()->enabled());
-        QVERIFY(!doc->isModified());
-        ShowSettingsDialog::testAnswers() = { "2468" };
-        dlg.accept();
-        QCOMPARE(dlg.result(), int(QDialog::Accepted));
-    }
+    // Off needs the PIN: wrong, or none, leaves it on, and ticked
+    QVERIFY(tick("showSettingsTeaching", false, { "1111" }));
+    QVERIFY(doc->teachingSettings()->enabled());
+    QVERIFY(tick("showSettingsTeaching", false));
+    QVERIFY(doc->teachingSettings()->enabled());
+    QVERIFY(!doc->isModified());
+    QVERIFY(!tick("showSettingsTeaching", false, { "2468" }));
     QVERIFY(!doc->teachingSettings()->enabled());
     QVERIFY(doc->isModified());
     // A show setting, not an edit: Undo has no step for it
     QVERIFY(!doc->inputOutputMap()->teachingHold());
 
     // Letting real output through also asks
-    doc->teachingSettings()->setEnabled(true);
-    {
-        ShowSettingsDialog dlg(doc, m_app);
-        dlg.findChild<QCheckBox *>("showSettingsAllowOutput")->setChecked(true);
-        ShowSettingsDialog::testAnswers() = { "9999" };
-        dlg.accept();
-        QVERIFY(!doc->teachingSettings()->allowOutput());
-        ShowSettingsDialog::testAnswers() = { "2468" };
-        dlg.accept();
-    }
+    QVERIFY(tick("showSettingsTeaching", true));
+    QVERIFY(!tick("showSettingsAllowOutput", true, { "9999" }));
+    QVERIFY(!doc->teachingSettings()->allowOutput());
+    QVERIFY(tick("showSettingsAllowOutput", true, { "2468" }));
     QVERIFY(doc->teachingSettings()->allowOutput());
     QVERIFY(!doc->inputOutputMap()->teachingHold());
 
     // Q203: letting show control through (or sending it in Blind) asks too;
     // holding more does not
     QVERIFY(!doc->teachingSettings()->allowShowControl());
-    {
-        ShowSettingsDialog dlg(doc, m_app);
-        dlg.findChild<QCheckBox *>("showSettingsAllowShowControl")->setChecked(true);
-        ShowSettingsDialog::testAnswers() = { "9999" };
-        dlg.accept();
-        QVERIFY(!doc->teachingSettings()->allowShowControl());
-        ShowSettingsDialog::testAnswers() = { "2468" };
-        dlg.accept();
-    }
+    QVERIFY(!tick("showSettingsAllowShowControl", true, { "9999" }));
+    QVERIFY(!doc->teachingSettings()->allowShowControl());
+    QVERIFY(tick("showSettingsAllowShowControl", true, { "2468" }));
     QVERIFY(doc->teachingSettings()->allowShowControl());
-    {
-        ShowSettingsDialog dlg(doc, m_app);
-        dlg.findChild<QCheckBox *>("showSettingsHoldBlindControl")->setChecked(true);
-        ShowSettingsDialog::testAnswers().clear();
-        dlg.accept();                                   // holding more: no PIN
-        QCOMPARE(dlg.result(), int(QDialog::Accepted));
-    }
+    QVERIFY(tick("showSettingsHoldBlindControl", true));            // holding more: no PIN
     QVERIFY(doc->teachingSettings()->holdShowControlInBlind());
-    {
-        ShowSettingsDialog dlg(doc, m_app);
-        dlg.findChild<QCheckBox *>("showSettingsHoldBlindControl")->setChecked(false);
-        ShowSettingsDialog::testAnswers() = { "9999" };
-        dlg.accept();                                   // sending in Blind again: PIN
-        QVERIFY(doc->teachingSettings()->holdShowControlInBlind());
-        ShowSettingsDialog::testAnswers() = { "2468" };
-        dlg.accept();
-    }
+    QVERIFY(tick("showSettingsHoldBlindControl", false, { "9999" }));   // sending in Blind again: PIN
+    QVERIFY(doc->teachingSettings()->holdShowControlInBlind());
+    QVERIFY(!tick("showSettingsHoldBlindControl", false, { "2468" }));
     QVERIFY(!doc->teachingSettings()->holdShowControlInBlind());
 
     // The lock-Design box is only for a show with a PIN, and off unless
@@ -8195,25 +9455,29 @@ void AppViews_Test::aHandoutResetsToItself()
     QCOMPARE(m_app->loadXML(work), QFile::NoError);
     QVERIFY(m_app->doc()->teachingSettings()->hasHandoutSnapshot());
 
-    // The dialog: the button is there and on for a handout; the PIN is asked
+    // Settings ▸ Teaching: the button is there and on for a handout; the PIN is asked
     ShowSettingsDialog::setTestMode(true);
     {
-        ShowSettingsDialog dlg(m_app->doc());
+        AppSettings dlg(m_app);
+        dlg.show();
         QPushButton *reset = dlg.findChild<QPushButton *>("showSettingsReset");
         QVERIFY(reset != nullptr);
         QVERIFY(reset->isEnabled());
+        m_app->doc()->fixtureGroups().first()->setName("A student's");
         ShowSettingsDialog::testAnswers() = { "0000" };         // wrong PIN: nothing
         reset->click();
-        QVERIFY(!dlg.resetRequested());
+        QVERIFY(dlg.isVisible());
         ShowSettingsDialog::testAnswers() = { "9753" };
         reset->click();
-        QVERIFY(dlg.resetRequested());
+        QVERIFY(!dlg.isVisible());
+        // The show, once the window is out of the way
+        QTRY_COMPARE(m_app->doc()->fixtureGroups().first()->name(), QString("Front wash"));
     }
 
     // A show that is not a handout has nothing to go back to
     m_app->clearDocument();
     {
-        ShowSettingsDialog dlg(m_app->doc());
+        AppSettings dlg(m_app);
         QPushButton *reset = dlg.findChild<QPushButton *>("showSettingsReset");
         QVERIFY(reset != nullptr);
         QVERIFY(!reset->isEnabled());
@@ -9538,7 +10802,8 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
 }
 
 /* ⇧⌘, is Show Settings on every tab, beside ⌘, for the app's Settings (his
-   words, 2026-12-24: "cmd shift , should be show settings"). */
+   words, 2026-12-24: "cmd shift , should be show settings"): one window since
+   2026-12-27, opened at what is saved with the show. */
 void AppViews_Test::shiftCmdCommaOpensShowSettings()
 {
     m_app->clearDocument();
@@ -9571,8 +10836,9 @@ void AppViews_Test::shiftCmdCommaOpensShowSettings()
         m_app->activateWindow();        // the last dialog took the activation with it
         QVERIFY(QTest::qWaitForWindowActive(m_app));
         QTimer::singleShot(0, m_app, [&opened]() {
-            ShowSettingsDialog *dlg = qobject_cast<ShowSettingsDialog *>(QApplication::activeModalWidget());
+            AppSettings *dlg = qobject_cast<AppSettings *>(QApplication::activeModalWidget());
             QVERIFY(dlg != nullptr);
+            QCOMPARE(dlg->currentPage(), QStringLiteral("operate"));
             ++opened;
             dlg->reject();
         });
@@ -9581,12 +10847,17 @@ void AppViews_Test::shiftCmdCommaOpensShowSettings()
     }
     QCOMPARE(appOpened.count(), 0);
 
-    // Greyed in Operate, as the menu item is: the key opens nothing.
+    // In Operate too, to read: beside the console, never over its GO.
     m_app->slotModeOperate();
     QCOMPARE(m_app->doc()->mode(), Doc::Operate);
-    QSignalSpy showOpened(show, &QAction::triggered);
+    m_app->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
     QTest::keyClick(m_app, Qt::Key_Comma, Qt::ControlModifier | Qt::ShiftModifier);
-    QCOMPARE(showOpened.count(), 0);
+    AppSettings *beside = m_app->findChild<AppSettings *>();
+    QVERIFY(beside != nullptr && beside->isVisible() && !beside->isModal());
+    QVERIFY(beside->page(QStringLiteral("operate"))->isReadOnly());
+    beside->close();
+    QTRY_VERIFY(m_app->findChild<AppSettings *>() == nullptr);
     m_app->slotModeDesign();
 }
 

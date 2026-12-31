@@ -41,7 +41,7 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #dot{width:12px;height:12px;border-radius:50%;background:var(--stop);flex:0 0 12px}
 #dot.on{background:var(--go2)}
 .chip{font-size:13px;font-weight:700;letter-spacing:.06em;padding:3px 9px;border-radius:99px;background:var(--line);color:var(--dim)}
-.chip.live{background:#c62828;color:#fff}
+.chip.live{background:#2e7d32;color:#fff}
 #scan{display:none;padding-top:12px;color:var(--dim)}
 #main{display:none;flex:1;flex-direction:column}
 #call{border-radius:16px;padding:14px 16px;margin:4px 0 10px;background:var(--card);border:1px solid var(--line)}
@@ -101,7 +101,7 @@ li .c{display:block;font-size:15px;color:var(--dim)}
 <div id="hint"></div>
 <button id="ack" type="button" disabled>No standby</button>
 </div>
-<div id="lock"><p id="lockwhy">Give the crew PIN to see your calls. (If the console has none set, it must set one first: Show Settings, Crew tab.)</p>
+<div id="lock"><p id="lockwhy">Give the crew PIN to see your calls. (If the console has none set, it must set one first: Settings &#9656; Crew &amp; Phones &#9656; Edit&hellip;)</p>
 <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
 <div class="err" id="pinerr"></div><button id="pinok" type="button">Unlock</button></div>
 <script>
@@ -156,7 +156,7 @@ function draw(){
  $('lock').className=locked?'show':'';
  $('scan').textContent=locked?'Give the crew PIN to see your calls.':
   badPair?'This QR is not valid for this show now. Ask the console for your station\u2019s QR again.':
-  'Scan your station\u2019s QR code: the console shows one for each crew station (Show Settings, Crew tab).';
+  'Scan your station\u2019s QR code: the console shows one for each crew station (Settings \u25b8 Crew & Phones \u25b8 Edit\u2026).';
  if(!open){label();return}
  var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c;
  $('text').textContent=c===''?'Wait for your standby.':(st.text||'');

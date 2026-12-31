@@ -457,6 +457,7 @@ int main(int argc, char** argv)
         return 0;
 
     /* Load translation for main application */
+    QLCi18n::installPlurals();              // "8 fixtures", not "8 fixture(s)"
     QLCi18n::loadTranslation("qlcconsole");
 
     /* Handle debug messages */

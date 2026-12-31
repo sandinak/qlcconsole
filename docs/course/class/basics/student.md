@@ -27,6 +27,7 @@ app: true
 | Open one you used lately | File ▸ Open Recent | | |
 | Save | File ▸ Save | ⌘S | Ctrl+S |
 | Save under a new name | File ▸ Save As… | ⇧⌘S | Ctrl+Shift+S |
+| Go back to an earlier save | File ▸ Earlier Saves | | |
 | Undo / redo | Edit ▸ Undo / Redo | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Shift+Z |
 | Go to a tab | Window ▸ Show Tree, Run… | ⇧⌘4, ⇧⌘7… | Ctrl+Shift+4, Ctrl+Shift+7… |
 | See the stage | View ▸ Rig Overview | ⇧⌘R | Ctrl+Shift+R |
@@ -46,7 +47,7 @@ app: true
 - **The tabs** are along the bottom (**6**): Connections, Fixtures, Lighting Studio, Show Tree,
   Virtual Console and Run. Click one, or use **Window** and its shortcut.
   Some lessons in Level 3 add Build, Timeline and others.
-  Simple Desk opens from **Window** when you need it; **View ▸ Workspace ▸ Tabs & Features…** changes the set.
+  Simple Desk opens from **Window** when you need it; **View ▸ Workspace ▸ Custom…** changes the set.
 - **The footer**, under the tabs, says whether your work is saved (bottom
   right) and reads *No outputs: preview only* in class: the course shows
   aren't connected to real lights.
@@ -59,14 +60,15 @@ programmer wants the Show Tree and Lighting Studio close together. The set
 and its order are yours to choose, and they are saved **with the show**, so
 the next person who opens it sees the same tabs.
 
-1. **View ▸ Workspace ▸ Tabs & Features…**
+1. **View ▸ Workspace ▸ Custom…** opens the **Tabs & Features** window.
 2. Click a tab's row to show or hide it. Drag a row to put it where you
    want it.
 3. **OK**.
 
 **Connections** is always first, so a dead output is the first thing you
 see, and **Run** is always last. Their rows say *always first* and *always
-last*, and you can't drag them. **Restore Defaults** puts the view's own tabs back. A tab you hid is
+last*, and you can't drag them. **Restore Defaults** puts the view's own tabs back. In **View ▸ Workspace**,
+**Custom…** is ticked while the tabs are your own. A tab you hid is
 still in the **Window** menu.
 
 ## Opening a show
@@ -75,8 +77,8 @@ still in the **Window** menu.
    saves to **Downloads**: move it.
 2. **File ▸ Open**, pick the file, **Open**. Course shows end in `.qlcc`.
 
-If it asks *"Do you wish to save the current workspace?"*, that's about
-the show already open: **Yes** saves it, **No** drops its changes.
+If it asks *"Save the changes to …?"*, that's about the show already
+open: **Save** keeps them, **Don't Save** drops them.
 
 **File ▸ Open** greyed out: you're in Operate. Press **Stop** twice (the
 second time it reads **Press Again**), then click **Operate** at the top
@@ -126,5 +128,5 @@ tips off. They never appear while the show is running (Operate).
 3. Quit: **⌘Q** on Mac; **Ctrl+Q** (or **File ▸ Quit qlcconsole**) on
    Windows.
 
-Quit with unsaved changes and it asks *"Do you wish to save…?"*: **Yes**
-saves, **No** drops the changes, **Cancel** goes back.
+Quit with unsaved changes and it asks *"Save the changes to …?"*:
+**Save** keeps them, **Don't Save** drops them, **Cancel** goes back.

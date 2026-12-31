@@ -67,7 +67,8 @@ int PhoneQrSheet::paintPage(QPainter *painter, const QRect &page, const QList<Ca
     painter->setFont(small);
     text(painter, QRect(page.left(), page.top() + headH / 2, page.width(), headH / 2),
          Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-         tr("Scan your own code with the phone camera. The page then asks for the crew PIN. Keep your card to yourself: it pairs the phone to your role."),
+         (!cards.isEmpty() && cards.first().joinsWifi() ? tr("Scan the Wi-Fi code first and join it. ") : QString())
+             + tr("Scan your own code with the phone camera. The page then asks for the crew PIN. Keep your card to yourself: it pairs the phone to your role."),
          drawn);
     const QRect grid(page.left(), page.top() + headH, page.width(), page.height() - headH);
     const int cols = n > 6 ? 3 : 2;

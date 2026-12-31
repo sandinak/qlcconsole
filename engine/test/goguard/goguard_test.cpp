@@ -259,6 +259,68 @@ void GoGuard_Test::zeroTurnsItOff()
     QVERIFY(m_doc->showControl()->heldNotice().isEmpty());
 }
 
+/* The show keeps its guard (the owner, 2026-12-28), so GO feels the same on
+   every computer; one saved before that has this computer's. */
+void GoGuard_Test::theShowKeepsItsOwn()
+{
+    ShowControl *sc = m_doc->showControl();
+    auto saved = [](const Doc &doc) {
+        QByteArray xml;
+        QBuffer buffer(&xml);
+        buffer.open(QIODevice::WriteOnly);
+        QXmlStreamWriter w(&buffer);
+        doc.showControl()->saveXML(&w);
+        return xml;
+    };
+    // <Engine> with this in it, opened on a computer whose own is 2 s.
+    auto opened = [](Doc *doc, const QByteArray &showControl) {
+        doc->clearContents();
+        doc->showControl()->setGoGuardMs(2000);
+        QXmlStreamReader r("<Engine>" + showControl + "</Engine>");
+        r.readNextStartElement();
+        return doc->loadXML(r, false);
+    };
+
+    // The engine alone was told none, so it says none.
+    Doc bare(nullptr);
+    QVERIFY(saved(bare).isEmpty());
+
+    // A new show says what it has, the default included.
+    QCOMPARE(sc->goGuardMs(), 1000);
+    QVERIFY2(saved(*m_doc).contains("GoGuard=\"1000\""), saved(*m_doc).constData());
+
+    // Set for the show: over the computer's, saved, and read back anywhere.
+    sc->setShowGoGuardMs(400);
+    sc->setGoGuardMs(3000);
+    QCOMPARE(sc->goGuardMs(), 400);
+    const QByteArray show = saved(*m_doc);
+    QVERIFY2(show.contains("GoGuard=\"400\""), show.constData());
+    Doc other(nullptr);
+    QVERIFY(opened(&other, show));
+    QCOMPARE(other.showControl()->goGuardMs(), 400);
+    QVERIFY(!other.showControl()->goGuardFromComputer());
+    // Off is said too.
+    other.showControl()->setShowGoGuardMs(0);
+    QVERIFY(saved(other).contains("GoGuard=\"0\""));
+
+    // One that says none: the computer's, and it goes on saying none...
+    for (const QByteArray &old : { QByteArray(), QByteArray("<ShowControl MainCueList=\"7\"/>") })
+    {
+        QVERIFY(opened(&other, old));
+        QCOMPARE(other.showControl()->goGuardMs(), 2000);
+        QVERIFY(other.showControl()->goGuardFromComputer());
+        QVERIFY2(!saved(other).contains("GoGuard"), saved(other).constData());
+    }
+    // ...until it is changed.
+    other.showControl()->setShowGoGuardMs(1000);
+    QVERIFY(!other.showControl()->goGuardFromComputer());
+    QVERIFY(saved(other).contains("GoGuard=\"1000\""));
+    // Nothing of it is left for the next one.
+    other.clearContents();
+    QCOMPARE(other.showControl()->goGuardMs(), 2000);
+    QVERIFY(!other.showControl()->goGuardFromComputer());
+}
+
 /*****************************************************************************
  * Rule 3
  *****************************************************************************/

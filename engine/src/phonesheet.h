@@ -32,7 +32,7 @@ class Doc;
 
 /**
  * What one phone user does in the show, for the page they are handed
- * (Show Settings ▸ Crew or Hazards ▸ Print Sheets…): a spotter's
+ * (Settings ▸ Crew & Phones ▸ Edit… ▸ Print Sheets…): a spotter's
  * hazards and the cues that fire them, or a crew station's calls. Worked
  * out from the show when asked for; only the words of job() are stored
  * (CrewCalls::setJob()).
@@ -45,7 +45,9 @@ class Doc;
 class QLC_ENGINE_EXPORT PhoneSheet final
 {
 public:
-    enum Role { Crew, Spotter };
+    /** The stage manager's (stageManager()) is never in build(): it has no
+     *  part of its own, it sees everybody's */
+    enum Role { Crew, Spotter, StageManager };
 
     struct Hazard
     {
@@ -93,7 +95,10 @@ public:
 
     /** Every crew station, then every named spotter, in the show's order */
     static QList<PhoneSheet> build(const Doc *doc);
-    /** What CrewCalls keeps this person's job under */
+    /** The sheet with the stage manager's view on it: no cues */
+    static PhoneSheet stageManager();
+    /** What CrewCalls keeps this person's job under (a stage manager's is
+     *  never kept) */
     static QString key(Role role, quint32 id);
 };
 

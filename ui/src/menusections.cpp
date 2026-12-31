@@ -65,7 +65,7 @@ MenuSections::Part MenuSections::part(const QMenu *menu, const QAction *action)
         return Removal;
     const QVariant section = action->property(ContextMenu::sectionProperty());
     if (section.isValid())
-        return section.toInt() < ContextMenu::Open ? Own : Shared;
+        return section.toInt() == ContextMenu::Header ? Plain : section.toInt() < ContextMenu::Open ? Own : Shared;
     // In a submenu: the part its own row is in.
     const QMenu *up = qobject_cast<const QMenu *>(menu->parentWidget());
     return up != nullptr ? part(up, menu->menuAction()) : Plain;

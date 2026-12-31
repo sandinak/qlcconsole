@@ -67,6 +67,7 @@ class QLabel;
 class QSlider;
 class App;
 class StartupWindow;
+struct RecoveryCopy;
 class Chaser;
 class ShowControl;
 class BlindEffects;
@@ -109,6 +110,11 @@ class QLC_UI_EXPORT App final : public QMainWindow
 public:
     App();
     ~App();
+private:
+    /** ~App(), just before the show goes: the windows still open on it are
+     *  deleted, and nothing it says as it closes reaches this window. */
+    void stopShowingTheShow();
+public:
     /** @param workspaceFile If non-empty, loaded through the same
      *         StartupWindow used for the rest of boot -- see the comment
      *         on the StartupWindow member -- instead of main() loading it
@@ -221,13 +227,13 @@ public:
     /** A show saved without a view: Classic for an old QLC+ show (no Show
      *  Tree, not saved by qlcconsole), else qlcconsole. */
     WorkspaceView defaultViewForLoadedShow() const;
-    /** Settings ▸ General, "Start new shows in the Classic view": this
+    /** Settings ▸ qlcconsole, "Start new shows in the Classic view": this
      *  computer's, off by default. File ▸ New and the app's start use it;
      *  an opened show keeps its own view. */
     static QString newShowsClassicSettingKey();
     static bool newShowsClassic();
     static void setNewShowsClassic(bool on);
-    /** Settings ▸ General, "Open the Last Show at Start": this computer's
+    /** Settings ▸ qlcconsole, "Open the Last Show at Start": this computer's
      *  (workspace/reopenLastShow), off by default. */
     static QString reopenLastShowSettingKey();
     static bool reopenLastShow();
@@ -346,15 +352,14 @@ public:
     void showHeldNotice(const QString &text);
     void armHeldNotice();
     void expireHeldNotice(bool force = false);
-    /** The double-GO guard's window, ms, this computer's (Settings ▸
-     *  General ▸ Show Controls): ShowControl::defaultGoGuardMs() unless
-     *  set; 0 is off. setGoGuardMs() keeps it and hands it to the show's
-     *  ShowControl (its rules at ShowControl::run()). */
+    /** The double-GO guard's window, ms, as it was kept on this computer
+     *  before a show kept its own (Settings ▸ This Show; the rules at
+     *  ShowControl::run()): ShowControl::defaultGoGuardMs() unless set, 0
+     *  is off. Read for a show that has none, and never written. */
     static QString goGuardSettingKey();
     static int goGuardMs();
-    void setGoGuardMs(int ms);
     /** The Blackout key guard (board Q369), this computer's (Settings ▸
-     *  General ▸ Show Controls): BlackoutKeyGuard::defaultMode() unless
+     *  Control Surfaces): BlackoutKeyGuard::defaultMode() unless
      *  set. setBlackoutKeyGuard() keeps it and hands it to the show's
      *  guard (ControlMap::blackoutGuard()). */
     static QString blackoutKeyGuardSettingKey();
@@ -373,8 +378,13 @@ public:
     bool requestLevel(int level);
     /** View ▸ Workspace's view items: setWorkspaceView(), except Classic
      *  in a show at the Student level, which asks the PIN in Teaching
-     *  (Q344) and then shows QLC+'s tabs in full for this session. */
+     *  (Q344) and then shows QLC+'s tabs in full for this session. The
+     *  other two put the show's own tabs and features away, with Back to
+     *  Custom in the notice line. */
     void chooseWorkspaceView(WorkspaceView view);
+    /** Custom… is the ticked item: the show has tabs of its own, or a
+     *  feature off, and the view isn't Classic (which shows neither). */
+    bool workspaceIsCustom() const;
     /** The tabs the level hides now (Build, Functions, Simple Desk and the
      *  Timeline at Student), by label. */
     QStringList levelHiddenTabs() const;
@@ -385,6 +395,11 @@ public:
      *  dealt with), say so once in the notice bar, with Review… -- never
      *  switch by itself. True when it said so. */
     bool noticeDifferingDefinitions();
+    /** That line is Design's: put away as Operate starts, back after it. */
+    void putAwayFilesNotice();
+    /** The line now up is noticeDifferingDefinitions()'s and gives its place
+     *  to another: it comes back after. False: it isn't. */
+    bool oweFilesNotice();
     /** A show whose cues were edited on the web was rebuilt as it opened
      *  (ShowTreeController::rebuildWebEdits()), or, from a damaged file,
      *  was not: said once in the notice bar -- after the notice already
@@ -407,8 +422,15 @@ private:
     /** Run and Connections can't be hidden (Q262). */
     static bool tabIsRequired(const QString &label);
     void closeOpenedTab(int index);
-    /** View ▸ Workspace ▸ Tabs & Features… (Q262, Q293). */
-    void slotChooseTabs();
+    /** The show has tabs of its own or a feature off, whatever the view. */
+    bool showHasOwnWorkspace() const;
+    /** The Tabs & Features window (Q262, Q293). False when it was cancelled,
+     *  or put the defaults back. */
+    bool slotChooseTabs();
+    /** The show's own tabs and features, put away by picking a stock view
+     *  (from @p view), until the show is custom again or another is opened. */
+    void putCustomAway(WorkspaceView view);
+    void bringCustomBack();
     /** The level (ShowLevel) put on the window: the tabs, the bound menu
      *  items and their More lines, the Window menu's More Tabs line, the
      *  level items and the footer chip. Run on every level change. */
@@ -436,13 +458,25 @@ private:
     bool tabInView(const QString &label) const;
     /** Going to Operate or Rehearsal leaves the tab in front where it is.
      *  After a crash, with another tab in front, a notice says which cue the
-     *  show was on and offers the Run tab, where it can be loaded. */
+     *  show was on and offers the Run tab, where it can be loaded. A show that
+     *  stopped while it ran opens on Run, in Design, with that notice. */
     void pointToCueResume();
     /** That notice goes once the offer has, or the Run tab is in front. */
     void dropResumeNotice();
+    bool m_recovering = false;              //!< loadShowFile() is opening the unsaved changes
     QString m_resumeNotice;                 //!< its words while it may show
+    /** The page in front has the keyboard once a show opens, the mode changes
+     *  or a tab comes forward -- never the footer (its Grand Master took it,
+     *  and Down dimmed the rig), the bar over the pages, or a page that does
+     *  not show. A page's first time, its list has it, not the first button or box
+     *  on it. Where the person put it stays. */
+    void keepKeyboardOnPage();
+    /** The same once what is going on now is done (a dialog closing, a load). */
+    void keepKeyboardOnPageSoon();
+    bool m_keyboardPlaced = false;          //!< the window has been in front once
 public:
-    /** The show's own tab set, empty for the view's default (View ▸ Tabs…). */
+    /** The show's own tab set, empty for the view's default (View ▸
+     *  Workspace ▸ Custom…). */
     QStringList customTabs() const;
     void setCustomTabs(const QStringList &tabs, bool markModified = true);
 private:
@@ -498,6 +532,8 @@ private:
      *  any of that, said in the bar above the tabs with Open… there */
     void openShowAtStart(const QString &file);
     class QLabel *m_viewNoticeText = nullptr;
+    /** noticeDifferingDefinitions() has a line to say, back in Design */
+    bool m_filesNoticeOwed = false;
     class QPushButton *m_viewNoticeButton = nullptr;
     std::function<void()> m_viewNoticeAction;
     class QPushButton *m_viewNoticeButton2 = nullptr;
@@ -595,7 +631,7 @@ public:
     void fitFooterNow() { fitStatusBar(); }
 
     /** Tips (docs/design/TIPS.md): the footer's tip chip, and View ▸ Tips,
-     *  this computer's switch (the same as Settings ▸ General ▸ Tips). */
+     *  this computer's switch (the same as Settings ▸ Appearance ▸ Tips). */
     class TipChip *tipChip() const { return m_tipChip; }
     QAction *viewTipsAction() const { return m_viewTipsAction; }
     /** Wire the tips' triggers and Show Me, once the tabs and menus exist. */
@@ -688,12 +724,33 @@ public:
     /** Open Connections ▸ Devices at its Show control & sync rows. */
     void showShowControlSettings();
 
-    /** Open Settings at the show's rig networks (the rig network footer
-     *  chip's click). */
+    /** Settings (⌘,) on page @p page (AppSettings::pageIds()); empty: the
+     *  page last looked at. Waited for in Design; in Operate it opens beside
+     *  the console, never over the GO, and is returned. */
+    class AppSettings *openSettings(const QString &page = QString(), QWidget *parent = nullptr);
+
+    /** A show from a file opened: when it turns on web pages and this
+     *  computer hasn't served them for it before (WebPagesHere), that is
+     *  said in the footer once they run, with a button to turn them off
+     *  (the owner, 2026-12-29) */
+    void noteWebPagesOpened();
+    /** Say it, if it is still to be said and the web pages run */
+    void sayWebPagesStarted();
+    void turnOffWebPages();
+    /** Still to be said, for the show open now */
+    bool m_webPagesUnsaid = false;
+    /** What was said; over with the show, or once they are off */
+    QString m_webPagesSaid;
+
+    /** Open Settings at the network picture, or at the show's networks when
+     *  it has none (the rig network footer chip's click). */
     void showRigNetworkSettings();
 
-    /** The QSettings key of "Only transmit on rig networks" (default on) */
-    static QString rigNetworkGateSettingKey();
+    /** The QSettings key of the connections this computer sends no DMX on
+     *  (InputOutputMap::setConnectionsOff()): their names, none by default */
+    static QString connectionsOffSettingKey();
+    /** Keep them, and hold or let go what is sent there */
+    void setConnectionsOff(const QStringList &interfaces);
 
     /** The rig network footer chip's text for @a st, and whether it is the
      *  red kind (@a alarm) -- empty when there is nothing to say. */
@@ -752,8 +809,8 @@ public slots:
     void slotModeOperate();
     void slotModeDesign();
     /** A person's way back to Design (the mode button, the menu, Ctrl+F12,
-     *  the patch lock's button, a board's Design / Operate key): it always
-     *  asks first (bench XT25, 0.7), then slotModeDesign(). A running show
+     *  the patch lock's button, a board's Design / Operate key): leaving
+     *  Operate always asks first (bench XT25, 0.7), then slotModeDesign(). A running show
      *  asks there (Keep Running / Stop the Show and Edit), a show set
      *  to ask for its PIN there (locksDesign()) asks for that: one question, never two. */
     void slotModeDesignAsked();
@@ -768,6 +825,9 @@ public slots:
         asked for on the console). */
     void slotModeToggleFromWeb();
     void slotModeChanged(Doc::Mode mode);
+    /** Rehearsal mode on or off: Doc::mode() stays Operate between the two,
+     *  so what going to Operate does is done here (Blind off, what to know). */
+    void slotRehearsalModeChanged(bool on);
 
     /*********************************************************************
      * Actions and toolbar
@@ -780,7 +840,15 @@ private:
      *  their QAction::menuRole on macOS. */
     void initMenuBar();
     bool handleFileError(QFile::FileError error, const QString &fileName = QString());
-    bool saveModifiedDoc(const QString & title, const QString & message);
+    /** Asks "Save the changes to PadBench?" with Save, Don't Save and Cancel
+     *  when there is something to save. True: saved, or not wanted -- go on
+     *  with @p title (what was asked for: Close, Open Show). */
+    bool saveModifiedDoc(const QString &title);
+
+    /** Put what is typed in the field with the keyboard, and not left yet,
+     *  into the show, before the show is saved or asked about: Save wrote it
+     *  without that and said Saved. The field keeps the keyboard. */
+    void commitTyping();
     /** Why the show stays unsaved after a Save (H3: a venue copy's kept
      *  hazard protections the venues file could not take); empty: none */
     QString venuePinsOwedReason() const;
@@ -877,17 +945,30 @@ public:
     static void installSettingsTitle();
     /** A new, untitled show that starts as @p resource holds it: asks to
      *  save the open one first (false on Cancel, or when it can't be read).
-     *  Save asks for a name, so the template itself is never written. */
+     *  Save asks for a name, so the template itself is never written. Opens
+     *  on the Lighting Studio, with what was made and what to do next. */
     bool newFromTemplate(const QString &resource);
-    /** File ▸ Show Settings, on @p page (ShowSettingsDialog::Page: 0
-     *  General, 1 Hazards). Design only, except the Hazards tab, which
-     *  opens read-only in Operate. */
-    void openShowSettings(int page = 0);
+    /** The show's Hazards & Crew window at @p page (ShowSettingsDialog::
+     *  Page): who watches what, the crew's stations and their phones, taken
+     *  whole on OK. Read-only, beside the console, in Operate. */
+    void openShowSettings(int page, QWidget *parent = nullptr);
 public:
+    /** Make Student Handout…: asks for its options, writes it and says where
+     *  it is. */
+    void makeStudentHandout(QWidget *parent);
+    /** The tabs of the window now, in order, by the names on them. */
+    QStringList tabsShown() const;
+    /** View ▸ Workspace ▸ Custom…: slotChooseTabs(), on the show's own set
+     *  even after a stock view was picked over it. */
+    void chooseCustomWorkspace();
+    /** This show's features off (ShowFeatures), saved with it. Venues off
+     *  with one applied asks first; false when that was cancelled. */
+    bool setFeaturesOff(const QSet<int> &off, QWidget *parent);
+    /** Put the show back to the state Make Student Handout wrote into it. */
+    void resetToHandout();
     /** Make Student Handout: write a copy of the show for students (Teaching
      *  on, the PIN, practice venues left out). The open show, its file name
      *  and its settings are untouched. False, with @p why, on failure. */
-    void resetToHandout();
     bool writeStudentHandout(const struct HandoutOptions &options, QString *why = nullptr);
     /** The Teaching chip, tool-tip and the title: what the show's Teaching
      *  settings say (docs/features/teaching.md). */
@@ -1134,6 +1215,10 @@ public slots:
     ViewerDock *focusedPane() const;
     /** The Window menu, as things are: which views are in their own windows. */
     void updateWindowMenu();
+    /** Every other window open now, in the Window menu, the active one
+     *  ticked: ours, then what the Fixture Editor has open (a program of its
+     *  own, FixtureEditorLink). Done as the menu opens. */
+    void listOpenWindows();
     /** The Window menu's tab jumps in the view's order, numbered by it:
      *  ⇧⌘1 is the first tab the view shows, ⇧⌘0 the tenth. Tabs the view
      *  hides follow, with no shortcut. Run on every view change (Q69). */
@@ -1142,7 +1227,7 @@ public slots:
     void slotDetachContext(int index);
 
     /** Shift-click on a tab breaks the view out into its own window
-     *  (Settings ▸ Appearance ▸ Window, remembered). A plain double-click no longer does: it
+     *  (Settings ▸ Appearance, remembered). A plain double-click no longer does: it
      *  tore views off the tab bar by accident. */
     bool shiftClickBreaksOut() const;
     /** A tab's right-click menu (Open in Its Own Window). */
@@ -1153,9 +1238,17 @@ private:
     void openContextWindow(QWidget *context, const QString &tabLabel);
     QList<QWidget *> m_parkedContexts;      ///< views with no tab (parkContext())
     bool m_functionsWindowShown = false;    ///< setFunctionsWindowShown()
-    QStringList m_customTabs;               ///< View ▸ Tabs…: the show's own set (empty: the view's)
+    QStringList m_customTabs;               ///< the show's own set (empty: the view's)
+    struct PutAwayCustom
+    {
+        bool valid = false;
+        WorkspaceView view = ConsoleView;
+        QStringList tabs;
+        QSet<int> off;
+    };
+    PutAwayCustom m_putAwayCustom;          ///< putCustomAway()
     QStringList m_openTabs;                 ///< opened on demand, closable (Simple Desk)
-    QAction *m_chooseTabsAction = nullptr;
+    QAction *m_chooseTabsAction = nullptr;  ///< View ▸ Workspace ▸ Custom…
     QAction *m_venueAction = nullptr;       ///< View ▸ Venue… (hidden with Venues off)
 public slots:
     void slotReattachContext();
@@ -1166,8 +1259,11 @@ public slots:
     void slotHelpAbout();
 
     void slotRecentFileClicked(QAction *recent);
+    /** File ▸ Earlier Saves: open @a path, a save of the open show or the
+     *  show's own file, as that show. Asks about unsaved changes first,
+     *  not about an earlier save that was only opened. */
+    void openSaveOfThisShow(const QString &path);
 
-    void slotAppSettings();
 
 public:
     /** Update checks and installs (nullptr without a GUI). */
@@ -1212,6 +1308,9 @@ private:
     QAction *m_windowJumpsEnd = nullptr;         ///< Window menu: after the last tab jump
     QMenu *m_windowDockMenu = nullptr;      ///< Window > Put Back in Main Window
     QAction *m_windowDockAll = nullptr;
+    QAction *m_windowOpenSeparator = nullptr;   ///< The line above the open windows, hidden with none
+    QAction *m_windowOpenEnd = nullptr;         ///< The line below them
+    QList<QAction *> m_windowOpen;              ///< One each (listOpenWindows())
     QAction *m_windowBreakOut = nullptr;    ///< Window > Move <view> to Its Own Window
     QAction* m_controlBlackoutAction;
     QAction* m_controlBlindAction;
@@ -1228,9 +1327,11 @@ private:
     QAction* m_cueSubBackAction = nullptr;
     QAction* m_dumpDmxAction;
     QAction* m_liveEditAction;
-    /** File ▸ New from Template and File ▸ Show Settings: Design only */
+    /** File ▸ New from Template: Design only; File ▸ Show Settings… */
     QMenu *m_fileTemplatesMenu = nullptr;
     QAction *m_fileShowSettingsAction = nullptr;
+    /** The Settings page last looked at: ⌘, opens there again */
+    QString m_settingsPage;
     /** File ▸ Upgrade This Show… and its check, run a moment after a change */
     QAction *m_fileUpgradeAction = nullptr;
     QTimer *m_upgradeCheck = nullptr;
@@ -1281,21 +1382,44 @@ public:
     QString fileName() const;
 
     /**
-     * Get the autosave version of the name
-     * of the current workspace file
-     */
-    QString autoSaveFileName() const;
-
-    /**
      * Update the recent file drop down menu
      */
     void updateFileOpenMenu(QString addRecent);
+
+    /** Open Recent opens: it holds a show, and the show open isn't running. */
+    void enableOpenRecent();
+    /** File ▸ Earlier Saves: the last save on top, then the ones before it,
+     *  the open one ticked (EarlierSave::of()). */
+    void updateEarlierSavesMenu();
+    /** How many cues each has, read when the list opens */
+    void countEarlierSavesCues();
+    QMenu *m_earlierSavesMenu = nullptr;
+    /** The earlier save that is open as the show, until it is saved; the
+     *  edits when it opened, and what was said of it above the tabs */
+    QString m_openedSave;
+    int m_openedSaveEdits = 0;
+    int m_openedSaveOthers = 0;
+    QString m_openedSaveSaid;
+    /** The one about to be opened: kept through the save asked for before it */
+    QString m_wantedSave;
+    /** Said that a replaced save could not be kept: not at each save */
+    bool m_saveNotKeptSaid = false;
+    /** Versions of the open show another computer, or this one, saved while
+     *  the two were apart (EarlierSave::savedApart()), and nobody here has
+     *  opened yet: said above the tabs, once while the show is open.
+     *  @return whether it said so */
+    bool saySavedApart();
+    /** That one was opened here: not said again when the show opens */
+    void noteSavedApartOpened(const QString &path);
+    QStringList m_savedApartSaid;
+    /** An earlier save is open and nothing was changed in it */
+    bool onlyOpenedAnEarlierSave() const;
 
     /** Rebuild File ▸ Open Recent from the settings (after they changed) */
     void reloadRecentFiles();
 
     /** QLC+ 4's settings (LegacySettings): offered once, at the first start
-     *  that finds any; Settings ▸ General offers them again */
+     *  that finds any; Settings ▸ qlcconsole offers them again */
     void offerQlcPlusSettings();
 
     /**
@@ -1333,10 +1457,9 @@ public:
      * @return QFile::NoError if successful.
      */
     QFile::FileError saveXML(const QString& fileName, bool autosave = false);
-    /** Whether everything written to @a file through @a writer reached it
-     *  (no writer error, the flush took): a save that wasn't never replaces
-     *  the file it was to replace. */
-    static bool writtenWhole(const QXmlStreamWriter &writer, QFileDevice *file);
+    /** Write @a contents to @a file; whether all of it reached it (the flush
+     *  took): a save that didn't never replaces the file it was to replace. */
+    static bool writtenWhole(QFileDevice *file, const QByteArray &contents);
 
     /** Save As's file types: qlcconsole's .qlcc, QLC+ 4's .qxw, any file. */
     static QStringList saveAsFilters();
@@ -1396,9 +1519,26 @@ public:
     QStringList fetchFromCloud(const QStringList &paths, QWidget *parent);
 
 public slots:
+    /** A show sent from the web page: opened in place of this one once
+     *  nothing is open over it (anythingOpen()) */
     void slotLoadDocFromMemory(QString xmlData);
 
     void slotSaveAutostart(QString fileName);
+
+private:
+    /** What must be shut before the show can go from under it: the menu,
+     *  dialog or window with an event loop of its own that is on top. Each
+     *  holds parts of the show, and carries on with them once it is shut. */
+    static QWidget *openOnTop();
+    /** True while a show is being read, a long job runs, or anything is open
+     *  or still finishing: not the moment to replace the show or to quit */
+    bool anythingOpen() const;
+    /** Shut what is open over the show, one thing at a time, then open the
+     *  show that came from the web page */
+    void openWaitingShow();
+    /** The show sent from the web page, until it is opened; the last one wins */
+    QString m_waitingShow;
+    QElapsedTimer m_waitingShowClock;
 
 private:
     QString m_fileName;
@@ -1419,14 +1559,15 @@ private slots:
     void slotLookForOtherChanges();
 
 private:
+    /** Save As of a show with spotters on phones: a new version of it, whose
+     *  printed QR codes go on working (first, and Return's), or a new show */
+    enum SaveAsKind { NewVersion, NewShow, DontSaveAs };
+    SaveAsKind askVersionOrNewShow(const QString &name);
+
     enum ChangedChoice { SaveUnderNewName, ReplaceKeepingOther, DontSave };
     ChangedChoice askAboutChangedShow();
     /** What @a path held when last read or written here */
     void noteShowOnDisk(const QString &path, const QByteArray &fingerprint);
-    /** The show an autosave was made from, as it was then: empty in one
-     *  from an older build (writeShowAttributes() doesn't write it) */
-    static QByteArray autosaveBase(const QString &autosave);
-
     QString m_diskShow;
     QByteArray m_diskFingerprint;
     /** The other computer's version already said (slotLookForOtherChanges()) */
@@ -1456,15 +1597,23 @@ public:
     /** Set autosave interval in minutes */
     void setAutosaveInterval(int minutes);
 
-    /** Get the autosave file path for the current document */
+    /** Where the open show's recovery copy goes: this computer's own file
+     *  beside the show (RecoveryCopy::fileName()), never one another
+     *  computer, another run of the app or an older build wrote. In the
+     *  user folder for a show with no name yet. */
     QString autosaveFilePath() const;
 
 private slots:
     /** Slot called by autosave timer to perform autosave */
     void slotAutosave();
     /** Write the show's recovery copy to @a autosavePath, as it is now;
-     *  false when it could not (m_autosaveFailure says why) */
+     *  false when it could not (m_autosaveFailure says why). One that says
+     *  the same already is left alone: its date is when the work stopped,
+     *  and a synced folder has nothing to send. */
     bool writeAutosave(const QString &autosavePath);
+    /** Put @a xml where the last recovery copy was, which stays if it can't
+     *  be written whole; false then, said in the footer */
+    bool replaceAutosave(const QString &autosavePath, const QByteArray &xml);
     /** The status chip says the last autosave failed, and @a why on hover */
     void autosaveFailed(const QString &why);
 
@@ -1472,14 +1621,22 @@ private:
     /** Initialize autosave system */
     void initAutosave();
 
-    /** Check for autosave recovery file and offer to restore */
+    /** Offer the recovery copy of a show that never had a name; "Don't
+     *  Recover" keeps it under a dated name. Recovered, it is the open show:
+     *  openShowAtStart() opens nothing over it. */
     void checkAutosaveRecovery();
 
-    /** Remove autosave file for current document */
+    /** Remove the open show's recovery copy: saved, or not wanted */
     void removeAutosaveFile();
+    /** The recovery copies this app wrote for @a showFile (empty: the show
+     *  with no name), and the one the open show was recovered from: never
+     *  another computer's, nor another run's */
+    void removeOwnCopies(const QString &showFile);
+    bool isOwnCopy(const RecoveryCopy &copy) const;
 
     /** The user's qlcconsole folder (an unnamed show's autosave is there) */
     static QString userDataFolder();
+    static QString unnamedAutosave();
 
     /*********************************************************************
      * Saved, and quit, from outside (appsignals.cpp)
@@ -1527,38 +1684,58 @@ public:
         CancelOpen      ///< open nothing
     };
 
-    /** The autosave beside @a showFile that is worth offering: there,
-     *  newer than the show and different from it (empty otherwise). A copy
-     *  that is the same as the show is removed here. */
-    static QString pendingAutosave(const QString &showFile);
+    /** Before a saved show is opened: offer each recovery copy beside it
+     *  with work the show may not have (RecoveryCopy::pending()), one at a
+     *  time (inline in the start-up window, else a message box), and act on
+     *  the answer: Recover gives its path in @a recover; Open the Saved Show
+     *  moves it aside, or leaves it where it is when another computer wrote
+     *  it. With nobody to ask, the files are left as they are. */
+    RecoveryChoice askAboutAutosave(const QString &showFile, QString *recover);
 
-    /** Before a saved show is opened: offer its newer autosave, once
-     *  (inline in the start-up window, else a message box), and act on the
-     *  answer (Open the Saved Show moves the autosave aside). With nobody
-     *  to ask the files are left as they are, and the autosave is not
-     *  written over this session. */
-    RecoveryChoice askAboutAutosave(const QString &showFile);
-
-    /** Open @a showFile after askAboutAutosave() said @a choice: the
-     *  autosave's content as the show (modified), or the show itself. */
-    QFile::FileError loadShowFile(const QString &showFile, RecoveryChoice choice);
-
-    /** The name the autosave of @a showFile is kept under when the saved
-     *  show is opened instead (Show.qlcc.autosave-20261106-231502) */
-    static QString keptAutosaveName(const QString &showFile, const QDateTime &when);
+    /** Open @a showFile after askAboutAutosave(): the content of the
+     *  recovery copy @a recover as the show (modified), or with none the
+     *  show itself. One of a show's earlier saves is opened as that show;
+     *  a show that can't be read at all offers its newest. */
+    QFile::FileError loadShowFile(const QString &showFile, const QString &recover = QString());
 
 private:
+    /** The rest of File ▸ Open and Open Recent, once what is open was saved
+     *  or let go: clear it, load @a file, fill the pages */
+    QFile::FileError replaceOpenShow(const QString &file, const QString &recover = QString());
+    /** The earlier save @a path as @a show: modified, so Save makes it the
+     *  show and a close asks. @a offerLast: the way back to the show's own
+     *  file is offered (not when that one can't be read) */
+    QFile::FileError loadEarlierSave(const QString &path, const QString &show, bool offerLast = true);
+    /** What askAboutAutosave() asks about @a copy, said as it is: another
+     *  computer's, or without what was saved in the show since. True when
+     *  Recover is the safe answer: made here, or by nobody knows whom, from
+     *  the show as it is now. */
+    static bool recoveryQuestion(const RecoveryCopy &copy, const QString &showFile, const QString &kept,
+                                 QString *question, QString *detail);
+    /** Ask, in the start-up window or a box; @a names are the buttons'
+     *  object names, the last one Escape's. The index of the answer. */
+    int askRecovery(const QString &question, const QString &detail, const QStringList &answers,
+                    const QStringList &names, int preferred, const QString &title = QString());
+
     /** Whether a recovery prompt can be answered here (not offscreen or
      *  minimal, not QLC_NO_RECOVERY_PROMPT; a test can lift that) */
     static bool canAskAboutRecovery();
     /** Tests: ask even offscreen, answering through the box they find */
     static bool s_askRecoveryOffscreen;
 
-    /** Autosave that may not be written over, nor removed: one found when
-     *  nobody could be asked, and any while the question is open */
-    bool autosaveHeld(const QString &path) const;
-    QString m_heldAutosave;
+    /** The question is open: no recovery copy is written or removed */
     bool m_recoveryAsking;
+    /** Marks this app's recovery copies of the open show: new with each show
+     *  (clearDocument()), so one left behind is never taken for its own */
+    QByteArray m_copyRun;
+    /** The copy the open show was recovered from, as it was then: this app's
+     *  own to replace and remove, unless another computer wrote it */
+    QString m_recoveredCopy;
+    QByteArray m_recoveredPrint;
+    /** An unnamed show was recovered at the start and is the open one */
+    bool m_recoveredUnnamed = false;
+    /** The show startup() is about to open, for the question before it */
+    QString m_openingAtStart;
 
 private:
     QTimer *m_autosaveTimer;
@@ -1637,12 +1814,12 @@ private slots:
     void slotUpdateHealthFooter();
 
 public:
-    /** The footer's sub-cue part for @a list (docs/design/SUBCUES_DESIGN.md): "Sub: 4.2"
+    /** The footer's sub-cue part for @a list (docs/design/SUBCUES_DESIGN.md): "Sub: 4.S2"
      *  (what Sub GO plays), "Sub: (end of 4)", or empty when the cue playing
      *  has no sub-cues on Sub GO. */
     static QString standbySubCueText(const Chaser *list);
     /** The footer's "Next:" part for @a list: what GO plays -- a LOADed
-     *  sub-cue as its number and its own name ("Next: 4.2 — Wash"), a cue
+     *  sub-cue as its number and its own name ("Next: 4.S2 — Wash"), a cue
      *  as its number and its function's ("Next: 5 — Blackout") -- or
      *  "Next: (end of <list>)". */
     static QString standbyNextText(const ShowControl *sc, const Chaser *list);
@@ -1714,8 +1891,10 @@ private:
     bool m_preshowOffered = false;
     /** Go to Operate is going on to Operate: not offered again on the way. */
     bool m_preshowGoing = false;
-    /** The Design -> Operate switch offers Before the House Opens first
-     *  (board Q441). True: offered, Operate waits for its Go to Operate. */
+    /** A STOP without its guard in this show: in the footer, going into Operate. */
+    void sayUnguardedStops();
+    /** Going to Operate, from Design or Rehearsal, offers Before the House
+     *  Opens first (board Q441). True: offered, Operate waits for its Go to Operate. */
     bool offerPreshowFirst();
 public:
     void updateVenueFooter();

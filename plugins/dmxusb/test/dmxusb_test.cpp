@@ -60,15 +60,23 @@ public:
         m_writes << data;
         return true;
     }
-    QByteArray read(int) override { return QByteArray(); }
+    QByteArray read(int) override
+    {
+        QMutexLocker l(&m_mutex);
+        return m_reads.isEmpty() ? QByteArray() : m_reads.takeFirst();
+    }
     uchar readByte(bool *ok = NULL) override { if (ok) *ok = false; return 0; }
 
     QList<QByteArray> writes() { QMutexLocker l(&m_mutex); return m_writes; }
+    /** What the device sends, one read() each */
+    void sends(const QByteArray &bytes) { QMutexLocker l(&m_mutex); m_reads << bytes; }
+    bool allRead() { QMutexLocker l(&m_mutex); return m_reads.isEmpty(); }
 
 private:
     bool m_open = false;
     QMutex m_mutex;
     QList<QByteArray> m_writes;
+    QList<QByteArray> m_reads;
 };
 
 /* A USB Pro that answers Get Widget Parameters (label 3) with its firmware
@@ -316,6 +324,134 @@ void DMXUSB_Test::review12_aRescanSendsTheClosingFrameOnEveryPortOfAPro()
     }
     QVERIFY2(lost == 0, qPrintable(QString("Enttec Pro, two ports: a rescan's closing frame never reached "
                                            "port 1 in %1 of %2 rescans -- the laser stays on").arg(lost).arg(trials)));
+}
+
+/* A message from a Pro: 0x7E, label, length (LSB, MSB), data, 0xE7. */
+static QByteArray fromPro(char label, const QByteArray &data)
+{
+    QByteArray m;
+    m.append(char(0x7E)).append(label);
+    m.append(char(data.size() & 0xFF)).append(char(data.size() >> 8));
+    return m.append(data).append(char(0xE7));
+}
+
+/* Received DMX (label 5): the status byte, the start code, the slots. */
+static QByteArray receivedFrame(char startCode, const QByteArray &slots_)
+{
+    return fromPro(char(5), QByteArray(1, char(0)) + QByteArray(1, startCode) + slots_);
+}
+
+void DMXUSB_Test::whatAPortReceivesIsNeverSentOnAnother()
+{
+    // An ultraDMX MAX with its first port out and its second in.
+    const char port1 = char(100);       // its label for the first port's DMX
+    FakeDMXInterface *iface = new FakeDMXInterface();
+    EnttecDMXUSBPro widget(iface, 0, 0);
+    widget.setPortsMapping(QList<int>() << (DMXUSBWidget::DMX | DMXUSBWidget::Output)
+                                        << (DMXUSBWidget::DMX | DMXUSBWidget::Input));
+    widget.setDMXKingMode();
+    QSignalSpy spy(&widget, SIGNAL(valueChanged(quint32,quint32,quint32,uchar)));
+    QVERIFY(widget.open(0, false));
+    QVERIFY(waitFor([&]() { return widget.isOpen() && widget.openPortsCount() == 1; }));
+    QVERIFY(widget.open(0, true));
+    QVERIFY(waitFor([&]() { return widget.openPortsCount() == 2; }));
+
+    // The console: channel 4 up, the laser off.
+    QByteArray show(512, char(0));
+    show[3] = char(100);
+    widget.writeUniverse(0, 0, show, true);
+    QVERIFY(waitFor([&]() { return lastSent(iface->writes(), 5, port1, 3) == 100; }));
+
+    // The other desk on the input: the laser's channel up. Heard as input...
+    QByteArray other(512, char(0));
+    other[Laser] = char(255);
+    iface->sends(receivedFrame(0, other));
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(2).toUInt(), quint32(Laser));
+    QCOMPARE(spy.at(0).at(3).toUInt(), 255U);
+
+    // ...and never sent: some more frames go out as the console has them.
+    const int before = iface->writes().size();
+    QVERIFY(waitFor([&]() { return iface->writes().size() > before + 3; }));
+    QCOMPARE(lastSent(iface->writes(), 5, port1, Laser), 0);
+    QCOMPARE(lastSent(iface->writes(), 5, port1, 3), 100);
+    widget.close(0, true);
+    widget.close(0, false);
+}
+
+void DMXUSB_Test::onlyChannelLevelsAreInput()
+{
+    FakeDMXInterface *iface = new FakeDMXInterface();
+    EnttecDMXUSBPro widget(iface, 0, 0);
+    QSignalSpy spy(&widget, SIGNAL(valueChanged(quint32,quint32,quint32,uchar)));
+    QVERIFY(widget.open(0, true));
+    QVERIFY(waitFor([&]() { return widget.openPortsCount() == 1; }));
+
+    // An RDM message on the line (start code CC), and packets too short for DMX.
+    iface->sends(receivedFrame(char(0xCC), QByteArray::fromHex("0118ffffffffffff454e00000001")));
+    iface->sends(fromPro(char(5), QByteArray()));
+    iface->sends(fromPro(char(5), QByteArray(1, char(0))));
+    // Then a DMX frame: channel 2 at 7.
+    iface->sends(receivedFrame(0, QByteArray::fromHex("0007")));
+    QTRY_VERIFY(spy.count() > 0);
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(2).toUInt(), 1U);
+    QCOMPARE(spy.at(0).at(3).toUInt(), 7U);
+    widget.close(0, true);
+}
+
+void DMXUSB_Test::bytesThatAreNoMessageAreNotKept()
+{
+    FakeDMXInterface *iface = new FakeDMXInterface();
+    EnttecDMXUSBPro widget(iface, 0, 0);
+    QByteArray payload;
+    bool midi = false;
+    for (int i = 0; i < 100; ++i)
+        iface->sends(QByteArray(600, char(0x41)));
+    while (!iface->allRead())
+        QCOMPARE(widget.readData(payload, midi), 0);
+    QCOMPARE(int(widget.m_readBuffer.size()), 0);
+
+    // Noise, then a frame cut in two: heard whole, the noise gone.
+    const QByteArray frame = receivedFrame(0, QByteArray::fromHex("0102"));
+    iface->sends(QByteArray(50, char(0x41)) + frame.left(4));
+    QCOMPARE(widget.readData(payload, midi), 0);
+    QCOMPARE(widget.m_readBuffer, frame.left(4));
+    iface->sends(frame.mid(4));
+    QCOMPARE(widget.readData(payload, midi), 2);
+    QCOMPARE(payload, QByteArray::fromHex("0102"));
+}
+
+void DMXUSB_Test::midiIsHeardHoweverItIsCut()
+{
+    FakeDMXInterface *iface = new FakeDMXInterface();
+    EnttecDMXUSBPro widget(iface, 0, 0);
+    QSignalSpy spy(&widget, SIGNAL(valueChanged(quint32,quint32,quint32,uchar)));
+    auto heard = [&](const QList<QByteArray> &packets) {
+        spy.clear();
+        for (const QByteArray &p : packets)
+            widget.receiveMidi(p);
+        QStringList out;
+        for (const QList<QVariant> &v : spy)
+            out << QStringLiteral("%1=%2").arg(v.at(2).toUInt()).arg(v.at(3).toUInt());
+        return out.join(QLatin1Char(' '));
+    };
+    const QString notes = heard({ QByteArray::fromHex("903c7f"), QByteArray::fromHex("903e7f") });
+    QCOMPARE(notes, QStringLiteral("188=255 190=255"));
+    // The second note under the first one's status byte
+    QCOMPARE(heard({ QByteArray::fromHex("903c7f3e7f") }), notes);
+    // Cut at every byte
+    QCOMPARE(heard({ QByteArray::fromHex("90"), QByteArray::fromHex("3c"), QByteArray::fromHex("7f3e"),
+                     QByteArray::fromHex("7f") }), notes);
+    // A SysEx before, one never ended
+    QCOMPARE(heard({ QByteArray::fromHex("f0002033f7903c7f3e7f") }), notes);
+    QCOMPARE(heard({ QByteArray::fromHex("f00020903c7f3e7f") }), notes);
+    // A clock byte before a note and in its middle: both heard
+    const QString clock = heard({ QByteArray::fromHex("f8") });
+    QVERIFY(!clock.isEmpty());
+    QCOMPARE(heard({ QByteArray::fromHex("f8903cf87f") }), clock + QLatin1Char(' ') + clock + QStringLiteral(" 188=255"));
+    // Half a message at the end is no message
+    QCOMPARE(heard({ QByteArray::fromHex("903c") }), QString());
 }
 
 /* 44 frames a second: one write every 23 ms. */
@@ -643,6 +779,29 @@ void DMXUSB_Test::twoProsKeepTheirInputApart()
     a.iface->feed(fromA.mid(90));
     QVERIFY2(waitFor([&]() { return a.channel1.load() == 11; }), "the first Pro's input was lost");
     QCOMPARE(b.channel1.load(), 22);
+}
+
+/* A name of 128 bytes or more: its length has the top bit set. */
+void DMXUSB_Test::aLongReplyIsReadWhole()
+{
+    const char label = 77;
+    const QByteArray name(200, 'n');
+    auto reply = [](char kind, const QByteArray &body) {
+        QByteArray b;
+        b.append(char(0x7E)).append(kind).append(char(body.size() & 0xFF)).append(char(body.size() >> 8));
+        return b + body + char(0xE7);
+    };
+    FakeDMXInterface io;
+    io.sends(reply(label, name).left(90));
+    io.sends(reply(label, name).mid(90));
+    QByteArray got;
+    QVERIFY(EnttecDMXUSBPro::readResponse(&io, label, got));
+    QCOMPARE(got, name);
+
+    // Another reply first is passed over.
+    io.sends(reply(5, name) + reply(label, "DMXking"));
+    QVERIFY(EnttecDMXUSBPro::readResponse(&io, label, got));
+    QCOMPARE(got, QByteArray("DMXking"));
 }
 
 QTEST_GUILESS_MAIN(DMXUSB_Test)

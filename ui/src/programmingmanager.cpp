@@ -39,6 +39,7 @@
 #include <QToolButton>
 #include <QIcon>
 #include <QPointer>
+#include <utility>
 #include <algorithm>
 #include <functional>
 
@@ -77,6 +78,7 @@
 #include "chaser.h"
 #include "collection.h"
 #include "track.h"
+#include "showfeatures.h"
 #include "showfunction.h"
 #include "efx.h"
 #include "rgbmatrix.h"
@@ -84,6 +86,7 @@
 #include "showtreecontroller.h"
 #include "showtreeview.h"
 #include "workbenchcommand.h"
+#include "commandclicks.h"
 #include "treekeepview.h"
 #include "collectioneditor.h"
 #include "efxeditor.h"
@@ -291,12 +294,41 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
         };
         host.workbenchLent = [this]() { return isWorkbenchLent(); };
         host.showPalette = [this](quint32 id) { revealPalette(id); };
+        host.list = [this]() -> QAbstractItemView * {
+            // What the section shows: its list, or what the search found.
+            QAbstractItemView *const lists[] = { m_paletteTree, m_effectsList, m_outline, m_searchResults };
+            for (QAbstractItemView *list : lists)
+                if (list != nullptr && list->isVisible())
+                    return list;
+            return nullptr;
+        };
         m_commandBar = new BuildCommandBar(m_doc, host, this);
         root->addWidget(m_commandBar);
         // : in the scenes list goes to the line, as : in the Show Tree's tree.
         QShortcut *colon = new QShortcut(QKeySequence(QStringLiteral(":")), m_outline);
         colon->setContext(Qt::WidgetShortcut);
         connect(colon, &QShortcut::activated, m_commandBar, &BuildCommandBar::focusLine);
+        m_commandBar->takeLetters(m_outline);
+        // A click on a palette, an effect, a group or a light goes into a half-typed line (UX-92).
+        CommandClicks *clicks = m_commandBar->clicks();
+        clicks->watch(m_paletteTree, [this](const QTreeWidgetItem *item) {
+            const quint32 id = m_paletteTree->itemPaletteId(item);
+            return id == QLCPalette::invalidId() ? CommandClicks::Ways()
+                                                 : CommandClicks::way(ShowTreeCommand::PaletteChoice, id);
+        });
+        clicks->watch(m_effectsList, [clicks](const QTreeWidgetItem *item) {
+            const quint32 id = item->data(0, EffectsList::IdRole).toUInt();
+            const int kind = item->data(0, EffectsList::KindRole).toInt();
+            return kind == EffectsList::PaletteItem ? CommandClicks::way(ShowTreeCommand::PaletteChoice, id)
+                   : kind == EffectsList::FunctionItem ? clicks->functionWays(id) : CommandClicks::Ways();
+        });
+        clicks->watch(m_fixGroupSource, [](const QTreeWidgetItem *item) {
+            const quint32 id = item->data(0, FixtureGroupSource::IdRole).toUInt();
+            const int kind = item->data(0, FixtureGroupSource::KindRole).toInt();
+            return kind == FixtureGroupSource::GroupNode ? CommandClicks::way(ShowTreeCommand::GroupChoice, id)
+                   : kind == FixtureGroupSource::FixtureNode ? CommandClicks::way(ShowTreeCommand::FixtureChoice, id)
+                                                             : CommandClicks::Ways();
+        });
     }
 
     /* "Building a look" is no longer a dialog on first run (UX-30): the
@@ -389,6 +421,7 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
     connect(copySc, SIGNAL(activated()), this, SLOT(slotCopy()));
     QShortcut *pasteSc = new QShortcut(QKeySequence::Paste, this);
     pasteSc->setContext(Qt::WidgetWithChildrenShortcut);
+    pasteSc->setAutoRepeat(false);          // held down: one copy, not one for each repeat
     connect(pasteSc, SIGNAL(activated()), this, SLOT(slotPaste()));
 
     // ⌘F: Build's one search, as ⌘F finds in the Show Tree's Library.
@@ -398,6 +431,15 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
     connect(findSc, &QShortcut::activated, this, [this]() {
         m_buildSearch->setFocus(Qt::ShortcutFocusReason);
         m_buildSearch->selectAll();
+    });
+
+    // ⇧⌘L: the Library under the lists folded away, as beside the Show Tree.
+    QShortcut *librarySc = new QShortcut(ShowTreeView::libraryFoldKey(), this);
+    librarySc->setObjectName(QStringLiteral("buildLibraryFoldKey"));
+    librarySc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(librarySc, &QShortcut::activated, this, [this]() {
+        if (ShowTreeView *tree = ShowTreeView::instance(); tree != nullptr && m_libraryLent)
+            tree->toggleLibrary();
     });
 
     // ⌘Z / ⇧⌘Z: the one shared history (the Show Tree's, the palette
@@ -2090,6 +2132,8 @@ void ProgrammingManager::initPowerTimer()
     m_powerTimer = new QTimer(this);
     m_powerTimer->setInterval(500);
     connect(m_powerTimer, &QTimer::timeout, this, &ProgrammingManager::powerTick);
+    connect(ShowFeatures::instance(), &ShowFeatures::changed, this,
+            &ProgrammingManager::updatePowerEstimateActive);
     // A fixture added, re-patched, its definition or circuit changed: the
     // estimate reads more than the levels.
     connect(m_doc, &Doc::modified, this, [this]() { m_powerDirty = true; });
@@ -2148,8 +2192,8 @@ void ProgrammingManager::updatePowerEstimateActive()
 {
     // The estimate lives in the app status bar (always visible in Design
     // mode), so the timer runs whenever we're in Design mode — regardless of
-    // which tab is on screen.
-    const bool active = (m_doc->mode() == Doc::Design);
+    // which tab is on screen. Off for the show (Tabs & Features), it stops.
+    const bool active = m_doc->mode() == Doc::Design && ShowFeatures::isOn(ShowFeatures::Power);
     if (m_powerTimer != nullptr)
     {
         if (active)
@@ -2458,8 +2502,32 @@ bool ProgrammingManager::borrowLibrary()
                             : tr("Return: add to “%1”").arg(f->name());
     };
     host.showHint = [this](const QString &text) { m_outlineHint->setText(text); };
+    // Folded, it is a line at the bottom and the lists over it have the rest.
+    host.folded = [this](bool on, int height) {
+        QWidget *source = m_libraryHolder->parentWidget();
+        const QList<int> now = m_navSplit->sizes();
+        const bool was = source->maximumHeight() != QWIDGETSIZE_MAX;
+        source->setMaximumHeight(on ? height : QWIDGETSIZE_MAX);
+        m_navSplit->handle(1)->setEnabled(!on);
+        m_navSplit->handle(1)->setCursor(on ? Qt::ArrowCursor : Qt::SplitVCursor);
+        const int total = now.value(0) + now.value(1);
+        if (on && !was && total > height)
+        {
+            m_navSizes = now;
+            m_navSplit->setSizes({ total - height, height });
+        }
+        else if (!on && was)        // opened again; folded since the start: the usual shares
+            m_navSplit->setSizes(m_navSizes.isEmpty() ? QList<int> { total * 3 / 5, total * 2 / 5 }
+                                                      : std::exchange(m_navSizes, {}));
+    };
+    host.focusBack = [this]() { m_sectionStack->currentWidget()->setFocus(Qt::OtherFocusReason); };
     host.released = [this]() {
         m_libraryLent = false;
+        m_libraryHolder->parentWidget()->setMaximumHeight(QWIDGETSIZE_MAX);
+        m_navSplit->handle(1)->setEnabled(true);
+        m_navSplit->handle(1)->setCursor(Qt::SplitVCursor);
+        if (!m_navSizes.isEmpty())
+            m_navSplit->setSizes(std::exchange(m_navSizes, {}));
         m_libraryHolder->hide();
         m_fixGroupPane->show();
     };
@@ -2608,7 +2676,7 @@ void ProgrammingManager::deleteFunctions(const QList<quint32> &fids)
     deleteFunctionsUndoably(fids);
 }
 
-void ProgrammingManager::deleteFunctionsUndoably(const QList<quint32> &fids)
+void ProgrammingManager::deleteFunctionsUndoably(Doc *doc, const QList<quint32> &fids)
 {
     /* One step on the shared history. The functions using them (collections,
        chasers, shows) ride in it whole, so Undo brings each deleted function
@@ -2617,10 +2685,10 @@ void ProgrammingManager::deleteFunctionsUndoably(const QList<quint32> &fids)
        cue lists let go of a deleted function; Undo hands it back to them. */
     QList<quint32> gone, keep;
     QStringList names;
-    ProgrammerController *pc = m_doc->programmer();
+    ProgrammerController *pc = doc->programmer();
     for (quint32 fid : fids)
     {
-        Function *f = m_doc->function(fid);
+        Function *f = doc->function(fid);
         if (f == NULL || gone.contains(fid))
             continue;
         gone << fid;
@@ -2645,7 +2713,7 @@ void ProgrammingManager::deleteFunctionsUndoably(const QList<quint32> &fids)
                 if (gone.contains(cl->chaserID()))
                     cueLists << qMakePair(QPointer<VCCueList>(cl), cl->chaserID());
         }
-    ShowControl *sc = m_doc->showControl();
+    ShowControl *sc = doc->showControl();
     const quint32 mainCueList = sc != NULL && gone.contains(sc->mainCueList())
                                     ? sc->mainCueList() : Function::invalidId();
 
@@ -2654,16 +2722,15 @@ void ProgrammingManager::deleteFunctionsUndoably(const QList<quint32> &fids)
     // Delete by id, never by tree item: the first deletion emits functionRemoved,
     // which rebuilds the outline (and tears down the canvas if it held one of
     // these) — so any QTreeWidgetItem* captured before the loop would dangle.
-    const bool stepped = m_doc->paletteOps()->functionStep(label, gone + keep, [&](QList<quint32> &) {
+    const bool stepped = doc->paletteOps()->functionStep(label, gone + keep, [&](QList<quint32> &) {
         for (quint32 fid : gone)
-            m_doc->deleteFunction(fid);
+            doc->deleteFunction(fid);
         return true;
     });
     if (!stepped || (buttons.isEmpty() && cueLists.isEmpty() && mainCueList == Function::invalidId()))
         return;
 
-    Doc *doc = m_doc;
-    m_doc->paletteOps()->attachToLastStep([doc, buttons, cueLists, mainCueList](bool undone) {
+    doc->paletteOps()->attachToLastStep([doc, buttons, cueLists, mainCueList](bool undone) {
         // Redone: the functions go again, and the widgets let go as before.
         if (!undone)
             return;
@@ -2823,11 +2890,9 @@ void ProgrammingManager::slotPaletteTreeMenu(const QPoint &pos)
         { QT_TR_NOOP("New Gobo"),       QLCPalette::Gobo,
           QT_TR_NOOP("A gobo wheel selection.") },
         { QT_TR_NOOP("New Shutter"),    QLCPalette::Shutter,
-          QT_TR_NOOP("Shutter/strobe open-close state.") },
-        { QT_TR_NOOP("New Strobe"),     QLCPalette::Strobe,
-          QT_TR_NOOP("Strobe rate.") },
+          QT_TR_NOOP("A light's shutter, open or closed.") },
         { QT_TR_NOOP("New Effect"),     QLCPalette::Effect,
-          QT_TR_NOOP("A scripted/reactive effect (audio, MIDI, time-based).") },
+          QT_TR_NOOP("A scripted/reactive effect (audio, MIDI, time-based). Strobing is one: Strobe.") },
         { QT_TR_NOOP("New Formation"),  QLCPalette::Formation,
           QT_TR_NOOP("A line aim's Spread, Grouping and Cross (any of them), stacked with any Aim "
                      "palette: one \"Pairs crossed\" works on every line.") },
@@ -3353,7 +3418,14 @@ QString ProgrammingManager::redoText() const
 void ProgrammingManager::slotUndo()
 {
     ShowTreeController *st = m_doc->showTree();
-    if (st == nullptr || !st->canUndoShared() || !st->undoShared())
+    if (st == nullptr)
+        return;
+    const QString what = st->sharedUndoText();
+    const bool done = st->canUndoShared() && st->undoShared();
+    // By key in the empty command line: it says so, as `undo` typed there.
+    if (m_commandBar->line()->hasFocus())
+        m_commandBar->sayUndone(true, done ? what : QString());
+    if (!done)
         return;
     m_paletteTree->updateTree();
     m_outline->rebuild();
@@ -3363,7 +3435,13 @@ void ProgrammingManager::slotUndo()
 void ProgrammingManager::slotRedo()
 {
     ShowTreeController *st = m_doc->showTree();
-    if (st == nullptr || !st->canRedoShared() || !st->redoShared())
+    if (st == nullptr)
+        return;
+    const QString what = st->sharedRedoText();
+    const bool done = st->canRedoShared() && st->redoShared();
+    if (m_commandBar->line()->hasFocus())
+        m_commandBar->sayUndone(false, done ? what : QString());
+    if (!done)
         return;
     m_paletteTree->updateTree();
     m_outline->rebuild();

@@ -67,6 +67,10 @@ private slots:
     void groupsDroppedOnALayerJoinIt();
     void aPaletteOnTheCueIsACueLookAndTheHintSaysWhatItReaches();
     void layerRowsShowOwnAndInheritedValues();
+    void theLayerPageSaysOnlyWhatTheBarDoesNot();
+    void whatNoLightHasFoldsAndWhatIsSetStays();
+    void fixedLightsSayWhereTheyPoint();
+    void noStrobePaletteToMake();
     void aHazardsCueAndLayerNameItsSpotters();
     void beamRowsSayWhatTheyApplyTo();
     void goboLooksMatchByNamePerType();
@@ -106,6 +110,7 @@ private slots:
     void recordAsNewCueFromTheHeader();
     void theLibraryShowsWhatTheListUses();
     void theLibraryShowsWhatTheSongUses();
+    void theLibraryStaysPutWhileDragging();
     void theCommandLine();
     // P2 answers (2026-10-17)
     void recordAsksWhenTheChoicesDiffer();
@@ -162,6 +167,8 @@ private slots:
     void planPopOutWindow();
     void thePopOutStripNamesItsLights();
     void copyPasteAndHelp();
+    /** ⌘C, ⌘V and ⌘D of a cue with sub-cues, a hit and a time (0.7 review). */
+    void copiesInTheTreeSayWhatStaysBehind();
     void libraryTreeEditorAndAddingWithoutDragging();
     void aSplitSavedWhileDockedDoesNotHideThePage();
     void namedLayersShowWhatTheyHold();
@@ -173,6 +180,8 @@ private slots:
     void tidyRepeatsFromTheListPage();
     void duplicateInATrackingListOffersAddCue();
     void trackedRepeatsShots();
+    void duplicateOnALayerIsItsCue();
+    void cuesSelectedTakeTheTypedLine();
     void layerPageFitsAShortScreen();
     void theCallingScriptIsOnTheListPage();
 
@@ -257,9 +266,20 @@ private slots:
     // UX review (2026-10-23)
     /** Q59: the command line's syntax folded away, shown on ? / F1 / the
      *  button, remembered. */
-    void commandSyntaxFoldsAwayAndIsRemembered();
+    void commandHelpIsThereWhenAskedFor();
     void commandLineAsksTheRegistry();
+    void aCopyOverSomethingAsksInTheLine();
+    void anotherShowDropsTheLinesAnswerAndItsQuestion();
+    /** A palette that undo took away isn't left open to edit. */
+    void aPaletteUndoneClosesItsPage();
+    void aPalettesPageClosesOnAnotherCue();
+    /** Moving on by mouse or arrows, the last line's answer goes; the line's
+     *  own move keeps it, and a question waits. */
+    void anAnswerGoesWhenTheSelectionMovesOn();
+    void copyLookToCuesFromTheMenu();
     void oneCommandLineSpellChecksAndHintsAtAi();
+    void anAiAnswerGoesWhenYouMoveOn();
+    void aProposalWaitsUnderYourCommands();
     void oneCommandLineTypoOrLanguage();
     void liveOllamaTypoOrLanguage();
     /** Q61: Level… / Colour… open docked in the window, not in a separate
@@ -282,6 +302,8 @@ private slots:
     void theValuePopoverChangesASharedPaletteEverywhere();
     // C: one context bar.
     void theContextBarSaysWhatIsInEditAndOnStage();
+    /** 0.7 review 2026-12-29: it kept the old name until another click. */
+    void aRenamedCueIsRenamedInTheContextBar();
     void blindIsSaidOnlyWhileBlindIsOn();
     void whatAnEditInOperateReaches();
     void theContextBarNeverCutsItsText();
@@ -323,6 +345,7 @@ private slots:
     void theTimesHaveColumns();
     /** COURSE_PLAN §8 #18: + Palette → Effect, twice: the second starts as
      *  New Effect with the picker open, whatever the editor showed. */
+    void aPickerSetsWhatItShowsWhenThereIsNoneYet();
     void aSecondNewEffectPaletteStartsAfresh();
 
     /** 0.3.1 (lyr): cut / copy / paste and drag move layers between cues,
@@ -371,8 +394,12 @@ private slots:
     void anEffectSettingGoesEverywhereWhenAsked();
     void anEffectSliderPlaysLiveAndKeepsOnLetGo();
     void anEffectForkFoldsBackIntoItsPalette();
+    void anEffectsSettingsTyped();
+    void anEffectsSpeedTyped_data();
+    void anEffectsSpeedTyped();
     void aReusedEffectIsNamedByEffectAndGroup();
     void aFireSpreadShowsItsColoursAndWhereItStarts();
+    void aCatchSaysWhoItCatchesAndWhatItRunsOn();
     void anEffectRowEditUndoesAsOneStep();
     void effectRowLiveShots();
     void aColourChaseShowsItsColoursAndACueEffectItsLayers();
@@ -383,8 +410,27 @@ private slots:
     void effectRowsShots();
     void aBoardOpensALayerCarriedIntoTheCue();
     void aLooksDelayAndCurveFromItsMenu();
+    /** 0.7, the cue page in rows (docs/design/CUE_PAGE_ROWS.md). */
+    void theCuePageFitsWholeAtEverySizeAndLevel();
+    void theCuePageSaysWhatIsAdvanced();
+    /** Its second round (2026-12-28): like with like, the layers one line
+     *  beside the tree that has them, the notes under every tab. */
+    void theCuePageKeepsLikeWithLike();
+    void theCuePagesLayersAreOneLine();
+    void theLayersLineCountsWhereTheyComeFrom();
+    void notesAreAlongTheBottomOfEveryTab();
+    void trackedInTakesOnlyTheRoomItNeeds();
+    void theCuePagesLayersAreReorderedByDragging();
+    void aLayerDroppedOntoALayerMerges();
+    void aDragLightsUpWhatItLandsOn();
+    void blockingOffIsAwayButStillPlays();
+    void theBarsButtonsStartAtTheLeftOnALineOfTheirOwn();
     void targetMovesAreRowsUnderTheirCues();
     void aMovesTrackIsDrawnAndDragged();
+    /** Keyboard fuzz test, 2026-12-30: one press is one edit however long it
+     *  is held, and while the show runs Space and Return keep the cue. */
+    void aHeldKeyEditsOnce();
+    void whileTheShowRunsTheQuestionDefaultsToCancel();
 
 private:
     quint32 dimmer(int level, const QString &name);

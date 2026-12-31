@@ -64,6 +64,18 @@ private slots:
     void oneOpenPerPathHoweverOftenItRescans();
     void oneScanAtATime();
     void thePluginGoesWithAnOpenStuck();
+    /** A USB DMX interface that could not be opened (no permission, in use)
+     *  takes a patch and frames without a word: it crashed the app. */
+    void anInterfaceThatDoesNotOpenIsLeftAlone();
+    /** A USB DMX interface's reports: the chunks that changed, its mode, and
+     *  the closing frame before it is closed */
+    void whatAnInterfaceIsSent();
+    /** One that takes nothing (a hung USB hub) holds up no universe, and
+     *  gets the last frame when it answers again */
+    void aHungInterfaceHoldsNothingUp();
+    /** A USB DMX interface unplugged while a universe's thread is writing a
+     *  frame to it goes once that frame is done, not under it. */
+    void anInterfaceUnpluggedMidFrameWaitsForIt();
 
 public slots:
     /** inputReadAtOnce(), on the pad's own thread */

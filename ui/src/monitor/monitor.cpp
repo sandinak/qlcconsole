@@ -77,6 +77,7 @@
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QShortcut>
+#include <QScopeGuard>
 #include <QSharedPointer>
 #include <QMimeData>
 #include <QDataStream>
@@ -154,6 +155,7 @@
 #include "lightmap.h"
 #include "lengthinputdialog.h"
 #include "rigeditsession.h"
+#include "deletedrig.h"
 #include "nolightzone.h"
 #include "performersdialog.h"
 #include "stagepiecedialog.h"
@@ -183,6 +185,7 @@
 #include "outputpatch.h"
 #include "qlccapability.h"
 #include "monitor.h"
+#include "steadyclock.h"
 #include "plotnumbering.h"
 #include "showreview.h"
 #include "showlevel.h"
@@ -403,13 +406,10 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
             if (m_graphicsView != NULL && m_graphicsView->scene() != NULL)
                 m_graphicsView->scene()->update();
         });
-    // One selection (Q201): what the programmer has selected -- picked here,
-    // in the Studio, the Fixture Manager, the Workbench, a VC button -- is
-    // ringed on the plot, whichever tab is in front.
-    connect(m_doc, &Doc::programmerSelectionChanged, this, [this]() {
-        highlightFixtures(m_doc->programmerSelection());
-    });
-    highlightFixtures(m_doc->programmerSelection());
+    // One selection (Q201), marked on the plot where it was picked on it or
+    // in the Rig Overview (ProgrammerController::markedSelection()).
+    connect(m_doc, &Doc::programmerSelectionChanged, this, &Monitor::followPicks);
+    followPicks();
     // Show only: the plot still draws what a held laser or relay would do,
     // with a "held" badge on it while its output is kept safe.
     if (m_doc->outputRuleKeeper() != nullptr)
@@ -423,6 +423,9 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
             m_graphicsView->updateTargets();
             m_graphicsView->refreshItemLayerState();  // a locked light is aimed in Design only
             m_graphicsView->refreshShapeHandles();    // stretched and turned in Design only
+            if (m_marksFollow)                        // Design marks fewer
+                followPicks();
+            m_graphicsView->refreshPickMarks();       // drawn in Design only
         }
     });
 
@@ -439,6 +442,8 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
     connect(m_doc, &Doc::functionChanged, m_scopeTimer, kick);
     // The rig's history is the show's: a new or opened show starts clean
     // (an undo would put back, or delete by id, another show's fixtures).
+    // A light still flashing (Locate) goes with its show.
+    connect(m_doc, &Doc::clearing, this, &Monitor::cancelAllLocateSessions);
     connect(m_doc, &Doc::cleared, this, [this]() {
         if (m_graphicsView != NULL)
             m_graphicsView->clearUndoHistory();
@@ -555,6 +560,9 @@ Monitor::~Monitor()
         delete m_monitorFixtures.takeFirst();
 
     saveSettings();
+
+    // The Rig Overview is the main window's child, but asks here: gone first.
+    delete m_overviewDlg;
 
     /* Reset the singleton instance */
     Monitor::s_instance = NULL;
@@ -799,7 +807,12 @@ void Monitor::initGraphicsView()
     }
     m_blockingBar->setVisible(false);
     gcLayout->addWidget(m_blockingBar);
-    gcLayout->addWidget(viewArea);
+    /* The plot takes what is left and asks for nothing: a graphics view's
+       preferred height is its whole scene, and beside that the layout squeezed
+       every other row to its least -- the footer's controls under their own
+       scroll bar. */
+    viewArea->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+    gcLayout->addWidget(viewArea, 1);
 
     // Layers side panel, docked on the LEFT (first splitter pane) as most apps
     // put their layers/objects panel. Hideable via the toolbar toggle.
@@ -1139,6 +1152,13 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
         pal.setColor(QPalette::Window, QColor(34, 34, 34));
         footer->setPalette(pal);
     }
+    // Its labels, readable on the dark bar: a light theme's own text is black.
+    const QString onDark = QStringLiteral("QLabel { color: #dcdcdc; }");  // colour-ok: the bar is dark in every theme
+    auto label = [footer, onDark](const QString &text) {
+        QLabel *l = new QLabel(text, footer);
+        l->setStyleSheet(onDark);
+        return l;
+    };
     QHBoxLayout *fl = new QHBoxLayout(footer);
     fl->setContentsMargins(6, 2, 6, 2);
     fl->setSpacing(6);
@@ -1572,7 +1592,7 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
     refreshRecordMoves();
 
     // ---- Overlay + View, RIGHT-justified ----  the single source of state.
-    fl->addWidget(new QLabel(tr("Overlay:")));
+    fl->addWidget(label(tr("Overlay:")));
     m_overlayCombo = new QComboBox(footer);
     m_overlayCombo->setObjectName(QStringLiteral("studioOverlay"));
     m_overlayCombo->addItem(tr("Normal"),     ViewNormal);
@@ -1598,11 +1618,21 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
             [this]() { applyShowFeatures(); });
     applyShowFeatures();
     addSep();
-    fl->addWidget(new QLabel(tr("View:")));
+    // One piece, so a narrow plot can put it on the readout's line instead
+    // (fitFooterReadout()).
+    m_footerView = new QWidget(footer);
+    m_footerView->setObjectName(QStringLiteral("plotFooterView"));
+    m_footerView->setPalette(footer->palette());
+    QHBoxLayout *vl = new QHBoxLayout(m_footerView);
+    vl->setContentsMargins(0, 0, 0, 0);
+    vl->setSpacing(6);
+    m_footerViewAt = fl->count();
+    fl->addWidget(m_footerView);
+    vl->addWidget(label(tr("View:")));
     m_povCombo->setToolTip(tr("Point of view — click to cycle, arrow for the full list"));
     m_povCombo->setProperty("cycleOnClick", true);
     m_povCombo->installEventFilter(this);       // click the box to cycle
-    fl->addWidget(m_povCombo);
+    vl->addWidget(m_povCombo);
 
     /* Turn the plot in quarter steps -- beside the point-of-view control,
        because it is the same kind of setting: how you are LOOKING at the rig,
@@ -1614,7 +1644,8 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
     plotRotBtn->setObjectName(QStringLiteral("plotRotate"));
     plotRotBtn->setToolTip(tr("Turn the plot 90° clockwise. A view setting "
                               "only — nothing in the workspace moves."));
-    fl->addWidget(plotRotBtn);
+    vl->addWidget(plotRotBtn);
+    vl->addStretch();       // on the readout's line: together at the left
 
     /* No overview button here: it lives in the main View menu (View > Rig
        Overview), because it is a window onto the whole show rather than a
@@ -1672,10 +1703,12 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
 
     // The status line: what an edit did that the plot can't show.
     m_noticeLabel = new QLabel(footer);
+    m_noticeLabel->setTextFormat(Qt::PlainText);
     m_noticeLabel->setObjectName(QStringLiteral("plotNotice"));
-    m_noticeLabel->setStyleSheet("QLabel { color: #e0a030; }");
+    m_noticeLabel->setStyleSheet(noticeStyle());
     m_noticeLabel->setVisible(false);
-    fl->addWidget(m_noticeLabel);
+    m_noticeLabel->setAttribute(Qt::WA_TransparentForMouseEvents);  // over the plot: a click goes through
+    fl->addWidget(m_noticeLabel);       // the row's last: placeNotice() puts it back there
     m_noticeTimer = new QTimer(this);
     m_noticeTimer->setSingleShot(true);
     m_noticeTimer->setInterval(12000);
@@ -1685,7 +1718,7 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
     });
 
     // Live coordinate readout, right-aligned.
-    m_readoutLabel = new QLabel(tr("—"));
+    m_readoutLabel = label(tr("—"));
     m_readoutLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     QFont rf = m_readoutLabel->font();
     rf.setStyleHint(QFont::Monospace);
@@ -1733,10 +1766,14 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
     frl->setVerticalSpacing(0);
     m_footerBar = new ShrinkableBar(footer, footRow);
     frl->addWidget(m_footerBar, 0, 0);
+    m_footerViewBar = new ShrinkableBar(nullptr, footRow);  // empty while View is in the row
+    m_footerViewBar->setPalette(footer->palette());
+    m_footerViewBar->hide();
     frl->setColumnStretch(0, 1);
     frl->addWidget(m_readoutLabel, 0, 1);
     m_footerRow = footRow;
     footRow->installEventFilter(this);
+    m_footerBar->installEventFilter(this);
     qobject_cast<QVBoxLayout *>(gcontainer->layout())->addWidget(footRow);
 
     // Restore ruler visibility (default on).
@@ -1777,32 +1814,136 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
 void Monitor::fitFooterReadout()
 {
     if (m_footerRow == nullptr || m_footerBar == nullptr || m_readoutLabel == nullptr
-        || m_footerBar->widget() == nullptr)
+        || m_footerView == nullptr || m_footerBar->widget() == nullptr)
         return;
     QGridLayout *g = qobject_cast<QGridLayout *>(m_footerRow->layout());
-    if (g == nullptr)
+    QHBoxLayout *row = qobject_cast<QHBoxLayout *>(m_footerBar->widget()->layout());
+    if (g == nullptr || row == nullptr)
         return;
+    const bool viewBelow = m_footerViewBar->widget() == m_footerView;
+    const int room = m_footerRow->width() - g->contentsMargins().left() - g->contentsMargins().right();
+    // The row's width with View in it. With View below that is a sum, and a
+    // style may lay the real row out wider: m_footerViewMore, measured as View
+    // went down. Without it View "fitted" again, came back and didn't, each
+    // move changing the row's height and so asking again, without end.
+    auto rest = [this, row]() {
+        return m_footerBar->widget()->minimumSizeHint().width() + row->spacing()
+               + m_footerView->minimumSizeHint().width()
+               - row->contentsMargins().left() - row->contentsMargins().right();
+    };
+    // Without the notice, which comes and goes: placeNotice() finds it a place.
+    const int whole = (viewBelow ? rest() + m_footerViewMore : m_footerBar->widget()->minimumSizeHint().width())
+                      - noticeInRow();
     // Beside the controls when they all fit whole, else on its own line.
-    const int room = m_footerRow->width() - g->contentsMargins().left() - g->contentsMargins().right()
-                   - g->horizontalSpacing() - m_footerBar->widget()->minimumSizeHint().width();
-    const bool beside = room >= m_readoutLabel->width();
-    int row = 0, col = 0, rs = 0, cs = 0;
+    const bool beside = room - g->horizontalSpacing() - whole >= m_readoutLabel->width();
+    // The controls don't fit even so: View and the turn button go down
+    // beside the readout, where scrolling hid them.
+    const bool below = !beside && whole > room;
+    if (below != viewBelow)
+    {
+        if (below)
+        {
+            row->removeWidget(m_footerView);
+            m_footerView->layout()->setContentsMargins(row->contentsMargins());
+            m_footerViewBar->setWidget(m_footerView);
+            g->addWidget(m_footerViewBar, 1, 0);
+            m_footerView->show();
+            m_footerViewMore = qMax(0, whole - rest());
+        }
+        else
+        {
+            m_footerViewBar->takeWidget();
+            g->removeWidget(m_footerViewBar);
+            m_footerView->layout()->setContentsMargins(0, 0, 0, 0);
+            row->insertWidget(m_footerViewAt, m_footerView);
+        }
+        m_footerView->show();
+        m_footerViewBar->setVisible(below);
+    }
     const int at = g->indexOf(m_readoutLabel);
+    int atRow = 0, col = 0, rs = 0, cs = 0;
     if (at >= 0)
-        g->getItemPosition(at, &row, &col, &rs, &cs);
-    if (at >= 0 && beside == (row == 0))
+        g->getItemPosition(at, &atRow, &col, &rs, &cs);
+    const int wantCol = beside || below ? 1 : 0;
+    if (at >= 0 && beside == (atRow == 0) && col == wantCol)
         return;
     g->removeWidget(m_readoutLabel);
+    // The whole width is the controls' when the readout isn't beside them.
+    g->removeWidget(m_footerBar);
+    g->addWidget(m_footerBar, 0, 0, 1, beside ? 1 : 2);
     if (beside)
         g->addWidget(m_readoutLabel, 0, 1);
+    else if (below)
+        g->addWidget(m_readoutLabel, 1, 1);
     else
         g->addWidget(m_readoutLabel, 1, 0, 1, 2, Qt::AlignRight);
+}
+
+QString Monitor::noticeStyle(const QColor &backing)
+{
+    return QStringLiteral("QLabel { color: #e0a030; %1}")      // colour-ok: on the footer's dark bar in every theme
+        .arg(backing.isValid() ? QStringLiteral("background: %1; border-radius: 4px; ").arg(backing.name())
+                               : QString());
+}
+
+int Monitor::noticeInRow() const
+{
+    if (m_noticeLabel == nullptr || m_footerBar == nullptr || m_footerBar->widget() == nullptr
+        || m_noticeLabel->isHidden() || m_noticeLabel->parentWidget() != m_footerBar->widget())
+        return 0;
+    return m_noticeLabel->minimumSizeHint().width() + m_footerBar->widget()->layout()->spacing();
+}
+
+/* In a row without the room it brought the row's scroll bar in, the plot
+   above lost that bar's height and jumped under the mouse -- in the middle of
+   the drag a locked plot refuses -- and again 12 s later; and the words
+   themselves were off the end of the row. */
+void Monitor::placeNotice()
+{
+    if (m_noticeLabel == nullptr || m_noticeLabel->text().isEmpty() || m_graphicsView == nullptr
+        || m_footerBar == nullptr || m_footerBar->widget() == nullptr)
+        return;
+    QWidget *row = m_footerBar->widget();
+    const int controls = row->minimumSizeHint().width() - noticeInRow();
+    m_noticeLabel->setWordWrap(false);
+    m_noticeLabel->setContentsMargins(0, 0, 0, 0);
+    const QSize line = m_noticeLabel->sizeHint();
+    if (controls + row->layout()->spacing() + line.width() <= m_footerBar->width())
+    {
+        if (m_noticeLabel->parentWidget() != row)
+        {
+            m_noticeLabel->setStyleSheet(noticeStyle());
+            row->layout()->addWidget(m_noticeLabel);
+        }
+        m_noticeLabel->setVisible(true);
+        return;
+    }
+    if (m_noticeLabel->parentWidget() == row)
+    {
+        row->layout()->removeWidget(m_noticeLabel);
+        // The view's, not its viewport's: a scroll moves the viewport's children.
+        m_noticeLabel->setParent(m_graphicsView);
+        m_noticeLabel->setStyleSheet(noticeStyle(row->palette().color(QPalette::Window)));
+    }
+    // Above the camera tag, which stays readable, and in line with it.
+    const QRect plot = m_graphicsView->viewport()->geometry()
+                           .adjusted(8, 0, -8, -m_graphicsView->onViewTagRoom());
+    m_noticeLabel->setContentsMargins(6, 3, 6, 3);
+    m_noticeLabel->setWordWrap(true);
+    const int wide = qMin(line.width() + 12, plot.width());
+    const int high = m_noticeLabel->heightForWidth(wide);
+    m_noticeLabel->setGeometry(plot.left(), plot.bottom() + 1 - high, wide, high);
+    m_noticeLabel->raise();
+    m_noticeLabel->setVisible(true);
 }
 
 bool Monitor::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_footerRow && event->type() == QEvent::Resize)
         fitFooterReadout();
+    if (event->type() == QEvent::Resize
+        && (watched == m_footerBar || (m_graphicsView != NULL && watched == m_graphicsView->viewport())))
+        placeNotice();
 
     /* Clicking the BOX cycles to the next item; the drop-down ARROW still opens
        the full list. Opted into with a "cycleOnClick" property rather than by
@@ -2138,6 +2279,7 @@ void Monitor::restoreRig(const QByteArray &snap)
             fx->setOutputRules(Fixture::OutputRules(rules.value(fx->id(), 0)));
     }
 
+    const QList<StageTarget *> targetsWere = m_props->stageTargets();
     m_props->restoreSnapshot(props, m_doc);
     for (auto it = names.constBegin(); it != names.constEnd(); ++it)
     {
@@ -2153,6 +2295,10 @@ void Monitor::restoreRig(const QByteArray &snap)
         m_graphicsView->refreshAllItems();
         m_graphicsView->refreshFixtureBindings();
         m_graphicsView->refreshFixtureCountBadges();
+        // A target it changed (one it didn't is the same object): what is lit follows.
+        for (const StageTarget *t : m_props->stageTargets())
+            if (!targetsWere.contains(t))
+                m_graphicsView->reaimScenesAimingAt(t->id());
     }
     m_doc->setModified();
 }
@@ -2227,6 +2373,24 @@ void Monitor::pushUndoCallback(const std::function<void()> &undo, const std::fun
 {
     if (m_graphicsView != nullptr)
         m_graphicsView->pushUndoCallback(undo, redo);
+}
+
+void Monitor::pushUndoCallback(const std::function<void()> &undo, const std::function<void()> &redo,
+                               const std::function<bool()> &done)
+{
+    if (m_graphicsView != nullptr)
+        m_graphicsView->pushUndoCallback(undo, redo, done);
+}
+
+void Monitor::refreshFixturesOnPlot()
+{
+    if (m_graphicsView == nullptr)
+        return;
+    QScopedValueRollback<bool> restoring(m_restoringRig, true);
+    fillGraphicsView(true);
+    m_graphicsView->refreshAllItems();
+    m_graphicsView->refreshFixtureBindings();
+    m_graphicsView->refreshFixtureCountBadges();
 }
 
 /*****************************************************************************
@@ -2478,8 +2642,15 @@ void Monitor::refreshNeedsFocus()
     }
 }
 
+void Monitor::followPicks()
+{
+    highlightFixtures(m_doc->programmer()->markedSelection());
+    m_marksFollow = true;
+}
+
 void Monitor::highlightFixtures(const QList<quint32> &ids)
 {
+    m_marksFollow = false;
     if (m_graphicsView != NULL)
         m_graphicsView->highlightFixtures(ids);
 }
@@ -2489,8 +2660,7 @@ void Monitor::showFocusFixture(quint32 fid)
     QList<quint32> ids;
     if (fid != UINT_MAX)
         ids << fid;
-    if (m_graphicsView != NULL)
-        m_graphicsView->highlightFixtures(ids);
+    highlightFixtures(ids);
     if (m_overviewView != NULL)
         m_overviewView->setHighlight(ids);
 }
@@ -2512,14 +2682,17 @@ void Monitor::showFocusUnsaved(const QList<quint32> &ids)
 
 void Monitor::openFocusMode()
 {
-    // What is selected on the plot; else the programmer's selection.
+    // What is selected on the plot; else the programmer's selection. It is
+    // that too when the plot's are among them: a lasso also picks lights
+    // that can't be selected there (behind a count, on a locked layer).
     QList<quint32> selection;
     if (m_graphicsView != NULL)
     {
         foreach (MonitorFixtureItem *it, m_graphicsView->selectedFixtureItems())
             selection << it->fixtureID();
     }
-    if (selection.isEmpty() && m_doc->programmer() != NULL)
+    if (m_doc->programmer() != NULL
+        && (selection.isEmpty() || m_doc->programmer()->allInProgrammerSelection(selection)))
         selection = m_doc->programmer()->programmerSelection();
     /* No stage target to aim at: Add a target places one here, mid-view,
        through the same dialog as Add > Target (with its Aim palette). */
@@ -2984,7 +3157,8 @@ void Monitor::initGraphicsToolbar()
         connect(bm, &QMenu::aboutToShow, this, [this, bm]() { fillBlockingMenu(bm); });
         m_blockingBtn->setMenu(bm);
     }
-    m_graphicsToolBar->addWidget(m_blockingBtn);
+    m_blockingAct = m_graphicsToolBar->addWidget(m_blockingBtn);
+    m_blockingAct->setVisible(ShowFeatures::isOn(ShowFeatures::Blocking));
     fillBlockingCombo();
 
     /* What a drag of a target is for is never guessed: its home, unless this
@@ -3117,6 +3291,8 @@ void Monitor::initGraphicsToolbar()
 
 void Monitor::applyShowFeatures()
 {
+    if (m_blockingAct != nullptr)
+        m_blockingAct->setVisible(ShowFeatures::isOn(ShowFeatures::Blocking));
     /* The Power overlay, with the Power estimate on for the show (Q293). */
     if (m_overlayCombo != nullptr)
     {
@@ -3867,6 +4043,11 @@ void Monitor::toggleStageOverview()
     showStageOverview();
 }
 
+const QWidget *Monitor::stageOverviewWindow() const
+{
+    return m_overviewDlg;
+}
+
 StructureStudioView *Monitor::stageOverviewView(bool open)
 {
     if (m_overviewView == NULL && open)
@@ -3989,6 +4170,9 @@ void Monitor::showStageOverview()
             ContextMenus::RigPlace rig;
             rig.parent = ovDlg;
             rig.editable = false;
+            rig.selectFixtures = [this](const QList<quint32> &ids) {    // Select ▸
+                m_doc->programmer()->setProgrammerSelection(ids, ProgrammerController::PickedInRigView);
+            };
             rig.properties = [this](const QList<quint32> &ids) {
                 if (ids.size() == 1)
                     editFixtureProperties(ids.first());
@@ -4956,6 +5140,7 @@ void Monitor::slotRemoveFixture()
     Q_ASSERT(m_graphicsView != NULL);
 
     hideFixtureItemEditor();
+    RigEditSession edit(this);
     if (m_graphicsView->removeFixture() == true)
         m_doc->setModified();
 }
@@ -4964,6 +5149,7 @@ void Monitor::slotSetBackground()
 {
     Q_ASSERT(m_graphicsView != NULL);
 
+    RigEditSession edit(this);
     MonitorBackgroundSelection mbgs(this, m_doc);
 
     if (mbgs.exec() == QDialog::Accepted)
@@ -4990,12 +5176,18 @@ void Monitor::slotSetBackgroundColor()
     if (!c.isValid())
         return;
 
+    RigEditSession edit(this);
     m_props->setCommonBackgroundColor(c);
     m_graphicsView->setBackgroundColor(c);
     m_doc->setModified();
 }
 
 void Monitor::slotRemoveSelected()
+{
+    removeSelection();
+}
+
+void Monitor::removeSelectedFeatures()
 {
     Q_ASSERT(m_graphicsView != NULL);
 
@@ -5031,14 +5223,8 @@ void Monitor::slotRemoveSelected()
                     + standIds.size() + towerIds.size() + targetIds.size() + imageIds.size()
                     + sceneryIds.size();
 
-    // Nothing structural selected → fall back to fixture remove (unchanged).
     if (nFeat == 0)
-    {
-        hideFixtureItemEditor();
-        if (m_graphicsView->removeFixture())
-            m_doc->setModified();
         return;
-    }
 
     // Exactly one feature → reuse the graceful per-feature slot (name + attached-
     // fixture handling). Targets/images have no attached fixtures.
@@ -5051,18 +5237,8 @@ void Monitor::slotRemoveSelected()
         else if (!towerIds.isEmpty())  slotTowerRemoveRequested(towerIds.first());
         else if (!imageIds.isEmpty())  slotImageRemoveRequested(imageIds.first());
         else if (!sceneryIds.isEmpty()) slotSceneryRemoveRequested(sceneryIds.first());
-        else if (!targetIds.isEmpty())
-        {
-            const quint32 tid = targetIds.first();
-            StageTarget *tg = m_props->stageTarget(tid);
-            if (confirmFeatureDelete(tr("Target"), tg ? tg->name() : QString(),
-                                     QList<quint32>()) != DeleteCancel)
-            {
-                m_props->removeStageTarget(tid);
-                m_graphicsView->updateTargets();
-                m_doc->setModified();
-            }
-        }
+        else if (!targetIds.isEmpty())      // it names the scenes aiming at it
+            m_graphicsView->requestDeleteItem(QStringLiteral("target"), targetIds.first());
         return;
     }
 
@@ -5075,7 +5251,8 @@ void Monitor::slotRemoveSelected()
     fids = QSet<quint32>(fids.begin(), fids.end()).values();   // de-dup
 
     const FeatureDeleteChoice choice = confirmFeatureDelete(
-        tr("%n selected feature(s)", "", nFeat), QString(), fids);
+        tr("%n selected feature(s)", "", nFeat), QString(), fids,
+        TargetItem::usersText(m_doc, targetIds));
     if (choice == DeleteCancel)
         return;
     if (choice == DeleteWithFixtures)
@@ -5104,46 +5281,47 @@ void Monitor::slotRemoveSelected()
 
 bool Monitor::removeSelectionWithUndo()
 {
-    if (m_graphicsView == nullptr || m_doc->mode() != Doc::Design)
+    return m_doc->mode() == Doc::Design && removeSelection();
+}
+
+bool Monitor::removeSelection()
+{
+    if (m_graphicsView == nullptr)
         return false;
     const QList<QGraphicsItem *> sel = m_graphicsView->scene()->selectedItems();
     if (sel.isEmpty())
         return false;
     QList<quint32> fixtures;
-    bool features = false;
     for (QGraphicsItem *gi : sel)
-    {
         if (auto *mfi = dynamic_cast<MonitorFixtureItem *>(gi))
-        {
             if (!gi->data(ItemLock::LayerLockedKey).toBool())
                 fixtures << mfi->fixtureID();
-        }
-        else
-            features = true;
-    }
+    // A structure, or something a layer lock holds (it says so).
+    const bool features = fixtures.size() < sel.size();
     const QByteArray before = rigSnapshot();
-    /* The structures as Remove Selected takes them (it asks, naming the
-       fixtures on them); then each fixture still on the plot. */
-    if (features)
     {
-        slotRemoveSelected();
-        if (rigSnapshot() == before)
-            return false;       // cancelled (or all held by a layer lock)
-    }
-    else
+        RigStep step(m_graphicsView);
+        /* The structures first (it asks, naming the fixtures on them); then
+           each fixture still on the plot. */
+        if (features)
+        {
+            removeSelectedFeatures();
+            if (rigSnapshot() == before)
+                return false;       // cancelled (or all held by a layer lock)
+        }
         hideFixtureItemEditor();
-    for (quint32 fid : fixtures)
-        if (m_graphicsView->fixtureItemForId(fid) != nullptr)
-            m_graphicsView->removeFixture(fid);
-    if (!fixtures.isEmpty())
-    {
-        m_props->recomputeStandMounts();
-        m_graphicsView->refreshFixtureBindings();
-        if (m_layersPanel) m_layersPanel->reload();
-        m_doc->setModified();
-        emit m_graphicsView->mapStructureChanged();
+        for (quint32 fid : fixtures)
+            if (m_graphicsView->fixtureItemForId(fid) != nullptr)
+                m_graphicsView->removeFixture(fid);
+        if (!fixtures.isEmpty())
+        {
+            m_props->recomputeStandMounts();
+            m_graphicsView->refreshFixtureBindings();
+            if (m_layersPanel) m_layersPanel->reload();
+            m_doc->setModified();
+            emit m_graphicsView->mapStructureChanged();
+        }
     }
-    pushRigUndo(before);
     return rigSnapshot() != before;
 }
 
@@ -5810,7 +5988,7 @@ void Monitor::showNotice(const QString &text)
     if (m_noticeLabel == nullptr)
         return;
     m_noticeLabel->setText(text);
-    m_noticeLabel->setVisible(true);
+    placeNotice();
     m_noticeTimer->start();
 }
 
@@ -6210,6 +6388,7 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
     insp->setObjectName("studioInspector");
     QVBoxLayout *iv = new QVBoxLayout(insp);
     QLabel *inspTitle = new QLabel(tr("(no fixture selected)"), insp);
+    inspTitle->setTextFormat(Qt::PlainText);
     { QFont tf = inspTitle->font(); tf.setBold(true); inspTitle->setFont(tf); }
     inspTitle->setWordWrap(true);
     iv->addWidget(inspTitle);
@@ -6245,7 +6424,7 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
     };
     auto undoStack = QSharedPointer<QList<StudioUndo>>::create();
     auto pushUndoFor = [this, undoStack](const QString &field) {
-        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const qint64 now = SteadyClock::ms();
         if (!field.isEmpty() && !undoStack->isEmpty() && undoStack->last().field == field
             && now - undoStack->last().at < 1500)
         {
@@ -7470,7 +7649,7 @@ QList<quint32> Monitor::fixturesOnFeature(FeatureKind kind, quint32 id) const
 }
 
 Monitor::FeatureDeleteChoice Monitor::confirmFeatureDelete(
-    const QString &kind, const QString &name, const QList<quint32> &fids)
+    const QString &kind, const QString &name, const QList<quint32> &fids, const QString &also)
 {
     QMessageBox box(this);
     box.setIcon(QMessageBox::Question);
@@ -7495,6 +7674,7 @@ Monitor::FeatureDeleteChoice Monitor::confirmFeatureDelete(
         goBtn = box.addButton(tr("Delete"), QMessageBox::AcceptRole);
     }
     QPushButton *cancelBtn = box.addButton(QMessageBox::Cancel);
+    msg += also + QStringLiteral("\n\n") + tr("Undo puts it back as it was.");
     box.setText(msg);
     box.setDefaultButton(goBtn);
     box.exec();
@@ -7513,6 +7693,7 @@ void Monitor::slotTrussRemoveRequested(quint32 tid)
     const FeatureDeleteChoice choice = confirmFeatureDelete(tr("Truss"), t->name(), fids);
     if (choice == DeleteCancel)
         return;
+    RigStep step(m_graphicsView);
     if (choice == DeleteWithFixtures)
     {
         foreach (quint32 fid, fids) m_graphicsView->removeFixture(fid);
@@ -7579,6 +7760,7 @@ quint32 Monitor::createBarOnTruss(quint32 parentId, float offset)
 
 void Monitor::slotAddBarToTruss(quint32 parentId, float offset)
 {
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     const quint32 barId = createBarOnTruss(parentId, offset);
     if (barId == Truss::invalidId())
         return;
@@ -7596,6 +7778,7 @@ void Monitor::slotAddBarToPipe(quint32 parentPipeId)
     if (parent == NULL || !parent->isVertical())
         return;
 
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     Pipe *bar = m_props->addPipe();
     bar->setName(tr("%1 Crossbar").arg(parent->name()));
     bar->setOrientation(Pipe::Horizontal);
@@ -7629,6 +7812,7 @@ void Monitor::slotPlatformRemoveRequested(quint32 pid)
     const FeatureDeleteChoice choice = confirmFeatureDelete(tr("Platform"), p->name(), fids);
     if (choice == DeleteCancel)
         return;
+    RigStep step(m_graphicsView);
     if (choice == DeleteWithFixtures)
     {
         foreach (quint32 fid, fids) m_graphicsView->removeFixture(fid);
@@ -7650,6 +7834,7 @@ void Monitor::slotPipeRemoveRequested(quint32 pid)
     const FeatureDeleteChoice choice = confirmFeatureDelete(tr("Boom"), b->name(), fids);
     if (choice == DeleteCancel)
         return;
+    RigStep step(m_graphicsView);
     if (choice == DeleteWithFixtures)
     {
         foreach (quint32 fid, fids) m_graphicsView->removeFixture(fid);
@@ -7675,8 +7860,10 @@ void Monitor::slotHangerRemoveRequested(quint32 hid)
                    "unmounted.").arg(fx ? fx->name() : tr("A fixture"), h->name()),
                 QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
             return;
-        m_graphicsView->unmountFixture(hung);
     }
+    RigStep step(m_graphicsView);
+    if (hung != UINT_MAX)
+        m_graphicsView->unmountFixture(hung);
     m_props->removeHanger(hid);
     m_graphicsView->updateHangers();
     m_graphicsView->refreshFixtureBindings();
@@ -7686,6 +7873,7 @@ void Monitor::slotHangerRemoveRequested(quint32 hid)
 
 void Monitor::studioAddHanger(int kind, quint32 id, StructureStudioView *view, float offset)
 {
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     Hanger *h = nullptr;
     if (kind == 2 && m_props->truss(id) != nullptr)
     {
@@ -7898,6 +8086,7 @@ void Monitor::slotStandRemoveRequested(quint32 sid)
                                                             QList<quint32>());
     if (choice == DeleteCancel)
         return;
+    RigStep step(m_graphicsView);
     m_props->removeStand(sid);
     m_props->recomputeStandMounts();
     m_graphicsView->updatePlatforms();
@@ -7916,6 +8105,7 @@ void Monitor::slotSceneryRemoveRequested(quint32 sid)
                                                             QList<quint32>());
     if (choice == DeleteCancel)
         return;
+    RigStep step(m_graphicsView);
     m_props->removeScenery(sid);
     m_graphicsView->updatePlatforms();
     if (m_layersPanel) m_layersPanel->reload();
@@ -7931,6 +8121,7 @@ void Monitor::slotTowerRemoveRequested(quint32 tid)
     const FeatureDeleteChoice choice = confirmFeatureDelete(tr("Tower"), tw->name(), fids);
     if (choice == DeleteCancel)
         return;
+    RigStep step(m_graphicsView);
     if (choice == DeleteWithFixtures)
     {
         foreach (quint32 fid, fids) m_graphicsView->removeFixture(fid);
@@ -7954,6 +8145,7 @@ void Monitor::slotAddImage()
         return;
     }
 
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     const quint32 id = m_props->addImage(file);
     MonitorProperties::MonitorImage img = m_props->image(id);
     img.layerId = layer;
@@ -8220,6 +8412,7 @@ void Monitor::slotFixturesDropped(const QList<quint32> &fixtureIds, QPointF scen
     // Same placement as Add > Fixture, but at the drop point. Several at once
     // fan out sideways so they don't land in a single stack; the release logic
     // below then mounts each one on whatever truss/riser/tower it landed on.
+    RigStep step(m_graphicsView);       // however many, one undo step
     const QPointF base = m_graphicsView->pixelsToRealPosition(scenePos.x(), scenePos.y());
     int n = 0;
     bool asked = false;
@@ -8741,6 +8934,7 @@ void Monitor::slotAddNetworkNode()
         return;
     }
 
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     NetworkTopology *nt = m_doc->networkTopology();
     NetworkNode node;
     const int gi = modelCb->currentData().toInt();
@@ -8839,6 +9033,7 @@ void Monitor::slotNetworkNodeRemoveRequested(quint32 nodeIndex)
             tr("Delete network node '%1'?").arg(nt->nodes().at(int(nodeIndex)).name),
             QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
         return;
+    RigStep step(m_graphicsView);
     // Index-based, like PowerDistribution's sources() -- safe because every
     // mutation here is immediately followed by a full rebuild (updateNetworkNodes()),
     // so no later index reference outlives this removal.
@@ -8857,6 +9052,7 @@ void Monitor::slotImageRemoveRequested(quint32 id)
             (img.numberLine ? tr("Remove number line '%1'?") : tr("Remove image '%1'?")).arg(img.name),
             QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
         return;
+    RigStep step(m_graphicsView);
     m_props->removeImage(id);
     m_graphicsView->updateImages();
     if (m_layersPanel) m_layersPanel->reload();
@@ -8898,16 +9094,6 @@ quint32 Monitor::newHere()
     m_pendingAddScenePos = QPointF();
     if (tid == StageTarget::invalidId())
         return tid;
-    // One undo step: the target and its Aim palette go together.
-    pushUndoCallback([this, tid]() {
-        foreach (QLCPalette *p, m_doc->palettes())
-            if (p != nullptr && p->stageTargetId() == tid)
-                m_doc->deletePalette(p->id());
-        m_props->removeStageTarget(tid);
-        m_graphicsView->updateTargets();
-        if (m_layersPanel) m_layersPanel->reload();
-        m_doc->setModified();
-    });
     // Selected, and its name open in Plot layers (as F2 does).
     m_graphicsView->selectMapItem(QStringLiteral("target"), tid);
     renameSelected();
@@ -8926,6 +9112,12 @@ quint32 Monitor::addTarget(bool line, bool edit)
     {
         return StageTarget::invalidId();
     }
+    /* The target, what its editor made of it and its Aim palette: one step of
+       their own (the rig's picture has no palettes), not the editor's too. */
+    const QByteArray before = rigSnapshot();
+    m_graphicsView->openRigStep();
+    auto closeStep = qScopeGuard([this]() { m_graphicsView->closeRigStep(QByteArray()); });
+    quint32 madePalette = QLCPalette::invalidId();
     StageTarget *t = m_props->addStageTarget();
     if (line)
     {
@@ -8989,9 +9181,40 @@ quint32 Monitor::addTarget(bool line, bool edit)
         // Aim carries no values of its own: the target IS the value, and each
         // fixture solves its own pan/tilt from where it sits on the rig.
         pal->setStageTargetId(tid);
-        m_doc->addPalette(pal);
+        if (m_doc->addPalette(pal))
+            madePalette = pal->id();
         m_doc->setModified();
     }
+    closeStep.dismiss();
+    m_graphicsView->closeRigStep(QByteArray());
+    struct Added
+    {
+        QByteArray after, palette;
+    };
+    QSharedPointer<Added> added(new Added);
+    pushUndoCallback([this, before, madePalette, added]() {
+        added->after = rigSnapshot();
+        added->palette.clear();
+        /* Its Aim palette goes with it, unless a scene or a cue took it up
+           since: then only the target goes, and doing it again gives the
+           palette its target back. */
+        QLCPalette *pal = m_doc->palette(madePalette);
+        if (pal != nullptr && m_doc->programmer()->paletteUsage(madePalette).isEmpty())
+        {
+            QXmlStreamWriter w(&added->palette);
+            pal->saveXML(&w);
+            m_doc->deletePalette(madePalette);
+        }
+        restoreRig(before);
+    }, [this, madePalette, added]() {
+        restoreRig(added->after);
+        QXmlStreamReader r(added->palette);
+        if (added->palette.isEmpty() || !r.readNextStartElement())
+            return;
+        QLCPalette *pal = new QLCPalette(QLCPalette::Aim);
+        if (!pal->loadXML(r) || !m_doc->addPalette(pal, madePalette))
+            delete pal;
+    });
     return tid;
 }
 
@@ -9002,6 +9225,7 @@ void Monitor::slotAddPerson()
     {
         return;
     }
+    RigStep step(m_graphicsView);       // one undo step
     StageTarget *t = m_props->addStageTarget();
     t->setKind(StageTarget::Kind::Person);
     t->setPersonHeight(StageTarget::defaultPersonHeight());   // drawn this tall, aimed at its chest
@@ -9496,10 +9720,17 @@ QWidget *Monitor::targetBlockingNote(quint32 tid, QDialog *dlg, quint32 *moveInS
             cueSet = c;
     if (!m_props->hasBlockingSet(cueSet))
         cueSet = 0;
+    const quint32 cueShown = m_graphicsView->shownCue();
+    if (cueShown == ShowTree::invalidId() && !ShowFeatures::isOn(ShowFeatures::Blocking))
+    {
+        // Off for the show: no set to go to, so no button and no word of one.
+        text->setText(tr("Sets its home, where it stands in every cue that doesn't move it."));
+        return box;
+    }
     QPushButton *go = new QPushButton(box);
     go->setObjectName(QStringLiteral("targetBlockingGo"));
     bl->addWidget(go, 0, Qt::AlignLeft);
-    if (const quint32 cue = m_graphicsView->shownCue(); cue != ShowTree::invalidId())
+    if (const quint32 cue = cueShown; cue != ShowTree::invalidId())
     {
         const QString title = st->cueTitle(cue);
         const StageTarget *t = m_props->stageTarget(tid);
@@ -9563,6 +9794,7 @@ void Monitor::slotAddPipe()
     {
         return;
     }
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     Pipe *b = m_props->addPipe();
     b->setName(tr("Boom %1").arg(b->id() + 1));
 
@@ -9588,6 +9820,7 @@ void Monitor::slotAddStand()
     {
         return;
     }
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     Stand *s = m_props->addStand();
     s->setName(tr("Stand %1").arg(s->id() + 1));
     QPointF mm = m_graphicsView->pixelsToRealPosition(
@@ -9811,6 +10044,7 @@ void Monitor::slotAddScenery(int kind)
     {
         return;
     }
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     const double mpu = double(m_props->gridUnitMetres());   // grid cells to metres
     const double stageW = double(m_props->gridSize().x()) * mpu;
     const double stageD = double(m_props->gridSize().z()) * mpu;
@@ -10005,6 +10239,8 @@ void Monitor::slotAddFountain()
     {
         return;
     }
+    const QByteArray before = rigSnapshot();
+    quint32 flame = Fixture::invalidId();
     const quint32 gid = m_props->nextGroupId();
     const int n = gid;
     m_props->createGroup(gid, tr("Fountain %1").arg(n), layer, 0);
@@ -10060,6 +10296,7 @@ void Monitor::slotAddFountain()
             fx->setPatched(false);
             if (m_doc->addFixture(fx))
             {
+                flame = fx->id();
                 const QPointF at(centre.x(), double(back) + double(D - innerInset) * 0.5);
                 m_props->setFixturePosition(fx->id(), 0, 0,
                                             QVector3D(float(at.x() * 1000.0), float(at.y() * 1000.0), 0.0f));
@@ -10084,6 +10321,27 @@ void Monitor::slotAddFountain()
     m_graphicsView->updatePlatforms();
     if (m_layersPanel) m_layersPanel->reload();
     m_doc->setModified();
+
+    // One undo step; the flame is a fixture of its own, so not in the picture.
+    if (flame == Fixture::invalidId())
+    {
+        pushRigUndo(before);
+        return;
+    }
+    struct Added
+    {
+        QByteArray after;
+        DeletedRig flame;
+    };
+    QSharedPointer<Added> added(new Added);
+    pushUndoCallback([this, before, flame, added]() {
+        added->after = rigSnapshot();
+        added->flame = DeletedRig::take(m_doc, { flame }, QList<quint32>());
+        restoreRig(before);
+    }, [this, added]() {
+        added->flame.putBack(m_doc);
+        restoreRig(added->after);
+    });
 }
 
 void Monitor::slotEditScenery(quint32 sid)
@@ -10400,6 +10658,7 @@ void Monitor::slotAddTower()
     {
         return;
     }
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     Tower *t = m_props->addTower();
     t->setName(tr("Tower %1").arg(t->id() + 1));
     t->addShelf(0.6f);   // a couple of default shelves
@@ -10727,6 +10986,7 @@ void Monitor::slotAddElectric()
     {
         return;
     }
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     Pipe *b = m_props->addPipe();
     b->setName(tr("Electric %1").arg(b->id() + 1));
     b->setOrientation(Pipe::Horizontal);
@@ -10757,6 +11017,7 @@ void Monitor::slotAddPlatform()
     {
         return;
     }
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     StagePlatform *p = m_props->addPlatform();
     p->setName(tr("Platform %1").arg(p->id() + 1));
 
@@ -10788,6 +11049,7 @@ void Monitor::slotAddSteps()
        rise with 8" run and 2 steps for a total 16" high and 3' wide." A
        platform with a stepped shape, so it drags, locks, layers, carries
        fixtures and catches light like any other deck. */
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     StagePlatform *p = m_props->addPlatform();
     p->setName(tr("Steps %1").arg(p->id() + 1));
     p->setSteps(2, 0.2032f, 0.2032f, 0.9144f, StagePlatform::ClimbUpstage);
@@ -10819,6 +11081,7 @@ void Monitor::slotAddBox()
        turns, locks, layers, stacks on a deck and carries fixtures like the
        steps beside it; 2' x 2' x 18" is a box a performer stands on or
        behind. Stackable, so it can be dragged onto a riser. */
+    RigStep step(m_graphicsView);       // it and its editor: one undo step
     StagePlatform *p = m_props->addPlatform();
     p->setName(tr("Box %1").arg(p->id() + 1));
     p->setWidth(0.6096f);
@@ -11474,8 +11737,9 @@ void Monitor::fillCanvasMenu(QMenu *out, QPointF scenePos)
 
     /* Where the people stand now, kept as a blocking (BLOCKING.md): the
        crew's "store this formation". The plot then shows and moves it. */
-    cm.add(ContextMenu::Kind, BlockingView::saveActionText(), [this]() { saveBlockingFromPlot(); })
-        ->setObjectName(QStringLiteral("plotSaveBlocking"));
+    if (ShowFeatures::isOn(ShowFeatures::Blocking))
+        cm.add(ContextMenu::Kind, BlockingView::saveActionText(), [this]() { saveBlockingFromPlot(); })
+            ->setObjectName(QStringLiteral("plotSaveBlocking"));
 
     // Shortcuts are on the actions (Qt shows them), not typed into the names.
     /* Group ▸: a new group (Ctrl+G), a group already on the layer to add
@@ -11602,6 +11866,7 @@ void Monitor::slotAddFixtureToTruss(quint32 trussId, float offsetMetres)
     QVector3D worldM = t->positionAt(offsetMetres);
     QPointF mm(worldM.x() * 1000.0, worldM.y() * 1000.0);
 
+    RigStep step(m_graphicsView);       // however many, one undo step
     foreach (quint32 fid, fs.selection())
     {
         // Set rig props BEFORE addFixture so the item reads the correct trussId
@@ -11837,7 +12102,7 @@ private:
  * blacked-out house it lights the room. Colour, level and count are settings
  * so it can be dialled down to something you can stand next to, or up when the
  * rig is in daylight. Read at flash time rather than cached, so a change in
- * Preferences applies to the very next Locate without a restart.
+ * Settings applies to the very next Locate without a restart.
  */
 #define SETTINGS_LOCATE_COLOR     "monitor/locate/color"
 #define SETTINGS_LOCATE_INTENSITY "monitor/locate/intensity"
@@ -11863,6 +12128,21 @@ int Monitor::locateFlashes()
     QSettings s;
     const int v = s.value(SETTINGS_LOCATE_FLASHES, 3).toInt();
     return qBound(1, v, 10);
+}
+
+void Monitor::setLocateColor(const QColor &color)
+{
+    QSettings().setValue(SETTINGS_LOCATE_COLOR, color.name());
+}
+
+void Monitor::setLocateIntensity(int level)
+{
+    QSettings().setValue(SETTINGS_LOCATE_INTENSITY, qBound(1, level, 255));
+}
+
+void Monitor::setLocateFlashes(int count)
+{
+    QSettings().setValue(SETTINGS_LOCATE_FLASHES, qBound(1, count, 10));
 }
 
 /** Values that make a fixture visible for LOCATE, at the configured colour and
@@ -12016,8 +12296,12 @@ public:
 
     ~FixtureLocate()
     {
-        if (m_universe && !m_fader.isNull())
+        if (m_universe == nullptr || m_fader.isNull())
+            return;
+        // Only a universe that is still there: another show's take its place.
+        if (m_doc->inputOutputMap()->claimUniverses().contains(m_universe))
             m_universe->dismissFader(m_fader);
+        m_doc->inputOutputMap()->releaseUniverses(false);
     }
 
     void setOn(bool on)
@@ -13340,6 +13624,7 @@ void Monitor::slotAddTruss()
         return;
     }
 
+    RigStep step(m_graphicsView);       // one undo step
     Truss *t = m_props->addTruss();
     t->setName(nameEdit->text().isEmpty()
                ? tr("Truss %1").arg(t->id() + 1) : nameEdit->text());
@@ -13408,6 +13693,7 @@ void Monitor::slotManageTrusses()
                 tr("Remove truss '%1'?").arg(m_props->truss(tid)->name()),
                 QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
             return;
+        RigEditSession edit(this);
         m_props->removeTruss(tid);
         repopulate();
         m_graphicsView->updateTrusses();
@@ -13457,10 +13743,7 @@ void Monitor::slotViewClicked()
 
     hideFixtureItemEditor();
 
-    // Emit the current fixture selection so the Programming tab can sync.
-    QList<quint32> ids;
-    for (MonitorFixtureItem *item : m_graphicsView->selectedFixtureItems())
-        ids.append(item->fixtureID());
+    const QList<quint32> ids = m_graphicsView->pickAfterClick(m_doc->programmer()->markedSelection());
     pickFixtures(ids);
     offerSelectionHint(ids);
 }
@@ -13492,11 +13775,12 @@ void Monitor::offerSelectionHint(const QList<quint32> &ids)
     m_selectionHint->offer(h, anchor);
 }
 
-void Monitor::pickFixtures(const QList<quint32> &ids)
+void Monitor::pickFixtures(const QList<quint32> &ids, bool inRigView)
 {
     WhyOnPanel::noteSelection(ids);     // ⌘I opens on it
     // One selection (Q201): the programmer's target, the Workbench's too.
-    m_doc->setProgrammerSelection(ids);
+    m_doc->programmer()->setProgrammerSelection(ids, inRigView ? ProgrammerController::PickedInRigView
+                                                               : ProgrammerController::PickedOnPlot);
     // The Show Tree's Workbench jumps to the fixture's layer.
     emit fixturesSelected(ids);
 }
@@ -14641,6 +14925,7 @@ int Monitor::execFixtureEditor(QDialog &dlg, const QList<quint32> &fids, quint32
         dlg.resize(want.expandedTo(dlg.minimumSizeHint()));
     }
     dlg.setModal(false);
+    dlg.setProperty("ownLoop", true);   // App::openOnTop()
     QEventLoop loop;
     connect(&dlg, &QDialog::finished, &loop, &QEventLoop::quit);
     connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);
@@ -16358,8 +16643,8 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                     identBtn->setToolTip(refusal);
                 }
                 const int iCh = identifyCh; const uchar iVal = identifyVal;
-                connect(identBtn, &QPushButton::clicked, [&, iCh, iVal]() {
-                    sendMaintenance(fxi->id(), iCh, iVal);
+                connect(identBtn, &QPushButton::clicked, &dlg, [this, identBtn, fxId_dlg, iCh, iVal]() {
+                    sendMaintenance(fxId_dlg, iCh, iVal);
                     identBtn->setEnabled(false);
                     identBtn->setText(tr("Identifying…"));
                     QTimer::singleShot(maintenanceHoldMs(), identBtn, [identBtn]() {
@@ -16382,8 +16667,8 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                     resetBtn->setToolTip(refusal);
                 }
                 const int rCh = resetCh; const uchar rVal = resetVal;
-                connect(resetBtn, &QPushButton::clicked, [&, rCh, rVal]() {
-                    sendMaintenance(fxi->id(), rCh, rVal);
+                connect(resetBtn, &QPushButton::clicked, &dlg, [this, resetBtn, fxId_dlg, rCh, rVal]() {
+                    sendMaintenance(fxId_dlg, rCh, rVal);
                     resetBtn->setEnabled(false);
                     resetBtn->setText(tr("Resetting…"));
                     QTimer::singleShot(maintenanceHoldMs(), resetBtn, [resetBtn]() {

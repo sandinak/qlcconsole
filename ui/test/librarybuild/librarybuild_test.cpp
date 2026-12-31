@@ -41,6 +41,7 @@
 #include "showtreeview.h"
 #include "workbenchcommand.h"
 #include "workbench.h"
+#include "foldstrip.h"
 #undef protected
 #undef private
 #ifdef QLC_AI_ASSIST
@@ -108,8 +109,17 @@ bool dropOn(ProgrammingOutline *o, QMimeData *mime, QTreeWidgetItem *onto)
 
 }
 
+/* What is remembered of the panes, from another test or an earlier run. */
+static void forgetThePanes()
+{
+    for (const char *k : { "showtree/libraryFolded", "showtree/libraryWidth", "showtree/splitter2",
+                           "programming/libraryFolded", "programming/navSplitter" })
+        QSettings().remove(QString::fromLatin1(k));
+}
+
 void LibraryBuild_Test::init()
 {
+    forgetThePanes();
     m_doc = new Doc(this);
     m_fixtures.clear();
     for (int i = 0; i < 4; ++i)
@@ -142,6 +152,7 @@ void LibraryBuild_Test::init()
 
 void LibraryBuild_Test::cleanup()
 {
+    forgetThePanes();
     for (Function *f : m_doc->functions())
         f->stop(FunctionParent::master());
     delete m_doc;
@@ -357,6 +368,13 @@ void LibraryBuild_Test::helpAndQuestions()
     QVERIFY(bar->message().contains("Workbench"));
     rig.pm->returnWorkbench(lent);
     QVERIFY(bar->runLine("Towers colour Blue"));
+
+    // Another show: nothing of what was said about this one.
+    QVERIFY(bar->runLine("groups"));
+    QVERIFY(bar->isHelpShown() && !bar->message().isEmpty());
+    m_doc->clearContents();
+    QCOMPARE(bar->message(), QString());
+    QVERIFY(!bar->isHelpShown());
 }
 
 /* 0.4.1: Build's command bar has the Show Tree's one-line fallback: a
@@ -495,6 +513,281 @@ void LibraryBuild_Test::withoutAShowTreeView()
     QVERIFY(rig.pm->commandBar() != nullptr);
     QVERIFY2(rig.pm->commandBar()->runLine("Towers colour Blue"), qPrintable(rig.pm->commandBar()->message()));
     QVERIFY(rig.mine->palettes().contains(m_blue));
+}
+
+static const char *kFolded = "showtree/libraryFolded";
+
+/* One left-to-right look at the main split: no pane under its neighbour, the
+   whole width used. */
+static QString splitFault(const QSplitter *split)
+{
+    int sum = 0;
+    for (int s : split->sizes())
+        sum += s;
+    const int handles = split->handleWidth() * (split->count() - 1);
+    return qAbs(sum + handles - split->width()) <= split->handleWidth() * 2
+               ? QString() : QStringLiteral("%1 px of panes in %2").arg(sum).arg(split->width());
+}
+
+void LibraryBuild_Test::theLibraryFoldsToAStripAndBack()
+{
+    QList<int> open;
+    {
+        Rig rig(m_doc);
+        rig.tabs->setCurrentWidget(rig.view);
+        QTRY_VERIFY(!rig.view->isLibraryLent());
+        QCoreApplication::processEvents();
+        QSplitter *split = rig.view->m_mainSplit;
+        QAbstractButton *fold = rig.view->m_libraryFoldButton, *strip = rig.view->m_libraryStrip;
+        QTreeWidget *lib = rig.view->library();
+        QVERIFY(lib->isVisible() && fold->isVisible() && !strip->isVisible());
+        open = split->sizes();
+        QVERIFY(open.at(0) >= rig.view->m_libraryMinimum);
+
+        // A group picked in it, the keyboard on it: neither stays out of sight.
+        rig.view->selectLibraryGroups({ m_towers });
+        lib->setFocus();
+        QCOMPARE(lib->selectedItems().count(), 1);
+        const QPoint at = fold->mapTo(rig.view, fold->rect().center());
+        QTest::mouseClick(fold, Qt::LeftButton);
+        QTRY_VERIFY(strip->isVisible());
+        QVERIFY(rig.view->isLibraryFolded() && !lib->isVisible());
+        QVERIFY(lib->selectedItems().isEmpty());
+        QVERIFY(rig.view->tree()->hasFocus());
+        QCoreApplication::processEvents();
+        const QList<int> shut = split->sizes();
+        QCOMPARE(shut.at(0), strip->sizeHint().width());
+        QVERIFY2(shut.at(1) > open.at(1) && shut.at(2) > open.at(2), "the room it had went nowhere");
+        QVERIFY2(splitFault(split).isEmpty(), qPrintable(splitFault(split)));
+        QCOMPARE(QSettings().value(kFolded).toBool(), true);
+
+        // The arrow back is where the arrow was: the same click again.
+        QWidget *under = rig.view->childAt(at);
+        QCOMPARE(under, static_cast<QWidget *>(strip));
+        QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, strip->mapFrom(rig.view, at));
+        QTRY_VERIFY(lib->isVisible());
+        QCoreApplication::processEvents();
+        for (int i = 0; i < 3; ++i)
+            QVERIFY2(qAbs(split->sizes().at(i) - open.at(i)) <= 2, qPrintable(QString::number(split->sizes().at(i))));
+        QCOMPARE(QSettings().value(kFolded).toBool(), false);
+
+        // The key, from the tree, and from the command line half typed.
+        rig.view->tree()->setFocus();
+        QTest::keyClick(rig.view->tree(), Qt::Key_L, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(rig.view->isLibraryFolded());
+        QLineEdit *line = rig.view->findChild<QLineEdit *>("stCommand");
+        QVERIFY(line != nullptr);
+        line->setFocus();
+        line->setText("Tow");
+        QTest::keyClick(line, Qt::Key_L, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(!rig.view->isLibraryFolded());
+        QCOMPARE(line->text(), QString("Tow"));
+        QVERIFY(line->hasFocus());
+        QTest::keyClick(line, Qt::Key_L, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(rig.view->isLibraryFolded());
+        // The other line dragged, as it is: kept with the strip's width.
+        split->setSizes({ shut.at(0), shut.at(1) + 40, shut.at(2) - 40 });
+        emit split->splitterMoved(300, 2);
+    }
+    // The next start: folded, and opened it is as wide as it was.
+    {
+        Rig rig(m_doc);
+        rig.tabs->setCurrentWidget(rig.view);
+        QTRY_VERIFY(!rig.view->isLibraryLent());
+        QCoreApplication::processEvents();
+        QVERIFY(rig.view->isLibraryFolded());
+        QSplitter *split = rig.view->m_mainSplit;
+        QCOMPARE(split->sizes().at(0), rig.view->m_libraryStrip->width());
+        QVERIFY2(splitFault(split).isEmpty(), qPrintable(splitFault(split)));
+        rig.view->toggleLibrary();
+        QCoreApplication::processEvents();
+        QVERIFY2(qAbs(split->sizes().at(0) - open.at(0)) <= 2, qPrintable(QString::number(split->sizes().at(0))));
+        QVERIFY(split->sizes().at(2) > 200);
+    }
+    // Opened with the split still kept as it was folded, and the other way.
+    for (bool folded : { false, true })
+    {
+        if (folded)
+        {
+            QSplitter kept(Qt::Horizontal);
+            for (int i = 0; i < 3; ++i)
+                kept.addWidget(new QWidget);
+            kept.resize(1400, 700);
+            kept.setSizes(open);
+            QSettings().setValue("showtree/splitter2", kept.saveState());
+        }
+        QSettings().setValue(kFolded, folded);
+        Rig rig(m_doc);
+        rig.tabs->setCurrentWidget(rig.view);
+        QTRY_VERIFY(!rig.view->isLibraryLent());
+        QCoreApplication::processEvents();
+        QSplitter *split = rig.view->m_mainSplit;
+        const int strip = rig.view->m_libraryStrip->sizeHint().width();
+        QVERIFY2(qAbs(split->sizes().at(0) - (folded ? strip : open.at(0))) <= 2,
+                 qPrintable(QString::number(split->sizes().at(0))));
+        QVERIFY(split->sizes().at(1) > 300 && split->sizes().at(2) > 300);
+        QVERIFY2(splitFault(split).isEmpty(), qPrintable(splitFault(split)));
+    }
+}
+
+void LibraryBuild_Test::whatJumpsToTheLibraryOpensIt()
+{
+    Rig rig(m_doc);
+    rig.tabs->setCurrentWidget(rig.view);
+    QTRY_VERIFY(!rig.view->isLibraryLent());
+    rig.view->setLibraryFolded(true);
+    QTreeWidget *lib = rig.view->library(), *tree = rig.view->tree();
+    QLineEdit *filter = rig.view->findChild<QLineEdit *>("stLibraryFilter");
+    auto kept = []() { return QSettings().value(kFolded).toBool(); };
+
+    // / in the tree: its filter, ready to type; Esc folds it again.
+    tree->setFocus();
+    QTest::keyClick(tree, Qt::Key_Slash);
+    QVERIFY(lib->isVisible());
+    QTRY_VERIFY(filter->hasFocus());
+    QVERIFY(kept());
+    QTest::keyClick(filter, Qt::Key_Escape);
+    QVERIFY(rig.view->isLibraryFolded() && !lib->isVisible());
+    QVERIFY(tree->hasFocus());
+
+    // From its list: Esc lets go of the selection first, then folds it.
+    QTest::keyClick(tree, Qt::Key_Slash);
+    QTest::keyClick(filter, Qt::Key_Down);
+    rig.view->selectLibraryGroups({ m_usts });
+    QTest::keyClick(lib, Qt::Key_Escape);
+    QVERIFY(lib->selectedItems().isEmpty() && lib->isVisible());
+    QTest::keyClick(lib, Qt::Key_Escape);
+    QVERIFY(rig.view->isLibraryFolded());
+
+    // A row whose name is typed there, and a palette gone to.
+    rig.view->selectLibraryPalette(m_blue);
+    QVERIFY2(rig.view->isLibraryFolded(), "a row picked by the app is no jump");
+    QVERIFY(rig.view->startLibraryRename());
+    QVERIFY(lib->isVisible());
+    rig.view->setLibraryFolded(true);
+    QVERIFY(rig.view->isLibraryFolded());
+    rig.view->showPalette(m_red);
+    QVERIFY(lib->isVisible());
+    QCOMPARE(lib->currentItem()->text(0), QString("Red"));
+    QVERIFY(kept());
+
+    // Open for a jump, then away to Build and back: folded, as it was left.
+    rig.tabs->setCurrentWidget(rig.pm);
+    QTRY_VERIFY(rig.view->isLibraryLent());
+    rig.tabs->setCurrentWidget(rig.view);
+    QTRY_VERIFY(!rig.view->isLibraryLent());
+    QVERIFY(rig.view->isLibraryFolded());
+    QCoreApplication::processEvents();
+    QCOMPARE(rig.view->m_mainSplit->sizes().at(0), rig.view->m_libraryStrip->width());
+}
+
+void LibraryBuild_Test::buildFoldsTheLibraryToALine()
+{
+    {
+        Rig rig(m_doc);
+        QTRY_VERIFY(rig.pm->isLibraryShared());
+        QCoreApplication::processEvents();
+        QSplitter *nav = rig.pm->m_navSplit;
+        const QList<int> open = nav->sizes();
+        QTreeWidget *lib = rig.view->library();
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+            QVERIFY(rig.window.grab().save(shots + "/library-build-open.png"));
+        QTest::mouseClick(rig.view->m_libraryFoldButton, Qt::LeftButton);
+        QCoreApplication::processEvents();
+        QVERIFY(rig.view->isLibraryFolded() && !lib->isVisible());
+        QVERIFY(rig.view->m_libraryStrip->isVisible() && !rig.view->m_libraryStrip->isSideways());
+        QCOMPARE(nav->sizes().at(1), rig.view->m_libraryStrip->sizeHint().height());
+        QVERIFY(nav->sizes().at(0) > open.at(0));
+        if (!shots.isEmpty())
+            QVERIFY(rig.window.grab().save(shots + "/library-build-folded.png"));
+        // The key, from Build's own search.
+        rig.pm->m_buildSearch->setFocus();
+        QTest::keyClick(rig.pm->m_buildSearch, Qt::Key_L, Qt::ControlModifier | Qt::ShiftModifier);
+        QCoreApplication::processEvents();
+        QVERIFY(lib->isVisible());
+        QVERIFY2(qAbs(nav->sizes().at(1) - open.at(1)) <= 2, qPrintable(QString::number(nav->sizes().at(1))));
+        rig.view->setLibraryFolded(true);
+
+        // The Show Tree keeps its own: open there, at its width.
+        rig.tabs->setCurrentWidget(rig.view);
+        QTRY_VERIFY(!rig.view->isLibraryLent());
+        QCoreApplication::processEvents();
+        QVERIFY(!rig.view->isLibraryFolded() && lib->isVisible());
+        QVERIFY(rig.view->libraryPane()->width() >= rig.view->m_libraryMinimum);
+        QVERIFY(rig.view->libraryPane()->height() > 300);
+        rig.tabs->setCurrentWidget(rig.pm);
+        QTRY_VERIFY(rig.pm->isLibraryShared());
+        QVERIFY(rig.view->isLibraryFolded());
+    }
+    // The next start: folded there, and it opens to a height of use.
+    Rig rig(m_doc);
+    QTRY_VERIFY(rig.pm->isLibraryShared());
+    QCoreApplication::processEvents();
+    QVERIFY(rig.view->isLibraryFolded());
+    QCOMPARE(rig.pm->m_navSplit->sizes().at(1), rig.view->m_libraryStrip->sizeHint().height());
+    rig.view->toggleLibrary();
+    QCoreApplication::processEvents();
+    QVERIFY2(rig.view->libraryPane()->height() > 120, qPrintable(QString::number(rig.view->libraryPane()->height())));
+}
+
+void LibraryBuild_Test::foldedWithTheWorkbenchDocked()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue = st->addCueNumbered(st->addCueList(st->addProduction("P"), "L"), "1", "One");
+    Rig rig(m_doc);
+    rig.tabs->setCurrentWidget(rig.view);
+    QTRY_VERIFY(!rig.view->isLibraryLent());
+    QCoreApplication::processEvents();
+    QSplitter *split = rig.view->m_mainSplit;
+    const QList<int> open = split->sizes();
+    QVERIFY(rig.view->openInWorkbench(cue));
+    QCoreApplication::processEvents();
+    const QList<int> docked = split->sizes();
+    rig.view->setLibraryFolded(true);
+    QCoreApplication::processEvents();
+    const int strip = rig.view->m_libraryStrip->width();
+    QCOMPARE(split->sizes().at(0), strip);
+    QCOMPARE(split->sizes().at(2), 0);
+    QVERIFY(split->sizes().at(1) > docked.at(1) && split->sizes().at(3) > docked.at(3));
+    // A row of it asked for more room, or less: still the strip.
+    rig.view->fitDock();
+    QCoreApplication::processEvents();
+    QCOMPARE(split->sizes().at(0), strip);
+    QVERIFY2(splitFault(split).isEmpty(), qPrintable(splitFault(split)));
+    QVERIFY(rig.view->closeWorkbench());
+    QCoreApplication::processEvents();
+    QCOMPARE(split->sizes().at(0), strip);
+    QVERIFY(split->sizes().at(1) > open.at(1) && split->sizes().at(2) > open.at(2));
+    // Docked folded, opened there: the page beside the Library as it was.
+    QVERIFY(rig.view->openInWorkbench(cue));
+    rig.view->setLibraryFolded(false);
+    QVERIFY(rig.view->closeWorkbench());
+    QCoreApplication::processEvents();
+    for (int i = 0; i < 3; ++i)
+        QVERIFY2(qAbs(split->sizes().at(i) - open.at(i)) <= 3, qPrintable(QString::number(split->sizes().at(i))));
+}
+
+void LibraryBuild_Test::aLibraryDraggedShutBecomesTheStrip()
+{
+    {
+        // As the splitter kept it then: the pane at nothing.
+        QSplitter old(Qt::Horizontal);
+        for (int i = 0; i < 3; ++i)
+            old.addWidget(new QWidget);
+        old.resize(1400, 700);
+        old.setSizes({ 0, 700, 690 });
+        QSettings().setValue("showtree/splitter2", old.saveState());
+    }
+    Rig rig(m_doc);
+    rig.tabs->setCurrentWidget(rig.view);
+    QTRY_VERIFY(!rig.view->isLibraryLent());
+    QCoreApplication::processEvents();
+    QVERIFY(rig.view->isLibraryFolded());
+    QVERIFY(rig.view->m_libraryStrip->isVisible());
+    rig.view->toggleLibrary();
+    QCoreApplication::processEvents();
+    QVERIFY(rig.view->libraryPane()->width() >= rig.view->m_libraryMinimum);
 }
 
 QTEST_MAIN(LibraryBuild_Test)

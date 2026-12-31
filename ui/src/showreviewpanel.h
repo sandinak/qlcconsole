@@ -63,6 +63,10 @@ public:
     /** Go where @a jump points (a finding's jump, or "status:<footer key>":
      *  the footer's own fix). True when it went. */
     static bool runJump(QWidget *parent, const QString &jump, const QVariantList &data);
+    /** What going there does for @a finding, in the words of the footer's
+     *  own fix ("Patch…", "Number Them"): never "Show Me" or "Go There" for
+     *  something that changes the show at once. Empty: it goes to a place. */
+    static QString actionOf(const ReviewFinding &finding);
     /** The level key of the place @p jump opens, empty when every level
      *  shows it (WORKSPACE_LEVELS.md §2, Show Status and Review). */
     static QString levelKeyOfJump(const QString &jump);
@@ -122,6 +126,9 @@ public:
      *  the summary line says so -- by name when the cue, list, scene or
      *  palette is gone */
     void fixOrSay();
+    /** A double-click or Return on the row: its Fix, but for one that
+     *  changes how a cue plays, whose place it opens instead. */
+    void openOrFix();
     /** The one-click fixes (ReviewFinding::OneClick): safe and unambiguous
      *  ones only. Apply @a findings' as ONE undo step, saying what was done
      *  (said()); refused in Operate (the Design button, PIN if set). The

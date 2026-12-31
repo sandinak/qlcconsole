@@ -19,6 +19,7 @@
 
 #include <QSettings>
 #include <algorithm>
+#include <utility>
 #include <QNetworkDatagram>
 #include <QMutexLocker>
 #include <QDebug>
@@ -27,6 +28,7 @@
 
 #include "artnetplugin.h"
 #include "unicastline.h"
+#include "udpreadpass.h"
 #include "artnetnodesetup.h"
 #include "configureartnet.h"
 
@@ -115,6 +117,11 @@ void ArtNetPlugin::init()
     }
 
     std::sort(discovered.begin(), discovered.end(), addressCompare);
+    /* Room for every network there could be, taken before anything is sent:
+       the universe threads read this list as they send, and a network that
+       appears mid-show must not move it to a bigger place under them. */
+    if (m_IOmapping.isEmpty())
+        m_IOmapping.reserve(256);
     m_IOmapping.append(discovered);
 }
 
@@ -431,6 +438,14 @@ QStringList ArtNetPlugin::outputProblems(quint32 output, quint32 universe) const
     foreach (const Problem &p, ctrl->outputProblems(universe))
         out << p.second;
     return out;
+}
+
+QList<QLCIOPlugin::OutputTrouble> ArtNetPlugin::outputTroubles(quint32 output, quint32 universe) const
+{
+    if (output >= quint32(m_IOmapping.count()))
+        return QList<OutputTrouble>();
+    ArtNetController *ctrl = m_IOmapping.at(int(output)).controller;
+    return ctrl != NULL ? ctrl->outputTroubles(universe) : QList<OutputTrouble>();
 }
 
 QLCIOPlugin::TargetAnswer ArtNetPlugin::targetAnswer(quint32 output, quint32 universe, QString *target) const
@@ -989,7 +1004,8 @@ void ArtNetPlugin::slotReadyRead()
     QUdpSocket* udpSocket = qobject_cast<QUdpSocket*>(sender());
     Q_ASSERT(udpSocket != NULL);
 
-    for (;;)
+    UdpReadPass pass;
+    while (pass.goesOn())
     {
         /* The socket is shared with the universe threads writing DMX to it:
            read under its lock (Ported from upstream 5bffa939). Not held
@@ -1031,6 +1047,26 @@ void ArtNetPlugin::handlePacket(QByteArray const& datagram,
                 io.controller->handlePacket(datagram, senderAddress);
                 return;
             }
+        }
+    }
+
+    /* It came in on another of this computer's networks: a sender from the
+       show's network is not there, whatever address it gives. (One on both,
+       or arriving on this computer itself, goes on.) */
+    if (interfaceIndex != 0)
+    {
+        bool elsewhere = false, there = false;
+        for (const ArtNetIO &io : std::as_const(m_IOmapping))
+        {
+            if (uint(io.iface.index()) != interfaceIndex || io.iface.flags().testFlag(QNetworkInterface::IsLoopBack))
+                continue;
+            elsewhere = true;
+            there = there || senderAddress.isInSubnet(io.address.ip(), io.address.prefixLength());
+        }
+        if (elsewhere && !there)
+        {
+            qDebug() << "[ArtNet] Packet from" << senderAddress.toString() << "on another network's interface -- ignored";
+            return;
         }
     }
 

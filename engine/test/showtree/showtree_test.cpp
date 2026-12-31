@@ -641,18 +641,18 @@ void ShowTree_Test::aRenumberedCueMovesToItsPlace()
     QVERIFY(!st->checkCueNumber(c1, "", &why));
     QVERIFY(st->checkCueNumber(c1, "3.5"));                 // its own
 
-    // A sub-cue's derived number is taken too: 4.1 is sub-cue 1 of cue 4.
+    // A sub-cue's derived number is taken too: 4.1 is sub-cue 4.S1.
     const quint32 sub = st->addSubCue(c4, "Hit");
     QVERIFY(sub != ShowTree::invalidId());
     QVERIFY(!st->checkCueNumber(c1, "4.1", &why));
-    QVERIFY(why.contains("sub-cue of cue 4 Four"));
+    QVERIFY(why.contains("sub-cue 4.S1 of cue 4 Four"));
     // ... and its own sub-cue (4.1) can't land on a cue's number: as 3,
     // its sub-cue would be 3.1 -- with a cue 3.1 there, refused.
     Cue three = *st->cue(c3);
     three.number = "3.1";
     QVERIFY(st->setCue(three));
     QVERIFY(!st->checkCueNumber(c4, "3", &why));
-    QCOMPARE(why, QString("Its sub-cue would be 3.1, cue 3.1 Three's number."));
+    QCOMPARE(why, QString("Its sub-cue would be 3.S1, and cue 3.1 Three is there: other gear sends 3.1 for both."));
     QVERIFY(st->undo());
 
     // One undo step each way.
@@ -771,6 +771,132 @@ void ShowTree_Test::aDraggedCueIsNumberedBetweenItsNeighbours()
     QCOMPARE(st->moveNumbers({ o3 }, o1, true), QStringList({ "1.0.5" }));
 }
 
+void ShowTree_Test::aRefusedLineLeavesTheNamesAsSaved()
+{
+    FixtureGroup *a = group("Towers", { m_fixtures[0] });
+    const quint32 full = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 cue = st->addCue(listId, -1, "One");
+    const quint32 sub = st->addSubCue(cue, "Stomp");
+    st->setLayerLook(sub, st->addLayer(sub, groupTarget(a->id())), st->lookForPalette(full));
+    QByteArray xml = engineXml(m_doc);
+    QVERIFY(xml.contains("\"1.S1-Stomp"));
+    xml.replace("\"1.S1-Stomp", "\"1.1-Stomp");       // as before 0.7 wrote S
+
+    Doc other(this);
+    for (Fixture *fxi : m_doc->fixtures())
+    {
+        Fixture *copy = new Fixture(&other);
+        copy->setName(fxi->name());
+        copy->setAddress(fxi->address());
+        copy->setChannels(fxi->channels());
+        QVERIFY(other.addFixture(copy, fxi->id()));
+    }
+    QXmlStreamReader r(xml);
+    r.readNextStartElement();
+    QVERIFY(other.loadXML(r, false));
+    other.resetModified();
+    st = other.showTree();
+    QByteArray before = engineXml(&other);
+    QVERIFY(before.contains("\"1.1-Stomp"));
+    // The first line that differs from the show as it was read.
+    auto changedLine = [&]() {
+        const QList<QByteArray> was = before.split('\n'), is = engineXml(&other).split('\n');
+        for (int i = 0; i < qMax(was.count(), is.count()); ++i)
+            if (was.value(i) != is.value(i))
+                return was.value(i) + " -> " + is.value(i);
+        return QByteArray();
+    };
+
+    ShowTreeCommand cmd(&other, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->productions().first().id;
+    ctx.list = listId;
+    ctx.cue = cue;
+    for (const char *line : { "try nonsense", "nonsense", "cue 1.S9" })
+        QVERIFY2(!cmd.run(line, ctx).ok, line);
+    QTest::qWait(300);                              // what waits to bake has
+    QCOMPARE(changedLine(), QByteArray());
+    // Tried and let go of: baked again with nothing changed.
+    for (const char *line : { "try Towers dimmer 40", "try off" })
+    {
+        const ShowTreeCommand::Result r2 = cmd.run(line, ctx);
+        QVERIFY2(r2.ok, qPrintable(r2.message));
+    }
+    QTest::qWait(600);
+    before.replace("NextId=\"7\"", "NextId=\"8\"");    // the try's own, not used again
+    QCOMPARE(changedLine(), QByteArray());
+    QVERIFY(!other.isModified());
+
+    // A change is one: its functions are named as they are shown.
+    Cue one = *st->cue(cue);
+    one.name = "Uno";
+    QVERIFY(st->setCue(one));
+    QVERIFY(other.isModified());
+    QVERIFY(engineXml(&other).contains("\"1.S1-Stomp"));
+    QVERIFY(!engineXml(&other).contains("\"1.1-Stomp"));
+}
+
+/* Sub-cues are numbered 4.S1, never taken for a cue 4.1: shown under their
+   cue, typed with or without the S, and saved as every version reads them. */
+void ShowTree_Test::subCuesAreNumberedWithAnS()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    QList<quint32> c;
+    for (int i = 0; i < 5; ++i)
+        c << st->addCue(listId, i - 1, QString("Cue %1").arg(i + 1));
+    const quint32 s1 = st->addSubCue(c[3], "Hit");
+    const quint32 s2 = st->addSubCue(c[3], "Down");
+    const CueList *subs = st->cueList(st->subCueList(c[3]));
+    QCOMPARE(st->cueNumber(*subs, 0), QString("4.S1"));
+    QCOMPARE(st->cueLabel(*subs, 1), QString("4.S2 Down"));
+    // Each under its own cue, before the next.
+    QCOMPARE(st->cuesWithSubCues(*st->cueList(listId)), QList<quint32>({ c[0], c[1], c[2], c[3], s1, s2, c[4] }));
+
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->productions().first().id;
+    ctx.list = listId;
+    ctx.cue = c[0];
+    for (const char *line : { "cue 4.S2", "cue 4.s2", "cue 4.2" })
+    {
+        const ShowTreeCommand::Result r = cmd.run(line, ctx);
+        QVERIFY2(r.ok, qPrintable(r.message));
+        QCOMPARE(r.context.cue, s2);
+    }
+    // One that isn't there is no new cue.
+    int cues = int(st->cueList(listId)->cues.count());
+    ShowTreeCommand::Result r = cmd.run("cue 4.S7", ctx);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("4.S7"), qPrintable(r.message));
+    QCOMPARE(int(st->cueList(listId)->cues.count()), cues);
+    // Renumbered by its whole number, with the S or without, or its own part.
+    for (const char *line : { "renumber 4.S2 to 4.S5", "renumber 4.S5 to 4.6", "renumber 4.6 to S7", "renumber 4.S7 to 8" })
+    {
+        r = cmd.run(line, ctx);
+        QVERIFY2(r.ok, qPrintable(QString("%1: %2").arg(line, r.message)));
+    }
+    QCOMPARE(st->cue(s2)->number, QString("8"));
+    QCOMPARE(st->cueNumber(*st->cueList(st->subCueList(c[3])), 1), QString("4.S8"));
+
+    // Tab: the S number, for what is typed either way.
+    QStringList options;
+    QVERIFY(cmd.candidates("cue ", ctx, &options));
+    QVERIFY(options.contains("4.S1"));
+    QVERIFY(!options.contains("4.1"));
+    QCOMPARE(cmd.complete("cue 4.s1", ctx), QString("cue 4.S1 "));
+    QCOMPARE(cmd.complete("cue 4.1", ctx), QString("cue 4.S1 "));
+
+    // Saved as 0.6 and other gear have it, and read back the same.
+    const Chaser *inner = qobject_cast<const Chaser *>(m_doc->function(st->cueList(st->subCueList(c[3]))->chaser));
+    QVERIFY(inner != nullptr);
+    QCOMPARE(inner->steps().last().cueNumber, QString("4.8"));
+    const Chaser *outer = qobject_cast<const Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QCOMPARE(outer->subCue(3, 1), QString("4.S8"));
+}
+
 void ShowTree_Test::renumberThisLevel()
 {
     ShowTreeController *st = m_doc->showTree();
@@ -798,12 +924,12 @@ void ShowTree_Test::renumberThisLevel()
     QCOMPARE(plan.at(2).to, QString("1.0.2.5"));
     QCOMPARE(plan.at(0).from, QString("1.0.0"));
     QCOMPARE(plan.at(0).to, QString("1.0.1"));
-    QCOMPARE(plan.last().from, QString("1.0.4.1"));
-    QCOMPARE(plan.last().to, QString("1.0.3.1"));
+    QCOMPARE(plan.last().from, QString("1.0.4.S1"));
+    QCOMPARE(plan.last().to, QString("1.0.3.S1"));
     QCOMPARE(plan.last().cue, sub);
     QVERIFY(st->renumberLevel(b, 1, 1));
     QCOMPARE(numbersIn(st, listId), QStringList({ "1.0.1", "1.0.2", "1.0.2.5", "1.0.3" }));
-    QCOMPARE(st->cueNumber(*st->cueList(st->subCueList(d)), 0), QString("1.0.3.1"));
+    QCOMPARE(st->cueNumber(*st->cueList(st->subCueList(d)), 0), QString("1.0.3.S1"));
     const Chaser *chaser = qobject_cast<const Chaser *>(m_doc->function(st->cueList(listId)->chaser));
     QCOMPARE(chaser->stepCue(3), QString("1.0.3"));
     QCOMPARE(st->undoText(), QString("Renumber this level"));
@@ -5723,8 +5849,11 @@ void ShowTree_Test::namesNeedNoQuotes()
     QCOMPARE(st->cue(c20)->name, QString("Fade out"));
     QCOMPARE(st->cue(c20)->mode, CueMode::CueOnly);
     QCOMPARE(st->cueList(ctx.list)->baseCue, c20);
-    // One that is there gets the name; the answer says what it was.
+    // One that is there keeps its name, but for quotes or `rename`.
     r = cmd.run("cue 20 Last look", ctx);
+    QVERIFY(!r.ok);
+    QCOMPARE(st->cue(c20)->name, QString("Fade out"));
+    r = cmd.run(r.offer, ctx);
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(r.context.cue, c20);
     QCOMPARE(st->cue(c20)->name, QString("Last look"));
@@ -5840,11 +5969,11 @@ void ShowTree_Test::namesThatCouldBeMoreSayQuotes()
     ctx.cue = st->addCueNumbered(ctx.list, "1", "One");
     static const char *lines[][2] = {
         { "cue 1 blok", "cue 1 \"blok\"" },                     // a slip of block
-        { "cue 1 dup", "cue 1 \"dup\"" },
-        { "cue 1 colour Blue", "cue 1 \"colour Blue\"" },       // cue look colour Blue
-        { "cue 1 Cyc blue", "cue 1 \"Cyc blue\"" },
+        { "cue 5 dup", "cue 5 \"dup\"" },
+        { "cue 5 colour Blue", "cue 5 \"colour Blue\"" },       // cue 5 isn't there yet
+        { "cue 5 Cyc blue", "cue 5 \"Cyc blue\"" },
         { "cue + Cyc 45", "cue + \"Cyc 45\"" },
-        { "cue 1 fade 3", "cue 1 \"fade 3\"" },
+        { "cue 5 fade 3", "cue 5 \"fade 3\"" },
         { "cue 1 lyer Cyc", "cue 1 \"lyer Cyc\"" },
         { "cue + Cyc colour Blue", "cue + \"Cyc colour Blue\"" },
         { "sub Hit follow two", "sub \"Hit follow two\"" },
@@ -6227,7 +6356,7 @@ void ShowTree_Test::commandLineRenumbersAndMoves()
     QVERIFY(!cmd.run("renumber 2 to 2", ctx).ok);
     QCOMPARE(names(), QString("1=1 2=2 3=3 4=4 5=5"));
 
-    r = cmd.run("move 1 thru 2 after 4", ctx);
+    r = cmd.run("move 1 thru 2 after 4 points", ctx);
     QVERIFY2(r.ok, qPrintable(r.message));
     QStringList order;
     for (const Cue &cue : st->cueList(ctx.list)->cues)
@@ -6235,7 +6364,7 @@ void ShowTree_Test::commandLineRenumbersAndMoves()
     QCOMPARE(order.join(""), QString("34125"));
     QCOMPARE(st->cue(c[4])->number, QString("5"));      // never the others
     QVERIFY(st->undo());
-    r = cmd.run("move before 5", ctx);          // the selected one
+    r = cmd.run("move before 5 points", ctx);   // the selected one
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(st->cueList(ctx.list)->indexOf(c[0]), 3);
     QVERIFY(st->undo());
@@ -6532,9 +6661,9 @@ void ShowTree_Test::commandLineCompletes()
     QCOMPARE(cmd.complete("Towers col", ctx), QString("Towers colour "));
     QCOMPARE(cmd.complete("rec", ctx), QString("record "));
     QCOMPARE(cmd.complete("record ru", ctx), QString("record running "));
-    // After a ',' or a '+': the next group's name.
-    QCOMPARE(cmd.complete("Towers,To", ctx, &options), QString("Towers,To"));
-    QCOMPARE(options, QStringList({ "Tops", "Towers" }));
+    // After a ',' or a '+': the next group's name (Towers is on the line already).
+    QCOMPARE(cmd.complete("Towers,To", ctx, &options), QString("Towers,Tops "));
+    QCOMPARE(options, QStringList({ "Tops" }));
     QCOMPARE(cmd.complete("Towers+Top", ctx), QString("Towers+Tops "));
     QCOMPARE(cmd.complete("cue ", ctx, &options), QString("cue "));
     QVERIFY(options.contains("1"));
@@ -6819,7 +6948,7 @@ void ShowTree_Test::commandLineCompletesEveryWord_data()
     // Attributes after a target, palettes by attribute.
     QTest::newRow("attribute") << "Towers col" << "Towers colour " << "colour";
     QTest::newRow("attribute after fixture") << "T1-CW sh" << "T1-CW shutter " << "shutter";
-    QTest::newRow("fixture or attribute") << "T1-CW dim" << "T1-CW dim" << "Dim 8";
+    QTest::newRow("attribute or a fixture") << "T1-CW dim" << "T1-CW dimmer " << "Dim 8";
     QTest::newRow("colour") << "Towers colour Bl" << "Towers colour Blu" << "Blush";
     QTest::newRow("colour spaces") << "Towers colour Deep" << "Towers colour Deep Blue " << "Deep Blue";
     QTest::newRow("colour quoted") << "Towers colour \"Deep B" << "Towers colour \"Deep Blue\" " << "Deep Blue";
@@ -6838,27 +6967,28 @@ void ShowTree_Test::commandLineCompletesEveryWord_data()
     QTest::newRow("function second") << "function Haze look, Hou" << "function Haze look, House lights "
                                      << "House lights";
     // Modes.
-    QTest::newRow("mode") << "tr" << "track " << "track";
+    QTest::newRow("mode") << "tra" << "track " << "track";
     QTest::newRow("mode after cue") << "cue 1.2 bl" << "cue 1.2 block " << "block";
     QTest::newRow("mode after new cue") << "cue + \"Verse\" cue" << "cue + \"Verse\" cueonly " << "cueonly";
     QTest::newRow("mode after mode") << "block ba" << "block base " << "base";
     // Record choices.
     QTest::newRow("record") << "record ru" << "record running " << "running";
     QTest::newRow("record list") << "record " << "record " << "lit";
-    // Release takes targets only.
-    QTest::newRow("release") << "release Tow" << "release Towers " << "Towers";
+    // Release takes a layer the cue has.
+    QTest::newRow("release") << "release To" << "release Tops " << "Tops";
+    QTest::newRow("release what it hasn't") << "release Tow" << "release Tow" << "";
     // Delete, renumber, move, a layer's groups, cues named after a value.
     QTest::newRow("delete") << "del" << "delete " << "delete";
     QTest::newRow("delete number") << "delete 1.25" << "delete 1.25 " << "1.25";
     QTest::newRow("delete layer") << "delete la" << "delete layer " << "layer";
-    QTest::newRow("delete layer group") << "delete layer Tow" << "delete layer Towers " << "Towers";
+    QTest::newRow("delete layer group") << "delete layer To" << "delete layer Tops " << "Tops";
     QTest::newRow("renumber song") << "renumber so" << "renumber song " << "song";
     QTest::newRow("renumber to") << "renumber 1.25 t" << "renumber 1.25 to " << "to";
     QTest::newRow("move after") << "move 1.25 af" << "move 1.25 after " << "after";
     QTest::newRow("move after number") << "move after 1.25" << "move after 1.25 " << "1.25";
     QTest::newRow("add group") << "add Tow" << "add Towers " << "Towers";
     QTest::newRow("add to or a fixture") << "add Towers t" << "add Towers t" << "to";
-    QTest::newRow("remove from") << "remove Towers from AT W F" << "remove Towers from AT W Floor " << "AT W Floor";
+    QTest::newRow("remove from") << "remove Towers from T" << "remove Towers from Tops " << "Tops";
     QTest::newRow("fade number") << "fade 3 1.25" << "fade 3 1.25 " << "1.25";
     QTest::newRow("hold thru") << "hold 3 1.25 th" << "hold 3 1.25 thru " << "thru";
     QTest::newRow("target name") << "target Ann" << "target Announcer " << "Announcer";
@@ -6964,7 +7094,7 @@ void ShowTree_Test::commandLineTabCyclesAndRuns()
     int current = -2;
     QString line = cmd.tab("Towers colour Bl", ctx, &options, &current);
     QCOMPARE(line, QString("Towers colour Blu"));
-    QCOMPARE(options, QStringList({ "Blue", "Blush" }));
+    QCOMPARE(options, QStringList({ "Blue", "Blush", "Deep Blue" }));
     QCOMPARE(current, -1);
     line = cmd.tab(line, ctx, &options, &current);
     QCOMPARE(line, QString("Towers colour Blue"));
@@ -6973,12 +7103,14 @@ void ShowTree_Test::commandLineTabCyclesAndRuns()
     QCOMPARE(line, QString("Towers colour Blush"));
     QCOMPARE(current, 1);
     line = cmd.tab(line, ctx, &options, &current);
+    QCOMPARE(line, QString("Towers colour Deep Blue"));
+    line = cmd.tab(line, ctx, &options, &current);
     QCOMPARE(line, QString("Towers colour Blue"));
     // Nothing typed yet: the list, then each in turn.
     QCOMPARE(cmd.tab("record ", ctx, &options), QString("record "));
-    QCOMPARE(options, QStringList({ "lit", "running", "selected" }));
-    QCOMPARE(cmd.tab("record ", ctx), QString("record lit"));
-    QCOMPARE(cmd.tab("record lit", ctx), QString("record running"));
+    QCOMPARE(options, QStringList({ "selected", "running", "lit" }));
+    QCOMPARE(cmd.tab("record ", ctx), QString("record selected"));
+    QCOMPARE(cmd.tab("record selected", ctx), QString("record running"));
     // Typed on: starts afresh.
     QCOMPARE(cmd.tab("Tow", ctx), QString("Towers "));
 
@@ -7321,6 +7453,68 @@ void ShowTree_Test::mergeLayersKeepsTracking()
     QVERIFY(loadXML(xr, loaded));
     QVERIFY(!stageDiffers(before, loaded.lists.first()));
     Q_UNUSED(c2)
+}
+
+/* A layer dragged onto another (the owner, 2026-12-29: "dropping in a layer
+   didn't hilight or combine them"): the merged layer stays where the one
+   dropped on was, with its name, and asking first changes nothing. */
+void ShowTree_Test::mergingIntoALayerKeepsItsPlaceAndName()
+{
+    FixtureGroup *a = group("A", { m_fixtures[0] });
+    FixtureGroup *b = group("B", { m_fixtures[1] });
+    FixtureGroup *c = group("C", { m_fixtures[2] });
+    const quint32 full = dimmer(255, "Full");
+    const quint32 half = dimmer(127, "Half");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 la = st->addLayer(c1, groupTarget(a->id()));
+    const quint32 lb = st->addLayer(c1, groupTarget(b->id()));
+    const quint32 lc = st->addLayer(c1, groupTarget(c->id()));
+    for (quint32 l : { la, lc })
+        QVERIFY(st->setLayerLook(c1, l, st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c1, lb, st->lookForPalette(half)));
+    QVERIFY(st->edit("name", [&](QList<Production> &ps) {
+        for (Layer &l : ps.first().lists.first().cues.first().layers)
+            if (l.id == lc)
+                l.name = "Wash";
+        return true;
+    }));
+    st->clearUndo();
+    const CueList before = *st->cueList(listId);
+
+    // Asked: yes, and nothing is changed by asking.
+    QString why;
+    QVERIFY2(st->canMergeLayersInto(c1, lc, { la }, &why), qPrintable(why));
+    QCOMPARE(st->cue(c1)->layers.count(), 3);
+    QVERIFY(!st->canUndo());
+
+    // A into C, past B: C's place, id and name; one undo step.
+    QCOMPARE(st->mergeLayersInto(c1, lc, { la }, &why), lc);
+    QCOMPARE(st->cue(c1)->layers.count(), 2);
+    QCOMPARE(st->cue(c1)->layers.first().id, lb);
+    QCOMPARE(st->cue(c1)->layers.last().id, lc);
+    QCOMPARE(st->cue(c1)->layers.last().name, QString("Wash"));
+    QCOMPARE(st->cue(c1)->layers.last().target, groupsTarget({ c->id(), a->id() }));
+    QVERIFY(!stageDiffers(before, *st->cueList(listId)));
+    QCOMPARE(st->undoSteps().count(), 1);
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c1)->layers.count(), 3);
+
+    // C into A, upwards: A's place.
+    QCOMPARE(st->mergeLayersInto(c1, la, { lc }, &why), la);
+    QCOMPARE(st->cue(c1)->layers.first().id, la);
+    QCOMPARE(st->cue(c1)->layers.last().id, lb);
+    QVERIFY(st->undo());
+    st->clearUndo();
+
+    // They disagree: refused either way, with the same reason, no undo step.
+    QString said;
+    QVERIFY(!st->canMergeLayersInto(c1, lb, { la }, &why));
+    QVERIFY2(why.contains("Full") && why.contains("Half"), qPrintable(why));
+    QCOMPARE(st->mergeLayersInto(c1, lb, { la }, &said), invalidId());
+    QCOMPARE(said, why);
+    QVERIFY(!st->canUndo());
 }
 
 /* A value typed (or picked) reuses the palette that plays exactly it: one in
@@ -9706,6 +9900,7 @@ void ShowTree_Test::everyCommandWordHasHelpAndItsExamplesParse()
     for (const char *g : { "Towers", "USTs", "Steps", "US", "SL", "SR" })
         group(g, { m_fixtures[0] });
     colour("Blue");
+    colour("Navy");
     colour("Red");
     dimmer(255, "Full");
     QLCPalette *fx = new QLCPalette(QLCPalette::Effect, m_doc);
@@ -9721,6 +9916,8 @@ void ShowTree_Test::everyCommandWordHasHelpAndItsExamplesParse()
     edge->setName("DS-Edge");
     edge->makeLine();
     m_doc->monitorProperties()->addStageTarget()->setName("Announcer");
+    m_doc->monitorProperties()->addBlockingSet("Apron number");
+    m_doc->crewCalls()->addStation("House");
     Scene *haze = new Scene(m_doc);
     haze->setName("Haze");
     m_doc->addFunction(haze);
@@ -9742,7 +9939,7 @@ void ShowTree_Test::everyCommandWordHasHelpAndItsExamplesParse()
     // The words run() dispatches on, and the ones after a group.
     const QStringList parsed = { "target", "cue", "list", "track", "block", "cueonly", "default", "base", "release",
                                  "include", "function", "fn", "record", "dup", "undo", "redo", "set", "name", "rename",
-                                 "layer", "copy", "paste", "help", "?", "in", "none", "off", "clear",
+                                 "layer", "copy", "replace", "paste", "help", "?", "in", "none", "off", "clear",
                                  "colour", "color", "dimmer", "dim", "level", "position", "pos", "aim", "spread",
                                  "group", "grouping", "cross", "gobo", "zoom", "beam", "focus", "frost", "iris",
                                  "shutter", "strobe", "effect", "fx", "formation", "reusable", "use", "unlink", "detach",
@@ -9871,7 +10068,7 @@ void ShowTree_Test::copyAndPasteCues()
     QVERIFY(cmd.run("copy cue 1 2", ctx).ok);
     QCOMPARE(cmd.clipboard.cues, QList<quint32>({ c1, c2 }));
     const QString before = st->undoText();
-    ShowTreeCommand::Result r = cmd.run("paste", ctx);
+    ShowTreeCommand::Result r = cmd.run("paste points", ctx);
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(st->cue(r.context.cue)->name, QString("Two"));
     QVERIFY(st->undo());
@@ -10661,6 +10858,9 @@ void ShowTree_Test::reuseDetachAndConvertTyped()
     const quint32 chaser = st->cueList(ctx.list)->chaser;
     QCOMPARE(cmd.complete("detach l", ctx), QString("detach list "));
     r = cmd.run("detach list", ctx);
+    QVERIFY2(!r.ok && r.question.contains("leaves the Show Tree"), qPrintable(r.message));
+    QVERIFY(st->isGenerated(chaser));
+    r = cmd.run("detach list anyway", ctx);
     QVERIFY2(r.ok, qPrintable(r.message));
     QVERIFY(!st->isGenerated(chaser));
     QVERIFY(m_doc->function(chaser) != nullptr);
@@ -11039,6 +11239,18 @@ void ShowTree_Test::paletteCommands()
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(m_doc->palette(r.editPalette)->name(), QString("Dimmer 50%"));
     QCOMPARE(m_doc->palette(r.editPalette)->values().value(0).toInt(), 128);
+    // No Strobe to make (UX-87): strobing is an effect, and it says where. One
+    // an older show has is a palette like any other, by its name.
+    r = cmd.run("palette strobe \"Fast\"", ctx);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("Strobing is an effect"), qPrintable(r.message));
+    QStringList words;
+    cmd.complete("palette str", ctx, &words);
+    QVERIFY2(!words.contains("strobe"), qPrintable(words.join(", ")));
+    const quint32 strobe = ops->create(QLCPalette::Strobe, QString(), "Strobe", { 0.4 });
+    r = cmd.run("palette strobe edit", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(r.editPalette, strobe);
 
     // Rename, move, dup, edit.
     QVERIFY(cmd.run("palette \"Amber 2\" rename \"Amber\"", ctx).ok);
@@ -14357,8 +14569,10 @@ void ShowTree_Test::ownFadesAreReviewedAndShared()
     QVERIFY2(f.message.contains("Wash") && f.message.contains("One") && f.message.contains("Two"),
              qPrintable(f.message));
     QCOMPARE(f.targets.count(), 2);
-    QCOMPARE(f.jump, QString("sharefades"));
-    QCOMPARE(f.jumpData, QVariantList() << rid);
+    // Its place is the first use's cue; the change is the row's Fix alone.
+    QCOMPARE(f.jump, QString("cue"));
+    QCOMPARE(f.jumpData, QVariantList() << c1 << rid);
+    QCOMPARE(f.fixKind, ReviewFinding::OneClick);
 
     // Fix: every use takes the first use's, one undo step.
     QVERIFY(st->shareReusableFades(rid));

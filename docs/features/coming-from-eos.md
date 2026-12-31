@@ -17,11 +17,11 @@ groups, palettes and cue lists arrive as qlcconsole's own.
 | **Palettes** and **presets** | **Palettes**: a colour, a level, a position, a beam, saved by name and dropped on a layer ([The Library](show-tree.md#the-library)). Change one and every cue that uses it follows, as on Eos. |
 | A **cue list**, tracking | A **cue list** in the **Show Tree**, Tracking by default, with the same cue numbers. A value carried in shows grey, *tracked from* the cue that set it ([Tracking](show-tree.md#tracking)). |
 | **Block** a cue | Mode **Block**: the cue starts from nothing. **Cue-only** is there too. |
-| **Delay** time on a channel or parameter, and **Curve** | **⋯ ▸ Fade In / Out** on a look's row has its own times, **Delay…** and **Fade Curve**; a cue's **Fade curve** is on its page ([Fade curves and delays](show-tree.md#fade-curves-and-delays)). |
+| **Delay** time on a channel or parameter, and **Curve** | **⋯ ▸ Fade In / Out** on a look's row has its own times, **Delay…** and **Fade Curve**; a cue's **Curve** is on its page's **Fades** row ([Fade curves and delays](show-tree.md#fade-curves-and-delays)). |
 | **Update** | On a tracked value, **⋯ ▸ Update Cue N**: the value changes where it was set ([Changing a tracked value](show-tree.md#changing-a-tracked-value)). |
 | **Record** | **Record** in the Show Tree's header, or right-click a cue ▸ **Record as New Cue** ([Record and duplicate](show-tree.md#record-and-duplicate)). |
 | **Live** and **Blind** | **Design** and **Operate** decide whether the stage follows what you edit; **Blind** edits on the screen while the stage keeps the show ([Design and Operate](getting-started.md#design-and-operate)). |
-| The **command line** | The Show Tree has a command line, in words rather than Eos syntax: `Towers colour Red dimmer 45`, `cue + "Verse"` ([The command line](show-tree.md#the-command-line)). |
+| The **command line** | The Show Tree has a command line, in words rather than Eos syntax: `Towers colour Red dimmer 45`, `cue + "Verse"`. `at 50`, `full`, `out`, `+10` and `3/5` work as you know them, but `at 5` is 5% ([The command line](show-tree.md#the-command-line)). |
 | A **sub** on a fader | A **Playback fader** on the Virtual Console (an imported sub lands in the frame **Eos subs**); for a look you fire by hand over the running list, a **hit** ([Hits](show-tree.md#hits-busking)). |
 | **Special circuits** (relays, house and work lights, backstage blues) | **Output rules** on the fixture: Switch (relay), Ignore Blackout, Ignore the Grand Master, On when not in use ([Output rules](fixture-manager.md#output-rules)). |
 | A **magic sheet** | The 2D plot: an imported magic sheet's channels land on it, a layer per sheet. The Lighting Studio draws the rig as it really hangs ([Lighting Studio](lighting-studio.md)). |
@@ -56,7 +56,7 @@ circuits come in with their
 
 - **Relays**: Switch (relay), Ignore Blackout, Ignore the Grand Master,
   On when not in use. They come on when you switch to Operate; **Settings
-  ▸ Advanced ▸ Output** (saved with the show) can make it when the show
+  ▸ Output** (saved with the show) can make it when the show
   opens instead.
 - **House, work and backstage**: Ignore Blackout, Ignore the Grand Master.
 - **GM exempt** (`$$Options X`): Ignore the Grand Master.

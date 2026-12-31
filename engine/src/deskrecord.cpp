@@ -30,6 +30,7 @@
 
 #include "controllerkeepalive.h"
 #include "programmercontroller.h"
+#include "qlcfile.h"
 #include "showtreecontroller.h"
 #include "function.h"
 #include "qlcinputprofile.h"
@@ -1469,8 +1470,13 @@ bool DeskRecord::seedDefaults()
 bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
 {
     InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
-    if (iom == nullptr || isLocked())
+    if (iom == nullptr)
         return false;
+    /* The show's PIN guards what a person changes on this desk (Q319). A board
+       setting itself up is nobody's change: with a PIN it had no GO, no STOP
+       and no Grand Master, and nothing said so. Never a hazard's hold, arm or
+       kill key. */
+    const bool locked = isLocked();
     QStringList seeded = seededDevices();
     QStringList deferred = deferredRoles();
     QStringList seededJobs = QSettings().value(settingsGroup() + QLatin1Char('/') + kSeededJobs).toStringList();
@@ -1503,7 +1509,7 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
         /* An earlier build seeded the APC mini mk2's STOP on its bare Shift key.
            Shift is Shift now and the stop is guarded (Shift + Scene 8): a STOP
            found on the board's Shift moves to the layout's STOP. */
-        if (layout.isValid())
+        if (layout.isValid() && !locked)
         {
             Binding &stop = m_bindings[Stop];
             const quint32 to = layout.roleChannel(QStringLiteral("stop"));
@@ -1563,6 +1569,8 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
             if (!known)
                 continue;
             const QString dk = id + QLatin1Char('|') + roleKey(role);
+            if (locked && isHazardRole(role))
+                continue;       // no shipped board has one: a person's to give
             const bool held = m_bindings[role].isSet();
             bool cutting = false;
             if (held)
@@ -1621,6 +1629,8 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
             else
                 m_seededWas.remove(int(role));
             m_lastUniverses[role] = kInvalid;
+            if (locked)
+                m_seededLocked.insert(id);
             if (deferred.removeAll(dk) > 0)
                 marked = true;
             learnedAny = true;
@@ -1671,7 +1681,8 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
 
 bool DeskRecord::releaseSeeded(const QString &identity)
 {
-    if (identity.isEmpty() || isLocked())
+    // What the board gave itself while the desk was locked, its Undo may take back.
+    if (identity.isEmpty() || (isLocked() && !m_seededLocked.contains(identity)))
         return false;
     bool any = false;
     for (int r = 0; r < RoleCount; ++r)
@@ -1746,7 +1757,7 @@ bool DeskRecord::releaseSeeded(const QString &identity)
 
 bool DeskRecord::undoCutOver()
 {
-    if (m_cut.roles.isEmpty() || isLocked())
+    if (m_cut.roles.isEmpty() || (isLocked() && !m_seededLocked.contains(m_cut.newIdentity)))
         return false;
     for (int i = 0; i < m_cut.roles.size(); ++i)
     {
@@ -2809,14 +2820,8 @@ bool DeskRecord::reviewNeedsAttention() const
 
 bool DeskRecord::exportTo(const QString &path, QString *error) const
 {
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-    {
-        if (error != nullptr)
-            *error = file.errorString();
-        return false;
-    }
-    QXmlStreamWriter w(&file);
+    QByteArray xml;
+    QXmlStreamWriter w(&xml);
     w.setAutoFormatting(true);
     w.writeStartDocument();
     w.writeStartElement(kFileRoot);
@@ -2850,26 +2855,11 @@ bool DeskRecord::exportTo(const QString &path, QString *error) const
     }
     w.writeEndElement();
     w.writeEndDocument();
-    file.close();
-    if (file.error() != QFile::NoError)
-    {
-        if (error != nullptr)
-            *error = file.errorString();
-        return false;
-    }
-    return true;
+    return QLCFile::writeWhole(path, xml, error) == QFile::NoError;
 }
 
-bool DeskRecord::importFrom(const QString &path, QString *error)
+bool DeskRecord::readFile(const QString &path, DeskFile *out, QString *error)
 {
-    if (isLocked())
-    {
-        if (error != nullptr)
-            *error = lockedText();
-        emit refused(lockedText());
-        return false;
-    }
-    m_unlocked = false;     // Q319: one PIN, one change
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
     {
@@ -2884,10 +2874,7 @@ bool DeskRecord::importFrom(const QString &path, QString *error)
             *error = tr("This is not a desk file.");
         return false;
     }
-    const int version = xml.attributes().value(QStringLiteral("Version")).toInt();
-    Binding read[RoleCount];
-    QList<Job> jobs;
-    int skipped = 0;
+    out->version = xml.attributes().value(QStringLiteral("Version")).toInt();
     while (xml.readNextStartElement())
     {
         if (xml.name() == QLatin1String("Job"))
@@ -2904,16 +2891,16 @@ bool DeskRecord::importFrom(const QString &path, QString *error)
             j.control = a.value(QStringLiteral("Control")).toString();
             // A job a newer version knows and this one doesn't: skipped, and said.
             if (j.isSet() && ControlMap::consoleJobFromKey(j.job, nullptr))
-                jobs << j;
+                out->jobs << j;
             else
-                ++skipped;
+                ++out->skipped;
             xml.skipCurrentElement();
             continue;
         }
         if (xml.name() != QLatin1String("Role"))
         {
-            if (version > kDeskFileVersion)
-                ++skipped;
+            if (out->version > kDeskFileVersion)
+                ++out->skipped;
             xml.skipCurrentElement();
             continue;
         }
@@ -2932,7 +2919,7 @@ bool DeskRecord::importFrom(const QString &path, QString *error)
             b.channel = ok ? ch : kInvalid;
             b.control = a.value(QStringLiteral("Control")).toString();
             b.on = a.value(QStringLiteral("On")).toString() != QLatin1String("0");
-            read[r] = b.isSet() ? b : Binding();
+            out->roles[r] = b.isSet() ? b : Binding();
         }
         xml.skipCurrentElement();
     }
@@ -2942,13 +2929,61 @@ bool DeskRecord::importFrom(const QString &path, QString *error)
             *error = tr("This is not a desk file: %1").arg(xml.errorString());
         return false;
     }
+    return true;
+}
+
+QStringList DeskRecord::importReplaces(const QString &path, QString *error) const
+{
+    QStringList out;
+    DeskFile in;
+    if (!readFile(path, &in, error))
+        return out;
+    for (Role r : roles())
+    {
+        const Binding &now = m_bindings[r];
+        const Binding &then = in.roles[r];
+        if (!now.isSet() || (now.identity == then.identity && now.channel == then.channel))
+            continue;
+        const QString here = tr("%1: %2 on %3").arg(roleName(r), now.control, now.device);
+        out << (then.isSet() ? tr("%1 becomes %2 on %3").arg(here, then.control, then.device)
+                             : tr("%1 goes: the file has none").arg(here));
+    }
+    // Version 1 carries no console keys: this computer's stay as they are.
+    if (in.version >= 2)
+    {
+        int gone = 0;
+        for (const Job &j : m_jobs)
+            gone += std::none_of(in.jobs.cbegin(), in.jobs.cend(), [&j](const Job &f) {
+                        return f.identity == j.identity && f.channel == j.channel && f.job == j.job;
+                    }) ? 1 : 0;
+        if (gone == 1)
+            out << tr("1 console key set here goes: the file doesn't have it");
+        else if (gone > 1)
+            out << tr("%1 console keys set here go: the file doesn't have them").arg(gone);
+    }
+    return out;
+}
+
+bool DeskRecord::importFrom(const QString &path, QString *error)
+{
+    if (isLocked())
+    {
+        if (error != nullptr)
+            *error = lockedText();
+        emit refused(lockedText());
+        return false;
+    }
+    m_unlocked = false;     // Q319: one PIN, one change
+    DeskFile in;
+    if (!readFile(path, &in, error))
+        return false;
     for (int r = 0; r < RoleCount; ++r)
-        m_bindings[r] = read[r];
+        m_bindings[r] = in.roles[r];
     // Version 1 carries no console jobs: this computer's stay as they are.
-    if (version >= 2)
-        m_jobs = jobs;
-    m_importNote = skipped > 0 ? tr("Skipped what this version doesn't know in the file (%1 part(s)).").arg(skipped)
-                               : QString();
+    if (in.version >= 2)
+        m_jobs = in.jobs;
+    m_importNote = in.skipped > 0 ? tr("Skipped what this version doesn't know in the file (%1 part(s)).").arg(in.skipped)
+                                  : QString();
     save();
     rebind();
     // Imported onto a key this computer uses otherwise (a page key, the show's GM): kept, never fired, said.

@@ -22,6 +22,7 @@
 #include <QUrl>
 
 #include "wleddevicewrite.h"
+#include "devicehttp.h"
 #include "../../plugins/wled/src/wledlayoutstore.h"
 #include "wledconfigcheck.h"
 #include "inputoutputmap.h"
@@ -57,7 +58,7 @@ QJsonObject leds(const QByteArray &info)
 
 WledDeviceWrite::WledDeviceWrite(QObject *parent)
     : QObject(parent)
-    , m_nam(new QNetworkAccessManager(this))
+    , m_nam(new DeviceHttp(this))
     , m_tick(new QTimer(this))
 {
     m_nam->setProxy(QNetworkProxy::NoProxy);    // WLEDs are on the show LAN
@@ -81,7 +82,7 @@ QString WledDeviceWrite::heldReason(const Doc *doc, const QString &ip)
     const QHostAddress host(hostOf(ip));
     if (host.isLoopback() || hostOf(ip) == QLatin1String("localhost"))
         return QString();
-    return tr("Teaching mode holds real output (File \342\226\270 Show Settings allows it)");
+    return tr("Teaching mode holds real output (Settings \342\226\270 Teaching allows it)");
 }
 
 QString WledDeviceWrite::deviceName(const QString &ip)

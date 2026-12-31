@@ -120,7 +120,7 @@ QString BlackoutKeyGuard::tooSoonText() const
 {
     const QString secs = QString::number(m_holdMs / 1000.0, 'g', 2);
     return tr("Blackout not changed: let go too soon. A Blackout key is held for %1 s %2 "
-              "(Settings ▸ General ▸ Show Controls).")
+              "(Settings ▸ Control Surfaces).")
         .arg(secs, m_mode == AlwaysGuarded ? tr("in either mode") : tr("in Operate"));
 }
 

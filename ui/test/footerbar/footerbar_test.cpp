@@ -263,6 +263,43 @@ void FooterBar_Test::repeatsAreCountedAndANewerProblemKeepsTheFirst()
     QVERIFY(!w.bar->missedChip()->isVisible());
 }
 
+void FooterBar_Test::aProblemsButtonPutsItRight()
+{
+    Window w;
+    QToolButton *button = w.bar->problemButton();
+    QToolButton *close = w.bar->findChild<QToolButton *>(QStringLiteral("footerProblemClose"));
+    QVERIFY(button != nullptr && close != nullptr);
+    int ran = 0;
+    for (const QString &text : { QStringLiteral("This show turned on web pages."), QString(400, QLatin1Char('W')) })
+    {
+        const int before = ran;
+        w.bar->showProblem(text, QStringLiteral("Turn Off"), [&ran]() { ++ran; });
+        w.bar->showMessage(QStringLiteral("X-Touch ready on universe 3"), 4000);
+        QCoreApplication::processEvents();
+        QVERIFY(button->isVisible());
+        QCOMPARE(button->focusPolicy(), Qt::NoFocus);       // Space is GO
+        QVERIFY(button->width() >= button->sizeHint().width());
+        const QRect words = w.bar->problemLabel()->geometry();
+        QVERIFY(words.right() < button->geometry().left() && button->geometry().right() < close->geometry().left());
+        QVERIFY(!close->geometry().intersects(inBar(w.permanent, w.bar)));
+        QVERIFY(!w.shownMessages().value(0)->geometry().intersects(close->geometry()));
+        QTest::mouseClick(button, Qt::LeftButton);
+        QCOMPARE(ran, before + 1);
+        QVERIFY(!button->isVisible() && !w.bar->problemLabel()->isVisible());
+        QCOMPARE(MessageLog::instance()->unseenProblems(), 0);
+    }
+    // The next problem has none of its own, and × runs nothing.
+    w.bar->showProblem(kRefused, QStringLiteral("Turn Off"), [&ran]() { ++ran; });
+    w.bar->showProblem(QStringLiteral("Not fired: Hit: Stab."));
+    QVERIFY(w.bar->problemLabel()->isVisible());
+    QVERIFY(!button->isVisible());
+    w.bar->showProblem(kRefused, QStringLiteral("Turn Off"), [&ran]() { ++ran; });
+    QVERIFY(button->isVisible());
+    close->click();
+    QVERIFY(!button->isVisible());
+    QCOMPARE(ran, 2);
+}
+
 void FooterBar_Test::aProblemShownElsewhereIsCountedOnceItIsNot()
 {
     Window w;

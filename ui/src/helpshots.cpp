@@ -18,6 +18,7 @@
 */
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QApplication>
 #include <QTreeWidgetItemIterator>
 #include <QDialogButtonBox>
@@ -31,6 +32,7 @@
 #include <QListWidget>
 #include <QCheckBox>
 #include <QDockWidget>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -90,6 +92,14 @@
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
 #include "monitorproperties.h"
+#include "effectscriptrunner.h"
+#include "effectscriptcache.h"
+#include "stagebeams.h"
+#include "righeads.h"
+#include "stagetarget.h"
+#include "qlcpalette.h"
+#include "fixture.h"
+#include "scene.h"
 #include "monitorlayerspanel.h"
 #include "hanger.h"
 #include "tower.h"
@@ -104,16 +114,12 @@
 #include "refinesession.h"
 #include "fixturegroup.h"
 #include "refinepanel.h"
-#include "stagetarget.h"
 #include "focuscalls.h"
 #include "gamepadrole.h"
 #include "helpshots.h"
-#include "qlcpalette.h"
 #include "powerdistribution.h"
 #include "powerdistributiondialog.h"
 #include "powerdistributionwidget.h"
-#include "fixture.h"
-#include "scene.h"
 #include "app.h"
 #include "doc.h"
 
@@ -1723,6 +1729,94 @@ QList<HelpShots::Shot> HelpShots::shots()
         doc->resetModified();
     } };
 
+    /* Catch: the movers swept over to stage left in blue, and of the row of
+       pars only the ones whose light the beams are in are up. Taken out
+       again afterwards. */
+    auto catchShow = std::make_shared<QPair<QList<quint32>, QList<quint32>>>();     // functions, palettes
+    auto catchMark = std::make_shared<quint32>(0xFFFFFFFF);
+    list << Shot{ QStringLiteral("effects-catch"), [=]() {
+        window();
+        Frame f;
+        Monitor *mon = studio(MonitorGraphicsView::PovTop);
+        QList<quint32> movers, pars;
+        for (const Fixture *fx : doc->fixtures())
+            (fx->name().startsWith(QLatin1String("Mover")) ? movers : pars) << fx->id();
+        if (mon == NULL || pars.size() < 4)
+            return f;
+        // Where the first par's light meets the deck.
+        const QVector3D from = RigHeads::fixtureCentre(doc, pars.at(0));
+        QVector3D dir, at;
+        bool onFloor = false;
+        if (!RigHeads::fixedThrow(doc, pars.at(0), dir)
+            || !StageBeams::landing(doc, BeamOcclusion::Model(), from, dir, QVector<BeamOcclusion::Exclude>(), at, onFloor))
+            return f;
+        StageTarget *mark = mon->m_props->addStageTarget();
+        mark->setName(QStringLiteral("HelpShot Sweep"));
+        mark->setPosition(at);
+        *catchMark = mark->id();
+        auto look = [&](QLCPalette::PaletteType type, const QVariant &value) {
+            QLCPalette *p = new QLCPalette(type, doc);
+            p->setName(QStringLiteral("HelpShot %1").arg(catchShow->second.size()));
+            if (type == QLCPalette::Aim)
+                p->setStageTargetId(mark->id());
+            else if (type == QLCPalette::Effect)
+                p->setScriptPath(doc->effectScriptRunner()->cache()->scriptPath(value.toString()));
+            else
+                p->setValue(value);
+            doc->addPalette(p);
+            catchShow->second << p->id();
+            return p->id();
+        };
+        auto scene = [&](const QString &name, const QList<quint32> &lights, const QList<quint32> &looks) {
+            Scene *s = new Scene(doc);
+            s->setName(name);
+            for (quint32 id : lights)
+                s->addFixture(id);
+            for (quint32 id : looks)
+                s->addPalette(id);
+            doc->addFunction(s);
+            catchShow->first << s->id();
+            s->start(doc->masterTimer(), FunctionParent::master());
+        };
+        QLCPalette *sweep = doc->palette(look(QLCPalette::Effect, QStringLiteral("Sweep")));
+        sweep->setEffectParamValue(QStringLiteral("panSweep"), 0.02);       // slowly, about the mark
+        sweep->setEffectParamValue(QStringLiteral("speed"), 0.2);
+        sweep->setEffectParamValue(QStringLiteral("cascade"), 0.0);
+        scene(QStringLiteral("Sweep"), movers, { look(QLCPalette::Aim, QVariant()), look(QLCPalette::Dimmer, 255),
+                                                 look(QLCPalette::Color, QStringLiteral("#2040ff")), sweep->id() });
+        const quint32 effect = look(QLCPalette::Effect, QStringLiteral("Catch"));
+        scene(QStringLiteral("Catch"), pars, { look(QLCPalette::Dimmer, 255),
+                                               look(QLCPalette::Color, QStringLiteral("#ffa040")), effect });
+        mon->showStageOverview();
+        QElapsedTimer swung;                // the heads turn to it at their own speed
+        for (swung.start(); swung.elapsed() < 4000; )
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        if (mon->m_overviewDlg == NULL)
+            return f;
+        if (QCheckBox *gpu = mon->m_overviewDlg->findChild<QCheckBox *>(QStringLiteral("rigGpu")))
+            gpu->setChecked(false);
+        mon->m_overviewDlg->setFloating(true);
+        mon->m_overviewDlg->resize(1100, 760);
+        settle();
+        f.grab = mon->m_overviewDlg;
+        return f;
+    }, [=]() {
+        for (quint32 id : std::as_const(catchShow->first))
+            if (Function *fn = doc->function(id))
+            {
+                fn->stopAndWait();
+                doc->deleteFunction(id);
+            }
+        for (quint32 id : std::as_const(catchShow->second))
+            doc->deletePalette(id);
+        Monitor *mon = Monitor::instance();
+        if (mon != NULL && mon->m_overviewDlg != NULL)
+            mon->m_overviewDlg->close();
+        if (mon != NULL)
+            mon->m_props->removeStageTarget(*catchMark);
+        doc->resetModified();
+    } };
+
     /* A truss's own editor, then with one of its fixtures picked. The editor
        is modal: each picture is taken from inside its event loop. */
     auto trussEditor = [=](const QString &name, bool pickFixture, bool fromBehind = false) {
@@ -2308,9 +2402,9 @@ QList<HelpShots::Shot> HelpShots::shots()
        with a cue in its Workbench, Build ▸ Effects with its right-click
        menu over the designer, and the bench's Make a layer menu. */
     auto treeProduction = std::make_shared<quint32>(ShowTree::invalidId());
-    list << Shot{ QStringLiteral("show-tree-workbench"), [=]() {
-        Frame f;
-        window();
+    /* Setup lights the Pars; Announcer adds the Movers, the Pars tracking.
+       Selected: the Movers' layer in Announcer. False: not that demo show. */
+    auto danceShow = [=](quint32 *cue, quint32 *layer) {
         ShowTreeController *st = doc->showTree();
         ShowTreeView *view = app->findChild<ShowTreeView *>();
         QLCPalette *cyan = palette(QStringLiteral("Cyan"));
@@ -2327,14 +2421,13 @@ QList<HelpShots::Shot> HelpShots::shots()
         }
         if (view == nullptr || cyan == nullptr || white == nullptr || full == nullptr
             || aim == nullptr || pars == nullptr || movers == nullptr)
-            return f;
+            return false;
         auto look = [](const QString &key, quint32 paletteId) {
             ShowTree::Look l;
             l.key = key;
             l.palettes << paletteId;
             return l;
         };
-        // Setup lights the Pars; Announcer adds the Movers, the Pars tracking.
         const quint32 prod = st->addProduction(QStringLiteral("Dance Show"));
         *treeProduction = prod;
         const quint32 cueList = st->addCueList(prod, QStringLiteral("Main"));
@@ -2353,7 +2446,17 @@ QList<HelpShots::Shot> HelpShots::shots()
         st->setLayerLook(announcer, ml, look(ShowTree::KeyPosition, aim->id()));
         showTab(view);
         view->selectNode(announcer);
-        view->openInWorkbench(announcer, ml);
+        *cue = announcer;
+        *layer = ml;
+        return true;
+    };
+    list << Shot{ QStringLiteral("show-tree-workbench"), [=]() {
+        Frame f;
+        window();
+        quint32 cue = 0, layer = 0;
+        if (!danceShow(&cue, &layer))
+            return f;
+        app->findChild<ShowTreeView *>()->openInWorkbench(cue, layer);
         settle();
         doc->resetModified();       // the footer as for a saved show
         settle();
@@ -2362,6 +2465,39 @@ QList<HelpShots::Shot> HelpShots::shots()
     }, [=]() {
         if (ShowTreeView *view = app->findChild<ShowTreeView *>())
             view->closeWorkbench();
+        doc->showTree()->removeProduction(*treeProduction);
+        doc->resetModified();
+        settle();
+    } };
+
+    // Tab in the command line: the list over it, its second choice marked.
+    list << Shot{ QStringLiteral("command-tab"), [=]() {
+        Frame f;
+        window();
+        quint32 cue = 0, layer = 0;
+        if (!danceShow(&cue, &layer))
+            return f;
+        settle();
+        QLineEdit *line = app->findChild<ShowTreeView *>()->commandLine();
+        line->setFocus();
+        line->setText(QStringLiteral("Movers colour "));
+        for (Qt::Key key : { Qt::Key_Tab, Qt::Key_Down, Qt::Key_Down })
+        {
+            QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+            QCoreApplication::sendEvent(line, &press);
+        }
+        settle();
+        QWidget *popup = app->findChild<QWidget *>(QStringLiteral("commandList"));
+        if (popup == nullptr || popup->isHidden())
+            return f;
+        f.grab = app;
+        f.crop = QRect(popup->mapTo(app, QPoint(0, 0)), popup->size())
+                     .united(QRect(line->mapTo(app, QPoint(0, 0)), line->size()))
+                     .adjusted(-80, -40, 40, 10).intersected(app->rect());
+        return f;
+    }, [=]() {
+        if (ShowTreeView *view = app->findChild<ShowTreeView *>())
+            view->commandLine()->clear();
         doc->showTree()->removeProduction(*treeProduction);
         doc->resetModified();
         settle();

@@ -144,7 +144,7 @@ computer only (stays in the footer only).
 | `universes.nooutput` | a universe with fixtures and no output patch | D | PAT-06 |
 | `effects.failed` | an effect palette with no script, a missing script, or one that failed (`Doc::effectFailures()`) | D (no script, missing) / R (failed while running) | FX-07 for the first two |
 | `show.load` | the load log: mode not found, channels or address out of range, unsupported sequences, video or audio file not found | D | FIX-04, PAT-02, FILE-02 (each line mapped to its check) |
-| `output.dangling` | a patch whose line, interface or plugin isn't on this machine; output held by the rig-network gate | R | footer only (PAT-08 covers the show's rig networks) |
+| `output.*` | why outputs go nowhere, one entry for each cause (`OutputCauses`): the network, interface, line or plugin isn't on this machine; output held by the rig-network gate, Teaching or Send DMX off; nothing on a network answers | R | footer only (PAT-08 covers the show's rig networks) |
 | `outputs.problems` | sends failing, nodes not answering | R | footer only |
 | `wled.targets` | WLED not answering, weak Wi-Fi | R | footer only |
 | `wled.config` | a WLED's own config disagrees with the show (`WledConfigCheck`) | R (polled from the device) | PAT-10 reads the last saved comparison only |
@@ -563,8 +563,8 @@ delay longer than the fade. Says: *"Cue 3's fade is 300 s. Meant 3.00?"*
 **CUE-15 Sub GO with no Sub GO.** · N · cheap
 Detects: a cue with sub-cues on Sub GO (`SubCues="SubGo"`) when nothing
 offers Sub GO — no Cue Runner shows it, no key or input is bound to it.
-Says: *"Cue 10 has 3 sub-cues on Sub GO, but no button or key sends Sub
-GO."* [cue 10]
+Says: *"Cue 10 has 3 sub-cues on Sub GO, but no Cue Runner shows a Sub GO
+button…"*, and that the Run tab, its key and a board still send it. [cue 10]
 
 **CUE-16 Venue focus cue without calls.** · W · cheap
 Detects: a cue marked *Make this a venue focus cue* (`FocusCallCue`) when
@@ -578,8 +578,10 @@ in / out (`ShowTreeController::reusableFadesShared()`) -- a show saved
 before 0.4.12, when the fades were not part of what the uses share. Each
 use keeps its own, as saved (syncReusables leaves the fades out of that
 reusable's content until the uses agree), so loading never changes a cue.
-Fix (jump `sharefades`): `shareReusableFades()`, every use takes the first
-use's, one undo step. Says: *"Reusable layer Wash: its uses have effect
+Fix (one click, that row alone: `ShowReview::changesHowItPlays()`):
+`shareReusableFades()`, every use takes the first use's, one undo step. Its
+jump is the first use's cue, so a double-click, Return or a mark's Show Me
+never changes the show. Says: *"Reusable layer Wash: its uses have effect
 fades of their own (L 1 One, L 2 Two)…"* [every use's cue]
 
 **CUE-19 A loop that never goes round.** · W · cheap · v1 ✓
@@ -638,8 +640,12 @@ the button is on, whichever started last wins those channels."* [cue]
 
 **VC-03 Hits nobody can fire.** · W · cheap · v1 ✓
 Detects: a hit whose collection no VC button, key, input or show control
-fires (*Fired by* is empty). Says: *"Hit 'Confetti' isn't on any button.
-Make VC page?"* [hit]
+fires (*Fired by* is empty) and that has no hit button (`HitButtons`): the
+game controller's in every show (H1 to H4, Show 1 to 4), a board's when the
+show has that board, here or kept, and not set to Busking. Headless, the
+boards are the profiles the file names (`Options::boards`). Says: *"Hit 'H5
+Stab' has no button: none on the game controller, this show's boards or the
+Virtual Console, and no key."* [hit]
 
 **VC-04 Buttons with no function.** · W · cheap · v1 ✓
 Detects: a VC button with no function, or one whose function was deleted;

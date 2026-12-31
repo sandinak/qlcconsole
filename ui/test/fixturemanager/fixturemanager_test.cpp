@@ -72,7 +72,12 @@
 #include "addfixture.h"
 #include "creategroupsdialog.h"
 #include "contextmenus.h"
+#include "rigdelete.h"
+#include "paletteops.h"
+#include "showtreecontroller.h"
 #include "rigmenus.h"
+#include "showtreecontroller.h"
+#include "outputrulekeeper.h"
 #include "fixturegroupsource.h"
 #include "monitorinventorypanel.h"
 #include "outputrulesdialog.h"
@@ -83,6 +88,7 @@
 #undef protected
 
 #include "fixturemanager_test.h"
+#include "showlevel.h"
 #include "monitor.h"
 #include "monitorproperties.h"
 #include "mastertimer.h"
@@ -130,6 +136,44 @@ void FixtureManager_Test::init()
 void FixtureManager_Test::cleanup()
 {
     delete m_doc;
+}
+
+/* Remap Fixtures renumbers every light: a cue's lights, a focus call and a
+   hazard's spotter stayed on the old numbers. */
+void FixtureManager_Test::remapIsRefusedOnAShowWithCues()
+{
+    // A show brought from QLC+, scenes only: it is what Remap is for.
+    QVERIFY(FixtureManager::remapRefusal(m_doc).isEmpty());
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction(QStringLiteral("Show")), QStringLiteral("Main"));
+    QVERIFY(FixtureManager::remapRefusal(m_doc).isEmpty());
+    st->addCue(list, -1, QStringLiteral("Open"));
+    FixtureManager mgr(nullptr, m_doc);
+    QString said;
+    QTimer::singleShot(0, [&said]() {
+        QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        said = box == nullptr ? QStringLiteral("no box") : box->objectName() + box->informativeText();
+        if (QApplication::activeModalWidget() != nullptr)
+            QApplication::activeModalWidget()->close();
+    });
+    mgr.slotRemap();
+    QVERIFY2(said.startsWith(QStringLiteral("remapRefusal")), qPrintable(said));
+    QVERIFY2(said.contains(QStringLiteral("Fixture ▸ Model & Mode in This Show…")), qPrintable(said));
+
+    // No cue, but a hazard with a spotter: it would clear another light.
+    Doc hazards(this);
+    Fixture *jet = new Fixture(&hazards);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    QVERIFY(hazards.addFixture(jet));
+    jet->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    OutputRuleKeeper *k = hazards.outputRuleKeeper();
+    QCOMPARE(k->spottersOf(jet->id()), QList<quint32>{ OutputRuleKeeper::kBoardOperator });
+    QVERIFY(FixtureManager::remapRefusal(&hazards).isEmpty());      // any hazard's own
+    QVERIFY(k->setSpottersOf(jet->id(), {}));                       // never fires: nor after a remap
+    QVERIFY(!FixtureManager::remapRefusal(&hazards).isEmpty());
+    QVERIFY(k->setSpottersOf(jet->id(), { k->addSpotter(QStringLiteral("SL pyro")) }));
+    QVERIFY(!FixtureManager::remapRefusal(&hazards).isEmpty());
 }
 
 /* "everytime I start the fixture groups are unsorted" (2026-12-23): the tab
@@ -295,36 +339,50 @@ void FixtureManager_Test::theDeleteKeyDeletesTheSelectionAskingFirst()
     QApplication::processEvents();
     QVERIFY2(mgr.m_removeAction->isEnabled(), "a selected fixture leaves Delete… greyed");
 
-    // Answer the question when it shows: No first, then Yes.
-    auto answer = [](QMessageBox::StandardButton b, bool *asked) {
+    // Answer the question when it shows: Cancel first, then Delete.
+    QString text;
+    auto answer = [&text](bool yes, bool *asked) {
         QTimer *poll = new QTimer;
         poll->setInterval(10);
-        QObject::connect(poll, &QTimer::timeout, [poll, b, asked]() {
+        QObject::connect(poll, &QTimer::timeout, [poll, yes, asked, &text]() {
             QMessageBox *box = qobject_cast<QMessageBox *>(modalOrFixtureEditor());
-            if (box == nullptr || box->button(b) == nullptr)
+            QAbstractButton *b = box == nullptr ? nullptr
+                                 : yes ? box->findChild<QPushButton *>("rigDeleteYes")
+                                       : box->button(QMessageBox::Cancel);
+            if (b == nullptr)
                 return;
             *asked = true;
+            text = box->text();
+            // Return must never be the way a light goes.
+            QCOMPARE(box->defaultButton(), box->button(QMessageBox::Cancel));
             poll->stop();
             poll->deleteLater();
-            box->button(b)->click();
+            b->click();
         });
         poll->start();
-        QTimer::singleShot(5000, poll, [poll]() { poll->stop(); poll->deleteLater(); });
+        QTimer::singleShot(5000, poll, [poll]() {
+            poll->stop();
+            poll->deleteLater();
+            // Another question than ours: closed, so the test fails, not waits.
+            if (QDialog *other = qobject_cast<QDialog *>(modalOrFixtureEditor()))
+                other->reject();
+        });
     };
     bool asked = false;
-    answer(QMessageBox::No, &asked);
+    answer(false, &asked);
     QTest::keyClick(mgr.m_fixtures_tree, Qt::Key_Backspace);
     QTRY_VERIFY2(asked, "⌫ on the list asked nothing");
-    QVERIFY2(m_doc->fixture(fid) != nullptr, "No deleted it anyway");
+    QCOMPARE(text, QString("Delete the fixture “Probe” from the show?"));
+    QVERIFY2(m_doc->fixture(fid) != nullptr, "Cancel deleted it anyway");
 
     asked = false;
-    answer(QMessageBox::Yes, &asked);
+    answer(true, &asked);
     mgr.activateWindow();
     mgr.m_fixtures_tree->setFocus();
     QTRY_VERIFY(mgr.m_fixtures_tree->hasFocus());
     QTest::keyClick(mgr.m_fixtures_tree, Qt::Key_Delete);
     QTRY_VERIFY(asked);
-    QTRY_VERIFY2(m_doc->fixture(fid) == nullptr, "Delete on the list, answered Yes, kept the fixture");
+    QTRY_VERIFY2(m_doc->fixture(fid) == nullptr, "Delete on the list, answered Delete, kept the fixture");
 }
 
 void FixtureManager_Test::deletingAFixtureRemovesItsRowUnderItsUniverse()
@@ -2236,6 +2294,156 @@ void FixtureManager_Test::newHereIsAddFixture()
 
 /* Duplicate, a new group and a group renamed in its editor: each one step
    on the rig's history (⌘Z on Fixtures), and ⇧⌘Z does it again. */
+/* Groups sit under Fixture Groups and its folders, never at the top, where
+   the row used to be looked for: it stayed, and clicking it showed the page
+   of the group open before (review of 0.7, 2026-12-29). */
+void FixtureManager_Test::deletingAGroupRemovesItsRow()
+{
+    const QList<quint32> fids = addDimmers(m_doc, 4, 1, "Wash");
+    FixtureGroup *front = addGroup(m_doc, "Front", "Movers/Truss", { fids[0], fids[1] });
+    FixtureGroup *back = addGroup(m_doc, "Back", QString(), { fids[2], fids[3] });
+    FixtureManager mgr(nullptr, m_doc);
+    for (quint32 gid : { front->id(), back->id() })
+    {
+        QTreeWidgetItem *row = groupRow(mgr, gid);
+        QVERIFY(row != nullptr);
+        mgr.m_fixtures_tree->setCurrentItem(row);
+        row->setSelected(true);
+        QVERIFY(mgr.m_groupEditor != nullptr);
+        QVERIFY(m_doc->deleteFixtureGroup(gid));
+        QCOMPARE(groupRow(mgr, gid), nullptr);
+        QVERIFY(mgr.m_groupEditor == nullptr || mgr.m_groupEditorId != gid);
+    }
+    // The lights are still there.
+    for (quint32 fid : fids)
+        QVERIFY(mgr.m_fixtures_tree->fixtureItem(fid) != nullptr);
+}
+
+void FixtureManager_Test::theDeleteQuestionNamesWhatUsesIt()
+{
+    const QList<quint32> fids = addDimmers(m_doc, 3, 1, "Tower");
+    FixtureGroup *towers = addGroup(m_doc, "Towers", QString(), fids);
+    FixtureGroup *spare = addGroup(m_doc, "Spare", QString(), { fids[0] });
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 pid = st->addProduction("Show");
+    const quint32 cue = st->addCue(st->addCueList(pid, QStringLiteral("Main")), -1, "Sunrise");
+    ShowTree::Target on;
+    on.groups << towers->id();
+    QVERIFY(st->addLayer(cue, on) != ShowTree::invalidId());
+
+    QCOMPARE(RigDelete::question(m_doc, {}, { towers->id() }), QString("Delete the fixture group “Towers”?"));
+    const QString group = RigDelete::details(m_doc, {}, { towers->id() });
+    QVERIFY2(group.contains("Sunrise") && group.contains("Its fixtures stay in the show.")
+             && group.contains("Undo brings it back."), qPrintable(group));
+
+    // A light is in the cue by its group.
+    QCOMPARE(RigDelete::question(m_doc, { fids[1] }, {}), QString("Delete the fixture “Tower 2” from the show?"));
+    const QString light = RigDelete::details(m_doc, { fids[1] }, {});
+    QVERIFY2(light.contains("Sunrise"), qPrintable(light));
+
+    QCOMPARE(RigDelete::question(m_doc, fids, { towers->id(), spare->id() }),
+             QString("Delete 2 fixture groups and 3 fixtures from the show?"));
+    const QString both = RigDelete::details(m_doc, fids, { towers->id(), spare->id() });
+    QVERIFY2(both.contains("Towers, Spare") && both.contains("Tower 1, Tower 2, Tower 3")
+             && both.contains("Undo brings them back."), qPrintable(both));
+
+    const QString unused = RigDelete::details(m_doc, {}, { spare->id() });
+    QVERIFY2(unused.contains("No cue uses it."), qPrintable(unused));
+}
+
+void FixtureManager_Test::deletingIsOneUndoStepOnBothHistories()
+{
+    const QList<quint32> fids = addDimmers(m_doc, 2, 1, "Tower");
+    const quint32 fid = fids.first();
+    FixtureGroup *towers = addGroup(m_doc, "Towers", "Movers", fids);
+    const quint32 gid = towers->id();
+    Scene *scene = new Scene(m_doc);
+    scene->setValue(fid, 0, 200);
+    m_doc->addFunction(scene);
+
+    QWidget parent;
+    Monitor mon(&parent, m_doc);
+    FixtureManager mgr(nullptr, m_doc);
+    m_doc->monitorProperties()->setFixturePosition(fid, 0, 0, QVector3D(1000, 2000, 0));
+    mon.refreshFixturesOnPlot();
+    const QByteArray rig = mon.rigSnapshot();
+    const quint32 address = m_doc->fixture(fid)->address();
+
+    auto whole = [&]() {
+        QVERIFY(m_doc->fixture(fid) != nullptr);
+        QCOMPARE(m_doc->fixture(fid)->address(), address);
+        QVERIFY(m_doc->fixtureGroup(gid) != nullptr);
+        QCOMPARE(m_doc->fixtureGroup(gid)->fixtureList().size(), 2);
+        QCOMPARE(int(scene->value(fid, 0)), 200);
+        QCOMPARE(mon.rigSnapshot(), rig);
+        QVERIFY(groupRow(mgr, gid) != nullptr);
+    };
+    auto gone = [&]() {
+        QVERIFY(m_doc->fixture(fid) == nullptr);
+        QVERIFY(m_doc->fixtureGroup(gid) == nullptr);
+        QVERIFY(groupRow(mgr, gid) == nullptr);
+        QCOMPARE(scene->values().size(), 0);
+    };
+
+    // On Fixtures and in the Lighting Studio.
+    QVERIFY(RigDelete::run(m_doc, { fid }, { gid }));
+    gone();
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(mon.canUndo());
+    mon.undo();
+    whole();
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY2(!m_doc->paletteOps()->canUndo(), "undone on Fixtures, it is still a step in the Show Tree");
+    mon.redo();
+    gone();
+    if (QTest::currentTestFailed())
+        return;
+    mon.undo();
+    whole();
+    if (QTest::currentTestFailed())
+        return;
+
+    // In the Show Tree and Build: the rig's history knows it is done with.
+    QVERIFY(RigDelete::run(m_doc, { fid }, { gid }));
+    QVERIFY(m_doc->paletteOps()->canUndo());
+    m_doc->paletteOps()->undo();
+    whole();
+    if (QTest::currentTestFailed())
+        return;
+    mon.undo();
+    whole();
+    if (QTest::currentTestFailed())
+        return;
+    m_doc->paletteOps()->redo();
+    gone();
+    if (QTest::currentTestFailed())
+        return;
+    m_doc->paletteOps()->undo();
+    whole();
+}
+
+void FixtureManager_Test::returnToInventoryIsAnUndoStep()
+{
+    const QList<quint32> fids = addDimmers(m_doc, 2, 3, "Wash");
+    const quint32 address = m_doc->fixture(fids[1])->address();
+    QWidget parent;
+    Monitor mon(&parent, m_doc);
+    FixtureManager mgr(nullptr, m_doc);
+    QTimer::singleShot(0, []() {
+        QMessageBox *box = qobject_cast<QMessageBox *>(modalOrFixtureEditor());
+        QVERIFY(box != nullptr && box->button(QMessageBox::Yes) != nullptr);
+        box->button(QMessageBox::Yes)->click();
+    });
+    mgr.returnToInventory(fids);
+    QVERIFY(!m_doc->fixture(fids[0])->isPatched() && !m_doc->fixture(fids[1])->isPatched());
+    QVERIFY(mon.canUndo());
+    mon.undo();
+    QVERIFY(m_doc->fixture(fids[0])->isPatched() && m_doc->fixture(fids[1])->isPatched());
+    QCOMPARE(m_doc->fixture(fids[1])->address(), address);
+}
+
 void FixtureManager_Test::duplicateNewGroupAndRenameAreUndoSteps()
 {
     const QList<quint32> fids = addDimmers(m_doc, 2, 1, "Wash");
@@ -2980,6 +3188,124 @@ void FixtureManager_Test::renameUndoSelectsTheGroupAndKeepsExpansion()
     QCOMPARE(grp->name(), QString("Back"));
     QCOMPARE(tree->currentItem()->data(KColumnName, PROP_GROUP).toUInt(), grp->id());
     QVERIFY2(inView(mgr, tree->currentItem()), qPrintable(viewState(mgr, tree->currentItem())));
+}
+
+void FixtureManager_Test::whatIsPickedSaysWhatToDoNext()
+{
+    QList<Fixture *> dims;
+    for (int i = 0; i < 8; ++i)
+        dims << stagedDimmer(m_doc, QString("Dimmer %1").arg(i + 1));
+    addDimmers(m_doc, 2, 1, "Par");
+
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.resize(1100, 700);
+    mgr.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
+    auto page = [&mgr]() { return mgr.findChild<QWidget *>("fixturesPicked"); };
+    auto button = [&page](const char *name) {
+        return page() != nullptr ? page()->findChild<QPushButton *>(name) : nullptr;
+    };
+    auto says = [&page]() {
+        QStringList words;
+        for (QLabel *l : page()->findChildren<QLabel *>())
+            words << l->text();
+        return words.join('|');
+    };
+    QTreeWidget *tree = mgr.m_fixtures_tree;
+
+    // The model's folder in the Inventory: one row, eight lights.
+    QTreeWidgetItem *model = rowWithRole(mgr, PROP_INVENTORY)->child(0)->child(0);
+    tree->clearSelection();
+    tree->setCurrentItem(model);
+    QVERIFY(page() != nullptr && page()->isVisible());
+    QVERIFY2(says().contains("8 × Dimmer, 4 ch"), qPrintable(says()));
+    QVERIFY2(says().contains("No address yet: they wait in the Inventory."), qPrintable(says()));
+    QPushButton *patch = button("pickedPatch");
+    QVERIFY(patch != nullptr && patch->isVisible() && patch->isEnabled());
+    // The very words of the menu.
+    QCOMPARE(patch->text(), QString("Patch 8 Fixtures…"));
+    QVERIFY(contextMenuTexts(mgr, model).contains(patch->text()));
+    tree->setCurrentItem(model);
+    QVERIFY(button("pickedPlace") != nullptr && button("pickedShow") == nullptr);
+    QVERIFY(button("pickedGroup") != nullptr);
+
+    // Pressed: those eight, and once they have addresses the page says that.
+    int rows = -1;
+    whenModal<PatchInventoryDialog>([&rows](PatchInventoryDialog *dlg) {
+        rows = dlg->m_table->rowCount();
+        dlg->accept();
+    });
+    button("pickedPatch")->click();
+    QTRY_COMPARE(rows, 8);
+    QTRY_VERIFY(dims.last()->isPatched());
+
+    // Two fixtures by their own rows, one of them on the plot.
+    m_doc->monitorProperties()->setFixturePosition(dims.at(0)->id(), 0, 0, QVector3D(1000, 1000, 0));
+    tree->clearSelection();
+    fixtureRow(mgr, dims.at(0)->id())->setSelected(true);
+    fixtureRow(mgr, dims.at(1)->id())->setSelected(true);
+    QTRY_VERIFY(page() != nullptr && says().contains("2 × Dimmer, 4 ch"));
+    QVERIFY2(!says().contains("No address yet"), qPrintable(says()));
+    QVERIFY(button("pickedShow") != nullptr && button("pickedPlace") == nullptr);
+    if (!qEnvironmentVariable("QLC_SHOT_DIR").isEmpty())
+        mgr.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + "/fixtures-picked.png");
+
+    // Operate: what changes the patch is greyed and says why; looking isn't.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(button("pickedPatch") != nullptr && !button("pickedPatch")->isEnabled());
+    QCOMPARE(button("pickedPatch")->toolTip(), PatchLock::sentence());
+    QVERIFY(!button("pickedGroup")->isEnabled());
+    QVERIFY(button("pickedShow")->isEnabled());
+    m_doc->setMode(Doc::Design);
+    QVERIFY(button("pickedPatch")->isEnabled() && button("pickedGroup")->isEnabled());
+
+    // Another kind beside them: how many of each, the count set off from the
+    // model's name, which can begin with a number.
+    for (Fixture *fx : m_doc->fixtures())
+        if (fx->name().startsWith("Par"))
+        {
+            fixtureRow(mgr, fx->id())->setSelected(true);
+            break;
+        }
+    QTRY_VERIFY(page() != nullptr && says().contains("3 fixtures"));
+    QVERIFY2(says().contains("2 × Dimmer, 4 ch, 1 × "), qPrintable(says()));
+
+    // One fixture: its own page, as before. None: what to pick.
+    tree->clearSelection();
+    tree->setCurrentItem(fixtureRow(mgr, dims.at(0)->id()));
+    QVERIFY(page() == nullptr);
+    tree->clearSelection();
+    QVERIFY(page() == nullptr);
+    QVERIFY(mgr.m_info != nullptr && mgr.m_info->toPlainText().contains("Nothing selected"));
+}
+
+void FixtureManager_Test::aGreyedAddSaysWhy()
+{
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
+    QToolButton *add = mgr.findChild<QToolButton *>("fixturesAdd");
+    QVERIFY(add != nullptr && add->isEnabled());
+    QCOMPARE(add->toolTip(), QString("Add fixtures to the show"));
+
+    ShowLevel *level = ShowLevel::instance();
+    const ShowLevel::Level was = level->level();
+    auto back = qScopeGuard([level, was]() { level->setLevel(was); level->apply(); });
+    level->setLevel(ShowLevel::Student);
+    level->apply();
+    QVERIFY(!add->isEnabled());
+    QVERIFY2(add->toolTip().contains("Standard level") && add->toolTip().contains("View"), qPrintable(add->toolTip()));
+    level->setLevel(was);
+    level->apply();
+    QVERIFY(add->isEnabled());
+    QCOMPARE(add->toolTip(), QString("Add fixtures to the show"));
+
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!add->isEnabled());
+    QCOMPARE(add->toolTip(), PatchLock::sentence());
+    m_doc->setMode(Doc::Design);
+    QVERIFY(add->isEnabled());
+    QCOMPARE(add->toolTip(), QString("Add fixtures to the show"));
 }
 
 void FixtureManager_Test::operateLocksTheFixturesTab()

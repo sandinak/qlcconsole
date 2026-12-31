@@ -58,6 +58,10 @@
 #include "showreview.h"
 #include "surfaceautopatch.h"
 #include "showoperate.h"
+#include "lastlookeffect.h"
+#include "showfunction.h"
+#include "track.h"
+#include "show.h"
 #include "showwebaccess.h"
 #include "deskrecord.h"
 #include "hazardfastpath.h"
@@ -547,12 +551,23 @@ void HazardArming_Test::aCueReachedUnheldSkipsTheBurst()
     QCOMPARE(at("CO2 jet"), 0);
     QVERIFY(k->hazardsSkipped().contains(named("CO2 jet")->id()));
     QCOMPARE(k->hazardSkippedText(), QStringLiteral("CO2 jet skipped — not held · Hazer skipped — not armed"));
+    // Each for its own row: the cue, and whose part was missing.
+    const Chaser *list = qobject_cast<const Chaser *>(m_doc->function(m_doc->showControl()->mainCueList()));
+    QVERIFY(list != nullptr);
+    const QString cue = list->stepCue(const_cast<Chaser *>(list)->currentStepIndex());
+    QCOMPARE(k->hazardSkippedWhy(named("CO2 jet")->id()),
+             QStringLiteral("Didn't fire in cue %1: Board operator wasn't holding").arg(cue));
+    QCOMPARE(k->hazardSkippedWhy(named("Hazer")->id()),
+             QStringLiteral("Didn't fire in cue %1: Board operator hadn't armed it").arg(cue));
     QVERIFY(k->hazardChipText().contains(QStringLiteral("CO2 jet skipped — not held")));
     // The hold comes late: the jet never fires late.
     QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
     tick(5);
     QTest::qWait(150);
     tick(5);
+    // What it says of that cue stands.
+    QCOMPARE(k->hazardSkippedWhy(named("CO2 jet")->id()),
+             QStringLiteral("Didn't fire in cue %1: Board operator wasn't holding").arg(cue));
     QCOMPARE(at("CO2 jet"), 0);
     QVERIFY(!k->hazardLive(named("CO2 jet")->id()));
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
@@ -588,6 +603,42 @@ void HazardArming_Test::armedRunningStaysOnUntilKill()
     // Armed again: nothing until a cue sets it.
     QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
     tick(5);
+    QCOMPARE(at("Hazer"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+/* A timeline ends on a cue with the hazer on, armed (only a cue list's own
+   run fires one, so it is off): Hold at end keeps the wash up, and never
+   lets the hazer out. */
+void HazardArming_Test::holdAtEndNeverHoldsAHazard()
+{
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    Show *show = new Show(m_doc);
+    QVERIFY(m_doc->addFunction(show));
+    Track *track = new Track();
+    show->addTrack(track);
+    ShowFunction *item = track->createShowFunction(m_chaser->id());
+    item->setStartTime(0);
+    item->setDuration(600000);
+
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_doc->lastLookEnabled());
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));          // armed
+    // The show's clock steps its list: from the end of the first cue to the blast.
+    show->start(m_doc->masterTimer(), FunctionParent::master(), Chaser::UntimedCueMs - 100);
+    tick(3);
+    waitForCheck();
+    waitForCheck();
+    QCOMPARE(m_chaser->currentStepIndex(), 1);
+    QCOMPARE(at("Stage wash"), 128);
+    QCOMPARE(at("Hazer"), 0);
+    show->stop(FunctionParent::master());
+    tick(4);
+    waitForCheck();
+    QVERIFY(!m_chaser->isRunning());
+    QVERIFY(m_doc->outputRuleKeeper()->hazardsArmed());
+    QCOMPARE(at("Stage wash"), 128);        // held
+    QVERIFY(m_doc->lastLook()->isActive());
     QCOMPARE(at("Hazer"), 0);
     m_doc->setMode(Doc::Design);
 }
@@ -2895,6 +2946,66 @@ void HazardArming_Test::aSubCueTheRunBringsStillFires()
     m_doc->setMode(Doc::Design);
 }
 
+/* Whose cue is it: a hazard only a sub-cue fires was in no list, so its
+   spotter's phone said nothing was coming. The sub-cue is named, in its place
+   among the cues, until it has played; what never plays is not. */
+void HazardArming_Test::theCuesThatFireAHazardNameItsSubCues()
+{
+    QVERIFY(jetSubCues() != 0);                 // "Low haze", with the jet in its sub-cue
+    ShowTreeController *st = m_doc->showTree();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    quint32 jet = Fixture::invalidId();
+    for (const Fixture *f : m_doc->fixtures())
+        if (f->name() == QLatin1String("CO2 jet"))
+            jet = f->id();
+    const quint32 low = st->addSubCue(m_c4, QStringLiteral("Half jet")), after = st->addSubCue(m_c4, QStringLiteral("Lights"));
+    QVERIFY(setLevel(low, "CO2 jet", "Half"));
+    QVERIFY(setLevel(after, "CO2 jet", "Half"));        // only holds it: no new firing
+    k->rebuild();
+    auto named = [&]() {
+        QStringList out;
+        for (const QPair<QString, QString> &c : k->cuesFiring(jet, 5))
+            out << c.second;
+        return out;
+    };
+    QCOMPARE(named(), QStringList({ "The blast", "Jet hit", "Half jet" }));
+    const ShowTree::CueList subs = *st->cueList(st->subCueList(m_c4));
+    QCOMPARE(k->cuesFiring(jet, 2).last().first, st->cueNumber(subs, 0));       // by its own number
+    QCOMPARE(k->cuesFiring(jet, 1).size(), 1);
+
+    // One left out tonight fires nothing, a cue's sub-cues with it.
+    auto skip = [&](quint32 cueId, bool on) {
+        ShowTree::Cue c = *st->cue(cueId);
+        c.skip = on;
+        return st->setCue(c);
+    };
+    QVERIFY(skip(low, true));
+    QCOMPARE(named(), QStringList({ "The blast", "Jet hit", "Lights" }));       // now "Lights" brings it to half
+    QVERIFY(skip(low, false));
+    // ("Low haze" puts the jet out: without it, "Haze out" has what "After"
+    // had and fires nothing new.)
+    QVERIFY(skip(m_c4, true));
+    QCOMPARE(named(), QStringList{ QStringLiteral("The blast") });
+    QVERIFY(skip(m_c4, false));
+
+    m_doc->setMode(Doc::Operate);
+    for (int i = 0; i < 4; ++i)                 // "Low haze" itself: its sub-cues still to come
+    {
+        go();
+        waitForCheck();
+    }
+    QCOMPARE(m_chaser->currentStepIndex(), 3);
+    QCOMPARE(named(), QStringList({ "Jet hit", "Half jet" }));
+    ShowControl::Request sub;
+    sub.command = ShowControl::SubGo;
+    sub.chaser = m_chaser->id();
+    QVERIFY(m_doc->showControl()->execute(sub));
+    tick(3);
+    waitForCheck();
+    QCOMPARE(named(), QStringList{ QStringLiteral("Half jet") });
+    m_doc->setMode(Doc::Design);
+}
+
 void HazardArming_Test::aStepInFlightKeepsItsOwnStamp()
 {
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
@@ -4088,6 +4199,101 @@ void HazardArming_Test::rehearsalHasAListOfItsOwn()
     m_doc->setMode(Doc::Operate);
     QVERIFY(!k->hasNoSpotter(hazer));
     m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aCutShowsHazardsNeverFireOnTheBoardAlone()
+{
+    K *k = m_doc->outputRuleKeeper();
+    // The jet needs a spotter as well; the hazer is the Board operator's.
+    const quint32 hazer = named("Hazer")->id(), jet = named("CO2 jet")->id();
+    const quint32 a = k->addSpotter(QStringLiteral("SP1"));
+    QVERIFY(k->setSpottersOf(jet, { K::kBoardOperator, a }));
+    QByteArray xml;
+    {
+        QXmlStreamWriter w(&xml);
+        m_doc->saveXML(&w);
+    }
+    const auto nobodyOn = [k](quint32 id) { return k->hasNoSpotter(id); };
+    const auto open = [this](const QByteArray &show, bool whole) {
+        m_doc->clearContents();
+        QXmlStreamReader r(show);
+        QVERIFY(r.readNextStartElement());
+        QCOMPARE(m_doc->loadXML(r), whole);
+        m_doc->outputRuleKeeper()->rebuild();
+    };
+    /* A cue list built (again) in it, the hazer out and then full. In
+       Operate, armed by the Board operator: what comes out at the second. */
+    int out = -1;
+    const auto armAndPlay = [&]() {
+        out = -1;
+        ShowTreeController *st = m_doc->showTree();
+        const quint32 list = st->addCueList(st->addProduction(QStringLiteral("Again")), QStringLiteral("Main"));
+        for (const char *level : { "Out", "Full" })
+        {
+            const quint32 cue = st->addCue(list, int(st->cueList(list)->cues.size()) - 1, QLatin1String(level));
+            for (const QLCPalette *p : m_doc->palettes())
+                for (const FixtureGroup *g : m_doc->fixtureGroups())
+                    if (p->name() == QLatin1String(level) && g->name() == QLatin1String("Hazer"))
+                    {
+                        ShowTree::Target target;
+                        target.groups << g->id();
+                        QVERIFY(st->setTargetLook(cue, target, st->lookForPalette(p->id())));
+                    }
+        }
+        m_chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(list)->chaser));
+        QVERIFY(m_chaser != nullptr);
+        m_doc->controlMap()->setRunTabList(list);
+        k->rebuild();
+        m_doc->setMode(Doc::Operate);
+        k->armHazards();
+        go();
+        waitForCheck();
+        go();
+        waitForCheck();
+        out = at("Hazer");
+        QVERIFY(!k->armedFor(jet));
+        m_chaser->stop(FunctionParent::master());
+        tick(3);
+        m_doc->setMode(Doc::Design);
+    };
+    const qsizetype settings = xml.indexOf("<OutputRuleSettings"), tree = xml.indexOf("<ShowTree");
+    QVERIFY(settings > 0 && tree > settings);
+
+    open(xml, true);
+    QVERIFY(!k->spottersLost() && k->spottersLostText().isEmpty());
+    QCOMPARE(k->spottersOf(jet), QList<quint32>({ K::kBoardOperator, a }));
+    QCOMPARE(k->spottersOf(hazer), QList<quint32>({ K::kBoardOperator }));
+    armAndPlay();
+    QCOMPARE(out, 255);
+
+    // Cut before them, and in the middle of them: nobody clears either one.
+    for (qsizetype cut : { settings - 3, xml.indexOf("<Hazard ", settings) + 12 })
+    {
+        open(xml.left(cut), false);
+        armAndPlay();
+        QCOMPARE(out, 0);
+        QVERIFY(nobodyOn(hazer) && nobodyOn(jet));
+        QVERIFY(k->spottersLost());
+        QVERIFY(!k->spottersLostText().isEmpty());
+        QVERIFY(m_doc->errorLog().contains(k->spottersLostText().toHtmlEscaped()));
+
+        // Given its spotters again, it fires as it did; another venue's rig coming in leaves it so.
+        open(xml.left(cut), false);
+        QVERIFY(k->setSpottersOf(hazer, { K::kBoardOperator }));
+        k->spottersNotRead();
+        QVERIFY(!nobodyOn(hazer) && nobodyOn(jet));
+        armAndPlay();
+        QCOMPARE(out, 255);
+    }
+
+    // Cut after them: they were read, and stand.
+    open(xml.left(tree + 14), false);
+    QVERIFY(!k->spottersLost());
+    QCOMPARE(k->spottersOf(hazer), QList<quint32>({ K::kBoardOperator }));
+    QCOMPARE(k->spottersOf(jet), QList<quint32>({ K::kBoardOperator, a }));
+    // And the next show, whole, has none of it.
+    open(xml, true);
+    QVERIFY(!k->spottersLost() && !nobodyOn(hazer));
 }
 
 void HazardArming_Test::theRehearsalListIsSavedOnlyWhenItDiffers()

@@ -30,6 +30,7 @@
 #include <algorithm>
 
 #include "outputrulekeeper.h"
+#include "steadyclock.h"
 #include "inputoutputmap.h"
 #include "fixturerest.h"
 #include "qlcchannel.h"
@@ -201,12 +202,15 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
             killHazards();
         m_hazardsSkipped.clear();
         m_hazardSkippedBurst.clear();
+        m_hazardSkippedSaid.clear();
         m_sentToday->clear();
         Function::clearAutoSources();
         startSession();
         m_onAtOpenWhen = defaultOnAtOpenWhen();
         // Another show's spotters are its own (board Q403 A, H1).
         m_plan = SpotterPlan();
+        m_spottersLost = false;
+        m_spottersLostFor.clear();
         {
             // So is what its hazards start as.
             QMutexLocker locker(&m_hazardMutex);
@@ -262,6 +266,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         {
             m_hazardsSkipped.clear();
             m_hazardSkippedBurst.clear();
+            m_hazardSkippedSaid.clear();
             emitMachineryChanged();
         }
         // SAFE in Design: the footer's chip and the Run tab's rows say so.
@@ -977,6 +982,34 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
     scheduleRebuild();
 }
 
+void OutputRuleKeeper::spottersNotRead()
+{
+    m_spottersLost = true;
+    foreach (const Fixture *fx, m_doc->fixtures())
+        if (FixtureRest::isHazard(fx) && !m_spottersLostFor.contains(fx->id()))
+        {
+            m_spottersLostFor.insert(fx->id());
+            m_plan.lists.insert(fx->id(), { kNoSpotter });
+            m_plan.rehearsalLists.remove(fx->id());
+        }
+    m_plan.generation = ++m_planGen;
+    assignHolds();
+    scheduleRebuild();
+}
+
+QString OutputRuleKeeper::spottersLostText() const
+{
+    int n = 0;
+    if (m_spottersLost)
+    {
+        foreach (const Fixture *fx, m_doc->fixtures())
+            n += FixtureRest::isHazard(fx) ? 1 : 0;
+    }
+    return n == 0 ? QString()
+                  : tr("Who spots the show's hazards is part of what is missing. None of them fires until it has its "
+                       "spotters again (Settings ▸ Hazards).");
+}
+
 bool OutputRuleKeeper::onAtOpenArmed() const
 {
     switch (m_onAtOpenWhen)
@@ -1446,6 +1479,7 @@ void OutputRuleKeeper::holdStageMachinery()
     {
         m_hazardsSkipped.clear();
         m_hazardSkippedBurst.clear();
+        m_hazardSkippedSaid.clear();
         emitHazardsChanged();
         if (machines.isEmpty())
             emitMachineryChanged();
@@ -3556,7 +3590,7 @@ QString OutputRuleKeeper::spotterPlanProblem(const SpotterPlan &plan, bool withP
     /* Phones need a PIN (board Q410 A): a spotter list on phones with no
        PIN is refused, not just warned. */
     if (next.phones && !withPin)
-        return tr("Spotters use their phones needs a PIN: set one in Show Settings first.");
+        return tr("Spotters use their phones needs a PIN: set one in Settings ▸ Operate & PIN first.");
     /* Refused only when it adds spotters past the most a show has: a show
        loaded with more (re-review R2) can always be brought back down. */
     if (next.people.size() > kMaxSpotters && next.people.size() > m_plan.people.size())
@@ -3566,7 +3600,7 @@ QString OutputRuleKeeper::spotterPlanProblem(const SpotterPlan &plan, bool withP
 
 bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
 {
-    // Every refusal before anything changes (Show Settings asks the same first).
+    // Every refusal before anything changes (Hazards & Crew asks the same first).
     const QString bad = spotterPlanProblem(plan, m_doc->operateSettings() != nullptr
                                                      && m_doc->operateSettings()->hasPin());
     if (!bad.isEmpty())
@@ -4228,7 +4262,7 @@ bool OutputRuleKeeper::keepRowProtections(const Fixture *fx, const HazardType &r
     if (copiesOnly)
         logHazard(tr("%1's stored venue copies keep what its type's row gave them: %2").arg(name, kept.join(QStringLiteral(", "))));
     else
-        logHazard(tr("%1 keeps what its type's row gave it: %2 (now its own; Show Settings ▸ Hazards says it on its "
+        logHazard(tr("%1 keeps what its type's row gave it: %2 (now its own; Settings ▸ Hazards says it on its "
                      "row)").arg(name, kept.join(QStringLiteral(", "))));
     return true;
 }
@@ -5425,6 +5459,33 @@ QList<QPair<QString, QString> > OutputRuleKeeper::cuesFiring(quint32 fixtureId, 
     if (st == nullptr || sc == nullptr || max <= 0)
         return out;
     QSet<quint32> seen;
+    const auto fires = [](const QByteArray &v) {
+        return std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; });
+    };
+    const auto add = [&](const ShowTree::CueList &in, int index) {
+        const ShowTree::Cue &cue = in.cues.at(index);
+        if (out.size() >= max || seen.contains(cue.id))
+            return;
+        seen.insert(cue.id);
+        out << qMakePair(st->cueNumber(in, index), cue.name);
+    };
+    /* Cue @p cueId's sub-cues from the @p from th on: a Sub GO (or their own
+       wait) fires them, and their spotter clears them like any cue. */
+    const auto addSubCues = [&](quint32 cueId, int from) {
+        const ShowTree::CueList *subs = st->cueList(st->subCueList(cueId));
+        if (subs == nullptr || m_doc->function(subs->chaser) == nullptr)
+            return;
+        QByteArray before = st->cueLevels(cueId, { fixtureId }).value(fixtureId);
+        for (int i = 0; i < subs->cues.size() && out.size() < max; ++i)
+        {
+            if (subs->cues.at(i).skip)
+                continue;
+            const QByteArray v = st->cueLevels(subs->cues.at(i).id, { fixtureId }).value(fixtureId);
+            if (i >= from && fires(v) && v != before)
+                add(*subs, i);
+            before = v;
+        }
+    };
     for (const ShowTree::Production &p : st->productions())
         for (const ShowTree::CueList &l : p.lists)
         {
@@ -5433,32 +5494,41 @@ QList<QPair<QString, QString> > OutputRuleKeeper::cuesFiring(quint32 fixtureId, 
             Chaser *c = qobject_cast<Chaser *>(m_doc->function(l.chaser));
             if (c == nullptr)
                 continue;
+            // The cue on now first: what its sub-cues still fire.
+            const int on = c->isRunning() && !c->holdsRemovedStep() ? c->currentStepIndex() : -1;
+            if (on >= 0)
+            {
+                // On Sub GO, from the next one on; a chase plays them round again.
+                const int sub = c->isSubGoStep(on) ? c->nextSubCueIndex() : 0;
+                if (sub >= 0)
+                    addSubCues(st->cueOfStep(l.id, on), sub);
+            }
             int from = sc->standbyStep(c);
             if (from < 0)
                 from = !c->isRunning() ? 0 : c->hasLinks() ? c->stepsCount() : c->currentStepIndex() + 1;
+            const auto skipped = [&](int step) {        // no GO plays it tonight
+                const int index = l.indexOf(st->cueOfStep(l.id, step));
+                const ChaserStep *cs = c->stepAt(step);
+                return index < 0 || l.cues.at(index).skip || (cs != nullptr && cs->skip);
+            };
             for (int step : c->stepsAhead(qMax(0, from)))   // links and loops followed
             {
                 if (out.size() >= max)
                     break;
-                const QByteArray v = hazardStepLevels(c->id(), step).value(fixtureId);
-                if (!std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; }))
+                if (skipped(step))
                     continue;
                 const quint32 cueId = st->cueOfStep(l.id, step);
-                const ShowTree::Cue *cue = st->cue(cueId);
-                if (cue == nullptr || seen.contains(cueId))
-                    continue;
-                // A cue that only tracks it on is not a new firing.
-                if (step > 0)
+                const QByteArray v = hazardStepLevels(c->id(), step).value(fixtureId);
+                if (fires(v))
                 {
-                    const QByteArray before = hazardStepLevels(c->id(), step - 1).value(fixtureId);
-                    if (before == v)
-                        continue;
+                    // A cue that only tracks it on is not a new firing.
+                    int before = step - 1;
+                    while (before >= 0 && skipped(before))
+                        --before;
+                    if (before < 0 || hazardStepLevels(c->id(), before).value(fixtureId) != v)
+                        add(l, l.indexOf(cueId));
                 }
-                seen.insert(cueId);
-                int index = 0;
-                while (index < l.cues.size() && l.cues.at(index).id != cueId)
-                    ++index;
-                out << qMakePair(index < l.cues.size() ? st->cueNumber(l, index) : QString(), cue->name);
+                addSubCues(cueId, 0);
             }
         }
     return out;
@@ -6806,6 +6876,9 @@ void OutputRuleKeeper::noteUnrunStep(quint32 chaserId)
         return;
     m_hazardsSkipped = skipped;
     m_hazardSkippedBurst = why;
+    m_hazardSkippedSaid.clear();
+    for (quint32 id : std::as_const(skipped))
+        m_hazardSkippedSaid.insert(id, skippedWhyText(2, c->stepCue(c->currentStepIndex())));
     for (quint32 id : std::as_const(skipped))
     {
         logHazard(tr("%1 held: not fired from Run").arg(hazards.value(id).name));
@@ -6941,6 +7014,7 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
     QSet<quint32> granting;
     QList<quint32> skipped;
     QHash<quint32, int> skippedWhy;
+    QHash<quint32, QString> said;
     for (auto it = reach.constBegin(); it != reach.constEnd(); ++it)
     {
         Chaser *c = qobject_cast<Chaser *>(m_doc->function(it.key()));
@@ -7029,7 +7103,15 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
                     && !r.decided)
                 {
                     skipped << id;
-                    skippedWhy.insert(id, !run ? 2 : h.burst ? (allHeld && !letGoSince ? 3 : 0) : allArmed ? 4 : 1);
+                    const int why = !run ? 2 : h.burst ? (allHeld && !letGoSince ? 3 : 0) : allArmed ? 4 : 1;
+                    skippedWhy.insert(id, why);
+                    // Whose part was missing as the cue was reached: they may hold a moment later.
+                    QList<quint32> missing;
+                    for (int i = 0; i < kHolds; ++i)
+                        if ((h.holds & (1u << i))
+                            && (why == 3 || (why == 1 ? !r.armed[i] : !r.held[i] || r.letGo[i] != letGoNow[i])))
+                            missing << spotterOfHold(i);
+                    said.insert(id, skippedWhyText(why, c->stepCue(r.step), missing));
                 }
                 continue;
             }
@@ -7158,10 +7240,30 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
         m_hazardSkippedBurst = skippedWhy;
         emitMachineryChanged();
     }
+    if (stepped != Function::invalidId())
+        m_hazardSkippedSaid = said;
     logHazardOutputs(tr("cue reached"), true);
     // The next cue's call, now that this step is in.
     updateHazardCall();
     emitHazardsChanged();
+}
+
+QString OutputRuleKeeper::skippedWhyText(int why, const QString &cue, const QList<quint32> &missing) const
+{
+    const QString lead = cue.isEmpty() ? tr("Didn't fire in this cue") : tr("Didn't fire in cue %1").arg(cue);
+    if (why == 2)
+        return tr("%1: a GO on Run fires it").arg(lead);
+    const QString who = spotterNames(missing);
+    QString what;
+    if (missing.isEmpty() || (missing.size() == 1 && missing.first() == kNoSpotter))
+        what = why == 1 ? tr("nobody had armed it") : tr("nobody was holding");
+    else if (why == 1)
+        what = tr("%1 hadn't armed it").arg(who);
+    else if (why == 3)
+        what = tr("%1 pressed before the call").arg(who);
+    else
+        what = missing.size() == 1 ? tr("%1 wasn't holding").arg(who) : tr("%1 weren't holding").arg(who);
+    return tr("%1: %2").arg(lead, what);
 }
 
 QString OutputRuleKeeper::hazardSkippedText() const
@@ -7312,7 +7414,7 @@ void OutputRuleKeeper::noteHandOnHazard(quint32 fixtureId)
         burst = it.value().burst;
         name = it.value().name;
     }
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     if (now - m_handSaidAt.value(fixtureId, 0) < 5000)
         return;
     m_handSaidAt.insert(fixtureId, now);

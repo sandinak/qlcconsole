@@ -20,6 +20,7 @@
 #ifndef WORKBENCHSTACK_H
 #define WORKBENCHSTACK_H
 
+#include <QRect>
 #include <QStringList>
 #include <QObject>
 #include <QList>
@@ -161,6 +162,19 @@ public:
     /** A Show Tree cue's layer rows dragged (their indexes, qint32 each):
      *  dropped on another layer row, they move above it. */
     static const char *layerMimeType() { return "application/x-qlcconsole-cue-layer"; }
+    /** A layer dragged to height @a y over another layer's row @a row (each in
+     *  the view): onto it (they merge), else by its top or bottom edge, which
+     *  is between two rows (it goes there). The same for every list of layers. */
+    static bool ontoRow(const QRect &row, int y)
+    {
+        const int edge = qBound(3, row.height() / 4, 12);
+        return y >= row.top() + edge && y < row.top() + row.height() - edge;
+    }
+    /** What dropping layer rows (layerMimeType()) onto layer @a layer's own
+     *  row would do: merge them. "!why" refused, "" not a merge. */
+    virtual QString mergePlanOn(int layer, const QMimeData *mime, bool copy) const;
+    /** Do it: one step. */
+    virtual bool mergeOn(int layer, const QMimeData *mime);
     /** What dropping @a mime on layer @a layer (-1: below the rows) would
      *  do; "!why" refused, "" nothing. */
     virtual QString dropPlanOn(int layer, const QMimeData *mime, bool separate) const;
@@ -191,6 +205,9 @@ public:
     virtual bool playsItself() const { return false; }
     virtual void startOwnPreview() {}
     virtual void stopOwnPreview() {}
+    /** Off the stage, on the screens: the rig views show what is loaded
+     *  (the Show Tree's Screens only). Nothing it plays starts. */
+    virtual void showOnScreens() {}
     /** Replay its own preview, or only the layer selected (@a layerOnly,
      *  or Solo); false, with @a why, when nothing would. */
     virtual bool replayOwnPreview(bool layerOnly, QString *why)

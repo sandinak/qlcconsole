@@ -7,11 +7,11 @@
 The Connections tab reworks stock QLC+'s I/O patching into one place that
 answers "how is this console actually wired," following the signal outward:
 **protocol → interface → devices heard on it → the universes they carry.**
-Two sub-tabs — **Devices** (shown above) and **Universes** (QLC+'s own
-Inputs/Outputs page) — give the same information at different levels of
-depth. Classic QLC+ opens on **Universes**; the other views on
-**Devices**. (0.3 folded the old **Overview** spreadsheet into Devices:
-its columns are By universe's, below.)
+**Devices** (shown above) does all of it. QLC+'s own Inputs/Outputs page,
+**Universes**, is a second tab beside it at the
+[Advanced level](getting-started.md#levels) and in Classic QLC+, which opens
+on it: nothing is only there. (0.3 folded the old **Overview** spreadsheet
+into Devices: its columns are By universe's, below.)
 
 **Universes** lists the open show's universes, one row each — only that
 show's, however many shows were opened before it. Its toolbar works on
@@ -99,6 +99,26 @@ use **Columns**, to show or hide Mode and the input side; the choice is
 remembered. At 1024x640 the name and the whole output side are in view
 without scrolling.
 
+**Sort by a column**: By universe, click a column's header to sort the
+universes by it, click again for the other way, and a third time for
+universe-number order again; the arrow shows which column. **Target** sorts
+by IP address as a number (172.18.2.9 before 172.18.2.211), with the
+addresses before the outputs that have none (broadcast, a WLED's MAC, a USB
+device); a universe with several outputs sorts by its first. Universes with
+nothing in that column, or not patched, are always at the bottom. The sort
+holds as the list updates and is remembered on this computer. The wiring
+keeps the order of its signal path and doesn't sort.
+
+**Search**: the box above the list (**⌘F**) shows only the rows with
+those words in a column on screen, in either view: a device's name or IP, a
+universe's name or number, a protocol, an interface. By universe, a node is
+found by its name and a protocol by its own ("artnet"), though Target shows
+the IP and P a letter. **Carries** only counts, so it isn't searched: "2"
+doesn't find a universe because it has 2 fixtures. A row that matches
+shows whole, with what is under it (a node with its ports); the branches
+above a match open to show it, and close again when the search is cleared.
+The search holds as the list updates.
+
 **Double-click a cell to change what it shows** (or click the selected
 row's cell, or press F2): **P** lists the protocols by letter and name;
 **Target** is a field for the IP (the nodes heard on the network drop down
@@ -172,7 +192,8 @@ To, the universe on the node, input, feedback — made as each is committed
 (a list picked, a field left), one undo step each; **Esc** puts back what
 you typed but haven't made yet. The grid and the settings edit the same
 patch, so each follows the other. To their right, what the universe is
-**sending**, live: all 512 channels, each with its value and a bar as high, the channels
+**sending**, live (with no output here to send it to, its title says
+*preview only*): all 512 channels, each with its value and a bar as high, the channels
 of each patched fixture shaded together and named where they start. The
 values are what goes out, after the grand master. Each row is labelled
 with the address it starts at, and the line above the grid says where the
@@ -317,8 +338,8 @@ Nothing changes until **OK**, and then as one step of **Undo Patch Change**;
 sends to is refused with its name (one port, one universe), and so is
 unicast with no address. In the lists, **port** is the socket on the node
 (port 1, 2…) and **universe** its Art-Net address (net:subnet:universe,
-e.g. 0:0:1). Classic QLC+'s **Universes** page keeps QLC+'s own patch
-editor.
+e.g. 0:0:1). The **Universes** page (Advanced, and Classic QLC+) keeps
+QLC+'s own patch editor.
 
 **Input profiles.** In that patch editor the row of a patched input has its
 profile: the list, **Edit**, and QLC+ 4's **New…** and **Delete**. **New…**
@@ -366,7 +387,9 @@ patched or not), so an unpatched node has a chance to answer; the app
 opening on the tab doesn't, nor does a headless run: nothing leaves the
 computer that you didn't ask for. **Rescan** polls whenever you press it. A full patch-change **undo**
 (⌘Z, from either sub-tab) snapshots and restores the whole
-patch state, not just the last single edit.
+patch state, not just the last single edit. Boards and nodes that aren't
+plugged in keep their patch through it, and one unplugged since the change
+goes back to waiting for its device, never onto another one.
 
 qlcconsole also adds some patching fixes of its own: device discovery
 places an ArtNet node it can't match by name, rather than on loopback, universe renumbering under live
@@ -458,8 +481,9 @@ Devices shows the network each interface is on ("output, input · network
 isn't present are **kept, offline** — in Devices under a red row named
 after the missing interface ("172.18.2.219 · not present — kept, will
 reconnect"), "172.18.2.219 — not present" in the universe list, and one
-footer notice ("N universes patched to interfaces not present
-(172.18.2.219) — kept, will reconnect"). Nothing
+line in the footer, however many there are ("Off the show's network
+(172.18.2.0/24): 37 universes are waiting for it"; see
+[One cause, one line](other-improvements.md#one-cause-one-line)). Nothing
 is sent to them meanwhile. Saving writes them back exactly as they were.
 When the network appears — the laptop joins the show VLAN, a cable goes in,
 the VPN comes up — they reconnect by themselves within a few seconds. The
@@ -622,54 +646,66 @@ Wi-Fi — must not put show traffic on it. Each show can say which networks
 its output belongs on, its **rig networks**, and network output then goes
 out only from this computer's interfaces on them.
 
-Set them in **Settings → General → Network**: **This show's rig networks** takes one
+Set them in **Settings ▸ Show Network**: **Networks** takes one
 or more IPv4 networks, separated by commas (for example 172.18.0.0/20).
 They are checked as you type — an address without its /size, or anything
-that isn't an IPv4 network, is pointed out in red and OK waits until it
-reads right — and they are saved with the show. A show that has none but
+that isn't an IPv4 network, is pointed out in red and the show keeps the
+networks it had until it reads right — and they are saved with the show. A show that has none but
 already has network patches offers the networks its patches were saved
 with (the grey example in the box, and **Use These**); nothing is filled in
 until you say so.
 
-While **Only transmit on rig networks** is on (it is unless you turn it
-off; it is a setting of this computer, not the show), every Art-Net,
-E1.31 (sACN), OSC, WLED and DDP output is checked:
+**Settings ▸ Network** draws the networks this computer is on: how many
+universes go out on each, what is held, and, on a network that isn't the
+show's, **Allow DMX on …** to add it ([Settings](settings.md#network)).
+
+There too, **Send DMX on** has a tick for each connection of this computer,
+its Ethernet and its Wi-Fi. All are on until you turn one off, and it is a
+setting of this computer, not the show. With the Wi-Fi off, no show opened
+here ever sends DMX on it, on whatever network that is. DMX goes out where
+both agree: the connection is on, and it is on one of the show's networks.
+
+Every Art-Net, E1.31 (sACN), OSC, WLED and DDP output is checked:
 
 - An output whose interface — or, for a WLED, the interface this computer
-  would reach the device through — is **not on a rig network is held**:
+  would reach the device through — is **not on a rig network, or is off,
+  is held**:
   the patch is kept exactly as it is and saved unchanged, and nothing is
   sent. No unicast through the default route, no broadcast, no Art-Net
   polls or poll replies, no discovery on that interface either.
 - A held output **resumes by itself** within a few seconds of this
   computer joining a rig network — the same check that reconnects an
-  offline patch.
+  offline patch — and at once when its connection is turned on.
 - **Loopback** (127.x.x.x) is never held, and outputs that aren't on a
   network (DMX USB, MIDI and the like) aren't looked at.
 - A WLED named by a host name rather than an address can't be checked, so
-  it is held while the check is on.
+  it is held in a show with rig networks.
 
 The footer says so in red, beside the readiness chip: **"Output held — not
 on the rig network (172.18.0.0/20). Connected: en0 10.4.12.7"** — the
 show's networks and where this computer actually is. Hover it for each
-universe and why; click it to open the setting. In Devices a held patch
-reads "held: … — kept, resumes on the rig network".
+universe and why; click it for the picture of what
+goes where, with the way out. For a connection that is off it reads
+**"Output held — Send DMX is off for its connection (Settings ▸ Network)"**,
+and a click goes there. In Devices a held patch reads "held: … — kept,
+resumes on the rig network".
 
-**Transmit Anyway, This Session…** (in the same place) lets output go out
-wherever this computer is, after asking. It lasts until qlcconsole quits or
+**Send Anyway…** (in Settings ▸ Network) lets output go out
+wherever this computer is, after asking, except on a connection that is off
+under **Send DMX on**: turn that on instead. It lasts until qlcconsole quits or
 another show is opened, is never saved, and the footer says "Transmitting
-anyway" the whole time; the same button then reads **Check the rig network
-again**.
+anyway" the whole time; the same button then reads **Check the Network Again**.
 
 A show with **no rig networks** set transmits as it always did, with an
-amber footer note suggesting you set them. Turning the check off shows an
-amber "Rig network check off".
+amber footer note suggesting you set them, on every connection that is on.
 
 ## When an output is in trouble
 
 The Art-Net and E1.31 outputs say when where a universe goes stops working,
 in three places: the **readiness footer** (one line per problem, with the
 universes it hits: "Art-Net to 172.18.2.50: not reachable since 20:14
-(universes 3, 4)"), the universe's **row in Connections** (in the wiring
+(universes 3 and 4)"; when nothing on a network answers, or this computer
+isn't on it, [one line for all of them](other-improvements.md#one-cause-one-line)), the universe's **row in Connections** (in the wiring
 tree the problem appended to Detail in red; By universe, the Output cell in
 red with a ⚠; all of them in the tooltip), and the log. Each clears by itself once it is fixed.
 
@@ -829,7 +865,7 @@ WLED output rather than borrowing Art-Net.
   show (it is dark before and after) waits a moment to go out with the
   brightness that usually follows it in the next frame.
 - **Locate** on a WLED that runs an effect turns it Solid, in the Locate
-  colour (white unless Preferences ▸ Locate says otherwise), flashing on and
+  colour (white unless Settings ▸ Editing ▸ Locate Flash says otherwise), flashing on and
   off over whatever look is playing; afterwards the device is back on that
   look, or as it was if nothing plays. Locate from a right-click flashes it
   where you are: from the Show Tree, the cue you are building stays on
@@ -961,7 +997,8 @@ Connections ▸ Devices ▸ APC64 ▸ Stop needs Shift* and that board's chip
 blinks red for ten seconds; Operate goes on.
 **Add Universe** and **Delete Universe…** are on any row's right-click,
 **Undo Patch Change** and **Rescan** are above the list. The **Universes**
-tab is QLC+'s own page, kept for people who know it: nothing is only there. The computer's audio input and output device, sample rate, channels and level meter are the **Audio** box at the bottom of the pane.
+tab (Advanced, and Classic QLC+) is QLC+'s own page, kept for people who know
+it: nothing is only there. The computer's audio input and output device, sample rate, channels and level meter are the **Audio** box at the bottom of the pane.
 
 **Show control & sync ▸ Control surfaces** lists each board recognised as a
 control surface (its name, universe, profile, and whether it has a feedback

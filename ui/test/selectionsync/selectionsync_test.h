@@ -61,6 +61,7 @@ private slots:
      *  layer action renamed. */
     /** Use in Cue ▸ Choose a Cue… and Recent Cues ▸ */
     void useInACueThatIsNotOpen();
+    void useInCueSaysItIsTheGroup();
     void plotMenu();
 
     /** One group exactly: that group; a part of one: discrete. */
@@ -75,6 +76,27 @@ private slots:
     void hintChip();
     /** The plot's band: the miss outlined, the selection untouched. */
     void plotBandOutlinesMiss();
+
+    /** A Ctrl-click (Cmd on a Mac) picks with that click, not the next one;
+     *  lights picked elsewhere stay, and one of those clicked goes. */
+    void aCtrlClickPicksAtOnce();
+    /** The plot's lasso takes the lights behind a blue count and on a locked
+     *  layer too, not on a hidden one; with Ctrl it adds. */
+    void aLassoPicksEveryLightInIt();
+    /** "3/4" and a ring while some of a count's lights are picked. */
+    void aCountSaysHowManyArePicked();
+    /** White in Design, whoever picked it; orange in Operate, as before. */
+    void thePlotMarksAPickInDesignOnly();
+    /** Esc on the plot: its own selection and the lights picked elsewhere. */
+    void onlyAPickInAViewIsMarked();
+    void escLetsGoOfEveryPick();
+    /** ProgrammerController::pickPlace(). */
+    void whereAPickWasMade();
+    /** SelectionShape::words() and the names beside the lights (PickNames). */
+    void aPickInWords();
+    /** The right-click menu on one of the picked lights is about all of
+     *  them, the ones the plot can't select too. */
+    void theMenuOnAPickedLightIsForAllOfThem();
 
 private:
     Doc *m_doc = nullptr;

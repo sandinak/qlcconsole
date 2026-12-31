@@ -98,8 +98,9 @@ int ShowReviewCli::cliMain(int argc, char **argv)
 }
 
 /** Which universes the file patches an output (or, with @a inputs, an input
- *  or a controller slot) on: the Doc loads no I/O. */
-static QSet<quint32> universesWithPatch(const QString &path, bool inputs)
+ *  or a controller slot) on: the Doc loads no I/O. @a boards: the profiles
+ *  of what the inputs are, or were, on. */
+static QSet<quint32> universesWithPatch(const QString &path, bool inputs, QStringList *boards = nullptr)
 {
     QSet<quint32> unis;
     QFile file(path);
@@ -121,6 +122,13 @@ static QSet<quint32> universesWithPatch(const QString &path, bool inputs)
                      && (inputs ? (r.name() == KXMLQLCUniverseInputPatch || r.name() == KXMLQLCUniverseInputSlot)
                                 : r.name() == KXMLQLCUniverseOutputPatch))
                 unis.insert(quint32(current));
+            if (inMap && current >= 0 && boards != nullptr
+                && (r.name() == KXMLQLCUniverseInputPatch || r.name() == KXMLQLCUniverseInputSlotDevice))
+            {
+                const QString board = r.attributes().value(KXMLQLCUniverseProfileName).toString();
+                if (!board.isEmpty() && !boards->contains(board))
+                    *boards << board;
+            }
         }
         else if (t == QXmlStreamReader::EndElement)
         {
@@ -272,7 +280,7 @@ int ShowReviewCli::run(const QStringList &args, QTextStream &out, QTextStream &e
     doc.showReview()->setVcFile(info.absoluteFilePath());
     options.outputsLoaded = false;
     options.universesWithOutput = universesWithPatch(info.absoluteFilePath(), false);
-    options.universesWithInput = universesWithPatch(info.absoluteFilePath(), true);
+    options.universesWithInput = universesWithPatch(info.absoluteFilePath(), true, &options.boards);
 
     const ShowReview::Result result = doc.showReview()->run(options);
 

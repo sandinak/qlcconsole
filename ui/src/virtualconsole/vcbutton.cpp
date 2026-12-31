@@ -765,11 +765,19 @@ void VCButton::slotKeyReleased(const QKeySequence& keySequence)
         return;
     }
 
-    if (acceptsInput() == false)
-        return;
-
-    if (m_keySequence == keySequence)
+    /* A Flash's too: its frame disabled or its page turned while the key was
+       down, the release was dropped and the light stayed on. */
+    if (m_keySequence == keySequence && (m_action == Flash || acceptsInput()))
         releaseFunction();
+}
+
+void VCButton::slotModeChanged(Doc::Mode mode)
+{
+    /* Design with a Flash held (a key, a pad, the mouse): its release does
+       nothing there, and the light would stay on. */
+    if (mode == Doc::Design && m_action == Flash && state() == Active)
+        releaseFunction();
+    VCWidget::slotModeChanged(mode);
 }
 
 void VCButton::updateFeedback()
@@ -817,6 +825,16 @@ void VCButton::slotInputValueChanged(quint32 universe, quint32 channel, uchar va
         if (!src.isNull() && src->isValid() && src->universe() == universe
             && (src->channel() & 0xFFFF) == (channel & 0xFFFF))
             m_doc->controlMap()->blackoutGuard()->release(QStringLiteral("vc:%1").arg(id()));
+    }
+
+    /* A Flash's release too, from the control that holds it: its frame
+       disabled or its page turned meanwhile, the light stayed on. */
+    if (m_action == Flash && value == 0 && state() == Active && m_flashHeldFrom == universe && !acceptsInput())
+    {
+        QSharedPointer<QLCInputSource> src = inputSource();
+        if (!src.isNull() && src->isValid() && src->universe() == universe
+            && (src->channel() & 0xFFFF) == (channel & 0xFFFF))
+            releaseFunction();
     }
 
     /* Don't let input data through in design mode or if disabled */
@@ -1961,8 +1979,9 @@ FunctionParent VCButton::functionParent() const
 
 void VCButton::releaseFunction()
 {
-    /* Don't allow operation during design mode */
-    if (mode() == Doc::Design)
+    /* Don't allow operation during design mode: only a Flash that is still
+       held is let go of (one already off does nothing below) */
+    if (mode() == Doc::Design && m_action != Flash)
         return;
     m_flashHeldFrom = 0xFFFFFFFF;
 

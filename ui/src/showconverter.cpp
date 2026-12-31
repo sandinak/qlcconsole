@@ -28,6 +28,7 @@
 #include <QLabel>
 #include <QSet>
 
+#include "apputil.h"
 #include "showconverter.h"
 #include "virtualconsole.h"
 #include "importsheet.h"
@@ -274,7 +275,7 @@ void ShowConverter::build()
             noTick(item);
             item->setText(2, m_kind == Upgrade ? tr("kept as a function") : tr("stays a function"));
             item->setText(3, QString());
-            item->setForeground(0, palette().brush(QPalette::Disabled, QPalette::Text));
+            item->setForeground(0, AppUtil::quietTextColor(palette()));
         }
     }
     if (m_kind == Upgrade)
@@ -516,7 +517,7 @@ void ShowConverter::buildUpgradeRows()
 
     // Chasers upgraded in place already: greyed, why, and Restore
     // original… on the row.
-    const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
+    const QBrush grey = AppUtil::quietTextColor(palette());
     for (const Production &p : st->productions())
         for (const CueList &l : p.lists)
         {
@@ -640,7 +641,7 @@ void ShowConverter::buildCaptureRows()
         {
             noTick(item);
             item->setText(2, tr("stays raw: %1").arg(r.plan.why));
-            item->setForeground(0, palette().brush(QPalette::Disabled, QPalette::Text));
+            item->setForeground(0, AppUtil::quietTextColor(palette()));
         }
     }
     for (int c = 0; c < m_captureTable->columnCount(); ++c)

@@ -223,6 +223,30 @@ void FixtureIndex_Test::installNeverOverwritesADefinitionAlreadyHere()
     QVERIFY(f.readAll().contains("edited here"));
 }
 
+void FixtureIndex_Test::twoLightsWithOneFileNameAreBothKept()
+{
+    // "Par 56" and "Par-56" are two lights whose files would have one name.
+    QLCFixtureDefCache cache;
+    const QDir folder = QLCFixtureDefCache::userDefinitionDirectory();
+    QByteArray first;
+    for (const char *model : { "Par 56", "Par-56", "Par/56" })
+    {
+        const QByteArray a = qxf(QStringLiteral("Acme"), QString::fromLatin1(model));
+        const FixtureIndex::Entry e = entryFor(QStringLiteral("Acme"), QString::fromLatin1(model), a);
+        QString error;
+        QVERIFY2(FixtureIndex::install(&cache, e, a, &error) != nullptr, qPrintable(error));
+        QFile f(folder.absoluteFilePath(QStringLiteral("Acme-Par-56.qxf")));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray now = f.readAll();
+        if (first.isEmpty())
+            first = now;
+        QCOMPARE(now, first);
+    }
+    QCOMPARE(folder.entryList({ QStringLiteral("*.qxf") }, QDir::Files).size(), 3);
+    for (const char *model : { "Par 56", "Par-56", "Par/56" })
+        QVERIFY(cache.fixtureDef(QStringLiteral("Acme"), QString::fromLatin1(model)) != nullptr);
+}
+
 void FixtureIndex_Test::fileNamesAreSafe()
 {
     FixtureIndex::Entry e;

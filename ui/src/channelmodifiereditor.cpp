@@ -219,7 +219,7 @@ void ChannelModifierEditor::slotSaveClicked()
     ChannelModifier *newModifier = new ChannelModifier();
     newModifier->setName(m_templateNameEdit->text());
     newModifier->setModifierMap(map);
-    const bool saved = newModifier->saveXML(filename) == QFile::NoError;
+    const QFile::FileError error = newModifier->saveXML(filename);
     if (modifier == NULL)
     {
         QTreeWidgetItem *item = new QTreeWidgetItem(m_templatesTree);
@@ -233,11 +233,15 @@ void ChannelModifierEditor::slotSaveClicked()
         modifier->setMissing(false);
         delete newModifier;
     }
-    if (saved)
+    if (error == QFile::NoError)
         modifier->setSourceFile(filename);
     m_missingNote->hide();
     // A show that carries a copy of it carries this one from now on
     m_doc->showEmbedding()->modifierSaved(modifier->name());
+    if (error != QFile::NoError)
+        QMessageBox::warning(this, tr("Save"),
+                             tr("%1 could not be written, so this template isn't on this computer once qlcconsole "
+                                "closes. A name with no / in it may help.").arg(QDir::toNativeSeparators(filename)));
 }
 
 void ChannelModifierEditor::slotUnsetClicked()

@@ -92,6 +92,8 @@ signals:
     void sectionRequested(const QString &key);
     /** The Control surfaces hub asks for the Virtual Console tab. */
     void virtualConsoleRequested();
+    /** Settings, on @p page ("webpages": the web pages' own settings) */
+    void settingsRequested(const QString &page);
 
 protected:
     void showEvent(QShowEvent *ev) override;
@@ -163,13 +165,9 @@ private:
     QLabel *m_outLast = nullptr;
 
     // Web access (the show's own setting, Doc::webAccess())
-    QCheckBox *m_webCheck;
-    QSpinBox *m_webPortSpin;
-    QCheckBox *m_webNetworkCheck;
-    QCheckBox *m_webLoginCheck;
+    QPushButton *m_webSettings;
     QLabel *m_webWhere;
     QLabel *m_webQr;
-    class QComboBox *m_webReach = nullptr;
     class QComboBox *m_webPhone = nullptr;
     QLabel *m_webStatus;
 

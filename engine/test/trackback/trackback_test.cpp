@@ -1636,6 +1636,35 @@ void TrackBack_Test::theCurtainSaysSinceWhenItIsHeld()
     QCOMPARE(machines->held(house), QString());
 }
 
+/* ~Doc frees the output rules, then empties the show, which says so while the
+   curtain still stands open. Who asks then is answered: it crashed the app as
+   it quit (2026-12-30). */
+void TrackBack_Test::aCurtainIsAskedForAsTheShowCloses()
+{
+    Chaser *c = houseAndCurtainList(false, true, false);
+    QVERIFY(c != nullptr);
+    m_doc->outputRuleKeeper()->rebuild();
+    for (int i = 0; i < 2; ++i)
+    {
+        act(c, { Go, 0 });
+        land(c);
+    }
+    QVERIFY(m_doc->stageMachines()->held().contains("Main drape curtain: open, set in this cue"));
+    Doc *doc = m_doc;
+    int asked = 0;
+    QStringList held;
+    connect(doc->showTree(), &ShowTreeController::changed, this, [doc, c, &asked, &held]() {
+        QVERIFY(doc->outputRuleKeeper() == nullptr);
+        ++asked;
+        held = doc->stageMachines()->held();
+        doc->stageMachines()->backMoves(c);
+    });
+    delete m_doc;
+    m_doc = nullptr;
+    QVERIFY(asked > 0);
+    QCOMPARE(held.filter("Main drape curtain: open").size(), 1);
+}
+
 void TrackBack_Test::aCurtainPulledByHandIsCalledUntilDone()
 {
     Chaser *c = houseAndCurtainList(false, true, false);
@@ -1723,6 +1752,24 @@ void TrackBack_Test::aCurtainPulledByHandIsCalledUntilDone()
     QCOMPARE(up.count(), 1);
     QCOMPARE(up.first().cueId, two);
     QCOMPARE(up.first().standby, QString("Main drape curtain: pull open"));
+    // For the stage manager: every cue still to come, each with all it calls.
+    const QList<CrewCalls::Ahead> ahead = crew->ahead();
+    QCOMPARE(ahead.count(), c->stepsCount() - 1);
+    QCOMPARE(ahead.first().cueId, two);
+    QCOMPARE(ahead.first().calls.count(), 2);
+    QCOMPARE(ahead.first().calls.at(0).standby, QString("Lights out"));
+    QCOMPARE(ahead.first().calls.at(1).standby, QString("Main drape curtain: pull open"));
+    QVERIFY(ahead.at(1).calls.isEmpty());
+    QCOMPARE(crew->ahead(1).count(), 1);
+    QVERIFY(crew->ahead(0).isEmpty());
+    // Their view is there whatever becomes of the stations; a station's phone goes with it.
+    const quint32 spare = crew->addStation("Spare");
+    crew->setPhones({ CrewCalls::kStageManager, spare });
+    CrewCalls::Plan without = crew->plan();
+    without.stations.removeIf([spare](const CrewCalls::Station &one) { return one.id == spare; });
+    crew->setPlan(without);
+    QVERIFY(crew->hasPhone(CrewCalls::kStageManager));
+    QVERIFY(!crew->hasPhone(spare));
     const quint32 closed = call.serial;
     act(c, { Go, 0 });
     land(c);

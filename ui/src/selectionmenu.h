@@ -20,13 +20,17 @@
 #ifndef SELECTIONMENU_H
 #define SELECTIONMENU_H
 
+#include <functional>
 #include <QCoreApplication>
 #include <QList>
 
+#include "fixturegroup.h"
 #include "qlcui_export.h"
 
-class QMenu;
+class SelectionShape;
 class Workbench;
+class QWidget;
+class QMenu;
 class Doc;
 
 /** @addtogroup ui
@@ -44,6 +48,9 @@ class Doc;
  *   there. One undo step each; greyed, with the reason, with nothing open;
  * - **Recent Cues ▸** and **Choose a Cue…** (CueChooser): a new layer in
  *   that cue, without leaving the page.
+ *
+ * Lights that are all of a group's go in as that group, and it is said in the
+ * command line's words (LightsAsGroup), with a button that has just the lights.
  */
 class QLC_UI_EXPORT SelectionMenu
 {
@@ -56,14 +63,17 @@ public:
 
     /** Add "Use in Cue ▸" to @a menu for @a fixtures (empty: the programmer
      *  selection). @a bench: where the first two go (null:
-     *  currentWorkbench()). Returns the submenu. */
-    static QMenu *addTo(QMenu *menu, Doc *doc, const QList<quint32> &fixtures, Workbench *bench = nullptr);
+     *  currentWorkbench()). @a group: the fixture group whose row it is, so
+     *  they go in as that one without a word. Returns the submenu. */
+    static QMenu *addTo(QMenu *menu, Doc *doc, const QList<quint32> &fixtures, Workbench *bench = nullptr,
+                        quint32 group = FixtureGroup::invalidId());
 
     static QString title();
 
     /** A new layer on @a fixtures in cue @a cueId (a layer for each whole
      *  group), one undo step, said on the notice line. */
-    static bool newLayerIn(Doc *doc, quint32 cueId, const QList<quint32> &fixtures);
+    static bool newLayerIn(Doc *doc, quint32 cueId, const QList<quint32> &fixtures, QWidget *parent = nullptr,
+                           quint32 group = FixtureGroup::invalidId());
 
     /** Cue @a cueId was opened or used: first in Recent Cues ▸. */
     static void noteCue(Doc *doc, quint32 cueId);
@@ -71,6 +81,16 @@ public:
     static QList<quint32> recentCues(Doc *doc);
     /** 'Cue 12 “Verse 1”' */
     static QString cueText(Doc *doc, quint32 cueId);
+
+private:
+    /** Puts lights in a cue as @a as, one undo step: what it did ("" nothing). */
+    using Put = std::function<QString(const SelectionShape &as)>;
+    /** @a doIt with @a lights as what they are (@a group: that, it was asked
+     *  for), said on the notice line: always, or only where they became a
+     *  group. False: nothing done. */
+    static bool put(Doc *doc, const QList<quint32> &lights, quint32 group, QWidget *parent, bool always, const Put &doIt);
+    /** Which of the groups that have just @a lights it is, asked (invalid: Cancel). */
+    static quint32 askWhichGroup(Doc *doc, const QList<quint32> &lights, QWidget *parent);
 };
 
 /** @} */

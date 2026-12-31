@@ -195,11 +195,13 @@ void ShowNotes_Test::anEmptiedPaneDrawsNoOldNoteOverItsEmptyLine()
 
     QVERIFY(view.selectNode(m_cue1));
     QVERIFY(pane->shownNotes().isEmpty());
-    QLabel *empty = pane->findChild<QLabel *>("stNotesEmpty");
-    QVERIFY(empty != nullptr);
-    QVERIFY(!empty->isHidden());
     for (QWidget *w : pane->findChildren<QWidget *>("stNoteEntry"))
         QVERIFY2(w->isHidden(), "a taken-down note is still shown");
+    // An item with no notes needs no line that says so (0.7): the box to add
+    // one is there. The list takes no room either.
+    QVERIFY(pane->findChild<QLabel *>("stNotesEmpty")->isHidden());
+    QVERIFY(pane->findChild<QWidget *>("stNotesScroll")->isHidden());
+    QVERIFY(!pane->input()->isHidden());
 }
 
 void ShowNotes_Test::addTickAndUndoFromThePane()

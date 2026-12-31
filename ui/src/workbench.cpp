@@ -21,6 +21,7 @@
 #include <QStackedWidget>
 #include <QScrollArea>
 #include <QToolButton>
+#include <QButtonGroup>
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -30,6 +31,7 @@
 #include <QSplitter>
 #include <QLabel>
 #include <functional>
+#include <QApplication>
 #include <QTimer>
 #include <QToolTip>
 #include <QCursor>
@@ -37,6 +39,7 @@
 #include <QMessageBox>
 #include <QDebug>
 
+#include "apputil.h"
 #include "functioneditorguard.h"
 #include "app.h"
 #include "treefold.h"
@@ -64,6 +67,8 @@
 #include "showtreeview.h"
 #include "effectdesigner.h"
 #include "treecuestack.h"
+#include "flowlayout.h"
+#include "layersfold.h"
 #include "refinepanel.h"
 #include "focusmenu.h"
 #include "undogesture.h"
@@ -146,13 +151,20 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
     // ⌘I ("Why is this on?") opens on what is picked here.
     connect(this, &Workbench::fixturesSelected, this,
             [](const QList<quint32> &ids) { WhyOnPanel::noteSelection(ids); });
-    QHBoxLayout *root = new QHBoxLayout(this);
+    QVBoxLayout *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(3);
+    m_foldedHead = new QWidget(this);
+    m_foldedHead->setObjectName(QStringLiteral("workbenchFoldedHead"));
+    QVBoxLayout *foldedHead = new QVBoxLayout(m_foldedHead);
+    foldedHead->setContentsMargins(0, 0, 0, 0);
+    m_foldedHead->hide();
+    root->addWidget(m_foldedHead);
     m_split = new QSplitter(Qt::Horizontal, this);
     m_split->setObjectName(QStringLiteral("workbenchSplitter"));
     // A handle stops at a pane's minimum: never snaps a pane shut.
     m_split->setChildrenCollapsible(false);
-    root->addWidget(m_split);
+    root->addWidget(m_split, 1);
 
     // --- The middle column: header, layers, add bar ---
     QWidget *column = new QWidget(m_split);
@@ -186,6 +198,7 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
     col->addWidget(m_rows, 1);
     buildAddBar(column);
     m_split->addWidget(column);
+    column->installEventFilter(this);   // its floor moves: fitDesigner() again
 
     // --- The editor pane ---
     buildEditorPane();
@@ -314,6 +327,24 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
         });
 
     connect(m_lookEditor, SIGNAL(paletteChanged(quint32)), this, SLOT(slotLookEdited(quint32)));
+    /* The palette open here is gone (its making undone, or deleted): back to
+       the page of what is selected. Its page stayed, with the old values on
+       it. Once the step is over: an undo may put the same one back. */
+    connect(m_doc, &Doc::paletteRemoved, this, [this](quint32 id) {
+        if (id != m_lookEditor->paletteId())
+            return;
+        QTimer::singleShot(0, this, [this, id]() {
+            if (m_lookEditor->paletteId() != id || m_doc->palette(id) != nullptr)
+                return;
+            const bool typing = m_lookEditor->isAncestorOf(QApplication::focusWidget());
+            if (currentPage() == LookPage)
+                slotRowsSelectionChanged();
+            if (m_lookEditor->paletteId() == id)
+                m_lookEditor->setPalette(QLCPalette::invalidId());
+            if (typing)
+                focusRows();
+        });
+    });
     connect(m_lookEditor, &LookEditor::lookFocusChanged, this, &Workbench::currentPaletteIdChanged);
     connect(m_lookEditor, &LookEditor::lookFocusChanged, this, &Workbench::updateTrialPalette);
     // A live value (an effect's parameter): the preview only -- never the
@@ -438,15 +469,21 @@ QSize Workbench::minimumSizeHint() const
     QSize s = QWidget::minimumSizeHint();
     if (m_split == nullptr)
         return s;
+    // Folded: the header stands over the page, and no rows beside it.
+    int above = 0;
+    if (m_rowsFolded && !m_foldedHead->isHidden())
+        above = m_foldedHead->sizeHint().height() + layout()->spacing();
     for (int i = 0; i < m_split->count(); ++i)
     {
         QWidget *pane = m_split->widget(i);
+        if (m_rowsFolded && pane->isHidden())
+            continue;
         if (QStackedWidget *stack = qobject_cast<QStackedWidget *>(pane))
             if (stack->currentWidget() != nullptr)
                 pane = stack->currentWidget();
         const int w = qMax(pane->minimumSizeHint().width(), m_split->widget(i)->minimumSizeHint().width());
         if (pane->layout() != nullptr && w > 0)
-            s.setHeight(qMax(s.height(), pane->layout()->totalMinimumHeightForWidth(w)));
+            s.setHeight(qMax(s.height(), above + pane->layout()->totalMinimumHeightForWidth(w)));
     }
     return s;
 }
@@ -470,19 +507,21 @@ void Workbench::buildHeader(QWidget *column)
     connect(StateColours::instance(), &StateColours::changed, this, [this]() { updateHeader(); });
 
     QHBoxLayout *crumbRow = new QHBoxLayout;
+    m_crumbRow = crumbRow;
     m_backBtn = new QToolButton(head);
     m_backBtn->setObjectName(QStringLiteral("workbenchBack"));
     m_backBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    m_backBtn->setStyleSheet(QStringLiteral("QToolButton { color: #e0b44a; }"));
+    AppUtil::setThemedSheet(m_backBtn, QStringLiteral("QToolButton { color: @ink:#e0b44a@; }"));
     connect(m_backBtn, &QToolButton::clicked, this, [this]() { goBack(); });
     crumbRow->addWidget(m_backBtn);
     m_crumb = new QLabel(head);
     m_crumb->setObjectName(QStringLiteral("workbenchCrumb"));
-    m_crumb->setEnabled(false);       // greyed: where, not what
+    AppUtil::setThemedText(m_crumb);  // quiet: where, not what
     crumbRow->addWidget(m_crumb, 1);
     m_headerLayout->addLayout(crumbRow);
 
     QHBoxLayout *titleRow = new QHBoxLayout;
+    m_titleRow = titleRow;
     m_title = new QLabel(head);
     m_title->setObjectName(QStringLiteral("workbenchTitle"));
     m_title->setStyleSheet(QStringLiteral("QLabel { font-size: 15pt; font-weight: bold; }"));
@@ -546,7 +585,33 @@ void Workbench::buildHeader(QWidget *column)
     QHBoxLayout *rigRow = new QHBoxLayout;
     m_onRig = new QLabel(head);
     m_onRig->setObjectName(QStringLiteral("workbenchOnRig"));
+    m_onRig->setWordWrap(true);         // a long cue name goes on a second line, never a wider window
     rigRow->addWidget(m_onRig, 1);
+    // Docked in the Show Tree: the cue page's own pair, in its words.
+    QButtonGroup *where = new QButtonGroup(head);
+    where->setExclusive(true);
+    auto addWhere = [&](const char *name, const QString &text, const QString &tip, bool screens) {
+        QToolButton *b = new QToolButton(head);
+        b->setObjectName(QLatin1String(name));
+        b->setText(text);
+        b->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        b->setCheckable(true);
+        b->setToolTip(tip);
+        b->hide();
+        where->addButton(b);
+        rigRow->addWidget(b);
+        connect(b, &QToolButton::clicked, this, [this, screens]() {
+            if (m_setScreensOnly)
+                m_setScreensOnly(screens);
+            updateOnRig();
+        });
+        return b;
+    };
+    m_onStageBtn = addWhere("workbenchOnStage", tr("On stage"),
+                            tr("PREVIEW: a cue you pick plays on the rig (Design)"), false);
+    m_screensOnlyBtn = addWhere("workbenchScreensOnly", tr("Screens only"),
+                                tr("PREVIEW: a cue you pick shows in the rig views only: the stage keeps what "
+                                   "it has (as in Operate). Play puts it on stage."), true);
     m_playBtn = new QToolButton(head);
     m_playBtn->setObjectName(QStringLiteral("workbenchPlay"));
     m_playBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -555,6 +620,13 @@ void Workbench::buildHeader(QWidget *column)
         {
             // Operate: Blind <-> Play Live, one click each way.
             setPlayLive(!m_playLive);
+            return;
+        }
+        if (staysOffStage())
+        {
+            // Screens only: Play is asking for the stage, as on a cue's page.
+            takeStage();
+            updateOnRig();
             return;
         }
         if (m_ownPreview && m_stack != nullptr && m_stack->ownPreviewHeld())
@@ -606,6 +678,21 @@ void Workbench::buildHeader(QWidget *column)
     rigRow->addWidget(m_soloBtn);
     m_headerLayout->addLayout(rigRow);
 
+    // Beside the tree, that has them: the cue's layers as one line. + Scene
+    // and + Effect are on it while it is closed (updateRowsFold()).
+    m_layersBar = new QWidget(head);
+    m_layersBar->setObjectName(QStringLiteral("workbenchLayersBar"));
+    FlowLayout *layersLine = new FlowLayout(m_layersBar, 0, 4, 4);
+    m_layersFold = new LayersFold(QStringLiteral("workbench"), m_layersBar);
+    m_layersFold->setObjectName(QStringLiteral("workbenchLayersFold"));
+    m_layersFold->setToolTip(tr("The layers are in the tree beside this. Open the line for the Workbench's own "
+                                "rows: every value under its layer, and the order they play in."));
+    m_layersFold->hide();
+    connect(m_layersFold, &QToolButton::toggled, this, &Workbench::updateHeader);
+    layersLine->addWidget(m_layersFold);
+    m_layersBar->hide();
+    m_headerLayout->addWidget(m_layersBar);
+
     // UX-61: a look built here becomes a cue in the Show Tree: a button as
     // the others in this column (it was a link, until bench D8), with the
     // same words and the same doing as a scene's right-click menu.
@@ -621,7 +708,90 @@ void Workbench::buildHeader(QWidget *column)
     });
     m_headerLayout->addWidget(m_recordPointer, 0, Qt::AlignLeft);
 
+    m_header = head;
     col->addWidget(head);
+}
+
+/* Two rows instead of five: what the page under it says (the name in the
+   band, the times, the note) isn't said twice. */
+void Workbench::layOutHeader(bool compact)
+{
+    m_headerLayout->removeWidget(m_dockBand);
+    m_crumbRow->removeWidget(m_dockBand);
+    for (QWidget *w : { static_cast<QWidget *>(m_kind), static_cast<QWidget *>(m_refineBtn) })
+    {
+        m_titleRow->removeWidget(w);
+        m_crumbRow->removeWidget(w);
+        (compact ? m_crumbRow : m_titleRow)->addWidget(w);
+    }
+    if (compact)
+        m_crumbRow->insertWidget(m_crumbRow->indexOf(m_backBtn) + 1, m_dockBand, 1);
+    else
+        m_headerLayout->insertWidget(0, m_dockBand);
+    // A long name is cut short there, never a wider window.
+    m_dockBand->setSizePolicy(compact ? QSizePolicy::Ignored : QSizePolicy::Preferred, QSizePolicy::Preferred);
+    m_crumb->setVisible(!compact);
+    m_title->setVisible(!compact);
+}
+
+void Workbench::updateRowsFold()
+{
+    const TreeCueStack *cue = m_returnTo ? qobject_cast<const TreeCueStack *>(m_stack) : nullptr;
+    if (cue != nullptr)
+        m_layersFold->setCounts(cue->layerCounts());
+    // A cue with none: its page says where they come from.
+    m_layersFold->setVisible(cue != nullptr && (m_layersFold->counts().all() > 0 || m_layersFold->isOpen()));
+    m_layersBar->setVisible(cue != nullptr);
+    const bool fold = cue != nullptr && !m_layersFold->isOpen();
+    if (fold != m_rowsFolded)
+    {
+        m_rowsFolded = fold;
+        QWidget *column = m_split->widget(0);
+        const bool inRows = column->isAncestorOf(QApplication::focusWidget());
+        layOutHeader(fold);
+        if (fold)
+            m_foldedHead->layout()->addWidget(m_header);
+        else
+            qobject_cast<QVBoxLayout *>(column->layout())->insertWidget(0, m_header);
+        // Adding goes on without the rows: the two that do are on the line.
+        for (QToolButton *b : { m_addEffectBtn, m_addSceneBtn })
+        {
+            if (fold)
+                m_addBarLayout->removeWidget(b);
+            else
+                m_layersBar->layout()->removeWidget(b);
+        }
+        if (fold)
+            for (QToolButton *b : { m_addSceneBtn, m_addEffectBtn })
+                m_layersBar->layout()->addWidget(b);
+        else
+            for (QToolButton *b : { m_addEffectBtn, m_addSceneBtn })
+                m_addBarLayout->insertWidget(0, b);
+        // What is selected in them, and a board's strips, go on as before.
+        m_rows->keepUpBeside(fold ? this : nullptr);
+        fitDesigner();
+        if (inRows && fold)
+            m_layersFold->setFocus(Qt::OtherFocusReason);
+        emit roomWanted();
+    }
+    // updateHeader() has just said all of it; two rows have no room for that.
+    m_dockBand->setToolTip(m_rowsFolded ? m_info->text() : QString());
+    if (m_rowsFolded)
+        m_info->setText(cue->flagLines().join(QLatin1Char('\n')));
+    m_info->setVisible(!m_rowsFolded || !m_info->text().isEmpty());
+}
+
+bool Workbench::wantsRoom() const
+{
+    return !m_rowsFolded || m_designing || (m_page->currentWidget() == m_functionPage && m_lentPane.isNull());
+}
+
+void Workbench::focusRows()
+{
+    if (m_rowsFolded)
+        m_layersFold->setFocus(Qt::OtherFocusReason);
+    else
+        m_rows->setFocus(Qt::OtherFocusReason);
 }
 
 void Workbench::buildAddBar(QWidget *column)
@@ -632,6 +802,7 @@ void Workbench::buildAddBar(QWidget *column)
     QHBoxLayout *hl = new QHBoxLayout(bar);
     hl->setContentsMargins(0, 0, 0, 0);
     hl->setSpacing(4);
+    m_addBarLayout = hl;
 
     m_addSceneBtn = new QToolButton(bar);
     m_addSceneBtn->setObjectName(QStringLiteral("workbenchAddScene"));
@@ -764,6 +935,7 @@ void Workbench::buildEditorPane()
         QVBoxLayout *sl = new QVBoxLayout(m_scenePage);
         sl->setContentsMargins(4, 4, 4, 4);
         m_sceneHeading = new QLabel(m_scenePage);
+        m_sceneHeading->setTextFormat(Qt::PlainText);
         m_sceneHeading->setObjectName(QStringLiteral("sceneHeading"));
         m_sceneHeading->setStyleSheet(QStringLiteral("QLabel { font-size: 13pt; font-weight: bold; }"));
         m_sceneHeading->setWordWrap(true);
@@ -1019,7 +1191,7 @@ bool Workbench::backOut()
     if (m_paletteDetour && currentPage() == LookPage)
     {
         slotRowsSelectionChanged();
-        m_rows->setFocus(Qt::OtherFocusReason);
+        focusRows();
         return true;
     }
     // A group's layout: its ← Back.
@@ -1027,7 +1199,7 @@ bool Workbench::backOut()
         && !m_groupBackButton->isHidden())
     {
         m_groupBackButton->click();
-        m_rows->setFocus(Qt::OtherFocusReason);
+        focusRows();
         return true;
     }
     /* The effect designer in the editor pane: left as clicking away leaves
@@ -1065,7 +1237,7 @@ bool Workbench::backOut()
         {
             slotRowsSelectionChanged();
         }
-        m_rows->setFocus(Qt::OtherFocusReason);
+        focusRows();
         return true;
     }
     return goBack();
@@ -1159,7 +1331,9 @@ void Workbench::selectLayer(int index)
 {
     /* The rows were out of sight while a designer had the width: they catch
        up on show (a hidden outline only marks itself stale). */
-    if (m_split->widget(0)->isHidden())
+    if (m_rowsFolded)
+        m_rows->catchUp();
+    else if (m_split->widget(0)->isHidden())
         m_split->widget(0)->show();
     QTreeWidgetItem *it = m_rows->layerItem(index);
     if (it == nullptr)
@@ -1257,6 +1431,7 @@ void Workbench::updateHeader()
         m_kind->hide();
         m_info->setText(tr("Click a scene, collection or chaser on the left. Its layers come up here, "
                            "the selected row's editor on the right."));
+        updateRowsFold();
         return;
     }
     const QString where = m_stack->where();
@@ -1279,6 +1454,7 @@ void Workbench::updateHeader()
         m_lockedBanner = ShowTreeView::lockedBanner(m_info->parentWidget(), m_doc, loadedFunction());
         m_headerLayout->addWidget(m_lockedBanner);
     }
+    updateRowsFold();
     updateOnRig();
 }
 
@@ -1332,7 +1508,7 @@ namespace
 /* "On the rig" is set on a change only: updateOnRig() runs from many places,
    and setStyleSheet() re-polishes the label even for the same sheet (UX-74). */
 void onRigText(QLabel *l, const QString &t) { if (l->text() != t) l->setText(t); }
-void onRigStyle(QLabel *l, const QString &t) { if (l->styleSheet() != t) l->setStyleSheet(t); }
+void onRigStyle(QLabel *l, const QString &t) { AppUtil::setThemedSheet(l, t); }
 }
 
 void Workbench::updateOnRig()
@@ -1362,6 +1538,23 @@ void Workbench::updateOnRig()
         QSignalBlocker block(m_soloBtn);
         m_soloBtn->setChecked(m_stack != nullptr && m_stack->solo());
     }
+    const bool where = bool(m_screensOnly);
+    for (QToolButton *b : { m_onStageBtn, m_screensOnlyBtn })
+    {
+        b->setVisible(where);
+        b->setEnabled(design);          // Operate never previews: the choice is Design's
+    }
+    if (where)
+        (m_screensOnly() ? m_screensOnlyBtn : m_onStageBtn)->setChecked(true);
+    if (canPlay && staysOffStage())
+    {
+        onRigText(m_onRig, tr("Not on stage"));
+        onRigStyle(m_onRig, QString());
+        m_playBtn->setText(tr("Play"));
+        m_playBtn->setToolTip(tr("Play this on the rig: the preview goes back to On stage"));
+        m_playBtn->setVisible(true);
+        return;
+    }
     if (m_ownPreview && m_stack != nullptr && m_stack->ownPreviewHeld())
     {
         // RC8: a list runs and GO took the stage -- Play previews instead.
@@ -1379,7 +1572,7 @@ void Workbench::updateOnRig()
         // W3: the back end says what plays (the Show Tree's words).
         const QString text = m_stack->ownPreviewText();
         onRigText(m_onRig, text.isEmpty() ? tr("▶ On the rig: %1").arg(m_stack->title()) : text);
-        onRigStyle(m_onRig, QStringLiteral("QLabel { color: #6cc08f; }"));
+        onRigStyle(m_onRig, QStringLiteral("QLabel { color: @ink:#6cc08f@; }"));
         m_playBtn->setText(tr("Stop"));
         m_playBtn->setToolTip(tr("Stop the preview (it plays again when you Play or load something)"));
         m_playBtn->setVisible(true);
@@ -1388,7 +1581,7 @@ void Workbench::updateOnRig()
     if (playing != nullptr)
     {
         onRigText(m_onRig, tr("▶ On the rig: %1").arg(playing->name()));
-        onRigStyle(m_onRig, QStringLiteral("QLabel { color: #6cc08f; }"));
+        onRigStyle(m_onRig, QStringLiteral("QLabel { color: @ink:#6cc08f@; }"));
         m_playBtn->setText(tr("Stop"));
         m_playBtn->setToolTip(tr("Stop the preview (it plays again when you Play or load something)"));
         m_playBtn->setVisible(true);
@@ -1396,7 +1589,7 @@ void Workbench::updateOnRig()
     else if (live != nullptr)
     {
         onRigText(m_onRig, tr("▶ Live: %1").arg(live->name()));
-        onRigStyle(m_onRig, QStringLiteral("QLabel { color: #6cc08f; }"));
+        onRigStyle(m_onRig, QStringLiteral("QLabel { color: @ink:#6cc08f@; }"));
         m_playBtn->setText(tr("Take Off Stage"));
         m_playBtn->setToolTip(tr("Stop playing this on the stage: what you change here stays off it again"));
         m_playBtn->setVisible(true);
@@ -1768,6 +1961,7 @@ void Workbench::showPage(Page page)
     m_page->setEnabled(m_stack == nullptr
                        || m_doc->showTree()->originalFor(loadedFunction()) == Function::invalidId());
     fitDesigner();
+    emit roomWanted();
     // The console's channels are drawn when it shows (a switch from one
     // fixture to another fires no showEvent).
     if (page == TargetPage && !m_fixtureScroll->isHidden())
@@ -1782,7 +1976,10 @@ void Workbench::showPage(Page page)
 
    Asked again on every resize and show while the designer is the pane (the
    first answer comes before the first layout, when the split is ~100 px), and
-   it changes the column only when the answer changes.
+   whenever the column lays itself out. Its floor is its header's text of the
+   moment -- 250 px before what plays is named, 480 after -- so it is taken as
+   kLayersWant at least, and never less again while this designer is open: the
+   layers don't come and go, or take the designer's room, as that text changes.
 
    The split this makes is never the person's: setSizes() does not emit
    splitterMoved, so SplitterHandles::remember() does not save it. A drag
@@ -1795,10 +1992,11 @@ void Workbench::fitDesigner()
     QWidget *column = m_split->widget(0);
     if (!designing)
     {
-        column->setVisible(true);       // as every page but the designer's has always done
+        column->setVisible(!m_rowsFolded);
+        m_foldedHead->setVisible(m_rowsFolded);
         if (m_designing)
         {
-            if (!m_designDragged && m_splitBeforeDesign.value(0) + m_splitBeforeDesign.value(1) > 200)
+            if (!m_rowsFolded && !m_designDragged && m_splitBeforeDesign.value(0) + m_splitBeforeDesign.value(1) > 200)
                 m_split->setSizes(m_splitBeforeDesign);
             m_splitBeforeDesign.clear();
             m_designDragged = false;
@@ -1810,13 +2008,23 @@ void Workbench::fitDesigner()
     {
         m_designing = true;
         m_designDragged = false;
+        m_designFloor = kLayersWant;
         m_splitBeforeDesign = m_split->sizes();
     }
+    if (m_rowsFolded)
+    {
+        // No column to share with: the header stays while the designer,
+        // at the height it asks for, leaves room for it.
+        column->setVisible(false);
+        m_foldedHead->setVisible(!m_benchPane && height() - m_foldedHead->sizeHint().height()
+                                                     >= m_effectPane->sizeHint().height());
+        return;
+    }
+    m_foldedHead->setVisible(false);
     const int total = m_split->width();
-    const int columnFloor = column->minimumSizeHint().width();
+    m_designFloor = qMax(m_designFloor, column->minimumSizeHint().width());
+    const int columnFloor = m_designFloor;
     const bool away = m_benchPane || total - columnFloor < kDesignerWants;
-    if (away == column->isHidden() && !away)
-        return;                 // already as asked, the column shown
     if (away)
     {
         if (!column->isHidden())
@@ -1825,7 +2033,7 @@ void Workbench::fitDesigner()
     }
     // Room for both: the column at its floor, unless the person has dragged.
     column->setVisible(true);
-    if (!m_designDragged)
+    if (!m_designDragged && m_split->sizes().value(0) != columnFloor)
         m_split->setSizes({ columnFloor, qMax(1, total - columnFloor) });
 }
 
@@ -2588,13 +2796,14 @@ QString Workbench::newLayerBlocker(const QList<quint32> &fixtures) const
     return QString();
 }
 
-bool Workbench::newLayerFromFixtures(const QList<quint32> &fixtures)
+bool Workbench::newLayerFromFixtures(const QList<quint32> &fixtures, const SelectionShape *as, int after)
 {
     if (!newLayerBlocker(fixtures).isEmpty())
         return false;
     // Whole groups picked are those groups: a layer each (Q201).
-    const SelectionShape shape = SelectionShape::resolve(m_doc, fixtures);
-    const int at = m_stack->addSelectionLayers(shape.groups, shape.fixtures, selectedLayer());
+    const SelectionShape shape = as != nullptr ? *as : SelectionShape::resolve(m_doc, fixtures);
+    const int at = m_stack->addSelectionLayers(shape.groups, shape.fixtures,
+                                               after == SelectedLayer ? selectedLayer() : after);
     if (at < 0)
         return false;
     layersChanged();
@@ -2621,12 +2830,14 @@ QString Workbench::addToLayerBlocker(const QList<quint32> &fixtures) const
     return QString();
 }
 
-bool Workbench::addFixturesToCurrentLayer(const QList<quint32> &fixtures)
+bool Workbench::addFixturesToCurrentLayer(const QList<quint32> &fixtures, const SelectionShape *as, int to)
 {
+    if (to != SelectedLayer)
+        selectLayer(to);
     if (!addToLayerBlocker(fixtures).isEmpty())
         return false;
     const int layer = currentLayer();
-    const SelectionShape shape = SelectionShape::resolve(m_doc, fixtures);
+    const SelectionShape shape = as != nullptr ? *as : SelectionShape::resolve(m_doc, fixtures);
     if (!m_stack->addSelectionToLayer(layer, shape.groups, shape.fixtures))
         return false;
     layersChanged();
@@ -2806,8 +3017,61 @@ QStringList Workbench::effectSignature(Scene *scene) const
     return sig;
 }
 
+bool Workbench::staysOffStage() const
+{
+    return m_screensOnly && !m_doc->isLocked() && m_screensOnly();
+}
+
+void Workbench::setPreviewWhere(const std::function<bool()> &screensOnly, const std::function<void(bool)> &set)
+{
+    m_screensOnly = screensOnly;
+    m_setScreensOnly = set;
+    updateOnRig();
+}
+
+void Workbench::previewWhereChanged()
+{
+    const ShowTreeController *st = m_doc->showTree();
+    if (staysOffStage())
+        stopPreview();
+    else
+    {
+        /* On stage again: what is loaded plays, as on a cue's page. A run
+           that took the stage keeps it, and a STOP ALL: a cue's own preview
+           knows both, anything else is held here. */
+        m_heldByRun = m_heldByRun && st != nullptr && !st->listsRunning().isEmpty();
+        m_previewHeld = m_heldByRun
+                        || (st != nullptr && st->stopHeld() && m_stack != nullptr && !m_stack->playsItself());
+    }
+    startPreview();
+    if (EffectDesigner *ed = qobject_cast<EffectDesigner *>(effectPane()))
+        ed->previewWhereChanged();
+    updateOnRig();
+}
+
+void Workbench::takeStage()
+{
+    m_previewHeld = false;
+    m_heldByRun = false;
+    if (m_setScreensOnly)
+        m_setScreensOnly(false);        // back here by previewWhereChanged()
+    m_previewHeld = false;              // the one who asks is at the desk: no STOP ALL holds it
+    if (m_stack != nullptr)
+        m_stack->releaseRunHold();
+    startPreview();
+    if (EffectDesigner *ed = qobject_cast<EffectDesigner *>(effectPane()))
+        ed->previewWhereChanged();
+}
+
 void Workbench::startPreview()
 {
+    if (staysOffStage() && isVisible() && m_stack != nullptr)
+    {
+        // Screens only: the rig views follow, the stage keeps what it has.
+        m_stack->showOnScreens();
+        updateOnRig();
+        return;
+    }
     // What is loaded plays, in Design only: never over a running show.
     if (m_doc->isLocked() || !isVisible() || m_previewHeld || m_stack == nullptr)
     {
@@ -3005,11 +3269,28 @@ void Workbench::resizeEvent(QResizeEvent *ev)
         fitDesigner();
 }
 
+bool Workbench::eventFilter(QObject *watched, QEvent *ev)
+{
+    // After the layout this event asks for, not in the middle of it.
+    if (m_designing && !m_refitQueued && ev->type() == QEvent::LayoutRequest && watched == m_split->widget(0))
+    {
+        m_refitQueued = true;
+        QTimer::singleShot(0, this, [this]() {
+            m_refitQueued = false;
+            if (m_designing)
+                fitDesigner();
+        });
+    }
+    return QWidget::eventFilter(watched, ev);
+}
+
 void Workbench::showEvent(QShowEvent *ev)
 {
     QWidget::showEvent(ev);
     if (m_designing)
         fitDesigner();
+    if (m_rowsFolded)
+        m_rows->catchUp();      // put off while the tab was away
     startPreview();
     startOperate();
     scheduleEncoderRings();
@@ -3020,7 +3301,13 @@ void Workbench::holdForRun(QStringList *held)
     // Only what previews here: an Operate run (startOperate) is the
     // operator's, not a preview.
     if (m_previewFunction == Function::invalidId() && !m_ownPreview)
+    {
+        // Screens only: nothing here to stop, but the run has the stage now
+        // (On stage again doesn't take it back; Play does).
+        if (staysOffStage())
+            m_previewHeld = m_heldByRun = true;
         return;
+    }
     if (held != nullptr)
     {
         if (!m_ownPreview)
@@ -3042,6 +3329,12 @@ void Workbench::playPicked()
     // Rehearsal: a click there stays off the stage, only Play shows.
     if (m_doc->isLocked() || m_doc->isRehearsalMode() || (!m_heldByRun && !stopped))
         return;
+    // Screens only: a click shows it in the rig views; only Play takes the stage.
+    if (staysOffStage())
+    {
+        startPreview();
+        return;
+    }
     m_previewHeld = false;
     m_heldByRun = false;
     if (m_stack != nullptr)
@@ -3055,6 +3348,8 @@ void Workbench::replayPicked(bool layerOnly)
     if (m_doc->isLocked() || m_stack == nullptr)
         return;
     // As Play: it is asking for the stage.
+    if (staysOffStage())
+        takeStage();
     m_previewHeld = false;
     if (m_heldByRun || (m_ownPreview && m_stack->ownPreviewHeld()))
         m_stack->releaseRunHold();
@@ -3345,6 +3640,8 @@ void Workbench::hostEffectPane(QWidget *pane, const QString &heading, bool bench
     m_funcEditor = pane;
     m_effectPane = pane;
     m_benchPane = bench;
+    if (EffectDesigner *ed = qobject_cast<EffectDesigner *>(pane))
+        ed->setOffStage([wb = QPointer<Workbench>(this)]() { return !wb.isNull() && wb->staysOffStage(); });
     m_functionHeading->setText(heading);
     m_functionLayout->addWidget(pane, 1);
     pane->show();

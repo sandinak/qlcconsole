@@ -101,10 +101,11 @@ for free-fly (no target).
 - The **target** is the saved location the Aim look points at.
 - **Edit mode:** the joystick moves the **saved target itself** (authoring); the
   move **persists** into the look.
-- **Run mode:** the joystick moves a **transient** copy — the saved target is
-  recorded on Run entry and **restored on exit**, so flying the followspot live
-  never corrupts the authored target. Only the effect's params (`followMode`,
-  `personHeight`) are saved.
+- **Run mode, and a running cue's follow spot in Design:** the joystick
+  **flies** the target (`StageTarget::fly()`), over where the show has it. The
+  saved target is never written, so there is nothing to restore on exit
+  ([BLOCKING.md](BLOCKING.md#the-follow-spot-stick)). Only the effect's params
+  (`followMode`, `personHeight`) are saved.
 - **Free-fly (no target):** the followspot.js effect flies each head's angle
   itself (single-head use); there is no shared point to converge on.
 
@@ -122,19 +123,19 @@ fight.
 
 ## followMode — seeding when a followspot takes over
 
-On scene activation / transition, the followspot seeds each fixture's beam from
-the scene's Target look:
+With a target (the scene has an Aim look), a cue that places the target always
+wins ([BLOCKING.md](BLOCKING.md#the-follow-spot-stick)). In one that doesn't:
 
-- **lastPosition** (default): hold the beam where the previous scene left it.
-  Persisted **per fixture across scene changes**, so heads don't jump on
-  transitions. Falls back to the Target look, then physical centre, the first
-  time when nothing has been recorded yet.
-- **snapToTarget**: seed from the Target look's pre-aimed angles on **every**
-  transition.
+- **lastPosition** (default): where a follow spot last had **that target**, not
+  where the heads were left: they may have been on someone else. Where the show
+  has it, when none did yet in this run.
+- **snapToTarget**: where the show has it, every time.
+
+With no target (free-fly), `lastPosition` is **per fixture**: each head goes on
+from where its own beam was left, else its physical centre.
 
 Either way the move to the seeded position obeys the **shortest-path, no-wipe**
-rule above — `lastPosition` simply has zero distance to travel, `snapToTarget`
-takes the short way to the target.
+rule above.
 
 ## Effect-script API tenets
 
@@ -245,7 +246,7 @@ do-everything effect.
 | Target | no  | Edit | converge on target | moves **+ saves** target location | on target | target location |
 | Target | no  | Run  | converge on target | idle | on target | — |
 | Target | yes | Edit | converge on moving spot | moves **+ saves** the target (heads converge) | on spot | target location |
-| Target | yes | Run  | converge on moving spot | moves **transient** aim point (target restored on exit) | on spot | params only |
+| Target | yes | Run  | converge on moving spot | **flies** the target (the show keeps its place) | on spot | params only |
 | None | yes | any | free-fly from centre, **scene fixtures only** | flies each head's angle | on beam | params only |
 | None / Standard | no | Run | scene drives DMX normally | idle | none | — |
 

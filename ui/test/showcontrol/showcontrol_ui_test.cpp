@@ -34,6 +34,7 @@
 #include <QtTest>
 #include <QElapsedTimer>
 
+#include "../../../engine/test/common/udpstorm.h"
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
 #include "chasereditor.h"
@@ -206,6 +207,22 @@ void ShowControlUi_Test::oscFromTheNetworkFiresTheCue()
         m_doc->masterTimer()->timerTick();
 }
 
+/* A cue command that comes faster than it is read (QLab in a loop, a cable
+   looped back into its own switch): the port was read until none was left,
+   which was never, and GO, Stop and the keyboard waited behind it. */
+void ShowControlUi_Test::aStormLeavesTheConsoleAlive()
+{
+    makeList(3);
+    ShowControlListener listener(m_doc);
+    const int port = listenOnAFreePort(listener);
+    QVERIFY2(port > 0, qPrintable(listener.status()));
+    const int turns = UdpStorm::turnsDuring(quint16(port), osc("/cue/9/start"));
+    QVERIFY2(turns >= UdpStorm::kAlive, qPrintable(QString("%1 turns in a second").arg(turns)));
+    QVERIFY(listener.lastCommand().contains("cue 9"));
+    ShowControlListener::setSettings(false, port, true, 1);
+    listener.apply();
+}
+
 /* The chaser editor: a step's cue typed in its Cue column, the rest showing
    their position; Renumber; the cue-list number and the Main cue list. */
 void ShowControlUi_Test::theChaserEditorSetsCuesAndTheList()
@@ -367,7 +384,7 @@ void ShowControlUi_Test::windowsRefusesMscAndMidiTimecodeInOnThePage()
 /* Editing on the page saves the setting and puts it into effect at once. */
 void ShowControlUi_Test::editingThePageChangesTheListener()
 {
-    const int port = freePort();
+    int port = freePort();
     ShowControlListener::setSettings(false, port, true, 1);
     ShowControlListener listener(m_doc);
     ShowControlSyncPage page(m_doc);
@@ -376,13 +393,32 @@ void ShowControlUi_Test::editingThePageChangesTheListener()
 
     QCheckBox *oscOn = page.findChild<QCheckBox *>("scOscEnabled");
     QLabel *status = page.findChild<QLabel *>("scOscStatus");
+    QSpinBox *oscPort = page.findChild<QSpinBox *>("scOscPort");
+    QVERIFY(oscPort != nullptr);
     oscOn->setChecked(true);
     QVERIFY(ShowControlListener::oscEnabled());
+    // A port free a moment ago can be taken before the listener binds it
+    // (another test program, overlapping gates): then the page is given
+    // another one, as listenOnAFreePort() does.
+    for (int attempt = 0; attempt < 10 && listener.oscState() != ShowControlListener::OscListening; ++attempt)
+    {
+        qWarning() << "OSC listener could not bind:" << listener.status();
+        port = freePort();
+        oscPort->setValue(port);
+    }
     QCOMPARE(listener.oscState(), ShowControlListener::OscListening);
+    QCOMPARE(ShowControlListener::oscPort(), port);
     QVERIFY2(status->text().contains(QString::number(port)), qPrintable(status->text()));
 
-    const int other = freePort();
-    page.findChild<QSpinBox *>("scOscPort")->setValue(other);
+    int other = freePort();
+    oscPort->setValue(other);
+    for (int attempt = 0; attempt < 10 && listener.oscState() != ShowControlListener::OscListening; ++attempt)
+    {
+        qWarning() << "OSC listener could not bind:" << listener.status();
+        other = freePort();
+        oscPort->setValue(other);
+    }
+    QCOMPARE(listener.oscState(), ShowControlListener::OscListening);
     QCOMPARE(ShowControlListener::oscPort(), other);
     QVERIFY2(status->text().contains(QString::number(other)), qPrintable(status->text()));
     // The old port is let go.
@@ -436,6 +472,12 @@ void ShowControlUi_Test::aCommandReceivedShowsAsLast()
     QVERIFY2(sendUntil(osc("/cue/2/start"), "GO cue 2"), qPrintable(oscLast->text()));
     QVERIFY(oscLast->text().contains(QRegularExpression("^\\d\\d:\\d\\d:\\d\\d")));
     QCOMPARE(mscLast->text(), QString("Nothing received yet."));
+
+    // Shown as it was sent, not laid out as HTML, and never a whole datagram.
+    QVERIFY2(sendUntil(osc("/x<b>bold</b>" + QByteArray(2000, 'y')), "/x<b>bold</b>yyy"), qPrintable(oscLast->text()));
+    QCOMPARE(oscLast->textFormat(), Qt::PlainText);
+    QCOMPARE(mscLast->textFormat(), Qt::PlainText);
+    QVERIFY2(oscLast->text().size() < 200, qPrintable(oscLast->text()));
 
     // An address that isn't a cue command says what it was.
     QVERIFY2(sendUntil(osc("/qlab/hello"), "/qlab/hello"), qPrintable(oscLast->text()));
@@ -521,8 +563,10 @@ void ShowControlUi_Test::theTimecodeSourceAndHealth()
 
     // LTC from the audio input is a source of its own in the same list, and
     // the readout says where the code came from. (Not picked here: that
-    // would open the audio input.)
+    // would open the audio input.) It is followed once universe 2 has
+    // stopped: the source that rolls keeps the show.
     QVERIFY(source->findData(TimecodeSource::LtcUniverse) > 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!tc->isRunning(), 5000);
     tc->updateTimeCode(quint32(TimecodeSource::LtcUniverse), 7200000, 25);
     QTest::qWait(220);
     tc->updateTimeCode(quint32(TimecodeSource::LtcUniverse), 7200040, 25);
@@ -704,34 +748,29 @@ void ShowControlUi_Test::theRowsInConnectionsDevices()
 }
 
 /* No server here (that's the webaccess library's, WebAccess_Test): the box
-   edits the show's setting, and shows the state the server reports. */
-void ShowControlUi_Test::theWebAccessBoxEditsTheShow()
+   says how web access stands, as the server reports it. It is turned on and
+   off in Settings ▸ Web Pages (settingswindow_test), one button away. */
+void ShowControlUi_Test::theWebAccessBoxSaysHowItStands()
 {
     ShowWebAccess *web = m_doc->webAccess();
     ShowControlSyncPage page(m_doc);
-    QCheckBox *on = page.findChild<QCheckBox *>("scWebEnabled");
-    QSpinBox *port = page.findChild<QSpinBox *>("scWebPort");
-    QCheckBox *network = page.findChild<QCheckBox *>("scWebNetwork");
-    QCheckBox *login = page.findChild<QCheckBox *>("scWebLogin");
+    QPushButton *settings = page.findChild<QPushButton *>("scWebSettings");
     QLabel *where = page.findChild<QLabel *>("scWebWhere");
     QLabel *status = page.findChild<QLabel *>("scWebStatus");
-    QVERIFY(on && port && network && login && where && status);
-    QVERIFY(!on->isChecked());
-    QCOMPARE(port->value(), 9999);
+    QVERIFY(settings && where && status);
+    // One switch each: no copy of the settings here.
+    QVERIFY(page.findChild<QWidget *>("scWebEnabled") == nullptr);
+    QSignalSpy asked(&page, &ShowControlSyncPage::settingsRequested);
+    settings->click();
+    QCOMPARE(asked.count(), 1);
+    QCOMPARE(asked.first().first().toString(), QStringLiteral("webpages"));
     QCOMPARE(status->text(), QString("Off"));
     QVERIFY2(where->text().contains("http://127.0.0.1:9999/") && where->text().contains("this computer only"),
              qPrintable(where->text()));
 
-    m_doc->resetModified();
-    on->setChecked(true);
-    port->setValue(8200);
-    network->setChecked(true);
-    login->setChecked(true);
-    QVERIFY(web->isEnabled());
-    QCOMPARE(web->port(), 8200);
-    QVERIFY(web->network());
-    QVERIFY(web->login());
-    QVERIFY(m_doc->isModified());
+    web->setEnabled(true);
+    web->setPort(8200);
+    web->setNetwork(true);
     QVERIFY2(where->text().contains("http://127.0.0.1:8200/") && !where->text().contains("this computer only"),
              qPrintable(where->text()));
 
@@ -754,7 +793,7 @@ void ShowControlUi_Test::theWebAccessBoxEditsTheShow()
         // The status as it comes next (an unchanged one is not sent again).
         web->setStatus(ShowWebAccess::Off, QString());
         web->setStatus(ShowWebAccess::Running, QStringLiteral("http://<this computer's address>:8200/"));
-        QVERIFY2(status->text().contains("phone pages too") && status->text().contains("Show network when there"),
+        QVERIFY2(status->text().contains("phone pages too") && status->text().contains("Settings ▸ Web Pages"),
                  qPrintable(status->text()));
         plan = k->spotterPlan();
         plan.phones = false;
@@ -771,11 +810,9 @@ void ShowControlUi_Test::theWebAccessBoxEditsTheShow()
 
     // Another show opened: the box follows it.
     m_doc->clearContents();
-    QVERIFY(!on->isChecked());
-    QCOMPARE(port->value(), 9999);
-    QVERIFY(!network->isChecked());
-    QVERIFY(!login->isChecked());
     web->setStatus(ShowWebAccess::Off, QString());
+    QCOMPARE(status->text(), QString("Off"));
+    QVERIFY2(where->text().contains("http://127.0.0.1:9999/"), qPrintable(where->text()));
 }
 
 QTEST_MAIN(ShowControlUi_Test)
@@ -998,13 +1035,12 @@ void ShowControlUi_Test::theWebBoxShowsTheRunPageAsAQrCode()
     ShowWebAccess *web = m_doc->webAccess();
     ShowControlSyncPage page(m_doc);
     QLabel *qr = page.findChild<QLabel *>("scWebQr");
-    QCheckBox *network = page.findChild<QCheckBox *>("scWebNetwork");
     QLabel *where = page.findChild<QLabel *>("scWebWhere");
-    QVERIFY(qr && network && where);
+    QVERIFY(qr && where);
     QVERIFY(qr->isHidden());                         // this computer only: no use to a phone
 
     web->setPort(8200);
-    network->setChecked(true);
+    web->setNetwork(true);
     // The show's first usable address (no loopback, link-local, VPN or /32).
     const QString address = web->usableAddresses().value(0);
     if (address.isEmpty())
@@ -1022,8 +1058,7 @@ void ShowControlUi_Test::theWebBoxShowsTheRunPageAsAQrCode()
              QrEncoder::image(url, 4).convertToFormat(QImage::Format_RGB32));
     // The address the QR uses is picked among the usable ones, kept with the show.
     QComboBox *pick = page.findChild<QComboBox *>("scWebPhone");
-    QComboBox *reach = page.findChild<QComboBox *>("scWebReach");
-    QVERIFY(pick && reach);
+    QVERIFY(pick);
     QStringList items;
     for (int i = 0; i < pick->count(); ++i)
         items << pick->itemText(i);
@@ -1036,23 +1071,10 @@ void ShowControlUi_Test::theWebBoxShowsTheRunPageAsAQrCode()
         QCOMPARE(web->phoneAddress(), items.at(1));
         QCOMPARE(qr->property("qrUrl").toString(), QStringLiteral("http://%1:8200/run").arg(items.at(1)));
     }
-    // All networks or the show network only, beside "Reachable".
-    QVERIFY(reach->isEnabled());
-    reach->setCurrentIndex(reach->findData(int(ShowWebAccess::ShowNetworkOnly)));
-    emit reach->activated(reach->currentIndex());
-    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkOnly);
-    // The third: the show network when there, else every network for testing (board Q437).
-    const int autoAt = reach->findData(int(ShowWebAccess::ShowNetworkWhenThere));
-    QVERIFY(autoAt >= 0);
-    QCOMPARE(reach->itemText(autoAt), QStringLiteral("Show network when there, else all (testing)"));
-    reach->setCurrentIndex(autoAt);
-    emit reach->activated(autoAt);
-    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkWhenThere);
     web->setReach(ShowWebAccess::AllNetworks);
     web->setPhoneAddress(QString());
-    network->setChecked(false);
+    web->setNetwork(false);
     QVERIFY(qr->isHidden());
-    QVERIFY(!reach->isEnabled());
 }
 
 /* QLab out is the show's own setting: the boxes edit it, it marks the show

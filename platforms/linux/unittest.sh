@@ -247,6 +247,7 @@ list_tests()
     echo plugins/artnet/test
     echo plugins/E1.31/test
     echo plugins/osc/test
+    echo plugins/os2l/test
     echo plugins/dmxusb/test
     echo plugins/wled/test
     echo plugins/ddp/test

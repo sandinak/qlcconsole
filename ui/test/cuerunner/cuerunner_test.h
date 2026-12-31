@@ -73,6 +73,8 @@ private slots:
     void theButtonsGoInOrderOfRisk();
     void theRunTabHasItsOwnStopAllAndBlackout();
     void aStopInOperateOffersTheCueBack();
+    /** Fade and stop in Operate: the same offer Stop All makes */
+    void fadeAndStopOffersTheCueBack();
     void aBackInOperateOffersTheCueItLeft();
     void aBlackoutSaysSoUntilItIsLetGo();
     void designHasNoRecoveryStrip();
@@ -112,11 +114,27 @@ private slots:
     /** A rebuilt list (its rows deleted, new ones made) never centres on the
      *  gone row, even when a new row takes its memory (Windows crashed). */
     void aRebuiltListForgetsTheRowItFollowed();
+    /** The band of the cue on stage and the outline of the next one are on
+     *  the screen in every cell of their row, straight after a GO and a Back:
+     *  the window's own pixels, nothing repainted for the look. */
+    void thePlayingRowIsPaintedWhole();
+    /** A long name takes the room of the Note and Timing columns, on the Run
+     *  tab and on the Virtual Console. */
+    void theNameColumnComesFirst();
+    /** A cue loaded by its number, and the first cue as Operate starts, are
+     *  brought into view with the cues after them. */
+    void theNextCueIsBroughtIntoView();
     /** LOAD next / previous follow tonight's running order and pass over
      *  the songs left out. */
     void loadNextAndPreviousFollowTheRunningOrder();
     void aClickInDesignShowsTheCue();
     void aClickInOperateOnlyPicksTheCue();
+    void aLetterNeverMovesThePick_data();
+    void aLetterNeverMovesThePick();
+    void aLetterNeverPicksAnotherList();
+    void noKeyOnTheClosedBoxPicksAnotherList_data();
+    void noKeyOnTheClosedBoxPicksAnotherList();
+    void theWheelNeverPicksAnotherList();
     void aHeldSpaceIsOneGo();
     void aClickInOperatePicksShots();
     void runnersAndShowControlMirrorOneState();
@@ -127,6 +145,7 @@ private slots:
     void theRunTabsListIsThePadsAndIsSaved();
     void theBoxNamesTheOpenedShowsProduction();
     void liveDesignAndTimecode();
+    void liveIsTheFootersGreen();
     /** GO in Blind, on the wire (docs/design/LIVE_BLIND.md): Operate's Blind
      *  view leaves GO live, Design's holds the rig while the list moves on;
      *  the BLIND chip says which. */
@@ -134,6 +153,8 @@ private slots:
     /** The mode and BLIND chips click as the top bar's buttons do. */
     void theModeAndBlindChipsAreButtons();
     void theNextCueAtATimecodeAndItsCountdown();
+    /** Stopped, the list's timecode line says it waits for GO */
+    void aStoppedListsTimecodeWaitsForGo();
     void theTimelineHandOffIsSaidUnderTheList();
     void spaceIsGoInTheRunTab();
     void theVcWidgetSavesLoadsAndCopies();

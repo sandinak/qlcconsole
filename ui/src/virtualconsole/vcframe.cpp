@@ -155,18 +155,18 @@ void VCFrame::setCaption(const QString& text)
         {
             // Show caption, if there is no page name
             if (m_pageShortcuts.at(m_currentPage)->name() == "")
-                m_label->setText(text);
+                m_label->setText(AppUtil::safeText(text));
             else
             {
                 // Show only page name, if there is no caption
                 if (text == "")
-                    m_label->setText(m_pageShortcuts.at(m_currentPage)->name());
+                    m_label->setText(AppUtil::safeText(m_pageShortcuts.at(m_currentPage)->name()));
                 else
-                    m_label->setText(text + " - " + m_pageShortcuts.at(m_currentPage)->name());
+                    m_label->setText(AppUtil::safeText(text + " - " + m_pageShortcuts.at(m_currentPage)->name()));
             }
         }
         else
-            m_label->setText(text);
+            m_label->setText(AppUtil::safeText(text));
     }
 
     VCWidget::setCaption(text);
@@ -321,7 +321,7 @@ void VCFrame::createHeader()
     connect(m_collapseButton, SIGNAL(toggled(bool)), this, SLOT(slotCollapseButtonToggled(bool)));
 
     m_label = new QLabel(this);
-    m_label->setText(this->caption());
+    m_label->setText(AppUtil::safeText(caption()));
     QString txtColor = "white";
     if (m_hasCustomForegroundColor)
         txtColor = this->foregroundColor().name();

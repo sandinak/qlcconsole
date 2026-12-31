@@ -46,8 +46,11 @@
 #include "scenevalue.h"
 
 #include "followspotframing.h"
+#include "lightcatch.h"
 #include "showclock.h"
+#include <memory>
 
+class StageBeams;
 class Doc;
 class Scene;
 class Fixture;
@@ -105,9 +108,21 @@ public:
     /** Why it is not valid, in a few words: the look is gone, no effect is
      *  chosen, or the script's own lastError(). */
     QString error() const;
+    /** What its script's tick() throws every frame (EffectScript::tickError()) */
+    QString tickError() const { return m_script.tickError(); }
 
     quint32 sceneId()         const { return m_sceneId; }
     quint32 effectPaletteId() const { return m_effectPaletteId; }
+
+    /** Where the moving lights' beams are, for an effect that reacts to them
+     *  (EffectScript::wantsCaught()): its runner's, shared by all it runs.
+     *  Without one (worked out off the stage) nothing is ever caught. */
+    void setStageBeams(StageBeams *stage) { m_stage = stage; }
+    /** It reacts to beams (see above). */
+    bool wantsBeams() const { return m_script.wantsCaught(); }
+    /** The moving lights of @p stage in the scenes it plays, whatever kind
+     *  of light the effect itself drives. */
+    QList<quint32> sceneMovers(StageBeams &stage) const;
 
     /** Re-bind a PARKED persistent instance to the scene that is adopting it.
      *  Everything else — the QJSEngine, the script's own state, the phase it had
@@ -135,6 +150,13 @@ public:
     void sceneStarted();
     /** It ends by itself (Once, N times, a one-shot) rather than looping. */
     bool endsByRuns() const;
+    /** Started where its runs are over: a cue that only tracks it, come to
+     *  by Back, by a jump or first of all. It opens on its last frame (Hold)
+     *  or on nothing (Release) and never plays, until a cue sets it
+     *  (sceneStarted()). Called before its first tick. Not for a loop, nor
+     *  for a script that says itself when it is done (Fire Spread), whose
+     *  last frame is only to be had by playing it: those play. */
+    void startFinished();
     /** One cycle of a wave that loops (its script names a cycleParam), in
      *  ms; 0: it ends by itself, or has no cycle. */
     int loopCycleMs() const;
@@ -211,6 +233,18 @@ public:
     /** The depth of a fixture's channel: depth(), or in a release that goes
      *  both ways, the up ramp's for a channel that goes up. */
     float depthFor(quint32 fixtureId, quint32 channel) const;
+    /** depthFor() of a write that is a share of the light's level (Catch's,
+     *  DmxWrite::multiply). The level fades by itself, so the share is not
+     *  part way on top of it -- part way it let the level through, and the
+     *  lights with no beam on them glowed as their cue came and went. As it
+     *  starts, from what each light showed (setBefore()): a dark one at
+     *  once, one that was up eased down from there. As it goes, a light
+     *  whose level goes with it keeps its share; one that stays up is eased
+     *  back to its level. */
+    float depthOfShare(const DmxWrite &w) const;
+    /** What each light was sent just before this started, by channel
+     *  (StageBeams::before()). */
+    void setBefore(const QHash<quint32, QByteArray> &values) { m_before = values; }
     bool isFadingOut() const   { return m_fadingOut; }
     bool fadeOutDone() const;
 
@@ -470,6 +504,13 @@ private:
      *  -1 when it has none. */
     void ownLook(QList<QColor> &colours, double &dimmer) const;
     void lookColours(QList<QColor> &colours, double &dimmer, bool *haveDimmer = nullptr) const;
+    /** sceneLookColours() as the palettes themselves. */
+    static void sceneLookPalettes(Doc *doc, quint32 sceneId, quint32 effectPaletteId,
+                                  QList<QLCPalette *> &colours, double &dimmer, bool *haveDimmer = nullptr);
+    /** Give each head its "look" (EffectScript::playsPalettes()): the look's
+     *  colours, in palettes.look.colors' order, as that head shows them.
+     *  Worked out again when the heads (@p rebuild) or the palettes change. */
+    void handLookPerHead(const QList<EffectCell> &cells, bool rebuild);
 public:
     /** The look's colours (and dimmer) the effect @p effectPaletteId in scene
      *  @p sceneId sees: its own, else the look's static ones. What an
@@ -538,6 +579,7 @@ private:
     /** Whether the script may answer as numbers (on; a test turns it off
      *  to hold both forms of answer to the same DMX). */
     bool m_numberAnswers = true;
+    friend class LightCatch_Test;
     static bool isPackedAnswer(const QJSValue &answer);
 
     QList<DmxWrite> parseIntents(const QJSValue &intents,
@@ -601,6 +643,8 @@ private:
     };
     QHash<quint64, MemberAim> m_memberAims;
     QVector<QJSValue> m_cellObjects;
+    /** The palettes the cells' "look" was worked out for (handLookPerHead()). */
+    QStringList m_lookPerHead;
     /** The cells' array, kept: what the script is handed each tick is a COPY
      *  of it (Array.prototype.slice -- a block copy inside the engine), so
      *  one that sorts the list it is given still does not sort the next
@@ -620,6 +664,9 @@ private:
        by fixture and mode, for the type "floor": the same walk of every
        channel, kept the same way. Where it stands is asked each time. */
     mutable QHash<quint32, QPair<const void *, bool>> m_floorCandidate;
+    /** Which can catch a beam (LightCatch::catches()), for the type "fixed",
+     *  kept the same way with what the show says the light is. */
+    mutable QHash<quint32, QPair<const void *, bool>> m_canCatch;
     mutable QStringList m_typesLower;       //!< fixtureTypes(), lowered once
     mutable bool m_typesLowerBuilt = false;
     /* A colour wheel's slots (ColourMix::wheels()), by fixture and the mode
@@ -662,8 +709,10 @@ private:
     QJSValue         m_state;
     ShowClock        m_elapsed;
     qint64           m_offStageMs = -1;     //!< setOffStageClock()
+    bool             m_startsFinished = false;  //!< startFinished()
+    qint64           m_aheadMs = 0;         //!< ...: how far its clock was put on, to the end of its runs
     /** Its time, ms: m_elapsed, or the off-stage clock. */
-    qint64 nowMs() const { return m_offStageMs >= 0 ? m_offStageMs : m_elapsed.elapsed(); }
+    qint64 nowMs() const { return m_aheadMs + (m_offStageMs >= 0 ? m_offStageMs : m_elapsed.elapsed()); }
     /** The clock it reads and the whole beat _beatCount counts from --
      *  set on the first tick, and again when its speed master changes. */
     mutable int      m_clockAssignment = -2;
@@ -693,6 +742,12 @@ private:
     QVector3D        m_floorSubject;
     int              m_floorMode = -1;
     double           m_floorRadius = -1.0;
+    /** EffectScript::wantsCaught(): the runner's beams, what the cells catch
+     *  of them, and when it was last asked (nowMs(); -1: not yet). */
+    void addCaught(QJSValue &inputs, const QList<EffectCell> &cells);
+    StageBeams      *m_stage = nullptr;
+    std::unique_ptr<LightCatch> m_catch;
+    qint64           m_caughtMs = -1;
     mutable double   m_startBeat = 0;
     /** Own speed: the effect's time, run at its "__ownRate" (×1 = as
      *  made). Summed tick by tick so a rate change never jumps the
@@ -810,6 +865,7 @@ private:
     bool             m_splitRelease = false;
     uint             m_depthUpMs = 0;
     QSet<quint64>    m_upKeys;
+    QHash<quint32, QByteArray> m_before;    //!< setBefore()
     QHash<quint64, PaletteFade> m_letGoOn;  //!< letGoOn(), in a split release
     uint             m_letGoMs = 0;         //!< ...till the last of them is over
     float rampDepth(uint ms) const;

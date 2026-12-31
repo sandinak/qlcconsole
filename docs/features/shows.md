@@ -147,7 +147,7 @@ Show Review lists it (**FILE-08**).
   land on an incompatible track); **delete** — Delete (from the show only;
   Build ▸ Scenes deletes the function itself).
 - **Play / stop** — the play chip, or Space: see the transport bar below.
-- **Undo** — ⌘Z.
+- **Undo** — ⌘Z. It brings back a deleted timeline (**Delete show…**) too.
 - **In Operate the timeline is locked** — the show is running for real, so
   clips, markers and tracks take no edits: the pointer over a clip or a
   marker is the no-entry sign, and a drag, a drop, a marker's double-click,
@@ -178,6 +178,9 @@ playhead, so you can line cues up with the picture without playing it.
 - **It opens by itself** the first time you put a video on a timeline, and
   a show that already has one opens with it. Drag the bar between it and
   the tracks to make it taller or shorter.
+- **It folds away on a timeline with no video**, so the tracks have the
+  room, and is back as soon as there is one. **View ▸ Video** has it there
+  anyway.
 - **Hide it** with the **×** on its bar, or untick **View ▸ Video** on the
   Timeline's toolbar; tick it to bring it back. A video clip's right-click ▸
   **Show in Viewer** brings it back on that clip (the playhead moves to the
@@ -280,7 +283,7 @@ narrowest window does it shorten to **TC 0…**.
 | **Cycle** (⧓) | Plays from **A** to **B** over and over, songs and cues together, the band on the ruler showing where. The button shows the mode: its hourglass is in the accent colour while Cycle is on, dim while off. **C** while the timeline has the focus. Turned on with no range set, it takes the section the playhead is in (else four bars from it). On a control surface: give any key the job **Cycle (Timeline)** (**Control ▸ Control Surfaces…**), lit while it is on; the iCON P1-M's **LOOP** key is Cycle in its Timeline mode. |
 | **A** / **B** | The cycle's start / end at the playhead. Or **drag along the cycle strip**, the thin band at the top of the ruler (or Shift-drag anywhere on it): that sets both, on the Snap division (Shift frees it), and turns Cycle on. Drag an edge of the band to move just that end. |
 | **Count-in** | A menu button reading what is set (**Count-in: Off**, **Count-in: 1 bar**): Off, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. With the playhead in a song that has its own tempo, at the song's tempo. The music comes in under the clicks, as a pre-roll: the song under the playhead plays from the length of the count before the start, so you hear it arrive, and the cues and lights start on the beat the count ends on. Near the start of the song, where there is less than a count of it before the start, what exists plays and silence fills the front. While it counts the song's sound output is open and read ahead, so it carries on at the start with no pause; each click keeps its own time, so a late one never delays the start. With the playhead between beats, the count-in first moves it to the next beat (a song's own beats inside it, in 3/4 or any meter) and Play rolls from there; a playhead on a beat starts on that beat. A Stop (the chip or Space) during the count-in cancels it and the music with it. |
-| **Click** (metronome) | A click on every beat while the show plays, higher on the first of the bar; inside a song with its own tempo, on the song's beats and bars (a song in 3 accents every third). Off until you turn it on; its icon is in the accent colour while on. A board's **CLICK** key (X-Touch) sounds it too, as well as lighting its lamp. It plays a short tone through the computer's default sound output: **Settings ▸ Timeline Click** turns the sound off (the display still flashes) and sets its volume. It is a click, not an audio engine: no device choice or routing. |
+| **Click** (metronome) | A click on every beat while the show plays, higher on the first of the bar; inside a song with its own tempo, on the song's beats and bars (a song in 3 accents every third). Off until you turn it on; its icon is in the accent colour while on. A board's **CLICK** key (X-Touch) sounds it too, as well as lighting its lamp. It plays a short tone through the computer's default sound output: **Settings ▸ This Computer ▸ Timeline Click** turns the sound off (the display still flashes) and sets its volume. It is a click, not an audio engine: no device choice or routing. |
 | **Snap** | A menu button reading what is set (**Snap: Beat**). What a dragged or dropped item, a cue edge or the show end lands on: **Bar**, **Beat**, **1/2** or **1/4** of a beat, or **Off**. At the tempo where it lands: a song's own beats inside the song, the show's outside it. A section's edge or the playhead close by wins. **⌘G** turns it on and off. Hold **Shift** while you drag (or drop) to place an item exactly where you let go. |
 | **Time division**, **BPM** | A menu button (**Time division: BPM 4/4**; on a narrow window only its value) and the tempo field: the ruler in time or in bars, and the show's tempo. The count-in and the click use the BPM (also at Time) outside any song with its own tempo. |
 
@@ -612,7 +615,10 @@ dialog. The report is only as honest as the computer it was made on.
 **Follow MIDI Time Code** locks the playhead to the band's MTC: it finds
 the source by itself (or you pick one), follows locates and seeks, and
 freezes the look when the timecode stops. "Timeline 0 = current timecode"
-lines the show's zero up with wherever the clock is now. The footer's
+lines the show's zero up with wherever the clock is now. After **STOP ALL**
+or **Fade and stop**, timecode that comes back doesn't start the timeline
+by itself: the page says it waits for a **GO**, and it goes with the next
+one (or turn **Follow MTC** off and on). The footer's
 **MTC** chip says what's being followed and how healthy it is (rate,
 jitter, latency); **Load**, if you turn it on (**View ▸ Footer ▸ Engine Load**),
 says how much of each DMX tick the show uses.
@@ -636,7 +642,9 @@ audio settings (the one audio triggers use), at 24, 25, 29.97 drop-frame
 and 30 fps, either polarity; the rate is found by itself. The chip then
 reads **LTC** instead of MTC, and it is followed like the others: locates,
 seeks, and the look freezes when the sound stops. A cable pulled or a
-song restarted is caught up within two frames of the code coming back.
+song restarted is caught up within three frames of the code coming back. A
+click or a crackle on the cable is never taken for a time: a new place
+counts once the next frame follows it.
 
 - Feed it a line-level signal, not a microphone. A hot or distorted square
   is fine; a signal under about half a percent of full scale is taken for
@@ -675,6 +683,13 @@ The rules:
 - **GO by hand** between timecode cues works as always. The next timecode
   cue still plays at its time. It goes to the cue by its number, so it
   does not matter where the list was.
+- **After a stop, timecode waits for you.** After **Stop List** timecode
+  plays nothing on that list until you press **GO** on it. After **STOP
+  ALL** or **Fade and stop** it plays nothing on any list until you press
+  **GO**. The Run tab says so in bold under the list: **Timecode: cue 12 at
+  00:01:23:10, waits for GO**. Ticking **Follow timecode** off and on again
+  does the same as the GO. A stop made in Design or Rehearsal is forgotten
+  when you enter Operate.
 
 A show that sets no times plays as before. An older build ignores the
 times and plays the list by GO.
@@ -717,7 +732,9 @@ it, a jump forward plays only the latest cue passed, a jump back re-arms,
 untimed cues wait for GO, and while the timeline is stopped the list just
 waits for GO. Under the list the **Run tab** shows the hand-off:
 **Timeline: Song 1 ▸ 1:23 — next timed cue 12 in 8 s** while it plays,
-**Waiting for GO — the timeline is stopped** when it doesn't. A cue's row
+**Waiting for GO — the timeline is stopped** when it doesn't. After **Stop
+List** the timeline plays on and the list's timed cues wait for a **GO** by
+hand; playing the timeline again also lets them go. A cue's row
 says what it does (*plays the timeline from Song 1*), and its page says
 when it can't (*Can't play: no marker or song "Bridge" on Main*); if it
 still can't when it goes on, the Run tab says why and nothing plays.

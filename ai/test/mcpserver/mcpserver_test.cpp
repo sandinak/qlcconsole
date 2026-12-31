@@ -21,6 +21,7 @@
 #include <QLocalSocket>
 #include <QTextBrowser>
 #include <QHBoxLayout>
+#include <QClipboard>
 #include <QCheckBox>
 #include <QLineEdit>
 #include <QSettings>
@@ -200,7 +201,7 @@ QByteArray McpServer_Test::treeXml() const
 
 void McpServer_Test::offByDefault()
 {
-    // Nothing listens until both AI Assist and the server are on.
+    // Nothing listens until outside tools are let in.
     QVERIFY(!m_mcp->isListening());
     QLocalSocket probe;
     probe.connectToServer(m_mcp->serverName());
@@ -212,18 +213,30 @@ void McpServer_Test::offByDefault()
     QVERIFY(a.value("error").toObject().value("message").toString().contains("isn't taking MCP requests"));
     QCOMPARE(call("ping").value("result").toObject(), QJsonObject());
 
-    // AI Assist alone isn't enough; the server alone isn't either.
+    // AI Assist alone isn't enough.
     enable(true, false);
     QVERIFY(!m_mcp->isListening());
-    enable(false, true);
+    // Settings from before the two had a switch each: a server that was
+    // ticked with AI Assist off was off, and stays so.
+    {
+        QSettings old;
+        old.remove("ai/tools");
+        old.setValue("ai/enabled", false);
+        old.setValue("ai/mcpEnabled", true);
+    }
+    m_ai->settingsChanged();
+    QVERIFY(!AiSettings::load().mcpEnabled);
     QVERIFY(!m_mcp->isListening());
     // And a request that got in anyway is refused.
     const QJsonObject r = m_mcp->handle(QJsonObject { { "jsonrpc", "2.0" }, { "id", 1 }, { "method", "tools/list" } });
     QVERIFY(r.value("error").toObject().value("message").toString().contains("off"));
 
+    // Its own switch, whatever AI Assist is.
     enable(true, true);
     QVERIFY(m_mcp->isListening());
     enable(false, true);
+    QVERIFY(m_mcp->isListening());
+    enable(false, false);
     QVERIFY(!m_mcp->isListening());
 }
 
@@ -306,7 +319,7 @@ void McpServer_Test::readOnlyToolRuns()
 
 void McpServer_Test::changeIsProposedNotAppliedUntilConfirmed()
 {
-    enable(true, true, true);
+    enable(false, true, true);
     const ShowTreeCommand::Context ctx = smallShow();
     ShowTreeController *st = m_doc->showTree();
     Bar b;
@@ -365,6 +378,21 @@ void McpServer_Test::changeIsProposedNotAppliedUntilConfirmed()
     QVERIFY(st->undoShared());
     QCOMPARE(treeXml(), before);
     QCOMPARE(st->sharedUndoText(), undoBefore);
+
+    // AI Assist switched on and off meanwhile is about its own model: the
+    // tool's change still waits.
+    call("tools/call", QJsonObject {
+        { "name", "set_intensity" },
+        { "arguments", QJsonObject { { "targets", QJsonArray { "Towers" } }, { "level", 30 } } } });
+    QVERIFY(m_ai->isExternalProposal());
+    enable(true, true, true);
+    enable(false, true, true);
+    QVERIFY(m_ai->isExternalProposal());
+    // Outside tools switched off: it goes.
+    enable(false, false, true);
+    QVERIFY(!m_ai->hasProposal());
+    QTRY_VERIFY(!m_bridge->isConnected());
+    enable(false, true, true);
 
     // Discarded instead: nothing changes.
     call("tools/call", QJsonObject {
@@ -481,26 +509,74 @@ void McpServer_Test::settingsPage()
         QCheckBox *changes = page.findChild<QCheckBox *>("aiMcpChanges");
         QLabel *note = page.findChild<QLabel *>("aiMcpNote");
         QVERIFY(mcp && changes && note);
-        // Off by default, and only with AI Assist on.
+        // Both off by default, and what each needs hidden until it is on:
+        // an outside tool never asks for a model, a key or AI Assist.
+        QWidget *assistBox = page.findChild<QWidget *>("aiAssistBox");
+        QWidget *mcpBox = page.findChild<QWidget *>("aiMcpBox");
+        QVERIFY(assistBox && mcpBox);
+        QVERIFY(assistBox->isAncestorOf(page.findChild<QWidget *>("aiProvider")));
+        QVERIFY(assistBox->isAncestorOf(page.findChild<QWidget *>("aiCloudNote")));
         QVERIFY(!mcp->isChecked());
         QVERIFY(!changes->isChecked());
-        QVERIFY(!mcp->isEnabled());
-        page.findChild<QCheckBox *>("aiEnabled")->setChecked(true);
         QVERIFY(mcp->isEnabled());
-        QVERIFY(!changes->isEnabled());
+        QVERIFY(assistBox->isHidden() && mcpBox->isHidden());
         mcp->setChecked(true);
+        QVERIFY(assistBox->isHidden() && !mcpBox->isHidden());
         QVERIFY(changes->isEnabled());
         QVERIFY(note->text().contains("--mcp"));
-        QVERIFY(note->text().contains("claude mcp add qlcconsole"));
+        // Each tool's steps, each command with its own copy.
+        QVERIFY(note->text().contains("claude mcp add --scope user qlcconsole -- "));
+        QVERIFY(note->text().contains("Edit Config"));
+        QVERIFY(note->text().contains("What leaves this computer"));
+        const QRegularExpression link("ai:copy:[^\"]+");
+        QStringList links;
+        for (auto it = link.globalMatch(note->text()); it.hasNext();)
+            links << it.next().captured();
+        QCOMPARE(links.count(), 3);
+        QStringList copied;
+        for (const QString &l : links)
+        {
+            QGuiApplication::clipboard()->clear();
+            emit note->linkActivated(l);
+            QTRY_VERIFY(!QGuiApplication::clipboard()->text().isEmpty());
+            QCOMPARE(note->text().count(">copied<"), 1);
+            copied << QGuiApplication::clipboard()->text();
+        }
+        QCOMPARE(copied.at(0), "claude mcp add --scope user qlcconsole -- " + McpServer::clientCommand());
+        const QJsonObject server = QJsonDocument::fromJson(copied.at(1).toUtf8()).object()
+                                       .value("mcpServers").toObject().value("qlcconsole").toObject();
+        QVERIFY2(!server.isEmpty(), qPrintable(copied.at(1)));
+        QCOMPARE(server.value("command").toString(), QCoreApplication::applicationFilePath());
+        QCOMPARE(server.value("args").toArray(), QJsonArray { "--mcp" });
+        QCOMPARE(copied.at(2), McpServer::clientCommand());
         QVERIFY(!m_mcp->isListening());
         page.apply();
     }
-    // OK: it listens.
+    // OK: it listens, with AI Assist off.
+    QVERIFY(!AiSettings::load().enabled);
     QVERIFY(AiSettings::load().mcpEnabled);
     QVERIFY(!AiSettings::load().mcpChanges);
     QVERIFY(m_mcp->isListening());
     AiSettingsPage page;
-    QVERIFY(page.findChild<QLabel *>("aiMcpNote")->text().contains("Listening on this computer only"));
+    QVERIFY(page.findChild<QLabel *>("aiMcpNote")->text().contains("No AI tool is connected yet"));
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        page.resize(760, 900);
+        page.show();
+        QTest::qWait(300);
+        QPixmap shot(page.size() * 2);
+        shot.setDevicePixelRatio(2);
+        page.render(&shot);
+        shot.save(shots + "/settings-mcp.png");
+        page.findChild<QCheckBox *>("aiEnabled")->setChecked(true);
+        page.resize(760, 1200);
+        QTest::qWait(300);
+        QPixmap both(page.size() * 2);
+        both.setDevicePixelRatio(2);
+        page.render(&both);
+        both.save(shots + "/settings-both.png");
+    }
 }
 
 QTEST_MAIN(McpServer_Test)

@@ -69,14 +69,9 @@ bool EffectPresetCache::savePreset(const Preset &p)
     // Filename from the name, stripped of path-hostile characters.
     QString fileBase = p.name;
     fileBase.replace(QRegularExpression("[/\\\\:*?\"<>|]"), "_");
-    QFile f(dir.absoluteFilePath(fileBase + ".json"));
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
-    {
-        qWarning() << "[EffectPresetCache] cannot write" << f.fileName();
+    if (QLCFile::writeWhole(dir.absoluteFilePath(fileBase + ".json"),
+                            QJsonDocument(o).toJson(QJsonDocument::Indented)) != QFile::NoError)
         return false;
-    }
-    f.write(QJsonDocument(o).toJson(QJsonDocument::Indented));
-    f.close();
 
     rescan();
     return true;

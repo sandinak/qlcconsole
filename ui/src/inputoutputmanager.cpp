@@ -145,6 +145,8 @@ InputOutputManager::InputOutputManager(QWidget* parent, Doc* doc)
     });
     connect(m_showControlPage, &ShowControlSyncPage::virtualConsoleRequested,
             this, &InputOutputManager::virtualConsoleRequested);
+    connect(m_showControlPage, &ShowControlSyncPage::settingsRequested,
+            this, &InputOutputManager::settingsRequested);
     connect(m_showControlPage, &ShowControlSyncPage::patchFeedbackRequested, this, [this](quint32 universe) {
         m_ioTabs->setCurrentWidget(m_devicesTree);
         m_devicesTree->clearShowControlSelection();
@@ -424,11 +426,25 @@ InputOutputManager::InputOutputManager(QWidget* parent, Doc* doc)
         m_deleteUniverseAction->setEnabled(row >= 0 && quint32(row + 1) == m_ioMap->universesCount());
     });
 
-    /* QLC+'s universe editor is all editing: at Student the page shows,
-       greyed, under a banner that says its level with the switch
-       (WORKSPACE_LEVELS.md §2, Connections). */
-    if (QWidget *page = m_ioTabs->findChild<QWidget *>(QStringLiteral("ioUniversesPage")))
-        ShowLevel::instance()->bindPage(page, QStringLiteral("connections.edit"));
+    connect(ShowLevel::instance(), &ShowLevel::changed, this, &InputOutputManager::syncUniversesPage);
+    syncUniversesPage();
+}
+
+void InputOutputManager::syncUniversesPage()
+{
+    /* QLC+'s universe editor: at Advanced, and in Classic QLC+. Everything on
+       it is in Devices too, in this app's own words (the owner's pick,
+       2026-12-30; WORKSPACE_LEVELS.md §2, Connections). */
+    QWidget *page = m_ioTabs->findChild<QWidget *>(QStringLiteral("ioUniversesPage"));
+    const int at = m_ioTabs->indexOf(page);
+    if (at < 0)
+        return;
+    const QString key = QStringLiteral("connections.universes");
+    const bool show = ShowLevel::shown(key);
+    if (!show && m_ioTabs->currentWidget() == page)
+        m_ioTabs->setCurrentWidget(m_devicesTree);
+    m_ioTabs->setTabVisible(at, show);
+    m_ioTabs->setTabToolTip(m_ioTabs->indexOf(m_devicesTree), show ? QString() : ShowLevel::whyHidden(key));
 }
 
 InputOutputManager::~InputOutputManager()
@@ -710,6 +726,7 @@ void InputOutputManager::slotMappingChanged()
 
 void InputOutputManager::showStartPage(bool classic)
 {
+    syncUniversesPage();
     if (classic)
     {
         if (QWidget *w = m_ioTabs->findChild<QWidget *>(QStringLiteral("ioUniversesPage")))
@@ -732,7 +749,9 @@ void InputOutputManager::selectUniverse(quint32 universe)
 
 void InputOutputManager::slotAudioInputChanged()
 {
+    const InputOutputMap::BeatGeneratorType beat = m_ioMap->beatGeneratorType();
     m_doc->destroyAudioCapture();
+    m_ioMap->setBeatGeneratorType(beat);    // a beat taken from the audio input: from the new one
 }
 
 void InputOutputManager::slotUndoAvailabilityChanged()

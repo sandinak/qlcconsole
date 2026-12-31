@@ -217,6 +217,7 @@ QGroupBox *ShowControlSyncPage::buildOscGroup()
     m_oscLast->setObjectName(QStringLiteral("scOscLast"));
     m_oscLast->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_oscLast->setWordWrap(true);
+    m_oscLast->setTextFormat(Qt::PlainText);    // the sender's words, as they are
     form->addRow(tr("Last received:"), m_oscLast);
 
     connect(m_oscCheck, &QCheckBox::toggled, this, [this](bool on) {
@@ -280,6 +281,7 @@ QGroupBox *ShowControlSyncPage::buildMscGroup()
     m_mscLast->setObjectName(QStringLiteral("scMscLast"));
     m_mscLast->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_mscLast->setWordWrap(true);
+    m_mscLast->setTextFormat(Qt::PlainText);
     form->addRow(tr("Last received:"), m_mscLast);
 
     // Turned off (board Q257): MSC in is refused, with the words, where it is turned on.
@@ -571,49 +573,20 @@ QGroupBox *ShowControlSyncPage::buildWebGroup()
     box->setObjectName(QStringLiteral("scWebGroup"));
     QFormLayout *form = new QFormLayout(box);
 
+    /* On or off, the port, who can open the pages and which network phones
+       join are Settings ▸ Web Pages', one place for each: here is where the
+       pages are now. */
     QHBoxLayout *row = new QHBoxLayout();
-    m_webCheck = new QCheckBox(tr("Start web access with this show, on port"), box);
-    m_webCheck->setObjectName(QStringLiteral("scWebEnabled"));
-    m_webCheck->setToolTip(tr("Opening this show starts the web server: the Virtual Console, "
-                              "Simple Desk and Configuration pages in a browser. Saved with "
-                              "the show. Starting qlcconsole with -w overrides it."));
-    m_webPortSpin = new QSpinBox(box);
-    m_webPortSpin->setObjectName(QStringLiteral("scWebPort"));
-    m_webPortSpin->setRange(1, 65535);
-    m_webPortSpin->setKeyboardTracking(false);
-    m_webPortSpin->setToolTip(tr("9999 unless something else on this computer uses it."));
-    row->addWidget(m_webCheck);
-    row->addWidget(m_webPortSpin);
-    row->addStretch();
+    row->addWidget(noteLabel(tr("The pages a phone or a browser opens: the crew's and the spotters', Run, the "
+                                "Virtual Console and Simple Desk."), box), 1);
+    m_webSettings = new QPushButton(tr("Web Pages in Settings…"), box);
+    m_webSettings->setObjectName(QStringLiteral("scWebSettings"));
+    m_webSettings->setToolTip(tr("Settings ▸ Web Pages: turn them on or off, their port, who can open them, "
+                                 "and the network phones join."));
+    connect(m_webSettings, &QPushButton::clicked, this,
+            [this]() { emit settingsRequested(QStringLiteral("webpages")); });
+    row->addWidget(m_webSettings, 0, Qt::AlignTop);
     form->addRow(row);
-
-    QHBoxLayout *netRow = new QHBoxLayout();
-    m_webNetworkCheck = new QCheckBox(tr("Reachable from other devices on the network"), box);
-    m_webNetworkCheck->setObjectName(QStringLiteral("scWebNetwork"));
-    m_webNetworkCheck->setToolTip(tr("Off: a browser on this computer only. On: tablets and phones "
-                                     "on the network can open the page."));
-    m_webReach = new QComboBox(box);
-    m_webReach->setObjectName(QStringLiteral("scWebReach"));
-    m_webReach->addItem(tr("All networks"), int(ShowWebAccess::AllNetworks));
-    m_webReach->addItem(tr("Show network only"), int(ShowWebAccess::ShowNetworkOnly));
-    m_webReach->addItem(tr("Show network when there, else all (testing)"), int(ShowWebAccess::ShowNetworkWhenThere));
-    m_webReach->setToolTip(tr("All networks: every network this computer is on. Show network only: "
-                              "the rig network (Connections ▸ Devices), on this computer's address "
-                              "there; this computer itself always can. Show network when there: the "
-                              "show network only whenever this computer is on it, every network while "
-                              "it is not (testing away from the rig); pages from another network are "
-                              "closed when the show network appears."));
-    netRow->addWidget(m_webNetworkCheck);
-    netRow->addWidget(m_webReach);
-    netRow->addStretch();
-    form->addRow(netRow);
-
-    m_webLoginCheck = new QCheckBox(tr("Users log in"), box);
-    m_webLoginCheck->setObjectName(QStringLiteral("scWebLogin"));
-    m_webLoginCheck->setToolTip(tr("As with -wa: everyone logs in with an account (Configuration ▸ "
-                                   "Users on the web page; the first admin is made from this "
-                                   "computer). Without it, other devices can look but change nothing."));
-    form->addRow(m_webLoginCheck);
 
     m_webWhere = new QLabel(box);
     m_webWhere->setObjectName(QStringLiteral("scWebWhere"));
@@ -656,29 +629,9 @@ QGroupBox *ShowControlSyncPage::buildWebGroup()
                               "when it is reachable from the network."), box));
 
     ShowWebAccess *web = m_doc->webAccess();
-    connect(m_webCheck, &QCheckBox::toggled, this, [this, web](bool on) {
-        if (!m_updating)
-            web->setEnabled(on);
-    });
-    connect(m_webPortSpin, &QSpinBox::valueChanged, this, [this, web](int port) {
-        if (!m_updating)
-            web->setPort(port);
-    });
-    connect(m_webNetworkCheck, &QCheckBox::toggled, this, [this, web](bool on) {
-        if (!m_updating)
-            web->setNetwork(on);
-    });
-    connect(m_webReach, &QComboBox::activated, this, [this, web](int index) {
-        if (!m_updating)
-            web->setReach(ShowWebAccess::Reach(m_webReach->itemData(index).toInt()));
-    });
     connect(m_webPhone, &QComboBox::activated, this, [this, web](int index) {
         if (!m_updating)
             web->setPhoneAddress(m_webPhone->itemText(index));
-    });
-    connect(m_webLoginCheck, &QCheckBox::toggled, this, [this, web](bool on) {
-        if (!m_updating)
-            web->setLogin(on);
     });
     return box;
 }
@@ -689,12 +642,6 @@ void ShowControlSyncPage::refreshWeb()
 
     const bool was = m_updating;
     m_updating = true;
-    m_webCheck->setChecked(web->isEnabled());
-    m_webPortSpin->setValue(web->port());
-    m_webNetworkCheck->setChecked(web->network());
-    m_webLoginCheck->setChecked(web->login());
-    m_webReach->setCurrentIndex(m_webReach->findData(int(web->reach())));
-    m_webReach->setEnabled(web->network());
     const QStringList usable = web->usableAddresses();
     m_webPhone->clear();
     m_webPhone->addItems(usable);
@@ -755,8 +702,8 @@ void ShowControlSyncPage::refreshWeb()
         else if (web->phonesOn())
             // Phones on and every network picked by hand: said, not hidden (Q437 review).
             text = tr("Running on port %1, reachable from every network, the spotters' and crew "
-                      "phone pages too, even while the show network is there. Pick \"Show network "
-                      "when there\" to keep phones on the show network.").arg(port);
+                      "phone pages too, even while the show's network is there. Settings ▸ "
+                      "Web Pages ▸ Every page opens on keeps them to the show's network.").arg(port);
         else
             text = tr("Running on port %1, reachable from the network.").arg(port);
         if (!web->message().isEmpty())

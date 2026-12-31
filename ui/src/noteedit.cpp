@@ -193,6 +193,7 @@ void NoteEdit::keyPressEvent(QKeyEvent *event)
             emit editingFinished();
             if (!m_floating)
                 clearFocus();
+            emit returnPressed();
         }
         event->accept();
         return;

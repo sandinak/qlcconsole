@@ -22,6 +22,7 @@
 
 #include <QEvent>
 #include <QList>
+#include <QMutex>
 #include <QDir>
 #include <QSet>
 #include <QHash>
@@ -53,6 +54,7 @@ class QTimer;
 class HIDPlugin final : public QLCIOPlugin
 {
     Q_OBJECT
+    friend class HIDRescan_Test;
     Q_INTERFACES(QLCIOPlugin)
     Q_PLUGIN_METADATA(IID QLCIOPlugin_iid)
 
@@ -254,7 +256,12 @@ private:
     QList<HIDProfile*> m_profiles;
 
 protected:
+    /** Changed on the GUI thread only, under m_outputsLock */
     QList <HIDDevice*> m_devices;
+    /** Held while the list changes, and while a universe's thread looks an
+     *  output up and writes to it (writeUniverse()): an interface unplugged
+     *  in the middle of a frame is not deleted under that frame. */
+    QMutex m_outputsLock;
 
     /********************************************************************
      * Hotplug

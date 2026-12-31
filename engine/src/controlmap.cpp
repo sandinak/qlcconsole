@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <optional>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QKeySequence>
@@ -1106,6 +1107,8 @@ QString ControlMap::targetName(const Target &target) const
             if (c == nullptr || l == nullptr)
                 break;
             const QString number = st->cueNumber(*l, l->indexOf(target.id));
+            if (l->isSubCues() && st->listOfCue(l->subOf) != nullptr)
+                l = st->listOfCue(l->subOf);        // a sub-cue: its cue's list
             return c->name.isEmpty() ? tr("Cue %1 of %2").arg(number, l->name)
                                      : tr("Cue %1 %2 of %3").arg(number, c->name, l->name);
         }
@@ -1338,6 +1341,10 @@ bool ControlMap::stringToMode(const QString &str, Mode *mode)
 
 void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
 {
+    // A board's key never waits for an answer on the screen.
+    std::optional<ShowTreeController::NeverAsk> never;
+    if (universe != KeyboardUniverse && m_doc->showTree() != nullptr)
+        never.emplace(m_doc->showTree());
     const quint64 k = key(universe, channel);
     // A stop chord's key pressed: the other key's waiting trigger is the stop's now (m_chordWait).
     DeskRecord *chordDesk = universe != KeyboardUniverse ? m_doc->deskRecord() : nullptr;
@@ -4307,7 +4314,9 @@ uchar ControlMap::lampValueOn(const Binding &owner, Lamp lamp) const
     if (owner.target.type == EmergencyStopTarget)
         return lamp == LampStopped && !m_stopBlinkLit ? dim : lit;
     // A board that blinks by value blinks a running hit (board Q327).
-    if (lamp == LampRunning && (owner.target.type == HitTarget || owner.target.type == FunctionTarget))
+    if (lamp == LampRunning
+        && (owner.target.type == HitTarget || owner.target.type == HitButtonTarget
+            || owner.target.type == FunctionTarget))
     {
         auto it = m_runningLamp.constFind(owner.universe);
         if (it != m_runningLamp.constEnd())

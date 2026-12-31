@@ -32,6 +32,8 @@
 #include "qlcpalette.h"
 #include "fixture.h"
 #include "freerotation.h"
+#include "floorfollow.h"
+#include "lightcatch.h"
 #include "palettenaming.h"
 #include "monitorproperties.h"
 #include "stagetarget.h"
@@ -78,7 +80,7 @@ struct Here
     bool ok = false;
 };
 
-Here resolveHere(ShowTreeController *st, quint32 cueId, quint32 layerId, const Target &target, const QString &key)
+Here resolveHere(const ShowTreeByHand &st, quint32 cueId, quint32 layerId, const Target &target, const QString &key)
 {
     Here h;
     h.list = st == nullptr ? nullptr : st->listOfCue(cueId);
@@ -111,7 +113,7 @@ Here resolveHere(ShowTreeController *st, quint32 cueId, quint32 layerId, const T
 
 /* Set @a look where @a h is: the cue's own look when that is where it is
    set, else the layer (made here when it is only carried in). */
-bool setLookHere(ShowTreeController *st, quint32 cueId, quint32 layerId, const Here &h, const Look &look)
+bool setLookHere(const ShowTreeByHand &st, quint32 cueId, quint32 layerId, const Here &h, const Look &look)
 {
     if (h.value.origin == Origin::CueLook && h.value.fromCue == cueId && isEffectKey(look.key))
         return st->setCueLook(cueId, look);
@@ -131,7 +133,7 @@ QString attributeOf(const QString &key)
     if (kind == QLatin1String("Dimmer"))
         return KeyDimmer;
     if (kind == QLatin1String("Beam"))
-        return KeyBeam;
+        return key;                     // any of zoom, focus, frost, iris
     return QString();
 }
 }
@@ -182,7 +184,7 @@ QString EffectRows::valueText(const EffectScript::ParamDef &def, double value)
 QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target> &targets,
                                const QStringList &fixtureTypes)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || targets.isEmpty())
         return QString();
     QStringList names;
@@ -190,6 +192,9 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
     const QString attr = attributeOf(key);
     // Free Spin runs on heads that turn endlessly, not on any pan/tilt.
     const bool spins = fixtureTypes.contains(QStringLiteral("freerotate"), Qt::CaseInsensitive);
+    // Catch runs on what cannot point; the rest of the layer is what it catches.
+    const bool fixed = fixtureTypes.contains(QStringLiteral("fixed"), Qt::CaseInsensitive);
+    bool onlyMovers = true;
     for (const Target &t : targets)
     {
         names << st->targetLabel(t);
@@ -201,6 +206,19 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
             for (quint32 f : st->targetFixtures(t))
                 if (!FreeRotation::canSpin(doc->fixture(f)) && !misses.contains(f))
                     misses << f;
+        }
+        else if (fixed)
+        {
+            const bool colour = attr == KeyColour;
+            const QList<quint32> without = colour ? st->lookMisses(t, attr) : QList<quint32>();
+            for (quint32 f : st->targetFixtures(t))
+            {
+                const Fixture *fxi = doc->fixture(f);
+                if ((LightCatch::catches(fxi) && !without.contains(f)) || misses.contains(f))
+                    continue;
+                misses << f;
+                onlyMovers = onlyMovers && fxi != nullptr && !FloorFollow::cannotPoint(fxi);
+            }
         }
         else if (!attr.isEmpty())
             for (quint32 f : st->lookMisses(t, attr))
@@ -214,19 +232,97 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
     const int total = int(fixtures.count());
     QString count = heads > total ? tr("%1 fixtures, %2 heads").arg(total).arg(heads)
                                   : total == 1 ? tr("1 fixture") : tr("%1 fixtures").arg(total);
+    QString on = names.join(QStringLiteral(" + "));
     if (!misses.isEmpty())
     {
-        Target missed;
-        missed.fixtures = misses;
-        const QString what = spins ? tr("no free rotation")
-                             : attr == KeyPosition ? tr("no pan/tilt")
-                             : attr == KeyColour ? tr("no colour")
-                             : attr == KeyBeam ? tr("no beam") : tr("no %1").arg(keyLabel(attr).toLower());
-        count = tr("%1 of %2 fixtures (%3 %4 %5)")
-                .arg(total - misses.count()).arg(total)
-                .arg(st->targetLabel(missed), misses.count() == 1 ? tr("has") : tr("have"), what);
+        Target whole;
+        for (const Target &t : targets)
+        {
+            whole.sets << t.sets;
+            whole.groups << t.groups;
+            whole.fixtures << t.fixtures;
+        }
+        QList<quint32> runs;
+        for (quint32 f : fixtures)
+            if (!misses.contains(f))
+                runs << f;
+        const bool one = misses.count() == 1;
+        QString who = st->partLabel(whole, misses);
+        if (who.isEmpty())
+            who = one ? tr("the other one") : tr("the other %1").arg(misses.count());
+        const QString some = runs.isEmpty() ? QString() : st->partLabel(whole, runs);
+        /* A movement on lights that can't move: they stay in the look, so
+           say that, not only what they lack. Only where moving is all it
+           does; one that also fades or colours them still does that. */
+        QString what;
+        if (fixed)          // Catch: what can point is what it catches
+            what = (onlyMovers ? tr("%1 can point: caught, not catching") : tr("not %1")).arg(who);
+        else if (attr == KeyPosition && !spins && !runs.isEmpty())
+        {
+            bool moveOnly = true;
+            for (const QString &type : fixtureTypes)
+                for (const char *also : { "rgb", "rgbw", "color", "colorwheel", "dimmer", "strobe", "matrix" })
+                    moveOnly = moveOnly && type.compare(QLatin1String(also), Qt::CaseInsensitive) != 0;
+            what = moveOnly ? (one ? tr("%1 holds still and keeps the colour and level")
+                                   : tr("%1 hold still and keep the colour and level")).arg(who)
+                            : (one ? tr("%1 holds still") : tr("%1 hold still")).arg(who);
+        }
+        else
+            what = QStringLiteral("%1 %2 %3").arg(who, one ? tr("has") : tr("have"),
+                                                  spins ? tr("no free rotation")
+                                                  : attr == KeyPosition ? tr("no pan/tilt")
+                                                  : attr == KeyColour ? tr("no colour")
+                                                  : isEffectKey(attr) ? tr("no beam")
+                                                                      : tr("no %1").arg(keyLabel(attr).toLower()));
+        if (some.isEmpty())
+            count = tr("%1 of %2 fixtures (%3)").arg(runs.count()).arg(total).arg(what);
+        else
+        {
+            on = some;
+            count = runs.count() == 1 ? tr("1 fixture (%1)").arg(what)
+                                      : tr("%1 fixtures (%2)").arg(runs.count()).arg(what);
+        }
     }
-    return QStringLiteral("%1 · %2").arg(names.join(QStringLiteral(" + ")), count);
+    // Catch goes by the plot: a light with no place on it stays as if nothing came near.
+    if (fixed && doc->monitorProperties() != nullptr)
+    {
+        Target loose;
+        for (quint32 f : fixtures)
+            if (!misses.contains(f) && !doc->monitorProperties()->containsFixture(f))
+                loose.fixtures << f;
+        if (!loose.fixtures.isEmpty())
+            count += loose.fixtures.count() == 1
+                     ? tr(" · %1 is not on the plot, so it never catches").arg(st->targetLabel(loose))
+                     : tr(" · %1 are not on the plot, so they never catch").arg(st->targetLabel(loose));
+    }
+    return QStringLiteral("%1 · %2").arg(on, count);
+}
+
+/** A row for the layer's Aim target, by its effect's own words (@p r's
+ *  label and noTarget): the layer page picks one there ("startsFrom"). */
+static void aimTargetRow(Doc *doc, const ResolvedLayer &layer, EffectRows::Row &r)
+{
+    r.id = QStringLiteral("startsFrom");
+    const ResolvedValue pos = layer.values.value(KeyPosition);
+    const QLCPalette *aim = nullptr;
+    for (quint32 pid : pos.look.none ? QList<quint32>() : pos.look.palettes)
+        if (const QLCPalette *a = doc->palette(pid))
+            if (a->type() == QLCPalette::Aim)
+                aim = a;
+    const MonitorProperties *mp = doc->monitorProperties();
+    const StageTarget *at = aim == nullptr || mp == nullptr ? nullptr : mp->stageTarget(aim->stageTargetId());
+    if (at != nullptr)
+    {
+        r.targetId = at->id();
+        r.text = at->name();
+        r.origin = pos.origin == Origin::Own ? QString() : EffectRows::tr("the layer's Aim");
+    }
+    else
+    {
+        r.text = r.noTarget;
+        r.origin = EffectRows::tr("no Aim look");
+    }
+    r.inherited = !r.origin.isEmpty();
 }
 
 QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, const QString &key,
@@ -234,7 +330,7 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
                                         const QList<Target> &span)
 {
     QList<Row> out;
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     const QLCPalette *p = effectPalette(doc, v.look);
     if (st == nullptr || p == nullptr)
         return out;
@@ -275,12 +371,12 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
                  : kind == QLatin1String("Color") ? tr("Colour")
                  : kind == QLatin1String("Matrix") ? tr("Colour, pixel by pixel")
                  : kind == QLatin1String("Dimmer") ? tr("Intensity")
-                 : kind == QLatin1String("Beam") ? tr("Beam (zoom, focus, iris)")
-                 : tr("What its script writes");
+                 : kind == QLatin1String("Beam") ? tr("Beam (zoom, focus, iris)") : QString();
         r.tip = tr("What changes on stage while this effect runs. The layer's own %1 is what it moves over.")
                 .arg(kind == QLatin1String("Position") ? tr("position")
                      : kind == QLatin1String("Dimmer") ? tr("intensity") : tr("look"));
-        out << r;
+        if (!r.text.isEmpty())      // a script of no one kind: nothing to say
+            out << r;
     }
 
     // Where it starts: a spread out from a point (Fire Spread) starts at
@@ -288,28 +384,9 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
     if (EffectOrigin::scriptStartsFromTarget(p->scriptPath()))
     {
         Row r;
-        r.id = QStringLiteral("startsFrom");
         r.label = tr("Starts from");
-        const ResolvedValue pos = layer.values.value(KeyPosition);
-        const QLCPalette *aim = nullptr;
-        for (quint32 pid : pos.look.none ? QList<quint32>() : pos.look.palettes)
-            if (const QLCPalette *a = doc->palette(pid))
-                if (a->type() == QLCPalette::Aim)
-                    aim = a;
-        const MonitorProperties *mp = doc->monitorProperties();
-        const StageTarget *at = aim == nullptr || mp == nullptr ? nullptr : mp->stageTarget(aim->stageTargetId());
-        if (at != nullptr)
-        {
-            r.targetId = at->id();
-            r.text = at->name();
-            r.origin = pos.origin == Origin::Own ? QString() : tr("the layer's Aim");
-        }
-        else
-        {
-            r.text = tr("Centre stage");
-            r.origin = tr("no Aim look");
-        }
-        r.inherited = !r.origin.isEmpty();
+        r.noTarget = tr("Centre stage");
+        aimTargetRow(doc, layer, r);
         r.tip = tr("The point it spreads out from: the head nearest it goes first. It is the layer's Aim look "
                    "(a target from Lighting Studio); with none it starts at centre stage. Pick a target here "
                    "and the layer is aimed there (heads with no pan/tilt only use it as the starting point).");
@@ -483,6 +560,20 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
         r.editable = true;
         out << r;
 
+        // Catch, following a person: who, right under that.
+        if (pd.name == LightCatch::sourceKey() && EffectOrigin::scriptCatches(p->scriptPath())
+            && int(std::lround(r.value)) == LightCatch::Person)
+        {
+            Row who;
+            who.label = tr("Person");
+            who.noTarget = tr("Nobody");
+            aimTargetRow(doc, layer, who);
+            who.tip = tr("Who the lights come up for: the layer's Aim look (a target from Lighting Studio, one a "
+                         "follow spot moves too). With nobody picked nothing is caught. The lights here cannot "
+                         "point, so picking one moves nothing.");
+            out << who;
+        }
+
         // Fire Spread's Front and Behind colours, right under its Colours
         // switch, whichever way it is set: no hunting for them.
         if (pd.name == switchParam)
@@ -544,7 +635,7 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
 QLCPalette *EffectRows::playing(Doc *doc, quint32 cueId, quint32 layerId, const Target &target,
                                 const QString &key)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key))
         return nullptr;
     const Here h = resolveHere(st, cueId, layerId, target, key);
@@ -554,7 +645,7 @@ QLCPalette *EffectRows::playing(Doc *doc, quint32 cueId, quint32 layerId, const 
 bool EffectRows::setParam(Doc *doc, quint32 cueId, quint32 layerId, const Target &target, const QString &key,
                           const QString &param, double value, bool clear, Scope scope, const QString &mergeKey)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key) || param.isEmpty())
         return false;
     const Here h = resolveHere(st, cueId, layerId, target, key);
@@ -606,7 +697,8 @@ bool EffectRows::setParam(Doc *doc, quint32 cueId, quint32 layerId, const Target
     // This cue's own one-off (on the layer, or the cue's look set here),
     // or Everywhere on a shared palette: in place.
     const bool here = v.origin == Origin::Own || (v.origin == Origin::CueLook && v.fromCue == cueId);
-    const bool inPlace = st->isInlinePalette(p->id()) ? here : scope == Everywhere;
+    // (Only tried: a copy, always. The palette is the show's.)
+    const bool inPlace = !st->isReadingTry() && (st->isInlinePalette(p->id()) ? here : scope == Everywhere);
     if (inPlace)
     {
         const quint32 pid = p->id();
@@ -657,7 +749,7 @@ quint32 EffectRows::paletteToChange(Doc *doc, quint32 cueId, quint32 layerId, co
 {
     if (forked != nullptr)
         *forked = false;
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key))
         return QLCPalette::invalidId();
     const Here h = resolveHere(st, cueId, layerId, target, key);
@@ -702,7 +794,7 @@ quint32 EffectRows::paletteToChange(Doc *doc, quint32 cueId, quint32 layerId, co
 
 quint32 EffectRows::forkSource(Doc *doc, const QLCPalette *p)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || p == nullptr || p->type() != QLCPalette::Effect || !st->isInlinePalette(p->id()))
         return QLCPalette::invalidId();
     const QLCPalette *src = doc->palette(p->effectForkOf());
@@ -726,7 +818,7 @@ QList<quint32> EffectRows::forksOf(Doc *doc, quint32 paletteId)
 
 bool EffectRows::canFoldBack(Doc *doc, quint32 cueId, quint32 layerId, const Target &target, const QString &key)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key))
         return false;
     const Here h = resolveHere(st, cueId, layerId, target, key);
@@ -738,7 +830,7 @@ bool EffectRows::canFoldBack(Doc *doc, quint32 cueId, quint32 layerId, const Tar
 
 bool EffectRows::foldBack(Doc *doc, quint32 cueId, quint32 layerId, const Target &target, const QString &key)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key))
         return false;
     const Here h = resolveHere(st, cueId, layerId, target, key);
@@ -790,7 +882,7 @@ bool EffectRows::foldBack(Doc *doc, quint32 cueId, quint32 layerId, const Target
 bool EffectRows::setFrontBehind(Doc *doc, quint32 cueId, quint32 layerId, const Target &target,
                                 const QString &key, int slot, const QColor &colour, Scope scope)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key) || slot < 0 || slot > 1 || !colour.isValid())
         return false;
     Here h = resolveHere(st, cueId, layerId, target, key);
@@ -909,7 +1001,7 @@ bool EffectRows::setFrontBehind(Doc *doc, quint32 cueId, quint32 layerId, const 
 bool EffectRows::setStartsFrom(Doc *doc, quint32 cueId, quint32 layerId, const Target &target,
                                quint32 stageTargetId)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr)
         return false;
     const Here h = resolveHere(st, cueId, layerId, target, QString());
@@ -948,7 +1040,7 @@ bool EffectRows::setStartsFrom(Doc *doc, quint32 cueId, quint32 layerId, const T
 QList<BoardTransport::EffectSetting> EffectRowsBoard::settings(Doc *doc, quint32 cueId, quint32 layerId)
 {
     QList<BoardTransport::EffectSetting> out;
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     ResolvedCue rc;
     if (st == nullptr || !st->resolvedCue(cueId, &rc))
         return out;
@@ -1012,7 +1104,7 @@ struct BoardChoice
 /* The layer's first effect (the look-stack order) on cue @a cueId. */
 bool firstEffect(Doc *doc, quint32 cueId, quint32 layerId, Here *here, QLCPalette **palette)
 {
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     ResolvedCue rc;
     if (st == nullptr || layerId == invalidId() || !st->resolvedCue(cueId, &rc))
         return false;
@@ -1046,7 +1138,7 @@ QList<BoardChoice> boardChoices(Doc *doc, const QLCPalette *p, int *current)
     if (current != nullptr)
         *current = -1;
     EffectScriptRunner *runner = doc == nullptr ? nullptr : doc->effectScriptRunner();
-    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
     if (runner == nullptr || st == nullptr || p == nullptr || !p->wledEffect().isEmpty() || p->scriptPath().isEmpty())
         return out;
     EffectScriptCache *scache = runner->cache();
@@ -1175,7 +1267,7 @@ bool EffectRowsBoard::choose(Doc *doc, quint32 cueId, quint32 layerId, int index
     if (index < 0 || index >= all.size() || index == current)
         return false;
     const BoardChoice &c = all.at(index);
-    ShowTreeController *st = doc->showTree();
+    const ShowTreeByHand st = doc->showTree();
     /* Always a copy for this cue, so one Show Tree step undoes it whole
        (the script too), and the effect it was plays on wherever else it
        does; a one-off of this cue's own that is left unused goes. */

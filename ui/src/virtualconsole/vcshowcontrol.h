@@ -90,6 +90,8 @@ private:
 public:
     /** Start / stop the bound show (from the current timeline position). */
     void playShow();
+    /** Play pressed, not started by timecode. */
+    void playByHand();
     void stopShow();
     /** Arm / disarm timecode follow on the bound show. */
     void toggleFollow();

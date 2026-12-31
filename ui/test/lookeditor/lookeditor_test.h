@@ -41,6 +41,7 @@ private slots:
     /** Group, Cross, Share and Order are set on the Aim page, each its own
      *  param, and the strip shows the crossing. */
     void aLineLooksGroupingIsSetOnTheAimPage();
+    void aLevelReadsInPercent();
     void aColourDarkerThanAFifthIsCalledOut();
     void aDarkRedLookWarnsUntilItIsBrightened();
     void colourPickerLayoutHoldsAtEveryWidth();

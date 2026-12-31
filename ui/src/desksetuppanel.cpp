@@ -47,6 +47,7 @@ namespace
 {
 std::function<bool(QWidget *, const QString &)> s_pinAsker;
 std::function<QString(QWidget *, bool)> s_fileAsker;
+std::function<bool(QWidget *, const QStringList &)> s_replaceAsker;
 
 const char *kObject[DeskRecord::RoleCount] = { "deskStop", "deskGrandMaster", "deskGo", "deskBack",
                                                "deskHazardHold", "deskHazardArm", "deskHazardKill", "deskHazardLockout" };
@@ -60,6 +61,29 @@ void DeskSetupPanel::setPinAsker(const std::function<bool(QWidget *, const QStri
 void DeskSetupPanel::setFileAsker(const std::function<QString(QWidget *, bool)> &asker)
 {
     s_fileAsker = asker;
+}
+
+void DeskSetupPanel::setReplaceAsker(const std::function<bool(QWidget *, const QStringList &)> &asker)
+{
+    s_replaceAsker = asker;
+}
+
+bool DeskSetupPanel::askToReplace(const QStringList &lines)
+{
+    if (lines.isEmpty())
+        return true;
+    if (s_replaceAsker)
+        return s_replaceAsker(this, lines);
+    QMessageBox box(QMessageBox::Warning, tr("Import This Computer's Desk"),
+                    tr("Replace this computer's desk with the file's?"), QMessageBox::NoButton, this);
+    box.setInformativeText(QStringLiteral("• ") + lines.join(QStringLiteral("\n• "))
+                           + tr("\n\nThere is no Undo. To keep a copy, press Cancel and use Export… first."));
+    QPushButton *replace = box.addButton(tr("Replace This Desk"), QMessageBox::DestructiveRole);
+    QPushButton *cancel = box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(cancel);
+    box.setEscapeButton(cancel);
+    box.exec();
+    return box.clickedButton() == replace;
 }
 
 DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
@@ -157,7 +181,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
                                                   "hold, arm, kill and lockout: never GO's, Back's, a STOP's or each other's "
                                                   "control, never a computer key; Hold and Arm only on a "
                                                   "plugged-in device, not the network. Lost (unplugged), every "
-                                                  "hazard is disarmed. Who spots what is the show's: Show "
+                                                  "hazard is disarmed. Who spots what is the show's: "
                                                   "Settings ▸ Hazards.").toHtmlEscaped()),
                                       host);
             m_hazardHead->setObjectName(QStringLiteral("deskHazardHead"));
@@ -214,14 +238,14 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
         ++row;
     }
     /* Hazard workflow H1 (board Q406 A): who spots what is the show's,
-       edited in Show Settings ▸ Hazards; this window keeps only this
+       edited in Settings ▸ Hazards; this window keeps only this
        computer's keys. One line and a button there. */
     m_spotterHead = new QLabel(QStringLiteral("<b>%1</b><br>%2")
                                    .arg(tr("Spotters (saved with the show)").toHtmlEscaped(),
                                         tr("Each hazard fires only while every spotter on its list holds (arms) "
                                            "it. The Board operator holds with the Hazard hold above; the others "
                                            "from their phones. Name them and give each hazard its spotters in "
-                                           "Show Settings ▸ Hazards.").toHtmlEscaped()),
+                                           "Settings ▸ Hazards.").toHtmlEscaped()),
                                hazardsPage);
     m_spotterHead->setObjectName(QStringLiteral("deskSpotterHead"));
     m_spotterHead->setWordWrap(true);
@@ -229,7 +253,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     hazardGrid->addWidget(m_spotterHead, hr++, 0, 1, 3);
     m_openSpotters = new QPushButton(tr("Open the Show's Spotters…"), hazardsPage);
     m_openSpotters->setObjectName(QStringLiteral("deskOpenSpotters"));
-    m_openSpotters->setToolTip(tr("Show Settings ▸ Hazards: the show's spotters and who holds each hazard."));
+    m_openSpotters->setToolTip(tr("Settings ▸ Hazards: the show's spotters and who holds each hazard."));
     connect(m_openSpotters, &QPushButton::clicked, this, [this]() {
         ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Hazards);
     });
@@ -578,7 +602,7 @@ void DeskSetupPanel::refresh()
     const QString dup = m_desk->duplicateWarning();
     m_warning->setText(dup);
     m_warning->setVisible(!dup.isEmpty());
-    m_export->setEnabled(m_desk->anySet());
+    m_export->setEnabled(m_desk->anySet() || !m_desk->jobs().isEmpty());
 }
 
 void DeskSetupPanel::slotExport()
@@ -604,8 +628,18 @@ void DeskSetupPanel::slotImport()
                                                                     QString(), tr("Desk files (*.qlcdesk)"));
     if (path.isEmpty())
         return;
+    /* The whole desk is the file's afterwards: what goes from this computer
+       is named first (the show Mac's STOP was replaced without a word). */
     QString error;
-    if (!m_desk->importFrom(path, &error) && !s_fileAsker)
-        QMessageBox::warning(this, tr("Import This Computer's Desk"), error);
+    const QStringList lost = m_desk->importReplaces(path, &error);
+    if (error.isEmpty() && !askToReplace(lost))
+        return;
+    const bool done = m_desk->importFrom(path, &error);
+    if (!s_fileAsker && (!done || !m_desk->importNote().isEmpty()))
+    {
+        QMessageBox box(done ? QMessageBox::Information : QMessageBox::Warning, tr("Import This Computer's Desk"),
+                        done ? m_desk->importNote() : error, QMessageBox::Ok, this);
+        box.exec();
+    }
     refresh();
 }

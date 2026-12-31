@@ -40,6 +40,9 @@ private slots:
     void cleanupTestCase();
     void init();
 
+    /** A show that is opened calls on no other computer for its clips until
+     *  Operate, or until one is played. */
+    void aStreamWaitsForOperateOrPlay();
     /** Hidden on a show with no video; the first video placed on the
      *  timeline opens it, above the tracks */
     void theFirstVideoOpensTheViewer();
@@ -147,6 +150,10 @@ private slots:
      *  and off, a show with no video included; no new menu bar item */
     void theViewMenuTurnsEachPartOnAndOff();
 
+    /** On show, it folds away on a timeline with no video and comes back by
+     *  itself with one: another timeline, a clip added or taken off, the show
+     *  opened again. Asked for by hand, it stays */
+    void itFoldsAwayWhereThereIsNoVideo();
     /** A clip set to a screen that isn't there (the projector unplugged)
      *  plays in a small window, never full screen or on top of the console */
     void aClipWhoseScreenIsMissingStaysOffTheConsole();

@@ -36,6 +36,7 @@ private slots:
      *  has another of says so on the plot's tooltip and once as it opens,
      *  with Review…; after Use This Computer's, neither. Never switched by
      *  itself. */
+    void theVersionsAreSaidSideBySide();
     void anOlderEmbeddedDefinitionIsSaidOnThePlot();
     /** A modifier with no file here and no copy in the show: the footer
      *  names the light and channel, Channel Behaviour & Modifiers confirmed

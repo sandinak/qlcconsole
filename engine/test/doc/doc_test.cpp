@@ -34,7 +34,10 @@
 #include "scriptwrapper.h"
 #include "qlcphysical.h"
 #include "collection.h"
+#include "qlccapability.h"
 #include "qlcchannel.h"
+#include "channelmodifier.h"
+#include "qlcmodifierscache.h"
 #include "sequence.h"
 #include "qlcfile.h"
 #include "fixture.h"
@@ -43,6 +46,11 @@
 #include "efx.h"
 #include "bus.h"
 #include "inputoutputmap.h"
+#include "deletedrig.h"
+#include "powerdistribution.h"
+#include "programmercontroller.h"
+#include "showtreecontroller.h"
+#include "universe.h"
 #include "doc.h"
 
 #include "doc_test.h"
@@ -148,6 +156,312 @@ void Doc_Test::adjacentFixturesAreNotAPair()
     m_doc->inputOutputMap()->setGrandMasterValue(255);
     QCOMPARE(last, 127);
     QCOMPARE(first, 0);
+}
+
+/*****************************************************************************
+ * A patched light that changes: its new channels under the masters
+ *****************************************************************************/
+
+QLCFixtureDef *Doc_Test::twoModeDef()
+{
+    if (QLCFixtureDef *known = m_doc->fixtureDefCache()->fixtureDef("Test", "Two Modes"))
+        return known;
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Two Modes");
+    def->setType(QLCFixtureDef::MovingHead);
+    auto channel = [def](const char *name, QLCChannel::Group group, QLCChannel::PrimaryColour colour,
+                         uchar byDefault, bool fine) {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(name);
+        ch->setGroup(group);
+        ch->setColour(colour);
+        ch->setControlByte(fine ? QLCChannel::LSB : QLCChannel::MSB);
+        ch->setDefaultValue(byDefault);
+        ch->addCapability(new QLCCapability(0, 255, name));
+        def->addChannel(ch);
+        return ch;
+    };
+    QLCChannel *dimmer = channel("Dimmer", QLCChannel::Intensity, QLCChannel::NoColour, 0, false);
+    QLCChannel *pan = channel("Pan", QLCChannel::Pan, QLCChannel::NoColour, 128, false);
+    QLCChannel *panFine = channel("Pan Fine", QLCChannel::Pan, QLCChannel::NoColour, 0, true);
+    QLCChannel *red = channel("Red", QLCChannel::Intensity, QLCChannel::Red, 0, false);
+    QLCChannel *green = channel("Green", QLCChannel::Intensity, QLCChannel::Green, 0, false);
+    QLCChannel *strobe = channel("Strobe", QLCChannel::Shutter, QLCChannel::NoColour, 7, false);
+    const QList<QPair<QString, QList<QLCChannel *> > > modes = {
+        { "Short", { dimmer, pan, panFine, strobe } },
+        { "Long", { pan, red, green, strobe, dimmer, panFine } },
+        { "Wide", { dimmer, pan, panFine, red, green, strobe } },
+        { "Basic", { dimmer, pan } },
+    };
+    for (const auto &m : modes)
+    {
+        QLCFixtureMode *mode = new QLCFixtureMode(def);
+        mode->setName(m.first);
+        for (int i = 0; i < m.second.size(); ++i)
+            mode->insertChannel(m.second.at(i), quint32(i));
+        mode->cacheHeads();
+        def->addMode(mode);
+    }
+    m_doc->fixtureDefCache()->addFixtureDef(def);
+    return def;
+}
+
+Fixture *Doc_Test::addTwoMode(const QString &mode, quint32 universe, quint32 address)
+{
+    QLCFixtureDef *def = twoModeDef();
+    Fixture *f = new Fixture(m_doc);
+    f->setFixtureDefinition(def, def->mode(mode));
+    f->setUniverse(universe);
+    f->setAddress(address);
+    return m_doc->addFixture(f) ? f : nullptr;
+}
+
+int Doc_Test::outAt(int universe, int address, int value)
+{
+    const QList<Universe *> us = m_doc->inputOutputMap()->claimUniverses();
+    int out = -1;
+    if (universe < us.size())
+    {
+        Universe *u = us.at(universe);
+        u->write(address, uchar(value), true);
+        const QByteArray frame(u->postGMValues()->constData(), UNIVERSE_SIZE);
+        // In Blackout, the frame its patches send in its place.
+        out = quint8((m_doc->inputOutputMap()->blackout() ? u->blackoutFrame(frame) : frame).at(address));
+    }
+    m_doc->inputOutputMap()->releaseUniverses(false);
+    return out;
+}
+
+/* The review of 0.7 (2026-12-29): the universe was told what each channel is
+   when a light was patched, and not again when its mode changed. */
+void Doc_Test::aModeChangeStaysUnderTheMasters()
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    Fixture *f = addTwoMode("Short", 0, 0);
+    QVERIFY(f != nullptr);
+    io->setGrandMasterValue(127);
+    QCOMPARE(outAt(0, 0, 255), 127);                // the dimmer
+    QCOMPARE(outAt(0, 3, 200), 200);                // the strobe
+    io->setGrandMasterValue(255);
+    QCOMPARE(outAt(0, 1, 90), 90);                  // pan, held at 90
+
+    // Its dimmer goes from channel 1 to channel 5.
+    f->setFixtureDefinition(f->fixtureDef(), f->fixtureDef()->mode("Long"));
+    {
+        // The strobe stayed where it was, and what it was; pan is on a
+        // channel that was the dimmer's.
+        const QList<Universe *> us = io->claimUniverses();
+        const int strobe = quint8(us.at(0)->preGMValues().at(3)), pan = quint8(us.at(0)->preGMValues().at(0));
+        io->releaseUniverses(false);
+        QCOMPARE(strobe, 200);
+        QCOMPARE(pan, 128);
+    }
+    io->setGrandMasterValue(127);
+    QCOMPARE(outAt(0, 4, 255), 127);
+    QCOMPARE(outAt(0, 0, 255), 255);                // pan: not the masters'
+    // Red and green are two channels, not the old pan's 16 bits.
+    QCOMPARE(outAt(0, 1, 255), 127);
+    QCOMPARE(outAt(0, 2, 0), 0);
+    io->setGrandMasterValue(255);
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 4, 255), 0);
+    QCOMPARE(outAt(0, 0, 255), 255);
+    io->setBlackout(false);
+
+    // And back.
+    f->setFixtureDefinition(f->fixtureDef(), f->fixtureDef()->mode("Short"));
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 0, 255), 0);
+    QCOMPARE(outAt(0, 1, 255), 255);
+    io->setBlackout(false);
+}
+
+void Doc_Test::aNewAddressStaysUnderTheMasters()
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    Fixture *f = addTwoMode("Short", 0, 0);
+    QVERIFY(f != nullptr);
+    // As Fixture Properties does it: the fields with the signals off, then one.
+    f->blockSignals(true);
+    f->setUniverse(0);
+    f->setAddress(101);
+    f->blockSignals(false);
+    f->setID(f->id());
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 101, 255), 0);
+    QCOMPARE(outAt(0, 104, 200), 200);
+    io->setBlackout(false);
+}
+
+void Doc_Test::aLightAcrossTwoUniversesStaysUnderTheMasters()
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    QLCFixtureDef *def = twoModeDef();
+    Fixture *f = new Fixture(m_doc);
+    f->setFixtureDefinition(def, def->mode("Short"));
+    f->setUniverse(0);
+    f->setAddress(510);
+    f->setCrossUniverse(true);
+    QVERIFY(m_doc->addFixture(f, Fixture::invalidId(), true));
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 510, 255), 0);                // the dimmer
+    QCOMPARE(outAt(0, 511, 90), 90);                // pan
+    QCOMPARE(outAt(1, 1, 200), 200);                // the strobe
+    io->setBlackout(false);
+
+    // Its dimmer goes from universe 1's end to the third channel of the next.
+    f->setFixtureDefinition(def, def->mode("Long"));
+    {
+        const QList<Universe *> us = io->claimUniverses();
+        const int strobe = quint8(us.at(1)->preGMValues().at(1));
+        io->releaseUniverses(false);
+        QCOMPARE(strobe, 200);                      // where and what it was
+    }
+    io->setBlackout(true);
+    QCOMPARE(outAt(1, 2, 255), 0);
+    QCOMPARE(outAt(0, 510, 90), 90);                // pan now
+    QCOMPARE(outAt(0, 511, 255), 0);                // red
+    QCOMPARE(outAt(1, 0, 255), 0);                  // green
+    io->setBlackout(false);
+}
+
+/* Fixture Properties clears the definition, then makes it a generic dimmer:
+   in between, the light has channels that nothing describes. */
+void Doc_Test::aLightBetweenDefinitionsStaysUnderTheMasters()
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    // One that was a generic dimmer first: it still counts four channels.
+    QLCFixtureDef *def = twoModeDef();
+    Fixture *f = new Fixture(m_doc);
+    f->setChannels(4);
+    f->setFixtureDefinition(def, def->mode("Short"));
+    QVERIFY(m_doc->addFixture(f));
+    QCOMPARE(outAt(0, 1, 90), 90);                  // pan
+
+    f->setFixtureDefinition(nullptr, nullptr);
+    QCOMPARE(int(f->channels()), 4);
+    QVERIFY(f->channel(0) == nullptr);
+    // What the masters held, they hold until its channels are known again.
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 0, 255), 0);
+    QCOMPARE(outAt(0, 1, 90), 90);
+    io->setBlackout(false);
+
+    f->setChannels(4);                              // a generic dimmer
+    io->setBlackout(true);
+    for (int i = 0; i < 4; ++i)
+        QCOMPARE(outAt(0, i, 255), 0);
+    io->setBlackout(false);
+
+    // Moved while it had none: at its new address as soon as it has one.
+    f->setFixtureDefinition(nullptr, nullptr);
+    f->setAddress(20);
+    f->setFixtureDefinition(def, def->mode("Long"));
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 24, 255), 0);
+    QCOMPARE(outAt(0, 20, 90), 90);
+    io->setBlackout(false);
+
+    // Patched with none, it is let in, and held once it has one.
+    Fixture *g = new Fixture(m_doc);
+    g->setChannels(4);
+    g->setFixtureDefinition(nullptr, nullptr);
+    g->setAddress(40);
+    QVERIFY(m_doc->addFixture(g));
+    g->setFixtureDefinition(def, def->mode("Short"));
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 40, 255), 0);
+    QCOMPARE(outAt(0, 41, 90), 90);
+    io->setBlackout(false);
+}
+
+void Doc_Test::remappedFixturesStayUnderTheMasters()
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    Fixture *f = addTwoMode("Short", 0, 0);
+    QVERIFY(f != nullptr);
+    Doc target(this);
+    Fixture *to = new Fixture(&target);
+    to->setID(f->id());
+    to->setFixtureDefinition(twoModeDef(), twoModeDef()->mode("Long"));
+    to->setUniverse(0);
+    to->setAddress(200);
+    QVERIFY(m_doc->replaceFixtures({ to }));
+    delete to;
+    io->setBlackout(true);
+    QCOMPARE(outAt(0, 204, 255), 0);
+    QCOMPARE(outAt(0, 200, 255), 255);
+    io->setBlackout(false);
+}
+
+void Doc_Test::aLightPassingOverAnotherLeavesItAlone()
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    Fixture *f = addTwoMode("Long", 0, 0);
+    Fixture *other = addTwoMode("Short", 1, 0);
+    QVERIFY(f != nullptr && other != nullptr);
+    QCOMPARE(outAt(1, 1, 33), 33);                  // the other's pan
+    f->setUniverse(1);                              // on the other, for now
+    f->setAddress(50);
+    {
+        const QList<Universe *> us = io->claimUniverses();
+        const int pan = quint8(us.at(1)->preGMValues().at(1));
+        io->releaseUniverses(false);
+        QCOMPARE(pan, 33);
+    }
+    io->setGrandMasterValue(127);
+    QCOMPARE(outAt(1, 0, 255), 127);                // its dimmer
+    // Its pan is still one 16-bit value, not the masters'.
+    QCOMPARE(outAt(1, 3, 255), 255);
+    QCOMPARE(outAt(1, 54, 255), 127);               // the moved light's dimmer
+    QCOMPARE(outAt(1, 50, 255), 255);
+    io->setGrandMasterValue(255);
+}
+
+/* The review of 0.7 (2026-12-29): "LED-No Strobe" stayed on channel 4 when
+   the strobe went to channel 6. */
+void Doc_Test::aLimitFollowsItsChannelToTheNewMode()
+{
+    ChannelModifier *noStrobe = new ChannelModifier();
+    noStrobe->setName("No strobe");
+    noStrobe->setModifierMap({ { 0, 0 }, { 255, 9 } });
+    QVERIFY(m_doc->modifiersCache()->addModifier(noStrobe));
+    QLCFixtureDef *def = twoModeDef();
+    Fixture *f = new Fixture(m_doc);
+    f->setFixtureDefinition(def, def->mode("Short"));
+    f->setChannelModifier(3, noStrobe);
+    f->setExcludeFadeChannels({ 3 });
+    f->setForcedLTPChannels({ 0 });
+    f->setForcedHTPChannels({ 1 });
+    QVERIFY(m_doc->addFixture(f));
+    QCOMPARE(outAt(0, 3, 255), 9);
+
+    f->setFixtureDefinition(def, def->mode("Wide"));
+    QCOMPARE(outAt(0, 5, 255), 9);                  // the strobe, limited
+    QCOMPARE(outAt(0, 3, 255), 255);                // red isn't
+    QCOMPARE(f->excludeFadeChannels(), QList<int>({ 5 }));
+
+    f->setFixtureDefinition(def, def->mode("Long"));
+    QCOMPARE(outAt(0, 3, 255), 9);
+    QCOMPARE(f->forcedLTPChannels(), QList<int>({ 4 }));
+    QCOMPARE(f->forcedHTPChannels(), QList<int>({ 0 }));
+
+    // A mode with no strobe, then back (Undo does the same): limited again.
+    f->setFixtureDefinition(def, def->mode("Basic"));
+    QVERIFY(f->channelModifiers().isEmpty());
+    QVERIFY(f->excludeFadeChannels().isEmpty());
+    QCOMPARE(f->forcedLTPChannels(), QList<int>({ 0 }));
+    f->setFixtureDefinition(def, def->mode("Wide"));
+    QCOMPARE(outAt(0, 5, 255), 9);
+    QCOMPARE(f->excludeFadeChannels(), QList<int>({ 5 }));
+
+    // Taken off by hand in another mode: it doesn't come back.
+    f->setChannelModifier(5, nullptr);
+    f->setExcludeFadeChannels({});
+    f->setFixtureDefinition(def, def->mode("Short"));
+    QCOMPARE(outAt(0, 3, 255), 255);
+    QVERIFY(f->channelCanFade(3));
 }
 
 void Doc_Test::normalizeComponentPath()
@@ -769,6 +1083,220 @@ void Doc_Test::aGroupNumberASceneNamesIsNotGivenAgain()
     QCOMPARE(g->id(), quint32(2));
 }
 
+/* The same for a light: a cue that named the deleted one would light the next
+   light added in its place. */
+void Doc_Test::aDeletedFixturesNumberIsNotGivenAgain()
+{
+    auto add = [this]() {
+        Fixture *f = new Fixture(m_doc);
+        f->setChannels(1);
+        f->setPatched(false);
+        m_doc->addFixture(f);
+        return f->id();
+    };
+    auto saved = [this]() {
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        m_doc->saveXML(&w);
+        return xml;
+    };
+    QCOMPARE(add(), quint32(0));
+    QCOMPARE(add(), quint32(1));
+    QCOMPARE(add(), quint32(2));
+    QVERIFY(!saved().contains("NextFixture="));     // saved as before
+
+    QVERIFY(m_doc->deleteFixture(2));
+    QCOMPARE(add(), quint32(3));
+    QVERIFY(m_doc->deleteFixture(3));
+    QVERIFY(m_doc->deleteFixture(0));
+
+    saveAndLoad(m_doc, m_doc);
+    QCOMPARE(m_doc->fixtures().size(), 1);
+    QCOMPARE(add(), quint32(4));
+    saveAndLoad(m_doc, m_doc);                      // and saved on
+    QCOMPARE(add(), quint32(5));
+
+    // An undo puts a deleted light back under its own number.
+    Fixture *back = new Fixture(m_doc);
+    back->setChannels(1);
+    back->setPatched(false);
+    QVERIFY(m_doc->addFixture(back, 2));
+
+    // A new show starts again.
+    m_doc->clearContents();
+    QCOMPARE(add(), quint32(0));
+}
+
+/* A show saved before the deleted numbers were kept: a cue's layer that still
+   names a light that has gone keeps its number back. */
+void Doc_Test::aFixtureNumberACueNamesIsNotGivenAgain()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 pid = st->addProduction(QStringLiteral("Show"));
+    const quint32 cue = st->addCue(st->addCueList(pid, QStringLiteral("Main")), -1, QString());
+    ShowTree::Target gone;
+    gone.fixtures << 0 << 1;
+    QVERIFY(st->addLayer(cue, gone) != ShowTree::invalidId());
+
+    Fixture *f = new Fixture(m_doc);
+    f->setChannels(1);
+    f->setPatched(false);
+    QVERIFY(m_doc->addFixture(f));
+    QCOMPARE(f->id(), quint32(2));
+}
+
+/* Undo of a delete on Fixtures: everything the show held about the light and
+   the group is there again, as it was. */
+void Doc_Test::deletedFixturesAndGroupsComeBackWhole()
+{
+    auto light = [this](quint32 address, const QString &name) {
+        Fixture *f = new Fixture(m_doc);
+        f->setChannels(4);
+        f->setAddress(address);
+        f->setName(name);
+        m_doc->addFixture(f);
+        return f->id();
+    };
+    const quint32 a = light(0, "Tower 1"), b = light(10, "Tower 2"), c = light(20, "Front");
+    auto group = [this](const QString &name, const QList<quint32> &ids) {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(name);
+        g->setSize(QSize(4, 2));
+        m_doc->addFixtureGroup(g);
+        for (int i = 0; i < ids.size(); ++i)
+            g->assignHead(QLCPoint(i * 2, i % 2), GroupHead(ids.at(i), 0));
+        return g;
+    };
+    FixtureGroup *towers = group("Towers", { a, b });
+    FixtureGroup *all = group("All", { c, a });
+    all->setFollows({ towers->id() });
+    ChannelsGroup *cg = new ChannelsGroup(m_doc);
+    cg->setName("Dimmers");
+    cg->addChannel(a, 0);
+    cg->addChannel(c, 0);
+    m_doc->addChannelsGroup(cg);
+
+    Scene *scene = new Scene(m_doc);
+    scene->addFixture(b);           // on its own list, with no value
+    scene->setValue(a, 0, 200);
+    scene->setValue(c, 1, 90);
+    scene->setValue(a, 2, 30);
+    scene->addFixtureGroup(towers->id());
+    m_doc->addFunction(scene);
+    EFX *efx = new EFX(m_doc);
+    for (quint32 id : { c, a, b })
+    {
+        EFXFixture *ef = new EFXFixture(efx);
+        ef->setHead(GroupHead(id, 0));
+        ef->setStartOffset(int(id) * 30);
+        QVERIFY(efx->addFixture(ef));
+    }
+    m_doc->addFunction(efx);
+    Scene *bound = new Scene(m_doc);
+    bound->setValue(a, 0, 0);
+    m_doc->addFunction(bound);
+    Sequence *seq = new Sequence(m_doc);
+    seq->setBoundSceneID(bound->id());
+    ChaserStep step(bound->id());
+    step.values << SceneValue(a, 0, 11);
+    seq->addStep(step);
+    m_doc->addFunction(seq);
+
+    MonitorProperties *props = m_doc->monitorProperties();
+    props->setFixturePosition(a, 0, 0, QVector3D(1500, 2500, 0));
+    FixtureRigProps rig = props->fixtureRigProps(a);
+    rig.panZeroDir = 90.0f;
+    rig.panOffsetDeg = 4.0f;
+    props->setFixtureRigProps(a, rig);
+    m_doc->programmer()->parkFixtures({ a });
+
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 pid = st->addProduction(QStringLiteral("Show"));
+    const quint32 cue = st->addCue(st->addCueList(pid, QStringLiteral("Main")), -1, QString());
+    ShowTree::Target on;
+    on.groups << towers->id();
+    QVERIFY(st->addLayer(cue, on) != ShowTree::invalidId());
+
+    auto saved = [this]() {
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        w.setAutoFormatting(true);
+        m_doc->saveXML(&w);
+        // The numbers kept back, and when the journal was written, aside.
+        static const QRegularExpression marks(QStringLiteral(" Next(Fixture|FixtureGroup)=\"\\d+\""));
+        return QString::fromUtf8(xml).remove(marks).split('\n');
+    };
+    const QStringList before = saved();
+
+    const DeletedRig gone = DeletedRig::take(m_doc, { a, b }, { towers->id() });
+    QVERIFY(m_doc->fixture(a) == NULL && m_doc->fixture(b) == NULL);
+    QCOMPARE(m_doc->fixtures().size(), 1);
+    QCOMPARE(m_doc->fixtureGroups().size(), 1);
+    QCOMPARE(all->headList().size(), 1);
+    QCOMPARE(scene->values().size(), 1);
+    QCOMPARE(gone.fixtureIds(), QList<quint32>({ a, b }));
+
+    QCOMPARE(gone.putBack(m_doc), QStringList());
+    QCOMPARE(m_doc->fixture(a)->name(), QString("Tower 1"));
+    QCOMPARE(m_doc->fixture(a)->address(), quint32(0));
+    QCOMPARE(m_doc->fixtureForAddress(12), b);
+    const QStringList after = saved();
+    for (int i = 0; i < qMin(before.size(), after.size()); ++i)
+        QCOMPARE(after.at(i), before.at(i));
+    QCOMPARE(after.size(), before.size());
+    QCOMPARE(m_doc->programmer()->parkedValues(a).size(), 4);
+}
+
+/* What was done in between stays: another light on the address, another in the
+   group's place. */
+void Doc_Test::deletedFixturesComeBackAroundWhatChanged()
+{
+    auto light = [this](quint32 address, const QString &name) {
+        Fixture *f = new Fixture(m_doc);
+        f->setChannels(2);
+        f->setAddress(address);
+        f->setName(name);
+        m_doc->addFixture(f);
+        return f->id();
+    };
+    const quint32 a = light(0, "A"), b = light(5, "B");
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setSize(QSize(3, 1));
+    m_doc->addFixtureGroup(g);
+    g->assignHead(QLCPoint(0, 0), GroupHead(a, 0));
+    Scene *scene = new Scene(m_doc);
+    scene->setValue(a, 0, 100);
+    m_doc->addFunction(scene);
+
+    // What it was lighting goes dark with it.
+    {
+        const QList<Universe *> us = m_doc->inputOutputMap()->claimUniverses();
+        us.at(0)->write(0, 77);
+        us.at(0)->write(5, 88);
+        m_doc->inputOutputMap()->releaseUniverses();
+    }
+    const DeletedRig gone = DeletedRig::take(m_doc, { a }, QList<quint32>());
+    {
+        const QList<Universe *> us = m_doc->inputOutputMap()->claimUniverses();
+        const uchar was = uchar(us.at(0)->preGMValue(0)), other = uchar(us.at(0)->preGMValue(5));
+        m_doc->inputOutputMap()->releaseUniverses();
+        QCOMPARE(int(was), 0);
+        QCOMPARE(int(other), 88);
+    }
+    const quint32 c = light(0, "C");
+    QVERIFY(c > b);
+    g->assignHead(QLCPoint(0, 0), GroupHead(c, 0));
+    scene->setValue(c, 0, 50);
+
+    QCOMPARE(gone.putBack(m_doc), QStringList({ "A" }));    // said: it has no address
+    QVERIFY(!m_doc->fixture(a)->isPatched());
+    QCOMPARE(m_doc->fixtureForAddress(0), c);
+    QCOMPARE(g->head(QLCPoint(0, 0)), GroupHead(c, 0));
+    QCOMPARE(g->fixtureList().size(), 2);
+    QCOMPARE(int(scene->value(a, 0)), 100);
+    QCOMPARE(int(scene->value(c, 0)), 50);
+}
+
 void Doc_Test::removeFixtureGroup()
 {
     QSignalSpy spy(m_doc, SIGNAL(fixtureGroupRemoved(quint32)));
@@ -1268,6 +1796,17 @@ void Doc_Test::loadTruncated()
                                             .arg(xmlReader.lineNumber())),
              qPrintable(m_doc->errorLog()));
 
+    // Wherever in it the cut is: never a fixture at an address, or with a size, that isn't its own.
+    const qsizetype end = whole.indexOf("</Fixture>", cut);
+    for (qsizetype at = cut + 1; at < end; at += 7)
+    {
+        m_doc->clearContents();
+        QXmlStreamReader r(whole.left(at));
+        r.readNextStartElement();
+        QVERIFY(!m_doc->loadXML(r));
+        QCOMPARE(m_doc->fixtures().size(), 3);
+    }
+
     // The whole file: true, and nothing said.
     m_doc->clearContents();
     buffer.open(QIODevice::ReadOnly | QIODevice::Text);
@@ -1276,6 +1815,108 @@ void Doc_Test::loadTruncated()
     QVERIFY(m_doc->loadXML(wholeReader) == true);
     QCOMPARE(m_doc->fixtures().size(), 6);
     QVERIFY(!m_doc->errorLog().contains(QStringLiteral("damaged")));
+}
+
+void Doc_Test::whatCantBeReadIsLeftOutAlone()
+{
+    const auto scene = [](const QString &id, const QString &type) {
+        return QString("<Function ID=\"%1\" Type=\"%2\" Name=\"S%1\"><Speed FadeIn=\"0\" FadeOut=\"0\" Duration=\"0\"/></Function>").arg(id, type);
+    };
+    const auto group = [](const QString &id) {
+        return QString("<FixtureGroup ID=\"%1\"><Name>G%1</Name><Size X=\"1\" Y=\"1\"/></FixtureGroup>").arg(id);
+    };
+    for (const QString &bad : { scene("1", "Hologram"), scene("4294967295", "Scene"), group("one") })
+    {
+        m_doc->clearContents();
+        QXmlStreamReader xml("<Engine>" + group("0") + scene("0", "Scene") + bad + group("2") + scene("2", "Scene")
+                             + "<Palette ID=\"3\" Type=\"Dimmer\" Name=\"Half\" Value=\"128\"/></Engine>");
+        xml.readNextStartElement();
+        QVERIFY(m_doc->loadXML(xml));
+        QVERIFY2(m_doc->function(0) != nullptr && m_doc->function(2) != nullptr, qPrintable(bad));
+        QVERIFY(m_doc->fixtureGroup(0) != nullptr && m_doc->fixtureGroup(2) != nullptr);
+        QVERIFY(m_doc->palette(3) != nullptr);
+        QCOMPARE(m_doc->functions().size(), 2);
+        QVERIFY2(m_doc->errorLog().contains("left out"), qPrintable(m_doc->errorLog()));
+    }
+}
+
+void Doc_Test::aFunctionNeverPlaysItself()
+{
+    const auto collection = [](int id, const QList<int> &plays) {
+        QString xml = QString("<Function ID=\"%1\" Type=\"Collection\" Name=\"C%1\">").arg(id);
+        for (int i = 0; i < plays.count(); ++i)
+            xml += QString("<Step Number=\"%1\">%2</Step>").arg(i).arg(plays.at(i));
+        return xml + "</Function>";
+    };
+    const auto chaser = [](int id, const QList<int> &plays) {
+        QString xml = QString("<Function ID=\"%1\" Type=\"Chaser\" Name=\"L%1\"><Speed FadeIn=\"0\" FadeOut=\"0\" Duration=\"0\"/>"
+                              "<Direction>Forward</Direction><RunOrder>Loop</RunOrder>").arg(id);
+        for (int i = 0; i < plays.count(); ++i)
+            xml += QString("<Step Number=\"%1\" FadeIn=\"0\" Hold=\"0\" FadeOut=\"0\">%2</Step>").arg(i).arg(plays.at(i));
+        return xml + "</Function>";
+    };
+    const QString scene = "<Function ID=\"9\" Type=\"Scene\" Name=\"S\"><Speed FadeIn=\"0\" FadeOut=\"0\" Duration=\"0\"/></Function>";
+    const QString show = "<Function ID=\"6\" Type=\"Show\" Name=\"T\"><TimeDivision Type=\"Time\" BPM=\"120\"/>"
+                         "<Track ID=\"0\" Name=\"One\" isMute=\"0\"><ShowFunction ID=\"7\" StartTime=\"0\" Duration=\"1000\"/></Track></Function>";
+    /* Collections 1 and 2 hold each other, and 3 holds 1 from outside; the
+       cue list 4 has a cue (5) that plays the list; the show 6 has a clip of
+       a list (7) that plays the show. */
+    QXmlStreamReader xml("<Engine>" + collection(1, { 2, 9 }) + collection(2, { 9, 1 }) + collection(3, { 1, 9 })
+                         + chaser(4, { 5, 9 }) + collection(5, { 9, 4 }) + show + chaser(7, { 6, 9 }) + scene + "</Engine>");
+    xml.readNextStartElement();
+    QVERIFY(m_doc->loadXML(xml));
+    QCOMPARE(m_doc->functions().size(), 8);
+    for (const Function *function : m_doc->functions())
+        QVERIFY2(function->id() == 6 || !function->contains(function->id()), qPrintable(function->name()));   // a show counts itself
+    QCOMPARE(m_doc->function(1)->components(), (QList<quint32> { 2, 9 }));
+    QCOMPARE(m_doc->function(2)->components(), (QList<quint32> { 9 }));
+    QCOMPARE(m_doc->function(3)->components(), (QList<quint32> { 1, 9 }));
+    QCOMPARE(m_doc->function(4)->components(), (QList<quint32> { 5, 9 }));      // the list keeps its cues
+    QCOMPARE(m_doc->function(5)->components(), (QList<quint32> { 9 }));
+    QVERIFY(m_doc->function(6)->contains(7));
+    QCOMPARE(m_doc->function(7)->components(), (QList<quint32> { 9 }));
+}
+
+void Doc_Test::aTreesIdsAreItsOwn()
+{
+    /* A list with no id, a cue and a layer with another's, sub-cues of a cue
+       that is one of them, and a next id that is none. */
+    QXmlStreamReader xml(QStringLiteral(
+        "<Engine><ShowTree NextId=\"4294967295\" Current=\"1\"><Production ID=\"1\" Name=\"P\" MainList=\"2\">"
+        "<CueList ID=\"-7\" Name=\"Main\" Mode=\"Tracking\">"
+        "<Cue ID=\"3\" Number=\"1\" Name=\"A\"><Layer ID=\"4\" Groups=\"0\"/><Layer ID=\"4\" Groups=\"1\"/></Cue>"
+        "<Cue ID=\"3\" Number=\"2\" Name=\"B\"/></CueList>"
+        "<SubCues ID=\"6\" Name=\"Round\" Start=\"Own\" Cue=\"8\"><Cue ID=\"7\" Number=\"1\" Name=\"C\"/></SubCues>"
+        "<SubCues ID=\"9\" Name=\"About\" Start=\"Own\" Cue=\"7\"><Cue ID=\"8\" Number=\"1\" Name=\"D\"/></SubCues>"
+        "<SubCues ID=\"10\" Name=\"Fine\" Start=\"Own\" Cue=\"3\"><Cue ID=\"11\" Number=\"1\" Name=\"E\"/></SubCues>"
+        "</Production></ShowTree></Engine>"));
+    xml.readNextStartElement();
+    QVERIFY(m_doc->loadXML(xml));
+    QCOMPARE(m_doc->showTree()->productions().size(), 1);
+    const ShowTree::Production p = m_doc->showTree()->productions().first();
+    QCOMPARE(p.lists.size(), 4);
+    QSet<quint32> lists, cues, layers;
+    for (const ShowTree::CueList &l : p.lists)
+    {
+        QVERIFY2(l.id != ShowTree::invalidId() && !lists.contains(l.id), qPrintable(l.name));
+        lists << l.id;
+        for (const ShowTree::Cue &c : l.cues)
+        {
+            QVERIFY2(c.id != ShowTree::invalidId() && !cues.contains(c.id), qPrintable(c.name));
+            cues << c.id;
+            for (const ShowTree::Layer &layer : c.layers)
+            {
+                QVERIFY(layer.id != ShowTree::invalidId() && !layers.contains(layer.id));
+                layers << layer.id;
+            }
+        }
+    }
+    QCOMPARE(cues.size(), 5);
+    QCOMPARE(layers.size(), 2);
+    QCOMPARE(p.lists.at(0).cues.at(0).id, 3u);          // the first keeps it
+    QVERIFY(!p.lists.at(1).isSubCues());                // in the open, not lost
+    QCOMPARE(p.lists.at(2).subOf, 7u);
+    QCOMPARE(p.lists.at(3).subOf, 3u);                  // as it was
 }
 
 void Doc_Test::loadUniverseOutOfRange_data()

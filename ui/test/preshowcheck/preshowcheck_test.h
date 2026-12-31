@@ -33,6 +33,9 @@ private slots:
     /** Every universe reaching its node: no output (red, Open Connections),
      *  an output (green), a node not answering (red, the entry's own fix) */
     void outputsReachTheirNodes();
+    /** A universe with no output, marked Not a Problem in Show Review: the
+     *  line is green and says so; reopened, it is red again */
+    void anAnsweredUniverseIsReady();
     /** Show Review: a blocker is red and Open Show Review goes to it; none
      *  is green */
     void showReviewBlockers();
@@ -51,6 +54,9 @@ private slots:
      *  Operate for this show" (saved with the show); opened from Show
      *  Review it has neither */
     void theOperateOffer();
+    /** Return does what the page just said: on to Operate when nothing is Not
+     *  ready, else Stay in Design (it went to Operate either way) */
+    void returnStaysInDesignWhileSomethingIsNotReady();
     void theOperateOfferShots();
     /** Autosave off is a check with Turn It On (which turns it on); failed
      *  is red; on is green */

@@ -56,7 +56,7 @@ values and becomes a declaration of:
 
 - **Targets** — which fixtures or groups this scene affects
 - **Looks** — which reusable **palettes** (Color, Dimmer, Pan/Tilt, Aim, Beam,
-  Gobo, Shutter, Strobe, Effect) apply to them
+  Gobo, Shutter, Effect) apply to them
 
 Edit a palette once — say, nudge "Deep Blue" a little warmer — and every
 scene that uses it updates. Raw channel values still work, side by side with
@@ -160,6 +160,9 @@ Show Tree and the other way round.
 - **Return** (or a double-click) in the Library adds what is selected to the
   scene the Workbench has: one undo step. The hint line says where it goes
   (*Return: add to “Mine”*).
+- **⌄** at its top left (or **⇧⌘L**) folds it down to a line, and the lists
+  over it take the room; the same arrow brings it back. Build remembers this apart from
+  the Show Tree, where it [folds to a strip](show-tree.md#hiding-the-library).
 
 Under both panes is **Command**, the Show Tree's command line, run through
 the same Operation Registry, for the scene loaded in the Workbench:
@@ -181,13 +184,20 @@ the same Operation Registry, for the scene loaded in the Workbench:
 - **`palette …`**, `set`, `?`, `help`, and the registry's questions
   (`groups`, `fixtures`, `conflicts`, `why …`) work as in the tree, and so
   does AI Assist's `? question`.
+- **The keys** are the Show Tree's: **Tab**, **⌥↑ ⌥↓** or **⇧↑ ⇧↓** for
+  earlier commands, **Ctrl+U** and the rest
+  ([Editing the line](show-tree.md#editing-the-line)).
+  **↑ ↓** move the selection in the list Build shows, and a letter typed in the
+  scenes list goes in the line.
 - **The cue words** — `cue`, `list`, `record`, `include`, `skip`, `mib`,
   `reusable`, `GO`, `wb` and the rest that need a cue — answer *“… is Show
   Tree only”* and change nothing. An effect's `fade` belongs to the cue
   that plays it, so it answers the same; Build's effect designer has the
   effect's own.
-- **Tab** completes the word, **↑** recalls, **Esc** closes the help, **:**
-  in the scenes list jumps to the line, **?** shows the syntax.
+- **Tab** lists what can come next and completes the word, as in the tree
+  ([Tab completion](show-tree.md#tab-completion)); **Esc** closes the help,
+  **:** in the scenes list jumps to the line, **?** shows every word with
+  examples, `clear` empties what it shows.
 
 With the Workbench lent to the Show Tree there is nothing loaded here, and
 the bar says so.
@@ -483,24 +493,37 @@ sheet, the plot, a list — and they are what the next command works on.
 qlcconsole has one fixture selection, the programmer's, and everything
 reads it.
 
-- **Picking anywhere picks for the Workbench.** A click or rubber band on
+- **Picking anywhere picks for the Workbench.** A click or a lasso on
   the Lighting Studio plot, a click in the Rig Overview or a structure's
-  editor, a fixture row in the Fixture Manager (a group row picks its
-  fixtures), a target row here, a Fixtures & Groups row, a VC button or the
-  command line: that is the selection, and the Workbench shows those
-  fixtures' channels whichever tab is in front. The plot and every Studio
-  view ring it; the status bar names it.
+  editor, a layer in the Show Tree, a fixture row in the Fixture Manager (a
+  group row picks its fixtures), a target row here, a Fixtures & Groups row,
+  a VC button or the command line: that is the selection, and the Workbench
+  shows those fixtures' channels whichever tab is in front. The status bar
+  names it.
+- **Lights you pick on the plot or in the Rig Overview are outlined**, the same
+  in both while you design: a **white outline** round each light and its group's
+  name once, **T-Spots · 8**. Where the group stands apart, each part says how
+  much of it is there (**AT-W-ALL · 3 of 6**). A few loose lights are named
+  one by one; a mixed pick has one name for all of it (**USTs + 2 lights**,
+  or **40 lights**). On the plot, a blue count that hides picked lights has a
+  white ring and says how many of its lights they are, **3/4**. The outline is
+  only on the screen: it never changes the light, and there is none in
+  Operate. What the Show Tree, the command line, a list or a board selects has
+  no outline, so nothing is drawn over the look you are making, and a
+  **⌘**-click in the view starts a pick of its own.
 - **Whole groups are named as groups.** Pick every fixture of Front Wash
   and the selection *is* Front Wash: the status bar says **Front Wash (6)**,
   not "6 fixtures". Both towers: **SL Tower + SR Tower (12)** (a group that
   is exactly both, such as Towers, wins over the two). Whole groups plus a
   few more: **SR Tower + 1 fixture**. Only groups of two or more count;
   when two groups fit equally, the one used most in the show wins, then
-  the name. Part of a group stays plain fixtures.
+  the name. Part of a group stays plain fixtures, and so do lights whose
+  groups have only some of their cells (a bar's white ones): a look on such a
+  group would miss the rest. Pick that group by its own row.
 - **Near misses are offered, never made.** A group but for one or two of
   its fixtures shows a small chip beside the selection — *Front Wash is 6 —
   select all 6?* — and a group plus one stray offers to drop it. On the plot,
-  a group member just outside the rubber band you dragged (within a third
+  a group member just outside the lasso you dragged (within a third
   of the group's spacing) is outlined in blue and offered the same way.
   Click the chip or press **Tab** to take it; **Esc**, ✕ or simply picking
   something else leaves the selection exactly as it is.
@@ -517,6 +540,17 @@ reads it.
     in the Workbench (whole groups as groups). One Undo.
   - **Recent Cues ▸** and **Choose a Cue…** — a new layer in any other cue,
     found by number, name or song. You stay on the page you are on.
+
+  **Lights that are all of a group's** go in as that group, and the line at the
+  top of the window says so: *New layer in Cue 12: USTs. These 6 lights are that
+  group, so changes to it will follow.* If that isn't what you meant, **Use Just
+  the 6 Lights** beside it puts those lights in instead, and one Undo still takes
+  it all back. The reason is said once; after that it is *New layer in Cue 12:
+  USTs* with **Just the 6 Lights**. When two groups have exactly those lights,
+  it asks which one, and remembers it until you quit. The Show Tree's
+  [command line](show-tree.md#lights-picked-on-the-plot) does the same, and
+  what one has said or asked, the other doesn't again. From a fixture group's
+  own row it is that group, with nothing to ask.
 
   The plot's old **New Layer from Selection…**, which makes a layer of the
   *plot*, is now **Move to Plot Layer ▸ New Plot Layer from Selection…**.
@@ -594,7 +628,7 @@ sideways:
 
 To see the scroll bars all the time, not only while scrolling, turn on
 **Settings ▸ Appearance ▸ Always show scroll bars** ([Appearance
-settings](other-improvements.md#appearance-settings)).
+settings](settings.md#appearance)).
 
 Most of what the Function Manager did is also here in Build:
 
@@ -789,8 +823,8 @@ and Bundles stay here.
 
 1. Open the **Build** tab.
 2. If you don't have any palettes yet, switch to **Palettes**, right-click
-   the list and pick a type — Color, Dimmer, Pan/Tilt, Aim, Beam, Gobo, Shutter, Strobe,
-   Effect or Formation. It opens straight into the Look Editor for you to set its
+   the list and pick a type — Color, Dimmer, Pan/Tilt, Aim, Beam, Gobo, Shutter,
+   Effect or Formation. (Strobing is an [effect](effects.md#dimmer).) It opens straight into the Look Editor for you to set its
    value; drag it into a folder afterward to file it.
 3. Switch to **Scenes** and click a scene in the outline, or **+ Scene** to
    make one (it goes in the folder of the row selected; F2 names it). It
@@ -882,7 +916,7 @@ The editor shown depends on the selected look's palette type:
 | **Aim** | A combo box listing your **Stage Targets** instead of raw angles — each fixture's actual pan/tilt is computed from its rig position, so fixtures in different spots converge on the same point. Needs fixtures placed in Lighting Studio first. On an **Area**, the page shows how the lights cover it (a plan and *Covers 82% of Chorus*) and a **Point at the centre** tick. See [Stage Targets](stage-targets.md) and [Area targets](stage-targets.md#area-targets). |
 | **Beam** | Focus / Frost / Iris sliders. |
 | **Gobo / Shutter** | A slider plus a picker of the target fixture's actual named capabilities, with thumbnail previews. |
-| **Strobe** | A single rate slider (0–100%). |
+| **Strobe** | A single rate slider (0–100%). Only an older show has these: a new strobe is the [Strobe effect](effects.md#dimmer), which works on lights with no strobe channel too. |
 | **Effect** | The **effect browser** (below), a dynamically-built parameter panel, and Save/Export/Import for sharing `.qxfx` effect files. |
 | **Formation** | A line aim's **Spread**, **Grouping** and **Cross**, each ticked to set it or left unticked so it comes from elsewhere, and a **preview**: the order strip and the plan view on a line and lights you pick there. See [Formation palettes](#formation-palettes). |
 

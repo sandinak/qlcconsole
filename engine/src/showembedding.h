@@ -174,6 +174,9 @@ public:
     /** Which side looks newer, from the times. */
     Newer newer(const Item &item) const;
     static QString newerText(Newer n);
+    /** The same for @p item, with the versions when both copies have one:
+     *  "This computer's is newer: version 3, the show has 2". */
+    QString newerText(const Item &item) const;
     /** Whether switching @p key to this computer's copy keeps everything the
      *  show uses working: every mode its fixtures use, with the same channels
      *  in the same order; every parameter its looks set, of the same kind. */

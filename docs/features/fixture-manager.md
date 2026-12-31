@@ -67,6 +67,12 @@ universe's address-usage grid. A fixture's info includes its **Connection**
 (DMX, or Network with its IP), its **Definition** source (Included or Local,
 below), and, for an unpatched one, "Unpatched — in the inventory".
 
+Pick several fixtures, or a folder of them, and the pane says what they are
+(*8 × SlimPAR Pro H USB. No address yet: they wait in the Inventory.*) with the
+next steps as buttons, the same ones their right-click menu has: **Patch 8
+Fixtures…**, **Place on the Plot** (or **Show on the Plot** once they are),
+**New Fixture Group from Selection…** and **Fixture Properties…**.
+
 **Renaming in the tree.** Select a fixture, a group, a group folder or a
 universe and press **Return** (or **F2**), type the new name, and press
 Return again; **Esc** keeps the old name. An empty name is ignored, and a
@@ -107,7 +113,8 @@ any of its targets are unpatched.
   a copy of the group, the same fixtures laid out the same, in its folder.
   The whole duplicate is one undo step: **⌘Z** takes the copies away again,
   **⇧⌘Z** puts them back. A new group (**New Group…**) and a
-  group's rename (in place or in its editor) are one step each the same way.
+  group's rename are one step each the same way, and so is
+  [deleting](#deleting-fixtures-and-groups).
   The list stays where it was, with the same folders open; the copy is
   selected, and after an undo or redo the row it touched, scrolled into view
   only as far as needed.
@@ -116,7 +123,7 @@ any of its targets are unpatched.
 - **Operate locks the patch**, and so does Rehearsal. There the Fixtures and
   Connections tabs wear a lock, show a bar ("Operate: the patch is locked.
   Design to change it", or "Rehearsal: …") with a **Design** button (it asks
-  for the show's PIN when that is ticked in Show Settings), and every editing
+  for the show's PIN when that is ticked in Settings ▸ Operate & PIN), and every editing
   control is greyed with that sentence as its
   tooltip. Reading still works: search, the tree, Locate.
 - **Lock** (0.7) keeps a finished patch from being changed by mistake, in
@@ -124,7 +131,7 @@ any of its targets are unpatched.
   the Connections tab: both tabs wear a lock and a bar, "This show's
   connections and fixtures are locked. Unlock to change them". **Unlock** in
   the bar opens both again, and they stay open until you press **Lock**
-  again. It asks for the show's PIN when one is set (File ▸ Show Settings…).
+  again. It asks for the show's PIN when one is set (Settings ▸ Operate & PIN).
   - Held: adding, removing, patching, renaming and grouping on the two tabs,
     every connection setting, imports that bring fixtures or connections, and
     the web page's connection settings. A change that starts on another tab
@@ -479,7 +486,7 @@ Right-click ▸ **Patch** makes it a WLED fixture (WLED Effect Mode, its
 Effect mode, Network (WLED)) named after the device, with its IP, its LED
 count and a universe of its own sent to it: one **Undo** takes it back out.
 **Look for WLEDs Again** asks the network at once. While the show's rig
-networks hold output elsewhere (Show Settings), only those networks are
+networks hold output elsewhere (Settings ▸ Show Network), only those networks are
 asked.
 
 A WLED is known by its hardware address, so one that comes back at another
@@ -723,6 +730,23 @@ patch; moving them back is the same menu.
 Rename a folder the same way as any tree row: select it, press Return/F2, or
 double-click, and type the new name. Every group in that folder — and every
 group in a sub-folder underneath it — gets its path updated to match.
+
+## Deleting fixtures and groups
+
+**⌫**, the toolbar's **Delete…** and **Delete Fixture Group…** in any
+right-click menu ask the same question: what goes, by name, and which cues
+use it. Return is **Cancel**. Deleting a group leaves its fixtures in the
+show; deleting a fixture takes it out of the show, its groups and its cues.
+
+**⌘Z** brings it all back as it was, on Fixtures, in the Lighting Studio, in
+the Show Tree or in Build: the address, the place on the plot and its aim,
+the circuit, the groups, and what every scene, effect and cue held for it.
+**⇧⌘Z** deletes it again. If something else has taken the address in the
+meantime, the fixture comes back without one and the message says so. What
+you changed since stays changed.
+
+The number of a deleted fixture or group is never given to a new one, so a
+cue that still names it lights nothing, not the next light you add.
 
 ## Creating a group
 
@@ -995,6 +1019,12 @@ follow is left out, with the reason, and a mode with more channels asks where
 to patch them. With several types selected the item is greyed. Undo it the same way (the old definition is a
 drop-in for the new one).
 
+**Fixtures ▸ Remap Fixtures…** is QLC+'s own tool, for a show of scenes and a
+Virtual Console: it moves them to another set of lights, with new numbers, in
+a new file. It can't be used on a show with cues, or with a hazard that has a named
+spotter (or none): those name their lights by number, and would end up on the wrong
+ones. It says so, and points here.
+
 ## Output rules
 
 Some of a rig's "dimmers" are not lights in the show: the power relays
@@ -1178,7 +1208,7 @@ Teaching mode, which holds the network output, still holds it: a teaching
 show fires nothing, Show only or not.
 
 When **On when not in use** fixtures come on is the show's setting, in
-**Settings ▸ Advanced ▸ Output (saved with this show)**: **When you switch
+**Settings ▸ Output**: **When you switch
 to Operate** (a new show's, the safer choice: nothing switches on while you
 patch) or **When the show opens**. With *When you switch to Operate* they
 stay on if you go back to Design; opening another show waits for its own
@@ -1379,7 +1409,7 @@ no crew station chosen only the Run tab calls it, and Show Review says so
 
 **Check it.** In a show whose cue 2 opens a curtain:
 
-1. In **File ▸ Show Settings ▸ Crew** add **Fly rail**. In the curtain's
+1. In **Settings ▸ Crew & Phones ▸ Edit…** add **Fly rail**. In the curtain's
    Fixture Properties set **Moved by** to **A person: Fly rail**.
 2. On the Run tab press **GO** for cue 1. *You should see:* NEXT says *calls
    Main drape: pull open (Fly rail)*.
@@ -1562,11 +1592,15 @@ one: **SAFE** (nothing can come out), **ARMED** (a Running one every spotter on 
 armed; with one of two it says *waiting for SR spotter*, neither SAFE nor ARMED), **HOLD DOWN** (the Hold is
 down), **ACTIVE** (coming out now) or **LOCKED OUT**, with the standby call, a cut, and what the last cue skipped; its
 tooltip lists each hazard and the last events, and a click opens
-**Show Settings ▸ Hazards** (who spots what). The **Run** tab's **Hazards**
+**Settings ▸ Hazards ▸ Edit…** (who spots what). The **Run** tab's **Hazards**
 box shows the call in bold over a line per hazard with its kind, the
 spotters it needs when it is not the Board operator's alone, and its state (**ACTIVE**,
 **STANDBY**, **READY**, **REFUSED**, **CUT**, **HOLD DOWN**, **ARMED**,
-**SAFE**, or **NO SPOTTER**, which never fires; with who has armed and whom it waits for). Above them, a chip
+**SAFE**, or **NO SPOTTER**, which never fires; with who has armed and whom it waits for). One the last
+cue left out says **SKIPPED** and why until the next GO (*Didn't fire in cue 12: Board operator wasn't
+holding*), never a green SAFE. With no **Hazard hold** button set on this computer the call says so, and
+where to set one, in place of asking you to press it; with one, it names the key (*Hazard hold (TOUCH,
+X-Touch One)*). Above them, a chip
 per spotter through the run: **SAFE** (their phone is here), **ARMED**,
 **ACTIVE**, **NO PHONE** (not joined yet), and **DROPPED** in red once a
 phone that was here has gone. What the next cue can't fire yet, and whom it
@@ -1579,8 +1613,8 @@ how many stay off until the spotter lets them. Show Review errors when
 cues set a hazard that nobody can let fire: no spotter on its list, or
 the Board operator on it and no Hazard hold (for a Burst) or Hazard arm
 (for a Running one) set on this computer (**FIX-22**), and lists every
-hazard with its kind (**FIX-23**). Its buttons: **Spotters…** (Show
-Settings ▸ Hazards) and **Hazard Buttons…** (this computer's keys).
+hazard with its kind (**FIX-23**). Its buttons: **Spotters…** (Settings
+▸ Hazards ▸ Edit…) and **Hazard Buttons…** (this computer's keys).
 
 **On the rig.** The Rig Overview, the Lighting Studio's planes and the plot
 draw each hazard with its state, so you can see it without reading a list:
@@ -1635,9 +1669,10 @@ stands in for a spotter.
 | Rehearsal | starts dry | starts Live |
 | Operate | starts Live | starts Live |
 
-**Dry or Live** at the top of the Run tab's hazards column switches one for the moment, in
-Rehearsal or Operate: **CO2 jet: Fire for Real…** asks first, **CO2 jet: Dry
-Run** takes it off at once. The cue that is up when you switch to real doesn't
+**Dry or Live** at the top of the Run tab's hazards column says what each one
+does now, ticked (**CO2 jet: Dry Run, Nothing Comes Out**), and under it
+switches it for the moment, in Rehearsal or Operate: **Switch CO2 jet to Fire
+for Real…** asks first, **Switch CO2 jet to Dry Run** takes it off at once. The cue that is up when you switch to real doesn't
 fire it, and neither does a Hazard hold pressed for the dry run: it fires from
 the next cue that sets it, on a new press. What it starts as comes back
 whenever the mode changes. On the Simple Desk a hazard on a dry run stays
@@ -1696,8 +1731,8 @@ show; a hold per hazard, or per group of hazards, is a spotter's phone
 
 ### Spotters
 
-**Who must hold each hazard is the show's**, set in one place: **File ▸
-Show Settings ▸ Hazards**. The footer's **Hazards** chip, the Run tab's
+**Who must hold each hazard is the show's**, set in one place: **Settings
+▸ Hazards ▸ Edit…**. The footer's **Hazards** chip, the Run tab's
 **Spotters…** button, **Edit Spotters…** in Fixture Properties, Show
 Review's FIX-22 and **Open the Show's Spotters…** in Control Surfaces all open
 it. (Control ▸ Control Surfaces… keeps only **this computer's keys**: which control is
@@ -1806,7 +1841,7 @@ it.** Four CO₂ jets of one model are one definition: mark it on the Fixture
 Editor's **Hazard** tab ([Marking what is dangerous](#marking-what-is-dangerous-the-hazard-tab)).
 There is no list of types to keep in the show.
 
-**Hazard types from an older show.** Up to 0.6, **Show Settings ▸ Hazards**
+**Hazard types from an older show.** Up to 0.6, **Settings ▸ Hazards ▸ Edit…**
 had a list of **Hazard types**: a kind, a Burst limit, a laser safety
 officer (LSO), a clearance and notes for each kind of fixture. The list is
 gone, but nothing it said is. A show that has some keeps every one, working
@@ -1826,7 +1861,7 @@ time, never by **Fix All Safe**.
 **What one hazard needs beyond its definition** is set in **Fixture
 Properties ▸ Hazard limits ▸ Edit Limits…** (pick several fixtures to set
 them together; what they differ on reads *mixed* and stays until you change
-it), and is said on its row in **Show Settings ▸ Hazards**:
+it), and is said on its row in **Settings ▸ Hazards ▸ Edit…**:
 
 - **Burst limit** (a Burst): the longest it stays out in one span. It cuts
   **sooner** than the cue's own Burst limit, never later: a cue set to 0.6 s
@@ -1837,7 +1872,7 @@ it), and is said on its row in **Show Settings ▸ Hazards**:
   Without one its row says *Never fires until then*, and Show Review errors
   (FIX-22).
 - **Keep clear**: how far everyone keeps clear when it fires, typed in the
-  units of **Settings ▸ Units**; and **Notes** (permit, protective gear,
+  units of **Settings ▸ Appearance ▸ Units**; and **Notes** (permit, protective gear,
   fuel). Both are for the crew to read and stop nothing.
 
 **OK** sets them at once, as one step **Undo** takes back; Cancel in Fixture
@@ -1848,7 +1883,7 @@ own copy of a house fixture follows, and keeps a stricter limit of its own
 until you let it go here.
 
 They go with the fixture (a duplicate, a paste, an import, a remap) and go
-when it is deleted. **Clear Kept Protections…** on its row in Show Settings
+when it is deleted. **Clear Kept Protections…** on its row there
 lets go of the limit and the LSO together, with the same PIN.
 
 **The order**, for each unit: the definition decides, and its own **Behaves
@@ -1858,9 +1893,9 @@ type and name suggest (the guess).
 
 ### Spotters on phones: one tick
 
-**File ▸ Show Settings ▸ Hazards** has one tick above the spotters,
+**Settings ▸ Hazards ▸ Edit…** has one tick above the spotters,
 **Spotters use their phones**. It replaces the three places the phone path
-used to cross (web access, *Reachable from other devices*, the PIN):
+used to cross (web access, who can reach it, the PIN):
 
 - **No PIN, no tick.** Ticking it with no PIN asks for one there and then
   (**Set PIN…**, 4 to 8 digits); decline, and the box stays off and says
@@ -1870,16 +1905,15 @@ used to cross (web access, *Reachable from other devices*, the PIN):
 - **It works at once**, no Apply needed: the tick turns on **web access
   with this show** (if it is off), reachable from the **show network only
   whenever this computer is on it**, and from every network only while it
-  is not, for testing at home (**Show network when there, else all
-  (testing)** in Connections ▸ Devices ▸ Show control &amp; sync ▸ Web
-  access). **Details** says which, in words, and shows by
+  is not, for testing at home (**The show's network, else all** in Settings ▸
+  Web Pages ▸ Every page opens on). **Details** says which, in words, and shows by
   itself when something keeps a phone out: *Reachable from the show network
   only (172.18.2.0/24)* or *No show network: reachable from every network,
   for testing*; the footer says it too, once, when it falls back. Plug into
   the show network and a phone that joined from the house Wi-Fi is
   closed: it scans its QR again on the show network. If the show is set to
-  **Show network only** that stays, never widened; with phones on, an
-  **All networks** chosen since moves back to the show network when there
+  **The show's network only** that stays, never widened; with phones on, an
+  **Every network** chosen since moves back to the show network when there
   at the next **Apply**, said in the footer. Unticking takes the QRs away
   and leaves web access as it is, in case it serves other things.
 - **What a phone needs works at once, each its own step**: the tick,
@@ -1895,11 +1929,11 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   leaves by, never loopback, a tunnel or a link-local address. A computer
   with several addresses gets a picker beside **Print Sheets…**; with none
   the page says **No network address a phone can reach**. **A crew
-  network** (its own Wi-Fi for the phones) is picked once, in **Show
-  Settings ▸ Crew ▸ Phones' network**, for the spotters and the crew
+  network** (its own Wi-Fi for the phones) is picked once, in **Settings
+  ▸ Web Pages ▸ Phones join**, for the spotters and the crew
   stations alike: the QRs then use this computer's address on it, the
   picker here goes away, and the tab says *Phones' network: 10.20.0.0/24
-  … Set on the Crew tab*. If this computer is not on it the tab says so in
+  … Set in Settings ▸ Web Pages*. If this computer is not on it the tab says so in
   red (*The crew network 10.20.0.0/24 is not on this computer*), no QR is
   drawn and **Print Sheets…** prints nothing and says why. Setting one up: see
   [Setting up a crew network](show-control.md#setting-up-a-crew-network). The QR opens
@@ -1911,10 +1945,13 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   card) makes another at once: the old one pairs nobody and a
   phone paired by it is let go. The token is only in the QR, never in
   words on the page, the tooltip or the sheet.
-- **A copy is another show.** **File ▸ Save As…** to another file asks
-  to give the copy new QR codes (Yes by default). They are taken once the
-  copy is written: a save that fails lets no phone go, and the original
-  keeps its cards. A show opened whose QRs had to be made again (missing
+- **A new version keeps its cards, a new show gets its own.** **File ▸ Save
+  As…** under another name asks which it is. **New Version of This Show** (what
+  Return gives) keeps the QR codes, so printed cards and paired phones go on
+  working. **New Show** gets new ones, taken once the file is written: every
+  phone is let go and every hazard disarmed, its cards must be printed, and the
+  first show keeps the old ones. A save that fails changes nothing. A show
+  opened whose QRs had to be made again (missing
   from its file) opens as changed: save it before printing the cards.
 - **Pairing is no PIN, but KILL needs none** (board Q443 A). The first
   hold or arm on a paired phone still asks for the PIN; its **KILL** works
@@ -1931,7 +1968,7 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   user: their QR and PIN, what they do, and the cues to watch for. Or every
   QR code on one sheet. See [A sheet for each phone
   user](show-control.md#a-sheet-for-each-phone-user).
-- **The PIN a spotter types** is the crew PIN (Show Settings ▸ Crew ▸ Set
+- **The PIN a spotter types** is the crew PIN (Settings ▸ Crew & Phones ▸ Edit… ▸ Set
   Crew PIN…), once their phone has scanned their QR. It opens their own page
   and nothing else. The show's PIN works too, but it also works GO from a
   phone and opens Design, so keep it to the operator.
@@ -1941,7 +1978,7 @@ used to cross (web access, *Reachable from other devices*, the PIN):
 A spotter other than the Board operator holds and arms from **their
 phone** over the show Wi-Fi. They open **this computer's address/spotter**
 on their phone (web access on and reachable from the network:
-**Connections ▸ Devices ▸ Show control &amp; sync ▸ Web access**, as for
+**Settings ▸ Web Pages**, as for
 the Run page; the show's PIN when it has one), pick their name, and see:
 
 - **The call** for their own hazards, large: **STANDBY** (amber), **READY**
@@ -1949,8 +1986,8 @@ the Run page; the show's PIN when it has one), pick their name, and see:
   to act on (**Standby CO2 jet — press and hold**). READY is their own
   part: when other spotters on its list still have to press, it says so
   (**CO2 jet READY for you — keep holding; it also needs SR pyro**);
-- each of their hazards with the **next cues that fire it**, a Running
-  one marked **Running (arm)**, and **Also needs:** the other spotters on
+- each of their hazards with the **next cues that fire it**, sub-cues by
+  their own number, a Running one marked **Running (arm)**, and **Also needs:** the other spotters on
   its list;
 - the **HOLD** button: touched is held, lifted is let go. A finger sliding
   off it, the phone locked, another app, the page closed, the phone off
@@ -2000,7 +2037,7 @@ phone**). The call, REFUSED (held before the call), the span, **Spotter
 may resume** and the Burst limit work for each spotter exactly as for
 the Hazard hold. Show Review warns when a spotter's phone holds a hazard
 and the show has no PIN (anyone on the Wi-Fi could hold it): give the
-show a PIN in Show Settings. Changing the PIN locks every phone again
+show a PIN in Settings ▸ Operate & PIN. Changing the PIN locks every phone again
 and lets its hold and arm go. A changed spotter list, Kill, the emergency
 stop and every disarm want each phone lifted before its next press
 counts: after a spotter is added or removed, or the show opened again, a
@@ -2022,7 +2059,7 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
 1. Choose **File ▸ Open…**, pick `hazard-arming.qlcc`, press **Open**.
    (Phones: step 3 ticks the one box that turns on web access, the network
    and the PIN.)
-2. Choose **File ▸ Show Settings…** and click the **Hazards** tab.
+2. Choose **Settings… ▸ Hazards ▸ Edit…**.
    Expected: the Spotters list holds only **Board operator (this
    computer's keys)**; under **Hazards**, *CO2 jet*, *Flame left* and the hazer each have **✓ Board
    operator** ticked and **Fires while all hold: Board operator** (the
@@ -2053,7 +2090,7 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
    footer says *Flame left skipped — not held*.
 7. Lift phone 1's finger. Expected: the jet drops at once; phone 1 shows
    **CUT**.
-8. Back in Design, **File ▸ Show Settings… ▸ Hazards**: on the *CO2 jet*
+8. Back in Design, **Settings ▸ Hazards ▸ Edit…**: on the *CO2 jet*
    row tick **SR pyro** too and press **OK**. GO to the cue before the
    CO₂ cue. Hold phone 1 only. Expected: phone 1 says **CO2 jet READY for
    you — keep holding; it also needs SR pyro**; the Run tab still says
@@ -2067,7 +2104,7 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
     app). Expected: the jet drops at once.
 11. Open the SL pyro page on phone 2 too and hold phone 1's button.
     Expected: phone 2's button is greyed, *Held on another phone*.
-12. Rename **SL pyro** to **Stage left** in Show Settings ▸ Hazards (**Rename**
+12. Rename **SL pyro** to **Stage left** in Settings ▸ Hazards ▸ Edit… (**Rename**
     on their row), **OK**. Expected: phone 1 now says *Stage left* without picking
     again, and is still holding.
 13. Tick **SR pyro** on the hazer's row (Board operator off), **OK**. On
@@ -2076,13 +2113,13 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
     stops at once, the chip reads **SAFE**, the log says *Kill from
     the Stage left phone*.
 14. Open **Show Review**. Expected: no FIX-22 error for *CO2 jet* or
-    *Flame left*. Clear the show PIN in Show Settings and review again.
+    *Flame left*. Clear the show PIN in Settings ▸ Operate & PIN and review again.
     Expected: a FIX-22 warning that they are held from a spotter's phone
     with no PIN. Untick every chip on *Flame left*: Show Review errors
     **it has no spotter: it never fires**.
 15. Show network when there (board Q437). Unplug this computer from the
     show network so it is on the house Wi-Fi only, open
-    `hazard-arming.qlcc` and **File ▸ Show Settings… ▸ Hazards**.
+    `hazard-arming.qlcc` and **Settings ▸ Hazards ▸ Edit…**.
     Expected: the phones' status reads **Web access: on. No show network:
     reachable from every network, for testing.** and the footer says *No
     show network: phones and crew pages are reachable from every network,
@@ -2090,9 +2127,8 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
     Expected: the PIN screen; it works for testing.
 16. Plug this computer into the show network. Expected: within about two
     seconds the Hazards tab reads **Reachable from the show network only
-    (172.18.2.0/24).**, **Connections ▸ Devices ▸ Show control &amp; sync
-    ▸ Web access** reads *Running on port 9999. Reachable from the show
-    network only (172.18.2.0/24).*, and phone 1's page loses its
+    (172.18.2.0/24).**, **Settings ▸ Network** draws the web pages on the
+    show network only, and phone 1's page loses its
     connection and does not get it back on the house Wi-Fi (the SL pyro
     lamp reads **NO PHONE**). Put phone 1 on the show Wi-Fi and scan SL
     pyro's QR again. Expected: it opens and holds as in step 6. Unplug
@@ -2253,7 +2289,15 @@ the Head Layout grid (these two list lights only):
 | What it does | **Locate**, **Why is this on?** (one light), **Patch…**, **Output Rules…**, **Park Here** | **Locate**, **Output Rules…**, **Park Here** |
 | Select more | **Select ▸** | **Select ▸** |
 | Name | **Rename** (one light) | **Rename** (one group) |
-| Last | | **Delete Fixture Group…** (it asks, and the lights stay) or **Delete Stage Group (Keep What's in It)** (one undo step, so it doesn't ask) |
+| Last | | **Delete Fixture Group…** (it asks, naming the cues that use it; the lights stay, and ⌘Z brings it back) or **Delete Stage Group (Keep What's in It)** (one undo step, so it doesn't ask) |
+
+Over it all, a light's menu says what the light is: its name, model and mode,
+**DMX** (universe and channels), **Output** (where that universe goes),
+**Owner** (tour, house or rental, and the group that says so), **Mounted on**
+with its height, and **Groups**; then its unit number, channel, purpose and
+behaviour, when it has them. What needs doing is in amber: not patched, an
+address another fixture has, or a universe that goes nowhere yet. With several
+lights picked it adds them up: their names, channels, owners and places.
 
 The words follow what is selected: one light reads **Fixture**, several
 **6 Fixtures**, several groups **3 Groups** and **Their 30 Fixtures**.
@@ -2297,12 +2341,16 @@ a locked plot layer stops the Stage Group items and not a new Fixture Group.
 - **Choose a Cue…** lists every cue by production, show and song. Type part of
   a name or number to find one among hundreds; Return takes it.
 
+Lights that are all of a group's go in as that group, so what you change in the
+group later follows. The line at the top of the window says so, with **Just the
+6 Lights** to click if you meant only those ([One selection](build.md#one-selection)).
+
 **Select ▸** only selects: **All Similar**, **All in Fixture Group “DS1”**,
 **All in Stage Group “Truss 1”**, everything on the same truss or tower. Each
 says how many you will have.
 
 **What Locate does.** It flashes the light over whatever is playing, in the
-Locate colour and level (Preferences ▸ Locate), then gives back what was
+Locate colour and level (Settings ▸ Editing ▸ Locate Flash), then gives back what was
 there. Every dimmer flashes: a dimmer pack's every channel, a bar's every
 head. Some kinds are handled their own way:
 
@@ -2462,6 +2510,9 @@ there are any. See [Definition Updates](definition-updates.md).
 a group of them ▸ **Fixture ▸**) opens the fixture editor on its
 definition. On top of stock QLC+'s editor:
 
+- **A version**, on the General tab: it goes up by one with every save, with
+  the date, so two copies can be told apart. See
+  [The version of a definition](definition-updates.md#the-version-of-a-definition).
 - **Repair view.** A definition that won't load opens in a Repair view
   instead of "unable to load": it says where it breaks (line, column, why),
   shows the file with that line marked and editable, re-checked as you
@@ -2483,7 +2534,7 @@ definition. On top of stock QLC+'s editor:
   values no capability covers. Double-click one to jump to it. Saving with
   errors asks first.
 - **Physical tab → Dimensions in your own units.** Width, height, depth
-  and weight show in the unit chosen in qlcconsole's **Settings ▸ General ▸ Units**
+  and weight show in the unit chosen in qlcconsole's **Settings ▸ Appearance ▸ Units**
   (feet and inches by default, or millimetres, centimetres, metres or inches; weight in
   kg with the metric ones, lb with inches and feet). Type a bare number in
   that unit, or any unit with the number and it's converted: `7.5"`,
@@ -2560,9 +2611,12 @@ When the show opens, each copy is compared with this computer's:
 
 **Review…** on that warning lists each difference with:
 
-- **Which looks newer** — "Updated on this computer since the show was
+- **Which looks newer** — "This computer's is newer: version 3, the show
+  has 2" when both copies have a
+  [version](definition-updates.md#the-version-of-a-definition). Otherwise
+  "Updated on this computer since the show was
   saved", "This computer has an older copy", or "Can't tell which is
-  newer" (from the version that saved each copy, then the file's time when
+  newer" (from the app version that saved each copy, then the file's time when
   it was saved into the show and the file's time here). Pick a row to see
   what changes, mode by mode and channel by channel.
 - **Safe to switch?** — *Compatible* when every mode the show's fixtures
@@ -2611,6 +2665,11 @@ of each one it uses, name and curve, so they work on any computer.
   and no limit, so a dimmer the modifier kept out of a strobe range can
   strobe. The name stays on the channel and in the file, also when you
   confirm Channel Behaviour & Modifiers.
+- **Changing a light's mode** (0.7) takes its modifiers with it, and its HTP,
+  LTP and Can fade: each stays on its channel, by name, wherever the new mode
+  has it. One whose channel the new mode doesn't have comes back with the old
+  mode, but not once the show is saved and opened without it, so look at
+  **Channel Behaviour & Modifiers…** after such a change.
 - **Editing one** and saving it in the modifier window changes it on this
   computer and in the open show. Opening a show never writes to this
   computer's modifiers; **Install on This Computer** does.

@@ -31,6 +31,7 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QComboBox>
 #include <QCheckBox>
@@ -165,7 +166,7 @@ void ShowTreeView::buildSectionPages()
     QFont bold = m_sectionTitle->font();
     bold.setBold(true);
     m_sectionTitle->setFont(bold);
-    f->addRow(m_sectionTitle);
+    m_sectionAbout = addPageTitle(f, m_sectionTitle, QStringLiteral("stSectionAbout"));
     m_sectionName = new QLineEdit(m_sectionPage);
     m_sectionName->setObjectName("stSectionName");
     m_sectionName->setPlaceholderText(tr("Everybody Scream"));
@@ -191,8 +192,6 @@ void ShowTreeView::buildSectionPages()
     });
     m_sectionBlock = new QCheckBox(tr("Block at section start"), m_sectionPage);
     m_sectionBlock->setObjectName("stSectionBlock");
-    m_sectionBlock->setToolTip(tr("Its first cue starts from nothing: what the song before left on stage "
-                                  "doesn't carry into this one"));
     f->addRow(QString(), m_sectionBlock);
     connect(m_sectionBlock, &QCheckBox::toggled, this, [this](bool on) {
         Section s;
@@ -200,6 +199,7 @@ void ShowTreeView::buildSectionPages()
             m_st->setSectionBlock(currentId(), s, on);
     });
     m_sectionInfo = new QLabel(m_sectionPage);
+    m_sectionInfo->setObjectName("stSectionInfo");
     m_sectionInfo->setWordWrap(true);
     f->addRow(m_sectionInfo);
     // A5: the triggers that work in this song (hidden when none).
@@ -328,17 +328,21 @@ void ShowTreeView::showSectionPage(quint32 listId, const Section &section)
     m_sectionBlock->setEnabled(tracking);
     m_sectionRemove->setVisible(section.key.isEmpty());
     const int cues = section.last - section.first + 1;
-    QString info = tr("%n cue(s), %1 to %2.", "", cues)
-                   .arg(m_st->cueNumber(*list, section.first), m_st->cueNumber(*list, section.last));
-    info += QStringLiteral(" ");
-    info += section.key.isEmpty()
+    const QString first = m_st->cueNumber(*list, section.first);
+    m_sectionInfo->setText(cues == 1 ? tr("1 cue: %1").arg(first)
+                                     : tr("%1, %2 to %3").arg(cuesText(cues), first, m_st->cueNumber(*list, section.last)));
+    QString info = section.key.isEmpty()
             ? tr("A section you started by hand: it runs to the next one.")
             : tr("Every cue numbered %1… is in it; + Cue with it selected adds one at its end, numbered so.")
               .arg(m_st->listNumbering(listId) == Numbering::Hundreds
                    ? section.key.left(section.key.length() - 2) : section.key + QLatin1Char('.'));
     if (!tracking)
-        info += QStringLiteral(" ") + tr("The list is Non-tracking: every cue starts from nothing already.");
-    m_sectionInfo->setText(info);
+        info += QStringLiteral("\n\n") + tr("The list is Non-tracking: every cue starts from nothing already.");
+    m_sectionAbout->setToolTip(info);
+    // Greyed, it says why.
+    m_sectionBlock->setToolTip(tracking ? tr("Its first cue starts from nothing: what the song before left on stage "
+                                             "doesn't carry into this one")
+                                        : tr("The list is Non-tracking: every cue starts from nothing already."));
     updateControlsHere(m_sectionControls, int(ControlMap::SectionPlace), listId, sectionRole(section));
     updateSectionTimecodeRows(listId, section);
     m_pages->setCurrentWidget(m_sectionPage);
@@ -649,7 +653,12 @@ bool ShowTreeView::renumberSong(quint32 listId, const Section &song, int start, 
     QString why;
     const bool ok = m_st->renumberSong(listId, song, start, step, wholePoints, &why);
     if (ok)
+    {
         m_hint->setText(tr("Renumbered %1").arg(sectionTitle(song)));
+        if (wholePoints)
+            saySelected(QStringLiteral("renumber song")
+                        + renumberWords(m_st->listNumbering(listId) == Numbering::Hundreds ? 0 : 1, start, step));
+    }
     else if (ask && !why.isEmpty())
         QMessageBox::information(this, tr("Renumber song"), why);
     else if (!why.isEmpty())

@@ -83,6 +83,7 @@
 #include "fixturegroup.h"
 #include "universe.h"
 #include "qlcfile.h"
+#include "apputil.h"
 #include "doc.h"
 #include "deskchip.h"
 #include "showoperate.h"
@@ -1507,7 +1508,7 @@ void VirtualBench_Test::anUnpluggedBoardIsGreyAndComesBackWithItsInit()
         }
     QVERIFY2(gone != nullptr, qPrintable(rows.join(" | ")));
     QVERIFY2(gone->text(1).contains(QStringLiteral("not connected")), qPrintable(gone->text(1)));
-    QCOMPARE(gone->foreground(0).color(), tw->palette().color(QPalette::Disabled, QPalette::Text));
+    QCOMPARE(gone->foreground(0).color(), AppUtil::quietTextColor(tw->palette()));
 
     // Back: on its own universe, Ableton mode sent to it again.
     apc = m_bench->plug(kApc40);

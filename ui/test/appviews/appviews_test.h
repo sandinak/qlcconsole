@@ -56,6 +56,12 @@ private slots:
     /** "every time I open the rig view .. the studio tab comes up": the Rig
      *  Overview is a window of its own; opening it leaves the tab alone. */
     void theWindowMenuFindsAndPutsBackBrokenOutViews();
+    /** "when we open a sub window .. that should be listed under windows?":
+     *  each window open now has an item that brings it forward; a tab's
+     *  window and the Rig Overview, which have one already, get no second. */
+    void theWindowMenuListsEveryOpenWindow();
+    /** And what the Fixture Editor, a program of its own, has open. */
+    void theWindowMenuListsTheFixtureEditorsDefinitions();
     /** "change the tab -> window from double click to shift click and/or
      *  enable/disable that feature via a toggle on window". */
     void shiftClickBreaksATabOutDoubleClickDoesNot();
@@ -79,6 +85,16 @@ private slots:
     void helpOpensOnWhatIsInFront();
     void virtualConsoleKeysDontClashWithTheApp();
     void theRigOverviewOpensWithoutTakingYouToTheStudio();
+    /** "we should have a window or menu item for calls if we're gonna manage
+     *  them": Window ▸ Crew Calls…, at every level, from any tab. */
+    void theWindowMenuOpensCrewCalls();
+    /** Its Stage Manager's View… opens Hazards & Crew on the stage manager's
+     *  row in the app itself, in a show with stations, in Design and in
+     *  Operate (the walk of 8458: it was on the first station's code). */
+    void theStageManagersViewOpensOnTheirRow();
+    /** Open, it is in the menu once: its own item, which brings it back out
+     *  of the Dock, and not among the open windows as well. */
+    void anOpenCrewCallsWindowIsInTheMenuOnce();
     void noTwoApplicationShortcutsShareAKey();
     /* P7: the Run tab -- the full-screen cue runner (⇧⌘9 in qlcconsole). */
     void theRunTabIsTheCueRunner();
@@ -104,7 +120,7 @@ private slots:
     /** "set the h,w,d by the configured measurement type": one Settings
      *  entry, kept for the person, read by the fixture editor too. */
     void settingsChoosesTheUnits();
-    void settingsAdvancedHoldsAutoOpen();
+    void settingsOutputHoldsAutoOpen();
     void reopenLastShowDecision();
     void theUpdateChannelsAreStableAndBeta();
     void reopenLastShowCheckboxRoundTrips();
@@ -131,7 +147,7 @@ private slots:
     /** The cue page's drop area says what it is for in every theme the app
      *  ships: its words stand out from the page (they were palette(mid),
      *  all but the page's own colour on the dark themes). */
-    void theDropAreaReadsInEveryTheme();
+    void theEmptyCuesLineReadsInEveryTheme();
     /** A skipped cue's row in the Show Tree (greyed, struck through, ⦸)
      *  still reads in every theme; QLC_SKIPCUE_THEMES (a folder) keeps a
      *  picture of the tree in each. */
@@ -171,11 +187,19 @@ private slots:
     void runAndConnectionsCantBeUnchecked();   // and every other box works from a click
     /** Findability (board Q293): the feature shipped with tests for what it
      *  does but none for whether a person can find it. Walks the real menu
-     *  path -- View ▸ Workspace ▸ Tabs & Features…, its text, its place in
+     *  path -- View ▸ Workspace ▸ Custom…, its text, its place in
      *  the Workspace submenu -- and triggers the menu action itself (not
      *  slotChooseTabs() by hand) to check it opens the real dialog. */
     void tabsAndFeaturesIsFindableFromViewWorkspace();
-    /** Q293: View ▸ Workspace ▸ Tabs & Features… turns each feature off for
+    /** The owner, 2026-12-27: Everything stayed ticked over a set of tabs of
+     *  their own. Custom… is ticked, alone, once a tab or feature was
+     *  changed; a cancelled window, Classic and Restore Defaults leave or
+     *  bring back the view's own tick; saved with the show. */
+    void customIsTickedOnceTheWorkspaceIsChanged();
+    /** A stock view picked over it is that view as it comes, with Back to
+     *  Custom; Custom… opens on the set put away; gone with the show. */
+    void pickingAViewPutsCustomAwayAndBack();
+    /** Q293: View ▸ Workspace ▸ Custom… turns each feature off for
      *  the show -- its footer chip, menu items and pages put away -- and on
      *  again brings them back; the show is marked changed. */
     void eachFeatureSwitchHidesWhatItOwns();
@@ -183,6 +207,8 @@ private slots:
     void turningVenuesOffAsksWhileAVenueIsApplied();
     /** Q293: the features turned off are saved with the show; a show saved
      *  with all on (an older show: no attribute) opens with everything on. */
+    void aNewShowStartsWithoutBlocking();
+    void aPickedViewHasTheFeaturesTheShowStartsWith();
     void featuresAreSavedWithTheShow();
     /** Q293: with every feature off the emergency stop is still there and
      *  still fires ALL OFF; Control ▸ Panic too. */
@@ -206,7 +232,7 @@ private slots:
     /** Q293 review: with Control Surfaces off the Run tab's Pad button stays
      *  while the pad has a state (Stopped after the emergency stop). */
     void thePadButtonStaysWhileThePadHasAState();
-    /** Q293 review: Classic opens Tabs & Features (tabs greyed, features
+    /** Q293 review: Classic opens the Tabs & Features window (tabs greyed, features
      *  usable); its footer right-click offers only the Grand Master. */
     void classicCanStillTurnFeaturesBackOn();
     /** Q293: no switch for the follow spot -- the Rig Overview's Operator
@@ -248,6 +274,11 @@ private slots:
      *  only", never red; red "Not ready" for a real problem once a universe
      *  has an output. */
     void theReadinessChipIsGreyWithNoOutputs();
+    /** A light inside a deck (red), marked Not a Problem in Show Review: the
+     *  footer and the Run tab are READY, the list says it is answered;
+     *  reopened, or changed since, it is red again */
+    void aProblemMarkedNotAProblemIsNotRed();
+    void anOutputGivenInConnectionsClearsTheFooter();
     /** Q92: GO in Design offers Operate once a session, in the notice bar. */
     void goInDesignOffersOperateOnce();
     /** Q92: ...and GO in Design still plays: the list runs, its first
@@ -282,10 +313,10 @@ private slots:
     /** Q81: renaming a fixture in the Fixtures tree (Return, type, Return)
      *  is a rig undo step: Edit ▸ Undo puts the old name back. */
     void renamingAFixtureInTheTreeIsARigStep();
-    /** Settings ▸ Advanced ▸ Output: when "On when not in use" fixtures
+    /** Settings ▸ Output: when "On when not in use" fixtures
      *  come on -- OK sets the show's choice (saved with it), Cancel leaves
      *  it. */
-    void settingsAdvancedHoldsOnWhenNotInUse();
+    void settingsOutputHoldsOnWhenNotInUse();
     /** Board Q417 A: Settings ▸ Advanced has no Game controllers group
      *  (the Controller Test is a page of Control ▸ Control Surfaces…). */
     void settingsHasNoControllerTest();
@@ -311,7 +342,7 @@ private slots:
     /** The DMX Monitor (QLC+ 4's Monitor) opens from Classic's toolbar and
      *  View, and shows each patched fixture's channels. */
     void theDmxMonitorIsInClassic();
-    /** Settings ▸ General ▸ Start new shows in the Classic view. */
+    /** Settings ▸ qlcconsole ▸ Start new shows in the Classic view. */
     void newShowsCanStartInClassic();
     void qlcPlus4SettingsAreBroughtOverFromSettings();
     /** A .qxw save holding what QLC+ 4 drops says so once, after saving. */
@@ -323,6 +354,9 @@ private slots:
      *  unchanged, with nothing patched to an output; the open show is
      *  asked about first. */
     void newFromTemplateOpensTheClassroomStageUntitled();
+    /** It opens on the Lighting Studio, not an empty Show Tree, with one
+     *  line: what was made and what to do next */
+    void newFromTemplateOpensOnTheStudioAndSaysWhatNext();
     void newFromTemplateOpensAtStandardUnlessTeaching();
     void aNewShowLandsOnFixturesWithItsFirstStepsAsButtons();
     /** File ▸ Show Settings: a PIN keeps the show in Operate (and Live Edit
@@ -331,6 +365,7 @@ private slots:
     void aPinAloneNeverHoldsTheShowInOperate();
     void operateStaysOnTheTabInFront();
     void operateOffersBeforeTheHouseOpensFirst();
+    void rehearsalToOperateOffersThePageToo();
     /** Operate puts a lock on the Connections and Fixtures tabs; their Design button
      *  goes through the show's PIN. */
     void operateLocksThePatchTabsAndTheirDesignButtonAsksForThePin();
@@ -453,6 +488,16 @@ private slots:
     void leavingOperateMidShowKeepsTheShowByDefault();
     /** Q313: the Grand Master follows its fader at once, nothing waits. */
     void theGrandMasterFollowsItsFaderAtOnce();
+    /** Use in Cue ▸: "… USTs", Undo, and Use Just the 6 Lights beside it. */
+    void aNoticeHasAnotherWayBesideUndo();
+    /** The page in front has the keyboard after a show opens, going to
+     *  Operate and back, and a tab coming forward: never the footer (its Grand
+     *  Master had it, and Down dimmed the rig) nor a page that doesn't show. */
+    void thePageInFrontHasTheKeyboard();
+
+    /** ⌘↩ on a venue focus cue with nothing to begin is GO, and the footer
+        says why; with something to begin it begins it. */
+    void aVenueFocusCueWithNothingToBeginGoesOn();
 
     /** Every stage in File ▸ New from Template: no output, its lights the
      *  app's own definitions at addresses of their own, all in groups, none a
@@ -461,6 +506,13 @@ private slots:
      *  definitions, which the tests before it run without. */
     void everyTemplateOpensSafeAndComplete_data();
     void everyTemplateOpensSafeAndComplete();
+
+    /** The footer's Grand Master never has the keyboard: not when a show
+        opens, nor in Operate, so Down and Home never dim the rig. */
+    void theFootersGrandMasterTakesNoKeys();
+    /** Space on the Timeline and the Design/Operate key, held down till they
+     *  repeat, act once (the keyboard fuzz test, 12-30). */
+    void aHeldKeySwitchesOnce();
 
     /** Quitting with the window still up and the Show Tree in front: the
      *  tab goes before the Doc, so its hide event (which stops its preview)

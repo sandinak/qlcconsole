@@ -74,7 +74,8 @@ shown(key) = view has its tab            (View ▸ Workspace; Tabs & Features' t
   Everything-only tabs (Build, Functions, Simple Desk) behind their switch
   path. It looks like Student-in-qlcconsole with three more Window-menu
   entries.
-- **Tabs & Features** stays the fine-grained switch, and the level is a
+- **Tabs & Features** (View ▸ Workspace ▸ **Custom…** since 0.7, the ticked
+  item while the show's tabs or features are its own) stays the fine-grained switch, and the level is a
   ceiling over it. A feature the level hides shows in that dialog greyed,
   with "Standard level". A feature turned off stays off at every level. The
   same law holds as for features: **hidden, never stopped.** A cue that uses
@@ -161,6 +162,8 @@ Names come from the UI as built (the files named) and from
 | Library: functions (raw scenes, chasers), Ungrouped fixtures | Fold | shown | shown |
 | Cue page: number, name, note, fades, hold, mode, base, Skip, sub-cues, looks, layers, *Next cue receives*, Tracked in | shown | shown | shown |
 | Cue page: Overlapping layers mix, Don't move in black, Text colour | Grey | shown | shown |
+| Cue page: Text colour, Curve, Then, Sub GO, Links (their names teal: Advanced) | Fold behind More Cue Settings | Fold behind More Cue Settings | shown |
+| Cue page: Blocking (only where the show has the feature on) | Fold behind More Cue Settings | shown | shown |
 | Cue page: At timecode / Learn; list page: Follow timecode, Timecode row | Grey (Level 3.5) | shown | shown |
 | Cue page: Make This a Venue Focus Cue, Focus This Cue… | Grey (Level 3.6) | shown | shown |
 | List page: Convert to tracking…, Detach to Plain Chaser… | Fold | shown | shown |
@@ -212,7 +215,7 @@ Names come from the UI as built (the files named) and from
 | Item | Student | Standard | Advanced |
 |---|---|---|---|
 | Planes: Top, Front / Side, Angled; Rig Overview (⇧⌘R) | shown (course 0.8) | shown | shown |
-| Selecting on the plot, Why is this on? (⌘I), Blocking ▾ | shown (course 2.1, 2.5) | shown | shown |
+| Selecting on the plot, Why is this on? (⌘I), Blocking ▾ (with the feature on) | shown (course 2.1, 2.5) | shown | shown |
 | Overlay box: Normal, Stage only | shown | shown | shown |
 | Overlay box: Power, DMX, Network, Owner | Fold out of the box (one "More views at Standard" item) | shown | shown |
 | Focus ▾: Quick Focus, Venue Focus…, Practice (scramble)… (Teaching) | shown | shown | shown |
@@ -229,7 +232,7 @@ there, so it stays at every level.
 |---|---|---|---|
 | Devices: each device and universe, reachable or not, "Output held — Teaching" | shown, read-only | shown | shown |
 | Devices: Edit connection…, patch / unpatch / retarget / delete, + universe | Grey (Level 3.1) | shown | shown |
-| Universes page (QLC+'s Inputs/Outputs editor) | Grey (the sub-tab shows, its editor greyed) | shown | shown |
+| Universes page (QLC+'s Inputs/Outputs editor) | hidden | hidden (the owner's pick 2026-12-30: Devices does the same job, so it was two tabs for one) | shown, and in Classic QLC+ |
 | Show control & sync rows: OSC, MSC, MTC | Grey (Level 3.5) | shown | shown |
 | Control surfaces hub: rows, Who has it now, Triggers by place | shown, read-only | shown | shown |
 | Control surfaces hub: every Set Up…, Enable (CONTROL_SCOPES §3) | Grey (CONTROL_SCOPES already says read-only at Student; the PIN guards desk changes, Q319) | shown | shown |
@@ -284,32 +287,34 @@ there, so it stays at every level.
 | Edit Focus Calls…, Venues: switch, make, the venue page, clash check | Grey (the teacher sets them; a student runs them) | shown | shown |
 | Focus This Cue / Refine | Grey | shown | shown |
 
-### Settings and Show Settings ([appsettings.cpp](../../ui/src/appsettings.cpp), [showsettingsdialog.cpp](../../ui/src/showsettingsdialog.cpp))
+### Settings ([appsettings.cpp](../../ui/src/appsettings.cpp), [appsettingspages.cpp](../../ui/src/appsettingspages.cpp))
 
 | Item | Student | Standard | Advanced |
 |---|---|---|---|
-| Settings ▸ General, Appearance | shown | shown | shown |
-| Settings ▸ Advanced (Output for this show, Auto-open shutters, Game controllers, Scripts, Effects) | Grey page with the switch line; Auto-open shutters' state is read out | shown | shown, plus §2.1 |
-| Settings ▸ Performance | Grey page (Before the House Opens still reads it) | shown | shown, plus §2.1 |
-| Settings ▸ AI Assist | Grey page | shown | shown |
-| File ▸ Show Settings… (Operate, Teaching, PIN) | shown; its Teaching and PIN parts ask the PIN as today | shown | shown |
+| qlcconsole, This Computer and This Show themselves, Appearance, Editing, Control Surfaces, Network, Updates & Security | shown (Network ▸ Phones' Wi-Fi Grey) | shown (Editing ▸ Effect Scripts and Updates & Security ▸ Scripts Grey, §2.1) | shown |
+| Output (this show's, with the shutters' tick) | Grey page with the switch line; the shutters' state is read out | shown | shown |
+| Web Pages (this show's) | Grey page with the switch line | shown | shown |
+| Performance | Grey page (Before the House Opens still reads it) | shown | shown, plus §2.1 |
+| AI Assist | Grey page | shown | shown |
+| Operate & PIN, Teaching, Crew & Phones, Hazards, Show Network, Tabs & Features (File ▸ Show Settings… opens Settings there) | shown; its Teaching and PIN parts ask the PIN as today | shown | shown |
 
 #### 2.1 What Advanced adds (board Q10)
 
 Q10's "a tab for advanced config" shipped on 2026-10-21 as Settings ▸
-Advanced, and today everyone sees it. So that Standard stays today's
+Advanced, and everyone saw it (gone since 2026-12-27: each of its boxes is
+on the page of what it is about). So that Standard stays today's
 surface, Advanced adds **new** expert controls, never ones taken out of
 Standard (Q-L4):
 
-- **Settings ▸ Advanced ▸ Engine**: settings that exist only as QSettings or
+- **Settings ▸ Performance ▸ Engine**: settings that exist only as QSettings or
   environment values today: the engine's frame rate, real-time universe
   threads (the perf/host-leverage branch's A/B), output thread priority,
   autosave interval.
 - **Raw values beside names**: the Show Tree's layer rows and the Look
   Editor show the DMX value next to the palette name, and the Run tab's
   What changes line can show channels.
-- **The effect script editor** and the script folder (Settings ▸ Advanced
-  ▸ Scripts) move up one level, from Standard to Advanced. This is the one
+- **The effect script editor** and the script folder (Settings ▸ Editing
+  ▸ Effect Scripts) move up one level, from Standard to Advanced. This is the one
   Standard loss, and it needs Q-L4's yes.
 - **Diagnostics**: Copy Layout Report and the engine's per-universe timing,
   in the Help ▸ Troubleshooting submenu that already exists.
@@ -320,7 +325,7 @@ Standard (Q-L4):
 |---|---|---|---|
 | File | New, New from Template ▸, Open, Open Recent ▸, Save, Save As, Show Settings…, Settings, Quit; Fold: Import ▸, Collect for Transfer…, Upgrade This Show… | all 12 | same |
 | Edit | Undo, Redo, New | same | same |
-| View | Workspace ▸ (views, **levels**, Tabs & Features…), Rig Overview…, Quick Focus…, Venue…, Blind, Full Screen; Fold: Address Tool, DMX Monitor | all 8 | same |
+| View | Workspace ▸ (views and Custom…, **levels**), Rig Overview…, Quick Focus…, Venue…, Blind, Full Screen; Fold: Address Tool, DMX Monitor | all 8 | same |
 | Fixtures | one line: "Fixture tools are at Standard level…" | Fixture Editor…, Definition Updates…, Fixture Definitions…, Import, Export, Remap, Patch List, Channels Fade | same |
 | Control | Design/Operate, Blackout, Stop All, GO, Back, Sub GO, Sub Back; Fold: Dump DMX, Live Edit ▸, Follow MTC, Exit Timeline Control, Hold at End, Clear Hold at End | all 13 | same |
 | Window | the level's tab jumps, one "More tabs at Standard…", Rig Overview, Put Back ▸, Put All Back, Move to Its Own Window, Shift-Click…, Minimize | all | same |

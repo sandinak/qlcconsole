@@ -50,6 +50,9 @@ private slots:
     /** Open Recent on an entry that is a folder now: refused before the
      *  save question, Open… starts File ▸ Open in it, nothing is cleared */
     void openRecentOnAFolderRefusesItAndOffersOpenThere();
+    /** A file that is no show (empty, another kind, not even text): named and
+     *  said before the open show is cleared, which stays with its changes */
+    void aFileThatIsNoShowLeavesTheOpenOne();
     /** -o with a folder, or a file that is gone: said in the bar above the
      *  tabs (Open… there), nothing read, nothing written */
     void startUpWithAFolderSaysSoAndOpensNothing();
@@ -59,6 +62,13 @@ private slots:
     /** Both recovery copies carry the show's definitions, scripts and level */
     void aRecoveryCopyCarriesWhatTheShowDoes();
     void aSaveThatCannotWriteKeepsTheShowAndSaysSo();
+    /** A name or note pasted with a character no file can hold (a vertical
+     *  tab from Word, half an emoji) saves without it, and so does the
+     *  recovery copy: it kept the show from ever being saved again */
+    void aPastedInvisibleCharacterNeverStopsASave();
+    /** A save puts the new show in the old one's place in one step, by a
+     *  temporary name of its own: there is always a show there */
+    void thereIsAShowOnDiskAllThroughASave();
     /** An untitled show's recovery copy goes to the user folder, where the
      *  next start looks for it */
     void anUntitledShowsRecoveryCopyIsWhereStartUpLooks();
@@ -97,15 +107,42 @@ private slots:
     void aRecoveredAutosaveKnowsWhatItWasMadeFrom();
     /** Said in Design while the show is open, once a version */
     void aChangeOnDiskIsSaidBeforeTheSave();
+    /** Two computers with the show open: neither writes over, nor removes,
+     *  the other's recovery copy (saving, letting go, closing) */
+    void eachComputerWritesItsOwnRecoveryCopy();
+    /** Nothing changed since the last one: not written again */
+    void aCopyWithNothingNewIsLeftAlone();
+    /** Another computer's: named, the saved show the default, left there */
+    void anotherComputersWorkIsSaidToBeThat();
+    /** This computer's, with the show saved elsewhere since: offered whatever
+     *  its date, said, and the saved show the default */
+    void workFromAnOlderVersionIsSaidToBeThat_data();
+    void workFromAnOlderVersionIsSaidToBeThat();
+    /** Show.qlcc.autosave, from builds that had one for every computer */
+    void anOlderBuildsAutosaveIsStillOffered();
+    void theAppOpenTwiceKeepsACopyEach();
+    void whichFilesAreAShowsRecoveryCopies();
+    /** An unnamed show recovered at the start is not mixed with the last one */
+    void anUnnamedShowRecoveredIsNotOpenedOver();
+    void anUnnamedShowNotRecoveredIsKept();
     void aWebLoadThatIsNotAShowKeepsTheShow();
     void aWebLoadReplacesTheShowAndIsMarkedFromTheWeb();
     /** crash-resume-cue: GOs in Operate leave the cue each list is on
      *  beside the autosave; opening the show after a crash offers it, a
      *  clean close (another show, New) leaves nothing to offer. */
     void aCrashLeavesTheLiveCueACleanCloseDoesNot();
-    /** Last: quitting (~App) is a clean close too. Deletes the App. */
     void afterACrashOperatePointsToTheRunTab();
+    /** Opened again in Design: the line at the top says where the show was,
+     *  with the way back to Operate. */
+    void afterACrashDesignSaysWhereTheShowWas();
+    void theCrashLineStaysBesideAnotherComputersVersion();
+    /** Save, Don't Save, Cancel, of a show named by its file. */
+    void theSaveQuestionNamesTheShowAndItsButtons();
+    /** Last: quitting (~App) is a clean close too, with a venue applied.
+     *  Deletes the App. */
     void quittingLeavesNothingToResume();
+    /** After it: apps of its own, started as main() starts one. */
+    void startedOnAShowItOpensOnItsPageAndOnRunAfterACrash();
 
 private:
     App *m_app;

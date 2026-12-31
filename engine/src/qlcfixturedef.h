@@ -21,6 +21,7 @@
 #ifndef QLCFIXTUREDEF_H
 #define QLCFIXTUREDEF_H
 
+#include <QDateTime>
 #include <QString>
 #include <QList>
 #include <QFile>
@@ -40,6 +41,10 @@
 #define KXMLQLCFixtureDefManufacturer   QStringLiteral("Manufacturer")
 #define KXMLQLCFixtureDefModel          QStringLiteral("Model")
 #define KXMLQLCFixtureDefType           QStringLiteral("Type")
+/* Which edit of the definition it is (qlcconsole). Not Creator's Version: that
+   is the app that wrote the file. QLC+ and older builds skip the tag. */
+#define KXMLQLCFixtureDefVersion        QStringLiteral("DefinitionVersion")
+#define KXMLQLCFixtureDefVersionSaved   QStringLiteral("Saved")
 
 // Fixture instance XML tags
 #define KXMLQLCFixtureName      QStringLiteral("Name")
@@ -148,6 +153,21 @@ public:
     /** Get the definition's author */
     QString author() const;
 
+    /** Which edit of this definition it is, to tell two copies apart: 1 the
+     *  first time the Fixture Editor saves it, one more each time after,
+     *  with when that was. 0: it has none (a stock definition, or one last
+     *  saved by QLC+ or a build before 0.7). */
+    struct Version
+    {
+        int number = 0;
+        QDateTime saved;        ///< UTC, to the second
+        bool isValid() const { return number > 0; }
+        /** "version 3, 12/27/26 4:06 PM" (local time); empty for none. */
+        QString text() const;
+    };
+    Version version() const { return m_version; }
+    void setVersion(const Version &version);
+
     /** Check if the full definition has been loaded */
     void checkLoaded(QString mapPath);
     void setLoaded(bool loaded);
@@ -184,6 +204,10 @@ protected:
     QString m_model;
     FixtureType m_type;
     QString m_author;
+    Version m_version;
+    /** Whose version it is, "maker|model": saved under another name it is
+     *  another fixture's definition, and starts at 1. */
+    QString m_versionOf;
 
     /*********************************************************************
      * Channels
@@ -272,6 +296,10 @@ public:
     /** Save the fixture into an XML file */
     QFile::FileError saveXML(const QString& fileName);
 
+    /** saveXML() as the next version: what the Fixture Editor's Save does.
+     *  The version stays as it was when the file can't be written. */
+    QFile::FileError saveNextVersion(const QString &fileName);
+
     /** Load this fixture's contents from the given file */
     QFile::FileError loadXML(const QString& fileName);
 
@@ -279,6 +307,9 @@ public:
      *  repaired, before it is saved (FixtureDefCheck). False when it is not
      *  a readable definition. */
     bool loadXMLData(const QByteArray &xml);
+
+    /** The version in @p doc, its reader on <DefinitionVersion>. */
+    static Version readVersion(QXmlStreamReader &doc);
 
 protected:
     /** Load fixture contents from an XML document */

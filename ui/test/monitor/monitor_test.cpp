@@ -73,6 +73,7 @@
 #include <QThread>
 #include "monitorimageitem.h"
 #include "showtreecontroller.h"
+#include "fixturecard.h"
 #include "fixturegroup.h"
 
 #include <QFormLayout>
@@ -590,8 +591,344 @@ void Monitor_Test::removeSelectedCancelled()
     m_doc->monitorProperties()->removeTruss(addedId);
 }
 
+static QLCFixtureDef *silkFlameDef();
+static void dragOnPlot(MonitorGraphicsView *gv, QGraphicsItem *item, const QPoint &delta);
 
+/* A show of its own, with the Studio on it: what these tests undo is counted. */
+struct StepRig
+{
+    Doc doc;
+    QWidget parent;
+    Monitor mon;
+    MonitorProperties *props;
 
+    StepRig()
+        : doc(nullptr)
+        , mon(&parent, &doc)
+        , props(doc.monitorProperties())
+    {
+    }
+
+    MonitorGraphicsView *gv() const { return mon.m_graphicsView; }
+    int steps() const { return int(mon.m_graphicsView->m_moveUndo.size()); }
+
+    quint32 light(const QString &name, quint32 address, bool onPlot = true)
+    {
+        Fixture *f = new Fixture(&doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(address);
+        doc.addFixture(f);
+        if (onPlot)
+        {
+            const QPointF mm(1000.0 + address * 500.0, 1000.0);
+            mon.m_graphicsView->addFixture(f->id(), mm);
+            props->setFixturePosition(f->id(), 0, 0, QVector3D(float(mm.x()), float(mm.y()), 0));
+        }
+        return f->id();
+    }
+
+    quint32 truss(const QString &name)
+    {
+        driveDialog([name](QWidget *modal) {
+            QLineEdit *edit = modal->findChild<QLineEdit *>();
+            if (edit != nullptr)
+                edit->setText(name);
+            return edit != nullptr;
+        });
+        mon.slotAddTruss();
+        return props->trusses().isEmpty() ? Truss::invalidId() : props->trusses().last()->id();
+    }
+
+    /** The rig as it stands. Loading it, as an undo does, puts right the face
+     *  a light just hung on a horizontal truss has by default (SM="0",
+     *  MonitorProperties::repairMountPlanes()), as opening the show would:
+     *  no part of the step. */
+    QByteArray picture() const { return mon.rigSnapshot().mid(4).replace(" SM=\"0\"", ""); }
+
+    template <class Item> Item *item(quint32 id, quint32 (Item::*idOf)() const) const
+    {
+        foreach (QGraphicsItem *gi, mon.m_graphicsView->scene()->items())
+            if (Item *it = dynamic_cast<Item *>(gi))
+                if ((it->*idOf)() == id)
+                    return it;
+        return nullptr;
+    }
+};
+
+void Monitor_Test::addingTrussesIsAStepEach()
+{
+    StepRig rig;
+    const quint32 front = rig.truss("Front");
+    QCOMPARE(rig.steps(), 1);
+    // An edit of it, as its window's OK makes it...
+    rig.gv()->withRigUndo([&]() { rig.props->truss(front)->setName("Front of House"); });
+    // ...then two more trusses.
+    const quint32 mid = rig.truss("Mid");
+    const quint32 back = rig.truss("Back");
+    QCOMPARE(rig.props->trusses().size(), 3);
+    QCOMPARE(rig.steps(), 4);
+
+    // One undo is the last truss, not back to before the edit.
+    rig.mon.undo();
+    QVERIFY(rig.props->truss(back) == nullptr);
+    QVERIFY2(rig.props->truss(mid) != nullptr, "the other new truss went with it");
+    QCOMPARE(rig.props->truss(front)->name(), QString("Front of House"));
+    rig.mon.undo();
+    QVERIFY(rig.props->truss(mid) == nullptr);
+    QCOMPARE(rig.props->truss(front)->name(), QString("Front of House"));
+    rig.mon.undo();
+    QCOMPARE(rig.props->truss(front)->name(), QString("Front"));
+
+    // And again, all the way.
+    QVERIFY2(rig.mon.canRedo(), "a change to the rig can't be redone");
+    rig.mon.redo();
+    QCOMPARE(rig.props->truss(front)->name(), QString("Front of House"));
+    rig.mon.redo();
+    rig.mon.redo();
+    QCOMPARE(rig.props->trusses().size(), 3);
+    QCOMPARE(rig.props->truss(back)->name(), QString("Back"));
+    QVERIFY(!rig.mon.canRedo());
+    rig.mon.undo();
+    QCOMPARE(rig.props->trusses().size(), 2);
+    // Something new: what was undone can't go on top of it.
+    rig.truss("Side");
+    QVERIFY(!rig.mon.canRedo());
+}
+
+void Monitor_Test::deletingFromTheMenuIsAStep_data()
+{
+    QTest::addColumn<QString>("way");
+    QTest::newRow("Delete Truss on its menu") << "menu";
+    QTest::newRow("Remove Selected and Delete Selected") << "button";
+    QTest::newRow("the Delete key") << "key";
+}
+
+void Monitor_Test::deletingFromTheMenuIsAStep()
+{
+    QFETCH(QString, way);
+    StepRig rig;
+    const quint32 tid = rig.truss("Front");
+    const quint32 fid = rig.light("Par", 0);
+    rig.gv()->withRigUndo([&]() { rig.gv()->attachFixtureToTruss(fid, tid); });
+    QCOMPARE(rig.props->fixtureRigProps(fid).trussId, tid);
+    const QByteArray before = rig.picture();
+    const int steps = rig.steps();
+
+    driveMessageBox([](QWidget *modal) {
+        QMessageBox *box = qobject_cast<QMessageBox *>(modal);
+        return box != nullptr && box->text().contains("Front") && box->text().contains("Undo");
+    }, "Detach  Keep");
+    if (way == "menu")
+        rig.gv()->requestDeleteItem("truss", tid);
+    else
+    {
+        TrussItem *item = rig.item<TrussItem>(tid, &TrussItem::trussId);
+        QVERIFY(item != nullptr);
+        rig.gv()->scene()->clearSelection();
+        item->setSelected(true);
+        if (way == "button")
+            rig.mon.slotRemoveSelected();
+        else
+            QVERIFY(rig.mon.removeSelectionWithUndo());
+    }
+    QVERIFY(rig.props->truss(tid) == nullptr);
+    QVERIFY(rig.props->fixtureRigProps(fid).trussId != tid);
+    QCOMPARE(rig.steps(), steps + 1);
+
+    rig.mon.undo();
+    QVERIFY(rig.props->truss(tid) != nullptr);
+    QCOMPARE(rig.props->fixtureRigProps(fid).trussId, tid);
+    QCOMPARE(rig.picture(), before);
+    rig.mon.redo();
+    QVERIFY(rig.props->truss(tid) == nullptr);
+}
+
+void Monitor_Test::removeSelectedTakesEveryLightInOneStep()
+{
+    StepRig rig;
+    const QList<quint32> fids { rig.light("A", 0), rig.light("B", 1), rig.light("C", 2) };
+    rig.gv()->selectFixtures(fids);
+    rig.mon.slotRemoveSelected();
+    QVERIFY2(rig.gv()->fixturesID().isEmpty(), "only one of the selected lights came off the plot");
+    QCOMPARE(rig.doc.fixtures().size(), 3);         // still in the show
+    QCOMPARE(rig.steps(), 1);
+    rig.mon.undo();
+    QCOMPARE(rig.gv()->fixturesID().size(), 3);
+    rig.mon.redo();
+    QVERIFY(rig.gv()->fixturesID().isEmpty());
+
+    // One, from its menu.
+    rig.mon.undo();
+    rig.gv()->requestDeleteItem("fixture", fids.first());
+    QCOMPARE(rig.gv()->fixturesID().size(), 2);
+    rig.mon.undo();
+    QCOMPARE(rig.gv()->fixturesID().size(), 3);
+}
+
+void Monitor_Test::droppedLightsAreOneStep()
+{
+    StepRig rig;
+    rig.truss("Front");
+    const QList<quint32> fids { rig.light("A", 0, false), rig.light("B", 1, false) };
+    const int steps = rig.steps();
+    rig.mon.slotFixturesDropped(fids, rig.gv()->realPositionToPixels(4000, 4000));
+    QCOMPARE(rig.gv()->fixturesID().size(), 2);
+    QCOMPARE(rig.steps(), steps + 1);
+    rig.mon.undo();
+    QVERIFY(rig.gv()->fixturesID().isEmpty());      // back in the Inventory
+    QCOMPARE(rig.props->trusses().size(), 1);
+    rig.mon.redo();
+    QCOMPARE(rig.gv()->fixturesID().size(), 2);
+}
+
+void Monitor_Test::aNewTargetAndItsPaletteAreOneStep()
+{
+    StepRig rig;
+    driveDialog([](QWidget *modal) {
+        QLineEdit *edit = modal->findChild<QLineEdit *>();
+        if (edit != nullptr)
+            edit->setText("Down Centre");
+        return edit != nullptr;
+    });
+    rig.mon.slotAddTarget();
+    QCOMPARE(rig.props->stageTargets().size(), 1);
+    const quint32 tid = rig.props->stageTargets().first()->id();
+    QCOMPARE(rig.doc.palettes().size(), 1);
+    const quint32 pid = rig.doc.palettes().first()->id();
+    QCOMPARE(rig.steps(), 1);                       // its editor is part of it
+
+    rig.mon.undo();
+    QVERIFY(rig.props->stageTargets().isEmpty());
+    QVERIFY(rig.doc.palettes().isEmpty());
+    rig.mon.redo();
+    QVERIFY(rig.props->stageTarget(tid) != nullptr);
+    QCOMPARE(rig.props->stageTarget(tid)->name(), QString("Down Centre"));
+    QVERIFY(rig.doc.palette(pid) != nullptr);
+    QCOMPARE(rig.doc.palette(pid)->type(), QLCPalette::Aim);
+    QCOMPARE(rig.doc.palette(pid)->stageTargetId(), tid);
+
+    // A scene took the palette up since: it is not pulled out from under it.
+    Scene *scene = new Scene(&rig.doc);
+    scene->addPalette(pid);
+    rig.doc.addFunction(scene);
+    rig.mon.undo();
+    QVERIFY(rig.props->stageTarget(tid) == nullptr);
+    QVERIFY(rig.doc.palette(pid) != nullptr);
+    rig.mon.redo();
+    QVERIFY(rig.props->stageTarget(tid) != nullptr);
+    QCOMPARE(rig.doc.palettes().size(), 1);
+}
+
+void Monitor_Test::aNewFountainAndItsFlameAreOneStep()
+{
+    StepRig rig;
+    QLCFixtureDef *def = silkFlameDef();
+    QVERIFY(def != nullptr);
+    if (!rig.doc.fixtureDefCache()->addFixtureDef(def))
+        delete def;
+    driveDialog([](QWidget *) { return true; });
+    rig.mon.slotAddFountain();
+    QCOMPARE(rig.props->sceneries().size(), 2);
+    QCOMPARE(rig.doc.fixtures().size(), 1);
+    const quint32 flame = rig.doc.fixtures().first()->id();
+    QCOMPARE(rig.steps(), 1);
+    const QByteArray after = rig.picture();
+
+    rig.mon.undo();
+    QVERIFY(rig.props->sceneries().isEmpty());
+    QVERIFY(rig.props->platforms().isEmpty());
+    QVERIFY(rig.doc.fixtures().isEmpty());
+    rig.mon.redo();
+    QVERIFY(rig.doc.fixture(flame) != nullptr);
+    QVERIFY(rig.gv()->fixturesID().contains(flame));
+    QCOMPARE(rig.picture(), after);
+}
+
+void Monitor_Test::plotLayerChangesAreSteps()
+{
+    StepRig rig;
+    const quint32 fid = rig.light("A", 0);
+    MonitorLayersPanel *panel = rig.mon.m_layersPanel;
+    QVERIFY(panel != nullptr);
+    const int layers = rig.props->layers().size();
+
+    panel->slotAddLayer();
+    QCOMPARE(rig.props->layers().size(), layers + 1);
+    QCOMPARE(rig.steps(), 1);
+    const quint32 lid = rig.props->activeLayerId();
+    panel->selectLayerNode(lid);
+    rig.gv()->selectFixtures({ fid });
+    panel->selectLayerNode(lid);
+    rig.gv()->withRigUndo([&]() { rig.props->setFixtureLayer(fid, lid); });
+    QCOMPARE(rig.steps(), 2);
+
+    panel->selectLayerNode(lid);
+    QCOMPARE(panel->currentLayerId(), lid);
+    panel->slotRemoveLayer();
+    QCOMPARE(rig.props->layers().size(), layers);
+    QCOMPARE(rig.props->fixtureLayer(fid), MonitorProperties::defaultLayerId);
+    QCOMPARE(rig.steps(), 3);
+    QVERIFY2(rig.mon.m_noticeLabel->text().contains("Undo brings it back"),
+             qPrintable(rig.mon.m_noticeLabel->text()));
+
+    // Which lights were on it comes back too.
+    rig.mon.undo();
+    QCOMPARE(rig.props->layers().size(), layers + 1);
+    QCOMPARE(rig.props->fixtureLayer(fid), lid);
+    rig.mon.undo();
+    QCOMPARE(rig.props->fixtureLayer(fid), MonitorProperties::defaultLayerId);
+    rig.mon.undo();
+    QCOMPARE(rig.props->layers().size(), layers);
+    QVERIFY(rig.props->hasLayer(rig.props->activeLayerId()));
+    rig.mon.redo();
+    QCOMPARE(rig.props->layers().size(), layers + 1);
+}
+
+void Monitor_Test::aMoveOnThePlotCanBeRedone()
+{
+    StepRig rig;
+    const quint32 fid = rig.light("A", 0);
+    const QVector3D was = rig.props->fixturePosition(fid, 0, 0);
+    MonitorFixtureItem *item = rig.gv()->fixtureItemForId(fid);
+    QVERIFY(item != nullptr);
+    dragOnPlot(rig.gv(), item, QPoint(60, 30));
+    const QVector3D moved = rig.props->fixturePosition(fid, 0, 0);
+    QVERIFY(moved != was);
+    QCOMPARE(rig.steps(), 1);
+    rig.mon.undo();
+    QCOMPARE(rig.props->fixturePosition(fid, 0, 0), was);
+    QVERIFY(rig.mon.canRedo());
+    rig.mon.redo();
+    QCOMPARE(rig.props->fixturePosition(fid, 0, 0), moved);
+    rig.mon.undo();
+    QCOMPARE(rig.props->fixturePosition(fid, 0, 0), was);
+}
+
+void Monitor_Test::deletingATargetNamesItsScenes()
+{
+    StepRig rig;
+    driveDialog([](QWidget *) { return true; });
+    rig.mon.slotAddTarget();
+    const quint32 tid = rig.props->stageTargets().first()->id();
+    Scene *scene = new Scene(&rig.doc);
+    scene->setName("Solo at the piano");
+    scene->addPalette(rig.doc.palettes().first()->id());
+    rig.doc.addFunction(scene);
+    TargetItem *item = rig.item<TargetItem>(tid, &TargetItem::targetId);
+    QVERIFY(item != nullptr);
+    item->setSelected(true);
+
+    driveMessageBox([](QWidget *modal) {
+        QMessageBox *box = qobject_cast<QMessageBox *>(modal);
+        return box != nullptr && box->text().contains("Solo at the piano");
+    }, "Yes");
+    QVERIFY(rig.mon.removeSelectionWithUndo());
+    QVERIFY(rig.props->stageTarget(tid) == nullptr);
+    QApplication::processEvents();
+    rig.mon.undo();
+    QVERIFY(rig.props->stageTarget(tid) != nullptr);
+}
 
 /* How long the rig view takes to draw a real show: QLC_RIG_BENCH=<show file>
    (skipped without it). Reported, not checked -- the number to watch when
@@ -1716,36 +2053,99 @@ void Monitor_Test::hoveringThePlotKeepsItStill()
                             .arg(lone->viewport()->height())));
     }
 
-    /* A notice widens the row past the window (wfaudit 2026-11-03): its
-       scroll bar comes in without a resize, and the bar grows to hold it --
-       the row is never squashed under the scroll bar (where the notice it
-       just showed can't be read). */
-    mon.showNotice(QString("A long notice that the row can only hold by scrolling sideways ").repeated(3));
-    for (int i = 0; i < 5; ++i)     // the bar, its row (with the readout), the page: a layout pass each
-        QApplication::processEvents();
-    QVERIFY(bar->horizontalScrollBar()->maximum() > 0);
-    QVERIFY2(bar->viewport()->height() >= bar->widget()->sizeHint().height(),
-             qPrintable(QString("row %1 px tall in a %2 px viewport").arg(bar->widget()->sizeHint().height())
-                        .arg(bar->viewport()->height())));
+    /* A notice the row has no room for goes over the plot's foot, whole
+       (wfaudit 2026-11-03: it was squashed under the row's scroll bar), and
+       the plot keeps its size: it lost the scroll bar's height, and jumped
+       under the mouse as the notice came and went. */
+    QLabel *notice = mon.m_noticeLabel;
+    auto settle = []() {        // the bar, its row (with the readout), the page: a layout pass each
+        for (int i = 0; i < 5; ++i)
+            QApplication::processEvents();
+    };
+    for (const QString &text : { QStringLiteral("Plot locked"),
+                                 QString("A long notice that the row has no room for at all ").repeated(5) })
+    {
+        mon.showNotice(text);
+        settle();
+        QVERIFY(notice->isVisible());
+        QCOMPARE(notice->parentWidget(), static_cast<QWidget *>(gv));
+        QCOMPARE(bar->horizontalScrollBar()->maximum(), 0);
+        QCOMPARE(gv->geometry(), viewGeometry);
+        QCOMPARE(bar->geometry(), barGeometry);
+        QVERIFY2(gv->viewport()->geometry().contains(notice->geometry()),
+                 qPrintable(QString("%1 px of notice on a %2 px plot").arg(notice->width()).arg(gv->viewport()->width())));
+        QVERIFY(notice->height() >= notice->heightForWidth(notice->width()));
+        // Above the camera tag, never over it, and dark under its amber words.
+        QWidget *tag = gv->findChild<QWidget *>(QStringLiteral("onViewTag"));
+        QVERIFY(tag != nullptr && tag->isVisible());
+        QCOMPARE(notice->geometry().bottom(), tag->geometry().top() - 5);
+        QCOMPARE(notice->geometry().left(), tag->geometry().left());
+        const QImage shot = notice->grab().toImage();
+        QVERIFY(shot.pixelColor(shot.width() / 2, 1).lightness() < 60);
+    }
+    // A click on it is the plot's.
+    QVERIFY(notice->testAttribute(Qt::WA_TransparentForMouseEvents));
+    // The window made shorter: still at the plot's foot.
+    const int above = gv->viewport()->geometry().bottom() - notice->geometry().bottom();
+    const int tall = gv->height();
+    mon.resize(mon.width(), mon.height() - 60);
+    settle();
+    QCOMPARE(gv->height(), tall - 60);
+    QCOMPARE(gv->viewport()->geometry().bottom() - notice->geometry().bottom(), above);
+    // Made wide: in the row, beside the controls, where it has always been.
+    mon.showNotice(QStringLiteral("Plot locked"));
+    mon.resize(mon.width() + 400, mon.height());
+    parent.resize(mon.size());
+    settle();
+    QCOMPARE(notice->parentWidget(), bar->widget());
+    QVERIFY(notice->isVisible());
+    QCOMPARE(bar->horizontalScrollBar()->maximum(), 0);
+    const QRect wideView = gv->geometry();
+    // Its time is up: gone, the plot as it was.
+    mon.m_noticeTimer->start(0);
+    QTRY_VERIFY(!notice->isVisible());
+    settle();
+    QCOMPARE(gv->geometry(), wideView);
 }
 
 /* UX-34: at the smallest supported window (1024x640) the footer's View
    combo, the turn button and the pointer readout are each whole and none
    covers another: the readout takes a line of its own when the row has no
-   room for it beside them. Wide, it sits beside them on the one line. */
+   room for it beside them. Wide, it sits beside them on the one line. With both
+   side panels open that window leaves the plot ~560 px, less than the controls
+   themselves: View and the turn button go down to the readout's line, and
+   nothing scrolls or is cut. */
 void Monitor_Test::theFooterReadoutNeverCoversTheViewControls()
 {
-    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+    // The last one was narrow first: made wide again, it is one line again.
+    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080), QSize(558, 500), QSize(1921, 1080) })
     {
         QScopedPointer<Doc> docOwner(new Doc(this));
         QWidget parent;
         Monitor mon(&parent, docOwner.data());
-        parent.resize(sz);
-        mon.resize(sz);
+        const bool narrow = sz.width() == 558;
+        auto plotWide = [&](const QSize &to) {
+            // The plot itself this wide, whatever panels are beside it.
+            parent.resize(to);
+            mon.resize(to);
+            for (int i = 0; i < 5; ++i)
+                QApplication::processEvents();
+            // (The splitter shares each change out, so a few goes.)
+            for (int go = 0; narrow && go < 12 && mon.m_footerRow->width() != to.width(); ++go)
+            {
+                mon.resize(mon.width() + to.width() - mon.m_footerRow->width(), to.height());
+                parent.resize(mon.size());
+                for (int i = 0; i < 5; ++i)
+                    QApplication::processEvents();
+            }
+        };
+        plotWide(sz);
         parent.show();
         QVERIFY(QTest::qWaitForWindowExposed(&parent));
-        for (int i = 0; i < 5; ++i)
-            QApplication::processEvents();
+        plotWide(sz.width() == 1921 ? QSize(640, 500) : sz);
+        plotWide(sz);
+        if (narrow)
+            QVERIFY2(qAbs(mon.m_footerRow->width() - 558) <= 2, qPrintable(QString::number(mon.m_footerRow->width())));
         QLabel *readout = mon.m_readoutLabel;
         QComboBox *view = mon.m_povCombo;
         QToolButton *turn = mon.findChild<QToolButton *>(QStringLiteral("plotRotate"));
@@ -1756,7 +2156,10 @@ void Monitor_Test::theFooterReadoutNeverCoversTheViewControls()
         QApplication::processEvents();
 
         auto onWindow = [&parent](QWidget *w) { return QRect(w->mapTo(&parent, QPoint(0, 0)), w->size()); };
-        const QRect vp = onWindow(mon.m_footerBar->viewport());
+        // The bar the View combo is in: the footer's, or the readout line's.
+        ShrinkableBar *viewBar = mon.m_footerBar->isAncestorOf(view) ? mon.m_footerBar : mon.m_footerViewBar;
+        QCOMPARE(viewBar == mon.m_footerViewBar, narrow);
+        const QRect vp = onWindow(viewBar->viewport());
         const QRect r = onWindow(readout), v = onWindow(view), t = onWindow(turn);
         const QString where = QString("%1x%2: view %3 turn %4 readout %5 bar viewport %6")
             .arg(sz.width()).arg(sz.height())
@@ -1766,6 +2169,27 @@ void Monitor_Test::theFooterReadoutNeverCoversTheViewControls()
             .arg(QString("%1,%2 %3x%4").arg(vp.x()).arg(vp.y()).arg(vp.width()).arg(vp.height()));
         // Whole: on the window, inside the bar's visible part, at their full size.
         QVERIFY2(vp.contains(v) && vp.contains(t), qPrintable(where));
+        // Nothing to scroll, and no row squashed under a scroll bar.
+        for (ShrinkableBar *bar : { mon.m_footerBar, mon.m_footerViewBar })
+            if (bar->isVisible())
+            {
+                QCOMPARE(bar->horizontalScrollBar()->maximum(), 0);
+                QVERIFY2(bar->viewport()->height() >= bar->widget()->sizeHint().height(), qPrintable(where));
+            }
+        // Readable on the dark bar whatever the theme.
+        QVERIFY(readout->palette().color(QPalette::WindowText).lightness() > 180);
+        if (narrow)
+        {
+            // A notice too long for the row: over the plot's foot, the row
+            // still whole with nothing to scroll.
+            const QRect plotAt = mon.m_graphicsView->geometry();
+            mon.showNotice(QString("A long notice that the row has no room for ").repeated(3));
+            for (int i = 0; i < 5; ++i)
+                QApplication::processEvents();
+            QCOMPARE(mon.m_footerBar->horizontalScrollBar()->maximum(), 0);
+            QVERIFY(mon.m_graphicsView->viewport()->geometry().contains(mon.m_noticeLabel->geometry()));
+            QCOMPARE(mon.m_graphicsView->geometry(), plotAt);
+        }
         QVERIFY2(QRect(QPoint(0, 0), parent.size()).contains(r), qPrintable(where));
         QVERIFY2(view->width() >= view->minimumSizeHint().width(), qPrintable(where));
         QVERIFY2(turn->width() >= turn->sizeHint().width(), qPrintable(where));
@@ -1773,6 +2197,78 @@ void Monitor_Test::theFooterReadoutNeverCoversTheViewControls()
         // None over another.
         QVERIFY2(!r.intersects(v) && !r.intersects(t) && !r.intersects(vp), qPrintable(where));
     }
+}
+
+/* A style may give the row a few more pixels with View in it than the sum of
+   the two says (macOS lays out a widget at a layout's edge differently): at the
+   widths between, View went down, "fitted" again, came back and didn't, each
+   move changing the row's height and so asking again, without end. */
+void Monitor_Test::theFooterViewNeverMovesBackAndForth()
+{
+    /* 14 px wider while View is in the row. Given up after 60 moves, so the
+       old code fails here instead of hanging. */
+    class Wider : public QObject
+    {
+    public:
+        Wider(QWidget *row, QWidget *view) : m_row(row), m_view(view)
+        {
+            m_extra = new QWidget(row);
+            m_extra->setFixedSize(8, 4);        // and the row's spacing of 6
+            row->layout()->addWidget(m_extra);
+            row->installEventFilter(this);
+        }
+        int moves = 0;
+        bool eventFilter(QObject *o, QEvent *e) override
+        {
+            if (o == m_row && (e->type() == QEvent::ChildAdded || e->type() == QEvent::ChildRemoved)
+                && static_cast<QChildEvent *>(e)->child() == m_view)
+            {
+                ++moves;
+                m_extra->setVisible(e->type() == QEvent::ChildAdded && moves < 60);
+            }
+            return false;
+        }
+        QWidget *m_row, *m_view, *m_extra;
+    };
+
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    QWidget parent;
+    Monitor mon(&parent, docOwner.data());
+    parent.resize(1500, 700);
+    mon.resize(1500, 700);
+    parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&parent));
+    auto settle = []() {
+        for (int i = 0; i < 6; ++i)
+            QApplication::processEvents();
+    };
+    settle();
+    QWidget *row = mon.m_footerBar->widget();
+    Wider wider(row, mon.m_footerView);
+    settle();
+    const int whole = row->minimumSizeHint().width();
+    // Down past the width where View leaves the row, and back up past it.
+    int went = 0;
+    for (int w = 1500; w > 500 && mon.m_footerRow->width() > whole - 40; --w)
+    {
+        const int before = wider.moves;
+        mon.resize(w, 700);
+        settle();
+        went += wider.moves - before;
+        QVERIFY2(wider.moves - before <= 1, qPrintable(QStringLiteral("%1 px: View moved %2 times")
+                     .arg(mon.m_footerRow->width()).arg(wider.moves - before)));
+    }
+    QCOMPARE(went, 1);
+    for (int w = mon.width(); w < 1500; ++w)
+    {
+        const int before = wider.moves;
+        mon.resize(w, 700);
+        settle();
+        QVERIFY2(wider.moves - before <= 1, qPrintable(QStringLiteral("%1 px, growing: View moved %2 times")
+                     .arg(mon.m_footerRow->width()).arg(wider.moves - before)));
+    }
+    QCOMPARE(wider.moves, 2);
+    QVERIFY(row->isAncestorOf(mon.m_footerView));
 }
 
 /* Q145: the Rig Overview's controls are in a footer bar under the picture,
@@ -3890,7 +4386,7 @@ void Monitor_Test::theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt()
     rig.parent.show();
     QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
     const quint32 firstId = rig.fxi->id(), otherId = other->id();
-    const QPointF firstPos = rig.item->pos();
+    const QVector3D firstPlace = props->fixturePosition(firstId, 0, 0);
     const int undoBefore = rig.gv->m_moveUndo.size();
 
     auto editorTitle = []() {
@@ -3904,8 +4400,18 @@ void Monitor_Test::theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt()
     QString title1, title2, why;
     int undoAfterSwitch = -1;
 
+    // A check that fails closes the editor: left open, the test would wait on
+    // it until it times out, and never say which check it was.
+    auto closeOn = [&](bool &ok) {
+        return qScopeGuard([&]() {
+            QWidget *dlg = ok ? nullptr : editorTitle();
+            if (dlg != nullptr)
+                static_cast<QDialog *>(dlg)->reject();
+        });
+    };
     // Step 2: the editor of the fixture that was clicked.
     auto step2 = [&]() {
+        auto closer = closeOn(step2Ok);
         QWidget *dlg = editorTitle();
         if (dlg == nullptr) { why = "no second editor"; return; }
         title2 = dlg->windowTitle();
@@ -3920,6 +4426,7 @@ void Monitor_Test::theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt()
     };
     // Step 1: the first editor, while the plot is looked at and poked.
     auto step1 = [&]() {
+        auto closer = closeOn(step1Ok);
         QWidget *dlg = editorTitle();
         if (dlg == nullptr) { why = "no editor"; return; }
         title1 = dlg->windowTitle();
@@ -3951,13 +4458,26 @@ void Monitor_Test::theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt()
         if (qFuzzyCompare(rig.gv->viewScale(), z0)) { why = "the plot did not zoom"; return; }
         rig.gv->resetViewZoom();            // and back, so the other fixture is in view
         // Touching: a drag on the fixture, a Delete, a double click, move nothing.
+        // (Where the light is on the plot, taken now: a plot still finding its
+        // size as the window opens refits every light, which is no drag.)
+        for (int i = 0; i < 5; ++i)
+            QApplication::processEvents();
+        const QPointF firstPos = rig.item->pos();
+        const QSize plotSize = rig.gv->size();
         const QPoint at = rig.gv->mapFromScene(rig.item->iconCentreScene());
         QTest::mousePress(rig.gv->viewport(), Qt::LeftButton, Qt::NoModifier, at);
         QTest::mouseMove(rig.gv->viewport(), at + QPoint(80, 40));
         QTest::mouseRelease(rig.gv->viewport(), Qt::LeftButton, Qt::NoModifier, at + QPoint(80, 40));
         rig.item->setSelected(true);
         QTest::keyClick(rig.gv->viewport(), Qt::Key_Delete);
-        if (rig.item->pos() != firstPos) { why = "the fixture was dragged"; return; }
+        const QVector3D place = props->fixturePosition(firstId, 0, 0);
+        if (place != firstPlace || (rig.gv->size() == plotSize && rig.item->pos() != firstPos))
+        {
+            why = QStringLiteral("the fixture was dragged: %1,%2 mm to %3,%4; %5,%6 px to %7,%8")
+                      .arg(firstPlace.x()).arg(firstPlace.y()).arg(place.x()).arg(place.y())
+                      .arg(firstPos.x()).arg(firstPos.y()).arg(rig.item->pos().x()).arg(rig.item->pos().y());
+            return;
+        }
         if (!rig.gv->m_fixtures.contains(firstId)) { why = "the fixture was deleted"; return; }
         step1Ok = true;
         QTimer::singleShot(200, step2);
@@ -5169,7 +5689,8 @@ struct StudioRig
         fxi->setName("XL-450");
         fxi->setChannels(1);
         fxi->setAddress(256);
-        if (d->addFixture(fxi) == false)
+        // The first light of a show: 0, which no new one is given once it has been deleted.
+        if (d->addFixture(fxi, spareFixtures == 0 && d->fixture(0) == nullptr ? 0 : Fixture::invalidId()) == false)
             return false;
 
         // fixtureRigPosition() returns a null vector for a fixture with no
@@ -8671,11 +9192,14 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
             QVERIFY(panel.m_tree->currentItem() == rowFor(QStringLiteral("fixture"), spot->id()));
         }
 
-        // Laid out the same way every time: the plot's own on top, then the
-        // fixture's own menu, its editor first, and taking it off the plot last.
+        // Laid out the same way every time: what the light is, the plot's own,
+        // then the fixture's own menu, its editor first, and taking it off the
+        // plot last.
         auto kindStart = [](QMenu *m) {
             const QList<QAction *> acts = m->actions();
-            for (int i = 0; i + 1 < acts.size(); ++i)
+            if (acts.size() < 2 || acts.at(0)->objectName() != FixtureCard::objectNameOf() || !acts.at(1)->isSeparator())
+                return QStringLiteral("no details of the light on top");
+            for (int i = 2; i + 1 < acts.size(); ++i)
                 if (acts.at(i)->isSeparator())
                     return acts.at(i + 1)->text();
             return QString();
@@ -16438,21 +16962,27 @@ void Monitor_Test::focusLightsAndRingsTheHeadInTheRigOverview()
             QVERIFY2(ov->drewOnGpu(), "the GPU fell back to the CPU");
         if (!shots.isEmpty())
             img.save(QString("%1/rig-overview-%2.png").arg(shots).arg(gpu ? "gpu" : "cpu"));
-        /* The ring: the Studio's highlight green on the head's body. The
-           light: near-white pixels in the haze, from the only head lit. */
+        /* The ring: the white outline of a picked light (PickMark), against
+           the same picture without it. The light: near-white pixels in the
+           haze, from the only head lit. */
+        ov->setHighlight({});
+        const QImage bare = ov->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+        ov->setHighlight({ a->id() });
+        const QRectF head = ov->pickedBody(a->id()).boundingRect().adjusted(-8, -8, 8, 8);
         int ring = 0, white = 0;
         for (int y = 0; y < img.height(); ++y)
             for (int x = 0; x < img.width(); ++x)
             {
                 const QColor q = img.pixelColor(x, y);
-                if (q.green() > q.red() + 50 && q.green() > q.blue() + 30)
+                if (head.contains(QPointF(x, y)) && qMin(q.red(), qMin(q.green(), q.blue())) > 200
+                    && q != bare.pixelColor(x, y))
                     ++ring;
                 if (q.red() > 170 && q.green() > 170 && q.blue() > 170
                     && qMax(q.red(), qMax(q.green(), q.blue())) - qMin(q.red(), qMin(q.green(), q.blue())) < 40)
                     ++white;
             }
         qInfo() << (gpu ? "gpu" : "cpu") << "ring px" << ring << "white px" << white;
-        QVERIFY2(ring > 150, qPrintable(QString("%1: the focused head is not ringed").arg(gpu ? "GPU" : "CPU")));
+        QVERIFY2(ring > 60, qPrintable(QString("%1: the focused head is not ringed").arg(gpu ? "GPU" : "CPU")));
         QVERIFY2(white > 200, qPrintable(QString("%1: the focused head is not lit").arg(gpu ? "GPU" : "CPU")));
     }
     if (!shots.isEmpty())
@@ -18730,6 +19260,126 @@ void Monitor_Test::aDragMovesTheHomeUnlessRecording()
         QCOMPARE(l->linePoints().at(1), QVector3D(1, 0, 0));
     }
     delete doc;
+}
+
+/* Dragged while a follow spot has it off its place in the show: it is
+   drawn where the spot has it, and goes where it was dropped, for its home,
+   for a cue and for a set; a click on it moves nothing. */
+void Monitor_Test::aFlownTargetGoesWhereItIsDropped()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    ShowTreeController *st = doc->showTree();
+    StageTarget *t = props->addStageTarget();
+    t->setName("Announcer");
+    t->setPosition(QVector3D(2.0f, 2.0f, 0.0f));
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    st->addCue(list, -1, "Opening");
+    const quint32 cue = st->addCue(list, 0, "Solo Start");
+    BlockingView *bv = BlockingView::of(doc);
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(10, 8));
+        connect(bv, &BlockingView::changed, &view, &MonitorGraphicsView::blockingChanged);
+        st->pickCue(cue);
+        auto fly = [&](float x) {
+            t->fly(bv->blocking(), QVector3D(x, 2.0f, 0.0f));
+            view.updateTargets();
+        };
+        auto drag = [&](double across) {
+            TargetItem *ti = view.m_targetItems.value(t->id(), nullptr);
+            ti->setPos(ti->pos() + QPointF(view.m_cellPixels * across, 0));
+            view.slotTargetMoved(ti);
+        };
+        auto drawn = [&]() { return qRound(props->targetPosition(t).x()); };
+
+        fly(6);
+        QCOMPARE(drawn(), 6);
+        drag(0);                        // clicked, no more
+        QCOMPARE(t->x(), 2.0f);
+        QCOMPARE(drawn(), 6);
+        drag(1);                        // its home
+        QCOMPARE(qRound(t->x()), 7);
+        QCOMPARE(drawn(), 7);
+        fly(4);
+        drag(3);                        // dropped where the show had it all along
+        QCOMPARE(qRound(t->x()), 7);
+        QCOMPARE(drawn(), 7);
+
+        fly(3);
+        QVERIFY(st->setRecordingMoves(true));
+        drag(1);                        // in the cue
+        QCOMPARE(qRound(t->x()), 7);
+        QCOMPARE(qRound(t->positionIn(st->cueBlocking(cue)).x()), 4);
+        QCOMPARE(drawn(), 4);
+        st->setRecordingMoves(false);
+
+        const quint32 set = st->cueBlocking(cue);
+        bv->setPick(set);               // in a set picked by hand
+        QVERIFY(bv->editsSet());
+        fly(8);
+        drag(1);
+        QCOMPARE(qRound(t->x()), 7);
+        QCOMPARE(qRound(t->positionIn(set).x()), 9);
+        QCOMPARE(drawn(), 9);
+        view.undoLastMove();
+        QCOMPARE(drawn(), 4);
+    }
+    delete doc;
+}
+
+/* A target's place put back by the plot's undo (or a dialog's Cancel): the
+   lights on it go there too, not only when it was dragged. One the undo
+   didn't touch is left alone. */
+void Monitor_Test::anUndonePlaceTakesTheLightsWithIt()
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    StageTarget *moved = props->addStageTarget();
+    StageTarget *other = props->addStageTarget();
+    const quint32 ids[2] = { moved->id(), other->id() };
+    Scene *scenes[2];
+    for (int i = 0; i < 2; ++i)
+    {
+        QLCPalette *aim = new QLCPalette(QLCPalette::Aim, m_doc);
+        aim->setStageTargetId(ids[i]);
+        QVERIFY(m_doc->addPalette(aim));
+        scenes[i] = new Scene(m_doc);
+        QVERIFY(m_doc->addFunction(scenes[i]));
+        scenes[i]->addPalette(aim->id());
+    }
+    InventoryRig rig;
+    QVERIFY(rig.build(m_doc));
+    MasterTimer timer(m_doc);
+    for (Scene *s : scenes)
+        s->start(&timer, FunctionParent::master());
+    timer.timerTick();
+    timer.timerTick();
+    for (Scene *s : scenes)
+    {
+        QVERIFY(s->isRunning());
+        QVERIFY(!s->m_reaimRequested);
+    }
+
+    const QByteArray before = rig.mon->rigSnapshot();
+    moved->moveHome(QVector3D(3.0f, 1.0f, 0.0f));
+    rig.mon->pushRigUndo(before);
+    timer.timerTick();
+    QVERIFY(!scenes[0]->m_reaimRequested);
+    rig.mon->undo();
+    QCOMPARE(props->stageTarget(ids[0])->x(), 0.0f);
+    QVERIFY(scenes[0]->m_reaimRequested);
+    QVERIFY(!scenes[1]->m_reaimRequested);
+
+    for (Scene *s : scenes)
+    {
+        s->stop(FunctionParent::master());
+        timer.timerTick();
+        m_doc->deleteFunction(s->id());
+    }
+    for (quint32 id : ids)
+        props->removeStageTarget(id);
 }
 
 /* The switch itself: off with no cue to record in, on with one, and off
@@ -26749,7 +27399,7 @@ void Monitor_Test::aFixtureGroupRowStaysOpenAndCanBeDeleted()
         QVERIFY(del != nullptr);
         QTimer::singleShot(0, [] {
             if (QMessageBox *mb = qobject_cast<QMessageBox *>(modalOrFixtureEditor()))
-                mb->button(QMessageBox::Yes)->click();
+                mb->findChild<QPushButton *>("rigDeleteYes")->click();
         });
         del->trigger();
         QVERIFY(doc->fixtureGroup(ustId) == nullptr);
@@ -28971,7 +29621,10 @@ void Monitor_Test::clickingAGroupMemberAgainPicksItOut()
         rig.gv->setItemGroupId(it, gid);
         items << it;
     }
-    QCoreApplication::processEvents();
+    // The footer under the plot finds its height over a few layout passes, and
+    // the plot moves a pixel with it: measured once that is done.
+    for (int i = 0; i < 5; ++i)
+        QCoreApplication::processEvents();
     MonitorFixtureItem *item = items[1];
     rig.gv->centerOn(item);
     const QPoint at = rig.gv->mapFromScene(item->sceneBoundingRect().center());
@@ -34124,8 +34777,10 @@ void Monitor_Test::aLockedPlotRefusesADrag()
         parent.show();
         QVERIFY(QTest::qWaitForWindowExposed(&parent));
         MonitorFixtureItem *fi = gv->fixtureItemForId(f->id());
-        TrussItem *ti = gv->m_trussItems.value(bar->id());
-        QVERIFY(fi != nullptr && ti != nullptr);
+        // Looked up each time: a plot that changes size makes its trusses
+        // again, and one held over a drag is gone.
+        auto ti = [gv, bar]() { return gv->m_trussItems.value(bar->id()); };
+        QVERIFY(fi != nullptr && ti() != nullptr);
 
         // Edit Plot, toggled to locked: neither moves, here or in the show.
         QVERIFY(!mon->m_lockAction->isChecked());
@@ -34134,29 +34789,29 @@ void Monitor_Test::aLockedPlotRefusesADrag()
         QVERIFY(gv->layoutLocked());
         QCOMPARE(mon->m_lockAction->text(), QString("Plot Locked"));
         QVERIFY(!(fi->flags() & QGraphicsItem::ItemIsMovable));
-        QVERIFY(!(ti->flags() & QGraphicsItem::ItemIsMovable));
+        QVERIFY(!(ti()->flags() & QGraphicsItem::ItemIsMovable));
         const QPointF fiAt = fi->pos();
         const QVector3D fxAt = props->fixtureRigPosition(f->id());
         dragOnPlot(gv, fi, QPoint(80, 40));
         QCOMPARE(fi->pos(), fiAt);
         QCOMPARE(props->fixtureRigPosition(f->id()), fxAt);
-        const QPointF tiAt = ti->pos();
+        const QPointF tiAt = ti()->pos();
         const QVector3D barAt = bar->origin();
         gv->scene()->clearSelection();
-        dragOnPlot(gv, ti, QPoint(60, 60));
-        QCOMPARE(ti->pos(), tiAt);
+        dragOnPlot(gv, ti(), QPoint(60, 60));
+        QCOMPARE(ti()->pos(), tiAt);
         QCOMPARE(bar->origin(), barAt);
 
         // Unlocked: the same drags move them, and it is stored.
         mon->m_lockAction->setChecked(false);
         QVERIFY(!props->layoutLocked());
         QVERIFY(fi->flags() & QGraphicsItem::ItemIsMovable);
-        QVERIFY(ti->flags() & QGraphicsItem::ItemIsMovable);
+        QVERIFY(ti()->flags() & QGraphicsItem::ItemIsMovable);
         gv->scene()->clearSelection();
         dragOnPlot(gv, fi, QPoint(80, 40));
         QVERIFY2(props->fixtureRigPosition(f->id()) != fxAt, "an unlocked fixture did not move: the drag is not reaching it");
         gv->scene()->clearSelection();
-        dragOnPlot(gv, ti, QPoint(60, 60));
+        dragOnPlot(gv, ti(), QPoint(60, 60));
         QVERIFY2(bar->origin() != barAt, "an unlocked truss did not move: the drag is not reaching it");
     }
     delete doc;
@@ -39979,6 +40634,50 @@ void Monitor_Test::fixturePropertiesFindItIsUnderDmx()
     s = look(head);
     QVERIFY(s.found);
     QCOMPARE(s.inRow, QStringList({ "fixtureLocate" }));
+}
+
+/* Pressed, each greys itself and says what it does until the value is taken
+   back. They held their own button by a place on the stack that something
+   else had by then: another button changed, or the app crashed. */
+void Monitor_Test::fixturePropertiesIdentifyAndResetSayTheyRun()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    FixtureCleanup cleanup(m_doc);
+    Fixture *f = stagedWithMaintenance(m_doc, &cleanup);
+    QVERIFY(f != nullptr);
+    QVERIFY(m_doc->patchFixture(f->id(), 0, 440));
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+
+    bool found = false;
+    QStringList before, after;
+    auto buttons = [](QWidget *dlg) {
+        QStringList l;
+        for (const QPushButton *b : dlg->findChildren<QPushButton *>())
+            l << b->objectName() + '|' + b->text() + '|' + QString::number(b->isEnabled());
+        return l;
+    };
+    driveDialog([&](QWidget *dlg) {
+        QPushButton *identify = dlg->findChild<QPushButton *>(QStringLiteral("fixtureIdentify"));
+        QPushButton *reset = dlg->findChild<QPushButton *>(QStringLiteral("fixtureReset"));
+        if (identify == nullptr || reset == nullptr)
+            return false;
+        found = true;
+        before = buttons(dlg);
+        identify->click();
+        reset->click();
+        after = buttons(dlg);
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(f->id());
+    QVERIFY(found);
+    QStringList changed;
+    for (int i = 0; i < before.size() && before.size() == after.size(); ++i)
+        if (before.at(i) != after.at(i))
+            changed << after.at(i);
+    QVERIFY2(changed.size() == 2, qPrintable(changed.join(QStringLiteral("; "))));
+    QCOMPARE(changed, QStringList({ QStringLiteral("fixtureIdentify|Identifying…|0"), QStringLiteral("fixtureReset|Resetting…|0") }));
 }
 
 void Monitor_Test::aLiveHeadsTurnIsSaidFirst()

@@ -23,6 +23,7 @@
 #include <QList>
 #include <QHash>
 #include <QSet>
+#include <functional>
 
 #include "qlcengine_export.h"
 #include "stagemachines.h"
@@ -48,7 +49,7 @@ struct CrewStation
     bool operator==(const CrewStation &o) const { return id == o.id && name == o.name && token == o.token; }
 };
 
-/** The show's stations, as Show Settings ▸ Crew edits them (applied on OK,
+/** The show's stations, as Settings ▸ Crew & Phones edits them (applied on OK,
  *  CrewCalls::setPlan()). */
 /** The most stations a show has */
 enum { kMaxCrewStations = 24 };
@@ -146,6 +147,18 @@ public:
         QString standby;
         QString go;
     };
+    /** A cue still to come, and who is called for it */
+    struct Ahead
+    {
+        quint32 cueId = 0xFFFFFFFF;
+        QList<ShowTree::CrewCall> calls;
+    };
+    /** The cues still to come in the list GO plays (the Run tab's pick, else
+     *  the main list), in the Run's order from the one GO plays next,
+     *  skipped ones left out, each with its calls and what its machinery
+     *  moved by a person asks for from where everything is now. At most
+     *  @p max (negative: every one). */
+    QList<Ahead> ahead(int max = -1) const;
     /** Station @p id's calls on the cues still to come in the list GO
      *  plays (the Run tab's pick, else the main list), in the Run's order,
      *  from the cue GO plays next; skipped cues left out. At most @p max. */
@@ -160,12 +173,20 @@ public:
     /** The same with its list run from the top, whatever is on now: what
      *  goes on paper (the cue sheet, the phone users' sheets) */
     QList<ShowTree::CrewCall> callsOnPaper(quint32 cueId) const;
+    /** By cue of list @p listId run from the top: the moves callsOnPaper()
+     *  adds to its typed calls, one by one, and those nobody is called for
+     *  (the machine has no station). What the Crew Calls window shows
+     *  beside the typed ones. */
+    QHash<quint32, StageMachines::HandMoves> movesOnPaper(quint32 listId) const;
     /** The cue GO plays next in that list (invalid: none) */
     quint32 nextCue() const;
 
     /*********************************************************************
      * Live (never saved)
      *********************************************************************/
+    /** In setPhones() and hasPhone(), the stage manager's view: it is no
+     *  station (their ids begin at 1), and nothing is called for it */
+    static constexpr quint32 kStageManager = 0;
     /** The stations with a phone answering now (set by the web page) */
     void setPhones(const QSet<quint32> &ids);
     bool hasPhone(quint32 id) const { return m_phones.contains(id); }
@@ -182,15 +203,21 @@ public:
     void loadXML(QXmlStreamReader &root);
 
 signals:
-    /** The stations changed (Show Settings, a load) */
+    /** The stations changed (Hazards & Crew, a load) */
     void stationsChanged();
     /** A phone came or went, a station stood by */
     void liveChanged();
 
 private:
+    /** Whether @p typed says @p move in the caller's own words */
+    static bool saysMove(const ShowTree::CrewCall &typed, const StageMachines::HandMove &move);
     /** @p typed with what @p moves ask for */
     static QList<ShowTree::CrewCall> withMoves(QList<ShowTree::CrewCall> typed,
                                                const StageMachines::HandMoves &moves);
+    /** The cues still to come in the list GO plays, one by one into @p take
+     *  with their calls, until it has enough (false): a long list is not read
+     *  to its end for a phone's next four calls, asked for four times a second */
+    void walkAhead(const std::function<bool(quint32 cueId, const QList<ShowTree::CrewCall> &calls)> &take) const;
 
     Doc *m_doc;
     Plan m_plan;

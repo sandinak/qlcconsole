@@ -30,6 +30,9 @@
 #include "monitorproperties.h"
 #include "fixturegroup.h"
 #include "rgbmatrix.h"
+#include "stagetarget.h"
+#include "scenery.h"
+#include "fixture.h"
 #include "scene.h"
 #include "doc.h"
 
@@ -136,10 +139,48 @@ bool FixtureGroupUsage::isNamed(quint32 groupId) const
     return m_named.contains(groupId);
 }
 
+QList<FixtureGroupUsage::Use> FixtureGroupUsage::fixtureCues(const QList<quint32> &fixtureIds) const
+{
+    if (m_dirty)
+        rebuild();
+    QList<Use> out;
+    QSet<quint32> seen;
+    for (quint32 fid : fixtureIds)
+        for (const Use &u : m_fixtureCues.value(fid))
+            if (!seen.contains(u.id))
+            {
+                seen.insert(u.id);
+                out << u;
+            }
+    QList<quint32> groups;
+    for (const FixtureGroup *g : m_doc->fixtureGroups())
+    {
+        const QList<quint32> lights = g->fixtureList();
+        if (std::any_of(fixtureIds.begin(), fixtureIds.end(), [&](quint32 fid) { return lights.contains(fid); }))
+            groups << g->id();
+    }
+    for (const Use &u : cues(groups))
+        if (!seen.contains(u.id))
+        {
+            seen.insert(u.id);
+            out << u;
+        }
+    return out;
+}
+
+QSet<quint32> FixtureGroupUsage::namedFixtures() const
+{
+    if (m_dirty)
+        rebuild();
+    return m_namedFixtures;
+}
+
 void FixtureGroupUsage::rebuild() const
 {
     m_uses.clear();
     m_named.clear();
+    m_fixtureCues.clear();
+    m_namedFixtures.clear();
     ++m_builds;
     QList<QPair<quint32, Use>> all;
     auto add = [&all](quint32 group, Kind kind, quint32 id, const QString &name, quint32 list = 0xFFFFFFFF,
@@ -160,6 +201,9 @@ void FixtureGroupUsage::rebuild() const
     {
         if (f == nullptr)
             continue;
+        if (const Scene *s = qobject_cast<Scene *>(f))
+            for (quint32 fid : s->fixtures())
+                m_namedFixtures.insert(fid);
         if (!f->isVisible())
         {
             if (const Scene *s = qobject_cast<Scene *>(f))
@@ -195,10 +239,14 @@ void FixtureGroupUsage::rebuild() const
             sets.insert(set.id, &set);
             for (quint32 g : set.groups)
                 add(g, SetUse, set.id, set.name);
+            for (quint32 fid : set.fixtures)
+                m_namedFixtures.insert(fid);
         }
         auto nameTarget = [this](const ShowTree::Target &t) {
             for (quint32 g : t.groups)
                 m_named.insert(g);
+            for (quint32 fid : t.fixtures)
+                m_namedFixtures.insert(fid);
         };
         for (const ShowTree::ReusableLayer &r : st->reusableLayers())
             nameTarget(r.target);
@@ -215,13 +263,23 @@ void FixtureGroupUsage::rebuild() const
                         label = cue.name.isEmpty() ? tr("Look %1").arg(ci + 1) : cue.name;
                     else
                     {
-                        const QString number = cue.number.isEmpty() ? ShowTree::cueNumberAt(list, ci) : cue.number;
-                        label = cue.name.isEmpty() ? tr("%1 · %2").arg(list.name, number)
-                                                   : tr("%1 · %2 %3").arg(list.name, number, cue.name);
+                        // A sub-cue: in its cue's list, by its whole number.
+                        const QString number = st->cueNumber(list, ci);
+                        const ShowTree::CueList *up = list.isSubCues() ? st->listOfCue(list.subOf) : nullptr;
+                        const QString in = up == nullptr ? list.name : up->name;
+                        label = cue.name.isEmpty() ? tr("%1 · %2").arg(in, number)
+                                                   : tr("%1 · %2 %3").arg(in, number, cue.name);
                     }
                     QHash<quint32, QString> byLayer;    // group -> layers it is on in this cue
+                    QSet<quint32> picked;               // fixtures a layer is on by themselves
                     for (const ShowTree::Layer &layer : cue.layers)
                     {
+                        for (quint32 fid : layer.target.fixtures)
+                            picked.insert(fid);
+                        for (quint32 sid : layer.target.sets)
+                            if (const ShowTree::GroupSet *set = sets.value(sid))
+                                for (quint32 fid : set->fixtures)
+                                    picked.insert(fid);
                         QSet<quint32> mine(layer.target.groups.begin(), layer.target.groups.end());
                         for (quint32 sid : layer.target.sets)
                             if (const ShowTree::GroupSet *set = sets.value(sid))
@@ -230,6 +288,17 @@ void FixtureGroupUsage::rebuild() const
                         for (quint32 g : mine)
                             byLayer[g] += (byLayer.contains(g) ? QStringLiteral(", ") : QString())
                                           + (layer.name.isEmpty() ? tr("layer %1").arg(layer.id) : layer.name);
+                    }
+                    for (quint32 fid : std::as_const(picked))
+                    {
+                        Use u;
+                        u.kind = list.looks ? LookUse : CueUse;
+                        u.id = cue.id;
+                        u.list = list.id;
+                        u.name = u.plain = label;
+                        m_namedFixtures.insert(fid);
+                        if (u.kind == CueUse)
+                            m_fixtureCues[fid].append(u);
                     }
                     for (auto it = byLayer.constBegin(); it != byLayer.constEnd(); ++it)
                         add(it.key(), list.looks ? LookUse : CueUse, cue.id,
@@ -257,6 +326,8 @@ void FixtureGroupUsage::rebuild() const
                 const QString name = calls.at(i).name.isEmpty() ? tr("Call %1").arg(i + 1) : calls.at(i).name;
                 for (quint32 g : QSet<quint32>(calls.at(i).groups.begin(), calls.at(i).groups.end()))
                     add(g, FocusUse, quint32(i), name);
+                for (quint32 fid : calls.at(i).fixtures)
+                    m_namedFixtures.insert(fid);
             }
         }
 
@@ -278,6 +349,17 @@ void FixtureGroupUsage::rebuild() const
         for (const MonitorProperties::MonitorGroup &mg : mp->groups())
             if (mg.boundFxGroup != 0)
                 add(mg.boundFxGroup, StageUse, mg.id, mg.name);
+
+    // What a fixture drives on the stage: a curtain, a candle.
+    if (MonitorProperties *mp = m_doc->monitorProperties())
+    {
+        for (const Scenery *s : mp->sceneries())
+            if (s->driverFixture() != Fixture::invalidId())
+                m_namedFixtures.insert(s->driverFixture());
+        for (const StageTarget *t : mp->stageTargets())
+            if (t->litBy() != Fixture::invalidId())
+                m_namedFixtures.insert(t->litBy());
+    }
 
     for (const SourceEntry &src : m_sources)
         if (!src.owner.isNull())

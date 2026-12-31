@@ -36,6 +36,7 @@
 #include <QLocale>
 #include <QScopedValueRollback>
 #include "monitorproperties.h"
+#include "steadyclock.h"
 #include "fixture.h"
 #include "blocking.h"
 #include "righeads.h"
@@ -246,7 +247,7 @@ QByteArray MonitorProperties::snapshot(const Doc *mainDocument) const
 
 void MonitorProperties::freeRetired(bool all)
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     for (int i = m_retired.count() - 1; i >= 0; --i)
     {
         // Long enough for any DMX frame that found one to be done with it.
@@ -276,7 +277,7 @@ bool MonitorProperties::restoreSnapshot(const QByteArray &snap, const Doc *mainD
         return false;
 
     freeRetired(false);
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = SteadyClock::ms();
     auto retireList = [this, now](const auto &objs) {
         if (!objs.isEmpty())
             m_retired.append(qMakePair(now, std::function<void()>([objs]() { qDeleteAll(objs); })));
@@ -333,6 +334,10 @@ bool MonitorProperties::restoreSnapshot(const QByteArray &snap, const Doc *mainD
     keep(m_towers, oldTowers);
     keep(m_hangers, oldHangers);
     keep(m_sceneries, oldSceneries);
+    // Nor is where a follow spot has its subject: that stays with the spot.
+    for (auto it = m_stageTargets.cbegin(); it != m_stageTargets.cend(); ++it)
+        if (const StageTarget *was = oldTargets.value(it.key(), nullptr))
+            it.value()->takeFlightOf(was, liveBlocking());
     keep(m_stageTargets, oldTargets);
     // What follows something else is worked out again: a kept bar whose
     // parent truss was replaced follows the parent as it is now.
@@ -3470,7 +3475,8 @@ QVector3D MonitorProperties::targetPosition(const StageTarget *t, quint32 blocki
         }
         /* A blocking moves a bound target off its structure by its offset:
            "on the step, a metre to the left" in that number. */
-        if (t->isPreviewing() || (blocking != defaultBlocking() && t->isBlockedIn(blocking)))
+        if (t->isPreviewing()
+            || (blocking != defaultBlocking() && (t->isBlockedIn(blocking) || t->isFlownIn(blocking))))
             p += t->positionIn(blocking) - t->position();
     }
     return p;
@@ -3481,6 +3487,7 @@ void MonitorProperties::setTargetPositionIn(StageTarget *t, quint32 blocking, co
     if (t == nullptr)
         return;
     t->clearPreview();          // moved for real now
+    t->forget();
     if (blocking == defaultBlocking() || !m_blockingSets.contains(blocking))
     {
         t->setPosition(p);
@@ -3691,6 +3698,24 @@ bool MonitorProperties::setLiveBlocking(quint32 id, uint fadeMs)
         return false;
     emit liveBlockingChanged(was, id, fadeMs);
     return true;
+}
+
+void MonitorProperties::noteSpotted(quint32 targetId)
+{
+    QMutexLocker l(&m_spottedMutex);
+    m_spotted.insert(targetId);
+}
+
+QList<quint32> MonitorProperties::spottedTargets() const
+{
+    QMutexLocker l(&m_spottedMutex);
+    return m_spotted.values();
+}
+
+void MonitorProperties::dropSpotted(quint32 targetId)
+{
+    QMutexLocker l(&m_spottedMutex);
+    m_spotted.remove(targetId);
 }
 
 quint32 MonitorProperties::currentBlocking() const
@@ -4480,12 +4505,14 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
                Depth (all older readers understand), the exact value -- a
                stage converted between metres and feet -- in Exact*. Read as
                a number, not an int: "32.8084" read with toInt() was 0. */
+            // One no stage has (a damaged number): the default, too.
             auto extent = [&tAttrs](const QString &exact, const QString &whole, double def) {
+                double v = def;
                 if (tAttrs.hasAttribute(exact))
-                    return QLocale::c().toDouble(tAttrs.value(exact).toString());
-                if (tAttrs.hasAttribute(whole))
-                    return QLocale::c().toDouble(tAttrs.value(whole).toString());
-                return def;
+                    v = QLocale::c().toDouble(tAttrs.value(exact).toString());
+                else if (tAttrs.hasAttribute(whole))
+                    v = QLocale::c().toDouble(tAttrs.value(whole).toString());
+                return v >= 0 && v <= 100000 ? v : def;
             };
             double w = extent(KXMLQLCMonitorGridExactWidth, KXMLQLCMonitorGridWidth, 5);
             double h = extent(KXMLQLCMonitorGridExactHeight, KXMLQLCMonitorGridHeight, 3);

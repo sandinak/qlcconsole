@@ -44,17 +44,26 @@ void ShowStatus::setStatus(const QString &key, Severity severity, const QString 
     e.itemGroups = itemGroups;
 
     const QMap<QString, Entry>::const_iterator existing = m_entries.constFind(key);
-    const bool isChange = (existing == m_entries.constEnd())
-        || existing.value().severity != severity
-        || existing.value().summary != summary
-        || existing.value().detail != detail
-        || existing.value().items != items
-        || existing.value().itemData != itemData
-        || existing.value().itemGroups != itemGroups;
+    const bool isChange = existing == m_entries.constEnd() || !(existing.value() == e);
 
     m_entries.insert(key, e);
     if (isChange)
         emit changed();
+}
+
+bool ShowStatus::replace(const std::function<bool(const QString &key)> &owned, const QList<Entry> &entries)
+{
+    QMap<QString, Entry> now;
+    for (auto it = m_entries.constBegin(); it != m_entries.constEnd(); ++it)
+        if (!owned(it.key()))
+            now.insert(it.key(), it.value());
+    for (const Entry &e : entries)
+        now.insert(e.key, e);
+    if (now == m_entries)
+        return false;
+    m_entries = now;
+    emit changed();
+    return true;
 }
 
 void ShowStatus::clearStatus(const QString &key)
@@ -81,10 +90,36 @@ ShowStatus::Entry ShowStatus::worst() const
 QList<ShowStatus::Entry> ShowStatus::allEntries() const
 {
     QList<Entry> list = m_entries.values();
-    std::sort(list.begin(), list.end(), [](const Entry &a, const Entry &b) {
-        return a.severity > b.severity;
+    // The worst first, and of those the one that explains the most.
+    auto explains = [](const Entry &e) {
+        qsizetype n = 0;
+        for (const Part &p : e.parts)
+            n += p.items.size();
+        return n;
+    };
+    std::stable_sort(list.begin(), list.end(), [&explains](const Entry &a, const Entry &b) {
+        return a.severity != b.severity ? a.severity > b.severity : explains(a) > explains(b);
     });
     return list;
+}
+
+void ShowStatus::setAcceptedTest(const AcceptedTest &test)
+{
+    m_accepted = test;
+}
+
+bool ShowStatus::isAccepted(const Entry &entry) const
+{
+    return entry.severity != Ok && m_accepted && m_accepted(entry);
+}
+
+QStringList ShowStatus::acceptedKeys() const
+{
+    QStringList keys;
+    for (const Entry &e : m_entries)
+        if (isAccepted(e))
+            keys << e.key;
+    return keys;
 }
 
 void ShowStatus::setAction(const QString &key, const QString &label, const Action &action)
@@ -115,14 +150,14 @@ void ShowStatus::setActionAnyLevel(const QString &key, const QString &label)
 
 QString ShowStatus::actionLabel(const QString &key) const
 {
-    const QList<QPair<QString, Action> > list = m_actions.value(key);
+    const QList<QPair<QString, Action> > list = m_actions.value(actionKey(key));
     return list.isEmpty() ? QString() : list.first().first;
 }
 
 QStringList ShowStatus::actionLabels(const QString &key) const
 {
     QStringList out;
-    foreach (const auto &a, m_actions.value(key))
+    foreach (const auto &a, m_actions.value(actionKey(key)))
         out << a.first;
     return out;
 }
@@ -149,26 +184,26 @@ void ShowStatus::setActionLevel(const QString &key, const QString &levelKey)
 
 QString ShowStatus::actionLevel(const QString &key) const
 {
-    return m_actionLevels.value(key);
+    return m_actionLevels.value(actionKey(key));
 }
 
 bool ShowStatus::actionShown(const QString &key) const
 {
-    const QString level = m_actionLevels.value(key);
+    const QString level = m_actionLevels.value(actionKey(key));
     return level.isEmpty() || !s_levelShown || s_levelShown(level);
 }
 
 bool ShowStatus::runAction(const QString &key, QWidget *parent, const QVariantList &items, int index) const
 {
-    const QList<QPair<QString, Action> > list = m_actions.value(key);
+    const QList<QPair<QString, Action> > list = m_actions.value(actionKey(key));
     if (index < 0 || index >= list.size() || !list.at(index).second)
         return false;
     /* A fix that opens a place the level hides is never a dead end, and
        never a way round the level: the notice says it, with the switch. */
-    if (!actionShown(key) && !m_anyLevel.value(key).contains(list.at(index).first))
+    if (!actionShown(key) && !m_anyLevel.value(actionKey(key)).contains(list.at(index).first))
     {
         if (s_levelOffer)
-            s_levelOffer(m_actionLevels.value(key));
+            s_levelOffer(m_actionLevels.value(actionKey(key)));
         return true;
     }
     list.at(index).second(parent, items);

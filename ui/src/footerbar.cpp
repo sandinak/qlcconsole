@@ -51,7 +51,17 @@ FooterBar::FooterBar(QWidget *parent)
     m_problem->setCursor(Qt::PointingHandCursor);
     m_problem->installEventFilter(this);
     m_problem->hide();
-    // Neither takes the keyboard: Space is GO.
+    // None of them takes the keyboard: Space is GO.
+    m_action = new QToolButton(this);
+    m_action->setObjectName(QStringLiteral("footerProblemAction"));
+    m_action->setFocusPolicy(Qt::NoFocus);
+    m_action->hide();
+    connect(m_action, &QToolButton::clicked, this, [this]() {
+        const std::function<void()> run = m_actionRun;      // foldProblem() lets go of it
+        foldProblem(true);
+        if (run)
+            run();
+    });
     m_dismiss = new QToolButton(this);
     m_dismiss->setObjectName(QStringLiteral("footerProblemClose"));
     m_dismiss->setText(QStringLiteral("×"));
@@ -80,6 +90,8 @@ void FooterBar::styleProblems()
     const QString warn = StateColours::chipStyle(StateColours::Warn);
     m_problem->setStyleSheet(QStringLiteral("QLabel { %1 }").arg(warn));
     m_dismiss->setStyleSheet(QStringLiteral("QToolButton { border: none; %1 }").arg(warn));
+    m_action->setStyleSheet(QStringLiteral("QToolButton { border: none; padding: 0 6px; text-decoration: underline; "
+                                           "%1 }").arg(warn));
     m_missed->setStyleSheet(QStringLiteral("QToolButton { border: none; border-radius: 3px; padding: 0 5px; %1 }").arg(warn));
 }
 
@@ -89,11 +101,23 @@ void FooterBar::showProblem(const QString &text, int ms)
         return;
     const qint64 id = MessageLog::instance()->add(text, true);
     m_problemId = id;
+    m_actionRun = nullptr;
+    m_action->setText(QString());
     m_foldTimer->start(m_problemMs);
     updateMissed();
     if (currentMessage() == text)
         clearMessage();         // said again: its time starts again
     showMessage(text, ms);
+    place();
+}
+
+void FooterBar::showProblem(const QString &text, const QString &button, const std::function<void()> &action)
+{
+    if (text.isEmpty())
+        return;
+    showProblem(text);
+    m_actionRun = action;
+    m_action->setText(button);
     place();
 }
 
@@ -130,6 +154,8 @@ void FooterBar::foldProblem(bool seen)
 {
     const qint64 id = m_problemId;
     m_problemId = 0;
+    m_actionRun = nullptr;
+    m_action->setText(QString());
     m_foldTimer->stop();
     // Its words are not left behind as a plain message.
     if (id != 0 && currentMessage() == MessageLog::instance()->entry(id).text)
@@ -230,7 +256,7 @@ QList<QWidget *> FooterBar::permanentChips() const
 
 bool FooterBar::isWords(const QWidget *w) const
 {
-    return w != nullptr && (w == m_label || w == m_problem || w == m_dismiss);
+    return w != nullptr && (w == m_label || w == m_problem || w == m_action || w == m_dismiss);
 }
 
 QString FooterBar::problemWords() const
@@ -242,13 +268,18 @@ QString FooterBar::problemWords() const
             + (problem.count > 1 ? tr(" (%1 times)").arg(problem.count) : QString());
 }
 
+int FooterBar::problemButtonsWidth() const
+{
+    return m_dismiss->sizeHint().width() + (m_action->text().isEmpty() ? 0 : m_action->sizeHint().width());
+}
+
 int FooterBar::wordsWidth() const
 {
     const int pad = m_label->contentsMargins().left() + m_label->contentsMargins().right() + 2;
     int w = 0;
     const QString problem = problemWords();
     if (!problem.isEmpty())
-        w += m_problem->fontMetrics().horizontalAdvance(problem) + pad + m_dismiss->sizeHint().width();
+        w += m_problem->fontMetrics().horizontalAdvance(problem) + pad + problemButtonsWidth();
     if (!m_text.isEmpty())
         w += m_label->fontMetrics().horizontalAdvance(m_text) + pad + (w > 0 ? 6 : 0);
     return w;
@@ -268,6 +299,7 @@ void FooterBar::place()
     if (problem.id == 0)
     {
         m_problem->hide();
+        m_action->hide();
         m_dismiss->hide();
         if (m_text.isEmpty())
             return;
@@ -287,23 +319,26 @@ void FooterBar::place()
            needs if they both fit, never less than half. Alone, the row. */
         const QString words = problemWords();
         const int pad = m_problem->contentsMargins().left() + m_problem->contentsMargins().right();
-        const int close = m_dismiss->sizeHint().width();
+        const int buttons = problemButtonsWidth(), close = m_dismiss->sizeHint().width();
         const int all = qMax(0, right - left);
         int w = all;
         if (!m_text.isEmpty())
         {
             const int message = m_label->fontMetrics().horizontalAdvance(m_text) + pad + 2;
-            const int want = m_problem->fontMetrics().horizontalAdvance(words) + pad + close + 2;
+            const int want = m_problem->fontMetrics().horizontalAdvance(words) + pad + buttons + 2;
             w = qMin(want, qMax(all / 2, all - message - 6));
         }
-        const int textRoom = qMax(0, w - close);
+        const int textRoom = qMax(0, w - buttons);
         m_problem->setGeometry(left, 0, textRoom, height());
         m_problem->setText(m_problem->fontMetrics().elidedText(words, Qt::ElideRight, qMax(0, textRoom - pad)));
         m_problem->setToolTip(tr("%1\nClick for the recent messages.").arg(problem.text));
-        m_dismiss->setGeometry(left + textRoom, 0, w - textRoom, height());
+        m_action->setGeometry(left + textRoom, 0, buttons - close, height());
+        m_dismiss->setGeometry(left + textRoom + buttons - close, 0, w - textRoom - (buttons - close), height());
         m_problem->setVisible(textRoom > pad);
+        m_action->setVisible(textRoom > pad && !m_action->text().isEmpty());
         m_dismiss->setVisible(textRoom > pad);
         m_problem->raise();
+        m_action->raise();
         m_dismiss->raise();
         left += w;
         if (m_text.isEmpty())

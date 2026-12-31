@@ -26,6 +26,7 @@
 #include <QTimer>
 
 #include "surfaceboardlog.h"
+#include "steadyclock.h"
 #include "boardlogfile.h"
 #include "inputoutputmap.h"
 #include "qlcinputchannel.h"
@@ -33,6 +34,7 @@
 #include "qlcioplugin.h"
 #include "outputpatch.h"
 #include "inputpatch.h"
+#include "universe.h"
 #include "doc.h"
 
 namespace
@@ -91,12 +93,13 @@ SurfaceBoardLog::SurfaceBoardLog(Doc *doc, QObject *parent)
             [this](quint32 universe, const QString &, const QString &device) {
                 if (isOtherPort(device))
                     return;     // a board's DIN port (X-Touch EXT): no board to listen for
+                ++m_goneSerial[universe];     // back: its "Still gone" says nothing
                 note(universe, tr("Found again: %1").arg(device));
                 /* Bench R1.10: did the board say anything after it came back?
                    Every message it sends is an IN line; for 10 s they are
                    counted, and the count said, so "nothing" is written down too. */
                 note(universe, tr("Listening for 10 s: every message %1 sends now is an IN line below").arg(device));
-                const qint64 until = QDateTime::currentMSecsSinceEpoch() + m_listenMs;
+                const qint64 until = SteadyClock::ms() + m_listenMs;
                 m_listenUntil.insert(universe, until);
                 m_heardAfterReplug.insert(universe, 0);
                 QTimer::singleShot(m_listenMs + 50, this, [this, universe, device, until]() {
@@ -124,6 +127,26 @@ SurfaceBoardLog::SurfaceBoardLog(Doc *doc, QObject *parent)
                 note(universe, tr("Gone (unplugged or asleep): %1").arg(device));
                 if (m_silent.remove(universe))
                     emit heardAgain(universe, true);
+                /* XT-27 (dink, 2026-12-17): a board whose cable went out and
+                   back may never come back by itself -- the X-Touch's own USB
+                   hub does not reconnect, macOS sees nothing, until the board
+                   is switched off and on. Said once, if it is still gone. */
+                const quint64 serial = ++m_goneSerial[universe];
+                QTimer::singleShot(m_stillGoneMs, this, [this, universe, device, serial]() {
+                    if (m_goneSerial.value(universe) != serial)
+                        return;     // found again, or gone again since
+                    // Its patch still kept for it: not taken off the show, no other show opened.
+                    bool waited = false;
+                    if (Universe *uni = m_doc->inputOutputMap()->universe(universe))
+                        for (const Universe::OfflinePatch &op : uni->offlinePatches())
+                            waited = waited || op.tag == Universe::InputPatchTag;
+                    if (!waited)
+                        return;
+                    note(universe, tr("Still gone after %n s: %1. Its cable is back in and it is still not here? "
+                                      "Switch the board off and on at its power switch: some boards (the "
+                                      "X-Touch) only come back to the computer after a power cycle, never "
+                                      "after a cable replug.", "", m_stillGoneMs / 1000).arg(device));
+                });
             });
     for (quint32 u = 0; u < iom->universesCount(); ++u)
         if (InputPatch *ip = iom->inputPatch(u))
@@ -153,6 +176,12 @@ QString SurfaceBoardLog::boardName(quint32 universe) const
     InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
     if (ip != nullptr && !ip->profileName().isEmpty())
         return ip->profileName();
+    /* Unplugged: the patch kept offline names it, so its "Gone" and
+       "Still gone" land in the board's own file, not a "universe-N" one. */
+    if (Universe *uni = m_doc->inputOutputMap()->universe(universe))
+        for (const Universe::OfflinePatch &op : uni->offlinePatches())
+            if (op.tag == Universe::InputPatchTag && !op.profile.isEmpty())
+                return op.profile;
     return QStringLiteral("universe-%1").arg(universe + 1);
 }
 
@@ -235,14 +264,14 @@ void SurfaceBoardLog::add(quint32 universe, Direction dir, const QByteArray &byt
     if (dir == In)
     {
         auto until = m_listenUntil.constFind(universe);
-        if (until != m_listenUntil.constEnd() && QDateTime::currentMSecsSinceEpoch() <= *until)
+        if (until != m_listenUntil.constEnd() && SteadyClock::ms() <= *until)
             m_heardAfterReplug[universe] += 1;
         if (m_silent.remove(universe))
             emit heardAgain(universe, false);
     }
     QList<Entry> &list = m_entries[universe];
     Entry e;
-    e.msecs = QDateTime::currentMSecsSinceEpoch();
+    e.msecs = QDateTime::currentMSecsSinceEpoch();     // wall clock: the log's own time
     e.dir = dir;
     e.bytes = bytes;
     e.text = text;
@@ -271,7 +300,7 @@ void SurfaceBoardLog::logSysExOut(quint32 universe, const QByteArray &message, b
 void SurfaceBoardLog::notePort(const QString &text)
 {
     Entry e;
-    e.msecs = QDateTime::currentMSecsSinceEpoch();
+    e.msecs = QDateTime::currentMSecsSinceEpoch();     // wall clock: the log's own time
     e.dir = Note;
     e.text = text;
     m_ports << e;
@@ -287,6 +316,7 @@ void SurfaceBoardLog::logMessage(const QString &text, bool problem)
         return;
     QString line = text;
     line.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    // wall clock: the file's own time
     emit fileLine(QStringLiteral("messages"), QDateTime::currentMSecsSinceEpoch(),
                   (problem ? QStringLiteral("PROBLEM  ") : QStringLiteral("--       ")) + line);
 }
@@ -295,7 +325,7 @@ void SurfaceBoardLog::clear(quint32 universe)
 {
     // The window's view goes; the file keeps its history and says so.
     Entry e;
-    e.msecs = QDateTime::currentMSecsSinceEpoch();
+    e.msecs = QDateTime::currentMSecsSinceEpoch();     // wall clock: the log's own time
     e.text = QStringLiteral("-- cleared --");
     toFile(boardName(universe), e);
     m_entries.remove(universe);

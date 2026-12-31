@@ -97,6 +97,11 @@ private slots:
     void pollReplyDhcpBits();
     void offSubnetReplyIsListedAsNeedingItsIp();
     void sameSubnetNodeIsNotFlagged();
+    /** What arrives on another network of this computer isn't the show's. */
+    void aSenderOnAnotherNetworkIsNotOurs();
+    /** However many senders there seem to be, so many are kept. */
+    void nodesKeptHaveALimit();
+    void anAskerIsAnsweredOnceASecond();
     void ipProgIsNeverSentToAnUnreachableNode();
     void ipProgIsUnicastToAReachableNode();
     void ipProgReplyReachesThePlugin();
@@ -148,6 +153,7 @@ private slots:
      *  a node saw the sequence jump by 18). */
     void dmxSequenceCountsPerNode();
     void artDmxInputEmitsChangedChannels();
+    void aStormLeavesTheConsoleAlive();
     void artTimeCodeParsesEveryRate();
     void artTimeCodeReachesTheTimecodeFollow();
     void pollTimerFollowsOutputs();
@@ -160,6 +166,7 @@ private slots:
     void rdmToAPortNeedsNoPatch();
     void rdmTodControlFlushBytes();
     void rdmTodInBlocksIsSaidOnce();
+    void rdmTodInBlocksOutlastsManyHalfTables();
     void rdmRepliesNameThePatchedUniverse();
     void rdmTodAssemblyStaysBounded();
     void pollTickDrivesTheNodeWatchAndOffSubnetPolls();

@@ -78,6 +78,8 @@ struct EffectBrowser::Run
      *  degrees, and the time it was last drawn. */
     QVector<QPointF> turned;
     double turnedAt = -1.0;
+    /** The time it was last drawn, for one that eases by "_dt" (Catch). */
+    double tickedAt = -1.0;
 };
 
 /** A row: the strip of lights running the effect, its name, what it does. */
@@ -1043,6 +1045,25 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
     inputs.setProperty(QStringLiteral("_bpm"), 120.0);
     inputs.setProperty(QStringLiteral("_beat"), std::fmod(t * 2.0, 1.0));
     inputs.setProperty(QStringLiteral("_beatCount"), int(t * 2.0));
+    if (run->script.wantsCaught())
+    {
+        // A moving light's beam sweeping to and fro over the row, blue: what
+        // the lights in it catch (Catch, Color Catch).
+        QVector<float> caught(kLights * 4, 1.0f);
+        const double beam = 7.5 + 8.5 * std::sin(t * 1.3);
+        for (int i = 0; i < kLights; ++i)
+        {
+            const double in = qBound(0.0, 1.6 - std::fabs(i - beam) / 1.5, 1.0);
+            caught[i * 4] = float(in);
+            caught[i * 4 + 1] = 0.25f;
+            caught[i * 4 + 2] = 0.55f;
+        }
+        inputs.setProperty(QStringLiteral("_caught"),
+                           eng->toScriptValue(QByteArray(reinterpret_cast<const char *>(caught.constData()),
+                                                         caught.size() * qsizetype(sizeof(float)))));
+        inputs.setProperty(QStringLiteral("_dt"), run->tickedAt < 0.0 ? 0.0 : qBound(0.0, t - run->tickedAt, 1.0));
+        run->tickedAt = t;
+    }
 
     auto colourJS = [eng](const QColor &c) {
         QJSValue o = eng->newObject();
@@ -1183,6 +1204,10 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
             const double open = qBound(0.0, num(o.property(QStringLiteral("shutterOpen"))), 1.0);
             out[i] = QColor(qRound(255 * open), qRound(250 * open), qRound(235 * open));
         }
+        else if (run->script.wantsCaught())
+            // Nothing said: the light as its layer has it, not a dark one.
+            out[i] = run->script.fixtureTypes().contains(QStringLiteral("color"))
+                     ? m_previewColours.value(0, QColor(Qt::red)) : QColor(255, 235, 200);
         else
             out[i] = QColor(30, 30, 34);
     }

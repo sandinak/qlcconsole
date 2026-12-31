@@ -28,6 +28,7 @@
 
 #include <QHash>
 #include <functional>
+#include "showstatus.h"
 class QWidget;
 class QScrollArea;
 class QTabBar;
@@ -47,6 +48,15 @@ class Scene;
 
 namespace AppUtil
 {
+    /**
+     * @p text for a label or a tooltip, which draw what looks like HTML as
+     * HTML. Names and notes come from shows and devices, and one that would
+     * have a file or a network share opened (a picture, a style sheet) comes
+     * back as the plain words it was typed as; anything else as it is.
+     * Tooltips go through it by themselves (installToolTipKeeper()).
+     */
+    QString safeText(const QString &text);
+
     /************************************************************************
      * Widget visibility helper
      ************************************************************************/
@@ -102,8 +112,10 @@ namespace AppUtil
      * matched no installed desktop file at all. The window icon is built from
      * the hicolor PNGs at every size, not one 96px picture scaled about.
      *
-     * macOS is left alone: setting an application-wide icon there replaces
-     * the bundle's .icns in the Dock.
+     * On macOS an application-wide icon replaces the bundle's .icns in the
+     * Dock and the app switcher, so only a program that ships a Dock picture
+     * (":/dockicon/<name>.png") sets one: the Fixture Editor, which lives in
+     * qlcconsole.app and otherwise looked like a second qlcconsole.
      */
     void setApplicationIdentity(const QString &name);
 
@@ -292,6 +304,17 @@ namespace AppUtil
      * listens to (universe indexes).
      */
     void updateFixtureReadiness(Doc *doc);
+
+    /** Numbers with their runs closed up: "5", "6 and 7", "1 to 4 and 9" */
+    QString rangesText(QList<int> numbers);
+
+    /** The outputs' entries that are lists of fixtures or universes, as
+     *  they are before their causes are told apart: "wled.targets",
+     *  "universes.nooutput", "wled.route" and "network.route" of the above.
+     *  OutputCauses::update() puts them in the footer. */
+    QList<ShowStatus::Entry> outputEntries(Doc *doc);
+    /** @p key's line for @p count of them ("3 WLED devices not answering...") */
+    QString outputSummary(const QString &key, int count);
 
     /** The "artnet.ports" fix: each of @p universes still sent to a node on a
      *  port it doesn't listen to goes out on a free one of its ports

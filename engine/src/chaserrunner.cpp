@@ -136,7 +136,7 @@ void ChaserRunner::slotChaserChanged()
             // Recalculate the speed of each running step
             step->m_fadeIn = stepFadeIn(step->m_index);
             step->m_fadeOut = stepFadeOut(step->m_index);
-            step->m_duration = stepDuration(step->m_index);
+            step->m_duration = step->m_heldAtEnd ? Function::infiniteSpeed() : stepDuration(step->m_index);
         }
     }
     foreach (ChaserRunnerStep *step, delList)
@@ -145,6 +145,12 @@ void ChaserRunner::slotChaserChanged()
         m_runnerSteps.removeAll(step);
         delete step;
     }
+}
+
+uint ChaserRunner::currentStepDuration() const
+{
+    const ChaserRunnerStep *now = currentIndexStep();
+    return now != NULL && now->m_heldAtEnd ? Function::infiniteSpeed() : stepDuration(currentStepIndex());
 }
 
 uint ChaserRunner::stepFadeIn(int stepIdx) const
@@ -1822,6 +1828,20 @@ bool ChaserRunner::write(MasterTimer *timer, QList<Universe *> universes)
         {
             step->m_elapsedBeats += 1000;
             qDebug() << "[ChaserRunner] Function" << step->m_function->name() << "duration:" << step->m_duration << "beats:" << step->m_elapsedBeats;
+        }
+
+        /* The last cue's auto-follow time run out with no cue to follow (the
+           one after it skipped, or not in tonight's running order): it stays
+           up, until a GO goes somewhere. A cue that turns up after it later
+           is not played by itself. */
+        if (m_chaser->holdsAtEnd() && !m_externalClock && (!m_subCueHeld || m_subCueFollow)
+            && step->m_index >= 0 && step->m_index == m_lastRunStepIdx
+            && step->m_duration != Function::infiniteSpeed() && step->m_elapsed >= step->m_duration
+            && m_chaser->tempoType() == Function::Time && m_pendingAction.m_action == ChaserNoAction
+            && computeNextStep(step->m_index, true) < 0)
+        {
+            step->m_heldAtEnd = true;
+            step->m_duration = Function::infiniteSpeed();
         }
 
         // External-clock (show-driven) chasers never auto-advance on their own

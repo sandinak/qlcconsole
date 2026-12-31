@@ -46,6 +46,7 @@
 #include <QTimer>
 #include <QFrame>
 
+#include "apputil.h"
 #include "sortmemory.h"
 #include "surfacemap.h"
 #include "surfacelamps.h"
@@ -2285,7 +2286,7 @@ void SurfaceControlTable::rebuild()
             it->setData(Qt::UserRole, r.channel);
             it->setData(Qt::UserRole + 1, i);
             if (c == 2 && r.job.isEmpty())
-                it->setForeground(palette().color(QPalette::Disabled, QPalette::Text));
+                it->setForeground(AppUtil::quietTextColor(palette()));
             else
                 it->setForeground(palette().color(QPalette::Text));
         }
@@ -2990,7 +2991,7 @@ void SurfaceMaps::addSpotters(FlowLayout *h, QWidget *block, quint32 universe)
         QPushButton *put = new QPushButton(tr("Put the Spotters on This Board"), block);
         put->setObjectName(QStringLiteral("surfaceMapOptSpotters%1").arg(universe));
         put->setToolTip(tr("A lamp for each of the show's spotters on this board's free pads, in the order of "
-                           "Show Settings ▸ Hazards: NO PHONE, SAFE, STANDBY, READY, REFUSED, ACTIVE, CUT or ARMED "
+                           "Settings ▸ Hazards: NO PHONE, SAFE, STANDBY, READY, REFUSED, ACTIVE, CUT or ARMED "
                            "(ARMED: its Running hazard runs on its cues), each its own colour and blink; on the iCON P1-M its "
                            "screen's green page writes each spotter's name over the word. Lamps only: pressing one holds, arms and fires nothing. "
                            "Works in Operate. Saved with the show."));
@@ -3342,8 +3343,8 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
         // What the encoders turned on the Show Tree's open layer, kept: Design only.
         add(QStringLiteral("record"), tr("Record into Cue"), isJob(ControlMap::RecordCueTarget, 0));
         /* Blackout follows the Blackout key guard on every board (Q369):
-           held for a second where it says (Settings ▸ General ▸ Show
-           Controls), so it needs no Shift. */
+           held for a second where it says (Settings ▸ Control
+           Surfaces), so it needs no Shift. */
         add(QStringLiteral("blackout"), blackoutJobText(cm->blackoutGuard()->mode()),
             isJob(ControlMap::BlackoutTarget, 0), c.channel != cm->shiftChannelOf(universe));
         /* The other dangerous ones take two controls: Shift held, as

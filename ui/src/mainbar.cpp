@@ -84,8 +84,8 @@ ShowControls::ShowControls(Doc *doc, QAction *stopAll, QAction *blackout, QActio
     ml->addWidget(m_mode);
     modeSwitch->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
 
-    // Stop, Blackout and Blind: the icon alone; the tooltip and the
-    // accessible name carry the word and the shortcut.
+    // Stop, Blackout and Blind: the tooltip and the accessible name carry
+    // the word and the shortcut (applyStyle(): the word beside the icon too).
     for (QToolButton *b : { m_stopAll, m_blackout, m_blind })
         if (b != nullptr && b->defaultAction() != nullptr)
         {
@@ -168,9 +168,31 @@ void ShowControls::setInStatusBar(bool on)
 
 void ShowControls::applyStyle()
 {
-    // Stop, Blackout and Blind are icons at every setting (the word and the
-    // shortcut are in the tooltip; Blackout and Blind light up all the same).
-    setToolButtonStyle(Qt::ToolButtonIconOnly);
+    /* Stop All, Blackout and Blind say so where there is room: three icons
+       with no words are three things to remember (2026-12-30). Icons alone in
+       a narrow window, in the status bar, and where the person picked icons
+       only; the word and the shortcut are in the tooltip in each case, and
+       Blackout and Blind light up all the same. */
+    const bool words = m_wide && !m_inStatusBar && m_labelMode != 1;     // App::TabIconOnly
+    const Qt::ToolButtonStyle style = words ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly;
+    if (toolButtonStyle() == style)
+        return;
+    setToolButtonStyle(style);
+    /* The room for it now, not a turn later: laid out once at its old width
+       a QToolBar puts its » up, and Qt left it there, over Stop All. */
+    if (layout() != nullptr)
+        layout()->invalidate();
+    updateGeometry();
+    if (parentWidget() != nullptr && parentWidget()->layout() != nullptr)
+        parentWidget()->layout()->activate();
+}
+
+void ShowControls::setWide(bool wide)
+{
+    if (m_wide == wide)
+        return;
+    m_wide = wide;
+    applyStyle();
 }
 
 void ShowControls::describeButton(QToolButton *b, QAction *a)
@@ -281,6 +303,8 @@ void MainBar::setShowControls(QWidget *controls, QWidget *modeSwitch)
     // Fixed: never folded into an overflow menu. The tab's tools give way
     // first.
     controls->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    m_controls = controls;
+    sizeShowControls();
     m_layout->addWidget(controls, 0);
     controls->show();
     if (modeSwitch != nullptr)
@@ -288,6 +312,18 @@ void MainBar::setShowControls(QWidget *controls, QWidget *modeSwitch)
         m_layout->addWidget(modeSwitch, 0);
         modeSwitch->show();
     }
+}
+
+void MainBar::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    sizeShowControls();
+}
+
+void MainBar::sizeShowControls()
+{
+    if (ShowControls *controls = qobject_cast<ShowControls *>(m_controls))
+        controls->setWide(width() >= ShowControls::wideFrom());
 }
 
 void MainBar::setHosting(bool on)

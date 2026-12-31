@@ -484,6 +484,10 @@ v="$(plist "$I" CFBundleIdentifier)"; [ "$v" = "$BUNDLE_ID" ] && pass plist.bund
 v="$(plist "$I" CFBundleShortVersionString)"; [ "$v" = "$EXP_VERSION" ] && pass plist.short-version "$v" || fail plist.short-version "'$v', want $EXP_VERSION"
 PLIST_BUILD="$(plist "$I" CFBundleVersion)"
 [ -n "$PLIST_BUILD" ] && pass plist.build-present "$PLIST_BUILD" || fail plist.build-present "no CFBundleVersion"
+# The program carries its own copy (main/CMakeLists.txt), and a crash report
+# reads the version from that one: it must be filled in too.
+if grep -aqE '__QLC_(VERSION|BUILD)__' "$C/MacOS/qlcconsole"; then fail plist.embedded "the program's own Info.plist still says __QLC_VERSION__ / __QLC_BUILD__"
+else pass plist.embedded "filled in"; fi
 v="$(plist "$I" LSMinimumSystemVersion)"; [ "$v" = "$MIN_OS" ] && pass plist.min-os "$v" || fail plist.min-os "'$v', want $MIN_OS"
 v="$(plist "$I" CFBundleExecutable)"; [ -n "$v" ] && [ -x "$C/MacOS/$v" ] && pass plist.executable "$v" || fail plist.executable "'$v' is not an executable in MacOS/"
 v="$(plist "$I" CFBundleIconFile)"; [ -n "$v" ] && [ -s "$C/Resources/$v" ] && pass plist.icon "$v" || fail plist.icon "'$v' not in Resources/"

@@ -32,6 +32,7 @@
 #include "structurestudioview.h"
 #include "monitorgraphicsview.h"
 #include "patchinventorydialog.h"
+#include "devicehttp.h"
 #include "colourswatchbutton.h"
 #include "monitorproperties.h"
 #include "fixturefields.h"
@@ -300,7 +301,7 @@ FixtureFields::FixtureFields(Monitor *monitor, QFormLayout *form, QWidget *paren
         sl->addWidget(m_spottersText, 1);
         QPushButton *edit = new QPushButton(tr("Edit Spotters…"), m_spotters);
         edit->setObjectName(QStringLiteral("fixtureEditSpotters"));
-        edit->setToolTip(tr("Show Settings ▸ Hazards: the show's spotters and who holds each hazard."));
+        edit->setToolTip(tr("Settings ▸ Hazards: the show's spotters and who holds each hazard."));
         connect(edit, &QPushButton::clicked, this, [this]() {
             ShowSettingsDialog::openPage(m_monitor->m_doc, m_parent, ShowSettingsDialog::Hazards);
         });
@@ -1811,7 +1812,7 @@ void FixtureFields::readSprinkleSegments()
     }
     if (m_nam == nullptr)
     {
-        m_nam = new QNetworkAccessManager(this);
+        m_nam = new DeviceHttp(this);
         m_nam->setProxy(QNetworkProxy::NoProxy);    // WLEDs are on the show LAN
     }
     const QString ip = fx->ipAddress();

@@ -97,6 +97,13 @@ namespace
         return x.toUtf8();
     }
 
+    /* @p xml as version @p number, saved @p when (UTC). */
+    QByteArray numbered(QByteArray xml, int number, const QString &when)
+    {
+        return xml.replace(" <Manufacturer>", QString(" <DefinitionVersion Saved=\"%1\">%2</DefinitionVersion>\n"
+                                                      " <Manufacturer>").arg(when).arg(number).toUtf8());
+    }
+
     /* The 36LED story: Pan was saved as a fine channel; the fix makes it
        coarse, with sensible defaults, and adds a mode. */
     QByteArray v1(const QString &version = kOld, const QString &author = kAuthor)
@@ -296,6 +303,45 @@ void FixtureDefUpdates_Test::versions()
     QVERIFY(known);
     QCOMPARE(compareVersions("", "4.12.0", &known), 0);
     QVERIFY(!known);
+}
+
+/* Two copies with a version of their own: that decides, not which app saved
+   them, nor the files' times, which a sync or a copy changes. */
+void FixtureDefUpdates_Test::aDefinitionsOwnVersionDecides()
+{
+    const QString mon = "2026-12-21T18:00:00Z", tue = "2026-12-22T18:00:00Z";
+    Info two = infoFromBytes(numbered(v1(kNew), 2, mon));       // by the newer app
+    Info three = infoFromBytes(numbered(v2Clean(kOld), 3, tue));
+    QCOMPARE(two.version.number, 2);
+    QCOMPARE(two.manufacturer, kMake);
+    QCOMPARE(two.creatorVersion, kNew);
+    QVERIFY2(three.versionText().startsWith("version 3, "), qPrintable(three.versionText()));
+    two.modified = daysAgo(1);                                  // synced last
+    three.modified = daysAgo(9);
+    QCOMPARE(compare(two, three), -1);
+    QCOMPARE(compare(three, two), 1);
+    QCOMPARE(int(judge(two, three)), int(OutOfDate));
+    QCOMPARE(int(judge(three, two)), int(Newer));
+
+    // The same number twice: edited apart. The later one is the current one,
+    // but the other is not an old copy of it.
+    const Info other = infoFromBytes(numbered(v2Clean(), 2, tue));
+    QCOMPARE(compare(two, other), -1);
+    QCOMPARE(int(judge(two, other)), int(Customised));
+
+    // More saves, but the earlier date: edited apart, neither is newer.
+    const Info five = infoFromBytes(numbered(v1(), 5, mon));
+    bool known = false;
+    QCOMPARE(compareVersionNumbers(five, three, &known), 0);
+    QVERIFY(known);
+    QCOMPARE(int(judge(five, three)), int(Customised));
+    QCOMPARE(int(judge(three, five)), int(Customised));
+
+    // One of them without (0.6, QLC+, a stock definition): as before.
+    QCOMPARE(compareVersionNumbers(infoFromBytes(v1()), three, &known), 0);
+    QVERIFY(!known);
+    QCOMPARE(compare(infoFromBytes(v1()), infoFromBytes(numbered(v2Clean(), 1, mon))), -1);
+    QCOMPARE(compare(infoFromBytes(numbered(v1(), 9, tue)), infoFromBytes(v2Clean())), -1);
 }
 
 void FixtureDefUpdates_Test::olderIsNotJustDifferent()

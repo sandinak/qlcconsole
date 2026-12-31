@@ -37,6 +37,7 @@ struct Defs
     QStringList fixtureTypes;
     bool fromTarget = false;
     bool runsBySteps = false;
+    bool catches = false;
 };
 
 const Defs &defsFor(const QString &path)
@@ -56,6 +57,7 @@ const Defs &defsFor(const QString &path)
         d.oneShot = s.isOneShot();
         d.release = s.onFinish() == QLatin1String("release");
         d.fromTarget = s.wantsTargetDistance();
+        d.catches = s.wantsCaught();
         d.runsBySteps = !s.isOneShot() && s.runSteps().isValid();
         if (!s.isOneShot())
             d.cycleParam = s.cycleParam();
@@ -107,6 +109,11 @@ QString EffectOrigin::scriptCycleParam(const QString &path, EffectScript::ParamD
 bool EffectOrigin::scriptStartsFromTarget(const QString &path)
 {
     return !path.isEmpty() && defsFor(path).fromTarget;
+}
+
+bool EffectOrigin::scriptCatches(const QString &path)
+{
+    return !path.isEmpty() && defsFor(path).catches;
 }
 
 bool EffectOrigin::scriptRunsBySteps(const QString &path)

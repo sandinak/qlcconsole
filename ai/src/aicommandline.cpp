@@ -20,6 +20,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QAction>
+#include <QEvent>
 #include <QTimer>
 #include <QLabel>
 #include <QIcon>
@@ -27,6 +28,7 @@
 
 #include "operationregistry.h"
 #include "aicommandline.h"
+#include "aiusage.h"
 
 namespace
 {
@@ -62,10 +64,34 @@ AiCommandLine::AiCommandLine(QLineEdit *line, QTextBrowser *pane, QLabel *messag
                 applyProposal();
             else if (s == QLatin1String("ai:discard"))
                 cancel();
+            else if (s == QLatin1String("ai:close"))
+                closeAnswer();
             else if (s.startsWith(QLatin1String("ai:toggle:")))
                 toggleStep(s.mid(10).toInt());
+            else if (s == QLatin1String("ai:settings"))
+            {
+                if (AiAssist *ai = assist())
+                    ai->openSettings();
+            }
+            else if (AiSetup::followLink(s) && s.startsWith(QLatin1String("ai:copy:")))
+                setMessage(tr("Copied: paste it in a terminal"), false);
         });
+    line->installEventFilter(this);
     update();
+}
+
+bool AiCommandLine::eventFilter(QObject *obj, QEvent *event)
+{
+    if (obj == m_line.data() && (event->type() == QEvent::Show || event->type() == QEvent::FocusIn))
+        if (AiAssist *ai = assist())
+            ai->checkSetup();
+    return QObject::eventFilter(obj, event);
+}
+
+void AiCommandLine::showSetup(const QString &question, const QString &steps)
+{
+    if (!steps.isEmpty())
+        showPane(question, steps + fixLink(m_answerFix));
 }
 
 AiAssist *AiCommandLine::assist()
@@ -98,8 +124,9 @@ void AiCommandLine::update()
         return;
     AiAssist *ai = assist();
     const bool on = ai != nullptr && ai->isAvailable();
-    // The indicator: the line says it takes plain words too.
-    m_line->setPlaceholderText(!on ? m_placeholder
+    // The indicator: the line says it takes plain words too, unless the
+    // model is known not to be there.
+    m_line->setPlaceholderText(!on || AiSetup::isMissing(ai->setupState()) ? m_placeholder
                                : m_plainWords ? tr("%1 · or ask in plain words (AI Assist)").arg(m_placeholder)
                                               : tr("%1 · ? asks AI Assist").arg(m_placeholder));
 }
@@ -147,11 +174,15 @@ bool AiCommandLine::askNow(const QString &question, const ShowTreeCommand::Conte
         ai->cancel();
         m_replacing = false;
     }
+    closeAnswer();                      // the last question's
     const QPointer<AiCommandLine> before = s_asker;
     s_asker = this;
     if (!ai->ask(question, selection, why, parserError))
     {
         s_asker = before;
+        m_answerFix.clear();
+        if (AiSetup::isMissing(ai->setupState()) && ai->isAvailable())
+            showSetup(question, ai->setupSteps());
         return false;
     }
     return true;
@@ -243,11 +274,8 @@ bool AiCommandLine::fallback(const QString &line, const QString &parserError,
     if (!m_pane.isNull())
     {
         // What was sent, and the spell-check's fix to take instead.
-        QString html = QStringLiteral("<p><b>? %1</b></p><p>%2</p>")
-                           .arg(line.trimmed().toHtmlEscaped(),
-                                tr("Not a command: asked AI Assist. Esc cancels.").toHtmlEscaped());
-        m_pane->setHtml(html + fixLink(fix));
-        m_pane->show();
+        showPane(line.trimmed(), QStringLiteral("<p>%1</p>").arg(tr("Not a command: asked AI Assist. Esc cancels.")
+                                                                    .toHtmlEscaped()) + fixLink(fix));
     }
     update();
     return true;
@@ -263,20 +291,77 @@ void AiCommandLine::setMessage(const QString &text, bool error)
     m_message->setPalette(pal);
 }
 
+void AiCommandLine::showPane(const QString &question, const QString &body)
+{
+    if (m_pane.isNull())
+        return;
+    m_pane->setHtml(QStringLiteral("<table width=\"100%\"><tr><td><b>? %1</b></td><td align=\"right\">"
+                                   "<a href=\"ai:close\">%2</a></td></tr></table>%3")
+                        .arg(question.toHtmlEscaped(), tr("Close"), body));
+    m_pane->show();
+    m_shownHtml = m_pane->toHtml();
+    m_shownPlace = placeKey();
+}
+
+QString AiCommandLine::placeKey() const
+{
+    if (!m_selectionProvider)
+        return QString();
+    const ShowTreeCommand::Context c = m_selectionProvider();
+    QString key = QStringLiteral("%1/%2/%3/%4/%5").arg(c.production).arg(c.list).arg(c.cue).arg(c.layer).arg(c.section);
+    for (quint32 cue : c.cues)
+        key += QStringLiteral(" %1").arg(cue);
+    for (const QPair<quint32, quint32> &l : c.layers)
+        key += QStringLiteral(" %1:%2").arg(l.first).arg(l.second);
+    return key;
+}
+
+void AiCommandLine::closeAnswer()
+{
+    if (m_shownHtml.isEmpty() && m_shownMessage.isEmpty())
+        return;
+    // Not what has been said since: a command's help, its message.
+    if (!m_pane.isNull() && !m_shownHtml.isEmpty() && m_pane->toHtml() == m_shownHtml)
+    {
+        m_pane->hide();
+        m_pane->clear();
+    }
+    if (!m_message.isNull() && !m_shownMessage.isEmpty() && m_message->text() == m_shownMessage)
+        setMessage(QString(), false);
+    m_shownHtml.clear();
+    m_shownMessage.clear();
+}
+
+void AiCommandLine::movedOn()
+{
+    if (!m_applying && !isAsking())
+        closeAnswer();
+}
+
+void AiCommandLine::selectionMoved()
+{
+    if ((!m_shownHtml.isEmpty() || !m_shownMessage.isEmpty()) && placeKey() != m_shownPlace)
+        movedOn();
+}
+
 bool AiCommandLine::handle(const QString &line, const ShowTreeCommand::Context &selection)
 {
     AiAssist *ai = assist();
     if (ai != nullptr && ai->hasProposal())
     {
         // Enter on the proposal (an empty line, or the step it put there)
-        // applies it; anything else typed drops it and runs as typed.
+        // applies it. Anything else typed runs as typed and the proposal
+        // waits; only a new question drops it (AiAssist::ask()).
         const QString t = line.trimmed();
         if (t.isEmpty() || (!m_lineProposal.isEmpty() && t == m_lineProposal))
         {
-            applyProposal();
+            // Never what they can't see: a command's help stood in its place.
+            if (!showWaiting())
+                applyProposal();
             return true;
         }
-        ai->discard();
+        // The same words typed later are their own, where they are then.
+        m_lineProposal.clear();
     }
     if (!AiAssist::isAssistantLine(line))
         return false;
@@ -289,7 +374,11 @@ bool AiCommandLine::handle(const QString &line, const ShowTreeCommand::Context &
         update();
         return true;
     }
+    // Never sent (no API key, Operate): it goes when they move on, as an
+    // answer does, with the steps in the pane or without.
     setMessage(why, true);
+    m_shownMessage = m_message.isNull() ? QString() : m_message->text();
+    m_shownPlace = placeKey();
     return true;
 }
 
@@ -305,6 +394,8 @@ bool AiCommandLine::cancel()
     }
     if (!ai->hasProposal())
         return false;
+    if (showWaiting())
+        return true;                // Esc closed the help over it
     ai->discard();
     setMessage(tr("Discarded: nothing in the show changed"), false);
     return true;
@@ -318,6 +409,23 @@ void AiCommandLine::toggleStep(int index)
     showProposal();
 }
 
+bool AiCommandLine::isProposalShown() const
+{
+    const AiAssist *ai = AiAssist::instance();
+    return ai != nullptr && ai->hasProposal() && !m_included.isEmpty() && !m_pane.isNull() && !m_pane->isHidden()
+           && m_pane->toHtml().contains(QLatin1String("ai:apply"));
+}
+
+bool AiCommandLine::showWaiting()
+{
+    const AiAssist *ai = AiAssist::instance();
+    if (ai == nullptr || !ai->hasProposal() || m_included.isEmpty() || m_pane.isNull() || isProposalShown())
+        return false;
+    showProposal();
+    setMessage(tr("AI Assist's changes are still waiting: Enter applies them, Esc discards"), false);
+    return true;
+}
+
 bool AiCommandLine::applyProposal()
 {
     AiAssist *ai = assist();
@@ -326,7 +434,7 @@ bool AiCommandLine::applyProposal()
     if (m_lineRunner)
     {
         // Build: each step runs as a line of the bar (onto the scene).
-        if (!ai->isAvailable())
+        if (!ai->canApply())
         {
             setMessage(tr("Not applied: AI Assist is unavailable in Operate mode"), true);
             return false;
@@ -381,14 +489,16 @@ bool AiCommandLine::applyProposal()
     m_lineProposal.clear();
     if (!m_pane.isNull())
     {
-        m_pane->setHtml(QStringLiteral("<p><b>? %1</b></p><p>%2</p>")
-                            .arg(m_answer.question.toHtmlEscaped(),
-                                 tr("Applied %n change(s) as one undo step: undo (⌘Z, or type undo) "
-                                    "takes them all back.", "", count).toHtmlEscaped()));
-        m_pane->show();
+        showPane(m_answer.question, QStringLiteral("<p>%1</p>")
+                                        .arg(tr("Applied %n change(s) as one undo step: undo (⌘Z, or type undo) "
+                                                "takes them all back.", "", count).toHtmlEscaped()));
     }
     setMessage(tr("AI Assist applied %n change(s) (one undo step)", "", count), false);
+    m_shownMessage = m_message.isNull() ? QString() : m_message->text();
+    m_applying = true;
     emit applied(r);
+    m_applying = false;
+    m_shownPlace = placeKey();
     return true;
 }
 
@@ -412,12 +522,17 @@ void AiCommandLine::showProposal()
 {
     if (m_pane.isNull())
         return;
+    m_shownHtml.clear();                // a proposal waits: it doesn't go by itself
+    m_shownMessage.clear();
     const QList<AiAssist::Step> steps = m_answer.proposal;
     QString html = QStringLiteral("<p><b>? %1</b></p>").arg(m_answer.question.toHtmlEscaped());
     QString body = m_answer.text.toHtmlEscaped();
     body.replace(QLatin1Char('\n'), QStringLiteral("<br>"));
     html += QStringLiteral("<p>%1</p>").arg(body);
-    html += QStringLiteral("<p><b>%1</b></p><table>").arg(tr("Proposed changes (nothing has changed yet):"));
+    html += QStringLiteral("<p><b>%1</b></p><table>").arg((m_answer.place.isEmpty() || m_lineRunner
+                                                                          ? tr("Proposed changes (nothing has changed yet):")
+                                                                          : tr("Proposed changes to %1 (nothing has changed yet):")
+                                                                                .arg(m_answer.place)).toHtmlEscaped());
     for (int i = 0; i < steps.count(); ++i)
     {
         const bool in = m_included.value(i, true);
@@ -434,6 +549,9 @@ void AiCommandLine::showProposal()
                      (m_lineRunner ? tr("Enter applies the ticked steps (each its own undo step); Esc discards.")
                                    : tr("Enter applies the ticked steps as one undo step; Esc discards."))
                          .toHtmlEscaped());
+    const QString usage = AiUsage::warning(AiSettings::load());
+    if (!usage.isEmpty() && (assist() == nullptr || !assist()->isExternalProposal()))
+        html += QStringLiteral("<p><i>%1</i></p>").arg(usage.toHtmlEscaped());
     html += fixLink(m_answerFix);
     m_pane->setHtml(html);
     m_pane->show();
@@ -472,7 +590,8 @@ void AiCommandLine::showAnswer(const AiAssist::Answer &answer)
         {
             m_lineProposal = answer.proposal.first().command;
             m_line->setText(m_lineProposal);
-            m_line->end(false);
+            // Selected: a command they start typing just then takes its place.
+            m_line->selectAll();
         }
         showProposal();
         const bool typing = !m_line.isNull() && !m_line->text().trimmed().isEmpty()
@@ -489,7 +608,7 @@ void AiCommandLine::showAnswer(const AiAssist::Answer &answer)
         update();
         return;
     }
-    QString html = QStringLiteral("<p><b>? %1</b></p>").arg(answer.question.toHtmlEscaped());
+    QString html;
     QString body = answer.text.toHtmlEscaped();
     body.replace(QLatin1Char('\n'), QStringLiteral("<br>"));
     html += QStringLiteral("<p>%1</p>").arg(body);
@@ -506,14 +625,17 @@ void AiCommandLine::showAnswer(const AiAssist::Answer &answer)
         html += QStringLiteral("<p>%1 %2</p>").arg(tr("Refused (not a read-only question of the console):"),
                                                    answer.rejected.join(QStringLiteral(", ")).toHtmlEscaped());
     html += fixLink(m_answerFix);
-    if (!m_pane.isNull())
-    {
-        m_pane->setHtml(html);
-        m_pane->show();
-    }
+    const QString usage = AiUsage::warning(AiSettings::load());
+    if (answer.ok && !usage.isEmpty())
+        html += QStringLiteral("<p><i>%1</i></p>").arg(usage.toHtmlEscaped());
+    if (!answer.setupSteps.isEmpty())
+        showSetup(answer.question, answer.setupSteps);
+    else
+        showPane(answer.question, html);
     QString failure = tr("AI Assist: %1").arg(answer.text.left(120));
     if (!answer.ok && !fallbackError.isEmpty())
         failure = tr("%1 (AI Assist could not help: %2)").arg(fallbackError, answer.text.left(120));
     setMessage(answer.ok ? tr("AI Assist answered; nothing in the show changed") : failure, !answer.ok);
+    m_shownMessage = m_message.isNull() ? QString() : m_message->text();
     update();
 }

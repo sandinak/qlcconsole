@@ -39,6 +39,8 @@
 #include "doc.h"
 #include "effectscriptrunner.h"
 #include "aimsolver.h"
+#include "blocking.h"
+#include "markplanner.h"
 #include "wledfixture.h"
 #include "qlcchannel.h"
 #include "bus.h"
@@ -85,6 +87,14 @@ Scene::Scene(Doc* doc)
 
 Scene::~Scene()
 {
+    /* Held as a flash, or let go of a moment ago: the timer asks for its
+       levels each frame until the frame after unFlash(). Not once it is gone
+       (deleted, or its show shut, with the key or the pad still down), and
+       what it lit goes with it. */
+    MasterTimer *timer = doc() != NULL ? doc()->masterTimer() : NULL;
+    if (timer != NULL)
+        timer->unregisterDMXSource(this);
+    dismissAllFaders();
 }
 
 QIcon Scene::getIcon() const
@@ -433,6 +443,86 @@ void Scene::requestReaim(uint fadeMs, bool keepRunningFades)
     m_reaimKeepFades = m_reaimRequested ? (m_reaimKeepFades && keepRunningFades) : keepRunningFades;
     m_reaimFade = m_reaimRequested ? qMax(m_reaimFade, fadeMs) : fadeMs;
     m_reaimRequested = true;
+}
+
+namespace
+{
+bool isPositionChannel(const Fixture *f, quint32 ch)
+{
+    const QLCChannel *c = f->channel(ch);
+    return c != nullptr && (c->group() == QLCChannel::Pan || c->group() == QLCChannel::Tilt);
+}
+}
+
+void Scene::requestReaimFromDark(uint fadeMs, const QList<Universe *> &ua)
+{
+    const QSet<quint32> out = fadeMs > 0 ? followLightsOut(ua) : QSet<quint32>();
+    requestReaim(fadeMs);
+    QMutexLocker locker(&m_valueListMutex);
+    m_reaimDark = out;
+}
+
+QSet<quint32> Scene::followLightsOut(const QList<Universe *> &ua) const
+{
+    QSet<quint32> out;
+    if (!Blocking::followOf(doc(), this).on())
+        return out;
+    QSet<quint32> ids = groupMembers();
+    for (quint32 fid : fixtures())
+        ids.insert(fid);
+    for (quint32 fid : std::as_const(ids))
+    {
+        const Fixture *f = doc()->fixture(fid);
+        if (f != nullptr && f->isPatched() && MarkPlanner::isDark(f, ua))
+            out.insert(fid);
+    }
+    return out;
+}
+
+bool Scene::isAimUnderWay(AimUnderWay *which) const
+{
+    QMutexLocker locker(&m_valueListMutex);
+    if (m_fadersMap.isEmpty())
+        return false;
+    QSet<quint32> members = groupMembers();
+    for (quint32 fid : fixtures())
+        members.insert(fid);
+    QList<quint32> ids(members.cbegin(), members.cend());
+    std::sort(ids.begin(), ids.end());          // the same one, frame after frame
+    for (quint32 fid : std::as_const(ids))
+    {
+        Fixture *f = doc()->fixture(fid);
+        const QSharedPointer<GenericFader> fader = f != nullptr ? m_fadersMap.value(f->universe())
+                                                                : QSharedPointer<GenericFader>();
+        if (fader.isNull())
+            continue;
+        QByteArray now = f->channelValues();
+        QByteArray going = now;
+        bool moving = false;
+        for (quint32 ch = 0; ch < f->channels() && int(ch) < now.size(); ++ch)
+        {
+            if (!isPositionChannel(f, ch))
+                continue;
+            FadeChannel fc;
+            const quint32 primary = FadeChannel(doc(), fid, ch).primaryChannel();
+            if (!fader->fadeOf(fid, ch, primary, fc) || fc.indexOf(ch) < 0)
+                continue;
+            const GenericFader::RunningFade rf = GenericFader::runningFade(fc);
+            moving = moving || rf.delayLeft > 0 || rf.fadeLeft > 0;
+            now[int(ch)] = char(fc.current(fc.indexOf(ch)));
+            going[int(ch)] = char(fc.target(fc.indexOf(ch)));
+        }
+        if (!moving)
+            continue;
+        if (which != nullptr)
+        {
+            which->fixture = fid;
+            which->now = now;
+            which->going = going;
+        }
+        return true;
+    }
+    return false;
 }
 
 /*********************************************************************
@@ -1482,7 +1572,8 @@ void Scene::writeDMX(MasterTimer *timer, QList<Universe *> ua)
             {
                 FadeChannel fc(doc(), sv.fxi, sv.channel);
                 quint32 universe = fc.universe();
-                if (universe == Universe::invalid())
+                // Universe::invalid() too, or one deleted with lights in it
+                if (universe >= quint32(ua.count()))
                     continue;
 
                 QSharedPointer<GenericFader> fader = m_fadersMap.value(universe, QSharedPointer<GenericFader>());
@@ -1640,7 +1731,7 @@ void Scene::processValue(MasterTimer *timer, QList<Universe*> ua, const PaletteF
         fc->setFadeTime(0);
         fc->setDelay(0);
     }
-    if (m_snap)
+    if (m_snap || (m_startDark.contains(scv.fxi) && isPositionChannel(fixture, scv.channel)))
     {
         fc->setFadeTime(0);
         fc->setDelay(0);
@@ -1802,6 +1893,9 @@ void Scene::handleFadersEnd(MasterTimer *timer)
     const int shape = inheritedFadeShape();
     QHash<quint32, int> channelShape;
     QHash<quint32, uint> channelFadeOut;
+    // One of them on a channel, not only on a look: a Dimmer look's own fade
+    // drives nothing on lights with no dimmer channel (they stayed lit for
+    // good, a fader told to fade out over no time and nothing else).
     bool anyPositiveOverride = false;
     const QHash<quint32, PaletteFade> paletteFadeMap = paletteFades();
     for (QHash<quint32, PaletteFade>::const_iterator pit = paletteFadeMap.constBegin();
@@ -1819,9 +1913,6 @@ void Scene::handleFadersEnd(MasterTimer *timer)
         uint t = uint(qMax(0, outMs));
         if (tempoType() == Beats)
             t = beatsToTime(t, timer->beatTimeDuration());
-        if (t > 0)
-            anyPositiveOverride = true;
-
         const int cOff = QLCPalette::colorSetOffset(doc(), palettes(), pit.key());
         QList<SceneValue> vals = palette->valuesFromFixtureGroups(doc(), fixtureGroups(), this, cOff);
         vals += palette->valuesFromFixtures(doc(), fixtures(), this, cOff);
@@ -1832,7 +1923,10 @@ void Scene::handleFadersEnd(MasterTimer *timer)
                 continue;
             const quint32 hash = GenericFader::channelHash(scv.fxi, scv.channel);
             if (outMs >= 0)
+            {
                 channelFadeOut.insert(hash, t);
+                anyPositiveOverride = anyPositiveOverride || t > 0;
+            }
             if (outShape != FadeShape::Inherit)
                 channelShape.insert(hash, outShape);
         }
@@ -2061,6 +2155,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
             m_hitOverrideApplied = fadePriority() == int(Universe::HitOverride);
             // full build already resolves positions and palette values
             m_reaimRequested = false;
+            m_reaimDark.clear();
             m_repaletteRequested = false;
             m_regroupRequested = false;
             m_groupMembers = groupMembers();
@@ -2172,6 +2267,9 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
             // every channel of this start fades to the same beat
             m_passBeatOffset = (tempoType() == Beats) ? timer->nextBeatTimeOffset() : INT_MIN;
             m_unlit.clear();
+            // A follow spot's light that is out comes up on its subject; one
+            // that is lit goes there from where it is, over the fade.
+            m_startDark = followLightsOut(ua);
             QHash<quint32, bool> unlit;     // setColourOnly(): asked once a light
             for (int i = 0; i < stack.size(); ++i)
             {
@@ -2188,6 +2286,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                     processValue(timer, ua, stack.at(i).second, scv);
             }
             m_passBeatOffset = INT_MIN;
+            m_startDark.clear();
             m_applyTransitionIn = false;   // the start only, not a later re-aim
 
             // Its effects draw on the event loop: hold until they have
@@ -2198,6 +2297,8 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                     if (QLCPalette *p = doc()->palette(pid))
                         if (p->type() == QLCPalette::Effect)
                             m_effectsToDraw << pid;
+            if (!m_effectsToDraw.isEmpty())
+                doc()->effectScriptRunner()->keepStage(ua);
             m_effectHoldFrom = elapsed();
         }
         else
@@ -2238,6 +2339,8 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
             m_repaletteRequested = false;
             m_reaimFade = 0;
             m_reaimKeepFades = false;
+            const QSet<quint32> fromDark = m_reaimDark;
+            m_reaimDark.clear();
 
             const int lookDim = QLCPalette::lookDimmerValue(doc(), runtimePalettes());
             auto replaceOne = [&](const SceneValue &scv) {
@@ -2251,14 +2354,37 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                 if (m_sightDimmed.contains(scv.fxi) && sightDimChannels(fixture).contains(scv.channel))
                     v = 0;
                 FadeChannel fc(doc(), scv.fxi, scv.channel);
+                /* A fine channel goes in its coarse one's fade, as the start
+                   has it: a fade that took the two together for the coarse
+                   one swung the head right round on its way. */
+                FadeChannel was;
+                const bool held = m_fadersMap[universe]->fadeOf(scv.fxi, scv.channel, fc.primaryChannel(), was);
+                GenericFader::RunningFade rf;
+                if (held)
+                {
+                    int part = was.indexOf(scv.channel);
+                    if (part < 0)
+                    {
+                        was.addChannel(scv.channel);
+                        part = was.channelCount() - 1;
+                        was.setStart(v, part);
+                        was.setCurrent(v, part);
+                    }
+                    rf = GenericFader::runningFade(was);
+                    was.setTarget(v, part);
+                    const int flags = part == 0 ? fc.flags() : was.flags() & ~FadeChannel::CrossFade;
+                    fc = was;
+                    fc.setFlags(flags);
+                    fc.setElapsed(0);
+                    fc.setReady(false);
+                }
+                const quint32 to = held ? was.target() : v;
                 /* A blocking change moves the heads over the cue's fade in,
                    from where they are now (BLOCKING.md). */
-                GenericFader::RunningFade rf;
-                const bool running = reaimFade > 0
-                                     && m_fadersMap[universe]->runningFade(scv.fxi, scv.channel, rf);
-                quint32 from = running ? rf.current : v;
+                const bool running = reaimFade > 0 && held && !fromDark.contains(scv.fxi);
+                quint32 from = running ? rf.current : to;
                 quint32 current = from;
-                uint fade = from == v ? 0 : reaimFade, delay = 0;
+                uint fade = from == to ? 0 : reaimFade, delay = 0;
                 int shape = inheritedFadeShape();
                 /* The follow spot's beam-size re-aim (requestReaim(..., true)):
                    whatever moves the heads now keeps going as it was -- a
@@ -2283,7 +2409,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                     }
                 }
                 fc.setStart(from);
-                fc.setTarget(v);
+                fc.setTarget(to);
                 fc.setCurrent(current);
                 fc.setFadeTime(fade);
                 fc.setDelay(delay);         // after: setFadeTime() clears it

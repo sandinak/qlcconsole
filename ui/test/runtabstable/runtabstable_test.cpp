@@ -65,6 +65,7 @@
 #include "chaser.h"
 #include "doc.h"
 
+#include "cutlabel.h"
 #include "runtabstable_test.h"
 #include "../common/shotdark.h"
 
@@ -426,8 +427,11 @@ void RunTabStable_Test::noMessageMovesAControl()
             for (QLabel *l : w->findChildren<QLabel *>())
                 if (l->isVisible() && !l->text().isEmpty())
                     parts << l;
+            /* Whole: only the most urgent one, alone too long for the row,
+               ends in "…", with More beside it for the rest. */
+            const bool cut = w->property("cut").toBool() && more != nullptr && more->isVisible();
             for (QWidget *p : parts)
-                if (p->width() < p->sizeHint().width())
+                if (p->width() < p->sizeHint().width() && !cut)
                     failures << QStringLiteral("%1: %2 is cut short (%3 of %4 px)")
                                     .arg(where, m.name).arg(p->width()).arg(p->sizeHint().width());
         }
@@ -838,6 +842,98 @@ void RunTabStable_Test::foldedMessageKeepsItsButtons()
     settle(m_app, 50);
 }
 
+void RunTabStable_Test::whatWasStoppedIsAlwaysSaid()
+{
+    Doc *doc = m_app->doc();
+    CueRunner *rt = m_app->findChild<CueRunner *>(QStringLiteral("runTab"));
+    QVERIFY(rt != nullptr);
+    m_app->m_tab->setCurrentWidget(rt);
+    Chaser *list = qobject_cast<Chaser *>(doc->function(doc->showTree()->cueList(m_list)->chaser));
+    QVERIFY(list != nullptr);
+    QToolButton *more = rt->findChild<QToolButton *>(QStringLiteral("crMessagesMore"));
+    QWidget *bar = rt->findChild<QWidget *>(QStringLiteral("crRecover"));
+    QPushButton *back = rt->findChild<QPushButton *>(QStringLiteral("crRecoverAct"));
+    CutLabel *said = static_cast<CutLabel *>(rt->findChild<QLabel *>(QStringLiteral("crRecoverText")));
+    QVERIFY(more != nullptr && bar != nullptr && back != nullptr && said != nullptr);
+    doc->showControl()->setGuardClock([this]() { return m_now; });
+    // A cue with a long name, so that the line is too long for a small window by itself.
+    ShowTree::Cue first = doc->showTree()->cueList(m_list)->cues.first();
+    const QString name = first.name;
+    first.name = QStringLiteral("Thunder over the heath, the witches come up out of the ground at the back of the stage");
+    QVERIFY(doc->showTree()->setCue(first));
+
+    const QString longLine = QStringLiteral("8 fixtures use this show's own copy of Chauvet SlimPAR Pro H USB, Elation "
+                                            "Platinum Beam 5R, and this computer has a different one. Nothing switches "
+                                            "by itself: Review… ▸ Use This Computer's to switch.");
+    for (const bool aboutFiles : { true, false })
+    {
+        doc->masterTimer()->stopAllFunctions();
+        doc->setMode(Doc::Design);
+        settle(m_app, 50);
+        m_app->showViewNotice(longLine, QStringLiteral("Review…"), []() {});
+        m_app->m_viewNotice->setProperty("aboutFiles", aboutFiles);
+        settle(m_app);
+        QVERIFY(rt->isMessageShown(m_app->m_viewNotice));
+        doc->setMode(Doc::Operate);
+        settle(m_app, 50);
+        // About files: Design's. Anything else stays, after what is more urgent.
+        QCOMPARE(rt->isMessageShown(m_app->m_viewNotice), !aboutFiles);
+        m_now += 100000;
+        rt->go();
+        QTRY_VERIFY_WITH_TIMEOUT(list->isRunning() && list->currentStepIndex() == 0, 3000);
+        rt->stopAllButton()->click();
+        QTRY_VERIFY_WITH_TIMEOUT(rt->isRecoveryShown(), 3000);
+        QVERIFY2(rt->recoveryText().contains(QStringLiteral("Thunder over the heath")), qPrintable(rt->recoveryText()));
+        for (const QSize &size : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            const QString at = QStringLiteral("%1x%2%3").arg(size.width()).arg(size.height())
+                                   .arg(aboutFiles ? QString() : QStringLiteral(", with a long line"));
+            m_app->resize(size);
+            settle(m_app, 100);
+            QVERIFY2(bar->isVisible(), qPrintable(at + QStringLiteral(": what was stopped is not on the row; it says ")
+                                                  + more->text()));
+            QVERIFY2(said->width() > 100, qPrintable(QStringLiteral("%1: %2 px of its words").arg(at).arg(said->width())));
+            // The way back whole, and pressable.
+            QVERIFY2(back->isVisible() && back->width() >= back->sizeHint().width(), qPrintable(at));
+            QCOMPARE(more->isVisible(), said->isCut() || !aboutFiles);
+            if (said->isCut())
+                QVERIFY2(more->toolTip().startsWith(rt->recoveryText()), qPrintable(at + more->toolTip()));
+            QVERIFY(!rt->findChild<QWidget *>(QStringLiteral("crMessagesQuiet"))->isVisible());
+            const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+            if (!dir.isEmpty())
+                m_app->grab().save(QStringLiteral("%1/runtab-%2x%3-stopped%4.png").arg(dir).arg(size.width())
+                                       .arg(size.height()).arg(aboutFiles ? QString() : QStringLiteral("-long")));
+        }
+        // Cut at 1024: More has it whole, with its way back.
+        m_app->resize(1024, 640);
+        settle(m_app, 100);
+        if (said->isCut())
+        {
+            more->click();
+            settle(m_app);
+            QVERIFY(!rt->m_morePanel.isNull() && rt->m_morePanel->isVisible());
+            QLabel *whole = rt->m_morePanel->findChild<QLabel *>(QStringLiteral("crMoreText"));
+            QVERIFY(whole != nullptr);
+            QCOMPARE(whole->text(), rt->recoveryText());
+            QPushButton *load = rt->m_morePanel->findChild<QPushButton *>(QStringLiteral("crRecoverActMore"));
+            QVERIFY(load != nullptr);
+            load->click();
+            settle(m_app, 50);
+            QVERIFY(!rt->isRecoveryShown());
+            QCOMPARE(doc->showControl()->loadedStep(list->id()), 0);
+        }
+        else
+            QVERIFY(false);     // the name above is long enough to be cut there
+    }
+    m_app->hideViewNotice();
+    doc->masterTimer()->stopAllFunctions();
+    doc->setMode(Doc::Design);
+    first.name = name;
+    QVERIFY(doc->showTree()->setCue(first));
+    m_app->resize(1440, 900);
+    settle(m_app, 50);
+}
+
 void RunTabStable_Test::aLostPadsLineHasHowToConnect()
 {
     m_app->hideViewNotice();
@@ -888,6 +984,31 @@ void RunTabStable_Test::aLostPadsLineHasHowToConnect()
     delete help;
     m_app->m_inputNotices->m_noticePad = InputDeviceNotices::Device();
     m_app->hideViewNotice();
+}
+
+void RunTabStable_Test::aGroupMasterTakesNoKeys()
+{
+    CueRunner *rt = m_app->findChild<CueRunner *>(QStringLiteral("runTab"));
+    QVERIFY(rt != nullptr && rt->isVisible());
+    const QList<QSlider *> faders = rt->findChildren<QSlider *>(QStringLiteral("groupMasterFader"));
+    QCOMPARE(faders.size(), 2);
+    m_app->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
+    for (QSlider *fader : faders)
+    {
+        rt->m_tree->setFocus();
+        QTest::mouseClick(fader, Qt::LeftButton);
+        QVERIFY2(QApplication::focusWidget() != fader, "a group master clicked has the keyboard");
+        const int level = fader->value();
+        for (int key : { Qt::Key_Down, Qt::Key_Home, Qt::Key_PageDown })
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key(key));
+        QCOMPARE(fader->value(), level);
+        // A Mac gives a fader the keyboard by Tab only.
+        QCOMPARE(fader->focusPolicy(), Qt::NoFocus);
+        FixtureGroup *g = m_app->doc()->fixtureGroup(fader->property("groupMasterId").toUInt());
+        if (g != nullptr)
+            g->setMasterLevel(UCHAR_MAX);
+    }
 }
 
 int main(int argc, char **argv)

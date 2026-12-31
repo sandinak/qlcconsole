@@ -62,7 +62,7 @@ class Doc;
  *  - a game controller: its jobs and test; the keyboard: its keys.
  * Connections keeps the devices and the universe each is patched to. Not
  * modal: the Run tab stays usable. One per window. The spotters are the
- * show's, in File ▸ Show Settings ▸ Hazards.
+ * show's, in Settings ▸ Hazards.
  */
 class QLC_UI_EXPORT ControlSurfacesWindow final : public QDialog
 {

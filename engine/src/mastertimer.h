@@ -80,7 +80,7 @@ public:
      *  number of milliseconds (tick() is in ms, and every fade adds it up;
      *  60 Hz would make each frame 16 ms and every fade 4% slow). */
     static QList<uint> frameRates();
-    /** The rates Settings ▸ Advanced ▸ Engine offers (a subset of
+    /** The rates Settings ▸ Performance ▸ Engine offers (a subset of
      *  frameRates()). */
     static QList<uint> offeredFrameRates();
     /** @p hz, or the nearest of frameRates() (50 for 0). */
@@ -322,6 +322,9 @@ private:
      *  to start. Both are guarded by m_functionListMutex. */
     QList <Function*> m_functionList;
     QList <Function*> m_startQueue;
+    /** Of the start queue: those started again and again within the last tick,
+     *  put off to the next one. Guarded by m_functionListMutex. */
+    QList <Function*> m_putOff;
 
     /** Guards m_functionList and m_startQueue. Held by timerTickFunctions() for
      *  the whole tick; recursive so Function::write() -> startFunction() (same

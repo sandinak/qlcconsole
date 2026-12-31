@@ -36,7 +36,7 @@ header{display:flex;align-items:center;gap:10px;padding:10px 0 6px}
 header a{color:var(--dim);font-size:15px}
 #where{flex:1;min-width:0;font-size:15px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chip{font-size:13px;font-weight:700;letter-spacing:.06em;padding:3px 9px;border-radius:99px;background:var(--line);color:var(--dim)}
-.chip.live{background:#c62828;color:#fff}
+.chip.live{background:#2e7d32;color:#fff}
 .chip.blue{background:#1565c0;color:#fff}
 #teach,#blindchip{display:none}
 #held{font-size:14px;color:#64b5f6;padding:0 0 6px}
@@ -176,7 +176,7 @@ function paint(){
   $('fdelta').textContent=f.delta||'';
   var left=Math.max(0,(st.total||0)-(st.checked||0));
   $('progress').textContent=(st.checked||0)+' saved, '+left+' to go'+(st.unsaved?' · '+st.unsaved+' not saved':'');
-  if(st.remote===false)msg('Remote control is off in Show Settings (Allow remote GO).');
+  if(st.remote===false)msg('Remote control is off (Settings \u25b8 Crew & Phones, Allow GO from the phone Run page).');
   if(st.remote&&st.pin&&!unlocked&&$('lock').className!=='show')askPin('')}
 function askPin(err){$('lock').className='show';$('pinerr').textContent=err||''}
 function press(r){if(canSend())send('QLC+FOCUS|press|'+r)}
@@ -213,7 +213,7 @@ function connect(){
     if(p[0]==='FOCUS'&&p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}paint()}
     else if(p[0]==='FOCUS'&&p[1]==='pong'){var t=parseFloat(p[2]);if(pings[p[2]]){delete pings[p[2]];QPad.rtt(Math.round(performance.now()-t))}}
     else if(p[0]==='FOCUS'&&p[1]==='ack'){
-      if(p[3]==='refused')msg('Refused: remote control is off in Show Settings.');
+      if(p[3]==='refused')msg('Refused: remote control is off (Settings \u25b8 Crew & Phones).');
       else if(p[3]==='needpin'){unlocked=false;askPin('')}
       else if(p[3]==='nothing')msg('Nothing to do: is focus running on the console?');
       else msg('')}

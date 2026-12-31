@@ -19,6 +19,9 @@
 #include "markeffect.h"
 #include "cueoutput.h"
 #include "cuelookahead.h"
+#include "monitorproperties.h"
+#include "collection.h"
+#include "blocking.h"
 #include "chaser.h"
 #include "showtreecontroller.h"
 #include "shutterautoopen.h"
@@ -152,7 +155,7 @@ bool MarkPlanner::darkNow(quint32 fid) const
     return darknessOf(fxi, m_doc->inputOutputMap()->universes()) != Lit;
 }
 
-MarkPlanner::Darkness MarkPlanner::darknessOf(const Fixture *fxi, const QList<Universe *> &unis) const
+MarkPlanner::Darkness MarkPlanner::darknessOf(const Fixture *fxi, const QList<Universe *> &unis)
 {
     const QVector<CueOutput::LightChannel> light = CueOutput::lightChannels(fxi);
     bool dark = !light.isEmpty();
@@ -236,7 +239,7 @@ void MarkPlanner::putBack(quint32 fid)
     }
 }
 
-uchar MarkPlanner::liveValue(const QList<Universe*> &unis, int uni, int absAddr) const
+uchar MarkPlanner::liveValue(const QList<Universe*> &unis, int uni, int absAddr)
 {
     if (uni < 0 || uni >= unis.size() || unis.at(uni) == nullptr)
         return 0;
@@ -245,6 +248,15 @@ uchar MarkPlanner::liveValue(const QList<Universe*> &unis, int uni, int absAddr)
     // A finished frame's: one being built has a lit dimmer at 0, and a
     // fixture taken for dark is moved, on stage.
     return unis.at(uni)->settledPreGMValue(absAddr);
+}
+
+QHash<quint32, CueOutput::FixtureCue> MarkPlanner::cueOutput(quint32 functionId) const
+{
+    /* Its targets where its GO starts them (Blocking::startCue()), not where
+       the cue playing has them -- nor where the plot shows them, which is
+       what this thread reads. */
+    BlockingScope scope(m_doc, qobject_cast<const Collection *>(m_doc->function(functionId)));
+    return CueOutput::computeCues(m_doc, functionId, &m_wledLooks);
 }
 
 QList<quint32> MarkPlanner::dangleFixtures() const
@@ -264,8 +276,7 @@ QList<quint32> MarkPlanner::dangleFixtures() const
     QSet<quint32> litSoon;
     for (const CueLookahead::UpcomingCue &cue : cues)
     {
-        const QHash<quint32, CueOutput::FixtureCue> cueOut =
-            CueOutput::computeCues(m_doc, cue.functionId, &m_wledLooks);
+        const QHash<quint32, CueOutput::FixtureCue> cueOut = cueOutput(cue.functionId);
         for (auto it = cueOut.constBegin(); it != cueOut.constEnd(); ++it)
             if (it.value().lit)
                 litSoon.insert(it.key());
@@ -357,8 +368,7 @@ void MarkPlanner::evaluatePlan()
     /* A WLED's next effect, speed, palette and colours are the look's
        (WledLookCache), not the scene's: moved in black too, so the GO is
        its brightness alone (UX-73). */
-    const QHash<quint32, CueOutput::FixtureCue> cueOut =
-        CueOutput::computeCues(m_doc, cue.functionId, &m_wledLooks);
+    const QHash<quint32, CueOutput::FixtureCue> cueOut = cueOutput(cue.functionId);
 
     QList<Universe*> unis = m_doc->inputOutputMap()->claimUniverses();
 

@@ -2,7 +2,7 @@
 
 > Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
 
-Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Units**.
+Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Appearance ▸ Units**.
 
 Show Review reads the show and lists what is likely wrong with its
 **design**, each with the place to fix it: two fixtures on the same
@@ -96,25 +96,29 @@ to see each light. Hover a row for **why it matters**. Show **Open**,
 
 - **How to fix**: every finding has a line under it saying what to do, in
   crew words and about that finding ("Patch 'Spot 3' to a free address").
-  - **A Fix button on the row**: one click, safe and unambiguous. Today that is **PAT-01** and
-    **PAT-02**: the later fixture moves to the first free address that fits
+  - **A Fix button on the row**: one click, and the line under the list says
+    what it did. **PAT-01** and **PAT-02**: the later fixture moves to the first free address that fits
     (the venue's kept channels respected). It is one undo step (⌘Z on the
-    Fixtures tab), and the line under the list says what it did. In
-    Operate the patch is locked: press **Design**, then Fix.
+    Fixtures tab). In Operate the patch is locked: press **Design**, then
+    Fix. **CUE-18**: every use of a reusable takes the first use's fades (one
+    undo step in the Show Tree). That changes how a cue plays, so only its
+    own **Fix** button does it: a double-click on the row opens the first
+    use's cue, to look first.
   - **No button**: the change is yours to make. **Double-click** the row, or
     press **Return** on it, and you are there with the item selected. Every
     safety finding (hazards FIX-22..24, lasers, the emergency stop) is like
     this, never one click.
   **Fix All Safe (N)** does every one-click finding in view as one undo step;
-  it never touches the other rows.
+  it never touches the other rows, nor CUE-18.
 - **Alike under one heading**: a check that found several things is named
   once, with how many and, where it is the same for all, how to fix them.
   Under it, a cue with several of them has a heading of its own, with a row
   for each layer or light. Double-click a check's heading to fold it (it
   stays folded), a cue's heading to go to the cue. A heading selected is all
   of its rows: **Not a Problem…** then takes one note for them all.
-- **Right-click** a row: **Fix** or **Go There**, **How to Fix…**, **Copy**,
-  then Not a Problem… / Reopen as before.
+- **Right-click** a row: **Fix**, **Go There** or, where the footer has a fix of
+  its own for it, that fix by name (**Number Them**, **Sit on Top**), then
+  **How to Fix…**, **Copy**, and Not a Problem… / Reopen.
 - **Fix ▸** (or double-click, or Return) goes to the place to fix it: the cue in the
   Show Tree, the function, the Patch dialog on the fixtures, Connections on
   the universe, the Lighting Studio. If that place has changed or gone
@@ -124,7 +128,7 @@ to see each light. Hover a row for **why it matters**. Show **Open**,
   turns (MOV-14), suggested cuts, the footer's own fixes. Rows that need
   you at their place are left selected, and the line under the list says
   how many.
-- **Not a Problem…** (it was **Not a Problem…**) says the finding doesn't matter
+- **Not a Problem…** says the finding doesn't matter
   here. Write a note (it is required) and your name. See [Accepting a finding](#accepting-a-finding).
 - **Reopen** takes an acceptance back.
 - **Why?** opens the check's paragraph.
@@ -176,6 +180,16 @@ this computer and starts from your account name.
 
 A blocker marked Not a Problem still counts in the summary as such ("0 blockers
 open · 1 marked Not a Problem").
+
+**It stops counting everywhere.** Some findings are also in the
+[readiness footer](other-improvements.md#readiness-footer) (a light inside a
+deck, two fixtures with one name, a universe with no output). Once everything
+such a line lists is marked Not a Problem, the footer, the Run tab's badge,
+**Before the House Opens** and the phones' Run page no longer count it. The
+footer's list keeps it at the end as **Not a Problem · …**, and the footer's
+tooltip says how many there are. Reopen it, or change what it was about, and
+it counts again. Things that go wrong as the show runs (a node that stops
+answering) are not findings, so they always count.
 
 ## What it checks
 
@@ -311,7 +325,7 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   while every spotter on its list holds (arms) it
   ([Spotters](fixture-manager.md#spotters)). Errors: a hazard with **no
   spotter** on its list, or one whose spotter has no hold (past the 15th,
-  or gone) — a double-click opens **Show Settings ▸ Hazards**; and a hazard whose
+  or gone) — a double-click opens **Settings ▸ Hazards ▸ Edit…**; and a hazard whose
   list has the **Board operator** while no **Hazard hold** (a Burst) or
   **Hazard arm** (a Running one) is set on this computer — a double-click opens
   **Control ▸ Control Surfaces… ▸ All Surfaces ▸ GO, STOP and Hazards**. An error too: a Hazard hold,
@@ -428,8 +442,8 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
 
 - **CUE-15** A cue with sub-cues that wait for Sub GO (a note), when no Cue
   Runner shows a Sub GO button and no Cue Runner key or input sends it. The
-  keyboard shortcut (Ctrl+Alt+Return) still works, but nothing on the
-  console says so.
+  Run tab's **Sub GO**, its key (Ctrl+Alt+Return) and a show board's still
+  work: mark it Not a Problem if that is how you run the show.
 - **CUE-17** A cue that presses Dim or Brighten on the candles (any button
   a fixture definition marks as a press) and tracks it into the next cue,
   or plays a chase that presses it every time it comes round. The cues it
@@ -439,8 +453,8 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
 - **CUE-18** A reusable layer or cue whose uses have effect fades of their
   own: a show saved before the uses shared an effect's fade in and out.
   Each use plays its own, as saved, and a change to one use's fades stays
-  that use's. **Fix** makes them one: every use takes the first use's fades
-  (one undo step) ([Reusable layers and cues](show-tree.md#reusable-layers-and-cues)).
+  that use's. Its **Fix** button makes them one: every use takes the first use's
+  fades (one undo step). A double-click only opens the first use's cue ([Reusable layers and cues](show-tree.md#reusable-layers-and-cues)).
 - **CUE-19** A loop until GO with a cue in it that waits for GO: the list
   stops at that cue, and the GO it waits for leaves the loop, so it never
   goes round. Set the cue to **Auto-follow**
@@ -455,7 +469,11 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   hits from several places, the narrowest place that is live fires, so a
   hit in a cue wins over the same button's hit in the list or the
   production when both set the same things. It tells you which one fires.
-- **VC-03** A hit no VC button, key or input fires.
+- **VC-03** A hit with no button of its own: none on the game controller (a
+  cue's H1 to H4 and Show 1 to 4 are, in every show), none on a board of this
+  show that has a key for its number ([Hit buttons](show-control.md#hit-buttons);
+  plugged in or not, unless it is set to Busking), and no Virtual Console
+  button, key or input. The Run tab can still play it.
 - **VC-04** A button, matrix or playback slider with no function (or a
   deleted one), a level slider on fixtures that were deleted, a Cue List on
   a deleted list.

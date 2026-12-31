@@ -35,6 +35,8 @@ private slots:
     void holdIsABaseUnderTheShow();
     void aLaterCueTakesItsFixturesFromTheHold();
     void aShowTreeCueTakesItsLightsFromTheHold();
+    void aTimelineOfGroupLooksHoldsItsLastLook_data();
+    void aTimelineOfGroupLooksHoldsItsLastLook();
     void holdSurvivesTheUniverseFrame();
     void clearReleases();
     void emptyHoldIsInactive();

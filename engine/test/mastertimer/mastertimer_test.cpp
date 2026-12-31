@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QElapsedTimer>
 #include <QtTest>
 #include <QScopeGuard>
 #include <functional>
@@ -153,13 +154,18 @@ void MasterTimer_Test::theCostProbeRanksTheFunctions()
 
     mt->setFunctionCostProbe(true);
     QVERIFY(mt->functionCostProbe());
+    QElapsedTimer took;
+    took.start();
     for (int i = 0; i < 10; i++)
         mt->timerTick();
+    const double tickMs = took.nsecsElapsed() / 1e6 / 10;
     const QList<MasterTimer::FunctionCost> c = mt->takeFunctionCosts(8);
     QCOMPARE(c.size(), 2);
     QCOMPARE(c.at(0).id, heavy.id());
     QCOMPARE(c.at(1).id, light.id());
-    QVERIFY2(c.at(0).msPerTick > 5.0 && c.at(0).msPerTick < 50.0, qPrintable(QString::number(c.at(0).msPerTick)));
+    // No more than the ticks took, however busy the host (50.5 ms on CI's Mac).
+    QVERIFY2(c.at(0).msPerTick > 5.0 && c.at(0).msPerTick <= tickMs,
+             qPrintable(QStringLiteral("%1 of %2 ms").arg(c.at(0).msPerTick).arg(tickMs)));
     QVERIFY(c.at(1).msPerTick < c.at(0).msPerTick / 2);   // relative: a busy host stays honest
     QVERIFY(c.at(0).share > 0.6);
     QVERIFY(qAbs(c.at(0).share + c.at(1).share - 1.0) < 1e-9);

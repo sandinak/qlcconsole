@@ -60,6 +60,7 @@
 #include "fixture.h"   // Fixture::invalidId() -- the "no fixture" marker
 #include "truss.h"     // FixtureRigProps::Face
 #include "beamocclusion.h"
+#include "pickmark.h"
 #include "lightmap.h"
 
 class Doc;
@@ -469,6 +470,9 @@ protected:
     void dropEvent(QDropEvent *) override;
     void contextMenuEvent(QContextMenuEvent *) override;
     void leaveEvent(QEvent *) override;
+    /** The whole rig: Esc lets go of the lights picked, and a letter starts a
+     *  line about them in the Show Tree. */
+    void keyPressEvent(QKeyEvent *) override;
 
 private:
     QPointF project(const QVector3D &w) const;      ///< world → in-plane (a,b) metres
@@ -669,6 +673,9 @@ private:
         double    penWidth = 1.0;
         double    radius = 2.0;  ///< Dot
         QString   text;          ///< Label
+        /** Label only: a selected light's name. poly is then the box the light
+         *  is drawn in, and writeSelectedNames() finds the name its place. */
+        bool      name = false;
         bool      light = false; ///< Poly of LIGHT: added, not layered (see ZRaster::light)
         /** Light only: poly, zs and alphas hold triangles, three corners
          *  each, all in fill -- a beam's mesh as one op (emitLightTri()). */
@@ -882,14 +889,47 @@ private:
                          const QColor &mint = QColor(120, 220, 140)) const;
     /** A fixture's name in a flat view, at @p at (its baseline), in the
      *  pen's colour: kept until flushFixtureNames() writes them all over
-     *  the bodies, leaving out one where another is already written. */
-    void drawFixtureName(QPainter &p, const QPointF &at, const QString &name) const;
+     *  the bodies, leaving out one where another is already written. A
+     *  selected light gives the box it is drawn in, and its name is written
+     *  larger beside that (placeSelectedNames()). */
+    void drawFixtureName(QPainter &p, const QPointF &at, const QString &name,
+                         const QRectF &selectedBody = QRectF()) const;
     void flushFixtureNames(QPainter &p) const;
     /** Whether a name may be written at @p r: false when another already
      *  is there (the first hit ends the search); true claims the space. */
     bool claimNameSpace(const QRectF &r) const;
     struct PendingName { QPointF at; QString text; QColor pen; };
     mutable QVector<PendingName> m_pendingNames;
+
+    /** A selected light's name, to be written beside @p body, the box the
+     *  light is drawn in; @p must writes it even where there is no room. */
+    struct SelectedName { QRectF body; QString text; bool must = false; };
+    mutable QVector<SelectedName> m_pendingSelected;
+    /** Its font: bold, over the app's own size for a few selected, under it
+     *  for a wall of them, and growing with the zoom. */
+    QFont selectedNameFont() const;
+    /** Finds each name a place next to its light, clear of the names already
+     *  there and, where it can be, of the other selected lights; one with no
+     *  room at all is left out. The first ones choose first. */
+    QVector<SelectedName> placeSelectedNames(const QVector<SelectedName> &names) const;
+    void paintSelectedNames(QPainter &p, const QVector<SelectedName> &placed) const;
+
+    /** Whether picked lights are marked as on the plot (PickMark): the whole
+     *  rig, in Design. A structure's own editor names and tints each, and in
+     *  Operate nothing here changed. */
+    bool picksMarked() const { return m_kind == StageKind && m_decorations && !operating(); }
+    /** fid is picked and drawn in the selection's own colours. */
+    bool tinted(quint32 fid) const { return !picksMarked() && m_highlight.contains(fid); }
+    /** Outline the picked lights and write what they are called, after the
+     *  whole rig: a pick behind a curtain shows too. */
+    void drawPickMarks(QPainter &p) const;
+    /** What a light covers on the picture, for its outline. */
+    QPolygonF pickedBody(quint32 fid) const;
+    /** m_highlight is what the programmer has marked, not lights shown here
+     *  for another reason (the one being focused). */
+    bool m_highlightFollows = true;
+    mutable PickNames m_pickNames;
+    mutable bool m_pickNamesStale = true;
 
     /** Whether fid's PERSISTED locks -- layout, its layer, its group chain, or
      *  the truss/pipe/tower/platform it is mounted on -- forbid moving it.
@@ -1828,6 +1868,7 @@ private:
     QPointF  m_orbitLast;
 
     double   m_scale = 60.0;    ///< pixels per metre
+    double   m_fitScale = 60.0; ///< the scale refit() last chose: how far in m_scale is
     QPointF  m_originPx;        ///< where world (a=0,b=0) lands on screen
     bool     m_panning = false;
     QPointF  m_panLast;

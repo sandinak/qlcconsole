@@ -81,6 +81,14 @@ public:
     /** Begin the calls (armed only): Focus mode on the show's calls, in
      *  Operate too. False, with @p why (and said), when it cannot. */
     bool start(QString *why = nullptr);
+    /** Why there is nothing for this show's venue focus to begin -- no calls
+     *  and none to build, or none with a light -- in a few words for a line
+     *  on screen, @p more in full for its tooltip. Empty: Start begins it.
+     *  An armed cue with nothing to focus is no reason to wait: GO goes on. */
+    QString nothingToFocus(QString *more = nullptr) const;
+    /** Why the last Start was refused, for as long as the cue waits (empty:
+     *  it wasn't): said once by voice, and kept here for the screen. */
+    QString refusal() const { return m_refusal; }
     /** Let go of an armed cue (the list moved on, or stopped). */
     void disarm();
     /** The emergency stop, quietly (the stop says what happened; "Venue
@@ -139,6 +147,8 @@ signals:
     /** isDone() changed: the calls finished with the list on the cue, or
      *  the list moved off it since. */
     void doneChanged(bool done);
+    /** refusal() changed: Start was refused, or the cue waits afresh. */
+    void refusalChanged();
     /** Start: confirm the venue on the laptop (board Q129) -- "Still at
      *  @p current?" (empty: none applied, "Which venue is this?") -- and,
      *  if nobody answers in @p timeoutMs, a new venue named @p fallback. */
@@ -152,6 +162,7 @@ private:
     void sessionStopped();
     quint32 chaserOf(quint32 listId) const;
     void setDone(bool done);
+    void setRefusal(const QString &why);
 
 private:
     Doc *m_doc;
@@ -163,6 +174,7 @@ private:
     quint32 m_finished = 0xFFFFFFFF;    ///< the focus-call cue just done
     quint32 m_finishedList = 0xFFFFFFFF;
     bool m_done = false;
+    QString m_refusal;
     bool m_runRole = false;
     QList<QPointer<Chaser>> m_watched;
     int m_askTimeout = 8000;

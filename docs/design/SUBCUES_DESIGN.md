@@ -48,7 +48,7 @@ With cue 4 a `SubGo` chase step:
   counted while it is a sub-cue list. Fades are the inner steps' own.
 - **Sub GO**: the inner chase's next playable step, with that step's fade.
   At the last sub-cue, Sub GO does nothing (the footer says *end of 4*) --
-  unless the cue's sub-cues are set to **Loop to .1** (§2.1).
+  unless the cue's sub-cues are set to **Loop to S1** (§2.1).
   A cue with **no** sub-cues: Sub GO fires the hits armed at that cue (2026-12-10,
   his ask: one button used as the cue needs it) -- one hit as its own trigger
   (Toggle, or Flash held with the control), several in turn with wrap; only
@@ -83,7 +83,7 @@ to 1.0.7 that should fire .. and then on subcue 1 .. then 2 then 3"*, and
   `4.2`) counts the sub-cues only, from 0; the cue's own look is -1
   (`Chaser::isOnCueOwnLook()`). Sub Back from .1 goes to it
   (`canSubBack()`). A hand-made chase step (§1) has no head: as before.
-- **At the end: Stop (default) / Loop to .1**: `CueList::loop`, saved
+- **At the end: Stop (default) / Loop to S1**: `CueList::loop`, saved
   `End="Loop"` on `<SubCues>` (older builds ignore it), baked to
   `Chaser::subCueLoop()` (`SubCueEnd="Loop"`); Sub GO at the last playable
   sub-cue goes to the first. The cue page's **At the end** row (beside

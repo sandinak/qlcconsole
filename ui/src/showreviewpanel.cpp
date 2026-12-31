@@ -53,13 +53,15 @@
 #include "doc.h"
 #include "showlevel.h"
 #include "showsettingsdialog.h"
+#include "wrappedrow.h"
 #include "treefold.h"
 
 /* A one-click finding Fix All Safe (or a Fix over several rows) may do: never
-   a hazard or safety one -- those are fixed one finding at a time. */
+   a hazard or safety one, nor one that changes how a cue plays -- those are
+   fixed one finding at a time. */
 static bool bulkFixable(const ReviewFinding &f)
 {
-    return f.fixKind == ReviewFinding::OneClick && f.isOpen() && !ShowReview::isSafetyFix(f.check);
+    return f.fixKind == ReviewFinding::OneClick && f.isOpen() && !ShowReview::fixesAlone(f.check);
 }
 
 namespace
@@ -81,39 +83,6 @@ ShowReviewPanel::Jumper ShowReviewPanel::s_jumper;
 QPointer<ShowReviewPanel> ShowReviewPanel::s_shared;
 Doc *ShowReviewPanel::s_doc = nullptr;
 QPointer<QWidget> ShowReviewPanel::s_parent;
-
-namespace
-{
-/** A row as tall as its text wrapped to its column: a tree asks for the
- *  height without a width, so a long finding lost its last lines ("How to
- *  fix") to an ellipsis. */
-class WrappedRow final : public QStyledItemDelegate
-{
-public:
-    explicit WrappedRow(QTreeWidget *tree) : QStyledItemDelegate(tree), m_tree(tree) { }
-    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
-    {
-        QStyleOptionViewItem o(option);
-        // No height: Qt takes it as no width.
-        if (index.column() == 1)
-        {
-            o.rect = QRect(0, 0, m_tree->columnWidth(1), 10000);
-        }
-        else if (index.column() == 0 && m_tree->isFirstColumnSpanned(index.row(), index.parent()))
-        {
-            // A heading has the whole width, less where it is indented to.
-            int depth = 1;
-            for (QModelIndex p = index.parent(); p.isValid(); p = p.parent())
-                ++depth;
-            o.rect = QRect(0, 0, m_tree->viewport()->width() - depth * m_tree->indentation(), 10000);
-        }
-        return QStyledItemDelegate::sizeHint(o, index);
-    }
-
-private:
-    QTreeWidget *m_tree;
-};
-}
 
 ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     : QDialog(parent)
@@ -196,18 +165,11 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     m_tree->setColumnCount(3);
     m_tree->setHeaderLabels(QStringList() << tr("Check") << tr("Finding") << tr("Fix"));
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    m_tree->setWordWrap(true);
     m_tree->header()->setStretchLastSection(false);
     m_tree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_tree->setColumnWidth(0, 110);
     m_tree->setColumnWidth(2, 96);
-    WrappedRow *wrapped = new WrappedRow(m_tree);
-    m_tree->setItemDelegate(wrapped);
-    // Another width wraps to other heights.
-    connect(m_tree->header(), &QHeaderView::sectionResized, wrapped, [wrapped](int column) {
-        if (column == 1)
-            emit wrapped->sizeHintChanged(QModelIndex());       // the tree lays out again, later
-    });
+    WrappedRow::on(m_tree, 1);
     lay->addWidget(m_tree, 1);
     filters->addWidget(new TreeFoldButtons(m_tree, this));
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &ShowReviewPanel::updateButtons);
@@ -215,7 +177,7 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     m_tree->setExpandsOnDoubleClick(false);
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item, int) {
         if (isRow(item) || item->data(0, CueRole).isValid())
-            fixOrSay();
+            openOrFix();
         else if (item->childCount() > 0)
             item->setExpanded(!item->isExpanded());
     });
@@ -224,7 +186,7 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     {
         QShortcut *go = new QShortcut(QKeySequence(key), m_tree);
         go->setContext(Qt::WidgetShortcut);
-        connect(go, &QShortcut::activated, this, [this]() { fixOrSay(); });
+        connect(go, &QShortcut::activated, this, [this]() { openOrFix(); });
     }
     // Right-click a row: the same answers as a warning's mark (ShowReviewMarker).
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -736,9 +698,9 @@ void ShowReviewPanel::rebuild()
         for (const ReviewFinding &f : r.findings)
             meants += f.intended ? 1 : 0;
         const int accepts = r.accepted[0] + r.accepted[1] + r.accepted[2] - meants;
-        QString s = tr("%1 blockers · %2 warnings · %3 notes open")
-                        .arg(r.open[ReviewFinding::Blocker]).arg(r.open[ReviewFinding::Warning])
-                        .arg(r.open[ReviewFinding::Note]);
+        QString s = tr("%n blocker(s)", "", r.open[ReviewFinding::Blocker]) + QStringLiteral(" · ")
+                    + tr("%n warning(s)", "", r.open[ReviewFinding::Warning]) + QStringLiteral(" · ")
+                    + tr("%n note(s) open", "", r.open[ReviewFinding::Note]);
         if (meants > 0)
             s += QStringLiteral(" · ") + tr("%1 meant").arg(meants);
         if (accepts > 0)
@@ -914,6 +876,8 @@ void ShowReviewPanel::updateButtons()
         m_fix->setText(tr("Fix"));
         m_fix->setToolTip(tr("Fix it now: %1").arg(sel.first().howToFix));
     }
+    else if (sel.count() == 1 && rows == 1 && !backwash && !panSeam && !actionOf(sel.first()).isEmpty())
+        m_fix->setToolTip(tr("%1 (or double-click the row, or press Return on it)").arg(actionOf(sel.first())));
     m_why->setEnabled(sel.count() == 1);
     m_off->setEnabled(sel.count() == 1);
 }
@@ -1229,6 +1193,20 @@ QString ShowReviewPanel::gonePlace(Doc *doc, const QString &jump, const QVariant
     return QString();
 }
 
+void ShowReviewPanel::openOrFix()
+{
+    // A Fix that changes how a cue plays is a press of Fix, never of the row.
+    const QList<ReviewFinding> sel = selectedFindings();
+    if (sel.count() != 1 || selectedRows().count() != 1 || !ShowReview::changesHowItPlays(sel.first().check))
+    {
+        fixOrSay();
+        return;
+    }
+    m_gone = gonePlace(m_doc, sel.first().jump, sel.first().jumpData);
+    if (!m_gone.isEmpty() || !runJump(this, sel.first().jump, sel.first().jumpData))
+        sayCouldNotGo();
+}
+
 void ShowReviewPanel::fixOrSay()
 {
     // Never a click that does nothing: the finding's place may be gone.
@@ -1321,6 +1299,12 @@ bool ShowReviewPanel::cueHeadingAlone() const
     return sel.count() == 1 && sel.first()->data(0, CueRole).isValid();
 }
 
+QString ShowReviewPanel::actionOf(const ReviewFinding &finding)
+{
+    return finding.jump.startsWith(QLatin1String("status:"))
+        ? ShowStatus::instance()->actionLabel(finding.jump.mid(7)) : QString();
+}
+
 QString ShowReviewPanel::levelKeyOfJump(const QString &jump)
 {
     if (jump.startsWith(QStringLiteral("status:")))
@@ -1333,9 +1317,10 @@ QString ShowReviewPanel::levelKeyOfJump(const QString &jump)
     return QString();
 }
 
-bool ShowReviewPanel::runJump(QWidget *parent, const QString &jumpTo, const QVariantList &data)
+bool ShowReviewPanel::runJump(QWidget *parent, const QString &jumpTo, const QVariantList &jumpData)
 {
     QString jump = jumpTo;
+    QVariantList data = jumpData;
     /* A fix whose place the level hides says so, with the switch: it is
        not a way round the level, and not a click that does nothing. */
     const QString levelKey = levelKeyOfJump(jump);
@@ -1350,7 +1335,9 @@ bool ShowReviewPanel::runJump(QWidget *parent, const QString &jumpTo, const QVar
         const QString key = jump.mid(7);
         if (!ShowStatus::instance()->actionLabel(key).isEmpty())
             return ShowStatus::instance()->runAction(key, parent, data);
+        // The tab alone: what the data names may not be a light.
         jump = QStringLiteral("fixtures");
+        data.clear();
     }
     return s_jumper ? s_jumper(parent, jump, data) : false;
 }
@@ -1479,7 +1466,9 @@ void ShowReviewPanel::fillRowMenu(QMenu *menu, const QList<ReviewFinding> &sel)
     const ReviewFinding first = sel.first();
     if (sel.count() == 1 && first.fixKind != ReviewFinding::Manual)
     {
-        QAction *a = menu->addAction(first.fixKind == ReviewFinding::OneClick ? tr("Fix") : tr("Go There"));
+        const QString does = actionOf(first);
+        QAction *a = menu->addAction(first.fixKind == ReviewFinding::OneClick ? tr("Fix")
+                                     : does.isEmpty() ? tr("Go There") : does);
         a->setObjectName(QStringLiteral("reviewRowFix"));
         a->setToolTip(first.howToFix);
         connect(a, &QAction::triggered, this, [this]() { fixOrSay(); });
@@ -1514,7 +1503,10 @@ void ShowReviewPanel::showHowToFix(const ReviewFinding &f)
     switch (f.fixKind)
     {
         case ReviewFinding::OneClick: kind = tr("One click: Fix does this and says what it did; one undo step."); break;
-        case ReviewFinding::GoThere: kind = tr("Go There opens the place with the item selected; the change is yours."); break;
+        case ReviewFinding::GoThere:
+            kind = actionOf(f).isEmpty() ? tr("Go There opens the place with the item selected; the change is yours.")
+                                         : tr("Fix ▸ here is the footer's own: %1.").arg(actionOf(f));
+            break;
         default: kind = tr("By hand: it needs a decision or work that can't be done for you."); break;
     }
     QMessageBox::information(this, tr("How to Fix %1").arg(f.check),
@@ -1710,6 +1702,27 @@ OneFix movedType(Doc *doc, const ReviewFinding &f)
     return r;
 }
 
+/* CUE-18: every use of the reusable takes the first use's fades, a step of
+   the Show Tree's own undo. */
+OneFix sharedFades(Doc *doc, const ReviewFinding &f)
+{
+    OneFix r;
+    ShowTreeController *st = doc->showTree();
+    const quint32 cue = f.jumpData.value(0).toUInt();
+    const quint32 reusable = f.jumpData.value(1).toUInt();
+    if (!st->shareReusableFades(reusable))
+    {
+        r.said = ShowReviewPanel::tr("Nothing to change: the uses have the same fades now.");
+        return r;
+    }
+    r.ok = true;
+    const ShowTree::CueList *list = st->listOfCue(cue);
+    r.said = ShowReviewPanel::tr("Every use of '%1' now has the fades it has in %2.")
+                 .arg(st->reusableName(reusable), list != nullptr ? st->cueLabel(*list, list->indexOf(cue))
+                                                                  : ShowReviewPanel::tr("its first use"));
+    return r;
+}
+
 } // namespace
 
 bool ShowReviewPanel::undoLast()
@@ -1729,18 +1742,20 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
         return 0;
     /* Q358: a fix that edits the patch follows the Operate lock -- the
        Design button (and its questions), never done from here. */
+    const bool patches = std::any_of(findings.constBegin(), findings.constEnd(), [](const ReviewFinding &f) {
+        return f.check == QLatin1String("PAT-01") || f.check == QLatin1String("PAT-02")
+               || f.check == QLatin1String("FIX-29");
+    });
     if (m_doc->mode() == Doc::Operate)
     {
-        m_said = m_doc->isRehearsalMode()
+        m_said = !patches ? (m_doc->isRehearsalMode() ? tr("The show is in Rehearsal: press Design, then Fix.")
+                                                      : tr("The show is in Operate: press Design, then Fix."))
+            : m_doc->isRehearsalMode()
             ? tr("The show is in Rehearsal and its patch is locked: press Design, then Fix.")
             : tr("The show is in Operate and its patch is locked: press Design, then Fix.");
         m_summary->setText(m_said);
         return 0;
     }
-    const bool patches = std::any_of(findings.constBegin(), findings.constEnd(), [](const ReviewFinding &f) {
-        return f.check == QLatin1String("PAT-01") || f.check == QLatin1String("PAT-02")
-               || f.check == QLatin1String("FIX-29");
-    });
     if (patches && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Fix the patch")))
         return 0;
     QStringList said;
@@ -1754,6 +1769,8 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
             r = movedToFree(m_doc, f, &movedIds);
         else if (f.check == QLatin1String("FIX-29"))
             r = movedType(m_doc, f);
+        else if (f.check == QLatin1String("CUE-18"))
+            r = sharedFades(m_doc, f);
         if (!r.said.isEmpty())
             said << r.said;
         if (!r.ok)
@@ -1762,7 +1779,9 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
         if (r.undo)
             undos << r.undo;
     }
-    if (fixed > 0)
+    if (fixed > 0 && undos.isEmpty())
+        m_doc->setModified();       // its undo step is the Show Tree's own
+    else if (fixed > 0)
     {
         m_doc->setModified();
         QPointer<Doc> d(m_doc);

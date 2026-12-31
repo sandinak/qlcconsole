@@ -114,7 +114,8 @@ On the projector:
 
 Give one group a new note live on the projector: *"Warmer in the
 chorus."* They open Chorus Colour and pick a warmer colour; the class
-reads the **Changed:** line aloud.
+reads **Also changed 2 other cues** over the command line aloud, and names
+them.
 
 ## 6. Exit ticket (5 min)
 
@@ -152,7 +153,7 @@ Every step of the handout is run by the course test (`ui/test/courseshow`,
 `levelTwoWithTheMouse`, `lessonTwoTwoExtension`) on the real app,
 offscreen: the Library's right-click menus (Used by and its click,
 Duplicate, Move to Folder → New Folder…, Group by Type), the Look
-Editor's Name box and its Used by line, the drops and the top bar's text,
+Editor's Name box and its Used by line, the drops and what the top bar and the command line say,
 the click on the violet swatch, and what the rig sends (the steps
 and the cyc magenta, then both violet, and the scream's cyc violet too).
 The at-home steps (Verse Colour into the existing folder) are checked the

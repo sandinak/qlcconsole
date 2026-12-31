@@ -134,6 +134,7 @@ static Scene *takingOver(const Doc *doc, const Scene *gone, const EffectInstance
 EffectScriptRunner::EffectScriptRunner(Doc *doc)
     : QObject(doc)
     , m_doc(doc)
+    , m_stageBeams(doc)
 {
     m_cache.rescan();
     m_presetCache.rescan();
@@ -367,8 +368,11 @@ void EffectScriptRunner::stopAtOnce()
     QSet<quint32> sceneIds;
     {
         QMutexLocker locker(&m_instanceMutex);
+        // Every layer each one plays in: let go of by its first alone, one
+        // on two layers played on over the cue's Out time.
         for (const EffectInstance *inst : std::as_const(m_instances))
-            sceneIds.insert(inst->sceneId());
+            for (quint32 sid : inst->sceneIds())
+                sceneIds.insert(sid);
     }
     for (quint32 sid : std::as_const(sceneIds))
         destroyInstancesForScene(sid, false);
@@ -483,7 +487,9 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
                 // Back with its live controls: its Aim looks aim for them.
                 syncFollowSizesLive(existing);
                 // With a depth fade: back up from where it had got to.
-                effectFadeIn(existing, scene, pid, 0, false, m_doc);
+                if (existing->wantsBeams())
+                    existing->setBefore(m_stageBeams.before(scene->writtenFixtures(pid), ShowClock::nowMs()));
+                effectFadeIn(existing, scene, pid, 0, existing->wantsBeams(), m_doc);
                 emit effectStarted(pid);
             }
             else
@@ -522,22 +528,35 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
         }
 
         if (inst == nullptr)
+        {
             inst = new EffectInstance(m_doc, sceneId, pid);
+            /* This cue only tracks it, and nothing of it plays: Back from a
+               cue that let it go, or a jump. A run that ends was over by
+               then (a loop runs on): a strobe set to run once fired again
+               with nobody asking. */
+            if (!setHere && inst->isValid())
+                inst->startFinished();
+        }
 
         if (!inst->isValid())
         {
             qWarning() << "[EffectScriptRunner] instance invalid for palette" << pid;
             const QString why = inst->error();
             delete inst;
-            if (m_failures.value(pid) != why)
-            {
-                m_failures.insert(pid, why);
-                emit failuresChanged();
-            }
+            noteFailure(pid, why);
             continue;
         }
         if (m_failures.remove(pid) > 0)
             emit failuresChanged();
+
+        /* It reacts to beams: each head is followed from where it was
+           before this GO sent it anywhere (keepStage()). */
+        inst->setStageBeams(&m_stageBeams);
+        if (inst->wantsBeams())
+        {
+            m_stageBeams.watch(m_stageBeams.movers(), ShowClock::nowMs());
+            inst->setBefore(m_stageBeams.before(scene->writtenFixtures(pid), ShowClock::nowMs()));
+        }
 
         // Its fade in: its depth comes up from 0 with its scene's start.
         effectFadeIn(inst, scene, pid, qint64(scene->elapsed()), true, m_doc);
@@ -594,10 +613,20 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
         inst->setLastSpotPositions(m_lastSpotDeg);
         inst->setDataChannels(m_dataChannels);
         inst->runTick();
+        if (!inst->isValid())
+            noteFailure(inst->effectPaletteId(), inst->error());
     }
     if (!fresh.isEmpty() || !m_failures.isEmpty())
         publishWrites();
     updateAudioSubscription();
+}
+
+void EffectScriptRunner::noteFailure(quint32 effectPaletteId, const QString &why)
+{
+    if (m_failures.value(effectPaletteId) == why)
+        return;
+    m_failures.insert(effectPaletteId, why);
+    emit failuresChanged();
 }
 
 void EffectScriptRunner::syncScene(quint32 sceneId)
@@ -973,6 +1002,30 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release,
                         upMs = -1;
                 }
             }
+            /* A share of the lights' level (Catch): where nothing else keeps
+               a light up, the share is held till its level is out; where
+               something does, it is eased back to that
+               (EffectInstance::depthOfShare()). */
+            if (sc != nullptr && !persistent && !inst->isFadingOut() && inst->wantsBeams())
+            {
+                fadeOutMs = qMax(fadeOutMs, startedFade(sc, false, m_doc));
+                if (fadeOutMs > 0)
+                    fadeOutMs += 3 * TICK_INTERVAL_MS;  // the level is out first
+                upKeys.clear();
+                const QList<EffectInstance::DmxWrite> writes = inst->dmxWrites();
+                for (Function *f : m_doc->functions())
+                {
+                    Scene *s = qobject_cast<Scene *>(f);
+                    if (s == nullptr || s == sc || !s->isRunning())
+                        continue;
+                    QHash<quint64, uchar> level;
+                    inst->collectSceneBase(s, level);
+                    for (const EffectInstance::DmxWrite &w : writes)
+                        if (w.multiply && level.value((quint64(w.fixtureId) << 32) | w.channel) > 0)
+                            upKeys.insert(EffectInstance::upKey(w.fixtureId, w.channel));
+                }
+                upMs = upKeys.isEmpty() ? -1 : upMs >= 0 ? upMs : fadeOutMs;
+            }
             if (!persistent && (qMax(fadeOutMs, upMs) > 0 || movesTake) && !inst->isFadingOut())
             {
                 if (upMs >= 0)
@@ -1193,6 +1246,8 @@ void EffectScriptRunner::slotTick()
         publishMidiData();
     }
 
+    m_stageBeams.begin(ShowClock::nowMs());
+
     QMutexLocker locker(&m_instanceMutex);
     bool anyTicked = false;
     for (EffectInstance *inst : m_instances)
@@ -1211,7 +1266,14 @@ void EffectScriptRunner::slotTick()
         const bool ending = !inst->runDone() && !inst->isFadingOut() && inst->endsByRuns();
         if (ending)
             inst->setEndsItsHit(playsForHitsOnly(inst));
+        const bool worked = inst->isValid(), threw = !inst->tickError().isEmpty();
         inst->runTick();
+        if (worked && !inst->isValid())
+            noteFailure(inst->effectPaletteId(), inst->error());    // it never came to an end
+        else if (!inst->tickError().isEmpty() && !threw)
+            noteFailure(inst->effectPaletteId(), QStringLiteral("its script ends in an error every time: %1").arg(inst->tickError()));
+        else if (threw && inst->tickError().isEmpty() && m_failures.remove(inst->effectPaletteId()) > 0)
+            emit failuresChanged();                                 // it answers again
         ended = ended || (ending && inst->runDone());
 
         // Capture the pan/tilt the script just produced so a later scene (whose
@@ -1594,7 +1656,14 @@ void EffectScriptRunner::publishWrites()
                     if (!combined.at(i).multiply)
                         combined[i].scale = -1.0f;      // its value, not a share of the look's
             const float depth = inst->depth() * m_sizeMaster;
-            if (inst->splitRelease())
+            if (inst->wantsBeams())
+            {
+                for (int i = from; i < int(combined.size()); ++i)
+                    combined[i].depth = m_sizeMaster
+                        * (combined.at(i).multiply ? inst->depthOfShare(combined.at(i))
+                                                   : inst->depthFor(combined.at(i).fixtureId, combined.at(i).channel));
+            }
+            else if (inst->splitRelease())
             {
                 // Let go of both ways: each channel on its own ramp.
                 for (int i = from; i < int(combined.size()); ++i)

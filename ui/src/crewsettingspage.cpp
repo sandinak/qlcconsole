@@ -16,7 +16,6 @@
 */
 
 #include <QAbstractItemView>
-#include <QComboBox>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -24,7 +23,6 @@
 #include <QListWidget>
 #include <QPixmap>
 #include <QPointer>
-#include <QStandardItemModel>
 #include <QPushButton>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -41,6 +39,8 @@ namespace
 {
 const char *kRed = "color: #c62828; font-weight: bold;";
 const char *kAmber = "color: #b26a00; font-weight: bold;";
+/** The stage manager's row, which has no station's id */
+constexpr int kStageManagerRole = Qt::UserRole + 1;
 }
 
 CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
@@ -51,13 +51,10 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
     if (CrewCalls *crew = m_doc->crewCalls())
         m_plan = crew->plan();
     m_opened = m_plan;
-    if (const ShowWebAccess *web = m_doc->webAccess())
-        m_network = web->crewNetwork();
-    m_networkOpened = m_network;
 
     QVBoxLayout *root = new QVBoxLayout(this);
     QLabel *intro = new QLabel(tr("Crew stations: the house curtain, the house lights, a follow spot, the fly rail. "
-                                  "Give a cue a call for a station (the cue's Calls… in the Show Tree) and the "
+                                  "Give a cue a call for a station (Window ▸ Crew Calls) and the "
                                   "station's phone shows its standby as the cue comes up, a Standing by button "
                                   "you see on the Run tab, and the GO when it fires. A call never holds GO. "
                                   "Saved with the show."), this);
@@ -72,25 +69,6 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
     m_readOnlyLine->setStyleSheet(QStringLiteral("color: #a06000;"));
     m_readOnlyLine->hide();
     root->addWidget(m_readOnlyLine);
-
-    /* The network the crew's and spotters' phones are on (a crew SSID on its own VLAN): saved as its
-       subnet, so the show finds it on whichever interface of this computer is on it. */
-    QHBoxLayout *netRow = new QHBoxLayout();
-    QLabel *netLabel = new QLabel(tr("Phones' network:"), this);
-    m_networkPick = new QComboBox(this);
-    m_networkPick->setObjectName(QStringLiteral("crewPhonesNetwork"));
-    m_networkPick->setAccessibleName(tr("The network the crew's and spotters' phones are on"));
-    m_networkPick->setToolTip(tr("The network the crew's and the spotters' phones are on. Automatic: the show "
-                                 "network when this computer is on it, else every network. A network picked "
-                                 "here is saved as its subnet: the crew and spotter pages are reachable on this "
-                                 "computer's address there, their QRs use it, and a phone on it gets those "
-                                 "pages only."));
-    m_networkPick->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    netLabel->setBuddy(m_networkPick);
-    netRow->addWidget(netLabel);
-    netRow->addWidget(m_networkPick);
-    netRow->addStretch(1);
-    root->addLayout(netRow);
 
     QGroupBox *box = new QGroupBox(tr("Stations"), this);
     QVBoxLayout *bl = new QVBoxLayout(box);
@@ -112,7 +90,7 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
     m_startWeb = new QPushButton(tr("Start Web Access"), box);
     m_startWeb->setObjectName(QStringLiteral("crewStartWeb"));
     m_startWeb->setToolTip(tr("Start web access, reachable from the show network, so the crew's phones can "
-                              "open their page (the same switches as Connections ▸ Devices ▸ Web access)."));
+                              "open their page (the same switches as Settings ▸ Web Pages)."));
     m_print = new QPushButton(tr("Print Sheets…"), box);
     m_print->setObjectName(QStringLiteral("crewPrintQr"));
     m_print->setToolTip(tr("A page for each phone user, crew and spotters: their QR and PIN, what they do and the "
@@ -224,9 +202,6 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
             web->turnOnForPhones();     // the show network only whenever it is there (Q437)
         refreshStatus();
     });
-    connect(m_networkPick, &QComboBox::activated, this, [this](int index) {
-        setPhonesNetwork(m_networkPick->itemData(index).toString());
-    });
     connect(m_list, &QListWidget::currentItemChanged, this, [this]() { updateButtons(); showQr(); });
     connect(m_list, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
         if (m_updating)
@@ -241,74 +216,13 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
     if (ShowWebAccess *web = m_doc->webAccess())
     {
         connect(web, &ShowWebAccess::settingsChanged, this, [this]() { refreshStatus(); showQr(); });
-        // The crew network coming or going is a status: the picker follows too.
-        connect(web, &ShowWebAccess::statusChanged, this, [this]() { rebuildNetworks(); refreshStatus(); showQr(); });
+        // The phones' network coming or going is a status.
+        connect(web, &ShowWebAccess::statusChanged, this, [this]() { refreshStatus(); showQr(); });
     }
     if (CrewCalls *crew = m_doc->crewCalls())
         connect(crew, &CrewCalls::liveChanged, this, &CrewSettingsPage::rebuildList);
-    rebuildNetworks();
     rebuildList();
     refreshStatus();
-}
-
-void CrewSettingsPage::rebuildNetworks()
-{
-    // Never under the user's hand: an open list is left as it is.
-    if (m_networkPick->view() != nullptr && m_networkPick->view()->isVisible())
-        return;
-    const QSignalBlocker block(m_networkPick);
-    m_networkPick->clear();
-    m_networkPick->addItem(tr("Automatic (show network, else all)"), QString());
-    bool found = m_network.isEmpty();
-    const ShowWebAccess *web = m_doc->webAccess();
-    for (const ShowWebAccess::Interface &i : ShowWebAccess::networkInterfaces())
-    {
-        // One that overlaps a show network cannot be picked (the console's own pages would be phone pages).
-        const QString inside = web != nullptr ? web->showNetworkOverlapping(i.network) : QString();
-        if (inside.isEmpty())
-            m_networkPick->addItem(tr("%1 · %2/%3").arg(i.name, i.ip).arg(i.prefix), i.network);
-        else
-        {
-            m_networkPick->addItem(tr("%1 · %2/%3 · overlaps the show network").arg(i.name, i.ip).arg(i.prefix),
-                                   i.network);
-            if (QStandardItemModel *model = qobject_cast<QStandardItemModel *>(m_networkPick->model()))
-                if (QStandardItem *item = model->item(m_networkPick->count() - 1))
-                    item->setEnabled(i.network == m_network);
-            m_networkPick->setItemData(m_networkPick->count() - 1,
-                                       tr("It overlaps the show network %1: every console page from there would be "
-                                          "a phone page. Pick another one.").arg(inside), Qt::ToolTipRole);
-        }
-        found = found || i.network == m_network;
-    }
-    // The show's crew network, though this computer is not on it: kept, and said.
-    if (!found)
-        m_networkPick->addItem(tr("%1 · not on this computer").arg(m_network), m_network);
-    m_networkPick->setCurrentIndex(qMax(0, m_networkPick->findData(m_network)));
-    m_networkPick->setEnabled(!m_readOnly);
-}
-
-bool CrewSettingsPage::setPhonesNetwork(const QString &cidr)
-{
-    const QString net = ShowWebAccess::canonicalNetwork(cidr);
-    if (m_readOnly || (net.isEmpty() && !cidr.trimmed().isEmpty()))
-        return false;
-    const ShowWebAccess *web = m_doc->webAccess();
-    const QString inside = web != nullptr ? web->showNetworkOverlapping(net) : QString();
-    if (!inside.isEmpty())
-    {
-        say(tr("%1 overlaps the show network %2: every console page from there would be a phone page. Pick a "
-               "network that does not.").arg(net, inside));
-        rebuildNetworks();
-        return false;
-    }
-    m_network = net;
-    say(net.isEmpty() ? tr("Phones' network: Automatic. Apply (or OK): the QRs then use the show network's "
-                           "address, else this computer's default.")
-                      : tr("Phones' network: %1. Apply (or OK): the QRs then use this computer's address there; "
-                           "print the cards again if it changed.").arg(net));
-    rebuildNetworks();
-    refreshStatus();
-    return true;
 }
 
 bool CrewSettingsPage::hasPin() const
@@ -367,10 +281,6 @@ void CrewSettingsPage::apply()
     CrewCalls *crew = m_doc->crewCalls();
     if (crew == nullptr || m_readOnly || !changed())
         return;
-    if (m_network != m_networkOpened)
-        if (ShowWebAccess *web = m_doc->webAccess())
-            if (!web->setCrewNetwork(m_network))
-                say(tr("%1 was not applied: it overlaps the show network. Pick another network, or Automatic to use the show network.").arg(m_network));
     if (m_plan == m_opened)
     {
         reload();
@@ -389,10 +299,6 @@ void CrewSettingsPage::reload()
     if (CrewCalls *crew = m_doc->crewCalls())
         m_plan = crew->plan();
     m_opened = m_plan;
-    if (const ShowWebAccess *web = m_doc->webAccess())
-        m_network = web->crewNetwork();
-    m_networkOpened = m_network;
-    rebuildNetworks();
     rebuildList();
     refreshStatus();
 }
@@ -402,7 +308,6 @@ void CrewSettingsPage::setReadOnly(bool readOnly)
     m_readOnly = readOnly;
     m_readOnlyLine->setVisible(readOnly);
     m_name->setEnabled(!readOnly);
-    m_networkPick->setEnabled(!readOnly);
     m_list->setEditTriggers(readOnly ? QAbstractItemView::NoEditTriggers
                                      : QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     refreshStatus();
@@ -531,6 +436,36 @@ QString CrewSettingsPage::crewAddress() const
     return base.isEmpty() ? QString() : base + QStringLiteral("/crew");
 }
 
+QString CrewSettingsPage::callsAddress() const
+{
+    const ShowWebAccess *web = m_doc->webAccess();
+    const QString base = web != nullptr ? web->phoneBaseUrl() : QString();
+    return base.isEmpty() ? QString() : base + QStringLiteral("/calls");
+}
+
+QString CrewSettingsPage::callsLink() const
+{
+    // The show's id is made with its first station: without one, the address alone.
+    const QString address = callsAddress(), show = m_plan.showId;
+    return address.isEmpty() || show.isEmpty()
+               ? address
+               : QStringLiteral("%1?w=%2").arg(address, QString::fromLatin1(QUrl::toPercentEncoding(show)));
+}
+
+bool CrewSettingsPage::stageManagerPicked() const
+{
+    return m_list->currentItem() != nullptr && m_list->currentItem()->data(kStageManagerRole).toBool();
+}
+
+void CrewSettingsPage::pickStageManager()
+{
+    for (int i = 0; i < m_list->count(); ++i)
+        if (m_list->item(i)->data(kStageManagerRole).toBool())
+            m_list->setCurrentRow(i);
+    m_list->scrollToItem(m_list->currentItem());
+    m_list->setFocus();
+}
+
 QString CrewSettingsPage::stationLink(quint32 id) const
 {
     const int i = m_plan.indexOf(id);
@@ -554,6 +489,7 @@ void CrewSettingsPage::rebuildList()
 {
     const quint32 current = m_list->currentItem() != nullptr ? m_list->currentItem()->data(Qt::UserRole).toUInt()
                                                               : 0;
+    const bool manager = stageManagerPicked();
     const bool was = m_updating;
     m_updating = true;
     m_list->clear();
@@ -574,6 +510,18 @@ void CrewSettingsPage::rebuildList()
         item->setFlags(Qt::NoItemFlags);
         item->setData(Qt::UserRole, 0u);
     }
+    // Who calls them all: not a station, so the last row, and the one picked only when asked for.
+    QListWidgetItem *sm = new QListWidgetItem(
+        tr("%1 — %2").arg(tr("Stage manager, sees every call"),
+                          crew != nullptr && crew->hasPhone(CrewCalls::kStageManager) ? tr("phone: connected")
+                                                                                       : tr("phone: none")), m_list);
+    sm->setData(Qt::UserRole, 0u);
+    sm->setData(kStageManagerRole, true);
+    sm->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+    sm->setToolTip(tr("Every call and cue as it comes up, and who is standing by, on the stage manager's phone or "
+                      "iPad. It only looks: it plays nothing and answers for nobody."));
+    if (manager || m_plan.stations.isEmpty())
+        m_list->setCurrentItem(sm);
     else if (m_list->currentItem() == nullptr)
         m_list->setCurrentRow(0);
     m_updating = was;
@@ -610,7 +558,7 @@ void CrewSettingsPage::refreshStatus()
         // Set but not here (another computer, a cable out), or overlapping the show network: plainly, and no QR.
         lines << QStringLiteral("<span style=\"%1\">%2 %3</span>")
                      .arg(QString::fromLatin1(kRed), web->crewNetworkSentence().toHtmlEscaped(),
-                          tr("Pick another network above."));
+                          tr("Pick another network in Settings ▸ Web Pages."));
     else if (web != nullptr && !web->crewNetwork().isEmpty())
         lines << web->crewNetworkSentence().toHtmlEscaped();
     if (web != nullptr && web->crewNetworkUnusable())
@@ -630,8 +578,8 @@ void CrewSettingsPage::refreshStatus()
     else if (webOn)
         lines << tr("Phones open: %1").arg(address.toHtmlEscaped());
     if (changed())
-        lines << QStringLiteral("<b>%1</b>").arg(tr("Pending: Apply (or OK) to put the renames, removals and "
-                                                    "phones' network in the show."));
+        lines << QStringLiteral("<b>%1</b>").arg(tr("Pending: Apply (or OK) to put the renames and "
+                                                    "removals in the show."));
     m_status->setText(lines.join(QStringLiteral("<br>")));
     m_setPin->setText(hasPin() ? tr("Change Crew PIN…") : tr("Set Crew PIN…"));
     m_setPin->setEnabled(!m_readOnly);
@@ -656,7 +604,12 @@ void CrewSettingsPage::showQr()
     const QListWidgetItem *item = m_list->currentItem();
     const quint32 id = item != nullptr ? item->data(Qt::UserRole).toUInt() : 0;
     const int i = m_plan.indexOf(id);
-    const QString link = qrLive(id) ? stationLink(id) : QString();
+    const bool manager = stageManagerPicked();
+    const ShowWebAccess *web = m_doc->webAccess();
+    const bool webOn = web != nullptr && web->isEnabled() && web->network();
+    const bool live = manager || qrLive(id);
+    const QString name = manager ? tr("Stage manager") : i < 0 ? QString() : m_plan.stations.at(i).name;
+    const QString link = !live ? QString() : !manager ? stationLink(id) : webOn ? callsLink() : QString();
     const QWidget *top = window();
     const int scale = top != nullptr && top->height() < 700 ? 3 : 4;
     const QImage qr = link.isEmpty() ? QImage() : QrEncoder::image(link, scale);
@@ -665,21 +618,20 @@ void CrewSettingsPage::showQr()
         m_qr->clear();
         m_qr->setMinimumSize(0, 0);
         m_qrCaption->setTextFormat(Qt::PlainText);
-        const ShowWebAccess *web = m_doc->webAccess();
-        const bool webOn = web != nullptr && web->isEnabled() && web->network();
-        m_qrCaption->setText(i < 0 || !qrLive(id) ? QString()
+        m_qrCaption->setText(!live ? QString()
                              // Never a QR for an address the phones cannot reach.
                              : web != nullptr && web->crewNetworkUnusable() ? web->crewNoQrReason()
-                             : !webOn ? tr("Start web access to show %1's QR.").arg(m_plan.stations.at(i).name)
+                             : !webOn && manager ? tr("Start web access to show the stage manager's QR.")
+                             : !webOn ? tr("Start web access to show %1's QR.").arg(name)
                                       : tr("No address a phone can reach: join this computer to the show "
                                            "network."));
         m_qrCaption->setMaximumWidth(QWIDGETSIZE_MAX);
         return;
     }
     m_qr->setPixmap(QPixmap::fromImage(qr));
-    m_qr->setAccessibleDescription(tr("%1: opens %2").arg(m_plan.stations.at(i).name, crewAddress()));
+    const QString address = manager ? callsAddress() : crewAddress();
+    m_qr->setAccessibleDescription(tr("%1: opens %2").arg(name, address));
     m_qrCaption->setTextFormat(Qt::RichText);
-    m_qrCaption->setText(QStringLiteral("%1<br>%2").arg(m_plan.stations.at(i).name.toHtmlEscaped(),
-                                                         crewAddress().toHtmlEscaped()));
+    m_qrCaption->setText(QStringLiteral("%1<br>%2").arg(name.toHtmlEscaped(), address.toHtmlEscaped()));
     m_qrCaption->setMaximumWidth(qr.width());
 }

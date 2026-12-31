@@ -227,7 +227,7 @@ void DefinitionUpdatesDialog::rescan()
             why += tr("; a mode's channels change");
         row->setText(ColVerdict, why);
         if (c.verdict == FixtureDefUpdates::Customised)
-            row->setForeground(ColVerdict, palette().color(QPalette::Disabled, QPalette::Text));
+            row->setForeground(ColVerdict, AppUtil::quietTextColor(palette()));
         row->setData(ColWhat, IndexRole, i);
         row->setSelected(was.contains(c.mine.path));
     }

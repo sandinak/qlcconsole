@@ -56,6 +56,16 @@ private slots:
     /** A move by hand: its Done sends that call, and no link greys it */
     void theCrewPageSaysAMoveIsDone();
 
+    /* The stage manager's view (/calls) */
+    void theCallsPageShowsWhoStandsByAndWhatComes();
+    /** It never says anything but who it is, its PIN and its heartbeat, and
+     *  once the console is quiet it greys and says so */
+    void theCallsPageOnlyLooks();
+    void theCallsPageFollowsTheScript();
+    /** A changed PIN: what was on it stays, greyed, while the PIN it has is
+     *  tried; a wrong one is asked again */
+    void theCallsPageKeepsItsViewWhileThePinIsTried();
+
     /* The Run page */
     void runButtonsSendTheirWords();
     void stopNeedsASecondTapInTwoSeconds();

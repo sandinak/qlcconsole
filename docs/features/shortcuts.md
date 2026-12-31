@@ -4,24 +4,26 @@ On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is
 
 ## Everywhere
 
+The keys go to the page in front: after a show opens, a change of mode or a new tab, it has the keyboard, unless you had put it in a field there. The footer never takes it (its Grand Master moves with the mouse, the wheel and boards).
+
 | Keys | Does |
 |---|---|
-| **F1** | Help on what you're looking at (the tab, window or editor in front); in the Show Tree's command line, its syntax lines |
+| **F1** | Help on what you're looking at (the tab, window or editor in front); in the Show Tree's command line, every word it knows |
 | ⌘N | **New, for the tab you are on**: see [What the New key adds](#what-the-new-key-adds). **Edit** names it first. It never starts a new show |
 | ⇧⌘N | **New show** (File ▸ New), on every tab. It asks before it closes the show that is open, a saved one too |
 | ⌘O / ⌘S | Open / Save workspace |
 | ⇧⌘S | Save As (Ctrl+Shift+S on Windows and Linux too) |
-| ⌘, | **Settings…** (autosave, appearance, …): in the qlcconsole menu on a Mac, File elsewhere |
-| ⇧⌘, | **Show Settings…** (File ▸ Show Settings…): what is saved with this show, such as opening in Operate, the PIN, Teaching, Hazards and Crew. Design only, like the menu item |
+| ⌘, | **[Settings…](settings.md)**: in the qlcconsole menu on a Mac, File elsewhere |
+| ⇧⌘, | **Show Settings…** (File ▸ Show Settings…): Settings at what is saved with this show, such as opening in Operate, the PIN, Teaching, Hazards and Crew. In Operate, to read |
 | ⌘F12 | Switch between **Design** and **Operate** |
 | **Esc** | **Back out** of an editor to what was showing before: a palette opened from a list, a group's layout, the effect bench, a ▣ layer, the Workbench docked in the Show Tree, the Show Tree's Look Editor. What you changed stays changed. In a rename or another inline edit, Esc cancels just that edit; in a dialog it closes the dialog. Plain Esc stops nothing |
 | ⌘⇧Esc on a Mac; **Ctrl+Shift+Backspace** on Windows and Linux | **Stop ALL Functions**: ALL OFF, as the desk's stop and the pad's (its arrow: fade 1/5/10/30 s and stop). Never greyed. Not Ctrl+Shift+Esc on Windows: that opens the Task Manager |
 | ⌥⌘D | **Dump** the current DMX values into a function (Control ▸ Dump DMX Values to a Function; Ctrl+Alt+D on Windows and Linux). ⌘D is **Duplicate**, in every list ([Edit keys](#edit-keys-the-same-in-every-list)) |
-| ⌘↩ / ⌘⇧↩ | **GO** / **Back** on the main cue list ([Show control](show-control.md#whats-next-and-go-from-anywhere)); with a [venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show) waiting, ⌘↩ begins its calls instead |
+| ⌘↩ / ⌘⇧↩ | **GO** / **Back** on the main cue list ([Show control](show-control.md#whats-next-and-go-from-anywhere)); with a [venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show) waiting, ⌘↩ begins its calls instead (it is GO when there are none to begin) |
 | ⌥⌘↩ / ⌥⌘⇧↩ | **Sub GO** / **Sub Back**: the next / previous [sub-cue](show-control.md#sub-cues) of the cue playing |
 | ⇧⌘1 … ⇧⌘9, ⇧⌘0 | Bring forward the view's tabs, numbered as they are on screen (⇧⌘0 the tenth). qlcconsole: Connections, Fixtures, Lighting Studio, Show Tree, Shows (labelled Timeline), Virtual Console, **Run** (Simple Desk is not in this view; open it from Window) ([the Run tab](show-tree.md#the-run-tab)). Classic QLC+: Fixtures, Functions, Shows, Virtual Console, Simple Desk, Inputs/Outputs. Everything: Connections, Fixtures, Lighting Studio, Functions, Build, Show Tree, Timeline, Virtual Console, Simple Desk, Run. They renumber when the [view](getting-started.md#views) changes; a tab the view hides has no number in the Window menu, and choosing it switches to Everything |
 | Space (in the Run tab) | **GO** for the list the Run tab plays |
-| A key learned as a trigger | Fires its hit, cue, cue list or scene: in Operate, and in Design while armed (the Run tab's list, or selected in the Show Tree); never while you type or edit ([Keys on the computer keyboard](other-improvements.md#keys-on-the-computer-keyboard)) |
+| A key learned as a trigger | Fires its hit, cue, cue list or scene: in Operate, and in Design while armed (the Run tab's list, or selected in the Show Tree); never while you type or edit. In Design a letter or number typed in the Show Tree goes in its command line instead: an F key fires from there ([Keys on the computer keyboard](other-improvements.md#keys-on-the-computer-keyboard)) |
 | ⇧⌘M | Lighting Studio |
 | ⌥⌘F | **Quick Focus** (View ▸ Quick Focus…) |
 | ⇧⌘R | **Rig Overview** — and again to close it when it's in front |
@@ -69,19 +71,23 @@ menus are unchanged; the right-click menu has each one too.
 
 | Keys | Does | Show Tree | Build (Palettes, Effects, Scenes) | Fixtures | Plot layers | The plot |
 |---|---|---|---|---|---|---|
-| ⌫ / Delete | Delete what's selected; asks first where it deletes for good | cue, layer (a list or production asks) | asks, naming where it's used | asks (the toolbar's **Delete…**) | off the plot, as the plot; a layer row: the layer (its items go to Default) | **off the plot**: fixtures back to the Inventory (they stay in the show), a structure asks first; one ⌘Z puts it all back |
+| ⌫ / Delete | Delete what's selected; ⌘Z brings it back | cue, layer (a list or production asks) | asks, naming where it's used | asks, naming the cues that use it (the toolbar's **Delete…**) | off the plot, as the plot; a layer row: the layer (its items go to Default) | **off the plot**: fixtures back to the Inventory (they stay in the show), a structure asks first; one ⌘Z puts it all back |
 | F2 | Rename in place (Return too in the lists) | ✓ | ✓ | ✓ | ✓ | the selected item's row in Plot layers |
 | ⌘C / ⌘V | Copy, then paste | cues, layers | palettes, scenes, effects (an effect palette, EFX or RGB Matrix) | a new fixture like each copied, in the Inventory; a group's copy | as the plot | trusses, decks, targets, scenery… |
-| ⌘D | Duplicate | cues, layers | palettes, scenes, effects | a new fixture like it, unpatched in the **Inventory**, named on (Front → Front #2); a group: a copy beside it | as the plot | 20 in on |
+| ⌘D | Duplicate | cues (on a layer, its cue) | palettes, scenes, effects | a new fixture like it, unpatched in the **Inventory**, named on (Front → Front #2); a group: a copy beside it | as the plot | 20 in on |
 | ⌘F | To the search | the tree's search (**Search this tree…**); from the Library, its filter | Build's search | the fixture search | the tree's search | Plot layers' search |
 | Esc | Back out first (the Workbench, the Look Editor, an assembly on the plot); with nothing to back out of, **let go of the selection** | ✓ | ✓ | ✓ | ✓ (the plot too) | ✓ |
+
+**⌘F** in Connections goes to its search too.
 
 **⌘D** is Duplicate and nothing else: in a list (or on the plot) with the
 focus and something selected it duplicates; with nothing to duplicate it
 does nothing. **Control ▸ Dump DMX Values to a Function** is **⌥⌘D**. In
-Connections' Universes tab **⌫ / Delete** removes the selected universe
+Connections' Universes tab (at Advanced) **⌫ / Delete** removes the selected universe
 (it asks first; **Undo Patch Change** brings it back) and ⌘D does nothing:
 a universe is not duplicated.
+
+Held down, **⌘D**, **⌘V** and **⌫ / Delete** act once.
 
 ## Lighting Studio (the plot)
 
@@ -101,9 +107,9 @@ a universe is not duplicated.
 | ⌫ / Delete | Take the selection off the plot: fixtures back to the Inventory (still in the show), a structure or target asks first; one ⌘Z undoes it |
 | F2 | Rename the selected item (its row in Plot layers) |
 | ⌘F | To Plot layers' search |
-| Esc | Out of an assembly first; then let go of the selection |
+| Esc | Out of an assembly first; then let go of the selection, lights picked in another view included |
 | ⌘Z | Undo the last move, paste or edit |
-| ⇧⌘Z | Redo what the Fixtures tab made or renamed (a duplicate, a new group, a group's name) after ⌘Z |
+| ⇧⌘Z | Do again what ⌘Z took back |
 | ] / [ | Turn the selection 15° clockwise / anticlockwise |
 | } / { | Turn it 1° |
 | ⌘G / ⇧⌘G | New group of the selection (made at once, its name ready to type in Plot layers) / ungroup it |
@@ -168,6 +174,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | ⌘→ / ⌘← | Expand / collapse every row |
 | ⌘Z / ⇧⌘Z | Undo / redo the last change, here or in the Show Tree (one history) |
 | ⌘F | To Build's search (palettes, effects and scenes) |
+| ⇧⌘L | Hide the Library under the lists, or show it again |
 | ⌘N | New here: a scene in the selected folder; in the Workbench a scene layer (collection) or the next step (chaser); in Effects a new effect ([New here](build.md#new-here)) |
 | Click a row (outline) | Load it in the Workbench |
 | Double-click a palette / a group | The palette in the Look Editor / the group's head layout |
@@ -193,20 +200,27 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | Drop below the tree's last row | A new layer in the selected cue |
 | **Return** / double-click (in the Library) | What is selected there goes to the tree's selection, as a drop would ([Adding layers](show-tree.md#adding-layers)) |
 | **⌘F** | To **Search this tree…** above the tree: type, ↑ ↓ move through the matches, Return selects one, Esc puts the tree back ([Searching the tree](show-tree.md#searching-the-tree)) |
+| **⇧⌘L** | Hide the Library, or show it again ([Hiding the Library](show-tree.md#hiding-the-library)) |
 | **⌘F** in the Library, or **/** in the tree | To the Library's filter; type, then Return adds the first match |
 | **Return** / **F2** (in the tree) | Rename the row in place ([Renaming](show-tree.md#renaming)) |
 | **⌘N** | A new cue after the selected one (a layer or a sub-cue selected too), a cue list in a production, a hit in the Hits ([New here](show-tree.md#new-here)) |
 | **⌘C** / **⌘V** / **⌘D** (in the tree) | Copy cues or layers / paste after (into) the selected cue / duplicate |
 | ⌥-click **+ Layer** | A layer for each group selected in the Library |
 | Drag cues up or down (before / after a row) | Move them there, renumbered for their place; with **⌥**, include it ([Reordering and numbering](show-tree.md#reordering-and-numbering)) |
-| Delete / Backspace (in the tree) | Delete the selected cue or layer (a list or production asks first) |
-| **:** (in the tree) | To the command line at the bottom ([The command line](show-tree.md#the-command-line)) |
+| Delete / Backspace (in the tree) | Delete the selected cue or layer (a list or production asks first; in Operate everything does, and Space or Return there means **Cancel**) |
+| A letter or number (in the tree or the Library), or **:** (in the tree) | To the command line at the bottom, with what you typed in it; in Operate only **:** ([One keyboard](show-tree.md#one-keyboard-for-the-tree-and-the-line)) |
 | **Esc** (in the command line) | Close the help, then back to the tree |
 | **Esc** (anywhere else in the tab) | The Workbench docked: back out a level, then **↩ Show Tree**. Otherwise the Look Editor under the page closes (**↩ Back** on it does the same). Nothing to back out of: the tree (or the Library) lets go of its selection |
-| **Tab** (in the command line) | Complete the word; again, the next match |
+| **Tab** / **⇧Tab** (in the command line) | List what can come next and complete the word; again, the next / the one before ([Tab completion](show-tree.md#tab-completion)) |
 | `help` / `?` (in the command line) | Every word, or `help <word>` with examples |
-| ↑ / ↓ (in the command line) | Earlier / later commands |
-| ⌘Z / ⇧⌘Z | Undo / Redo in the tree (in the command line ⌘Z undoes typing: type `undo`) |
+| `cd` / `ls` / `.` (in the command line) | Go to a production, cue list, song, cue or layer, by its name, number or path; list what is there; open it in the tree ([Where the line is](show-tree.md#where-the-line-is)) |
+| ↑ / ↓ (in the tree or the command line) | Move the tree's selection, with a command half typed too |
+| **⇧↑** / **⇧↓** (in the tree) | Select several |
+| **Return** (in a field of the page) | Take the value, and back to the tree |
+| ← / → (in the tree, or the command line with nothing typed) | Close / open the row. From the line ← stops at the cue |
+| **⌥↑** / **⌥↓** (in the tree or the command line), or **⇧↑** / **⇧↓** (in the command line) | Earlier / later commands; a half-typed line comes back with **⌥↓** |
+| **Ctrl+U**, **Ctrl+A** / **Ctrl+E**, **Ctrl+W**, **Ctrl+Y**, **Ctrl+R**… (in the command line; Ctrl on a Mac too, not ⌘) | A terminal's keys: clear, start / end, cut a word, put back, find an earlier command. On from the start on a Mac; elsewhere, and for **vi** keys as well, turn them on in Settings ▸ Editing ([Editing the line](show-tree.md#editing-the-line)) |
+| ⌘Z / ⇧⌘Z | Undo / Redo in the tree. In the command line: your typing, or with nothing typed the last change to the tree |
 | **⌘R** (Show Tree) | Replay the cue selected from the end of the cue before |
 | **⌘/** (in the tree) | Skip the selected cues, or put them back |
 | **⌘↑** / **⌘↓** (in the tree) | Move the selected cues, or hits, up or down one place, in Design ([Reordering and numbering](show-tree.md#reordering-and-numbering)) |
@@ -215,7 +229,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | **⌘D** (Library) | Duplicate the selected palettes (one: the copy opens to edit) or reusable cue; one ⌘Z undoes it |
 | ↓ / Esc (Library filter) | Into the list / back to the tree |
 | **F2** / ⌫ (Library) | Rename / delete the palette or folder |
-| **?** typed first, or **F1** (command line) | The syntax lines |
+| **?** typed first, or **F1** (command line) | Every word, with examples |
 | **Esc** (a cue's fade, hold or wait) | Put the cue's own time back |
 | Return / Esc (the Level… / Colour… strip) | Apply / cancel |
 | Click a cue (Run tab) | Operate: pick it; Design: LOAD it and show it |
@@ -227,7 +241,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | Keys | Does |
 |---|---|
 | ⌘N | Add a universe |
-| ⌫ / Delete | Delete the selected universe (Universes tab; asks first) |
+| ⌫ / Delete | Delete the selected universe (Universes tab, at Advanced; asks first) |
 | ⌘Z | Undo the last patch change (**Undo Patch Change**; Devices or Universes) |
 | Double-click a universe | Its connection window: protocol, interface, port, input and feedback ([Editing a connection](connections.md#editing-a-connection)) |
 | ⌘-click universes, then right-click | Retarget them, or set their transmit mode, all at once |
@@ -239,12 +253,12 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | **Return** / **F2** | Rename the selected fixture, group, group folder or universe in place; Esc cancels ([Layout](fixture-manager.md#layout)) |
 | ⌘F | To the fixture search |
 | Double-click | A group opens its grid editor, a fixture its properties, a folder renames |
-| ⌫ / Delete | Delete the selected fixtures or groups, asking first (as the toolbar's **Delete…**) |
+| ⌫ / Delete | Delete the selected fixtures or groups: asks first, naming the cues that use them (as the toolbar's **Delete…**); ⌘Z brings them back |
 | ⌘D | Duplicate: a new fixture like each selected one, unpatched in the **Inventory**, named on (Front → Front #2); a group, a copy of it in the same folder |
 | ⌘C then ⌘V | The same, from what was copied |
 | Esc | Let go of the selection |
-| ⌘Z | Undo the rig's last change: a Patch dialog **Apply**, properties, renames, plot symbols, output rules, a duplicate, a new group |
-| ⇧⌘Z | Redo a duplicate, a new group or a group's rename that ⌘Z undid |
+| ⌘Z | Undo the rig's last change: a delete, a Patch dialog **Apply**, **Return to Inventory…**, properties, renames, plot symbols, output rules, a duplicate, a new group |
+| ⇧⌘Z | Do again what ⌘Z took back |
 | Drag fixtures or a group onto a universe | The **Patch** dialog, packed into that universe, to review and apply |
 
 ## Build ▸ Scenes (what the Functions window had)

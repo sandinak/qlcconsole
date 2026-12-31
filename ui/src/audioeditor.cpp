@@ -259,7 +259,8 @@ void AudioEditor::slotPreviewToggled(bool state)
 
 void AudioEditor::slotPreviewStopped(quint32 id)
 {
-    if (id == m_audio->id())
+    // Said by the timer's thread: the sound may be gone when it gets here.
+    if (!m_audio.isNull() && id == m_audio->id())
         m_previewButton->setChecked(false);
 }
 

@@ -19,7 +19,9 @@
 
 BlindEffects::BlindEffects(Doc *doc)
     : m_doc(doc)
+    , m_stage(doc)
 {
+    m_stage.leaveStage();
 }
 
 BlindEffects::~BlindEffects()
@@ -33,6 +35,7 @@ void BlindEffects::clear()
     m_instances.clear();
     m_signature.clear();
     m_clockMs = 0;
+    m_stage.leaveStage();
 }
 
 void BlindEffects::setCue(quint32 cueId)
@@ -46,10 +49,9 @@ void BlindEffects::setCue(quint32 cueId)
         if (const ShowTree::Cue *under = st->cue(st->cueUnderHit(cueId)))
             if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(under->collection)))
                 scenes = coll->functions();
-        if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(c->collection)))
-            for (quint32 fid : coll->functions())
-                if (!scenes.contains(fid))
-                    scenes << fid;
+        for (quint32 fid : st->cueFunctions(cueId))
+            if (!scenes.contains(fid))
+                scenes << fid;
     }
     setScenes(scenes);
 }
@@ -113,6 +115,7 @@ void BlindEffects::setScenes(const QList<quint32> &sceneIds)
                 continue;
             }
             inst->setOffStageClock(0);
+            inst->setStageBeams(&m_stage);
             byPalette.insert(pid, inst);
             m_instances.append(inst);
         }
@@ -123,6 +126,7 @@ void BlindEffects::setScenes(const QList<quint32> &sceneIds)
 void BlindEffects::advance(qint64 ms)
 {
     m_clockMs += qMax<qint64>(0, ms);
+    m_stage.begin(m_clockMs);
     for (EffectInstance *inst : m_instances)
     {
         inst->setOffStageClock(m_clockMs);
@@ -152,5 +156,15 @@ QHash<quint32, QByteArray> BlindEffects::apply(QHash<quint32, QByteArray> levels
         const uchar now = uchar(bytes.at(int(w.channel)));
         bytes[int(w.channel)] = char(htp ? qMax(now, w.value) : w.value);
     }
+    if (wantsBeams())
+        m_stage.setValues(levels);
     return levels;
+}
+
+bool BlindEffects::wantsBeams() const
+{
+    for (const EffectInstance *inst : m_instances)
+        if (inst->wantsBeams())
+            return true;
+    return false;
 }

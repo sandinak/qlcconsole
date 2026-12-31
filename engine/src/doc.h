@@ -71,6 +71,7 @@ class ShowEmbedding;
 #define KXMLQLCStagedFixtures QStringLiteral("StagedFixtures")
 #define KXMLQLCStartupFunction QStringLiteral("Autostart")
 #define KXMLQLCNextFixtureGroup QStringLiteral("NextFixtureGroup")
+#define KXMLQLCNextFixture QStringLiteral("NextFixture")
 
 class QLC_ENGINE_EXPORT Doc final : public QObject
 {
@@ -352,6 +353,11 @@ public:
     /** Reset Doc's modified state (i.e. it is no longer in need of saving) */
     void resetModified();
 
+    /** While one lives, what this Doc's own thread does to it is no change to
+     *  save: functions and palettes made only to show something (the Show
+     *  Tree's Try), which saveXML() leaves out. */
+    class NothingToSave;
+
 signals:
     /** Signal that this Doc has been modified (or unmodified) */
     void modified(bool state);
@@ -361,6 +367,7 @@ protected:
     /** The current Doc load status */
     LoadStatus m_loadStatus;
     bool m_modified;
+    int m_nothingToSave = 0;        //!< NothingToSave: of the Doc's thread alone
     QTimer m_autosaveTimer;
 
     /*********************************************************************
@@ -989,15 +996,54 @@ protected:
     bool m_fixturesListCacheUpToDate;
     QList<Fixture*> m_fixturesListCache;
 
+    /** What the universes were last told a channel is: what says whether it
+     *  is still the same one. */
+    struct PatchedChannel
+    {
+        QString name;               //!< the definition's own, shared
+        quint32 abs = 0;            //!< absolute: universe << 9 | address
+        int group = -1;
+        bool fine = false;          //!< the low byte of the one before it
+        bool operator==(const PatchedChannel &o) const
+            { return abs == o.abs && group == o.group && fine == o.fine && name == o.name; }
+        bool operator!=(const PatchedChannel &o) const { return !(*this == o); }
+    };
+    /** In the order of the absolute channel. A list, not a hash: a show has
+     *  one per light, and a QHash takes 2 KB for three channels. */
+    typedef QList <PatchedChannel> PatchedChannels;
+    /** The one at @p abs, NULL if @p channels has none there. */
+    static const PatchedChannel *channelAt(const PatchedChannels &channels, quint32 abs);
+    /** What applyFixtureToUniverses() told the universes, by fixture. They
+     *  are told again when a light's mode or address has changed since
+     *  (slotFixtureChanged()), or the masters hold its old channels. */
+    QHash <quint32, PatchedChannels> m_patchedChannels;
+    /** @p fixture's channels as it is patched now. */
+    static PatchedChannels patchedChannels(const Fixture *fixture);
+    /** The 16-bit pairs on @p channels gone, but for another fixture's
+     *  (@p id: whose they were). */
+    void clearPairs(const PatchedChannels &channels, quint32 id);
+
     /** Register a patched fixture's channel capabilities/defaults/modifiers
-     *  with the universes it lives in, growing them if needed. */
-    void applyFixtureToUniverses(Fixture *fixture, bool crossUniverse);
+     *  with the universes it lives in, growing them if needed. A channel
+     *  another fixture holds is left to it, and one that was in @p before,
+     *  the same as now, keeps the value it has. */
+    void applyFixtureToUniverses(Fixture *fixture, bool crossUniverse,
+                                 const PatchedChannels &before = PatchedChannels());
 
     /** Map of the addresses occupied by fixtures */
     QHash <quint32, quint32> m_addresses;
 
     /** Latest assigned fixture ID */
     quint32 m_latestFixtureId;
+
+    /** One past the highest ID a deleted fixture had: a new fixture's ID is
+     *  this or more, so a cue that still names the deleted one never lights
+     *  the new one. Saved with the show once a fixture has been deleted. */
+    quint32 m_fixtureIdMark = 0;
+    /** Whether the fixtures the show names have been looked through for
+     *  deleted ones (a show saved before the mark was): at the first fixture
+     *  added to it. */
+    bool m_fixtureNamesRead = false;
 
     /*********************************************************************
      * Fixture groups
@@ -1436,6 +1482,18 @@ private:
     void postLoad();
 
     QString m_errorLog;
+};
+
+/* Out here, not inside Doc: a class body in front of its signals hides them
+   from DllSignals_Test's reading of this header. */
+class Doc::NothingToSave
+{
+public:
+    explicit NothingToSave(Doc *doc) : m_doc(doc) { ++m_doc->m_nothingToSave; }
+    ~NothingToSave() { --m_doc->m_nothingToSave; }
+private:
+    Q_DISABLE_COPY(NothingToSave)
+    Doc *m_doc;
 };
 
 /** @} */

@@ -1015,6 +1015,22 @@ void FocusCalls_Test::aFocusCallCueArmsThenStartsOnTheController()
              qPrintable(said.last().at(0).toString()));
     QCOMPARE(why, said.last().at(0).toString());
     QCOMPARE(fcc->state(), FocusCallCue::Armed);
+    // Kept for the screen, until the cue is left; and known before Start.
+    QCOMPARE(fcc->refusal(), why);
+    QString full;
+    QCOMPARE(fcc->nothingToFocus(&full), QString("this show has no focus calls"));
+    QCOMPARE(full, why);
+    fcc->cueCurrent(list, house);
+    QVERIFY(fcc->refusal().isEmpty());
+    // A call with nobody in it is nothing to focus either, and GO onto the
+    // cue says that, not that it is ready.
+    m_doc->programmer()->focusCalls()->setCalls({ FocusCall() });
+    QCOMPARE(fcc->nothingToFocus(), QString("the show's focus calls have no lights"));
+    fcc->cueCurrent(list, focus);
+    QCOMPARE(said.last().at(0).toString(),
+             QString("Venue focus can't begin. The focus calls have no lights: their groups are empty."));
+    m_doc->programmer()->focusCalls()->setCalls({ c1 });
+    QVERIFY(fcc->nothingToFocus().isEmpty());
     fcc->setRunningCueProbe({});
     m_doc->setMode(Doc::Design);
 }

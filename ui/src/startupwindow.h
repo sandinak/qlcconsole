@@ -67,9 +67,9 @@ public:
 
     /** The same, with a button per answer (Title Case), under the
      *  question: returns the index of the one pressed. @a detail, if any,
-     *  goes in the log with the question. */
+     *  goes in the log with the question. @a preferred is the default. */
     int ask(const QString &question, const QStringList &answers,
-            const QString &detail = QString());
+            const QString &detail = QString(), int preferred = 0);
 
 private:
     QVBoxLayout *m_layout;

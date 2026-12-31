@@ -54,7 +54,7 @@ teacher says. It can be turned into a deck as it is.*
 
 - ✎ → the Look Editor: *A shared palette: changing it changes every cue
   and scene that uses it.*
-- Pick the violet: **Changed: 1.0.2 Chorus, 1.0.2.5 Flash, 1.0.3 Scream**.
+- Pick the violet: **Also changed 2 other cues**, the flash and the scream.
 - Picture: `rig-chorus-violet.png`.
 
 ## 9. Your turn

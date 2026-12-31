@@ -45,7 +45,7 @@ public:
     /** False on the offscreen platform (tests): counted, not played. */
     bool audible() const;
 
-    /** Settings > Timeline click: the sound on or off (default on) and its
+    /** Settings ▸ This Computer ▸ Timeline Click: the sound on or off (default on) and its
      *  volume, 0-100 (default 70). This computer's (QSettings). Off, a click
      *  still counts and flashes the display; it makes no sound. */
     static bool soundOn();

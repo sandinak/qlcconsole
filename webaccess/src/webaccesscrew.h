@@ -25,6 +25,7 @@
 #include <QString>
 #include <QTimer>
 
+class WebAccessCalls;
 class Doc;
 
 /**
@@ -35,6 +36,9 @@ class Doc;
  * station's calls as their cues come up in the Run's order -- STANDBY on
  * the cue GO plays next, GO for a moment when that cue fires -- and a
  * "Standing by" button whose acknowledgement the Run tab shows.
+ *
+ * The stage manager's view (/calls, WebAccessCalls) is a client too, by the
+ * same PIN: it is shown every station's calls and answers none.
  *
  * A call fires nothing: no lease, no hold, nothing a lost phone could keep.
  * Each page is a client (an opaque pointer: the WebSocket connection).
@@ -81,6 +85,10 @@ public:
     enum Result { Done, BadPair, NoStation, NeedPin, NoCall };
     /** @p client scanned a station's QR: QLC+CREW|pair|show|id|token */
     Result pair(const void *client, const QString &showId, quint32 id, const QString &token);
+    /** @p client's page is the stage manager's view: QLC+CREW|calls|show,
+     *  @p showId from its QR (empty: the address was typed). The PIN alone
+     *  lets it see: the id only makes it known to the PIN count. */
+    void watchCalls(const void *client, const QString &showId);
     /** The page's heartbeat: it is there */
     void beat(const void *client);
     /** "Standing by" for cue @p cueId: only the cue the station is on
@@ -107,6 +115,9 @@ public:
 
 signals:
     void stateChanged(const void *client, const QByteArray &json);
+    /** The stage manager's script and cues (WebAccessCalls::book()), to a
+     *  view that has not had them as they are now */
+    void bookChanged(const void *client, const QByteArray &json);
 
 private slots:
     void poll();
@@ -126,6 +137,11 @@ private:
     QSet<const void *> m_clients;
     struct Pairing { QString showId; quint32 id = 0; QString token; };
     QHash<const void *, Pairing> m_pairOf;
+    /** The stage manager's views, each with the show id its QR gave */
+    QHash<const void *, QString> m_callers;
+    /** ... and the book each was last sent */
+    QHash<const void *, int> m_bookSent;
+    WebAccessCalls *m_calls;
     QSet<const void *> m_unlocked;
     QHash<const void *, qint64> m_heard;
     QHash<const void *, QByteArray> m_last;

@@ -16,6 +16,7 @@
 */
 
 #include <QtTest>
+#include <QFileInfo>
 #include <QSettings>
 #include <QMessageBox>
 #include <QDialog>
@@ -30,6 +31,7 @@
 #undef protected
 #undef private
 
+#include "recoverycopy.h"
 #include "signalwatcher.h"
 #include "fixture.h"
 
@@ -104,7 +106,6 @@ void SignalSave_Test::cleanup()
     doc->setMode(Doc::Design);
     doc->clearContents();
     doc->resetModified();
-    m_app->m_heldAutosave.clear();
     m_app->m_damagedFile.clear();
     m_app->m_quitBySignal = false;
     m_app->m_signalPatienceMs = 60000;
@@ -163,11 +164,11 @@ void SignalSave_Test::usr1SavesAndRunsOn()
 {
     QVERIFY(changeShow());
     m_app->slotAutosave();
-    QVERIFY(QFile::exists(m_show + ".autosave"));
+    QVERIFY(QFile::exists(RecoveryCopy::fileName(m_show)));
     send(SIGUSR1);
     QVERIFY(contents(m_show).contains("Changed"));
     QVERIFY(!m_app->doc()->isModified());
-    QVERIFY(!QFile::exists(m_show + ".autosave"));
+    QVERIFY(!QFile::exists(RecoveryCopy::fileName(m_show)));
     QVERIFY2(result().contains("SIGUSR1: SAVED " + m_show + "; still running"), qPrintable(result()));
     QCOMPARE(m_exits, 0);
 }
@@ -232,9 +233,9 @@ void SignalSave_Test::aRunningShowIsNeverQuit()
     QCOMPARE(doc->mode(), Doc::Operate);
     QCOMPARE(doc->isRehearsalMode(), rehearsal);
     QCOMPARE(contents(m_show), before);
-    QVERIFY(contents(m_show + ".autosave").contains("Changed"));
+    QVERIFY(contents(RecoveryCopy::fileName(m_show)).contains("Changed"));
     QVERIFY(doc->isModified());
-    QVERIFY2(result().contains("RECOVERY COPY SAVED " + m_show + ".autosave")
+    QVERIFY2(result().contains("RECOVERY COPY SAVED " + RecoveryCopy::fileName(m_show))
              && result().contains("still running"), qPrintable(result()));
     m_app->hide();
 }
@@ -242,17 +243,20 @@ void SignalSave_Test::aRunningShowIsNeverQuit()
 void SignalSave_Test::aFailedSaveStaysOpen()
 {
     QVERIFY(changeShow());
-    // A folder where the save writes first: it fails, for root too.
-    QVERIFY(QDir().mkpath(m_show + ".temp"));
-    const QByteArray before = contents(m_show);
+    // The show is a link to a drive that has gone: it fails, for root too.
+    const QString kept = m_show + ".kept";
+    QVERIFY(QFile::rename(m_show, kept));
+    QVERIFY(QFile::link(m_dir->filePath("gone/Remote.qlcc"), m_show));
+    const QByteArray before = contents(kept);
     m_app->show();
     send(SIGUSR2);
     QCOMPARE(m_exits, 0);
     QVERIFY(m_app->isVisible());
-    QCOMPARE(contents(m_show), before);
+    QVERIFY(QFileInfo(m_show).isSymLink() && !QFile::exists(m_show));
+    QCOMPARE(contents(kept), before);
     QVERIFY(m_app->doc()->isModified());
     QVERIFY2(result().contains("SIGUSR2: NOT SAVED: could not write"), qPrintable(result()));
-    QVERIFY(contents(m_show + ".autosave").contains("Changed"));
+    QVERIFY(contents(RecoveryCopy::fileName(m_show)).contains("Changed"));
     m_app->hide();
 }
 
@@ -270,7 +274,7 @@ void SignalSave_Test::aShowChangedElsewhereIsNotSavedOver()
     QVERIFY(m_app->isVisible());
     QCOMPARE(contents(m_show), theirs);
     QVERIFY(m_app->doc()->isModified());
-    QVERIFY(contents(m_show + ".autosave").contains("Changed"));
+    QVERIFY(contents(RecoveryCopy::fileName(m_show)).contains("Changed"));
     QVERIFY2(result().contains("NOT SAVED: " + m_show + " was changed by another computer")
              && result().contains("RECOVERY COPY SAVED") && !result().contains("could not write"),
              qPrintable(result()));
@@ -294,25 +298,26 @@ void SignalSave_Test::aDamagedShowIsNotSavedOver()
     QVERIFY(changeShow());
     send(SIGUSR2);
     QCOMPARE(contents(m_show), before);
-    QVERIFY(contents(m_show + ".autosave").contains("Changed"));
+    QVERIFY(contents(RecoveryCopy::fileName(m_show)).contains("Changed"));
     QCOMPARE(m_exits, 1);
 }
 
 void SignalSave_Test::anAutosaveNotOfferedYetIsKept()
 {
-    const QString held = m_show + ".autosave";
-    QFile f(held);
+    // The last session's, found when nobody could be asked about it.
+    const QString found = RecoveryCopy::fileName(m_show);
+    const QByteArray theirs = "<Workspace AutosaveBy=\"another-run\"/>";
+    QFile f(found);
     QVERIFY(f.open(QIODevice::WriteOnly));
-    f.write("the last session's");
+    f.write(theirs);
     f.close();
-    m_app->m_heldAutosave = QFileInfo(held).absoluteFilePath();
     QVERIFY(changeShow());
     m_app->doc()->setMode(Doc::Operate);
     send(SIGUSR1);
-    QCOMPARE(contents(held), QByteArray("the last session's"));
-    const QStringList kept = QDir(m_dir->path()).entryList({ "Remote.qlcc.autosave-*" });
-    QCOMPARE(kept.size(), 1);
-    QVERIFY(contents(m_dir->filePath(kept.first())).contains("Changed"));
+    QCOMPARE(contents(found), theirs);
+    const QString own = RecoveryCopy::fileName(m_show, 2);
+    QVERIFY(contents(own).contains("Changed"));
+    QVERIFY2(result().contains("RECOVERY COPY SAVED " + own), qPrintable(result()));
 }
 
 void SignalSave_Test::anOpenQuestionIsCancelledNotAnswered()

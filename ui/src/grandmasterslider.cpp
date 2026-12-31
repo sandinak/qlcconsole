@@ -39,8 +39,11 @@ GrandMasterSlider::GrandMasterSlider(QWidget* parent, InputOutputMap *ioMap)
 
     QString sStyle = AppUtil::getStyleSheet("GRANDMASTER");
     if (sStyle.isEmpty())
+        // The strip is light in every theme, so what is written on it is dark:
+        // a dark theme's own pale text was 1.2:1 there.
         sStyle = "QFrame { background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #D6D2D0, stop: 1 #AFACAB); "
-                 "border: 1px solid gray; border-radius: 4px; }";
+                 "border: 1px solid gray; border-radius: 4px; } "
+                 "QLabel { color: #1c1c1c; }";  // colour-ok: the strip is light in every theme
     setStyleSheet(sStyle);
     setSizePolicy(QSizePolicy::Maximum, QSizePolicy::MinimumExpanding);
 
@@ -170,17 +173,10 @@ void GrandMasterSlider::updateTooltip()
 void GrandMasterSlider::updateDisplayValue()
 {
     int value = m_slider->value();
-    QString str;
-    if (m_ioMap->grandMasterValueMode() == GrandMaster::Limit)
-    {
-        str = QString("%1").arg(value, 3, 10, QChar('0'));
-    }
-    else
-    {
-        int p = floor(((double(value) / double(UCHAR_MAX)) * double(100)) + 0.5);
-        str = QString("%1%").arg(p, 2, 10, QChar('0'));
-    }
-    m_valueLabel->setText(str);
+    // In percent in both modes, as the footer's; 0 to 255 on hover.
+    const int p = floor(((double(value) / double(UCHAR_MAX)) * double(100)) + 0.5);
+    m_valueLabel->setText(QString("%1%").arg(p, 2, 10, QChar('0')));
+    m_valueLabel->setToolTip(tr("DMX %1 of 255").arg(value));
     sendFeedback();
 }
 

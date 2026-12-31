@@ -102,6 +102,7 @@ private slots:
      *  and Pattern 0 is each effect's own (seeded by its palette). */
     void matrixVeinsRiseWithDepthAndHaze();
     void paletteStepsStepThroughEveryColour();
+    void paletteStepsShowEachPaletteAsALayersColour();
     /** Matrix Image: a GIF kept in the show as a data URI, decoded once,
      *  played at its own pace or on the beat, fitted, filled or stretched,
      *  and through a look's save and load to DMX. */
@@ -132,6 +133,9 @@ private slots:
     /** A one-shot script told to loop (or repeat) starts each run afresh;
      *  left as it is, it runs once. */
     void aOneShotScriptCanLoop();
+    /** Answers as numbers that say they are longer than they are, or start
+     *  past their end, are not read. */
+    void anAnswerLongerThanItIsIsNotRead();
     void anotherEffectPickedPlaysAtOnceDespiteARelease();
 
     /** Effect fades (0.4): the depth ramps 0 -> 1 over the fade in and

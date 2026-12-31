@@ -91,6 +91,10 @@ namespace ItemIcons
     /** A lightning bolt: a hit (a busking one-shot) wherever hits are listed
      *  -- the Show Tree's Hits rows and their cues. Nothing else uses a bolt. */
     QIcon hitIcon();
+    /** A fade curve (FadeShape::Shape) as its shape: the level going up over
+     *  the time of the fade. Beside its name wherever one is picked;
+     *  FadeShape::Inherit is a dashed line, whatever the cue's is. */
+    QIcon fadeCurveIcon(int shape);
     QIcon swatchIcon(const QColor &color);
     QIcon kindIcon(FixtureKind kind, bool group = false);
 

@@ -53,7 +53,7 @@ namespace ShowPin
 }
 
 /**
- * The show's Operate settings (File ▸ Show Settings): whether opening it
+ * The show's Operate settings (Settings ▸ Operate & PIN): whether opening it
  * goes straight to Operate, and the show's PIN, which going back to Design
  * asks for only when that is ticked.
  * Saved with the show as <Operate OpenIn="1" PinHash="..." LockDesign="0"
@@ -80,7 +80,7 @@ public:
     /** Set (a valid PIN) or, with an empty one, remove the PIN. False, and
      *  nothing changed, for an invalid PIN. */
     bool setPin(const QString &pin);
-    /** Set an already-hashed PIN (ShowPin::hash()), as Show Settings does
+    /** Set an already-hashed PIN (ShowPin::hash()), as Settings does
      *  on OK; empty removes it. */
     void setPinHash(const QString &hash);
     /** Going back to Design asks for the PIN: a PIN is set and "lock Design"

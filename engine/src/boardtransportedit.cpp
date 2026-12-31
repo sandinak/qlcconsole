@@ -44,6 +44,7 @@
 #include <QTimer>
 
 #include "boardtransport.h"
+#include "steadyclock.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
@@ -251,7 +252,7 @@ bool BoardTransport::designOnly(quint32 universe, const SurfaceLayout &l, const 
     if (m_doc->mode() == Doc::Design)
         return false;
     // A fader sends a value a step: said once in a while, never a flood.
-    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
     if (!m_refusedAt.contains(universe) || now - m_refusedAt.value(universe) >= 2000)
     {
         m_refusedAt.insert(universe, now);
@@ -295,7 +296,7 @@ void BoardTransport::moveLayerFader(quint32 universe, const SurfaceLayout &l, in
     if (layer == kNone && mode(universe) == Build && buildLayerOn(universe, strip, nullptr))
     {
         // A scene's, an effect's... row: the fader has no job (decided 2026-12-13); said now and then.
-        const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+        const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
         if (!m_noJobAt.contains(universe) || now - m_noJobAt.value(universe) >= 2000)
         {
             m_noJobAt.insert(universe, now);
@@ -332,6 +333,8 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
     const int rec = int(s.rec.indexOf(channel));
     const int strip = qMax(qMax(sel, mute), qMax(solo, rec));
     const QString key = sel >= 0 ? tr("SEL %1") : mute >= 0 ? tr("MUTE %1") : solo >= 0 ? tr("SOLO %1") : tr("REC %1");
+    if (sel >= 0 && typeStrip(universe, l, sel))
+        return;
     // A target's strip: REC is Record Moves in Cue (boardtransportmoves.cpp).
     if (level(universe) == Level::Cue && stripLayer(universe, strip) == kNone && stripHit(universe, strip) == kNone
             && stripMove(universe, strip) != kNone)
@@ -475,7 +478,7 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
     {
         const bool had = (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending())
                          || !m_hitRides.isEmpty() || !m_moveRides.isEmpty();
-        m_hitRides.clear();
+        dropHitRides();
         dropMoveRides();
         if (rides != nullptr)
             rides->drop();
@@ -495,7 +498,7 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
            was not undone). The next UNDO goes to the history. */
         if ((rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending()) || !m_hitRides.isEmpty() || !m_moveRides.isEmpty())
         {
-            m_hitRides.clear();
+            dropHitRides();
             dropMoveRides();
             if (rides != nullptr)
                 rides->drop();
@@ -574,13 +577,18 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
 
 void BoardTransport::flashEnter(quint32 universe)
 {
-    m_enterFlashAt.insert(universe, m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch());
+    m_enterFlashAt.insert(universe, m_clock ? m_clock() : SteadyClock::ms());
     lampKeys(universe);
     QTimer::singleShot(kEnterFlashMs + 20, this, [this, universe]() { lampKeys(universe); });
 }
 
 void BoardTransport::jogCues(quint32 universe, const SurfaceLayout &l, int steps)
 {
+    if (isTyping() && m_typing.step)
+    {
+        m_typing.step(steps);
+        return;
+    }
     ShowTreeController *st = m_doc->showTree();
     const quint32 cue = editCue();
     const CueList *list = st != nullptr ? st->listOfCue(cue) : nullptr;
@@ -842,7 +850,7 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
         if (design && (pending || effectPickPending(universe)))
             return L::Engaged;
         // ENTER with nothing to store: lit for a moment (flashEnter()).
-        const qint64 t = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+        const qint64 t = m_clock ? m_clock() : SteadyClock::ms();
         return m_enterFlashAt.contains(universe) && t - m_enterFlashAt.value(universe) < kEnterFlashMs
                    ? L::On : L::Dark;
     }

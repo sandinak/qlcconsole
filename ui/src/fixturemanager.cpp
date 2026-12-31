@@ -55,6 +55,7 @@
 #include "qlcfixturedef.h"
 #include "qlcchannel.h"
 #include "qlcfile.h"
+#include "qxwimporter.h"
 
 #include "createfixturegroup.h"
 #include "creategroupsdialog.h"
@@ -74,6 +75,7 @@
 #include "contextmenus.h"
 #include "focusmenu.h"
 #include "groupedits.h"
+#include "rigdelete.h"
 #include "selectionmenu.h"
 #include "selectionhintchip.h"
 #include "whyonpanel.h"
@@ -105,6 +107,7 @@
 #include "doc.h"
 #include "programmercontroller.h"
 #include "monitor/monitor.h"
+#include "monitorproperties.h"
 #include "outputrulesdialog.h"
 #include "universepatcher.h"
 #include "connectioneditor.h"
@@ -119,6 +122,9 @@
 #include "virtualconsole.h"
 #include "vcslider.h"
 #include "vcframe.h"
+#include "showtreecontroller.h"
+#include "outputrulekeeper.h"
+#include "rigmenus.h"
 #include <QDialog>
 #include <QDialogButtonBox>
 
@@ -614,17 +620,11 @@ void FixtureManager::slotFixtureGroupRemoved(quint32 id)
         m_groupEditorId = FixtureGroup::invalidId();
     }
 
-    for (int i = 0; i < m_fixtures_tree->topLevelItemCount(); i++)
-    {
-        QTreeWidgetItem* item = m_fixtures_tree->topLevelItem(i);
-        Q_ASSERT(item != NULL);
-        QVariant var = item->data(KColumnName, PROP_GROUP);
-        if (var.isValid() && var.toUInt() == id)
-        {
-            delete item;
-            break;
-        }
-    }
+    /* Wherever it is listed: groups sit under Fixture Groups and its folders,
+       never at the top, where this used to look (the row stayed, and clicking
+       it showed the page of whichever group was open before). */
+    while (QTreeWidgetItem *item = m_fixtures_tree->groupItem(id))
+        delete item;
 
     updateGroupMenu();
 }
@@ -928,6 +928,8 @@ void FixtureManager::updateView()
     const bool wantSteps = m_doc->fixtures().isEmpty() && m_fixtures_tree->selectedItems().isEmpty();
     if ((m_firstSteps != NULL) != wantSteps && (m_firstSteps != NULL || m_info != NULL))
         slotSelectionChanged();
+    else if (m_picked != NULL)
+        slotSelectionChanged();         // patched, placed, renamed: say what is so now
 }
 
 void FixtureManager::updateChannelsGroupView()
@@ -1018,6 +1020,11 @@ void FixtureManager::clearRightPane()
     {
         delete m_firstSteps;
         m_firstSteps = NULL;
+    }
+    if (m_picked != NULL)
+    {
+        delete m_picked;
+        m_picked = NULL;
     }
     if (m_groupEditor != NULL)
     {
@@ -1183,6 +1190,180 @@ void FixtureManager::showFirstSteps()
     m_splitter->restoreState(state);
 }
 
+void FixtureManager::pickedUnder(const QList<QTreeWidgetItem *> &rows, QList<quint32> *fixtureIds,
+                                 QList<quint32> *groupIds, int *universes) const
+{
+    for (QTreeWidgetItem *row : rows)
+    {
+        const QVariant gv = row->data(KColumnName, PROP_GROUP);
+        const QVariant fv = row->data(KColumnName, PROP_ID);
+        if (gv.isValid())
+        {
+            if (!groupIds->contains(gv.toUInt()))
+                groupIds->append(gv.toUInt());
+        }
+        else if (row->data(KColumnName, PROP_UNIVERSE).isValid())
+            ++*universes;
+        else if (fv.isValid())
+        {
+            // A fixture's row, or one of its heads': the fixture.
+            if (m_doc->fixture(fv.toUInt()) != NULL && !fixtureIds->contains(fv.toUInt()))
+                fixtureIds->append(fv.toUInt());
+        }
+        else
+        {
+            QList<QTreeWidgetItem *> in;
+            for (int i = 0; i < row->childCount(); ++i)
+                in << row->child(i);
+            pickedUnder(in, fixtureIds, groupIds, universes);
+        }
+    }
+}
+
+/* "1 items selected" was all this page said with a folder of eight lights
+   picked; what to do with them was only on the right-click menu. */
+void FixtureManager::showPicked()
+{
+    QByteArray state = m_splitter->saveState();
+    clearRightPane();
+
+    const QList<QTreeWidgetItem *> rows = m_fixtures_tree->selectedItems();
+    QList<quint32> loose, groups;
+    int universes = 0;
+    pickedUnder(rows, &loose, &groups, &universes);
+
+    // Every light concerned, once each: the ones picked and the groups' own.
+    QList<quint32> lights = loose;
+    for (quint32 gid : std::as_const(groups))
+        if (FixtureGroup *g = m_doc->fixtureGroup(gid))
+            for (quint32 fid : g->fixtureList())
+                if (!lights.contains(fid))
+                    lights << fid;
+
+    /* What they are, most of a kind first: "8 × SlimPAR Pro H USB". A model's
+       name has no plural and can begin with a number of its own ("36LED Moving
+       Head"), so the count is set off from it. */
+    QMap<QString, int> kinds;
+    int staged = 0, waiting = 0;
+    QList<quint32> onPlot;
+    const MonitorProperties *props = m_doc->monitorProperties();
+    for (quint32 fid : std::as_const(lights))
+    {
+        const Fixture *fx = m_doc->fixture(fid);
+        if (fx == NULL)
+            continue;
+        ++kinds[fx->groupingModel()];
+        const bool placed = props != NULL && props->containsFixture(fid);
+        if (placed)
+            onPlot << fid;
+        if (!fx->isPatched())
+        {
+            ++staged;
+            if (!placed)
+                ++waiting;      // in the Studio's Inventory, to drag from
+        }
+    }
+    QStringList names = kinds.keys();
+    std::stable_sort(names.begin(), names.end(), [&kinds](const QString &a, const QString &b) {
+        return kinds.value(a) > kinds.value(b);
+    });
+    const int count = int(lights.size());
+
+    QString title;
+    if (universes > 0 && loose.isEmpty() && groups.isEmpty())
+        title = universes == 1 ? tr("1 universe") : tr("%1 universes").arg(universes);
+    else if (count == 0 && rows.size() == 1)
+        title = rows.first()->text(KColumnName);
+    else if (names.size() == 1)
+        title = count == 1 ? names.first() : tr("%1 × %2").arg(count).arg(names.first());
+    else
+        title = tr("%1 fixtures").arg(count);
+
+    QStringList lead;
+    if (names.size() > 1)
+    {
+        const int most = 4;
+        QStringList said;
+        for (int i = 0; i < qMin(most, int(names.size())); ++i)
+            said << tr("%1 × %2").arg(kinds.value(names.at(i))).arg(names.at(i));
+        if (names.size() > most)
+            said << tr("%n more kind(s)", "", int(names.size()) - most);
+        lead << said.join(QStringLiteral(", ")) + QLatin1Char('.');
+    }
+    if (groups.size() == 1 && loose.isEmpty() && m_doc->fixtureGroup(groups.first()) != NULL)
+        lead << tr("In the group %1.").arg(m_doc->fixtureGroup(groups.first())->name());
+    else if (!groups.isEmpty())
+        lead << (groups.size() == 1 ? tr("1 group.") : tr("%1 groups.").arg(groups.size()));
+    if (count > 0)
+    {
+        if (staged == count)
+            lead << (count == 1 ? tr("No address yet: it waits in the Inventory.")
+                                : tr("No address yet: they wait in the Inventory."));
+        else if (staged > 0)
+            lead << tr("%1 of them have no address yet.").arg(staged);
+    }
+    else if (universes == 0)
+        lead << tr("Nothing in it yet.");
+    else
+        lead << tr("Pick one to see its addresses.");
+
+    m_picked = new FirstSteps(title, lead.join(QLatin1Char(' ')), this);
+    m_picked->setObjectName(QStringLiteral("fixturesPicked"));
+
+    /* The same steps as the right-click menu's, by the same names. Queued:
+       each one can change the selection, which takes this page away. The
+       patch lock (slotModeChanged()) greys what Operate doesn't change. */
+    ShowLevel *lv = ShowLevel::instance();
+    auto step = [this, lv](const QString &name, const QString &text, const QString &why, const QString &levelKey,
+                           const std::function<void()> &act) {
+        QPushButton *b = m_picked->addStep(name, text, why);
+        connect(b, &QPushButton::clicked, this, act, Qt::QueuedConnection);
+        if (!levelKey.isEmpty())
+            lv->bind(b, levelKey);
+        return b;
+    };
+    if (count > 0)
+    {
+        step(QStringLiteral("pickedPatch"), AppUtil::patchActionText(count),
+             staged > 0 ? tr("Give a universe and addresses, one after the other.")
+                        : tr("Move to other addresses, as a block."),
+             QStringLiteral("fixtures.inventory"), [this, lights]() { patchOrReaddress(lights); });
+        if (waiting > 0)
+            step(QStringLiteral("pickedPlace"), tr("Place on the Plot"),
+                 tr("In the Lighting Studio: drag from its Inventory to where each one hangs."), QString(),
+                 [this]() { ShowStatus::instance()->runAction(QStringLiteral("fixtures.onplot"), this, QVariantList()); })
+                ->setProperty("patchLockKeep", true);       // goes there; edits nothing
+        else if (!onPlot.isEmpty())
+            step(QStringLiteral("pickedShow"), tr("Show on the Plot"), tr("In the Lighting Studio."), QString(),
+                 [this, onPlot]() {
+                     QVariantList items;
+                     for (quint32 fid : onPlot)
+                         items << fid;
+                     ShowStatus::instance()->runAction(QStringLiteral("fixtures.onplot"), this, items);
+                 })->setProperty("patchLockKeep", true);
+        step(QStringLiteral("pickedGroup"), ContextMenus::createGroupFromSelectionText(),
+             tr("Cues and palettes can then use all of them by one name."), QStringLiteral("fixtures.groups"),
+             [this, loose, groups]() {
+                 createGroupsFromSelection(loose, groups, commonGroupFolder(m_doc, groups));
+             });
+        if (Monitor::instance() != NULL)
+            step(QStringLiteral("pickedProperties"), ContextMenus::fixturePropertiesText(),
+                 tr("What they share, changed for all of them at once."), QString(), [lights]() {
+                     Monitor *mon = Monitor::instance();
+                     if (mon != NULL && lights.size() > 1)
+                         mon->editFixturesProperties(lights);
+                     else if (mon != NULL)
+                         mon->editFixtureProperties(lights.first());
+                 })->setProperty("patchLockKeepDesign", true);
+    }
+    else if (rows.size() == 1 && rows.first()->data(KColumnName, PROP_INVENTORY).isValid())
+        step(QStringLiteral("pickedAdd"), m_addInventoryAction->text(), tr("Pick a fixture and how many."),
+             QStringLiteral("fixtures.inventory"), [this]() { addToInventory(); });
+    m_splitter->insertWidget(1, m_picked);
+
+    m_splitter->restoreState(state);
+}
+
 QList<quint32> FixtureManager::pickedFixtures() const
 {
     QList<quint32> ids;
@@ -1343,15 +1524,19 @@ void FixtureManager::slotSelectionChanged()
         return;
     }
 
-    // Nothing selected, or a multi/mixed selection with no single clear
-    // target (e.g. several fixtures) → a generic info browser.
+    // A folder, or several rows → what they are, and the next steps.
+    if (selectedCount > 0)
+    {
+        showPicked();
+        slotModeChanged(m_doc->mode());
+        return;
+    }
+
     if (m_info == NULL)
         createInfo();
-    m_info->setText(selectedCount == 0
-        ? tr("<HTML><BODY><H1>Nothing selected</H1>"
-             "<P>Select a fixture, group, universe, or power source "
-             "from the list.</P></BODY></HTML>")
-        : tr("<HTML><BODY><H1>%1 items selected</H1></BODY></HTML>").arg(selectedCount));
+    m_info->setText(tr("<HTML><BODY><H1>Nothing selected</H1>"
+                       "<P>Select a fixture, group, universe, or power source "
+                       "from the list.</P></BODY></HTML>"));
 
     // Enable/disable actions
     slotModeChanged(m_doc->mode());
@@ -1882,6 +2067,8 @@ QString FixtureManager::fixtureInfo(const Fixture *fixture) const
         info += "<HR>";
         info += "<DIV CLASS='author' ALIGN='right'>";
         info += tr("Fixture definition author: ") + fixtureDef->author();
+        if (fixtureDef->version().isValid())
+            info += QStringLiteral("<BR>") + tr("Fixture definition %1").arg(fixtureDef->version().text());
         info += "</DIV>";
     }
 
@@ -2092,6 +2279,8 @@ void FixtureManager::initActions()
 
     m_remapAction = new QAction(QIcon(":/remap.png"),
                                tr("Remap Fixtures…"), this);
+    m_remapAction->setToolTip(tr("For a show made in QLC+: move its scenes to another set of lights, saved as "
+                                 "a new file. Not for a show with cues."));
     connect(m_remapAction, SIGNAL(triggered(bool)),
             this, SLOT(slotRemap()));
 
@@ -2218,10 +2407,18 @@ void FixtureManager::initToolBar()
     // state onto it explicitly. m_addAction and m_addRGBAction are always
     // enabled/disabled together in slotModeChanged(), so tracking either is
     // equivalent.
-    connect(m_addAction, &QAction::changed, addBtn, [addBtn, this]() {
-        addBtn->setEnabled(m_addAction->isEnabled());
-    });
-    addBtn->setEnabled(m_addAction->isEnabled());
+    /* ...and why, on hover: at Student it was grey and said nothing. */
+    addBtn->setObjectName(QStringLiteral("fixturesAdd"));
+    auto follow = [addBtn, this]() {
+        const bool on = m_addAction->isEnabled();
+        addBtn->setEnabled(on);
+        addBtn->setToolTip(on ? tr("Add fixtures to the show")
+                              : !ShowLevel::shown(QStringLiteral("fixtures.inventory"))
+                                    ? ShowLevel::whyHidden(QStringLiteral("fixtures.inventory"))
+                                    : m_addAction->toolTip());
+    };
+    connect(m_addAction, &QAction::changed, addBtn, follow);
+    follow();
 
     toolbar->addAction(m_addChannelsGroupAction);
 
@@ -2331,15 +2528,23 @@ void FixtureManager::returnToInventory(const QList<quint32> &fixtureIds)
     if (QMessageBox::question(this, tr("Return to inventory"),
             tr("Release the universe and address of %n fixture(s)?\n\n"
                "They stay in the show -- placement, groups and looks are kept -- but stop "
-               "sending DMX until they are patched again.", "", fixtureIds.size()),
+               "sending DMX until they are patched again. Undo puts the addresses back.", "",
+               fixtureIds.size()),
             QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
         return;
+    // The rig's picture holds every address: one undo step.
+    Monitor *mon = Monitor::instance();
+    const QByteArray before = mon != NULL ? mon->rigSnapshot() : QByteArray();
     int done = 0;
     foreach (quint32 fid, fixtureIds)
         if (m_doc->unpatchFixture(fid))
             done++;
     if (done > 0)
+    {
+        if (mon != NULL)
+            mon->pushRigUndo(before);
         updateView();
+    }
 }
 
 void FixtureManager::patchInventory(const QList<quint32> &fixtureIds)
@@ -2596,27 +2801,11 @@ void FixtureManager::slotAddRGBPanel()
 
 void FixtureManager::removeFixture()
 {
-    if (!ShowSettingsDialog::confirmPatchChange(m_doc, this, tr("Remove the selected fixtures from the patch")))
-        return;
-    // Ask before deletion
-    if (QMessageBox::question(this, tr("Delete Fixtures"),
-                              tr("Do you want to delete the selected items?"),
-                              QMessageBox::Yes, QMessageBox::No) == QMessageBox::No)
-    {
-        return;
-    }
-
-    QListIterator <QTreeWidgetItem*> it(m_fixtures_tree->selectedItems());
-
-    // We put items to delete in sets,
-    // so no segfault happens when the same fixture is selected twice
+    // Each id once: a light in two groups can be selected on both its rows.
     QSet <quint32> groupsToDelete;
     QSet <quint32> fixturesToDelete;
-    while (it.hasNext() == true)
+    foreach (QTreeWidgetItem *item, m_fixtures_tree->selectedItems())
     {
-        QTreeWidgetItem* item(it.next());
-        Q_ASSERT(item != NULL);
-
         // Is the item a fixture ?
         QVariant var = item->data(KColumnName, PROP_ID);
         if (var.isValid() == true)
@@ -2629,39 +2818,22 @@ void FixtureManager::removeFixture()
                 groupsToDelete << var.toUInt();
         }
     }
-
-    // delete fixture groups
+    // A row whose fixture or group has gone since is passed over.
+    QList<quint32> groups, fixtures;
     foreach (quint32 id, groupsToDelete)
-        m_doc->deleteFixtureGroup(id);
-
-    // delete fixtures
+        if (m_doc->fixtureGroup(id) != NULL)
+            groups << id;
     foreach (quint32 id, fixturesToDelete)
-    {
-        /** @todo This is REALLY bogus here, since Fixture or Doc should do
-            this. However, FixtureManager is the only place to destroy fixtures,
-            so it's rather safe to reset the fixture's address space here. */
-        Fixture* fxi = m_doc->fixture(id);
-        if (fxi == NULL)
-        {
-            /* A selected row's id no longer matching a live fixture means
-               something else removed it (or the selection went stale)
-               between building this set and getting here -- there is
-               nothing left to reset or delete for it, so this used to be a
-               hard Q_ASSERT that took the whole app down over one already-
-               gone fixture. Skip it and keep going; the others in this same
-               batch are still real. */
-            qWarning() << Q_FUNC_INFO << "Selected fixture" << id
-                       << "no longer exists; skipping its deletion";
-            continue;
-        }
-        QList<Universe*> ua = m_doc->inputOutputMap()->claimUniverses();
-        int universe = fxi->universe();
-        if (universe < ua.count())
-            ua[universe]->reset(fxi->address(), fxi->channels());
-        m_doc->inputOutputMap()->releaseUniverses();
+        if (m_doc->fixture(id) != NULL)
+            fixtures << id;
+    if (groups.isEmpty() && fixtures.isEmpty())
+        return;
+    std::sort(groups.begin(), groups.end());
+    std::sort(fixtures.begin(), fixtures.end());
 
-        m_doc->deleteFixture(id);
-    }
+    if (!ShowSettingsDialog::confirmPatchChange(m_doc, this, tr("Remove the selected fixtures from the patch")))
+        return;
+    RigDelete::ask(m_doc, fixtures, groups, this);
 }
 
 void FixtureManager::removeChannelsGroup()
@@ -2981,9 +3153,10 @@ bool FixtureManager::editDefinitionAndMode(QWidget *parent, Doc *doc, quint32 fi
             }
             else
             {
-                /* Generic dimmer */
-                fxi->setFixtureDefinition(NULL, NULL);
-                fxi->setChannels(af.channels());
+                /* Generic dimmer, straight from what it was: with no mode in
+                   between, the plot asked it for its heads and crashed. */
+                QLCFixtureDef *generic = fxi->genericDimmerDef(af.channels());
+                fxi->setFixtureDefinition(generic, fxi->genericDimmerMode(generic, af.channels()));
             }
 
             // Emit changed signal
@@ -3176,8 +3349,38 @@ void FixtureManager::slotFadeConfig()
     AppUtil::updateFixtureReadiness(m_doc);     // a missing modifier replaced
 }
 
+QString FixtureManager::remapRefusal(const Doc *doc)
+{
+    bool cues = false, spotted = false;
+    if (const ShowTreeController *st = doc->showTree())
+        for (const ShowTree::Production &p : st->productions())
+            for (const ShowTree::CueList &l : p.lists)
+                cues = cues || !l.cues.isEmpty();
+    if (const OutputRuleKeeper *k = doc->outputRuleKeeper())
+        for (quint32 id : k->hazards())     // more than every hazard's default, the Board operator
+            spotted = spotted || !k->spotterPeople().isEmpty()
+                      || k->spottersOf(id) != QList<quint32>({ OutputRuleKeeper::kBoardOperator });
+    if (!cues && !spotted)
+        return QString();
+    return tr("Remap Fixtures gives every light a new number and carries only a QLC+ show's scenes and "
+              "Virtual Console over to it. This show's cues, focus calls and hazard spotters would be left "
+              "on the old numbers: the wrong lights, or none.\n\n"
+              "For another model or mode, select the lights, right-click, and choose Fixture ▸ %1 "
+              "For another address, open the light's Properties.").arg(FixtureMenu::modeText().replace(QLatin1String("&&"), QLatin1String("&")));
+}
+
 void FixtureManager::slotRemap()
 {
+    const QString refusal = remapRefusal(m_doc);
+    if (!refusal.isEmpty())
+    {
+        QMessageBox box(QMessageBox::Information, tr("Remap Fixtures"),
+                        tr("Remap Fixtures can't be used on this show."), QMessageBox::Ok, this);
+        box.setObjectName(QStringLiteral("remapRefusal"));
+        box.setInformativeText(refusal);
+        box.exec();
+        return;
+    }
     if (!ShowSettingsDialog::confirmPatchChange(m_doc, this, tr("Remap fixtures")))
         return;
     FixtureRemap fxr(m_doc, this);
@@ -3382,12 +3585,23 @@ void FixtureManager::slotImport()
     QString fileName = createDialog(true);
     if (fileName.isEmpty())
         return;
-    importFixtureList(m_doc, fileName);
+    QString said;
+    importFixtureList(m_doc, fileName, &said);
     updateView();
+    if (!said.isEmpty())
+        QMessageBox::warning(this, tr("Import Fixtures List"), said);
 }
 
-int FixtureManager::importFixtureList(Doc *doc, const QString &fileName)
+int FixtureManager::importFixtureList(Doc *doc, const QString &fileName, QString *said)
 {
+    // Whole, or not at all: half a rig is no rig, and nothing would say so.
+    const QString damage = QLCFile::damage(fileName);
+    if (said != nullptr)
+        *said = damage.isEmpty() ? tr("“%1” is not a Fixtures List.").arg(QFileInfo(fileName).fileName())
+                                 : damage + QLatin1Char(' ') + tr("Nothing was imported.");
+    if (!damage.isEmpty())
+        return -1;
+
     /* N2 (outputpatch.h, review 16 F2): one marking scope for an imported fixture list --
        all Show only before a non-network output is held. */
     InputOutputMap::ShowOnlyMarks showOnlyMarks(doc != nullptr ? doc->inputOutputMap() : nullptr);
@@ -3419,6 +3633,9 @@ int FixtureManager::importFixtureList(Doc *doc, const QString &fileName)
     }
 
     int added = 0;
+    QHash<quint32, quint32> fixtureIds;     // in the list, and here
+    QList<FixtureGroup *> groups;
+    QStringList leftOut;
     while (reader->readNextStartElement())
     {
         if (reader->name() == KXMLFixture)
@@ -3428,23 +3645,30 @@ int FixtureManager::importFixtureList(Doc *doc, const QString &fileName)
 
             if (fxi->loadXML(*reader, doc, doc->fixtureDefCache()) == true)
             {
+                const quint32 theirs = fxi->id();
                 if (doc->addFixture(fxi /*, fxi->id()*/) == true)
                 {
                     /* Success */
                     qDebug() << Q_FUNC_INFO << "Fixture" << fxi->name() << "successfully created.";
+                    fixtureIds.insert(theirs, fxi->id());
                     ++added;
                 }
                 else
                 {
-                    /* Doc is full */
+                    /* Its address is taken, or past the last universe */
                     qWarning() << Q_FUNC_INFO << "Fixture" << fxi->name() << "cannot be created.";
+                    leftOut << tr("%1 (%2.%3): its DMX address is taken or can't be used")
+                                    .arg(fxi->name()).arg(fxi->universe() + 1).arg(fxi->address() + 1);
                     delete fxi;
                 }
             }
             else
             {
                 qWarning() << Q_FUNC_INFO << "Fixture" << fxi->name() << "cannot be loaded.";
+                leftOut << tr("%1: it can't be read").arg(fxi->name());
                 delete fxi;
+                if (reader->isStartElement())
+                    reader->skipCurrentElement();
             }
         }
         else if (reader->name() == KXMLQLCFixtureGroup)
@@ -3454,13 +3678,15 @@ int FixtureManager::importFixtureList(Doc *doc, const QString &fileName)
 
             if (grp->loadXML(*reader) == true)
             {
-                doc->addFixtureGroup(grp, grp->id());
-                ++added;
+                groups << grp;
             }
             else
             {
                 qWarning() << Q_FUNC_INFO << "FixtureGroup" << grp->name() << "cannot be loaded.";
+                leftOut << tr("A fixture group that can't be read");
                 delete grp;
+                if (reader->isStartElement())
+                    reader->skipCurrentElement();
             }
         }
         else if (reader->name() == KXMLQLCCreator)
@@ -3475,6 +3701,30 @@ int FixtureManager::importFixtureList(Doc *doc, const QString &fileName)
         }
     }
     QLCFile::releaseXMLReader(reader);
+
+    /* The groups, of the lights as they are numbered here: the list's own
+       numbers are other lights of this show. */
+    QList<quint32> theirs;
+    for (const FixtureGroup *grp : std::as_const(groups))
+        theirs << grp->id();
+    const QHash<quint32, quint32> groupIds = QxwImporter::groupIdsIn(doc, theirs);
+    for (FixtureGroup *grp : std::as_const(groups))
+    {
+        const quint32 id = groupIds.value(grp->id());
+        grp->renumber(fixtureIds, groupIds);
+        if (doc->addFixtureGroup(grp, id))
+            ++added;
+        else
+        {
+            leftOut << tr("%1: a second group with its number").arg(grp->name());
+            delete grp;
+        }
+    }
+    if (said != nullptr)
+        *said = leftOut.isEmpty() ? QString()
+                                  : tr("%n item(s) left out:", "", int(leftOut.size())) + QStringLiteral("\n\n")
+                                        + leftOut.mid(0, 20).join(QLatin1Char('\n'))
+                                        + (leftOut.size() > 20 ? QStringLiteral("\n…") : QString());
     return added;
 }
 
@@ -3482,11 +3732,11 @@ void FixtureManager::slotExport()
 {
     QString fileName = createDialog(false);
 
-    QFile file(fileName);
-    if (file.open(QIODevice::WriteOnly) == false)
+    if (fileName.isEmpty())
         return;
 
-    QXmlStreamWriter doc(&file);
+    QByteArray xml;
+    QXmlStreamWriter doc(&xml);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
     QLCFile::writeXMLHeader(&doc, KXMLQLCFixturesList);
@@ -3508,7 +3758,10 @@ void FixtureManager::slotExport()
     }
 
     doc.writeEndDocument();
-    file.close();
+    QString why;
+    if (QLCFile::writeWhole(fileName, xml, &why) != QFile::NoError)
+        QMessageBox::warning(this, tr("Export Fixtures List"),
+                             tr("Could not write %1: %2").arg(QDir::toNativeSeparators(fileName), why));
 }
 
 void FixtureManager::copySelectionIntoGroup(FixtureGroup* target,
@@ -4557,6 +4810,12 @@ void FixtureManager::newHere()
         m_addAction->trigger();
 }
 
+void FixtureManager::refreshList()
+{
+    updateGroupMenu();
+    updateView();
+}
+
 void FixtureManager::revealRows(const QList<quint32> &fixtures, const QList<quint32> &groups)
 {
     QList<QTreeWidgetItem *> rows;
@@ -4600,8 +4859,7 @@ void FixtureManager::recordMade(Doc *doc, const QList<quint32> &fixtures, const 
     auto refresh = [](const QList<quint32> &selFixtures, const QList<quint32> &selGroups) {
         if (FixtureManager *fm = FixtureManager::instance())
         {
-            fm->updateGroupMenu();
-            fm->updateView();
+            fm->refreshList();
             fm->revealRows(selFixtures, selGroups);
         }
     };

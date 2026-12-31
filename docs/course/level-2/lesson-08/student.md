@@ -87,11 +87,30 @@ Steps colour Magenta dimmer Full
 Check: the same three cues as Lesson 1.1, **1.0.0 Pose**, **1.0.1 Verse**
 and **1.0.2 Chorus**. Click each cue and watch the Rig Overview.
 
+**Where you are.** Look at the word before the line: `Steps>`. That is what
+is selected, the layer you just made, and a line acts on it. Point at it for
+all of the way there: `/Spring Show/01-Everybody Scream/1/1.0.2/Steps`, the
+production, the cue list, the song (song 1; it has no name yet), the cue and
+the layer. Click the Verse and it says `1.0.1>`. Click the Chorus's **Steps**
+row again, then move by typing:
+
+```
+cd ..
+cd ..
+cue 2
+```
+
+- `cd ..` goes one up: from the layer to its cue, then to the song. `cd`
+  and a name or a number goes down, and `ls` lists what is there.
+- `.` (or `open`) opens it in the tree: on a cue, its layers. `close` shuts
+  it.
+- In song 1, `cue 2` is enough for **1.0.2**: the Chorus is selected again.
+
 ## Part 3: let it type for you
 
-1. Type `Tru` and press **Tab**. Every group starting *Tru* is listed
-   beside the line, and the part they share is filled in. Press **Tab**
-   again to step through them.
+1. Type `Tru` and press **Tab**. A list opens over the line with every
+   group starting *Tru*, and the part they share is filled in. Press
+   **Tab** again to step through them. **Esc** closes the list.
 
    ![Tab lists the groups](../../images/lesson-2-8/tab.png)
 
@@ -103,7 +122,8 @@ and **1.0.2 Chorus**. Click each cue and watch the Rig Overview.
 
    ![A typo put right](../../images/lesson-2-8/typo.png)
 
-4. Press **↑**: your last line comes back. **↑** again goes further back.
+4. Press **Option+↑** (**Alt+↑** on Windows): your last line comes back. Again
+   goes further back. **↑** and **↓** alone move the selection in the tree.
 5. Type `undo`, **Return**: the steps go back to Full. Every line is one
    step, so `undo` takes back exactly one line. `redo` puts it back.
 

@@ -457,6 +457,7 @@ private:
     QComboBox *m_followBox = nullptr;
     QLabel *m_timecode = nullptr;
     QLabel *m_mode = nullptr;
+    int m_modeTheme = -1;               //!< StateColours::theme() its sheet was made for
     QLabel *m_blind = nullptr;
     static QPointer<QAction> s_modeAction;
     static QPointer<QAction> s_blindAction;
@@ -510,6 +511,7 @@ private:
     /** The Name column keeps room for the names: number, timing and note
      *  give up their spare width first (Full only) */
     void fitColumns();
+    bool m_showStandby = false;         //!< bring the next cue's row into view, once
     bool m_columnsDragged = false;      //!< a hand sized them: left alone
     quint32 m_hazardNextCue = 0xFFFFFFFF;
     QToolButton *m_go = nullptr;

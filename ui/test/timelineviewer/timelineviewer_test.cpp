@@ -48,6 +48,8 @@
 #include <QPainter>
 #include <QStyleOptionGraphicsItem>
 #include <QVideoWidget>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QVideoSink>
 #include <functional>
 
@@ -395,6 +397,59 @@ void TimelineViewer_Test::theFirstVideoOpensTheViewer()
     QVERIFY(!sm()->viewerShown());
 }
 
+void TimelineViewer_Test::aStreamWaitsForOperateOrPlay()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    // The other computer: counts who calls, answers nothing.
+    QTcpServer other;
+    QVERIFY(other.listen(QHostAddress::LocalHost));
+    int calls = 0;
+    connect(&other, &QTcpServer::newConnection, this, [&]() {
+        while (QTcpSocket *s = other.nextPendingConnection())
+        {
+            ++calls;
+            s->disconnectFromHost();
+        }
+    });
+    const QString url = QStringLiteral("http://127.0.0.1:%1/clip.mp4").arg(other.serverPort());
+    Doc *doc = m_app->doc();
+    QXmlStreamReader xml(QStringLiteral("<Engine><Function ID=\"7\" Type=\"Video\" Name=\"Camera\">"
+                                        "<Source>%1</Source></Function></Engine>").arg(url));
+    QVERIFY(xml.readNextStartElement());
+    QVERIFY(doc->loadXML(xml, false));
+    Video *camera = qobject_cast<Video *>(doc->function(7));
+    QVERIFY(camera != nullptr);
+    QCOMPARE(camera->sourceUrl(), url);
+    // The show opened, and the clip under the playhead: nobody called.
+    m_show = new Show(doc);
+    QVERIFY(doc->addFunction(m_show));
+    m_show->addTrack(new Track());
+    sm()->updateShowsCombo();
+    sm()->m_showsCombo->setCurrentIndex(sm()->m_showsCombo->findData(m_show->id()));
+    settle();
+    sm()->slotFunctionDropped(camera->id(), 0, m_show->tracks().first());
+    settle();
+    moveTo(100);
+    QTest::qWait(400);
+    QCOMPARE(calls, 0);
+    QVERIFY(VideoProvider::isWaiting(url));
+    // Operate: ready for its cue.
+    doc->setMode(Doc::Operate);
+    QVERIFY(waitUntil([&]() { return calls > 0; }, 8000));
+    QVERIFY(!VideoProvider::isWaiting(url));
+    doc->setMode(Doc::Design);
+
+    // One a person types in is opened there and then.
+    calls = 0;
+    const QString typed = QStringLiteral("http://127.0.0.1:%1/typed.mp4").arg(other.serverPort());
+    Video *mine = new Video(doc);
+    mine->setSourceUrl(typed);
+    QVERIFY(doc->addFunction(mine));
+    QVERIFY(!VideoProvider::isWaiting(typed));
+    QVERIFY(waitUntil([&]() { return calls > 0; }, 8000));
+}
+
 void TimelineViewer_Test::aStoppedPlayheadShowsItsFrame()
 {
     if (!m_canDecode)
@@ -572,6 +627,85 @@ void TimelineViewer_Test::aCreepStoppedLateComesBack()
     QVERIFY2(qAbs(v.m_player->position() - 700) <= 120, qPrintable(state));
     QCOMPARE(colourAt(v.frame()), QLatin1Char('R'));
     QVERIFY(v.m_player->playbackState() != QMediaPlayer::PlayingState);
+}
+
+void TimelineViewer_Test::itFoldsAwayWhereThereIsNoVideo()
+{
+    ShowFunction *sf = makeShowWithClip();
+    QVERIFY(sf != nullptr);
+    Show *withVideo = m_show;
+    QVERIFY(sm()->viewerDock()->isVisible());
+    Show *lights = new Show(m_app->doc());
+    lights->setName(QStringLiteral("Without a video"));
+    QVERIFY(m_app->doc()->addFunction(lights));
+    sm()->updateShowsCombo();
+    auto pick = [this](Show *show) {
+        sm()->m_showsCombo->setCurrentIndex(sm()->m_showsCombo->findData(show->id()));
+        settle();
+        return sm()->m_show == show;
+    };
+
+    // Another timeline, with no video: folded, the tracks have its room; back with the first.
+    QVERIFY(pick(lights));
+    QVERIFY(!sm()->viewerDock()->isVisible());
+    QVERIFY(sm()->m_viewerRow->isHidden());
+    QVERIFY(pick(withVideo));
+    QVERIFY(sm()->viewerDock()->isVisible());
+
+    // The rig stays, with the whole strip.
+    sm()->setRigShown(true);
+    QVERIFY(pick(lights));
+    QVERIFY(!sm()->viewerDock()->isVisible());
+    QVERIFY(sm()->rigPane()->isVisible());
+    QVERIFY(sm()->rigPane()->width() >= sm()->m_viewerRow->width() - 4);
+
+    // Saved and opened again on that timeline: folded still, and back with a video.
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("fold.qxw"));
+    const quint32 lightsId = lights->id(), videoId = withVideo->id();
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    bringShowsForward();
+    lights = qobject_cast<Show *>(m_app->doc()->function(lightsId));
+    withVideo = qobject_cast<Show *>(m_app->doc()->function(videoId));
+    QVERIFY(lights != nullptr && withVideo != nullptr);
+    QVERIFY(pick(lights));
+    QVERIFY(!sm()->viewerDock()->isVisible());
+    QVERIFY(pick(withVideo));
+    QVERIFY(sm()->viewerDock()->isVisible());
+    sm()->setRigShown(false);
+
+    // Its one clip taken off: folded; undone: back.
+    m_show = withVideo;
+    sm()->pushUndoSnapshot();
+    Track *track = m_show->tracks().first();
+    track->removeShowFunction(track->showFunctions().first());
+    sm()->updateMultiTrackView();
+    settle();
+    QVERIFY(!sm()->viewerDock()->isVisible());
+    sm()->slotUndo();
+    settle();
+    QVERIFY(sm()->viewerDock()->isVisible());
+
+    // Asked for where there is none (View ▸ Video): there, until another timeline.
+    QVERIFY(pick(lights));
+    QVERIFY(!sm()->viewerDock()->isVisible());
+    QAction *video = sm()->m_viewVideoAction;
+    emit qobject_cast<QMenu *>(sm()->m_toolbar->findChild<QToolButton *>(QStringLiteral("timelineViewMenu"))->menu())
+        ->aboutToShow();
+    QVERIFY(!video->isChecked());
+    video->trigger();
+    settle();
+    QVERIFY(sm()->viewerDock()->isVisible());
+    sm()->updateMultiTrackView();
+    settle();
+    QVERIFY(sm()->viewerDock()->isVisible());
+
+    // Hidden by its ×: hidden on every timeline, a video on it or not.
+    sm()->viewerDock()->findChild<QToolButton *>(QStringLiteral("viewerHide"))->click();
+    QVERIFY(pick(withVideo));
+    QVERIFY(!sm()->viewerDock()->isVisible());
 }
 
 void TimelineViewer_Test::noVideoUnderThePlayheadSaysSo()

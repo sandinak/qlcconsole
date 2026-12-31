@@ -165,6 +165,7 @@ that are both present, and nowhere else at the top level.
 
 | # | Section | What goes in it | Examples |
 |---|---|---|---|
+| 0 | **Header** | What was right-clicked, in words: read, never chosen (lights only, §6.2 rule 14) | “Stage Left Spot 3”, its DMX, owner and place |
 | 1 | **Place** | What only this place offers: the context. First. | Set to ▸ · None (off here) · Clear (inherit) · Remove from Truss · Remove from Scene · Pin · Make Set… · Solo This Layer · + Cue · Show on Map |
 | 2 | **View** | The list itself, not the object | Expand All · Collapse All · [x] Group by Type |
 | 3 | **Open** | The kind block starts: its own editor, the default action (a double-click does the same) | Fixture Properties… · Edit Head Layout… · Edit Palette · Open in Workbench · Edit Truss… |
@@ -275,8 +276,9 @@ groups and fixtures gets one menu for both.
   cue's look row in the Show Tree and in the docked Workbench (Set to ▸ /
   Set in This Cue ▸, Update Cue ▸, Design Effect…, Level…, Colour…, Its Own
   Colour / Dimmer ▸, Fade In / Out ▸, None (off here), Clear (inherit) on
-  top), a Build scene's look row (Show in Palettes, Move Up / Down, Remove
-  from Scene on top), the Look Editor's palette slots (Clear on top).
+  top; Copy Colour to Cues… with the edits), a Build scene's look row (Show
+  in Palettes, Move Up / Down, Remove from Scene on top), the Look Editor's
+  palette slots (Clear on top).
 
 **Function** (scene, chaser, EFX, collection, RGB Matrix, …) —
 `ContextMenus::function()`.
@@ -320,7 +322,8 @@ and the Workbench's (docked) layer row.
 - Open: Open in Workbench
 - Kind: Replay, Learn Trigger…, **Skip, Blocking & Mode ▸** (Skip Cue, Don't
   Move in Black into This Cue, Blocking ▸, Mode ▸; a sub-cue has no Mode and
-  its submenu is Skip & Blocking ▸), Colour ▸, Record as New Cue, Copy to a Hit, Renumber This Level…
+  its submenu is Skip & Blocking ▸; with Blocking off, Skip & Mode ▸ and
+  Skip ▸), Colour ▸, Record as New Cue, Copy to a Hit, Renumber This Level…
   (on a list that follows timecode: Renumber or Ripple Timecode ▸); every cue of one song selected: Renumber Song… (in
   the place Renumber This Level… has for one cue); a hit: Colour ▸, Make
   VC Page
@@ -330,7 +333,9 @@ and the Workbench's (docked) layer row.
 - Remove: Delete Cue / Delete Sub-cue / Delete Hit
 
 **Song (a section header row)** — Renumber Song… (greyed under free
-numbers, saying why) | Delete (+ Cue, + Hit for This List on top).
+numbers, saying why) | Copy, Paste, Duplicate (as a cue list's: ⌘C and ⌘D
+did nothing on a song until 0.7) | Delete (+ Cue, + Hit for This List on
+top).
 
 **Cue list** — Learn Trigger…, Convert to Tracking…, Colour ▸, Move in
 Black ▸, Make Main List, Play on GO, Detach to Plain Chaser…, Restore
@@ -609,6 +614,23 @@ and `SelectionMenu` (Use in Cue ▸).
     palette from the whole show. It is the edit *Clear (inherit)* makes. On a
     value from another cue, or one that is off here, it is greyed and its
     tooltip says why.
+14. **What is set on a cue's look row can be copied to other cues** (his ask
+    2026-12-27: copying by typing, and the same by mouse): *Copy Colour to
+    Cues…* (`ShowTreeView::addCopyLook()`), with the cue numbers in the strip
+    above the command line. It runs the line you could have typed (`copy
+    Towers colour to 1.0.5 thru 1.0.8`), asks the line's own question before
+    it replaces anything, and shows the line after. Greyed as the Delete is.
+15. **A light's menu starts with what the light is** (his ask 2026-12-28, on
+    the rig view: "can we put the name/universe/dmx channels/tour vs house..
+    etc. anything else useful in the top of the right click menu"):
+    `FixtureCard`, filed in the Header by `rig()`, so it is there on every
+    tab. The name is large and in the theme's full text colour, though there
+    is nothing to choose. One light says its type, model and mode, its DMX,
+    where that universe goes out, its owner, what it hangs on and its groups,
+    and its unit number, channel, purpose or behaviour when it has one.
+    Several are counted. Only what needs doing is coloured (not patched, an
+    address another light has, a universe that goes nowhere). A group's menu
+    has none: its submenu names it.
 
 ### 6.3 A place's own
 
@@ -635,6 +657,8 @@ red. The row under the pointer is the theme's own.
 submenus, greying and reasons included, in every place for nine selections.
 `removalsAreAtTheBottomInRed` reads the drawn pixels. `oneGroupMakesANewGroup`
 is rules 7 and 8, and every menu the suite opens is checked for rule 7.
+`aLightsMenuStartsWithWhatItIs` is rule 14, from the Rig Overview's own menu,
+and `severalLightsAreAddedUpOverTheirMenu` is the same for a selection.
 
 ### 6.6 The rows inside editors
 
@@ -664,6 +688,7 @@ Set with others selected, keep menus of their own.
 
 A cue's menu in the Show Tree had 19 top-level items or more (found
 2026-12-24), over the 16 of §4: no test opened it with every item. Since
-2026-12-25 how it plays is **Skip, Blocking & Mode ▸** and its place
+2026-12-25 how it plays is **Skip, Blocking & Mode ▸** (**Skip & Mode ▸**
+with Blocking off, 2026-12-27) and its place
 **Move Up or Down ▸** (a hit's too); on a list that follows timecode,
 *Renumber This Level…* and *Ripple Timecode…* share a submenu. The most is 16.

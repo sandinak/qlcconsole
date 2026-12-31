@@ -26,6 +26,7 @@
 #include <QRegularExpression>
 
 #include "boardtransport.h"
+#include "steadyclock.h"
 #include "hitbuttons.h"
 #include "deskrecord.h"
 #include "programmercontroller.h"
@@ -60,6 +61,8 @@ const int kMotorTravelMs = 300;
 const int kFaderStep = 32;
 /** A board back and silent is asked again this long after each other. */
 const int kAskAgainMs[] = { 3000, 4000, 5000, 8000, 10000, 15000, 15000 };
+/** The characters a Mackie strip's name or value has (its seventh keeps strips apart). */
+const int kStripText = 6;
 
 quint64 keyOf(quint32 universe, quint32 channel)
 {
@@ -113,8 +116,9 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
             m_unheard.remove(u);
             m_shift.remove(u);
             letGoOfHeld(u);
+            boardDropped(u);
         });
-        // A board patched, or its profile changed: back to Cues, its strips lit.
+        // A board patched, or its profile changed: back to Cues, its strips lit (one that dropped off: its mode).
         connect(iom, &InputOutputMap::inputPatchChanged, this, &BoardTransport::startAfresh);
     }
     if (m_doc->hitButtons() != nullptr)
@@ -122,6 +126,7 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
     // Entering Operate: no modifier counts as held (a lost release must not arm it).
     connect(m_doc, &Doc::modeChanged, this, [this]() {
         m_shift.clear();
+        dropHitRides(tr("mode switch"));    // as a layer's ride (LayerRides)
         /* A strip's group half picked (SEL held, V-Pot turned) is a Design
            edit: the mode changing drops it, and its scribble strip says the
            strip's own group again. */
@@ -178,6 +183,8 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
         };
         connect(st, &ShowTreeController::editedCueChanged, this, follow);
         connect(st, &ShowTreeController::previewChanged, this, follow);
+        // Another cue: a hit's level tried in the last one is not carried into it.
+        connect(st, &ShowTreeController::editedCueChanged, this, &BoardTransport::followHitRides);
         // A hit SOLO fired: the cue's layers back when it ends.
         connect(st, &ShowTreeController::previewChanged, this, &BoardTransport::followHitSolo);
         connect(st, &ShowTreeController::previewTargetMovesChanged, this, &BoardTransport::followMovePreview);
@@ -209,7 +216,9 @@ void BoardTransport::reset()
         }
     const QList<quint32> were = m_mode.keys();
     m_mode.clear();
+    m_left.clear();     // a board away now comes back to the new show in Cues
     m_modeShow.clear();
+    dropHitRides();
     m_trackOffset.clear();
     m_layerOffset.clear();
     m_open.clear();
@@ -259,8 +268,59 @@ BoardTransport::Mode BoardTransport::mode(quint32 universe) const
     return m_modeShow.value(universe, 0xFFFFFFFF) == m_timeline.show()->id() ? Timeline : Cues;
 }
 
+void BoardTransport::boardDropped(quint32 u)
+{
+    const auto it = m_left.find(u);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (it == m_left.end() || iom == nullptr || iom->universe(u) == nullptr)
+        return;
+    // Its patch is kept offline by now: which board it was.
+    for (const Universe::OfflinePatch &rec : iom->universe(u)->offlinePatches())
+        if (rec.tag == Universe::InputPatchTag)
+        {
+            it->dropped = true;
+            it->profile = rec.profile;
+        }
+}
+
+bool BoardTransport::takeUpAgain(quint32 u)
+{
+    /* 0.7 review (12-29): an X-Touch that dropped off USB in the middle of
+       programming came back in Cues, so its faders were group masters and
+       edited no layer until AUDIO TRACK was pressed again. */
+    if (!m_left.contains(u))
+        return false;
+    const Left was = m_left.take(u);
+    const InputOutputMap *iom = m_doc->inputOutputMap();
+    if (!was.dropped || !isBoard(u) || iom->inputPatch(u)->profileName() != was.profile)
+        return false;
+    if (was.mode == Timeline && (!hasTimeline() || m_timeline.show()->id() != was.show))
+        return false;       // that Timeline closed meanwhile: Cues, as clearTimeline() says
+    m_mode.insert(u, was.mode);
+    if (was.mode == Timeline)
+        m_modeShow.insert(u, was.show);
+    m_trackOffset.insert(u, was.trackOffset);
+    // The bank only while it is that cue's: another cue starts at its first layer.
+    if (was.cue == editCue() && was.layerOffset < editCount(u))
+        m_layerOffset.insert(u, was.layerOffset);
+    note(u, tr("Back in the mode it was in: %1").arg(chipText(u)));
+    return true;
+}
+
 void BoardTransport::startAfresh(quint32 u)
 {
+    const InputOutputMap *iom = m_doc->inputOutputMap();
+    const bool here = iom != nullptr && iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr;
+    if (!here && mode(u) != Cues)
+    {
+        Left l;
+        l.mode = mode(u);
+        l.show = m_modeShow.value(u, 0xFFFFFFFF);
+        l.cue = editCue();
+        l.layerOffset = m_layerOffset.value(u, 0);
+        l.trackOffset = m_trackOffset.value(u, 0);
+        m_left.insert(u, l);
+    }
     m_mode.remove(u);
     m_modeShow.remove(u);
     m_trackOffset.remove(u);
@@ -279,11 +339,24 @@ void BoardTransport::startAfresh(quint32 u)
     for (const quint64 k : m_sent.keys())
         if (quint32(k >> 32) == u)
             m_sent.remove(k);
+    /* A board that was away may have its faders anywhere (it lost its power,
+       a hand moved them): each picks up its layer or light afresh. */
+    if (LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr)
+        rides->forgetFaders(u);
+    for (const quint64 k : m_pickedUp.values())
+        if (quint32(k >> 32) == u)
+            m_pickedUp.remove(k);
+    for (const quint64 k : m_handAt.keys())
+        if (quint32(k >> 32) == u)
+            m_handAt.remove(k);
     m_lamps.forget(u);
+    const bool again = here && takeUpAgain(u);
     mcuHello(u);
     if (isBoard(u))
         refresh(u);
     emit resent(u);
+    if (again)
+        emit modeChanged(u);
 }
 
 void BoardTransport::buskingChanged()
@@ -936,8 +1009,11 @@ bool BoardTransport::setMode(quint32 universe, Mode to, QString *why)
         return true;
     // A ride lives in Show Tree / Build mode: a switch of the board's mode drops it (B3 rule 2).
     if (isEditMode(to) || isEditMode(mode(universe)))
+    {
         if (LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr)
             rides->drop(tr("board mode"));
+        dropHitRides(tr("board mode"));     // a hit's level is one too
+    }
     m_mode.insert(universe, to);
     m_lampsSwept.remove(universe);     // a new mode: the keys it doesn't use dark
     m_layerOffset.remove(universe);
@@ -1189,7 +1265,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             const bool vpot = s.vpots.contains(channel);
             if (!vpot && value == 0)
                 return;     // a key's release
-            const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+            const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
             if (!m_noJobAt.contains(universe) || now - m_noJobAt.value(universe) >= 2000)
             {
                 m_noJobAt.insert(universe, now);
@@ -1466,6 +1542,8 @@ void BoardTransport::pressStrip(quint32 universe, const SurfaceLayout &l, quint3
     if (mode(universe) == Cues)
     {
         const int i = int(s.sel.indexOf(channel));
+        if (typeStrip(universe, l, i))
+            return;
         FixtureGroup *group = m_doc->fixtureGroup(stripGroup(universe, i));
         ProgrammerController *pc = m_doc->programmer();
         if (group == nullptr || pc == nullptr)
@@ -1752,7 +1830,7 @@ void BoardTransport::sendMotor(quint32 universe, quint32 fader, int level)
 {
     const quint64 k = keyOf(universe, fader);
     m_sent.insert(k, level);
-    m_sentAt.insert(k, m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch());
+    m_sentAt.insert(k, m_clock ? m_clock() : SteadyClock::ms());
     send(universe, fader, uchar(level));
 }
 
@@ -1769,7 +1847,7 @@ int BoardTransport::motorAt(quint32 universe, quint32 fader, uchar value) const
     const InputOutputMap *iom = m_doc->inputOutputMap();
     if (at < 0 || iom == nullptr || iom->faderFact(universe, fader) != FaderFact::Motorised)
         return -1;
-    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
     if (m_sentAt.contains(k) && now - m_sentAt.value(k) < kMotorTravelMs)
         return -1;
     return qAbs(int(value) - at) <= kFaderStep ? at : -1;
@@ -1885,7 +1963,7 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
         return;
     }
     // The faster it turns the further a click goes (clicks closer than 30, 60, 120 ms: x8, x4, x2).
-    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = m_clock ? m_clock() : SteadyClock::ms();
     const qint64 gap = m_lastJog.contains(universe) ? now - m_lastJog.value(universe) : 1000;
     m_lastJog.insert(universe, now);
     const bool fine = m_fineJog.contains(universe);
@@ -1914,7 +1992,7 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
        second of the last) adds to where the spin has it, plus what has
        played since on the wall clock. However late the clicks arrive, the
        seek lands at their sum. */
-    const qint64 wall = QDateTime::currentMSecsSinceEpoch();
+    const qint64 wall = SteadyClock::ms();
     const bool inSpin = m_spinTo >= 0 && wall - m_spinLast >= 0 && wall - m_spinLast < 1000;
     if (playing || (inSpin && m_spinPlaying))
     {
@@ -1961,7 +2039,7 @@ void BoardTransport::flushJog()
     const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
     if (playing && m_doc->mode() == Doc::Operate)
         return;
-    const qint64 wall = QDateTime::currentMSecsSinceEpoch();
+    const qint64 wall = SteadyClock::ms();
     /* The last seek restarted the show and it is not running again yet (the
        master timer's next tick, late under load): a seek now would only move
        the cursor and the show would start at the old place. Wait for it (a
@@ -2301,6 +2379,35 @@ void BoardTransport::handleSysEx(quint32 universe, const QByteArray &sysEx)
         note(universe, tr("Mackie Control: the board refused the connection reply (connection error)"));
 }
 
+namespace
+{
+/* A tracked value's cue ("T 1.1.10", selected ">T 1.1.10") in a strip's six
+   characters. Its end is never cut: from a song's tenth cue on "T1.1.10" read
+   "T1.1.1", another cue (0.7 review, 12-29). The T goes first (a cue number
+   there says tracked by itself, and the X-Touch's strip is blue for it), then
+   the front of the number, a dot left where it was: ".10.12". */
+QString trackedCell(const QString &text)
+{
+    static const QRegularExpression marker(QStringLiteral("^(>?)T ?(\\d+(?:\\.[A-Z]*\\d+)*)$"));
+    const QRegularExpressionMatch m = marker.match(text);
+    if (text.size() <= kStripText || !m.hasMatch())
+        return text;
+    const QString selected = m.captured(1);
+    QString number = m.captured(2);
+    const int room = kStripText - int(selected.size());
+    if (number.size() < room)
+        return selected + QLatin1Char('T') + number;
+    while (number.size() > room)
+    {
+        const int dot = int(number.indexOf(QLatin1Char('.'), 1));
+        if (dot < 0)
+            break;
+        number = number.mid(dot);
+    }
+    return selected + number.right(room);
+}
+}
+
 QByteArray BoardTransport::mcuStripText(const QStringList &names, int line)
 {
     QByteArray m = QByteArray::fromHex(line == 1 ? "F0000066141238" : "F0000066141200");
@@ -2316,13 +2423,10 @@ QByteArray BoardTransport::mcuStripText(const QStringList &names, int line)
         if (explained > 0)
             text = text.left(explained);
         text.replace(QChar(0x00B7), QLatin1Char('.'));
-        if (text.size() > 6 && text.contains(QRegularExpression(QStringLiteral("\\d"))))
+        text = trackedCell(text);
+        if (text.size() > kStripText && text.contains(QRegularExpression(QStringLiteral("\\d"))))
             text.remove(QLatin1Char(' '));
-        /* Selected and tracked (">T0.0.1"): the strip is blue for tracked
-           already, so the T goes and the cue stays whole (walk 12-20). */
-        if (text.size() > 6 && text.startsWith(QLatin1String(">T")))
-            text.remove(1, 1);
-        QByteArray cell = text.left(6).toLatin1();
+        QByteArray cell = text.left(kStripText).toLatin1();
         for (char &c : cell)
             if (uchar(c) < 0x20 || uchar(c) > 0x7E)
                 c = '?';

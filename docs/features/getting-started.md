@@ -64,9 +64,10 @@ qlcconsole -f -o show.qlcc          # full screen, as QLC+ 4's -f ("-f resize" f
 qlcconsole -h                       # every option
 ```
 
-To start on the show you had open last, tick **Settings ▸ General ▸ Open
-the Last Show at Start** (this computer's, off at first). It opens the top
-of **File ▸ Open Recent**; a show named with **-o** is opened instead.
+To start on the show you had open last, tick **Settings ▸ qlcconsole ▸ Open
+the last show** (this computer's, off at first). It opens the top
+of **File ▸ Open Recent**; a show named with **-o** is opened instead. Either
+way the app opens on the page the show was saved on.
 Hold **Shift** while the app starts to skip it once, for a show that will
 not load. If that show has moved or been deleted, the footer says **Last
 show not found** and the app starts empty.
@@ -83,7 +84,7 @@ starting in that folder. The show already open stays as it is, and
 nothing is written.
 
 Web access is off unless started with **-w** or the show asks for it
-(**Connections ▸ Devices ▸ Show control &amp; sync ▸ Web access**), and
+(**Settings ▸ Web Pages ▸ Start web pages with this show**), and
 listens on this computer only unless told otherwise; see
 [Web access](other-improvements.md#web-access) for reaching it from a
 tablet and setting up users.
@@ -109,6 +110,9 @@ tablet and setting up users.
   stays as it was, and at the **Standard** level, so the Workbench and the
   tabs a pro uses are there (a Teaching show keeps its saved level). Nothing
   in it is patched to an output, so it sends nothing until you patch it.
+  It opens on the stage it made, in the **Lighting Studio**, and a line above
+  the tabs says what is in it and what comes next, with **Go to the Show
+  Tree** for when the stage is yours.
 - **.qxw** (stock QLC+) opens fine, and **Save** writes a show back in the
   format it was opened in. **Save As** offers it too (**QLC+ 4
   Workspaces**), and starts on it for a show opened from a .qxw. A .qxw
@@ -118,27 +122,65 @@ tablet and setting up users.
   for what QLC+ 4 itself reads from it.
 - **Beside the show** live its pictures (truss socks and tower faces, in
   **images**), its venues (*Show*.venues.xml) and, while there are unsaved
-  changes, its recovery copy. **Save As** to another folder copies the
-  pictures there with the new show.
+  changes, its recovery copy; and the folder **Earlier Saves** (below).
+  **Save As** to another folder copies the pictures there with the new show.
 - **Autosave** writes a recovery copy every 5 minutes while there are
-  unsaved changes (**Settings ▸ General ▸ Autosave**: on or off, 1 to 60
+  unsaved changes (**Settings ▸ qlcconsole ▸ Autosave**: on or off, 1 to 60
   minutes); the footer reads **● Unsaved changes**, then **Autosaved** and
-  the time. For a show never saved, the next launch offers to **recover
-  the unsaved work**. For a saved show the copy is *Show*.qlcc.autosave
-  beside it, and opening the show (**File ▸ Open**, the recent list, `-o`)
-  asks **Recover the autosave from** *time*? when that copy is newer than
-  the saved show: **Recover** opens the unsaved work under the show's own
-  name (still unsaved: **Save** writes the show), **Open the Saved Show**
-  opens the show and keeps the copy beside it as
-  *Show*.qlcc.autosave-*date-time*, **Cancel** opens nothing. At start-up
-  the question is in the start-up window. Nothing writes over the copy
-  before you answer. Opening a show is something you do on purpose, so it
-  asks in Operate too. Saving, or a clean quit, removes the copy. If a recovery copy can't be written
-  (a full disk, a folder you can't write to), the footer turns to **⚠
-  Autosave failed**; hover it for why, and save the show.
+  the time. The copy is written again only when something has changed. For
+  a saved show it is *Show*.qlcc.*computer*.autosave beside it, one for each
+  computer, and opening the show (**File ▸ Open**, the recent list, `-o`)
+  after a crash asks **Recover the unsaved changes from** *time*?: **Recover** opens
+  the unsaved work under the show's own name (still unsaved: **Save** writes
+  the show), **Open the Saved Show** opens the show and keeps the copy beside
+  it as *Show*.qlcc.autosave-*date-time*, **Cancel** opens nothing. At
+  start-up the question is in the start-up window. Recovered, a line at the
+  top says so (**Save** keeps the work), and where the show was when it
+  stopped, with **Go to Operate**. A show that stopped in Operate opens on
+  the **Run** tab, still in Design until you say go. When another computer
+  saved its own version meanwhile, the line says that too, after the rest,
+  with **Open the Other Version**. Nothing writes over the
+  copy before you answer. Opening a show is something you do on purpose, so
+  it asks in Operate too. Saving, or a clean quit, removes the copy.
+- **A show never saved** has its recovery copy in your user folder. The next
+  start asks **Recover the show from** *time* **that was never given a
+  name?** Recovered, it is the show that is open: the last show (or the one
+  after `-o`) is not opened over it, so **Save** it under a name first.
+  **Don't Recover** keeps it as untitled.qxw.autosave-*date-time* in the
+  same folder.
+- **If a recovery copy can't be written** (a full disk, a folder you can't
+  write to), the footer turns to **⚠ Autosave failed**; hover it for why,
+  and save the show.
+- **The last 10 saves are kept, and one a day before that.** Each time you save, the save it replaces
+  goes into the folder **Earlier Saves** beside the show, named by when it was
+  saved (*Show* 2027-01-09 21.14.05-0500.qlcc). **File ▸ Earlier Saves** lists
+  them, newest first, each with its number of cues; the last save is on top and
+  a tick marks the one that is open. Choosing one opens it as the show, and
+  nothing is replaced yet: look at it, or at the next one, and **Save** when it
+  is the one you want. The save it replaces is kept as well, so you can always
+  go back. **Back to the Last Save** in the line above the tabs drops it again.
+
+  - It is the show's own file that is kept, not its venues file or its
+    pictures.
+  - Ten quick saves don't push out yesterday's: the last save of each day
+    stays too, for the last 14 days you saved on, under a line in the list.
+    To keep one for good, rename it in its folder, or open it and **Save
+    As…**.
+  - In a synced folder the list has the saves of every computer.
+  - The folder's files are ordinary shows. **File ▸ Open** on one opens it as
+    the show it belongs to, also when the show itself was deleted.
+  - Not in Operate, as **Open** and **Open Recent** aren't: go to Design first.
+- **A show that can't be read** offers the save before it: **Open That Save**
+  opens it as the show, and the unreadable file stays until you save.
+- **What you're still typing is saved too.** **Save**, **Save As…**, **New**,
+  **Open** and quitting take the text in the field you're in as if you had
+  left it, and you can go on typing. The recovery copy takes a note you're
+  still typing; a name or a number goes in when you press Return or leave
+  the field.
 - **A save that can't finish never spoils the show.** The new file is
-  written beside the old one first; if it can't be written whole, the old
-  one stays as it was and the error names the file. Make room or Save As
+  written beside the old one first and takes its place in one step; if it
+  can't be written whole, the old one stays as it was and the error names
+  the file. Make room or Save As
   somewhere else.
 - **Two computers, one synced folder.** If another computer saved the show
   while it was open here, **Save** asks instead of writing over it.
@@ -149,6 +191,22 @@ tablet and setting up users.
   minute of the other version arriving, before you have done an hour's
   work on the old one. The same goes for the venues file: the other
   computer's version is kept as *Show* (other copy *date-time*).venues.xml.
+  Each computer has its own recovery copy, so one left open doesn't write
+  over the unsaved work of one that crashed. When you open the show and a
+  copy was made before the show was last saved, or by another computer, the
+  question says so and names the computer, and **Open the Saved Show** is the
+  answer Return gives. Another computer's copy is never moved or removed: it
+  may still have the show open.
+- **Both saved before either had the other's**, at the same moment or with
+  one of them off the network: the sync program makes the later save the
+  show and puts the other beside it (Syncthing: *Show*.sync-conflict-….qlcc,
+  Dropbox: *Show* (… conflicted copy …).qlcc). That one's last changes are
+  not in the show. A line above the tabs says so when the show opens, and
+  within half a minute if it was open, on each computer until that version
+  has been opened there or made the show. **Open the Other Version**, or **File ▸ Earlier
+  Saves ▸ Other Version**, opens it as the show; **Save** then makes it the
+  show and keeps the one it replaces, **Back to the Last Save** drops it. The
+  file itself is never removed: delete it when you no longer need it.
   Editing on one computer at a time is still the simplest way: the app
   doesn't merge two versions of a show.
 - **What changed since the save?** Click **● Unsaved changes** in the
@@ -190,7 +248,7 @@ pkill -USR2 -x qlcconsole    # save, then quit
 - **In Design** the show is saved to its own file, as **Save** does.
   Nothing is asked.
 - **In Operate and Rehearsal it never quits.** The unsaved changes go to
-  the show's recovery copy (*Show*.qlcc.autosave), the show's own file is
+  the show's recovery copy, the show's own file is
   left alone, and the show runs on.
 - **If a save fails it stays open**, with the changes still in it.
 - **If another computer changed the show** since it was opened here, that
@@ -222,51 +280,23 @@ older version ends on any of these signals without saving.
 
 ### Show settings
 
-**File ▸ Show Settings…** holds settings saved with the show that aren't
-about its patch or cues, on four tabs: **General** (below),
-**Hazards** — the show's spotters and who must hold each hazard
-([Spotters](fixture-manager.md#spotters)) — **Crew**, the crew
-stations' phones ([Crew calls](show-control.md#crew-calls)) — and **Hit
-Buttons**, which button plays which hit ([Hit
-buttons](show-control.md#hit-buttons)). It's only open
-in Design; running the show, the other three tabs open to read (the
-footer's Hazards chip, the Run tab's **Spotters…**).
+**File ▸ Show Settings…** opens [Settings](settings.md) at the pages that are
+saved with the show, not on this computer: opening in Operate and the
+[PIN](settings.md#operate--pin), the hazards and who watches them
+([Spotters](fixture-manager.md#spotters)), the crew stations' phones ([Crew
+calls](show-control.md#crew-calls)), output, the show's networks, its tabs and
+features, and [Teaching mode](teaching.md). While the show runs in Operate
+they open to read. Which button plays which hit is in **Control Surfaces**
+([Hit buttons](show-control.md#hit-buttons)).
 
 The File menu is in four groups: opening a show (**New**, **New from
-Template**, **Open**, **Open Recent**, **Import**); saving it (**Save**,
+Template**, **Open**, **Open Recent**, **Earlier Saves**, **Import**); saving
+it (**Save**,
 **Save As…**, **Collect for Transfer…**); this show's own (**Show
 Settings…** and **Upgrade This Show…** while the
 show has something to upgrade); then **Settings** and **Quit** (in the
 qlcconsole menu on a Mac). This computer's boards and desk are **Control ▸
 Control Surfaces…**, first in the Control menu.
-
-- **Open this show in Operate**: opening the show goes straight to
-  Operate, ready to run, as the **-p** command-line option does.
-- **Set PIN…**: a PIN of 4 to 8 digits, for phones, Teaching mode and
-  unlocking the patch. **Change PIN…** and **Remove PIN** ask for the
-  current PIN first. A PIN alone never holds you in Operate.
-- **Going back to Design asks for the PIN**: off until you tick it, and
-  only for a show with a PIN. Leaving Operate for Design or Rehearsal
-  (the mode button, the footer switch, Control ▸ Design, ⌘F12) then asks
-  for the PIN, and Live Edit is off. Use it to keep a running show safe
-  from a curious click at the desk: a school concert, a lobby left
-  running. Shows saved before this was off by default open with it off.
-  The web page's Design / Operate toggle asks for the PIN, on this
-  computer, whenever the show has one.
-- **Allow GO from the phone Run page**: web access serves a Run page for
-  a phone or tablet (see [The Run page](other-improvements.md#the-run-page-phone-and-tablet)).
-  Off in every show until you tick it; with a PIN set, the page asks for
-  the PIN once per session.
-- **Teaching mode**: marks the show as a classroom show, for students. The
-  same PIN guards turning it off. See [Teaching mode](teaching.md).
-
-The PIN is kept in the show file as a salted hash, not as the digits. It
-stops a click, not someone who edits the show file. Keep a copy of the show
-without the PIN, in case it's forgotten. Changes apply when you press OK,
-except what a phone needs: the PIN (**Set PIN…**, **Remove PIN**), a
-spotter or crew station added, the phones tick and **New QR** take effect
-at once, each its own step. **⌘Z** in the window takes back the last;
-**Cancel** takes back every one.
 
 ### Choosing a computer
 
@@ -304,8 +334,9 @@ The measurements, charts and method are on the
    programmer strip's Highlight, Flash, Park…); in a narrow window, what
    doesn't fit is under **»**. On the right, the show controls:
    **Stop All** (the panic button; its arrow offers **Fade and stop**),
-   **Blackout** and **Blind** (icons only, so they fit at 1024 wide: hover
-   one for its name and shortcut), and one **mode button** that reads the
+   **Blackout** and **Blind** (with their names in a wide window; in a
+   narrower one icons only, so they fit at 1024 wide: hover one for its name
+   and shortcut), and one **mode button** that reads the
    mode you are in, **Design** or **Operate** (green), and switches to the
    other when clicked. **Blackout** lights red and **Blind** blue while they
    are on (in Operate, Blind shows the cue you are editing on the screens
@@ -344,13 +375,12 @@ The measurements, charts and method are on the
    chip that loses its room shrinks to its icon before it goes. The mode
    is the top bar's one **Design** / **Operate** button, not a footer chip.
 
-**Settings ▸ General ▸ Show Controls** can put the show controls in the status bar
+**Settings ▸ Appearance** can put the show controls in the status bar
 instead, at its right end beside Ready and the other show chips: the top
 is then the tab's own tools alone. It changes at once, no restart, and the
 shortcuts are the same either way (⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux) Stop all, ⌘F12 Design / Operate).
-There, they are icons only (their tooltips name them) unless
-**Settings ▸ Appearance ▸ Toolbar style** is **Text only**, and the footer's own
-BLACKOUT chip step aside for them. A tab moved to a window of its own
+There, they are icons only (their tooltips name them), and the footer's own
+BLACKOUT chip steps aside for them. A tab moved to a window of its own
 keeps its tools at its own top.
 
 The tabs follow the order a show is built in:
@@ -377,7 +407,7 @@ can do. **Design** is for building: you see what you make, and nothing
 you didn't start runs. **Operate** is for the show: it runs for real and
 the things that could spoil it are locked. Switch with **⌘F12**, the top
 bar's mode button or the footer's mode chip; a show can
-open straight into Operate (**File ▸ Show Settings ▸ Open this show in
+open straight into Operate (**Settings ▸ Operate & PIN ▸ Open this show in
 Operate**, or **-p**).
 
 | | Design | Operate |
@@ -387,11 +417,12 @@ Operate**, or **-p**).
 | GO | Works, for trying a list out (a line offers **Switch to Operate**) | Runs the show |
 | Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO; in Rehearsal, a Simple Desk channel you move too (a [hazard](fixture-manager.md#hazards-and-arming) only while it is armed) |
 | Triggers, a board's keys, a VC button's input | Only what is armed (selected) | All of them |
-| A Blackout key on a board | One press (by default) | Held for a second (by default: Settings ▸ General ▸ Show Controls) |
+| A Blackout key on a board | One press (by default) | Held for a second (by default: Settings ▸ Control Surfaces) |
 | Going back to the other mode | — | Asks *Go back to Design?*, or for the show's PIN where that is ticked |
 
 The Grand Master, the emergency stop and the footer's **Stop** work in
-both. Going back to Design always asks first (0.7): with nothing running,
+both. Going back to Design always asks first (0.7), from the button or its
+**▾**: with nothing running,
 *Go back to Design?* (**Go to Design**, or **Stay in Operate**, the default
 for Return and Esc); while cues run, **Stop the Show and Edit** stops them
 all and **Keep Running** stays. A show set to ask for its PIN there asks
@@ -412,14 +443,15 @@ colour of its own.
 
 - **As in Operate:** the cue lists own the stage; boards, pads, the phone,
   triggers and the Virtual Console are live; show-only fixtures fire from
-  the show; the patch, fixtures, universes and Show Settings are locked.
+  the show; the patch, fixtures, universes and the show's settings are locked.
 - **As in Design:** picking a cue in the Show Tree or the Workbench shows
   it on the rig (a GO takes the stage back, as in Design), and every cue,
   look, timing and note edit works. **Stop List** takes one press, and a
   double-click on a Run tab cue goes to it.
 - **No PIN** to leave it, and **Before the House Opens** is not offered
   going in (it is still offered going on to Operate). Going to Design
-  while cues run asks first, as from Operate.
+  while cues run asks first, as from Operate; with nothing running it just
+  goes. Going on to Operate turns Blind and Edit Live off.
 - **N** on the Run tab writes a note on the cue that is live, for the
   Show Tree's notes. Afterwards **All Notes…** offers **This rehearsal**
   (and picks it the first time): the notes written while Rehearsal mode
@@ -447,14 +479,21 @@ colour of its own.
   Functions tabs' full rows of buttons. The footer shows only
   the Grand Master and Ready.
 - **Everything** — every tab (Shows reads Timeline here too).
+- **Custom…** — your own set. It opens the **Tabs & Features** window, and it
+  is the ticked one once you change the show's tabs or [features](#features).
 
-**View ▸ Workspace ▸ Tabs & Features…** picks which tabs the qlcconsole and
-Everything views show and in what order: click a tab to show or hide it,
-drag it into place. Connections (where a dead output shows) is always
+In **Tabs & Features**, click a tab to show or hide it, and drag it into
+place. Connections (where a dead output shows) is always
 first and Run (the pad's status) always last; they have no box to untick. The choice is saved with the show and comes back when it
 opens; a show without one gets its view's tabs, and Restore Defaults puts
-them back (and turns every feature back on). Classic QLC+ keeps QLC+'s own
-tabs: there the tab list is greyed, and the features below still switch.
+them back (and the features the show starts with).
+
+Pick **qlcconsole** or **Everything** and you get that view as it comes, with
+every tab of its own and the features the show starts with. Your Custom set
+is kept until the show is closed: **Back to Custom**, in the line at the top,
+brings it back, and **Custom…** opens on it. Classic QLC+ keeps QLC+'s own
+tabs whatever the show has: there the tab list is greyed, and the features
+below still switch.
 
 ### Levels
 
@@ -476,7 +515,7 @@ to a class carries its level to every student's computer.
   Add menu, its Power, DMX, Network and Owner views, and **Edit Focus
   Calls** and the Venues. **Venue Focus…** and **Practice** stay.
   Connections is read, not changed: the universe's settings, **Undo
-  Patch Change**, **Test** and the **Universes** page are greyed, nothing
+  Patch Change** and **Test** are greyed, nothing
   is renamed in place, and the right-click offers the patch list (with one
   greyed line for the rest); **Rescan** stays. Show control & sync (OSC,
   MIDI Show Control, timecode) and web access are greyed, and so is each
@@ -484,22 +523,25 @@ to a class carries its level to every student's computer.
   Operate, not built: its Add, Edit and look items and its Settings are
   greyed, and a click on it in Design says so (**Make VC Page** builds a
   class's pages). Making fixture groups and a group's head-layout grid, name
-  and owner are greyed; its **Group master** tick stays. In **Settings**, General and Appearance are whole; Advanced,
-  Performance and AI Assist show what is set, greyed, under a line with
-  **Switch to Standard**. A fix in the footer's list or in Show Review
+  and owner are greyed; its **Group master** tick stays. In **Settings**,
+  Output, Web Pages, Performance and AI Assist show what is set, greyed,
+  under a line with **Switch to Standard**; Network's Phones' Wi-Fi is greyed too. A fix in the footer's list or in Show Review
   that would open a put-away place (patching, a definition, this
   computer's tuning) says its level on its button and, clicked, offers the
   switch. The footer shows **STUDENT**.
 - **Standard** — every qlcconsole tool. A show made before levels opens
   at Standard, exactly as it did.
 - **Advanced** — Standard, and the expert tools: the Look Editor's
-  **Script ▾** (writing your own effect scripts) is here, and so are
-  Settings ▸ Advanced's **Scripts** and **Effects** boxes (greyed at
-  Standard, with the level in their tooltip), with its **Engine** box
-  (frame rate, output thread priority, Copy Engine Diagnostics:
-  [system-tuning.md](system-tuning.md#the-engine-settings--advanced-advanced-level)).
+  **Script ▾** (writing your own effect scripts) is here, and so are three
+  boxes in Settings, their names in teal (greyed at Standard, with the level
+  in their tooltip):
+  Editing's **Effect Scripts**, Updates & Security's **Scripts** and
+  Performance's **Engine** (frame rate, output thread priority, Copy Engine
+  Diagnostics: [The engine](system-tuning.md#the-engine-advanced-level)).
   The Show Tree's layer rows show the raw value beside a palette's name
-  (*Warm Red [#FF2000]*, *Half [DMX 128]*). The footer says nothing at Standard or Advanced:
+  (*Warm Red [#FF2000]*, *Half [DMX 128]*). Connections has QLC+'s own
+  **Universes** page beside **Devices**, which does everything it does. The
+  footer says nothing at Standard or Advanced:
   View ▸ Workspace has the ticked level.
 
 Nothing is ever a dead end. A greyed item, in a menu, on a toolbar or on
@@ -529,24 +571,28 @@ instructor's PIN.
 
 ### Features
 
-The same page turns **features** off and on for the show. A show that
-never tours needs no venue chip; a class that doesn't use a desk needs no
-Control Map. A feature turned off is **put away, not stopped**: its footer
+The same window (**View ▸ Workspace ▸ Custom…**) turns **features** off and
+on for the show, and so does **Settings ▸ Tabs & Features**. A show that never
+tours needs no venue chip; a class that doesn't use a desk needs no
+Control Map. A feature turned off is **put away**, and nothing it does to the
+rig stops: its footer
 chip, its menu items and its pages go, the show keeps everything it had
 for it, and ticking it again brings it all back as it was. A show starts
-with every feature on, and an older show opens with every feature on. The
+with every feature on but **Blocking**, which waits until you ask for it.
+An older show opens with every feature on, and Blocking if it uses it. The
 choice is saved with the show, as the tabs are.
 
 | Feature | Off, it puts away |
 |---|---|
 | **Venues** | The venue chip (while no venue is applied), **View ▸ Venue…**, and **Focus ▸ Venues** and **Focus Report…** in the Lighting Studio |
-| **Power Estimate** | The footer's power chip, the **Power** folder in the Fixtures tab's tree and the fixtures' right-click **Power** menu, and the plot's **Power** overlay |
+| **Power Estimate** | The footer's power chip, the **Power** folder in the Fixtures tab's tree and the fixtures' right-click **Power** menu, and the plot's **Power** overlay. The estimate itself stops too |
 | **Grand Master** | The footer's Grand Master fader (the Grand Master still applies) |
 | **Speed Masters** | The footer's speed masters (what follows them still does) |
 | **Engine Load** | The footer's Load chip |
 | **Show Review** | The Review chip, its marks on Show Tree cues, the re-check after each change, and the readiness list's **Show Review…** button |
 | **Control Surfaces** | The Control Map's triggers and encoder bank, **Assign to Control…**, and the Run tab's **Pad** button while the pad has nothing to say |
 | **Focus Calls** | **Venue Focus…** and **Edit Focus Calls…** (the Lighting Studio's Focus menu, the Run tab, the Show Tree's cue Focus menu) and **Make This a Venue Focus Cue** |
+| **Blocking** | The **Blocking** row on a cue's page and its right-click **Blocking ▸**, the Library's **Blocking** folder, and the Lighting Studio's **Blocking ▾** button. A cue that has a [blocking](stage-targets.md#blocking) keeps it, and **Record Moves in Cue** stays |
 
 Some things have no switch:
 
@@ -587,7 +633,7 @@ marks the show changed, but it isn't an undo step. QLC+ ignores it when it
 opens the file. A show saved without a view opens in **Classic QLC+** if
 it is an old QLC+ show with no Show Tree, and in **qlcconsole** otherwise.
 A new show, and the first launch, start in **qlcconsole** — or in
-**Classic QLC+** with **Settings ▸ General ▸ Start new shows in the
+**Classic QLC+** with **Settings ▸ qlcconsole ▸ Start new shows in the
 Classic view** ticked (this computer's setting, off at first; a show you
 open keeps its own view). **View ▸ Workspace** is the one place to change
 a show's view.
@@ -722,8 +768,8 @@ faster way to do what you just did, with **Show Me**, **Got It** and **⋯**.
 - **Got It** puts it away for good. **Show Me** takes you to the place it
   means. **⋯ ▸ Don't Show This Tip** turns that one off, and
   **⋯ ▸ Turn Off Tips** turns them all off.
-- **View ▸ Tips** turns tips on and off. **Settings ▸ General ▸ Tips** is the
-  same switch, with **Show Tips Again** (every tip you've seen or turned off
+- **View ▸ Tips** turns tips on and off. **Settings ▸ Appearance ▸ Tips** is the
+  same switch, with **Show Again** (every tip you've seen or turned off
   can show again, and the offers you answered "Never" to ask again) and
   **All Tips…** (every tip at once, each with its own box).
 - A tip never pops up over a dialog or a notice, and at most one shows every
@@ -873,7 +919,9 @@ it is; each entry's file dialog shows only that kind:
 - **Fixtures &amp; patch**
   - **QLC+ Fixtures List (.qxfl)…** — the fixtures and groups of a list
     saved with **Fixtures ▸ Export fixtures** (**Fixtures ▸ Import
-    fixtures** does the same).
+    fixtures** does the same). A light whose DMX address is taken in this
+    show stays out, and is named when it's done. A list that's cut off or
+    damaged brings in nothing, and the message says where it breaks off.
 - **Any Supported File…** — one dialog for all of them; the importer is
   picked by the file's extension, as the single Import used to do.
 
@@ -931,7 +979,9 @@ Steps, towers and booms usually come in sets that should all be the same:
   takes the last one back.
 - **Stop All** (⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux)), or its menu's **Fade and stop** (hold the button),
   is the panic button. The lights go dark at once, whatever fade out their
-  looks have; **Fade and stop** is the soft version. It stops everything and
+  looks have; **Fade and stop** is the soft version: every light fades from
+  where it is, one an effect or a hit holds too, over the time you pick,
+  whatever fade out its cue has. It stops everything and
   puts every fixture at rest: fog and haze off, gobos, prisms and WLED effects out, each channel
   at its default; a mover's pan and tilt stay where they are (a Show-only
   mover's too, through the whole fade). After **Fade and stop** that

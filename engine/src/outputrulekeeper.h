@@ -206,7 +206,7 @@ class QXmlStreamWriter;
  *      the stop has stopped.
  *
  * When OnAtOpen fixtures come on is the show's setting (saved with it,
- * Settings > Output): when you switch to Operate (the default, the safer
+ * Settings ▸ Output): when you switch to Operate (the default, the safer
  * one) or as soon as the show is open. Blackout-exempt fixtures also hold
  * through Blind (defaultBlindHoldsExempt(); board Q44).
  */
@@ -247,6 +247,17 @@ public:
     /** Saved only when it differs from a new show's */
     void saveXML(QXmlStreamWriter *doc) const;
     void loadXML(QXmlStreamReader &root);
+    /** The show's file broke off before this was read to its end
+     *  (Doc::loadXML()): who spots its hazards, and how long they may run,
+     *  isn't known. Every hazard has nobody on its list, and never fires
+     *  until its spotters are set again -- never the Board operator alone,
+     *  which is what a hazard with no list means in a whole file. Again when
+     *  a venue brings hazards of its own (App): for those alone. */
+    void spottersNotRead();
+    /** Whether the show open now broke off there (spottersNotRead()) */
+    bool spottersLost() const { return m_spottersLost; }
+    /** What to say of it, empty for a show with no hazards */
+    QString spottersLostText() const;
     /** True when OnAtOpen fixtures are being held at full right now */
     bool onAtOpenArmed() const;
 
@@ -601,7 +612,7 @@ public:
 
     /* Hazard workflow H1 (board Q406-Q412; docs/design/HAZARD_WORKFLOW.md):
      * the show's spotters are named people with stable ids, edited in
-     * Show Settings ▸ Hazards. The Board operator is a built-in spotter
+     * Settings ▸ Hazards. The Board operator is a built-in spotter
      * (kBoardOperator) whose hold is this computer's Hazard hold key and
      * whose arm is its Hazard arm key; every other spotter holds and arms
      * from their phone. Each hazard has a LIST of spotters, and fires only
@@ -633,7 +644,7 @@ public:
         QString token;
         bool operator==(const Spotter &o) const { return id == o.id && name == o.name && token == o.token; }
     };
-    /** Everything about who spots what, as one value: what Show Settings
+    /** Everything about who spots what, as one value: what Hazards & Crew
      *  edits and applies on OK (setSpotterPlan()). */
     struct SpotterPlan
     {
@@ -757,7 +768,7 @@ public:
     /** Which edit of the rows this is: setHazardTypes() refuses rows
      *  copied before a later change */
     quint64 hazardTypesGeneration() const { return m_typesGen; }
-    /** Apply @p types (Show Settings' OK), copied at @p generation. False
+    /** Apply @p types (Hazards & Crew's OK), copied at @p generation. False
      *  (nothing changed), with @p why: a stale copy, a kind that is not a
      *  hazard, a limit or clearance out of range (never clamped: a typed
      *  safety value is taken as typed or refused), a type twice. A change
@@ -886,7 +897,7 @@ public:
      *  or the words an older build is given (safety re-review S5, S1).
      *  @p except: the spotter being renamed. */
     static QString spotterNameProblem(const SpotterPlan &plan, const QString &name, quint32 except = kNoSpotter);
-    /** Apply @p plan (Show Settings' OK). A rename alone keeps every hold;
+    /** Apply @p plan (Hazards & Crew's OK). A rename alone keeps every hold;
      *  anything else that changes who holds what -- a list, a spotter
      *  added or removed -- disarms every hazard, and a hold still down
      *  counts only once let go of and pressed again. False (nothing
@@ -895,7 +906,7 @@ public:
      *  with more can always be brought down). Main thread. */
     bool setSpotterPlan(const SpotterPlan &plan, QString *why = nullptr);
     /** Why setSpotterPlan() would refuse @p plan (empty: it would not),
-     *  were the show's PIN set (@p withPin) or not. Show Settings asks
+     *  were the show's PIN set (@p withPin) or not. Hazards & Crew asks
      *  before it changes the PIN, so its OK is all or nothing. */
     QString spotterPlanProblem(const SpotterPlan &plan, bool withPin) const;
     /** A token is exactly 32 lowercase hex digits */
@@ -1199,6 +1210,11 @@ public:
     /** "CO2 jet skipped — not held", "Hazer skipped — not armed", two or
      *  more joined; empty when none was. For the footer. */
     QString hazardSkippedText() const;
+    /** What the last GO left out, for the hazard's own row: "Didn't fire in
+     *  cue 3.0.1: Dana wasn't holding" -- as it stood when the cue was
+     *  reached, whatever they do since. Until the next GO; empty for one that
+     *  wasn't skipped. Main thread. */
+    QString hazardSkippedWhy(quint32 fixtureId) const { return m_hazardSkippedSaid.value(fixtureId); }
 
     enum HazardState { NoHazards, HazardsDisarmed, HazardsArmed, HazardsHeld };
     /** What the footer chip says: none in the show, SAFE, ARMED (some
@@ -1407,6 +1423,9 @@ private:
      *  each step was reached with (main thread); @p stepped: the list whose
      *  step this is for, whose skips the footer says. */
     void grantHazards(quint32 stepped);
+    /** hazardSkippedWhy(): why one is left out (m_hazardSkippedBurst's
+     *  numbers) of cue @p cue, and the spotters it waited for. */
+    QString skippedWhyText(int why, const QString &cue, const QList<quint32> &missing = QList<quint32>()) const;
     /** Step @p step's fade in, as the chaser plays it (ms) */
     uint stepFadeMs(const class Chaser *c, int step) const;
     /** What step @p step of list @p chaserId sets the hazards to */
@@ -1840,6 +1859,9 @@ private:
     class QTimer *m_phoneLapse = nullptr;
     bool m_rotationUnsaved = false;
     bool m_identityMadeAtLoad = false;
+    bool m_spottersLost = false;
+    /** The hazards that has been done for: one given its spotters since keeps them */
+    QSet<quint32> m_spottersLostFor;
     QString m_copyShowId;
     QHash<quint32, QString> m_copyTokens;
     /** Named spotter id -> its hold (1..kMaxSpotters), kept while they are
@@ -1965,6 +1987,8 @@ private:
     /** Why each was skipped: 0 not held, 1 not armed, 2 not from Run,
      *  3 held, but not pressed after its standby call */
     QHash<quint32, int> m_hazardSkippedBurst;
+    /** hazardSkippedWhy() of each */
+    QHash<quint32, QString> m_hazardSkippedSaid;
     QStringList m_hazardLog;
     QHash<quint32, qint64> m_handSaidAt;
 };

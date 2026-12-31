@@ -23,14 +23,18 @@
 #include <QJsonDocument>
 #include <QScopeGuard>
 #include <QJsonObject>
+#include <QLoggingCategory>
 #include <QTcpSocket>
 #include <QTcpServer>
 #include <QWebSocket>
 #include <QSignalSpy>
 #include <QFile>
 #include <QDir>
+#include <QHostInfo>
+#include <QNetworkRequest>
 #include <functional>
 #include <thread>
+#include <vector>
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -38,6 +42,8 @@
 #include <type_traits>
 #include <QMutex>
 #include <QSemaphore>
+#include <QRegularExpression>
+#include <QColor>
 #include <QThread>
 #include <QPointer>
 #if defined(Q_OS_UNIX)
@@ -52,10 +58,14 @@
 #define protected public
 #include "webaccess.h"
 #include "webaccessbase.h"
+#include "qhttpconnection.h"
 #include "webaccesscontroller.h"
 #include "webaccessrun.h"
 #include "webaccessspotter.h"
 #include "webaccesscrew.h"
+#include "webaccesscalls.h"
+#include "webaccessfocus.h"
+#include "webaccesshome.h"
 #include "crewcalls.h"
 #include "readycheck.h"
 #include "mastertimer.h"
@@ -472,6 +482,27 @@ void WebAccess_Test::unknownWidgetIdsDoNotCrash()
     QTest::qWait(100);
 }
 
+void WebAccess_Test::whatIsNotThereChangesNothing()
+{
+    VCSlider *slider = new VCSlider(m_vc->contents(), m_doc);
+    slider->setID(0);
+    m_vc->addWidgetInMap(slider);
+    QCOMPARE(m_vc->widget(0), slider);
+    slider->setSliderMode(VCSlider::Level);
+    slider->setSliderValue(10);
+    const int universe = m_sd->getCurrentUniverseIndex();
+    startWeb(false);
+    QCOMPARE(wsRoundTrip({ QStringLiteral("x|200"), QStringLiteral("|200"), QStringLiteral("QLC+NEWER|200"),
+                           QStringLiteral("-1|200") }), QString());
+    QCOMPARE(slider->sliderValue(), 10);
+    QCOMPARE(wsRoundTrip({ QStringLiteral("QLC+API|sdResetUniverse|0"), QStringLiteral("QLC+API|sdResetUniverse|99999"),
+                           QStringLiteral("QLC+API|sdResetUniverse|x") }), QString());
+    QCOMPARE(m_sd->getCurrentUniverseIndex(), universe);
+    // The slider is there to be moved, by its number.
+    QCOMPARE(wsRoundTrip({ QStringLiteral("0|200") }), QString());
+    QCOMPARE(slider->sliderValue(), 200);
+}
+
 void WebAccess_Test::aMalformedUrlDoesNotAbort()
 {
     HOSTILE_CASE(15000);
@@ -504,6 +535,113 @@ void WebAccess_Test::aHugeUploadIsRefusedEarly()
     delete m_web;
     m_web = nullptr;
     QTest::qWait(100);
+}
+
+void WebAccess_Test::onlyAnUploadMayBeBig()
+{
+    startWeb(false);
+    auto post = [this](const QByteArray &path, int size, bool chunked) {
+        const QByteArray body(size, 'x');
+        QByteArray req = "POST " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\n";
+        if (chunked)
+            req += "Transfer-Encoding: chunked\r\n\r\n" + QByteArray::number(size, 16) + "\r\n" + body + "\r\n0\r\n\r\n";
+        else
+            req += "Content-Length: " + QByteArray::number(size) + "\r\n\r\n" + body;
+        return http(req).left(12);
+    };
+    for (const bool chunked : { false, true })
+    {
+        QCOMPARE(post("/", 1000, chunked), QByteArray("HTTP/1.1 200"));
+        QCOMPARE(post("/", 100000, chunked), QByteArray("HTTP/1.1 413"));
+        QCOMPARE(post("/noSuchPage", 100000, chunked), QByteArray("HTTP/1.1 413"));
+        QCOMPARE(post("/loadProject", 100000, chunked), QByteArray("HTTP/1.1 200"));
+    }
+    // Nothing of them is still counted.
+    QTRY_COMPARE(m_web->m_net->call([](QHttpServer *s) { return s->m_bodiesArriving; }), quint64(0));
+
+    // Three big ones begun and never ended: the third is one too many.
+    m_web->m_net->call([](QHttpServer *s) { s->m_bodiesArriving = 128ull * 1024 * 1024 - 1000; });
+    QCOMPARE(post("/loadProject", 500, false), QByteArray("HTTP/1.1 200"));
+    QCOMPARE(post("/loadProject", 2000, false), QByteArray("HTTP/1.1 413"));
+    m_web->m_net->call([](QHttpServer *s) { s->m_bodiesArriving = 0; });
+}
+
+void WebAccess_Test::aPageThatStallsIsHungUpOn()
+{
+    startWeb(false);
+    const int stall = 400;
+    m_web->m_net->call([stall](QHttpServer *s) { s->setStallMs(stall); });
+    auto begin = [this](QTcpSocket &s, const QByteArray &bytes) {
+        s.connectToHost(QHostAddress::LocalHost, m_port);
+        if (!QTest::qWaitFor([&s]() { return s.state() == QAbstractSocket::ConnectedState; }))
+            return false;
+        s.write(bytes);
+        return true;
+    };
+    // Nothing asked; half a request; a body that never comes; an answer and then nothing.
+    QTcpSocket silent, half, bodyless, idle;
+    QVERIFY(begin(silent, QByteArray()));
+    QVERIFY(begin(half, "GET / HTTP/1.1\r\nHost: 127.0"));
+    QVERIFY(begin(bodyless, "POST /loadProject HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 5000\r\n\r\nxx"));
+    QVERIFY(begin(idle, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
+    // An open page: nothing said for as long as this takes.
+    QWebSocket page;
+    page.open(QUrl(QStringLiteral("ws://127.0.0.1:%1/qlcplusWS").arg(m_port)));
+    QTRY_COMPARE(page.state(), QAbstractSocket::ConnectedState);
+    // A show over a slow network: longer than the limit in all, never still.
+    const QByteArray body(12 * 20000, ' ');
+    QTcpSocket slow;
+    QVERIFY(begin(slow, "POST /loadProject HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: "
+                        + QByteArray::number(body.size()) + "\r\n\r\n"));
+    QByteArray slowReply;
+    for (int at = 0; at < body.size(); at += 20000)
+    {
+        QTest::qWait(stall / 4);
+        slow.write(body.mid(at, 20000));
+    }
+    QTRY_VERIFY2((slowReply += slow.readAll()).startsWith("HTTP/1.1 200"), slowReply.left(100).constData());
+
+    for (QTcpSocket *s : { &silent, &half, &bodyless, &idle })
+        QTRY_COMPARE(s->state(), QAbstractSocket::UnconnectedState);
+    QVERIFY(idle.readAll().startsWith("HTTP/1.1 200"));
+    QCOMPARE(page.state(), QAbstractSocket::ConnectedState);
+    page.close();
+    QTRY_COMPARE(m_web->m_net->call([](QHttpServer *s) { return s->m_bodiesArriving; }), quint64(0));
+}
+
+void WebAccess_Test::aMessageTooLongClosesThePage()
+{
+    startWeb(false);
+    QWebSocket ws;
+    ws.open(QUrl(QStringLiteral("ws://127.0.0.1:%1/qlcplusWS").arg(m_port)));
+    QTRY_COMPARE(ws.state(), QAbstractSocket::ConnectedState);
+    // As long as anything a page says, and more
+    ws.sendTextMessage(QStringLiteral("QLC+RUN|note|1|") + QString(20000, QLatin1Char('n')));
+    QTest::qWait(200);
+    QCOMPARE(ws.state(), QAbstractSocket::ConnectedState);
+    ws.sendTextMessage(QString(1024 * 1024, QLatin1Char('n')));
+    QTRY_COMPARE(ws.state(), QAbstractSocket::UnconnectedState);
+    QTRY_COMPARE(int(m_web->m_webSocketsList.size()), 0);
+}
+
+void WebAccess_Test::connectionsHaveALimit()
+{
+    startWeb(false);
+    QWebSocket page;
+    page.open(QUrl(QStringLiteral("ws://127.0.0.1:%1/qlcplusWS").arg(m_port)));
+    QTRY_COMPARE(page.state(), QAbstractSocket::ConnectedState);
+    std::vector<std::unique_ptr<QTcpSocket>> many;
+    for (int i = 0; i < QHttpServer::kMaxConnections + 30; ++i)
+    {
+        many.push_back(std::make_unique<QTcpSocket>());
+        many.back()->connectToHost(QHostAddress::LocalHost, m_port);
+        QTRY_VERIFY(many.back()->state() == QAbstractSocket::ConnectedState);
+    }
+    QTRY_VERIFY(m_web->m_net->call([](QHttpServer *s) { return s->connectionCount(); }) <= QHttpServer::kMaxConnections);
+    // The open page stays, and one more is still answered.
+    QVERIFY(http("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").startsWith("HTTP/1.1 200"));
+    QCOMPARE(page.state(), QAbstractSocket::ConnectedState);
+    page.close();
 }
 
 /* Tearing down web access while a WebSocket client is still connected re-enters
@@ -595,6 +733,28 @@ void WebAccess_Test::aFormOnAnotherSiteCannotLoadAProject()
     QTRY_COMPARE(spy.count(), 1);
 }
 
+void WebAccess_Test::aConsoleIsKnownByItsOwnNames()
+{
+    startWeb(false);
+    // A page asking for its WebSocket: its Origin and Host are one name.
+    auto open = [this](const QByteArray &name) {
+        return http("GET /qlcplusWS HTTP/1.1\r\nHost: " + name + "\r\nOrigin: http://" + name + "\r\n"
+                    "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n"
+                    "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n", 1500).left(12);
+    };
+    const QByteArray port = ":" + QByteArray::number(m_port);
+    for (const QByteArray &own : { QByteArray("127.0.0.1"), QByteArray("192.168.1.5"), QByteArray("[fe80::1]"),
+                                   QByteArray("localhost"), QByteArray("show-mac"), QByteArray("show-mac.local"),
+                                   QByteArray("lights.lan"), QHostInfo::localHostName().toLatin1() })
+        QVERIFY2(open(own + port) == "HTTP/1.1 101", own.constData());
+    for (const QByteArray &other : { QByteArray("evil.example"), QByteArray("local.example"), QByteArray("127.0.0.1.example"),
+                                     QHostInfo::localHostName().toLatin1() + ".example" })
+        QVERIFY2(open(other + port) == "HTTP/1.1 403", other.constData());
+    // No page of another site may hold this one's in a frame.
+    QVERIFY(http("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").contains("X-Frame-Options: DENY"));
+    QVERIFY(http("GET /config HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").contains("X-Frame-Options: DENY"));
+}
+
 /* -wa and no admin yet: this computer creates the first admin -- an admin,
    and nothing else. */
 void WebAccess_Test::theFirstAdminComesFromThisComputer()
@@ -668,6 +828,93 @@ void WebAccess_Test::systemCommandsNeedAnAdmin()
     QVERIFY(!m_web->handleCommonWebSocketCommand(nullptr, &none, { QStringLiteral("QLC+SYS"), QStringLiteral("REBOOT") },
                                                  QStringLiteral("[t]"), false));
 #endif
+}
+
+void WebAccess_Test::aChangedAccountsPagesClose()
+{
+    m_doc->inputOutputMap()->setGrandMasterValue(255);
+    const QString pf = m_home.filePath(QStringLiteral("web_passwd_changed"));
+    {
+        WebAccessAuth auth(QStringLiteral("t"));
+        auth.loadPasswordsFile(pf);
+        for (const char *name : { "admin", "one", "two", "three" })
+            auth.addUser(QLatin1String(name), QStringLiteral("pw"), SUPER_ADMIN_LEVEL);
+        auth.savePasswordsFile();
+    }
+#if defined(Q_OS_UNIX)
+    QCOMPARE(int(QFileInfo(pf).permissions() & (QFile::ReadGroup | QFile::ReadOther | QFile::WriteGroup | QFile::WriteOther)), 0);
+#endif
+    startWeb(true, pf);
+    auto page = [this](const QString &user, QWebSocket &ws) {
+        QNetworkRequest req(QUrl(QStringLiteral("ws://127.0.0.1:%1/qlcplusWS").arg(m_port)));
+        req.setRawHeader("Authorization", "Basic " + (user.toLatin1() + ":pw").toBase64());
+        ws.open(req);
+        return QTest::qWaitFor([&ws]() { return ws.state() == QAbstractSocket::ConnectedState; });
+    };
+    QWebSocket admin, one, two, three;
+    QVERIFY(page(QStringLiteral("admin"), admin));
+    QVERIFY(page(QStringLiteral("one"), one));
+    QVERIFY(page(QStringLiteral("two"), two));
+    QVERIFY(page(QStringLiteral("three"), three));
+    QTRY_COMPARE(int(m_web->m_webSocketsList.size()), 4);
+
+    admin.sendTextMessage(QStringLiteral("QLC+AUTH|DEL_USER|one"));
+    admin.sendTextMessage(QStringLiteral("QLC+AUTH|SET_USER_LEVEL|two|1"));
+    admin.sendTextMessage(QStringLiteral("QLC+AUTH|ADD_USER|three|new|100"));
+    QTRY_VERIFY(!m_web->m_auth->m_passwords.contains(QStringLiteral("one")));
+    for (QWebSocket *ws : { &one, &two, &three })
+    {
+        ws->sendTextMessage(QStringLiteral("GM_VALUE|0"));
+        QTRY_COMPARE(ws->state(), QAbstractSocket::UnconnectedState);
+    }
+    QCOMPARE(int(m_doc->inputOutputMap()->grandMasterValue()), 255);
+    // The one who did it is still in.
+    admin.sendTextMessage(QStringLiteral("GM_VALUE|100"));
+    QTRY_COMPARE(int(m_doc->inputOutputMap()->grandMasterValue()), 100);
+    admin.close();
+}
+
+void WebAccess_Test::wrongPasswordsAreCounted()
+{
+    const QString pf = m_home.filePath(QStringLiteral("web_passwd_tries"));
+    {
+        WebAccessAuth auth(QStringLiteral("t"));
+        auth.loadPasswordsFile(pf);
+        auth.addUser(QStringLiteral("admin"), QStringLiteral("pw"), SUPER_ADMIN_LEVEL);
+        auth.savePasswordsFile();
+    }
+    startWeb(true, pf);
+    auto ask = [this](const QByteArray &user) {
+        return http("GET /run HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Basic " + user.toBase64() + "\r\n\r\n").left(12);
+    };
+    // No password at all is a page's first ask, not a guess.
+    for (int i = 0; i < WebAccessAuth::kMaxTries + 5; ++i)
+        m_web->m_auth->wrongTry(QStringLiteral("192.0.2.7"));       // another computer's are its own
+    QCOMPARE(ask("admin:pw"), QByteArray("HTTP/1.1 200"));
+    for (int i = 0; i < WebAccessAuth::kMaxTries; ++i)
+        QCOMPARE(ask(i % 2 ? "admin:guess" : "nobody:guess"), QByteArray("HTTP/1.1 401"));
+    QCOMPARE(ask("admin:pw"), QByteArray("HTTP/1.1 401"));
+    m_web->m_auth->m_tries.clear();     // a minute later
+    QCOMPARE(ask("admin:pw"), QByteArray("HTTP/1.1 200"));
+}
+
+void WebAccess_Test::passwordsAreNotLogged()
+{
+    static QStringList logged;
+    static QMutex loggedLock;
+    static QtMessageHandler before = nullptr;
+    startWeb(false);
+    before = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &msg) {
+        QMutexLocker locker(&loggedLock);
+        logged << msg;
+    });
+    const QString failed = wsRoundTrip({ QStringLiteral("QLC+AUTH|ADD_USER|ann|sesame1|100"),
+                                         QStringLiteral("QLC+SYS|NOTHING|wlan0|dhcp||||stage|sesame2") });
+    qInstallMessageHandler(before);
+    QCOMPARE(failed, QString());
+    QMutexLocker locker(&loggedLock);
+    QVERIFY(!logged.filter(QStringLiteral("QLC+AUTH|ADD_USER")).isEmpty());
+    QVERIFY(logged.filter(QStringLiteral("sesame")).isEmpty());
 }
 
 /* The upload name is only ever a plain .qxf file name. */
@@ -776,6 +1023,199 @@ void WebAccess_Test::fiftyClientsGetEveryChange()
         ws->close();
         ws->deleteLater();
     }
+}
+
+/* One text message as a page sends it (RFC 6455: masked), under 126 bytes */
+static QByteArray maskedTextFrame(const QByteArray &text)
+{
+    const QByteArray mask = QByteArrayLiteral("\x01\x02\x03\x04");
+    QByteArray frame = QByteArrayLiteral("\x81");
+    frame += char(0x80 | text.size());
+    frame += mask;
+    for (int i = 0; i < text.size(); ++i)
+        frame += char(text.at(i) ^ mask.at(i & 3));
+    return frame;
+}
+
+/* Pages stuck in a loop, asking without waiting for an answer: everything
+   queued for this thread is delivered before its timers and keys, so GO had
+   no turn for as long as they went on, and for as long again after. */
+void WebAccess_Test::pagesThatNeverPauseLeaveTheConsoleAlive()
+{
+    for (int i = 0; i < 10; ++i)
+        m_doc->addFunction(new Scene(m_doc));
+    startWeb(false);
+    QLoggingCategory::setFilterRules(QStringLiteral("default.debug=false"));
+    const auto rules = qScopeGuard([]() { QLoggingCategory::setFilterRules(QString()); });
+
+    const QByteArray asks = maskedTextFrame(QByteArrayLiteral("QLC+API|getFunctionsList")).repeated(20);
+
+    const int forMs = 1500;
+    std::atomic<int> on { 2 };
+    std::atomic<int> opened { 0 };
+    std::vector<std::thread> pages;
+    for (int i = 0; i < 2; ++i)
+        pages.emplace_back([&, port = m_port]() {
+            QElapsedTimer t;
+            t.start();
+            // One too far behind is closed, and opens again as a page does.
+            while (t.elapsed() < forMs)
+            {
+                QTcpSocket page;
+                page.connectToHost(QHostAddress::LocalHost, port);
+                page.write("GET /qlcplusWS HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                           "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n");
+                if (page.waitForReadyRead(5000) && page.readAll().startsWith("HTTP/1.1 101"))
+                    ++opened;
+                while (t.elapsed() < forMs && page.state() == QAbstractSocket::ConnectedState)
+                {
+                    page.write(asks);
+                    while (page.bytesToWrite() > 0 && t.elapsed() < forMs && page.waitForBytesWritten(50)) {}
+                    page.readAll();
+                }
+                page.abort();
+            }
+            --on;
+        });
+    int turns = 0;
+    qint64 longest = 0;
+    QElapsedTimer all, since;
+    all.start();
+    since.start();
+    QEventLoop loop;
+    QTimer tick;
+    connect(&tick, &QTimer::timeout, &loop, [&]() {
+        longest = qMax(longest, since.restart());
+        ++turns;
+        if (on.load() == 0)
+            loop.quit();
+    });
+    tick.start(10);
+    loop.exec();
+    const qint64 took = all.elapsed();
+    for (std::thread &p : pages)
+        p.join();
+    const QString what = QString("%1 turns in %2 ms, the longest wait %3 ms, %4 pages opened")
+                                 .arg(turns).arg(took).arg(longest).arg(opened.load());
+    if (qEnvironmentVariableIsSet("QLC_WEB_TURNS"))
+        qInfo().noquote() << what;
+    QVERIFY2(opened.load() >= 2, qPrintable(what));
+    // A third of what a free thread has. (6 in 1.5 s before; some 140 now.)
+    QVERIFY2(turns >= forMs / 30, qPrintable(what));
+}
+
+/* Each message was an event of its own to this thread, all of them delivered
+   before a key: on a slower computer that alone kept GO waiting, whatever
+   was answered. It is woken once, and finds them in line. */
+void WebAccess_Test::whatPagesSendWhileTheConsoleIsBusyWakesItOnce()
+{
+    const int n = 3000;
+    startWeb(false);
+    QLoggingCategory::setFilterRules(QStringLiteral("default.debug=false"));
+    const auto rules = qScopeGuard([]() { QLoggingCategory::setFilterRules(QString()); });
+    QTcpSocket page;
+    page.connectToHost(QHostAddress::LocalHost, m_port);
+    QTRY_COMPARE_WITH_TIMEOUT(page.state(), QAbstractSocket::ConnectedState, 5000);
+    page.write("GET /qlcplusWS HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+               "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n");
+    QTRY_VERIFY_WITH_TIMEOUT(page.bytesAvailable() > 0, 5000);
+    QVERIFY(page.readAll().startsWith("HTTP/1.1 101"));
+
+    struct Wakes : QObject
+    {
+        int n = 0;
+        bool eventFilter(QObject *, QEvent *e) override
+        {
+            n += e->type() == QEvent::MetaCall ? 1 : 0;
+            return false;
+        }
+    } wakes;
+    m_web->installEventFilter(&wakes);
+
+    // Busy from here: no event of this thread's is delivered until they are all in.
+    page.write(maskedTextFrame(QByteArrayLiteral("QLC+API|getFunctionType|999999")).repeated(n));
+    while (page.bytesToWrite() > 0)
+        QVERIFY(page.waitForBytesWritten(5000));
+    QThread::msleep(500);
+    QCOMPARE(wakes.n, 0);
+
+    const QByteArray answer = QByteArrayLiteral("QLC+API|getFunctionType|Undefined");
+    int answered = 0;
+    QByteArray got;
+    connect(&page, &QTcpSocket::readyRead, this, [&]() {
+        got += page.readAll();
+        answered = got.count(answer);
+    });
+    QTRY_COMPARE_WITH_TIMEOUT(answered, n, 20000);
+    // More only where some came in after the first were answered.
+    QVERIFY2(wakes.n >= 1 && wakes.n < 100, qPrintable(QString("woken %1 times for %2").arg(wakes.n).arg(n)));
+    m_web->removeEventFilter(&wakes);
+}
+
+/* More than one turn's worth at once: all of it answered, in the order it
+   was sent, and the page's close after it. */
+void WebAccess_Test::whatAPageSendsIsAnsweredInOrder()
+{
+    const int n = 3000;
+    QList<quint32> ids;
+    for (int i = 0; i < 20; ++i)
+    {
+        Scene *s = new Scene(m_doc);
+        s->setName(QString("Scene %1").arg(i));
+        m_doc->addFunction(s);
+        ids << s->id();
+    }
+    startWeb(false);
+    QLoggingCategory::setFilterRules(QStringLiteral("default.debug=false"));
+    const auto rules = qScopeGuard([]() { QLoggingCategory::setFilterRules(QString()); });
+    QVector<int> none;
+    QWebSocket *ws = openClients(1, &none).first();
+    QStringList got;
+    connect(ws, &QWebSocket::textMessageReceived, this, [&got](const QString &m) { got << m; });
+    for (int i = 0; i < n; ++i)
+        ws->sendTextMessage(QStringLiteral("QLC+API|getFunctionType|%1").arg(i % 3 == 0 ? ids.at(i % 20) : 999999));
+    QTRY_COMPARE_WITH_TIMEOUT(int(got.size()), n, 20000);
+    for (int i = 0; i < n; ++i)
+        QCOMPARE(got.at(i), QStringLiteral("QLC+API|getFunctionType|%1").arg(i % 3 == 0 ? "Scene" : "Undefined"));
+    ws->close();
+    QTRY_COMPARE_WITH_TIMEOUT(int(m_web->m_webSocketsList.size()), 0, 5000);
+    ws->deleteLater();
+}
+
+/* A phone out of the Wi-Fi's reach closes nothing and takes nothing: what
+   was sent to it piled up in memory until the system gave it up. */
+void WebAccess_Test::aPhoneThatTakesNothingIsLetGo()
+{
+    startWeb(false);
+    QLoggingCategory::setFilterRules(QStringLiteral("default.debug=false"));
+    const auto rules = qScopeGuard([]() { QLoggingCategory::setFilterRules(QString()); });
+    QTcpSocket phone;
+    phone.setReadBufferSize(1024);
+    phone.connectToHost(QHostAddress::LocalHost, m_port);
+    QTRY_COMPARE_WITH_TIMEOUT(phone.state(), QAbstractSocket::ConnectedState, 5000);
+    phone.write("GET /qlcplusWS HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(int(m_web->m_webSocketsList.size()), 1, 5000);
+    QVector<int> none;
+    QWebSocket *other = nullptr;
+    {
+        // One that does read stays, whatever is sent.
+        QUrl url(QStringLiteral("ws://127.0.0.1:%1/qlcplusWS").arg(m_port));
+        other = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
+        other->open(url);
+        QTRY_COMPARE_WITH_TIMEOUT(int(m_web->m_webSocketsList.size()), 2, 5000);
+    }
+    const QString big(512 * 1024, QLatin1Char('x'));
+    for (int i = 0; i < 80 && m_web->m_webSocketsList.size() > 1; ++i)
+    {
+        for (QHttpConnection *conn : std::as_const(m_web->m_webSocketsList))
+            conn->webSocketWrite(big);
+        QTest::qWait(10);
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(int(m_web->m_webSocketsList.size()), 1, 2000);
+    QCOMPARE(other->state(), QAbstractSocket::ConnectedState);
+    other->close();
+    other->deleteLater();
 }
 
 /* Report only (QLC_PERF_REPORT, as engine/test/hotpath): this thread's CPU
@@ -914,6 +1354,15 @@ void WebAccess_Test::passwordFileRoundTrip()
     QVERIFY(!auth.setUserLevel("never-was", VC_ONLY_LEVEL));
     QVERIFY(auth.setUserLevel("desk", VC_ONLY_LEVEL));
     QVERIFY(auth.savePasswordsFile());
+#ifdef Q_OS_UNIX
+    // Its owner's only: a new file, and one that others could read
+    const QFileDevice::Permissions others = QFileDevice::ReadGroup | QFileDevice::WriteGroup
+                                          | QFileDevice::ReadOther | QFileDevice::WriteOther;
+    QCOMPARE(QFile::permissions(path) & others, QFileDevice::Permissions());
+    QVERIFY(QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::ReadGroup | QFileDevice::ReadOther));
+    QVERIFY(auth.savePasswordsFile());
+    QCOMPARE(QFile::permissions(path) & others, QFileDevice::Permissions());
+#endif
 
     // Salted per user: one password, two users, two hashes
     auth.addUser("twin1", "same", VC_ONLY_LEVEL);
@@ -947,6 +1396,7 @@ void WebAccess_Test::passwordFileRoundTrip()
     nowhere.loadPasswordsFile(m_home.filePath("no/such/dir/passwd"));
     nowhere.addUser("admin", "x", SUPER_ADMIN_LEVEL);
     QVERIFY(!nowhere.savePasswordsFile());
+    QVERIFY(!QFile::exists(m_home.filePath("no/such/dir/passwd")));
 }
 
 void WebAccess_Test::basicAuthChecksTheCredentials()
@@ -1948,6 +2398,11 @@ void WebAccess_Test::aPageFromTheCrewNetworkGetsThePhonePagesOnly()
     QVERIFY(WebAccess::phonePageCommand(QStringLiteral("QLC+CREW|ack|12")));
     // Never the Run page's PIN: its tries and lockout are the operator's.
     QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+RUN|pin|4321")));
+    // What the log may show of a command: never the secret in it.
+    for (const char *secret : { "QLC+RUN|pin|4321", "QLC+RUN|at|120|pin|4321", "QLC+SPOT|pin|4321",
+                                "QLC+SPOT|pair|a|1|4321", "QLC+AUTH|ADD_USER|me|4321|3" })
+        QVERIFY2(!WebAccess::loggable(QString::fromLatin1(secret)).contains(QStringLiteral("4321")), secret);
+    QCOMPARE(WebAccess::loggable(QStringLiteral("QLC+RUN|at|120|go")), QStringLiteral("QLC+RUN|at|120|go"));
     QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+RUN|go")));
     QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+CMD|opMode")));
     QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+FOCUS|hello")));
@@ -2034,16 +2489,27 @@ void WebAccess_Test::aPageFromTheCrewNetworkGetsThePhonePagesOnly()
     // A phone on the crew network (this computer's address no longer exempt, as a phone's is not).
     ctl.server()->setPeerNetworks(ctl.server()->peerNetworks(), { QHostAddress::parseSubnet(crewNet) }, {});
     QVERIFY(ctl.server()->phoneOnlyPeer(QHostAddress(address)));
-    for (const QByteArray &path : { QByteArray("/crew"), QByteArray("/spotter"), QByteArray("/crew?w=x&c=1&t=y") })
+    for (const QByteArray &path : { QByteArray("/crew"), QByteArray("/spotter"), QByteArray("/crew?w=x&c=1&t=y"),
+                                    QByteArray("/calls"), QByteArray("/calls?w=x") })
     {
         const QByteArray reply = get(path);
         QVERIFY2(reply.startsWith("HTTP/1.1 200"), (path + ": " + reply.left(200)).constData());
     }
+    // The plain address: a button for each of those, and no way to the others.
+    {
+        const QByteArray plain = get("/");
+        QVERIFY2(plain.startsWith("HTTP/1.1 200"), plain.left(200).constData());
+        const QString page = WebAccessHome::html(WebAccessHome::CrewNetwork);
+        for (const char *there : { "href=\"/crew\"", "href=\"/spotter\"", "href=\"/calls\"" })
+            QVERIFY2(page.contains(QLatin1String(there)), there);
+        QCOMPARE(page.count(QStringLiteral("href=")), 3);
+        QVERIFY(plain.contains("Content-Length: " + QByteArray::number(page.toUtf8().size())));
+    }
     // Nothing else: the VC, the Run page, the rest, and the same in disguise.
-    for (const QByteArray &path : { QByteArray("/"), QByteArray("/run"), QByteArray("/simpleDesk"),
+    for (const QByteArray &path : { QByteArray("/virtualConsole"), QByteArray("/run"), QByteArray("/simpleDesk"),
                                     QByteArray("/focus"), QByteArray("/config"), QByteArray("/crew/../config"),
                                     QByteArray("/qlcplusWS?x"), QByteArray("/CREW"), QByteArray("/%2e%2e/config"),
-                                    QByteArray("/%63onfig"), QByteArray("/spotter/x") })
+                                    QByteArray("/%63onfig"), QByteArray("/spotter/x"), QByteArray("/calls/x") })
     {
         const QByteArray reply = get(path);
         QVERIFY2(reply.startsWith("HTTP/1.1 403"), (path + ": " + reply.left(200)).constData());
@@ -3073,6 +3539,75 @@ void WebAccess_Test::aHitFiresAtTheNarrowestArmedPlace()
     dropPage(ws);
 }
 
+/* A curtain's hit has no time of its own (a relay's and a hazard's neither):
+   fired from a phone it stayed on after GO, and the phone could not turn it
+   off again once its cue was gone. */
+void WebAccess_Test::aHitFiredFromThePageEndsWithItsPlace()
+{
+    Chaser *list = runShow();
+    m_doc->operateSettings()->setRemoteGo(true);
+    ShowTreeController *st = m_doc->showTree();
+    Fixture *relay = dimmer(m_doc, QStringLiteral("Relay"));
+    relay->setBehaviourSetting(Fixture::SwitchBehaviour);
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
+    full->setName(QStringLiteral("Full"));
+    full->setValue(255);
+    m_doc->addPalette(full);
+    quint32 listId = ShowTree::invalidId();
+    st->productionOfChaser(list->id(), &listId);
+    auto makeHit = [&](ShowTree::HitScope scope, quint32 place, const QString &name) {
+        const quint32 h = st->addHit(scope, place, name);
+        ShowTree::Target target;
+        target.fixtures = { relay->id() };
+        const quint32 layer = st->addLayer(h, target, name);
+        ShowTree::Look look;
+        look.key = ShowTree::KeyDimmer;
+        look.palettes = { full->id() };
+        st->setLayerLook(h, layer, look);
+        return h;
+    };
+    const quint32 here = makeHit(ShowTree::HitScope::Cue, st->cueList(listId)->cues.at(0).id, QStringLiteral("Drop"));
+    Function *fn = m_doc->function(st->lookFunction(here));
+    QVERIFY(fn != nullptr);
+    QVERIFY(st->hitStopsAtRelease(here));       // nothing else ends it
+    auto tick = [this]() { for (int i = 0; i < 4; ++i) m_doc->masterTimer()->timerTick(); };
+    m_doc->setMode(Doc::Operate);
+    ShowControl *sc = m_doc->showControl();
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_VERIFY(st->isHitArmed(here));
+
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(here));
+    QTRY_VERIFY((tick(), fn->isRunning()));
+    // It stays while its cue is on, and goes with it.
+    QTest::qWait(100);
+    tick();
+    QVERIFY(fn->isRunning());
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    QTRY_VERIFY((tick(), !fn->isRunning()));
+
+    /* One still on with its place gone (started elsewhere): the page's button
+       lets it go, and starts nothing there. */
+    fn->start(m_doc->masterTimer(), FunctionParent::master());
+    tick();
+    QVERIFY(fn->isRunning());
+    QVERIFY(!st->isHitArmed(here));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(here));
+    QTRY_VERIFY((tick(), !fn->isRunning()));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hit|%1").arg(here));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|hit|nothing")));
+    tick();
+    QVERIFY(!fn->isRunning());
+    dropPage(ws);
+    list->stop(FunctionParent::master());
+    tick();
+}
+
 void WebAccess_Test::thePageNamesTheHitTheConsolePadFires()
 {
     runShow();
@@ -3477,10 +4012,66 @@ void WebAccess_Test::aLateGoFromThePageIsNotPlayed()
         ws->sendTextMessage(QStringLiteral("QLC+RUN|at|%1|back").arg(QLatin1String(bad)));
         QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|back|late")));
     }
+    // One inside another is no press at all, however many: nothing said, nothing played.
+    {
+        const QString again = stamp();
+        heard.clear();
+        ws->sendTextMessage(QStringLiteral("QLC+RUN|") + QStringLiteral("at|%1|").arg(again).repeated(5000)
+                            + QStringLiteral("back"));
+        ws->sendTextMessage(QStringLiteral("QLC+RUN|beat"));
+        QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|beat|")));
+        QVERIFY(!heardAn(heard, QStringLiteral("RUN|ack|")));
+    }
     QCOMPARE(played.size(), 1);
     // Companion and a wired remote send no stamp: as ever.
     ws->sendTextMessage(QStringLiteral("QLC+RUN|back"));
     QTRY_COMPARE(played.size(), 2);
+    dropPage(ws);
+    sc->setRunHandler(nullptr);
+}
+
+void WebAccess_Test::aNewPinIsAskedOfAPageThatWasIn()
+{
+    runShow();
+    ShowOperate *op = m_doc->operateSettings();
+    op->setRemoteGo(true);
+    ShowControl *sc = m_doc->showControl();
+    int calls = 0;
+    sc->setRunHandler([&](const ShowControl::Request &, ShowControl::Route) { ++calls; return true; });
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hello"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|state|")));
+    auto go = [&](const QString &answer) {
+        heard.clear();
+        ws->sendTextMessage(QStringLiteral("QLC+RUN|go"));
+        return QTest::qWaitFor([&]() { return heardAn(heard, QStringLiteral("RUN|ack|go|") + answer); });
+    };
+    auto pin = [&](const QString &p, const QString &answer) {
+        heard.clear();
+        ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|") + p);
+        return QTest::qWaitFor([&]() { return heardAn(heard, QStringLiteral("RUN|pin|") + answer); });
+    };
+
+    // No PIN in the show: any answer is right, and a GO goes.
+    QVERIFY(pin(QStringLiteral("0000"), QStringLiteral("ok")));
+    QVERIFY(go(QStringLiteral("ok")));
+    // One is set: the page is asked for it.
+    QVERIFY(op->setPin(QStringLiteral("4321")));
+    QVERIFY(go(QStringLiteral("needpin")));
+    QVERIFY(pin(QStringLiteral("4321"), QStringLiteral("ok")));
+    QVERIFY(go(QStringLiteral("ok")));
+    // Changed: asked again, on the Focus page's commands too.
+    QVERIFY(op->setPin(QStringLiteral("8765")));
+    QVERIFY(go(QStringLiteral("needpin")));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+FOCUS|press|rb"));
+    QTRY_VERIFY2(heardAn(heard, QStringLiteral("FOCUS|ack|press|needpin")), qPrintable(heard.join(QLatin1Char('\n'))));
+    QCOMPARE(calls, 2);
+    QVERIFY(pin(QStringLiteral("8765"), QStringLiteral("ok")));
+    QVERIFY(go(QStringLiteral("ok")));
+    QCOMPARE(calls, 3);
     dropPage(ws);
     sc->setRunHandler(nullptr);
 }
@@ -3840,10 +4431,71 @@ void WebAccess_Test::theUploadPickersTakeOnlyFixtureFiles()
     const QByteArray after = reply.mid(form, 400);
     QVERIFY(after.contains("accept=\".qxf,.d4\""));
     QVERIFY(after.contains("name=\"qlcfxi\""));
-    // the project picker on the main page takes a show, not a fixture
-    const QByteArray main = http("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    // the project picker on the Virtual Console's page takes a show, not a fixture
+    const QByteArray main = http("GET /virtualConsole HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
     QVERIFY(main.contains("accept=\".qxw\""));
     QVERIFY(!main.contains("accept=\".qxf"));
+}
+
+/* A phone at the plain address got QLC+'s old page (Load project, Simple Desk,
+   Configuration, "Widget not supported"), with no way to the pages made for
+   it. A button for each of those now; the old page is a link down, and what
+   goes back to it finds it. */
+void WebAccess_Test::thePlainAddressHasAButtonForEachPhonePage()
+{
+    startWeb(false);
+    auto get = [this](const QByteArray &path) {
+        return http("GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    };
+    const QByteArray page = get("/");
+    QVERIFY2(page.startsWith("HTTP/1.1 200"), page.left(60).constData());
+    QVERIFY(page.contains("width=device-width"));            // sized for a phone
+    QVERIFY(!page.contains("/loadProject"));
+    QStringList names;
+    int from = 0;
+    const QRegularExpression button(QStringLiteral("<a class=\"page\" href=\"([^\"]+)\"><b>([^<]+)</b><span>([^<]+)</span>"));
+    const QString text = QString::fromUtf8(page);
+    for (QRegularExpressionMatch m = button.match(text, from); m.hasMatch(); m = button.match(text, from))
+    {
+        names << m.captured(2);
+        from = int(m.capturedEnd());
+        // Each opens its page, and not the old one.
+        const QByteArray there = get(m.captured(1).toLatin1());
+        QVERIFY2(there.startsWith("HTTP/1.1 200"), qPrintable(m.captured(1)));
+        QVERIFY2(!there.contains("/loadProject"), qPrintable(m.captured(1)));
+    }
+    QCOMPARE(names, QStringList({ "Run", "Crew", "Spotter", "Stage manager", "Focus" }));
+
+    // The old page, one link down; Simple Desk and Configuration go back to it.
+    QVERIFY(page.contains("href=\"/virtualConsole\""));
+    const QByteArray old = get("/virtualConsole");
+    QVERIFY(old.contains("/loadProject"));
+    QVERIFY(old.contains("href=\"/simpleDesk\""));
+    QVERIFY(old.contains("href=\"/config\""));
+    for (const QByteArray &path : { QByteArray("/simpleDesk"), QByteArray("/config") })
+        QVERIFY2(get(path).contains("href=\"/virtualConsole\""), path.constData());
+
+    // Before anybody has an account only Configuration opens: the page says so.
+    const QString first = WebAccessHome::html(WebAccessHome::FirstAdmin);
+    QCOMPARE(first.count(QStringLiteral("href=")), 1);
+    QVERIFY(first.contains(QStringLiteral("href=\"/config\"")));
+}
+
+/* LIVE on the phone pages was red, the colour of their STOP: green, as in
+   the app. */
+void WebAccess_Test::liveIsGreenOnEveryPhonePage()
+{
+    const QMap<QString, QString> pages = { { "run", WebAccessRun::html() }, { "crew", WebAccessCrew::html() },
+                                           { "spotter", WebAccessSpotter::html() }, { "calls", WebAccessCalls::html() },
+                                           { "focus", WebAccessFocus::html() } };
+    const QRegularExpression chip(QStringLiteral("\\.chip\\.live\\{background:(#[0-9a-f]{6});color:(#[0-9a-f]{3,6})\\}"));
+    for (auto it = pages.constBegin(); it != pages.constEnd(); ++it)
+    {
+        const QRegularExpressionMatch m = chip.match(it.value());
+        QVERIFY2(m.hasMatch(), qPrintable(it.key()));
+        const QColor c(m.captured(1));
+        QVERIFY2(c.green() > c.red() && c.green() > c.blue(), qPrintable(it.key() + ' ' + m.captured(1)));
+    }
 }
 
 // Changelog (4.14.4): the keypad page has Enter and Clear, and what its Enter sends
@@ -4606,8 +5258,17 @@ void WebAccess_Test::theCrewPinLetsASpottersPhoneInAndNoFurther()
     {
         WebAccess *srv = m_web;
         const QHostAddress phone(QStringLiteral("10.250.0.9"));
-        QCOMPARE(srv->checkCrewPin(phone, QStringLiteral("card"), QStringLiteral("9753"), true), QStringLiteral("ok"));
-        QCOMPARE(srv->checkCrewPin(phone, QStringLiteral("card"), QStringLiteral("9753"), false), QStringLiteral("bad"));
+        bool crewPin = false;
+        QCOMPARE(srv->checkCrewPin(phone, QStringLiteral("card"), QStringLiteral("9753"), &crewPin), QStringLiteral("ok"));
+        QVERIFY(crewPin);
+        QCOMPARE(srv->checkCrewPin(phone, QStringLiteral("card"), QStringLiteral("9753")), QStringLiteral("bad"));
+        // While its tries are locked out the crew PIN is not looked at either: right or wrong, the same answer.
+        const QHostAddress other(QStringLiteral("10.250.0.10"));
+        for (int i = 0; i < 6; ++i)
+            srv->checkCrewPin(other, QString(), QStringLiteral("0000"), &crewPin);
+        crewPin = false;
+        QCOMPARE(srv->checkCrewPin(other, QString(), QStringLiteral("9753"), &crewPin), QStringLiteral("locked"));
+        QVERIFY(!crewPin);
     }
     // With the phones off a name picks a spotter: the crew PIN is then no spotter's.
     plan = k->spotterPlan();
@@ -6336,6 +6997,457 @@ void WebAccess_Test::theCrewPinDoesNotUnlockTheRunPage()
     dropPage(ws);
 }
 
+/****************************************************************************
+ * The stage manager's view
+ ****************************************************************************/
+
+void WebAccess_Test::theCallsPageIsServed()
+{
+    startWeb(false);
+    const QByteArray reply = http("GET /calls?w=0123456789abcdef HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    QVERIFY2(reply.startsWith("HTTP/1.1 200"), reply.left(40).constData());
+    QVERIFY(reply.contains("QLC+CREW|calls|"));
+    QVERIFY(reply.contains("QLC+CREW|beat"));
+    QVERIFY(reply.contains("width=device-width"));
+    // It only looks: no word of its own that answers, holds or plays anything.
+    for (const char *word : { "QLC+CREW|ack", "QLC+CREW|done", "QLC+CREW|place", "QLC+CREW|pair", "QLC+RUN", "QLC+SPOT" })
+        QVERIFY2(!reply.contains(word), word);
+    // the show's words go in as text, never as markup
+    QVERIFY(!reply.contains("innerHTML"));
+}
+
+namespace {
+/* The last of what a stage manager's view heard: "state" or "book" */
+QJsonObject callsHeard(const QStringList &heard, const QString &what = QStringLiteral("state"))
+{
+    const QStringList all = heard.filter(QStringLiteral("CREW|%1|").arg(what));
+    return all.isEmpty() ? QJsonObject()
+                         : QJsonDocument::fromJson(all.last().section(QLatin1Char('|'), 2).toUtf8()).object();
+}
+
+/* "House: House to half [wait Not yet]", a line per row of the next cue */
+QStringList callsRows(const QStringList &heard)
+{
+    QStringList out;
+    const QJsonArray rows = callsHeard(heard).value("next").toObject().value("rows").toArray();
+    for (const QJsonValue &v : rows)
+    {
+        const QJsonObject r = v.toObject();
+        out << QStringLiteral("%1: %2 [%3 %4]").arg(r.value("who").toString(), r.value("say").toString(),
+                                                   r.value("st").toString(), r.value("word").toString());
+    }
+    return out;
+}
+
+QString callsNext(const QStringList &heard)
+{
+    return callsHeard(heard).value("next").toObject().value("name").toString();
+}
+}
+
+QWebSocket *WebAccess_Test::callsPage(QStringList *heard, const QString &pin)
+{
+    QWebSocket *ws = runPage(heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|calls|%1").arg(m_doc->crewCalls()->showId()));
+    if (!pin.isEmpty())
+        ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|%1").arg(pin));
+    crewBeatOn(ws);
+    return ws;
+}
+
+void WebAccess_Test::theStageManagerSeesEveryCallAsItComesUp()
+{
+    // Open calls House; Verse House and the fly rail; Chorus follows Verse by itself, and calls the rail.
+    const quint32 open = crewShow();
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    CrewCalls *crew = m_doc->crewCalls();
+    MasterTimer *timer = m_doc->masterTimer();
+    auto tick = [timer]() { for (int i = 0; i < 4; ++i) timer->timerTick(); };
+    quint32 prod = 0xFFFFFFFF;
+    const ShowTree::CueList cues = *st->cueList(st->listOfCue(open)->id, &prod);
+    QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));     // songs, by number
+    const quint32 verse = cues.cues.at(1).id, chorus = cues.cues.at(2).id;
+    const quint32 house = crew->stations().first().id, fly = crew->addStation(QStringLiteral("Fly rail"));
+    QVERIFY(st->setCueCall(verse, house, QStringLiteral("House to half"), QStringLiteral("House out")));
+    QVERIFY(st->setCueCall(verse, fly, QStringLiteral("Main rag"), QStringLiteral("Rag out")));
+    QVERIFY(st->setCueCall(chorus, fly, QString(), QStringLiteral("Border in")));
+    ShowTree::Cue edit = *st->cue(verse);
+    edit.note = QStringLiteral("Wait for quiet");
+    edit.hold = 4000;
+    QVERIFY(st->setCue(edit));
+
+    QStringList heard;
+    QWebSocket *sm = callsPage(&heard);
+    QTRY_COMPARE(callsNext(heard), QStringLiteral("Open"));
+    QTRY_VERIFY(crew->hasPhone(CrewCalls::kStageManager));
+    QJsonObject o = callsHeard(heard);
+    QCOMPARE(o.value("mode").toString(), QStringLiteral("DESIGN"));
+    QVERIFY(!o.contains("on"));                         // nothing on stage yet
+    QCOMPARE(callsRows(heard), QStringList({ "House, call it on headset: Secret standby [none No phone]" }));
+    QCOMPARE(o.value("wait").toString(), QStringLiteral("Waiting for House"));
+    // What comes after, in the Run's order, with who is called and what comes by itself.
+    QJsonArray later = o.value("later").toArray();
+    QCOMPARE(later.size(), 2);
+    QCOMPARE(later.at(0).toObject().value("name").toString(), QStringLiteral("Verse"));
+    QCOMPARE(later.at(0).toObject().value("line").toString(), QStringLiteral("House: House to half · Fly rail: Main rag"));
+    QCOMPARE(later.at(0).toObject().value("note").toString(), QStringLiteral("Wait for quiet"));
+    QVERIFY(!later.at(0).toObject().contains("auto"));
+    QCOMPARE(later.at(1).toObject().value("line").toString(), QStringLiteral("Fly rail: Border in"));
+    QCOMPARE(later.at(1).toObject().value("auto").toString(), QStringLiteral("by itself, after 4 s"));
+    // The song by its name, and none where nobody named one (its number is the cue's already).
+    QVERIFY2(!o.contains("song") && !later.at(0).toObject().contains("song"), qPrintable(o.value("song").toString()));
+    const QList<ShowTree::Section> songs = st->sections(cues.id);
+    QVERIFY(!songs.isEmpty());
+    QVERIFY(st->setSectionName(cues.id, songs.first(), QStringLiteral("Act One")));
+    QTRY_COMPARE(callsHeard(heard).value("song").toString(), QStringLiteral("Act One"));
+
+    // GO: Open is on, Verse is next, and both its stations are waited for.
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(callsNext(heard), QStringLiteral("Verse"));
+    o = callsHeard(heard);
+    QCOMPARE(o.value("on").toObject().value("name").toString(), QStringLiteral("Open"));
+    QCOMPARE(o.value("on").toObject().value("did").toArray().at(0).toObject().value("say").toString(),
+             QStringLiteral("Secret go"));
+    QVERIFY(o.contains("age"));
+    QVERIFY2(o.value("age").toDouble() < 5000, qPrintable(QString::number(o.value("age").toDouble())));
+    QCOMPARE(o.value("next").toObject().value("note").toString(), QStringLiteral("Wait for quiet"));
+    QCOMPARE(o.value("wait").toString(), QStringLiteral("Waiting for 2 of 2"));
+
+    // House's phone comes, then stands by: the view says each as it happens.
+    QStringList houseHeard;
+    QWebSocket *phone = runPage(&houseHeard);
+    phone->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    phone->sendTextMessage(crewPair(crew, house));
+    phone->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    crewBeatOn(phone);
+    QTRY_COMPARE(callsRows(heard), QStringList({ "House: House to half [wait Not yet]",
+                                                 "Fly rail, call it on headset: Main rag [none No phone]" }));
+    phone->sendTextMessage(QStringLiteral("QLC+CREW|ack|%1").arg(verse));
+    QTRY_COMPARE(callsRows(heard).value(0), QStringLiteral("House: House to half [ok Standing by ✓]"));
+    QCOMPARE(callsHeard(heard).value("wait").toString(), QStringLiteral("Waiting for Fly rail"));
+    crew->acknowledge(fly, verse);
+    QTRY_COMPARE(callsHeard(heard).value("wait").toString(), QStringLiteral("Everyone has answered"));
+
+    /* It only looks: the crew page's own words from it stand nobody by, and
+       the Run page's play nothing. */
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(callsNext(heard), QStringLiteral("Chorus"));
+    QCOMPARE(callsHeard(heard).value("next").toObject().value("auto").toString(), QStringLiteral("by itself, after 4 s"));
+    sm->sendTextMessage(QStringLiteral("QLC+CREW|ack|%1").arg(chorus));
+    sm->sendTextMessage(QStringLiteral("QLC+RUN|go"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|ackack|nostation")));
+    QVERIFY(!crew->acknowledged(fly, chorus));
+    QVERIFY(!crew->acknowledged(CrewCalls::kStageManager, chorus));
+    QCOMPARE(callsNext(heard), QStringLiteral("Chorus"));
+    // The last one on: the list has nothing more.
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_VERIFY(!callsHeard(heard).contains("next"));
+    QCOMPARE(callsHeard(heard).value("on").toObject().value("name").toString(), QStringLiteral("Chorus"));
+
+    dropPage(phone);
+    dropPage(sm);
+    QTRY_VERIFY(!crew->hasPhone(CrewCalls::kStageManager));
+    qobject_cast<Chaser *>(m_doc->function(cues.chaser))->stop(FunctionParent::master());
+    tick();
+}
+
+void WebAccess_Test::theStageManagerSeesMovesAndHazards()
+{
+    crewShow();
+    ShowTreeController *st = m_doc->showTree();
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    MasterTimer *timer = m_doc->masterTimer();
+    auto tick = [timer]() { for (int i = 0; i < 4; ++i) timer->timerTick(); };
+    const quint32 rail = crew->addStation(QStringLiteral("Fly rail"));
+    auto unit = [&](const QString &name, quint32 address) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(address);
+        m_doc->addFixture(f);
+        return f;
+    };
+    Fixture *drape = unit(QStringLiteral("Main drape"), 400), *laser = unit(QStringLiteral("SL-LASER"), 401),
+            *jet = unit(QStringLiteral("CO2 jet"), 402);
+    drape->setStageLook(Fixture::CurtainLook);
+    drape->setMovedByPerson(true, rail);
+    laser->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    jet->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    const quint32 sl = k->addSpotter(QStringLiteral("SL laser"));
+    QVERIFY(k->setSpottersOf(laser->id(), { sl }));
+    QVERIFY(k->setSpottersOf(jet->id(), {}));
+    Scene *look = new Scene(m_doc);
+    for (const Fixture *f : { drape, laser, jet })
+        look->setValue(f->id(), 0, 255);
+    QVERIFY(m_doc->addFunction(look));
+    ShowTree::Target layer;
+    layer.function = look->id();
+    Chaser *list = PadRun::playedList(m_doc);
+    quint32 lid = 0xFFFFFFFF;
+    st->productionOfChaser(list->id(), &lid);
+    QVERIFY(st->addLayer(st->cueOfStep(lid, 1), layer) != ShowTree::invalidId());
+
+    QStringList heard;
+    QWebSocket *sm = callsPage(&heard);
+    QTRY_COMPARE(callsNext(heard), QStringLiteral("Open"));
+    // Coming: the move, which nobody typed, and who clears each hazard.
+    QTRY_COMPARE(callsHeard(heard).value("later").toArray().at(0).toObject().value("line").toString(),
+                 QStringLiteral("Fly rail: Main drape: pull open · SL-LASER: SL laser · CO2 jet: no spotter"));
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(callsRows(heard), QStringList({ "Fly rail, call it on headset: Main drape: pull open [none No phone]",
+                                                 "SL laser, hazard spotter: SL-LASER [wait Not armed]",
+                                                 "No spotter: CO2 jet [bad Never fires]" }));
+    // Armed, and taken back: each said as it happens.
+    QVERIFY(k->setSpotterArmed(sl, true));
+    QTRY_COMPARE(callsRows(heard).value(1), QStringLiteral("SL laser, hazard spotter: SL-LASER [armed Armed ✓]"));
+    QVERIFY(k->setSpotterArmed(sl, false));
+    QTRY_COMPARE(callsRows(heard).value(1), QStringLiteral("SL laser, hazard spotter: SL-LASER [wait Not armed]"));
+    // Every hazard locked out at the desk is said, whoever armed.
+    k->setHazardLockout(true);
+    auto unlock = qScopeGuard([k]() { k->setHazardLockout(false); });
+    QTRY_COMPARE(callsRows(heard).value(1), QStringLiteral("SL laser, hazard spotter: SL-LASER [safe Locked out]"));
+
+    // GO: the drape is moving until somebody says it is done.
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(callsHeard(heard).value("on").toObject().value("name").toString(), QStringLiteral("Verse"));
+    auto did = [&heard]() { return callsHeard(heard).value("on").toObject().value("did").toArray().at(0).toObject(); };
+    QTRY_COMPARE(did().value("move").toInt(), 1);
+    QCOMPARE(did().value("who").toString(), QStringLiteral("Fly rail"));
+    // Still not done when the next cue goes: it stays, with the cue that called it.
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(callsHeard(heard).value("moves").toArray().size(), 1);
+    const QJsonObject left = callsHeard(heard).value("moves").toArray().at(0).toObject();
+    QCOMPARE(left.value("say").toString(), QStringLiteral("Main drape: pull open"));
+    QVERIFY(!left.value("cue").toString().isEmpty());
+    const StageMachines::HandCall call = m_doc->stageMachines()->handCalls().first();
+    QVERIFY(m_doc->stageMachines()->confirmHandMove(drape->id(), call.serial));
+    QTRY_VERIFY(!callsHeard(heard).contains("moves"));
+    dropPage(sm);
+    list->stop(FunctionParent::master());
+    tick();
+}
+
+/* Verse fires nothing itself: its first sub-cue fires a laser (armed once),
+   its second a jet (held). Both spotters are on the stage manager's page and
+   see the sub-cue on their own phones, while it is still to come and once
+   Verse is on. */
+void WebAccess_Test::hazardsInSubCuesReachTheirSpotters()
+{
+    const quint32 open = crewShow();
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    MasterTimer *timer = m_doc->masterTimer();
+    auto tick = [timer]() { for (int i = 0; i < 4; ++i) timer->timerTick(); };
+    auto unit = [&](const QString &name, quint32 address, Fixture::Behaviour kind) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(address);
+        m_doc->addFixture(f);
+        f->setBehaviourSetting(kind);
+        return f->id();
+    };
+    const quint32 laser = unit(QStringLiteral("SL-LASER"), 401, Fixture::HazardRunningBehaviour);
+    const quint32 jet = unit(QStringLiteral("CO2 jet"), 402, Fixture::HazardBurstBehaviour);
+    const quint32 sl = k->addSpotter(QStringLiteral("SL laser")), pyro = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(k->setSpottersOf(laser, { sl }));
+    QVERIFY(k->setSpottersOf(jet, { pyro }));
+    auto fire = [&](quint32 cueId, quint32 fixture) {
+        Scene *look = new Scene(m_doc);
+        look->setValue(fixture, 0, 255);
+        ShowTree::Target layer;
+        if (m_doc->addFunction(look))
+            layer.function = look->id();
+        return st->addLayer(cueId, layer) != ShowTree::invalidId();
+    };
+    const quint32 verse = st->listOfCue(open)->cues.at(1).id;
+    const quint32 first = st->addSubCue(verse, QStringLiteral("Beams")), second = st->addSubCue(verse, QStringLiteral("Blast"));
+    QVERIFY(fire(first, laser));
+    QVERIFY(fire(second, jet));
+    k->rebuild();
+    const ShowTree::CueList subs = *st->cueList(st->subCueList(verse));
+    const QString one = st->cueNumber(subs, 0), two = st->cueNumber(subs, 1);
+    Chaser *list = PadRun::playedList(m_doc);
+
+    QStringList heard, phoneHeard;
+    QWebSocket *sm = callsPage(&heard);
+    QWebSocket *phone = runPage(&phoneHeard);
+    phone->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    phone->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
+    /* The sub-cues the spotter's phone lists for their hazard */
+    auto phoneCues = [&phoneHeard]() {
+        const QStringList all = phoneHeard.filter(QStringLiteral("SPOT|state|"));
+        const QJsonObject o = all.isEmpty() ? QJsonObject()
+                                            : QJsonDocument::fromJson(all.last().section(QLatin1Char('|'), 2).toUtf8()).object();
+        QStringList out;
+        for (const QJsonValue &c : o.value("hazards").toArray().at(0).toObject().value("cues").toArray())
+            out << c.toObject().value("num").toString() + QLatin1Char(' ') + c.toObject().value("name").toString();
+        return out;
+    };
+    QTRY_COMPARE(phoneCues(), QStringList{ two + QStringLiteral(" Blast") });
+
+    // Coming: who clears each, and in which sub-cue.
+    QTRY_COMPARE(callsHeard(heard).value("later").toArray().at(0).toObject().value("line").toString(),
+                 QStringLiteral("SL-LASER, in %1: SL laser · CO2 jet, in %2: SL pyro").arg(one, two));
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    /* Next: the laser's spotter arms before this GO. The jet's holds at its
+       own Sub GO: nothing waits for them yet. */
+    const QString atSubGo = QStringLiteral("SL pyro, hazard spotter: CO2 jet, in %1 [later Holds at Sub GO]").arg(two);
+    QTRY_COMPARE(callsRows(heard), QStringList({ QStringLiteral("SL laser, hazard spotter: SL-LASER, in %1 [wait Not armed]").arg(one),
+                                                 atSubGo }));
+    QCOMPARE(callsHeard(heard).value("wait").toString(), QStringLiteral("Waiting for SL laser"));
+    QVERIFY(k->setSpotterArmed(sl, true));
+    QTRY_COMPARE(callsRows(heard).value(0),
+                 QStringLiteral("SL laser, hazard spotter: SL-LASER, in %1 [armed Armed ✓]").arg(one));
+    QCOMPARE(callsHeard(heard).value("wait").toString(), QStringLiteral("Everyone has answered"));
+
+    // GO: Verse is on, and the page says what Sub GO plays next and who clears it.
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    auto sub = [&heard]() { return callsHeard(heard).value("on").toObject().value("sub").toObject(); };
+    auto subRow = [&sub]() { return sub().value("rows").toArray().at(0).toObject(); };
+    QTRY_COMPARE(sub().value("name").toString(), QStringLiteral("Beams"));
+    QCOMPARE(sub().value("num").toString(), one);
+    QCOMPARE(subRow().value("st").toString(), QStringLiteral("armed"));
+    QTRY_COMPARE(phoneCues(), QStringList{ two + QStringLiteral(" Blast") });       // still theirs to come
+    ShowControl::Request subGo;
+    subGo.command = ShowControl::SubGo;
+    subGo.chaser = list->id();
+    QVERIFY(sc->execute(subGo));
+    tick();
+    QTRY_COMPARE(sub().value("name").toString(), QStringLiteral("Blast"));
+    QCOMPARE(subRow().value("say").toString(), QStringLiteral("CO2 jet"));
+    QCOMPARE(subRow().value("word").toString(), QStringLiteral("Not holding"));
+    QCOMPARE(subRow().value("st").toString(), QStringLiteral("wait"));
+    // Both gone: nothing more for Sub GO, and nothing more on their phone.
+    QVERIFY(sc->execute(subGo));
+    tick();
+    QTRY_VERIFY(!callsHeard(heard).value("on").toObject().contains("sub"));
+    QTRY_COMPARE(phoneCues(), QStringList());
+
+    dropPage(phone);
+    dropPage(sm);
+    list->stop(FunctionParent::master());
+    tick();
+}
+
+void WebAccess_Test::theStageManagerGetsTheScriptAndEveryCue()
+{
+    const quint32 open = crewShow();
+    ShowTreeController *st = m_doc->showTree();
+    MasterTimer *timer = m_doc->masterTimer();
+    auto tick = [timer]() { for (int i = 0; i < 4; ++i) timer->timerTick(); };
+    quint32 prod = 0xFFFFFFFF;
+    const ShowTree::CueList list = *st->cueList(st->listOfCue(open)->id, &prod);
+    const quint32 verse = list.cues.at(1).id;
+
+    QStringList heard;
+    QWebSocket *sm = callsPage(&heard);
+    QTRY_COMPARE(callsHeard(heard, "book").value("cues").toArray().size(), 3);
+    QVERIFY(!callsHeard(heard, "book").contains("script"));         // it has none: the page says so
+    QCOMPARE(callsHeard(heard, "book").value("cues").toArray().at(0).toObject().value("line").toString(),
+             QStringLiteral("House: Secret standby"));
+
+    // A script, and Verse called on its second line: sent once the show is left alone.
+    QVERIFY(st->setScriptText(prod, QStringLiteral("# Act One\nHello <b>there</b>\nGood night")));
+    QVERIFY(st->anchorCue(prod, verse, 11, ShowTreeController::ScriptMark::Standby));
+    QVERIFY(st->anchorCue(prod, verse, 33, ShowTreeController::ScriptMark::Go));
+    QTRY_COMPARE(callsHeard(heard, "book").value("script").toObject().value("lines").toArray().size(), 3);
+    QTRY_COMPARE(callsHeard(heard, "book").value("script").toObject().value("lines").toArray().at(2).toArray()
+                     .at(2).toArray().size(), 1);
+    const QJsonArray lines = callsHeard(heard, "book").value("script").toObject().value("lines").toArray();
+    QCOMPARE(lines.at(0).toArray().at(1).toInt(), 1);               // a heading
+    QCOMPARE(lines.at(1).toArray().at(0).toString(), QStringLiteral("Hello <b>there</b>"));
+    const QJsonArray standby = lines.at(1).toArray().at(2).toArray().at(0).toArray();
+    const QJsonArray go = lines.at(2).toArray().at(2).toArray().at(0).toArray();
+    QCOMPARE(quint32(standby.at(0).toDouble()), verse);
+    QCOMPARE(standby.at(1).toInt(), 0);
+    QCOMPARE(go.at(1).toInt(), 1);
+    QCOMPARE(go.at(3).toString(), QStringLiteral("Verse"));
+
+    // A GO is no news for it: only what is on changes.
+    const int books = heard.filter(QStringLiteral("CREW|book|")).size();
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(callsHeard(heard).value("on").toObject().value("name").toString(), QStringLiteral("Open"));
+    QTest::qWait(WebAccessCalls::kBookQuietMs + 600);
+    QCOMPARE(heard.filter(QStringLiteral("CREW|book|")).size(), books);
+    // A cue renamed is; so is another list picked for GO to play.
+    ShowTree::Cue renamed = *st->cue(verse);
+    renamed.name = QStringLiteral("Verse one");
+    QVERIFY(st->setCue(renamed));
+    QTRY_COMPARE(callsHeard(heard, "book").value("cues").toArray().at(1).toObject().value("name").toString(),
+                 QStringLiteral("Verse one"));
+    m_doc->function(list.chaser)->stop(FunctionParent::master());
+    tick();
+    const quint32 band = st->addCueList(prod, QStringLiteral("Band"));
+    st->addCue(band, -1, QStringLiteral("Count in"));
+    m_doc->controlMap()->setRunTabList(band);
+    QTRY_COMPARE(callsHeard(heard, "book").value("cues").toArray().at(0).toObject().value("name").toString(),
+                 QStringLiteral("Count in"));
+    QTRY_COMPARE(callsHeard(heard).value("list").toString(), QStringLiteral("Band"));
+    QVERIFY(!callsHeard(heard, "book").contains("script"));         // each list has its own
+    dropPage(sm);
+}
+
+void WebAccess_Test::theStageManagersViewNeedsTheCrewPin()
+{
+    crewShow();
+    CrewCalls *crew = m_doc->crewCalls();
+    QStringList heard;
+    // No PIN: {locked:true}, and not a word of the show.
+    QWebSocket *sm = callsPage(&heard, QString());
+    QTRY_VERIFY(!callsHeard(heard).isEmpty());
+    // The show's own PIN is not the crew's.
+    sm->sendTextMessage(QStringLiteral("QLC+CREW|pin|2468"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pin|bad")));
+    QTest::qWait(600);
+    for (const QString &m : std::as_const(heard))
+        QVERIFY2(!m.startsWith(QLatin1String("CREW|book|")) && !m.contains(QStringLiteral("Secret"))
+                     && !m.contains(QStringLiteral("Open")), qPrintable(m));
+    QCOMPARE(callsHeard(heard), QJsonObject({ { "locked", true } }));
+    QVERIFY(!crew->hasPhone(CrewCalls::kStageManager));
+    sm->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    QTRY_COMPARE(callsNext(heard), QStringLiteral("Open"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|book|")));
+    // The crew's PIN works nothing but this.
+    QVERIFY(!crew->hasPhone(crew->stations().first().id));
+    QVERIFY(crew->setPin(QStringLiteral("9876")));
+    QTRY_COMPARE(callsHeard(heard), QJsonObject({ { "locked", true } }));
+    sm->sendTextMessage(QStringLiteral("QLC+CREW|pin|9876"));
+    QTRY_COMPARE(callsNext(heard), QStringLiteral("Open"));
+    dropPage(sm);
+    // Typed by hand, with no show id: the PIN alone lets it in.
+    QStringList typed;
+    QWebSocket *other = runPage(&typed);
+    other->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    other->sendTextMessage(QStringLiteral("QLC+CREW|calls|"));
+    other->sendTextMessage(QStringLiteral("QLC+CREW|pin|9876"));
+    QTRY_COMPARE(callsNext(typed), QStringLiteral("Open"));
+    dropPage(other);
+}
+
+void WebAccess_Test::theStageManagersViewSaysThereIsNoCueList()
+{
+    QVERIFY(m_doc->crewCalls()->setPin(QStringLiteral("4321")));
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *sm = callsPage(&heard);
+    QTRY_COMPARE(callsHeard(heard).value("none").toString(), QStringLiteral("This show has no cue list yet."));
+    dropPage(sm);
+}
+
 void WebAccess_Test::theFocusPageIsServed()
 {
     startWeb(false);
@@ -6773,6 +7885,13 @@ void WebAccess_Test::theRunStateCarriesShowStatusAndFocus()
             found = v.toObject().value("level").toString() == QLatin1String("warning");
     QVERIFY(found);
     QVERIFY(!run.stateJson().contains("detail stays"));
+    // Marked Not a Problem in Show Review: no phone lists it.
+    ShowStatus::instance()->setAcceptedTest([](const ShowStatus::Entry &e) {
+        return e.key == QLatin1String("test.deckremote");
+    });
+    QVERIFY(!run.stateJson().contains("Universe 2 has no output"));
+    ShowStatus::instance()->setAcceptedTest(ShowStatus::AcceptedTest());
+    QVERIFY(run.stateJson().contains("Universe 2 has no output"));
     ShowStatus::instance()->clearStatus(QStringLiteral("test.deckremote"));
     QVERIFY(!st.value("focus").toBool());
     QVERIFY(st.contains("pad"));

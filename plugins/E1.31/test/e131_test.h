@@ -47,6 +47,10 @@ private slots:
        never read past (the Art-Net fuzz findings, matrix 2, checked here
        too); a valid one parses as before. */
     void dmxPacketsAreBoundedByTheDatagramAndAUniverse();
+    /** A preview stream, and a stream's last packets, move nothing. */
+    void previewAndEndedStreamsAreNotLevels();
+    /** The multicast socket hears every network; the line has one. */
+    void onlyTheLinesNetworkIsHeard();
 
     /* What goes on the wire (coverage campaign): the packet's layers, and
        where each universe sends by default and as configured. */
@@ -64,9 +68,12 @@ private slots:
     /** What an sACN source sends reaches the input: the right universe,
      *  the channels that changed, a short packet's channels only. */
     void aUnicastSourceDrivesTheInput();
+    void aStormLeavesTheConsoleAlive();
     /** An input moved to another multicast group listens there; one on a
      *  unicast port is left alone by it. */
     void anInputFollowsItsMulticastAddress();
+    void aLineFollowsItsInterface();
+    void aNewNetworkMovesNoLineUnderTheSenders();
     /** Patching while the other universes send. */
     void patchingWhileSendingIsSafe();
 

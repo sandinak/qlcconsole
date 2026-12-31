@@ -234,7 +234,7 @@ These come as surface types:
 
 | Profile | Roles | Faders |
 |---|---|---|
-| **PMJ Blackout X1** | Master = Grand Master; Go, Back, Left, Right, page arrows; O = Blackout, Seq = Blind; **Seq + O** = stop; the five mode keys = pages; strip keys Select / Load / Up (reset); encoders | plain |
+| **PMJ Blackout X1** | Master = Grand Master; Go, Back, Left, Right, page arrows; O = Blackout, Seq = Blind; **Seq + O** = stop; the five mode keys = pages; strip keys Select / Load / Up (reset); **1-Down** to **10-Down** = the cue's H1 to H10; encoders | plain |
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
@@ -475,8 +475,8 @@ job.
 
 - **GO, STOP and Hazards**: this computer's STOP, Grand Master, GO and Back
   ([This computer's desk](#this-computers-desk)), and under them its Hazard
-  hold, Hazard arm and Hazard kill keys. The show's spotters are in **File ▸
-  Show Settings ▸ Hazards**.
+  hold, Hazard arm and Hazard kill keys. The show's spotters are in **Settings
+  ▸ Hazards ▸ Edit…**.
 - **Control Map**: every trigger of the show in one table (a scene, an effect,
   a cue list, a cue or a hit, and the control that fires it), **Emergency
   Stop…** and the Encoder bank. **Assign to Control…** (right-click a cue
@@ -576,8 +576,8 @@ A controller's page holds:
   emergency stop. Picking the controller never starts it; **Stop Test**,
   picking another line, or closing the window ends it.
 
-The Controller Test window and the **Game controllers** group in Settings
-▸ Advanced are gone; this page is where they were. In Connections,
+The Controller Test window and the **Game controllers** group that Settings
+had are gone; this page is where they were. In Connections,
 right-click a controller under a universe's input and choose **Set Up in
 Control Surfaces…** to come here with its test on.
 
@@ -664,12 +664,17 @@ device plugged in or not, and reads **Undo** until you leave the page;
 - **On** turns one role off on this computer (Q317): its control is the
   show's again. The tick is kept with the computer.
 - **The show's PIN guards the desk** (board Q319): with a PIN set, every
-  change -- a learn, a tick, an import -- asks for it first. One PIN opens
+  change you make -- a learn, a tick, an import -- asks for it first. One PIN opens
   one change: the next one asks again, and so does any change after the
-  PIN itself is set or changed.
+  PIN itself is set or changed. A board that sets itself up needs no PIN: a
+  new one still gets GO, Back, STOP and the Grand Master where nobody has
+  them, and [takes over](#the-surface-map) from one that is gone, so a spare plugged in
+  half way through a show works at once.
 - **Export…** saves the record to a small file (*.qlcdesk*); **Import…** on
   another computer sets that computer's desk from it, for a room of laptops
-  set up the same way.
+  set up the same way. The whole desk becomes the file's, so it first names
+  what goes from this one (*GO: Play on X-Touch One becomes Note 82 on APC
+  MINI*) and asks; there is no Undo, so **Export…** first to keep a copy.
 
 **The footer warning.** The boards are named by the surface chips; there is
 no Desk chip while all is well. A **red** *Desk not patched: Patch It* shows
@@ -1110,7 +1115,7 @@ written into the show until you **Store** it.
 
 A pad can show **where a spotter is** for the whole crew to see: **Spotter
 Status ▸ N** is a **lamp-only job** (spotter N of the show's list, the order
-of **File ▸ Show Settings ▸ Hazards**). It is saved with the show, so it
+of **Settings ▸ Hazards ▸ Edit…**). It is saved with the show, so it
 works in **Design and in Operate** alike. **Put the Spotters on This Board**
 (under the board's map, on the APC mini mk2 and the APC40 mkII) gives every
 spotter of the show one pad each, on the board's free pads, top row first
@@ -1204,7 +1209,7 @@ gets it moved to **Scene 8** the next time the board is seen.
 ### A Blackout key
 
 Every board key that turns Blackout on or off follows one setting, the
-**Blackout key guard** (**Settings ▸ General ▸ Show Controls**, this
+**Blackout key guard** (**Settings ▸ Control Surfaces**, this
 computer's): a Blackout job from the map on any board, the PMJ's **O**, and
 a Virtual Console Blackout button played from a board.
 
@@ -1403,7 +1408,7 @@ Operate, as a show's trigger does.
      length to the one **Print Key Labels** gives.
   4. Print.
 
-  The key sizes follow **Settings ▸ Units**. The measured ones are from the
+  The key sizes follow **Settings ▸ Appearance ▸ Units**. The measured ones are from the
   owner's boards; the others come from the drawing's published size and the
   LPD8's 30 across is an estimate: check one against a rule before you cut a
   sheet (see **Key labels** in the checklist below).
@@ -1860,6 +1865,21 @@ is sent to the board's port; put back, qlcconsole waits for the X-Touch to
 ask to connect (or about 1.5 s if it does not) before it sends its lights,
 motors and scribble strips, and sends them a few at a time.
 
+**It comes back where it was (0.7).** A board that drops off USB or loses
+its power comes back in the mode it was in (Show Tree, Build, Speed or the
+Timeline), on the same bank, so in Show Tree mode its faders ride the layers
+again with no key pressed. If you selected another cue meanwhile, it starts
+at that cue's first layer. Opening another show, or taking the board off its
+universe yourself, starts it in **Cues** as ever.
+
+**If the X-Touch does not come back after a cable replug, switch it off and
+on.** With its power left on, the X-Touch's own USB often does not reconnect
+after its cable is pulled and put back: the computer does not see it at all
+(it is not in System Information either), whatever qlcconsole does. Switched
+off and on, it is back within a couple of seconds, and qlcconsole picks it up
+by itself. Ten seconds after a board goes, if it is still gone, the Board Log
+says so; the footer's red chip for a missing X-Touch says the same.
+
 ![The X-Touch as the app draws it: Play as GO, Rewind as Back, Shift + Stop as the stop, the master fader as the Grand Master, and faders 1-4 given groups](../images/board-x-touch.png)
 
 The drawing is to scale: each key, knob and fader is where it is on the board.
@@ -1890,7 +1910,9 @@ rings stay dark). What differs:
   **BU** on the display; **USER** is **Speed** mode ([below](#speed-mode-user)),
   **SP** on the display. A scribble strip shows six characters: a value
   with a number drops its spaces to keep its end (**T0.0.3** for a layer
-  tracked in from 0.0.3), and a note after **·** is left to the screen.
+  tracked in from 0.0.3), and a note after **·** is left to the screen. A
+  longer cue number drops the **T**, then its front, never its end:
+  **1.1.10**, and **.10.12** for 1.10.12.
   The other view keys (**AUX**, **BUSES**, **OUTPUTS**) are colour, beam
   and effect inside a layer in Show Tree and Build mode
   ([below](#show-tree-mode-audio-track)); in Cues and the Timeline they are
@@ -1989,7 +2011,7 @@ The X-Touch lights each scribble strip in a colour; every Mackie display
 | State | X-Touch colour | Lower line |
 |---|---|---|
 | the layer's own value in this cue (a group master, a track) | white | its level, *80%* |
-| tracked in from an earlier cue | blue | *T 0.0.3*: the cue it comes from |
+| tracked in from an earlier cue | blue | *T0.0.3*: the cue it comes from. A longer number shows without the T, *1.1.10*; one that still doesn't fit starts with a dot for its front, *.10.12* for 1.10.12 |
 | ridden here, not stored yet | green | its level and a star, *62%** |
 | being given a group (SEL held + V-Pot, Cues) | yellow | *push* |
 | its group muted (**MUTE**, Cues) | red | *MUTE* |
@@ -2026,6 +2048,22 @@ shows the text.
 | **◀**, **▶** | the previous / next layer opened (as **SEL**); inside a layer, the previous / next light selected |
 | **▼** | **into the open layer**: the faders become its lights, one a fader in the layer's order (below) |
 | **▲** | back out to the cue's layers |
+
+#### SELECT and the jog in a typed command
+
+While a command is half typed in the Show Tree's or Build's command line
+([Clicks into a half-typed command](show-tree.md#clicks-into-a-half-typed-command)),
+**SEL** puts what its strip is in the line instead of selecting it: in Cues
+the group it masters; in Show Tree and Build mode the layer or the hit;
+inside a layer, the light. SEL is lit on the strips that can go there next
+and dark on the others. In Show Tree mode the **jog** steps the cue number
+the line ends with. On the PMJ Blackout X1, **Select 1** to **10** put the
+lights of the scene open in Build in the line. So: type `copy layer `, press SEL under Towers, type
+`to `, turn the jog to the cue, Enter.
+
+Only SEL and the jog do this, on the X-Touch, the iCON P1-M and the PMJ
+Blackout X1, and only in Design with the keyboard in the line. GO, STOP, the hit and hazard keys, MUTE, SOLO and the
+faders keep their jobs, and with nothing typed so do SEL and the jog.
 
 **A cue's hits (0.7).** After the cue's layers, each of its own hits
 has a strip (**H1** first), yellow, its name on top and its level below;
@@ -2241,7 +2279,9 @@ and the footer says *Show Tree mode edits in Design only* (once every two
 seconds, not on every step of a fader); their lamps are dark. A switch of
 mode (**MIDI**, **INPUTS**, **TRACK**, or Design / Operate) drops the rides,
 as a GO does. The selected cue moving (the jog, a click in the tree) drops
-them too, once the new cue is on stage.
+them too, once the new cue is on stage. A hit's level set on its fader goes
+the same way: not stored, it is let go when you leave its cue (going into the
+hit and back is still its cue), and the footer names it.
 
 ### Build mode (AUDIO INST)
 
@@ -2321,7 +2361,7 @@ keep the jobs they had.
   it follows again.
 - **The main clock's strip** (*Main*): **SEL** taps it, the **V-Pot** nudges
   it, and **REC** turns **Listen** on: the clock follows the beat heard on
-  the audio input (pick the input in Settings ▸ Audio). Listening, the
+  the audio input (pick the input in Connections, under Audio). Listening, the
   strip is green and reads *MIC* and the tempo; **REC** again stops. Listen
   is for busking: a timed show follows its Timeline, and a tap is still the
   quickest fix.
@@ -2710,7 +2750,7 @@ button under the Control Map table.
   still works.
 - It is saved with the show. A QLC+ 4 build opens the show and skips it.
 - **No switch hides it.** With **Control Surfaces** turned off for the show
-  (View ▸ Workspace ▸ Tabs & Features…, see
+  (View ▸ Workspace ▸ Custom…, see
   [Features](getting-started.md#features)) the triggers and the encoder bank
   are put away, but the **Emergency Stop…** button stays and the stop still
   fires.
@@ -2719,8 +2759,8 @@ On **Companion**, the **ALL OFF** preset needs the key **held for one
 second**, so a brush on the Stream Deck does not stop the show. It is not on
 any dial, and it works with *Allow GO from the phone Run page* off and
 **needs no PIN** (board Q323): ALL OFF and Stop from Companion or the phone
-page never wait on the show's PIN; everything else does. That switch (File ▸
-Show Settings…) is Companion's too: GO, Back, Stop and every other run
+page never wait on the show's PIN; everything else does. That switch
+(Settings ▸ Crew & Phones) is Companion's too: GO, Back, Stop and every other run
 command from a Stream Deck follow it as the phone does; only ALL OFF does
 not.
 
@@ -3065,11 +3105,13 @@ its sloped front are not drawn.
   refused with the sentence above.
 - **Select 1-10** and **Load 1-10** change the selection and work in either
   mode.
+- **1-Down to 10-Down**, the bottom row beside Go, play the hits **H1** to
+  **H10** of the cue you are in ([Hit buttons](show-control.md#hit-buttons)).
 - **Two boards.** Only the first universe patched with the PMJ Black 1
   profile is heard. If a second is patched, the footer says *A second PMJ
   Blackout X1 is patched on universe N: only universe M is heard. Unpatch one.*
-- **One lamp writer.** A free button you learn for the show (**Go**,
-  **Favorites**, a Down button: a GO, a hit, the stop) is lit by the Control
+- **One lamp writer.** The Down row, and any button you learn for the show
+  (**Go**, **Favorites**: a GO, a hit, the stop), is lit by the Control
   Map only. Moving the Master or any other change on the board never sends
   that lamp dark.
 - **Go** and **Back** are the Run tab's GO and Back, on the list the Run
@@ -3098,6 +3140,7 @@ One rule for the whole board:
 | **Mode buttons** (Effects, Groups, Looks, Macros, Fix Cont) | A page you can switch to. | The page in use: **Looks** until you press another (see [Pages](#pages)). | Dim: a page with no jobs yet (Effects, Macros). |
 | **1-10**, **1-Load…10-Load** | That strip has a fixture of the scene open in Build (strip 1 the first). | That fixture is selected. | Dark: no scene open, or the scene has no fixture for that strip. |
 | **1-Up…10-Up** | That fader edits the open palette now (the Looks page). | | Dark: it edits nothing now. |
+| **1-Down…10-Down** | The cue has that hit: a press plays it. | The hit is playing. | Dim: the cue has no hit of that number. |
 | **O**, **Seq** | Ready: a press turns Blackout or Blind on. | Blackout or Blind is on. | |
 | **A key you learned** | A press would fire it now. | What it fires (a hit, a scene) is running. | Dim otherwise ([What a control's light says](#what-a-controls-light-says)). |
 | **The emergency stop's key** | At every moment: it always works. | Lit and dim in turn: the show is stopped (ALL OFF) until the next GO. | |
@@ -3735,7 +3778,7 @@ the APC40 mkII plugged in.
 
 1. **A pad in one song.** In the Show Tree drag the hit *Stab* onto the
    header row **2**. *Expect:* it shows under **2** in a **Hits** row, and
-   its page says *While the song is on stage: it lives in song 2*.
+   its page says *While the song is on stage: in song 2*.
    Right-click it ▸ **Assign to Control…** and press **Clip 1-1** (top left
    pad). *Expect:* **Works** reads *In song 2* and offers *In cue 2.0.1 …*,
    *In cue 2.0.2 …* and nothing wider. Press **OK**.
@@ -3787,7 +3830,7 @@ the APC40 mkII plugged in.
 
 ### Spotter status on a board: APC mini mk2
 
-Needs a show with spotters: in **File ▸ Show Settings ▸ Hazards** add **SL
+Needs a show with spotters: in **Settings ▸ Hazards ▸ Edit…** add **SL
 pyro** and **LSO**, give a CO2 jet (a Burst hazard fired by a cue) to **SL
 pyro** and a hazer (a Running hazard) to **LSO**, tick **Spotters use their
 phones** and press **Apply** (it needs a show PIN). Pair **SL pyro**'s phone
@@ -3828,7 +3871,7 @@ and **LSO**'s phone with their QRs.
 
 ### Spotter status on a board: APC40 mkII
 
-Needs a show with spotters: in **File ▸ Show Settings ▸ Hazards** add **SL
+Needs a show with spotters: in **Settings ▸ Hazards ▸ Edit…** add **SL
 pyro** and **LSO**, give a CO2 jet (a Burst hazard fired by a cue) to **SL
 pyro** and a hazer (a Running hazard) to **LSO**, tick **Spotters use their
 phones** and press **Apply** (it needs a show PIN). Pair **SL pyro**'s phone
@@ -3871,7 +3914,7 @@ and **LSO**'s phone with their QRs.
 
 Needs the P1-M alone (no other board), on USB, in iCON iMap's **Logic** mode
 on **DAW 1** (the console writes that layout to it with the labels), and a phone for each spotter. Needs a show with spotters: in
-**File ▸ Show Settings ▸ Hazards** add **SL pyro** and **LSO**, give a CO2
+**Settings ▸ Hazards ▸ Edit…** add **SL pyro** and **LSO**, give a CO2
 jet (a Burst hazard fired by a cue) to **SL pyro** and a hazer (a Running
 hazard) to **LSO**, tick **Spotters use their phones** and press **Apply**
 (it needs a show PIN). Pair **SL pyro**'s phone and **LSO**'s phone with
@@ -3905,7 +3948,7 @@ their QRs.
    *Expect:* **CUT**, light off.
 8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s panel says
    **ARMED**, light on. Tap **ARM** again on the phone. *Expect:* **SAFE**.
-9. In **File ▸ Show Settings ▸ Hazards** rename **SL pyro** to **SL CO2** and
+9. In **Settings ▸ Hazards ▸ Edit…** rename **SL pyro** to **SL CO2** and
    press **Apply**. *Expect:* within a second the panel says **SL CO2**.
 10. Switch the P1-M off and on again (its power switch, or unplug its USB
     cable for five seconds and plug it back), then press its **green** key.
@@ -4561,8 +4604,7 @@ held…*, *BACK held…*).
     still. The Control Map's
     **Its light** column says the same words throughout. Move the
     **Master** fader: *Expect:* Go and the stop's button keep their light.
-13. **A hit's light.** Learn a hit that lives in one song on a free PMJ
-    button (a Down button or **Favorites**).
+13. **A hit's light.** Learn a hit that lives in one song on **Favorites**.
     *Expect:* dim while that song is not running, **lit** while it is (and
     while the hit plays), dim again after the list moves past it -- without
     touching anything.
@@ -4589,6 +4631,11 @@ held…*, *BACK held…*).
    its own port* with **Undo**; the PMJ's lamps light; the Board Log says
    *Repaired PMJ Black 1 … (it was Network RTP Session 1)*. Reopen the show
    with the same stale patch: *Expect:* the same notice.
+
+18. **The hits.** In Operate, GO a cue that has two hits. *Expect:* **1-Down**
+    and **2-Down** are lit and the rest of the bottom row is dim. Hold
+    **2-Down**: H2 plays, and its key blinks until the hit has ended. Press
+    **3-Down**: nothing plays.
 
 ### KORG nanoKONTROL2
 
@@ -4664,8 +4711,8 @@ and **Cycle**, plug it in, let go.
    through a GO until you move that fader again. With a moving head's pan
    held on the desk or a slider too: the head does not move.
 3. **Desk STOP with the switch off:** learn **Emergency Stop…** on a desk
-   button, then turn **Control Surfaces** off (View ▸ Workspace ▸ Tabs &
-   Features…). Start a scene and press the button in Design, with a Learn
+   button, then turn **Control Surfaces** off (View ▸ Workspace ▸
+   Custom…). Start a scene and press the button in Design, with a Learn
    Trigger… dialog open, and in Operate. *Expect:* ALL OFF each time.
 4. **A locked phone:** set a show PIN, open the Run page on the phone and do
    **not** unlock it. Start the list from the laptop. *Expect:* the PIN

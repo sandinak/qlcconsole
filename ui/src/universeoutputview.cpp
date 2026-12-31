@@ -35,6 +35,7 @@
 #include <QApplication>
 #include "testchannels.h"
 #include "universe.h"
+#include "outputpatch.h"
 #include "fixture.h"
 #include "doc.h"
 
@@ -85,6 +86,10 @@ UniverseOutputView::UniverseOutputView(Doc *doc, QWidget *parent)
     connect(m_doc, &Doc::fixturesPatched, this, [this]() { invalidateRuns(); });
     connect(m_doc->inputOutputMap(), &InputOutputMap::universeWritten,
             this, &UniverseOutputView::slotUniverseWritten);
+    connect(m_doc->inputOutputMap(), &InputOutputMap::outputPatchChanged, this, [this](quint32 universe) {
+        if (universe == m_universe)
+            updateHeader();
+    });
     updateHeader();
 }
 
@@ -169,7 +174,25 @@ void UniverseOutputView::updateHeader()
     QString name = io->getUniverseNameByIndex(int(m_universe));
     if (name.isEmpty())
         name = tr("Universe %1").arg(m_universe + 1);
-    showHeader(tr("%1 — sending").arg(name));
+    /* Off the network, or its device unplugged, is the footer's to say; with
+       no output at all it never sends, and the map is what it would. */
+    bool out = false, waiting = false;
+    const QList<Universe *> all = io->universes();
+    if (int(m_universe) < all.size() && all.at(int(m_universe)) != nullptr)
+    {
+        const Universe *u = all.at(int(m_universe));
+        for (int i = 0; i < u->outputPatchesCount(); ++i)
+        {
+            const OutputPatch *op = u->outputPatch(i);
+            if (op == nullptr)
+                continue;
+            waiting = waiting || op->isPending();
+            out = out || (op->plugin() != nullptr && !op->isPending());
+        }
+    }
+    showHeader(out ? tr("%1 — sending").arg(name)
+               : waiting ? tr("%1 — its output isn't here: preview only").arg(name)
+                         : tr("%1 — not patched: preview only").arg(name));
 }
 
 /* A universe's name can be longer than four columns are wide: the header

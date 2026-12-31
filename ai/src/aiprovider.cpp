@@ -276,6 +276,12 @@ QByteArray AiAnthropicProvider::chatBody(const QString &system, const QList<AiMe
                                       { QStringLiteral("content"), m.text } });
             continue;
         }
+        if (!m.raw.isEmpty())
+        {
+            msgs.append(QJsonObject { { QStringLiteral("role"), QStringLiteral("assistant") },
+                                      { QStringLiteral("content"), m.raw } });
+            continue;
+        }
         QJsonArray blocks;
         if (!m.text.isEmpty())
             blocks.append(QJsonObject { { QStringLiteral("type"), QStringLiteral("text") },
@@ -295,11 +301,26 @@ QByteArray AiAnthropicProvider::chatBody(const QString &system, const QList<AiMe
         toolList.append(QJsonObject { { QStringLiteral("name"), t.name },
                                       { QStringLiteral("description"), t.description },
                                       { QStringLiteral("input_schema"), t.schema } });
+    // The tools are the same for every question, so they are kept for the
+    // next one (5 minutes); the rest is kept for this one's next round. What
+    // is read back costs a tenth of the price or less.
+    const QJsonObject keep { { QStringLiteral("type"), QStringLiteral("ephemeral") } };
+    if (!toolList.isEmpty())
+    {
+        QJsonObject last = toolList.last().toObject();
+        last.insert(QStringLiteral("cache_control"), keep);
+        toolList.replace(toolList.count() - 1, last);
+    }
+    // Room to think as well as answer: thinking counts, and can't be off.
     QJsonObject body {
         { QStringLiteral("model"), m_settings.model },
-        { QStringLiteral("max_tokens"), 2048 },
+        { QStringLiteral("max_tokens"), AiSettings::effortMaxTokens(m_settings.effortInUse()) },
         { QStringLiteral("messages"), msgs },
+        { QStringLiteral("cache_control"), keep },
     };
+    const QString effort = m_settings.effortToSend();
+    if (!effort.isEmpty())
+        body.insert(QStringLiteral("output_config"), QJsonObject { { QStringLiteral("effort"), effort } });
     if (!system.isEmpty())
         body.insert(QStringLiteral("system"), system);
     if (!toolList.isEmpty())
@@ -313,8 +334,17 @@ AiTurn AiAnthropicProvider::parseChat(const QByteArray &reply) const
     QJsonObject root;
     if (!parseObject(reply, &root, &turn.error))
         return turn;
+    // Stopped short: a call in it may be half of one, so none is taken.
+    const QString stop = root.value(QStringLiteral("stop_reason")).toString();
+    if (stop == QLatin1String("refusal"))
+        turn.error = AiSettings::tr("The model declined to answer that");
+    else if (stop == QLatin1String("max_tokens"))
+        turn.error = AiSettings::tr("The answer was too long and was cut off");
+    if (!turn.error.isEmpty())
+        return turn;
+    turn.raw = root.value(QStringLiteral("content")).toArray();
     QStringList texts;
-    for (const QJsonValue &v : root.value(QStringLiteral("content")).toArray())
+    for (const QJsonValue &v : turn.raw)
     {
         const QJsonObject b = v.toObject();
         const QString type = b.value(QStringLiteral("type")).toString();

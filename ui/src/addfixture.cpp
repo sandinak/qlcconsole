@@ -53,6 +53,7 @@
 
 #include "treefold.h"
 #include "wledconfigcheck.h"
+#include "devicehttp.h"
 #include "wledfixture.h"
 #include "addresstool.h"
 #include <QGridLayout>
@@ -183,7 +184,7 @@ AddFixture::AddFixture(QWidget* parent, const Doc* doc, const Fixture* fxi)
         m_ledsReadButton->hide();
         m_ledsInfoLabel->hide();
     }
-    m_nam = new QNetworkAccessManager(this);
+    m_nam = new DeviceHttp(this);
     m_nam->setProxy(QNetworkProxy::NoProxy);        // WLEDs are on the show LAN
     m_ledsReadTimer = new QTimer(this);
     m_ledsReadTimer->setSingleShot(true);

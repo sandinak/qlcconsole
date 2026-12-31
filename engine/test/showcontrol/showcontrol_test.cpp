@@ -18,6 +18,7 @@
 */
 
 #include <QXmlStreamReader>
+#include <QBuffer>
 #include <QXmlStreamWriter>
 #include <QSignalSpy>
 #include <QtEndian>
@@ -41,6 +42,7 @@
 #undef private
 #include "inputoutputmap.h"
 #include "functionparent.h"
+#include "fixturerest.h"
 #include "showcontrol.h"
 #include "teachingsettings.h"
 #include "chaserstep.h"
@@ -486,6 +488,131 @@ void ShowControl_Test::aShowNeverStartsAtTheCueLastWorkedOn()
     QCOMPARE(sc->standbyStep(c), 2);
 }
 
+/* The review of 0.7 (2026-12-29): a cue LOADed while working on the show was
+   still loaded in Operate, and the first GO of the night played it. */
+void ShowControl_Test::aShowNeverStartsAtTheCueLoadedWhileWorking()
+{
+    Chaser *c = makeList(5, "Main");
+    ShowControl *sc = m_doc->showControl();
+    QVERIFY(sc->execute({ ShowControl::Load, "4", QString() }));
+    QCOMPARE(sc->standbyStep(c), 3);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(sc->standbyStep(c), 0);
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(sc->standbyStep(c), 0);
+
+    // Rehearsal is working on it too.
+    m_doc->setRehearsalMode(true);
+    QVERIFY(sc->execute({ ShowControl::Load, "4", QString() }));
+    QCOMPARE(sc->standbyStep(c), 3);
+    m_doc->setRehearsalMode(false);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(sc->standbyStep(c), 0);
+
+    // One LOADed in the show is the show's: a visit to Design keeps it.
+    QVERIFY(sc->execute({ ShowControl::Load, "3", QString() }));
+    m_doc->setMode(Doc::Design);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(sc->standbyStep(c), 2);
+    // And so is Go to Start in a playing list.
+    MasterTimer *timer = m_doc->masterTimer();
+    QVERIFY(sc->execute({ ShowControl::Go, "4", QString() }));
+    for (int i = 0; i < 5; ++i)
+        timer->timerTick();
+    QVERIFY(sc->execute({ ShowControl::ToStart, QString(), QString() }));
+    QCOMPARE(sc->standbyStep(c), 0);
+}
+
+void ShowControl_Test::timecodeWaitsUntilAGoByHand()
+{
+    Chaser *a = makeList(3, "A");
+    Chaser *b = makeList(3, "B");
+    ShowControl *sc = m_doc->showControl();
+    MasterTimer *timer = m_doc->masterTimer();
+    QSignalSpy changed(sc, &ShowControl::timecodeWaitsChanged);
+    const auto run = [&](ShowControl::Command command, Chaser *chaser, ShowControl::Route route) {
+        ShowControl::Request r;
+        r.command = command;
+        r.chaser = chaser != nullptr ? chaser->id() : UINT_MAX;
+        const bool done = sc->run(r, route);
+        for (int i = 0; i < 3; ++i)
+            timer->timerTick();
+        return done;
+    };
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!sc->timecodeWaits(a->id()));
+
+    // Each its own Stop: a GO on the other list is not for this one.
+    QVERIFY(run(ShowControl::Go, a, ShowControl::RouteKey));
+    QVERIFY(run(ShowControl::Go, b, ShowControl::RouteKey));
+    QVERIFY(run(ShowControl::Stop, a, ShowControl::RouteKey));
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(run(ShowControl::Go, b, ShowControl::RouteRunTab));
+    QVERIFY(sc->timecodeWaits(a->id()));
+    QVERIFY(!sc->timecodeWaits(b->id()));
+    // Timecode's own GO is no hand's (TimecodeCues asks before it sends one).
+    QVERIFY(run(ShowControl::Go, a, ShowControl::RouteTimecode));
+    QVERIFY(sc->timecodeWaits(a->id()));
+    QVERIFY(run(ShowControl::Go, a, ShowControl::RouteOsc));
+    QVERIFY(!sc->timecodeWaits(a->id()));
+
+    // Stop All: a GO by hand on any list, and timecode plays them all.
+    QVERIFY(run(ShowControl::Stop, a, ShowControl::RouteKey));
+    QVERIFY(run(ShowControl::AllOff, nullptr, ShowControl::RouteKey));
+    QVERIFY(sc->timecodeWaits());
+    QVERIFY(sc->timecodeWaits(b->id()));
+    // A visit to Design is not one.
+    m_doc->setMode(Doc::Design);
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(sc->timecodeWaits(b->id()));
+    QVERIFY(run(ShowControl::Go, b, ShowControl::RouteKey));
+    QVERIFY(!sc->timecodeWaits());
+    QVERIFY(!sc->timecodeWaits(b->id()));
+    QVERIFY(sc->timecodeWaits(a->id()));        // its own Stop before that
+    QVERIFY(run(ShowControl::Go, a, ShowControl::RouteKey));
+    QVERIFY(!sc->timecodeWaits(a->id()));
+
+    // Reset is back to the top, not a stop.
+    QVERIFY(run(ShowControl::Reset, a, ShowControl::RouteMsc));
+    QVERIFY(!sc->timecodeWaits(a->id()));
+
+    // Stopped while working on it: not the show's.
+    QVERIFY(run(ShowControl::AllOff, nullptr, ShowControl::RouteKey));
+    QVERIFY(run(ShowControl::Go, b, ShowControl::RouteKey));
+    m_doc->setMode(Doc::Design);
+    QVERIFY(run(ShowControl::AllOff, nullptr, ShowControl::RouteKey));
+    QVERIFY(sc->timecodeWaits(b->id()));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!sc->timecodeWaits());
+    QVERIFY(!sc->timecodeWaits(b->id()));
+
+    // Another show starts with none.
+    QVERIFY(run(ShowControl::AllOff, nullptr, ShowControl::RouteKey));
+    sc->reset();
+    QVERIFY(!sc->timecodeWaits());
+}
+
+void ShowControl_Test::fadeAndStopIsToldAsStopAllIs()
+{
+    Chaser *c = makeList(5, "Main");
+    ShowControl *sc = m_doc->showControl();
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(sc->execute({ ShowControl::Go, "4", QString() }));
+    MasterTimer *timer = m_doc->masterTimer();
+    for (int i = 0; i < 3; ++i)
+        timer->timerTick();
+    QVERIFY(c->isRunning());
+    QSignalSpy stopped(sc, &ShowControl::cueListStopped);
+    bool running = true;
+    connect(sc, &ShowControl::cueListStopped, this, [&running, c]() { running = c->isRunning(); });
+    timer->start();                             // it waits for the ticks
+    FixtureRest::stopAll(m_doc, 1000);
+    timer->stop();
+    QCOMPARE(stopped.count(), 1);
+    QCOMPARE(stopped.first().first().toUInt(), quint32(UINT_MAX));
+    QVERIFY(!running);                          // told once it has
+}
+
 void ShowControl_Test::aCueThatIsntThereDoesNothing()
 {
     MasterTimer *timer = m_doc->masterTimer();
@@ -506,6 +633,65 @@ void ShowControl_Test::aCueThatIsntThereDoesNothing()
     for (int i = 0; i < 3; ++i)
         timer->timerTick();
     QVERIFY(!c->isRunning());
+}
+
+/** A GO from a board, a phone or a clock is heard while a show opens (its
+ *  progress is drawn, and what waits is delivered then). It started a list
+ *  that was half read, on the timer's thread, while the rest was put in. */
+void ShowControl_Test::nothingStartsWhileAShowIsStillOpening()
+{
+    makeList(20, "Main");
+    QBuffer file;
+    QVERIFY(file.open(QIODevice::ReadWrite));
+    {
+        QXmlStreamWriter xml(&file);
+        xml.writeStartDocument();
+        QVERIFY(m_doc->saveXML(&xml));
+        xml.writeEndDocument();
+    }
+    file.seek(0);
+
+    Doc another(nullptr);
+    ShowControl *sc = another.showControl();
+    MasterTimer *timer = another.masterTimer();
+    QSignalSpy handled(sc, &ShowControl::commandHandled);
+    int asked = 0;
+    connect(&another, &Doc::loadProgress, this, [&]() {
+        for (Function *f : another.functions())
+        {
+            if (f->type() != Function::ChaserType)
+                continue;
+            ++asked;
+            ShowControl::Request go;
+            go.command = ShowControl::Go;
+            go.chaser = f->id();
+            QVERIFY(!sc->run(go, ShowControl::RouteControlMap));
+            f->start(timer, FunctionParent::master());      // a hit's button
+            QVERIFY(!f->isRunning());
+            QVERIFY(f->sources().isEmpty());
+        }
+        QVERIFY(sc->allOff(ShowControl::RouteControlMap));  // never refused
+        timer->timerTick();
+        QCOMPARE(timer->runningFunctions(), 0);
+    });
+
+    QXmlStreamReader xml(&file);
+    QVERIFY(xml.readNextStartElement());
+    QVERIFY(another.loadXML(xml));
+    QVERIFY(asked > 0);
+    QVERIFY(handled.first().first().toString().contains("still opening"));
+    QCOMPARE(timer->runningFunctions(), 0);
+
+    // Open: the same GO plays.
+    const QList<Function*> lists = another.functionsByType(Function::ChaserType);
+    QCOMPARE(lists.size(), 1);
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    go.chaser = lists.first()->id();
+    QVERIFY(sc->run(go, ShowControl::RouteControlMap));
+    timer->timerTick();
+    QVERIFY(lists.first()->isRunning());
+    lists.first()->stopAndWait();
 }
 
 void ShowControl_Test::mscIsDecoded()
@@ -749,6 +935,22 @@ void ShowControl_Test::oscIsDecoded()
     QCOMPARE(both.at(1).command, ShowControl::Go);
 }
 
+void ShowControl_Test::aBundleSizeIsCheckedAgainstWhatIsThere()
+{
+    // One good message, then a size that isn't true: the good one is heard.
+    const QByteArray good = bundle({ osc("/go") });
+    for (const quint32 size : { 0x7FFFFFFFu, 0x7FFFFFF0u, 0x80000000u, 0xFFFFFFFFu, 0u, 1000u, 9u })
+    {
+        QByteArray d = good;
+        const quint32 be = qToBigEndian(size);
+        d.append(reinterpret_cast<const char *>(&be), 4);
+        d.append(8, '\0');
+        const QList<ShowControl::Request> l = ShowControl::parseOsc(d);
+        QVERIFY2(l.count() == 1, qPrintable(QString::number(size, 16)));
+        QCOMPARE(l.first().command, ShowControl::Go);
+    }
+}
+
 void ShowControl_Test::oscFiresTheCue()
 {
     MasterTimer *timer = m_doc->masterTimer();
@@ -915,7 +1117,7 @@ void ShowControl_Test::aSubCueIsFoundByNumber()
     Chaser *inner = nullptr;
     Chaser *list = makeSubCueList(&inner);
     QCOMPARE(ShowControl::cueName(list, 1, -1), QString("2"));
-    QCOMPARE(ShowControl::cueName(list, 1, 1), QString("2.2"));
+    QCOMPARE(ShowControl::cueName(list, 1, 1), QString("2.S2"));
 
     int step = -1, sub = -1;
     QVERIFY(list->findCueOrSubCue("2.2", &step, &sub));
@@ -937,7 +1139,7 @@ void ShowControl_Test::aSubCueIsFoundByNumber()
     QVERIFY(list->findCueOrSubCue("2.75", &step, &sub));
     QCOMPARE(step, 1);
     QCOMPARE(sub, 2);
-    QCOMPARE(ShowControl::cueName(list, 1, 2), QString("2.75"));
+    QCOMPARE(ShowControl::cueName(list, 1, 2), QString("2.S75"));
 }
 
 void ShowControl_Test::goASubCueByNumberPlaysItsCueFirst()
@@ -956,7 +1158,7 @@ void ShowControl_Test::goASubCueByNumberPlaysItsCueFirst()
     QCOMPARE(list->currentStepIndex(), 1);
     QCOMPARE(list->currentSubCueIndex(), 1);
     QVERIFY(inner->isSubCueHeld());
-    QVERIFY(said.last().at(0).toString().startsWith("GO cue 2.2"));
+    QVERIFY(said.last().at(0).toString().startsWith("GO cue 2.S2"));
 
     // Its cue playing: just the sub-cue.
     QVERIFY(sc->execute({ ShowControl::Go, "2.3", QString() }));
@@ -1058,7 +1260,7 @@ void ShowControl_Test::oscSubGoAndSubBackStepTheCuePlaying()
     QCOMPARE(sc->handleOsc(osc("/subgo")), 1);
     tick();
     QCOMPARE(list->currentSubCueIndex(), 1);
-    QVERIFY(said.last().at(0).toString().startsWith("SUB GO cue 2.2"));
+    QVERIFY(said.last().at(0).toString().startsWith("SUB GO cue 2.S2"));
     QCOMPARE(from.last().at(0).value<ShowControl::Source>(), ShowControl::Osc);
 
     QCOMPARE(sc->handleOsc(osc("/subgo")), 1);
@@ -1143,7 +1345,7 @@ void ShowControl_Test::loadASubCuePutsItOnStandby()
 
     // GO from stopped: cue 2, at that sub-cue; standby used up.
     QCOMPARE(sc->handleOsc(osc("/go")), 1);
-    QVERIFY(said.last().at(0).toString().startsWith("GO cue 2.3"));
+    QVERIFY(said.last().at(0).toString().startsWith("GO cue 2.S3"));
     tick();
     QCOMPARE(list->currentStepIndex(), 1);
     QCOMPARE(list->currentSubCueIndex(), 2);
@@ -1515,6 +1717,13 @@ void ShowControl_Test::aGoSendsOscAndMscWithTheCueNumber()
     QCOMPARE(back.command, ShowControl::Go);
     QCOMPARE(back.cue, QString("12.5"));
 
+    // Only digits and points go into a message; nothing left, no message (a
+    // GO with no number would be the next cue).
+    QCOMPARE(ShowControl::mscGo(3, QString::fromUtf8("1\xc3\xb7" "2.5a\n")), QByteArray::fromHex("f07f03020101" "31322e35" "f7"));
+    QVERIFY(ShowControl::mscGo(3, QStringLiteral("Act two")).isEmpty());
+    for (const ShowControl::OutMessage &m : sc->outMessagesFor(c, 1, QStringLiteral("Act two")))
+        QVERIFY(m.kind != ShowControl::OutMessage::Msc);
+
     // GO with no cue plays the next one: it is sent too (the cue it played).
     got.clear();
     stopAll();
@@ -1530,6 +1739,39 @@ void ShowControl_Test::aGoSendsOscAndMscWithTheCueNumber()
         m_doc->masterTimer()->timerTick();
     QVERIFY(sc->execute(ShowControl::Request()));       // the next: 12.5
     QCOMPARE(got.at(1).data, QByteArray::fromHex("f07f03020101" "31322e35" "f7"));
+    stopAll();
+}
+
+/* A sub-cue is shown as 2.S2; other gear is sent 2.2, as ever (an MSC cue
+   number is digits and dots), and may send either. */
+void ShowControl_Test::otherGearKeepsTheOldSubCueNumbers()
+{
+    Chaser *list = makeSubCueList();
+    ShowControl *sc = m_doc->showControl();
+    QList<ShowControl::OutMessage> got;
+    sc->setOutSender([&got](const ShowControl::OutMessage &m) { got << m; return true; });
+    ShowControl::OutSettings o;
+    o.oscEnabled = true;
+    o.oscHost = "127.0.0.1";
+    o.mscEnabled = true;
+    o.mscOutput = "IAC Driver Bus 1";
+    o.mscDevice = 3;
+    sc->setOutSettings(o);
+    QVERIFY(sc->execute({ ShowControl::Go, "2.S2", QString() }));
+    for (int i = 0; i < 3; ++i)
+        m_doc->masterTimer()->timerTick();
+    QCOMPARE(list->currentStepIndex(), 1);
+    QCOMPARE(list->currentSubCueIndex(), 1);
+    QCOMPARE(got.count(), 2);
+    QVERIFY2(got.at(0).data.startsWith("/cue/2.2/start"), got.at(0).data.constData());
+    QCOMPARE(got.at(1).data, QByteArray::fromHex("f07f03020101" "322e32" "f7"));
+
+    QCOMPARE(sc->handleOsc(osc("/cue/2.3/go")), 1);
+    m_doc->masterTimer()->timerTick();
+    QCOMPARE(list->currentSubCueIndex(), 2);
+    QCOMPARE(sc->handleOsc(osc("/cue/2.S1/go")), 1);
+    m_doc->masterTimer()->timerTick();
+    QCOMPARE(list->currentSubCueIndex(), 0);
     stopAll();
 }
 

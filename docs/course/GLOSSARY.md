@@ -115,7 +115,7 @@ brackets.
 | **Palette folder** | A folder in the Library's Palettes; a folder per song (*01-Everybody Scream*) keeps the song's own palettes together. **Duplicate** copies a palette into one. [2.2] |
 | **⋯ (more)** | The button at the end of each row of a layer's page: **Set to**, **Level…**, **Colour…** and more. [1.2] |
 | **One-off value** | A level or colour you picked (Level…, Colour…) that isn't a palette: kept just for one layer. **Make reusable** turns it into a palette. [1.2] |
-| **Cue look** | A palette dropped on the cue itself (its dashed box): it reaches every layer of the cue that doesn't set that attribute itself. [1.2] |
+| **Cue look** | A palette dropped on the cue itself (its page or its row in the tree, not a layer): it reaches every layer of the cue that doesn't set that attribute itself. [1.2] |
 | **Undo / Redo** | ⌘Z reverses the last change on the tab in front; ⇧⌘Z reapplies it. On a tab with nothing to undo, **Edit → Undo** reads *Nothing to undo on this tab*. [1.2] |
 | **Library** | The panel on the left: groups, targets and palettes to drag. [1.1] |
 | **Rig Overview** | qlcconsole's 3D view of the stage, showing what the lights are doing. It's our stage in class. [0.8] |
@@ -145,7 +145,7 @@ brackets.
 | **Fire Spread** | An effect that starts at the look's Aim point: the nearest head catches first and the fire runs outward at an even speed, flaring and then flickering. It burns over what is under it. [2.5] |
 | **Lightning Spread** | An effect from the look's Aim point: one blast that reaches every head at once and flickers out (One Burst), or arcs that crawl out from a glowing centre again and again (Static Generator). [2.5] |
 | **Colour wheel / colour ring** | A spot's colour from named slots (filters on a wheel, LEDs round the lens), not mixed: a colour picks the nearest slot. [2.5] |
-| **Sub-cue** | A cue inside a cue (1.0.2.1, 1.0.2.2…) for stomps, claps and stings within a section. GO plays the cue itself, Sub GO each sub-cue in turn; what they change doesn't pass on to the next cue. [2.7] |
+| **Sub-cue** | A cue inside a cue (1.0.2.S1, 1.0.2.S2…) for stomps, claps and stings within a section. GO plays the cue itself, Sub GO each sub-cue in turn; what they change doesn't pass on to the next cue. [2.7] |
 | **Sub GO / auto-follow** | Sub GO (⌥⌘↩, the Run tab's button) steps to the next sub-cue of the cue playing; GO still goes to the next main cue. A sub-cue set to **Auto-follow after** a wait goes on by itself (*auto 0.5s*). [2.7] |
 | **Effect** | A pattern that moves through the lights: a chase, a sparkle, a rainbow. [2.4] |
 | **Effect palette** | A palette that plays an effect: **+ Palette → Effect**, then the effect picked in the **effect browser** (search, click, **Save in This Show…**). [2.4] |

@@ -127,22 +127,35 @@ bool StartupWindow::askYesNo(const QString &question)
 }
 
 int StartupWindow::ask(const QString &question, const QStringList &answers,
-                       const QString &detail)
+                       const QString &detail, int preferred)
 {
     logDetail(detail.isEmpty() ? question : question + QLatin1Char(' ') + detail);
 
-    /* The question on a line of its own, the answers under it on the
-       right: three answers beside a wrapped question left it no room. */
+    /* In the log's place while it waits: the question, what it means in
+       full, and the answers under them. It was one line under the log, with
+       its explanation cut off at the log's last line. */
+    m_log->hide();
+    m_bar->hide();
     QWidget *bar = new QWidget(this);
     bar->setObjectName(QStringLiteral("StartupQuestion"));
     QVBoxLayout *column = new QVBoxLayout(bar);
-    column->setContentsMargins(0, 0, 0, 0);
+    column->setContentsMargins(12, 12, 12, 0);
+    column->setSpacing(10);
     QLabel *label = new QLabel(question, bar);
     label->setWordWrap(true);
     QFont bold = label->font();
     bold.setBold(true);
+    bold.setPointSizeF(bold.pointSizeF() + 2);
     label->setFont(bold);
     column->addWidget(label);
+    if (!detail.isEmpty())
+    {
+        QLabel *more = new QLabel(detail, bar);
+        more->setObjectName(QStringLiteral("StartupQuestionDetail"));
+        more->setWordWrap(true);
+        column->addWidget(more);
+    }
+    column->addStretch(1);
     QHBoxLayout *row = new QHBoxLayout;
     row->addStretch(1);
     column->addLayout(row);
@@ -153,18 +166,19 @@ int StartupWindow::ask(const QString &question, const QStringList &answers,
     {
         QPushButton *button = new QPushButton(answers.at(i), bar);
         row->addWidget(button);
-        if (i == 0)
+        if (i == preferred)
             button->setDefault(true);
         connect(button, &QPushButton::clicked, &loop, [&result, &loop, i]() { result = i; loop.quit(); });
     }
-    // Above the progress bar, i.e. the last row before it (indices: header
-    // layout, log, [this bar], bar) -- count() - 1 is the progress bar.
-    m_layout->insertWidget(m_layout->count() - 1, bar);
+    // Where the log was (indices: header layout, log, [this], bar).
+    m_layout->insertWidget(m_layout->count() - 1, bar, 1);
 
     loop.exec();
 
     m_layout->removeWidget(bar);
     delete bar;
+    m_log->show();
+    m_bar->show();
 
     if (result >= 0 && result < answers.count())
         logDetail(QStringLiteral("-> %1").arg(answers.at(result)));

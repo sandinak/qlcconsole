@@ -129,6 +129,25 @@ int SelectionShape::groupUsage(const Doc *doc, quint32 groupId)
     return n;
 }
 
+bool SelectionShape::hasWholeLights(const Doc *doc, const FixtureGroup *group)
+{
+    QHash<quint32, int> heads;
+    QSet<quint32> whole;
+    for (const GroupHead &h : group->headList())
+    {
+        ++heads[h.fxi];
+        if (h.head < 0)
+            whole.insert(h.fxi);
+    }
+    for (auto it = heads.constBegin(); it != heads.constEnd(); ++it)
+    {
+        const Fixture *fx = doc->fixture(it.key());
+        if (fx != nullptr && !whole.contains(it.key()) && it.value() < fx->heads())
+            return false;
+    }
+    return true;
+}
+
 SelectionShape SelectionShape::resolve(const Doc *doc, const QList<quint32> &fixtureIds)
 {
     SelectionShape shape;
@@ -144,7 +163,7 @@ SelectionShape SelectionShape::resolve(const Doc *doc, const QList<quint32> &fix
     const QSet<quint32> s(sel.begin(), sel.end());
     QList<Candidate> inside;
     for (const Candidate &c : candidates(doc))
-        if (c.set.size() <= s.size() && s.contains(c.set))
+        if (c.set.size() <= s.size() && s.contains(c.set) && hasWholeLights(doc, doc->fixtureGroup(c.id)))
             inside << c;
     // Largest first (a parent equal to the union beats its parts), then
     // the tie-break.
@@ -193,6 +212,35 @@ QString SelectionShape::label(const Doc *doc, const QList<quint32> &fixtureIds)
     if (shape.fixtures.isEmpty())
         return tr("%1 (%2)").arg(groups).arg(count);
     return tr("%1 + %2").arg(groups, fixtures(int(shape.fixtures.size())));
+}
+
+QString SelectionShape::words(const Doc *doc) const
+{
+    if (doc == nullptr || isEmpty())
+        return QString();
+    if (groups.isEmpty() && fixtures.size() == 1)
+    {
+        const Fixture *fx = doc->fixture(fixtures.first());
+        return fx != nullptr ? fx->name() : QString();
+    }
+    auto lights = [](int n) { return n == 1 ? tr("1 light") : tr("%1 lights").arg(n); };
+    if (groups.isEmpty() || groups.size() > 2)
+    {
+        QSet<quint32> all(fixtures.begin(), fixtures.end());
+        for (quint32 gid : groups)
+            if (const FixtureGroup *g = doc->fixtureGroup(gid))
+                for (quint32 fid : g->fixtureList())
+                    if (doc->fixture(fid) != nullptr)
+                        all.insert(fid);
+        return lights(int(all.size()));
+    }
+    QStringList names;
+    for (quint32 gid : groups)
+        if (const FixtureGroup *g = doc->fixtureGroup(gid))
+            names << g->name();
+    if (!fixtures.isEmpty())
+        names << lights(int(fixtures.size()));
+    return names.join(QStringLiteral(" + "));
 }
 
 SelectionShape::Hint SelectionShape::hint(const Doc *doc, const QList<quint32> &fixtureIds,

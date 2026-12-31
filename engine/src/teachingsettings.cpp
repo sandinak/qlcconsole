@@ -108,6 +108,13 @@ QString TeachingSettings::showControlHeldBecause(bool blind) const
     return QString();
 }
 
+QUrl TeachingSettings::handout() const
+{
+    const QUrl url = QUrl::fromUserInput(m_link);
+    const bool web = url.scheme() == QLatin1String("https") || url.scheme() == QLatin1String("http");
+    return web && !url.host().isEmpty() ? url : QUrl();
+}
+
 void TeachingSettings::setLesson(const QString &lesson, const QString &link)
 {
     if (lesson == m_lesson && link == m_link)

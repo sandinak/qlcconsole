@@ -30,6 +30,9 @@
 #include <QFrame>
 #include <QElapsedTimer>
 #include <QScopeGuard>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QTimer>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -53,10 +56,12 @@
 #include "outputrulekeeper.h"
 #include "scene.h"
 #include "qlcfile.h"
+#include "recoverycopy.h"
 #include "qlcconfig.h"
 #include "footersave_test.h"
 #include "qlcfixturedefcache.h"
 #include "rigowner.h"
+#include "noteedit.h"
 #include "qlcchannel.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
@@ -423,6 +428,156 @@ void FooterSave_Test::aLookingJumpKeepsThePreviewPlaying()
     QVERIFY(st->previewState() != ShowTreeController::PreviewState::Playing);
     m_app->showContext(QStringLiteral("Show Tree"));
     st->stopPreview();
+}
+
+QFile::FileError FooterSave_Test::save()
+{
+    // The lights have no definitions in a test: saved anyway.
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, []() {
+        QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (box != nullptr && box->button(QMessageBox::Save) != nullptr)
+            box->button(QMessageBox::Save)->click();
+    });
+    answer.start(20);
+    return m_app->slotFileSave();
+}
+
+quint32 FooterSave_Test::cueOnItsPage()
+{
+    ShowTreeController *st = m_app->doc()->showTree();
+    const quint32 prod = st->addProduction("Typing");
+    const quint32 list = st->addCueList(prod, "Typing", ShowTree::ListMode::Tracking);
+    const quint32 cue = st->addCue(list, -1, "Before");
+    st->setCurrentProduction(prod);
+    m_app->doc()->setMode(Doc::Design);
+    m_app->showContext(QStringLiteral("Show Tree"));
+    m_app->activateWindow();
+    settle(100);
+    ShowTreeView *view = ShowTreeView::instance();
+    if (view == nullptr || !view->selectNode(cue) || save() != QFile::NoError)
+        return ShowTree::invalidId();
+    m_app->activateWindow();        // the save's question had the keyboard
+    settle(100);
+    return QTest::qWaitForWindowActive(m_app) ? cue : ShowTree::invalidId();
+}
+
+void FooterSave_Test::savingTakesWhatIsBeingTyped_data()
+{
+    QTest::addColumn<QString>("field");
+    QTest::addColumn<QString>("typed");
+    QTest::addColumn<QString>("inFile");
+    QTest::newRow("note") << "stCueNote" << "House to half" << "House to half";
+    QTest::newRow("name") << "stCueName" << "Opener" << "Opener";
+    QTest::newRow("number") << "stCueNumber" << "47.5" << "\"47.5\"";
+    QTest::newRow("called at") << "stCueCalledAt" << "1:02.5" << "\"62500\"";
+    QTest::newRow("fade in") << "stCueFadeIn" << "7.3" << "\"7300\"";
+}
+
+void FooterSave_Test::savingTakesWhatIsBeingTyped()
+{
+    QFETCH(QString, field);
+    QFETCH(QString, typed);
+    QFETCH(QString, inFile);
+    QVERIFY(cueOnItsPage() != ShowTree::invalidId());
+    QVERIFY(!m_app->doc()->isModified());
+    const auto inShow = [this, &inFile]() {
+        QFile f(m_app->fileName());
+        return f.open(QIODevice::ReadOnly) && f.readAll().contains(inFile.toUtf8());
+    };
+    QVERIFY(!inShow());
+
+    QWidget *w = ShowTreeView::instance()->findChild<QWidget *>(field);
+    QVERIFY(w != nullptr);
+    ShowTreeView::instance()->showCueTab(field == "stCueCalledAt" ? ShowTreeView::CueTimingTab
+                                                                  : ShowTreeView::CueEditTab);
+    settle(50);
+    QVERIFY(w->isVisible());
+    w->setFocus(Qt::MouseFocusReason);
+    QCOMPARE(QApplication::focusWidget(), w);
+    QTest::keyClick(w, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClicks(w, typed);
+    if (QLineEdit *line = qobject_cast<QLineEdit *>(w))
+        line->setCursorPosition(2);
+
+    // Close asks, and Cancel leaves it as it was.
+    QString asked;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, [&asked]() {
+        if (QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        {
+            asked = box->text();
+            box->reject();
+        }
+    });
+    answer.start(20);
+    QVERIFY(!m_app->saveModifiedDoc("Close"));
+    answer.stop();
+    QVERIFY(!asked.isEmpty());
+
+    QCOMPARE(save(), QFile::NoError);
+    QVERIFY(inShow());
+    QVERIFY(!m_app->doc()->isModified());
+    QCOMPARE(m_app->focusWidget(), w);              // still typing
+    if (QLineEdit *line = qobject_cast<QLineEdit *>(w))
+        if (line->text() == typed)
+            QCOMPARE(line->cursorPosition(), 2);
+    if (NoteEdit *note = qobject_cast<NoteEdit *>(w))
+    {
+        QVERIFY(note->isExpanded());
+        QTest::keyClicks(note, ", then out");
+        QCOMPARE(note->text(), typed + ", then out");
+    }
+}
+
+void FooterSave_Test::savingTakesANameTypedInTheTree()
+{
+    const quint32 cue = cueOnItsPage();
+    QVERIFY(cue != ShowTree::invalidId());
+    ShowTreeView *view = ShowTreeView::instance();
+    view->tree()->setFocus(Qt::MouseFocusReason);
+    QTest::keyClick(view->tree(), Qt::Key_F2);
+    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()) != nullptr);
+    QWidget *editor = QApplication::focusWidget();
+    QVERIFY(view->tree()->isAncestorOf(editor));
+    QTest::keyClick(editor, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClicks(editor, "Typed in its row");
+    QCOMPARE(save(), QFile::NoError);
+    QCOMPARE(m_app->doc()->showTree()->cue(cue)->name, QString("Typed in its row"));
+    QVERIFY(!m_app->doc()->isModified());
+    settle(100);
+    QCOMPARE(m_app->focusWidget(), static_cast<QWidget *>(view->tree()));
+}
+
+void FooterSave_Test::theAutosaveTakesANoteButNotHalfANumber()
+{
+    const quint32 cue = cueOnItsPage();
+    QVERIFY(cue != ShowTree::invalidId());
+    ShowTreeController *st = m_app->doc()->showTree();
+    const QString number = st->cue(cue)->number;
+    QLineEdit *field = ShowTreeView::instance()->findChild<QLineEdit *>("stCueNumber");
+    QVERIFY(field != nullptr && field->isVisible());
+    field->setFocus(Qt::MouseFocusReason);
+    QTest::keyClick(field, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClicks(field, "88");
+    m_app->slotAutosave();
+    QCOMPARE(st->cue(cue)->number, number);
+    QCOMPARE(field->text(), QString("88"));
+    field->setText(number);
+
+    NoteEdit *note = ShowTreeView::instance()->findChild<NoteEdit *>("stCueNote");
+    QVERIFY(note != nullptr);
+    note->setFocus(Qt::MouseFocusReason);
+    QTest::keyClicks(note, "Wait for the bell");
+    m_app->slotAutosave();
+    const QString copy = m_app->autosaveFilePath();
+    QFile f(copy);
+    QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(copy));
+    QVERIFY(f.readAll().contains("Wait for the bell"));
+    f.close();
+    QVERIFY(note->hasFocus() && note->isExpanded());
+    QCOMPARE(note->textCursor().position(), int(qstrlen("Wait for the bell")));
+    QCOMPARE(save(), QFile::NoError);
 }
 
 void FooterSave_Test::noTextIsUtf8ReadAsLatin1()
@@ -910,13 +1065,14 @@ void FooterSave_Test::aVenuePinNotWrittenKeepsTheShowUnsavedAfterSave()
              qPrintable(prompt));
     QVERIFY(!m_app->venuePinsOwedReason().isEmpty());
     // File ▸ Save keeps the recovery copy while something stays unsaved.
-    QFile autosave(m_app->autoSaveFileName());
-    QVERIFY(autosave.open(QIODevice::WriteOnly));
-    autosave.write("x");
-    autosave.close();
+    m_app->slotAutosave();
+    const QString copy = m_app->autosaveFilePath();
+    QVERIFY(QFile::exists(copy));
     m_app->slotFileSave();
-    QVERIFY(QFile::exists(m_app->autoSaveFileName()));
-    QFile::remove(m_app->autoSaveFileName());
+    QCOMPARE(m_app->autosaveFilePath(), copy);
+    // Written again: made from the show as just saved, so the next open doesn't call it older work.
+    QCOMPARE(RecoveryCopy::read(copy).base, QLCFile::fingerprint(path));
+    QFile::remove(copy);
     m_app->clearDocument();
 }
 

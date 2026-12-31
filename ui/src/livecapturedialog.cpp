@@ -61,11 +61,12 @@ LiveCaptureDialog::LiveCaptureDialog(Doc* doc, QWidget* parent)
         int totalChannels = 0;
         for (const CaptureManager::ScenePlan& p : m_plan)
             totalChannels += p.overrides.size();
-        header->setText(tr("Captured %1 channel change(s) across %2 scene(s). "
+        header->setText(tr("Captured %1 across %2. "
                            "Uncheck rows you don't want to apply. Conflict rows "
                            "are channels asserted by other running scenes; "
                            "chaser-driven rows are pre-disabled.")
-                            .arg(totalChannels).arg(m_plan.size()));
+                            .arg(tr("%n channel change(s)", "", totalChannels),
+                                 tr("%n scene(s)", "", int(m_plan.size()))));
     }
     header->setWordWrap(true);
     layout->addWidget(header);

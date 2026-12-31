@@ -44,10 +44,12 @@
 #include "../../../engine/test/common/stdprelude.h"
 #include "showlevel.h"
 #include "fadeshape.h"
+#include "itemicons.h"
 #include "fadetimespin.h"
 #include "morefold.h"
 #define private public
 #include "lookeditor.h"
+#include "paletteeditdialog.h"
 #include "effectrows.h"
 #include "effectscript.h"
 #include "programmercontroller.h"
@@ -105,6 +107,57 @@
 #include "lengthspinbox.h"
 #include "measurementunits.h"
 #include "monitor/feetinchesspinbox.h"
+
+/* A level is in percent in its editor, as in the tree and typed, with 0 to
+   255 on hover; opening and closing its dialog never rounds it. */
+void LookEditor_Test::aLevelReadsInPercent()
+{
+    Doc doc(this);
+    QLCPalette *p = new QLCPalette(QLCPalette::Dimmer, &doc);
+    p->setName("Mine");
+    p->setValue(127);
+    QVERIFY(doc.addPalette(p));
+    LookEditor ed(&doc);
+    ed.setPalette(p->id());
+    QCOMPARE(ed.m_dimmerValue->text(), QString("50%"));
+    QVERIFY(ed.m_dimmerValue->toolTip().contains("127"));
+    ed.slotDimmerChanged(255);
+    QCOMPARE(p->intValue1(), 255);
+    QCOMPARE(ed.m_dimmerValue->text(), QString("100%"));
+    ed.slotDimmerChanged(1);                    // not out: never 0%
+    QCOMPARE(ed.m_dimmerValue->text(), QString("1%"));
+    QVERIFY(ed.m_dimmerValue->toolTip().contains("DMX 1 "));
+
+    p->setValue(127);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        ed.setPalette(p->id());
+        ed.resize(560, 200);
+        ed.show();
+        QCoreApplication::processEvents();
+        ed.grab().save(shots + "/level-in-percent.png");
+    }
+    {
+        PaletteEditDialog dlg(p, nullptr, &doc);
+        QCOMPARE(dlg.m_value1Spin->text(), QString("50%"));
+        QVERIFY(dlg.m_value1Spin->toolTip().contains("127"));
+        dlg.accept();
+    }
+    QCOMPARE(p->intValue1(), 127);              // left alone: as it was, not 128
+    {
+        PaletteEditDialog dlg(p, nullptr, &doc);
+        dlg.m_value1Spin->setValue(100);
+        QVERIFY(dlg.m_value1Spin->toolTip().contains("DMX 255 "));
+        dlg.accept();
+    }
+    QCOMPARE(p->intValue1(), 255);
+    // Another kind keeps its own numbers.
+    PaletteEditDialog dlg(nullptr, &doc);
+    dlg.m_typeCombo->setCurrentIndex(dlg.m_typeCombo->findData(int(QLCPalette::Gobo)));
+    QCOMPARE(dlg.m_value1Spin->maximum(), 255);
+    QVERIFY(dlg.m_value1Spin->suffix().isEmpty() && dlg.m_value1Spin->toolTip().isEmpty());
+}
 
 void LookEditor_Test::aColourDarkerThanAFifthIsCalledOut()
 {
@@ -3299,6 +3352,9 @@ void LookEditor_Test::fadeSettingsAreBehindTheirFold()
 
     ed.m_fadeDelay->setValue(1.5);
     QCOMPARE(scene->paletteFade(red->id()).delayMs, 1500u);
+    for (int i = 0; i < ed.m_fadeCurve->count(); ++i)      // its shape beside its name
+        QCOMPARE(ed.m_fadeCurve->itemIcon(i).name(),
+                 ItemIcons::fadeCurveIcon(ed.m_fadeCurve->itemData(i).toInt()).name());
     ed.m_fadeCurve->setCurrentIndex(ed.m_fadeCurve->findText("Ease in"));
     emit ed.m_fadeCurve->activated(ed.m_fadeCurve->currentIndex());
     QCOMPARE(scene->paletteFade(red->id()).shape, int(FadeShape::EaseIn));

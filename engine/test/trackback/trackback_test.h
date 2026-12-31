@@ -99,6 +99,7 @@ private slots:
     void onlyACommandMovesACurtain();
     // Where the curtains are, and what a press would move, in words.
     void theCurtainSaysSinceWhenItIsHeld();
+    void aCurtainIsAskedForAsTheShowCloses();
     void aJumpSaysWhichCurtainItMoves();
     /** Moved by a person: the cue calls it, and it is open only once
      *  somebody says so */

@@ -32,6 +32,7 @@
 #include <QTimer>
 
 #include "preshowcheck.h"
+#include "outputcauses.h"
 #include "showsettingsdialog.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
@@ -89,6 +90,7 @@ const SystemTuning::Item *itemOf(const QList<SystemTuning::Item> &items, const Q
 struct HazardPath
 {
     QStringList wrong;      ///< "SL-LASER: no answer yet from 172.18.2.7"
+    QStringList explained;  ///< the same, by a cause the outputs line has: "SL-LASER, SR-LASER: Off the show's network"
     QStringList unknown;    ///< the hazards nothing can be heard back from
     quint32 universe = UINT_MAX;    ///< the first one that is wrong
 };
@@ -97,22 +99,42 @@ HazardPath hazardPath(const Doc *doc, const QList<quint32> &hazards)
 {
     HazardPath out;
     const QList<Universe *> universes = doc->inputOutputMap()->universes();
+    const OutputCauses::Reading causes = hazards.isEmpty() ? OutputCauses::Reading()
+                                                           : OutputCauses::read(const_cast<Doc *>(doc));
+    QStringList order;
+    QHash<QString, QStringList> names;      // a cause -> the hazards it keeps DMX from
+    auto because = [&order, &names](const QString &cause, const Fixture *fx) {
+        if (cause.isEmpty())
+            return false;
+        if (!order.contains(cause))
+            order << cause;
+        if (!names[cause].contains(fx->name()))
+            names[cause] << fx->name();
+        return true;
+    };
     for (quint32 id : hazards)
     {
         const Fixture *fx = doc->fixture(id);
         if (fx == nullptr)
             continue;
         QStringList wrong;
-        bool heard = false;
+        bool heard = false, kept = false;
         const Universe *u = fx->isPatched() && fx->universe() < quint32(universes.size())
                                 ? universes.at(int(fx->universe())) : nullptr;
         if (u == nullptr)
             wrong << PreshowCheck::tr("not patched");
-        else if (u->outputPatchesCount() == 0)
+        else if (u->outputPatchesCount() == 0 && !because(causes.whyOf(fx->universe()), fx))
             wrong << PreshowCheck::tr("universe %1 has no output").arg(fx->universe() + 1);
+        else if (u->outputPatchesCount() == 0)
+            kept = true;
         for (int i = 0; u != nullptr && i < u->outputPatchesCount(); ++i)
         {
             const OutputPatch *op = u->outputPatch(i);
+            if (because(causes.why.value(qMakePair(fx->universe(), i)), fx))
+            {
+                kept = true;
+                continue;
+            }
             if (op == nullptr || op->plugin() == nullptr)
                 continue;
             const QStringList problems = op->plugin()->outputProblems(op->output(), u->id());
@@ -126,11 +148,13 @@ HazardPath hazardPath(const Doc *doc, const QList<quint32> &hazards)
         }
         for (const QString &w : std::as_const(wrong))
             out.wrong << QStringLiteral("%1: %2").arg(fx->name(), w);
-        if (!wrong.isEmpty() && out.universe == UINT_MAX && u != nullptr)
+        if ((!wrong.isEmpty() || kept) && out.universe == UINT_MAX && u != nullptr)
             out.universe = fx->universe();
-        if (wrong.isEmpty() && !heard)
+        if (wrong.isEmpty() && !kept && !heard)
             out.unknown << fx->name();
     }
+    for (const QString &cause : std::as_const(order))
+        out.explained << QStringLiteral("%1: %2").arg(names.value(cause).join(QStringLiteral(", ")), cause);
     return out;
 }
 
@@ -157,7 +181,7 @@ const PreshowCheck::Hooks &PreshowCheck::hooks()
 
 bool PreshowCheck::isOutputKey(const QString &key)
 {
-    return key == QLatin1String("output.dangling") || key == QLatin1String("outputs.problems")
+    return key.startsWith(QLatin1String("output.")) || key == QLatin1String("outputs.problems")
            || key == QLatin1String("universes.nooutput") || key == QLatin1String("network.route")
            || key == QLatin1String("artnet.ports") || key.startsWith(QLatin1String("wled."));
 }
@@ -208,16 +232,27 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
         for (Universe *u : io->universes())
             if (u != nullptr && u->outputPatchesCount() > 0)
                 sending++;
-        QStringList summaries;
+        QStringList summaries, accepted;
         for (const ShowStatus::Entry &e : entries)
         {
             if (!isOutputKey(e.key))
                 continue;
+            if (status->isAccepted(e))
+            {
+                accepted << tr("Marked Not a Problem in Show Review: %1").arg(e.summary);
+                continue;
+            }
             summaries << e.summary;
-            l.items << e.items;
+            /* One line for each thing wrong; what a cause explains only as
+               how many and which: the footer's list opens them. */
+            if (e.items.size() > 1 || (e.items.size() == 1 && !e.summary.contains(e.items.first())))
+                l.items << e.items;
+            for (const ShowStatus::Part &p : e.parts)
+                l.items << p.title;
             if (!l.fix && !status->actionLabel(e.key).isEmpty())
             {
-                QVariantList data = e.itemData.mid(0, 1);
+                QVariantList data = (e.itemData.isEmpty() && !e.parts.isEmpty() ? e.parts.first().itemData
+                                                                               : e.itemData).mid(0, 1);
                 if (data.isEmpty() && !used.isEmpty())
                     data << used.first();
                 l.fixLabel = status->actionLabel(e.key);
@@ -248,6 +283,7 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             l.text = (sending == 1 ? tr("1 universe sending") : tr("%1 universes sending").arg(sending))
                      + tr(", and no node has stopped answering. Look at each node's own light too.");
         }
+        l.items << accepted;
         lines << l;
     }
 
@@ -284,6 +320,8 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             l.state = Check;
             l.text = tr("Can't tell yet: no network output is sending. Their networks are not here, "
                         "or the outputs are held.");
+            for (const ShowStatus::Entry &e : entries)
+                l.explained = l.explained || e.key.startsWith(QLatin1String("output."));
         }
         else
         {
@@ -304,7 +342,7 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
         l.title = tr("Controllers connected");
         const QList<InputDeviceNotices::Device> pads = hooks.pads ? hooks.pads()
                                                                   : QList<InputDeviceNotices::Device>();
-        QStringList here, away;
+        QStringList here, away, elsewhere;
         quint32 awayUniverse = 0;
         for (const InputDeviceNotices::Device &d : pads)
         {
@@ -315,6 +353,12 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             if (d.connected)
             {
                 here << row;
+            }
+            else if (d.otherDesk)
+            {
+                /* The X-Touch at home, or one marked Not Used on This
+                   Computer: nothing is missing here (as the footer says). */
+                elsewhere << tr("%1: another desk's, not used on this computer").arg(row);
             }
             else
             {
@@ -341,11 +385,17 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
                 l.fix = statusFix(key, QVariantList() << awayUniverse);
             }
         }
+        else if (here.isEmpty())
+        {
+            l.state = NotUsed;
+            l.text = tr("None of this show's controllers is used on this computer.");
+            l.items = elsewhere;
+        }
         else
         {
             l.state = Ready;
             l.text = here.count() == 1 ? tr("1 connected.") : tr("%1 connected.").arg(here.count());
-            l.items = here;
+            l.items = here + elsewhere;
         }
         lines << l;
     }
@@ -487,7 +537,7 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             // Anyone on the network: worth a look, never green.
             l.state = Check;
             l.text = tr("On, and the show has no PIN: any phone that opens the Run page can GO. Set a PIN in "
-                        "File ▸ Show Settings (Design), or turn phone GO off.");
+                        "Settings ▸ Operate & PIN (Design), or turn phone GO off.");
             l.fixLabel = tr("Turn Phone GO Off");
             l.fix = [doc](QWidget *parent) { ShowSettingsDialog::setPhoneGo(doc, parent, false); };
         }
@@ -550,7 +600,7 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
                                 : tr("Phones are off for this show, so %1 has none and %2 won't fire")
                                       .arg(p.name, away.value(p.id).join(QStringLiteral(", "))));
         const HazardPath path = hazardPath(doc, cued);
-        l.items << path.wrong << noKey;
+        l.items << path.wrong << path.explained << noKey;
         const bool killLive = desk != nullptr && desk->isLive(DeskRecord::HazardKill);
         const bool killSet = desk != nullptr && desk->isSet(DeskRecord::HazardKill);
         if (!killLive)
@@ -600,6 +650,13 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             l.text = tr("This computer's hazard buttons aren't ready.");
             l.fixLabel = tr("Hazard Buttons…");
             l.fix = keys;
+        }
+        else if (!path.explained.isEmpty())
+        {
+            // The outputs line has the cause; here, which hazards it means.
+            l.state = NotReady;
+            l.explained = true;
+            l.text = tr("DMX doesn't reach every hazard, for the reason the outputs have above.");
         }
         else if (!path.unknown.isEmpty())
         {
@@ -952,7 +1009,7 @@ PreshowCheck::PreshowCheck(Doc *doc, QWidget *parent)
     ob->setContentsMargins(0, 0, 0, 0);
     m_goOperate = new QPushButton(tr("Go to Operate"), m_operateBar);
     m_goOperate->setObjectName(QStringLiteral("preshowGoOperate"));
-    m_goOperate->setToolTip(tr("Run the show: switch to Operate now (nothing plays until GO). Close stays in Design."));
+    m_goOperate->setToolTip(tr("Run the show: switch to Operate now (no cue plays or stops until GO)."));
     connect(m_goOperate, &QPushButton::clicked, this, &PreshowCheck::goOperate);
     ob->addWidget(m_goOperate);
     m_operateBar->hide();
@@ -990,6 +1047,7 @@ PreshowCheck::PreshowCheck(Doc *doc, QWidget *parent)
             if (m_doc->mode() != Doc::Design)
                 offerOperate(nullptr);
         });
+        connect(m_doc, &Doc::rehearsalModeChanged, this, [this]() { offerOperate(nullptr); });
         // The lines Q441 added follow what they read.
         connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, m_later, qOverload<>(&QTimer::start));
         connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, [this]() {
@@ -1008,7 +1066,7 @@ PreshowCheck::PreshowCheck(Doc *doc, QWidget *parent)
             if (!isVisible() || k == nullptr || k->hazards().isEmpty())
                 return;
             const HazardPath now = hazardPath(m_doc, k->hazards());
-            const QStringList said = QStringList(now.wrong) << now.unknown;
+            const QStringList said = QStringList(now.wrong) << now.explained << now.unknown;
             if (said != m_hazardPaths)
             {
                 m_hazardPaths = said;
@@ -1087,8 +1145,8 @@ void PreshowCheck::rebuild()
     int notReady = 0, check = 0, row = 0;
     for (const Line &l : m_lines)
     {
-        notReady += l.state == NotReady;
-        check += l.state == Check;
+        notReady += l.state == NotReady && !l.explained;
+        check += l.state == Check && !l.explained;
 
         QLabel *state = new QLabel(stateSymbol(l.state) + QLatin1Char(' ') + stateWord(l.state), content);
         state->setObjectName(QStringLiteral("preshowState_") + l.key);
@@ -1137,6 +1195,8 @@ void PreshowCheck::rebuild()
         m_summary->setText(stateSymbol(Check) + QLatin1Char(' ') + tr("Nothing stops the show; %1 to check").arg(check));
     else
         m_summary->setText(stateSymbol(Ready) + QLatin1Char(' ') + tr("Ready for the house"));
+    m_notReady = notReady;
+    answerReturn();
     const QColor c = colour(notReady > 0 ? NotReady : check > 0 ? Check : Ready);
     m_summary->setStyleSheet(QStringLiteral("QLabel { color: %1; }").arg(c.name()));
 }
@@ -1145,21 +1205,45 @@ void PreshowCheck::offerOperate(const std::function<void()> &goOperate)
 {
     m_goOperateFn = goOperate;
     const bool on = bool(goOperate);
+    m_answer = nullptr;
     m_operateBar->setVisible(on);
     {
         const QSignalBlocker block(m_dontOffer);
         m_dontOffer->setChecked(m_doc != nullptr && !m_doc->operateSettings()->preshowFirst());
     }
-    m_goOperate->setDefault(on);
     m_goOperate->setAutoDefault(on);
     if (m_close != nullptr)
     {
         m_close->setDefault(false);
-        m_close->setAutoDefault(!on);
-        m_close->setText(on ? tr("Stay in Design") : tr("Close"));
+        m_close->setAutoDefault(true);
+        m_close->setText(!on                                               ? tr("Close")
+                         : m_doc != nullptr && m_doc->isRehearsalMode() ? tr("Stay in Rehearsal")
+                                                                        : tr("Stay in Design"));
     }
-    if (on)
-        m_goOperate->setFocus();
+    answerReturn();
+}
+
+/* Return answers what the page just said: on to Operate, or, with something
+   Not ready, no further -- Go to Operate is the button beside it. It went on
+   to Operate whatever the page said. */
+void PreshowCheck::answerReturn()
+{
+    if (!isOfferingOperate() || m_close == nullptr)
+    {
+        m_goOperate->setDefault(false);
+        return;
+    }
+    QPushButton *answer = m_notReady > 0 ? m_close : m_goOperate;
+    QPushButton *other = m_notReady > 0 ? m_goOperate : m_close;
+    if (answer->isDefault() && answer == m_answer)
+        return;
+    // A line got ready, or stopped being so: the keyboard follows, unless it is on a line's own button.
+    const bool here = m_answer == nullptr || !isVisible() || focusWidget() == nullptr || other->hasFocus();
+    m_answer = answer;
+    other->setDefault(false);
+    answer->setDefault(true);
+    if (here)
+        answer->setFocus();
 }
 
 void PreshowCheck::goOperate()

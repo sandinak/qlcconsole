@@ -59,6 +59,11 @@ private slots:
     void numberBetweenRule();
     void aRenumberedCueMovesToItsPlace();
     void aDraggedCueIsNumberedBetweenItsNeighbours();
+    void subCuesAreNumberedWithAnS();
+    /** A show saved with its sub-cues' functions named "4.1-…": a refused
+     *  line or a bake with no edit leaves the file as it was; the first
+     *  change writes "4.S1-…". */
+    void aRefusedLineLeavesTheNamesAsSaved();
     void renumberThisLevel();
     void aMoveKeepsShowControlsStandby();
     void pointCuesRoundTripInXml();
@@ -220,6 +225,7 @@ private slots:
     void trackSpanCountsTheCuesSinceItWasSet();
     void releaseAndUntrackCommands();
     void mergeLayersKeepsTracking();
+    void mergingIntoALayerKeepsItsPlaceAndName();
     void aTypedValueReusesAPalette();
     void aNewPaletteIsNamedAsTheShowsAre();
 

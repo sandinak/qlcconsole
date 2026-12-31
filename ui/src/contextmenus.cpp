@@ -31,6 +31,7 @@
 
 #include "contextmenus.h"
 #include "groupedits.h"
+#include "rigdelete.h"
 #include "showlevel.h"
 #include "programmercontroller.h"
 #include "createfixturegroup.h"
@@ -39,6 +40,7 @@
 #include "fixturemanager.h"
 #include "whyonpanel.h"
 #include "rigmenus.h"
+#include "fixturecard.h"
 #include "itemicons.h"
 #include "focusmenu.h"
 #include "menusections.h"
@@ -177,6 +179,16 @@ void ContextMenu::finish()
     if (m_done || m_menu.isNull())
         return;
     m_done = true;
+    // What was right-clicked is over everything, whatever the place put in.
+    const QList<QAction *> header = m_items.take(int(Header));
+    if (!header.isEmpty())
+    {
+        QAction *first = m_menu->actions().value(0);
+        for (QAction *a : header)
+            m_menu->insertAction(first, a);
+        if (first != nullptr)
+            m_menu->insertSeparator(first);
+    }
     // Whatever the place put in the menu directly comes first (a place not
     // yet on the builder); the sections follow it.
     bool any = !m_menu->actions().isEmpty();
@@ -259,6 +271,11 @@ QStringList ContextMenu::checkCanon(const QMenu *menu)
             problems << QStringLiteral("no separator before \"%1\"").arg(a->text());
         if (s == last && sepPending)
             problems << QStringLiteral("a separator inside section %1, before \"%2\"").arg(s).arg(a->text());
+        last = s;
+        sepPending = false;
+        first = false;
+        if (s == Header)
+            continue;                       // the show's own names, to read: not an item's words
         const QString text = a->text();
         if (text.contains(QLatin1String("...")))
             problems << QStringLiteral("\"...\" instead of \"…\" in \"%1\"").arg(text);
@@ -268,9 +285,6 @@ QStringList ContextMenu::checkCanon(const QMenu *menu)
         const QString tc = text == WhyOnPanel::actionText() ? QString() : checkTitleCase(text);
         if (!tc.isEmpty())
             problems << tc;
-        last = s;
-        sepPending = false;
-        first = false;
     }
     if (sepPending && !first)
         problems << QStringLiteral("ends with a separator");
@@ -300,7 +314,8 @@ QStringList ContextMenu::contextItems(const QMenu *menu)
     for (QAction *a : menu->actions())
     {
         const QVariant sv = a->property(sectionProperty());
-        if (!a->isSeparator() && sv.isValid() && (sv.toInt() < Open || a->property(placeOwnProperty()).toBool()))
+        if (!a->isSeparator() && sv.isValid() && sv.toInt() != Header
+            && (sv.toInt() < Open || a->property(placeOwnProperty()).toBool()))
             out << a->text();
     }
     return out;
@@ -449,30 +464,8 @@ void ContextMenus::locate(Doc *doc, const QList<quint32> &fixtureIds, QWidget *p
 
 bool ContextMenus::deleteGroups(Doc *doc, const QList<quint32> &groupIds, QWidget *parent)
 {
-    if (doc == nullptr || groupIds.isEmpty())
-        return false;
-    QString what;
-    if (groupIds.size() == 1)
-    {
-        FixtureGroup *g = doc->fixtureGroup(groupIds.first());
-        if (g == nullptr)
-            return false;
-        what = ContextMenu::tr("Delete the fixture group “%1”?").arg(g->name());
-    }
-    else
-        what = ContextMenu::tr("Delete %1 fixture groups?").arg(groupIds.size());
-    const QString cues = GroupEdits::cuesText(doc, groupIds);
-    if (QMessageBox::question(parent, ContextMenu::tr("Delete Fixture Group"),
-            what + QStringLiteral("\n\n")
-            + ContextMenu::tr("Their fixtures are not deleted -- only the groups and their head "
-                              "layouts. Anything set up to use them will no longer find them.")
-            + (cues.isEmpty() ? QString() : QStringLiteral("\n\n") + cues),
-            QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
-        return false;
-    for (quint32 id : groupIds)
-        doc->deleteFixtureGroup(id);
-    doc->setModified();
-    return true;
+    // What uses them, one step of undo: the same as Delete on Fixtures.
+    return RigDelete::ask(doc, QList<quint32>(), groupIds, parent);
 }
 
 bool ContextMenus::renameGroup(Doc *doc, quint32 groupId, QWidget *parent)
@@ -486,8 +479,10 @@ bool ContextMenus::renameGroup(Doc *doc, quint32 groupId, QWidget *parent)
                                                g->name(), &ok).trimmed();
     if (!ok || name.isEmpty() || name == g->name())
         return false;
+    const QString before = g->name();
     g->setName(name);
     doc->setModified();
+    FixtureManager::recordGroupRename(doc, groupId, before);
     return true;
 }
 
@@ -583,8 +578,12 @@ static bool renameFixture(Doc *doc, quint32 fid, QWidget *parent)
                                                QLineEdit::Normal, fxi->name(), &ok).trimmed();
     if (!ok || name.isEmpty() || name == fxi->name() || AppUtil::refuseTakenFixtureName(parent, doc, fid, name))
         return false;
+    Monitor *mon = Monitor::instance();
+    const QByteArray before = mon != nullptr ? mon->rigSnapshot() : QByteArray();
     fxi->setName(name);
     doc->setModified();
+    if (mon != nullptr)
+        mon->pushRigUndo(before);
     return true;
 }
 
@@ -596,8 +595,12 @@ static bool renameStageGroup(Doc *doc, quint32 gid, QWidget *parent)
                                                QLineEdit::Normal, props->group(gid).name, &ok).trimmed();
     if (!ok || name.isEmpty() || !props->hasGroup(gid) || name == props->group(gid).name)
         return false;
+    Monitor *mon = Monitor::instance();
+    const QByteArray before = mon != nullptr ? mon->rigSnapshot() : QByteArray();
     props->setGroupName(gid, name);
     doc->setModified();
+    if (mon != nullptr)
+        mon->pushRigUndo(before);
     return true;
 }
 
@@ -666,6 +669,10 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
     if (pick.objects.isEmpty() && plot != nullptr)
         for (quint32 gid : std::as_const(stages))
             pick.objects << plot->objectsInGroup(gid);
+
+    // Over it all, what they are: the names on the rig views are small.
+    if (onlyFixtures)
+        menu.add(ContextMenu::Header, FixtureCard::action(doc, fixtures, menu.menu()));
 
     /* ---- 0. What holds them on the plot: its Unlock, on any tab ---- */
     if (editable && plot != nullptr && !place.unlocksShown)
@@ -780,7 +787,7 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
     if (count > 0 && editable)
     {
         QMenu *staging = new QMenu(menu.menu());
-        QMenu *use = SelectionMenu::addTo(staging, doc, lights);
+        QMenu *use = SelectionMenu::addTo(staging, doc, lights, nullptr, group);
         use->setParent(menu.menu(), use->windowFlags());
         staging->deleteLater();
         menu.add(ContextMenu::Open, use->menuAction());

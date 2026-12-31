@@ -107,16 +107,18 @@ later), and **(6)** the tabs.
 
 ![A new cue](../../images/lesson-1-1/new-cue.png)
 
-   **(1)** + Cue, **(2)** the Name box, **(3)** the drop area: the dashed
-   box under **Layers** that reads *"Drag groups or fixtures here to add
-   a layer"*, and **(4)** your cue in the tree.
+   **(1)** + Cue, **(2)** the Name box, **(3)** the cue's page: under
+   **Layers** it reads *"No layers yet. Drag groups or fixtures here."*,
+   and **(4)** your cue in the tree.
 
 8. In the Library, open **All → Groups → Trusses** and drag **TrussC-RGB**
-   onto the dashed box under **Layers** (3).
+   onto the cue's page, under **Layers** (3). The page lights up while
+   you're over it.
    - While you drag, the note in the top bar, just left of **Stop All**,
      reads *"a new layer on TrussC-RGB in 1.0.0 Pose"*. It tells you
      where a drop will land, so read it before you let go.
-   - *You should see:* a **TrussC-RGB** row under Layers.
+   - *You should see:* a **TrussC-RGB** row under Layers. (If it only says
+     *1 layer here ▸*, click that line to open the list.)
 
 ![Dragging a group onto the cue](../../images/lesson-1-1/drop-group.png)
 
@@ -129,8 +131,7 @@ later), and **(6)** the tabs.
 
 ![Colour and level on the layer](../../images/lesson-1-1/drop-palettes.png)
 
-   **(1)** the palette in the Library, **(2)** the layer it lands on, and
-   **(3)** the note in the top bar saying what changed.
+   **(1)** the palette in the Library and **(2)** the layer it lands on.
 
    **Always give a layer both a colour *and* a level.** These LED
    fixtures show a colour at full on their own, but fixtures with a
@@ -144,7 +145,7 @@ later), and **(6)** the tabs.
    - *You should see:* **1.0.1 Verse**, and on its page a grey row,
      **⤳ TrussC-RGB … tracked from 1.0.0 Pose**. The cyc stays blue
      because it tracks: lights hold their state until a cue changes them.
-11. From **Groups → Steps**, drag **StepTops** onto the drop area, then
+11. From **Groups → Steps**, drag **StepTops** onto the cue's page, then
     drag **Warm White** and **75%** onto the **StepTops** row.
     - *You should see:* the risers lit warm from the step tops, with the
       cyc still blue.
@@ -161,7 +162,7 @@ later), and **(6)** the tabs.
 ### Cue 1.0.2 — Chorus
 
 12. Click **+ Cue**, type `Chorus` and press **Return**.
-13. From **Groups → Steps**, drag **Steps** onto the drop area, then drag
+13. From **Groups → Steps**, drag **Steps** onto the cue's page, then drag
     **Magenta** and **Full** onto the **Steps** row.
     - *You should see:* bright magenta lines across the front of every
       riser, warm riser tops and a blue cyc.

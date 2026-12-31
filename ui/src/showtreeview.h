@@ -70,6 +70,7 @@ class QMimeData;
 class QTimer;
 class QCheckBox;
 class QFormLayout;
+class SeveralCuesPage;
 class QTextBrowser;
 class QLabel;
 class QFrame;
@@ -98,6 +99,7 @@ class ShowTreeView final : public QWidget
     Q_DISABLE_COPY(ShowTreeView)
     friend class TreeCueStack;
     friend class ShowTreeView_Test;
+    friend class TryBar_Test;
 
 public:
     ShowTreeView(QWidget *parent, Doc *doc);
@@ -138,7 +140,7 @@ public:
         /** The badges that are an answered warning ("cyc ✓": meant), drawn
          *  green (meantColour()). */
         MeantPiecesRole = Qt::UserRole + 45,
-        /** The flags column's badges lit (drawn in litColour()): "follow"
+        /** The flags column's badges lit (drawn in litColour()): "follow spot"
          *  while its follow spot is following. */
         LitPiecesRole = Qt::UserRole + 46,
         /** A cue's or layer's follow-spot effect looks (palette ids). */
@@ -170,7 +172,7 @@ public:
         OwnMoveRole = Qt::UserRole + 57
     };
 
-    /** The colour of a lit badge ("follow" while it follows). */
+    /** The colour of a lit badge ("follow spot" while it follows). */
     static QColor litColour();
 
     /** The warning colour of a badge in the flags column. */
@@ -225,7 +227,7 @@ public:
      *  Design. Kept for the session. */
     bool previewScreensOnly() const { return m_screensOnly; }
     void setPreviewScreensOnly(bool on);
-    /** Settings ▸ Show Tree ▸ "Preview in Design": "stage" (default: On
+    /** Settings ▸ Editing ▸ "Preview in Design": "stage" (default: On
      *  stage), "screens" (Screens only) or "auto" (Screens only while a
      *  list runs for real, On stage when none does; a click on the bar
      *  holds until the next start or stop). */
@@ -295,8 +297,16 @@ public:
 
     /** Select the tree row of node @a id (a layer: in cue @a cueId). */
     bool selectNode(quint32 id, quint32 cueId = ShowTree::invalidId());
+    /** A key pressed on the plot or in the Rig Overview, with lights picked
+     *  there: a letter goes in the command line, which takes the keyboard, as
+     *  from the tree. True: taken. Never in Operate, where it may be a hit's
+     *  key, in Focus Mode, or while another tab is in front. */
+    bool takeLetter(QKeyEvent *ev);
+    /** @a ev, pressed with @a from (the plot, a rig view) in focus, will be the
+     *  line's by takeLetter(), so not a hit's key (KeyTriggers asks). */
+    bool wantsLetterOf(QWidget *from, QKeyEvent *ev) const;
     /** Select palette @a paletteId in the Library (the unsaved-changes list's jump). */
-    void showPalette(quint32 paletteId) { selectLibraryPalette(paletteId); }
+    void showPalette(quint32 paletteId) { openLibrary(); selectLibraryPalette(paletteId); }
     NodeKind currentKind() const;
     quint32 currentId() const;
     quint32 currentCueId() const;
@@ -307,7 +317,9 @@ public:
      *  that puts light on the cyc nobody meant -- "⚠ cyc" in its flags, the
      *  fixtures in the tooltip -- from Show Review's last result. */
     void applyBackwashMarks();
-    /** Light the "follow" badge of the cue (and layer) whose follow spot is
+    /** The flags column's word for a follow spot. */
+    static QString followSpotBadge() { return tr("follow spot"); }
+    /** Light the "follow spot" badge of the cue (and layer) whose follow spot is
      *  following now; warn on one with no stick to move it. */
     void refreshFollowBadges();
     /** What the hazard badges say, as one text: every hazard, its name and
@@ -376,18 +388,19 @@ public:
     struct LayerMenuPlace
     {
         std::function<void()> open;         ///< Open in Workbench
-        std::function<void()> cut, copy, paste, duplicate;
+        std::function<void()> cut, copy, paste;
+        std::function<void()> duplicate;    ///< the layer's cue (one layer on a group in a cue)
         std::function<void()> remove;       ///< Delete Layer
-        /** How many layers are selected (cut, copy, duplicate and delete act
-         *  on all of them): above 1, the one-layer items are left out and
+        /** How many layers are selected (cut, copy and delete act on all of
+         *  them): above 1, the one-layer items are left out and
          *  the labels say how many. */
         int count = 1;
         /** Several carried-in (grey) rows selected, (cue, target): Release
          *  After This Cue and Untrack From This Cue act on all of them. */
         QList<QPair<quint32, ShowTree::Target>> carried;
         /** Own layers selected, (cue, layer): with @a carried they are a
-         *  mixed selection when both are there. Cut, copy, duplicate and
-         *  delete act on these only. */
+         *  mixed selection when both are there. Cut, copy and delete act on
+         *  these only. */
         QList<QPair<quint32, quint32>> ownRefs;
     };
     /** A layer's own menu (the canon's kind block), the same in the tree and
@@ -652,6 +665,10 @@ public:
         std::function<QString(const QMimeData *mime, bool separate)> hint;
         /** Show the hint line. */
         std::function<void(const QString &text)> showHint;
+        /** It was folded to a line @a height high, or opened. */
+        std::function<void(bool on, int height)> folded;
+        /** The keyboard, when the pane that had it folds. */
+        std::function<void()> focusBack;
         /** The pane was taken back (the Show Tree is shown again). */
         std::function<void()> released;
     };
@@ -664,6 +681,17 @@ public:
      *  home. Calls the host's released(). */
     void returnLibrary();
     bool isLibraryLent() const { return m_libraryHost != nullptr; }
+
+    /** The Library folded away to a strip, here or in Build, wherever it is
+     *  now: each place remembers its own on this computer. */
+    bool isLibraryFolded() const;
+    void setLibraryFolded(bool folded);
+    /** Its key (⇧⌘L, in both tabs), and what that does. */
+    static QKeySequence libraryFoldKey();
+    void toggleLibrary();
+    /** For what jumps to the Library: open, folded or not. It folds again on
+     *  Esc from it, and nothing remembered changes. */
+    void openLibrary();
     /** The Library's selected items as a drag would carry them (the caller
      *  owns it; null: nothing that can be dragged). */
     QMimeData *librarySelectionMime() const;
@@ -703,6 +731,9 @@ public:
      *  One"), and the list itself (it takes drops). */
     QStringList cueLayerItems() const;
     QListWidget *cueLayerList() const { return m_cueLayers; }
+    /** While layers are dragged over it: how far down that list the line is
+     *  that says where they land (-1: no line). For tests. */
+    int cueLayerDropLine() const;
     /** The target of the layer carried into cue @a cueId with @a signature
      *  (empty: none such). */
     ShowTree::Target carriedTarget(quint32 cueId, const QString &signature) const;
@@ -864,6 +895,10 @@ public:
      *  as one undo step; false (nothing done) when fewer, or a cue list
      *  or production is among them. */
     bool deleteSelected();
+    /** Songs among the rows selected: asked for by name, then gone with
+     *  their cues, one undo step. True: it was about songs, and is done,
+     *  left alone, or said why not. */
+    bool deleteSongs();
 
     /************************************************************************
      * Palettes in the Library (R2, P-D8): the everyday operations, through
@@ -1092,23 +1127,65 @@ public:
      *  the keyboard, as : in the tree does. */
     void focusCommandLine();
     bool isCommandLineVisible() const;
+    /** By the command line: "<did>. Or type: <line>", the line a link that
+     *  puts it there. Empty: nothing. */
+    bool showTyped(const QString &line, const QString &did = QString());
+    /** The line showTyped() shows now; empty: none. */
+    QString typedLine() const { return m_typedLine; }
     /** Run a command as if typed and Enter pressed: true when it ran. */
     bool runCommand(const QString &line);
+    /** Several lines, pasted (commandpaste.cpp): in order, up to the first
+     *  that fails or asks with no y after it. That one and the rest stay in
+     *  the line; one Undo takes back those that ran. */
+    void runLines(const QString &text);
+    static bool isSeveralLines(const QString &text);
+    /** A line asked before it replaces something ("Replace 1.0.5
+     *  Chorus?…"): the next one answers it (y, n), Esc is a no. */
+    bool isCommandAsking() const;
+    /** Copy Colour to Cues… on a look's menu: what `copy Towers colour to
+     *  <cues>` does -- the same line, the same question before it replaces
+     *  one, the same undo step. @a layerIds of cue @a cueId (none: the
+     *  cue's own looks), look @a key. False: not done (@a why; empty:
+     *  answered no). */
+    bool copyLookTo(quint32 cueId, const QList<quint32> &layerIds, const QString &key, const QString &cues,
+                    QString *why = nullptr);
+    /** Asks for the cues, in the docked picker. @a cues and @a error: typed
+     *  before, and why it didn't do. */
+    void copyLookToCues(quint32 cueId, const QList<quint32> &layerIds, const QString &key,
+                        const QString &cues = QString(), const QString &error = QString());
     /** Where a typed command line runs: the selected production, list,
      *  cue and layers. */
     ShowTreeCommand::Context commandContext();
-    /** What the line under the command line says now. */
+    /** Select the row of the place @a context is in: its song's, else its
+     *  cue list's, else its production's; at the top, none. */
+    void selectPlace(const ShowTreeCommand::Context &context);
+    /** `open`, `close`: opens or closes the rows of @a r (selected first,
+     *  where it went there), and the Layers line on an opened cue's page. */
+    void foldPlace(const ShowTreeCommand::Result &r);
+    /** Scrolls the tree to have @a row in the middle, as far as it goes: not
+     *  at all for a row in the middle half already. @a withBelow: then up as
+     *  far as shows what is under it. For a place gone to by typing; a click
+     *  or an arrow key moves the tree no more than it has to. */
+    void showInMiddle(QTreeWidgetItem *row, bool withBelow = false);
+    /** The row of @a song (ShowTree::sectionId()) of @a list; null: none. */
+    QTreeWidgetItem *songItem(quint32 list, const QString &song) const;
+    /** Select its row, opened down to it. */
+    bool selectSong(quint32 list, const QString &song);
+    /** After a cue was added where a new song's empty one was: said. */
+    void sayFirstOfSong(quint32 cueId);
+    /** Clicks, and a board's SELECT and jog, into a half-typed command
+     *  (UX-92, showtreeclicks.cpp). */
+    class CommandClicks *commandClicks() const { return m_clicks; }
+    /** What the row over the command line says now. */
     QString commandMessage() const;
     QLineEdit *commandLine() const { return m_command; }
     /** The help output over the command line (`help`, `?`), hidden until
      *  asked for; Esc closes it. Its text, plain (tests). */
     QString helpOutput() const;
     bool isHelpShown() const;
-    /** Q59: the command line's syntax lines, folded away by default. ?
-     *  typed first in the line, the ? button beside it or F1 there shows
-     *  them; the choice is remembered (QSettings showtree/commandSyntax). */
-    bool isCommandSyntaxShown() const;
-    void setCommandSyntaxShown(bool shown);
+    /** Every word with examples, there: what `help`, the ? button beside the
+     *  line, ? typed first and F1 in the line show. */
+    void setHelpShown(bool shown);
 
     /** ⌘C / ⌘V / ⌘D in the tree (Copy / Paste / Duplicate in its menu):
      *  the selected cues (in list order) or own layers; paste puts cues as
@@ -1119,12 +1196,19 @@ public:
     bool cutSelection();
     bool pasteClipboard();
     bool duplicateSelection();
+    /** Pasted or duplicated cues with no whole number free after the cue they
+     *  go by: the cues after make room, or the copies take point numbers
+     *  (1.3.1.5) -- the question `copy … after …` asks on the line. */
+    enum RoomChoice { RoomCancel, RoomMake, RoomPoints };
+    typedef std::function<RoomChoice(const ShowTreeCommand::Room &room)> RoomAsker;
+    /** In place of that dialog (tests). */
+    void setRoomAsker(const RoomAsker &asker) { m_roomAsker = asker; }
     /** ⌘D and the cue's Duplicate (F4): in a list where the copy would
      *  track, one cue that sets values offers + Cue instead -- a new cue
      *  after it plays the same and still follows later edits to it, where
-     *  a copy sets every value again ("= tracked"). The setting (Settings
+     *  a copy sets every value again ("= tracked"). On a layer, its cue. The setting (Settings
      *  ▸ Show Tree) or "Don't ask again" answers for it. Anything else:
-     *  duplicateSelection(). */
+     *  duplicateSelection(). `dup` typed never asks: it is the copy. */
     bool duplicateOrAddCue();
     enum DuplicateChoice { DuplicateCancel, DuplicateAddCue, DuplicateCopy };
     /** QSettings key of the answer: "ask" (default), "cue" or "copy". */
@@ -1138,6 +1222,9 @@ public:
      *  row, and of a reusable cue in the Library (a copy of it there). */
     bool copyListOrProduction();
     bool pasteListOrProduction(const ShowTreeCommand::Clipboard &clip);
+    /** A song's, on its row: the copy is a new last song of the cue list
+     *  selected (or the selected row's). */
+    bool pasteSongs(const ShowTreeCommand::Clipboard &clip);
     bool copyLibraryReusable();
     bool pasteReusableCue();
     bool duplicateLibraryReusable();
@@ -1166,17 +1253,33 @@ public:
                           bool *refused = nullptr) const;
     /** Move (or, @a copy, copy) @a refs into the cue, one undo step; the
      *  layers now there are selected. */
-    bool dropLayers(const QList<LayerRef> &refs, quint32 cueId, quint32 after, bool copy);
+    bool dropLayers(const QList<LayerRef> &refs, quint32 cueId, quint32 after, bool copy, bool stayOnCue = false);
+    /** What dropping @a refs onto the row of layer @a onto (invalid: a layer
+     *  carried in) of cue @a cueId would do, in words: they merge into it.
+     *  @a refused: it can't, and the words say why. Empty: not a merge (a
+     *  copy, layers of another cue, itself): the drop puts them beside it. */
+    QString layerMergeHint(const QList<LayerRef> &refs, quint32 cueId, quint32 onto, bool copy, bool *refused) const;
+    /** Merge them into it: one undo step, the merged layer selected. */
+    bool dropLayersOnto(const QList<LayerRef> &refs, quint32 cueId, quint32 onto, bool stayOnCue = false);
+    /** Say why a layer was let go where it can't merge: at the pointer and in
+     *  the line under the tree, which the end of the drag has emptied. */
+    void sayMergeRefused(const QString &why);
     /** What dragging the selected rows would carry (the caller owns it;
      *  null: nothing draggable) -- for tests. */
     QMimeData *selectionDragMime() const;
     /** The drop indicator a layer drag is showing in the tree's viewport
      *  (a line between rows, or a frame round a cue); null: none. */
     QRect dropIndicator() const;
+    /** The cue page's layer row a drag would land on (lit); -1: none. */
+    int cueLayerDropRow() const;
 private:
     mutable int m_resolveScope = 0;
     mutable QHash<quint32, QList<ShowTree::ResolvedCue>> m_buildResolved;
     void selectLayers(quint32 cueId, const QList<quint32> &layers);
+    /** layerMergeHint()'s last answer: a drag asks at every move, and it takes
+     *  trying the merge on the whole list. Forgotten when the show changes. */
+    struct MergeTried { quint32 cue = 0; QList<quint32> ids; bool ok = false; QString why; };
+    mutable MergeTried m_mergeTried;
     QString layerNote(int count, quint32 cueId, bool copied) const;
 public:
 
@@ -1300,7 +1403,7 @@ public:
     /** The Workbench docked here (null: none). */
     class Workbench *dockedWorkbench() const;
     /** The cue page's tabs (the tree's page and the docked Workbench alike). */
-    enum CueTab { CueEditTab = 0, CueTrackingTab, CueTimingTab, CueNotesTab, CueTabCount };
+    enum CueTab { CueEditTab = 0, CueTrackingTab, CueTimingTab, CueTabCount };
     void showCueTab(CueTab tab);            //!< switch to it (an action that needs it)
     CueTab cueTab() const;
     /** Forget the tab kept for the session: the next cue page opens on Edit,
@@ -1335,6 +1438,8 @@ signals:
     /** Move on the Plot…: the Lighting Studio, recording moves in cue @p
      *  cueId with target @p targetId selected. */
     void moveOnPlot(quint32 cueId, quint32 targetId);
+    /** Show on the Plot: the Lighting Studio with @p fixtures selected. */
+    void showOnPlot(const QList<quint32> &fixtures);
     /** The person deleted cues or layers (Delete, the context menu): the
      *  undo tip (Tips::undoDelete()). Not for a list or production, whose
      *  question already says Undo brings it back. */
@@ -1353,6 +1458,12 @@ public slots:
     void slotMergeSelected();
     void slotUndo();
     void slotRedo();
+    /** ⌘Z (not @a undo: ⇧⌘Z). From the command line it says there what it
+     *  undid, as `undo` typed does. */
+    void undoByKey(bool undo);
+    /** The row now selected, to a screen reader: a key in the command line
+     *  moved the tree, which hasn't the keyboard. */
+    void sayTreeRow();
     /** Import a chaser as a cue list (§7): shows the report, a sheet
      *  (W0) that also offers to fire the list from what fires the chaser. */
     void importChaser(quint32 chaserId, bool showReport = true);
@@ -1385,8 +1496,11 @@ private:
     /** The page of a move row: its track on the stage, whose end is dragged. */
     QWidget *makeMovePage(QWidget *parent);
     void showMovePage(quint32 cueId, quint32 targetId);
-    /** The same picture on a layer aimed at a target its cue moves. */
-    void showLayerTracks(quint32 cueId, quint32 layerId);
+    /** One line on a follow spot's layer whose subject its cue moves, with a
+     *  link to the move. Other layers say nothing: the move is the target's. */
+    void showLayerMoves(quint32 cueId, quint32 layerId);
+    /** Which lights follow @p targetId in cue @p cueId, or that none does. */
+    QString followersText(quint32 cueId, quint32 targetId) const;
     /** What the picture says about @p targetId's move in cue @p cueId. */
     QString moveText(quint32 cueId, quint32 targetId) const;
     void goToMove(const QString &link);
@@ -1397,8 +1511,7 @@ private:
     QPushButton *m_moveTo = nullptr;
     QLabel *m_moveText = nullptr;
     class TargetTracksView *m_moveView = nullptr;
-    QLabel *m_layerTracksText = nullptr;
-    class TargetTracksView *m_layerTracks = nullptr;
+    QLabel *m_layerMoves = nullptr;
 
 private slots:
     void slotTreeSelectionChanged();
@@ -1453,6 +1566,9 @@ private:
     void updateInspector();
     void updateButtons();
     void showCuePage(const ShowTree::CueList &list, int index);
+    /** The cues to show on one page: two or more selected, all cues or all
+     *  hits, the current one among them; else none. */
+    QList<quint32> cuesForOnePage() const;
     void showLayerPage(const ShowTree::CueList &list, int index, const ShowTree::Layer *own,
                        const ShowTree::ResolvedLayer *resolved);
     /** Several layers selected: one page editing them together. */
@@ -1472,6 +1588,12 @@ private:
      *  for the palette set there (ContextMenus::palette) */
     void fillAttributeMenu(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                            const ShowTree::Target &rowTarget, const QString &key);
+    /** Copy Colour to Cues… on a look row (copyLookToCues()). Greyed with the
+     *  reason where the look isn't set; \a source: the cue it comes from. */
+    void addCopyLook(ContextMenu &menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                     const QString &key, const QString &source = QString());
+    /** The command line, waiting for a y or n (or not). */
+    void showCommandAsking();
     /** The look row's Delete, at the bottom of its menu: takes @p key out of
      *  the layer (or of every selected one). Greyed with the reason when it
      *  isn't set there; @p source: the cue it comes from, if any. */
@@ -1482,7 +1604,7 @@ private:
      *  the layer (or the carried-in @a target, or the cue). */
     /** The rows under an effect on the layer page (EffectRows), from grid
      *  row @a row; returns the next free row. */
-    int addEffectRows(int row, const ShowTree::CueList &list, quint32 cueId, quint32 layerId,
+    int addEffectRows(int row, quint32 cueId, quint32 layerId,
                       const ShowTree::Target &target, const ShowTree::ResolvedLayer &rl, const QString &key);
     /** The value column of effect row @a r: its text, and grey italic when
      *  it isn't this cue's own. A list beside it (@a list) says the value. */
@@ -1521,8 +1643,12 @@ private:
     quint32 currentListId() const;
     bool eventFilter(QObject *obj, QEvent *ev) override;
     /** Esc that nothing took: the docked Workbench backs out (to the page:
-     *  ↩ Show Tree), else the Look Editor under the page closes. */
+     *  ↩ Show Tree), else the Look Editor under the page closes. And Return
+     *  in a field of the page: back to the tree. */
     void keyPressEvent(QKeyEvent *ev) override;
+    /** @a w is a field of the page (a name, a time) with a value it can take:
+     *  Return there gives the keyboard back to the tree. */
+    bool isPageField(const QWidget *w) const;
     /** Esc's first job: the docked Workbench backs out a level, else the
      *  Look Editor closes. False: nothing to back out of. */
     bool backOutOneLevel();
@@ -1537,7 +1663,7 @@ private:
     bool askRecordSource(quint32 cueId, const QList<RecordSource> &choices, RecordSource *chosen,
                          bool *dontAsk);
     QString lookText(const ShowTree::Look &look) const;
-    QString originText(const ShowTree::CueList &list, const ShowTree::ResolvedValue &value) const;
+    QString originText(const ShowTree::ResolvedValue &value) const;
     /** Where a carried-in layer (or one of its values) came from, by
      *  its cue, wherever that cue is ("tracked from 1 One"). */
     QString carriedOrigin(ShowTree::Origin origin, quint32 fromCue) const;
@@ -1582,10 +1708,32 @@ private:
     QString contextKindText() const;
     QString contextStageText(quint32 *stageCue = nullptr) const;
     QString contextInfoText() const;
+    /** The page bar's ⓘ, as the page is now. */
+    void refreshPageInfo();
+    /** @p title as the first row of a page, with an ⓘ at its end for how the
+     *  page works: its tooltip, shown on a click too. Returns the ⓘ. */
+    QToolButton *addPageTitle(QFormLayout *form, QLabel *title, const QString &name);
+    static QString cuesText(int count);         //!< "1 cue", "12 cues"
+    static QString hitsText(int count);
     int contextEditingRole() const;
     /** The badge beside the cue in edit: "EDITING", and where it shows.
      *  BLIND only while Blind is on (OnView::blindOn()). */
     QString contextEditingBadge() const;
+    /** The strip over the command line while a change is tried, not recorded
+     *  (`try`): what it is, where it shows, Keep and Let Go. */
+    QWidget *makeTryBar();
+    void updateTryBar();
+    /** The try is over: said, unless the command that ended it says so. */
+    void sayTryEnded();
+    void sayLetGo();
+    /** Lets go of what is tried (Esc); false when nothing is. */
+    bool letGoOfTry();
+    QWidget *m_tryBar = nullptr;
+    QLabel *m_tryText = nullptr;
+    QString m_triedOn;              //!< the number of the cue tried on; empty: nothing is
+    QString m_tryEndedOn;           //!< for sayLetGo(); empty: said
+    QString m_tryEndedOver;         //!< the row when it ended: the try's own words
+    bool m_tryEndSaid = false;      //!< try off, keep, undo: their own answer
     void pagePlayClicked();
     /** The page's Replay: the whole cue, on a layer's page too (his pick,
      *  2026-12-23: "replay should [be] cue level"). */
@@ -1595,7 +1743,10 @@ private:
     void boardReplay();
     /** Replay the cue selected, or only its layer @a layerId; docked, in
      *  the Workbench. */
-    void replayPicked(bool layerOnly);
+    /** @a reason: why there was nothing to replay goes there, not in a tooltip. */
+    void replayPicked(bool layerOnly, QString *reason = nullptr);
+    /** `replay` typed: why not ("" ok). */
+    QString replayTyped(bool layerOnly);
     void pageSoloToggled(bool on);
     /** Solo armed on cue @a m_soloCue: the selected layer of it plays
      *  alone (ShowTreeController::setPreviewSolo); left with the cue. */
@@ -1604,7 +1755,7 @@ private:
     Doc *m_doc;
     /** The Doc's; guarded, so a hide event during teardown (the Doc gone
      *  first) finds it null instead of freed. */
-    QPointer<ShowTreeController> m_st;
+    ShowTreeByHand m_st;                //!< what is changed through it asks first in Operate
 
     QToolButton *m_newProduction;
     QAction *m_importAction = nullptr;          ///< Upgrade This Show… on the bar (Q90)
@@ -1705,6 +1856,7 @@ private:
      *  header's switcher of the current production. */
     QWidget *m_prodPage = nullptr;
     QLabel *m_prodTitle = nullptr;
+    QToolButton *m_prodAbout = nullptr;     //!< the page's ⓘ: how it works, off the page (UX-77)
     QPushButton *m_prodCurrent = nullptr;
     QComboBox *m_prodMainList = nullptr;
     QComboBox *m_prodTimecode = nullptr;
@@ -1712,8 +1864,7 @@ private:
     QComboBox *m_production = nullptr;
     /** The header's "Production:" label and switcher, hidden with one
      *  production (Q75). */
-    class QAction *m_productionLabelAction = nullptr;
-    class QAction *m_productionAction = nullptr;
+    QWidget *m_productionBox = nullptr;
     /** One production (Q75): it plays on GO; no Current / Main list /
      *  switcher until a second one is added. */
     bool singleProduction() const;
@@ -1728,12 +1879,19 @@ public:
     class MoveInBlackButton *moveInBlackButton() const { return m_moveInBlack; }
 private:
     QLabel *m_listTitle;
+    QToolButton *m_listAbout = nullptr;
     QComboBox *m_listMode;
     QComboBox *m_listBase;
     QLabel *m_listInfo;
     QWidget *m_cuePage;
+    /** Several cues (or hits) selected: one page for all of them. */
+    SeveralCuesPage *m_several = nullptr;
     QLineEdit *m_cueNumber;
     QLineEdit *m_cueName;
+    /** The cue's own note and its Needs work: under the page, over the notes
+     *  added to it, whichever tab is up (ShowNotesPane::setCueRow()). */
+    QWidget *m_cueNoteRow = nullptr;
+    void syncCueNoteRow();
     NoteEdit *m_cueNote;
     QComboBox *m_cueMode;
     QCheckBox *m_cueBase;
@@ -1745,8 +1903,9 @@ private:
      *  shown on a cue that fires a Burst hazard. */
     QCheckBox *m_cueSpotterResume = nullptr;
     /** Crew calls (docs/design/CREW_CALLS.md): the cue's calls in a line
-     *  and Calls… (CueCallsDialog). Notes tab. */
-    QWidget *m_cueCallsRow = nullptr;
+     *  and Calls… (CueCallsDialog), in the Cueing row. */
+    class FieldRow *m_cueCallsRow = nullptr;
+    QPushButton *m_cueCallsEdit = nullptr;
     class QLabel *m_cueCalls = nullptr;
     /** Board Q404 B: "Burst limit" (ShowTree::Cue::burstLimit) */
     QDoubleSpinBox *m_cueBurstLimit = nullptr;
@@ -1759,9 +1918,10 @@ private:
     QCheckBox *m_cueNoMib = nullptr;
     /** Q211: the cue's blocking (docs/design/BLOCKING.md): tracks, Default
      *  or a set, with New... and Rename... beside it. */
-    QWidget *m_cueBlockingRow = nullptr;
+    class FieldRow *m_cueBlockingRow = nullptr;
     QComboBox *m_cueBlocking = nullptr;
     QPushButton *m_cueBlockingRename = nullptr;
+    QPushButton *m_cueBlockingNew = nullptr;
     void fillCueBlocking();
     QWidget *m_cueTcRow = nullptr;          //!< "At timecode": the field and Learn
     /** "Called at" (Timing tab): when Rehearse calls the cue (Cue::calledAt) */
@@ -1769,12 +1929,10 @@ private:
     QLineEdit *m_cueTc = nullptr;
     QPushButton *m_cueTcLearn = nullptr;
     QCheckBox *m_listFollowTc = nullptr;
-    QCheckBox *m_cueFocusCall = nullptr;
     QCheckBox *m_cueNeedsWork = nullptr;
-    QPushButton *m_cueRefine = nullptr;
     /** The cue page's Focus ▾ (board Q149), filled as it opens. */
     void fillCueFocusMenu(QMenu *menu);
-    /** "Focus calls: waiting for the controller" on an armed focus-call cue. */
+    /** What a venue focus cue is, and where its focus calls have got to. */
     class QLabel *m_cueFocusState = nullptr;
     QComboBox *m_listMib = nullptr;
     /** The pages' Text colour buttons (Colour ▸ menus). */
@@ -1794,10 +1952,10 @@ private:
     QWidget *m_cueFollowRow = nullptr;
     /* Then (showtreelink.cpp): the cue after this one -- the next, another
        (Link), or back round to an earlier one (Loop). */
-    void buildCueThenRow(QWidget *inner, QFormLayout *f);
+    void buildCueThenRow(QWidget *inner);
     void showCueThen(const ShowTree::CueList &list, int index);
     void commitCueThen();
-    QWidget *m_cueThenRow = nullptr;
+    FieldRow *m_cueThenRow = nullptr;
     QComboBox *m_cueThen = nullptr;
     QComboBox *m_cueThenCue = nullptr;
     QSpinBox *m_cueThenTimes = nullptr;
@@ -1828,7 +1986,7 @@ private:
     void revertCueTimes();
     QWidget *m_cueAdvanceRow = nullptr;
     QLabel *m_cueSubCues = nullptr;
-    /** 0.7: a cue's sub-cues "At the end" -- Stop / Loop to .1 -- on the
+    /** 0.7: a cue's sub-cues "At the end" -- Stop / Loop to S1 -- on the
      *  cue's page and each sub-cue's, beside Advance. */
     QComboBox *m_subEnd = nullptr;
 public:
@@ -1865,13 +2023,15 @@ public:
 private:
     QLabel *m_cueLooks;
     QListWidget *m_cueLayers;
-    QLabel *m_cueDropZone = nullptr;
-    /** Something is being dragged over the drop area. */
-    bool m_cueDropActive = false;
-    /** The drop area's look, from the current palette: the highlight while
-     *  a drag is over it, else a quiet colour that still reads as text on
-     *  every theme (palette(mid) all but vanishes on the dark ones). */
-    void styleCueDropZone();
+    /** "No layers yet": a cue with none says where they come from. */
+    QLabel *m_cueNoLayers = nullptr;
+    /** "4 layers here, 4 tracked in ▸": the list above, folded. */
+    class LayersFold *m_cueLayersFold = nullptr;
+    /** The cue whose Layers line `open` or `close` set; on the next cue's
+     *  page it is as it was left. */
+    quint32 m_cueLayersPeek = 0xFFFFFFFF;
+    /** The list, its folded line or the empty cue's one, as they now are. */
+    void showCueLayers();
     QLabel *m_cueNext;
     QLabel *m_cueTracked = nullptr;     //!< what tracks in, value by value
     QWidget *m_layerPage;
@@ -1885,6 +2045,7 @@ private:
     QGridLayout *m_rows;
     QWidget *m_rowsHost;
     QStringList m_rowText;
+    QString m_layerLacks;       //!< what no light in the open layer can do: the ⓘ's words
     /** The layer page's effects as shown, for refreshEffectRows(). */
     struct EffectRowWidgets
     {
@@ -1924,10 +2085,26 @@ private:
      *  @a label, inset when it is a child. @a section: the section open
      *  (-1: none yet). */
     QWidget *sectionTitleCell(int &row, const QString &key, QLabel *label, int &section);
+    /** The layer page's line on where lights that can't move point, with a
+     *  link that shows them on the plot (LayerReach::whereFixed()): the
+     *  Position row itself where nothing in the layer moves (@p ownRow),
+     *  else a line under it. False when nobody can say. */
+    bool addFixedRow(int &row, const ShowTree::Target &target, const QList<quint32> &fixed, bool ownRow,
+                     int *section = nullptr);
+    /** What none of @p target's lights has (@p keys): kept for the page's ⓘ
+     *  and the Contains line's hover. A line on the page only for lights whose
+     *  definition is missing (@p unknown). */
+    void addLackingRow(int &row, const QStringList &keys, const ShowTree::Target &target, const QList<quint32> &unknown);
     QPointer<LinePlanWindow> m_planWindow;   //!< the pop-out of the strip and plan
     bool m_planFed = false;                  //!< this inspector pass fed it a line aim
 
     LookEditor *m_lookEditor = nullptr;
+    /** The cue selected when its palette was opened (invalid: none was). */
+    quint32 m_paletteCue = ShowTree::invalidId();
+    /** Close it; the tree has the keyboard if it was in there. */
+    void closePalettePage();
+    /** Another cue is selected: the palette opened at the one before closes. */
+    void leavePalettePage();
 
     // Library
     QLineEdit *m_filter = nullptr;
@@ -1935,8 +2112,25 @@ private:
     class ProgrammerStrip *m_programmerStrip = nullptr;
     QWidget *m_libraryPane = nullptr;       //!< filter, + Palette and m_library
     QSplitter *m_mainSplit = nullptr; //!< Library | tree | page
-    bool m_defaultSplitPending = false; //!< fresh settings: size the panes at the first real width
+    QList<int> m_pendingSplit;  //!< the panes' shares, for the split's first real width (applyPendingSplit())
     QByteArray m_splitBeforeLend;
+    // Folded away (showtreelibraryfold.cpp)
+    QWidget *setupLibraryFold(QWidget *pane);
+    void adoptShutLibrary(const QList<int> &sizes);
+    bool endLibraryPeek();
+    void foldLibrary(bool folded);
+    void showLibraryFold();
+    int libraryWidth(const QList<int> &sizes) const;
+    static QList<int> withLibraryWidth(const QList<int> &sizes, int width);
+    void setMainSizes(const QList<int> &sizes);
+    void applyPendingSplit();
+    void dockedSizesFollowLibrary();
+    QWidget *m_libraryBody = nullptr;               //!< the open pane
+    class FoldStrip *m_libraryStrip = nullptr;      //!< what is left of it, folded
+    class FoldStrip *m_libraryFoldButton = nullptr;
+    int m_libraryMinimum = 0;                       //!< the open pane's narrowest
+    bool m_libraryFolded[2] = { false, false };     //!< as remembered: here, in Build
+    bool m_libraryPeek = false;                     //!< folded, but open for a jump to it
     LibraryHost *m_libraryHost = nullptr;   //!< non-null while Build has the pane
     QList<QPair<int, quint32>> m_recent;
     QList<QPair<int, quint32>> m_pinned;
@@ -1949,10 +2143,47 @@ private:
     QString m_targetSig;   //!< ids, names and kinds of the Library's Targets: rebuild only when they change
     quint32 m_libraryList = 0xFFFFFFFF;    //!< the list "In this cue list" shows
     QStringList usageItems(int order, QString *header) const;
+    /** The Library's rows hold their order while things are dragged from it,
+     *  until another cue is picked (m_usageCue: the one they are held for). */
+    QHash<QString, QList<QPair<int, quint32>>> m_usageOrder;
+    quint32 m_usageCue = 0xFFFFFFFF;
+    QList<QPair<int, quint32>> m_recentShown;
+    bool m_recentHeld = false;
+    bool m_libraryStale = false;            //!< a fresh order would differ from the one held
+    bool m_libraryDropping = false;         //!< in dropMime(): what it selects is not a pick
+    void releaseLibraryOrder(quint32 cue);
+    /** Where the Library is scrolled to, by a row in it. */
+    struct LibraryPlace
+    {
+        QList<QPair<int, QString>> path;
+        int y = 0;
+        int scroll = 0;
+    };
+    LibraryPlace libraryPlace() const;
+    void keepLibraryPlace(const LibraryPlace &place);
     QString m_librarySection;               //!< the song section "In this song" shows (list:key; empty: none)
 
-    // Command line
-    QWidget *m_commandBar = nullptr;
+    // Command line, and opened, the terminal (showtreeterminal.cpp)
+    class CommandTerminal *m_terminal = nullptr;
+    /** Holds it under the Library and the tree while it is open. */
+    class UnderPanes *m_terminalPlace = nullptr;
+    /** The Library, the tree and the page are there: open, if it was. */
+    void setupTerminal();
+    /** Open at the start, as it was when the app quit. */
+    void openTerminalAsLeft();
+    bool m_terminalLater = false;
+    /** Opens the command line to the terminal, or folds it. */
+    void setTerminalOpen(bool open);
+    void placeTerminal();
+    /** Its own window (CommandTerminal::OwnWindow); null: never opened. */
+    QPointer<QWidget> m_terminalWindow;
+    QWidget *terminalWindow();
+    /** What the empty line says; in the terminal, how an earlier one is had first. */
+    QString basePlaceholder() const;
+    /** An example of the help, or a line run before: in the line (help runs). */
+    void typeExample(const QString &line);
+    /** Up so many levels of the path, as cd .. does. */
+    void goUp(int levels);
     /** The docked picker strip (Q61), its body and what Apply runs. */
     QWidget *m_picker = nullptr;
     class QLabel *m_pickerTitle = nullptr;
@@ -1960,31 +2191,118 @@ private:
     std::function<void()> m_pickerApply;
     std::function<void()> m_pickerCancel;  //!< a live preview's way back (not on Apply)
     QLineEdit *m_command = nullptr;
+    /** Before the line: the production, cue list and song it is in. */
+    class CommandPrompt *m_prompt = nullptr;
+    /** The part of commandContext() that says where the line is. */
+    ShowTreeCommand::Context placeContext() const;
+    void updatePrompt();
+    // Lights picked on the plot or in the Rig Overview (showtreelights.cpp)
+    void setupPickedLights();
+    /** Those the line is about, in Design; none: it is about what is selected. */
+    QList<quint32> pickedLights() const;
+    /** A letter on the plot or a rig view starts a line about them now. */
+    bool takesLetters() const;
+    /** In the prompt, after the cue; a layer's row gives way to its cue's. */
+    void showPickedLights();
+    /** Esc, `deselect`. False: none were picked. */
+    bool letGoOfLights();
+    /** @a r put lights on a group's layer: said, with the way to have it
+     *  otherwise. */
+    QString asGroupWords(const QString &line, const ShowTreeCommand::Context &ctx, const ShowTreeCommand::Result &r);
+    void useJustTheLights();
+    quint64 lastStep() const;
+    /** A question that has more answers than y and n. */
+    static QString choiceWords(const ShowTreeCommand::Result &r);
+    QString m_lightsNamed;              //!< the lights in the prompt, as it says them
+    QString m_asGroupLine;
+    ShowTreeCommand::Context m_asGroupContext;
+    quint64 m_asGroupStep = 0;
     QLabel *m_commandMsg = nullptr;
-    /** A command error stands until the next selection, command or this timer (F12). */
+    /** What stands there goes with the next selection, command or this timer
+     *  (F12): a command's error, or what an edit reached with nothing else to
+     *  say (sayEdit()). */
     bool m_commandMsgError = false;
+    /** Lines pasted: a ↵ for each end of line, and how many there are. */
+    void countLines(const QString &text);
+    QString m_linesSaid;
+    bool m_runningLines = false;
     QTimer *m_commandMsgTimer = nullptr;
     void clearCommandError();
+    /** `clear`, ⌃L: nothing in the terminal, and nothing over the command line but what waits for an
+     *  answer. The show, and the lines run before, stay. */
+    void clearCommandOutput();
+    /** Another show is opened: the last answer was about the one before, and
+     *  what waited for a yes there is not done here. What was typed and
+     *  answered stays in the terminal's record. */
+    void forgetCommandAnswer();
+    /** UX-92: after a change made with the mouse, a key or a board, the line
+     *  that would have made it stands by the command line ("Or type: skip
+     *  1.0.5 thru 1.0.8", a link that puts it in), while the line is open. */
+    void noteEdit(const QList<ShowTree::Production> &before);
+    /** The other cues an edit reached (they track from it, include it or use
+     *  its palette) are a count in the same row, "Also changed 22 other
+     *  cues", and their names on its mouseover: before the line that would
+     *  have made it, at the end of a typed line's answer, or by itself for a
+     *  few seconds. Never over what waits for an answer. */
+    void noteReached();
+    void saySoon();
+    void sayEdit();
+    /** Those words for what was reached since the last time, "" for nothing;
+     *  the names go in @a names. */
+    QString reachedWords(QStringList *names);
+    /** The row has a question, an offer or a proposal in it. */
+    bool isCommandRowTaken() const;
+    /** Drop it: the tree changed again, or a line was run. */
+    void clearTyped();
+    /** The line for the edit just made, where the tree doesn't say it: a
+     *  renumbering changes many numbers and is one word. */
+    void saySelected(const QString &line);
+    /** " from 10 step 10": what differs from @a first and 1. */
+    static QString renumberWords(int first, int start, int step);
+    QList<ShowTree::Production> m_typedBefore;
+    bool m_typedPending = false;
+    QString m_typedSaid;                    //!< saySelected()'s, till it is shown
+    bool m_inCommand = false;
+    /** The rows the last line's answer is about (selectedRows()). */
+    QList<quint64> m_answerRows;
+    QList<quint64> selectedRows() const;
+    /** The selection moved, not by the line: its last answer goes. */
+    void dropPassedAnswer();
+    QString m_typedLine;
+    QString m_typedText;                    //!< as it stands there
+    QList<ShowTree::Production> m_reachedFrom;  //!< the tree the last time it was said
+    QList<quint32> m_reached;               //!< what plays something else since
+    QString m_reachedText;                  //!< as it stands there: the mouseover is its
+    bool m_reachedByLine = false;           //!< a typed line's, which has its own answer
+    bool m_sayPending = false;
     QTextBrowser *m_commandHelp = nullptr;
-    QLabel *m_commandSyntax = nullptr;
-    QToolButton *m_commandSyntaxButton = nullptr;
+    QToolButton *m_commandHelpButton = nullptr;
     ShowTreeCommand *m_commander = nullptr;
     /** The command line's front: every line runs through it (AI_ASSIST.md section 4). */
     class OperationRegistry *m_operations = nullptr;
     /** AI Assist in the command line (null without QLC_AI_ASSIST). */
     class AiCommandLine *m_ai = nullptr;
-    QStringList m_commandHistory;
+    /** Tab in the command line, and the list of choices it opens over it. */
+    class CommandCompleter *m_completer = nullptr;
+    /** The lines run before, and the keys that edit this one as a shell's do. */
+    class CommandKeys *m_keys = nullptr;
+    /** Clicks in the tree and the Library into a half-typed command. */
+    class CommandClicks *m_clicks = nullptr;
+    void setupCommandClicks();
+    QString m_commandPlaceholder;       //!< the line's own, behind "y or n" while it asks
     RecordAsker m_recordAsker;
     Confirm m_confirm;
     DuplicateAsker m_duplicateAsker;
+    RoomAsker m_roomAsker;
+    RoomChoice askRoom(const QString &verb, const ShowTreeCommand::Room &room);
+    /** Copies of @a cues after @a anchor (@a verb: paste, dup), asking for
+     *  room first; empty: cancelled. @a said: how they went in, for the hint. */
+    QList<quint32> pasteCuesAfter(const QString &verb, const QList<quint32> &cues, quint32 anchor, QString *said);
     /** The plan dialog of Convert to tracking and Tidy repeats: @a text,
      *  @a lines in a list (object name @a listName), Cancel and @a okText.
      *  True: accepted. */
     bool askPlan(const QString &title, const QString &text, const QStringList &lines, const QString &okText,
                  const QString &listName);
-    /** Whether ⌘D on cue @a cueId would set again what a + Cue after it
-     *  tracks (duplicateOrAddCue()). */
-    bool duplicateWouldRestate(quint32 cueId) const;
     FunctionOpener m_functionOpener;
     SheetRunner m_sheetRunner;
     ConverterRunner m_converterRunner;
@@ -1992,7 +2310,11 @@ private:
     QLabel *m_bridgeText = nullptr;
     bool m_bridgeDismissed = false;
     QPushButton *m_listRestore = nullptr;
-    bool confirm(const QString &title, const QString &text, const QString &details = QString());
+    /** Yes to @a question, asked in Operate before what can't be missed on
+     *  stage (ShowTreeCommand::deleteQuestion()…); empty: nothing to ask. */
+    bool sure(const QString &question, const QString &details = QString());
+    bool confirm(const QString &title, const QString &text, const QString &details = QString(),
+                 const QString &yes = QString());
     /** The reuse line's text for a layer (own, in cue @a cueId) or a cue. */
     QString reuseLine(quint32 cueId, quint32 layerId) const;
     void reuseLinkActivated(const QString &link);
@@ -2020,6 +2342,20 @@ private:
     QHash<quint32, QString> m_effectSignatures;
     /** The last cue picked: a selection restored to it is no new pick. */
     quint32 m_lastPickedCue = 0xFFFFFFFF;
+    /** The cues selected (a layer's: its cue), each once, the latest last:
+     *  where an undo that takes the selected one away goes back to. */
+    QList<quint32> m_selectedBefore;
+    /** What an undo finds, for selectAfterUndo(). */
+    struct BeforeUndo
+    {
+        bool selected = false;      //!< a cue, or a row in one
+        bool lastGone = false;      //!< the cue selected last was deleted
+    };
+    BeforeUndo beforeUndo() const;
+    /** The row selected went with an undo (a copy, a new layer): the cue it
+     *  was in, or the one selected before it, is selected again. So is a
+     *  deleted cue the undo brought back. False: nothing to do. */
+    bool selectAfterUndo(const BeforeUndo &before);
     /** The tree's selection moved while docked: the Workbench follows. */
     void workbenchFollowTree();
     QList<quint32> alsoSelectedLayers(quint32 cueId, quint32 current) const;
@@ -2030,6 +2366,8 @@ private:
     QWidget *lendInspector(quint32 cueId, quint32 layerId, const QString &signature,
                            const QList<quint32> &alsoLayers = QList<quint32>());
     void takeBackInspector();
+    /** The docked Workbench's width beside the tree. */
+    void fitDock();
     /** The Workbench selected a layer (or, none, the cue): the tree too,
      *  without the tree moving the Workbench in turn. */
     void selectForWorkbench(quint32 cueId, quint32 layerId, const QString &signature);
@@ -2046,11 +2384,17 @@ private:
     QPushButton *m_listTidy = nullptr;
     QPushButton *m_listDetach = nullptr;
     QPushButton *m_listScript = nullptr;   // the calling script, from the list's page
+    /** @a cues selected in the tree, the first the current one. */
+    void selectCues(const QList<quint32> &cues);
+    /** Run @a line with @a cues selected, whatever is, and leave the
+     *  selection be: the page for several cues' way (UX-92). */
+    bool runForCues(const QString &line, const QList<quint32> &cues);
+    /** What a line came to, on the command line's message. */
+    void showResult(const ShowTreeCommand::Result &result);
     /** A line that failed (@a r): the spell-check's correction goes in the
      *  line, else the assistant is asked (*sent). True: handled. */
     bool oneLineFallback(const QString &line, const ShowTreeCommand::Context &ctx, ShowTreeCommand::Result *r,
                          bool *sent);
-    int m_historyAt = -1;
     /** The one line's spell-check: what was typed, and what the line holds
      *  in its place (Esc puts it back). */
     QString m_suggestedFrom;
@@ -2100,12 +2444,29 @@ private:
     void registerCueTabs();
     void setCueRow(QWidget *w, bool wanted);
     bool inCueTab(QWidget *w) const;
+    /* The Edit tab in rows (docs/design/CUE_PAGE_ROWS.md;
+       showtreecuepage.cpp): an area each for the cue, its fades, the cueing,
+       the blocking (m_cueBlockingRow) and the links, in one order at every
+       level. */
+    /** The areas and the fold under them; those with a line above. */
+    void addCueAreas(QWidget *inner);
+    /** Each field on its area, once all of them are made. */
+    void layOutCueAreas();
+    class FieldLabel *addCueField(FieldRow *row, const QString &name, QWidget *field, int width = 0);
+    /** Show or hide a row, or a field of an area (an area with none goes). */
+    void showCueField(QWidget *w, bool shown);
+    QLabel *cueRowLabel(QWidget *w) const;      //!< a row's name, or a field's
+    void nameCueAreas(bool hit);                //!< a hit's page: Hit, Firing
+    FieldRow *m_cueAreaCue = nullptr;
+    FieldRow *m_cueAreaFades = nullptr;
+    FieldRow *m_cueAreaCueing = nullptr;
+    FieldRow *m_cueAreaLinks = nullptr;
+    QHash<QWidget *, FieldRow *> m_cueFieldRow; //!< a field -> the area it is on
     /* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the Edit tab
-       is the cue's name, its lights and its timing; the rest is behind one
+       is the cue's name, its timing and its lights; the rest is behind one
        closed "More Cue Settings" row, and Timing's rows are in it. */
     class MoreFold *m_cueMore = nullptr;
     QLabel *m_cueMoreLevel = nullptr;
-    QList<QWidget *> m_cueRowOrder;             //!< the page's rows, as built
     QHash<QWidget *, int> m_cueRowTabBase;      //!< their tabs, as built
     QSet<QWidget *> m_cueFoldRows;              //!< behind More Cue Settings (Student, Standard)
     bool m_cueStudent = false;
@@ -2117,11 +2478,10 @@ private:
     void markCueRowSet(QWidget *row, bool set);
     bool cueRowResettable(QWidget *row) const;
     QSet<QWidget *> m_cueSet;                   //!< Tune it rows this cue sets (D2)
-    void orderCueRows(const QList<QWidget *> &order);
     bool cueRowShown(QWidget *w) const;
     void updateCueMore();
     void applyCueTabs();
-    void updateCueTabTitles(int tracked, bool timing, bool notes);
+    void updateCueTabTitles(int tracked, bool timing);
     QFormLayout *m_listForm = nullptr;
     QLabel *m_lookFiredBy = nullptr;
     QLabel *m_hitWhen = nullptr;        //!< a hit's place: when it fires (Q154)
@@ -2218,6 +2578,7 @@ private:
     QLabel *m_listSectionHint = nullptr;
     QWidget *m_sectionPage = nullptr;
     QLabel *m_sectionTitle = nullptr;
+    QToolButton *m_sectionAbout = nullptr;
     QLineEdit *m_sectionName = nullptr;
     NoteEdit *m_sectionNote = nullptr;
     NoteEdit *m_listNote = nullptr;

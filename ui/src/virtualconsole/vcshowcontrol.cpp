@@ -40,6 +40,8 @@
 #include "show.h"
 #include "track.h"
 #include "showmanager.h"
+#include "showcontrol.h"
+#include "timelinecues.h"
 #include "doc.h"
 
 #define HYSTERESIS 3
@@ -82,6 +84,7 @@ VCShowControl::VCShowControl(QWidget *parent, Doc *doc)
     QHBoxLayout *head = new QHBoxLayout();
     head->setSpacing(4);
     m_nameLabel = new QLabel(tr("No show"), this);
+    m_nameLabel->setTextFormat(Qt::PlainText);
     QFont nf = qApp->font();
     nf.setBold(true);
     m_nameLabel->setFont(nf);
@@ -101,6 +104,7 @@ VCShowControl::VCShowControl(QWidget *parent, Doc *doc)
     v->addWidget(m_timeLabel);
 
     m_sectionLabel = new QLabel(this);
+    m_sectionLabel->setTextFormat(Qt::PlainText);
     m_sectionLabel->setAlignment(Qt::AlignCenter);
     v->addWidget(m_sectionLabel);
 
@@ -261,6 +265,14 @@ void VCShowControl::playShow()
     refresh();
 }
 
+void VCShowControl::playByHand()
+{
+    playShow();
+    // A hand's go-ahead for what follows it (a Show on Follow can't tell).
+    if (showFunction() != NULL)
+        m_doc->timelineCues()->playedByHand();
+}
+
 void VCShowControl::stopShow()
 {
     Show *show = showFunction();
@@ -297,7 +309,7 @@ void VCShowControl::toggleSuspend()
     refresh();
 }
 
-void VCShowControl::slotPlayClicked()    { playShow(); }
+void VCShowControl::slotPlayClicked()    { playByHand(); }
 void VCShowControl::slotStopClicked()    { stopShow(); }
 void VCShowControl::slotFollowClicked()  { toggleFollow(); }
 void VCShowControl::slotSuspendClicked() { toggleSuspend(); }
@@ -356,16 +368,20 @@ void VCShowControl::slotPoll()
     // already running.
     const bool tcRolling = (m_doc->timecodeSource() != NULL
                             && m_doc->timecodeSource()->isRunning());
-    if (tcRolling && m_tcWasRolling == false
+    const bool wouldStart = tcRolling && m_tcWasRolling == false
         && show != NULL && m_doc->mode() == Doc::Operate
-        && show->timecodeFollow() && show->isRunning() == false)
+        && show->timecodeFollow() && show->isRunning() == false;
+    /* Everything was stopped by hand: nothing timecode plays comes back by
+       itself (ShowControl::timecodeWaits()). The edge is kept for the GO. */
+    const bool heldBack = wouldStart && m_doc->showControl()->timecodeWaits();
+    if (wouldStart && heldBack == false)
     {
         // Show only (R6-8): started by timecode, not a hand -- the show
         // only if the operator armed the link in Operate this session.
         GenericFader::StampScope byTimecode(show->timecodeArmEpoch());
         playShow();
     }
-    m_tcWasRolling = tcRolling;
+    m_tcWasRolling = tcRolling && heldBack == false;
 
     // The periodic display refresh only matters while this widget is live. In
     // Design mode or with no show bound nothing is changing to display, and
@@ -651,6 +667,12 @@ void VCShowControl::refresh()
             m_statusLabel->setText(tr("● LIVE"));          // free-run playback
             m_statusLabel->setStyleSheet(blue);
         }
+        else if (following && m_doc->showControl()->timecodeWaits())
+        {
+            // Armed, but everything was stopped by hand since.
+            m_statusLabel->setText(tr("MTC WAITS FOR GO"));
+            m_statusLabel->setStyleSheet(amber);
+        }
         else if (following)
         {
             // Stopped but armed — ready to sync (Play will hold for MTC).
@@ -713,7 +735,7 @@ void VCShowControl::slotInputValueChanged(quint32 universe, quint32 channel, uch
 
     // Edge-trigger each control on a rising value (with hysteresis).
     struct { quint8 id; quint32 *latest; void (VCShowControl::*fn)(); } actions[] = {
-        { playInputSourceId,    &m_playLatest,    &VCShowControl::playShow },
+        { playInputSourceId,    &m_playLatest,    &VCShowControl::playByHand },
         { stopInputSourceId,    &m_stopLatest,    &VCShowControl::stopShow },
         { followInputSourceId,  &m_followLatest,  &VCShowControl::toggleFollow },
         { suspendInputSourceId, &m_suspendLatest, &VCShowControl::toggleSuspend },

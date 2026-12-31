@@ -43,7 +43,9 @@
 #include "qlcpalette.h"
 #include "qlcchannel.h"
 #include "scenery.h"
+#include "fadeshape.h"
 #include "itemicons.h"
+#include "lightkind.h"
 #include "monitor/fixturevisualtraits.h"
 #include "fixture.h"
 #include "fixturerest.h"
@@ -561,37 +563,10 @@ FixtureKind fixtureKind(const Fixture *fixture)
             return OtherKind;     // a dimmer, a bar, a hazer...: its own icon
     }
 
-    bool pan = false, gobo = false, zoom = false, rgb = false, colour = false;
-    for (quint32 i = 0; i < fixture->channels(); ++i)
-    {
-        const QLCChannel *ch = fixture->channel(i);
-        if (ch == nullptr)
-            continue;
-        const QLCChannel::Preset preset = ch->preset();
-        const QString name = ch->name().toLower();
-        switch (ch->group())
-        {
-            case QLCChannel::Pan:
-            case QLCChannel::Tilt:   pan = true; break;
-            case QLCChannel::Gobo:
-            case QLCChannel::Prism:  gobo = true; break;
-            case QLCChannel::Colour: colour = true; break;
-            default: break;
-        }
-        if (preset == QLCChannel::ShutterIrisMinToMax || preset == QLCChannel::ShutterIrisMaxToMin
-            || preset == QLCChannel::ShutterIrisFine || name.contains(QLatin1String("iris"))
-            || name.contains(QLatin1String("prism")) || name.contains(QLatin1String("gobo")))
-            gobo = true;
-        if (preset == QLCChannel::BeamZoomSmallBig || preset == QLCChannel::BeamZoomBigSmall
-            || preset == QLCChannel::BeamZoomFine || name.contains(QLatin1String("zoom")))
-            zoom = true;
-        if (preset >= QLCChannel::IntensityRed && preset <= QLCChannel::IntensityHueFine)
-            rgb = colour = true;
-    }
-
-    if (pan)
-        return gobo ? MovingSpot : (zoom || rgb) ? MovingWash : MovingHead;
-    if (fixture->type() == QLCFixtureDef::ColorChanger || colour)
+    const LightKind::Traits t = LightKind::traits(fixture);
+    if (t.pan)
+        return t.gobo ? MovingSpot : (t.zoom || t.rgb) ? MovingWash : MovingHead;
+    if (fixture->type() == QLCFixtureDef::ColorChanger || t.colour)
         return FixedWash;
     return OtherKind;
 }
@@ -873,6 +848,37 @@ QIcon hitIcon()
         p.setPen(QPen(kAmber, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p.setBrush(kLight);
         p.drawPolygon(bolt);
+    });
+}
+
+QIcon fadeCurveIcon(int shape)
+{
+    return cached(QStringLiteral("row:fadeCurve:%1").arg(shape), [shape](QPainter &p, const QColor &ink) {
+        // Its two axes, faint: a level over a time, not a slash.
+        p.setPen(QPen(alpha(ink, 90), 1.6, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
+        p.drawPolyline(QPolygonF({ QPointF(3, 3), QPointF(3, 29), QPointF(30, 29) }));
+        /* The shape the fade itself follows. Smooth's is taken twice: once is
+           a pixel off straight at this size, and the two looked the same. */
+        QPainterPath line;
+        for (int i = 0; i <= 32; ++i)
+        {
+            const qreal t = i / 32.0;
+            const qreal level = FadeShape::at(shape, shape == FadeShape::SCurve ? FadeShape::at(shape, t) : t);
+            const QPointF at(6 + 22 * t, 26 - 21 * level);
+            if (i == 0)
+                line.moveTo(at);
+            else
+                line.lineTo(at);
+        }
+        QPen pen(shape == FadeShape::Inherit ? alpha(ink, 170) : ink, 2.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        if (shape == FadeShape::Inherit)
+        {
+            pen.setCapStyle(Qt::FlatCap);
+            pen.setDashPattern({ 1.6, 1.2 });
+        }
+        p.setPen(pen);
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(line);
     });
 }
 

@@ -28,6 +28,7 @@
 #include "qlcfixturedefcache.h"
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
+#include "fixturedefupdates.h"
 #include "showembedding.h"
 #include "qlcfixturedef.h"
 #include "showstatus.h"
@@ -299,6 +300,82 @@ void ShowDifferences_Test::theAppCarriesThemInAQlccOnly()
     app->clearDocument();
     QVERIFY(entry("embedded.differ").key.isEmpty());
     delete app;
+    restoreHome(m_realHome, m_realProfile);
+}
+
+/* The laser edited on one computer, the show from another: which version each
+   has, wherever they are compared. */
+void ShowDifferences_Test::theVersionsAreSaidSideBySide()
+{
+    auto version = [](const QString &note, int number, const QString &when) {
+        return definition(note).replace(" <Manufacturer>",
+            QString(" <DefinitionVersion Saved=\"%1\">%2</DefinitionVersion>\n <Manufacturer>")
+                .arg(when).arg(number).toUtf8());
+    };
+    const QString mon = "2026-12-21T18:00:00Z", tue = "2026-12-22T18:00:00Z";
+    QTemporaryDir root;
+    const QString key = "fixture:Test Maker|Bar";
+    Doc *a = computer(this, root.filePath("A"), version("A", 2, mon), QByteArray());
+    QLCFixtureDef *def = a->fixtureDefCache()->fixtureDef("Test Maker", "Bar");
+    Fixture *fx = new Fixture(a);
+    fx->setFixtureDefinition(def, def->mode("2ch"));
+    a->addFixture(fx);
+    const QString path = root.filePath("show.qlcc");
+    save(a, path);
+    delete a;
+
+    struct Case { const char *home; QByteArray here; const char *row; int newer; };
+    const QList<Case> cases = {
+        { "B", version("B", 3, tue), "This computer's is newer: version 3, the show has 2", ShowEmbedding::ComputerNewer },
+        { "C", version("C", 1, "2026-12-01T18:00:00Z"), "The show's is newer: version 2, this computer has 1", ShowEmbedding::ShowNewer },
+        { "D", version("D", 2, tue), "Both are version 2; this computer's was saved later", ShowEmbedding::ComputerNewer },
+        { "E", version("E", 4, "2026-12-01T18:00:00Z"), "Edited apart: version 2 in the show, 4 on this computer", ShowEmbedding::NewerUnknown },
+    };
+    for (const Case &c : cases)
+    {
+        Doc *doc = computer(this, root.filePath(c.home), c.here, QByteArray());
+        open(doc, path);
+        ShowEmbedding *e = doc->showEmbedding();
+        QCOMPARE(int(e->newer(e->item(key))), c.newer);
+        AppUtil::updateShowEmbeddingStatus(doc);
+        const QStringList said = entry("embedded.differ").items;
+        QVERIFY2(said.size() == 1 && said.first().endsWith(c.row), qPrintable(said.join('\n')));
+
+        ShowDifferencesDialog dlg(doc, nullptr, true);
+        QTreeWidget *tree = dlg.findChild<QTreeWidget *>();
+        QCOMPARE(tree->topLevelItem(0)->text(1), QString(c.row));
+        dlg.select({ key });
+        QVERIFY2(dlg.detailText().contains("Show's: version 2, "), qPrintable(dlg.detailText()));
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+            QVERIFY(dlg.grab().save(QDir(shots).filePath(QString("versions-%1.png").arg(c.home))));
+
+        // Taken: the list says which version the show has now.
+        dlg.useComputers();
+        QString row = tree->topLevelItem(0)->text(1);
+        const QString number = QString::number(FixtureDefUpdates::infoFromBytes(c.here).version.number);
+        QCOMPARE(row, QString("This computer's is in use (version %1)").arg(number));
+        QVERIFY2(dlg.detailText().contains(QString("Fixture definition version %1, ").arg(number)),
+                 qPrintable(dlg.detailText()));
+        // Saved, and opened again: the same as this computer's, and which that is.
+        const QString mine = root.filePath(QString("%1.qlcc").arg(c.home));
+        save(doc, mine);
+        open(doc, mine);
+        ShowDifferencesDialog after(doc, nullptr, true);
+        row = after.findChild<QTreeWidget *>()->topLevelItem(0)->text(1);
+        QCOMPARE(row, QString("Same as this computer's (version %1)").arg(number));
+        delete doc;
+    }
+
+    // One without a version: as it was, and said.
+    Doc *doc = computer(this, root.filePath("F"), definition("F"), QByteArray());
+    open(doc, path);
+    ShowDifferencesDialog dlg(doc);
+    dlg.select({ key });
+    QVERIFY(!dlg.findChild<QTreeWidget *>()->topLevelItem(0)->text(1).contains("version 2"));
+    QVERIFY2(dlg.detailText().contains("this computer's: unknown version"), qPrintable(dlg.detailText()));
+    delete doc;
+    AppUtil::updateShowEmbeddingStatus(nullptr);
     restoreHome(m_realHome, m_realProfile);
 }
 

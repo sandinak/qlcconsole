@@ -89,6 +89,13 @@ namespace BeamLanding
      *  read at the centre of its range. */
     QLC_ENGINE_EXPORT Result land(Doc *doc, quint32 fixtureId, const QList<SceneValue> &values);
 
+    /** Where a FIXED light's beam lands: a par, an ellipsoidal, a laser, which
+     *  points as it was hung and focused (RigHeads::fixedThrow(), as the rig
+     *  views draw it). NoGeometry for a moving head, for a bar or a strip, for
+     *  one that isn't on the plot, and for what has no beam to land (a hazer, a
+     *  curtain, a lantern). */
+    QLC_ENGINE_EXPORT Result landFixed(Doc *doc, quint32 fixtureId);
+
     /** The stage area a floor point is in: up / centre / down stage by
      *  thirds of the depth to the front edge, left / centre / right by thirds
      *  of the width (stage left is +X). Empty when it is off the stage. */
@@ -101,6 +108,12 @@ namespace BeamLanding
     /** A line for several heads: where most land, then what misses ("lands
      *  DS centre, 2 heads off stage"). Empty when none could be solved. */
     QLC_ENGINE_EXPORT QString summary(Doc *doc, const QList<Result> &results);
+
+    /** The places several beams land, most lights first: "centre stage", or
+     *  "DS left (2), DS right (2)", three at most and then how many more; a
+     *  beam that never comes down, by where it goes ("over the audience").
+     *  Empty when none could be solved. */
+    QLC_ENGINE_EXPORT QString places(Doc *doc, const QList<Result> &results);
 }
 
 /** @} */

@@ -125,7 +125,8 @@ clean). See
 [When an output is in trouble](connections.md#when-an-output-is-in-trouble).
 
 **Universes say "not present — kept, will reconnect" after opening a
-show.** The show was patched to a network this computer isn't on (a laptop
+show**, and the footer *Off the show's network (…): 37 universes are waiting
+for it*. The show was patched to a network this computer isn't on (a laptop
 away from the show VLAN, typically). Nothing is wrong and nothing is lost:
 the patches are kept and saved unchanged, and reconnect by themselves when
 any interface on that network appears — no re-patching. If the computer
@@ -138,7 +139,9 @@ sACN, OSC and WLED output is held — kept, and nothing sent — rather than
 put on whatever network it is on. The footer names the show's networks and
 where this computer is connected. Join the show network and it resumes by
 itself; if it *is* on the show network, click the footer and check the
-show's rig networks in **Settings ▸ General ▸ Network**. See
+show's rig networks in **Settings ▸ Show Network**. If the footer says **"Send
+DMX is off for its connection"**, turn that connection back on in **Settings ▸
+Network ▸ Send DMX on**. See
 [Only transmit on the rig network](connections.md#only-transmit-on-the-rig-network).
 
 **A new Art-Net node doesn't show up, or shows amber "set its IP".** It's
@@ -158,7 +161,7 @@ it.** It has [output rules](fixture-manager.md#output-rules) — a house or
 work light, a power relay (an Eos import sets them on its special
 circuits). Its icon carries a small amber badge; right-click it →
 **Output Rules…** to see or change them. A relay that comes on by itself
-is **On when not in use**: when it does is **Settings ▸ Advanced ▸
+is **On when not in use**: when it does is **Settings ▸
 Output**.
 
 **A colour/effect on a group lights fixtures outside it.** A look on a
@@ -263,18 +266,26 @@ can overwrite it.
 
 **The app stopped without saving.** A show never saved is offered back
 at the next launch. A saved show is offered when you open it: its
-recovery copy, *Show*.qlcc.autosave beside it, is newer than the show, so
-the app asks **Recover the autosave from** *time*?. **Recover** opens the
+recovery copy, *Show*.qlcc.*computer*.autosave, is beside it, so
+the app asks **Recover the unsaved changes from** *time*?. **Recover** opens the
 unsaved work as the show; check it and **Save**. **Open the Saved Show**
 keeps the copy as *Show*.qlcc.autosave-*date-time*: to look at it later,
 **File ▸ Open**, choose **All Files**, open it, then **File ▸ Save As…**
 over the show's own name.
 
+**"…without what was saved in the show at** *time*?**"** The show was saved
+after this unsaved work began, usually on another computer, so neither has
+everything. **Open the Saved Show** is the safe answer: it keeps the
+unsaved work beside the show, to look at as above. **"Recover the changes** *name*
+**has not saved"** is another computer's unsaved work: if qlcconsole is
+still open there, save it there instead.
+
 **The laptop crashed mid-show.** Start qlcconsole again and open the
-same show (**Open the Last Show at Start** opens it for you; if it asks
-**Recover the autosave from** *time*?, **Recover**). Nothing plays while it
-starts. Switch to **Operate** and look at the **Run** tab: *The show was at
-cue 2.3.1 (Main) when it stopped. Load it?* **Load as Standby** puts that
+same show (**Open the last show** in Settings opens it for you; if it asks
+**Recover the unsaved changes from** *time*?, **Recover**). Nothing plays
+while it starts. A line at the top says where the show was: **Go to
+Operate** goes to the **Run** tab, which asks *The show was at cue 2.3.1
+(Main) when it stopped. Load it?* **Load as Standby** puts that
 cue on standby without changing the stage; the next **GO** plays it. See
 [After a crash](show-control.md#after-a-crash). No offer? The show was
 closed normally, never saved, or ran in Design: LOAD the cue yourself
@@ -286,15 +297,36 @@ won't run here, but saving keeps it as it was, so it plays again on a
 computer that has the script. Put the script in **RGBScripts** in your
 user folder, or open the show from a .qlcc that carries it.
 
+**The footer says an effect "ran for 2 seconds without coming to an end"
+or that its script "ends in an error every time".** The script has a fault, and
+the effect plays nothing. The rest of the show goes on. Put another effect
+on the look, or, for a script of your own, correct it and save it: it is
+tried again the next time the look plays.
+
+**"… (line N of the show file) can't be read and is left out."** One
+function or group in the file is damaged, or is of a kind this release
+doesn't know. The rest of the show is open. Saving takes that one out of the
+file, so keep a copy first if you may need it (**File ▸ Save As**, or
+**Earlier Saves**).
+
 **"This show file is damaged or incomplete (line N)."** The file ends
 early or breaks at that line: a copy cut short, a disk that filled up
 while saving, a hand edit. Everything before that line is open; what came
 after it is missing, and the footer keeps the message until you close the
 show. The file itself is left as it is: **Save** asks for a new name
 (it offers *show (recovered)*), so a plain Save can't replace the whole
-show with the part that was read. Look for an earlier copy first (a
-backup, the `.autosave` beside it, a copy on another computer). To replace
-the original anyway, pick its name in the Save dialog.
+show with the part that was read. Look at **File ▸ Earlier Saves** first:
+the saves before it are there. If the message says who spots the hazards
+is missing too, none of them fires until you set that again in **Settings ▸
+Hazards**. (Then a backup, the `.autosave` beside it, a
+copy on another computer.) To replace the original anyway, pick its name in
+the Save dialog.
+
+**I saved something I shouldn't have.** **File ▸ Earlier Saves** has the last
+10 saves before this one, and the last save of each day before those, with
+when each was made and how many cues it has.
+Choose one: it opens as the show, and nothing is replaced until you **Save**.
+See [Show files](getting-started.md#show-files).
 
 **A fixture is unpatched, and the footer says it names a universe this
 show can't have.** Its universe in the file is past the limit (1024
@@ -429,10 +461,14 @@ report on the clipboard to send another way.
 
 ## Security
 
-**The web page doesn't open on a tablet.** Web access listens on this
-computer only unless it is started with **--web-bind** (for example
-`-wa --web-bind 0.0.0.0`), and the tablet can change the show only with
-**-wa** and an account. See [Web access](other-improvements.md#web-access).
+**The web page doesn't open on a tablet.** Web pages are the show's setting,
+so with another show open they may be off: look in **Settings ▸ Web Pages** at
+**Start web pages with this show**, at **Every page opens on** (this computer
+only, until you change it) and at **Now**. Started with **-w**, web access
+listens on this computer only unless **--web-bind** says otherwise (for
+example `-wa --web-bind 0.0.0.0`), and the tablet can change the show only
+with **-wa** and an account. See
+[Web access](other-improvements.md#web-access).
 
 **The web page says 401 Unauthorized.** It was started with **-wa**: log
 in with an account. With no account yet, open the page on this computer
@@ -443,8 +479,8 @@ and the app was started with **-w** alone (look, don't touch), or the
 request came from a page on another site.
 
 **The footer says a script did not run a program.** A Script's
-`systemcommand` line is skipped unless **Settings ▸ Advanced ▸ Allow
-scripts to run programs** is on, and always for a show loaded over web
+`systemcommand` line is skipped unless **Settings ▸ Updates & Security ▸ Let
+scripts run programs on this computer** is on, and always for a show loaded over web
 access. Turn it on only for shows you trust. A Script inside what Build or
 the Show Tree previews never runs: preview plays looks, not scripts; run
 it from the Virtual Console or a cue.

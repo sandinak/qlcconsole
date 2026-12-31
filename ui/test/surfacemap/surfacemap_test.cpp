@@ -2336,8 +2336,10 @@ JobShow jobShow(Doc *doc)
     s.list = st->addCueList(prod, QStringLiteral("Main"));
     st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration);
     s.cues << st->addSection(s.list, QStringLiteral("Opener"));    // 0.0.1
+    st->renameNode(s.cues.last(), QStringLiteral("House"));
     s.cues << st->addCue(s.list, 0, QStringLiteral("Walk-in"));    // 0.0.2
     s.cues << st->addSection(s.list, QStringLiteral("Song"));      // 1.0.1
+    st->renameNode(s.cues.last(), QStringLiteral("Intro"));
     s.cues << st->addCue(s.list, 2, QStringLiteral("Verse"));      // 1.0.2
     s.cues << st->addSection(s.list, QStringLiteral("Encore"));    // 2.0.1
     doc->controlMap()->setRunTabList(s.list);
@@ -6338,7 +6340,7 @@ void SurfaceMap_Test::everyPluggedInDeviceIsUnderControlSurfaces()
             gone = row->child(i);
     QVERIFY2(gone != nullptr, qPrintable(names(row).join(" | ")));
     QVERIFY2(gone->text(1).contains("not connected"), qPrintable(gone->text(1)));
-    QCOMPARE(gone->foreground(0).color(), tw->palette().color(QPalette::Disabled, QPalette::Text));
+    QCOMPARE(gone->foreground(0).color(), AppUtil::quietTextColor(tw->palette()));
     InputOutputMap::setNotSurface(QStringLiteral("Mystery Keys"), false);
     m_stub->m_hasFeedback = false;
 }
@@ -7368,6 +7370,7 @@ void SurfaceMap_Test::defaultLayoutShots_data()
     QTest::addColumn<QString>("type");
     QTest::newRow("x-touch") << QStringLiteral("X-Touch INT") << QStringLiteral("Behringer X-Touch");
     QTest::newRow("maizedmx") << QStringLiteral("USB2.0-MIDI") << QStringLiteral("MaizeDMX Playback Controller");
+    QTest::newRow("pmj") << QStringLiteral("OpenDeck") << QStringLiteral("PMJ Black 1");
 }
 
 void SurfaceMap_Test::defaultLayoutShots()

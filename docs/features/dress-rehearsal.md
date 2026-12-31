@@ -8,10 +8,13 @@ things only a person in the room can see.
 ## The page
 
 Open it from **Show Review ▸ Before the House Opens…** (the footer's
-Review chip opens Show Review). **Going to Operate opens it first**, in a
+Review chip opens Show Review). **Going to Operate opens it first**, from
+Design or from [Rehearsal](getting-started.md#rehearsal-mode), in a
 show with fixtures: read it, fix what it says, then press **Go to
-Operate**. **Stay in Design** closes it and stays in Design; the next
-switch offers it again. Once you have gone on with **Go to Operate**, that
+Operate**. **Stay in Design** (or **Stay in Rehearsal**) closes it and stays; the next
+switch offers it again. **Return** is **Go to Operate**, unless a line says
+**✕ Not ready**: then it stays where you are, and **Go to Operate** is the
+button beside it. Once you have gone on with **Go to Operate**, that
 show goes straight to Operate for the rest of the session. Tick **Don't
 show this before Operate for this show** to stop the offer; it is saved
 with the show the moment you tick it (Show Review still opens the page,
@@ -35,13 +38,16 @@ Under each line's name is what is wrong, in plain words, and the things
 it is about. Where the app has its own fix, the button is on the line:
 it opens the place the fix is, the same as the footer or Show Review
 would. **Check Again** runs Show Review and looks at the computer again;
-the lines also follow the footer as things change.
+the lines also follow the footer as things change. One cause is one line:
+off the show's network, **Every universe reaches its node** has it with how
+many universes and which, and the hazards that go out there are named under
+**Hazards** (still **Not ready**) without counting as one more thing to fix.
 
 | Line | What it reads | The fix |
 |---|---|---|
 | **Every universe reaches its node** | The footer's output entries: a universe with fixtures and no output, an output kept offline, a node that stopped answering, a WLED on the wrong universe ([When an output is in trouble](connections.md#when-an-output-is-in-trouble)) | **Open Connections** (or the entry's own fix) |
 | **Local Network allowed** | macOS only, with Art-Net or sACN patched: every network output failing means macOS has most likely refused the app the network; **Check** when none is sending yet, because its network isn't here or it is held ([macOS](system-tuning.md#macos)) | **Settings ▸ Performance…** |
-| **Controllers connected** | Every pad or MIDI surface the show is patched to | **Show in Connections** |
+| **Controllers connected** | Every pad or MIDI surface the show is patched to. One that is [another desk's](control-surfaces.md#unplugged-boards), or marked Not Used on This Computer, is named but not missing | **Show in Connections** |
 | **The list Run plays** | The list the Run tab, a board's GO and the pad play, with its cue count (none, an empty list or a deleted one is **Not ready**) | **Change…** (a menu of the show's lists), when there is more than one |
 | **The game pad's job** | A game pad connected, and whether it runs the show or is on **Tools** (where it can't GO) | **Use for Running** |
 | **GO from the phone** | Whether the phone Run page may GO, and whether the show's PIN guards it (on with no PIN is a **Check**: any phone on the network can GO) | **Allow Phone GO** (in Operate, the show's PIN first); **Turn Phone GO Off** |

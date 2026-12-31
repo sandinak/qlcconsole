@@ -2,7 +2,7 @@
 
 > Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
 
-Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Units**.
+Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Appearance ▸ Units**.
 
 ## Why
 
@@ -97,7 +97,7 @@ and counts out to each side; its corner says which side is which (**SR | SL**,
 or **SL | SR** with the plot turned round). The footer's readout does the
 same: **SR 3.20**, **CL**, **SL 1.50**. That's the same zero as the target
 readouts below. Set a **⌖ 0,0** and the rulers count from your point instead.
-The rulers count grid squares; the corner names your unit from **Settings ▸
+The rulers count grid squares; the corner names your unit from **Settings ▸ Appearance ▸
 Units** when a square is one of it (**ft**), or says what a square is in it
 when the grid is in another unit (**1 = 3' 3 3/8"** for a metre grid read
 in feet).
@@ -367,11 +367,25 @@ rulers and guides -- is drawn in grey, in every view (at Dim and above
 it keeps its colour). What has colour then is what the rig is lighting, plus
 the marks that tell you something: the amber badge of a focus change not
 saved yet and a Show Review warning's amber outline. A Blackout also has no
-clash red and no selection edge: a clashing pair and a selected fixture
-look like any other unlit one, and both come back at **Dim** and above
-(**Show Review** still lists the clashes, whatever the room). A fixture
-being dragged keeps its light grey edge; a selected fixture's name is
-written beside it unless another name is already there.
+clash red: a clashing pair looks like any other unlit one, and it comes back
+at **Dim** and above (**Show Review** still lists the clashes, whatever the
+room). A fixture being dragged keeps its light grey edge.
+
+**Lights you pick here or on the plot** have a white outline while you design,
+in every room, and stay as they are lit: the outline is never part of the
+picture's light. It is drawn over everything, so a light picked behind a drape
+shows. A layer selected in the Show Tree, by a click or by typing, has none. In
+Operate there is no outline: a selected light has a light edge at **Dim** and
+above and none in a Blackout.
+
+**Their name** is in large letters on a dark plate, and larger as
+you zoom in: the group's once with how many lights it has, or each light's own
+for a few loose ones ([One selection](build.md#one-selection)). It goes on
+whichever side is free, so names never
+cover each other, and keep off the lights you picked where they can. In
+Operate each selected light has its own name; with more than 24
+the names are smaller, and one with no room left is not written: zoom in, or
+right-click for the list.
 **Owner** shows **All** fixtures (the default), **House only** (the room's
 own rig) or **Ours only** (the tour package and rentals), by each
 fixture's owner (set in the Fixture Manager; a fixture follows its group
@@ -392,6 +406,12 @@ bring everything back. It is the same switch as the layer's eye in the
 Studio (and saved with the show), so the two always agree. Showing, hiding
 and labels work in Operate mode too; locking a layer stays a Design-mode
 change.
+
+**What is this light?** Right-click it. The top of its menu has its name in
+large letters, its model and mode, its universe and channels, where that
+universe goes out, whether it is tour, house or rental, what it hangs on and
+how high, and the groups it is in. The same is at the top of a light's menu on
+every tab ([lights and groups](fixture-manager.md#lights-and-groups)).
 
 **A fixture's LED layout.** Right-click a fixture in the Rig Overview (or
 on the plot, or in the Plot layers tree) for **Fixture Properties…** and **LED
@@ -1129,7 +1149,7 @@ for per-LED looks in step with the rest of the show (more traffic).
 
 A **wand** is a staff with an LED strip or fairy string wound round it,
 driven by a WLED. Set a pixel fixture's **Pixel path** to **Wand (wound round
-a staff)**. Every length below is shown and typed in your unit (Settings ▸
+a staff)**. Every length below is shown and typed in your unit (Settings ▸ Appearance ▸
 Units):
 
 - **Wand length**: the staff, 4 ft unless set.
@@ -1185,7 +1205,7 @@ through, in the order the string runs from its first LED.
   next) and **Delete Anchor**.
 - **Edit Anchors…**: every anchor as a table for exact values: **Across**
   and **Depth** (as on the plot's rulers) and **Height**, in your unit
-  (Settings ▸ Units), the **Pinned LED** and **Reverse**. Pins that don't
+  (Settings ▸ Appearance ▸ Units), the **Pinned LED** and **Reverse**. Pins that don't
   count up along the string, or one past its last LED, are refused, in
   words.
 - **String length**: as for a wand, the lit string first LED to last. A
@@ -1396,7 +1416,7 @@ are in tabs. It opens on the tab you used last (Fixture the first time);
   back; Shift drags free of the grid); type X or Y and the dot moves. Its
   dimension lines say how far it is from the plaster line and how far
   *SR* or *SL* of the centre line (stage right and left as the performer
-  sees them), in your Settings ▸ Units. A fixture on a truss, pipe or
+  sees them), in your Settings ▸ Appearance ▸ Units. A fixture on a truss, pipe or
   tower shows where its mount puts it and cannot be dragged: the map
   says so. (With several fixtures selected there is no map: X and Y
   differ.) A fixture on a truss, pipe or tower also has **On Its Mount**,
@@ -1464,8 +1484,8 @@ body still moves it, and a locked fixture, layer or plot does not turn.
 
 **Right-click a fixture** on the plot ▸ **Mounting & Facing ▸** for **Facing
 (Pan Zero) ▸** (Downstage, Stage Right, Upstage, Stage Left), **Set Mounting
-Height…** (its height above the stage deck, in your units from Settings →
-General → Units; type `12' 6"` or `3.8 m`, either works), **Unmount from "…"**
+Height…** (its height above the stage deck, in your units from Settings ▸ Appearance ▸
+Units; type `12' 6"` or `3.8 m`, either works), **Unmount from "…"**
 and **Mount on ▸**. This is the plot's own and comes first, with the locks and
 layers. Under it is the fixture's own menu — **Fixture Properties…**,
 **Fixture ▸**, **Group ▸**, **Use in Cue ▸**, **Locate**, **Patch…**,
@@ -1800,7 +1820,7 @@ An object is held by its **own lock** or its **layer's**. Either is enough.
 | Lock | Set from | Freezes |
 |---|---|---|
 | **Object lock** | An object's right-click menu → **Lock Position** / **Unlock Position** (**Lock Their Positions** for several), or a power source's or network node's own toggle | That one object. It stays selectable, so you can unlock it again; its Plot layers row shows a padlock |
-| **Layer lock** | An object's right-click menu → **Lock Plot Layer "Rig"** (named for its layer), or the layer's padlock in the Plot layers panel | Everything on that layer. Unlocking it unlocks everything on it, a thing locked on its own included, as one undo step. A click still selects it and a double-click opens its editor; it can't be moved or deleted. A rubber band or Select All passes it by, and a drag on it goes to what is under it. Something smaller and unlocked under it, such as a light under a locked truss, takes the click |
+| **Layer lock** | An object's right-click menu → **Lock Plot Layer "Rig"** (named for its layer), or the layer's padlock in the Plot layers panel | Everything on that layer. Unlocking it unlocks everything on it, a thing locked on its own included, as one undo step. A click still selects it and a double-click opens its editor; it can't be moved or deleted. A lasso picks its lights, to work on, but never takes hold of them to move; Select All passes it by, and a drag on it goes to what is under it. Something smaller and unlocked under it, such as a light under a locked truss, takes the click |
 | **Stage Group lock** | Its row in Plot layers, or a member's right-click menu → **Lock Stage Group “Band”** / **Unlock Stage Group “Band”** (one undo step) | Everything in it, at every level. The row shows a padlock when all of it is locked, or *1 of 2 locked* |
 | **Mounted light** | The light's right-click menu → **Mounting & Facing ▸ Lock “Truss 1”**, and **Unlock “Truss 1”** | What it is on, with everything on that |
 | **Global layout lock** | The 🔒 "Edit Plot" toolbar button | The whole plot at once, aim targets included, still selectable. **Targets Stay Adjustable**, beside the button while the plot is locked, lets aim targets be dragged anyway. The arrow on the button opens **Always Start with the Plot Locked** |
@@ -1921,8 +1941,13 @@ props, images and nodes:
   performers is just that person; one line of a choir is that line, its
   pair of people with it; a truss or riser brings its own parts (its bars,
   hangers and the fixtures rigged on it), because they are one thing.
-  **Shift**-click adds or takes away one more; a rubber band picks what
-  is inside it.
+  **Shift**-click or **Cmd/Ctrl**-click adds or takes away one more.
+- **A lasso picks every light it touches**: drag from an empty spot. The lights
+  behind a blue count and the ones on a locked layer count too; only a hidden
+  layer's don't. **Cmd/Ctrl** and a drag adds to what is picked (**Shift** and a
+  drag moves the picture). A lasso never moves anything: a light on a locked
+  layer, or behind a count, is picked to work on, and dragging the rest
+  leaves it where it hangs.
 - **Built assemblies are one thing.** What a builder makes as one object —
   **Add Fountain…**'s base, walls and flame, a stamped studio component —
   selects whole from a click on any part, and moves whole. **Double-click**
@@ -1947,7 +1972,7 @@ props, images and nodes:
   its cues keep it), a structure or a target asks first; one **⌘Z** puts
   it all back. **F2** renames the selected item (its row in Plot layers),
   **⌘F** goes to Plot layers' search, and **Esc** lets go of the selection
-  (out of an assembly first). Plot layers takes the same keys
+  (out of an assembly first), lights you picked anywhere else included. Plot layers takes the same keys
   ([Edit keys](shortcuts.md#edit-keys-the-same-in-every-list)).
 - **Right-click ▸ Select ▸ All Similar** picks every one of the same kind:
   fixtures of the same model and mode; targets of the same kind (people:
@@ -1994,13 +2019,18 @@ props, images and nodes:
   two. A fixture's hanging height is kept, and one Undo puts them back. A
   mounted light slides along what it is on until it lines up. One that can't
   reach the line stays where it is, and the status line names it.
-- **What you pick is the programmer's selection.** A click or rubber band
+- **What you pick is the programmer's selection.** A click or a lasso
   on the plot, or a click in the Rig Overview or a structure's editor, is
   what the Workbench edits and what Flash, Park and Highlight work on —
-  whichever tab is in front — and every other view rings it (orange on the
-  plot). All of a group picks the group; one or two short of a group, or a
-  member just outside the band you dragged (outlined blue), brings a chip
-  offering the rest: click it or press **Tab**, **Esc** to leave it. See
+  whichever tab is in front. It is outlined in white on the plot and in the
+  Rig Overview, with its group's name once. What you select in the Show Tree, a
+  list or on a board isn't. A blue count with picked lights behind it has a white ring and
+  says how many, **3/4**. All of a group picks the group; one or two short of
+  a group, or a member just outside the lasso you dragged (outlined blue),
+  brings a chip offering the rest: click it or press **Tab**, **Esc** to leave
+  it. A right-click on one of the picked lights is about all of them; **Remove
+  from Plot** and **Delete** take only what is selected on the plot itself. In
+  Operate the plot outlines them in orange. See
   [One selection](build.md#one-selection).
 - **Use in Cue ▸** and **Group ▸** on a fixture's right-click menu put the
   lights in a cue or in a group ([lights and
@@ -2008,10 +2038,12 @@ props, images and nodes:
   the menu) moves the selection onto a new layer of the plot.
 - **Select All** (Ctrl/⌘+A, or **More → Select All**) selects every
   visible, selectable object on the plot at once.
-- **Undo** (Ctrl/⌘+Z, or the toolbar's **Undo**) puts back the last move,
-  paste or edit: a whole drag at once (everything it moved — structures,
+- **Undo** (Ctrl/⌘+Z, or the toolbar's **Undo**) takes back the last thing
+  you did: a whole drag at once (everything it moved — structures,
   scenery, targets, nodes, fixtures — and a deck brings its fixtures back
-  with it), or everything one dialog did when you pressed OK.
+  with it), everything one dialog did when you pressed OK, one thing added
+  (with its editor), one delete however it was asked for, or a plot layer
+  added, renamed or deleted. **Ctrl/⌘+Shift+Z** does it again.
 - **Copy and paste** (Ctrl/⌘+C, Ctrl/⌘+V; **Copy Selected**, **Paste Here**,
   **Duplicate Selected**) — trusses, decks, targets, scenery (walls, drapes, the
   cyc), towers, booms, stands and whole fountains. A feature brings the
@@ -2047,7 +2079,7 @@ props, images and nodes:
 - **Units are yours, not the show's.** Every length you read or type —
   H/V/Z readouts, dimension and height labels, every length field, the
   mounting height, reports and CSV columns, the focus remote — uses
-  **Settings → General → Units**, exactly: `12' 6 1/4"` with feet and
+  **Settings ▸ Appearance ▸ Units**, exactly: `12' 6 1/4"` with feet and
   inches (the default, read like a tape measure to the nearest 1/8"),
   `150 1/4"` with inches, `3.81 m`, `381 cm` or `3810 mm` with the metric
   ones. Any field takes a length typed in any unit, fractions or decimals
@@ -2058,7 +2090,7 @@ props, images and nodes:
   saved in — the stage stays the same size, converted exactly — and is
   saved in them (whole numbers for older versions, the exact size beside
   them). The first show you ever open decides for you, once, if you had
-  never chosen: one saved in feet sets **Settings → General → Units** to feet.
+  never chosen: one saved in feet sets **Settings ▸ Appearance ▸ Units** to feet.
 - **Select ▸ All Similar** — on anything on the plot (or its Plot layers
   row), every one of the same kind (see the rule above); on a fixture
   group's Plot layers row, the groups in the same folder made of the
@@ -2358,7 +2390,7 @@ can't show a plane seen edge-on: the legend says to switch to Top or Angled.
 - **Subject height** and **Dark under** — the arrow beside Light Map. The
   height is above the deck under each point, so a person on a riser is
   measured higher; 5' 6" unless you change it. Below **Dark under** (10 fc,
-  108 lx, unless you change it) a place is dark. Both are in Settings ▸
+  108 lx, unless you change it) a place is dark. Both are in Settings ▸ Appearance ▸
   Units' units (feet and foot-candles, or metres and lux) and are saved
   with the show; Show Review's **PWR-14** uses the same two numbers.
 - **Cost** — off, it costs nothing. On, it is worked out away from the
@@ -2952,8 +2984,7 @@ every game controller is in the list on the left, under **Game Controllers**
 (see [Game controllers](control-surfaces.md#game-controllers)); pick it and
 press **Test This Controller**. **Controller Test…**, next to **Use** in
 Quick focus's setup, opens the window there with the test on. (It was a
-window of its own, also in Settings → Advanced → Game controllers; that
-group is gone.)
+window of its own, and in Settings too; that group is gone.)
 
 At the top is a **picture of the controller**, labelled with its own
 names: A, B, LB, RT, View and Menu on an Xbox pad; Cross, Circle, L1, R2,

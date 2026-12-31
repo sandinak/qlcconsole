@@ -62,6 +62,11 @@ LayerRides::LayerRides(Doc *doc, EditLive *editLive, QObject *parent)
         drop(tr("mode switch"));
         m_cue = stageCue();
     });
+    // Rehearsal to Operate: Doc::mode() was Operate all along.
+    connect(m_doc, &Doc::rehearsalModeChanged, this, [this]() {
+        if (m_doc->isLocked())
+            drop(tr("mode switch"));
+    });
     connect(m_doc, &Doc::clearing, this, [this]() {
         drop();
         m_cue = kInvalid;
@@ -495,6 +500,13 @@ void LayerRides::drop(const QString &reason)
         emit dropped(moved, reason);
     if (had)
         emit changed();
+}
+
+void LayerRides::forgetFaders(quint32 universe)
+{
+    for (const quint64 k : m_pickups.keys())
+        if (quint32(k >> 32) == universe)
+            m_pickups.remove(k);
 }
 
 void LayerRides::treeChanged()

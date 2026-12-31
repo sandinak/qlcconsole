@@ -28,6 +28,7 @@
 #include "webaccessrun.h"
 #include "webaccessspotter.h"
 #include "webaccesscrew.h"
+#include "webaccesscalls.h"
 #include "gamepadrole.h"
 
 #include "chaser.h"
@@ -326,6 +327,247 @@ void PageScript_Test::theCrewPageSaysAMoveIsDone()
     QCOMPARE(js(button + QStringLiteral(".length")).toInt(), 0);
 }
 
+/*****************************************************************************
+ * The stage manager's view
+ *****************************************************************************/
+
+namespace
+{
+/** The view on cue 1 with cue 2 next: the fly rail has not answered. */
+QJsonObject callsState(const QJsonObject &extra = QJsonObject())
+{
+    auto row = [](const char *who, const char *say, const char *st, const char *word) {
+        return QJsonObject{ { "who", who }, { "say", say }, { "st", st }, { "word", QString::fromUtf8(word) } };
+    };
+    return merged(QJsonObject{
+        { "api", 1 }, { "calls", true }, { "mode", "LIVE" }, { "beat", 250 }, { "age", 65000 }, { "song", "Act One" },
+        { "on", QJsonObject{ { "id", 1 }, { "num", "1" }, { "name", "Open" },
+                             { "did", QJsonArray{ QJsonObject{ { "who", "House" }, { "say", "House out" }, { "move", 0 } },
+                                                  QJsonObject{ { "who", "Fly rail" }, { "say", "Main rag" }, { "move", 1 } } } } } },
+        { "next", QJsonObject{ { "id", 2 }, { "num", "2" }, { "name", "Verse" }, { "note", "Wait for <b>quiet</b>" },
+                               { "song", "Act One" },
+                               { "rows", QJsonArray{ row("House", "House to half", "ok", "Standing by ✓"),
+                                                     row("Fly rail", "Border in", "wait", "Not yet") } } } },
+        { "wait", "Waiting for Fly rail" },
+        { "later", QJsonArray{ QJsonObject{ { "id", 3 }, { "num", "3" }, { "name", "Chorus" }, { "song", "Act One" },
+                                            { "auto", "by itself, after 4 s" }, { "line", "Fly rail: Rag out" } },
+                               QJsonObject{ { "id", 4 }, { "num", "4" }, { "name", "Bows" }, { "song", "Act Two" },
+                                            { "note", "Full company" } } } },
+    }, extra);
+}
+}
+
+void PageScript_Test::theCallsPageShowsWhoStandsByAndWhatComes()
+{
+    loadPage(WebAccessCalls::html(), 1);
+    js(QStringLiteral("__open()"));
+    // Who it is first; no show id kept (typed by hand) is no id.
+    QCOMPARE(sent(), QStringList({ QStringLiteral("QLC+CREW|hello"), QStringLiteral("QLC+CREW|calls|") }));
+    hear(QStringLiteral("CREW|state|") + jsonText(QJsonObject{ { "locked", true } }));
+    QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QStringLiteral("show"));
+    js(QStringLiteral("document.getElementById('pin').value='4321'"));
+    QVERIFY(click(QStringLiteral("pinok")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+CREW|pin|4321") });
+    hear(QStringLiteral("CREW|pin|ok"));
+    hear(QStringLiteral("CREW|state|") + jsonText(callsState()));
+    QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QString());
+
+    auto lines = [this](const char *list) {
+        return js(QStringLiteral("document.getElementById('%1').childNodes.map(function(l){return l.childNodes.length"
+                                 "?l.childNodes.map(function(c){return c.textContent}).join('|'):l.textContent}).join('\\n')")
+                      .arg(QLatin1String(list))).toString().split(QLatin1Char('\n'));
+    };
+    QCOMPARE(text(QStringLiteral("mode")), QStringLiteral("LIVE"));
+    QCOMPARE(text(QStringLiteral("song")), QStringLiteral("Act One"));
+    QCOMPARE(text(QStringLiteral("oname")), QStringLiteral("1Open"));
+    QCOMPARE(text(QStringLiteral("age")), QStringLiteral("1:05"));     // on for 65 s already when this page came
+    QCOMPARE(lines("did"), QStringList({ QStringLiteral("House: House out"), QStringLiteral("Fly rail: Main rag|Moving…") }));
+    QCOMPARE(text(QStringLiteral("nname")), QStringLiteral("2Verse"));
+    QCOMPARE(text(QStringLiteral("note")), QStringLiteral("Wait for <b>quiet</b>"));     // text, not markup
+    QCOMPARE(text(QStringLiteral("wait")), QStringLiteral("Waiting for Fly rail"));
+    QCOMPARE(lines("rows"), QStringList({ QStringLiteral("House to half|Standing by ✓|House"),
+                                          QStringLiteral("Border in|Not yet|Fly rail") }));
+    // Coming: a heading where the song changes, and a cue's note where it has no call.
+    QCOMPARE(lines("up"), QStringList({ QStringLiteral("3|Chorus|by itself, after 4 s|Fly rail: Rag out"),
+                                        QStringLiteral("Act Two"), QStringLiteral("4|Bows||Full company") }));
+
+    /* A hazard's colours are its spotter's phone's: armed is never the green
+       of a station that stands by, and one that can't fire is never red. */
+    const QString look = WebAccessCalls::html().section(QStringLiteral("<style>"), 1).section(QStringLiteral("</style>"), 0, 0);
+    QVERIFY(look.contains(QStringLiteral(".w.armed{background:#ffd600")));
+    QVERIFY(look.contains(QStringLiteral(".w.safe{border-color:#6fd08a")));
+    auto hazard = [](const char *say, const char *st, const char *word) {
+        return QJsonObject{ { "who", "SL laser, hazard spotter" }, { "say", say }, { "st", st },
+                            { "word", QString::fromUtf8(word) } };
+    };
+    QJsonObject on = callsState().value("on").toObject(), next = callsState().value("next").toObject();
+    on["sub"] = QJsonObject{ { "num", "1.1" }, { "name", "Blast" }, { "rows", QJsonArray{ hazard("CO2 jet", "wait", "Not holding") } } };
+    next["rows"] = QJsonArray{ hazard("Laser", "armed", "Armed ✓"), hazard("Hazer", "safe", "Locked out") };
+    hear(QStringLiteral("CREW|state|") + jsonText(callsState({ { "on", on }, { "next", next } })));
+    QCOMPARE(js(QStringLiteral("document.getElementById('rows').childNodes.map(function(l){return l.childNodes[1].className}).join()"))
+                 .toString(), QStringLiteral("w armed,w safe"));
+    // What Sub GO plays next is on stage's, with who clears what it fires.
+    QCOMPARE(text(QStringLiteral("subn")), QStringLiteral("Sub GO next: 1.1 Blast"));
+    QCOMPARE(lines("subrows"), QStringList{ QStringLiteral("CO2 jet|Not holding|SL laser, hazard spotter") });
+    hear(QStringLiteral("CREW|state|") + jsonText(callsState()));
+    QCOMPARE(text(QStringLiteral("subn")), QString());
+
+    // Lights only, by itself, and the end of the list are each said.
+    next = callsState().value("next").toObject();
+    next.remove("rows");
+    hear(QStringLiteral("CREW|state|") + jsonText(callsState({ { "next", next } })));
+    QCOMPARE(text(QStringLiteral("nothing")), QStringLiteral("No crew calls. Lights only."));
+    next["auto"] = QStringLiteral("by itself, after 4 s");
+    hear(QStringLiteral("CREW|state|") + jsonText(callsState({ { "next", next } })));
+    QCOMPARE(text(QStringLiteral("nk")), QStringLiteral("Next, by itself, after 4 s"));
+    QCOMPARE(text(QStringLiteral("nothing")), QStringLiteral("Nothing to call: it follows on by itself."));
+    QJsonObject last = callsState({ { "later", QJsonArray() } });
+    last.remove("next");
+    hear(QStringLiteral("CREW|state|") + jsonText(last));
+    QCOMPARE(text(QStringLiteral("nname")), QStringLiteral("End of the list"));
+    QCOMPARE(text(QStringLiteral("wait")), QString());
+    hear(QStringLiteral("CREW|state|") + jsonText(QJsonObject{ { "calls", true }, { "mode", "DESIGN" },
+                                                               { "none", "This show has no cue list yet." } }));
+    QCOMPARE(text(QStringLiteral("nname")), QStringLiteral("No cue list"));
+    QCOMPARE(text(QStringLiteral("nothing")), QStringLiteral("This show has no cue list yet."));
+}
+
+void PageScript_Test::theCallsPageOnlyLooks()
+{
+    js(QStringLiteral("sessionStorage.setItem('crewpin','4321')"));
+    loadPage(WebAccessCalls::html(), 1);
+    js(QStringLiteral("__open()"));
+    sent();
+    hear(QStringLiteral("CREW|state|") + jsonText(callsState()));
+    hear(QStringLiteral("CREW|book|") + jsonText(QJsonObject{ { "cues", QJsonArray{ QJsonObject{ { "id", 1 }, { "num", "1" },
+                                                                                                 { "name", "Open" } } } } }));
+    auto noLink = [this]() { return js(QStringLiteral("document.getElementById('nolink').className")).toString(); };
+    for (int i = 0; i < 12; ++i)
+    {
+        js(QStringLiteral("__advance(250)"));
+        hear(QStringLiteral("CREW|alive"));
+    }
+    QCOMPARE(noLink(), QString());
+    // Every button and every key on it: nothing goes but the heartbeat.
+    js(QStringLiteral("document.querySelectorAll('button').forEach(function(b){if(b.id!=='pinok')b.onclick()})"));
+    for (const char *key : { " ", "Enter", "ArrowRight", "g" })
+        js(QStringLiteral("__key('keydown','%1')").arg(QLatin1String(key)));
+    QStringList said = sent();
+    QVERIFY(said.removeAll(QStringLiteral("QLC+CREW|beat")) >= 10);
+    QCOMPARE(said, QStringList());
+    // The console quiet for a second and a half: greyed, NO LINK, and the mode in the past tense.
+    js(QStringLiteral("__advance(1800)"));
+    QCOMPARE(noLink(), QStringLiteral("show"));
+    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString(), QStringLiteral("stale"));
+    QCOMPARE(text(QStringLiteral("mode")), QStringLiteral("WAS LIVE"));
+    QCOMPARE(text(QStringLiteral("age")), QString());                    // no time counted that nobody vouches for
+    QCOMPARE(text(QStringLiteral("nname")), QStringLiteral("2Verse"));   // what was next is still there to read
+    js(QStringLiteral("sessionStorage.removeItem('crewpin');sessionStorage.removeItem('callsview')"));
+}
+
+void PageScript_Test::theCallsPageFollowsTheScript()
+{
+    js(QStringLiteral("sessionStorage.setItem('crewpin','4321')"));
+    loadPage(WebAccessCalls::html(), 1);
+    js(QStringLiteral("__open()"));
+    // 60 lines; cue 1 GOes on line 5, cue 2 (standby on 20) on 25, cue 3 on 50. Cue 4 is on no line.
+    QJsonArray lines;
+    for (int i = 0; i < 60; ++i)
+    {
+        QJsonArray marks;
+        if (i == 5) marks.append(QJsonArray{ 1, 1, "1", "Open" });
+        if (i == 20) marks.append(QJsonArray{ 2, 0, "2", "Verse" });
+        if (i == 25) marks.append(QJsonArray{ 2, 1, "2", "Verse" });
+        if (i == 50) marks.append(QJsonArray{ 3, 1, "3", "Chorus" });
+        lines.append(QJsonArray{ i == 0 ? QStringLiteral("# Act <i>One</i>") : QStringLiteral("Line %1").arg(i), i == 0 ? 1 : 0, marks });
+    }
+    QJsonArray cues;
+    for (int id = 1; id <= 4; ++id)
+        cues.append(QJsonObject{ { "id", id }, { "num", QString::number(id) }, { "name", QStringLiteral("Cue %1").arg(id) } });
+    hear(QStringLiteral("CREW|state|") + jsonText(callsState()));
+    hear(QStringLiteral("CREW|book|") + jsonText(QJsonObject{ { "script", QJsonObject{ { "title", "T" }, { "lines", lines } } },
+                                                              { "cues", cues } }));
+    auto line = [this](int i) {
+        return js(QStringLiteral("document.getElementById('pane').childNodes[%1].className").arg(i)).toString();
+    };
+    auto scroll = [this]() { return qRound(js(QStringLiteral("document.getElementById('pane').scrollTop")).toNumber()); };
+    auto on = [&](int id) {
+        QJsonObject s = callsState();
+        QJsonObject o = s.value("on").toObject(), n = s.value("next").toObject();
+        o["id"] = id;
+        n["id"] = id + 1;
+        s["on"] = o;
+        s["next"] = n;
+        hear(QStringLiteral("CREW|state|") + jsonText(s));
+    };
+    QCOMPARE(js(QStringLiteral("document.getElementById('tscript').getAttribute('aria-pressed')")).toString(), QStringLiteral("true"));
+    QCOMPARE(line(0), QStringLiteral("ln head past"));
+    QCOMPARE(js(QStringLiteral("document.getElementById('pane').childNodes[0].childNodes[1].textContent")).toString(),
+             QStringLiteral("Act <i>One</i>"));
+    QCOMPARE(line(4), QStringLiteral("ln past"));
+    QCOMPARE(line(5), QStringLiteral("ln now"));
+    QCOMPARE(line(25), QStringLiteral("ln nx"));
+    QCOMPARE(line(30), QStringLiteral("ln"));
+    QVERIFY(js(QStringLiteral("document.getElementById('pane').childNodes[20].text()")).toString().contains(QStringLiteral("Standby 2")));
+    QVERIFY(js(QStringLiteral("document.getElementById('pane').childNodes[25].text()")).toString().contains(QStringLiteral("GO 2 Verse")));
+    QCOMPARE(scroll(), 5 * 40 - 112);
+    // Read ahead: it stays put, however often the console speaks, and one tap brings it back.
+    js(QStringLiteral("(function(){var p=document.getElementById('pane');p.scrollTop=1600;"
+                      "p.__onscroll.forEach(function(f){f({})})})();__advance(200)"));
+    QCOMPARE(js(QStringLiteral("document.getElementById('tonow').className")).toString(), QStringLiteral("show"));
+    on(1);
+    QCOMPARE(scroll(), 1600);
+    QVERIFY(click(QStringLiteral("tonow")));
+    QCOMPARE(scroll(), 5 * 40 - 112);
+    // The next cue moves it on; one no line calls stays at the last line called.
+    on(2);
+    QCOMPARE(line(25), QStringLiteral("ln now"));
+    QCOMPARE(line(20), QStringLiteral("ln past"));
+    QCOMPARE(scroll(), 25 * 40 - 112);
+    on(4);
+    QCOMPARE(line(50), QStringLiteral("ln"));
+    QCOMPARE(line(49), QStringLiteral("ln past"));
+    QCOMPARE(scroll(), 50 * 40 - 112);
+    // All cues: every cue, the one on marked, and the choice kept for this tab.
+    QVERIFY(click(QStringLiteral("tlist")));
+    QCOMPARE(js(QStringLiteral("document.getElementById('pane').childNodes.length")).toInt(), 4);
+    QCOMPARE(line(3), QStringLiteral("rl now"));
+    QCOMPARE(js(QStringLiteral("sessionStorage.getItem('callsview')")).toString(), QStringLiteral("list"));
+    // No script: said, with where to add one.
+    hear(QStringLiteral("CREW|book|") + jsonText(QJsonObject{ { "cues", cues } }));
+    QVERIFY(click(QStringLiteral("tscript")));
+    QVERIFY(text(QStringLiteral("pane")).contains(QStringLiteral("no calling script")));
+    js(QStringLiteral("sessionStorage.removeItem('crewpin');sessionStorage.removeItem('callsview')"));
+}
+
+void PageScript_Test::theCallsPageKeepsItsViewWhileThePinIsTried()
+{
+    js(QStringLiteral("sessionStorage.setItem('crewpin','4321')"));
+    loadPage(WebAccessCalls::html(), 1);
+    js(QStringLiteral("__open()"));
+    hear(QStringLiteral("CREW|pin|ok"));
+    hear(QStringLiteral("CREW|state|") + jsonText(callsState()));
+    js(QStringLiteral("__advance(2500)"));
+    hear(QStringLiteral("CREW|alive"));
+    sent();
+    auto lock = [this]() { return js(QStringLiteral("document.getElementById('lock').className")).toString(); };
+    // Locked in the middle of a show: its PIN is tried, and the calls stay to read, greyed.
+    hear(QStringLiteral("CREW|state|") + jsonText(QJsonObject{ { "locked", true } }));
+    QVERIFY(sent().contains(QStringLiteral("QLC+CREW|pin|4321")));
+    QCOMPARE(lock(), QString());
+    QCOMPARE(js(QStringLiteral("document.getElementById('nolink').className")).toString(), QStringLiteral("show"));
+    QCOMPARE(text(QStringLiteral("nname")), QStringLiteral("2Verse"));
+    // Taken: back as it was. Wrong: the PIN is asked for, and nothing of the show is left behind it.
+    hear(QStringLiteral("CREW|pin|ok"));
+    hear(QStringLiteral("CREW|state|") + jsonText(callsState()));
+    QCOMPARE(js(QStringLiteral("document.getElementById('nolink').className")).toString(), QString());
+    hear(QStringLiteral("CREW|state|") + jsonText(QJsonObject{ { "locked", true } }));
+    hear(QStringLiteral("CREW|pin|bad"));
+    QCOMPARE(lock(), QStringLiteral("show"));
+    QVERIFY(text(QStringLiteral("pinerr")).contains(QStringLiteral("Wrong crew PIN")));
+    QVERIFY(js(QStringLiteral("!sessionStorage.getItem('crewpin')")).toBool());
+}
+
 void PageScript_Test::theyReconnectAndGiveThePinAgain()
 {
     loadPage(WebAccessRun::html());
@@ -408,7 +650,7 @@ void PageScript_Test::nothingIsSentWhileRemoteGoIsOff()
     for (const char *id : { "go", "back", "stop", "hold", "blind", "solo", "solonext" })
         QVERIFY2(!enabled(QLatin1String(id)), id);
     QVERIFY(!shown(QStringLiteral("rigrow")));
-    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("off in Show Settings")));
+    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("GO from the phone is off")));
     // Not by the pad either.
     armPad();
     QVERIFY(shown(QStringLiteral("armed")));
@@ -1162,7 +1404,7 @@ void PageScript_Test::arrowKeysNudgeAndTypingDoesNot()
     focusState(activeFocus(QJsonObject{ { "remote", false } }));
     js(QStringLiteral("__key('keydown','ArrowLeft');__key('keydown','Enter');__key('keyup','Enter')"));
     QCOMPARE(sent(), QStringList());
-    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("off in Show Settings")));
+    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("Remote control is off")));
 }
 
 void PageScript_Test::focusShowsBlindAndTeaching()
@@ -1436,6 +1678,24 @@ void PageScript_Test::theSpotterPageHoldsOnlyWhileTouched()
     QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("HOLDING"));
     js(QStringLiteral("__advance(500)"));
     QCOMPARE(sent(), QStringList({ QStringLiteral("QLC+SPOT|beat|1"), QStringLiteral("QLC+SPOT|beat|1") }));
+    /* Nothing called -- too late for the cue that went, or it is over: a hold
+       counts for nothing and spoils the next call, so the button says so. */
+    for (const char *none : { "", "SAFE" })
+    {
+        hear(QStringLiteral("SPOT|state|") + jsonText(spotterState({ { "call", none }, { "say", "" }, { "held", true },
+                                                                     { "mine", true } })));
+        QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("LET GO"));
+        QCOMPARE(js(QStringLiteral("document.getElementById('hold').className")).toString(), QStringLiteral("late"));
+        QCOMPARE(text(QStringLiteral("hint")),
+                 QStringLiteral("Nothing is called now. Let go, and press again at the next call."));
+        QVERIFY(enabled(QStringLiteral("hold")));      // still held: only a lift lets go
+    }
+    // Called and held: HOLDING, as before.
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState({ { "call", "READY" }, { "held", true }, { "mine", true } })));
+    QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("HOLDING"));
+    QCOMPARE(text(QStringLiteral("hint")), QString());
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState()));
+    sent();
     // A second touch event of the same press sends nothing more.
     js(QStringLiteral("__fire('hold','touchstart')"));
     QVERIFY(sent().isEmpty());
@@ -1513,6 +1773,17 @@ void PageScript_Test::theSpotterPageFollowsTheConsole()
     hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "known", false }, { "spotter", "" } })));
     QVERIFY(shown(QStringLiteral("pick")));
     QVERIFY(text(QStringLiteral("names")).contains(QStringLiteral("SR pyro")));
+    /* The show's phones on: the console keeps the names back, so the page
+       asks for the code and never says the show has no spotters. */
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "known", false }, { "spotter", "" },
+                                                                            { "phones", true }, { "spotters", QJsonArray() } })));
+    QCOMPARE(text(QStringLiteral("names")), QString());
+    QVERIFY(text(QStringLiteral("scan")).contains(QStringLiteral("Scan your QR code to pair this phone: the console shows "
+                                                                 "one for each spotter (Settings ▸ Hazards).")));
+    // With them off, none named is what it means.
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "known", false }, { "spotter", "" },
+                                                                            { "phones", false }, { "spotters", QJsonArray() } })));
+    QVERIFY(text(QStringLiteral("names")).contains(QStringLiteral("No spotters in this show yet")));
 }
 
 void PageScript_Test::theSpotterPageArmsAndKills()
@@ -1687,6 +1958,7 @@ void PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept_data()
     QTest::addColumn<int>("which");
     QTest::newRow("spotter") << 0;
     QTest::newRow("crew") << 1;
+    QTest::newRow("calls") << 2;
 }
 
 void PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept()
@@ -1698,10 +1970,12 @@ void PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept()
           "SPOT|alive", "RUN|pin|locked", "RUN|pin|bad" },
         { WebAccessCrew::html(), "QLC+CREW|hello", "QLC+CREW|pair|show|1|tok", "QLC+CREW|pin|4321", "crewpin",
           "CREW|alive", "CREW|pin|locked", "CREW|pin|bad" },
+        { WebAccessCalls::html(), "QLC+CREW|hello", "QLC+CREW|calls|show", "QLC+CREW|pin|4321", "crewpin",
+          "CREW|alive", "CREW|pin|locked", "CREW|pin|bad" },
     };
     const Page &p = pages[which];
     js(QStringLiteral("sessionStorage.setItem('pair','show|1|tok');sessionStorage.setItem('crewpair','show|1|tok');"
-                      "sessionStorage.setItem('%1','4321')").arg(p.pinKey));
+                      "sessionStorage.setItem('callsshow','show');sessionStorage.setItem('%1','4321')").arg(p.pinKey));
     loadPage(p.html, 1);
     js(QStringLiteral("__open()"));
     auto greeting = [&]() {
@@ -1734,7 +2008,8 @@ void PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept()
     // A wrong one is forgotten.
     hear(p.bad);
     QVERIFY(js(QStringLiteral("!%1").arg(kept)).toBool());
-    js(QStringLiteral("sessionStorage.removeItem('pair');sessionStorage.removeItem('crewpair')"));
+    js(QStringLiteral("sessionStorage.removeItem('pair');sessionStorage.removeItem('crewpair');"
+                      "sessionStorage.removeItem('callsshow')"));
 }
 
 void PageScript_Test::theSpotterPageSaysNoLinkInWords()

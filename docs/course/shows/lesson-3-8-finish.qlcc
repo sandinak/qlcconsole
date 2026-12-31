@@ -7536,8 +7536,8 @@
    <Step Number="7" FadeIn="0" Hold="4294967294" FadeOut="0" Cue="1.0.6">9</Step>
    <Step Number="8" FadeIn="0" Hold="4294967294" FadeOut="0" Cue="1.0.7">19</Step>
    <Step Number="9" FadeIn="1000" Hold="4294967294" FadeOut="0" Cue="1.0.8">32</Step>
-   <Step Number="10" FadeIn="0" Hold="4294967294" FadeOut="0" Cue="2.0.1">37</Step>
-   <Step Number="11" FadeIn="0" Hold="4294967294" FadeOut="0" Cue="2.0.2">43</Step>
+   <Step Number="10" FadeIn="1000" Hold="4294967294" FadeOut="0" Cue="2.0.1">37</Step>
+   <Step Number="11" FadeIn="1000" Hold="4294967294" FadeOut="0" Cue="2.0.2">43</Step>
   </Function>
   <Function ID="1" Type="Collection" Name="1.0.0-Pose" Hidden="True" Path="Productions/Spring Show/01-Everybody Scream">
    <Step Number="0">3</Step>
@@ -7925,7 +7925,7 @@
        <Look Key="Colour" Palettes="2"/>
       </Layer>
      </Cue>
-     <Cue ID="46" Number="2.0.1" Name="Slow Dance" Mode="Block" FadeIn="0" FadeOut="0" Hold="4294967294" Collection="37">
+     <Cue ID="46" Number="2.0.1" Name="Slow Dance" Mode="Block" FadeIn="1000" FadeOut="0" Hold="4294967294" Collection="37">
       <Layer ID="47" Groups="11">
        <Look Key="Colour" Palettes="7"/>
        <Look Key="Dimmer" Palettes="12"/>
@@ -7935,7 +7935,7 @@
        <Look Key="Dimmer" Palettes="10"/>
       </Layer>
      </Cue>
-     <Cue ID="49" Number="2.0.2" Name="Slow Dance Out" FadeIn="0" FadeOut="0" Hold="4294967294" Collection="43">
+     <Cue ID="49" Number="2.0.2" Name="Slow Dance Out" FadeIn="1000" FadeOut="0" Hold="4294967294" Collection="43">
       <Layer ID="50" Groups="11">
        <Look Key="Dimmer" Palettes="15"/>
       </Layer>
