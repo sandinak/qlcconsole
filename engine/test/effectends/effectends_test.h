@@ -94,6 +94,8 @@ private:
     quint32 m_both = 0, m_strips = 0, m_list = 0;
     QLCPalette *m_full = nullptr;
     std::unique_ptr<SteppedShow> m_show;
+    /** The last frame that went out (the tick's thread only). */
+    QByteArray m_sent;
     QMutex m_framesMutex;
     QList<Level> m_frames;
 };
