@@ -135,6 +135,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QTimer>
 #include "measurementunits.h"
 #include "effectscriptrunner.h"
@@ -9204,6 +9205,16 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
     if (!autosave)
         m_doc->setWorkspacePath(QFileInfo(fileName).absolutePath());
 
+    /* Opened before anything is made of the show: a place that can't be
+       written says so before a picture is copied there. It is the old file
+       still until commit() puts the whole new one in its place. */
+    QSaveFile file(fileName);
+    if (!file.open(QIODevice::WriteOnly))
+    {
+        qWarning() << "Could not write" << fileName << "-" << file.errorString();
+        return file.error() == QFile::NoError ? QFile::OpenError : file.error();
+    }
+
     QByteArray xml;
     QXmlStreamWriter doc(&xml);
     doc.setAutoFormatting(true);
@@ -9305,9 +9316,11 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         qWarning() << fileName << KLeftOut;
     // A short write (a full disk, a volume gone) never replaces the show it
     // was to replace: the old file stays, and the save says so.
-    const QFile::FileError error = QLCFile::writeWhole(fileName, xml);
-    if (error != QFile::NoError)
-        return error;
+    if (file.write(xml) != xml.size() || !file.commit())
+    {
+        qWarning() << "Could not write" << fileName << "-" << file.errorString() << "; kept as it was";
+        return file.error() == QFile::NoError ? QFile::WriteError : file.error();
+    }
 
     if (!autosave)
     {
