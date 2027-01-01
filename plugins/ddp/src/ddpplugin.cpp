@@ -358,9 +358,9 @@ void DdpPlugin::sendLocked(const QString &ip, Device &d, int pixel, bool gateOpe
     // 1..15 round and round (0 is "no sequence"); one number for the frame.
     d.seq = quint8(d.seq % 15 + 1);
     const int size = int(d.frame.size());
-    for (int at = 0; at < size; at += maxDataPerPacket)
+    for (int at = 0; at < size; at += m_packetData)
     {
-        const int len = qMin(maxDataPerPacket, size - at);
+        const int len = qMin(m_packetData, size - at);
         const bool last = at + len >= size;
         const QByteArray pk = packet(d.frame.mid(at, len), quint32(at), pixel, d.seq, last);
         if (m_socket->writeDatagram(pk, to, m_port) != pk.size())

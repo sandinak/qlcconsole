@@ -30,7 +30,12 @@ namespace
         QUdpSocket socket;
         QList<QByteArray> packets;
 
-        Listener() { socket.bind(QHostAddress::LocalHost, 0); }
+        Listener()
+        {
+            socket.bind(QHostAddress::LocalHost, 0);
+            // Room for a long string's frame (Windows keeps 64 KB by default).
+            socket.setSocketOption(QAbstractSocket::ReceiveBufferSizeSocketOption, 1 << 20);
+        }
         int port() const { return socket.localPort(); }
         /** What arrived within @p ms: for "nothing was sent" (it waits
          *  the whole time). Always looks at least once, and once more at
@@ -320,21 +325,27 @@ void Ddp_Test::aRefusedSendIsSaidAndGoesAgain()
     Listener dev;
     DdpPlugin p;
     p.init();
-    aim(p, 0, "127.0.0.1", 0, 30);
-    // Port 0: every OS refuses to send there (EINVAL / EADDRNOTAVAIL).
-    p.m_port = 0;
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("^\\[DDP\\] a frame to 127\\.0\\.0\\.1:0 was not sent"));
+    p.setPort(dev.port());
+    /* A datagram no OS will send: one packet of 65,512 data bytes, past
+       UDP's 65,507 (a send to port 0 went out on Windows, and one to IPv6
+       from the IPv4 socket on Linux). */
+    aim(p, 0, "127.0.0.1", 65000, 512);
+    p.m_packetData = 1 << 16;
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("^\\[DDP\\] a frame to 127\\.0\\.0\\.1:\\d+ was not sent \\(1 so far\\)"));
     p.writeUniverse(0, 0, universeOf(512, 4), true);
     QCOMPARE(p.sendFailures("127.0.0.1"), 1);
     QCOMPARE(p.framesSent("127.0.0.1"), 0);             // not taken as sent
+    QVERIFY(dev.take(60).isEmpty());
 
-    // The same look, nothing changed: it still goes, with the next write.
-    p.setPort(dev.port());
+    // The same look, nothing changed: it goes with the next write (not held
+    // back as a keep-alive), and the refusal isn't said again every frame.
+    p.m_packetData = DdpPlugin::maxDataPerPacket;
     p.writeUniverse(0, 0, universeOf(512, 4), false);
-    const QList<QByteArray> got = dev.takeFrame();
-    QCOMPARE(got.size(), 1);
-    QCOMPARE(got.first().mid(10), universeOf(512, 4).left(30));
+    const QList<QByteArray> got = dev.takeFrame(46);    // 65,512 bytes in 1,440s
+    QCOMPARE(got.size(), 46);
+    QCOMPARE(p.sendFailures("127.0.0.1"), 1);
     QCOMPARE(p.framesSent("127.0.0.1"), 1);
+    QCOMPARE(got.last().right(512), universeOf(512, 4));
 }
 
 void Ddp_Test::noIpSendsNothingAndSaysSo()

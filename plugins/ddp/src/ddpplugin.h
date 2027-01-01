@@ -165,6 +165,7 @@ private:
     QUdpSocket *m_socket = nullptr;
     quint16 m_port = defaultPort;
     int m_keepAliveMs = keepAliveMs;
+    int m_packetData = maxDataPerPacket;    ///< data bytes a packet (a test makes one too big to send)
     QElapsedTimer m_clock;          ///< started once; only ever goes forward
 };
 
