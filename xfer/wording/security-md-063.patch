@@ -1,0 +1,13 @@
+diff --git a/SECURITY.md b/SECURITY.md
+index 5aedb0a03..2c7667400 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -8,7 +8,7 @@ Security fixes go into the newest release only. Update from inside the app
+ 
+ | Version | Supported |
+ |---|---|
+-| newest release (0.5.x) | yes |
++| newest release (0.6.x) | yes |
+ | anything older | no: update first |
+ 
+ ## Reporting a vulnerability
