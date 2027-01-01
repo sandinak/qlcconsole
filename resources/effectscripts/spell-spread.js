@@ -35,7 +35,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;
     effect.version     = 1;
     effect.name        = "Spell Spread";
     effect.description = "The look's colour spreads out from its Aim target, or sweeps in from a side of the stage, reaching each light in turn";

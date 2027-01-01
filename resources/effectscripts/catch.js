@@ -14,7 +14,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;
     effect.name        = "Catch";
     effect.description = "Fixed lights come up, or duck, as a moving light's beam sweeps through them";
     effect.author      = "qlcconsole";

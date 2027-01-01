@@ -80,6 +80,8 @@ bool ShowTreeCommand::setLibraryEffect(QLCPalette *p, const QString &name) const
             p->setEffectPreset(pr.name);
             for (auto it = pr.params.constBegin(); it != pr.params.constEnd(); ++it)
                 p->setEffectParamValue(it.key(), it.value());
+            for (auto it = pr.strings.constBegin(); it != pr.strings.constEnd(); ++it)
+                p->setEffectStringParam(it.key(), it.value());
             return true;
         }
     return false;

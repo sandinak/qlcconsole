@@ -56,6 +56,11 @@ bool EffectPresetCache::savePreset(const Preset &p)
         params.insert(it.key(), it.value());
     if (!params.isEmpty())
         o.insert("params", params);
+    QJsonObject strings;
+    for (auto it = p.strings.constBegin(); it != p.strings.constEnd(); ++it)
+        strings.insert(it.key(), it.value());
+    if (!strings.isEmpty())
+        o.insert("stringParams", strings);
     QJsonObject inputs;
     for (auto it = p.inputs.constBegin(); it != p.inputs.constEnd(); ++it)
         inputs.insert(it.key(), it.value());
@@ -143,6 +148,10 @@ EffectPresetCache::Preset EffectPresetCache::parsePreset(const QString &path)
     const QJsonObject params = o.value("params").toObject();
     for (auto it = params.constBegin(); it != params.constEnd(); ++it)
         p.params.insert(it.key(), it.value().toDouble());
+
+    const QJsonObject strings = o.value("stringParams").toObject();
+    for (auto it = strings.constBegin(); it != strings.constEnd(); ++it)
+        p.strings.insert(it.key(), it.value().toString());
 
     const QJsonObject inputs = o.value("inputs").toObject();
     for (auto it = inputs.constBegin(); it != inputs.constEnd(); ++it)
