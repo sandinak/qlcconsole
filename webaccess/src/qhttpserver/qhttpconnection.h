@@ -120,6 +120,12 @@ private:
     QTimer *m_stallTimer = nullptr;
     qint64 m_moved = 0;             ///< body and answer bytes since the last look
     int m_unanswered = 0;           ///< requests handed on, their answers not here yet
+    /** Refused, and told so: what it still sends is read and dropped, then
+     *  this end closes (slotStalled()). Closed on while it sends, it may
+     *  never see the answer, only a broken connection. */
+    bool m_refused = false;
+    bool m_heardMore = false;       ///< it sent more since the last look
+    int m_looksLeft = 0;            ///< and is cut off after this many
     /** The body of the request being read: what it may hold, what it holds */
     quint64 m_bodyLimit = 0;
     quint64 m_bodyHeld = 0;

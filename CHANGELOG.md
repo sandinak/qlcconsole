@@ -12,6 +12,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+- **The web page says so when a file is too big for it** (GitHub's Windows check, 2027-01-01). Such a file was refused, but the console hung up while the browser was still sending it, so the browser could show a broken connection instead. The console now hears the rest out, for half a minute at most, and keeps none of it. `WebAccess_Test::aRefusedUploadHearsWhy`.
 - **A phone holds or arms a hazard only in a show with a PIN** (safety, review of every way in, 2026-12-31). With no PIN a spotter's phone reads **NO PIN SET**; its **KILL** still works. Show Review lists such a hazard as an error, since it never fires, not a warning. **If your spotters use phones, set a PIN in Show Settings before you update.** `WebAccess_Test::noPinNoPhoneHoldsOrArms`, `PageScript_Test::theSpotterPageOfAShowWithNoPin`.
 - **Control surfaces can't hold the console up** (review of every way in, 2026-12-31): what a Mackie Control or OpenDeck board sends has limits, and MIDI going out on Linux to two boards at once no longer mixes. `SurfaceSim_Test::aSlowBoardIsNotWaitedForForever`.
 
