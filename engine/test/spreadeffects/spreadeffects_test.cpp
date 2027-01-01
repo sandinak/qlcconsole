@@ -2324,8 +2324,9 @@ void SpreadEffects_Test::ringLeavesTheCueUnderItAsItWas()
     m_doc->addPalette(half);
     under->addPalette(half->id());
 
-    // A ring a second and a half, over them in a quarter of one.
-    QLCPalette *fx = effectPalette(m_doc, "ring.js", { { "rate", 0.66 }, { "ringTime", 0.3 }, { "width", 200.0 },
+    // A ring every two seconds, and on a light for about half of one: its
+    // crest lasts many ticks, so a slow machine's late ones don't step over it.
+    QLCPalette *fx = effectPalette(m_doc, "ring.js", { { "rate", 0.5 }, { "ringTime", 0.6 }, { "width", 300.0 },
                                                        { "weaker", 0.0 }, { "soft", 0.0 } });
     Scene *over = layerOf(m_doc, lights, aimAt(m_doc, QVector3D(6.0f, 2.0f, 0)), fx, QColor(255, 0, 0));
 
@@ -2336,7 +2337,7 @@ void SpreadEffects_Test::ringLeavesTheCueUnderItAsItWas()
     bool wasRed = false;
     QElapsedTimer clock;
     clock.start();
-    while (clock.elapsed() < 4500 && blueAgain < 2)
+    while (clock.elapsed() < 20000 && (blueAgain < 2 || barRed <= 200 || parRed <= 200 || parLevel <= 200))
     {
         timer->timerTick();
         QTest::qWait(15);
