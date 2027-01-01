@@ -21,7 +21,8 @@ user, as ordinary upstream contributions.
 
 The build string is `<QLC_BASE_VERSION>+qlcconsole.<N>`
 ([variables.cmake](../../variables.cmake)): the base is 4.14.4, and `N` is
-still counted from the original fork point (`QLC+_4.14.2..HEAD`), so
+still counted from the original fork point (`QLC+_4.14.2..HEAD`), plus
+a fixed 100 (so that none is below a build handed out before, 8949), so
 build numbers never go backwards when the base moves (0.3.0 was build
 2347). 4.14.4 is not an ancestor of the fork's history: its fixes came in
 as cherry-picks, so `git rev-list QLC+_4.14.4..HEAD` would count the
