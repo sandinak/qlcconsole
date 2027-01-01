@@ -67,6 +67,9 @@ private slots:
     /** Only a show or a fixture sent in may be big, and all that is still
      *  arriving has one limit together. */
     void onlyAnUploadMayBeBig();
+    /** Refused while it still sends, it is heard out: the answer arrives and
+     *  the connection stays until it is done. One that never stops is cut. */
+    void aRefusedUploadHearsWhy();
     /** A page that never finishes asking, or never takes its answer, is hung
      *  up on; a slow upload and an open page are not. */
     void aPageThatStallsIsHungUpOn();
