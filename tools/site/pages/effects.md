@@ -6,6 +6,14 @@ parent: features
 match_parent: yes
 toc: yes
 ---
+Put an effect on a group of lights and it runs wherever you aimed them,
+most in the look's own colours. qlcconsole comes with more than 70, and 160 more
+from WLED that play on ordinary fixtures too. Here are a few.
+
+Every clip was recorded in the app. The stage clips are its
+[Rig Overview](/features/rig-overview/), and the pixel clips are its effect
+preview.
+
 <style>
 .fx-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:1.3em;margin:1.2em 0 2em}
 @media(min-width:1100px){.fx-grid{width:1040px;margin-left:calc(50% - 520px)!important;max-width:none!important}}
@@ -16,13 +24,6 @@ toc: yes
 .fx-grid p{margin:0 0 .5em}
 .fx-grid .fx-for{margin:0;color:#b4b7bd;font-size:.93em}
 </style>
-Put an effect on a group of lights and it runs in that look's own colours,
-wherever you aimed it. qlcconsole comes with more than 70, and 160 more
-from WLED that play on ordinary fixtures too. Here are a few.
-
-Every clip was recorded in the app. The stage clips are its
-[Rig Overview](/features/rig-overview/), and the pixel clips are its effect
-preview.
 
 ## It starts somewhere
 
@@ -35,7 +36,7 @@ These begin at a point on your stage and travel out to every light from there. P
 
 ## Colour and shimmer
 
-On pars, pixel bars and strips alike. They take the colours you give the look.
+On pars, pixel bars and strips alike.
 
 <div class="fx-grid">
 <figure id="rainbow"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-rainbow-1.jpg" aria-label="Rainbow playing"><source src="../assets/fx-rainbow-1.mp4" type="video/mp4"></video><figcaption><h3>Rainbow</h3><p>Colour turns through every hue across the rig. Give it one colour and it makes a wave of that colour instead.</p><p class="fx-for">Good for: finales, curtain call</p></figcaption></figure>
@@ -70,8 +71,8 @@ The Matrix effects treat a group of pixels as one picture, however many lights i
 
 | You want to | So |
 |---|---|
-| **Find one** | Search by name or by what you mean: *breathe*, *circle*, *sky*. Each has a live preview, and the one you pick plays on the rig at once. |
-| **Change its colour** | Change the look's colour. The effect follows. |
+| **Find one** | Search by name or by what you mean: *breathe*, *circle*, *sky*. Each has a live preview, and the one you pick plays on the rig as you build. |
+| **Change its colour** | Change the look's colour and most effects follow. Fire keeps its own. |
 | **Set how it crosses the rig** | **Spread** runs it left to right, out from the centre or round a target. |
 | **Keep time with the music** | Tap the tempo, or follow MIDI clock. Effects on the beat all share one clock. |
 | **Layer them** | A movement and a sparkle play together on the same lights. |
@@ -97,5 +98,5 @@ var v=[].slice.call(document.querySelectorAll("video.fx")),c=navigator.connectio
 var still=(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)||(c&&c.saveData)||!("IntersectionObserver" in window);
 if(still){v.forEach(function(x){x.controls=true});return}
 var o=new IntersectionObserver(function(es){es.forEach(function(e){
-if(e.isIntersecting){var p=e.target.play();if(p)p.catch(function(){e.target.controls=true})}else e.target.pause()})},{threshold:.35});
+if(e.isIntersecting){var p=e.target.play();if(p)p.catch(function(x){if(x.name=="NotAllowedError")e.target.controls=true})}else e.target.pause()})},{threshold:.35});
 v.forEach(function(x){o.observe(x)})})();</script>
