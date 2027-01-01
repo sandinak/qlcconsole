@@ -13,6 +13,8 @@
 #include <QNetworkDatagram>
 #include <QHostAddress>
 #include <QtTest>
+#include <climits>
+#include <QRegularExpression>
 #include "../../../engine/test/common/stdprelude.h"
 
 #include "ddp_test.h"
@@ -30,22 +32,41 @@ namespace
 
         Listener() { socket.bind(QHostAddress::LocalHost, 0); }
         int port() const { return socket.localPort(); }
-        /** What arrived within @p ms (none waited for when nothing is due). */
-        QList<QByteArray> take(int ms = 300)
+        /** What arrived within @p ms: for "nothing was sent" (it waits
+         *  the whole time). Always looks at least once, and once more at
+         *  the end, so a test starved of the CPU past @p ms still reads what
+         *  the kernel already holds. */
+        QList<QByteArray> take(int ms)
+        {
+            return gather(INT_MAX, ms);
+        }
+        /** The @p n packets a frame is sent as: waited for until they have
+         *  all come, or @p ms (a loaded gate host, nice'd, can keep this
+         *  process off the CPU for far longer than a packet takes). */
+        QList<QByteArray> takeFrame(int n = 1, int ms = 5000)
+        {
+            return gather(n, ms);
+        }
+
+    private:
+        QList<QByteArray> gather(int n, int ms)
         {
             QElapsedTimer t;
             t.start();
-            while (t.elapsed() < ms)
+            for (;;)
             {
-                if (!socket.hasPendingDatagrams() && !socket.waitForReadyRead(20))
-                {
-                    if (!packets.isEmpty())
-                        break;
-                    continue;
-                }
                 while (socket.hasPendingDatagrams())
                     packets << socket.receiveDatagram().data();
+                if (packets.size() >= n || t.elapsed() >= ms)
+                    break;
+                socket.waitForReadyRead(qBound(1, int(ms - t.elapsed()), 50));
             }
+            // Anything that came in the last moment -- and, for a frame, a
+            // packet too many, which the test is there to see.
+            if (n != INT_MAX && packets.size() >= n)
+                socket.waitForReadyRead(30);
+            while (socket.hasPendingDatagrams())
+                packets << socket.receiveDatagram().data();
             QList<QByteArray> out = packets;
             packets.clear();
             return out;
@@ -125,7 +146,7 @@ void Ddp_Test::oneUniverseGoesAsOneFrameWithPush()
 
     const QByteArray uni = universeOf(512, 1);
     p.writeUniverse(0, 0, uni, true);
-    const QList<QByteArray> got = dev.take();
+    const QList<QByteArray> got = dev.takeFrame();
     QCOMPARE(got.size(), 1);
     QVERIFY(pushed(got.first()));
     QCOMPARE(offsetOf(got.first()), quint32(0));
@@ -153,7 +174,7 @@ void Ddp_Test::severalUniversesAreOneRunSentWhenAllHaveCome()
         if (k < 5)
             QVERIFY2(dev.take(60).isEmpty(), "nothing before the last universe came");
     }
-    const QList<QByteArray> got = dev.take();
+    const QList<QByteArray> got = dev.takeFrame(3);
     // 3,000 bytes in 1,440-byte packets: 1,440 + 1,440 + 120.
     QCOMPARE(got.size(), 3);
     QByteArray joined;
@@ -180,7 +201,7 @@ void Ddp_Test::rgbwIsSaidInTheDataType()
     aim(p, 3, "127.0.0.1", 1536, 64, 1, 4);   // 400 RGBW LEDs = 1,600 channels
     for (quint32 u = 0; u < 4; ++u)
         p.writeUniverse(u, 0, universeOf(512, char(u)), true);
-    const QList<QByteArray> got = dev.take();
+    const QList<QByteArray> got = dev.takeFrame(2);
     QCOMPARE(got.size(), 2);
     QCOMPARE(lengthOf(got.at(0)), 1440);        // 360 LEDs
     QCOMPARE(lengthOf(got.at(1)), 160);
@@ -199,7 +220,7 @@ void Ddp_Test::anUnchangedFrameGoesOnlyAsAKeepAlive()
     const QByteArray uni = universeOf(512, 9);
 
     p.writeUniverse(0, 0, uni, true);
-    QCOMPARE(dev.take().size(), 1);
+    QCOMPARE(dev.takeFrame().size(), 1);
     // The engine writes every frame; the look holds.
     for (int i = 0; i < 5; ++i)
         p.writeUniverse(0, 0, uni, false);
@@ -214,12 +235,12 @@ void Ddp_Test::anUnchangedFrameGoesOnlyAsAKeepAlive()
 
     QTest::qWait(1050);
     p.writeUniverse(0, 0, uni, false);
-    QCOMPARE(dev.take().size(), 1);         // the keep-alive
+    QCOMPARE(dev.takeFrame().size(), 1);         // the keep-alive
 
     QByteArray changed = uni;
     changed[5] = char(0x7F);
     p.writeUniverse(0, 0, changed, true);
-    const QList<QByteArray> got = dev.take();
+    const QList<QByteArray> got = dev.takeFrame();
     QCOMPARE(got.size(), 1);                // a change goes at once
     QCOMPARE(got.first().at(10 + 5), char(0x7F));
 }
@@ -235,7 +256,7 @@ void Ddp_Test::theKeepAliveDoesNotReadTheWallClock()
     p.setPort(dev.port());
     aim(p, 0, "127.0.0.1", 0, 30);
     p.writeUniverse(0, 0, universeOf(512, 9), true);
-    QCOMPARE(dev.take().size(), 1);
+    QCOMPARE(dev.takeFrame().size(), 1);
     // Counted from when the plugin started: seconds, not since 1970.
     const qint64 at = p.m_devices.value(QStringLiteral("127.0.0.1")).sentAt;
     QVERIFY2(at >= 0 && at < 3600 * 1000, qPrintable(QString::number(at)));
@@ -254,7 +275,7 @@ void Ddp_Test::aLateUniverseDoesNotHoldUpTheFrame()
     QVERIFY(dev.take(60).isEmpty());
     // Universe 1 never comes: the next frame of universe 0 sends this one.
     p.writeUniverse(0, 0, universeOf(512, 2), true);
-    const QList<QByteArray> got = dev.take();
+    const QList<QByteArray> got = dev.takeFrame();
     QCOMPARE(got.size(), 1);
     QCOMPARE(lengthOf(got.first()), 600);
     QCOMPARE(got.first().mid(10, 512), universeOf(512, 1));
@@ -271,11 +292,33 @@ void Ddp_Test::twoDevicesAreSentApart()
     aim(p, 1, "127.0.0.2", 0, 30);     // another device: never waited for by the first
 
     p.writeUniverse(0, 0, universeOf(512, 3), true);
-    const QList<QByteArray> got = dev.take();
+    const QList<QByteArray> got = dev.takeFrame();
     QCOMPARE(got.size(), 1);
     QCOMPARE(got.first().mid(10), universeOf(512, 3).left(30));
     QCOMPARE(p.framesSent("127.0.0.1"), 1);
     QCOMPARE(p.framesSent("127.0.0.2"), 0);
+}
+
+void Ddp_Test::aRefusedSendIsSaidAndGoesAgain()
+{
+    Listener dev;
+    DdpPlugin p;
+    p.init();
+    aim(p, 0, "127.0.0.1", 0, 30);
+    // Port 0: every OS refuses to send there (EINVAL / EADDRNOTAVAIL).
+    p.m_port = 0;
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("^\\[DDP\\] a frame to 127\\.0\\.0\\.1:0 was not sent"));
+    p.writeUniverse(0, 0, universeOf(512, 4), true);
+    QCOMPARE(p.sendFailures("127.0.0.1"), 1);
+    QCOMPARE(p.framesSent("127.0.0.1"), 0);             // not taken as sent
+
+    // The same look, nothing changed: it still goes, with the next write.
+    p.setPort(dev.port());
+    p.writeUniverse(0, 0, universeOf(512, 4), false);
+    const QList<QByteArray> got = dev.takeFrame();
+    QCOMPARE(got.size(), 1);
+    QCOMPARE(got.first().mid(10), universeOf(512, 4).left(30));
+    QCOMPARE(p.framesSent("127.0.0.1"), 1);
 }
 
 void Ddp_Test::noIpSendsNothingAndSaysSo()
