@@ -31,6 +31,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Quitting with Focus Mode on no longer crashes** (found 2027-01-01), nor with Run in a window of its own and a cue picked there. The show was saved by then. `Quitting_Test`.
 - **A show opens as it should under two open pages** (found 2026-12-31): a big one with the **DMX Monitor** window open took minutes, and one with fewer universes opened while **Connections** is up made a page for each universe that went. `Crashes_Test::aBigShowWithTheDmxMonitorOpen`, `::aShowWithFewerUniversesUnderConnections`.
 
+- **OSC in and MIDI Show Control in can be turned on in Connections**: their boxes stayed greyed in the running app, because the page was made after what it switches on. The same went for the page's buttons that lead to other tabs, and for a Set Up… in Control ▸ Control Surfaces… that leads to Connections. `AppViews_Test::connectionsTurnsOnWhatListens`.
+
 ## [0.6.2] - 2026-12-31
 
 0.6.2 is a fix release for shows in use. If you only read one line: Blackout
