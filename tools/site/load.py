@@ -37,7 +37,6 @@ NAV = [
         ("Build the show", "/features/cue-lists/", [
             ("Show Tree", "/features/cue-lists/#the-show-tree-the-show-as-cues"),
             ("Build and the Workbench", "/features/cue-lists/#build-and-the-workbench"),
-            ("Effects", "/features/effects/"),
             ("Songs on the Timeline", "/features/songs-on-the-timeline/")]),
         ("Run the show", "/features/running-the-show/", [
             ("Run and the Cue Runner", "/features/cue-lists/#run-and-the-cue-runner"),
@@ -46,6 +45,7 @@ NAV = [
             ("Game controllers", "/features/running-the-show/#run-the-show-from-a-game-controller"),
             ("Follow spot", "/features/running-the-show/#the-follow-spot"),
             ("Performance", "/features/performance/")]),
+        ("Effects", "/features/effects/"),
         ("Built on QLC+ 4", "/features/qlc-plus/", [
             ("Three views", "/features/qlc-plus/#three-views-classic-qlc-qlcconsole-everything")]),
         ("Gallery", "/features/gallery/", [
