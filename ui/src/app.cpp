@@ -8392,8 +8392,10 @@ void App::openContextWindow(QWidget *context, const QString &tabLabel)
 void App::slotReattachContext()
 {
     DetachedContext *window = qobject_cast<DetachedContext *>(sender());
+    QWidget *context = window != nullptr ? window->centralWidget() : nullptr;
+    if (context == nullptr)         // nothing in it to put back
+        return;
 
-    QWidget *context = window->centralWidget();
     int tabIndex = context->property("tabIndex").toInt();
     QIcon tabIcon = context->property("tabIcon").value<QIcon>();
     QString tabLabel = context->property("tabLabel").toString();
@@ -9065,8 +9067,19 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
                                 // interactive detach in slotDetachContext()).
                                 m_tab->removeTab(t);
                             }
-                            DetachedContext *dw = new DetachedContext(this);
-                            dw->setCentralWidget(w);
+                            /* In a window of its own already, and put away by
+                               the view: that window. A second one took the
+                               page out of it and left it up, empty. */
+                            DetachedContext *dw = nullptr;
+                            foreach (DetachedContext *up, findChildren<DetachedContext *>())
+                                if (up->centralWidget() == w)
+                                    dw = up;
+                            if (dw == nullptr)
+                            {
+                                dw = new DetachedContext(this);
+                                dw->setCentralWidget(w);
+                                connect(dw, SIGNAL(closing()), this, SLOT(slotReattachContext()));
+                            }
                             if (!geo.isEmpty())
                                 dw->restoreGeometry(geo);
                             else
@@ -9080,7 +9093,6 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
                             AppUtil::ensureWindowOnScreen(dw);
                             dw->show();
                             w->show();
-                            connect(dw, SIGNAL(closing()), this, SLOT(slotReattachContext()));
                             break;
                         }
                     }

@@ -283,6 +283,10 @@ private slots:
     /** "resize still has problems": no qlcconsole page holds the window
      *  wide (a page narrower than it is cut off on the right). */
     void pagesSquashWithTheWindow();
+    /** A show saved with a page in a window of its own, opened again with
+     *  that window up: the one window, not an empty one beside it, and an
+     *  empty one closes as any other. */
+    void aPageInItsOwnWindowIsInOneWindow();
     /** M1 (RC6): Connections ▸ Universes lists the open show's universes,
      *  no more: opening shows (File ▸ Open: clearDocument() + loadXML())
      *  added a show's worth of rows each time, and a rename went by row
