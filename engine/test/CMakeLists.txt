@@ -10,6 +10,7 @@ add_compile_definitions(QLC_TEST_RESOURCE_ROOT="${CMAKE_SOURCE_DIR}/resources/")
 include(common/surfacesim/surfacesim.cmake)
 
 add_subdirectory(aimsolver)
+add_subdirectory(betweenframes)
 add_subdirectory(beamocclusion)
 add_subdirectory(lightmap)
 add_subdirectory(blindeffects)

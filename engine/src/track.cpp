@@ -21,6 +21,7 @@
 #include <QXmlStreamWriter>
 #include <QDebug>
 
+#include "betweenframes.h"
 #include "sequence.h"
 #include "track.h"
 #include "scene.h"
@@ -293,6 +294,10 @@ ShowFunction *Track::showFunction(quint32 id)
 
 bool Track::removeShowFunction(ShowFunction *function, bool performDelete)
 {
+    // A show that plays holds its clips, and a frame looks at them
+    BetweenFrames hold(m_show != NULL ? m_show->doc() : NULL);
+    if (performDelete && m_show != NULL)
+        m_show->letGoOfClips({ function });
     QMutexLocker locker(&m_functionsMutex);
     if (m_functions.contains(function) == false)
         return false;

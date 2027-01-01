@@ -543,8 +543,8 @@ QList<Universe *> InputOutputMap::universes() const
 
 QList<Universe *> InputOutputMap::universesSnapshot()
 {
-    // tryLock, not lock: the claim is not recursive, and the tick that
-    // holds it may be the caller. Briefly waited for otherwise.
+    // tryLock, not lock: a thread that holds something the tick waits for may
+    // ask. Briefly waited for.
     if (m_universeMutex.tryLock(200))
     {
         const QList<Universe *> copy = m_universeArray;
@@ -648,13 +648,17 @@ void InputOutputMap::setGrandMasterValue(uchar value)
 {
     Q_ASSERT(m_grandMaster != NULL);
 
-    if (m_grandMaster->value() != value)
+    /* The timer clears m_universeChanged with every frame it lets go of, so a
+       new value is said for itself: cleared in between, the fader moved the
+       output and no one was told. */
+    const bool moved = m_grandMaster->value() != value;
+    if (moved)
     {
         m_grandMaster->setValue(value);
         m_universeChanged = true;
     }
 
-    if (m_universeChanged == true)
+    if (moved || m_universeChanged)
         emit grandMasterValueChanged(value);
 }
 
@@ -3859,7 +3863,7 @@ bool InputOutputMap::loadXML(QXmlStreamReader &root)
                 id = root.attributes().value(KXMLQLCUniverseID).toString().toUInt();
             if (addUniverse(id))
             {
-                Universe *uni = m_universeArray.last();
+                Universe *uni = m_universeArray.constLast();      // last() may write to the list, unclaimed
                 uni->loadXML(root, m_universeArray.count() - 1, this);
             }
             else

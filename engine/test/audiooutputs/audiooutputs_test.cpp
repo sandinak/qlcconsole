@@ -230,8 +230,16 @@ void AudioOutputs_Test::aSongWhoseOutputIsGoneStillEnds()
     m_doc->deleteFunction(song->id());
 }
 
-void AudioOutputs_Test::anotherFileWhileItFadesOut()
+void AudioOutputs_Test::anotherFileWhileItSounds_data()
 {
+    QTest::addColumn<bool>("stopped");
+    QTest::newRow("as it plays") << false;
+    QTest::newRow("as it fades out") << true;
+}
+
+void AudioOutputs_Test::anotherFileWhileItSounds()
+{
+    QFETCH(bool, stopped);
     Audio *song = new Audio(m_doc);
     song->m_sourceFileName = QStringLiteral("a song.wav");
     song->m_decoder = new SilentDecoder(Q_INT64_C(1) << 40);
@@ -239,15 +247,19 @@ void AudioOutputs_Test::anotherFileWhileItFadesOut()
     song->setFadeOutSpeed(60000);
     QVERIFY(m_doc->addFunction(song));
     song->start(m_doc->masterTimer(), FunctionParent::master());
-    QTRY_VERIFY(song->m_audio_out != nullptr && song->m_audio_out->isRunning());
-    // As the song's editor does before it takes the file
-    QVERIFY(song->stopAndWait());
-    QVERIFY(song->m_audio_out->isRunning());        // fading
+    QTRY_VERIFY(song->m_audio_out.load() != nullptr && song->m_audio_out.load()->isRunning());
+    if (stopped)
+    {
+        // As the song's editor does before it takes the file
+        QVERIFY(song->stopAndWait());
+        QVERIFY(song->m_audio_out.load()->isRunning());     // fading
+    }
 
     song->setSourceFileName(QStringLiteral("/nowhere/another song.wav"));
-    QVERIFY(song->m_audio_out == nullptr);
+    QVERIFY(song->m_audio_out.load() == nullptr);
     QVERIFY(song->m_decoder == nullptr);
     QTRY_COMPARE(s_alive.load(), 0);
+    QTRY_VERIFY(!song->isRunning());
     m_doc->deleteFunction(song->id());
 }
 

@@ -69,6 +69,10 @@ public:
     /** Stop the runner */
     void stop();
 
+    /** Clips about to be deleted from the show: not looked at again. What
+     *  one of them started plays on to its end. Between frames only. */
+    void letGo(const QList<ShowFunction *> &clips);
+
     /** The Doc is about to delete function @p fid. Told by the Show, under
      *  its runner lock: this runner is made and deleted on the timer thread,
      *  and one connected to the Doc itself was deleted while it was told. */

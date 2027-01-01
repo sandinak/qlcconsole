@@ -370,7 +370,10 @@ void Collection::setPause(bool enable)
 {
     Doc *doc = this->doc();
     Q_ASSERT(doc != NULL);
-    foreach (quint32 fid, m_runningChildren)
+    QMutexLocker locker(&m_functionListMutex);
+    const QSet<quint32> running = m_runningChildren;
+    locker.unlock();
+    for (quint32 fid : running)
     {
         Function *function = doc->function(fid);
         if (function == NULL) // may be NULL if deleted while running

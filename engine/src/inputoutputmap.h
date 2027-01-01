@@ -203,6 +203,7 @@ class QLC_ENGINE_EXPORT InputOutputMap final : public QObject
     Q_DISABLE_COPY(InputOutputMap)
 
     friend class InputPatch;
+    friend class BetweenFrames;
 
     /*********************************************************************
      * Initialization
@@ -501,12 +502,15 @@ private:
     QList<Universe *> m_universeArray;
 
     /** When true, universes are dumped. Otherwise not. */
-    bool m_universeChanged;
+    std::atomic<bool> m_universeChanged;
 
     /** Mutex guarding m_universeArray. Never held over a call that
      *  reaches a device: patch changes are made with an IODeferral open
-     *  (iodeferral.h), and their device calls run after it is let go. */
-    QMutex m_universeMutex;
+     *  (iodeferral.h), and their device calls run after it is let go.
+     *  A frame is worked out under it, so an edit to what a frame reads
+     *  waits for it (BetweenFrames). Recursive: such an edit may be made
+     *  while the universes are claimed. */
+    QRecursiveMutex m_universeMutex;
     /** claimUniverses() opened the outermost IODeferral (iodeferral.h) */
     bool m_claimDeferral = false;
 

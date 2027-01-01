@@ -80,7 +80,7 @@ private:
     Doc *m_doc;
     QMutex m_mutex;
     QMap <QPair<quint32,quint32>,uchar> m_values;
-    bool m_outputEnabled;
+    std::atomic<bool> m_outputEnabled;  //!< set on the GUI thread, read each tick
     bool m_clearRequest;
     bool m_changed;
     std::atomic<bool> m_holdsShowOnly { false };

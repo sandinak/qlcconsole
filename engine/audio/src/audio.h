@@ -179,8 +179,11 @@ private:
 private:
     /** Instance of an AudioDecoder to perform actual audio decoding */
     AudioDecoder *m_decoder;
-    /** output interface to render audio data got from m_decoder */
-    AudioRenderer *m_audio_out;
+    /** output interface to render audio data got from m_decoder.
+     *  Made and let go of on the output timer's thread, asked of on the
+     *  Doc's (a fader, Pause): take it once, then use what was taken. It is
+     *  only ever deleted by the Doc's event loop. */
+    std::atomic<AudioRenderer *> m_audio_out;
     /** Audio device to use for rendering */
     QString m_audioDevice;
     /** Name of the source audio file */

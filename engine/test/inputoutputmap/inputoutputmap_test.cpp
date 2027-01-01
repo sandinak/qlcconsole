@@ -4975,4 +4975,42 @@ void InputOutputMap_Test::stockGamepadInputProfiles()
     QVERIFY(iom.stockInputProfile("joystick").isEmpty());
 }
 
+void InputOutputMap_Test::loadingNeverWritesTheUniverseListUnclaimed()
+{
+    /* The timer's tick holds a copy of the list while a show opens. The
+       loader's list then has to stay the array it added the universe to:
+       taken out through a writing accessor it was moved, unclaimed, under
+       the next tick's copy. */
+    InputOutputMap iom(m_doc, 1);
+    QList<Universe *> tick;
+    connect(&iom, &InputOutputMap::universeAdded, this, [&]() { tick = iom.claimUniverses(); iom.releaseUniverses(false); });
+    QVERIFY(loadIOMap(iom, "<InputOutputMap><Universe Name=\"One\" ID=\"0\"/></InputOutputMap>"));
+    QCOMPARE(tick.size(), 1);
+    QVERIFY(iom.m_universeArray.constData() == tick.constData());
+}
+
+void InputOutputMap_Test::aMovedGrandMasterIsAlwaysSaid()
+{
+    /* Each frame ends by clearing "the universes changed", on the timer's
+       thread. Landing between the move and its signal, the fader moved the
+       output and the screen kept the old value. */
+    InputOutputMap iom(m_doc, 1);
+    std::atomic<bool> over{false};
+    std::thread timer([&]() {
+        while (!over)
+        {
+            iom.claimUniverses();
+            iom.releaseUniverses(false);
+        }
+    });
+    int said = 0;
+    connect(&iom, &InputOutputMap::grandMasterValueChanged, this, [&]() { ++said; });
+    const int moves = 200000;
+    for (int i = 0; i < moves; ++i)
+        iom.setGrandMasterValue(uchar(i % 2 ? 200 : 100));
+    over = true;
+    timer.join();
+    QCOMPARE(said, moves);
+}
+
 QTEST_GUILESS_MAIN(InputOutputMap_Test)

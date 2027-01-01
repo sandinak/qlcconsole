@@ -39,6 +39,7 @@
 #include "collection.h"
 #include "rgbmatrix.h"
 #include "function.h"
+#include "betweenframes.h"
 #include "sequence.h"
 #include "chaser.h"
 #include "audio.h"
@@ -1564,6 +1565,9 @@ bool Function::stopAndWait()
 
 int Function::registerAttribute(QString name, int flags, qreal min, qreal max, qreal value)
 {
+    // The list itself moves here (a show given a track): between two frames.
+    BetweenFrames hold(doc());
+    QMutexLocker locker(&m_attributesMutex);
     for (int i = 0; i < m_attributes.count(); i++)
     {
         if (m_attributes[i].m_name == name)
@@ -1597,6 +1601,7 @@ int Function::requestAttributeOverride(int attributeIndex, qreal value)
 
     int attributeID = invalidAttributeId();
 
+    QMutexLocker locker(&m_attributesMutex);
     if (m_attributes.at(attributeIndex).m_flags & Single)
     {
         QMap <int, AttributeOverride>::iterator it = m_overrideMap.begin();
@@ -1630,6 +1635,8 @@ int Function::requestAttributeOverride(int attributeIndex, qreal value)
         qDebug() << name() << "Override requested for existing attribute" << attributeIndex << "value" << value << "single ID" << attributeID;
     }
 
+    locker.unlock();
+
     // actually apply the new override value
     adjustAttribute(value, attributeID);
 
@@ -1638,6 +1645,7 @@ int Function::requestAttributeOverride(int attributeIndex, qreal value)
 
 void Function::releaseAttributeOverride(int attributeId)
 {
+    QMutexLocker locker(&m_attributesMutex);
     if (m_overrideMap.contains(attributeId) == false)
         return;
 
@@ -1652,6 +1660,8 @@ void Function::releaseAttributeOverride(int attributeId)
 
 bool Function::unregisterAttribute(QString name)
 {
+    BetweenFrames hold(doc());
+    QMutexLocker locker(&m_attributesMutex);
     for (int i = 0; i < m_attributes.count(); i++)
     {
         if (m_attributes[i].m_name == name)
@@ -1665,6 +1675,7 @@ bool Function::unregisterAttribute(QString name)
 
 bool Function::renameAttribute(int idx, QString newName)
 {
+    QMutexLocker locker(&m_attributesMutex);
     if (idx < 0 || idx >= m_attributes.count())
         return false;
     m_attributes[idx].m_name = newName;
@@ -1681,6 +1692,7 @@ int Function::adjustAttribute(qreal value, int attributeId)
 
     //qDebug() << name() << "Attribute ID:" << attributeId << ", val:" << value;
 
+    QMutexLocker locker(&m_attributesMutex);
     if (attributeId < OVERRIDE_ATTRIBUTE_START_ID)
     {
         if (attributeId >= m_attributes.count() || m_attributes[attributeId].m_value == value)
@@ -1701,15 +1713,18 @@ int Function::adjustAttribute(qreal value, int attributeId)
         calculateOverrideValue(attrIndex);
     }
 
-    emit attributeChanged(attrIndex, m_attributes[attrIndex].m_isOverridden ?
-                                     m_attributes[attrIndex].m_overrideValue :
-                                     m_attributes[attrIndex].m_value);
+    const Attribute &now = m_attributes.at(attrIndex);
+    const qreal plays = now.m_isOverridden ? now.m_overrideValue : now.m_value;
+    locker.unlock();
+
+    emit attributeChanged(attrIndex, plays);
 
     return attrIndex;
 }
 
 void Function::resetAttributes()
 {
+    QMutexLocker locker(&m_attributesMutex);
     for (int i = 0; i < m_attributes.count(); i++)
     {
         m_attributes[i].m_isOverridden = false;
@@ -1742,9 +1757,12 @@ int Function::getAttributeIndex(QString name) const
 
 QList<Attribute> Function::attributes() const
 {
-    return m_attributes;
+    // A copy of its own: one shared would move the list under a reader.
+    QMutexLocker locker(&m_attributesMutex);
+    return QList<Attribute>(m_attributes.cbegin(), m_attributes.cend());
 }
 
+/** With m_attributesMutex held. */
 void Function::calculateOverrideValue(int attributeIndex)
 {
     if (attributeIndex >= m_attributes.count())

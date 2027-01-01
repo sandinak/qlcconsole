@@ -24,6 +24,7 @@
 #include <QSet>
 
 #include "fixturegroup.h"
+#include "betweenframes.h"
 #include "qlcpoint.h"
 #include "fixture.h"
 #include "doc.h"
@@ -197,6 +198,7 @@ bool FixtureGroup::assignHead(const QLCPoint& pt, const GroupHead& head)
     if (size().isValid() == false)
         setSize(QSize(1, 1));
 
+    BetweenFrames hold(doc());
     if (pt.isNull() == false)
     {
         m_heads[pt] = head;
@@ -218,6 +220,7 @@ bool FixtureGroup::assignHead(const QLCPoint& pt, const GroupHead& head)
                     if (m_heads.contains(tmp) == false)
                     {
                         m_heads[tmp] = head;
+                        hold.done();
                         emit changed(this->id());
                         return true;
                     }
@@ -227,6 +230,7 @@ bool FixtureGroup::assignHead(const QLCPoint& pt, const GroupHead& head)
             ymax++;
         }
     }
+    hold.done();
 
     emit changed(this->id());
     return true;
@@ -234,10 +238,12 @@ bool FixtureGroup::assignHead(const QLCPoint& pt, const GroupHead& head)
 
 void FixtureGroup::setHeadSubGroup(const QLCPoint& pt, quint32 subGroupId)
 {
+    BetweenFrames hold(doc());
     if (subGroupId == 0)
         m_headSubGroup.remove(pt);
     else
         m_headSubGroup[pt] = subGroupId;
+    hold.done();
     emit changed(this->id());
 }
 
@@ -255,9 +261,11 @@ void FixtureGroup::restoreState(const QSize& sz,
                                 const QMap<QLCPoint, GroupHead>& heads,
                                 const QMap<QLCPoint, quint32>& subGroups)
 {
+    BetweenFrames hold(doc());
     m_size = sz;
     m_heads = heads;
     m_headSubGroup = subGroups;
+    hold.done();
     emit changed(this->id());
 }
 
@@ -268,6 +276,7 @@ void FixtureGroup::notifyChanged()
 
 void FixtureGroup::resignFixture(quint32 id)
 {
+    BetweenFrames hold(doc());
     QMap <QLCPoint,GroupHead>::iterator it = m_heads.begin();
     while(it != m_heads.end())
     {
@@ -280,13 +289,16 @@ void FixtureGroup::resignFixture(quint32 id)
             it++;
     }
 
+    hold.done();
     emit changed(this->id());
 }
 
 bool FixtureGroup::resignHead(const QLCPoint& pt)
 {
+    BetweenFrames hold(doc());
     const int removed = m_heads.remove(pt);
     m_headSubGroup.remove(pt);
+    hold.done();
     if (removed)
         emit changed(this->id());
 
@@ -297,6 +309,7 @@ void FixtureGroup::swap(const QLCPoint& a, const QLCPoint& b)
 {
     if (a.x() < 0 || a.y() < 0 || b.x() < 0 || b.y() < 0)
         return;
+    BetweenFrames hold(doc());
     GroupHead ah = m_heads.value(a);
     GroupHead bh = m_heads.value(b);
 
@@ -316,12 +329,15 @@ void FixtureGroup::swap(const QLCPoint& a, const QLCPoint& b)
     if (bsg != 0) m_headSubGroup[a] = bsg; else m_headSubGroup.remove(a);
     if (asg != 0) m_headSubGroup[b] = asg; else m_headSubGroup.remove(b);
 
+    hold.done();
     emit changed(this->id());
 }
 
 void FixtureGroup::reset()
 {
+    BetweenFrames hold(doc());
     m_heads.clear();
+    hold.done();
     emit changed(this->id());
 }
 
@@ -372,7 +388,9 @@ void FixtureGroup::slotFixtureRemoved(quint32 id)
 
 void FixtureGroup::setSize(const QSize& sz)
 {
+    BetweenFrames hold(doc());
     m_size = sz;
+    hold.done();
     emit changed(this->id());
 }
 

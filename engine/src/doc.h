@@ -969,7 +969,8 @@ protected:
     QHash <quint32, Fixture*> m_fixtures;
 
     /** Fixtures list cache */
-    bool m_fixturesListCacheUpToDate;
+    mutable std::atomic<bool> m_fixturesListCacheUpToDate;
+    mutable QMutex m_fixturesListMutex;     //!< while the list is worked out again
     QList<Fixture*> m_fixturesListCache;
 
     /** What the universes were last told a channel is: what says whether it

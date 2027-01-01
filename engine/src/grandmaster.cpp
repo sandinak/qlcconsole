@@ -113,7 +113,7 @@ void GrandMaster::setValueMode(GrandMaster::ValueMode mode)
 
 GrandMaster::ValueMode GrandMaster::valueMode() const
 {
-    return m_valueMode;
+    return m_valueMode.load(std::memory_order_relaxed);
 }
 
 void GrandMaster::setChannelMode(GrandMaster::ChannelMode mode)
@@ -139,24 +139,24 @@ void GrandMaster::setChannelMode(GrandMaster::ChannelMode mode)
 
 GrandMaster::ChannelMode GrandMaster::channelMode() const
 {
-    return m_channelMode;
+    return m_channelMode.load(std::memory_order_relaxed);
 }
 
 void GrandMaster::setValue(uchar value)
 {
-    m_value = value;
-    m_fraction = CLAMP(double(value) / double(UCHAR_MAX), 0.0, 1.0);
+    m_value.store(value, std::memory_order_relaxed);
+    m_fraction.store(CLAMP(double(value) / double(UCHAR_MAX), 0.0, 1.0), std::memory_order_relaxed);
 
     emit valueChanged(value);
 }
 
 uchar GrandMaster::value() const
 {
-    return m_value;
+    return m_value.load(std::memory_order_relaxed);
 }
 
 double GrandMaster::fraction() const
 {
-    return m_fraction;
+    return m_fraction.load(std::memory_order_relaxed);
 }
 

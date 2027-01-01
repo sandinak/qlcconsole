@@ -375,6 +375,23 @@ void ShowRunner::dropRemovedChildren()
     }
 }
 
+void ShowRunner::letGo(const QList<ShowFunction *> &clips)
+{
+    const auto drop = [&clips](QList<ShowFunction *> &queue, int &next)
+    {
+        for (int i = int(queue.count()) - 1; i >= 0; i--)
+        {
+            if (!clips.contains(queue.at(i)))
+                continue;
+            queue.removeAt(i);
+            if (i < next)
+                next--;
+        }
+    };
+    drop(m_timeFunctions, m_currentTimeFunctionIndex);
+    drop(m_beatFunctions, m_currentBeatFunctionIndex);
+}
+
 void ShowRunner::releaseChild(Function *f)
 {
     if (f == NULL)

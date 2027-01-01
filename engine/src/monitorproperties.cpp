@@ -279,6 +279,8 @@ bool MonitorProperties::restoreSnapshot(const QByteArray &snap, const Doc *mainD
             m_retired.append(qMakePair(now, std::function<void()>([objs]() { qDeleteAll(objs); })));
     };
 
+    // No frame sees the stage half put back (a light aimed from nowhere).
+    BetweenFrames hold(m_inDoc);
     // Set the structures aside (so reset() does not delete them) ...
     auto oldTrusses = m_trusses;         m_trusses.clear();
     auto oldPlatforms = m_platforms;     m_platforms.clear();
@@ -300,8 +302,7 @@ bool MonitorProperties::restoreSnapshot(const QByteArray &snap, const Doc *mainD
         m_liveBlocking.store(liveWas, std::memory_order_release);
     /* reset() clears it quietly and loadXML() only says so when it sets it
        on: an undo back to "off" has to be said too. */
-    if (autoStageLooks() != autoLooksWere)
-        emit autoStageLooksChanged(autoStageLooks());
+    const bool autoLooksDiffer = autoStageLooks() != autoLooksWere;
 
     /* ... then keep every one the snapshot has just as it is: the same
        object, so whatever holds it -- an editor still open around the one
@@ -341,7 +342,10 @@ bool MonitorProperties::restoreSnapshot(const QByteArray &snap, const Doc *mainD
     recomputeChildTrusses();
     recomputeHangers();
     recomputeAnchoredFrames();
+    hold.done();
 
+    if (autoLooksDiffer)
+        emit autoStageLooksChanged(autoStageLooks());
     QSet<quint32> fids(before.begin(), before.end());
     foreach (quint32 fid, m_rigProps.keys())
         fids.insert(fid);
@@ -701,6 +705,7 @@ void MonitorProperties::setApronHeightAuto()
 
 bool MonitorProperties::syncApron()
 {
+    BetweenFrames hold(m_inDoc);
     if (m_loadingXml)
         return false;
     const float depth = apronDepth();
@@ -1116,7 +1121,8 @@ QString MonitorProperties::formatStageOffset(const StageOffset &offset, Measurem
     const double step = spoken ? 1.0
                                : (feet ? 1.0 / 12.0 : (unit == MU::Metres ? 0.1 : 1.0));
     auto rounded = [per, step](float metres) {
-        const double inUnits = double(metres) / per;
+        // A damaged show's place: not a number, or further than is kept.
+        const double inUnits = (qIsNaN(metres) ? 0.0 : qBound(-2.0e6, double(metres), 2.0e6)) / per;
         return std::round(std::fabs(inUnits) / step) * step;
     };
     auto number = [feet, spoken, unit](double v) {
@@ -1355,6 +1361,7 @@ void MonitorProperties::setPointOfView(MonitorProperties::PointOfView pov)
 void MonitorProperties::setGoboSwap(quint32 fid, quint32 channel, uchar slotMin,
                                     const QString &image)
 {
+    BetweenFrames hold(m_inDoc);
     const QPair<quint32, int> key(channel, int(slotMin));
     if (image.isEmpty())
     {
@@ -1403,6 +1410,7 @@ QMap<QPair<quint32, int>, QString> MonitorProperties::goboNames(quint32 fid) con
 
 void MonitorProperties::clearGoboSwaps(quint32 fid)
 {
+    BetweenFrames hold(m_inDoc);
     m_goboSwaps.remove(fid);
     QMutexLocker lock(&m_goboNameMutex);
     m_goboNames.remove(fid);
@@ -1420,6 +1428,7 @@ QMap<QPair<quint32, int>, QString> MonitorProperties::goboSwaps(quint32 fid) con
 
 void MonitorProperties::removeFixture(quint32 fid)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_fixtureItems.contains(fid))
         m_fixtureItems.take(fid);
 
@@ -1440,6 +1449,7 @@ void MonitorProperties::removeFixture(quint32 fid)
 
 void MonitorProperties::removeFixture(quint32 fid, quint16 head, quint16 linked)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_fixtureItems.contains(fid) == false)
         return;
 
@@ -1484,6 +1494,7 @@ bool MonitorProperties::containsItem(quint32 fid, quint16 head, quint16 linked)
 
 void MonitorProperties::setFixturePosition(quint32 fid, quint16 head, quint16 linked, QVector3D pos)
 {
+    BetweenFrames hold(m_inDoc);
     //qDebug() << Q_FUNC_INFO << "X:" << pos.x() << "Y:" << pos.y();
     if (head == 0 && linked == 0)
     {
@@ -1511,6 +1522,7 @@ QVector3D MonitorProperties::fixturePosition(quint32 fid, quint16 head, quint16 
 
 void MonitorProperties::setFixtureRotation(quint32 fid, quint16 head, quint16 linked, QVector3D degrees)
 {
+    BetweenFrames hold(m_inDoc);
     if (head == 0 && linked == 0)
     {
         m_fixtureItems[fid].m_baseItem.m_rotation = degrees;
@@ -1537,6 +1549,7 @@ QVector3D MonitorProperties::fixtureRotation(quint32 fid, quint16 head, quint16 
 
 void MonitorProperties::setFixtureGelColor(quint32 fid, quint16 head, quint16 linked, QColor col)
 {
+    BetweenFrames hold(m_inDoc);
     //qDebug() << Q_FUNC_INFO << "Gel color:" << col;
     if (head == 0 && linked == 0)
     {
@@ -1564,6 +1577,7 @@ QColor MonitorProperties::fixtureGelColor(quint32 fid, quint16 head, quint16 lin
 
 void MonitorProperties::setFixtureUnit(quint32 fid, int unit)
 {
+    BetweenFrames hold(m_inDoc);
     m_fixtureItems[fid].m_baseItem.m_unit = qMax(0, unit);
 }
 
@@ -1575,6 +1589,7 @@ int MonitorProperties::fixtureUnit(quint32 fid) const
 
 void MonitorProperties::setFixtureChannel(quint32 fid, int channel)
 {
+    BetweenFrames hold(m_inDoc);
     m_fixtureItems[fid].m_baseItem.m_channel = qMax(0, channel);
 }
 
@@ -1586,6 +1601,7 @@ int MonitorProperties::fixtureChannel(quint32 fid) const
 
 void MonitorProperties::setFixturePurpose(quint32 fid, const QString &purpose)
 {
+    BetweenFrames hold(m_inDoc);
     m_fixtureItems[fid].m_baseItem.m_purpose = purpose;
 }
 
@@ -1597,6 +1613,7 @@ QString MonitorProperties::fixturePurpose(quint32 fid) const
 
 void MonitorProperties::setFixtureFixedZoom(quint32 fid, quint16 head, quint16 linked, int degrees)
 {
+    BetweenFrames hold(m_inDoc);
     if (head == 0 && linked == 0)
     {
         m_fixtureItems[fid].m_baseItem.m_zoom = degrees;
@@ -1623,6 +1640,7 @@ int MonitorProperties::fixtureFixedZoom(quint32 fid, quint16 head, quint16 linke
 
 void MonitorProperties::setFixtureName(quint32 fid, quint16 head, quint16 linked, QString name)
 {
+    BetweenFrames hold(m_inDoc);
     if (head == 0 && linked == 0)
     {
         m_fixtureItems[fid].m_baseItem.m_name = name;
@@ -1649,6 +1667,7 @@ QString MonitorProperties::fixtureName(quint32 fid, quint16 head, quint16 linked
 
 void MonitorProperties::setFixtureFlags(quint32 fid, quint16 head, quint16 linked, quint32 flags)
 {
+    BetweenFrames hold(m_inDoc);
     if (head == 0 && linked == 0)
     {
         m_fixtureItems[fid].m_baseItem.m_flags = flags;
@@ -1675,6 +1694,7 @@ quint32 MonitorProperties::fixtureFlags(quint32 fid, quint16 head, quint16 linke
 
 void MonitorProperties::setFixtureLayer(quint32 fid, quint32 layerId)
 {
+    BetweenFrames hold(m_inDoc);
     m_fixtureItems[fid].m_baseItem.m_layerId = layerId;
 }
 
@@ -1687,6 +1707,7 @@ quint32 MonitorProperties::fixtureLayer(quint32 fid) const
 
 void MonitorProperties::setFixtureGroup(quint32 fid, quint32 groupId)
 {
+    BetweenFrames hold(m_inDoc);
     m_fixtureItems[fid].m_baseItem.m_groupId = groupId;
 }
 
@@ -1712,6 +1733,7 @@ PreviewItem MonitorProperties::fixtureItem(quint32 fid, quint16 head, quint16 li
 
 void MonitorProperties::setFixtureItem(quint32 fid, quint16 head, quint16 linked, PreviewItem props)
 {
+    BetweenFrames hold(m_inDoc);
     if (head == 0 && linked == 0)
     {
         m_fixtureItems[fid].m_baseItem = props;
@@ -1949,6 +1971,7 @@ quint32 MonitorProperties::nextGroupId() const
 void MonitorProperties::createGroup(quint32 id, const QString &name,
                                     quint32 layerId, quint32 parentGroupId)
 {
+    BetweenFrames hold(m_inDoc);
     if (id == 0)
         return;
     MonitorGroup g;
@@ -1968,29 +1991,34 @@ void MonitorProperties::ensureGroup(quint32 id, quint32 layerId)
 
 void MonitorProperties::removeGroup(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     m_groups.remove(id);
 }
 
 void MonitorProperties::setGroupName(quint32 id, const QString &name)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
         m_groups[id].name = name;
 }
 
 void MonitorProperties::setGroupLayer(quint32 id, quint32 layerId)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
         m_groups[id].layerId = layerId;
 }
 
 void MonitorProperties::setGroupParent(quint32 id, quint32 parentGroupId)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
         m_groups[id].parentGroupId = parentGroupId;
 }
 
 void MonitorProperties::setGroupAnchor(quint32 id, const QString &kind, quint32 anchorId)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
     {
         m_groups[id].anchorKind = kind;
@@ -2009,6 +2037,7 @@ QList<MonitorProperties::MonitorGroup> MonitorProperties::childGroups(quint32 pa
 
 void MonitorProperties::setGroupAssembly(quint32 gid, bool on)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(gid))
         m_groups[gid].assembly = on;
 }
@@ -2028,6 +2057,7 @@ quint32 MonitorProperties::assemblyOf(quint32 gid) const
 
 void MonitorProperties::setGroupLocked(quint32 gid, bool locked)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(gid))
         m_groups[gid].locked = locked;
 }
@@ -2047,12 +2077,14 @@ bool MonitorProperties::groupChainLocked(quint32 gid) const
 
 void MonitorProperties::setGroupHasFrame(quint32 id, bool on)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
         m_groups[id].hasFrame = on;
 }
 
 void MonitorProperties::setGroupFrame(quint32 id, const QVector3D &origin, float rotationDeg)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
     {
         m_groups[id].origin   = origin;
@@ -2062,18 +2094,21 @@ void MonitorProperties::setGroupFrame(quint32 id, const QVector3D &origin, float
 
 void MonitorProperties::setGroupOrigin(quint32 id, const QVector3D &origin)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
         m_groups[id].origin = origin;
 }
 
 void MonitorProperties::setGroupRotation(quint32 id, float rotationDeg)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
         m_groups[id].rotation = rotationDeg;
 }
 
 void MonitorProperties::setGroupBinding(quint32 id, quint32 fxGroupId, float pitchX, float pitchY)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
     {
         m_groups[id].boundFxGroup = fxGroupId;
@@ -2138,6 +2173,7 @@ quint32 MonitorProperties::nextTrussId() const
 
 Truss *MonitorProperties::addTruss()
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = nextTrussId();
     Truss *t = new Truss(id, this);
     m_trusses.insert(id, t);
@@ -2174,6 +2210,7 @@ static QVector3D barFaceVector(int face)
 
 void MonitorProperties::recomputeAnchoredFrames()
 {
+    BetweenFrames hold(m_inDoc);
     // A studio group anchored to a platform is SLAVED to it: its local frame
     // origin tracks the platform's reference corner (upstage-left) and turns
     // with it, so the frame's axes are the platform's own. The origin Z is the platform's BASE
@@ -2212,6 +2249,7 @@ void MonitorProperties::turnFixtureFacing(quint32 fid, float deltaDeg)
 
 void MonitorProperties::turnPlatform(quint32 id, float deg)
 {
+    BetweenFrames hold(m_inDoc);
     StagePlatform *pl = m_platforms.value(id, nullptr);
     if (pl == nullptr)
         return;
@@ -2399,6 +2437,7 @@ void MonitorProperties::recomputePipeAnchors()
 
 void MonitorProperties::removeTruss(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     // The group the truss anchored (its bound fixtures live here).
     quint32 gid = 0;
     if (Truss *t = m_trusses.value(id, nullptr))
@@ -2436,7 +2475,9 @@ void MonitorProperties::removeTruss(quint32 id)
             m_groups.remove(gid);
     }
 
-    deleteStructure(m_trusses.take(id));
+    Truss *gone = m_trusses.take(id);
+    hold.done();
+    deleteStructure(gone);
 }
 
 /*********************************************************************
@@ -2454,6 +2495,7 @@ quint32 MonitorProperties::nextPlatformId() const
 
 StagePlatform *MonitorProperties::addPlatform()
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = nextPlatformId();
     StagePlatform *p = new StagePlatform(id, this);
     m_platforms.insert(id, p);
@@ -2462,6 +2504,7 @@ StagePlatform *MonitorProperties::addPlatform()
 
 void MonitorProperties::removePlatform(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     // Un-mount any fixtures that were rigged on this riser (face or deck).
     for (auto it = m_rigProps.begin(); it != m_rigProps.end(); ++it)
     {
@@ -2491,7 +2534,9 @@ void MonitorProperties::removePlatform(quint32 id)
         }
     }
 
-    deleteStructure(m_platforms.take(id));
+    StagePlatform *gone = m_platforms.take(id);
+    hold.done();
+    deleteStructure(gone);
 }
 
 quint32 MonitorProperties::nextPipeId() const
@@ -2504,6 +2549,7 @@ quint32 MonitorProperties::nextPipeId() const
 
 Pipe *MonitorProperties::addPipe()
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = nextPipeId();
     Pipe *b = new Pipe(id, this);
     m_pipes.insert(id, b);
@@ -2512,6 +2558,7 @@ Pipe *MonitorProperties::addPipe()
 
 void MonitorProperties::removePipe(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     // Un-mount any fixtures that were rigged on this pipe.
     for (auto it = m_rigProps.begin(); it != m_rigProps.end(); ++it)
         if (it->pipeId == id)
@@ -2522,7 +2569,9 @@ void MonitorProperties::removePipe(quint32 id)
         if (p->parentPipeId() == id)
             p->setParentPipeId(Pipe::invalidId());
 
-    deleteStructure(m_pipes.take(id));
+    Pipe *gone = m_pipes.take(id);
+    hold.done();
+    deleteStructure(gone);
 }
 
 quint32 MonitorProperties::nextStandId() const
@@ -2794,6 +2843,7 @@ quint32 MonitorProperties::nextSceneryId() const
 
 Scenery *MonitorProperties::addScenery()
 {
+    BetweenFrames hold(m_inDoc);
     Scenery *s = new Scenery(nextSceneryId(), this);
     m_sceneries.insert(s->id(), s);
     Fixture::invalidateGuesses(this);
@@ -2802,12 +2852,16 @@ Scenery *MonitorProperties::addScenery()
 
 void MonitorProperties::removeScenery(quint32 id)
 {
-    deleteStructure(m_sceneries.take(id));
+    BetweenFrames hold(m_inDoc);
+    Scenery *gone = m_sceneries.take(id);
+    hold.done();
+    deleteStructure(gone);
     Fixture::invalidateGuesses(this);
 }
 
 Stand *MonitorProperties::addStand()
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = nextStandId();
     Stand *s = new Stand(id, this);
     m_stands.insert(id, s);
@@ -2816,6 +2870,7 @@ Stand *MonitorProperties::addStand()
 
 void MonitorProperties::removeStand(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     // Detach any pipes that stood on it (they revert to their own base).
     foreach (Pipe *p, m_pipes)
         if (p->standId() == id)
@@ -2828,7 +2883,9 @@ void MonitorProperties::removeStand(quint32 id)
         if (t->endStandId() == id)
             t->setEndStandId(Stand::invalidId());   // the other end stays where it was
     }
-    deleteStructure(m_stands.take(id));
+    Stand *gone = m_stands.take(id);
+    hold.done();
+    deleteStructure(gone);
 }
 
 void MonitorProperties::recomputeStandMounts()
@@ -2890,6 +2947,7 @@ quint32 MonitorProperties::nextTowerId() const
 
 Tower *MonitorProperties::addTower()
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = nextTowerId();
     Tower *t = new Tower(id, this);
     m_towers.insert(id, t);
@@ -2906,6 +2964,7 @@ quint32 MonitorProperties::nextHangerId() const
 
 Hanger *MonitorProperties::addHanger(Hanger::ParentKind kind, quint32 parentId)
 {
+    BetweenFrames hold(m_inDoc);
     const quint32 id = nextHangerId();
     Hanger *h = new Hanger(id, this);
     h->setName(QStringLiteral("Hanger %1").arg(id + 1));
@@ -2924,6 +2983,7 @@ Hanger *MonitorProperties::addHanger(Hanger::ParentKind kind, quint32 parentId)
 
 bool MonitorProperties::adoptHanger(Hanger *h)
 {
+    BetweenFrames hold(m_inDoc);
     if (h == nullptr || m_hangers.contains(h->id()))
         return false;
     m_hangers.insert(h->id(), h);
@@ -2933,6 +2993,7 @@ bool MonitorProperties::adoptHanger(Hanger *h)
 
 bool MonitorProperties::adoptTruss(Truss *t)
 {
+    BetweenFrames hold(m_inDoc);
     if (t == nullptr || m_trusses.contains(t->id()))
         return false;
     m_trusses.insert(t->id(), t);
@@ -2941,6 +3002,7 @@ bool MonitorProperties::adoptTruss(Truss *t)
 
 void MonitorProperties::removeHanger(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     if (!m_hangers.contains(id))
         return;
     // What hung on it stays where it was, unmounted.
@@ -2953,7 +3015,9 @@ void MonitorProperties::removeHanger(quint32 id)
                 m_fixtureItems[it.key()].m_baseItem.m_position =
                     QVector3D(at.x() * 1000.0f, at.y() * 1000.0f, at.z() * 1000.0f);
         }
-    deleteStructure(m_hangers.take(id));
+    Hanger *gone = m_hangers.take(id);
+    hold.done();
+    deleteStructure(gone);
 }
 
 QList<Hanger*> MonitorProperties::hangersOn(Hanger::ParentKind kind, quint32 parentId) const
@@ -3019,10 +3083,13 @@ void MonitorProperties::removeTower(quint32 id)
 {
     foreach (Hanger *h, hangersOn(Hanger::OnTower, id))
         removeHanger(h->id());
+    BetweenFrames hold(m_inDoc);
     for (auto it = m_rigProps.begin(); it != m_rigProps.end(); ++it)
         if (it->towerId == id)
             it->towerId = UINT_MAX;
-    deleteStructure(m_towers.take(id));
+    Tower *gone = m_towers.take(id);
+    hold.done();
+    deleteStructure(gone);
 }
 
 float MonitorProperties::platformHeightAt(float xMetres, float yMetres) const
@@ -3256,6 +3323,7 @@ QString MonitorProperties::blockingName(quint32 id) const
 
 quint32 MonitorProperties::addBlockingSet(const QString &name)
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = 1;
     while (m_blockingSets.contains(id))
         ++id;
@@ -3264,25 +3332,30 @@ quint32 MonitorProperties::addBlockingSet(const QString &name)
     for (int k = 2; n == tr("Default") || m_blockingSets.values().contains(n); ++k)
         n = QStringLiteral("%1 %2").arg(stem).arg(k);
     m_blockingSets.insert(id, n);
+    hold.done();
     emit blockingSetsChanged();
     return id;
 }
 
 bool MonitorProperties::renameBlockingSet(quint32 id, const QString &name)
 {
+    BetweenFrames hold(m_inDoc);
     const QString n = name.trimmed();
     if (!m_blockingSets.contains(id) || n.isEmpty() || n == m_blockingSets.value(id)
         || n == tr("Default") || m_blockingSets.values().contains(n))
         return false;
     m_blockingSets.insert(id, n);
+    hold.done();
     emit blockingSetsChanged();
     return true;
 }
 
 void MonitorProperties::removeBlockingSet(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     if (!m_blockingSets.remove(id))
         return;
+    hold.done();
     for (StageTarget *t : std::as_const(m_stageTargets))
         t->clearBlocked(id);
     if (liveBlocking() == id)
@@ -3521,15 +3594,18 @@ quint32 MonitorProperties::nextStageTargetId() const
 
 StageTarget *MonitorProperties::addStageTarget()
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = nextStageTargetId();
     StageTarget *t = new StageTarget(id, this);
     m_stageTargets.insert(id, t);
+    hold.done();
     emit stageTargetsChanged();
     return t;
 }
 
 void MonitorProperties::removeStageTarget(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     /* What they held is put back at its own place, in every blocking: a
        later target given the same id must not inherit their props. */
     for (StageTarget *o : std::as_const(m_stageTargets))
@@ -3544,7 +3620,9 @@ void MonitorProperties::removeStageTarget(quint32 id)
                     o->setBlocked(set, b);
                 }
             }
-    deleteStructure(m_stageTargets.take(id));
+    StageTarget *gone = m_stageTargets.take(id);
+    hold.done();
+    deleteStructure(gone);
     emit stageTargetsChanged();
 }
 
@@ -3623,6 +3701,7 @@ FixtureRigProps MonitorProperties::fixtureRigProps(quint32 fid) const
 
 void MonitorProperties::setFixtureRigProps(quint32 fid, const FixtureRigProps &props)
 {
+    BetweenFrames hold(m_inDoc);
     m_rigProps[fid] = props;
     Fixture::invalidateGuesses(this);       // a symbol, a laser class: Behaves as
 
@@ -3648,6 +3727,7 @@ void MonitorProperties::setFixtureRigProps(quint32 fid, const FixtureRigProps &p
         m_fixtureItems[fid].m_baseItem = item;
     }
 
+    hold.done();
     emit rigPropsChanged(fid);
 }
 
@@ -4817,6 +4897,7 @@ bool MonitorProperties::hasShowHeadLayout(const QString &key) const
 
 void MonitorProperties::setHeadLayout(const HeadLayout &layout)
 {
+    BetweenFrames hold(m_inDoc);
     if (!layout.isValid())
         return;
     {
@@ -4827,6 +4908,7 @@ void MonitorProperties::setHeadLayout(const HeadLayout &layout)
         m_headLayouts.insert(layout.key, layout);
     }
     HeadLayoutLibrary::bumpGeneration();        // caches of resolved layouts
+    hold.done();
     emit headLayoutChanged(layout.key);
 }
 

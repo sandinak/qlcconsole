@@ -461,7 +461,7 @@ signals:
 
 private:
     /** The current type of beat source */
-    BeatsSourceType m_beatSourceType;
+    std::atomic<BeatsSourceType> m_beatSourceType;
     /** The current number of beats per minute emitted by a generator */
     int m_currentBPM;
     /** The duration of a beat in milliseconds according to m_currentBPM */
