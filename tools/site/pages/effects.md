@@ -12,7 +12,7 @@ from WLED that your other lights can play along with a WLED. Here are a few.
 
 Every clip was recorded in the app. The stage clips are its
 [Rig Overview](/features/rig-overview/), and the pixel clips are its effect
-preview.
+preview on a bigger grid.
 
 <style>
 .fx-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:1.3em;margin:1.2em 0 2em}
@@ -30,7 +30,7 @@ preview.
 
 ## It starts somewhere
 
-These begin at a point on your stage and travel out to every light from there. Pick the point on the plot: a performer, a prop, centre stage.
+These begin at the look's target, a performer or a prop, and travel out across the look's lights, by where they stand on the plot. With no target they begin at centre stage.
 
 <div class="fx-grid">
 <figure id="fire-spread"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-fire-spread-1.jpg" aria-label="Fire Spread playing"><source src="../assets/fx-fire-spread-1.mp4" type="video/mp4"></video><figcaption><h3>Fire Spread</h3><p>The stage catches fire from one point and the fire runs outward, each light flaring as it catches.</p><p class="fx-for">Good for: a burning house, a witch's curse, a last chorus</p></figcaption></figure>
@@ -59,10 +59,10 @@ Movement runs round wherever you aimed the lights, so the same effect works on a
 
 ## Follow spot
 
-You fly this one yourself, from a game controller.
+You fly this one yourself, from a game controller (on macOS and Linux for now).
 
 <div class="fx-grid fx-wide">
-<figure id="followspot"><video class="fx" width="960" height="600" muted loop playsinline preload="none" poster="../assets/fx-followspot-1.jpg" aria-label="Two heads following a performer across the stage"><source src="../assets/fx-followspot-1.mp4" type="video/mp4"></video><figcaption><h3>Followspot</h3><p>Push the stick and the spot walks across the stage, with every head you gave it on the same performer. Let go and it holds.</p><p class="fx-for">Good for: solos, and anyone who never stands in the same place twice</p><p class="fx-more"><a href="/features/running-the-show/#the-follow-spot">More on the follow spot</a></p></figcaption></figure>
+<figure id="followspot"><video class="fx" width="960" height="600" muted loop playsinline preload="none" poster="../assets/fx-followspot-1.jpg" aria-label="Two heads following a performer across the stage"><source src="../assets/fx-followspot-1.mp4" type="video/mp4"></video><figcaption><h3>Followspot</h3><p>Aim a few heads at a performer, push the stick, and they all walk across the stage together. Let go and they hold.</p><p class="fx-for">Good for: solos, and anyone who never stands in the same place twice</p><p class="fx-more"><a href="/features/running-the-show/#the-follow-spot">More on the follow spot</a></p></figcaption></figure>
 </div>
 
 ## Pixel boxes, bars and strips
@@ -83,11 +83,11 @@ The Matrix effects treat a group of pixels as one picture, however many lights i
 | You want to | So |
 |---|---|
 | **Find one** | Search by name or by what you mean: *breathe*, *circle*, *sky*. Each has a live preview, and the one you pick plays on the rig as you build. |
-| **Change its colour** | Change the look's colour and most effects follow. Fire keeps its own. |
+| **Change its colour** | Change the look's colour and most effects follow. Firelight keeps its own. |
 | **Set how it crosses the rig** | **Spread** runs it left to right, out from the centre or round a target. |
-| **Keep time with the music** | Tap the tempo, or follow MIDI clock. Effects on the beat all share one clock. |
+| **Keep time with the music** | Tap the tempo, or follow MIDI clock. Up to 16 [speed masters](../../../docs/features/effects.md#speed-masters) each keep their own tempo, or follow another at anything from a quarter to four times its speed. |
 | **Layer them** | A movement and a sparkle play together on the same lights. |
-| **Ride it live** | Put its speed and size on a fader in the Virtual Console. |
+| **Ride it live** | Put its speed or its size on a fader in the Virtual Console. |
 | **Show a picture** | Matrix Image plays a picture or a GIF across your pixels. |
 | **Write your own** | Each effect is a short script. The [script reference](/guide/effects/script-api/) has the details. |
 
@@ -99,7 +99,7 @@ These are in the next release and aren't in the download yet.
 |---|---|
 | **Catch** | Fixed lights come up as a moving beam crosses them, or round a person as they walk. |
 | **Ring** | Rings of light go out from a target, each from where it is at that moment. **Stomp** and **Heartbeat** are made from it. |
-| **Mirror Ball** | Spots of light turn slowly across the set. |
+| **Mirror Ball** | Spots of light sweep across the set, as they would from a real mirror ball turning. |
 
 Every effect and setting is in the user guide:
 [Effects](../../../docs/features/effects.md).
