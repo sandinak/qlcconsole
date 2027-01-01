@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Catch: a drawing to play with</title>
+<meta name="robots" content="noindex">
+<style>
+:root{color-scheme:dark;--bg:#0d0e12;--pan:#1e1e1e;--ink:#ececec;--dim:#b4b6bd;--line:#34363d;--on:#2f8fe0;--teal:#5cc8c4;--amber:#ffb454}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,-apple-system,"SF Pro Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Semi Condensed",Inter,sans-serif;font-weight:600;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(26px,3vw,38px)}h2{font-size:clamp(24px,2.4vw,32px)}
+a{color:#7cc0ff}p{margin:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid #8cc8ff;outline-offset:2px}
+header{padding:16px 20px 12px;display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline}
+header p{color:var(--dim);max-width:70ch}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 20px 12px;scrollbar-width:thin}
+.tabs button{flex:none;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid #4a4d56;background:#1b1d23;cursor:pointer;white-space:nowrap}
+.tabs button[aria-pressed=true]{background:#ececec;color:#111;border-color:#ececec;font-weight:600}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;border-block:1px solid var(--line)}
+.stage{position:relative;background:#050608;height:min(72vh,calc((100vw - 400px)*.66));min-height:420px;overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cmp{position:absolute;top:12px;left:12px;display:flex;border:1px solid #6b6e78;border-radius:6px;overflow:hidden;background:#15161ae6}
+.cmp button{min-height:44px;padding:0 16px;border:0;background:none;cursor:pointer}
+.cmp button[aria-pressed=true]{background:var(--on);color:#fff;font-weight:600}
+.play{position:absolute;right:12px;top:12px;display:flex;gap:8px}
+.play button{min-height:44px;padding:0 14px;border-radius:6px;border:1px solid #6b6e78;background:#15161ae6;cursor:pointer}
+.play button[aria-pressed=true]{background:#3d4048}
+.say{position:absolute;left:0;right:0;bottom:0;padding:30px 18px 14px;background:linear-gradient(#0000,#000c 45%);font-size:16px;text-wrap:pretty}
+.say b{display:block;font-size:19px}
+.pan{background:var(--pan);border-left:1px solid var(--line);padding:14px 16px 18px;font-size:14px;line-height:20px}
+.crumb{color:#a9a9a9}.name{font-size:18px;font-weight:600;margin:2px 0 10px;line-height:24px}
+.r{display:flex;gap:10px;align-items:center;min-height:36px;border-top:1px solid #333;padding:3px 0}
+.r>span:first-child,.r>label:first-child{width:122px;flex:none;color:#c4c4c4}
+.r .v{flex:1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.r small{color:#a9a9a9;font-size:13px}
+.r.in>span:first-child,.r.in>label:first-child{padding-left:16px}
+.sw{width:15px;height:15px;border-radius:3px;border:1px solid #777;flex:none}
+.hot{background:#24303b;margin:0 -16px;padding-inline:16px;border-top-color:#3d5468}
+.hot>span:first-child{color:#fff;font-weight:600}
+.pan select{height:32px;border-radius:4px;background:#4a4a4a;border:1px solid #6a6a6a;padding:0 6px;width:100%}
+.seg{display:flex;flex:1}.seg button{flex:1;height:34px;border:1px solid #636363;background:#333;cursor:pointer;padding:0 6px;white-space:nowrap}
+.seg button+button{border-left:0}.seg button:first-child{border-radius:4px 0 0 4px}.seg button:last-child{border-radius:0 4px 4px 0}
+.seg button[aria-pressed=true]{background:#7b7b7b;color:#fff;font-weight:600}
+.pan input[type=range]{flex:1;accent-color:var(--on);height:32px}
+output{width:54px;text-align:right;font-variant-numeric:tabular-nums}
+details.more{border-top:1px solid #333}details.more summary{cursor:pointer;color:var(--teal);min-height:40px;line-height:40px}
+.pan .note{color:#a9a9a9;border-top:1px solid #333;padding-top:9px;margin-top:2px;font-size:13px}
+section{padding:44px 20px;max-width:1240px;margin:auto}
+section>p{max-width:70ch;color:var(--dim);margin-top:8px}
+.uses{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:22px 30px;margin-top:22px}
+.uses h3,.rules h3{margin:0 0 3px;font-size:17px;line-height:1.35}
+.uses p,.rules p{color:var(--dim)}
+.uses button{background:none;border:0;padding:0;color:#7cc0ff;text-align:left;font-weight:600;cursor:pointer;min-height:32px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:22px 30px;margin-top:22px}
+.band{background:#16181e;border-block:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;margin-top:20px;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:11px 14px 11px 0;border-top:1px solid var(--line)}
+th{color:var(--dim);font-weight:600}td:first-child{font-weight:600}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}.stage{height:min(62vh,78vw);min-height:340px}.pan{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:600px){header,.tabs{padding-inline:14px}.stage{height:370px}.say{font-size:15px}.cmp button,.play button{padding:0 11px}table{font-size:14px}.stack thead{display:none}.stack tr{display:block;padding-block:10px;border-top:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}section{padding:34px 14px}}
+.pan.off .hot,.pan.off .hot~*{opacity:.38}
+html{background:#16181c}body{background:#16181c;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px}
+.tabs{padding:12px 12px 10px;flex-wrap:wrap;overflow:visible}.tabs button{min-height:44px;padding:0 15px}
+main{grid-template-columns:minmax(0,1fr) 340px;border-bottom:0}
+.stage{min-height:0;height:auto;aspect-ratio:auto;min-height:max(430px,calc((100vw - 340px)*.68))}
+.pan{background:#1e1e1e}
+#ov{touch-action:pan-y}.drag #ov{touch-action:pan-y}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}.pan{border-left:0;border-top:1px solid var(--line)}.tabs{gap:6px;padding:10px 10px}.tabs button{padding:0 12px;flex:1 1 auto}}
+@media(max-width:600px){.stage{position:relative;height:400px;min-height:0}}
+.sub{color:#a9a9a9;margin:-8px 0 8px}.r.in>span:first-child,.r.in>label:first-child{padding-left:0;width:104px}.pan.off .r,.pan.off details{opacity:.38}
+</style></head><body>
+<nav class="tabs" id="tabs" aria-label="Uses"></nav>
+<main>
+<div class="stage" id="stage"><canvas id="gl"></canvas><canvas id="ov" role="img" aria-label="A drawn stage with risers, step bars, hung pars and moving lights"></canvas>
+<div class="cmp" role="group" aria-label="Compare"><button id="today" aria-pressed="false">Without</button><button id="with" aria-pressed="true">With</button></div>
+<div class="play"><button id="rings" aria-pressed="true">Rings</button><button id="play">Pause</button></div>
+<div class="say"><b id="sayT"></b><span id="sayL"></span></div></div>
+<aside class="pan" aria-label="Settings">
+<div class="name" id="lname"></div>
+<div class="sub">Catch is on these lights</div>
+<div class="r in"><label for="src">Catches</label><div class="v"><select id="src"><option value="layer">Beams in This Layer</option><option value="other">Any Moving Beam</option><option value="person">A Person</option></select></div></div>
+<div class="r in"><span>When It Arrives</span><div class="v"><div class="seg" id="mode"><button data-m="up">Come Up</button><button data-m="duck">Duck</button></div></div></div>
+<div class="r in"><label for="trail">Trail</label><div class="v"><input type="range" id="trail" min="0" max="10" step="0.1"><output id="trailO"></output></div></div>
+<details class="more" id="more"><summary>More Effect Settings</summary>
+<div class="r in"><label for="reach">Reach</label><div class="v"><input type="range" id="reach" min="25" max="400" step="5"><output id="reachO"></output></div></div>
+<div class="r in"><label for="rise">Fade Up</label><div class="v"><input type="range" id="rise" min="0" max="5" step="0.05"><output id="riseO"></output></div></div>
+<div class="r in" id="awayR"><label for="away">Level With No Beam</label><div class="v"><input type="range" id="away" min="0" max="100" step="5"><output id="awayO"></output></div></div>
+<div class="r in" id="underR"><label for="under">Level When Ducked</label><div class="v"><input type="range" id="under" min="0" max="100" step="5"><output id="underO"></output></div></div>
+</details>
+<div class="note" id="note"></div>
+</aside></main>
+
+<script>
+{
+const $=i=>document.getElementById(i),TAU=Math.PI*2,mix=(a,b,t)=>a+(b-a)*t,cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),ss=x=>(x=cl(x))*x*(3-2*x);
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nrm=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)};
+const hex=h=>[1,3,5].map(i=>(parseInt(h.slice(i,i+2),16)/255)**2.2);
+const AMB='#ffa63d',MAG='#ff3f9a',BLU='#2f55ff',WHT='#fff1dc',CYN='#35c9ff',WRM='#ffc98a';
+const S=[
+{id:'pars',tab:'Bring up the pars',say:'The moving lights sweep. Each par comes up as a beam reaches its light, then lets go.',old:"Every par is just on. Where a beam crosses one, it gets brighter.",layer:'Pars',col:AMB,cn:'Amber',beam:AMB,src:'layer',mode:'up',trail:1,rise:.15,who:'pars'},
+{id:'trail',tab:'Leave a trail',say:'The same sweep with a longer Trail. The beams leave light behind them.',old:"The pars stay on, so the sweep leaves nothing behind.",layer:'Pars',col:MAG,cn:'Magenta',beam:MAG,src:'layer',mode:'up',trail:4,rise:.15,who:'pars'},
+{id:'duck',tab:'Clear the way',say:'The pars hold a blue wash and duck where a beam lands, so the beam stays clean.',old:"The beams land on top of the wash and get lost in it.",layer:'Pars',col:BLU,cn:'Blue',beam:WHT,src:'other',mode:'duck',trail:.5,rise:.15,who:'pars'},
+{id:'steps',tab:'Light the steps',say:'Step bars glow under each beam as it crosses, cell by cell.',old:"The step bars are all on, and the beams cross them with no answer.",layer:'Step bars',col:CYN,cn:'Cyan',beam:WHT,src:'other',mode:'up',trail:.9,rise:.08,who:'steps'},
+{id:'person',tab:'Follow a person',say:'The pars and steps round a performer come up as they walk, and go down behind them.',old:"Every light stays on, wherever they walk.",layer:'Pars and step bars',col:WRM,cn:'Warm White',beam:WHT,src:'person',mode:'up',trail:.9,rise:.35,reach:165,who:'both'}];
+let sc=S[0],on=true,rings=true,playing=true,t=0,P={};
+
+// the stage, in metres: x to stage left, y up, z toward the audience
+const W=5.5,T=[{z:.4,h:.32},{z:-1.1,h:.64},{z:-2.6,h:.96}],BACK=-4.1,CELLS=48;
+const ground=(x,z)=>{let h=0;if(Math.abs(x)<=W&&z>=BACK)for(const s of T)if(z<=s.z)h=s.h;return h};
+const land=(o,d)=>{let p=o;for(let k=0;k<600;k++){const q=[p[0]+d[0]*.03,p[1]+d[1]*.03,p[2]+d[2]*.03];if(q[2]<-4.5||q[1]<=ground(q[0],q[2]))return q;p=q}return p};
+const pars=[],DEG=Math.PI/180;
+for(const [z,tz] of [[3.4,2.3],[1,-1.7]])for(let i=0;i<5;i++){const x=(i-2)*2.3,o=[x,6.1,z],d=nrm(sub([x*1.02,ground(x,tz),tz],o)),c=land(o,d),len=Math.hypot(...sub(c,o));pars.push({o,d,c,len,a:11*DEG,R:len*Math.tan(11*DEG),l:0,w:0})}
+const movers=[-4.6,-1.55,1.55,4.6].map((x,i)=>({o:[x,5.7,-3.7],i,a:4.6*DEG}));
+const cells=[];T.forEach((s,k)=>{for(let i=0;i<CELLS;i++)cells.push({k,x:-W+(i+.5)*2*W/CELLS,z:s.z,l:0,w:0})});
+const soloist={x:0,z:2,y:0};
+
+function step(dt){
+  t+=dt;
+  for(const m of movers){const ph=t*.62*TAU/2.6-m.i*.55,ax=m.o[0]*.62+2.9*Math.sin(ph),az=sc.id=='steps'?-.6+2.1*Math.sin(ph*.5+m.i*1.5):.2+2.5*Math.sin(ph*.5+m.i*1.7);m.d=nrm(sub([ax,ground(ax,az),az],m.o));m.c=land(m.o,m.d);m.len=Math.hypot(...sub(m.c,m.o));m.R=m.len*Math.tan(m.a)}
+  soloist.x=4.4*Math.sin(t*.5);soloist.z=.3+2.2*Math.cos(t*.31);const gy=ground(soloist.x,soloist.z);soloist.y+=(gy-soloist.y)*cl(dt*9);
+  const src=P.src=='person'?[{c:[soloist.x,0,soloist.z],R:.55}]:movers;
+  const hit=(x,z,R)=>{let b=0;for(const s of src)b=Math.max(b,ss((R+s.R-Math.hypot(x-s.c[0],z-s.c[2]))/R));return b};
+  const ease=(o,want)=>{o.w=want>o.w?Math.min(want,o.w+(P.rise>0?dt/P.rise:1)):Math.max(want,o.w-(P.trail>0?dt/P.trail:1))};
+  for(const p of pars)ease(p,hit(p.c[0],p.c[2],p.R*P.reach/100));
+  for(const c of cells)ease(c,hit(c.x,c.z,.55*P.reach/100));
+}
+const share=o=>on?mix(P.away,P.under,ss(o.w))/100:1;
+const tint=o=>{const a=hex(sc.col),b=hex(sc.beam),k=on&&P.mode=='col'?ss(o.w):0;return a.map((v,i)=>mix(v,b[i],k))};
+
+// drawing
+const cv=$('gl'),gl=cv.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true}),ov=$('ov'),cx=ov.getContext('2d');
+const NL=16;let draw=()=>{};
+if(!gl)$('sayL').textContent='This browser can\'t draw the stage (no WebGL 2).';else{
+const prog=(v,f)=>{const p=gl.createProgram();for(const [k,s] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const h=gl.createShader(k);gl.shaderSource(h,'#version 300 es\nprecision highp float;\n'+s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(h);gl.attachShader(p,h)}gl.linkProgram(p);return new Proxy({PG:p},{get:(o,n)=>o[n]??=gl.getUniformLocation(p,n)})};
+const surf=prog(`layout(location=0)in vec3 a;layout(location=1)in vec3 n;layout(location=2)in vec3 c;uniform mat4 M;uniform vec3 off;out vec3 P,N,C;void main(){P=a+off;N=n;C=c;gl_Position=M*vec4(P,1.);}`,
+`in vec3 P,N,C;out vec4 o;uniform vec3 lp[${NL}],ld[${NL}],lc[${NL}];uniform vec2 la[${NL}];uniform int nl;uniform sampler2D cells;uniform vec3 tz,th,eye;
+void main(){vec3 n=normalize(N),s=vec3(.010,.011,.016)*(1.+.8*n.y);
+for(int i=0;i<nl;i++){vec3 v=P-lp[i];float d=length(v);v/=d;float e=smoothstep(la[i].y,la[i].x,dot(v,ld[i]));if(e>0.)s+=lc[i]*e*(.25+.75*max(dot(n,-v),0.))*(40./(d*d));}
+for(int k=0;k<3;k++){float dz=P.z-tz[k],dy=th[k]-P.y;if(dz>-.02&&dy>-.02){float ed=smoothstep(5.7,5.3,abs(P.x));s+=texture(cells,vec2((P.x+5.5)/11.,(float(k)+.5)/3.)).rgb*exp(-dz*dz*2.6-dy*dy*1.5)*.55*ed;}}
+vec3 c=C*s*1.9;c=1.-exp(-c);o=vec4(pow(c,vec3(.4545)),1.);}`);
+const beam=prog(`layout(location=0)in vec3 a;uniform mat4 M;uniform vec3 p,d,u,w;uniform float len,ta,r0;out vec3 P;void main(){float l=a.z*len,r=(r0+l*ta)*1.35;P=p+d*l+(u*a.x+w*a.y)*r;gl_Position=M*vec4(P,1.);}`,
+`in vec3 P;out vec4 o;uniform vec3 p,d,eye,col;uniform float len,ta,r0;void main(){vec3 v=normalize(P-eye),w0=eye-p;float b=dot(v,d),dd=dot(v,w0),e=dot(d,w0),den=max(1.-b*b,1e-3);float s=clamp((e-b*dd)/den,0.,len),q=dot(p+d*s-eye,v);float r=length(eye+v*q-p-d*s),R=r0+s*ta;float i=exp(-pow(r/R,2.)*2.2)-.02;if(i<=0.)discard;i*=(1./(1.+s*.42))*smoothstep(len,len*.8,s)*.9+.10*smoothstep(len,len*.92,s);o=vec4(pow(col*i,vec3(.62)),1.);}`);
+const dotp=prog(`layout(location=0)in vec3 a;layout(location=1)in vec4 c;uniform mat4 M;uniform float px;out vec3 C;void main(){C=c.rgb;gl_Position=M*vec4(a,1.);gl_PointSize=c.a*px/gl_Position.w;}`,
+`in vec3 C;out vec4 o;void main(){float r=length(gl_PointCoord-.5)*2.;float i=exp(-r*r*5.)-.007;if(i<=0.)discard;o=vec4(pow(C*i*1.6,vec3(.6)),1.);}`);
+const flat_=prog(`layout(location=0)in vec3 a;layout(location=1)in vec3 c;uniform mat4 M;out vec3 C;void main(){C=c;gl_Position=M*vec4(a,1.);}`,`in vec3 C;out vec4 o;void main(){o=vec4(pow(1.-exp(-C*2.4),vec3(.4545)),1.);}`);
+const vao=(arr,sizes,usage=gl.STATIC_DRAW)=>{const v=gl.createVertexArray(),b=gl.createBuffer(),st=sizes.reduce((a,c)=>a+c);gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),usage);let o=0;sizes.forEach((s,i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,s,gl.FLOAT,false,st*4,o*4);o+=s});return{v,b,n:arr.length/st}};
+const tri=(A,q,n,c)=>{for(const i of [0,1,2,0,2,3])A.push(...q[i],...n,...c)};
+const box=(A,c0,ax,ay,az,c)=>{const v=(i,j,k)=>c0.map((o,e)=>o+ax[e]*i+ay[e]*j+az[e]*k),f=[[[1,-1,-1],[1,1,-1],[1,1,1],[1,-1,1],ax],[[-1,-1,1],[-1,1,1],[-1,1,-1],[-1,-1,-1],ax.map(v=>-v)],[[-1,1,-1],[-1,1,1],[1,1,1],[1,1,-1],ay],[[-1,-1,1],[-1,-1,-1],[1,-1,-1],[1,-1,1],ay.map(v=>-v)],[[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1],az],[[1,-1,-1],[-1,-1,-1],[-1,1,-1],[1,1,-1],az.map(v=>-v)]];for(const g of f)tri(A,g.slice(0,4).map(p=>v(...p)),nrm(g[4]),c)};
+const bx=(A,x0,y0,z0,x1,y1,z1,c)=>box(A,[(x0+x1)/2,(y0+y1)/2,(z0+z1)/2],[(x1-x0)/2,0,0],[0,(y1-y0)/2,0],[0,0,(z1-z0)/2],c);
+const G=[],deck=[.34,.34,.36],riser=[.42,.42,.45],met=[.5,.5,.55];
+bx(G,-16,-.1,-4.6,16,0,7,deck);bx(G,-16,0,-4.7,16,12,-4.55,[.3,.3,.33]);
+T.forEach((s,k)=>{const z0=k<2?T[k+1].z:BACK;for(let i=0;i<4;i++){const x=-W+i*2.75;bx(G,x+.012,0,z0,x+2.738,s.h,s.z,riser)}});
+for(const z of [3.4,1,-3.7])bx(G,-6.4,z<0?6.02:6.36,z-.04,6.4,z<0?6.1:6.44,z+.04,met);
+for(const p of pars){const u=nrm(cross(p.d,[1,0,0])),w=cross(p.d,u);box(G,p.o.map((v,i)=>v-p.d[i]*.17),w.map(v=>v*.12),u.map(v=>v*.12),p.d.map(v=>v*.17),met)}
+for(const m of movers){bx(G,m.o[0]-.16,5.86,m.o[2]-.13,m.o[0]+.16,6.02,m.o[2]+.13,met)}
+const stage=vao(G,[3,3,3]);
+const F=[],prof=[[0,0],[.30,0],[.26,.35],[.17,.85],[.155,1],[.2,1.22],[.21,1.36],[.13,1.45],[.06,1.48],[.06,1.54],[.1,1.6],[.115,1.68],[.1,1.77],[.05,1.83],[0,1.84]];
+for(let i=0;i<prof.length-1;i++)for(let k=0;k<20;k++){const a=k/20*TAU,b=(k+1)/20*TAU,[r0,y0]=prof[i],[r1,y1]=prof[i+1],s=[1,.72],q=[[r0*Math.cos(a),y0,r0*Math.sin(a)*.72],[r0*Math.cos(b),y0,r0*Math.sin(b)*.72],[r1*Math.cos(b),y1,r1*Math.sin(b)*.72],[r1*Math.cos(a),y1,r1*Math.sin(a)*.72]],m=(a+b)/2;tri(F,q,nrm([Math.cos(m),(r0-r1)/(y1-y0+.001),Math.sin(m)]),i>8?[.75,.55,.45]:[.62,.5,.56])}
+const fig=vao(F,[3,3,3]);
+const Cn=[];for(let i=0;i<32;i++){const a=i/32*TAU,b=(i+1)/32*TAU,p=(g,z)=>[Math.cos(g),Math.sin(g),z];Cn.push(...p(a,0),...p(b,0),...p(b,1),...p(a,0),...p(b,1),...p(a,1))}
+const cone=vao(Cn,[3]),lens=vao(new Array(16*7).fill(0),[3,4],gl.DYNAMIC_DRAW),bars=vao(new Array(cells.length*36).fill(0),[3,3],gl.DYNAMIC_DRAW);
+const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+let M,eye;const view=(w,h)=>{const at=[0,2.35,-.1],asp=w/h;eye=[0,7.4,15.5];const f=nrm(sub(at,eye)),r=nrm(cross(f,[0,1,0])),u=cross(r,f),hx=Math.max(.45,.315*asp),X=1/hx,Y=asp/hx,n=1,fr=60,a=(fr+n)/(n-fr),b=2*fr*n/(n-fr);
+ const V=[r[0],u[0],-f[0],0,r[1],u[1],-f[1],0,r[2],u[2],-f[2],0,-dot(r,eye),-dot(u,eye),dot(f,eye),1],Pm=[X,0,0,0,0,Y,0,0,0,0,a,-1,0,0,b,0];M=new Float32Array(16);for(let c=0;c<4;c++)for(let k=0;k<4;k++){let s=0;for(let j=0;j<4;j++)s+=Pm[j*4+k]*V[c*4+j];M[c*4+k]=s}};
+const proj=(p,w,h)=>{const q=[0,1,3].map(k=>M[k]*p[0]+M[4+k]*p[1]+M[8+k]*p[2]+M[12+k]);return[(q[0]/q[2]*.5+.5)*w,(.5-q[1]/q[2]*.5)*h]};
+draw=()=>{
+ const R=cv.getBoundingClientRect(),dpr=Math.min(innerWidth<700?1.5:2,devicePixelRatio||1),w=Math.round(R.width*dpr),h=Math.round(R.height*dpr);if(cv.width!=w||cv.height!=h){cv.width=ov.width=w;cv.height=ov.height=h}view(w,h);
+ const usePars=sc.who!='steps',useSteps=sc.who!='pars',person=P.src=='person',L=[],B=[];
+ if(usePars)for(const p of pars){const s=share(p)*.8,c=tint(p).map(v=>v*s);L.push({...p,c:c.map(v=>v*.62)});B.push({...p,c:c.map(v=>v*.13)})}
+ if(!person)for(const m of movers){const c=hex(sc.beam);L.push({...m,c:c.map(v=>v*1.5)});B.push({...m,c:c.map(v=>v*.62)})}
+ gl.viewport(0,0,w,h);gl.clearColor(.012,.013,.018,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.depthMask(true);
+ const tx=new Uint8Array(CELLS*3*4),bv=new Float32Array(cells.length*36);cells.forEach((c,i)=>{const s=useSteps?share(c)*.8:0,q=tint(c).map(v=>v*s);q.forEach((v,j)=>tx[i*4+j]=cl(v)*255);tx[i*4+3]=255;const x0=c.x-W/CELLS*.8,x1=c.x+W/CELLS*.8,y=T[c.k].h,z=c.z+.015,cc=q.map(v=>v*1.3+.012);[[x0,y-.09],[x1,y-.09],[x1,y-.035],[x0,y-.09],[x1,y-.035],[x0,y-.035]].forEach((p,j)=>bv.set([p[0],p[1],z,...cc],i*36+j*6))});
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,CELLS,3,0,gl.RGBA,gl.UNSIGNED_BYTE,tx);
+ const fl=(k,n)=>{const a=new Float32Array(NL*n);L.forEach((l,i)=>a.set(k(l),i*n));return a};
+ gl.useProgram(surf.PG);gl.uniformMatrix4fv(surf.M,false,M);gl.uniform1i(surf.nl,L.length);gl.uniform3fv(surf.lp,fl(l=>l.o,3));gl.uniform3fv(surf.ld,fl(l=>l.d,3));gl.uniform3fv(surf.lc,fl(l=>l.c,3));gl.uniform2fv(surf.la,fl(l=>[Math.cos(l.a*.62),Math.cos(l.a*1.06)],2));gl.uniform3f(surf.tz,...T.map(s=>s.z));gl.uniform3f(surf.th,...T.map(s=>s.h));gl.uniform1i(surf.cells,0);
+ gl.uniform3f(surf.off,0,0,0);gl.bindVertexArray(stage.v);gl.drawArrays(gl.TRIANGLES,0,stage.n);
+ if(person){gl.uniform3f(surf.off,soloist.x,soloist.y,soloist.z);gl.bindVertexArray(fig.v);gl.drawArrays(gl.TRIANGLES,0,fig.n)}
+ gl.useProgram(flat_.PG);gl.uniformMatrix4fv(flat_.M,false,M);gl.bindVertexArray(bars.v);gl.bindBuffer(gl.ARRAY_BUFFER,bars.b);gl.bufferData(gl.ARRAY_BUFFER,bv,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,cells.length*6);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
+ gl.useProgram(beam.PG);gl.uniformMatrix4fv(beam.M,false,M);gl.uniform3f(beam.eye,...eye);gl.bindVertexArray(cone.v);
+ for(const b of B){if(Math.max(...b.c)<.002)continue;const u=nrm(cross(b.d,Math.abs(b.d[0])<.9?[1,0,0]:[0,0,1])),v=cross(b.d,u);gl.uniform3f(beam.p,...b.o);gl.uniform3f(beam.d,...b.d);gl.uniform3f(beam.u,...u);gl.uniform3f(beam.w,...v);gl.uniform3f(beam.col,...b.c);gl.uniform1f(beam.len,b.len);gl.uniform1f(beam.ta,Math.tan(b.a));gl.uniform1f(beam.r0,.09);gl.drawArrays(gl.TRIANGLES,0,cone.n)}
+ gl.disable(gl.CULL_FACE);const D=[];for(const l of L)D.push(...l.o.map((v,i)=>v+l.d[i]*.05),...l.c.map(v=>v*1.6+.004),.75);
+ gl.useProgram(dotp.PG);gl.uniformMatrix4fv(dotp.M,false,M);gl.uniform1f(dotp.px,M[0]*w/2);gl.bindVertexArray(lens.v);gl.bindBuffer(gl.ARRAY_BUFFER,lens.b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(D),gl.DYNAMIC_DRAW);gl.drawArrays(gl.POINTS,0,L.length);gl.depthMask(true);
+ cx.clearRect(0,0,w,h);if(!rings)return;const k=w/1200,fs=Math.max(12*dpr,13*k);cx.font=`600 ${fs}px system-ui,sans-serif`;cx.textAlign='center';cx.lineJoin='round';
+ const ring=(c,r,st,lw,dash)=>{cx.beginPath();for(let i=0;i<=48;i++){const a=i/48*TAU,x=c[0]+r*Math.cos(a),z=c[2]+r*Math.sin(a),q=proj([x,c[1]+.02,z],w,h);i?cx.lineTo(...q):cx.moveTo(...q)}cx.setLineDash(dash.map(v=>v*dpr));cx.strokeStyle=st;cx.lineWidth=lw*dpr;cx.stroke();cx.setLineDash([])};
+ if(usePars)for(const p of pars){const s=share(p),q=proj([p.c[0],p.c[1],p.c[2]],w,h);ring(p.c,p.R,`rgba(255,255,255,${.28+.5*(on?ss(p.w):0)})`,1.3,[5,4]);const tx=Math.round(s*100)+'%';cx.lineWidth=3*dpr;cx.strokeStyle='rgba(0,0,0,.75)';cx.strokeText(tx,q[0],q[1]+fs*.35);cx.fillStyle='#fff';cx.fillText(tx,q[0],q[1]+fs*.35)}
+ if(person)ring([soloist.x,soloist.y,soloist.z],.55,'#7cc0ff',2,[]);else for(const m of movers)if(m.c[2]>-4.4)ring(m.c,m.R,'#7cc0ff',2,[]);
+};}
+
+// the controls
+const show=()=>{for(const [k,f] of [['trail',v=>v.toFixed(1)+' s'],['rise',v=>v.toFixed(2)+' s'],['reach',v=>v+'%'],['away',v=>v+'%'],['under',v=>v+'%']]){$(k).value=P[k];$(k+'O').textContent=f(P[k])}
+ $('src').value=P.src;$('awayR').style.display=P.mode=='up'?'':'none';$('underR').style.display=P.mode=='up'?'none':'';for(const b of $('mode').children)b.setAttribute('aria-pressed',b.dataset.m==P.mode);
+ document.querySelector('.pan').classList.toggle('off',!on);$('today').setAttribute('aria-pressed',!on);$('with').setAttribute('aria-pressed',on);$('rings').setAttribute('aria-pressed',rings);$('play').textContent=playing?'Pause':'Play';
+ $('sayT').textContent=sc.tab;$('sayL').textContent=on?sc.say:'Without it: '+sc.old;
+ $('note').textContent=P.src=='person'?'Blue ring: the performer. Dashed rings: where each par points, with its level.':sc.who=='steps'?'Blue rings: where the beams land.':'Blue rings: where the beams land. Dashed rings: where each par points, with its level.'};
+const lev=m=>Object.assign(P,m=='up'?{away:0,under:100}:m=='duck'?{away:100,under:10}:{away:100,under:100},{mode:m});
+const settle=()=>{for(const o of [...pars,...cells])o.w=0;const t1=t;for(let i=0;i<200;i++)step(.02);if(!playing)draw()};
+const pick=(id,keep)=>{sc=S.find(s=>s.id==id)||S[0];P={src:sc.src,trail:sc.trail,rise:sc.rise,reach:sc.reach||100};lev(sc.mode);if(!keep)on=true;t=2;
+ for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.s==sc.id);
+ $('lname').textContent=sc.layer;$('src').options[0].disabled=sc.src!='layer';settle();show()};
+$('tabs').innerHTML=S.map(s=>`<button data-s="${s.id}">${s.tab}</button>`).join('');
+const go=e=>{const b=e.target.closest('[data-s]');if(!b)return;pick(b.dataset.s);};
+$('tabs').onclick=go;
+const re=()=>{show();if(!playing)settle()};
+$('mode').onclick=e=>{const m=e.target.dataset.m;if(m){lev(m);on=true;re()}};
+$('src').onchange=e=>{P.src=e.target.value;on=true;re()};
+for(const k of ['trail','rise','reach','away','under'])$(k).oninput=e=>{P[k]=+e.target.value;on=true;re()};
+$('today').onclick=()=>{on=false;show();draw()};$('with').onclick=()=>{on=true;show();draw()};$('rings').onclick=()=>{rings=!rings;show();draw()};
+$('play').onclick=()=>{playing=!playing;show();if(playing){last=0;requestAnimationFrame(loop)}};
+let last=0;const loop=n=>{if(!playing)return;if(!seen){setTimeout(()=>requestAnimationFrame(loop),200);return}const dt=last?Math.min(.05,(n-last)/1000):.016;last=n;step(dt);draw();requestAnimationFrame(loop)};
+pick(new URLSearchParams(location.search).get('p')||'');
+let seen=true;new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting;last=0}).observe($('stage'));
+const tall=()=>parent.postMessage({qcPlay:Math.ceil(document.body.getBoundingClientRect().height)},'*');new ResizeObserver(tall).observe(document.body);tall();
+new ResizeObserver(()=>draw()).observe($('stage'));
+if(playing)requestAnimationFrame(loop);
+}
+</script></body></html>

@@ -55,7 +55,7 @@ fi
 echo "walked: $walked"
 cd - >/dev/null
 
-python3 -c "import json,sys; print('\n'.join(json.load(open(sys.argv[1]))['images']))" "$OUT/site.json" > "$OUT/images.txt"
+python3 -c "import json,sys; s=json.load(open(sys.argv[1])); print('\n'.join(s['images'] + s['files']))" "$OUT/site.json" > "$OUT/images.txt"
 "${SSH[@]}" 'rm -rf /tmp/qlcsite && mkdir -p /tmp/qlcsite/img'
 RSYNC=(rsync -a --partial -e "ssh -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=20")
 retry() { # a flaky link drops an upload now and then; rsync picks up where it stopped
