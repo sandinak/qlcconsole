@@ -2164,8 +2164,10 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
         }
     }
 
-    /* Number of channels */
-    if (channels <= 0)
+    /* Number of channels: no light has more than some universes of them (a
+       WLED's most is 2048 LEDs) */
+    static const quint32 mostChannels = 32 * UNIVERSE_SIZE;
+    if (channels <= 0 || channels > mostChannels)
     {
         doc->appendToErrorLog(QString("%1 channels of fixture <b>%2</b> are out of bounds")
                               .arg(QString::number(channels))
