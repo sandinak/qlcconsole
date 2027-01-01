@@ -85,7 +85,7 @@ The Matrix effects treat a group of pixels as one picture, however many lights i
 | **Find one** | Search by name or by what you mean: *breathe*, *circle*, *sky*. Each has a live preview, and the one you pick plays on the rig as you build. |
 | **Change its colour** | Change the look's colour and most effects follow. Fire keeps its own. |
 | **Set how it crosses the rig** | **Spread** runs it left to right, out from the centre or round a target. |
-| **Keep time with the music** | Tap the tempo, or follow MIDI clock. Effects on the beat all share one clock. |
+| **Keep time with the music** | Tap the tempo, or follow MIDI clock. Up to 16 [speed masters](../../../docs/features/effects.md#speed-masters) each keep their own tempo, or follow another at half or double time. |
 | **Layer them** | A movement and a sparkle play together on the same lights. |
 | **Ride it live** | Put its speed and size on a fader in the Virtual Console. |
 | **Show a picture** | Matrix Image plays a picture or a GIF across your pixels. |
