@@ -29,6 +29,7 @@
 #include "midioutputdevice.h"
 #include "midiinputdevice.h"
 #include "midienumerator.h"
+#include "midilocks.h"
 #include "midiprotocol.h"
 #include "midiplugin.h"
 #include "qlcconfig.h"
@@ -190,8 +191,12 @@ void MidiPlugin::writeUniverse(quint32 universe, quint32 output, const QByteArra
 {
     Q_UNUSED(universe)
 
+    if (!dataChanged)
+        return;
+    // On the universe's own thread: a board pulled out takes its device along
+    QMutexLocker locker(MidiOutputsLock::mutex());
     MidiOutputDevice* dev = outputDevice(output);
-    if (dev != NULL && dataChanged)
+    if (dev != NULL)
         dev->writeUniverse(data);
 }
 
