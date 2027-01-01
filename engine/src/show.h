@@ -393,6 +393,9 @@ protected slots:
     /** Called whenever one of this function's child functions stops */
     void slotChildStopped(quint32 fid);
 
+    /** The Doc deletes a function: the run under way, if any, lets go of it */
+    void slotFunctionRemoved(quint32 fid);
+
 signals:
     void timeChanged(quint32);
     void showFinished();

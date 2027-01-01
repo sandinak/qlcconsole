@@ -102,9 +102,6 @@ ShowRunner::ShowRunner(const Doc* doc, quint32 showID, quint32 startTime)
     Q_ASSERT(m_doc != NULL);
     Q_ASSERT(showID != Show::invalidId());
 
-    connect(m_doc, &Doc::functionRemoved, this, &ShowRunner::slotFunctionRemoved,
-            Qt::DirectConnection);
-
     m_show = qobject_cast<Show*>(m_doc->function(showID));
     if (m_show == NULL)
         return;
@@ -345,7 +342,7 @@ int ShowRunner::stepAtLocalMs(Chaser *c, quint32 localMs) const
     return c->stepIndexAtLocalMs(localMs, SHOW_NOMINAL_CUE_MS);
 }
 
-void ShowRunner::slotFunctionRemoved(quint32 fid)
+void ShowRunner::functionRemoved(quint32 fid)
 {
     QMutexLocker locker(&m_removedMutex);
     m_removedIds.insert(fid);

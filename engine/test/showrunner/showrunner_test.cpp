@@ -228,6 +228,9 @@ struct Rig
         return s;
     }
 
+    /** The four dimmers */
+    QList<int> levels() { return { at(0), at(1), at(2), at(3) }; }
+
     /** A new track, playing @a s from @a start for @a duration ms. */
     Track *track(Scene *s, quint32 start, quint32 duration)
     {
@@ -724,6 +727,37 @@ void ShowRunner_Test::aStopHereMarkerStopsTheShowOnIt()
     rig.show->setCycle(false, 300, 800);
     rig.show->stop(FunctionParent::master());
     rig.tick(2);
+}
+
+void ShowRunner_Test::aLookDeletedAsItsClipPlays()
+{
+    struct Peek : public QObject
+    {
+        static int listeners(const Doc *doc)
+        {
+            return (doc->*(&Peek::receivers))(SIGNAL(functionRemoved(quint32)));
+        }
+    };
+    Rig rig(this);
+    rig.doc->setLastLookEnabled(false);
+    Scene *look = rig.scene(rig.dims[0], 200);
+    rig.track(look, 0, 1000);
+    rig.track(rig.scene(rig.dims[1], 200), 0, 1000);
+    const int before = Peek::listeners(rig.doc);
+    rig.start();
+    rig.playTo(200);
+    QCOMPARE(rig.levels(), (QList<int> { 200, 200, 0, 0 }));
+    /* One more here was the run's own, called on this thread while the
+       timer's deleted the run: freed memory, once in a long while. */
+    QCOMPARE(Peek::listeners(rig.doc), before);
+
+    ShowRunner *run = rig.show->m_runner;
+    QCOMPARE(run->m_runningQueue.count(), 2);
+    QVERIFY(rig.doc->deleteFunction(look->id()));
+    rig.tick(2);
+    QCOMPARE(rig.show->m_runner, run);
+    QCOMPARE(run->m_runningQueue.count(), 1);
+    QCOMPARE(rig.levels(), (QList<int> { 0, 200, 0, 0 }));
 }
 
 QTEST_APPLESS_MAIN(ShowRunner_Test)

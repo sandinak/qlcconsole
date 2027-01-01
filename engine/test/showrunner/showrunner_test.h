@@ -79,6 +79,10 @@ private slots:
      *  marker; started on it, it plays on; inside a running cycle the cycle
      *  wins. */
     void aStopHereMarkerStopsTheShowOnIt();
+    /** A look deleted as its clip plays is let go of. The timeline tells its
+     *  run: the run, made and deleted on the timer thread, listens to
+     *  nothing of the show's by itself */
+    void aLookDeletedAsItsClipPlays();
 
 private:
     Doc *m_doc;

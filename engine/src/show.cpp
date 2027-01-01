@@ -72,6 +72,9 @@ Show::Show(Doc* doc) : Function(doc, Function::ShowType)
     // Clear attributes here. I want attributes to be mapped
     // exactly like the Show tracks
     unregisterAttribute(tr("Intensity"));
+
+    if (doc != NULL)
+        connect(doc, &Doc::functionRemoved, this, &Show::slotFunctionRemoved);
 }
 
 Show::~Show()
@@ -1149,6 +1152,13 @@ void Show::postRun(MasterTimer* timer, QList<Universe *> universes)
 void Show::slotChildStopped(quint32 fid)
 {
     Q_UNUSED(fid);
+}
+
+void Show::slotFunctionRemoved(quint32 fid)
+{
+    QMutexLocker rlock(&m_runnerMutex);
+    if (m_runner != NULL)
+        m_runner->functionRemoved(fid);
 }
 
 /*****************************************************************************
