@@ -12,30 +12,46 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+## [0.6.3] - 2027-01-02
+
+0.6.3 is a fix release for shows in use. If you only read one line: if your
+spotters use phones, **set a PIN in Show Settings**, because a phone now holds
+or arms a hazard only in a show that has one. And editing a show while it
+plays, unplugging a board and opening another show are safer. Update before
+your next show.
+
+Shows open as they did in 0.6.2, with nothing to convert.
+
+### Known issues
+
+- On Windows, Pad Run, the pad's focus, walk and follow spot, MSC in and
+  MIDI timecode in are off for now; the emergency stop works on every pad.
+
+### Changed
+
+- **A phone holds or arms a hazard only in a show with a PIN** (safety). **If your spotters use phones, set a PIN in Show Settings before your next show**, and give it to them. Without one a spotter's phone reads **NO PIN SET**, and Show Review lists the hazard as an error, since it can't fire. **KILL** on the phone always works.
+
 ### Fixed
-- **Editing the show while it plays is safe at every moment** (found 2026-12-31): the output timer reads the show on a thread of its own. A colour dragged, a look typed or deleted, a cue list edited, a light put in a group, given another mode or moved on the plot, or a script or a song changed as it runs, could change it in the middle of a frame: once in a very long while that could crash the app, or light a frame from a half-made edit. Such an edit now waits for the frame under way, a few milliseconds at most. `BetweenFrames_Test::anEditWaitsForTheFrame`, `Chaser_Test::anEditWaitsForTheTickUsingTheRunner`, `MasterTimer_Test::aDeletedFunctionStartedAgainAsItStops`, `AudioOutputs_Test::anotherFileWhileItSounds`.
-- **A timeline lets go of what is deleted from it as it plays** (found 2026-12-31): clips, tracks, and looks, chasers or effects deleted from the show. What is left plays on, on time. `ShowRunner_Test::clipsDeletedAsItPlays`, `::aLookDeletedAsItsClipPlays`.
-- **The audio input reads any device at its own rate and channels** (found 2026-12-31): a device that won't do what **Settings** asks of it was read in a form it didn't send, so the beat, LTC timecode, audio effects and **Audio Triggers** heard rubbish. 8, 16 and 32 bits and floating point all read right now. `AudioInput_Test::whatTheDeviceGives`, `::samplesOfEveryKind`.
-- **Choosing another audio input no longer silences what listens to it** (found 2026-12-31): LTC timecode, audio effects and a running **Audio Triggers** stayed with the input that was gone until they were switched off and on. They go on with the new one now, as the beat did. `AudioInput_Test::anotherInputChosen`, `::theDeviceComesLater`, `VCAudioTriggers_Test::anotherInputChosen`.
-- **Audio Triggers and Audio Spectrum, three faults** (found 2026-12-31): deleting an **Audio Triggers** widget that was switched off could stop another that was on; its bars started nothing on a Virtual Console page that hadn't been opened yet; and an **Audio Spectrum** matrix now follows its group when lights are added or taken out as it plays, which could crash the app, and shows a group wider than 32 lights. `VCAudioTriggers_Test::anIdleOneGoes`, `::onAPageNeverOpened`, `AudioInput_Test::theGroupChangesUnderTheSpectrum`.
-- **On Linux, MIDI Time Code and MIDI Show Control come in** (found 2026-12-31): neither was ever passed on, and a pad's pressure came in as another press of its note. A board unpatched the moment it was patched no longer freezes the app. `AlsaMidi_Test`.
-- **A MIDI board or a game controller pulled out as it is read no longer risks a crash** (found 2026-12-31): on a Mac and on Windows, or when the app quits at that moment. `Midi_Test::aDeviceClosesOnceTheDriversCallIsDone`.
-- **An RGB Matrix in a damaged show no longer stops the output** (found 2026-12-31): a light saved outside its group's grid takes the first free cell, and a colour the matrix can't have is left out. `FixtureGroup_Test::aLightOffTheGridTakesAFreeCell`, `RGBMatrix_Test::aColourNumberPastTheLimitIsLeftOut`.
-- **Beats that come in together leave the tempo as it was** (found 2026-12-31): the beats of a MIDI clock or the audio input wait while the app is busy, then come all at once. `InputOutputMap_Test::beatsThatComeInTogetherLeaveTheTempo`.
-- **A right-click menu shuts when what it is for goes away** (found 2026-12-31): a Simple Desk channel as another page comes up, say. The app crashed. `ContextMenus_Test::aMenuShutsWhenWhatItIsForGoes`.
-- **A page in a window of its own is in one window only** (found 2026-12-31): opening another show could leave a second, empty one, and closing that crashed the app. `AppViews_Test::aPageInItsOwnWindowIsInOneWindow`.
-- **A light given another mode is drawn by its new mode at once** (found 2026-12-31): the plot kept the heads and colours of the old mode until the show was opened again, and could crash. `MonitorFixtureItem_Test::aNewModeIsDrawnByItsOwnChannels`, `aShutterWithValuesLeftOut`.
-- **A turned plot no longer keeps a processor busy** (found 2026-12-31): with the Lighting Studio's plot turned (**⟳**) and a truss, riser or tower on it, it was drawn over and over for as long as it was on screen. `PlotAlignment_Test::aTurnedPlotComesToRest`.
-- **Three more crashes** (found 2026-12-31): a device plugged in or pulled out as its input profile is open in the editor, or as its **Key Labels** window is open, and a playback selected in Simple Desk before the window was made narrower. `ConnectionsTree_Test::inputProfilesCanBeMadeAndDeleted`, `SurfaceMap_Test::aBoardPulledAsItsKeyLabelsAreOpen`, `Crashes_Test::aPlaybackSelectedThenANarrowerWindow`.
-- **Remap Fixtures no longer crashes in a show with a cue on two groups that share a light** (found 2027-01-01): that cue was made again while the remap went through the show. It is made once now, when all is remapped. `Crashes_Test::remapWithACueOnAGroup`.
-- **Quitting with Focus Mode on no longer crashes** (found 2027-01-01), nor with Run in a window of its own and a cue picked there. The show was saved by then. `Quitting_Test`.
-- **A show opens as it should under two open pages** (found 2026-12-31): a big one with the **DMX Monitor** window open took minutes, and one with fewer universes opened while **Connections** is up made a page for each universe that went. `Crashes_Test::aBigShowWithTheDmxMonitorOpen`, `::aShowWithFewerUniversesUnderConnections`.
-- **OSC in and MIDI Show Control in can be turned on in Connections**: their boxes stayed greyed in the running app, because the page was made after what it switches on. The same went for the page's buttons that lead to other tabs, and for a Set Up… in Control ▸ Control Surfaces… that leads to Connections. `AppViews_Test::connectionsTurnsOnWhatListens`.
-- **An effect runs only a script file** (found 2026-12-31): a look whose script is some other kind of file, or one far too big for a script (over 2 MB), says so in place of trying to run it, and so does a helper it needs. The effect list, Export Effect and the script editor read scripts the same way, and the editor no longer offers Save for a file it couldn't read, which put an empty script in its place. A sound is played only from a file. `EffectInstance_Test::onlyAScriptFileIsReadAsOne`, `EffectFit_Test::aFileTooBigForAScriptIsLeftAlone`, `AudioMessage_Test::onlyAFileGetsADecoder`.
-- **A damaged show opens** (found 2026-12-31): one with a light or a stage size damaged to a number nothing has could keep the app from ever finishing opening it. The light opens with one channel and is named with the other load problems; the stage is the default size. `Fixture_Test::loadChannelsNoFixtureHas`, `MonitorProperties_Test::gridSizeSavedWholeAndExact`.
-- **The web page says so when a file is too big for it** (GitHub's Windows check, 2027-01-01). Such a file was refused, but the console hung up while the browser was still sending it, so the browser could show a broken connection instead. The console now hears the rest out, for half a minute at most, and keeps none of it. `WebAccess_Test::aRefusedUploadHearsWhy`.
-- **A phone holds or arms a hazard only in a show with a PIN** (safety, review of every way in, 2026-12-31). With no PIN a spotter's phone reads **NO PIN SET**; its **KILL** still works. Show Review lists such a hazard as an error, since it never fires, not a warning. **If your spotters use phones, set a PIN in Show Settings before you update.** `WebAccess_Test::noPinNoPhoneHoldsOrArms`, `PageScript_Test::theSpotterPageOfAShowWithNoPin`.
-- **Control surfaces can't hold the console up** (review of every way in, 2026-12-31): what a Mackie Control or OpenDeck board sends has limits, and MIDI going out on Linux to two boards at once no longer mixes. `SurfaceSim_Test::aSlowBoardIsNotWaitedForForever`.
+
+- **Editing a show while it plays is safe at every moment.** An edit can no longer crash the app, or reach the lights half made.
+- **A timeline plays on, on time, when something it uses is deleted.**
+- **OSC in and MIDI Show Control in can be turned on in Connections.** Their boxes stayed greyed. The page's buttons that lead to other tabs work too, and so does a **Set Up…** in **Control ▸ Control Surfaces…** that leads to Connections.
+- **On Linux, MIDI Time Code and MIDI Show Control come in**, and a pad's pressure no longer counts as another press of it.
+- **MIDI boards and game controllers can be unplugged at any time** without risking a crash, also while their input profile or **Key Labels** window is open.
+- **Mackie Control and OpenDeck boards can't hold the console up.** On Linux, MIDI going out to two boards at once no longer mixes.
+- **The audio input reads any device right**, whatever rate and channels it has. The beat, LTC timecode, audio effects and **Audio Triggers** could hear rubbish.
+- **Choosing another audio input no longer silences what listens to it.** LTC timecode, audio effects and **Audio Triggers** go on with the new one.
+- **Audio Triggers and Audio Spectrum:** deleting one **Audio Triggers** widget no longer stops another, its bars also start what is on a Virtual Console page you haven't opened yet, and an **Audio Spectrum** matrix follows its group when lights are added or taken out.
+- **The tempo stays as it was when the computer is busy**, with the beat from a MIDI clock or the audio input.
+- **A damaged show opens, and can't hold up the app or the lights.** Before you save it, look in Show Status for **problems loading the show**.
+- **An effect whose script can't be used says so.** And the script editor no longer offers **Save** for a file it couldn't read, which left an empty script in its place.
+- **Remap Fixtures no longer crashes** in a show with cues on groups that share a light.
+- **Quitting no longer crashes** with Focus Mode on, or with Run in a window of its own.
+- **Opening another show:** a big one opens as fast as it should with the **DMX Monitor** window open, **Connections** lists the right universes, and a page in a window of its own no longer leaves an empty window behind.
+- **A light given another mode is drawn by its new mode at once** on the plot, not after the show is opened again.
+- **A turned plot no longer keeps the computer busy** for as long as it is on screen.
+- **Right-click menus and Simple Desk:** two more crashes fixed.
+- **The web page says so when a file is too big for it.** The browser could show a broken connection instead.
 
 ## [0.6.2] - 2026-12-31
 
