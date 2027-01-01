@@ -4871,9 +4871,9 @@ void EffectInstance_Test::effectsPartWayInOrOutCompose()
     QCOMPARE(int(out.first().value), qRound((200 * 0.5f * 0.5f + 40 * 0.5f) / 0.75f));
 }
 
-void EffectInstance_Test::anAnswerWithMixGoesThatFarOver()
+/* A light with a dimmer, then two arms of red, green and blue. */
+static Fixture *twoArms(Doc *doc)
 {
-    // A dimmer, then two arms of red, green and blue.
     QLCFixtureDef *def = new QLCFixtureDef();
     def->setManufacturer("Test"); def->setModel("TwoArms");
     def->setType(QLCFixtureDef::ColorChanger);
@@ -4898,10 +4898,16 @@ void EffectInstance_Test::anAnswerWithMixGoesThatFarOver()
     }
     mode->cacheHeads();
     def->addMode(mode);
-    Fixture *light = new Fixture(m_doc);
+    Fixture *light = new Fixture(doc);
     light->setFixtureDefinition(def, mode);
     light->setUniverse(0); light->setAddress(20);
-    QVERIFY(m_doc->addFixture(light));
+    return doc->addFixture(light) ? light : nullptr;
+}
+
+void EffectInstance_Test::anAnswerWithMixGoesThatFarOver()
+{
+    Fixture *light = twoArms(m_doc);
+    QVERIFY(light != nullptr);
 
     QLCPalette *ring = new QLCPalette(QLCPalette::Effect, m_doc);
     ring->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/ring.js");
@@ -4919,6 +4925,7 @@ void EffectInstance_Test::anAnswerWithMixGoesThatFarOver()
     int cols = 0, rows = 0;
     const QList<EffectInstance::EffectCell> cells = inst.effectiveCells(cols, rows);
     QCOMPARE(cells.size(), 2);
+    inst.buildFixturesArray(cells, cols, rows);     // what it knows of the light
 
     QJSEngine *js = inst.m_script.engine();
     auto answer = [&](double mix0, double mix1) {
@@ -4947,7 +4954,8 @@ void EffectInstance_Test::anAnswerWithMixGoesThatFarOver()
     QVERIFY(f.value(0).mixed && f.value(0).scale < 0.0f);
     QVERIFY(qAbs(f.value(0).mix - 0.5f) < 1e-4f);
     QCOMPARE(int(f.value(1).value), 200);
-    QVERIFY(qAbs(f.value(1).mix - 0.75f) < 1e-4f);  // its colour leads its level up
+    QVERIFY(f.value(0).shared && !f.value(1).shared);
+    QVERIFY(qAbs(f.value(1).mix - 0.5f) < 1e-4f);   // with its level (SharedDimmer)
     QVERIFY(!f.contains(4));
     // The one dimmer they share: as far as the further of them.
     f = answer(0.3, 0.9);
@@ -4991,6 +4999,63 @@ void EffectInstance_Test::anAnswerWithMixComposesWithLevels()
     // Two rings on it: the later over the first.
     out = EffectScriptRunner::composeWrites({ ring(200, 0.5f), ring(40, 0.5f) });
     QCOMPARE(over(out.first(), 0), 70);
+}
+
+void EffectInstance_Test::aRingOnCellsWithOneDimmerKeepsTheLightOfTheRest()
+{
+    Fixture *light = twoArms(m_doc);
+    QVERIFY(light != nullptr);
+    typedef EffectInstance::DmxWrite Write;
+    auto write = [light](int channel, int value, float mix) {
+        Write d;
+        d.universeId = 0; d.fixtureId = light->id(); d.channel = quint32(channel);
+        d.addr = int(light->address()) + channel;
+        d.value = uchar(value); d.replace = true; d.mixed = true; d.mix = d.depth = mix;
+        d.shared = channel == 0;
+        return d;
+    };
+    // A ring of red, at @p level, that far over arm 0 or 1.
+    auto ring = [&write](int arm, int level, float mix) {
+        return QList<Write>() << write(0, level, mix) << write(1 + 3 * arm, 200, mix)
+                              << write(2 + 3 * arm, 0, mix) << write(3 + 3 * arm, 0, mix);
+    };
+    // A pulse that has the light at half.
+    Write half = write(0, 0, 1.0f);
+    half.mixed = half.shared = false;
+    half.scale = 0.5f;
+    half.multiply = true;
+    // What is under them: the dimmer at @p dimmer, both arms blue.
+    auto shown = [this, light](const QList<Write> &writes, int dimmer) {
+        QVector<SharedDimmer> bars;
+        EffectScriptRunner::composeWrites(writes, m_doc, &bars);
+        const QVector<int> under{ dimmer, 0, 0, 255, 0, 0, 255 };
+        QVector<int> out = under;
+        if (bars.size() != 1 || bars.first().fixture != light->id() || bars.first().cells.size() != 6)
+            return QVector<int>();
+        bars.first().lay([&under](int c) { return uchar(under.at(c)); }, [&out](int c, uchar v) { out[c] = v; });
+        return out;
+    };
+    typedef QVector<int> Dmx;
+    // Half way over one arm: the other gives the blue it did, 100 of 255.
+    QCOMPARE(shown(ring(0, 255, 0.5f), 100), Dmx({ 178, 143, 0, 72, 0, 0, 143 }));
+    // The cue keeps them dark: only the ring is seen.
+    QCOMPARE(shown(ring(0, 255, 0.5f), 0), Dmx({ 128, 199, 0, 0, 0, 0, 0 }));
+    // A ring that is not as bright as the cue: the dimmer stays up for the other arm.
+    QCOMPARE(shown(ring(0, 50, 0.5f), 100), Dmx({ 100, 50, 0, 128, 0, 0, 255 }));
+    // A pulse above it has the cue at half, one below it the ring as well.
+    QCOMPARE(shown(QList<Write>() << half << ring(0, 255, 0.5f), 100), Dmx({ 153, 167, 0, 42, 0, 0, 83 }));
+    QCOMPARE(shown(ring(0, 255, 0.5f) << half, 100), Dmx({ 89, 143, 0, 72, 0, 0, 143 }));
+    // Two rings, an arm each: as much of the blue as each leaves.
+    const Dmx two = shown(ring(0, 255, 0.5f) + ring(1, 255, 0.25f), 100);
+    QCOMPARE(two.size(), 7);
+    QVERIFY2(two.at(0) >= 178 && qAbs(two.at(3) * two.at(0) - 100 * 128) <= two.at(0)
+                 && qAbs(two.at(6) * two.at(0) - 100 * 191) <= two.at(0),
+             qPrintable(QString("%1: %2, %3").arg(two.at(0)).arg(two.at(3)).arg(two.at(6))));
+    // No address: shown in the rig view, and never sent to where it was.
+    light->setPatched(false);
+    QVector<SharedDimmer> none;
+    EffectScriptRunner::composeWrites(ring(0, 255, 0.5f), m_doc, &none);
+    QVERIFY(none.isEmpty());
 }
 
 void EffectInstance_Test::effectsOnOneChannelLayerAsADeskDoes()

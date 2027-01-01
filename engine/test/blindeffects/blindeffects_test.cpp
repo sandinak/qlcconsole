@@ -34,6 +34,7 @@
 #include "qlcpalette.h"
 #include "scene.h"
 #include "showtreecontroller.h"
+#include "../common/pixelbar.h"
 
 void BlindEffects_Test::init()
 {
@@ -194,6 +195,45 @@ void BlindEffects_Test::aPositionEffectMovesBlind()
     again.advance(400);
     const QByteArray v = again.apply({}).value(mv->id());
     QCOMPARE(qMakePair(int(uchar(v.at(0))), int(uchar(v.at(1)))), path.at(2));
+}
+
+void BlindEffects_Test::aRingOnABarWithOneDimmerBlind()
+{
+    const int cells = 40;
+    Fixture *bar = barWithOneDimmer(m_doc, cells, 8000, 100);
+    QVERIFY(bar != nullptr);
+    QLCPalette *ring = effect("ring.js");
+    const QHash<QString, double> set{ { "rate", 0.1 }, { "ringTime", 2.0 }, { "width", 100.0 }, { "weaker", 0.0 } };
+    for (auto it = set.constBegin(); it != set.constEnd(); ++it)
+        ring->setEffectParamValue(it.key(), it.value());
+    Scene *scene = sceneWith({ bar->id() }, ring->id());
+    QLCPalette *red = new QLCPalette(QLCPalette::Color, m_doc);
+    red->setValue(QColor(255, 0, 0));
+    m_doc->addPalette(red);
+    scene->addPalette(red->id());           // under the ring: its own
+
+    // The cue: the bar's dimmer down, every cell blue.
+    QByteArray cue(1 + 3 * cells, 0);
+    for (int c = 0; c < cells; ++c)
+        cue[3 + 3 * c] = char(255);
+    BlindEffects blind(m_doc);
+    blind.setScenes({ scene->id() });
+    int most = 0;
+    for (int f = 0; f < 15; ++f)
+    {
+        blind.advance(100);
+        const QByteArray now = blind.apply({ { bar->id(), cue } }).value(bar->id());
+        QCOMPARE(now.size(), cue.size());
+        int lit = 0;
+        for (int c = 0; c < cells; ++c)
+        {
+            lit += uchar(now.at(0)) * uchar(now.at(1 + 3 * c)) > 2 * 255 ? 1 : 0;
+            QVERIFY2(uchar(now.at(0)) * uchar(now.at(3 + 3 * c)) <= 2 * 255,
+                     qPrintable(QString("frame %1, cell %2: blue").arg(f).arg(c)));
+        }
+        most = qMax(most, lit);
+    }
+    QVERIFY2(most >= 5 && most <= 20, qPrintable(QString("%1 cells red").arg(most)));
 }
 
 void BlindEffects_Test::theStageIsUntouchedWhileBlindEffectsRun()

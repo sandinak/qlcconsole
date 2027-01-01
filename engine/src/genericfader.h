@@ -32,6 +32,7 @@
 #include <QRecursiveMutex>
 #endif
 
+#include "shareddimmer.h"
 #include "universe.h"
 #include "scenevalue.h"
 
@@ -260,8 +261,9 @@ public:
     /** replaceAll() for $channels that never name one (fixture, channel)
      *  twice: when they are the very set it holds -- a source that writes
      *  the same channels every tick -- each takes its new values in place,
-     *  with no new table. */
-    void replaceAllDistinct(const QList<FadeChannel> &channels);
+     *  with no new table. @p shared: the dimmers among them whose cells are
+     *  worked out together as the frame is written (SharedDimmer). */
+    void replaceAllDistinct(const QList<FadeChannel> &channels, const QVector<SharedDimmer> &shared = {});
 
     /** Add ($on) or remove @a flag on every channel this fader holds, e.g.
      *  FadeChannel::Override on a scene that is to win over the rest. */
@@ -610,6 +612,7 @@ private:
     bool m_onTopOfPriority = false;
     bool m_handleSecondary;
     QHash <quint32,FadeChannel> m_channels;
+    QVector<SharedDimmer> m_shared;         //!< replaceAllDistinct()'s, with m_channels
     /** Guards m_channels and the FadeChannels in it. Recursive: a caller
      *  holding a ChannelRef may ask for another channel of the same fader. */
     mutable ChannelsLock m_channelsLock;

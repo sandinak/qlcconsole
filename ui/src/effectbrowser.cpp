@@ -1045,6 +1045,25 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
     inputs.setProperty(QStringLiteral("_bpm"), 120.0);
     inputs.setProperty(QStringLiteral("_beat"), std::fmod(t * 2.0, 1.0));
     inputs.setProperty(QStringLiteral("_beatCount"), int(t * 2.0));
+    if (run->script.wantsStartPoint())
+    {
+        // Out from the middle of the row (Ring).
+        QVector<float> from(kLights);
+        QVector<qint32> order(kLights);
+        for (int i = 0; i < kLights; ++i)
+        {
+            from[i] = float(std::fabs(i - (kLights - 1) / 2.0) * 0.5);
+            order[i] = i;
+        }
+        std::stable_sort(order.begin(), order.end(), [&from](qint32 a, qint32 b) { return from.at(a) < from.at(b); });
+        const auto block = [eng](const auto &v) {
+            return eng->toScriptValue(QByteArray(reinterpret_cast<const char *>(v.constData()),
+                                                 v.size() * qsizetype(sizeof(v.at(0)))));
+        };
+        inputs.setProperty(QStringLiteral("_startFrom"), block(from));
+        inputs.setProperty(QStringLiteral("_startOrder"), block(order));
+        inputs.setProperty(QStringLiteral("_startFar"), double(from.at(order.last())));
+    }
     if (run->script.wantsCaught())
     {
         // A moving light's beam sweeping to and fro over the row, blue: what
@@ -1180,7 +1199,9 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
                                ? qBound(0.0, num(o.property(QStringLiteral("dimmer"))), 1.0) : -1.0;
         if (hasRgb)
         {
-            const double m = dim < 0.0 ? 1.0 : dim;
+            // "mix" (Ring): how much of the light is the effect's.
+            const QJSValue mix = o.property(QStringLiteral("mix"));
+            const double m = (dim < 0.0 ? 1.0 : dim) * (mix.isNumber() ? qBound(0.0, mix.toNumber(), 1.0) : 1.0);
             out[i] = QColor(qBound(0, qRound(qBound(-1.0, num(o.property(QStringLiteral("r"))), 1e6) * m), 255),
                             qBound(0, qRound(qBound(-1.0, num(o.property(QStringLiteral("g"))), 1e6) * m), 255),
                             qBound(0, qRound(qBound(-1.0, num(o.property(QStringLiteral("b"))), 1e6) * m), 255));
