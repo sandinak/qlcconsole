@@ -5519,6 +5519,36 @@ void SurfaceMap_Test::boardShots()
     m_stub->m_acceptShowControl = false;
 }
 
+void SurfaceMap_Test::aBoardPulledAsItsKeyLabelsAreOpen()
+{
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    QPointer<SurfaceMapView> drawing = maps.view(0);
+    QVERIFY(!drawing.isNull());
+    QPushButton *labels = maps.findChild<QPushButton *>(QStringLiteral("surfaceKeyLabels0"));
+    QVERIFY(labels != nullptr);
+
+    /* The window lives in the button's own call: taken down with the drawing,
+       it was freed twice. */
+    bool open = false, stayed = false;
+    QTimer::singleShot(0, this, [&]() {
+        QPointer<QWidget> dlg = QApplication::activeModalWidget();
+        open = !dlg.isNull();
+        QVERIFY(apc.unplug());
+        QTest::qWait(300);
+        stayed = !dlg.isNull() && !drawing.isNull();
+        if (stayed)
+            dlg->close();
+    });
+    labels->click();
+    QVERIFY(open);
+    QVERIFY(stayed);
+    // Shut: drawn again, as the board is now.
+    QTRY_VERIFY_WITH_TIMEOUT(drawing.isNull(), 2000);
+}
+
 void SurfaceMap_Test::siteBoardShots_data()
 {
     QTest::addColumn<QString>("port");

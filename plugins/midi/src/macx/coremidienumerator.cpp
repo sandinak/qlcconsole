@@ -25,6 +25,7 @@
 #include "coremidioutputdevice.h"
 #include "coremidiinputdevice.h"
 #include "midienumerator.h"
+#include "midilocks.h"
 
 extern "C"
 {
@@ -244,6 +245,7 @@ void MidiEnumeratorPrivate::rescan()
         if (dev == NULL)
         {
             CoreMidiOutputDevice* dev = new CoreMidiOutputDevice(uid, name, destDev, m_client, this);
+            QMutexLocker locker(MidiOutputsLock::mutex());
             m_outputDevices << dev;
             changed = true;
         }
@@ -255,6 +257,8 @@ void MidiEnumeratorPrivate::rescan()
 
     foreach (MidiOutputDevice* dev, destroyOutputs)
     {
+        // Not while a universe that goes out over MIDI writes to it
+        QMutexLocker locker(MidiOutputsLock::mutex());
         m_outputDevices.removeAll(dev);
         delete dev;
         changed = true;

@@ -293,7 +293,7 @@ void ShowTreeController::bakeForGroups()
 {
     if (!m_groupBakeDue || m_doc->mode() != Doc::Design || m_doc->loadStatus() == Doc::Loading)
         return;     // back in Design: slotModeChanged()
-    if (m_batchDepth > 0)
+    if (m_batchDepth > 0 || m_groupBakeHeld)
     {
         // The command bakes when it ends, or else this does after it.
         QTimer::singleShot(100, this, &ShowTreeController::bakeForGroups);

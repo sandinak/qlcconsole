@@ -44,6 +44,15 @@ private slots:
      *  feet show, metres on a metric one. */
     void mountingHeightIsInTheShowsUnits();
 
+    /** A light given another mode is drawn by that mode at once: its heads
+     *  and their channels. The plot kept the old mode's, and read past the
+     *  light's values when the new one had fewer channels. */
+    void aNewModeIsDrawnByItsOwnChannels();
+
+    /** A shutter channel whose definition leaves values out: those are open,
+     *  and the others keep their own number. */
+    void aShutterWithValuesLeftOut();
+
 private:
     Doc* m_doc;
 };

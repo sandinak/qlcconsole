@@ -123,6 +123,7 @@ EffectScriptRunner::EffectScriptRunner(Doc *doc)
     m_tickTimer.start();
     // Operate wants the full rate at once, not at the next idle tick.
     connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode) { updateTickRate(); });
+    connect(m_doc, &Doc::audioCaptureRestarted, this, &EffectScriptRunner::slotAudioCaptureRestarted);
 
     // Destroy all JS engines before Qt's object tree tears down — QJSEngine
     // V4 GC teardown is expensive and blocks the main thread for seconds.
@@ -624,32 +625,47 @@ void EffectScriptRunner::updateAudioSubscription()
     if (wantAudio == m_audioActive)
         return;
 
-    QSharedPointer<AudioCapture> cap = m_doc->audioInputCapture();
-    if (cap.isNull())
-        return;
-    const int bands = 16;
-
     if (wantAudio)
     {
-        connect(cap.data(), SIGNAL(dataProcessed(double*,int,double,quint32)),
-                this, SLOT(slotAudioData(double*,int,double,quint32)));
-        cap->registerBandsNumber(bands);   // starts the capture thread on first use
+        const QSharedPointer<AudioCapture> cap = m_doc->audioInputCapture();
+        if (cap.isNull())
+            return;
+        connect(cap.data(), &AudioCapture::dataProcessed, this, &EffectScriptRunner::slotAudioData);
+        cap->registerBandsNumber(kAudioBands);   // starts the capture thread on first use
+        m_audioCapture = cap;
         m_audioActive = true;
     }
     else
     {
-        cap->unregisterBandsNumber(bands);
-        disconnect(cap.data(), SIGNAL(dataProcessed(double*,int,double,quint32)),
-                   this, SLOT(slotAudioData(double*,int,double,quint32)));
+        const QSharedPointer<AudioCapture> cap = m_audioCapture.toStrongRef();
+        if (!cap.isNull())
+        {
+            cap->unregisterBandsNumber(kAudioBands);
+            disconnect(cap.data(), &AudioCapture::dataProcessed, this, &EffectScriptRunner::slotAudioData);
+        }
+        m_audioCapture.clear();
         m_audioActive = false;
         // Clear the channel so a re-subscribing effect starts from silence.
         setDataChannel(QStringLiteral("audio"), QVariantMap());
     }
 }
 
-void EffectScriptRunner::slotAudioData(double *spectrumBands, int size,
+void EffectScriptRunner::slotAudioCaptureRestarted()
+{
+    if (!m_audioActive)
+        return;
+    m_audioActive = false;          // the one it listened to is gone
+    m_audioCapture.clear();
+    updateAudioSubscription();
+}
+
+void EffectScriptRunner::slotAudioData(const QVector<double> &spectrumBands,
                                        double maxMagnitude, quint32 power)
 {
+    // Sent before the last effect that listens went, or for another's bands
+    const int size = int(spectrumBands.size());
+    if (!m_audioActive || size != kAudioBands)
+        return;
     QVariantList bands;
     bands.reserve(size);
     double peak = 0.0;

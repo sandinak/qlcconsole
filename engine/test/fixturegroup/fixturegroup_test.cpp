@@ -950,6 +950,34 @@ static QList<FixtureGroup *> threeGroupsAndOneMore(Doc *doc, QList<quint32> *fix
 
 /* The tag on a block is its group's ID + 1: read as the bare ID, Rebuild
    Composite from Members took the next group's lights. */
+/* A light saved left of its group's grid or above it (a damaged file) made an
+   RGB Matrix over the group read outside its picture on the output thread. It
+   stays in the group, in a cell of the grid. */
+void FixtureGroup_Test::aLightOffTheGridTakesAFreeCell()
+{
+    QByteArray xml("<FixtureGroup ID=\"7\"><Name>Bent</Name><Size X=\"2\" Y=\"1\"/>"
+                   "<Head X=\"0\" Y=\"0\" Fixture=\"1\">0</Head>"
+                   "<Head X=\"-3\" Y=\"0\" Fixture=\"2\">0</Head>"
+                   "<Head X=\"1\" Y=\"-2147483648\" Fixture=\"3\" SubGroup=\"5\">0</Head></FixtureGroup>");
+    QXmlStreamReader reader(xml);
+    QVERIFY(reader.readNextStartElement());
+    FixtureGroup grp(m_doc);
+    QVERIFY(grp.loadXML(reader));
+    QCOMPARE(grp.headList().size(), 3);
+    QVERIFY(grp.head(QLCPoint(0, 0)) == GroupHead(1, 0));
+    QVERIFY(grp.head(QLCPoint(1, 0)) == GroupHead(2, 0));
+    QVERIFY(grp.head(QLCPoint(0, 1)) == GroupHead(3, 0));
+    QCOMPARE(grp.headSubGroup(QLCPoint(0, 1)), quint32(5));
+    QCOMPARE(grp.size(), QSize(2, 2));
+
+    // And no edit puts one there
+    QVERIFY(!grp.assignHead(QLCPoint(-1, 0), GroupHead(4, 0)));
+    QVERIFY(!grp.assignHead(QLCPoint(0, -1), GroupHead(4, 0)));
+    grp.swap(QLCPoint(0, 0), QLCPoint(-1, 0));
+    QCOMPARE(grp.headList().size(), 3);
+    QVERIFY(grp.head(QLCPoint(0, 0)) == GroupHead(1, 0));
+}
+
 void FixtureGroup_Test::rebuildCompositeReadsItsTags()
 {
     QList<quint32> f;

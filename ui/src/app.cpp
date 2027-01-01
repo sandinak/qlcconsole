@@ -530,6 +530,11 @@ App::~App()
     if (m_mainBar != NULL)
         m_mainBar->setHosting(false);
 
+    /* The Run tab, no singleton either: left to the tab widget, or to a window
+       of its own, it outlived the show, and put its picked cue's look away with
+       no show there. */
+    delete findChild<CueRunner *>(QStringLiteral("runTab"));
+
     if (Monitor::instance() != NULL)
         delete Monitor::instance();
 
@@ -589,6 +594,18 @@ App::~App()
 
     delete m_blindEffects;              // its effects read the Doc
     m_blindEffects = nullptr;
+
+    /* The windows opened over this one (Focus Mode, DMX Monitor, Unsaved
+       Changes, a board's log…) read the show: gone before it is. Focus Mode
+       puts its lights back as it goes. */
+    QList<QPointer<QWidget>> windows;
+    for (QWidget *w : findChildren<QWidget *>(Qt::FindDirectChildrenOnly))
+        if (w->isWindow() && qobject_cast<QMenu *>(w) == nullptr)
+            windows << w;
+    for (const QPointer<QWidget> &w : std::as_const(windows))
+        delete w.data();
+    m_dmxMonitor = nullptr;
+    m_loadProgressDialog = nullptr;
 
     if (m_doc != NULL)
         delete m_doc;
@@ -8392,8 +8409,10 @@ void App::openContextWindow(QWidget *context, const QString &tabLabel)
 void App::slotReattachContext()
 {
     DetachedContext *window = qobject_cast<DetachedContext *>(sender());
+    QWidget *context = window != nullptr ? window->centralWidget() : nullptr;
+    if (context == nullptr)         // nothing in it to put back
+        return;
 
-    QWidget *context = window->centralWidget();
     int tabIndex = context->property("tabIndex").toInt();
     QIcon tabIcon = context->property("tabIcon").value<QIcon>();
     QString tabLabel = context->property("tabLabel").toString();
@@ -9065,8 +9084,19 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
                                 // interactive detach in slotDetachContext()).
                                 m_tab->removeTab(t);
                             }
-                            DetachedContext *dw = new DetachedContext(this);
-                            dw->setCentralWidget(w);
+                            /* In a window of its own already, and put away by
+                               the view: that window. A second one took the
+                               page out of it and left it up, empty. */
+                            DetachedContext *dw = nullptr;
+                            foreach (DetachedContext *up, findChildren<DetachedContext *>())
+                                if (up->centralWidget() == w)
+                                    dw = up;
+                            if (dw == nullptr)
+                            {
+                                dw = new DetachedContext(this);
+                                dw->setCentralWidget(w);
+                                connect(dw, SIGNAL(closing()), this, SLOT(slotReattachContext()));
+                            }
                             if (!geo.isEmpty())
                                 dw->restoreGeometry(geo);
                             else
@@ -9080,7 +9110,6 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
                             AppUtil::ensureWindowOnScreen(dw);
                             dw->show();
                             w->show();
-                            connect(dw, SIGNAL(closing()), this, SLOT(slotReattachContext()));
                             break;
                         }
                     }

@@ -43,6 +43,7 @@
 
 #include "wledfixture.h"
 #include "fixture.h"
+#include "betweenframes.h"
 #include "fixturerest.h"
 #include "doc.h"
 
@@ -987,6 +988,8 @@ void Fixture::setFixtureDefinition(QLCFixtureDef* fixtureDef,
         for (const QLCChannel *channel : m_fixtureMode->channels())
             kindsWere << (channel != NULL ? Kind { int(channel->group()), int(channel->colour()), int(channel->controlByte()) }
                                           : Kind { -1, -1, -1 });
+    // What a frame reads a light by: changed between two.
+    BetweenFrames hold(qobject_cast<Doc *>(parent()));
     // Given a definition: it is no longer standing in for a missing one.
     m_unavailableManufacturer.clear();
     m_unavailableModel.clear();
@@ -1096,6 +1099,7 @@ void Fixture::setFixtureDefinition(QLCFixtureDef* fixtureDef,
 
     m_autoStageLook.store(int(computeAutoStageLook()), std::memory_order_relaxed);
     m_hasDimmer.store(computeHasDimmer(), std::memory_order_relaxed);
+    hold.done();
     emit changed(m_id);
 }
 

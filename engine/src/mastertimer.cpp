@@ -870,7 +870,7 @@ double MasterTimer::bpm() const
 
 void MasterTimer::setBpm(double bpm)
 {
-    if (!(bpm >= 1.0 && bpm <= 999.0))
+    if (!(bpm >= 1.0 && bpm <= MaxBpm))
         return;
     int rounded;
     {

@@ -29,6 +29,7 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 
+#include "betweenframes.h"
 #include "genericfader.h"
 #include "fadechannel.h"
 #include "mastertimer.h"
@@ -153,6 +154,9 @@ bool Script::copyFrom(const Function* function)
 
 bool Script::setData(const QString& str)
 {
+    // A script that plays is at one of these lines (the editor sets them
+    // with every key)
+    BetweenFrames hold(doc());
     m_data = str;
     m_syntaxErrorLines.clear();
 
@@ -202,6 +206,7 @@ void Script::scanForLabels()
 
 bool Script::appendData(const QString &str)
 {
+    BetweenFrames hold(doc());
     m_data.append(str + QString("\n"));
     bool ok = false;
     const QList<QStringList> tokens = tokenizeLine(str + QString("\n"), &ok);

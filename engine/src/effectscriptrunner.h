@@ -39,6 +39,7 @@
 #include "effectpresetcache.h"
 #include "genericfader.h"
 
+class AudioCapture;
 class Doc;
 
 class QLC_ENGINE_EXPORT EffectScriptRunner final : public QObject, public DMXSource
@@ -188,8 +189,11 @@ public slots:
     void slotInputValueChanged(quint32 universe, quint32 channel,
                                uchar value, const QString &key);
 
+    /** Another audio input was chosen: on with that one. */
+    void slotAudioCaptureRestarted();
+
     /** Audio spectrum from the shared AudioCapture → the "audio" data channel. */
-    void slotAudioData(double *spectrumBands, int size,
+    void slotAudioData(const QVector<double> &spectrumBands,
                        double maxMagnitude, quint32 power);
 
     /** Update a named real-time data channel (e.g. "joystick") injected into
@@ -343,7 +347,9 @@ private:
     /** Start/stop the shared audio capture based on whether any live effect
      *  subscribes to the "audio" data channel. Called after instances change. */
     void updateAudioSubscription();
+    static const int kAudioBands = 16;
     bool m_audioActive = false;   //!< audio capture registered+connected by us
+    QWeakPointer<AudioCapture> m_audioCapture;   //!< the one, gone when the input is changed
 
     /** Per-universe GenericFaders used to write effect DMX through the fader
      *  pipeline instead of directly to preGMValues (which zeroIntensityChannels

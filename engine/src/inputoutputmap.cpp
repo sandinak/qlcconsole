@@ -543,8 +543,8 @@ QList<Universe *> InputOutputMap::universes() const
 
 QList<Universe *> InputOutputMap::universesSnapshot()
 {
-    // tryLock, not lock: the claim is not recursive, and the tick that
-    // holds it may be the caller. Briefly waited for otherwise.
+    // tryLock, not lock: a thread that holds something the tick waits for may
+    // ask. Briefly waited for.
     if (m_universeMutex.tryLock(200))
     {
         const QList<Universe *> copy = m_universeArray;
@@ -648,13 +648,17 @@ void InputOutputMap::setGrandMasterValue(uchar value)
 {
     Q_ASSERT(m_grandMaster != NULL);
 
-    if (m_grandMaster->value() != value)
+    /* The timer clears m_universeChanged with every frame it lets go of, so a
+       new value is said for itself: cleared in between, the fader moved the
+       output and no one was told. */
+    const bool moved = m_grandMaster->value() != value;
+    if (moved)
     {
         m_grandMaster->setValue(value);
         m_universeChanged = true;
     }
 
-    if (m_universeChanged == true)
+    if (moved || m_universeChanged)
         emit grandMasterValueChanged(value);
 }
 
@@ -3494,7 +3498,7 @@ int InputOutputMap::audioInputBlockMs() const
     if (m_beatGeneratorType != Audio || m_inputCapture == NULL
             || m_inputCapture->sampleRate() == 0)
         return -1;
-    return qRound(1000.0 * double(m_inputCapture->captureSize())
+    return qRound(1000.0 * double(m_inputCapture->blockFrames())
                   / double(m_inputCapture->sampleRate()));
 }
 
@@ -3564,14 +3568,18 @@ void InputOutputMap::slotProcessBeat()
     qint64 elapsed = m_beatTime->elapsed();
     m_beatTime->restart();
 
-    int bpm = qRound(60000.0 / (float)elapsed);
+    /* Beats that waited while the app was busy come in one behind the other,
+       and the time between them says nothing about the music's: the tempo
+       stays as it was. (Two in one millisecond were a tempo of "infinity",
+       which no int holds.) */
+    const double bpm = elapsed > 0 ? 60000.0 / double(elapsed) : MasterTimer::MaxBpm + 1;
     float currBpmTime = 60000.0 / (float)m_currentBPM;
     // here we check if the difference between the current BPM duration
     // and the current time elapsed is within a range of +/-1ms.
     // If it isn't, then the BPM number has really changed, otherwise
     // it's just a tiny time drift
-    if (qAbs((float)elapsed - currBpmTime) > 1)
-        setBpmNumber(bpm);
+    if (bpm <= MasterTimer::MaxBpm && qAbs((float)elapsed - currBpmTime) > 1)
+        setBpmNumber(qRound(bpm));
 
     m_doc->masterTimer()->requestBeat();
     emit beat();
@@ -3855,7 +3863,7 @@ bool InputOutputMap::loadXML(QXmlStreamReader &root)
                 id = root.attributes().value(KXMLQLCUniverseID).toString().toUInt();
             if (addUniverse(id))
             {
-                Universe *uni = m_universeArray.last();
+                Universe *uni = m_universeArray.constLast();      // last() may write to the list, unclaimed
                 uni->loadXML(root, m_universeArray.count() - 1, this);
             }
             else

@@ -2634,6 +2634,58 @@ void AppViews_Test::pagesSquashWithTheWindow()
     }
 }
 
+void AppViews_Test::aPageInItsOwnWindowIsInOneWindow()
+{
+    const App::WorkspaceView was = m_app->workspaceView();
+    auto windows = [this]() {
+        QList<DetachedContext *> up;
+        foreach (DetachedContext *dw, m_app->findChildren<DetachedContext *>())
+            if (dw->isVisible())
+                up << dw;
+        return up;
+    };
+    QTabWidget *tabs = m_app->m_tab;
+    m_app->setWorkspaceView(App::EverythingView, false);
+    QCOMPARE(windows().size(), 0);
+
+    // Functions in a window of its own, then a view without a tab for it.
+    for (int t = 0; t < tabs->count(); ++t)
+        if (tabs->tabBar()->tabData(t).toString() == App::tr("Functions"))
+        {
+            m_app->slotDetachContext(t);
+            break;
+        }
+    QCOMPARE(windows().size(), 1);
+    QWidget *page = windows().first()->centralWidget();
+    QVERIFY(page != nullptr);
+    m_app->setWorkspaceView(App::ConsoleView, false);
+
+    // Its show saved so and opened again: a second window took the page
+    // out of the first.
+    QTemporaryDir dir;
+    const QString show = dir.filePath(QStringLiteral("window.qlcc"));
+    QCOMPARE(m_app->saveXML(show), QFile::NoError);
+    for (int times = 0; times < 2; ++times)
+    {
+        QCOMPARE(m_app->loadXML(show), QFile::NoError);
+        QCOMPARE(windows().size(), 1);
+        QCOMPARE(windows().first()->centralWidget(), page);
+        QVERIFY(page->isVisible());
+    }
+    windows().first()->close();
+    QCOMPARE(windows().size(), 0);
+
+    // With nothing in it, closing one (or quitting) crashed.
+    DetachedContext *empty = new DetachedContext(m_app);
+    connect(empty, SIGNAL(closing()), m_app, SLOT(slotReattachContext()));
+    empty->show();
+    empty->close();
+    delete empty;
+
+    m_app->clearDocument();
+    m_app->setWorkspaceView(was, false);
+}
+
 /****************************************************************************
  * Show only (Output Rules)
  ****************************************************************************/
@@ -6392,7 +6444,7 @@ void AppViews_Test::theDmxMonitorIsInClassic()
     fx2->setUniverse(1);
     fx2->setAddress(0);
     QVERIFY(doc->addFixture(fx2));
-    QCOMPARE(mon->shownFixtures().count(), 2);
+    QTRY_COMPARE(mon->shownFixtures().count(), 2);
     // One universe at a time.
     mon->setUniverse(doc->inputOutputMap()->getUniverseID(1));
     QCOMPARE(mon->shownFixtures(), QList<quint32>() << fx2->id());

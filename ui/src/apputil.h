@@ -30,6 +30,10 @@
 #include <functional>
 class QWidget;
 class QScrollArea;
+class QAction;
+class QMenu;
+class QObject;
+class QPoint;
 class QStyle;
 class QStyleOptionToolButton;
 class QToolButton;
@@ -200,6 +204,14 @@ namespace AppUtil
     /** @p colour, lightened on a dark page or darkened on a light one until
      *  it reads (WCAG AA, 4.5:1) on both @p window and @p base; its hue kept. */
     QColor readableColor(QColor colour, const QColor &window, const QColor &base);
+
+    /**
+     * Shows @p menu at @p at for @p of, and says what was picked. A menu is an
+     * event loop of its own: a GO on a board, the next page or another look
+     * can take @p of away while it is open. Then it shuts and the answer is
+     * null. @p menu has no parent, so that @p of does not take it along.
+     */
+    QAction *execMenuFor(QMenu *menu, QObject *of, const QPoint &at);
 
     /*********************************************************************
      * Digits

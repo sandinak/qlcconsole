@@ -538,8 +538,14 @@ void MonitorGraphicsView::refreshLabelRotations()
         QGraphicsItem *parent = it->parentItem();
         if (dynamic_cast<PlatformItem *>(parent) != nullptr || dynamic_cast<TowerItem *>(parent) != nullptr)
             parentTurn = parent->rotation();
-        it->setTransformOriginPoint(it->boundingRect().center());
-        it->setRotation(counter - parentTurn);
+        /* Only what changed: this runs in each paint of a turned view, and
+           Qt draws an item again for the same origin or turn too -- a turned
+           plot painted itself for ever. */
+        const QPointF centre = it->boundingRect().center();
+        if (it->transformOriginPoint() != centre)
+            it->setTransformOriginPoint(centre);
+        if (it->rotation() != counter - parentTurn)
+            it->setRotation(counter - parentTurn);
     }
 }
 
@@ -4541,6 +4547,7 @@ void MonitorGraphicsView::updateFixture(quint32 id)
     if (fxi == NULL || m_fixtures.contains(id) == false)
         return;
     m_fixtures.value(id)->refreshName();
+    m_fixtures.value(id)->followMode();
     m_fixtures.value(id)->refreshStageLook();
     // Marked Curtain (or back to a light): drawn as its drape, or again as itself.
     m_fixtures.value(id)->setVisible(fixtureItemShouldBeVisible(id));

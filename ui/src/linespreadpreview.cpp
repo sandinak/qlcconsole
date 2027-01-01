@@ -29,6 +29,7 @@
 
 #include "linespreadpreview.h"
 #include "monitorproperties.h"
+#include "apputil.h"
 #include "stagetarget.h"
 #include "linespread.h"
 #include "aimsolver.h"
@@ -84,9 +85,9 @@ void LineSpreadPreview::contextMenuEvent(QContextMenuEvent *event)
 {
     if (!m_poppable)
         return;
-    QMenu menu(this);
+    QMenu menu;     // no parent: a GO on a board draws the cue's rows again while it is open
     QAction *open = menu.addAction(tr("Open in a Window"));
-    if (menu.exec(event->globalPos()) == open)
+    if (AppUtil::execMenuFor(&menu, this, event->globalPos()) == open)
         emit popOutRequested();
 }
 

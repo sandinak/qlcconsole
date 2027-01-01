@@ -43,6 +43,7 @@ private slots:
     void anotherShowWhileALightFlashes();
     void aSceneHeldAsAFlashThenDeleted();
     void anotherShowWhileSimpleDeskPlays();
+    void aPlaybackSelectedThenANarrowerWindow();
     void aUniverseDeletedWithLightsInIt();
     void theXYPadsPageWithALightNotPatched();
     /** Fixture Properties: a light on the plot made a Generic dimmer. For a
@@ -55,6 +56,14 @@ private slots:
      *  each of the New buttons. */
     void aNewFunctionWithAnotherKindsHeadingSelected_data();
     void aNewFunctionWithAnotherKindsHeadingSelected();
+    /** View > DMX Monitor open while a show is opened: its boxes are made
+     *  once for the lot, not all of them again at each fixture. */
+    void aBigShowWithTheDmxMonitorOpen();
+    /** Connections open on the last universe, then a show with fewer. */
+    void aShowWithFewerUniversesUnderConnections();
+    /** Fixtures ▸ Remap Fixtures…, a cue of the show on a group. */
+    void remapWithACueOnAGroup_data();
+    void remapWithACueOnAGroup();
     /** RGB Matrix editor: no fixture group, then another pattern. */
     void aMatrixWithItsGroupTakenAway();
 

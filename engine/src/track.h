@@ -29,6 +29,7 @@
 #include "scene.h"
 
 class QXmlStreamReader;
+class Show;
 
 /** @addtogroup engine_functions Functions
  * @{
@@ -75,10 +76,14 @@ public:
     /** Get/Set the Show ID this Track belongs to */
     quint32 showId();
     void setShowId(quint32 id);
+    /** The Show this Track is in (Show::addTrack()): its run lets go of a
+     *  clip before that is deleted */
+    void setShow(Show *show) { m_show = show; }
 
 private:
     quint32 m_id;
     quint32 m_showId;
+    Show *m_show = nullptr;
 
     /************************************************************************
      * Name

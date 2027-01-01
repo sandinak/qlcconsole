@@ -38,6 +38,7 @@
 #undef private
 
 #include "monitorfixtureitem_test.h"
+#include "monitorgraphicsview.h"
 #include "lengthinputdialog.h"
 #include "lengthspinbox.h"
 #include "measurementunits.h"
@@ -50,6 +51,7 @@
 #include "qlcfixturehead.h"
 #include "qlcphysical.h"
 #include "qlcchannel.h"
+#include "qlccapability.h"
 #include "monitorproperties.h"
 #include "programmercontroller.h"
 #include "venuecorrections.h"
@@ -559,4 +561,132 @@ void MonitorFixtureItem_Test::aZeroLensFixtureSaysItsBeamIsAssumed()
         label.resize(label.sizeHint());
         QVERIFY(label.grab().save(QStringLiteral("%1/after-tooltip.png").arg(dir)));
     }
+}
+
+/* A one-colour-mixer light: @p before channels of nothing, then a dimmer,
+   red, green and blue for each head. */
+static QLCFixtureMode *mixerMode(QLCFixtureDef *def, const QString &name, int before, int heads)
+{
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(name);
+    int at = 0;
+    const auto add = [&](const QString &what, QLCChannel::Preset preset) {
+        QLCChannel *ch = def->channel(what);
+        if (ch == nullptr)
+        {
+            ch = new QLCChannel();
+            ch->setName(what);
+            if (preset == QLCChannel::Custom)
+                ch->setGroup(QLCChannel::Maintenance);
+            else
+                ch->setPreset(preset);
+            def->addChannel(ch);
+        }
+        mode->insertChannel(ch, at++);
+    };
+    for (int i = 0; i < before; ++i)
+        add(QStringLiteral("Spare %1").arg(i + 1), QLCChannel::Custom);
+    for (int h = 0; h < heads; ++h)
+    {
+        const QString n = QString::number(h + 1);
+        QLCFixtureHead head;
+        for (int c = 0; c < 4; ++c)
+            head.addChannel(at + c);
+        add("Dimmer " + n, QLCChannel::IntensityDimmer);
+        add("Red " + n, QLCChannel::IntensityRed);
+        add("Green " + n, QLCChannel::IntensityGreen);
+        add("Blue " + n, QLCChannel::IntensityBlue);
+        mode->insertHead(-1, head);
+    }
+    mode->cacheHeads();
+    def->addMode(mode);
+    return mode;
+}
+
+void MonitorFixtureItem_Test::aNewModeIsDrawnByItsOwnChannels()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Mode Changer");
+    QLCFixtureMode *wide = mixerMode(def, "Wide", 6, 2);     // colours at 7-9 and 11-13
+    QLCFixtureMode *narrow = mixerMode(def, "Narrow", 0, 1); // colours at 1-3
+    QVERIFY(m_doc->fixtureDefCache()->addFixtureDef(def));
+
+    Fixture *fx = new Fixture(m_doc);
+    fx->setFixtureDefinition(def, wide);
+    QVERIFY(m_doc->addFixture(fx));
+    MonitorGraphicsView view(m_doc);
+    view.addFixture(fx->id(), QPointF(1000, 1000));
+    MonitorFixtureItem *item = view.fixtureItemForId(fx->id());
+    QVERIFY(item != nullptr);
+    item->setSelected(true);
+    QCOMPARE(item->headsCount(), 2);
+    connect(m_doc, &Doc::fixtureChanged, &view, &MonitorGraphicsView::updateFixture);
+
+    /* As the output reaches it before anything has heard of the new mode
+       (its change is said last), and after. */
+    fx->blockSignals(true);
+    fx->setFixtureDefinition(def, narrow);
+    fx->blockSignals(false);
+    const QByteArray red("\xff\xff\x00\x00", 4);
+    fx->setChannelValues(red);
+    fx->setFixtureDefinition(def, narrow);
+    fx->setChannelValues(QByteArray(4, 0));
+    fx->setChannelValues(red);
+
+    QCOMPARE(view.fixtureItemForId(fx->id()), item);         // the same light, still picked
+    QVERIFY(item->isSelected());
+    QCOMPARE(item->headsCount(), 1);
+    QCOMPARE(item->m_heads.first()->m_item->brush().color(), QColor(255, 0, 0));
+
+    // And back: two heads, by their own channels.
+    fx->setFixtureDefinition(def, wide);
+    QCOMPARE(item->headsCount(), 2);
+    QByteArray blue(14, 0);
+    blue[10] = blue[13] = char(255);                          // the second head's dimmer and blue
+    fx->setChannelValues(blue);
+    QCOMPARE(item->m_heads.at(1)->m_item->brush().color(), QColor(0, 0, 255));
+    QCOMPARE(item->m_heads.at(0)->m_item->brush().color().alpha(), 0);
+}
+
+void MonitorFixtureItem_Test::aShutterWithValuesLeftOut()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Gappy Shutter");
+    QLCChannel *dimmer = new QLCChannel();
+    dimmer->setName("Dimmer");
+    dimmer->setPreset(QLCChannel::IntensityDimmer);
+    QLCChannel *shutter = new QLCChannel();
+    shutter->setName("Shutter");
+    shutter->setGroup(QLCChannel::Shutter);
+    const auto cap = [shutter](uchar from, uchar to, QLCCapability::Preset preset) {
+        QLCCapability *c = new QLCCapability(from, to, QStringLiteral("%1").arg(from));
+        c->setPreset(preset);
+        QVERIFY(shutter->addCapability(c));
+    };
+    cap(0, 9, QLCCapability::ShutterClose);
+    cap(100, 109, QLCCapability::ShutterClose);               // 10-99 and 110-255: nothing said
+    def->addChannel(dimmer);
+    def->addChannel(shutter);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("2 channels");
+    mode->insertChannel(dimmer, 0);
+    mode->insertChannel(shutter, 1);
+    def->addMode(mode);
+    QVERIFY(m_doc->fixtureDefCache()->addFixtureDef(def));
+
+    Fixture *fx = new Fixture(m_doc);
+    fx->setFixtureDefinition(def, mode);
+    QVERIFY(m_doc->addFixture(fx));
+    MonitorFixtureItem item(m_doc, fx->id());
+    QCOMPARE(item.m_heads.size(), 1);
+    const auto alphaAt = [&](uchar value) {
+        fx->setChannelValues(QByteArray(1, char(255)) + char(value));
+        return item.m_heads.first()->m_item->brush().color().alpha();
+    };
+    QCOMPARE(alphaAt(5), 0);
+    QCOMPARE(alphaAt(50), 255);
+    QCOMPARE(alphaAt(105), 0);
+    QCOMPARE(alphaAt(250), 255);
 }

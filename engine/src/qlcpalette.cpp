@@ -228,7 +228,9 @@ void QLCPalette::setName(const QString &name)
     if (name == m_name)
         return;
 
+    BetweenFrames hold(m_inDoc);
     m_name = QString(name);
+    hold.done();
     emit nameChanged();
 }
 
@@ -239,6 +241,7 @@ QString QLCPalette::path() const
 
 void QLCPalette::setPath(const QString &path)
 {
+    BetweenFrames hold(m_inDoc);
     m_path = path;
 }
 
@@ -392,12 +395,14 @@ QColor QLCPalette::wauvValue() const
 
 void QLCPalette::setValue(QVariant val)
 {
+    BetweenFrames hold(m_inDoc);
     m_values.clear();
     m_values.append(val);
 }
 
 void QLCPalette::setValue(QVariant val1, QVariant val2)
 {
+    BetweenFrames hold(m_inDoc);
     m_values.clear();
     m_values.append(val1);
     m_values.append(val2);
@@ -410,11 +415,13 @@ QVariantList QLCPalette::values() const
 
 void QLCPalette::setValues(QVariantList values)
 {
+    BetweenFrames hold(m_inDoc);
     m_values = values;
 }
 
 void QLCPalette::resetValues()
 {
+    BetweenFrames hold(m_inDoc);
     m_values.clear();
 }
 
@@ -1472,11 +1479,13 @@ QLCPalette::FanningType QLCPalette::fanningType() const
 
 void QLCPalette::setFanningType(QLCPalette::FanningType type)
 {
+    BetweenFrames hold(m_inDoc);
     if (type == m_fanningType)
         return;
 
     m_fanningType = type;
 
+    hold.done();
     emit fanningTypeChanged();
 }
 
@@ -1517,11 +1526,13 @@ QLCPalette::FanningLayout QLCPalette::fanningLayout() const
 
 void QLCPalette::setFanningLayout(QLCPalette::FanningLayout layout)
 {
+    BetweenFrames hold(m_inDoc);
     if (layout == m_fanningLayout)
         return;
 
     m_fanningLayout = layout;
 
+    hold.done();
     emit fanningLayoutChanged();
 }
 
@@ -1574,11 +1585,13 @@ int QLCPalette::fanningAmount() const
 
 void QLCPalette::setFanningAmount(int amount)
 {
+    BetweenFrames hold(m_inDoc);
     if (amount == m_fanningAmount)
         return;
 
     m_fanningAmount = amount;
 
+    hold.done();
     emit fanningAmountChanged();
 }
 
@@ -1589,11 +1602,13 @@ QVariant QLCPalette::fanningValue() const
 
 void QLCPalette::setFanningValue(QVariant value)
 {
+    BetweenFrames hold(m_inDoc);
     if (value == m_fanningValue)
         return;
 
     m_fanningValue = value;
 
+    hold.done();
     emit fanningValueChanged();
 }
 
@@ -2193,6 +2208,7 @@ double QLCPalette::formationValue(FormationSetting s) const
 
 void QLCPalette::setFormationValue(FormationSetting s, double value)
 {
+    BetweenFrames hold(m_inDoc);
     switch (s)
     {
         case FormationSpread: value = qBound(-5.0, value, 5.0); break;
@@ -2204,6 +2220,7 @@ void QLCPalette::setFormationValue(FormationSetting s, double value)
 
 void QLCPalette::clearFormationValue(FormationSetting s)
 {
+    BetweenFrames hold(m_inDoc);
     m_effectParamValues.remove(formationParam(s));
 }
 

@@ -27,6 +27,18 @@ HIDWindowsJoystick::HIDWindowsJoystick(HIDPlugin *parent, quint32 line, hid_devi
     init();
 }
 
+HIDWindowsJoystick::~HIDWindowsJoystick()
+{
+    /* Stop the reader before what it reads into goes (m_axesValues): the base
+       class would only stop it after these members are gone. It looks at
+       m_running every 50 ms. */
+    if (isRunning())
+    {
+        m_running = false;
+        wait();
+    }
+}
+
 bool HIDWindowsJoystick::isJoystick(unsigned short vid, unsigned short pid)
 {
     JOYCAPS caps;
