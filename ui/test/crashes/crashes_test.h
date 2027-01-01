@@ -43,6 +43,7 @@ private slots:
     void anotherShowWhileALightFlashes();
     void aSceneHeldAsAFlashThenDeleted();
     void anotherShowWhileSimpleDeskPlays();
+    void aPlaybackSelectedThenANarrowerWindow();
     void aUniverseDeletedWithLightsInIt();
     void theXYPadsPageWithALightNotPatched();
     /** Fixture Properties: a light on the plot made a Generic dimmer. For a

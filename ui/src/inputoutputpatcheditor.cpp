@@ -296,14 +296,22 @@ void InputOutputPatchEditor::updateProfileColumnWidget(QTreeWidgetItem *item)
         deleteBtn->setEnabled(!cur.isEmpty());
         lay->addWidget(deleteBtn);
 
-        connect(newBtn, &QPushButton::clicked, this, [this, item]() {
+        /* The list is filled again under an open dialog when a device comes
+           or goes: this row, if it is still there. */
+        const auto refresh = [this, row = QPersistentModelIndex(m_mapTree->indexFromItem(item))]() {
+            if (QTreeWidgetItem *it = m_mapTree->itemFromIndex(row))
+                updateProfileColumnWidget(it);
+            else
+                fillMappingTree();
+        };
+        connect(newBtn, &QPushButton::clicked, this, [this, refresh]() {
             if (createInputProfile().isEmpty() == false)
-                updateProfileColumnWidget(item);
+                refresh();
         });
-        connect(deleteBtn, &QPushButton::clicked, this, [this, combo, item]() {
+        connect(deleteBtn, &QPushButton::clicked, this, [this, combo, refresh]() {
             const QString name = combo->currentData().toString();
             if (name.isEmpty() == false && deleteInputProfile(name, true))
-                updateProfileColumnWidget(item);
+                refresh();
         });
 
         connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
@@ -321,18 +329,20 @@ void InputOutputPatchEditor::updateProfileColumnWidget(QTreeWidgetItem *item)
             emit mappingChanged();
         });
 
-        connect(editBtn, &QPushButton::clicked, this, [this, combo, item]() {
+        connect(editBtn, &QPushButton::clicked, this, [this, combo, refresh]() {
             const QString name = combo->currentData().toString();
             if (name.isEmpty()) return;
             QLCInputProfile *profile = m_ioMap->profile(name);
             if (!profile) return;
             InputProfileEditor ite(this, profile, m_ioMap);
             if (ite.exec() != QDialog::Accepted) return;
+            profile = m_ioMap->profile(name);
+            if (!profile) return;
             *profile = *ite.profile();
             if (!profile->saveXML(profile->path()))
                 QMessageBox::warning(this, tr("Saving failed"),
                     tr("Unable to save %1").arg(profile->name()));
-            updateProfileColumnWidget(item);
+            refresh();
         });
     }
 

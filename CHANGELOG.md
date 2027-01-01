@@ -24,6 +24,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **A page in a window of its own is in one window only** (found 2026-12-31): opening another show could leave a second, empty one, and closing that crashed the app. `AppViews_Test::aPageInItsOwnWindowIsInOneWindow`.
 - **A light given another mode is drawn by its new mode at once** (found 2026-12-31): the plot kept the heads and colours of the old mode until the show was opened again, and could crash. `MonitorFixtureItem_Test::aNewModeIsDrawnByItsOwnChannels`, `aShutterWithValuesLeftOut`.
 - **A turned plot no longer keeps a processor busy** (found 2026-12-31): with the Lighting Studio's plot turned (**⟳**) and a truss, riser or tower on it, it was drawn over and over for as long as it was on screen. `PlotAlignment_Test::aTurnedPlotComesToRest`.
+- **Three more crashes** (found 2026-12-31): a device plugged in or pulled out as its input profile is open in the editor, or as its **Key Labels** window is open, and a playback selected in Simple Desk before the window was made narrower. `ConnectionsTree_Test::inputProfilesCanBeMadeAndDeleted`, `SurfaceMap_Test::aBoardPulledAsItsKeyLabelsAreOpen`, `Crashes_Test::aPlaybackSelectedThenANarrowerWindow`.
 
 ## [0.6.2] - 2026-12-31
 

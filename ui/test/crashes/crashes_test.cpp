@@ -27,6 +27,7 @@
 #include <QDoubleSpinBox>
 #include <QMenu>
 #include <QMessageBox>
+#include <QResizeEvent>
 #include <QSettings>
 #include <QTimer>
 #include <QTreeWidgetItemIterator>
@@ -47,6 +48,7 @@
 #include "mastertimer.h"
 #include "monitor.h"
 #include "monitorgraphicsview.h"
+#include "playbackslider.h"
 #include "rgbmatrix.h"
 #include "rgbmatrixeditor.h"
 #include "simpledesk.h"
@@ -303,6 +305,34 @@ void Crashes_Test::anotherShowWhileSimpleDeskPlays()
     m_app->slotLoadDocFromMemory(anotherShow());
     QMutexLocker locker(&doc->masterTimer()->m_dmxSourceListMutex);
     QVERIFY(!doc->masterTimer()->m_dmxSourceList.contains(gone));
+}
+
+/* Simple Desk shows as many playbacks as fit. The last one selected, then a
+   narrower window: its slider was gone, and the next show opened, or the next
+   playback selected, reached for it. */
+void Crashes_Test::aPlaybackSelectedThenANarrowerWindow()
+{
+    SimpleDesk *desk = SimpleDesk::instance();
+    auto wide = [desk](int w) {
+        QResizeEvent e(QSize(w, 700), desk->size());
+        QApplication::sendEvent(desk, &e);
+        QList<PlaybackSlider *> all = desk->findChildren<PlaybackSlider *>();
+        std::sort(all.begin(), all.end(), [](PlaybackSlider *a, PlaybackSlider *b) {
+            return a->property("playback").toUInt() < b->property("playback").toUInt();
+        });
+        return all;
+    };
+    const QList<PlaybackSlider *> many = wide(1700);
+    QVERIFY(many.size() > 10);
+    emit many.last()->selected();
+    const QList<PlaybackSlider *> few = wide(500);
+    QVERIFY(few.size() > 1 && few.size() < many.size());
+    emit few.first()->selected();                       // the next one selected
+    emit wide(1700).last()->selected();
+    wide(20);                                           // as narrow as it gets: one stays
+    m_app->slotLoadDocFromMemory(anotherShow());        // and the next show
+    QVERIFY(m_app->doc()->fixture(7) != nullptr);
+    QVERIFY(!desk->findChildren<PlaybackSlider *>().isEmpty());
 }
 
 /** The last universe can be deleted with lights in it (the app asks, and says
