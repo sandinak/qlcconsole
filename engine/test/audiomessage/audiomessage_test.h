@@ -37,6 +37,8 @@ private slots:
     void noExtension();
     /** The cache itself: an empty folder loads nothing, and says so. */
     void anEmptyCacheSaysNoDecoder();
+    /** A decoder is handed a file, never a folder. */
+    void onlyAFileGetsADecoder();
 };
 
 #endif

@@ -70,8 +70,42 @@ fi
 OUT=$PERF_NIGHTLY/runs/$STAMP
 mkdir -p "$OUT"
 
+# Wait its turn behind gates (decided 2026-12-31). The run takes this
+# machine's gate lock (~/gates/.gatelock, platforms/macos/gate-lock.sh), as
+# a pool gate or Linux leg does: it waits while one holds it, and none
+# starts while the build and the measurement run. Otherwise the build's
+# compilers slow a gate's timing tests and the gate's slow the measurement.
+# The lock counts as held while ~/gates/<id>.pid names a live process, so
+# this shell writes its own pid there first. PERF_LOCK_WAIT seconds (default
+# 4 h) without the lock: the night is skipped (perf=3).
+GL_LIB=$SRC/platforms/macos/gate-lock.sh
+GL_ID=perf-nightly-$STAMP
+GL_PID=$HOME/gates/$GL_ID.pid
+gl() { bash -c '. "$1"; shift; "$@"' gl "$GL_LIB" "$@"; }
+RC=
+if [ -f "$GL_LIB" ]; then
+    mkdir -p "$HOME/gates"
+    echo $$ > "$GL_PID"
+    trap 'gl gl_done "$GL_ID" >/dev/null 2>&1; rm -f "$GL_PID"; rmdir "$LOCK"' EXIT
+    trap 'exit 143' HUP INT TERM
+    WAITED=0
+    while :; do
+        TRY=$(gl gl_try "$GL_ID" "$REV" perf-nightly 2>/dev/null | tail -n 1)
+        [ "$TRY" = "@@ok" ] && break
+        if [ "$WAITED" -ge "${PERF_LOCK_WAIT:-14400}" ]; then
+            RC=3
+            echo "waited ${WAITED}s for the gate lock: ${TRY#@@busy }" > "$OUT/guard.log"
+            break
+        fi
+        sleep 60
+        WAITED=$((WAITED + 60))
+    done
+fi
+
 # A gate or another benchmark on this machine would be measured too.
-if pgrep -f "check-all[.]sh" >/dev/null 2>&1 || pgrep -f "perf_sweep[.]py|run_soak[.]py" >/dev/null 2>&1; then
+if [ -n "$RC" ]; then
+    :
+elif pgrep -f "check-all[.]sh" >/dev/null 2>&1 || pgrep -f "perf_sweep[.]py|run_soak[.]py" >/dev/null 2>&1; then
     RC=3
     echo "a gate or a perf run is running" > "$OUT/guard.log"
 else

@@ -651,7 +651,7 @@ void HazardSettingsPage::refreshPhones()
     QString style;
     if (!m_plan.phones)
     {
-        lines << tr("Off: a phone can open the spotter page and pick its name, if web access is on. "
+        lines << tr("Off: a phone can open the spotter page and pick its name, if web access is on and the show has a PIN. "
                     "Tick it to pair each spotter's phone by QR.");
     }
     else
