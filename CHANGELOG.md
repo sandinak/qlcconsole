@@ -22,6 +22,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Beats that come in together leave the tempo as it was** (found 2026-12-31): the beats of a MIDI clock or the audio input wait while the app is busy, then come all at once. `InputOutputMap_Test::beatsThatComeInTogetherLeaveTheTempo`.
 - **A right-click menu shuts when what it is for goes away** (found 2026-12-31): a Simple Desk channel as another page comes up, say. The app crashed. `ContextMenus_Test::aMenuShutsWhenWhatItIsForGoes`.
 - **A page in a window of its own is in one window only** (found 2026-12-31): opening another show could leave a second, empty one, and closing that crashed the app. `AppViews_Test::aPageInItsOwnWindowIsInOneWindow`.
+- **A light given another mode is drawn by its new mode at once** (found 2026-12-31): the plot kept the heads and colours of the old mode until the show was opened again, and could crash. `MonitorFixtureItem_Test::aNewModeIsDrawnByItsOwnChannels`, `aShutterWithValuesLeftOut`.
+- **A turned plot no longer keeps a processor busy** (found 2026-12-31): with the Lighting Studio's plot turned (**⟳**) and a truss, riser or tower on it, it was drawn over and over for as long as it was on screen. `PlotAlignment_Test::aTurnedPlotComesToRest`.
 
 ## [0.6.2] - 2026-12-31
 
