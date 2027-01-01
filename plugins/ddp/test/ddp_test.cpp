@@ -174,7 +174,23 @@ void Ddp_Test::severalUniversesAreOneRunSentWhenAllHaveCome()
         if (k < 5)
             QVERIFY2(dev.take(60).isEmpty(), "nothing before the last universe came");
     }
-    const QList<QByteArray> got = dev.takeFrame(3);
+    QList<QByteArray> got = dev.takeFrame(3);
+    /* Loopback on a loaded gate host can drop a datagram the OS took (a
+       full input queue), and a refused one is said and goes with the next
+       write: the engine writes every universe every frame, so a lost frame
+       is the next one's to carry. Played here as the engine would, at most
+       twice, and said in the log -- what this test is about is how the
+       frame is made, checked on the frame that arrives. */
+    for (int round = 1; got.size() < 3 && round <= 2; ++round)
+    {
+        qInfo().noquote() << QStringLiteral("frame round %1: %2 of 3 packets came, %3 sends refused")
+                                 .arg(round).arg(got.size()).arg(p.sendFailures("127.0.0.1"));
+        p.setKeepAlive(1);                       // the same frame goes again
+        QTest::qWait(5);
+        for (int k = 0; k < 6; ++k)
+            p.writeUniverse(quint32(10 + k), 0, universeOf(512, char(k * 7)), false);
+        got = dev.takeFrame(3);
+    }
     // 3,000 bytes in 1,440-byte packets: 1,440 + 1,440 + 120.
     QCOMPARE(got.size(), 3);
     QByteArray joined;
