@@ -302,6 +302,36 @@ void EffectFit_Test::throwRunsOnEveryLight()
     QVERIFY(!EffectFit::typesMatch(need.types, none));
 }
 
+/* An effect that measures from where it starts has a preview too: a Ring runs
+   out from the middle of the row, dark on both sides of it. */
+void EffectFit_Test::ringPreviewsItsRingGoingOut()
+{
+    LookEditor ed(m_doc);
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, m_doc);
+    QVERIFY(m_doc->addPalette(look));
+    ed.setPalette(look->id());
+    EffectBrowser *browser = ed.m_effectBrowser;
+    QVERIFY(browser != nullptr);
+    const QString path = m_doc->effectScriptRunner()->cache()->scriptPath("Ring");
+    QVERIFY(!path.isEmpty());
+    QSet<int> out;          // how far from the middle the brightest was
+    bool dark = false;
+    QTRY_VERIFY_WITH_TIMEOUT([&]() {
+        const QVector<QColor> l = browser->previewFrame(path).lights;
+        const int half = int(l.size()) / 2;
+        int at = half;
+        for (int i = half; i < l.size(); ++i)
+            if (l.at(i).value() > l.at(at).value())
+                at = i;
+        if (half > 0 && l.at(at).value() > 60)
+        {
+            out << at - half;
+            dark = dark || l.at(half).value() < 10 || l.last().value() < 10;
+        }
+        return out.size() >= 4 && dark;
+    }(), 6000);
+}
+
 /* Its preview: the ball goes along the row, so a light is up while one far
    from it isn't, and further along a moment later. */
 void EffectFit_Test::throwPreviewsTheBallGoingPast()

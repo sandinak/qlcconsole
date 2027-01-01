@@ -2039,7 +2039,7 @@ shows the text.
 | **SEL** | opens the layer in the **Workbench** and selects its fixtures |
 | **REC**, **ENTER** | store: the rides (into this cue: a tracked layer gets an own layer with just its level) and the V-Pots' changes (Record into Cue), one undo step each. **SHIFT + ENTER**: a tracked layer's ride into the cue it tracks from |
 | **CANCEL** | lets the edit go: the rides drop and the V-Pots' changes not kept go |
-| **UNDO** | a fader moved and not stored yet first (back to the cue as written, as **CANCEL**); then the last Show Tree change |
+| **UNDO** | a fader moved and not stored yet first (back to the cue as written, as **CANCEL**); then the last Show Tree change. With a window or a question open (Fixture Properties, say), it waits: the footer says what to close first |
 | **SAVE** | saves the show |
 | V-Pots | **each strip's own layer, the whole of it** (0.7): pan, a push for tilt; colour after **AUX**, beam after **BUSES** (below: *A layer's V-Pot*). A strip with no Show Tree layer on it (a Build scene's row) leaves its V-Pot to the Encoder bank |
 | jog | the next or previous cue selected **on the screen** (**SHIFT**: song to song); it never GOes and nothing goes live |

@@ -398,6 +398,34 @@ void Script_Test::aFunctionDeletedMeanwhile()
     QVERIFY(!scr->isRunning());
 }
 
+/* Stopped and started between two frames: the frame wrote it once from where
+   it had got to, and that ended the new run before it began. */
+void Script_Test::startedAgainAtItsLastLine()
+{
+    Script *scr = new Script(m_doc);
+    m_doc->addFunction(scr);
+    scr->setData(QStringLiteral("wait:0.1\n"));
+    const auto framesToItsEnd = [&]() {
+        int frames = 0;
+        for (tick(m_doc, 1); scr->isRunning() && frames < 50; ++frames)
+            tick(m_doc, 1);
+        return frames;
+    };
+    scr->start(m_doc->masterTimer(), FunctionParent::master());
+    const int whole = framesToItsEnd();
+    QVERIFY2(whole > 3 && whole < 50, qPrintable(QString::number(whole)));
+    for (int before = 1; before < 4; ++before)
+    {
+        scr->start(m_doc->masterTimer(), FunctionParent::master());
+        tick(m_doc, whole - before);
+        QVERIFY(scr->isRunning());
+        scr->stop(FunctionParent::master());
+        scr->start(m_doc->masterTimer(), FunctionParent::master());
+        const int again = framesToItsEnd();
+        QVERIFY2(qAbs(again - whole) <= 1, qPrintable(QString("%1 frames, not %2").arg(again).arg(whole)));
+    }
+}
+
 void Script_Test::anUnreadableWaitDoesNotHang()
 {
     /* "random(5)" has no upper bound: getValueFromString says it couldn't

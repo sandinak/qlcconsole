@@ -132,6 +132,8 @@ private:
     /** reload() at the next idle moment, once for however many asked: filling
      *  the plot says so for each fixture. */
     void queueReload();
+    /** A light came, went or changed: reload() now, or queued when it just was. */
+    void showChanged();
     /** The fixture groups with a light on the plot and no row in Plot layers,
      *  by name. */
     QList<class FixtureGroup *> groupsAcrossLayers() const;
@@ -150,6 +152,7 @@ private:
     QLineEdit *m_filter;
     QLabel *m_count;
     bool m_reloadQueued = false;
+    bool m_justReloaded = false;    //!< showChanged(), in this turn of the event loop
     QPointer<MonitorLayersPanel> m_layers;
     QSet<quint32> m_layersListed;   ///< the groups Plot layers had when this was built
     bool m_reloadAfterEdit = false; ///< a reload held back while a name was typed

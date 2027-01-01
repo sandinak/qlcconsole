@@ -244,6 +244,11 @@ namespace
         static AudioPluginCache *cache = []() {
             AudioPluginCache *c = new AudioPluginCache(nullptr);
             c->load(QDir(qEnvironmentVariable("SHOWFUZZ_AUDIO")));
+            if (c->getSupportedFormats().isEmpty())
+            {
+                fprintf(stderr, "SHOWFUZZ_AUDIO: no sound decoder there\n");
+                exit(2);
+            }
             return c;
         }();
         AudioDecoder *dec = cache->getDecoderForFile(file(bytes, name));
@@ -371,8 +376,20 @@ namespace
             eos(data);
         else if (kind == "sheet")
         {
+            // Read, and its channels placed on the plot of a show that has lights.
+            Doc doc(nullptr);
+            for (quint32 id : { 51u, 52u })
+            {
+                Fixture *fx = new Fixture(&doc);
+                fx->setChannels(1);
+                fx->setAddress(id);
+                if (!doc.addFixture(fx, id))
+                    delete fx;
+            }
             QStringList warnings;
-            EosMagicSheetParser().parse(file(data, "a.xml"), warnings);
+            EosImportResult r;
+            EosImporter::placeMagicSheet(EosMagicSheetParser().parse(file(data, "a.xml"), warnings), &doc, r);
+            saved(&doc);
         }
         else if (kind == "midi")
             MidiMarkers::read(data);

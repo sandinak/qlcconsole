@@ -509,6 +509,16 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
             refresh(universe);
             return true;
         }
+        /* What the step takes away may be what an open window is about: a
+           light just added went from under its own Fixture Properties, and
+           OK then wrote to it. Cmd-Z waits for the window too. */
+        const QString open = openWindow();
+        if (!open.isEmpty())
+        {
+            refuse(tr("%1: UNDO waits for %2: close it first.").arg(l.shortName(), open));
+            note(universe, tr("UNDO refused: %1 is open").arg(open));
+            return true;
+        }
         if (mode(universe) == Build)
         {
             // Build's own undo (the Workbench's shared history).
@@ -777,7 +787,10 @@ QString BoardTransport::editJobWords(const SurfaceLayout &l, quint32 channel, Mo
     {
         const int i = int(std::get<0>(k)->indexOf(channel));
         if (i >= 0)
-            return say(std::get<1>(k), std::get<2>(k)).arg(i + 1);
+        {
+            const QString words = say(std::get<1>(k), std::get<2>(k));
+            return words.contains(QLatin1String("%1")) ? words.arg(i + 1) : words;      // REC's names no strip
+        }
     }
     if (in == Build && is("addScene"))
         return say(tr("+ Scene"), tr("SHIFT: a new scene layer in the Workbench"));

@@ -1001,8 +1001,6 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
         o.setProperty(QStringLiteral("hasRGB"), true);
         o.setProperty(QStringLiteral("hasDimmer"), true);
         o.setProperty(QStringLiteral("hasPanTilt"), !flies);
-        if (flies)
-            o.setProperty(QStringLiteral("fromTarget"), std::fabs(i - kLandsAt) * 0.5);
         o.setProperty(QStringLiteral("panRange"), 540);
         o.setProperty(QStringLiteral("tiltRange"), 270);
         QJSValue pos = eng->newObject();
@@ -1051,6 +1049,26 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
     inputs.setProperty(QStringLiteral("_bpm"), 120.0);
     inputs.setProperty(QStringLiteral("_beat"), std::fmod(t * 2.0, 1.0));
     inputs.setProperty(QStringLiteral("_beatCount"), int(t * 2.0));
+    if (run->script.wantsStartPoint())
+    {
+        // Out from the middle of the row, or from where a Throw comes down.
+        const double at = flies ? kLandsAt : (kLights - 1) / 2.0;
+        QVector<float> from(kLights);
+        QVector<qint32> order(kLights);
+        for (int i = 0; i < kLights; ++i)
+        {
+            from[i] = float(std::fabs(i - at) * 0.5);
+            order[i] = i;
+        }
+        std::stable_sort(order.begin(), order.end(), [&from](qint32 a, qint32 b) { return from.at(a) < from.at(b); });
+        const auto block = [eng](const auto &v) {
+            return eng->toScriptValue(QByteArray(reinterpret_cast<const char *>(v.constData()),
+                                                 v.size() * qsizetype(sizeof(v.at(0)))));
+        };
+        inputs.setProperty(QStringLiteral("_startFrom"), block(from));
+        inputs.setProperty(QStringLiteral("_startOrder"), block(order));
+        inputs.setProperty(QStringLiteral("_startFar"), double(from.at(order.last())));
+    }
     if (flies)
     {
         // Thrown from the left, again and again: one flight, its burst, a breath.
@@ -1209,9 +1227,9 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
                                ? qBound(0.0, num(o.property(QStringLiteral("dimmer"))), 1.0) : -1.0;
         if (hasRgb)
         {
-            // "over" (a Throw): how much of the light is the effect's.
-            const double m = (dim < 0.0 ? 1.0 : dim)
-                             * (flies ? qBound(0.0, num(o.property(QStringLiteral("over"))), 1.0) : 1.0);
+            // "mix" (Ring, Throw): how much of the light is the effect's.
+            const QJSValue mix = o.property(QStringLiteral("mix"));
+            const double m = (dim < 0.0 ? 1.0 : dim) * (mix.isNumber() ? qBound(0.0, mix.toNumber(), 1.0) : 1.0);
             out[i] = QColor(qBound(0, qRound(qBound(-1.0, num(o.property(QStringLiteral("r"))), 1e6) * m), 255),
                             qBound(0, qRound(qBound(-1.0, num(o.property(QStringLiteral("g"))), 1e6) * m), 255),
                             qBound(0, qRound(qBound(-1.0, num(o.property(QStringLiteral("b"))), 1e6) * m), 255));

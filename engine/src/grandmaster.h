@@ -20,6 +20,7 @@
 #ifndef GRANDMASTER_H
 #define GRANDMASTER_H
 
+#include <atomic>
 #include <QObject>
 #include <QString>
 #include <QSet>
@@ -144,10 +145,12 @@ signals:
     void valueChanged(uchar value);
 
 protected:
-    ValueMode m_valueMode;
-    ChannelMode m_channelMode;
-    uchar m_value;
-    double m_fraction;
+    /* Set on the GUI thread, read for every channel of a frame: atomic,
+       relaxed (a plain load). */
+    std::atomic<ValueMode> m_valueMode;
+    std::atomic<ChannelMode> m_channelMode;
+    std::atomic<uchar> m_value;
+    std::atomic<double> m_fraction;
 };
 
 /** @} */

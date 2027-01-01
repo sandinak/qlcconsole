@@ -4871,6 +4871,128 @@ void EffectInstance_Test::effectsPartWayInOrOutCompose()
     QCOMPARE(int(out.first().value), qRound((200 * 0.5f * 0.5f + 40 * 0.5f) / 0.75f));
 }
 
+void EffectInstance_Test::anAnswerWithMixGoesThatFarOver()
+{
+    // A dimmer, then two arms of red, green and blue.
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test"); def->setModel("TwoArms");
+    def->setType(QLCFixtureDef::ColorChanger);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    const QLCChannel::Preset kinds[] = { QLCChannel::IntensityMasterDimmer,
+        QLCChannel::IntensityRed, QLCChannel::IntensityGreen, QLCChannel::IntensityBlue,
+        QLCChannel::IntensityRed, QLCChannel::IntensityGreen, QLCChannel::IntensityBlue };
+    for (int c = 0; c < 7; ++c)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QString("Channel %1").arg(c));
+        ch->setPreset(kinds[c]);
+        def->addChannel(ch);
+        mode->insertChannel(ch, c);
+    }
+    for (int h = 0; h < 2; ++h)
+    {
+        QLCFixtureHead head;
+        for (int k = 0; k < 3; ++k)
+            head.addChannel(quint32(1 + h * 3 + k));
+        mode->insertHead(-1, head);
+    }
+    mode->cacheHeads();
+    def->addMode(mode);
+    Fixture *light = new Fixture(m_doc);
+    light->setFixtureDefinition(def, mode);
+    light->setUniverse(0); light->setAddress(20);
+    QVERIFY(m_doc->addFixture(light));
+
+    QLCPalette *ring = new QLCPalette(QLCPalette::Effect, m_doc);
+    ring->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/ring.js");
+    QVERIFY(m_doc->addPalette(ring));
+    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    half->setValue(128);
+    QVERIFY(m_doc->addPalette(half));
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixture(light->id());
+    scene->addPalette(half->id());
+    scene->addPalette(ring->id());
+    EffectInstance inst(m_doc, scene->id(), ring->id());
+    QVERIFY(inst.isValid());
+    int cols = 0, rows = 0;
+    const QList<EffectInstance::EffectCell> cells = inst.effectiveCells(cols, rows);
+    QCOMPARE(cells.size(), 2);
+
+    QJSEngine *js = inst.m_script.engine();
+    auto answer = [&](double mix0, double mix1) {
+        QJSValue intents = js->newArray(2);
+        for (int i = 0; i < 2; ++i)
+        {
+            const double mix = cells.at(i).head == 0 ? mix0 : mix1;
+            QJSValue o = js->newObject();
+            if (mix >= 0)
+            {
+                o.setProperty("r", 200); o.setProperty("g", 0); o.setProperty("b", 0);
+                o.setProperty("dimmer", 1.0);
+                o.setProperty("mix", mix);
+            }
+            intents.setProperty(quint32(i), o);
+        }
+        QHash<quint32, EffectInstance::DmxWrite> out;
+        for (const EffectInstance::DmxWrite &w : inst.parseIntents(intents, cells))
+            out.insert(w.channel, w);
+        return out;
+    };
+    // Half way over the first arm; nothing said of the second.
+    QHash<quint32, EffectInstance::DmxWrite> f = answer(0.5, -1);
+    QCOMPARE(f.size(), 4);
+    QCOMPARE(int(f.value(0).value), 255);           // full, whatever the look's level is
+    QVERIFY(f.value(0).mixed && f.value(0).scale < 0.0f);
+    QVERIFY(qAbs(f.value(0).mix - 0.5f) < 1e-4f);
+    QCOMPARE(int(f.value(1).value), 200);
+    QVERIFY(qAbs(f.value(1).mix - 0.75f) < 1e-4f);  // its colour leads its level up
+    QVERIFY(!f.contains(4));
+    // The one dimmer they share: as far as the further of them.
+    f = answer(0.3, 0.9);
+    QVERIFY(qAbs(f.value(0).mix - 0.9f) < 1e-4f);
+    QVERIFY(f.value(1).mix < f.value(4).mix);
+    // None of it: nothing written.
+    QVERIFY(answer(0.0, 0.0).isEmpty());
+}
+
+void EffectInstance_Test::anAnswerWithMixComposesWithLevels()
+{
+    auto ring = [](int value, float mix) {
+        EffectInstance::DmxWrite d;
+        d.universeId = 0; d.addr = 1; d.value = uchar(value); d.fixtureId = 0;
+        d.channel = 1; d.replace = true; d.mixed = true; d.mix = d.depth = mix;
+        return d;
+    };
+    auto level = [](float scale, int base) {
+        EffectInstance::DmxWrite d;
+        d.universeId = 0; d.addr = 1; d.value = uchar(qRound(base * scale)); d.fixtureId = 0;
+        d.channel = 1; d.replace = true; d.scale = scale; d.base = uchar(base);
+        return d;
+    };
+    // What the fader makes of it over @p under (GenericFader's mix).
+    auto over = [](const EffectInstance::DmxWrite &c, int under) {
+        const float from = under * (c.scale >= 0.0f ? c.scale : 1.0f);
+        return qRound(from + (c.value - from) * c.depth);
+    };
+    // Alone: half way from what is there.
+    QList<EffectInstance::DmxWrite> out = EffectScriptRunner::composeWrites({ ring(255, 0.5f) });
+    QCOMPARE(out.size(), 1);
+    QCOMPARE(over(out.first(), 55), 155);
+    // Over a dimmer effect that has the light at 100 (half of 200): from
+    // there, and at 0 that dimmer's own.
+    out = EffectScriptRunner::composeWrites({ level(0.5f, 200), ring(255, 0.5f) });
+    QCOMPARE(out.size(), 1);
+    QVERIFY2(qAbs(over(out.first(), 0) - 178) <= 1, qPrintable(QString::number(over(out.first(), 0))));
+    // Under one: the light with the ring on it, at half.
+    out = EffectScriptRunner::composeWrites({ ring(255, 1.0f), level(0.5f, 200) });
+    QVERIFY2(qAbs(over(out.first(), 0) - 128) <= 1, qPrintable(QString::number(over(out.first(), 0))));
+    // Two rings on it: the later over the first.
+    out = EffectScriptRunner::composeWrites({ ring(200, 0.5f), ring(40, 0.5f) });
+    QCOMPARE(over(out.first(), 0), 70);
+}
+
 void EffectInstance_Test::effectsOnOneChannelLayerAsADeskDoes()
 {
     auto w = [](int addr, int value, bool replace, float scale = -1.0f, int base = 0) {
@@ -6342,7 +6464,7 @@ void EffectInstance_Test::everyAnswerKeyHasItsOwnPlace()
     const QStringList keys = {
         "r", "g", "b", "w", "a", "uv", "dimmer", "level", "pan", "tilt",
         "panSpin", "tiltSpin", "aimX", "aimY", "aimZ", "zoom", "focus", "iris",
-        "frost", "gobo", "pattern", "shutterOpen", "strobeRate", "strobe", "over" };
+        "frost", "gobo", "pattern", "shutterOpen", "strobeRate", "strobe", "mix" };
     QCOMPARE(keys.size(), EffectInstance::intentKeyCount());
     QSet<int> places;
     for (const QString &k : keys)

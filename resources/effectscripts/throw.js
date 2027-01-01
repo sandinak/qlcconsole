@@ -10,9 +10,11 @@
   whether it is winding up, flying or down, and inputs._caught how much of
   each head it has (0..1). This only decides how that looks.
 
-  Each answer goes "over" what is under it by a share: a light half in the
-  ball is half the ball and half what the layers below give it, and one the
-  ball isn't near is left alone. The layer's Color and Dimmer are the ball's.
+  Each answer goes over what is under it by a share ("mix"): a light half in
+  the ball is half the ball and half what the layers below give it, and one
+  the ball isn't near is left alone. The layer's Color and Dimmer are the
+  ball's. Where it lands, the burst is a ring as Ring makes them
+  (SPREAD.ring()): a hard front with its light dying away behind it.
 
   Pure & testable: no Math.random; what it keeps in state is how far each
   head still is from going back (the Trail) and which color it last had.
@@ -25,11 +27,12 @@
     effect.description = "A ball of light flies across the stage: the lights it passes come up, the moving lights follow it, and it bursts where it lands";
     effect.author      = "qlcconsole";
     effect.tab         = "Spread";
-    effect.requires    = ["fire"];
+    effect.requires    = ["fire", "spread"];
     // Any light, whether it can point or not.
     effect.fixtureTypes   = ["light"];
-    effect.flies          = true;       // inputs._light, inputs._caught, "over"
-    effect.targetDistance = true;       // fixture.fromTarget: the ring of the burst
+    effect.flies          = true;       // inputs._light, inputs._caught
+    effect.startPoint     = true;       // inputs._startFrom: each head from where it lands, for the burst
+    effect.colourNames    = ["The Light", "The Landing"];
     effect.lifecycle      = "oneshot";
     effect.onFinish       = "release";
     effect.naturalDurationMs = 2350;
@@ -66,12 +69,13 @@
     var FLYING = 1, LANDED = 2;
     var BURSTS = 0, STAYS = 1;
     var BURST_S = 0.6;          // the ring's run (Flight::burstS())
-    var RING = 0.9;             // half as wide as it is, in metres
+    var RING = 1.83;            // how wide it is, in metres
+    var SHOWN = 0.14;           // a light is in it for this long at least (seconds)
     var FLASH_S = 0.25;         // and it starts full: how long that is up inside it
     var LEFT = 0.35;            // of its light left at the end of its reach
     var FLAME = 6;              // the flame's speed: a thing in the air burns fast
     var ORANGE = { r: 255, g: 96, b: 0 }, HOT = { r: 255, g: 214, b: 140 };
-    var KEYS = ["r", "g", "b", "w", "dimmer", "over", "aimX", "aimY", "aimZ"], K = 9;
+    var KEYS = ["r", "g", "b", "w", "dimmer", "mix", "aimX", "aimY", "aimZ"], K = 9;
 
     function num(v, d) { return (v === undefined || v === null || isNaN(v)) ? d : Number(v); }
     function pick(L, i) { var c = L[i]; return c && c.r !== undefined ? c : null; }
@@ -116,6 +120,12 @@
         var u = bursting ? Math.min(1, ball.since / BURST_S) : 0;
         var reach = Math.max(0.5, num(params.burstReach, 457.2) / 100);
         var ringAt = reach * (1 - (1 - u) * (1 - u)), ringLight = bursting && ball.since < BURST_S ? 1 - (1 - LEFT) * u : 0;
+        var ringWide = Math.max(RING, 2 * reach * (1 - u) / BURST_S * SHOWN);
+        // A ring keeps the place it set out from, whoever walks on.
+        if (!bursting)
+            state.from = undefined;
+        else if (state.from === undefined || state.from.length !== n)
+            state.from = inputs._startFrom !== undefined ? new Float32Array(inputs._startFrom) : new Float32Array(0);
 
         var flash = bursting ? Math.max(0, 1 - ball.since / FLASH_S) : 0;
 
@@ -162,9 +172,9 @@
             } else {
                 var now = share * there;
                 isLanding = hue[i] === 1;
-                if (ringLight > 0 && f.fromTarget !== undefined) {
-                    var ahead = f.fromTarget - ringAt;               // of the ring; less than 0: inside it
-                    var ring = ringLight * Math.max(0, 1 - Math.abs(ahead) / RING, ahead < 0 ? flash : 0);
+                if (ringLight > 0 && i < state.from.length) {
+                    var behind = ringAt - state.from[i];            // less than 0: it has not come yet
+                    var ring = behind < 0 ? 0 : ringLight * Math.max(SPREAD.ring(behind, ringWide, 0), flash);
                     if (ring > now)
                         now = ring;
                 }
@@ -191,7 +201,7 @@
                 var o = out[i];
                 o.r = c.r; o.g = c.g; o.b = c.b;
                 if (white) o.w = 255;
-                o.dimmer = level; o.over = how;
+                o.dimmer = level; o.mix = how;
                 if (f.hasPanTilt) { o.aimX = ball.x; o.aimY = ball.y; o.aimZ = ball.z; }
             }
         }

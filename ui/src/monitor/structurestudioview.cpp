@@ -2304,6 +2304,9 @@ void StructureStudioView::drawGrid(QPainter &p) const
             x0 = qMin(x0, double(w.x())); x1 = qMax(x1, double(w.x()));
             y0 = qMin(y0, double(w.y())); y1 = qMax(y1, double(w.y()));
         }
+        // A damaged show's piece can stand further off than there are numbers for.
+        for (double *edgeAt : { &x0, &y0, &x1, &y1 })
+            *edgeAt = qBound(-1.0e6, *edgeAt, 1.0e6);
         x0 = qFloor(x0 / cell) * cell;  y0 = qFloor(y0 / cell) * cell;
         x1 = qCeil(x1 / cell) * cell;   y1 = qCeil(y1 / cell) * cell;
 
@@ -3288,12 +3291,14 @@ void StructureStudioView::flushOps(QPainter &p) const
        surfaces, which do not stop it -- then the translucent surfaces back to
        front. Rows are supersampled; light rows are the final image's. */
     const int ss = m_z->supersample();
+    /* Run on several threads at once: the lists are read as const, since a
+       plain loop over them may detach (a write to the list itself). */
     auto fillBand = [&](int rowFrom, int rowTo, QRect *lit) {
-        for (const DrawOp *o : opaque)
+        for (const DrawOp *o : std::as_const(opaque))
             rasterOp(*o, true, rowFrom, rowTo);
         const int lightFrom = rowFrom / ss;
         const int lightTo = (rowTo == INT_MAX) ? INT_MAX : rowTo / ss;
-        for (const DrawOp *op : lights)
+        for (const DrawOp *op : std::as_const(lights))
         {
             const DrawOp &o = *op;
             const int n = o.poly.size();
@@ -3313,7 +3318,7 @@ void StructureStudioView::flushOps(QPainter &p) const
                        (o.alphas.size() == n) ? o.alphas.constData() : nullptr,
                        lightFrom, lightTo, lit);
         }
-        for (const DrawOp *o : translucent)
+        for (const DrawOp *o : std::as_const(translucent))
             rasterOp(*o, false, rowFrom, rowTo);
     };
 
@@ -3337,6 +3342,7 @@ void StructureStudioView::flushOps(QPainter &p) const
 
         const int perBand = ((rows / threads + ss - 1) / ss) * ss;
         QVector<QRect> lit(threads);
+        QRect *const litAt = lit.data();        // not lit[b] on the threads: that may detach
         QSemaphore done;
         int started = 0;
         for (int b = 0; b < threads; ++b)
@@ -3347,7 +3353,7 @@ void StructureStudioView::flushOps(QPainter &p) const
             const int to = (b == threads - 1) ? rows : qMin(rows, from + perBand);
             ++started;
             m_renderPool->start([&, b, from, to]() {
-                fillBand(from, to, &lit[b]);
+                fillBand(from, to, litAt + b);
                 done.release();
             });
         }

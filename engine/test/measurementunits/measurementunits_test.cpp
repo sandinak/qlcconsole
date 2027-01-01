@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <cmath>
 #include <QSettings>
 #include <QtTest>
 
@@ -163,6 +164,26 @@ void MeasurementUnits_Test::parseWeightInvalid()
     QVERIFY(!ok);
 }
 
+/* A damaged show's length: not a number, or more millimetres than are kept.
+   Shown somehow, and the app goes on. */
+void MeasurementUnits_Test::aDamagedLengthIsStillShown()
+{
+    for (MU::LengthUnit u : { MU::Millimetres, MU::Centimetres, MU::Metres, MU::Inches, MU::Feet })
+    {
+        for (double none : { qQNaN(), qInf(), 1.0e300, 1.0e18 })
+        {
+            QCOMPARE(MU::formatLength(none, u), QStringLiteral("\u2014"));
+            QCOMPARE(MU::formatLength(-none, u), QStringLiteral("\u2014"));
+        }
+        // Past what is kept, but a number: the most that is.
+        QCOMPARE(MU::formatLength(5.0e9, u), MU::formatLength(2.0e9, u));
+        QCOMPARE(MU::formatLength(-5.0e9, u), QLatin1Char('-') + MU::formatLength(2.0e9, u));
+    }
+    QCOMPARE(MU::toStoredMm(qQNaN()), 0);
+    QCOMPARE(MU::toStoredMm(1.0e300), 2000000000);
+    QCOMPARE(MU::toStoredMm(-qInf()), -2000000000);
+}
+
 void MeasurementUnits_Test::formatLength_data()
 {
     QTest::addColumn<double>("mm");
@@ -208,6 +229,9 @@ void MeasurementUnits_Test::formatLength_data()
     QTest::newRow("0 mm")       << 0.0    << MU::Millimetres << "0 mm";
     QTest::newRow("0 ft")       << 0.0    << MU::Feet        << "0\"";
     QTest::newRow("190.33 mm")  << 190.33 << MU::Millimetres << "190.3 mm";
+    for (const MU::LengthUnit unit : { MU::Feet, MU::Inches, MU::Metres, MU::Millimetres })
+        for (const double none : { double(NAN), double(INFINITY), double(-INFINITY), 1e300 })
+            QTest::addRow("no length %g in %d", none, int(unit)) << none << unit << QStringLiteral("\u2014");
 }
 
 void MeasurementUnits_Test::formatLength()

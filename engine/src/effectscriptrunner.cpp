@@ -154,6 +154,7 @@ EffectScriptRunner::EffectScriptRunner(Doc *doc)
     m_tickTimer.start();
     // Operate wants the full rate at once, not at the next idle tick.
     connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode) { updateTickRate(); });
+    connect(m_doc, &Doc::audioCaptureRestarted, this, &EffectScriptRunner::slotAudioCaptureRestarted);
 
     // Destroy all JS engines before Qt's object tree tears down — QJSEngine
     // V4 GC teardown is expensive and blocks the main thread for seconds.
@@ -1130,32 +1131,47 @@ void EffectScriptRunner::updateAudioSubscription()
     if (wantAudio == m_audioActive)
         return;
 
-    QSharedPointer<AudioCapture> cap = m_doc->audioInputCapture();
-    if (cap.isNull())
-        return;
-    const int bands = 16;
-
     if (wantAudio)
     {
-        connect(cap.data(), SIGNAL(dataProcessed(double*,int,double,quint32)),
-                this, SLOT(slotAudioData(double*,int,double,quint32)));
-        cap->registerBandsNumber(bands);   // starts the capture thread on first use
+        const QSharedPointer<AudioCapture> cap = m_doc->audioInputCapture();
+        if (cap.isNull())
+            return;
+        connect(cap.data(), &AudioCapture::dataProcessed, this, &EffectScriptRunner::slotAudioData);
+        cap->registerBandsNumber(kAudioBands);   // starts the capture thread on first use
+        m_audioCapture = cap;
         m_audioActive = true;
     }
     else
     {
-        cap->unregisterBandsNumber(bands);
-        disconnect(cap.data(), SIGNAL(dataProcessed(double*,int,double,quint32)),
-                   this, SLOT(slotAudioData(double*,int,double,quint32)));
+        const QSharedPointer<AudioCapture> cap = m_audioCapture.toStrongRef();
+        if (!cap.isNull())
+        {
+            cap->unregisterBandsNumber(kAudioBands);
+            disconnect(cap.data(), &AudioCapture::dataProcessed, this, &EffectScriptRunner::slotAudioData);
+        }
+        m_audioCapture.clear();
         m_audioActive = false;
         // Clear the channel so a re-subscribing effect starts from silence.
         setDataChannel(QStringLiteral("audio"), QVariantMap());
     }
 }
 
-void EffectScriptRunner::slotAudioData(double *spectrumBands, int size,
+void EffectScriptRunner::slotAudioCaptureRestarted()
+{
+    if (!m_audioActive)
+        return;
+    m_audioActive = false;          // the one it listened to is gone
+    m_audioCapture.clear();
+    updateAudioSubscription();
+}
+
+void EffectScriptRunner::slotAudioData(const QVector<double> &spectrumBands,
                                        double maxMagnitude, quint32 power)
 {
+    // Sent before the last effect that listens went, or for another's bands
+    const int size = int(spectrumBands.size());
+    if (!m_audioActive || size != kAudioBands)
+        return;
     QVariantList bands;
     bands.reserve(size);
     double peak = 0.0;
@@ -1663,12 +1679,11 @@ void EffectScriptRunner::publishWrites()
                 for (int i = from; i < int(combined.size()); ++i)
                     if (!combined.at(i).multiply)
                         combined[i].scale = -1.0f;      // its value, not a share of the look's
-            // (One may go only part way of its own accord: a Throw's.)
             const float depth = inst->depth() * m_sizeMaster;
             if (inst->catches())
             {
                 for (int i = from; i < int(combined.size()); ++i)
-                    combined[i].depth = m_sizeMaster
+                    combined[i].depth = m_sizeMaster * combined.at(i).mix
                         * (combined.at(i).multiply ? inst->depthOfShare(combined.at(i))
                                                    : inst->depthFor(combined.at(i).fixtureId, combined.at(i).channel));
             }
@@ -1677,13 +1692,14 @@ void EffectScriptRunner::publishWrites()
                 // Let go of both ways: each channel on its own ramp.
                 for (int i = from; i < int(combined.size()); ++i)
                     if (!combined.at(i).snap)
-                        combined[i].depth *= inst->depthFor(combined.at(i).fixtureId,
-                                                            combined.at(i).channel) * m_sizeMaster;
+                        combined[i].depth = inst->depthFor(combined.at(i).fixtureId,
+                                                           combined.at(i).channel) * m_sizeMaster
+                                            * combined.at(i).mix;
             }
             else if (depth < 1.0f)
                 for (int i = from; i < int(combined.size()); ++i)
                     if (!combined.at(i).snap)
-                        combined[i].depth *= depth;
+                        combined[i].depth = depth * combined.at(i).mix;
             for (quint32 sid : inst->tickedScenes())
                 drawn.insert((quint64(sid) << 32) | inst->effectPaletteId());
         }
@@ -2145,6 +2161,10 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
     QList<EffectInstance::DmxWrite> composed;
     QList<float> mul;
     QList<bool> haveSet;
+    /* What is under a channel is scaled by this too: the levels of an effect
+       above one that goes over it part way (DmxWrite::mixed), which scale
+       what that one goes over, and not that one. */
+    QHash<int, float> under;
     composed.reserve(writes.size());
     mul.reserve(writes.size());
     haveSet.reserve(writes.size());
@@ -2172,7 +2192,44 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
         }
         const int i = found;
         EffectInstance::DmxWrite &c = composed[i];
-        if (w.scale >= 0)
+        if (w.mixed && !haveSet.at(i))
+        {
+            // Over levels alone: over what they leave there.
+            if (c.multiply)
+            {
+                under.insert(i, mul.at(i));
+                c.value = w.value;
+                c.depth = w.depth;
+            }
+            else
+            {
+                const float was = c.base * mul.at(i);
+                const float a = 1.0f - (1.0f - c.depth) * (1.0f - w.depth);
+                c.value = a <= 0.0f ? c.value
+                        : uchar(qBound(0, qRound((was * c.depth * (1.0f - w.depth) + w.value * w.depth) / a), 255));
+                c.depth = a;
+            }
+            mul[i] = 1.0f;
+            c.replace = true;
+            c.htp = c.multiply = false;
+            c.mixed = true;
+            haveSet[i] = true;
+        }
+        else if (c.mixed && w.scale >= 0)
+        {
+            /* A level under it in the list: of what is there with it over
+               it. One that sets its own base (a Breathe's dimmer) has that
+               under it instead. */
+            if (!w.multiply)
+            {
+                const float a = 1.0f - (1.0f - c.depth) * (1.0f - w.depth);
+                c.value = a <= 0.0f ? c.value
+                        : uchar(qBound(0, qRound((c.value * c.depth + w.base * w.depth * (1.0f - c.depth)) / a), 255));
+                c.depth = a;
+            }
+            mul[i] *= wScale;
+        }
+        else if (w.scale >= 0)
         {
             mul[i] *= wScale;
             /* A level with a dimmer on a head with none (Spotlight Chase
@@ -2209,6 +2266,7 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
                     c.depth = qMax(c.depth, w.depth);
             }
             c.replace = c.replace || w.replace;
+            c.mixed = c.mixed || w.mixed;
             c.htp = c.htp && w.htp;
             c.multiply = false;             // a value set: scaled, not what is under
             haveSet[i] = true;
@@ -2226,7 +2284,7 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
         }
         // Part way: what is under it is scaled by the dimmers too.
         if (c.depth < 1.0f)
-            c.scale = mul.at(i);
+            c.scale = mul.at(i) * under.value(i, 1.0f);
         if (mul.at(i) == 1.0f && haveSet.at(i))
             continue;
         const int from = haveSet.at(i) ? c.value : c.base;

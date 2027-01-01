@@ -45,6 +45,7 @@ private slots:
     /** A node listing thousands of universes is asked about 512 at most,
      *  and an answer far too long for one is given up. */
     void aNodeIsAskedOnlySoMuch();
+    void aSlowNodeWithManyUniversesIsRead();
     /** The connection settings say it as the address and universe are
      *  typed, and nothing is ever sent to the node but GETs. */
     void theConnectionSettingsSayItAsItIsTyped();

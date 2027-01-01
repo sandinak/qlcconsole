@@ -1113,6 +1113,13 @@ private:
     /** A map of the overridden attributes */
     QMap <int, AttributeOverride> m_overrideMap;
 
+    /** Guards both: a fader moves an attribute on the Doc's thread while a
+     *  running parent takes or gives back an override in a frame. Never held
+     *  over a signal or another function. (getAttributeValue(), asked for
+     *  every channel, reads without it: m_attributes is never shared, so
+     *  nothing moves it.) */
+    mutable QMutex m_attributesMutex;
+
     /** Last assigned override ID */
     int m_lastOverrideAttributeId;
 

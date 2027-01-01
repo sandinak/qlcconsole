@@ -69,6 +69,29 @@ QString frontBehindParam(const QList<EffectScript::ParamDef> &defs)
     return QString();
 }
 
+/* What an effect calls its two colours: Front and Behind with that switch,
+   else what its script says (effect.colourNames). */
+QStringList colourNamesOf(const QLCPalette *p)
+{
+    if (p == nullptr)
+        return QStringList();
+    if (!frontBehindParam(EffectOrigin::scriptParams(p->scriptPath())).isEmpty())
+        return { EffectRows::tr("Front"), EffectRows::tr("Behind") };
+    return EffectOrigin::scriptColourNames(p->scriptPath());
+}
+
+/* The Aim look @p layer has here (null: none). */
+const QLCPalette *aimOf(Doc *doc, const ResolvedLayer &layer)
+{
+    const ResolvedValue pos = layer.values.value(KeyPosition);
+    const QLCPalette *aim = nullptr;
+    for (quint32 pid : pos.look.none ? QList<quint32>() : pos.look.palettes)
+        if (const QLCPalette *a = doc->palette(pid))
+            if (a->type() == QLCPalette::Aim)
+                aim = a;
+    return aim;
+}
+
 /* Where an effect look is resolved on a cue: what setParam() and the rest
    work on. */
 struct Here
@@ -359,17 +382,69 @@ QString EffectRows::lightsText(Doc *doc, const QList<Target> &targets)
     return text;
 }
 
+QHash<quint32, QString> EffectRows::followedTargets(Doc *doc, quint32 cueId)
+{
+    QHash<quint32, QString> out;
+    const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
+    ResolvedCue rc;
+    if (st == nullptr || cueId == invalidId() || !st->resolvedCue(cueId, &rc))
+        return out;
+    for (const ResolvedLayer &rl : std::as_const(rc.layers))
+    {
+        bool follows = false;
+        for (auto it = rl.values.cbegin(); it != rl.values.cend() && !follows; ++it)
+            for (quint32 pid : isEffectKey(it.key()) && !it->look.none ? it->look.palettes : QList<quint32>())
+                if (const QLCPalette *p = doc->palette(pid))
+                    follows = follows || p->isFollowSpotEffect();
+        const QLCPalette *aim = follows ? aimOf(doc, rl) : nullptr;
+        if (aim != nullptr && !out.contains(aim->stageTargetId()))
+            out.insert(aim->stageTargetId(), rl.name.isEmpty() ? st->targetLabel(rl.target) : rl.name);
+    }
+    return out;
+}
+
+/** Under a follow spot: the effects of the cue that start from whoever it
+ *  is on, "Ring (Step Bars)": they go where that person goes. */
+static void onItsTargetRow(Doc *doc, const ResolvedLayer &layer, quint32 cueId, EffectRows::Row &r)
+{
+    r.id = QStringLiteral("goesAlong");
+    r.label = EffectRows::tr("Goes with it");
+    const ShowTreeByHand st = doc->showTree();
+    const QLCPalette *aim = aimOf(doc, layer);
+    const MonitorProperties *mp = doc->monitorProperties();
+    const StageTarget *at = aim == nullptr || mp == nullptr ? nullptr : mp->stageTarget(aim->stageTargetId());
+    QStringList names;
+    ResolvedCue rc;
+    if (at != nullptr && st->resolvedCue(cueId, &rc))
+        for (const ResolvedLayer &rl : std::as_const(rc.layers))
+        {
+            const QLCPalette *a = aimOf(doc, rl);
+            if (a == nullptr || a->stageTargetId() != at->id())
+                continue;
+            for (auto it = rl.values.cbegin(); it != rl.values.cend(); ++it)
+                for (quint32 pid : isEffectKey(it.key()) && !it->look.none ? it->look.palettes : QList<quint32>())
+                    if (const QLCPalette *p = doc->palette(pid))
+                        if (EffectOrigin::scriptStartsFromTarget(p->scriptPath()))
+                            names << EffectRows::tr("%1 on %2").arg(EffectOrigin::baseName(doc, p),
+                                                                   rl.name.isEmpty() ? st->targetLabel(rl.target) : rl.name);
+        }
+    r.text = names.isEmpty() ? EffectRows::tr("— (no effect yet)") : names.join(QStringLiteral(", "));
+    r.inherited = names.isEmpty();
+    r.tip = at == nullptr
+            ? EffectRows::tr("Effects that start from a point (Ring, Heartbeat, Fire Spread) can go with the person "
+                             "this follow spot is on. Give the follow spot a target first.")
+            : EffectRows::tr("The effects in this cue that start from %1, so they go where the follow spot goes. "
+                             "To add one: put Ring, Heartbeat, Stomp or a spread on another layer and pick %1 in "
+                             "its Starts From.").arg(at->name());
+}
+
 /** A row for the layer's Aim target, by its effect's own words (@p r's
  *  label and noTarget): the layer page picks one there ("startsFrom"). */
-static void aimTargetRow(Doc *doc, const ResolvedLayer &layer, EffectRows::Row &r)
+static void aimTargetRow(Doc *doc, const ResolvedLayer &layer, quint32 cueId, EffectRows::Row &r)
 {
     r.id = QStringLiteral("startsFrom");
     const ResolvedValue pos = layer.values.value(KeyPosition);
-    const QLCPalette *aim = nullptr;
-    for (quint32 pid : pos.look.none ? QList<quint32>() : pos.look.palettes)
-        if (const QLCPalette *a = doc->palette(pid))
-            if (a->type() == QLCPalette::Aim)
-                aim = a;
+    const QLCPalette *aim = aimOf(doc, layer);
     const MonitorProperties *mp = doc->monitorProperties();
     const StageTarget *at = aim == nullptr || mp == nullptr ? nullptr : mp->stageTarget(aim->stageTargetId());
     if (at != nullptr)
@@ -384,45 +459,16 @@ static void aimTargetRow(Doc *doc, const ResolvedLayer &layer, EffectRows::Row &
         r.origin = EffectRows::tr("no Aim look");
     }
     r.inherited = !r.origin.isEmpty();
+    // A follow spot is on them in this cue: it starts wherever they are.
+    const QString spot = at == nullptr ? QString() : EffectRows::followedTargets(doc, cueId).value(at->id());
+    if (!spot.isEmpty())
+        r.origin += (r.origin.isEmpty() ? QString() : QStringLiteral(" · "))
+                    + EffectRows::tr("moves with the follow spot (%1)").arg(spot);
 }
 
-void EffectRows::flightRows(Doc *doc, const ResolvedLayer &layer, const ResolvedValue &v, const QLCPalette *p,
+void EffectRows::flightRows(Doc *doc, const ResolvedLayer &layer, quint32 cueId, const QLCPalette *p,
                             const QString &fromPalette, QList<Row> &out)
 {
-    // The Light and The Landing: the effect's own colours, else the layer's.
-    {
-        Row r;
-        r.id = QStringLiteral("frontBehind");
-        r.label = tr("Colours");
-        r.swatches << tr("The Light") << tr("The Landing");
-        const auto take = [doc, &r](const QList<quint32> &from) {
-            for (quint32 pid : from)
-                if (const QLCPalette *c = doc->palette(pid))
-                    if (c->type() == QLCPalette::Color && r.palettes.count() < 2)
-                        r.palettes << pid;
-        };
-        take(v.look.own);
-        if (r.palettes.isEmpty())
-        {
-            const ResolvedValue col = layer.values.value(KeyColour);
-            if (!col.look.none)
-                take(col.look.palettes);
-            r.fromLayer = !r.palettes.isEmpty();
-        }
-        QStringList names;
-        for (quint32 pid : std::as_const(r.palettes))
-            names << doc->palette(pid)->name();
-        r.text = names.isEmpty() ? tr("— (none: a fire's own)") : names.join(QStringLiteral(" · "));
-        if (r.fromLayer)
-            r.origin = tr("the layer's Colour");
-        r.inherited = r.fromLayer;
-        r.tip = tr("The Light: the ball as it flies. The Landing: the ring where it bursts, or the light that "
-                   "stays there (the same colour, where only one is set). They are the effect's own Colour looks "
-                   "in order, else the layer's first and second Colour; with none it burns as a fire does. They "
-                   "never light the lights by themselves: only the ball does. Click one to pick it.");
-        out << r;
-    }
-
     // Who throws it.
     const StageTarget *from = Flight::thrower(doc, p);
     {
@@ -460,7 +506,7 @@ void EffectRows::flightRows(Doc *doc, const ResolvedLayer &layer, const Resolved
         Row r;
         r.label = tr("To");
         r.noTarget = tr("Centre stage");
-        aimTargetRow(doc, layer, r);
+        aimTargetRow(doc, layer, cueId, r);
         r.tip = tr("Where it lands: the layer's Aim look (a target from Lighting Studio), followed all the way, so "
                    "it lands on someone who is walking. With none it lands at centre stage. Pick a target here and "
                    "the layer is aimed there.");
@@ -535,7 +581,7 @@ EffectRows::Row EffectRows::keepsUpRow(Doc *doc, const ResolvedLayer &layer, con
 
 QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, const QString &key,
                                         const ResolvedValue &v, const QString &carried,
-                                        const QList<Target> &span)
+                                        const QList<Target> &span, quint32 cueId)
 {
     QList<Row> out;
     const ShowTreeByHand st = doc == nullptr ? nullptr : doc->showTree();
@@ -592,23 +638,76 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
     // Where it starts: a spread out from a point (Fire Spread) starts at
     // the look's Aim target, said and chosen here, not only in the help.
     if (flies)
-        flightRows(doc, layer, v, p, withCarried(st->isInlinePalette(p->id())
+        flightRows(doc, layer, cueId, p, withCarried(st->isInlinePalette(p->id())
                                                  ? QString() : tr("from Effect “%1”").arg(p->name())), out);
     else if (EffectOrigin::scriptStartsFromTarget(p->scriptPath()))
     {
         Row r;
         r.label = tr("Starts from");
         r.noTarget = tr("Centre stage");
-        aimTargetRow(doc, layer, r);
+        aimTargetRow(doc, layer, cueId, r);
         r.tip = tr("The point it spreads out from: the head nearest it goes first. It is the layer's Aim look "
                    "(a target from Lighting Studio); with none it starts at centre stage. Pick a target here "
-                   "and the layer is aimed there (heads with no pan/tilt only use it as the starting point).");
+                   "and the layer is aimed there (heads with no pan/tilt only use it as the starting point). "
+                   "A target that moves takes the effect along: pick the one a follow spot is on, and it starts "
+                   "wherever that person is.");
+        out << r;
+    }
+    // A follow spot: what goes along with whoever it is on.
+    if (cueId != invalidId() && p->isFollowSpotEffect())
+    {
+        Row r;
+        onItsTargetRow(doc, layer, cueId, r);
         out << r;
     }
 
+    /* Two colours it has names for: a swatch each, the effect's own, else the
+       layer's Colour. */
+    auto twoColours = [&](const QStringList &colourNames, const QString &none) {
+        Row r;
+        r.id = QStringLiteral("frontBehind");
+        r.colourNames = colourNames;
+        for (quint32 pid : v.look.own)
+            if (const QLCPalette *c = doc->palette(pid))
+                if (c->type() == QLCPalette::Color && r.palettes.count() < 2)
+                    r.palettes << pid;
+        if (r.palettes.isEmpty())
+        {
+            const ResolvedValue col = layer.values.value(KeyColour);
+            for (quint32 pid : col.look.none ? QList<quint32>() : col.look.palettes)
+                if (const QLCPalette *c = doc->palette(pid))
+                    if (c->type() == QLCPalette::Color && r.palettes.count() < 2)
+                        r.palettes << pid;
+            r.fromLayer = !r.palettes.isEmpty();
+        }
+        QStringList names;
+        for (quint32 pid : r.palettes)
+            names << doc->palette(pid)->name();
+        r.text = names.isEmpty() ? none : names.join(QStringLiteral(" · "));
+        if (r.fromLayer)
+            r.origin = tr("the layer's Colour");
+        r.inherited = !r.origin.isEmpty();
+        return r;
+    };
+
     // Its colours: its own, else the layer's Colour it plays in.
     const QString kind = key.mid(KeyEffectPrefix.length());
-    if (!flies && (!v.look.own.isEmpty() || kind == QLatin1String("Color") || kind == QLatin1String("Matrix")))
+    if (const QStringList own2 = EffectOrigin::scriptColourNames(p->scriptPath()); own2.count() == 2)
+    {
+        Row r = twoColours(own2, flies ? tr("— (none: a fire's own)") : tr("— (none: it plays white)"));
+        r.label = tr("Colours");
+        r.tip = flies
+                ? tr("%1: the ball as it flies. %2: the ring where it bursts, or the light that stays there (the "
+                     "same colour, where only one is set). They are the effect's own Colour looks in order, else "
+                     "the layer's first and second Colour; with none it burns as a fire does. They never light the "
+                     "lights by themselves: only the ball does. Click one to pick it.").arg(own2.at(0), own2.at(1))
+                : tr("A colour of its own: it runs over whatever these lights are doing and leaves it as it was. "
+                   "%1 is its colour, %2 the one it fades to behind. With none of its own it plays in the "
+                   "layer's Colour, and that light is the effect: down where it is not. Click one to pick it.")
+                .arg(own2.at(0), own2.at(1));
+        out << r;
+    }
+    else if (!v.look.own.isEmpty() || kind == QLatin1String("Color") || kind == QLatin1String("Matrix"))
     {
         Row r;
         r.id = QStringLiteral("colours");
@@ -791,7 +890,7 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
             Row who;
             who.label = tr("Person");
             who.noTarget = tr("Nobody");
-            aimTargetRow(doc, layer, who);
+            aimTargetRow(doc, layer, cueId, who);
             who.tip = tr("Who the lights come up for: the layer's Aim look (a target from Lighting Studio, one a "
                          "follow spot moves too). With nobody picked nothing is caught. The lights here cannot "
                          "point, so picking one moves nothing.");
@@ -802,29 +901,8 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
         // switch, whichever way it is set: no hunting for them.
         if (pd.name == switchParam)
         {
-            Row fb;
-            fb.id = QStringLiteral("frontBehind");
+            Row fb = twoColours({ tr("Front"), tr("Behind") }, tr("— (none: plain Fire)"));
             fb.label = tr("Front / Behind");
-            for (quint32 pid : v.look.own)
-                if (const QLCPalette *c = doc->palette(pid))
-                    if (c->type() == QLCPalette::Color && fb.palettes.count() < 2)
-                        fb.palettes << pid;
-            if (fb.palettes.isEmpty())
-            {
-                const ResolvedValue col = layer.values.value(KeyColour);
-                for (quint32 pid : col.look.none ? QList<quint32>() : col.look.palettes)
-                    if (const QLCPalette *c = doc->palette(pid))
-                        if (c->type() == QLCPalette::Color && fb.palettes.count() < 2)
-                            fb.palettes << pid;
-                fb.fromLayer = !fb.palettes.isEmpty();
-            }
-            QStringList names;
-            for (quint32 pid : fb.palettes)
-                names << doc->palette(pid)->name();
-            fb.text = names.isEmpty() ? tr("— (none: plain Fire)") : names.join(QStringLiteral(" · "));
-            if (fb.fromLayer)
-                fb.origin = tr("the layer's Colour");
-            fb.inherited = !fb.origin.isEmpty();
             const bool on = r.value >= 0.5;
             fb.tip = (on ? QString() : tr("Colours is Fire now: picking a colour here puts it on Front and Behind. "))
                      + tr("Front: the colour the front snaps to as it reaches a head. Behind: the colour it "
@@ -1198,9 +1276,7 @@ bool EffectRows::setFrontBehind(Doc *doc, quint32 cueId, quint32 layerId, const 
         slot = colours.count();         // Behind with no Front: it is the front
 
     const QVariantList value = { QLCPalette::colorToString(colour, QColor(Qt::black)) };
-    const QString step = EffectOrigin::scriptFlies(p->scriptPath())
-                         ? (slot == 0 ? tr("Colour of The Light") : tr("Colour of The Landing"))
-                         : slot == 0 ? tr("Front colour of the effect") : tr("Behind colour of the effect");
+    const QString step = tr("%1 colour of the effect").arg(colourNamesOf(p).value(slot, tr("Front")));
     st->beginBatch(step);
     const quint32 switchPid = p->id();
     const bool switchHad = p->effectParamValues().contains(switchHere);

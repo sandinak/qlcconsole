@@ -985,6 +985,13 @@ bool ShowTreeController::captureIntoPalettes(quint32 sceneId, CapturePlan *planO
     };
     if (!plan.ok)
         return done(false);
+    if (!mayEdit())             // asked before anything is made for it
+    {
+        plan.ok = false;
+        plan.captured = 0;
+        plan.why = operateEditsRefused();
+        return done(false);
+    }
     const Scene *scene = qobject_cast<const Scene *>(m_doc->function(sceneId));
 
     beginBatch(tr("Capture %1 into palettes").arg(scene->name()));

@@ -23,6 +23,9 @@
 #include <QObject>
 #include <QMutex>
 
+#include <QSharedPointer>
+#include <QMutex>
+
 #include "rgbalgorithm.h"
 
 /** @addtogroup engine_functions Functions
@@ -46,17 +49,18 @@ public:
     RGBAlgorithm* clone() const override;
 
 private:
-    void setAudioCapture(AudioCapture* cap);
+    void setAudioCapture(const QSharedPointer<AudioCapture> &cap);
 
 protected slots:
-    void slotAudioBarsChanged(double *spectrumBands, int size, double maxMagnitude, quint32 power);
+    void slotAudioBarsChanged(const QVector<double> &spectrumBands, double maxMagnitude, quint32 power);
 
 private:
     void calculateColors(int barsHeight = 0);
 
 protected:
-    AudioCapture *m_audioInput;
-    int m_bandsNumber;
+    /** The Doc's, which goes when the audio input is changed */
+    QWeakPointer<AudioCapture> m_audioInput;
+    int m_bandsNumber;      //!< the bands asked of it; -1: none yet
     QMutex m_mutex;
     QVector<double>m_spectrumValues;
     double m_maxMagnitude;

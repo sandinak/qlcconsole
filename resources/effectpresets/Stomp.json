@@ -1,0 +1,7 @@
+{
+  "name": "Stomp",
+  "script": "ring",
+  "category": "Dimmer",
+  "description": "One hard ring of light out from a point as it is hit: a foot or a staff on the floor, a landing",
+  "params": { "beat": 0, "direction": 0, "ringTime": 0.6, "width": 182.88, "weaker": 60, "soft": 0, "rate": 1, "__runs": 1, "__atEnd": 1 }
+}

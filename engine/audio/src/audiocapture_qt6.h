@@ -24,6 +24,8 @@
 
 #include <QAudioSource>
 #include <QAudioFormat>
+#include <QAudioDevice>
+#include <atomic>
 
 /** @addtogroup engine_audio Audio
  * @{
@@ -41,6 +43,14 @@ public:
 
     /** @reimpl */
     void setVolume(qreal volume) override;
+
+    /** @a samples of what a device sends, as the 16-bit ones the rest works
+     *  with. False: a kind of sample there is no telling. */
+    static bool toInt16(const char *data, QAudioFormat::SampleFormat format, int samples, int16_t *out);
+
+    /** What to ask @a device for: @a rate and @a channels of 16 bits where it
+     *  can, or its own rate and channels, of 16 bits where it can. */
+    static QAudioFormat formatFor(const QAudioDevice &device, int rate, int channels);
 
 protected:
     /** @reimpl */
@@ -62,7 +72,9 @@ private:
     QAudioSource *m_audioSource;
     QIODevice *m_input;
     QAudioFormat m_format;
-    qreal m_volume;
+    /** Set by the window, taken by the capture thread, whose the source is */
+    std::atomic<double> m_volume { 1.0 };
+    double m_sourceVolume = 1.0;
     QByteArray m_currentReadBuffer;
 };
 

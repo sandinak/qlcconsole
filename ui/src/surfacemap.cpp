@@ -43,6 +43,7 @@
 #include <QPainter>
 #include <QToolTip>
 #include <QLabel>
+#include <QApplication>
 #include <QTimer>
 #include <QFrame>
 
@@ -2796,8 +2797,34 @@ void SurfaceMaps::connectLabels(QPushButton *labels, SurfaceMapView *mv, QWidget
     });
 }
 
+bool SurfaceMaps::hasSomethingOpen() const
+{
+    for (QWidget *open : { QApplication::activeModalWidget(), QApplication::activePopupWidget() })
+        for (QWidget *w = open; w != nullptr; w = w->parentWidget())
+            if (m_parts.contains(w))
+                return true;
+    return false;
+}
+
 void SurfaceMaps::rebuild()
 {
+    /* A board pulled out while its Key Labels, or a menu or question of its
+       drawing, is open: that goes with the drawing, and the app crashed. The
+       boards are drawn again once it is shut. */
+    if (hasSomethingOpen())
+    {
+        m_rebuildQueued = true;
+        if (!m_rebuildWaits)
+        {
+            m_rebuildWaits = true;
+            QTimer::singleShot(200, this, [this]() {
+                m_rebuildWaits = false;
+                if (m_rebuildQueued)
+                    rebuild();
+            });
+        }
+        return;
+    }
     m_rebuildQueued = false;
     // The key picked on each board stays picked: a job given draws the board again.
     QHash<quint32, qint64> picked;

@@ -39,6 +39,9 @@
 #include "channelmodifier.h"
 #include "qlcmodifierscache.h"
 #include "sequence.h"
+#include "audio.h"
+#include "track.h"
+#include "show.h"
 #include "qlcfile.h"
 #include "fixture.h"
 #include "chaser.h"
@@ -1838,6 +1841,35 @@ void Doc_Test::whatCantBeReadIsLeftOutAlone()
         QCOMPARE(m_doc->functions().size(), 2);
         QVERIFY2(m_doc->errorLog().contains("left out"), qPrintable(m_doc->errorLog()));
     }
+}
+
+void Doc_Test::numbersThatAreNone()
+{
+    const auto open = [this](const QString &number) {
+        m_doc->clearContents();
+        QXmlStreamReader xml(QString("<Engine><Function ID=\"0\" Type=\"Audio\" Name=\"A\"><Source Volume=\"%1\">a.wav</Source></Function>"
+                                     "<Function ID=\"1\" Type=\"Show\" Name=\"T\"><TimeDivision Type=\"Time\" BPM=\"120\"/>"
+                                     "<Track ID=\"0\" Name=\"One\" isMute=\"0\" Intensity=\"%1\"/></Function>"
+                                     "<Palette ID=\"2\" Type=\"Dimmer\" Name=\"Half\" Value=\"%1\"/>"
+                                     "<Palette ID=\"3\" Type=\"Effect\" Name=\"E\"><EffectParam name=\"Speed\" value=\"%1\"/></Palette></Engine>").arg(number));
+        return xml.readNextStartElement() && m_doc->loadXML(xml);
+    };
+    const auto audio = [this]() { return qobject_cast<Audio *>(m_doc->function(0)); };
+    for (const QString &none : { QString("nan"), QString("inf"), QString("1e300") })
+    {
+        QVERIFY(open(none));
+        QVERIFY(audio() != nullptr && m_doc->palette(2) != nullptr && m_doc->palette(3) != nullptr);
+        QCOMPARE(audio()->volume(), 1.0);
+        QCOMPARE(qobject_cast<Show *>(m_doc->function(1))->tracks().first()->intensity(), 1.0);
+        QCOMPARE(m_doc->palette(2)->value().toDouble(), 0.0);
+        QVERIFY(m_doc->palette(3)->effectParamValues().isEmpty());
+    }
+    QVERIFY(open("0.25"));
+    QCOMPARE(audio()->volume(), 0.25);
+    QCOMPARE(m_doc->palette(3)->effectParamValues().value("Speed"), 0.25);
+    // 5000%: its fader did nothing until 2%.
+    QVERIFY(open("50"));
+    QCOMPARE(audio()->volume(), 1.0);
 }
 
 void Doc_Test::aFunctionNeverPlaysItself()

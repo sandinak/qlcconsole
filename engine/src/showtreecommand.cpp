@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <cmath>
 #include <QRegularExpression>
 #include <QSet>
 #include <QCoreApplication>
@@ -33,6 +34,7 @@
 #include "fixturerest.h"
 #include "fixture.h"
 #include "qlcpalette.h"
+#include "qlcfile.h"
 #include "qlcfixturemode.h"
 #include "qlccapability.h"
 #include "qlcchannel.h"
@@ -783,6 +785,18 @@ bool ShowTreeCommand::isLevelStep(const QString &word)
     return isBareLevel(word) && !word.at(0).isLetter();
 }
 
+/** A number as typed: seconds, mostly. toDouble() also reads "nan" and "inf",
+ *  and a slip of the key makes a time of years, which is no longer a number of
+ *  ms: neither is one here. A day is the longest. */
+static double typedNumber(const QString &word, bool *ok)
+{
+    const double v = word.toDouble(ok);
+    if (std::isfinite(v) && std::fabs(v) <= 86400.0)
+        return v;
+    *ok = false;
+    return 0.0;
+}
+
 /** "3/5", as two times are typed elsewhere: 3 in, 5 out. */
 static bool twoTimes(const QString &word, double *in, double *out)
 {
@@ -790,9 +804,10 @@ static bool twoTimes(const QString &word, double *in, double *out)
     const QRegularExpressionMatch m = times.match(word);
     if (!m.hasMatch())
         return false;
-    *in = m.captured(1).toDouble();
-    *out = m.captured(2).toDouble();
-    return true;
+    bool ok = false, okToo = false;
+    *in = typedNumber(m.captured(1), &ok);
+    *out = typedNumber(m.captured(2), &okToo);
+    return ok && okToo;
 }
 
 /** @a line with the @ of "@50" a word of its own. */
@@ -2978,7 +2993,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             {
                 // delay 1.5: from GO until the look starts to fade in.
                 bool ok = false;
-                const double s = r.word().toDouble(&ok);
+                const double s = typedNumber(r.word(), &ok);
                 if (!ok || s < 0.0 || s > 600.0)
                     return tr("delay takes seconds, 0 to 600.");
                 if (!retime([s](Look &l) { l.delay = uint(qRound(s * 1000.0)); }))
@@ -3021,7 +3036,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                     else if (w == QLatin1String("in") || w == QLatin1String("out"))
                     {
                         r.word();
-                        const double s = r.word().toDouble(&ok);
+                        const double s = typedNumber(r.word(), &ok);
                         if (!ok || s < 0.0 || s > 600.0)
                             return tr("fade %1 takes seconds, 0 to 600.").arg(w);
                         (w == QLatin1String("in") ? fadeIn : fadeOut) = qRound(s * 1000.0);
@@ -3034,7 +3049,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                         fadeIn = qRound(in * 1000.0);
                         fadeOut = qRound(out * 1000.0);
                     }
-                    else if (w.toDouble(&ok) >= 0.0 && ok)
+                    else if (typedNumber(w, &ok) >= 0.0 && ok)
                     {
                         const double s = r.word().toDouble();
                         if (s > 600.0)
@@ -3102,7 +3117,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                         r.word();
                         bool ok = false;
                         const QString v = r.word();
-                        const double d = v.toDouble(&ok);
+                        const double d = typedNumber(v, &ok);
                         if (!ok || d < 0.0 || (w == QLatin1String("time") && (d < 0.05 || d > 60.0))
                             || (w == QLatin1String("spread") && d > 8.0))
                             return w == QLatin1String("time") ? tr("time 0.05 … 60 (seconds on each colour), got “%1”.").arg(v)
@@ -6158,7 +6173,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             const QString w = t.word().toLower();
             bool ok = true;
             if (w == QLatin1String("follow") && !t.atEnd())
-                t.word().toDouble(&ok);
+                typedNumber(t.word(), &ok);
             return ok && t.atEnd() && (w == QLatin1String("follow") || w == QLatin1String("subgo"));
         };
         const QString nm = r.freeName(goesOn);
@@ -6184,7 +6199,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             {
                 bool ok = true;
                 const QString secs = r.atEnd() ? QStringLiteral("0") : r.word();
-                const double s = secs.toDouble(&ok);
+                const double s = typedNumber(secs, &ok);
                 if (!ok || s < 0 || !r.atEnd())
                     error = tr("follow <seconds>");
                 else
@@ -6203,7 +6218,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         r.word();
         const QString arg = r.atEnd() ? QStringLiteral("0") : r.word();
         bool ok = true;
-        const double secs = arg.toDouble(&ok);
+        const double secs = typedNumber(arg, &ok);
         const bool go = arg.compare(QLatin1String("go"), Qt::CaseInsensitive) == 0
                         || arg.compare(QLatin1String("inf"), Qt::CaseInsensitive) == 0
                         || arg == QStringLiteral("∞");
@@ -6339,7 +6354,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         bool setIn = false, setOut = false, bad = false;
         auto number = [&](uint *into) {
             bool ok = true;
-            const double v = r.atEnd() ? -1.0 : r.word().toDouble(&ok);
+            const double v = r.atEnd() ? -1.0 : typedNumber(r.word(), &ok);
             if (!ok || v < 0)
                 bad = true;
             else
@@ -6539,7 +6554,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         {
             bool ok = true;
             const QString secs = r.atEnd() ? QStringLiteral("0") : r.word();
-            const double s = secs.toDouble(&ok);
+            const double s = typedNumber(secs, &ok);
             if (!ok || s < 0 || !r.atEnd())
                 error = tr("follow <seconds>");
             else
@@ -7906,7 +7921,7 @@ bool ShowTreeCommand::looksNext(const QString &head, const Context &context, QSt
                     return true;
                 }
                 bool ok = false;
-                r.word().toDouble(&ok);
+                typedNumber(r.word(), &ok);
                 if (!ok)
                     return false;
                 continue;
@@ -7944,7 +7959,7 @@ bool ShowTreeCommand::looksNext(const QString &head, const Context &context, QSt
                             *out = QStringList({ "0.5", "1", "2" });
                             return true;
                         }
-                        r.word().toDouble(&ok);
+                        typedNumber(r.word(), &ok);
                         if (!ok)
                             return false;
                         ways.removeAll(w);
@@ -7960,7 +7975,7 @@ bool ShowTreeCommand::looksNext(const QString &head, const Context &context, QSt
                     {
                         r.word();
                     }
-                    else if (double in = 0, out = 0; (w.toDouble(&ok) >= 0.0 && ok) || twoTimes(w, &in, &out))
+                    else if (double in = 0, out = 0; (typedNumber(w, &ok) >= 0.0 && ok) || twoTimes(w, &in, &out))
                     {
                         r.word();
                     }
@@ -8011,7 +8026,7 @@ bool ShowTreeCommand::looksNext(const QString &head, const Context &context, QSt
                             return true;
                         }
                         bool ok = false;
-                        r.word().toDouble(&ok);
+                        typedNumber(r.word(), &ok);
                         if (!ok)
                             return false;
                     }

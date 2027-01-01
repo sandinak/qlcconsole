@@ -21,7 +21,6 @@
 #include <QXmlStreamWriter>
 #include <QRandomGenerator>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QFileInfo>
 #include <QTimer>
 #include <QFile>
@@ -84,10 +83,10 @@ int readTurn(const QXmlStreamAttributes &a)
 RigCalibration readTruth(const QXmlStreamAttributes &a)
 {
     RigCalibration c;
-    c.panOffsetDeg = a.value(QStringLiteral("PanOfs")).toFloat();
-    c.tiltOffsetDeg = a.value(QStringLiteral("TiltOfs")).toFloat();
-    c.panZeroDir = a.value(QStringLiteral("PanZero")).toFloat();
-    c.lensDeg = a.value(QStringLiteral("Lens")).toFloat();
+    c.panOffsetDeg = float(QLCFile::number(a.value(QStringLiteral("PanOfs"))));
+    c.tiltOffsetDeg = float(QLCFile::number(a.value(QStringLiteral("TiltOfs"))));
+    c.panZeroDir = float(QLCFile::number(a.value(QStringLiteral("PanZero"))));
+    c.lensDeg = float(QLCFile::number(a.value(QStringLiteral("Lens"))));
     c.panTurn = readTurn(a);
     return c;
 }
@@ -337,18 +336,11 @@ bool VenueCorrections::save(QString *why)
     const QByteArray xml = toXml();
     if (!keepOtherVersion(xml, why))
         return false;
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly))
+    QString error;
+    if (QLCFile::writeWhole(path, xml, &error) != QFile::NoError)
     {
         if (why != nullptr)
-            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
-        return false;
-    }
-    f.write(xml);
-    if (!f.commit())
-    {
-        if (why != nullptr)
-            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
+            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), error);
         return false;
     }
     m_diskPath = path;
@@ -412,11 +404,11 @@ bool VenueCorrections::writeSidecarFor(const QString &showFile, QString *why) co
     if (!m_showFile.isEmpty())
         xml.replace(QStringLiteral("Show=\"%1\"").arg(QFileInfo(m_showFile).fileName().toHtmlEscaped()).toUtf8(),
                     QStringLiteral("Show=\"%1\"").arg(QFileInfo(showFile).fileName().toHtmlEscaped()).toUtf8());
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly) || f.write(xml) < 0 || !f.commit())
+    QString error;
+    if (QLCFile::writeWhole(path, xml, &error) != QFile::NoError)
     {
         if (why != nullptr)
-            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
+            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), error);
         return false;
     }
     return true;
@@ -457,11 +449,11 @@ bool VenueCorrections::writeHandoutSidecarFor(const QString &showFile, bool drop
     if (!m_showFile.isEmpty())
         xml.replace(QStringLiteral("Show=\"%1\"").arg(QFileInfo(m_showFile).fileName().toHtmlEscaped()).toUtf8(),
                     QStringLiteral("Show=\"%1\"").arg(QFileInfo(showFile).fileName().toHtmlEscaped()).toUtf8());
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly) || f.write(xml) < 0 || !f.commit())
+    QString error;
+    if (QLCFile::writeWhole(path, xml, &error) != QFile::NoError)
     {
         if (why != nullptr)
-            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
+            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), error);
         return false;
     }
     return true;
@@ -708,14 +700,14 @@ bool VenueCorrections::fromXml(const QByteArray &xml, QString *why)
                 if (ok)
                 {
                     RigCalibration c;
-                    c.panOffsetDeg = a.value(QStringLiteral("PanOfs")).toFloat();
-                    c.tiltOffsetDeg = a.value(QStringLiteral("TiltOfs")).toFloat();
+                    c.panOffsetDeg = float(QLCFile::number(a.value(QStringLiteral("PanOfs"))));
+                    c.tiltOffsetDeg = float(QLCFile::number(a.value(QStringLiteral("TiltOfs"))));
                     c.fixedAim = a.hasAttribute(QStringLiteral("AimDown"));
-                    c.panZeroDir = c.fixedAim ? a.value(QStringLiteral("AimPan")).toFloat()
-                                              : a.value(QStringLiteral("PanZero")).toFloat();
+                    c.panZeroDir = c.fixedAim ? float(QLCFile::number(a.value(QStringLiteral("AimPan"))))
+                                              : float(QLCFile::number(a.value(QStringLiteral("PanZero"))));
                     if (c.fixedAim)
-                        c.aimDown = a.value(QStringLiteral("AimDown")).toFloat();
-                    c.lensDeg = a.value(QStringLiteral("Lens")).toFloat();
+                        c.aimDown = float(QLCFile::number(a.value(QStringLiteral("AimDown"))));
+                    c.lensDeg = float(QLCFile::number(a.value(QStringLiteral("Lens"))));
                     c.panTurn = readTurn(a);
                     v.fixtures.insert(fid, c);
                     if (a.hasAttribute(QStringLiteral("Name")))
@@ -732,8 +724,10 @@ bool VenueCorrections::fromXml(const QByteArray &xml, QString *why)
             {
                 bool ok = false;
                 const quint32 id = r.attributes().value(QStringLiteral("Truss")).toUInt(&ok);
-                if (ok)
-                    v.trims.insert(id, r.attributes().value(QStringLiteral("Z")).toFloat());
+                bool is = false;        // no number: the show's own height
+                const double z = QLCFile::number(r.attributes().value(QStringLiteral("Z")), &is);
+                if (ok && is)
+                    v.trims.insert(id, float(z));
             }
             else if (r.name() == QLatin1String("Check"))
             {
@@ -781,10 +775,12 @@ bool VenueCorrections::fromXml(const QByteArray &xml, QString *why)
                 bool ok = false;
                 const QXmlStreamAttributes a = r.attributes();
                 const quint32 id = a.value(QStringLiteral("ID")).toUInt(&ok);
-                if (ok)
-                    v.targets.insert(id, QVector3D(a.value(QStringLiteral("X")).toFloat(),
-                                                   a.value(QStringLiteral("Y")).toFloat(),
-                                                   a.value(QStringLiteral("Z")).toFloat()));
+                bool isX = false, isY = false, isZ = false;
+                const QVector3D at(float(QLCFile::number(a.value(QStringLiteral("X")), &isX)),
+                                   float(QLCFile::number(a.value(QStringLiteral("Y")), &isY)),
+                                   float(QLCFile::number(a.value(QStringLiteral("Z")), &isZ)));
+                if (ok && isX && isY && isZ)
+                    v.targets.insert(id, at);
             }
             else
             {

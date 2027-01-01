@@ -40,6 +40,7 @@ private slots:
     void aLateUniverseDoesNotHoldUpTheFrame();
     /** Two devices on one output: each its own frame. */
     void twoDevicesAreSentApart();
+    void aRefusedSendIsSaidAndGoesAgain();
     void noIpSendsNothingAndSaysSo();
 };
 

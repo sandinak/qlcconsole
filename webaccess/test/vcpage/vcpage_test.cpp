@@ -91,6 +91,11 @@ void VCPage_Test::init()
     m_vc = new VirtualConsole(nullptr, m_doc);
     m_sd = new SimpleDesk(nullptr, m_doc);
     m_web = new WebAccess(m_doc, m_vc, m_sd, freePort(), false, QString());
+    for (int i = 0; i < 10 && m_web->listenPort() == 0; ++i)
+    {
+        delete m_web;           // that port was taken meanwhile: another one
+        m_web = new WebAccess(m_doc, m_vc, m_sd, freePort(), false, QString());
+    }
     QVERIFY(m_web->listenPort() != 0);
 
     m_heard.clear();

@@ -181,8 +181,8 @@ public:
     /** The stored (type-independent) folder path for a tree folder path. */
     QString paletteStorePath(const QString &displayPath) const;
 
-    /** File $p into the tree folder $displayFolder. */
-    void filePalette(QLCPalette *p, const QString &displayFolder);
+    /** File palettes into the tree folder $displayFolder: one undo step. */
+    void filePalettes(const QList<quint32> &ids, const QString &displayFolder);
 
 private:
     /** Update $item's contents from the given $function */

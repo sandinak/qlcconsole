@@ -411,7 +411,9 @@ void PatchLock::lockOne(QWidget *w, bool locked)
         if (qobject_cast<QLineEdit *>(w) != nullptr
             && (qobject_cast<QAbstractSpinBox *>(par) != nullptr || qobject_cast<QComboBox *>(par) != nullptr))
             return;
-        lock(w, w->isEnabled(), w->toolTip(),
+        /* Its own state, not its box's: one in a box the level greys (Student)
+           would come back greyed for good. */
+        lock(w, !w->testAttribute(Qt::WA_ForceDisabled), w->toolTip(),
              [w](bool on) { w->setEnabled(on); }, [w](const QString &t) { w->setToolTip(t); });
     }
     else if (QAbstractItemView *v = qobject_cast<QAbstractItemView *>(w))

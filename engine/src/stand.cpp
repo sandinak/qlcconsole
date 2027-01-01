@@ -13,6 +13,7 @@
 #include <QXmlStreamWriter>
 
 #include "stand.h"
+#include "qlcfile.h"
 
 #define KXMLStand           QStringLiteral("Stand")
 #define KXMLStandID         QStringLiteral("ID")
@@ -42,11 +43,11 @@ bool Stand::loadXML(QXmlStreamReader &root)
     QXmlStreamAttributes a = root.attributes();
     if (a.hasAttribute(KXMLStandID))         m_id      = a.value(KXMLStandID).toUInt();
     if (a.hasAttribute(KXMLStandName))       m_name    = a.value(KXMLStandName).toString();
-    if (a.hasAttribute(KXMLStandOriginX))    m_originX = a.value(KXMLStandOriginX).toFloat();
-    if (a.hasAttribute(KXMLStandOriginY))    m_originY = a.value(KXMLStandOriginY).toFloat();
-    if (a.hasAttribute(KXMLStandHeight))     setHeight(a.value(KXMLStandHeight).toFloat());
-    if (a.hasAttribute(KXMLStandBaseRadius)) setBaseRadius(a.value(KXMLStandBaseRadius).toFloat());
-    if (a.hasAttribute(KXMLStandRotation))   m_rotation = a.value(KXMLStandRotation).toFloat();
+    if (a.hasAttribute(KXMLStandOriginX))    m_originX = float(QLCFile::number(a.value(KXMLStandOriginX)));
+    if (a.hasAttribute(KXMLStandOriginY))    m_originY = float(QLCFile::number(a.value(KXMLStandOriginY)));
+    if (a.hasAttribute(KXMLStandHeight))     setHeight(float(QLCFile::number(a.value(KXMLStandHeight))));
+    if (a.hasAttribute(KXMLStandBaseRadius)) setBaseRadius(float(QLCFile::number(a.value(KXMLStandBaseRadius))));
+    if (a.hasAttribute(KXMLStandRotation))   m_rotation = float(QLCFile::number(a.value(KXMLStandRotation)));
     if (a.hasAttribute(KXMLStandColor))      m_color   = QColor(a.value(KXMLStandColor).toString());
     if (a.hasAttribute(KXMLStandLocked))     m_locked  = (a.value(KXMLStandLocked).toString() == "true");
     if (a.hasAttribute(KXMLStandLayerId))    m_layerId = a.value(KXMLStandLayerId).toUInt();

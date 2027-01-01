@@ -102,7 +102,7 @@ as the follow spot's Floor Radius).
    the look (`QLCPalette::effectOwnsLook()`), they are never painted on the
    lights: a Dimmer beside a Throw would have every light up before the ball
    came. A light goes from what is under the layer to the ball and back
-   (the intent `over`), and is never brighter than the layer's Dimmer.
+   (the answer `mix`), and is never brighter than the layer's Dimmer.
 6. **It starts at once.** A cue's fade in doesn't dim a throw: over a 2 s
    fade, a 1.1 s throw would land half lit. The cue's fade out, the layer's
    fader, the Grand Master, Blackout and STOP ALL take it as they take any
@@ -162,8 +162,10 @@ settled.
 - An effect that says `effect.flies = true` gets, each tick, `inputs._light`
   (where the ball is, and whether it is winding up, flying or down, and for
   how long) and the same packed `inputs._caught` Catch gets. `throw.js` only
-  decides how it looks. The burst runs on `fixture.fromTarget`, which Fire
-  Spread's front uses.
+  decides how it looks. The burst is a ring as the Ring effect makes
+  them: `inputs._startFrom` (`effect.startPoint`) for how far each head is from
+  where it lands, and `SPREAD.ring()` for its light. Each answer goes over
+  what is under it by `mix`, as a ring's does.
 - **From** is an effect's own target slot. The slot exists: a manifest's
   `effect.targets`, `QLCPalette::effectTargetBindings()`, saved as
   `<EffectTargetBinding>`. No shipped effect uses it and only the look

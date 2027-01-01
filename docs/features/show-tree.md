@@ -1298,6 +1298,10 @@ rows: **Starts from**, the point it spreads out from (the layer's Aim
 target, or *Centre stage* with none; pick a target to aim the layer there),
 and **Front / Behind**, its two colours as swatches, there whichever way its
 Colours is set (a colour picked on *Fire* switches it to *Front and Behind*).
+**Ring** has its own two there, **Ring** and **Tail**. When a follow spot in
+the cue is on the same target, **Starts from** says *moves with the follow
+spot*, and the follow spot's page lists the effect under **Goes with it**
+([Ring](effects.md#ring)).
 
 **Catch** and **Color Catch** ([what they do](effects.md#catch)) run on the
 layer's lights that can't point: **Runs on** says how many, and that the

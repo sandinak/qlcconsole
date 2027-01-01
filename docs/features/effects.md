@@ -519,6 +519,7 @@ the layer's level like any other.
 | **Fire Spread** | The stage catches fire from the look's Aim target and the fire spreads out until everything burns |
 | **Lightning** | Random storm flashes across the rig |
 | **Lightning Spread** | Lightning from the look's Aim target: one blast out in every direction that flickers out, or a static generator's arcs crawling out from the centre |
+| **Ring** | A ring of light runs out across the lights from a person, or in to them (see [Ring](#ring)). **Stomp** and **Heartbeat** are Ring ready set |
 | **Sparkle** | Random fixtures flash and fade like stars |
 | **Spotlight Chase** | A hot spot chases across the rig, with a dimmer trail |
 | **Throw** | A ball of light flies from one target to another: the lights it passes come up, the moving lights follow it, and it bursts where it lands (see [Throw](#throw)) |
@@ -924,6 +925,70 @@ cue lets it go.
 | **Core Glow** | Static Generator: how bright the heads at the centre glow between arcs; they never go dark (25%) |
 | **Intensity** | How bright the lightning is, 0 to 100%; a Dimmer look under the effect scales it too (100%) |
 | **Seed** | The same seed gives the same lightning every run (1) |
+
+### Ring
+
+**Ring** sends a ring of light running across the floor, over whatever the
+lights are already doing, and leaves the stage as it was. Two in the list
+are Ring ready set:
+
+- **Stomp** is one hard ring as something is hit: a foot, a staff, a
+  landing. It plays once and lets go.
+- **Heartbeat** is a strong soft ring with a weaker one right behind it,
+  then a rest, again and again.
+
+**Where it starts.** From the layer's **Aim target**, the point
+[Fire Spread](#fire-spread) starts from too: pick it in the effect's
+**Starts from** row. With no target it is centre stage.
+
+**The target ties an effect to a follow spot.** A target that moves takes
+the effect with it. Put a follow spot on the *Witch* and a Heartbeat that
+starts from the *Witch* on another layer, and the rings come from wherever
+the witch has walked to. The **Starts from** list says which targets a
+follow spot in this cue is on, and the follow spot's own page says what
+**Goes with it**. Two follow spots are two targets, so each can have its
+own effect. Fire Spread, Spell Spread, Lightning Spread and Catch's person
+go with their target the same way.
+
+To put a heartbeat round a person a follow spot is on:
+
+1. Aim the follow spot's layer at the person's target.
+2. Add a layer for the lights the rings run over: the steps, the floor
+   pars, the whole stage.
+3. Pick **Heartbeat** as its effect.
+4. Set **Starts from** to the same person. The row then says *moves with
+   the follow spot*.
+
+A ring keeps the place it set out from, as a wave on water does, however
+far the person walks before it is gone. The next one sets out from where
+they are then. With **Direction** on **In** the ring closes on them, and
+follows them while it does.
+
+**Its colour.** With a colour of its own (**Ring** in the Colours row) it
+runs *over* the cue: a light turns to the ring's colour as it passes and
+goes back. **Tail** is a second colour behind it. In a layer with a Colour
+and none of its own, the layer's light *is* the ring: up where the ring is,
+down to **Between Rings** elsewhere. With no colour at all it is white.
+Moving lights take colour and level only and never turn. Relays, flames
+and lasers are left alone.
+
+| Setting | Does |
+|---|---|
+| **Direction** | **Out** from where it starts (the default), or **In** to it from the farthest light |
+| **Beat** | **One Ring** at a time, or a **Heartbeat**: a strong ring and a softer one a third of a second behind it |
+| **Rate** | Rings or heartbeats a second; a beat on a [speed master](#speed-masters) (0.5) |
+| **Ring Time** | Seconds a ring takes to the farthest light (1.5) |
+| **Ring Width** | How wide the ring is on the floor (8') |
+| **Fade With Distance** | How much weaker it is at the farthest light than where it starts (40%) |
+| **Intensity** | How bright it is at its strongest (100%) |
+| **Timing**, **On the Beat** | Rings at the Rate (**Free**, the default), or on the show's tempo: every bar, every 2 beats, every beat or twice a beat |
+| **Reach** | How far it goes, of the way to the farthest light (100%) |
+| **Softness** | 0% is a hard front that dies away behind; 100% swells and fades evenly (60%) |
+| **Between Rings** | In the layer's own Colour: how much of its light stays on where no ring is (0%) |
+
+**Runs: Once** plays one ring, or one heartbeat, and ends when the last of
+it is off the last light. Hit again before that, the first ring runs on out
+while the new one sets off.
 
 ## Position (moving heads)
 

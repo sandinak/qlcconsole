@@ -409,12 +409,12 @@ void GenericFader::setChannelsFlag(int flag, bool on)
 
 bool GenericFader::deleteRequested()
 {
-    return m_deleteRequest;
+    return m_deleteRequest.load(std::memory_order_acquire);
 }
 
 void GenericFader::requestDelete()
 {
-    m_deleteRequest = true;
+    m_deleteRequest.store(true, std::memory_order_release);
 }
 
 GenericFader::ChannelRef GenericFader::getChannelFader(const Doc *doc, Universe *universe, quint32 fixtureID, quint32 channel)
@@ -788,12 +788,12 @@ void GenericFader::setPaused(bool paused)
 
 bool GenericFader::isEnabled() const
 {
-    return m_enabled;
+    return m_enabled.load(std::memory_order_relaxed);
 }
 
 void GenericFader::setEnabled(bool enable)
 {
-    m_enabled = enable;
+    m_enabled.store(enable, std::memory_order_relaxed);
 }
 
 void GenericFader::startOverrideMix(uint fadeInMs, int shape)

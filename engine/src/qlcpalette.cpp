@@ -35,6 +35,7 @@
 #include <QMutex>
 #include <QFile>
 #include <QHash>
+#include "qlcfile.h"
 #include "qlcpalette.h"
 #include "colourmatch.h"
 #include "followspotframing.h"
@@ -246,7 +247,9 @@ void QLCPalette::setName(const QString &name)
     if (name == m_name)
         return;
 
+    BetweenFrames hold(m_inDoc);
     m_name = QString(name);
+    hold.done();
     emit nameChanged();
 }
 
@@ -257,6 +260,7 @@ QString QLCPalette::path() const
 
 void QLCPalette::setPath(const QString &path)
 {
+    BetweenFrames hold(m_inDoc);
     m_path = path;
 }
 
@@ -410,6 +414,7 @@ QColor QLCPalette::wauvValue() const
 
 void QLCPalette::setValue(QVariant val)
 {
+    BetweenFrames hold(m_inDoc);
     touchLooks();
     m_values.clear();
     m_values.append(val);
@@ -417,6 +422,7 @@ void QLCPalette::setValue(QVariant val)
 
 void QLCPalette::setValue(QVariant val1, QVariant val2)
 {
+    BetweenFrames hold(m_inDoc);
     touchLooks();
     m_values.clear();
     m_values.append(val1);
@@ -430,12 +436,14 @@ QVariantList QLCPalette::values() const
 
 void QLCPalette::setValues(QVariantList values)
 {
+    BetweenFrames hold(m_inDoc);
     touchLooks();
     m_values = values;
 }
 
 void QLCPalette::resetValues()
 {
+    BetweenFrames hold(m_inDoc);
     touchLooks();
     m_values.clear();
 }
@@ -1577,12 +1585,14 @@ QLCPalette::FanningType QLCPalette::fanningType() const
 
 void QLCPalette::setFanningType(QLCPalette::FanningType type)
 {
+    BetweenFrames hold(m_inDoc);
     touchLooks();
     if (type == m_fanningType)
         return;
 
     m_fanningType = type;
 
+    hold.done();
     emit fanningTypeChanged();
 }
 
@@ -1623,12 +1633,14 @@ QLCPalette::FanningLayout QLCPalette::fanningLayout() const
 
 void QLCPalette::setFanningLayout(QLCPalette::FanningLayout layout)
 {
+    BetweenFrames hold(m_inDoc);
     touchLooks();
     if (layout == m_fanningLayout)
         return;
 
     m_fanningLayout = layout;
 
+    hold.done();
     emit fanningLayoutChanged();
 }
 
@@ -1681,12 +1693,14 @@ int QLCPalette::fanningAmount() const
 
 void QLCPalette::setFanningAmount(int amount)
 {
+    BetweenFrames hold(m_inDoc);
     touchLooks();
     if (amount == m_fanningAmount)
         return;
 
     m_fanningAmount = amount;
 
+    hold.done();
     emit fanningAmountChanged();
 }
 
@@ -1697,12 +1711,14 @@ QVariant QLCPalette::fanningValue() const
 
 void QLCPalette::setFanningValue(QVariant value)
 {
+    BetweenFrames hold(m_inDoc);
     touchLooks();
     if (value == m_fanningValue)
         return;
 
     m_fanningValue = value;
 
+    hold.done();
     emit fanningValueChanged();
 }
 
@@ -1895,7 +1911,7 @@ bool QLCPalette::loadXML(QXmlStreamReader &doc)
             break;
             case Dimmer:
             case Zoom:
-                setValue(strVal.toFloat());
+                setValue(float(QLCFile::number(strVal)));
             break;
             case Beam:
             {
@@ -1912,7 +1928,7 @@ bool QLCPalette::loadXML(QXmlStreamReader &doc)
                 setValue(strVal.toInt());
             break;
             case Strobe:
-                setValue(strVal.toFloat()); // 0.0–1.0 relative rate
+                setValue(float(QLCFile::number(strVal))); // 0.0–1.0 relative rate
             break;
             case Effect:
             case Formation:
@@ -2017,8 +2033,10 @@ bool QLCPalette::loadXML(QXmlStreamReader &doc)
             else if (doc.name() == QLatin1String("EffectParam"))
             {
                 QString name = doc.attributes().value("name").toString();
-                double  val  = doc.attributes().value("value").toDouble();
-                if (!name.isEmpty())
+                // None that is no number: the effect's own default. A colour or an id is a big one.
+                bool ok = false;
+                const double val = QLCFile::number(doc.attributes().value("value"), &ok, 1e10);
+                if (!name.isEmpty() && ok)
                 {
                     m_effectParamValues[name] = val;
                     syncFollowSizesBeam();
@@ -2070,9 +2088,11 @@ bool QLCPalette::loadXML(QXmlStreamReader &doc)
             if (doc.name() == QLatin1String("EffectParam"))
             {
                 const QString name = doc.attributes().value("name").toString();
-                if (!name.isEmpty())
+                bool ok = false;
+                const double val = QLCFile::number(doc.attributes().value("value"), &ok, 1e10);
+                if (!name.isEmpty() && ok)
                 {
-                    m_effectParamValues[name] = doc.attributes().value("value").toDouble();
+                    m_effectParamValues[name] = val;
                     syncFollowSizesBeam();
                 }
             }
@@ -2338,6 +2358,7 @@ double QLCPalette::formationValue(FormationSetting s) const
 
 void QLCPalette::setFormationValue(FormationSetting s, double value)
 {
+    BetweenFrames hold(m_inDoc);
     touchLooks();
     switch (s)
     {
@@ -2350,6 +2371,7 @@ void QLCPalette::setFormationValue(FormationSetting s, double value)
 
 void QLCPalette::clearFormationValue(FormationSetting s)
 {
+    BetweenFrames hold(m_inDoc);
     touchLooks();
     m_effectParamValues.remove(formationParam(s));
 }

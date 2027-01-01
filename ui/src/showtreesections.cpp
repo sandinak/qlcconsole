@@ -360,6 +360,15 @@ quint32 ShowTreeView::newSection(const QString &name, bool ask)
         m_hint->setText(tr("A sub-cue list has no song sections."));
         return invalidId();
     }
+    // Free numbers: the section starts at the selected cue (none: a new one).
+    // Read before the name is asked: a board's jog moves the selection meanwhile.
+    quint32 at = invalidId();
+    if (scheme == Numbering::Manual && currentKind() == CueNode)
+    {
+        const CueList *l = m_st->listOfCue(currentCueId());
+        if (l != nullptr && l->id == listId)
+            at = currentCueId();
+    }
     // No scheme yet: addSection() sets Show.Part.Iteration in the same step.
     QString n = name;
     if (ask && n.isEmpty())
@@ -369,14 +378,6 @@ quint32 ShowTreeView::newSection(const QString &name, bool ask)
                                   QLineEdit::Normal, QString(), &ok);
         if (!ok)
             return invalidId();
-    }
-    // Free numbers: the section starts at the selected cue (none: a new one).
-    quint32 at = invalidId();
-    if (scheme == Numbering::Manual && currentKind() == CueNode)
-    {
-        const CueList *l = m_st->listOfCue(currentCueId());
-        if (l != nullptr && l->id == listId)
-            at = currentCueId();
     }
     const quint32 cueId = m_st->addSection(listId, n, at);
     if (cueId != invalidId())

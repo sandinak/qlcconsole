@@ -623,8 +623,14 @@ void MonitorGraphicsView::refreshLabelRotations()
         QGraphicsItem *parent = it->parentItem();
         if (dynamic_cast<PlatformItem *>(parent) != nullptr || dynamic_cast<TowerItem *>(parent) != nullptr)
             parentTurn = parent->rotation();
-        it->setTransformOriginPoint(it->boundingRect().center());
-        it->setRotation(counter - parentTurn);
+        /* Only what changed: this runs in each paint of a turned view, and
+           Qt draws an item again for the same origin or turn too -- a turned
+           plot painted itself for ever. */
+        const QPointF centre = it->boundingRect().center();
+        if (it->transformOriginPoint() != centre)
+            it->setTransformOriginPoint(centre);
+        if (it->rotation() != counter - parentTurn)
+            it->setRotation(counter - parentTurn);
     }
 }
 
@@ -4395,7 +4401,8 @@ double MonitorGraphicsView::structureCoverageByItsFixtures(const QString &kind, 
            truss it barely touches. Measured at 129 px wide for a 300 mm
            fixture whose body is about 29 -- almost all of it text. */
         const QRectF icon = it.value()->mapRectToScene(it.value()->iconRect());
-        const QRectF r = icon.intersected(hostRect);
+        // Within what a region can count: a damaged show's lights stand anywhere.
+        const QRectF r = icon.intersected(hostRect).intersected(QRectF(-1.0e8, -1.0e8, 2.0e8, 2.0e8));
         if (r.isEmpty() == false)
         {
             covered += r.toAlignedRect();
@@ -4981,6 +4988,7 @@ void MonitorGraphicsView::updateFixture(quint32 id)
     if (fxi == NULL || m_fixtures.contains(id) == false)
         return;
     m_fixtures.value(id)->refreshName();
+    m_fixtures.value(id)->followMode();
     m_fixtures.value(id)->refreshStageLook();
     // Marked Curtain (or back to a light): drawn as its drape, or again as itself.
     m_fixtures.value(id)->setVisible(fixtureItemShouldBeVisible(id));
@@ -15006,8 +15014,17 @@ void MonitorGraphicsView::addUndoKeys(QWidget *w)
     connect(redoSc, &QShortcut::activated, this, &MonitorGraphicsView::redoLast);
 }
 
+bool MonitorGraphicsView::unlockedToGoBack(const QString &what)
+{
+    QScopedValueRollback<bool> asking(m_askingToGoBack, true);
+    return ShowSettingsDialog::confirmPatchUnlock(m_doc, this, what);
+}
+
 void MonitorGraphicsView::undoLastMove()
 {
+    // Pressed again as it asks: the step it asks about would be gone by the answer.
+    if (m_askingToGoBack)
+        return;
     // A move recorded in a cue is the Show Tree's step too: gone when it was
     // undone there, and not undone from under what the tree did since.
     const ShowTreeController *st = m_doc->showTree();
@@ -15031,8 +15048,7 @@ void MonitorGraphicsView::undoLastMove()
     if (m_moveUndo.last().designOnly && m_doc->mode() != Doc::Design)
         return;
     // One from before the show was locked can carry a patch change.
-    if (m_moveUndo.last().beforeLock
-        && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Undo a change from before the lock")))
+    if (m_moveUndo.last().beforeLock && !unlockedToGoBack(tr("Undo a change from before the lock")))
         return;
     m_lastEdit.invalidate();        // going back asks nothing (askStageChange())
     // Whatever moved back, its count bubble goes with it.
@@ -15102,6 +15118,8 @@ bool MonitorGraphicsView::rigStep(const UndoEntry &entry)
 
 void MonitorGraphicsView::redoLast()
 {
+    if (m_askingToGoBack)
+        return;
     // Done again on another history since (RigDelete): nothing left to do here.
     while (!m_moveRedo.isEmpty() && m_moveRedo.last().done && m_moveRedo.last().done())
         m_moveRedo.removeLast();
@@ -15112,8 +15130,7 @@ void MonitorGraphicsView::redoLast()
     }
     if (m_moveRedo.last().designOnly && m_doc->mode() != Doc::Design)
         return;
-    if (m_moveRedo.last().beforeLock
-        && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Redo a change from before the lock")))
+    if (m_moveRedo.last().beforeLock && !unlockedToGoBack(tr("Redo a change from before the lock")))
         return;
     auto refreshBadges = qScopeGuard([this]() { refreshFixtureCountBadges(); emit undoChanged(); });
     const UndoEntry next = m_moveRedo.takeLast();

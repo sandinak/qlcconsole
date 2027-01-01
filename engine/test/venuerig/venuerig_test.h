@@ -67,6 +67,9 @@ private slots:
     /** A sidecar written by a newer build (version 3, unknown elements and
      *  attributes) still loads, everything known intact, and saves back */
     void aSidecarFromANewerBuildStillLoads();
+    /** A trim or a target there that is no number isn't there: the show's
+     *  own place holds; a light's correction is none */
+    void numbersThatAreNoneAreNotThere();
     /** A practice scramble never reaches the show file, nor the real
      *  venue's section of the sidecar */
     void aPracticeNeverReachesTheShowFile();

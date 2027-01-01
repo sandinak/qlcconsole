@@ -247,9 +247,9 @@ public:
         setCursor(Qt::PointingHandCursor);
         setContextMenuPolicy(Qt::CustomContextMenu);
         connect(this, &QLabel::customContextMenuRequested, [this](const QPoint &pos) {
-            QMenu menu(this);
+            QMenu menu;     // no parent: another look takes this slot away while it is open
             fillMenu(&menu);
-            menu.exec(mapToGlobal(pos));
+            AppUtil::execMenuFor(&menu, this, mapToGlobal(pos));
         });
         updateDisplay();
     }
@@ -318,7 +318,7 @@ protected:
 private:
     void showPickMenu(const QPoint &globalPos)
     {
-        QMenu menu(this);
+        QMenu menu;
         // Show all palettes matching the slot type (or all if type is Undefined)
         bool any = false;
         for (QLCPalette *p : m_doc->palettes())
@@ -338,7 +338,7 @@ private:
             QAction *clr = menu.addAction(tr("Clear"));
             clr->setData(QLCPalette::invalidId());
         }
-        QAction *chosen = menu.exec(globalPos);
+        QAction *chosen = AppUtil::execMenuFor(&menu, this, globalPos);
         if (chosen && chosen->isEnabled())
             setPaletteId(chosen->data().toUInt());
     }

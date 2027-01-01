@@ -244,6 +244,71 @@ void MasterTimer_Test::startStop()
     QVERIFY(mt->m_stopAllFunctions == false);
 }
 
+/** Settings: 100 frames a second "from the next start". Then Remap Fixtures
+ *  (a second Doc) in the same run: the frames went on at 50, each counted as
+ *  10 ms, so every fade took twice as long. */
+void MasterTimer_Test::aSecondShowKeepsTheRunningFrameRate()
+{
+    const uint saved = MasterTimer::savedFrameRate();
+    const uint running = MasterTimer::frequency();
+    const uint tick = MasterTimer::tick();
+    const uint other = running == 100 ? 50 : 100;
+
+    m_doc->masterTimer()->start();
+    MasterTimer::setSavedFrameRate(other);
+    {
+        Doc second(nullptr);
+        QCOMPARE(MasterTimer::frequency(), running);
+        QCOMPARE(MasterTimer::tick(), tick);
+    }
+    QCOMPARE(MasterTimer::frequency(), running);
+    m_doc->masterTimer()->stop();
+
+    // The next start takes it.
+    {
+        Doc next(nullptr);
+        QCOMPARE(MasterTimer::frequency(), other);
+        QCOMPARE(MasterTimer::tick(), 1000 / other);
+    }
+    MasterTimer::setSavedFrameRate(saved);
+    Doc back(nullptr);
+    QCOMPARE(MasterTimer::frequency(), saved);
+}
+
+void MasterTimer_Test::aDeletedFunctionStartedAgainAsItStops()
+{
+    MasterTimer *mt = m_doc->masterTimer();
+    Scene *scene = new Scene(m_doc);
+    Fixture *light = new Fixture(m_doc);
+    light->setChannels(1);
+    QVERIFY(m_doc->addFixture(light));
+    scene->setValue(light->id(), 0, 200);
+    QVERIFY(m_doc->addFunction(scene));
+    mt->start();
+    scene->start(mt, FunctionParent::master());
+    QTRY_VERIFY(scene->isRunning());
+
+    int again = 0;
+    const auto to = connect(mt, &MasterTimer::functionStopped, this, [&](quint32 id) {
+        if (id == scene->id() && again++ == 0)
+            scene->start(mt, FunctionParent::master());
+    }, Qt::DirectConnection);
+    QVERIFY(m_doc->deleteFunction(scene->id()));
+    disconnect(to);
+    QVERIFY(again > 0);
+
+    // Whatever address it had, the timer no longer knows it.
+    {
+        QMutexLocker locker(&mt->m_functionListMutex);
+        QVERIFY(!mt->m_startQueue.contains(scene));
+        QVERIFY(!mt->m_functionList.contains(scene));
+    }
+    QTest::qWait(60);
+    mt->stop();
+    QCOMPARE(mt->runningFunctions(), 0);
+    m_doc->deleteFixture(light->id());
+}
+
 void MasterTimer_Test::startStopFunction()
 {
     MasterTimer* mt = m_doc->masterTimer();

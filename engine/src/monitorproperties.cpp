@@ -283,6 +283,8 @@ bool MonitorProperties::restoreSnapshot(const QByteArray &snap, const Doc *mainD
             m_retired.append(qMakePair(now, std::function<void()>([objs]() { qDeleteAll(objs); })));
     };
 
+    // No frame sees the stage half put back (a light aimed from nowhere).
+    BetweenFrames hold(m_inDoc);
     // Set the structures aside (so reset() does not delete them) ...
     auto oldTrusses = m_trusses;         m_trusses.clear();
     auto oldPlatforms = m_platforms;     m_platforms.clear();
@@ -304,8 +306,7 @@ bool MonitorProperties::restoreSnapshot(const QByteArray &snap, const Doc *mainD
         m_liveBlocking.store(liveWas, std::memory_order_release);
     /* reset() clears it quietly and loadXML() only says so when it sets it
        on: an undo back to "off" has to be said too. */
-    if (autoStageLooks() != autoLooksWere)
-        emit autoStageLooksChanged(autoStageLooks());
+    const bool autoLooksDiffer = autoStageLooks() != autoLooksWere;
 
     /* ... then keep every one the snapshot has just as it is: the same
        object, so whatever holds it -- an editor still open around the one
@@ -345,7 +346,10 @@ bool MonitorProperties::restoreSnapshot(const QByteArray &snap, const Doc *mainD
     recomputeChildTrusses();
     recomputeHangers();
     recomputeAnchoredFrames();
+    hold.done();
 
+    if (autoLooksDiffer)
+        emit autoStageLooksChanged(autoStageLooks());
     QSet<quint32> fids(before.begin(), before.end());
     foreach (quint32 fid, m_rigProps.keys())
         fids.insert(fid);
@@ -709,6 +713,7 @@ void MonitorProperties::setApronHeightAuto()
 
 bool MonitorProperties::syncApron()
 {
+    BetweenFrames hold(m_inDoc);
     if (m_loadingXml)
         return false;
     const float depth = apronDepth();
@@ -1150,7 +1155,8 @@ QString MonitorProperties::formatStageOffset(const StageOffset &offset, Measurem
     const double step = spoken ? 1.0
                                : (feet ? 1.0 / 12.0 : (unit == MU::Metres ? 0.1 : 1.0));
     auto rounded = [per, step](float metres) {
-        const double inUnits = double(metres) / per;
+        // A damaged show's place: not a number, or further than is kept.
+        const double inUnits = (qIsNaN(metres) ? 0.0 : qBound(-2.0e6, double(metres), 2.0e6)) / per;
         return std::round(std::fabs(inUnits) / step) * step;
     };
     auto number = [feet, spoken, unit](double v) {
@@ -1428,6 +1434,7 @@ void MonitorProperties::setPointOfView(MonitorProperties::PointOfView pov)
 void MonitorProperties::setGoboSwap(quint32 fid, quint32 channel, uchar slotMin,
                                     const QString &image)
 {
+    BetweenFrames hold(m_inDoc);
     const QPair<quint32, int> key(channel, int(slotMin));
     if (image.isEmpty())
     {
@@ -1476,6 +1483,7 @@ QMap<QPair<quint32, int>, QString> MonitorProperties::goboNames(quint32 fid) con
 
 void MonitorProperties::clearGoboSwaps(quint32 fid)
 {
+    BetweenFrames hold(m_inDoc);
     m_goboSwaps.remove(fid);
     QMutexLocker lock(&m_goboNameMutex);
     m_goboNames.remove(fid);
@@ -1493,6 +1501,7 @@ QMap<QPair<quint32, int>, QString> MonitorProperties::goboSwaps(quint32 fid) con
 
 void MonitorProperties::removeFixture(quint32 fid)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_fixtureItems.contains(fid))
         m_fixtureItems.take(fid);
 
@@ -1513,6 +1522,7 @@ void MonitorProperties::removeFixture(quint32 fid)
 
 void MonitorProperties::removeFixture(quint32 fid, quint16 head, quint16 linked)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_fixtureItems.contains(fid) == false)
         return;
 
@@ -1557,6 +1567,7 @@ bool MonitorProperties::containsItem(quint32 fid, quint16 head, quint16 linked)
 
 void MonitorProperties::setFixturePosition(quint32 fid, quint16 head, quint16 linked, QVector3D pos)
 {
+    BetweenFrames hold(m_inDoc);
     //qDebug() << Q_FUNC_INFO << "X:" << pos.x() << "Y:" << pos.y();
     if (head == 0 && linked == 0)
     {
@@ -1564,6 +1575,7 @@ void MonitorProperties::setFixturePosition(quint32 fid, quint16 head, quint16 li
         if (at == pos)
             return;
         at = pos;
+        hold.done();
         emit fixturePositionChanged(fid);
     }
     else
@@ -1588,6 +1600,7 @@ QVector3D MonitorProperties::fixturePosition(quint32 fid, quint16 head, quint16 
 
 void MonitorProperties::setFixtureRotation(quint32 fid, quint16 head, quint16 linked, QVector3D degrees)
 {
+    BetweenFrames hold(m_inDoc);
     if (head == 0 && linked == 0)
     {
         m_fixtureItems[fid].m_baseItem.m_rotation = degrees;
@@ -1614,6 +1627,7 @@ QVector3D MonitorProperties::fixtureRotation(quint32 fid, quint16 head, quint16 
 
 void MonitorProperties::setFixtureGelColor(quint32 fid, quint16 head, quint16 linked, QColor col)
 {
+    BetweenFrames hold(m_inDoc);
     //qDebug() << Q_FUNC_INFO << "Gel color:" << col;
     if (head == 0 && linked == 0)
     {
@@ -1641,6 +1655,7 @@ QColor MonitorProperties::fixtureGelColor(quint32 fid, quint16 head, quint16 lin
 
 void MonitorProperties::setFixtureUnit(quint32 fid, int unit)
 {
+    BetweenFrames hold(m_inDoc);
     m_fixtureItems[fid].m_baseItem.m_unit = qMax(0, unit);
 }
 
@@ -1652,6 +1667,7 @@ int MonitorProperties::fixtureUnit(quint32 fid) const
 
 void MonitorProperties::setFixtureChannel(quint32 fid, int channel)
 {
+    BetweenFrames hold(m_inDoc);
     m_fixtureItems[fid].m_baseItem.m_channel = qMax(0, channel);
 }
 
@@ -1663,6 +1679,7 @@ int MonitorProperties::fixtureChannel(quint32 fid) const
 
 void MonitorProperties::setFixturePurpose(quint32 fid, const QString &purpose)
 {
+    BetweenFrames hold(m_inDoc);
     m_fixtureItems[fid].m_baseItem.m_purpose = purpose;
 }
 
@@ -1674,6 +1691,7 @@ QString MonitorProperties::fixturePurpose(quint32 fid) const
 
 void MonitorProperties::setFixtureFixedZoom(quint32 fid, quint16 head, quint16 linked, int degrees)
 {
+    BetweenFrames hold(m_inDoc);
     if (head == 0 && linked == 0)
     {
         m_fixtureItems[fid].m_baseItem.m_zoom = degrees;
@@ -1700,6 +1718,7 @@ int MonitorProperties::fixtureFixedZoom(quint32 fid, quint16 head, quint16 linke
 
 void MonitorProperties::setFixtureName(quint32 fid, quint16 head, quint16 linked, QString name)
 {
+    BetweenFrames hold(m_inDoc);
     if (head == 0 && linked == 0)
     {
         m_fixtureItems[fid].m_baseItem.m_name = name;
@@ -1726,6 +1745,7 @@ QString MonitorProperties::fixtureName(quint32 fid, quint16 head, quint16 linked
 
 void MonitorProperties::setFixtureFlags(quint32 fid, quint16 head, quint16 linked, quint32 flags)
 {
+    BetweenFrames hold(m_inDoc);
     if (head == 0 && linked == 0)
     {
         m_fixtureItems[fid].m_baseItem.m_flags = flags;
@@ -1752,6 +1772,7 @@ quint32 MonitorProperties::fixtureFlags(quint32 fid, quint16 head, quint16 linke
 
 void MonitorProperties::setFixtureLayer(quint32 fid, quint32 layerId)
 {
+    BetweenFrames hold(m_inDoc);
     m_fixtureItems[fid].m_baseItem.m_layerId = layerId;
 }
 
@@ -1781,6 +1802,7 @@ MonitorProperties::Placed MonitorProperties::placedIn(const QList<quint32> &fids
 
 void MonitorProperties::keepPlaces(const Placed &before)
 {
+    BetweenFrames hold(m_inDoc);
     for (auto it = before.constBegin(); it != before.constEnd(); ++it)
     {
         const quint32 fid = it.key();
@@ -1798,11 +1820,13 @@ void MonitorProperties::keepPlaces(const Placed &before)
 
 void MonitorProperties::setFixtureGroup(quint32 fid, quint32 groupId)
 {
+    BetweenFrames hold(m_inDoc);
     if (fixtureGroup(fid) == groupId && m_fixtureItems.contains(fid))
         return;
     const Placed before = m_fixtureItems.contains(fid) ? placedIn({ fid }) : Placed();
     m_fixtureItems[fid].m_baseItem.m_groupId = groupId;
     keepPlaces(before);
+    hold.done();
     emit stageGroupsChanged();
 }
 
@@ -1897,6 +1921,7 @@ PreviewItem MonitorProperties::fixtureItem(quint32 fid, quint16 head, quint16 li
 
 void MonitorProperties::setFixtureItem(quint32 fid, quint16 head, quint16 linked, PreviewItem props)
 {
+    BetweenFrames hold(m_inDoc);
     if (head == 0 && linked == 0)
     {
         m_fixtureItems[fid].m_baseItem = props;
@@ -2125,6 +2150,7 @@ void MonitorProperties::setLayerLocked(quint32 id, bool locked)
 
 int MonitorProperties::unlockLayer(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     if (!m_layers.contains(id))
         return 0;
     m_layers[id].locked = false;
@@ -2194,6 +2220,7 @@ quint32 MonitorProperties::nextGroupId() const
 void MonitorProperties::createGroup(quint32 id, const QString &name,
                                     quint32 layerId, quint32 parentGroupId)
 {
+    BetweenFrames hold(m_inDoc);
     if (id == 0)
         return;
     MonitorGroup g;
@@ -2202,6 +2229,7 @@ void MonitorProperties::createGroup(quint32 id, const QString &name,
     g.layerId       = layerId;
     g.parentGroupId = parentGroupId;
     m_groups.insert(id, g);
+    hold.done();
     emit stageGroupsChanged();
 }
 
@@ -2214,40 +2242,48 @@ void MonitorProperties::ensureGroup(quint32 id, quint32 layerId)
 
 void MonitorProperties::removeGroup(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     if (!m_groups.contains(id))
         return;
     const Placed before = m_groups.value(id).hasFrame ? placedIn(fixturesUnder(id)) : Placed();
     m_groups.remove(id);
     keepPlaces(before);
+    hold.done();
     emit stageGroupsChanged();
 }
 
 void MonitorProperties::setGroupName(quint32 id, const QString &name)
 {
+    BetweenFrames hold(m_inDoc);
     if (!m_groups.contains(id) || m_groups.value(id).name == name)
         return;
     m_groups[id].name = name;
+    hold.done();
     emit stageGroupsChanged();
 }
 
 void MonitorProperties::setGroupLayer(quint32 id, quint32 layerId)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
         m_groups[id].layerId = layerId;
 }
 
 void MonitorProperties::setGroupParent(quint32 id, quint32 parentGroupId)
 {
+    BetweenFrames hold(m_inDoc);
     if (!m_groups.contains(id) || m_groups.value(id).parentGroupId == parentGroupId)
         return;
     const Placed before = placedIn(fixturesUnder(id));
     m_groups[id].parentGroupId = parentGroupId;
     keepPlaces(before);
+    hold.done();
     emit stageGroupsChanged();
 }
 
 void MonitorProperties::setGroupAnchor(quint32 id, const QString &kind, quint32 anchorId)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
     {
         m_groups[id].anchorKind = kind;
@@ -2266,6 +2302,7 @@ QList<MonitorProperties::MonitorGroup> MonitorProperties::childGroups(quint32 pa
 
 void MonitorProperties::setGroupAssembly(quint32 gid, bool on)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(gid))
         m_groups[gid].assembly = on;
 }
@@ -2400,6 +2437,7 @@ MonitorProperties::GroupLocks MonitorProperties::groupLocks(quint32 gid) const
 
 void MonitorProperties::setFixtureLocked(quint32 fid, bool locked)
 {
+    BetweenFrames hold(m_inDoc);
     if (fixtureLocked(fid) == locked || m_rigProps.value(fid).isMounted())
         return;
     m_rigProps[fid].locked = locked;
@@ -2413,12 +2451,14 @@ bool MonitorProperties::fixtureLocked(quint32 fid) const
 
 void MonitorProperties::setGroupHasFrame(quint32 id, bool on)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
         m_groups[id].hasFrame = on;
 }
 
 void MonitorProperties::setGroupFrame(quint32 id, const QVector3D &origin, float rotationDeg)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
     {
         m_groups[id].origin   = origin;
@@ -2428,18 +2468,21 @@ void MonitorProperties::setGroupFrame(quint32 id, const QVector3D &origin, float
 
 void MonitorProperties::setGroupOrigin(quint32 id, const QVector3D &origin)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
         m_groups[id].origin = origin;
 }
 
 void MonitorProperties::setGroupRotation(quint32 id, float rotationDeg)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
         m_groups[id].rotation = rotationDeg;
 }
 
 void MonitorProperties::setGroupBinding(quint32 id, quint32 fxGroupId, float pitchX, float pitchY)
 {
+    BetweenFrames hold(m_inDoc);
     if (m_groups.contains(id))
     {
         m_groups[id].boundFxGroup = fxGroupId;
@@ -2504,6 +2547,7 @@ quint32 MonitorProperties::nextTrussId() const
 
 Truss *MonitorProperties::addTruss()
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = nextTrussId();
     Truss *t = new Truss(id, this);
     m_trusses.insert(id, t);
@@ -2540,6 +2584,7 @@ static QVector3D barFaceVector(int face)
 
 void MonitorProperties::recomputeAnchoredFrames()
 {
+    BetweenFrames hold(m_inDoc);
     // A studio group anchored to a platform is SLAVED to it: its local frame
     // origin tracks the platform's reference corner (upstage-left) and turns
     // with it, so the frame's axes are the platform's own. The origin Z is the platform's BASE
@@ -2578,6 +2623,7 @@ void MonitorProperties::turnFixtureFacing(quint32 fid, float deltaDeg)
 
 void MonitorProperties::turnPlatform(quint32 id, float deg)
 {
+    BetweenFrames hold(m_inDoc);
     StagePlatform *pl = m_platforms.value(id, nullptr);
     if (pl == nullptr)
         return;
@@ -2765,6 +2811,7 @@ void MonitorProperties::recomputePipeAnchors()
 
 void MonitorProperties::removeTruss(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     // The group the truss anchored (its bound fixtures live here).
     quint32 gid = 0;
     if (Truss *t = m_trusses.value(id, nullptr))
@@ -2802,7 +2849,9 @@ void MonitorProperties::removeTruss(quint32 id)
             m_groups.remove(gid);
     }
 
-    deleteStructure(m_trusses.take(id));
+    Truss *gone = m_trusses.take(id);
+    hold.done();
+    deleteStructure(gone);
 }
 
 /*********************************************************************
@@ -2820,6 +2869,7 @@ quint32 MonitorProperties::nextPlatformId() const
 
 StagePlatform *MonitorProperties::addPlatform()
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = nextPlatformId();
     StagePlatform *p = new StagePlatform(id, this);
     m_platforms.insert(id, p);
@@ -2828,6 +2878,7 @@ StagePlatform *MonitorProperties::addPlatform()
 
 void MonitorProperties::removePlatform(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     // Un-mount any fixtures that were rigged on this riser (face or deck).
     for (auto it = m_rigProps.begin(); it != m_rigProps.end(); ++it)
     {
@@ -2857,7 +2908,9 @@ void MonitorProperties::removePlatform(quint32 id)
         }
     }
 
-    deleteStructure(m_platforms.take(id));
+    StagePlatform *gone = m_platforms.take(id);
+    hold.done();
+    deleteStructure(gone);
 }
 
 quint32 MonitorProperties::nextPipeId() const
@@ -2870,6 +2923,7 @@ quint32 MonitorProperties::nextPipeId() const
 
 Pipe *MonitorProperties::addPipe()
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = nextPipeId();
     Pipe *b = new Pipe(id, this);
     m_pipes.insert(id, b);
@@ -2878,6 +2932,7 @@ Pipe *MonitorProperties::addPipe()
 
 void MonitorProperties::removePipe(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     // Un-mount any fixtures that were rigged on this pipe.
     for (auto it = m_rigProps.begin(); it != m_rigProps.end(); ++it)
         if (it->pipeId == id)
@@ -2888,7 +2943,9 @@ void MonitorProperties::removePipe(quint32 id)
         if (p->parentPipeId() == id)
             p->setParentPipeId(Pipe::invalidId());
 
-    deleteStructure(m_pipes.take(id));
+    Pipe *gone = m_pipes.take(id);
+    hold.done();
+    deleteStructure(gone);
 }
 
 quint32 MonitorProperties::nextStandId() const
@@ -3175,6 +3232,7 @@ quint32 MonitorProperties::nextSceneryId() const
 
 Scenery *MonitorProperties::addScenery()
 {
+    BetweenFrames hold(m_inDoc);
     Scenery *s = new Scenery(nextSceneryId(), this);
     m_sceneries.insert(s->id(), s);
     Fixture::invalidateGuesses(this);
@@ -3183,12 +3241,16 @@ Scenery *MonitorProperties::addScenery()
 
 void MonitorProperties::removeScenery(quint32 id)
 {
-    deleteStructure(m_sceneries.take(id));
+    BetweenFrames hold(m_inDoc);
+    Scenery *gone = m_sceneries.take(id);
+    hold.done();
+    deleteStructure(gone);
     Fixture::invalidateGuesses(this);
 }
 
 Stand *MonitorProperties::addStand()
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = nextStandId();
     Stand *s = new Stand(id, this);
     m_stands.insert(id, s);
@@ -3197,6 +3259,7 @@ Stand *MonitorProperties::addStand()
 
 void MonitorProperties::removeStand(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     // Detach any pipes that stood on it (they revert to their own base).
     foreach (Pipe *p, m_pipes)
         if (p->standId() == id)
@@ -3209,7 +3272,9 @@ void MonitorProperties::removeStand(quint32 id)
         if (t->endStandId() == id)
             t->setEndStandId(Stand::invalidId());   // the other end stays where it was
     }
-    deleteStructure(m_stands.take(id));
+    Stand *gone = m_stands.take(id);
+    hold.done();
+    deleteStructure(gone);
 }
 
 void MonitorProperties::recomputeStandMounts()
@@ -3271,6 +3336,7 @@ quint32 MonitorProperties::nextTowerId() const
 
 Tower *MonitorProperties::addTower()
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = nextTowerId();
     Tower *t = new Tower(id, this);
     m_towers.insert(id, t);
@@ -3287,6 +3353,7 @@ quint32 MonitorProperties::nextHangerId() const
 
 Hanger *MonitorProperties::addHanger(Hanger::ParentKind kind, quint32 parentId)
 {
+    BetweenFrames hold(m_inDoc);
     const quint32 id = nextHangerId();
     Hanger *h = new Hanger(id, this);
     h->setName(QStringLiteral("Hanger %1").arg(id + 1));
@@ -3305,6 +3372,7 @@ Hanger *MonitorProperties::addHanger(Hanger::ParentKind kind, quint32 parentId)
 
 bool MonitorProperties::adoptHanger(Hanger *h)
 {
+    BetweenFrames hold(m_inDoc);
     if (h == nullptr || m_hangers.contains(h->id()))
         return false;
     m_hangers.insert(h->id(), h);
@@ -3314,6 +3382,7 @@ bool MonitorProperties::adoptHanger(Hanger *h)
 
 bool MonitorProperties::adoptTruss(Truss *t)
 {
+    BetweenFrames hold(m_inDoc);
     if (t == nullptr || m_trusses.contains(t->id()))
         return false;
     m_trusses.insert(t->id(), t);
@@ -3322,6 +3391,7 @@ bool MonitorProperties::adoptTruss(Truss *t)
 
 void MonitorProperties::removeHanger(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     if (!m_hangers.contains(id))
         return;
     // What hung on it stays where it was, unmounted.
@@ -3334,7 +3404,9 @@ void MonitorProperties::removeHanger(quint32 id)
                 m_fixtureItems[it.key()].m_baseItem.m_position =
                     QVector3D(at.x() * 1000.0f, at.y() * 1000.0f, at.z() * 1000.0f);
         }
-    deleteStructure(m_hangers.take(id));
+    Hanger *gone = m_hangers.take(id);
+    hold.done();
+    deleteStructure(gone);
 }
 
 QList<Hanger*> MonitorProperties::hangersOn(Hanger::ParentKind kind, quint32 parentId) const
@@ -3400,10 +3472,13 @@ void MonitorProperties::removeTower(quint32 id)
 {
     foreach (Hanger *h, hangersOn(Hanger::OnTower, id))
         removeHanger(h->id());
+    BetweenFrames hold(m_inDoc);
     for (auto it = m_rigProps.begin(); it != m_rigProps.end(); ++it)
         if (it->towerId == id)
             it->towerId = UINT_MAX;
-    deleteStructure(m_towers.take(id));
+    Tower *gone = m_towers.take(id);
+    hold.done();
+    deleteStructure(gone);
 }
 
 float MonitorProperties::platformHeightAt(float xMetres, float yMetres) const
@@ -3659,6 +3734,7 @@ QString MonitorProperties::blockingName(quint32 id) const
 
 quint32 MonitorProperties::addBlockingSet(const QString &name)
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = 1;
     while (m_blockingSets.contains(id))
         ++id;
@@ -3667,33 +3743,40 @@ quint32 MonitorProperties::addBlockingSet(const QString &name)
     for (int k = 2; n == tr("Default") || m_blockingSets.values().contains(n); ++k)
         n = QStringLiteral("%1 %2").arg(stem).arg(k);
     m_blockingSets.insert(id, n);
+    hold.done();
     emit blockingSetsChanged();
     return id;
 }
 
 bool MonitorProperties::renameBlockingSet(quint32 id, const QString &name)
 {
+    BetweenFrames hold(m_inDoc);
     const QString n = name.trimmed();
     if (!m_blockingSets.contains(id) || n.isEmpty() || n == m_blockingSets.value(id)
         || n == tr("Default") || m_blockingSets.values().contains(n))
         return false;
     m_blockingSets.insert(id, n);
+    hold.done();
     emit blockingSetsChanged();
     return true;
 }
 
 void MonitorProperties::restoreBlockingSet(quint32 id, const QString &name)
 {
+    BetweenFrames hold(m_inDoc);
     if (id == defaultBlocking() || m_blockingSets.value(id) == name)
         return;
     m_blockingSets.insert(id, name);
+    hold.done();
     emit blockingSetsChanged();
 }
 
 void MonitorProperties::removeBlockingSet(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     if (!m_blockingSets.remove(id))
         return;
+    hold.done();
     for (StageTarget *t : std::as_const(m_stageTargets))
         t->clearBlocked(id);
     if (liveBlocking() == id)
@@ -4075,15 +4158,18 @@ quint32 MonitorProperties::nextStageTargetId() const
 
 StageTarget *MonitorProperties::addStageTarget()
 {
+    BetweenFrames hold(m_inDoc);
     quint32 id = nextStageTargetId();
     StageTarget *t = new StageTarget(id, this);
     m_stageTargets.insert(id, t);
+    hold.done();
     emit stageTargetsChanged();
     return t;
 }
 
 void MonitorProperties::removeStageTarget(quint32 id)
 {
+    BetweenFrames hold(m_inDoc);
     /* What they held is put back at its own place, in every blocking: a
        later target given the same id must not inherit their props. */
     for (StageTarget *o : std::as_const(m_stageTargets))
@@ -4098,7 +4184,9 @@ void MonitorProperties::removeStageTarget(quint32 id)
                     o->setBlocked(set, b);
                 }
             }
-    deleteStructure(m_stageTargets.take(id));
+    StageTarget *gone = m_stageTargets.take(id);
+    hold.done();
+    deleteStructure(gone);
     emit stageTargetsChanged();
 }
 
@@ -4177,6 +4265,7 @@ FixtureRigProps MonitorProperties::fixtureRigProps(quint32 fid) const
 
 void MonitorProperties::setFixtureRigProps(quint32 fid, const FixtureRigProps &props)
 {
+    BetweenFrames hold(m_inDoc);
     m_rigProps[fid] = props;
     if (props.isMounted())
         m_rigProps[fid].locked = false;     // its feature holds it now
@@ -4204,6 +4293,7 @@ void MonitorProperties::setFixtureRigProps(quint32 fid, const FixtureRigProps &p
         m_fixtureItems[fid].m_baseItem = item;
     }
 
+    hold.done();
     emit rigPropsChanged(fid);
 }
 
@@ -4457,19 +4547,19 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
         setSnapDivisions(attrs.value(KXMLQLCMonitorSnapDivisions).toString().toInt());
 
     if (attrs.hasAttribute(KXMLQLCMonitorAimSubjectHeight))
-        setAimSubjectHeight(attrs.value(KXMLQLCMonitorAimSubjectHeight).toString().toFloat());
+        setAimSubjectHeight(float(QLCFile::number(attrs.value(KXMLQLCMonitorAimSubjectHeight).toString())));
     if (attrs.hasAttribute(KXMLQLCMonitorOcclusionKinds))
         setOcclusionKinds(attrs.value(KXMLQLCMonitorOcclusionKinds).toString().toInt());
     if (attrs.hasAttribute(KXMLQLCMonitorOcclusionMinSize))
-        setOcclusionMinSize(attrs.value(KXMLQLCMonitorOcclusionMinSize).toString().toFloat());
+        setOcclusionMinSize(float(QLCFile::number(attrs.value(KXMLQLCMonitorOcclusionMinSize).toString())));
     if (attrs.hasAttribute(KXMLQLCMonitorLightMapHeight))
-        setLightMapHeight(attrs.value(KXMLQLCMonitorLightMapHeight).toString().toFloat());
+        setLightMapHeight(float(QLCFile::number(attrs.value(KXMLQLCMonitorLightMapHeight).toString())));
     if (attrs.hasAttribute(KXMLQLCMonitorLightMapDarkLux))
-        setLightMapDarkLux(attrs.value(KXMLQLCMonitorLightMapDarkLux).toString().toFloat());
+        setLightMapDarkLux(float(QLCFile::number(attrs.value(KXMLQLCMonitorLightMapDarkLux).toString())));
 
     if (attrs.hasAttribute(KXMLQLCMonitorOriginX) || attrs.hasAttribute(KXMLQLCMonitorOriginY))
-        setStageOrigin(QPointF(attrs.value(KXMLQLCMonitorOriginX).toString().toDouble(),
-                               attrs.value(KXMLQLCMonitorOriginY).toString().toDouble()));
+        setStageOrigin(QPointF(QLCFile::number(attrs.value(KXMLQLCMonitorOriginX).toString()),
+                               QLCFile::number(attrs.value(KXMLQLCMonitorOriginY).toString())));
 
     /* The stage marks as a show saved them before they were stage pieces
        (Show ▸ Stage marks): read into the pieces below, unless the show has
@@ -4587,12 +4677,12 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             }
 
             if (tAttrs.hasAttribute(KXMLQLCMonitorItemXPosition))
-                pos.setX(tAttrs.value(KXMLQLCMonitorItemXPosition).toString().toDouble());
+                pos.setX(QLCFile::number(tAttrs.value(KXMLQLCMonitorItemXPosition).toString()));
             if (tAttrs.hasAttribute(KXMLQLCMonitorItemYPosition))
-                pos.setY(tAttrs.value(KXMLQLCMonitorItemYPosition).toString().toDouble());
+                pos.setY(QLCFile::number(tAttrs.value(KXMLQLCMonitorItemYPosition).toString()));
             if (tAttrs.hasAttribute(KXMLQLCMonitorItemZPosition))
             {
-                double z = tAttrs.value(KXMLQLCMonitorItemZPosition).toString().toDouble();
+                double z = QLCFile::number(tAttrs.value(KXMLQLCMonitorItemZPosition).toString());
                 /* Z is METRES (X/Y are millimetres -- see fixtureRigPosition).
                    A run of builds wrote millimetres into it, so workspaces in
                    the wild carry hang heights of 2500 "metres": the fixture is
@@ -4608,16 +4698,16 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
 
             if (tAttrs.hasAttribute(KXMLQLCMonitorFixtureRotation)) // check legacy first
             {
-                rot.setY(tAttrs.value(KXMLQLCMonitorFixtureRotation).toString().toDouble());
+                rot.setY(QLCFile::number(tAttrs.value(KXMLQLCMonitorFixtureRotation).toString()));
             }
             else
             {
                 if (tAttrs.hasAttribute(KXMLQLCMonitorItemXRotation))
-                    rot.setX(tAttrs.value(KXMLQLCMonitorItemXRotation).toString().toDouble());
+                    rot.setX(QLCFile::number(tAttrs.value(KXMLQLCMonitorItemXRotation).toString()));
                 if (tAttrs.hasAttribute(KXMLQLCMonitorItemYRotation))
-                    rot.setY(tAttrs.value(KXMLQLCMonitorItemYRotation).toString().toDouble());
+                    rot.setY(QLCFile::number(tAttrs.value(KXMLQLCMonitorItemYRotation).toString()));
                 if (tAttrs.hasAttribute(KXMLQLCMonitorItemZRotation))
-                    rot.setZ(tAttrs.value(KXMLQLCMonitorItemZRotation).toString().toDouble());
+                    rot.setZ(QLCFile::number(tAttrs.value(KXMLQLCMonitorItemZRotation).toString()));
             }
             item.m_rotation = rot;
 
@@ -4687,12 +4777,12 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             item.m_flags = 0;
 
             if (tAttrs.hasAttribute(KXMLQLCMonitorItemXPosition))
-                pos.setX(tAttrs.value(KXMLQLCMonitorItemXPosition).toString().toDouble());
+                pos.setX(QLCFile::number(tAttrs.value(KXMLQLCMonitorItemXPosition).toString()));
             if (tAttrs.hasAttribute(KXMLQLCMonitorItemYPosition))
-                pos.setY(tAttrs.value(KXMLQLCMonitorItemYPosition).toString().toDouble());
+                pos.setY(QLCFile::number(tAttrs.value(KXMLQLCMonitorItemYPosition).toString()));
             if (tAttrs.hasAttribute(KXMLQLCMonitorItemZPosition))
             {
-                double z = tAttrs.value(KXMLQLCMonitorItemZPosition).toString().toDouble();
+                double z = QLCFile::number(tAttrs.value(KXMLQLCMonitorItemZPosition).toString());
                 /* Z is METRES (X/Y are millimetres -- see fixtureRigPosition).
                    A run of builds wrote millimetres into it, so workspaces in
                    the wild carry hang heights of 2500 "metres": the fixture is
@@ -4707,19 +4797,19 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             item.m_position = pos;
 
             if (tAttrs.hasAttribute(KXMLQLCMonitorItemXRotation))
-                rot.setX(tAttrs.value(KXMLQLCMonitorItemXRotation).toString().toDouble());
+                rot.setX(QLCFile::number(tAttrs.value(KXMLQLCMonitorItemXRotation).toString()));
             if (tAttrs.hasAttribute(KXMLQLCMonitorItemYRotation))
-                rot.setY(tAttrs.value(KXMLQLCMonitorItemYRotation).toString().toDouble());
+                rot.setY(QLCFile::number(tAttrs.value(KXMLQLCMonitorItemYRotation).toString()));
             if (tAttrs.hasAttribute(KXMLQLCMonitorItemZRotation))
-                rot.setZ(tAttrs.value(KXMLQLCMonitorItemZRotation).toString().toDouble());
+                rot.setZ(QLCFile::number(tAttrs.value(KXMLQLCMonitorItemZRotation).toString()));
             item.m_rotation = rot;
 
             if (tAttrs.hasAttribute(KXMLQLCMonitorItemXScale))
-                scale.setX(tAttrs.value(KXMLQLCMonitorItemXScale).toString().toDouble());
+                scale.setX(QLCFile::number(tAttrs.value(KXMLQLCMonitorItemXScale).toString()));
             if (tAttrs.hasAttribute(KXMLQLCMonitorItemYScale))
-                scale.setY(tAttrs.value(KXMLQLCMonitorItemYScale).toString().toDouble());
+                scale.setY(QLCFile::number(tAttrs.value(KXMLQLCMonitorItemYScale).toString()));
             if (tAttrs.hasAttribute(KXMLQLCMonitorItemZScale))
-                scale.setZ(tAttrs.value(KXMLQLCMonitorItemZScale).toString().toDouble());
+                scale.setZ(QLCFile::number(tAttrs.value(KXMLQLCMonitorItemZScale).toString()));
             item.m_scale = scale;
 
             if (tAttrs.hasAttribute(KXMLQLCMonitorFixtureHiddenFlag))
@@ -4784,16 +4874,16 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
                 g.hasFrame      = a.value(QStringLiteral("Frame")).toInt() != 0;
                 if (g.hasFrame)
                 {
-                    g.origin   = QVector3D(a.value(QStringLiteral("OX")).toFloat(),
-                                           a.value(QStringLiteral("OY")).toFloat(),
-                                           a.value(QStringLiteral("OZ")).toFloat());
-                    g.rotation = a.value(QStringLiteral("Rot")).toFloat();
+                    g.origin   = QVector3D(float(QLCFile::number(a.value(QStringLiteral("OX")))),
+                                           float(QLCFile::number(a.value(QStringLiteral("OY")))),
+                                           float(QLCFile::number(a.value(QStringLiteral("OZ")))));
+                    g.rotation = float(QLCFile::number(a.value(QStringLiteral("Rot"))));
                 }
                 if (a.hasAttribute(QStringLiteral("BoundFG")))
                 {
                     g.boundFxGroup = a.value(QStringLiteral("BoundFG")).toUInt();
-                    g.pitchX = a.value(QStringLiteral("PitchX")).toFloat();
-                    g.pitchY = a.value(QStringLiteral("PitchY")).toFloat();
+                    g.pitchX = float(QLCFile::number(a.value(QStringLiteral("PitchX"))));
+                    g.pitchY = float(QLCFile::number(a.value(QStringLiteral("PitchY"))));
                 }
                 if (g.name.isEmpty())
                     g.name = QStringLiteral("Group %1").arg(gid);
@@ -4808,12 +4898,12 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             v.name = a.value(QStringLiteral("Name")).toString();
             v.plane = a.value(QStringLiteral("Plane")).toInt();
             v.rotation = a.value(QStringLiteral("Rot")).toInt();
-            v.azimuth = a.value(QStringLiteral("Az")).toDouble();
-            v.elevation = a.value(QStringLiteral("El")).toDouble();
+            v.azimuth = QLCFile::number(a.value(QStringLiteral("Az")));
+            v.elevation = QLCFile::number(a.value(QStringLiteral("El")));
             v.zoomed = a.value(QStringLiteral("Zoomed")).toInt() != 0;
-            v.scale = a.value(QStringLiteral("Scale")).toDouble();
-            v.originX = a.value(QStringLiteral("OX")).toDouble();
-            v.originY = a.value(QStringLiteral("OY")).toDouble();
+            v.scale = QLCFile::number(a.value(QStringLiteral("Scale")));
+            v.originX = QLCFile::number(a.value(QStringLiteral("OX")));
+            v.originY = QLCFile::number(a.value(QStringLiteral("OY")));
             v.width = a.value(QStringLiteral("W")).toInt();
             v.height = a.value(QStringLiteral("H")).toInt();
             if (!v.name.isEmpty() && cameraViewIndex(v.name) < 0)
@@ -4838,7 +4928,7 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             QXmlStreamAttributes a = root.attributes();
             MonitorImage img;
             img.numberLine = root.name() == QStringLiteral("FloorNumberLine");
-            if (const float every = a.value(QStringLiteral("Spacing")).toFloat(); every > 0.0f)
+            if (const float every = float(QLCFile::number(a.value(QStringLiteral("Spacing")))); every > 0.0f)
                 img.spacing = every;
             img.id      = a.value(QStringLiteral("ID")).toUInt();
             img.name    = a.value(QStringLiteral("Name")).toString();
@@ -4847,12 +4937,12 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             if (mainDocument != NULL && !img.source.isEmpty())
                 img.source = mainDocument->denormalizeComponentPath(img.source);
             img.plane   = a.value(QStringLiteral("Plane")).toInt();
-            img.originX = a.value(QStringLiteral("X")).toFloat();
-            img.originY = a.value(QStringLiteral("Y")).toFloat();
-            img.originZ = a.value(QStringLiteral("Z")).toFloat();
-            img.width   = a.value(QStringLiteral("W")).toFloat();
-            img.height  = a.value(QStringLiteral("H")).toFloat();
-            img.rotation = a.value(QStringLiteral("Rot")).toFloat();
+            img.originX = float(QLCFile::number(a.value(QStringLiteral("X"))));
+            img.originY = float(QLCFile::number(a.value(QStringLiteral("Y"))));
+            img.originZ = float(QLCFile::number(a.value(QStringLiteral("Z"))));
+            img.width   = float(QLCFile::number(a.value(QStringLiteral("W"))));
+            img.height  = float(QLCFile::number(a.value(QStringLiteral("H"))));
+            img.rotation = float(QLCFile::number(a.value(QStringLiteral("Rot"))));
             img.layerId = a.value(QStringLiteral("LayerId")).toUInt();
             img.groupId = a.value(QStringLiteral("GroupId")).toUInt();
             img.locked  = a.value(QStringLiteral("Locked")).toInt() != 0;
@@ -5036,40 +5126,40 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             // as hung on truss 0 and flip the tilt sign in AimSolver.
             if (a.hasAttribute("Truss"))
                 rp.trussId = a.value("Truss").toUInt();
-            rp.trussOffset    = a.value("Offset").toFloat();
+            rp.trussOffset    = float(QLCFile::number(a.value("Offset")));
             rp.mountingType   = Truss::stringToMounting(a.value("Mounting").toString());
-            rp.panZeroDir     = a.value("PanZero").toFloat();
-            rp.panOffsetDeg   = a.value("PanOfs").toFloat();
-            rp.tiltOffsetDeg  = a.value("TiltOfs").toFloat();
+            rp.panZeroDir     = float(QLCFile::number(a.value("PanZero")));
+            rp.panOffsetDeg   = float(QLCFile::number(a.value("PanOfs")));
+            rp.tiltOffsetDeg  = float(QLCFile::number(a.value("TiltOfs")));
             rp.panInvert      = a.value("PanInv").toString() == QStringLiteral("1");
             rp.tiltInvert     = a.value("TiltInv").toString() == QStringLiteral("1");
             // No PanTurn: an older show, on the turn it always answered in.
             rp.panTurn        = a.value("PanTurn").toInt();
             if (a.hasAttribute("Lens"))
-                rp.lensDeg = a.value("Lens").toFloat();
-            rp.maskTop = a.value("MaskTop").toFloat();
-            rp.maskBottom = a.value("MaskBottom").toFloat();
-            rp.maskLeft = a.value("MaskLeft").toFloat();
-            rp.maskRight = a.value("MaskRight").toFloat();
+                rp.lensDeg = float(QLCFile::number(a.value("Lens")));
+            rp.maskTop = float(QLCFile::number(a.value("MaskTop")));
+            rp.maskBottom = float(QLCFile::number(a.value("MaskBottom")));
+            rp.maskLeft = float(QLCFile::number(a.value("MaskLeft")));
+            rp.maskRight = float(QLCFile::number(a.value("MaskRight")));
             rp.laserClass = a.value("LaserClass").toInt();
             if (a.hasAttribute("AimDown"))
             {
                 rp.fixedAim = true;
-                rp.aimDown = a.value("AimDown").toFloat();
+                rp.aimDown = float(QLCFile::number(a.value("AimDown")));
             }
             if (a.hasAttribute("Riser"))
             {
                 rp.riserPlatformId = a.value("Riser").toUInt();
                 rp.riserFace       = a.value("RiserFace").toInt();
-                rp.riserU          = a.value("RiserU").toFloat();
-                rp.riserV          = a.value("RiserV").toFloat();
+                rp.riserU          = float(QLCFile::number(a.value("RiserU")));
+                rp.riserV          = float(QLCFile::number(a.value("RiserV")));
             }
             if (a.hasAttribute("TrussSide"))
                 rp.trussMountSide = a.value("TrussSide").toInt();
             if (a.hasAttribute("TrussCross"))
-                rp.trussCross = a.value("TrussCross").toFloat();
+                rp.trussCross = float(QLCFile::number(a.value("TrussCross")));
             if (a.hasAttribute("TrussCrossY"))
-                rp.trussCrossY = a.value("TrussCrossY").toFloat();
+                rp.trussCrossY = float(QLCFile::number(a.value("TrussCrossY")));
             if (a.hasAttribute("Placement"))
             {
                 // Anything not a placement we still have (the retired Recessed
@@ -5080,7 +5170,7 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
                              : int(FixtureRigProps::OnSurface);
             }
             if (a.hasAttribute("MountZ"))
-                rp.mountZOffset = a.value("MountZ").toFloat();
+                rp.mountZOffset = float(QLCFile::number(a.value("MountZ")));
             if (a.hasAttribute("Hanger"))
                 rp.hangerId = a.value("Hanger").toUInt();
             if (a.hasAttribute("LEDs"))
@@ -5090,27 +5180,27 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             if (a.hasAttribute("Glass"))
                 rp.lightGlass = qBound(-1, a.value("Glass").toInt(), 1);
             if (a.hasAttribute("Flame"))
-                rp.flameHeight = a.value("Flame").toFloat();
+                rp.flameHeight = float(QLCFile::number(a.value("Flame")));
             if (a.hasAttribute("PixPath"))
                 rp.pixelPath = qMax(0, a.value("PixPath").toInt());
             if (a.hasAttribute("PixTurns"))
-                rp.pixelTurns = qMax(0.0f, a.value("PixTurns").toFloat());
+                rp.pixelTurns = qMax(0.0f, float(QLCFile::number(a.value("PixTurns"))));
             if (a.hasAttribute("WandLen"))
-                rp.wandLength = qMax(0.1f, a.value("WandLen").toFloat());
+                rp.wandLength = qMax(0.1f, float(QLCFile::number(a.value("WandLen"))));
             if (a.hasAttribute("WandStrip"))
-                rp.wandStripLength = qMax(0.0f, a.value("WandStrip").toFloat());
+                rp.wandStripLength = qMax(0.0f, float(QLCFile::number(a.value("WandStrip"))));
             if (a.hasAttribute("LedSupplyV"))
-                rp.ledSupplyVolts = qMax(0.0f, a.value("LedSupplyV").toFloat());
+                rp.ledSupplyVolts = qMax(0.0f, float(QLCFile::number(a.value("LedSupplyV"))));
             if (a.hasAttribute("WandDia"))
-                rp.wandDiameter = qMax(0.005f, a.value("WandDia").toFloat());
+                rp.wandDiameter = qMax(0.005f, float(QLCFile::number(a.value("WandDia"))));
             if (a.hasAttribute("WandTop"))
                 rp.wandFromTop = a.value("WandTop").toInt() != 0;
             if (a.hasAttribute("HeldBy"))
                 rp.heldBy = a.value("HeldBy").toUInt();
             if (a.hasAttribute("HoldH"))
-                rp.holdHeight = a.value("HoldH").toFloat();
+                rp.holdHeight = float(QLCFile::number(a.value("HoldH")));
             if (a.hasAttribute("HoldTilt"))
-                rp.holdTilt = a.value("HoldTilt").toFloat();
+                rp.holdTilt = float(QLCFile::number(a.value("HoldTilt")));
             if (a.hasAttribute("SprPts"))
                 rp.sprinklePoints = qMax(1, a.value("SprPts").toInt());
             if (a.hasAttribute("SprPer"))
@@ -5123,20 +5213,20 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             if (a.hasAttribute("Deck"))
             {
                 rp.deckPlatformId   = a.value("Deck").toUInt();
-                rp.deckHeightOffset = a.value("DeckH").toFloat();
+                rp.deckHeightOffset = float(QLCFile::number(a.value("DeckH")));
             }
             if (a.hasAttribute("GLX") || a.hasAttribute("GLY") || a.hasAttribute("GLZ"))
-                rp.groupLocal = QVector3D(a.value("GLX").toFloat(),
-                                          a.value("GLY").toFloat(),
-                                          a.value("GLZ").toFloat());
+                rp.groupLocal = QVector3D(float(QLCFile::number(a.value("GLX"))),
+                                          float(QLCFile::number(a.value("GLY"))),
+                                          float(QLCFile::number(a.value("GLZ"))));
             if (a.hasAttribute("SM"))
             {
                 rp.studioMount = a.value("SM").toInt();
                 rp.studioFaceChosen = true;
             }
-            if (a.hasAttribute("SA")) rp.studioAngle = a.value("SA").toFloat();
-            if (a.hasAttribute("ST")) rp.studioTilt = a.value("ST").toFloat();
-            if (a.hasAttribute("SY")) rp.studioYaw = a.value("SY").toFloat();
+            if (a.hasAttribute("SA")) rp.studioAngle = float(QLCFile::number(a.value("SA")));
+            if (a.hasAttribute("ST")) rp.studioTilt = float(QLCFile::number(a.value("ST")));
+            if (a.hasAttribute("SY")) rp.studioYaw = float(QLCFile::number(a.value("SY")));
             if (a.hasAttribute("SF")) rp.studioFlip = (a.value("SF").toInt() != 0);
             /* ST is the roll in the file's sense, as every show has always
                saved it: toward -H, which on the Back or Stage left face
@@ -5149,15 +5239,15 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             if (a.hasAttribute("Boom"))
             {
                 rp.pipeId     = a.value("Boom").toUInt();
-                rp.pipeOffset = a.value("BoomOfs").toFloat();
-                rp.pipeAngle  = a.value("BoomAng").toFloat();
+                rp.pipeOffset = float(QLCFile::number(a.value("BoomOfs")));
+                rp.pipeAngle  = float(QLCFile::number(a.value("BoomAng")));
             }
             if (a.hasAttribute("Tower"))
             {
                 rp.towerId    = a.value("Tower").toUInt();
                 rp.towerShelf = a.value("TShelf").toInt();
-                rp.towerU     = a.value("TU").toFloat();
-                rp.towerV     = a.value("TV").toFloat();
+                rp.towerU     = float(QLCFile::number(a.value("TU")));
+                rp.towerV     = float(QLCFile::number(a.value("TV")));
                 // Absent in a file saved before Top/Bottom mounting existed --
                 // defaults to TowerShelf (0), preserving old files' meaning.
                 rp.towerMountSide = a.hasAttribute("TSide")
@@ -5389,6 +5479,7 @@ bool MonitorProperties::hasShowHeadLayout(const QString &key) const
 
 void MonitorProperties::setHeadLayout(const HeadLayout &layout)
 {
+    BetweenFrames hold(m_inDoc);
     if (!layout.isValid())
         return;
     {
@@ -5399,6 +5490,7 @@ void MonitorProperties::setHeadLayout(const HeadLayout &layout)
         m_headLayouts.insert(layout.key, layout);
     }
     HeadLayoutLibrary::bumpGeneration();        // caches of resolved layouts
+    hold.done();
     emit headLayoutChanged(layout.key);
 }
 

@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -1758,6 +1759,19 @@ void MonitorProperties_Test::patternPicturesAreKeptWithTheShow()
     QCOMPARE(back.trusses().count(), 1);
     QCOMPARE(QFileInfo(back.trusses().first()->sockPattern()).canonicalFilePath(),
              QFileInfo(show.filePath("images/stones-2.jpg")).canonicalFilePath());
+
+    // Only a picture is copied.
+    for (const char *name : { "notes", "notes.txt" })
+    {
+        writeFile(other.filePath(name), "text");
+        t->setSockPattern(other.filePath(name));
+        QVERIFY(!save().contains("images/" + QByteArray(name)));
+        QVERIFY2(!QFile::exists(show.filePath("images/" + QString::fromLatin1(name))), name);
+    }
+    // One with no ending is one by what is in it.
+    QVERIFY(QImage(2, 2, QImage::Format_RGB32).save(other.filePath("backdrop"), "PNG"));
+    t->setSockPattern(other.filePath("backdrop"));
+    QVERIFY(save().contains("SockPattern=\"images/backdrop\""));
 }
 
 void MonitorProperties_Test::savingTheShowKeepsItsPatternPictures()
@@ -3805,6 +3819,19 @@ void MonitorProperties_Test::aPositionIsWrittenAgainstTheStageMarks()
     MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
     QCOMPARE(mp.stagePositionText(spot, MP::SpokenOffset), QStringLiteral("SL 8, US 10"));
     MeasurementUnits::setPreferredLength(unitWas);
+
+    // A damaged show's place, not a number or nowhere near: written somehow
+    o.across = o.upstage = o.height = float(qQNaN());
+    for (MeasurementUnits::LengthUnit u : { MeasurementUnits::Metres, MeasurementUnits::Feet, MeasurementUnits::Millimetres })
+    {
+        QVERIFY(MP::formatStageOffset(o, u).startsWith(QStringLiteral("CL")));
+        MP::StageOffset farSide;
+        farSide.across = farSide.upstage = farSide.height = std::numeric_limits<float>::infinity();
+        MP::StageOffset edge;
+        edge.across = edge.upstage = edge.height = 2.0e6f;
+        for (auto style : { MP::CompactOffset, MP::SpokenOffset })
+            QCOMPARE(MP::formatStageOffset(farSide, u, style), MP::formatStageOffset(edge, u, style));
+    }
 }
 
 void MonitorProperties_Test::stageLinesAreSetFromTheFrontAndTheCurtainLine()

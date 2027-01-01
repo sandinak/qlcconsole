@@ -28,6 +28,8 @@
 #include <QHash>
 #include <QSet>
 
+#include "betweenframes.h"
+
 class Fixture;
 class QXmlStreamReader;
 class QXmlStreamWriter;
@@ -407,7 +409,7 @@ public:
     quint32 stageTargetId() const { return m_stageTargetId; }
 
     /** Associate this palette with a StageTarget (pass invalidId() to clear). */
-    void setStageTargetId(quint32 id) { m_stageTargetId = id; touchLooks(); }
+    void setStageTargetId(quint32 id) { BetweenFrames hold(m_inDoc); m_stageTargetId = id; touchLooks(); }
 
     /** Aim looks: "Dim lights that can't see the target". On, a head this
      *  look points at its target with something solid on stage in the way
@@ -415,7 +417,7 @@ public:
      *  taken down while it is blocked, and back when it is clear. Off (the
      *  default) the look never touches a dimmer. */
     bool dimWhenBlocked() const { return m_dimWhenBlocked; }
-    void setDimWhenBlocked(bool on) { m_dimWhenBlocked = on; touchLooks(); }
+    void setDimWhenBlocked(bool on) { BetweenFrames hold(m_inDoc); m_dimWhenBlocked = on; touchLooks(); }
 
 private:
     quint32 m_stageTargetId = UINT_MAX;
@@ -452,15 +454,15 @@ public:
      *  plain DMX value() on every fixture's gobo channel (as it always was).
      *  Named, it resolves per fixture definition: goboValueFor(). */
     QString goboName() const { return m_goboName; }
-    void setGoboName(const QString &name) { m_goboName = name; touchLooks(); }
+    void setGoboName(const QString &name) { BetweenFrames hold(m_inDoc); m_goboName = name; touchLooks(); }
     bool isGoboByName() const { return m_type == Gobo && !m_goboName.isEmpty(); }
 
     /** The slot picked by hand for a fixture definition (its
      *  definitionKey()): wins over the name match. */
     QMap<QString, int> goboValues() const { return m_goboValues; }
-    void setGoboValue(const QString &definition, int value) { m_goboValues[definition] = value; touchLooks(); }
-    void removeGoboValue(const QString &definition) { m_goboValues.remove(definition); touchLooks(); }
-    void setGoboValues(const QMap<QString, int> &values) { m_goboValues = values; touchLooks(); }
+    void setGoboValue(const QString &definition, int value) { BetweenFrames hold(m_inDoc); m_goboValues[definition] = value; touchLooks(); }
+    void removeGoboValue(const QString &definition) { BetweenFrames hold(m_inDoc); m_goboValues.remove(definition); touchLooks(); }
+    void setGoboValues(const QMap<QString, int> &values) { BetweenFrames hold(m_inDoc); m_goboValues = values; touchLooks(); }
 
     /** "Manufacturer/Model": what goboValues() are keyed by. */
     static QString definitionKey(const Fixture *fixture);
@@ -526,7 +528,7 @@ public:
      *  did). A channel with no slot of that name takes the nearest to the
      *  look's colour instead. */
     QString colourMacro() const { return m_colourMacro; }
-    void setColourMacro(const QString &name) { m_colourMacro = name; touchLooks(); }
+    void setColourMacro(const QString &name) { BetweenFrames hold(m_inDoc); m_colourMacro = name; touchLooks(); }
 
     /** The one colour a wheel/macro slot shows: its picture colour, else the
      *  colour its name says ("Blue", "Light Blue", "off" = black, "Open" =
@@ -567,7 +569,7 @@ public:
      *  The value stays its on-screen colour (what QLC+ 4 and the swatches
      *  read). Empty: the look's colour as typed, as always. */
     QString colourSource() const { return m_colourSource; }
-    void setColourSource(const QString &source) { m_colourSource = source; touchLooks(); }
+    void setColourSource(const QString &source) { BetweenFrames hold(m_inDoc); m_colourSource = source; touchLooks(); }
 
 private:
     QString m_colourMacro;
@@ -579,7 +581,7 @@ private:
 public:
     /** Absolute or search-relative path to the .js script file. */
     QString scriptPath() const { return m_scriptPath; }
-    void setScriptPath(const QString &p) { m_scriptPath = p; }
+    void setScriptPath(const QString &p) { BetweenFrames hold(m_inDoc); m_scriptPath = p; }
     /** True for an Effect look that is a follow spot: its script's file is
         followspot.js, or a copy named after it ("my-followspot.js"). The
         folders it is in say nothing: a show kept in one called "followspot"
@@ -626,7 +628,7 @@ public:
      *  and param values above are authoritative, so the look loads fine even
      *  if the preset file is gone. */
     QString effectPreset() const { return m_effectPreset; }
-    void setEffectPreset(const QString &name) { m_effectPreset = name; }
+    void setEffectPreset(const QString &name) { BetweenFrames hold(m_inDoc); m_effectPreset = name; }
 
     /** The WLED effect this look runs ON WLED fixtures ("Chase", WLED's own
      *  name; empty for none). Those fixtures are sent the effect, and the
@@ -634,7 +636,7 @@ public:
      *  channels -- the device runs it. Every other fixture runs the script
      *  above: the port of that effect where there is one. */
     QString wledEffect() const { return m_wledEffect; }
-    void setWledEffect(const QString &name) { m_wledEffect = name; }
+    void setWledEffect(const QString &name) { BetweenFrames hold(m_inDoc); m_wledEffect = name; }
 
     /** The effect palette this one was forked from (invalid: none): a
      *  Show Tree one-off made when a setting was changed for one cue only,
@@ -649,40 +651,40 @@ public:
     QMap<QString, QPair<quint32,quint32>> effectInputBindings() const
         { return m_effectInputBindings; }
     void setEffectInputBindings(const QMap<QString, QPair<quint32,quint32>> &b)
-        { m_effectInputBindings = b; }
+        { BetweenFrames hold(m_inDoc); m_effectInputBindings = b; }
     void setEffectInputBinding(const QString &slot, quint32 universe, quint32 channel)
-        { m_effectInputBindings[slot] = qMakePair(universe, channel); }
-    void clearEffectInputBindings() { m_effectInputBindings.clear(); }
+        { BetweenFrames hold(m_inDoc); m_effectInputBindings[slot] = qMakePair(universe, channel); }
+    void clearEffectInputBindings() { BetweenFrames hold(m_inDoc); m_effectInputBindings.clear(); }
 
     /** Palette slot bindings: slot name → palette ID. */
     QMap<QString, quint32> effectPaletteBindings() const
         { return m_effectPaletteBindings; }
     void setEffectPaletteBinding(const QString &slot, quint32 paletteId)
-        { m_effectPaletteBindings[slot] = paletteId; }
+        { BetweenFrames hold(m_inDoc); m_effectPaletteBindings[slot] = paletteId; }
     void clearEffectPaletteBinding(const QString &slot)
-        { m_effectPaletteBindings.remove(slot); }
+        { BetweenFrames hold(m_inDoc); m_effectPaletteBindings.remove(slot); }
 
     /** Target slot bindings: slot name → StageTarget ID. */
     QMap<QString, quint32> effectTargetBindings() const
         { return m_effectTargetBindings; }
     void setEffectTargetBinding(const QString &slot, quint32 targetId)
-        { m_effectTargetBindings[slot] = targetId; }
+        { BetweenFrames hold(m_inDoc); m_effectTargetBindings[slot] = targetId; }
     void clearEffectTargetBinding(const QString &slot)
-        { m_effectTargetBindings.remove(slot); }
+        { BetweenFrames hold(m_inDoc); m_effectTargetBindings.remove(slot); }
 
     /** Script parameter overrides: param name → value. */
     QMap<QString, double> effectParamValues() const
         { return m_effectParamValues; }
     void setEffectParamValue(const QString &name, double value)
-        { m_effectParamValues[name] = value; syncFollowSizesBeam(); }
+        { BetweenFrames hold(m_inDoc); m_effectParamValues[name] = value; syncFollowSizesBeam(); }
     void removeEffectParamValue(const QString &name)
-        { m_effectParamValues.remove(name); syncFollowSizesBeam(); }
+        { BetweenFrames hold(m_inDoc); m_effectParamValues.remove(name); syncFollowSizesBeam(); }
     /** Replace ALL numeric param overrides at once (used when stamping a
      *  preset). String/path params are cleared too so nothing stale lingers. */
     void setEffectParamValues(const QMap<QString, double> &values)
-        { m_effectParamValues = values; m_effectStringParams.clear(); syncFollowSizesBeam(); }
+        { BetweenFrames hold(m_inDoc); m_effectParamValues = values; m_effectStringParams.clear(); syncFollowSizesBeam(); }
     void clearEffectParamValues()
-        { m_effectParamValues.clear(); m_effectStringParams.clear(); syncFollowSizesBeam(); }
+        { BetweenFrames hold(m_inDoc); m_effectParamValues.clear(); m_effectStringParams.clear(); syncFollowSizesBeam(); }
 
     /** A follow-spot look that sizes its beam on the subject (a Framing, or
      *  a Custom width: FollowSpotFraming::sizesBeam()), kept as its
@@ -704,13 +706,17 @@ public:
     QString effectStringParam(const QString &name) const
         { return m_effectStringParams.value(name); }
     void setEffectStringParam(const QString &name, const QString &value)
-        { m_effectStringParams[name] = value; }
+        { BetweenFrames hold(m_inDoc); m_effectStringParams[name] = value; }
 
     /** Convenience: get a single colour value for Color-type palettes
      *  (used by EffectInstance to build the palettes object for scripts). */
     QColor colorValue() const;
 
 private:
+    /** The show it is in (Doc::addPalette()), whose frames read it: an edit
+     *  waits for the one under way (BetweenFrames). None: nobody else's. */
+    friend class Doc;
+    const Doc *m_inDoc = nullptr;
     QString m_scriptPath;
     bool m_persistent = false;
     EarlyGo m_earlyGo = EarlyGoAuto;
