@@ -51,6 +51,9 @@ private slots:
     /** ConnectDots' tree joins every dot by its nearest joined one, in about
      *  as many steps as there are pairs of dots. */
     void connectDotsTreeIsQuick();
+    /** Flying Objects adds its objects up, on the grid only, and works little
+     *  for each place of them in any shape. */
+    void flyingObjectsAreQuick();
 
 private:
     Doc * m_doc;
