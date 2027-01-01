@@ -1962,7 +1962,7 @@ void LookEditor_Test::anEffectGoesToAnotherComputer()
         QCOMPARE(p->effectPreset(), QString("Her effect"));
         QCOMPARE(sourceOf(p), redScript(255));
         QCOMPARE(p->effectStringParam("word"), QString("WICKED"));
-        QCOMPARE(p->effectParamValue("__spreadAmount", 0.0), 0.5);
+        QCOMPARE(p->effectParamValues().value("__spreadAmount"), 0.5);
         QVERIFY(EffectOrigin::differences(&doc, p).isEmpty());
         QFile mine(EffectScriptCache::userScriptsDirectory().filePath("my-effect.js"));
         QVERIFY(mine.open(QIODevice::ReadOnly));
