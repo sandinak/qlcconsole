@@ -32,6 +32,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **A show opens as it should under two open pages** (found 2026-12-31): a big one with the **DMX Monitor** window open took minutes, and one with fewer universes opened while **Connections** is up made a page for each universe that went. `Crashes_Test::aBigShowWithTheDmxMonitorOpen`, `::aShowWithFewerUniversesUnderConnections`.
 
 - **OSC in and MIDI Show Control in can be turned on in Connections**: their boxes stayed greyed in the running app, because the page was made after what it switches on. The same went for the page's buttons that lead to other tabs, and for a Set Up… in Control ▸ Control Surfaces… that leads to Connections. `AppViews_Test::connectionsTurnsOnWhatListens`.
+- **An effect runs only a script file** (found 2026-12-31): a look whose script is some other kind of file, or one far too big for a script (over 2 MB), says so in place of trying to run it, and so does a helper it needs. The effect list, Export Effect and the script editor read scripts the same way, and the editor no longer offers Save for a file it couldn't read, which put an empty script in its place. A sound is played only from a file. `EffectInstance_Test::onlyAScriptFileIsReadAsOne`, `EffectFit_Test::aFileTooBigForAScriptIsLeftAlone`, `AudioMessage_Test::onlyAFileGetsADecoder`.
+- **A damaged show opens** (found 2026-12-31): one with a light or a stage size damaged to a number nothing has could keep the app from ever finishing opening it. The light opens with one channel and is named with the other load problems; the stage is the default size. `Fixture_Test::loadChannelsNoFixtureHas`, `MonitorProperties_Test::gridSizeSavedWholeAndExact`.
 
 ## [0.6.2] - 2026-12-31
 

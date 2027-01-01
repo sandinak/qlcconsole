@@ -12,3 +12,6 @@ target_link_libraries(audiomessage_test PRIVATE
     Qt6::Test
     qlcplusengine
 )
+
+# The decoder it loads
+add_dependencies(audiomessage_test audiodecoderstub)

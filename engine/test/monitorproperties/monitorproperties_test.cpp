@@ -971,6 +971,24 @@ void MonitorProperties_Test::gridSizeSavedWholeAndExact()
         if (r3.name() == QStringLiteral("Monitor"))
             QVERIFY(mp3.loadXML(r3, nullptr));
     QVERIFY(qAbs(mp3.gridSize().x() - 32.8084f) < 1e-3f);
+
+    // A size no stage has, from a damaged file: the default, and it saves.
+    for (const char *size : { "99999999999999999999", "nan", "inf", "-4", "1e400" })
+    {
+        old = buf2;
+        old.replace("Width=\"12\"", QByteArray("Width=\"") + size + '"');
+        MonitorProperties damaged;
+        QXmlStreamReader r4(old);
+        while (r4.readNextStartElement())
+            if (r4.name() == QStringLiteral("Monitor"))
+                QVERIFY(damaged.loadXML(r4, nullptr));
+        QCOMPARE(damaged.gridSize(), QVector3D(5, 3, 9));
+        QByteArray again;
+        QXmlStreamWriter w4(&again);
+        w4.writeStartDocument();
+        damaged.saveXML(&w4, nullptr);
+        QVERIFY(again.contains("Height=\"3\""));
+    }
 }
 
 void MonitorProperties_Test::reset()

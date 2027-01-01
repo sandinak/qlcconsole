@@ -174,6 +174,7 @@ add_subdirectory(universesched)
 add_subdirectory(video)
 add_subdirectory(whyon)
 add_subdirectory(iopluginstub)
+add_subdirectory(audiodecoderstub)
 
 # Every engine test program gets settings of its own, never the user's, as
 # the UI tests do (ui/test/common/testsettings.cpp says why). On macOS a

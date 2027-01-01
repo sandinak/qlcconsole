@@ -22,6 +22,9 @@
 
 #include "audiomessage_test.h"
 #include "audioplugincache.h"
+#include "audiodecoder.h"
+
+#define TESTDECODERDIR "../audiodecoderstub"
 
 void AudioMessage_Test::noDecoderLoaded()
 {
@@ -57,6 +60,27 @@ void AudioMessage_Test::anEmptyCacheSaysNoDecoder()
     QVERIFY(cache.loadAttempted());
     QCOMPARE(cache.decoderCount(), 0);
     QVERIFY(cache.cantPlayMessage(QStringLiteral("a.mp3")).contains(QStringLiteral("no audio decoder is loaded")));
+}
+
+void AudioMessage_Test::onlyAFileGetsADecoder()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AudioPluginCache cache(nullptr);
+    cache.load(QDir(QStringLiteral(TESTDECODERDIR)));
+    QCOMPARE(cache.decoderCount(), 1);
+
+    QFile song(dir.filePath(QStringLiteral("song.wav")));
+    QVERIFY(song.open(QIODevice::WriteOnly));
+    song.close();
+    QScopedPointer<AudioDecoder> decoder(cache.getDecoderForFile(song.fileName()));
+    QVERIFY(!decoder.isNull());
+
+    QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("folder.wav")));
+    decoder.reset(cache.getDecoderForFile(dir.filePath(QStringLiteral("folder.wav"))));
+    QVERIFY(decoder.isNull());
+    decoder.reset(cache.getDecoderForFile(dir.filePath(QStringLiteral("none.wav"))));
+    QVERIFY(decoder.isNull());
 }
 
 QTEST_MAIN(AudioMessage_Test)

@@ -255,16 +255,35 @@ QString EffectScriptCache::extractField(const QString &src, const QString &field
     return QString();
 }
 
+QString EffectScriptCache::source(const QString &path, QString *why)
+{
+    const auto no = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return QString();
+    };
+    const QFileInfo info(path);
+    if (info.exists() && !info.isFile())
+        return no(QStringLiteral("its script is not a script file"));
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return no(QStringLiteral("its script cannot be opened"));
+    // Read to the limit, not to the end: the size said isn't always the size.
+    const QByteArray bytes = f.read(kLargestScript + 1);
+    if (bytes.size() > kLargestScript)
+        return no(QStringLiteral("its script is larger than %1 MB").arg(kLargestScript / (1024 * 1024)));
+    const QString text = QString::fromUtf8(bytes);
+    return text.isNull() ? QStringLiteral("") : text;
+}
+
 EffectScriptCache::ScriptMeta EffectScriptCache::parseMeta(const QString &path)
 {
     ScriptMeta meta;
     meta.path = path;
 
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+    const QString src = source(path);
+    if (src.isNull())
         return meta;
-    const QString src = QString::fromUtf8(f.readAll());
-    f.close();
 
     meta.displayName  = extractField(src, "name");
     meta.description  = extractField(src, "description");

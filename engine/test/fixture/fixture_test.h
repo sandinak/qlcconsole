@@ -64,6 +64,7 @@ private slots:
     void loadWrongAddress();
     void loadWrongUniverse();
     void loadMoreChannelsThanAUniverse();
+    void loadChannelsNoFixtureHas();
     void loadWrongID();
     void loader();
     void save();
