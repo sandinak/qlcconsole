@@ -3564,14 +3564,18 @@ void InputOutputMap::slotProcessBeat()
     qint64 elapsed = m_beatTime->elapsed();
     m_beatTime->restart();
 
-    int bpm = qRound(60000.0 / (float)elapsed);
+    /* Beats that waited while the app was busy come in one behind the other,
+       and the time between them says nothing about the music's: the tempo
+       stays as it was. (Two in one millisecond were a tempo of "infinity",
+       which no int holds.) */
+    const double bpm = elapsed > 0 ? 60000.0 / double(elapsed) : MasterTimer::MaxBpm + 1;
     float currBpmTime = 60000.0 / (float)m_currentBPM;
     // here we check if the difference between the current BPM duration
     // and the current time elapsed is within a range of +/-1ms.
     // If it isn't, then the BPM number has really changed, otherwise
     // it's just a tiny time drift
-    if (qAbs((float)elapsed - currBpmTime) > 1)
-        setBpmNumber(bpm);
+    if (bpm <= MasterTimer::MaxBpm && qAbs((float)elapsed - currBpmTime) > 1)
+        setBpmNumber(qRound(bpm));
 
     m_doc->masterTimer()->requestBeat();
     emit beat();

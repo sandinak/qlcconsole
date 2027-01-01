@@ -672,6 +672,33 @@ void InputOutputMap_Test::heavyInputIsHandedOverOncePerUniversePerFrame()
     QCOMPARE(counter.calls, 0);
 }
 
+/* Beats of a MIDI clock or the audio input that waited while the app was busy
+   come in together: two in one millisecond were a tempo of "infinity", which
+   stopped a Debug build and showed a tempo of two billion on a Mac. */
+void InputOutputMap_Test::beatsThatComeInTogetherLeaveTheTempo()
+{
+    InputOutputMap *map = m_doc->inputOutputMap();
+    const InputOutputMap::BeatGeneratorType was = map->beatGeneratorType();
+    map->setBeatGeneratorType(InputOutputMap::Plugin);
+    auto theBeat = [map]() {
+        QVERIFY(QMetaObject::invokeMethod(map, "slotProcessBeat", Qt::DirectConnection));
+    };
+    theBeat();
+    QTest::qWait(500);
+    theBeat();
+    const int bpm = map->bpmNumber();
+    QVERIFY2(bpm > 40 && bpm <= 121, qPrintable(QString::number(bpm)));
+
+    QSignalSpy tempo(map, SIGNAL(bpmNumberChanged(int)));
+    QSignalSpy beats(map, SIGNAL(beat()));
+    for (int i = 0; i < 50; i++)
+        theBeat();
+    QCOMPARE(map->bpmNumber(), bpm);
+    QCOMPARE(tempo.size(), 0);
+    QCOMPARE(beats.size(), 50);         // each still counts as a beat
+    map->setBeatGeneratorType(was);
+}
+
 // Fixed: unpatching a universe wiped another universe's output settings -- the
 // map closes (universe, line) in the order every plugin expects.
 void InputOutputMap_Test::unpatchingAUniverseKeepsTheOthersOutputSettings()

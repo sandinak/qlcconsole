@@ -208,6 +208,7 @@ private slots:
      *  still held for Teaching */
     void rehearsalHoldsAndRestoresOutput();
     void heavyInputIsHandedOverOncePerUniversePerFrame();
+    void beatsThatComeInTogetherLeaveTheTempo();
     void unpatchingAUniverseKeepsTheOthersOutputSettings();
 
 private:

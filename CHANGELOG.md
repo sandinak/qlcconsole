@@ -19,6 +19,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **On Linux, MIDI Time Code and MIDI Show Control come in** (found 2026-12-31): neither was ever passed on, and a pad's pressure came in as another press of its note. A board unpatched the moment it was patched no longer freezes the app. `AlsaMidi_Test`.
 - **A MIDI board or a game controller pulled out as it is read no longer risks a crash** (found 2026-12-31): on a Mac and on Windows, or when the app quits at that moment. `Midi_Test::aDeviceClosesOnceTheDriversCallIsDone`.
 - **An RGB Matrix in a damaged show no longer stops the output** (found 2026-12-31): a light saved outside its group's grid takes the first free cell, and a colour the matrix can't have is left out. `FixtureGroup_Test::aLightOffTheGridTakesAFreeCell`, `RGBMatrix_Test::aColourNumberPastTheLimitIsLeftOut`.
+- **Beats that come in together leave the tempo as it was** (found 2026-12-31): the beats of a MIDI clock or the audio input wait while the app is busy, then come all at once. `InputOutputMap_Test::beatsThatComeInTogetherLeaveTheTempo`.
 
 ## [0.6.2] - 2026-12-31
 
