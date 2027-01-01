@@ -372,7 +372,7 @@ FEATURE_GROUPS = [
 # The deeper pages of each area: on its card on the hub and at the foot of
 # its page (in the menus they are in its submenu).
 MORE = {
-    "cue-lists": [("Songs on the Timeline", "/features/songs-on-the-timeline/")],
+    "cue-lists": [("Effects", "/features/effects/"), ("Songs on the Timeline", "/features/songs-on-the-timeline/")],
     "the-rig": [("Rig Overview", "/features/rig-overview/")],
     "running-the-show": [("Spotters and hazards", "/features/spotters-and-hazards/")],
     "patching": [("Power management", "/features/power-management/")],

@@ -1,0 +1,100 @@
+---
+slug: effects
+title: Effects
+menu_order: 9
+parent: features
+match_parent: yes
+toc: yes
+---
+<style>
+.fx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:1.3em;margin:1.2em 0 2em}
+.fx-grid figure{margin:0;border-radius:10px;overflow:hidden;background:#16181c;color:#f1efe9;display:flex;flex-direction:column}
+.fx-grid video{display:block;width:100%;height:auto;aspect-ratio:8/5;background:#000}
+.fx-grid figcaption{padding:.8em 1em 1em;font-size:.95em;line-height:1.5;margin:0;text-align:left;color:#f1efe9}
+.fx-grid h3{font-size:1.15em;margin:0 0 .25em;color:#f1efe9}
+.fx-grid p{margin:0 0 .5em}
+.fx-grid .fx-for{margin:0;color:#b4b7bd;font-size:.93em}
+</style>
+Put an effect on a group of lights and it runs in that look's own colours,
+wherever you aimed it. qlcconsole comes with more than 70, and 160 more
+from WLED that play on ordinary fixtures too. Here are a few.
+
+Every clip was recorded in the app. The stage clips are its
+[Rig Overview](/features/rig-overview/), and the pixel clips are its effect
+preview.
+
+## It starts somewhere
+
+These begin at a point on your stage and travel out to every light from there. Pick the point on the plot: a performer, a prop, centre stage.
+
+<div class="fx-grid">
+<figure id="fire-spread"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-fire-spread-1.jpg" aria-label="Fire Spread playing"><source src="../assets/fx-fire-spread-1.mp4" type="video/mp4"></video><figcaption><h3>Fire Spread</h3><p>The stage catches fire from one point and the fire runs outward, each light flaring as it catches.</p><p class="fx-for">Good for: a burning house, a witch's curse, a last chorus</p></figcaption></figure>
+<figure id="spell-spread"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-spell-spread-1.jpg" aria-label="Spell Spread playing"><source src="../assets/fx-spell-spread-1.mp4" type="video/mp4"></video><figcaption><h3>Spell Spread</h3><p>One colour reaches each light in turn and stays. Until it arrives, a light keeps the look it had.</p><p class="fx-for">Good for: magic, a blush of sunrise, a change of mood</p></figcaption></figure>
+</div>
+
+## Colour and shimmer
+
+On pars, pixel bars and strips alike. They take the colours you give the look.
+
+<div class="fx-grid">
+<figure id="rainbow"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-rainbow-1.jpg" aria-label="Rainbow playing"><source src="../assets/fx-rainbow-1.mp4" type="video/mp4"></video><figcaption><h3>Rainbow</h3><p>Colour turns through every hue across the rig. Give it one colour and it makes a wave of that colour instead.</p><p class="fx-for">Good for: finales, curtain call</p></figcaption></figure>
+<figure id="color-chase"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-color-chase-1.jpg" aria-label="Color Chase playing"><source src="../assets/fx-color-chase-1.mp4" type="video/mp4"></video><figcaption><h3>Color Chase</h3><p>A band of one colour runs through the lights with a second colour behind it.</p><p class="fx-for">Good for: dance numbers, a driving verse</p></figcaption></figure>
+<figure id="firelight"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-firelight-1.jpg" aria-label="Firelight playing"><source src="../assets/fx-firelight-1.mp4" type="video/mp4"></video><figcaption><h3>Firelight</h3><p>Warm colours flicker, every light and every pixel on its own.</p><p class="fx-for">Good for: campfires, hearths, torches</p></figcaption></figure>
+</div>
+
+## Moving heads
+
+Movement runs round wherever you aimed the lights, so the same effect works on any target.
+
+<div class="fx-grid">
+<figure id="ballyhoo"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-ballyhoo-1.jpg" aria-label="Ballyhoo playing"><source src="../assets/fx-ballyhoo-1.mp4" type="video/mp4"></video><figcaption><h3>Ballyhoo</h3><p>Wide sweeps, each head on its own path.</p><p class="fx-for">Good for: walk-ins, award shows, a key change</p></figcaption></figure>
+<figure id="stage-shape"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-stage-shape-1.jpg" aria-label="Stage Shape playing"><source src="../assets/fx-stage-shape-1.mp4" type="video/mp4"></video><figcaption><h3>Stage Shape</h3><p>The heads share out a circle, line, star or polygon and draw it on the floor round your target.</p><p class="fx-for">Good for: framing a soloist</p></figcaption></figure>
+<figure id="sweep"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-sweep-1.jpg" aria-label="Sweep playing"><source src="../assets/fx-sweep-1.mp4" type="video/mp4"></video><figcaption><h3>Sweep</h3><p>The heads scan together, each a moment after the one before.</p><p class="fx-for">Good for: build-ups, big choruses</p></figcaption></figure>
+<figure id="spotlight-chase"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-spotlight-chase-1.jpg" aria-label="Spotlight Chase playing"><source src="../assets/fx-spotlight-chase-1.mp4" type="video/mp4"></video><figcaption><h3>Spotlight Chase</h3><p>A bright spot travels along the line, and the lights behind it fade.</p><p class="fx-for">Good for: introductions, a search</p></figcaption></figure>
+</div>
+
+## Pixel boxes, bars and strips
+
+The Matrix effects treat a group of pixels as one picture, however many lights it's made of.
+
+<div class="fx-grid">
+<figure id="matrix-ripple"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-ripple-1.jpg" aria-label="Matrix Ripple playing"><source src="../assets/fx-matrix-ripple-1.mp4" type="video/mp4"></video><figcaption><h3>Matrix Ripple</h3><p>Rings spread from the middle, on the beat or free.</p><p class="fx-for">Good for: a kick drum, water</p></figcaption></figure>
+<figure id="matrix-spiral"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-spiral-1.jpg" aria-label="Matrix Spiral playing"><source src="../assets/fx-matrix-spiral-1.mp4" type="video/mp4"></video><figcaption><h3>Matrix Spiral</h3><p>Arms of your colours turn round the middle.</p><p class="fx-for">Good for: dream sequences, hypnosis, a fairground</p></figcaption></figure>
+<figure id="matrix-noise"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-noise-1.jpg" aria-label="Matrix Noise playing"><source src="../assets/fx-matrix-noise-1.mp4" type="video/mp4"></video><figcaption><h3>Matrix Noise</h3><p>Slow clouds of your colours drift across the pixels.</p><p class="fx-for">Good for: underscoring, dream scenes</p></figcaption></figure>
+<figure id="matrix-rain"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-rain-1.jpg" aria-label="Matrix Rain playing"><source src="../assets/fx-matrix-rain-1.mp4" type="video/mp4"></video><figcaption><h3>Matrix Rain</h3><p>Drops fall down the pixels with a fading tail.</p><p class="fx-for">Good for: storms, a computer screen</p></figcaption></figure>
+<figure id="matrix-eq"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-eq-1.jpg" aria-label="Matrix EQ playing"><source src="../assets/fx-matrix-eq-1.mp4" type="video/mp4"></video><figcaption><h3>Matrix EQ</h3><p>Equaliser bars follow the audio input. With no audio they move on the beat.</p><p class="fx-for">Good for: bands, dance floors</p></figcaption></figure>
+</div>
+
+## Make it yours
+
+| You want to | So |
+|---|---|
+| **Find one** | Search by name or by what you mean: *breathe*, *circle*, *sky*. Each has a live preview, and the one you pick plays on the rig at once. |
+| **Change its colour** | Change the look's colour. The effect follows. |
+| **Set how it crosses the rig** | **Spread** runs it left to right, out from the centre or round a target. |
+| **Keep time with the music** | Tap the tempo, or follow MIDI clock. Effects on the beat all share one clock. |
+| **Layer them** | A movement and a sparkle play together on the same lights. |
+| **Ride it live** | Put its speed and size on a fader in the Virtual Console. |
+| **Show a picture** | Matrix Image plays a picture or a GIF across your pixels. |
+| **Write your own** | Each effect is a short script. The [script reference](/guide/effects/script-api/) has the details. |
+
+## Coming in 0.7
+
+These are in the next release and aren't in the download yet.
+
+| Effect | What it does |
+|---|---|
+| **Catch** | Fixed lights come up as a moving beam crosses them, or round a person as they walk. |
+| **Ring** | Rings of light go out from a target, and follow it when it moves. **Stomp** and **Heartbeat** are made from it. |
+| **Mirror Ball** | Spots of light turn slowly across the set. |
+
+Every effect and setting is in the user guide:
+[Effects](../../../docs/features/effects.md).
+
+<script>(function(){
+var v=[].slice.call(document.querySelectorAll("video.fx")),c=navigator.connection;
+var still=(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)||(c&&c.saveData)||!("IntersectionObserver" in window);
+if(still){v.forEach(function(x){x.controls=true});return}
+var o=new IntersectionObserver(function(es){es.forEach(function(e){
+if(e.isIntersecting){var p=e.target.play();if(p)p.catch(function(){e.target.controls=true})}else e.target.pause()})},{threshold:.35});
+v.forEach(function(x){o.observe(x)})})();</script>
