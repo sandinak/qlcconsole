@@ -90,8 +90,10 @@
 #include "qlcchannel.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
+#include "qlcpalette.h"
 #include "scene.h"
 #include "script.h"
+#include "showtreecontroller.h"
 #include "universe.h"
 
 namespace
@@ -622,6 +624,90 @@ void Crashes_Test::aNewFunctionWithAnotherKindsHeadingSelected()
     stray->setPath("Chaser/");
     QVERIFY(doc->addFunction(stray));
     QVERIFY(tree->functionItem(stray) != nullptr);
+}
+
+/* Remap Fixtures: the cues on a group that changed were made again between two
+   functions, and one no cue had any more was deleted under the list being gone
+   through. Now once, when all is remapped. */
+void Crashes_Test::remapWithACueOnAGroup_data()
+{
+    QTest::addColumn<bool>("mapped");
+    QTest::newRow("its lights cloned and moved") << true;
+    QTest::newRow("its lights left out") << false;
+}
+
+void Crashes_Test::remapWithACueOnAGroup()
+{
+    QFETCH(bool, mapped);
+    Doc *doc = m_app->doc();
+    m_app->clearDocument();
+    FixtureGroup *all = new FixtureGroup(doc);
+    FixtureGroup *left = new FixtureGroup(doc);
+    QVERIFY(doc->addFixtureGroup(all) && doc->addFixtureGroup(left));
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *light = new Fixture(doc);
+        light->setName(QStringLiteral("Par %1").arg(i));
+        light->setChannels(1);
+        light->setAddress(quint32(10 + i));
+        QVERIFY(doc->addFixture(light));
+        if (i > 0)
+            QVERIFY(all->assignFixture(light->id()));
+        if (i == 1)
+            QVERIFY(left->assignFixture(light->id()));
+    }
+    QVERIFY(doc->deleteFixture(doc->fixtures().first()->id()));     // so a clone has another number
+    for (int i = 0; i < 20; ++i)        // the show's own, to be gone through
+        QVERIFY(doc->addFunction(new Scene(doc)));
+
+    // The left light is its own layer's: the layer on them all leaves it out.
+    ShowTreeController *tree = doc->showTree();
+    const quint32 cue = tree->addCue(tree->addCueList(tree->addProduction("Show"), "List"), -1, "On");
+    quint32 full = QLCPalette::invalidId();
+    for (FixtureGroup *group : { all, left })
+    {
+        QLCPalette *level = new QLCPalette(QLCPalette::Dimmer, doc);
+        level->setValue(group == all ? 255 : 127);
+        QVERIFY(doc->addPalette(level));
+        if (group == all)
+            full = level->id();
+        ShowTree::Target on;
+        on.groups << group->id();
+        QVERIFY(tree->setLayerLook(cue, tree->addLayer(cue, on), tree->lookForPalette(level->id())));
+    }
+    const auto leftOut = [&]() {
+        for (quint32 id : doc->function(tree->cue(cue)->collection)->components())
+            if (const Scene *s = qobject_cast<const Scene *>(doc->function(id)))
+                if (s->fixtureGroups().contains(all->id()))
+                    return s->excludedFixtures(full);
+        return QList<quint32>();        // on no light: nothing to play
+    };
+    QTRY_COMPARE(leftOut(), left->fixtureList());
+    QCOMPARE(leftOut().size(), 1);
+
+    FixtureRemap remap(doc, m_app);
+    if (mapped)
+    {
+        for (QTreeWidgetItemIterator it(remap.m_sourceTree); *it != nullptr; ++it)
+            if ((*it)->text(0).startsWith(QStringLiteral("Par ")))
+            {
+                remap.m_sourceTree->clearSelection();
+                (*it)->setSelected(true);
+                remap.slotCloneSourceFixture();
+            }
+        QCOMPARE(remap.m_targetDoc->fixtures().size(), 2);
+    }
+    int gone = 0;
+    const QMetaObject::Connection said = connect(doc, &Doc::functionRemoved, this, [&]() { ++gone; });
+    remap.accept();
+    QCOMPARE(gone, 0);
+    QCOMPARE(left->fixtureList().size(), mapped ? 1 : 0);
+
+    // And then, once: the cue is on what the groups have now.
+    QTRY_VERIFY(gone > 0);
+    QCOMPARE(leftOut(), left->fixtureList());
+    disconnect(said);
+    m_app->clearDocument();
 }
 
 /* "None" picked as the group in the RGB Matrix editor: the preview's dots went
