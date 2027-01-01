@@ -30,7 +30,7 @@ preview on a bigger grid.
 
 ## It starts somewhere
 
-These begin at the look's target, a performer or a prop, and travel out to every light you've placed on the plot. With no target they begin at centre stage.
+These begin at the look's target, a performer or a prop, and travel out across the look's lights, by where they stand on the plot. With no target they begin at centre stage.
 
 <div class="fx-grid">
 <figure id="fire-spread"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-fire-spread-1.jpg" aria-label="Fire Spread playing"><source src="../assets/fx-fire-spread-1.mp4" type="video/mp4"></video><figcaption><h3>Fire Spread</h3><p>The stage catches fire from one point and the fire runs outward, each light flaring as it catches.</p><p class="fx-for">Good for: a burning house, a witch's curse, a last chorus</p></figcaption></figure>
@@ -83,11 +83,11 @@ The Matrix effects treat a group of pixels as one picture, however many lights i
 | You want to | So |
 |---|---|
 | **Find one** | Search by name or by what you mean: *breathe*, *circle*, *sky*. Each has a live preview, and the one you pick plays on the rig as you build. |
-| **Change its colour** | Change the look's colour and most effects follow. Fire keeps its own. |
+| **Change its colour** | Change the look's colour and most effects follow. Firelight keeps its own. |
 | **Set how it crosses the rig** | **Spread** runs it left to right, out from the centre or round a target. |
-| **Keep time with the music** | Tap the tempo, or follow MIDI clock. Up to 16 [speed masters](../../../docs/features/effects.md#speed-masters) each keep their own tempo, or follow another at half or double time. |
+| **Keep time with the music** | Tap the tempo, or follow MIDI clock. Up to 16 [speed masters](../../../docs/features/effects.md#speed-masters) each keep their own tempo, or follow another at anything from a quarter to four times its speed. |
 | **Layer them** | A movement and a sparkle play together on the same lights. |
-| **Ride it live** | Put its speed and size on a fader in the Virtual Console. |
+| **Ride it live** | Put its speed or its size on a fader in the Virtual Console. |
 | **Show a picture** | Matrix Image plays a picture or a GIF across your pixels. |
 | **Write your own** | Each effect is a short script. The [script reference](/guide/effects/script-api/) has the details. |
 
