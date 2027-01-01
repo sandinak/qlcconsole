@@ -27,6 +27,9 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **A light given another mode is drawn by its new mode at once** (found 2026-12-31): the plot kept the heads and colours of the old mode until the show was opened again, and could crash. `MonitorFixtureItem_Test::aNewModeIsDrawnByItsOwnChannels`, `aShutterWithValuesLeftOut`.
 - **A turned plot no longer keeps a processor busy** (found 2026-12-31): with the Lighting Studio's plot turned (**⟳**) and a truss, riser or tower on it, it was drawn over and over for as long as it was on screen. `PlotAlignment_Test::aTurnedPlotComesToRest`.
 - **Three more crashes** (found 2026-12-31): a device plugged in or pulled out as its input profile is open in the editor, or as its **Key Labels** window is open, and a playback selected in Simple Desk before the window was made narrower. `ConnectionsTree_Test::inputProfilesCanBeMadeAndDeleted`, `SurfaceMap_Test::aBoardPulledAsItsKeyLabelsAreOpen`, `Crashes_Test::aPlaybackSelectedThenANarrowerWindow`.
+- **Remap Fixtures no longer crashes in a show with a cue on two groups that share a light** (found 2027-01-01): that cue was made again while the remap went through the show. It is made once now, when all is remapped. `Crashes_Test::remapWithACueOnAGroup`.
+- **Quitting with Focus Mode on no longer crashes** (found 2027-01-01), nor with Run in a window of its own and a cue picked there. The show was saved by then. `Quitting_Test`.
+- **A show opens as it should under two open pages** (found 2026-12-31): a big one with the **DMX Monitor** window open took minutes, and one with fewer universes opened while **Connections** is up made a page for each universe that went. `Crashes_Test::aBigShowWithTheDmxMonitorOpen`, `::aShowWithFewerUniversesUnderConnections`.
 
 ## [0.6.2] - 2026-12-31
 

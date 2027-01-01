@@ -530,6 +530,11 @@ App::~App()
     if (m_mainBar != NULL)
         m_mainBar->setHosting(false);
 
+    /* The Run tab, no singleton either: left to the tab widget, or to a window
+       of its own, it outlived the show, and put its picked cue's look away with
+       no show there. */
+    delete findChild<CueRunner *>(QStringLiteral("runTab"));
+
     if (Monitor::instance() != NULL)
         delete Monitor::instance();
 
@@ -589,6 +594,18 @@ App::~App()
 
     delete m_blindEffects;              // its effects read the Doc
     m_blindEffects = nullptr;
+
+    /* The windows opened over this one (Focus Mode, DMX Monitor, Unsaved
+       Changes, a board's log…) read the show: gone before it is. Focus Mode
+       puts its lights back as it goes. */
+    QList<QPointer<QWidget>> windows;
+    for (QWidget *w : findChildren<QWidget *>(Qt::FindDirectChildrenOnly))
+        if (w->isWindow() && qobject_cast<QMenu *>(w) == nullptr)
+            windows << w;
+    for (const QPointer<QWidget> &w : std::as_const(windows))
+        delete w.data();
+    m_dmxMonitor = nullptr;
+    m_loadProgressDialog = nullptr;
 
     if (m_doc != NULL)
         delete m_doc;

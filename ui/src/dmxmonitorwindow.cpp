@@ -22,6 +22,7 @@
 #include <QLabel>
 #include <QScrollArea>
 #include <QSettings>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "dmxmonitorwindow.h"
@@ -166,12 +167,20 @@ void DmxMonitorWindow::hideEvent(QHideEvent *ev)
 
 void DmxMonitorWindow::slotFixturesChanged()
 {
+    /* Gone now, back once for the lot: built again at each fixture of a show
+       being opened, a big one took minutes with this window open. */
     m_stale = true;
-    if (isVisible())
-    {
+    clearFixtures();
+    if (!isVisible() || m_rebuildQueued || m_doc->loadStatus() == Doc::Loading)
+        return;     // loaded() comes back here
+    m_rebuildQueued = true;
+    QTimer::singleShot(0, this, [this]() {
+        m_rebuildQueued = false;
+        if (!isVisible() || !m_stale || m_doc->loadStatus() == Doc::Loading)
+            return;
         fillUniverses();
         rebuild();
-    }
+    });
 }
 
 void DmxMonitorWindow::fillUniverses()
