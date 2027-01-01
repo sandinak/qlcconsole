@@ -12,6 +12,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+- **0.7: Remap Fixtures no longer crashes in a show with a cue on two groups that share a light** (the crash hunt, 2027-01-01; in 0.6 too): that cue was made again while the remap went through the show, and the one it replaced was deleted under it. It is made once now, when all is remapped. `Crashes_Test::remapWithACueOnAGroup`.
 - **0.7: a board pulled out while its Key Labels window is open no longer crashes the app** (the crash hunt; in 0.6 too), nor does a new job, a page set or another board plugged in meanwhile. The board's drawing is made again once what was opened from it is shut. `SurfaceMap_Test::aBoardPulledAsItsKeyLabelsAreOpen`.
 - **0.7: Undo pressed twice in a row on the plot, at a change from before the patch was locked, undoes one step** (the crash hunt). The second press asked again under the first question and took its step away, and answering the first then crashed when none was left. `Monitor_Test::undoPressedAgainAsItAsksUndoesOnce`.
 - **0.7: a turned plot no longer keeps a processor busy** (the crash hunt; in 0.6 too). With the Lighting Studio's plot turned (**⟳**) and a truss, riser or tower on it, each paint turned their names back upright and so asked for the next one: about a thousand paints a second for as long as it was on screen. `PlotAlignment_Test::aTurnedPlotComesToRest`.
