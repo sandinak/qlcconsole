@@ -177,6 +177,10 @@ bool FixtureGroup::assignFixture(quint32 id, const QLCPoint& pt)
 
 bool FixtureGroup::assignHead(const QLCPoint& pt, const GroupHead& head)
 {
+    // The grid starts at 0,0: there is no cell to the left of it or above it.
+    if (pt.x() < 0 || pt.y() < 0)
+        return false;
+
     /* Looked for in place: values() copied every head of the group for
        each one added, which made a 6,000-pixel group quadratic in copies
        (seconds to build; ui/test/showscale). */
@@ -291,6 +295,8 @@ bool FixtureGroup::resignHead(const QLCPoint& pt)
 
 void FixtureGroup::swap(const QLCPoint& a, const QLCPoint& b)
 {
+    if (a.x() < 0 || a.y() < 0 || b.x() < 0 || b.y() < 0)
+        return;
     GroupHead ah = m_heads.value(a);
     GroupHead bh = m_heads.value(b);
 
@@ -440,6 +446,7 @@ bool FixtureGroup::loadXML(QXmlStreamReader &xmlDoc)
 
     // Assign the ID to myself
     m_id = id;
+    QList<QPair<GroupHead, quint32> > offTheGrid;     // and their sub-groups
 
     while (xmlDoc.readNextStartElement())
     {
@@ -454,7 +461,12 @@ bool FixtureGroup::loadXML(QXmlStreamReader &xmlDoc)
             int head = xmlDoc.readElementText().toInt(&headok);
 
             // Don't use assignFixture() here because it assigns complete fixtures at once
-            if (xok == true && yok == true && idok == true && headok == true)
+            if (xok && yok && idok && headok && (x < 0 || y < 0))
+            {
+                // Off the grid, in a damaged file: it takes a free cell below
+                offTheGrid << qMakePair(GroupHead(id, head), subGroup);
+            }
+            else if (xok == true && yok == true && idok == true && headok == true)
             {
                 m_heads[QLCPoint(x, y)] = GroupHead(id, head);
                 if (subGroup != 0)
@@ -503,6 +515,20 @@ bool FixtureGroup::loadXML(QXmlStreamReader &xmlDoc)
             qWarning() << Q_FUNC_INFO << "Unknown fixture group tag:" << xmlDoc.name();
             xmlDoc.skipCurrentElement();
         }
+    }
+
+    // Lights saved off the grid stay in the group, in its first free cells
+    int cell = 0;
+    const int wide = qMax(1, m_size.width());
+    for (const auto &off : std::as_const(offTheGrid))
+    {
+        while (m_heads.contains(QLCPoint(cell % wide, cell / wide)))
+            ++cell;
+        const QLCPoint at(cell % wide, cell / wide);
+        m_heads[at] = off.first;
+        if (off.second != 0)
+            m_headSubGroup[at] = off.second;
+        m_size = QSize(wide, qMax(m_size.height(), at.y() + 1));
     }
 
     return true;

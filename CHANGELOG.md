@@ -18,6 +18,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Audio Triggers and Audio Spectrum, three faults** (found 2026-12-31): deleting an **Audio Triggers** widget that was switched off could stop another that was on; its bars started nothing on a Virtual Console page that hadn't been opened yet; and an **Audio Spectrum** matrix now follows its group when lights are added or taken out as it plays, which could crash the app, and shows a group wider than 32 lights. `VCAudioTriggers_Test::anIdleOneGoes`, `::onAPageNeverOpened`, `AudioInput_Test::theGroupChangesUnderTheSpectrum`.
 - **On Linux, MIDI Time Code and MIDI Show Control come in** (found 2026-12-31): neither was ever passed on, and a pad's pressure came in as another press of its note. A board unpatched the moment it was patched no longer freezes the app. `AlsaMidi_Test`.
 - **A MIDI board or a game controller pulled out as it is read no longer risks a crash** (found 2026-12-31): on a Mac and on Windows, or when the app quits at that moment. `Midi_Test::aDeviceClosesOnceTheDriversCallIsDone`.
+- **An RGB Matrix in a damaged show no longer stops the output** (found 2026-12-31): a light saved outside its group's grid takes the first free cell, and a colour the matrix can't have is left out. `FixtureGroup_Test::aLightOffTheGridTakesAFreeCell`, `RGBMatrix_Test::aColourNumberPastTheLimitIsLeftOut`.
 
 ## [0.6.2] - 2026-12-31
 

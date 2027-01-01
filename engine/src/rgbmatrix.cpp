@@ -321,8 +321,12 @@ void RGBMatrix::setAlgorithm(RGBAlgorithm *algo)
                 }
             }
 
-            QVector<uint> colors = script->rgbMapGetColors();
-            for (int i = 0; i < colors.count(); i++)
+            // As many as the script says, held to what a matrix can have
+            const QVector<uint> colors = script->rgbMapGetColors();
+            const int count = int(qMin<qsizetype>(colors.count(), kMaxColors));
+            if (count > m_rgbColors.count())
+                m_rgbColors.resize(count);
+            for (int i = 0; i < count; i++)
                 m_rgbColors.replace(i, QColor::fromRgb(colors.at(i)));
         }
     }
@@ -383,7 +387,7 @@ void RGBMatrix::previewMap(int step, RGBMatrixStep *handler)
 
 void RGBMatrix::setColor(int i, QColor c)
 {
-    if (i < 0)
+    if (i < 0 || i >= kMaxColors)
         return;
 
     {
@@ -1213,7 +1217,7 @@ void RGBMatrix::updateMapChannels(const RGBMap& map, const FixtureGroup *grp, QL
 
         QLCFixtureHead head = fxi->head(grpHead.head);
 
-        if (pt.y() >= map.count() || pt.x() >= map[pt.y()].count())
+        if (pt.x() < 0 || pt.y() < 0 || pt.y() >= map.count() || pt.x() >= map[pt.y()].count())
             continue;
 
         uint col = map[pt.y()][pt.x()];
