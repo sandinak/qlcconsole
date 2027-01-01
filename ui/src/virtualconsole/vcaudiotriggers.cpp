@@ -101,14 +101,13 @@ VCAudioTriggers::VCAudioTriggers(QWidget* parent, Doc* doc)
     }
     m_hbox->addWidget(m_label);
 
-    QSharedPointer<AudioCapture> capture(m_doc->audioInputCapture());
-    m_inputCapture = capture.data();
+    connect(m_doc, &Doc::audioCaptureRestarted, this, &VCAudioTriggers::slotAudioCaptureRestarted);
 
     // create the  AudioBar items to hold the spectrum data.
     // To be loaded from the project
     m_volumeBar = new AudioBar(AudioBar::None, 0, id());
-    m_spectrumBars.reserve(m_inputCapture->defaultBarsNumber());
-    for (int i = 0; i < m_inputCapture->defaultBarsNumber(); i++)
+    m_spectrumBars.reserve(FREQ_SUBBANDS_DEFAULT_NUMBER);
+    for (int i = 0; i < FREQ_SUBBANDS_DEFAULT_NUMBER; i++)
     {
         AudioBar *asb = new AudioBar(AudioBar::None, 0, id());
         m_spectrumBars.append(asb);
@@ -127,7 +126,7 @@ VCAudioTriggers::VCAudioTriggers(QWidget* parent, Doc* doc)
             this, SLOT(slotVolumeChanged(int)));
 
     m_spectrum = new AudioTriggerWidget(this);
-    m_spectrum->setBarsNumber(m_inputCapture->defaultBarsNumber());
+    m_spectrum->setBarsNumber(FREQ_SUBBANDS_DEFAULT_NUMBER);
     m_spectrum->setMaxFrequency(AudioCapture::maxFrequency());
     m_spectrum->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
@@ -150,13 +149,45 @@ VCAudioTriggers::~VCAudioTriggers()
 {
     // Registered in Operate (slotModeChanged()): never ticked once gone.
     m_doc->masterTimer()->unregisterDMXSource(this);
-    QSharedPointer<AudioCapture> capture(m_doc->audioInputCapture());
-
-    if (m_inputCapture == capture.data())
-        m_inputCapture->unregisterBandsNumber(m_spectrum->barsNumber());
+    listen(false);
 
     qDeleteAll(m_spectrumBars);
     delete m_volumeBar;
+}
+
+void VCAudioTriggers::listen(bool on)
+{
+    const QSharedPointer<AudioCapture> last = m_inputCapture.toStrongRef();
+    const int lastBands = m_inputBands;
+    m_inputCapture.clear();
+    m_inputBands = 0;
+    if (!last.isNull())
+        disconnect(last.data(), nullptr, this, nullptr);
+
+    if (on)
+    {
+        const QSharedPointer<AudioCapture> capture(m_doc->audioInputCapture());
+        connect(capture.data(), &AudioCapture::dataProcessed, this, &VCAudioTriggers::slotDisplaySpectrum);
+        connect(capture.data(), &AudioCapture::volumeChanged, this, &VCAudioTriggers::slotUpdateVolumeSlider);
+        // Capture runs in its own thread: a queued delivery, so the error (and
+        // its message box) is handled on the GUI thread.
+        connect(capture.data(), &AudioCapture::captureError, this, &VCAudioTriggers::slotCaptureError,
+                Qt::QueuedConnection);
+        m_inputCapture = capture;
+        m_inputBands = m_spectrum->barsNumber();
+        capture->registerBandsNumber(m_inputBands);
+    }
+    // After the new ones: the input needn't stop and start for it
+    if (!last.isNull() && lastBands > 0)
+        last->unregisterBandsNumber(lastBands);
+}
+
+void VCAudioTriggers::slotAudioCaptureRestarted()
+{
+    if (m_inputBands == 0)
+        return;
+    listen(true);
+    slotVolumeChanged(m_volumeSlider->value());
 }
 
 void VCAudioTriggers::enableWidgetUI(bool enable)
@@ -180,25 +211,9 @@ void VCAudioTriggers::notifyFunctionStarting(quint32 fid, qreal intensity, bool 
 
 void VCAudioTriggers::enableCapture(bool enable)
 {
-    // in case the audio input device has been changed in the meantime...
-    QSharedPointer<AudioCapture> capture(m_doc->audioInputCapture());
-    bool captureIsNew = m_inputCapture != capture.data();
-    m_inputCapture = capture.data();
-
+    listen(enable);
     if (enable == true)
     {
-        connect(m_inputCapture, SIGNAL(dataProcessed(double*,int,double,quint32)),
-                this, SLOT(slotDisplaySpectrum(double*,int,double,quint32)));
-        connect(m_inputCapture, SIGNAL(volumeChanged(int)),
-                this, SLOT(slotUpdateVolumeSlider(int)));
-        // Capture runs in its own thread — force a queued delivery so the error
-        // (and its message box) is handled on the GUI thread. UniqueConnection
-        // avoids stacking duplicates across repeated enable toggles.
-        connect(m_inputCapture, SIGNAL(captureError(QString)),
-                this, SLOT(slotCaptureError(QString)),
-                Qt::ConnectionType(Qt::QueuedConnection | Qt::UniqueConnection));
-        m_inputCapture->registerBandsNumber(m_spectrum->barsNumber());
-
         m_button->blockSignals(true);
         m_button->setChecked(true);
         m_button->blockSignals(false);
@@ -210,17 +225,6 @@ void VCAudioTriggers::enableCapture(bool enable)
     }
     else
     {
-        if (!captureIsNew)
-        {
-            m_inputCapture->unregisterBandsNumber(m_spectrum->barsNumber());
-            disconnect(m_inputCapture, SIGNAL(dataProcessed(double*,int,double,quint32)),
-                       this, SLOT(slotDisplaySpectrum(double*,int,double,quint32)));
-            disconnect(m_inputCapture, SIGNAL(volumeChanged(int)),
-                       this, SLOT(slotUpdateVolumeSlider(int)));
-            disconnect(m_inputCapture, SIGNAL(captureError(QString)),
-                       this, SLOT(slotCaptureError(QString)));
-        }
-
         m_button->blockSignals(true);
         m_button->setChecked(false);
         m_button->blockSignals(false);
@@ -293,11 +297,10 @@ void VCAudioTriggers::syncBarParents()
             sb->setParentId(id());
 }
 
-void VCAudioTriggers::slotDisplaySpectrum(double *spectrumBands, int size,
-                                          double maxMagnitude, quint32 power)
+void VCAudioTriggers::slotDisplaySpectrum(const QVector<double> &spectrumBands, double maxMagnitude, quint32 power)
 {
-    //qDebug() << "Display spectrum ----- bars:" << size;
-    if (size != m_spectrum->barsNumber())
+    // Another's bands, or sent before this was switched off
+    if (m_inputBands == 0 || spectrumBands.size() != m_spectrum->barsNumber())
         return;
 
     m_spectrum->displaySpectrum(spectrumBands, maxMagnitude, power);
@@ -643,28 +646,8 @@ void VCAudioTriggers::editProperties()
     m_spectrum->setBarsNumber(m_spectrumBars.count());
     syncBarParents();
 
-    if (barsNumber != m_spectrumBars.count())
-    {
-        QSharedPointer<AudioCapture> capture(m_doc->audioInputCapture());
-        bool captureIsNew = m_inputCapture != capture.data();
-        m_inputCapture = capture.data();
-
-        if (m_button->isChecked())
-        {
-            if (!captureIsNew)
-                m_inputCapture->unregisterBandsNumber(barsNumber);
-
-            m_inputCapture->registerBandsNumber(m_spectrumBars.count());
-
-            if (captureIsNew)
-            {
-                connect(m_inputCapture, SIGNAL(dataProcessed(double*,int,double,quint32)),
-                        this, SLOT(slotDisplaySpectrum(double*,int,double,quint32)));
-                connect(m_inputCapture, SIGNAL(volumeChanged(qreal)),
-                        this, SLOT(slotUpdateVolumeSlider(int)));
-            }
-        }
-    }
+    if (barsNumber != m_spectrumBars.count() && m_inputBands != 0)
+        listen(true);       // for the bars there are now
 }
 
 void VCAudioTriggers::adjustIntensity(qreal val)

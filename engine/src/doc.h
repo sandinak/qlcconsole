@@ -220,7 +220,8 @@ public:
     /** Get the CaptureManager that records DMX overrides for live-edit */
     CaptureManager *captureManager() const;
 
-    /** Get the audio input capture object */
+    /** Get the audio input capture object. Asked for by the window and, for an
+     *  Audio Spectrum matrix, by the output timer. */
     QSharedPointer<AudioCapture> audioInputCapture() const;
 
     /** The audio capture if there is one: never makes one, as
@@ -229,6 +230,16 @@ public:
 
     /** Destroy a previously created audio capture instance */
     void destroyAudioCapture();
+
+    /** The audio input chosen in Settings, its rate or its channels changed:
+     *  whatever listens (the beat, timecode, effects, audio triggers) goes on
+     *  with the new one */
+    void restartAudioCapture();
+
+signals:
+    /** The audio input was changed (restartAudioCapture()): whoever listened
+     *  to the last one listens to the new one from here */
+    void audioCaptureRestarted();
 
 private:
     QLCFixtureDefCache *m_fixtureDefCache;
@@ -239,7 +250,8 @@ private:
     MasterTimer *m_masterTimer;
     CaptureManager *m_captureManager;
     InputOutputMap *m_ioMap;
-    mutable QSharedPointer<AudioCapture> m_inputCapture;
+    mutable QMutex m_inputCaptureMutex;
+    mutable QSharedPointer<AudioCapture> m_inputCapture;    //!< under m_inputCaptureMutex
     MonitorProperties *m_monitorProps;
     PowerDistribution *m_powerDist;
     SpeedMasters *m_speedMasters;

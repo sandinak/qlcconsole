@@ -1078,6 +1078,7 @@ void Doc::revertProgrammer()
 
 QSharedPointer<AudioCapture> Doc::audioInputCapture() const
 {
+    QMutexLocker locker(&m_inputCaptureMutex);
     if (!m_inputCapture)
     {
         qDebug() << "Creating new audio capture";
@@ -1090,6 +1091,7 @@ QSharedPointer<AudioCapture> Doc::audioInputCapture() const
 
 QSharedPointer<AudioCapture> Doc::existingAudioInputCapture() const
 {
+    QMutexLocker locker(&m_inputCaptureMutex);
     return m_inputCapture;
 }
 
@@ -1098,11 +1100,22 @@ void Doc::destroyAudioCapture()
     // The beat first, while what it listens to is still there.
     if (m_ioMap != NULL && m_ioMap->beatGeneratorType() == InputOutputMap::Audio)
         m_ioMap->setBeatGeneratorType(InputOutputMap::Disabled);
-    if (m_inputCapture.isNull() == false)
+    // Out of the Doc under the lock; it goes (and waits for its thread) after
+    QSharedPointer<AudioCapture> last;
     {
-        qDebug() << "Destroying audio capture";
-        m_inputCapture.clear();
+        QMutexLocker locker(&m_inputCaptureMutex);
+        last.swap(m_inputCapture);
     }
+    if (!last.isNull())
+        qDebug() << "Destroying audio capture";
+}
+
+void Doc::restartAudioCapture()
+{
+    const InputOutputMap::BeatGeneratorType beat = m_ioMap->beatGeneratorType();
+    destroyAudioCapture();
+    m_ioMap->setBeatGeneratorType(beat);    // a beat taken from the audio input: from the new one
+    emit audioCaptureRestarted();
 }
 
 /*****************************************************************************

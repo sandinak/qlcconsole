@@ -3494,7 +3494,7 @@ int InputOutputMap::audioInputBlockMs() const
     if (m_beatGeneratorType != Audio || m_inputCapture == NULL
             || m_inputCapture->sampleRate() == 0)
         return -1;
-    return qRound(1000.0 * double(m_inputCapture->captureSize())
+    return qRound(1000.0 * double(m_inputCapture->blockFrames())
                   / double(m_inputCapture->sampleRate()));
 }
 

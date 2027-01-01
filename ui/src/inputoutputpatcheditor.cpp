@@ -78,7 +78,6 @@ InputOutputPatchEditor::InputOutputPatchEditor(QWidget* parent, quint32 universe
     , m_currentProfileName(KInputNone)
     , m_currentFeedbackPluginName(KOutputNone)
     , m_currentFeedback(QLCIOPlugin::invalidLine())
-    , m_inputCapture(NULL)
     , m_audioPeakLevel(0)
 {
     Q_ASSERT(universe < m_ioMap->universesCount());
@@ -1123,29 +1122,32 @@ void InputOutputPatchEditor::slotAudioChannelsChanged(int index)
 
 void InputOutputPatchEditor::slotAudioInputPreview(bool enable)
 {
-    QSharedPointer<AudioCapture> capture(m_doc->audioInputCapture());
-    m_inputCapture = capture.data();
-
     if (enable == true)
     {
+        const QSharedPointer<AudioCapture> capture(m_doc->audioInputCapture());
+        m_inputCapture = capture;
         m_audioPeakLevel = 0;
         m_levelProgress->setValue(0);
-        connect(m_inputCapture, SIGNAL(dataProcessed(double*,int,double,quint32)),
-                this, SLOT(slotAudioUpdateLevel(double*,int,double,quint32)));
-        m_inputCapture->registerBandsNumber(FREQ_SUBBANDS_DEFAULT_NUMBER);
+        connect(capture.data(), &AudioCapture::dataProcessed,
+                this, &InputOutputPatchEditor::slotAudioUpdateLevel);
+        capture->registerBandsNumber(FREQ_SUBBANDS_DEFAULT_NUMBER);
     }
     else
     {
-        m_inputCapture->unregisterBandsNumber(FREQ_SUBBANDS_DEFAULT_NUMBER);
-        disconnect(m_inputCapture, SIGNAL(dataProcessed(double*,int,double,quint32)),
-                   this, SLOT(slotAudioUpdateLevel(double*,int,double,quint32)));
+        // The one it was asked of, which goes when the input is changed
+        const QSharedPointer<AudioCapture> capture = m_inputCapture.toStrongRef();
+        m_inputCapture.clear();
+        if (capture.isNull())
+            return;
+        capture->unregisterBandsNumber(FREQ_SUBBANDS_DEFAULT_NUMBER);
+        disconnect(capture.data(), &AudioCapture::dataProcessed,
+                   this, &InputOutputPatchEditor::slotAudioUpdateLevel);
     }
 }
 
-void InputOutputPatchEditor::slotAudioUpdateLevel(double *spectrumBands, int size, double maxMagnitude, quint32 power)
+void InputOutputPatchEditor::slotAudioUpdateLevel(const QVector<double> &spectrumBands, double maxMagnitude, quint32 power)
 {
     Q_UNUSED(spectrumBands)
-    Q_UNUSED(size)
     Q_UNUSED(maxMagnitude)
 
     // Decaying peak meter. The raw per-frame power spikes for a single ~20ms
