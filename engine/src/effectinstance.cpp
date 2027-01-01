@@ -16,6 +16,7 @@
 #include "wledfixture.h"
 #include "colourmatch.h"
 #include "aimsolver.h"
+#include "shareddimmer.h"
 #include "matriximage.h"
 
 #include "doc.h"
@@ -2760,6 +2761,7 @@ void EffectInstance::readFixtureFacts(const Fixture *fxi, FixtureFacts &f) const
     f.arms = AimSolver::arms(fxi);
     f.spin.clear();
     f.headChannels.clear();
+    f.sharedDimmer = QLCChannel::invalid();
     const QLCFixtureMode *mode = fxi->fixtureMode();
     if (mode == nullptr)
         return;
@@ -2783,6 +2785,12 @@ void EffectInstance::readFixtureFacts(const Fixture *fxi, FixtureFacts &f) const
                     whole << c;
             f.headChannels[h] = whole;
         }
+        const quint32 master = mode->masterIntensityChannel();
+        if (nh > 1 && master != QLCChannel::invalid())
+            for (const QList<quint32> &own : std::as_const(f.headChannels))
+                for (quint32 c : own)
+                    if (c != master && SharedDimmer::isEmitter(mode->channel(c)))
+                        f.sharedDimmer = master;
     }
 
     // Free rotation, head by head: read once, here, not every tick -- and
@@ -3940,6 +3948,15 @@ QList<uchar> EffectInstance::patternSlots(const QLCFixtureMode *mode, quint32 &c
     return out;
 }
 
+/** Whether what is under an effect can be read on @p channel: one that starts
+ *  each frame from 0 (HTP). Any other keeps the last value written. */
+static bool startsFromUnder(Fixture *fxi, quint32 channel)
+{
+    const QLCChannel *ch = fxi->channel(channel);
+    return fxi->forcedHTPChannels().contains(int(channel))
+        || (ch != nullptr && ch->group() == QLCChannel::Intensity && !fxi->forcedLTPChannels().contains(int(channel)));
+}
+
 QList<EffectInstance::DmxWrite>
 EffectInstance::parseIntents(const QJSValue &intents,
                               const QList<EffectInstance::EffectCell> &cells,
@@ -4746,7 +4763,8 @@ EffectInstance::parseIntents(const QJSValue &intents,
         }
 
         if (mixed)
-            mixOver(writes, mixFrom, mix, fxi, headChannels);
+            mixOver(writes, mixFrom, mix, fxi, headChannels,
+                    facts != m_facts.constEnd() ? facts->sharedDimmer : QLCChannel::invalid());
     }
 
     /* A master dimmer is the fixture's, not a head's: each head of a two-arm
@@ -4787,8 +4805,20 @@ EffectInstance::parseIntents(const QJSValue &intents,
 
     // A value now, not a share of the look's (its heads are together above).
     for (DmxWrite &w : writes)
-        if (w.mixed)
-            w.scale = -1.0f;
+    {
+        if (!w.mixed)
+            continue;
+        w.scale = -1.0f;
+        // One dimmer for a bar of pixels that keeps its last value: as mixOver() has a head's own.
+        Fixture *fxi = w.shared ? m_doc->fixture(w.fixtureId) : nullptr;
+        if (fxi != nullptr && !startsFromUnder(fxi, w.channel) && !hasSceneBaseValue(w.fixtureId, w.channel))
+        {
+            w.value = uchar(qBound(0, qRound(w.value * w.mix), 255));
+            w.mixed = w.shared = false;
+            w.mix = w.depth = 1.0f;
+            m_mixedLast.insert(upKey(w.fixtureId, w.channel), qMakePair(w, 0));
+        }
+    }
     letGoOfMixed(writes);
 
     if (isTail())
@@ -4802,13 +4832,18 @@ EffectInstance::parseIntents(const QJSValue &intents,
  *  them. A place on a wheel or a speed means nothing part way: those stay
  *  whole, at 0 too (a wheel turned in the dark, before its light comes up).
  *  The colour of a light with a dimmer leads its level a little, so one that
- *  was dark comes up in that colour and not on its way to it. */
+ *  was dark comes up in that colour and not on its way to it. A cell of many
+ *  on @p sharedDimmer doesn't: what it shows is worked out (SharedDimmer). */
 void EffectInstance::mixOver(QList<DmxWrite> &writes, int from, float mix, Fixture *fxi,
-                             const QList<quint32> &headChannels) const
+                             const QList<quint32> &headChannels, quint32 sharedDimmer) const
 {
     bool dims = false;
     for (int k = from; k < writes.size(); ++k)
-        dims = dims || writes.at(k).scale >= 0.0f;
+        if (writes.at(k).scale >= 0.0f)
+        {
+            writes[k].shared = writes.at(k).channel == sharedDimmer;
+            dims = dims || !writes.at(k).shared;
+        }
     const float lead = dims ? 1.0f - (1.0f - mix) * (1.0f - mix) : mix;
     const QList<int> forcedHTP = fxi->forcedHTPChannels(), forcedLTP = fxi->forcedLTPChannels();
     for (int k = int(writes.size()) - 1; k >= from; --k)

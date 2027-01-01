@@ -18,6 +18,8 @@
 */
 
 #include <QDebug>
+#include <QPair>
+#include <QVarLengthArray>
 #include <cmath>
 
 #include "genericfader.h"
@@ -344,10 +346,20 @@ void GenericFader::removeAll()
         if (fc.isInert())
             showOnFixture(fc, 0);
     m_channels.clear();
+    m_shared.clear();
 }
 
-void GenericFader::replaceAllDistinct(const QList<FadeChannel> &channels)
+void GenericFader::replaceAllDistinct(const QList<FadeChannel> &channels, const QVector<SharedDimmer> &shared)
 {
+    // With or without them, a frame sees the channels and their bars together.
+    if (!shared.isEmpty() || !m_shared.isEmpty())
+    {
+        std::lock_guard<ChannelsLock> l(m_channelsLock);
+        m_shared.clear();
+        replaceAllDistinct(channels);
+        m_shared = shared;
+        return;
+    }
     /* The same channels as it holds (an effect's, tick after tick): each
        given its new values where it is. A whole new table a tick was a
        fifth of a burning rig's EffectScriptRunner::writeDMX(), 24,000
@@ -558,6 +570,13 @@ void GenericFader::write(Universe *universe)
     // EffectScriptRunner's own Override fader, below it), so the two mixes
     // never apply to one write: the hit mixes over what the effect wrote.
     const bool hitMix = m_mixMode != MixOff;
+    /* A bar of pixels with one dimmer, a ring on some of them: its channels
+       go together (SharedDimmer), from what is under them now. */
+    QVarLengthArray<QPair<int, uchar>, 64> bars;
+    if (!m_shared.isEmpty() && !hitMix && !m_fadeOut)
+        for (const SharedDimmer &bar : std::as_const(m_shared))
+            bar.lay([universe, &bar](int c) { return universe->preGMValue(bar.first + c); },
+                    [&bars, &bar](int c, uchar value) { bars.append(qMakePair(bar.first + c, value)); });
     QMutableHashIterator <quint32,FadeChannel> it(m_channels);
     while (it.hasNext() == true)
     {
@@ -736,6 +755,9 @@ void GenericFader::write(Universe *universe)
             it.remove();
         }
     }
+
+    for (const QPair<int, uchar> &value : std::as_const(bars))
+        universe->write(value.first, value.second, true);
 
     // An override hit let go of: gone once it is all the way out.
     if (m_mixMode == MixOut && m_mix <= 0.0)

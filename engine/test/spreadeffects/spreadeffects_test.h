@@ -146,6 +146,11 @@ private slots:
     /** Through the runner and the faders to DMX: over a blue cue the ring
      *  goes by and the blue is back, on step bars and on a par's dimmer. */
     void ringLeavesTheCueUnderItAsItWas();
+    /** Over a bar whose cells share one dimmer, the cue's at 0, part way up
+     *  and full: only the cells a ring is on change, every frame, and the
+     *  rest give the light they did. */
+    void ringOnABarWithOneDimmer_data();
+    void ringOnABarWithOneDimmer();
     /** The spreads over 96 step bars (6,144 heads): what a tick costs,
      *  host and script, reported (QLC_SHOT_DIR gets the numbers); the
      *  places are worked out once at that size. Lightning Spread's script,

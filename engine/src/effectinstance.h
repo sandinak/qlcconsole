@@ -101,6 +101,7 @@ public:
         int     over = 0;        // > 0: it plays for an override hit, over that hit's own
                                  // values: the runner's place for it (overHit())
         bool    mixed = false;   // the script's own "mix": over what is under it, by
+        bool    shared = false;  //      on the one dimmer of all its fixture's cells (SharedDimmer)
         float   mix = 1.0f;      //      this much (depth starts as this, and the
                                  //      effect's own fade takes its share of it)
     };
@@ -632,6 +633,9 @@ private:
          *  script sees them: made once, changed in place. */
         QJSValue lastSpotObj, lookAimObj;
         QVector<int> arms;              //!< AimSolver::arms(): each aimed on its own
+        /** The one dimmer over heads that each have a colour (a bar of
+         *  pixels, two arms): QLCChannel::invalid() when there is none. */
+        quint32 sharedDimmer = QLCChannel::invalid();
         /** This head's own channels, with the whole fixture's for a head
          *  that has none: read off the mode when the fixture changes, not
          *  once a head a tick (a QLCFixtureHead copy is six containers). */
@@ -708,7 +712,7 @@ private:
      *  what is under them; letGoOfMixed(): those it had to scale instead,
      *  put out once it is done with them. */
     void mixOver(QList<DmxWrite> &writes, int from, float mix, Fixture *fxi,
-                 const QList<quint32> &headChannels) const;
+                 const QList<quint32> &headChannels, quint32 sharedDimmer) const;
     void letGoOfMixed(QList<DmxWrite> &writes) const;
     /** A tail's look on the heads its wave plays: @p writes gains what the
      *  look set there and the wave does not (DmxWrite::heldWith). */

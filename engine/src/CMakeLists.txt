@@ -125,6 +125,7 @@ add_library(${module_name} SHARED
     showtreecommandtyped.cpp
     showtreecommandtry.cpp
     showtreecommandchange.cpp
+    shareddimmer.h
     showtreecontroller.cpp showtreecontroller.h
     showtreereplay.cpp
     showtreetry.cpp

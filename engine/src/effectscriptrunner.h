@@ -40,6 +40,7 @@
 #include "showclock.h"
 #include "stagebeams.h"
 #include "genericfader.h"
+#include "shareddimmer.h"
 
 class AudioCapture;
 class Doc;
@@ -55,8 +56,20 @@ class QLC_ENGINE_EXPORT EffectScriptRunner final : public QObject, public DMXSou
 public:
     /** Several effects' writes to one channel, layered: colours set it, a
      *  dimmer on a head with no dimmer channel scales what's set (see
-     *  EffectInstance::DmxWrite::scale). One write per channel back. */
-    static QList<EffectInstance::DmxWrite> composeWrites(const QList<EffectInstance::DmxWrite> &writes);
+     *  EffectInstance::DmxWrite::scale). One write per channel back.
+     *
+     *  With @p shared: the dimmers among them that a ring is over by some of
+     *  their cells (DmxWrite::shared), and every cell of those: the ones no
+     *  effect writes are written too, as what is under them. */
+    static QList<EffectInstance::DmxWrite> composeWrites(const QList<EffectInstance::DmxWrite> &writes,
+                                                         const Doc *doc = nullptr,
+                                                         QVector<SharedDimmer> *shared = nullptr);
+private:
+    /** composeWrites()'s: the cells of each of @p shared, @p dimmers their
+     *  dimmers' places in @p composed. */
+    static void fillCells(QList<EffectInstance::DmxWrite> &composed, const QVector<int> &dimmers,
+                          const Doc *doc, QVector<SharedDimmer> &shared);
+public:
 
     explicit EffectScriptRunner(Doc *doc);
     ~EffectScriptRunner() override;

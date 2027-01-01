@@ -175,6 +175,9 @@ private slots:
     void anAnswerWithMixGoesThatFarOver();
     /** ...and with the levels of other effects on the same channel. */
     void anAnswerWithMixComposesWithLevels();
+    /** One dimmer for many coloured cells, a ring on some: the rest give the
+     *  light they did, with other effects above and below it too. */
+    void aRingOnCellsWithOneDimmerKeepsTheLightOfTheRest();
 
     /** Assigning a single fixture targets only that fixture. */
     void singleFixtureTargetOnly();
