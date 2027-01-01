@@ -39,6 +39,8 @@
 #include <QTemporaryDir>
 #include <QImage>
 #include <QColorDialog>
+#include <QFileDialog>
+#include <QMessageBox>
 #include <QSignalSpy>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -1843,6 +1845,171 @@ void LookEditor_Test::wledOnlyEffectsNeedAWledTarget()
     const QStringList with = inWledTab();
     QVERIFY2(with.size() > 10, qPrintable(QString("%1 with a WLED target").arg(with.size())));
     ed.closeEffectPicker(true);
+}
+
+namespace
+{
+/* Answers the windows an effect's buttons open: a file to pick, a question
+   (its first button that isn't Cancel), an editor to shut. */
+class Answers : public QObject
+{
+public:
+    explicit Answers(const QString &file) : m_file(file)
+    {
+        QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+        connect(&m_timer, &QTimer::timeout, this, [this]() { answer(); });
+        m_timer.start(10);
+    }
+    QStringList said;
+
+private:
+    void answer()
+    {
+        QWidget *w = QApplication::activeModalWidget();
+        if (QFileDialog *d = qobject_cast<QFileDialog *>(w))
+        {
+            d->setDirectory(QFileInfo(m_file).path());
+            d->findChild<QLineEdit *>()->setText(QFileInfo(m_file).fileName());
+            QMetaObject::invokeMethod(d, "accept");
+        }
+        else if (QMessageBox *m = qobject_cast<QMessageBox *>(w))
+        {
+            said << m->text();
+            for (QAbstractButton *b : m->buttons())
+                if (m->buttonRole(b) != QMessageBox::RejectRole || m->buttons().size() == 1)
+                    return b->click();
+        }
+        else if (QDialog *d = qobject_cast<QDialog *>(w))
+        {
+            said << d->windowTitle();
+            d->reject();
+        }
+    }
+    QString m_file;
+    QTimer m_timer;
+};
+
+QByteArray redScript(int red)
+{
+    return QStringLiteral("(function() { var effect = new Object; effect.apiVersion = 1;"
+                          " effect.name = \"my-effect\"; effect.fixtureTypes = [\"rgb\"];"
+                          " effect.parameters = [{ name: \"word\", type: \"text\", defaultValue: \"\" }];"
+                          " effect.tick = function(f) { return f.map(function() { return { r: %1 }; }); };"
+                          " return effect; })()").arg(red).toUtf8();
+}
+
+void writeScript(const QString &name, const QByteArray &source)
+{
+    const QDir folder = EffectScriptCache::userScriptsDirectory();
+    QVERIFY(folder.exists() || folder.mkpath("."));
+    QFile f(folder.filePath(name));
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(source);
+}
+
+QByteArray sourceOf(const QLCPalette *p)
+{
+    QFile f(p->scriptPath());
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+}
+
+/* Export… on one computer, Import… on another that has a script of the same
+   name. Its words were dropped, and it played the other one's script. */
+void LookEditor_Test::anEffectGoesToAnotherComputer()
+{
+    QTemporaryDir hers, his, between;
+    const QByteArray wasHome = qgetenv("HOME");
+    struct Restore { QByteArray h; ~Restore() { qputenv("HOME", h); } } restore{ wasHome };
+    const QString file = between.filePath("Her effect.qxfx");
+    {
+        qputenv("HOME", hers.path().toUtf8());
+        writeScript("my-effect.js", redScript(255));
+        Doc doc(this);
+        doc.effectScriptRunner()->cache()->rescan();
+        QLCPalette *p = new QLCPalette(QLCPalette::Effect, &doc);
+        p->setName("Her effect");
+        p->setScriptPath(doc.effectScriptRunner()->cache()->scriptPath("my-effect"));
+        p->setEffectStringParam("word", "WICKED");
+        p->setEffectParamValue("__spreadAmount", 0.5);
+        QVERIFY(doc.addPalette(p));
+        LookEditor ed(&doc);
+        ed.setPalette(p->id());
+        Answers answers(file);
+        ed.slotExportEffect();
+        QVERIFY2(QFile::exists(file), qPrintable(answers.said.join(" / ")));
+    }
+    {
+        qputenv("HOME", his.path().toUtf8());
+        writeScript("my-effect.js", redScript(1));
+        Doc doc(this);
+        doc.effectScriptRunner()->cache()->rescan();
+        doc.effectScriptRunner()->presetCache()->rescan();
+        QLCPalette *p = new QLCPalette(QLCPalette::Effect, &doc);
+        QVERIFY(doc.addPalette(p));
+        LookEditor ed(&doc);
+        ed.setPalette(p->id());
+        Answers answers(file);
+        ed.slotImportEffect();
+        QCOMPARE(answers.said.size(), 1);
+        QVERIFY2(answers.said.first().contains("Yours is as it was"), qPrintable(answers.said.first()));
+        int row = -1;
+        for (int i = 0; i < ed.m_effectScriptCombo->count(); ++i)
+            if (ed.m_effectScriptCombo->itemData(i).toString() == "Her effect")
+                row = i;
+        QVERIFY(row >= 0);
+        ed.m_effectScriptCombo->setCurrentIndex(row);
+        QCOMPARE(p->effectPreset(), QString("Her effect"));
+        QCOMPARE(sourceOf(p), redScript(255));
+        QCOMPARE(p->effectStringParam("word"), QString("WICKED"));
+        QCOMPARE(p->effectParamValue("__spreadAmount", 0.0), 0.5);
+        QVERIFY(EffectOrigin::differences(&doc, p).isEmpty());
+        QFile mine(EffectScriptCache::userScriptsDirectory().filePath("my-effect.js"));
+        QVERIFY(mine.open(QIODevice::ReadOnly));
+        QCOMPARE(mine.readAll(), redScript(1));
+    }
+}
+
+/* Edit Script… wrote into the app's own file: gone with the next update. */
+void LookEditor_Test::editingOneOfOursMakesACopy()
+{
+    QTemporaryDir home, app;
+    const QByteArray wasHome = qgetenv("HOME");
+    qputenv("HOME", home.path().toUtf8());
+    struct Restore
+    {
+        QByteArray h;
+        ~Restore() { qputenv("HOME", h); EffectScriptCache::setSystemDirectoriesOverride(QString(), QString()); }
+    } restore{ wasHome };
+    const QString ours = app.filePath("glow.js");
+    {
+        QFile f(ours);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(redScript(9).replace("my-effect", "Glow"));
+    }
+    EffectScriptCache::setSystemDirectoriesOverride(app.path(), app.path());
+
+    Doc doc(this);
+    doc.effectScriptRunner()->cache()->rescan();
+    QLCPalette *p = new QLCPalette(QLCPalette::Effect, &doc);
+    p->setScriptPath(ours);
+    p->setEffectStringParam("word", "OZ");
+    QVERIFY(doc.addPalette(p));
+    LookEditor ed(&doc);
+    ed.setPalette(p->id());
+    Answers answers(ours);
+    ed.slotEditEffectScript();
+    QCOMPARE(answers.said.size(), 2);       // the question, and the script's editor
+    QVERIFY2(p->scriptPath().startsWith(home.path()), qPrintable(p->scriptPath()));
+    QVERIFY(sourceOf(p).contains("effect.name = \"My Glow\""));
+    QCOMPARE(p->effectStringParam("word"), QString("OZ"));
+    // A script of their own is simply opened.
+    const QString mine = p->scriptPath();
+    ed.slotEditEffectScript();
+    QCOMPARE(answers.said.size(), 3);
+    QCOMPARE(p->scriptPath(), mine);
+    QFile f(ours);
+    QVERIFY(f.open(QIODevice::ReadOnly) && f.readAll().contains("\"Glow\""));
 }
 
 void LookEditor_Test::anEffectSaysWhereItCameFrom()

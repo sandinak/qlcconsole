@@ -65,7 +65,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;
     effect.version     = 1;
     effect.name        = "Fire Spread";
     effect.description = "The stage catches fire from the look's Aim target and the fire spreads out until everything burns";

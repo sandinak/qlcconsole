@@ -44,7 +44,7 @@ A Generator is a `.js` file returning one `effect` manifest object:
 ```js
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;                  // "API versions", below
     effect.name        = "My Effect";        // shown in the effect picker
     effect.description = "One-line tooltip";
     effect.notes       = "Longer help text shown in the look editor panel";
@@ -67,6 +67,40 @@ trailing `()` with no semicolon issues). Standard JS is available; there is **no
 `require`, DOM, filesystem, or wall-clock — see Design Tenets (section 8).
 
 ---
+
+### API versions
+
+`effect.apiVersion` is the version of this API the script was written for. An
+app with an older one refuses it ("it needs a newer qlcconsole") where it
+would run it without what it asks for and light nothing. Say the lowest one
+that has everything the script uses:
+
+| Version | Release | Brought |
+|---|---|---|
+| 1 | 0.6 and before | Everything not named below |
+| 2 | 0.7 | Manifest: `startPoint`, `runSteps`, `colourNames`, `mirrorPairs`, `playsPalettes`, `catches`, `floorFollow`. Fixtures: `ownStrobe`, `isLaser`, `mirrorOf`, `floorLevel`, `floorZ`, the tags `"laser"`, `"fixed"`, `"floor"` and `"strobe"`. Inputs: `_runs`, `_cycles`, `_ended`, `_seed`, `_timeRate`, `_dt`, `_startFrom` / `_startOrder` / `_startFar`, `_caught`. Answers: `mix`, `strobe`, `pattern`. Parameters: `tune`, `warnAbove`. |
+
+0.6 reads only whether there is a version at all, so it still runs a script
+that says 2, without those.
+
+**What is released stays.** People's shows, My Effects and the files they give
+each other name a script, its settings, and an option by its number. So an
+effect that shipped is not removed or renamed (`effect.hidden` takes it out of
+the lists), a setting keeps its name (a better one lists the old in
+`aliases`), its default and at least its range, and new options go at the end.
+`EffectFile_Test::whatIsReleasedStays` checks that against
+`engine/test/effectfile/promise.txt`.
+
+**Adding to the API:** the first change after a release that brings something
+new raises `EffectScript::ApiVersion` and adds a row here. Each new name goes
+into `engine/test/effectfile/api.txt` with that version, and the scripts that
+use it say it. `EffectFile_Test::aScriptSaysTheApiItUses` fails until they do.
+
+Some of version 2 is there for one effect each, and the work is done in the
+app, not in the script: `playsPalettes` (Palette Steps), `catches` (Catch),
+`floorFollow` (Followspot), `mirrorPairs` (Fire Spread, Spell Spread) and the
+number answers (`__packedAnswers`). They stay for as long as those effects do,
+but may grow with them: a script of your own is better off with the rest.
 
 ## 3. Manifest fields
 

@@ -10,7 +10,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;
     effect.name        = "Palette Steps";
     effect.description = "Steps through the look's colour palettes, one after another";
     effect.tab         = "Color";
