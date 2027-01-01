@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QJSEngine>
 #include <QSemaphore>
 #include <atomic>
 #include <thread>
@@ -601,6 +602,103 @@ void RGBScript_Test::runScripts()
             }
         }
     }
+}
+
+void RGBScript_Test::randomSinglesLightEachPixelOnce_data()
+{
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<bool>("fills");
+
+    QTest::newRow("Random Single") << "Random Single" << false;
+    QTest::newRow("Random Fill Single") << "Random Fill Single" << true;
+}
+
+void RGBScript_Test::randomSinglesLightEachPixelOnce()
+{
+    QFETCH(QString, name);
+    QFETCH(bool, fills);
+
+    const uint colour = 0xabcdef;
+    const auto lit = [colour](const RGBMap &map) {
+        QSet<int> pixels;
+        for (int y = 0; y < map.size(); y++)
+        {
+            for (int x = 0; x < map[y].size(); x++)
+            {
+                if (map[y][x] == colour)
+                    pixels << y * int(map[y].size()) + x;
+                else if (map[y][x] != 0)
+                    pixels << -1;       // a colour of its own
+            }
+        }
+        return pixels;
+    };
+
+    RGBScript script(m_doc);
+    QVERIFY(script.load(QDir(INTERNAL_SCRIPTDIR).filePath(name.toLower().remove(' ') + ".js")));
+    QCOMPARE(script.name(), name);
+    const QSize small(7, 11);
+    QSet<int> seen;
+    for (int step = 0; step < 77; step++)
+    {
+        RGBMap map;
+        script.rgbMap(small, colour, step, map);
+        QCOMPARE(map.size(), 11);
+        const QSet<int> now = lit(map);
+        QVERIFY(!now.contains(-1));
+        QCOMPARE(now.size(), fills ? step + 1 : 1);
+        QVERIFY(!fills || now.contains(seen));
+        seen += now;
+        QCOMPARE(seen.size(), step + 1);
+    }
+
+    // A wall of LEDs: each round starts with a new order.
+    for (int step = 0; step < 2; step++)
+    {
+        RGBMap map;
+        script.rgbMap(QSize(160, 90), colour, step, map);
+        QCOMPARE(map.size(), 90);
+        QCOMPARE(lit(map).size(), fills ? step + 1 : 1);
+    }
+}
+
+void RGBScript_Test::connectDotsTreeIsQuick()
+{
+    QFile file(QDir(INTERNAL_SCRIPTDIR).filePath("connectdots.js"));
+    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString text = QString::fromUtf8(file.readAll());
+    const qsizetype from = text.indexOf("  function buildEdgesTree(dots){"), to = text.indexOf("\n  }\n", from);
+    QVERIFY(from > 0 && to > from);
+
+    // Each look at a dot's place is counted. Each line joins a new dot to the
+    // others by the shortest way there is.
+    QJSEngine engine;
+    const QJSValue check = engine.evaluate(QStringLiteral(
+        "(function(tree, n) {"
+        " var looks = 0, dots = [], joined = [0];"
+        " function place(v) { return { at: v, valueOf: function() { looks++; return v; } }; }"
+        " for (var i = 0; i < n; i++)"
+        "   dots.push({ x: place((i * 37) % 101), y: place((i * 53) % 89) });"
+        " function far(a, b) { var x = dots[a].x.at - dots[b].x.at, y = dots[a].y.at - dots[b].y.at; return x * x + y * y; }"
+        " var lines = tree(dots);"
+        " if (lines.length !== n - 1) return 'lines: ' + lines.length;"
+        " for (var l = 0; l < lines.length; l++) {"
+        "   var best = Infinity;"
+        "   if (joined.indexOf(lines[l][0]) < 0 || joined.indexOf(lines[l][1]) >= 0) return 'not a new dot: ' + l;"
+        "   for (var a = 0; a < joined.length; a++)"
+        "     for (var b = 0; b < n; b++)"
+        "       if (joined.indexOf(b) < 0) best = Math.min(best, far(joined[a], b));"
+        "   if (far(lines[l][0], lines[l][1]) !== best) return 'not the nearest: ' + l;"
+        "   joined.push(lines[l][1]);"
+        " }"
+        " return looks; })"));
+    QVERIFY2(check.isCallable(), qPrintable(check.toString()));
+    const QJSValue tree = engine.evaluate(QLatin1Char('(') + text.mid(from, to + 4 - from) + QLatin1Char(')'));
+    QVERIFY2(tree.isCallable(), qPrintable(tree.toString()));
+    const QJSValue looks = check.call({ tree, 60 });
+    QVERIFY2(looks.isNumber(), qPrintable(looks.toString()));
+    // Every pair twice at most, two dots of two numbers each
+    QVERIFY2(looks.toInt() <= 60 * 60 * 4, qPrintable(looks.toString()));
 }
 
 QTEST_MAIN(RGBScript_Test)
