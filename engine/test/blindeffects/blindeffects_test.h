@@ -28,6 +28,9 @@ private slots:
     void aDimmerEffectPulsesBlind();
     /** A position effect blind: the mover sweeps, the same time the same place. */
     void aPositionEffectMovesBlind();
+    /** A ring over a bar whose cells share one dimmer, down in the cue: the
+     *  cells it is on are red, and the cue's blue stays dark on the rest. */
+    void aRingOnABarWithOneDimmerBlind();
     /** The stage's frames stay byte for byte what they were while a blind
      *  effect animates, and the stage's effect runner never hears of it. */
     void theStageIsUntouchedWhileBlindEffectsRun();

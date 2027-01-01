@@ -55,6 +55,7 @@
 #include "righeads.h"
 #include "stagetarget.h"
 #include "blocking.h"
+#include "../common/pixelbar.h"
 
 namespace
 {
@@ -2365,6 +2366,92 @@ void SpreadEffects_Test::ringLeavesTheCueUnderItAsItWas()
     QVERIFY2(parRed > 200 && parLevel > 200, qPrintable(QString("the par got to %1, red %2").arg(parLevel).arg(parRed)));
     QVERIFY2(blueAgain >= 2, qPrintable(QString("back to the cue's blue %1 times").arg(blueAgain)));
     /* Left playing, as theCueUnderShowsUntilTheSpellArrives() is. */
+}
+
+void SpreadEffects_Test::ringOnABarWithOneDimmer_data()
+{
+    QTest::addColumn<int>("level");
+    QTest::newRow("down") << 0;
+    QTest::newRow("part way up") << 100;
+    QTest::newRow("full") << 255;
+}
+
+void SpreadEffects_Test::ringOnABarWithOneDimmer()
+{
+    QFETCH(int, level);
+    const int cells = 40;
+    Fixture *bar = barWithOneDimmer(m_doc, cells, 8000, 10);
+    QVERIFY(bar != nullptr);
+    // The cue: every cell blue, the dimmer at its level.
+    Scene *under = new Scene(m_doc);
+    m_doc->addFunction(under);
+    under->setValue(bar->id(), 0, uchar(level));
+    for (int c = 0; c < cells; ++c)
+        under->setValue(bar->id(), quint32(3 + 3 * c), 255);
+    QLCPalette *fx = effectPalette(m_doc, "ring.js", { { "rate", 0.5 }, { "ringTime", 1.0 }, { "width", 200.0 },
+                                                       { "weaker", 0.0 } });
+    Scene *over = layerOf(m_doc, { bar }, aimAt(m_doc, QVector3D(0, 1, 0)), fx, QColor(255, 0, 0));
+
+    MasterTimer *timer = m_doc->masterTimer();
+    under->start(timer, FunctionParent::master());
+    over->start(timer, FunctionParent::master());
+    int strongest = 0, between = 0, lit = 0;
+    double dimmer = 0;
+    /* A frame, and what each cell gives in it: its value by the bar's
+       dimmer. Half a step of either is the rounding. False when a cell does
+       not give what the cue has there, @p cue of it, less the ring's share. */
+    QString wrong;
+    auto frame = [&](int cue) {
+        timer->timerTick();
+        QTest::qWait(15);
+        QList<Universe *> unis = m_doc->inputOutputMap()->claimUniverses();
+        for (Universe *u : unis)
+            u->processFaders();
+        const QByteArray dmx = unis.first()->preGMValues().mid(10, 1 + 3 * cells);
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        dimmer = uchar(dmx.at(0));
+        lit = 0;
+        for (int c = 0; c < cells; ++c)
+        {
+            const double red = uchar(dmx.at(1 + 3 * c)) * dimmer / 255.0;
+            const double blue = uchar(dmx.at(3 + 3 * c)) * dimmer / 255.0;
+            lit += red > 1.5 ? 1 : 0;
+            strongest = qMax(strongest, int(red));
+            // (The ring is at full: its red is its share.)
+            if (cue >= 0 ? qAbs(blue - cue * (1.0 - red / 255.0)) > 2.5 : blue > level + 2.5)
+                wrong = QString("cell %1, dimmer %2: blue gives %3 with red at %4").arg(c).arg(dimmer).arg(blue).arg(red);
+        }
+        return wrong.isEmpty();
+    };
+    QElapsedTimer clock;
+    clock.start();
+    while (clock.elapsed() < 20000 && (strongest < 200 || between < 3))
+    {
+        QVERIFY2(frame(level), qPrintable(wrong));
+        QVERIFY2(lit <= 16, qPrintable(QString("%1 cells red").arg(lit)));     // 2 m of 8, and its edges
+        QVERIFY(dimmer >= level);
+        if (strongest > 0 && lit == 0)
+        {
+            QCOMPARE(int(dimmer), level);
+            ++between;
+        }
+    }
+    QVERIFY2(strongest >= 200, qPrintable(QString("the ring got to %1").arg(strongest)));
+    QVERIFY(between >= 3);
+    // Fade and Stop with a ring on it: down from there, and no blue on the way.
+    for (clock.restart(); clock.elapsed() < 20000 && lit == 0; )
+        QVERIFY2(frame(level), qPrintable(wrong));
+    QVERIFY(lit > 0);
+    // (As MasterTimer::fadeAndStopAll(), which waits for a timer of its own.)
+    for (Universe *u : m_doc->inputOutputMap()->claimUniverses())
+        u->setFaderFadeOut(300);
+    m_doc->inputOutputMap()->releaseUniverses(false);
+    under->stop(FunctionParent::master());
+    over->stop(FunctionParent::master());
+    m_doc->effectScriptRunner()->stopAtOnce();
+    for (clock.restart(); clock.elapsed() < 20000 && (clock.elapsed() < 600 || dimmer > 0); )
+        QVERIFY2(frame(-1), qPrintable("fading: " + wrong));
+    QCOMPARE(int(dimmer), 0);
 }
 
 void SpreadEffects_Test::theStepBarsTickCost()

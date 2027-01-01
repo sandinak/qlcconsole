@@ -1257,14 +1257,13 @@ static int lookUse(const QLCPalette *effect)
     if (it != known.constEnd())
         return it.value();
     int use = path.endsWith(QLatin1String("wled-device.js")) ? Uses : 0;
-    QFile f(path);
-    if (use == 0 && f.open(QIODevice::ReadOnly))
+    if (use == 0)
     {
         static const QRegularExpression flies(QStringLiteral("\\beffect\\.flies\\s*=\\s*true"));
-        const QByteArray src = f.readAll();
-        if (src.contains("palettes.look") || src.contains("WLED.segment"))
+        const QString src = EffectScriptCache::source(path);
+        if (src.contains(QLatin1String("palettes.look")) || src.contains(QLatin1String("WLED.segment")))
             use |= Uses;
-        if (flies.match(QString::fromUtf8(src)).hasMatch())
+        if (flies.match(src).hasMatch())
             use |= Owns;
     }
     known.insert(path, use);

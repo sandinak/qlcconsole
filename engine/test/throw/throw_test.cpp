@@ -768,6 +768,24 @@ void Throw_Test::aBarWithOneDimmerIsDarkButForItsCells()
     QVERIFY(lit(1).isEmpty());
     for (int c = 0; c < 40; ++c)
         QCOMPARE(output(m_doc, bar, 3 + 3 * c), 100);
+    t.scene->stop(FunctionParent::master());
+    under->stop(FunctionParent::master());
+    show.wait(100);
+    // Kept dark by its dimmer, with its cells blue: only the cells the ball is over light.
+    Scene *down = new Scene(m_doc);
+    m_doc->addFunction(down);
+    down->setValue(bar->id(), 0, 0);
+    for (int c = 0; c < 40; ++c)
+        down->setValue(bar->id(), quint32(3 + 3 * c), 255);
+    down->start(m_doc->masterTimer(), FunctionParent::master());
+    show.wait(100);
+    t.scene->start(m_doc->masterTimer(), FunctionParent::master());
+    show.wait(800);
+    QVERIFY(output(m_doc, bar, 0) > 200);
+    QCOMPARE(lit(1), red);
+    QVERIFY2(lit(3).isEmpty(), qPrintable(QString("%1 cells show the cue's blue").arg(lit(3).size())));
+    show.wait(1200);
+    QCOMPARE(output(m_doc, bar, 0), 0);
 }
 
 void Throw_Test::itIsOverByItselfAndStaysIsNot()

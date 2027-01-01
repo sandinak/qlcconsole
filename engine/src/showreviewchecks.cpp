@@ -1614,12 +1614,12 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                "spotters in Settings ▸ Hazards.")
                 .arg(unheld.join(QStringLiteral(", "))).arg(OutputRuleKeeper::kMaxSpotters),
             fixtureKeys(unheldIds), QByteArray("nohold"), QStringLiteral("hazards"), variantIds(unheldIds));
-    /* Spotters' phones with no show PIN: anyone on the show Wi-Fi who opens
-       the spotter page could hold a hazard for them. */
+    /* Spotters' phones with no show PIN: no phone may hold or arm then
+       (anyone on the show Wi-Fi could be that phone), so they never fire. */
     if (!phoned.isEmpty() && (ctx.doc()->operateSettings() == nullptr || !ctx.doc()->operateSettings()->hasPin()))
-        out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
-            tr("%1 held from a spotter's phone, but the show has no PIN: anyone on the show Wi-Fi who "
-               "opens the spotter page could hold it. Give the show a PIN (Settings ▸ Operate & PIN).")
+        out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
+            tr("%1 held from a spotter's phone, but the show has no PIN: no phone can hold or arm, so it "
+               "never fires. Give the show a PIN (Settings ▸ Operate & PIN).")
                 .arg(phoned.join(QStringLiteral(", "))),
             fixtureKeys(phonedIds), QByteArray("phonepin"), QStringLiteral("hazards"), variantIds(phonedIds));
     /* H2 (board Q410): "Spotters use their phones" is on, so the phones must

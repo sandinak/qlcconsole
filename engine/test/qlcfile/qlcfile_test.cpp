@@ -216,9 +216,10 @@ void QLCFile_Test::aFullDiskKeepsEachKind()
 }
 
 /* A write() first goes to a buffer, so what it returns says nothing yet of
-   the last 16 KB, and commit() in Qt 6.8.1 (GitHub's Linux build) doesn't
-   look at what became of them. So: whoever commits a file flushes it first,
-   and looks. Read from the source, for only that Qt shows it. */
+   the last 16 KB, and commit() in Qt 6.8.1 (GitHub's Linux build through
+   0.6.2) doesn't look at what became of them. So: whoever commits a file
+   flushes it first, and looks. Read from the source, for only that Qt
+   shows it. */
 void QLCFile_Test::everySaveLooksAtItsLastPart()
 {
     const QDir root(SOURCE_ROOT_DIR);

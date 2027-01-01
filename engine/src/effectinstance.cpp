@@ -16,6 +16,7 @@
 #include "wledfixture.h"
 #include "colourmatch.h"
 #include "aimsolver.h"
+#include "shareddimmer.h"
 #include "matriximage.h"
 
 #include "doc.h"
@@ -2806,6 +2807,7 @@ void EffectInstance::readFixtureFacts(const Fixture *fxi, FixtureFacts &f) const
     f.arms = AimSolver::arms(fxi);
     f.spin.clear();
     f.headChannels.clear();
+    f.sharedDimmer = QLCChannel::invalid();
     const QLCFixtureMode *mode = fxi->fixtureMode();
     if (mode == nullptr)
         return;
@@ -2829,6 +2831,12 @@ void EffectInstance::readFixtureFacts(const Fixture *fxi, FixtureFacts &f) const
                     whole << c;
             f.headChannels[h] = whole;
         }
+        const quint32 master = mode->masterIntensityChannel();
+        if (nh > 1 && master != QLCChannel::invalid())
+            for (const QList<quint32> &own : std::as_const(f.headChannels))
+                for (quint32 c : own)
+                    if (c != master && SharedDimmer::isEmitter(mode->channel(c)))
+                        f.sharedDimmer = master;
     }
 
     // Free rotation, head by head: read once, here, not every tick -- and
@@ -4125,6 +4133,15 @@ QList<uchar> EffectInstance::patternSlots(const QLCFixtureMode *mode, quint32 &c
     return out;
 }
 
+/** Whether what is under an effect can be read on @p channel: one that starts
+ *  each frame from 0 (HTP). Any other keeps the last value written. */
+static bool startsFromUnder(Fixture *fxi, quint32 channel)
+{
+    const QLCChannel *ch = fxi->channel(channel);
+    return fxi->forcedHTPChannels().contains(int(channel))
+        || (ch != nullptr && ch->group() == QLCChannel::Intensity && !fxi->forcedLTPChannels().contains(int(channel)));
+}
+
 QList<EffectInstance::DmxWrite>
 EffectInstance::parseIntents(const QJSValue &intents,
                               const QList<EffectInstance::EffectCell> &cells,
@@ -4936,14 +4953,13 @@ EffectInstance::parseIntents(const QJSValue &intents,
             }
         }
 
+        const quint32 sharedDimmer = facts != m_facts.constEnd() ? facts->sharedDimmer : QLCChannel::invalid();
         if (flies)
-            layOver(writes, mixFrom, fxi, head, headChannels, mix * out,
+            layOver(writes, mixFrom, fxi, head, headChannels, sharedDimmer, mix * out,
                     dimVal.isUndefined() ? 1.0f : qBound(0.0f, float(dimVal.toNumber()), 1.0f));
         else if (mixed)
-            mixOver(writes, mixFrom, mix, fxi, headChannels);
+            mixOver(writes, mixFrom, mix, fxi, headChannels, sharedDimmer);
     }
-    if (m_script.flies())
-        darkenRest(writes);
 
     /* A master dimmer is the fixture's, not a head's: each head of a two-arm
        beam sends its own level to the one channel. Those are one effect's
@@ -4983,8 +4999,20 @@ EffectInstance::parseIntents(const QJSValue &intents,
 
     // A value now, not a share of the look's (its heads are together above).
     for (DmxWrite &w : writes)
-        if (w.mixed)
-            w.scale = -1.0f;
+    {
+        if (!w.mixed)
+            continue;
+        w.scale = -1.0f;
+        // One dimmer for a bar of pixels that keeps its last value: as mixOver() has a head's own.
+        Fixture *fxi = w.shared ? m_doc->fixture(w.fixtureId) : nullptr;
+        if (fxi != nullptr && !startsFromUnder(fxi, w.channel) && !hasSceneBaseValue(w.fixtureId, w.channel))
+        {
+            w.value = uchar(qBound(0, qRound(w.value * w.mix), 255));
+            w.mixed = w.shared = false;
+            w.mix = w.depth = 1.0f;
+            m_mixedLast.insert(upKey(w.fixtureId, w.channel), qMakePair(w, 0));
+        }
+    }
     letGoOfMixed(writes);
 
     if (isTail())
@@ -4992,30 +5020,6 @@ EffectInstance::parseIntents(const QJSValue &intents,
 
     m_writeHint = int(writes.size());
     return writes;
-}
-
-/** Whether what a fader puts on @p channel is worked out from what is under
-    it afresh each frame: an LTP one keeps the last value written. */
-static bool startsFromUnder(Fixture *fxi, const QLCChannel *ch, quint32 channel)
-{
-    return fxi->forcedHTPChannels().contains(int(channel))
-           || (ch->group() == QLCChannel::Intensity && !fxi->forcedLTPChannels().contains(int(channel)));
-}
-
-static bool isEmitter(const QLCChannel *ch)
-{
-    if (ch == nullptr || (ch->group() != QLCChannel::Intensity && ch->group() != QLCChannel::Colour))
-        return false;
-    switch (ch->colour())
-    {
-    case QLCChannel::NoColour:
-    case QLCChannel::Cyan:
-    case QLCChannel::Magenta:
-    case QLCChannel::Yellow:
-        return false;       // a dimmer, a wheel, a filter
-    default:
-        return true;
-    }
 }
 
 float EffectInstance::underLevel(const Fixture *fxi, quint32 dimmer) const
@@ -5033,8 +5037,8 @@ float EffectInstance::underLevel(const Fixture *fxi, quint32 dimmer) const
     return u.level;
 }
 
-void EffectInstance::layOver(QList<DmxWrite> &writes, int first, Fixture *fxi, int head,
-                             const QList<quint32> &channels, float share, float level) const
+void EffectInstance::layOver(QList<DmxWrite> &writes, int first, Fixture *fxi, int head, const QList<quint32> &channels,
+                             quint32 sharedDimmer, float share, float level) const
 {
     static constexpr float kDark = 0.02f;           // a dimmer this far up or less is down
     static constexpr float kSoftStart = 0.12f;      // a light's colour changes over this much of the way
@@ -5060,29 +5064,22 @@ void EffectInstance::layOver(QList<DmxWrite> &writes, int first, Fixture *fxi, i
             dimmer = own;
     }
     const bool dimmed = dimmer != QLCChannel::invalid();
+    const bool shared = dimmed && dimmer == sharedDimmer;
     const float under = dimmed ? underLevel(fxi, dimmer) : 1.0f;
-    bool colours = false;
-    for (quint32 c : channels)
-        colours = colours || isEmitter(mode->channel(c));
-    /* A bar whose cells share one dimmer. It was down: it is up now, and
-       each cell says how bright it is in its colour (the rest are written
-       dark: darkenRest()). It was up: it stays, and the cells go over what
-       they show by their own share. */
-    const bool bar = dimmed && fxi->heads() > 1 && colours && !channels.contains(dimmer);
-    const bool raised = bar && (under <= kDark || AimSolver::isArm(fxi, head));
-    if (raised)
-        m_barLit[fxi->id()].insert(head);
 
     /* How far its colour goes: with the dimmer part way, so that the light
-       of the two together is that share of each. */
+       of the two together is that share of each. Of a bar with one dimmer
+       the cells' light is worked out from both (SharedDimmer). */
     float colour = share, mul = 1.0f;
-    if (raised)
+    if (shared)
     {
-        colour = 1.0f;
-        mul = share * level;
+        // The arms of one fixture, each as lit as its own beam is on the ball.
+        if (AimSolver::isArm(fxi, head))
+        {
+            mul = level;
+            level = 1.0f;
+        }
     }
-    else if (bar)
-        mul = qMin(1.0f, level / qMax(under, kDark));
     else if (dimmed)
     {
         const float mine = share * qMax(level, 0.05f);
@@ -5117,18 +5114,16 @@ void EffectInstance::layOver(QList<DmxWrite> &writes, int first, Fixture *fxi, i
         w.mixed = true;
         if (w.channel == dimmer)
         {
-            if (bar && !raised)
-            {
-                writes.removeAt(i);
-                continue;
-            }
-            w.value = fxi->levelToValue(dimmer, uchar(qRound(255.0f * (raised ? 1.0f : level))));
-            w.mix = raised ? 1.0f : share;
+            // (A scale: the heads on one dimmer are put together below, the brightest's.)
+            w.scale = level;
+            w.shared = shared;
+            w.value = fxi->levelToValue(dimmer, uchar(qRound(255.0f * level)));
+            w.mix = share;
         }
-        else if (isEmitter(ch))
+        else if (SharedDimmer::isEmitter(ch))
         {
             // (With no dimmer its value has the level in it already.)
-            if (!dimmed && !startsFromUnder(fxi, ch, w.channel))
+            if (!dimmed && !startsFromUnder(fxi, w.channel))
             {
                 w.value = uchar(qRound(float(w.value) * share));
                 m_mixedLast.insert(upKey(w.fixtureId, w.channel), qMakePair(w, 0));
@@ -5136,7 +5131,7 @@ void EffectInstance::layOver(QList<DmxWrite> &writes, int first, Fixture *fxi, i
             else
             {
                 w.value = uchar(qRound(float(w.value) * mul));
-                w.mix = startsFromUnder(fxi, ch, w.channel) ? colour : 1.0f;
+                w.mix = startsFromUnder(fxi, w.channel) ? colour : 1.0f;
             }
         }
         else
@@ -5148,69 +5143,31 @@ void EffectInstance::layOver(QList<DmxWrite> &writes, int first, Fixture *fxi, i
     if (!said.isEmpty())
         for (quint32 c : channels)
         {
-            const QLCChannel *ch = mode->channel(c);
-            if (!isEmitter(ch) || said.contains(c))
+            if (!SharedDimmer::isEmitter(mode->channel(c)) || said.contains(c))
                 continue;
             DmxWrite w{ int(fxi->universe()), int(fxi->address()) + int(c), 0, fxi->id(), c, /*replace=*/true };
             w.mixed = true;
-            w.mix = w.depth = startsFromUnder(fxi, ch, c) ? colour : 1.0f;
+            w.mix = w.depth = startsFromUnder(fxi, c) ? colour : 1.0f;
             writes.append(w);
         }
-}
-
-void EffectInstance::darkenRest(QList<DmxWrite> &writes) const
-{
-    for (auto it = m_barLit.constBegin(); it != m_barLit.constEnd(); ++it)
-    {
-        const auto facts = m_facts.constFind(it.key());
-        const Fixture *fxi = facts != m_facts.constEnd() ? facts->fixture : nullptr;
-        if (fxi == nullptr || fxi->fixtureMode() == nullptr)
-            continue;
-        for (int h = 0; h < facts->headChannels.size(); ++h)
-        {
-            if (it->contains(h))
-                continue;
-            for (quint32 c : facts->headChannels.at(h))
-                if (isEmitter(fxi->fixtureMode()->channel(c)))
-                    writes.append({ int(fxi->universe()), int(fxi->address()) + int(c), 0, fxi->id(), c,
-                                    /*replace=*/true });
-        }
-    }
-    m_barLit.clear();
-    /* One write a channel: heads that share one (the arms of a two-arm
-       beam, a bar's cells) take the brightest. */
-    QHash<quint64, int> at;
-    at.reserve(writes.size());
-    QList<DmxWrite> one;
-    one.reserve(writes.size());
-    for (const DmxWrite &w : std::as_const(writes))
-    {
-        const quint64 key = upKey(w.fixtureId, w.channel);
-        const auto found = at.constFind(key);
-        if (found == at.constEnd())
-        {
-            at.insert(key, int(one.size()));
-            one << w;
-            continue;
-        }
-        DmxWrite &kept = one[found.value()];
-        if (w.value > kept.value)
-            kept = w;
-    }
-    writes = one;
 }
 
 /** A head's writes from @p from on, only @p mix (0..1) over what is under
  *  them. A place on a wheel or a speed means nothing part way: those stay
  *  whole, at 0 too (a wheel turned in the dark, before its light comes up).
  *  The colour of a light with a dimmer leads its level a little, so one that
- *  was dark comes up in that colour and not on its way to it. */
+ *  was dark comes up in that colour and not on its way to it. A cell of many
+ *  on @p sharedDimmer doesn't: what it shows is worked out (SharedDimmer). */
 void EffectInstance::mixOver(QList<DmxWrite> &writes, int from, float mix, Fixture *fxi,
-                             const QList<quint32> &headChannels) const
+                             const QList<quint32> &headChannels, quint32 sharedDimmer) const
 {
     bool dims = false;
     for (int k = from; k < writes.size(); ++k)
-        dims = dims || writes.at(k).scale >= 0.0f;
+        if (writes.at(k).scale >= 0.0f)
+        {
+            writes[k].shared = writes.at(k).channel == sharedDimmer;
+            dims = dims || !writes.at(k).shared;
+        }
     const float lead = dims ? 1.0f - (1.0f - mix) * (1.0f - mix) : mix;
     const QList<int> forcedHTP = fxi->forcedHTPChannels(), forcedLTP = fxi->forcedLTPChannels();
     for (int k = int(writes.size()) - 1; k >= from; --k)

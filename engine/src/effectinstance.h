@@ -104,6 +104,7 @@ public:
         int     over = 0;        // > 0: it plays for an override hit, over that hit's own
                                  // values: the runner's place for it (overHit())
         bool    mixed = false;   // the script's own "mix": over what is under it, by
+        bool    shared = false;  //      on the one dimmer of all its fixture's cells (SharedDimmer)
         float   mix = 1.0f;      //      this much (depth starts as this, and the
                                  //      effect's own fade takes its share of it)
     };
@@ -648,6 +649,9 @@ private:
          *  script sees them: made once, changed in place. */
         QJSValue lastSpotObj, lookAimObj;
         QVector<int> arms;              //!< AimSolver::arms(): each aimed on its own
+        /** The one dimmer over heads that each have a colour (a bar of
+         *  pixels, two arms): QLCChannel::invalid() when there is none. */
+        quint32 sharedDimmer = QLCChannel::invalid();
         /** This head's own channels, with the whole fixture's for a head
          *  that has none: read off the mode when the fixture changes, not
          *  once a head a tick (a QLCFixtureHead copy is six containers). */
@@ -724,7 +728,7 @@ private:
      *  what is under them; letGoOfMixed(): those it had to scale instead,
      *  put out once it is done with them. */
     void mixOver(QList<DmxWrite> &writes, int from, float mix, Fixture *fxi,
-                 const QList<quint32> &headChannels) const;
+                 const QList<quint32> &headChannels, quint32 sharedDimmer) const;
     void letGoOfMixed(QList<DmxWrite> &writes) const;
     /** A tail's look on the heads its wave plays: @p writes gains what the
      *  look set there and the wave does not (DmxWrite::heldWith). */
@@ -799,13 +803,11 @@ private:
     /** mixOver() for a script that flies, which has the stage's levels to
      *  read: a head's writes, from @p first of @p writes on, made @p share
      *  of the way from what is under them, its colour by how bright the
-     *  light under it is, and a bar of pixels with one dimmer raised where
-     *  that is down. @p level: the answer's own dimmer (0..1). */
-    void layOver(QList<DmxWrite> &writes, int first, Fixture *fxi, int head,
-                 const QList<quint32> &channels, float share, float level) const;
-    /** ...and once every head is read: a pixel bar whose one dimmer was down
-     *  has it up now, so the rest of its cells are written dark. */
-    void darkenRest(QList<DmxWrite> &writes) const;
+     *  light under it is. A cell of many on @p sharedDimmer is worked out
+     *  with the others, as in mixOver() (SharedDimmer). @p level: the
+     *  answer's own dimmer (0..1). */
+    void layOver(QList<DmxWrite> &writes, int first, Fixture *fxi, int head, const QList<quint32> &channels,
+                 quint32 sharedDimmer, float share, float level) const;
     /** What a light the ball touches had before it did. */
     struct Under
     {
@@ -814,7 +816,6 @@ private:
     };
     float underLevel(const Fixture *fxi, quint32 dimmer) const;
     mutable QHash<quint32, Under> m_under;
-    mutable QHash<quint32, QSet<int> > m_barLit;    //!< this tick: such bars' cells the ball is on
     StageBeams      *m_stage = nullptr;
     QVector3D        m_startAt;             //!< where it starts from now (measureFromStart())
     bool             m_startAimed = false, m_startBuilt = false;

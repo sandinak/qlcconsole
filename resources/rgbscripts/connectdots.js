@@ -102,25 +102,25 @@
     if (y+1<h) map[y+1][x] = addColor(map[y+1][x], dim);
   }
 
-  // Build a minimal spanning tree (Prim-like), producing exactly N-1 edges
+  // Build a minimal spanning tree (Prim), producing exactly N-1 edges. Each
+  // free dot keeps its nearest joined dot, so a dot joining is one look at
+  // every free dot, not at every pair again.
   function buildEdgesTree(dots){
     var n = dots.length; var edges = [];
     if (n <= 1) return edges;
-    var used = new Array(n); for (var i=0;i<n;i++) used[i]=false; used[0]=true; var inCount=1;
-    while (inCount < n){
-      var bi=-1, bj=-1; var best=1e20;
-      for (var i=0;i<n;i++){
-        if (!used[i]) continue; var ai=dots[i];
-        for (var j=0;j<n;j++){
-          if (used[j]) continue; var aj=dots[j];
-          var dx=ai.x-aj.x, dy=ai.y-aj.y; var d=dx*dx+dy*dy;
-          if (d < best){ best=d; bi=i; bj=j; }
-        }
+    var xs=new Array(n), ys=new Array(n), used=new Array(n), near=new Array(n), dist=new Array(n);
+    for (var i=0;i<n;i++){ xs[i]=dots[i].x; ys[i]=dots[i].y; used[i]=false; near[i]=0; dist[i]=1e20; }
+    var last=0; used[0]=true;
+    while (edges.length < n-1){
+      var bj=-1; var lx=xs[last], ly=ys[last];
+      for (var j=0;j<n;j++){
+        if (used[j]) continue;
+        var dx=lx-xs[j], dy=ly-ys[j]; var d=dx*dx+dy*dy;
+        // the same distance twice: the first dot of the list, as ever
+        if (d < dist[j] || (d === dist[j] && last < near[j])){ dist[j]=d; near[j]=last; }
+        if (bj<0 || dist[j] < dist[bj] || (dist[j] === dist[bj] && near[j] < near[bj])) bj=j;
       }
-      if (bj<0){ // fallback in case of numerical issues
-        for (var k=0;k<n;k++){ if (!used[k]){ bi=0; bj=k; break; } }
-      }
-      edges.push([bi,bj]); used[bj]=true; inCount++;
+      edges.push([near[bj],bj]); used[bj]=true; last=bj;
     }
     return edges;
   }
