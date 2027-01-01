@@ -448,8 +448,10 @@ public:
 
     /** The tempo, fractional (bpmNumber() is the same, rounded). */
     double bpm() const;
+    /** The fastest tempo there is */
+    static constexpr double MaxBpm = 999.0;
     /** Set the tempo; the beat position carries on from where it is. Values
-     *  outside 1..999 are ignored. */
+     *  outside 1..MaxBpm are ignored. */
     void setBpm(double bpm);
 
     /** Put a beat on now: move the clock's phase @p pull of the way (0..1)
@@ -480,7 +482,7 @@ signals:
 
 private:
     /** The current type of beat source */
-    BeatsSourceType m_beatSourceType;
+    std::atomic<BeatsSourceType> m_beatSourceType;
     /** The current number of beats per minute emitted by a generator */
     int m_currentBPM;
     /** The duration of a beat in milliseconds according to m_currentBPM */

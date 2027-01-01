@@ -98,7 +98,7 @@ float overlapDepth(const QVector3D *a, int na, const QVector3D *b, int nb, const
     for (const QVector3D &axis0 : axes)
     {
         const float len = axis0.length();
-        if (len < 1.0e-5f)
+        if (!(len >= 1.0e-5f))      // a damaged size is not a number: no axis
             continue;
         const QVector3D axis = axis0 / len;
         float amin = 1.0e9f, amax = -1.0e9f, bmin = 1.0e9f, bmax = -1.0e9f;

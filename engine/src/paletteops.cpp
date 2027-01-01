@@ -147,8 +147,15 @@ bool PaletteOps::renameFolder(const QString &folder, const QString &name)
     if (from.isEmpty() || leaf.isEmpty() || leaf.contains(QLatin1Char('/')))
         return false;
     const int slash = from.lastIndexOf(QLatin1Char('/'));
-    const QString to = slash < 0 ? leaf : from.left(slash + 1) + leaf;
-    if (to == from)
+    return moveFolder(from, slash < 0 ? leaf : from.left(slash + 1) + leaf, tr("Rename folder %1").arg(from));
+}
+
+bool PaletteOps::moveFolder(const QString &folder, const QString &newFolder, const QString &label)
+{
+    const QString from = cleanFolder(folder);
+    const QString to = cleanFolder(newFolder);
+    // Never into itself, and out of every folder is removeFolder().
+    if (from.isEmpty() || to.isEmpty() || inFolder(to, from))
         return false;
     auto moved = [&](const QString &path) { return path == from ? to : to + path.mid(from.length()); };
     QList<quint32> ids;
@@ -160,7 +167,7 @@ bool PaletteOps::renameFolder(const QString &folder, const QString &name)
         emptyToo |= inFolder(f, from);
     if (ids.isEmpty() && !emptyToo)
         return false;
-    return step(tr("Rename folder %1").arg(from), ids, [&](QList<quint32> &) {
+    return step(label.isEmpty() ? tr("Move folder %1").arg(from) : label, ids, [&](QList<quint32> &) {
         for (quint32 id : ids)
             if (QLCPalette *p = m_doc->palette(id))
                 p->setPath(pathForFolder(moved(folderOf(p))));

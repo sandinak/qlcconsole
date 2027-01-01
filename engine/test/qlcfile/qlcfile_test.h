@@ -46,6 +46,11 @@ private slots:
     /** A show that needs release 99999999999999999999.0 is refused: the
      *  number went round to a negative one, older than any */
     void aVersionTooLongToCountIsNoOldOne();
+    /** "nan", "inf" and 1e300 read as numbers, and are none here */
+    void aNumberHasAnEnd();
+    void aFullDiskKeepsEachKind_data();
+    void aFullDiskKeepsEachKind();
+    void everySaveLooksAtItsLastPart();
     void XMLReader();
     void getXMLHeader();
     void errorString();

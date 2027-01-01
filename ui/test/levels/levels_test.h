@@ -95,6 +95,8 @@ private slots:
      *  Settings pages and the footer's and Show Review's fixes are read at
      *  Student, greyed with the level's words, and whole at Standard. */
     void theL3RowsGreyAndSayTheirLevel();
+    /** Operate and back at Student leaves nothing in Connections greyed at Standard. */
+    void operateAtStudentGreysNothingForGood();
     /** A greyed item in a menu or on a toolbar, clicked, says its level
      *  with the switch (never a click that does nothing). */
     void aGreyedMenuItemOrToolButtonAnswersAClick();

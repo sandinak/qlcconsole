@@ -620,9 +620,9 @@ private:
      *  display, instead of to a universe (Fixture::setPreviewValue()). */
     const Doc *m_doc = nullptr;
     void showOnFixture(const FadeChannel &fc, quint32 value) const;
-    bool m_enabled;
+    std::atomic<bool> m_enabled;       //!< set by a scene's tick, read by the universe's frame
     bool m_fadeOut;
-    bool m_deleteRequest;
+    std::atomic<bool> m_deleteRequest;
     std::atomic<bool> m_cutFadeOut { false };
     std::atomic<bool> m_stopping { false };     //!< fadeAndStop() has it
     Universe::BlendMode m_blendMode;

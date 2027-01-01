@@ -992,8 +992,9 @@ void EnttecDMXUSBPro::run()
 #endif
                         if (bytesRead || branch)
                             break;
-                        else
-                            msleep(100);
+                        // Asked again; the lights don't wait for all the tries.
+                        sendOpenPorts();
+                        msleep(100);
                     }
                     if (bytesRead)
                     {
@@ -1036,13 +1037,7 @@ void EnttecDMXUSBPro::run()
         /* **************************************************************
          *               SEND DMX OR MIDI DATA TO OUTPUT PORTS
          * ************************************************************ */
-        for (int i = 0; i < m_portsInfo.count(); i++)
-        {
-            // consider only open output ports
-            if (m_portsInfo[i].m_openDirection != DMXUSBWidget::Output)
-                continue;
-            sendPort(i);
-        }
+        sendOpenPorts();
         // Ports closed since the last pass, while others stay open: once more.
         {
             const quint32 drain = m_drainPorts.exchange(0, std::memory_order_acq_rel);
@@ -1088,6 +1083,13 @@ framesleep:
     }
 
     qDebug() << "INPUT/OUTPUT thread terminated";
+}
+
+void EnttecDMXUSBPro::sendOpenPorts()
+{
+    for (int i = 0; i < m_portsInfo.count(); i++)
+        if (m_portsInfo[i].m_openDirection == DMXUSBWidget::Output)
+            sendPort(i);
 }
 
 void EnttecDMXUSBPro::receiveDmx(const QByteArray &levels)

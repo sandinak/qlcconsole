@@ -161,6 +161,8 @@ bool EffectScript::read(const QString &path)
     m_runSteps = RunSteps();
     m_takesHostSpread = false;
     m_wantsTargetDistance = false;
+    m_wantsStartPoint = false;
+    m_colourNames.clear();
     m_wantsFloorPlace = false;
     m_mirrorPairsParam.clear();
     m_wantsFloorFollow = false;
@@ -331,6 +333,12 @@ bool EffectScript::parseMeta()
         }
     }
     m_wantsTargetDistance = m_script.property("targetDistance").toBool();
+    m_wantsStartPoint = m_script.property("startPoint").toBool();
+    {
+        const QJSValue names = m_script.property("colourNames");
+        for (int i = 0; i < qMin(2, lengthOf(names)); ++i)
+            m_colourNames << jsText(names.property(i));
+    }
     m_wantsFloorPlace = m_script.property("floorPlace").toBool();
     m_mirrorPairsParam = jsText(m_script.property("mirrorPairs"));
     m_wantsFloorFollow = m_script.property("floorFollow").toBool();

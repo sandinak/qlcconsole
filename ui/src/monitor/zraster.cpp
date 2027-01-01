@@ -497,11 +497,16 @@ void ZRaster::composeLight(QImage &frame, const QImage &light, const QPoint &at)
         const int to = qMin(r.bottom() + 1, from + per);
         if (from >= to)
             break;
-        ++started;
-        pool->start([&frame, &src, &at, &r, &done, from, to]() {
+        /* Only a thread that is free now: the pool also reads songs for the
+           Timeline (seconds each), and a band queued behind them held the
+           whole app until they were through. */
+        if (pool->tryStart([&frame, &src, &at, &r, &done, from, to]() {
+                composeRows(frame, src, at, r, from, to);
+                done.release();
+            }))
+            ++started;
+        else
             composeRows(frame, src, at, r, from, to);
-            done.release();
-        });
     }
     composeRows(frame, src, at, r, r.top(), qMin(r.bottom() + 1, r.top() + per));
     done.acquire(started);

@@ -749,6 +749,33 @@ void DMXUSB_Test::eachProPortSendsItsOwnMessage()
     }
 }
 
+/* A fixture that never answers is asked five times, some 3 s: the lights
+   went on only after the last, a blackout among them. */
+void DMXUSB_Test::theLightsDontWaitForAnRdmAnswer()
+{
+    FakeUnrulyInterface *iface = new FakeUnrulyInterface();
+    EnttecDMXUSBPro widget(iface, 0, 0);
+    widget.setPortsMapping(QList<int>() << (DMXUSBWidget::DMX | DMXUSBWidget::Output));
+    QVERIFY(widget.open(0, false));
+    QVERIFY(waitFor([&]() { return widget.isOpen() && widget.openPortsCount() == 1; }));
+    widget.writeUniverse(0, 0, QByteArray(512, char(255)), true);
+    QVERIFY(waitFor([&]() { return lastSent(iface->writes(), 5, 6, Laser) == 255; }));
+
+    auto asked = [&]() {
+        int n = 0;
+        const QList<QByteArray> writes = iface->writes();
+        for (const QByteArray &w : writes)
+            n += w.size() > 1 && w.at(1) == char(0x07);
+        return n;
+    };
+    // GET DEVICE_INFO
+    QVERIFY(widget.sendRDMCommand(0, 0, 0x20, QVariantList() << QString("454E12345678") << quint16(0x0060)));
+    QVERIFY(waitFor([&]() { return asked() == 1; }));
+    widget.writeUniverse(0, 0, QByteArray(512, char(0)), true);
+    QVERIFY(waitFor([&]() { return lastSent(iface->writes(), 5, 6, Laser) == 0; }, 5000));
+    QVERIFY2(asked() < 3, qPrintable(QString("only after it was asked %1 times").arg(asked())));
+}
+
 /* Two desks into two Pros. The bytes one is still receiving are its own:
    they were kept in one buffer for every Pro there is. */
 void DMXUSB_Test::twoProsKeepTheirInputApart()

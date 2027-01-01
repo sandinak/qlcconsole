@@ -66,6 +66,9 @@ private slots:
     void savingTakesWhatIsBeingTyped();
     /** A name typed in the tree's own row, too */
     void savingTakesANameTypedInTheTree();
+    /** ...and before anything else happens: Close asks about it, though
+     *  nothing else changed since the last save */
+    void closeAsksAboutANameTypedInTheTree();
     /** The recovery copy has a note still being typed; half a cue's number
      *  is not put in the show by the autosave's timer */
     void theAutosaveTakesANoteButNotHalfANumber();

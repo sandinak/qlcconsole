@@ -11,6 +11,11 @@ else
     ../../midi_test || exit $?
 fi
 
+# The Linux reader, over an ALSA that is the test itself (built on Linux only).
+if [ -x ../../alsamidi_test ]; then
+    ../../alsamidi_test || exit $?
+fi
+
 # The plugin itself, over boards that are not there.
 if [ -x ../../midiplugin_test.app/Contents/MacOS/midiplugin_test ]; then
     exec ../../midiplugin_test.app/Contents/MacOS/midiplugin_test

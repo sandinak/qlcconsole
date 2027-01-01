@@ -1244,7 +1244,8 @@ void HazardSettingsPage::layoutHazardRows()
     // As tall as its hazards, about six; more scroll in their own box.
     if (m_rowsScroll == nullptr || m_rows == nullptr)
         return;
-    const int all = m_rows->totalHeightForWidth(m_rowsScroll->viewport()->width());
+    // -1 while there are no rows
+    const int all = qMax(0, m_rows->totalHeightForWidth(m_rowsScroll->viewport()->width()));
     m_rowsScroll->setFixedHeight(qMin(all, m_rowsScroll->fontMetrics().height() * 20));
 }
 

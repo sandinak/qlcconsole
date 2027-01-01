@@ -1291,6 +1291,33 @@ void Levels_Test::theL2RowsGreyAndSayTheirLevel()
     m_app->doc()->resetModified();
 }
 
+/* Operate's lock keeps what each control was, to put it back in Design. In a
+   box the level had greyed that was "off", and it stayed off at Standard. */
+void Levels_Test::operateAtStudentGreysNothingForGood()
+{
+    ShowControlSyncPage *sc = InputOutputManager::instance()->m_showControlPage;
+    for (bool switchInOperate : { false, true })
+    {
+        QVERIFY(m_app->requestLevel(ShowLevel::Student));
+        settle();
+        m_app->doc()->setMode(Doc::Operate);
+        settle();
+        if (switchInOperate)
+        {
+            QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+            settle();
+            // Operate still holds it.
+            QVERIFY(!sc->findChild<QWidget *>(QStringLiteral("scOscEnabled"))->isEnabled());
+        }
+        m_app->doc()->setMode(Doc::Design);
+        settle();
+        QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+        settle();
+        for (const char *name : { "scOscEnabled", "scMscEnabled" })
+            QVERIFY2(sc->findChild<QWidget *>(QLatin1String(name))->isEnabled(), name);
+    }
+}
+
 void Levels_Test::theL3RowsGreyAndSayTheirLevel()
 {
     const QString std = QStringLiteral("Standard level");

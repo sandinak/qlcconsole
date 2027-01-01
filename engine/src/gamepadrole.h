@@ -36,7 +36,7 @@
  */
 namespace GamepadRole
 {
-    enum Role
+    enum Role : int      // a pad's own extra buttons are numbered past the list
     {
         None = 0,
         // Buttons

@@ -25,6 +25,8 @@ A fix release: update before your next show.
   Properties; it no longer changes the show underneath and crashes.
 - **Identify and Reset in Fixture Properties** no longer rename each other,
   or crash the app.
+- **After Identify, Locate or Reset, Return or Space no longer presses
+  another button** (safety).
 - **A light on the plot can be made a Generic dimmer;** choosing Generic in
   its properties no longer crashes.
 - **A GO from a board, phone or clock while a show is still opening** is
@@ -34,6 +36,10 @@ A fix release: update before your next show.
 - **A universe deleted with lights still in it** no longer crashes the app.
 - **A song paused the moment it starts**, or given another file while it fades
   out, no longer crashes the app.
+- **The RGB Matrix editor** no longer crashes when None is picked as the
+  fixture group.
+- **Simple Desk:** a channel you let go of goes back to its light's default
+  on every universe. Past the first it went to 0.
 - **Lasers, hazards and curtains:** Blackout cuts every laser and hazard until
   the next GO, Blind turns a hazard off, and Blackout, Highlight, Flash, Locate,
   Solo and the previews never move a curtain, kabuki or relay. The Run tab
@@ -47,6 +53,13 @@ A fix release: update before your next show.
   new address or its network adapter is put back, a crackle on the timecode
   cable never jumps the show, and a song whose sound output is unplugged still
   ends, so the cue that waits for it plays.
+- **A damaged show's hazards wait for their spotters** (safety): none fires
+  until you have set who spots it again.
+- **Saving survives a full disk,** and an invisible character pasted into a
+  name or note. The old file stays until the new one is all there.
+- **Safer with other people's networks, devices and show files.** The web
+  pages may ask for the PIN once more, and a show from someone else can't take
+  a file of yours with it when you save it.
 - **Show Review warns about a laser that may not be held off.** See
   [Show Review](show-review.md).
 - **Lighting Studio:** a click no longer moves a light, Undo puts a dragged

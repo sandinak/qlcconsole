@@ -42,16 +42,25 @@ struct Listening
     Listening()
     {
         plugin.init();
-        QTcpServer probe;
-        probe.listen(QHostAddress::Any);
-        plugin.m_hostPort = probe.serverPort();
-        probe.close();
         QObject::connect(&plugin, &QLCIOPlugin::valueChanged, &plugin,
                          [this](quint32 universe, quint32, quint32 channel, uchar value, const QString &key) {
             heard << Heard{ universe, channel, value, key };
         });
-        plugin.openInput(0, 3);
+        /* A port free a moment ago can be taken before the plugin opens it
+           (another test program, overlapping gates): then another one. */
+        for (int i = 0; i < 10 && !listening(); ++i)
+        {
+            {
+                QTcpServer probe;
+                probe.listen(QHostAddress::Any);
+                plugin.m_hostPort = probe.serverPort();
+            }
+            plugin.closeInput(0, 3);
+            plugin.openInput(0, 3);
+        }
     }
+
+    bool listening() const { return plugin.m_tcpServer != nullptr && plugin.m_tcpServer->isListening(); }
 
     std::unique_ptr<QTcpSocket> connection()
     {

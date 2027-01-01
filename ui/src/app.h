@@ -776,6 +776,9 @@ private:
 
 private:
     void initDoc();
+    /** Connections, just made: what listens for other apps (made with the show,
+     *  before any tab), and where its pages' buttons go. */
+    void connectConnectionsTab();
 
 private:
     class ShowControlListener *m_showControlListener = nullptr;
@@ -1530,6 +1533,8 @@ private:
      *  dialog or window with an event loop of its own that is on top. Each
      *  holds parts of the show, and carries on with them once it is shut. */
     static QWidget *openOnTop();
+    /** The dialog among them (nullptr none), whatever menu is over it */
+    static QWidget *dialogOnTop();
     /** True while a show is being read, a long job runs, or anything is open
      *  or still finishing: not the moment to replace the show or to quit */
     bool anythingOpen() const;
@@ -1802,6 +1807,10 @@ private slots:
     void updateFollowChip();
     /** The pad's role chip, from PadRun. */
     void updatePadRoleChip();
+    /** A key held down is one press for every action of the main window,
+     *  but Undo, Redo and the zooms. */
+    void oneActionPerPress();
+
     /** QLC_FSPOT_PROBE: the follow spot's stick on stderr, once a second. */
     void startFollowSpotProbe();
 

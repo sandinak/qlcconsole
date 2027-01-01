@@ -37,6 +37,10 @@ private slots:
     void cleanupTestCase();
     void nothingIsLost_data();
     void nothingIsLost();
+    /** A stage whose every length, angle and size is no number, or has no
+     *  end: it opens, and none of it is there after a save */
+    void numbersNoStageHas_data();
+    void numbersNoStageHas();
     /** Not in the gate: ROUNDTRIP_DAMAGED=100,250 opens, plays and saves the
      *  shows damaged in the ways 100 to 249 (tools/showfuzz) */
     void damagedShowsNeverStopTheApp();

@@ -84,6 +84,7 @@ private:
     MonitorLayout *m_layout = nullptr;
     QList<MonitorFixture *> m_fixtures;
     bool m_stale = true;
+    bool m_rebuildQueued = false;
 };
 
 /** @} */

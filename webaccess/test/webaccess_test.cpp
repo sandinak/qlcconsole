@@ -170,9 +170,15 @@ void WebAccess_Test::startWeb(bool auth, const QString &passwdFile)
     /* A port the OS says is free (0 would mean web access's 9999), read
        back off the listening socket: the gate's legs run this at the same
        time, and the developer's own console may hold 9999. */
-    m_web = new WebAccess(m_doc, m_vc, m_sd, freePort(), auth, passwdFile);
-    // Its sockets are its network thread's: read back as it says.
-    m_port = m_web->listenPort();
+    m_port = 0;
+    for (int i = 0; i < 10 && m_port == 0; ++i)
+    {
+        if (i > 0)
+            delete m_web;       // that port was taken meanwhile: another one
+        m_web = new WebAccess(m_doc, m_vc, m_sd, freePort(), auth, passwdFile);
+        // Its sockets are its network thread's: read back as it says.
+        m_port = m_web->listenPort();
+    }
     QVERIFY2(m_port != 0, "web server did not listen");
 }
 

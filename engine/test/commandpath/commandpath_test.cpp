@@ -1676,6 +1676,21 @@ void CommandPath_Test::twoTimesOrACue()
     QCOMPARE(m_st->cue(cueOf("1.0.2"))->fadeOut, uint(5000));
 }
 
+void CommandPath_Test::aTimeHasAnEnd()
+{
+    at("/Fall/Set 1/Thriller/1.0.2");
+    const QString before = tree();
+    for (const char *line : { "fade nan", "fade 1e300", "fade 99999999999", "fade in 3 out inf", "hold nan", "hold 3000000", "follow -inf" })
+    {
+        QVERIFY2(!go(line).ok, line);
+        QCOMPARE(tree(), before);
+    }
+    QVERIFY(go("hold inf").ok);         // till GO
+    QCOMPARE(m_st->cue(cueOf("1.0.2"))->hold, Function::infiniteSpeed());
+    QVERIFY(go("hold 80000").ok);
+    QCOMPARE(m_st->cue(cueOf("1.0.2"))->hold, uint(80000000));
+}
+
 void CommandPath_Test::whatIsWrongIsSaid_data()
 {
     QTest::addColumn<QString>("line");
@@ -2069,6 +2084,28 @@ void CommandPath_Test::aNameBeforeAnotherSystemsWord()
     const Cmd::Result r = go("Back at 50");
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(levelOf("1.0.2", "Back"), 50);
+}
+
+void CommandPath_Test::aSelectedCueThatIsGone_data()
+{
+    QTest::addColumn<QString>("line");
+    for (const char *line : { "dup", "dup before 1.0.1", "copy to 1.0.9", "copy after 1.0.1", "move after 1.0.1", "copy" })
+        QTest::newRow(line) << QString(line);
+}
+
+void CommandPath_Test::aSelectedCueThatIsGone()
+{
+    QFETCH(QString, line);
+    at("/Fall/Set 1/Thriller");
+    m_ctx.cue = cueOf("1.1.3");
+    m_ctx.cues = { cueOf("1.0.2"), m_ctx.cue };
+    for (quint32 id : QList<quint32>(m_ctx.cues))
+        QVERIFY(m_st->removeCue(id));
+    const QStringList before = numbers();
+    const Cmd::Result r = go(line);
+    QVERIFY2(!r.ok, qPrintable(r.message));
+    QVERIFY(!r.message.isEmpty());
+    QCOMPARE(numbers(), before);
 }
 
 QTEST_GUILESS_MAIN(CommandPath_Test)

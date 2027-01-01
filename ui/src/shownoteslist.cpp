@@ -28,6 +28,7 @@
 #include <QTreeWidget>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
+#include <QBuffer>
 #include <QPdfWriter>
 #include <QFileInfo>
 #include <QComboBox>
@@ -388,19 +389,19 @@ bool ShowNotesList::exportTo(const QString &path, QString *error)
     {
         return QLCFile::writeWhole(path, toMarkdown().toUtf8(), error) == QFile::NoError;
     }
-    QPdfWriter writer(path);
-    writer.setPageSize(QPageSize(QPageSize::A4));
-    writer.setTitle(tr("Show notes"));
-    QTextDocument doc;
-    fillDocument(doc, toHtml(), controller(), filtered());
-    doc.print(&writer);
-    if (!QFileInfo::exists(path))
+    // Drawn first, then written whole: a QPdfWriter says nothing of a file it
+    // can't write, and leaves half of one on a full disk.
+    QBuffer pages;
+    pages.open(QIODevice::WriteOnly);
     {
-        if (error != nullptr)
-            *error = tr("Could not write %1").arg(path);
-        return false;
+        QPdfWriter writer(&pages);
+        writer.setPageSize(QPageSize(QPageSize::A4));
+        writer.setTitle(tr("Show notes"));
+        QTextDocument doc;
+        fillDocument(doc, toHtml(), controller(), filtered());
+        doc.print(&writer);
     }
-    return true;
+    return QLCFile::writeWhole(path, pages.data(), error) == QFile::NoError;
 }
 
 void ShowNotesList::slotExport()

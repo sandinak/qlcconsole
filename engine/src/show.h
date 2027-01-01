@@ -371,6 +371,10 @@ public:
      *  No-op when the show is not running. */
     void seekRunning(quint32 ms);
 
+    /** Clips about to be deleted: a run of this show lets go of them. Between
+     *  frames (Track::removeShowFunction() and removeTrack() call it). */
+    void letGoOfClips(const QList<ShowFunction *> &clips);
+
     /** Push the current external absolute position (ms) to the runner. */
     void setExternalTime(quint32 ms);
 
@@ -392,6 +396,9 @@ public:
 protected slots:
     /** Called whenever one of this function's child functions stops */
     void slotChildStopped(quint32 fid);
+
+    /** The Doc deletes a function: the run under way, if any, lets go of it */
+    void slotFunctionRemoved(quint32 fid);
 
 signals:
     void timeChanged(quint32);

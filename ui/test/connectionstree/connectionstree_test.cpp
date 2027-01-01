@@ -7376,6 +7376,27 @@ void ConnectionsTree_Test::inputProfilesCanBeMadeAndDeleted()
     QCOMPARE(ioMap->inputPatch(0)->profileName(), name);
     QVERIFY(ioMap->profileNames().contains(name));
 
+    // Edit, and a device plugged in or pulled meanwhile: the list is filled
+    // again under the editor, and OK went on with a row that was gone.
+    ed.fillMappingTree();
+    QPushButton *editBtn = nullptr;
+    for (QTreeWidgetItemIterator it(map); *it != nullptr; ++it)
+        if (QWidget *w = map->itemWidget(*it, 5))
+            editBtn = w->findChild<QPushButton *>("profileEdit");
+    QVERIFY(editBtn != nullptr && editBtn->isEnabled());
+    bool edited = false;
+    QTimer::singleShot(0, &ed, [stub, &edited]() {
+        QDialog *editor = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (editor == nullptr)
+            return;
+        edited = true;
+        emit stub->configurationChanged();
+        QTimer::singleShot(50, editor, &QDialog::accept);
+    });
+    editBtn->click();
+    QVERIFY(edited);
+    QCOMPARE(ioMap->inputPatch(0)->profileName(), name);
+
     // Delete: the file, the profile, and the universe's use of it.
     QVERIFY(ed.deleteInputProfile(name, false));
     QVERIFY(!QFile::exists(file));

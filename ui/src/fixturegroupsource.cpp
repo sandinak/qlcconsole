@@ -20,6 +20,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <utility>
 #include <cmath>
 
 #include "treekeepview.h"
@@ -79,12 +80,17 @@ FixtureGroupSource::FixtureGroupSource(Doc *doc, QWidget *parent)
     connect(m_doc, &Doc::stageLooksChanged, this, &FixtureGroupSource::reload);
 
     // Mirror the Fixture Manager: refresh whenever fixtures or groups change.
-    connect(m_doc, SIGNAL(fixtureAdded(quint32)), this, SLOT(reload()));
-    connect(m_doc, SIGNAL(fixtureRemoved(quint32)), this, SLOT(reload()));
-    connect(m_doc, SIGNAL(fixtureChanged(quint32)), this, SLOT(reload()));
-    connect(m_doc, SIGNAL(fixtureGroupAdded(quint32)), this, SLOT(reload()));
-    connect(m_doc, SIGNAL(fixtureGroupRemoved(quint32)), this, SLOT(reload()));
-    connect(m_doc, SIGNAL(fixtureGroupChanged(quint32)), this, SLOT(reload()));
+    m_more.setSingleShot(true);
+    connect(&m_more, &QTimer::timeout, this, [this]() {
+        if (std::exchange(m_moreToSay, false))
+            reload();
+    });
+    connect(m_doc, SIGNAL(fixtureAdded(quint32)), this, SLOT(showChanged()));
+    connect(m_doc, SIGNAL(fixtureRemoved(quint32)), this, SLOT(showChanged()));
+    connect(m_doc, SIGNAL(fixtureChanged(quint32)), this, SLOT(showChanged()));
+    connect(m_doc, SIGNAL(fixtureGroupAdded(quint32)), this, SLOT(showChanged()));
+    connect(m_doc, SIGNAL(fixtureGroupRemoved(quint32)), this, SLOT(showChanged()));
+    connect(m_doc, SIGNAL(fixtureGroupChanged(quint32)), this, SLOT(showChanged()));
 }
 
 const char* FixtureGroupSource::fixtureGroupMimeType()
@@ -164,6 +170,17 @@ QTreeWidgetItem *FixtureGroupSource::folderItem(const QString &path)
     fi->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
     m_folderMap[path] = fi;
     return fi;
+}
+
+void FixtureGroupSource::showChanged()
+{
+    if (m_more.isActive())
+    {
+        m_moreToSay = true;
+        return;
+    }
+    reload();
+    m_more.start(0);
 }
 
 void FixtureGroupSource::reload()

@@ -110,6 +110,7 @@
 #include "edithold.h"
 #include "itemlock.h"
 #include "pixelpath.h"
+#include "wledconfigcheck.h"
 #include "fountain.h"
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
@@ -25167,8 +25168,9 @@ void Monitor_Test::oneUndoPutsBackAWholeMixedDrag()
 }
 
 /* A staged fixture whose definition has a Maintenance channel with Reset and
- * Identify, so the test dialogs grow their DMX buttons. */
-static Fixture *stagedWithMaintenance(Doc *doc, FixtureCleanup *cleanup)
+ * Identify (or with Reset alone, as most moving lights), so the test dialogs
+ * grow their DMX buttons. */
+static Fixture *stagedWithMaintenance(Doc *doc, FixtureCleanup *cleanup, bool withIdentify = true)
 {
     QLCFixtureDef *def = new QLCFixtureDef();
     def->setManufacturer("Test");
@@ -25184,7 +25186,7 @@ static Fixture *stagedWithMaintenance(Doc *doc, FixtureCleanup *cleanup)
     QLCCapability *reset = new QLCCapability(200, 209);
     reset->setName("Reset");
     QLCCapability *ident = new QLCCapability(210, 219);
-    ident->setName("Identify");
+    ident->setName(withIdentify ? "Identify" : "Lamp on");
     ctl->addCapability(reset);
     ctl->addCapability(ident);
     def->addChannel(dim);
@@ -26631,6 +26633,49 @@ void Monitor_Test::undoingPastTheShowsLockAsks()
         view.undoLastMove();
         QCOMPARE(undone, 11);
         QVERIFY(!doc->operateSettings()->lockPatch());
+    }
+    delete doc;
+}
+
+/* Cmd-Z twice in a row at a step that asks: the second press reached the plot
+   as the first one's question opened, asked too and undid the step the first
+   was about. */
+void Monitor_Test::undoPressedAgainAsItAsksUndoesOnce()
+{
+    Doc *doc = new Doc(this);
+    {
+        MonitorGraphicsView view(doc);
+        int undone = 0;
+        view.pushUndoCallback([&undone]() { undone += 10; }, []() {});
+        view.pushUndoCallback([&undone]() { undone++; }, []() {});
+        doc->operateSettings()->setLockPatch(true);
+
+        bool pressed = false;
+        int boxes = 0;
+        QTimer hand;
+        connect(&hand, &QTimer::timeout, this, [&]() {
+            QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (box == nullptr)
+                return;
+            if (!pressed)
+            {
+                pressed = true;
+                QTimer::singleShot(0, &view, [&view]() { view.undoLastMove(); view.redoLast(); });
+                return;
+            }
+            boxes++;
+            box->button(QMessageBox::Yes)->click();
+        });
+        hand.start(10);
+        view.undoLastMove();
+        hand.stop();
+        QCOMPARE(boxes, 1);
+        QCOMPARE(undone, 1);
+        QVERIFY(view.canUndo());
+        // Unlocked now: the one before it asks nothing.
+        view.undoLastMove();
+        QCOMPARE(undone, 11);
+        QVERIFY(!view.canUndo());
     }
     delete doc;
 }
@@ -40676,8 +40721,158 @@ void Monitor_Test::fixturePropertiesIdentifyAndResetSayTheyRun()
     for (int i = 0; i < before.size() && before.size() == after.size(); ++i)
         if (before.at(i) != after.at(i))
             changed << after.at(i);
-    QVERIFY2(changed.size() == 2, qPrintable(changed.join(QStringLiteral("; "))));
     QCOMPARE(changed, QStringList({ QStringLiteral("fixtureIdentify|Identifying…|0"), QStringLiteral("fixtureReset|Resetting…|0") }));
+}
+
+/* Identify greys itself as it is clicked, and the keyboard went on to the
+   next button, Reset: Return or Space right after the click reset the light.
+   In Fixture Properties and in the small window of a light that has no place
+   on the plot yet. */
+void Monitor_Test::returnAfterIdentifyNeverResetsTheLight()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    FixtureCleanup cleanup(m_doc);
+    Fixture *f = stagedWithMaintenance(m_doc, &cleanup);
+    QVERIFY(f != nullptr);
+    QVERIFY(m_doc->patchFixture(f->id(), 0, 440));
+    const int held = Monitor::maintenanceHoldMs();
+    Monitor::setMaintenanceHoldMs(150);
+    auto restoreHold = qScopeGuard([held]() { Monitor::setMaintenanceHoldMs(held); });
+    Universe *uni = m_doc->inputOutputMap()->universes().first();
+    const int control = int(f->address()) + 1;
+
+    for (bool placed : { true, false })
+    {
+        InventoryRig rig;
+        QVERIFY(rig.build(m_doc));
+        for (Qt::Key key : { Qt::Key_Space, Qt::Key_Return, Qt::Key_Enter })
+        {
+            QTRY_COMPARE_WITH_TIMEOUT(int(uni->preGMValue(control)), 0, 2000);
+            QString title, reset;
+            int sent = -1, after = -1;
+            QTimer::singleShot(0, this, [&]() {
+                QWidget *dlg = modalOrFixtureEditor();
+                if (dlg == nullptr)
+                    return;
+                title = dlg->windowTitle();
+                QPushButton *identify = findButtonByText(dlg, QStringLiteral("Identify"));
+                QPushButton *resetBtn = findButtonByText(dlg, QStringLiteral("Reset"));
+                dlg->activateWindow();
+                if (identify != nullptr && resetBtn != nullptr && QTest::qWaitForWindowActive(dlg))
+                {
+                    identify->setFocus(Qt::MouseFocusReason);
+                    identify->click();
+                    sent = int(uni->preGMValue(control));
+                    QTest::keyClick(dlg->windowHandle(), key);
+                    after = int(uni->preGMValue(control));
+                    reset = resetBtn->text();
+                }
+                dlg->close();
+            });
+            if (placed)
+                rig.mon->showFixtureItemEditor(f->id());
+            else
+                rig.mon->showFixturePropertiesById(f->id());
+            const QByteArray at = (title + QLatin1Char(' ') + QKeySequence(key).toString()).toUtf8();
+            QCOMPARE(title.startsWith(QStringLiteral("Fixture Properties")), placed);
+            QVERIFY2(sent == 214, at.constData());          // Identify's own value
+            QVERIFY2(after != 204, at.constData());         // never Reset's
+            QVERIFY2(reset == QStringLiteral("Reset"), at.constData());
+        }
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(int(uni->preGMValue(control)), 0, 2000);
+}
+
+/* Locate, the button before them, the same: on a light with a Reset and no
+   Identify, as most moving lights, Return or Space after it was Reset. */
+void Monitor_Test::returnAfterLocateNeverResetsTheLight()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    for (bool withIdentify : { false, true })
+    {
+        FixtureCleanup cleanup(m_doc);
+        Fixture *f = stagedWithMaintenance(m_doc, &cleanup, withIdentify);
+        QVERIFY(f != nullptr);
+        QVERIFY(m_doc->patchFixture(f->id(), 0, 440));
+        Universe *uni = m_doc->inputOutputMap()->universes().first();
+        const int control = int(f->address()) + 1;
+        QTRY_COMPARE_WITH_TIMEOUT(int(uni->preGMValue(control)), 0, 4000);
+        InventoryRig rig;
+        QVERIFY(rig.build(m_doc));
+        for (Qt::Key key : { Qt::Key_Space, Qt::Key_Return })
+        {
+            bool located = false;
+            int after = -1;
+            QTimer::singleShot(0, this, [&]() {
+                QWidget *dlg = modalOrFixtureEditor();
+                if (dlg == nullptr)
+                    return;
+                QPushButton *locate = dlg->findChild<QPushButton *>(QStringLiteral("fixtureLocate"));
+                const bool same = (findButtonByText(dlg, QStringLiteral("Identify")) != nullptr) == withIdentify
+                    && findButtonByText(dlg, QStringLiteral("Reset")) != nullptr;
+                dlg->activateWindow();
+                if (locate != nullptr && same && QTest::qWaitForWindowActive(dlg))
+                {
+                    locate->setFocus(Qt::MouseFocusReason);
+                    locate->click();
+                    located = !locate->isEnabled();         // it flashes
+                    QTest::keyClick(dlg->windowHandle(), key);
+                    after = int(uni->preGMValue(control));
+                }
+                dlg->close();
+            });
+            rig.mon->showFixtureItemEditor(f->id());
+            QVERIFY(located);
+            QCOMPARE(after, 0);         // neither Reset's value nor Identify's
+        }
+    }
+}
+
+/* Read Segments the same: the next button writes them to the WLED. */
+void Monitor_Test::spaceAfterReadSegmentsIsNotWriteSegments()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(8000, 8000, 0)));
+    MonitorProperties *props = m_doc->monitorProperties();
+    Fixture *string = new Fixture(m_doc);
+    string->setName("Fairy lights");
+    string->setChannels(3);
+    string->setAddress(300);
+    QVERIFY(m_doc->addFixture(string));
+    auto gone = qScopeGuard([&]() { m_doc->deleteFixture(string->id()); });
+    string->setConnection(Fixture::Network);
+    string->setTransport(Fixture::WledTransport);
+    string->setIPAddress(QStringLiteral("127.0.0.1"));      // nobody answers there
+    QVERIFY(WledConfigCheck::isWled(string));
+    props->setFixturePosition(string->id(), 0, 0, QVector3D(3000, 3000, 0));
+    FixtureRigProps rp = props->fixtureRigProps(string->id());
+    rp.pixelPath = PixelPath::SprinkleLoops;
+    props->setFixtureRigProps(string->id(), rp);
+
+    bool read = false;
+    QString then = QStringLiteral("not asked"), note;
+    QTimer::singleShot(0, this, [&]() {
+        QWidget *dlg = modalOrFixtureEditor();
+        if (dlg == nullptr)
+            return;
+        QPushButton *button = dlg->findChild<QPushButton *>(QStringLiteral("fixtureSprinkleRead"));
+        dlg->activateWindow();
+        if (button != nullptr && button->isEnabled() && button->isVisibleTo(dlg) && QTest::qWaitForWindowActive(dlg))
+        {
+            button->setFocus(Qt::MouseFocusReason);
+            button->click();
+            read = !button->isEnabled();
+            then = dlg->focusWidget() == nullptr ? QString() : dlg->focusWidget()->objectName();
+        }
+        dlg->close();
+    });
+    rig.mon->showFixtureItemEditor(string->id());
+    QVERIFY(read);
+    QVERIFY2(then != QStringLiteral("fixtureSprinkleWrite"), qPrintable(then));
 }
 
 void Monitor_Test::aLiveHeadsTurnIsSaidFirst()

@@ -6,6 +6,8 @@ On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is
 
 The keys go to the page in front: after a show opens, a change of mode or a new tab, it has the keyboard, unless you had put it in a field there. The footer never takes it (its Grand Master moves with the mouse, the wheel and boards).
 
+A ⌘ key held down does its job once, so ⌘1 or ⌘D held a moment too long makes one. Undo, Redo and the zooms go on while you hold them.
+
 | Keys | Does |
 |---|---|
 | **F1** | Help on what you're looking at (the tab, window or editor in front); in the Show Tree's command line, every word it knows |

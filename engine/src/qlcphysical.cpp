@@ -25,6 +25,7 @@
 #include <QDebug>
 
 #include "qlcphysical.h"
+#include "qlcfile.h"
 
 /****************************************************************************
  * Initialization
@@ -381,7 +382,7 @@ bool QLCPhysical::loadXML(QXmlStreamReader &doc)
         }
         else if (doc.name() == KXMLQLCPhysicalDimensions)
         {
-            m_weight = QLocale::c().toDouble(attrs.value(KXMLQLCPhysicalDimensionsWeight).toString());
+            m_weight = QLCFile::number(attrs.value(KXMLQLCPhysicalDimensionsWeight));
             m_width = attrs.value(KXMLQLCPhysicalDimensionsWidth).toString().toInt();
             m_height = attrs.value(KXMLQLCPhysicalDimensionsHeight).toString().toInt();
             m_depth = attrs.value(KXMLQLCPhysicalDimensionsDepth).toString().toInt();
@@ -389,8 +390,8 @@ bool QLCPhysical::loadXML(QXmlStreamReader &doc)
         else if (doc.name() == KXMLQLCPhysicalLens)
         {
             m_lensName = attrs.value(KXMLQLCPhysicalLensName).toString();
-            m_lensDegreesMin = QLocale::c().toDouble(attrs.value(KXMLQLCPhysicalLensDegreesMin).toString());
-            m_lensDegreesMax = QLocale::c().toDouble(attrs.value(KXMLQLCPhysicalLensDegreesMax).toString());
+            m_lensDegreesMin = QLCFile::number(attrs.value(KXMLQLCPhysicalLensDegreesMin));
+            m_lensDegreesMax = QLCFile::number(attrs.value(KXMLQLCPhysicalLensDegreesMax));
             // Absent (every stock definition) reads as 0, which clamps to 1.
             setLensBeamsPerHead(attrs.value(KXMLQLCPhysicalLensBeamsPerHead).toString().toInt());
         }

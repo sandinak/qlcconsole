@@ -506,6 +506,26 @@ void ShowEmbedding_Test::aScriptNoXmlCanHoldComesBackExact()
     }
 }
 
+void ShowEmbedding_Test::onlyScriptsAndPicturesAreTaken()
+{
+    newComputer();
+    const QString other = m_root->filePath("home/notes");
+    QVERIFY(write(other, "neither script nor picture"));
+    Doc *doc = startDoc();
+    QLCPalette *effect = new QLCPalette(QLCPalette::Effect, doc);
+    effect->setScriptPath(other);
+    QVERIFY(doc->addPalette(effect));
+    Truss *truss = doc->monitorProperties()->addTruss();
+    truss->setSock(true);
+    truss->setSockPattern(other);
+    const QString path = m_root->filePath("shows/B/show.qlcc");
+    save(doc, path, true);
+    QVERIFY(doc->showEmbedding()->items().isEmpty());
+    QVERIFY(!read(path).contains(QByteArray("neither script nor picture").toBase64()) && !read(path).contains("neither script"));
+    QVERIFY(doc->showEmbedding()->transferPictures(QStringList()).isEmpty());
+    delete doc;
+}
+
 void ShowEmbedding_Test::aCleanComputerOpensTheShowComplete()
 {
     const QString path = buildShow();
