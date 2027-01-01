@@ -5687,10 +5687,7 @@ void LookEditor::slotExportEffect()
 
     // Read the script source so the file is portable (a recipient who lacks the
     // script gets it on import).
-    QString source;
-    QFile sf(scache->scriptPath(base));
-    if (sf.open(QIODevice::ReadOnly | QIODevice::Text))
-        source = QString::fromUtf8(sf.readAll());
+    const QString source = EffectScriptCache::source(scache->scriptPath(base));
 
     QJsonObject obj;
     obj["qlcplusEffect"] = 1;
