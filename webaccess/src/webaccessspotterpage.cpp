@@ -141,7 +141,7 @@ function label(){var h=$('hold'),ok=linked();
  var a=$('arm');a.style.display=st.arms?'block':'none';
  /* Locked, ARM waits for the PIN; a DISARM never does (it only makes it safer). */
  a.disabled=!ok||!!st.armElsewhere||(!!st.pin&&!st.armed);
- a.className=st.armed?'on':'';a.textContent=!ok?'ARM — NO LINK':st.armElsewhere?'ARMED ELSEWHERE':st.armed?'ARMED — TAP TO DISARM':st.pin?'ARM — LOCKED':'ARM';
+ a.className=st.armed?'on':'';a.textContent=!ok?'ARM — NO LINK':st.armElsewhere?'ARMED ELSEWHERE':st.armed?'ARMED — TAP TO DISARM':st.nopin?'ARM — NO PIN SET':st.pin?'ARM — LOCKED':'ARM';
  /* KILL as the console says (board Q443 A: a paired phone's needs no PIN). */
  $('kill').disabled=!ok||!killOk()}
 /* Whether KILL works now, as the console says (a console before Q443 A sends no "kill": the PIN then). */
@@ -189,7 +189,7 @@ function draw(){
   if((z.with||[]).length)li.appendChild(el('span','w','Also needs: '+z.with.join(', ')));
   l.appendChild(li)});
  var hint='';
- if(st.nopin)hint='No PIN is set on the console, so no phone can hold. It must set one first.';
+ if(st.nopin)hint='This show has no PIN, so no phone can hold or arm. The console must set one (Show Settings, General tab).'+(killOk()?' KILL works.':'');
  else if(st.elsewhere)hint='Held on another phone: only that phone can hold this spotter.';
  else if(st.release)hint='Let go: lift your finger, then press again.';
  else if(down&&!st.held)hint='Not held: the console did not take it.';

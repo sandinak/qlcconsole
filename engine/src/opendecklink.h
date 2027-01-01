@@ -26,6 +26,7 @@
 #define OPENDECKLINK_H
 
 #include <QByteArray>
+#include <QDeadlineTimer>
 #include <QString>
 #include <QList>
 #include <QMap>
@@ -120,7 +121,9 @@ public:
     int writeSingle(int block, int section, int index, int value);
     bool writeChecked(int block, int section, int index, int value);
 
-    /** The LED table (activation note, channel, type, value of each LED). */
+    /** The LED table (activation note, channel, type, value of each LED).
+     *  Empty when it takes the board longer than five questions may (5 s): one
+     *  that answers each just in time would keep the keys waiting for minutes. */
     QList<Led> readLeds();
     /** Point LED @p led at @p note on MIDI channel @p channel (1-16): a
      *  note-driven LED whose velocity is its brightness. */
@@ -158,6 +161,7 @@ private:
 
     Send m_send;
     int m_timeoutMs;
+    QDeadlineTimer m_until { QDeadlineTimer::Forever };   ///< no more questions after
     QByteArray m_expect;        ///< the request whose answer is awaited
     QByteArray m_reply;
     bool m_waiting = false;

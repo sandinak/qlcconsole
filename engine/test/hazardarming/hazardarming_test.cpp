@@ -2569,8 +2569,8 @@ void HazardArming_Test::showReviewKnowsThePhoneHeldHazards()
     QVERIFY2(got.filter(QStringLiteral("CO2 jet (a Burst hazard)")).isEmpty(), qPrintable(got.join('\n')));
     // The hazer still wants its Arm.
     QVERIFY2(got.filter(QStringLiteral("Hazer (a Running hazard)")).size() == 1, qPrintable(got.join('\n')));
-    // No show PIN: anyone on the Wi-Fi could hold it.
-    QVERIFY2(got.filter(QStringLiteral("FIX-22:1:CO2 jet held from a spotter's phone, but the show has no PIN"))
+    // No show PIN: no phone can hold it.
+    QVERIFY2(got.filter(QStringLiteral("FIX-22:2:CO2 jet held from a spotter's phone, but the show has no PIN"))
                  .size() == 1, qPrintable(got.join('\n')));
     QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
     got = findings();

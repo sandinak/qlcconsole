@@ -1364,7 +1364,7 @@ void ShowReview_Test::fix22SpotterLists()
     QVERIFY(k->setSpottersOf(jet->id(), { sl }));
     now = got();
     QVERIFY2(now.filter(QStringLiteral("Board operator")).isEmpty(), qPrintable(now.join('\n')));
-    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^1:CO2 jet held from a spotter's phone, but the show has "
+    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:CO2 jet held from a spotter's phone, but the show has "
                                                           "no PIN.*@hazards$"))).size() == 1,
              qPrintable(now.join('\n')));
     // Both on its list: the key here and the PIN.

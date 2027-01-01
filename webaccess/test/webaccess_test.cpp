@@ -156,9 +156,15 @@ void WebAccess_Test::startWeb(bool auth, const QString &passwdFile)
     /* A port the OS says is free (0 would mean web access's 9999), read
        back off the listening socket: the gate's legs run this at the same
        time, and the developer's own console may hold 9999. */
-    m_web = new WebAccess(m_doc, m_vc, m_sd, freePort(), auth, passwdFile);
-    // Its sockets are its network thread's: read back as it says.
-    m_port = m_web->listenPort();
+    m_port = 0;
+    for (int i = 0; i < 10 && m_port == 0; ++i)
+    {
+        if (i > 0)
+            delete m_web;       // that port was taken meanwhile: another one
+        m_web = new WebAccess(m_doc, m_vc, m_sd, freePort(), auth, passwdFile);
+        // Its sockets are its network thread's: read back as it says.
+        m_port = m_web->listenPort();
+    }
     QVERIFY2(m_port != 0, "web server did not listen");
 }
 
@@ -550,6 +556,51 @@ void WebAccess_Test::onlyAnUploadMayBeBig()
     QCOMPARE(post("/loadProject", 500, false), QByteArray("HTTP/1.1 200"));
     QCOMPARE(post("/loadProject", 2000, false), QByteArray("HTTP/1.1 413"));
     m_web->m_net->call([](QHttpServer *s) { s->m_bodiesArriving = 0; });
+}
+
+void WebAccess_Test::aRefusedUploadHearsWhy()
+{
+    startWeb(false);
+    const QByteArray piece(5000, 'x');
+    auto begin = [this, &piece](QTcpSocket &s, const QByteArray &length) {
+        s.connectToHost(QHostAddress::LocalHost, m_port);
+        if (!QTest::qWaitFor([&s]() { return s.state() == QAbstractSocket::ConnectedState; }))
+            return false;
+        s.write("POST / HTTP/1.1\r\nHost: 127.0.0.1\r\n" + length + "\r\n\r\n" + piece);
+        return QTest::qWaitFor([&s]() { return s.bytesAvailable() > 0; });
+    };
+    // Too big by its own word: told at once, with most of it still to come.
+    QTcpSocket upload;
+    QVERIFY(begin(upload, "Content-Length: 100000"));
+    QCOMPARE(upload.peek(12), QByteArray("HTTP/1.1 413"));
+    for (int i = 0; i < 19; ++i)
+    {
+        QCOMPARE(upload.state(), QAbstractSocket::ConnectedState);
+        upload.write(piece);
+        QTest::qWait(20);
+    }
+    QTRY_COMPARE(upload.bytesToWrite(), qint64(0));
+    QCOMPARE(upload.state(), QAbstractSocket::ConnectedState);
+    // All sent: closed from this end, and the answer is there to read.
+    QTRY_COMPARE_WITH_TIMEOUT(upload.state(), QAbstractSocket::UnconnectedState, 15000);
+    QVERIFY(upload.readAll().startsWith("HTTP/1.1 413"));
+
+    // One that never stops is cut all the same (looked at every 50 ms here).
+    m_web->m_net->call([](QHttpServer *s) { s->setStallMs(50); });
+    QTcpSocket endless;
+    QVERIFY(begin(endless, "Content-Length: 2000000000"));
+    QElapsedTimer t;
+    t.start();
+    while (endless.state() == QAbstractSocket::ConnectedState && t.elapsed() < 20000)
+    {
+        endless.write(piece);
+        QTest::qWait(10);
+    }
+    QVERIFY(endless.state() != QAbstractSocket::ConnectedState);
+    QTRY_COMPARE(m_web->m_net->call([](QHttpServer *s) { return s->connectionCount(); }), 0);
+    QCOMPARE(m_web->m_net->call([](QHttpServer *s) { return s->m_bodiesArriving; }), quint64(0));
+    // Anyone else is answered as ever.
+    QVERIFY(http("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").startsWith("HTTP/1.1 200"));
 }
 
 void WebAccess_Test::aPageThatStallsIsHungUpOn()
@@ -1764,12 +1815,14 @@ void WebAccess_Test::autoReachMovesTheServerWithTheShowNetwork()
     // A spotter's phone already on what becomes the show network, at this computer's real address.
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));   // no PIN: no phone holds
     QWebSocket *onShow = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
     onShow->open(QUrl(QStringLiteral("ws://%1:%2/qlcplusWS").arg(address).arg(port)));
     (void)QTest::qWaitFor([onShow]() { return onShow->state() == QAbstractSocket::ConnectedState; }, 5000);
     if (onShow->state() != QAbstractSocket::ConnectedState)
         QSKIP(kOwnAddressUnreachable);
     onShow->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    onShow->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
     onShow->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
     beatOn(onShow, false);
     QTRY_VERIFY(k->spotterPhoneHere(sl));
@@ -4160,6 +4213,7 @@ void WebAccess_Test::aSpotterPhoneIsCheapAndKeptHonest()
     k->rebuild();
     QVERIFY(k->setSpotterOf(jet->id(), QStringLiteral("SL pyro")));
     QVERIFY(k->setSpotterOf(5001, QStringLiteral("SR pyro")));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));   // no PIN: no phone holds
     startWeb(false);
     auto state = [](const QStringList &h) {
         for (int i = h.size() - 1; i >= 0; --i)
@@ -4171,8 +4225,10 @@ void WebAccess_Test::aSpotterPhoneIsCheapAndKeptHonest()
     QWebSocket *ws = runPage(&heard);
     QWebSocket *other = runPage(&heard2);
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
     other->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    other->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
     other->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
     QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
     QTRY_VERIFY(state(heard2).contains(QStringLiteral("\"known\":true")));
@@ -4199,7 +4255,7 @@ void WebAccess_Test::aSpotterPhoneIsCheapAndKeptHonest()
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
     QTRY_VERIFY(!k->spotterNeedsRelease(QStringLiteral("SL pyro")));
 
-    // N5: a PIN set while a phone holds: the hold let go, the phone locked.
+    // N5: another PIN set while a phone holds: the hold let go, the phone locked.
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
     QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
     QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
@@ -4247,6 +4303,7 @@ void WebAccess_Test::aReopenedShowWantsEachPhoneLifted()
     m_pageLagMs = 150;
     addJet();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));   // no PIN: no phone holds
     startWeb(false);
     QStringList heard, heard2;
     QWebSocket *ws = runPage(&heard);
@@ -4254,6 +4311,7 @@ void WebAccess_Test::aReopenedShowWantsEachPhoneLifted()
     for (QWebSocket *w : { ws, other })
     {
         w->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+        w->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
         w->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
     }
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
@@ -4272,6 +4330,10 @@ void WebAccess_Test::aReopenedShowWantsEachPhoneLifted()
     /* Before the event loop turns once more (no queued signal, no poll):
        every page that had picked refuses its next press. */
     QCOMPARE(m_web->m_webSocketsList.size(), 2);
+    // With the PIN given again: what refuses it is the finger that never lifted.
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    for (const auto *conn : m_web->m_webSocketsList)
+        m_web->m_spotter->setUnlocked(conn);
     for (const auto *conn : m_web->m_webSocketsList)
         QCOMPARE(m_web->m_spotter->hold(conn, true), WebAccessSpotter::NeedsRelease);
     QVERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
@@ -4389,6 +4451,7 @@ void WebAccess_Test::aPhoneIsThereOnlyWhileItBeats()
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
     QVERIFY(sl != OutputRuleKeeper::kNoSpotter);
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));   // no PIN: no phone holds
     startWeb(false);
     WebAccessSpotter *sp = m_web->m_spotter;
     const void *page = this;
@@ -4396,6 +4459,8 @@ void WebAccess_Test::aPhoneIsThereOnlyWhileItBeats()
     sp->addClient(page);
     QVERIFY(!k->spotterPhoneHere(sl));      // saying hello is not being a spotter
     sp->pick(page, QStringLiteral("SL pyro"));
+    QVERIFY(!k->spotterPhoneHere(sl));      // nor is a page without the PIN
+    sp->setUnlocked(page);
     QVERIFY(k->spotterPhoneHere(sl));
     // Quiet for longer than the lapse: not there, though its socket is open.
     sp->setHeardAgo(page, int(WebAccessSpotter::PresenceMs) + 100);
@@ -4410,16 +4475,76 @@ void WebAccess_Test::aPhoneIsThereOnlyWhileItBeats()
     QVERIFY(!k->spotterPhoneHere(sl));
 }
 
+/* With no PIN nothing says who a phone is: it holds and arms nothing, a
+   paired one neither. KILL only makes things safer. */
+void WebAccess_Test::noPinNoPhoneHoldsOrArms()
+{
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setAddress(20);
+    m_doc->addFixture(jet);
+    Fixture *hazer = new Fixture(m_doc);
+    hazer->setName(QStringLiteral("Hazer"));
+    hazer->setChannels(1);
+    hazer->setAddress(21);
+    m_doc->addFixture(hazer);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(k->setSpottersOf(jet->id(), { sl }));
+    QVERIFY(k->setSpottersOf(hazer->id(), { sl }));
+    startWeb(false);
+    WebAccessSpotter *sp = m_web->m_spotter;
+    const void *byName = this, *paired = &hazer;
+    sp->addClient(byName);
+    sp->addClient(paired);
+    sp->pick(byName, QStringLiteral("SL pyro"));
+    QCOMPARE(sp->pair(paired, k->spotterShowId(), sl, k->spotterToken(sl)), WebAccessSpotter::Done);
+    auto now = [sp](const void *page) { return QJsonDocument::fromJson(sp->stateJson(page)).object(); };
+    for (const void *page : { byName, paired })
+    {
+        QVERIFY(now(page).value("nopin").toBool());
+        QVERIFY(now(page).value("kill").toBool());
+        QCOMPARE(sp->hold(page, true), WebAccessSpotter::NeedPin);
+        QCOMPARE(sp->arm(page, true), WebAccessSpotter::NeedPin);
+        QVERIFY(!k->isSpotterHeld(sl) && !k->isSpotterArmed(sl));
+        QCOMPARE(sp->hold(page, false), WebAccessSpotter::Done);
+        QCOMPARE(sp->kill(page), WebAccessSpotter::Done);
+    }
+    QVERIFY(!k->spotterPhoneHere(sl));
+
+    // A PIN, given: they do.
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    QCOMPARE(sp->hold(byName, true), WebAccessSpotter::NeedPin);
+    sp->setUnlocked(byName);
+    QVERIFY(!now(byName).value("nopin").toBool() && !now(byName).value("pin").toBool());
+    QVERIFY(k->spotterPhoneHere(sl));
+    sp->hold(byName, false);
+    QCOMPARE(sp->hold(byName, true), WebAccessSpotter::Done);
+    QCOMPARE(sp->arm(byName, true), WebAccessSpotter::Done);
+    QVERIFY(k->isSpotterHeld(sl) && k->isSpotterArmed(sl));
+    // The PIN taken away: let go of, and no more.
+    QVERIFY(m_doc->operateSettings()->setPin(QString()));
+    QVERIFY(!k->isSpotterHeld(sl) && !k->isSpotterArmed(sl));
+    sp->hold(byName, false);
+    QCOMPARE(sp->hold(byName, true), WebAccessSpotter::NeedPin);
+    sp->removeClient(byName);
+    sp->removeClient(paired);
+}
+
 /* Safety review B1 (H4): web access torn down (off, a port or network change)
    never leaves the keeper saying a phone is there; a new server starts empty. */
 void WebAccess_Test::webAccessGoneTakesItsPhonesWithIt()
 {
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));   // no PIN: no phone holds
     startWeb(false);
     const void *page = this;
     m_web->m_spotter->addClient(page);
     m_web->m_spotter->pick(page, QStringLiteral("SL pyro"));
+    m_web->m_spotter->setUnlocked(page);
     QVERIFY(k->spotterPhoneHere(sl));
     // The server is deleted with its page still connected: removeClient() never runs.
     delete m_web;
@@ -4695,10 +4820,12 @@ void WebAccess_Test::armAfterASpotterChangeNeedsOneLift()
     QVERIFY(k->setSpottersOf(hazer->id(), { lso }));
     // The page hears everything late, as CI's slow runner's did (2026-12-04).
     m_pageLagMs = 300;
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));   // no PIN: no phone holds
     startWeb(false);
     QStringList heard;
     QWebSocket *ws = runPage(&heard);
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|LSO"));
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
     beatOn(ws, false);
@@ -4835,6 +4962,7 @@ void WebAccess_Test::eachPhoneKeepsOnlyItsOwnLease()
     const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
     QVERIFY(k->setSpottersOf(jet->id(), { sl }));
     QVERIFY(k->setSpottersOf(hazer->id(), { sl }));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));   // no PIN: no phone holds
     startWeb(false);
     QStringList heardA, heardB;
     QWebSocket *a = runPage(&heardA);
@@ -4842,6 +4970,7 @@ void WebAccess_Test::eachPhoneKeepsOnlyItsOwnLease()
     for (QWebSocket *w : { a, b })
     {
         w->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+        w->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
         w->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
     }
     // A holds, B arms: one spotter, two phones.
