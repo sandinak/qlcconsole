@@ -23,6 +23,9 @@ preview.
 .fx-grid h3{font-size:1.15em;margin:0 0 .25em;color:#f1efe9}
 .fx-grid p{margin:0 0 .5em}
 .fx-grid .fx-for{margin:0;color:#b4b7bd;font-size:.93em}
+.fx-grid .fx-more{margin:.6em 0 0}
+.fx-grid .fx-more a{color:#ff9f2e}
+@media(min-width:1100px){.fx-wide figure{flex-direction:row;align-items:center}.fx-wide video{width:64%;flex:none}.fx-wide figcaption{padding:1.2em 1.6em}}
 </style>
 
 ## It starts somewhere
@@ -52,6 +55,14 @@ Movement runs round wherever you aimed the lights, so the same effect works on a
 <figure id="ballyhoo"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-ballyhoo-1.jpg" aria-label="Ballyhoo playing"><source src="../assets/fx-ballyhoo-1.mp4" type="video/mp4"></video><figcaption><h3>Ballyhoo</h3><p>Wide sweeps, each head on its own path.</p><p class="fx-for">Good for: walk-ins, award shows, a key change</p></figcaption></figure>
 <figure id="stage-shape"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-stage-shape-1.jpg" aria-label="Stage Shape playing"><source src="../assets/fx-stage-shape-1.mp4" type="video/mp4"></video><figcaption><h3>Stage Shape</h3><p>The heads share out a circle, line, star or polygon and draw it on the floor round your target.</p><p class="fx-for">Good for: framing a soloist</p></figcaption></figure>
 <figure id="sweep"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-sweep-1.jpg" aria-label="Sweep playing"><source src="../assets/fx-sweep-1.mp4" type="video/mp4"></video><figcaption><h3>Sweep</h3><p>The heads scan together, each a moment after the one before.</p><p class="fx-for">Good for: build-ups, big choruses</p></figcaption></figure>
+</div>
+
+## Follow spot
+
+You fly this one yourself, from a game controller.
+
+<div class="fx-grid fx-wide">
+<figure id="followspot"><video class="fx" width="960" height="600" muted loop playsinline preload="none" poster="../assets/fx-followspot-1.jpg" aria-label="Two heads following a performer across the stage"><source src="../assets/fx-followspot-1.mp4" type="video/mp4"></video><figcaption><h3>Followspot</h3><p>Push the stick and the spot walks across the stage, with every head you gave it on the same performer. Let go and it holds.</p><p class="fx-for">Good for: solos, and anyone who never stands in the same place twice</p><p class="fx-more"><a href="/features/running-the-show/#the-follow-spot">More on the follow spot</a></p></figcaption></figure>
 </div>
 
 ## Pixel boxes, bars and strips
