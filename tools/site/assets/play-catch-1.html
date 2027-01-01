@@ -65,7 +65,7 @@ html{background:#16181c}body{background:#16181c;font-family:system-ui,-apple-sys
 main{grid-template-columns:minmax(0,1fr) 340px;border-bottom:0}
 .stage{min-height:0;height:auto;aspect-ratio:auto;min-height:max(430px,calc((100vw - 340px)*.68))}
 .pan{background:#1e1e1e}
-#ov{touch-action:pan-y}.drag #ov{touch-action:pan-y}
+#ov{touch-action:pan-y}.drag #ov{touch-action:none}#ov{cursor:default}.tap #ov{cursor:crosshair}
 @media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}.pan{border-left:0;border-top:1px solid var(--line)}.tabs{gap:6px;padding:10px 10px}.tabs button{padding:0 12px;flex:1 1 auto}}
 @media(max-width:600px){.stage{position:relative;height:400px;min-height:0}}
 .sub{color:#a9a9a9;margin:-8px 0 8px}.r.in>span:first-child,.r.in>label:first-child{padding-left:0;width:104px}.pan.off .r,.pan.off details{opacity:.38}
@@ -189,16 +189,17 @@ draw=()=>{
 };}
 
 // the controls
+const told=()=>{const who=sc.who=='steps'?'step bars':sc.who=='both'?'pars and steps':'pars',p=P.src=='person';return P.mode=='duck'?`The ${who} hold their light and duck ${p?'round the performer as they walk':'where a beam lands'}.`:`The ${who} come up ${p?'round the performer as they walk, and go down behind them':'where a beam lands, then let go'}.`};
 const show=()=>{for(const [k,f] of [['trail',v=>v.toFixed(1)+' s'],['rise',v=>v.toFixed(2)+' s'],['reach',v=>v+'%'],['away',v=>v+'%'],['under',v=>v+'%']]){$(k).value=P[k];$(k+'O').textContent=f(P[k])}
  $('src').value=P.src;$('awayR').style.display=P.mode=='up'?'':'none';$('underR').style.display=P.mode=='up'?'none':'';for(const b of $('mode').children)b.setAttribute('aria-pressed',b.dataset.m==P.mode);
  document.querySelector('.pan').classList.toggle('off',!on);$('today').setAttribute('aria-pressed',!on);$('with').setAttribute('aria-pressed',on);$('rings').setAttribute('aria-pressed',rings);$('play').textContent=playing?'Pause':'Play';
- $('sayT').textContent=sc.tab;$('sayL').textContent=on?sc.say:'Without it: '+sc.old;
+ $('sayT').textContent=on&&(P.src!=sc.src||P.mode!=sc.mode)?(P.mode=='duck'?'Duck':'Come Up')+(P.src=='person'?' for a person':' for a beam'):sc.tab;$('sayL').textContent=on?(P.src==sc.src&&P.mode==sc.mode?sc.say:told()):'Without it: '+sc.old;
  $('note').textContent=P.src=='person'?'Blue ring: the performer. Dashed rings: where each par points, with its level.':sc.who=='steps'?'Blue rings: where the beams land.':'Blue rings: where the beams land. Dashed rings: where each par points, with its level.'};
 const lev=m=>Object.assign(P,m=='up'?{away:0,under:100}:m=='duck'?{away:100,under:10}:{away:100,under:100},{mode:m});
 const settle=()=>{for(const o of [...pars,...cells])o.w=0;const t1=t;for(let i=0;i<200;i++)step(.02);if(!playing)draw()};
 const pick=(id,keep)=>{sc=S.find(s=>s.id==id)||S[0];P={src:sc.src,trail:sc.trail,rise:sc.rise,reach:sc.reach||100};lev(sc.mode);if(!keep)on=true;t=2;
  for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.s==sc.id);
- $('lname').textContent=sc.layer;$('src').options[0].disabled=sc.src!='layer';settle();show()};
+ $('lname').textContent=sc.layer;$('src').options[0].hidden=$('src').options[0].disabled=sc.src!='layer';settle();show()};
 $('tabs').innerHTML=S.map(s=>`<button data-s="${s.id}">${s.tab}</button>`).join('');
 const go=e=>{const b=e.target.closest('[data-s]');if(!b)return;pick(b.dataset.s);};
 $('tabs').onclick=go;

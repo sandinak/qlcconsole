@@ -63,10 +63,10 @@ html{background:#16181c}body{background:#16181c;font-family:system-ui,-apple-sys
 main{grid-template-columns:minmax(0,1fr) 340px;border-bottom:0}
 .stage{min-height:0;height:auto;aspect-ratio:auto;min-height:max(430px,calc((100vw - 340px)*.68))}
 .pan{background:#1e1e1e}
-#ov{touch-action:pan-y}.drag #ov{touch-action:pan-y}
+#ov{touch-action:pan-y}.drag #ov{touch-action:none}#ov{cursor:default}.tap #ov{cursor:crosshair}
 @media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}.pan{border-left:0;border-top:1px solid var(--line)}.tabs{gap:6px;padding:10px 10px}.tabs button{padding:0 12px;flex:1 1 auto}}
 @media(max-width:600px){.stage{position:relative;height:400px;min-height:0}}
-.r>span:first-child,.r>label:first-child{width:104px}.seg button{white-space:normal;line-height:1.15}@media(max-width:600px){.mic button{min-height:84px}.tape{height:80px}.do{top:10px;max-width:calc(100% - 185px)}}
+.r>span:first-child,.r>label:first-child{width:104px}.seg button{white-space:normal;line-height:1.15}@media(max-width:600px){.mic button{min-height:84px}.tape{height:80px}.do{top:auto;bottom:calc(var(--say) + 10px)}}
 </style></head><body>
 <nav class="tabs" id="tabs" aria-label="Ideas"></nav>
 <main>
@@ -148,7 +148,7 @@ let whole=0;
 S.voices={tab:'Voices',sub:'Whoever is singing is lit.',five:true,
  def:{hold:1,look:'warm',all:'most'},
  ctl:()=>[['mics'],['btn',[['song','Play the song']]],['col','look','Colour',[['warm','#ffc98a','Warm'],['pink','#ff5aa8','Pink'],['ice','#8fdcff','Ice']]],['seg','all','All Singing',[['most','Most of Them'],['every','Everyone'],['never','Never']]],['rng','hold','Hold',0,3,.1,v=>v.toFixed(1)+' s']],
- do:()=>'Tap a singer, or a mic',say:()=>['The light goes to the voice','Their steps and pars come up, and a moving light goes to them. When most of them sing, the whole stage lifts.'],
+ do:()=>'Tap a singer, or a mic',say:()=>['The light goes to the voice','Their steps and pars come up, and a moving light goes to them.'+(P.all=='most'?' When most of them sing, the whole stage lifts.':P.all=='every'?' When everyone sings, the whole stage lifts.':'')],
  note:()=>'These five bars stand in for the meters on a mixer. It would read only how loud each mic is, never the sound.',
  init(){songT=0;whole=0;singers.forEach(s=>{s.v=0;s.on=false;s.hold=0;s.m=null})},
  step(dt){clear();if(auto()){songT+=dt;let a=songT%SONG.reduce((q,s)=>q+s[0],0);for(const [d,w] of SONG){if(a<d){singers.forEach((s,i)=>s.on=w.includes(i)&&a<d-.25);break}a-=d}}
@@ -194,7 +194,7 @@ const HT=2.08,D=FL[1][2]-WALL,zFor=m=>FL[1][2]-D/((m-FL[1][1])/(HT-FL[1][1])),hF
 S.shadow={tab:'Shadow',sub:'Say how tall the shadow should be. It picks the light and gives the mark to stand on.',drag:true,mage:true,
  def:{kind:'one',ht:4.88,walk:'no',one:'#ffb070'},
  ctl:()=>[['seg','kind','What',[['one','One Giant'],['rgb','In Colour']]],['rng','ht','Shadow Height',4.7,6.9,.02,v=>feet(v)],['btn',[['walk','Walk to the light']]]],
- do:()=>'Drag the performer around',say:()=>P.kind=='one'?['One par on the floor fills the back wall','Nearer the light is a taller shadow.']:['White light, coloured shadows','Red, green and blue pars add up to white. Where the performer blocks one, the other two show.'],
+ do:()=>'Drag the performer',say:()=>P.kind=='one'?['One par on the floor fills the back wall','Nearer the light is a taller shadow.']:['White light, coloured shadows','Red, green and blue pars add up to white. Where the performer blocks one, the other two show.'],
  note:()=>`The mark: ${feet(FL[1][2]-mage.z)} upstage of the light, for a shadow ${feet(hFor(mage.z))} tall.`,
  init(){mage.x=-.9;mage.z=zFor(P.ht);grow=0;idle=t+1e4;grow=t},
  step(dt){mage.show=true;clear();const g=t-grow;if(grow&&g<7){const u=ss(g/6.2);P.ht=mix(4.7,6.9,u);ctlSync('ht');mage.x=-1.3+.7*u}const z=zFor(P.ht);mage.z+=(z-mage.z)*(1-Math.exp(-dt*7));
@@ -208,10 +208,10 @@ const NODES=[...movers.map(m=>m.o.map((v,i)=>i==1?v-.1:v)),[-5.55,3.3,2.2],[5.55
 let legs=[],cur=-1,nb=0,ri=0,way=WAY;
 const newWay=()=>{do{way=[...WAY].sort(()=>Math.random()-.5)}while(way[0]==cur)};
 S.bounce={tab:'Bounce',sub:'One beam, passed from light to light on the beat.',nodes:true,
- def:{tail:3,beat:'0.5',path:'new',col:'one'},
- ctl:()=>[["seg","beat","Division",[["1","Every 2 beats"],["0.5","Every beat"],["0.25","Twice a beat"]]],['rng','tail','Beams Held',1,8,1,v=>v+''],['seg','path','Path',[['new','New Each Round'],['same','Same Each Round']]],['seg','col','Colours',[['one','One'],['mix','Next Each Bounce']]],['btn',[['web','Make a web']]]],
+ def:{tail:3,beat:'0.666',path:'new',col:'one'},
+ ctl:()=>[["seg","beat","Division",[["1.332","Every 2 beats"],["0.666","Every beat"],["0.333","Twice a beat"]]],['rng','tail','Beams Held',1,8,1,v=>v+''],['seg','path','Path',[['new','New Each Round'],['same','Same Each Round']]],['seg','col','Colours',[['one','One'],['mix','Next Each Bounce']]],['btn',[['web','Make a web']]]],
  do:()=>P.tail>5?'Turn Beams Held down to let go':'Turn Beams Held up',say:()=>P.tail>6?['Hold them all and it becomes a web','With Same Each Round, no light has to move.']:['Each light shines on the next one','It turns there in the dark first, so in haze it looks like one beam bouncing.'],
- note:()=>'Shown at 120 beats a minute. Beams like these need haze to be seen.',
+ note:()=>'Shown at 90 beats a minute. Beams like these need haze to be seen.',
  init(){legs=[];cur=-1;nb=t+.2;ri=0;way=WAY;mage.show=false},
  step(dt){mage.show=false;clear();if(t>=nb){nb=Math.max(nb+(+P.beat),t);if(cur<0)cur=way[ri++];if(ri>=way.length){ri=0;if(P.path=='new')newWay();else way=WAY}const n=way[ri++];legs=legs.filter(l=>l.n!=cur);legs.push({n:cur,a:NODES[cur],b:NODES[n],t:0,c:P.col=='mix'?['#35c9ff','#ff3f9a','#ffb03a','#7dff5a'][bn++%4]:'#59d0ff'});cur=n}while(legs.length>P.tail)legs.shift();
   beams=legs.map((l,i)=>{l.t+=dt;const d=nrm(sub(l.b,l.a)),k=(legs.length>1?mix(.4,1,(i+1+P.tail-legs.length)/P.tail):1)*(1+1.4*Math.exp(-l.t*9));return{o:l.a,d,len:dist(l.a,l.b),a:.35*DEG,r0:.075,c:hex(l.c).map(v=>v*k*.9+.02*k),hit:l.b,h:Math.exp(-l.t*6)}});
@@ -322,7 +322,7 @@ const words=()=>{$('do').textContent=sc.do();const s=sc.say();$('sayT').textCont
 const panel=()=>{const open=$('ctl').querySelector('details')?.open;$('nm').textContent=sc.tab;$('sub').textContent=sc.sub;$('ctl').innerHTML=sc.ctl().map(row).join('');if(open&&$('ctl').querySelector('details'))$('ctl').querySelector('details').open=true;tapeIm=null;if(sc.tape)tapeCol(1);words()};
 let id='';
 const pick=k=>{id=ORDER.includes(k)?k:'throw';sc=S[id];P={...sc.def};F.fill(0,0,oD);F.fill(0,oM);shown=F;beams=[];floors=[];idle=0;t=1;t2=0;nextR=.2;mage.show=true;hov=null;movers.forEach((m,i)=>{m.s=null;F.set(nrm(sub([m.o[0]*.6,0,1],m.o)),oD+i*3)});
- $('stage').classList.toggle('drag',!!sc.drag);for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.s==id);panel();sc.init();for(let i=0;i<(id=='rewind'?260:id=='shadow'?1:id=='bounce'?170:55);i++)step(1/60);panel();draw()};
+ $('stage').classList.toggle('drag',!!sc.drag);$('stage').classList.toggle('tap',!!sc.down);for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.s==id);panel();sc.init();for(let i=0;i<(id=='rewind'?260:id=='shadow'?1:id=='bounce'?170:55);i++)step(1/60);panel();draw()};
 const step=dt=>{t+=dt;sc.step(dt)};
 $('tabs').innerHTML=ORDER.map(k=>`<button data-s="${k}">${S[k].tab}</button>`).join('');
 const jump=e=>{const b=e.target.closest('[data-s]');if(!b)return;pick(b.dataset.s);};

@@ -98,6 +98,9 @@ The Matrix effects treat a group of pixels as one picture, however many lights i
 | **Show a picture** | Matrix Image plays a picture or a GIF across your pixels. |
 | **Write your own** | Each effect is a short script. The [script reference](/guide/effects/script-api/) has the details. |
 
+Every effect and setting is in the user guide:
+[Effects](../../../docs/features/effects.md).
+
 ## Coming in 0.7
 
 These are in the next release and aren't in the download yet.
@@ -125,9 +128,6 @@ These aren't in 0.7 or in the download, and they may still change. Play with the
 | **Voices** | Whoever is singing is lit. |
 
 <figure class="fx-play" id="play-next"><button type="button" data-play="../assets/play-next-1.html"><img src="../assets/play-next-1.jpg" width="1040" height="560" loading="lazy" alt="A drawn stage: four orange beams meet on a ball of light in the air, and the pars near it glow"><span>&#9654; Play with all five</span></button></figure>
-
-Every effect and setting is in the user guide:
-[Effects](../../../docs/features/effects.md).
 
 <script>(function(){
 var v=[].slice.call(document.querySelectorAll("video.fx")),c=navigator.connection;
