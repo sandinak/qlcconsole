@@ -572,6 +572,51 @@ void WebAccess_Test::onlyAnUploadMayBeBig()
     m_web->m_net->call([](QHttpServer *s) { s->m_bodiesArriving = 0; });
 }
 
+void WebAccess_Test::aRefusedUploadHearsWhy()
+{
+    startWeb(false);
+    const QByteArray piece(5000, 'x');
+    auto begin = [this, &piece](QTcpSocket &s, const QByteArray &length) {
+        s.connectToHost(QHostAddress::LocalHost, m_port);
+        if (!QTest::qWaitFor([&s]() { return s.state() == QAbstractSocket::ConnectedState; }))
+            return false;
+        s.write("POST / HTTP/1.1\r\nHost: 127.0.0.1\r\n" + length + "\r\n\r\n" + piece);
+        return QTest::qWaitFor([&s]() { return s.bytesAvailable() > 0; });
+    };
+    // Too big by its own word: told at once, with most of it still to come.
+    QTcpSocket upload;
+    QVERIFY(begin(upload, "Content-Length: 100000"));
+    QCOMPARE(upload.peek(12), QByteArray("HTTP/1.1 413"));
+    for (int i = 0; i < 19; ++i)
+    {
+        QCOMPARE(upload.state(), QAbstractSocket::ConnectedState);
+        upload.write(piece);
+        QTest::qWait(20);
+    }
+    QTRY_COMPARE(upload.bytesToWrite(), qint64(0));
+    QCOMPARE(upload.state(), QAbstractSocket::ConnectedState);
+    // All sent: closed from this end, and the answer is there to read.
+    QTRY_COMPARE_WITH_TIMEOUT(upload.state(), QAbstractSocket::UnconnectedState, 15000);
+    QVERIFY(upload.readAll().startsWith("HTTP/1.1 413"));
+
+    // One that never stops is cut all the same (looked at every 50 ms here).
+    m_web->m_net->call([](QHttpServer *s) { s->setStallMs(50); });
+    QTcpSocket endless;
+    QVERIFY(begin(endless, "Content-Length: 2000000000"));
+    QElapsedTimer t;
+    t.start();
+    while (endless.state() == QAbstractSocket::ConnectedState && t.elapsed() < 20000)
+    {
+        endless.write(piece);
+        QTest::qWait(10);
+    }
+    QVERIFY(endless.state() != QAbstractSocket::ConnectedState);
+    QTRY_COMPARE(m_web->m_net->call([](QHttpServer *s) { return s->connectionCount(); }), 0);
+    QCOMPARE(m_web->m_net->call([](QHttpServer *s) { return s->m_bodiesArriving; }), quint64(0));
+    // Anyone else is answered as ever.
+    QVERIFY(http("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").startsWith("HTTP/1.1 200"));
+}
+
 void WebAccess_Test::aPageThatStallsIsHungUpOn()
 {
     startWeb(false);

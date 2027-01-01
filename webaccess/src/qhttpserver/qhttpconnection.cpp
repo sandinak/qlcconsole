@@ -53,6 +53,10 @@ static const quint64 kMaxWebSocketText = 64ull * 1024;
 /* What must have moved since the last look (slotStalled()) for a page to be
    waited for longer */
 static const qint64 kLeastMoved = 16 * 1024;
+/* A refused request's sender is heard out, a look at a time, until it has been
+   quiet for one: this long each (ms), this many at most */
+static const int kHearOutMs = 2000;
+static const int kMostHearOuts = 15;
 /* Requests of one page not answered yet: a browser waits for each */
 static const int kMaxUnanswered = 8;
 
@@ -206,6 +210,19 @@ void QHttpSocketConnection::slotStalled()
 {
     if (!m_socket || m_isWebSocket)
         return;
+    if (m_refused)
+    {
+        if (m_heardMore && --m_looksLeft > 0)
+        {
+            m_heardMore = false;
+            m_stallTimer->start();
+        }
+        else if (m_heardMore || m_socket->bytesToWrite() > 0)
+            m_socket->abort();
+        else
+            m_socket->disconnectFromHost();
+        return;
+    }
     // Slow, but on its way (a big show over a weak network): waited for.
     if (m_moved >= kLeastMoved)
     {
@@ -224,6 +241,12 @@ void QHttpSocketConnection::parseRequest()
     // Hung up on already (refused, or answered for the last time)
     if (m_socket && m_socket->state() != QAbstractSocket::ConnectedState)
         return;
+    if (m_refused)
+    {
+        if (m_socket && m_socket->skip(m_socket->bytesAvailable()) > 0)
+            m_heardMore = true;
+        return;
+    }
 
     while (m_socket && m_socket->bytesAvailable())
     {
@@ -233,15 +256,17 @@ void QHttpSocketConnection::parseRequest()
 
         if (HTTP_PARSER_ERRNO(m_parser) != HPE_OK)
         {
-            // A request it can't (or won't) take: say so if nothing has
-            // been answered yet, and hang up. Never an assert.
+            // A request it can't (or won't) take: say so, and hang up once
+            // it has stopped sending. Never an assert.
             m_socket->commitTransaction();
             invalidateRequest();
             const QByteArray reply = m_tooLarge
                     ? QByteArray("HTTP/1.1 413 Request Entity Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                     : QByteArray("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             m_socket->write(reply);
-            m_socket->disconnectFromHost();
+            m_refused = true;
+            m_looksLeft = kMostHearOuts;
+            m_stallTimer->start(qMin(kHearOutMs, m_server != nullptr ? m_server->m_stallMs : kHearOutMs));
             break;
         }
 
@@ -272,7 +297,7 @@ void QHttpSocketConnection::flush()
 
 void QHttpSocketConnection::deliver(const QByteArray &bytes, bool last)
 {
-    if (!m_socket || m_isWebSocket)
+    if (!m_socket || m_isWebSocket || m_refused)
         return;
     m_unanswered = qMax(0, m_unanswered - 1);
     waitForPage();
