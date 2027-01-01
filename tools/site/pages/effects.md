@@ -8,7 +8,7 @@ toc: yes
 ---
 Put an effect on a group of lights and it runs wherever you aimed them,
 most in the look's own colours. qlcconsole comes with more than 70, and 160 more
-from WLED that play on ordinary fixtures too. Here are a few.
+from WLED that your other lights can play along with a WLED. Here are a few.
 
 Every clip was recorded in the app. The stage clips are its
 [Rig Overview](/features/rig-overview/), and the pixel clips are its effect
@@ -87,7 +87,7 @@ These are in the next release and aren't in the download yet.
 | Effect | What it does |
 |---|---|
 | **Catch** | Fixed lights come up as a moving beam crosses them, or round a person as they walk. |
-| **Ring** | Rings of light go out from a target, and follow it when it moves. **Stomp** and **Heartbeat** are made from it. |
+| **Ring** | Rings of light go out from a target, each from where it is at that moment. **Stomp** and **Heartbeat** are made from it. |
 | **Mirror Ball** | Spots of light turn slowly across the set. |
 
 Every effect and setting is in the user guide:
