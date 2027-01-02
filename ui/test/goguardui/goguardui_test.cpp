@@ -143,10 +143,10 @@ void GoGuardUi_Test::makeShow()
     full->setValue(255);
     doc->addPalette(full);
     ShowTreeController *st = doc->showTree();
-    m_production = st->addProduction("Macbeth");
+    m_production = st->addProduction("The Harbour Light");
     m_list = st->addCueList(m_production, "Act One", ShowTree::ListMode::NonTracking);
     QList<quint32> cues;
-    for (const char *name : { "Thunder", "Witches", "Heath", "Castle" })
+    for (const char *name : { "Storm", "Boats", "Quay", "Lamp Room" })
         cues << st->addCue(m_list, int(cues.size()) - 1, QString::fromUtf8(name));
     ShowTree::Target t;
     t.fixtures = { fxi->id() };
