@@ -1257,6 +1257,40 @@ void FollowSpotCue_Test::floorLightsChangedWhileTheCuePlays()
     QTRY_VERIFY2_WITH_TIMEOUT(lit().contains(50) && !lit().contains(20) && !lit().contains(0),
                               qPrintable("walked lit: " + said(lit())), 3000);
 
+    /* Leaves a Trail, beside Floor Lights: Stays keeps where they have been
+       up as they walk back; Off clears it. */
+    auto trailCombo = [&]() -> QComboBox * {
+        for (QComboBox *c : m_app->findChildren<QComboBox *>("effectParam_floorTrail"))
+            if (c->isVisibleTo(m_app))
+                return c;
+        return nullptr;
+    };
+    QComboBox *trail = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((trail = trailCombo()) != nullptr, 3000);
+    QCOMPARE(trail->count(), 3);
+    QCOMPARE(trail->itemText(2), QString("Stays"));
+    QCOMPARE(trail->currentIndex(), 0);
+    trail->setCurrentIndex(2);
+    settle(50);
+    QTRY_COMPARE_WITH_TIMEOUT(follow->effectParamValues().value("floorTrail", 0.0), 2.0, 2000);
+    standOn(5);
+    QTRY_VERIFY2_WITH_TIMEOUT(lit().contains(5) && lit().contains(50),
+                              qPrintable("trail lit: " + said(lit())), 3000);
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shotDir.isEmpty())
+    {
+        QDir().mkpath(shotDir);
+        // The settings in full: the page scrolls.
+        QTRY_VERIFY_WITH_TIMEOUT((trail = trailCombo()) != nullptr, 3000);
+        trail->parentWidget()->grab().save(QString("%1/trail-%2.png").arg(shotDir, designer ? "designer" : "editor"));
+    }
+    QTRY_VERIFY_WITH_TIMEOUT((trail = trailCombo()) != nullptr, 3000);
+    trail->setCurrentIndex(0);
+    settle(50);
+    QTRY_VERIFY2_WITH_TIMEOUT(lit().contains(5) && !lit().contains(50),
+                              qPrintable("cleared lit: " + said(lit())), 3000);
+    standOn(50);
+
     // NF5 Off: the bar as the look has it again.
     QTRY_VERIFY_WITH_TIMEOUT((mode = shownCombo()) != nullptr, 3000);
     mode->setCurrentIndex(FloorFollow::Off);
