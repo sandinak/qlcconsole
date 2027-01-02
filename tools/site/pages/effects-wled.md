@@ -53,7 +53,8 @@ Press **Try it** on any of these. The list in each one has **all 160**.
 
 The clips are drawings of qlcconsole's version, on both the strip and the bars. Each was written
 from what WLED's effect does, not from its code. Here, wide
-flashes are held to three a second.
+flashes are held to three a second,
+so very fast settings play slower.
 
 ## In the app
 

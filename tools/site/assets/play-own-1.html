@@ -75,15 +75,15 @@ const sws=(i,on,none)=>(none?`<button class="bt" style="flex:1 1 100%;min-height
 const size=()=>{const R=ov.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1),w=Math.round(R.width*d),h=Math.round(R.height*d);if(ov.width!=w||ov.height!=h){ov.width=w;ov.height=h}cx.clearRect(0,0,w,h);return[w,h,d]};
 const led=(x,y,r,c)=>{const a=c>>16&255,b=c>>8&255,g=c&255,m=Math.max(a,b,g);cx.fillStyle='#22252c';cx.beginPath();cx.arc(x,y,r,0,TAU);cx.fill();if(m<4)return;
  const k=255/m,al=Math.pow(m/255,.6),f=`${a*k|0},${b*k|0},${g*k|0}`;cx.fillStyle=`rgba(${f},${al*.22})`;cx.beginPath();cx.arc(x,y,r*1.9,0,TAU);cx.fill();cx.fillStyle=`rgba(${f},${al})`;cx.beginPath();cx.arc(x,y,r,0,TAU);cx.fill()};
-// Fast flashing is held to three flashes a second. When a tenth of the lights would flash faster, each waits a third
-// of a second between its flashes and keeps what it showed. A flash is a rise in brightness, as the strongest colour or as the eye weighs them.
-const calm=n=>({hi:new Uint8Array(n*2),ref:new Float32Array(n*2),at:new Float64Array(n*3).fill(-9),out:Array(n).fill(0)});
-const hold=(s,v,now)=>{const n=s.out.length,G=k=>Math.pow(k/255,2.2);let full=0;for(let i=0;i<n;i++)if(s.at[i*3]>now-1.1)full++;const lim=full>n*.1;
- for(let i=0;i<n;i++){const c=v[i]||0,r=c>>16&255,g=c>>8&255,b=c&255,m=[Math.max(r,g,b)/255,.2126*G(r)+.7152*G(g)+.0722*G(b)],e=[.25,.1];let up=false;
-  for(let k=0;k<2;k++)if(!s.hi[i*2+k]&&m[k]>s.ref[i*2+k]+e[k])up=true;
-  if(up){if(lim&&(s.at[i*3+2]>now-.34||s.at[i*3]>now-1))continue;s.at[i*3]=s.at[i*3+1];s.at[i*3+1]=s.at[i*3+2];s.at[i*3+2]=now}
-  for(let k=0;k<2;k++){const q=i*2+k;if(s.hi[q]){if(m[k]<s.ref[q]-e[k]){s.hi[q]=0;s.ref[q]=m[k]}else s.ref[q]=Math.max(s.ref[q],m[k])}else if(m[k]>s.ref[q]+e[k]){s.hi[q]=1;s.ref[q]=m[k]}else s.ref[q]=Math.min(s.ref[q],m[k])}
-  s.out[i]=c}return s.out};
+// Wide flashes are held to three a second: when enough of the lights rise at once more often than that (a quarter of a wall, or a tenth of it each in its own time), the drawing plays slower.
+// A rise is in brightness as drawn: part the strongest colour, part as the eye weighs them.
+const calm=(part=.25)=>({part,now:0,slow:1,near:[],at:[],wide:[],hi:[],ref:[]});
+const watch=(s,v,dt)=>{const n=v.length,G=k=>Math.pow(k/255,2.2),e=.15,now=s.now+=dt;let ups=0,many=0;
+ for(let i=0;i<n;i++){const c=v[i]||0,t=Math.max(c>>16&255,c>>8&255,c&255)/255,u=t?Math.pow(t,-.4):0,r=(c>>16&255)*u,g=(c>>8&255)*u,b=(c&255)*u,m=.4*Math.max(r,g,b)/255+.6*(.2126*G(r)+.7152*G(g)+.0722*G(b)),f=s.ref[i]??m;
+  if(s.hi[i]){if(m<f-e){s.hi[i]=0;s.ref[i]=m}else s.ref[i]=Math.max(f,m)}else if(m>f+e){s.hi[i]=1;s.ref[i]=m;ups++;const a=s.at[i]??=[];a.push(now);if(a.length>4)a.shift()}else s.ref[i]=Math.min(f,m);if(s.at[i]?.[3]-s.at[i]?.[0]<1&&s.at[i][3]>now-1)many++}
+ s.near=s.near.filter(x=>x[0]>now-.06);s.near.push([now,ups]);
+ if(n>9&&many>n*.1){s.slow=Math.max(.05,s.slow*.85);s.at=[]}
+ if(s.near.reduce((a,x)=>a+x[1],0)>=n*s.part&&!(now-s.wide.at(-1)<.12)){s.near=[];s.wide.push(now);s.wide=s.wide.slice(-4);const w=now-s.wide[0];if(s.wide.length>3&&w<1.02){s.slow=Math.max(.05,s.slow*Math.min(.92,w/1.1));s.wide=[now]}}};
 let playing=true,last=0,seen=true;
 const start=()=>{const loop=n=>{if(!playing)return;if(!seen){last=0;setTimeout(()=>requestAnimationFrame(loop),200);return}step(last?Math.min(.05,(n-last)/1000):.016);last=n;show();requestAnimationFrame(loop)};
  $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';if(playing){last=0;requestAnimationFrame(loop)}};

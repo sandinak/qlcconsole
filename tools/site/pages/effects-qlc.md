@@ -53,7 +53,8 @@ settings their authors gave them.
 </div>
 
 The clips are drawn by the scripts themselves, on a wall of 32 by 16 pixels. In
-the demos, wide flashes are held to three a second.
+the demos, wide flashes are held to three a second,
+so very fast settings play slower.
 
 ## In the app
 

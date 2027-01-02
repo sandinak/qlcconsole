@@ -226,15 +226,15 @@ const sws=(i,on,none)=>(none?`<button class="bt" style="flex:1 1 100%;min-height
 const size=()=>{const R=ov.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1),w=Math.round(R.width*d),h=Math.round(R.height*d);if(ov.width!=w||ov.height!=h){ov.width=w;ov.height=h}cx.clearRect(0,0,w,h);return[w,h,d]};
 const led=(x,y,r,c)=>{const a=c>>16&255,b=c>>8&255,g=c&255,m=Math.max(a,b,g);cx.fillStyle='#22252c';cx.beginPath();cx.arc(x,y,r,0,TAU);cx.fill();if(m<4)return;
  const k=255/m,al=Math.pow(m/255,.6),f=`${a*k|0},${b*k|0},${g*k|0}`;cx.fillStyle=`rgba(${f},${al*.22})`;cx.beginPath();cx.arc(x,y,r*1.9,0,TAU);cx.fill();cx.fillStyle=`rgba(${f},${al})`;cx.beginPath();cx.arc(x,y,r,0,TAU);cx.fill()};
-// Fast flashing is held to three flashes a second. When a tenth of the lights would flash faster, each waits a third
-// of a second between its flashes and keeps what it showed. A flash is a rise in brightness, as the strongest colour or as the eye weighs them.
-const calm=n=>({hi:new Uint8Array(n*2),ref:new Float32Array(n*2),at:new Float64Array(n*3).fill(-9),out:Array(n).fill(0)});
-const hold=(s,v,now)=>{const n=s.out.length,G=k=>Math.pow(k/255,2.2);let full=0;for(let i=0;i<n;i++)if(s.at[i*3]>now-1.1)full++;const lim=full>n*.1;
- for(let i=0;i<n;i++){const c=v[i]||0,r=c>>16&255,g=c>>8&255,b=c&255,m=[Math.max(r,g,b)/255,.2126*G(r)+.7152*G(g)+.0722*G(b)],e=[.25,.1];let up=false;
-  for(let k=0;k<2;k++)if(!s.hi[i*2+k]&&m[k]>s.ref[i*2+k]+e[k])up=true;
-  if(up){if(lim&&(s.at[i*3+2]>now-.34||s.at[i*3]>now-1))continue;s.at[i*3]=s.at[i*3+1];s.at[i*3+1]=s.at[i*3+2];s.at[i*3+2]=now}
-  for(let k=0;k<2;k++){const q=i*2+k;if(s.hi[q]){if(m[k]<s.ref[q]-e[k]){s.hi[q]=0;s.ref[q]=m[k]}else s.ref[q]=Math.max(s.ref[q],m[k])}else if(m[k]>s.ref[q]+e[k]){s.hi[q]=1;s.ref[q]=m[k]}else s.ref[q]=Math.min(s.ref[q],m[k])}
-  s.out[i]=c}return s.out};
+// Wide flashes are held to three a second: when enough of the lights rise at once more often than that (a quarter of a wall, or a tenth of it each in its own time), the drawing plays slower.
+// A rise is in brightness as drawn: part the strongest colour, part as the eye weighs them.
+const calm=(part=.25)=>({part,now:0,slow:1,near:[],at:[],wide:[],hi:[],ref:[]});
+const watch=(s,v,dt)=>{const n=v.length,G=k=>Math.pow(k/255,2.2),e=.15,now=s.now+=dt;let ups=0,many=0;
+ for(let i=0;i<n;i++){const c=v[i]||0,t=Math.max(c>>16&255,c>>8&255,c&255)/255,u=t?Math.pow(t,-.4):0,r=(c>>16&255)*u,g=(c>>8&255)*u,b=(c&255)*u,m=.4*Math.max(r,g,b)/255+.6*(.2126*G(r)+.7152*G(g)+.0722*G(b)),f=s.ref[i]??m;
+  if(s.hi[i]){if(m<f-e){s.hi[i]=0;s.ref[i]=m}else s.ref[i]=Math.max(f,m)}else if(m>f+e){s.hi[i]=1;s.ref[i]=m;ups++;const a=s.at[i]??=[];a.push(now);if(a.length>4)a.shift()}else s.ref[i]=Math.min(f,m);if(s.at[i]?.[3]-s.at[i]?.[0]<1&&s.at[i][3]>now-1)many++}
+ s.near=s.near.filter(x=>x[0]>now-.06);s.near.push([now,ups]);
+ if(n>9&&many>n*.1){s.slow=Math.max(.05,s.slow*.85);s.at=[]}
+ if(s.near.reduce((a,x)=>a+x[1],0)>=n*s.part&&!(now-s.wide.at(-1)<.12)){s.near=[];s.wide.push(now);s.wide=s.wide.slice(-4);const w=now-s.wide[0];if(s.wide.length>3&&w<1.02){s.slow=Math.max(.05,s.slow*Math.min(.92,w/1.1));s.wide=[now]}}};
 let playing=true,last=0,seen=true;
 const start=()=>{const loop=n=>{if(!playing)return;if(!seen){last=0;setTimeout(()=>requestAnimationFrame(loop),200);return}step(last?Math.min(.05,(n-last)/1000):.016);last=n;show();requestAnimationFrame(loop)};
  $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';if(playing){last=0;requestAnimationFrame(loop)}};
@@ -246,15 +246,17 @@ window.qcStep=(dt,n=1)=>{for(let i=0;i<n;i++)step(dt);show()};
 
 // A WLED strip round the frame, and bars of other lights inside it, each playing the same effect.
 const A=110,N=48,mk=n=>Array.from({length:n},(x,i)=>({id:i+1,head:0,heads:1,hasRGB:true,hasDimmer:false,pos:{x:i*.1,y:0,z:0},grid:{col:i,row:0,cols:n,rows:1}}));
-const SETS=[mk(A),mk(N)];let fx,k,t=0,t0=0,sts,outs=[[],[]],keep=[calm(A),calm(N)],P,cols;
+const SETS=[mk(A),mk(N)];let fx,k,t=0,t0=0,sts,outs=[[],[]],keep=calm(.5),P,cols;
 const PAL=[[0,'The colours'],[2,'Color 1'],[3,'Colors 1&2'],[4,'Color Gradient'],[5,'Colors Only'],[6,'Party'],[11,'Rainbow']];
 const nm=f=>f.name.replace(/^WLED /,''),snd=f=>(f.dataChannels||[]).includes('audio');
 const key=f=>nm(f).toLowerCase().replace(/[^a-z0-9+]+/g,'-');
 const audio=()=>{const b=t*100/60,f=b%1,kick=Math.exp(-f*7),sn=Math.floor(b)%2?Math.exp(-f*9):0,hat=Math.exp(-((b*2)%1)*10),bands=[];for(let i=0;i<16;i++){const lo=Math.exp(-i*.7),mid=Math.exp(-((i-6)**2)/8),hi=Math.exp(-((i-13)**2)/8);bands.push(cl(kick*lo+.55*mid*(.55+.45*Math.sin(t*2.1+i*.8))+sn*.7*mid+hat*.5*hi))}
  return{level:cl(.15+.6*kick+.3*sn),peak:cl(.2+.75*kick),bands,maxHz:5000}};
-const step=dt=>{t+=dt;const T=t-t0,inp={_time:T,_dt:dt,_bpm:100,_beat:(T*100/60)%1,_beatPos:T*100/60,_beatCount:Math.floor(T*100/60),_fade:1,_runs:0},c=cols.map(n=>n?{r:COL[n]>>16&255,g:COL[n]>>8&255,b:COL[n]&255}:{r:0,g:0,b:0}),pal={look:{colors:c,dimmer:1,ownColors:3}},d=snd(fx)?{audio:audio()}:{};
- SETS.forEach((f,i)=>outs[i]=hold(keep[i],Array.from(fx.tick(f,inp,pal,P,sts[i],d)||[],px),t))};
+const step=real=>{const dt=real*keep.slow;t+=dt;const T=t-t0,inp={_time:T,_dt:dt,_bpm:100,_beat:(T*100/60)%1,_beatPos:T*100/60,_beatCount:Math.floor(T*100/60),_fade:1,_runs:0},c=cols.map(n=>n?{r:COL[n]>>16&255,g:COL[n]>>8&255,b:COL[n]&255}:{r:0,g:0,b:0}),pal={look:{colors:c,dimmer:1,ownColors:3}},d=snd(fx)?{audio:audio()}:{};
+ SETS.forEach((f,i)=>outs[i]=Array.from(fx.tick(f,inp,pal,P,sts[i],d)||[],px));watch(keep,outs.map(whole),real)};
 const px=o=>o?(cl(o.r||0,0,255)<<16|cl(o.g||0,0,255)<<8|cl(o.b||0,0,255)):0;
+// how bright a whole set of lights is, as one grey light: the area is small, so only all of it together can flash
+const whole=o=>Math.round(Math.pow(o.reduce((q,c)=>q+Math.pow(Math.max(c>>16&255,c>>8&255,c&255)/255,.6),0)/(o.length||1),1/.6)*255)*0x10101;
 const show=()=>{const [w,h,d]=size();if(!w)return;const top=(window.CLIP?24:w<700*d?66:70)*d,x0=w*.06,x1=w*.94,y0=top,y1=h-18*d,L=2*(y1-y0)+(x1-x0),r=Math.max(1.6*d,L/A*.34);
  for(let i=0;i<A;i++){let s=(i+.5)/A*L,x,y;if(s<y1-y0){x=x0;y=y1-s}else if(s<y1-y0+x1-x0){x=x0+s-(y1-y0);y=y0}else{x=x1;y=y0+s-(y1-y0)-(x1-x0)}led(x,y,r,outs[0][i])}
  const bw=(x1-x0)*.8,cw=bw/25.5,bx=(x0+x1-bw)/2,R=cw*.38,ry=[y0+(y1-y0)*.42,y0+(y1-y0)*.66];for(let q=0;q<4;q++){const ox=bx+(q%2)*13.5*cw,yy=ry[q>>1];cx.fillStyle='#15171c';cx.fillRect(ox-cw*.2,yy-cw*.9,cw*12.4,cw*1.8);for(let j=0;j<12;j++)led(ox+(j+.5)*cw,yy,R,outs[1][q*12+j])}
@@ -268,13 +270,13 @@ const panel=()=>{let h='';uses();for(let i=0;i<3;i++)if(on['c'+i])h+=line('Colou
  if(on.palette)h+=line('Palette',`<select class="sel" id="c_palette" data-r="palette">${PAL.map(([v,l])=>`<option value="${v}"${v==P.palette?' selected':''}>${esc(l)}</option>`).join('')}</select>`,'c_palette');h+=line('Option',`<select class="sel" id="c_option" data-r="option">${[[0,'None'],[64,'Mirror'],[128,'Reverse'],[192,'Both']].map(([v,l])=>`<option value="${v}"${v==P.option?' selected':''}>${l}</option>`).join('')}</select>`,'c_option');
  $('ctl').innerHTML=h;$('nm').textContent=nm(fx);$('sub').textContent=(fx.description||'').replace(/^From WLED: */,'').replace(/^./,c=>c.toUpperCase())+'.';$('pick').value=k;ov.setAttribute('aria-label','A drawn LED strip round a frame and four pixel bars inside it, playing '+nm(fx));
  $('say').textContent=snd(fx)?'Follows the audio input. Here it follows a made-up beat.':'This drawing plays qlcconsole\'s version on both. In a show, the WLED runs its own.'};
-const pick=i=>{k=i;fx=SC[k];sts=[{},{}];keep=[calm(A),calm(N)];t0=t;P={speed:128,intensity:128,palette:0,option:0,...(window.WSET||{})[key(fx)]};cols=['pink','',''];if(nm(fx)=='Chase')P.palette=6;if(/rainbow|pride|colorwaves|pacifica/i.test(nm(fx)))P.palette=/pacifica/i.test(nm(fx))?0:11;for(let j=0;j<60;j++)step(1/30);panel();show()};
+const pick=i=>{k=i;fx=SC[k];sts=[{},{}];keep.slow=1;t0=t;P={speed:128,intensity:128,palette:0,option:0,...(window.WSET||{})[key(fx)]};cols=['pink','',''];if(nm(fx)=='Chase')P.palette=6;if(/rainbow|pride|colorwaves|pacifica/i.test(nm(fx)))P.palette=/pacifica/i.test(nm(fx))?0:11;for(let j=0;j<60;j++)step(1/30);panel();show()};
 const ORD=SC.map((f,i)=>i).sort((a,b)=>nm(SC[a]).localeCompare(nm(SC[b])));
 $('pick').innerHTML=[['WLED\'s effects',i=>!snd(SC[i])],['That follow the sound',i=>snd(SC[i])]].map(([l,q])=>`<optgroup label="${l}">${ORD.filter(q).map(i=>`<option value="${i}">${esc(nm(SC[i]))}</option>`).join('')}</optgroup>`).join('');
 const go=d=>{const o=[...$('pick').options],i=o.findIndex(x=>x.value==k);pick(+o[(i+d+o.length)%o.length].value)};
 $('pick').onchange=e=>pick(+e.target.value);$('next').onclick=()=>go(1);$('prev').onclick=()=>go(-1);
 $('ctl').onclick=e=>{const b=e.target.closest('button');if(!b)return;cols[+b.dataset.c]=b.dataset.n;panel();$('ctl').querySelector(`[data-c="${b.dataset.c}"][data-n="${b.dataset.n}"]`)?.focus({preventScroll:true});if(!playing){step(.001);show()}};
-$('ctl').oninput=e=>{const r=e.target.dataset.r;if(!r)return;P[r]=+e.target.value;if($('o_'+r))$('o_'+r).textContent=P[r];if(r=='palette'){panel();$('c_palette').focus({preventScroll:true})}if(!playing){step(.001);show()}};
+$('ctl').oninput=e=>{const r=e.target.dataset.r;if(!r)return;P[r]=+e.target.value;keep.slow=1;if($('o_'+r))$('o_'+r).textContent=P[r];if(r=='palette'){panel();$('c_palette').focus({preventScroll:true})}if(!playing){step(.001);show()}};
 pick(Math.max(0,SC.findIndex(f=>key(f)==(wanted||'pacifica'))));start();
 
 }
