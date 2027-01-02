@@ -107,6 +107,9 @@ private slots:
     /** Create Group(s) from Selection files the groups in the folder the
      *  selection was made in. */
     void createGroupFromSelectionStartsInTheCurrentFolder();
+    /** Group ▸ in the right-click menu starts with a new group of what is
+     *  picked, in a show with no groups too, and it makes one. */
+    void theGroupSubmenuMakesANewGroup();
     /** The same tools on DanceHysteria-0.6's 50 groups, in the Fixture
      *  Manager and Build's Groups & fixtures list. */
     void groupToolsOnARealShow();
@@ -156,6 +159,11 @@ private slots:
 
     /** A drop on a circuit that is gone says so (wfaudit-silent-failures) */
     void aRefusedCircuitDropSaysWhy();
+
+    /** Groups are listed by name while the tab sorts by address, and a sort
+     *  clicked on the header is there at the next start (2026-12-23). */
+    void groupsAreByNameUnderTheAddressSort();
+    void aClickedSortIsKeptForTheNextStart();
 
 private:
     Doc* m_doc;

@@ -69,6 +69,7 @@ class ShowEmbedding;
 #define KXMLQLCEngine QStringLiteral("Engine")
 #define KXMLQLCStagedFixtures QStringLiteral("StagedFixtures")
 #define KXMLQLCStartupFunction QStringLiteral("Autostart")
+#define KXMLQLCNextFixtureGroup QStringLiteral("NextFixtureGroup")
 
 class QLC_ENGINE_EXPORT Doc final : public QObject
 {
@@ -219,7 +220,8 @@ public:
     /** Get the CaptureManager that records DMX overrides for live-edit */
     CaptureManager *captureManager() const;
 
-    /** Get the audio input capture object */
+    /** Get the audio input capture object. Asked for by the window and, for an
+     *  Audio Spectrum matrix, by the output timer. */
     QSharedPointer<AudioCapture> audioInputCapture() const;
 
     /** The audio capture if there is one: never makes one, as
@@ -228,6 +230,16 @@ public:
 
     /** Destroy a previously created audio capture instance */
     void destroyAudioCapture();
+
+    /** The audio input chosen in Settings, its rate or its channels changed:
+     *  whatever listens (the beat, timecode, effects, audio triggers) goes on
+     *  with the new one */
+    void restartAudioCapture();
+
+signals:
+    /** The audio input was changed (restartAudioCapture()): whoever listened
+     *  to the last one listens to the new one from here */
+    void audioCaptureRestarted();
 
 private:
     QLCFixtureDefCache *m_fixtureDefCache;
@@ -238,7 +250,8 @@ private:
     MasterTimer *m_masterTimer;
     CaptureManager *m_captureManager;
     InputOutputMap *m_ioMap;
-    mutable QSharedPointer<AudioCapture> m_inputCapture;
+    mutable QMutex m_inputCaptureMutex;
+    mutable QSharedPointer<AudioCapture> m_inputCapture;    //!< under m_inputCaptureMutex
     MonitorProperties *m_monitorProps;
     PowerDistribution *m_powerDist;
     SpeedMasters *m_speedMasters;
@@ -255,6 +268,7 @@ private:
     class SurfaceSetup *m_surfaceSetup = nullptr;
     class ShowOperate *m_operate = nullptr;
     class CrewCalls *m_crewCalls = nullptr;
+    class StageMachines *m_stageMachines = nullptr;
     class TeachingSettings *m_teaching = nullptr;
     class ShowReview *m_showReview = nullptr;
     class GoLog *m_goLog = nullptr;
@@ -955,12 +969,43 @@ protected:
     QHash <quint32, Fixture*> m_fixtures;
 
     /** Fixtures list cache */
-    bool m_fixturesListCacheUpToDate;
+    mutable std::atomic<bool> m_fixturesListCacheUpToDate;
+    mutable QMutex m_fixturesListMutex;     //!< while the list is worked out again
     QList<Fixture*> m_fixturesListCache;
 
+    /** What the universes were last told a channel is: what says whether it
+     *  is still the same one. */
+    struct PatchedChannel
+    {
+        QString name;               //!< the definition's own, shared
+        quint32 abs = 0;            //!< absolute: universe << 9 | address
+        int group = -1;
+        bool fine = false;          //!< the low byte of the one before it
+        bool operator==(const PatchedChannel &o) const
+            { return abs == o.abs && group == o.group && fine == o.fine && name == o.name; }
+        bool operator!=(const PatchedChannel &o) const { return !(*this == o); }
+    };
+    /** In the order of the absolute channel. A list, not a hash: a show has
+     *  one per light, and a QHash takes 2 KB for three channels. */
+    typedef QList <PatchedChannel> PatchedChannels;
+    /** The one at @p abs, NULL if @p channels has none there. */
+    static const PatchedChannel *channelAt(const PatchedChannels &channels, quint32 abs);
+    /** What applyFixtureToUniverses() told the universes, by fixture. They
+     *  are told again when a light's mode or address has changed since
+     *  (slotFixtureChanged()), or the masters hold its old channels. */
+    QHash <quint32, PatchedChannels> m_patchedChannels;
+    /** @p fixture's channels as it is patched now. */
+    static PatchedChannels patchedChannels(const Fixture *fixture);
+    /** The 16-bit pairs on @p channels gone, but for another fixture's
+     *  (@p id: whose they were). */
+    void clearPairs(const PatchedChannels &channels, quint32 id);
+
     /** Register a patched fixture's channel capabilities/defaults/modifiers
-     *  with the universes it lives in, growing them if needed. */
-    void applyFixtureToUniverses(Fixture *fixture, bool crossUniverse);
+     *  with the universes it lives in, growing them if needed. A channel
+     *  another fixture holds is left to it, and one that was in @p before,
+     *  the same as now, keeps the value it has. */
+    void applyFixtureToUniverses(Fixture *fixture, bool crossUniverse,
+                                 const PatchedChannels &before = PatchedChannels());
 
     /** Map of the addresses occupied by fixtures */
     QHash <quint32, quint32> m_addresses;
@@ -987,6 +1032,14 @@ public:
     /** Get a list of Doc's fixture groups */
     QList <FixtureGroup*> fixtureGroups() const;
 
+    /** The same, by name: for a list or menu people read. */
+    QList <FixtureGroup*> fixtureGroupsByName() const;
+
+    /** Whether a new group may have ID @p id: no group has it, no deleted
+     *  group had it, and nothing in the show names it (a show saved before
+     *  the deleted ones were kept track of). */
+    bool isFixtureGroupIdFree(quint32 id) const;
+
 signals:
     void fixtureGroupAdded(quint32 id);
     void fixtureGroupRemoved(quint32 id);
@@ -1006,6 +1059,11 @@ private:
 
     /** Latest assigned fixture group ID */
     quint32 m_latestFixtureGroupId;
+
+    /** One past the highest ID a deleted fixture group had: a new group's ID
+     *  is this or more, so what still names the deleted one never lights the
+     *  new one. Saved with the show once a group has been deleted. */
+    quint32 m_fixtureGroupIdMark = 0;
 
     /*********************************************************************
      * Channel groups
@@ -1287,6 +1345,9 @@ public:
     /** The show's crew stations and their phones' live state
      *  (docs/design/CREW_CALLS.md); saved with the show */
     class CrewCalls *crewCalls() const { return m_crewCalls; }
+    /** Where the curtains, lifts and turntables are, and what GO or Back
+     *  would move, in words */
+    class StageMachines *stageMachines() const { return m_stageMachines; }
     /** Teaching mode (a flag saved with the show; docs/features/teaching.md) */
     class TeachingSettings *teachingSettings() const { return m_teaching; }
     /** Show Review: the show's acceptances and its last review

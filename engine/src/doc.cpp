@@ -29,6 +29,7 @@
 #include <QSet>
 #include <QThread>
 #include <QDebug>
+#include <iterator>
 #include <QList>
 #include <QTime>
 #include <QDir>
@@ -71,6 +72,7 @@
 #include "changejournal.h"
 #include "wledfixture.h"
 #include "doc.h"
+#include "betweenframes.h"
 #include "surfacesetup.h"
 #include "powerlimiter.h"
 #include "groupmasters.h"
@@ -80,6 +82,7 @@
 #include "deskrecord.h"
 #include "showoperate.h"
 #include "crewcalls.h"
+#include "stagemachines.h"
 #include "teachingsettings.h"
 #include "showreview.h"
 #include "teachinglog.h"
@@ -90,6 +93,7 @@
 #include "qlcpalette.h"
 #include "qlcphysical.h"
 #include "fixturegroup.h"
+#include "fixturegroupusage.h"
 #include "programmercontroller.h"
 #include "padrun.h"
 #include "inputpatch.h"
@@ -188,6 +192,7 @@ Doc::Doc(QObject* parent, int universes)
     // Open in Operate, and the PIN to leave it (unset unless the show says).
     m_operate = new ShowOperate(this);
     m_crewCalls = new CrewCalls(this);
+    m_stageMachines = new StageMachines(this);
     m_teaching = new TeachingSettings(this);
     m_showReview = new ShowReview(this);
     m_goLog = new GoLog(this);
@@ -460,7 +465,9 @@ void Doc::clearContents()
     QListIterator <quint32> funcit(m_functions.keys());
     while (funcit.hasNext() == true)
     {
+        BetweenFrames hold(this);
         Function* func = m_functions.take(funcit.next());
+        hold.done();
         if (func == NULL)
             continue;
         emit functionRemoved(func->id());
@@ -479,7 +486,9 @@ void Doc::clearContents()
     QListIterator <quint32> palIt(m_palettes.keys());
     while (palIt.hasNext() == true)
     {
+        BetweenFrames hold(this);
         QLCPalette *palette = m_palettes.take(palIt.next());
+        hold.done();
         emit paletteRemoved(palette->id());
         delete palette;
     }
@@ -497,7 +506,9 @@ void Doc::clearContents()
     QListIterator <quint32> grpit(m_fixtureGroups.keys());
     while (grpit.hasNext() == true)
     {
+        BetweenFrames hold(this);
         FixtureGroup* grp = m_fixtureGroups.take(grpit.next());
+        hold.done();
         quint32 grpID = grp->id();
         delete grp;
         emit fixtureGroupRemoved(grpID);
@@ -507,13 +518,16 @@ void Doc::clearContents()
     QListIterator <quint32> fxit(m_fixtures.keys());
     while (fxit.hasNext() == true)
     {
+        BetweenFrames hold(this);
         Fixture* fxi = m_fixtures.take(fxit.next());
+        m_fixturesListCacheUpToDate = false;
+        hold.done();
         quint32 fxID = fxi->id();
         // Invalidate the cached fixtures() list BEFORE emitting: the fixture is
         // already out of m_fixtures, so a listener that calls fixtures() during
         // the signal rebuilds from the live map and never sees this freed
-        // pointer (was a use-after-free / shutdown crash).
-        m_fixturesListCacheUpToDate = false;
+        // pointer (was a use-after-free / shutdown crash). Nor does a frame:
+        // marked while none is worked out.
         delete fxi;
         emit fixtureRemoved(fxID);
     }
@@ -525,9 +539,11 @@ void Doc::clearContents()
     m_startupFunctionId = Function::invalidId();
     m_latestFixtureId = 0;
     m_latestFixtureGroupId = 0;
+    m_fixtureGroupIdMark = 0;
     m_latestChannelsGroupId = 0;
     m_latestPaletteId = 0;
     m_addresses.clear();
+    m_patchedChannels.clear();
     m_loadStatus = Cleared;
 
     m_programmer->clearProgrammerSelection();
@@ -601,6 +617,9 @@ QString Doc::keepWithShow(const QString& filePath, const QString& subdir) const
     if (normalizeComponentPath(src.absoluteFilePath()) != src.absoluteFilePath())
         return filePath;                    // already in the show's folder
 
+    if (!ShowEmbedding::isPicture(src.absoluteFilePath()))
+        return filePath;
+
     QDir dir(workspacePath());
     if (!dir.mkpath(subdir) || !dir.cd(subdir))
         return filePath;
@@ -623,7 +642,7 @@ QString Doc::keepWithShow(const QString& filePath, const QString& subdir) const
                 return dest;
             continue;
         }
-        if (out.open(QIODevice::WriteOnly) && out.write(bytes) == bytes.size())
+        if (out.open(QIODevice::WriteOnly) && out.write(bytes) == bytes.size() && out.flush())
             return dest;
         out.remove();
         return filePath;
@@ -1069,6 +1088,7 @@ void Doc::revertProgrammer()
 
 QSharedPointer<AudioCapture> Doc::audioInputCapture() const
 {
+    QMutexLocker locker(&m_inputCaptureMutex);
     if (!m_inputCapture)
     {
         qDebug() << "Creating new audio capture";
@@ -1081,16 +1101,31 @@ QSharedPointer<AudioCapture> Doc::audioInputCapture() const
 
 QSharedPointer<AudioCapture> Doc::existingAudioInputCapture() const
 {
+    QMutexLocker locker(&m_inputCaptureMutex);
     return m_inputCapture;
 }
 
 void Doc::destroyAudioCapture()
 {
-    if (m_inputCapture.isNull() == false)
+    // The beat first, while what it listens to is still there.
+    if (m_ioMap != NULL && m_ioMap->beatGeneratorType() == InputOutputMap::Audio)
+        m_ioMap->setBeatGeneratorType(InputOutputMap::Disabled);
+    // Out of the Doc under the lock; it goes (and waits for its thread) after
+    QSharedPointer<AudioCapture> last;
     {
-        qDebug() << "Destroying audio capture";
-        m_inputCapture.clear();
+        QMutexLocker locker(&m_inputCaptureMutex);
+        last.swap(m_inputCapture);
     }
+    if (!last.isNull())
+        qDebug() << "Destroying audio capture";
+}
+
+void Doc::restartAudioCapture()
+{
+    const InputOutputMap::BeatGeneratorType beat = m_ioMap->beatGeneratorType();
+    destroyAudioCapture();
+    m_ioMap->setBeatGeneratorType(beat);    // a beat taken from the audio input: from the new one
+    emit audioCaptureRestarted();
 }
 
 /*****************************************************************************
@@ -1429,8 +1464,10 @@ bool Doc::addFixture(Fixture* fixture, quint32 id, bool crossUniverse)
     }
 
     fixture->setID(id);
+    BetweenFrames hold(this);
     m_fixtures.insert(id, fixture);
     m_fixturesListCacheUpToDate = false;
+    hold.done();
 
     /* Patch fixture change signals thru Doc */
     connect(fixture, SIGNAL(changed(quint32)),
@@ -1485,7 +1522,50 @@ static void clearFixturePairs(const Fixture *fixture, InputOutputMap *ioMap)
     ioMap->releaseUniverses(false);
 }
 
-void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse)
+Doc::PatchedChannels Doc::patchedChannels(const Fixture *fixture)
+{
+    PatchedChannels out;
+    if (fixture == NULL || !fixture->isPatched())
+        return out;
+    const QLCFixtureMode *mode = fixture->fixtureMode();
+    out.reserve(fixture->channels());
+    for (quint32 i = 0; i < fixture->channels(); i++)
+    {
+        if (fixture->crossUniverse() == false && fixture->address() + i >= 512)
+            break;
+        const QLCChannel *channel = fixture->channel(i);
+        if (channel == NULL)
+            continue;
+        PatchedChannel c;
+        c.name = channel->name();
+        c.abs = fixture->universeAddress() + i;
+        c.group = channel->group();
+        c.fine = i > 0 && mode != NULL && mode->primaryChannel(i) == i - 1;
+        out.append(c);
+    }
+    return out;
+}
+
+const Doc::PatchedChannel *Doc::channelAt(const PatchedChannels &channels, quint32 abs)
+{
+    const auto it = std::lower_bound(channels.constBegin(), channels.constEnd(), abs,
+                                     [](const PatchedChannel &c, quint32 at) { return c.abs < at; });
+    return it != channels.constEnd() && it->abs == abs ? &*it : NULL;
+}
+
+void Doc::clearPairs(const PatchedChannels &channels, quint32 id)
+{
+    const QList<Universe *> universes = inputOutputMap()->claimUniverses();
+    for (const PatchedChannel &c : channels)
+    {
+        const quint32 uni = c.abs >> 9;
+        if (uni < quint32(universes.count()) && m_addresses.value(c.abs, id) == id)
+            universes.at(uni)->clearChannelPair(ushort(c.abs & 0x1FF));
+    }
+    inputOutputMap()->releaseUniverses(false);
+}
+
+void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse, const PatchedChannels &before)
 {
     quint32 i;
     quint32 uni = fixture->universe();
@@ -1519,6 +1599,9 @@ void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse)
         && (fixture->outputRules() & Fixture::ShowOnly) && m_fixtures.contains(fixture->id()))
         m_outputRuleKeeper->markNow(fixture->id());
 
+    const PatchedChannels now = patchedChannels(fixture);
+    PatchedChannels told;
+    told.reserve(now.size());
     // Add the fixture channels capabilities to the universe they belong
     QList<Universe *> universes = inputOutputMap()->claimUniverses();
 
@@ -1529,6 +1612,9 @@ void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse)
     for (i = 0; i < fixture->channels(); i++)
     {
         const QLCChannel *channel(fixture->channel(i));
+        // No definition (Fixture::setChannels() counts them all the same).
+        if (channel == NULL)
+            continue;
         quint32 addr = fxAddress + i;
 
         if (crossUniverse)
@@ -1539,6 +1625,11 @@ void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse)
 
         // the fixture may not fit in the universe (e.g. address too high)
         if (uni >= quint32(universes.count()) || addr >= 512)
+            continue;
+        // Another fixture's: one on its way elsewhere passes over it (its
+        // universe set before its address).
+        const quint32 abs = (uni << 9) | addr;
+        if (m_addresses.value(abs, fixture->id()) != fixture->id())
             continue;
 
         // Inform Universe of any HTP/LTP forcing
@@ -1556,13 +1647,20 @@ void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse)
             universes.at(uni)->setChannelPair(ushort(addr - 1));
 
         // Apply the default value BEFORE modifiers
-        universes.at(uni)->setChannelDefaultValue(addr, channel->defaultValue());
+        const PatchedChannel *known = channelAt(now, abs);
+        PatchedChannel is = known != NULL ? *known : PatchedChannel();
+        is.abs = abs;
+        const PatchedChannel *was = channelAt(before, abs);
+        if (was == NULL || *was != is)
+            universes.at(uni)->setChannelDefaultValue(addr, channel->defaultValue());
+        told.append(is);
 
         // Apply a channel modifier, if defined
         ChannelModifier *mod = fixture->channelModifier(i);
         universes.at(uni)->setChannelModifier(addr, mod);
     }
     inputOutputMap()->releaseUniverses(true);
+    m_patchedChannels.insert(fixture->id(), told);
 }
 
 bool Doc::patchFixture(quint32 id, quint32 universe, quint32 address)
@@ -1668,6 +1766,7 @@ bool Doc::patchFixtures(const QList<FixturePatch> &patches, QString *why)
     QSet<quint32> moving;
     foreach (const FixturePatch &p, patches)
         moving.insert(p.fixtureId);
+    BetweenFrames hold(this);
     QMutableHashIterator <quint32, quint32> it(m_addresses);
     while (it.hasNext() == true)
     {
@@ -1675,6 +1774,7 @@ bool Doc::patchFixtures(const QList<FixturePatch> &patches, QString *why)
         if (moving.contains(it.value()))
             it.remove();
     }
+    hold.done();
 
     QList<quint32> firsts;          // patched for the first time (from the inventory)
     foreach (const FixturePatch &p, patches)
@@ -1746,6 +1846,8 @@ bool Doc::unpatchFixture(quint32 id)
             it.remove();
     }
 
+    m_patchedChannels.remove(id);
+
     // Back to the placeholder 0/0 a freshly staged fixture holds.
     fxi->blockSignals(true);
     fxi->setPatched(false);
@@ -1815,10 +1917,14 @@ bool Doc::deleteFixture(quint32 id)
 {
     if (m_fixtures.contains(id) == true)
     {
+        // Taken out between two frames: none reads it after this, and it can go.
+        BetweenFrames hold(this);
         Fixture* fxi = m_fixtures.take(id);
-        Q_ASSERT(fxi != NULL);
         m_fixturesListCacheUpToDate = false;
+        hold.done();
+        Q_ASSERT(fxi != NULL);
         clearFixturePairs(fxi, inputOutputMap());
+        m_patchedChannels.remove(id);
 
         /* Keep track of fixture addresses */
         QMutableHashIterator <uint,uint> it(m_addresses);
@@ -1864,14 +1970,24 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
     QListIterator <quint32> fxit(m_fixtures.keys());
     while (fxit.hasNext() == true)
     {
+        BetweenFrames hold(this);
         Fixture* fxi = m_fixtures.take(fxit.next());
+        m_fixturesListCacheUpToDate = false;
+        hold.done();
         disconnect(fxi, SIGNAL(changed(quint32)),
                    this, SLOT(slotFixtureChanged(quint32)));
         delete fxi;
-        m_fixturesListCacheUpToDate = false;
     }
     m_latestFixtureId = 0;
+    // What each channel was: one that is the same after keeps its value.
+    PatchedChannels before;
+    for (const PatchedChannels &was : std::as_const(m_patchedChannels))
+        before.append(was);
+    std::sort(before.begin(), before.end(),
+              [](const PatchedChannel &a, const PatchedChannel &b) { return a.abs < b.abs; });
+    m_patchedChannels.clear();
     m_addresses.clear();
+    clearPairs(before, Fixture::invalidId());
 
     foreach (Fixture *fixture, newFixturesList)
     {
@@ -1942,8 +2058,10 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
                 newFixture->setChannelModifier(s, chMod);
         }
 
+        BetweenFrames hold(this);
         m_fixtures.insert(id, newFixture);
         m_fixturesListCacheUpToDate = false;
+        hold.done();
 
         /* Patch fixture change signals thru Doc */
         connect(newFixture, SIGNAL(changed(quint32)),
@@ -1961,12 +2079,14 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
     /* Review 16 F1: nothing here emits a fixture signal, so the output
        rules are rebuilt now, in one marking scope: the old addresses'
        marks go, the new ones are set, and N2 / N4 (outputpatch.h) hold or
-       let go every universe touched. */
+       let go every universe touched. Then the universes are told what is
+       on each channel now, or the masters hold the old ones. */
+    InputOutputMap::ShowOnlyMarks showOnlyMarks(inputOutputMap());
     if (m_outputRuleKeeper != nullptr)
-    {
-        InputOutputMap::ShowOnlyMarks showOnlyMarks(inputOutputMap());
         m_outputRuleKeeper->rebuild();
-    }
+    for (Fixture *fixture : fixtures())
+        if (fixture->isPatched())
+            applyFixtureToUniverses(fixture, fixture->crossUniverse(), before);
     return true;
 }
 
@@ -1982,6 +2102,11 @@ bool Doc::updateFixtureChannelCapabilities(quint32 id, QList<int> forcedHTP, QLi
         m_outputRuleKeeper->markNow(id);
     // get exclusive access to the universes list
     QList<Universe *> universes = inputOutputMap()->claimUniverses();
+    if (fixture->universe() >= quint32(universes.count()))
+    {
+        inputOutputMap()->releaseUniverses(false);
+        return false;       // its universe was deleted
+    }
     Universe *universe = universes.at(fixture->universe());
     quint32 fxAddress = fixture->address();
 
@@ -2025,6 +2150,10 @@ QList<Fixture*> const& Doc::fixtures() const
 {
     if (!m_fixturesListCacheUpToDate)
     {
+        // By whichever thread asks first, and one at a time.
+        QMutexLocker locker(&m_fixturesListMutex);
+        if (m_fixturesListCacheUpToDate)
+            return m_fixturesListCache;
         // Sort fixtures by id
         QMap <quint32, Fixture*> fixturesMap;
         QHashIterator <quint32, Fixture*> hashIt(m_fixtures);
@@ -2034,7 +2163,7 @@ QList<Fixture*> const& Doc::fixtures() const
             fixturesMap.insert(hashIt.key(), hashIt.value());
         }
         const_cast<QList<Fixture*>&>(m_fixturesListCache) = fixturesMap.values();
-        const_cast<bool&>(m_fixturesListCacheUpToDate) = true;
+        m_fixturesListCacheUpToDate = true;
     }
     return m_fixturesListCache;
 }
@@ -2148,6 +2277,26 @@ void Doc::slotFixtureChanged(quint32 id)
         m_addresses[i] = id;
     }
 
+    /* Its mode or its address changed: the universes are told what its
+       channels are now, as a patch does. Until 2026-12-29 they kept the old
+       ones until the show was opened again, so Blackout and the Grand Master
+       left a light alone whose dimmer had moved, and dimmed whatever was on
+       its old channel. A name or a note changes nothing there. Nor does a
+       definition taken away, until the light has another: Fixture Properties
+       clears it on the way to a generic dimmer, and what the masters held
+       they go on holding. */
+    const PatchedChannels before = m_patchedChannels.value(id);
+    PatchedChannels now = patchedChannels(fxi);
+    now.removeIf([this, id](const PatchedChannel &c) { return m_addresses.value(c.abs, id) != id; });
+    const bool noDefinition = fxi->isPatched() && fxi->fixtureMode() == NULL;
+    if (now != before && !noDefinition)
+    {
+        clearPairs(before, id);
+        m_patchedChannels.remove(id);
+        if (fxi->isPatched())
+            applyFixtureToUniverses(fxi, fxi->crossUniverse(), before);
+    }
+
     setModified();
     emit fixtureChanged(id);
 }
@@ -2172,7 +2321,9 @@ bool Doc::addFixtureGroup(FixtureGroup* grp, quint32 id)
     else
     {
         grp->setId(id);
+        BetweenFrames hold(this);
         m_fixtureGroups[id] = grp;
+        hold.done();
 
         /* Patch fixture group change signals thru Doc */
         connect(grp, SIGNAL(changed(quint32)),
@@ -2190,8 +2341,14 @@ bool Doc::deleteFixtureGroup(quint32 id)
 {
     if (m_fixtureGroups.contains(id) == true)
     {
+        BetweenFrames hold(this);
         FixtureGroup* grp = m_fixtureGroups.take(id);
+        hold.done();
         Q_ASSERT(grp != NULL);
+
+        // Its number is not given to another group.
+        if (id + 1 != FixtureGroup::invalidId())
+            m_fixtureGroupIdMark = qMax(m_fixtureGroupIdMark, id + 1);
 
         emit fixtureGroupRemoved(id);
         m_changeJournal->noteArea(ChangeJournal::Fixture, tr("Removed a fixture group"));
@@ -2217,13 +2374,29 @@ QList <FixtureGroup*> Doc::fixtureGroups() const
     return m_fixtureGroups.values();
 }
 
+QList <FixtureGroup*> Doc::fixtureGroupsByName() const
+{
+    QList <FixtureGroup*> groups = m_fixtureGroups.values();
+    std::stable_sort(groups.begin(), groups.end(), [](const FixtureGroup *a, const FixtureGroup *b) {
+        return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
+    });
+    return groups;
+}
+
+bool Doc::isFixtureGroupIdFree(quint32 id) const
+{
+    if (id == FixtureGroup::invalidId() || id < m_fixtureGroupIdMark || m_fixtureGroups.contains(id))
+        return false;
+    return m_programmer == NULL || !m_programmer->groupUsage()->isNamed(id);
+}
+
 quint32 Doc::createFixtureGroupId()
 {
     /* This results in an endless loop if there are UINT_MAX-1 fixture groups. That,
        however, seems a bit unlikely. Are there even 4294967295-1 fixtures in
        total in the whole world? */
-    while (m_fixtureGroups.contains(m_latestFixtureGroupId) == true ||
-           m_latestFixtureGroupId == FixtureGroup::invalidId())
+    m_latestFixtureGroupId = qMax(m_latestFixtureGroupId, m_fixtureGroupIdMark);
+    while (isFixtureGroupIdFree(m_latestFixtureGroupId) == false)
     {
         m_latestFixtureGroupId++;
     }
@@ -2349,7 +2522,10 @@ bool Doc::addPalette(QLCPalette *palette, quint32 id)
     else
     {
         palette->setID(id);
+        palette->m_inDoc = this;
+        BetweenFrames hold(this);
         m_palettes[id] = palette;
+        hold.done();
 
         emit paletteAdded(id);
         setModified();
@@ -2362,7 +2538,10 @@ bool Doc::deletePalette(quint32 id)
 {
     if (m_palettes.contains(id) == true)
     {
+        // Out between two frames: none reads it after this, and it can go.
+        BetweenFrames hold(this);
         QLCPalette *palette = m_palettes.take(id);
+        hold.done();
         Q_ASSERT(palette != NULL);
 
         // Detach from any scene that references this palette so no
@@ -2465,8 +2644,10 @@ bool Doc::addFunction(Function* func, quint32 id)
                 func, SLOT(slotFixtureRemoved(quint32)));
 
         // Place the function in the map and assign it the new ID
+        BetweenFrames hold(this);
         m_functions[id] = func;
         func->setID(id);
+        hold.done();
         emit functionAdded(id);
         setModified();
 
@@ -2515,13 +2696,19 @@ bool Doc::deleteFunction(quint32 id)
         // stopped there -- while it is still in the Doc, so anything its
         // stopping asks the Doc about (a chaser's steps) is still found.
         masterTimer()->removeFunction(func);
+        BetweenFrames hold(this);
         m_functions.remove(id);
+        hold.done();
 
         if (m_startupFunctionId == id)
             m_startupFunctionId = Function::invalidId();
 
         emit functionRemoved(id);
         setModified();
+        /* Once more, now that nothing finds it: whatever plays it (a cue list
+           that reached it, a listener that starts it again as it stops) may
+           have started it since, and the timer would tick it freed. */
+        masterTimer()->removeFunction(func);
         delete func;
 
         return true;
@@ -2675,6 +2862,7 @@ MonitorProperties *Doc::monitorProperties()
     if (m_monitorProps == NULL)
     {
         m_monitorProps = new MonitorProperties();
+        m_monitorProps->setInDoc(this);
         connect(m_monitorProps, &MonitorProperties::autoStageLooksChanged,
                 this, [this](bool) { emit stageLooksChanged(); });
         /* A cue went with another blocking (Collection::preRun(), on the
@@ -2780,9 +2968,23 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
             setStartupFunction(sID);
     }
 
+    bool markRead = false;
+    const quint32 groupIdMark = doc.attributes().value(KXMLQLCNextFixtureGroup).toString().toUInt(&markRead);
+    if (markRead && groupIdMark != FixtureGroup::invalidId())
+        m_fixtureGroupIdMark = qMax(m_fixtureGroupIdMark, groupIdMark);
+
+    /* Whether the hazards' spotters have been read, or their place in the file
+       is past (saveXML(): the show control and the tree come after them). */
+    bool spottersRead = false;
+
     while (doc.readNextStartElement())
     {
+        const qint64 line = doc.lineNumber();
+        const QString tag = doc.name().toString();
+        const QString called = doc.attributes().value(QLatin1String("Name")).toString();
+        bool read = true;
         //qDebug() << "Doc tag:" << doc.name();
+        spottersRead = spottersRead || doc.name() == KXMLQLCShowControl || doc.name() == KXMLQLCShowTree;
         if (doc.name() == KXMLFixture)
         {
             Fixture::loader(doc, this);
@@ -2802,7 +3004,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         }
         else if (doc.name() == KXMLQLCFixtureGroup)
         {
-            FixtureGroup::loader(doc, this);
+            read = FixtureGroup::loader(doc, this);
             reportProgress(tr("Loading fixture groups"));
         }
         else if (doc.name() == KXMLQLCChannelsGroup)
@@ -2817,7 +3019,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         else if (doc.name() == KXMLQLCFunction)
         {
             //qDebug() << doc.attributes().value("Name").toString();
-            Function::loader(doc, this);
+            read = Function::loader(doc, this);
             reportProgress(tr("Loading functions"));
         }
         else if (doc.name() == KXMLQLCBus)
@@ -2885,6 +3087,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         else if (doc.name() == KXMLQLCOutputRuleSettings)
         {
             m_outputRuleKeeper->loadXML(doc);
+            spottersRead = !doc.hasError();
         }
         else if (doc.name() == KXMLQLCShutterAutoOpen)
         {
@@ -2929,6 +3132,20 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
             qWarning() << Q_FUNC_INFO << "Unknown engine tag:" << doc.name();
             doc.skipCurrentElement();
         }
+
+        /* One that couldn't be read (an id that is none, a type this release
+           doesn't know) leaves the reader standing at its start: past it, or
+           its end would pass for the engine's, and all that comes after it
+           in the file would be lost. */
+        if (doc.isStartElement())
+        {
+            doc.skipCurrentElement();
+            read = false;
+        }
+        if (!read && !doc.hasError())
+            appendToErrorLog(tr("<b>%1</b> (line %2 of the show file) can't be read and is left out. "
+                                "Saving the show takes it out of the file too.")
+                             .arg(called.isEmpty() ? tag : called.toHtmlEscaped()).arg(line));
     }
 
     // Palette folders from an older show, now the whole show is read.
@@ -2973,6 +3190,10 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
             m_timecodeSource->setSourceUniverse(-1);
     }
 
+    // Cut before who spots its hazards: none fires until that is set again.
+    if (doc.hasError() && !spottersRead)
+        m_outputRuleKeeper->spottersNotRead();
+
     /* The Show-only fixtures are known now (the I/O map is read before
        them): N3 holds their universes' hardware outputs (outputpatch.h),
        then output is let go. */
@@ -2994,6 +3215,9 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     {
         qWarning() << Q_FUNC_INFO << "XML error at line" << doc.lineNumber() << ":" << doc.errorString();
         appendToErrorLog(damagedFileMessage(doc));
+        const QString hazards = m_outputRuleKeeper->spottersLostText();
+        if (!hazards.isEmpty())
+            appendToErrorLog(hazards.toHtmlEscaped());
         return false;
     }
 
@@ -3016,6 +3240,9 @@ bool Doc::saveXML(QXmlStreamWriter *doc, bool forStockQlc)
 
     if (startupFunction() != Function::invalidId())
         doc->writeAttribute(KXMLQLCStartupFunction, QString::number(startupFunction()));
+    // Only once a group has been deleted: other shows save as they did.
+    if (m_fixtureGroupIdMark != 0 && !forStockQlc)
+        doc->writeAttribute(KXMLQLCNextFixtureGroup, QString::number(m_fixtureGroupIdMark));
 
     // First, so a loading show holds real output before its patch opens.
     m_teaching->saveXML(doc);

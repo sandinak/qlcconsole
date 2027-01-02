@@ -95,6 +95,16 @@ const QString cfLabelOrangeStyle =
 const QString cfLabelNoStyle =
         "QLabel { border: 1px solid; border-radius: 3px; font: bold; }";
 
+/** The cues, without Qt's type-ahead: a letter typed on the list went to the
+ *  next cue that starts with it, and Play, or Enter, then played that cue. A
+ *  cue is picked by a click or the arrows, never by a letter (Run's list too). */
+class CueListTree final : public QTreeWidget
+{
+public:
+    using QTreeWidget::QTreeWidget;
+    void keyboardSearch(const QString &) override {}
+};
+
 VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
     , m_chaserID(Function::invalidId())
     , m_nextPrevBehavior(DefaultRunFirst)
@@ -151,7 +161,7 @@ VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
     QVBoxLayout *vbox = new QVBoxLayout();
 
     /* Create a list for scenes (cues) */
-    m_tree = new QTreeWidget(this);
+    m_tree = new CueListTree(this);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
     m_follow = new CueListFollow(m_tree);
     //m_tree->setAlternatingRowColors(true);
@@ -214,6 +224,7 @@ VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
        in sight however far the list scrolls; shown only for a list with
        sections. */
     m_sectionLabel = new QLabel(this);
+    m_sectionLabel->setTextFormat(Qt::PlainText);
     m_sectionLabel->setObjectName(QStringLiteral("cueListSection"));
     m_sectionLabel->setTextFormat(Qt::PlainText);
     m_sectionLabel->setMinimumWidth(0);
@@ -229,6 +240,7 @@ VCCueList::VCCueList(QWidget *parent, Doc *doc) : VCWidget(parent, doc)
     /* What GO plays next (docs/design/SHOW_CONTROL_DESIGN.md): the standby cue, with
        its name and note, so the operator never has to work it out. */
     m_standbyLabel = new QLabel(this);
+    m_standbyLabel->setTextFormat(Qt::PlainText);
     m_standbyLabel->setObjectName(QStringLiteral("cueListStandby"));
     m_standbyLabel->setTextFormat(Qt::PlainText);
     m_standbyLabel->setMinimumWidth(0);
@@ -1444,7 +1456,8 @@ void VCCueList::slotItemChanged(QTreeWidgetItem *item, int column)
 void VCCueList::slotStepNoteChanged(int idx, QString note)
 {
     Chaser *ch = chaser();
-    if (ch == NULL)
+    // (A web page's: its list may be longer than this one is by now.)
+    if (ch == NULL || idx < 0 || idx >= ch->stepsCount())
         return;
     ChaserStep step = ch->steps().at(idx);
     step.note = note;

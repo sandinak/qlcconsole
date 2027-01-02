@@ -95,6 +95,9 @@ struct Rig
     Scene *targetScene = nullptr;   ///< Aim + Followspot: the stick moves the subject
     Scene *freeScene = nullptr;     ///< Followspot alone: the stick flies the heads
     QVector3D home;
+
+    /** Where the spots have it: flown, the show still has it at home. */
+    QVector3D now() const { return subject->positionIn(0); }
 };
 
 QLCFixtureDef *moverDef(bool sixteenBit)
@@ -345,7 +348,7 @@ struct Harness
             const QByteArray d = dmx(doc);
             QVector3D a16, a8;
             const bool ok = landing(doc, rig.fine, d, planeZ, a16) && landing(doc, rig.coarse, d, planeZ, a8);
-            const QVector3D t = rig.subject->position();
+            const QVector3D t = rig.now();
             if (i >= settle && ok && have)
             {
                 const double d16 = (a16 - prev16).length(), d8 = (a8 - prev8).length();
@@ -663,13 +666,13 @@ void FollowSpotFeel_Test::everyFrameMovesOnceWhateverTheClocks()
     for (int i = 0; i < 40; ++i)            // up to speed
         h.tick();
     QVector<double> steps;
-    QVector3D prev = h.rig.subject->position();
+    QVector3D prev = h.rig.now();
     for (int i = 0; i < 120; ++i)
     {
         for (int k = 0; k < pattern[i % 12]; ++k)
             h.pc->applyDesignJoystick();
         h.frame();
-        const QVector3D now = h.rig.subject->position();
+        const QVector3D now = h.rig.now();
         steps << double((now - prev).length());
         prev = now;
     }
@@ -821,12 +824,12 @@ namespace
 QVector3D pushed(Harness &h, uchar x, uchar y, int ticks = 40)
 {
     h.use(h.rig.targetScene);
-    const QVector3D from = h.rig.subject->position();
+    const QVector3D from = h.rig.now();
     h.stick(x, y);
     for (int i = 0; i < ticks; ++i)
         h.tick();
     h.stick(127, 127);
-    return h.rig.subject->position() - from;
+    return h.rig.now() - from;
 }
 
 QString str(const QVector3D &v)
@@ -1027,14 +1030,14 @@ void FollowSpotFeel_Test::recalibratingSnapsTo15Degrees()
     h.bind();
     h.pc->setFollowSpotOperator(FollowSpotOperator::fromPreset(FollowSpotOperator::StageLeftTower));
     h.use(h.rig.targetScene);
-    const QVector3D from = h.rig.subject->position();
+    const QVector3D from = h.rig.now();
     h.pc->m_recalHeld = true;
     h.pc->m_recalX = h.pc->m_recalY = 0.0;
     const double a = qDegreesToRadians(-25.0);       // 25 degrees left of up
     h.stick(uchar(qRound(127.5 + 127.5 * std::sin(a))), uchar(qRound(127.5 - 127.5 * std::cos(a))));
     for (int i = 0; i < 20; ++i)
         h.tick();
-    QVERIFY2((h.rig.subject->position() - from).length() < 1e-4f, "the subject moved while recalibrating");
+    QVERIFY2((h.rig.now() - from).length() < 1e-4f, "the subject moved while recalibrating");
     h.stick(127, 127);
     for (int i = 0; i < 3; ++i)
         h.tick();
@@ -1168,8 +1171,8 @@ void FollowSpotFeel_Test::aWalkAcrossTheSeamNeverSwingsRound()
             prev8 = p8;
             lo16 = qMin(lo16, p16); hi16 = qMax(hi16, p16);
             lo8 = qMin(lo8, p8);    hi8 = qMax(hi8, p8);
-            minX = qMin(minX, h.rig.subject->position().x());
-            maxX = qMax(maxX, h.rig.subject->position().x());
+            minX = qMin(minX, h.rig.now().x());
+            maxX = qMax(maxX, h.rig.now().x());
         }
     }
     h.stick(127);
@@ -1210,10 +1213,10 @@ double driftAfter(Harness &h)
 {
     for (int i = 0; i < 40; ++i)
         h.tick();
-    const QVector3D at = h.rig.subject->position();
+    const QVector3D at = h.rig.now();
     for (int i = 0; i < 20; ++i)
         h.tick();
-    return double((h.rig.subject->position() - at).length());
+    return double((h.rig.now() - at).length());
 }
 }
 
@@ -1287,14 +1290,14 @@ void FollowSpotFeel_Test::aDeskControlIsNotAlsoThePads()
     h.use(h.rig.targetScene);
 
     auto pushed = [&h]() {
-        const QVector3D at = h.rig.subject->position();
+        const QVector3D at = h.rig.now();
         h.pc->slotControllerInputChanged(0, 0, 220, QString());
         for (int i = 0; i < 20; ++i)
             h.tick();
         h.pc->slotControllerInputChanged(0, 0, 127, QString());
         for (int i = 0; i < 20; ++i)
             h.tick();
-        return double((h.rig.subject->position() - at).length());
+        return double((h.rig.now() - at).length());
     };
     // The control case: the stick moves the subject.
     const double moved = pushed();
@@ -1423,12 +1426,12 @@ void FollowSpotFeel_Test::aStickHeldAsItsPadGoesStops()
     h.use(h.rig.targetScene);
 
     // Both sticks pushed; the pad unpatched mid-push (its releases never come).
-    const QVector3D from = h.rig.subject->position();
+    const QVector3D from = h.rig.now();
     h.pc->slotControllerInputChanged(0, 0, 255, QString());
     h.pc->slotControllerInputChanged(0, 2, 255, QString());
     for (int i = 0; i < 10; ++i)
         h.tick();
-    QVERIFY2((h.rig.subject->position() - from).length() > 0.01f, "the push moved nothing (no control)");
+    QVERIFY2((h.rig.now() - from).length() > 0.01f, "the push moved nothing (no control)");
     QVERIFY(iom->setInputPatch(0, QString(), QString(), QLCIOPlugin::invalidLine()));
     const double d = driftAfter(h);
     QVERIFY2(d < 0.005, qPrintable(QString("the pad is gone, yet the subject moved %1 m in 20 frames").arg(d)));
@@ -1548,10 +1551,10 @@ void q253Unpads(IOPluginStub *stub, InputOutputMap *iom)
 /* How far the subject goes in @p ticks controller ticks and DMX frames. */
 double travel(Harness &h, int ticks)
 {
-    const QVector3D at = h.rig.subject->position();
+    const QVector3D at = h.rig.now();
     for (int i = 0; i < ticks; ++i)
         h.tick();
-    return double((h.rig.subject->position() - at).length());
+    return double((h.rig.now() - at).length());
 }
 
 /* The show the tools work on: a third head on the pipe (in neither follow
@@ -2137,8 +2140,16 @@ void FollowSpotFeel_Test::q253AWalksCueStepsKeepItsOwnerAndTheSpot()
     QVERIFY(!run->isWalking());
 }
 
+void FollowSpotFeel_Test::q253TheRestoreGlideWaitsForTheTool_data()
+{
+    QTest::addColumn<bool>("dragged");
+    QTest::newRow("left alone") << false;
+    QTest::newRow("dragged on the plot meanwhile") << true;
+}
+
 void FollowSpotFeel_Test::q253TheRestoreGlideWaitsForTheTool()
 {
+    QFETCH(bool, dragged);
     using CJ = ControllerJobs;
     Harness h { m_doc, makeRig(m_doc), m_doc->masterTimer(), m_doc->programmer() };
     IOPluginStub *stub = loadPadStub(m_doc);
@@ -2170,7 +2181,7 @@ void FollowSpotFeel_Test::q253TheRestoreGlideWaitsForTheTool()
     QVERIFY2(travel(h, 20) > 0.1, "the stick moved nothing (no control)");
     h.pc->slotControllerInputChanged(1, 0, 127, QString());
     driftAfter(h);
-    const QVector3D away = h.rig.subject->position();
+    const QVector3D away = h.rig.now();
     QVERIFY((away - h.rig.home).length() > 0.1f);
 
     // A venue focus aims its call at that subject (another light): the spot holds.
@@ -2186,25 +2197,37 @@ void FollowSpotFeel_Test::q253TheRestoreGlideWaitsForTheTool()
         QCoreApplication::processEvents();
     }
     QVERIFY2(h.pc->m_glide.active, "no glide back began when the cue ended");
-    const double moved = double((h.rig.subject->position() - away).length());
+    const double moved = double((h.rig.now() - away).length());
     QVERIFY2(moved < 1e-4, qPrintable(QString("the subject glided %1 m while the venue focus aimed at it").arg(moved)));
-    /* Moved meanwhile by something else (the subject dragged on the plot):
-       the glide goes on from there, never jumping back to where it began. */
-    const QVector3D dragged = away + QVector3D(0.0f, 1.0f, 0.0f);
-    h.rig.subject->setPosition(dragged);
-    h.tick();
+    if (dragged)
+    {
+        /* Moved in the show meanwhile (dragged on the plot): it is there,
+           and there it stays. The glide used to take it back to where the
+           show had it before, over the edit. */
+        const QVector3D there = away + QVector3D(0.0f, 1.0f, 0.0f);
+        h.rig.subject->setPosition(there);
+        h.tick();
+        q253End(h, "venue");
+        for (int i = 0; i < 120; ++i)
+            h.tick();
+        QVERIFY(!h.pc->m_glide.active);
+        QCOMPARE(h.rig.subject->position(), there);
+        QCOMPARE(h.rig.now(), there);
+        return;
+    }
     // The focus ends: it glides home, from where the subject is.
     q253End(h, "venue");
     h.tick();
-    const double step = double((h.rig.subject->position() - dragged).length());
-    const double way = double((dragged - h.rig.home).length());
+    const double step = double((h.rig.now() - away).length());
+    const double way = double((away - h.rig.home).length());
     QVERIFY2(step < 0.2 * way, qPrintable(QString("the glide jumped %1 m of its %2 m on its first step after the "
                                                   "focus").arg(step).arg(way)));
     for (int i = 0; i < 120 && h.pc->m_glide.active; ++i)
         h.tick();
-    QVERIFY2((h.rig.subject->position() - h.rig.home).length() < 1e-3f,
+    QVERIFY2((h.rig.now() - h.rig.home).length() < 1e-3f,
              qPrintable(QString("not home after the focus: %1 m off")
-                        .arg(double((h.rig.subject->position() - h.rig.home).length()))));
+                        .arg(double((h.rig.now() - h.rig.home).length()))));
+    QCOMPARE(h.rig.subject->position(), h.rig.home);    // the show never moved
 }
 
 void FollowSpotFeel_Test::q253ATwinPadDoesNotDoubleSteer()
@@ -2511,7 +2534,7 @@ void FollowSpotFeel_Test::realTimers()
         void writeDMX(MasterTimer *, QList<Universe *>) override
         {
             QMutexLocker l(&lock);
-            at.append({ clock.nsecsElapsed(), t->position() });
+            at.append({ clock.nsecsElapsed(), t->positionIn(0) });
         }
     } probe;
     probe.t = h.rig.subject;

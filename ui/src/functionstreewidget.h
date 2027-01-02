@@ -216,7 +216,12 @@ private:
 public:
     void addFolder();
 
+    /** Deletes a folder's row with every function and palette in it. The rows
+     *  may all be new ones after this: hold no item across it. */
     void deleteFolder(QTreeWidgetItem *item);
+
+    /** The palettes in a folder and in the folders under it. */
+    QList<quint32> palettesInFolder(const QTreeWidgetItem *item) const;
 
     /** True if $item is a user folder (not a type category, the Palettes
      *  category, a function or a palette): something that can be renamed,

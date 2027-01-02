@@ -100,9 +100,11 @@ public:
     /** Get a QTreeWidgetItem whose fixture ID is $id */
     QTreeWidgetItem* fixtureItem(quint32 id) const;
 
-    /** Show fixture @p id's current name and icon on every row that stands
+    /** Show fixture @p id's current name, icon and DMX address on every row that stands
      *  for it (a fixture can be listed under its universe and in groups),
-     *  and the icons of the groups it is in. On Doc::fixtureChanged(). */
+     *  and the icons of the groups it is in; the tree is built again, once
+     *  and a moment later, when it belongs in another place in it. On
+     *  Doc::fixtureChanged(). */
     void refreshFixtureName(quint32 id);
 
     /** The Used column of every group row again, from FixtureGroupUsage
@@ -269,6 +271,9 @@ private:
     int m_usesColumn = -1;
     /** The Behaves as column of fixture @p fixture's row (BehavesAs) */
     void updateBehavesColumn(QTreeWidgetItem *item, const Fixture *fixture);
+    /** Universe and address as text: "025 - 030", "unpatched", a clash. */
+    void updateAddressColumns(QTreeWidgetItem *item, const Fixture *fixture);
+    bool m_rebuildQueued = false;
     /** The Used column of group row @a item (GroupUses) */
     void updateUsesColumn(QTreeWidgetItem *item, quint32 groupId);
     /** The column hidden while every fixture is a light, unparked (UX-23) */

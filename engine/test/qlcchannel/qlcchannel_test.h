@@ -40,6 +40,9 @@ private slots:
     void removeCapability();
     void sortCapabilities();
     void copy();
+    void levelStaysInTheSteadyRange_data();
+    void levelStaysInTheSteadyRange();
+    void noStockLevelLandsInAStrobe();
     void load();
     void loadWrongRoot();
     void save();

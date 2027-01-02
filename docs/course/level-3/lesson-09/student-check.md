@@ -8,6 +8,9 @@ permalink: /class/3-check/
 nav_exclude: true
 search_exclude: true
 today: "In a group of 3, check the show, do the preshow, and run one song on the real rig."
+solo: "Do it at the screen: steps 1 and 4 as written, and step 3 with you calling out loud and pressing GO, watching the Rig Overview as the stage. Skip the real rig and leave out *Teamwork* when you mark it."
+next: 3-10
+next_title: "Lesson 3.10: Coming from Eos (optional)"
 files: [lesson-3-9-start.qlcc]
 app: true
 ---

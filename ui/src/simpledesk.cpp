@@ -168,6 +168,11 @@ SimpleDesk::~SimpleDesk()
     QSettings settings;
     settings.setValue(SETTINGS_SPLITTER, m_splitter->saveState());
 
+    // The cue list lets go first: it is still asked for rows as this hides,
+    // after the engine has deleted its cue stacks.
+    if (CueStackModel *model = qobject_cast<CueStackModel *>(m_cueStackView->model()))
+        model->setCueStack(NULL);
+
     Q_ASSERT(m_engine != NULL);
     delete m_engine;
     m_engine = NULL;
@@ -415,11 +420,10 @@ uchar SimpleDesk::getAbsoluteChannelValue(uint address)
     else
     {
         QList<Universe*> ua = m_doc->inputOutputMap()->claimUniverses();
-        int uni = address >> 9;
+        const uint uni = address >> 9;
         uint channel = address & 0x01FF;
-        if (uni >= ua.count())
-            return 0;
-        uchar value = ua.at(uni)->preGMValue(channel);
+        // Let go whatever is asked: kept, the show's output stops for good
+        const uchar value = uni < uint(ua.count()) ? ua.at(int(uni))->preGMValue(channel) : 0;
         m_doc->inputOutputMap()->releaseUniverses(false);
         return value;
     }
@@ -536,6 +540,8 @@ void SimpleDesk::releaseUniverse(int index)
 
 void SimpleDesk::resetUniverse(int index)
 {
+    if (index < 0 || index >= m_universesCombo->count())
+        return;
     m_universesCombo->setCurrentIndex(index);
     resetUniverse();
 }
@@ -1220,11 +1226,11 @@ void SimpleDesk::slotSelectPlayback(uint pb)
 {
     //qDebug() << Q_FUNC_INFO;
 
-    if (m_selectedPlayback != UINT_MAX)
-        m_playbackSliders[m_selectedPlayback]->setSelected(false);
-
-    if (pb != UINT_MAX)
-        m_playbackSliders[pb]->setSelected(true);
+    // A narrower window has fewer of them (resizeEvent()).
+    if (PlaybackSlider *was = m_playbackSliders.value(int(m_selectedPlayback), nullptr))
+        was->setSelected(false);
+    if (PlaybackSlider *now = m_playbackSliders.value(int(pb), nullptr))
+        now->setSelected(true);
     m_selectedPlayback = pb;
 
     CueStack* cueStack = m_engine->cueStack(pb);
@@ -1482,9 +1488,8 @@ void SimpleDesk::slotCueStackStarted(uint stack)
     if (stack != m_selectedPlayback)
         return;
 
-    PlaybackSlider* slider = m_playbackSliders[m_selectedPlayback];
-    Q_ASSERT(slider != NULL);
-    if (slider->value() == 0)
+    PlaybackSlider* slider = m_playbackSliders.value(int(m_selectedPlayback), nullptr);
+    if (slider != NULL && slider->value() == 0)
         slider->setValue(UCHAR_MAX);
     updateCueStackButtons();
 }
@@ -1495,9 +1500,8 @@ void SimpleDesk::slotCueStackStopped(uint stack)
     if (stack != m_selectedPlayback)
         return;
 
-    PlaybackSlider* slider = m_playbackSliders[m_selectedPlayback];
-    Q_ASSERT(slider != NULL);
-    if (slider->value() != 0)
+    PlaybackSlider* slider = m_playbackSliders.value(int(m_selectedPlayback), nullptr);
+    if (slider != NULL && slider->value() != 0)
         slider->setValue(0);
     updateCueStackButtons();
 }
@@ -1796,7 +1800,7 @@ void SimpleDesk::resizeEvent(QResizeEvent *ev)
             uint currChannels = m_channelsPerPage;
             // 42 is the answer to life, the universe and everything...
             // but also the width of a console channel slider :)
-            m_channelsPerPage = (newSize.width() - m_grandMasterSlider->width()) / 42;
+            m_channelsPerPage = uint(qMax(1, (newSize.width() - m_grandMasterSlider->width()) / 42));
             //qDebug() << "Old channels per page:" << currChannels << ", new value:" << m_channelsPerPage;
             if (m_channelsPerPage != currChannels)
             {
@@ -1836,7 +1840,7 @@ void SimpleDesk::resizeEvent(QResizeEvent *ev)
 
     uint currPlayback = m_playbacksPerPage;
     // always have playback sliders to fill half of the window
-    m_playbacksPerPage = (newSize.width() / 2) / 42;
+    m_playbacksPerPage = uint(qMax(1, (newSize.width() / 2) / 42));
 
     //qDebug() << "Old playback per page:" << currPlayback << ", new value:" << m_playbacksPerPage;
 
@@ -1874,6 +1878,10 @@ void SimpleDesk::resizeEvent(QResizeEvent *ev)
                 m_playbackGroup->layout()->removeWidget(slider);
                 delete slider;
             }
+            // The one selected went with them: the last one left is, or the
+            // next click there, or the next show, reached for a slider gone.
+            if (m_selectedPlayback != UINT_MAX && m_selectedPlayback >= uint(m_playbackSliders.count()))
+                slotSelectPlayback(uint(m_playbackSliders.count() - 1));
         }
     }
 

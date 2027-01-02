@@ -57,8 +57,13 @@ CueStack::CueStack(Doc* doc)
 CueStack::~CueStack()
 {
     //qDebug() << Q_FUNC_INFO << (void*) this;
-    Q_ASSERT(isStarted() == false);
-    Q_ASSERT(isFlashing() == false);
+    // Its flash button still held: the timer would ask it once more.
+    MasterTimer *timer = doc() != NULL ? doc()->masterTimer() : NULL;
+    if (timer != NULL)
+        timer->unregisterDMXSource(this);
+    foreach (QSharedPointer<GenericFader> fader, m_fadersMap)
+        if (!fader.isNull())
+            fader->requestDelete();
     m_cues.clear(); // Crashes without this, WTF?!
 }
 
@@ -460,7 +465,8 @@ void CueStack::writeDMX(MasterTimer *timer, QList<Universe*> ua)
                 it.next();
                 FadeChannel fc(doc(), Fixture::invalidId(), it.key());
                 quint32 universe = fc.universe();
-                if (universe == Universe::invalid())
+                // Universe::invalid() too, or one deleted with levels in it
+                if (universe >= quint32(ua.count()))
                     continue;
 
                 QSharedPointer<GenericFader> fader = m_fadersMap.value(universe, QSharedPointer<GenericFader>());
@@ -485,7 +491,7 @@ void CueStack::writeDMX(MasterTimer *timer, QList<Universe*> ua)
             it.next();
             quint32 universe = it.key();
             QSharedPointer<GenericFader> fader = it.value();
-            if (!fader.isNull())
+            if (!fader.isNull() && universe < quint32(ua.count()))
                 ua[universe]->dismissFader(fader);
         }
 
@@ -578,7 +584,7 @@ void CueStack::postRun(MasterTimer* timer, QList<Universe *> ua)
             it.next();
             quint32 universe = it.key();
             QSharedPointer<GenericFader> fader = it.value();
-            if (!fader.isNull())
+            if (!fader.isNull() && universe < quint32(ua.count()))
                 ua[universe]->dismissFader(fader);
         }
     }
@@ -676,6 +682,8 @@ void CueStack::switchCue(int from, int to, const QList<Universe *> ua)
         oldit.next();
         uint absChannel = oldit.key();
         quint32 universe = (absChannel >> 9);
+        if (universe >= quint32(ua.count()))
+            continue;       // deleted
         GenericFader::ChannelRef fc = getFader(ua, universe, Fixture::invalidId(), absChannel);
 
         if (fc->flags() & FadeChannel::Intensity)
@@ -689,6 +697,8 @@ void CueStack::switchCue(int from, int to, const QList<Universe *> ua)
         newit.next();
         uint absChannel = newit.key();
         quint32 universe = (absChannel >> 9);
+        if (universe >= quint32(ua.count()))
+            continue;       // deleted
         GenericFader::ChannelRef fc = getFader(ua, universe, Fixture::invalidId(), absChannel);
         updateFaderValues(fc.get(), newit.value(), newCue.fadeInSpeed());
     }

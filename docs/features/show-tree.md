@@ -606,6 +606,9 @@ cue + "Out" block
   keeping its Blue.
 - Every line is one undo step.
 
+To learn the command line step by step, the course has a short class on
+it: [Lesson 2.8, Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/).
+
 ## Adding layers
 
 Drag from the Library onto the **tree** or onto the **page** on the right;
@@ -2315,6 +2318,8 @@ its number: type to rename, click into the number to change that too.
 
 The line at the **bottom** of the tab is for typing what you would say. It
 is always there and calls the same operations as the mouse.
+New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
+(the course's Lesson 2.8) teaches it in seven short parts.
 
 - **Getting to it.** It never takes the keyboard by itself: click it, or
   press **:** in the tree. **Esc** goes back to the tree.
@@ -3293,8 +3298,9 @@ In more detail:
   (beside Back, it reads *Load 2.1*) or **Enter** puts the picked cue on
   STANDBY, what the next GO plays. Or type the cue number (the list sends
   the digits to the **Cue #** box) and press Enter; a number the list
-  hasn't says *No cue 9.9* there. **Space** is still GO, even in the box;
-  **Esc** clears it. In Design a click loads at once, and shows the cue.
+  hasn't says *No cue 9.9* there. In the box **Space** does nothing (no GO
+  while you type) and **Esc** clears it. A letter never moves the pick, in
+  any mode. In Design a click loads at once, and shows the cue.
   **Double-click: jump** to it now (a sub-cue: its cue first).
 - **Operate opens the Run tab** when there is a list to run, from any tab
   but the Virtual Console (a show run from VC stays there).
@@ -3490,6 +3496,13 @@ with a shutter but no dimmer can be moved in black too. "Closed" is what
 the fixture definition calls closed (a Shutter channel's close setting),
 never a guess, so a strobe channel that has no closed setting doesn't
 count. A light with neither a dimmer nor such a shutter isn't moved.
+
+The dimmer counts wherever the fixture definition has it: one for the
+whole light, or inside its head, as many moving heads have it. A light
+with several heads is dark only when **all** of them are. A **colour
+ring** round a mover's lens has no dimmer, so while it is on the light is
+not dark and isn't moved: set the ring to off in the dark cue. The next
+cue's ring colour comes on with the GO, not before.
 
 - **Dark by its dimmer:** everything else is sent ahead, the next cue's
   shutter included; the GO brings the level up.

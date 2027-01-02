@@ -79,8 +79,13 @@ public:
     static bool routesToScreen(Video *video);
     /** The track @p video is placed on (a running show's first), or null */
     static Track *trackOf(Video *video);
+    /** Open the stream a show being opened left for later, if there is one */
+    void openWaiting();
+    bool isWaiting() const { return !m_waiting.isEmpty(); }
 
 private:
+    /** Play @p source (a file, or an address) from now on */
+    void setSource(const QString &source);
     int getScreenCount();
     /** The picture to the audience window (true) or only to the headless
      *  sink the Shows viewer follows (false) */
@@ -104,6 +109,8 @@ protected:
     bool m_toScreen;
     /** The window that had the keyboard when the audience window showed */
     QPointer<QWidget> m_focusReturn;
+    /** A stream not opened yet (openWaiting()) */
+    QUrl m_waiting;
 
 private:
     FunctionParent functionParent() const;
@@ -136,6 +143,10 @@ public:
     static bool isInline();
     /** Video @p id's audience window is on show */
     static bool audienceShown(quint32 id);
+
+    /** Whether @p source is a stream of a show just opened that waits for
+     *  Operate or its first play: nothing else opens it before then either */
+    static bool isWaiting(const QString &source);
 
     /** The clip's output (tests) */
     VideoWidget *widget(quint32 id) const { return m_videoMap.value(id, nullptr); }

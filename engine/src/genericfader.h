@@ -355,8 +355,8 @@ public:
     /** Get the fade out status of this fader */
     bool isFadingOut() const;
 
-    /** Set this fader to fade out. If $fadeTime is non-zero,
-      * all the intensity channels will be updated.
+    /** Set this fader to fade out: every channel goes over $fadeTime, or on
+      * the next frame when that is 0, and then the fader does.
       * Enabling fade out also resumes a paused fader */
     void setFadeOut(bool enable, uint fadeTime);
     /** Let go over @p fadeTime: every channel, intensity too, travels from
@@ -368,10 +368,8 @@ public:
     /** As setFadeOut(enable, fadeTime), but honouring a per-channel fade-time
      *  override (keyed by channelHash(fixtureID, channel), in ms). Channels
      *  absent from @a channelFadeTimes use @a fadeTime; those present use their
-     *  own time (0 = snap). Unlike the 2-arg overload this ALWAYS targets the
-     *  channels, so a 0 default still drives them to 0 — needed when a scene's
-     *  own fade-out is 0 but some looks carry a non-zero fade-out override
-     *  (a "pulse": fast in, slow out). */
+     *  own time (0 = snap): a scene's own fade-out may be 0 with some looks
+     *  carrying a longer one (a "pulse": fast in, slow out). */
     void setFadeOut(bool enable, uint fadeTime, const QHash<quint32, uint> &channelFadeTimes);
 
     /** Re-time channels already fading, each by @p timing (given the channel,
@@ -464,6 +462,19 @@ public:
     }
     void setHoldsShowOnly(bool hold) { m_holdsShowOnly.store(hold, std::memory_order_relaxed); }
 
+    /** Stage machinery (FixtureRest::freezesOnStop()) moves only on a
+     *  deliberate command. True when what drives this fader is not one: its
+     *  function is only previewed or tested (Function::rehearsalGate()), or
+     *  it is an editor's own (setNotACommand()). The Universe then drops
+     *  its writes on a machine's channels, which keep what they had
+     *  (Universe::setMachineChannels()). Read once a frame. */
+    bool notACommand() const
+    {
+        return m_notACommand.load(std::memory_order_relaxed)
+               || (m_rehearsalGate && m_rehearsalGate->load(std::memory_order_acquire));
+    }
+    void setNotACommand(bool editor) { m_notACommand.store(editor, std::memory_order_relaxed); }
+
     /** Stamped by its owner now (an operator action; or, inside a
      *  StampScope, the automatic writer's own stamp) */
     void stampLiveEpoch() { setLiveEpoch(stampEpoch()); }
@@ -526,7 +537,8 @@ public:
     {
     public:
         explicit CreationScope(const PreviewGate *gate, const StampGate *stamp = nullptr,
-                               quint32 functionId = 0xFFFFFFFF);
+                               quint32 functionId = 0xFFFFFFFF,
+                               const PreviewGate *rehearsal = nullptr);
         ~CreationScope();
         CreationScope(const CreationScope &) = delete;
         CreationScope &operator=(const CreationScope &) = delete;
@@ -534,6 +546,7 @@ public:
         const PreviewGate *m_previousGate;
         const StampGate *m_previousStamp;
         quint32 m_previousFunction;
+        const PreviewGate *m_previousRehearsal;
     };
 
     /** The gate and stamp of function @p functionId when it is the one
@@ -541,11 +554,14 @@ public:
      *  null: what a function it starts follows (Function::start()) */
     static PreviewGate creationGateOf(quint32 functionId);
     static StampGate creationStampOf(quint32 functionId);
+    /** The same for its Function::rehearsalGate() */
+    static PreviewGate creationRehearsalOf(quint32 functionId);
 
 private:
     /** The gate of the CreationScope in force on this thread, or null */
     static const PreviewGate *creationGate();
     static const StampGate *creationStamp();
+    static const PreviewGate *creationRehearsal();
 
 signals:
     /** Signal emitted when monitoring is enabled.
@@ -570,14 +586,15 @@ private:
      *  display, instead of to a universe (Fixture::setPreviewValue()). */
     const Doc *m_doc = nullptr;
     void showOnFixture(const FadeChannel &fc, quint32 value) const;
-    bool m_enabled;
+    std::atomic<bool> m_enabled;       //!< set by a scene's tick, read by the universe's frame
     bool m_fadeOut;
-    bool m_deleteRequest;
+    std::atomic<bool> m_deleteRequest;
     Universe::BlendMode m_blendMode;
     bool m_monitoring;
     bool m_zeroAll = false;
     const FaderGate *m_gate = nullptr;
     std::atomic<bool> m_holdsShowOnly { false };
+    std::atomic<bool> m_notACommand { false };
     std::atomic<bool> m_liveBound { false };
     std::atomic<quint32> m_liveEpoch { 0 };
     std::atomic<bool> m_channelStamped { false };
@@ -585,6 +602,8 @@ private:
     QHash<int, quint32> m_channelEpochs;
     /** Set once, when made (CreationScope): never changes after */
     PreviewGate m_previewGate;
+    /** Its function's rehearsalGate(), set once with it */
+    PreviewGate m_rehearsalGate;
 
     /** An override hit's mix (startOverrideMix): off, coming in (and held
      *  at 1 when in), or going. Worked out once a frame in write(). */

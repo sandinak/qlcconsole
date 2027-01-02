@@ -2634,6 +2634,58 @@ void AppViews_Test::pagesSquashWithTheWindow()
     }
 }
 
+void AppViews_Test::aPageInItsOwnWindowIsInOneWindow()
+{
+    const App::WorkspaceView was = m_app->workspaceView();
+    auto windows = [this]() {
+        QList<DetachedContext *> up;
+        foreach (DetachedContext *dw, m_app->findChildren<DetachedContext *>())
+            if (dw->isVisible())
+                up << dw;
+        return up;
+    };
+    QTabWidget *tabs = m_app->m_tab;
+    m_app->setWorkspaceView(App::EverythingView, false);
+    QCOMPARE(windows().size(), 0);
+
+    // Functions in a window of its own, then a view without a tab for it.
+    for (int t = 0; t < tabs->count(); ++t)
+        if (tabs->tabBar()->tabData(t).toString() == App::tr("Functions"))
+        {
+            m_app->slotDetachContext(t);
+            break;
+        }
+    QCOMPARE(windows().size(), 1);
+    QWidget *page = windows().first()->centralWidget();
+    QVERIFY(page != nullptr);
+    m_app->setWorkspaceView(App::ConsoleView, false);
+
+    // Its show saved so and opened again: a second window took the page
+    // out of the first.
+    QTemporaryDir dir;
+    const QString show = dir.filePath(QStringLiteral("window.qlcc"));
+    QCOMPARE(m_app->saveXML(show), QFile::NoError);
+    for (int times = 0; times < 2; ++times)
+    {
+        QCOMPARE(m_app->loadXML(show), QFile::NoError);
+        QCOMPARE(windows().size(), 1);
+        QCOMPARE(windows().first()->centralWidget(), page);
+        QVERIFY(page->isVisible());
+    }
+    windows().first()->close();
+    QCOMPARE(windows().size(), 0);
+
+    // With nothing in it, closing one (or quitting) crashed.
+    DetachedContext *empty = new DetachedContext(m_app);
+    connect(empty, SIGNAL(closing()), m_app, SLOT(slotReattachContext()));
+    empty->show();
+    empty->close();
+    delete empty;
+
+    m_app->clearDocument();
+    m_app->setWorkspaceView(was, false);
+}
+
 /****************************************************************************
  * Show only (Output Rules)
  ****************************************************************************/
@@ -3669,6 +3721,89 @@ void AppViews_Test::theGrandMasterFollowsItsFaderAtOnce()
     QCOMPARE(int(iom->grandMasterValue()), 250);
     QCOMPARE(m_app->m_statusGrandMasterSlider->value(), 250);
     QVERIFY(!m_app->m_statusGrandMasterSlider->toolTip().contains(QStringLiteral("move it to")));
+}
+
+void AppViews_Test::theFootersGrandMasterTakesNoKeys()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("keys.qxw");
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    const uchar wasGm = iom->grandMasterValue();
+    auto restore = qScopeGuard([=, this]() {
+        doc->setMode(Doc::Design);
+        iom->setGrandMasterValue(wasGm);
+        doc->resetModified();
+    });
+    m_app->clearDocument();
+    m_app->show();
+    QSlider *footer = m_app->m_statusGrandMasterSlider;
+    QVERIFY(footer->isVisible());
+    // Not by a click, Tab, or Qt picking who has it.
+    QCOMPARE(footer->focusPolicy(), Qt::NoFocus);
+    iom->setGrandMasterValue(255);
+
+    // What a person presses for a list, five times, and Home.
+    auto stays = [&]() {
+        m_app->activateWindow();
+        if (!QTest::qWaitForWindowActive(m_app))
+            return false;
+        for (int i = 0; i < 6; ++i)
+            if (QWidget *has = QApplication::focusWidget())
+                QTest::keyClick(has, i < 5 ? Qt::Key_Down : Qt::Key_Home);
+        return QApplication::focusWidget() != footer && int(iom->grandMasterValue()) == 255;
+    };
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    QVERIFY(stays());
+    for (const char *name : { "Fixtures", "Show Tree", "Run" })
+        for (Doc::Mode mode : { Doc::Operate, Doc::Design })
+        {
+            m_app->showContext(name);
+            doc->setMode(mode);
+            QVERIFY2(stays(), name);
+        }
+}
+
+void AppViews_Test::aHeldKeySwitchesOnce()
+{
+    Doc *doc = m_app->doc();
+    auto restore = qScopeGuard([=, this]() {
+        doc->setMode(Doc::Design);
+        doc->resetModified();
+    });
+    m_app->clearDocument();
+    doc->clearProgrammerValues();       // else going to Operate asks about them
+    m_app->show();
+    m_app->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
+    m_app->showContext("Shows");
+    ShowManager *timeline = m_app->findChild<ShowManager *>();
+    QVERIFY(timeline != nullptr && timeline->isVisible());
+
+    auto hold = [this](Qt::Key key, Qt::KeyboardModifiers mods, const QString &text) {
+        auto at = [this]() { return QApplication::focusWidget() != nullptr ? QApplication::focusWidget() : m_app; };
+        QTest::simulateEvent(at(), true, key, mods, text, false);
+        for (int i = 0; i < 5; ++i)
+            QTest::simulateEvent(at(), true, key, mods, text, true);
+        QTest::simulateEvent(at(), false, key, mods, text, false);
+    };
+    QAction *play = nullptr;
+    for (QAction *action : timeline->findChildren<QAction *>())
+        if (action->shortcut() == QKeySequence(Qt::Key_Space))
+            play = action;
+    QVERIFY(play != nullptr);
+    timeline->setFocus();
+    play->setEnabled(true);
+    QSignalSpy plays(play, &QAction::triggered);
+    hold(Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+    QCOMPARE(plays.count(), 1);
+
+    QSignalSpy switches(m_app->m_modeToggleAction, &QAction::triggered);
+    hold(Qt::Key_F12, Qt::ControlModifier, QString());
+    QCOMPARE(switches.count(), 1);
+    QCOMPARE(doc->mode(), Doc::Operate);
 }
 
 QTEST_MAIN(AppViews_Test)
@@ -6309,7 +6444,7 @@ void AppViews_Test::theDmxMonitorIsInClassic()
     fx2->setUniverse(1);
     fx2->setAddress(0);
     QVERIFY(doc->addFixture(fx2));
-    QCOMPARE(mon->shownFixtures().count(), 2);
+    QTRY_COMPARE(mon->shownFixtures().count(), 2);
     // One universe at a time.
     mon->setUniverse(doc->inputOutputMap()->getUniverseID(1));
     QCOMPARE(mon->shownFixtures(), QList<quint32>() << fx2->id());
@@ -6427,9 +6562,9 @@ void AppViews_Test::newFromTemplateOpensAtStandardUnlessTeaching()
     const QString resource = App::showTemplates().first().resource;
     QFile f(resource);
     QVERIFY(f.open(QIODevice::ReadOnly));
-    const QByteArray xml = f.readAll();
+    QByteArray xml = f.readAll();
     f.close();
-    QVERIFY(xml.contains("Level=\"student\""));       // saved at Student for the course
+    QVERIFY(!xml.contains("Level=\"student\""));      // the course's patch and rig lessons open it at Standard
 
     // For a person's own show: Standard, so the Workbench is not greyed out.
     m_app->clearDocument();
@@ -6437,7 +6572,19 @@ void AppViews_Test::newFromTemplateOpensAtStandardUnlessTeaching()
     QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Standard);
     QVERIFY(!m_app->doc()->isModified());
 
-    // A Teaching show keeps its saved level: Teaching forces Student (Q249).
+    // A stage saved at Student opens at Standard all the same...
+    xml.replace("CurrentWindow=", "Level=\"student\" CurrentWindow=");
+    QTemporaryDir studentDir;
+    const QString studentPath = studentDir.filePath(QStringLiteral("StudentStage.qlcc"));
+    QFile student(studentPath);
+    QVERIFY(student.open(QIODevice::WriteOnly));
+    student.write(xml);
+    student.close();
+    m_app->clearDocument();
+    QVERIFY(m_app->newFromTemplate(studentPath));
+    QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Standard);
+
+    // ...but a Teaching show keeps its saved level: Teaching forces Student (Q249).
     QByteArray teaching = xml;
     teaching.replace("<Engine>", "<Engine>\n  <Teaching Enabled=\"1\"/>");
     QTemporaryDir dir;
@@ -7888,6 +8035,26 @@ void AppViews_Test::unsavedChangesListsWhatChanged()
     // ...and an Undo past the save is not a change since it.
     QVERIFY(st->undoShared());
     QCOMPARE(journal->stepCount(), 0);
+}
+
+void AppViews_Test::connectionsTurnsOnWhatListens()
+{
+    // Greyed for good until 2026-12-31: the page was made after what it switches on.
+    for (const char *name : { "scOscEnabled", "scMscEnabled" })
+    {
+        QWidget *box = m_app->findChild<QWidget *>(QLatin1String(name));
+        QVERIFY2(box != nullptr, name);
+        QVERIFY2(box->isEnabledTo(box->parentWidget()), name);
+    }
+    QTabWidget *tabs = m_app->m_tab;
+    QWidget *io = InputOutputManager::instance();
+    QVERIFY(io != nullptr);
+    QWidget *before = tabs->currentWidget();
+    tabs->setCurrentIndex(tabs->indexOf(io) == 0 ? 1 : 0);
+    QVERIFY(tabs->currentWidget() != io);
+    QVERIFY(QMetaObject::invokeMethod(io, "connectionsRequested"));
+    QCOMPARE(tabs->currentWidget(), io);
+    tabs->setCurrentWidget(before);
 }
 
 void AppViews_Test::quittingWithTheShowTreeShowing()

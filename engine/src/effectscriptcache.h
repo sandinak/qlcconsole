@@ -87,6 +87,14 @@ public:
      *  inferred from a script's fixtureTypes. */
     static QString categoryForTypes(const QStringList &fixtureTypes);
 
+    /** Larger than any script: a bigger file isn't read as one. */
+    static constexpr qint64 kLargestScript = 2 * 1024 * 1024;
+    /** The text of the script at @p path, its lines ended by \n. A look names
+     *  its script, so everything that reads one reads it with this: only a
+     *  file, and only one of a script's size. Null, with @p why, for any
+     *  other. From any thread. */
+    static QString source(const QString &path, QString *why = nullptr);
+
     // --- Standard search directories ---
     static QDir systemScriptsDirectory();
     static QDir userScriptsDirectory();

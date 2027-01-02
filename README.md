@@ -336,8 +336,8 @@ release's **Assets**:
 **Platform status.** macOS is the primary platform and the one the show
 is run on. The Windows installer and the Linux AppImage are built by CI
 on every release, and are tested less: Windows is checked on a Windows 10
-machine only. A Raspberry Pi 5 (64-bit Debian 13) runs it too, but no
-release has a download for it yet: see [RASPI.md](docs/dev/RASPI.md) to build it.
+machine only. There is no Raspberry Pi download: a Raspberry Pi 5 (64-bit
+Debian 13) can [build it from source](docs/dev/RASPI.md).
 
 Each release has a `SHA256SUMS` file to check the download against. The
 app checks GitHub for updates and installs them at quit, never during a

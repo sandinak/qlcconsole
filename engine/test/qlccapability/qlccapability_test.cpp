@@ -192,6 +192,38 @@ void QLCCapability_Test::copy()
     QVERIFY(cap2->name() == "Foobar");
 }
 
+void QLCCapability_Test::strobeByPresetOrName_data()
+{
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<int>("preset");
+    QTest::addColumn<bool>("strobe");
+
+    const int custom = QLCCapability::Custom;
+    QTest::newRow("no strobe") << "No strobe" << custom << false;
+    QTest::newRow("strobe off") << "Strobe off" << custom << false;
+    QTest::newRow("off in brackets") << "Blackout (all strobe LEDs off)" << custom << false;
+    QTest::newRow("steady with strobe off") << "Full on / Strobe off" << custom << false;
+    QTest::newRow("lamp on") << "Full brightness, no strobe effect" << custom << false;
+    QTest::newRow("strobe open") << "Strobe open" << custom << false;
+    QTest::newRow("dimmer") << "Dimming" << custom << false;
+    QTest::newRow("laser's strobe") << "Strobe, speed is from slow to fast" << custom << true;
+    QTest::newRow("strobing") << "Strobing Slow - Fast" << custom << true;
+    QTest::newRow("strobo") << "Strobo speed 1 min" << custom << true;
+    QTest::newRow("fast on slow off") << "Strobe 5 (Random fast on, slow off), fast to slow" << custom << true;
+    QTest::newRow("tagged, no name") << "" << int(QLCCapability::StrobeSlowToFast) << true;
+    QTest::newRow("tagged open") << "Strobe" << int(QLCCapability::ShutterOpen) << false;
+}
+
+void QLCCapability_Test::strobeByPresetOrName()
+{
+    QFETCH(QString, name);
+    QFETCH(int, preset);
+    QFETCH(bool, strobe);
+    QLCCapability cap(0, 9, name);
+    cap.setPreset(QLCCapability::Preset(preset));
+    QCOMPARE(cap.isStrobe(), strobe);
+}
+
 void QLCCapability_Test::load()
 {
     QBuffer buffer;

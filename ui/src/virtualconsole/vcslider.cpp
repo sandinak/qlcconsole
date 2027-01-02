@@ -427,6 +427,7 @@ void VCSlider::slotModeChanged(Doc::Mode mode)
     }
     else
     {
+        flashPlayback(false);       // held into Design: its release does nothing there
         enableWidgetUI(false);
         if (needsDMXSource)
         {
@@ -1734,6 +1735,11 @@ void VCSlider::setPlaybackFlashEnable(bool enable)
 
 void VCSlider::flashPlayback(bool on)
 {
+    // Once each way: a pad sends its pressure as it's held, and a release
+    // can come with nothing flashing. Neither is where to go back to.
+    if (on == m_playbackIsFlashing)
+        return;
+
     if (on)
         m_playbackFlashPreviousValue = m_playbackValue;
     m_playbackIsFlashing = on;
@@ -1894,6 +1900,8 @@ void VCSlider::writeDMXLevel(MasterTimer *timer, QList<Universe *> universes)
                 continue;
 
             quint32 universe = fxi->universe();
+            if (universe >= quint32(universes.count()))
+                continue;       // deleted with the light in it
 
             // Guard only the map lookup/insert; the fader QSharedPointer keeps
             // the entry alive for the per-channel work below without the lock.
@@ -2540,7 +2548,7 @@ void VCSlider::slotSliderMoved(int value)
  *****************************************************************************/
 void VCSlider::setBottomLabelText(const QString& text)
 {
-    m_bottomLabel->setText(text);
+    m_bottomLabel->setText(AppUtil::safeText(text));
 }
 
 QString VCSlider::bottomLabelText()
@@ -2554,11 +2562,20 @@ QString VCSlider::bottomLabelText()
 
 void VCSlider::slotInputValueChanged(quint32 universe, quint32 channel, uchar value)
 {
+    quint32 pagedCh = (page() << 16) | channel;
+
+    /* The flash's release is always taken: its frame disabled or its page
+       turned while the pad was held, the fader stayed at full. */
+    if (value == 0 && m_playbackIsFlashing && acceptsInput() == false)
+    {
+        QSharedPointer<QLCInputSource> flash = inputSource(flashButtonInputSourceId);
+        if (!flash.isNull() && flash->universe() == universe && flash->channel() == pagedCh)
+            flashPlayback(false);
+    }
+
     /* Don't let input data through in design mode or if disabled */
     if (acceptsInput() == false)
         return;
-
-    quint32 pagedCh = (page() << 16) | channel;
 
     if (checkInputSource(universe, pagedCh, value, sender(), sliderInputSourceId))
     {

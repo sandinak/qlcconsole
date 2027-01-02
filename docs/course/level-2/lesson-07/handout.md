@@ -70,10 +70,10 @@ Switch roles after each part.
      open. Name it `Chorus` and press **Return**.
 4. Click **More ▾ → + Sub-cue** in the header. Name it `Stomp`.
 5. Drag **Lanterns** onto the dashed box, then **White** and **Full**
-   onto its row. Its **Advance** reads **Sub GO**.
+   onto its row. On its **Timing** tab, **Advance** reads **Sub GO**.
 6. **More ▾ → + Sub-cue** again. Name it `Stomp Out`, drag **Out**
    (Palettes → Dimmer) onto its **Lanterns** row.
-7. Set its **Advance** to **Auto-follow after**, type `0.5` in the box
+7. On its **Timing** tab set **Advance** to **Auto-follow after**, type `0.5` in the box
    beside it and press **Return**.
    - *You should see:* **auto 0.5s** beside 1.0.2.3 in the tree.
 
@@ -112,7 +112,7 @@ Switch roles after each part.
 | Problem | Try |
 |---|---|
 | The new sub-cue went under the wrong cue | It goes under the selected cue. Undo (⌘Z), click 1.0.2 Chorus or one of its sub-cues, try again. |
-| No **Advance** row | You're on the chorus's page. Click the sub-cue in the tree. |
+| No **Advance** row | Click the sub-cue in the tree, not the chorus, then its **Timing** tab. |
 | Sub GO does nothing | Load and GO the chorus first: Sub GO steps the cue that's playing. |
 | The lanterns stay on | Check Stomp Out: **Out** on its Lanterns row, **Auto-follow after 0.5**. |
 | Something else went wrong | Undo (⌘Z) one step at a time. |

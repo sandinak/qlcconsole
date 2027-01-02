@@ -30,6 +30,7 @@
 #include "qlcioplugin.h"
 #include "inputpatch.h"
 #include "hazardfastpath.h"
+#include "hazardinputtap.h"
 #include "universe.h"
 #include "iodeferral.h"
 
@@ -65,6 +66,9 @@ InputPatch::InputPatch(quint32 inputUniverse, QObject* parent)
 
 InputPatch::~InputPatch()
 {
+    // First: the device's thread may be giving us a value right now.
+    if (m_hazardTap != nullptr)
+        m_hazardTap->setPatch(nullptr);
     if (m_plugin != NULL)
     {
         // After the locks (IODeferral): a reader that stopped answering waits there.
@@ -81,6 +85,14 @@ InputPatch::~InputPatch()
 bool InputPatch::set(QLCIOPlugin* plugin, quint32 input, QLCInputProfile* profile)
 {
     bool result = false;
+
+    // Deaf to the device's own thread while what it reads here changes.
+    if (m_hazardTap != nullptr)
+        m_hazardTap->setPatch(nullptr);
+    {
+        QMutexLocker locker(&m_inputBufferMutex);
+        m_hazardAtOnce.clear();
+    }
 
     qDebug() << "InputPatch::set - plugin:" << ((plugin == NULL)?"None":plugin->name())
              << ", line:" << input
@@ -131,6 +143,12 @@ bool InputPatch::set(QLCIOPlugin* plugin, quint32 input, QLCInputProfile* profil
         m_hazardConnection = connect(m_plugin, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)),
                                      this, SLOT(slotHazardValue(quint32,quint32,quint32,uchar,QString)),
                                      Qt::DirectConnection);
+        /* MIDI boards and game controllers are read on a thread of their
+           own, and their valueChanged() is queued to the main thread before
+           it comes here: those two controls straight from that thread. */
+        if (m_hazardTap == nullptr || m_hazardTap->parent() != m_plugin)
+            m_hazardTap = HazardInputTap::on(m_plugin);
+        m_hazardTap->setPatch(this);
         connect(m_plugin, SIGNAL(timeCodeChanged(quint32,quint32,quint32,uchar)),
                 this, SLOT(slotTimeCodeChanged(quint32,quint32,quint32,uchar)));
         connect(m_plugin, SIGNAL(sysExReceived(quint32,quint32,QByteArray)),
@@ -318,11 +336,41 @@ void InputPatch::slotHazardValue(quint32 universe, quint32 input, quint32 channe
         QMutexLocker locker(&m_inputBufferMutex);
         if (channel < quint32(m_channelMap.size()))
             channel = m_channelMap.at(int(channel));
+        // Given already, as the device read it: one press, not two.
+        auto it = m_hazardAtOnce.find(atOnceKey(channel, value));
+        if (it != m_hazardAtOnce.end())
+        {
+            if (--it.value() <= 0)
+                m_hazardAtOnce.erase(it);
+            return;
+        }
     }
     // This show's own path (its Universe's; another Doc's never).
     if (Universe *uni = qobject_cast<Universe *>(parent()))
         if (HazardFastPath *h = uni->hazardFastPath())
             h->feed(m_universe, channel, value);
+}
+
+void InputPatch::hazardReadAtOnce(quint32 input, quint32 channel, uchar value)
+{
+    if (input != m_pluginLine)
+        return;
+    Universe *uni = qobject_cast<Universe *>(parent());
+    HazardFastPath *h = uni != nullptr ? uni->hazardFastPath() : nullptr;
+    if (h == nullptr)
+        return;
+    {
+        QMutexLocker locker(&m_inputBufferMutex);
+        if (channel < quint32(m_channelMap.size()))
+            channel = m_channelMap.at(int(channel));
+    }
+    /* Its copy is queued only once we return (the plugin says this one
+       first), so it never comes before it is counted here. */
+    if (h->feed(m_universe, channel, value, true))
+    {
+        QMutexLocker locker(&m_inputBufferMutex);
+        m_hazardAtOnce[atOnceKey(channel, value)]++;
+    }
 }
 
 void InputPatch::slotValueChanged(quint32 universe, quint32 input, quint32 channel,

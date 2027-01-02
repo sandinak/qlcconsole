@@ -38,6 +38,9 @@ public:
 
     static bool active();
     static quint32 current();
+    /** A scope is open on this thread: a cue read on its own (a thread
+     *  default doesn't count, that is what the views show). */
+    static bool scoped();
 
     /** The blocking THIS thread reads when no scope is open: the UI sets it
      *  on the main thread to the blocking its views show (the cue in edit,

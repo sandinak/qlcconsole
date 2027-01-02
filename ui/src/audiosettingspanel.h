@@ -21,6 +21,8 @@
 #define AUDIOSETTINGSPANEL_H
 
 #include <QGroupBox>
+#include <QSharedPointer>
+#include <QVector>
 
 class QComboBox;
 class QProgressBar;
@@ -51,7 +53,7 @@ private slots:
     void slotRate(int index);
     void slotChannels(int index);
     void slotPreview(bool on);
-    void slotLevel(double *bands, int size, double maxMagnitude, quint32 power);
+    void slotLevel(const QVector<double> &bands, double maxMagnitude, quint32 power);
 
 private:
     void changed();
@@ -63,7 +65,7 @@ private:
     QComboBox *m_channels;
     QProgressBar *m_level;
     QToolButton *m_preview;
-    AudioCapture *m_capture = nullptr;
+    QWeakPointer<AudioCapture> m_capture;
     int m_peak = 0;
 };
 

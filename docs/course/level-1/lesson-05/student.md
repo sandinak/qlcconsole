@@ -6,6 +6,9 @@ permalink: /class/1-5/
 nav_exclude: true
 search_exclude: true
 today: "Call cues as stage manager and take them as board op, then run the whole song live from the Run tab."
+solo: "You are the SM and the board op: say each call out loud, then press GO on your own word. Skip the clapping drill and the role switches. Any song with a verse, a chorus and a big moment will do."
+next: 1-check
+next_title: "Level 1 check: Light a 30-second clip"
 files: [lesson-1-5-start.qlcc]
 app: true
 words:
@@ -73,11 +76,12 @@ answer.
 1. **File ▸ Open** → `lesson-1-5-start.qlcc`.
 2. Click the **Run** tab (⇧⌘7); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
-3. Click **Operate** at the top right. **Before the House Opens** comes up
+3. The button at the top right reads the mode you're in: **Design**.
+   Click it to go to **Operate**. **Before the House Opens** comes up
    first: one page of what must work before a show. Read it, then press
    **Go to Operate**. The Run tab shows **LIVE**.
 
-   {% include inapp.html do="Operate and Design" path="Control ▸ Operate" mac="⌘F12" win="Ctrl+F12" see="The same item reads **Design** to switch back. In Operate the app won't open a show or quit." %}
+   {% include inapp.html do="Operate and Design" path="Control ▸ Operate" mac="⌘F12" win="Ctrl+F12" see="Pick **Design** there, or click the top right button again, to switch back. In Operate the app won't open a show or quit." %}
 
    ![The Run tab](../../images/lesson-1-5/run-standby.png)
 
@@ -95,10 +99,11 @@ answer.
     Stop takes two presses). The stage goes dark; NEXT is back on 1.0.0.
 11. Play the song and run the whole list, called by the SM. **Stop**,
     switch roles, run it again.
-12. Press **Stop**, then click **Design** at the top right.
+12. Press **Stop** (twice), then click the top right button, which now
+    reads **Operate**, to go back to **Design**.
 
 **Stuck?** The wrong cue played: read the **NEXT / STANDBY** line before
-every GO. **File ▸ Open** greyed out: **Stop**, then **Design**.
+every GO. **File ▸ Open** greyed out: go back to **Design** (step 12).
 
 ## Exit ticket
 

@@ -20,21 +20,15 @@
 #include <QDebug>
 
 #include "coremidiinputdevice.h"
+#include "midilocks.h"
 #include "midiprotocol.h"
 
 /****************************************************************************
  * MidiInProc
  ****************************************************************************/
 
-extern "C" {
-static void MidiInProc(const MIDIPacketList* pktList, void* readProcRefCon,
-                       void* srcConnRefCon)
+static void readPackets(CoreMidiInputDevice* self, const MIDIPacketList* pktList)
 {
-    Q_UNUSED(readProcRefCon);
-
-    CoreMidiInputDevice* self = static_cast<CoreMidiInputDevice*>(srcConnRefCon);
-    Q_ASSERT(self != 0);
-
     // Go thru all packets in the midi packet list
     const MIDIPacket* packet = &pktList->packet[0];
     for (quint32 p = 0; p < pktList->numPackets && packet != NULL; ++p)
@@ -42,7 +36,7 @@ static void MidiInProc(const MIDIPacketList* pktList, void* readProcRefCon,
         // SysEx has a packet to itself, and a long one goes on into the
         // next packets (data bytes with no status): put it back together
         // (MIDI Show Control, full-frame MTC).
-        if (packet->length > 0 && (packet->data[0] == MIDI_SYSEX || self->inSysEx()))
+        if (self->isSysExPacket(packet->data, int(packet->length)))
         {
             self->feedSysEx(packet->data, int(packet->length));
             packet = MIDIPacketNext(packet);
@@ -111,6 +105,18 @@ static void MidiInProc(const MIDIPacketList* pktList, void* readProcRefCon,
         packet = MIDIPacketNext(packet);
     }
 }
+
+extern "C" {
+static void MidiInProc(const MIDIPacketList* pktList, void* readProcRefCon,
+                       void* srcConnRefCon)
+{
+    Q_UNUSED(readProcRefCon);
+
+    // CoreMIDI's own thread: close() waits here for a call that is running
+    MidiLiveInputs::read(srcConnRefCon, [&]() {
+        readPackets(static_cast<CoreMidiInputDevice*>(srcConnRefCon), pktList);
+    });
+}
 } // extern "C"
 
 /****************************************************************************
@@ -124,6 +130,7 @@ CoreMidiInputDevice::CoreMidiInputDevice(const QVariant& uid, const QString& nam
     , m_client(client)
     , m_inPort(0)
     , m_source(source)
+    , m_mbc_counter(UINT_MAX)
 {
 }
 
@@ -153,9 +160,11 @@ bool CoreMidiInputDevice::open()
     else
     {
         // Connect the input port to the source
+        MidiLiveInputs::add(this);
         s = MIDIPortConnectSource(m_inPort, m_source, this);
         if (s != 0)
         {
+            MidiLiveInputs::remove(this);
             qWarning() << Q_FUNC_INFO << "Unable to connect input port to source for"
                        << name() << ":" << s;
 
@@ -176,7 +185,11 @@ void CoreMidiInputDevice::close()
     if (m_inPort == 0)
         return;
 
-    OSStatus s = MIDIPortDisconnectSource(m_inPort, 0);
+    /* Closing the port doesn't wait for a call CoreMIDI is in: this does, and
+       turns away one that comes later. */
+    MidiLiveInputs::remove(this);
+
+    OSStatus s = MIDIPortDisconnectSource(m_inPort, m_source);
     if (s != 0)
         qWarning() << Q_FUNC_INFO << "Unable to disconnect input source in" << name();
 

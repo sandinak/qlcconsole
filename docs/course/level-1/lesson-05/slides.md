@@ -40,7 +40,8 @@ teacher says. It can be turned into a deck as it is.*
 
 ## 6. Operate: LIVE
 
-- **Operate** (top right): only GO changes the stage.
+- The button at the top right reads the mode you're in; click it to switch.
+- **Operate**: only GO changes the stage.
 - **Design**: back to building.
 
 ## 7. LOAD and jump

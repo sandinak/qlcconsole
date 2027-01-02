@@ -22,6 +22,7 @@
 #define VIRTUALCONSOLE_H
 
 #include <QKeySequence>
+#include <QHash>
 #include <QPointer>
 #include <QWidget>
 #include <QFrame>
@@ -424,6 +425,29 @@ protected:
 
     /** Handler for keyboard key release events */
     void keyReleaseEvent(QKeyEvent* event) override;
+
+    /** Another page is in front: the keys held here are let go of. */
+    void hideEvent(QHideEvent *event) override;
+
+    /** What has the keyboard inside the console (a cue list, a fader, a
+     *  drop-down) gives the keys the console's widgets have to the console
+     *  first; every other key is its own. A text field keeps them all. */
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
+    /** Whether a widget has key @a sequence. */
+    bool usesKey(const QKeySequence &sequence) const;
+
+    /** The keyboard went elsewhere, or the mode changed: no release will
+     *  come for the keys held, so they are let go of now. */
+    void releaseKeys();
+
+    /** physical key pressed -> the sequence its press sent. The release
+     *  sends the same, whatever happened to Shift or Ctrl meanwhile. */
+    QHash<quint32, QKeySequence> m_keysDown;
+
+    /** What eventFilter() watches: the widget inside with the keyboard. */
+    QPointer<QWidget> m_keyChild;
 
 signals:
     /** Signal telling that the keySequence was pressed down */

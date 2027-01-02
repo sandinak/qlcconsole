@@ -24,6 +24,7 @@
 #include <QList>
 
 #include "lineformation.h"
+#include "qlcui_export.h"
 
 class Doc;
 class Scene;
@@ -46,7 +47,7 @@ class QLCPalette;
  * the top) down to its point, so what crosses is seen crossing. The model
  * is LineFormation, the plan view's too.
  */
-class LineSpreadPreview final : public QWidget
+class QLC_UI_EXPORT LineSpreadPreview final : public QWidget
 {
     Q_OBJECT
 

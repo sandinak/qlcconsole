@@ -85,7 +85,7 @@ changes is the words and where things live.
 
 | You see | Likely cause | Say |
 |---|---|---|
-| The import is greyed out | They are in Operate | "Click **Design** first." |
+| The import is greyed out | They are in Operate | "Click **Operate** at the top right: it goes back to Design." |
 | *Cyc Blue* stays on through Blackout later | Channel 5 was left as Backstage | "Look at its output rules: right-click it → **Output Rules…**, untick them." |
 | They can't find the sub | It's on the Virtual Console | "**Virtual Console** tab, the frame **Eos subs**." |
 

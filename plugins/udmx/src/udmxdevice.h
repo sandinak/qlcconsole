@@ -65,7 +65,9 @@ public:
 
 private:
     struct libusb_device* m_device;
-    struct libusb_device_descriptor *m_descriptor;
+    /** From its descriptor, which is only the caller's */
+    uchar m_productString;
+    ushort m_product;
     struct libusb_device_handle* m_handle;
 
     /********************************************************************

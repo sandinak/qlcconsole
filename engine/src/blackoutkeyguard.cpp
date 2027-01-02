@@ -23,6 +23,7 @@
 
 #include "blackoutkeyguard.h"
 #include "inputoutputmap.h"
+#include "inputpatch.h"
 #include "outputrulekeeper.h"
 #include "doc.h"
 
@@ -194,6 +195,18 @@ void BlackoutKeyGuard::slotHeld()
 {
     if (!isArming())
         return;
+    /* The hold is timed on this thread from the press it was given. A
+       release the board has sent may still wait in its input patch (read,
+       not yet delivered: a slow frame, a busy main thread): it goes first,
+       so a tap is never taken for a hold because the app was late to hear
+       the let-go (val, Intel, 12-24: a 40 ms tap came in after the 150 ms
+       test hold). */
+    if (InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr)
+        if (m_universe != 0xFFFFFFFF && m_universe < iom->universesCount())
+            if (InputPatch *ip = iom->inputPatch(m_universe))
+                ip->deliverNow();
+    if (!isArming())
+        return;     // it was let go of in time: release() said so
     const QString source = m_source;
     const bool target = m_target;
     endArming();

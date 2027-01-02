@@ -6,6 +6,8 @@ permalink: /class/1-3/
 nav_exclude: true
 search_exclude: true
 today: "Add front light so faces show, aim moving lights at a stage target, and build a solo: a dark stage with two spots on one singer."
+next: 1-4
+next_title: "Lesson 1.4: Timing: fades and holds"
 files: [lesson-1-3-start.qlcc]
 app: true
 words:

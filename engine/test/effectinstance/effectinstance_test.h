@@ -258,6 +258,10 @@ private slots:
     /** The Look Editor's palette strips and an instance read the look's
      *  colours from the one call (EffectInstance::sceneLookColours). */
     void theEditorAndTheInstanceShareTheLooksColours();
+    /** A look's script, and the helpers it needs, are read only from a file
+     *  of a script's size; anything else is refused with the reason. */
+    void onlyAScriptFileIsReadAsOne_data();
+    void onlyAScriptFileIsReadAsOne();
 
 private:
     Doc          *m_doc = nullptr;

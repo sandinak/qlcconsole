@@ -144,6 +144,8 @@ private slots:
     /** Align: a full backup first, then each lamp under its own button;
      *  Undo Align puts the factory order back (and keeps the aligned one). */
     void alignBacksUpAndUndoRestores();
+    /** A board that answers each question just in time holds the keys up only so long */
+    void aSlowBoardIsNotWaitedForForever();
     /** In Operate nothing is written unless the person confirmed. */
     void aWriteIsRefusedInOperate();
     /** A board that never answers: said, and nothing written. */

@@ -18,6 +18,10 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QNetworkAccessManager>
+#include <QNetworkProxy>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTimer>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QMenu>
@@ -40,6 +44,7 @@
 #undef protected
 #undef private
 #include "wleddevicewrite.h"
+#include "devicehttp.h"
 #include "fixturecreator.h"
 #include "showstatusdialog.h"
 #include "monitorproperties.h"
@@ -373,6 +378,125 @@ void WledDiscovery_Test::onlyRigNetworksAreAskedWhileTheGateHolds()
     QVERIFY(!found.mayAskFrom(QHostAddress("10.4.12.7")));        // the school's network
     m_doc->inputOutputMap()->setTransmitOverride(true);            // "Transmit anyway"
     QVERIFY(found.mayAskFrom(QHostAddress("10.4.12.7")));
+}
+
+void WledDiscovery_Test::aPacketFullOfAnswersAsksAFew()
+{
+    // Accepts, and never says a word.
+    QTcpServer mute;
+    QVERIFY(mute.listen(QHostAddress::LocalHost));
+    auto many = [](int first, int count, const QString &ip) {
+        QByteArray p("\0\0\x84\0\0\0", 6);
+        const int records = 2 * count;
+        p.append(char(records >> 8)).append(char(records & 0xff)).append("\0\0\0\0", 4);
+        for (int i = first; i < first + count; ++i)
+        {
+            const QString instance = QStringLiteral("w%1").arg(i);
+            QByteArray srv("\0\0\0\0", 4);
+            const int port = 20000 + i;
+            srv.append(char(port >> 8)).append(char(port & 0xff));
+            srv += name(instance + ".local");
+            QByteArray a(4, 0);
+            const quint32 v = QHostAddress(ip).toIPv4Address();
+            for (int b = 0; b < 4; b++)
+                a[b] = char((v >> (24 - 8 * b)) & 0xff);
+            p += record(instance + "._wled._tcp.local", 33, srv);
+            p += record(instance + ".local", 1, a);
+        }
+        return p;
+    };
+    WledDiscovery found(m_doc);
+    found.setSender([](const QByteArray &) { });
+    // 127.0.0.1 named by another computer is not one of its devices.
+    found.receive(many(0, 5, "127.0.0.1"), QHostAddress("192.0.2.9"));
+    found.receive(many(0, 5, "224.0.0.1"), QHostAddress("192.0.2.9"));
+    QCOMPARE(found.m_asking, 0);
+    found.receive(many(0, 1000, "127.0.0.1"), QHostAddress::LocalHost);
+    QVERIFY2(found.m_asking > 0 && found.m_asking <= WledDiscovery::kMostAnswers, qPrintable(QString::number(found.m_asking)));
+    for (int i = 1; i < 40; ++i)
+        found.receive(many(i * 1000, 1000, "127.0.0.1"), QHostAddress::LocalHost);
+    QVERIFY(found.m_asking <= WledDiscovery::kMostAsking);
+    QVERIFY(found.m_asked.size() <= 2 * WledDiscovery::kMostDevices);
+    QVERIFY(waitFor([&found]() { return found.m_asking == 0; }));
+}
+
+void WledDiscovery_Test::aDevicesAnswerIsHeldToASmallOne()
+{
+    // Each connection gets @c head, then @c each every @c gapMs, for ever.
+    struct Teller : QTcpServer
+    {
+        QByteArray head, each;
+        int gapMs = 0;
+        int asked = 0;
+        void incomingConnection(qintptr h) override
+        {
+            QTcpSocket *s = new QTcpSocket(this);
+            s->setSocketDescriptor(h);
+            ++asked;
+            s->write(head);
+            QTimer *t = new QTimer(s);
+            connect(t, &QTimer::timeout, s, [this, s]() {
+                if (!each.isEmpty() && s->state() == QAbstractSocket::ConnectedState && s->bytesToWrite() < 1000000)
+                    s->write(each);
+            });
+            t->start(gapMs);
+        }
+        QString url(const char *path) const
+        {
+            return QStringLiteral("http://127.0.0.1:%1%2").arg(serverPort()).arg(QLatin1String(path));
+        }
+    };
+    const QByteArray ok = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n";
+    Teller endless, slow, elsewhere, other;
+    endless.head = ok;
+    endless.each = QByteArray(200000, ' ');
+    slow.head = ok;
+    slow.each = " ";
+    slow.gapMs = 50;
+    other.head = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}";
+    for (Teller *t : { &endless, &slow, &elsewhere, &other })
+        QVERIFY(t->listen(QHostAddress::LocalHost));
+    elsewhere.head = "HTTP/1.1 302 Found\r\nContent-Length: 0\r\nLocation: " + other.url("/json/info").toLatin1() + "\r\n\r\n";
+
+    DeviceHttp nam;
+    nam.setProxy(QNetworkProxy::NoProxy);
+    nam.setTotalMs(800);
+    qint64 most = 0;
+    auto ask = [&](const QString &url) {
+        QNetworkRequest req{ QUrl(url) };
+        req.setTransferTimeout(500);
+        std::unique_ptr<QNetworkReply> r(nam.get(req));
+        connect(r.get(), &QIODevice::readyRead, this, [&]() { most = qMax(most, r->bytesAvailable()); });
+        if (!QTest::qWaitFor([&r]() { return r->isFinished(); }, 10000))
+            return QStringLiteral("still going");
+        return r->error() == QNetworkReply::NoError ? QString::fromLatin1(r->readAll()) : QStringLiteral("given up");
+    };
+    QCOMPARE(ask(other.url("/json/info")), QStringLiteral("{}"));
+    QCOMPARE(ask(endless.url("/json/info")), QStringLiteral("given up"));
+    QVERIFY2(most <= 2 * DeviceHttp::kMost, qPrintable(QString::number(most)));
+    QCOMPARE(ask(slow.url("/json/info")), QStringLiteral("given up"));
+    QCOMPARE(other.asked, 1);
+    ask(elsewhere.url("/json/info"));
+    QCOMPARE(elsewhere.asked, 1);
+    QCOMPARE(other.asked, 1);           // not sent on to it
+}
+
+void WledDiscovery_Test::onlyAnAddressIsAsked()
+{
+    auto asks = [](const QString &ip) {
+        return DeviceHttp::isDeviceUrl(QUrl(WledConfigCheck::baseUrl(ip) + QStringLiteral("/json/cfg")));
+    };
+    for (const char *good : { "172.18.2.100", "127.0.0.1:8080", "wled-f992e0.local", "[fe80::1]:80" })
+        QVERIFY2(asks(QString::fromLatin1(good)), good);
+    for (const char *bad : { "", "file:///etc/hosts#", "file://host/share/x#", "http://host.example/x?", "host.example/x?",
+                             "host.example/x#", "ftp://10.0.0.1", "someone@10.0.0.1", "10.0.0.1/win&T=0?" })
+        QVERIFY2(!asks(QString::fromLatin1(bad)), bad);
+    // And what is asked for all the same ends as a failed request does.
+    DeviceHttp nam;
+    std::unique_ptr<QNetworkReply> r(nam.get(QNetworkRequest(QUrl(QStringLiteral("file:///etc/hosts#/json/cfg")))));
+    QTRY_VERIFY(r->isFinished());
+    QVERIFY(r->error() != QNetworkReply::NoError);
+    QVERIFY(r->readAll().isEmpty());
 }
 
 void WledDiscovery_Test::aFoundWledIsPatchedWithOneRightClick()

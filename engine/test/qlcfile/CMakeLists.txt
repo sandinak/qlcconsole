@@ -5,6 +5,8 @@ target_include_directories(qlcfile_test PRIVATE
     ../../../plugins/interfaces
     ../../src
 )
+target_compile_definitions(qlcfile_test PRIVATE
+    SOURCE_ROOT_DIR="${CMAKE_SOURCE_DIR}")
 
 target_link_libraries(qlcfile_test PRIVATE
     Qt6::Core

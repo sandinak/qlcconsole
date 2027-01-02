@@ -863,9 +863,9 @@ void PadBenchShow_Test::check(const QString &path, bool play)
     qInfo().noquote() << "[FOLLOW]" << m_app->followChip()->text();
     QTRY_VERIFY_WITH_TIMEOUT(out(doc, kSpot1, "Dimmer") > 0 && out(doc, kSpot2, "Dimmer") > 0, 5000);
     QVERIFY(st->isHitArmed(hits.first()));
-    const QVector3D from = person->position();
+    const QVector3D from = person->positionIn(mp->liveBlocking());
     QVERIFY(padInput(doc, padLine, 0, 255));       // the left stick, hard right
-    QTRY_VERIFY_WITH_TIMEOUT(person->position().x() > from.x() + 0.2f, 8000);
+    QTRY_VERIFY_WITH_TIMEOUT(person->positionIn(mp->liveBlocking()).x() > from.x() + 0.2f, 8000);
     QVERIFY(padInput(doc, padLine, 0, 128));
 
     // Cue 2: two layers, both lit; the hit is no longer armed.

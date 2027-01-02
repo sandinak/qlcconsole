@@ -317,7 +317,7 @@ bool WaveformPeaks::save(const QString &path) const
         out << QByteArray(reinterpret_cast<const char *>(m_min[k].constData()), m_count);
         out << QByteArray(reinterpret_cast<const char *>(m_max[k].constData()), m_count);
     }
-    return f.commit();
+    return out.status() == QDataStream::Ok && f.flush() && f.commit();
 }
 
 /* ------------------------------------------------------------------------

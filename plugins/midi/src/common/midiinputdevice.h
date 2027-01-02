@@ -20,6 +20,9 @@
 #ifndef MIDIINPUTDEVICE_H
 #define MIDIINPUTDEVICE_H
 
+#include <atomic>
+#include <climits>
+
 #include "mididevice.h"
 #include "midimtcdecoder.h"
 #include "midisysexassembler.h"
@@ -33,6 +36,11 @@ public:
     virtual ~MidiInputDevice();
 
     void emitValueChanged(uint channel, uchar value);
+
+    /** Its place in the plugin's list, the input line a patch opens it by:
+     *  set on the main thread, read on the device's own. */
+    void setLine(quint32 line) { m_line.store(line); }
+    quint32 line() const { return m_line.load(); }
 
     /** Feed a MIDI Time Code quarter-frame data byte (the byte after 0xF1).
      *  When a full SMPTE time is assembled, emits mtcTimeChanged(). */
@@ -51,6 +59,12 @@ public:
      *  bytes belong to it. */
     bool inSysEx() const { return m_sysEx.inProgress(); }
 
+    /** Whether a driver's packet is SysEx: the start of a message, or the
+     *  next part of one. A packet that starts with another message ends a
+     *  SysEx that never finished (its sender was unplugged in the middle),
+     *  and is heard as the message it is. */
+    bool isSysExPacket(const uchar *data, int length);
+
 signals:
     void valueChanged(const QVariant& uid, ushort channel, uchar value);
 
@@ -62,6 +76,7 @@ signals:
     void sysExReceived(const QVariant& uid, const QByteArray &sysEx);
 
 private:
+    std::atomic<quint32> m_line { UINT_MAX };
     MidiMtcDecoder m_mtcDecoder;
     MidiSysExAssembler m_sysEx;
 };

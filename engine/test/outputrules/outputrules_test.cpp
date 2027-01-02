@@ -462,6 +462,34 @@ void OutputRules_Test::theGrandMasterAndBlackoutApplyToAFlash()
     checkGrandMasterAndBlackout(Stage, 255);
 }
 
+void OutputRules_Test::aHighlightOrAFlashMovesNoMachinery()
+{
+    Fixture *f = m_doc->fixture(m_doc->fixtureForAddress(Stage));
+    QVERIFY(f != nullptr);
+    for (Doc::Mode mode : { Doc::Design, Doc::Operate })
+    {
+        m_doc->setMode(mode);
+        for (int behaviour : { int(Fixture::MachineryBehaviour), int(Fixture::OneShotBehaviour),
+                               int(Fixture::SwitchBehaviour), int(Fixture::LightBehaviour) })
+        {
+            f->setBehaviourSetting(behaviour);
+            const int found = behaviour == Fixture::LightBehaviour ? 255 : 0;
+            {
+                HighlightEffect highlight(m_doc);
+                highlight.setFixtures({ f->id() });
+                QCOMPARE(frame(Stage), found);
+            }
+            QCOMPARE(frame(Stage), 0);
+            {
+                ProgrammerFlasher flash(m_doc);
+                flash.flashFixture(f->id(), 600000);
+                QCOMPARE(tickFrame(Stage), found);
+            }
+            QCOMPARE(tickFrame(Stage), 0);
+        }
+    }
+}
+
 void OutputRules_Test::theGrandMasterAndBlackoutApplyToFocus()
 {
     const quint32 stage = m_doc->fixtureForAddress(Stage);
@@ -1851,6 +1879,122 @@ void OutputRules_Test::blackoutWinsOverShowOnlyIgnoringBlackout()
     tickFrame(Flame);
     QCOMPARE(sent(Flame), 0);           // Blackout must always win
     m_doc->inputOutputMap()->setBlackout(false);
+}
+
+void OutputRules_Test::blackoutByKindOfThing_data()
+{
+    QTest::addColumn<int>("type");
+    QTest::addColumn<int>("behaviour");     // -1: the definition's own
+    QTest::addColumn<int>("group");
+    QTest::addColumn<int>("rules");
+    QTest::addColumn<int>("inBlackout");    // of a level of 200
+    const int laser = QLCFixtureDef::Laser, other = QLCFixtureDef::Other;
+    const int dimmer = QLCChannel::Intensity, effect = QLCChannel::Effect;
+    QTest::newRow("laser, dimmer") << laser << -1 << dimmer << 0 << 0;
+    QTest::newRow("laser, no dimmer") << laser << -1 << effect << 0 << 0;
+    QTest::newRow("laser, Ignore Blackout") << laser << -1 << effect << int(Fixture::ExemptBlackout) << 0;
+    QTest::newRow("laser's aim") << laser << -1 << int(QLCChannel::Pan) << 0 << 200;
+    QTest::newRow("curtain, dimmer") << other << int(Fixture::MachineryBehaviour) << dimmer << 0 << 200;
+    QTest::newRow("curtain, no dimmer") << other << int(Fixture::MachineryBehaviour) << effect << 0 << 200;
+    QTest::newRow("kabuki, dimmer") << other << int(Fixture::OneShotBehaviour) << dimmer << 0 << 200;
+    QTest::newRow("relay, dimmer") << other << int(Fixture::SwitchBehaviour) << dimmer << 0 << 200;
+    QTest::newRow("light, dimmer") << other << int(Fixture::LightBehaviour) << dimmer << 0 << 0;
+    QTest::newRow("light, colour") << other << int(Fixture::LightBehaviour) << int(QLCChannel::Colour) << 0 << 200;
+}
+
+void OutputRules_Test::blackoutByKindOfThing()
+{
+    QFETCH(int, type);
+    QFETCH(int, behaviour);
+    QFETCH(int, group);
+    QFETCH(int, rules);
+    QFETCH(int, inBlackout);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Test"));
+    def->setModel(QStringLiteral("Blackout %1").arg(QLatin1String(QTest::currentDataTag())));
+    def->setType(QLCFixtureDef::FixtureType(type));
+    QLCChannel *ch = new QLCChannel();
+    ch->setName(QStringLiteral("Out"));
+    ch->setGroup(QLCChannel::Group(group));
+    def->addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("1ch"));
+    mode->insertChannel(ch, 0);
+    def->addMode(mode);
+    QVERIFY(m_doc->fixtureDefCache()->addFixtureDef(def));
+    Fixture *f = new Fixture(m_doc);
+    f->setName(QStringLiteral("Unit"));
+    f->setFixtureDefinition(def, mode);
+    f->setUniverse(0);
+    f->setAddress(20);
+    if (behaviour >= 0)
+        f->setBehaviourSetting(behaviour);
+    f->setOutputRules(Fixture::OutputRules(rules));
+    QVERIFY(m_doc->addFixture(f));
+    m_doc->outputRuleKeeper()->rebuild();
+    m_doc->setMode(Doc::Operate);
+
+    put(20, 200);
+    frame(20);
+    QCOMPARE(sent(20), 200);
+    iom->setBlackout(true);
+    QCOMPARE(sent(20), inBlackout);         // the frame it sends at once
+    frame(20);
+    QCOMPARE(sent(20), inBlackout);         // and every one after
+    iom->setBlackout(false);
+    const bool cut = type == QLCFixtureDef::Laser && inBlackout == 0;
+    QCOMPARE(sent(20), cut ? 0 : 200);      // let go: the light is back, a laser never
+    frame(20);
+    QCOMPARE(sent(20), cut ? 0 : 200);
+    if (cut)
+    {
+        // The Grand Master moved over it brings nothing back.
+        iom->setGrandMasterValue(200);
+        frame(20);
+        QCOMPARE(sent(20), 0);
+        iom->setGrandMasterValue(255);
+        // A GO under a second Blackout doesn't either.
+        iom->setBlackout(true);
+        m_doc->outputRuleKeeper()->noteGo();
+        iom->setBlackout(false);
+        for (int i = 0; i < 2 * Universe::kCutSteadyFrames; i++)
+            frame(20);
+        QCOMPARE(sent(20), 0);
+        // The next GO's cue fades it out: never seen again on its way.
+        m_doc->outputRuleKeeper()->noteGo();
+        for (int v = 190; v > 0; v -= 10)
+        {
+            put(20, uchar(v));
+            frame(20);
+            QCOMPARE(sent(20), 0);
+        }
+        // Let go of, then asked for afresh: on, with no GO.
+        put(20, 0);
+        frame(20);
+        put(20, 200);
+        frame(20);
+        QCOMPARE(sent(20), 200);
+        // Cut again; a GO whose cue keeps it on brings it back.
+        iom->setBlackout(true);
+        iom->setBlackout(false);
+        frame(20);
+        QCOMPARE(sent(20), 0);
+        m_doc->outputRuleKeeper()->noteGo();
+        for (int i = 0; i <= Universe::kCutSteadyFrames; i++)
+            frame(20);
+        QCOMPARE(sent(20), 200);
+    }
+    // Blackout in Blind: from the frozen frame, never the preview.
+    iom->setOutputInhibited(true);
+    put(20, 90);
+    frame(20);
+    iom->setBlackout(true);
+    QCOMPARE(sent(20), inBlackout);
+    iom->setBlackout(false);
+    QCOMPARE(sent(20), cut ? 0 : 200);
+    iom->setOutputInhibited(false);
 }
 
 void OutputRules_Test::emergencyStopTakesItOutAtOnce()

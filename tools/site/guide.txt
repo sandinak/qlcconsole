@@ -29,8 +29,8 @@ getting-started/windows | Installing on a Windows lab PC | windows-lab.md@intro 
 show-end-to-end | A show, end to end | README.md#the-rough-shape-of-a-show-end-to-end
 link /getting-started/coming-from-qlc-4/ | Coming from QLC+ 4 | coming-from-qlc4.md
 coming-from-eos | Coming from Eos | coming-from-eos.md
-whats-new | What's new | whats-new.md@intro whats-new.md#[:3]
-whats-new/earlier | Earlier releases | whats-new.md#[3:]
+whats-new | What's new | whats-new.md@intro whats-new.md#[:4]
+whats-new/earlier | Earlier releases | whats-new.md#[4:]
 
 = Set up a rig | Draw the stage, hang and patch the fixtures, aim them where the performers stand. | how-to/draw-the-rig
 how-to/patch-a-rig | Patch a rig | how-to.md#patch-a-rig

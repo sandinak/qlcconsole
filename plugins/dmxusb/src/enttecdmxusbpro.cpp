@@ -94,8 +94,7 @@ EnttecDMXUSBPro::~EnttecDMXUSBPro()
     close(m_inputBaseLine, true);
     close(m_outputBaseLine, false);
 
-    if (m_rdm)
-        free(m_rdm);
+    delete m_rdm;
 }
 
 bool EnttecDMXUSBPro::writeLabelRequest(DMXInterface *iface, int label)
@@ -130,7 +129,7 @@ bool EnttecDMXUSBPro::readResponse(DMXInterface *iface, char label, QByteArray &
 
         if (data[0] != ENTTEC_PRO_START_OF_MSG)
         {
-            qDebug() << Q_FUNC_INFO << "Reply message wrong start code: " << QString::number(data[0], 16);
+            qDebug() << Q_FUNC_INFO << "Reply message wrong start code: " << QString::number(uchar(data.at(0)), 16);
             return false;
         }
 
@@ -139,7 +138,7 @@ bool EnttecDMXUSBPro::readResponse(DMXInterface *iface, char label, QByteArray &
             return false;
 
         char labelRead = data[1];
-        int dataLen = (data[3] << 8) | data[2];
+        const int dataLen = (uchar(data.at(3)) << 8) | uchar(data.at(2));
 
         // data is not enough. Request more
         if (data.length() < dataLen + 5)
@@ -221,7 +220,7 @@ bool EnttecDMXUSBPro::detectDMXKingDevice(DMXInterface *iface,
     {
         if (payload.length() > 2)
         {
-            ESTA_ID = (payload[1] << 8) | payload[0];
+            ESTA_ID = (uchar(payload.at(1)) << 8) | uchar(payload.at(0));
             manufName = QString(payload.mid(2, payload.length() - 2));
             qDebug() << "--------> Device Manufacturer: " << manufName;
         }
@@ -238,7 +237,7 @@ bool EnttecDMXUSBPro::detectDMXKingDevice(DMXInterface *iface,
     {
         if (payload.length() > 2)
         {
-            DEV_ID = (payload[1] << 8) | payload[0];
+            DEV_ID = (uchar(payload.at(1)) << 8) | uchar(payload.at(0));
             deviceName = QString(payload.mid(2, payload.length() - 2));
             qDebug() << "--------> Device Name: " << deviceName;
         }
@@ -439,7 +438,8 @@ bool EnttecDMXUSBPro::close(quint32 line, bool input)
 
 int EnttecDMXUSBPro::readData(QByteArray &payload, bool &isMIDI, int RDM)
 {
-    static QByteArray buffer;
+    // (Not a static: every Pro reads in its own thread.)
+    QByteArray &buffer = m_readBuffer;
     int attempt = 0;
 
     isMIDI = false;
@@ -468,7 +468,13 @@ int EnttecDMXUSBPro::readData(QByteArray &payload, bool &isMIDI, int RDM)
 
         //qDebug() << "Data in buffer:" << buffer.toHex(',');
 
+        // What comes before a start byte is part of no packet: not kept.
         int startIdx = buffer.indexOf(ENTTEC_PRO_START_OF_MSG);
+        if (startIdx != 0)
+        {
+            buffer.remove(0, startIdx < 0 ? buffer.size() : startIdx);
+            startIdx = buffer.isEmpty() ? -1 : 0;
+        }
 
         while (startIdx != -1 && buffer.size() >= startIdx + 5)
         {
@@ -553,6 +559,13 @@ int EnttecDMXUSBPro::readData(QByteArray &payload, bool &isMIDI, int RDM)
                 isMIDI = false;
                 int offset = 4;
 
+                // The status byte, and a start code: less than that is no DMX.
+                if (dataLen < 2)
+                {
+                    startIdx = buffer.indexOf(ENTTEC_PRO_START_OF_MSG);
+                    continue;
+                }
+
                 uchar status = static_cast<uchar>(packet[offset++]);
                 if (status & 0x01)
                     qWarning() << Q_FUNC_INFO << "Widget receive queue overflowed";
@@ -563,7 +576,12 @@ int EnttecDMXUSBPro::readData(QByteArray &payload, bool &isMIDI, int RDM)
                 {
                     uchar startCode = static_cast<uchar>(packet[offset++]);
                     if (startCode != 0)
-                        qWarning() << Q_FUNC_INFO << "Non-standard DMX startcode received:" << startCode;
+                    {
+                        // RDM, text, SIP...: not channel levels, whoever sent them.
+                        qDebug() << Q_FUNC_INFO << "Non-standard DMX startcode received:" << startCode;
+                        startIdx = buffer.indexOf(ENTTEC_PRO_START_OF_MSG);
+                        continue;
+                    }
                     dataLen -= 2;
                 }
                 else
@@ -913,68 +931,10 @@ void EnttecDMXUSBPro::run()
 
             if (readData(payload, isMIDI))
             {
-                int devLine = isMIDI ? inputsNumber() - 1 : 0;
-                int emitLine = m_inputBaseLine + devLine;
-
-                if (!isMIDI)
-                {
-                    // DMX input optimization
-                    if (payload.size() > 512)
-                        payload.truncate(512);
-
-                    if (m_portsInfo[devLine].m_universeData.size() == 0)
-                        m_portsInfo[devLine].m_universeData.fill(0, 512);
-
-                    // Skip entire processing if data is the same
-                    if (::memcmp(payload.constData(),
-                                 m_portsInfo[devLine].m_universeData.constData(),
-                                 payload.size()) != 0)
-                    {
-                        for (int i = 0; i < payload.size(); ++i)
-                        {
-                            uchar byte = uchar(payload[i]);
-                            if (byte != uchar(m_portsInfo[devLine].m_universeData[i]))
-                            {
-                                m_portsInfo[devLine].m_universeData[i] = byte;
-                                emit valueChanged(UINT_MAX, emitLine, i, byte);
-                            }
-                        }
-                    }
-                }
+                if (isMIDI)
+                    receiveMidi(payload);
                 else
-                {
-                    // MIDI input optimization — process in chunks of 3
-                    const uchar *data = reinterpret_cast<const uchar *>(payload.constData());
-                    int length = payload.length();
-
-                    for (int i = 0; i < length;)
-                    {
-                        if (!MIDI_IS_CMD(data[i]))
-                        {
-                            i++;
-                            continue;
-                        }
-
-                        uchar midiCmd = data[i];
-                        uchar midiData1 = data[i + 1];
-                        uchar midiData2 = data[i + 2];
-
-                        //qDebug() << "CMD" << midiCmd << "DATA1" << midiData1 << "DATA2" << midiData2;
-
-                        uint channel = 0;
-                        uchar value = 0;
-                        if (QLCMIDIProtocol::midiToInput(midiCmd, midiData1, midiData2,
-                                                         MAX_MIDI_CHANNELS, &channel, &value))
-                        {
-                            emit valueChanged(UINT_MAX, emitLine, channel, value);
-
-                            if (midiCmd >= MIDI_BEAT_CLOCK && midiCmd <= MIDI_BEAT_STOP)
-                                emit valueChanged(UINT_MAX, emitLine, channel, 0);
-                        }
-
-                        i += 3;
-                    }
-                }
+                    receiveDmx(payload);
             }
         }
 
@@ -987,6 +947,79 @@ framesleep:
     }
 
     qDebug() << "INPUT/OUTPUT thread terminated";
+}
+
+void EnttecDMXUSBPro::receiveDmx(const QByteArray &levels)
+{
+    /* Kept apart from the ports' own data: port 0 may well be an output
+       (an ultraDMX MAX with one port out and one in), and what is received
+       must never be what is sent. */
+    const int count = qMin(int(levels.size()), DMX_CHANNELS);
+    if (m_receivedDmx.size() != DMX_CHANNELS)
+        m_receivedDmx.fill(char(0), DMX_CHANNELS);
+
+    for (int i = 0; i < count; ++i)
+    {
+        if (levels.at(i) == m_receivedDmx.at(i))
+            continue;
+        m_receivedDmx[i] = levels.at(i);
+        emit valueChanged(UINT_MAX, m_inputBaseLine, i, uchar(levels.at(i)));
+    }
+}
+
+void EnttecDMXUSBPro::receiveMidi(const QByteArray &bytes)
+{
+    const quint32 line = m_inputBaseLine + inputsNumber() - 1;
+
+    auto tell = [this, line](uchar cmd, uchar data1, uchar data2) {
+        quint32 channel = 0;
+        uchar value = 0;
+        if (QLCMIDIProtocol::midiToInput(cmd, data1, data2, MAX_MIDI_CHANNELS, &channel, &value) == false)
+            return;
+        emit valueChanged(UINT_MAX, line, channel, value);
+        if (cmd >= MIDI_BEAT_CLOCK && cmd <= MIDI_BEAT_STOP)
+            emit valueChanged(UINT_MAX, line, channel, 0);
+    };
+
+    /* One byte at a time, its place kept between packets: a message may be
+       cut in two by them, share the status byte of the one before, or have a
+       clock byte in its middle. */
+    for (const char c : bytes)
+    {
+        const uchar byte = uchar(c);
+        if (byte >= 0xF8)
+        {
+            tell(byte, 0, 0);
+        }
+        else if (byte & 0x80)
+        {
+            m_midiStatus = byte;
+            m_midiData1 = -1;
+            // One with no data after it; a SysEx (F0) is passed over to its end.
+            if (byte > 0xF3)
+            {
+                tell(byte, 0, 0);
+                m_midiStatus = 0;
+            }
+        }
+        else if (m_midiStatus != 0 && m_midiStatus != 0xF0)
+        {
+            const uchar kind = m_midiStatus < 0xF0 ? (m_midiStatus & 0xF0) : m_midiStatus;
+            const bool two = kind != MIDI_PROGRAM_CHANGE && kind != MIDI_CHANNEL_AFTERTOUCH
+                    && kind != 0xF1 && kind != 0xF3;
+            if (two && m_midiData1 < 0)
+            {
+                m_midiData1 = byte;
+                continue;
+            }
+            // (127: a program change is a press, as on every MIDI input.)
+            tell(m_midiStatus, two ? uchar(m_midiData1) : byte, two ? byte : uchar(127));
+            m_midiData1 = -1;
+            // Only channel messages share a status byte.
+            if (m_midiStatus >= 0xF0)
+                m_midiStatus = 0;
+        }
+    }
 }
 
 void EnttecDMXUSBPro::sendPort(int i)

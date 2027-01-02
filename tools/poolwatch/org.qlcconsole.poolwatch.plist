@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>org.qlcconsole.poolwatch</string>
+<key>ProgramArguments</key><array>
+  <string>/usr/bin/python3</string>
+  <string>@HOME@/qlcconsole-tools/poolwatch/tools/poolwatch/poolwatch.py</string>
+  <string>--main-repo</string><string>@MAIN_REPO@</string>
+</array>
+<key>StartInterval</key><integer>900</integer>
+<key>RunAtLoad</key><true/>
+<key>StandardOutPath</key><string>@HOME@/gates/watchdog.log</string>
+<key>StandardErrorPath</key><string>@HOME@/gates/watchdog.log</string>
+</dict></plist>

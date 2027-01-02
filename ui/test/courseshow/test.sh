@@ -5,13 +5,22 @@ export LD_LIBRARY_PATH=../../src:../../../engine/src
 export DYLD_FALLBACK_LIBRARY_PATH=../../src:../../../engine/src
 bin=./courseshow_test
 [ -x ./courseshow_test.app/Contents/MacOS/courseshow_test ] && bin=./courseshow_test.app/Contents/MacOS/courseshow_test
+# COURSE_TESTS="lessonTypingTheShow ...": only those test functions (the
+# pool forwards it with GATE_ENV="COURSE_TESTS"), pictures too with --shots.
+if [ -n "${COURSE_TESTS:-}" ]; then
+    [ -n "${QLC_SHOT_DIR:-}" ] && export COURSE_SHOTS="$QLC_SHOT_DIR"
+    prog=./courseshowlevels_test
+    [ -x ./courseshowlevels_test.app/Contents/MacOS/courseshowlevels_test ] && prog=./courseshowlevels_test.app/Contents/MacOS/courseshowlevels_test
+    # shellcheck disable=SC2086
+    exec "$prog" -maxwarnings 0 $COURSE_TESTS
+fi
 # The pool's --shots gives QLC_SHOT_DIR: take the course's pictures into it,
 # each picture test in a process of its own (nothing an earlier test did shows).
 if [ -n "${QLC_SHOT_DIR:-}" ]; then
     export COURSE_SHOTS="$QLC_SHOT_DIR"
     rc=0
     for t in lessonPictures levelTwoPictures lessonTwoSixFiresAHit lessonTwoSevenPlaysTheStomps \
-             lessonFocusAndCalibration levelThreeMorePictures levelThreePictures; do
+             lessonFocusAndCalibration levelThreeMorePictures levelThreePictures lessonTypingTheShow; do
         "$bin" "$t" || rc=1
     done
     exit $rc

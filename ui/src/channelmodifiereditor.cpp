@@ -204,7 +204,7 @@ void ChannelModifierEditor::slotSaveClicked()
     ChannelModifier *newModifier = new ChannelModifier();
     newModifier->setName(m_templateNameEdit->text());
     newModifier->setModifierMap(map);
-    newModifier->saveXML(filename);
+    const QFile::FileError error = newModifier->saveXML(filename);
 
     if (modifier == NULL)
     {
@@ -214,6 +214,11 @@ void ChannelModifierEditor::slotSaveClicked()
     }
     else
         modifier->setModifierMap(map);
+
+    if (error != QFile::NoError)
+        QMessageBox::warning(this, tr("Save"),
+                             tr("%1 could not be written, so this template isn't on this computer once qlcconsole "
+                                "closes. A name with no / in it may help.").arg(QDir::toNativeSeparators(filename)));
 }
 
 void ChannelModifierEditor::slotUnsetClicked()

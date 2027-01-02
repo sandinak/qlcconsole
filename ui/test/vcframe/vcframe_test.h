@@ -44,6 +44,7 @@ private slots:
      *  Master only while in that mode. */
     void sliderStartsInAValidMode();
     void anOuterSubmasterScalesASceneStartedInANestedFrame();
+    void aCaptionOpensNoFile();
 
 private:
     Doc* m_doc;

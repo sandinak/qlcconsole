@@ -40,8 +40,14 @@ private slots:
     void setFixtureWritesItsChannel();
     void waitsJumpsAndBlackout();
     void waitingForAFunction();
+    /** One it started, and one it waits for, deleted meanwhile: the script goes
+     *  on, and stops nothing that is gone (it kept pointers to them) */
+    void aFunctionDeletedMeanwhile();
     void anUnreadableWaitDoesNotHang();
     void programsRunOnlyWhenAllowed();
+    /** Two scripts that start each other take turns, a tick each: the output
+     *  goes on, and Stop all functions stops them. */
+    void scriptsThatStartEachOtherTakeTurns();
 
 private:
     class Doc *m_doc = nullptr;

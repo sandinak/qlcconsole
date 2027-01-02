@@ -43,6 +43,7 @@
 #include "function.h"
 #include "rgbtext.h"
 #include "doc.h"
+#include "apputil.h"
 
 #define UPDATE_TIMEOUT 50
 
@@ -275,7 +276,7 @@ bool VCMatrix::copyFrom(const VCWidget* widget)
 void VCMatrix::setCaption(const QString &text)
 {
     VCWidget::setCaption(text);
-    m_label->setText(text);
+    m_label->setText(AppUtil::safeText(text));
 }
 
 void VCMatrix::enableWidgetUI(bool enable)

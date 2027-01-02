@@ -22,31 +22,25 @@
 #include <qmath.h>
 
 #include "audiotriggerwidget.h"
-#include "qlcmacros.h"
 
 AudioTriggerWidget::AudioTriggerWidget(QWidget *parent) :
     QWidget(parent)
-  , m_spectrumBands(NULL)
-  , m_spectrumHeight(0)
-  , m_volumeBarHeight(0)
+  , m_volume(0)
   , m_barsNumber(0)
+  , m_barWidth(0)
   , m_maxFrequency(0)
 {
 }
 
 AudioTriggerWidget::~AudioTriggerWidget()
 {
-    delete[] m_spectrumBands;
 }
 
 void AudioTriggerWidget::setBarsNumber(int num)
 {
-    m_barsNumber = num;
-    delete[] m_spectrumBands;
-    m_spectrumBands = new double[m_barsNumber];
-    for (int i = 0; i < m_barsNumber; i++)
-        m_spectrumBands[i] = 0;
-    m_volumeBarHeight = 0;
+    m_barsNumber = qMax(0, num);
+    m_spectrumBands = QVector<double>(m_barsNumber, 0.0);
+    m_volume = 0;
     m_barWidth = (width() - 10) / (m_barsNumber + 1);
     update();
 }
@@ -63,24 +57,25 @@ void AudioTriggerWidget::setMaxFrequency(int freq)
 
 uchar AudioTriggerWidget::getUcharVolume()
 {
-    return SCALE(float(m_volumeBarHeight), 0.0, float(m_spectrumHeight), 0.0, 255.0);
+    return uchar(qBound(0.0, m_volume * 255.0, 255.0));
 }
 
 uchar AudioTriggerWidget::getUcharBand(int idx)
 {
     if (idx >= 0 && idx < m_barsNumber)
-        return SCALE(float(m_spectrumBands[idx]), 0.0, float(m_spectrumHeight), 0.0, 255.0);
+        return uchar(qBound(0.0, m_spectrumBands.at(idx) * 255.0, 255.0));
 
     return 0;
 }
 
-void AudioTriggerWidget::displaySpectrum(double *spectrumData, double maxMagnitude, quint32 power)
+void AudioTriggerWidget::displaySpectrum(const QVector<double> &spectrumData, double maxMagnitude, quint32 power)
 {
-    m_volumeBarHeight = (power * m_spectrumHeight) / 0x7FFF;
+    if (spectrumData.size() != m_barsNumber)
+        return;
+    m_volume = qMin(1.0, double(power) / 0x7FFF);
+    // Silence has no loudest band to measure the others by
     for (int i = 0; i < m_barsNumber; i++)
-        m_spectrumBands[i] = (m_volumeBarHeight * spectrumData[i]) / maxMagnitude;
-
-    //qDebug() << "[displaySpectrum] power: " << power << ", first bar: " << m_spectrumBands[0];
+        m_spectrumBands[i] = maxMagnitude > 0 ? qBound(0.0, m_volume * spectrumData.at(i) / maxMagnitude, 1.0) : 0.0;
     update();
 }
 
@@ -97,7 +92,7 @@ void AudioTriggerWidget::paintEvent(QPaintEvent *e)
     if (m_barsNumber == 0)
         return;
 
-    m_spectrumHeight = height() - 20;
+    const int spectrumHeight = height() - 20;
 
     QPainter painter(this);
 
@@ -107,15 +102,15 @@ void AudioTriggerWidget::paintEvent(QPaintEvent *e)
         painter.setBrush(QBrush(Qt::black));
     else
         painter.setBrush(QBrush(Qt::gray));
-    painter.drawRect(0, 0, m_barWidth * m_barsNumber, m_spectrumHeight);
+    painter.drawRect(0, 0, m_barWidth * m_barsNumber, spectrumHeight);
 
     // fill volume bar background
     painter.setBrush(QBrush(Qt::lightGray));
-    painter.drawRect(width() - m_barWidth, 0, m_barWidth, m_spectrumHeight);
+    painter.drawRect(width() - m_barWidth, 0, m_barWidth, spectrumHeight);
 
     // fill frequencies background
     painter.setBrush(QBrush(Qt::darkGray));
-    painter.drawRect(0, m_spectrumHeight + 1, width(), 20);
+    painter.drawRect(0, spectrumHeight + 1, width(), 20);
 
     float xpos = 1;
     painter.setBrush(QBrush(Qt::yellow));
@@ -123,9 +118,10 @@ void AudioTriggerWidget::paintEvent(QPaintEvent *e)
     for (int i = 0; i < m_barsNumber; i++)
     {
         painter.setPen(QPen(Qt::NoPen));
-        painter.drawRect(xpos, m_spectrumHeight - m_spectrumBands[i], m_barWidth - 1, m_spectrumBands[i]);
+        const double bar = m_spectrumBands.at(i) * spectrumHeight;
+        painter.drawRect(xpos, spectrumHeight - bar, m_barWidth - 1, bar);
         painter.setPen(QPen(Qt::lightGray, 1));
-        painter.drawLine(xpos + m_barWidth, 0, xpos + m_barWidth, m_spectrumHeight - 2);
+        painter.drawLine(xpos + m_barWidth, 0, xpos + m_barWidth, spectrumHeight - 2);
 
         xpos += m_barWidth;
     }
@@ -142,11 +138,12 @@ void AudioTriggerWidget::paintEvent(QPaintEvent *e)
         float xpos = ((m_barWidth * m_barsNumber) / 10 * i);
         if (width() >= 500)
             painter.drawText(xpos - 50, height() - 5, QString("%1Hz").arg(freqIncr * i));
-        painter.drawLine(xpos - 2, m_spectrumHeight + 1, xpos - 2, height());
+        painter.drawLine(xpos - 2, spectrumHeight + 1, xpos - 2, height());
     }
     //painter.drawText(width() - 15, height() - 5, "V");
 
     painter.setPen(QPen(Qt::NoPen));
     painter.setBrush(QBrush(Qt::green));
-    painter.drawRect(width() - m_barWidth + 1, m_spectrumHeight - m_volumeBarHeight, m_barWidth - 2, m_volumeBarHeight);
+    const double volume = m_volume * spectrumHeight;
+    painter.drawRect(width() - m_barWidth + 1, spectrumHeight - volume, m_barWidth - 2, volume);
 }

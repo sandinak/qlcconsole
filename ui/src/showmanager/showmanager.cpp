@@ -627,6 +627,7 @@ void ShowManager::initActions()
     m_playAction = new QAction(QIcon(":/player_play.png"),
                                  tr("&Play"), this);
     m_playAction->setShortcut(QKeySequence("SPACE"));
+    m_playAction->setAutoRepeat(false);     // held down: once, not play and stop in turn
     connect(m_playAction, SIGNAL(triggered(bool)),
             this, SLOT(slotPlayStop()));
     // On the page itself too: Space works while the tab is up even where
@@ -5789,6 +5790,12 @@ void ShowManager::updateViewer(qint64 ms)
         return;
     }
     viewer->follow(nullptr);
+    if (VideoProvider::isWaiting(video->sourceUrl()))
+    {
+        viewer->setSource(QString());
+        viewer->setMessage(tr("From the network: shown here once it has played"));
+        return;
+    }
     viewer->setSource(video->sourceUrl());
     viewer->showFrameAt(pos);
 }

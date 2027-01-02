@@ -26,7 +26,7 @@
 # failure, what failed. The exit status is N.
 #
 # Hosts: gate-linux-hosts.conf beside this script (name, ssh destination, use,
-# jobs, quicktype -- see that file;
+# jobs, quicktype, timed -- see that file;
 # GATE_LINUX_HOSTS names another file). The leg takes the FIRST host in the
 # file that is reachable, has the toolchain (cmake ninja ccache g++
 # qtpaths6|qmake6) and a free lock; if every one is busy it waits, and the
@@ -64,6 +64,8 @@ NEED="${GATE_LINUX_NEED:-cmake ninja ccache g++ qtpaths6|qmake6}"
 HOST=""; NAME=""
 MODE=full; TESTS=""; CHANGED=""; PICK=""; LIST=""
 PATIENCE="${GATE_POOL_PATIENCE:-1800}"
+EC2_AFTER="${GATE_EC2_AFTER:-2700}"    # start a stopped ec2: host after this long waiting for a busy one
+EC2_DOWN="${GATE_EC2_DOWN:-300}"       # ... or after this long with no other host usable
 POLL="${GATE_POOL_POLL:-30}"
 SSHOPT=(-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 SSHBASE=("${SSHOPT[@]}")
@@ -78,42 +80,45 @@ need_for() { if [ "$MODE" = full ]; then echo "$NEED"; else echo "${GATE_LINUX_N
 # (a comma list is tried in turn: the first that answers is used), HU[] use
 # (gate = the full gate's Linux leg and auto may take it; explicit = only when
 # named), HJ[] build jobs (- = the build tool's own), HQ[] the Build type of a
-# quick run (- = Debug).
+# quick run (- = Debug), HT[] "no" when the tests that run alone (timing,
+# unittest-serial.txt) are not run there: the result line says so.
 # Hosts in maintenance (one name a line in ${GATE_MAINT:-~/qlcconsole-tools/maint.txt}
 # when that file exists) are out of rotation: never picked unless named.
 in_maint() { # <name>
     local f="${GATE_MAINT:-$HOME/qlcconsole-tools/maint.txt}"
     [ -r "$f" ] && grep -qxF "$1" <(sed -e 's/[[:space:]]*#.*//' -e 's/[[:space:]]*$//' "$f")
 }
-HN=(); HA=(); HU=(); HJ=(); HQ=()
+HN=(); HA=(); HU=(); HJ=(); HQ=(); HT=()
 lx_hosts() {
-    HN=(); HA=(); HU=(); HJ=(); HQ=()
+    HN=(); HA=(); HU=(); HJ=(); HQ=(); HT=()
     if [ -n "${GATE_LINUX_HOST:-}" ]; then
-        HN=("${GATE_LINUX_HOST#*@}"); HA=("$GATE_LINUX_HOST"); HU=(gate); HJ=(-); HQ=(-)
+        HN=("${GATE_LINUX_HOST#*@}"); HA=("$GATE_LINUX_HOST"); HU=(gate); HJ=(-); HQ=(-); HT=(-)
         return 0
     fi
     [ -r "$CONF" ] || { echo >&2 "gate-linux.sh: no host list $CONF (or set GATE_LINUX_HOST)"; return 1; }
-    local n a u j q
-    while read -r n a u j q _; do
+    local n a u j q t
+    while read -r n a u j q t _; do
         case "$n" in ''|'#'*) continue ;; esac
         [ -n "$a" ] || continue
         u=${u:-gate}
         if [ -n "$PICK" ]; then [ "$n" = "$PICK" ] || continue
         elif [ "$u" = explicit ]; then continue
         elif in_maint "$n"; then continue; fi
-        HN+=("$n"); HA+=("$a"); HU+=("$u"); HJ+=("${j:--}"); HQ+=("${q:--}")
+        HN+=("$n"); HA+=("$a"); HU+=("$u"); HJ+=("${j:--}"); HQ+=("${q:--}"); HT+=("${t:--}")
     done < "$CONF"
     [ ${#HN[@]} -gt 0 ] || { echo >&2 "gate-linux.sh: $CONF lists no host${PICK:+ named $PICK}"; return 1; }
 }
 
-# The first address of a comma list that answers ssh (or the first one).
-lx_resolve() { # <list>
+# The first address of a comma list that answers ssh (or the first one; for a
+# jump host, "jump": none, so ssh goes straight there).
+lx_resolve() { # <list> [jump]
     local a
+    [ "${2:-}" != jump ] || set -- "$1,"
     case "$1" in
         *,*) for a in $(printf '%s' "$1" | tr ',' ' '); do
                  if ssh "${SSHOPT[@]}" "$a" true >/dev/null 2>&1; then echo "$a"; return 0; fi
              done
-             echo "${1%%,*}" ;;
+             case "$1" in *,) ;; *) echo "${1%%,*}" ;; esac ;;
         *) echo "$1" ;;
     esac
 }
@@ -130,21 +135,49 @@ lx_address() { # <ssh column>
     LX_EC2=$("$EC2" state "$1" 2>/dev/null); HOST=""
     case "$LX_EC2" in running\ *) ;; *) return 1 ;; esac
     rest=${1#ec2:*:}; id=${rest%%:*}; rest=${rest#*:}
-    case "$rest" in *:*) rest=$(lx_resolve "${rest#*:}"); SSHOPT+=(-o "ProxyJump=$rest") ;; esac
+    case "$rest" in *:*) rest=$(lx_resolve "${rest#*:}" jump); [ -z "$rest" ] || SSHOPT+=(-o "ProxyJump=$rest") ;; esac
     SSHOPT+=(-o "HostKeyAlias=$id" -o StrictHostKeyChecking=accept-new)
     HOST=${1#ec2:}; HOST="${HOST%%:*}@${LX_EC2#running }"
 }
 
+# A started instance answers ssh before it has finished booting (and its sshd
+# can restart once more on the way up), so a copy made then fails: an ec2:
+# host is used only once its boot is done (systemd running or degraded;
+# GATE_EC2_READY replaces the check). Until then it counts as up and the
+# gate waits for it like a busy host.
+LX_READY="${GATE_EC2_READY:-command -v systemctl >/dev/null || exit 0; s=\$(timeout 60 systemctl is-system-running --wait 2>/dev/null); case \$s in running|degraded) exit 0 ;; esac; exit 1}"
+lx_ec2_ready() { ssh "${SSHOPT[@]}" "$HOST" "$LX_READY" >/dev/null 2>&1; }
+
+# Whether to pay for a stopped ec2: host now (owner's rule, 2026-12-24: only
+# when the home hosts are down or well behind): no other host was usable for
+# EC2_DOWN seconds, or this gate has waited EC2_AFTER. A run that names it
+# (--name) starts it at once. LX_LEFT: why not yet, for the wait message.
+LX_NODOWN=""; LX_LEFT=""
+lx_ec2_due() { # <other hosts that answered>
+    local now; now=$(date +%s)
+    LX_LEFT=""
+    if [ "$1" -gt 0 ]; then LX_NODOWN=""; else LX_NODOWN=${LX_NODOWN:-$now}; fi
+    [ -z "$PICK" ] || return 0
+    [ "${WAITED:-0}" -lt "$EC2_AFTER" ] || return 0
+    if [ -n "$LX_NODOWN" ]; then
+        [ $((now - LX_NODOWN)) -lt "$EC2_DOWN" ] || return 0
+        LX_LEFT="stopped, started once no other host has answered for $((EC2_DOWN / 60)) min"
+    else
+        LX_LEFT="stopped, started after $((EC2_AFTER / 60)) min of waiting"
+    fi
+    return 1
+}
+
 # One pass over the hosts, first to last. A stopped ec2: host is passed over,
-# and started only when no other host was free (a free one is never held up by
-# a cold start, and an instance is not paid for while another host is idle);
+# and started only when no other host was free and lx_ec2_due says so; until
+# then it counts as up (the gate waits for it, it does not give up);
 # this gate and the rest of the queue then take whichever is ready first. Sets HOST/NAME and returns 0 on the
 # first one that is up, has the toolchain and gives up its lock (dry: that is
 # free -- nothing taken). Else returns 1 with LX_HELD (what holds each busy
 # host) and LX_UP (how many answered with a lock state) for the wait message.
 LX_HELD=""; LX_UP=0; HIDX=0
 lx_try_all() { # <id> <sha> [dry]
-    local id=$1 sha=$2 dry=${3:-} i out last cold=""
+    local id=$1 sha=$2 dry=${3:-} i out last cold="" others=0
     LX_HELD=""; LX_UP=0
     for ((i = 0; i < ${#HN[@]}; i++)); do
         NAME=${HN[i]}; HIDX=$i
@@ -156,6 +189,10 @@ lx_try_all() { # <id> <sha> [dry]
             esac
             continue
         fi
+        if [ -z "$dry" ] && [ -n "$LX_EC2" ] && ! lx_ec2_ready; then
+            LX_UP=$((LX_UP + 1)); LX_HELD="${LX_HELD:+$LX_HELD; }$NAME: still booting"
+            continue
+        fi
         if [ -n "$dry" ]; then
             out=$(onlock <<<"gl_need && { h=\$(GL_CLEAN=0 gl_holder | head -n 1); [ -z \"\$h\" ] && echo @@ok || echo \"@@busy \$h\"; }" 2>/dev/null)
         else
@@ -164,6 +201,7 @@ lx_try_all() { # <id> <sha> [dry]
         last=$(printf '%s\n' "$out" | tail -n 1)
         [ "${last#@@}" != "$last" ] || continue    # unreachable
         printf '%s\n' "$out" | sed -n "s/^note: /linux: $NAME: /p"
+        case "$last" in @@notool*) ;; *) [ -n "$LX_EC2" ] || others=$((others + 1)) ;; esac
         case "$last" in
             @@ok) LX_UP=$((LX_UP + 1)); return 0 ;;
             @@busy*) LX_UP=$((LX_UP + 1)); LX_HELD="${LX_HELD:+$LX_HELD; }$NAME: ${last#@@busy }" ;;
@@ -171,6 +209,10 @@ lx_try_all() { # <id> <sha> [dry]
         esac
     done
     [ -n "$cold" ] || return 1
+    if ! lx_ec2_due "$others"; then
+        LX_UP=$((LX_UP + 1)); LX_HELD="${LX_HELD:+$LX_HELD; }${HN[cold]}: $LX_LEFT"; HOST=""
+        return 1
+    fi
     NAME=${HN[cold]}; HIDX=$cold; HOST=""
     if [ -n "$dry" ]; then HOST="stopped: a gate starts it"; LX_UP=$((LX_UP + 1)); return 0; fi
     out=$("$EC2" start "${HA[cold]}" 2>/dev/null) && LX_UP=$((LX_UP + 1))
@@ -283,7 +325,7 @@ FAKE
     CONF="$T/hosts2.conf"; PICK=""; lx_hosts
     check "an explicit host is not in the default list" [ "${HN[*]}" = alpha ]
     PICK=pi; lx_hosts
-    check "--name picks an explicit host with its jobs and type" [ "${HN[*]}/${HJ[*]}/${HQ[*]}" = "pi/3/Release" ]
+    check "--name picks an explicit host with its jobs and type" [ "${HN[*]}/${HJ[*]}/${HQ[*]}/${HT[*]}" = "pi/3/Release/-" ]
     check "a comma list resolves to the first address that answers" [ "$(lx_resolve "${HA[0]}")" = fb ]
     out=$(lx_try_all x y dry; echo "$NAME@$HOST")
     check "the named host is used, at the resolved address" [ "$out" = "pi@fb" ]
@@ -313,8 +355,10 @@ FAKE
     PICK=""; unset GATE_MAINT; GATE_MAINT=/nonexistent
     # Per target: the Pi idle, the Linux host busy with two legs queued ahead:
     # a run that names the Pi starts at once; an any-host run waits its turn.
-    printf 'alpha fa gate\npi fb explicit 3 Release\n' > "$T/hosts3.conf"
-    CONF="$T/hosts3.conf"; PICK=""; lock "$T/ha" gbusy
+    printf 'alpha fa gate\npi fb explicit 3 Release\nslow fc explicit 6 - no\n' > "$T/hosts3.conf"
+    CONF="$T/hosts3.conf"; PICK=slow; lx_hosts
+    check "a host without the timing tests" [ "${HJ[*]}/${HT[*]}" = "6/no" ]
+    PICK=""; lock "$T/ha" gbusy
     echo $p2 > "$QDIR/1000-2"; echo $p3 > "$QDIR/1005-3"; sleep 120 & local p4=$!; echo $p4 > "$QDIR/2000-4"
     PICK=pi; lx_hosts
     check "named pi: no queue wait (may try at once)" lq_may_try 2000-4
@@ -351,8 +395,14 @@ FAKE
     check "stopped, another host free: that one" [ "$NAME" = alpha ]
     check "...and it is not started" bash -c "! grep -q start '$T/ec2calls'"
     unlock "$T/ha"; lock "$T/ha" gbusy
+    WAITED=0; EC2_AFTER=2700; EC2_DOWN=300; LX_NODOWN=""
+    lx_try_all id6 sha6 >/dev/null; rc=$?
+    check "all else busy, not waited long: not started" bash -c "! grep -q start '$T/ec2calls'"
+    check "...but the gate waits, and says why" [ "$rc" = 1 -a "$LX_UP" = 2 -a "${LX_HELD#*cloud: stopped, started after 45 min}" != "$LX_HELD" ]
+    WAITED=2699; lx_ec2_due 1 && check "a second short of 45 min: no" false || check "a second short of 45 min: no" true
+    WAITED=2700
     out=$(lx_try_all x y dry; echo "$?$NAME")
-    check "a dry run would pick the stopped one, all else busy" [ "$out" = 0cloud ]
+    check "waited 45 min: a dry run would pick the stopped one" [ "$out" = 0cloud ]
     check "...and starts nothing" bash -c "! grep -q start '$T/ec2calls'"
     lx_try_all id6 sha6 >/dev/null; rc=$?
     check "all else busy: it is started" started
@@ -361,7 +411,35 @@ FAKE
     check "still coming up: not started twice" bash -c "! grep -q start '$T/ec2calls'"
     echo "unknown the AWS login expired: run 'aws login' on this Mac" > "$T/ec2state"
     lx_try_all id6 sha6 >/dev/null
+    # Every home host down: not at one blip, but after 5 min of it.
+    printf 'cloud ec2:u:i-0abc:r gate\ndead fx gate\n' > "$T/hosts5.conf"
+    CONF="$T/hosts5.conf"; lx_hosts; echo stopped > "$T/ec2state"; : > "$T/ec2calls"; WAITED=0; LX_NODOWN=""
+    lx_try_all id6 sha6 >/dev/null
+    check "home hosts down at first look: not started, but waited for" [ "$LX_UP" = 1 -a -z "$(grep start "$T/ec2calls")" ]
+    LX_NODOWN=$(( $(date +%s) - 200 )); lx_try_all id6 sha6 >/dev/null
+    check "...nor after 200 s" bash -c "! grep -q start '$T/ec2calls'"
+    lx_ec2_due 1; check "a host that answers again clears the count" [ -z "$LX_NODOWN" ]
+    LX_NODOWN=$(( $(date +%s) - 300 )); lx_try_all id6 sha6 >/dev/null
+    check "...after 5 min it is started" started
+    echo stopped > "$T/ec2state"; : > "$T/ec2calls"; LX_NODOWN=""; PICK=cloud; lx_hosts
+    lx_try_all id6 sha6 >/dev/null; check "named: started at once" started
+    PICK=""; CONF="$T/hosts4.conf"; lx_hosts
+    lx_address ec2:u:i-0abc:r:fx,fy; out="${SSHOPT[*]}"
+    check "no jump host answers: straight there" [ "$out" = "${out#*ProxyJump}" ]
+    echo "running fb" > "$T/ec2state"; lx_address ec2:u:i-0abc:r:fx; out="$HOST ${SSHOPT[*]}"
+    check "...a single dead one too" [ "${out#u@fb }" != "$out" -a "$out" = "${out#*ProxyJump}" ]
+    echo "unknown the AWS login expired: run 'aws login' on this Mac" > "$T/ec2state"
+    lx_try_all id6 sha6 >/dev/null
     check "login expired: said, and not counted as up" [ "$LX_UP" = 1 -a "${LX_HELD#*aws login}" != "$LX_HELD" ]
+    echo "running fb" > "$T/ec2state"; : > "$T/ec2calls"
+    LX_READY=false; lx_try_all id7 sha7 >/dev/null; rc=$?
+    check "running but still booting: waited for, as up" [ "$rc" = 1 -a "$LX_UP" = 2 -a "${LX_HELD#*cloud: still booting}" != "$LX_HELD" ]
+    check "...and not started again" bash -c "! grep -q start '$T/ec2calls'"
+    out=$(lx_try_all x y dry; echo "$?$NAME")
+    check "...a dry run does not wait for the boot" [ "$out" = 0cloud ]
+    LX_READY=true; lx_try_all id7 sha7 >/dev/null; rc=$?
+    check "booted: it is used" [ "$rc" = 0 -a "$NAME" = cloud ]
+    unlock "$T/hb"
     unlock "$T/ha"
     kill $p2 $p3 $sleeper 2>/dev/null; wait 2>/dev/null
     rm -rf "${T:?}"
@@ -418,7 +496,7 @@ PROBE
         { read -r n u h; read -r l1; read -r l2; read -r l3; read -r l4; } < "$LT/$k"
         if [ "$l1" = DOWN ]; then st="unreachable"
         elif [ "${l1#EC2 }" != "$l1" ]; then
-            st=${l1#EC2 }; [ "$st" != stopped ] || st="stopped (a gate starts it when no other Linux host is free)"
+            st=${l1#EC2 }; [ "$st" != stopped ] || st="stopped (a gate starts it when the others are down 5 min or it has waited 45)"
         else
             read -r cpu load free <<<"$l1"
             st="load $load on $cpu cores, ${free} MB free"
@@ -489,7 +567,16 @@ say "${SHA:0:12} on $NAME ($HOST), ~/gates/$ID"
 on <<EOF || fail 99 "the Linux host $HOST is unreachable (ALLOW_SKIP=1 to gate without it)"
 mkdir -p "\$HOME/gates/$ID" && touch "\$HOME/gates/$ID.running"
 EOF
-git -C "$REPO" archive "$SHA" | gzip -1 | ssh "${SSHOPT[@]}" "$HOST" "tar -xz -C \"\$HOME/gates/$ID\"" \
+# The copy is tried three times: one ssh drop (a host's network blip) should
+# not cost the run.
+copied=0
+for try in 1 2 3; do
+    if git -C "$REPO" archive "$SHA" | gzip -1 | ssh "${SSHOPT[@]}" "$HOST" "tar -xz -C \"\$HOME/gates/$ID\""; then
+        copied=1; break
+    fi
+    [ "$try" = 3 ] || { say "copy to $NAME failed (try $try of 3), trying again in 15s"; sleep 15; }
+done
+[ "$copied" = 1 ] \
     || { on <<<"rm -rf \"\$HOME/gates/$ID\" \"\$HOME/gates/$ID.running\"" >/dev/null 2>&1; fail 99 "copy to the Linux host failed"; }
 
 # A partial run (not a gate): QLC_TEST_ONLY="ui/test/a ui/test/b" tests just
@@ -517,7 +604,7 @@ fi
 # The run script, on the host: configure, build, test, summary, clean up.
 RUN="$(mktemp "${TMPDIR:-/tmp}/gate-linux.XXXXXX")"
 {
-    printf 'ID=%q NAME=%q MODE=%q ONLY=%q JOBS=%q QTYPE=%q\n' "$ID" "$NAME" "$MODE" "$TESTS" "${HJ[HIDX]:--}" "$([ "${HQ[HIDX]:--}" = - ] || echo "${HQ[HIDX]}")"
+    printf 'ID=%q NAME=%q MODE=%q ONLY=%q JOBS=%q QTYPE=%q TIMED=%q\n' "$ID" "$NAME" "$MODE" "$TESTS" "${HJ[HIDX]:--}" "$([ "${HQ[HIDX]:--}" = - ] || echo "${HQ[HIDX]}")" "${HT[HIDX]:--}"
     printf 'BUILDARGS=%q WRAP=%q KEEPLOGS=%q\n' "$BUILDARGS" "$WRAP" "$KEEPLOGS"
     printf '%s\n' "$ONLYEXPORT"
     cat <<'BODYEOF'
@@ -548,7 +635,12 @@ TESTWANT=1
 [ "$MODE" != full ] && [ -z "$ONLY" ] && TESTWANT=0
 [ "$ONLY" = ALL ] && { ONLY=""; TESTWANT=1; }
 [ "$MODE" != full ] && [ -n "$ONLY" ] && export QLC_TEST_ONLY="$ONLY"
-res=PASS; rc=0; tc=0; tb=0; tt=0; ta=0; ran=0; exp=?; legline=""
+res=PASS; rc=0; tc=0; tb=0; tt=0; ta=0; ran=0; exp=?; legline=""; untimed=0; note=""
+# A host too slow for the tests that measure time: they are not run, and said.
+if [ "$TIMED" = no ]; then
+    for t in $(sed -e 's/#.*//' platforms/linux/unittest-serial.txt); do [ -e "$t/test.sh" ] && untimed=$((untimed + 1)); done
+    note=" (the $untimed timing tests are not run on $NAME)"
+fi
 # Disk: a Pi's card is small. Refuse rather than fill it.
 free=$(df -Pm . | awk 'NR==2 { print $4 }')
 need=$(( ${GL_MINFREE_MB:-2500} ))
@@ -572,9 +664,11 @@ for leg in $LEGS; do
         t0=$(now)
         QLC_TEST_PHASE=parallel $WRAP ./unittest.sh ui "$PWD/$bd" > $L/tests-$bd.log 2>&1 || { res="FAIL(check)"; rc=1; }
         tt=$((tt + $(nt $t0))); t0=$(now)
-        echo "==================== tests (serial) ====================" >> $L/tests-$bd.log
-        QLC_TEST_PHASE=serial $WRAP ./unittest.sh ui "$PWD/$bd" >> $L/tests-$bd.log 2>&1 || { res="FAIL(check)"; rc=1; }
-        ta=$((ta + $(nt $t0)))
+        if [ "$TIMED" != no ]; then
+            echo "==================== tests (serial) ====================" >> $L/tests-$bd.log
+            QLC_TEST_PHASE=serial $WRAP ./unittest.sh ui "$PWD/$bd" >> $L/tests-$bd.log 2>&1 || { res="FAIL(check)"; rc=1; }
+            ta=$((ta + $(nt $t0)))
+        fi
         grep -q "QLC_TEST_ONLY: no test dir" $L/tests-$bd.log && { res="FAIL(selection)"; rc=1; }
         if [ "$MODE" = full ]; then
             ran=$(grep -E "^Test programs run:" $L/tests-$bd.log | awk '{ n += $4 + $6 + $10 } END { print n + 0 }')
@@ -582,6 +676,7 @@ for leg in $LEGS; do
             # web pages' scripts (webaccess/test/pagescript, no test.sh of its own).
             exp=$({ ls engine/test/*/test.sh ui/test/*/test.sh ai/test/*/test.sh plugins/*/test/test.sh
                 ls webaccess/test/test.sh; ls -d webaccess/test/pagescript; } 2>/dev/null | wc -l)
+            exp=$((exp - untimed))
             if [ -n "${QLC_TEST_ONLY:-}" ]; then exp=$ran; fi
             if [ "$ran" -lt "$exp" ]; then
                 res="FAIL(count)"; rc=1
@@ -594,9 +689,9 @@ done
 {
     echo "linux=$rc linux_qt=$QTV linux_host=$NAME"
     if [ "$MODE" = full ]; then
-        echo "  Linux        gcc $(gcc -dumpfullversion 2>/dev/null), ${BUILDARGS:-Release}, Ninja: configure ${tc}s   build ${tb}s   test ${tt}s   alone ${ta}s   tests ${ran}/${exp}   $res"
+        echo "  Linux        gcc $(gcc -dumpfullversion 2>/dev/null), ${BUILDARGS:-Release}, Ninja: configure ${tc}s   build ${tb}s   test ${tt}s   alone ${ta}s   tests ${ran}/${exp}   $res$note"
     else
-        echo "  Linux        gcc $(gcc -dumpfullversion 2>/dev/null), $MODE ($(echo $legline))${BUILDARGS:+ $BUILDARGS}, Ninja: configure ${tc}s   build ${tb}s   test ${tt}s   alone ${ta}s   tests: ${ONLY:-$([ $TESTWANT = 1 ] && echo ALL || echo none)}   $res"
+        echo "  Linux        gcc $(gcc -dumpfullversion 2>/dev/null), $MODE ($(echo $legline))${BUILDARGS:+ $BUILDARGS}, Ninja: configure ${tc}s   build ${tb}s   test ${tt}s   alone ${ta}s   tests: ${ONLY:-$([ $TESTWANT = 1 ] && echo ALL || echo none)}   $res$note"
     fi
     if [ $rc -ne 0 ]; then
         echo "FAILED: Linux $res"

@@ -43,6 +43,22 @@
    larger Content-Length is refused before a byte of it is kept (one
    client must not fill the memory of the computer running the show). */
 static const quint64 kMaxRequestBody = 64ull * 1024 * 1024;
+/* ...and any other request's: a form's few fields. */
+static const quint64 kMaxFormBody = 64ull * 1024;
+/* The bodies still arriving, every page's together */
+static const quint64 kMaxBodiesArriving = 2 * kMaxRequestBody;
+/* One message of a page, and one frame of it: its commands are short, the
+   longest a note typed on a phone. */
+static const quint64 kMaxWebSocketText = 64ull * 1024;
+/* What must have moved since the last look (slotStalled()) for a page to be
+   waited for longer */
+static const qint64 kLeastMoved = 16 * 1024;
+/* A refused request's sender is heard out, a look at a time, until it has been
+   quiet for one: this long each (ms), this many at most */
+static const int kHearOutMs = 2000;
+static const int kMostHearOuts = 15;
+/* Requests of one page not answered yet: a browser waits for each */
+static const int kMaxUnanswered = 8;
 
 /* Connection ids: never reused in a run, so a late word for a page that is
    gone can never reach another (a phone's hold is keyed by it). */
@@ -81,6 +97,12 @@ QHttpSocketConnection::QHttpSocketConnection(QTcpSocket *socket, QHttpServer *se
 
     connect(socket, SIGNAL(readyRead()), this, SLOT(parseRequest()));
     connect(socket, SIGNAL(disconnected()), this, SLOT(socketDisconnected()));
+    connect(socket, &QTcpSocket::bytesWritten, this, [this](qint64 n) { m_moved += n; });
+
+    m_stallTimer = new QTimer(this);
+    m_stallTimer->setSingleShot(true);
+    connect(m_stallTimer, &QTimer::timeout, this, &QHttpSocketConnection::slotStalled);
+    waitForPage();
 
     qDebug() << "HTTP connection created!";
 }
@@ -94,9 +116,9 @@ QHttpSocketConnection::~QHttpSocketConnection()
         m_socket->disconnect(this);
     if (m_pollTimer != nullptr)
         m_pollTimer->stop();
+    m_stallTimer->stop();
 
-    delete m_request;
-    m_request = nullptr;
+    invalidateRequest();
 
     /* The WebSocket (its server's child) before the socket it was made
        from, which it may still use as it goes; that socket, if Qt has not
@@ -168,6 +190,47 @@ void QHttpSocketConnection::invalidateRequest()
     // A request only half read when the page went: nobody will answer it.
     delete m_request;
     m_request = NULL;
+    bodyArrived();
+}
+
+void QHttpSocketConnection::bodyArrived()
+{
+    if (m_server != nullptr)
+        m_server->m_bodiesArriving -= m_bodyHeld;
+    m_bodyHeld = 0;
+}
+
+void QHttpSocketConnection::waitForPage()
+{
+    m_moved = 0;
+    m_stallTimer->start(m_server != nullptr ? m_server->m_stallMs : QHttpServer::kStallMs);
+}
+
+void QHttpSocketConnection::slotStalled()
+{
+    if (!m_socket || m_isWebSocket)
+        return;
+    if (m_refused)
+    {
+        if (m_heardMore && --m_looksLeft > 0)
+        {
+            m_heardMore = false;
+            m_stallTimer->start();
+        }
+        else if (m_heardMore || m_socket->bytesToWrite() > 0)
+            m_socket->abort();
+        else
+            m_socket->disconnectFromHost();
+        return;
+    }
+    // Slow, but on its way (a big show over a weak network): waited for.
+    if (m_moved >= kLeastMoved)
+    {
+        m_moved = 0;
+        m_stallTimer->start();
+        return;
+    }
+    m_socket->abort();
 }
 
 void QHttpSocketConnection::parseRequest()
@@ -175,6 +238,15 @@ void QHttpSocketConnection::parseRequest()
     Q_ASSERT(m_parser);
     if (m_dropped || m_awaitingUpgrade)
         return;
+    // Hung up on already (refused, or answered for the last time)
+    if (m_socket && m_socket->state() != QAbstractSocket::ConnectedState)
+        return;
+    if (m_refused)
+    {
+        if (m_socket && m_socket->skip(m_socket->bytesAvailable()) > 0)
+            m_heardMore = true;
+        return;
+    }
 
     while (m_socket && m_socket->bytesAvailable())
     {
@@ -184,16 +256,17 @@ void QHttpSocketConnection::parseRequest()
 
         if (HTTP_PARSER_ERRNO(m_parser) != HPE_OK)
         {
-            // A request it can't (or won't) take: say so if nothing has
-            // been answered yet, and hang up. Never an assert.
+            // A request it can't (or won't) take: say so, and hang up once
+            // it has stopped sending. Never an assert.
             m_socket->commitTransaction();
-            delete m_request;
-            m_request = NULL;
+            invalidateRequest();
             const QByteArray reply = m_tooLarge
                     ? QByteArray("HTTP/1.1 413 Request Entity Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                     : QByteArray("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             m_socket->write(reply);
-            m_socket->disconnectFromHost();
+            m_refused = true;
+            m_looksLeft = kMostHearOuts;
+            m_stallTimer->start(qMin(kHearOutMs, m_server != nullptr ? m_server->m_stallMs : kHearOutMs));
             break;
         }
 
@@ -224,8 +297,10 @@ void QHttpSocketConnection::flush()
 
 void QHttpSocketConnection::deliver(const QByteArray &bytes, bool last)
 {
-    if (!m_socket || m_isWebSocket)
+    if (!m_socket || m_isWebSocket || m_refused)
         return;
+    m_unanswered = qMax(0, m_unanswered - 1);
+    waitForPage();
     if (m_awaitingUpgrade)
     {
         // Refused (a 401, a 403): it can't go on as a page either.
@@ -275,6 +350,9 @@ QUrl createUrl(const char *urlData, const http_parser_url &urlInfo)
 int QHttpSocketConnection::MessageBegin(http_parser *parser)
 {
     QHttpSocketConnection *theConnection = static_cast<QHttpSocketConnection *>(parser->data);
+    if (theConnection->m_unanswered >= kMaxUnanswered)
+        return -1;
+    theConnection->waitForPage();
     theConnection->m_currentHeaders.clear();
     theConnection->m_currentUrl.clear();
     theConnection->m_currentUrl.reserve(128);
@@ -282,7 +360,7 @@ int QHttpSocketConnection::MessageBegin(http_parser *parser)
     theConnection->m_currentHeaderValue.clear();
 
     // Handed on whole at MessageComplete(); until then it is ours.
-    delete theConnection->m_request;
+    theConnection->invalidateRequest();
     theConnection->m_request = new QHttpRequest(theConnection);
 
     return 0;
@@ -310,15 +388,18 @@ int QHttpSocketConnection::HeadersComplete(http_parser *parser)
     if (r != 0)
         return -1;      // not 1: that is "no body" to http_parser, and the request went on
 
+    theConnection->m_request->setUrl(createUrl(theConnection->m_currentUrl.constData(), urlInfo));
+
     // a body too big for us is refused before any of it is kept
+    const QString path = theConnection->m_request->url().path();
+    theConnection->m_bodyLimit = path == QLatin1String("/loadProject") || path == QLatin1String("/loadFixture")
+            ? kMaxRequestBody : kMaxFormBody;
     if ((parser->flags & F_CHUNKED) == 0 && parser->content_length != ULLONG_MAX
-        && quint64(parser->content_length) > kMaxRequestBody)
+        && quint64(parser->content_length) > theConnection->m_bodyLimit)
     {
         theConnection->m_tooLarge = true;
         return -1;
     }
-
-    theConnection->m_request->setUrl(createUrl(theConnection->m_currentUrl.constData(), urlInfo));
 
     // Insert last remaining header
     theConnection->m_currentHeaders[theConnection->m_currentHeaderField.toLower()] =
@@ -342,6 +423,10 @@ int QHttpSocketConnection::MessageComplete(http_parser *parser)
 
     QHttpRequest *request = theConnection->m_request;
     theConnection->m_request = NULL;
+    theConnection->bodyArrived();
+    // The console's to answer now, however long it takes (it may be opening a show).
+    ++theConnection->m_unanswered;
+    theConnection->m_stallTimer->stop();
     request->setSuccessful(true);
     Q_EMIT request->end();
     /* Whole now (its body too): handed to the thread that answers, which
@@ -404,12 +489,18 @@ int QHttpSocketConnection::Body(http_parser *parser, const char *at, size_t leng
     Q_ASSERT(theConnection->m_request);
 
     // chunked bodies have no Content-Length to refuse up front
-    if (quint64(theConnection->m_request->body().size()) + length > kMaxRequestBody)
+    QHttpServer *server = theConnection->m_server;
+    if (theConnection->m_bodyHeld + length > theConnection->m_bodyLimit
+        || (server != nullptr && server->m_bodiesArriving + length > kMaxBodiesArriving))
     {
         theConnection->m_tooLarge = true;
         return 1;
     }
 
+    theConnection->m_bodyHeld += length;
+    if (server != nullptr)
+        server->m_bodiesArriving += length;
+    theConnection->m_moved += qint64(length);
     Q_EMIT theConnection->m_request->data(QByteArray(at, length));
     return 0;
 }
@@ -426,6 +517,7 @@ bool QHttpSocketConnection::enableWebSocket()
         return false;
     m_awaitingUpgrade = false;
     m_isWebSocket = true;
+    m_stallTimer->stop();       // open for as long as the page is
 
     // Its own: gone with this connection, and the WebSocket with it.
     m_websocketServer = new QWebSocketServer("QLC+WSServer", QWebSocketServer::NonSecureMode, this);
@@ -466,6 +558,9 @@ void QHttpSocketConnection::slotWebSocketNewConnection()
     if (m_websocketServer->hasPendingConnections())
     {
         m_webSocket = m_websocketServer->nextPendingConnection();
+        // Before a byte of the page's is read
+        m_webSocket->setMaxAllowedIncomingFrameSize(kMaxWebSocketText);
+        m_webSocket->setMaxAllowedIncomingMessageSize(kMaxWebSocketText);
 
         connect(m_webSocket, SIGNAL(textMessageReceived(const QString&)),
                 this, SLOT(slotWebSocketTextMessage(const QString&)));

@@ -101,10 +101,11 @@ for free-fly (no target).
 - The **target** is the saved location the Aim look points at.
 - **Edit mode:** the joystick moves the **saved target itself** (authoring); the
   move **persists** into the look.
-- **Run mode:** the joystick moves a **transient** copy — the saved target is
-  recorded on Run entry and **restored on exit**, so flying the followspot live
-  never corrupts the authored target. Only the effect's params (`followMode`,
-  `personHeight`) are saved.
+- **Run mode, and a running cue's follow spot in Design:** the joystick
+  **flies** the target (`StageTarget::fly()`), over where the show has it. The
+  saved target is never written, so there is nothing to restore on exit
+  ([BLOCKING.md](BLOCKING.md#the-follow-spot-stick)). Only the effect's params
+  (`followMode`, `personHeight`) are saved.
 - **Free-fly (no target):** the followspot.js effect flies each head's angle
   itself (single-head use); there is no shared point to converge on.
 
@@ -245,7 +246,7 @@ do-everything effect.
 | Target | no  | Edit | converge on target | moves **+ saves** target location | on target | target location |
 | Target | no  | Run  | converge on target | idle | on target | — |
 | Target | yes | Edit | converge on moving spot | moves **+ saves** the target (heads converge) | on spot | target location |
-| Target | yes | Run  | converge on moving spot | moves **transient** aim point (target restored on exit) | on spot | params only |
+| Target | yes | Run  | converge on moving spot | **flies** the target (the show keeps its place) | on spot | params only |
 | None | yes | any | free-fly from centre, **scene fixtures only** | flies each head's angle | on beam | params only |
 | None / Standard | no | Run | scene drives DMX normally | idle | none | — |
 

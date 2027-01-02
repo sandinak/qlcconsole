@@ -38,6 +38,7 @@ h2 { font-size: 1.2rem; margin: 2rem 0 .6rem; padding-top: .8rem;
 .box h2 { border: 0; margin: 0 0 .4rem; padding: 0; font-size: 1rem; }
 .box ul { margin: 0; padding-left: 1.2rem; }
 .box p { margin: .5rem 0 0; color: var(--muted); font-size: .95rem; }
+.solo p { margin: 0; color: var(--fg); font-size: 1rem; }
 details.words summary { cursor: pointer; font-weight: 600; }
 details.words dl { margin: .6rem 0 0; }
 details.words dt { font-weight: 600; margin-top: .5rem; }
@@ -57,6 +58,7 @@ code { font-size: .92em; background: var(--panel); padding: .05em .3em;
 pre { background: var(--panel); border: 1px solid var(--line);
       border-radius: 6px; padding: .6rem .8rem; overflow-x: auto; }
 pre code { background: none; padding: 0; }
+.next { margin: 2rem 0 0; font-weight: 600; }
 footer { margin-top: 3rem; color: var(--muted); font-size: .85rem; }
 footer p { margin: .3rem 0; }
 /* The "In the app" box: _includes/inapp.html, one app operation. */
@@ -93,11 +95,17 @@ kbd { font: .86em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 <section class="box">
 <h2>Open</h2>
 <ul>
-{% for f in page.files %}<li>Download <a href="{{ '/shows/' | append: f | relative_url }}" download><code>{{ f }}</code></a> into <strong>Documents → qlcconsole</strong></li>
+{% for f in page.files %}<li>Download <a href="{{ '/shows/' | append: f | relative_url }}" download><code>{{ f }}</code></a> {% if f contains 'web-start' %}only on a Chromebook, for the web editor{% else %}into <strong>Documents → qlcconsole</strong>{% endif %}</li>
 {% endfor %}{% if page.app %}<li>qlcconsole not on this computer? <a href="{{ '/class/install/' | relative_url }}">Install qlcconsole</a></li>
 {% endif %}{% if page.web %}<li>On a Chromebook or without the app: <a href="{{ '/web/' | relative_url }}">the practice version</a>, in the browser</li>
 {% endif %}</ul>
 {% if page.app %}<p>On Windows or Linux, ⌘ means <strong>Ctrl</strong>.{% unless page.permalink == '/class/basics/' %} New to the app? <a href="{{ '/class/basics/' | relative_url }}">Using the app</a>: open, save, undo.{% endunless %}</p>{% endif %}
+</section>
+{% endif %}
+{% if page.solo %}
+<section class="box solo">
+<h2>On your own?</h2>
+{{ page.solo | markdownify }}
 </section>
 {% endif %}
 {% if page.words %}
@@ -110,7 +118,8 @@ kbd { font: .86em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 {% endif %}
 {{ content }}
 {% unless page.feedback == false %}{% include feedback.html %}{% endunless %}
-<footer>
+{% if page.next %}<p class="next">Next: <a href="{{ '/class/' | append: page.next | append: '/' | relative_url }}">{{ page.next_title }}</a></p>
+{% endif %}<footer>
 {% unless page.permalink == '/class/basics/' %}<p><a href="{{ '/class/basics/' | relative_url }}">Using the app</a>: opening, saving, undo, help and the keys on Mac and Windows.</p>
 {% endunless %}<p>Course text and pictures: CC BY 4.0.</p>
 </footer>

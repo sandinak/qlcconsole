@@ -18,6 +18,7 @@
 
 class QPlainTextEdit;
 class QLabel;
+class QPushButton;
 class Doc;
 
 class EffectScriptEditor final : public QDialog
@@ -38,6 +39,7 @@ private:
     QString  m_path;
     QPlainTextEdit *m_edit;
     QLabel  *m_status;
+    QPushButton *m_save;
 };
 
 #endif // EFFECTSCRIPTEDITOR_H

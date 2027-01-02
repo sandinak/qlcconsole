@@ -30,6 +30,7 @@
  #include "audiorenderer_qt6.h"
 
 #include "audio.h"
+#include "betweenframes.h"
 #include <QTimer>
 #include "doc.h"
 
@@ -62,10 +63,10 @@ Audio::Audio(Doc* doc)
 Audio::~Audio()
 {
     releasePrimedOutput();
-    if (m_audio_out != NULL)
+    if (AudioRenderer *playing = m_audio_out)
     {
-        m_audio_out->stop();
-        delete m_audio_out;
+        playing->stop();
+        delete playing;
     }
     if (m_decoder != NULL)
         delete m_decoder;
@@ -134,15 +135,20 @@ void Audio::setTotalDuration(quint32 msec)
 
 bool Audio::setSourceFileName(QString filename)
 {
-    releasePrimedOutput();     // it reads the old file's decoder
-    if (m_sourceFileName.isEmpty() == false)
+    /* Every output that reads the old file goes first: one held for a
+       count-in, one that plays, and one that still fades out after the song
+       was stopped (it went on reading a decoder that was deleted). */
+    releasePrimedOutput();
+    if (isRunning())
+        stop(FunctionParent::master());
     {
-        // unload previous source
-        if (m_decoder != NULL)
-        {
-            delete m_decoder;
-            m_decoder = NULL;
-        }
+        BetweenFrames hold(m_doc);
+        AudioRenderer *playing = m_audio_out.exchange(NULL);
+        AudioDecoder *last = m_decoder;
+        m_decoder = NULL;
+        hold.done();
+        dropRenderer(playing);
+        delete last;
     }
 
     m_sourceFileName = filename;
@@ -161,10 +167,13 @@ bool Audio::setSourceFileName(QString filename)
     }
     emit sourceFilenameChanged();
 
-    m_decoder = m_doc->audioPluginCache()->getDecoderForFile(m_sourceFileName);
-
-    if (m_decoder == NULL)
+    AudioDecoder *decoder = m_doc->audioPluginCache()->getDecoderForFile(m_sourceFileName);
+    if (decoder == NULL)
         return false;
+    {
+        BetweenFrames hold(m_doc);
+        m_decoder = decoder;
+    }
 
     setDuration(m_decoder->totalTime());
     setTotalDuration(m_decoder->totalTime());
@@ -208,8 +217,9 @@ int Audio::adjustAttribute(qreal fraction, int attributeId)
 {
     int attrIndex = Function::adjustAttribute(fraction, attributeId);
 
-    if (m_audio_out != NULL && attrIndex == Intensity)
-        m_audio_out->adjustIntensity(m_volume * getAttributeValue(Function::Intensity));
+    AudioRenderer *playing = m_audio_out;
+    if (playing != NULL && attrIndex == Intensity)
+        playing->adjustIntensity(m_volume * getAttributeValue(Function::Intensity));
 
     return attrIndex;
 }
@@ -224,12 +234,7 @@ void Audio::slotEndOfStream()
 
 void Audio::releaseOutput()
 {
-    if (m_audio_out != NULL)
-    {
-        m_audio_out->stop();
-        m_audio_out->deleteLater();
-        m_audio_out = NULL;
-    }
+    dropRenderer(m_audio_out.exchange(NULL));
     if (m_decoder != NULL)
         m_decoder->seek(0);
 }
@@ -354,9 +359,15 @@ void Audio::setRendererFactory(const RendererFactory &factory)
 AudioRenderer *Audio::makeRenderer()
 {
     m_outputsOpened++;
-    if (rendererFactory())
-        return rendererFactory()(this);
-    return new AudioRendererQt6(m_audioDevice, doc());
+    AudioRenderer *r = rendererFactory() ? rendererFactory()(this)
+                                         : new AudioRendererQt6(m_audioDevice, doc());
+    /* A song starts on the master timer's thread, which runs no event loop:
+       an output that stayed there was never deleted by deleteLater()
+       (releaseOutput(), dropRenderer()), so every play of a song kept its
+       sound card output until the app quit. The song's own thread has one. */
+    if (r != NULL && r->thread() != thread())
+        r->moveToThread(thread());
+    return r;
 }
 
 void Audio::dropRenderer(AudioRenderer *r)
@@ -435,11 +446,9 @@ void Audio::preRun(MasterTimer* timer)
     {
         uint fadeIn = overrideFadeInSpeed() == defaultSpeed() ? fadeInSpeed() : overrideFadeInSpeed();
 
-        if (m_audio_out != NULL && m_audio_out->isRunning())
-        {
-            delete m_audio_out;
-            m_audio_out = NULL;
-        }
+        // The last play's, still playing or left by its fade out
+        // (postRun()): nothing else lets it go.
+        dropRenderer(m_audio_out.exchange(NULL));
 
         // Primed where it starts (a count-in): that output, already open and
         // read ahead; primed elsewhere: let it go and open one here.
@@ -453,25 +462,25 @@ void Audio::preRun(MasterTimer* timer)
             m_primed = NULL;
         }
 
-        if (primed != NULL)
-            m_audio_out = primed;
-        else
+        AudioRenderer *playing = primed;
+        if (primed == NULL)
         {
             m_decoder->seek(elapsed());
             AudioParameters ap = m_decoder->audioParameters();
-            m_audio_out = makeRenderer();
-            m_audio_out->setDecoder(m_decoder);
-            m_audio_out->initialize(ap.sampleRate(), ap.channels(), ap.format());
+            playing = makeRenderer();
+            playing->setDecoder(m_decoder);
+            playing->initialize(ap.sampleRate(), ap.channels(), ap.format());
         }
-        m_audio_out->adjustIntensity(m_volume * getAttributeValue(Intensity));
-        m_audio_out->setFadeIn(elapsed() ? 0 : fadeIn);
-        m_audio_out->setLooped(runOrder() == Audio::Loop);
+        playing->adjustIntensity(m_volume * getAttributeValue(Intensity));
+        playing->setFadeIn(elapsed() ? 0 : fadeIn);
+        playing->setLooped(runOrder() == Audio::Loop);
+        m_audio_out = playing;
         if (primed != NULL)
             primed->releaseHold();
         else
         {
-            m_audio_out->setUserStop(false);
-            m_audio_out->start();
+            playing->setUserStop(false);
+            playing->start();
         }
     }
 
@@ -482,12 +491,12 @@ void Audio::setPause(bool enable)
 {
     if (isRunning())
     {
-        if (m_audio_out != NULL)
+        if (AudioRenderer *playing = m_audio_out)
         {
             if (enable)
-                m_audio_out->suspend();
+                playing->suspend();
             else
-                m_audio_out->resume();
+                playing->resume();
         }
 
         Function::setPause(enable);
@@ -504,16 +513,23 @@ void Audio::write(MasterTimer* timer, QList<Universe *> universes)
 
     incrementElapsed();
 
-    if (m_audio_out && !m_audio_out->isLooped())
+    AudioRenderer *playing = m_audio_out;
+    if (playing != NULL && !playing->isLooped())
     {
         uint fadeout = overrideFadeOutSpeed() == defaultSpeed() ? fadeOutSpeed() : overrideFadeOutSpeed();
 
         if (fadeout)
         {
-            if (m_audio_out != NULL && totalDuration() - elapsed() <= fadeOutSpeed())
-                m_audio_out->setFadeOut(fadeOutSpeed());
+            if (totalDuration() - elapsed() <= fadeOutSpeed())
+                playing->setFadeOut(fadeOutSpeed());
         }
-        if (m_audio_out->isEos())
+        if (playing->isEos())
+            slotEndOfStream();
+        /* Its output is gone (unplugged), or never opened, and won't say the
+           sound ended: over when it would have been. What waits for its end
+           goes on. */
+        else if ((playing->isStuck() || !playing->isRunning())
+                 && totalDuration() > 0 && elapsed() >= totalDuration())
             slotEndOfStream();
     }
 }
@@ -534,8 +550,8 @@ void Audio::postRun(MasterTimer* timer, QList<Universe*> universes)
     }
     else
     {
-        if (m_audio_out != NULL)
-            m_audio_out->setFadeOut(fadeout);
+        if (AudioRenderer *playing = m_audio_out)
+            playing->setFadeOut(fadeout);
     }
 
     Function::postRun(timer, universes);

@@ -169,7 +169,11 @@ protected:
     WebAccessCrew *m_crew = nullptr;
     QSet<QHttpConnection *> m_focusClients;  ///< focus pages that said hello
     QSet<QHttpConnection *> m_runClients;    ///< connections that said hello
-    QSet<QHttpConnection *> m_runUnlocked;   ///< ... and gave the show's PIN
+    /** ... and gave the show's PIN: the PIN's hash then (runUnlocked()) */
+    QHash<QHttpConnection *, QString> m_runUnlocked;
+    /** @a conn gave the PIN the show has now. A page let in before one was
+     *  set, or under the one before, or in another show, is asked again. */
+    bool runUnlocked(QHttpConnection *conn) const;
     /** When each Run page's last note was kept (m_noteClock ms): one a
      *  second (WebAccessRun::kNoteGapMs). */
     QHash<QHttpConnection *, qint64> m_runNoteAt;

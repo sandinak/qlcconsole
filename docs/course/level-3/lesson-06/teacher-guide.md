@@ -32,7 +32,7 @@ Students can:
 ## Before class
 
 - [ ] qlcconsole on the projector computer and the class laptops.
-- [ ] `ShowChoir-Classroom.qlcc` on each laptop (from `docs/course/shows/`).
+- [ ] `lesson-3-6-start.qlcc` on each laptop (from `docs/course/shows/`).
 - [ ] An Xbox or PlayStation controller per station if you have them
   (USB or Bluetooth). Without one, every step has keys. Mixed pads are
   fine: the show waits for the pad it was saved with, so on a station

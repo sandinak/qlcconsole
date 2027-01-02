@@ -83,7 +83,7 @@ and the console must not dim or black them out by accident.
 
 | You see | Likely cause | Say |
 |---|---|---|
-| Add ▾ is greyed | They are in Operate | "Click **Design** at the top right." |
+| Add ▾ is greyed | They are in Operate | "Click **Operate** at the top right: it goes back to Design." |
 | The command line can't find *House* | The name has a space and no quotes | "Names with spaces go in quotes: `"House Lights"`." |
 | "The house lights don't show on the stage" | The virtual stage has no house lights | "Right: on the real rig in Part 3. Here, watch the cyc." |
 | Blackout left on | | "Press **Blackout** again before you go on." |

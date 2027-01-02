@@ -39,6 +39,7 @@
 #include "collection.h"
 #include "rgbmatrix.h"
 #include "function.h"
+#include "betweenframes.h"
 #include "sequence.h"
 #include "chaser.h"
 #include "audio.h"
@@ -1202,6 +1203,13 @@ void Function::start(MasterTimer* timer, FunctionParent source, quint32 startTim
 
     Q_ASSERT(timer != NULL);
 
+    /* A show still opening plays nothing. The window with the progress says
+       so to a mouse, but a board, a phone, a clock or OSC arrives while it
+       is drawn, and the timer would read cues, scenes and lists that are
+       being filled in on this thread. Doc::loaded is when they are whole. */
+    if (doc() != NULL && doc()->loadStatus() == Doc::Loading)
+        return;
+
     bool again = false;
     {
         QMutexLocker sourcesLocker(&m_sourcesMutex);
@@ -1314,6 +1322,7 @@ Function::SourceGate Function::sourceGate(const FunctionParent &source) const
     {
         g.parentGate = GenericFader::creationGateOf(source.id());
         g.parentStamp = GenericFader::creationStampOf(source.id());
+        g.parentRehearsal = GenericFader::creationRehearsalOf(source.id());
         /* Started by a function from outside the MasterTimer's scope (a
            VC cue list's crossfader stepping on the main thread): its
            parent's gate all the same, looked up where that is safe --
@@ -1323,6 +1332,7 @@ Function::SourceGate Function::sourceGate(const FunctionParent &source) const
             {
                 g.parentGate = parent->previewGate();
                 g.parentStamp = parent->showStamp();
+                g.parentRehearsal = parent->rehearsalGate();
             }
     }
     /* S3: started by a function, it takes that one's stamp (storeGateLocked()
@@ -1342,14 +1352,32 @@ Function::SourceGate Function::sourceGate(const FunctionParent &source) const
     return g;
 }
 
+bool Function::storeRehearsalLocked()
+{
+    if (m_sourceGates.isEmpty())
+        return false;           // stopping: as it was
+    bool rehearsal = true;
+    for (SourceGate &g : m_sourceGates)
+    {
+        /* A function's start counts as its parent's does, latched as the
+           stamp is: a cue a Script launched stays one after it ends. */
+        if (!g.notTheShow && !g.command)
+            g.command = !g.parentRehearsal || !g.parentRehearsal->load(std::memory_order_acquire);
+        if (g.command)
+            rehearsal = false;
+    }
+    return m_rehearsalGate->exchange(rehearsal, std::memory_order_acq_rel) != rehearsal;
+}
+
 bool Function::storeGateLocked()
 {
+    const bool rehearsalChanged = storeRehearsalLocked();
     if (s_showOnlyInUse.load(std::memory_order_relaxed) == false)
     {
         // No Show-only fixture: nothing reads it (OutputRuleKeeper marks a
         // channel only after the gates are worked out for real).
         m_showStamp->store(0, std::memory_order_release);
-        return m_previewGate->exchange(false, std::memory_order_acq_rel) != false;
+        return m_previewGate->exchange(false, std::memory_order_acq_rel) != false || rehearsalChanged;
     }
     bool any = false;
     quint32 best = 0;
@@ -1391,7 +1419,7 @@ bool Function::storeGateLocked()
         changed = m_showStamp->exchange(best, std::memory_order_acq_rel) != best;
         changed = (m_previewGate->exchange(false, std::memory_order_acq_rel) != false) || changed;
     }
-    return changed;
+    return changed || rehearsalChanged;
 }
 
 void Function::refreshPreviewGate()
@@ -1537,6 +1565,9 @@ bool Function::stopAndWait()
 
 int Function::registerAttribute(QString name, int flags, qreal min, qreal max, qreal value)
 {
+    // The list itself moves here (a show given a track): between two frames.
+    BetweenFrames hold(doc());
+    QMutexLocker locker(&m_attributesMutex);
     for (int i = 0; i < m_attributes.count(); i++)
     {
         if (m_attributes[i].m_name == name)
@@ -1570,6 +1601,7 @@ int Function::requestAttributeOverride(int attributeIndex, qreal value)
 
     int attributeID = invalidAttributeId();
 
+    QMutexLocker locker(&m_attributesMutex);
     if (m_attributes.at(attributeIndex).m_flags & Single)
     {
         QMap <int, AttributeOverride>::iterator it = m_overrideMap.begin();
@@ -1603,6 +1635,8 @@ int Function::requestAttributeOverride(int attributeIndex, qreal value)
         qDebug() << name() << "Override requested for existing attribute" << attributeIndex << "value" << value << "single ID" << attributeID;
     }
 
+    locker.unlock();
+
     // actually apply the new override value
     adjustAttribute(value, attributeID);
 
@@ -1611,6 +1645,7 @@ int Function::requestAttributeOverride(int attributeIndex, qreal value)
 
 void Function::releaseAttributeOverride(int attributeId)
 {
+    QMutexLocker locker(&m_attributesMutex);
     if (m_overrideMap.contains(attributeId) == false)
         return;
 
@@ -1625,6 +1660,8 @@ void Function::releaseAttributeOverride(int attributeId)
 
 bool Function::unregisterAttribute(QString name)
 {
+    BetweenFrames hold(doc());
+    QMutexLocker locker(&m_attributesMutex);
     for (int i = 0; i < m_attributes.count(); i++)
     {
         if (m_attributes[i].m_name == name)
@@ -1638,6 +1675,7 @@ bool Function::unregisterAttribute(QString name)
 
 bool Function::renameAttribute(int idx, QString newName)
 {
+    QMutexLocker locker(&m_attributesMutex);
     if (idx < 0 || idx >= m_attributes.count())
         return false;
     m_attributes[idx].m_name = newName;
@@ -1654,6 +1692,7 @@ int Function::adjustAttribute(qreal value, int attributeId)
 
     //qDebug() << name() << "Attribute ID:" << attributeId << ", val:" << value;
 
+    QMutexLocker locker(&m_attributesMutex);
     if (attributeId < OVERRIDE_ATTRIBUTE_START_ID)
     {
         if (attributeId >= m_attributes.count() || m_attributes[attributeId].m_value == value)
@@ -1674,15 +1713,18 @@ int Function::adjustAttribute(qreal value, int attributeId)
         calculateOverrideValue(attrIndex);
     }
 
-    emit attributeChanged(attrIndex, m_attributes[attrIndex].m_isOverridden ?
-                                     m_attributes[attrIndex].m_overrideValue :
-                                     m_attributes[attrIndex].m_value);
+    const Attribute &now = m_attributes.at(attrIndex);
+    const qreal plays = now.m_isOverridden ? now.m_overrideValue : now.m_value;
+    locker.unlock();
+
+    emit attributeChanged(attrIndex, plays);
 
     return attrIndex;
 }
 
 void Function::resetAttributes()
 {
+    QMutexLocker locker(&m_attributesMutex);
     for (int i = 0; i < m_attributes.count(); i++)
     {
         m_attributes[i].m_isOverridden = false;
@@ -1715,9 +1757,12 @@ int Function::getAttributeIndex(QString name) const
 
 QList<Attribute> Function::attributes() const
 {
-    return m_attributes;
+    // A copy of its own: one shared would move the list under a reader.
+    QMutexLocker locker(&m_attributesMutex);
+    return QList<Attribute>(m_attributes.cbegin(), m_attributes.cend());
 }
 
+/** With m_attributesMutex held. */
 void Function::calculateOverrideValue(int attributeIndex)
 {
     if (attributeIndex >= m_attributes.count())

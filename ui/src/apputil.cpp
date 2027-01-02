@@ -23,6 +23,9 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QMessageBox>
+#include <QTextDocument>
+#include <QGraphicsView>
+#include <QGraphicsItem>
 #include <QTextStream>
 #include <QSettings>
 #include <QProcess>
@@ -48,6 +51,7 @@
 #include <QMap>
 #include <QPainter>
 #include <QPointer>
+#include <QMenu>
 #include <QTimer>
 #include <QToolTip>
 #include <QHelpEvent>
@@ -87,6 +91,34 @@
 #include "wledfixture.h"
 #include "universe.h"
 #include "qlcfixturedefcache.h"
+
+/****************************************************************************
+ * Text from elsewhere
+ ****************************************************************************/
+
+QString AppUtil::safeText(const QString &text)
+{
+    if (!text.contains(QLatin1Char('<')) || !Qt::mightBeRichText(text))
+        return text;
+    /* What Qt would open: a picture, a background, a style sheet. The app's
+       own (":/icon.png", qrc:) and one the text carries itself are fine. */
+    static const QRegularExpression named(
+        QStringLiteral("\\b(?:src|background)\\s*+=\\s*+[\"']?+\\s*+(?!:/|qrc:|data:)"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression style(QStringLiteral(
+        "<\\s*link\\b|@import|url\\s*\\("
+        // the same, spelled with an entity or an escape
+        "|style\\s*=\\s*(?:\"[^\"]*[&\\\\]|'[^']*[&\\\\]|[^\\s\"'>]*[&\\\\])|<\\s*style\\b[^<]*\\\\"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (!text.contains(named) && !text.contains(style))
+        return text;
+    // Spelled out, so that asking again changes nothing.
+    QString plain = Qt::convertFromPlainText(text, Qt::WhiteSpaceNormal);
+    plain.replace(QLatin1Char('='), QLatin1String("&#61;"));
+    plain.replace(QLatin1Char('('), QLatin1String("&#40;"));
+    plain.replace(QLatin1Char('@'), QLatin1String("&#64;"));
+    return plain;
+}
 
 /****************************************************************************
  * Application identity
@@ -408,11 +440,28 @@ protected:
         QWidget *w = static_cast<QWidget *>(obj);
         if (w->toolTipDuration() < 0)
             w->setToolTipDuration(AppUtil::toolTipKeepMs());
+        // A name in it that opens a file is shown as it is typed instead.
+        if (const QString safe = AppUtil::safeText(w->toolTip()); safe != w->toolTip())
+            w->setToolTip(safe);
+        const QHelpEvent *help = static_cast<QHelpEvent *>(event);
+        if (QGraphicsView *scene = qobject_cast<QGraphicsView *>(w->parentWidget()))
+        {
+            for (QGraphicsItem *item : scene->items(help->pos()))
+                if (const QString safe = AppUtil::safeText(item->toolTip()); safe != item->toolTip())
+                    item->setToolTip(safe);
+            return false;
+        }
         QAbstractItemView *view = w->parentWidget() != nullptr
                 ? qobject_cast<QAbstractItemView *>(w->parentWidget()) : nullptr;
         if (view == nullptr || view->viewport() != w)
             return false;
-        const QPoint at = static_cast<QHelpEvent *>(event)->globalPos();
+        const QPoint at = help->globalPos();
+        const QString tip = view->indexAt(help->pos()).data(Qt::ToolTipRole).toString();
+        if (const QString safe = AppUtil::safeText(tip); safe != tip)
+        {
+            QToolTip::showText(at, safe, w, QRect(), AppUtil::toolTipKeepMs());
+            return true;
+        }
         QPointer<QWidget> viewport(w);
         QTimer::singleShot(0, this, [viewport, at]() {
             if (viewport == nullptr || QToolTip::isVisible() == false)
@@ -688,6 +737,14 @@ static QString withBundledDefault(const QString &component, const QString &userB
     bundled.replace(QLatin1String("@menu-disabled-text@"),
                     AppUtil::menuDisabledTextColor(QApplication::palette()).name());
     return bundled + "\n" + userBlock;
+}
+
+QAction *AppUtil::execMenuFor(QMenu *menu, QObject *of, const QPoint &at)
+{
+    QPointer<QObject> here(of);
+    QObject::connect(of, &QObject::destroyed, menu, &QWidget::close);
+    QAction *picked = menu->exec(at);
+    return here.isNull() ? nullptr : picked;
 }
 
 QString AppUtil::getStyleSheet(QString component)
