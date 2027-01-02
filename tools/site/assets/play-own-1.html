@@ -77,13 +77,15 @@ const led=(x,y,r,c)=>{const a=c>>16&255,b=c>>8&255,g=c&255,m=Math.max(a,b,g);cx.
  const k=255/m,al=Math.pow(m/255,.6),f=`${a*k|0},${b*k|0},${g*k|0}`;cx.fillStyle=`rgba(${f},${al*.22})`;cx.beginPath();cx.arc(x,y,r*1.9,0,TAU);cx.fill();cx.fillStyle=`rgba(${f},${al})`;cx.beginPath();cx.arc(x,y,r,0,TAU);cx.fill()};
 // Wide flashes are held to three a second: when enough of the lights rise at once more often than that (a quarter of a wall, or a tenth of it each in its own time), the drawing plays slower.
 // A rise is in brightness as drawn: part the strongest colour, part as the eye weighs them.
-const calm=(part=.25)=>({part,now:0,slow:1,near:[],at:[],wide:[],hi:[],ref:[]});
+const calm=(part=.25)=>({part,now:0,slow:1,free:0,rest:-9,near:[],at:[],wide:[],hi:[],ref:[]});
+// How much of a frame to play: none while three fast ones rest, and after a setting changes the pace eases up again until it flashes too fast.
+const pace=(s,dt)=>{if(s.now<s.rest){s.now+=dt;return 0}if(s.free)s.slow=Math.min(1,s.slow*(1+dt*.7));return dt*s.slow};
 const watch=(s,v,dt)=>{const n=v.length,G=k=>Math.pow(k/255,2.2),e=.15,now=s.now+=dt;let ups=0,many=0;
  for(let i=0;i<n;i++){const c=v[i]||0,t=Math.max(c>>16&255,c>>8&255,c&255)/255,u=t?Math.pow(t,-.4):0,r=(c>>16&255)*u,g=(c>>8&255)*u,b=(c&255)*u,m=.4*Math.max(r,g,b)/255+.6*(.2126*G(r)+.7152*G(g)+.0722*G(b)),f=s.ref[i]??m;
   if(s.hi[i]){if(m<f-e){s.hi[i]=0;s.ref[i]=m}else s.ref[i]=Math.max(f,m)}else if(m>f+e){s.hi[i]=1;s.ref[i]=m;ups++;const a=s.at[i]??=[];a.push(now);if(a.length>4)a.shift()}else s.ref[i]=Math.min(f,m);if(s.at[i]?.[3]-s.at[i]?.[0]<1&&s.at[i][3]>now-1)many++}
  s.near=s.near.filter(x=>x[0]>now-.06);s.near.push([now,ups]);
- if(n>9&&many>n*.1){s.slow=Math.max(.05,s.slow*.85);s.at=[]}
- if(s.near.reduce((a,x)=>a+x[1],0)>=n*s.part&&!(now-s.wide.at(-1)<.12)){s.near=[];s.wide.push(now);s.wide=s.wide.slice(-4);const w=now-s.wide[0];if(s.wide.length>3&&w<1.02){s.slow=Math.max(.05,s.slow*Math.min(.92,w/1.1));s.wide=[now]}}};
+ if(n>9&&many>n*.1){s.slow=Math.max(.05,s.slow*.85);s.free=0;s.at=[]}
+ if(s.near.reduce((a,x)=>a+x[1],0)>=n*s.part&&!(now-s.wide.at(-1)<.07)){s.near=[];s.wide.push(now);s.wide=s.wide.slice(-3);const w=now-s.wide[0];if(s.wide.length>2&&w<.66){s.slow=Math.max(.05,s.slow*Math.min(.92,Math.min(now-s.wide[1],s.wide[1]-s.wide[0])/.37));s.free=0;s.rest=s.wide[0]+1.05}}};
 let playing=true,last=0,seen=true;
 const start=()=>{const loop=n=>{if(!playing)return;if(!seen){last=0;setTimeout(()=>requestAnimationFrame(loop),200);return}step(last?Math.min(.05,(n-last)/1000):.016);last=n;show();requestAnimationFrame(loop)};
  $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';if(playing){last=0;requestAnimationFrame(loop)}};

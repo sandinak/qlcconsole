@@ -180,13 +180,15 @@ const led=(x,y,r,c)=>{const a=c>>16&255,b=c>>8&255,g=c&255,m=Math.max(a,b,g);cx.
  const k=255/m,al=Math.pow(m/255,.6),f=`${a*k|0},${b*k|0},${g*k|0}`;cx.fillStyle=`rgba(${f},${al*.22})`;cx.beginPath();cx.arc(x,y,r*1.9,0,TAU);cx.fill();cx.fillStyle=`rgba(${f},${al})`;cx.beginPath();cx.arc(x,y,r,0,TAU);cx.fill()};
 // Wide flashes are held to three a second: when enough of the lights rise at once more often than that (a quarter of a wall, or a tenth of it each in its own time), the drawing plays slower.
 // A rise is in brightness as drawn: part the strongest colour, part as the eye weighs them.
-const calm=(part=.25)=>({part,now:0,slow:1,near:[],at:[],wide:[],hi:[],ref:[]});
+const calm=(part=.25)=>({part,now:0,slow:1,free:0,rest:-9,near:[],at:[],wide:[],hi:[],ref:[]});
+// How much of a frame to play: none while three fast ones rest, and after a setting changes the pace eases up again until it flashes too fast.
+const pace=(s,dt)=>{if(s.now<s.rest){s.now+=dt;return 0}if(s.free)s.slow=Math.min(1,s.slow*(1+dt*.7));return dt*s.slow};
 const watch=(s,v,dt)=>{const n=v.length,G=k=>Math.pow(k/255,2.2),e=.15,now=s.now+=dt;let ups=0,many=0;
  for(let i=0;i<n;i++){const c=v[i]||0,t=Math.max(c>>16&255,c>>8&255,c&255)/255,u=t?Math.pow(t,-.4):0,r=(c>>16&255)*u,g=(c>>8&255)*u,b=(c&255)*u,m=.4*Math.max(r,g,b)/255+.6*(.2126*G(r)+.7152*G(g)+.0722*G(b)),f=s.ref[i]??m;
   if(s.hi[i]){if(m<f-e){s.hi[i]=0;s.ref[i]=m}else s.ref[i]=Math.max(f,m)}else if(m>f+e){s.hi[i]=1;s.ref[i]=m;ups++;const a=s.at[i]??=[];a.push(now);if(a.length>4)a.shift()}else s.ref[i]=Math.min(f,m);if(s.at[i]?.[3]-s.at[i]?.[0]<1&&s.at[i][3]>now-1)many++}
  s.near=s.near.filter(x=>x[0]>now-.06);s.near.push([now,ups]);
- if(n>9&&many>n*.1){s.slow=Math.max(.05,s.slow*.85);s.at=[]}
- if(s.near.reduce((a,x)=>a+x[1],0)>=n*s.part&&!(now-s.wide.at(-1)<.12)){s.near=[];s.wide.push(now);s.wide=s.wide.slice(-4);const w=now-s.wide[0];if(s.wide.length>3&&w<1.02){s.slow=Math.max(.05,s.slow*Math.min(.92,w/1.1));s.wide=[now]}}};
+ if(n>9&&many>n*.1){s.slow=Math.max(.05,s.slow*.85);s.free=0;s.at=[]}
+ if(s.near.reduce((a,x)=>a+x[1],0)>=n*s.part&&!(now-s.wide.at(-1)<.07)){s.near=[];s.wide.push(now);s.wide=s.wide.slice(-3);const w=now-s.wide[0];if(s.wide.length>2&&w<.66){s.slow=Math.max(.05,s.slow*Math.min(.92,Math.min(now-s.wide[1],s.wide[1]-s.wide[0])/.37));s.free=0;s.rest=s.wide[0]+1.05}}};
 let playing=true,last=0,seen=true;
 const start=()=>{const loop=n=>{if(!playing)return;if(!seen){last=0;setTimeout(()=>requestAnimationFrame(loop),200);return}step(last?Math.min(.05,(n-last)/1000):.016);last=n;show();requestAnimationFrame(loop)};
  $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';if(playing){last=0;requestAnimationFrame(loop)}};
@@ -207,7 +209,7 @@ const give=()=>{if(al.apiVersion>=3)al.rgbMapSetColors(cols.filter(Boolean).map(
 const render=()=>{const n=count(),a=COL[cols[0]],b=cols[1]&&al.acceptColors!=1?COL[cols[1]]:a;stepN=(stepN%n+n)%n;
  let c=a;if(al.apiVersion<3&&n>1)c=[16,8,0].reduce((s,k)=>s|Math.round((a>>k&255)+((b>>k&255)-(a>>k&255))*stepN/(n-1))<<k,0);
  const m=al.rgbMap(W,H,c,stepN);map=Array.from({length:W*H},(x,i)=>(m[i/W|0]&&m[i/W|0][i%W]||0)&0xffffff)};
-const step=dt=>{acc+=dt*1000*keep.slow;let k=0;while(acc>=dur&&k++<4){acc-=dur;stepN++;render()}if(k>4)acc=0;watch(keep,map,dt)};
+const step=dt=>{const go=pace(keep,dt);if(!go)return;acc+=go*1000;let k=0;while(acc>=dur&&k++<4){acc-=dur;stepN++;render()}if(k>4)acc=0;watch(keep,map,dt)};
 const show=()=>{const [w,h,d]=size();if(!w)return;const u=Math.min(w*.95/W,(h-(window.CLIP?20:w<700*d?70:84)*d)/H),x0=(w-u*W)/2,y0=(h-u*H)/2+(window.CLIP?0:24*d);cx.fillStyle='#15171c';cx.fillRect(x0-u*.3,y0-u*.3,u*(W+.6),u*(H+.6));
  for(let y=0;y<H;y++)for(let x=0;x<W;x++)led(x0+(x+.5)*u,y0+(y+.5)*u,u*.37,map[y*W+x])};
 const many=()=>al.acceptColors==null?2:al.acceptColors;
@@ -222,7 +224,7 @@ $('pick').innerHTML=IDS.map(k=>[SC[k]().name,k]).sort((a,b)=>a[0].localeCompare(
 const go=d=>{const o=[...$('pick').options],i=o.findIndex(x=>x.value==id);pick(o[(i+d+o.length)%o.length].value)};
 $('pick').onchange=e=>pick(e.target.value);$('next').onclick=()=>go(1);$('prev').onclick=()=>go(-1);
 $('ctl').onclick=e=>{const b=e.target.closest('button');if(!b)return;cols[+b.dataset.c]=b.dataset.n;give();render();panel();$('ctl').querySelector(`[data-c="${b.dataset.c}"][data-n="${b.dataset.n}"]`)?.focus({preventScroll:true});show()};
-$('ctl').oninput=e=>{const t=e.target;if('d' in t.dataset){dur=+t.value;keep.slow=1;$('o_dur').textContent=dur+' ms';return}const p=props()[+t.dataset.p];if(!p)return;keep.slow=1;al[p.write](p.type=='list'?t.value:+t.value);if(p.type!='list')$('o'+t.dataset.p).textContent=t.value;give();render();if(p.type=='list'){const f=t.id;panel();$(f).focus({preventScroll:true})}show()};
+$('ctl').oninput=e=>{const t=e.target;if('d' in t.dataset){dur=+t.value;keep.free=1;$('o_dur').textContent=dur+' ms';return}const p=props()[+t.dataset.p];if(!p)return;keep.free=1;al[p.write](p.type=='list'?t.value:+t.value);if(p.type!='list')$('o'+t.dataset.p).textContent=t.value;give();render();if(p.type=='list'){const f=t.id;panel();$(f).focus({preventScroll:true})}show()};
 pick(wanted);start();
 
 }
