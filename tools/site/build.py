@@ -1446,7 +1446,11 @@ for rp in images:
     im.save(dst, optimize=True)
 for rp in PLAY:
     os.makedirs(os.path.dirname(os.path.join(OUT, "img", rp)), exist_ok=True)
-    shutil.copyfile(os.path.join(REPO, rp), os.path.join(OUT, "img", rp))
+    # {{SCRIPT:path}}: an effect script from the repo, so what plays on the
+    # page is what the app plays.
+    html = re.sub(r"\{\{SCRIPT:([^}]+)\}\}", lambda m: read(m.group(1)).rstrip().rstrip(";"), read(rp))
+    with open(os.path.join(OUT, "img", rp), "w", encoding="utf-8") as f:
+        f.write(html)
 
 # Links to a feature go to its area's page (see FEATURE_URL).
 def _feature_links(html):

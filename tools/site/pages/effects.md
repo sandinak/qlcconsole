@@ -10,6 +10,9 @@ Put an effect on a group of lights and it runs wherever you aimed them,
 most in the look's own colours. qlcconsole comes with more than 70, and 160 more
 from WLED that your other lights can play along with a WLED. Here are a few.
 
+Press **Try it** on any of them to play with it here. That's the app's own effect
+running on a drawing in your browser.
+
 Every clip was recorded in the app. The stage clips are its
 [Rig Overview](/features/rig-overview/), and the pixel clips are its effect
 preview on a bigger grid.
@@ -20,6 +23,13 @@ preview on a bigger grid.
 .fx-grid figure{margin:0;border-radius:10px;overflow:hidden;background:#16181c;color:#f1efe9;display:flex;flex-direction:column}
 .fx-grid video{display:block;width:100%;height:auto;aspect-ratio:8/5;background:#000}
 .fx-grid figcaption{padding:.8em 1em 1em;font-size:.95em;line-height:1.5;margin:0;text-align:left;color:#f1efe9}
+.fx-grid{grid-auto-flow:dense}.fx-grid figure{position:relative}
+.fx-pic{display:block;width:100%;height:auto;aspect-ratio:8/5;object-fit:cover}
+.fx-try{position:absolute;right:10px;top:10px;min-height:44px;padding:0 1em;border:0;border-radius:8px;background:#ff9f2e;color:#16181c;font:inherit;font-weight:700;cursor:pointer}
+.fx-try:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+.fx-grid .fx-open{grid-column:1/-1;display:block;scroll-margin-top:5em}
+.fx-open video,.fx-open .fx-pic{display:none}.fx-open iframe{display:block;width:100%;height:500px;border:0}
+.fx-open .fx-try{top:auto;bottom:14px;right:14px;background:#3a3d45;color:#f1efe9}.fx-open figcaption{padding-right:9em;min-height:72px}
 .fx-grid h3{font-size:1.15em;margin:0 0 .25em;color:#f1efe9}
 .fx-grid p{margin:0 0 .5em}
 .fx-grid .fx-for{margin:0;color:#b4b7bd;font-size:.93em}
@@ -40,8 +50,8 @@ preview on a bigger grid.
 These begin at the look's target, a performer or a prop, and travel out across the look's lights, by where they stand on the plot. With no target they begin at centre stage.
 
 <div class="fx-grid">
-<figure id="fire-spread"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-fire-spread-1.jpg" aria-label="Fire Spread playing"><source src="../assets/fx-fire-spread-1.mp4" type="video/mp4"></video><figcaption><h3>Fire Spread</h3><p>The stage catches fire from one point and the fire runs outward, each light flaring as it catches.</p><p class="fx-for">Good for: a burning house, a witch's curse, a last chorus</p></figcaption></figure>
-<figure id="spell-spread"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-spell-spread-1.jpg" aria-label="Spell Spread playing"><source src="../assets/fx-spell-spread-1.mp4" type="video/mp4"></video><figcaption><h3>Spell Spread</h3><p>One colour reaches each light in turn and stays. Until it arrives, a light keeps the look it had.</p><p class="fx-for">Good for: magic, a blush of sunrise, a change of mood</p></figcaption></figure>
+<figure id="fire-spread"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-fire-spread-1.jpg" aria-label="Fire Spread playing"><source src="../assets/fx-fire-spread-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="fire-spread" aria-label="Try Fire Spread">&#9654; Try it</button><figcaption><h3>Fire Spread</h3><p>The stage catches fire from one point and the fire runs outward, each light flaring as it catches.</p><p class="fx-for">Good for: a burning house, a dragon's breath, a last chorus</p></figcaption></figure>
+<figure id="spell-spread"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-spell-spread-1.jpg" aria-label="Spell Spread playing"><source src="../assets/fx-spell-spread-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="spell-spread" aria-label="Try Spell Spread">&#9654; Try it</button><figcaption><h3>Spell Spread</h3><p>One colour reaches each light in turn and stays. Until it arrives, a light keeps the look it had.</p><p class="fx-for">Good for: magic, a blush of sunrise, a change of mood</p></figcaption></figure>
 </div>
 
 ## Colour and shimmer
@@ -49,9 +59,9 @@ These begin at the look's target, a performer or a prop, and travel out across t
 On pars, pixel bars and strips alike.
 
 <div class="fx-grid">
-<figure id="rainbow"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-rainbow-1.jpg" aria-label="Rainbow playing"><source src="../assets/fx-rainbow-1.mp4" type="video/mp4"></video><figcaption><h3>Rainbow</h3><p>Colour turns through every hue across the rig. Give it one colour and it makes a wave of that colour instead.</p><p class="fx-for">Good for: finales, curtain call</p></figcaption></figure>
-<figure id="color-chase"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-color-chase-1.jpg" aria-label="Color Chase playing"><source src="../assets/fx-color-chase-1.mp4" type="video/mp4"></video><figcaption><h3>Color Chase</h3><p>A band of one colour runs through the lights with a second colour behind it.</p><p class="fx-for">Good for: dance numbers, a driving verse</p></figcaption></figure>
-<figure id="firelight"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-firelight-1.jpg" aria-label="Firelight playing"><source src="../assets/fx-firelight-1.mp4" type="video/mp4"></video><figcaption><h3>Firelight</h3><p>Warm colours flicker, every light and every pixel on its own.</p><p class="fx-for">Good for: campfires, hearths, torches</p></figcaption></figure>
+<figure id="rainbow"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-rainbow-1.jpg" aria-label="Rainbow playing"><source src="../assets/fx-rainbow-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="rainbow" aria-label="Try Rainbow">&#9654; Try it</button><figcaption><h3>Rainbow</h3><p>Colour turns through every hue across the rig. Give it one colour and it makes a wave of that colour instead.</p><p class="fx-for">Good for: finales, curtain call</p></figcaption></figure>
+<figure id="color-chase"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-color-chase-1.jpg" aria-label="Color Chase playing"><source src="../assets/fx-color-chase-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="color-chase" aria-label="Try Color Chase">&#9654; Try it</button><figcaption><h3>Color Chase</h3><p>A band of one colour runs through the lights with a second colour behind it.</p><p class="fx-for">Good for: dance numbers, a driving verse</p></figcaption></figure>
+<figure id="firelight"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-firelight-1.jpg" aria-label="Firelight playing"><source src="../assets/fx-firelight-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="firelight" aria-label="Try Firelight">&#9654; Try it</button><figcaption><h3>Firelight</h3><p>Warm colours flicker, every light and every pixel on its own.</p><p class="fx-for">Good for: campfires, hearths, torches</p></figcaption></figure>
 </div>
 
 ## Moving heads
@@ -59,9 +69,9 @@ On pars, pixel bars and strips alike.
 Movement runs round wherever you aimed the lights, so the same effect works on any target.
 
 <div class="fx-grid">
-<figure id="ballyhoo"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-ballyhoo-1.jpg" aria-label="Ballyhoo playing"><source src="../assets/fx-ballyhoo-1.mp4" type="video/mp4"></video><figcaption><h3>Ballyhoo</h3><p>Wide sweeps, each head on its own path.</p><p class="fx-for">Good for: walk-ins, award shows, a key change</p></figcaption></figure>
-<figure id="stage-shape"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-stage-shape-1.jpg" aria-label="Stage Shape playing"><source src="../assets/fx-stage-shape-1.mp4" type="video/mp4"></video><figcaption><h3>Stage Shape</h3><p>The heads share out a circle, line, star or polygon and draw it on the floor round your target.</p><p class="fx-for">Good for: framing a soloist</p></figcaption></figure>
-<figure id="sweep"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-sweep-1.jpg" aria-label="Sweep playing"><source src="../assets/fx-sweep-1.mp4" type="video/mp4"></video><figcaption><h3>Sweep</h3><p>The heads scan together, each a moment after the one before.</p><p class="fx-for">Good for: build-ups, big choruses</p></figcaption></figure>
+<figure id="ballyhoo"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-ballyhoo-1.jpg" aria-label="Ballyhoo playing"><source src="../assets/fx-ballyhoo-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="ballyhoo" aria-label="Try Ballyhoo">&#9654; Try it</button><figcaption><h3>Ballyhoo</h3><p>Wide sweeps, each head on its own path.</p><p class="fx-for">Good for: walk-ins, award shows, a key change</p></figcaption></figure>
+<figure id="stage-shape"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-stage-shape-1.jpg" aria-label="Stage Shape playing"><source src="../assets/fx-stage-shape-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="stage-shape" aria-label="Try Stage Shape">&#9654; Try it</button><figcaption><h3>Stage Shape</h3><p>The heads share out a circle, line, star or polygon and draw it on the floor round your target.</p><p class="fx-for">Good for: framing a soloist</p></figcaption></figure>
+<figure id="sweep"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-sweep-1.jpg" aria-label="Sweep playing"><source src="../assets/fx-sweep-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="sweep" aria-label="Try Sweep">&#9654; Try it</button><figcaption><h3>Sweep</h3><p>The heads scan together, each a moment after the one before.</p><p class="fx-for">Good for: build-ups, big choruses</p></figcaption></figure>
 </div>
 
 ## Follow spot
@@ -69,7 +79,7 @@ Movement runs round wherever you aimed the lights, so the same effect works on a
 You fly this one yourself, from a game controller (on macOS and Linux for now).
 
 <div class="fx-grid fx-wide">
-<figure id="followspot"><video class="fx" width="960" height="600" muted loop playsinline preload="none" poster="../assets/fx-followspot-1.jpg" aria-label="Two heads following a performer across the stage"><source src="../assets/fx-followspot-1.mp4" type="video/mp4"></video><figcaption><h3>Followspot</h3><p>Aim a few heads at a performer, push the stick, and they all walk across the stage together. Let go and they hold.</p><p class="fx-for">Good for: solos, and anyone who never stands in the same place twice</p><p class="fx-more"><a href="/features/running-the-show/#the-follow-spot">More on the follow spot</a></p></figcaption></figure>
+<figure id="followspot"><video class="fx" width="960" height="600" muted loop playsinline preload="none" poster="../assets/fx-followspot-1.jpg" aria-label="Two heads following a performer across the stage"><source src="../assets/fx-followspot-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="followspot" aria-label="Try Followspot">&#9654; Try it</button><figcaption><h3>Followspot</h3><p>Aim a few heads at a performer, push the stick, and they all walk across the stage together. Let go and they hold.</p><p class="fx-for">Good for: solos, and anyone who never stands in the same place twice</p><p class="fx-more"><a href="/features/running-the-show/#the-follow-spot">More on the follow spot</a></p></figcaption></figure>
 </div>
 
 ## Pixel boxes, bars and strips
@@ -77,12 +87,12 @@ You fly this one yourself, from a game controller (on macOS and Linux for now).
 The Matrix effects treat a group of pixels as one picture, however many lights it's made of.
 
 <div class="fx-grid">
-<figure id="matrix-ripple"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-ripple-1.jpg" aria-label="Matrix Ripple playing"><source src="../assets/fx-matrix-ripple-1.mp4" type="video/mp4"></video><figcaption><h3>Matrix Ripple</h3><p>Rings spread from the middle, on the beat or free.</p><p class="fx-for">Good for: a kick drum, water</p></figcaption></figure>
-<figure id="matrix-spiral"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-spiral-1.jpg" aria-label="Matrix Spiral playing"><source src="../assets/fx-matrix-spiral-1.mp4" type="video/mp4"></video><figcaption><h3>Matrix Spiral</h3><p>Arms of your colours turn round the middle.</p><p class="fx-for">Good for: dream sequences, hypnosis, a fairground</p></figcaption></figure>
-<figure id="matrix-kaleidoscope"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-kaleidoscope-1.jpg" aria-label="Matrix Kaleidoscope playing"><source src="../assets/fx-matrix-kaleidoscope-1.mp4" type="video/mp4"></video><figcaption><h3>Matrix Kaleidoscope</h3><p>Your colours tumble and mirror round the middle.</p><p class="fx-for">Good for: dream ballets, psychedelic numbers</p></figcaption></figure>
-<figure id="matrix-noise"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-noise-1.jpg" aria-label="Matrix Noise playing"><source src="../assets/fx-matrix-noise-1.mp4" type="video/mp4"></video><figcaption><h3>Matrix Noise</h3><p>Slow clouds of your colours drift across the pixels.</p><p class="fx-for">Good for: underscoring, dream scenes</p></figcaption></figure>
-<figure id="matrix-rain"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-rain-1.jpg" aria-label="Matrix Rain playing"><source src="../assets/fx-matrix-rain-1.mp4" type="video/mp4"></video><figcaption><h3>Matrix Rain</h3><p>Drops fall down the pixels with a fading tail.</p><p class="fx-for">Good for: storms, a computer screen</p></figcaption></figure>
-<figure id="matrix-eq"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-eq-1.jpg" aria-label="Matrix EQ playing"><source src="../assets/fx-matrix-eq-1.mp4" type="video/mp4"></video><figcaption><h3>Matrix EQ</h3><p>Equaliser bars follow the audio input. With no audio they move on the beat.</p><p class="fx-for">Good for: bands, dance floors</p></figcaption></figure>
+<figure id="matrix-ripple"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-ripple-1.jpg" aria-label="Matrix Ripple playing"><source src="../assets/fx-matrix-ripple-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="matrix-ripple" aria-label="Try Matrix Ripple">&#9654; Try it</button><figcaption><h3>Matrix Ripple</h3><p>Rings spread from the middle, on the beat or free.</p><p class="fx-for">Good for: a kick drum, water</p></figcaption></figure>
+<figure id="matrix-spiral"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-spiral-1.jpg" aria-label="Matrix Spiral playing"><source src="../assets/fx-matrix-spiral-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="matrix-spiral" aria-label="Try Matrix Spiral">&#9654; Try it</button><figcaption><h3>Matrix Spiral</h3><p>Arms of your colours turn round the middle.</p><p class="fx-for">Good for: dream sequences, hypnosis, a fairground</p></figcaption></figure>
+<figure id="matrix-kaleidoscope"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-kaleidoscope-1.jpg" aria-label="Matrix Kaleidoscope playing"><source src="../assets/fx-matrix-kaleidoscope-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="matrix-kaleidoscope" aria-label="Try Matrix Kaleidoscope">&#9654; Try it</button><figcaption><h3>Matrix Kaleidoscope</h3><p>Your colours tumble and mirror round the middle.</p><p class="fx-for">Good for: dream ballets, psychedelic numbers</p></figcaption></figure>
+<figure id="matrix-noise"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-noise-1.jpg" aria-label="Matrix Noise playing"><source src="../assets/fx-matrix-noise-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="matrix-noise" aria-label="Try Matrix Noise">&#9654; Try it</button><figcaption><h3>Matrix Noise</h3><p>Slow clouds of your colours drift across the pixels.</p><p class="fx-for">Good for: underscoring, dream scenes</p></figcaption></figure>
+<figure id="matrix-rain"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-rain-1.jpg" aria-label="Matrix Rain playing"><source src="../assets/fx-matrix-rain-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="matrix-rain" aria-label="Try Matrix Rain">&#9654; Try it</button><figcaption><h3>Matrix Rain</h3><p>Drops fall down the pixels with a fading tail.</p><p class="fx-for">Good for: storms, a computer screen</p></figcaption></figure>
+<figure id="matrix-eq"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-matrix-eq-1.jpg" aria-label="Matrix EQ playing"><source src="../assets/fx-matrix-eq-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="matrix-eq" aria-label="Try Matrix EQ">&#9654; Try it</button><figcaption><h3>Matrix EQ</h3><p>Equaliser bars follow the audio input. With no audio they move on the beat.</p><p class="fx-for">Good for: bands, dance floors</p></figcaption></figure>
 </div>
 
 ## Make it yours
@@ -115,6 +125,11 @@ Catch is easier to play with than to read about. This is a drawing in your brows
 
 <figure class="fx-play" id="play-catch"><button type="button" data-play="../assets/play-catch-1.html"><img src="../assets/play-catch-1.jpg" width="1040" height="560" loading="lazy" alt="A drawn stage: four pink beams cross two rows of pars, and the pars they have crossed are lit"><span>&#9654; Play with Catch</span></button></figure>
 
+<div class="fx-grid">
+<figure id="ring"><img class="fx-pic" src="../assets/play-ring-1.jpg" width="640" height="400" loading="lazy" alt="A drawn stage: a pink ring of light runs out across pars and steps from a performer"><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="ring" aria-label="Try Ring, Stomp and Heartbeat">&#9654; Try it</button><figcaption><h3>Ring, Stomp and Heartbeat</h3><p>Drag the performer and watch where each ring starts.</p></figcaption></figure>
+<figure id="mirror-ball"><img class="fx-pic" src="../assets/play-mirror-ball-1.jpg" width="640" height="400" loading="lazy" alt="A drawn stage: spots of white light on steps and pars lit dim blue"><button type="button" class="fx-try" data-play="../assets/play-fx-1.html" data-fx="mirror-ball" aria-label="Try Mirror Ball">&#9654; Try it</button><figcaption><h3>Mirror Ball</h3><p>Hang the ball in front, overhead or upstage, and turn it.</p></figcaption></figure>
+</div>
+
 ## What we're working on
 
 These aren't in 0.7 or in the download, and they may still change. Play with them in the drawing below. It isn't the app.
@@ -137,6 +152,11 @@ var o=new IntersectionObserver(function(es){es.forEach(function(e){
 if(e.isIntersecting){var p=e.target.play();if(p)p.catch(function(x){if(x.name=="NotAllowedError")e.target.controls=true})}else e.target.pause()})},{threshold:.35});
 v.forEach(function(x){o.observe(x)})})();
 (function(){var f=[];
-document.querySelectorAll(".fx-play button").forEach(function(b){b.onclick=function(){
-var i=document.createElement("iframe");i.title=b.textContent.slice(2);i.src=b.dataset.play;f.push(i);b.replaceWith(i);i.focus()}});
-addEventListener("message",function(e){f.forEach(function(i){if(e.source==i.contentWindow&&e.data.qcPlay)i.style.height=e.data.qcPlay+"px"})})})();</script>
+function frame(b,t){var i=document.createElement("iframe");i.title=t;i.src=b.dataset.play+(b.dataset.fx?"?p="+b.dataset.fx:"");f.push(i);return i}
+document.querySelectorAll(".fx-play button").forEach(function(b){b.onclick=function(){var i=frame(b,b.textContent.slice(2));b.replaceWith(i);i.focus()}});
+document.querySelectorAll(".fx-try").forEach(function(b){var g=b.parentNode,v=g.querySelector("video"),h=b.innerHTML,l=b.getAttribute("aria-label");
+b.fxClose=function(){g.querySelector("iframe").remove();g.classList.remove("fx-open");b.innerHTML=h;b.setAttribute("aria-label",l);if(v&&!v.controls)v.play().catch(function(){})};
+b.onclick=function(){if(g.classList.contains("fx-open")){b.fxClose();b.focus();return}
+document.querySelectorAll(".fx-open .fx-try").forEach(function(o){o.fxClose()});
+g.classList.add("fx-open");if(v)v.pause();g.insertBefore(frame(b,l),g.firstChild);b.textContent="Close";b.setAttribute("aria-label","Close "+l.slice(4));g.scrollIntoView({block:"start"})}});
+addEventListener("message",function(e){f.forEach(function(i){if(i.contentWindow&&e.source==i.contentWindow&&e.data.qcPlay)i.style.height=e.data.qcPlay+"px"})})})();</script>
