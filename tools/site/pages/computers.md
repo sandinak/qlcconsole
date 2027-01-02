@@ -14,7 +14,7 @@ on, so that is what we'd pick. Any of them has the power for a school show.
 | **Mac** | macOS 12 or later, Apple silicon or Intel | One app for both, signed and checked by Apple | Best: our shows run on it |
 | **Windows** | 64-bit Windows 10 or 11 | An installer, no administrator needed | Good, measured less: not yet used on a show of ours |
 | **Linux** | A 64-bit Intel or AMD PC, Ubuntu 22.04 or newer | One AppImage file | Very good: hours of a real show |
-| **Raspberry Pi** | A Pi 5 with 64-bit Debian 13 | None yet: you build it | Good for a small fixed rig |
+| **Raspberry Pi** | A Pi 5 with 64-bit Debian 13 | None: you build it from source | Good for a small fixed rig |
 
 [Download qlcconsole](/download/)
 
@@ -22,7 +22,7 @@ on, so that is what we'd pick. Any of them has the power for a school show.
 
 The same download runs on Apple silicon and Intel Macs. Our own Macs run
 macOS 26 and 27. We've checked the download on a clean Intel Mac with
-macOS 13, and run 0.6.1 on an Intel Mac with macOS 12. The full test suite runs on a
+macOS 13, and run 0.6.3 on an Intel Mac with macOS 12. The full test suite runs on a
 Mac before every release.
 
 An Intel Mac sends DMX well, but its 3D Rig Overview is about four times
@@ -55,7 +55,7 @@ commands to copy.
 ## Raspberry Pi
 
 A Raspberry Pi 5 can run a small fixed rig. It needs the 64-bit Raspberry Pi
-OS based on Debian 13. There is no ready-made download yet, so someone has to
+OS based on Debian 13. There is no ready-made download, so someone has to
 [build it on the Pi](../../../docs/dev/RASPI.md), which takes about 35 minutes.
 
 We've only run the console on a Pi 5. An older Pi 3 makes a good
