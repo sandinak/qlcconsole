@@ -692,7 +692,7 @@ app picks the light that asks for the least walking.
 | Setting | Does |
 |---|---|
 | **What** | **One Giant**: one light, one shadow. **In Colour**: three lights side by side share the layer's colour, one its red, one its green, one its blue. Where the person blocks one of them the other two show, so in white light the shadows are cyan, magenta and yellow. It takes lights that mix colours, at least 1' (30 cm) apart |
-| **Shadow Height** | From the stage deck to the top of the head's shadow (16', 4.88 m) |
+| **Shadow Height** | From the stage deck to the top of the head's shadow, 16' (4.88 m) to start with |
 
 Under **More Effect Settings**:
 
