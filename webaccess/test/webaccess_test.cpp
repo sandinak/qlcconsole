@@ -599,10 +599,11 @@ void WebAccess_Test::aRefusedUploadHearsWhy()
     QTRY_COMPARE_WITH_TIMEOUT(upload.state(), QAbstractSocket::UnconnectedState, 15000);
     QVERIFY(upload.readAll().startsWith("HTTP/1.1 413"));
 
-    // One that never stops is cut all the same (looked at every 50 ms here).
-    m_web->m_net->call([](QHttpServer *s) { s->setStallMs(50); });
+    // One that never stops is cut all the same (looked at every 50 ms here,
+    // once it has its answer: a slow computer needs longer to ask).
     QTcpSocket endless;
     QVERIFY(begin(endless, "Content-Length: 2000000000"));
+    m_web->m_net->call([](QHttpServer *s) { s->setStallMs(50); });
     QElapsedTimer t;
     t.start();
     while (endless.state() == QAbstractSocket::ConnectedState && t.elapsed() < 20000)
@@ -611,6 +612,7 @@ void WebAccess_Test::aRefusedUploadHearsWhy()
         QTest::qWait(10);
     }
     QVERIFY(endless.state() != QAbstractSocket::ConnectedState);
+    m_web->m_net->call([](QHttpServer *s) { s->setStallMs(QHttpServer::kStallMs); });
     QTRY_COMPARE(m_web->m_net->call([](QHttpServer *s) { return s->connectionCount(); }), 0);
     QCOMPARE(m_web->m_net->call([](QHttpServer *s) { return s->m_bodiesArriving; }), quint64(0));
     // Anyone else is answered as ever.

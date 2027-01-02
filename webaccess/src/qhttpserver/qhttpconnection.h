@@ -124,6 +124,7 @@ private:
      *  this end closes (slotStalled()). Closed on while it sends, it may
      *  never see the answer, only a broken connection. */
     bool m_refused = false;
+    int hearOutMs() const;          ///< how long a look is
     bool m_heardMore = false;       ///< it sent more since the last look
     int m_looksLeft = 0;            ///< and is cut off after this many
     /** The body of the request being read: what it may hold, what it holds */
