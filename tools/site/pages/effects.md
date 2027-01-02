@@ -11,7 +11,8 @@ most in the look's own colours. qlcconsole comes with more than 70, and 160 more
 from WLED that your other lights can play along with a WLED. Here are a few.
 
 Press **Try it** on any of them to play with it here. That's the app's own effect
-running on a drawing in your browser.
+running on a drawing in your browser. The follow spot there is a drawing too,
+with a stick to push.
 
 Every clip was recorded in the app. The stage clips are its
 [Rig Overview](/features/rig-overview/), and the pixel clips are its effect
@@ -23,7 +24,7 @@ preview on a bigger grid.
 .fx-grid figure{margin:0;border-radius:10px;overflow:hidden;background:#16181c;color:#f1efe9;display:flex;flex-direction:column}
 .fx-grid video{display:block;width:100%;height:auto;aspect-ratio:8/5;background:#000}
 .fx-grid figcaption{padding:.8em 1em 1em;font-size:.95em;line-height:1.5;margin:0;text-align:left;color:#f1efe9}
-.fx-grid{grid-auto-flow:dense}.fx-grid figure{position:relative}
+.fx-grid{grid-auto-flow:dense}.fx-grid figure{position:relative;scroll-margin:5em 0 1em}
 .fx-pic{display:block;width:100%;height:auto;aspect-ratio:8/5;object-fit:cover}
 .fx-try{position:absolute;right:10px;top:10px;min-height:44px;padding:0 1em;border:0;border-radius:8px;background:#ff9f2e;color:#16181c;font:inherit;font-weight:700;cursor:pointer}
 .fx-try:focus-visible{outline:3px solid #fff;outline-offset:-5px}
@@ -156,7 +157,7 @@ function frame(b,t){var i=document.createElement("iframe");i.title=t;i.src=b.dat
 document.querySelectorAll(".fx-play button").forEach(function(b){b.onclick=function(){var i=frame(b,b.textContent.slice(2));b.replaceWith(i);i.focus()}});
 document.querySelectorAll(".fx-try").forEach(function(b){var g=b.parentNode,v=g.querySelector("video"),h=b.innerHTML,l=b.getAttribute("aria-label");
 b.fxClose=function(){g.querySelector("iframe").remove();g.classList.remove("fx-open");b.innerHTML=h;b.setAttribute("aria-label",l);if(v&&!v.controls)v.play().catch(function(){})};
-b.onclick=function(){if(g.classList.contains("fx-open")){b.fxClose();b.focus();return}
+b.onclick=function(){if(g.classList.contains("fx-open")){b.fxClose();b.focus({preventScroll:true});g.scrollIntoView({block:"nearest"});return}
 document.querySelectorAll(".fx-open .fx-try").forEach(function(o){o.fxClose()});
 g.classList.add("fx-open");if(v)v.pause();g.insertBefore(frame(b,l),g.firstChild);b.textContent="Close";b.setAttribute("aria-label","Close "+l.slice(4));g.scrollIntoView({block:"start"})}});
 addEventListener("message",function(e){f.forEach(function(i){if(i.contentWindow&&e.source==i.contentWindow&&e.data.qcPlay)i.style.height=e.data.qcPlay+"px"})})})();</script>
