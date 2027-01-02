@@ -82,7 +82,8 @@ docs/design/DEPTH_PLAN.md, on next):
   Library's group rows, Preview in Design as a setting, tips with an off
   switch (PR #31), the Timeline's video and rig side by side (PR #49).
 - *Effects*: Ring with Stomp and Heartbeat (goes with a follow spot on the
-  same target), Matrix Veins (PR #43), Mirror Ball (PR #52), Matrix Zips,
+  same target), the follow spot's trail on the floor lights (PR #334),
+  Matrix Veins (PR #43), Mirror Ball (PR #52), Matrix Zips,
   Beam Shapes, Laser Pattern Chase and Step Climb with the effect browser
   grouped by job (PR #53), the effect engine speed-up (writeDMX 8.4 → 2.7
   ms, cached base values, number answers).
