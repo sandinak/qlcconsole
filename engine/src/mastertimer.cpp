@@ -18,6 +18,7 @@
   limitations under the License.
 */
 
+#include <atomic>
 #include <QDebug>
 #include <QSettings>
 #include <climits>
@@ -41,6 +42,7 @@
 #include "mastertimer.h"
 #include "dmxsource.h"
 #include "effectscriptrunner.h"
+#include "chaser.h"
 #include "function.h"
 #include "universe.h"
 #include "doc.h"
@@ -107,6 +109,9 @@ static thread_local bool t_inTimerFrame = false;
 uint MasterTimer::s_frequency = 50;
 uint MasterTimer::s_tick = 20;
 
+/** The timer that sends frames now, or none: its frame rate is everyone's */
+static std::atomic<const MasterTimer *> s_sending{nullptr};
+
 //#define DEBUG_MASTERTIMER
 
 #ifdef DEBUG_MASTERTIMER
@@ -137,9 +142,15 @@ MasterTimer::MasterTimer(Doc* doc)
     m_tickCpuPeakUs.storeRelaxed(0);
 
     /* A rate whose frame is not a whole number of ms is put to the nearest
-       one that is: tick() is in ms, so 60 Hz ran every fade 4% slow. */
-    s_frequency = savedFrameRate();
-    s_tick = 1000 / s_frequency;
+       one that is: tick() is in ms, so 60 Hz ran every fade 4% slow.
+       Not while a show plays: a second show in memory (Remap Fixtures, a part
+       of another show opened) read a rate changed in Settings "from the next
+       start", and every fade ran by its tick at the old one's frames. */
+    if (s_sending.load() == nullptr)
+    {
+        s_frequency = savedFrameRate();
+        s_tick = 1000 / s_frequency;
+    }
 }
 
 MasterTimer::~MasterTimer()
@@ -156,6 +167,8 @@ void MasterTimer::start()
     Q_ASSERT(d_ptr != NULL);
     /* The thread isn't running: the time it was stopped isn't a late frame */
     m_lastFrameNs = 0;
+    const MasterTimer *none = nullptr;
+    s_sending.compare_exchange_strong(none, this);
     d_ptr->start();
 }
 
@@ -169,6 +182,8 @@ void MasterTimer::stop()
     Q_ASSERT(d_ptr != NULL);
     stopAllFunctions();
     d_ptr->stop();
+    const MasterTimer *me = this;
+    s_sending.compare_exchange_strong(me, nullptr);
 
     /* After the timer thread has fully stopped, clear any remaining function
      * pointers to prevent dangling references if a function slipped through
@@ -724,8 +739,17 @@ void MasterTimer::timerTickFunctions(QList<Universe *> universes)
                                                         &function->rehearsalGate());
                 if (function->stopped() == false && m_stopAllFunctions == false)
                 {
-                    // (One whose new start was put off to this tick runs from the start queue below.)
-                    if (firstIteration && m_putOff.contains(function) == false)
+                    /* One whose new start was put off to this frame, or that
+                       was stopped and started again since the last one, is
+                       started below, from its start. Written here too, where
+                       it had got to, a script at its last line ended the new
+                       run before it began. Not so a cue list: the GO that
+                       starts it again is spent here, on the run it was given
+                       to, and a Hazard hold with it (HazardArming_Test::
+                       aGoDuringFadeAndStopStillFires). */
+                    const bool startsBelow = m_putOff.contains(function)
+                        || (m_startQueue.contains(function) && qobject_cast<Chaser *>(function) == nullptr);
+                    if (firstIteration && !startsBelow)
                         timedWrite(function);
                 }
                 else
@@ -952,7 +976,7 @@ double MasterTimer::bpm() const
 
 void MasterTimer::setBpm(double bpm)
 {
-    if (!(bpm >= 1.0 && bpm <= 999.0))
+    if (!(bpm >= 1.0 && bpm <= MaxBpm))
         return;
     int rounded;
     {

@@ -23,6 +23,7 @@
 
 #include "nolightzone.h"
 #include "qlcphysical.h"
+#include "qlcfile.h"
 
 QString NoLightZone::kindToString(int kind)
 {
@@ -149,12 +150,12 @@ bool NoLightZone::loadXML(QXmlStreamReader &r, NoLightZone &z)
     const QXmlStreamAttributes a = r.attributes();
     z.id = a.value(QStringLiteral("ID")).toUInt();
     z.name = a.value(QStringLiteral("Name")).toString();
-    z.x = a.value(QStringLiteral("X")).toFloat();
-    z.y = a.value(QStringLiteral("Y")).toFloat();
-    z.width = qMax(0.1f, a.value(QStringLiteral("W")).toFloat());
-    z.depth = qMax(0.1f, a.value(QStringLiteral("D")).toFloat());
-    z.floorZ = a.value(QStringLiteral("Z")).toFloat();
-    z.height = qMax(0.1f, a.value(QStringLiteral("H")).toFloat());
+    z.x = float(QLCFile::number(a.value(QStringLiteral("X"))));
+    z.y = float(QLCFile::number(a.value(QStringLiteral("Y"))));
+    z.width = qMax(0.1f, float(QLCFile::number(a.value(QStringLiteral("W")))));
+    z.depth = qMax(0.1f, float(QLCFile::number(a.value(QStringLiteral("D")))));
+    z.floorZ = float(QLCFile::number(a.value(QStringLiteral("Z"))));
+    z.height = qMax(0.1f, float(QLCFile::number(a.value(QStringLiteral("H")))));
     z.kind = stringToKind(a.value(QStringLiteral("Kind")).toString());
     if (z.name.isEmpty())
         z.name = QStringLiteral("Zone %1").arg(z.id + 1);

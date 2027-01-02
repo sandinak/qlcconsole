@@ -122,10 +122,40 @@ private slots:
      *  look's level, effect channels untouched; the relay is not its; a
      *  pixel not yet reached is not written. */
     void spellSpreadOnTheShowsKinds();
+    /** Ring in a colour of its own: each light is lit while the ring's front
+     *  is up to one Ring Width past it, nearest the target first (In: the
+     *  farthest first), and nothing at all is said of a light no ring is
+     *  on; fainter with distance as asked. */
+    void ringRunsOutFromTheTargetAndIsGone();
+    /** In a layer's own Colour: the layer's light is the ring -- down
+     *  between the rings (Between Rings: that much stays on), up to the
+     *  look's level where one is. */
+    void ringInTheLayersColourIsItsLight();
+    /** Heartbeat: a strong ring and a softer one a third of a second behind
+     *  it. Once: ends when the last ring is off the last light, and not
+     *  before; Stomp's settings end too. */
+    void ringHeartbeatBeatsTwiceAndOnceEnds();
+    /** A stomp on a stomp: the first ring runs on out while the second sets
+     *  out; a narrow fast ring still shows on every light. */
+    void ringStompedAgainKeepsTheFirstGoing();
+    /** The target a follow spot flies: a ring on its way keeps the point it
+     *  set out from, the next sets out from where they are now; one running
+     *  in closes on them. Fire Spread measures from where they are now. The
+     *  plot showing another blocking changes neither. */
+    void theTargetIsWhereTheFollowSpotHasIt();
+    /** Through the runner and the faders to DMX: over a blue cue the ring
+     *  goes by and the blue is back, on step bars and on a par's dimmer. */
+    void ringLeavesTheCueUnderItAsItWas();
+    /** Over a bar whose cells share one dimmer, the cue's at 0, part way up
+     *  and full: only the cells a ring is on change, every frame, and the
+     *  rest give the light they did. */
+    void ringOnABarWithOneDimmer_data();
+    void ringOnABarWithOneDimmer();
     /** The spreads over 96 step bars (6,144 heads): what a tick costs,
      *  host and script, reported (QLC_SHOT_DIR gets the numbers); the
-     *  places are worked out once at that size. Lightning Spread's script
-     *  and Mirror Ball's cost no more than twice Fire Spread's, spreading. */
+     *  places are worked out once at that size. Lightning Spread's script,
+     *  Mirror Ball's and Ring's cost no more than twice Fire Spread's,
+     *  spreading. */
     void theStepBarsTickCost();
     /** What the HOST costs a tick over the same 96 bars, piece by piece
      *  (the cells, the look's base values, the per-head arguments, reading

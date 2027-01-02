@@ -69,6 +69,15 @@ public:
     /** Stop the runner */
     void stop();
 
+    /** Clips about to be deleted from the show: not looked at again. What
+     *  one of them started plays on to its end. Between frames only. */
+    void letGo(const QList<ShowFunction *> &clips);
+
+    /** The Doc is about to delete function @p fid. Told by the Show, under
+     *  its runner lock: this runner is made and deleted on the timer thread,
+     *  and one connected to the Doc itself was deleted while it was told. */
+    void functionRemoved(quint32 fid);
+
     /** Current playhead position in ms (internal or external clock). */
     quint32 currentTime() const { return m_elapsedTime; }
 
@@ -206,19 +215,15 @@ private:
     void enforceLiveMuteSolo();
 
     /** A function deleted from the Doc while it is in m_runningQueue must not be
-     *  touched again (the Doc deletes it right after announcing it). The slot runs on
-     *  the deleting thread and only notes the id; the timer thread drops the queue
-     *  entry (by the id kept at start, never through the dangling pointer). */
+     *  touched again (the Doc deletes it right after announcing it). functionRemoved()
+     *  runs on the deleting thread and only notes the id; the timer thread drops the
+     *  queue entry (by the id kept at start, never through the dangling pointer). */
     void dropRemovedChildren();
     QHash<Function *, quint32> m_childIds;
     QSet<quint32> m_removedIds;
     QMutex m_removedMutex;
     QAtomicInt m_removedPending;
 
-private slots:
-    void slotFunctionRemoved(quint32 fid);
-
-private:
     /** Show start time (ms) of each running child — for the lockstep offset. */
     QHash<Function *, quint32> m_childStartMs;
     /** Track ids that were effectively silent last frame (live mute/solo diff). */

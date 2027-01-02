@@ -16,6 +16,7 @@
 
 #include <QTreeWidget>
 #include <QHash>
+#include <QTimer>
 #include "rigmenus.h"
 
 class QTreeWidgetItem;
@@ -97,6 +98,10 @@ private:
     QTreeWidgetItem *groupItemById(quint32 id) const;
 
 private slots:
+    /** A light or a group came, went or changed: reload(), once at the first
+     *  and once at the end of many (999 lights added to the inventory rebuilt
+     *  the tree 999 times, each with every light in it). */
+    void showChanged();
     /** Commit an inline group or universe rename (fires on editor close). */
     void slotItemChanged(QTreeWidgetItem *item, int column);
 
@@ -124,6 +129,8 @@ private:
     Doc *m_doc;
     GroupMembership m_groupsOf;     //!< the groups each fixture is in, as of the last reload()
     QHash<QString, QTreeWidgetItem*> m_folderMap; //!< rebuilt each reload()
+    QTimer m_more;                  //!< running: the tree was rebuilt in this turn of the event loop
+    bool m_moreToSay = false;       //!< and the show changed again since
     bool m_clearing = false;  //!< true while the Doc is clearing/tearing down
     QString m_filter;         //!< setFilterText(), re-applied after reload()
 };

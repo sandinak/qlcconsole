@@ -13,3 +13,7 @@ target_link_libraries(showfuzz PRIVATE
     Qt6::Qml
     qlcplusengine
 )
+# What reads sound is a plugin, loaded as the app does.
+if(TARGET sndfileplugin)
+    add_dependencies(showfuzz sndfileplugin)
+endif()

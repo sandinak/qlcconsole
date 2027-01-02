@@ -23,6 +23,7 @@
 
 #include "vcxypadpreset.h"
 #include "vcwidget.h"
+#include "qlcfile.h"
 #include "function.h"
 
 VCXYPadPreset::VCXYPadPreset(quint8 id)
@@ -178,12 +179,12 @@ bool VCXYPadPreset::loadXML(QXmlStreamReader &root)
         }
         else if (root.name() == KXMLQLCVCXYPadPresetXPos)
         {
-            pos.setX(QString(root.readElementText()).toFloat());
+            pos.setX(float(QLCFile::number(root.readElementText())));
             hasPosition = true;
         }
         else if (root.name() == KXMLQLCVCXYPadPresetYPos)
         {
-            pos.setY(QString(root.readElementText()).toFloat());
+            pos.setY(float(QLCFile::number(root.readElementText())));
             hasPosition = true;
         }
         else if (root.name() == KXMLQLCVCXYPadPresetFixture)

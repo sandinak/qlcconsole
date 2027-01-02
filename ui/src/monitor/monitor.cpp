@@ -12587,6 +12587,18 @@ void Monitor::sendMaintenance(quint32 fxId, int channel, uchar value)
     });
 }
 
+/* Locate, Identify or Reset while it runs. Greyed with the keyboard on it,
+   Qt hands the keyboard to the next button -- Reset, after Identify, or
+   after Locate on a light with no Identify -- and Return or Space would
+   press that one. The keyboard goes to the window itself first: Space does
+   nothing, Return is OK, as before the click. */
+static void greyMaintenanceButton(QPushButton *btn)
+{
+    if (btn->window()->focusWidget() == btn)
+        btn->window()->setFocus(Qt::OtherFocusReason);
+    btn->setEnabled(false);
+}
+
 class TrussStripWidget : public QWidget
 {
 public:
@@ -13878,7 +13890,7 @@ void Monitor::showFixturePropertiesById(quint32 fxId)
                     if (!fxi->isPatched())
                         return;
                     sendMaintenance(fxi->id(), ch, val);
-                    btn->setEnabled(false); btn->setText(sentLabel);
+                    greyMaintenanceButton(btn); btn->setText(sentLabel);
                     QTimer::singleShot(maintenanceHoldMs(), btn, [btn, label]() {
                         btn->setEnabled(true); btn->setText(label);
                     });
@@ -16089,7 +16101,7 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
         locateStep = 1;  // step 1 = first "on" phase just started
         locateSrc = std::make_shared<FixtureLocate>(fxi, m_doc);
         locateSrc->setOn(true);
-        locateBtn->setEnabled(false);
+        greyMaintenanceButton(locateBtn);
         locateTimer->setInterval(300);
         locateTimer->start();
     });
@@ -16645,7 +16657,7 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                 const int iCh = identifyCh; const uchar iVal = identifyVal;
                 connect(identBtn, &QPushButton::clicked, &dlg, [this, identBtn, fxId_dlg, iCh, iVal]() {
                     sendMaintenance(fxId_dlg, iCh, iVal);
-                    identBtn->setEnabled(false);
+                    greyMaintenanceButton(identBtn);
                     identBtn->setText(tr("Identifying…"));
                     QTimer::singleShot(maintenanceHoldMs(), identBtn, [identBtn]() {
                         identBtn->setEnabled(true);
@@ -16669,7 +16681,7 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                 const int rCh = resetCh; const uchar rVal = resetVal;
                 connect(resetBtn, &QPushButton::clicked, &dlg, [this, resetBtn, fxId_dlg, rCh, rVal]() {
                     sendMaintenance(fxId_dlg, rCh, rVal);
-                    resetBtn->setEnabled(false);
+                    greyMaintenanceButton(resetBtn);
                     resetBtn->setText(tr("Resetting…"));
                     QTimer::singleShot(maintenanceHoldMs(), resetBtn, [resetBtn]() {
                         resetBtn->setEnabled(true);

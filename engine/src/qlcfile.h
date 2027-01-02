@@ -125,6 +125,10 @@ public:
      *  name: unreadable, empty, or where it breaks off. Empty when it reads
      *  to its end. An import asks this before it changes anything. */
     static QString damage(const QString &path);
+    /** @p text of a show or a venue as a length, an angle, a size, a speed.
+     *  0, and @p ok false, when it is none: no number, no end to it ("nan"
+     *  and "inf" read as numbers), or past @p most (10 km in mm). */
+    static double number(QStringView text, bool *ok = nullptr, double most = 1e7);
     /** The rule itself: @p minVersion (the root's attribute, empty: none)
      *  against @p appRelease */
     static QString loadRefusal(const QString &minVersion, const QString &appRelease);

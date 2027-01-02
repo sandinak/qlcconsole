@@ -119,6 +119,8 @@ private slots:
      *  hidden, it lets go; the socket lost, it shows not holding and
      *  holds nothing after reconnecting until touched again. */
     void theSpotterPageHoldsOnlyWhileTouched();
+    /** A show with no PIN: NO PIN SET on HOLD and ARM, KILL in reach */
+    void theSpotterPageOfAShowWithNoPin();
     /** The console let go (a lapse, a disarm): the page sends its up and
      *  says to lift and press again; another phone holding: disabled. */
     void theSpotterPageFollowsTheConsole();

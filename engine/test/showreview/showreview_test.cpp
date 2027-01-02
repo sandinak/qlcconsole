@@ -742,6 +742,33 @@ void ShowReview_Test::fix15()
     QVERIFY(qAbs(mp->fixtureRigPosition(ust->id()).z() - 1.0f) < 0.001f);
 }
 
+/* Places and sizes of a damaged show that are no number: the light is in
+   nothing, and the check is no reason to stop. */
+void ShowReview_Test::aLightOfADamagedShowIsInNoDeck()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    StagePlatform *pl = deck(m_doc, QStringLiteral("Deck"), 2.0, 2.0, 2.4, 1.2, 0.61);
+    const quint32 id = bar(m_doc, QStringLiteral("A"), 0, 2.2, 2.3, 0.0f)->id();
+    QVERIFY(PlacementCheck::check(m_doc, id).buried);
+    const float inf = std::numeric_limits<float>::infinity();
+    pl->setWidth(inf);
+    PlacementCheck::check(m_doc, id);
+    pl->setWidth(2.4f);
+    pl->setHeight(inf);
+    PlacementCheck::check(m_doc, id);
+    pl->setHeight(float(qQNaN()));
+    PlacementCheck::check(m_doc, id);
+    pl->setHeight(0.61f);
+    pl->setOriginX(inf);
+    PlacementCheck::check(m_doc, id);
+    pl->setOriginX(2.0f);
+    for (float bad : { inf, -inf, float(qQNaN()) })
+    {
+        mp->setFixturePosition(id, 0, 0, QVector3D(bad, 2300.0f, 0.0f));
+        QVERIFY(!PlacementCheck::check(m_doc, id).buried);
+    }
+}
+
 void ShowReview_Test::fix15Geometry()
 {
     MonitorProperties *mp = m_doc->monitorProperties();
@@ -1522,7 +1549,7 @@ void ShowReview_Test::fix22SpotterLists()
     QVERIFY(k->setSpottersOf(jet->id(), { sl }));
     now = got();
     QVERIFY2(now.filter(QStringLiteral("Board operator")).isEmpty(), qPrintable(now.join('\n')));
-    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^1:CO2 jet held from a spotter's phone, but the show has "
+    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:CO2 jet held from a spotter's phone, but the show has "
                                                           "no PIN.*@hazards$"))).size() == 1,
              qPrintable(now.join('\n')));
     // Both on its list: the key here and the PIN.

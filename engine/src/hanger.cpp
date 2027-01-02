@@ -14,6 +14,7 @@
 #include <QtMath>
 
 #include "hanger.h"
+#include "qlcfile.h"
 
 #define KXMLHanger          QStringLiteral("Hanger")
 #define KXMLHangerID        QStringLiteral("ID")
@@ -47,10 +48,10 @@ bool Hanger::loadXML(QXmlStreamReader &root)
     m_name = a.value(KXMLHangerName).toString();
     m_parentKind = (a.value(KXMLHangerParent).toString() == QLatin1String("tower")) ? OnTower : OnTruss;
     m_parentId = a.hasAttribute(KXMLHangerParentId) ? a.value(KXMLHangerParentId).toUInt() : UINT_MAX;
-    m_along = a.value(KXMLHangerAlong).toFloat();
-    m_angle = a.value(KXMLHangerAngle).toFloat();
-    m_arm   = qMax(0.0f, a.value(KXMLHangerArm).toFloat());
-    m_drop  = qMax(0.0f, a.value(KXMLHangerDrop).toFloat());
+    m_along = float(QLCFile::number(a.value(KXMLHangerAlong)));
+    m_angle = float(QLCFile::number(a.value(KXMLHangerAngle)));
+    m_arm   = qMax(0.0f, float(QLCFile::number(a.value(KXMLHangerArm))));
+    m_drop  = qMax(0.0f, float(QLCFile::number(a.value(KXMLHangerDrop))));
     m_layerId = a.value(KXMLHangerLayerId).toUInt();
     m_locked = a.value(KXMLHangerLocked).toString() == QLatin1String("1");
     root.skipCurrentElement();

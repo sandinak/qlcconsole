@@ -13,6 +13,7 @@
 #include <QXmlStreamWriter>
 
 #include "pipe.h"
+#include "qlcfile.h"
 
 #define KXMLPipe            QStringLiteral("Pipe")
 #define KXMLPipeLegacyBoom  QStringLiteral("Boom")   // pre-unify name
@@ -55,21 +56,21 @@ bool Pipe::loadXML(QXmlStreamReader &root)
     if (a.hasAttribute(KXMLPipeID))         m_id      = a.value(KXMLPipeID).toUInt();
     if (a.hasAttribute(KXMLPipeName))       m_name    = a.value(KXMLPipeName).toString();
     if (a.hasAttribute(KXMLPipeOrient))     m_orientation = Orientation(a.value(KXMLPipeOrient).toInt());
-    if (a.hasAttribute(KXMLPipeOriginX))    m_originX = a.value(KXMLPipeOriginX).toFloat();
-    if (a.hasAttribute(KXMLPipeOriginY))    m_originY = a.value(KXMLPipeOriginY).toFloat();
-    if (a.hasAttribute(KXMLPipeBaseZ))      setBaseZ(a.value(KXMLPipeBaseZ).toFloat());
-    if (a.hasAttribute(KXMLPipeLength))     setLength(a.value(KXMLPipeLength).toFloat());
-    else if (a.hasAttribute(KXMLPipeLegacyHt)) setLength(a.value(KXMLPipeLegacyHt).toFloat());
-    if (a.hasAttribute(KXMLPipeRunAngle))   m_runAngle = a.value(KXMLPipeRunAngle).toFloat();
-    if (a.hasAttribute(KXMLPipeDiameter))   setDiameter(a.value(KXMLPipeDiameter).toFloat());
-    if (a.hasAttribute(KXMLPipeBaseRadius)) setBaseRadius(a.value(KXMLPipeBaseRadius).toFloat());
+    if (a.hasAttribute(KXMLPipeOriginX))    m_originX = float(QLCFile::number(a.value(KXMLPipeOriginX)));
+    if (a.hasAttribute(KXMLPipeOriginY))    m_originY = float(QLCFile::number(a.value(KXMLPipeOriginY)));
+    if (a.hasAttribute(KXMLPipeBaseZ))      setBaseZ(float(QLCFile::number(a.value(KXMLPipeBaseZ))));
+    if (a.hasAttribute(KXMLPipeLength))     setLength(float(QLCFile::number(a.value(KXMLPipeLength))));
+    else if (a.hasAttribute(KXMLPipeLegacyHt)) setLength(float(QLCFile::number(a.value(KXMLPipeLegacyHt))));
+    if (a.hasAttribute(KXMLPipeRunAngle))   m_runAngle = float(QLCFile::number(a.value(KXMLPipeRunAngle)));
+    if (a.hasAttribute(KXMLPipeDiameter))   setDiameter(float(QLCFile::number(a.value(KXMLPipeDiameter))));
+    if (a.hasAttribute(KXMLPipeBaseRadius)) setBaseRadius(float(QLCFile::number(a.value(KXMLPipeBaseRadius))));
     if (a.hasAttribute(KXMLPipeParentTruss)) m_parentTrussId = a.value(KXMLPipeParentTruss).toUInt();
-    if (a.hasAttribute(KXMLPipeTrussOffset)) m_trussOffset   = a.value(KXMLPipeTrussOffset).toFloat();
+    if (a.hasAttribute(KXMLPipeTrussOffset)) m_trussOffset   = float(QLCFile::number(a.value(KXMLPipeTrussOffset)));
     if (a.hasAttribute(KXMLPipeStand))      m_standId = a.value(KXMLPipeStand).toUInt();
-    if (a.hasAttribute(KXMLPipeStandOffset)) m_standOffset = a.value(KXMLPipeStandOffset).toFloat();
+    if (a.hasAttribute(KXMLPipeStandOffset)) m_standOffset = float(QLCFile::number(a.value(KXMLPipeStandOffset)));
     if (a.hasAttribute(KXMLPipeParentPipe)) m_parentPipeId = a.value(KXMLPipeParentPipe).toUInt();
-    if (a.hasAttribute(KXMLPipeParentPipeOfs)) m_parentPipeOffset = a.value(KXMLPipeParentPipeOfs).toFloat();
-    if (a.hasAttribute(KXMLPipeCrossbarStandoff)) m_crossbarStandoff = a.value(KXMLPipeCrossbarStandoff).toFloat();
+    if (a.hasAttribute(KXMLPipeParentPipeOfs)) m_parentPipeOffset = float(QLCFile::number(a.value(KXMLPipeParentPipeOfs)));
+    if (a.hasAttribute(KXMLPipeCrossbarStandoff)) m_crossbarStandoff = float(QLCFile::number(a.value(KXMLPipeCrossbarStandoff)));
     if (a.hasAttribute(KXMLPipeColor))      m_color   = QColor(a.value(KXMLPipeColor).toString());
     if (a.hasAttribute(KXMLPipeLocked))     m_locked  = (a.value(KXMLPipeLocked).toString() == "true");
     if (a.hasAttribute(KXMLPipeLayerId))    m_layerId = a.value(KXMLPipeLayerId).toUInt();

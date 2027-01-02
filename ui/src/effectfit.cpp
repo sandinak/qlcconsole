@@ -12,13 +12,13 @@
 #include <QCoreApplication>
 #include <QRegularExpression>
 #include <QFileInfo>
-#include <QFile>
 #include <QHash>
 #include <QSet>
 
 #include "qlcfixturemode.h"
 #include "qlcchannel.h"
 #include "effectfit.h"
+#include "effectscriptcache.h"
 #include "fixture.h"
 #include "doc.h"
 
@@ -158,15 +158,11 @@ EffectFit::Need EffectFit::scriptNeed(const QStringList &fixtureTypes, const QSt
         {
             in = Intents();
             in.stamp = stamp;
-            QFile f(scriptPath);
-            if (f.open(QIODevice::ReadOnly))
-            {
-                const QString src = QString::fromUtf8(f.readAll());
-                static const QRegularExpression gobo(QStringLiteral("[{,]\\s*gobo\\s*:"));
-                static const QRegularExpression beam(QStringLiteral("[{,]\\s*(iris|zoom|focus)\\s*:"));
-                in.gobo = gobo.match(src).hasMatch();
-                in.beam = beam.match(src).hasMatch();
-            }
+            const QString src = EffectScriptCache::source(scriptPath);
+            static const QRegularExpression gobo(QStringLiteral("[{,]\\s*gobo\\s*:"));
+            static const QRegularExpression beam(QStringLiteral("[{,]\\s*(iris|zoom|focus)\\s*:"));
+            in.gobo = gobo.match(src).hasMatch();
+            in.beam = beam.match(src).hasMatch();
             cache.insert(scriptPath, in);
         }
         n.gobo = in.gobo;

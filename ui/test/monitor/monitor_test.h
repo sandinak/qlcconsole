@@ -211,6 +211,9 @@ private slots:
      *  Controls tab; Height offset on Place, Laser class on Fixture. */
     void fixturePropertiesFindItIsUnderDmx();
     void fixturePropertiesIdentifyAndResetSayTheyRun();
+    void returnAfterIdentifyNeverResetsTheLight();
+    void returnAfterLocateNeverResetsTheLight();
+    void spaceAfterReadSegmentsIsNotWriteSegments();
     /** A WLED's string of LEDs shows what a string has, none of a hung
      *  light's aim rows; a mover keeps them (shots with QLC_SHOT_DIR). */
     void aWledStringIsNotAimedInFixtureProperties();
@@ -261,6 +264,7 @@ private slots:
     void theInspectorMovesAFixturesDmxAddress();
     void teachingAsksBeforeTheInspectorMovesAnAddress();
     void undoingPastTheShowsLockAsks();
+    void undoPressedAgainAsItAsksUndoesOnce();
     /** "if I select all the fixtures in the left hand .. apply tilt/angle
      *  changes to all of them at same time .. auto distribute and
      *  multi-select to move them around". */

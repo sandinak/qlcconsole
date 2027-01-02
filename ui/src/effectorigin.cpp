@@ -35,6 +35,7 @@ struct Defs
     bool release = false;
     QString cycleParam;
     QStringList fixtureTypes;
+    QStringList colourNames;
     bool fromTarget = false;
     bool runsBySteps = false;
     bool catches = false;
@@ -57,7 +58,8 @@ const Defs &defsFor(const QString &path)
         d.fixtureTypes = s.fixtureTypes();
         d.oneShot = s.isOneShot();
         d.release = s.onFinish() == QLatin1String("release");
-        d.fromTarget = s.wantsTargetDistance();
+        d.fromTarget = s.startsFromPoint();
+        d.colourNames = s.colourNames();
         d.catches = s.wantsCaught();
         d.bounces = s.wantsBounce();
         d.runsBySteps = !s.isOneShot() && s.runSteps().isValid();
@@ -111,6 +113,11 @@ QString EffectOrigin::scriptCycleParam(const QString &path, EffectScript::ParamD
 bool EffectOrigin::scriptStartsFromTarget(const QString &path)
 {
     return !path.isEmpty() && defsFor(path).fromTarget;
+}
+
+QStringList EffectOrigin::scriptColourNames(const QString &path)
+{
+    return path.isEmpty() ? QStringList() : defsFor(path).colourNames;
 }
 
 bool EffectOrigin::scriptCatches(const QString &path)
@@ -171,7 +178,8 @@ QString EffectOrigin::baseName(Doc *doc, const QLCPalette *p)
 QStringList EffectOrigin::compare(Doc *doc, const QString &scriptPath, const QString &base,
                                   const QMap<QString, double> &original,
                                   const QMap<QString, double> &values,
-                                  const QMap<QString, QString> &strings)
+                                  const QMap<QString, QString> &strings,
+                                  const QMap<QString, QString> &originalStrings)
 {
     Q_UNUSED(doc)
     QStringList out;
@@ -185,7 +193,7 @@ QStringList EffectOrigin::compare(Doc *doc, const QString &scriptPath, const QSt
             || pd.type == QLatin1String("image"))
         {
             const QString now = strings.value(pd.name);
-            if (!now.isEmpty() && now != pd.defaultText)
+            if (!now.isEmpty() && now != originalStrings.value(pd.name, pd.defaultText))
                 out << tr("%1: changed").arg(label);
             continue;
         }
@@ -218,11 +226,11 @@ QStringList EffectOrigin::differences(Doc *doc, const QLCPalette *p)
     if (p == nullptr || p->type() != QLCPalette::Effect || doc == nullptr
         || doc->effectScriptRunner() == nullptr || p->scriptPath().isEmpty())
         return QStringList();
-    QMap<QString, double> original;
+    EffectPresetCache::Preset original;
     if (!p->effectPreset().isEmpty())
-        original = doc->effectScriptRunner()->presetCache()->preset(p->effectPreset()).params;
-    return compare(doc, p->scriptPath(), baseName(doc, p), original, p->effectParamValues(),
-                   p->effectStringParams());
+        original = doc->effectScriptRunner()->presetCache()->preset(p->effectPreset());
+    return compare(doc, p->scriptPath(), baseName(doc, p), original.params, p->effectParamValues(),
+                   p->effectStringParams(), original.strings);
 }
 
 QStringList EffectOrigin::presetDifferences(Doc *doc, const QString &presetName)
@@ -234,7 +242,7 @@ QStringList EffectOrigin::presetDifferences(Doc *doc, const QString &presetName)
     const QString path = sc->scriptPath(pr.script);
     const QString base = sc->scriptMeta(pr.script).displayName.isEmpty()
                              ? EffectScriptCache::nameFromPath(path) : sc->scriptMeta(pr.script).displayName;
-    return compare(doc, path, base, QMap<QString, double>(), pr.params, QMap<QString, QString>());
+    return compare(doc, path, base, QMap<QString, double>(), pr.params, pr.strings);
 }
 
 QString EffectOrigin::basedOnLine(const QString &base, int changes)

@@ -58,6 +58,9 @@ private slots:
     void theReadoutAgreesWithTheRuler();
     /** A quarter turn re-places the fixtures with everything else. */
     void aQuarterTurnRePlacesFixtures();
+    /** With nothing going on, a turned plot is painted once and left alone:
+     *  turning its names back asked for the next paint, for ever. */
+    void aTurnedPlotComesToRest();
     /** Rendered, the band's columns on the ruler are the ring's columns on
      *  the canvas (pixel probe of the grabbed widget: font-free, so the
      *  same on every host). */

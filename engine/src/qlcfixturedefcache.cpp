@@ -186,7 +186,8 @@ bool QLCFixtureDefCache::storeFixtureDef(QString filename, QString data)
     if (file.open(QIODevice::WriteOnly | QIODevice::Text) == false)
         return false;
 
-    if (file.write(data.toUtf8()) < 0)
+    const QByteArray bytes = data.toUtf8();
+    if (file.write(bytes) != bytes.size() || !file.flush())
     {
         file.cancelWriting();
         return false;

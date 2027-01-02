@@ -14,7 +14,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;
     effect.name        = "Strobe";
     effect.description = "Flashes any light: by its own strobe where it has one, by level where it has none";
     effect.author      = "qlcconsole";

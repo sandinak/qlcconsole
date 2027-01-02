@@ -26,6 +26,7 @@
 
 #include "speedmasters.h"
 #include "mastertimer.h"
+#include "qlcfile.h"
 #include "show.h"
 #include "chaser.h"
 #include "scene.h"
@@ -911,12 +912,12 @@ bool SpeedMasters::loadXML(QXmlStreamReader &root)
                 m.name = a.value(KXMLName).toString();
                 if (a.hasAttribute(KXMLBpm))
                 {
-                    const double bpm = a.value(KXMLBpm).toString().toDouble();
+                    const double bpm = QLCFile::number(a.value(KXMLBpm));
                     if (bpm >= 1.0 && bpm <= 999.0)
                         m.bpm = bpm;
                 }
                 if (a.hasAttribute(KXMLRate))
-                    m.rate = qBound(0.0, a.value(KXMLRate).toString().toDouble(), 2.0);
+                    m.rate = qBound(0.0, QLCFile::number(a.value(KXMLRate)), 2.0);
                 m.paused = a.value(KXMLPaused).toString() == QLatin1String("1");
             }
             if (a.value(KXMLMode).toString() == QLatin1String("Follow"))
@@ -925,7 +926,7 @@ bool SpeedMasters::loadXML(QXmlStreamReader &root)
                 const int src = f == QLatin1String("Main") ? int(MainClock)
                               : f == QLatin1String("Timeline") ? int(ShowTimeline)
                               : f.toInt() - 1;
-                follows << Pending{ i, src, a.value(KXMLRatio).toString().toDouble() };
+                follows << Pending{ i, src, QLCFile::number(a.value(KXMLRatio)) };
             }
         }
         while (root.readNextStartElement())

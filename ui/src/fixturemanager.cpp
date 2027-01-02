@@ -70,6 +70,7 @@
 #include <functional>
 #include "sortmemory.h"
 #include "fixturemanager.h"
+#include "treecolumns.h"
 #include "showlevel.h"
 #include "wledfixture.h"
 #include "contextmenus.h"
@@ -1662,7 +1663,7 @@ void FixtureManager::slotTabChanged(int index)
 
 void FixtureManager::slotFixtureItemExpanded()
 {
-    m_fixtures_tree->header()->resizeSections(QHeaderView::ResizeToContents);
+    TreeColumns::fitSoon(m_fixtures_tree);
 }
 
 void FixtureManager::slotDisplayFixtureInfo(QString &info)
@@ -2667,6 +2668,10 @@ void FixtureManager::slotAddRGBPanel()
         quint32 phyWidth = rgb.physicalWidth();
         quint32 phyHeight = rgb.physicalHeight() / rows;
 
+        /* One change of the group, said at the end: whoever follows it looks
+           at every head each time, and a big panel took minutes. */
+        QSignalBlocker quiet(grp);
+
         if (transpose)
         {
 			if (rgb.orientation() == AddRGBPanel::TopRight ||
@@ -2793,6 +2798,8 @@ void FixtureManager::slotAddRGBPanel()
             }
             currRow += rowInc;
         }
+        quiet.unblock();
+        emit grp->changed(grp->id());
 
         updateView();
         m_doc->setModified();

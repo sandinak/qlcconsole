@@ -19,7 +19,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 3;
     effect.name        = "Bounce";
     effect.description = "One beam goes from light to light on the beat, as if each passed it on to the next";
     effect.author      = "qlcconsole";

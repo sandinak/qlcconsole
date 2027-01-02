@@ -27,18 +27,18 @@
 
 RGBAudio::RGBAudio(Doc * doc)
     : RGBAlgorithm(doc)
-    , m_audioInput(NULL)
     , m_bandsNumber(-1)
     , m_maxMagnitude(0)
+    , m_volumePower(0)
 {
 }
 
 RGBAudio::RGBAudio(const RGBAudio& a, QObject *parent)
     : QObject(parent)
     , RGBAlgorithm(a.doc())
-    , m_audioInput(NULL)
     , m_bandsNumber(-1)
     , m_maxMagnitude(0)
+    , m_volumePower(0)
 {
 }
 
@@ -48,13 +48,9 @@ RGBAudio::~RGBAudio()
        (buffers, an FFT plan, a beat tracker) for every RGB matrix built,
        since RGBAlgorithm::algorithm() makes and destroys a temporary of
        each kind. */
-    if (m_audioInput == NULL || m_bandsNumber <= 0)
-        return;
-    QSharedPointer<AudioCapture> capture(doc()->existingAudioInputCapture());
-    if (capture.data() == m_audioInput)
-    {
-        m_audioInput->unregisterBandsNumber(m_bandsNumber);
-    }
+    const QSharedPointer<AudioCapture> capture = m_audioInput.toStrongRef();
+    if (!capture.isNull() && m_bandsNumber > 0)
+        capture->unregisterBandsNumber(m_bandsNumber);
 }
 
 RGBAlgorithm* RGBAudio::clone() const
@@ -63,27 +59,23 @@ RGBAlgorithm* RGBAudio::clone() const
     return static_cast<RGBAlgorithm*> (audio);
 }
 
-void RGBAudio::setAudioCapture(AudioCapture* cap)
+void RGBAudio::setAudioCapture(const QSharedPointer<AudioCapture> &cap)
 {
     qDebug() << Q_FUNC_INFO << "Audio capture set";
 
     m_audioInput = cap;
-    connect(m_audioInput, SIGNAL(dataProcessed(double*,int,double,quint32)),
-            this, SLOT(slotAudioBarsChanged(double*,int,double,quint32)));
+    connect(cap.data(), &AudioCapture::dataProcessed, this, &RGBAudio::slotAudioBarsChanged);
     m_bandsNumber = -1;
+    m_spectrumValues.clear();
 }
 
-void RGBAudio::slotAudioBarsChanged(double *spectrumBands, int size,
-                                    double maxMagnitude, quint32 power)
+void RGBAudio::slotAudioBarsChanged(const QVector<double> &spectrumBands, double maxMagnitude, quint32 power)
 {
-    if (size != m_bandsNumber)
+    QMutexLocker locker(&m_mutex);
+    if (spectrumBands.size() != m_bandsNumber)
         return;
 
-    QMutexLocker locker(&m_mutex);
-
-    m_spectrumValues.clear();
-    for (int i = 0; i < m_bandsNumber; i++)
-        m_spectrumValues.append(spectrumBands[i]);
+    m_spectrumValues = spectrumBands;
     m_maxMagnitude = maxMagnitude;
     m_volumePower = power;
 }
@@ -145,9 +137,9 @@ void RGBAudio::rgbMap(const QSize& size, uint rgb, int step, RGBMap &map)
 
     QMutexLocker locker(&m_mutex);
 
-    QSharedPointer<AudioCapture> capture = doc()->audioInputCapture();
-    if (capture.data() != m_audioInput)
-        setAudioCapture(capture.data());
+    const QSharedPointer<AudioCapture> capture = doc()->audioInputCapture();
+    if (capture != m_audioInput.toStrongRef())
+        setAudioCapture(capture);
 
     map.resize(size.height());
     for (int y = 0; y < size.height(); y++)
@@ -156,29 +148,38 @@ void RGBAudio::rgbMap(const QSize& size, uint rgb, int step, RGBMap &map)
         map[y].fill(0);
     }
 
-    // on the first round, just set the proper number of
-    // spectrum bands to receive
-    if (m_bandsNumber == -1)
+    if (size.isEmpty())
+        return;
+
+    // on the first round, and when the group was given another size since,
+    // just set the proper number of spectrum bands to receive
+    const int bands = qMin(size.width(), FREQ_SUBBANDS_MAX_NUMBER);
+    if (m_bandsNumber != bands)
     {
-        m_bandsNumber = size.width();
+        const int last = m_bandsNumber;
+        m_bandsNumber = bands;
+        m_spectrumValues.clear();
         qDebug() << "[RGBAudio] set" << m_bandsNumber << "bars";
-        m_audioInput->registerBandsNumber(m_bandsNumber);
+        capture->registerBandsNumber(m_bandsNumber);
+        if (last > 0)
+            capture->unregisterBandsNumber(last);
         return;
     }
-    if (m_barColors.count() == 0)
+    if (m_barColors.count() != size.height())
         calculateColors(size.height());
 
     double volHeight = (m_volumePower * size.height()) / 0x7FFF;
-    for (int x = 0; x < m_spectrumValues.count(); x++)
+    const int columns = m_spectrumValues.isEmpty() ? 0 : size.width();
+    for (int x = 0; x < columns; x++)
     {
+        // A group wider than the bands there are: each on columns side by side
+        const double value = m_spectrumValues.at(x * m_spectrumValues.count() / size.width());
         int barHeight;
         if (m_maxMagnitude == 0)
             barHeight = 0;
         else
         {
-            barHeight = (volHeight * m_spectrumValues[x]) / m_maxMagnitude;
-            if (barHeight > size.height())
-                barHeight = size.height();
+            barHeight = qBound(0, int((volHeight * value) / m_maxMagnitude), size.height());
         }
         for (int y = size.height() - barHeight; y < size.height(); y++)
         {
@@ -194,16 +195,16 @@ void RGBAudio::postRun()
 {
     QMutexLocker locker(&m_mutex);
 
-    QSharedPointer<AudioCapture> capture = doc()->audioInputCapture();
-    if (capture.data() == m_audioInput)
+    const QSharedPointer<AudioCapture> capture = m_audioInput.toStrongRef();
+    if (!capture.isNull())
     {
-        disconnect(m_audioInput, SIGNAL(dataProcessed(double*,int,double,quint32)),
-                   this, SLOT(slotAudioBarsChanged(double*,int,double,quint32)));
+        disconnect(capture.data(), &AudioCapture::dataProcessed, this, &RGBAudio::slotAudioBarsChanged);
         if (m_bandsNumber > 0)
-            m_audioInput->unregisterBandsNumber(m_bandsNumber);
+            capture->unregisterBandsNumber(m_bandsNumber);
     }
-    m_audioInput = NULL;
+    m_audioInput.clear();
     m_bandsNumber = -1;
+    m_spectrumValues.clear();
 }
 
 QString RGBAudio::name() const
@@ -227,6 +228,7 @@ void RGBAudio::setColors(QVector<QColor> colors)
 
     // invalidate bars colors so the next time a rendering is
     // required, it will be filled with the right values
+    QMutexLocker locker(&m_mutex);
     m_barColors.clear();
 }
 

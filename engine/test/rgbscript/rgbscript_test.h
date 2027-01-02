@@ -44,6 +44,16 @@ private slots:
     void rgbMap();
     void propertiesOnScriptThread();
     void runScripts();
+    /** Random Single and Random Fill Single: each pixel once a round, also
+     *  on a grid of 14,400, where a map for every step took too long. */
+    void randomSinglesLightEachPixelOnce_data();
+    void randomSinglesLightEachPixelOnce();
+    /** ConnectDots' tree joins every dot by its nearest joined one, in about
+     *  as many steps as there are pairs of dots. */
+    void connectDotsTreeIsQuick();
+    /** Flying Objects adds its objects up, on the grid only, and works little
+     *  for each place of them in any shape. */
+    void flyingObjectsAreQuick();
 
 private:
     Doc * m_doc;

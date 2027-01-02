@@ -18,6 +18,7 @@
 #include "qlcfixturemode.h"
 #include "qlcchannel.h"
 #include "fixture.h"
+#include "qlcfile.h"
 
 #define KXMLSceneryID       QStringLiteral("ID")
 #define KXMLSceneryName     QStringLiteral("Name")
@@ -525,21 +526,21 @@ bool Scenery::loadXML(QXmlStreamReader &root)
     if (a.hasAttribute(KXMLSceneryID))       m_id = a.value(KXMLSceneryID).toUInt();
     if (a.hasAttribute(KXMLSceneryName))     m_name = a.value(KXMLSceneryName).toString();
     if (a.hasAttribute(KXMLSceneryKind))     m_kind = a.value(KXMLSceneryKind).toInt();
-    if (a.hasAttribute(KXMLSceneryOriginX))  m_originX = a.value(KXMLSceneryOriginX).toFloat();
-    if (a.hasAttribute(KXMLSceneryOriginY))  m_originY = a.value(KXMLSceneryOriginY).toFloat();
-    if (a.hasAttribute(KXMLSceneryWidth))    setWidth(a.value(KXMLSceneryWidth).toFloat());
-    if (a.hasAttribute(KXMLSceneryHeight))   setHeight(a.value(KXMLSceneryHeight).toFloat());
-    if (a.hasAttribute(KXMLSceneryBottom))   setBottom(a.value(KXMLSceneryBottom).toFloat());
-    if (a.hasAttribute(KXMLSceneryRotation)) m_rotation = a.value(KXMLSceneryRotation).toFloat();
-    if (a.hasAttribute(KXMLSceneryBow))      setBow(a.value(KXMLSceneryBow).toFloat());
+    if (a.hasAttribute(KXMLSceneryOriginX))  m_originX = float(QLCFile::number(a.value(KXMLSceneryOriginX)));
+    if (a.hasAttribute(KXMLSceneryOriginY))  m_originY = float(QLCFile::number(a.value(KXMLSceneryOriginY)));
+    if (a.hasAttribute(KXMLSceneryWidth))    setWidth(float(QLCFile::number(a.value(KXMLSceneryWidth))));
+    if (a.hasAttribute(KXMLSceneryHeight))   setHeight(float(QLCFile::number(a.value(KXMLSceneryHeight))));
+    if (a.hasAttribute(KXMLSceneryBottom))   setBottom(float(QLCFile::number(a.value(KXMLSceneryBottom))));
+    if (a.hasAttribute(KXMLSceneryRotation)) m_rotation = float(QLCFile::number(a.value(KXMLSceneryRotation)));
+    if (a.hasAttribute(KXMLSceneryBow))      setBow(float(QLCFile::number(a.value(KXMLSceneryBow))));
     if (a.hasAttribute(KXMLSceneryOutline))  setOutline(a.value(KXMLSceneryOutline).toString() == "U" ? RoundedU : SheetOutline);
-    if (a.hasAttribute(KXMLSceneryDepth))    setDepth(a.value(KXMLSceneryDepth).toFloat());
-    if (a.hasAttribute(KXMLSceneryThickness)) setThickness(a.value(KXMLSceneryThickness).toFloat());
-    if (a.hasAttribute(KXMLSceneryOpenWidth)) setOpeningWidth(a.value(KXMLSceneryOpenWidth).toFloat());
-    if (a.hasAttribute(KXMLSceneryOpenHeight)) setOpeningHeight(a.value(KXMLSceneryOpenHeight).toFloat());
-    if (a.hasAttribute(KXMLSceneryDoorWidth))  setDoorWidth(a.value(KXMLSceneryDoorWidth).toFloat());
-    if (a.hasAttribute(KXMLSceneryDoorHeight)) setDoorHeight(a.value(KXMLSceneryDoorHeight).toFloat());
-    if (a.hasAttribute(KXMLSceneryDoorAt))     setDoorAt(a.value(KXMLSceneryDoorAt).toFloat());
+    if (a.hasAttribute(KXMLSceneryDepth))    setDepth(float(QLCFile::number(a.value(KXMLSceneryDepth))));
+    if (a.hasAttribute(KXMLSceneryThickness)) setThickness(float(QLCFile::number(a.value(KXMLSceneryThickness))));
+    if (a.hasAttribute(KXMLSceneryOpenWidth)) setOpeningWidth(float(QLCFile::number(a.value(KXMLSceneryOpenWidth))));
+    if (a.hasAttribute(KXMLSceneryOpenHeight)) setOpeningHeight(float(QLCFile::number(a.value(KXMLSceneryOpenHeight))));
+    if (a.hasAttribute(KXMLSceneryDoorWidth))  setDoorWidth(float(QLCFile::number(a.value(KXMLSceneryDoorWidth))));
+    if (a.hasAttribute(KXMLSceneryDoorHeight)) setDoorHeight(float(QLCFile::number(a.value(KXMLSceneryDoorHeight))));
+    if (a.hasAttribute(KXMLSceneryDoorAt))     setDoorAt(float(QLCFile::number(a.value(KXMLSceneryDoorAt))));
     if (a.hasAttribute(KXMLSceneryState))
     {
         const QString st = a.value(KXMLSceneryState).toString();

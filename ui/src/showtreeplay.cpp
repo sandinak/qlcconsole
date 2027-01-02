@@ -182,9 +182,17 @@ public:
             m_kind->setVisible(kindShown);
             m_placed = false;       // the rows under it move
         }
-        line->setStretchFactor(m_name, qMax(1, nameWidth));
+        /* Only a share that changed: setting one asks for a new layout even
+           where it is the same, and that comes back here. A cue's or layer's
+           page laid itself out for ever, a processor's whole time. */
+        auto share = [line](const QWidget *w, int width) {
+            const int at = line->indexOf(w);
+            if (at >= 0 && line->stretch(at) != qMax(1, width))
+                line->setStretch(at, qMax(1, width));
+        };
+        share(m_name, nameWidth);
         if (!below)
-            line->setStretchFactor(m_kind, qMax(1, kindWidth));
+            share(m_kind, kindWidth);
         const int kindTall = below ? m_kind->heightForWidth(m_bar->width()) : 0;
         if (kindTall != m_kind->minimumHeight())
             m_kind->setMinimumHeight(kindTall);

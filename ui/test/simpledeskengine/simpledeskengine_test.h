@@ -39,14 +39,16 @@ private slots:
     /** "selecting different WLED isn't changing the fixtures" -- what the
      *  desk holds is said in the footer, and Release lets it go. */
     void heldChannelsAreInTheFooterUntilReleased();
+    void aUniverseDeletedUnderHeldLevels();
     void aFixturePatchedUnderAHeldChannelLeavesOneChannel();
     /** Over Park; the levels go with the show that had them */
     void theDeskIsOverParkAndEndsWithTheShow();
     /** A hazard: never above 0, in any mode, armed or not, from any way in;
      *  a held light that becomes one is dropped */
     void aHazardIsNeverRaised();
-    /** Its channels: greyed, padlock, the reason, Off; both views */
+    /** Closed while it shows: the cue list lets go before the engine */
     void theCueListLetsGoBeforeTheEngine();
+    /** Its channels: greyed, padlock, the reason, Off; both views */
     void aHazardsChannelsAreLocked();
     void aLaserWithNoClassIsLocked();
     /** A curtain: moved by hand over a stop's hold; let go of, it stays */

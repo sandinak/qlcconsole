@@ -89,6 +89,10 @@ public:
     /** Rename @a folder's last part: every palette in it and under it, of
      *  any type, follows. One undo step. */
     bool renameFolder(const QString &folder, const QString &name);
+
+    /** A folder with everything in it to another place ("A/B" to "C/B", or
+     *  into a folder there already). $label names the step. */
+    bool moveFolder(const QString &folder, const QString &newFolder, const QString &label = QString());
     /** Delete @a folder: what is in it moves up one level; nothing is
      *  deleted. One undo step. */
     bool removeFolder(const QString &folder);

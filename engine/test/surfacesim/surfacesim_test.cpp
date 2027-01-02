@@ -2055,6 +2055,31 @@ void SurfaceSim_Test::theLampCheckReadsTheBoard()
     QCOMPARE(setup->check(0).misplaced, 54);
 }
 
+void SurfaceSim_Test::aSlowBoardIsNotWaitedForForever()
+{
+    // Each answer just in time, and always a full page: 4 x 32 questions.
+    OpenDeckLink *asker = nullptr;
+    QObject board;
+    OpenDeckLink link([&](const QByteArray &msg) {
+        QTimer::singleShot(40, &board, [&asker, msg]() {
+            QByteArray reply = msg.left(msg.size() - 1);
+            reply[4] = char(1);
+            for (int i = 0; i < 32; ++i)
+                reply.append(char(0)).append(char(i));
+            asker->deliver(reply.append(char(0xF7)));
+        });
+        return true;
+    }, 100);
+    asker = &link;
+    QElapsedTimer took;
+    took.start();
+    QVERIFY(link.readLeds().isEmpty());
+    QVERIFY2(took.elapsed() < 2000, qPrintable(QStringLiteral("%1 ms").arg(took.elapsed())));
+    QCOMPARE(link.lastError(), QStringLiteral("the board answers too slowly"));
+    // Asked again (a backup, a write): its own time.
+    QVERIFY(link.handshake());
+}
+
 void SurfaceSim_Test::alignBacksUpAndUndoRestores()
 {
     QVERIFY(mapProfile(m_doc, pmjFile()) != nullptr);
@@ -4929,6 +4954,15 @@ void SurfaceSim_Test::theXTouchIsAskedAndAnsweredInMackieControl()
     for (const char *line : { "device query", "Listening for 10 s", "asks the host to connect: answered",
                               "host connection reply", "confirmed the connection" })
         QVERIFY2(log.contains(QLatin1String(line)), qPrintable(QStringLiteral("no \"%1\" in:\n%2").arg(QLatin1String(line), log.right(1500))));
+    // Said over and over: once now, once more at the end of that second.
+    QSignalSpy confirmed(m_doc->controlMap()->transport(), &BoardTransport::boardConfirmed);
+    for (int i = 0; i < 200; ++i)
+        emit iom->inputSysExReceived(u, QByteArray::fromHex("F00000661403") + serial + QByteArray(1, char(0xF7)));
+    settle();
+    QCOMPARE(confirmed.count(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(confirmed.count(), 1, 3000);
+    QTest::qWait(BoardTransport::kConfirmMs + 200);
+    QCOMPARE(confirmed.count(), 1);
     // Another board's SysEx is not this protocol's: nothing answered.
     m_stub->m_showControlSent.clear();
     emit iom->inputSysExReceived(u, QByteArray::fromHex("F0002032410001F7"));
@@ -7759,6 +7793,53 @@ void SurfaceSim_Test::theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips()
     settle();
     QCOMPARE(bt->mode(u), BoardTransport::Cues);
     m_doc->setMode(Doc::Design);
+}
+
+/* A window open over the app holds what it is about: UNDO took a light just
+   added from under its own Fixture Properties, and OK wrote to it. As Cmd-Z
+   does, UNDO waits: in the Show Tree's history and in Build's. */
+void SurfaceSim_Test::undoWaitsForAnOpenWindow()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    QSignalSpy said(bt, &BoardTransport::said);
+    QSignalSpy refused(bt, &BoardTransport::refused);
+    QString open;
+    bt->setOpenWindow([&open]() { return open; });
+    const auto letGo = qScopeGuard([bt]() { bt->setOpenWindow(nullptr); bt->clearBuildHandler(); });
+    const quint32 cue = st->cueList(m_doc->controlMap()->runTabList())->cues.at(0).id;
+    st->pickCue(cue);
+    QVERIFY(st->renameNode(cue, QStringLiteral("Renamed")));
+    const int steps = st->undoSteps().size();
+    QVERIFY(steps > 0);
+    QVERIFY(xtKey(xt, kXtAudio));
+    QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+
+    open = QStringLiteral("Fixture Properties");
+    QVERIFY(xtKey(xt, kXtUndo));
+    QCOMPARE(st->undoSteps().size(), steps);
+    QCOMPARE(refused.size(), 1);
+    QVERIFY2(lastSaid(said).contains(open), qPrintable(lastSaid(said)));
+    open.clear();
+    QVERIFY(xtKey(xt, kXtUndo));
+    QCOMPARE(st->undoSteps().size(), steps - 1);
+
+    int undone = 0;
+    BoardTransport::BuildHandler h;
+    h.undoText = []() { return QStringLiteral("add light"); };
+    h.undo = [&undone]() { ++undone; return QStringLiteral("add light"); };
+    bt->setBuildHandler(h);
+    QVERIFY(xtKey(xt, 65));                         // A.INST: Build mode
+    QCOMPARE(bt->mode(u), BoardTransport::Build);
+    open = QStringLiteral("Fixture Properties");
+    QVERIFY(xtKey(xt, kXtUndo));
+    QCOMPARE(undone, 0);
+    open.clear();
+    QVERIFY(xtKey(xt, kXtUndo));
+    QCOMPARE(undone, 1);
 }
 
 void SurfaceSim_Test::theXTouchsBuildModeIsTheWorkbenchsLayers()

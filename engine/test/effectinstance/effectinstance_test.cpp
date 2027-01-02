@@ -4871,6 +4871,193 @@ void EffectInstance_Test::effectsPartWayInOrOutCompose()
     QCOMPARE(int(out.first().value), qRound((200 * 0.5f * 0.5f + 40 * 0.5f) / 0.75f));
 }
 
+/* A light with a dimmer, then two arms of red, green and blue. */
+static Fixture *twoArms(Doc *doc)
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test"); def->setModel("TwoArms");
+    def->setType(QLCFixtureDef::ColorChanger);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    const QLCChannel::Preset kinds[] = { QLCChannel::IntensityMasterDimmer,
+        QLCChannel::IntensityRed, QLCChannel::IntensityGreen, QLCChannel::IntensityBlue,
+        QLCChannel::IntensityRed, QLCChannel::IntensityGreen, QLCChannel::IntensityBlue };
+    for (int c = 0; c < 7; ++c)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QString("Channel %1").arg(c));
+        ch->setPreset(kinds[c]);
+        def->addChannel(ch);
+        mode->insertChannel(ch, c);
+    }
+    for (int h = 0; h < 2; ++h)
+    {
+        QLCFixtureHead head;
+        for (int k = 0; k < 3; ++k)
+            head.addChannel(quint32(1 + h * 3 + k));
+        mode->insertHead(-1, head);
+    }
+    mode->cacheHeads();
+    def->addMode(mode);
+    Fixture *light = new Fixture(doc);
+    light->setFixtureDefinition(def, mode);
+    light->setUniverse(0); light->setAddress(20);
+    return doc->addFixture(light) ? light : nullptr;
+}
+
+void EffectInstance_Test::anAnswerWithMixGoesThatFarOver()
+{
+    Fixture *light = twoArms(m_doc);
+    QVERIFY(light != nullptr);
+
+    QLCPalette *ring = new QLCPalette(QLCPalette::Effect, m_doc);
+    ring->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/ring.js");
+    QVERIFY(m_doc->addPalette(ring));
+    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    half->setValue(128);
+    QVERIFY(m_doc->addPalette(half));
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixture(light->id());
+    scene->addPalette(half->id());
+    scene->addPalette(ring->id());
+    EffectInstance inst(m_doc, scene->id(), ring->id());
+    QVERIFY(inst.isValid());
+    int cols = 0, rows = 0;
+    const QList<EffectInstance::EffectCell> cells = inst.effectiveCells(cols, rows);
+    QCOMPARE(cells.size(), 2);
+    inst.buildFixturesArray(cells, cols, rows);     // what it knows of the light
+
+    QJSEngine *js = inst.m_script.engine();
+    auto answer = [&](double mix0, double mix1) {
+        QJSValue intents = js->newArray(2);
+        for (int i = 0; i < 2; ++i)
+        {
+            const double mix = cells.at(i).head == 0 ? mix0 : mix1;
+            QJSValue o = js->newObject();
+            if (mix >= 0)
+            {
+                o.setProperty("r", 200); o.setProperty("g", 0); o.setProperty("b", 0);
+                o.setProperty("dimmer", 1.0);
+                o.setProperty("mix", mix);
+            }
+            intents.setProperty(quint32(i), o);
+        }
+        QHash<quint32, EffectInstance::DmxWrite> out;
+        for (const EffectInstance::DmxWrite &w : inst.parseIntents(intents, cells))
+            out.insert(w.channel, w);
+        return out;
+    };
+    // Half way over the first arm; nothing said of the second.
+    QHash<quint32, EffectInstance::DmxWrite> f = answer(0.5, -1);
+    QCOMPARE(f.size(), 4);
+    QCOMPARE(int(f.value(0).value), 255);           // full, whatever the look's level is
+    QVERIFY(f.value(0).mixed && f.value(0).scale < 0.0f);
+    QVERIFY(qAbs(f.value(0).mix - 0.5f) < 1e-4f);
+    QCOMPARE(int(f.value(1).value), 200);
+    QVERIFY(f.value(0).shared && !f.value(1).shared);
+    QVERIFY(qAbs(f.value(1).mix - 0.5f) < 1e-4f);   // with its level (SharedDimmer)
+    QVERIFY(!f.contains(4));
+    // The one dimmer they share: as far as the further of them.
+    f = answer(0.3, 0.9);
+    QVERIFY(qAbs(f.value(0).mix - 0.9f) < 1e-4f);
+    QVERIFY(f.value(1).mix < f.value(4).mix);
+    // None of it: nothing written.
+    QVERIFY(answer(0.0, 0.0).isEmpty());
+}
+
+void EffectInstance_Test::anAnswerWithMixComposesWithLevels()
+{
+    auto ring = [](int value, float mix) {
+        EffectInstance::DmxWrite d;
+        d.universeId = 0; d.addr = 1; d.value = uchar(value); d.fixtureId = 0;
+        d.channel = 1; d.replace = true; d.mixed = true; d.mix = d.depth = mix;
+        return d;
+    };
+    auto level = [](float scale, int base) {
+        EffectInstance::DmxWrite d;
+        d.universeId = 0; d.addr = 1; d.value = uchar(qRound(base * scale)); d.fixtureId = 0;
+        d.channel = 1; d.replace = true; d.scale = scale; d.base = uchar(base);
+        return d;
+    };
+    // What the fader makes of it over @p under (GenericFader's mix).
+    auto over = [](const EffectInstance::DmxWrite &c, int under) {
+        const float from = under * (c.scale >= 0.0f ? c.scale : 1.0f);
+        return qRound(from + (c.value - from) * c.depth);
+    };
+    // Alone: half way from what is there.
+    QList<EffectInstance::DmxWrite> out = EffectScriptRunner::composeWrites({ ring(255, 0.5f) });
+    QCOMPARE(out.size(), 1);
+    QCOMPARE(over(out.first(), 55), 155);
+    // Over a dimmer effect that has the light at 100 (half of 200): from
+    // there, and at 0 that dimmer's own.
+    out = EffectScriptRunner::composeWrites({ level(0.5f, 200), ring(255, 0.5f) });
+    QCOMPARE(out.size(), 1);
+    QVERIFY2(qAbs(over(out.first(), 0) - 178) <= 1, qPrintable(QString::number(over(out.first(), 0))));
+    // Under one: the light with the ring on it, at half.
+    out = EffectScriptRunner::composeWrites({ ring(255, 1.0f), level(0.5f, 200) });
+    QVERIFY2(qAbs(over(out.first(), 0) - 128) <= 1, qPrintable(QString::number(over(out.first(), 0))));
+    // Two rings on it: the later over the first.
+    out = EffectScriptRunner::composeWrites({ ring(200, 0.5f), ring(40, 0.5f) });
+    QCOMPARE(over(out.first(), 0), 70);
+}
+
+void EffectInstance_Test::aRingOnCellsWithOneDimmerKeepsTheLightOfTheRest()
+{
+    Fixture *light = twoArms(m_doc);
+    QVERIFY(light != nullptr);
+    typedef EffectInstance::DmxWrite Write;
+    auto write = [light](int channel, int value, float mix) {
+        Write d;
+        d.universeId = 0; d.fixtureId = light->id(); d.channel = quint32(channel);
+        d.addr = int(light->address()) + channel;
+        d.value = uchar(value); d.replace = true; d.mixed = true; d.mix = d.depth = mix;
+        d.shared = channel == 0;
+        return d;
+    };
+    // A ring of red, at @p level, that far over arm 0 or 1.
+    auto ring = [&write](int arm, int level, float mix) {
+        return QList<Write>() << write(0, level, mix) << write(1 + 3 * arm, 200, mix)
+                              << write(2 + 3 * arm, 0, mix) << write(3 + 3 * arm, 0, mix);
+    };
+    // A pulse that has the light at half.
+    Write half = write(0, 0, 1.0f);
+    half.mixed = half.shared = false;
+    half.scale = 0.5f;
+    half.multiply = true;
+    // What is under them: the dimmer at @p dimmer, both arms blue.
+    auto shown = [this, light](const QList<Write> &writes, int dimmer) {
+        QVector<SharedDimmer> bars;
+        EffectScriptRunner::composeWrites(writes, m_doc, &bars);
+        const QVector<int> under{ dimmer, 0, 0, 255, 0, 0, 255 };
+        QVector<int> out = under;
+        if (bars.size() != 1 || bars.first().fixture != light->id() || bars.first().cells.size() != 6)
+            return QVector<int>();
+        bars.first().lay([&under](int c) { return uchar(under.at(c)); }, [&out](int c, uchar v) { out[c] = v; });
+        return out;
+    };
+    typedef QVector<int> Dmx;
+    // Half way over one arm: the other gives the blue it did, 100 of 255.
+    QCOMPARE(shown(ring(0, 255, 0.5f), 100), Dmx({ 178, 143, 0, 72, 0, 0, 143 }));
+    // The cue keeps them dark: only the ring is seen.
+    QCOMPARE(shown(ring(0, 255, 0.5f), 0), Dmx({ 128, 199, 0, 0, 0, 0, 0 }));
+    // A ring that is not as bright as the cue: the dimmer stays up for the other arm.
+    QCOMPARE(shown(ring(0, 50, 0.5f), 100), Dmx({ 100, 50, 0, 128, 0, 0, 255 }));
+    // A pulse above it has the cue at half, one below it the ring as well.
+    QCOMPARE(shown(QList<Write>() << half << ring(0, 255, 0.5f), 100), Dmx({ 153, 167, 0, 42, 0, 0, 83 }));
+    QCOMPARE(shown(ring(0, 255, 0.5f) << half, 100), Dmx({ 89, 143, 0, 72, 0, 0, 143 }));
+    // Two rings, an arm each: as much of the blue as each leaves.
+    const Dmx two = shown(ring(0, 255, 0.5f) + ring(1, 255, 0.25f), 100);
+    QCOMPARE(two.size(), 7);
+    QVERIFY2(two.at(0) >= 178 && qAbs(two.at(3) * two.at(0) - 100 * 128) <= two.at(0)
+                 && qAbs(two.at(6) * two.at(0) - 100 * 191) <= two.at(0),
+             qPrintable(QString("%1: %2, %3").arg(two.at(0)).arg(two.at(3)).arg(two.at(6))));
+    // No address: shown in the rig view, and never sent to where it was.
+    light->setPatched(false);
+    QVector<SharedDimmer> none;
+    EffectScriptRunner::composeWrites(ring(0, 255, 0.5f), m_doc, &none);
+    QVERIFY(none.isEmpty());
+}
+
 void EffectInstance_Test::effectsOnOneChannelLayerAsADeskDoes()
 {
     auto w = [](int addr, int value, bool replace, float scale = -1.0f, int base = 0) {
@@ -6342,7 +6529,7 @@ void EffectInstance_Test::everyAnswerKeyHasItsOwnPlace()
     const QStringList keys = {
         "r", "g", "b", "w", "a", "uv", "dimmer", "level", "pan", "tilt",
         "panSpin", "tiltSpin", "aimX", "aimY", "aimZ", "zoom", "focus", "iris",
-        "frost", "gobo", "pattern", "shutterOpen", "strobeRate", "strobe" };
+        "frost", "gobo", "pattern", "shutterOpen", "strobeRate", "strobe", "mix" };
     QCOMPARE(keys.size(), EffectInstance::intentKeyCount());
     QSet<int> places;
     for (const QString &k : keys)
@@ -9585,4 +9772,56 @@ void EffectInstance_Test::strobeRangeReadsTheDefinition()
     QCOMPARE(r.size(), 1);
     QCOMPARE(int(r.first().steady), 0);
     QCOMPARE(int(r.first().valueFor(20)), 255);
+}
+
+void EffectInstance_Test::onlyAScriptFileIsReadAsOne_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<QString>("why");       // empty: it is read
+
+    QTest::newRow("a script") << "script.js" << "";
+    QTest::newRow("a folder") << "folder.js" << "its script is not a script file";
+    QTest::newRow("too big") << "big.js" << "its script is larger than 2 MB";
+    QTest::newRow("not there") << "none.js" << "its script cannot be opened";
+    QTest::newRow("a big helper") << "helped.js" << "it needs huge.js, which is not installed";
+}
+
+void EffectInstance_Test::onlyAScriptFileIsReadAsOne()
+{
+    QFETCH(QString, file);
+    QFETCH(QString, why);
+
+    QTemporaryDir dir;
+    const auto write = [&dir](const QString &name, const QByteArray &text) {
+        QFile f(dir.filePath(name));
+        return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+    };
+    const auto script = [](const QByteArray &name) -> QByteArray {
+        return "(function() { var effect = {}; effect.apiVersion = 1; effect.name = \"" + name + "\";\n"
+               " effect.fixtureTypes = [\"dimmer\"];\n"
+               " effect.tick = function(fixtures, p, palettes) { palettes.look; return []; };\n"
+               " return effect; })()\n";
+    };
+    const QByteArray filler(3 * 1024 * 1024, ' ');
+    QVERIFY(write("script.js", script("script")));
+    QVERIFY(write("big.js", script("big") + filler));
+    QVERIFY(write("helped.js", "// effect.requires = ['huge']\n" + script("helped")));
+    QVERIFY(QDir(dir.path()).mkdir("lib"));
+    QVERIFY(write("lib/huge.js", filler));
+    QVERIFY(QDir(dir.path()).mkdir("folder.js"));
+
+    const QString path = dir.filePath(file);
+    EffectScript effect;
+    QCOMPARE(effect.load(path), why.isEmpty());
+    QCOMPARE(effect.lastError(), why);
+
+    // The other readers of a look's script: does it take the look's colours,
+    // and what the effect list says of it.
+    const bool itself = why.isEmpty() || file == "helped.js";
+    m_palette->setScriptPath(path);
+    QCOMPARE(QLCPalette::effectUsesLookColours(m_palette), itself);
+    EffectScriptCache cache;
+    cache.addDirectory(QDir(dir.path()));
+    QCOMPARE(cache.scriptMeta(QFileInfo(file).completeBaseName()).fixtureTypes,
+             itself ? QStringList("dimmer") : QStringList());
 }

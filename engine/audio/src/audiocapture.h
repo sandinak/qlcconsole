@@ -22,10 +22,14 @@
 #define AUDIOCAPTURE_H
 
 #include <stdint.h>
+#include <atomic>
+
 #include <QThread>
 #include <QVector>
 #include <QMutex>
 #include <QMap>
+
+#include "qlcengine_export.h"
 
 #ifdef HAS_FFTW3
 #include "fftw3.h"
@@ -37,6 +41,7 @@
 
 #define AUDIO_DEFAULT_SAMPLE_RATE     44100
 #define AUDIO_DEFAULT_CHANNELS        1
+#define AUDIO_MAX_CHANNELS            64
 #define AUDIO_DEFAULT_BUFFER_SIZE     2048 // bytes per channel
 
 #define FREQ_SUBBANDS_MAX_NUMBER        32
@@ -57,7 +62,7 @@ struct BandsData
     QVector<double> m_fftMagnitudeBuffer;
 };
 
-class AudioCapture : public QThread
+class QLC_ENGINE_EXPORT AudioCapture : public QThread
 {
     Q_OBJECT
 public:
@@ -91,9 +96,9 @@ public:
     static int maxFrequency() { return SPECTRUM_MAX_FREQUENCY; }
 
     /** Live capture format — used to estimate the audio input+detection latency
-     *  (block latency ≈ captureSize / sampleRate). */
+     *  (block latency ≈ blockFrames / sampleRate). */
     unsigned int sampleRate() const { return m_sampleRate; }
-    unsigned int captureSize() const { return m_captureSize; }
+    unsigned int blockFrames() const { return m_bufferSize; }
 
     /*!
      *  Adjusts the audio output volume
@@ -110,6 +115,14 @@ protected:
      * @return initialization result (\b true - success, \b false - failure)
      */
     virtual bool initialize() = 0;
+
+    /**
+     * What the device gives, which needn't be what was asked for: called by
+     * initialize(), before the first readAudio(). The buffers, the beat and
+     * the spectrum follow it: a mono buffer read as two (or eight) channels
+     * was read past its end.
+     */
+    void setFormat(unsigned int sampleRate, unsigned int channels);
 
     virtual void uninitialize() = 0;
 
@@ -138,12 +151,9 @@ public:
 protected:
     void stop();
 
-    /** A device that can't do the format asked for gives its own, with more
-     *  channels maybe: the block must hold what initialize() ended up with. */
-    void makeRoomForFormat();
-
     /*!
-     * Reads up to \b maxSize uint16 from \b the input interface device.
+     * Reads \b maxSize samples (every channel's) from \b the input interface
+     * device into m_audioBuffer.
      * Returns an array of the bytes read, or an empty array if an error occurred.
      * Subclass should reimplement this function.
      */
@@ -160,7 +170,10 @@ protected:
     void processData();
 
 signals:
-    void dataProcessed(double *spectrumBands, int size, double maxMagnitude, quint32 power);
+    /** Emitted from the capture thread and read later, on the receiver's: the
+     *  bands go along by value (shared until the next block is worked out). A
+     *  pointer to them was read freed once nobody asked for that many. */
+    void dataProcessed(const QVector<double> &spectrumBands, double maxMagnitude, quint32 power);
     void volumeChanged(int volume);
     void beatDetected();
 
@@ -175,8 +188,14 @@ protected:
     /** LTC decoding of each block; read and changed under m_mutex */
     LtcReceiver *m_ltcSink = nullptr;
 
-    bool m_userStop, m_pause;
-    unsigned int m_bufferSize, m_captureSize, m_sampleRate, m_channels;
+    std::atomic<bool> m_userStop;
+    bool m_pause;
+    unsigned int m_bufferSize;      //!< samples of one channel in a block: never changes
+    /** Set by setFormat(), on the capture thread, under m_mutex; the rate is
+     *  read by the window too */
+    unsigned int m_captureSize;     //!< samples of all channels in a block
+    std::atomic<unsigned int> m_sampleRate;
+    unsigned int m_channels;
 
     /** Data buffer for audio data coming from the sound card */
     int16_t *m_audioBuffer;

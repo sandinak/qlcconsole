@@ -22,6 +22,7 @@
 
 #include "grandmaster_test.h"
 
+#include "../common/stdprelude.h"
 #define protected public
 #include "grandmaster.h"
 #include "grandmasterpickup.h"

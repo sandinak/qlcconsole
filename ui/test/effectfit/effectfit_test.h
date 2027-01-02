@@ -43,6 +43,7 @@ private slots:
     void catchPreviewsABeamSweepingPast();
     void bounceRunsOnLightsThatPoint();
     void bouncePreviewsOneBeamGoingRound();
+    void ringPreviewsItsRingGoingOut();
     void noTargetsListsEverything();
     /** A non-WLED look finds no WLED effect by name until "Show All Effects". */
     void searchHidesWhatDoesNotFit();
@@ -64,6 +65,9 @@ private slots:
     void everyEffectSaysItsWholeDescription();
     /** The Sound & MIDI tab reads so, not "Sound _MIDI", and lists its own. */
     void aTabNamedWithAnAmpersandShowsIt();
+    /** A file too big for a script says nothing of what it needs, and the
+     *  script editor neither shows it nor saves over it. */
+    void aFileTooBigForAScriptIsLeftAlone();
 
     /** Pictures of the picker on three kinds of group, QLC_SHOT_DIR set
      *  (skipped otherwise): "all" = Show All Effects, i.e. what it listed

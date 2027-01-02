@@ -84,6 +84,9 @@ private slots:
      *  place, the show finds them (C3). Also when the old folder's name
      *  starts the new one's ("Show 2" -> "Show"). */
     void saveAsToAnotherFolderTakesThePictures();
+    /** Remap Fixtures' new file is of the show's own type: a .qlcc stays one. */
+    void aRemappedShowKeepsItsFileType_data();
+    void aRemappedShowKeepsItsFileType();
 
     /** Save As of a show with spotters on phones (independent review of
      *  H2): the copy's new QR codes are taken only once it is written -- a

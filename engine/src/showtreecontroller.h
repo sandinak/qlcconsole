@@ -1493,6 +1493,9 @@ public:
     void beginBatch(const QString &label);
     void endBatch(bool keep);
     bool inBatch() const { return m_batchDepth > 0; }
+    /** While the show is changed a piece at a time with the event loop turning
+     *  (Remap Fixtures): the cues on a group that changed wait for the end. */
+    void holdGroupBakes(bool hold) { m_groupBakeHeld = hold; }
     /** A command changed something outside the tree (a configuration
      *  import: universes and patches): the batch still records its step,
      *  and the caller attaches the outside part with attachToLastStep()
@@ -2135,6 +2138,8 @@ public:
     /** The question, and what follows it. */
     static QString operateEditQuestion();
     static QString operateEditDetails();
+    /** What didn't happen, and why, when that was answered with no */
+    static QString operateEditsRefused();
     /** The window's way to ask (true: yes). None: never asked. */
     void setOperateEditAsker(const std::function<bool()> &asker) { m_editAsker = asker; }
     /** Yes was said, to this question or to another about an edit here. */
@@ -2459,6 +2464,7 @@ private:
     void bakeForGroups();
     QHash<quint32, QByteArray> m_groupLights;
     bool m_groupBakeDue = false;
+    bool m_groupBakeHeld = false;
     QTimer *m_groupBakeTimer = nullptr;
     int m_lastBakePlanned = 0;
     /** What an expanded target lights: its fixtures, and per fixture the

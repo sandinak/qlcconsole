@@ -3008,9 +3008,7 @@ void ProgrammingManager::slotPaletteTreeMenu(const QPoint &pos)
         }
         if (pids.isEmpty() == false)
         {
-            foreach (quint32 id, pids)
-                m_paletteTree->filePalette(m_doc->palette(id), full);
-            m_doc->setModified();
+            m_paletteTree->filePalettes(pids, full);
             m_paletteTree->updateTree();
         }
         else

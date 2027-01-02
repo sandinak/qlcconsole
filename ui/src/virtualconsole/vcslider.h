@@ -248,7 +248,7 @@ public:
     void setSliderMode(SliderMode mode);
 
 protected:
-    SliderMode m_sliderMode = Level;
+    std::atomic<SliderMode> m_sliderMode { Level };     //!< read each tick (writeDMX())
 
     /*********************************************************************
      * Parameter mode
@@ -534,7 +534,7 @@ protected:
     /** The stop whose let-go is done (m_levelValueMutex), so it is once */
     quint32 m_stopLetGo = 0;
     QMutex m_levelValueMutex;
-    bool m_levelValueChanged;
+    std::atomic<bool> m_levelValueChanged;
     uchar m_levelValue;
 
     bool m_monitorEnabled;
