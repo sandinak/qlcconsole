@@ -101,7 +101,7 @@ When the steps have settled, the winner goes through these, in order:
 | **Channel modifier** (Channel Behaviour) | Bends the level: inverted, a curve | Nothing |
 | **Input passthrough** (a house desk through this one) | The higher of the two goes out | A Show-only fixture or a hazard takes none of it |
 | **Blackout** | Brightness to 0; lasers and hazards off | A curtain, drop or relay. A light or a hazer set to **Ignore Blackout**, never a laser, a flame or a cannon |
-| **Blind** in Design | Nothing new reaches the rig | A fixture set to **Ignore Blackout** |
+| **Blind** in Design | Nothing new reaches the rig; lasers and hazards off | A fixture set to **Ignore Blackout**, never a laser or a hazard |
 
 Blackout takes a parked light out too, and so does Blind. In Operate, Blind
 changes the picture only: the stage plays on.

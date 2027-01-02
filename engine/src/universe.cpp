@@ -1882,6 +1882,8 @@ void Universe::applyBlackoutRules(QByteArray &out, const QByteArray &live)
     {
         if (b.channel >= out.size())
             break;              // in order: the rest are past the frame too
+        if (b.rule == BlindToSafe && !blind)
+            continue;           // its live value, as Ignore Blackout has it
         if (b.rule == BlackoutLeaves)
             out[b.channel] = b.channel < sent.size() ? sent.at(b.channel) : char(0);
         else    // through its modifier: on an inverted channel a raw 0 is full on

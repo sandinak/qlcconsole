@@ -424,6 +424,8 @@ private slots:
     void byHandARunningHazardIsNeverLeftUp();
     void byHandOffIsWhatItsDefinitionSays();
     void blindNeverFreezesAHazardOn();
+    /** One set to Ignore Blackout goes off in Blind all the same */
+    void blindTurnsOffAHazerThatIgnoresBlackout();
     void byHandOverItsCue();
     void byHandABurstNeedsItsHold();
     void theLockoutStopsEverything();

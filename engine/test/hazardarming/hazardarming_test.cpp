@@ -827,6 +827,70 @@ void HazardArming_Test::blindNeverFreezesAHazardOn()
     m_doc->setMode(Doc::Design);
 }
 
+/* Blind still sends what ignores Blackout (house lights, relays), but a hazer
+   set so goes off as every hazard does: on the wire, as Blind begins and in
+   every frame after it. */
+void HazardArming_Test::blindTurnsOffAHazerThatIgnoresBlackout()
+{
+    K *k = m_doc->outputRuleKeeper();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    auto open = qScopeGuard([iom]() {
+        iom->setBlackout(false);
+        iom->setOutputInhibited(false);
+    });
+    QVERIFY(iom->setOutputPatch(0, m_stub->name(), QString(), 0));
+    named("Hazer")->setOutputRules(Fixture::ExemptBlackout);
+    named("Stage wash")->setOutputRules(Fixture::ExemptBlackout);
+    k->rebuild();
+    const int hazer = int(named("Hazer")->address());
+    const int wash = int(named("Stage wash")->address());
+    auto sent = [&](int address) { return int(uchar(m_stub->m_universe.at(address))); };
+    m_doc->setMode(Doc::Operate);
+    k->armHazards();
+    go();
+    waitForCheck();
+    go();                                   // the hazer to full, by its cue
+    waitForCheck();
+    QCOMPARE(sent(hazer), 255);
+    const int level = sent(wash);
+    QVERIFY(level > 0);
+
+    iom->setOutputInhibited(true);
+    QCOMPARE(sent(hazer), 0);
+    tick(3);
+    QCOMPARE(sent(hazer), 0);
+    QCOMPARE(sent(wash), level);            // a light that ignores Blackout stays
+    iom->setBlackout(true);
+    QCOMPARE(sent(hazer), 0);
+    tick(3);
+    QCOMPARE(sent(hazer), 0);
+    iom->setBlackout(false);
+    tick(3);
+    QCOMPARE(sent(hazer), 0);
+    go();                                   // "After", in Blind: it tracks on
+    waitForCheck();
+    QCOMPARE(sent(hazer), 0);
+
+    // Upside down on the wire: its off is 255 out, a raw 0 would be full on.
+    Universe *u = iom->universesSnapshot().at(0);
+    ChannelModifier inverted;
+    inverted.setModifierMap({ qMakePair(uchar(0), uchar(255)), qMakePair(uchar(255), uchar(0)) });
+    u->setChannelModifier(ushort(hazer), &inverted);
+    tick(3);
+    QCOMPARE(sent(hazer), 255);
+    u->setChannelModifier(ushort(hazer), nullptr);
+    tick(3);
+    QCOMPARE(sent(hazer), 0);
+    iom->setOutputInhibited(false);
+
+    // Blackout is as it was: a hazer that ignores it runs from the next GO.
+    iom->setBlackout(true);
+    go();                                   // "Low haze"
+    waitForCheck();
+    QCOMPARE(sent(hazer), 50);
+    m_doc->setMode(Doc::Design);
+}
+
 /* Where its definition says 0 is not off: the desk's Off, the bottom of its
    slider and Blind all send the value that is (10 here), never 0. */
 void HazardArming_Test::byHandOffIsWhatItsDefinitionSays()

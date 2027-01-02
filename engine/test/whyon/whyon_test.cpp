@@ -29,6 +29,7 @@
 
 #include "whyon_test.h"
 #include "showtreecontroller.h"
+#include "outputrulekeeper.h"
 #include "programmercontroller.h"
 #include "inputoutputmap.h"
 #include "functionparent.h"
@@ -405,6 +406,21 @@ void WhyOn_Test::blindAndNothingSetsIt()
              << "Blind is on: the rig doesn't get it (the screens still show it)");
     QVERIFY(!w.sent);
     QCOMPARE(w.headline, QString("At 100 %. Not sent (see below). Scene “Look” sets 100 %."));
+
+    // Ignore Blackout holds in Blind for a light, never for a hazer.
+    Fixture *f = m_doc->fixture(m_fixtures[2]);
+    f->setOutputRules(Fixture::ExemptBlackout);
+    m_doc->outputRuleKeeper()->rebuild();
+    tick(2);
+    w = WhyOn::explain(m_doc, m_fixtures[2]);
+    QVERIFY(w.texts().contains("Blind is on, but this light is exempt from Blackout and Blind (output rules)"));
+    QVERIFY(w.sent);
+    f->setBehaviourSetting(int(Fixture::HazardRunningBehaviour));
+    m_doc->outputRuleKeeper()->rebuild();
+    tick(2);
+    w = WhyOn::explain(m_doc, m_fixtures[2]);
+    QVERIFY(w.texts().contains("Blind is on: the rig doesn't get it (the screens still show it)"));
+    QVERIFY(!w.sent);
     m_doc->inputOutputMap()->setOutputInhibited(false);
 }
 

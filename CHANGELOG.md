@@ -12,6 +12,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+- **0.7: Blind turns off a hazer set to Ignore Blackout too**, as it does every other hazard (in 0.6 too). House lights, work lights and relays that ignore Blackout stay as they are. `HazardArming_Test::blindTurnsOffAHazerThatIgnoresBlackout`.
 - **0.7: Remap Fixtures no longer crashes in a show with a cue on two groups that share a light** (the crash hunt, 2027-01-01; in 0.6 too): that cue was made again while the remap went through the show, and the one it replaced was deleted under it. It is made once now, when all is remapped. `Crashes_Test::remapWithACueOnAGroup`.
 - **0.7: an effect you give to somebody arrives whole** (in 0.6 too). **Import…** dropped its words, drawn path and picture, and so did **Save to My Effects…**. If the other computer had a different script of the same name (two people's "my-effect"), it ran that one without a word; now yours goes beside it. A file or script made for a newer qlcconsole is refused and says so, where it loaded and lit nothing. `EffectFile_Test` (engine/test/effectfile).
 - **0.7: two scripts called the same are both there** (in 0.6 too). With a copy of one of our effects in your own scripts folder, every look on ours stayed dark. Both are listed now, ours as *(built-in)*, and a show always gets the one it names. `EffectFile_Test::aCopyWithTheSameNameHidesNothing`, `twoScriptsWithOneName`.
