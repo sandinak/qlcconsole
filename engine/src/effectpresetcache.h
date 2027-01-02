@@ -35,6 +35,7 @@ public:
         QString category;      //!< picker grouping (Color/Dimmer/Position/Beam)
         QString description;   //!< one-line tooltip
         QMap<QString, double> params;  //!< param-name → pinned value
+        QMap<QString, QString> strings; //!< param-name → words, a drawn path or a picture
         QMap<QString, double> inputs;  //!< optional default input-slot values
         QString path;          //!< source file (empty = not found)
         bool hidden = false;   //!< "hidden": true -- still found by name (a show uses it), never listed

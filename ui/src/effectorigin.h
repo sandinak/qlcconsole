@@ -103,7 +103,8 @@ private:
     static QStringList compare(Doc *doc, const QString &scriptPath, const QString &base,
                                const QMap<QString, double> &original,
                                const QMap<QString, double> &values,
-                               const QMap<QString, QString> &strings);
+                               const QMap<QString, QString> &strings,
+                               const QMap<QString, QString> &originalStrings = {});
 };
 
 /** @} */

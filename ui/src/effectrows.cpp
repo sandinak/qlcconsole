@@ -1337,6 +1337,8 @@ void stampChoice(Doc *doc, QLCPalette *p, const BoardChoice &c)
         const EffectPresetCache::Preset pr = runner->presetCache()->preset(c.name);
         for (auto it = pr.params.constBegin(); it != pr.params.constEnd(); ++it)
             p->setEffectParamValue(it.key(), it.value());
+        for (auto it = pr.strings.constBegin(); it != pr.strings.constEnd(); ++it)
+            p->setEffectStringParam(it.key(), it.value());
     }
     for (auto it = prevParams.constBegin(); it != prevParams.constEnd(); ++it)
     {

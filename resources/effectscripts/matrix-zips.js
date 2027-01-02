@@ -10,7 +10,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;
     effect.name        = "Matrix Zips";
     effect.description = "Strobe flashes zip along the pixels and die away in a tail, or the whole run hits and fades";
     effect.author      = "qlcconsole";
