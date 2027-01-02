@@ -1,0 +1,47 @@
+# A short walk of the X-Touch on a course show, to show how a script reads and
+# to try the program:
+#   QLC_WALK_SHOW=docs/course/shows/lesson-3-8-finish.qlcc (the whole path)
+# The walk of a real show names its cues and groups, so it stays out of the
+# repository with the show: give it with QLC_WALK_SCRIPT.
+
+section start: Design, the Show Tree tab, AUDIO TRACK pressed
+tab Show Tree
+tap AUDIOTRACK
+expect display ~ ^ST$
+expect lamp AUDIOTRACK ~ blinking
+expect footer ~ Show Tree
+click 1.0.1
+wait 1500
+expect cue ~ ^1\.0\.1 
+state
+shot cue
+
+section a fader moves a layer, CANCEL puts it back
+push 1 60
+wait 500
+expect strip 1 ~ 60%.*green
+expect motor 1 ~ ^(59|60|61)%
+tap CANCEL
+expect footer ~ let go
+expect strip 1 ~ white
+
+section the jog goes to the next cue
+jog 1
+wait 1500
+expect cue ~ ^1\.0\.2 
+
+section GO and Back in Operate
+mode operate
+wait 1000
+expect mode ~ Operate
+tap PLAY
+wait 2500
+value live
+tap PLAY
+wait 2500
+value live
+tap REW
+wait 2500
+value live
+answer Stop the Show and Edit
+mode design
