@@ -417,18 +417,11 @@ void QLCFixtureDef::clear()
 
 QFile::FileError QLCFixtureDef::saveXML(const QString& fileName)
 {
-    QFile::FileError error;
-
     if (fileName.isEmpty() == true)
         return QFile::OpenError;
 
-    QString tempFileName(fileName);
-    tempFileName += ".temp";
-    QFile file(tempFileName);
-    if (file.open(QIODevice::WriteOnly) == false)
-        return file.error();
-
-    QXmlStreamWriter doc(&file);
+    QByteArray xml;
+    QXmlStreamWriter doc(&xml);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
     QLCFile::writeXMLHeader(&doc, KXMLQLCFixtureDefDocument, author());
@@ -450,24 +443,22 @@ QFile::FileError QLCFixtureDef::saveXML(const QString& fileName)
     m_physical.saveXML(&doc);
 
     /* End the document and close all the open elements */
-    error = QFile::NoError;
     doc.writeEndDocument();
-    file.close();
 
-    // Save to actual requested file name
-    QFile currFile(fileName);
-    if (currFile.exists() && !currFile.remove())
-    {
-        qWarning() << "Could not erase" << fileName;
-        return currFile.error();
-    }
-    if (!file.rename(fileName))
-    {
-        qWarning() << "Could not rename" << tempFileName << "to" << fileName;
-        return file.error();
-    }
+    if (!QFileInfo(fileName).isSymLink())
+        return QLCFile::writeWhole(fileName, xml);
 
-    return error;
+    // The link is replaced, never written through: only once the file that takes its place is whole.
+    const QString whole = fileName + QStringLiteral(".temp");
+    const QFile::FileError error = QLCFile::writeWhole(whole, xml);
+    if (error != QFile::NoError)
+        return error;
+    if (!QFile::remove(fileName) || !QFile::rename(whole, fileName))
+    {
+        qWarning() << "Could not rename" << whole << "to" << fileName;
+        return QFile::RenameError;
+    }
+    return QFile::NoError;
 }
 
 QFile::FileError QLCFixtureDef::loadXML(const QString& fileName)

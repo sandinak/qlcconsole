@@ -135,6 +135,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QTimer>
 #include "measurementunits.h"
 #include "effectscriptrunner.h"
@@ -144,6 +145,7 @@
 #include <memory>
 #include <atomic>
 #include <QProgressDialog>
+#include <QThread>
 #include <QDialogButtonBox>
 #include <QListWidget>
 #include "deskrecord.h"
@@ -195,6 +197,7 @@
 #include "showcontrol.h"
 #include "cueresume.h"
 #include "fixturegroup.h"
+#include "stagemachines.h"
 #include "stagetarget.h"
 #include "scene.h"
 #include "qlcfile.h"
@@ -527,6 +530,11 @@ App::~App()
     if (m_mainBar != NULL)
         m_mainBar->setHosting(false);
 
+    /* The Run tab, no singleton either: left to the tab widget, or to a window
+       of its own, it outlived the show, and put its picked cue's look away with
+       no show there. */
+    delete findChild<CueRunner *>(QStringLiteral("runTab"));
+
     if (Monitor::instance() != NULL)
         delete Monitor::instance();
 
@@ -586,6 +594,18 @@ App::~App()
 
     delete m_blindEffects;              // its effects read the Doc
     m_blindEffects = nullptr;
+
+    /* The windows opened over this one (Focus Mode, DMX Monitor, Unsaved
+       Changes, a board's log…) read the show: gone before it is. Focus Mode
+       puts its lights back as it goes. */
+    QList<QPointer<QWidget>> windows;
+    for (QWidget *w : findChildren<QWidget *>(Qt::FindDirectChildrenOnly))
+        if (w->isWindow() && qobject_cast<QMenu *>(w) == nullptr)
+            windows << w;
+    for (const QPointer<QWidget> &w : std::as_const(windows))
+        delete w.data();
+    m_dmxMonitor = nullptr;
+    m_loadProgressDialog = nullptr;
 
     if (m_doc != NULL)
         delete m_doc;
@@ -896,6 +916,7 @@ void App::init()
         m_startupWindow->beginStep(tr("Building workspace"));
     QWidget* w = new InputOutputManager(m_tab, m_doc);
     addTab(w, QIcon(":/input_output.png"), tr("Connections"));
+    connectConnectionsTab();
     if (PatchLock *lock = PatchLock::of(w))
         connect(lock, &PatchLock::designRequested, this, &App::slotModeDesign);
     w = new FixtureManager(m_tab, m_doc);
@@ -1006,6 +1027,13 @@ void App::init()
         // The venue applied, in the footer (board Q129).
         connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged,
                 this, &App::updateVenueFooter);
+        // One picked after a damaged show opened: its hazards have no spotters either.
+        // Quitting puts the venue away too, and the rules are gone before it.
+        connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged, this, [this]() {
+            OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+            if (keeper != nullptr && keeper->spottersLost())
+                keeper->spottersNotRead();
+        });
         // Said once: an old venue file applied without fixture types (Q133).
         connect(pc->venueCorrections(), &VenueCorrections::note, this, [this](const QString &text) {
             showViewNotice(text);
@@ -1727,6 +1755,17 @@ Doc *App::doc()
     return m_doc;
 }
 
+void App::connectConnectionsTab()
+{
+    InputOutputManager *io = InputOutputManager::instance();
+    if (io == NULL)
+        return;
+    io->setShowControlListener(m_showControlListener);
+    connect(io, &InputOutputManager::virtualConsoleRequested, this, [this]() { showContext(tr("Virtual Console")); });
+    // A Set Up… in Control ▸ Control Surfaces… whose place is in Connections (Web access, the patch).
+    connect(io, &InputOutputManager::connectionsRequested, this, [this, io]() { switchToTabContaining(io); });
+}
+
 void App::initDoc()
 {
     Q_ASSERT(m_doc == NULL);
@@ -1865,16 +1904,7 @@ void App::initDoc()
     /* Cues fired from outside (QLab): OSC on a port of our own, MSC on a
        patched MIDI input (docs/design/SHOW_CONTROL_DESIGN.md). */
     m_showControlListener = new ShowControlListener(m_doc, this);
-    if (InputOutputManager::instance() != NULL)
-        InputOutputManager::instance()->setShowControlListener(m_showControlListener);
-    if (InputOutputManager::instance() != NULL)
-    {
-        connect(InputOutputManager::instance(), &InputOutputManager::virtualConsoleRequested,
-                this, [this]() { showContext(tr("Virtual Console")); });
-        // A Set Up… in Control ▸ Control Surfaces… whose place is in Connections (Web access, the patch).
-        InputOutputManager *io = InputOutputManager::instance();
-        connect(io, &InputOutputManager::connectionsRequested, this, [this, io]() { switchToTabContaining(io); });
-    }
+    // Its page in Connections is given it once that is made: connectConnectionsTab().
 
     /* Web access the show asked for and couldn't have (its port in use):
        in the footer until it runs or is turned off. */
@@ -3237,6 +3267,7 @@ void App::initActions()
     m_modeToggleAction = new QAction(QIcon(":/operate.png"), tr("&Operate"), this);
     m_modeToggleAction->setToolTip(tr("Switch to operate mode"));
     m_modeToggleAction->setShortcut(OperateLock::modeShortcut());
+    m_modeToggleAction->setAutoRepeat(false);   // held down: once, not to and fro
     connect(m_modeToggleAction, SIGNAL(triggered(bool)), this, SLOT(slotModeToggle()));
 
     m_controlMonitorAction = new QAction(QIcon(":/grid.png"), tr("&Lighting Studio"), this);
@@ -3254,6 +3285,7 @@ void App::initActions()
     m_controlFullScreenAction = new QAction(QIcon(":/fullscreen.png"), tr("Full Screen"), this);
     m_controlFullScreenAction->setObjectName(QStringLiteral("viewFullScreen"));
     m_controlFullScreenAction->setCheckable(true);
+    m_controlFullScreenAction->setAutoRepeat(false);
 #if defined(Q_OS_MACOS)
     m_controlFullScreenAction->setShortcuts({ QKeySequence(Qt::META | Qt::CTRL | Qt::Key_F),
                                               QKeySequence(Qt::CTRL | Qt::Key_F11) });
@@ -4618,8 +4650,8 @@ bool App::newFromTemplate(const QString &resource)
         return false;
     }
 
-    /* The classroom stage was saved at Student for the course. Someone who
-       starts from it for their own show gets Standard, with the Workbench
+    /* A stage saved at Student (as the classroom's was until 0.6.1): someone
+       who starts from it for their own show gets Standard, with the Workbench
        and the rest; a Teaching show keeps its saved level (Q249: Teaching
        forces Student, the PIN unlocks). */
     if (ShowLevel::instance()->level() == ShowLevel::Student
@@ -5662,6 +5694,7 @@ void App::setBlindView(bool on)
         m_blindViewTimer = new QTimer(this);
         m_blindViewTimer->setInterval(200);
         connect(m_blindViewTimer, &QTimer::timeout, this, &App::refreshBlindView);
+        connect(m_doc, &Doc::modified, this, [this]() { m_blindMachinesOld = true; });
         if (ShowTreeController *st = m_doc->showTree())
         {
             connect(st, &ShowTreeController::editedCueChanged, this, &App::refreshBlindView);
@@ -5680,6 +5713,7 @@ void App::setBlindView(bool on)
         return;
     }
     m_blindView = on;
+    m_blindMachinesOld = true;
     if (on)
     {
         refreshBlindView();
@@ -5708,6 +5742,17 @@ void App::refreshBlindView()
     ShowTreeController *st = m_doc->showTree();
     const quint32 cueId = st != nullptr ? st->editedCue() : ShowTree::invalidId();
     m_blindLevels = st != nullptr ? st->blindLevels(cueId) : QHash<quint32, QByteArray>();
+    // A curtain the cue doesn't set is where the cues before it left it, not
+    // closed: worked out again after an edit, not at every poll.
+    if (st != nullptr && (cueId != m_blindMachinesCue || m_blindMachinesOld))
+    {
+        m_blindMachines = st->machineryLevels(cueId);
+        m_blindMachinesCue = cueId;
+        m_blindMachinesOld = false;
+    }
+    for (auto it = m_blindMachines.constBegin(); it != m_blindMachines.constEnd(); ++it)
+        if (!m_blindLevels.contains(it.key()))
+            m_blindLevels.insert(it.key(), it.value());
     // Its effects too, as they would move: the stage's own effect runtime
     // on a private copy, never a universe. The same cue keeps them going.
     if (m_blindEffects == nullptr)
@@ -5729,10 +5774,15 @@ void App::pushBlindLevels()
     foreach (Fixture *fixture, m_doc->fixtures())
     {
         QByteArray v = levels.value(fixture->id());
-        if (v.size() != int(fixture->channels()))
+        const bool set = v.size() == int(fixture->channels());
+        if (!set)
             v = QByteArray(int(fixture->channels()), 0);
         const int u = int(fixture->universe());
         Universe *uni = fixture->isPatched() && u >= 0 && u < universes.size() ? universes.at(u) : nullptr;
+        // No cue has moved this curtain by now: it is where it is.
+        if (!set && uni != nullptr && FixtureRest::freezesOnStop(fixture))
+            for (int c = 0; c < v.size(); ++c)
+                v[c] = char(uni->channelSnapshot(int(fixture->address()) + c).preGM);
         if (uni != nullptr)
             for (int c = 0; c < v.size(); ++c)
             {
@@ -5988,6 +6038,14 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
                       "again; the running list keeps going underneath. Click here to jump to it.")
                        .arg(held);
         }
+    // The curtains and lifts: no cue's look says where they are. Here only,
+    // never on the chip's face.
+    if (m_doc != NULL)
+    {
+        const QStringList machines = m_doc->stageMachines()->held();
+        if (!machines.isEmpty())
+            tip += QLatin1Char('\n') + machines.join(QLatin1Char('\n'));
+    }
     if (stageOut != nullptr)
         *stageOut = stage;
     if (tipOut != nullptr)
@@ -7656,6 +7714,8 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
     if (m_viewNotice == nullptr)
         return;
     m_viewNotice->setStyleSheet(QString());     // showInputDeviceNotice() may have tinted it
+    // (Device and fixture names go in it as they are.)
+    m_viewNoticeText->setTextFormat(Qt::PlainText);
     m_viewNoticeText->setText(text);
     m_viewNoticeAction = action;
     m_viewNoticeButton->setText(buttonText);
@@ -8352,8 +8412,10 @@ void App::openContextWindow(QWidget *context, const QString &tabLabel)
 void App::slotReattachContext()
 {
     DetachedContext *window = qobject_cast<DetachedContext *>(sender());
+    QWidget *context = window != nullptr ? window->centralWidget() : nullptr;
+    if (context == nullptr)         // nothing in it to put back
+        return;
 
-    QWidget *context = window->centralWidget();
     int tabIndex = context->property("tabIndex").toInt();
     QIcon tabIcon = context->property("tabIcon").value<QIcon>();
     QString tabLabel = context->property("tabLabel").toString();
@@ -8800,15 +8862,21 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
             /* The venue it was last focused for, from the file beside it:
                applied over the show's own calibration, never into it. */
             m_doc->programmer()->venueCorrections()->setShowFile(show, true);
+            // The room's own hazards too, when their spotters are in the part that is missing.
+            if (m_doc->outputRuleKeeper()->spottersLost())
+                m_doc->outputRuleKeeper()->spottersNotRead();
             updateVenueFooter();
             if (damaged && m_noGui == false)
             {
                 QTimer::singleShot(0, this, [this, damagedLine]() {
-                    QMessageBox::warning(this, tr("Damaged show file"),
-                        tr("This show file is damaged or incomplete (line %1). It was opened "
-                           "as far as it could be read: what came after that point is missing.\n\n"
-                           "The original is kept as it is. Save asks for a new name; "
-                           "to replace the original, choose its name there.").arg(damagedLine));
+                    QString said = tr("This show file is damaged or incomplete (line %1). It was opened "
+                                      "as far as it could be read: what came after that point is missing.\n\n"
+                                      "The original is kept as it is. Save asks for a new name; "
+                                      "to replace the original, choose its name there.").arg(damagedLine);
+                    const QString hazards = m_doc->outputRuleKeeper()->spottersLostText();
+                    if (!hazards.isEmpty())
+                        said += QStringLiteral("\n\n") + hazards;
+                    QMessageBox::warning(this, tr("Damaged show file"), said);
                 });
             }
             /* Which venue, asked only when it isn't clear (board Q294,
@@ -9019,8 +9087,19 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
                                 // interactive detach in slotDetachContext()).
                                 m_tab->removeTab(t);
                             }
-                            DetachedContext *dw = new DetachedContext(this);
-                            dw->setCentralWidget(w);
+                            /* In a window of its own already, and put away by
+                               the view: that window. A second one took the
+                               page out of it and left it up, empty. */
+                            DetachedContext *dw = nullptr;
+                            foreach (DetachedContext *up, findChildren<DetachedContext *>())
+                                if (up->centralWidget() == w)
+                                    dw = up;
+                            if (dw == nullptr)
+                            {
+                                dw = new DetachedContext(this);
+                                dw->setCentralWidget(w);
+                                connect(dw, SIGNAL(closing()), this, SLOT(slotReattachContext()));
+                            }
                             if (!geo.isEmpty())
                                 dw->restoreGeometry(geo);
                             else
@@ -9034,7 +9113,6 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
                             AppUtil::ensureWindowOnScreen(dw);
                             dw->show();
                             w->show();
-                            connect(dw, SIGNAL(closing()), this, SLOT(slotReattachContext()));
                             break;
                         }
                     }
@@ -9142,6 +9220,13 @@ bool App::writeShowRoot(QXmlStreamWriter &doc) const
     return newRoot;
 }
 
+/* A show is written to memory first, where QXmlStreamWriter::hasError() can
+   mean one thing: a character XML can't hold (the vertical tab of a name
+   pasted from Word), which it leaves out. All the rest is there, so it is no
+   reason not to save: taken for a full disk, it kept the show from ever being
+   saved again, and from having a recovery copy. */
+static const char *const KLeftOut = "has a name or note with a character no file can hold; saved without that character";
+
 QFile::FileError App::saveXML(const QString& fileName, bool autosave)
 {
     /* A save (not an autosave or a copy) makes this file the show, so its
@@ -9159,13 +9244,18 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
     if (!autosave)
         m_doc->setWorkspacePath(QFileInfo(fileName).absolutePath());
 
-    QString tempFileName(fileName);
-    tempFileName += ".temp";
-    QFile file(tempFileName);
-    if (file.open(QIODevice::WriteOnly) == false)
-        return file.error();
+    /* Opened before anything is made of the show: a place that can't be
+       written says so before a picture is copied there. It is the old file
+       still until commit() puts the whole new one in its place. */
+    QSaveFile file(fileName);
+    if (!file.open(QIODevice::WriteOnly))
+    {
+        qWarning() << "Could not write" << fileName << "-" << file.errorString();
+        return file.error() == QFile::NoError ? QFile::OpenError : file.error();
+    }
 
-    QXmlStreamWriter doc(&file);
+    QByteArray xml;
+    QXmlStreamWriter doc(&xml);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
 
@@ -9261,37 +9351,15 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
 
     /* End the document and close all the open elements */
     doc.writeEndDocument();
-    // A short write (a full disk, a volume gone) must never replace the
-    // show it was to replace: the old file stays, and the save says so.
-    bool written = writtenWhole(doc, &file);
-#ifdef Q_OS_UNIX
-    // Flush just this file's data to disk before the atomic rename below.
-    // A global sync() flushes EVERY dirty buffer system-wide and blocks the
-    // UI thread — seconds of beachball when the workspace lives on a slow or
-    // external volume (e.g. /Volumes/Ext). fsync() on this fd only writes our
-    // ~tens-of-KB workspace, which is milliseconds.
-    if (file.handle() != -1)
-        written = fsync(file.handle()) == 0 && written;
-#endif
-    file.close();
-    if (!written || file.error() != QFile::NoError)
+    if (doc.hasError())
+        qWarning() << fileName << KLeftOut;
+    // A short write (a full disk, a volume gone) never replaces the show it
+    // was to replace: the old file stays, and the save says so.
+    // (flush() by itself: see QLCFile::writeWhole().)
+    if (file.write(xml) != xml.size() || !file.flush() || !file.commit())
     {
-        qWarning() << "Could not write" << tempFileName << "-" << file.errorString() << "; kept" << fileName;
-        QFile::remove(tempFileName);
-        return QFile::WriteError;
-    }
-
-    // Save to actual requested file name
-    QFile currFile(fileName);
-    if (currFile.exists() && !currFile.remove())
-    {
-        qWarning() << "Could not erase" << fileName;
-        return currFile.error();
-    }
-    if (!file.rename(fileName))
-    {
-        qWarning() << "Could not rename" << tempFileName << "to" << fileName;
-        return file.error();
+        qWarning() << "Could not write" << fileName << "-" << file.errorString() << "; kept as it was";
+        return file.error() == QFile::NoError ? QFile::WriteError : file.error();
     }
 
     if (!autosave)
@@ -9349,6 +9417,52 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
     return QFile::NoError;
 }
 
+QWidget *App::openOnTop()
+{
+    if (QWidget *menu = QApplication::activePopupWidget())
+        return menu;
+    if (QWidget *dialog = QApplication::activeModalWidget())
+        return dialog;
+    // Not modal, yet what opened it waits for it (Fixture Properties).
+    for (QWidget *w : QApplication::topLevelWidgets())
+        if (w->isVisible() && w->property("ownLoop").toBool())
+            return w;
+    return nullptr;
+}
+
+bool App::anythingOpen() const
+{
+    /* The loop level: 1 is the app's own. Above it something is open, or was
+       just shut and what opened it has yet to carry on. */
+    return m_startupWindow != nullptr || m_loadProgressDialog != nullptr || m_doc->loadStatus() == Doc::Loading
+           || openOnTop() != nullptr || QThread::currentThread()->loopLevel() > 1;
+}
+
+void App::openWaitingShow()
+{
+    if (m_waitingShow.isEmpty())
+        return;
+    if (anythingOpen())
+    {
+        if (m_waitingShowClock.elapsed() > 30000)
+        {
+            m_waitingShow.clear();
+            showViewNotice(tr("A show was sent from the web page, but it could not be opened over what is open here. "
+                              "Close it, then send the show again."), QString(), nullptr);
+            return;
+        }
+        // As Escape does: what opened it ends as cancelled. A long job is waited for.
+        QWidget *w = openOnTop();
+        if (w != nullptr && qobject_cast<QProgressDialog *>(w) == nullptr)
+            w->close();
+        QTimer::singleShot(50, this, &App::openWaitingShow);
+        return;
+    }
+    const QString xml = m_waitingShow;
+    m_waitingShow.clear();
+    slotLoadDocFromMemory(xml);
+}
+
 void App::slotLoadDocFromMemory(QString xmlData)
 {
     if (xmlData.isEmpty())
@@ -9393,6 +9507,21 @@ void App::slotLoadDocFromMemory(QString xmlData)
     if (doc.dtdName() != KXMLQLCWorkspace)
     {
         qWarning() << Q_FUNC_INFO << "XML doesn't have a Workspace tag: the show is left as it was";
+        return;
+    }
+
+    /* Never from under a menu, a dialog or a load in progress: each has the
+       show's fixtures, functions and rows in hand, and went on with them
+       after they were deleted. */
+    if (anythingOpen())
+    {
+        const bool waiting = !m_waitingShow.isEmpty();
+        m_waitingShow = xmlData;
+        if (!waiting)
+        {
+            m_waitingShowClock.start();
+            openWaitingShow();
+        }
         return;
     }
 
@@ -10462,14 +10591,6 @@ QString App::autosaveFilePath() const
     return m_fileName + ".autosave";
 }
 
-bool App::writtenWhole(const QXmlStreamWriter &writer, QFileDevice *file)
-{
-    if (file == nullptr)
-        return false;
-    const bool flushed = file->flush();
-    return !writer.hasError() && flushed && file->error() == QFileDevice::NoError;
-}
-
 void App::autosaveFailed(const QString &why)
 {
     // Never silent: a designer working for hours believes a recovery copy
@@ -10502,17 +10623,8 @@ void App::slotAutosave()
     qDebug() << "[Autosave] Saving to" << autosavePath;
 
     // Save to autosave file (similar to saveXML but without changing m_fileName)
-    QString tempFileName = autosavePath + ".temp";
-    QFile file(tempFileName);
-    if (file.open(QIODevice::WriteOnly) == false)
-    {
-        qWarning() << "[Autosave] Failed to open file for writing:" << tempFileName;
-        autosaveFailed(tr("couldn't open %1 (%2)").arg(QDir::toNativeSeparators(tempFileName),
-                                                      file.errorString()));
-        return;
-    }
-
-    QXmlStreamWriter doc(&file);
+    QByteArray xml;
+    QXmlStreamWriter doc(&xml);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
     doc.writeStartDocument();
@@ -10539,37 +10651,13 @@ void App::slotAutosave()
 
     doc.writeEndElement();
     doc.writeEndDocument();
+    if (doc.hasError())
+        qWarning() << "[Autosave]" << autosavePath << KLeftOut;
     // A short write keeps the last good recovery copy, and the chip says so.
-    bool written = writtenWhole(doc, &file);
-#ifdef Q_OS_UNIX
-    // fsync this file only — a global sync() beachballs the UI on external
-    // volumes (see saveXML). Autosave runs on a timer, so an inline global
-    // sync() would periodically freeze the app too.
-    if (file.handle() != -1)
-        written = fsync(file.handle()) == 0 && written;
-#endif
-    file.close();
-    if (!written || file.error() != QFile::NoError)
+    QString why;
+    if (QLCFile::writeWhole(autosavePath, xml, &why) != QFile::NoError)
     {
-        qWarning() << "[Autosave] Could not write" << tempFileName << "-" << file.errorString();
-        QFile::remove(tempFileName);
-        autosaveFailed(tr("couldn't write %1 (%2)").arg(QDir::toNativeSeparators(tempFileName),
-                                                       file.errorString()));
-        return;
-    }
-
-    // Move temp file to actual autosave file
-    QFile autosaveFile(autosavePath);
-    if (autosaveFile.exists() && !autosaveFile.remove())
-    {
-        qWarning() << "[Autosave] Could not remove old autosave file:" << autosavePath;
-        autosaveFailed(tr("couldn't replace %1").arg(QDir::toNativeSeparators(autosavePath)));
-        return;
-    }
-    if (!file.rename(autosavePath))
-    {
-        qWarning() << "[Autosave] Could not rename temp file to:" << autosavePath;
-        autosaveFailed(tr("couldn't write %1").arg(QDir::toNativeSeparators(autosavePath)));
+        autosaveFailed(tr("couldn't write %1 (%2)").arg(QDir::toNativeSeparators(autosavePath), why));
         return;
     }
 
@@ -11228,6 +11316,10 @@ void App::initStatusBar()
         // actually compress this under pressure instead.
         m_statusGrandMasterSlider->setMaximumWidth(70);
         m_statusGrandMasterSlider->setToolTip(tr("Grand Master"));
+        /* Never the keyboard: a show opened, or Operate began, with it in
+           here, and Down meant for a list dimmed the whole rig (Home: to
+           nothing). The mouse, the wheel and boards move it. */
+        m_statusGrandMasterSlider->setFocusPolicy(Qt::NoFocus);
         gmLayout->addWidget(m_statusGrandMasterSlider);
         m_statusGrandMasterValueLabel = new QLabel(gmBox);
         // Fixed to the widest possible reading ("100%") so dragging the
@@ -13866,12 +13958,12 @@ void App::showTeachingMenu()
     menu.addAction(tr("What Teaching Mode Does"), this, []() {
         HelpBrowser::open(QStringLiteral("teaching.md"));
     });
-    if (!teach->link().isEmpty())
+    if (const QUrl handout = teach->handout(); !handout.isEmpty())
     {
-        const QString link = teach->link();
         menu.addAction(teach->lesson().isEmpty() ? tr("Lesson Handout")
                                                  : tr("Lesson %1 handout").arg(teach->lesson()),
-                       this, [link]() { QDesktopServices::openUrl(QUrl::fromUserInput(link)); });
+                       this, [handout]() { QDesktopServices::openUrl(handout); })
+            ->setToolTip(handout.toDisplayString());
     }
     /* The PIN opens the higher levels until the show is closed (Q341,
        Q342): from here, rather than a new menu item. */

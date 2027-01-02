@@ -50,7 +50,8 @@ QLab runs the sound and video, and its cues call the lights.
 
 1. **Here:** in **Connections ▸ Devices ▸ Show control & sync ▸ OSC in**,
    tick **Listen for OSC cue commands**. The port is 53100, and the page
-   shows this computer's address.
+   shows this computer's address. You need 0.6.3 or newer: before that
+   the box stayed greyed out.
 2. **In QLab:** in **Workspace Settings ▸ Network**, add a network output
    with that address and port, over UDP. On the same Mac, use 127.0.0.1.
 3. **Add a Network cue** with an OSC message, such as `/go 12.5`. Put it

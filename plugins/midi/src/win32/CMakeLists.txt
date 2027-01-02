@@ -25,7 +25,7 @@ target_sources(${module_name} PRIVATE
     ../../../interfaces/qlcioplugin.cpp ../../../interfaces/qlcioplugin.h
     ../common/configuremidiplugin.cpp ../common/configuremidiplugin.h ../common/configuremidiplugin.ui
     ../common/mididevice.cpp ../common/mididevice.h
-    ../common/midienumerator.h
+    ../common/midienumerator.h ../common/midilocks.h
     ../common/midiinputdevice.cpp ../common/midiinputdevice.h
     ../common/midioutputdevice.cpp ../common/midioutputdevice.h
     ../common/${module_name}.cpp ../common/${module_name}.h

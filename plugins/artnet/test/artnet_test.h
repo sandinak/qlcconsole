@@ -96,6 +96,11 @@ private slots:
     void pollReplyDhcpBits();
     void offSubnetReplyIsListedAsNeedingItsIp();
     void sameSubnetNodeIsNotFlagged();
+    /** What arrives on another network of this computer isn't the show's. */
+    void aSenderOnAnotherNetworkIsNotOurs();
+    /** However many senders there seem to be, so many are kept. */
+    void nodesKeptHaveALimit();
+    void anAskerIsAnsweredOnceASecond();
     void ipProgIsNeverSentToAnUnreachableNode();
     void ipProgIsUnicastToAReachableNode();
     void ipProgReplyReachesThePlugin();

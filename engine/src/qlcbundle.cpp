@@ -6,6 +6,7 @@
 */
 
 #include "qlcbundle.h"
+#include "qlcfile.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -194,15 +195,7 @@ bool QLCBundle::saveToFile(const QString &filePath) const
     for (const BundleEntry &e : palettes) pal.append(e.toJson());
     o["palettes"] = pal;
 
-    QFile f(filePath);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
-    {
-        qWarning() << "[QLCBundle] cannot write" << filePath;
-        return false;
-    }
-    f.write(QJsonDocument(o).toJson(QJsonDocument::Indented));
-    f.close();
-    return true;
+    return QLCFile::writeWhole(filePath, QJsonDocument(o).toJson(QJsonDocument::Indented)) == QFile::NoError;
 }
 
 QString QLCBundle::sanitiseFilename(const QString &name)

@@ -19,6 +19,7 @@
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
 #include "doc.h"
+#include "qlcfile.h"
 
 EffectScriptEditor::EffectScriptEditor(const QString &filePath, Doc *doc, QWidget *parent)
     : QDialog(parent)
@@ -46,11 +47,11 @@ EffectScriptEditor::EffectScriptEditor(const QString &filePath, Doc *doc, QWidge
     connect(reload, &QPushButton::clicked, this, &EffectScriptEditor::reloadFromDisk);
     row->addWidget(reload);
 
-    QPushButton *saveBtn = new QPushButton(tr("Save"), this);
-    saveBtn->setDefault(true);
-    saveBtn->setToolTip(tr("Write the file and rescan effect scripts so the change takes effect"));
-    connect(saveBtn, &QPushButton::clicked, this, &EffectScriptEditor::save);
-    row->addWidget(saveBtn);
+    m_save = new QPushButton(tr("Save"), this);
+    m_save->setDefault(true);
+    m_save->setToolTip(tr("Write the file and rescan effect scripts so the change takes effect"));
+    connect(m_save, &QPushButton::clicked, this, &EffectScriptEditor::save);
+    row->addWidget(m_save);
 
     QPushButton *closeBtn = new QPushButton(tr("Close"), this);
     connect(closeBtn, &QPushButton::clicked, this, &QDialog::accept);
@@ -63,16 +64,13 @@ EffectScriptEditor::EffectScriptEditor(const QString &filePath, Doc *doc, QWidge
 
 void EffectScriptEditor::loadFile()
 {
-    QFile f(m_path);
-    if (f.open(QIODevice::ReadOnly | QIODevice::Text))
-    {
-        m_edit->setPlainText(QString::fromUtf8(f.readAll()));
-        m_status->setText(tr("Loaded %1").arg(m_path));
-    }
-    else
-    {
-        m_status->setText(tr("Could not read %1").arg(m_path));
-    }
+    const QString text = EffectScriptCache::source(m_path);
+    // Nothing read is nothing to save: an empty page would replace the file.
+    const bool read = !text.isNull();
+    m_edit->setPlainText(text);
+    m_edit->setEnabled(read);
+    m_save->setEnabled(read);
+    m_status->setText(read ? tr("Loaded %1").arg(m_path) : tr("Could not read %1").arg(m_path));
 }
 
 void EffectScriptEditor::reloadFromDisk()
@@ -82,15 +80,13 @@ void EffectScriptEditor::reloadFromDisk()
 
 void EffectScriptEditor::save()
 {
-    QFile f(m_path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
+    QString why;
+    if (QLCFile::writeWhole(m_path, m_edit->toPlainText().toUtf8(), &why) != QFile::NoError)
     {
         QMessageBox::warning(this, tr("Save"),
-            tr("Could not write \"%1\". Check folder permissions.").arg(m_path));
+            tr("Could not write \"%1\": %2. The script on disk is as it was.").arg(m_path, why));
         return;
     }
-    f.write(m_edit->toPlainText().toUtf8());
-    f.close();
 
     // Rescan so the picker + running effects pick up the edited script.
     if (m_doc != nullptr && m_doc->effectScriptRunner() != nullptr

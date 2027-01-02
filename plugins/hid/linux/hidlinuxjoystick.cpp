@@ -246,7 +246,7 @@ bool HIDLinuxJoystick::readEvent()
                         double(0), double(UCHAR_MAX));
             ch = quint32(ev.number);
 
-            qDebug() << "HID JS" << m_line << ch << val;
+            qDebug() << "HID JS" << line() << ch << val;
             emit valueChanged(deviceId(), m_line, ch, val);
         }
         else

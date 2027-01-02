@@ -207,6 +207,7 @@ QGroupBox *ShowControlSyncPage::buildOscGroup()
     m_oscLast->setObjectName(QStringLiteral("scOscLast"));
     m_oscLast->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_oscLast->setWordWrap(true);
+    m_oscLast->setTextFormat(Qt::PlainText);    // the sender's words, as they are
     form->addRow(tr("Last received:"), m_oscLast);
 
     connect(m_oscCheck, &QCheckBox::toggled, this, [this](bool on) {
@@ -270,6 +271,7 @@ QGroupBox *ShowControlSyncPage::buildMscGroup()
     m_mscLast->setObjectName(QStringLiteral("scMscLast"));
     m_mscLast->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_mscLast->setWordWrap(true);
+    m_mscLast->setTextFormat(Qt::PlainText);
     form->addRow(tr("Last received:"), m_mscLast);
 
     // Windows (board Q257): MSC in is refused, with the words, where it is turned on.

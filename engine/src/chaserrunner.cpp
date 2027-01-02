@@ -84,6 +84,8 @@ ChaserRunner::ChaserRunner(const Doc *doc, const Chaser *chaser, quint32 startTi
     }
 
     m_direction = m_chaser->direction();
+    /* A chaser's own runner hears of an edit from the chaser, under its
+       runner lock (Chaser::createRunner()). One on its own (a test's): here. */
     connect(chaser, SIGNAL(changed(quint32)), this, SLOT(slotChaserChanged()));
     m_roundTime->restart();
 

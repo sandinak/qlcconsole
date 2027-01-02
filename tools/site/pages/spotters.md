@@ -27,8 +27,11 @@ taped-down button never fires anything. Each Burst also has a time limit
 for its cue, 10 seconds unless you change it.
 
 Only a GO of the show's own cue lists fires a hazard. A preview, Blind, a
-Test button or a Virtual Console button never do, and the emergency stop
-disarms them all.
+Test button or a Virtual Console button never do. Blackout cuts them all until
+the next GO, and the emergency stop disarms them.
+
+**Set each laser's class** in Fixture Properties. Without one it counts as a
+plain light, and Show Review lists it until you do.
 
 ## Spotters on their phones
 
@@ -37,10 +40,14 @@ to install. Tick **Spotters use their phones** in **File ▸ Show Settings ▸ H
 set a PIN, and each spotter gets a QR code. Their phone opens a hold
 button already paired to them. One sheet prints every code.
 
+**Give every spotter the PIN.** Their phone asks for it before the first hold
+or arm. From 0.6.3, a show with no PIN lets no phone hold or arm: it reads
+**NO PIN SET**, and Show Review lists the hazard as an error.
+
 ![Show Settings, Hazards: Spotters use their phones is ticked, each spotter has a QR code and the PIN is set](../news/images/v0.6.0-spotters-phones.png)
 
 Each phone shows its spotter's own call, a big **HOLD** button and a
-**KILL** button that turns every hazard off. Haze and lasers get an **ARM**
+**KILL** button that turns every hazard off, PIN or not. Haze and lasers get an **ARM**
 button too. A lost QR card gets a **New QR**, and the old one stops working.
 
 ## If the Wi-Fi drops

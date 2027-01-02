@@ -19,6 +19,7 @@
 #include <QJsonObject>
 
 #include "webaccessrun.h"
+#include "stagemachines.h"
 #include "showtreecontroller.h"
 #include "teachingsettings.h"
 #include "cuesheet.h"
@@ -314,7 +315,7 @@ WebAccessRun::Result WebAccessRun::setGrand(int percent, bool unlocked)
 
 WebAccessRun::Result WebAccessRun::nudgeGrand(int delta, bool unlocked)
 {
-    return setGrand(byteToPercent(m_doc->inputOutputMap()->grandMasterValue()) + delta, unlocked);
+    return setGrand(byteToPercent(m_doc->inputOutputMap()->grandMasterValue()) + qBound(-100, delta, 100), unlocked);
 }
 
 WebAccessRun::Result WebAccessRun::nudgeMaster(quint32 groupId, int delta, bool unlocked)
@@ -326,7 +327,7 @@ WebAccessRun::Result WebAccessRun::nudgeMaster(quint32 groupId, int delta, bool 
     FixtureGroup *g = m_doc->fixtureGroup(groupId);
     if (g == nullptr || !g->hasMaster())
         return NothingToDo;
-    return setMaster(groupId, byteToPercent(g->masterLevel()) + delta, unlocked);
+    return setMaster(groupId, byteToPercent(g->masterLevel()) + qBound(-100, delta, 100), unlocked);
 }
 
 WebAccessRun::Result WebAccessRun::standby(int direction, bool unlocked)
@@ -774,6 +775,18 @@ QByteArray WebAccessRun::stateJson() const
         if (toSub < 0 && ch->isSubGoStep(standby))
             toSub = 0;
         o[QStringLiteral("next")] = cueObject(m_doc, ch, lid, standby, loaded ? toSub : -1);
+    }
+    // The curtains and lifts: where they are, and what a press would move.
+    {
+        const StageMachines *machines = m_doc->stageMachines();
+        const QStringList held = machines->held();
+        if (!held.isEmpty())
+            o[QStringLiteral("machines")] = held.join(QStringLiteral(" · "));
+        const QString go = machines->goMoves(ch), back = machines->backMoves(ch);
+        if (!go.isEmpty())
+            o[QStringLiteral("goMoves")] = tr("GO moves %1").arg(go);
+        if (!back.isEmpty())
+            o[QStringLiteral("backMoves")] = tr("Back moves %1").arg(back);
     }
     if (subNext >= 0)
         o[QStringLiteral("subNext")] = cueObject(m_doc, ch, lid, cur, subNext);

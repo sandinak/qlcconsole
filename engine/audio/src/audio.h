@@ -154,8 +154,9 @@ public:
     static void setRendererFactory(const RendererFactory &factory);
 
 private:
+    /** A new output, living in this song's thread whichever thread asks */
     AudioRenderer *makeRenderer();
-    /** Stop and drop @p r (on its owner's thread) */
+    /** Stop @p r now; it is deleted by its thread's event loop */
     static void dropRenderer(AudioRenderer *r);
 
     mutable QMutex m_primeMutex;
@@ -178,8 +179,11 @@ private:
 private:
     /** Instance of an AudioDecoder to perform actual audio decoding */
     AudioDecoder *m_decoder;
-    /** output interface to render audio data got from m_decoder */
-    AudioRenderer *m_audio_out;
+    /** output interface to render audio data got from m_decoder.
+     *  Made and let go of on the output timer's thread, asked of on the
+     *  Doc's (a fader, Pause): take it once, then use what was taken. It is
+     *  only ever deleted by the Doc's event loop. */
+    std::atomic<AudioRenderer *> m_audio_out;
     /** Audio device to use for rendering */
     QString m_audioDevice;
     /** Name of the source audio file */

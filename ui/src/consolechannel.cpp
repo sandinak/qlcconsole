@@ -670,7 +670,7 @@ void ConsoleChannel::contextMenuEvent(QContextMenuEvent* e)
        has been created: generic dimmer fixtures don't have capabilities and
        so they will not have these menus either. A channel with no fixture
        (the Simple Desk's universe mode) is asked about by its address. */
-    QMenu menu(this);
+    QMenu menu;     // no parent: the next page or another view takes this channel away while it is open
     QAction *why = menu.addAction(WhyOnPanel::actionText());
     why->setObjectName(QStringLiteral("whyOnAction"));
     const bool bare = m_doc->fixture(m_fixture) == NULL;
@@ -681,8 +681,8 @@ void ConsoleChannel::contextMenuEvent(QContextMenuEvent* e)
         menu.addSeparator();
         menu.addActions(m_menu->actions());
     }
-    QAction *picked = menu.exec(e->globalPos());
     e->accept();
+    QAction *picked = AppUtil::execMenuFor(&menu, this, e->globalPos());
     if (picked == NULL)
         return;
     if (picked == why)

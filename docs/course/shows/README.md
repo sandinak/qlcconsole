@@ -2,9 +2,10 @@
 
 | File | What |
 |---|---|
-| `ShowChoir-Classroom.qlcc` | The teaching show: the rig, groups, targets and base palettes, no productions. See [the teaching show](../rig.md). |
+| `ShowChoir-Classroom.qlcc` | The teaching show: the rig, groups, targets and base palettes, no productions. See [the teaching show](../rig.md). Lessons 3.1–3.4 and 3.7 open it, so it is at Standard. |
 | `lesson-3-6-start.qlcc` | Lesson 3.6's start: the classroom show with **Teaching mode on** (the scramble needs it). The only course show that has it. |
-| `lesson-1-1-start.qlcc` | Lesson 1.1's start (the same as the classroom show). |
+| `lesson-1-1-start.qlcc` | Lesson 1.1's start (the classroom show, at Student). |
+| `lesson-1-1-web-start.qlcc` | Lesson 1.1's start for the web editor: the same with *Spring Show* and the empty list *01-Everybody Scream* made (steps 5 and 6), which the page can't make. |
 | `lesson-1-1-finish.qlcc` | Lesson 1.1 done: *Spring Show / 01-Everybody Scream*, cues Pose, Verse, Chorus, made current. Lesson 0.8 opens it too. |
 | `lesson-1-2-start.qlcc` | Lesson 1.2's start (the same as 1.1's finish). |
 | `lesson-1-2-finish.qlcc` | 1.2 done: the verse Lavender at 40%, and 1.0.3 *Scream* with cue looks Red, Full. |
@@ -47,7 +48,8 @@ Run, the Lighting Studio for looking and selecting, the Virtual Console for
 pressing, and Venue Focus. **Standard** is the whole app as the shipped
 view has it, and is what 3.5 (show control, timecode) and 3.6 (Focus This
 Cue, the Venues) start at, because those lessons edit what Student only
-reads.
+reads; so does the classroom show, for the patch, definitions, plot and
+output rules of 3.1–3.4 and 3.7.
 
 The reason is the crew's: a student who can't see Build, raw channels or
 the patch isn't tempted to fix a cue there, and every greyed item says
@@ -93,7 +95,8 @@ would save:
    (offscreen), types the base palettes with the Show Tree command line,
    makes the Aim palettes, saves `ShowChoir-Classroom.qlcc` and
    `lesson-1-1-start.qlcc`, then does Lesson 1.1 **with the mouse, as the
-   handout says**, and saves `lesson-1-1-finish.qlcc`. Then
+   handout says**, and saves `lesson-1-1-finish.qlcc`. `lesson-1-1-web-start.qlcc` is
+   written on the way (`buildTheWebStart`). Then
    `buildLessonShows` does Lessons 1.2–1.4 the same way, each from the
    one before's finish, `buildLevelTwoShows` Level 2's lessons
    (`COURSE_LESSON=2.N` for one of them, so the others' files stay as

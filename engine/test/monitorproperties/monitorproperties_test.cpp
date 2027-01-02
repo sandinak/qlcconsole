@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -41,6 +42,7 @@
 #include "hanger.h"
 #include "qlcphysical.h"
 #include "qlcchannel.h"
+#include "qlccapability.h"
 #include "qlcfixturehead.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
@@ -969,6 +971,24 @@ void MonitorProperties_Test::gridSizeSavedWholeAndExact()
         if (r3.name() == QStringLiteral("Monitor"))
             QVERIFY(mp3.loadXML(r3, nullptr));
     QVERIFY(qAbs(mp3.gridSize().x() - 32.8084f) < 1e-3f);
+
+    // A size no stage has, from a damaged file: the default, and it saves.
+    for (const char *size : { "99999999999999999999", "nan", "inf", "-4", "1e400" })
+    {
+        old = buf2;
+        old.replace("Width=\"12\"", QByteArray("Width=\"") + size + '"');
+        MonitorProperties damaged;
+        QXmlStreamReader r4(old);
+        while (r4.readNextStartElement())
+            if (r4.name() == QStringLiteral("Monitor"))
+                QVERIFY(damaged.loadXML(r4, nullptr));
+        QCOMPARE(damaged.gridSize(), QVector3D(5, 3, 9));
+        QByteArray again;
+        QXmlStreamWriter w4(&again);
+        w4.writeStartDocument();
+        damaged.saveXML(&w4, nullptr);
+        QVERIFY(again.contains("Height=\"3\""));
+    }
 }
 
 void MonitorProperties_Test::reset()
@@ -1459,6 +1479,41 @@ void MonitorProperties_Test::loadedGlassNamesAreKeptAndSaved()
     QVERIFY(bp->goboNames(aId).isEmpty());
 }
 
+/* GoboLibrary caches a channel's stand-in slots by its address. A channel
+   destroyed and another made at the same address (the allocator hands it
+   back: one show's definitions freed, the next show's loaded) must get its
+   own answer, not the old one's (ShowReviewShows' FIX-17 came and went with
+   the build). Each round frees a gobo channel and makes a rotation channel,
+   then the reverse; the pointers often repeat, and whether they do or not
+   each must read right. */
+void MonitorProperties_Test::aChannelAtAFreedOnesAddressGetsItsOwnStandIns()
+{
+    auto make = [](bool rotation) {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(rotation ? QStringLiteral("Gobo Rotation") : QStringLiteral("Gobo"));
+        ch->setGroup(QLCChannel::Gobo);
+        ch->addCapability(new QLCCapability(0, 9, QStringLiteral("Open")));
+        ch->addCapability(new QLCCapability(10, 19, QStringLiteral("Flower")));
+        ch->addCapability(new QLCCapability(20, 29, QStringLiteral("Spots")));
+        return ch;
+    };
+    int same = 0;
+    for (int round = 0; round < 8; ++round)
+    {
+        const bool firstIsRotation = (round % 2) == 1;
+        QLCChannel *a = make(firstIsRotation);
+        QCOMPARE(GoboLibrary::standInCaps(a).size(), firstIsRotation ? 0 : 2);
+        const void *was = a;
+        delete a;
+        QLCChannel *b = make(!firstIsRotation);
+        same += (static_cast<const void *>(b) == was) ? 1 : 0;
+        QCOMPARE(GoboLibrary::standInCaps(b).size(), firstIsRotation ? 2 : 0);
+        QCOMPARE(GoboLibrary::standInGlass(b).size(), firstIsRotation ? 2 : 0);
+        delete b;
+    }
+    qDebug() << "a channel came back at a freed one's address in" << same << "of 8 rounds";
+}
+
 void MonitorProperties_Test::theGoboLibraryImportsAndResolves()
 {
     QTemporaryDir home;
@@ -1584,6 +1639,19 @@ void MonitorProperties_Test::patternPicturesAreKeptWithTheShow()
     QCOMPARE(back.trusses().count(), 1);
     QCOMPARE(QFileInfo(back.trusses().first()->sockPattern()).canonicalFilePath(),
              QFileInfo(show.filePath("images/stones-2.jpg")).canonicalFilePath());
+
+    // Only a picture is copied.
+    for (const char *name : { "notes", "notes.txt" })
+    {
+        writeFile(other.filePath(name), "text");
+        t->setSockPattern(other.filePath(name));
+        QVERIFY(!save().contains("images/" + QByteArray(name)));
+        QVERIFY2(!QFile::exists(show.filePath("images/" + QString::fromLatin1(name))), name);
+    }
+    // One with no ending is one by what is in it.
+    QVERIFY(QImage(2, 2, QImage::Format_RGB32).save(other.filePath("backdrop"), "PNG"));
+    t->setSockPattern(other.filePath("backdrop"));
+    QVERIFY(save().contains("SockPattern=\"images/backdrop\""));
 }
 
 void MonitorProperties_Test::savingTheShowKeepsItsPatternPictures()
@@ -3631,6 +3699,19 @@ void MonitorProperties_Test::aPositionIsWrittenAgainstTheStageMarks()
     MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
     QCOMPARE(mp.stagePositionText(spot, MP::SpokenOffset), QStringLiteral("SL 8, US 10"));
     MeasurementUnits::setPreferredLength(unitWas);
+
+    // A damaged show's place, not a number or nowhere near: written somehow
+    o.across = o.upstage = o.height = float(qQNaN());
+    for (MeasurementUnits::LengthUnit u : { MeasurementUnits::Metres, MeasurementUnits::Feet, MeasurementUnits::Millimetres })
+    {
+        QVERIFY(MP::formatStageOffset(o, u).startsWith(QStringLiteral("CL")));
+        MP::StageOffset farSide;
+        farSide.across = farSide.upstage = farSide.height = std::numeric_limits<float>::infinity();
+        MP::StageOffset edge;
+        edge.across = edge.upstage = edge.height = 2.0e6f;
+        for (auto style : { MP::CompactOffset, MP::SpokenOffset })
+            QCOMPARE(MP::formatStageOffset(farSide, u, style), MP::formatStageOffset(edge, u, style));
+    }
 }
 
 void MonitorProperties_Test::stageLinesAreSetFromTheFrontAndTheCurtainLine()
@@ -4284,6 +4365,74 @@ void MonitorProperties_Test::stagePiecesAreShownAndLockedOnTheirOwnAndByLayer()
     back.setStagePieceVisible(MP::CentrePiece, true);
     QVERIFY(back.stageMarkVisible(MP::CentreLineFlag));
     QCOMPARE(back.stageLayerId(), stage);
+}
+
+/* His show, 2026-12-22: the curtain and number lines were listed under his
+   "Fly" layer. Plot layers makes the pieces' layer as soon as the last show
+   closes; the next show's own layer 1 then took its id. */
+void MonitorProperties_Test::stagePiecesNeverTakeALayerOfTheShows()
+{
+    typedef MonitorProperties MP;
+    auto idOf = [](const MP &mp, const QString &name) {
+        foreach (const MP::MonitorLayer &l, mp.layers())
+            if (l.name == name)
+                return l.id;
+        return quint32(0xFFFFFFFF);
+    };
+
+    // A show with its own layer 1 and no stage pieces, opened after another closed.
+    MP old;
+    old.setLayerName(MP::defaultLayerId, QStringLiteral("Stage"));     // his risers' layer
+    QCOMPARE(old.addLayer(QStringLiteral("Fly")), quint32(1));
+    const QByteArray plain = stageMarksXml(old);
+    QVERIFY(!plain.contains("StagePieces"));
+    MP mp;
+    QCOMPARE(mp.ensureStageLayer(), quint32(1));
+    loadStageMarksXml(mp, plain);
+    QVERIFY(!mp.hasStageLayer());
+    QCOMPARE(mp.layers().size(), 2);                    // nothing left over either
+    const quint32 stage = mp.ensureStageLayer();
+    QVERIFY(stage != idOf(mp, QStringLiteral("Fly")));
+    QCOMPARE(mp.layer(stage).name, QStringLiteral("Stage Lines"));     // "Stage" is his
+    mp.setStagePieceVisible(MP::NumberPiece, true);
+
+    // The empty show's layer does not stay behind in a show without a layer 1.
+    MP bare;
+    MP fresh;
+    fresh.ensureStageLayer();
+    loadStageMarksXml(fresh, stageMarksXml(bare));
+    QCOMPARE(fresh.layers().size(), 1);
+
+    // A show saved with the lines on Fly: a layer of their own, as they were.
+    QByteArray saved = stageMarksXml(mp);
+    const QByteArray good = "<StagePieces Layer=\"" + QByteArray::number(stage) + "\"";
+    QCOMPARE(saved.count(good), 1);
+    saved.replace(good, "<StagePieces Layer=\"1\"");
+    MP bad;
+    loadStageMarksXml(bad, saved);
+    const quint32 fly = idOf(bad, QStringLiteral("Fly"));
+    QCOMPARE(fly, quint32(1));
+    QVERIFY(bad.hasStageLayer() && bad.stageLayerId() != fly);
+    QVERIFY(bad.stagePieceShown(MP::NumberPiece));
+    QVERIFY(!bad.stagePieceVisible(MP::CurtainPiece));
+    bad.setLayerVisible(fly, false);
+    QVERIFY(bad.stagePieceShown(MP::NumberPiece));      // Fly's eye is Fly's alone
+    bad.removeLayer(fly);
+    QVERIFY(!bad.hasLayer(fly));                        // and it can be deleted again
+
+    // Put right once: saved and opened again, nothing more changes.
+    MP again;
+    loadStageMarksXml(again, stageMarksXml(bad));
+    QCOMPARE(again.stageLayerId(), bad.stageLayerId());
+    QCOMPARE(again.layers().size(), bad.layers().size());
+
+    // The pieces' layer renamed by hand stays theirs.
+    again.setLayerName(again.stageLayerId(), QStringLiteral("Marks"));
+    MP renamed;
+    loadStageMarksXml(renamed, stageMarksXml(again));
+    QCOMPARE(renamed.stageLayerId(), again.stageLayerId());
+    QCOMPARE(renamed.layer(renamed.stageLayerId()).name, QStringLiteral("Marks"));
+    QCOMPARE(renamed.layers().size(), again.layers().size());
 }
 
 void MonitorProperties_Test::aPlatformKeepsItsFinish()

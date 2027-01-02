@@ -37,8 +37,8 @@ newest release's **Assets**, pick your computer's file.
 
 Each release has a `SHA256SUMS` file to check a download against. The Mac
 is the main platform, the one shows are run on; the Windows and Linux
-builds are made on every release and tested less. A Raspberry Pi 5 runs it
-too, from a package built on the Pi. A Chromebook runs the Linux build only
+builds are made on every release and tested less. There is no
+Raspberry Pi download; on a Pi 5 you can build it from source. A Chromebook runs the Linux build only
 with its Linux environment turned on and an Intel or AMD chip.
 
 Once installed, the app checks for new versions itself and installs them

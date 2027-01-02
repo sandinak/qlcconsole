@@ -21,7 +21,6 @@
 #include <QXmlStreamWriter>
 #include <QRandomGenerator>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QFileInfo>
 #include <QTimer>
 #include <QFile>
@@ -36,6 +35,7 @@
 #include "venueimport.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
+#include "qlcfile.h"
 #include "stagetarget.h"
 #include "teachingsettings.h"
 #include "inputoutputmap.h"
@@ -320,18 +320,11 @@ bool VenueCorrections::save(QString *why)
             *why = tr("Save the show first: a venue's corrections are kept next to it.");
         return false;
     }
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly))
+    QString error;
+    if (QLCFile::writeWhole(path, toXml(), &error) != QFile::NoError)
     {
         if (why != nullptr)
-            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
-        return false;
-    }
-    f.write(toXml());
-    if (!f.commit())
-    {
-        if (why != nullptr)
-            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
+            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), error);
         return false;
     }
     m_rewriteUnsaved = false;
@@ -348,11 +341,11 @@ bool VenueCorrections::writeSidecarFor(const QString &showFile, QString *why) co
     if (!m_showFile.isEmpty())
         xml.replace(QStringLiteral("Show=\"%1\"").arg(QFileInfo(m_showFile).fileName().toHtmlEscaped()).toUtf8(),
                     QStringLiteral("Show=\"%1\"").arg(QFileInfo(showFile).fileName().toHtmlEscaped()).toUtf8());
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly) || f.write(xml) < 0 || !f.commit())
+    QString error;
+    if (QLCFile::writeWhole(path, xml, &error) != QFile::NoError)
     {
         if (why != nullptr)
-            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
+            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), error);
         return false;
     }
     return true;
@@ -393,11 +386,11 @@ bool VenueCorrections::writeHandoutSidecarFor(const QString &showFile, bool drop
     if (!m_showFile.isEmpty())
         xml.replace(QStringLiteral("Show=\"%1\"").arg(QFileInfo(m_showFile).fileName().toHtmlEscaped()).toUtf8(),
                     QStringLiteral("Show=\"%1\"").arg(QFileInfo(showFile).fileName().toHtmlEscaped()).toUtf8());
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly) || f.write(xml) < 0 || !f.commit())
+    QString error;
+    if (QLCFile::writeWhole(path, xml, &error) != QFile::NoError)
     {
         if (why != nullptr)
-            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
+            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), error);
         return false;
     }
     return true;

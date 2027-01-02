@@ -31,6 +31,8 @@
  *    carrying one nibble (piece 0..7), assemble a full SMPTE time
  *    (HH:MM:SS:FF). A complete time therefore takes two frames to transmit,
  *    so the assembled value is compensated by +2 frames (forward playback).
+ *    Only eight pieces in a row make a time: one that lost a piece on the
+ *    way is left out, never made up from the time before.
  *  - Full-frame messages (a SysEx: F0 7F cc 01 01 hh mm ss ff F7), sent on
  *    locate/relocate. Some platforms deliver these; others reserve whole
  *    SysEx packets and drop them, in which case only quarter-frames arrive
@@ -84,8 +86,10 @@ private:
     /** The eight assembled nibbles, indexed by piece number 0..7. */
     uchar m_pieces[8];
 
-    /** Bitmask of which pieces have been seen since the last completion. */
-    quint8 m_seenMask;
+    /** Pieces read in a row, none missing: up from piece 0 (forward), and
+     *  down from piece 7 (played backwards). */
+    int m_up;
+    int m_down;
 
     int m_hours;
     int m_minutes;

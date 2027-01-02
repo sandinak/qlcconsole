@@ -15,67 +15,81 @@ release-line headings below say where each item stands now.
 
 ---
 
-## The roadmap at a glance (2026-12-20)
+## The roadmap at a glance (2026-12-22)
 
 ### 0.6.x on `main`: production, until the Feb 3 show
 
-1. **0.6.0** (was due Dec 18; held, not yet published). The release branch
-   (VERSION 0.6.0, fixtures, translations, dated notes) is built and full-
-   gated on ender, local only. It is held while a rare late cue in the pad
-   bench test (seen on evoms only, also on main 4e4e1c807) is traced: two
-   of three failures were the test reading levels mid-build, and Move in
-   black reads them the same unsafe way (fix `fix/mib-half-frame`, going
-   into the main train and 0.6.0). Then: re-gate, the owner's yes, the Pi
-   .deb, `make perf` once on a quiet host, notarizing, and the clean-Mac
-   DMG check (EvoAudioMBP is on loan: another Mac or a VM). Steps:
-   docs/dev/RELEASE.md. PR #39 (the site fact-check's help wording) folds
-   into it.
-2. **Waiting for a main train** (each a fix or tooling, no features):
+1. **0.6.0 is out** (published 2026-12-20, tag v0.6.0 = e481dedde), with
+   the Art-Net shared-socket fix (PR #40) and the MP3 decoder fix. The
+   site's 0.6.0 pages follow.
+2. **Waiting for a main train** (fixes, tooling and docs, no features):
 
    | Item | Branch / PR | State |
    |---|---|---|
-   | Gate pool stays awake; Windows name check works there | PR #33 | in the main train being gated |
-   | Monitor tests run alone (wall-clock paint limit) | PR #35 | in the main train being gated |
-   | Move in black reads levels safely | `fix/mib-half-frame` | in the main train being gated |
-| Bench footer fix | 14efdb542 | in the main train being gated |
+   | Space in the Run tab's Cue # box never fires GO (owner, 12-21) | being built | main first, then next |
    | Pool watchdog, pre-sleep list, memory limit | PR #34 | open |
-   | Art-Net: one writer at a time on the shared socket (upstream 5bffa939) | PR #40 | needs pool `--strict` |
    | Course Lesson 2.8, Typing the show (+ two command-line fixes) | PR #44 | strict and CI green; owner OK'd 12-20 |
    | Help: pictures of power distribution | PR #46 | open |
+   | Console parity pass (Eos, grandMA3, MagicQ, Hog 4, ONYX, Titan) | PR #50 | docs only |
+   | Website redesign: home page, hardware section, board pages | PR #57 | site |
    | gitsync: the full gate's line wins over a later strict line | `claude/project-thread-vntg4t` | built 12-14, never trained |
 
 3. **Show nits and bench fixes only.** The show is written in the app every
    day; those fixes go before anything else. Nothing else lands on main.
 4. **Stability and performance before the show.** Done: a 4 h soak on
-   evoms (12-17: worst tick 18 ms, RSS flat) and the show-safety read of
-   0.6.0 against 0.5.2 (12-19, no show-stopper; leftovers below). Left:
-   `make perf` after 0.6.0 and again at the freeze, a release check on a
-   clean Mac, a reboot of evoms before Feb 3 (swap). **evoms is the show
-   Mac**; the on-site checklist is
+   evoms (12-17: worst tick 18 ms, RSS flat), the show-safety read of
+   0.6.0 against 0.5.2 (12-19, no show-stopper; leftovers below), 0.6.0's
+   `make perf` on newaudio. Left: `make perf` again at the freeze (on a
+   pool Mac's fast cores, not ender's), a reboot of evoms before Feb 3
+   (swap). **evoms is the show Mac**; the on-site checklist is
    [PMS_ONSITE_CHECKLIST.md](PMS_ONSITE_CHECKLIST.md) (its "Running the
    show on 0.6" lists the behaviour changes to rehearse). The owner sets
    Behaves as: Light on the four fountain relays in the show file.
-5. **Production freeze**: about Jan 20 (suggested, not yet confirmed).
+5. **Holiday, 12-26 to 1-3**: the owner works remotely over VPN; ender and
+   brm2 likely travel, and dink leads the pool from the 12-24 cutover
+   (planned in its own thread).
+6. **Production freeze**: about Jan 20 (suggested, not yet confirmed).
 
-### 0.7 on `next`: the announce release
+### 0.7 on `next`: the announce release (feature lock coming)
 
-**On next** (a42408ab4, 2026-12-20). Leftovers are in each section below.
+**Still being built before the lock** (each to the three depths of
+docs/design/DEPTH_PLAN.md, on next):
+
+| Item | Branch / PR | State |
+|---|---|---|
+| G1 gels by number and Kelvin, matched per head's emitters | `claude/project-thread-9e6tje-g1` | built; cloud-tested, pool `--strict` not run |
+| G2 Step Between: palette step effects, phase 1 (colour) | PR #58 | built; pool `--strict` asked |
+| G3 fade curves and per-look delay (PLAYBACK_TIMING_DESIGN P2) | its own thread | being built |
+| G4 cue Link and Loop in the Show Tree | PR #59 | engine tests green in cloud; pool `--strict` not run |
+| Show files move between desks and venues; boards known by USB ID | PR #55 | built; pool `--strict` not run |
+| Test orientation: aim level at centre stage | PR #54 | `--strict` pending |
+| Operate stays on the current tab, no jump to Run (owner, 12-21) | its own thread | being built |
+| Depth plan D3 to D6 (depth rows, the seven-control budget, a command per Tune setting, next-depth tips, walker click budgets) | after G2, depth-plan thread | not started |
+
+**On next** (5d6c32ccd, 2026-12-21). Leftovers are in each section below.
 - *Show Tree and running*: the 0.7 UI redesigns (R1–R3, A, B, C, S, state
-  colour roles, the Student cue page), sub-cues (GO plays the cue's own
-  look, Sub GO steps and loops), Rehearsal mode and Rehearse a cue list,
-  faster cue picks and undo (PR #26) with row patching, the Library's group
-  rows, Preview in Design as a setting, tips with an off switch (PR #31).
+  colour roles, the Student cue page), the depth plan's More fold and
+  changed-from-default marks (D1, D2, PR #51), sub-cues (GO plays the
+  cue's own look, Sub GO steps and loops), Rehearsal mode and Rehearse a
+  cue list, faster cue picks and undo (PR #26) with row patching, the
+  Library's group rows, Preview in Design as a setting, tips with an off
+  switch (PR #31), the Timeline's video and rig side by side (PR #49).
+- *Effects*: Matrix Veins (PR #43), Mirror Ball (PR #52), Matrix Zips,
+  Beam Shapes, Laser Pattern Chase and Step Climb with the effect browser
+  grouped by job (PR #53), the effect engine speed-up (writeDMX 8.4 → 2.7
+  ms, cached base values, number answers).
 - *Boards*: X-Touch Show Tree and Build modes, tracked values on the board
   (own layer on ENTER, SHIFT+ENTER updates the source), strip state
   colours, the ▼ drill (lights, colour, effect), Speed mode on USER, a game
   pad aiming inside a layer, the bench ideas (MUTE, SOLO flash, F1 blink,
-  Design/Operate key), label strips at the measured spacing (PR #25).
-- *Rig and output*: floor follow phases 1 and 2 with the fitted offsets,
-  layer rides and the virtual dimmer for RGB-only lights (PR #7), the
-  Connections Protocol and Target columns, the OLA node check, RDM
-  discovery and setup (PR #12), WLED pixels by DDP, the effect engine
-  speed-up (writeDMX 8.4 → 2.7 ms, cached base values, number answers),
-  real-time universe threads only up to what the Mac serves (PR #37).
+  Design/Operate key), label strips at the measured spacing (PR #25), the
+  X-Touch bench walked on the virtual bench.
+- *Rig and output*: heights from the stage deck with house floors (PR #41),
+  floor follow phases 1 and 2 with the fitted offsets, layer rides and the
+  virtual dimmer for RGB-only lights (PR #7), the Connections Protocol and
+  Target columns, the OLA node check, RDM discovery and setup (PR #12),
+  WLED pixels by DDP, real-time universe threads only up to what the Mac
+  serves (PR #37), engine fixes and picks from upstream QLC+ (PR #42).
 - *Other*: workspace levels L3 and L4, Pad Run / MSC / MTC on Windows,
   video track Mute (sound only) and Disable, hold updates for a show
   (PR #36).
@@ -84,9 +98,6 @@ release-line headings below say where each item stands now.
 
 | Item | Branch / PR | State |
 |---|---|---|
-| Heights from the stage deck; house floors (flat, rake, pit) | PR #41 | strict gate=0, CI green; ready |
-| Engine fixes and picks from upstream QLC+ (reviewed to 1bd1e92c1) | PR #42 | needs pool `--strict` |
-| Matrix Veins effect (rising lightning veins, near and far) | PR #43 | built; preview video in project files |
 | DDP: Fix on Device leaves the board's brightness alone; softer realtime-off message | PR #11 (2 commits past next) | built |
 | Web fixture library, phase 1 (Search online in Add Fixture, nightly index) | `claude/project-thread-65mcj8` | built 12-16 |
 | Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
@@ -103,9 +114,11 @@ release-line headings below say where each item stands now.
   (`/mnt/project-files/xtouch-07/bench-steps.md`, on evoms), DDP and the
   OLA check on the real WLED and Pi, RDM on a real fixture (USB Pro).
 - **Companion module**: publishing it is the owner's call.
+- **A usability session** with three students and two programmers on the
+  depth plan's five tasks (DEPTH_PLAN.md).
 
-**Candidates for 0.7, not started** (each wants an ROI line first,
-STRATEGY.md guardrails):
+**Candidates for 0.7 if they fit before the lock, else 0.8** (each wants
+an ROI line and a depth line first, STRATEGY.md guardrails 2 and 9):
 - **X-Touch**: spare keys steps 3 and 4 (Colour/Beam keys, Effect key with
   the jog picker), the V-Pot aiming fallback and its one-time tip; the drill
   for other attributes and members; run features (per-cue motor faders on
@@ -124,8 +137,70 @@ STRATEGY.md guardrails):
   the cue-list clip's leftovers ("Cue lists on the timeline" below).
 - Q265 from the 2026-11-18 decisions: a Build scene dropped on a cue lands
   as layers, and ▣ blocks get Make It Layers….
+- **Console parity majors** (docs/dev/CONSOLE_PARITY.md, pass of
+  2026-12-20; ROI lines there): **G1** gels by number and whites by Kelvin,
+  matched on each fixture's emitters (on next 2026-12-22, PR #62);
+  **G2** palette step effects (steps or a wave between the show's palettes,
+  with the Spread row); **G3** fade curves and a per-look delay
+  (PLAYBACK_TIMING_DESIGN.md P2); **G4** cue Link / Loop. The weekly parity
+  check adds to this line.
 
-### Later (0.8 and after, not scheduled)
+### 0.8: the next release after 0.7 (agreed 2026-12-21, not started)
+
+Picked from work already scoped or put off (the console parity pass's G5
+to G7 and older backlog); none of it is in 0.7. Each wants an ROI line and
+a depth line before it is built.
+
+1. **A hot-spare second laptop** (leads 0.8; owner, 2026-12-21). A second
+   Mac follows the show Mac live (the same show file, the same cue and
+   position), and takes over output if the first one stops, so a crash or
+   a dead laptop does not drop a live show. Parity G7. Not multi-user
+   editing (still on STRATEGY.md's "not built" list): the spare only
+   follows. To scope first: how it follows (show file and cue state over
+   the show network), what decides the takeover (manual key, or output
+   lost for N frames), and how two desks never drive the same universes at
+   once.
+2. **Palette steps for position and beam** (G2 phase 2): position, beam
+   and gobo palettes as steps. Needs an engine change: the script's look
+   object has to carry those values (docs/design/G2_PALETTE_STEPS.md on
+   PR #58).
+3. **A Swop (solo flash) button** (G5; PLAYBACK_TIMING_DESIGN P4, never
+   built): flash one thing and everything else out while held. The
+   beat-quantized Swop in "Backlog — asked for" folds into it.
+4. **Flame, CO₂, confetti and cold spark drawn in the Rig View**: hazard
+   bursts draw nothing today (the concert effects survey, 2026-12-20, item
+   3; deferred then because the rig has no SFX units).
+5. **MVR rig file import** (G6): bring in a rig (fixtures, positions,
+   patch) from an MVR file made by another console or a CAD tool.
+6. **OLA nodes: Fix on Node and discovery** beyond today's read-only check
+   (the leftovers in "OLA nodes" under 0.7 below).
+7. **Sharing fixtures with the Open Fixture Library** (web fixture library
+   phase 2), if it misses 0.7.
+8. **Strobe ranges handled by the app, the rest of it** (owner, 2026-12-23:
+   "if a range is documented as part of strobe it should be treated that
+   way"). Built for 0.6.x (PR #119): where a fixture's definition says a
+   range strobes, an intensity level never lands in it, a "No strobe" range
+   is never drawn as a strobe, and a channel modifier that already does the
+   limiting is not limited a second time. The Strobe effect that uses each
+   light's own strobe is 0.7's. Left:
+   - **An out-of-date definition in the show.** A show keeps its own copy of
+     each definition, so a fix in the library never reaches it: his LM70s
+     are a plain 0-255 dimmer in the show, while Betopper's manual has them
+     strobing from 135. Notice when the library's definition says something
+     different about a channel in use, show what differs and what it would
+     change on stage, and offer it. Never change the show without a yes.
+   - **The two parts shown apart.** Wherever a level is set (faders, the
+     channel console, the Look Editor, Test), a channel with both reads as
+     Intensity 0-100% plus Strobe, off unless asked for, so nobody has to
+     know about a modifier such as "LED-No Strobe" to dim a light.
+   - **The light's own strobe when it shares the dimmer's channel.** The 0.7
+     Strobe effect (PR #125) uses a light's own strobe only on a Shutter
+     channel; one like the LM70 is flashed by level. Use its strobe range.
+   - **Nine stock definitions too unclear to fix from the file alone**, listed
+     in `QLCChannel_Test::noStockLevelLandsInAStrobe`: each needs its
+     maker's manual.
+
+### Later (after 0.8, not scheduled)
 
 - **Performer tracking with UWB tags** (owner, 2026-12-18: on the roadmap,
   looked at after this year's comp season). Worn UWB tags with fixed
@@ -265,7 +340,7 @@ Leftovers, not built (each its own yes):
 - **Bench on the real node** (the Pi's OLA, 172.18.2.218): open a show sending
   it Art-Net, see the right line; unpatch its output on the OLA page, see the
   footer within 30 s.
-- **Fix on Node**: write the missing input/output patch with olad's
+- **Fix on Node** (this and Discovery are 0.8): write the missing input/output patch with olad's
   `/new_universe` / `/modify_universe` POSTs after a confirmation, as WLED's
   Fix on Device (~1-2 days). Art-Net net/subnet live in OLA's plugin config
   files, not the web API, so only the universe's low nibble can be matched.
@@ -1207,9 +1282,9 @@ Workbench. Open:
 ## Raspberry Pi package — leftovers (pi, 2026-10-31)
 
 Built: `platforms/linux/make-pi-deb.sh` (a .deb; decided, can change),
-docs/dev/RASPI.md. Attaching it to a release is `make attach`'s job (on main, 190615b6a).
-Open: build it in
-CI (an arm64 runner); a Pi 4 build host; a Pi image with the package preinstalled;
+docs/dev/RASPI.md. Internal since 2026-12-23 (owner): `make pi` builds and checks it with each
+release; it is not published. Open: build it in
+CI (an arm64 runner), so nobody has to start it; a Pi 4 build host; a Pi image with the package preinstalled;
 `debian/` and the `.spec` are still upstream's stale copies (unused).
 
 ## Pad Run — MVP built, leftovers (0.4 item 2, pad, 2026-10-31)
@@ -2113,7 +2188,7 @@ before building):
    Lightning Spread, Color Spread and the rest).
 3. ~~Layers, blend modes and masks~~ -- not built, by STRATEGY.md's "not
    built" list (relative / multiply layers).
-4. **Beat-quantized Swop** — GO on the beat is done (a chase or cue list
+4. **Beat-quantized Swop** (Swop itself is 0.8, at the top) — GO on the beat is done (a chase or cue list
    holds a GO to the next beat or bar); Swop still lands the instant it's
    pressed.
 5. **Keyframe shapes and spatial transitions** — the shape of a move
@@ -2127,7 +2202,8 @@ before building):
     `/subback`, LOAD 4.2 on Next) is in 0.2.0. Still to do: P4 step-based
     effects on Sub GO.
   - **Playback timing** (docs/design/PLAYBACK_TIMING_DESIGN.md): P2 fade shapes, P3
-    per-chase-step transitions, P4 Swop (P5, the clickable Load chip, is
+    per-chase-step transitions, P4 Swop (0.8; P2 is G3, being built for
+    0.7) (P5, the clickable Load chip, is
     built: it opens what loads the engine).
 - **Stage and inventory across show files** — keep a stage layout
   (structures, platforms, scenery) and the hardware inventory (fixtures,

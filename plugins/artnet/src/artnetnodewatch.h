@@ -103,6 +103,11 @@ public:
     /** Every node heard so far (for tests and diagnostics) */
     int nodeCount() const { return m_nodes.count(); }
 
+    /** When @a node last answered (caller's monotonic ms), 0 if never */
+    qint64 lastReplyMs(const QHostAddress &node) const { return m_nodes.value(node).lastReplyMs; }
+    /** As if never heard */
+    void forget(const QHostAddress &node) { m_nodes.remove(node); }
+
 private:
     enum Fault { NoFault, Short, NotOutputting };
 

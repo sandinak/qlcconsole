@@ -355,8 +355,18 @@ public:
      * strobe). Returns 255 for a plain linear intensity channel (no such
      * effect capabilities), so callers can map/scale intensity into
      * [0, dimmerCeiling()] and never trip the strobe band.
+     *
+     * Read by preset, else by name (QLCCapability::isStrobe()). "Closed"
+     * under the dimmer is passed over. 255 too where the ranges don't say
+     * enough to be sure: a strobe at the bottom, or a dimmer named as falling
+     * ("100% to 0%").
      */
     uchar dimmerCeiling() const;
+
+    /** A level (0-255, 255 is full) as this channel's DMX value, always in
+     *  its steady range, and back again. */
+    uchar levelToValue(uchar level) const;
+    uchar valueToLevel(uchar value) const;
 
     /** Search for a particular capability by its channel value */
     QLCCapability* searchCapability(uchar value) const;

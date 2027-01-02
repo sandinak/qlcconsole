@@ -21,6 +21,7 @@
 #include <cmath>
 #include <tuple>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QTimer>
 
@@ -1653,6 +1654,23 @@ QByteArray BoardTransport::mcuChallengeResponse(const QByteArray &challenge)
     return r;
 }
 
+/** Milliseconds of a clock that only goes forward */
+static qint64 steadyMs()
+{
+    QElapsedTimer t;
+    t.start();
+    return t.msecsSinceReference();
+}
+
+void BoardTransport::confirmed(quint32 universe)
+{
+    if (!speaksMackie(universe))        // unplugged, or another board, meanwhile
+        return;
+    m_confirmedAt.insert(universe, m_clock ? m_clock() : steadyMs());
+    note(universe, tr("Mackie Control: the board confirmed the connection: its lights sent again"));
+    resend(universe);
+}
+
 void BoardTransport::handleSysEx(quint32 universe, const QByteArray &sysEx)
 {
     if (!speaksMackie(universe))
@@ -1672,8 +1690,23 @@ void BoardTransport::handleSysEx(quint32 universe, const QByteArray &sysEx)
     }
     else if (what == 0x03)
     {
-        note(universe, tr("Mackie Control: the board confirmed the connection: its lights sent again"));
-        resend(universe);
+        /* Everything it shows again is a lot to send: once a second at most.
+           A board that says it more often gets the last one at the end of
+           that second. */
+        const qint64 now = m_clock ? m_clock() : steadyMs();
+        const qint64 since = now - m_confirmedAt.value(universe, now - kConfirmMs);
+        if (since < kConfirmMs)
+        {
+            if (m_confirmWaits.contains(universe))
+                return;
+            m_confirmWaits.insert(universe);
+            QTimer::singleShot(int(kConfirmMs - qMax(Q_INT64_C(0), since)), this, [this, universe]() {
+                if (m_confirmWaits.remove(universe))
+                    confirmed(universe);
+            });
+            return;
+        }
+        confirmed(universe);
     }
     else if (what == 0x04)
         note(universe, tr("Mackie Control: the board refused the connection reply (connection error)"));

@@ -236,6 +236,11 @@ bool E131Packetizer::fillDMXdata(QByteArray& data, QByteArray &dmx, quint32 &uni
     if (data.at(125) != (char)0x00)
         return false;
 
+    /* Preview data isn't for the stage, and a stream's last packets carry no
+       levels (ANSI E1.31, 6.2.6: Preview_Data, Stream_Terminated). */
+    if (uchar(data.at(112)) & 0xC0)
+        return false;
+
     universe = (uchar(data.at(113)) << 8) + uchar(data.at(114));
     int length = (uchar(data.at(123)) << 8) + uchar(data.at(124));
 

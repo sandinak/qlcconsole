@@ -33,9 +33,13 @@ private slots:
     void quietSignal();
     void dropout();
     void jump();
+    void aClickNamesNoTime_data();
+    void aClickNamesNoTime();
     void milliseconds();
     void followPath();
     void sourceIsSaved();
+    /** The block grows to what the input really gives. */
+    void anInputWithMoreChannelsFits();
 };
 
 #endif

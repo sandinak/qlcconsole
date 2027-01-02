@@ -10,8 +10,8 @@ today: "qlcconsole is free for Mac, Windows and Linux. No lighting hardware need
 ## Download
 
 Open the [qlcconsole Releases page](https://github.com/sandinak/qlcconsole/releases)
-and take the newest release numbered **0.5.2 or higher** (a *Pre-release*
-is fine). Under **Assets**, pick your file:
+and take **qlcconsole 0.6.0**, or a newer release that isn't marked
+*Pre-release*. The lessons are checked on 0.6.0. Under **Assets**, pick your file:
 
 | Computer | File |
 |---|---|
@@ -23,16 +23,22 @@ is fine). Under **Assets**, pick your file:
 
 - **Mac:** open the `.dmg`, drag **qlcconsole** into **Applications**,
   open it from there.
-- **Windows:** run the setup file. If Windows says *"Windows protected
-  your PC"*, click **More info → Run anyway**. A school laptop that
-  blocks installs: ask your teacher.
+- **Windows:** run the setup file (it needs no administrator). It isn't
+  signed yet, so Windows may stop it once:
+  - *"Windows protected your PC"*: click **More info → Run anyway**.
+  - The browser says the file *isn't commonly downloaded*: choose **Keep**.
+  - *"Smart App Control blocked…"*, with no **Run anyway**: this PC allows
+    only signed apps. Ask a parent or teacher before you change it
+    (**Windows Security → App & browser control → Smart App Control
+    settings → Off**), or use another computer.
+  - A PC in **S mode**, or a school laptop that blocks installs, can't run
+    it: use another computer.
 - **Linux:** make the file runnable (right-click → Properties → *Allow
   executing*, or `chmod +x qlcconsole-*.AppImage`), then double-click it.
 - **Chromebook:** only with the Linux development environment on *and*
   an Intel or AMD chip; then follow the Linux steps in **Linux files**.
-  Otherwise edit the show in the browser with the
-  [web editor](../chromebook/) and finish on a lab computer, or use the
-  paper option of the at-home task.
+  Otherwise the browser does Lessons 0.1 to 1.1 on its own, and part of
+  some others: see [Editing on a Chromebook](../chromebook/).
 
 ## Your shows
 

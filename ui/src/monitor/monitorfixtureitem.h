@@ -132,6 +132,10 @@ public:
     /** Re-read the fixture's name (label and tooltip) after a rename. */
     void refreshName();
 
+    /** Make the heads again when the fixture has another mode than the one
+     *  they were made for: their channels, colours and moves are the mode's.
+     *  Returns true when it did. */
+    bool followMode();
     /** Re-read the look the fixture is drawn with (drawnStageLook()) after it
      *  changed: its shape, its heads' shape (round or square lens) and their
      *  layout. Nothing happens when it did not change -- cheap enough to call
@@ -235,6 +239,9 @@ public:
      *  name label or the selection halo that boundingRect() has to include.
      *  What actually covers something underneath is this, not the text. */
     QRectF iconRect() const { return QRectF(0, 0, m_width, m_height); }
+
+    /** How far outside iconRect() a click still finds it, in item units. */
+    qreal clickMargin() const;
 
     /** Where the icon body (not the label) actually sits, in SCENE
      *  coordinates -- the one "where is this fixture drawn" a truss/pipe
@@ -497,6 +504,15 @@ private:
     QPointF m_realPos;
 
     QList <FixtureHead *> m_heads;
+    /** The heads and the colour ring of @p fxi's mode; dropHeads() takes them down. */
+    void makeHeads(Fixture *fxi);
+    void dropHeads();
+    /** The mode m_heads were made for: its channel numbers are that mode's.
+     *  Only ever compared, never followed: the mode may be gone. */
+    const void *m_headsMode = nullptr;
+    int m_headsChannels = -1;
+    int m_headsOfMode = -1;
+    bool headsAreOf(const Fixture *fxi) const;
 
     /** In case of a dimmer, this hold the gel color to apply */
     QColor m_gelColor;
@@ -560,7 +576,7 @@ private:
     bool m_hasPan        = false;
 
     /** Shape-family classification (Mover/Par/Bar/Generic) shared with the
-     *  Structure Studio elevation editor, computed once at construction. */
+     *  Structure Studio elevation editor, read with the heads (makeHeads()). */
     FixtureVisualTraits m_traits;
 
     /** A mover's colour ring (FixtureVisualTraits::ringChannel), drawn as a

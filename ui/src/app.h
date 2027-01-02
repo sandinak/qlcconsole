@@ -677,6 +677,9 @@ private:
 
 private:
     void initDoc();
+    /** Connections, just made: what listens for other apps (made with the show,
+     *  before any tab), and where its pages' buttons go. */
+    void connectConnectionsTab();
 
 private:
     class ShowControlListener *m_showControlListener = nullptr;
@@ -951,6 +954,11 @@ private:
     QElapsedTimer m_blindMotionClock;
     /** The cue in edit's levels, without its effects, and any override hit live over them (blindLevels()). */
     QHash<quint32, QByteArray> m_blindLevels;
+    /** ShowTreeController::machineryLevels() of the cue Blind shows, until
+     *  the next edit */
+    QHash<quint32, QByteArray> m_blindMachines;
+    quint32 m_blindMachinesCue = 0xFFFFFFFF;
+    bool m_blindMachinesOld = true;
     /** The footer's "what lights the stage" chip (docs/features/show-tree.md, Stage chip). */
     QToolButton *m_statusStage = nullptr;
     QString m_stageStyle;
@@ -1241,10 +1249,6 @@ public:
      * @return QFile::NoError if successful.
      */
     QFile::FileError saveXML(const QString& fileName, bool autosave = false);
-    /** Whether everything written to @a file through @a writer reached it
-     *  (no writer error, the flush took): a save that wasn't never replaces
-     *  the file it was to replace. */
-    static bool writtenWhole(const QXmlStreamWriter &writer, QFileDevice *file);
 
     /** Save As's file types: qlcconsole's .qlcc, QLC+ 4's .qxw, any file. */
     static QStringList saveAsFilters();
@@ -1304,9 +1308,26 @@ public:
     QStringList fetchFromCloud(const QStringList &paths, QWidget *parent);
 
 public slots:
+    /** A show sent from the web page: opened in place of this one once
+     *  nothing is open over it (anythingOpen()) */
     void slotLoadDocFromMemory(QString xmlData);
 
     void slotSaveAutostart(QString fileName);
+
+private:
+    /** What must be shut before the show can go from under it: the menu,
+     *  dialog or window with an event loop of its own that is on top. Each
+     *  holds parts of the show, and carries on with them once it is shut. */
+    static QWidget *openOnTop();
+    /** True while a show is being read, a long job runs, or anything is open
+     *  or still finishing: not the moment to replace the show or to quit */
+    bool anythingOpen() const;
+    /** Shut what is open over the show, one thing at a time, then open the
+     *  show that came from the web page */
+    void openWaitingShow();
+    /** The show sent from the web page, until it is opened; the last one wins */
+    QString m_waitingShow;
+    QElapsedTimer m_waitingShowClock;
 
 private:
     QString m_fileName;

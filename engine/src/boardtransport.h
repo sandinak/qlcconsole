@@ -155,6 +155,9 @@ public:
     bool anyClickOn() const { return !m_click.isEmpty(); }
     /** SCRUB lit: the jog moves a frame a click (else it speeds up as it turns faster). */
     bool fineJog(quint32 universe) const { return m_fineJog.contains(universe); }
+    /** A board that confirms its connection has its lights sent again this
+     *  often at most (ms) */
+    static const int kConfirmMs = 1000;
     /** The clock the jog's speed is read from (ms; the tests set it). */
     void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
     /** The ten characters of a Mackie timecode display for @p ms of @p show:
@@ -308,6 +311,10 @@ private:
     QSet<quint32> m_shift;              ///< universes whose Shift is held
     QSet<quint64> m_touched;            ///< Timeline faders a hand is on
     QHash<quint64, int> m_sent;         ///< the last value sent to a control
+    /** It confirmed a Mackie Control connection: its lights sent again */
+    void confirmed(quint32 universe);
+    QHash<quint32, qint64> m_confirmedAt;
+    QSet<quint32> m_confirmWaits;       ///< one more to send at the end of that second
     QHash<quint32, QByteArray> m_names;   ///< the scribble strip's last message
     QHash<quint32, int> m_counter;      ///< 1 beats, 0 time: a board's own choice (else the show's)
     QSet<quint32> m_nudge;

@@ -196,6 +196,10 @@ void HIDDMXDevice::run()
 
 void HIDDMXDevice::outputDMX(const QByteArray &universe, bool forceWrite)
 {
+    // It could not be opened (no permission, in use): nothing to write to
+    if (m_handle == nullptr)
+        return;
+
     for (int i = 0; i < 16; i++)
     {
         int startOff = i * 32;
@@ -243,8 +247,9 @@ void HIDDMXDevice::updateMode()
     buffer[1] = 16;
     buffer[2] = driver_mode;
 
-    if (m_handle != nullptr)
-        hid_write(m_handle, buffer, 34);
+    if (m_handle == nullptr)
+        return;     // could not be opened: nothing to write to or to read
+    hid_write(m_handle, buffer, 34);
 
     /**
     *  Start / stop input polling thread based on whether the input is activated.

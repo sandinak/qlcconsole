@@ -46,6 +46,9 @@ private slots:
     void saveXML();
 
     void nextPrevious();
+    /** A note for a step the list doesn't have (a page opened before it got
+     *  shorter) goes nowhere. */
+    void aNoteForAStepThatIsGoneIsDropped();
     void aGoWaitingForItsBeatShowsOnNext();
     void cuesSkipsAndNextAreShown();
     void showTreeTextColoursAreShown();
@@ -53,6 +56,7 @@ private slots:
     void showTreeSubGoAndBackGoThroughShowControl();
     void plainChaserStillStepsDirectly();
     void manualActivation();
+    void aLetterNeverMovesTheCuePicked();
     void keyboardNextPrevious();
     void submasterWorksAfterSliderModeRoundTrip();
 

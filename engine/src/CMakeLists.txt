@@ -52,6 +52,7 @@ add_library(${module_name} SHARED
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
     crewcalls.cpp crewcalls.h
+    stagemachines.cpp stagemachines.h
     teachingsettings.cpp teachingsettings.h
     showreview.cpp showreview.h showreviewcontext.h showreviewfixes.cpp
     showreviewchecks.cpp showreviewcuechecks.cpp showreviewmovechecks.cpp showreviewzonechecks.cpp
@@ -76,6 +77,7 @@ add_library(${module_name} SHARED
     inputslots.cpp
     patchundo.cpp patchundo.h
     hazardfastpath.h
+    hazardinputtap.cpp hazardinputtap.h
     inputpatch.cpp inputpatch.h
     iodeferral.cpp iodeferral.h
     ioplugincache.cpp ioplugincache.h
@@ -129,6 +131,7 @@ add_library(${module_name} SHARED
     colourmix.cpp colourmix.h
     beamlanding.cpp beamlanding.h
     beamocclusion.cpp beamocclusion.h
+    betweenframes.cpp betweenframes.h
     lightmap.cpp lightmap.h
     stageplatform.cpp stageplatform.h
     nolightzone.cpp nolightzone.h

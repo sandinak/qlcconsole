@@ -120,7 +120,8 @@ ProgrammerController::ProgrammerController(Doc *doc)
     connect(m_doc, &Doc::clearing, this, [this]() {
         m_followMover->follow(UINT_MAX, UINT_MAX);
         m_beamHeldValid = false;
-        m_aimRestoreValid = false;
+        m_flightTarget = UINT_MAX;
+        m_flights.clear();
         m_glide.active = false;
         m_liveFollowSceneId = Function::invalidId();
         m_liveFollowPalette = UINT_MAX;
@@ -4635,6 +4636,7 @@ void ProgrammerController::applyDesignJoystick()
     // The scene is the Workbench's, or -- nothing open there, as while a
     // Show Tree cue runs -- the running cue's follow spot. Before 0.4 only
     // the Workbench's counted, so a follow spot in a cue never moved.
+    landOverruledFlights();
     advanceRestoreGlide();
     Scene *scene = joystickScene();
     updateFollowSpotStatus(scene);
@@ -4768,7 +4770,10 @@ void ProgrammerController::applyDesignJoystick()
                says where it has got to. */
             applyFollowSpotSettings(scene);
             applyFollowSpotSticks();
-            m_followMover->follow(scene->id(), tgt->id());
+            const bool flies = stickFlies(scene);
+            if (flies)
+                takeUp(tgt->id());
+            m_followMover->follow(scene->id(), tgt->id(), flies);
             m_followMover->mainTick(m_designJoyTimer != nullptr ? m_designJoyTimer->interval() / 1000.0 : 0.02);
             if (m_followMover->takeMoves() == 0)
                 return;     // nothing moved: the heads hold, nothing churns
@@ -4984,6 +4989,7 @@ void ProgrammerController::writeChannelLive(quint32 fixtureId, quint32 channel, 
             fader->setName(QStringLiteral("Programmer"));  // WhyOn names it
             // Building a look is not the show: a Show-only fixture stays safe.
             fader->setHoldsShowOnly(true);
+            fader->setNotACommand(true);        // nor does it move a curtain
             m_liveFadersMap[fxi->universe()] = fader;
         }
     }
@@ -4999,7 +5005,9 @@ void ProgrammerController::writeChannelLive(quint32 fixtureId, quint32 channel, 
     // them so the rest of the show can take over cleanly (same reasoning as
     // VCSlider::writeDMXLevel).
     const QLCChannel *qch = fxi->channel(channel);
-    if (qch != NULL && qch->group() != QLCChannel::Intensity)
+    // A curtain's stays: the output never gets it, but the plot draws it
+    // (Universe::previewedValue()).
+    if (qch != NULL && qch->group() != QLCChannel::Intensity && !FixtureRest::freezesOnStop(fxi))
         fc->addFlag(FadeChannel::AutoRemove);
 
     fc->setStart(fc->current());
@@ -5064,10 +5072,14 @@ void ProgrammerController::slotDocModeChanged(Doc::Mode mode)
     emit joystickUpdated(m_panNorm, m_tiltNorm);
 
     m_stageAimValid = false;
+    // Not another frame of the stick as it was: placing a target in Design,
+    // flying it in Operate. The next tick follows on as this mode does.
+    m_followMover->follow(UINT_MAX, UINT_MAX);
     // Start the aim/pin on the scene's target so on entering Run the beam is
     // already on the target and the pin shows there — no jump, no need to nudge
     // the stick first.
     seedStageAimFromScene(m_focusedSceneId);
+    landLeftFlights();
 }
 
 void ProgrammerController::slotRigPropsChanged(quint32 fid)
@@ -5386,12 +5398,41 @@ int ProgrammerController::rebuildCompositeGroup(quint32 destGid)
     // Distinct source FixtureGroup ids from the composite's provenance tags,
     // plus each source's current left-to-right position (the fallback order).
     const QMap<QLCPoint, quint32> tags = dest->headSubGroupMap();
+    /* A tag is the source's ID + 1 (FixtureGroup::subGroupTagFor()); a show
+       from before that, or one rebuilt before this read it so, has the bare
+       ID. Of the two groups, the one holding more of the block's heads is
+       meant; as many in both, the tag as it is written now. */
+    const QMap<QLCPoint, GroupHead> destHeads = dest->headsMap();
+    QHash<quint32, QList<GroupHead>> blockHeads;
+    for (auto it = tags.constBegin(); it != tags.constEnd(); ++it)
+        if (it.value() != 0 && destHeads.contains(it.key()))
+            blockHeads[it.value()] << destHeads.value(it.key());
+    QHash<quint32, quint32> sourceOf;
+    for (auto it = blockHeads.constBegin(); it != blockHeads.constEnd(); ++it)
+    {
+        int best = 0;
+        for (quint32 gid : { it.key() - 1, it.key() })
+        {
+            const FixtureGroup *src = gid == destGid ? nullptr : m_doc->fixtureGroup(gid);
+            if (src == nullptr)
+                continue;
+            const QList<GroupHead> have = src->headList();
+            int held = 0;
+            for (const GroupHead &gh : it.value())
+                held += have.contains(gh) ? 1 : 0;
+            if (held > best)
+            {
+                best = held;
+                sourceOf.insert(it.key(), gid);
+            }
+        }
+    }
     QMap<quint32, int> srcMinX;
     for (auto it = tags.constBegin(); it != tags.constEnd(); ++it)
     {
-        const quint32 sid = it.value();
-        if (sid == 0 || sid == destGid)
+        if (!sourceOf.contains(it.value()))
             continue;
+        const quint32 sid = sourceOf.value(it.value());
         if (!srcMinX.contains(sid) || it.key().x() < srcMinX.value(sid))
             srcMinX[sid] = it.key().x();
     }
@@ -5452,7 +5493,7 @@ int ProgrammerController::rebuildCompositeGroup(quint32 destGid)
             const int x = curX + (it.key().x() - minX);
             const int y = it.key().y() - minY;
             heads.insert(QLCPoint(x, y), it.value());
-            subGroups.insert(QLCPoint(x, y), sid);   // re-tag provenance
+            subGroups.insert(QLCPoint(x, y), FixtureGroup::subGroupTagFor(sid));   // re-tag provenance
             blockMaxX = qMax(blockMaxX, x);
             maxY = qMax(maxY, y);
         }
@@ -5569,9 +5610,8 @@ void ProgrammerController::seedStageAimFromScene(quint32 sceneId)
 
 void ProgrammerController::seedStageAim(quint32 sceneId, bool transient)
 {
-    // Restore any target a previous Operate run moved transiently, so the saved
-    // target returns to its authored position before we (re)seed.
-    restoreAim();
+    // A target a previous Operate run left flown lands before we (re)seed.
+    landFollowed();
 
     Scene *scene = qobject_cast<Scene*>(m_doc->function(sceneId));
     MonitorProperties *mProps = m_doc->monitorProperties();
@@ -5586,39 +5626,39 @@ void ProgrammerController::seedStageAim(quint32 sceneId, bool transient)
             if (tgt == NULL)
                 continue;
 
-            const bool operate = transient;
+            // Flown from here: it lands when this follow ends.
+            const quint32 live = mProps->liveBlocking();
+            if (transient)
+                takeUp(tgt->id());
             // lastPosition (default): in Run, HOLD the beam where the previous
-            // scene left it — move the new scene's target (transiently) to the
-            // held floor position so the heads don't jump on transition.
-            const bool hold = operate && m_beamHeldValid &&
+            // scene left it — fly the new scene's target to the held floor
+            // position so the heads don't jump on transition.
+            const bool hold = transient && m_beamHeldValid &&
                               sceneFollowspotLastPosition(scene);
 
             if (hold)
             {
-                m_aimRestoreTgtId = p->stageTargetId();
-                m_aimRestoreOrig  = tgt->positionIn(mProps->liveBlocking());
-                m_aimRestoreValid = true;
                 m_stageAimX = m_beamHeldX;
                 m_stageAimY = m_beamHeldY;
-                mProps->setTargetPositionIn(tgt, mProps->liveBlocking(),
-                                            QVector3D(m_stageAimX, m_stageAimY, m_aimRestoreOrig.z()));
+                tgt->fly(live, QVector3D(m_stageAimX, m_stageAimY, tgt->positionIn(live).z()));
                 m_stageAimValid = true;
                 if (Scene *s = qobject_cast<Scene*>(m_doc->function(sceneId)))
                     s->requestReaim();
             }
             else
             {
-                // snapToTarget, or first activation: seed from the scene's target.
-                const QVector3D pos = tgt->positionIn(mProps->liveBlocking());
+                // snapToTarget, or first activation: seed from the scene's target
+                // -- where the show has it, not where a flight before this left it.
+                if (transient && hasFollowSpotLook(sceneId) && !sceneFollowspotLastPosition(scene)
+                    && tgt->isFlownIn(live))
+                {
+                    tgt->land();
+                    reaimLiveAt(tgt->id(), uint(liveCueFadeMs()));
+                }
+                const QVector3D pos = tgt->positionIn(live);
                 m_stageAimX = pos.x();
                 m_stageAimY = pos.y();
                 m_stageAimValid = true;
-                if (operate)
-                {
-                    m_aimRestoreTgtId = p->stageTargetId();
-                    m_aimRestoreOrig  = pos;
-                    m_aimRestoreValid = true;
-                }
             }
             emit followSpotPinChanged(true, m_stageAimX, m_stageAimY);
             return;
@@ -5646,24 +5686,101 @@ bool ProgrammerController::sceneFollowspotLastPosition(Scene *scene) const
     return false; // no followspot effect → snap (seed straight from the target)
 }
 
-void ProgrammerController::restoreAim()
+bool ProgrammerController::stickFlies(const Scene *scene) const
 {
-    if (!m_aimRestoreValid)
+    return m_doc->mode() != Doc::Design || (scene != nullptr && scene->id() == m_liveFollowSceneId);
+}
+
+void ProgrammerController::takeUp(quint32 target)
+{
+    if (m_flightTarget == target)
+        return;
+    landFollowed();             // one at a time
+    m_flightTarget = target;
+    m_flights.insert(target);
+    m_flightMode = m_doc->mode();
+}
+
+void ProgrammerController::reaimLiveAt(quint32 target, uint fadeMs)
+{
+    for (Scene *sc : liveScenes())
+        for (quint32 pid : sc->palettes())
+        {
+            const QLCPalette *p = m_doc->palette(pid);
+            if (p != nullptr && p->type() == QLCPalette::Aim && p->stageTargetId() == target)
+            {
+                sc->requestReaim(fadeMs);
+                break;
+            }
+        }
+}
+
+void ProgrammerController::landFollowed()
+{
+    const quint32 id = m_flightTarget;
+    m_flightTarget = UINT_MAX;
+    if (id == UINT_MAX)
+        return;
+    // Off first: a frame of the stick after the landing would take off again.
+    if (m_followMover->targetId() == id)
+        m_followMover->follow(UINT_MAX, UINT_MAX);
+    m_flights.remove(id);
+    MonitorProperties *mProps = m_doc->monitorProperties();
+    StageTarget *tgt = mProps != nullptr ? mProps->stageTarget(id) : nullptr;
+    if (tgt == nullptr)
+        return;
+    tgt->land();
+    // Re-resolve only the position so heads return to the authored aim
+    // without flashing the LEDs.
+    if (Scene *scene = qobject_cast<Scene*>(m_doc->function(m_focusedSceneId)))
+        scene->requestReaim();
+    if (m_liveFollowSceneId != m_focusedSceneId)
+        if (Scene *scene = qobject_cast<Scene*>(m_doc->function(m_liveFollowSceneId)))
+            scene->requestReaim();
+}
+
+void ProgrammerController::landLeftFlights()
+{
+    MonitorProperties *mProps = m_doc->monitorProperties();
+    for (quint32 id : m_flights.values())
+    {
+        if (id == m_flightTarget || (m_glide.active && id == m_glide.targetId))
+            continue;
+        m_flights.remove(id);
+        if (StageTarget *t = mProps->stageTarget(id))
+        {
+            t->land();
+            reaimLiveAt(id, 1000);
+        }
+    }
+}
+
+void ProgrammerController::landOverruledFlights()
+{
+    if (m_flights.isEmpty())
         return;
     MonitorProperties *mProps = m_doc->monitorProperties();
-    StageTarget *tgt = mProps ? mProps->stageTarget(m_aimRestoreTgtId) : nullptr;
-    if (tgt)
+    const quint32 live = mProps->liveBlocking();
+    for (quint32 id : m_flights.values())
     {
-        mProps->setTargetPositionIn(tgt, mProps->liveBlocking(), m_aimRestoreOrig);
-        // Re-resolve only the position so heads return to the authored aim
-        // without flashing the LEDs.
-        if (Scene *scene = qobject_cast<Scene*>(m_doc->function(m_focusedSceneId)))
-            scene->requestReaim();
-        if (m_liveFollowSceneId != m_focusedSceneId)
-            if (Scene *scene = qobject_cast<Scene*>(m_doc->function(m_liveFollowSceneId)))
-                scene->requestReaim();
+        StageTarget *t = mProps->stageTarget(id);
+        if (t != nullptr)
+            t->landIfMovedIn(live);
+        if (t != nullptr && id == m_liveFollowTarget && !t->isFlownIn(live))
+        {
+            // Followed on: the stick, and the pin, from where the show put it
+            // (or a hand on the plot, which lands it itself).
+            const QVector3D at = t->positionIn(live);
+            if (qAbs(at.x() - m_stageAimX) > 1e-4f || qAbs(at.y() - m_stageAimY) > 1e-4f)
+            {
+                m_stageAimX = at.x();
+                m_stageAimY = at.y();
+                emit followSpotPinChanged(true, m_stageAimX, m_stageAimY);
+            }
+        }
+        if (t == nullptr || (id != m_flightTarget && !t->isFlownIn(live)))
+            m_flights.remove(id);
     }
-    m_aimRestoreValid = false;
 }
 
 bool ProgrammerController::isFollowSpotPalette(const QLCPalette *palette)
@@ -5746,17 +5863,17 @@ int ProgrammerController::liveCueFadeMs() const
 
 void ProgrammerController::startRestoreGlide()
 {
-    if (!m_aimRestoreValid)
-        return;
-    m_aimRestoreValid = false;
+    const quint32 id = m_flightTarget;
+    m_flightTarget = UINT_MAX;
     MonitorProperties *mProps = m_doc->monitorProperties();
-    StageTarget *tgt = mProps ? mProps->stageTarget(m_aimRestoreTgtId) : nullptr;
-    if (tgt == nullptr || (tgt->positionIn(mProps->liveBlocking()) - m_aimRestoreOrig).length() < 1e-4f)
+    StageTarget *tgt = mProps ? mProps->stageTarget(id) : nullptr;
+    // Never flown off its place, or the cue that came puts it somewhere else.
+    if (tgt == nullptr || !tgt->isFlownIn(mProps->liveBlocking()))
         return;
+    m_flights.insert(id);
     m_glide.active = true;
-    m_glide.targetId = m_aimRestoreTgtId;
+    m_glide.targetId = id;
     m_glide.from = tgt->positionIn(mProps->liveBlocking());
-    m_glide.to = m_aimRestoreOrig;
     m_glide.ms = liveCueFadeMs();
     m_glide.elapsedMs = 0;
 }
@@ -5765,6 +5882,17 @@ void ProgrammerController::advanceRestoreGlide()
 {
     if (!m_glide.active)
         return;
+    MonitorProperties *mProps = m_doc->monitorProperties();
+    StageTarget *tgt = mProps ? mProps->stageTarget(m_glide.targetId) : nullptr;
+    const quint32 live = mProps ? mProps->liveBlocking() : 0;
+    // Gone, or put somewhere else meanwhile (a cue, an edit): it is there.
+    if (tgt == nullptr || !tgt->isFlownIn(live))
+    {
+        if (tgt != nullptr)
+            tgt->land();
+        m_glide.active = false;
+        return;
+    }
     /* A tool works on lights aimed at the subject gliding back: it waits
        where it is until the tool ends or moves off them, then glides on
        (second review of Q253) -- never moved under the operator. */
@@ -5772,36 +5900,21 @@ void ProgrammerController::advanceRestoreGlide()
     {
         /* Where it is now is where it goes on from, the whole fade again
            (third review of Q253): never a jump from the old start. */
-        if (MonitorProperties *mp = m_doc->monitorProperties())
-            if (StageTarget *tgt = mp->stageTarget(m_glide.targetId))
-                m_glide.from = tgt->positionIn(mp->liveBlocking());
+        m_glide.from = tgt->positionIn(live);
         m_glide.elapsedMs = 0;
-        return;
-    }
-    MonitorProperties *mProps = m_doc->monitorProperties();
-    StageTarget *tgt = mProps ? mProps->stageTarget(m_glide.targetId) : nullptr;
-    if (tgt == nullptr)
-    {
-        m_glide.active = false;
         return;
     }
     m_glide.elapsedMs += m_designJoyTimer != nullptr ? m_designJoyTimer->interval() : 20;
     const double t = qMin(1.0, double(m_glide.elapsedMs) / double(qMax(1, m_glide.ms)));
     const double e = t * t * (3.0 - 2.0 * t);          // eased in and out
-    mProps->setTargetPositionIn(tgt, mProps->liveBlocking(), m_glide.from + (m_glide.to - m_glide.from) * float(e));
-    // Whatever still aims at it follows it back.
-    for (Scene *sc : liveScenes())
-        for (quint32 pid : sc->palettes())
-        {
-            QLCPalette *p = m_doc->palette(pid);
-            if (p != nullptr && p->type() == QLCPalette::Aim && p->stageTargetId() == m_glide.targetId)
-            {
-                sc->requestReaim();
-                break;
-            }
-        }
-    if (t >= 1.0)
+    if (t < 1.0)
+        tgt->fly(live, m_glide.from + (tgt->recordedIn(live) - m_glide.from) * float(e));
+    else
+    {
+        tgt->land();
         m_glide.active = false;
+    }
+    reaimLiveAt(m_glide.targetId);          // whatever still aims at it follows it back
 }
 
 bool ProgrammerController::endLiveFollow(quint32 next)
@@ -5816,11 +5929,13 @@ bool ProgrammerController::endLiveFollow(quint32 next)
         // on from where it is -- nothing moves, nothing is put back.
         m_liveFollowSceneId = next;
         m_liveFollowPalette = nextPalette;
+        m_flightMode = m_doc->mode();
         return true;
     }
     QLCPalette *look = m_doc->palette(m_liveFollowPalette);
-    if (look != nullptr && look->persistent())
-        m_aimRestoreValid = false;      // Persist: the subject stays where it was driven
+    // Persist: the subject stays where it was driven, for this run.
+    if (look != nullptr && look->persistent() && m_flightMode == m_doc->mode())
+        m_flightTarget = UINT_MAX;
     else
         startRestoreGlide();            // back where the show has it, over the cue's fade
     m_liveFollowSceneId = Function::invalidId();

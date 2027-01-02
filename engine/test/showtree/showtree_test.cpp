@@ -5353,6 +5353,23 @@ void ShowTree_Test::cueTimingCommands()
     QVERIFY2(st->cue(r.context.cue)->number.endsWith(".0.1"), qPrintable(st->cue(r.context.cue)->number));
     QCOMPARE(st->sections(ctx.list).last().name, QString("Everybody Scream"));
     QVERIFY(!cmd.run("section \"x\"", ShowTreeCommand::Context()).ok);
+
+    // On a new, empty list (nothing selected but the list), as + Section
+    // does; then name names its first cue.
+    ShowTreeCommand::Context fresh;
+    fresh.production = ctx.production;
+    r = cmd.run("list \"Spring Show\"", fresh);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    fresh = r.context;
+    QCOMPARE(fresh.cue, ShowTree::invalidId());
+    r = cmd.run("section \"Everybody Scream\"", fresh);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    // An empty list's first song is 0 (setup, preshow: nextSection()).
+    QCOMPARE(st->cue(r.context.cue)->number, QString("0.0.1"));
+    fresh = r.context;
+    r = cmd.run("name \"Pose\"", fresh);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(fresh.cue)->name, QString("Pose"));
 }
 
 void ShowTree_Test::commandLine()
@@ -5401,6 +5418,7 @@ void ShowTree_Test::commandLine()
     QCOMPARE(m_doc->palette(d45)->name(), QString("Dimmer 45%"));
     QCOMPARE(m_doc->palette(d45)->path(), QString());     // unfiled: folders hold any type
     QVERIFY(r.message.contains("new palette"));
+    QVERIFY2(!r.message.contains(" in ,") && !r.message.endsWith(" in "), qPrintable(r.message));   // unfiled: no "in"
     QVERIFY(r.layer == both.id);
     // A comma: a layer each, as an ⌥-drop; 45 again reuses the palette.
     r = cmd.run("Towers, US Truss dimmer 45", ctx);
@@ -5470,6 +5488,21 @@ void ShowTree_Test::commandLine()
     r = cmd.run("redo", r.context);
     QVERIFY(r.ok);
     QCOMPARE(st->cueList(ctx.list)->cues.count(), 4);
+
+    // A typed value on a layer each ("a, b"): ONE new palette for it, used
+    // by both layers -- not one per layer (Lesson 2.8 made two of each).
+    r = cmd.run("cue + \"Each\" block", r.context);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    const quint32 each = r.context.cue;
+    const int before = m_doc->palettes().count();
+    r = cmd.run("Towers, US Truss colour #ff6600 dimmer 30", r.context);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(m_doc->palettes().count(), before + 2);
+    QCOMPARE(st->cue(each)->layers.count(), 2);
+    const Layer &a = st->cue(each)->layers.at(0), &b = st->cue(each)->layers.at(1);
+    QCOMPARE(a.look(KeyColour)->palettes, b.look(KeyColour)->palettes);
+    QCOMPARE(a.look(KeyDimmer)->palettes, b.look(KeyDimmer)->palettes);
+    QCOMPARE(r.message.count("new palette"), 2);
 }
 
 /* A command that fails part way leaves the tree as it was, and no undo. */
@@ -6794,6 +6827,80 @@ void ShowTree_Test::groupSetsAreOneTargetAndKeepTracking()
     QVERIFY(st->groupSet(towers) == nullptr);
     QVERIFY(st->undo());
     QVERIFY(st->groupSet(towers) != nullptr);
+}
+
+/* All at full, SL over it at half: a light added to SL plays at half, not
+   both, with no edit to the Show Tree in between. */
+void ShowTree_Test::aLightAddedToAGroupLeavesTheLayerUnderIt()
+{
+    FixtureGroup *all = group("All", { m_fixtures[0], m_fixtures[1], m_fixtures[2] });
+    FixtureGroup *sl = group("SL", { m_fixtures[1] });
+    FixtureGroup *spare = group("Spare", { m_fixtures[4] });
+    const quint32 full = dimmer(255, "Full");
+    const quint32 half = dimmer(127, "Half");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    QVERIFY(st->setLayerLook(c1, st->addLayer(c1, groupTarget(all->id())), st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c1, st->addLayer(c1, groupTarget(sl->id())), st->lookForPalette(half)));
+    auto leftOut = [&]() {
+        const Collection *coll = qobject_cast<const Collection *>(m_doc->function(st->cue(c1)->collection));
+        for (quint32 fid : coll->functions())
+            if (const Scene *s = qobject_cast<const Scene *>(m_doc->function(fid)))
+                if (s->fixtureGroups().contains(all->id()))
+                {
+                    QList<quint32> out = s->excludedFixtures(full);
+                    std::sort(out.begin(), out.end());
+                    return out;
+                }
+        return QList<quint32>();
+    };
+    QCOMPARE(leftOut(), QList<quint32>({ m_fixtures[1] }));
+    st->previewCue(c1);
+    QCOMPARE(int(settle()[2]), 255);
+
+    // The same lights, or a group no cue is on: nothing is baked.
+    QCoreApplication::processEvents();
+    const quint32 played = st->cue(c1)->collection;
+    QSignalSpy changed(st, &ShowTreeController::changed);
+    sl->setName("Stage Left");
+    QVERIFY(spare->assignFixture(m_fixtures[5]));
+    QCoreApplication::processEvents();
+    QCOMPARE(changed.count(), 0);
+
+    QVERIFY(sl->assignFixture(m_fixtures[2]));
+    QTRY_COMPARE(leftOut(), QList<quint32>({ m_fixtures[1], m_fixtures[2] }));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(st->cue(c1)->collection, played);
+    QHash<quint32, uchar> v = settle();
+    QCOMPARE(int(v[0]), 255);
+    QCOMPARE(int(v[2]), 127);
+    st->stopPreview();
+
+    // Taken out again: All lights it.
+    sl->resignFixture(m_fixtures[2]);
+    QTRY_COMPARE(leftOut(), QList<quint32>({ m_fixtures[1] }));
+
+    // A running show is left as it is; the cues follow back in Design.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(sl->assignFixture(m_fixtures[2]));
+    QTest::qWait(20);
+    QCOMPARE(leftOut(), QList<quint32>({ m_fixtures[1] }));
+    m_doc->setMode(Doc::Design);
+    QTRY_COMPARE(leftOut(), QList<quint32>({ m_fixtures[1], m_fixtures[2] }));
+
+    // The group deleted: nothing is left out for it.
+    QVERIFY(m_doc->deleteFixtureGroup(sl->id()));
+    QTRY_COMPARE(leftOut(), QList<quint32>());
+
+    // A venue put on or taken off is no edit: the show stays unmodified.
+    FixtureGroup *sr = group("SR", { m_fixtures[0] });
+    QVERIFY(st->setLayerLook(c1, st->addLayer(c1, groupTarget(sr->id())), st->lookForPalette(half)));
+    QCoreApplication::processEvents();
+    QVERIFY(sr->assignFixture(m_fixtures[1]));
+    m_doc->resetModified();
+    QTRY_COMPARE(leftOut(), QList<quint32>({ m_fixtures[0], m_fixtures[1] }));
+    QVERIFY(!m_doc->isModified());
 }
 
 /* §3.5: "Steps: White, Base with a child US: Red. US gets Red and inherits

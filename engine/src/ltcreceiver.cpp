@@ -32,6 +32,13 @@ LtcReceiver::LtcReceiver(Doc *doc, TimecodeSource *source, bool useCapture)
     connect(this, &LtcReceiver::positionDecoded, this, &LtcReceiver::slotPosition,
             Qt::QueuedConnection);
     connect(source, &TimecodeSource::sourceUniverseChanged, this, &LtcReceiver::slotSourceChanged);
+    if (m_doc != nullptr)
+        connect(m_doc, &Doc::audioCaptureRestarted, this, [this]() {
+            if (!m_enabled)
+                return;
+            setEnabled(false);
+            setEnabled(true);       // from the input just chosen
+        });
     slotSourceChanged();
 }
 

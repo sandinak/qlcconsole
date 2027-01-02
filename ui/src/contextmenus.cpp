@@ -534,11 +534,11 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
             la->setEnabled(false);
             la->setToolTip(members.size() == 1
                 ? refusal
-                : ContextMenu::tr("Locate doesn't flash hazers, foggers, fans or lasers"));
+                : ContextMenu::tr("Locate doesn't flash hazers, foggers, fans, lasers or stage machinery"));
         }
         else if (refused > 0)
             la->setToolTip(ContextMenu::tr("Flash it on the rig to find it. Its hazers, foggers, "
-                                           "fans and lasers are left alone"));
+                                           "fans, lasers and stage machinery are left alone"));
     }
     /* Why is this on: about the light, or a group's first light. */
     quint32 whyFid = 0xFFFFFFFF;

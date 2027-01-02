@@ -6,6 +6,8 @@ permalink: /class/2-1/
 nav_exclude: true
 search_exclude: true
 today: "Read what tracks into a cue, let the verse's colour go at the chorus, and add a one-beat flash that doesn't carry into the scream."
+next: 2-2
+next_title: "Lesson 2.2: Palettes: change once, change everywhere"
 files: [lesson-2-1-start.qlcc]
 app: true
 words:
@@ -51,7 +53,7 @@ Should the scream still have the white flash? Why?
 5. Look at **1.0.4 Solo**: **B** under **M**, nothing under **T**. Block:
    a hard start.
 6. Click **1.0.1 Verse**, then its **StepTops** row.
-7. Tick **Release after this cue**. The verse reads **1** under
+7. In the **This cue:** strip, tick **Release**. The verse reads **1** under
    **S**, **2** under **T** and **1** under **R**.
 
    ![Release](../../images/lesson-2-1/release.png)
@@ -64,7 +66,8 @@ Should the scream still have the white flash? Why?
    **Return**: **1.0.2.5 Flash**.
 10. Drag **StepTops** onto the dashed box, then **White** and **Full**
     onto its row.
-11. Set **Mode** to **Cue-only**: **C** under **M**.
+11. On the Flash's **Tracking** tab, set **Mode** to **Cue-only**: **C**
+    under **M**.
 
     ![The flash, cue-only](../../images/lesson-2-1/flash-cue.png)
 

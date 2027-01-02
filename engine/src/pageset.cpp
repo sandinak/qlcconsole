@@ -21,7 +21,6 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QDirIterator>
-#include <QSaveFile>
 #include <QFileInfo>
 #include <QObject>
 #include <QFile>
@@ -391,8 +390,7 @@ QByteArray PageSet::toJson() const
 
 bool PageSet::save(const QString &path, QString *error) const
 {
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly) || f.write(toJson()) < 0 || !f.commit())
+    if (QLCFile::writeWhole(path, toJson()) != QFile::NoError)
     {
         if (error != nullptr)
             *error = QObject::tr("%1 can't be written").arg(QFileInfo(path).fileName());

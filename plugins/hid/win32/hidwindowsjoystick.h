@@ -30,6 +30,7 @@ class HIDWindowsJoystick final : public HIDJsDevice
     Q_OBJECT
 public:
     HIDWindowsJoystick(HIDPlugin *parent, quint32 line, hid_device_info *info);
+    ~HIDWindowsJoystick() override;
 
     static bool isJoystick(unsigned short vid, unsigned short pid);
 

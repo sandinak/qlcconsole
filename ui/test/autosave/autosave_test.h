@@ -57,6 +57,10 @@ private slots:
      *  with the change; an unmodified one writes nothing */
     void aModifiedShowWritesARecoveryCopyThatLoadsBack();
     void aSaveThatCannotWriteKeepsTheShowAndSaysSo();
+    /** A name or note pasted with a character no file can hold (a vertical
+     *  tab from Word, half an emoji) saves without it, and so does the
+     *  recovery copy: it kept the show from ever being saved again */
+    void aPastedInvisibleCharacterNeverStopsASave();
     /** An untitled show's recovery copy goes to the user folder, where the
      *  next start looks for it */
     void anUntitledShowsRecoveryCopyIsWhereStartUpLooks();
@@ -91,7 +95,8 @@ private slots:
      *  beside the autosave; opening the show after a crash offers it, a
      *  clean close (another show, New) leaves nothing to offer. */
     void aCrashLeavesTheLiveCueACleanCloseDoesNot();
-    /** Last: quitting (~App) is a clean close too. Deletes the App. */
+    /** Last: quitting (~App) is a clean close too, with a venue applied.
+     *  Deletes the App. */
     void quittingLeavesNothingToResume();
 
 private:

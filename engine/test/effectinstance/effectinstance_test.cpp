@@ -2977,8 +2977,9 @@ void EffectInstance_Test::followSpotInARunningCueMovesWithTheStick()
                      qPrintable(QString("arm %1 did not move on tick %2 (%3)").arg(a + 1).arg(i).arg(now.at(a))));
         last = now;
     }
-    QVERIFY(who->position().x() > home.x() + 0.5f);
-    QCOMPARE(who->position().z(), home.z());       // walked at her own height
+    QVERIFY(who->positionIn(0).x() > home.x() + 0.5f);
+    QCOMPARE(who->positionIn(0).z(), home.z());       // walked at her own height
+    QCOMPARE(who->position(), home);                  // the show has her where it had her
     QCOMPARE(int(pc->followSpotStatus().state), int(ProgrammerController::FollowSpotStatus::Moving));
     QVERIFY2(pc->followSpotStatusText().contains("Witch"), qPrintable(pc->followSpotStatusText()));
 
@@ -2989,7 +2990,7 @@ void EffectInstance_Test::followSpotInARunningCueMovesWithTheStick()
     pc->slotProgrammerFunctionStopped(cue->id());
     for (int i = 0; i < 70; ++i)
         tick();
-    QVERIFY((who->position() - home).length() < 1e-4f);
+    QVERIFY((who->positionIn(0) - home).length() < 1e-4f);
     if (benchBusy)
     {
         // The Workbench's scene has the stick again (it has no follow spot,
@@ -3125,7 +3126,7 @@ void EffectInstance_Test::followSpotKeepsItsSubjectAcrossCues()
        a chaser's step never is. */
     for (int i = 0; i < 31; ++i)
         tick();
-    const QVector3D driven = who->position();
+    const QVector3D driven = who->positionIn(0);
     QVERIFY((driven - home).length() > 1.0f);
     const int lastPan = pan();
     if (how == "persist")
@@ -3142,7 +3143,7 @@ void EffectInstance_Test::followSpotKeepsItsSubjectAcrossCues()
         for (int i = 0; i < 70; ++i)
         {
             tick();
-            QVERIFY((who->position() - driven).length() < 1e-4f);
+            QVERIFY((who->positionIn(0) - driven).length() < 1e-4f);
             QVERIFY2(qAbs(pan() - lastPan) <= 256, qPrintable(QString("pan %1, was %2").arg(pan()).arg(lastPan)));
         }
         QCOMPARE(pc->followSpotStatus().sceneId, cueB->functions().first());
@@ -3155,28 +3156,28 @@ void EffectInstance_Test::followSpotKeepsItsSubjectAcrossCues()
         stop(cueA);
         for (int i = 0; i < 70; ++i)
             tick();
-        QVERIFY((who->position() - driven).length() < 1e-4f);
+        QVERIFY((who->positionIn(0) - driven).length() < 1e-4f);
         start(cueA);
         for (int i = 0; i < 20; ++i)
             tick();
-        QVERIFY((who->position() - driven).length() < 1e-4f);
+        QVERIFY((who->positionIn(0) - driven).length() < 1e-4f);
         stop(cueA);
         for (int i = 0; i < 10; ++i)
             tick();
-        QVERIFY((who->position() - driven).length() < 1e-4f);
+        QVERIFY((who->positionIn(0) - driven).length() < 1e-4f);
     }
     else
     {
         // Released, Persist off: back where the show has it -- over the fade
         // (1 s with no cue going on), not in one step.
         stop(cueA);
-        float last = (who->position() - home).length();
+        float last = (who->positionIn(0) - home).length();
         const float span = (driven - home).length();
         int steps = 0;
         for (int i = 0; i < 70; ++i)
         {
             tick();
-            const float now = (who->position() - home).length();
+            const float now = (who->positionIn(0) - home).length();
             QVERIFY2(last - now <= span * 0.06f,
                      qPrintable(QString("the subject jumped %1 m in one tick").arg(last - now)));
             if (now < last - 1e-5f)
@@ -3184,8 +3185,9 @@ void EffectInstance_Test::followSpotKeepsItsSubjectAcrossCues()
             last = now;
         }
         QVERIFY2(steps >= 30, qPrintable(QString("it went back in %1 steps").arg(steps)));
-        QVERIFY((who->position() - home).length() < 1e-4f);
+        QVERIFY((who->positionIn(0) - home).length() < 1e-4f);
     }
+    QCOMPARE(who->position(), home);        // whichever: the show never moved
     pc->clearAxisBindings();
 }
 
@@ -7774,4 +7776,56 @@ void EffectInstance_Test::everyBundledParamHasAShortReadableLabel()
             QCOMPARE(pd.enumValues.value(0), QStringLiteral("Hold Last Position"));
         }
     QVERIFY(sawMode);
+}
+
+void EffectInstance_Test::onlyAScriptFileIsReadAsOne_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<QString>("why");       // empty: it is read
+
+    QTest::newRow("a script") << "script.js" << "";
+    QTest::newRow("a folder") << "folder.js" << "its script is not a script file";
+    QTest::newRow("too big") << "big.js" << "its script is larger than 2 MB";
+    QTest::newRow("not there") << "none.js" << "its script cannot be opened";
+    QTest::newRow("a big helper") << "helped.js" << "it needs huge.js, which is not installed";
+}
+
+void EffectInstance_Test::onlyAScriptFileIsReadAsOne()
+{
+    QFETCH(QString, file);
+    QFETCH(QString, why);
+
+    QTemporaryDir dir;
+    const auto write = [&dir](const QString &name, const QByteArray &text) {
+        QFile f(dir.filePath(name));
+        return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+    };
+    const auto script = [](const QByteArray &name) -> QByteArray {
+        return "(function() { var effect = {}; effect.apiVersion = 1; effect.name = \"" + name + "\";\n"
+               " effect.fixtureTypes = [\"dimmer\"];\n"
+               " effect.tick = function(fixtures, p, palettes) { palettes.look; return []; };\n"
+               " return effect; })()\n";
+    };
+    const QByteArray filler(3 * 1024 * 1024, ' ');
+    QVERIFY(write("script.js", script("script")));
+    QVERIFY(write("big.js", script("big") + filler));
+    QVERIFY(write("helped.js", "// effect.requires = ['huge']\n" + script("helped")));
+    QVERIFY(QDir(dir.path()).mkdir("lib"));
+    QVERIFY(write("lib/huge.js", filler));
+    QVERIFY(QDir(dir.path()).mkdir("folder.js"));
+
+    const QString path = dir.filePath(file);
+    EffectScript effect;
+    QCOMPARE(effect.load(path), why.isEmpty());
+    QCOMPARE(effect.lastError(), why);
+
+    // The other readers of a look's script: does it take the look's colours,
+    // and what the effect list says of it.
+    const bool itself = why.isEmpty() || file == "helped.js";
+    m_palette->setScriptPath(path);
+    QCOMPARE(QLCPalette::effectUsesLookColours(m_palette), itself);
+    EffectScriptCache cache;
+    cache.addDirectory(QDir(dir.path()));
+    QCOMPARE(cache.scriptMeta(QFileInfo(file).completeBaseName()).fixtureTypes,
+             itself ? QStringList("dimmer") : QStringList());
 }

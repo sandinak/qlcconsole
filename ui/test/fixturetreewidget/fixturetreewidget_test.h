@@ -70,6 +70,9 @@ private slots:
     /** The show's "Auto fixtures as their closest stage look" turned on,
      *  off, or back by an undo snapshot: the rows' icons follow. */
     void iconsFollowTheAutoLookSetting();
+    /** "this edit to 25 and 28 didn't change the listing" (2026-12-23): a
+     *  fixture given another address or universe is listed there */
+    void anAddressChangedIsListed();
 
 private:
     Doc* m_doc;

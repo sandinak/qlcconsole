@@ -14,7 +14,7 @@ Do **one** of these.
 1. Download [`lesson-2-3-finish.qlcc`](../../shows/lesson-2-3-finish.qlcc)
    (on GitHub, open it and click **Download raw file**) and open it.
 2. The other side answers. Click **1.0.5 Bridge**, then **+ Cue**, type
-   `Response`: **1.0.6 Response**. Set its **Mode** to **Block**.
+   `Response`: **1.0.6 Response**. Set its **Mode** (**Tracking** tab) to **Block**.
 3. Drag **Truss Sides** (All → Group sets) onto the dashed box, then
    **Blue** and **Full** onto its row.
 4. Right-click its layer in the tree → **Layer Tools ▸ Add Child Layer** →

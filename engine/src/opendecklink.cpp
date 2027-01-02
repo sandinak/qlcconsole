@@ -24,13 +24,14 @@
 #include <QJsonArray>
 #include <QDateTime>
 #include <QEventLoop>
-#include <QSaveFile>
 #include <QTimer>
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
+#include <QScopeGuard>
 
 #include "opendecklink.h"
+#include "qlcfile.h"
 
 namespace
 {
@@ -154,6 +155,11 @@ void OpenDeckLink::deliver(const QByteArray &sysEx)
 QByteArray OpenDeckLink::exchange(const QByteArray &msg)
 {
     m_reply.clear();
+    if (m_until.hasExpired())
+    {
+        m_error = QStringLiteral("the board answers too slowly");
+        return QByteArray();
+    }
     m_expect = msg;
     m_waiting = true;
     ++m_requests;
@@ -235,12 +241,16 @@ bool OpenDeckLink::writeChecked(int block, int section, int index, int value)
 QList<OpenDeckLink::Led> OpenDeckLink::readLeds()
 {
     QList<Led> leds;
+    m_until = QDeadlineTimer(5 * m_timeoutMs);
+    const auto done = qScopeGuard([this]() { m_until = QDeadlineTimer(QDeadlineTimer::Forever); });
     const QList<int> ids = readSection(LedBlock, LedActivationId);
     if (ids.isEmpty())
         return leds;
     const QList<int> channels = readSection(LedBlock, LedChannel);
     const QList<int> types = readSection(LedBlock, LedControlType);
     const QList<int> values = readSection(LedBlock, LedActivationValue);
+    if (m_until.hasExpired())           // a part of it would say what isn't so
+        return leds;
     for (int i = 0; i < ids.size(); ++i)
     {
         Led l;
@@ -330,19 +340,7 @@ bool OpenDeckLink::saveBackup(const QString &path, const QString &device, const 
                 QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
     root.insert(QStringLiteral("tables"), t);
     QDir().mkpath(QFileInfo(path).absolutePath());
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly))
-    {
-        if (error) *error = f.errorString();
-        return false;
-    }
-    f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    if (!f.commit())
-    {
-        if (error) *error = f.errorString();
-        return false;
-    }
-    return true;
+    return QLCFile::writeWhole(path, QJsonDocument(root).toJson(QJsonDocument::Indented), error) == QFile::NoError;
 }
 
 bool OpenDeckLink::loadBackup(const QString &path, Tables *tables, QString *error)

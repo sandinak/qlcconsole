@@ -57,9 +57,19 @@ untracked="$(git ls-files --others --exclude-standard -- . ':(exclude)test-works
 [ -z "$untracked" ] || { echo "Note: untracked files (not in the build unless a glob picks them up):"; echo "$untracked"; }
 security find-identity -v -p codesigning | grep -qF "$SIGN_ID" ||
   { echo "ERROR: no '$SIGN_ID' signing identity in the keychain (docs/dev/RELEASE.md, prerequisites)."; exit 1; }
-xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 ||
-  { echo "ERROR: notarytool profile '$NOTARY_PROFILE' missing or not working:"
-    echo "  xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id <Apple ID> --team-id B4N7HJ7VZ6"; exit 1; }
+# While the screen is locked, notarytool cannot read its profile and says
+# "No Keychain password item found", as if the profile were gone (ender,
+# 2026-12-23: a release build failed on a locked screen; unlocking fixed it).
+if ! nz_out="$(xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" 2>&1)"; then
+    if ioreg -n Root -d1 -a 2>/dev/null | grep -A1 CGSSessionScreenIsLocked | grep -q '<true/>'; then
+        echo "ERROR: this Mac's screen is locked, so notarytool can't read its profile '$NOTARY_PROFILE'."
+        echo "  Unlock the Mac's screen first (and keep it unlocked until notarizing ends), then run this again."
+        exit 1
+    fi
+    echo "ERROR: notarytool profile '$NOTARY_PROFILE' missing or not working:"
+    printf '%s\n' "$nz_out" | tail -n 3 | sed 's/^/  /'
+    echo "  xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id <Apple ID> --team-id B4N7HJ7VZ6"; exit 1
+fi
 echo "  signing identity and notary profile OK"
 if pgrep -f "^$APP/Contents/MacOS/" >/dev/null; then
   echo "ERROR: $APP is running -- quit it first (the build replaces it)."

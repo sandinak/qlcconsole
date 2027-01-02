@@ -368,6 +368,33 @@ void ShowEmbedding_Test::onlyAQlccEmbeds()
     QVERIFY(!ShowEmbedding::embedsIn("/x/show.qlcc.autosave"));
 }
 
+void ShowEmbedding_Test::onlyAScriptGoesInAsOne()
+{
+    newComputer();
+    const QString letter = m_root->filePath("letter.txt"), other = m_root->filePath("other.js"),
+                  big = m_root->filePath("big.js"), mine = m_root->filePath("elsewhere/mine.js");
+    QVERIFY(write(letter, "effect tick: private words"));
+    QVERIFY(write(other, "var key = 'private words';"));
+    QVERIFY(write(big, effectJs(true) + QByteArray(3 * 1024 * 1024, ' ')));
+    QVERIFY(write(mine, effectJs(true)));
+    Doc *doc = startDoc();
+    for (const QString &file : { letter, other, big, mine, QStringLiteral("/dev/zero"), m_root->path() })
+    {
+        QLCPalette *look = new QLCPalette(QLCPalette::Effect, doc);
+        look->setName(QFileInfo(file).fileName());
+        look->setScriptPath(file);
+        doc->addPalette(look);
+    }
+    const QString path = m_root->filePath("shows/A/show.qlcc");
+    save(doc, path, true);
+    QCOMPARE(int(doc->showEmbedding()->items().size()), 1);
+    QCOMPARE(doc->showEmbedding()->items().first().file, QString("mine.js"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QVERIFY(!f.readAll().contains("private words"));
+    delete doc;
+}
+
 void ShowEmbedding_Test::savesExactBytesOfWhatIsNotShipped()
 {
     const QString path = buildShow();
@@ -415,6 +442,26 @@ void ShowEmbedding_Test::savesExactBytesOfWhatIsNotShipped()
     open(doc, path);
     save(doc, qxw, false);
     QVERIFY(!QString::fromUtf8(read(qxw)).contains("<Embedded>"));
+    delete doc;
+}
+
+void ShowEmbedding_Test::onlyScriptsAndPicturesAreTaken()
+{
+    newComputer();
+    const QString other = m_root->filePath("home/notes");
+    QVERIFY(write(other, "neither script nor picture"));
+    Doc *doc = startDoc();
+    QLCPalette *effect = new QLCPalette(QLCPalette::Effect, doc);
+    effect->setScriptPath(other);
+    QVERIFY(doc->addPalette(effect));
+    Truss *truss = doc->monitorProperties()->addTruss();
+    truss->setSock(true);
+    truss->setSockPattern(other);
+    const QString path = m_root->filePath("shows/B/show.qlcc");
+    save(doc, path, true);
+    QVERIFY(doc->showEmbedding()->items().isEmpty());
+    QVERIFY(!read(path).contains(QByteArray("neither script nor picture").toBase64()) && !read(path).contains("neither script"));
+    QVERIFY(doc->showEmbedding()->transferPictures(QStringList()).isEmpty());
     delete doc;
 }
 

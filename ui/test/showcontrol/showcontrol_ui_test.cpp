@@ -437,6 +437,12 @@ void ShowControlUi_Test::aCommandReceivedShowsAsLast()
     QVERIFY(oscLast->text().contains(QRegularExpression("^\\d\\d:\\d\\d:\\d\\d")));
     QCOMPARE(mscLast->text(), QString("Nothing received yet."));
 
+    // Shown as it was sent, not laid out as HTML, and never a whole datagram.
+    QVERIFY2(sendUntil(osc("/x<b>bold</b>" + QByteArray(2000, 'y')), "/x<b>bold</b>yyy"), qPrintable(oscLast->text()));
+    QCOMPARE(oscLast->textFormat(), Qt::PlainText);
+    QCOMPARE(mscLast->textFormat(), Qt::PlainText);
+    QVERIFY2(oscLast->text().size() < 200, qPrintable(oscLast->text()));
+
     // An address that isn't a cue command says what it was.
     QVERIFY2(sendUntil(osc("/qlab/hello"), "/qlab/hello"), qPrintable(oscLast->text()));
     QVERIFY(oscLast->text().contains("not a cue command"));
@@ -521,8 +527,10 @@ void ShowControlUi_Test::theTimecodeSourceAndHealth()
 
     // LTC from the audio input is a source of its own in the same list, and
     // the readout says where the code came from. (Not picked here: that
-    // would open the audio input.)
+    // would open the audio input.) It is followed once universe 2 has
+    // stopped: the source that rolls keeps the show.
     QVERIFY(source->findData(TimecodeSource::LtcUniverse) > 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!tc->isRunning(), 5000);
     tc->updateTimeCode(quint32(TimecodeSource::LtcUniverse), 7200000, 25);
     QTest::qWait(220);
     tc->updateTimeCode(quint32(TimecodeSource::LtcUniverse), 7200040, 25);

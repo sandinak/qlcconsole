@@ -6,6 +6,8 @@ permalink: /class/2-5/
 nav_exclude: true
 search_exclude: true
 today: "Fan the truss spots along a line across the risers, then cross them in red for the button, sweeping in over a second."
+next: 2-6
+next_title: "Lesson 2.6: Busking with Hits"
 files: [lesson-2-5-start.qlcc]
 app: true
 words:
@@ -41,7 +43,7 @@ A snap or a quick sweep for the button? Why?
 2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **1.0.6 Dance Break**, **+ Cue**, type `Fan`, **Return**.
-   **Mode**: **Block**.
+   **Tracking** tab, **Mode**: **Block**.
 4. Drag **Truss-Spots** onto the dashed box; **White** and **Full** onto
    its row.
 5. Drag **Riser Line** (All → Targets) onto the **Truss-Spots** row: a
@@ -73,7 +75,7 @@ A snap or a quick sweep for the button? Why?
 
     ![The button](../../images/lesson-2-5/rig-button.png)
 
-11. **File ▸ Save As** → `Lesson2-5-yourname.qlcc`.
+12. **File ▸ Save As** → `Lesson2-5-yourname.qlcc`.
 
 **Stuck?** The beams didn't move: drop Riser Line on the **row**, not the
 dashed box. The fan crossed: undo, set −5 in the **Button**. No Spread

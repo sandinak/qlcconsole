@@ -469,7 +469,8 @@ QxwImportResult QxwImporter::import(Doc *sourceDoc, Doc *targetDoc,
             copy->assignHead(it.key(), remapped);
         }
 
-        bool collides = (targetDoc->fixtureGroup(oldId) != NULL);
+        // Taken by a group, or still named by what a deleted one left behind.
+        bool collides = !targetDoc->isFixtureGroupIdFree(oldId);
         if (targetDoc->addFixtureGroup(copy, collides ? FixtureGroup::invalidId() : oldId) == false)
         {
             result.warnings << QObject::tr("Skipped fixture group \"%1\": could not be placed.").arg(src->name());

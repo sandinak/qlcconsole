@@ -153,6 +153,7 @@ private slots:
     /** Each board job fires from a press on the simulated APC40; the
      *  guarded ones refuse a single press and fire with Shift held. */
     void everyBoardJobFiresFromTheBoard();
+    void aBlackoutTapHeardLateIsStillATap();
     /** Every board job is saved with the show and loads back the same. */
     void theBoardJobsRoundTripThroughTheShowFile();
     /** Review of Q355: a Flash never drives stage machinery, a one-shot, a
@@ -243,6 +244,9 @@ private slots:
     void everyPluggedInDeviceIsUnderControlSurfaces();
     /** The Board Log dialog shows the log and copies it as text. */
     void theBoardLogDialogCopiesTheLog();
+    /** A board pulled out while its Key Labels window is open: the window stays, and the boards are
+     *  drawn again once it is shut. */
+    void aBoardPulledAsItsKeyLabelsAreOpen();
     /** With QLC_SHOT_DIR: the hub with each board's map at three sizes. */
     void shots();
     /** With QLC_SHOT_DIR: the Board Log, the board menu, Control surfaces

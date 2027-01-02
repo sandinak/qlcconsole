@@ -26,7 +26,7 @@ teacher says. It can be turned into a deck as it is.*
 ## 3. A cue is a moment
 
 - **Cue** = a moment where the light changes.
-- **Cue list** = the show's cues, in order. Each song is a section of it.
+- **Cue list** = the show's cues, in order.
 - **Production** = the whole show.
 
 ## 4. Every cue has a reason
@@ -64,7 +64,7 @@ teacher says. It can be turned into a deck as it is.*
 ## 9. Drag a group, then a colour and a level
 
 - Pictures: `drop-group.png`, `drop-palettes.png`
-- *Say:* "Read the note in the top bar, just left of Stop all, while
+- *Say:* "Read the note in the top bar, just left of Stop All, while
   you drag: it tells you what will happen."
 
 ## 10. Lights stay on: tracking

@@ -416,5 +416,8 @@ void OSCPlugin::refreshTransmitGate()
 {
     for (const OSCIO &io : m_IOmapping)
         if (io.controller != NULL)
+        {
+            io.controller->followInterface();
             io.controller->refreshTransmitGate();
+        }
 }

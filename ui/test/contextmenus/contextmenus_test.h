@@ -74,6 +74,9 @@ private slots:
      *  and the Functions tab's menu over their place, at three sizes */
     void migratedMenuShots();
     void everyMenuKeepsTheLaws();
+    /** A GO on a board, the next page or another look while a menu is open */
+    void aMenuShutsWhenWhatItIsForGoes_data();
+    void aMenuShutsWhenWhatItIsForGoes();
 
 private:
     Doc *m_doc = nullptr;

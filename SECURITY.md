@@ -8,7 +8,7 @@ Security fixes go into the newest release only. Update from inside the app
 
 | Version | Supported |
 |---|---|
-| newest release (0.5.x) | yes |
+| newest release (0.6.x) | yes |
 | anything older | no: update first |
 
 ## Reporting a vulnerability

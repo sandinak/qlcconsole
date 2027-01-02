@@ -54,6 +54,7 @@
 #include <QSignalBlocker>
 #include <cmath>
 #include "lookeditor.h"
+#include "apputil.h"
 #include "showlevel.h"
 #include "effectrows.h"
 #include "contextmenus.h"
@@ -69,6 +70,7 @@
 #include "effectruns.h"
 #include "fadetimespin.h"
 #include "effectbrowser.h"
+#include "qlcfile.h"
 #include "qlcfixturedefcache.h"
 #include "wledfixture.h"
 #include "effectinstance.h"
@@ -246,9 +248,9 @@ public:
         setCursor(Qt::PointingHandCursor);
         setContextMenuPolicy(Qt::CustomContextMenu);
         connect(this, &QLabel::customContextMenuRequested, [this](const QPoint &pos) {
-            QMenu menu(this);
+            QMenu menu;     // no parent: another look takes this slot away while it is open
             fillMenu(&menu);
-            menu.exec(mapToGlobal(pos));
+            AppUtil::execMenuFor(&menu, this, mapToGlobal(pos));
         });
         updateDisplay();
     }
@@ -317,7 +319,7 @@ protected:
 private:
     void showPickMenu(const QPoint &globalPos)
     {
-        QMenu menu(this);
+        QMenu menu;
         // Show all palettes matching the slot type (or all if type is Undefined)
         bool any = false;
         for (QLCPalette *p : m_doc->palettes())
@@ -337,7 +339,7 @@ private:
             QAction *clr = menu.addAction(tr("Clear"));
             clr->setData(QLCPalette::invalidId());
         }
-        QAction *chosen = menu.exec(globalPos);
+        QAction *chosen = AppUtil::execMenuFor(&menu, this, globalPos);
         if (chosen && chosen->isEnabled())
             setPaletteId(chosen->data().toUInt());
     }
@@ -5364,10 +5366,7 @@ void LookEditor::slotExportEffect()
 
     // Read the script source so the file is portable (a recipient who lacks the
     // script gets it on import).
-    QString source;
-    QFile sf(scache->scriptPath(base));
-    if (sf.open(QIODevice::ReadOnly | QIODevice::Text))
-        source = QString::fromUtf8(sf.readAll());
+    const QString source = EffectScriptCache::source(scache->scriptPath(base));
 
     QJsonObject obj;
     obj["qlcplusEffect"] = 1;
@@ -5397,14 +5396,12 @@ void LookEditor::slotExportEffect()
     if (!path.endsWith(".qxfx"))
         path += ".qxfx";
 
-    QFile out(path);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Text))
+    QString why;
+    if (QLCFile::writeWhole(path, QJsonDocument(obj).toJson(QJsonDocument::Indented), &why) != QFile::NoError)
     {
-        QMessageBox::warning(this, tr("Export Effect"),
-            tr("Could not write \"%1\".").arg(path));
+        QMessageBox::warning(this, tr("Export Effect"), tr("Could not write \"%1\": %2.").arg(path, why));
         return;
     }
-    out.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
     QMessageBox::information(this, tr("Export Effect"),
         tr("Exported to \"%1\".").arg(QFileInfo(path).fileName()));
 }
@@ -5463,15 +5460,12 @@ void LookEditor::slotImportEffect()
         }
         QDir udir = EffectScriptCache::userScriptsDirectory();
         udir.mkpath(".");
-        QFile js(udir.filePath(base + ".js"));
-        if (!js.open(QIODevice::WriteOnly | QIODevice::Text))
+        QString why;
+        if (QLCFile::writeWhole(udir.filePath(base + ".js"), source.toUtf8(), &why) != QFile::NoError)
         {
-            QMessageBox::warning(this, tr("Import Effect"),
-                tr("Could not install the script. Check folder permissions."));
+            QMessageBox::warning(this, tr("Import Effect"), tr("Could not install the script: %1.").arg(why));
             return;
         }
-        js.write(source.toUtf8());
-        js.close();
         scache->rescan();
     }
 

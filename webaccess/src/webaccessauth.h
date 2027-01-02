@@ -20,7 +20,9 @@
 #ifndef WEBACCESSAUTH_H
 #define WEBACCESSAUTH_H
 
+#include <QElapsedTimer>
 #include <QString>
+#include <QHash>
 #include <QMap>
 #include <QList>
 
@@ -150,7 +152,15 @@ public:
      *  to create the first admin from this computer (WebAccessBase). */
     bool hasAtLeastOneAdmin() const;
 
+    /** Wrong passwords taken from one address before it is not listened to
+     *  for the rest of kTriesMs, the right one among them */
+    static constexpr int kMaxTries = 20;
+    static constexpr int kTriesMs = 60000;
+
 private:
+    bool tooManyTries(const QString &address) const;
+    void wrongTry(const QString &address) const;
+
     QString generateSalt() const;
     QString hashPassword(const QString& hashType, const QString& password, const QString& passwordSalt) const;
     bool verifyPassword(const QString& password, const WebAccessUser& user) const;
@@ -159,6 +169,12 @@ private:
     QMap<QString, WebAccessUser> m_passwords;
     QString m_realm;
     QString m_passwordsFile;
+    struct Tries
+    {
+        int wrong = 0;
+        QElapsedTimer since;    ///< the first of them
+    };
+    mutable QHash<QString, Tries> m_tries;
 };
 
 #endif // WEBACCESSAUTH_H

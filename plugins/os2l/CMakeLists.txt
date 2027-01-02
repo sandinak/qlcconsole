@@ -44,3 +44,9 @@ if (UNIX AND NOT APPLE)
    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/org.qlcconsole.QLCConsole.os2l.metainfo.xml"
            DESTINATION ${METAINFODIR})
 endif()
+
+if(NOT ANDROID AND NOT IOS)
+    if(NOT QLC_NO_TESTS)
+        add_subdirectory(test)
+    endif()
+endif()

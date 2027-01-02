@@ -20,6 +20,7 @@
 #include <QtTest>
 
 #include "qlcfixturedef_test.h"
+#include "../common/smalldisk.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "qlcchannel.h"
@@ -317,6 +318,43 @@ void QLCFixtureDef_Test::copy()
 
     delete fd;
     delete copy;
+}
+
+void QLCFixtureDef_Test::aFullDiskKeepsTheDefinition()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("Mine-Spot.qxf");
+    const auto contents = [&path]() {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    };
+    QLCFixtureDef def;
+    def.setManufacturer("Mine");
+    def.setModel("Spot");
+    def.setType(QLCFixtureDef::MovingHead);
+    QCOMPARE(def.saveXML(path), QFile::NoError);
+    const QByteArray good = contents();
+    QVERIFY(good.contains("</FixtureDefinition>"));
+
+    for (int i = 0; i < 400; ++i)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QStringLiteral("Channel %1").arg(i));
+        QVERIFY(def.addChannel(ch));
+    }
+    {
+        SmallDisk disk(8192);
+        if (!disk.isSmall())
+            QSKIP("no way to fill the disk here");
+        QVERIFY(def.saveXML(path) != QFile::NoError);
+    }
+    QCOMPARE(contents(), good);
+    QCOMPARE(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden), QStringList{ "Mine-Spot.qxf" });
+
+    // Room again: saved.
+    QCOMPARE(def.saveXML(path), QFile::NoError);
+    QVERIFY(contents().contains("Channel 399") && contents().contains("</FixtureDefinition>"));
 }
 
 void QLCFixtureDef_Test::saveLoadXML()

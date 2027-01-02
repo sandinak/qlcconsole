@@ -63,6 +63,8 @@ public:
                  QWidget *widget) override;
 
 protected:
+    void mousePressEvent(QGraphicsSceneMouseEvent *event) override;
+    void mouseMoveEvent(QGraphicsSceneMouseEvent *event) override;
     void mouseReleaseEvent(QGraphicsSceneMouseEvent *event) override;
 
 signals:
@@ -74,6 +76,7 @@ signals:
     void lockToggleRequested(int nodeIndex);
 
 private:
+    bool m_dragMoved = false;   ///< the pointer dragged it since the press
     int     m_index;
     QString m_name;
     int     m_transport;
@@ -107,9 +110,12 @@ public:
 
 protected:
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
+    void mousePressEvent(QGraphicsSceneMouseEvent *event) override;
+    void mouseMoveEvent(QGraphicsSceneMouseEvent *event) override;
     void mouseReleaseEvent(QGraphicsSceneMouseEvent *event) override;
 
 private:
+    bool    m_dragMoved = false;   ///< the pointer dragged it since the press
     int     m_node;
     int     m_port;
     QString m_name;

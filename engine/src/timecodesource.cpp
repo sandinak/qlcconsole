@@ -182,8 +182,16 @@ void TimecodeSource::updateTimeCode(quint32 universe, quint32 msPosition, uchar 
     if (only >= 0 && qint32(universe) != only)
         return;
 
-    // Sync-health measurement: inter-update interval (jitter) + advance rate.
+    /* Any source: the one that is rolling keeps the show until it stops or
+       is parked. Two at once (a DAW on two ports, LTC beside MTC) would
+       have the time leap between them, and every leap forward is a GO. */
     const qint64 now = m_wall.elapsed();
+    if (only < 0 && m_running && qint32(universe) != m_lastUniverse && now - m_lastMoveWall < SHOW_TC_HOLD_MS)
+        return;
+    if (qint32(universe) != m_lastUniverse || msPosition != m_positionMs)
+        m_lastMoveWall = now;
+
+    // Sync-health measurement: inter-update interval (jitter) + advance rate.
     if (m_lastUpdateWall >= 0)
     {
         const double gap = double(now - m_lastUpdateWall);

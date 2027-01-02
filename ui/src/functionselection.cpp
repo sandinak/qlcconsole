@@ -26,6 +26,7 @@
 #include <QToolBar>
 #include <QDebug>
 
+#include "sortmemory.h"
 #include "functionselection.h"
 #include "functionstreewidget.h"
 #include "showtreecontroller.h"
@@ -68,7 +69,7 @@ FunctionSelection::FunctionSelection(QWidget* parent, Doc* doc)
     m_funcTree->setRootIsDecorated(true);
     m_funcTree->setAllColumnsShowFocus(true);
     m_funcTree->setSortingEnabled(true);
-    m_funcTree->sortByColumn(KColumnName, Qt::AscendingOrder);
+    SortMemory::remember(m_funcTree, QStringLiteral("functionSelection"), KColumnName);
     m_treeVbox->addWidget(m_funcTree);
 
     QAction* action = new QAction(this);

@@ -11,6 +11,7 @@
 #include "fadechannel.h"
 #include "doc.h"
 #include "fixture.h"
+#include "fixturerest.h"
 #include "mastertimer.h"
 #include "qlcchannel.h"
 #include "universe.h"
@@ -36,6 +37,9 @@ void ProgrammerFlasher::flashFixture(quint32 fixtureId, int durationMs)
         return;
     Fixture *fxi = m_doc->fixture(fixtureId);
     if (fxi == nullptr || !fxi->isPatched())
+        return;
+    // Finding a light never moves a curtain, a kabuki or a relay.
+    if (FixtureRest::freezesOnStop(fxi))
         return;
 
     // Resolve intensity channels. Prefer the fixture's master intensity

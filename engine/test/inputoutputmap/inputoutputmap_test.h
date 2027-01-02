@@ -208,7 +208,12 @@ private slots:
      *  still held for Teaching */
     void rehearsalHoldsAndRestoresOutput();
     void heavyInputIsHandedOverOncePerUniversePerFrame();
+    void beatsThatComeInTogetherLeaveTheTempo();
     void unpatchingAUniverseKeepsTheOthersOutputSettings();
+    /** Opening a show never moves the list a tick is copying. */
+    void loadingNeverWritesTheUniverseListUnclaimed();
+    /** A move of the Grand Master is said, whatever the timer is doing. */
+    void aMovedGrandMasterIsAlwaysSaid();
 
 private:
     Doc* m_doc;

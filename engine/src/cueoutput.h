@@ -15,6 +15,7 @@
 
 #include <QHash>
 #include <QPair>
+#include <QVector>
 #include <memory>
 
 #include "qlcengine_export.h"
@@ -59,9 +60,30 @@ public:
     struct FixtureCue
     {
         bool  lit = false;          //!< lit in this cue: see lightsFixture()
-        uchar intensity = 0;        //!< master-intensity DMX value (0 if none)
-        QHash<quint32, uchar> nonIntensity;  //!< relative channel → value, sans master intensity
+        uchar intensity = 0;        //!< highest of its lightChannels() (a ring that is on: 255; 0 if none)
+        QHash<quint32, uchar> nonIntensity;  //!< relative channel → value, sans lightChannels()
     };
+
+    /** A channel that says whether a fixture gives light, dark up to a
+     *  level (a dimmer) or in some ranges (a colour ring's "off"). */
+    struct LightChannel
+    {
+        quint32 channel = 0;                        //!< relative channel
+        QVector<QPair<uchar, uchar> > dark;         //!< its dark ranges
+        bool ring = false;                          //!< a colour ring: no shutter covers it
+        bool darkAt(uchar value) const;
+    };
+
+    /** A dimmer at or below this gives no light. */
+    static constexpr uchar DARK_LEVEL = 8;
+
+    /** The channels that say whether @p fxi gives light: dark is every one
+     *  of them dark. Its master dimmer, alone, when it has one. Else, with
+     *  a dimmer inside a head (many movers' definitions put it there): each
+     *  head's dimmers, or its colours in a head that has no dimmer, and a
+     *  mover's colour ring, which no dimmer dims. Empty: no dimmer at all
+     *  (one that only mixes colours too) -- nothing says it is dark. */
+    static QVector<LightChannel> lightChannels(const Fixture *fxi);
 
     /** The DMX each fixture would receive if @p functionId ran alone: a map of
      *  fixtureId → (relative channel index → value). A Scene expands its baked
@@ -71,9 +93,9 @@ public:
      *  isn't a static, predictable cue state. */
     static QHash<quint32, QHash<quint32, uchar>> compute(Doc *doc, quint32 functionId);
 
-    /** As compute(), split per fixture into master intensity vs everything else
-     *  (what a mark holds; a shutter is in it). Fixtures with neither a
-     *  master-intensity channel nor a shutter that can close
+    /** As compute(), split per fixture into its light (lightChannels()) vs
+     *  everything else (what a mark holds; a shutter is in it). Fixtures
+     *  with neither a dimmer nor a shutter that can close
      *  (ShutterAutoOpen::closingShutters()) report lit=false — they're not
      *  move-in-black candidates. */
     static QHash<quint32, FixtureCue> computeCues(Doc *doc, quint32 functionId);
@@ -86,8 +108,8 @@ public:
      *  Scene::write lays it out. A dark WLED can then be moved in black. */
     static QHash<quint32, FixtureCue> computeCues(Doc *doc, quint32 functionId, WledLookCache *wled);
 
-    /** Whether @p fc lights @p fxi: its master dimmer above 0 (when it has
-     *  one) and its shutter not closed. A shutter the cue does not set is
+    /** Whether @p fc lights @p fxi: a dimmer above 0 (when it has one,
+     *  master or in a head) and its shutter not closed. A shutter the cue does not set is
      *  not known closed; a fixture with no dimmer is lit only by a cue that
      *  opens one of its shutters; one with neither is never lit. "Closed"
      *  is the definition's close capabilities (ShutterAutoOpen::closesAt()). */

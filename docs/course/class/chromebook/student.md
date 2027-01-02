@@ -19,6 +19,11 @@ light.
 It never plays a cue and never sends DMX. If a step says *Run tab*,
 *Rig Overview* or *GO*, that step is for the lab computer.
 
+**At home,** any Mac or Windows PC with [qlcconsole installed](../install/)
+is your lab computer. With only the Chromebook you can do Lessons 0.1 to
+0.7, and 0.8 and 1.1 in the [practice version](../../web/); from Lesson 1.2
+on you need the app to see and play what you made.
+
 ## Edit a show
 
 1. Copy the lesson's show first. In the **Files** app, copy

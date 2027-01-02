@@ -437,6 +437,8 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
     connect(m_doc, &Doc::functionChanged, m_scopeTimer, kick);
     // The rig's history is the show's: a new or opened show starts clean
     // (an undo would put back, or delete by id, another show's fixtures).
+    // A light still flashing (Locate) goes with its show.
+    connect(m_doc, &Doc::clearing, this, &Monitor::cancelAllLocateSessions);
     connect(m_doc, &Doc::cleared, this, [this]() {
         if (m_graphicsView != NULL)
             m_graphicsView->clearUndoHistory();
@@ -1609,6 +1611,7 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
 
     // The status line: what an edit did that the plot can't show.
     m_noticeLabel = new QLabel(footer);
+    m_noticeLabel->setTextFormat(Qt::PlainText);
     m_noticeLabel->setObjectName(QStringLiteral("plotNotice"));
     m_noticeLabel->setStyleSheet("QLabel { color: #e0a030; }");
     m_noticeLabel->setVisible(false);
@@ -4179,7 +4182,10 @@ void Monitor::showStageOverview()
                 pa->setCheckable(true);
                 pa->setChecked(props->stagePieceVisible(piece));
                 connect(pa, &QAction::toggled, layersMenu, [this, props, piece](bool on) {
-                    props->setStagePieceVisible(piece, on);
+                    if (m_graphicsView != NULL)
+                        m_graphicsView->showStagePiece(piece, on);
+                    else
+                        props->setStagePieceVisible(piece, on);
                     stageMarksChanged();
                 });
             }
@@ -5902,6 +5908,7 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
     insp->setObjectName("studioInspector");
     QVBoxLayout *iv = new QVBoxLayout(insp);
     QLabel *inspTitle = new QLabel(tr("(no fixture selected)"), insp);
+    inspTitle->setTextFormat(Qt::PlainText);
     { QFont tf = inspTitle->font(); tf.setBold(true); inspTitle->setFont(tf); }
     inspTitle->setWordWrap(true);
     iv->addWidget(inspTitle);
@@ -6922,7 +6929,7 @@ void Monitor::studioAddGroup(int kind, quint32 id, StructureStudioView *view)
     }
     // Pick a fixture group.
     QStringList names; QList<quint32> ids;
-    foreach (FixtureGroup *g, m_doc->fixtureGroups())
+    foreach (FixtureGroup *g, m_doc->fixtureGroupsByName())
         if (g) { names << g->name(); ids << g->id(); }
     if (names.isEmpty())
     {
@@ -10876,7 +10883,7 @@ static void appendFixtureOnValues(Fixture *fxi, QList<SceneValue> &svs)
         }
     }
     if (mi != QLCChannel::invalid())
-        svs << SceneValue(fxi->id(), mi, 255);
+        svs << SceneValue(fxi->id(), mi, fxi->levelCeiling(mi));
 
     // For RGB/RGBW/LED wash fixtures: set every Intensity-group colour channel
     // (Red, Green, Blue, White, Amber, UV …) to 255 so the fixture emits
@@ -10892,7 +10899,7 @@ static void appendFixtureOnValues(Fixture *fxi, QList<SceneValue> &svs)
         if ((isColourGroup || isIntensityColour)
             && ch->colour() != QLCChannel::NoColour)
         {
-            svs << SceneValue(fxi->id(), c, 255);
+            svs << SceneValue(fxi->id(), c, fxi->levelCeiling(c));
         }
     }
 
@@ -11101,14 +11108,14 @@ static void appendFixtureLocateValues(Fixture *fxi, QList<SceneValue> &svs,
             && ch->colour() == QLCChannel::NoColour
             && !FixtureRest::isAtmosphereChannel(ch))
         {
-            svs << SceneValue(fxi->id(), c, uchar(level));
+            svs << SceneValue(fxi->id(), c, fxi->levelToValue(c, uchar(level)));
             anyDimmer = true;
             if (mi == QLCChannel::invalid())
                 mi = c;
         }
     }
     if (mi != QLCChannel::invalid() && !anyDimmer)
-        svs << SceneValue(fxi->id(), mi, uchar(level));
+        svs << SceneValue(fxi->id(), mi, fxi->levelToValue(mi, uchar(level)));
 
     /* A fixture with no dimmer channel has to be dimmed through its emitters,
        or "50% locate" would be full brightness on exactly the LED washes most
@@ -11139,7 +11146,8 @@ static void appendFixtureLocateValues(Fixture *fxi, QList<SceneValue> &svs,
         case QLCChannel::UV:    v = colour.blue() / 4;                                       break;
         default: continue;
         }
-        svs << SceneValue(fxi->id(), c, uchar(qBound(0.0, v * k, 255.0)));
+        const uchar emitted = uchar(qBound(0.0, v * k, 255.0));
+        svs << SceneValue(fxi->id(), c, fxi->levelToValue(c, emitted));
     }
 
     uchar shutterVal = 0;
@@ -11217,8 +11225,12 @@ public:
 
     ~FixtureLocate()
     {
-        if (m_universe && !m_fader.isNull())
+        if (m_universe == nullptr || m_fader.isNull())
+            return;
+        // Only a universe that is still there: another show's take its place.
+        if (m_doc->inputOutputMap()->claimUniverses().contains(m_universe))
             m_universe->dismissFader(m_fader);
+        m_doc->inputOutputMap()->releaseUniverses(false);
     }
 
     void setOn(bool on)
@@ -11366,6 +11378,9 @@ QString Monitor::locateRefusal(const Fixture *fxi)
         return tr("Locate doesn't flash a hazer, fogger or fan: it would fire its output");
     if (FixtureRest::isLaser(fxi))
         return tr("Locate doesn't fire a laser");
+    // A curtain, a kabuki or a relay moves only on a command.
+    if (fxi != nullptr && FixtureRest::freezesOnStop(fxi))
+        return tr("Locate doesn't move a curtain, machinery or a relay: only a command does");
     if (fxi != nullptr && (fxi->outputRules() & Fixture::ShowOnly))
         return tr("Locate doesn't drive a Show-only fixture: only a GO in Operate does (Output Rules)");
     return QString();
@@ -11499,6 +11514,18 @@ void Monitor::sendMaintenance(quint32 fxId, int channel, uchar value)
         }
         doc->inputOutputMap()->releaseUniverses(false);
     });
+}
+
+/* Locate, Identify or Reset while it runs. Greyed with the keyboard on it,
+   Qt hands the keyboard to the next button -- Reset, after Identify, or
+   after Locate on a light with no Identify -- and Return or Space would
+   press that one. The keyboard goes to the window itself first: Space does
+   nothing, Return is OK, as before the click. */
+static void greyMaintenanceButton(QPushButton *btn)
+{
+    if (btn->window()->focusWidget() == btn)
+        btn->window()->setFocus(Qt::OtherFocusReason);
+    btn->setEnabled(false);
 }
 
 class TrussStripWidget : public QWidget
@@ -12790,7 +12817,7 @@ void Monitor::showFixturePropertiesById(quint32 fxId)
                     if (!fxi->isPatched())
                         return;
                     sendMaintenance(fxi->id(), ch, val);
-                    btn->setEnabled(false); btn->setText(sentLabel);
+                    greyMaintenanceButton(btn); btn->setText(sentLabel);
                     QTimer::singleShot(maintenanceHoldMs(), btn, [btn, label]() {
                         btn->setEnabled(true); btn->setText(label);
                     });
@@ -13837,12 +13864,16 @@ int Monitor::execFixtureEditor(QDialog &dlg, const QList<quint32> &fids, quint32
         dlg.resize(want.expandedTo(dlg.minimumSizeHint()));
     }
     dlg.setModal(false);
+    dlg.setProperty("ownLoop", true);   // App::openOnTop()
     QEventLoop loop;
     connect(&dlg, &QDialog::finished, &loop, &QEventLoop::quit);
     connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);
     RigViewLock lock(this, &dlg, m_graphicsView, [&dlg, &fids, &next](quint32 fid) {
         if (fids.count() == 1 && fids.first() == fid)
             return;                       // the one it is editing: nothing to switch
+        if (FixtureFields *fields = dlg.findChild<FixtureFields *>())
+            if (!fields->commitDmx())
+                return;                   // as OK: stays open, saying why
         next = fid;
         dlg.accept();                     // as OK: its edits are one undo step
     });
@@ -14975,7 +15006,7 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
         locateStep = 1;  // step 1 = first "on" phase just started
         locateSrc = std::make_shared<FixtureLocate>(fxi, m_doc);
         locateSrc->setOn(true);
-        locateBtn->setEnabled(false);
+        greyMaintenanceButton(locateBtn);
         locateTimer->setInterval(300);
         locateTimer->start();
     });
@@ -15529,9 +15560,9 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                     identBtn->setToolTip(refusal);
                 }
                 const int iCh = identifyCh; const uchar iVal = identifyVal;
-                connect(identBtn, &QPushButton::clicked, [&, iCh, iVal]() {
-                    sendMaintenance(fxi->id(), iCh, iVal);
-                    identBtn->setEnabled(false);
+                connect(identBtn, &QPushButton::clicked, &dlg, [this, identBtn, fxId_dlg, iCh, iVal]() {
+                    sendMaintenance(fxId_dlg, iCh, iVal);
+                    greyMaintenanceButton(identBtn);
                     identBtn->setText(tr("Identifying…"));
                     QTimer::singleShot(maintenanceHoldMs(), identBtn, [identBtn]() {
                         identBtn->setEnabled(true);
@@ -15553,9 +15584,9 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                     resetBtn->setToolTip(refusal);
                 }
                 const int rCh = resetCh; const uchar rVal = resetVal;
-                connect(resetBtn, &QPushButton::clicked, [&, rCh, rVal]() {
-                    sendMaintenance(fxi->id(), rCh, rVal);
-                    resetBtn->setEnabled(false);
+                connect(resetBtn, &QPushButton::clicked, &dlg, [this, resetBtn, fxId_dlg, rCh, rVal]() {
+                    sendMaintenance(fxId_dlg, rCh, rVal);
+                    greyMaintenanceButton(resetBtn);
                     resetBtn->setText(tr("Resetting…"));
                     QTimer::singleShot(maintenanceHoldMs(), resetBtn, [resetBtn]() {
                         resetBtn->setEnabled(true);
@@ -15568,7 +15599,11 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
 
     QDialogButtonBox *btns = new QDialogButtonBox(
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    // An address typed and not yet taken is taken, or OK says why it can't be.
+    connect(btns, &QDialogButtonBox::accepted, &dlg, [fields, &dlg]() {
+        if (fields->commitDmx())
+            dlg.accept();
+    });
     connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     /* Its definition and mode -- the one thing this does not change -- in
        the stock dialog, from here: Fixture Properties is THE fixture dialog

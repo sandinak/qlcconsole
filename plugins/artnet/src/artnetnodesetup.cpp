@@ -217,9 +217,11 @@ ArtNetNodeSetup::ArtNetNodeSetup(ArtNetPlugin *plugin, const QString &address, Q
 
     m_confirm = [this](const QString &text)
     {
-        return QMessageBox::question(this, tr("Change the node's network settings?"), text,
-                                     QMessageBox::Yes | QMessageBox::Cancel,
-                                     QMessageBox::Cancel) == QMessageBox::Yes;
+        QMessageBox box(QMessageBox::Question, tr("Change the node's network settings?"), text,
+                        QMessageBox::Yes | QMessageBox::Cancel, this);
+        box.setDefaultButton(QMessageBox::Cancel);
+        box.setTextFormat(Qt::PlainText);       // the node's own name is in it
+        return box.exec() == QMessageBox::Yes;
     };
 
     slotModeChanged();

@@ -43,6 +43,9 @@ private slots:
     void invertedSliderIsPickedUpWhereItsFaderIs();
     void limitedSliderIsPickedUpOnItsOwnScale();
     void everyNewSliderCatchesValues();
+    /** The keyboard fuzz test (12-30): a playback fader's flash, by its key
+     *  or a pad, always goes back to where the fader was. */
+    void aHeldFlashGoesBackWhereItWas();
     void speedMasterTempo();
     void speedMasterFollowsTheMaster();
     void speedMasterSavesAndLoads();

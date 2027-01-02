@@ -16,6 +16,8 @@
 */
 
 #include <QXmlStreamReader>
+#include <QApplication>
+#include <QKeyEvent>
 #include <QXmlStreamWriter>
 #include <QComboBox>
 #include <QRadioButton>
@@ -742,6 +744,59 @@ void VCSlider_Test::effectControlOnAnEfx()
     tick(2);
     QCOMPARE(efx->duration(), 8000u);
     m_doc->setMode(Doc::Design);
+}
+
+/* The flash key of a playback fader: Shift let go first, pressed again after a
+   lost release, held into Design, its frame disabled under a held pad. */
+void VCSlider_Test::aHeldFlashGoesBackWhereItWas()
+{
+    VirtualConsole *vc = VirtualConsole::instance();
+    Scene *look = new Scene(m_doc);
+    m_doc->addFunction(look);
+    VCFrame *frame = new VCFrame(vc->contents(), m_doc);
+    vc->setupWidget(frame, vc->contents());
+    VCSlider *slider = new VCSlider(frame, m_doc);
+    vc->setupWidget(slider, frame);
+    slider->setSliderMode(VCSlider::Playback);
+    slider->setPlaybackFunction(look->id());
+    slider->setPlaybackFlashEnable(true);
+    slider->setPlaybackFlashKeySequence(QKeySequence(Qt::SHIFT | Qt::Key_H));
+    slider->setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, 5)),
+                           VCSlider::flashButtonInputSourceId);
+    m_doc->setMode(Doc::Operate);
+    slider->setPlaybackValue(50);
+
+    auto key = [vc](QEvent::Type type, Qt::KeyboardModifiers mods) {
+        QKeyEvent ev(type, Qt::Key_H, mods);
+        QApplication::sendEvent(vc, &ev);
+    };
+    key(QEvent::KeyPress, Qt::ShiftModifier);
+    QCOMPARE(slider->playbackValue(), uchar(255));
+    key(QEvent::KeyRelease, Qt::NoModifier);
+    QVERIFY2(slider->playbackValue() == 50, "Shift let go first: the fader stayed at full");
+
+    // A release that never came, and the key pressed again.
+    key(QEvent::KeyPress, Qt::ShiftModifier);
+    key(QEvent::KeyPress, Qt::ShiftModifier);
+    key(QEvent::KeyRelease, Qt::ShiftModifier);
+    QVERIFY2(slider->playbackValue() == 50, "pressed twice: the fader stayed at full");
+
+    // A pad that sends its pressure while it is held.
+    slider->slotInputValueChanged(0, 5, 90);
+    slider->slotInputValueChanged(0, 5, 127);
+    slider->slotInputValueChanged(0, 5, 0);
+    QVERIFY2(slider->playbackValue() == 50, "a pad's pressure: the fader stayed at full");
+
+    slider->slotInputValueChanged(0, 5, 127);
+    frame->setDisableState(true);
+    slider->slotInputValueChanged(0, 5, 0);
+    QVERIFY2(slider->playbackValue() == 50, "its frame disabled: the fader stayed at full");
+    frame->setDisableState(false);
+
+    key(QEvent::KeyPress, Qt::ShiftModifier);
+    QCOMPARE(slider->playbackValue(), uchar(255));
+    m_doc->setMode(Doc::Design);
+    QVERIFY2(slider->playbackValue() == 50, "held into Design: the fader stayed at full");
 }
 
 QTEST_MAIN(VCSlider_Test)

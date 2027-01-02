@@ -24,6 +24,7 @@
 #include <QObject>
 #include <QMutex>
 #include "qlcengine_export.h"
+#include "betweenframes.h"
 #include <functional>
 #include <atomic>
 #include <QVector3D>
@@ -114,7 +115,12 @@ public:
     /** Reset all the Monitor properties */
     void reset();
 
+    /** The show whose stage this is: its frames read where things are, so an
+     *  edit waits for the one under way (BetweenFrames). Not set for a copy. */
+    void setInDoc(const Doc *doc) { m_inDoc = doc; }
+
 private:
+    const Doc *m_inDoc = nullptr;
     /** Tell structureAboutToBeDeleted(), then delete @p structure. */
     void deleteStructure(QObject *structure);
 public:
@@ -505,6 +511,10 @@ private:
     int m_centreParts = CentreMarkFlag;     ///< what the centre piece shows when shown again
     int m_stagePieceLocks = 0;              ///< 1 << StagePiece
     quint32 m_stageLayerId = 0;             ///< 0: not made yet
+    /** "Stage", or "Stage Lines" in a show with a Stage layer of its own. */
+    QString newStageLayerName() const;
+    /** Take the stage pieces off a layer of the show's own (loadXML()). */
+    void repairStageLayer(bool renamed);
     bool m_apronAuto = true;
     float m_apronDepth = 0.0f;              ///< set depth, metres
     float m_apronFrontCurve = 0.0f;         ///< set front curve, metres
@@ -628,7 +638,7 @@ public:
 
     /** Get/Set all the Fixture item properties of a Fixture with ID $fid */
     inline FixturePreviewItem fixtureProperties(quint32 fid) const { return m_fixtureItems[fid]; }
-    inline void setFixtureProperties(quint32 fid, FixturePreviewItem props) { m_fixtureItems[fid] = props; }
+    inline void setFixtureProperties(quint32 fid, FixturePreviewItem props) { BetweenFrames hold(m_inDoc); m_fixtureItems[fid] = props; }
 
     /** Get/Set a single Fixture item property with the given $fid, $head and $linked index */
     PreviewItem fixtureItem(quint32 fid, quint16 head, quint16 linked) const;
@@ -1354,7 +1364,7 @@ public:
      *  never set: free-placed, top-hung, panZeroDir=0). */
     FixtureRigProps fixtureRigProps(quint32 fid) const;
     void setFixtureRigProps(quint32 fid, const FixtureRigProps &props);
-    void removeFixtureRigProps(quint32 fid) { m_rigProps.remove(fid); }
+    void removeFixtureRigProps(quint32 fid) { BetweenFrames hold(m_inDoc); m_rigProps.remove(fid); }
 
     /** What fixture $fid is mounted ON, in words ("Truss T1 · 2.5 m along",
      *  "Tower T2 · shelf 3", "free / on the floor"). One wording for the
@@ -1418,8 +1428,8 @@ public:
      *  props carry them, and @p base is the show's own calibration, which
      *  saveXML() writes in their place -- so the show file never takes a
      *  venue's corrections. */
-    void setCalibrationBase(quint32 fid, const RigCalibration &base) { m_calibrationBase[fid] = base; }
-    void clearCalibrationBase(quint32 fid) { m_calibrationBase.remove(fid); }
+    void setCalibrationBase(quint32 fid, const RigCalibration &base) { BetweenFrames hold(m_inDoc); m_calibrationBase[fid] = base; }
+    void clearCalibrationBase(quint32 fid) { BetweenFrames hold(m_inDoc); m_calibrationBase.remove(fid); }
     bool hasCalibrationBase(quint32 fid) const { return m_calibrationBase.contains(fid); }
     RigCalibration calibrationBase(quint32 fid) const { return m_calibrationBase.value(fid); }
     QList<quint32> calibrationBaseFixtures() const { return m_calibrationBase.keys(); }
@@ -1427,8 +1437,8 @@ public:
      *  no venue applied: a venue left in Operate keeps its turn on the
      *  live head until Design (no swing), and saveXML() writes this one
      *  (review 0.4.10 verify, M-A). */
-    void setShowTurn(quint32 fid, int turn) { m_showTurn[fid] = turn; }
-    void clearShowTurn(quint32 fid) { m_showTurn.remove(fid); }
+    void setShowTurn(quint32 fid, int turn) { BetweenFrames hold(m_inDoc); m_showTurn[fid] = turn; }
+    void clearShowTurn(quint32 fid) { BetweenFrames hold(m_inDoc); m_showTurn.remove(fid); }
     bool hasShowTurn(quint32 fid) const { return m_showTurn.contains(fid); }
     int showTurn(quint32 fid) const { return m_showTurn.value(fid); }
 

@@ -388,6 +388,19 @@ signals:
     void valueChanged(quint32 universe, quint32 input, quint32 channel, uchar value, const QString& key = 0);
 
     /**
+     * The same value, said on the device's own thread as it is read, before
+     * valueChanged() for it is queued to the plugin's (main) thread. Only for
+     * what must never wait for a busy main thread: the spotter's Hold let go
+     * and their Kill (InputPatch, HazardFastPath). A plugin whose devices are
+     * read on their own thread emits it, ahead of each value it will also
+     * send as valueChanged(); connect to it directly, and do next to nothing.
+     *
+     * Never for a value the plugin may still change or hold back (a stick's
+     * rest and dead zone): that one goes out as valueChanged() alone.
+     */
+    void inputReadAtOnce(quint32 input, quint32 channel, uchar value);
+
+    /**
      * Tells that an absolute timeline position has been received on an input
      * line (e.g. MIDI Time Code). Unlike valueChanged() this carries a full
      * 32-bit position rather than a single channel value, so it is delivered
