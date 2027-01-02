@@ -9,7 +9,7 @@ For a show that plays to music. Drop the song on the **Timeline** tab, lay
 your cue lists on its tracks, and the show plays them in time with the
 song. Then practise calling it, with a score for every cue.
 
-![Rehearse on the Timeline: the cue list Act 1 laid out on a track, the playhead running, Standby 3.0.1 Witch Appears in the banner and a running count of cues on time and missed](../news/images/v0.6.0-rehearse-timeline.png)
+![Rehearse on the Timeline: the cue list Act 1 laid out on a track, the playhead running, Standby 3.0.1 Lamp Goes Out in the banner and a running count of cues on time and missed](../news/images/rehearse-timeline-play.png)
 
 ## The song keeps its own tempo
 
@@ -43,7 +43,7 @@ call, and each GO is scored early, on time, late or missed. Nothing is
 sent to the rig. The report at the end says how each cue went, with your
 name on it.
 
-![The Rehearse score: each cue with its time and whether it was called on time, early, late or missed](../news/images/v0.6.0-rehearse-score.png)
+![The Rehearse score: each cue with its time and whether it was called on time, early, late or missed](../news/images/rehearse-score-play.png)
 
 ## Or follow the band's timecode
 

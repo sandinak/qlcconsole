@@ -51,7 +51,7 @@ class Track;
  * no cue list runs for real in a rehearsal, so none is left on stage when
  * it ends. Hazards are parked too (OutputRuleKeeper::setRehearsing()):
  * nothing arms, fires or calls a spotter. Each
- * cue on a cue-list clip is a call: "Standby 3.0.1 Witch Appears" a few
+ * cue on a cue-list clip is a call: "Standby 3.0.1 Lamp Goes Out" a few
  * seconds ahead, "GO 3.0.1" at its time. The student's own GO -- a key,
  * the Run tab, a board, a pad, the phone -- still enters through
  * ShowControl::run(); while the rehearsal runs, run() hands it here
@@ -90,7 +90,7 @@ public:
         quint32 list = 0xFFFFFFFF;      //!< the Show Tree cue list
         QString listName;
         QString number;                 //!< "3.0.1"
-        QString name;                   //!< "Witch Appears"
+        QString name;                   //!< "Lamp Goes Out"
         qint32 ms = 0;                  //!< on the Show's timeline
         Outcome outcome = Pending;
         qint32 offMs = 0;               //!< the GO's time less the cue's (Early < 0)
@@ -159,9 +159,9 @@ public:
     QString reportText() const;
     /** The same as CSV: a header block, then Cue,Name,Cue list,Time,Result,Off by (s) */
     QString reportCsv() const;
-    /** "3.0.1 Witch Appears" */
+    /** "3.0.1 Lamp Goes Out" */
     static QString cueText(const Call &call);
-    /** "Standby 3.0.1 Witch Appears", "GO 3.0.1" */
+    /** "Standby 3.0.1 Lamp Goes Out", "GO 3.0.1" */
     static QString standbyText(const Call &call);
     static QString goText(const Call &call);
     /** Seconds, to the tenth, signed: "+0.3 s", "-1.2 s", "0.0 s" */

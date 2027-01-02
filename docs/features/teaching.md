@@ -139,7 +139,7 @@ access — only gets the line and the Not ready entry.
 A student can practise calling a show at home or in class with
 [Rehearse](shows.md#rehearse) on the Shows tab: the song (and its video,
 in the Viewer) plays, each cue on the timeline's cue-list clips is called
-ahead (*Standby 3.0.1 Witch Appears*, then *GO 3.0.1*), and the student
+ahead (*Standby 3.0.1 Lamp Goes Out*, then *GO 3.0.1*), and the student
 presses GO on the call from a key, a board or a pad. Each GO is scored
 early, on time, late or missed; at the end a report per student (name,
 show, cue list, each cue's result) can be copied or saved as CSV and

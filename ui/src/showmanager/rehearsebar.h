@@ -44,7 +44,7 @@ class OperatorVoice;
 /**
  * Rehearse's calls on the Shows tab (board Q445, docs/features/shows.md
  * "Rehearse"): a strip above the tracks while a rehearsal runs -- the call
- * ("Standby 3.0.1 Witch Appears", then "GO 3.0.1"), the last GO's result,
+ * ("Standby 3.0.1 Lamp Goes Out", then "GO 3.0.1"), the last GO's result,
  * the running count, a GO button and End. Spoken too when the rehearsal
  * says so (the operator voice). Not a tab and not a player: the Show plays
  * as it always does, and the GO button asks ShowControl::run() like any

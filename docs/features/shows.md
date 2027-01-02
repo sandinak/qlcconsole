@@ -479,7 +479,7 @@ video plays in the viewer, an Operate track's too.
   WLED and USB outputs stay patched but send nothing, and the footer says
   "Output held — Rehearse holds real output until the rehearsal ends". A
   GO's show control out (QLab, OSC, MSC) is held too.
-- A bar above the tracks calls each cue: **Standby 3.0.1 Witch Appears**
+- A bar above the tracks calls each cue: **Standby 3.0.1 Lamp Goes Out**
   (amber) a few seconds before, then **GO 3.0.1** (green) at its time.
   Under it: your last result (*3.0.1: Late (+0.8 s)*) and the count so far.
   Tick **Speak the calls** to hear them too (the operator voice).
