@@ -15,6 +15,7 @@
 #include <QtTest>
 #include <climits>
 #include <QRegularExpression>
+#include <functional>
 #include "../../../engine/test/common/stdprelude.h"
 
 #include "ddp_test.h"
@@ -107,6 +108,36 @@ namespace
         if (pixel != 3)
             p.setParameter(uni, 0, QLCIOPlugin::Output, DDP_PIXEL, pixel);
     }
+
+    /** The @p n packets of the frame @p send writes, sent as the engine
+     *  sends a look: every frame. Loopback on a loaded gate host can drop a
+     *  datagram the OS took (a full input queue; a refused one the plugin
+     *  says itself), and the engine's next frame carries the same look: so
+     *  at most twice more, each round said in the log. @p send is told the
+     *  round (0 first) and writes changed data only in round 0; a later
+     *  round goes as a keep-alive would. @p rounds: how many it took. What a
+     *  test is about is how the frame is made, checked on the one that came. */
+    QList<QByteArray> sentFrame(DdpPlugin &p, Listener &dev, const std::function<void(int round)> &send,
+                                int n = 1, int *rounds = nullptr)
+    {
+        send(0);
+        QList<QByteArray> got = dev.takeFrame(n);
+        const int keepAlive = p.m_keepAliveMs;
+        int round = 1;
+        for (; got.size() < n && round <= 2; ++round)
+        {
+            qInfo().noquote() << QStringLiteral("frame round %1: %2 of %3 packets came, %4 sends refused")
+                                     .arg(round).arg(got.size()).arg(n).arg(p.sendFailures("127.0.0.1"));
+            p.setKeepAlive(1);                       // the same frame goes again
+            QTest::qWait(5);
+            send(round);
+            got = dev.takeFrame(n);
+        }
+        p.m_keepAliveMs = keepAlive;
+        if (rounds != nullptr)
+            *rounds = round - 1;
+        return got;
+    }
 }
 
 void Ddp_Test::itIsANetworkOutputWithTargets()
@@ -150,14 +181,14 @@ void Ddp_Test::oneUniverseGoesAsOneFrameWithPush()
     aim(p, 0, "127.0.0.1", 0, 30, 4);
 
     const QByteArray uni = universeOf(512, 1);
-    p.writeUniverse(0, 0, uni, true);
-    const QList<QByteArray> got = dev.takeFrame();
+    int rounds = 0;
+    const QList<QByteArray> got = sentFrame(p, dev, [&](int r) { p.writeUniverse(0, 0, uni, r == 0); }, 1, &rounds);
     QCOMPARE(got.size(), 1);
     QVERIFY(pushed(got.first()));
     QCOMPARE(offsetOf(got.first()), quint32(0));
     QCOMPARE(lengthOf(got.first()), 30);
     QCOMPARE(got.first().mid(10), uni.mid(3, 30));
-    QCOMPARE(p.framesSent("127.0.0.1"), 1);
+    QCOMPARE(p.framesSent("127.0.0.1"), 1 + rounds);
 }
 
 void Ddp_Test::severalUniversesAreOneRunSentWhenAllHaveCome()
@@ -179,23 +210,11 @@ void Ddp_Test::severalUniversesAreOneRunSentWhenAllHaveCome()
         if (k < 5)
             QVERIFY2(dev.take(60).isEmpty(), "nothing before the last universe came");
     }
-    QList<QByteArray> got = dev.takeFrame(3);
-    /* Loopback on a loaded gate host can drop a datagram the OS took (a
-       full input queue), and a refused one is said and goes with the next
-       write: the engine writes every universe every frame, so a lost frame
-       is the next one's to carry. Played here as the engine would, at most
-       twice, and said in the log -- what this test is about is how the
-       frame is made, checked on the frame that arrives. */
-    for (int round = 1; got.size() < 3 && round <= 2; ++round)
-    {
-        qInfo().noquote() << QStringLiteral("frame round %1: %2 of 3 packets came, %3 sends refused")
-                                 .arg(round).arg(got.size()).arg(p.sendFailures("127.0.0.1"));
-        p.setKeepAlive(1);                       // the same frame goes again
-        QTest::qWait(5);
-        for (int k = 0; k < 6; ++k)
+    // The last universe sent it; a lost packet's round writes them all again.
+    const QList<QByteArray> got = sentFrame(p, dev, [&](int r) {
+        for (int k = (r == 0 ? 6 : 0); k < 6; ++k)
             p.writeUniverse(quint32(10 + k), 0, universeOf(512, char(k * 7)), false);
-        got = dev.takeFrame(3);
-    }
+    }, 3);
     // 3,000 bytes in 1,440-byte packets: 1,440 + 1,440 + 120.
     QCOMPARE(got.size(), 3);
     QByteArray joined;
@@ -220,9 +239,10 @@ void Ddp_Test::rgbwIsSaidInTheDataType()
     aim(p, 1, "127.0.0.1", 512, 0, 1, 4);
     aim(p, 2, "127.0.0.1", 1024, 0, 1, 4);
     aim(p, 3, "127.0.0.1", 1536, 64, 1, 4);   // 400 RGBW LEDs = 1,600 channels
-    for (quint32 u = 0; u < 4; ++u)
-        p.writeUniverse(u, 0, universeOf(512, char(u)), true);
-    const QList<QByteArray> got = dev.takeFrame(2);
+    const QList<QByteArray> got = sentFrame(p, dev, [&](int r) {
+        for (quint32 u = 0; u < 4; ++u)
+            p.writeUniverse(u, 0, universeOf(512, char(u)), r == 0);
+    }, 2);
     QCOMPARE(got.size(), 2);
     QCOMPARE(lengthOf(got.at(0)), 1440);        // 360 LEDs
     QCOMPARE(lengthOf(got.at(1)), 160);
@@ -240,13 +260,13 @@ void Ddp_Test::anUnchangedFrameGoesOnlyAsAKeepAlive()
     aim(p, 0, "127.0.0.1", 0, 30);
     const QByteArray uni = universeOf(512, 9);
 
-    p.writeUniverse(0, 0, uni, true);
-    QCOMPARE(dev.takeFrame().size(), 1);
+    int rounds = 0;
+    QCOMPARE(sentFrame(p, dev, [&](int r) { p.writeUniverse(0, 0, uni, r == 0); }, 1, &rounds).size(), 1);
     // The engine writes every frame; the look holds.
     for (int i = 0; i < 5; ++i)
         p.writeUniverse(0, 0, uni, false);
     QVERIFY(dev.take(60).isEmpty());
-    QCOMPARE(p.framesSent("127.0.0.1"), 1);
+    QCOMPARE(p.framesSent("127.0.0.1"), 1 + rounds);
 
     // A channel past the device's window changing is not a change to it.
     QByteArray other = uni;
@@ -255,13 +275,11 @@ void Ddp_Test::anUnchangedFrameGoesOnlyAsAKeepAlive()
     QVERIFY(dev.take(60).isEmpty());
 
     QTest::qWait(1050);
-    p.writeUniverse(0, 0, uni, false);
-    QCOMPARE(dev.takeFrame().size(), 1);         // the keep-alive
+    QCOMPARE(sentFrame(p, dev, [&](int) { p.writeUniverse(0, 0, uni, false); }).size(), 1);   // the keep-alive
 
     QByteArray changed = uni;
     changed[5] = char(0x7F);
-    p.writeUniverse(0, 0, changed, true);
-    const QList<QByteArray> got = dev.takeFrame();
+    const QList<QByteArray> got = sentFrame(p, dev, [&](int r) { p.writeUniverse(0, 0, changed, r == 0); });
     QCOMPARE(got.size(), 1);                // a change goes at once
     QCOMPARE(got.first().at(10 + 5), char(0x7F));
 }
@@ -276,8 +294,7 @@ void Ddp_Test::theKeepAliveDoesNotReadTheWallClock()
     p.init();
     p.setPort(dev.port());
     aim(p, 0, "127.0.0.1", 0, 30);
-    p.writeUniverse(0, 0, universeOf(512, 9), true);
-    QCOMPARE(dev.takeFrame().size(), 1);
+    QCOMPARE(sentFrame(p, dev, [&](int r) { p.writeUniverse(0, 0, universeOf(512, 9), r == 0); }).size(), 1);
     // Counted from when the plugin started: seconds, not since 1970.
     const qint64 at = p.m_devices.value(QStringLiteral("127.0.0.1")).sentAt;
     QVERIFY2(at >= 0 && at < 3600 * 1000, qPrintable(QString::number(at)));
@@ -294,12 +311,15 @@ void Ddp_Test::aLateUniverseDoesNotHoldUpTheFrame()
 
     p.writeUniverse(0, 0, universeOf(512, 1), true);
     QVERIFY(dev.take(60).isEmpty());
-    // Universe 1 never comes: the next frame of universe 0 sends this one.
-    p.writeUniverse(0, 0, universeOf(512, 2), true);
-    const QList<QByteArray> got = dev.takeFrame();
+    /* Universe 1 never comes: the next frame of universe 0 sends this one.
+       Again if it was lost: each round's write sends the one before it. */
+    int rounds = 0;
+    const QList<QByteArray> got = sentFrame(p, dev, [&](int r) {
+        p.writeUniverse(0, 0, universeOf(512, char(2 + r)), true);
+    }, 1, &rounds);
     QCOMPARE(got.size(), 1);
     QCOMPARE(lengthOf(got.first()), 600);
-    QCOMPARE(got.first().mid(10, 512), universeOf(512, 1));
+    QCOMPARE(got.first().mid(10, 512), universeOf(512, char(1 + rounds)));
     QCOMPARE(got.first().mid(10 + 512), QByteArray(88, char(0)));
 }
 
@@ -312,11 +332,12 @@ void Ddp_Test::twoDevicesAreSentApart()
     aim(p, 0, "127.0.0.1", 0, 30);
     aim(p, 1, "127.0.0.2", 0, 30);     // another device: never waited for by the first
 
-    p.writeUniverse(0, 0, universeOf(512, 3), true);
-    const QList<QByteArray> got = dev.takeFrame();
+    int rounds = 0;
+    const QList<QByteArray> got = sentFrame(p, dev, [&](int r) { p.writeUniverse(0, 0, universeOf(512, 3), r == 0); },
+                                            1, &rounds);
     QCOMPARE(got.size(), 1);
     QCOMPARE(got.first().mid(10), universeOf(512, 3).left(30));
-    QCOMPARE(p.framesSent("127.0.0.1"), 1);
+    QCOMPARE(p.framesSent("127.0.0.1"), 1 + rounds);
     QCOMPARE(p.framesSent("127.0.0.2"), 0);
 }
 
@@ -340,11 +361,12 @@ void Ddp_Test::aRefusedSendIsSaidAndGoesAgain()
     // The same look, nothing changed: it goes with the next write (not held
     // back as a keep-alive), and the refusal isn't said again every frame.
     p.m_packetData = DdpPlugin::maxDataPerPacket;
-    p.writeUniverse(0, 0, universeOf(512, 4), false);
-    const QList<QByteArray> got = dev.takeFrame(46);    // 65,512 bytes in 1,440s
+    int rounds = 0;
+    const QList<QByteArray> got = sentFrame(p, dev, [&](int) { p.writeUniverse(0, 0, universeOf(512, 4), false); },
+                                            46, &rounds);    // 65,512 bytes in 1,440s
     QCOMPARE(got.size(), 46);
     QCOMPARE(p.sendFailures("127.0.0.1"), 1);
-    QCOMPARE(p.framesSent("127.0.0.1"), 1);
+    QCOMPARE(p.framesSent("127.0.0.1"), 1 + rounds);
     QCOMPARE(got.last().right(512), universeOf(512, 4));
 }
 

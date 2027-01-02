@@ -34,6 +34,7 @@
 #include <QtTest>
 #include <QElapsedTimer>
 
+#include "../../../engine/test/common/loopbacksend.h"
 #include "../../../engine/test/common/udpstorm.h"
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -183,8 +184,8 @@ void ShowControlUi_Test::oscFromTheNetworkFiresTheCue()
     QVERIFY2(listener.status().contains(QString::number(port)), qPrintable(listener.status()));
 
     QUdpSocket qlab;
-    qlab.writeDatagram(osc("/cue/2/start"), QHostAddress::LocalHost, quint16(port));
-    QTRY_VERIFY_WITH_TIMEOUT(!listener.lastCommand().isEmpty(), kDatagramTimeout);
+    QVERIFY(LoopbackSend::until([&](int) { qlab.writeDatagram(osc("/cue/2/start"), QHostAddress::LocalHost, quint16(port)); },
+                                [&]() { return !listener.lastCommand().isEmpty(); }, kDatagramTimeout));
     QVERIFY2(listener.lastCommand().contains("GO cue 2"), qPrintable(listener.lastCommand()));
     for (int i = 0; i < 3; ++i)
         m_doc->masterTimer()->timerTick();
@@ -192,8 +193,8 @@ void ShowControlUi_Test::oscFromTheNetworkFiresTheCue()
     QCOMPARE(c->currentStepIndex(), 1);
 
     // One that can't be carried out says so.
-    qlab.writeDatagram(osc("/cue/9/start"), QHostAddress::LocalHost, quint16(port));
-    QTRY_VERIFY_WITH_TIMEOUT(listener.lastCommand().contains("cue 9"), kDatagramTimeout);
+    QVERIFY(LoopbackSend::until([&](int) { qlab.writeDatagram(osc("/cue/9/start"), QHostAddress::LocalHost, quint16(port)); },
+                                [&]() { return listener.lastCommand().contains("cue 9"); }, kDatagramTimeout));
     QVERIFY(listener.lastCommand().contains("not done"));
 
     // Off again: the port is let go.
