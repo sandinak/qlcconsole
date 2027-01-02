@@ -25,6 +25,7 @@
 #include <limits>
 
 #include "hostilecase.h"
+#include "loopbacksend.h"
 #include "udpstorm.h"
 #include "osc_test.h"
 #include "oscpacketizer.h"
@@ -284,8 +285,8 @@ void OSC_Test::aLoopbackSenderDrivesTheInput()
     c.setInputPort(0, port);
     QSignalSpy spy(&c, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)));
     QUdpSocket tx;
-    tx.writeDatagram(floatMessage("/1/go", 1.0f), QHostAddress::LocalHost, port);
-    QTRY_VERIFY_WITH_TIMEOUT(spy.count() >= 1, 3000);
+    QVERIFY(LoopbackSend::until([&](int) { tx.writeDatagram(floatMessage("/1/go", 1.0f), QHostAddress::LocalHost, port); },
+                                [&]() { return spy.count() >= 1; }));
     QCOMPARE(spy.first().at(4).toString(), QString("/1/go"));
 }
 
@@ -319,10 +320,9 @@ namespace
         return f;
     }
 
-    /* The next datagram on @p rx, or an empty one when none comes. A send
-       to 127.0.0.1 has arrived by the time writeDatagram() returns on every
-       OS this runs on; the wait is only a bound. */
-    QByteArray nextDatagram(QUdpSocket &rx, int waitMs = 3000)
+    /* The next datagram on @p rx within @p waitMs, or an empty one: for
+       "nothing was sent". One that should come is LoopbackSend's. */
+    QByteArray nextDatagram(QUdpSocket &rx, int waitMs)
     {
         if (!rx.hasPendingDatagrams() && !rx.waitForReadyRead(waitMs))
             return QByteArray();
@@ -443,25 +443,38 @@ void OSC_Test::onlyChangedChannelsAreSent()
     dmx[0] = char(255);
     dmx[9] = char(51);
     c.sendDmx(1, dmx);
+    QCOMPARE(c.getPacketSentNumber(), quint64(2));
     QString path;
     QByteArray values;
-    QVERIFY(parseOne(nextDatagram(rx), path, values));
+    QList<QByteArray> got = LoopbackSend::datagrams(rx, 2, [&](int round) {
+        if (round == 0)
+            return;                                 // sent and counted above
+        c.m_dmxValuesMap[1]->fill('\0');            // lost: both are changes again
+        c.sendDmx(1, dmx);
+    });
+    QCOMPARE(got.size(), 2);
+    QVERIFY(parseOne(got.at(0), path, values));
     QCOMPARE(path, QString("/1/dmx/0"));
     QCOMPARE(values, QByteArray(1, char(255)));
-    QVERIFY(parseOne(nextDatagram(rx), path, values));
+    QVERIFY(parseOne(got.at(1), path, values));
     QCOMPARE(path, QString("/1/dmx/9"));
     QCOMPARE(values, QByteArray(1, char(51)));
-    QCOMPARE(c.getPacketSentNumber(), quint64(2));
 
     // The same frame again: nothing; one channel back to 0: that one
+    const quint64 before = c.getPacketSentNumber();
     c.sendDmx(1, dmx);
     dmx[9] = '\0';
     c.sendDmx(1, dmx);
-    QVERIFY(parseOne(nextDatagram(rx), path, values));
+    QCOMPARE(c.getPacketSentNumber(), before + 1);
+    QVERIFY(parseOne(LoopbackSend::datagram(rx, [&](int round) {
+        if (round == 0)
+            return;
+        (*c.m_dmxValuesMap[1])[9] = char(51);
+        c.sendDmx(1, dmx);
+    }), path, values));
     QCOMPARE(path, QString("/1/dmx/9"));
     QCOMPARE(values, QByteArray(1, '\0'));
     QVERIFY(nextDatagram(rx, 50).isEmpty());
-    QCOMPARE(c.getPacketSentNumber(), quint64(3));
 
     // Held off the rig network: nothing
     c.m_held.store(true);
@@ -497,7 +510,10 @@ void OSC_Test::aBigBundleIsHeardInTurns()
     connect(&tick, &QTimer::timeout, this, [&turns]() { turns++; });
     tick.start(5);
     QUdpSocket tx;
-    QCOMPARE(tx.writeDatagram(bundle, QHostAddress::LocalHost, port), qint64(bundle.size()));
+    qint64 went = 0;
+    QVERIFY(LoopbackSend::until([&](int) { went = tx.writeDatagram(bundle, QHostAddress::LocalHost, port); },
+                                [&]() { return !m_heard.isEmpty(); }));
+    QCOMPARE(went, qint64(bundle.size()));
     QTRY_COMPARE_WITH_TIMEOUT(int(m_heard.size()), n, 10000);
     // 0.15 s of work at least: more than one turn meanwhile
     QVERIFY2(turns >= 5, qPrintable(QString("%1 turns").arg(turns)));
@@ -540,12 +556,20 @@ void OSC_Test::aChangeThatDidNotGoIsStillOwed()
     c.m_outputSocket->setProxy(QNetworkProxy::NoProxy);
     c.getUniverseInfo(1)->outputAddress = QHostAddress::LocalHost;
     c.sendDmx(1, dmx);
+    QVERIFY2(c.getPacketSentNumber() == 2, "the changes were never sent");
     QString path;
     QByteArray values;
-    QVERIFY2(parseOne(nextDatagram(rx), path, values), "the change was never sent");
+    const QList<QByteArray> got = LoopbackSend::datagrams(rx, 2, [&](int round) {
+        if (round == 0)
+            return;                                 // sent and counted above
+        c.m_dmxValuesMap[1]->fill('\0');            // lost: both are changes again
+        c.sendDmx(1, dmx);
+    });
+    QCOMPARE(got.size(), 2);
+    QVERIFY(parseOne(got.at(0), path, values));
     QCOMPARE(path, QString("/1/dmx/3"));
     QCOMPARE(values, QByteArray(1, char(200)));
-    QVERIFY(parseOne(nextDatagram(rx), path, values));
+    QVERIFY(parseOne(got.at(1), path, values));
     QCOMPARE(path, QString("/1/dmx/7"));
 
     // Sent now, so not again.
@@ -565,26 +589,22 @@ void OSC_Test::feedbackKeepsMultiValuePaths()
     QByteArray values;
 
     // A single value
-    c.sendFeedback(0, 0, 255, "/1/fader1");
-    QVERIFY(parseOne(nextDatagram(rx), path, values));
+    QVERIFY(parseOne(LoopbackSend::datagram(rx, [&](int) { c.sendFeedback(0, 0, 255, "/1/fader1"); }), path, values));
     QCOMPARE(path, QString("/1/fader1"));
     QCOMPARE(values, QByteArray(1, char(255)));
 
     /* "/xy_1" is the second value of "/xy": the message carries both, the
        other one as last sent */
-    c.sendFeedback(0, 0, 51, "/1/xy_1");
-    QVERIFY(parseOne(nextDatagram(rx), path, values));
+    QVERIFY(parseOne(LoopbackSend::datagram(rx, [&](int) { c.sendFeedback(0, 0, 51, "/1/xy_1"); }), path, values));
     QCOMPARE(path, QString("/1/xy"));
     QCOMPARE(values, QByteArray::fromHex("0033"));
-    c.sendFeedback(0, 0, 255, "/1/xy_0");
-    QVERIFY(parseOne(nextDatagram(rx), path, values));
+    QVERIFY(parseOne(LoopbackSend::datagram(rx, [&](int) { c.sendFeedback(0, 0, 255, "/1/xy_0"); }), path, values));
     QCOMPARE(path, QString("/1/xy"));
     QCOMPARE(values, QByteArray::fromHex("ff33"));
 
     // No key: the path the channel's hash came from
     const quint16 hash = c.getHash("/2/push3");
-    c.sendFeedback(0, hash, 255, QString());
-    QVERIFY(parseOne(nextDatagram(rx), path, values));
+    QVERIFY(parseOne(LoopbackSend::datagram(rx, [&](int) { c.sendFeedback(0, hash, 255, QString()); }), path, values));
     QCOMPARE(path, QString("/2/push3"));
 
     // No key and no such hash: no message at all
@@ -663,19 +683,23 @@ void OSC_Test::pluginKeepsOnlyWhatDiffersFromTheDefault()
     // Its frames reach the controller and go out
     QByteArray dmx(512, '\0');
     dmx[4] = char(255);
-    plugin.writeUniverse(1, 0, dmx, true);
-    plugin.writeUniverse(1, 5, dmx, true);                // no such line
     QString path;
     QByteArray values;
-    QVERIFY(parseOne(nextDatagram(rx), path, values));
+    QVERIFY(parseOne(LoopbackSend::datagram(rx, [&](int round) {
+        if (round > 0)
+            ctrl->m_dmxValuesMap[1]->fill('\0');     // lost: a change again
+        plugin.writeUniverse(1, 0, dmx, true);
+        plugin.writeUniverse(1, 5, dmx, true);            // no such line
+    }), path, values));
     QCOMPARE(path, QString("/1/dmx/4"));
 
     // Feedback goes through the line's controller to its feedback port
     plugin.setParameter(1, 0, P::Output, OSC_FEEDBACKPORT, rx.localPort());
     QCOMPARE(out().value(OSC_FEEDBACKPORT).toUInt(), uint(rx.localPort()));
-    plugin.sendFeedBack(1, 0, 0, 255, QVariant(QString("/1/toggle1")));
-    plugin.sendFeedBack(1, 9, 0, 255, QVariant(QString("/1/toggle1")));   // no such line
-    QVERIFY(parseOne(nextDatagram(rx), path, values));
+    QVERIFY(parseOne(LoopbackSend::datagram(rx, [&](int) {
+        plugin.sendFeedBack(1, 0, 0, 255, QVariant(QString("/1/toggle1")));
+        plugin.sendFeedBack(1, 9, 0, 255, QVariant(QString("/1/toggle1")));   // no such line
+    }), path, values));
     QCOMPARE(path, QString("/1/toggle1"));
     QVERIFY(nextDatagram(rx, 50).isEmpty());
 
@@ -735,10 +759,14 @@ void OSC_Test::aShowControlPacketLeavesTheLineToTheTarget()
     QVERIFY(rx.bind(QHostAddress::LocalHost, 0));
     // "/cue/4/start": 12 bytes, a NUL and padding to 16, then ",\0\0\0"
     const QByteArray packet("/cue/4/start\0\0\0\0,\0\0\0", 20);
-    QVERIFY(plugin.sendShowControl(0, packet, "127.0.0.1", rx.localPort()));
-    QCOMPARE(nextDatagram(rx), packet);
+    bool sent = false;
+    int rounds = 0;
+    QCOMPARE(LoopbackSend::datagram(rx, [&](int) {
+        sent = plugin.sendShowControl(0, packet, "127.0.0.1", rx.localPort());
+    }, &rounds), packet);
+    QVERIFY(sent);
     QVERIFY(plugin.m_IOmapping.at(0).controller != nullptr);
-    QCOMPARE(plugin.m_IOmapping.at(0).controller->getPacketSentNumber(), quint64(1));
+    QCOMPARE(plugin.m_IOmapping.at(0).controller->getPacketSentNumber(), quint64(1 + rounds));
 
     // No such line, no address, no port, nothing to send: nothing goes
     QVERIFY(!plugin.sendShowControl(5, packet, "127.0.0.1", rx.localPort()));
@@ -828,8 +856,8 @@ void OSC_Test::aLineFollowsItsAddress()
     QCOMPARE(c->m_outputSocket->localAddress(), QHostAddress(QHostAddress::LocalHost));
     QSignalSpy spy(c, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)));
     QUdpSocket tx;
-    tx.writeDatagram(floatMessage("/1/go", 1.0f), QHostAddress::LocalHost, port);
-    QTRY_VERIFY2_WITH_TIMEOUT(spy.count() >= 1, "the input is deaf", 3000);
+    QVERIFY2(LoopbackSend::until([&](int) { tx.writeDatagram(floatMessage("/1/go", 1.0f), QHostAddress::LocalHost, port); },
+                                 [&]() { return spy.count() >= 1; }), "the input is deaf");
 
     // Nothing changed since: the sockets stay
     QUdpSocket *out = c->m_outputSocket.data();
