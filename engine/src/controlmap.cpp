@@ -479,6 +479,7 @@ void ControlMap::reset()
     m_shiftDown.clear();
     m_pickups.clear();
     m_pickupJob.clear();
+    m_motorPut.clear();
     // The board's touches, what it placed and its bank are the old show's.
     m_faderTouched.clear();
     m_touchSeen.clear();
@@ -1749,6 +1750,9 @@ void ControlMap::slotInputDeviceChanged(quint32 universe)
     for (auto it = m_pickups.begin(); it != m_pickups.end(); ++it)
         if (quint32(it.key() >> 32) == universe)
             it->reset();
+    for (const quint64 k : m_motorPut.keys())
+        if (quint32(k >> 32) == universe)
+            m_motorPut.remove(k);
     for (const quint64 k : m_swallow.values())
         if (quint32(k >> 32) == universe)
             endSwallow(k);

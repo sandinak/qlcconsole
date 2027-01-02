@@ -664,6 +664,10 @@ public:
     bool isStateDump(quint32 universe, quint32 channel, uchar value)
     { return isStateDump(key(universe, channel), value); }
     int dumpWindowMs() const { return m_dumpWindowMs; }
+    /** How long a motor fader sent somewhere may still be on its way (ms):
+     *  until then what it reports says nothing about where it stands. */
+    void setMotorTravelMs(int ms) { m_motorTravelMs = ms; }
+    int motorTravelMs() const { return m_motorTravelMs; }
     /** What is wrong with the stop's control, in words (empty: nothing):
      *  its profile calls it a fader or knob (it still fires; said), it is a computer
      *  key (never works), or it has been seen moving like a fader (it still
@@ -1629,6 +1633,19 @@ private:
      *  (type << 32 | id): another job on the control starts over */
     QHash<quint64, FaderPickup> m_pickups;
     QHash<quint64, quint64> m_pickupJob;
+    /** where the app last put each job's motor fader and when (steady ms),
+     *  until the fader's first report after that: motorPutAt() */
+    struct MotorPut
+    {
+        int at = -1;
+        qint64 when = 0;
+    };
+    QHash<quint64, MotorPut> m_motorPut;
+    int m_motorTravelMs = 300;
+    /** Where control @a k's motor put its fader, when @a value is its first
+     *  report since and no further off than a hand moves it in one (else
+     *  -1). Asked once per send. */
+    int motorPutAt(quint64 k, uchar value);
     /** motor faders (control keys) a hand is on (noteFaderTouch()) */
     QSet<quint64> m_faderTouched;
     /** when each touched fader last moved or was touched (m_touchClock ms) */

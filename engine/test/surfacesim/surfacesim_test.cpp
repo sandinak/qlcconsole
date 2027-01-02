@@ -5737,6 +5737,85 @@ void SurfaceSim_Test::aQuickPushOfALayersFaderIsTaken()
     QCOMPARE(dimLevel(m_doc), 255);
 }
 
+/* The video walk, 2027-01-02: a group master's fader, back from Show Tree mode
+   at 100%, refused its first pull ("move it to 100% to take over"), as a
+   layer's did before 12-26: the first report of a quick move is further off
+   than the pick-up's 1.6%. The app put the motor there, so it knows. */
+void SurfaceSim_Test::aQuickPullOfAGroupMastersFaderIsTaken()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    ControlMap *cm = m_doc->controlMap();
+    BoardTransport *bt = cm->transport();
+    ShowTreeController *st = m_doc->showTree();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const int travel = cm->motorTravelMs();
+    const auto letGo = qScopeGuard([bt, cm, travel]() { bt->clearEditHandler(); cm->setMotorTravelMs(travel); });
+    cm->setMotorTravelMs(0);
+    FixtureGroup *front = new FixtureGroup(m_doc);
+    front->setName(QStringLiteral("Front"));
+    QVERIFY(m_doc->addFixtureGroup(front));
+    QVERIFY(bt->assignStripGroup(u, 0, front->id()));
+    settle();
+    QCOMPARE(int(front->masterLevel()), 255);
+    QSignalSpy said(cm, &ControlMap::blocked);
+    // Just given: its motor is at 100%. The first report, 3% off and before its touch, is a move.
+    QVERIFY(xt.raw(QByteArray::fromHex("E0407B")));
+    QVERIFY2(front->masterLevel() < 255, "the first pull from where the motor put it was refused");
+    QVERIFY(xt.raw(QByteArray::fromHex("90687F")));
+    QVERIFY(xt.raw(QByteArray::fromHex("E00040")));
+    QVERIFY(qAbs(int(front->masterLevel()) - 128) <= 2);
+    QVERIFY(xt.raw(QByteArray::fromHex("806800")));
+    settle();
+    // Put back on screen: the motor follows, and the next quick pull is taken from there.
+    front->setMasterLevel(255);
+    settle();
+    QVERIFY(xt.raw(QByteArray::fromHex("E0407B")));
+    QVERIFY(front->masterLevel() < 255);
+    front->setMasterLevel(255);
+    settle();
+    // The same fader as a layer's in Show Tree mode, then the group's again.
+    const ShowTree::CueList *list = st->cueList(cm->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(list->cues.at(0).id);
+    settle();
+    bt->refreshAll();
+    settle();
+    QVERIFY(xt.raw(QByteArray::fromHex("90687F")));
+    QVERIFY(xt.set(QStringLiteral("#513"), 127));
+    QVERIFY(xt.set(QStringLiteral("#513"), 102));
+    QVERIFY(xt.raw(QByteArray::fromHex("806800")));
+    QCOMPARE(int(front->masterLevel()), 255);       // a layer's move, never the group's
+    QVERIFY(xtKey(xt, kXtMidi));
+    m_doc->setMode(Doc::Operate);
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    QVERIFY(xt.raw(QByteArray::fromHex("E0407B")));
+    QVERIFY2(front->masterLevel() < 255, "back from Show Tree mode, the first pull was refused");
+    QVERIFY(xt.raw(QByteArray::fromHex("E00040")));
+    QVERIFY(qAbs(int(front->masterLevel()) - 128) <= 2);
+    for (const QList<QVariant> &a : said)
+        QVERIFY2(!a.at(0).toString().contains(QStringLiteral("to take over")), qPrintable(a.at(0).toString()));
+    m_doc->setMode(Doc::Design);
+    // Further off than a hand moves in one step: it isn't where the app put it, and waits.
+    front->setMasterLevel(255);
+    settle();
+    QVERIFY(xt.raw(QByteArray::fromHex("E00020")));
+    QCOMPARE(int(front->masterLevel()), 255);
+    // While the motor travels nobody knows where it is: it waits.
+    cm->setMotorTravelMs(60000);
+    front->setMasterLevel(200);
+    settle();
+    front->setMasterLevel(255);
+    settle();
+    QVERIFY(xt.raw(QByteArray::fromHex("E0407B")));
+    QCOMPARE(int(front->masterLevel()), 255);
+}
+
 void SurfaceSim_Test::theXTouchsShowTreeModeRidesTheSelectedCuesLayers()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);

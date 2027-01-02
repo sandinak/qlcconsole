@@ -45,6 +45,7 @@
 #include "surfacelayout.h"
 #include "surfacesetup.h"
 #include "speedmasters.h"
+#include "steadyclock.h"
 #include "fixturegroup.h"
 #include "fixturerest.h"
 #include "outputlayer.h"
@@ -71,6 +72,9 @@
 namespace
 {
 const quint32 kNone = 0xFFFFFFFF;
+/** The most a hand moves a motor fader between two of its reports (0..255),
+ *  as in boardtransport.cpp. */
+const int kFaderStep = 32;
 }
 
 bool ControlMap::blindIsOn() const
@@ -604,6 +608,12 @@ void ControlMap::faderJob(const Binding &b, uchar value)
         pick.reset();
         m_pickupJob.insert(k, job);
     }
+    /* The app put the fader there itself: a quick move's first report, more
+       than the pick-up's 1.6 % off, is a move from there and never refused
+       (as a layer's fader, BoardTransport::motorAt(), 2026-12-26). */
+    const int put = motorPutAt(k, value);
+    if (put >= 0)
+        pick.setLast(put);
     int current = -1;
     switch (b.target.type)
     {
@@ -693,6 +703,16 @@ bool ControlMap::isMotorFader(quint32 universe, quint32 channel) const
            && iom->faderFact(universe, channel) == FaderFact::Motorised;
 }
 
+int ControlMap::motorPutAt(quint64 k, uchar value)
+{
+    const auto it = m_motorPut.constFind(k);
+    if (it == m_motorPut.constEnd() || SteadyClock::ms() - it->when < m_motorTravelMs)
+        return -1;
+    const int at = it->at;
+    m_motorPut.erase(it);       // from here on the fader's own reports say where it is
+    return qAbs(int(value) - at) <= kFaderStep ? at : -1;
+}
+
 void ControlMap::sendFaderToMotor(const Binding &owner, bool force)
 {
     if (!isMotorFader(owner.universe, owner.channel))
@@ -702,7 +722,10 @@ void ControlMap::sendFaderToMotor(const Binding &owner, bool force)
         return;                 // never fight the hand (sent when it lets go)
     // A mixer board's strip in its Timeline: the track's fader, not this job's.
     if (m_transport != nullptr && m_transport->owns(owner.universe, owner.channel))
+    {
+        m_motorPut.remove(k);   // another mode drives this motor now
         return;
+    }
     int value = faderJobValue(owner.target);
     if (value < 0)
         return;
@@ -718,6 +741,7 @@ void ControlMap::sendFaderToMotor(const Binding &owner, bool force)
                                                  .arg(targetName(owner.target))
                                                  .arg(qRound(value * 100.0 / 255.0)).arg(value));
     sendLampValue(owner, uchar(value), true);
+    m_motorPut.insert(k, { value, SteadyClock::ms() });
 }
 
 void ControlMap::noteFaderTouch(quint32 universe, quint32 channel, uchar value)

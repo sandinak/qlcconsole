@@ -258,6 +258,9 @@ private slots:
     /** A quick first push of a layer's fader, reported before its touch, is
      *  taken: the motor put it there (2026-12-26, Washes in 0.0.1). */
     void aQuickPushOfALayersFaderIsTaken();
+    /** The same for a group master's fader, also back from Show Tree mode
+     *  (the video walk, 2027-01-02). */
+    void aQuickPullOfAGroupMastersFaderIsTaken();
     /** Timeline mode is a DAW's transport: PLAY plays the Timeline (never
      *  GO; in Cues it is GO), a lone STOP stops it (no emergency stop),
      *  CYCLE loops, MARKER marks, NUDGE makes FF step a beat, the display
