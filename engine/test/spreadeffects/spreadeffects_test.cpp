@@ -2396,7 +2396,7 @@ void SpreadEffects_Test::ringOnABarWithOneDimmer()
     under->start(timer, FunctionParent::master());
     over->start(timer, FunctionParent::master());
     int strongest = 0, between = 0, lit = 0;
-    bool anyRed = false;            // the last of a ring, too faint to count as lit
+    bool anyRed = false;
     double dimmer = 0;
     /* A frame, and what each cell gives in it: its value by the bar's
        dimmer. Half a step of either is the rounding. False when a cell does
@@ -2415,10 +2415,10 @@ void SpreadEffects_Test::ringOnABarWithOneDimmer()
         anyRed = false;
         for (int c = 0; c < cells; ++c)
         {
-            anyRed = anyRed || dmx.at(1 + 3 * c) != 0;
             const double red = uchar(dmx.at(1 + 3 * c)) * dimmer / 255.0;
             const double blue = uchar(dmx.at(3 + 3 * c)) * dimmer / 255.0;
             lit += red > 1.5 ? 1 : 0;
+            anyRed = anyRed || dmx.at(1 + 3 * c) != 0;
             strongest = qMax(strongest, int(red));
             // (The ring is at full: its red is its share.)
             if (cue >= 0 ? qAbs(blue - cue * (1.0 - red / 255.0)) > 2.5 : blue > level + 2.5)
@@ -2433,6 +2433,7 @@ void SpreadEffects_Test::ringOnABarWithOneDimmer()
         QVERIFY2(frame(level), qPrintable(wrong));
         QVERIFY2(lit <= 16, qPrintable(QString("%1 cells red").arg(lit)));     // 2 m of 8, and its edges
         QVERIFY(dimmer >= level);
+        // (None at all: an edge too faint for "lit" has the dimmer up a step.)
         if (strongest > 0 && !anyRed)
         {
             QCOMPARE(int(dimmer), level);

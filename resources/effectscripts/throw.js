@@ -21,7 +21,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 3;
     effect.version     = 1;
     effect.name        = "Throw";
     effect.description = "A ball of light flies across the stage: the lights it passes come up, the moving lights follow it, and it bursts where it lands";

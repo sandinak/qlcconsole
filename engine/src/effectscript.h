@@ -131,6 +131,13 @@ public:
      *  empty for a native effect. A WLED lantern set to that effect is drawn
      *  by running this on its LEDs (the rig view's LanternPixels). */
     QString     wled()         const { return m_wled; }
+    /** The newest script API this app has. A script says which it was written
+     *  for (effect.apiVersion); one that says more is refused, with the
+     *  reason, where it would have run without what it asks for: no light,
+     *  and no word. Raise it in the release that adds to the API
+     *  (docs/dev/EFFECTSCRIPT_API.md, "API versions"): 1 is 0.6 and before,
+     *  2 is 0.7, 3 is 0.8. */
+    static constexpr int ApiVersion = 3;
     int         apiVersion()   const { return m_apiVersion; }
     /** Generator content version (effect.version; default 1). Bumped by the
      *  author when params/behaviour change; used to reason about Effects

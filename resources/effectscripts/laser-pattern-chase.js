@@ -13,7 +13,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;
     effect.name        = "Laser Pattern Chase";
     effect.description = "Steps lasers through their patterns on the beat";
     effect.author      = "qlcconsole";

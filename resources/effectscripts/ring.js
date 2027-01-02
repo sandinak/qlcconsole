@@ -40,7 +40,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;
     effect.version     = 1;
     effect.name        = "Ring";
     effect.description = "A ring of light runs out from a point, or in to it: a stomp, a heartbeat";

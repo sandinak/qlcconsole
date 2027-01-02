@@ -4,6 +4,14 @@
 
 The latest changes, newest first. Each links to the guide with the detail.
 
+## 0.6.3 (January 2027)
+
+A fix release: update before your next show. **If your spotters use phones, set
+a PIN in Show Settings first:** a phone holds or arms a hazard only in a show
+with a PIN (safety). OSC in and MIDI Show Control in can be turned on in
+Connections, and editing a show while it plays, unplugging a board and
+opening another show no longer risk a crash.
+
 ## 0.6.2 (December 2026)
 
 A fix release: update before your next show.

@@ -313,6 +313,19 @@ companion. The Rig Overview is good enough for what the app is for.
 
 ### Later (after 0.8, not scheduled)
 
+- **A place to share effects** (owner, 2027-01-01: operators build and share
+  effects; "a repository where people can upload and download .. and lookup",
+  not needed right away). ROI: every show can start from what others made.
+  0.7 made the effect file ready for it (`EffectFile`, the script API's
+  versions, `promise.txt`: docs/dev/EFFECTSCRIPT_API.md "API versions").
+  Left for its design:
+  - An identity, author, licence and edition for each effect, given out when
+    it is shared; My Effects then holds two of one name.
+  - In the file too: the effect's own colors, Persist, and what it does when
+    the next cue comes early.
+  - Who checks what is uploaded, accounts, and students' privacy.
+  - More of what the newest effects do in the app, opened up to scripts
+    people write themselves.
 - **To consider: a run-only lock for a fixed show** (owner, 2026-12-25: "that
   should all go in future state for consideration"). A prebuilt show handed
   to operators at a stock facility, a ship or a theme park, that they run and

@@ -19,6 +19,7 @@
 
 #include <QXmlStreamReader>
 #include <QProgressDialog>
+#include <QScopeGuard>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QScrollBar>
@@ -27,6 +28,7 @@
 #include <QSettings>
 
 #include "monitorproperties.h"
+#include "showtreecontroller.h"
 #include "treefold.h"
 #include "vcaudiotriggers.h"
 #include "virtualconsole.h"
@@ -908,6 +910,12 @@ void FixtureRemap::accept()
     progress.setWindowModality(Qt::WindowModal);
     progress.show();
 
+    /* It turns the event loop between functions: a group's cues are made again
+       once all is remapped, not from half of it. */
+    ShowTreeController *tree = m_doc->showTree();
+    tree->holdGroupBakes(true);
+    const auto release = qScopeGuard([tree]() { tree->holdGroupBakes(false); });
+
     /* **********************************************************************
      * 3 - replace original project fixtures
      * ********************************************************************** */
@@ -959,10 +967,17 @@ void FixtureRemap::accept()
     /* **********************************************************************
      * 5 - scan project functions and perform remapping
      * ********************************************************************** */
-    int funcNum = m_doc->functions().count();
-    int f = 0;
+    // By id: one may be deleted while the event loop turns below.
+    QList<quint32> ids;
     foreach (Function *func, m_doc->functions())
+        ids << func->id();
+    int funcNum = ids.count();
+    int f = 0;
+    foreach (quint32 id, ids)
     {
+        Function *func = m_doc->function(id);
+        if (func == NULL)
+            continue;
         switch (func->type())
         {
             case Function::SceneType:

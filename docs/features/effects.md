@@ -95,8 +95,10 @@ puts it back as it was, **Update** keeps them.
 - **Update "name"**: shown when the designer started from a named
   palette. It writes the design into that palette, which changes it
   everywhere it plays.
-- To take an effect to another show, **Export…** it from the effect pane
-  (a portable .qxfx file) and **Import…** it there. The browser's presets —
+- To take an effect to another show, or give it to somebody, **Export…** it
+  from the effect pane (a portable .qxfx file) and **Import…** it there
+  ([Giving an effect to somebody else](#giving-an-effect-to-somebody-else)).
+  The browser's presets —
   the ones that come with qlcconsole and any you saved before — are still
   starting points.
 - **Save to My Effects…** is in the Look Editor with an effect palette
@@ -135,6 +137,25 @@ designer, and beside it in Build ▸ Effects. When some of its settings
 differ from that effect, the line counts them (**based on Fire · 2
 changes**). Hover over the line to see which settings changed, and from
 what.
+
+### Giving an effect to somebody else
+
+**Export…** writes the effect as it is in front of you to a .qxfx file: its
+name, every setting, the words, drawn path or picture it has, and its
+script. **Import…** on the other computer puts it in **My Effects**, ready
+to pick in every show there.
+
+- **One of ours needs no copy.** An effect made with one that comes with
+  qlcconsole plays with the other computer's own version of it. If theirs
+  is too old to have it, Import says the effect needs a newer qlcconsole and
+  leaves everything as it was.
+- **A script of your own goes along.** If they have a different script of
+  the same name, theirs stays as it is and yours is put beside it; the
+  effect you gave them plays yours.
+- **Colors come from the look** it is put on, as with any effect, and so do
+  the lights it plays on and what it is aimed at.
+- A script is a small program. It can't open files or use the network, but
+  take effects only from people you know.
 
 ### How many times it runs
 
@@ -1695,7 +1716,9 @@ appears in the browser next time the app starts. The script is handed every
 fixture (each head of a pixel fixture), the look's colours and its own
 settings each tick, and returns what each should do. In the Look Editor,
 an Effect look's **Script ▾** has **New Script…** (a new one from a
-template) and **Edit Script…** (the one behind the picked effect). They are
+template) and **Edit Script…** (the one behind the picked effect; for one
+that comes with qlcconsole it offers **Make My Copy** and edits that, since
+the next update would replace changes to ours). They are
 at the **Advanced** [level](getting-started.md#levels): at Student and
 Standard, **Script ▾** holds **More at Advanced…**, which offers the
 switch. Effects already written play at every level. See the

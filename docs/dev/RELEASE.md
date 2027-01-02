@@ -264,6 +264,11 @@ Steps:
    The fixture sync and the catalogue refresh do not depend on the version
    bump, so they can be done on a branch ahead of the freeze (once, a few
    days early); the merge at the freeze then carries them.
+   Record what this release promises to the effects people make with it:
+   `QLC_RECORD_PROMISE=1 ./effectfile_test whatIsReleasedStays` in the
+   build's `engine/test/effectfile`, and commit `promise.txt`. From then on
+   its new effects, settings and options stay as they are
+   ([EFFECTSCRIPT_API.md](EFFECTSCRIPT_API.md#api-versions)).
 2. Add a `## [X.Y.Z] - YYYY-MM-DD` section to [CHANGELOG.md](../../CHANGELOG.md)
    summarizing what shipped since the last release (pull the user-facing
    highlights from [DONE.md](../project/DONE.md)), with its Known issues. A section

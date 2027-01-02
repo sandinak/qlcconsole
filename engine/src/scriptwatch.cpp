@@ -25,6 +25,19 @@
 #include <QThread>
 #include <QWaitCondition>
 #include <atomic>
+#include <ctime>
+
+#if defined(Q_OS_WIN)
+#   ifndef NOMINMAX
+#       define NOMINMAX
+#   endif
+#   include <windows.h>
+#else
+#   include <pthread.h>
+#   if defined(Q_OS_DARWIN)
+#       include <mach/mach.h>
+#   endif
+#endif
 
 #include "scriptwatch.h"
 
@@ -38,6 +51,49 @@ const int kLookMs = 100;
  *  that plays calls its script 50 times a second, and none of those wakes
  *  it. */
 const int kIdleLooks = 50;
+/** Held up (its thread waits for a processor, or for memory), a script has
+ *  this many times its allowance before it is stopped all the same: a busy
+ *  computer is no reason to stop a good one. */
+const int kHeldUpTimes = 5;
+
+#if defined(Q_OS_WIN)
+using ThreadId = DWORD;
+ThreadId thisThread() { return GetCurrentThreadId(); }
+#else
+using ThreadId = pthread_t;
+ThreadId thisThread() { return pthread_self(); }
+#endif
+
+/** How long a thread has run on a processor so far, in milliseconds; below 0
+ *  when the system can't say. The thread must be there (ScriptWatch's is: it
+ *  is in the call that is watched). */
+qint64 ranMs(ThreadId thread)
+{
+#if defined(Q_OS_WIN)
+    const HANDLE handle = OpenThread(THREAD_QUERY_INFORMATION, FALSE, thread);
+    if (handle == nullptr)
+        return -1;
+    FILETIME made, ended, kernel, user;
+    const bool ok = GetThreadTimes(handle, &made, &ended, &kernel, &user) != 0;
+    CloseHandle(handle);
+    const auto ticks = [](const FILETIME &t) { return (qint64(t.dwHighDateTime) << 32) + qint64(t.dwLowDateTime); };
+    return ok ? (ticks(kernel) + ticks(user)) / 10000 : -1;
+#elif defined(Q_OS_DARWIN)
+    thread_basic_info_data_t info;
+    mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+    if (thread_info(pthread_mach_thread_np(thread), THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count)
+        != KERN_SUCCESS)
+        return -1;
+    return (qint64(info.user_time.seconds) + info.system_time.seconds) * 1000
+           + (qint64(info.user_time.microseconds) + info.system_time.microseconds) / 1000;
+#else
+    clockid_t its;
+    timespec t;
+    if (pthread_getcpuclockid(thread, &its) != 0 || clock_gettime(its, &t) != 0)
+        return -1;
+    return qint64(t.tv_sec) * 1000 + t.tv_nsec / 1000000;
+#endif
+}
 
 class Watcher final : public QThread
 {
@@ -60,7 +116,7 @@ public:
     void watch(const ScriptWatch *who, QJSEngine *engine, int allowedMs)
     {
         QMutexLocker locker(&m_mutex);
-        m_watched.insert(who, Watched { engine, allowedMs, false });
+        m_watched.insert(who, Watched { engine, thisThread(), allowedMs });
         if (!isRunning())
             start();
         else if (m_asleep)
@@ -105,8 +161,13 @@ protected:
             {
                 if (w.stopped)
                     continue;
-                w.leftMs -= kLookMs;
-                if (w.leftMs > 0)
+                w.sinceMs += kLookMs;
+                const qint64 ran = ranMs(w.thread);
+                if (w.ranBefore < 0)
+                    w.ranBefore = ran;      // the first look at it, soon after it began
+                if (w.sinceMs < w.allowedMs)
+                    continue;
+                if (ran >= 0 && ran - w.ranBefore < w.allowedMs - kLookMs && w.sinceMs < w.allowedMs * kHeldUpTimes)
                     continue;
                 w.stopped = true;
                 w.engine->setInterrupted(true);     // may be called from any thread
@@ -118,7 +179,10 @@ private:
     struct Watched
     {
         QJSEngine *engine = nullptr;
-        int leftMs = 0;
+        ThreadId thread {};         // it runs here
+        int allowedMs = 0;
+        int sinceMs = 0;            // of the watching thread's own looks
+        qint64 ranBefore = -1;      // ranMs() at the first look
         bool stopped = false;
     };
 
