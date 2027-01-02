@@ -139,6 +139,9 @@ protected:
     /** True when @a path (as the page asks for it) is a picture the show
      *  puts on the page: only those are served from outside the web folder */
     virtual bool isShowImage(const QString &path) const;
+    /** Serve the picture of the show that @a req asks for, by its path on
+     *  this computer. False when the show doesn't use it. */
+    bool serveShowImage(const QHttpRequest *req, QHttpResponse *resp, const QString &contentType) const;
     /** Close every open page signed in as @a username but @a except: the
      *  account's password or level changed, or it's gone. */
     void closePagesOf(const QString &username, const QHttpConnection *except = nullptr);

@@ -42,6 +42,9 @@ private slots:
     /** Every kind of control is on the page, a second page of a frame's too,
      *  with the show's names made safe */
     void thePageHasEveryControl();
+    /** A widget's background shows, whatever its folder and file are called,
+     *  and no other picture on this computer does */
+    void aBackgroundShowsWhateverItsName();
     void aCueListShowsItsTimes();
     /** Looking doesn't touch: a disabled frame's controls stay off */
     void lookingLeavesADisabledFrameOff();
