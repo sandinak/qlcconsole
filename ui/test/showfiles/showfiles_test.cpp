@@ -48,6 +48,7 @@
 #define protected public
 #include "app.h"
 #include "fixturemanager.h"
+#include "fixtureremap.h"
 #include "monitor.h"
 #undef protected
 #undef private
@@ -682,6 +683,49 @@ void ShowFiles_Test::collectForTransferTakesTheVenues()
     venues = m_app->doc()->programmer()->venueCorrections();
     QVERIFY(venues->venueNames().contains(QStringLiteral("Lincoln HS")));
     QCOMPARE(venues->activeVenue(), QStringLiteral("Lincoln HS"));
+}
+
+void ShowFiles_Test::aRemappedShowKeepsItsFileType_data()
+{
+    QTest::addColumn<QString>("show");
+    QTest::addColumn<QString>("typed");     // over the name offered; empty = as offered
+    QTest::addColumn<QString>("saved");
+    QTest::newRow("qlcc") << "Spring.qlcc" << "" << "Spring (remapped).qlcc";
+    QTest::newRow("qxw") << "Spring.qxw" << "" << "Spring (remapped).qxw";
+    QTest::newRow("dots in the name") << "Act 1.2.qlcc" << "" << "Act 1.2 (remapped).qlcc";
+    QTest::newRow("qlcc, a name typed") << "Spring.qlcc" << "New rig" << "New rig.qlcc";
+    QTest::newRow("qxw, a name typed") << "Spring.qxw" << "New rig" << "New rig.qxw";
+    QTest::newRow("qlcc, typed as qxw") << "Spring.qlcc" << "New rig.qxw" << "New rig.qxw";
+    QTest::newRow("no file yet") << "" << "" << "";
+}
+
+void ShowFiles_Test::aRemappedShowKeepsItsFileType()
+{
+    QFETCH(QString, show);
+    QFETCH(QString, typed);
+    QFETCH(QString, saved);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    m_app->clearDocument();
+    if (show.isEmpty())
+    {
+        // Nothing is made up for it: OK asks, as Save As does.
+        QCOMPARE(FixtureRemap(m_app->doc(), m_app).m_targetProjectLabel->text(), QString());
+        return;
+    }
+    Fixture *light = new Fixture(m_app->doc());
+    light->setChannels(1);
+    QVERIFY(m_app->doc()->addFixture(light));
+    QCOMPARE(m_app->saveXML(dir.filePath(show)), QFile::NoError);
+    FixtureRemap remap(m_app->doc(), m_app);
+    if (!typed.isEmpty())
+        remap.m_targetProjectLabel->setText(dir.filePath(typed));
+    remap.accept();
+    QCOMPARE(QFileInfo(m_app->fileName()).fileName(), saved);
+    QCOMPARE(QDir(dir.path()).entryList({ "*.qlcc", "*.qxw" }, QDir::Files, QDir::Name),
+             saved < show ? QStringList({ saved, show }) : QStringList({ show, saved }));
+    QVERIFY(!m_app->doc()->isModified());
+    m_app->clearDocument();
 }
 
 void ShowFiles_Test::saveAsToAnotherFolderTakesThePictures()

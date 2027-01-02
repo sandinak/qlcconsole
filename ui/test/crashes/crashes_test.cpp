@@ -685,7 +685,10 @@ void Crashes_Test::remapWithACueOnAGroup()
     QTRY_COMPARE(leftOut(), left->fixtureList());
     QCOMPARE(leftOut().size(), 1);
 
+    QTemporaryDir folder;
     FixtureRemap remap(doc, m_app);
+    // A show with no file is offered no name, and OK asks for one.
+    remap.m_targetProjectLabel->setText(folder.filePath(QStringLiteral("Remapped.qlcc")));
     if (mapped)
     {
         for (QTreeWidgetItemIterator it(remap.m_sourceTree); *it != nullptr; ++it)
